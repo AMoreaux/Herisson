@@ -1299,7 +1299,16 @@ impl App {
         }
         let aspect = self.gpu_aspect();
         let ground = self.ground_at(self.camera.position.x, self.camera.position.z);
-        self.gpu.atlas = ((self.camera.position.y - ground - 40.) / 600.).clamp(0., 1.);
+        // This climb is still a night shot, even a kilometre above the valley.
+        self.gpu.atlas = if self
+            .dawn
+            .as_ref()
+            .is_some_and(|d| d.story == crate::parenthese::Story::Firefly)
+        {
+            0.
+        } else {
+            ((self.camera.position.y - ground - 40.) / 600.).clamp(0., 1.)
+        };
         let (view_proj, inv_view_proj) = self.camera.matrices(aspect, ground);
         let selected = self.select_for_draw();
         self.trail_note_drawn(&selected);
@@ -1429,6 +1438,7 @@ impl App {
                 match d.story {
                     Story::Dream => !(dream::RISE..dream::TAKEOFF).contains(&d.seconds()),
                     Story::Crossing => false,
+                    Story::Firefly => true,
                     _ => d.time >= crate::parenthese::ARRIVAL + 8.,
                 }
             })
@@ -1441,7 +1451,7 @@ impl App {
                 (crate::parenthese::dream::RISE..crate::parenthese::dream::TAKEOFF)
                     .contains(&d.seconds())
             } else {
-                !d.in_firefly_meadow()
+                d.story != crate::parenthese::Story::Firefly && !d.in_firefly_meadow()
             }
         });
         self.gpu.ground_mask(

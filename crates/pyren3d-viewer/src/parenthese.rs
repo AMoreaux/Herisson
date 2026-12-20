@@ -2,6 +2,7 @@
 //! The film clock is independent of exploration speed and never serialized.
 pub mod crossing;
 pub mod dream;
+pub mod firefly;
 pub mod passage;
 use glam::DVec2;
 use pyren3d_terrain::{LocalProjection, Trail};
@@ -20,7 +21,7 @@ pub enum Story {
     Dawn,
     Lake,
     Return,
-    Wind,
+    Firefly,
     Storm,
     Stars,
     Crossing,
@@ -32,7 +33,7 @@ impl Story {
         Self::Dawn,
         Self::Lake,
         Self::Return,
-        Self::Wind,
+        Self::Firefly,
         Self::Storm,
         Self::Stars,
         Self::Crossing,
@@ -46,7 +47,7 @@ impl Story {
             Self::Dawn => "aube",
             Self::Lake => "lac",
             Self::Return => "retour",
-            Self::Wind => "vent",
+            Self::Firefly => "luciole",
             Self::Storm => "orage",
             Self::Stars => "etoiles",
             Self::Crossing => "traversee",
@@ -57,7 +58,7 @@ impl Story {
     pub fn duration(self) -> f64 {
         match self {
             Self::Crossing => 600.,
-            Self::Wind => 180.,
+            Self::Firefly => 180.,
             Self::Storm => 240.,
             Self::Stars | Self::Dream => 300.,
             _ => END,
@@ -65,7 +66,8 @@ impl Story {
     }
     pub fn bearing(self) -> f64 {
         match self {
-            Self::Crossing | Self::Wind => 315.,
+            Self::Crossing => 315.,
+            Self::Firefly => 90.,
             Self::Dream | Self::Stars | Self::Dawn => 180.,
             Self::Lake => 24.,
             Self::Storm | Self::Return => 293.,
@@ -100,9 +102,12 @@ impl Journey {
         if story == Story::Crossing {
             return Self::crossing(trails, projection);
         }
+        if story == Story::Firefly {
+            return Self::firefly(trails, projection);
+        }
         let mut points = Vec::new();
         let ways: &[u64] = match story {
-            Story::Lake | Story::Wind => &[192728278],
+            Story::Lake => &[192728278],
             _ => &[1190012181, 219456594, 398181690, 1245189413],
         };
         for &id in ways {
@@ -153,7 +158,11 @@ impl Journey {
         } else {
             length > 1000. && length < 1500.
         })
-        .then_some(Self {
+        .then(|| Self::with_line(story, line))
+    }
+
+    fn with_line(story: Story, line: Vec<(f64, DVec2)>) -> Self {
+        Self {
             story,
             line,
             legs: vec![],
@@ -165,7 +174,7 @@ impl Journey {
             framing: [0.; 3],
             time: 0.,
             paused: true,
-        })
+        }
     }
 
     pub fn seconds(&self) -> f64 {
@@ -190,7 +199,7 @@ impl Journey {
             Story::Crossing => return self.crossing_clock(),
             Story::Dream => (1_786_568_700_000., 95.),
             Story::Storm => (1_786_555_200_000., 190.),
-            Story::Wind => (1_789_042_800_000., 310.),
+            Story::Firefly => (1_786_566_900_000., 60.), // 12 August, 22:35
             Story::Stars => (1_786_558_800_000., 680.),
             Story::Dawn => (1_786_501_800_000., 187.), // 12 August, 04:30
             Story::Lake => (1_789_042_800_000., 100.), // 10 September, 14:20
@@ -209,7 +218,7 @@ impl Journey {
         let t = self.seconds();
         let here = self.position(0.);
         // The dream choreographs its own glide and instant return to camp.
-        if self.story == Story::Dream {
+        if matches!(self.story, Story::Dream | Story::Firefly) {
             return here;
         }
         let sample = |delta: f64| {
@@ -229,10 +238,18 @@ impl Journey {
             let next = (self.chapter().0 + 1) as f64 * crossing::DURATION;
             return self.position_at((next + 4.).min(self.story.duration()), 0.);
         }
-        self.position_at((self.seconds() + 25.).min(self.story.duration()), 0.)
+        let lookahead = if self.story == Story::Firefly {
+            3.
+        } else {
+            25.
+        };
+        self.position_at((self.seconds() + lookahead).min(self.story.duration()), 0.)
     }
 
     fn position_at(&self, seconds: f64, offset: f64) -> DVec2 {
+        if self.story == Story::Firefly {
+            return self.firefly_shot(seconds + offset * 0.02).point;
+        }
         let (i, progress) = Self::chapter_at(seconds);
         let line = if self.story == Story::Crossing {
             &self.legs[i]
@@ -247,7 +264,6 @@ impl Journey {
         let (start, end) = match self.story {
             Story::Crossing => (0., length),
             Story::Dream => (0., length),
-            Story::Wind => (18., 310.),
             Story::Storm => (length - 397., length),
             Story::Stars => (length - 485., length),
             _ => (18., length),
@@ -259,7 +275,10 @@ impl Journey {
         } else {
             start + (end - start) * u
         };
-        let d = (distance + offset).clamp(0., end);
+        Self::along(line, (distance + offset).clamp(0., end))
+    }
+
+    fn along(line: &[(f64, DVec2)], d: f64) -> DVec2 {
         let i = line.partition_point(|p| p.0 < d).max(1);
         let (a, p) = line[i - 1];
         let (b, q) = line[i];
@@ -268,6 +287,7 @@ impl Journey {
 
     pub fn walking(&self) -> bool {
         !self.paused
+            && self.story != Story::Firefly
             && if self.story == Story::Dream {
                 (dream::RISE..dream::TAKEOFF).contains(&self.seconds())
             } else if self.story == Story::Crossing {
@@ -341,11 +361,7 @@ mod tests {
         let trails =
             pyren3d_terrain::parse_trails(include_str!("../assets/trails.geojson")).unwrap();
         let proj = LocalProjection::local_equirectangular(0.64, 42.69);
-        for (story, seconds) in [
-            (Story::Wind, 180.),
-            (Story::Storm, 240.),
-            (Story::Stars, 300.),
-        ] {
+        for (story, seconds) in [(Story::Storm, 240.), (Story::Stars, 300.)] {
             let mut j = Journey::from_trails(story, &trails, proj).unwrap();
             j.seek(seconds / 2.);
             assert_eq!(j.time, 360.);

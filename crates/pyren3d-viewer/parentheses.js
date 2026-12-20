@@ -4,7 +4,7 @@ export const stories = [
   { minutes: 12, id: "aube", title: "Avant que le monde ne s’éveille", from: "Refuge de Vénasque · 4 h 30", to: "Port de Vénasque · 7 h 37" },
   { minutes: 12, id: "lac", title: "Après la pluie", from: "Vallée de Benasque · 14 h 20", to: "Ibón de Villamuerta · 16 h" },
   { minutes: 12, id: "retour", title: "Une lumière au loin", from: "Port de Vénasque · 19 h 50", to: "Refuge de Vénasque · 22 h 55" },
-  { minutes: 3, id: "vent", title: "Le bois qui chante", from: "Villamuerta · Le vent se lève", to: "Un silence de neige" },
+  { minutes: 3, id: "luciole", title: "À la lueur d’une luciole", from: "La Besurta · La nuit prend son envol", to: "Vénasque · Une dernière lueur sur l’eau" },
   { minutes: 4, id: "orage", title: "Le lac des éclairs", from: "Boums de Vénasque · Le ciel gronde", to: "Refuge de Vénasque · La pluie s’est tue" },
   { minutes: 5, id: "etoiles", title: "La nuit en une poignée d’étoiles", from: "Port de Vénasque · Le jour s’efface", to: "La première lumière" },
   { minutes: 10, id: "traversee", title: "De l’autre côté du monde", from: "Vingt paysages · De la brume aux étoiles", to: "Un feu sous les Perséides" },
@@ -15,6 +15,30 @@ export const stories = [
 let storyFullscreen = false;
 // Shared with the audio renderer only while the dialog is mounted.
 export const storyMix = { nature: 1, music: .65, muted: false };
+
+function choices(current) {
+  return stories.filter(s => s !== current).sort((a,b) => a.minutes-b.minutes).map(s =>
+    `<a href="#vallee/${s.id}"><span>${s.title}</span><span>${s.minutes} min</span></a>`).join("");
+}
+
+export function storyMenu() {
+  const menu = document.createElement("dialog");
+  menu.id = "parenthese";
+  menu.setAttribute("aria-label", "Choisir un récit");
+  menu.innerHTML = `<header>
+    <small>Choisir un récit</small>
+    <h1>Parenthèses</h1>
+    <nav aria-label="Récits">${choices()}</nav>
+  </header>
+  <div class="ph-tools"><button data-home>Accueil</button></div>`;
+  const leave = () => location.replace("#accueil");
+  menu.querySelector("[data-home]").onclick = leave;
+  menu.oncancel = e => { e.preventDefault(); leave(); };
+  menu.onkeydown = e => e.stopPropagation();
+  document.body.append(menu);
+  menu.showModal();
+  return () => { menu.close(); menu.remove(); };
+}
 
 export function parenthese(story) {
   const film = document.createElement("dialog");
@@ -27,8 +51,7 @@ export function parenthese(story) {
       <p>${story.from}</p>
       <button data-start disabled>Préparation du sentier…</button>
       <nav aria-label="Autres récits">
-        ${stories.filter(s => s !== story).sort((a,b) => a.minutes-b.minutes).map(s =>
-          `<a href="#vallee/${s.id}"><span>${s.title}</span><span>${s.minutes} min</span></a>`).join("")}
+        ${choices(story)}
       </nav>
     </header>
     <div class="ph-controls">
@@ -124,7 +147,10 @@ export function parenthese(story) {
   const exit = document.exitFullscreen || document.webkitExitFullscreen;
   const active = () => document.fullscreenElement || document.webkitFullscreenElement;
   screen.hidden = !(enter && exit && (document.fullscreenEnabled ?? document.webkitFullscreenEnabled));
+  const chooseStory = () => location.replace("#vallee/recits");
   function syncScreen() {
+    // Browsers can consume Escape before the dialog sees it in fullscreen.
+    if (!active() && storyFullscreen && !screen.disabled) chooseStory();
     if (!active()) storyFullscreen = false;
     screen.textContent = active() ? "Quitter le plein écran" : "Plein écran";
     wake();
@@ -133,8 +159,10 @@ export function parenthese(story) {
     if (screen.hidden || screen.disabled) return;
     screen.disabled = true;
     try {
-      if (active()) await exit.call(document);
-      else {
+      if (active()) {
+        storyFullscreen = false;
+        await exit.call(document);
+      } else {
         await enter.call(root);
         storyFullscreen = true;
       }
@@ -211,13 +239,7 @@ export function parenthese(story) {
   slider.oninput = () => { update(send("seek", +slider.value)); wake(); };
   film.oncancel = e => {
     e.preventDefault();
-    if (!mixer.hidden) { showMixer(false); sound.focus(); return; }
-    if (!panel.hidden) {
-      showQuality(false);
-      return qualityButton.focus();
-    }
-    if (active()) return void toggleScreen();
-    location.replace(begun ? "#vallee" : "#accueil");
+    chooseStory();
   };
   let lastX, lastY;
   film.onpointermove = e => {
@@ -264,6 +286,12 @@ export function parenthese(story) {
     if (held) send("fly", held = 0);
   }, {signal:signal.signal});
   window.addEventListener("keydown", e => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) chooseStory();
+      return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     wake();
     if (panel.contains(e.target) || mixer.contains(e.target)) return e.stopImmediatePropagation();

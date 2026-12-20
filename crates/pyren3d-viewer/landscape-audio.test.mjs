@@ -80,11 +80,12 @@ test("the Vénasque chorus rises on the ascent and settles at the pass", () => {
   assert.equal(birds(700), birds(undefined));
 });
 
-test("the wind story keeps the canopy audible between trees and calms after the gusts", () => {
-  const leaves = wind => mix({ windStory: true, forest: false, wind }).leaves;
-  assert.ok(leaves(45) > 3 * leaves(5));
-  assert.ok(leaves(0) > 0 && leaves(80) <= 1);
-  assert.equal(mix({ forest: false }).leaves, 0);
+test("the firefly picks up air above the pass and leaves the meadow behind", () => {
+  const low = {story:"luciole", walkerDistance:2, sun:-14, altitude:1860, wind:2, forest:false};
+  const high = {...low, walkerDistance:200, altitude:3170};
+  assert.ok(mix(low).insects > 0 && mix(high).insects === 0);
+  assert.ok(mix(high).wind > mix({...high,story:"aube"}).wind);
+  assert.equal(mix(low).leaves, 0);
 });
 
 test("the indoor mix keeps the hearth and muffles only the outdoor weather", () => {

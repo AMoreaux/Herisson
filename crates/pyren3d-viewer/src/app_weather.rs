@@ -249,19 +249,7 @@ impl App {
                     values.cloud_pct = 0.;
                 }
                 crate::parenthese::Story::Crossing => d.crossing_weather(&mut values),
-                crate::parenthese::Story::Wind => {
-                    let snow = crate::parenthese::ease(d.time, 300., 475.);
-                    values.t_c = 10. - 22. * snow;
-                    values.wind_kmh = 8.
-                        + (36. + 17. * (d.time * 0.088).sin())
-                            * crate::parenthese::ease(d.time, 0., 65.)
-                            * (1. - crate::parenthese::ease(d.time, 455., 625.));
-                    values.wind_dir_deg = 240. + 65. * (d.time * 0.025).sin();
-                    values.cloud_pct =
-                        20. + 64. * snow - 75. * crate::parenthese::ease(d.time, 510., 650.);
-                    values.precip_mm_h =
-                        4. * snow * (1. - crate::parenthese::ease(d.time, 540., 650.));
-                }
+                crate::parenthese::Story::Firefly => d.firefly_weather(&mut values),
                 crate::parenthese::Story::Storm => {
                     let front = crate::parenthese::ease(d.time, 0., 100.)
                         - crate::parenthese::ease(d.time, 385., 535.);
@@ -368,6 +356,9 @@ impl App {
             .and_then(|d| match d.story {
                 crate::parenthese::Story::Storm => Some(d.seconds()),
                 crate::parenthese::Story::Crossing => d.crossing_storm(),
+                crate::parenthese::Story::Firefly if (76. ..106.).contains(&d.seconds()) => {
+                    Some(d.seconds() - 32.)
+                }
                 _ => None,
             })
         {
@@ -501,11 +492,12 @@ impl App {
                 .filter(|d| d.story == crate::parenthese::Story::Crossing)
             {
                 d.crossing_mist()
-            } else if self
-                .dawn
-                .as_ref()
-                .is_some_and(|d| d.story == crate::parenthese::Story::Dream)
-            {
+            } else if self.dawn.as_ref().is_some_and(|d| {
+                matches!(
+                    d.story,
+                    crate::parenthese::Story::Dream | crate::parenthese::Story::Firefly
+                )
+            }) {
                 (1480., 0.0001)
             } else if let Some(d) = &self.dawn {
                 let rise = crate::parenthese::ease(d.time, 220., 540.) as f32;

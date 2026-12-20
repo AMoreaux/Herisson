@@ -3,7 +3,7 @@ import { perspective, reflections, storyStage } from "./story-acoustics.js";
 // The sun follows the rendered scene, including the accelerated seated view.
 // Phrases and gusts keep their natural duration on the audio clock.
 const clamp = x => Math.max(0, Math.min(1, x));
-export function landscapeMix({ indoor, altitude, forest, rock, shore, sun, azimuth, wind, rain, snow, dawn, morning = true, windStory = false, fire = 0, fireDistance = Infinity }) {
+export function landscapeMix({ indoor, altitude, forest, rock, shore, sun, azimuth, wind, rain, snow, dawn, morning = true, story, walkerDistance = 0, fire = 0, fireDistance = Infinity }) {
   if (indoor) return {
     fire: 0.88, wind: 0.04 + 0.12 * clamp((wind || 0) / 48), rain: 0.08 * clamp((rain || 0) / 6),
     leaves: 0, lake: 0, birds: 0, insects: 0,
@@ -18,10 +18,12 @@ export function landscapeMix({ indoor, altitude, forest, rock, shore, sun, azimu
   const habitat = (1 - high) * (rock ? 0.12 : 1) * (1 - shower) * (1 - breeze * 0.8);
   // A few calls from the valley below the pass, falling quiet at the end.
   const calls = !morning || dawn == null ? 0 : 0.35 * clamp((dawn-395)/90) * clamp((620-dawn)/100);
+  // In flight, air rushes past the listener even on a still night.
+  const slipstream = story === "luciole" ? .32 * clamp((walkerDistance - 4) / 140) : 0;
   return {
     fire: clamp(fire) * clamp(1 - fireDistance / 36) ** 2,
-    wind: (0.13 + exposure * (0.22 + breeze * 0.65)) * (0.75 + day * 0.25),
-    leaves: windStory ? 0.12 + 0.84 * breeze : forest ? (0.2 + 0.7 * breeze) * (snow ? 0.3 : 1) : 0,
+    wind: slipstream + (0.13 + exposure * (0.22 + breeze * 0.65)) * (0.75 + day * 0.25),
+    leaves: forest ? (0.2 + 0.7 * breeze) * (snow ? 0.3 : 1) : 0,
     lake: shore == null ? 0 : clamp(1 - shore / 55) ** 2,
     rain: shower * (forest ? 0.65 : 1),
     birds: calls + habitat * (forest ? 1 : 0.55) * day * (0.28 + sunrise * 0.72),

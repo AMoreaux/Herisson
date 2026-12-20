@@ -26,7 +26,7 @@ test("home separates adventure, free exploration, route selection and daily weat
     const html = hero({ route, day: "2026-12-16", weather: null });
     assert.match(html, /href="#aventure".*Aventure.*Commencer/);
     assert.match(html, /href="#vallee".*Contemplatif.*Explorer la vallée/);
-    assert.match(html, /href="#vallee\/songe".*Parenthèses.*8 récits · 3 à 12 min/);
+    assert.match(html, /href="#vallee\/recits".*Parenthèses.*8 récits · 3 à 12 min/);
     assert.doesNotMatch(html, /Découverte/);
     assert.match(html, /href="#competitions".*Compétition<small>Voir le calendrier/);
     assert.match(html, /class="hm-prepare" href="#course".*Sortie solo<small>Préparer ma sortie/);
@@ -236,4 +236,14 @@ test("last report belongs to the active account and does not require the viewer"
   assert.equal(hasSavedReport("alex", read), false);
   assert.equal(hasSavedReport(null, read), false);
   assert.equal(hasSavedReport("alix", () => { throw Error("blocked"); }), false);
+});
+
+test("the story menu and the firefly deep link stay in the viewer on both layouts", () => {
+  assert.equal(canonicalHash("#vallee/vent"), "#vallee/luciole");
+  for (const mobile of [true, false]) {
+    for (const hash of ["#vallee/recits", "#vallee/luciole"]) {
+      assert.equal(destination(hash, mobile).page, "viewer");
+      assert.equal(sessionTarget("#vallee/songe", hash, {}, false), hash);
+    }
+  }
 });
