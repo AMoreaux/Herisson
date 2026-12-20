@@ -31,7 +31,11 @@ impl Mesh<'_> {
         }
         for sign in [-1., 1.] {
             let stride = sign * phase.sin();
-            let rise = (phase.cos() * sign).max(0.);
+            let rise = if phase == 0. {
+                0.
+            } else {
+                (phase.cos() * sign).max(0.)
+            };
             let hip = hips + side * 0.1 * sign;
             let knee = hip + front * (0.15 + 0.22 * stride) - Vec3::Y * (0.41 - 0.18 * rise);
             let foot = base
@@ -173,12 +177,12 @@ pub fn scenery(
                 }
             }
             if (100. ..138.).contains(&t) {
-                let q = d.flight_view(k, 116.).point.as_vec2();
+                let q = d.flight_view(k, 117.).point.as_vec2();
                 for i in -28..=28 {
                     if let Some(p) =
                         at(q + Vec2::new(i as f32 * 0.95, 2. * (i as f32 * 0.22).sin()))
                     {
-                        m.ball(p + Vec3::Y * 0.035, v(1.45, 0.11, 2.1), 0x68a1bd, 0.);
+                        m.ball(p + Vec3::Y * 0.035, v(1.45, 0.11, 3.4), 0x68a1bd, 8.);
                         m.ball(
                             p + v(0., 0.153, 0.7 * (tick * 2. + i as f32).sin()),
                             v(0.46, 0.024, 0.16),
@@ -249,13 +253,7 @@ pub fn scenery(
             let start = (t / step).floor() as i32;
             let ribbon = |s: f64| {
                 let shot = d.flight_view(k, s);
-                let mut p = at(shot.point.as_vec2())?;
-                // Lift the lip of the falls over the headwall. As the drop
-                // accelerates it catches the same ribbon below the crest.
-                let cascade = ease(s, 135., 155.) - ease(s, 171., 175.);
-                p.y =
-                    p.y.max((shot.altitude - 1.6) as f32 - (1. - cascade as f32) * 120.);
-                Some(p)
+                at(shot.point.as_vec2())
             };
             for i in (start - 44)..(start + 149) {
                 let s = i as f64 * step;

@@ -51,7 +51,7 @@ impl Tale {
         // Eclipse is an imagined alignment. Run the palette through twilight
         // and back, while the corona remains fixed over the same ridge.
         let minutes = match self {
-            Race => -168. + 152. * ease(t, 122., 284.) + 10. * ease(t, 270., 300.),
+            Race => -168. + 156. * ease(t, 122., 271.) + 47. * ease(t, 242., 297.),
             Bird => -8. + 155. * ease(t, 0., 231.),
             Drop => 692. + 320. * ease(t, 90., 278.),
             Eclipse => 275. - 393. * wave(t, 37., 115., 134., 207.),
@@ -303,13 +303,21 @@ impl Journey {
         (0..FIELD).filter_map(move |i| {
             let f = i as f64;
             let gap = f * (end - 620.) / FIELD as f64 + 1.1 * (f * 1.61).sin();
-            let at = end - gap - 2.15 * (270. - t).max(0.);
+            // The camera leaves the leaders at the summit while the tail
+            // continues to climb through the final pullback.
+            let stop = 270. + f * 1.18;
+            let at = end - gap + 2.15 * (t.min(stop) - 270.);
             if at < 0. {
                 return None;
             }
             let point = |delta: f64| Self::along(&self.line, (at + delta).clamp(0., end));
             let dir = (point(1.) - point(-1.)).normalize_or_zero();
-            Some((point(0.), dir, (f * 1.73 + t.min(270.) * 8.6) as f32))
+            let phase = if t >= stop {
+                0.
+            } else {
+                (f * 1.73 + t * 8.6) as f32
+            };
+            Some((point(0.), dir, phase))
         })
     }
 }
@@ -404,6 +412,11 @@ mod tests {
         j.seek(275.);
         assert!(j.position(0.).distance(DVec2::new(3415., -3214.)) < 6.);
         assert!(j.procession().next().unwrap().0.distance(j.position(0.)) < 1.);
+        let tail = j.procession().last().unwrap().0;
+        j.seek(296.);
+        assert!(j.procession().last().unwrap().0.distance(tail) > 10.);
+        let sun = lighting(SunMode::RealTime, j.scene_ms(), 42.63, 0.657).elevation_deg;
+        assert!((-2. ..2.3).contains(&sun), "{sun}");
         j.seek(0.);
         assert_eq!(j.procession().collect::<Vec<_>>(), original);
     }
