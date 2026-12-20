@@ -244,7 +244,7 @@ impl App {
             self.nav.destination = None;
             return;
         }
-        self.nav.view = if self.trail.sub == SubMode::FreeRun {
+        self.nav.view = if self.trail.sub == SubMode::FreeRun && self.trail.adventure.is_some() {
             View::Orbit
         } else {
             View::Chase
