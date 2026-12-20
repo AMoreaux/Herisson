@@ -61,7 +61,7 @@ Après un secours, le motif reste visible pendant les deux minutes de récupéra
 
 À la première observation d’une espèce, une notification affiche son nom et les gouttes gagnées pendant quatre secondes. Sur téléphone en portrait, elle apparaît sous les commandes de caméra. En paysage et sur ordinateur, elle apparaît en haut au centre. Pour retrouver les observations datées, ouvre **Carnet > Faune**.
 
-Les six refuges gardés proposent boutique, réserve, eau et repos à toute heure dans le jeu. Les repas et la présence du gardien suivent les horaires du refuge. Un secours ramène au dernier refuge gardé ou au départ de repli. Le jeu annonce son prix avant confirmation. Il prélève au plus un cinquième des gains de la sortie, dans la limite du solde disponible. À zéro goutte, on peut toujours repartir après récupération.
+Les six refuges gardés proposent boutique, réserve, eau et repos à toute heure dans le jeu. Les repas et la présence du gardien suivent les horaires du refuge. Les secours, automatiques ou demandés, te déposent devant le dernier refuge gardé que tu as visité. Si tu n’en as encore visité aucun, ils te déposent à **La Rencluse**, quel que soit ton point de départ. Le transport ne valide aucune découverte. Pour un appel manuel, le jeu annonce le refuge et le prix avant confirmation. Il prélève au plus un cinquième des gains de la sortie, dans la limite du solde disponible. À zéro goutte, on peut toujours repartir après récupération.
 
 ### Rejoindre la première boutique en hiver
 
