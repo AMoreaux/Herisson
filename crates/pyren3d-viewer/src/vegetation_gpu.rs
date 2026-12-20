@@ -114,7 +114,11 @@ pub fn all_meshes() -> Vec<VegMesh> {
     for lod in [TreeLod::Full, TreeLod::Simplified] {
         for species in Species::ALL {
             for variant in 0..VARIANTS {
-                out.push(tree_mesh(species, variant, lod));
+                let mut tree = tree_mesh(species, variant, lod);
+                if species == Species::Beech {
+                    crate::seasons::add_limbs(&mut tree, variant, lod == TreeLod::Full);
+                }
+                out.push(tree);
             }
         }
     }

@@ -99,6 +99,7 @@ struct FrameUniforms {
     meteor: [[f32; 4]; 2],
     lake_grid: [f32; 4],
     snowpack: [[f32; 4]; 4],
+    seasons: [[f32; 4]; 4],
 }
 
 const MASK_SIZE: u32 = 512;
@@ -191,6 +192,7 @@ pub struct Gpu {
     lake_relief: Option<wgpu::Texture>,
     lake_grid: [f32; 4],
     pub snowpack: [[f32; 4]; 4],
+    pub seasons: [[f32; 4]; 4],
     lake_origin: Option<[f64; 2]>,
     lake_visible: bool,
     mask_layer: MaskLayer,
@@ -641,6 +643,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         lake_relief: None,
         lake_grid: [0.; 4],
         snowpack: [[0.; 4]; 4],
+        seasons: [[0.; 4]; 4],
         cover: [0.; 4],
         wind: [0.0; 4],
         lake_mask,
@@ -1235,6 +1238,7 @@ impl Gpu {
             meteor: self.meteor,
             lake_grid: self.lake_grid,
             snowpack: self.snowpack,
+            seasons: self.seasons,
             atmosphere: self.atmosphere,
             cover: self.cover,
             wind: self.wind,
