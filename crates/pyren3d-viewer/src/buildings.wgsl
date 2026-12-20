@@ -202,16 +202,24 @@ fn vs_glow(@builtin(vertex_index) vi: u32, @location(0) point: vec4<f32>) -> Glo
         vec2<f32>(-1.,-1.),vec2<f32>(1.,1.),vec2<f32>(-1.,1.));
     let uv = corners[vi];
     let refuge = point.w < 0.;
-    let tint = select(vec3<f32>(0.86,0.94,1.),vec3<f32>(1.,0.49,0.12),refuge);
+    let insect = point.w > 2.;
+    var tint = select(vec3<f32>(0.86,0.94,1.),vec3<f32>(1.,0.49,0.12),refuge);
     let far = smoothstep(350.,2200.,distance(point.xyz,frame.camera_pos.xyz));
-    let radius = select(5.2,8.0,refuge) * (1.-0.42*far) * frame.params.w;
+    var radius = select(5.2,8.0,refuge) * (1.-0.42*far) * frame.params.w;
+    var power = abs(point.w)*night();
+    if insect {
+        power = point.w-2.;
+        tint = mix(vec3<f32>(0.56,0.95,0.09),vec3<f32>(1.,0.96,0.33),power);
+        let near = 1.-smoothstep(1.,16.,distance(point.xyz,frame.camera_pos.xyz));
+        radius = (4.+5.*near)*(0.58+0.42*power)*frame.params.w;
+    }
     let clip = frame.view_proj * vec4<f32>(point.xyz,1.);
     let offset = 2.*uv*radius/frame.params.yz;
     let air = (1.-fog_amount(point.xyz))*(1.-valley_cloud(point.xyz).a);
     var out: GlowOut;
     out.clip = vec4<f32>(clip.xy+offset*clip.w,clip.zw);
     out.uv = uv;
-    out.tint = vec4<f32>(tint,abs(point.w)*night()*air*air);
+    out.tint = vec4<f32>(tint,power*air*air);
     return out;
 }
 

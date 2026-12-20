@@ -194,11 +194,39 @@ impl App {
                         &mut lights,
                     );
                 }
+                if self.trail.adventure.is_none() {
+                    self.meadow_lights(time, &mut lights);
+                }
             }
             self.gpu
                 .buildings
                 .night_lights(&self.gpu.queue, eye, &mut lights);
         }
+    }
+
+    fn meadow_lights(&self, time: f32, lights: &mut Vec<[f32; 4]>) {
+        use crate::buildings::fireflies;
+        let (Some(weather), Some(areas)) = (&self.weather.conditions, &self.trail_state.areas)
+        else {
+            return;
+        };
+        let stamp = self
+            .seat
+            .as_ref()
+            .map_or_else(|| self.scene_unix_ms(), |s| s.time_ms);
+        let activity = fireflies::activity(stamp, self.gpu.lighting.elevation_deg, weather);
+        let meadow = |p: glam::Vec2| {
+            let (x, z) = (p.x as f64, p.y as f64);
+            let flags = areas.flags_at(x, z);
+            if flags.water || flags.glacier || flags.scree || flags.bare_rock || flags.forest {
+                return None;
+            }
+            let y = self.trail_surface(x, z)?;
+            let dx = self.trail_surface(x + 1., z)? - y;
+            let dz = self.trail_surface(x, z + 1.)? - y;
+            (y < 2200. && crate::illustration::grass_growth(y, dx, dz, 0.45) > 0.).then_some(y)
+        };
+        fireflies::swarm(self.camera.position, time, activity, meadow, lights);
     }
 
     /// Frame the building from its characteristic side, leaving room for
