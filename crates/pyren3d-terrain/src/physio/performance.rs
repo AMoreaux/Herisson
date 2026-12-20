@@ -1064,6 +1064,58 @@ mod tests {
     }
 
     #[test]
+    fn pole_routes_compare_leg_loads_at_equal_distance() {
+        // Same pack, effort and horizontal distance. Let pace and duration vary.
+        fn route(equipped: bool, slopes: &[f64]) -> Realiste {
+            let mut r = runner(equipped);
+            for &slope in slopes {
+                let mut step = input(slope);
+                let mut remaining = 3000.;
+                for _ in 0..18000 {
+                    let speed = r.speed(r.effort(false).0, step.at);
+                    assert!(speed.is_finite() && speed > 0.);
+                    step.moved_m = speed.min(remaining);
+                    step.dt = step.moved_m / speed;
+                    r.step(step);
+                    remaining -= step.moved_m;
+                    if remaining <= 0. {
+                        break;
+                    }
+                }
+                assert_eq!(remaining, 0.);
+            }
+            r
+        }
+        for slopes in [&[0.][..], &[0.25], &[-0.25], &[0.25, 0., -0.25]] {
+            let off = route(false, slopes);
+            let on = route(true, slopes);
+            assert!(on.arm_loads()[0] > off.arm_loads()[0], "{slopes:?}");
+            let [acute, deep, damage] = on.leg_loads();
+            let baseline = off.leg_loads();
+            if slopes == [0.] {
+                assert!(on.state.moving_s > off.state.moving_s);
+            } else {
+                assert!(acute < baseline[0], "{slopes:?}");
+            }
+            if slopes.contains(&-0.25) {
+                assert!(damage < baseline[2], "{slopes:?}");
+            }
+            if slopes.len() > 1 {
+                assert!(deep < baseline[1], "{slopes:?}");
+            }
+            for r in [&off, &on] {
+                println!(
+                    "{slopes:?} poles={} time={:.0}s legs={:.5?} arms={:.5?}",
+                    r.last_load.using_poles,
+                    r.state.moving_s,
+                    r.leg_loads(),
+                    r.arm_loads()
+                );
+            }
+        }
+    }
+
+    #[test]
     fn digestion_uses_recent_realised_work_instead_of_the_slider() {
         let absorption = |requested, realised| {
             let mut r = runner(false);
