@@ -79,8 +79,57 @@ export function paintAdventure(s, { set, read, num }) {
   set("rh-current-pace", s.paused ? "En pause" : read("rh-velocity"));
 }
 
+// A visual pause only. Movement, hazards and the three-minute safety pause
+// remain authoritative in the engine, regardless of pointer activity.
+export function panoramaReady(s) {
+  const j = s?.journal;
+  return !!(s?.adventure && j && ["chase", "orbit", "drone", "eyes"].includes(s.camera)
+    && !s.paused && !s.swimming && !s.fork && s.velocity === 0 && s.walkRemaining == null
+    && !s.quick?.busy && !j.busy && !j.rest && !j.room && !j.sight && !j.waiting
+    && !j.incident && !j.effect && !j.camp?.cooking && !(j.camp?.remaining > 0)
+    && !j.cold?.blanket && !j.cold?.alert && !j.cold?.danger
+    && (j.lampPct == null || j.lampPct > 20));
+}
+
+export function adventurePanorama(viewport) {
+  let since = null;
+  let camera = "";
+  const wake = event => {
+    if (since == null) return;
+    since = null;
+    if (!viewport.hasAttribute("data-panorama")) return;
+    viewport.removeAttribute("data-panorama");
+    // A first tap reveals the controls without sending the walker to the tap.
+    if (event?.type === "pointerdown" && event.target === viewport) {
+      event.stopPropagation();
+      event.preventDefault();
+    }
+  };
+  for (const type of ["pointermove", "pointerdown", "pointerup", "keydown", "wheel", "focusin", "blur"])
+    window.addEventListener(type, wake, true);
+  document.addEventListener("visibilitychange", wake);
+
+  return (state, blocked) => {
+    if (!panoramaReady(state) || blocked || document.hidden || document.querySelector(
+      "dialog[open], :is(:popover-open), #credits-box[open], #race-hud :focus-visible, #av-quick :focus-visible, " +
+      "#viewport:active, #help:not([hidden]), #fiche:not([hidden]), #trail-card:not([hidden]), " +
+      "#rh-readings:not([hidden]) .is-strained, " +
+      "#refuge-card:not([hidden]), #track-card:not([hidden]), #rh-view-list:not([hidden]), #rh-limit:not([hidden])"
+    )) {
+      wake();
+      return;
+    }
+    if (camera !== state.camera) wake();
+    camera = state.camera;
+    const now = performance.now();
+    since ??= now;
+    viewport.toggleAttribute("data-panorama", now - since >= 6000);
+  };
+}
+
 export const adventureHelp = `
   <dl class="help-list help-adventure">
+    <dt>Regarder le paysage</dt><dd>En 3D, reste immobile six secondes. Bouge la souris, touche l’écran ou utilise le clavier pour retrouver les commandes. Le temps continue de passer.</dd>
     <dt>Heure du massif</dt><dd>Le soleil et la météo suivent l’heure réelle, même en pause. La durée simulée se trouve dans Mesures.</dd>
     <dt>Clic sur le terrain</dt><dd>Rejoindre un point à pied. Un autre clic remplace la destination.</dd>
     <dt>ZQSD ou flèches</dt><dd>Marcher en manuel et interrompre le guidage.</dd>

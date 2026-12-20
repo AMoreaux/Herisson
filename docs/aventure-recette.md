@@ -39,6 +39,13 @@ Le [rejeu à conditions fixes](aventure-records.md) mesure séparément le temps
 3. Basculer sur la carte puis revenir en vue Orbitale ou Drone. Les lacs sont bleus sur la carte et retrouvent leurs reflets en 3D. Contrôler que le guidage reste disponible et que le passage sur la carte ne fait pas disparaître la neige accumulée.
 4. Vérifier que la météo et l’heure restent celles d’Aventure et que les commandes des Parenthèses restent absentes.
 
+### Vérifier les pauses contemplatives
+
+1. En Poursuite sur ordinateur puis en Drone sur téléphone, arrêter le GPS et rester immobile. Après six secondes, vérifier la disparition des commandes et des repères. Le cadre s’ouvre progressivement pendant huit secondes et conserve le cap. Vérifier que le marcheur reste en place et que l’horloge avance.
+2. Bouger la souris ou toucher le paysage. Les commandes reviennent immédiatement. Vérifier que ce premier toucher ne crée pas de destination et que le second permet de marcher.
+3. Vérifier que la carte, le GPS actif, un carnet ouvert ou une pause explicite conservent leurs commandes. En Immersive et avec la réduction des animations activée, vérifier que les commandes s’effacent sans mouvement de caméra.
+4. Laisser passer trois minutes sans interaction. La pause automatique doit rendre les commandes et attendre une reprise explicite.
+
 ## Contrôler l’accès et la reprise
 
 - Depuis l’accueil, ouvrir **Aventure** puis utiliser le bouton Retour du navigateur pendant la création du personnage. Les boutons de l’accueil doivent fonctionner immédiatement. Rouvrir **Aventure**, démarrer puis quitter pour retrouver **Reprendre**.
