@@ -6,6 +6,8 @@
 #[cfg(any(target_arch = "wasm32", test))]
 mod adventure_clock;
 #[cfg(any(target_arch = "wasm32", test))]
+mod adventure_playback;
+#[cfg(any(target_arch = "wasm32", test))]
 mod bivouac;
 #[cfg(any(target_arch = "wasm32", test))]
 mod buildings;

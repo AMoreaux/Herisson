@@ -183,7 +183,7 @@ impl App {
                 "effort" => return Ok(explain(run)),
                 "control" => match v["name"].as_str() {
                     Some("pause" | "pause-walk") => {
-                        adventure.paused = !adventure.paused;
+                        adventure.playback.toggle();
                         return Ok(json!({}));
                     }
                     Some("home" | "camera" | "snap" | "stop-walk") => {}
@@ -359,8 +359,10 @@ impl App {
                     .walk
                     .remaining(&self.trail.free)
                     .map(|d| self.nav.remaining(d).1 / pyren3d_terrain::aventure::SPEED));
-                state["paused"] = json!(adventure.paused);
-                state["walkPaused"] = json!(adventure.paused);
+                state["paused"] = json!(adventure.playback.paused());
+                state["idlePaused"] =
+                    json!(adventure.playback == crate::adventure_playback::Playback::Idle);
+                state["walkPaused"] = json!(adventure.playback.paused());
                 state["intensity"] = json!(run.rt.control.intensity.unwrap_or(65));
                 state["fatigue"] = json!(run.rt.fatigue);
                 state["hr"] = json!(hr);
