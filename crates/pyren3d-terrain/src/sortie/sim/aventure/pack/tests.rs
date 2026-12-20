@@ -675,3 +675,86 @@ fn camp_stock_is_private_and_charged_only_when_carried() {
     assert_eq!(p.pack.count(tent), 0);
     assert_eq!(p.pack.load().used, 800);
 }
+
+#[test]
+fn camp_requires_a_packed_shelter_and_free_ground() {
+    let mut p = Player::new();
+    let pitch = |id| json!({"op":"pitch","id":id});
+    let tent = pitch("tente-trek");
+    assert!(p.pack.camp_action(&p.run, &tent, false, false).is_err());
+    p.buy("tente-trek");
+    p.buy("sac-rando-20");
+    p.buy("duvet-ete");
+    p.buy("lanterne-poche");
+    for id in ["tente-trek", "duvet-ete", "lanterne-poche", "sac-rando-20"] {
+        assert!(p
+            .pack
+            .camp_action(&p.run, &pitch(id), false, false)
+            .is_err());
+    }
+    p.ok(json!({"op":"move","id":"tente-trek","slot":"bag"}));
+    p.wait();
+    assert!(p.pack.camp_action(&p.run, &tent, true, false).is_err());
+    assert!(p.pack.camp_action(&p.run, &tent, false, true).is_err());
+    assert!(!p.pack.camped());
+    p.pack.camp_action(&p.run, &tent, false, false).unwrap();
+    assert!(p
+        .at(
+            Some(RENCLUSE),
+            json!({"op":"move","id":"tente-trek","slot":"reserve"})
+        )
+        .is_err());
+    p.pack.clear_camp();
+    assert!(!p.pack.camped());
+}
+
+#[test]
+fn camp_timing_resume_and_packing_preserve_the_same_shelter() {
+    for (id, seconds) in [
+        ("tente-trek", 300),
+        ("tente-altitude", 420),
+        ("tarp-rando", 360),
+        ("tarp-leger", 240),
+    ] {
+        let mut p = Player::new();
+        p.buy("sac-rando-20");
+        p.buy(id);
+        p.wait();
+        let initial = serde_json::to_value(&p.pack).unwrap();
+        let pitch = json!({"op":"pitch","id":id,"remaining":0});
+        let fold = json!({"op":"fold","id":id});
+        p.pack.camp_action(&p.run, &pitch, false, false).unwrap();
+        assert_eq!(p.pack.camp_status()["remaining"], seconds);
+        assert!(p.pack.pitched_shelter().is_none());
+        assert!(p.pack.camp_action(&p.run, &pitch, false, false).is_err());
+        assert!(p
+            .pack
+            .camp_action(&p.run, &json!({"op":"fold","id":"wrong"}), false, false)
+            .is_err());
+        p.second();
+        p.resume();
+        assert_eq!(p.pack.camp_status()["remaining"], seconds - 1);
+        p.pack.camp_action(&p.run, &fold, false, false).unwrap();
+        assert_eq!(serde_json::to_value(&p.pack).unwrap(), initial);
+        p.pack.camp_action(&p.run, &pitch, false, false).unwrap();
+        for _ in 0..=seconds {
+            p.second();
+        }
+        p.resume();
+        assert!(p.pack.camped());
+        assert_eq!(p.pack.camp_status()["remaining"], 0);
+        assert_eq!(p.pack.pitched_shelter(), Some(id));
+        assert_eq!(p.pack.visible(), vec![("sac-rando-20", "worn")]);
+        p.pack.camp_action(&p.run, &fold, false, false).unwrap();
+        assert_eq!(serde_json::to_value(&p.pack).unwrap(), initial);
+        for bad in [
+            json!({"id":id,"remaining":seconds+1}),
+            json!({"id":"tarp-faux","remaining":0}),
+        ] {
+            let mut corrupted = initial.clone();
+            corrupted["camp"] = bad;
+            let invalid: Pack = serde_json::from_value(corrupted).unwrap();
+            assert!(invalid.attach(&mut p.run).is_err());
+        }
+    }
+}

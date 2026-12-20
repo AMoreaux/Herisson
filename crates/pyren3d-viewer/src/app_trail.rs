@@ -2569,12 +2569,20 @@ impl App {
     pub(super) fn trail_free_substep(&mut self, keys: RunKeys, realistic: bool, dt: f64) -> f64 {
         // A camera orbit or a sideways step must never rotate the input axis.
         let adventure = self.trail.adventure.is_some();
+        let camped = self
+            .trail
+            .adventure
+            .as_ref()
+            .is_some_and(|a| a.pack.camped());
         let gps = self
             .trail
             .adventure
             .as_ref()
             .is_some_and(|a| {
-                !a.party.paused() && a.pack.busy_s() == 0 && !a.journey.stopped(&a.physio.run)
+                !camped
+                    && !a.party.paused()
+                    && a.pack.busy_s() == 0
+                    && !a.journey.stopped(&a.physio.run)
             })
             .then(|| self.trail.walk.steering(&self.trail.free))
             .flatten();
@@ -2747,7 +2755,7 @@ impl App {
                 });
                 let boost = keys.run;
                 let before = free;
-                let mut step = if physio.run.rt.paused {
+                let mut step = if physio.run.rt.paused || camped {
                     free.speed = 0.0;
                     free.blocked = None;
                     0.0

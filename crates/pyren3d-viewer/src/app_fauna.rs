@@ -320,6 +320,22 @@ impl App {
                 }
             }
         }
+        if trail && !self.nav.overview() {
+            if let Some(id) = self
+                .trail
+                .adventure
+                .as_ref()
+                .and_then(|a| a.pack.pitched_shelter())
+            {
+                crate::bivouac::draw_shelter(
+                    id,
+                    Vec2::new(feet[0] as f32, feet[2] as f32),
+                    self.trail.free.heading as f32,
+                    land,
+                    &mut f.batches[0],
+                );
+            }
+        }
         self.gpu.camp = if discovery && self.trail.adventure.is_none() && !self.nav.overview() {
             crate::bivouac::draw(
                 &f.camps,

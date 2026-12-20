@@ -11,6 +11,9 @@ impl Product {
             "effect":self.effect, "exclusive":self.only().is_some(), "slots":self.slots(),
             "consumable":self.consumable(), "spare":self.spare, "zoom":self.zoom,
         });
+        if let Some(seconds) = self.camp.and_then(|gear| gear.setup_seconds()) {
+            row["setupS"] = json!(seconds);
+        }
         if c.ml != 0 {
             row["pockets"] = json!(c.pockets);
             row["reservoir"] = json!(c.reservoir);

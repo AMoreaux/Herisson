@@ -76,7 +76,11 @@ impl State {
         let effort = run.rt.effort(boost).0;
         for _ in 0..parts {
             let remaining = len - moved_m;
-            if remaining < 1e-6 || self.journey.stopped(run) || self.pack.busy_s() > 0 {
+            if remaining < 1e-6
+                || self.journey.stopped(run)
+                || self.pack.busy_s() > 0
+                || self.pack.camped()
+            {
                 break;
             }
             moved_m += free_step_with(

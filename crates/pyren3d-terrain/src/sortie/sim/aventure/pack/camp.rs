@@ -1,0 +1,98 @@
+//! A deployed shelter stays allocated to the backpack. This keeps load,
+//! capacity and inventory receipts unchanged across setup, rescue and resume.
+use super::{product, Pack, Result, Slot, Sortie, BUSY, INVALID};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Camp {
+    id: String,
+    // Simulation seconds. Zero means the shelter is ready, not folded.
+    remaining: u32,
+}
+
+impl Pack {
+    fn setup_seconds(&self, id: &str) -> Option<u32> {
+        let holding = self.stock.get(id)?;
+        if holding.slot != Slot::Bag || holding.carried != 1 {
+            return None;
+        }
+        product(id)?.camp?.setup_seconds()
+    }
+
+    pub(super) fn check_camp(&self) -> Result<()> {
+        if let Some(camp) = &self.camp {
+            if camp.remaining > self.setup_seconds(&camp.id).ok_or(INVALID)? {
+                return Err(INVALID);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn camped(&self) -> bool {
+        self.camp.is_some()
+    }
+
+    pub fn pitched_shelter(&self) -> Option<&str> {
+        self.camp
+            .as_ref()
+            .filter(|c| c.remaining == 0)
+            .map(|c| c.id.as_str())
+    }
+
+    pub fn camp_status(&self) -> Value {
+        let Some(camp) = &self.camp else {
+            return Value::Null;
+        };
+        json!({"id":camp.id,"name":product(&camp.id).map(|p| &p.name),"remaining":camp.remaining})
+    }
+
+    pub fn camp_action(
+        &mut self,
+        run: &Sortie,
+        cmd: &Value,
+        at_hut: bool,
+        water_or_glacier: bool,
+    ) -> Result<()> {
+        if self.busy != 0 || run.rt.sleep.sleeping() || run.rt.paused {
+            return Err(BUSY);
+        }
+        let id = cmd["id"].as_str().ok_or("Choisis un abri.")?;
+        match cmd["op"].as_str() {
+            Some("pitch") => {
+                if self.camped() {
+                    return Err("Replie d’abord ton abri.");
+                }
+                let remaining = self
+                    .setup_seconds(id)
+                    .ok_or("Emporte une tente ou un tarp dans ton sac.")?;
+                if at_hut {
+                    return Err("Éloigne-toi du refuge pour installer ton bivouac.");
+                }
+                if water_or_glacier {
+                    return Err(
+                        "Rejoins la terre ferme, hors glacier, pour installer ton bivouac.",
+                    );
+                }
+                self.camp = Some(Camp {
+                    id: id.to_owned(),
+                    remaining,
+                });
+            }
+            Some("fold") if self.camp.as_ref().is_some_and(|c| c.id == id) => self.clear_camp(),
+            _ => return Err("Cet abri n’est pas installé."),
+        }
+        Ok(())
+    }
+
+    pub(super) fn tick_camp(&mut self) {
+        if let Some(camp) = &mut self.camp {
+            camp.remaining = camp.remaining.saturating_sub(1);
+        }
+    }
+
+    pub fn clear_camp(&mut self) {
+        self.camp = None;
+    }
+}
