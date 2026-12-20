@@ -61,18 +61,16 @@ const scores = {
     [157, 35, "shadow", 12], [178, 38, "water", 23], [198, 43, "sky", 26],
     [220, 45, "answer", 23], [245, 38, "frost", 15], [269, 38, "home", 20],
   ],
-  // The rock cuts carry the tails of the previous phrase. Leave several
-  // exits to wind, rain and footsteps alone, especially over the high pass.
+  // Let the wind, thunder and the meadow at dusk have whole scenes to
+  // themselves. The first notes after a bend arrive in the open air.
   traversee: [
-    [0, 38, "dawn", 15], [25, 45, "wood", 10], [43, 43, "water", 12],
-    [64, 38, "answer", 12], [83, 35, "sky", 14], [105, 40, "wood", 10],
-    [123, 35, "shadow", 12], [164, 40, "frost", 12], [183, 38, "wood", 12],
-    [204, 35, "frost", 13], [223, 43, "dawn", 14], [244, 38, "water", 11],
-    [265, 45, "answer", 11], [285, 40, "shadow", 12], [324, 35, "frost", 12],
-    [343, 38, "water", 12], [363, 43, "sky", 13], [386, 40, "frost", 10],
-    [404, 38, "home", 12], [424, 45, "answer", 11], [445, 38, "home", 10],
-    [484, 43, "water", 12], [504, 38, "shadow", 13], [523, 45, "sky", 11],
-    [544, 40, "shadow", 13], [565, 43, "sky", 10], [583, 38, "home", 11],
+    [0, 38, "dawn", 21], [35, 45, "answer", 17], [66, 43, "home", 15],
+    [95, 40, "water", 19], [126, 38, "wood", 14],
+    [185, 35, "sky", 17], [216, 40, "frost", 14], [246, 38, "dawn", 17],
+    [276, 43, "water", 16], [304, 35, "shadow", 13],
+    [369, 38, "answer", 14], [396, 40, "sky", 17], [425, 45, "dawn", 18],
+    [487, 43, "home", 15], [516, 38, "frost", 17], [544, 40, "sky", 16],
+    [575, 38, "home", 18],
   ],
 };
 

@@ -92,7 +92,7 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
     }
     let ndl = dot(n, sun);
     let rim_light = 1.-smoothstep(0.08,0.5,abs(dot(n,view_dir)));
-    let cave = color*(0.19+0.12*abs(n.y))+vec3<f32>(0.09,0.15,0.26)*rim_light;
+    let cave = color*(0.19+0.12*abs(n.y))+vec3<f32>(0.048,0.055,0.069)*rim_light;
     if cretes() {
         let plane = smoothstep(0.10,0.16,ndl);
         let edge = (1.0-smoothstep(0.04,0.29,dot(n,view_dir)))*smoothstep(0.1,0.7,ndl);

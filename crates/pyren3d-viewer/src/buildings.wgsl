@@ -128,25 +128,24 @@ fn fs_building(in: BuildingOut) -> @location(0) vec4<f32> {
     if kind == 15 || kind == 16 || kind == 17 {
         let edge = smoothstep(3.,7.,abs(uv.x));
         let local = in.world - frame.passage.xyz;
+        // Fractured bedding, with the same daylight and snow as the slope.
         let strata = vec2<f32>(uv.x+uv.y,in.height+0.23*uv.y);
-        let grain = 0.80 + 0.28*ridge_noise(strata*2.7)+0.12*ridge_noise(strata*13.);
-        let shade = 0.48+0.52*abs(dot(n,view));
-        let rock = color*grain*shade;
-        let exterior = ridge_tone(rock*(0.78+0.28*abs(n.y)+0.4*abs(dot(n,sun))));
+        let grain = ridge_noise(strata*2.7);
+        let band = ridge_noise(strata*vec2<f32>(0.95,6.)+0.48*grain);
+        let rock = color * (0.64+0.35*grain+0.32*band+0.18*ridge_noise(strata*19.));
+        let exposed = smoothstep(0.35,0.87,abs(n.y))*snow_cover(in.world.y);
+        let exterior = ridge_tone(mix(rock,vec3<f32>(0.72,0.76,0.84),exposed)
+            *(0.66+0.26*abs(n.y)+0.4*abs(dot(n,sun))));
         if kind == 16 {
             let mouth = length(vec2<f32>(uv.y,in.height-1.48));
-            return vec4<f32>(mix(rock*0.035,exterior,0.17+0.83*smoothstep(1.37,3.6,mouth)),1.);
+            return vec4<f32>(mix(rock*0.035,exterior,0.12+0.88*smoothstep(1.25,3.8,mouth)),1.);
         }
-        // Light carried around the bend, cool reflected light at the mouths.
-        let lamp = vec3<f32>(0.95,0.55,0.24)*exp(-0.15*dot(local,local));
-        let sky = vec3<f32>(0.13,0.20,0.37) + vec3<f32>(0.13,0.28,0.48)*edge;
+        // Only indirect light at the elbow, independent of either sky.
+        let bounce = vec3<f32>(0.38,0.27,0.18)*exp(-0.15*dot(local,local));
+        let sky = vec3<f32>(0.14,0.16,0.21) + vec3<f32>(0.12,0.15,0.20)*edge;
         let foot = smoothstep(0.06,0.75,length(local.xz));
-        let pool = mix(0.34,1.,foot);
-        let seam = 1.-smoothstep(0.01,0.026,abs(uv.y+0.18*sin(uv.x*2.7))-1.42);
-        let vein = seam*smoothstep(1.37,1.43,abs(uv.y+0.18*sin(uv.x*2.7)))
-            * smoothstep(0.,0.4,in.height)*(1.-smoothstep(1.1,2.4,in.height));
-        let inner = pool*rock*(lamp+sky)+vec3<f32>(0.012,0.04,0.062)*vein;
-        return vec4<f32>(mix(inner,exterior,edge*(1.-frame.passage.w)*0.62),1.);
+        let inner = mix(0.36,1.,foot)*rock*(bounce+sky)*(0.55+0.45*abs(dot(n,view)));
+        return vec4<f32>(mix(inner,exterior,edge*(1.-frame.passage.w)*0.58),1.);
     }
     if kind == 5 {
         // A single inset pane with a soft reflection. Resolve the trim only

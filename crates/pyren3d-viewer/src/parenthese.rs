@@ -98,32 +98,7 @@ impl Journey {
             return Self::dream(trails, projection);
         }
         if story == Story::Crossing {
-            let path = |id| {
-                let way = trails.iter().find(|way| way.osm_id == id)?;
-                let points = way
-                    .coords
-                    .iter()
-                    .map(|&(lon, lat)| {
-                        let (x, z) = projection.to_local(lon, lat);
-                        DVec2::new(x, z)
-                    })
-                    .collect();
-                Some(Self::new(story, points)?.line)
-            };
-            let lake = Self::from_trails(Story::Lake, trails, projection)?.line;
-            let mut film = Self::from_trails(Story::Return, trails, projection)?;
-            let valley = path(192313115)?;
-            film.legs = vec![
-                valley.clone(),
-                lake.clone(),
-                lake,
-                Self::from_trails(Story::Dawn, trails, projection)?.line,
-                path(1498147180)?,
-                std::mem::take(&mut film.line),
-                valley,
-            ];
-            film.story = story;
-            return Some(film);
+            return Self::crossing(trails, projection);
         }
         let mut points = Vec::new();
         let ways: &[u64] = match story {
@@ -260,7 +235,7 @@ impl Journey {
     fn position_at(&self, seconds: f64, offset: f64) -> DVec2 {
         let (i, progress) = Self::chapter_at(seconds);
         let line = if self.story == Story::Crossing {
-            &self.legs[Self::crossing_track(i)]
+            &self.legs[i]
         } else {
             &self.line
         };
@@ -296,7 +271,7 @@ impl Journey {
             && if self.story == Story::Dream {
                 (dream::RISE..dream::TAKEOFF).contains(&self.seconds())
             } else if self.story == Story::Crossing {
-                self.seconds() < 594.
+                self.seconds() < self.story.duration() - crossing::REST
             } else {
                 (DEPART..ARRIVAL).contains(&self.time)
             }

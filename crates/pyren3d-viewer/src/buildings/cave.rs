@@ -64,15 +64,28 @@ pub(super) fn model(cave: Passage) -> Model {
             j += 1.;
             let f = i as f32;
             let scale = 1. + 0.092 * noise(f, j) + skirt * (1. + 0.14 * noise(f + skirt, j));
-            let x = x * scale * (1. + skirt * 0.095);
+            // The mouth follows a sloping fracture. The inner bend keeps its
+            // full clearance for the camera, regardless of the entrance.
+            let lip = ((f.abs() - 5.) / 3.).clamp(0., 1.);
+            let lean = seed.sin() * lip;
+            let x = (x * (1. - lip * (0.12 + 0.08 * seed.cos())) + lean * 0.19 * y)
+                * scale
+                * (1. + skirt * 0.095);
             let y = if j >= 13. {
                 y - 1.6 * skirt
             } else {
                 let crown = skirt * (0.62 * noise(j, 0.) + 0.35 * noise(j, skirt));
-                (y - 1.35) * scale + 1.35 + y * 0.095 * seed.cos() + crown
+                let plane = (y / 2.8_f32).clamp(0., 1.);
+                (y - 1.35) * scale
+                    + 1.35
+                    + y * 0.07 * seed.cos()
+                    + crown
+                    + plane * (lean * x * 0.36 - lip * 0.28)
             };
             let z = if skirt > 0. {
-                skirt * (1.35 + 0.82 * noise(j, skirt))
+                // Tuck the outer rim back into the hillside like a boulder.
+                let skew = (x * seed.cos()).clamp(-1., 1.);
+                skirt * (1.1 + 0.65 * noise(j, skirt) + 0.22 * skew)
             } else {
                 0.19 * noise(j, f + 1.)
             };
@@ -87,11 +100,11 @@ pub(super) fn model(cave: Passage) -> Model {
             let k = (j + 1) % 16;
             let grain = (noise(i as f32, j as f32) * 14.) as i16;
             let base = if outer {
-                [107, 100, 98]
+                [98, 91, 83]
             } else if j >= 12 {
                 [98, 87, 82]
             } else {
-                [77, 79, 91]
+                [85, 82, 79]
             };
             let [r, g, b1] = base.map(|v| (v + grain) as u8);
             face(
@@ -122,7 +135,7 @@ pub(super) fn model(cave: Passage) -> Model {
     // falls behind the camera by the time the new valley is in view.
     if cave.seconds < 0. {
         let mut previous = ring(-8, 0.);
-        for (i, size) in [0.26, 0.87, 1.65, 3.3, 5.2].into_iter().enumerate() {
+        for (i, size) in [0.19, 0.56, 1.2, 2.1, 3.3].into_iter().enumerate() {
             let next = ring(-8, size);
             join(out, previous, next, i as i32, true);
             previous = next;
