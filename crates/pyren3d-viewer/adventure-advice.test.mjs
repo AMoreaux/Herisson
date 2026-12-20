@@ -108,11 +108,11 @@ test("the guardian distinguishes equipment in storage, missing items and carried
   ];
   s.pack.waterMl = 330;
   const html = consult(s, { peak: route(90, { crampons: true, axe: true, minimum: 2 }) });
-  assert.match(html, /Crampons<\/span><b>À reprendre en réserve/);
+  assert.match(html, /Crampons<\/span><b>À reprendre dans le coffre/);
   assert.match(html, /Piolet<\/span><b>À chercher en boutique/);
   assert.match(html, /Baudrier<\/span><b>À enfiler/);
   assert.match(html, /Tu emportes 330 ml/);
-  assert.doesNotMatch(html, /data-av="gps"|flasque est dans la réserve/);
+  assert.doesNotMatch(html, /data-av="gps"|flasque est dans le coffre/);
 });
 
 test("the locally calculated route outranks straight-line distance and is recomputed at consultation", () => {

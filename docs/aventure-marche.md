@@ -30,13 +30,13 @@ Les flèches comparent les mesures à celles d’une minute simulée plus tôt, 
 
 ## Examiner le matériel en 3D
 
-Dans **Boutique**, touche la vignette ou le nom d’un article pour ouvrir sa fiche. Dans **Inventaire** ou **Réserve**, sélectionne un article pour le voir en 3D. Fais glisser le modèle pour le tourner. Au clavier, place le focus sur le visuel puis utilise les flèches gauche et droite. **Essayer** montre les objets portables sur le personnage. Le matériel de bivouac et les repas se consultent seuls.
+Dans **Boutique**, touche la vignette ou le nom d’un article pour ouvrir sa fiche. Dans **Équipement** ou **Coffre**, sélectionne un article pour le voir en 3D. Fais glisser le modèle pour le tourner. Au clavier, place le focus sur le visuel puis utilise les flèches gauche et droite. **Essayer** montre les objets portables sur le personnage. Le matériel de bivouac et les repas se consultent seuls.
 
 La fiche des chaussures présente une chaussure de trois quarts pour rendre la semelle et le laçage visibles. L’essayage affiche la paire. Les couleurs et les détails sont des illustrations du jeu. Les caractéristiques chiffrées restent celles du catalogue.
 
 ## Prévoir les provisions et récupérer
 
-Avant de lancer le GPS depuis le carnet, consulte **Provisions pour l’aller**. Le [calcul](../crates/pyren3d-terrain/src/sortie/sim/aventure/supplies.rs) reprend les pentes, le terrain, la météo, la tenue, la charge et l’effort de la prévision GPS. Il utilise les secondes d’effort simulées, même si le temps de jeu affiché est accéléré. Dans la boutique, choisis une sortie pour voir **Provisions après achat**. Un objet livré en réserve ne compte pas. Une flasque neuve est vide.
+Avant de lancer le GPS depuis le carnet, consulte **Provisions pour l’aller**. Le [calcul](../crates/pyren3d-terrain/src/sortie/sim/aventure/supplies.rs) reprend les pentes, le terrain, la météo, la tenue, la charge et l’effort de la prévision GPS. Il utilise les secondes d’effort simulées, même si le temps de jeu affiché est accéléré. Dans la boutique, choisis une sortie pour voir **Provisions après achat**. Un objet livré dans le coffre ne compte pas. Une flasque neuve est vide.
 
 - **Eau** compare le volume transporté à la sueur estimée. Le déficit de départ est indiqué séparément, après déduction de l’eau en cours d’absorption.
 - **Glucides** compare les portions et la boisson préparée aux besoins estimés à l’effort, limités au débit du plan de Course ou au plafond simple du moteur. Les apports encore en digestion et ceux déjà absorbés mais disponibles sont déduits. Une poudre nécessite le volume indiqué pour sa préparation.
@@ -75,13 +75,13 @@ Après un secours, le motif reste visible pendant les deux minutes de récupéra
 3. Pour une [tentative vérifiée](aventure-records.md#vérifier-et-partager-une-expédition), activer le suivi dans **Carnet > Records et fantômes** avant de marcher avec un compte synchronisé. Cette étape est facultative.
 4. En haut à gauche, toucher **GPS La Rencluse** près du **Carnet** puis **Suivre le GPS**. Le curseur règle l’effort. Si le guidage a été interrompu, relancer le GPS depuis la position actuelle. Une direction au clavier ou au joystick reprend la main. Échap annule la destination. Espace met en pause. Un imprévu suspend la marche jusqu’à la décision.
 5. À l’entrée du **Refugio de la Renclusa**, ouvrir **Refuge · Boutique**, puis **Acheter du matériel**. Le premier tampon apporte 50 gouttes, le prix de la flasque de 500 ml. Sélectionner la flasque, vérifier sa destination et choisir **Acheter**. La boutique reste ouverte.
-6. Dans **Inventaire**, choisir **Remplir d’eau** et attendre la fin du remplissage. Sélectionner la flasque pour boire 150 ml ou la déplacer. Au refuge, **Déposer en réserve** libère son emplacement. Dans **Réserve**, choisir où la reprendre. **Kits** permet de nommer une configuration et de la rééquiper avec les objets disponibles.
+6. Dans **Équipement**, choisir **Remplir d’eau** et attendre la fin du remplissage. Sélectionner la flasque pour boire 150 ml ou la déplacer. Au refuge, **Déposer dans le coffre** libère son emplacement. Dans **Coffre**, choisir où la reprendre.
 7. Ouvrir le tableau des expéditions ou demander conseil au gardien. Les réponses et les suggestions sont écrites à l’avance et disponibles localement. Épingler un objectif reste facultatif. Le panneau des voies indique les conditions estimées dans le jeu.
 8. Au refuge, une sieste dure 30 secondes réelles. Un sommeil complet prend deux minutes, clôture la sortie, sèche les vêtements et applique la progression. Consulter **Carnet > Bilan** avant de repartir. L’eau et la nourriture restent à compléter.
 
 À la première observation d’une espèce, une notification affiche son nom et les gouttes gagnées pendant quatre secondes. Sur téléphone en portrait, elle apparaît sous les commandes de caméra. En paysage et sur ordinateur, elle apparaît en haut au centre. Pour retrouver les observations datées, ouvre **Carnet > Faune**.
 
-Les six refuges gardés proposent boutique, réserve, eau et repos à toute heure dans le jeu. Les repas et la présence du gardien suivent les horaires du refuge. Les secours, automatiques ou demandés, te déposent devant le dernier refuge gardé que tu as visité. Si tu n’en as encore visité aucun, ils te déposent à **La Rencluse**, quel que soit ton point de départ. Le transport ne valide aucune découverte. Pour un appel manuel, le jeu annonce le refuge et le prix avant confirmation. Il prélève au plus un cinquième des gains de la sortie, dans la limite du solde disponible. À zéro goutte, on peut toujours repartir après récupération.
+Les six refuges gardés proposent boutique, coffre, eau et repos à toute heure dans le jeu. Les repas et la présence du gardien suivent les horaires du refuge. Les secours, automatiques ou demandés, te déposent devant le dernier refuge gardé que tu as visité. Si tu n’en as encore visité aucun, ils te déposent à **La Rencluse**, quel que soit ton point de départ. Le transport ne valide aucune découverte. Pour un appel manuel, le jeu annonce le refuge et le prix avant confirmation. Il prélève au plus un cinquième des gains de la sortie, dans la limite du solde disponible. À zéro goutte, on peut toujours repartir après récupération.
 
 ### Rejoindre la première boutique en hiver
 
@@ -95,7 +95,7 @@ La règle vaut à pied et au GPS, dans les deux sens, à trois mètres au plus d
 
 Dans un refuge gardé, choisir **Acheter du matériel** puis **Bivouac**. Le rayon propose des tentes, des tarps, des duvets, des matelas, des réchauds, du gaz, des allumettes, un briquet et des lanternes. On peut acheter plusieurs cartouches ou boîtes d’allumettes.
 
-La tente Trek pèse 1,9 kg et occupe 6,5 L. Avec un sac de 5 L, elle reste en réserve au refuge. Pour l’emporter, il faut un sac avec au moins 6,5 L de libre. La réserve ne pèse rien pendant la marche.
+La tente Trek pèse 1,9 kg et occupe 6,5 L. Avec un sac de 5 L, elle reste dans le coffre au refuge. Pour l’emporter, il faut un sac avec au moins 6,5 L de libre. Les objets du coffre ne pèsent rien pendant la marche.
 
 ## Installer un abri
 
@@ -120,7 +120,7 @@ Le décor est local au joueur. Il suit le relief affiché et cherche de la terre
 
 ## Dormir en bivouac
 
-Une fois l’abri monté, toucher **Bivouac** puis **Dormir · 2 min**. Le jeu utilise le duvet dont la température de confort est la plus basse et le matelas dont l’isolation R est la plus élevée parmi les objets du sac. Un article laissé en réserve ne compte jamais. On peut dormir sans duvet ou sans matelas, au prix d’une moins bonne récupération.
+Une fois l’abri monté, toucher **Bivouac** puis **Dormir · 2 min**. Le jeu utilise le duvet dont la température de confort est la plus basse et le matelas dont l’isolation R est la plus élevée parmi les objets du sac. Un article laissé dans le coffre ne compte jamais. On peut dormir sans duvet ou sans matelas, au prix d’une moins bonne récupération.
 
 Le carnet donne une estimation avec les conditions présentes. Pendant les deux minutes de jeu actif en temps réel, la température à l’altitude du marcheur, les rafales et les précipitations modifient la récupération. Le vent et la pluie pénètrent davantage sous un tarp. La pause suspend le décompte et la reprise conserve le sommeil déjà effectué. Le froid peut encore imposer un secours si l’abri et le couchage protègent trop peu le marcheur.
 
@@ -128,19 +128,25 @@ Au réveil, le bilan reprend le matériel utilisé, la météo observée et le p
 
 Le sommeil clôture la sortie et applique les progrès sur place. L’abri reste installé jusqu’au repli. La mention **Transport uniquement** concerne notamment les réchauds et les lanternes. Le jeu ne simule ni cuisine ni feu de camp en Aventure. Ces règles ne permettent pas de choisir un emplacement ou un couchage réel.
 
+## Gérer ses kits
+
+Dans **Équipement**, ouvrir **Mes kits**. Au refuge gardé, nommer le premier kit ou choisir **Nouveau** pour enregistrer les objets emportés, leurs quantités et leurs emplacements. **Équiper** reprend les objets nécessaires dans le coffre et y dépose le surplus. Le kit ne rétablit ni les consommables utilisés ni l’eau bue.
+
+Pour changer un kit, ajuster son équipement, sélectionner le kit dans **Mes kits**, puis choisir **Mettre à jour** et vérifier le contenu avant de confirmer. En chemin, les kits enregistrés restent consultables. Seuls les refuges gardés permettent de les créer, de les modifier ou de les équiper.
+
 ## Comparer avant d’acheter
 
 Dans **Équipement**, le personnage montre les objets portés. Sélectionner un emplacement occupé pour ouvrir sa fiche. Au refuge, un emplacement libre marqué d’un + ouvre le rayon correspondant. Les objets rangés dans le sac restent accessibles dans la grille.
 
-Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la flèche de retour ramène à la liste au même endroit. On peut consulter la réserve en chemin, mais il faut rejoindre un refuge gardé pour transférer des objets. La boutique ouverte depuis le passeport permet uniquement de consulter le catalogue.
+Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la flèche de retour ramène à la liste au même endroit. On peut consulter le coffre en chemin, mais il faut rejoindre un refuge gardé pour transférer des objets. La boutique ouverte depuis le passeport permet uniquement de consulter le catalogue.
 
 Dans la boutique, choisir une fiche puis une sortie. Le jeu propose les objectifs du tableau et reprend le repère épinglé s’il est disponible. La comparaison part de la position actuelle. Elle simule l’achat sur une copie du sac et du personnage, y compris si le solde est insuffisant. Elle affiche la charge et les caractéristiques qui changent, dont le volume disponible, les mains libres, l’isolation à sec, les glucides et l’autonomie en mode standard.
 
-Un article livré en réserve reste sans effet. Pour remplacer un modèle porté, cocher l’option de remplacement. L’ancien reste acquis en réserve. Le paiement et le changement de tenue sont validés ensemble. Les effets s’appliquent après le geste. Une frontale nouvellement équipée reste éteinte.
+Un article livré dans le coffre reste sans effet. Pour remplacer un modèle porté, cocher l’option de remplacement. L’ancien reste acquis dans le coffre. Le paiement et le changement de tenue sont validés ensemble. Les effets s’appliquent après le geste. Une frontale nouvellement équipée reste éteinte.
 
 Sur le même tracé GPS, le jeu compare le temps de déplacement à effort et fatigue constants, avec les conditions présentes. Le temps exclut les pauses, les gestes et l’attente des partenaires. Le premier obstacle détecté est indiqué séparément. Le contrôle des passages reste actif pendant la marche.
 
-Une flasque filtrante emportée permet de remplir les contenants à une source sans indication de potabilité dans le jeu. Le débit du filtre détermine le temps supplémentaire. Une flasque en réserve ne donne aucun accès. Ces règles concernent uniquement la simulation.
+Une flasque filtrante emportée permet de remplir les contenants à une source sans indication de potabilité dans le jeu. Le débit du filtre détermine le temps supplémentaire. Une flasque dans le coffre ne donne aucun accès. Ces règles concernent uniquement la simulation.
 
 ## Ce que calcule le jeu
 

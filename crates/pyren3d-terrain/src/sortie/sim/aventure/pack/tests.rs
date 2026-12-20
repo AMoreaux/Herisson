@@ -413,6 +413,31 @@ fn lamps_consume_exact_simulated_seconds_and_only_the_correct_spare() {
 }
 
 #[test]
+fn kits_can_only_be_created_replaced_and_equipped_at_guarded_refuges() {
+    let mut p = Player::new();
+    p.buy(BAG);
+    let save = json!({"op":"save","name":"Trail"});
+    let load = json!({"op":"load","name":"Trail"});
+    assert_eq!(p.at(None, save.clone()), Err(HUT));
+    assert!(p.pack.configs.is_empty());
+    p.ok(save.clone());
+    p.buy(FLASK);
+    let original = p.pack.configs["Trail"].clone();
+    let carried = p.pack.layout();
+    for hut in [None, Some("cabane")] {
+        assert_eq!(p.at(hut, save.clone()), Err(HUT));
+        assert_eq!(p.at(hut, load.clone()), Err(HUT));
+        assert_eq!(p.pack.configs["Trail"], original);
+        assert_eq!(p.pack.layout(), carried);
+    }
+    p.ok(save);
+    assert_eq!(p.pack.configs.len(), 1);
+    p.ok(json!({"op":"move","id":FLASK,"slot":"reserve"}));
+    p.ok(load);
+    assert_eq!(p.pack.layout(), carried);
+}
+
+#[test]
 fn configurations_restore_slots_not_water_and_remedies_are_consumable() {
     let mut p = Player::new();
     p.buy(BAG);

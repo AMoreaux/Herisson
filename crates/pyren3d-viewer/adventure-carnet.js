@@ -226,7 +226,7 @@ const specialties = {
   ],
   "refuge:node/11190742937": [
     "au Maupas",
-    "Le poids de tes affaires compte. Dépose le surplus à la réserve avant de comparer tes temps.",
+    "Le poids de tes affaires compte. Dépose le surplus dans le coffre avant de comparer tes temps.",
   ],
   "refuge:way/63820853": [
     "à l’Hospice de France",
@@ -295,7 +295,7 @@ function prepareKit(s, target) {
           return row(label, active.name);
         }
         if (owned.some((i) => i.qty)) return row(label, equip);
-        return row(label, owned.some((i) => i.reserve) ? "À reprendre en réserve" : "À chercher en boutique");
+        return row(label, owned.some((i) => i.reserve) ? "À reprendre dans le coffre" : "À chercher en boutique");
       })
       .join("") +
     (grouped ? note("Vérifiez aussi la corde commune.") : "")
@@ -383,7 +383,7 @@ function advice(s, command) {
           !flask
             ? "Une flasque te permet de boire en route."
             : !flask.qty
-              ? "Ta flasque est dans la réserve."
+              ? "Ta flasque est dans le coffre."
               : s.pack.waterMl === 0
                 ? "Il reste à remplir ta flasque."
                 : "Tu emportes " + num(s.pack.waterMl) + " ml et " + num(s.pack.massG) + " g au total.",
