@@ -3,6 +3,7 @@
 use super::{
     now_s, ui, App, CameraMode, FreeRunner, FreeStats, ManualInput, Params, Physio, RunKeys,
 };
+use crate::adventure_playback::Playback;
 use pyren3d_terrain::aventure::{self, pack::Pack, Checkpoint, Journey};
 use pyren3d_terrain::aventure_atlas::{
     distance,
@@ -87,7 +88,7 @@ const SAVE_DELAY: f64 = 15.;
 pub(in crate::app) struct Adventure {
     pub(in crate::app) clock: crate::adventure_clock::AdventureClock,
     pub(in crate::app) physio: Physio,
-    pub(in crate::app) paused: bool,
+    pub(in crate::app) playback: Playback,
     pub(in crate::app) journey: Journey,
     pub(in crate::app) pack: Pack,
     pub(in crate::app) book: Book,
@@ -277,7 +278,7 @@ impl App {
             ),
             physio,
             acc,
-            paused: false,
+            playback: Default::default(),
             journey,
             pack,
             party: presence::restore_party(&avatar.id),
@@ -323,7 +324,7 @@ impl App {
 
     pub(in crate::app) fn leave_adventure(&mut self, discard: bool) -> Result<(), &'static str> {
         if let Some(a) = self.trail.adventure.as_mut() {
-            a.paused = true;
+            a.playback = Playback::Paused;
             if !discard {
                 self.write_adventure()?;
                 notify("adventure-checkpoint");
@@ -346,7 +347,7 @@ impl App {
     pub(in crate::app) fn save_adventure(&mut self) {
         if let Err(message) = self.write_adventure() {
             if let Some(a) = self.trail.adventure.as_mut() {
-                a.paused = true;
+                a.playback = Playback::Paused;
             }
             ui::show_pill(message, 8., true, now_s());
         }
@@ -364,7 +365,7 @@ impl App {
         if let Some(a) = self.trail.adventure.as_mut() {
             a.save_error = result.err();
             if result.is_err() {
-                a.paused = true;
+                a.playback = Playback::Paused;
                 notify("adventure-unsaved");
             }
         }
@@ -561,7 +562,7 @@ impl App {
         .get(species) else {
             return;
         };
-        if a.paused || a.journey.resting() || a.journey.waiting() || ui::page_hidden() {
+        if a.playback.paused() || a.journey.resting() || a.journey.waiting() || ui::page_hidden() {
             return;
         }
         let prize = a.journey.observe(&a.physio.run, id, name);
@@ -596,7 +597,16 @@ impl App {
             aventure::refresh(run, now, weather);
             a.journey.prepare(run, a.pack.light(), a.party.size());
         }
-        if a.paused || a.journey.waiting() || hidden {
+        let suspended = a.journey.waiting() || hidden;
+        let idle = a.playback.check_idle(
+            self.last_time,
+            suspended || a.journey.resting() || a.pack.busy_s() > 0,
+        );
+        if a.playback.paused() || suspended {
+            if idle {
+                self.keys.clear();
+                self.save_adventure();
+            }
             self.trail.free.speed = 0.;
             self.trail_place_free();
             return;
@@ -643,7 +653,7 @@ impl App {
                     a.notice = "Sieste terminée".to_string();
                 }
                 if let Err(message) = a.pack.attach(run) {
-                    a.paused = true;
+                    a.playback = Playback::Paused;
                     a.notice = message.to_string();
                 }
                 ui::show_pill(&a.notice, 5., false, now_s());
@@ -721,6 +731,7 @@ impl App {
                 let revision = a.revision;
                 a.record_tick([x, y], now, a.party.size() as u8);
                 if moved_m > 0. {
+                    a.playback.activity();
                     self.adventure_visits(false);
                 }
                 // A simultaneous arrival may already have saved the reward.
@@ -733,7 +744,13 @@ impl App {
                 {
                     self.adventure_checkpoint();
                 }
-                if pending || self.trail.adventure.as_ref().is_some_and(|a| a.paused) {
+                if pending
+                    || self
+                        .trail
+                        .adventure
+                        .as_ref()
+                        .is_some_and(|a| a.playback.paused())
+                {
                     self.keys.clear();
                     return;
                 }
@@ -752,7 +769,7 @@ impl App {
     fn retirement(&mut self) {
         if let Err(message) = self.adventure_rescue(true) {
             if let Some(a) = self.trail.adventure.as_mut() {
-                a.paused = true;
+                a.playback = Playback::Paused;
                 a.notice = message.to_string();
             }
             ui::show_pill(message, 8., true, now_s());
@@ -824,12 +841,12 @@ impl App {
                 self.trail.stats,
             ) = old;
             a.pack = old_pack;
-            a.paused = true;
+            a.playback = Playback::Paused;
             return Err(message);
         }
         let a = self.trail.adventure.as_mut().ok_or(INVALID)?;
         a.revision = a.revision.wrapping_add(1);
-        a.paused = false;
+        a.playback = Playback::Active;
         let reason = old
             .0
             .run

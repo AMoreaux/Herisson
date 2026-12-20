@@ -96,11 +96,9 @@ impl App {
         let replay = trail && !self.trail.sub.keyboard();
         let playing = !self.dawn.as_ref().is_some_and(|d| d.paused)
             && !reading()
-            && self
-                .trail
-                .adventure
-                .as_ref()
-                .is_none_or(|a| !a.paused && !a.journey.resting() && !a.journey.waiting())
+            && self.trail.adventure.as_ref().is_none_or(|a| {
+                !a.playback.paused() && !a.journey.resting() && !a.journey.waiting()
+            })
             && (!replay || self.trail.playback.playing)
             && run.is_none_or(|r| r.phase == Phase::Running);
         let session = run.map(|r| {
