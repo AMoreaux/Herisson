@@ -1,5 +1,6 @@
 //! A deployed shelter stays allocated to the backpack. This keeps load,
 //! capacity and inventory receipts unchanged across setup, rescue and resume.
+use super::site::{Pitch, Terrain};
 use super::{product, Pack, Result, Slot, Sortie, BUSY, INVALID};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -10,6 +11,8 @@ pub(super) struct Camp {
     id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     site: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    terrain: Option<Terrain>,
     // Simulation seconds. Zero means the shelter is ready, not folded.
     remaining: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -31,6 +34,14 @@ pub struct CampView {
 }
 
 impl Pack {
+    pub(super) fn pitch(&self) -> Option<Pitch> {
+        let c = self.camp.as_ref()?;
+        Some(Pitch {
+            site: c.site?,
+            terrain: c.terrain?,
+        })
+    }
+
     pub fn camp_view(&self) -> Option<CampView> {
         let camp = self.camp.as_ref()?;
         let shelter = product(&camp.id)?;
@@ -62,6 +73,9 @@ impl Pack {
     pub(super) fn check_camp(&self) -> Result<()> {
         if let Some(camp) = &self.camp {
             if camp.site.is_some_and(|s| s >= 8)
+                || camp
+                    .terrain
+                    .is_some_and(|t| camp.site.is_none() || t.slope > super::site::MAX_SLOPE_PCT)
                 || camp.remaining > self.setup_seconds(&camp.id).ok_or(INVALID)?
             {
                 return Err(INVALID);
@@ -80,8 +94,13 @@ impl Pack {
 
     // A transfer can affect the stock, never the active shelter or its timers.
     pub fn same_camp_activity(&self, other: &Self) -> bool {
-        self.camp.as_ref().map(|c| (&c.id, c.site, c.remaining))
-            == other.camp.as_ref().map(|c| (&c.id, c.site, c.remaining))
+        self.camp
+            .as_ref()
+            .map(|c| (&c.id, c.site, c.terrain, c.remaining))
+            == other
+                .camp
+                .as_ref()
+                .map(|c| (&c.id, c.site, c.terrain, c.remaining))
             && self.same_cooking(other)
             && self.lit_lantern() == other.lit_lantern()
     }
@@ -136,9 +155,10 @@ impl Pack {
                 if at_hut {
                     return Err("Éloigne-toi du refuge pour installer ton bivouac.");
                 }
-                let site = ground.ok_or("Terrain indisponible.")?.choose(id, cmd)?;
+                let pitch = ground.ok_or("Terrain indisponible.")?.choose(id, cmd)?;
                 self.camp = Some(Camp {
-                    site: Some(site),
+                    site: Some(pitch.site),
+                    terrain: Some(pitch.terrain),
                     id: id.to_owned(),
                     remaining,
                     lantern: None,

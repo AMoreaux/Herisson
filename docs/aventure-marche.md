@@ -126,7 +126,7 @@ La tente Trek pèse 1,9 kg et occupe 6,5 L. Avec un sac de 5 L, elle reste dans 
 
 Après avoir quitté le refuge, s’arrêter et ouvrir **Carnet > Équipement > Bivouac**. Le jeu propose uniquement les tentes et tarps présents dans le sac. Pour chaque abri, choisir une des huit directions puis **Monter**. Le centre de l’abri se trouve à 3,6 m du marcheur et son entrée lui fait face.
 
-Les emplacements disponibles apparaissent par pente estimée croissante. L’indication de vent, lorsqu’elle est disponible, décrit l’orientation de l’entrée. Elle ne modifie pas la récupération. Le jeu refuse les emplacements trop proches d’un refuge, d’une route ou d’une piste, sur l’eau, un glacier, des éboulis ou de la roche nue. Si le terrain est encore en cours de chargement, utiliser **Actualiser les emplacements**. Si tout est bloqué, se déplacer puis consulter de nouveau le carnet.
+Les emplacements disponibles apparaissent par pente estimée croissante. En changeant de direction, comparer la récupération estimée avec le matériel du sac et la météo du moment. L’indication de vent décrit l’orientation de l’entrée. Le vent peut tourner après le montage. Le jeu refuse les emplacements trop proches d’un refuge, d’une route ou d’une piste, sur l’eau, un glacier, des éboulis ou de la roche nue. Si le terrain est encore en cours de chargement, utiliser **Actualiser les emplacements**. Si tout est bloqué, se déplacer puis consulter de nouveau le carnet.
 
 Le jeu estime la pente entre le centre et huit points du pourtour, en tenant compte des dimensions de l’abri, des piquets et du coin cuisine. Au-delà de 15 %, le montage est bloqué. Le relief de référence est échantillonné tous les 20 m environ. Il ne permet pas de distinguer chaque bosse, rocher ou arbre.
 
@@ -174,9 +174,13 @@ Pendant la cuisson, le réchaud apparaît devant l’abri en 3D. Le marcheur res
 
 Une fois l’abri monté, toucher **Bivouac** puis **Dormir · 2 min**. Le jeu utilise le duvet dont la température de confort est la plus basse et le matelas dont l’isolation R est la plus élevée parmi les objets du sac. Un article laissé dans le coffre ne compte jamais. On peut dormir sans duvet ou sans matelas, au prix d’une moins bonne récupération.
 
+Le choix de l’emplacement modifie le sommeil. À partir de 5 km/h de vent moyen, une entrée sous le vent réduit de 25 % le vent qui pénètre sous l’abri. Une entrée face au vent l’augmente de 25 %. En forêt, le jeu réduit encore ce vent de 20 %. Une pente supérieure à 5 % rend le couchage moins confortable, jusqu’à 8 points de récupération en moins à 15 % de pente. Le sol reste pris en compte même si la météo manque.
+
 Le carnet donne une estimation avec les conditions présentes. Pendant les deux minutes de jeu actif en temps réel, la température à l’altitude du marcheur, les rafales et les précipitations modifient la récupération. Le vent et la pluie pénètrent davantage sous un tarp. La pause suspend le décompte et la reprise conserve le sommeil déjà effectué. Le froid peut encore imposer un secours si l’abri et le couchage protègent trop peu le marcheur.
 
-Au réveil, le bilan reprend le matériel utilisé, la météo observée et le pourcentage de récupération appliqué en fin de sommeil. Ce pourcentage réduit la fatigue des jambes, des bras, du cœur et du mental qui subsiste après le repos ordinaire. Par exemple, avec 40 % de fatigue des jambes avant ce calcul et 75 % de récupération, il reste 10 % de fatigue. La digestion continue, les réserves ne se remplissent pas et les vêtements ne sèchent pas automatiquement. Le froid peut persister.
+Au réveil, le bilan reprend le matériel utilisé, la météo observée et le pourcentage de récupération appliqué en fin de sommeil. **Effet du site** compare la récupération à celle du même équipement sur un sol plat et dégagé, avec le même vent de côté. Le pourcentage affiché inclut déjà cet écart. La mention **Vent variable** indique que l’exposition de l’entrée a changé pendant le sommeil.
+
+La récupération réduit la fatigue des jambes, des bras, du cœur et du mental qui subsiste après le repos ordinaire. Par exemple, avec 40 % de fatigue des jambes avant ce calcul et 75 % de récupération, il reste 10 % de fatigue. La digestion continue, les réserves ne se remplissent pas et les vêtements ne sèchent pas automatiquement. Le froid peut persister.
 
 Le sommeil clôture la sortie et applique les progrès sur place. L’abri reste installé jusqu’au repli. Le jeu ne simule pas de feu de camp en Aventure. Ces règles ne permettent pas de choisir un emplacement ou un couchage réel.
 

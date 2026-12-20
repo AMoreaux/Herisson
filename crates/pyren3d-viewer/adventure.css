@@ -1029,6 +1029,6 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
   min-width: 0;
   padding-inline: 8px;
 }
-.av-camp-sites [data-site-wind]:empty {
+.av-camp-sites [data-site-estimate]:empty {
   display: none;
 }

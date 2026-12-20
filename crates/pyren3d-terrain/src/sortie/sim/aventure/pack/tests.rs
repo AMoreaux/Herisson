@@ -1509,6 +1509,7 @@ fn camp_rechecks_the_selected_footprint_and_keeps_it_on_resume() {
     saved["camp"]["site"] = json!(9);
     let invalid: Pack = serde_json::from_value(saved.clone()).unwrap();
     assert!(invalid.attach(&mut p.run).is_err());
+    saved["camp"].as_object_mut().unwrap().remove("terrain");
     saved["camp"].as_object_mut().unwrap().remove("site");
     let legacy: Pack = serde_json::from_value(saved).unwrap();
     assert!(legacy.attach(&mut p.run).is_ok());
@@ -1539,4 +1540,199 @@ fn a_track_can_block_one_direction_without_moving_an_explicit_choice() {
         .camp_action(&p.run, &old, false, Some(&land))
         .unwrap();
     assert_eq!(p.pack.camp_view().unwrap().site, Some(0));
+}
+
+fn camp_wind(from: f64, wind: f64) -> SimWeather {
+    let mut wx = night_weather(7., wind, 0.);
+    if let SimWeather::Fixed { values, .. } = &mut wx {
+        values.wind_dir_deg = from;
+    }
+    wx
+}
+
+#[test]
+fn camp_exposure_changes_sleep_and_remaining_fatigue() {
+    let simulate = |sector: u8| {
+        let mut p = night_player("tarp-leger", &["duvet-ete", "matelas-isolant"]);
+        p.pack.clear_camp();
+        p.run.setup.weather = camp_wind(0., 32.);
+        let sites = p.pack.camp_sites(&p.run, &flat_camp());
+        let cmd = json!({"op":"pitch","id":"tarp-leger","site":sector,"forest":true,"slope":14});
+        p.pack
+            .camp_action(&p.run, &cmd, false, Some(&flat_camp()))
+            .unwrap();
+        for _ in 0..240 {
+            p.pack.tick(&mut p.run);
+        }
+        let preview = p.pack.sleep_preview(&p.run);
+        let mut j = crate::aventure::Journey::default();
+        j.begin_camp_sleep(&p.pack, "tarp-leger").unwrap();
+        assert!(j.rest_frame(&mut p.run, 120.));
+        assert_eq!(j.history()[0]["camp"], preview);
+        let quality = preview["qualityPct"].as_u64().unwrap();
+        let row = sites["tarp-leger"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["site"] == sector)
+            .unwrap();
+        (
+            quality,
+            p.run.rt.fatigue.legs,
+            row["qualityPct"].clone(),
+            preview,
+        )
+    };
+    let lee = simulate(0);
+    let cross = simulate(2);
+    let head = simulate(4);
+    // Keep an explicit balance checkpoint for a 32 km/h northerly wind.
+    assert_eq!((lee.0, cross.0, head.0), (84, 81, 78));
+    assert!(
+        lee.0 > cross.0 && cross.0 > head.0,
+        "{lee:?} {cross:?} {head:?}"
+    );
+    assert!(lee.1 < cross.1 && cross.1 < head.1);
+    let neutral = cross.0;
+    for (quality, _, estimate, report) in [lee, cross, head] {
+        assert_eq!(estimate, quality);
+        assert_eq!(report["site"]["ground"], "Sol ouvert");
+        assert_eq!(report["site"]["slope"], 0);
+        assert_eq!(
+            report["site"]["deltaPoints"].as_i64().unwrap(),
+            quality as i64 - neutral as i64
+        );
+    }
+}
+
+#[test]
+fn camp_slope_cost_survives_missing_weather_and_forest_only_reduces_wind() {
+    let areas = crate::OsmAreasExtract {
+        polygons: vec![crate::AreaPolygon {
+            osm_id: 1,
+            flowing: false,
+            name: None,
+            kind: crate::AreaKind::Forest,
+            rings: vec![vec![
+                (-0.01, -0.01),
+                (0.01, -0.01),
+                (0.01, 0.01),
+                (-0.01, 0.01),
+            ]],
+        }],
+        roads: vec![],
+    }
+    .project(&crate::LocalProjection::local_equirectangular(0., 0.));
+    let mut p = night_player("tarp-leger", &["duvet-ete", "matelas-isolant"]);
+    p.pack.clear_camp();
+    let forest = CampGround {
+        areas: &areas,
+        ..flat_camp()
+    };
+    let slope = CampGround {
+        height: &|[_, y]| Some(1800. + 0.10 * y),
+        ..flat_camp()
+    };
+    let preview = |run: &Sortie, land: &CampGround<'_>| {
+        let sites = p.pack.camp_sites(run, land);
+        sites["tarp-leger"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["site"] == 0)
+            .unwrap()
+            .clone()
+    };
+    for weather in [SimWeather::None, camp_wind(0., 0.), camp_wind(0., 4.)] {
+        p.run.setup.weather = weather;
+        let level = preview(&p.run, &flat_camp());
+        let woods = preview(&p.run, &forest);
+        let hill = preview(&p.run, &slope);
+        assert!(level["wind"].is_null());
+        assert_eq!(woods["ground"], "Forêt");
+        assert_eq!(woods["qualityPct"], level["qualityPct"]);
+        assert_eq!(hill["slope"], 10);
+        assert_eq!(
+            hill["qualityPct"].as_u64().unwrap() + 4,
+            level["qualityPct"]
+        );
+    }
+    p.run.setup.weather = camp_wind(0., 32.);
+    let open = preview(&p.run, &flat_camp());
+    let woods = preview(&p.run, &forest);
+    assert!(woods["qualityPct"].as_u64() > open["qualityPct"].as_u64());
+    p.pack
+        .camp_action(
+            &p.run,
+            &json!({"op":"pitch","site":0,"id":"tarp-leger"}),
+            false,
+            Some(&forest),
+        )
+        .unwrap();
+    for _ in 0..240 {
+        p.pack.tick(&mut p.run);
+    }
+    let actual = p.pack.sleep_preview(&p.run);
+    assert_eq!(actual["qualityPct"], woods["qualityPct"]);
+    assert_eq!(actual["site"]["ground"], "Forêt");
+    assert_eq!(actual["peakWindKmh"], 32);
+}
+
+#[test]
+fn camp_wind_turns_after_resume_and_cannot_be_changed_by_transfer() {
+    use crate::aventure::Journey;
+    let mut p = night_player("tarp-leger", &["duvet-ete", "matelas-isolant"]);
+    p.run.setup.weather = camp_wind(0., 32.);
+    let mut j = Journey::default();
+    j.begin_camp_sleep(&p.pack, "tarp-leger").unwrap();
+    assert!(!j.rest_frame(&mut p.run, 60.));
+    let mut changed = serde_json::to_value(&p.pack).unwrap();
+    changed["camp"]["terrain"]["forest"] = json!(true);
+    let alternative: Pack = serde_json::from_value(changed.clone()).unwrap();
+    assert!(!p.pack.same_camp_activity(&alternative));
+    assert!(!j.rest_matches(&alternative));
+    changed["camp"]["terrain"]["slope"] = json!(16);
+    assert!(serde_json::from_value::<Pack>(changed)
+        .unwrap()
+        .attach(&mut p.run)
+        .is_err());
+    p.resume();
+    j = serde_json::from_value(serde_json::to_value(&j).unwrap()).unwrap();
+    assert!(j.valid(&p.run) && j.rest_matches(&p.pack));
+    p.run.setup.weather = camp_wind(180., 32.);
+    assert_eq!(
+        p.pack.sleep_preview(&p.run)["site"]["wind"],
+        "Entrée face au vent"
+    );
+    assert!(j.rest_frame(&mut p.run, 60.));
+    let report = j.history();
+    let result = &report[0]["camp"];
+    assert_eq!(result["site"]["wind"], "Vent variable");
+    assert_eq!(result["site"]["deltaPoints"], 0);
+    assert_eq!(result["qualityPct"], 81);
+    assert_eq!(result["peakWindKmh"], 32);
+}
+
+#[test]
+fn camp_without_terrain_keeps_legacy_sleep_and_history() {
+    let mut p = night_player("tarp-leger", &["duvet-ete", "matelas-isolant"]);
+    let mut saved = serde_json::to_value(&p.pack).unwrap();
+    saved["camp"].as_object_mut().unwrap().remove("terrain");
+    p.pack = serde_json::from_value(saved).unwrap();
+    p.resume();
+    p.run.setup.weather = camp_wind(0., 32.);
+    let preview = p.pack.sleep_preview(&p.run);
+    assert!(preview.get("site").is_none());
+    assert_eq!(preview["qualityPct"], 81);
+    let mut j = crate::aventure::Journey::default();
+    j.begin_camp_sleep(&p.pack, "tarp-leger").unwrap();
+    assert!(!j.rest_frame(&mut p.run, 60.));
+    let mut legacy = serde_json::to_value(&j).unwrap();
+    let obs = legacy["rest"]["camp"]["observed"].as_object_mut().unwrap();
+    obs.remove("reference_sum");
+    obs.remove("exposure");
+    j = serde_json::from_value(legacy).unwrap();
+    assert!(j.valid(&p.run) && j.rest_matches(&p.pack));
+    assert!(j.rest_frame(&mut p.run, 60.));
+    assert_eq!(j.history()[0]["camp"], preview);
 }

@@ -66,6 +66,18 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
     }
     let mut reply = batch(previous(), Some(pack), vec![pitch_at(4)]).unwrap();
     assert_eq!(reply["inventory"]["camp"]["site"], 4);
+    assert_eq!(
+        reply["inventory"]["camp"]["terrain"],
+        json!({"slope":10,"forest":false})
+    );
+    let mut edited = reply["inventory"].clone();
+    edited["camp"]["terrain"]["slope"] = json!(0);
+    assert!(batch(
+        Some(saved(&reply)),
+        Some(serde_json::from_value(edited).unwrap()),
+        vec![]
+    )
+    .is_err());
     let mut moved = reply["inventory"].clone();
     moved["camp"]["site"] = json!(5);
     assert!(batch(
@@ -155,6 +167,9 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
     assert_eq!(state.pack.camp_view().unwrap().site, Some(4));
     let report = state.journey.history();
     assert_eq!(report.as_array().unwrap().len(), 1);
+    assert_eq!(report[0]["camp"]["site"]["direction"], "Sud");
+    assert_eq!(report[0]["camp"]["site"]["slope"], 10);
+    assert_eq!(report[0]["camp"]["site"]["deltaPoints"], -4);
     assert!(report[0]["camp"]["qualityPct"].as_u64().unwrap() < 100);
     assert_eq!(reply["display"]["distance"], 0.);
     let fold = Input::Action {

@@ -615,8 +615,8 @@ export function adventureDesk() {
   const room = refugeRoom(action, party);
   dialog.addEventListener("change", ({target}) => {
     if (target.matches("[data-camp-site]")) {
-      target.closest(".av-camp-sites").querySelector("[data-site-wind]").textContent =
-        target.selectedOptions[0]?.dataset.wind || "";
+      target.closest(".av-camp-sites").querySelector("[data-site-estimate]").textContent =
+        target.selectedOptions[0]?.dataset.estimate || "";
     }
   });
   dialog.addEventListener("click", action);

@@ -168,6 +168,15 @@ export function comparison({ before, after, wait, route }, balance) {
   return rows.join("");
 }
 
+function sleepSite(site) {
+  if (!site) return "";
+  const points = site.deltaPoints;
+  const delta = (points > 0 ? "+" : "") + points + (Math.abs(points) === 1 ? " point" : " points");
+  return note([site.direction, site.ground, "Pente " + num(site.slope) + " %", site.wind].filter(Boolean).join(" · ")) +
+    row("Effet du site", delta) +
+    note("Écart de récupération par rapport à un sol plat et dégagé, par vent de côté.");
+}
+
 export function sleepDetails(night, preview) {
   const conditions = night.minTempC == null ? "" : [
     (preview ? "" : "Mini ") + num(night.minTempC) + " °C",
@@ -176,6 +185,7 @@ export function sleepDetails(night, preview) {
   ].join(" · ");
   return row(preview ? "Récupération estimée" : "Récupération du sommeil", num(night.qualityPct) + " %") +
     note([night.shelter, night.duvet || "Sans duvet", night.pad || "Sans matelas"].join(" · ")) +
+    sleepSite(night.site) +
     (conditions ? note(conditions) : "") +
     (night.weatherMissing ? note(conditions ? "Météo partiellement disponible." : "Météo indisponible · Estimation prudente.") : "") +
     note("Réduction de la fatigue restante des jambes, des bras, du cœur et du mental.");
@@ -212,6 +222,11 @@ function kitchen(k) {
       num(m.carbsG) + " g de glucides · " + clock(Math.ceil(m.seconds / 3.25)), m.id))));
 }
 
+function siteEstimate(site) {
+  const recovery = site.qualityPct == null ? "" : "Récupération estimée · " + num(site.qualityPct) + " %";
+  return [site.wind, recovery, site.weatherMissing ? "Météo indisponible" : ""].filter(Boolean).join(" · ");
+}
+
 function pitchChoices(item, sites) {
   const name = esc(item.name);
   if (!sites?.length) return note("Terrain indisponible. Actualise les emplacements.");
@@ -223,18 +238,18 @@ function pitchChoices(item, sites) {
   }
   const options = sites.map(site => {
     const description = site.error || [num(site.slope) + " %", site.ground].join(" · ");
-    return '<option value="' + site.site + '" data-wind="' + esc(site.wind || "") + '"' +
+    return '<option value="' + site.site + '" data-estimate="' + esc(siteEstimate(site)) + '"' +
       (site.error ? " disabled" : "") + ">" + esc(site.direction + " · " + description) + "</option>";
   });
   return '<div class="av-camp-sites"><label>' + name +
     '<select data-camp-site aria-label="Emplacement pour ' + name + '">' + options.join("") + '</select></label>' +
-    '<span data-site-wind>' + esc(valid[0].wind || "") + '</span>' +
+    '<span data-site-estimate aria-live="polite">' + esc(siteEstimate(valid[0])) + '</span>' +
     main("pitch", "Monter · " + item.setupS / 60 + " min de jeu", item.id) + "</div>";
 }
 
 function bivouac(s) {
   const camp = s.status?.camp;
-  const title = "<h3>Bivouac</h3>" + (camp?.direction ? row("Emplacement", camp.direction) : "") + (camp ? actions(button("camp-view", "Voir le bivouac en 3D")) : "");
+  const title = "<h3>Bivouac</h3>" + (camp?.direction && !s.night?.site ? row("Emplacement", camp.direction) : "") + (camp ? actions(button("camp-view", "Voir le bivouac en 3D")) : "");
   if (camp) {
     const lighting = camp.remaining ? "" : campLighting(s);
     if (camp.cooking)
