@@ -1043,3 +1043,68 @@ fn camp_sleep_resumes_across_weather_changes_and_applies_one_bonus() {
     assert_eq!(other.run.rt.fatigue.sum(), 0.);
     assert!(hut.history()[0].get("camp").is_none());
 }
+
+#[test]
+fn route_advice_distinguishes_the_winter_approach_from_an_unprotected_descent() {
+    use crate::physio::materiel::{evaluate, Equip, Wx};
+    let p = Player::new();
+    let snow = evaluate(
+        &p.run.rt.engine.params.materiel,
+        Ground {
+            winter: Winter::None,
+            theta_deg: 32.,
+        },
+        Some(Wx {
+            t_c: -4.,
+            wet_ground: true,
+            fresh_snow: true,
+        }),
+        Equip::default(),
+    );
+    let mut gear = RouteGear::default();
+    gear.sample(p.run.gear_eval(Ground::default(), 2100.), 10., false);
+    assert_eq!(gear.view(&p.pack)["crampons"], false);
+    gear.sample(snow, 20., true);
+    let approach = gear.view(&p.pack);
+    assert_eq!(approach["optional"], true);
+    assert_eq!(approach["crampons"], true);
+    assert_eq!(approach["axe"], false);
+    assert!(approach["risk"].is_null());
+    gear.sample(snow, 150., false);
+    gear.sample(snow, 250., false);
+    let descent = gear.view(&p.pack);
+    assert_eq!(descent["optional"], false);
+    assert_eq!(descent["risk"]["atM"], 150.);
+    assert_eq!(descent["risk"]["surface"], "neige fraîche");
+}
+
+#[test]
+fn route_advice_checks_the_equipped_model_even_when_the_axe_is_missing() {
+    let mut p = Player::new();
+    p.at(
+        Some("refuge:node/11190742937"),
+        json!({"op":"buy","id":"petzl-leopard-flexlock"}),
+    )
+    .unwrap();
+    p.wait();
+    let sample = |theta_deg| {
+        p.run.gear_eval(
+            Ground {
+                winter: Winter::Glacier,
+                theta_deg,
+            },
+            3100.,
+        )
+    };
+    let mut gear = RouteGear::default();
+    gear.sample(sample(20.), 20., false);
+    let gentle = gear.view(&p.pack);
+    assert_eq!(gentle["items"][0]["compatible"], true);
+    assert!(gentle["risk"].is_null());
+    gear.sample(sample(45.), 80., false);
+    let steep = gear.view(&p.pack);
+    assert_eq!(steep["items"][0]["compatible"], false);
+    assert_eq!(steep["items"][0]["slot"], "worn");
+    assert_eq!(steep["axe"], true);
+    assert_eq!(steep["risk"]["atM"], 80.);
+}

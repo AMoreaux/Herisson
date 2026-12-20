@@ -436,3 +436,16 @@ test("sleep at camp shows a private estimate, countdown and the recorded outcome
   assert.match(html,/Duvet Été/);
   assert.match(html,/62 %/);
 });
+
+test("un achat livré en réserve ne résout pas le blocage de l’itinéraire", () => {
+  const risk = { atM: 90, surface: "neige fraîche" };
+  const current = { gear: { crampons: true, items: [], risk } };
+  function forecast(worn) {
+    const item = { kind: "crampons", slot: worn ? "worn" : "reserve", qty: +worn, reserve: +!worn };
+    const planned = { gear: { crampons: true, items: [item], risk: worn ? null : risk } };
+    return comparison({ before: {}, after: {}, route: { metres: 800, current, planned } });
+  }
+  assert.match(forecast(false), /Blocage possible.*Matériel après achat.*À reprendre en réserve/s);
+  assert.doesNotMatch(forecast(false), /Aucun blocage détecté/);
+  assert.match(forecast(true), /Aucun blocage détecté.*Matériel après achat.*Chaussés/s);
+});

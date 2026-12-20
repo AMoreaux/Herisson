@@ -11,6 +11,8 @@ mod camp;
 pub use camp::CampView;
 mod catalog;
 pub(super) mod night;
+mod route;
+pub use route::RouteGear;
 mod simulation;
 #[cfg(test)]
 mod tests;
