@@ -5,6 +5,9 @@ export const stories = [
   { id: "retour", title: "Une lumière au loin", from: "Port de Vénasque · 19 h 50", to: "Refuge de Vénasque · 22 h 55" },
 ];
 
+// Keep the same fullscreen session when switching stories.
+let storyFullscreen = false;
+
 export function parenthese(story) {
   const film = document.createElement("dialog");
   film.id = "parenthese";
@@ -26,7 +29,10 @@ export function parenthese(story) {
       <time></time>
       <button data-free>Explorer ici</button>
     </div>
-    <button data-home>Accueil</button>`;
+    <div class="ph-tools">
+      <button data-screen aria-keyshortcuts="F" hidden>Plein écran</button>
+      <button data-home>Accueil</button>
+    </div>`;
   document.body.append(film);
   const el = selector => film.querySelector(selector);
   const start = el("[data-start]"), toggle = el("[data-toggle]"), slider = el("input");
@@ -41,10 +47,46 @@ export function parenthese(story) {
     film.classList.remove("ph-quiet");
     if (begun && !done) hide = setTimeout(() => film.classList.add("ph-quiet"), 2000);
   };
+  const screen = el("[data-screen]");
+  const root = document.documentElement;
+  const enter = root.requestFullscreen || root.webkitRequestFullscreen;
+  const exit = document.exitFullscreen || document.webkitExitFullscreen;
+  const active = () => document.fullscreenElement || document.webkitFullscreenElement;
+  screen.hidden = !(enter && exit && (document.fullscreenEnabled ?? document.webkitFullscreenEnabled));
+  function syncScreen() {
+    if (!active()) storyFullscreen = false;
+    screen.textContent = active() ? "Quitter le plein écran" : "Plein écran";
+    wake();
+  }
+  async function toggleScreen() {
+    if (screen.hidden || screen.disabled) return;
+    screen.disabled = true;
+    try {
+      if (active()) await exit.call(document);
+      else {
+        await enter.call(root);
+        storyFullscreen = true;
+      }
+      syncScreen();
+    } catch {
+      screen.textContent = "Plein écran indisponible";
+    } finally {
+      screen.disabled = false;
+    }
+  }
+  screen.onclick = toggleScreen;
+  for (const event of ["fullscreenchange", "webkitfullscreenchange"])
+    document.addEventListener(event, syncScreen, {signal: signal.signal});
+  syncScreen();
+
   function destroy() {
     clearInterval(timer);
     clearTimeout(hide);
     signal.abort();
+    if (storyFullscreen && !stories.some(s => location.hash === `#vallee/${s.id}`)) {
+      storyFullscreen = false;
+      if (active() === root) Promise.resolve(exit.call(document)).catch(() => {});
+    }
     if (ready) send(location.hash === "#vallee" ? "stop" : "leave");
     film.close();
     film.remove();
@@ -92,6 +134,7 @@ export function parenthese(story) {
   slider.oninput = () => { update(send("seek", +slider.value)); wake(); };
   film.oncancel = e => {
     e.preventDefault();
+    if (active()) return void toggleScreen();
     location.replace(begun ? "#vallee" : "#accueil");
   };
   let lastX, lastY;
@@ -105,6 +148,7 @@ export function parenthese(story) {
   window.addEventListener("keydown", e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     wake();
+    if (e.key.toLowerCase() === "f" && !e.repeat) toggleScreen();
     if (e.code === "Space" && !e.target.closest("button")) {
       e.preventDefault();
       if (!e.repeat) play();

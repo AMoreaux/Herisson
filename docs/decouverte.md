@@ -8,7 +8,7 @@
 - **Après la pluie** rejoint l’Ibón de Villamuerta, le 10 septembre 2026 de 14 h 20 à 16 h. L’averse cesse, le ciel se dégage et le vent tombe près du lac.
 - **Une lumière au loin** redescend du port de Vénasque vers les fenêtres éclairées du refuge, le 12 août 2026 de 19 h 50 à 22 h 55. La caméra se lève vers les étoiles.
 
-Pour dégager la vue, les commandes s’effacent après deux secondes d’inactivité, même en pause. Bouge la souris ou touche l’écran pour retrouver les commandes. Espace met en pause et relance le récit. Le curseur permet de revoir un passage. Changer d’onglet suspend la lecture. **Explorer ici** ou Échap pendant le récit rend la main sur place, à l’heure de la scène, avec la météo habituelle. Le récit seul n’enregistre aucune progression. Le générique permet de recommencer ou de continuer sur place en exploration libre.
+Pour dégager la vue, les commandes s’effacent après deux secondes d’inactivité, même en pause. Bouge la souris ou touche l’écran pour retrouver les commandes. Le bouton **Plein écran** ou la touche **F** bascule l’affichage si le navigateur le permet. Échap quitte d’abord le plein écran. Espace met en pause et relance le récit. Le curseur permet de revoir un passage. Changer d’onglet suspend la lecture. **Explorer ici** ou Échap pendant le récit rend la main sur place, à l’heure de la scène, avec la météo habituelle. Le récit seul n’enregistre aucune progression. Le générique permet de recommencer ou de continuer sur place en exploration libre.
 
 ## Carte du mode Contemplatif
 
