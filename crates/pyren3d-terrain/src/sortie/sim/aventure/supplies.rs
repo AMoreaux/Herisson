@@ -5,6 +5,7 @@ use crate::physio::model::f_cho;
 use serde_json::{json, Value};
 
 pub struct Supplies {
+    pub gear: super::pack::RouteGear,
     water: Hydration,
     start_l: f64,
     carbs_g: f64,
@@ -14,6 +15,7 @@ impl Supplies {
     pub fn new(run: &Sortie) -> Self {
         let water = run.rt.hydration.clone().expect("Aventure hydration");
         Self {
+            gear: Default::default(),
             start_l: water.lost_l,
             water,
             carbs_g: 0.,

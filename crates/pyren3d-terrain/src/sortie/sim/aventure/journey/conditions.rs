@@ -1,3 +1,4 @@
+use super::super::pack::{Pack, RouteGear};
 use super::*;
 use crate::{
     physio::{
@@ -518,6 +519,24 @@ impl Journey {
     /// Inspect every metre, including direct links. Locate the first
     /// unmet control even if the hardest part of the route comes later.
     pub fn route_info(&self, run: &Sortie, path: &[XY]) -> Value {
+        self.route_checks(run, path).0
+    }
+
+    /// Merge the fixed passages with the local ground and weather probes.
+    pub fn route_plan(&self, run: &Sortie, path: &[XY], pack: &Pack, mut gear: RouteGear) -> Value {
+        let (mut info, req) = self.route_checks(run, path);
+        let need = |axe| if axe { Need::Piolet } else { Need::Crampons };
+        if req.ice && req.crampons {
+            gear.include(Class::Glacier, need(req.axe));
+        }
+        if req.snow_gear {
+            gear.include(Class::Snow, need(req.snow_axe));
+        }
+        info["gear"] = gear.view(pack);
+        info
+    }
+
+    fn route_checks(&self, run: &Sortie, path: &[XY]) -> (Value, Requirement) {
         let env = self.environment;
         let mut req = Requirement::default();
         let mut crossing = 0.;
@@ -556,7 +575,7 @@ impl Journey {
         let mut info = req.ui(env, e);
         info["firstBlock"] = json!(obstacle);
         info["crossingM"] = json!(crossing.round());
-        info
+        (info, req)
     }
 
     /// The least restrictive open approach determines summit access.
@@ -678,7 +697,9 @@ mod tests {
             j.environment.estimated = false;
             let info = j.passages(&run);
             for (i, route) in reference().routes.iter().enumerate() {
-                let gps = j.route_info(&run, &route.points);
+                let gps = j.route_plan(&run, &route.points, &Pack::default(), RouteGear::default());
+                assert_eq!(gps["gear"]["crampons"], gps["crampons"]);
+                assert_eq!(gps["gear"]["axe"], gps["axe"]);
                 for key in ["level", "minimum", "light", "crampons", "axe", "reason"] {
                     assert_eq!(gps[key], info[i][key], "{} {month} {key}", route.name);
                 }
