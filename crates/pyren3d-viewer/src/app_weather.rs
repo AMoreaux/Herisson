@@ -497,7 +497,18 @@ impl App {
             } else {
                 1. - (-dt * 1.4).exp()
             };
-            let (top, density) = if let Some(d) = &self.dawn {
+            let (top, density) = if let Some(d) = self
+                .dawn
+                .as_ref()
+                .filter(|d| d.story == crate::parenthese::Story::Crossing)
+            {
+                match d.chapter().0 {
+                    1 => (1940., 0.0015),
+                    4 => (2700., 0.0035),
+                    6 => (1500., 0.0001),
+                    _ => (1850., 0.0004),
+                }
+            } else if let Some(d) = &self.dawn {
                 let rise = crate::parenthese::ease(d.time, 220., 540.) as f32;
                 (1920. + 270. * rise, 0.0004 + 0.0031 * rise)
             } else {

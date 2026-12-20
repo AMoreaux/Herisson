@@ -74,12 +74,21 @@ impl Journey {
             ],
             [
                 [90., 19., 8., 0.],
-                [40., 7., 2., 0.],
-                [110., 9., 3., 63.],
-                [170., 87., 48., 29.],
+                [100., 12., 5., 62.],
+                [36., 7., 2., 1.],
+                [70., 54., 35., 7.],
             ],
         ][i];
-        let t = u * 3.;
+        // Come back from the sky just as the walker reaches the fire.
+        let t = if i == 6 {
+            if u <= 0.8 {
+                u * 2.5
+            } else {
+                2. + (u - 0.8) * 5.
+            }
+        } else {
+            u * 3.
+        };
         let j = (t as usize).min(2);
         let f = ease(t - j as f64, 0., 1.);
         std::array::from_fn(|k| keys[j][k] + (keys[j + 1][k] - keys[j][k]) * f)
