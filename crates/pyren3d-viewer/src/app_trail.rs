@@ -77,6 +77,7 @@ thread_local! {
 
 /// The terrain as the free run sees it.
 struct World<'a> {
+    walls: &'a crate::buildings::walls::Walls,
     layout: &'a QuadtreeLayout,
     heights: &'a HashMap<TileId, Vec<u16>>,
     bounds: &'a AreaBounds,
@@ -84,6 +85,9 @@ struct World<'a> {
 }
 
 impl Terrain for World<'_> {
+    fn wall_hit(&self, a: [f64; 2], b: [f64; 2]) -> Option<f64> {
+        self.walls.hit(a.into(), b.into())
+    }
     fn height(&self, x: f64, y: f64) -> Option<f32> {
         ground_height(self.layout, self.heights, x, y)
     }
@@ -443,6 +447,7 @@ fn esc(text: &str) -> String {
 impl App {
     fn trail_world(&self) -> World<'_> {
         World {
+            walls: &self.refuge_state.walls,
             layout: &self.layout,
             heights: &self.heights,
             bounds: &self.bounds,
@@ -2603,6 +2608,13 @@ impl App {
     /// One movement step of the free run; in the Réaliste, the speed of the
     /// model at the effort of the chosen zone (US-26), and the session.
     pub(super) fn trail_free_substep(&mut self, keys: RunKeys, realistic: bool, dt: f64) -> f64 {
+        // Old saves and late-loaded buildings can place the runner indoors.
+        let f = &mut self.trail.free;
+        [f.x, f.y] = self
+            .refuge_state
+            .walls
+            .outside(glam::DVec2::new(f.x, f.y))
+            .to_array();
         // A camera orbit or a sideways step must never rotate the input axis.
         let adventure = self.trail.adventure.is_some();
         let gps = self
@@ -2650,6 +2662,7 @@ impl App {
             }
         }
         let world = World {
+            walls: &self.refuge_state.walls,
             layout: &self.layout,
             heights: &self.heights,
             bounds: &self.bounds,

@@ -13,7 +13,10 @@ use pyren3d_terrain::{
 };
 
 use super::{app_trail::drawn_ground, App, Camera, EYE_CLEARANCE_M, FLIGHT_FOV_DEG};
-use crate::buildings::aid;
+use crate::buildings::{
+    aid,
+    walls::{Wall, Walls},
+};
 use crate::project::project_css;
 use crate::refuges::{self, MarkerInfo, RefugeAction};
 
@@ -25,6 +28,7 @@ pub(super) struct RefugeState {
     pub refuges: Vec<Refuge>,
     /// Anchor in the viewer frame (X east, Y up, Z north): above the roof.
     pub(super) world: Vec<Vec3>,
+    pub(super) walls: Walls,
     nodes: Vec<web_sys::Element>,
     /// Ridge test per marker; `None` once the eye has moved (re-tested
     /// when the marker is on screen).
@@ -43,6 +47,7 @@ impl RefugeState {
         Self {
             refuges: Vec::new(),
             world: Vec::new(),
+            walls: Walls::default(),
             nodes: Vec::new(),
             occluded: Vec::new(),
             markers: Vec::new(),
@@ -105,11 +110,31 @@ impl App {
                 Vec3::new(east as f32, self.elevation_min, north as f32)
             })
             .collect();
+        state.walls.0.clear();
+        for (site, anchor) in self.gpu.buildings.sites.iter().zip(&state.world) {
+            if let Some(site) = site {
+                state.walls.0.extend(
+                    site.model
+                        .wings
+                        .iter()
+                        .map(|&wing| Wall::new(anchor.xz().as_dvec2(), wing)),
+                );
+            }
+        }
         state.occluded = vec![None; list.len()];
         state.markers = vec![MarkerInfo::default(); list.len()];
         state.occlusion_eye = Vec3::splat(f32::NAN);
         state.refuges = list;
         state.loaded = true;
+        // A saved GPS can resume before the refuge catalogue arrives.
+        if let Some(line) = self.trail.walk.resume_line(&self.trail.free) {
+            let route = state.walls.route(line.clone());
+            if route != line {
+                let paused = self.nav.exploration.paused;
+                self.nav_start(route, self.nav.name.clone());
+                self.nav.exploration.paused = paused;
+            }
+        }
     }
 
     /// Use the actual triangles under the site, including the coarser tile

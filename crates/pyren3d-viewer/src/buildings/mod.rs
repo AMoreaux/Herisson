@@ -10,6 +10,7 @@ pub mod gpu;
 pub mod night;
 mod people;
 mod sites;
+pub mod walls;
 pub use sites::model;
 
 // RGB in sRGB, last byte selects the surface in buildings.wgsl.

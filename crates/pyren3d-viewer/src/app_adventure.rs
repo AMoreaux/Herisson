@@ -297,7 +297,7 @@ impl App {
         self.trail.stats = stats;
         self.trail_place_free();
         if let Some((line, name)) = gps {
-            self.nav_start(line, name);
+            self.nav_start(self.refuge_state.walls.route(line), name);
         }
         crate::discover::load();
         self.adventure_catalogue();
