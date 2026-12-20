@@ -103,7 +103,7 @@ impl Buildings {
         });
         let lights = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("night lights"),
-            size: (CAPACITY * 16) as u64,
+            size: ((CAPACITY + super::fireflies::LIMIT) * 16) as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -267,6 +267,7 @@ impl Buildings {
     }
 
     pub fn night_lights(&mut self, queue: &wgpu::Queue, eye: Vec3, points: &mut Vec<[f32; 4]>) {
+        let insects = points.iter().filter(|p| p[3] > 2.).count();
         for site in self.sites.iter().flatten().filter(|s| s.count > 0) {
             let base = Vec3::from_slice(&site.last);
             let d = eye.distance(base);
@@ -277,7 +278,7 @@ impl Buildings {
             let mut first = None;
             for &(pane, normal) in &site.panes {
                 let pos = base + pane + normal * 0.15;
-                if normal.dot(eye - pos) < 0.12 * d || points.len() >= CAPACITY {
+                if normal.dot(eye - pos) < 0.12 * d || points.len() >= CAPACITY + insects {
                     continue;
                 }
                 if let Some(other) = first {

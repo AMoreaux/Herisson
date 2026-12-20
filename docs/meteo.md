@@ -22,6 +22,14 @@ Par temps calme, des oiseaux tournent au-dessus des bivouacs le jour. Des chauve
 
 Les quatre bivouacs du paysage sont des décors fictifs, sans interaction ni marqueur. Ils ne signalent aucun emplacement réel où camper ou faire du feu. La carte, les courses et le mode Aventure restent sans bivouac.
 
+## Lucioles
+
+En Découverte, assieds-toi près des herbes de La Besurta lors d’une douce soirée de juin, juillet ou août. Le jeu suit la date et l’heure de la scène, y compris quand tu accélères le temps. Les lueurs apparaissent avec le crépuscule, puis s’atténuent entre 23 h et 1 h, heure locale. Elles ne reviennent pas à l’aube.
+
+Les prairies sont estimées à partir des mêmes critères de pente et de végétation que les touffes d’herbe, sous 2 200 m. Les bois cartographiés, les éboulis, la roche nue, les glaciers et l’eau sont exclus. Les seuils sont des choix de rendu. La lumière gagne en intensité de 11 à 18 °C et faiblit quand le vent passe de 2 à 6 m/s. La pluie et la neige la font disparaître.
+
+Chaque luciole suit son propre rythme. La réduction des animations fige leur vol et leur lumière. Aucun signalement ni enregistrement dans le journal.
+
 ## Reflets des lacs
 
 En Découverte, assieds-toi sur la rive nord de l’Ibón de Villamuerta ou de l’Ibón de Coll de Toro et regarde vers le sud. Compare le même point de vue par beau temps, par vent fort et sous la pluie. Les rides suivent le vent et brouillent les crêtes. À l’aube ou au crépuscule, la surface prend les teintes du ciel. La nuit, elle reflète la Lune si sa direction est dégagée.
