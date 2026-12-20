@@ -1,4 +1,4 @@
-//! A summer dawn on the OSM path from the refuge to the Port de Vénasque.
+//! Three ephemeral walks on the local OSM paths.
 //! The film clock is independent of exploration speed and never serialized.
 use glam::DVec2;
 use pyren3d_terrain::{LocalProjection, Trail};
@@ -12,26 +12,69 @@ pub fn ease(t: f64, start: f64, end: f64) -> f64 {
     u * u * (3. - 2. * u)
 }
 
-pub struct Dawn {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Story {
+    Dawn,
+    Lake,
+    Return,
+}
+
+impl Story {
+    pub fn bearing(self) -> f64 {
+        match self {
+            Self::Dawn => 180.,
+            Self::Lake => 24.,
+            Self::Return => 293.,
+        }
+    }
+}
+
+pub struct Journey {
+    pub story: Story,
     line: Vec<(f64, DVec2)>,
     pub time: f64,
     pub paused: bool,
 }
 
-impl Dawn {
-    pub fn from_trails(trails: &[Trail], projection: LocalProjection) -> Option<Self> {
+impl Journey {
+    pub fn from_trails(
+        story: Story,
+        trails: &[Trail],
+        projection: LocalProjection,
+    ) -> Option<Self> {
         let mut points = Vec::new();
-        for id in [1190012181, 219456594, 398181690, 1245189413] {
+        let ways: &[u64] = match story {
+            Story::Lake => &[192728278],
+            _ => &[1190012181, 219456594, 398181690, 1245189413],
+        };
+        for &id in ways {
             let trail = trails.iter().find(|way| way.osm_id == id)?;
             for &(lon, lat) in &trail.coords {
                 let (x, z) = projection.to_local(lon, lat);
                 points.push(DVec2::new(x, z));
             }
         }
-        Self::new(points)
+        if story == Story::Return {
+            // Stop on the path outside the hut.
+            points = points.into_iter().skip(1).collect();
+        }
+        if story != Story::Dawn {
+            points.reverse();
+        }
+        if story == Story::Lake {
+            // The trail continues into the trees beyond the south shore.
+            let (x, z) = projection.to_local(0.65651, 42.67824);
+            let center = DVec2::new(x, z);
+            let (i, _) = points.iter().enumerate().min_by(|(_, a), (_, b)| {
+                a.distance_squared(center)
+                    .total_cmp(&b.distance_squared(center))
+            })?;
+            points.truncate(i + 1);
+        }
+        Self::new(story, points)
     }
 
-    fn new(points: Vec<DVec2>) -> Option<Self> {
+    fn new(story: Story, points: Vec<DVec2>) -> Option<Self> {
         let mut line = Vec::new();
         let mut length = 0.;
         for p in points {
@@ -48,6 +91,7 @@ impl Dawn {
             line.push((length, p));
         }
         (length > 1000. && length < 1500.).then_some(Self {
+            story,
             line,
             time: 0.,
             paused: true,
@@ -62,8 +106,13 @@ impl Dawn {
     }
 
     pub fn scene_ms(&self) -> f64 {
-        // 12 August 2026, 04:30 to 07:37 local summer time.
-        1_786_501_800_000. + self.time * (187. * 60_000. / END)
+        // Local summer time in the Pyrenees, with timestamps in UTC.
+        let (start, minutes) = match self.story {
+            Story::Dawn => (1_786_501_800_000., 187.), // 12 August, 04:30
+            Story::Lake => (1_789_042_800_000., 100.), // 10 September, 14:20
+            Story::Return => (1_786_557_000_000., 185.), // 12 August, 19:50
+        };
+        start + self.time * (minutes * 60_000. / END)
     }
 
     pub fn position(&self, offset: f64) -> DVec2 {
@@ -90,16 +139,43 @@ mod tests {
         let trails =
             pyren3d_terrain::parse_trails(include_str!("../assets/trails.geojson")).unwrap();
         let proj = LocalProjection::local_equirectangular(0.64, 42.69);
-        let mut d = Dawn::from_trails(&trails, proj).unwrap();
+        let mut d = Journey::from_trails(Story::Dawn, &trails, proj).unwrap();
         d.time = ARRIVAL;
         let end = d.position(0.);
         let (x, z) = proj.to_local(0.64119, 42.69266);
         assert!(end.distance(DVec2::new(x, z)) < 0.01);
     }
     #[test]
+    fn alternate_routes_reach_the_lake_and_hut() {
+        let trails =
+            pyren3d_terrain::parse_trails(include_str!("../assets/trails.geojson")).unwrap();
+        let proj = LocalProjection::local_equirectangular(0.64, 42.69);
+        for (story, lon, lat, minutes) in [
+            (Story::Lake, 0.65632, 42.67793, 100.),
+            (Story::Return, 0.64211, 42.70015, 185.),
+        ] {
+            let mut j = Journey::from_trails(story, &trails, proj).unwrap();
+            let start = j.scene_ms();
+            let target = match story {
+                Story::Lake => (0.65651, 42.67824),
+                _ => (0.641882, 42.700224),
+            };
+            let (tx, tz) = proj.to_local(target.0, target.1);
+            j.time = END;
+            let (x, z) = proj.to_local(lon, lat);
+            let direction = (tx - x).atan2(tz - z).to_degrees().rem_euclid(360.);
+            assert!((j.story.bearing() - direction).abs() < 5.);
+            assert!(j.position(0.).distance(DVec2::new(x, z)) < 0.01);
+            assert_eq!(j.scene_ms() - start, minutes * 60_000.);
+        }
+    }
+    #[test]
     fn dawn_stops_at_pass_and_pause_preserves_scene() {
-        let mut d =
-            Dawn::new((0..=120).map(|i| DVec2::new(0., -10. * i as f64)).collect()).unwrap();
+        let mut d = Journey::new(
+            Story::Dawn,
+            (0..=120).map(|i| DVec2::new(0., -10. * i as f64)).collect(),
+        )
+        .unwrap();
         d.advance(1.);
         assert_eq!(d.time, 0.);
         assert_eq!(d.position(0.).y, -18.);
@@ -122,6 +198,6 @@ mod tests {
         assert_eq!(d.time, END);
         assert_eq!(d.position(0.).y, -1200.);
         assert_eq!(ease(END, 640., 705.), 1.);
-        assert!(Dawn::new(vec![DVec2::ZERO, DVec2::splat(900.)]).is_none());
+        assert!(Journey::new(Story::Dawn, vec![DVec2::ZERO, DVec2::splat(900.)]).is_none());
     }
 }
