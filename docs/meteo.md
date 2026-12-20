@@ -22,6 +22,12 @@ Par temps calme, des oiseaux tournent au-dessus des bivouacs le jour. Des chauve
 
 Les quatre bivouacs du paysage sont des décors fictifs, sans interaction ni marqueur. Ils ne signalent aucun emplacement réel où camper ou faire du feu. La carte, les courses et le mode Aventure restent sans bivouac.
 
+## Reflets des lacs
+
+En Découverte, assieds-toi sur la rive nord de l’Ibón de Villamuerta ou de l’Ibón de Coll de Toro et regarde vers le sud. Compare le même point de vue par beau temps, par vent fort et sous la pluie. Les rides suivent le vent et brouillent les crêtes. À l’aube ou au crépuscule, la surface prend les teintes du ciel. La nuit, elle reflète la Lune si sa direction est dégagée.
+
+Les reflets utilisent le modèle d’altitude de base déjà chargé. Les versants et la neige sont simplifiés. Les arbres, les bâtiments et les personnages ne sont pas projetés sur l’eau. Le calcul suit le masque local des lacs et s’estompe jusqu’à 93 m du marcheur.
+
 ## Spectre de Brocken
 
 En Découverte, cherche une crête ensoleillée au-dessus de la brume matinale. Tourne le dos au soleil et regarde vers le bas. Si le soleil est à 15° au-dessus de l’horizon, le centre du halo se trouve à 15° sous l’horizon, dans la direction opposée.
