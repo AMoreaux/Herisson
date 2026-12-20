@@ -64,6 +64,11 @@ test("one thunder roll and two reflections per strike, even across repeated poll
   assert.ok(starts[1] < starts[2] && starts[2] < starts[3]);
   play({ ...scene, thunder: [13, 1, 0] }, 1);
   assert.equal(starts.length, 7);
+  // An offline block schedules thunder on the movie clock even though
+  // the audio context has not started processing samples yet.
+  play({ ...scene, thunder: [14, 1, 0] }, 1, 1.5);
+  assert.equal(starts[7], 1.515);
+  assert.equal(starts[9], 1.515 + 1.32);
   play(null, 0);
 });
 

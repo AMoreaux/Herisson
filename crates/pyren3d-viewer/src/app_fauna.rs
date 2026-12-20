@@ -26,7 +26,7 @@ pub(super) struct Fauna {
     camps: [Vec2; 4],
     pub(super) shelter: Option<crate::bivouac::Shelter>,
     batches: [Vec<Part>; 2],
-    next: f64,
+    pub(super) next: f64,
     saved_at: f64,
     run: Option<(u64, f64)>,
     pub seen: [u32; 7],
