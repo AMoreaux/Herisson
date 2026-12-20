@@ -8,7 +8,7 @@ Sur ordinateur et téléphone, choisis ton activité depuis l’accueil.
 
 - [**Aventure**](aventure-marche.md) propose « Commencer » au dernier virage avant La Rencluse. Le départ plus bas sur le sentier et le parking de La Besurta restent disponibles. « Reprendre » retrouve le personnage et sa dernière position. Ton personnage a son propre profil. En marchant, tu peux suivre son effort à ×3,25. Le soleil et la météo suivent l’heure réelle du massif.
 - **Contemplatif** ouvre la vallée en exploration libre, sans itinéraire ni fiche athlète. Les anciens liens `#vallee` restent valables. Tu peux modifier l’heure et la vitesse sans faire avancer ton aventure.
-- **Compétition** ouvre le calendrier. Le compteur reprend les départs à venir au chargement de l’accueil. Si le calendrier est indisponible, le lien reste accessible sans compteur.
+- **Compétition** apparaît si Strava ou COROS est relié dans **Athlète** et ouvre le calendrier. Le compteur reprend les départs à venir au chargement de l’accueil. Le bouton reste masqué si la vérification échoue.
 - **Sortie solo** ouvre la préparation avec le parcours du jour présélectionné. Clique sur le **Parcours du jour** pour passer directement à sa météo.
 
 Pour changer d’activité, repasse par l’accueil. Quitter Aventure enregistre ta progression sur cet appareil.

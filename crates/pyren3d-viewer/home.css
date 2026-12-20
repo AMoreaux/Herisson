@@ -211,6 +211,8 @@ main > .hm-loading {
   width: fit-content;
 }
 #home .hm-primary:hover { background: #ffa068; }
+#home:not([data-sport]) :is(.hm-nav, .hm-actions) a[href="#competitions"],
+#home:not([data-sport]) .runner-return { display: none; }
 .hm-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: clamp(20px, 3.8vh, 42px); }
 #home .hm-actions a {
   justify-content: center;
@@ -365,7 +367,7 @@ main > .hm-loading {
   .hm-estimate strong { display: block; font-size: 36px; line-height: 1.25; color: white; }
   .hm-actions { display: grid; grid-template-columns: repeat(2, 1fr); width: 100%; margin-top: 6px; gap: 10px; }
   #home .hm-actions a { padding-inline: 6px; gap: 8px; }
-  .hm-actions .hm-primary { grid-column: 1 / -1; }
+  #home[data-sport] .hm-actions .hm-primary { grid-column: 1 / -1; }
   #home .hm-primary { width: 100%; min-height: 54px; font-size: 17px; }
   .hm-brief { display: flex; flex-direction: column; }
   .hm-brief section { padding: 20px var(--side); overflow: visible; }

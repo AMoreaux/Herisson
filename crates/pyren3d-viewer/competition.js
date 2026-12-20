@@ -83,11 +83,21 @@ async function raceRequest(payload, signal, authorization) {
   });
   if (!response.headers.get("content-type")?.includes("application/json"))
     throw new Error("Serveur de compétition indisponible sur cette adresse.");
-  return { response, data: await response.json() };
+  const data = await response.json();
+  if (!signal.aborted && data.sportRequired && /^#competitions?(\/|$)/.test(location.hash))
+    location.replace("#athlete");
+  return { response, data };
 }
 
 export function phaseCount(races, phase) {
   return phase === "all" ? races.length : races.filter(r => r.phase === phase).length;
+}
+
+export async function competitionAccess(signal) {
+  if (!enabled()) return false;
+  const { response, data } = await raceRequest({ op: "sport-access" }, signal);
+  if (!response.ok) throw new Error("Vérification indisponible");
+  return data.linked === true;
 }
 
 export async function upcomingCount(signal) {

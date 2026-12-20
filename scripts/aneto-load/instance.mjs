@@ -16,6 +16,7 @@ const service = production({
 }, {
   clock: setupClock ? () => setupClock : Date.now,
   // Local identities, without an OAuth or push provider.
+  sport: async () => Response.json({ link: "fixture" }),
   identify(auth) {
     const i = users.findIndex(u => auth === "Bearer " + u.token);
     if (i < 0) throw new LoginRequired();

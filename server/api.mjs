@@ -42,6 +42,21 @@ export function api({ store, gate, push, identify = authenticate, deletionDigest
       const registering = body?.op === "join" ||
         (body?.op === "create" && (body.plan !== undefined || body.name !== undefined));
       const { uid, name } = phone || resume ? { uid: null } : await identify(auth, registering);
+      // Pairing is gated here. Delegated devices keep the existing single-bib
+      // scope, and owners can always revoke a device after disconnecting.
+      if (!phone && !resume && !uid) throw new LoginRequired();
+      if (uid && op !== "unpair") {
+        const linked = await gate.connected(auth);
+        if (op === "sport-access") {
+          end(JSON.stringify({ linked }));
+          return;
+        }
+        if (!linked) {
+          res.statusCode = 403;
+          end(JSON.stringify({ sportRequired: true, error: "Relie Strava ou COROS dans Athlète pour accéder aux compétitions." }));
+          return;
+        }
+      }
       if (registering && uid && (!name || name !== body.name))
         throw new RaceError("Vérifie ton pseudo dans la fiche Athlète avant de t’inscrire.");
       const id = body?.id;
