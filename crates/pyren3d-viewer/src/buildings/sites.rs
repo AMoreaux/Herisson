@@ -76,7 +76,13 @@ fn renclusa() -> Model {
     porch.house(&mut m, STONE, SLATE, 0.23, 0.);
     porch.door(&mut m, X, 0., GREEN);
     // Level stone forecourt between the porch and the return wing.
-    w.block(&mut m.shell, vec3(-6., -3.32, 5.), vec3(15., 6., 5.4), BASE);
+    w.landing(
+        &mut m,
+        vec3(-6., -3.32, 5.),
+        vec3(15., 6., 5.4),
+        BASE,
+        false,
+    );
     w.steps(&mut m, Z, vec3(-4.15, -0.5, 7.7));
     for x in [-10.8, -7.5, -0.8] {
         let table = vec3(x, -0.32, 5.4);
@@ -239,11 +245,12 @@ fn artiga() -> Model {
     }
     w.row(&mut m, Z, 1.2, 5, [1.3, 1.5], None);
     w.door(&mut m, -Z, 0., TRIM);
-    w.block(
-        &mut m.detail,
+    w.landing(
+        &mut m,
         vec3(-8., -0.55, 0.),
         vec3(3., 1.6, 13.6),
         TIMBER,
+        true,
     );
     m
 }
@@ -317,11 +324,12 @@ fn maupas() -> Model {
             SLATE,
         );
     }
-    w.block(
-        &mut m.shell,
+    w.landing(
+        &mut m,
         vec3(5.8, -4., 2.5),
         vec3(2.45, 8.3, 7.9),
         BASE,
+        false,
     );
     railing(w, &mut m, 7., 2.5, 7.9, TIMBER);
     m
@@ -524,11 +532,12 @@ fn cabin(id: &str) -> Option<Model> {
         "way/983797423" => {
             w.chimney(&mut m, -1.73);
             w.door(&mut m, X, 0.72, RED);
-            w.block(
-                &mut m.detail,
+            w.landing(
+                &mut m,
                 vec3(w.x + 0.65, -2.39, 0.),
                 vec3(1.33, 5.25, 4.),
                 BASE,
+                true,
             );
             railing(w, &mut m, w.x + 1.23, -0.65, 2.5, IRON);
         }

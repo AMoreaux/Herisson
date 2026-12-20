@@ -1032,3 +1032,26 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
 .av-camp-sites [data-site-wind]:empty {
   display: none;
 }
+
+/* Keep the same action and focus when the doorway comes into view. */
+#av-quick .av-goal.av-enter[style] {
+  position: fixed;
+  left: var(--door-x);
+  top: var(--door-y);
+  transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: 154px;
+  min-height: 44px;
+  justify-content: center;
+  background: #ff9957;
+  color: #101b26;
+  border-color: #ffb883;
+  box-shadow: 0 3px 14px #0006;
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  body[data-mobile] #av-quick:has(.av-enter[style]) {
+    transform: none;
+    left: 10px;
+    overflow: visible;
+  }
+}

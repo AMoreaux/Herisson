@@ -295,6 +295,19 @@ pub fn paint_marker(el: &Element, at: Option<(f32, f32)>, selected: bool) {
     set_hidden(el, false);
 }
 
+pub fn paint_entrance(at: Option<(f32, f32)>) {
+    let Some(el) = element("av-goal") else { return };
+    if let Some((x, y)) = at {
+        set_attr(
+            &el,
+            "style",
+            &format!("--door-x:{x:.1}px;--door-y:{y:.1}px"),
+        );
+    } else if el.has_attribute("style") {
+        let _ = el.remove_attribute("style");
+    }
+}
+
 /// Shows the refuge card with `html`, or hides it.
 pub fn paint_card(html: Option<&str>) {
     let (Some(card), Some(body)) = (element("refuge-card"), element("refuge-card-body")) else {
