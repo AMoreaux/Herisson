@@ -22,6 +22,14 @@ Par temps calme, des oiseaux tournent au-dessus des bivouacs le jour. Des chauve
 
 Les quatre bivouacs du paysage sont des décors fictifs, sans interaction ni marqueur. Ils ne signalent aucun emplacement réel où camper ou faire du feu. La carte, les courses et le mode Aventure restent sans bivouac.
 
+## Arcs-en-ciel
+
+En Découverte, laisse passer une averse puis tourne le dos au soleil lors de l’éclaircie. L’arc principal se dessine autour du point opposé au soleil, entre 40° et 42° environ. Plus le soleil monte, plus l’arc descend derrière les crêtes. Un second arc plus pâle, aux couleurs inversées, peut apparaître quand la lumière traverse assez de gouttelettes.
+
+La simulation utilise la pluie locale et la couverture nuageuse. Elle ne localise pas les averses lointaines. Après une forte pluie, les gouttelettes se dissipent en deux minutes de temps réel au maximum. La neige ne produit aucun arc et rien n’est sauvegardé.
+
+Pour vérifier le rendu, regarde vers l’est en fin d’après-midi avec le soleil dans le dos. Passe du scénario de pluie au beau temps après quelques secondes. Compare avec le même point de vue avant la pluie et deux minutes plus tard.
+
 ## Embrasement des sommets
 
 En Découverte, regarde les faces est au lever du soleil et les faces ouest au coucher. Entre environ 0,5° et 8° de hauteur solaire, le rose des cimes évolue vers l’or à mesure que le soleil monte. La limite de la lumière descend vers 2 180 m. Le soir, le mouvement s’inverse.

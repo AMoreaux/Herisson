@@ -112,6 +112,7 @@ pub(super) struct WeatherState {
     /// last frame's real time.
     shown_density: f32,
     shown_mix: f32,
+    spray: f32,
     last_frame_ms: f64,
     /// Largest density change over one real second seen (the hook).
     max_change_per_s: f32,
@@ -151,6 +152,7 @@ impl WeatherState {
             injected_series: None,
             shown_density: 0.0,
             shown_mix: 0.0,
+            spray: 0.,
             last_frame_ms: 0.0,
             max_change_per_s: 0.0,
             density_log: std::collections::VecDeque::new(),
@@ -314,11 +316,17 @@ impl App {
         w.fade = particle_fade(height);
         // US-35: at most 10 % of the budget per real second (no jump at
         // ×50), the rain / snow mix by the phase.
-        let dt = if w.last_frame_ms > 0.0 {
-            ((now - w.last_frame_ms) / 1_000.0).clamp(0.0, 1.0) as f32
+        let rain = w
+            .conditions
+            .filter(|c| landscape && !c.snowing)
+            .map(|c| c.precip_mm_h as f32);
+        let elapsed = if w.last_frame_ms > 0. {
+            ((now - w.last_frame_ms) / 1000.).max(0.) as f32
         } else {
-            0.0
+            0.
         };
+        let dt = elapsed.min(1.0);
+        w.spray = crate::illustration::spray(w.spray, rain, elapsed);
         w.last_frame_ms = now;
         let rate = MeteoParams::v1().evolution.scene.particules_variation_par_s as f32;
         let target = match w.render.particles {
@@ -357,7 +365,7 @@ impl App {
         };
         w.particle_count = (w.shown_density * w.fade.min(1.0) * budget).round() as u32;
         self.gpu.precip.count = w.particle_count;
-        self.gpu.weather = [w.render.fog_extra, kind, w.particle_count as f32, w.fade];
+        self.gpu.weather = [w.render.fog_extra, kind, w.spray, w.fade];
         self.gpu.cover[3] = if reduced { 0. } else { self.gpu.time_s };
         self.gpu.atmosphere =
             crate::illustration::atmosphere(w.conditions.as_ref(), &w.render, flash);
