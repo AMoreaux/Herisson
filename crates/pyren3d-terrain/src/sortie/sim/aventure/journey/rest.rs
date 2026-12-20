@@ -451,6 +451,8 @@ impl Journey {
         rt.state.ecc_m = run.rt.state.ecc_m;
         rt.resilience.damage = run.rt.resilience.damage;
         rt.recover_leg_damage(hours * 3600., true);
+        rt.arms = run.rt.arms;
+        rt.arms.recover(2. * hours);
         rt.session = Session::new(rt.state.glycogen_g);
         if let Some(origin) = &mut next.origin {
             origin.glycogen_frac = rt.state.glycogen_g / rt.engine.athlete.glycogen0_g;

@@ -459,6 +459,10 @@ pub struct Realiste {
     /// Reconstructed from the competition pin, including on cold resume.
     #[serde(skip)]
     pub legacy_legs: bool,
+    #[serde(skip)]
+    pub legacy_arms: bool,
+    #[serde(default)]
+    pub arms: super::performance::ArmLoads,
     pub session: Session,
     /// US-28: the run's food, gut pool and reminder (ticks with the session).
     pub fuel: Fuel,
@@ -494,6 +498,8 @@ impl Realiste {
             paused: false,
             drift_rest: Default::default(),
             legacy_legs: false,
+            legacy_arms: false,
+            arms: Default::default(),
             fuel: Fuel::default(),
             hydration: None,
             thermal: None,
@@ -1020,6 +1026,7 @@ impl Realiste {
         self.sleep = Default::default();
         self.resilience = Default::default();
         self.fatigue = Default::default();
+        self.arms = Default::default();
         self.thermal_loads = Default::default();
         self.endurance = Default::default();
         self.last_load = Default::default();

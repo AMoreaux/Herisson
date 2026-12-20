@@ -10,7 +10,7 @@ use crate::physio::{
     model::{Modifiers, PhysioState, Readout},
     nutrition::Nutrition,
     params::Params,
-    performance::{Fatigue, Load},
+    performance::{ArmLoads, Fatigue, Load},
     profile::Profile,
     resilience::Resilience,
     sac::{Fuel, Sac},
@@ -186,6 +186,8 @@ pub struct Checkpoint {
     #[serde(with = "session_trace")]
     session: Session,
     fatigue: Fatigue,
+    #[serde(default)]
+    arms: ArmLoads,
     endurance: Endurance,
     nutrition: Nutrition,
     resilience: Resilience,
@@ -253,6 +255,7 @@ impl Checkpoint {
             && (1..=5).contains(&self.control.target)
             && self.ground.as_ref().is_none_or(GroundState::valid)
             && self.hydration.mass_kg == profile().mass_kg
+            && self.arms.valid()
             && self.state.glycogen_g >= 0.
             && self.state.dietary.available_g >= 0.
             && self
@@ -288,6 +291,7 @@ pub fn save(run: &Sortie, acc: &Accumulator) -> Checkpoint {
         state: rt.state,
         session: rt.session.clone(),
         fatigue: rt.fatigue,
+        arms: rt.arms,
         endurance: rt.endurance,
         nutrition: rt.nutrition,
         resilience: rt.resilience,
@@ -342,6 +346,7 @@ pub fn restore(s: Checkpoint, unix_s: f64, weather: SimWeather) -> Option<Sortie
     rt.session = s.session;
     rt.control = s.control;
     rt.fatigue = s.fatigue;
+    rt.arms = s.arms;
     rt.endurance = s.endurance;
     rt.nutrition = s.nutrition;
     rt.resilience = s.resilience;

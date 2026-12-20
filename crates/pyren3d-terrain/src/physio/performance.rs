@@ -76,7 +76,58 @@ pub fn wind_cost(speed: f64, body_wind: f64, alignment: f64) -> f64 {
     ((coefficient * relative * along - 0.022 * speed * speed) / anchor).clamp(-0.06, 0.12)
 }
 
+/// Persistent arm loads. Acute fatigue remains in Fatigue for old saves.
+/// Rates are gameplay choices in simulated hours, not injury predictions.
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ArmLoads {
+    pub deep: f64,
+    pub damage: f64,
+}
+
+impl ArmLoads {
+    pub(crate) fn valid(self) -> bool {
+        (0. ..=1.).contains(&self.deep) && (0. ..=1.).contains(&self.damage)
+    }
+
+    pub(crate) fn recover(&mut self, hours: f64) {
+        self.deep *= (-hours / 4.).exp2();
+        self.damage *= (-hours / 18.).exp2();
+    }
+
+    fn advance(&mut self, use_rate: f64, support: f64, dt: f64, sleeping: bool) {
+        if dt <= 0. || !dt.is_finite() {
+            return;
+        }
+        let hours = dt / 3600.;
+        let effort = use_rate.clamp(0., 1.);
+        if effort == 0. {
+            if self.deep > 0. || self.damage > 0. {
+                self.recover(hours * if sleeping { 2. } else { 1. });
+            }
+            return;
+        }
+        // Repeated support on descents and pulling with the hands load
+        // the arms even below the intensity needed for hard swimming.
+        let high = ((effort - 0.55) / 0.45).max(0.);
+        let stress = high * high + effort * support;
+        self.deep += (1. - self.deep) * -(-0.15 * hours * effort).exp_m1();
+        self.damage += (1. - self.damage) * -(-0.06 * hours * stress).exp_m1();
+    }
+}
+
 impl Realiste {
+    pub fn arm_loads(&self) -> [f64; 3] {
+        [self.fatigue.arms, self.arms.deep, self.arms.damage]
+    }
+
+    fn arm_fatigue(&self) -> f64 {
+        let acute = self.fatigue.arms;
+        if self.legacy_arms || self.arms == ArmLoads::default() {
+            return acute;
+        }
+        1. - (1. - acute) * (1. - 0.55 * self.arms.deep) * (1. - 0.65 * self.arms.damage)
+    }
+
     // The existing three loads already affect cost, power and downhill speed.
     // Combine only for readings and incidents, never as input to accumulation.
     pub fn leg_loads(&self) -> [f64; 3] {
@@ -90,6 +141,7 @@ impl Realiste {
 
     pub fn visible_fatigue(&self) -> Fatigue {
         let mut result = self.fatigue;
+        result.arms = self.arm_fatigue();
         if !self.legacy_legs {
             let [acute, deep, damage] = self.leg_loads();
             // The slower loads consume a share of the remaining capacity.
@@ -158,7 +210,7 @@ impl Realiste {
         let slope = (0.145 * up * b(skills.climb) + 0.13 * down * b(skills.descent))
             * (0.78 + 0.55 * q.legs);
         let poles = if using_poles {
-            0.012 * (up + down) * (1. - 0.8 * q.arms) * b(skills.poles)
+            0.012 * (up + down) * (1. - 0.8 * self.arm_fatigue()) * b(skills.poles)
         } else {
             0.
         };
@@ -265,6 +317,7 @@ impl Realiste {
         }
         let b = Aptitudes::bias;
         let mut q = self.fatigue;
+        q.arms = self.arm_fatigue();
         let downhill = self.downhill(mods.swimming);
         q.legs = downhill.legs(q.legs, self.state.elapsed_s);
         // An existing training/sleep debt fades while the race's own load
@@ -412,6 +465,10 @@ impl Realiste {
                 0.24
             } else if l.using_poles {
                 0.08
+            } else if !self.legacy_arms
+                && (self.hands_required || self.gear.as_ref().is_some_and(|g| g.equip.piolet))
+            {
+                0.10
             } else {
                 0.012
             }) * q.arms,
@@ -584,6 +641,20 @@ impl Realiste {
         };
         update(&mut q.legs, acute, 3200., 720. + 960. * f);
         update(&mut q.arms, arms, 1950., 540.);
+        if !self.legacy_arms {
+            let support = if self.mods.swimming {
+                0.
+            } else if l.using_poles {
+                down * (0.5 + 0.5 * tech)
+            } else if axe || self.hands_required {
+                0.5 + 0.5 * tech
+            } else {
+                0.
+            };
+            let sleeping =
+                self.sleep.sleeping() || self.drift_rest == super::model::DriftRest::Sleep;
+            self.arms.advance(arms, support, dt, sleeping);
+        }
         update(
             &mut q.mental,
             f * (0.40 + 0.65 * technical + (0.45 - reserve).max(0.) + 0.3 * stress) * long,
@@ -653,6 +724,76 @@ mod tests {
         assert!(r.state.ecc_m < 1800.);
         assert_eq!(legacy.state.ecc_m, 1800.);
         assert_eq!(legacy.resilience.damage, 0.55);
+    }
+
+    #[test]
+    fn arms_have_independent_recovery_clocks_and_bounded_work() {
+        let mut coarse = ArmLoads::default();
+        coarse.advance(0.75, 0.6, 3600., false);
+        let mut fine = ArmLoads::default();
+        for _ in 0..3600 {
+            fine.advance(0.75, 0.6, 1., false);
+        }
+        assert!(coarse.valid() && coarse.damage > 0. && coarse.deep > coarse.damage);
+        assert!((coarse.damage - fine.damage).abs() < 1e-10);
+        assert!((coarse.deep - fine.deep).abs() < 1e-10);
+        let before = coarse;
+        coarse.advance(0., 0., 4. * 3600., false);
+        assert_eq!(coarse.deep, before.deep / 2.);
+        assert!(coarse.damage > before.damage / 2.);
+        coarse.advance(0., 0., 7. * 3600., true);
+        assert!((coarse.damage - before.damage / 2.).abs() < 1e-10);
+    }
+
+    #[test]
+    fn sustained_arm_work_limits_support_and_recovers_while_walking() {
+        let mut poles = runner(true);
+        let mut old = poles.clone();
+        old.legacy_arms = true;
+        let mut hands = runner(false);
+        hands.hands_required = true;
+        let mut axe = runner(false);
+        axe.gear.as_mut().unwrap().equip.piolet = true;
+        let mut swim = runner(false);
+        swim.mods.swimming = true;
+        let mut free = runner(false);
+        for r in [
+            &mut poles, &mut hands, &mut axe, &mut swim, &mut free, &mut old,
+        ] {
+            for _ in 0..900 {
+                r.step(input(-0.15));
+            }
+        }
+        for r in [&poles, &hands, &axe, &swim] {
+            assert!(r.arms.deep > 0. && r.arms.damage > 0.);
+            assert!(r.visible_fatigue().arms > r.fatigue.arms);
+            let mut fresh = r.clone();
+            fresh.arms = ArmLoads::default();
+            let probe =
+                |r: &Realiste| r.performance(r.effort(false).0, input(-0.15).at, &mut r.mods_now());
+            assert!(probe(r).costs.arms > probe(&fresh).costs.arms);
+            if r.last_load.using_poles {
+                assert!(probe(r).leg_relief < probe(&fresh).leg_relief);
+            }
+        }
+        assert_eq!(free.arms, ArmLoads::default());
+        assert_eq!(old.arms, ArmLoads::default());
+        assert_eq!(old.visible_fatigue().arms, old.fatigue.arms);
+        let before = poles.arm_loads();
+        poles.paused = true;
+        poles.step(input(0.));
+        assert_eq!(poles.arm_loads(), before);
+        poles.paused = false;
+        poles.gear.as_mut().unwrap().equip.batons = false;
+        for _ in 0..600 {
+            poles.step(input(0.));
+        }
+        let [acute, deep, damage] = poles.arm_loads();
+        assert!(acute < before[0] * 0.5);
+        assert!(deep < before[1] && deep > before[1] * 0.9);
+        assert!(damage < before[2] && damage > before[2] * 0.99);
+        poles.finish();
+        assert_eq!(poles.arm_loads(), [0.; 3]);
     }
 
     fn athlete_run(key: &str, level: u8) -> Realiste {
