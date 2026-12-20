@@ -461,6 +461,8 @@ pub struct Realiste {
     pub legacy_legs: bool,
     #[serde(skip)]
     pub legacy_arms: bool,
+    #[serde(skip)]
+    pub legacy_poles: bool,
     #[serde(default)]
     pub arms: super::performance::ArmLoads,
     pub session: Session,
@@ -499,6 +501,7 @@ impl Realiste {
             drift_rest: Default::default(),
             legacy_legs: false,
             legacy_arms: false,
+            legacy_poles: false,
             arms: Default::default(),
             fuel: Fuel::default(),
             hydration: None,

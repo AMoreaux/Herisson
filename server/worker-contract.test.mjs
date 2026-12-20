@@ -128,3 +128,20 @@ test("using poles builds private arm loads preserved on cold resume only from ru
   assert.ok(old.vitals.legLoads);
   assert.ok(old.vitals.current.arms > full.vitals.current.arms);
 });
+
+test("uphill pole support starts at rules 6 and survives cold resume", () => {
+  const player = { id: "climber", plan: { ...plan, poles: true }, commands: [{ at: 20, action: "poles", value: 1 }] };
+  const replay = (rules, elapsed, extra = {}) => ({
+    ...workerRequest(player, elapsed, { simulation: { ...simulationFor("aneto"), rules } }),
+    protocolVersion: 1, profile: raceProfile().rows, ...extra,
+  });
+  const [first] = run([replay(6, 1800, { saveCheckpoint: true })]);
+  const [resumed] = run([replay(6, 2000, { checkpoint: first.checkpoint })]);
+  const [full] = run([replay(6, 2000)]);
+  assert.equal(resumed.resumedAt, 1800);
+  assert.deepEqual(resumed.vitals, full.vitals);
+  const [old] = run([replay(5, 2000, { checkpoint: first.checkpoint })]);
+  assert.equal(old.resumedAt, undefined);
+  assert.ok(full.vitals.armLoads.deep > 0);
+  assert.ok(full.vitals.legLoads.acute < old.vitals.legLoads.acute);
+});

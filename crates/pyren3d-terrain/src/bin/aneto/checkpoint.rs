@@ -72,6 +72,7 @@ impl Runner {
         runner.run.setup = runner.entry.setup();
         runner.run.rt.legacy_legs = !runner.entry.leg_recovery;
         runner.run.rt.legacy_arms = !runner.entry.arm_recovery;
+        runner.run.rt.legacy_poles = !runner.entry.uphill_poles;
         if !runner.entry.drift_recovery {
             runner.run.rt.drift_rest = pyren3d_terrain::physio::model::DriftRest::Legacy;
         }

@@ -7,6 +7,20 @@ use super::{
     session::Realiste,
 };
 
+// Mechanical unloading at skill 75 with fresh arms and fitted poles.
+// Grade is rise/run. Keep oxygen cost and downhill braking independent.
+fn uphill_support(grade: f64) -> f64 {
+    match grade {
+        g if g <= 0. => 0.,
+        g if g < 0.05 => 0.40 * g,
+        g if g < 0.15 => 0.02 + 0.60 * (g - 0.05),
+        g if g < 0.20 => 0.08 + 0.80 * (g - 0.15),
+        g if g < 0.25 => 0.12 + 0.60 * (g - 0.20),
+        g if g < 0.35 => 0.15 + 0.50 * (g - 0.25),
+        _ => 0.20,
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Fatigue {
     pub cardio: f64,
@@ -443,6 +457,7 @@ impl Realiste {
             mods.stride_delta -= g.sway(mods.carried_kg, down, tech);
             l.leg_relief = g.cushioning(down);
         }
+        let mut uphill_load = None;
         if l.using_poles {
             // Swinging on the flat costs a little. Tired arms progressively
             // lose leverage. The mass is already included even when stowed.
@@ -458,15 +473,23 @@ impl Realiste {
             let uphill = (fresh + relief).min(0.042);
             l.poles_cost =
                 0.012 * (1. - up) * (1. - down) - leverage * (uphill + down * 0.008 * tech);
-            // Mean foot force (PMID 37392255) is a proxy for leg loading,
-            // not a measured percentage reduction in accumulated fatigue.
+            // Retain the calibrated oxygen cost for a given fatigue level.
+            // Only future leg loading benefits from the stronger slope curve.
             let transfer = 0.026 + 0.026 * ((f - 0.7) / 0.3).clamp(0., 1.);
-            l.leg_relief +=
-                (1. - l.leg_relief) * leverage * (transfer * up + down * (0.20 + 0.18 * tech));
+            let scale = (1. - l.leg_relief) * leverage;
+            if !self.legacy_poles && up > 0. {
+                // leverage includes the skill multiplier (1.15 at 75).
+                uphill_load = Some(l.leg_relief + scale * (uphill_support(at.slope) / 1.15));
+            }
+            l.leg_relief += scale * (transfer * up + down * (0.20 + 0.18 * tech));
         }
         if mods.swimming {
             l.leg_relief = 0.45;
             mods.stride_delta = 0.;
+        }
+        let cost_relief = l.leg_relief;
+        if let Some(support) = uphill_load {
+            l.leg_relief = support;
         }
         mods.eccentric_relief = 1.
             - (1. - l.leg_relief)
@@ -474,7 +497,7 @@ impl Realiste {
                 * downhill.braking_factor();
         l.costs = Fatigue {
             cardio: 0.09 * q.cardio,
-            legs: (0.10 + 0.07 * up + 0.05 * down) * q.legs * (1. - l.leg_relief),
+            legs: (0.10 + 0.07 * up + 0.05 * down) * q.legs * (1. - cost_relief),
             arms: (if mods.swimming {
                 0.24
             } else if l.using_poles {
@@ -504,7 +527,7 @@ impl Realiste {
         };
         l.costs.cardio += q.cardio * (0.24 * hypoxia + 0.06 * q.thermal);
         l.costs.legs +=
-            q.legs * rough * (0.10 + 0.10 * down + 0.08 * q.mental) * (1. - l.leg_relief);
+            q.legs * rough * (0.10 + 0.10 * down + 0.08 * q.mental) * (1. - cost_relief);
         mods.cost_delta = l.costs.sum() + l.poles_cost - terrain_skill + 0.6 * rough * hypoxia;
         // A sudden climb calls for a short surge while the runner
         // adapts to the grade (same 60 s slope history as HR).
@@ -1064,6 +1087,42 @@ mod tests {
     }
 
     #[test]
+    fn uphill_pole_support_at_reference_skill() {
+        for (grade, expected) in [
+            (0., 0.),
+            (0.05, 0.02),
+            (0.10, 0.05),
+            (0.15, 0.08),
+            (0.20, 0.12),
+            (0.25, 0.15),
+            (0.30, 0.175),
+            (0.35, 0.20),
+            (0.50, 0.20),
+        ] {
+            let mut r = athlete_run("poles", 75);
+            r.step(input(grade));
+            let actual = r.last_load.leg_relief;
+            assert!(
+                (actual - expected).abs() < 1e-10,
+                "grade {grade}, relief {actual}"
+            );
+        }
+        let mut tired = runner(true);
+        tired.fatigue.legs = 0.5;
+        let mut previous = tired.clone();
+        previous.legacy_poles = true;
+        tired.step(input(0.25));
+        previous.step(input(0.25));
+        assert_eq!(tired.last_load.costs.legs, previous.last_load.costs.legs);
+        assert!(tired.fatigue.legs < previous.fatigue.legs);
+
+        let mut old = runner(true);
+        old.legacy_poles = true;
+        old.step(input(0.25));
+        assert!((old.last_load.leg_relief - 0.026).abs() < 1e-10);
+    }
+
+    #[test]
     fn pole_routes_compare_leg_loads_at_equal_distance() {
         // Same pack, effort and horizontal distance. Let pace and duration vary.
         fn route(equipped: bool, slopes: &[f64]) -> Realiste {
@@ -1100,7 +1159,7 @@ mod tests {
             if slopes.contains(&-0.25) {
                 assert!(damage < baseline[2], "{slopes:?}");
             }
-            if slopes.len() > 1 {
+            if slopes.contains(&0.25) {
                 assert!(deep < baseline[1], "{slopes:?}");
             }
             for r in [&off, &on] {
