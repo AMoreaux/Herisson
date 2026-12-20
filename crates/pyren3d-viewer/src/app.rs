@@ -1429,14 +1429,22 @@ impl App {
         self.gpu.runner.shadow_on &= !illustrated || path.is_none();
         if self.seat.is_some()
             || self.dawn.as_ref().is_some_and(|d| {
-                d.story != crate::parenthese::Story::Crossing
-                    && d.time >= crate::parenthese::ARRIVAL + 8.
+                use crate::parenthese::{dream, Story};
+                match d.story {
+                    Story::Dream => !(dream::RISE..dream::TAKEOFF).contains(&d.seconds()),
+                    Story::Crossing => false,
+                    _ => d.time >= crate::parenthese::ARRIVAL + 8.,
+                }
             })
         {
             self.gpu.runner.visible = false;
             self.gpu.runner.shadow_on = false;
         }
-        self.gpu.dawn_lamp = self.dawn.is_some();
+        self.gpu.dawn_lamp = self.dawn.as_ref().is_some_and(|d| {
+            d.story != crate::parenthese::Story::Dream
+                || (crate::parenthese::dream::RISE..crate::parenthese::dream::TAKEOFF)
+                    .contains(&d.seconds())
+        });
         self.gpu.ground_mask(
             path,
             if self.mode == CameraMode::Trail {

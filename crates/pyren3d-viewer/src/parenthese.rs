@@ -1,6 +1,7 @@
 //! Ephemeral walks on the local OSM paths.
 //! The film clock is independent of exploration speed and never serialized.
 mod crossing;
+pub mod dream;
 use glam::DVec2;
 use pyren3d_terrain::{LocalProjection, Trail};
 
@@ -22,10 +23,11 @@ pub enum Story {
     Storm,
     Stars,
     Crossing,
+    Dream,
 }
 
 impl Story {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::Dawn,
         Self::Lake,
         Self::Return,
@@ -33,6 +35,7 @@ impl Story {
         Self::Storm,
         Self::Stars,
         Self::Crossing,
+        Self::Dream,
     ];
     pub fn from_id(id: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|s| s.id() == id)
@@ -46,6 +49,7 @@ impl Story {
             Self::Storm => "orage",
             Self::Stars => "etoiles",
             Self::Crossing => "traversee",
+            Self::Dream => "songe",
         }
     }
 
@@ -54,14 +58,14 @@ impl Story {
             Self::Crossing => 600.,
             Self::Wind => 180.,
             Self::Storm => 240.,
-            Self::Stars => 300.,
+            Self::Stars | Self::Dream => 300.,
             _ => END,
         }
     }
     pub fn bearing(self) -> f64 {
         match self {
             Self::Crossing | Self::Wind => 315.,
-            Self::Stars | Self::Dawn => 180.,
+            Self::Dream | Self::Stars | Self::Dawn => 180.,
             Self::Lake => 24.,
             Self::Storm | Self::Return => 293.,
         }
@@ -89,6 +93,9 @@ impl Journey {
         trails: &[Trail],
         projection: LocalProjection,
     ) -> Option<Self> {
+        if story == Story::Dream {
+            return Self::dream(trails, projection);
+        }
         if story == Story::Crossing {
             let path = |id| {
                 let way = trails.iter().find(|way| way.osm_id == id)?;
@@ -165,7 +172,7 @@ impl Journey {
             }
             line.push((length, p));
         }
-        (if story == Story::Crossing {
+        (if matches!(story, Story::Crossing | Story::Dream) {
             length > 200.
         } else {
             length > 1000. && length < 1500.
@@ -205,6 +212,7 @@ impl Journey {
         // Local summer time in the Pyrenees, with timestamps in UTC.
         let (start, minutes) = match self.story {
             Story::Crossing => return self.crossing_clock(),
+            Story::Dream => (1_786_568_700_000., 95.),
             Story::Storm => (1_786_555_200_000., 190.),
             Story::Wind => (1_789_042_800_000., 310.),
             Story::Stars => (1_786_558_800_000., 680.),
@@ -243,6 +251,7 @@ impl Journey {
                 };
                 (end - 125., end)
             }
+            Story::Dream => (0., length),
             Story::Wind => (18., 310.),
             Story::Storm => (length - 397., length),
             Story::Stars => (length - 485., length),
@@ -253,7 +262,12 @@ impl Journey {
         } else {
             u
         };
-        let d = (start + (end - start) * u + offset).clamp(0., end);
+        let distance = if self.story == Story::Dream {
+            self.dream_distance(seconds)
+        } else {
+            start + (end - start) * u
+        };
+        let d = (distance + offset).clamp(0., end);
         let i = line.partition_point(|p| p.0 < d).max(1);
         let (a, p) = line[i - 1];
         let (b, q) = line[i];
@@ -262,7 +276,9 @@ impl Journey {
 
     pub fn walking(&self) -> bool {
         !self.paused
-            && if self.story == Story::Crossing {
+            && if self.story == Story::Dream {
+                (dream::RISE..dream::TAKEOFF).contains(&self.seconds())
+            } else if self.story == Story::Crossing {
                 self.chapter().1 < 0.8
             } else {
                 (DEPART..ARRIVAL).contains(&self.time)

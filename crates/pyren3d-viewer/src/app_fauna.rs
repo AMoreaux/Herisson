@@ -346,6 +346,17 @@ impl App {
         } else {
             [0.; 4]
         };
+        if let Some(d) = self
+            .dawn
+            .as_ref()
+            .filter(|d| d.story == crate::parenthese::Story::Dream)
+        {
+            crate::bivouac::dreamer(
+                &mut f.batches[0],
+                Vec3::from_array(feet.map(|p| p as f32)),
+                d.seconds(),
+            );
+        }
         if poll {
             f.next = now + 100.;
             for (g, seen) in visible.iter().enumerate() {

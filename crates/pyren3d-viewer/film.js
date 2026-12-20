@@ -1,3 +1,5 @@
+import { outdoorLevel } from "./story-acoustics.js";
+import { dreamRenderer } from "./dream.js";
 // The viewer advances only when the encoder is ready for another frame.
 import { storyMix } from "./parentheses.js";
 import { landscapeAmbience, storyFade } from "./landscape-audio.js";
@@ -21,8 +23,9 @@ export function patchFile(file, { position, data }) {
     { type: "video/mp4" });
 }
 
-function compose(ctx, canvas, tunnel, fade) {
+function compose(ctx, canvas, tunnel, fade, dream, time) {
   ctx.drawImage(canvas, 0, 0);
+  dream?.(ctx, time);
   if (tunnel > 0) {
     // The interactive tunnel is a DOM overlay. Close a soft iris on the cut.
     const r = width * 0.86 * (1 - tunnel) ** 2;
@@ -56,7 +59,7 @@ function soundtrack() {
         if (time < start) continue;
         if (muted) continue;
         if (sky) ambient(scene, sky, music, nature, time - start);
-        const outside = nature * storyFade(scene) * (1 - (scene.tunnel ?? 0)) ** 2;
+        const outside = nature * storyFade(scene) * outdoorLevel(scene);
         if (streams) flow(water, streams * outside, time - start);
       }
       const block = await ctx.startRendering();
@@ -113,6 +116,7 @@ export async function renderFilm(story, send, signal, progress) {
   const codec = await canEncodeAudio("aac", soundOptions) ? "aac" : "opus";
   if (!await canEncodeVideo("avc", videoOptions) || !await canEncodeAudio(codec, soundOptions))
     throw new Error("Encodage 4K indisponible sur cet appareil.");
+  const dream = story.id === "songe" ? dreamRenderer(matchMedia("(prefers-reduced-motion: reduce)").matches) : null;
   const canvas = document.getElementById("viewport");
   const film = new OffscreenCanvas(width, height);
   const ctx = film.getContext("2d", { alpha: false });
@@ -164,7 +168,7 @@ export async function renderFilm(story, send, signal, progress) {
       }
       if (canvas.width !== width || canvas.height !== height || Math.abs(state.time - time) > 0.001)
         throw new Error("Le récit a été interrompu.");
-      compose(ctx, canvas, state.tunnel, fade);
+      compose(ctx, canvas, state.tunnel, fade, dream, time);
       await video.add(time, 1/fps);
       const last = index + 1 === count;
       if (last || (index + 1) % (fps * 16) === 0)

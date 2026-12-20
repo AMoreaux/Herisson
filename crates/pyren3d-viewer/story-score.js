@@ -1,4 +1,4 @@
-// A small score for the seven walks. Each entry gives the entrance (film
+// A small score for the walks. Each entry gives the entrance (film
 // seconds), the bass note (MIDI), a phrase and its duration. Unscored space
 // is intentional, especially while thunder crosses the lake.
 const phrases = {
@@ -54,6 +54,12 @@ const scores = {
     [0, 38, "frost", 21], [34, 43, "dawn", 17], [66, 38, "shadow", 29],
     [114, 35, "sky", 28], [158, 43, "shadow", 36], [207, 45, "answer", 19],
     [235, 38, "shadow", 23], [265, 38, "dawn", 23],
+  ],
+  songe: [
+    [0, 38, "home", 18], [24, 45, "sky", 17], [52, 35, "wood", 14],
+    [83, 38, "dawn", 25], [111, 43, "water", 17], [133, 38, "frost", 16],
+    [157, 35, "shadow", 12], [178, 38, "water", 23], [198, 43, "sky", 26],
+    [220, 45, "answer", 23], [245, 38, "frost", 15], [269, 38, "home", 20],
   ],
   traversee: [
     [0, 38, "dawn", 18], [28, 43, "water", 17], [51, 45, "answer", 14],

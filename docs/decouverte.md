@@ -2,12 +2,13 @@
 
 ## Parenthèses
 
-À l’accueil, **Parenthèses** propose trois récits courts, une traversée de dix minutes et trois promenades de douze minutes. Choisis un titre avant de lancer la marche ou à la fin du récit. Chaque trajet suit les sentiers OpenStreetMap du jeu, avec une météo composée pour le récit et une horloge accélérée (heure locale). Le son respecte les réglages du jeu.
+À l’accueil, **Parenthèses** propose quatre récits courts, une traversée de dix minutes et trois promenades de douze minutes. Choisis un titre avant de lancer la marche ou à la fin du récit. Les marches suivent les sentiers OpenStreetMap du jeu, avec une météo composée pour le récit et une horloge accélérée (heure locale). Le son respecte les réglages du jeu.
 
 Le bouton de réglage en haut à droite ouvre **Qualité graphique**, même en plein écran. Déplace le curseur pour choisir un niveau ou coche **Automatique**. **Ultra** conserve les détails du terrain plus loin et renforce la texture des rochers en mode Illustré. Il demande plus de mémoire et de calcul. Sur téléphone, le jeu peut réduire le niveau pour préserver la fluidité.
 
 À partir de **Détaillé**, quand les tuiles du plan actuel sont chargées, le jeu anticipe la position du personnage 25 secondes plus tard et prépare le relief dans la limite du cache. Ce préchargement s’interrompt en pause ou en vol libre. Le récit reste calculé en direct, avec la possibilité de tourner la caméra et d’explorer le lieu.
 
+- **Là où dorment les étoiles** (5 min) part du feu de La Besurta, suit le marcheur jusqu’au décollage de la caméra et plonge dans l’Ibón de Villamuerta. Le passage dans la Voie lactée relie deux plans du même bivouac. Les îles et la plongée sont propres au récit et à son export 4K. En choisissant « Explorer ici », on retrouve le terrain réel, sur la rive ou au camp selon le moment du rêve.
 - **De l’autre côté du monde** (10 min) relie sept tableaux, du printemps en vallée au bivouac sous les Perséides. Six passages dans le noir masquent les changements de lieu et de saison. Ce sont des transitions visuelles, sans tunnel praticable dans la carte.
 - **Le bois qui chante** (3 min) traverse les pins de Villamuerta. Les rafales font ployer les cimes et la pluie se change en neige.
 - **Le lac des éclairs** (4 min) longe les Boums sous l’orage. Chaque éclair précède le tonnerre. La pluie s’arrête devant les lumières du refuge.
@@ -20,7 +21,7 @@ Le bouton de réglage en haut à droite ouvre **Qualité graphique**, même en p
 
 **Son** ouvre deux curseurs. **Paysage** règle ensemble les pas, le relief, l’eau et la faune. **Musique** permet de laisser le paysage seul. **Couper le son** conserve les deux niveaux pour la reprise. Ces réglages suivent les changements de récit et sont oubliés en quittant les Parenthèses. Les volumes habituels du jeu restent prioritaires. Si « Ambiance de la vallée » est à zéro, la partition et les pas restent muets.
 
-Les sept partitions sont synthétisées en stéréo dans le navigateur. Les phrases sont placées sur l’horloge du film. Le tonnerre prend le premier plan dans l’orage et les météores visibles déclenchent des notes dans les deux scènes des Perséides. Pendant un survol, les pas s’éloignent et les sons proches s’estompent. Sur le sentier, le bruit des semelles dépend du terrain sous le marcheur. Dans les passages, le point d’écoute revient au sol, avec les gouttes et la réverbération des parois. Mettre en pause coupe le son même si on continue à piloter la caméra.
+Les huit partitions sont synthétisées en stéréo dans le navigateur. Les phrases sont placées sur l’horloge du film. Le tonnerre prend le premier plan dans l’orage et les météores visibles déclenchent des notes dans les deux scènes des Perséides. Pendant un survol, les pas s’éloignent et les sons proches s’estompent. Sur le sentier, le bruit des semelles dépend du terrain sous le marcheur. Dans les passages, le point d’écoute revient au sol, avec les gouttes et la réverbération des parois. Mettre en pause coupe le son même si on continue à piloter la caméra.
 
 ### Piloter la caméra
 

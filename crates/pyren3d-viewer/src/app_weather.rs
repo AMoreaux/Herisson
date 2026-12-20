@@ -246,6 +246,11 @@ impl App {
             values.rh_pct = 81.;
             values.wind_kmh = 5. + 4. * crate::parenthese::ease(d.time, 300., 520.);
             match d.story {
+                crate::parenthese::Story::Dream => {
+                    values.wind_kmh = 1.5;
+                    values.t_c = 14.;
+                    values.cloud_pct = 0.;
+                }
                 crate::parenthese::Story::Crossing => {
                     let (i, u) = d.chapter();
                     values.t_c = [15., 9., 7., -11., 1., 18., 14.][i];
@@ -508,6 +513,12 @@ impl App {
                     6 => (1500., 0.0001),
                     _ => (1850., 0.0004),
                 }
+            } else if self
+                .dawn
+                .as_ref()
+                .is_some_and(|d| d.story == crate::parenthese::Story::Dream)
+            {
+                (1480., 0.0001)
             } else if let Some(d) = &self.dawn {
                 let rise = crate::parenthese::ease(d.time, 220., 540.) as f32;
                 (1920. + 270. * rise, 0.0004 + 0.0031 * rise)

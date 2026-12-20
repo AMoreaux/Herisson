@@ -135,8 +135,13 @@ impl App {
             d.paused = true;
         }
         let chapter = d.chapter().0;
+        let before = d.seconds();
         d.advance(dt);
-        if d.story == Story::Crossing && chapter != d.chapter().0 {
+        if (d.story == Story::Crossing && chapter != d.chapter().0)
+            || (d.story == Story::Dream
+                && before < crate::parenthese::dream::RETURN
+                && d.seconds() >= crate::parenthese::dream::RETURN)
+        {
             d.detached = None;
             d.framing = [0.; 3];
         }
@@ -154,7 +159,7 @@ impl App {
         let p = d.position(0.);
         let dir = d.position(2.) - d.position(-2.);
         let h = dir.x.atan2(dir.y).to_degrees();
-        let heading = if d.story == Story::Crossing {
+        let heading = if matches!(d.story, Story::Crossing | Story::Dream) {
             h
         } else {
             h + ((d.story.bearing() - h + 180.).rem_euclid(360.) - 180.)
@@ -188,13 +193,16 @@ impl App {
             return;
         }
         let t = d.time;
-        let [x, h, z] = self.trail.feet.map(|a| a as f32);
+        let [mut x, h, z] = self.trail.feet.map(|a| a as f32);
+        if d.story == Story::Dream {
+            x += d.dream_target_east() as f32;
+        }
         let reduced = super::app_map::reduced_motion();
         // Look back at the lit hut, turn south, then rise over the switchbacks.
         // The last shot descends to seated eye height before drawing away.
         let wide = ease(t, 110., 175.) - ease(t, 245., 307.);
         let climb = ease(t, 320., 396.) - ease(t, 461., 526.);
-        let crossing = d.story == Story::Crossing;
+        let crossing = matches!(d.story, Story::Crossing | Story::Dream);
         let sit = if crossing {
             0.
         } else {
@@ -205,6 +213,10 @@ impl App {
             (d.story.bearing(), 9. * (1. - sit), 5. * (1. - sit))
         } else {
             match d.story {
+                Story::Dream => {
+                    let [a, r, h, _] = d.dream_camera();
+                    (a, r, h)
+                }
                 Story::Crossing => {
                     let [a, r, h, _] = d.flight();
                     (a, r, h)
@@ -264,6 +276,7 @@ impl App {
             0.
         } else {
             match d.story {
+                Story::Dream => d.dream_camera()[3],
                 Story::Crossing => d.flight()[3],
                 Story::Wind => {
                     48. * (ease(t, 32., 68.) - ease(t, 90., 125.)) + 36. * climb + 39. * sit
