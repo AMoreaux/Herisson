@@ -102,6 +102,9 @@ fn simulate(w: &World, b: Batch) -> Result<Value, String> {
             s.pack = inventory;
         }
         s.pack.attach(&mut run)?;
+        if !s.journey.rest_matches(&s.pack) {
+            return Err("Le couchage ne correspond plus au repos en cours.".into());
+        }
         // Also upgrade a question opened before verified episode IDs existed.
         s.journey.bind_incident(&s.trip, &s.pack);
         if let Some(award) = b.award {
@@ -337,7 +340,12 @@ impl State {
                 matches!(w.at(self.at).1, Surface::Water | Surface::Glacier),
             )?,
             "blanket" => self.journey.use_blanket(run, &mut self.pack)?,
-            "sleep" | "nap" => self.journey.begin_rest(op, hut.is_some())?,
+            "camp-sleep" => self
+                .journey
+                .begin_camp_sleep(&self.pack, a["id"].as_str().ok_or("Choisis un abri.")?)?,
+            "sleep" | "nap" => self
+                .journey
+                .begin_rest(op, hut.is_some() && !self.pack.camped())?,
             "fill" if hut.is_none() => {
                 let source = w.water(self.at).ok_or("Rejoins un point d’eau.")?;
                 self.pack.fill_at_source(run, !source.potable)?;

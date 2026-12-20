@@ -3,7 +3,7 @@
 mod camp;
 
 use super::{bundled, Entree};
-use camp::CampGear;
+pub(crate) use camp::CampGear;
 use std::sync::OnceLock;
 
 #[derive(Clone, Debug, PartialEq, serde::Deserialize)]

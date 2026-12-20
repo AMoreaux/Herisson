@@ -14,6 +14,13 @@ impl Product {
         if let Some(seconds) = self.camp.and_then(|gear| gear.setup_seconds()) {
             row["setupS"] = json!(seconds);
         }
+        use crate::catalogue::game::CampGear;
+        if matches!(
+            self.camp,
+            Some(CampGear::Duvet { .. } | CampGear::Matelas { .. })
+        ) {
+            row["bedding"] = json!(true);
+        }
         if c.ml != 0 {
             row["pockets"] = json!(c.pockets);
             row["reservoir"] = json!(c.reservoir);

@@ -26,6 +26,7 @@ pub(super) struct Navigation {
     pub following: bool,
     pub destination: Option<Camera>,
     transition: Option<ViewTransition>,
+    pub perf: Option<Box<crate::exploration_perf::ExplorationPerf>>,
     pub exploration: pyren3d_terrain::trail_mode::exploration::Exploration,
     /// Local to this outing. Camera changes and new targets keep the rate.
     pub speed_index: usize,
@@ -216,7 +217,13 @@ impl App {
     }
 
     pub(super) fn nav_start(&mut self, line: Vec<[f64; 2]>, name: String) {
+        let start = self.nav.perf.as_ref().map(|_| super::now_ms());
         let profile = self.nav_profile(&line);
+        if let (Some(perf), Some(t)) = (&mut self.nav.perf, start) {
+            perf.profile.record(super::now_ms() - t);
+            perf.route_points = line.len();
+            perf.profile_samples = profile.len();
+        }
         if self.mobile.is_some() {
             self.touch_map(&serde_json::json!({"reset":true}));
         }

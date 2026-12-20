@@ -77,6 +77,9 @@ impl Adventure {
         if self.party.free_rescue() {
             state["journey"]["rescueCost"] = json!(0);
         }
+        if view == "pack" && !self.journey.resting() {
+            state["night"] = self.pack.sleep_preview(run);
+        }
         if view == "records" {
             state["records"] = self.records_view();
         }
@@ -509,7 +512,8 @@ impl App {
             }
             "pitch" | "fold" => pack.camp_action(&run, v, at_hut, water_or_glacier)?,
             "blanket" => journey.use_blanket(&mut run, &mut pack)?,
-            "sleep" | "nap" => journey.begin_rest(op, guarded.is_some())?,
+            "camp-sleep" => journey.begin_camp_sleep(&pack, id)?,
+            "sleep" | "nap" => journey.begin_rest(op, guarded.is_some() && !pack.camped())?,
             "pin" => {
                 if !journey.pin(id) {
                     return Err("Cet objectif a déjà été validé.");
@@ -567,6 +571,7 @@ impl App {
                 "decide"
                     | "pin"
                     | "sleep"
+                    | "camp-sleep"
                     | "nap"
                     | "pitch"
                     | "fold"

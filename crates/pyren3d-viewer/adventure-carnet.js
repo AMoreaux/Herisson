@@ -194,7 +194,7 @@ export function fact(item) {
   return [
     num(item.massG) + (water ? " g à vide" : " g"),
     article ? productDetails(article) : item.effect,
-    item.kind === "camp" && !item.setupS && "Transport uniquement",
+    item.kind === "camp" && !item.setupS && (item.bedding ? "Couchage en bivouac" : "Transport uniquement"),
     item.volumeMl ? litres(item.volumeMl) + " rangé" : "",
     carrier && !article && !item.effect && litres(item.capacityMl) + " utiles",
     item.pockets && num(item.pockets) + (item.pockets > 1 ? " poches" : " poche"),
@@ -340,16 +340,34 @@ function store(s, key) {
     "</div>"
   );
 }
+function sleepDetails(night, preview) {
+  const conditions = night.minTempC == null ? "" : [
+    (preview ? "" : "Mini ") + num(night.minTempC) + " °C",
+    "Vent " + num(night.peakWindKmh) + " km/h",
+    "Précipitations " + num(night.peakRainMmH) + " mm/h",
+  ].join(" · ");
+  return row(preview ? "Récupération estimée" : "Récupération du sommeil", num(night.qualityPct) + " %") +
+    note([night.shelter, night.duvet || "Sans duvet", night.pad || "Sans matelas"].join(" · ")) +
+    (conditions ? note(conditions) : "") +
+    (night.weatherMissing ? note(conditions ? "Météo partiellement disponible." : "Météo indisponible · Estimation prudente.") : "") +
+    note("Réduction de la fatigue restante des jambes, des bras, du cœur et du mental.");
+}
+
 function bivouac(s) {
   const camp = s.status?.camp;
   const title = "<h3>Bivouac</h3>";
   if (camp) {
-    const building = camp.remaining > 0;
+    if (s.status.rest)
+      return title + row("Sommeil en cours", camp.name) +
+        '<p>Réveil dans <b class="av-remain">' + clock(Math.ceil(s.status.rest.remaining)) + "</b></p>";
+    if (camp.remaining > 0)
+      return title + row(camp.name, "Montage en cours") +
+        '<p>Temps restant · <b data-camp-time>' + clock(Math.ceil(camp.remaining / 3.25)) + "</b></p>" +
+        actions(main("fold", "Annuler le montage", camp.id));
     return title +
-      row(camp.name, building ? "Montage en cours" : "Abri installé") +
-      (building ? '<p>Temps restant · <b data-camp-time>' + clock(Math.ceil(camp.remaining / 3.25)) + "</b></p>" : "") +
-      note("L’abri garde sa place dans le sac. Replie-le pour repartir. Le sommeil reste réservé aux refuges gardés.") +
-      actions(main("fold", building ? "Annuler le montage" : "Replier l’abri", camp.id));
+      (s.night ? sleepDetails(s.night, true) : row(camp.name, "Abri installé")) +
+      note("Dormir clôture la sortie. Le froid peut persister au réveil. Replie l’abri pour repartir.") +
+      actions(main("camp-sleep", "Dormir · 2 min", camp.id), button("fold", "Replier l’abri", camp.id));
   }
   const shelters = s.pack.items.filter(i => i.setupS);
   if (!shelters.length)
@@ -1153,6 +1171,7 @@ function report(s) {
               row("Déficit hydrique", num(t.waterDeficitL, 2) + " L") +
               row("Glycogène", num(t.glycogenG) + " g") +
               fatigueRows(t.fatigue) +
+              (t.camp ? sleepDetails(t.camp, false) : "") +
               (t.incidents || [])
                 .map((ev) => row(clock(ev.at) + " · " + ev.title, ev.choice + " · " + clock(ev.duration)))
                 .join("") +
