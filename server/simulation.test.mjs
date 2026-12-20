@@ -74,7 +74,8 @@ async function setup(t) {
 test("changes to embedded simulation data require a compatibility review", () => {
   // The profile sent by Node does not include e.g. the ground type sampled
   // inside Rust. Check those inputs in CI without shipping a second copy.
-  // The Adventure-only breakfast changes the embedded file, never the race kit or its room pin.
+  // The two camp rations only extend Adventure. The race kit and room pin
+  // are unchanged, even though the full embedded catalogue has a new hash.
   assert.equal(simulationFor("aneto").catalogue, "c03bd556c588e0c6fd26f327d649a49c17ffca117c6cae70ba196423bbd53a76");
   const hash = createHash("sha256").update(readFileSync(new URL("./race-ground.bin", import.meta.url)));
   for (const path of [
@@ -87,7 +88,7 @@ test("changes to embedded simulation data require a compatibility review", () =>
     hash.update(JSON.stringify(JSON.parse(data)));
   }
   assert.deepEqual({ engine: simulationFor("aneto").engine, inputs: hash.digest("hex") }, {
-    engine: 180, inputs: "e4a06975d6f5dc7cbcfd4f84db7c491b1eee9cb8a6e8c1217cf260b973a9a30e",
+    engine: 180, inputs: "f7da1b8d26bd3cb206383b89f1366a5ff8ec17c0b62899cf7563abaaf6443524",
   }, "Check replay compatibility before accepting new embedded data");
 });
 
