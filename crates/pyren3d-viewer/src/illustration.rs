@@ -94,20 +94,20 @@ pub fn talus_mesh() -> VegMesh {
     ] {
         let (s, c) = turn.sin_cos();
         let rim = [
-            [-0.34, 0.18, -0.17],
-            [0.18, 0.32, -0.24],
-            [0.31, 0.24, 0.08],
-            [-0.14, 0.12, 0.26],
+            [-0.37, 0.025, -0.09],
+            [0.09, 0.29, -0.19],
+            [0.29, 0.08, 0.04],
+            [-0.08, 0.15, 0.21],
         ]
         .map(|[x, y, z]| center + Vec3::new(c * x - s * z, y, s * x + c * z) * scale);
-        let foot = rim.map(|v| (center + (v - center) * 1.32).with_y(-0.26));
+        let foot = rim.map(|v| (center + (v - center) * 1.68).with_y(-0.22));
         for i in 0..4 {
             let j = (i + 1) % 4;
             face(foot[i], rim[i], foot[j]);
             face(foot[j], rim[i], rim[j]);
         }
-        face(rim[0], rim[2], rim[1]);
-        face(rim[0], rim[3], rim[2]);
+        face(rim[1], rim[0], rim[3]);
+        face(rim[1], rim[3], rim[2]);
     }
     mesh
 }

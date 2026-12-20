@@ -777,6 +777,32 @@ fn lake_surface(world: vec3<f32>, base: vec3<f32>) -> vec3<f32> {
     return mix(base*(1.+0.14*rough*chop*detail),lake_view(world,ray),weight*reflection);
 }
 
+// Two nearest fracture centres define a straight joint. Vary its
+// depth along the slope so only broken sections remain visible.
+fn granite_faces(p: vec2<f32>, sun: vec2<f32>, beam: f32, weathering: f32) -> f32 {
+    let cell = floor(p);
+    let uv = fract(p);
+    var first = 8.;
+    var second = 8.;
+    var facet = vec3<f32>(0.);
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let offset = vec2<f32>(f32(x),f32(y));
+            let seed = hash33(vec3<f32>(cell+offset,3.8));
+            let d = uv-offset-0.5-0.43*seed.xy;
+            let r = dot(d,d);
+            second = min(second,max(first,r));
+            if r < first {
+                first = r;
+                facet = seed;
+            }
+        }
+    }
+    let crack = 1.-smoothstep(0.,0.105,second-first);
+    let split = smoothstep(-0.25,0.6,weathering+0.52*facet.z);
+    return 0.12*facet.z+0.17*beam*dot(facet.xy,sun)-0.25*crack*split;
+}
+
 // A few planes of colour, defined in linear RGB. Height contours are
 // filtered in screen space and disappear before they alias at distance.
 fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
@@ -844,18 +870,14 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     let bed = (layer-0.5)*(1.0-smoothstep(1.0,5.0,pixel));
     let granite = 0.98+0.17*mottle+0.16*field+0.21*bed*cliff;
     ground *= mix(meadow,vec3<f32>(granite),rock);
-    // Fold the height field into broken facets. The gradient gives the
-    // sun-facing side a highlight even beyond the last instanced stones.
+    // Keep fractures fixed in world space as the terrain LOD changes.
     let talus = max(scree,0.68*rock);
-    let scale = 1.15;
-    let relief = talus*(1.-snow)*(1.-atlas)*(1.-smoothstep(0.22,0.85,pixel*scale));
+    let relief = talus*(1.-snow)*(1.-atlas)*(1.-smoothstep(0.055,0.26,pixel));
     if relief > 0.01 {
-        let chips = noise_d(world*scale);
-        let edge = abs(chips.x);
-        let joint = 1.-smoothstep(0.015,0.095,edge);
-        let slope = chips.yzw-n*dot(chips.yzw,n);
-        let face = clamp(dot(slope,sun)*sign(chips.x),-1.,1.);
-        ground *= 1.+relief*(0.26*face*direct+0.25*edge-0.31*joint-0.035);
+        let q = world.xz*vec2<f32>(1.8,2.4)+world.y*vec2<f32>(0.71,-0.83);
+        let grit = ridge_noise(q*2.7);
+        let facets = granite_faces(q+0.075*grit,sun.xz,direct,mottle+grit);
+        ground *= 1.+relief*(facets+0.18*grit);
     }
     ground *= mix(vec3<f32>(1.0),vec3<f32>(0.24,0.47,0.68)*canopy(season,beech,0.45),forest);
     let snow_shade = mix(vec3<f32>(0.19,0.18,0.28),vec3<f32>(0.32,0.40,0.54),day);
