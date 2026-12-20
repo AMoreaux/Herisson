@@ -1146,3 +1146,87 @@ body[data-mobile] #av-compass.expanded .av-fold { right: min(27vw, 106px); }
 @media (max-height: 540px) {
   body[data-mobile] #av-compass { top: calc(var(--top) + 64px); }
 }
+
+/* Keep the terrain available for orbiting, without the walking controls
+   covering the shelter or the placement choices. */
+body:has(#av-placement:not([hidden])) :is(
+  #race-hud, #av-quick, #mode-switch, #labels, #leaders, #refuge-markers,
+  #water-markers, #track-markers, #discover-markers, #dest-pins, #feedback-open, #av-compass
+) { visibility: hidden; pointer-events: none; }
+#av-placement:not([hidden]) {
+  --verdict: #76e8bc;
+  position: fixed;
+  z-index: 85;
+  inset: auto auto max(16px, env(safe-area-inset-bottom)) 50%;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 10px;
+  width: min(420px, 100vw - 20px);
+  max-height: calc(100dvh - 40px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 14px;
+  border: 1px solid #ffffff32;
+  border-radius: 20px;
+  background: #0b1c2bef;
+  box-shadow: 0 6px 24px #00132655;
+  color: #f3f8fc;
+  font: 600 14px/1.35 Inter, system-ui, sans-serif;
+  text-align: left;
+  touch-action: manipulation;
+}
+#av-placement.blocked { --verdict: #ff998c; }
+#av-placement header, #av-placement footer {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+#av-placement header strong { color: var(--verdict); font-size: 13px; }
+#av-placement .av-bearings {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+}
+#av-placement button {
+  min-height: 42px;
+  padding: 0;
+  border: 1px solid #ffffff24;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 750;
+  background: #233d54;
+  color: inherit;
+  cursor: pointer;
+}
+#av-placement button.blocked { color: #ffaaa0; text-decoration: line-through; }
+#av-placement button[aria-pressed=true] {
+  background: var(--verdict);
+  color: #102135;
+  text-decoration: none;
+}
+#av-placement .av-survey { display: grid; gap: 3px; color: #b6cede; font-size: 13px; }
+#av-placement .av-survey div:first-child { color: var(--verdict); font-size: 15px; }
+#av-placement .av-survey b { color: white; }
+#av-placement footer button { flex: 1; }
+#av-placement [data-av=camp-confirm] { flex: 2; background: #ff9957; color: #11202c; }
+#av-placement button:disabled { opacity: 0.48; cursor: default; }
+#av-placement button:focus-visible { outline: 2px solid white; outline-offset: 1px; }
+@media (hover: hover) {
+  #av-placement button:enabled:hover { filter: brightness(1.2); }
+}
+@media (max-width: 380px) {
+  #av-placement:not([hidden]) { padding: 10px; font-size: 13px; }
+  #av-placement .av-bearings { gap: 2px; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #av-placement:not([hidden]) {
+    left: auto;
+    right: max(8px, env(safe-area-inset-right));
+    transform: none;
+    width: min(46vw, 360px);
+    padding: 10px;
+    gap: 6px;
+    font-size: 12px;
+  }
+}

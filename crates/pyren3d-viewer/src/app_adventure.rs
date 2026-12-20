@@ -85,7 +85,18 @@ const UNAVAILABLE: &str =
     "Stockage local indisponible. Autorise le stockage pour jouer en Aventure.";
 const SAVE_DELAY: f64 = 15.;
 
+/// Session-only visual state. No inventory, replay, or checkpoint fields.
+#[derive(Clone, Copy)]
+pub(in crate::app) struct CampPreview {
+    pub(in crate::app) kit: aventure::pack::CampView,
+    pub(in crate::app) origin: [f64; 2],
+    pub(in crate::app) allowed: bool,
+    back: &'static str,
+    camera: pyren3d_terrain::trail_mode::camera::ChaseCamera,
+}
+
 pub(in crate::app) struct Adventure {
+    pub(in crate::app) preview: Option<CampPreview>,
     pub(in crate::app) clock: crate::adventure_clock::AdventureClock,
     pub(in crate::app) physio: Physio,
     pub(in crate::app) playback: Playback,
@@ -287,6 +298,7 @@ impl App {
             physio,
             acc,
             playback: Default::default(),
+            preview: None,
             panorama: Default::default(),
             journey,
             pack,

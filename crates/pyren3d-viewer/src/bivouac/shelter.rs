@@ -44,6 +44,8 @@ pub struct Shelter {
     pub(super) axes: Mat3,
     kit: CampView,
     pub sleeping: bool,
+    /// None for a real camp, otherwise the survey verdict.
+    pub preview: Option<bool>,
     tarp: bool,
     size: Vec3,
     color: u32,
@@ -109,6 +111,7 @@ impl Shelter {
                 axes,
                 kit,
                 sleeping,
+                preview: None,
                 tarp,
                 size,
                 color,
@@ -128,7 +131,9 @@ impl Shelter {
         } else {
             v(size.x, 0.015, size.z)
         };
-        mesh.ball(v(0., 0.023, 0.), shadow, 0, 2.);
+        if self.preview.is_none() {
+            mesh.ball(v(0., 0.023, 0.), shadow, 0, 2.);
+        }
         if progress < 0.6 {
             mesh.ball(v(0., 0.14, 0.), v(0.69, 0.14, 0.18), self.color, 0.);
             for sign in [-1., 1.] {
@@ -161,7 +166,13 @@ impl Shelter {
                 mesh.rod(peg - Vec3::Y * 0.08, peg + Vec3::Y * 0.1, 0.022, 0x293244);
             }
         }
-        if progress >= 1. {
+        if self.preview.is_some() {
+            // Chevron on the entrance side points into the shelter.
+            let tip = v(0., 0.09, size.z + 0.10);
+            for sign in [-1., 1.] {
+                mesh.rod(tip, tip + v(0.31 * sign, 0., 0.32), 0.042, 0xffffff);
+            }
+        } else if progress >= 1. {
             self.bedding(&mut mesh);
             if let Some((at, scale)) = self.lantern() {
                 let y = Vec3::Y * scale;
@@ -189,6 +200,22 @@ impl Shelter {
                     .extend(a[3])
                     .to_array()
             };
+            if let Some(allowed) = self.preview {
+                // Preview materials in fauna.wgsl: dome, tarp and frame.
+                p.origin[3] = if p.origin[3] == 4.25 {
+                    11.
+                } else if p.origin[3] == 6. {
+                    9.
+                } else {
+                    10.
+                };
+                let tint = if allowed {
+                    [0.21, 0.98, 0.69]
+                } else {
+                    [1., 0.31, 0.27]
+                };
+                [p.x[3], p.y[3], p.z[3]] = tint;
+            }
             p.origin = transform(p.origin, self.base);
             p.x = transform(p.x, Vec3::ZERO);
             p.y = transform(p.y, Vec3::ZERO);
@@ -231,7 +258,9 @@ impl Shelter {
     fn arcs(self, mesh: &mut Mesh, height: f32) {
         let radii = v(self.size.x, height, self.size.z);
         if self.kit.progress >= 0.6 {
-            mesh.ball(v(0., 0.018, 0.), v(radii.x, 0.023, radii.z), 0x36333b, 0.);
+            if self.preview.is_none() {
+                mesh.ball(v(0., 0.018, 0.), v(radii.x, 0.023, radii.z), 0x36333b, 0.);
+            }
             mesh.shape(Vec3::ZERO, Mat3::from_diagonal(radii), self.color, 4.25);
         }
         for sign in [-1., 1.] {

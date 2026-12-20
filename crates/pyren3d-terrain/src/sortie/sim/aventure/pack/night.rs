@@ -165,6 +165,19 @@ impl Pitch {
     }
 }
 
+pub(super) fn camp_weather(run: &Sortie) -> Option<crate::weather::Conditions> {
+    let pos = run
+        .samples
+        .last()
+        .or(run.origin.as_ref())
+        .expect("started adventure");
+    run.setup
+        .weather
+        .values_at_position(run.scene_unix_s(), Some((pos.x, pos.y)))
+        .filter(|(_, source)| !matches!(source, Source::Fallback))
+        .map(|(values, source)| conditions_at(MeteoParams::v1(), &values, source, pos.h))
+}
+
 impl Night {
     pub(crate) fn matches(&self, pack: &Pack) -> bool {
         pack.pitched_shelter()
@@ -180,17 +193,7 @@ impl Night {
     }
 
     pub(crate) fn observe(&mut self, run: &Sortie) -> (f64, Option<ThermalWeather>) {
-        let pos = run
-            .samples
-            .last()
-            .or(run.origin.as_ref())
-            .expect("started adventure");
-        let wx = run
-            .setup
-            .weather
-            .values_at_position(run.scene_unix_s(), Some((pos.x, pos.y)))
-            .filter(|(_, source)| !matches!(source, Source::Fallback))
-            .map(|(values, source)| conditions_at(MeteoParams::v1(), &values, source, pos.h));
+        let wx = camp_weather(run);
         let o = &mut self.observed;
         let (temp, wind, rain) = if let Some(c) = wx.as_ref() {
             let gust = c.gust_mps.max(c.wind_mps) * 3.6;

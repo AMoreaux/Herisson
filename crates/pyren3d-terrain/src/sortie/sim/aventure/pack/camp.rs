@@ -62,7 +62,7 @@ impl Pack {
         })
     }
 
-    fn setup_seconds(&self, id: &str) -> Option<u32> {
+    pub(super) fn setup_seconds(&self, id: &str) -> Option<u32> {
         let holding = self.stock.get(id)?;
         if holding.slot != Slot::Bag || holding.carried != 1 {
             return None;

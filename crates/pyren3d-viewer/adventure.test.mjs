@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { relativePoint } from "./adventure-navigation.js";
 import { serviceReadings } from "./adventure-services.js";
 import { avatarForm, previewMesh } from "./adventure-avatar.js";
-import { lampStatus, nextStep, packStatus } from "./adventure.js";
+import { adventureCommand, campPreviewPanel, lampStatus, nextStep, packStatus } from "./adventure.js";
 import { drawHistory, comparison, renderBook, routePreview, searchPlaces, territory } from "./adventure-carnet.js";
 
 function storeRows(state, category) {
@@ -297,6 +297,35 @@ test("l’eau du refuge est gratuite et le petit-déjeuner reste visible hors se
   assert.doesNotMatch(renderBook("kitchen", state), /data-av="cup"|data-av="serve"/);
 });
 
+test("a refusal inside a preview is a verdict, not a command failure", t => {
+  const candidate = {site:6, direction:"Ouest", error:"Arbre trop proche.", name:"Tente Trek", minutes:5, entrance:"Est"};
+  const previous = globalThis.window;
+  t.after(() => { if (previous === undefined) delete globalThis.window; else globalThis.window = previous; });
+  globalThis.window = { pyren3dCourse: request => JSON.stringify(
+    JSON.parse(request).op === "camp-preview" ? {candidate} : {error:"Terrain indisponible."}
+  ) };
+  const result = adventureCommand("camp-preview", {id:"tente-trek",site:6});
+  assert.match(campPreviewPanel(result.candidate, [candidate]), /Arbre trop proche.*camp-confirm[^>]*disabled/);
+  assert.throws(() => adventureCommand("camp-confirm"), /Terrain indisponible/);
+});
+
+test("camp preview lets players inspect blocked sites but only pitch on clear ground", () => {
+  const sites = Array.from({length:8}, (_,site) => ({site,direction:"Direction " + site}));
+  const tent = { name:"Tente <Trek>", minutes:5, entrance:"Sud", site:0, direction:"Nord" };
+  sites[5].error = "Arbre trop proche.";
+  const clear = campPreviewPanel({...tent, windFrom:"Nord", windKmh:32, wind:"Entrée sous le vent",
+    qualityPct:81, slope:8, ground:"Sol ouvert"}, sites);
+  assert.equal(clear.match(/data-av="camp-turn"/g).length, 8);
+  assert.match(clear,/Tente &lt;Trek&gt;.*Nord.*Pente 8 %.*Entrée Sud.*Vent Nord.*32 km.h.*sous le vent.*81 %/);
+  assert.match(clear,/data-id="5"[^>]+Arbre trop proche.*class="blocked"/);
+  assert.doesNotMatch(clear,/disabled/);
+  const blocked = campPreviewPanel({...tent,...sites[5]}, sites);
+  assert.match(blocked,/data-id="5"[^>]+aria-pressed="true"/);
+  assert.match(blocked,/Arbre trop proche.*data-av="camp-confirm"[^>]+disabled/);
+  assert.doesNotMatch(blocked,/Récupération|Pente|undefined/);
+  assert.match(blocked,/Météo indisponible/);
+});
+
 test("bivouac only offers carried shelters, then cancellation and folding", () => {
   const tent = { id:"tente-trek", name:"Tente Trek", kind:"camp", setupS:300, qty:1, slot:"bag" };
   const state = { status:{}, pack:{ handsFree:2, items:[tent] },
@@ -305,6 +334,7 @@ test("bivouac only offers carried shelters, then cancellation and folding", () =
       {site:3, direction:"Sud-est", error:"Éboulis"},
     ] } };
   const view = () => renderBook("pack",state);
+  assert.match(view(), /data-av="camp-preview" data-id="tente-trek"/);
   assert.match(view(), /data-av="pitch" data-id="tente-trek"/);
   assert.match(view(), /value="2".*Est.*4 %.*Sol ouvert.*Entrée sous le vent/s);
   assert.match(view(), /Récupération estimée · 76 %/);
@@ -313,7 +343,9 @@ test("bivouac only offers carried shelters, then cancellation and folding", () =
   state.campSites = {"tente-trek": [sites["tente-trek"][1]]};
   assert.doesNotMatch(view(), /data-av="pitch"/);
   assert.match(view(), /Éboulis/);
+  assert.match(view(), /Examiner en 3D/);
   state.campSites = null;
+  assert.doesNotMatch(view(), /data-av="camp-preview"/);
   assert.doesNotMatch(view(), /data-av="pitch"/);
   state.campSites = sites;
   assert.match(view(), /5 min/);

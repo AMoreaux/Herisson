@@ -20,7 +20,7 @@ test("alerts and active tasks keep the adventure controls on screen", () => {
   const ready = journal => panoramaReady({ adventure: true, velocity: 0, camera: "drone", journal });
   assert.equal(ready({ camp: { remaining: 0 }, lampPct: 90 }), true);
   for (const journal of [
-    { busy: 1 }, { rest: {} }, { sight: 3 }, { room: "hut" }, { waiting: true },
+    { campPreview: true }, { busy: 1 }, { rest: {} }, { sight: 3 }, { room: "hut" }, { waiting: true },
     { incident: {} }, { effect: {} }, { cold: { alert: true } }, { cold: { danger: true } },
     { cold: { blanket: 20 } }, { lampPct: 0 }, { lampPct: 20 },
     { camp: { cooking: {} } }, { camp: { remaining: 1 } },

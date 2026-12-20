@@ -235,7 +235,8 @@ function pitchChoices(item, sites) {
   if (!valid.length) {
     const reasons = [...new Set(sites.map(site => site.error))];
     return "<h4>" + name + "</h4>" + note("Aucun emplacement disponible. " + reasons.join(" ")) +
-      note("Après un déplacement ou le chargement du terrain, actualise la liste.");
+      note("Après un déplacement ou le chargement du terrain, actualise la liste.") +
+      button("camp-preview", "Examiner en 3D", item.id);
   }
   const options = sites.map(site => {
     const description = site.error || [num(site.slope) + " %", site.ground].join(" · ");
@@ -245,7 +246,8 @@ function pitchChoices(item, sites) {
   return '<div class="av-camp-sites"><label>' + name +
     '<select data-camp-site aria-label="Emplacement pour ' + name + '">' + options.join("") + '</select></label>' +
     '<span data-site-estimate aria-live="polite">' + esc(siteEstimate(valid[0])) + '</span>' +
-    main("pitch", "Monter · " + item.setupS / 60 + " min de jeu", item.id) + "</div>";
+    actions(button("camp-preview", "Aperçu 3D", item.id),
+      main("pitch", "Monter · " + item.setupS / 60 + " min de jeu", item.id)) + "</div>";
 }
 
 function bivouac(s) {

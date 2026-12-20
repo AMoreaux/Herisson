@@ -72,7 +72,7 @@ impl Adventure {
             "goal":goal.map(|s|self.site_view(s,p)),"notice":self.save_error.unwrap_or(&self.notice),
             "ghost":self.book.records.gap(),"sight":self.sight.map(|_|self.pack.zoom()),"size":self.party.size(),"waiting":self.party.paused(),
             "incident":self.journey.incident(),"effect":self.journey.effect(&self.physio.run),
-            "camp":self.pack.camp_status(),"rev":self.revision,"busy":self.pack.busy_s(),"lamp":self.pack.light(),"lampPct":self.pack.lamp_charge()})
+            "campPreview":self.preview.is_some(), "camp":self.pack.camp_status(),"rev":self.revision,"busy":self.pack.busy_s(),"lamp":self.pack.light(),"lampPct":self.pack.lamp_charge()})
     }
     pub(super) fn visible(&self, id: &str) -> bool {
         self.book.knows(id) || self.journey.visited(id)
@@ -297,6 +297,30 @@ impl App {
         Ok(())
     }
 
+    pub(in crate::app) fn camp_camera(&self) -> &'static str {
+        if self.mobile.is_some() {
+            "drone"
+        } else {
+            "orbit"
+        }
+    }
+
+    fn frame_camp(&mut self, site: Option<u8>) {
+        let bearing = site.map_or(self.trail.free.heading, |n| f64::from(n) * 45. - 17.);
+        self.nav_select(self.camp_camera());
+        self.trail.camera.heading = bearing;
+        self.trail.camera.yaw_offset = 0.;
+    }
+
+    pub(in crate::app) fn cancel_camp_preview(&mut self) {
+        if let Some(old) = self.trail.adventure.as_mut().and_then(|a| a.preview.take()) {
+            if self.nav_camera() == self.camp_camera() {
+                self.nav_select(old.back);
+                self.trail.camera = old.camera;
+            }
+        }
+    }
+
     pub(in crate::app) fn adventure_command(&mut self, v: &Value) -> Reply {
         if v["op"] == "departures" {
             return self.adventure_departures();
@@ -325,19 +349,25 @@ impl App {
             if !a.pack.camped() {
                 return Err("Aucun bivouac en cours.");
             }
-            let bearing = a
-                .pack
-                .camp_view()
-                .and_then(|v| v.site)
-                .map_or(self.trail.free.heading, |n| f64::from(n) * 45. - 17.);
-            self.nav_select(if self.mobile.is_some() {
-                "drone"
-            } else {
-                "orbit"
-            });
-            self.trail.camera.heading = bearing;
-            self.trail.camera.yaw_offset = 0.;
+            self.frame_camp(a.pack.camp_view().and_then(|v| v.site));
             return Ok(json!({"ok":true}));
+        }
+        if op == "camp-preview-close" {
+            self.cancel_camp_preview();
+            return Ok(json!({"ok":true}));
+        }
+        if op == "camp-confirm" {
+            let preview = a.preview.ok_or("Choisis un emplacement.")?;
+            if !preview.allowed
+                || distance(preview.origin, p) > 0.5
+                || self.trail.free.target.is_some()
+            {
+                return Err("Emplacement indisponible. Choisis à nouveau.");
+            }
+            // Only a standard pitch reaches persistence and server replay.
+            // Revalidate the inventory, terrain and all ordinary action gates.
+            return self.adventure_command(&json!({"action":"adventure","op":"pitch",
+                "id":preview.kit.shelter,"site":preview.kit.site}));
         }
         if op == "verification" {
             let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
@@ -424,6 +454,41 @@ impl App {
             .is_some_and(|h| matches!(h.etat(js_sys::Date::now() / 1000.), Etat::Ouvert { .. }));
         let board = || here.is_some() && a.table(p).iter().any(|s| s["id"] == id);
         match op {
+            "camp-preview" => {
+                if self.trail.free.target.is_some() || self.trail.speed > 0.01 {
+                    return Err("Arrête-toi avant de choisir un emplacement.");
+                }
+                if a.journey.waiting()
+                    || a.journey.resting()
+                    || a.pack.busy_s() > 0
+                    || a.sight.is_some()
+                {
+                    return Err(BUSY);
+                }
+                if at_hut || water_or_glacier {
+                    return Err("Éloigne-toi du refuge et rejoins la terre ferme.");
+                }
+                let site = v["site"]
+                    .as_u64()
+                    .and_then(|n| u8::try_from(n).ok())
+                    .ok_or(INVALID)?;
+                let land = a
+                    .camp_ground(p, areas, &height, paths(), &incomplete)
+                    .ok_or("Terrain indisponible. Actualise les emplacements.")?;
+                let (kit, row) = a.pack.preview_site(&a.physio.run, &land, id, site)?;
+                let placement = CampPreview {
+                    kit,
+                    origin: p,
+                    allowed: row.get("error").is_none(),
+                    back: a.preview.map_or_else(|| self.nav_camera(), |old| old.back),
+                    camera: a.preview.map_or(self.trail.camera, |old| old.camera),
+                };
+                self.trail.adventure.as_mut().ok_or(CLOSED)?.preview = Some(placement);
+                self.frame_camp(kit.site);
+                // A blocked site is still a successful preview. Only
+                // command failures may put an error at the top level.
+                return Ok(json!({"candidate":row}));
+            }
             "compare" => {
                 let hut = match v["hut"].as_str().filter(|id| !id.is_empty()) {
                     Some(id) => a
@@ -766,6 +831,9 @@ impl App {
             return Err(message);
         }
         if matches!(op, "pitch" | "enter") {
+            if let Some(a) = self.trail.adventure.as_mut() {
+                a.preview = None;
+            }
             self.stop_walk();
             self.keys.clear();
         }
