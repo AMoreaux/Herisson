@@ -29,6 +29,20 @@ impl Strike {
         }
     }
 
+    // Place the discharge in the shot and keep the original propagation delay.
+    pub fn story(seconds: f64, now: f64, heading: f32) -> Option<Self> {
+        let beats = [12., 31., 52., 64., 87., 111., 130., 153.];
+        let index = beats.iter().rposition(|&s| s <= seconds)?;
+        let age = seconds - beats[index];
+        if age > 9. {
+            return None;
+        }
+        let mut strike = Self::new(1000 + index as u32, now - age * 1000.);
+        let angle = (heading + if index % 2 == 0 { 10. } else { -12. }).to_radians();
+        strike.direction = Vec2::new(angle.sin(), angle.cos());
+        Some(strike)
+    }
+
     pub fn sky(self, now_ms: f64) -> [f32; 4] {
         let age = ((now_ms - self.start_ms) / 1000.) as f32;
         // A single pulse with a longer cloud afterglow.
@@ -62,6 +76,17 @@ impl Strike {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn story_lightning_is_timed_and_has_a_delayed_echo() {
+        assert!(Strike::story(0., 0., 0.).is_none());
+        let s = Strike::story(52., 1000., 0.).unwrap();
+        assert!(s.sky(1000.)[3] > 0.9);
+        assert!(s.thunder(1000., Vec2::X).is_none());
+        assert!(s
+            .thunder(1100. + f64::from(s.distance_m) / 0.343, Vec2::X)
+            .is_some());
+        assert!(Strike::story(180., 0., 0.).is_none());
+    }
     #[test]
     fn light_precedes_a_single_directional_arrival_window() {
         for id in 1..100 {

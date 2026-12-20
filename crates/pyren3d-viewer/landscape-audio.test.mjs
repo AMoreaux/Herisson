@@ -74,3 +74,10 @@ test("the Vénasque chorus rises on the ascent and settles at the pass", () => {
   assert.ok(birds(493) > birds(20) + 0.3);
   assert.equal(birds(700), birds(undefined));
 });
+
+test("the wind story keeps the canopy audible between trees and calms after the gusts", () => {
+  const leaves = wind => mix({ windStory: true, forest: false, wind }).leaves;
+  assert.ok(leaves(45) > 3 * leaves(5));
+  assert.ok(leaves(0) > 0 && leaves(80) <= 1);
+  assert.equal(mix({ forest: false }).leaves, 0);
+});

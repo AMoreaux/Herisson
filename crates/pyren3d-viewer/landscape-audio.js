@@ -1,7 +1,7 @@
 // The sun follows the rendered scene, including the accelerated seated view.
 // Phrases and gusts keep their natural duration on the audio clock.
 const clamp = x => Math.max(0, Math.min(1, x));
-export function landscapeMix({ altitude, forest, rock, shore, sun, azimuth, wind, rain, snow, dawn, morning = true, fire = 0, fireDistance = Infinity }) {
+export function landscapeMix({ altitude, forest, rock, shore, sun, azimuth, wind, rain, snow, dawn, morning = true, windStory = false, fire = 0, fireDistance = Infinity }) {
   const high = clamp((altitude - 1900) / 800);
   const exposure = forest ? 0.22 : rock ? 1 : 0.38 + high * 0.62;
   const breeze = clamp(wind / 48);
@@ -15,7 +15,7 @@ export function landscapeMix({ altitude, forest, rock, shore, sun, azimuth, wind
   return {
     fire: clamp(fire) * clamp(1 - fireDistance / 36) ** 2,
     wind: (0.13 + exposure * (0.22 + breeze * 0.65)) * (0.75 + day * 0.25),
-    leaves: forest ? (0.2 + 0.7 * breeze) * (snow ? 0.3 : 1) : 0,
+    leaves: windStory ? 0.12 + 0.84 * breeze : forest ? (0.2 + 0.7 * breeze) * (snow ? 0.3 : 1) : 0,
     lake: shore == null ? 0 : clamp(1 - shore / 55) ** 2,
     rain: shower * (forest ? 0.65 : 1),
     birds: calls + habitat * (forest ? 1 : 0.55) * day * (0.28 + sunrise * 0.72),
@@ -68,7 +68,7 @@ function background(ctx, output) {
     stop: () => source.stop(ctx.currentTime + 0.45),
     update(mix, t, scene) {
       if (scene.dawn >= 28 && scene.dawn < 536) {
-        const stride = Math.floor(scene.dawn * 2.45);
+        const stride = Math.floor((scene.storySeconds ?? scene.dawn) * 2.45);
         if (stride !== lastStep) {
           lastStep = stride;
           gravel.frequency.setValueAtTime(370 + 120 * Math.random(), t);

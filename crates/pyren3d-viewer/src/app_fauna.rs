@@ -378,6 +378,8 @@ impl App {
                 let delta = Vec3::new(cx,cy,cz)-eye;
                 serde_json::json!({
                     "dawn":self.dawn.as_ref().map(|d|d.time),
+                    "storySeconds":self.dawn.as_ref().map(|d|d.seconds()),
+                    "windStory":self.dawn.as_ref().is_some_and(|d|d.story==crate::parenthese::Story::Wind),
                     "morning":self.dawn.as_ref().is_some_and(|d|d.story==crate::parenthese::Story::Dawn),
                     "thunder":self.weather.strike.and_then(|s|s.thunder(now,right.xz())),
                     "fire":fire, "fireDistance":delta.length(), "firePan":delta.normalize_or_zero().dot(right),
