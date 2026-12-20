@@ -149,6 +149,18 @@ impl App {
         if let Some(cmd) = action.strip_prefix("hud-") {
             return self.hud(cmd, v);
         }
+        if action == "exploration-perf" {
+            if !self.contemplative_active() {
+                return Ok(json!({"enabled":false}));
+            }
+            if let Some(enabled) = v["enabled"].as_bool() {
+                self.nav.perf = enabled.then(Default::default);
+            }
+            return Ok(match &self.nav.perf {
+                Some(perf) => perf.snapshot(self.trail_time_multiplier()),
+                None => json!({"enabled":false}),
+            });
+        }
         if action == "suspend-exploration" {
             self.leave_exploration();
             return Ok(json!({}));

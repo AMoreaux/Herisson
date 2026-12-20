@@ -1940,7 +1940,16 @@ impl App {
             self.trail_choose_track(id.to_string());
         }
         if let Some(m) = v["multiplier"].as_f64() {
-            if let Some(i) = MULTIPLIERS.iter().position(|&x| (x - m).abs() < 1e-9) {
+            if self.contemplative_active() {
+                if let Some(i) = Params::v1()
+                    .sortie
+                    .multiplicateurs
+                    .iter()
+                    .position(|&x| x == m)
+                {
+                    self.nav.speed_index = i;
+                }
+            } else if let Some(i) = MULTIPLIERS.iter().position(|&x| (x - m).abs() < 1e-9) {
                 self.trail.playback.multiplier_index = i;
             }
         }

@@ -388,10 +388,73 @@ visible.
   `submode` field of the JSON returned by `window.pyren3dTrailInfo()`
   identifies the activity as `"aventure"`.
 - `window.pyren3dTrailSet({...})`: any of `enter: true`, `exit: true`,
-  `track: id`, `multiplier: 8`, `play: bool`,
+  `track: id`, `multiplier: 8` (Replay) or `multiplier: 5` (Contemplatif), `play: bool`,
   `seek: 0..1`, `snap: bool`, `distance: m`, `lon` / `lat` (+ `heading`) to
   place the free runner, and `keys: ["KeyW", "ShiftLeft"], seconds: 5` to hold
   keys for a while (a headless test can make the runner run on a trail).
+
+### Local Contemplatif diagnostics
+
+With the valley open, run these commands in the browser console. Starting
+a capture resets the counters. Set the rate first and let one frame run
+before measuring a single speed.
+
+```js
+const trailPerf = enabled => JSON.parse(window.pyren3dCourse(
+  JSON.stringify({ action: "exploration-perf", enabled })
+))
+window.pyren3dTrailSet({ multiplier: 50 })
+```
+
+```js
+trailPerf(true)
+// Choose a GPS target, open Carte, pause and resume.
+console.log(trailPerf())
+trailPerf(false)
+```
+
+The counters are off by default. Reading leaves them intact. They live in
+the current navigation session in memory, without route coordinates, player
+identifiers, storage or network calls. Switching to another activity clears
+the capture. Outside Contemplatif the command returns `{ enabled: false }`.
+
+- `multiplier` is the current selection, also reported by `pyren3dTrailInfo()`.
+  The Contemplatif test control accepts 1, 2, 5, 10, 20 and 50. Other values
+  are ignored. Replay keeps its own rates.
+- `clock.meanActiveMultiplier` divides simulated seconds by the sum of active
+  frame deltas after the viewer's 100 ms cap. It is null before the first
+  active frame. Standing still advances the outing clock. GPS pause, sitting
+  and suspension each have a separate frame counter. A background tab may
+  receive no frames at all.
+- `movement` times the local walk. `gps.graph` times graph construction
+  (zero builds if already cached), `gps.route` the path query before refuge
+  detours, and `gps.profile` the forecast. `lastRoutePoints` and
+  `lastProfileSamples` describe the latest route prepared during capture.
+- `ribbon.map` measures map updates, including checks with no write.
+  `ribbon.redrape` measures terrain updates. `builds`, `progress` and
+  `relief` count nonempty writes, segments, largest write in segments and
+  payload bytes requested for the GPS ribbon.
+- Each timing reports count, last, mean, maximum and total milliseconds on
+  the browser thread. Timer resolution may yield zeros. GPU execution and
+  overall frame rate require a graphics profiler.
+
+### Automated exploration workloads
+
+The workspace tests run a synthetic flat 10 km route over ten linked ways
+with vertices every 2 m. They bound the elevation queries for the graph,
+forecast and movement, and the ribbon updates for 100 simulated seconds.
+The scenarios compare ×1 at 60 fps with ×50 at 30, 60 and 120 fps, then
+hold the GPS paused for 120 frames with stable terrain. The tests check
+distance, clock and final geometry. Timing is informational to keep the
+same checks reliable across CI machines.
+
+For local timings run the following command twice on the same machine and
+compare warm runs with the same build settings. This exercises the native
+engine and ribbon calculations without a browser or GPU.
+
+```sh
+cargo test --release -p pyren3d-viewer --lib exploration_bench -- --nocapture --test-threads=1
+```
 
 ## Simulation assumptions and validation
 
