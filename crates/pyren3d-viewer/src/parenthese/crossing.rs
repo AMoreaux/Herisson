@@ -55,6 +55,7 @@ const fn scene(
         turn,
     }
 }
+const VENASQUE: u64 = 1190012181;
 const MAY: u64 = 1_779_062_400; // 18 May 2026
 const AUG: u64 = 1_786_492_800; // 12 August
 const OCT: u64 = 1_791_936_000; // 14 October
@@ -68,7 +69,7 @@ const SCENES: [Scene; COUNT] = [
     scene(192313115, 165., MAY, 268, Mist, [95., 33., 15., 3.], -42.),       // La Besurta
     scene(1498147180, 309., AUG, 295, Inversion, [77., 59., 26., 7.], -48.), // Aneto
     scene(175572128, 1118., MAY, 386, Clear, [-140., 19., 7., 2.], -39.),   // La Renclusa
-    scene(192728278, 20., SEP, 458, Still, [25., 14., 4., 1.], 52.),         // Villamuerta
+    scene(192728278, 20., SEP, 458, Still, [25., 21., 10., 4.], 52.),         // Villamuerta
     scene(180322084, 113., OCT, 499, Pines, [62., 8., 2., 9.], -54.),        // Gorgas de Alba
     // First gusts, the high cloud deck, snow on the ridge.
     scene(725990130, 64., OCT, 560, Gale, [-26., 12., 4., 0.], -41.),       // Lliterola
@@ -84,15 +85,20 @@ const SCENES: [Scene; COUNT] = [
     scene(1420258065, 180., AUG, 1128, Clear, [-64., 45., 20., 12.], 48.),  // Vallibierna
     // Low in the meadow, past the windows, then up into the night.
     scene(192313115, 406., AUG, 1188, Dusk, [106., 6., 0.6, 1.], 43.),      // La Besurta
-    scene(1211087147, 186., AUG, 1204, Clear, [86., 17., 5., 1.], -38.),    // Refuge de Vénasque
-    scene(695974922, 730., JAN_MOON, 1270, Moon, [153., 35., 13., 10.], -43.), // Maladeta
-    scene(256899548, 398., AUG, 1300, Perseids, [23., 14., 4., 55.], -50.), // Sauvegarde
+    scene(VENASQUE, 1189., AUG, 1196, Clear, [-34., 13., 4., 2.], 39.),    // Refuge de Vénasque
+    scene(695974922, 730., JAN_MOON, 1270, Moon, [29., 48., 21., 11.], -43.), // Maladeta
+    scene(256899548, 398., AUG, 1300, Perseids, [23., 14., 4., 34.], -50.), // Sauvegarde
     scene(192313115, 0., AUG, 1360, Camp, [90., 7., 2., 0.], 0.),           // La Besurta
 ];
 
 impl Journey {
     pub(super) fn crossing(trails: &[Trail], projection: LocalProjection) -> Option<Self> {
         let path = |shot: &Scene| {
+            // The final way to the hut is only 80 m. Use the joined descent
+            // so the runner can approach its lit facade from across the lake.
+            if shot.way == VENASQUE {
+                return Self::from_trails(Story::Return, trails, projection);
+            }
             let way = trails.iter().find(|way| way.osm_id == shot.way)?;
             let points = way
                 .coords
@@ -153,7 +159,7 @@ impl Journey {
             Gale => (2., 60., 39. + 18. * gust, 86., 0., 0.),
             Still => (8., 9., 1., 72., 0., 0.),
             Inversion => (2., 8., 6., 72., 0., 0.),
-            Flurry => (-10., 92., 23. + 9. * gust, 94., 0., 5.),
+            Flurry => (-10., 72., 23. + 9. * gust, 84., 0., 2.),
             Snow => (-12., 11., 12., 60., 0., 0.),
             Shower => (
                 7.,
@@ -163,7 +169,7 @@ impl Journey {
                 2. + 4. * clearing,
                 0.,
             ),
-            Thunder => (9., 98., 35. + 7. * gust, 98., 10., 0.),
+            Thunder => (9., 98., 35. + 7. * gust, 98., 7., 0.),
             Clearing => (
                 8.,
                 83. - 63. * clearing,
@@ -190,7 +196,8 @@ impl Journey {
         match SCENES[i].sky {
             Mist => (1900., 0.0025),
             Inversion => (2810., 0.004),
-            Gale | Flurry => (2190., 0.0016),
+            Gale => (2190., 0.0016),
+            Flurry => (1950., 0.001),
             Clearing => (2040., 0.002 * (1. - u as f32)),
             _ => (1600., 0.0002),
         }
@@ -199,6 +206,9 @@ impl Journey {
         let (i, u) = self.chapter();
         // The two flashes at 52 and 64 seconds in the thunder sequence.
         (SCENES[i].sky == Thunder).then_some(44. + u * DURATION)
+    }
+    pub fn in_firefly_meadow(&self) -> bool {
+        self.story == Story::Crossing && SCENES[self.chapter().0].sky == Dusk
     }
     pub fn crossing_meteors(&self) -> Option<f64> {
         let (i, u) = self.chapter();
@@ -222,6 +232,9 @@ impl Journey {
             shot[2] += 16. * f;
         } else {
             // A longer lateral arc and a reveal over the foreground ridges.
+            if SCENES[i].sky == Perseids {
+                shot[3] += 12. * (drift - 0.5);
+            }
             let wide = shot[1] >= 35.;
             let arc = if wide { 62. } else { 27. };
             shot[0] += (drift - 0.5) * if i % 2 == 0 { arc } else { -arc };
@@ -263,6 +276,7 @@ mod tests {
             assert!(d.walking());
             assert!(d.flight().iter().all(|v| v.is_finite()));
             assert_eq!(d.scene_bearing(), d.flight()[0]);
+            assert_eq!(d.in_firefly_meadow(), i == 15);
             assert_eq!(d.crossing_storm().is_some(), i == 11);
             assert_eq!(d.crossing_meteors().is_some(), i == 18);
             let mut weather = pyren3d_terrain::weather::ScenarioId::BeauFroid
