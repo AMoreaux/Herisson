@@ -288,6 +288,6 @@ test("leg detail separates three fatigue levels from the remaining reserve and s
   vitals.legLoads = { acute: 100, deep: 430, damage: 680 };
   assert.deepEqual(gaugeDetail("legs", { vitals }).lines, [
     "Fatigue aiguë · Faible", "Fatigue profonde · Modérée",
-    "Dommages musculaires · Forte", "Il y a 1 min · 77 %",
+    "Dommages musculaires · Importants", "Réserve il y a 1 min · 77 %",
   ]);
 });
