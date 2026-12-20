@@ -362,8 +362,7 @@ body:not([data-adventure]) #av-quick,
   max-height: unset;
   touch-action: auto;
 }
-.av-map label,
-.av-character label {
+.av-map label {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -376,65 +375,34 @@ body:not([data-adventure]) #av-quick,
   width: 18px;
   accent-color: var(--av-gold);
 }
-.av-character select,
-.av-character input[name="nick"] {
-  width: 100%;
-  margin-top: 4px;
+.av-dialog.av-create[open] {
+  height: fit-content;
+  width: min(440px, calc(100vw - 24px));
 }
-.av-dialog input[name="nick"] {
+.av-create label,
+.av-create small {
+  display: block;
+}
+.av-create input[name="nick"],
+.av-create select {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+}
+.av-create input[name="nick"] {
   cursor: text;
 }
-.av-dialog .av-character label:has(select),
-.av-character label:has(input[name="nick"]) {
-  display: block;
-  margin-top: 8px;
+.av-create small {
+  margin-top: 6px;
+}
+.av-departure {
+  margin-top: 16px;
 }
 .av-dialog.av-create form {
   display: flex;
   flex-direction: column;
   min-height: 0;
   margin: 0;
-}
-.av-character {
-  display: grid;
-  grid-template-columns: 39% 1fr;
-  gap: 16px;
-}
-.av-character canvas {
-  position: sticky;
-  top: 0;
-  max-height: 56dvh;
-  height: 100%;
-}
-.av-character fieldset {
-  display: flex;
-  justify-content: space-between;
-  padding: 0;
-  border: 0;
-  margin: 5px 0;
-  min-width: 0;
-}
-.av-character legend {
-  padding: 0 0 3px;
-  font-weight: 600;
-}
-.av-character fieldset label {
-  display: block;
-  margin: 0;
-}
-.av-character input[type="radio"] {
-  padding: 0;
-  display: block;
-  min-height: 0;
-  width: 27px;
-  height: 27px;
-  border-radius: 50%;
-  background: var(--swatch);
-  border: 1px solid #fff3;
-}
-.av-character input[type="radio"]:checked {
-  outline: 2px solid white;
-  outline-offset: 2px;
 }
 @media (max-width: 680px) {
   #av-quick {
@@ -472,14 +440,6 @@ body:not([data-adventure]) #av-quick,
   }
   .av-dialog .av-scroll {
     padding: 14px;
-  }
-  .av-dialog .av-character {
-    grid-template-columns: minmax(65px, 1fr) minmax(176px, 61%);
-    gap: 11px;
-  }
-  .av-character input[type="radio"] {
-    width: 22px;
-    height: 22px;
   }
   .av-dialog h3 {
     font-size: 17px;
@@ -595,8 +555,7 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
   border-radius: 8px;
   max-width: 100%;
 }
-.av-search,
-.av-departure small {
+.av-search {
   display: block;
   line-height: 1.4;
   margin-top: 6px;
@@ -612,14 +571,6 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
   display: block;
   margin-bottom: 0.8rem;
   line-height: 1.5;
-}
-.av-departure select {
-  width: 100%;
-  margin-top: 5px;
-}
-.av-departure {
-  display: block;
-  margin: 10px 0;
 }
 @media (max-width: 650px) {
   #adventure-party:not([hidden]) {

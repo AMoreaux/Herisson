@@ -68,7 +68,7 @@ Après un secours, le motif reste visible pendant les deux minutes de récupéra
 
 ## Essayer la marche
 
-1. Se connecter puis choisir **Aventure** sur l’accueil. L’apparence du personnage ne change aucune performance.
+1. Se connecter puis choisir **Aventure** sur l’accueil. Saisir un pseudo visible en multijoueur. Un champ vide donne « Aventurier ». Pour le changer, ouvrir **Modifier mon pseudo** dans un refuge gardé. Le personnage a une apparence par défaut et les anciennes parties conservent la leur.
 2. Garder **La Rencluse · dernier virage**, proposé par défaut, pour commencer à environ 100 m du refuge par le sentier. L’entrée dans sa zone valide l’arrivée avant la fin du tracé. Tu démarres hors du refuge, sans tampon, sans goutte et sans équipement. Pour une montée plus longue, choisir **Sentier de La Rencluse** ou **Parking de La Besurta**. Reprendre une partie conserve la position et le départ du personnage.
 3. Pour une [tentative vérifiée](aventure-records.md#vérifier-et-partager-une-expédition), activer le suivi dans **Carnet > Records et fantômes** avant de marcher avec un compte synchronisé. Cette étape est facultative.
 4. En haut à gauche, toucher **GPS La Rencluse** près du **Carnet** puis **Suivre le GPS**. Le curseur règle l’effort. Si le guidage a été interrompu, relancer le GPS depuis la position actuelle. Une direction au clavier ou au joystick reprend la main. Échap annule la destination. Espace met en pause. Un imprévu suspend la marche jusqu’à la décision.

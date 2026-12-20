@@ -149,67 +149,39 @@ export function departureInfo(paths, start) {
   );
 }
 
-export function createAvatar(existing, cap = false, signal) {
+export function avatarForm(existing) {
+  return `<form method="dialog">
+    <header>
+      <h2 id="av-create-title">${existing ? "Modifier mon pseudo" : "Nouvelle aventure"}</h2>
+      <button value="cancel" type="button" aria-label="Fermer">×</button>
+    </header>
+    <div class="av-scroll">
+      <label>Pseudo
+        <input name="nick" placeholder="Aventurier" maxlength="24" autocomplete="off"
+          aria-describedby="av-nick-info" value="${esc(existing?.name ?? "")}">
+      </label>
+      <small id="av-nick-info">Les autres joueurs verront ce pseudo en multijoueur.</small>
+      ${existing ? "" : `<label class="av-departure">Point de départ
+        <select name="approach">
+          <option value="near">La Rencluse · dernier virage</option>
+          <option value="trail">Sentier de La Rencluse</option>
+          <option value="parking">Parking de La Besurta</option>
+        </select>
+      </label>`}
+    </div>
+    <footer>
+      <button type="button" value="cancel">Annuler</button>
+      <button type="submit" class="av-primary" value="ok">${existing ? "Enregistrer" : "Commencer l’aventure"}</button>
+    </footer>
+  </form>`;
+}
+
+export function createAvatar(existing, signal) {
   if (signal?.aborted) return null;
-  const a = {
-    id: crypto.randomUUID(),
-    name: "",
-    female: false,
-    skin: 1,
-    hair: 0,
-    style: 1,
-    beard: false,
-    shorts: 0,
-    cap: false,
-    ...existing,
-  };
   const dialog = document.createElement("dialog");
   dialog.className = "av-dialog av-create";
-  dialog.setAttribute("aria-label", "Créer mon aventurier");
-  const colors = (key, caption, list) =>
-    "<fieldset><legend>" +
-    caption +
-    "</legend>" +
-    list
-      .map(
-        (color, i) =>
-          '<label style="--swatch:' +
-          color +
-          '"><input type="radio" name="' +
-          key +
-          '" value="' +
-          i +
-          '" aria-label="' +
-          caption +
-          " " +
-          (i + 1) +
-          '" ' +
-          (i === a[key] ? "checked" : "") +
-          "></label>",
-      )
-      .join("") +
-    "</fieldset>";
-  dialog.innerHTML =
-    `<form method="dialog"><header><h2>Mon aventurier</h2><button value="cancel" type="button" aria-label="Annuler">×</button></header>
-   <div class="av-scroll">
-   ${existing ? "" : '<label class="av-departure">Point de départ<select name="approach"><option value="near">La Rencluse · dernier virage</option><option value="trail">Sentier de La Rencluse</option><option value="parking">Parking de La Besurta</option></select></label>'}
-   <div class="av-character"><canvas width="384" height="960" aria-label="Aperçu 3D, faire glisser pour tourner"></canvas>
-   <section><label>Nom public<input name="nick" placeholder="Aventurier" maxlength="24" autocomplete="off" value="` +
-    esc(a.name) +
-    `"></label>
-   <small>Ce nom sera visible des autres joueurs en multijoueur.</small>
-   <label>Morphologie<select name="female"><option value="0">Masculine</option><option value="1">Féminine</option></select></label>
-   <label>Cheveux<select name="style"><option value="0">Rasés</option><option value="1">Courts</option><option value="2">Queue de cheval</option><option value="3">Mi-longs</option></select></label>
-   <label><input type="checkbox" name="beard"> Barbe</label>` +
-    (cap ? '<label><input type="checkbox" name="cap"> Casquette légendaire</label>' : "") +
-    colors("skin", "Peau", skin) +
-    colors("hair", "Cheveux", hair) +
-    colors("shorts", "Sous-vêtements", shorts) +
-    `</section></div>
-   <p class="av-note">Les choix d’apparence n’influencent pas l’effort.</p></div>
-   <footer><button type="button" value="cancel">Annuler</button><button type="submit" class="av-primary" value="ok">` +
-    (existing ? "Enregistrer" : "Commencer l’aventure") +
-    `</button></footer></form>`;
+  dialog.setAttribute("aria-labelledby", "av-create-title");
+  dialog.innerHTML = avatarForm(existing);
   document.body.append(dialog);
   const form = dialog.querySelector("form"),
     f = form.elements;
@@ -229,31 +201,14 @@ export function createAvatar(existing, cap = false, signal) {
     };
     check();
   }
-  f.female.value = Number(a.female);
-  f.style.value = a.style;
-  f.beard.checked = a.beard;
-  if (f.cap) f.cap.checked = a.cap;
-  const sync = () => {
-    for (const key of ["skin", "hair", "shorts", "style"]) a[key] = Number(f[key].value);
-    a.female = !!Number(f.female.value);
-    if (f.approach) {
-      a.nearHut = f.approach.value === "near";
-      a.approach = f.approach.value !== "parking";
-      departure.textContent = departureInfo(paths, f.approach.value);
-    }
-    a.name = f.nick.value.trim() || "Aventurier";
-    a.beard = f.beard.checked;
-    a.cap = !!f.cap?.checked;
-    inspect(dialog.querySelector("canvas"), a, []);
-  };
-  form.addEventListener("change", sync);
-  form.addEventListener("submit", sync);
+  f.approach?.addEventListener("change", () => {
+    departure.textContent = departureInfo(paths, f.approach.value);
+  });
   dialog.addEventListener("keydown", (event) => event.stopPropagation());
   const cancel = () => dialog.close("cancel");
   dialog.querySelectorAll("[value=cancel]").forEach((b) => (b.onclick = cancel));
   signal?.addEventListener("abort", cancel, { once: true });
   if (!signal) window.addEventListener("hashchange", cancel, { once: true });
-  sync();
   dialog.showModal();
   return new Promise(
     (resolve) =>
@@ -262,7 +217,17 @@ export function createAvatar(existing, cap = false, signal) {
         signal?.removeEventListener("abort", cancel);
         window.removeEventListener("hashchange", cancel);
         dialog.remove();
-        resolve(dialog.returnValue === "ok" ? a : null);
+        if (dialog.returnValue !== "ok") return resolve(null);
+        const name = f.nick.value.trim() || "Aventurier";
+        if (existing) return resolve({ ...existing, name });
+        resolve({
+          id: crypto.randomUUID(),
+          name,
+          skin: 1,
+          style: 1,
+          nearHut: f.approach.value === "near",
+          approach: f.approach.value !== "parking",
+        });
       }),
   );
 }

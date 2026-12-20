@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { previewMesh } from "./adventure-avatar.js";
+import { avatarForm, previewMesh } from "./adventure-avatar.js";
 import { lampStatus, nextStep, packStatus } from "./adventure.js";
 import { comparison, renderBook, routePreview, searchPlaces, storeRows, territory } from "./adventure-carnet.js";
 
@@ -16,6 +16,20 @@ const flask = {
   price: 50,
   available: true,
 };
+
+test("le pseudo est le seul réglage du personnage, le départ reste propre aux nouvelles aventures", () => {
+  const start = avatarForm();
+  const rename = avatarForm({ ...person, cap: true, beard: true });
+  const fields = html => Array.from(html.matchAll(/name="([^"]+)"/g), m => m[1]);
+  assert.deepEqual(fields(start), ["nick", "approach"]);
+  assert.deepEqual(fields(rename), ["nick"]);
+  assert.match(start, /value="near".*dernier virage/);
+  assert.match(rename, /value="&lt;Théo&gt;"/);
+  assert.doesNotMatch(start + rename, /<canvas|<fieldset|Morphologie|Casquette|apparence/);
+  const hut = renderBook("refuge", { here: { guarded: true }, pack: { items: [], shop: [], sipMl: 150 } });
+  assert.match(hut, /data-av="rename"[^>]*>Modifier mon pseudo/);
+  assert.doesNotMatch(hut, /apparence/i);
+});
 
 test("a first approach yields to a running GPS, a decision, then a hut", () => {
   const trail = { goal: { distance: 1347, bearing: 182 } };

@@ -386,10 +386,10 @@ export function adventureDesk() {
         command("rescue", { fee: state.journey.rescueCost, destination: state.journey.destination?.id });
         return dialog.close();
       }
-      if (av === "appearance") {
+      if (av === "rename") {
         const { createAvatar } = await import("./adventure-avatar.js");
-        const avatar = await createAvatar(state.avatar, state.journey.cap);
-        if (avatar) change("avatar", { avatar }, "Apparence enregistrée.");
+        const avatar = await createAvatar(state.avatar);
+        if (avatar) change("avatar", { avatar }, "Pseudo enregistré.");
         return;
       }
       if (av === "pin") return change("pin", { id }, id ? "Objectif épinglé." : "Objectif retiré.");

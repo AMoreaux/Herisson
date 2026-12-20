@@ -514,7 +514,7 @@ function hut(s) {
     actions(
       button("advice", h.meal ? "Demander conseil" : "Conseils écrits"),
       button("board", "Tableau des expéditions"),
-      button("appearance", "Mon apparence"),
+      button("rename", "Modifier mon pseudo"),
     )
   );
 }
@@ -1243,8 +1243,7 @@ export function renderBook(view, s, filter = "", command) {
         j.achievements.length +
         " / 30 exploits</h3>" +
         note("Distance, dénivelé, effort, sommets, découvertes et cordées.") +
-        j.achievements.map((a) => row(a, "✓")).join("") +
-        note("La casquette se débloque après les quinze sommets légendaires.")
+        j.achievements.map((a) => row(a, "✓")).join("")
       );
     case "rescue":
       return (
