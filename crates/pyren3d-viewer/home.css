@@ -677,7 +677,7 @@ body:has(#parenthese[open]) > :not(#viewport, #parenthese) { visibility: hidden 
   padding: 11px 16px; border-radius: 30px; cursor: pointer;
 }
 #parenthese [data-start] { background: #ffd1a6; color: #16212a; font-weight: 650; }
-#parenthese [data-home] { position: absolute; top: max(16px,env(safe-area-inset-top)); right: 5vw; }
+#parenthese .ph-tools { display: flex; gap: 8px; position: absolute; top: max(16px,env(safe-area-inset-top)); right: 5vw; }
 #parenthese .ph-controls {
   position: absolute; bottom: max(18px,env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
   display: flex; width: min(94%,600px); gap: 10px; align-items: center; padding: 6px;
@@ -690,7 +690,7 @@ body:has(#parenthese[open]) > :not(#viewport, #parenthese) { visibility: hidden 
 #parenthese.ph-ended .ph-controls > :not([data-free]) { display: none; }
 #parenthese.ph-ended .ph-controls { width: auto; }
 #parenthese.ph-quiet { cursor: none; }
-#parenthese.ph-quiet :is(.ph-controls,[data-home]) { opacity: 0; pointer-events: none; transition: opacity .65s; }
+#parenthese.ph-quiet :is(.ph-controls,.ph-tools) { opacity: 0; pointer-events: none; transition: opacity .65s; }
 @media (max-width: 480px) {
   #parenthese button { padding: 11px 10px; }
   #parenthese .ph-controls { gap: 6px; font-size: 13px; }
