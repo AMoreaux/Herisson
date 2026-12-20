@@ -1327,10 +1327,12 @@ impl App {
         }
         let overview = self.nav.overview() || self.mode == CameraMode::Map;
         self.gpu.overview = overview;
-        if crate::ortho::illustrated() || overview {
+        let show_lakes = overview || self.contemplative_active();
+        self.gpu.landscape_lakes = show_lakes && !overview;
+        if crate::ortho::illustrated() || show_lakes {
             if let Some(areas) = self.trail_state.areas.as_deref() {
                 self.gpu.ensure_land_cover(&self.layout, areas);
-                if overview {
+                if show_lakes {
                     self.gpu.ensure_map_lakes(&self.layout, areas);
                 }
             }

@@ -187,6 +187,7 @@ pub struct Gpu {
     /// Blend between the illustrated ground view and the atlas.
     pub atlas: f32,
     pub overview: bool,
+    pub landscape_lakes: bool,
     map_lakes: Option<wgpu::Texture>,
     land_cover: Option<wgpu::Texture>,
     pub cover: [f32; 4],
@@ -643,6 +644,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         wet: 0.0,
         atlas: 0.0,
         overview: false,
+        landscape_lakes: false,
         map_lakes: None,
         land_cover: None,
         lake_relief: None,
@@ -1251,7 +1253,13 @@ impl Gpu {
                 camera.x,
                 camera.y,
                 camera.z,
-                f32::from(self.overview && self.map_lakes.is_some()),
+                if self.map_lakes.is_none() {
+                    0.
+                } else if self.landscape_lakes {
+                    -1.
+                } else {
+                    f32::from(self.overview)
+                },
             ],
             sun_dir: sun,
             params: [
