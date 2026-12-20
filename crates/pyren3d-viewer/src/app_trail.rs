@@ -2034,17 +2034,23 @@ impl App {
     /// shelter instead of looking over it or flying forty metres above it.
     fn shelter_camera(&self, base: Vec3, heading: f32, pitch: f32) -> Camera {
         let drone = self.nav.view == super::app_navigation::View::Drone;
-        let (yaw, elevation, radius) = if drone {
+        let [x, y, z] = self.trail.feet;
+        let feet = Vec3::new(x as f32, y as f32, z as f32);
+        let (bearing, elevation, radius) = if drone {
             let (yaw, tilt, zoom) = self
                 .mobile
                 .as_ref()
                 .map_or((0., 0., 1.), |v| v.drone_orbit());
             // Leave room for both pegs on narrow portrait screens.
             let distance = 7.8_f32.max(4.7 / self.gpu_aspect().max(0.35));
-            (yaw, (20. - tilt).clamp(6., 65.), distance * zoom)
+            // Start slightly off the entrance so the walker sits beside
+            // the shelter even when the first pitch was unavailable.
+            let toward = base - feet;
+            let angle = toward.x.atan2(toward.z).to_degrees() - 17.;
+            (angle + yaw, (20. - tilt).clamp(6., 65.), distance * zoom)
         } else {
             (
-                0.,
+                heading,
                 (-pitch + 7.).clamp(6., 65.),
                 (self.trail.camera.distance as f32 + 2.4).max(4.),
             )
@@ -2055,15 +2061,10 @@ impl App {
         } else {
             0.
         };
-        let [x, y, z] = self.trail.feet;
-        let focus = if drone {
-            base
-        } else {
-            base.lerp(Vec3::new(x as f32, y as f32, z as f32), 0.25)
-        };
+        let focus = base.lerp(feet, if drone { 0.10 } else { 0.25 });
         self.follow_camera(
             focus + Vec3::Y * 0.52,
-            heading + yaw,
+            bearing,
             radius * c,
             radius * s,
             shift,
