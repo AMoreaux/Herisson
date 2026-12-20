@@ -397,7 +397,7 @@ impl Graph {
 
     /// Distance to the nearest way, edge id and exact distance along its polyline.
     fn project(&self, p: [f64; 2], radius: f64) -> Option<(f64, usize, f64)> {
-        let mut best: Option<(f64, usize, f64)> = None;
+        let mut best: Option<(f64, usize, usize, f64)> = None;
         for cx in cell(p[0] - radius)..=cell(p[0] + radius) {
             for cy in cell(p[1] - radius)..=cell(p[1] + radius) {
                 let Some(list) = self.cells.get(&(cx, cy)) else {
@@ -408,14 +408,19 @@ impl Graph {
                     let line = &self.edges[e as usize].line;
                     let (a, b) = (line[s as usize], line[s as usize + 1]);
                     let (t, d) = nearest_on(p, a, b);
-                    if d <= radius && best.is_none_or(|(bd, be, _)| (d, e as usize) < (bd, be)) {
-                        let before: f64 = polyline_length(&line[..=s as usize]);
-                        best = Some((d, e as usize, before + t * dist(a, b)));
+                    if d <= radius && best.is_none_or(|(bd, be, ..)| (d, e as usize) < (bd, be)) {
+                        best = Some((d, e as usize, s as usize, t));
                     }
                 }
             }
         }
-        best
+        // The offset is only needed for the winning segment. Computing a
+        // prefix at every improvement is quadratic on a densely sampled way.
+        best.map(|(d, e, s, t)| {
+            let line = &self.edges[e].line;
+            let offset = polyline_length(&line[..=s]) + t * dist(line[s], line[s + 1]);
+            (d, e, offset)
+        })
     }
 
     /// Nearest profile point of any edge within `radius` of `p`.
@@ -763,6 +768,16 @@ pub(crate) mod tests {
             })
             .collect();
         Graph::build(&inputs, plane, |_, _| Surface::Normal, Params::v1())
+    }
+
+    #[test]
+    fn projection_keeps_exact_offset_and_tie_breaks() {
+        let g = build_network();
+        // The second segment of way 0, including the first 250 metres.
+        assert_eq!(g.project([12., 390.], 12.), Some((12., 0, 390.)));
+        assert_eq!(g.project([12., 390.], 11.), None);
+        // Equal distances to two ways near the junction select the lower id.
+        assert_eq!(g.project([10., 490.], 20.), Some((10., 0, 490.)));
     }
 
     #[test]

@@ -64,6 +64,7 @@ impl App {
                 *change,
             );
         }
+        let gps_points = self.redrape_gps(&changes);
         self.redrape.tile_changes += changes.len() as u64;
         if queued > 0 {
             self.measure_queued_gaps();
@@ -77,12 +78,38 @@ impl App {
             return;
         }
         // GPX tracks first: few, and the replay follows one of them.
-        let used = self.redrape_tracks(REDRAPE_POINTS_PER_FRAME);
-        self.redrape_trails(REDRAPE_POINTS_PER_FRAME.saturating_sub(used));
+        let budget = REDRAPE_POINTS_PER_FRAME.saturating_sub(gps_points);
+        let used = self.redrape_tracks(budget);
+        self.redrape_trails(budget.saturating_sub(used));
         let drained = self.pending_redrape() == 0;
         if drained || self.redrape.frame - self.redrape.last_publish >= PUBLISH_EVERY_FRAMES {
             self.publish_redrape();
         }
+    }
+
+    // Refresh only spans affected by terrain streaming, even while paused.
+    // Keep most of the shared sampling budget for the tracks and the network.
+    fn redrape_gps(&mut self, changes: &[pyren3d_terrain::TileChange]) -> usize {
+        let Some(gps) = &mut self.dest.gps else {
+            return 0;
+        };
+        for &change in changes {
+            gps.line.mark(&self.layout, change);
+        }
+        let mut used = 0;
+        while gps.line.pending() > 0 && used < REDRAPE_POINTS_PER_FRAME / 4 {
+            let Some(points) = gps
+                .line
+                .redrape_next(&|x, y| ground_height_and_level(&self.layout, &self.heights, x, y))
+            else {
+                break;
+            };
+            used += points.clone().count();
+            let range = gps.refresh(points);
+            self.gpu
+                .write_destination_route(range.start, &gps.segments[range]);
+        }
+        used
     }
 
     fn pending_redrape(&self) -> usize {

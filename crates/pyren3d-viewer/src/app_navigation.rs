@@ -31,7 +31,6 @@ pub(super) struct Navigation {
     pub speed_index: usize,
     pub route: Vec<[f64; 2]>,
     pub name: String,
-    pub revision: u64,
     // Cumulative remaining distance, ascent and time at each bend, end first.
     profile: Vec<[f64; 3]>,
 }
@@ -184,6 +183,7 @@ impl App {
     }
 
     pub(super) fn stop_walk(&mut self) {
+        self.clear_gps_ribbon();
         self.trail.free.target = None;
         self.trail.walk = Default::default();
         self.nav.exploration.paused = false;
@@ -200,7 +200,7 @@ impl App {
         self.nav.profile = profile;
         self.nav.name = name;
         self.nav.exploration.paused = false;
-        self.nav.revision += 1;
+        self.clear_gps_ribbon();
         self.trail.walk.start(&mut self.trail.free, line.clone());
         self.nav.route = line;
     }

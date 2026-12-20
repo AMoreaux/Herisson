@@ -1106,12 +1106,16 @@ impl Gpu {
         self.trails.set_selected(&self.device, segments);
     }
 
-    /// The discovery's routes and the one in focus (US-27).
     /// US-37: the destination's route ribbon.
     pub fn set_destination_route(&mut self, segments: &[TrailSegment]) {
         self.trails.set_destination(&self.device, segments);
     }
 
+    pub fn write_destination_route(&self, first: usize, segments: &[TrailSegment]) {
+        self.trails.write_destination(&self.queue, first, segments);
+    }
+
+    /// The discovery's routes and the one in focus (US-27).
     pub fn set_discover_routes(&mut self, all: &[TrailSegment], focus: &[TrailSegment]) {
         self.trails.set_discover(&self.device, all);
         self.trails.set_discover_focus(&self.device, focus);

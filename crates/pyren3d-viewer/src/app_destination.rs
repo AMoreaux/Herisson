@@ -39,16 +39,13 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
 use super::App;
+use crate::gps_ribbon::{GpsRibbon, ACCENT, DRAW_STEP_M, RIBBON_LIFT_M};
 use crate::project::project_css;
 use crate::trail_mode as ui;
 
 /// The simulated ETA's slice per frame, ms.
 const SLICE_MS: f64 = 6.0;
-/// Route ribbon: sampling step, lift above the DEM, widths.
-const DRAW_STEP_M: f64 = 10.0;
-const RIBBON_LIFT_M: f32 = 1.2;
 const ROUTE_PX: f32 = 3.5;
-const ACCENT: &str = "#FF7A3D";
 /// The J / K accent on the piloted control, s.
 const JK_FLASH_S: f64 = 0.3;
 
@@ -137,7 +134,9 @@ pub(super) struct DestState {
     active: Option<Active>,
     /// « Choisir sur la carte »: since when.
     pub choosing: Option<f64>,
-    /// Uploaded route signature.
+    /// Exclusive with the course preview on the same GPU buffer.
+    pub(super) gps: Option<GpsRibbon>,
+    /// Uploaded course route signature.
     segs_key: String,
     card: String,
     list: Option<String>,
@@ -1028,6 +1027,28 @@ impl App {
 
     // --- the frame ------------------------------------------------------------
 
+    pub(super) fn clear_gps_ribbon(&mut self) {
+        if self.dest.gps.take().is_some() {
+            self.gpu.set_destination_route(&[]);
+        }
+    }
+
+    fn draw_gps_route(&mut self, left: f64) {
+        if let Some(gps) = &mut self.dest.gps {
+            if let Some(range) = gps.advance(left) {
+                self.gpu
+                    .write_destination_route(range.start, &gps.segments[range]);
+            }
+            return;
+        }
+        let gps = GpsRibbon::new(&self.nav.route, left, |x, y| {
+            pyren3d_terrain::ground_height_and_level(&self.layout, &self.heights, x, y)
+        });
+        self.dest.segs_key.clear();
+        self.gpu.set_destination_route(&gps.segments);
+        self.dest.gps = Some(gps);
+    }
+
     /// Once per frame (before the bar and the dock are painted).
     pub(super) fn dest_frame(&mut self, view_proj: Mat4) {
         if !self.dest.wired {
@@ -1043,38 +1064,15 @@ impl App {
                 self.dest_close_card();
                 self.dest.choosing = None;
             }
-            if self.nav.overview() && self.trail.free.target.is_some() {
-                let left = self
-                    .trail
-                    .walk
-                    .remaining(&self.trail.free)
-                    .unwrap_or_default();
-                let key = format!("gps-{}-{}", self.nav.revision, (left / 2.) as u64);
-                if self.dest.segs_key != key {
-                    self.dest.segs_key = key;
-                    let length = self
-                        .nav
-                        .route
-                        .windows(2)
-                        .map(|p| (p[1][0] - p[0][0]).hypot(p[1][1] - p[0][1]))
-                        .sum::<f64>();
-                    let (done, rest) = split_line(&self.nav.route, (length - left).max(0.));
-                    let mut segs = Vec::new();
-                    self.push_dest_line(&mut segs, &done, &[], 0., 0.65);
-                    let split = segs.len();
-                    self.push_dest_line(&mut segs, &rest, &[], 0., 1.);
-                    // A distinct kind keeps the GPS legible above the dirt paths.
-                    for (i, seg) in segs.iter_mut().enumerate() {
-                        seg.style = [if i < split { 3. } else { 5. }, 0., 0., -2.];
-                        if i < split {
-                            seg.color = hex_to_linear_rgba("#D9E5F0", 0.9);
-                        }
-                    }
-                    self.gpu.set_destination_route(&segs);
+            let left = self.trail.walk.remaining(&self.trail.free);
+            if let Some(left) = left.filter(|_| self.nav.overview()) {
+                self.draw_gps_route(left);
+            } else {
+                self.clear_gps_ribbon();
+                if !self.dest.segs_key.is_empty() {
+                    self.dest.segs_key.clear();
+                    self.gpu.set_destination_route(&[]);
                 }
-            } else if !self.dest.segs_key.is_empty() {
-                self.dest.segs_key.clear();
-                self.gpu.set_destination_route(&[]);
             }
             paint_html("dest-card", None, &mut self.dest.card);
             self.dest_paint_pins(view_proj, false);
@@ -1082,6 +1080,7 @@ impl App {
             self.dest_publish();
             return;
         }
+        self.clear_gps_ribbon();
         self.dest_eta_frame();
         self.dest_progress();
         self.dest_jk();
