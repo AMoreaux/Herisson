@@ -72,7 +72,7 @@ impl Adventure {
             "goal":goal.map(|s|self.site_view(s,p)),"notice":self.save_error.unwrap_or(&self.notice),
             "ghost":self.book.records.gap(),"sight":self.sight.map(|_|self.pack.zoom()),"size":self.party.size(),"waiting":self.party.paused(),
             "incident":self.journey.incident(),"effect":self.journey.effect(&self.physio.run),
-            "campPreview":self.preview.is_some(), "camp":self.pack.camp_status(),"rev":self.revision,"busy":self.pack.busy_s(),"lamp":self.pack.light(),"lampPct":self.pack.lamp_charge()})
+            "campPreview":self.preview.is_some(), "camp":self.pack.camp_status(),"rev":self.revision,"busy":self.pack.busy_s(),"busyLabel":self.pack.busy_label(&self.physio.run),"lamp":self.pack.light(),"lampPct":self.pack.lamp_charge()})
     }
     pub(super) fn visible(&self, id: &str) -> bool {
         self.book.knows(id) || self.journey.visited(id)
@@ -742,6 +742,7 @@ impl App {
         let mut run = a.physio.run.clone();
         let mut avatar = a.avatar.clone();
         let mut book = a.book.clone();
+        let mut starter = false;
         match op {
             "enter" | "exit" => {
                 if pack.camped() {
@@ -749,7 +750,8 @@ impl App {
                 }
                 book.cross_door(&a.atlas, p, op == "enter")?;
                 if book.indoors {
-                    Journey::balance_in_hut(&mut run);
+                    let site = book.shelter_access(&a.atlas, p).ok_or(NOT_HERE)?;
+                    starter = journey.enter_hut(&mut run, &mut pack, &site.id)?;
                 }
             }
             "observe" => {
@@ -880,6 +882,9 @@ impl App {
         self.label_view = None;
         self.refresh_adventure_eta();
         notify("adventure-checkpoint");
+        if starter {
+            return Ok(json!({"ok":true,"starter":true}));
+        }
         Ok(sight.unwrap_or_else(|| json!({"ok":true})))
     }
 }

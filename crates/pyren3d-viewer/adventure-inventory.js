@@ -1,6 +1,6 @@
 import { esc } from "./course.js";
 import { product, productDetails, productName } from "./race-catalog.js";
-import { actions, button, clock, drop, drops, lanternTime, litres, main, metres, note, num, row } from "./adventure-ui.js";
+import { actions, button, gearTime, clock, drop, drops, lanternTime, litres, main, metres, note, num, row } from "./adventure-ui.js";
 
 export const slotNames = {
   worn: "Sur moi",
@@ -549,7 +549,7 @@ export function inventory(s, view, ui = {}) {
     const hint = locked ? ' disabled title="Disponible en refuge gardé" aria-label="Boutique · Refuge gardé uniquement"' : "";
     return button("section", title, key, `aria-pressed="${key === section}"${hint}`);
   }).join("")}</nav>`;
-  const wait = s.pack.busyS && !s.status?.camp?.cooking ? `<span data-gear-time>En cours · ${clock(Math.ceil(s.pack.busyS / 3.25))}</span>` : "";
+  const wait = s.pack.busyS && !s.status?.camp?.cooking ? `<span data-gear-time>${esc(gearTime(s.pack.busyLabel, s.pack.busyS))}</span>` : "";
   const top = nav + wait + loadout(s.pack);
   const kitsOpen = section === "pack" && !!ui.kit && !!(s.here?.guarded || s.pack.plans?.length);
   const list = groups(s, { ...ui, section });

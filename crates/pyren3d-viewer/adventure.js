@@ -2,7 +2,7 @@ import { adventureRoute } from "./home.js";
 import { orderButton, refreshReadings, serviceView } from "./adventure-services.js";
 import { navigation } from "./adventure-navigation.js";
 import { refugeRoom } from "./adventure-room.js";
-import { button, drop, lanternTime } from "./adventure-ui.js";
+import { button, gearTime, drop, lanternTime } from "./adventure-ui.js";
 import { esc } from "./course.js";
 import { previewOffers } from "./adventure-expeditions.js";
 import {
@@ -50,6 +50,7 @@ export function nextStep(j, gps) {
   if (j.incident) return "Imprévu · " + j.incident.title;
   if (j.camp && j.rest?.kind === "sleep") return "Sommeil · " + clock(Math.ceil(j.rest.remaining));
   if (j.camp?.cooking) return "Cuisson · " + clock(Math.ceil(j.camp.cooking.remaining / 3.25));
+  if (j.busy > 0) return gearTime(j.busyLabel, j.busy);
   if (j.camp) return j.camp.remaining > 0
     ? "Montage · " + clock(Math.ceil(j.camp.remaining / 3.25))
     : "Bivouac · " + j.camp.name;
@@ -67,7 +68,6 @@ export function nextStep(j, gps) {
       " · " +
       clock(Math.ceil(j.rest.remaining))
     );
-  if (j.busy > 0) return "Équipement · " + clock(j.busy / 3.25);
   if (j.guarded) return "Refuge · Boutique";
   if (j.goal && gps == null)
     return "La Rencluse · " + metres(j.goal.distance) + " " + heading[Math.round(j.goal.bearing / 45) % 8];
@@ -515,7 +515,8 @@ export function adventureDesk() {
         if (live.journal.camp) return load("pack", "");
         const door = live.journal.door;
         if (door && !live.journal.busy && !live.journal.rest) {
-          command(door.ready ? "enter" : "door", { id: door.id });
+          const result = command(door.ready ? "enter" : "door", { id: door.id });
+          if (result.starter) starter = true;
           if (live.paused) document.getElementById("rh-pause").click();
           return;
         }
@@ -698,6 +699,7 @@ export function adventureDesk() {
       notice(error.message);
     }
   }
+  let starter = false;
   const room = refugeRoom(action, party);
   const compass = navigation(command, () => load("map", ""));
   dialog.addEventListener("change", ({target}) => {
@@ -767,7 +769,8 @@ export function adventureDesk() {
     const changeSession = !!live?.journal !== !!s?.journal;
     live = s;
     if (candidate && (!s?.adventure || !s.journal?.campPreview)) hidePlacement();
-    room(s);
+    room(s, starter);
+    if (!s?.adventure || s.journal?.room) starter = false;
     compass.update(s);
     if (changeSession && group) group.then((m) => m?.updateParty(s));
     if (!s?.journal || !s.adventure) {
@@ -825,7 +828,7 @@ export function adventureDesk() {
       if (serviceView(page)) refreshReadings(content, s.vitals, page);
       if (at(".av-remain")) at(".av-remain").textContent = j.rest ? clock(j.rest.remaining) : "Terminé";
       const busy = at("[data-gear-time]");
-      if (busy) busy.textContent = "En cours · " + clock(Math.ceil(j.busy / 3.25));
+      if (busy) busy.textContent = gearTime(j.busyLabel, j.busy);
       if (j.camp?.lantern) {
         const time = lanternTime(j.camp.lantern.remaining);
         for (const label of dialog.querySelectorAll(".av-lantern-time"))
