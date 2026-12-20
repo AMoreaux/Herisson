@@ -142,15 +142,42 @@ fn raster(
     }
 }
 
+// Clip after rasterization so widened banks and whitewater stop at the
+// same shoreline. The polygon rasterizer preserves islands and holes.
+fn mask_lakes<T: Copy>(
+    pixels: &mut [T],
+    dry: T,
+    lakes: &crate::OsmAreas,
+    origin: Vec2,
+    span: f32,
+    side: usize,
+) {
+    let min = origin.as_dvec2().to_array();
+    let max = (origin + span).as_dvec2().to_array();
+    if lakes
+        .polygons_near(crate::AreaKind::Water, min, max, 0.)
+        .is_empty()
+    {
+        return;
+    }
+    let mask = lakes.lake_mask(min, span as f64 / side as f64, side);
+    for (pixel, wet) in pixels.iter_mut().zip(mask) {
+        if wet != 0 {
+            *pixel = dry;
+        }
+    }
+}
+
 impl Waterways {
     /// One low-resolution view of the full massif, with subpixel streams attenuated.
-    pub fn atlas(&self, origin: Vec2, span: f32) -> Vec<u8> {
+    pub fn atlas(&self, origin: Vec2, span: f32, lakes: &crate::OsmAreas) -> Vec<u8> {
         let mut pixels = vec![0u8; ATLAS * ATLAS];
         for &s in &self.segments {
             raster(s, origin, span / ATLAS as f32, ATLAS, |i, c, _| {
                 pixels[i] = pixels[i].max(c)
             });
         }
+        mask_lakes(&mut pixels, 0, lakes, origin, span, ATLAS);
         pixels
     }
 
@@ -244,6 +271,7 @@ impl Waterways {
         &mut self,
         eye: Vec2,
         channels: &crate::OsmAreas,
+        lakes: &crate::OsmAreas,
     ) -> Option<(Vec2, Vec<[u8; 4]>)> {
         if self.segments.is_empty()
             || self
@@ -335,6 +363,7 @@ impl Waterways {
                 });
             }
         }
+        mask_lakes(&mut pixels, [0, 128, 128, 0], lakes, origin, SPAN, SIDE);
         Some((origin, pixels))
     }
 
@@ -492,9 +521,9 @@ mod tests {
         );
         assert_eq!(network.refill_distance(p, 15., &areas, |q| Some(q.y)), None);
         assert_eq!(network.refill_distance(p, 15., &areas, |_| None), None);
-        network.refresh(Vec2::splat(900.), &areas);
+        network.refresh(Vec2::splat(900.), &areas, &crate::OsmAreas::default());
         assert_eq!(network.refill_distance(p, 15., &areas, flat), Some(15.));
-        network.refresh(Vec2::ZERO, &areas);
+        network.refresh(Vec2::ZERO, &areas, &crate::OsmAreas::default());
         assert_eq!(network.refill_distance(p, 15., &areas, flat), Some(15.));
     }
 
@@ -502,16 +531,58 @@ mod tests {
     fn current_follows_osm_and_stays_fixed_when_the_cache_shifts() {
         let mut network = water();
         let areas = crate::OsmAreas::default();
-        let (_, map) = network.refresh(Vec2::ZERO, &areas).unwrap();
+        let (_, map) = network
+            .refresh(Vec2::ZERO, &areas, &crate::OsmAreas::default())
+            .unwrap();
         let centre = SIDE / 2 * SIDE + SIDE / 2;
         let pixel = map[centre];
         assert_eq!(pixel[..3], [255, 255, 128]);
         assert!(pixel[3] > 200);
         assert_eq!(map[centre + SIDE * 16][0], 0);
-        assert!(network.refresh(Vec2::splat(35.), &areas).is_none());
-        let (_, shifted) = network.refresh(Vec2::X * 80., &areas).unwrap();
+        assert!(network
+            .refresh(Vec2::splat(35.), &areas, &crate::OsmAreas::default())
+            .is_none());
+        let (_, shifted) = network
+            .refresh(Vec2::X * 80., &areas, &crate::OsmAreas::default())
+            .unwrap();
         assert_eq!(pixel, shifted[centre - 160]);
         assert!(!network.rocks(Vec2::ZERO).is_empty());
+    }
+
+    #[test]
+    fn lake_clips_stream_and_foam_but_preserves_both_banks_and_island() {
+        let lakes = crate::parse_osm_areas(r#"{"features":[
+            {"properties":{"kind":"water","water":"lake"},"geometry":{"type":"Polygon","coordinates":[
+                [[-0.0005,-0.0002],[0.0005,-0.0002],[0.0005,0.0002],[-0.0005,0.0002],[-0.0005,-0.0002]],
+                [[0.0002,-0.0001],[0.0002,0.0001],[0.0003,0.0001],[0.0003,-0.0001],[0.0002,-0.0001]]
+            ]}}
+        ]}"#).unwrap().project(&LocalProjection::local_equirectangular(0.,0.));
+        let mut network = water();
+        let channels = crate::OsmAreas::default();
+        let centre = SIDE / 2 * SIDE + SIDE / 2;
+        let (_, before) = network.refresh(Vec2::ZERO, &channels, &channels).unwrap();
+        assert!(before[centre][0] > 0 && before[centre][3] > 0);
+        network.invalidate();
+        let (_, local) = network.refresh(Vec2::ZERO, &channels, &lakes).unwrap();
+        let atlas = network.atlas(Vec2::splat(-512.), 1024., &lakes);
+        for (x, visible) in [
+            (-80, true),
+            (-20, false),
+            (0, false),
+            (27, true),
+            (40, false),
+            (80, true),
+        ] {
+            let i = centre.checked_add_signed(2 * x).unwrap();
+            let j = (ATLAS / 2 * ATLAS + ATLAS / 2)
+                .checked_add_signed(2 * x)
+                .unwrap();
+            assert_eq!(local[i][0] > 0, visible, "local {x}");
+            assert_eq!(atlas[j] > 0, visible, "atlas {x}");
+            if !visible {
+                assert_eq!(local[i][3], 0);
+            }
+        }
     }
 
     #[test]
@@ -524,7 +595,11 @@ mod tests {
         let gameplay = areas.project(&p);
         areas.polygons.retain(|a| a.flowing);
         let mut network = water();
-        network.refresh(Vec2::ZERO, &crate::OsmAreas::default());
+        network.refresh(
+            Vec2::ZERO,
+            &crate::OsmAreas::default(),
+            &crate::OsmAreas::default(),
+        );
         let flat = |_| Some(2000.);
         let channels = areas.project(&p);
         assert!(network
@@ -534,7 +609,9 @@ mod tests {
             .refill_distance(-Vec2::Y * 20., 15., &channels, flat)
             .is_none());
         network.invalidate();
-        let (_, map) = network.refresh(Vec2::ZERO, &areas.project(&p)).unwrap();
+        let (_, map) = network
+            .refresh(Vec2::ZERO, &areas.project(&p), &crate::OsmAreas::default())
+            .unwrap();
         let centre = SIDE / 2 * SIDE + SIDE / 2;
         assert!(map[centre + SIDE * 10][0] > 128);
         assert_eq!(map[centre - SIDE * 10][0], 0);
@@ -558,7 +635,11 @@ mod tests {
     #[test]
     fn sounds_use_the_nearest_bank_position_and_vertical_distance() {
         let mut w = water();
-        w.refresh(Vec2::ZERO, &crate::OsmAreas::default());
+        w.refresh(
+            Vec2::ZERO,
+            &crate::OsmAreas::default(),
+            &crate::OsmAreas::default(),
+        );
         let eye = Vec3::new(14., 5., 12.);
         let [stream, fall] = w.sounds(eye, |_| Some(0.));
         assert!(stream.unwrap().distance(Vec3::X * 14.) < 0.01);

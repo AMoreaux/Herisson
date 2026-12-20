@@ -33,27 +33,40 @@ pub(super) struct WaterState {
     /// Markers shown this frame.
     shown: Vec<usize>,
     started: bool,
+    atlas_dirty: bool,
 }
 
 impl App {
     pub(super) fn flow_frame(&mut self) {
         if let Some(extract) = crate::trails::take_flow() {
             self.waterways = extract.project(&self.layout.projection);
+            self.water.atlas_dirty = true;
+        }
+        // Lines and polygons arrive independently, in either order.
+        // Wait for the shoreline result before the first upload. Failed
+        // polygons still allow streams, sounds and navigation to work.
+        if !self.trail_state.areas_resolved {
+            return;
+        }
+        if self.water.atlas_dirty {
+            self.water.atlas_dirty = false;
             let origin = Vec2::new(self.layout.origin_x as f32, self.layout.origin_y as f32);
             let span = self.layout.root_size_m as f32;
             self.gpu.flow.set_atlas(
                 &self.gpu.queue,
                 origin,
                 span,
-                &self.waterways.atlas(origin, span),
+                &self.waterways.atlas(origin, span, &self.trail_state.lakes),
             );
         }
         let eye = self.camera.position;
         // Don't rebuild the close-up texture while flying over the massif.
         if eye.y - self.ground_at(eye.x, eye.z) < 260. {
-            if let Some((origin, map)) =
-                self.waterways.refresh(eye.xz(), &self.trail_state.channels)
-            {
+            if let Some((origin, map)) = self.waterways.refresh(
+                eye.xz(),
+                &self.trail_state.channels,
+                &self.trail_state.lakes,
+            ) {
                 self.gpu.flow.set_local(&self.gpu.queue, origin, &map);
             }
         }

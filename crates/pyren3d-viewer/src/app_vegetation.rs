@@ -1192,6 +1192,9 @@ impl App {
                     break;
                 }
                 let (x, z) = (p.x as f64, p.y as f64);
+                if self.trail_state.lakes.in_water(x, z) {
+                    continue;
+                }
                 if self
                     .trail
                     .snap_index
