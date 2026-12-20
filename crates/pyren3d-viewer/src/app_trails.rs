@@ -27,6 +27,7 @@ use crate::trails::{self, TrailAction};
 pub(super) struct TrailState {
     pub toggle: TrailsToggle,
     pub trails: Vec<Trail>,
+    pub camp_paths: std::cell::OnceCell<pyren3d_terrain::trail_mode::snap::SnapIndex>,
     pub parties: Vec<crate::buildings::night::Party>,
     /// Draped ways, viewer frame, lifted like the GPX ribbons.
     pub world: Vec<Vec<[f32; 3]>>,
@@ -56,6 +57,7 @@ impl TrailState {
         Self {
             toggle: TrailsToggle::default(),
             trails: Vec::new(),
+            camp_paths: std::cell::OnceCell::new(),
             parties: Vec::new(),
             world: Vec::new(),
             lines: Vec::new(),
@@ -144,6 +146,7 @@ impl App {
             .filter(|(trail, _)| matches!(trail.highway.as_str(), "path" | "footway"))
             .filter_map(|(trail, path)| crate::buildings::night::Party::on_path(trail.osm_id, path))
             .collect();
+        state.camp_paths.take();
         state.trails = list;
         state.world = world;
         state.lines = lines;

@@ -57,6 +57,27 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
     assert!(batch(Some(saved(&start)), Some(pack.clone()), vec![pitch()]).is_err());
     let mut nearby: State = serde_json::from_str(&saved(&start)).unwrap();
     nearby.at[1] -= 12.;
+    // A real mixed site near the car park. Preview and replay must agree
+    // even when a client claims an unobstructed footprint.
+    let mut wooded: State = serde_json::from_str(&saved(&start)).unwrap();
+    wooded.at = [world.parking[0] - 12., world.parking[1] - 30.];
+    let height = |p| world.height(p);
+    let preview = pack.camp_sites(&run, &world.camp_ground(wooded.at, &height));
+    let sites = preview["tarp-leger"].as_array().unwrap();
+    assert_eq!(sites.iter().filter(|s| s.get("error").is_none()).count(), 5);
+    for (site, reason) in [(5, "Arbre trop proche."), (7, "Rocher trop proche.")] {
+        assert!(sites
+            .iter()
+            .any(|s| s["site"] == site && s["error"] == reason));
+        let forged = Input::Action {
+            action: json!({"op":"pitch","id":"tarp-leger","site":site,"obstacles":[],"valid":true}),
+        };
+        let saved = Some(serde_json::to_string(&wooded).unwrap());
+        assert_eq!(
+            batch(saved, Some(pack.clone()), vec![forged]).unwrap_err(),
+            reason
+        );
+    }
     let previous = || Some(serde_json::to_string(&nearby).unwrap());
     let pitch_at = |site: u8| Input::Action {
         action: json!({"op":"pitch","id":"tarp-leger","site":site,"slope":0,"valid":true,"remaining":0}),

@@ -139,7 +139,11 @@ Après avoir quitté le refuge, s’arrêter et ouvrir **Carnet > Équipement > 
 
 Les emplacements disponibles apparaissent par pente estimée croissante. En changeant de direction, comparer la récupération estimée avec le matériel du sac et la météo du moment. L’indication de vent décrit l’orientation de l’entrée. Le vent peut tourner après le montage. Le jeu refuse les emplacements trop proches d’un refuge, d’une route ou d’une piste, sur l’eau, un glacier, des éboulis ou de la roche nue. Si le terrain est encore en cours de chargement, utiliser **Actualiser les emplacements**. Si tout est bloqué, se déplacer puis consulter de nouveau le carnet.
 
-Le jeu estime la pente entre le centre et huit points du pourtour, en tenant compte des dimensions de l’abri, des piquets et du coin cuisine. Au-delà de 15 %, le montage est bloqué. Le relief de référence est échantillonné tous les 20 m environ. Il ne permet pas de distinguer chaque bosse, rocher ou arbre.
+Le jeu estime la pente entre le centre et huit points du pourtour, en tenant compte des dimensions de l’abri, des piquets et du coin cuisine. Au-delà de 15 %, le montage est bloqué. Le relief de référence est échantillonné tous les 20 m environ. Il ne permet pas de distinguer chaque bosse.
+
+Le jeu vérifie aussi la place libre autour de l’abri. Si un tronc, un arbre mort ou un bloc rocheux gêne le montage, la direction indique **Arbre trop proche** ou **Rocher trop proche**. Choisir une autre direction ou marcher quelques mètres puis actualiser les emplacements. Un petit tarp peut tenir là où une tente plus large ne passe pas.
+
+Cette vérification utilise le même décor de référence pour tous, même avec la végétation réduite ou désactivée. Pendant le bivouac, le jeu masque localement les éléments qui traverseraient l’abri, notamment les branches basses, les touffes d’herbe et les pierres qui apparaissent quand le décor se précise. Ils réapparaissent au repli.
 
 | Abri | Minutes de jeu | Temps réel approximatif |
 | --- | ---: | ---: |

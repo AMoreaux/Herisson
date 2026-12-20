@@ -15,7 +15,9 @@ mod lantern;
 pub(super) mod night;
 mod route;
 pub use route::RouteGear;
+mod scenery;
 mod simulation;
+pub use scenery::CampFootprint;
 mod site;
 pub use site::{shelter_size, CampGround, CAMP_DISTANCE};
 #[cfg(test)]

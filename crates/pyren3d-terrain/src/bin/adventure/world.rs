@@ -80,11 +80,7 @@ impl World {
             "../../../../pyren3d-viewer/assets/trails.geojson"
         )))?;
         let grades = trails.iter().map(|t| t.difficulty).collect();
-        let lines: Vec<Vec<Point>> = trails
-            .iter()
-            .map(|t| t.coords.iter().map(|&(x, y)| local(x, y)).collect())
-            .collect();
-        let paths = trail_mode::snap::SnapIndex::new(&lines);
+        let paths = aventure::pack::CampGround::path_index(projection, &trails);
         let areas = parse_osm_areas(asset(include_str!(
             "../../../../pyren3d-viewer/assets/osm-areas.geojson"
         )))?
@@ -130,12 +126,7 @@ impl World {
         origin: Point,
         height: &'a dyn Fn(Point) -> Option<f64>,
     ) -> aventure::pack::CampGround<'a> {
-        aventure::pack::CampGround {
-            origin,
-            atlas: &self.atlas,
-            areas: &self.areas,
-            height,
-        }
+        aventure::pack::CampGround::new(origin, &self.atlas, &self.areas, height, &self.paths)
     }
     pub fn difficulty(&self, p: Point) -> Option<Difficulty> {
         self.paths

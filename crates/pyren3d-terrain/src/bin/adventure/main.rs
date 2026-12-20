@@ -339,7 +339,8 @@ impl State {
                 &mut self.pack,
                 a["choice"].as_str().ok_or("Choix manquant.")?,
             )?,
-            "pitch" | "fold" => self.pack.camp_action(
+            "fold" => self.pack.camp_action(run, a, false, None)?,
+            "pitch" => self.pack.camp_action(
                 run,
                 a,
                 self.book.shelter_at(&w.atlas, self.at).is_some(),

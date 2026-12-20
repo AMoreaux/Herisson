@@ -10,6 +10,8 @@ use pyren3d_terrain::{
     vegetation::smoothstep,
     LocalProjection,
 };
+#[cfg(target_arch = "wasm32")]
+pub use shelter::CampClearance;
 pub use shelter::Shelter;
 
 pub fn sites(projection: &LocalProjection) -> [Vec2; 4] {
@@ -422,6 +424,14 @@ mod tests {
         for heading in [0., 145., -78.] {
             let s = Shelter::place(kit, false, Vec2::ZERO, heading, |_| Some(1600.)).unwrap();
             assert!((s.base - v(3.6, 1600., 0.)).length() < 0.001);
+            assert!(s.clearance.footprint.overlaps([3.6, 0.], 0.));
+            // Same tree outside the pegs, first on level ground with
+            // low branches through the roof, then above the roof.
+            assert!(s.clearance.hides(0, [3.6, 1600., 2.5], 8.));
+            assert!(!s.clearance.hides(0, [3.6, 1602., 2.5], 8.));
+            assert!(!s.clearance.hides(0, [3.6, 1600., 2.5], 24.));
+            assert!(s.clearance.footprint.overlaps([1.55, 0.68], 0.));
+            assert!(!s.clearance.footprint.overlaps([0., 0.], 0.));
             assert!(
                 Shelter::place(kit, false, Vec2::ZERO, heading, |p| (p.x < 2.)
                     .then_some(1600.))
