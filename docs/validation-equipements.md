@@ -66,12 +66,12 @@ Les valeurs ci-dessous donnent les charges finales des jambes sur une échelle d
 | Parcours | Durée (s) | Fatigue aiguë | Fatigue profonde | Dommages |
 | --- | ---: | ---: | ---: | ---: |
 | Plat | 1 335 → 1 351 | 13,70 → 13,90 | 0,01 → 0,01 | 0 → 0 |
-| Montée +25 % | 3 614 → 3 678 | 66,10 → 61,06 | 0,91 → 0,88 | 0,01 → 0,01 |
+| Montée +25 % | 3 614 → 3 694 | 66,10 → 61,17 | 0,91 → 0,89 | 0,01 → 0,01 |
 | Descente −25 % | 1 159 → 1 154 | 27,51 → 21,67 | 0,01 → 0,01 | 4,95 → 0 |
-| Mixte 9 km | 6 550 → 6 632 | 64,73 → 58,24 | 3,01 → 2,76 | 3,34 → 0,01 |
+| Mixte 9 km | 6 550 → 6 649 | 64,73 → 58,26 | 3,01 → 2,78 | 3,34 → 0,01 |
 
 ### Soutien mécanique en montée
 
 Pour des bras frais, des bâtons ajustés et une maîtrise de 75/100, le transfert vaut 0, 2, 5, 8, 12, 15 et 20 % aux pentes respectives de 0, 5, 10, 15, 20, 25 et 35 %. Le moteur interpole entre ces points puis maintient le dernier niveau. La maîtrise, le réglage et la fatigue des bras modulent le transfert. Le coût énergétique des bâtons et le freinage en descente gardent leurs propres formules. Ces valeurs sont un choix de jeu pour préserver les jambes en montée. Elles dépassent les repères de force aux pieds cités plus haut et ne constituent pas une mesure physiologique.
 
-Les tests comparent aussi la fatigue profonde sur la montée et le parcours mixte. Avec le profil standard de maîtrise 50, sur la montée à 25 %, les bâtons ramènent la fatigue aiguë de 65,26 à 61,06 et la fatigue profonde de 0,95 à 0,88 par rapport à la version 7a1da2d avec bâtons. Le temps passe de 3 720 à 3 678 s et reste supérieur de 64 s au temps bâtons rangés. Sur le parcours mixte, la fatigue aiguë avec bâtons passe de 59,25 à 58,24. Les essais isolés sur plat et en descente sont inchangés. Les résultats dépendent du profil du coureur et de la durée du parcours.
+Les tests comparent aussi la fatigue profonde sur la montée et le parcours mixte. Avec le profil standard de maîtrise 50, sur la montée à 25 %, les bâtons ramènent la fatigue aiguë de 65,26 à 61,17 et la fatigue profonde de 0,95 à 0,89 par rapport à la version 7a1da2d avec bâtons. Le temps passe de 3 720 à 3 694 s et reste supérieur de 80 s au temps bâtons rangés. Sur le parcours mixte, la fatigue aiguë avec bâtons passe de 59,25 à 58,26. Les essais isolés sur plat et en descente sont inchangés. Les résultats dépendent du profil du coureur et de la durée du parcours.

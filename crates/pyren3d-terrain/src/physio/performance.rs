@@ -457,6 +457,7 @@ impl Realiste {
             mods.stride_delta -= g.sway(mods.carried_kg, down, tech);
             l.leg_relief = g.cushioning(down);
         }
+        let mut uphill_load = None;
         if l.using_poles {
             // Swinging on the flat costs a little. Tired arms progressively
             // lose leverage. The mass is already included even when stowed.
@@ -472,18 +473,23 @@ impl Realiste {
             let uphill = (fresh + relief).min(0.042);
             l.poles_cost =
                 0.012 * (1. - up) * (1. - down) - leverage * (uphill + down * 0.008 * tech);
-            let support = if self.legacy_poles {
-                (0.026 + 0.026 * ((f - 0.7) / 0.3).clamp(0., 1.)) * up
-            } else {
-                // leverage already includes the skill multiplier (1.15 at 75).
-                uphill_support(at.slope) / 1.15
-            };
-            l.leg_relief +=
-                (1. - l.leg_relief) * leverage * (support + down * (0.20 + 0.18 * tech));
+            // Retain the calibrated oxygen cost for a given fatigue level.
+            // Only future leg loading benefits from the stronger slope curve.
+            let transfer = 0.026 + 0.026 * ((f - 0.7) / 0.3).clamp(0., 1.);
+            let scale = (1. - l.leg_relief) * leverage;
+            if !self.legacy_poles && up > 0. {
+                // leverage includes the skill multiplier (1.15 at 75).
+                uphill_load = Some(l.leg_relief + scale * (uphill_support(at.slope) / 1.15));
+            }
+            l.leg_relief += scale * (transfer * up + down * (0.20 + 0.18 * tech));
         }
         if mods.swimming {
             l.leg_relief = 0.45;
             mods.stride_delta = 0.;
+        }
+        let cost_relief = l.leg_relief;
+        if let Some(support) = uphill_load {
+            l.leg_relief = support;
         }
         mods.eccentric_relief = 1.
             - (1. - l.leg_relief)
@@ -491,7 +497,7 @@ impl Realiste {
                 * downhill.braking_factor();
         l.costs = Fatigue {
             cardio: 0.09 * q.cardio,
-            legs: (0.10 + 0.07 * up + 0.05 * down) * q.legs * (1. - l.leg_relief),
+            legs: (0.10 + 0.07 * up + 0.05 * down) * q.legs * (1. - cost_relief),
             arms: (if mods.swimming {
                 0.24
             } else if l.using_poles {
@@ -521,7 +527,7 @@ impl Realiste {
         };
         l.costs.cardio += q.cardio * (0.24 * hypoxia + 0.06 * q.thermal);
         l.costs.legs +=
-            q.legs * rough * (0.10 + 0.10 * down + 0.08 * q.mental) * (1. - l.leg_relief);
+            q.legs * rough * (0.10 + 0.10 * down + 0.08 * q.mental) * (1. - cost_relief);
         mods.cost_delta = l.costs.sum() + l.poles_cost - terrain_skill + 0.6 * rough * hypoxia;
         // A sudden climb calls for a short surge while the runner
         // adapts to the grade (same 60 s slope history as HR).
@@ -1101,6 +1107,15 @@ mod tests {
                 "grade {grade}, relief {actual}"
             );
         }
+        let mut tired = runner(true);
+        tired.fatigue.legs = 0.5;
+        let mut previous = tired.clone();
+        previous.legacy_poles = true;
+        tired.step(input(0.25));
+        previous.step(input(0.25));
+        assert_eq!(tired.last_load.costs.legs, previous.last_load.costs.legs);
+        assert!(tired.fatigue.legs < previous.fatigue.legs);
+
         let mut old = runner(true);
         old.legacy_poles = true;
         old.step(input(0.25));
