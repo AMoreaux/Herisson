@@ -873,6 +873,9 @@ fn listen(state: &Rc<RefCell<App>>) {
                     adventure.paused = true;
                 }
                 app.save_adventure();
+            } else {
+                // A hidden page may not get another frame before it returns.
+                app.suspend_exploration();
             }
         } else if mobile {
             app.last_time = now_ms();
@@ -894,26 +897,6 @@ fn listen(state: &Rc<RefCell<App>>) {
     }) as Box<dyn FnMut(_)>);
     let _ = window.add_event_listener_with_callback("blur", blur.as_ref().unchecked_ref());
     blur.forget();
-
-    // A hidden page may not get another animation frame before it returns.
-    let app = Rc::clone(state);
-    let suspend = Closure::<dyn FnMut(web_sys::Event)>::new(move |event: web_sys::Event| {
-        if let Ok(mut app) = app.try_borrow_mut() {
-            if let Some(a) = app.trail.adventure.as_mut() {
-                a.paused = true;
-                app.keys.clear();
-                app.save_adventure();
-            } else if event.type_() == "pagehide" || app.page_hidden() {
-                app.suspend_exploration();
-            }
-        }
-    });
-    let _ = window.add_event_listener_with_callback("pagehide", suspend.as_ref().unchecked_ref());
-    if let Some(document) = window.document() {
-        let _ = document
-            .add_event_listener_with_callback("visibilitychange", suspend.as_ref().unchecked_ref());
-    }
-    suspend.forget();
 
     if let Some(document) = window.document() {
         let lock_canvas = canvas.clone();
