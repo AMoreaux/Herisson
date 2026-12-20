@@ -1,28 +1,23 @@
-//! « Mode Trail » (US-22) in the frame loop: entering and leaving, the two
-//! sub-modes (Rejeu along a visible track, Course libre on the keyboard),
-//! the runner's animation and its GPU uniform, the chase camera, the fades
-//! of the vegetation around the runner, the dock, the replay sun, the
-//! auto-pauses and `pyren3dTrailInfo`.
+//! Trail session lifecycle, input, camera, animation and dock. The frame
+//! dispatcher selects the driver for replay, Contemplatif, Aventure or Course.
 //!
 //! Child module of `app`. The arithmetic is `pyren3d_terrain::trail_mode`;
 //! the page side is `crate::trail_mode`, the GPU side `crate::runner_gpu`.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 
 use glam::{Mat4, Vec3};
 use pyren3d_terrain::physio::compare::{compare, Comparison, RefTrack};
 use pyren3d_terrain::physio::hydratation_ui::hud_hydration;
-use pyren3d_terrain::physio::materiel::{step_allowed, Impact};
-use pyren3d_terrain::physio::model::{m_tech, Conditions, Surface};
+use pyren3d_terrain::physio::materiel::Impact;
+use pyren3d_terrain::physio::model::{Conditions, Surface};
 use pyren3d_terrain::physio::params::Params;
 use pyren3d_terrain::physio::realiste_ui::{compare_markup, gauges, pause_markup};
 use pyren3d_terrain::physio::session::{Bilan, Frame, Realiste};
 use pyren3d_terrain::physio::thermique::ThermalWeather;
 use pyren3d_terrain::physio::thermique_ui::hud_thermal;
-use pyren3d_terrain::sortie::sim::{
-    realiste_for_with, GearBlock, ManualInput, Motion, Setup, Sortie,
-};
+use pyren3d_terrain::sortie::sim::{realiste_for_with, ManualInput, Motion, Setup, Sortie};
 use pyren3d_terrain::trail_mode::anim::{
     animated_track_speed, cadence_factor, clip_rate, descent_posture, ik_enabled, target_weights,
     AnimWeights, WeightBlender,
@@ -30,13 +25,14 @@ use pyren3d_terrain::trail_mode::anim::{
 use pyren3d_terrain::trail_mode::camera::{ChaseCamera, Recentre};
 use pyren3d_terrain::trail_mode::daylight::daylight_clamp;
 use pyren3d_terrain::trail_mode::glb::parse_glb;
-use pyren3d_terrain::trail_mode::gps::{self, Ascent};
+use pyren3d_terrain::trail_mode::gps::Ascent;
 use pyren3d_terrain::trail_mode::hud::{
     arrival_message, format_alt, format_multiplier, format_pace, format_progress, format_slope,
     format_time, gap_message, stop_message, TrailPrefs, ESTIMATED_LABEL, NO_TRACK_MESSAGE,
     OUTSIDE_MESSAGE, RUNNER_CREDIT, SUN_MESSAGE,
 };
 use pyren3d_terrain::trail_mode::keys::{Steering, SubMode, TrailKey, UNAVAILABLE_MESSAGE};
+use pyren3d_terrain::trail_mode::movement::FreeStats;
 use pyren3d_terrain::trail_mode::replay::{
     cumulative, step_multiplier, PartTimes, Playback, ReplayEvent, Timeline,
 };
@@ -44,8 +40,7 @@ use pyren3d_terrain::trail_mode::skeleton::{Rig, Swim};
 use pyren3d_terrain::trail_mode::snap::{SnapIndex, SnapStatus, Snapper};
 use pyren3d_terrain::trail_mode::spec::*;
 use pyren3d_terrain::trail_mode::speed::{
-    find_start, free_step, free_step_with, wrap_deg, Blocked, FreeRunner, RunKeys, Terrain,
-    WalkPath,
+    find_start, wrap_deg, Blocked, FreeRunner, RunKeys, Terrain, WalkPath,
 };
 use pyren3d_terrain::{
     ground_height, hex_to_linear_rgba, AreaBounds, CameraMode, DrapedPoint, OsmAreas,
@@ -58,6 +53,10 @@ use crate::trail_mode::{self as ui, DockView, TrailAction};
 
 #[path = "app_adventure.rs"]
 pub(super) mod adventure;
+#[path = "app_exploration.rs"]
+mod exploration;
+#[path = "app_physio_step.rs"]
+mod physio_step;
 
 const ASSET_URL: &str = "assets/runner.glb";
 /// Opacity of the runner's shadow on the ground.
@@ -68,9 +67,6 @@ const SUN_STEP_S: f64 = 300.0;
 /// The remaining part of the active track is redrawn when the runner moved
 /// this far along it, metres.
 const SPLIT_STEP_M: f64 = 2.0;
-/// Course libre: the altitude profile keeps this much distance, metres.
-const LAST_KM_M: f64 = 1_000.0;
-
 thread_local! {
     static ASSET: RefCell<Option<Result<Vec<u8>, String>>> = const { RefCell::new(None) };
 }
@@ -85,6 +81,9 @@ struct World<'a> {
 }
 
 impl Terrain for World<'_> {
+    fn outside_walls(&self, position: [f64; 2]) -> [f64; 2] {
+        self.walls.outside(position.into()).to_array()
+    }
     fn wall_hit(&self, a: [f64; 2], b: [f64; 2]) -> Option<f64> {
         self.walls.hit(a.into(), b.into())
     }
@@ -99,53 +98,6 @@ impl Terrain for World<'_> {
     }
     fn in_glacier(&self, x: f64, y: f64) -> bool {
         self.areas.is_some_and(|a| a.in_glacier(x, y))
-    }
-}
-
-/// Distance, D+ and time of the Course libre (↺ resets them).
-#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
-struct FreeStats {
-    distance: f64,
-    ascent: f64,
-    time: f64,
-    /// Only Contemplatif uses the live GPS filter. Keep Adventure saves unchanged.
-    #[serde(skip)]
-    climb: Ascent,
-    /// Lowest height since the last counted climb (5 m hysteresis, US-11).
-    low: Option<f64>,
-    /// (distance, altitude) of the last kilometre.
-    history: VecDeque<(f64, f64)>,
-}
-
-impl FreeStats {
-    fn push(&mut self, step: f64, h: f64, dt: f64) {
-        let low = self.low.get_or_insert(h);
-        if h < *low {
-            *low = h;
-        } else if h - *low > pyren3d_terrain::ELEVATION_THRESHOLD_M {
-            self.ascent += h - *low;
-            *low = h;
-        }
-        self.record(step, h, dt);
-    }
-
-    fn record(&mut self, step: f64, h: f64, dt: f64) {
-        self.time += dt;
-        self.distance += step;
-        if self
-            .history
-            .back()
-            .is_none_or(|(d, _)| self.distance - d >= 5.0)
-        {
-            self.history.push_back((self.distance, h));
-        }
-        while self
-            .history
-            .front()
-            .is_some_and(|(d, _)| self.distance - d > LAST_KM_M)
-        {
-            self.history.pop_front();
-        }
     }
 }
 
@@ -426,6 +378,19 @@ impl TrailModeState {
     }
 }
 
+fn show_shore(swimming: bool) {
+    ui::show_pill(
+        if swimming {
+            "Nage · Maj pour accélérer"
+        } else {
+            "Retour sur la berge"
+        },
+        2.5,
+        false,
+        now_s(),
+    );
+}
+
 fn now_s() -> f64 {
     now_ms() / 1_000.0
 }
@@ -453,10 +418,6 @@ impl App {
             bounds: &self.bounds,
             areas: self.trail_state.areas.as_deref(),
         }
-    }
-
-    pub(super) fn exploration_profile(&self, line: &[[f64; 2]]) -> Vec<[f64; 3]> {
-        gps::profile(line, &self.trail_world(), self.trail.stats.climb)
     }
 
     /// The drawn ground under `(x, y)` (the runner's feet).
@@ -2415,14 +2376,6 @@ impl App {
         self.trail.slope = f.slope_deg();
     }
 
-    pub(super) fn contemplative_active(&self) -> bool {
-        self.discovery_active() && self.trail.adventure.is_none() && self.race.is_none()
-    }
-
-    pub(super) fn page_hidden(&self) -> bool {
-        self.canvas.owner_document().is_some_and(|doc| doc.hidden())
-    }
-
     fn release_trail_input(&mut self) {
         self.keys.clear();
         self.trail.held.clear();
@@ -2439,63 +2392,10 @@ impl App {
         self.stop_walk();
     }
 
-    pub(super) fn suspend_exploration(&mut self) {
-        if !self.contemplative_active() {
-            return;
-        }
-        self.nav
-            .exploration
-            .suspend(self.trail.free.target.is_some());
-        self.release_trail_input();
-    }
-
-    pub(super) fn leave_exploration(&mut self) {
-        if self.contemplative_active() {
-            self.suspend_exploration();
-            self.stand_up();
-        }
-    }
-
-    pub(super) fn stand_up(&mut self) {
-        if let Some(seat) = self.seat.take() {
-            if self.dawn_offset_ms.is_some() {
-                self.dawn_offset_ms = Some(seat.time_ms - js_sys::Date::now());
-            }
-            self.nav_select(seat.previous);
-        }
-    }
-
-    fn trail_free_frame(&mut self, dt: f64) {
-        if self.contemplative_active() {
-            let outside = self.canvas.has_attribute("data-home")
-                || self.discover.planning
-                || self.sortie.bilan_open;
-            let hidden = outside || self.page_hidden();
-            if outside {
-                self.leave_exploration();
-            } else if hidden {
-                self.suspend_exploration();
-            }
-            if self.nav.exploration.skip_frame(hidden) {
-                return;
-            }
-        }
-        if let Some(seat) = &mut self.seat {
-            seat.time_ms += dt * 1000. * seat.rate;
-            self.trail.free.speed = 0.;
-            self.trail_place_free();
-            return;
-        }
-        let realistic = self.trail.sub == SubMode::Realistic && self.trail.physio.is_some();
-        // The configured route owns movement even while paused or at the
-        // finish. Only the internal test drive simulates manual strides.
-        if realistic && self.trail.drive.is_none() {
-            self.sortie_autoplay_frame(dt);
-            self.trail.snapper.release();
-            return;
-        }
+    /// Read real-time input once, before a mode advances its own clock.
+    fn trail_steer(&mut self, dt: f64) -> RunKeys {
         let choosing = self.dest_choosing();
-        let (mut keys, yaw) = self.trail.steering.read(
+        let (keys, yaw) = self.trail.steering.read(
             self.keys
                 .iter()
                 .chain(&self.trail.held)
@@ -2508,84 +2408,27 @@ impl App {
         if manual_input && self.trail.free.target.is_some() {
             self.stop_walk();
         }
-        if self.trail.adventure.is_none()
-            && !realistic
-            && self.nav.exploration.paused
-            && self.trail.free.target.is_some()
-        {
-            self.trail.free.speed = 0.;
-            self.trail_place_free();
-            return;
-        }
+
         if yaw != 0. {
             self.trail_turn(yaw);
         }
-        if realistic {
-            if now_s() < self.trail.boost_until {
-                keys.run = true;
-            }
-            if self.trail.drive.is_some() {
-                keys = RunKeys {
-                    forward: true,
-                    run: keys.run,
-                    ..RunKeys::default()
-                };
-            }
-        }
+        keys
+    }
+
+    fn trail_free_frame(&mut self, dt: f64) {
         if self.trail.adventure.is_some() {
+            let keys = self.trail_steer(dt);
             self.adventure_frame(dt, keys);
-        } else if realistic {
-            // The test drive repeats complete frames, including the model.
-            let drive = self.trail.drive.as_ref().map(|d| d.time_scale);
-            let mut total = (0., 0.);
-            for _ in 0..drive.unwrap_or(1) {
-                let (distance, seconds) = self.sortie_manual_frame(dt, keys);
-                total.0 += distance;
-                total.1 += seconds;
-                if drive.is_some() && self.trail.drive.is_none() {
-                    break;
-                }
+        } else if self.trail.sub == SubMode::Realistic && self.trail.physio.is_some() {
+            // Only the internal test drive simulates manual strides.
+            if self.trail.drive.is_none() {
+                self.sortie_autoplay_frame(dt);
+                self.trail.snapper.release();
+                return;
             }
-            if !self.trail.physio.as_ref().is_some_and(|p| p.run.rt.paused) {
-                self.record_trail_step(total.0, total.1);
-            }
-        } else {
-            // Keep camera and steering in real time. Sample bends, water and
-            // ascent at most 100 ms apart, even at the highest speed.
-            let elapsed = dt * self.trail_time_multiplier();
-            let navigating = self.trail.free.target.is_some();
-            let moving = keys.axes() != (0., 0.) || navigating;
-            if moving
-                && matches!(self.trail.stats.climb, Ascent::Start)
-                && !self.trail.free.swimming
-            {
-                let free = &self.trail.free;
-                let start = self.trail_world().height(free.x, free.y).map(f64::from);
-                self.trail.stats.climb.push(start);
-            }
-            let steps = if moving {
-                (elapsed * 10.).ceil().max(1.) as usize
-            } else {
-                1
-            };
-            let interval = elapsed / steps as f64;
-            for _ in 0..steps {
-                let step = self.trail_free_substep(keys, false, interval);
-                // Keep the outing clock running at rest. Only movement on
-                // the DEM, never a camera mesh refinement, can earn ascent.
-                if step == 0. {
-                    self.trail.stats.time += interval;
-                    continue;
-                }
-                let free = &self.trail.free;
-                let height = self.trail_world().height(free.x, free.y).map(f64::from);
-                let stats = &mut self.trail.stats;
-                stats.ascent += stats.climb.push(if free.swimming { None } else { height });
-                stats.record(step, height.unwrap_or(self.trail.feet[1]), interval);
-            }
-            if navigating && self.trail.free.target.is_none() {
-                self.stop_walk();
-            }
+            self.trail_drive_frame(dt);
+        } else if !self.contemplative_active() || !self.exploration_frame(dt) {
+            return;
         }
         let now = now_s();
         let blocked = self.trail.free.blocked.map(Blocked::key);
@@ -2603,368 +2446,6 @@ impl App {
             self.trail.stats.low = None;
         }
         self.trail.stats.push(step, self.trail.feet[1], elapsed);
-    }
-
-    /// One movement step of the free run; in the Réaliste, the speed of the
-    /// model at the effort of the chosen zone (US-26), and the session.
-    pub(super) fn trail_free_substep(&mut self, keys: RunKeys, realistic: bool, dt: f64) -> f64 {
-        // Old saves and late-loaded buildings can place the runner indoors.
-        let f = &mut self.trail.free;
-        [f.x, f.y] = self
-            .refuge_state
-            .walls
-            .outside(glam::DVec2::new(f.x, f.y))
-            .to_array();
-        // A camera orbit or a sideways step must never rotate the input axis.
-        let adventure = self.trail.adventure.is_some();
-        let camped = self
-            .trail
-            .adventure
-            .as_ref()
-            .is_some_and(|a| a.pack.camped());
-        let gps = self
-            .trail
-            .adventure
-            .as_ref()
-            .is_some_and(|a| {
-                !camped
-                    && !a.party.paused()
-                    && a.pack.busy_s() == 0
-                    && !a.journey.stopped(&a.physio.run)
-            })
-            .then(|| self.trail.walk.steering(&self.trail.free))
-            .flatten();
-        let mut keys = keys;
-        let course = if let Some((heading, _)) = gps {
-            keys.forward = true;
-            self.trail.free.course_deg = heading;
-            heading
-        } else {
-            self.trail.free.course_deg
-        };
-        let visible = self.trail_state.toggle.visible;
-        let p = [self.trail.free.x, self.trail.free.y];
-        let swimming = self.trail_world().in_water(p[0], p[1]);
-        if swimming {
-            self.trail.snapper.release();
-        }
-        let guidance = match &self.trail.snap_index {
-            _ if swimming || self.trail.free.target.is_some() => None,
-            Some((_, index)) => self
-                .trail
-                .snapper
-                .navigate(index, visible, p, course, keys, dt),
-            None => None,
-        };
-        let mut guide = guidance.map(|g| (g.tangent_deg, [0.0; 2]));
-        self.trail.snap_status = self.trail.snapper.status(visible);
-        if realistic {
-            if let Some(drive) = self.trail.drive.as_mut() {
-                match drive.guide(p) {
-                    Some(g) => guide = Some(g),
-                    None => {
-                        self.trail.drive = None;
-                        return 0.0;
-                    }
-                }
-            }
-        }
-        let world = World {
-            walls: &self.refuge_state.walls,
-            layout: &self.layout,
-            heights: &self.heights,
-            bounds: &self.bounds,
-            areas: self.trail_state.areas.as_deref(),
-        };
-        let mut free = self.trail.free;
-        let (physio, conditions, approach) = if let Some(a) = self.trail.adventure.as_mut() {
-            (
-                Some(&mut a.physio),
-                Some((&a.journey, &mut a.notice, &a.party)),
-                a.approach.as_ref(),
-            )
-        } else {
-            (self.trail.physio.as_mut().filter(|_| realistic), None, None)
-        };
-        let step = match physio {
-            None if !realistic && free.target.is_some() => {
-                self.trail.walk.advance(&mut free, keys, dt, &world)
-            }
-            None => free_step(&mut free, keys, course, guide, dt, &world),
-            Some(physio) => {
-                // Réaliste: the speed of the model at the effort of the
-                // chosen HR zone (J / K, Maj relance), with the slope of the
-                // DEM, the altitude, and the technicity of the snapped trail
-                // and of the ground. Paused: nothing moves, nothing advances.
-                let flags = world.areas.map(|a| a.flags_at(free.x, free.y));
-                physio.surface = match flags {
-                    _ if swimming => Surface::Water,
-                    Some(f) if f.glacier => Surface::Glacier,
-                    Some(f) if f.scree => Surface::Scree,
-                    Some(f) if f.bare_rock => Surface::Rock,
-                    _ => Surface::Normal,
-                };
-                // Adventure evaluates the path underfoot independently of the
-                // camera, the trail overlay and the steering method.
-                let difficulty = if adventure {
-                    self.trail
-                        .snap_index
-                        .as_ref()
-                        .and_then(|(_, index)| index.nearest(p, 3.))
-                        .and_then(|c| self.trail_state.trails.get(c.way))
-                        .map(|t| t.difficulty)
-                } else {
-                    match self.trail.snap_status {
-                        SnapStatus::On(way) => {
-                            self.trail_state.trails.get(way).map(|t| t.difficulty)
-                        }
-                        _ => None,
-                    }
-                };
-                physio.grade = difficulty.map(|d| d.grade().unwrap_or("non coté"));
-                let altitude = self.trail.feet[1];
-                // US-30: the weather at the runner's altitude — grip on the
-                // technicity (wet rock and scree, fresh snow), heat on the
-                // drift (displayed HR only; Ḗ unchanged).
-                let weather = self.weather.at(altitude);
-                let grip = weather.map(|c| c.grip()).unwrap_or_default();
-                let tech_dry = m_tech(Params::v1(), difficulty, physio.surface);
-                let tech = pyren3d_terrain::weather::m_tech_with_grip(
-                    Params::v1(),
-                    pyren3d_terrain::weather::MeteoParams::v1(),
-                    difficulty,
-                    physio.surface,
-                    grip,
-                );
-                physio.run.rt.mods = pyren3d_terrain::weather::physio_modifiers(
-                    pyren3d_terrain::physio::model::Modifiers::default(),
-                    weather.as_ref(),
-                );
-                physio.run.rt.mods.trail = Some(
-                    tech_dry > 1.
-                        || !matches!(difficulty, Some(pyren3d_terrain::Difficulty::Unrated)),
-                );
-                physio.run.rt.mods.wind_alignment = weather.filter(|_| !swimming).and_then(|c| {
-                    keys.direction(course)
-                        .map(|dir| c.wind_alignment(guide.map_or(dir, |g| g.0)))
-                });
-                // US-29: the apparent temperature at the runner drives g_T.
-                if let Some(h) = physio.run.rt.hydration.as_mut() {
-                    h.apparent_c = weather.map(|c| c.apparent_c);
-                }
-                // US-31: the thermal balance reads t, RH, wind and rain at
-                // the runner.
-                if let Some(t) = physio.run.rt.thermal.as_mut() {
-                    t.weather = weather.as_ref().map(ThermalWeather::of);
-                }
-                // US-34: the matrix at the runner (class and θ of its 2 m
-                // cell, frozen state of the weather now): the « sans
-                // matériel » malus, the caps, the walking gait.
-                let t_gear = super::now_ms();
-                let layout = world.layout;
-                let heights = world.heights;
-                let height = |x: f64, y: f64| ground_height(layout, heights, x, y).map(f64::from);
-                let areas = world.areas;
-                let flags = |x: f64, y: f64| areas.map(|a| a.flags_at(x, y)).unwrap_or_default();
-                let sampler =
-                    |x: f64, y: f64| super::app_materiel::sample(&height, &flags, x, y, false);
-                let ground_here = self.gear.cache.get(free.x, free.y, &sampler);
-                let here_imp = physio
-                    .run
-                    .rt
-                    .gear
-                    .is_some()
-                    .then(|| physio.run.gear_eval(ground_here, altitude));
-                let here_imp = here_imp.filter(|_| !swimming);
-                physio.run.rt.mods.swimming = swimming;
-                let tech = if swimming {
-                    1.
-                } else {
-                    here_imp.map_or(tech, |i| {
-                        physio.run.gear_tech(
-                            tech,
-                            i,
-                            physio.surface,
-                            weather.is_some_and(|w| w.wet),
-                        )
-                    })
-                };
-                if let Some(i) = here_imp {
-                    physio.run.rt.mods.v_max_mps = i.v_max;
-                    physio.run.rt.mods.walk_only = i.walk_only;
-                }
-                physio.run.apply_lighting();
-                physio.run.manual_ground = Some(ground_here);
-                physio.gear_here = here_imp;
-                self.weather.realiste = Some(super::app_weather::RealisteWeather {
-                    m_tech: tech,
-                    m_tech_dry: tech_dry,
-                    grip,
-                    drift_scale: physio.run.rt.mods.drift_scale,
-                });
-                let boost = keys.run;
-                let before = free;
-                let mut step = if physio.run.rt.paused || camped {
-                    free.speed = 0.0;
-                    free.blocked = None;
-                    0.0
-                } else {
-                    let target = physio.run.rt.control;
-                    let clipped = physio.run.apply_solo_limit(boost);
-                    let rt = &physio.run.rt;
-                    let (effort, _, _) = rt.effort(boost && clipped.is_none());
-                    let distance = free_step_with(
-                        &mut free,
-                        keys,
-                        course,
-                        guide,
-                        dt,
-                        &world,
-                        |s, _shift, _glacier, back| {
-                            let at = Conditions {
-                                slope: s,
-                                altitude_m: altitude,
-                                m_tech: tech,
-                                moving: true,
-                            };
-                            let v = rt.speed(effort, at);
-                            if let Some((_, remaining)) = gps {
-                                return v.min(remaining / dt);
-                            }
-                            if back {
-                                v * BACK_FACTOR
-                            } else {
-                                v
-                            }
-                        },
-                    );
-                    physio.run.rt.control = target;
-                    distance
-                };
-                // US-34: the step into a point whose gear is missing is
-                // refused (after the US-22 50° rule, which stays first);
-                // the runner stands, may turn and go back.
-                if let Some(hi) = here_imp.filter(|_| step > 0.0 && !free.swimming) {
-                    let tg = self.gear.cache.get(free.x, free.y, &sampler);
-                    let th = height(free.x, free.y).unwrap_or(altitude);
-                    let ti = physio.run.gear_eval(tg, th);
-                    match ti.missing.filter(|_| {
-                        !step_allowed(&hi, &ti)
-                            && !approach.is_some_and(|path| path.allows([free.x, free.y], &ti))
-                    }) {
-                        Some(missing) => {
-                            free.x = before.x;
-                            free.y = before.y;
-                            free.speed = 0.0;
-                            step = 0.0;
-                            let in_sac = physio.run.rt.gear.as_ref().is_some_and(|g| {
-                                g.passage(missing, ti.class, ti.theta_deg).is_ok()
-                            });
-                            let block = GearBlock {
-                                t_s: physio.run.clock_s,
-                                d_m: physio.run.samples.last().map_or(0.0, |q| q.d),
-                                x: before.x,
-                                y: before.y,
-                                h: altitude,
-                                missing,
-                                class: ti.class,
-                                label: ti.label,
-                                theta_deg: ti.theta_deg,
-                                in_sac,
-                            };
-                            if adventure && physio.run.gear_block.is_none() {
-                                ui::show_pill(
-                                    &pyren3d_terrain::physio::materiel::block_title(
-                                        missing,
-                                        ti.class,
-                                        ti.label,
-                                        ti.theta_deg,
-                                    ),
-                                    5.,
-                                    true,
-                                    now_s(),
-                                );
-                            }
-                            physio.run.note_block(Some(block));
-                        }
-                        None => physio.run.note_block(None),
-                    }
-                }
-                if let Some((journey, notice, party)) = conditions.filter(|_| step > 0.) {
-                    let start = [before.x, before.y];
-                    let delta = [free.x - before.x, free.y - before.y];
-                    let scale = party.scale(start, delta);
-                    free.x = before.x + delta[0] * scale;
-                    free.y = before.y + delta[1] * scale;
-                    free.speed *= scale;
-                    step *= scale;
-                    let dest = [free.x, free.y];
-                    if let Some(reason) = party
-                        .blocked(start, dest)
-                        .or_else(|| journey.blocked(&physio.run, start, dest))
-                    {
-                        free = before;
-                        free.speed = 0.;
-                        free.target = None;
-                        step = 0.;
-                        if *notice != reason || gps.is_some() {
-                            ui::show_pill(&reason, 5., true, now_s());
-                            *notice = reason;
-                        }
-                    }
-                }
-                self.gear.frame_us = (super::now_ms() - t_gear) * 1_000.0;
-                // US-32: the position integrates every frame (ZQSD stays
-                // reactive); the model advances at 1 Hz in the run's step
-                // (`sortie_manual_tick`), fed with what moved meanwhile.
-                let _ = tech;
-                physio.pending_m += step;
-                physio.boost |= boost && step > 0.0;
-                physio.slope = free.slope.value();
-                physio.difficulty = difficulty;
-                if let Some(frame) = physio.frame.as_mut() {
-                    frame.readout.speed_mps = free.speed;
-                }
-                step
-            }
-        };
-        if gps.is_some() {
-            if self
-                .trail
-                .adventure
-                .as_ref()
-                .is_some_and(|a| a.physio.run.gear_block.is_some())
-            {
-                free.target = None;
-            } else {
-                self.trail.walk.commit_step(&mut free, step);
-            }
-        }
-        if self.trail.free.swimming != free.swimming {
-            self.trail.snapper.release();
-            self.trail.snap_status = self.trail.snapper.status(visible);
-            self.trail.stats.low = None;
-            ui::show_pill(
-                if free.swimming {
-                    "Nage · Maj pour accélérer"
-                } else {
-                    "Retour sur la berge"
-                },
-                2.5,
-                false,
-                now_s(),
-            );
-        }
-        // Preserve the view when pausing in a bend. Dropping the preview
-        // on key-up would rotate it back and forth on every restart.
-        if keys.axes() != (0., 0.) || !matches!(self.trail.snap_status, SnapStatus::On(_)) {
-            free.look_deg = guidance
-                .filter(|_| step > 0. && !free.swimming)
-                .map_or(free.course_deg, |g| g.look_deg);
-        }
-        self.trail.free = free;
-        self.trail_place_free();
-        step
     }
 
     // --- animation and GPU ---------------------------------------------

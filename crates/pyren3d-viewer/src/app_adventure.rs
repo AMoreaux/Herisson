@@ -659,7 +659,7 @@ impl App {
             let count = (elapsed / Params::v1().sortie.image_max_s).ceil().max(1.) as u32;
             let interval = elapsed / f64::from(count);
             for _ in 0..count {
-                let step = self.trail_free_substep(keys, true, interval);
+                let step = self.trail_physio_substep(keys, interval);
                 self.record_trail_step(step, interval);
             }
             if tick {

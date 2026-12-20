@@ -118,6 +118,10 @@ impl Blocked {
 
 /// What the free run can ask the world.
 pub trait Terrain {
+    /// Recover a position inside a building from a save or a late terrain load.
+    fn outside_walls(&self, position: [f64; 2]) -> [f64; 2] {
+        position
+    }
     /// First wall contact as a fraction of this movement segment.
     fn wall_hit(&self, _from: [f64; 2], _to: [f64; 2]) -> Option<f64> {
         None
