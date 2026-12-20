@@ -30,6 +30,10 @@ body[data-mobile] #race-hud #rh-views #rh-mobile-view {
   body[data-mobile] #race-hud #rh-temp,
   body[data-mobile] #race-hud #rh-weather > svg { display:none; }
 }
+@media(max-width:410px) {
+  body[data-mobile] #race-hud[data-view=adventure] #rh-weather { padding-inline:2px; }
+  body[data-mobile] #race-hud[data-view=adventure] #rh-weather > svg { display:none; }
+}
 body[data-mobile] #race-hud .rh-route { top:var(--top); left:10px; display:flex; }
 body[data-mobile] #race-hud .rh-weather { top:var(--top); right:10px; display:flex; }
 body[data-mobile] #race-hud #rh-route-label,

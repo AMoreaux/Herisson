@@ -10,6 +10,10 @@ Un compte Strava ou COROS est nécessaire. Si la synchronisation est indisponibl
 
 ## Suivre son état pendant la marche
 
+À côté de **Pause**, tu vois l’heure locale du massif et le temps restant avant le coucher du soleil. Pour prévoir ton retour, compare ce délai au temps de marche indiqué par le GPS. Le calcul utilise l’horizon astronomique au centre du massif. Une crête peut te faire passer à l’ombre plus tôt. La nuit, la mention **Il fait nuit** remplace le décompte.
+
+L’heure, le soleil et la météo suivent le temps réel, même en pause. Seuls la marche et l’effort sont accélérés (×3,25). En 10 minutes de marche réelle, la **Durée simulée** dans **Mesures** avance de 32 min 30 s et il reste 10 minutes de jour en moins.
+
 Le bouton **État**, à côté de **Mesures**, affiche les mêmes jauges qu’en course solo. Sur grand écran, le panneau est ouvert au départ. Sur téléphone, fais glisser la poignée située en haut du panneau pour choisir sa hauteur.
 
 - **En bas**, seule une ligne indique la distance, la fréquence cardiaque et la vitesse.

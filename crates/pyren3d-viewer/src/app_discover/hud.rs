@@ -291,6 +291,10 @@ impl App {
         }
         if cmd == "now" && self.discovery_active() {
             let (time, distance, ascent) = self.discovery_metrics();
+            let scene_ms = self
+                .seat
+                .as_ref()
+                .map_or_else(|| self.scene_unix_ms(), |s| s.time_ms);
             let alt = self.trail.feet[1];
             let weather = self
                 .weather
@@ -304,7 +308,7 @@ impl App {
                 "walkName":self.nav.name,"walkPaused":self.nav.exploration.paused,
                 "walkProfile":self.trail.walk.remaining(&self.trail.free).map(|d|self.nav.remaining(d)),
                 "camp":self.seat.as_ref().map(|_|self.camp_state()),
-                "weather":weather, "seated":self.seat.is_some(), "scene":self.seat.as_ref().map_or_else(||self.scene_unix_ms(), |s| s.time_ms)/1000., "fork":self.trail.snapper.fork,"swimming":self.trail.free.swimming
+                "weather":weather, "seated":self.seat.is_some(), "scene":scene_ms/1000., "fork":self.trail.snapper.fork,"swimming":self.trail.free.swimming
             });
             if let Some(adventure) = &self.trail.adventure {
                 // Read the last committed second, including after a resume.
@@ -312,6 +316,7 @@ impl App {
                 let engine = &run.rt.engine;
                 let hr = run.last_readout.map_or(engine.athlete.hr_rest, |r| r.hr);
                 state["adventure"] = json!(true);
+                state["daylightS"] = json!(adventure.clock.daylight_s(scene_ms));
                 add_readings(&mut state, &adventure.physio);
                 state["journal"] = adventure.status([self.trail.free.x, self.trail.free.y]);
                 state["adventureEtaS"] = json!(self
