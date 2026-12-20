@@ -22,6 +22,14 @@ Par temps calme, des oiseaux tournent au-dessus des bivouacs le jour. Des chauve
 
 Les quatre bivouacs du paysage sont des décors fictifs, sans interaction ni marqueur. Ils ne signalent aucun emplacement réel où camper ou faire du feu. La carte, les courses et le mode Aventure restent sans bivouac.
 
+## Saisons des prairies et des forêts
+
+En Découverte, la végétation suit la date locale de la scène, y compris lorsque le temps accélère pendant une pause assise. Le jeu interpole les couleurs entre 1 000, 1 500, 2 000 et 2 500 m. Il garde la palette de la tranche la plus proche au-delà de ces bornes.
+
+Au printemps, les prairies du fond de vallée verdissent avant les pelouses d’altitude. L’herbe pousse et les hêtres se couvrent de jeunes feuilles. Une chaleur sèche donne des tons de paille aux prairies d’été. La pluie et l’humidité atténuent cet effet. En automne, les hauteurs roussissent en premier. Les hêtres prennent des tons de cuivre et d’or puis laissent voir leurs branches. Les pins et les sapins restent verts. En hiver, l’herbe est courte et pâle. La neige peut la recouvrir indépendamment de la date.
+
+Le calendrier est visuel. La température avance ou retarde les transitions de quelques jours. Les scénarios météo agissent sur les couleurs sans changer la date de la scène. Aucune saison ni observation n’est enregistrée.
+
 ## Premières neiges
 
 En Découverte, choisis **Neige** depuis un point de vue qui embrasse plusieurs altitudes. Les premières plaques apparaissent sur les hauteurs froides puis gagnent les pentes où la neige tient. Les faces nord blanchissent plus tôt et les parois raides retiennent peu de neige. Les chemins, les toits, la végétation et les reflets des lacs suivent la couverture.

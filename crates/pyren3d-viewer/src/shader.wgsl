@@ -62,6 +62,7 @@ struct Frame {
     meteor_path: vec4<f32>,
     lake_grid: vec4<f32>, // southwest origin, inverse span, texel size
     snowpack: array<vec4<f32>,4>,
+    seasons: array<vec4<f32>,4>,
 }
 
 // US-35 wet ground at H = 1 (meteo.v1.json `evolution.scene`): darkening
@@ -217,6 +218,30 @@ fn ridge_haze(color: vec3<f32>, dist: f32) -> vec3<f32> {
     // is still applied separately, including in a snowstorm.
     let mist = 0.76*(1.0-exp(-dist*mix(0.00022,0.000085,daylight())));
     return mix(color,haze*(1.0-0.85*night()),mist);
+}
+
+// x young growth, y summer drought, z autumn colour, w dormancy.
+// Zero weights preserve the original summer palette in other modes.
+fn season_at(h: f32) -> vec4<f32> {
+    let band = clamp((h-1000.)/500.,0.,3.);
+    let i = min(u32(band),2u);
+    return mix(frame.seasons[i],frame.seasons[i+1u],band-f32(i));
+}
+
+fn pasture(s: vec4<f32>) -> vec3<f32> {
+    let growth = mix(vec3<f32>(1.),vec3<f32>(0.74,1.24,0.78),s.x);
+    let hay = mix(growth,vec3<f32>(1.53,0.95,0.63),s.y);
+    let gold = mix(hay,vec3<f32>(1.48,0.65,0.51),s.z);
+    return mix(gold,vec3<f32>(0.91,0.65,1.02),s.w);
+}
+
+fn canopy(s: vec4<f32>, broadleaf: f32, variation: f32) -> vec3<f32> {
+    let evergreen = mix(vec3<f32>(1.),vec3<f32>(0.71,0.79,1.01),s.w)
+        + vec3<f32>(0.16,0.22,0.04)*s.x + vec3<f32>(0.16,-0.05,-0.12)*s.y;
+    let shoot = mix(vec3<f32>(1.),vec3<f32>(1.34,1.62,0.74),s.x);
+    let copper = mix(vec3<f32>(4.9,0.53,0.19),vec3<f32>(3.6,1.28,0.27),variation);
+    let leaves = mix(shoot,copper,s.z);
+    return mix(evergreen,mix(leaves,vec3<f32>(1.19,0.54,0.54),s.w),broadleaf);
 }
 
 // Interpolate adjacent altitude bands. Other modes keep their weather line.
@@ -701,7 +726,7 @@ fn lake_view(world: vec3<f32>, ray: vec3<f32>) -> vec3<f32> {
             let snow = select(prior,max(snow_cover(h),permanent),frame.cloud_sheet.w>0.5)*smoothstep(0.35,0.83,n.y);
             let incidence = dot(n,sun);
             let direct = max(0.,incidence)*frame.sun_light.r;
-            let stone = mix(vec3<f32>(0.044,0.075,0.066),vec3<f32>(0.18,0.15,0.19),smoothstep(1900.,2700.,h));
+            let stone = mix(vec3<f32>(0.044,0.075,0.066)*pasture(season_at(h)),vec3<f32>(0.18,0.15,0.19),smoothstep(1900.,2700.,h));
             let rock = stone*mix(vec3<f32>(0.5,0.61,0.89),vec3<f32>(2.4,2.1,1.8),direct);
             let ridge = mix(rock,vec3<f32>(0.31,0.38,0.52)+0.63*direct,snow);
             let lit = ridge_tone(alpenglow(ridge,h,sun.y,incidence,1.,snow));
@@ -795,12 +820,14 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     let dry = smoothstep(-0.26,0.27,0.78*field+0.17*mottle-0.28*n.z-0.16*frame.pad1.w);
     let turf = mix(vec3<f32>(0.58,0.85,0.93),vec3<f32>(1.33,1.04,0.73),dry);
     let heath = smoothstep(1880.0,2440.0,elevation+110.0*field);
-    let meadow = turf * mix(vec3<f32>(0.77,0.98,0.92),vec3<f32>(1.32,0.91,0.79),heath);
+    let season = season_at(world.y+85.*field+50.*n.z);
+    let beech = (1.-smoothstep(1450.,1820.,world.y))*smoothstep(-0.45,0.36,field);
+    let meadow = pasture(season) * turf * mix(vec3<f32>(0.77,0.98,0.92),vec3<f32>(1.32,0.91,0.79),heath);
     let layer = smoothstep(-0.27,0.24,sin(strata*0.53+field*3.5+mottle*1.3));
     let bed = (layer-0.5)*(1.0-smoothstep(1.0,5.0,pixel));
     let granite = 0.98+0.17*mottle+0.16*field+0.21*bed*cliff;
     ground *= mix(meadow,vec3<f32>(granite),rock);
-    ground *= mix(vec3<f32>(1.0),vec3<f32>(0.24,0.47,0.68),forest);
+    ground *= mix(vec3<f32>(1.0),vec3<f32>(0.24,0.47,0.68)*canopy(season,beech,0.45),forest);
     let snow_shade = mix(vec3<f32>(0.19,0.18,0.28),vec3<f32>(0.32,0.40,0.54),day);
     ground = mix(ground,mix(snow_shade,warm,light),snow);
     ground *= 0.72+0.31*max(0.0,sky_view);
@@ -949,8 +976,9 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     let rock_w = max(smoothstep(2450.0, 2800.0, height), smoothstep(32.0, 48.0, slope));
 
     var color = scree;
-    color = mix(color, meadow, meadow_w);
-    color = mix(color, forest, forest_w * (1.0 - rock_w));
+    let season = season_at(height);
+    color = mix(color, meadow*pasture(season), meadow_w);
+    color = mix(color, forest*canopy(season,0.36*(1.-smoothstep(1450.,1820.,height)),0.5), forest_w * (1.0 - rock_w));
     color = mix(color, rock, rock_w);
 
     // Decorative snow until glacier polygons exist. North aspects carry snow lower.

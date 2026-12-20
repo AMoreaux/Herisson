@@ -30,6 +30,8 @@ mod project;
 mod race_camera;
 #[cfg(any(target_arch = "wasm32", test))]
 mod race_gate;
+#[cfg(any(target_arch = "wasm32", test))]
+mod seasons;
 mod shadow_fit;
 #[cfg(any(target_arch = "wasm32", test))]
 mod snowpack;

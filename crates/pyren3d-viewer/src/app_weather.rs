@@ -311,6 +311,16 @@ impl App {
                 self.gpu.lighting = flash_lighting(&apply_to_lighting(&base, &render), flash);
             }
         }
+        self.gpu.seasons = if landscape {
+            let ms = self
+                .trail
+                .sun
+                .or_else(|| self.seat.as_ref().map(|s| s.time_ms))
+                .unwrap_or_else(|| self.scene_unix_ms());
+            crate::seasons::palette(ms, |z| self.weather.at(z))
+        } else {
+            [[0.; 4]; 4]
+        };
         // Particles: fewer and fainter when the camera is high above ground.
         let cam = self.camera.position;
         let height = cam.y - self.ground_at(cam.x, cam.z);
