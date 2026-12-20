@@ -1354,7 +1354,13 @@ impl App {
         self.buildings_frame(view_proj, runner);
         self.vegetation_frame(&selected, view_proj, frame_ms, dt);
         self.fauna_frame(view_proj, dt);
-        let [east, _, north] = self.trail.feet;
+        // The illustrated terrain paints its own contact shadow. During
+        // camp sleep place it under the sleeper, not at the empty stance.
+        let [east, _, north] = self
+            .fauna
+            .shelter
+            .filter(|s| self.mode == CameraMode::Trail && s.sleeping)
+            .map_or(self.trail.feet, |s| s.base.as_dvec3().to_array());
         // On foot, paint all local ways even when an itinerary is selected.
         let exploring = self.mode == CameraMode::Trail
             && !self.nav.overview()
