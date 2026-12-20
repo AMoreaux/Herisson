@@ -121,6 +121,7 @@ const campFields = new Map([
   ["tarp", ["montage_min", "pluie_mm"]],
   ["duvet", ["confort_c"]],
   ["matelas", ["isolation_r"]],
+  ["ration", ["glucides_g", "cuisson_min"]],
   ["rechaud", ["gaz_g_par_repas"]],
   ["gaz", ["gaz_g"]],
   ["allumettes", ["allumages"]],
@@ -138,7 +139,7 @@ function validCamp(item) {
     const n = b[key];
     if (!Number.isInteger(n)) return false;
     if (key === "confort_c") return n >= -128 && n <= 127;
-    const max = ["montage_min", "vent_kmh", "isolation_r", "gaz_g_par_repas"].includes(key) ? 255 : 65535;
+    const max = ["montage_min", "vent_kmh", "isolation_r", "glucides_g", "cuisson_min", "gaz_g_par_repas"].includes(key) ? 255 : 65535;
     return n >= 1 && n <= max && (key !== "gaz_g" || n < item.masse_g);
   });
 }

@@ -447,6 +447,26 @@ test("sleep at camp shows a private estimate, countdown and the recorded outcome
   assert.match(html,/62 %/);
 });
 
+test("la cuisine affiche le coût réel et la progression, sans proposer deux cuissons", () => {
+  const camp = {id:"tarp-rando", name:"Tarp Rando", remaining:1};
+  const kitchen = {stove:"Réchaud compact",gasG:92,costG:8,igniter:"Briquet",ignitions:99,
+    meals:[{id:"ration-soupe",name:"Soupe de lentilles",qty:2,seconds:120,carbsG:30}]};
+  const state = {status:{camp},pack:{items:[],handsFree:2,kitchen}};
+  const view = () => renderBook("pack",state);
+  assert.doesNotMatch(view(),/data-av="cook"/);
+  camp.remaining = 0;
+  assert.match(view(),/data-av="cook" data-id="ration-soupe"/);
+  for (const label of ["Briquet","92 g","8 g","Soupe de lentilles","30 g","00:37"]) assert.ok(view().includes(label),label);
+  kitchen.error = "Pas assez de gaz.";
+  assert.match(view(),/Pas assez de gaz/);
+  assert.doesNotMatch(view(),/data-av="cook"/);
+  camp.cooking = {name:"Soupe de lentilles",remaining:65};
+  assert.match(nextStep(state.status),/Cuisson.*00:20/);
+  assert.match(view(),/Cuisson.*Soupe de lentilles/);
+  assert.doesNotMatch(view(),/data-av="(cook|fold|camp-sleep)"/);
+  assert.match(view(),/data-av="camp-view"/);
+});
+
 test("equipment, chest and shop are the only tabs, with kits inside equipment", () => {
   const state = { ...vendor, pack: { ...vendor.pack, items: [flask] } };
   for (const section of ["pack", "reserve", "shop"]) {

@@ -77,6 +77,8 @@ impl Product {
             "duvet-montagne" => 850,
             "matelas-mousse" => 160,
             "matelas-isolant" => 520,
+            "ration-soupe" => 25,
+            "ration-risotto" => 45,
             "rechaud-trek" => 180,
             "rechaud-compact" => 360,
             "gaz-100" => 40,

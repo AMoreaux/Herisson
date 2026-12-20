@@ -400,6 +400,18 @@ function camp({ profile, box, rod, line, loop, loft, quad }, id, color, accent) 
       );
       break;
     }
+    case "ration": {
+      const soup = variant === "soupe";
+      const tint = soup ? orange : "#438668";
+      const h = soup ? 0.145 : 0.18;
+      profile(0, 0, 0, [[0,0],[0,0.076,0.026],[h*0.68,0.079,0.019],[h,0.079,0.003],[h,0]], tint);
+      box(0,h,0,0.08,0.007,0.004,ink);
+      box(0,h*0.66,0.02,0.051,0.019,0.003,snow);
+      box(0,h*0.69,0.024,0.038,0.004,0.001,ink);
+      box(0,h*0.60,0.024,0.026,0.002,0.001,tint);
+      profile(0,0.031,0.024,[[0,0.023,0.007],[0.026,0.042,0.009],[0.026,0]],snow);
+      break;
+    }
     case "allumettes":
       box(0, 0, 0, 0.045, 0.014, 0.027, snow);
       box(-0.015, 0, 0, 0.033, 0.016, 0.028, color);

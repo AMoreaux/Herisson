@@ -68,7 +68,7 @@ impl Pack {
                     }
                     *gear.get_mut(item) = row;
                 }
-                _ => accessories += p.g * h.carried,
+                _ => accessories += h.packed_g(p),
             }
         }
         // Fuel holds the index of the last dissolved powder until its last
@@ -155,7 +155,7 @@ impl Pack {
     /// Incident actions validate the remedy and its effect before consuming
     /// a single carried unit. Food and batteries have their own handlers.
     pub fn consume(&mut self, run: &mut Sortie, id: &str) -> Result<()> {
-        if self.busy != 0 || run.rt.sleep.sleeping() || run.rt.paused {
+        if self.busy_s() != 0 || run.rt.sleep.sleeping() || run.rt.paused {
             return Err(BUSY);
         }
         if self.count(id) == 0 || !product(id).is_some_and(|p| p.kind == "care") {

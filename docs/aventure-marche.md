@@ -101,7 +101,7 @@ La règle vaut à pied et au GPS, dans les deux sens, à trois mètres au plus d
 
 ## Préparer son bivouac
 
-Dans un refuge gardé, choisir **Acheter du matériel** puis **Bivouac**. Le rayon propose des tentes, des tarps, des duvets, des matelas, des réchauds, du gaz, des allumettes, un briquet et des lanternes. On peut acheter plusieurs cartouches ou boîtes d’allumettes.
+Dans un refuge gardé, choisir **Acheter du matériel** puis **Bivouac**. Le rayon propose des tentes, des tarps, des duvets, des matelas, des réchauds, du gaz, des allumettes, un briquet, des rations et des lanternes. On peut acheter plusieurs cartouches ou boîtes d’allumettes.
 
 La tente Trek pèse 1,9 kg et occupe 6,5 L. Avec un sac de 5 L, elle reste dans le coffre au refuge. Pour l’emporter, il faut un sac avec au moins 6,5 L de libre. Les objets du coffre ne pèsent rien pendant la marche.
 
@@ -126,6 +126,19 @@ La toile roulée apparaît d’abord au sol. Les arceaux de la tente ou les mât
 
 Le décor est local au joueur. Il suit le relief affiché et cherche de la terre ferme autour du marcheur. Si le terrain manque ou si aucun emplacement voisin ne convient, le jeu conserve le décompte et les actions du carnet sans dessiner l’abri.
 
+## Cuisiner au bivouac
+
+Après le montage, toucher **Bivouac** puis **Cuisiner** sur la ration choisie. Le sac doit contenir le repas, un réchaud, du gaz et un briquet ou des allumettes. Le coffre du refuge reste inaccessible. Ces plats sont prêts à réchauffer et ne demandent pas d’eau de la gourde.
+
+| Ration | Gouttes | Glucides | Minutes de jeu | Temps réel approximatif |
+| --- | ---: | ---: | ---: | ---: |
+| Soupe de lentilles | 25 | 30 g | 2 | 37 s |
+| Risotto aux champignons | 45 | 65 g | 4 | 1 min 14 s |
+
+Chaque cuisson utilise un allumage et 8 g de gaz avec le Compact ou 12 g avec le Trek. Si les deux sont dans le sac, le Compact a priorité. Le jeu utilise les allumettes avant le briquet et la petite cartouche avant la grande. Il peut finir une cartouche et compléter avec la suivante.
+
+Pendant la cuisson, le réchaud apparaît devant l’abri en 3D. Le marcheur reste sur place et attend la fin pour dormir ou replier. Une pause suspend le décompte. La reprise conserve le temps restant. Le marcheur mange automatiquement à la fin, les provisions sont alors décomptées et les glucides passent par la digestion. Un secours interrompt la cuisson sans consommer le repas, le gaz ou l’allumage.
+
 ## Dormir en bivouac
 
 Une fois l’abri monté, toucher **Bivouac** puis **Dormir · 2 min**. Le jeu utilise le duvet dont la température de confort est la plus basse et le matelas dont l’isolation R est la plus élevée parmi les objets du sac. Un article laissé dans le coffre ne compte jamais. On peut dormir sans duvet ou sans matelas, au prix d’une moins bonne récupération.
@@ -134,7 +147,7 @@ Le carnet donne une estimation avec les conditions présentes. Pendant les deux 
 
 Au réveil, le bilan reprend le matériel utilisé, la météo observée et le pourcentage de récupération appliqué en fin de sommeil. Ce pourcentage réduit la fatigue des jambes, des bras, du cœur et du mental qui subsiste après le repos ordinaire. Par exemple, avec 40 % de fatigue des jambes avant ce calcul et 75 % de récupération, il reste 10 % de fatigue. La digestion continue, les réserves ne se remplissent pas et les vêtements ne sèchent pas automatiquement. Le froid peut persister.
 
-Le sommeil clôture la sortie et applique les progrès sur place. L’abri reste installé jusqu’au repli. La mention **Transport uniquement** concerne notamment les réchauds et les lanternes. Le jeu ne simule ni cuisine ni feu de camp en Aventure. Ces règles ne permettent pas de choisir un emplacement ou un couchage réel.
+Le sommeil clôture la sortie et applique les progrès sur place. L’abri reste installé jusqu’au repli. Les lanternes portent encore la mention **Transport uniquement**. Le jeu ne simule pas de feu de camp en Aventure. Ces règles ne permettent pas de choisir un emplacement ou un couchage réel.
 
 ## Gérer ses kits
 

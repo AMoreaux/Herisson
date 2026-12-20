@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod camp;
 pub use camp::CampView;
 mod catalog;
+mod cooking;
 pub(super) mod night;
 mod route;
 pub use route::RouteGear;
@@ -62,6 +63,13 @@ struct Holding {
     water_ml: u32,
     // Integer seconds at the eco setting. The profile determines the drain per mode.
     charge: u32,
+    // Grams of fuel or ignitions already used on the opened unit.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    spent: u32,
+}
+
+fn is_zero(v: &u32) -> bool {
+    *v == 0
 }
 
 type Layout = BTreeMap<String, (Slot, u32)>;
@@ -176,7 +184,7 @@ impl Pack {
     }
 
     pub fn busy_s(&self) -> u32 {
-        self.busy
+        self.busy.max(self.cooking_s())
     }
 
     pub fn mass_g(&self) -> u32 {
@@ -189,7 +197,7 @@ impl Pack {
             ..Load::default()
         };
         for (p, h) in self.carried() {
-            load.grams += p.g * h.carried + h.water_ml;
+            load.grams += h.packed_g(p) + h.water_ml;
             load.water += h.water_ml;
             match h.slot {
                 Slot::Worn if p.kind == "bag" => load.carrier = p.carrier(),
@@ -203,7 +211,6 @@ impl Pack {
     }
 
     fn check(&self, run: &Sortie) -> Result<()> {
-        self.check_camp()?;
         if let Some(loan) = self.loan {
             let rope = self.stock.get("corde-30").ok_or(INVALID)?;
             if matches!(loan, Loan::Lent) != (rope.carried == 0) {
@@ -217,6 +224,7 @@ impl Pack {
                 || (!p.consumable() && h.total != 1)
                 || (h.carried == 0) != (h.slot == Slot::Reserve)
                 || h.water_ml > if p.kind == "bottle" { p.capacity } else { 0 }
+                || !h.valid_spent(p)
                 || h.charge > p.charge()
                 || h.carried > 50_000
                 || !p.slots().contains(&h.slot)
@@ -224,6 +232,7 @@ impl Pack {
                 return Err(INVALID);
             }
         }
+        self.check_camp()?;
         if self.light > 3
             || (self.light > 0
                 && !self
@@ -441,7 +450,7 @@ impl Pack {
         hot_meal: bool,
         cmd: &Value,
     ) -> Result<()> {
-        if self.busy != 0 || run.rt.sleep.sleeping() || run.rt.paused {
+        if self.busy_s() != 0 || run.rt.sleep.sleeping() || run.rt.paused {
             return Err(BUSY);
         }
         let hut = shelter(refuge);
@@ -522,6 +531,7 @@ impl Pack {
                 return Ok(());
             }
             Some("battery") => next.battery(id)?,
+            Some("cook") => return self.begin_cooking(id),
             Some("eat") => return self.eat(run, id),
             Some("cup") => {
                 hut.ok_or(HUT)?;
@@ -567,7 +577,7 @@ impl Pack {
 
     /// Only the live client/verifier proximity check determines filtration.
     pub fn fill_at_source(&mut self, run: &mut Sortie, filtered: bool) -> Result<()> {
-        if self.busy != 0 || run.rt.sleep.sleeping() || run.rt.paused {
+        if self.busy_s() != 0 || run.rt.sleep.sleeping() || run.rt.paused {
             return Err(BUSY);
         }
         let seconds = if filtered {
@@ -603,6 +613,7 @@ impl Pack {
     /// Once per simulated second, including stationary play, never on pause.
     pub fn tick(&mut self, run: &mut Sortie) {
         self.tick_camp();
+        self.tick_cooking(run);
         if self.light != 0 {
             if let Some(lamp) = self.worn("lamp") {
                 let h = self.stock.get_mut(lamp.id).expect("worn lamp");

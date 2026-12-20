@@ -657,7 +657,7 @@ fn camp_stock_is_private_and_charged_only_when_carried() {
         .iter()
         .filter(|row| row["kind"] == "camp")
         .collect();
-    assert_eq!(camp.len(), 16);
+    assert_eq!(camp.len(), 18);
     for row in camp {
         assert_eq!(row["slots"], json!(["bag", "reserve"]));
         assert_eq!(row["defaultSlot"], "reserve");
@@ -1067,6 +1067,186 @@ fn camp_sleep_resumes_across_weather_changes_and_applies_one_bonus() {
     assert!(hut.rest_frame(&mut other.run, 120.));
     assert_eq!(other.run.rt.fatigue.sum(), 0.);
     assert!(hut.history()[0].get("camp").is_none());
+}
+
+#[test]
+fn cooking_needs_a_finished_shelter_and_the_carried_supplies() {
+    let cook = json!({"op":"cook","id":"ration-soupe"});
+    let kit = ["rechaud-trek", "gaz-100", "allumettes", "ration-soupe"];
+    for missing in kit {
+        let mut p = night_player("tarp-leger", &kit);
+        p.pack.clear_camp();
+        assert!(p.at(None, cook.clone()).is_err());
+        p.ok(json!({"op":"move","id":missing,"slot":"reserve"}));
+        p.pack
+            .camp_action(
+                &p.run,
+                &json!({"op":"pitch","id":"tarp-leger"}),
+                false,
+                false,
+            )
+            .unwrap();
+        for _ in 0..240 {
+            p.pack.tick(&mut p.run);
+        }
+        let before = serde_json::to_value(&p.pack).unwrap();
+        assert!(p.at(None, cook.clone()).is_err());
+        assert_eq!(before, serde_json::to_value(&p.pack).unwrap());
+        assert_eq!(p.run.rt.fuel.pending_g(), 0.);
+    }
+}
+
+#[test]
+fn cooking_resumes_and_spends_one_meal_fuel_and_ignition_only_at_completion() {
+    let mut p = night_player(
+        "tente-trek",
+        &["rechaud-trek", "gaz-100", "allumettes", "ration-soupe"],
+    );
+    let mass = p.pack.mass_g();
+    let balance = p.drops;
+    let cook = json!({"op":"cook","id":"ration-soupe","gas":0,"carbs":9999,"remaining":1});
+    assert!(p.at(None, json!({"op":"eat","id":"ration-soupe"})).is_err());
+    assert!(p
+        .at(None, json!({"op":"cook","id":"menu-montagnard"}))
+        .is_err());
+    p.at(None, cook.clone()).unwrap();
+    assert_eq!(p.pack.busy_s(), 120);
+    assert!(p.at(None, cook.clone()).is_err());
+    assert!(p
+        .pack
+        .camp_action(
+            &p.run,
+            &json!({"op":"fold","id":"tente-trek"}),
+            false,
+            false
+        )
+        .is_err());
+    assert!(crate::aventure::Journey::default()
+        .begin_camp_sleep(&p.pack, "tente-trek")
+        .is_err());
+    for _ in 0..119 {
+        p.second();
+    }
+    assert_eq!(p.run.rt.fuel.pending_g(), 0.);
+    p.resume();
+    assert_eq!(p.pack.busy_s(), 1);
+    assert_eq!(p.pack.mass_g(), mass);
+    p.second();
+    assert_eq!(p.pack.count("ration-soupe"), 0);
+    assert_eq!(p.pack.mass_g(), mass - 250 - 12);
+    assert_eq!(p.run.rt.fuel.pending_g(), 30.);
+    assert_eq!(p.drops, balance);
+    p.resume();
+    assert_eq!(p.pack.busy_s(), 0);
+    assert!(p.at(None, cook).is_err());
+    let info = p.pack.view(&p.run, None, false);
+    assert_eq!(info["kitchen"]["gasG"], 88);
+    assert_eq!(info["kitchen"]["ignitions"], 19);
+    assert_eq!(p.run.rt.fuel.pending_g(), 30.);
+}
+
+#[test]
+fn cooking_uses_the_economical_stove_and_preserves_partial_supplies() {
+    let mut p = night_player(
+        "tarp-leger",
+        &[
+            "rechaud-compact",
+            "rechaud-trek",
+            "briquet",
+            "gaz-100",
+            "gaz-100",
+            "ration-risotto",
+        ],
+    );
+    let cook = json!({"op":"cook","id":"ration-risotto"});
+    p.at(None, cook.clone()).unwrap();
+    assert_eq!(p.pack.busy_s(), 240);
+    p.wait();
+    assert_eq!(p.run.rt.fuel.pending_g(), 65.);
+    assert_eq!(p.pack.stock["briquet"].spent, 1);
+    assert_eq!(p.pack.stock["gaz-100"].spent, 8);
+    p.pack.clear_camp();
+    for _ in 0..2 {
+        p.ok(json!({"op":"move","id":"gaz-100","slot":"reserve"}));
+    }
+    p.resume();
+    let gas = p.pack.view(&p.run, None, false);
+    let row = gas["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == "gaz-100")
+        .unwrap();
+    assert_eq!(row["unitsLeft"], 0);
+    assert_eq!(row["unitsReserve"], 192);
+    p.ok(json!({"op":"move","id":"gaz-100","slot":"bag"}));
+    p.resume();
+    assert_eq!(p.pack.stock["gaz-100"].spent, 8);
+    p.pack.stock.get_mut("gaz-100").unwrap().spent = 100;
+    assert!(p.pack.attach(&mut p.run).is_err());
+}
+
+#[test]
+fn cooking_combines_cartridges_exhausts_matches_and_rejects_an_invalid_resume() {
+    let mut p = night_player(
+        "tarp-leger",
+        &["rechaud-trek", "gaz-100", "allumettes", "ration-soupe"],
+    );
+    p.pack.stock.get_mut("gaz-100").unwrap().spent = 96;
+    p.pack.stock.get_mut("allumettes").unwrap().spent = 19;
+    p.resume();
+    let cook = json!({"op":"cook","id":"ration-soupe"});
+    assert!(p.at(None, cook.clone()).is_err());
+    p.buy("gaz-230");
+    p.at(None, cook.clone()).unwrap();
+    let mut invalid = p.pack.clone();
+    invalid.stock.remove("gaz-230");
+    assert!(invalid.attach(&mut p.run).is_err());
+    let mut saved = serde_json::to_value(&p.pack).unwrap();
+    saved["camp"]["cooking"]["remaining"] = json!(121);
+    assert!(serde_json::from_value::<Pack>(saved)
+        .unwrap()
+        .attach(&mut p.run)
+        .is_err());
+    p.wait();
+    assert_eq!(p.pack.count("allumettes"), 0);
+    assert_eq!(p.pack.count("gaz-100"), 0);
+    assert_eq!(p.pack.stock["gaz-230"].spent, 8);
+    p.resume();
+    assert_eq!(p.pack.view(&p.run, None, false)["kitchen"]["gasG"], 222);
+}
+
+#[test]
+fn cooking_cannot_start_during_setup_or_survive_rescue() {
+    let mut p = night_player(
+        "tarp-leger",
+        &["rechaud-trek", "gaz-100", "briquet", "ration-risotto"],
+    );
+    p.pack.clear_camp();
+    p.pack
+        .camp_action(
+            &p.run,
+            &json!({"op":"pitch","id":"tarp-leger"}),
+            false,
+            false,
+        )
+        .unwrap();
+    let cook = json!({"op":"cook","id":"ration-risotto"});
+    assert!(p.at(None, cook.clone()).is_err());
+    for _ in 0..240 {
+        p.pack.tick(&mut p.run);
+    }
+    p.at(None, cook).unwrap();
+    p.second();
+    p.pack.clear_camp();
+    assert_eq!(p.pack.busy_s(), 0);
+    p.resume();
+    for _ in 0..240 {
+        p.pack.tick(&mut p.run);
+    }
+    assert_eq!(p.pack.count("ration-risotto"), 1);
+    assert_eq!(p.pack.stock["gaz-100"].spent, 0);
+    assert_eq!(p.run.rt.fuel.pending_g(), 0.);
 }
 
 #[test]

@@ -40,6 +40,7 @@ export function packStatus(j) {
 export function nextStep(j, gps) {
   if (j.incident) return "Imprévu · " + j.incident.title;
   if (j.camp && j.rest?.kind === "sleep") return "Sommeil · " + clock(Math.ceil(j.rest.remaining));
+  if (j.camp?.cooking) return "Cuisson · " + clock(Math.ceil(j.camp.cooking.remaining / 3.25));
   if (j.camp) return j.camp.remaining > 0
     ? "Montage · " + clock(Math.ceil(j.camp.remaining / 3.25))
     : "Bivouac · " + j.camp.name;
@@ -206,7 +207,7 @@ export function adventureDesk() {
     if (isGear && !at("[data-selected]")) gear.selected = "";
     if (isGear && state.pack.busyS) {
       for (const b of content.querySelectorAll("button[data-av]"))
-        if (["fill", "drink", "move", "eat", "light", "battery", "blanket", "load", "save", "kit-new", "kit-update", "pay"].includes(b.dataset.av))
+        if (["cook", "fold", "camp-sleep", "fill", "drink", "move", "eat", "light", "battery", "blanket", "load", "save", "kit-new", "kit-update", "pay"].includes(b.dataset.av))
           b.disabled = true;
     }
     at("[data-av=back]").setAttribute("aria-label", gear.kit ? "Retour à l’équipement" : gear.selected ? "Retour à la liste" : "Retour au carnet");
@@ -426,7 +427,7 @@ export function adventureDesk() {
         document.querySelector('[data-h="stop-walk"]').click();
         return dialog.close();
       }
-      if (av === "pitch" || av === "camp-view") {
+      if (av === "pitch" || av === "camp-view" || av === "cook") {
         command(av, { id });
         return dialog.close();
       }
@@ -580,9 +581,12 @@ export function adventureDesk() {
       if (at(".av-remain")) at(".av-remain").textContent = j.rest ? clock(j.rest.remaining) : "Terminé";
       const busy = at("[data-gear-time]");
       if (busy) busy.textContent = "En cours · " + clock(Math.ceil(j.busy / 3.25));
+      const cooking = at("[data-cook-time]");
+      if (cooking && j.camp?.cooking) cooking.textContent = clock(Math.ceil(j.camp.cooking.remaining / 3.25));
       const countdown = at("[data-camp-time]");
       if (countdown && j.camp?.remaining) countdown.textContent = clock(Math.ceil(j.camp.remaining / 3.25));
       const campChanged = page === "pack" && (state.status.camp?.id !== j.camp?.id ||
+        !!state.status.camp?.cooking !== !!j.camp?.cooking ||
         !!state.status.camp?.remaining !== !!j.camp?.remaining);
       const coldChanged = page === "pack" && (state.status.cold?.label !== j.cold?.label ||
         !!state.status.cold?.blanket !== !!j.cold?.blanket);
