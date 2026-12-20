@@ -8,6 +8,20 @@ const UNKNOWN: &str = "Repère non identifié.";
 const BUSY: &str = "Termine d’abord l’action en cours.";
 
 impl Adventure {
+    fn camp_ground<'a>(
+        &'a self,
+        origin: [f64; 2],
+        areas: Option<&'a pyren3d_terrain::OsmAreas>,
+        height: &'a dyn Fn([f64; 2]) -> Option<f64>,
+        paths: Option<&pyren3d_terrain::trail_mode::snap::SnapIndex>,
+        incomplete: &std::cell::Cell<bool>,
+    ) -> Option<aventure::pack::CampGround<'a>> {
+        let land = aventure::pack::CampGround::new(origin, &self.atlas, areas?, height, paths?);
+        // Even a neighbouring tile used only for a gradient or cliff
+        // probe can change the set of obstacles. Wait for its DEM.
+        (!incomplete.get()).then_some(land)
+    }
+
     pub(in crate::app) fn nearby_door(&self, p: [f64; 2]) -> Option<&Site> {
         self.book
             .shelter_at(&self.atlas, p)
@@ -377,19 +391,14 @@ impl App {
             }
             sample
         };
-        let camp_ground = || {
-            let trails = &self.trail_state;
-            if !self.refuge_state.loaded || !trails.loaded {
-                return None;
-            }
-            let areas = trails.areas.as_deref()?;
-            let paths = trails.camp_paths.get_or_init(|| {
-                aventure::pack::CampGround::path_index(&self.layout.projection, &trails.trails)
-            });
-            let land = aventure::pack::CampGround::new(p, &a.atlas, areas, &height, paths);
-            // Even a neighbouring tile used only for a gradient or cliff
-            // probe can change the set of obstacles. Wait for its DEM.
-            (!incomplete.get()).then_some(land)
+        let trails = &self.trail_state;
+        let areas = trails.areas.as_deref().filter(|_| self.refuge_state.loaded);
+        let paths = || {
+            trails.loaded.then(|| {
+                trails.camp_paths.get_or_init(|| {
+                    aventure::pack::CampGround::path_index(&self.layout.projection, &trails.trails)
+                })
+            })
         };
         let here = shelter.filter(|s| s.guarded());
         let guarded = here.map(|s| s.id.clone());
@@ -496,7 +505,7 @@ impl App {
                 }
                 info["waterOrGlacier"] = json!(water_or_glacier);
                 if v["view"] == "pack" && a.pack.can_survey_camp() && !water_or_glacier && !at_hut {
-                    if let Some(land) = camp_ground() {
+                    if let Some(land) = a.camp_ground(p, areas, &height, paths(), &incomplete) {
                         info["campSites"] = a.pack.camp_sites(&a.physio.run, &land);
                     }
                 }
@@ -605,7 +614,13 @@ impl App {
             "decide" => {
                 journey.decide(&mut run, &mut pack, v["choice"].as_str().ok_or(INVALID)?)?
             }
-            "pitch" => pack.camp_action(&run, v, at_hut, camp_ground().as_ref())?,
+            "pitch" => pack.camp_action(
+                &run,
+                v,
+                at_hut,
+                a.camp_ground(p, areas, &height, paths(), &incomplete)
+                    .as_ref(),
+            )?,
             "fold" => pack.camp_action(&run, v, at_hut, None)?,
             "blanket" => journey.use_blanket(&mut run, &mut pack)?,
             "camp-sleep" => journey.begin_camp_sleep(&pack, id)?,
