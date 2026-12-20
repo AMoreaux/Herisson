@@ -1,3 +1,4 @@
+import { outdoorLevel } from "./story-acoustics.js";
 import { storyMix } from "./parentheses.js";
 import { landscapeAmbience, storyFade } from "./landscape-audio.js";
 import { waterAmbience } from "./water-audio.js";
@@ -248,7 +249,7 @@ function ambience() {
     const film = habitat?.story;
     const enabled = running && !(film && storyMix.muted);
     const nature = film ? storyMix.nature : 1;
-    const outside = inside ? 0 : nature * storyFade(habitat) * (1 - (habitat?.tunnel ?? 0)) ** 2;
+    const outside = inside ? 0 : nature * storyFade(habitat) * outdoorLevel(habitat);
     water(flow, enabled ? waterVolume() * outside : 0);
     const ambient = inside ? { ...habitat, indoor: true, firePan: -0.15 } : habitat;
     landscape(ambient, enabled ? landscapeVolume() : 0, storyMix.music, nature);

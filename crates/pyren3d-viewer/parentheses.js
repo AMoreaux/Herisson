@@ -1,3 +1,4 @@
+import { dreamOverlay } from "./dream.js";
 // The viewer owns the clock. The controls only read it or request a change.
 export const stories = [
   { minutes: 12, id: "aube", title: "Avant que le monde ne s’éveille", from: "Refuge de Vénasque · 4 h 30", to: "Port de Vénasque · 7 h 37" },
@@ -7,6 +8,7 @@ export const stories = [
   { minutes: 4, id: "orage", title: "Le lac des éclairs", from: "Boums de Vénasque · Le ciel gronde", to: "Refuge de Vénasque · La pluie s’est tue" },
   { minutes: 5, id: "etoiles", title: "La nuit en une poignée d’étoiles", from: "Port de Vénasque · Le jour s’efface", to: "La première lumière" },
   { minutes: 10, id: "traversee", title: "De l’autre côté du monde", from: "Sept paysages · Six passages sous la montagne", to: "Un feu sous les Perséides" },
+  { minutes: 5, id: "songe", title: "Là où dorment les étoiles", from: "Villamuerta · Une étoile tombe derrière la crête", to: "La braise veille encore" },
 ];
 
 // Project an uneven rock opening over the live landscape. Its radius
@@ -79,11 +81,15 @@ export function parenthese(story) {
     </div>`;
   document.body.append(film);
   const el = selector => film.querySelector(selector);
+  const dream = story.id === "songe" ? dreamOverlay(film) : null;
   const tunnel = story.id === "traversee" ? passage(film) : null;
   const start = el("[data-start]"), toggle = el("[data-toggle]"), slider = el("input");
-  const send = (value, seconds) => JSON.parse(window.pyren3dCourse(JSON.stringify({
-    action: "hud-control", name: "parenthese", story: story.id, value, seconds,
-  })));
+  const send = (value, seconds) => {
+    dream?.move(value, seconds);
+    return JSON.parse(window.pyren3dCourse(JSON.stringify({
+      action: "hud-control", name: "parenthese", story: story.id, value, seconds,
+    })));
+  };
   const movie = el("[data-film]");
   let cinema;
   movie.onclick = async () => {
@@ -187,6 +193,7 @@ export function parenthese(story) {
   function destroy() {
     clearInterval(timer);
     clearTimeout(hide);
+    dream?.stop();
     cinema?.close();
     signal.abort();
     const switching = stories.some(s => location.hash === `#vallee/${s.id}`);
@@ -221,6 +228,7 @@ export function parenthese(story) {
     done = state.time >= state.duration;
     paused = state.paused;
     tunnel?.(state.tunnel);
+    dream?.sync(state);
     film.classList.toggle("ph-ended", done);
     film.classList.toggle("ph-paused", paused);
     film.style.setProperty("--black", String(Math.max(0, (state.time - state.duration+6)/6)));

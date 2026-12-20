@@ -182,6 +182,81 @@ impl Mesh<'_> {
     }
 }
 
+// The same person at rest on either side of the dream. Use the camp mesh
+// so the fire illuminates the face, clothing and sleeping bag together.
+pub fn dreamer(parts: &mut Vec<Part>, base: Vec3, seconds: f64) {
+    use crate::parenthese::{
+        dream::{RETURN, RISE},
+        ease,
+    };
+    if (RISE..RETURN).contains(&seconds) {
+        return;
+    }
+    let mut m = Mesh(parts);
+    let skin = 0xca8660;
+    let hair = 0x251e26;
+    let coat = 0xbb4933;
+    let pants = 0x263244;
+    let breath = 0.012 * (seconds as f32 * 1.52).sin();
+    if seconds >= RETURN {
+        let p = base + v(0., 0.19, 0.);
+        m.ball(p, v(0.39, 0.16, 1.04), 0x293950, 0.);
+        m.ball(
+            p + v(0., 0.04 + breath, -0.13),
+            v(0.36, 0.22, 0.88),
+            0x326974,
+            0.,
+        );
+        for j in 0..5 {
+            let z = j as f32 * 0.25 - 0.64;
+            m.ball(
+                p + v(0., 0.068 + breath, z),
+                v(0.32 - 0.13 * z * z, 0.215, 0.25),
+                0x36797e,
+                0.,
+            );
+        }
+        let head = p + v(-0.02, 0.16 + breath, 0.75);
+        m.ball(head, v(0.22, 0.2, 0.24), coat, 0.);
+        m.ball(head + v(-0.11, 0.05, 0.), v(0.13, 0.14, 0.16), skin, 0.);
+        m.ball(head + v(-0.065, 0.07, 0.09), v(0.17, 0.16, 0.135), hair, 0.);
+        return;
+    }
+    let rise = ease(seconds, RISE - 2.8, RISE) as f32;
+    let hips = base + Vec3::Y * (0.2 + 0.69 * rise);
+    let shoulders = hips + v(-0.1 * (1. - rise), 0.46 + breath, 0.);
+    let head = shoulders + v(-0.025, 0.23, 0.);
+    m.rod(hips, shoulders, 0.19, coat);
+    m.ball(hips, v(0.17, 0.15, 0.185), pants, 0.);
+    m.ball(head, v(0.13, 0.16, 0.12), skin, 0.);
+    m.ball(head + v(0.04, 0.065, 0.), v(0.14, 0.13, 0.135), hair, 0.);
+    for sign in [-1., 1.] {
+        let hip = hips + v(0., 0., sign * 0.105);
+        let knee = hip + v(-0.37, 0.27, sign * 0.06).lerp(v(-0.04, -0.41, 0.), rise);
+        let foot = base + v(-0.59 * (1. - rise), 0.09, sign * 0.16);
+        let shoulder = shoulders + v(0., 0., sign * 0.19);
+        let elbow = shoulder + v(-0.19 * (1. - rise), -0.25, sign * 0.025);
+        let hand = knee.lerp(hips + v(0., -0.13, sign * 0.21), rise) + v(-0.08, 0.04, 0.);
+        m.rod(hip, knee, 0.1, pants);
+        m.rod(knee, foot, 0.078, pants);
+        m.ball(foot, v(0.15, 0.09, 0.079), hair, 0.);
+        m.rod(shoulder, elbow, 0.082, coat);
+        m.rod(elbow, hand, 0.068, coat);
+        m.ball(hand, v(0.071, 0.063, 0.058), skin, 0.);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn dreamer_yields_to_the_walking_rig() {
+    for s in [0., 41., 43., 94., 275.] {
+        let mut parts = vec![];
+        dreamer(&mut parts, Vec3::ZERO, s);
+        assert_eq!(parts.is_empty(), (43.0..218.0).contains(&s));
+        assert!(parts.iter().all(|p| p.origin.iter().all(|n| n.is_finite())));
+    }
+}
+
 /// Return the position and intensity of the local light and sound source.
 pub fn draw(
     sites: &[Vec2],

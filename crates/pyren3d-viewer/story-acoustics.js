@@ -1,3 +1,4 @@
+import { dreamLight } from "./dream.js";
 import { scorePlayer } from "./story-score.js";
 
 const clamp = x => Math.max(0, Math.min(1, x));
@@ -20,6 +21,11 @@ export function reflections(ctx) {
   return buffer;
 }
 
+export function outdoorLevel(scene) {
+  if (scene?.story === "songe") return 1-dreamLight(scene.storySeconds).immersion;
+  return (1-(scene?.tunnel ?? 0))**2;
+}
+
 export function perspective(scene) {
   const depth = scene.tunnel ?? 0;
   const distance = scene.walkerDistance ?? 0;
@@ -29,7 +35,7 @@ export function perspective(scene) {
     detail: 1 - .84 * high,
     foot: close ** 1.55 * (1 - depth) + .72 * depth,
     air: .48 + .45 * high,
-    outside: (1 - depth) ** 2,
+    outside: outdoorLevel(scene),
     depth,
   };
 }
@@ -132,12 +138,13 @@ export function storyStage(ctx, output, noise, impulse, story) {
     },
     update(scene, mix, view, musicLevel, nature, t = ctx.currentTime) {
       const { depth } = view;
+      const water = story === "songe" ? (1-view.outside) * (1-dreamLight(scene.storySeconds).sky) : 0;
       if (scene.thunder) duckUntil = t + 3;
       near.gain.setTargetAtTime(nature, t, .035);
       outside.gain.setTargetAtTime(view.outside * nature, t, .09);
-      stone.frequency.setTargetAtTime(16500 * (1 - depth) ** 2 + 480, t, .09);
-      cave.gain.setTargetAtTime(depth * .8, t, .18);
-      wet.gain.setTargetAtTime(.45 + 2.6 * depth, t, .16);
+      stone.frequency.setTargetAtTime(16500 * view.outside + 480, t, .09);
+      cave.gain.setTargetAtTime(depth * .8 + water * .52, t, .18);
+      wet.gain.setTargetAtTime(.45 + 2.6 * depth + water, t, .16);
       music.gain.setTargetAtTime(musicLevel * (1 - .87 * depth) * (t < duckUntil ? .23 : 1), t, .1);
       play(scene, t);
       const n = Math.floor(scene.storySeconds * 2.32 + .22 * Math.sin(scene.storySeconds * 1.1));
@@ -145,13 +152,16 @@ export function storyStage(ctx, output, noise, impulse, story) {
         step(ctx, noise.buffer, near, scene, view, n, t);
       stride = n;
       if (t >= nextDrop) {
-        const water = Math.max(mix.rain, mix.lake);
-        if (depth > .28) {
+        const rain = Math.max(mix.rain, mix.lake);
+        if (water > .15) {
+          drop(ctx, near, .038 * water, true, t);
+          nextDrop = t + .12 + Math.random()**2*.7;
+        } else if (depth > .28) {
           drop(ctx, near, .062 * depth, true, t);
           nextDrop = t + .53 + 1.07 * Math.random();
-        } else if (water > .08) {
-          drop(ctx, outside, .015 * water * view.detail, false, t);
-          nextDrop = t + (.065 + Math.random() ** 2 * .64) / water;
+        } else if (rain > .08) {
+          drop(ctx, outside, .015 * rain * view.detail, false, t);
+          nextDrop = t + (.065 + Math.random() ** 2 * .64) / rain;
         }
       }
     },
