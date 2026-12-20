@@ -1,3 +1,4 @@
+import { refugeRoom } from "./adventure-room.js";
 import { drop } from "./adventure-ui.js";
 import { esc } from "./course.js";
 import {
@@ -44,6 +45,10 @@ export function nextStep(j, gps) {
   if (j.camp) return j.camp.remaining > 0
     ? "Montage · " + clock(Math.ceil(j.camp.remaining / 3.25))
     : "Bivouac · " + j.camp.name;
+  if (j.door && !j.busy && !j.rest) {
+    if (j.door.ready) return "Entrer au refuge";
+    if (gps == null) return "Vers la porte · " + metres(j.door.distance);
+  }
   if (j.waiting) return "Cordée en attente";
   if (j.effect) return j.effect.title + " · " + clock(j.effect.remaining / 3.25);
   if (j.rest?.kind === "recovery" && j.rescueCause)
@@ -332,6 +337,8 @@ export function adventureDesk() {
     const { av, id = "", slot, name, mode } = el.dataset;
     notice("");
     try {
+      if (av === "resume") return document.getElementById("rh-pause").click();
+      if (av === "exit") return command("exit");
       if (av === "close") return dialog.close();
       if (av === "back") return gear.kit || gear.selected ? toList() : load("book", "");
       if (el.dataset.section) return load(av, id, false, el.dataset.section);
@@ -373,6 +380,12 @@ export function adventureDesk() {
       if (av === "suggest") {
         if (live.journal.incident) return load("incident", "");
         if (live.journal.camp) return load("pack", "");
+        const door = live.journal.door;
+        if (door && !live.journal.busy && !live.journal.rest) {
+          command(door.ready ? "enter" : "gps", { id: door.id });
+          if (live.paused) document.getElementById("rh-pause").click();
+          return;
+        }
         if (live.journal.effect || live.journal.waiting) return load("book", "");
         if (live.journal.rest?.kind === "recovery") return load("report", "");
         if (live.journal.rest || live.journal.busy) return load("book", "");
@@ -412,7 +425,7 @@ export function adventureDesk() {
           '<button class="av-primary" data-av="gps" data-id="' +
           esc(id) +
           '">' +
-          (route.access?.reason ? "Approcher au GPS" : "Lancer le GPS") +
+          (live.journal.room ? "Sortir et lancer le GPS" : route.access?.reason ? "Approcher au GPS" : "Lancer le GPS") +
           "</button></div>";
         content.prepend(card);
         content.scrollTop = 0;
@@ -506,6 +519,7 @@ export function adventureDesk() {
       notice(error.message);
     }
   }
+  const room = refugeRoom(action, party);
   dialog.addEventListener("click", action);
   controls.addEventListener("click", action);
   optics.addEventListener("click", action);
@@ -548,6 +562,7 @@ export function adventureDesk() {
   return (s) => {
     const changeSession = !!live?.journal !== !!s?.journal;
     live = s;
+    room(s);
     if (changeSession && group) group.then((m) => m?.updateParty(s));
     if (!s?.journal || !s.adventure) {
       marker.hidden = optics.hidden = true;

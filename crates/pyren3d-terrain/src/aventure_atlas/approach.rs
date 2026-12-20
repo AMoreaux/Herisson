@@ -7,7 +7,7 @@ use crate::{
     LocalProjection, Trail,
 };
 
-pub struct FirstApproach(SnapIndex);
+pub struct FirstApproach(SnapIndex, Point);
 
 impl FirstApproach {
     pub fn new(projection: &LocalProjection, trails: &[Trail], hut: Point) -> Self {
@@ -48,14 +48,15 @@ impl FirstApproach {
             }
             lines.push(line);
         }
-        Self(SnapIndex::new(&lines))
+        Self(SnapIndex::new(&lines), hut)
     }
 
     /// Weather still affects traction, speed, fatigue and cold. Only the
     /// equipment refusal is waived, never permanent snow or glacier checks.
     pub fn allows(&self, point: Point, impact: &Impact) -> bool {
         matches!(impact.label, Label::NeigeFraiche | Label::Verglas)
-            && self.0.nearest(point, 3.).is_some()
+            // Include the forecourt where wall avoidance takes the walker off trail.
+            && (self.0.nearest(point, 3.).is_some() || super::distance(point, self.1) <= 20.)
     }
 }
 
@@ -100,6 +101,7 @@ mod tests {
         ))
         .unwrap();
         let approach = FirstApproach::new(&proj, &trails, goal);
+        let goal = super::super::doorstep(&hut.id, goal).unwrap();
 
         // Route independently over the full network. Exercise a blocking
         // cross-slope at every metre, including bends and both access legs.

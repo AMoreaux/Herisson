@@ -244,7 +244,7 @@ fn simulate(w: &World, b: Batch) -> Result<Value, String> {
         json!({"protocol":PROTOCOL,"saved":saved,"inventory":s.pack,"positions":positions,"proofs":proofs,"duration":duration,
         "deferredMs":deferred_ms,"display":{"consumed":consumed,"position":s.at,"seconds":run.clock_s,"distance":run.rt.session.distance_m,
             "team":b.team,"drops":s.journey.drops,"rest":s.journey.rest_info(),
-            "at":s.book.shelter,"incident":s.journey.incident(),
+            "at":s.book.shelter_access(&w.atlas,s.at).map(|site|&site.id),"incident":s.journey.incident(),
             "equipment":{"harness":s.pack.harness_on(),
                 "rope":u8::from(s.pack.has_rope())},"live":run.wx_now().is_some()}}),
     )
@@ -313,7 +313,7 @@ impl State {
         let op = a["op"].as_str().ok_or("Action invalide.")?;
         let hut = self
             .book
-            .shelter_at(&w.atlas, self.at)
+            .shelter_access(&w.atlas, self.at)
             .filter(|h| h.guarded());
         let hot = hut
             .and_then(|s| s.hut.as_ref())
@@ -324,6 +324,9 @@ impl State {
             return Err("Action en cours.".into());
         }
         match op {
+            "enter" | "exit" if !self.pack.camped() => {
+                self.book.cross_door(&w.atlas, self.at, op == "enter")?
+            }
             "pin" => {
                 let id = a["id"].as_str().ok_or("Objectif manquant.")?;
                 if !matches!(id, "" | "isard" | "dplus1500") && w.atlas.get(id).is_none() {
@@ -388,3 +391,53 @@ fn main() -> Result<(), String> {
 
 #[cfg(test)]
 mod camp_tests;
+
+#[test]
+#[ignore = "requires generated data/tiles/maladeta"]
+fn refuge_replay_requires_entry_preserves_position_and_locks_services_on_exit() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/tiles/maladeta");
+    let world = World::load(&dir).unwrap();
+    let hut = world
+        .atlas
+        .get(pyren3d_terrain::aventure_atlas::FIRST_HUT)
+        .unwrap();
+    let at = hut.door().unwrap();
+    let mut run = aventure::start(
+        [at[0], at[1], world.z(at).unwrap()],
+        1_798_675_200.,
+        SimWeather::None,
+    );
+    let mut state = State {
+        simulation: Some(world.simulation.clone()),
+        trip: "refuge".into(),
+        at,
+        book: Book::default(),
+        journey: Journey::default(),
+        pack: Pack::default(),
+        snapshot: aventure::save(&run, &Default::default()),
+        roster: String::new(),
+        changed_at: 0,
+        departure: 0,
+        slope: Default::default(),
+    };
+    state
+        .book
+        .walk(&world.atlas, at, 0, |p| world.height(p), |_| true);
+    let nap = json!({"op":"nap"});
+    assert!(state.action(&world, &mut run, &nap).is_err());
+    state
+        .action(&world, &mut run, &json!({"op":"enter"}))
+        .unwrap();
+    let mut state: State = serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
+    state
+        .walk(&world, &mut run, [at[0] + 5., at[1]], 65, false)
+        .unwrap();
+    assert_eq!(state.at, at);
+    assert_eq!(run.rt.session.distance_m, 0.);
+    state.action(&world, &mut run, &nap).unwrap();
+    let exit = json!({"op":"exit"});
+    assert!(state.action(&world, &mut run, &exit).is_err());
+    assert!(state.journey.rest_frame(&mut run, 30.));
+    state.action(&world, &mut run, &exit).unwrap();
+    assert!(state.action(&world, &mut run, &nap).is_err());
+}

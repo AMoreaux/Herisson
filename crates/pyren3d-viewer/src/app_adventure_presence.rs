@@ -122,6 +122,9 @@ impl App {
                     &a.pack,
                 );
                 let mut sample = json!({"id":x.id,"name":x.name,"x":p[0],"y":p[1],"heading":self.trail.free.heading,"look":look.public_look()});
+                if let Some(hut) = a.book.shelter_access(&a.atlas, p).filter(|s| s.guarded()) {
+                    sample["room"] = json!(hut.id);
+                }
                 if v["profile"] == true {
                     let count = a
                         .atlas
@@ -150,7 +153,9 @@ impl App {
                         .map(|s| json!({"id":s.id,"name":s.name}))
                         .collect::<Vec<_>>()
                 };
-                Ok(json!({"huts":sites(true),"sites":sites(false),"here":a.book.shelter}))
+                Ok(
+                    json!({"huts":sites(true),"sites":sites(false),"here":a.book.shelter_access(&a.atlas,p).map(|s| &s.id)}),
+                )
             }
             Some("site") => {
                 let id = v["id"].as_str().unwrap_or("");

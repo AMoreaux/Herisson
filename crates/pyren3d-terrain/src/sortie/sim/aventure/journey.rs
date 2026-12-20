@@ -7,6 +7,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
+// Indoor air for clothing drying. The outdoor forecast still drives trip planning.
+const HUT_AIR: crate::physio::thermique::ThermalWeather =
+    crate::physio::thermique::ThermalWeather {
+        t_c: 18.,
+        rh_pct: 55.,
+        wind_mps: 0.,
+        precip_mm_h: 0.,
+    };
+
 mod cold;
 mod conditions;
 mod discoveries;
@@ -138,6 +147,19 @@ impl Journey {
     /// serves both steering methods, including a partial final GPS metre.
     pub fn step(&mut self, run: &mut Sortie, input: ManualInput) -> StepOut {
         self.step_with_tracking(run, input, false, false)
+    }
+
+    pub fn step_at_site(
+        &mut self,
+        run: &mut Sortie,
+        input: ManualInput,
+        following: bool,
+        shelter: Option<&crate::aventure_atlas::Site>,
+    ) -> StepOut {
+        run.rt.thermal_loads.shelter_weather = shelter.filter(|s| s.guarded()).map(|_| HUT_AIR);
+        let result = self.step_with_tracking(run, input, following, shelter.is_some());
+        run.rt.thermal_loads.shelter_weather = None;
+        result
     }
 
     /// During verified play the viewer predicts movement, but only the

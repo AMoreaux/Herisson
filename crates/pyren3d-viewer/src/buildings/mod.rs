@@ -41,6 +41,7 @@ pub struct Model {
     /// Camera offset per metre of horizontal distance from the refuge.
     pub view: Vec3,
     pub span: f32,
+    pub doorstep: Option<Vec2>,
     pub wings: Vec<Wing>,
 }
 
@@ -53,6 +54,7 @@ impl Model {
             top: 0.,
             view: vec3(east, 0.42, north),
             span,
+            doorstep: None,
             wings: Vec::new(),
         }
     }
@@ -419,6 +421,7 @@ impl Wing {
         };
         raised.panel(m, side, at, 0.29, [0.95, 1.98], finish);
         let p = side * vec3(self.x, 0., self.z) + side.abs().zyx() * at;
+        m.doorstep = Some((self.center + self.rotate(p + side * 1.3)).xz());
         self.steps(m, side, p + Vec3::Y * 0.24);
     }
 

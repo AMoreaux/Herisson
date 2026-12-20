@@ -261,6 +261,11 @@ impl App {
             }
             let alarm = std::mem::take(&mut a.alarm);
             let may_see = playing
+                && !self
+                    .trail
+                    .adventure
+                    .as_ref()
+                    .is_some_and(|a| a.book.indoors)
                 && in_frame
                 && draw
                 && (walker || trail || self.mode == CameraMode::Flight)

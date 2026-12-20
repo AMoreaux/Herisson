@@ -151,7 +151,8 @@ impl App {
             || !self.bounds.contains(s.runner.x, s.runner.y)
             || s.pending_m < 0.
             || s.journey.as_ref().is_some_and(|j| !j.rest_matches(&s.pack))
-            || (s.pack.camped() && s.gps.is_some())
+            || (s.pack.camped() && s.book.indoors)
+            || ((s.pack.camped() || s.book.indoors) && s.gps.is_some())
             || s.gps.is_some() != s.runner.target.is_some()
             || s.gps.as_ref().is_some_and(|(path, _)| {
                 path.len() < 2
@@ -441,6 +442,13 @@ impl App {
             places,
             |[x, y]| pyren3d_terrain::ground_height(&layout, &self.heights, x, y).map(f64::from),
         );
+        if a.book.indoors
+            && a.book
+                .shelter_access(&a.atlas, [self.trail.free.x, self.trail.free.y])
+                .is_none()
+        {
+            a.book.indoors = false;
+        }
         a.revision += 1;
     }
 
@@ -513,18 +521,6 @@ impl App {
         };
         for idx in places {
             let site = &a.atlas.sites[idx];
-            // Complete a guided approach on entry. A route that only
-            // passes by the refuge keeps its original destination.
-            if site.guarded()
-                && self
-                    .trail
-                    .free
-                    .target
-                    .is_some_and(|dest| distance(dest, site.xy) <= 2.)
-            {
-                self.trail.free.target = None;
-                self.trail.free.speed = 0.;
-            }
             let prize = a.journey.visit(
                 run,
                 &site.id,
@@ -660,7 +656,12 @@ impl App {
             return;
         }
         run.real_played_s += dt;
-        if a.party.paused() || a.pack.busy_s() > 0 || a.pack.camped() || a.journey.stopped(run) {
+        if a.book.indoors
+            || a.party.paused()
+            || a.pack.busy_s() > 0
+            || a.pack.camped()
+            || a.journey.stopped(run)
+        {
             keys = RunKeys::default();
         }
         let frame = aventure::frame(&mut a.acc, dt);
@@ -688,7 +689,7 @@ impl App {
                 }
                 let milestones = a.journey.milestones();
                 p.readings.record(&p.run);
-                let out = a.journey.step_with_tracking(
+                let out = a.journey.step_at_site(
                     &mut p.run,
                     ManualInput {
                         pos: [x, y, h],
@@ -699,7 +700,7 @@ impl App {
                         boost: std::mem::take(&mut p.boost),
                     },
                     a.orders.is_some(),
-                    a.book.shelter_at(&a.atlas, [x, y]).is_some(),
+                    a.book.shelter_access(&a.atlas, [x, y]),
                 );
                 let before = a.pack.light();
                 let serving = a.pack.cooking_s() == 1;
@@ -775,7 +776,11 @@ impl App {
             .filter(|s| s.guarded())
             .ok_or("Refuge indisponible. Attends le chargement du massif.")?;
         let destination = hut.id.clone();
-        let [x, y] = self.refuge_state.walls.outside(hut.xy.into()).to_array();
+        let [x, y] = self
+            .refuge_state
+            .walls
+            .outside(hut.target(hut.xy).into())
+            .to_array();
         let pos = [x, y, self.trail_ground(x, y)];
         let a = self.trail.adventure.as_mut().ok_or(INVALID)?;
         let mut run = a.physio.run.clone();
@@ -802,6 +807,7 @@ impl App {
             distance,
             ascent,
         );
+        book.cross_door(&a.atlas, [x, y], true)?;
         // Keep the entire old outing until the transfer has been written.
         let old = (
             std::mem::replace(&mut a.physio, Physio::from_run(0, run)),
