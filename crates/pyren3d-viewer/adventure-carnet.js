@@ -1216,7 +1216,7 @@ export function renderBook(view, s, filter = "", command) {
     case "rescue":
       return (
         "<h3>Appeler les secours du jeu ?</h3>" +
-        row("Retour", j.destination?.name || (s.avatar.approach ? "Sentier de La Rencluse" : "La Besurta")) +
+        row("Retour", j.destination.name) +
         row("Gains de cette sortie", drops(j.earned)) +
         row("Coût du secours", drops(j.rescueCost)) +
         note(

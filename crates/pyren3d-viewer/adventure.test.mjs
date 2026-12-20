@@ -27,6 +27,17 @@ test("a first approach yields to a running GPS, a decision, then a hut", () => {
   assert.match(nextStep({ busy: 65 }, null), /00:20/);
 });
 
+test("la confirmation de secours indique le refuge prévu quel que soit le départ", () => {
+  for (const approach of [true, false]) {
+    for (const name of ["La Rencluse", "Refuge de Vénasque"]) {
+      const journey = { destination: { name }, earned: 0, rescueCost: 0 };
+      const html = renderBook("rescue", { avatar: { approach }, journey });
+      assert.ok(html.includes(name));
+      assert.doesNotMatch(html, /La Besurta|Sentier de La Rencluse/);
+    }
+  }
+});
+
 test("lamp warning survives automatic shutdown until the battery is replaced", () => {
   assert.equal(lampStatus({ lamp: 0 }), "");
   assert.equal(lampStatus({ lamp: 0, lampPct: 90 }), "");
