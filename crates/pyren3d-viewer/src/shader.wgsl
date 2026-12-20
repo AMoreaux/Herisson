@@ -51,7 +51,7 @@ struct Frame {
     station_shadows: array<vec4<f32>,6>,
     // Mean cloud top, extinction (1/m), integrated horizontal drift (m).
     valley: vec4<f32>,
-    // Integrated wind displacement (m), shadow contrast, landscape mode.
+    // Integrated wind displacement (m), shadow contrast, view (0 off, 1 landscape, 2 walking, 3 seated).
     cloud_sheet: vec4<f32>,
     sky_rotation: mat4x4<f32>,
     moon: vec4<f32>,
@@ -250,6 +250,40 @@ fn fog_amount(world: vec3<f32>) -> f32 {
     return clamp(1.0 - exp(-distance(world, frame.camera_pos.xyz) * sigma), 0.0, 0.92);
 }
 
+// A soft projection on the mist, centred on the shadow of the eye.
+// Its apparent size contracts with distance while the glory stays angular.
+fn brocken(mist: vec3<f32>, dir: vec3<f32>, height: f32, light: f32) -> vec3<f32> {
+    let sun = frame.sun_dir.xyz;
+    if height < -80.0 {
+        return mist;
+    }
+    let clear = (1.-smoothstep(0.28,0.87,frame.atmosphere.x))*(1.-clamp(frame.weather.y,0.,1.));
+    let beam = light*clear*smoothstep(0.015,0.12,sun.y)*smoothstep(-80.,30.,height);
+    if beam <= 0. || sun.y >= 0.98 { return mist; }
+    let axis = -sun;
+    let right = normalize(cross(vec3<f32>(0.,1.,0.),axis));
+    let up = cross(axis,right);
+    let xy = vec2<f32>(dot(dir,right),dot(dir,up))/dot(axis,dir);
+    let radius = length(xy);
+    let range = max(height,0.)/sun.y;
+    let scale = mix(0.123,0.032,smoothstep(0.,1350.,range));
+    let p = vec2<f32>(abs(xy.x),-xy.y)/scale;
+    let seated = frame.cloud_sheet.w > 2.5;
+    let head = length(p*vec2<f32>(1.16,1.))-0.106;
+    let torso = length((p-vec2<f32>(0.,0.35))*vec2<f32>(1.,0.46))-0.146;
+    let arm = length(p-vec2<f32>(0.14+0.12*p.y,clamp(p.y,0.18,0.57)))-0.055;
+    let leg = length(p-vec2<f32>(0.10,clamp(p.y,0.58,1.06)))-0.075;
+    let body = min(min(head,torso),min(arm,select(leg,1.,seated)));
+    let blur = 0.046+0.075*smoothstep(30.,800.,range);
+    let shadow = (1.-smoothstep(-blur,blur,body))*(1.-smoothstep(350.,1850.,range));
+    let ring = (radius-0.078)/0.044;
+    let outer = (radius-0.142)/0.037;
+    let halo = bow_spectrum(ring+0.5)*(1.-smoothstep(0.22,0.86,abs(ring)))
+        + 0.36*bow_spectrum(outer+0.5)*(1.-smoothstep(0.18,0.86,abs(outer)));
+    let glow = 0.12*(1.-smoothstep(0.,0.14,radius));
+    return (mist+beam*(0.26*halo+glow))*(1.-0.68*beam*shadow);
+}
+
 // Intersect the actual sight line with a soft inversion layer. Integrating
 // the sloping top analytically keeps even a thin rim smooth at low angles.
 fn valley_cloud(world: vec3<f32>) -> vec4<f32> {
@@ -304,6 +338,18 @@ fn valley_cloud(world: vec3<f32>) -> vec4<f32> {
 
 fn through_valley(color: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     let mist = valley_cloud(world);
+    // Stars also sample valley_cloud in the vertex stage. Keep the shadow
+    // map lookup here, in the fragment-only compositing path.
+    if frame.cloud_sheet.w > 1.5 && mist.a > 0.015 && frame.sun_dir.y > 0.015 {
+        let eye = frame.camera_pos.xyz;
+        let dir = normalize(world-eye);
+        let sun = frame.sun_dir.xyz;
+        if dot(-sun,dir) > 0.94 {
+            let beam = sun_visibility(eye,vec3<f32>(0.,1.,0.),sun);
+            let projected = brocken(mist.rgb,dir,eye.y-frame.valley.x,beam);
+            return mix(color,projected,mist.a);
+        }
+    }
     return mix(color,mist.rgb,mist.a);
 }
 

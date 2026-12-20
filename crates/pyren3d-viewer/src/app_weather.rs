@@ -375,6 +375,11 @@ impl App {
             if reduced { 0. } else { dt },
             landscape,
         );
+        // Preserve the landscape flag for cloud lighting, and indicate
+        // whether there is an observer to project onto the mist.
+        if discovery {
+            self.gpu.cloud_sheet[3] = if self.seat.is_some() { 3. } else { 2. };
+        }
         // Resolve humidity at a fixed valley altitude so climbing through
         // the cloud deck does not move it with the viewer.
         let valley = &mut self.gpu.valley;
