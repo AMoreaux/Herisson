@@ -89,3 +89,36 @@ test("an upsert refused for an unknown column keeps PGRST204 and the message", a
   assert.match(reply.message, /point_times/);
   assert.deepEqual(sent[0].row.point_times, [[1, null]]);
 });
+test("password signup redirects confirmation to the viewer and accepts a pending session", async (t) => {
+  const previous = globalThis.location;
+  globalThis.location = { origin: "https://viewer.example" };
+  t.after(() => {
+    if (previous === undefined) delete globalThis.location;
+    else globalThis.location = previous;
+  });
+  let options;
+  let session = null;
+  useClientForTests({ auth: { signUp(input) {
+    options = input;
+    return { data: { session } };
+  } } });
+  const result = await backend.passwordAuth("a@example.org", " pass phrase ", true);
+  assert.deepEqual(options, {
+    email: "a@example.org", password: " pass phrase ",
+    options: { emailRedirectTo: "https://viewer.example/" },
+  });
+  assert.deepEqual(JSON.parse(result), { ok: true, data: null });
+  session = { user: { id: "123", email: options.email } };
+  const immediate = await backend.passwordAuth(options.email, " pass phrase ", true);
+  assert.equal(JSON.parse(immediate).data.uid, "123");
+});
+
+test("password login returns only session metadata and propagates errors", async () => {
+  useClientForTests({ auth: { signInWithPassword({ email, password }) {
+    if (password !== "correct") return { error: { code: "invalid_credentials", status: 400 } };
+    return { data: { session: { user: { id: "123", email }, access_token: "private" } } };
+  } } });
+  const login = async password => JSON.parse(await backend.passwordAuth("a@example.org", password, false));
+  assert.deepEqual((await login("correct")).data, { uid: "123", email: "a@example.org", expires_at: null });
+  assert.equal((await login("wrong")).code, "invalid_credentials");
+});

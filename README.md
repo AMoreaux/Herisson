@@ -355,7 +355,7 @@ Les calculs de navigation sont dans `pyren3d-terrain/src/map_camera.rs`. Les fic
 
 ## Account and sync
 
-Choose **Strava** or **COROS** to sign in or register. To use both with the same game account, sign in with the first service and link the other in **Athlète → Connexion au jeu**. A recent COROS login can be used for a one-off import on request. Persistent imports require separate permission. Follow the [Supabase setup](docs/supabase-auth.md) before deploying.
+Register by email and password, confirm the address, then sign in. **Strava** and **COROS** are optional alternatives. To use both with the same game account, sign in with the first service and link the other in **Athlète → Connexion au jeu**. A recent COROS login can be used for a one-off import on request. Persistent imports require separate permission. Follow the [Supabase setup](docs/supabase-auth.md) before deploying.
 
 The app verifies the session before loading the home screen or 3D viewer. Sign-out returns to the sign-in screen. Saved tracks use account-specific IndexedDB storage and sync with `public.tracks` under owner-only policies. Existing unscoped browser data stays separate.
 

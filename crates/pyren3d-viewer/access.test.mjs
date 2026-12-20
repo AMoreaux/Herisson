@@ -7,13 +7,15 @@ import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./project.js";
 
 test("the login page offers both sports services and a separate camera button for bibs", () => {
   const page = accessMarkup();
-  assert.doesNotMatch(page, /continuer sans|<form|e-mail|Créer mon compte|\bConnect\b/i);
+  assert.doesNotMatch(page, /continuer sans|\bConnect\b/i);
   assert.match(page, /<h1>Connexion<\/h1>/);
   assert.doesNotMatch(page, /visiteur|sans compte|data-adventure-visitor/i);
-  assert.equal(page.match(/<button/g).length, 3);
+  assert.equal(page.match(/<button/g).length, 7);
   assert.equal(page.match(/data-sport=/g).length, 2);
   assert.match(page, /data-scan-bib[\s\S]*Scanner mon dossard/);
-  assert.doesNotMatch(page, /<input|préremplir|entry-import/i);
+  assert.doesNotMatch(page, /préremplir|entry-import/i);
+  assert.match(page, /type="email".*required/);
+  assert.match(page, /type="password".*required/);
   const settings = readFileSync(new URL("./src/store.rs", import.meta.url), "utf8");
   for (const value of [SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY]) assert.ok(settings.includes(value));
 });
@@ -149,6 +151,8 @@ test("switching service links the second identity to the verified player in eith
   const logos = providers.map(button);
   const pair = button(), back = button(), change = button(), note = {};
   const elements = {
+    "[data-email]": {}, "h1": {},
+    ".entry-email": { querySelector: () => ({}), elements: { password: {} } },
     ".entry-sports": { querySelectorAll: () => logos },
     ".entry-choice": { querySelector: sel => ({ "[data-pair]": pair, "[data-back]": back, "[data-switch]": change })[sel] },
     "[role=status]": {}, ".runner-account-note": note,

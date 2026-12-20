@@ -230,6 +230,7 @@ export function accessMarkup() {
       <p role="status">Vérification en cours…</p>
       <div class="entry-sports">
         <div class="entry-providers">
+          <button type="button" class="hm-primary" data-email disabled>Continuer avec un e-mail</button>
           ${sportButtons()}
         </div>
         <span class="entry-or">ou</span>
@@ -240,6 +241,13 @@ export function accessMarkup() {
           </svg>Scanner mon dossard
         </button>
       </div>
+      <form class="entry-email" hidden>
+        <label>Adresse e-mail<input name="email" type="email" autocomplete="email" required></label>
+        <label>Mot de passe<input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="hm-primary" type="submit">Se connecter</button>
+        <button type="button" data-mode>Créer un compte</button>
+        <button type="button" data-back>Retour</button>
+      </form>
       <div class="entry-choice" hidden></div>
     </div>
   </main>`;
@@ -252,6 +260,67 @@ function showProviders(root, message) {
   const choice = root.querySelector(".entry-choice");
   const { methods, tag } = previousPlayer();
   const original = methods.length === 1 ? methods[0] : null;
+
+  const emailButton = root.querySelector("[data-email]");
+  const form = root.querySelector(".entry-email");
+  const submit = form.querySelector("[type=submit]");
+  const mode = form.querySelector("[data-mode]");
+  const title = root.querySelector("h1");
+  const password = form.elements.password;
+  let register = false;
+  function setMode(signup) {
+    register = signup;
+    title.textContent = signup ? "Créer un compte" : "Connexion";
+    submit.textContent = signup ? "Créer mon compte" : "Se connecter";
+    mode.textContent = signup ? "Déjà un compte ? Se connecter" : "Créer un compte";
+    password.autocomplete = signup ? "new-password" : "current-password";
+    status.textContent = "";
+  }
+  emailButton.disabled = false;
+  emailButton.onclick = () => {
+    options.hidden = true;
+    form.hidden = false;
+    setMode(false);
+    form.elements.email.focus();
+  };
+  mode.onclick = () => setMode(!register);
+  form.querySelector("[data-back]").onclick = () => {
+    form.reset();
+    setMode(false);
+    form.hidden = true;
+    options.hidden = false;
+    emailButton.focus();
+  };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    for (const control of form.elements) control.disabled = true;
+    status.textContent = "Vérification en cours…";
+    try {
+      const result = JSON.parse(await backend.passwordAuth(form.elements.email.value.trim(), password.value, register));
+      password.value = "";
+      if (result.ok && result.data?.uid) {
+        location.reload();
+        return;
+      }
+      if (result.ok && register) {
+        setMode(false);
+        status.textContent = "Consulte tes e-mails pour confirmer ton adresse, puis connecte-toi.";
+      } else if (result.status === 429) {
+        status.textContent = "Trop de tentatives. Réessaie plus tard.";
+      } else if (result.code === "weak_password") {
+        status.textContent = "Choisis un mot de passe plus long et plus complexe.";
+      } else if (result.code === "email_not_confirmed") {
+        status.textContent = "Confirme ton adresse avec le lien reçu par e-mail.";
+      } else if (result.network) {
+        status.textContent = "Connexion indisponible. Réessaie dans un instant.";
+      } else {
+        status.textContent = register ? "Inscription impossible. Vérifie tes informations." : "Adresse ou mot de passe incorrect.";
+      }
+    } finally {
+      for (const control of form.elements) control.disabled = false;
+    }
+  };
 
   async function connect(provider, thenLink) {
     const controls = root.querySelectorAll(".entry-main button");

@@ -34,11 +34,11 @@ Contrôler les droits de stockage et les canaux privés décrits plus bas.
 
 ## 3. Authentication → Sign In / Providers
 
-Configurer et tester **Strava** et **COROS** avant la mise en ligne.
-Désactiver le fournisseur **Email** et les connexions anonymes. Garder
-**Allow new users to sign up** actif pour les premières connexions sportives.
-Le jeu et le serveur de compétition exigent une identité Strava ou COROS
-liée au compte et vérifiée par Supabase.
+Activer **Email**, **Confirm email** et **Allow new users to sign up**.
+Garder les connexions anonymes désactivées. Utiliser le lien Supabase par
+défaut `{{ .ConfirmationURL }}` dans **Confirm signup** pour le retour PKCE.
+Le joueur peut aussi se connecter par mot de passe après confirmation dans
+un autre navigateur. Strava et COROS restent facultatifs.
 
 Ces boutons utilisent les [fournisseurs personnalisés de Supabase Auth](https://supabase.com/docs/guides/auth/custom-oauth-providers).
 Les deux identités sportives doivent appartenir au même utilisateur Supabase
@@ -226,9 +226,9 @@ contacte pas Supabase.
 
 La [migration Aventure](../supabase/migrations/20261219120000_adventure_saves.sql)
 ajoute une ligne privée par compte et la fonction `adventure_sync`. La fonction
-vérifie l’identité sportive et compare l’identifiant du compte demandé à
+vérifie l’identité sportive ou l’adresse e-mail confirmée et compare l’identifiant du compte demandé à
 `auth.uid()`. Les rôles du navigateur n’ont aucun droit direct sur la table.
-Aucune diffusion Realtime n’est nécessaire. Le jeu exige un compte sportif.
+Aucune diffusion Realtime n’est nécessaire. Le jeu exige un compte.
 Après connexion, le joueur peut encore rattacher une ancienne sauvegarde
 visiteur à son compte.
 
@@ -316,7 +316,9 @@ Utiliser le même projet de test pour [la configuration publique](../crates/pyre
 6. [Journal vérifié](../supabase/migrations/20261219130000_adventure_verified.sql)
 7. [Variantes de matériel en cordée](../supabase/migrations/20261219140000_adventure_equipment.sql)
 
-Sur une base où les six premières migrations sont déjà appliquées, exécuter uniquement la septième. Elle utilise PostgreSQL 17 ou plus récent et recalcule les indicateurs de cordée des sauvegardes existantes. Prévoir le verrouillage de la table pendant ce recalcul. Les objets possédés et les soldes restent inchangés.
+8. [Comptes par e-mail](../supabase/migrations/20261220120000_email_members.sql)
+
+La septième migration utilise PostgreSQL 17 ou plus récent et recalcule les indicateurs de cordée des sauvegardes existantes. Prévoir le verrouillage de la table pendant ce recalcul. Les objets possédés et les soldes restent inchangés.
 
 Générer 32 octets aléatoires propres à cette installation et conserver leur représentation hexadécimale minuscule dans le gestionnaire de secrets du serveur, sous le nom `AVENTURE_SECRET`. Ne jamais l’inclure dans le site, le dépôt ou les journaux. Calculer localement l’empreinte des 64 caractères sans saut de ligne.
 
@@ -339,6 +341,6 @@ Pour un déploiement de test sans compétition, construire le même site avec `A
 
 Pour vérifier cette variante sur les services locaux, lancer `node scripts/test-adventure-online.mjs --standalone --ten`. L’appel sans session au point d’entrée Aventure doit retourner 401. Lorsque le secret manque, le serveur autonome renvoie 503.
 
-Le [service Aventure](../server/adventure.mjs) reçoit `POST /api/aneto` avec `x-aventure: 1` et le jeton du joueur. Lui seul ajoute `x-adventure-secret` lors de l’appel à PostgREST. Vérifier la transmission de cet en-tête sans en enregistrer la valeur. Le serveur vérifie l’identité sportive et la base contrôle le propriétaire et l’avatar de la dernière sauvegarde. L’identifiant de la partie peut différer de celui du personnage. Un échec laisse la progression personnelle disponible.
+Le [service Aventure](../server/adventure.mjs) reçoit `POST /api/aneto` avec `x-aventure: 1` et le jeton du joueur. Lui seul ajoute `x-adventure-secret` lors de l’appel à PostgREST. Vérifier la transmission de cet en-tête sans en enregistrer la valeur. Le serveur vérifie l’identité sportive ou l’adresse e-mail confirmée et la base contrôle le propriétaire et l’avatar de la dernière sauvegarde. L’identifiant de la partie peut différer de celui du personnage. Un échec laisse la progression personnelle disponible.
 
 Avec un compte de test connecté, synchroniser le personnage puis ouvrir **Carnet > Records et fantômes > Vérifier cette expédition** au départ. Vérifier la marche, l’arrêt, la reprise et la confidentialité par défaut des [résultats](aventure-records.md). En cordée, retirer l’accord d’un seul membre doit masquer le résultat pour tous les lecteurs.
