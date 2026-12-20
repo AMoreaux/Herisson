@@ -119,7 +119,7 @@ Avant ta première visite, le retour se fait à La Rencluse. Le trajet de retour
 ## Essayer la marche
 
 1. Se connecter puis choisir **Aventure** sur l’accueil. Saisir un pseudo visible en multijoueur. Un champ vide donne « Aventurier ». Pour le changer, ouvrir **Modifier mon pseudo** dans un refuge gardé. Le personnage a une apparence par défaut et les anciennes parties conservent la leur.
-2. Garder **La Rencluse · dernier virage**, proposé par défaut, pour commencer à environ 100 m du refuge par le sentier. L’entrée dans sa zone valide l’arrivée avant la fin du tracé. Tu démarres hors du refuge, sans tampon, sans goutte et sans équipement. Pour une montée plus longue, choisir **Sentier de La Rencluse** ou **Parking de La Besurta**. Reprendre une partie conserve la position et le départ du personnage.
+2. Garder **La Rencluse · dernier virage**, proposé par défaut, pour commencer à environ 100 m du refuge par le sentier. L’entrée dans sa zone valide l’arrivée avant la fin du tracé. Tu démarres hors du refuge, sans tampon ni équipement, avec **300 gouttes**. Seul un nouveau personnage reçoit cette somme. Elle ne compte pas dans les gains de la sortie. Pour une montée plus longue, choisir **Sentier de La Rencluse** ou **Parking de La Besurta**. Reprendre une partie conserve la position et le départ du personnage.
 3. Pour une [tentative vérifiée](aventure-records.md#vérifier-et-partager-une-expédition), activer le suivi dans **Carnet > Records et fantômes** avant de marcher avec un compte synchronisé. Cette étape est facultative.
 4. En haut à gauche, toucher **La Rencluse** près du **Carnet** puis **Suivre le sentier balisé**. Le curseur règle l’effort. Si le guidage a été interrompu, reprendre le sentier depuis la position actuelle. Une direction au clavier ou au joystick reprend la main. Échap annule la destination. Espace met en pause. Un imprévu suspend la marche jusqu’à la décision.
 5. Au **Refugio de la Renclusa**, poursuivre jusqu’à la porte puis toucher **Entrer au refuge** et **Boutique**. Le premier tampon apporte 50 gouttes, le prix de la flasque de 500 ml. Sélectionner la flasque, vérifier sa destination et choisir **Acheter**. La boutique reste ouverte.
@@ -141,9 +141,15 @@ Avant ta première visite, le retour se fait à La Rencluse. Le trajet de retour
 - En multijoueur, toucher un visiteur présent dans la même salle pour l’inviter en cordée. Les tenues proviennent des apparences publiques. Le contenu du coffre reste privé.
 - **Sortir** ou Échap ramène sur les marches. Lancer un trajet GPS depuis la salle fait sortir et démarre la marche. Fermer un panneau ramène à la salle.
 
-Dans la [salle](../crates/pyren3d-viewer/adventure-room.js), le temps de simulation continue pendant la préparation. Le froid diminue progressivement et les glucides déjà digérés rechargent les réserves. Pour le séchage des couches portées, le simulateur utilise un air intérieur à 18 °C et 55 % d’humidité, sans pluie ni vent. Les prévisions restent celles du massif. Le son suit le volume du paysage. L’option de réduction des animations du système fige les flammes.
+Dans la [salle](../crates/pyren3d-viewer/adventure-room.js), le temps de simulation continue pendant la préparation. Franchir la porte d’un refuge gardé ramène automatiquement le froid et la surchauffe à l’équilibre, même sans commander de repas ni dormir. Cet effet dure pendant le séjour. Les glucides déjà digérés rechargent les réserves. Pour le séchage des couches portées, le simulateur utilise un air intérieur à 18 °C et 55 % d’humidité, sans pluie ni vent. Les prévisions restent celles du massif. Le son suit le volume du paysage. L’option de réduction des animations du système fige les flammes.
 
 Les six refuges gardés proposent boutique, coffre, eau et repos à toute heure dans le jeu. Les repas et la présence du gardien suivent les horaires du refuge. Les secours, automatiques ou demandés, te déposent dans le dernier refuge gardé que tu as visité. Si tu n’en as encore visité aucun, ils te déposent à **La Rencluse**, quel que soit ton point de départ. Le transport ne valide aucune découverte. Pour un appel manuel, le jeu annonce le refuge et le prix avant confirmation. Il prélève au plus un cinquième des gains de la sortie, dans la limite du solde disponible. À zéro goutte, on peut toujours repartir après récupération.
+
+La boussole et la mini-carte s’effacent pendant la consultation d’une fiche sur la carte. Appuie sur la croix pour retrouver la navigation.
+
+### Choisir un short
+
+Les six boutiques proposent trois **Shorts**. Le modèle léger coûte 50 gouttes (90 g, 0,10 clo), le doublé 100 (145 g, 0,16 clo) et le thermique matelassé 150 (210 g, 0,23 clo). Le clo mesure l’isolation dans le simulateur. Un seul short peut être porté à la fois, en complément d’un haut et d’une veste. Un short rangé dans le sac ajoute du poids sans isoler.
 
 ### Rejoindre la première boutique en hiver
 

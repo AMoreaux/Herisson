@@ -1,4 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="shorts" viewBox="0 0 64 64">
+    <path fill="#6699b8" d="M12 12h40l7 37-22 4-5-21-5 21-22-4z"/>
+    <path fill="#203849" d="M12 12h40v7H12zm-4 30 20 4-1 5-20-4zm48 0-20 4 1 5 20-4z"/>
+    <path fill="none" stroke="#e6f4fb" stroke-width="2" d="m27 26 5-7 5 7"/>
+  </symbol>
   <symbol id="empty" viewBox="0 0 300 136">
     <!-- Alpine skyline behind an open, unloaded pack. -->
     <circle cx="200" cy="40" r="22" fill="#ffb57d"/>

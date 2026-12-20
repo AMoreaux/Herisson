@@ -390,3 +390,36 @@ fn sleep_and_reload_preserve_residual_leg_fatigue_without_reapplying_the_bonus()
     assert!((run.rt.visible_fatigue().arms - resumed.rt.visible_fatigue().arms).abs() < 1e-9);
     assert!((resumed.rt.visible_fatigue().legs - other.rt.visible_fatigue().legs).abs() < 1e-10);
 }
+
+#[test]
+fn starting_balance_is_not_an_earning_or_a_reload_bonus() {
+    let run = new();
+    let mut j = Journey::new_adventure();
+    assert_eq!(j.drops, 300);
+    assert_eq!(j.ui(&run)["earned"], 0);
+    j.drops = 0;
+    assert_eq!(reload(&j, &run).0.drops, 0);
+    assert_eq!(Journey::from_run(&run).drops, 0);
+}
+
+#[test]
+fn entering_a_guarded_hut_balances_heat_and_cold_without_resetting_the_outing() {
+    let mut run = new();
+    run.rt.thermal_loads.reading.cold = 0.72;
+    run.rt.thermal_loads.reading.heat = 0.31;
+    run.rt.thermal_loads.extra_cost = 0.4;
+    run.rt.fatigue.thermal = 0.72;
+    run.rt.fatigue.legs = 0.35;
+    let t = run.rt.thermal.as_mut().unwrap();
+    t.dose_s = 1500.;
+    t.froid_s = 123.;
+    Journey::balance_in_hut(&mut run);
+    assert_eq!(run.rt.thermal_loads.reading.cold, 0.);
+    assert_eq!(run.rt.thermal_loads.reading.heat, 0.);
+    assert_eq!(run.rt.thermal_loads.extra_cost, 0.);
+    assert_eq!(run.rt.fatigue.thermal, 0.);
+    assert_eq!(run.rt.fatigue.legs, 0.35);
+    let t = run.rt.thermal.as_ref().unwrap();
+    assert_eq!(t.dose_s, 0.);
+    assert_eq!(t.froid_s, 123.);
+}

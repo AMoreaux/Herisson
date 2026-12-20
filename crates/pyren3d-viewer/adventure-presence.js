@@ -56,6 +56,7 @@ function publicLook(look) {
   return {
     style: look.style,
     models: look.models,
+    shorts: uid(look.shorts) ? look.shorts : "",
     harness: !!look.harness,
     light: +look.light || 0,
     top: typeof look.top === "string" ? look.top.slice(0, 30) : null,

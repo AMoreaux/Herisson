@@ -4,6 +4,9 @@
   "revision": "2026-12-17",
   "avertissement": "Marques citées à titre descriptif · ni prix, ni lien, ni classement · valeurs relevées sur les fiches fabricant",
   "x_jeu": [
+    {"id": "short-trail", "produit": "Short de trail léger", "kind": "shorts", "masse_g": 90, "volume_ml": 200, "clo": 0.10, "aventure": true},
+    {"id": "short-double", "produit": "Short de trail doublé", "kind": "shorts", "masse_g": 145, "volume_ml": 330, "clo": 0.16, "aventure": true},
+    {"id": "short-thermique", "produit": "Short thermique matelassé", "kind": "shorts", "masse_g": 210, "volume_ml": 500, "clo": 0.23, "aventure": true},
     {"id": "ceinture-trail-2", "produit": "Ceinture de trail", "kind": "bag", "masse_g": 110, "volume_ml": 0, "capacite_ml": 2000},
     {"id": "sac-rando-20", "produit": "Sac de randonnée", "kind": "bag", "masse_g": 650, "volume_ml": 0, "capacite_ml": 20000},
     {"id": "sac-alpinisme-35", "produit": "Sac d’alpinisme", "kind": "bag", "masse_g": 1050, "volume_ml": 0, "capacite_ml": 35000},

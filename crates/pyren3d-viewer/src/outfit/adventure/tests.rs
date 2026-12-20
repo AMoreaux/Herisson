@@ -211,3 +211,16 @@ fn active_layers_and_external_tools_follow_the_equipment_slots() {
     assert!(mesh.joints.iter().any(|j| usize::from(j[0]) == RIGHT));
     assert!(poles.adventure.unwrap().pole_drop() > 1.2);
 }
+
+#[test]
+fn worn_shorts_change_the_mesh_and_are_visible_to_other_players() {
+    let mut run = run();
+    let mut pack = Pack::default();
+    let mut model = model();
+    let before = redraw(&mut model, Outfit::adventure(&run.rt, false, OUTFIT, &pack));
+    change(&mut pack, &mut run, "buy", "short-thermique", "");
+    let look = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
+    assert_eq!(Outfit::remote_look(&look.public_look()), Some(look));
+    let after = redraw(&mut model, look);
+    assert_ne!(before.colors, after.colors);
+}

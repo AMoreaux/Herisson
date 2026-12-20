@@ -226,7 +226,7 @@ impl App {
             rules: 1,
             trip_id: crate::tracks::new_uuid(),
             saved_s: now,
-            journey: Some(Journey::default()),
+            journey: Some(Journey::new_adventure()),
             pack: Pack::default(),
             book: Book::default(),
             avatar,
@@ -748,6 +748,9 @@ impl App {
                     return Err(BUSY);
                 }
                 book.cross_door(&a.atlas, p, op == "enter")?;
+                if book.indoors {
+                    Journey::balance_in_hut(&mut run);
+                }
             }
             "observe" => {
                 book.known.insert(

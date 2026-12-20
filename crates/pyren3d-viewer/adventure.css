@@ -1093,7 +1093,15 @@ body[data-adventure] :is(#mode-switch, [data-h="view:free"]),
 body:not([data-adventure]) #av-compass,
 #av-compass[hidden], #av-compass [hidden] { display: none; }
 body[data-adventure]:not([data-mobile]) { --view-switch-side: 22px; }
-body[data-adventure]:has(:is(#rh-conditions, #rh-view-list):not([hidden])) #av-compass { visibility: hidden; }
+body[data-adventure]:has(:is(
+  #rh-conditions, #rh-view-list, #refuge-card, #trail-card, #track-card, #fiche
+):not([hidden])) #av-compass { visibility: hidden; }
+body[data-adventure] #refuge-card .tc-close {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+  font-size: 22px;
+}
 #av-compass {
   position: fixed;
   top: calc(132px + env(safe-area-inset-top));

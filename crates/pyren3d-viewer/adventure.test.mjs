@@ -27,6 +27,8 @@ test("le pseudo est le seul réglage du personnage, le départ reste propre aux 
   const start = avatarForm();
   const rename = avatarForm({ ...person, cap: true, beard: true });
   const fields = html => Array.from(html.matchAll(/name="([^"]+)"/g), m => m[1]);
+  assert.match(start, /300 gouttes/);
+  assert.doesNotMatch(rename, /300 gouttes/);
   assert.deepEqual(fields(start), ["nick", "approach"]);
   assert.deepEqual(fields(rename), ["nick"]);
   assert.match(start, /value="near".*dernier virage/);
@@ -747,4 +749,12 @@ test("la détresse prime sur les autres actions et annonce les pertes avant le d
   const kit = qty => renderBook("rescue", { status, journey, pack: { items: [{ id: "trousse", qty }] } });
   assert.doesNotMatch(kit(0), /data-first-aid/);
   assert.match(kit(1), /data-first-aid.*10 s/);
+});
+
+test("la boutique permet de filtrer les shorts sans les confondre avec les hauts", () => {
+  const shorts = { kind: "shorts", id: "short-trail", name: "Short de trail léger", massG: 90, price: 50, available: true };
+  const page = storeRows({ pack: { shop: [flask, shorts] } }, "shorts");
+  assert.match(page, /value="shorts" selected>Shorts/);
+  assert.match(page, /data-product="short-trail"/);
+  assert.doesNotMatch(page, /data-product="salomon-soft-flask/);
 });

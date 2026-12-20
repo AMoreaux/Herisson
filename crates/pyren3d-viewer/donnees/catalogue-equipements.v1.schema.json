@@ -17,6 +17,14 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
+        "allOf": [{
+          "if": { "properties": { "kind": { "const": "shorts" } } },
+          "then": {
+            "required": ["aventure", "clo"],
+            "properties": { "aventure": { "const": true }, "masse_g": { "minimum": 1 }, "volume_ml": { "minimum": 1 } }
+          },
+          "else": { "not": { "required": ["clo"] } }
+        }],
         "required": ["id", "produit", "kind", "masse_g", "volume_ml"],
         "if": { "properties": { "kind": { "const": "camp" } } },
         "then": {
@@ -28,7 +36,8 @@
         "properties": {
           "id": { "$ref": "#/$defs/id" },
           "produit": { "type": "string", "minLength": 1 },
-          "kind": { "enum": ["bag", "lamp", "battery", "binoculars", "chart", "watch", "gps", "harness", "rope", "care", "meal", "shoes", "camp"] },
+          "kind": { "enum": ["bag", "lamp", "battery", "binoculars", "chart", "watch", "gps", "harness", "rope", "care", "meal", "shoes", "shorts", "camp"] },
+          "clo": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
           "masse_g": { "type": "integer", "minimum": 0 },
           "volume_ml": { "type": "integer", "minimum": 0 },
           "capacite_ml": { "type": "integer", "minimum": 1 },
