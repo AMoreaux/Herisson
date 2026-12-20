@@ -27,6 +27,8 @@ preserves the adventure's position, progress and settings.
 | --- | --- |
 | Every number of the spec | `crates/pyren3d-terrain/src/trail_mode/spec.rs` |
 | Tobler × 2, slope, refusals, one free-run step | `trail_mode/speed.rs` |
+| Contemplatif clock, GPS and manual movement | `trail_mode/exploration.rs` |
+| Shared guidance and outing counters | `trail_mode/movement.rs` |
 | Snapping to the trails | `trail_mode/snap.rs` |
 | Replay timeline, stops, gaps, Catmull-Rom, heading, playback | `trail_mode/replay.rs` |
 | Animation weights, clip rate, posture rules | `trail_mode/anim.rs` |
@@ -34,6 +36,8 @@ preserves the adventure's position, progress and settings.
 | Chase camera | `trail_mode/camera.rs` |
 | Keys, layout, texts, settings, replay sun | `trail_mode/keys.rs`, `hud.rs`, `daylight.rs` |
 | Frame loop: enter / leave, sub-modes, dock, info | `crates/pyren3d-viewer/src/app_trail.rs` |
+| Contemplatif visibility, controls and placement | `crates/pyren3d-viewer/src/app_exploration.rs` |
+| Manual physiological step for Aventure and Course | `crates/pyren3d-viewer/src/app_physio_step.rs` |
 | Page: dock, pill, hooks, `localStorage` | `crates/pyren3d-viewer/src/trail_mode.rs`, `trail.css` |
 | GPU: skinned runner and its shadow | `crates/pyren3d-viewer/src/runner_gpu.rs`, `runner.wgsl` |
 | Vegetation fades around the runner | `vegetation.wgsl` (`veg.runner`), `vegetation_gpu.rs` |
@@ -111,6 +115,15 @@ The forward axis stays independent of body rotation and camera lag.
 Press **C** to toggle first person.
 
 Au sol (US-05) is unchanged: 1.4 m/s on the flat, 1.09 m/s at +10°, Shift × 3.
+
+## Contemplatif simulation
+
+The viewer chooses the driver once per frame. Contemplatif takes real-time
+steering and scaled elapsed time into `WalkFrame`. The native engine advances
+the route and counters, reports shore changes and signals when to clear a
+finished route. The viewer places the runner on the drawn mesh once per frame.
+Aventure and Course keep their physiological steps, equipment checks and
+session clocks. All three use the same path guidance and view direction rules.
 
 ## Terrain in Contemplatif
 

@@ -8,7 +8,7 @@
 //! Child module of `app`. The logic is `pyren3d_terrain::physio::{materiel,
 //! materiel_ui}`; the matrix runs in the run's 1 s step
 //! (`pyren3d_terrain::sortie::sim`) and, for the per-frame refusal by
-//! hand, in `app_trail.rs`. No key: every gesture is a button (mouse,
+//! hand, in `app_physio_step.rs`. No key: every gesture is a button (mouse,
 //! Tab). Nothing here is broadcast (US-24).
 
 use std::cell::{Cell, RefCell};
@@ -398,7 +398,7 @@ impl App {
             };
             let mut done = 0.0;
             for _ in 0..6_000 {
-                let step = self.trail_free_substep(keys, true, 0.1);
+                let step = self.trail_physio_substep(keys, 0.1);
                 done += step;
                 let refused = self.trail_run().is_some_and(|r| r.gear_block.is_some())
                     || self.trail.free.blocked.is_some();

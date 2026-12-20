@@ -1159,7 +1159,7 @@ impl App {
                 ui::show_pill(PAUSED_PILL, 3.0, false, now);
             }
             self.sortie.move_pill = moving_keys;
-            self.trail_free_substep(keys, true, dt);
+            self.trail_physio_substep(keys, dt);
             return (0., 0.);
         }
         self.sortie.move_pill = false;
@@ -1168,7 +1168,7 @@ impl App {
         let mut distance = 0.;
         if phase == Phase::Ready {
             let origin = self.trail_feet_xyz();
-            distance = self.trail_free_substep(keys, true, dt);
+            distance = self.trail_physio_substep(keys, dt);
             if distance <= 0. {
                 return (0., 0.);
             }
@@ -1197,7 +1197,7 @@ impl App {
                 // Keep terrain and junction checks at normal frame resolution.
                 let n = (seconds / sp().image_max_s).ceil().max(1.) as u32;
                 for _ in 0..n {
-                    distance += self.trail_free_substep(keys, true, seconds / f64::from(n));
+                    distance += self.trail_physio_substep(keys, seconds / f64::from(n));
                 }
             }
             elapsed += seconds;

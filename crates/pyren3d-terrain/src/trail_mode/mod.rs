@@ -4,6 +4,8 @@
 //!
 //! * [`spec`]: every number of the spec;
 //! * [`speed`]: Tobler × 2, slope sampling, refusals, one free-run step;
+//! * [`exploration`]: Contemplatif clock, GPS and manual movement;
+//! * [`movement`]: guidance and counters shared with physiological runs;
 //! * [`snap`]: snapping to the OSM trails;
 //! * [`replay`]: timeline, stops, gaps, Catmull-Rom, heading, playback;
 //! * [`anim`] and [`skeleton`]: clip weights, blending, posture, foot IK;
@@ -14,10 +16,12 @@
 pub mod anim;
 pub mod camera;
 pub mod daylight;
+pub mod exploration;
 pub mod glb;
 pub mod gps;
 pub mod hud;
 pub mod keys;
+pub mod movement;
 pub mod replay;
 pub mod skeleton;
 pub mod snap;
