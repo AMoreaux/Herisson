@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adventureClock, adventureStep, paintAdventure } from "./adventure-hud.js";
+import { adventureClock, adventureStep, fatigueLevel, paintAdventure } from "./adventure-hud.js";
 import { gpsSummary, gaugeReadings, quickActions, riverAction, followAction, elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, resourceWarning, trailView } from "./hud.js";
 
 test("l’heure du massif suit les saisons et le jour restant suit le soleil", () => {
@@ -233,6 +233,12 @@ test("effort distinguishes cardiac points from cost and hides exertion while sto
     fatigue,energy:.93,pending:20,deficit:.009,comfort:"confort",
   };
   const html = effortMarkup(d);
+  const adventure = effortMarkup(d, true);
+  assert.match(adventure, /Fatigue · Bras/);
+  assert.match(adventure, /Jambes<\/span>.*Faible.*\+2 %/);
+  assert.doesNotMatch(adventure, /<b>20 %<\/b>/);
+  assert.match(html, /Jambes<\/span>.*<b>20 %<\/b>/);
+  assert.doesNotMatch(effortMarkup({ ...d, fatigue: { ...fatigue, mental: 0.3 } }, true), /Fatigue · Bras/);
   assert.doesNotMatch(html, /Fatigue de longue durée|Fatigue des efforts intenses/);
   assert.match(effortMarkup({...d, overload: .24}), /Fatigue des efforts intenses · 24 %/);
   assert.doesNotMatch(effortMarkup({...d, overload: .24, swimming: true}), /Fatigue des efforts intenses/);
@@ -315,22 +321,29 @@ test("Aventure uses only the model's real-time GPS estimate and shares the pause
   assert.equal(gpsSummary({ ...trip, walkRemaining: null }), "");
 });
 
-test("the Aventure strip shows the strongest of the six fatigues and the measured pulse", () => {
+test("Aventure fatigue levels follow the rest advice and fall back after recovery", () => {
+  for (const [value, label] of [
+    [0, "Nulle"], [0.004, "Nulle"], [0.04, "Faible"], [0.35, "Faible"],
+    [0.351, "Modérée"], [0.6, "Modérée"], [0.601, "Forte"], [0.85, "Forte"],
+    [0.851, "Extrême"], [1, "Extrême"],
+  ]) assert.equal(fatigueLevel(value).label, label);
+});
+
+test("the Aventure strip shows distance, ascent, pulse and pause status", () => {
   const fields = { "rh-distance": "265 m", "rh-climb": "20 m", "rh-velocity": "4 km/h" };
   const hud = {
-    set: (key, value) => fields[key] = value,
+    set(key, value) {
+      fields[key] = value;
+    },
     read: key => fields[key],
     num: Math.round,
-    pct: x => Math.round(x * 100) + " %",
   };
   paintAdventure({ ...runner, hr: 123.4 }, hud);
   assert.equal(fields["rh-adv-distance"], "265 m");
   assert.equal(fields["rh-adv-ascent"], "20 m");
   assert.equal(fields["rh-adv-hr"], "123 bpm");
-  assert.equal(fields["rh-adv-fatigue"], "60 %");
   assert.equal(fields["rh-current-pace"], "4 km/h");
   paintAdventure({ ...runner, hr: 131, fatigue: { ...runner.fatigue, legs: 0.8 }, paused: true }, hud);
-  assert.equal(fields["rh-adv-fatigue"], "80 %");
   assert.equal(fields["rh-current-pace"], "En pause");
 });
 

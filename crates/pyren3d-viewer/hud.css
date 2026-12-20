@@ -1771,7 +1771,30 @@ body[data-mobile][data-adventure] #trail-pill {
 }
 #rh-adventure dt { color: var(--rh-soft); font-size: 12px; }
 #rh-adventure dd { margin: 1px 0 0; font-weight: 650; }
+#race-hud #rh-form-button {
+  position: static;
+  min-height: 0;
+  border: none;
+  padding: 0;
+  background: none;
+  width: 52px;
+  height: 18px;
+  justify-content: flex-start;
+}
+#rh-form { position: relative; }
+#rh-form-button::after { content: ""; position: absolute; inset: -4px; }
+#rh-form .rh-form-bar {
+  display: block;
+  width: 52px;
+  height: 7px;
+  background: #304455;
+  border-radius: 4px;
+}
+.rh-form-bar i { display: block; height: 100%; background: currentColor; border-radius: inherit; }
 #rh-adv-hr { color: #ff9a9e; }
+#race-hud[data-view="adventure"] .rh-strain {
+  grid-template-columns: 78px 1fr 64px 54px;
+}
 #rh-sheet-body { display: contents; }
 body[data-mobile][data-adventure] #race-hud[data-view="adventure"] {
   & #rh-conditions {

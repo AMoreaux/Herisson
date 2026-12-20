@@ -37,6 +37,30 @@ const pendingLimitG = 80;
 const signed = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toLocaleString("fr-FR");
 const weakest = (levels) => Object.keys(groups).reduce((a, b) => levels[a] <= levels[b] ? a : b);
 
+export function formReading({ current, previous }) {
+  const value = current[weakest(current)];
+  const before = previous && previous[weakest(previous)];
+  const change = before == null ? 0 : value - before;
+  const sources = Object.keys(groups).filter(k => current[k] === value);
+  const label = value >= 850 ? "Pleine forme" : value >= 650 ? "En forme" :
+    value >= 400 ? "Forme moyenne" : value >= 150 ? "Fatigue forte" : "Épuisement";
+  const advice = {
+    cardio: "Réduis l’intensité pour laisser redescendre le cardio.",
+    legs: "Ralentis dans les pentes et repose tes jambes.",
+    arms: "Range les bâtons si tu les utilises et laisse tes bras récupérer.",
+    mental: "Ralentis dans les passages techniques et accorde-toi une halte.",
+  };
+  return {
+    value, label,
+    arrow: change >= 3 ? "↗" : change <= -3 ? "↘" : "",
+    trend: before == null ? "" : Math.abs(change) < 3 ? "Stable sur 1 min" :
+      change > 0 ? "En hausse sur 1 min" : "En baisse sur 1 min",
+    sources: value >= 995 ? "" : sources.map(k => groups[k]).join(", "),
+    advice: value >= 850 ? "" : sources.length === 1 ? advice[sources[0]] :
+      "Réduis l’intensité ou fais une halte pour récupérer.",
+  };
+}
+
 function trend(now, before, axis, threshold = 3) {
   // Ignore tiny fluctuations below 0.3 percentage point in a minute.
   if (before == null || now == null || Math.abs(now - before) < threshold) return "";

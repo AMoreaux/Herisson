@@ -1,6 +1,6 @@
 import { localReadings, mountReadings } from "./race-vitals.js";
 import { adventureCommand, adventureDesk } from "./adventure.js";
-import { adventureClock, adventureHelp, adventureSheet, adventureVitals, paintAdventure } from "./adventure-hud.js";
+import { adventureClock, adventureHelp, adventureSheet, adventureVitals, fatigueLevel, mountForm, paintAdventure } from "./adventure-hud.js";
 import { courseLimit, mountSoloLive, routeProgress, runnerNotice } from "./solo-live.js";
 import { packEditor } from "./pack-editor.js";
 import { mobileView } from "./mobile.js";
@@ -840,6 +840,7 @@ function init() {
   }
   body.append(root);
   const adventure = adventureDesk();
+  const updateForm = mountForm(root);
   const updateReadings = mountReadings(by("rh-readings"), true);
   by("help").querySelector(".help-card").insertAdjacentHTML("beforeend", adventureHelp);
   const dialog = by("rh-strategy");
@@ -1048,7 +1049,7 @@ function init() {
     if (explainedAt === live.time) return;
     const d = call("effort");
     if (d.error) return;
-    by("rh-analysis").innerHTML = effortMarkup(d);
+    by("rh-analysis").innerHTML = effortMarkup(d, live.adventure);
     explainedAt = live.time;
   }
   function paintAthlete(s) {
@@ -1553,7 +1554,8 @@ function init() {
       const feedback = performance.now() < supplyUntil ? supplyNotice : "";
       by("rh-limit").hidden = !feedback;
       set("rh-limit", feedback);
-      paintAdventure(s, { set, read, num, pct });
+      updateForm(s.vitals);
+      paintAdventure(s, { set, read, num });
       if (touchView) {
         set("rh-mini-distance", read("rh-adv-distance"));
         set("rh-mini-hr", read("rh-adv-hr"));
@@ -1773,7 +1775,13 @@ function enduranceMarkup(d) {
     }</small>`;
 }
 
-export function effortMarkup(d) {
+function fatigueHeading(fatigue) {
+  const peak = Math.max(...Object.values(fatigue));
+  const sources = loads.filter(([key]) => fatigue[key] === peak);
+  return peak >= 0.005 && sources.length === 1 ? "Fatigue · " + sources[0][1] : "Fatigue";
+}
+
+export function effortMarkup(d, adventure = false) {
   if (d.waiting) return "<p>Les premières données apparaîtront dès le départ.</p>";
   const l = d.load;
   const factors = [
@@ -1815,11 +1823,15 @@ export function effortMarkup(d) {
     ${active.map(([label, n]) => delta(label, n, "pt")).join("") || "<small>Aucun ajustement sensible</small>"}`
         : ""
     }
-    <div class="rh-between rh-caption"><b>Fatigue</b><span>${l.moving ? "Coût +" + pct(costs, 1) : "Récupération"}</span></div>
+    <div class="rh-between rh-caption"><b>${adventure ? fatigueHeading(d.fatigue) : "Fatigue"}</b><span>${l.moving ? "Coût +" + pct(costs, 1) : "Récupération"}</span></div>
     ${loads
       .map(([key, label]) => {
         const v = d.fatigue[key];
-        return `<div class="rh-strain"><span>${label}</span><i><i style="width:${v * 100}%;background:${v > 0.65 ? "#ff907c" : v > 0.35 ? "#ffcd81" : "#72d7ca"}"></i></i><b>${pct(v)}</b><small>${l.moving && l.costs[key] >= 0.0005 ? "+" + pct(l.costs[key], 1) : "·"}</small></div>`;
+        const level = adventure ? fatigueLevel(v) : {
+          label: pct(v),
+          color: v > 0.65 ? "#ff907c" : v > 0.35 ? "#ffcd81" : "#72d7ca",
+        };
+        return `<div class="rh-strain"><span>${label}</span><i><i style="width:${v * 100}%;background:${level.color}"></i></i><b>${level.label}</b><small>${l.moving && l.costs[key] >= 0.0005 ? "+" + pct(l.costs[key], 1) : "·"}</small></div>`;
       })
       .join("")}
     <small class="rh-note">À droite, le surcoût de déplacement à puissance égale.</small>
