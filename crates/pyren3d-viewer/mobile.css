@@ -199,7 +199,6 @@ body[data-mobile].race-tv .tv-stage #aneto-labels span { font-size:12px; }
   body[data-mobile] #solo-results :is(.db-scrub,summary) { min-height:44px; }
   body[data-mobile] #solo-results .db-plot { margin-inline:10px; }
   body[data-mobile] :is(#home,#solo-live,#solo-results) .tv-journal button[data-size] { display:none; }
-  body[data-mobile] #home .hm-hero { padding-top:clamp(20px, 70svh - 410px, 226px); }
   body[data-mobile] #solo-results :is(.so-chart-h,.so-chart-f) { flex-wrap:wrap; gap:6px; }
   body[data-mobile] #solo-results :is(.so-chart select,.so-chart svg,.so-chart canvas,.so-chart > *) { max-width:100%; min-width:0; }
   body[data-mobile] :is(#home,#solo-live,#solo-results) .tv-title {
@@ -416,8 +415,6 @@ body[data-mobile].race-tv .tv-stage #aneto-labels span { font-size:12px; }
 }
 @media (max-height: 650px) and (max-width: 970px) {
   body[data-mobile] #home {
-    & .hm-hero { padding-top: 12px; }
-    & .hm-estimate { margin-block: 6px; }
     & .hm-actions { gap: 8px; }
     & .hm-primary { min-height: 48px; }
   }

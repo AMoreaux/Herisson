@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { serviceReadings } from "./adventure-services.js";
 import { avatarForm, previewMesh } from "./adventure-avatar.js";
 import { lampStatus, nextStep, packStatus } from "./adventure.js";
-import { comparison, renderBook, routePreview, searchPlaces, territory } from "./adventure-carnet.js";
+import { drawHistory, comparison, renderBook, routePreview, searchPlaces, territory } from "./adventure-carnet.js";
 
 function storeRows(state, category) {
   return renderBook("shop", { here: { guarded: true, name: "Refuge" }, ...state }, { category });
@@ -641,4 +641,31 @@ test("le carnet oriente vers les pièces et le sommeil reste explicite", () => {
   s.here.guarded = false;
   for (const view of ["dorm", "kitchen", "bench"])
     assert.doesNotMatch(renderBook(view, s), /data-av=/);
+});
+
+test("the daily adventure draws the loop in world metres without changing the saved track", () => {
+  const segments = [];
+  const ctx = {
+    beginPath() {}, moveTo() {}, stroke() {}, fillRect() {}, fill() {}, arc() {},
+    lineTo(x, y) { if (this.strokeStyle === "#56e4ff") segments.push([x, y]); },
+  };
+  const key = {};
+  const board = {
+    querySelector(selector) {
+      if (selector === "canvas") return { width: 100, height: 100, getContext: () => ctx };
+      if (selector === ".av-map-key") return key;
+      return { value: "", checked: false };
+    },
+  };
+  const root = { querySelector: () => board };
+  const state = {
+    grid: { width: 10, height: 10, origin: [-50, -50], step: 10 },
+    places: [], tracks: [], track: { points: [] }, p: [0, 0],
+  };
+  drawHistory(root, state, { name: "Vénasque", points: [[10, 20, 2000], [-10, -20, 1800]] });
+  assert.deepEqual(segments, [[60, 30], [40, 70]]);
+  assert.match(key.innerHTML, /Vénasque/);
+  assert.deepEqual(state.track.points, []);
+  drawHistory(root, state);
+  assert.doesNotMatch(key.innerHTML, /Vénasque/);
 });

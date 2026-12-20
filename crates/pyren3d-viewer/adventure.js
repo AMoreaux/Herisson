@@ -1,3 +1,4 @@
+import { adventureRoute } from "./home.js";
 import { orderButton, refreshReadings, serviceView } from "./adventure-services.js";
 import { refugeRoom } from "./adventure-room.js";
 import { drop, lanternTime } from "./adventure-ui.js";
@@ -261,7 +262,7 @@ export function adventureDesk() {
       panel.scrollTop = questScroll[i] || 0;
     });
     showProducts();
-    if (page === "map") drawHistory(content, state);
+    if (page === "map") drawHistory(content, state, adventureRoute);
     if (page === "records")
       import("./adventure-records.js")
         .then((m) => {
@@ -577,7 +578,7 @@ export function adventureDesk() {
         return notice(state.pack.busyS ? "Changement d’équipement en cours." : "Kit équipé.");
       }
       if (av === "history") {
-        drawHistory(content, state);
+        drawHistory(content, state, adventureRoute);
         return;
       }
       if (["lantern-on", "lantern-off", "lantern-charge", "fill", "drink", "move", "eat", "light", "battery", "blanket"].includes(av)) {
@@ -664,7 +665,7 @@ export function adventureDesk() {
       gear.selected = e.target.value;
       paint(true, "[data-variant]");
     }
-    if (e.target.closest(".av-map")) drawHistory(content, state);
+    if (e.target.closest(".av-map")) drawHistory(content, state, adventureRoute);
   });
   return (s) => {
     const changeSession = !!live?.journal !== !!s?.journal;
@@ -698,6 +699,8 @@ export function adventureDesk() {
     goal.textContent = label;
     controls.querySelector("b").textContent = j.drops;
     if (j.incident && !lastIncident) load("incident", "");
+    else if (changeSession && adventureRoute && !j.incident && !dialog.open)
+      load("map", "");
     lastIncident = j.incident;
     if (lastReport === "sleep" && !j.rest) load("report", "");
     lastReport = j.rest?.kind;

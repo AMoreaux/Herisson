@@ -330,7 +330,7 @@ export function searchPlaces(s, value) {
       .join("") || note("Aucun repère identifié sous ce nom.")
   );
 }
-export function drawHistory(root, s) {
+export function drawHistory(root, s, adventureRoute) {
   const board = root.querySelector(".av-map"),
     canvas = board.querySelector("canvas");
   const ctx = canvas.getContext("2d");
@@ -375,6 +375,13 @@ export function drawHistory(root, s) {
       ctx.fillStyle = "#7ae9b366";
       rect(id, 2);
     }
+  if (adventureRoute) {
+    ctx.strokeStyle = "#56e4ff";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    for (const [x, y] of adventureRoute.points) ctx.lineTo(...at(x, y));
+    ctx.stroke();
+  }
   if (show("paths"))
     for (const track of tracks) {
       ctx.strokeStyle = track === s.track ? "#ff8b4e" : "#d4e5f4";
@@ -418,6 +425,7 @@ export function drawHistory(root, s) {
   ctx.fill();
   const t = tracks[0];
   board.querySelector(".av-map-key").innerHTML =
+    (adventureRoute ? note("Parcours du jour en bleu clair · " + adventureRoute.name) : "") +
     note(
       "Nord en haut · Position blanche · Sommets orange · Refuges bleus · Faune verte · Lacs et cols violets · Eau turquoise. Les carrés pleins indiquent les visites. Le chiffre indique l’effectif minimum de la cordée et × un accès fermé.",
     ) +
