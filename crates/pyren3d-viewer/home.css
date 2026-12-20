@@ -688,6 +688,14 @@ body:has(#parenthese[open]) > :not(#viewport, #parenthese) { visibility: hidden 
 }
 #parenthese [data-start] { background: #ffd1a6; color: #16212a; font-weight: 650; }
 #parenthese .ph-tools { display: flex; gap: 8px; position: absolute; top: max(16px,env(safe-area-inset-top)); right: 5vw; }
+#ph-mix {
+  position: absolute; right: 0; top: calc(100% + 8px); width: min(295px, 88vw);
+  background: #0c1928f5; border: 1px solid #ffffff47; border-radius: 20px;
+  padding: 14px 18px; box-sizing: border-box;
+}
+#ph-mix label { display: grid; grid-template-columns: 66px 1fr 48px; align-items: center; gap: 6px; min-height: 44px; }
+#ph-mix output { text-align: right; color: #ffd1a6; font-variant-numeric: tabular-nums; }
+#ph-mix button { width: 100%; margin-top: 8px; }
 #parenthese .ph-controls {
   position: absolute; bottom: max(18px,env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
   display: flex; width: min(94%,600px); gap: 10px; align-items: center; padding: 6px;

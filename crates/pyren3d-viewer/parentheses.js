@@ -34,6 +34,8 @@ function passage(film) {
 
 // Keep the same fullscreen session when switching stories.
 let storyFullscreen = false;
+// Shared with the audio renderer only while the dialog is mounted.
+export const storyMix = { nature: 1, music: .65, muted: false };
 
 export function parenthese(story) {
   const film = document.createElement("dialog");
@@ -60,6 +62,12 @@ export function parenthese(story) {
       <button data-free>Explorer ici</button>
     </div>
     <div class="ph-tools">
+      <button data-sound aria-expanded="false" aria-controls="ph-mix">Son</button>
+      <div id="ph-mix" hidden>
+        <label>Paysage <input data-mix="nature" type="range" min="0" max="100"><output></output></label>
+        <label>Musique <input data-mix="music" type="range" min="0" max="100"><output></output></label>
+        <button data-mute></button>
+      </div>
       <button data-quality aria-label="Qualité graphique" aria-controls="ph-quality" aria-expanded="false" title="Qualité graphique">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
           <path d="M3 7h4m6 0h8M3 17h8m6 0h4"/><circle cx="10" cy="7" r="3"/><circle cx="14" cy="17" r="3"/>
@@ -92,6 +100,32 @@ export function parenthese(story) {
   const clock = seconds => Math.floor(seconds/60) + ":" + String(Math.floor(seconds%60)).padStart(2,"0");
   let ready = false, begun = false, paused = true, done = false, timer, hide;
   const signal = new AbortController();
+  const mixer = el("#ph-mix"), sound = el("[data-sound]"), mute = el("[data-mute]");
+  function showMixer(open) {
+    mixer.hidden = !open;
+    sound.setAttribute("aria-expanded", String(open));
+  }
+  function paintMix() {
+    sound.textContent = storyMix.muted ? "Son coupé" : "Son";
+    mute.textContent = storyMix.muted ? "Rétablir le son" : "Couper le son";
+    for (const range of mixer.querySelectorAll("input")) {
+      range.value = Math.round(100 * storyMix[range.dataset.mix]);
+      range.nextElementSibling.value = range.value + " %";
+    }
+  }
+  paintMix();
+  sound.onclick = () => {
+    if (!panel.hidden) showQuality(false);
+    showMixer(mixer.hidden);
+    wake();
+  };
+  mute.onclick = () => { storyMix.muted = !storyMix.muted; paintMix(); wake(); };
+  mixer.oninput = e => {
+    storyMix[e.target.dataset.mix] = e.target.valueAsNumber / 100;
+    storyMix.muted = false;
+    paintMix();
+    wake();
+  };
   // Move the wired control into the modal so it remains accessible in fullscreen.
   const panel = el("#ph-quality"), qualityButton = el("[data-quality]");
   const quality = document.getElementById("graphics-quality");
@@ -106,11 +140,17 @@ export function parenthese(story) {
     } else if (marker.isConnected) marker.replaceWith(quality);
     wake();
   }
-  qualityButton.onclick = () => showQuality(panel.hidden);
+  qualityButton.onclick = () => {
+    showMixer(false);
+    showQuality(panel.hidden);
+  };
   const wake = () => {
     clearTimeout(hide);
     film.classList.remove("ph-quiet");
-    if (begun && !done && panel.hidden) hide = setTimeout(() => film.classList.add("ph-quiet"), 2000);
+    if (begun && !done && panel.hidden) hide = setTimeout(() => {
+      showMixer(false);
+      film.classList.add("ph-quiet");
+    }, mixer.hidden ? 2000 : 6500);
   };
   const screen = el("[data-screen]");
   const root = document.documentElement;
@@ -149,7 +189,9 @@ export function parenthese(story) {
     clearTimeout(hide);
     cinema?.close();
     signal.abort();
-    if (storyFullscreen && !stories.some(s => location.hash === `#vallee/${s.id}`)) {
+    const switching = stories.some(s => location.hash === `#vallee/${s.id}`);
+    if (!switching) Object.assign(storyMix, { nature: 1, music: .65, muted: false });
+    if (storyFullscreen && !switching) {
       storyFullscreen = false;
       if (active() === root) Promise.resolve(exit.call(document)).catch(() => {});
     }
@@ -193,6 +235,7 @@ export function parenthese(story) {
   }
   function play() {
     if (!ready) return;
+    showMixer(false);
     begun = true;
     film.classList.add("ph-begun");
     update(send(paused ? "play" : "pause"));
@@ -205,6 +248,7 @@ export function parenthese(story) {
   slider.oninput = () => { update(send("seek", +slider.value)); wake(); };
   film.oncancel = e => {
     e.preventDefault();
+    if (!mixer.hidden) { showMixer(false); sound.focus(); return; }
     if (!panel.hidden) {
       showQuality(false);
       return qualityButton.focus();
@@ -225,6 +269,7 @@ export function parenthese(story) {
   };
   film.onfocusin = wake;
   film.onpointerdown = e => {
+    if (e.target !== sound && !mixer.contains(e.target)) showMixer(false);
     if (!panel.hidden && !panel.contains(e.target) && !qualityButton.contains(e.target)) showQuality(false);
     wake();
     if (!begun || done || e.target !== film || !e.isPrimary) return;
@@ -258,7 +303,7 @@ export function parenthese(story) {
   window.addEventListener("keydown", e => {
     if (cinema || e.ctrlKey || e.metaKey || e.altKey) return;
     wake();
-    if (panel.contains(e.target)) return e.stopImmediatePropagation();
+    if (panel.contains(e.target) || mixer.contains(e.target)) return e.stopImmediatePropagation();
     if (begun && !done && e.target !== slider && directions.has(e.code)) {
       e.preventDefault();
       held |= directions.get(e.code);

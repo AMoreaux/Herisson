@@ -1,5 +1,6 @@
 // The viewer advances only when the encoder is ready for another frame.
-import { landscapeAmbience } from "./landscape-audio.js";
+import { storyMix } from "./parentheses.js";
+import { landscapeAmbience, storyFade } from "./landscape-audio.js";
 import { waterAmbience } from "./water-audio.js";
 
 const width = 3840, height = 2160, fps = 24, rate = 48000;
@@ -43,6 +44,7 @@ function soundtrack() {
   const scenes = [];
   let previous, written = 0;
   const volume = id => document.getElementById(id).valueAsNumber / 100;
+  const { nature, music, muted } = storyMix;
   const sky = volume("landscape-volume"), streams = volume("water-volume");
   return {
     record(scene, water) { scenes.push({ time: scene.storySeconds, scene, water }); },
@@ -52,8 +54,10 @@ function soundtrack() {
       const ambient = landscapeAmbience(ctx), flow = waterAmbience(ctx);
       for (const { time, scene, water } of scenes) {
         if (time < start) continue;
-        if (sky) ambient(scene, sky, time - start);
-        if (streams) flow(water, streams, time - start);
+        if (muted) continue;
+        if (sky) ambient(scene, sky, music, nature, time - start);
+        const outside = nature * storyFade(scene) * (1 - (scene.tunnel ?? 0)) ** 2;
+        if (streams) flow(water, streams * outside, time - start);
       }
       const block = await ctx.startRendering();
       const until = last ? end : end - 0.5;
@@ -192,7 +196,7 @@ export function openCinema(parent, story, send, onClose) {
     <h2></h2>
     <video hidden controls playsinline></video>
     <div role="status">Le film est calculé sur cet ordinateur (environ ${size} Mo).
-      Garde cet onglet au premier plan pendant la préparation. Le film disparaît à la fermeture du lecteur.</div>
+      ${storyMix.muted ? "Le son est coupé." : "Le film reprend ton mixage sonore."} Garde cet onglet au premier plan. Le film disparaît à la fermeture du lecteur.</div>
     <progress hidden aria-label="Préparation du film"></progress>
     <div class="ph-play">
       <button data-render>Préparer le film</button>

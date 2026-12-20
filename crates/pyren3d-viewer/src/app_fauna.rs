@@ -376,10 +376,19 @@ impl App {
                 let shore = areas.and_then(|a| a.shore_distance_m(x, z, 55.));
                 let [cx,cy,cz,fire] = self.gpu.camp;
                 let delta = Vec3::new(cx,cy,cz)-eye;
+                let walker = Vec3::from_array(feet.map(|p|p as f32)) - eye;
+                let ground=areas.map(|a|a.flags_at(feet[0],feet[2])).unwrap_or_default();
                 serde_json::json!({
+                    "story":self.dawn.as_ref().map(|d|d.story.id()),
+                    "walkerDistance":walker.length(),
+                    "walkerPan":walker.normalize_or_zero().dot(right),
+                    "footing":if scene.snow || ground.glacier {"snow"} else if ground.scree || ground.bare_rock {"stone"} else if ground.forest {"leaves"} else {"grass"},
+                    "meteor":self.gpu.meteor[0][3]>0.,
                     "dawn":self.dawn.as_ref().map(|d|d.time),
                     "storySeconds":self.dawn.as_ref().map(|d|d.seconds()),
-                    "tunnel":self.dawn.as_ref().map(|d|d.tunnel()),"walking":self.dawn.as_ref().map(|d|d.walking()),"windStory":self.dawn.as_ref().is_some_and(|d|d.story==crate::parenthese::Story::Wind),
+                    "tunnel":self.dawn.as_ref().map(|d|d.tunnel()),
+                    "walking":self.dawn.as_ref().map(|d|d.walking()),
+                    "windStory":self.dawn.as_ref().is_some_and(|d|d.story==crate::parenthese::Story::Wind),
                     "morning":self.dawn.as_ref().is_some_and(|d|d.story==crate::parenthese::Story::Dawn),
                     "thunder":self.weather.strike.and_then(|s|s.thunder(now,right.xz())),
                     "fire":fire, "fireDistance":delta.length(), "firePan":delta.normalize_or_zero().dot(right),
