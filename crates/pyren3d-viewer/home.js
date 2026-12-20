@@ -6,27 +6,13 @@ import { currentClient } from "./auth.js";
 import { refreshBib } from "./bib-account.js";
 import { catalogue, showCatalogue, routeSelection, escape, icon, distance, climb } from "./itineraries.js";
 import { distances } from "./course-map.js";
-import { dailyRotation, localDay, peakOf, season, timeZone } from "./daily-route.js";
+import { dailyRotation, localDay, peakOf, season } from "./daily-route.js";
 import { mountAthlete } from "./athlete.js";
 
 const tabs = [
   ["accueil", "home", "Accueil"],
-  ["courses", "route", "Itinéraire"],
-  ["competitions", "flag-3", "Compétitions"],
   ["athlete", "run", "Athlète"],
 ];
-const duration = (s) => {
-  const minutes = Math.round(s / 60);
-  return Math.floor(minutes / 60) + " h " + String(minutes % 60).padStart(2, "0");
-};
-const dateLabel = (d) =>
-  d.toLocaleDateString("fr-FR", {
-    timeZone,
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
 const primary = (href, label) => `<a class="hm-primary" href="#${href}">${label}${icon("arrow-right")}</a>`;
 const createAvatar = async (signal) => (await import("./adventure-avatar.js")).createAvatar(undefined, signal);
 
@@ -82,7 +68,7 @@ export function destination(hash, mobile, search = "") {
   if (mobile && ["course", "explorer", "vallee", "aventure", "bilan"].includes(page)) return { page: "viewer", id };
   // Camera links, debug and sign-in callbacks belong to the original viewer.
   const legacy = page
-    ? !tabs.some(([k]) => page === k) && page !== "competition"
+    ? !tabs.some(([k]) => page === k) && !["courses", "competitions", "competition"].includes(page)
     : Boolean(search);
   if (!mobile && legacy) return { page: "viewer", id };
   return { page: legacy ? "accueil" : page || "accueil", id };
@@ -93,13 +79,12 @@ export function shareURL(location, route, scenario) {
 }
 
 export function navigation(page) {
-  const active = { weather: "courses", explorer: "courses", competition: "competitions" }[page] || page;
   return `<header class="hm-nav">
     <a class="hm-brand" href="#accueil"><img src="/assets/app/mark.png" alt="">Hérisson</a>
     <nav aria-label="Navigation principale">${tabs
       .map(
         ([id, symbol, label]) =>
-          `<a href="#${id}" ${active === id ? 'aria-current="page"' : ""}>${icon(symbol)}${label}</a>`,
+          `<a href="#${id}" ${page === id ? 'aria-current="page"' : ""}>${icon(symbol)}${label}</a>`,
       )
       .join("")}</nav>
     <button class="hm-logout" type="button" data-action="logout" aria-label="Me déconnecter" title="Me déconnecter">${icon("logout")}</button>
@@ -144,33 +129,24 @@ export function hasAdventure(account, readSave = key => localStorage.getItem(key
   }
 }
 
+// Shared with the exploration map only during the selected adventure.
+export let adventureRoute;
+
 export function hero({ route: r, day, weather, pending }, resume = false) {
   return `<main class="hm-hero">
-    <div class="hm-info">
-      <div class="hm-today">${dateLabel(new Date(day))}</div>
-      <div class="hm-daily">
-        <div class="hm-kicker">Parcours du jour · ${season(day)}${icon("chevron-right")}</div>
-        <h1><a href="#course/${r.id}" aria-label="Parcours du jour · ${r.name} · Choisir la météo">${r.name}</a></h1>
-        <div class="hm-meta">${r.from} · Boucle</div>
-        ${stats(r)}
-        ${pending ? '<div class="hm-forecast">Météo en cours de chargement…</div>' : forecastLine(r, weather)}
-        <div class="hm-estimate">
-          <div><span>Marche estimée</span><strong>${duration(r.seconds)}</strong></div>
-          <canvas aria-label="Profil altimétrique de ${r.name}" class="hm-mini"></canvas>
-        </div>
-      </div>
-      <div class="hm-actions">
-        <a class="hm-primary" href="#aventure">${icon("mountain")}<span>Aventure<small>${resume ? "Reprendre" : "Commencer"}</small></span></a>
-        <a class="hm-valley" href="#vallee">${icon("compass")}<span>Contemplatif<small>Explorer la vallée</small></span></a>
-        <a class="hm-valley hm-story" href="#vallee/songe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M10 7v10l7-5z"/></svg><span>Parenthèses<small>${stories.length} récits · 3 à 12 min</small></span></a>
-        <a class="hm-valley" href="#competitions">${icon("flag-3")}<span>Compétition<small>Voir le calendrier</small></span></a>
-        <a class="hm-prepare" href="#course">${icon("route")}<span>Sortie solo<small>Préparer ma sortie</small></span></a>
-      </div>
-    </div>
-    <div class="hm-foot">
-      <a class="hm-profile-link" href="#course/${r.id}" tabindex="-1" aria-label="Choisir la météo de ${r.name}">
-        <canvas aria-label="Profil altimétrique de ${r.name}" class="hm-elevation"></canvas>
-      </a>
+    <section class="hm-daily">
+      <div class="hm-kicker">Parcours du jour · ${season(day)}${icon("chevron-right")}</div>
+      <h1><a href="#aventure" data-daily="${r.id}" aria-label="Parcours du jour · ${r.name} · Ouvrir dans Aventure">${r.name}</a></h1>
+      ${stats(r)}
+      ${pending ? '<div class="hm-forecast">Météo en cours de chargement…</div>' : forecastLine(r, weather)}
+      <canvas aria-label="Profil altimétrique de ${r.name}" class="hm-elevation"></canvas>
+    </section>
+    <div class="hm-actions">
+      <a class="hm-adventure" href="#aventure">${icon("mountain")}<span>Aventure<small>${resume ? "Reprendre" : "Commencer"}</small></span></a>
+      <a class="hm-prepare" href="#course">${icon("route")}<span>Sortie solo<small>Préparer ma sortie</small></span></a>
+      <a class="hm-valley" href="#competitions">${icon("flag-3")}<span>Compétition<small>Voir le calendrier</small></span></a>
+      <a class="hm-valley" href="#vallee">${icon("compass")}<span>Contemplatif<small>Explorer la vallée</small></span></a>
+      <a class="hm-valley hm-story" href="#vallee/songe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M10 7v10l7-5z"/></svg><span>Parenthèses<small>${stories.length} récits · 3 à 12 min</small></span></a>
     </div>
   </main>`;
 }
@@ -291,6 +267,7 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
       return;
     }
     destroy = null;
+    if (location.hash !== "#aventure") adventureRoute = undefined;
     const hash = canonicalHash(location.hash);
     if (hash !== location.hash) history.replaceState(null, "", hash);
     const { page, id, trace } = destination(location.hash, mobile, location.search);
@@ -545,6 +522,9 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
   }
 
   root.addEventListener("click", async (e) => {
+    const dailyLink = e.target.closest("a[data-daily]");
+    if (dailyLink && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey)
+      adventureRoute = routes.find(r => r.id === dailyLink.dataset.daily);
     const button = e.target.closest("button");
     if (!button) return;
     const action = button.dataset.action;

@@ -4,7 +4,9 @@ Le premier choix consiste à doser son effort pour atteindre La Rencluse sans é
 
 ## Accès depuis l’accueil
 
-**Aventure** propose **Commencer** ou **Reprendre** selon la partie disponible. Revenir en arrière pendant la création du personnage ferme la fenêtre sans créer de partie.
+Le bandeau **Parcours du jour** ouvre Aventure. Sauf incident en cours, la carte **Mes explorations** du carnet s’ouvre et affiche la boucle en bleu clair pour cette session. Le personnage garde sa position et son GPS. Pour partir du début de la boucle en mode solo, choisis **Sortie solo**.
+
+La carte **Aventure** propose **Commencer** ou **Reprendre** selon la partie disponible. Revenir en arrière pendant la création du personnage ferme la fenêtre sans créer de partie.
 
 Sur ordinateur, une nouvelle aventure et la reprise d’une sauvegarde s’ouvrent en vue **Poursuite**, derrière le personnage. Sur téléphone, la vue de départ reste **Carte**.
 

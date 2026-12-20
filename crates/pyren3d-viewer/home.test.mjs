@@ -30,9 +30,9 @@ test("home separates adventure, free exploration, route selection and daily weat
     assert.doesNotMatch(html, /Découverte/);
     assert.match(html, /href="#competitions".*Compétition<small>Voir le calendrier/);
     assert.match(html, /class="hm-prepare" href="#course".*Sortie solo<small>Préparer ma sortie/);
-    assert.ok(html.includes('<h1><a href="#course/' + route.id + '"'));
-    assert.ok(html.includes('class="hm-profile-link" href="#course/' + route.id + '"'));
-    assert.match(html, /Parcours du jour .*Choisir la météo/);
+    assert.ok(html.includes('<h1><a href="#aventure" data-daily="' + route.id + '"'));
+    assert.match(html, /Parcours du jour .*Ouvrir dans Aventure/);
+    assert.doesNotMatch(html, /href="#course\//);
     assert.doesNotMatch(html, /Voir la carte et le profil|Partager le parcours|Tous les itinéraires|#preparer/);
   }
   assert.deepEqual(destination("#course", false), { page: "viewer", id: undefined });
@@ -97,15 +97,17 @@ test("every shared loop opens its own preparation on desktop and mobile", () => 
   }
 });
 
-test("one navigation entry per section, including legacy shared links", () => {
+test("only home and athlete remain in navigation, shared links still resolve", () => {
   for (const mobile of [true,false]) {
     assert.equal(destination("#amis",mobile).page, "competitions");
     assert.equal(destination("#competition/abc",mobile).id, "abc");
   }
-  for (const [page, tab] of [["competition","competitions"], ["weather","courses"], ["explorer","courses"], ["athlete","athlete"]]) {
+  for (const page of ["accueil", "competition", "weather", "explorer", "athlete"]) {
     const header = navigation(page);
-    assert.equal(header.match(/aria-current/g).length, 1);
-    assert.ok(header.includes('href="#' + tab + '" aria-current'));
+    assert.doesNotMatch(header, /href="#(?:courses|competitions)"/);
+    if (page === "accueil" || page === "athlete")
+      assert.ok(header.includes('href="#' + page + '" aria-current'));
+    else assert.doesNotMatch(header, /aria-current/);
     assert.equal(header.match(/href="#athlete"/g).length, 1);
     assert.doesNotMatch(header, /#explorer|#amis/);
   }
@@ -125,7 +127,8 @@ test("the shared header includes one accessible icon-only sign-out button", () =
 });
 
 test("Itinéraire keeps the URL, promotes only the daily loop and links every card to weather", () => {
-  assert.match(navigation("courses"), /href="#courses" aria-current="page".*Itinéraire/);
+  assert.doesNotMatch(navigation("accueil"), /href="#(?:courses|competitions)"/);
+  assert.match(navigation("accueil"), /href="#accueil" aria-current="page"/);
   const ids = routes.map(r => r.id);
   for (const id of ids) {
     const html = courses(routes, false, id, true);
