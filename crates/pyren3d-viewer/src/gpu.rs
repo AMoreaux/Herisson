@@ -97,6 +97,7 @@ struct FrameUniforms {
     camp: [f32; 4],
     strike: [f32; 4],
     meteor: [[f32; 4]; 2],
+    lake_grid: [f32; 4],
 }
 
 const MASK_SIZE: u32 = 512;
@@ -186,6 +187,8 @@ pub struct Gpu {
     land_cover: Option<wgpu::Texture>,
     pub cover: [f32; 4],
     lake_mask: wgpu::Texture,
+    lake_relief: Option<wgpu::Texture>,
+    lake_grid: [f32; 4],
     lake_origin: Option<[f64; 2]>,
     lake_visible: bool,
     mask_layer: MaskLayer,
@@ -338,6 +341,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
             sampled_map(3),
             sampled_map(4),
             sampled_map(5),
+            sampled_map(7),
             wgpu::BindGroupLayoutEntry {
                 visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                 ..sampled_map(6)
@@ -374,8 +378,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         &bind_layout,
         &uniform,
         &shadow,
-        &lake_mask,
-        None,
+        [&lake_mask; 3],
         &flow,
     );
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -633,6 +636,8 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         wet: 0.0,
         atlas: 0.0,
         land_cover: None,
+        lake_relief: None,
+        lake_grid: [0.; 4],
         cover: [0.; 4],
         wind: [0.0; 4],
         lake_mask,
@@ -661,8 +666,7 @@ fn frame_bind_group(
     layout: &wgpu::BindGroupLayout,
     uniform: &wgpu::Buffer,
     shadow: &ShadowMap,
-    lake_mask: &wgpu::Texture,
-    land_cover: Option<&wgpu::Texture>,
+    [lake_mask, land_cover, lake_relief]: [&wgpu::Texture; 3],
     flow: &crate::waterways_gpu::FlowGpu,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -700,11 +704,15 @@ fn frame_bind_group(
                 ),
             },
             wgpu::BindGroupEntry {
+                binding: 7,
+                resource: wgpu::BindingResource::TextureView(
+                    &lake_relief.create_view(&Default::default()),
+                ),
+            },
+            wgpu::BindGroupEntry {
                 binding: 4,
                 resource: wgpu::BindingResource::TextureView(
-                    &land_cover
-                        .unwrap_or(lake_mask)
-                        .create_view(&Default::default()),
+                    &land_cover.create_view(&Default::default()),
                 ),
             },
         ],
@@ -873,6 +881,41 @@ impl Gpu {
         self.rebind_frame();
     }
 
+    pub fn set_lake_relief(
+        &mut self,
+        layout: &pyren3d_terrain::QuadtreeLayout,
+        heights: &std::collections::HashMap<pyren3d_terrain::TileId, Vec<u16>>,
+        level: u32,
+    ) {
+        let (side, pixels) = crate::lake_relief::atlas(heights, level, layout.samples() as usize);
+        self.lake_relief = Some(self.device.create_texture_with_data(
+            &self.queue,
+            &wgpu::TextureDescriptor {
+                label: Some("lake-relief"),
+                size: wgpu::Extent3d {
+                    width: side,
+                    height: side,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rg8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            },
+            wgpu::util::TextureDataOrder::LayerMajor,
+            bytemuck::cast_slice(&pixels),
+        ));
+        self.lake_grid = [
+            layout.origin_x as f32,
+            layout.origin_y as f32,
+            layout.root_size_m.recip() as f32,
+            1. / side as f32,
+        ];
+        self.rebind_frame();
+    }
+
     /// The OSM extract and projection stay fixed for the viewer's lifetime.
     /// Upload once on demand, independent of the terrain LOD and camera.
     pub fn ensure_land_cover(
@@ -924,8 +967,11 @@ impl Gpu {
             &self.bind_layout,
             &self.uniform,
             &self.shadow,
-            &self.lake_mask,
-            self.land_cover.as_ref(),
+            [
+                &self.lake_mask,
+                self.land_cover.as_ref().unwrap_or(&self.lake_mask),
+                self.lake_relief.as_ref().unwrap_or(&self.lake_mask),
+            ],
             &self.flow,
         );
     }
@@ -1184,6 +1230,7 @@ impl Gpu {
             camp: self.camp,
             strike: self.strike,
             meteor: self.meteor,
+            lake_grid: self.lake_grid,
             atmosphere: self.atmosphere,
             cover: self.cover,
             wind: self.wind,

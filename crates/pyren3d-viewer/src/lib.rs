@@ -16,6 +16,8 @@ mod graphics;
 #[cfg(any(target_arch = "wasm32", test))]
 mod illustration;
 #[cfg(any(target_arch = "wasm32", test))]
+mod lake_relief;
+#[cfg(any(target_arch = "wasm32", test))]
 mod meteors;
 #[cfg(any(target_arch = "wasm32", test))]
 mod outfit;

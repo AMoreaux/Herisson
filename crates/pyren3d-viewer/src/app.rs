@@ -301,7 +301,7 @@ async fn boot() -> Result<(), String> {
         fetch_bytes(&pack_url),
         gpu::init(canvas.clone())
     );
-    let gpu = gpu?;
+    let mut gpu = gpu?;
     let index = index?;
     set_status("Chargement de la Maladeta…");
     if index.format != FORMAT_NAME || index.format_version != FORMAT_VERSION {
@@ -325,6 +325,7 @@ async fn boot() -> Result<(), String> {
         packed.ok(),
     )
     .await?;
+    gpu.set_lake_relief(&layout, &heights, relief_state.base_max().min(4));
     let mut home = initial_camera(&layout);
     if let Some(posed) = camera_from_hash(&layout) {
         home = posed;
