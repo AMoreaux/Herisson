@@ -116,6 +116,11 @@ impl App {
         let (sky_lon, sky_lat) = self.layout.projection.to_wgs84(eye.x.into(), eye.z.into());
         self.gpu.sky_rotation = crate::celestial::sky_rotation(sky_ms, sky_lat, sky_lon);
         let meteor_time = self.dawn.as_ref().and_then(|d| match d.story {
+            crate::parenthese::Story::Tale(crate::parenthese::Tale::Ember)
+                if (55. ..129.).contains(&d.seconds()) =>
+            {
+                Some(d.seconds() + 98.)
+            }
             crate::parenthese::Story::Stars => Some(d.seconds()),
             crate::parenthese::Story::Crossing => d.crossing_meteors(),
             crate::parenthese::Story::Firefly if (110. ..132.).contains(&d.seconds()) => {

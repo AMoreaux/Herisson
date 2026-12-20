@@ -9,6 +9,14 @@ export const stories = [
   { minutes: 5, id: "etoiles", title: "La nuit en une poignée d’étoiles", from: "Port de Vénasque · Le jour s’efface", to: "La première lumière" },
   { minutes: 10, id: "traversee", title: "De l’autre côté du monde", from: "Vingt paysages · De la brume aux étoiles", to: "Un feu sous les Perséides" },
   { minutes: 5, id: "songe", title: "Là où dorment les étoiles", from: "Villamuerta · Une étoile tombe derrière la crête", to: "La braise veille encore" },
+  { minutes: 5, id: "frontales", title: "La nuit des mille frontales", from: "La Renclusa · Un fleuve de lumière", to: "Aneto · Les derniers feux de la nuit" },
+  { minutes: 4, id: "gypaete", title: "Le souffle du gypaète", from: "Maladeta · Le vide sous les ailes", to: "Le ciel pour seule terre" },
+  { minutes: 5, id: "goutte", title: "La mémoire de l’eau", from: "Au cœur du nuage · Une goutte se détache", to: "Villamuerta · Le ciel à la surface" },
+  { minutes: 4, id: "eclipse", title: "L’éclipse", from: "Col de Coronas · Il fait encore jour", to: "Le premier rayon sur la neige" },
+  { minutes: 3, id: "loup", title: "Les yeux de la nuit", from: "La Besurta · Sur la piste de la meute", to: "On lui répond dans la vallée" },
+  { minutes: 4, id: "automnes", title: "Mille automnes", from: "La Renclusa · La neige recule", to: "Les pierres gardent la chaleur de l’été" },
+  { minutes: 3, id: "braise", title: "La dernière braise", from: "La Besurta · Une étincelle s’échappe", to: "Un autre feu, de l’autre côté du col" },
+  { minutes: 5, id: "souffle", title: "La montagne respire", from: "Vallée de Benasque · Le premier frisson", to: "Tout près du sommet, le silence" },
 ];
 
 // Keep the same fullscreen session when switching stories.
@@ -46,7 +54,7 @@ export function parenthese(story) {
   film.setAttribute("aria-label", story.title);
   film.innerHTML = `
     <header>
-      <small>Parenthèses &nbsp; / &nbsp; 0${stories.indexOf(story)+1}</small>
+      <small>Parenthèses &nbsp; / &nbsp; ${String(stories.indexOf(story)+1).padStart(2,"0")}</small>
       <h1>${story.title}</h1>
       <p>${story.from}</p>
       <button data-start disabled>Préparation du sentier…</button>
@@ -78,7 +86,8 @@ export function parenthese(story) {
     </div>`;
   document.body.append(film);
   const el = selector => film.querySelector(selector);
-  const dream = story.id === "songe" ? dreamOverlay(film) : null;
+  const dream = ["songe", "goutte", "braise", "souffle", "gypaete", "automnes"].includes(story.id)
+    ? dreamOverlay(film, story.id) : null;
   const start = el("[data-start]"), toggle = el("[data-toggle]"), slider = el("input");
   const send = (value, seconds) => {
     dream?.move(value, seconds);

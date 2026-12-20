@@ -5,8 +5,10 @@ pub mod crossing;
 pub mod dream;
 pub mod firefly;
 pub mod passage;
+pub mod tales;
 use glam::DVec2;
 use pyren3d_terrain::{LocalProjection, Trail};
+pub use tales::Tale;
 
 pub const END: f64 = 720.;
 pub const ARRIVAL: f64 = 536.;
@@ -27,10 +29,11 @@ pub enum Story {
     Stars,
     Crossing,
     Dream,
+    Tale(Tale),
 }
 
 impl Story {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 16] = [
         Self::Dawn,
         Self::Lake,
         Self::Return,
@@ -39,6 +42,14 @@ impl Story {
         Self::Stars,
         Self::Crossing,
         Self::Dream,
+        Self::Tale(Tale::Race),
+        Self::Tale(Tale::Bird),
+        Self::Tale(Tale::Drop),
+        Self::Tale(Tale::Eclipse),
+        Self::Tale(Tale::Wolf),
+        Self::Tale(Tale::Years),
+        Self::Tale(Tale::Ember),
+        Self::Tale(Tale::Wind),
     ];
     pub fn from_id(id: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|s| s.id() == id)
@@ -53,12 +64,14 @@ impl Story {
             Self::Stars => "etoiles",
             Self::Crossing => "traversee",
             Self::Dream => "songe",
+            Self::Tale(k) => k.id(),
         }
     }
 
     pub fn duration(self) -> f64 {
         match self {
             Self::Crossing => 600.,
+            Self::Tale(k) => k.duration(),
             Self::Firefly => 180.,
             Self::Storm => 240.,
             Self::Stars | Self::Dream => 300.,
@@ -68,7 +81,7 @@ impl Story {
     pub fn bearing(self) -> f64 {
         match self {
             Self::Crossing => 315.,
-            Self::Firefly => 90.,
+            Self::Firefly | Self::Tale(_) => 90.,
             Self::Dream | Self::Stars | Self::Dawn => 180.,
             Self::Lake => 24.,
             Self::Storm => 150.,
@@ -98,6 +111,9 @@ impl Journey {
         trails: &[Trail],
         projection: LocalProjection,
     ) -> Option<Self> {
+        if let Story::Tale(k) = story {
+            return Self::tale(k, trails, projection);
+        }
         if story == Story::Dream {
             return Self::dream(trails, projection);
         }
@@ -200,6 +216,7 @@ impl Journey {
         // Local summer time in the Pyrenees, with timestamps in UTC.
         let (start, minutes) = match self.story {
             Story::Crossing => return self.crossing_clock(),
+            Story::Tale(k) => return k.clock(self.seconds()),
             Story::Dream => (1_786_568_700_000., 95.),
             Story::Storm => (1_786_509_120_000., 84.), // 12 August, 06:32
             Story::Firefly => (1_786_566_900_000., 60.), // 12 August, 22:35
@@ -221,7 +238,7 @@ impl Journey {
         let t = self.seconds();
         let here = self.position(0.);
         // The dream choreographs its own glide and instant return to camp.
-        if matches!(self.story, Story::Dream | Story::Firefly) {
+        if matches!(self.story, Story::Dream | Story::Firefly | Story::Tale(_)) {
             return here;
         }
         let sample = |delta: f64| {
@@ -241,7 +258,7 @@ impl Journey {
             let next = (self.chapter().0 + 1) as f64 * crossing::DURATION;
             return self.position_at((next + 4.).min(self.story.duration()), 0.);
         }
-        let lookahead = if self.story == Story::Firefly {
+        let lookahead = if matches!(self.story, Story::Firefly | Story::Tale(_)) {
             3.
         } else {
             25.
@@ -249,7 +266,10 @@ impl Journey {
         self.position_at((self.seconds() + lookahead).min(self.story.duration()), 0.)
     }
 
-    fn position_at(&self, seconds: f64, offset: f64) -> DVec2 {
+    pub fn position_at(&self, seconds: f64, offset: f64) -> DVec2 {
+        if let Story::Tale(k) = self.story {
+            return self.tale_point(k, seconds, offset);
+        }
         if self.story == Story::Firefly {
             return self.firefly_shot(seconds + offset * 0.02).point;
         }
@@ -293,7 +313,9 @@ impl Journey {
     pub fn walking(&self) -> bool {
         !self.paused
             && self.story != Story::Firefly
-            && if self.story == Story::Dream {
+            && if let Story::Tale(k) = self.story {
+                k == Tale::Eclipse && self.seconds() < 222.
+            } else if self.story == Story::Dream {
                 (dream::RISE..dream::TAKEOFF).contains(&self.seconds())
             } else if self.story == Story::Crossing {
                 self.seconds() < self.story.duration() - crossing::REST

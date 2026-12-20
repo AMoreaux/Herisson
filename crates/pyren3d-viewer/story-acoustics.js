@@ -1,4 +1,4 @@
-import { dreamLight } from "./dream.js";
+import { dreamLight, immersion, windowLevel } from "./dream.js";
 import { haltPlayer, scorePlayer } from "./story-score.js";
 
 const clamp = x => Math.max(0, Math.min(1, x));
@@ -22,6 +22,8 @@ export function reflections(ctx) {
 }
 
 export function outdoorLevel(scene) {
+  if (scene?.story === "goutte") return 1-immersion(scene.storySeconds);
+  if (scene?.story === "braise") return 1-.97*windowLevel(scene.storySeconds,38,72,109,153);
   if (scene?.story === "songe") return 1-dreamLight(scene.storySeconds).immersion;
   return (1-(scene?.tunnel ?? 0))**2;
 }
@@ -170,6 +172,7 @@ export function storyStage(ctx, output, noise, impulse, story) {
   let track;
   let stride = -1, nextDrop = 0;
   const strides = [];
+  const accents = story && filmSounds(ctx, near, noise.buffer, story);
   return {
     outside,
     stop() {
@@ -177,10 +180,11 @@ export function storyStage(ctx, output, noise, impulse, story) {
     },
     update(scene, mix, view, musicLevel, nature, t = ctx.currentTime) {
       const { depth } = view;
-      const water = story === "songe" ? (1-view.outside) * (1-dreamLight(scene.storySeconds).sky) : 0;
+      const water = story === "goutte" ? 1-view.outside : story === "songe" ? (1-view.outside) * (1-dreamLight(scene.storySeconds).sky) : 0;
       if (story || (scene.adventure && scene.panorama && musicLevel))
         track ??= soundtrack(ctx, story, noise, near, room, compressor);
       track?.update(scene, depth, water, musicLevel, t);
+      accents?.(scene, mix, t);
       near.gain.setTargetAtTime(nature, t, .035);
       outside.gain.setTargetAtTime(view.outside * nature, t, .09);
       stone.frequency.setTargetAtTime(16500 * view.outside + 480, t, .09);
@@ -221,5 +225,100 @@ export function storyStage(ctx, output, noise, impulse, story) {
         }
       }
     },
+  };
+}
+
+// Short spatial accents use the same nature fader and canyon reverb as
+// footsteps. A seek starts a new stage and never queues missed accents.
+function filmSounds(ctx, bus, noise, story) {
+  let last = -1;
+  function sound(t, hz, end, len, attack, level, side, band = 0) {
+    const source = band ? ctx.createBufferSource() : ctx.createOscillator();
+    const env = ctx.createGain(), pan = ctx.createStereoPanner();
+    if (band) {
+      source.buffer = noise;
+      const filter = ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.value = hz;
+      filter.Q.value = band;
+      source.connect(filter).connect(env);
+    } else {
+      source.frequency.setValueAtTime(hz, t);
+      source.frequency.exponentialRampToValueAtTime(end, t+len*.64);
+      source.frequency.exponentialRampToValueAtTime(end*.88, t+len);
+      source.connect(env);
+    }
+    pan.pan.value = side;
+    env.gain.setValueAtTime(0,t);
+    env.gain.linearRampToValueAtTime(level,t+attack);
+    env.gain.exponentialRampToValueAtTime(.00001,t+len);
+    env.connect(pan).connect(bus);
+    source.start(t);
+    source.stop(t+len+.01);
+  }
+  return (scene,mix,t) => {
+    const s = scene.storySeconds;
+    const every = period => Math.floor(s/period) !== Math.floor(last/period);
+    const cue = time => last < time && s >= time && s-time < .55;
+    const side = Math.sin(s*1.72)*.79;
+    if (story === "frontales") {
+      const field = windowLevel(s,28,58,98,118)+windowLevel(s,234,254,274,288);
+      if (field && every(.34)) {
+        sound(t,480,0,.18,.009,.29*field,side,1.3);
+        sound(t+.075,2230,0,.12,.004,.105*field,-side,2.1);
+      }
+      if (field && every(1.38)) {
+        sound(t,750,0,1.04,.28,.088*field,-.21,.95);
+        sound(t+.49,520,0,.8,.18,.071*field,.2,.77);
+      }
+      const cheers=windowLevel(s,96,113,125,137);
+      if (cheers && every(.21)) {
+        // Irregular handclaps over the murmur, with detuned cowbells.
+        for (let i=0;i<5;i++) sound(t+i*.041,1300+600*i,0,.13,.004,cheers*.084,Math.sin(i+s)*.9,1.1);
+        if(every(1.5)) {
+          for(const ratio of [1,1.52,2.61]) sound(t,475*ratio,474*ratio,1.47,.007,.029*cheers/ratio,side);
+          for(const pitch of [243,313,339]) sound(t+.23,pitch,pitch*1.39,1.4,.29,.012*cheers,-side);
+        }
+      }
+    } else if (story === "gypaete") {
+      mix.wind *= 1-.91*windowLevel(s,65,90,128,157);
+      if ((s<17 || s>148 && s<189 || s>222) && every(2.4)) {
+        sound(t,140,0,1.35,.17,.43,-.58,.8);
+        sound(t+.055,225,0,1.02,.15,.36,.58,.7);
+        sound(t+.53,827,0,.73,.11,.07,.29,.77);
+      }
+    } else if (story === "goutte") {
+      const falls=windowLevel(s,119,155,172,177);
+      mix.lake=Math.max(mix.lake,.87*windowLevel(s,26,38,172,179));
+      if (falls && every(.47)) sound(t,540,0,1.78,.34,.22*falls,side,.53);
+      if (cue(174)) sound(t,171,0,2.2,.045,.58,0,.72);
+      if (every(.73) && s<170) {
+        const pitch=[587,880,1175,1319,1760][Math.floor(s/.73)%5];
+        sound(t,pitch*.68,pitch,1.17,.012,.024,side);
+      }
+    } else if (story === "loup") {
+      if (every(1.2) && s<149) sound(t,662,0,.82,.16,.088,0,.68);
+      if (every(.37) && s<154 && (s<71 || s>99)) sound(t,1600,0,.16,.019,.093,side,.56);
+      if (cue(26) || cue(56) || cue(106)) sound(t,2160,0,.24,.009,.18,-.9,1.29);
+      if (cue(115)) sound(t,802,0,2.9,.45,.26,.45,.64);
+      for(const [when,pitch,pan] of [[148,309,-.86],[154,362,.78],[165,281,-.35],[167,385,.47],[170,314,.74]]) {
+        if (cue(when)) for(const ratio of [1,2,3])
+          sound(t,pitch*ratio,pitch*ratio*1.46,5.6,1.52,.059/ratio,pan);
+      }
+    } else if (story === "souffle") {
+      const pass = windowLevel(s,58,85,134,176)+windowLevel(s,181,212,239,276);
+      if (pass && every(1.93)) {
+        const pitch=138+scene.wind*1.4;
+        sound(t,pitch,pitch*(1.12+.14*side),3.64,1.1,.029*pass,side);
+        sound(t,pitch*2.99,0,2.9,.66,.23*pass,-side,7);
+      }
+    } else if (story === "automnes") {
+      mix.leaves=Math.max(mix.leaves,.67*windowLevel(s,88,102,124,141));
+      if (s>44 && s<84 && every(3.1)) sound(t,746,723,1.78,.007,.018,side);
+    } else if (story === "braise" && every(.54)) {
+      const u=windowLevel(s,6,45,128,174);
+      if (u) sound(t,1318+side*220,1864+side*300,2.48,.04,.019*u,side);
+    }
+    last=s;
   };
 }

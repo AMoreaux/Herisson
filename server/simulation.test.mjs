@@ -96,7 +96,7 @@ test("the server pins the simulation privately, independent of client input and 
   const r = await setup(t);
   const pin = structuredClone(r.row().room.simulation);
   assert.equal(pin?.engine, 180);
-  assert.equal(pin.rules, 4);
+  assert.equal(pin.rules, 5);
   for (const k of ["rules", "catalogue", "profile"]) assert.ok(pin[k]);
   await r.send("prepare", { revision: 0, plan, simulation: { engine: 140 } });
   r.at(8200);
@@ -309,4 +309,16 @@ test("pre-leg rooms still replay with the original drift recovery and acute gaug
   assert.equal(view.me.state.aid, aidRecovery);
   assert.equal(view.me.state.vitals.legLoads, undefined);
   assert.equal(r.row().room.simulation.rules, 3);
+});
+
+test("existing rules 4 rooms keep leg recovery and their original arm gauge", async t => {
+  const r = await setup(t);
+  r.row().room.simulation.rules = 4;
+  r.restart();
+  r.at(8200);
+  const view = await r.send("act", { revision: 0, action: "pace", value: 58 });
+  assert.equal(view.me.state.aid, aidRecovery);
+  assert.equal(view.me.state.vitals.armLoads, undefined);
+  assert.ok(view.me.state.vitals.legLoads);
+  assert.equal(r.row().room.simulation.rules, 4);
 });

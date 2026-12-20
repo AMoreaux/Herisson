@@ -1302,11 +1302,12 @@ impl App {
         let aspect = self.gpu_aspect();
         let ground = self.ground_at(self.camera.position.x, self.camera.position.z);
         // This climb is still a night shot, even a kilometre above the valley.
-        self.gpu.atlas = if self
-            .dawn
-            .as_ref()
-            .is_some_and(|d| d.story == crate::parenthese::Story::Firefly)
-        {
+        self.gpu.atlas = if self.dawn.as_ref().is_some_and(|d| {
+            matches!(
+                d.story,
+                crate::parenthese::Story::Firefly | crate::parenthese::Story::Tale(_)
+            )
+        }) {
             0.
         } else {
             ((self.camera.position.y - ground - 40.) / 600.).clamp(0., 1.)
@@ -1448,6 +1449,7 @@ impl App {
                     Story::Dream => !(dream::RISE..dream::TAKEOFF).contains(&d.seconds()),
                     Story::Crossing | Story::Storm => false,
                     Story::Firefly => true,
+                    Story::Tale(k) => k != crate::parenthese::Tale::Eclipse,
                     _ => d.time >= crate::parenthese::ARRIVAL + 8.,
                 }
             })
@@ -1460,7 +1462,10 @@ impl App {
                 (crate::parenthese::dream::RISE..crate::parenthese::dream::TAKEOFF)
                     .contains(&d.seconds())
             } else {
-                d.story != crate::parenthese::Story::Firefly && !d.in_firefly_meadow()
+                !matches!(
+                    d.story,
+                    crate::parenthese::Story::Firefly | crate::parenthese::Story::Tale(_)
+                ) && !d.in_firefly_meadow()
             }
         });
         self.gpu.ground_mask(

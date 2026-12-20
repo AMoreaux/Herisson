@@ -243,6 +243,7 @@ impl App {
             values.rh_pct = 81.;
             values.wind_kmh = 5. + 4. * crate::parenthese::ease(d.time, 300., 520.);
             match d.story {
+                crate::parenthese::Story::Tale(k) => k.weather(d.seconds(), &mut values),
                 crate::parenthese::Story::Dream => {
                     values.wind_kmh = 1.5;
                     values.t_c = 14.;
@@ -345,6 +346,11 @@ impl App {
             .as_ref()
             .filter(|d| !reduced && !d.paused)
             .and_then(|d| match d.story {
+                crate::parenthese::Story::Tale(crate::parenthese::Tale::Race)
+                    if (153. ..183.).contains(&d.seconds()) =>
+                {
+                    Some(d.seconds() - 109.)
+                }
                 crate::parenthese::Story::Storm => Some(d.seconds()),
                 crate::parenthese::Story::Crossing => d.crossing_storm(),
                 crate::parenthese::Story::Firefly if (76. ..106.).contains(&d.seconds()) => {
@@ -359,6 +365,21 @@ impl App {
         if let Some(strike) = w.strike {
             self.gpu.strike = strike.sky(self.last_time);
         }
+        self.gpu.film = self.dawn.as_ref().map_or([0.; 4], |d| {
+            use crate::parenthese::{ease, Story, Tale};
+            let t = d.seconds();
+            let clock = if reduced { 0. } else { t as f32 };
+            match d.story {
+                Story::Tale(Tale::Eclipse) => {
+                    let travel = ease(t, 78., 116.) + ease(t, 133., 171.) - 1.;
+                    [clock, travel as f32, 0., 1.]
+                }
+                Story::Tale(Tale::Years) => [clock, 0., ease(t, 102., 221.) as f32, 0.],
+                Story::Tale(Tale::Race) => [clock, 0., 0., 2.],
+                Story::Tale(_) => [clock, 0., 0., 0.],
+                _ => [0.; 4],
+            }
+        });
         // Local cloud illumination replaces most of the full-screen flash.
         let flash = if walking_3d { pulse * 0.12 } else { pulse };
         if render != w.render || flash != w.flash {
@@ -411,6 +432,16 @@ impl App {
             w.snowpack = Default::default();
         }
         self.gpu.snowpack = w.snowpack.bands;
+        if let Some(d) = self
+            .dawn
+            .as_ref()
+            .filter(|d| d.story == crate::parenthese::Story::Tale(crate::parenthese::Tale::Years))
+        {
+            use crate::parenthese::ease;
+            let t = d.seconds();
+            let snow = 0.74 * (1. - ease(t, 0., 38.)) + ease(t, 133., 177.) - ease(t, 199., 224.);
+            self.gpu.snowpack = [[snow as f32; 4]; 4];
+        }
         w.spray = crate::illustration::spray(w.spray, rain, elapsed);
         w.last_frame_ms = now;
         let rate = MeteoParams::v1().evolution.scene.particules_variation_par_s as f32;
@@ -477,7 +508,15 @@ impl App {
             } else {
                 1. - (-dt * 1.4).exp()
             };
-            let (top, density) = if let Some(d) = self
+            let (top, density) = if let Some((k, t)) = self.dawn.as_ref().and_then(|d| {
+                if let crate::parenthese::Story::Tale(k) = d.story {
+                    Some((k, d.seconds()))
+                } else {
+                    None
+                }
+            }) {
+                k.mist(t)
+            } else if let Some(d) = self
                 .dawn
                 .as_ref()
                 .filter(|d| d.story == crate::parenthese::Story::Crossing)
