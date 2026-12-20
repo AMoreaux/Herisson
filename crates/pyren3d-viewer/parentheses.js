@@ -65,6 +65,12 @@ export function parenthese(story) {
         <label>Musique <input data-mix="music" type="range" min="0" max="100"><output></output></label>
         <button data-mute></button>
       </div>
+      <button data-quality aria-label="Qualité graphique" aria-controls="ph-quality" aria-expanded="false" title="Qualité graphique">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M3 7h4m6 0h8M3 17h8m6 0h4"/><circle cx="10" cy="7" r="3"/><circle cx="14" cy="17" r="3"/>
+        </svg>
+      </button>
+      <div id="ph-quality" hidden></div>
       <button data-screen aria-keyshortcuts="F" hidden>Plein écran</button>
       <button data-home>Accueil</button>
     </div>`;
@@ -92,7 +98,11 @@ export function parenthese(story) {
     }
   }
   paintMix();
-  sound.onclick = () => { showMixer(mixer.hidden); wake(); };
+  sound.onclick = () => {
+    if (!panel.hidden) showQuality(false);
+    showMixer(mixer.hidden);
+    wake();
+  };
   mute.onclick = () => { storyMix.muted = !storyMix.muted; paintMix(); wake(); };
   mixer.oninput = e => {
     storyMix[e.target.dataset.mix] = e.target.valueAsNumber / 100;
@@ -100,10 +110,28 @@ export function parenthese(story) {
     paintMix();
     wake();
   };
+  // Move the wired control into the modal so it remains accessible in fullscreen.
+  const panel = el("#ph-quality"), qualityButton = el("[data-quality]");
+  const quality = document.getElementById("graphics-quality");
+  const marker = document.createComment("graphics-quality");
+  qualityButton.hidden = !quality;
+  function showQuality(open) {
+    panel.hidden = !open;
+    qualityButton.setAttribute("aria-expanded", String(open));
+    if (open) {
+      quality.before(marker);
+      panel.append(quality);
+    } else if (marker.isConnected) marker.replaceWith(quality);
+    wake();
+  }
+  qualityButton.onclick = () => {
+    showMixer(false);
+    showQuality(panel.hidden);
+  };
   const wake = () => {
     clearTimeout(hide);
     film.classList.remove("ph-quiet");
-    if (begun && !done) hide = setTimeout(() => {
+    if (begun && !done && panel.hidden) hide = setTimeout(() => {
       showMixer(false);
       film.classList.add("ph-quiet");
     }, mixer.hidden ? 2000 : 6500);
@@ -151,6 +179,7 @@ export function parenthese(story) {
       if (active() === root) Promise.resolve(exit.call(document)).catch(() => {});
     }
     if (ready) send(location.hash === "#vallee" ? "stop" : "leave");
+    if (marker.isConnected) marker.replaceWith(quality);
     film.close();
     film.remove();
   }
@@ -200,6 +229,10 @@ export function parenthese(story) {
   film.oncancel = e => {
     e.preventDefault();
     if (!mixer.hidden) { showMixer(false); sound.focus(); return; }
+    if (!panel.hidden) {
+      showQuality(false);
+      return qualityButton.focus();
+    }
     if (active()) return void toggleScreen();
     location.replace(begun ? "#vallee" : "#accueil");
   };
@@ -217,6 +250,7 @@ export function parenthese(story) {
   film.onfocusin = wake;
   film.onpointerdown = e => {
     if (e.target !== sound && !mixer.contains(e.target)) showMixer(false);
+    if (!panel.hidden && !panel.contains(e.target) && !qualityButton.contains(e.target)) showQuality(false);
     wake();
     if (!begun || done || e.target !== film || !e.isPrimary) return;
     lastX = e.clientX;
@@ -249,7 +283,8 @@ export function parenthese(story) {
   window.addEventListener("keydown", e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     wake();
-    if (begun && !done && !e.target.matches("input") && directions.has(e.code)) {
+    if (panel.contains(e.target) || mixer.contains(e.target)) return e.stopImmediatePropagation();
+    if (begun && !done && e.target !== slider && directions.has(e.code)) {
       e.preventDefault();
       held |= directions.get(e.code);
       if (!e.repeat) send("fly", held);

@@ -71,7 +71,7 @@ test("mapped summits, forecasts and GPS distinguish a closed path from a party r
   assert.match(preview, /Cordée obligatoire · 3 pers./);
 });
 
-test("une descente indique le risque local et distingue le matériel emporté de la réserve", () => {
+test("une descente indique le risque local et distingue les objets emportés de ceux du coffre", () => {
   const view = (items, extra = {}) => routePreview({
     metres: 800, up: 0, seconds: 200,
     access: { gear: { items, crampons: true, risk: { atM: 92, surface: "verglas" }, ...extra } },
@@ -80,7 +80,7 @@ test("une descente indique le risque local et distingue le matériel emporté de
   const crampons = { kind: "crampons", slot: "worn", qty: 1 };
   assert.match(view([]), /Matériel conseillé.*Blocage possible vers 92 m sur verglas.*Crampons.*À chercher en boutique.*Provisions pour l’aller/s);
   assert.match(view([{ ...crampons, compatible: false }]), /Modèle incompatible/);
-  assert.match(view([{ ...crampons, qty: 0, reserve: 1 }]), /À reprendre en réserve/);
+  assert.match(view([{ ...crampons, qty: 0, reserve: 1 }]), /À reprendre dans le coffre/);
   assert.match(view([{ ...crampons, slot: "strap" }]), /À chausser/);
   assert.match(view([crampons], { risk: null }), /av-enough">Chaussés/);
   const trail = view([], { risk: null, optional: true, surface: "neige fraîche" });

@@ -359,7 +359,7 @@ test("split stock keeps use, deposit and withdrawal actions in the correct secti
   const state = { here: refuge, pack: { items: [item], handsFree: 2 } };
   const view = section => renderBook("pack", state, { section, selected: item.id });
   assert.match(view("pack"), /Manger/);
-  assert.match(view("pack"), /Déposer en réserve/);
+  assert.match(view("pack"), /Déposer dans le coffre/);
   assert.doesNotMatch(view("pack"), /Reprendre une unité|<details/);
   assert.match(view("reserve"), /Reprendre une unité/);
   assert.doesNotMatch(view("reserve"), /Manger|Prendre en main|Déposer/);
@@ -374,18 +374,28 @@ test("gear slots open a specific department and never sell from the trail", () =
   assert.match(inventory, /data-av="browse" data-id="bags"/);
   assert.doesNotMatch(inventory, /data-av="browse" data-id="water"/);
   assert.match(renderBook("refuge", { ...state, status: {}, journey: {} }), /data-section="reserve"/);
-  assert.doesNotMatch(renderBook("pack", { ...state, here: null }), /data-av="browse"|data-id="shop"/);
+  const trail = renderBook("pack", { ...state, here: null });
+  assert.doesNotMatch(trail, /data-av="browse"/);
+  assert.match(trail, /data-id="shop"[^>]+disabled/);
 });
 
 test("saved kits name each item and do not offer invalid configurations", () => {
   const plan = { name: "<Kit>", items: { [flask.id]: ["hand", 1] }, missing: [], error: "Incompatible" };
   const state = { here: refuge, pack: { items: [flask], handsFree: 1, plans: [plan] } };
-  const view = () => renderBook("pack", state, { section: "plans" });
-  assert.match(view(), /Flasque · En main/);
+  const view = () => renderBook("pack", state, { kit: { name: plan.name } });
+  assert.match(view(), /Flasque<\/span><small>En main/);
   assert.match(view(), /&lt;Kit&gt;/);
   assert.doesNotMatch(view(), /data-av="load"/);
   plan.error = null;
+  assert.match(view(), /Équipé/);
+  assert.doesNotMatch(view(), /data-av="load"/);
+  state.pack.items = [{ ...flask, slot: "pocket" }];
   assert.match(view(), /data-av="load"/);
+  assert.match(view(), /data-av="kit-update"/);
+  const preview = renderBook("pack", state, { kit: { name: plan.name, updating: true } });
+  assert.match(preview, /Poche/);
+  assert.match(preview, /data-av="save"/);
+  assert.doesNotMatch(preview, /data-av="load"|id="av-config"/);
 });
 
 test("item details restore truncated product names and support search by the omitted words", () => {
@@ -437,7 +447,34 @@ test("sleep at camp shows a private estimate, countdown and the recorded outcome
   assert.match(html,/62 %/);
 });
 
-test("un achat livré en réserve ne résout pas le blocage de l’itinéraire", () => {
+test("equipment, chest and shop are the only tabs, with kits inside equipment", () => {
+  const state = { ...vendor, pack: { ...vendor.pack, items: [flask] } };
+  for (const section of ["pack", "reserve", "shop"]) {
+    const html = renderBook(section === "shop" ? "shop" : "pack", state, { section });
+    const nav = html.match(/<nav[^>]*>(.*?)<\/nav>/s)[1];
+    assert.deepEqual([...nav.matchAll(/>([^<]+)<\/button>/g)].map(m => m[1]), ["Équipement", "Coffre", "Boutique"]);
+    assert.equal(html.includes('data-av="kits"'), section === "pack");
+    assert.doesNotMatch(html, /data-id="plans"|Réserve|Inventaire/);
+  }
+  const create = renderBook("pack", state, { kit: { name: "" } });
+  assert.match(create, /id="av-config"/);
+  assert.match(create, /data-av="save"/);
+  assert.match(create, /data-id="pack" aria-pressed="true"/);
+});
+
+test("saved kits stay read-only on the trail, at unguarded huts and for stale edit state", () => {
+  const plan = { name: "Rando", items: { [flask.id]: ["hand", 1] }, missing: [], massG: 42 };
+  const pack = { items: [{ ...flask, slot: "pocket" }], plans: [plan], handsFree: 2 };
+  for (const here of [null, { guarded: false }]) {
+    const html = renderBook("pack", { here, pack }, { kit: { name: plan.name, updating: true } });
+    assert.match(html, /Mes kits/);
+    assert.match(html, /En main/);
+    assert.match(html, /Rejoins un refuge gardé/);
+    assert.doesNotMatch(html, /data-av="(kit-update|save|load|kit-new)"|av-config/);
+  }
+});
+
+test("un achat livré dans le coffre ne résout pas le blocage de l’itinéraire", () => {
   const risk = { atM: 90, surface: "neige fraîche" };
   const current = { gear: { crampons: true, items: [], risk } };
   function forecast(worn) {
@@ -445,7 +482,7 @@ test("un achat livré en réserve ne résout pas le blocage de l’itinéraire",
     const planned = { gear: { crampons: true, items: [item], risk: worn ? null : risk } };
     return comparison({ before: {}, after: {}, route: { metres: 800, current, planned } });
   }
-  assert.match(forecast(false), /Blocage possible.*Matériel après achat.*À reprendre en réserve/s);
+  assert.match(forecast(false), /Blocage possible.*Matériel après achat.*À reprendre dans le coffre/s);
   assert.doesNotMatch(forecast(false), /Aucun blocage détecté/);
   assert.match(forecast(true), /Aucun blocage détecté.*Matériel après achat.*Chaussés/s);
 });

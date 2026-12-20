@@ -139,6 +139,7 @@ impl App {
         {
             self.set_relief_level(step_down(self.relief.level));
         }
+        self.gpu.ultra_terrain = self.relief.level == Quality::Ultra.level(self.relief.class);
         self.receive_fine_tiles();
     }
 
@@ -287,6 +288,60 @@ impl App {
             }
         }
         self.relief.wanted = count;
+        // Only use spare bandwidth. A tunnel can cut to a distant valley:
+        // prime its central tiles, without changing the current draw selection.
+        if missing.is_empty()
+            && self.relief.pending.is_empty()
+            && self.relief.frame_no.is_multiple_of(8)
+        {
+            if let Some(story) = self
+                .dawn
+                .as_ref()
+                .filter(|s| s.detached.is_none() && !s.paused)
+            {
+                let next = story.ahead();
+                let distant = next.distance(story.position(0.)) > 300.;
+                let preview = select_gated(
+                    &self.layout,
+                    [
+                        next.x,
+                        if distant {
+                            self.reference_elevation
+                        } else {
+                            camera[1]
+                        },
+                        next.y,
+                    ],
+                    self.reference_elevation,
+                    if distant {
+                        SplitPolicy {
+                            fine_split_factor: 1.1,
+                            ..policy
+                        }
+                    } else {
+                        policy
+                    },
+                    &|id| {
+                        id.level <= base_max
+                            || (detail.has_tile(id) && !self.relief.failed.contains(&id))
+                    },
+                );
+                let spare = FINE_CACHE_MAX.saturating_sub(count);
+                for id in preview
+                    .visited
+                    .into_iter()
+                    .filter(|id| {
+                        id.level > base_max
+                            && self.relief.last_used.get(id) != Some(&self.relief.frame_no)
+                    })
+                    .take(spare)
+                {
+                    if !self.meshes.contains_key(&id) {
+                        missing.push(id);
+                    }
+                }
+            }
+        }
         // Shallow tiles first: a parent must be there before its children matter.
         missing.sort_by_key(|id| id.level);
         for id in missing {

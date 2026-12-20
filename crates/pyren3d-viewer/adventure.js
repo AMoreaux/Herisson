@@ -176,9 +176,14 @@ export function adventureDesk() {
     const isGear = page === "pack" || page === "shop";
     dialog.toggleAttribute("data-gear", isGear);
     const token = ++serial;
-    at("#av-heading").textContent = names[page] || "Carnet";
+    at("#av-heading").textContent = isGear && !state.store ? "Matériel" : names[page] || "Carnet";
     at("[data-av=back]").hidden = page === "book" || page === "incident";
     at("#av-balance").textContent = state.journey.drops;
+    if (gear.kit && !state.here?.guarded) {
+      const plans = state.pack.plans;
+      const plan = plans.find(p => p.name === gear.kit.name) || plans[0];
+      gear.kit = plan && { name: plan.name };
+    }
     const markup = renderBook(page, state, gear, command);
     // Keep the search field mounted while typing, including mobile IME composition.
     if (filtering) {
@@ -191,7 +196,7 @@ export function adventureDesk() {
       workbench.removeAttribute("data-selected");
       workbench.toggleAttribute("data-outfit", next.hasAttribute("data-outfit"));
     } else content.innerHTML = markup;
-    const card = at(".av-detail");
+    const card = at(".av-detail[data-item]");
     if (card) {
       const item = (page === "shop" ? state.pack.shop : state.pack.items).find(i => i.id === card.dataset.item);
       card.item = item;
@@ -201,10 +206,10 @@ export function adventureDesk() {
     if (isGear && !at("[data-selected]")) gear.selected = "";
     if (isGear && state.pack.busyS) {
       for (const b of content.querySelectorAll("button[data-av]"))
-        if (["fill", "drink", "move", "eat", "light", "battery", "blanket", "load", "save", "pay"].includes(b.dataset.av))
+        if (["fill", "drink", "move", "eat", "light", "battery", "blanket", "load", "save", "kit-new", "kit-update", "pay"].includes(b.dataset.av))
           b.disabled = true;
     }
-    at("[data-av=back]").setAttribute("aria-label", gear.selected ? "Retour à la liste" : "Retour au carnet");
+    at("[data-av=back]").setAttribute("aria-label", gear.kit ? "Retour à l’équipement" : gear.selected ? "Retour à la liste" : "Retour au carnet");
     if (!dialog.open) dialog.showModal();
     if (at(".av-list")) at(".av-list").scrollTop = gear.scroll || 0;
     if (at(".av-info")) at(".av-info").scrollTop = detailTop || 0;
@@ -242,7 +247,7 @@ export function adventureDesk() {
   }
   function switchSection(section, options) {
     if (at(".av-list")?.clientHeight) gear.scroll = at(".av-list").scrollTop;
-    sections[gear.section] = { ...gear, selected: "" };
+    sections[gear.section] = { ...gear, selected: "", kit: null };
     const view = section === "shop" ? "shop" : "pack";
     state = command("info", { view, id: "" });
     page = view;
@@ -250,7 +255,16 @@ export function adventureDesk() {
     gear = options ? { section, ...options } : sections[section] || { section };
     paint(false, gear.selected ? ".av-info" : '[data-av=section][aria-pressed=true]');
   }
+  function showKit(name, updating = false) {
+    gear.selected = "";
+    gear.kit = { name, updating };
+    paint(true, name ? ".av-info" : "#av-config");
+  }
   function toList() {
+    if (gear.kit) {
+      gear.kit = null;
+      return paint(true, "[data-av=kits]");
+    }
     const id = gear.selected;
     gear.selected = "";
     paint(true, '[data-av=pick][data-id="' + CSS.escape(id) + '"]');
@@ -265,7 +279,7 @@ export function adventureDesk() {
             `<option value="${esc(o.id)}" ${o.id === comparisonTarget ? "selected" : ""}>${esc(o.name)} · ${metres(o.distance)}</option>`
           ).join("")}</select></label>` : "";
     const swap = item.replace
-      ? `<label><input type="checkbox"> Équiper ce modèle et ranger ${esc(item.replace.name)} en réserve</label>` : "";
+      ? `<label><input type="checkbox"> Équiper ce modèle et ranger ${esc(item.replace.name)} dans le coffre</label>` : "";
     pane.innerHTML = `${swap}<div aria-live="polite"></div>${select}`;
     const result = pane.querySelector("[aria-live]");
     const balance = state.journey.drops - item.price;
@@ -282,7 +296,7 @@ export function adventureDesk() {
       try {
         const trial = command("compare", { id: item.id, replace, target, hut: remote });
         const reserve = !replace && item.defaultSlot === "reserve" && item.kind !== "meal";
-        result.innerHTML = (reserve && !pay ? "<p>Cet objet restera en réserve.</p>" : "") +
+        result.innerHTML = (reserve && !pay ? "<p>Cet objet restera dans le coffre.</p>" : "") +
           comparison(trial, pay && balance < 0 ? null : balance) +
           (!item.available ? "<p>Indisponible pour le moment.</p>" : "");
         if (pay) {
@@ -318,7 +332,7 @@ export function adventureDesk() {
     notice("");
     try {
       if (av === "close") return dialog.close();
-      if (av === "back") return gear.selected ? toList() : load("book", "");
+      if (av === "back") return gear.kit || gear.selected ? toList() : load("book", "");
       if (el.dataset.section) return load(av, id, false, el.dataset.section);
       if (av === "section") return switchSection(id);
       if (av === "browse") return switchSection("shop", { category: id });
@@ -366,6 +380,7 @@ export function adventureDesk() {
       }
       if (av === "pick") {
         if (el.matches(".av-anchor")) return switchSection("pack", { selected: id });
+        gear.kit = null;
         gear.selected = id;
         return paint(true, ".av-info");
       }
@@ -442,16 +457,34 @@ export function adventureDesk() {
         return change("buy", { id }, meal.name + " · " + meal.carbsG + " g à digérer. Repose-toi pour reconstituer tes réserves.");
       }
       if (av === "cup") return change("cup", {}, "Eau du refuge · absorption en cours.");
+      if (av === "kits") return gear.kit ? toList() : showKit(state.pack.plans[0]?.name || "");
+      if (av === "kit-close") return toList();
+      if (av === "kit-cancel") return showKit(gear.kit.name || state.pack.plans[0].name);
+      if (["kit-new", "kit-update", "save", "load"].includes(av) && !state.here?.guarded)
+        return notice("Rejoins un refuge gardé pour modifier ou équiper tes kits.");
+      if (av === "kit-new") return showKit("");
+      if (av === "kit-update") return showKit(gear.kit.name, true);
       if (av === "save") {
-        change(av, { name: at("#av-config").value.trim() }, "Kit enregistré.");
-        at("#av-config").value = "";
-        return;
+        const { updating } = gear.kit;
+        const kitName = updating ? gear.kit.name : at("#av-config").value.trim();
+        if (!updating && state.pack.plans.some(p => p.name === kitName))
+          return notice("Ce nom de kit existe déjà.");
+        command("save", { name: kitName });
+        gear.kit = { name: kitName };
+        load(page, remote, true);
+        return notice(updating ? "Kit mis à jour." : "Kit créé.");
+      }
+      if (av === "load") {
+        command("load", { name });
+        gear.kit = null;
+        load(page, remote, true);
+        return notice(state.pack.busyS ? "Changement d’équipement en cours." : "Kit équipé.");
       }
       if (av === "history") {
         drawHistory(content, state);
         return;
       }
-      if (["fill", "drink", "move", "eat", "light", "battery", "blanket", "load"].includes(av)) {
+      if (["fill", "drink", "move", "eat", "light", "battery", "blanket"].includes(av)) {
         return change(
           av,
           { id, slot, name, mode: mode == null ? undefined : Number(mode) },
@@ -459,7 +492,6 @@ export function adventureDesk() {
             fill: "Contenants remplis.",
             drink: "Gorgée prise.",
             eat: el.dataset.mix ? "Boisson préparée. Bois pour absorber les glucides." : "Apport enregistré.",
-            load: "Kit équipé.",
             battery: "Batterie remplacée.",
             blanket: "Couverture dépliée. Tu te réchauffes progressivement.",
             light: "Éclairage réglé.",
@@ -479,6 +511,7 @@ export function adventureDesk() {
   dialog.addEventListener("input", (e) => {
     const field = e.target.dataset.field;
     if (field && e.target.closest(".av-filters")) {
+      gear.kit = null;
       gear[field] = field === "budget" ? e.target.checked : e.target.value;
       gear.selected = "";
       paint(true, null, true);
@@ -486,9 +519,15 @@ export function adventureDesk() {
     }
     if (e.target.matches(".av-search")) at(".av-results").innerHTML = searchPlaces(state, e.target.value);
   });
-  dialog.addEventListener("keydown", (event) => event.stopPropagation());
+  dialog.addEventListener("keydown", (event) => {
+    event.stopPropagation();
+    if (event.key === "Enter" && event.target.id === "av-config" && !event.isComposing) {
+      event.preventDefault();
+      at("[data-av=save]")?.click();
+    }
+  });
   dialog.addEventListener("cancel", (e) => {
-    if (!gear.selected) return;
+    if (!gear.selected && !gear.kit) return;
     e.preventDefault();
     toList();
   });
@@ -498,6 +537,7 @@ export function adventureDesk() {
     notice("");
   });
   dialog.addEventListener("change", (e) => {
+    if (e.target.matches("[data-kit-picker]")) return showKit(e.target.value);
     if (e.target.matches("[data-variant]")) {
       gear.selected = e.target.value;
       paint(true, "[data-variant]");

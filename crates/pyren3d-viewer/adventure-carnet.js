@@ -135,10 +135,10 @@ function hut(s) {
     "<h3>" +
     esc(h.name) +
     "</h3>" +
-    note("Dans le jeu, boutique, réserve, eau et repos sont accessibles à toute heure.") +
+    note("Dans le jeu, boutique, coffre, eau et repos sont accessibles à toute heure.") +
     actions(
       main("shop", "Acheter du matériel"),
-      button("pack", "Ma réserve", "", 'data-section="reserve"'),
+      button("pack", "Coffre", "", 'data-section="reserve"'),
       button("cup", "Boire gratuitement · " + num(s.pack.sipMl) + " ml"),
       s.pack.items.some(i => i.kind === "bottle" && i.qty && i.waterMl < i.capacityMl)
         ? button("fill", "Remplir les flasques") : "",
@@ -227,7 +227,7 @@ const specialties = {
   ],
   "refuge:node/11190742937": [
     "au Maupas",
-    "Le poids de tes affaires compte. Dépose le surplus à la réserve avant de comparer tes temps.",
+    "Le poids de tes affaires compte. Dépose le surplus dans le coffre avant de comparer tes temps.",
   ],
   "refuge:way/63820853": [
     "à l’Hospice de France",
@@ -364,7 +364,7 @@ function advice(s, command) {
           !flask
             ? "Une flasque te permet de boire en route."
             : !flask.qty
-              ? "Ta flasque est dans la réserve."
+              ? "Ta flasque est dans le coffre."
               : s.pack.waterMl === 0
                 ? "Il reste à remplir ta flasque."
                 : "Tu emportes " + num(s.pack.waterMl) + " ml et " + num(s.pack.massG) + " g au total.",
