@@ -40,7 +40,9 @@ impl Levels {
             water: rt.hydration.as_ref().map_or(0, |h| {
                 (1000. * h.balance_l() / (h.mass_kg.max(1.) * limit)).round() as i16
             }),
-            carbs: level(s.samples.last().map_or(1., |p| p.glycogen_frac)),
+            // Shelter recovery happens after the movement sample. A fresh
+            // outing can also start with less than the initial reserve.
+            carbs: level(rt.state.glycogen_g / rt.engine.athlete.glycogen0_g.max(1.)),
             gut: level(rt.nutrition.gut_load),
             comfort: rt
                 .thermal

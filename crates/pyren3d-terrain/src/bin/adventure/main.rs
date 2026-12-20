@@ -335,15 +335,14 @@ impl State {
                 let source = w.water(self.at).ok_or("Rejoins un point d’eau.")?;
                 self.pack.fill_at_source(run, !source.potable)?;
             }
-            "buy" | "move" | "save" | "load" | "light" | "battery" | "eat" | "drink" | "fill" => {
-                self.pack.apply(
-                    run,
-                    &mut self.journey.drops,
-                    hut.map(|h| h.id.as_str()),
-                    hot,
-                    a,
-                )?
-            }
+            "buy" | "move" | "save" | "load" | "light" | "battery" | "eat" | "drink" | "cup"
+            | "fill" => self.pack.apply(
+                run,
+                &mut self.journey.drops,
+                hut.map(|h| h.id.as_str()),
+                hot,
+                a,
+            )?,
             _ => return Err("Commande non reconnue.".into()),
         }
         Ok(())

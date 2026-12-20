@@ -207,3 +207,35 @@ test("the bivouac department lists only packable camp gear and explains its curr
   assert.doesNotMatch(storeRows(state,"gear"),/Tente Trek/);
   assert.match(storeRows(state,""),/Tente Trek/);
 });
+
+test("le trajet et la boutique comparent le stock aux provisions de l’aller", () => {
+  const supplies = { waterMl: 400, needMl: 900, carbsG: 45, needG: 40, deficitMl: 125, mixMl: 500 };
+  const route = { metres: 1000, seconds: 900, up: 220, supplies, current: {}, planned: {} };
+  const html = routePreview(route);
+  assert.match(html, /Eau · 400 \/ 900 ml/);
+  assert.match(html, /Manque 500 ml/);
+  assert.match(routePreview({ ...route, supplies: { ...supplies, needG: 0 } }), /Besoin déjà couvert/);
+  assert.match(html, /Glucides · 45 \/ 40 g.*Vérifie la dilution/s);
+  assert.match(routePreview({ ...route, supplies: { ...supplies, mixMl: 0 } }), /Suffisant/);
+  assert.match(html, /Déficit au départ.*125 ml/);
+  assert.match(html, /500 ml d’eau au total/);
+  assert.match(comparison({ before: {}, after: {}, route }, 90), /Provisions après achat.*Manque 500 ml/s);
+  assert.doesNotMatch(routePreview({ ...route, metres: 0 }), /Provisions/);
+});
+
+test("l’eau du refuge est gratuite et le petit-déjeuner reste visible hors service", () => {
+  const breakfast = { id: "petit-dejeuner", kind: "meal", name: "Petit-déjeuner froid", price: 20, available: true, carbsG: 45 };
+  const shop = [breakfast, { ...breakfast, id: "repas-chaud", available: false }];
+  const state = { here: { guarded: true, name: "La Rencluse" }, journey: { drops: 19 }, pack: { sipMl: 150, shop, items: [] } };
+  const html = renderBook("refuge", state);
+  assert.match(html, /Boire gratuitement · 150 ml/);
+  assert.doesNotMatch(html, /Remplir les flasques/);
+  state.pack.items.push({ ...flask, waterMl: 0 });
+  assert.match(renderBook("refuge", state), /Remplir les flasques/);
+  assert.match(html, /data-id="petit-dejeuner" disabled/);
+  assert.doesNotMatch(html, /data-id="repas-chaud"/);
+  state.journey.drops++;
+  assert.doesNotMatch(renderBook("refuge", state), /data-id="petit-dejeuner" disabled/);
+  state.here.guarded = false;
+  assert.doesNotMatch(renderBook("refuge", state), /data-av="cup"|data-av="serve"/);
+});

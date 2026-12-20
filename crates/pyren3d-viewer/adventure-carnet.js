@@ -147,6 +147,22 @@ function silhouettes(items) {
   return [...groups].map(([label, n]) => row(n + " silhouette" + (n === 1 ? "" : "s"), label)).join("");
 }
 
+function supplies(plan, title = "Provisions pour l’aller") {
+  if (!plan) return "";
+  const { waterMl, needMl, carbsG, needG, deficitMl, mixMl } = plan;
+  const line = (name, have, need, unit, conditional = false) => {
+    if (!need) return row(name + " · " + num(have) + unit + " emportés", "Besoin déjà couvert");
+    const missing = Math.max(0, need - have);
+    const status = missing ? "Manque " + num(missing) + unit : conditional ? "Vérifie la dilution" : "Suffisant";
+    return `<div class="av-line"><span>${name} · ${num(have)} / ${num(need)}${unit}</span>
+      <b class="${missing || conditional ? "av-short" : "av-enough"}">${status}</b></div>`;
+  };
+  return "<h4>" + title + "</h4>" + note("Emporté / estimation à effort constant, sans ravitaillement en route.") +
+    line("Eau", waterMl, needMl, " ml") + line("Glucides", carbsG, needG, " g", mixMl > waterMl && needG > 0) +
+    (deficitMl ? note("Déficit au départ en plus du trajet · " + num(deficitMl) + " ml") : "") +
+    (mixMl > waterMl ? note("Prévoir " + num(mixMl) + " ml d’eau au total pour utiliser toutes les poudres.") : "");
+}
+
 export function routePreview(r) {
   if (!r) return "";
   const limits = r.access || {};
@@ -167,7 +183,7 @@ export function routePreview(r) {
         ? note(limits.reason)
         : "") +
     (limits.crossingM ? note(metres(limits.crossingM) + " sur les emprises de glace.") : "") +
-    conditionsSource(limits)
+    conditionsSource(limits) + (r.metres > 0 ? supplies(r.supplies) : "")
   );
 }
 const strapLabels = { poles: "bâtons", axe: "piolet", crampons: "crampons" };
@@ -252,6 +268,7 @@ export function comparison({ before, after, wait, route }, balance) {
       row("En mouvement", clock(Math.round(route.before)) + " → " + clock(Math.round(route.after))),
       row("Accès", old === next ? next : old + " → " + next),
       note("Estimation à effort constant, hors pauses. Le jeu vérifie chaque passage sur place."),
+      supplies(route.supplies, "Provisions après achat"),
     );
   }
   return rows.join("");
@@ -328,7 +345,10 @@ function inventory(s) {
       const ops = [];
       if (i.qty && i.id === "couverture" && !cold?.blanket)
         ops.push(cmd("blanket", "Déplier une couverture · 15 min de jeu"));
-      if (i.qty && i.kind === "food") ops.push(cmd("eat", "Manger"));
+      if (i.qty && i.kind === "food") {
+        const ml = product(i.id)?.alimentation?.dilution_ml;
+        ops.push(ml ? button("eat", "Préparer · " + num(ml) + " ml", i.id, "data-mix=1") : cmd("eat", "Manger"));
+      }
       if (i.qty && i.kind === "bottle" && i.waterMl > 0) ops.push(main("drink", "Boire", i.id));
       if (i.qty && i.kind === "battery") ops.push(cmd("battery", "Remplacer la batterie"));
       if (i.qty && i.slot === "worn" && i.kind === "lamp") {
@@ -447,14 +467,21 @@ function hut(s) {
     actions(
       main("shop", "Acheter du matériel"),
       button("pack", "Ma réserve"),
-      button("fill", "Remplir d’eau"),
+      button("cup", "Boire gratuitement · " + num(s.pack.sipMl) + " ml"),
+      s.pack.items.some(i => i.kind === "bottle" && i.qty && i.waterMl < i.capacityMl)
+        ? button("fill", "Remplir les flasques") : "",
     ) +
+    "<h3>À manger sur place</h3>" +
+    note("Petit-déjeuner à toute heure. Les repas chauds suivent les horaires du gardien.") +
+    s.pack.shop.filter(i => i.kind === "meal" && i.available).map(i =>
+      actions(button("serve", i.name + " · " + num(i.carbsG) + " g de glucides · " + drops(i.price),
+        i.id, i.price > s.journey.drops ? "disabled" : ""))).join("") +
     "<h3>Récupération gratuite</h3>" +
     note(
-      "Le sommeil clôture la sortie, sèche tes vêtements et applique les progrès. Tes réserves d’eau et de nourriture restent à compléter.",
+      "À l’arrêt au refuge, les glucides digérés rechargent tes réserves. Dormir accélère la digestion, clôture la sortie, sèche tes vêtements et applique les progrès. Pense à boire et à remplir tes flasques.",
     ) +
     actions(button("nap", "Sieste · 30 s"), button("sleep", "Dormir · 2 min")) +
-    "<h3>Gardien et repas chauds</h3>" +
+    "<h3>Gardien et expéditions</h3>" +
     note(h.hours || "Présence non confirmée.") +
     actions(
       button("advice", h.meal ? "Demander conseil" : "Conseils écrits"),
@@ -1117,7 +1144,7 @@ export function renderBook(view, s, filter = "", command) {
       return (
         "<h3>Rejoindre La Rencluse</h3>" +
         note(
-          "Suis le sentier depuis La Besurta. Dans le jeu, tu peux le parcourir sans crampons même sous la neige. Au refuge, le premier tampon donne 50 gouttes, assez pour acheter une flasque de 500 ml.",
+          "Suis le sentier depuis La Besurta, même sous la neige. Tu démarres sans provisions. Les manques estimés ne bloquent pas le GPS. Au refuge, l’eau est gratuite et le premier tampon donne 50 gouttes pour une flasque de 500 ml.",
         ) +
         (s.status.goal
           ? '<div data-preview="' +
@@ -1126,7 +1153,7 @@ export function renderBook(view, s, filter = "", command) {
             actions(main("gps", "Suivre le GPS", s.status.goal.id))
           : note("Destination indisponible.")) +
         note(
-          "Règle l’intensité pour doser ton effort. Dirige-toi au clavier ou au toucher pour changer de cap. La marche et le GPS utilisent les mêmes règles.",
+          "Règle l’intensité pour doser ton effort. Le sentier de départ est accessible sans crampons. Dirige-toi au clavier ou au toucher pour changer de cap.",
         )
       );
     case "athlete":

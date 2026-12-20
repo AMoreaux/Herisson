@@ -182,8 +182,8 @@ fn full_sleep_preserves_partial_water_food_and_gear_and_applies_levels_once() {
     assert_eq!(run.rt.profile.as_ref().unwrap().aptitudes.climb, 25);
     assert_eq!(run.rt.fatigue.sum(), 0.);
     assert_eq!(run.rt.fuel.stock[0].left, 1);
-    assert!(run.rt.fuel.absorbed_g > 0. && run.rt.fuel.pending_g() > 0.);
-    assert!(run.rt.state.glycogen_g < 125.);
+    assert!(run.rt.fuel.absorbed_g > 19. && run.rt.fuel.pending_g() < 1.);
+    assert!((140. ..=142.).contains(&run.rt.state.glycogen_g));
     assert_eq!(run.rt.hydration.as_ref().unwrap().water_left_l(), water);
     assert!(run.rt.thermal.as_ref().unwrap().layers[0].worn);
     assert!(run.equip().crampons);
@@ -245,4 +245,61 @@ fn sleep_charges_the_lamp_for_the_last_second_of_the_old_outing() {
     assert_eq!(run.clock_s, 0);
     assert!(!j.rest_frame(&mut run, 1.));
     assert_eq!(j.rest_ticks(), 0);
+}
+
+#[test]
+fn two_nights_only_store_unspent_absorbed_food_and_water_once() {
+    let mut run = new();
+    let mut j = Journey::default();
+    run.rt.state.glycogen_g = 180.;
+    let mut unfed = run.clone();
+    let mut no_meal = j.clone();
+    no_meal.begin_rest("sleep", true).unwrap();
+    no_meal.rest_frame(&mut unfed, 120.);
+    assert!(unfed.rt.state.glycogen_g <= 180.);
+
+    let mut pack = crate::aventure::pack::Pack::default();
+    j.drops = 30;
+    for action in [
+        serde_json::json!({"op":"buy","id":"repas-chaud"}),
+        serde_json::json!({"op":"cup"}),
+    ] {
+        pack.apply(
+            &mut run,
+            &mut j.drops,
+            Some("refuge:way/220270171"),
+            true,
+            &action,
+        )
+        .unwrap();
+    }
+    assert_eq!(run.rt.state.glycogen_g, 180.);
+    assert_eq!(run.rt.fuel.pending_g(), 60.);
+    j.begin_rest("sleep", true).unwrap();
+    assert!(!j.rest_frame(&mut run, 30.));
+    assert!((180. ..240.).contains(&run.rt.state.glycogen_g));
+    let (mut j, mut run) = reload(&j, &run);
+    assert!(j.rest_frame(&mut run, 90.));
+    let first = run.rt.state.glycogen_g;
+    assert!((235. ..=240.).contains(&first));
+    assert_eq!(j.drops, 0);
+    let h = run.rt.hydration.as_ref().unwrap();
+    assert!((h.absorbed_l - 0.15).abs() < 1e-8);
+    assert_eq!(h.gastric_l, 0.);
+    j.begin_rest("sleep", true).unwrap();
+    assert!(j.rest_frame(&mut run, 120.));
+    assert!(run.rt.state.glycogen_g <= first + 0.001);
+    assert!((run.rt.fuel.absorbed_g - 60.).abs() < 1e-8);
+    assert_eq!(run.rt.hydration.as_ref().unwrap().drunk_l, 0.15);
+}
+
+#[test]
+fn storing_carbs_is_bounded_by_capacity_and_available_fuel() {
+    let mut run = new();
+    let full = run.rt.engine.athlete.glycogen0_g;
+    run.rt.state.glycogen_g = full - 2.;
+    run.rt.state.dietary.available_g = 7.;
+    Journey::replenish(&mut run, 3600.);
+    assert_eq!(run.rt.state.glycogen_g, full);
+    assert_eq!(run.rt.state.dietary.available_g, 5.);
 }

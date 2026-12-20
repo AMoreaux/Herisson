@@ -57,6 +57,7 @@ impl Product {
             "couverture" => 30,
             "creme" => 15,
             "electrolytes" => 20,
+            "petit-dejeuner" => 20,
             "repas-chaud" => 30,
             "soupe" => 15,
             "menu-montagnard" => 40,
@@ -132,6 +133,10 @@ impl Product {
                 }
             }
         }
+    }
+
+    pub(super) fn served(&self, hot_meal: bool) -> bool {
+        self.kind != "meal" || hot_meal || self.id == "petit-dejeuner"
     }
 
     pub(super) fn consumable(&self) -> bool {

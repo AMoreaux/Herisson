@@ -29,7 +29,7 @@ millilitres indique ce qu’un contenant ou un sac peut accueillir.
 | 69 articles vérifiés | Sac | Sac | Boutique |
 | 2 frontales et 2 recharges | Réglage des imprévus | Courses avec éclairage | Boutique |
 | 16 articles de bivouac | Indisponibles | Indisponibles | Boutique |
-| 25 autres objets du jeu | Indisponibles | Indisponibles | Boutique ou service du refuge |
+| 26 autres objets du jeu | Indisponibles | Indisponibles | Boutique ou service du refuge |
 
 Le mode Contemplatif reste sans inventaire. Les objets fictifs sont déclarés dans
 `x_jeu` pour séparer les hypothèses du jeu des relevés des fabricants. Les
@@ -46,7 +46,7 @@ les contenants s’achètent vides et le remplissage reste limité aux points d�
 Le sac y mesure son volume réellement occupé. La course estime l’encombrement à partir
 de la charge. Les règles de passage et de cordée restent propres au parcours.
 
-Les 114 références d’Aventure couvrent 18 catégories. Chaque refuge gardé propose 108 références communes et une exclusivité. Les profils fictifs d’Aventure complètent les familles peu fournies. Le marqueur `aventure` sur la frontale Sprint et sa recharge les exclut des profils de course enregistrés. Pour les autres familles fictives, la disponibilité dépend du type.
+Les 115 références d’Aventure couvrent 18 catégories. Chaque refuge gardé propose 109 références communes et une exclusivité. Les profils fictifs d’Aventure complètent les familles peu fournies. Le marqueur `aventure` sur la frontale Sprint et sa recharge les exclut des profils de course enregistrés. Pour les autres familles fictives, la disponibilité dépend du type.
 
 | Ajout en boutique | Modèles | Effet dans le jeu |
 | --- | --- | --- |
@@ -70,7 +70,7 @@ l’empreinte persistée des courses et celle des fichiers embarqués.
 
 | File | Role |
 | --- | --- |
-| `donnees/catalogue-equipements.v1.json` | 69 verified entries (revision `2026-12-17`) and 45 game objects. |
+| `donnees/catalogue-equipements.v1.json` | 69 verified entries (revision `2026-12-17`) and 46 game objects. |
 | `donnees/catalogue-equipements.v1.schema.json` | JSON Schema 2020-12 (the `$schema` key lets an editor complete and validate). |
 | `donnees/catalogue-equipements.ids.txt` | Registry of published manufacturer references. |
 | `tools/catalogue-verifier.mjs` | `npm run catalogue:verifier` (Node, no dependency, no network). |

@@ -28,7 +28,9 @@ use serde::{Deserialize, Serialize};
 
 mod journey;
 pub mod pack;
+mod supplies;
 pub use journey::{Journey, Party};
+pub use supplies::Supplies;
 
 pub const SPEED: f64 = 3.25;
 const VERSION: u8 = 2;

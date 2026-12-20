@@ -28,6 +28,20 @@ Touche la poignée pour replier le panneau ou retrouver la dernière vue. Un lon
 
 Les flèches comparent les mesures à celles d’une minute simulée plus tôt, y compris au repos. La pause fige les valeurs. À la reprise d’une sauvegarde ou au début d’une nouvelle expédition, les tendances attendent une minute de nouveaux relevés.
 
+## Prévoir les provisions et récupérer
+
+Avant de lancer le GPS depuis le carnet, consulte **Provisions pour l’aller**. Le [calcul](../crates/pyren3d-terrain/src/sortie/sim/aventure/supplies.rs) reprend les pentes, le terrain, la météo, la tenue, la charge et l’effort de la prévision GPS. Il utilise les secondes d’effort simulées, même si le temps de jeu affiché est accéléré. Dans la boutique, choisis une sortie pour voir **Provisions après achat**. Un objet livré en réserve ne compte pas. Une flasque neuve est vide.
+
+- **Eau** compare le volume transporté à la sueur estimée. Le déficit de départ est indiqué séparément, après déduction de l’eau en cours d’absorption.
+- **Glucides** compare les portions et la boisson préparée aux besoins estimés à l’effort, limités au débit du plan de Course ou au plafond simple du moteur. Les apports encore en digestion et ceux déjà absorbés mais disponibles sont déduits. Une poudre nécessite le volume indiqué pour sa préparation.
+- Le calcul porte sur un aller à effort constant, sans arrêt, retour ni point d’eau intermédiaire. Un manque ne bloque jamais le départ. Ces estimations concernent uniquement le jeu.
+
+Sur téléphone et ordinateur, **Boire** (touche 3) prend jusqu’à 150 ml dans la première flasque non vide. **Manger** (touche 4) consomme une portion hors poudre. Les raccourcis affichent le volume total et le nombre de portions restantes. Pour choisir une autre portion ou préparer une boisson, passe par **Équipement**. **Remplir** apparaît quand un contenant peut recevoir de l’eau près d’un refuge gardé ou d’une source. Sur une source non balisée, il faut porter le filtre.
+
+Dans les six refuges gardés, **Eau gratuite** permet de boire sans flasque, sans toucher à une boisson préparée. Le petit-déjeuner froid coûte 20 gouttes et apporte 45 g de glucides à toute heure. Les horaires du gardien restent applicables aux repas chauds.
+
+En marche, les glucides digérés économisent le glycogène. À l’arrêt dans un refuge, les glucides absorbés encore disponibles reconstituent progressivement la réserve dans la limite de sa capacité. La sieste conserve le rythme habituel. Les deux minutes de sommeil représentent deux heures de digestion dans le jeu, sans avancer l’heure du massif. Seuls les aliments et l’eau effectivement consommés participent à cette récupération. La nuit ne remplit ni la flasque ni le sac. La sauvegarde en cours de repos conserve les quantités en attente.
+
 ## Quand le personnage a froid
 
 Le froid s’accumule selon l’effort, les vêtements, le vent et l’humidité. Regarde le côté **Froid** de la jauge **Thermique**. Le pourcentage indique la charge accumulée dans le jeu. Il ne mesure pas une température corporelle.

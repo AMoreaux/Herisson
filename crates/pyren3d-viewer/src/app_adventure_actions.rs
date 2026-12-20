@@ -324,11 +324,11 @@ impl App {
                     let mut journey = a.journey.clone();
                     journey.prepare(&mut trial, pack.light(), a.party.size());
                     let before = self.nav_profile(&line);
-                    let after = self.nav_profile_for(&line, &trial);
+                    let (after, supplies) = self.nav_profile_for(&line, &trial);
                     let [metres, up, secs] = *before.last().ok_or(UNKNOWN)?;
                     out["route"] = json!({"metres":metres,"up":up,
                         "before":secs/aventure::SPEED,"after":after.last().ok_or(UNKNOWN)?[2]/aventure::SPEED,
-                        "current":a.journey.route_info(&a.physio.run,&line),
+                        "supplies":supplies.view(&trial),"current":a.journey.route_info(&a.physio.run,&line),
                         "planned":journey.route_info(&trial,&line)});
                 }
                 return Ok(out);
@@ -409,17 +409,18 @@ impl App {
                 let name = target.name.clone();
                 let (line, _) = self.discovery_path(dest)?;
                 let length = line.windows(2).map(|w| distance(w[0], w[1])).sum::<f64>();
-                let (up, secs) = self
-                    .nav_profile(&line)
+                let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
+                let (profile, supplies) = self.nav_profile_for(&line, &a.physio.run);
+                let supplies = supplies.view(&a.physio.run);
+                let (up, secs) = profile
                     .last()
                     .map_or((0., 0.), |v| (v[1], v[2] / aventure::SPEED));
-                let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
                 let access = a.journey.route_info(&a.physio.run, &line);
                 if op == "gps" {
                     self.start_walk(line, name.clone())?;
                 }
                 return Ok(
-                    json!({"name":name,"metres":length,"seconds":secs,"up":up,"access":access}),
+                    json!({"name":name,"metres":length,"seconds":secs,"up":up,"access":access,"supplies":supplies}),
                 );
             }
             _ => {}
@@ -548,6 +549,7 @@ impl App {
                     | "blanket"
                     | "battery"
                     | "eat"
+                    | "cup"
                     | "drink"
                     | "fill"
             ) {

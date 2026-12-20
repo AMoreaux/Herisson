@@ -87,7 +87,7 @@ impl App {
 
     pub(super) fn nav_profile(&self, line: &[[f64; 2]]) -> Vec<[f64; 3]> {
         match &self.trail.adventure {
-            Some(a) => self.nav_profile_for(line, &a.physio.run),
+            Some(a) => self.nav_profile_for(line, &a.physio.run).0,
             None => self.exploration_profile(line),
         }
     }
@@ -96,12 +96,13 @@ impl App {
         &self,
         line: &[[f64; 2]],
         run: &pyren3d_terrain::sortie::sim::Sortie,
-    ) -> Vec<[f64; 3]> {
+    ) -> (Vec<[f64; 3]>, pyren3d_terrain::aventure::Supplies) {
+        let mut supplies = pyren3d_terrain::aventure::Supplies::new(run);
         // Only the probe's modifiers change. Keep the saved effort and fatigue.
         let mut run = run.clone();
         let mut profile = vec![[0.; 3]];
         let (mut length, mut climb, mut seconds) = (0., 0., 0.);
-        for pair in line.windows(2).rev() {
+        for pair in line.windows(2) {
             let [x, y] = pair[0];
             let [u, v] = pair[1];
             let len = (x - u).hypot(y - v);
@@ -120,7 +121,8 @@ impl App {
                     .map(|areas| areas.flags_at(a, b))
                     .unwrap_or_default();
                 let slope = delta / ds.max(1e-6);
-                let speed = {
+                let wx = self.weather.at(height);
+                let probe = {
                     use pyren3d_terrain::{
                         physio::{
                             materiel::ground_at,
@@ -145,7 +147,6 @@ impl App {
                         .and_then(|(_, index)| index.nearest([a, b], 3.))
                         .and_then(|c| self.trail_state.trails.get(c.way))
                         .map(|t| t.difficulty);
-                    let wx = self.weather.at(height);
                     let base = weather::m_tech_with_grip(
                         Params::v1(),
                         weather::MeteoParams::v1(),
@@ -171,16 +172,38 @@ impl App {
                         m_tech: run.gear_tech(base, impact, surface, wx.is_some_and(|w| w.wet)),
                     };
                     let rt = &run.rt;
-                    rt.movement_probe(rt.effort(false).0, at).speed_mps
+                    rt.movement_probe(rt.effort(false).0, at)
                 };
-                seconds += ds / speed.max(0.01);
+                let dt = ds / probe.speed_mps.max(0.01);
+                // Re-evaluate the trial outfit in the weather of this segment,
+                // even when it has never been worn on the live character.
+                if let Some(t) = run.rt.thermal.as_mut() {
+                    t.weather = wx
+                        .as_ref()
+                        .map(pyren3d_terrain::physio::thermique::ThermalWeather::of);
+                    t.tick(
+                        &run.rt.engine.params.vetements,
+                        probe.power_w,
+                        probe.speed_mps,
+                        dt,
+                    );
+                }
+                supplies.add(&run, &probe, dt);
+                seconds += dt;
                 climb += delta.max(0.);
                 last = height;
             }
             length += len;
             profile.push([length, climb, seconds]);
         }
-        profile
+        // The GPS interpolates backwards from the destination.
+        profile.reverse();
+        for [d, h, t] in &mut profile {
+            *d = length - *d;
+            *h = climb - *h;
+            *t = seconds - *t;
+        }
+        (profile, supplies)
     }
 
     pub(super) fn stop_walk(&mut self) {

@@ -22,6 +22,7 @@
     {"id": "couverture", "produit": "Couverture de survie", "kind": "care", "masse_g": 60, "volume_ml": 100, "variante": "Protection temporaire contre le froid"},
     {"id": "creme", "produit": "Crème solaire", "kind": "care", "masse_g": 25, "volume_ml": 30, "variante": "Protection contre le soleil"},
     {"id": "electrolytes", "produit": "Boisson électrolytique", "kind": "care", "masse_g": 250, "volume_ml": 250, "variante": "Récupération après une crampe"},
+    {"id": "petit-dejeuner", "produit": "Petit-déjeuner froid", "kind": "meal", "masse_g": 0, "volume_ml": 0, "aventure": true, "glucides_g": 45},
     {"id": "repas-chaud", "produit": "Repas chaud", "kind": "meal", "masse_g": 0, "volume_ml": 0, "glucides_g": 60},
     {"id": "soupe", "produit": "Soupe du refuge", "kind": "meal", "masse_g": 0, "volume_ml": 0, "aventure": true, "glucides_g": 25},
     {"id": "menu-montagnard", "produit": "Menu montagnard", "kind": "meal", "masse_g": 0, "volume_ml": 0, "aventure": true, "glucides_g": 90},

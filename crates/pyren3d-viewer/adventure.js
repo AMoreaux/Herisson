@@ -18,6 +18,7 @@ const command = (op, extra = {}) => {
   if (response.error) throw new Error(response.error);
   return response;
 };
+export { command as adventureCommand };
 const heading = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
 const drop =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C11 4 5 11 5 15a7 7 0 0 0 14 0c0-4-6-11-7-13Z" fill="#6bd3fc"/><path d="M8 15q0 3 3 3" fill="none" stroke="white" stroke-width="1.5" stroke-linecap="round"/></svg>';
@@ -173,7 +174,7 @@ export function adventureDesk() {
     notice(message);
   }
   function preview(item, owned) {
-    const hasModel = item.kind !== "camp";
+    const hasModel = !["meal", "camp"].includes(item.kind);
     content.querySelector(".av-preview")?.remove();
     const card = document.createElement("section");
     card.className = "av-preview";
@@ -365,6 +366,12 @@ export function adventureDesk() {
         command("decide", { choice: id });
         return dialog.close();
       }
+      if (av === "serve") {
+        const meal = state.pack.shop.find(i => i.id === id && i.kind === "meal");
+        if (!meal) return;
+        return change("buy", { id }, meal.name + " · " + meal.carbsG + " g à digérer. Repose-toi pour reconstituer tes réserves.");
+      }
+      if (av === "cup") return change("cup", {}, "Eau du refuge · absorption en cours.");
       if (av === "save")
         return change(av, { name: at("#av-config").value.trim() }, "Configuration enregistrée.");
       if (av === "filter") {
@@ -385,7 +392,7 @@ export function adventureDesk() {
           {
             fill: "Contenants remplis.",
             drink: "Gorgée prise.",
-            eat: "Apport enregistré.",
+            eat: el.dataset.mix ? "Boisson préparée. Bois pour absorber les glucides." : "Apport enregistré.",
             load: "Configuration rappelée.",
             battery: "Batterie remplacée.",
             blanket: "Couverture dépliée. Tu te réchauffes progressivement.",

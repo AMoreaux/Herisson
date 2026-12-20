@@ -660,3 +660,6 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+.av-dialog .av-line .av-short { color: #ffb17a; }
+.av-dialog .av-line .av-enough { color: #70dfb5; }

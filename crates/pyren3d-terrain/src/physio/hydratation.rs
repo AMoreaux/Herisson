@@ -743,6 +743,17 @@ impl Hydration {
         f.g_t += lift;
         f.rate_l_h += self.sweat.rate_l_h * lift * f.g_i * f.g_v;
         self.lost_l += self.factors.rate_l_h * dt / 3_600.0;
+        self.absorb(h, vo2r, dt, transit);
+        self.refill_left_s = (self.refill_left_s - dt).max(0.0);
+        let d = self.deficit();
+        self.max_deficit = self.max_deficit.max(d);
+        if d > h.seuil_deshydratation {
+            self.beyond_s += dt;
+        }
+    }
+
+    /// Advance only digestion and surplus clearance during a compressed night.
+    pub(crate) fn absorb(&mut self, h: &HParams, vo2r: f64, dt: f64, transit: f64) {
         // Passe réalisme: the stomach empties at most at 0,9 L/h (linear,
         // exact whatever dt).
         let pass = self
@@ -757,12 +768,6 @@ impl Hydration {
         self.urine_l += (surplus * (1. - (-dt / 3600.).exp())).min(clearance);
         if self.gastric_l < 1e-12 {
             self.gastric_l = 0.0;
-        }
-        self.refill_left_s = (self.refill_left_s - dt).max(0.0);
-        let d = self.deficit();
-        self.max_deficit = self.max_deficit.max(d);
-        if d > h.seuil_deshydratation {
-            self.beyond_s += dt;
         }
     }
 

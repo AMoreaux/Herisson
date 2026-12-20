@@ -450,7 +450,7 @@ impl Pack {
                     .checked_sub(p.price())
                     .ok_or("Gouttes insuffisantes.")?;
                 if p.kind == "meal" {
-                    if !hot_meal {
+                    if !p.served(hot_meal) {
                         return Err("Le service des repas chauds est fermé.");
                     }
                     run.rt.fuel.eat_grams(
@@ -515,23 +515,21 @@ impl Pack {
             }
             Some("battery") => next.battery(id)?,
             Some("eat") => return self.eat(run, id),
+            Some("cup") => {
+                hut.ok_or(HUT)?;
+                run.drink_at_station(run.rt.engine.params.hydratation.gorgee_ml / 1000.);
+                return Ok(());
+            }
             Some("drink") => {
                 if id.is_empty() {
-                    run.rt.drink()?;
+                    run.drink_sip()?;
                 } else {
                     let i = self
                         .carried()
                         .filter(|(p, _)| p.kind == "bottle")
                         .position(|(p, _)| p.id == id)
                         .ok_or(NOT_CARRIED)?;
-                    let litres = run.rt.engine.params.hydratation.gorgee_ml / 1000.;
-                    let taken = run
-                        .rt
-                        .hydration
-                        .as_mut()
-                        .ok_or(INVALID)?
-                        .drink_from(i, litres)?;
-                    run.rt.fuel.sip_mix(taken);
+                    run.drink_unit(i)?;
                 }
                 self.sync_consumables(run);
                 return Ok(());

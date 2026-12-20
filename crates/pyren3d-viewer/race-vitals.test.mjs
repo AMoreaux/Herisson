@@ -228,3 +228,10 @@ test("the local thermal detail explains the current adventure stage and recovery
   assert.match(lines({ cold }), /Frissons · Marche ralentie. Rejoins un refuge/);
   assert.doesNotMatch(lines(), /Frissons/);
 });
+
+test("la récupération au refuge est expliquée uniquement en Aventure", () => {
+  const vitals = { current, digestingG: 30, digestion: "comfortable" };
+  const detail = adventure => gaugeDetail("carbs", localReadings({ adventure, vitals, portions: 0 }));
+  assert.match(detail(true).explanation, /au refuge.*recharge/);
+  assert.match(detail(false).explanation, /sans la faire remonter/);
+});
