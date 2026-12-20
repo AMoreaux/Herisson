@@ -38,6 +38,7 @@ export function packStatus(j) {
 
 export function nextStep(j, gps) {
   if (j.incident) return "Imprévu · " + j.incident.title;
+  if (j.camp && j.rest?.kind === "sleep") return "Sommeil · " + clock(Math.ceil(j.rest.remaining));
   if (j.camp) return j.camp.remaining > 0
     ? "Montage · " + clock(Math.ceil(j.camp.remaining / 3.25))
     : "Bivouac · " + j.camp.name;
@@ -394,8 +395,8 @@ export function adventureDesk() {
       }
       if (av === "fold")
         return change(av, { id }, state.status.camp?.remaining ? "Montage annulé." : "Abri replié.");
-      if (av === "sleep" || av === "nap") {
-        command(av);
+      if (av === "sleep" || av === "nap" || av === "camp-sleep") {
+        command(av, av === "camp-sleep" ? { id } : {});
         return dialog.close();
       }
       if (av === "call") {

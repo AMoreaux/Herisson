@@ -1,6 +1,6 @@
 import { esc } from "./course.js";
 import { actions, button, clock, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
-import { inventory } from "./adventure-inventory.js";
+import { inventory, sleepDetails } from "./adventure-inventory.js";
 
 export { clock, drops, metres } from "./adventure-ui.js";
 export { comparison, fact, slotNames } from "./adventure-inventory.js";
@@ -787,6 +787,7 @@ function report(s) {
               row("Déficit hydrique", num(t.waterDeficitL, 2) + " L") +
               row("Glycogène", num(t.glycogenG) + " g") +
               fatigueRows(t.fatigue) +
+              (t.camp ? sleepDetails(t.camp, false) : "") +
               (t.incidents || [])
                 .map((ev) => row(clock(ev.at) + " · " + ev.title, ev.choice + " · " + clock(ev.duration)))
                 .join("") +

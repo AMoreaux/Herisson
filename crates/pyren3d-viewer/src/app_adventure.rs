@@ -147,6 +147,7 @@ impl App {
             || s.rules > 1
             || !self.bounds.contains(s.runner.x, s.runner.y)
             || s.pending_m < 0.
+            || s.journey.as_ref().is_some_and(|j| !j.rest_matches(&s.pack))
             || (s.pack.camped() && s.gps.is_some())
             || s.gps.is_some() != s.runner.target.is_some()
             || s.gps.as_ref().is_some_and(|(path, _)| {

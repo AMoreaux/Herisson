@@ -758,3 +758,164 @@ fn camp_timing_resume_and_packing_preserve_the_same_shelter() {
         }
     }
 }
+
+fn night_weather(temp: f64, wind: f64, rain: f64) -> SimWeather {
+    use crate::weather::{ScenarioId, Source};
+    let id = ScenarioId::CreteVentNeige;
+    let mut values = id.scenario().values;
+    values.elevation_m = 1800.;
+    values.t_c = temp;
+    values.wind_kmh = wind;
+    values.gust_kmh = wind;
+    values.precip_mm_h = rain;
+    values.snowfall_cm_h = 0.;
+    SimWeather::Fixed {
+        values,
+        source: Source::Scenario(id),
+    }
+}
+
+fn night_player(shelter: &str, extra: &[&str]) -> Player {
+    let mut p = Player::new();
+    p.buy("sac-rando-20");
+    p.buy(shelter);
+    for id in extra {
+        p.buy(id);
+    }
+    p.wait();
+    p.pack
+        .camp_action(&p.run, &json!({"op":"pitch","id":shelter}), false, false)
+        .unwrap();
+    for _ in 0..420 {
+        p.pack.tick(&mut p.run);
+    }
+    p.run.rt.fatigue.legs = 0.8;
+    p.run.rt.fatigue.mental = 0.6;
+    p
+}
+
+#[test]
+fn camp_sleep_requires_the_selected_finished_shelter_and_ignores_reserve() {
+    let mut p = Player::new();
+    let mut j = crate::aventure::Journey::default();
+    assert!(j.begin_camp_sleep(&p.pack, "tente-trek").is_err());
+    p.buy("duvet-montagne");
+    p.buy("matelas-isolant");
+    p.buy("sac-rando-20");
+    p.buy("tente-trek");
+    p.wait();
+    p.pack
+        .camp_action(
+            &p.run,
+            &json!({"op":"pitch","id":"tente-trek"}),
+            false,
+            false,
+        )
+        .unwrap();
+    assert!(j.begin_camp_sleep(&p.pack, "tente-trek").is_err());
+    for _ in 0..300 {
+        p.pack.tick(&mut p.run);
+    }
+    let estimate = p.pack.sleep_preview(&p.run);
+    assert_eq!(estimate["shelter"], "Tente Trek");
+    assert!(estimate["duvet"].is_null() && estimate["pad"].is_null());
+    assert!(estimate["weatherMissing"].as_bool().unwrap());
+    assert!(j.begin_camp_sleep(&p.pack, "tarp-leger").is_err());
+    j.begin_camp_sleep(&p.pack, "tente-trek").unwrap();
+    assert!(!j.rest_matches(&Pack::default()));
+    assert_eq!(j.rest_info(), json!({"kind":"sleep","remaining":120.}));
+    assert!(j.begin_camp_sleep(&p.pack, "tente-trek").is_err());
+}
+
+#[test]
+fn camp_sleep_uses_the_best_carried_kit_weather_and_preserves_resources() {
+    let sleep = |id, extra: &[&str], wx| {
+        let mut p = night_player(id, extra);
+        let mut j = crate::aventure::Journey::default();
+        p.run.setup.weather = wx;
+        let estimate = p.pack.sleep_preview(&p.run);
+        let charge = p.pack.mass_g();
+        let initial = p.run.rt.state.glycogen_g;
+        j.begin_camp_sleep(&p.pack, id).unwrap();
+        assert!(j.rest_frame(&mut p.run, 120.));
+        assert_eq!(j.rest_ticks(), 390);
+        assert_eq!(j.history()[0]["cause"], "Sommeil en bivouac");
+        assert_eq!(j.history()[0]["camp"], estimate);
+        assert_eq!(j.history()[0]["earned"], 0);
+        assert_eq!(p.run.clock_s, 0);
+        assert!(p.run.rt.state.glycogen_g <= initial);
+        assert_eq!(p.pack.mass_g(), charge);
+        assert_eq!(p.pack.pitched_shelter(), Some(id));
+        (p.run.rt.fatigue, estimate)
+    };
+    let kit = &["duvet-montagne", "matelas-isolant"];
+    let bad = night_weather(-4., 45., 6.);
+    let (good, d) = sleep("tente-altitude", kit, night_weather(5., 2., 0.));
+    let (storm, s) = sleep("tente-altitude", kit, bad.clone());
+    let (open, _) = sleep("tarp-leger", kit, bad.clone());
+    let (basic, _) = sleep(
+        "tente-altitude",
+        &["duvet-ete", "matelas-mousse"],
+        bad.clone(),
+    );
+    let (bare, _) = sleep("tente-altitude", &[], bad);
+    assert!(good.legs > 0. && good.legs < storm.legs && storm.legs < open.legs);
+    assert!(storm.mental < basic.mental && basic.mental < bare.mental);
+    assert!(good.thermal < bare.thermal);
+    assert!(d["qualityPct"].as_u64() > s["qualityPct"].as_u64());
+    let best = night_player(
+        "tarp-leger",
+        &[
+            "duvet-ete",
+            "duvet-montagne",
+            "matelas-mousse",
+            "matelas-isolant",
+        ],
+    );
+    let view = best.pack.sleep_preview(&best.run);
+    assert_eq!(view["duvet"], "Duvet Montagne");
+    assert_eq!(view["pad"], "Matelas gonflable isolant");
+}
+
+#[test]
+fn camp_sleep_resumes_across_weather_changes_and_applies_one_bonus() {
+    use crate::aventure::Journey;
+    let mut p = night_player("tente-trek", &["duvet-ete", "matelas-isolant"]);
+    let mut j = Journey::default();
+    p.run.setup.weather = night_weather(14., 0., 0.);
+    let preview = p.pack.sleep_preview(&p.run);
+    j.begin_camp_sleep(&p.pack, "tente-trek").unwrap();
+    assert!(!j.rest_frame(&mut p.run, 60.));
+    assert_eq!(j.rest_ticks(), 195);
+    let json = serde_json::to_string(&j).unwrap();
+    j = serde_json::from_str(&json).unwrap();
+    p.resume();
+    assert!(j.valid(&p.run) && j.rest_matches(&p.pack));
+    assert_eq!(j.rest_info()["remaining"], 60.);
+    let mut other = night_player("tente-trek", &["matelas-isolant"]);
+    assert!(!j.rest_matches(&other.pack));
+    p.run.setup.weather = night_weather(-3., 45., 6.);
+    let storm = p.pack.sleep_preview(&p.run);
+    let expected = (preview["qualityPct"].as_u64().unwrap()
+        + storm["qualityPct"].as_u64().unwrap())
+    .div_ceil(2);
+    assert!(j.rest_frame(&mut p.run, 60.));
+    let report = j.history();
+    let result = &report[0]["camp"];
+    assert_eq!(result["qualityPct"], expected);
+    assert_eq!(result["minTempC"], -3);
+    assert_eq!(result["peakWindKmh"], 45);
+    assert_eq!(result["peakRainMmH"], 6);
+    let legs = report[0]["fatigue"]["legs"].as_f64().unwrap();
+    assert!((p.run.rt.fatigue.legs - legs * (1. - expected as f64 / 100.)).abs() < 1e-8);
+    let after = p.run.rt.fatigue;
+    assert!(!j.rest_frame(&mut p.run, 1.));
+    assert_eq!(after, p.run.rt.fatigue);
+    assert_eq!(j.history().as_array().unwrap().len(), 1);
+    other.pack.clear_camp();
+    let mut hut = Journey::default();
+    hut.begin_rest("sleep", true).unwrap();
+    assert!(hut.rest_frame(&mut other.run, 120.));
+    assert_eq!(other.run.rt.fatigue.sum(), 0.);
+    assert!(hut.history()[0].get("camp").is_none());
+}
