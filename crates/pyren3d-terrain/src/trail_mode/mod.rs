@@ -15,6 +15,7 @@ pub mod anim;
 pub mod camera;
 pub mod daylight;
 pub mod glb;
+pub mod gps;
 pub mod hud;
 pub mod keys;
 pub mod replay;

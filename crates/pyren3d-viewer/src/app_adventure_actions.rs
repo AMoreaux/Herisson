@@ -326,7 +326,7 @@ impl App {
                     let mut journey = a.journey.clone();
                     journey.prepare(&mut trial, pack.light(), a.party.size());
                     let before = self.nav_profile(&line);
-                    let after = self.nav_profile_for(&line, Some(&trial));
+                    let after = self.nav_profile_for(&line, &trial);
                     let [metres, up, secs] = *before.last().ok_or(UNKNOWN)?;
                     out["route"] = json!({"metres":metres,"up":up,
                         "before":secs/aventure::SPEED,"after":after.last().ok_or(UNKNOWN)?[2]/aventure::SPEED,
