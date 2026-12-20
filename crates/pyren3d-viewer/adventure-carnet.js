@@ -1,5 +1,9 @@
 import { esc } from "./course.js";
-import { product, productDetails } from "./race-catalog.js";
+import { actions, button, clock, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
+import { inventory } from "./adventure-inventory.js";
+
+export { clock, drops, metres } from "./adventure-ui.js";
+export { comparison, fact, slotNames } from "./adventure-inventory.js";
 
 export const names = {
   records: "Records et fantômes",
@@ -21,14 +25,6 @@ export const names = {
   incident: "Imprévu",
   animals: "Faune",
 };
-export const slotNames = {
-  worn: "Sur moi",
-  hand: "En main",
-  bag: "Dans le sac",
-  strap: "Fixation",
-  reserve: "Réserve",
-  pocket: "Poche",
-};
 const families = {
   refuge: "Refuges",
   cabane: "Cabanes",
@@ -37,28 +33,6 @@ const families = {
   lac: "Lacs",
   col: "Cols",
 };
-const departments = {
-  water: ["bottle", "food", "meal"],
-  gear: ["shoes", "poles", "axe", "crampons", "harness", "rope"],
-  layers: ["top", "middle", "jacket", "bag"],
-  light: ["lamp", "battery", "binoculars", "care"],
-  camp: ["camp"],
-};
-const captions = {
-  water: "Ravitaillement",
-  gear: "Technique",
-  layers: "Sacs et habits",
-  light: "Accessoires",
-  camp: "Bivouac",
-};
-const num = (n, d = 0) => Number(n || 0).toLocaleString("fr-FR", { maximumFractionDigits: d });
-export const drops = (n) => num(n) + " goutte" + (n === 1 ? "" : "s");
-export const metres = (n) => (n >= 1000 ? num(n / 1000, 2) + " km" : num(n) + " m");
-export const clock = (s) =>
-  [Math.floor(s / 3600), Math.floor(s / 60) % 60, Math.floor(s) % 60]
-    .slice(s >= 3600 ? 0 : 1)
-    .map((n) => String(n).padStart(2, "0"))
-    .join(":");
 const date = (t) =>
   new Date(t * 1000).toLocaleDateString("fr-FR", {
     timeZone: "Europe/Madrid",
@@ -66,25 +40,8 @@ const date = (t) =>
     month: "short",
     year: "numeric",
   });
-const litres = (ml) => num(ml / 1000, 2) + " L";
-const button = (key, label, id = "", extra = "") =>
-  `<button type="button" data-av="` +
-  key +
-  `" data-id="` +
-  esc(id) +
-  `" ` +
-  extra +
-  `>` +
-  esc(label) +
-  `</button>`;
-const main = (key, label, id) => button(key, label, id, 'class="av-primary"');
-const actions = (...a) => '<div class="av-actions">' + a.join("") + "</div>";
-const head = (k, v) => "<div><small>" + esc(k) + "</small><b>" + esc(v) + "</b></div>";
-const row = (k, v) => '<div class="av-line"><span>' + esc(k) + "</span><b>" + esc(v) + "</b></div>";
 const metric = (...a) => '<div class="av-kpis">' + a.join("") + "</div>";
 const menu = (keys) => '<div class="av-menu">' + keys.map((k) => button(k, names[k])).join("") + "</div>";
-const note = (t) => '<p class="av-note">' + esc(t) + "</p>";
-
 const kit = (p) =>
   [
     p.crampons ? "Crampons" : "",
@@ -170,296 +127,6 @@ export function routePreview(r) {
     conditionsSource(limits)
   );
 }
-const strapLabels = { poles: "bâtons", axe: "piolet", crampons: "crampons" };
-export function fact(item) {
-  const article = product(item.id);
-  const carrier = item.kind === "bag";
-  const water = article?.hydratation;
-  return [
-    num(item.massG) + (water ? " g à vide" : " g"),
-    article ? productDetails(article) : item.effect,
-    item.kind === "camp" && !item.setupS && "Transport uniquement",
-    item.volumeMl ? litres(item.volumeMl) + " rangé" : "",
-    carrier && !article && !item.effect && litres(item.capacityMl) + " utiles",
-    item.pockets && num(item.pockets) + (item.pockets > 1 ? " poches" : " poche"),
-    item.reservoir && "Logement pour poche à eau",
-    item.straps?.length && "Attaches pour " + item.straps.map(s => strapLabels[s]).join(", "),
-    item.swayPct && "Ballottement ×" + String(item.swayPct / 100).replace(".", ","),
-    water?.type === "poche" && "Sac compatible requis",
-    water?.type === "flasque_filtrante" && "Permet de filtrer les sources non balisées dans le jeu",
-    item.kind === "poles" && "Deux mains",
-    item.kind !== "meal" && item.defaultSlot && slotNames[item.defaultSlot],
-  ].filter(Boolean).join(" · ");
-}
-const loadSummary = (p) =>
-  metric(
-    head("Emporté", num(p.massG) + " g"),
-    head("Eau", num(p.waterMl) + " ml"),
-    head("Volume libre", litres(p.capacityMl - p.usedMl)),
-  ) +
-  note(
-    (p.capacityMl ? litres(p.usedMl) + " sur " + litres(p.capacityMl) : "Sans sac") +
-      " · " +
-      p.handsFree +
-      " main" +
-      (p.handsFree === 1 ? " libre" : "s libres"),
-  );
-
-// Group only interchangeable portions. Each flavour retains its stock and purchase ID.
-function variants(list) {
-  const groups = new Map();
-  for (const i of list) {
-    const food = i.kind === "food" && product(i.id)?.alimentation;
-    const key = food
-      ? JSON.stringify([food, i.massG, i.volumeMl, i.price, i.defaultSlot, i.exclusive, i.available])
-      : i.id;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(i);
-  }
-  return [...groups.values()];
-}
-
-export function comparison({ before, after, wait, route }, balance) {
-  const yes = (b) => b ? "Oui" : "Non";
-  const values = [
-    ["Charge", "g", n => num(n) + " g"],
-    ["Volume libre", "room", litres],
-    ["Mains libres", "hands", num],
-    ["Capacité en eau", "water", litres],
-    ["Filtration", "filter", yes],
-    ["Baudrier porté", "harness", yes],
-    ["Corde emportée", "rope", yes],
-    ["Isolation à sec", "clo", n => num(n, 2) + " clo"],
-    ["Imperméable", "rain", yes],
-    ["Coupe-vent", "wind", yes],
-    ["Bâtons en main", "poles", yes],
-    ["Piolet en main", "axe", yes],
-    ["Crampons portés", "crampons", yes],
-    ["Jumelles", "zoom", n => n ? "×" + n : "Aucune"],
-    ["Glucides en portions", "food", n => num(n, 1) + " g"],
-    ["Glucides à digérer", "carbs", n => num(n, 1) + " g"],
-    ["Frontale en mode standard", "lamp", n => n == null ? "Aucune" : clock(n)],
-  ];
-  const rows = values.filter(([, k]) => k === "g" || before[k] !== after[k])
-    .map(([label, k, fmt]) => row(label, fmt(before[k]) + " → " + fmt(after[k])));
-  rows.push(row("Solde après achat", balance < 0 ? "Il manque " + drops(-balance) : drops(balance)));
-  if (wait) rows.push(row("Manipulation", num(wait) + " s de jeu"));
-  if (route) {
-    const status = (gate) => gate.firstBlock?.reason || gate.reason || "Aucun blocage détecté";
-    const old = status(route.current), next = status(route.planned);
-    rows.push(
-      "<h4>" + metres(route.metres) + " · D+ " + metres(route.up) + "</h4>",
-      row("En mouvement", clock(Math.round(route.before)) + " → " + clock(Math.round(route.after))),
-      row("Accès", old === next ? next : old + " → " + next),
-      note("Estimation à effort constant, hors pauses. Le jeu vérifie chaque passage sur place."),
-    );
-  }
-  return rows.join("");
-}
-
-export function storeRows(s, key) {
-  const list = s.pack.shop
-    .filter((i) => !key || departments[key]?.includes(i.kind))
-    .sort(
-      (a, b) =>
-        Number(b.id === "salomon-soft-flask-500-42") - Number(a.id === "salomon-soft-flask-500-42") ||
-        a.price - b.price,
-    );
-  return (
-    variants(list)
-      .map((group) => {
-        const i = group[0];
-        if (group.length > 1) {
-          return `<div class="av-item av-flavours"><div><strong>${group.length} variantes</strong>
-            <small>${esc(fact(i))}</small>${actions(...group.map(a => button("buy", a.name, a.id)))}</div>
-            <b>${num(i.price)} <i>gouttes</i></b></div>`;
-        }
-        return `<button class="av-item" data-av="buy" data-id="` +
-          esc(i.id) +
-          `"><span><strong>` +
-          esc(i.name) +
-          `</strong>
-    <small>` +
-          esc(fact(i)) +
-          `</small><small>` +
-          esc(
-            [i.exclusive ? "Exclusivité" : "", i.owned ? "Acquis" : "", i.available ? "" : "Indisponible"]
-              .filter(Boolean)
-              .join(" · "),
-          ) +
-          `</small></span><b>` +
-          num(i.price) +
-          ` <i>gouttes</i></b></button>`;
-      })
-      .join("") || note("Aucun article dans cette catégorie.")
-  );
-}
-function store(s, key) {
-  const shop = s.store || s.here;
-  if (!shop?.guarded) return note("Rejoins un refuge gardé pour ouvrir sa boutique.");
-  return (
-    "<h3>" +
-    esc(shop.name) +
-    "</h3>" +
-    loadSummary(s.pack) +
-    note(
-      s.store
-        ? "Catalogue à distance. Les achats se font sur place."
-        : "Achats définitifs. Touche un article pour voir son effet, son emplacement et confirmer.",
-    ) +
-    '<div class="av-actions av-tabs">' +
-    Object.entries({ all: "Tout", ...captions })
-      .map(([k, label]) => {
-        const id = k === "all" ? "" : k;
-        return button("filter", label, id, 'aria-pressed="' + (key === id) + '"');
-      })
-      .join("") +
-    '</div><div class="av-catalogue">' +
-    storeRows(s, key) +
-    "</div>"
-  );
-}
-function bivouac(s) {
-  const camp = s.status?.camp;
-  const title = "<h3>Bivouac</h3>";
-  if (camp) {
-    const building = camp.remaining > 0;
-    return title +
-      row(camp.name, building ? "Montage en cours" : "Abri installé") +
-      (building ? '<p>Temps restant · <b data-camp-time>' + clock(Math.ceil(camp.remaining / 3.25)) + "</b></p>" : "") +
-      note("L’abri garde sa place dans le sac. Replie-le pour repartir. Le sommeil reste réservé aux refuges gardés.") +
-      actions(main("fold", building ? "Annuler le montage" : "Replier l’abri", camp.id));
-  }
-  const shelters = s.pack.items.filter(i => i.setupS);
-  if (!shelters.length)
-    return s.pack.items.some(i => i.kind === "camp") ? title + note("Emporte une tente ou un tarp pour installer ton bivouac.") : "";
-  const packed = shelters.filter(i => i.qty && i.slot === "bag");
-  if (!packed.length) return title + note("Ton abri est en réserve. Reprends-le au refuge pour pouvoir l’installer.");
-  if (s.here) return title + note("Éloigne-toi du refuge pour installer ton bivouac.");
-  if (s.waterOrGlacier) return title + note("Rejoins la terre ferme, hors glacier, pour installer ton bivouac.");
-  return title +
-    note("Le montage arrête le GPS. Tu pourras l’annuler ou replier l’abri pour repartir.") +
-    actions(...packed.map(i => main("pitch", "Monter · " + i.name + " · " + i.setupS / 60 + " min de jeu", i.id)));
-}
-
-function inventory(s) {
-  const { pack: p, here } = s;
-  const cold = s.status?.cold;
-  const items = p.items
-    .map((i) => {
-      const cmd = (key, label) => button(key, label, i.id);
-      const ops = [];
-      if (i.qty && i.id === "couverture" && !cold?.blanket)
-        ops.push(cmd("blanket", "Déplier une couverture · 15 min de jeu"));
-      if (i.qty && i.kind === "food") ops.push(cmd("eat", "Manger"));
-      if (i.qty && i.kind === "bottle" && i.waterMl > 0) ops.push(main("drink", "Boire", i.id));
-      if (i.qty && i.kind === "battery") ops.push(cmd("battery", "Remplacer la batterie"));
-      if (i.qty && i.slot === "worn" && i.kind === "lamp") {
-        ops.push(
-          ...["Éteindre", "Éco", "Standard", "Puissant"].map((label, mode) =>
-            button(
-              "light",
-              label,
-              i.id,
-              'data-mode="' + mode + '" aria-pressed="' + (p.light === mode) + '"',
-            ),
-          ),
-        );
-      }
-      const choices = (i.moves || []).filter((m) => {
-        if (m.slot === "reserve") return here?.guarded;
-        if (!p.capacityMl && m.error && ["pocket", "bag", "strap"].includes(m.slot)) return false;
-        return true;
-      });
-      const warnings = Array.from(
-        new Set(
-          choices
-            .filter((m) => m.error)
-            .map((m) => m.error + (m.excessMl ? " · " + litres(m.excessMl) + " de trop" : "")),
-        ),
-      );
-      for (const m of choices)
-        if (!m.error)
-          ops.push(
-            button(
-              "move",
-              m.slot === "reserve" ? "Déposer" : i.slot === m.slot ? "Reprendre" : "→ " + slotNames[m.slot],
-              i.id,
-              'data-slot="' + esc(m.slot) + '"',
-            ),
-          );
-      const quantity = [
-        i.qty ? i.qty + " · " + slotNames[i.slot] : "",
-        i.reserve ? i.reserve + " en réserve" : "",
-        "",
-      ]
-        .filter(Boolean)
-        .join(" / ");
-      return (
-        "<details " +
-        (i.kind === "bottle" && i.qty ? "open" : "") +
-        "><summary>" +
-        esc(i.name) +
-        "<small>" +
-        esc(quantity) +
-        "</small></summary>" +
-        note(fact(i)) +
-        (i.kind === "bottle" ? row("Contenu", num(i.waterMl) + " ml") : "") +
-        (i.kind === "lamp"
-          ? row(
-              i.low ? "Batterie faible" : "Charge",
-              num(i.chargePct) +
-                " %" +
-                (i.remainingRealS ? " · " + clock(i.remainingRealS) + " réelles" : ""),
-            )
-          : "") +
-        actions(...ops, cmd("inspect", i.kind === "camp" ? "Détails" : "Voir en 3D")) +
-        warnings.map(note).join("") +
-        "</details>"
-      );
-    })
-    .join("");
-  return (
-    (cold?.alert || cold?.blanket
-      ? row("Thermique", cold.label) + note(cold.effect + " " + cold.advice)
-      : "") +
-    loadSummary(p) +
-    bivouac(s) +
-    (here?.guarded
-      ? actions(main("fill", "Remplir d’eau"), button("shop", "Boutique"))
-      : s.water
-        ? s.filteredSource && !s.hasFilter
-          ? note("Source non balisée · Flasque filtrante requise dans le jeu.")
-          : actions(main("fill", (s.filteredSource ? "Filtrer et remplir · " : "Remplir · ") + s.water))
-        : "") +
-    (p.zoom ? actions(button("sight", "Observer aux jumelles ×" + p.zoom)) : "") +
-    "<h3>Inventaire et réserve</h3>" +
-    (items || note("Rien pour l’instant. Rejoins un refuge gardé pour t’équiper.")) +
-    (here?.guarded
-      ? '<h3>Configurations</h3><div class="av-actions"><input id="av-config" maxlength="24" placeholder="Nom de la configuration" aria-label="Configuration">' +
-        button("save", "Mémoriser") +
-        "</div>" +
-        (p.plans || [])
-          .map(
-            (plan) =>
-              "<article><h3>" +
-              esc(plan.name) +
-              "</h3>" +
-              row(
-                "Charge prévue",
-                num(plan.massG) + " g · " + litres(plan.usedMl) + " / " + litres(plan.capacityMl),
-              ) +
-              plan.missing.map((item) => note(item.qty + " × " + item.name + " à compléter")).join("") +
-              (plan.error
-                ? note(plan.error)
-                : button("load", "Rappeler cette configuration", "", 'data-name="' + esc(plan.name) + '"')) +
-              "</article>",
-          )
-          .join("")
-      : "")
-  );
-}
-
 function hut(s) {
   const h = s.here;
   if (!h?.guarded) return note("Les services du jeu sont disponibles dans les six refuges gardés.");
@@ -470,7 +137,7 @@ function hut(s) {
     note("Dans le jeu, boutique, réserve, eau et repos sont accessibles à toute heure.") +
     actions(
       main("shop", "Acheter du matériel"),
-      button("pack", "Ma réserve"),
+      button("pack", "Ma réserve", "", 'data-section="reserve"'),
       button("fill", "Remplir d’eau"),
     ) +
     "<h3>Récupération gratuite</h3>" +
@@ -1130,7 +797,7 @@ function report(s) {
     actions(button("map", "Revoir les traces"), button("athlete", "Ma progression"))
   );
 }
-export function renderBook(view, s, filter = "", command) {
+export function renderBook(view, s, gear = {}, command) {
   const j = s.journey;
   switch (view) {
     case "records":
@@ -1183,12 +850,11 @@ export function renderBook(view, s, filter = "", command) {
       return report(s);
     case "map":
       return mapView(s);
-    case "pack":
-      return inventory(s);
     case "refuge":
       return hut(s);
+    case "pack":
     case "shop":
-      return store(s, filter);
+      return inventory(s, view, gear);
     case "passport":
       return passport(s);
     case "advice":
