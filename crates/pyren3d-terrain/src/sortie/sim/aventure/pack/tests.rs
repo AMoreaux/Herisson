@@ -677,6 +677,68 @@ fn camp_stock_is_private_and_charged_only_when_carried() {
 }
 
 #[test]
+fn cold_breakfast_and_free_cup_require_a_real_hut_but_no_pack_or_open_kitchen() {
+    let mut p = Player::new();
+    let cup = json!({"op":"cup","hut":RENCLUSE});
+    let meal = json!({"op":"buy","id":"petit-dejeuner"});
+    assert!(p.at(None, cup.clone()).is_err());
+    assert!(p.at(None, meal.clone()).is_err());
+    assert_eq!(p.run.rt.hydration.as_ref().unwrap().drunk_l, 0.);
+    p.drops = 20;
+    p.ok(meal.clone());
+    assert_eq!(p.drops, 0);
+    assert!(p.at(Some(RENCLUSE), meal).is_err());
+    p.ok(cup);
+    p.resume();
+    assert_eq!(p.run.rt.fuel.pending_g(), 45.);
+    assert!(p.pack.stock.is_empty());
+    let water = p.run.rt.hydration.as_ref().unwrap();
+    assert_eq!(water.water_left_l(), 0.);
+    assert_eq!(water.gastric_l, 0.15);
+    assert_eq!(water.absorbed_l, 0.);
+}
+
+#[test]
+fn provisions_use_simulated_effort_weather_and_carried_stock_without_spending_them() {
+    use crate::{aventure::Supplies, physio::model::Conditions};
+    let mut p = Player::new();
+    p.buy(FLASK);
+    p.buy(BAR);
+    p.ok(json!({"op":"fill"}));
+    p.wait();
+    let run = &mut p.run;
+    let estimate = |run: &Sortie, seconds| {
+        let mut plan = Supplies::new(run);
+        let rt = &run.rt;
+        let probe = rt.movement_probe(
+            rt.effort(false).0,
+            Conditions {
+                slope: 0.1,
+                altitude_m: 1800.,
+                moving: true,
+                m_tech: 1.,
+            },
+        );
+        plan.add(run, &probe, seconds);
+        plan.view(run)
+    };
+    run.rt.mods.apparent_c = Some(-4.);
+    let cold = estimate(run, 3600.);
+    run.rt.mods.apparent_c = Some(24.);
+    let hot = estimate(run, 3600.);
+    assert!(hot["needMl"].as_f64().unwrap() > cold["needMl"].as_f64().unwrap());
+    assert!((1. ..=60.).contains(&hot["needG"].as_f64().unwrap()));
+    assert_eq!(hot["waterMl"].as_f64(), Some(500.));
+    assert_eq!(hot["carbsG"].as_f64(), Some(38.));
+    assert_eq!(run.rt.hydration.as_ref().unwrap().water_left_l(), 0.5);
+    assert_eq!(run.rt.fuel.eaten_g, 0.);
+    p.ok(json!({"op":"eat","id":BAR}));
+    let fed = estimate(&p.run, 3600.);
+    assert_eq!(fed["carbsG"].as_f64(), Some(0.));
+    assert!(fed["needG"].as_f64().unwrap() < hot["needG"].as_f64().unwrap());
+}
+
+#[test]
 fn camp_requires_a_packed_shelter_and_free_ground() {
     let mut p = Player::new();
     let pitch = |id| json!({"op":"pitch","id":id});
@@ -825,6 +887,29 @@ fn camp_sleep_requires_the_selected_finished_shelter_and_ignores_reserve() {
     assert!(!j.rest_matches(&Pack::default()));
     assert_eq!(j.rest_info(), json!({"kind":"sleep","remaining":120.}));
     assert!(j.begin_camp_sleep(&p.pack, "tente-trek").is_err());
+}
+
+#[test]
+fn camp_sleep_keeps_normal_digestion_without_the_hut_bonus() {
+    let mut p = night_player("tente-trek", &["duvet-ete", "matelas-isolant"]);
+    let mut j = crate::aventure::Journey::default();
+    let mut drops = 30;
+    Pack::default()
+        .apply(
+            &mut p.run,
+            &mut drops,
+            Some("refuge:way/220270171"),
+            true,
+            &json!({"op":"buy","id":"repas-chaud"}),
+        )
+        .unwrap();
+    p.run.rt.state.glycogen_g = 180.;
+    assert_eq!(p.run.rt.fuel.pending_g(), 60.);
+    j.begin_camp_sleep(&p.pack, "tente-trek").unwrap();
+    assert!(j.rest_frame(&mut p.run, 120.));
+    let pending = p.run.rt.fuel.pending_g();
+    assert!(pending > 0. && pending < 60.);
+    assert!(p.run.rt.state.glycogen_g <= 180.);
 }
 
 #[test]

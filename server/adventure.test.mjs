@@ -140,6 +140,14 @@ test("le suivi vérifie le compte, refuse le journal proposé et préserve le po
   assert.deepEqual(Object.keys(response).sort(), ["accepted", "display", "revision"]);
   assert.equal(f.received[0].previous, null);
 });
+test("le dernier virage est un départ vérifié distinct, sans position arbitraire", async () => {
+  const f = server();
+  await assert.rejects(f.send("valid", { ...f.body, line: "start:rencluse-porte" }));
+  await f.send("valid", { ...f.body, line: "start:rencluse-virage" });
+  assert.equal(f.received.length, 1);
+  assert.equal(f.received[0].line, "start:rencluse-virage");
+  assert.deepEqual(f.received[0].inputs, []);
+});
 test("horloge vérifiée et interruption sans crédit illimité", async () => {
   const f = server();
   await f.send("valid", f.body);

@@ -234,3 +234,10 @@ test("the local thermal detail explains the current adventure stage and recovery
   assert.deepEqual(detail({ cold }).lines, ["Marche ralentie."]);
   assert.equal(detail().title, "Froid");
 });
+
+test("la récupération au refuge est expliquée uniquement en Aventure", () => {
+  const vitals = { current, digestingG: 30, digestion: "comfortable" };
+  const detail = adventure => gaugeDetail("carbs", localReadings({ adventure, vitals, portions: 0 }));
+  assert.match(detail(true).explanation, /au refuge.*recharge/);
+  assert.match(detail(false).explanation, /sans la faire remonter/);
+});

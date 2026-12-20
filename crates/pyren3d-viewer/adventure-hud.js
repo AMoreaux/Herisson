@@ -44,6 +44,7 @@ export const adventureHelp = `
     <dt>Espace</dt><dd>Mettre l’aventure en pause ou reprendre.</dd>
     <dt>J / K</dt><dd>Baisser ou augmenter l’intensité d’un point.</dd>
     <dt>État</dt><dd>Suivre les jauges de course. Sélectionne une jauge pour voir son évolution et ses effets.</dd>
+    <dt>3 · 4</dt><dd>Boire une gorgée ou manger une portion. Remplis tes flasques près d’une source ou au refuge.</dd>
     <dt>Effort réel</dt><dd>Voir comment le terrain et les six fatigues influencent ton effort.</dd>
     <dt>I</dt><dd>Activer ou couper le suivi des sentiers.</dd>
     <dt>C · M</dt><dd>Changer de caméra ou basculer entre carte et terrain.</dd>

@@ -98,12 +98,14 @@ test("un changement de compte, un secours ou un personnage distant arrête la v�
 test("la création signale l’approche accessible et la météo absente avant le départ", async () => {
   const { departureInfo } = await import("./adventure-avatar.js");
   const paths = {
-    near: { open: true, distance: 1500, night: true, known: false },
+    near: { open: true, distance: 99.87, night: true, known: false },
+    trail: { open: true, distance: 1550, night: false, known: true },
     parking: { open: false, reason: "Passage fermé." },
   };
-  assert.match(departureInfo(paths, false), /autre départ/);
-  assert.match(departureInfo(paths, true), /Nuit · Météo partielle/);
-  assert.match(departureInfo(null, true), /Chargement/);
+  assert.match(departureInfo(paths, "parking"), /autre départ/);
+  assert.match(departureInfo(paths, "near"), /100 m · Nuit · Météo partielle/);
+  assert.match(departureInfo(paths, "trail"), /1,6 km · Jour/);
+  assert.match(departureInfo(null, "near"), /Chargement/);
 });
 
 test("un imprévu suspend le lot, la réponse précède les pas restants même après une réponse perdue", async () => {

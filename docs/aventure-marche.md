@@ -28,6 +28,26 @@ Touche la poignée pour replier le panneau ou retrouver la dernière vue. Un lon
 
 Les flèches comparent les mesures à celles d’une minute simulée plus tôt, y compris au repos. La pause fige les valeurs. À la reprise d’une sauvegarde ou au début d’une nouvelle expédition, les tendances attendent une minute de nouveaux relevés.
 
+## Examiner le matériel en 3D
+
+Dans **Boutique**, touche la vignette ou le nom d’un article pour ouvrir sa fiche. Dans **Inventaire** ou **Réserve**, sélectionne un article pour le voir en 3D. Fais glisser le modèle pour le tourner. Au clavier, place le focus sur le visuel puis utilise les flèches gauche et droite. **Essayer** montre les objets portables sur le personnage. Le matériel de bivouac et les repas se consultent seuls.
+
+La fiche des chaussures présente une chaussure de trois quarts pour rendre la semelle et le laçage visibles. L’essayage affiche la paire. Les couleurs et les détails sont des illustrations du jeu. Les caractéristiques chiffrées restent celles du catalogue.
+
+## Prévoir les provisions et récupérer
+
+Avant de lancer le GPS depuis le carnet, consulte **Provisions pour l’aller**. Le [calcul](../crates/pyren3d-terrain/src/sortie/sim/aventure/supplies.rs) reprend les pentes, le terrain, la météo, la tenue, la charge et l’effort de la prévision GPS. Il utilise les secondes d’effort simulées, même si le temps de jeu affiché est accéléré. Dans la boutique, choisis une sortie pour voir **Provisions après achat**. Un objet livré en réserve ne compte pas. Une flasque neuve est vide.
+
+- **Eau** compare le volume transporté à la sueur estimée. Le déficit de départ est indiqué séparément, après déduction de l’eau en cours d’absorption.
+- **Glucides** compare les portions et la boisson préparée aux besoins estimés à l’effort, limités au débit du plan de Course ou au plafond simple du moteur. Les apports encore en digestion et ceux déjà absorbés mais disponibles sont déduits. Une poudre nécessite le volume indiqué pour sa préparation.
+- Le calcul porte sur un aller à effort constant, sans arrêt, retour ni point d’eau intermédiaire. Un manque ne bloque jamais le départ. Ces estimations concernent uniquement le jeu.
+
+Sur téléphone et ordinateur, **Boire** (touche 3) prend jusqu’à 150 ml dans la première flasque non vide. **Manger** (touche 4) consomme une portion hors poudre. Les raccourcis affichent le volume total et le nombre de portions restantes. Pour choisir une autre portion ou préparer une boisson, passe par **Équipement**. **Remplir** apparaît quand un contenant peut recevoir de l’eau près d’un refuge gardé ou d’une source. Sur une source non balisée, il faut porter le filtre.
+
+Dans les six refuges gardés, **Eau gratuite** permet de boire sans flasque, sans toucher à une boisson préparée. Le petit-déjeuner froid coûte 20 gouttes et apporte 45 g de glucides à toute heure. Les horaires du gardien restent applicables aux repas chauds.
+
+En marche, les glucides digérés économisent le glycogène. À l’arrêt dans un refuge, les glucides absorbés encore disponibles reconstituent progressivement la réserve dans la limite de sa capacité. La sieste et le bivouac conservent le rythme habituel. Au refuge, les deux minutes de sommeil représentent deux heures de digestion dans le jeu, sans avancer l’heure du massif. Seuls les aliments et l’eau effectivement consommés participent à cette récupération. La nuit ne remplit ni la flasque ni le sac. La sauvegarde en cours de repos conserve les quantités en attente.
+
 ## Quand le personnage a froid
 
 La jauge **Thermique** va du froid à gauche au chaud à droite. Vise le centre vert. Après une minute de jeu, la flèche montre le sens du changement. Un curseur dans le bleu avec **→ +3 °C/h** indique que tu as encore froid et que tu te réchauffes.
@@ -50,8 +70,8 @@ Après un secours, le motif reste visible pendant les deux minutes de récupéra
 
 ## Essayer la marche
 
-1. Se connecter puis choisir **Aventure** sur l’accueil. L’apparence du personnage ne change aucune performance.
-2. Choisir **La Rencluse · départ proche** pour commencer sur le sentier. **Parking de La Besurta** conserve l’approche complète. Le raccourci de départ ne crédite aucun mètre ni aucune goutte.
+1. Se connecter puis choisir **Aventure** sur l’accueil. Saisir un pseudo visible en multijoueur. Un champ vide donne « Aventurier ». Pour le changer, ouvrir **Modifier mon pseudo** dans un refuge gardé. Le personnage a une apparence par défaut et les anciennes parties conservent la leur.
+2. Garder **La Rencluse · dernier virage**, proposé par défaut, pour commencer à environ 100 m du refuge par le sentier. L’entrée dans sa zone valide l’arrivée avant la fin du tracé. Tu démarres hors du refuge, sans tampon, sans goutte et sans équipement. Pour une montée plus longue, choisir **Sentier de La Rencluse** ou **Parking de La Besurta**. Reprendre une partie conserve la position et le départ du personnage.
 3. Pour une [tentative vérifiée](aventure-records.md#vérifier-et-partager-une-expédition), activer le suivi dans **Carnet > Records et fantômes** avant de marcher avec un compte synchronisé. Cette étape est facultative.
 4. En haut à gauche, toucher **GPS La Rencluse** près du **Carnet** puis **Suivre le GPS**. Le curseur règle l’effort. Si le guidage a été interrompu, relancer le GPS depuis la position actuelle. Une direction au clavier ou au joystick reprend la main. Échap annule la destination. Espace met en pause. Un imprévu suspend la marche jusqu’à la décision.
 5. À l’entrée du **Refugio de la Renclusa**, ouvrir **Refuge · Boutique**, puis **Acheter du matériel**. Le premier tampon apporte 50 gouttes, le prix de la flasque de 500 ml. Sélectionner la flasque, vérifier sa destination et choisir **Acheter**. La boutique reste ouverte.
@@ -64,6 +84,8 @@ Après un secours, le motif reste visible pendant les deux minutes de récupéra
 Les six refuges gardés proposent boutique, réserve, eau et repos à toute heure dans le jeu. Les repas et la présence du gardien suivent les horaires du refuge. Les secours, automatiques ou demandés, te déposent devant le dernier refuge gardé que tu as visité. Si tu n’en as encore visité aucun, ils te déposent à **La Rencluse**, quel que soit ton point de départ. Le transport ne valide aucune découverte. Pour un appel manuel, le jeu annonce le refuge et le prix avant confirmation. Il prélève au plus un cinquième des gains de la sortie, dans la limite du solde disponible. À zéro goutte, on peut toujours repartir après récupération.
 
 ### Rejoindre la première boutique en hiver
+
+Le dernier virage limite le temps passé dans le froid avant le premier achat. Au refuge, l’eau est gratuite. Avec les 50 gouttes du premier tampon, tu peux choisir une couverture de survie à 30 gouttes et la déplier depuis **Équipement** avant de repartir.
 
 Dans le jeu, la neige fraîche et le verglas ralentissent le personnage sur le [sentier de La Besurta à La Rencluse](../crates/pyren3d-terrain/src/aventure_atlas/approach.rs), mais le matériel vendu au refuge reste facultatif sur ce trajet. Le personnage peut toujours avoir froid. Si un imprévu suspend le guidage, choisis une réponse pour continuer.
 

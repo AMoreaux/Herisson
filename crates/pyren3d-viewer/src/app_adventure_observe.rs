@@ -4,7 +4,7 @@ use glam::Vec3;
 use pyren3d_terrain::{ground_height, physio::points_eau::adventure_source};
 
 impl App {
-    pub(super) fn adventure_water(&self, p: [f64; 2]) -> Option<(String, bool)> {
+    pub(in crate::app) fn adventure_water(&self, p: [f64; 2]) -> Option<(String, bool)> {
         adventure_source(
             &self.water.local,
             &self.water.points,

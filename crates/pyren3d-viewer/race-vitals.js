@@ -167,7 +167,7 @@ const explanations = {
   reserve: "Tu puises dans cette réserve quand tu dépasses ton rythme soutenable, par exemple pour attaquer. Sous 30 %, tes accélérations perdent en puissance. Ralentis pour la recharger.",
 };
 
-function nutritionAdvice(v, portions) {
+function nutritionAdvice(v, portions, adventure) {
   // A symptom can persist even after the stomach has emptied.
   switch (v.digestion) {
     case "vomiting":
@@ -184,6 +184,11 @@ function nutritionAdvice(v, portions) {
   }
   if (v.digestingG == null) return "";
   if (v.digestingG > pendingLimitG) return "Beaucoup de glucides sont en attente. Réduis l’effort et espace les prises.";
+  if (adventure) {
+    if (v.digestingG > 0) return "Laisse le temps à ton dernier apport d’agir.";
+    if (!portions) return "Tu n’as plus de portion. Prévois un arrêt au refuge.";
+    return lowReserve(v.current) ? "Ralentis et prévois un repos au refuge." : "Pour manger, utilise le raccourci ou choisis une portion dans Équipement.";
+  }
   if (lowReserve(v.current)) {
     if (v.digestingG > 0) return "Réduis l’effort pendant la digestion. Un autre gel ne fera pas remonter ta réserve.";
     return portions === 0
@@ -198,7 +203,7 @@ function nutritionAdvice(v, portions) {
     : "Suis ton plan de ravitaillement. Il est normal que la réserve baisse au fil de l’effort.";
 }
 
-function nutritionDetail(v, portions) {
+function nutritionDetail(v, portions, adventure) {
   const c = v.current;
   const lines = [
     "Glycogène restant · " + precisePercent(c.carbs),
@@ -208,14 +213,16 @@ function nutritionDetail(v, portions) {
   if (v.absorbingMl != null) lines.push(v.absorbingMl + " ml d’eau à absorber");
   return {
     lines,
-    advice: nutritionAdvice(v, portions),
-    explanation: "Une fois utilisés, les glucides absorbés ralentissent la baisse de ta réserve sans la faire remonter. Sous 25 %, ton effort maximal diminue. La charge dépend des aliments, de l’eau et de l’effort. Elle peut rester nulle pendant la digestion.",
+    advice: nutritionAdvice(v, portions, adventure),
+    explanation: adventure
+      ? "En marche, les glucides digérés ralentissent la baisse de ta réserve. À l’arrêt au refuge, le surplus la recharge. Dormir accélère la digestion. Sous 25 %, ton effort maximal diminue."
+      : "Une fois utilisés, les glucides absorbés ralentissent la baisse de ta réserve sans la faire remonter. Sous 25 %, ton effort maximal diminue. La charge dépend des aliments, de l’eau et de l’effort. Elle peut rester nulle pendant la digestion.",
   };
 }
 
-export function gaugeDetail(key, { vitals: v, bpm, zone, weather, food, cold }) {
+export function gaugeDetail(key, { vitals: v, bpm, zone, weather, food, cold, adventure }) {
   const c = v.current, p = v.previous;
-  if (key === "carbs" || key === "gut") return nutritionDetail(v, food);
+  if (key === "carbs" || key === "gut") return nutritionDetail(v, food, adventure);
   const lines = [];
   const explanation = explanations[key];
   if (key === "water") lines.push((v.absorbingMl ?? 0) + " ml à absorber");
@@ -254,7 +261,7 @@ export function gaugeDetail(key, { vitals: v, bpm, zone, weather, food, cold }) 
 
 // Both local modes expose the runner's private readings from the same engine.
 export function localReadings(s) {
-  return { vitals: s.vitals, cold: s.journal?.cold, food: s.portions, bpm: Math.round(s.hr), zone: s.actual, weather: s.weather };
+  return { ...(s.adventure && { adventure: true }), vitals: s.vitals, cold: s.journal?.cold, food: s.portions, bpm: Math.round(s.hr), zone: s.actual, weather: s.weather };
 }
 
 export function mountReadings(host, compact) {

@@ -159,6 +159,9 @@ impl Journey {
         let absorbed = run.rt.fuel.absorbed_g;
         run.rt.thermal_loads.sheltered = sheltered || self.events.blanket_until > run.clock_s;
         let output = run.step(Motion::Manual(input));
+        if sheltered && output.frame.is_some() && !run.rt.last_load.moving {
+            Self::replenish(run, 1.);
+        }
         Self::check_cold(run);
         let rt = &run.rt;
         let s = &rt.session;

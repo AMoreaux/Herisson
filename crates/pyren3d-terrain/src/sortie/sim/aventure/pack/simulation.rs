@@ -135,6 +135,11 @@ impl Pack {
         self.dissolved_g = (rt.fuel.carried_g() - dry).round() as u32;
     }
 
+    /// Same order as install(), including the zero rows for prepared drinks.
+    pub fn food_id(index: usize) -> Option<&'static str> {
+        foods().nth(index).map(|p| p.id)
+    }
+
     pub(super) fn eat(&mut self, run: &mut Sortie, id: &str) -> Result<()> {
         let index = foods().position(|p| p.id == id).ok_or(NOT_CARRIED)?;
         if self.count(id) == 0 {

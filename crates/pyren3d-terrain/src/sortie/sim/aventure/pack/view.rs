@@ -8,7 +8,7 @@ impl Product {
         let mut row = json!({
             "id":self.id, "name":self.name, "kind":self.kind, "price":self.price(),
             "massG":self.g, "volumeMl":self.ml, "capacityMl":self.capacity,
-            "effect":self.effect, "exclusive":self.only().is_some(), "slots":self.slots(),
+            "effect":self.effect, "carbsG":self.carbs, "exclusive":self.only().is_some(), "slots":self.slots(),
             "consumable":self.consumable(), "spare":self.spare, "zoom":self.zoom,
         });
         if let Some(seconds) = self.camp.and_then(|gear| gear.setup_seconds()) {
@@ -96,7 +96,7 @@ impl Pack {
                 }
                 row["deltaG"] = json!(if slot == Slot::Reserve { 0 } else { p.g });
                 row["owned"] = json!(owned);
-                row["available"] = json!(!owned && (p.kind != "meal" || hot_meal));
+                row["available"] = json!(!owned && p.served(hot_meal));
                 row
             })
             .collect();
@@ -148,7 +148,7 @@ impl Pack {
             .collect();
         json!({
             "massG":load.grams, "usedMl":load.used, "capacityMl":load.carrier.ml,
-            "handsFree":2-load.hands, "waterMl":load.water, "busyS":self.busy,
+            "sipMl": run.rt.engine.params.hydratation.gorgee_ml, "handsFree":2-load.hands, "waterMl":load.water, "busyS":self.busy,
             "light":self.light(), "zoom":self.zoom(), "shop":shop, "items":items,
             "configs":self.configs.keys().collect::<Vec<_>>(), "plans":plans,
         })

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { previewMesh } from "./adventure-avatar.js";
+import { avatarForm, previewMesh } from "./adventure-avatar.js";
 import { lampStatus, nextStep, packStatus } from "./adventure.js";
 import { comparison, renderBook, routePreview, searchPlaces, territory } from "./adventure-carnet.js";
 
@@ -21,6 +21,20 @@ const flask = {
   available: true,
 };
 
+test("le pseudo est le seul réglage du personnage, le départ reste propre aux nouvelles aventures", () => {
+  const start = avatarForm();
+  const rename = avatarForm({ ...person, cap: true, beard: true });
+  const fields = html => Array.from(html.matchAll(/name="([^"]+)"/g), m => m[1]);
+  assert.deepEqual(fields(start), ["nick", "approach"]);
+  assert.deepEqual(fields(rename), ["nick"]);
+  assert.match(start, /value="near".*dernier virage/);
+  assert.match(rename, /value="&lt;Théo&gt;"/);
+  assert.doesNotMatch(start + rename, /<canvas|<fieldset|Morphologie|Casquette|apparence/);
+  const hut = renderBook("refuge", { here: { guarded: true }, pack: { items: [], shop: [], sipMl: 150 } });
+  assert.match(hut, /data-av="rename"[^>]*>Modifier mon pseudo/);
+  assert.doesNotMatch(hut, /apparence/i);
+});
+
 test("a first approach yields to a running GPS, a decision, then a hut", () => {
   const trail = { goal: { distance: 1347, bearing: 182 } };
   assert.match(nextStep(trail, null), /^GPS La Rencluse · 1,35 km S$/);
@@ -32,12 +46,12 @@ test("a first approach yields to a running GPS, a decision, then a hut", () => {
 });
 
 test("la confirmation de secours indique le refuge prévu quel que soit le départ", () => {
-  for (const approach of [true, false]) {
+  for (const avatar of [{ approach: true, nearHut: true }, { approach: true }, { approach: false }]) {
     for (const name of ["La Rencluse", "Refuge de Vénasque"]) {
       const journey = { destination: { name }, earned: 0, rescueCost: 0 };
-      const html = renderBook("rescue", { avatar: { approach }, journey });
+      const html = renderBook("rescue", { avatar, journey });
       assert.ok(html.includes(name));
-      assert.doesNotMatch(html, /La Besurta|Sentier de La Rencluse/);
+      assert.doesNotMatch(html, /La Besurta|Sentier de La Rencluse|Dernier virage/);
     }
   }
 });
@@ -245,13 +259,46 @@ test("the bivouac department lists only packable camp gear and explains its curr
   assert.match(storeRows(state,""),/Tente Trek/);
 });
 
+test("le trajet et la boutique comparent le stock aux provisions de l’aller", () => {
+  const supplies = { waterMl: 400, needMl: 900, carbsG: 45, needG: 40, deficitMl: 125, mixMl: 500 };
+  const route = { metres: 1000, seconds: 900, up: 220, supplies, current: {}, planned: {} };
+  const html = routePreview(route);
+  assert.match(html, /Eau · 400 \/ 900 ml/);
+  assert.match(html, /Manque 500 ml/);
+  assert.match(routePreview({ ...route, supplies: { ...supplies, needG: 0 } }), /Besoin déjà couvert/);
+  assert.match(html, /Glucides · 45 \/ 40 g.*Vérifie la dilution/s);
+  assert.match(routePreview({ ...route, supplies: { ...supplies, mixMl: 0 } }), /Suffisant/);
+  assert.match(html, /Déficit au départ.*125 ml/);
+  assert.match(html, /500 ml d’eau au total/);
+  assert.match(comparison({ before: {}, after: {}, route }, 90), /Provisions après achat.*Manque 500 ml/s);
+  assert.doesNotMatch(routePreview({ ...route, metres: 0 }), /Provisions/);
+});
+
+test("l’eau du refuge est gratuite et le petit-déjeuner reste visible hors service", () => {
+  const breakfast = { id: "petit-dejeuner", kind: "meal", name: "Petit-déjeuner froid", price: 20, available: true, carbsG: 45 };
+  const shop = [breakfast, { ...breakfast, id: "repas-chaud", available: false }];
+  const state = { here: { guarded: true, name: "La Rencluse" }, journey: { drops: 19 }, pack: { sipMl: 150, shop, items: [] } };
+  const html = renderBook("refuge", state);
+  assert.match(html, /Boire gratuitement · 150 ml/);
+  assert.doesNotMatch(html, /Remplir les flasques/);
+  state.pack.items.push({ ...flask, waterMl: 0 });
+  assert.match(renderBook("refuge", state), /Remplir les flasques/);
+  assert.match(html, /data-id="petit-dejeuner" disabled/);
+  assert.doesNotMatch(html, /data-id="repas-chaud"/);
+  state.journey.drops++;
+  assert.doesNotMatch(renderBook("refuge", state), /data-id="petit-dejeuner" disabled/);
+  state.here.guarded = false;
+  assert.doesNotMatch(renderBook("refuge", state), /data-av="cup"|data-av="serve"/);
+});
+
 test("bivouac only offers carried shelters, then cancellation and folding", () => {
   const tent = { id:"tente-trek", name:"Tente Trek", kind:"camp", setupS:300, qty:1, slot:"bag" };
   const state = { status:{}, pack:{ handsFree:2, items:[tent] } };
   const view = () => renderBook("pack",state);
   assert.match(view(), /data-av="pitch" data-id="tente-trek"/);
   assert.match(view(), /5 min/);
-  assert.doesNotMatch(view(), /Transport uniquement|Voir en 3D/);
+  assert.doesNotMatch(view(), /Transport uniquement/);
+  assert.match(renderBook("pack", state, { selected: tent.id }), /Tente Trek en 3D/);
   state.here = {guarded:false};
   assert.doesNotMatch(view(), /data-av="pitch"/);
   state.here = null;
@@ -322,7 +369,7 @@ test("split stock keeps use, deposit and withdrawal actions in the correct secti
 });
 
 test("gear slots open a specific department and never sell from the trail", () => {
-  const state = { here: refuge, pack: { items: [flask], handsFree: 1 } };
+  const state = { here: refuge, pack: { items: [flask], shop: [], handsFree: 1 } };
   const inventory = renderBook("pack", state);
   assert.match(inventory, /data-av="browse" data-id="bags"/);
   assert.doesNotMatch(inventory, /data-av="browse" data-id="water"/);

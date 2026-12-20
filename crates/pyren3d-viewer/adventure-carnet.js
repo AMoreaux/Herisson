@@ -1,6 +1,6 @@
 import { esc } from "./course.js";
 import { actions, button, clock, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
-import { inventory, sleepDetails } from "./adventure-inventory.js";
+import { inventory, sleepDetails, supplies } from "./adventure-inventory.js";
 
 export { clock, drops, metres } from "./adventure-ui.js";
 export { comparison, fact, slotNames } from "./adventure-inventory.js";
@@ -124,7 +124,7 @@ export function routePreview(r) {
         ? note(limits.reason)
         : "") +
     (limits.crossingM ? note(metres(limits.crossingM) + " sur les emprises de glace.") : "") +
-    conditionsSource(limits)
+    conditionsSource(limits) + (r.metres > 0 ? supplies(r.supplies) : "")
   );
 }
 function hut(s) {
@@ -138,19 +138,26 @@ function hut(s) {
     actions(
       main("shop", "Acheter du matériel"),
       button("pack", "Ma réserve", "", 'data-section="reserve"'),
-      button("fill", "Remplir d’eau"),
+      button("cup", "Boire gratuitement · " + num(s.pack.sipMl) + " ml"),
+      s.pack.items.some(i => i.kind === "bottle" && i.qty && i.waterMl < i.capacityMl)
+        ? button("fill", "Remplir les flasques") : "",
     ) +
+    "<h3>À manger sur place</h3>" +
+    note("Petit-déjeuner à toute heure. Les repas chauds suivent les horaires du gardien.") +
+    s.pack.shop.filter(i => i.kind === "meal" && i.available).map(i =>
+      actions(button("serve", i.name + " · " + num(i.carbsG) + " g de glucides · " + drops(i.price),
+        i.id, i.price > s.journey.drops ? "disabled" : ""))).join("") +
     "<h3>Récupération gratuite</h3>" +
     note(
-      "Le sommeil clôture la sortie, sèche tes vêtements et applique les progrès. Tes réserves d’eau et de nourriture restent à compléter.",
+      "À l’arrêt au refuge, les glucides digérés rechargent tes réserves. Dormir accélère la digestion, clôture la sortie, sèche tes vêtements et applique les progrès. Pense à boire et à remplir tes flasques.",
     ) +
     actions(button("nap", "Sieste · 30 s"), button("sleep", "Dormir · 2 min")) +
-    "<h3>Gardien et repas chauds</h3>" +
+    "<h3>Gardien et expéditions</h3>" +
     note(h.hours || "Présence non confirmée.") +
     actions(
       button("advice", h.meal ? "Demander conseil" : "Conseils écrits"),
       button("board", "Tableau des expéditions"),
-      button("appearance", "Mon apparence"),
+      button("rename", "Modifier mon pseudo"),
     )
   );
 }
@@ -474,6 +481,10 @@ function passages(s) {
     actions(button("pack", "Vérifier mon équipement"), button("people", "Trouver une cordée"))
   );
 }
+function departure(avatar) {
+  if (avatar.nearHut) return "Dernier virage de La Rencluse";
+  return avatar.approach ? "Sentier de La Rencluse" : "La Besurta";
+}
 function passport(s) {
   const found = new Map(s.journey.stamps.map((t) => [t.id, t]));
   const rarity = { 50: "Commun", 100: "Peu commun", 150: "Rare", 500: "Épique", 1000: "Légendaire" };
@@ -494,7 +505,7 @@ function passport(s) {
         for (const track of s.tracks) {
           const seconds = track.arrivals?.[site.id];
           if (!seconds || track.assisted) continue;
-          const key = track.start || (s.avatar.approach ? "sentier" : "parking");
+          const key = track.start || departure(s.avatar);
           best[key] = Math.min(best[key] ?? Infinity, seconds);
         }
         return (
@@ -511,9 +522,7 @@ function passport(s) {
           Object.entries(best)
             .map(([start, t]) =>
               row(
-                "Depuis " +
-                  (collection.find((c) => c.id === start)?.name ||
-                    (start === "sentier" ? "le sentier de La Rencluse" : "La Besurta")),
+                "Départ · " + (collection.find((c) => c.id === start)?.name || start),
                 clock(t),
               ),
             )
@@ -809,7 +818,7 @@ export function renderBook(view, s, gear = {}, command) {
       return (
         "<h3>Rejoindre La Rencluse</h3>" +
         note(
-          "Suis le sentier depuis La Besurta. Dans le jeu, tu peux le parcourir sans crampons même sous la neige. Au refuge, le premier tampon donne 50 gouttes, assez pour acheter une flasque de 500 ml.",
+          "Suis le sentier jusqu’au refuge, même sans provisions. Tu pourras te réchauffer et boire gratuitement. Le premier tampon rapporte 50 gouttes. S’il fait froid, pense à la couverture de survie à 30 gouttes avant de repartir.",
         ) +
         (s.status.goal
           ? '<div data-preview="' +
@@ -818,7 +827,7 @@ export function renderBook(view, s, gear = {}, command) {
             actions(main("gps", "Suivre le GPS", s.status.goal.id))
           : note("Destination indisponible.")) +
         note(
-          "Règle l’intensité pour doser ton effort. Dirige-toi au clavier ou au toucher pour changer de cap. La marche et le GPS utilisent les mêmes règles.",
+          "Règle l’intensité pour doser ton effort. Le sentier de départ est accessible sans crampons. Dirige-toi au clavier ou au toucher pour changer de cap.",
         )
       );
     case "athlete":
@@ -877,8 +886,7 @@ export function renderBook(view, s, gear = {}, command) {
         j.achievements.length +
         " / 30 exploits</h3>" +
         note("Distance, dénivelé, effort, sommets, découvertes et cordées.") +
-        j.achievements.map((a) => row(a, "✓")).join("") +
-        note("La casquette se débloque après les quinze sommets légendaires.")
+        j.achievements.map((a) => row(a, "✓")).join("")
       );
     case "rescue":
       return (

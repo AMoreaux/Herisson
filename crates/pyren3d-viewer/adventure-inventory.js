@@ -61,6 +61,22 @@ function variants(list) {
   return [...groups.values()];
 }
 
+export function supplies(plan, title = "Provisions pour l’aller") {
+  if (!plan) return "";
+  const { waterMl, needMl, carbsG, needG, deficitMl, mixMl } = plan;
+  const line = (name, have, need, unit, conditional = false) => {
+    if (!need) return row(name + " · " + num(have) + unit + " emportés", "Besoin déjà couvert");
+    const missing = Math.max(0, need - have);
+    const status = missing ? "Manque " + num(missing) + unit : conditional ? "Vérifie la dilution" : "Suffisant";
+    return `<div class="av-line"><span>${name} · ${num(have)} / ${num(need)}${unit}</span>
+      <b class="${missing || conditional ? "av-short" : "av-enough"}">${status}</b></div>`;
+  };
+  return "<h4>" + title + "</h4>" + note("Emporté / estimation à effort constant, sans ravitaillement en route.") +
+    line("Eau", waterMl, needMl, " ml") + line("Glucides", carbsG, needG, " g", mixMl > waterMl && needG > 0) +
+    (deficitMl ? note("Déficit au départ en plus du trajet · " + num(deficitMl) + " ml") : "") +
+    (mixMl > waterMl ? note("Prévoir " + num(mixMl) + " ml d’eau au total pour utiliser toutes les poudres.") : "");
+}
+
 export function comparison({ before, after, wait, route }, balance) {
   const yes = (b) => b ? "Oui" : "Non";
   const values = [
@@ -94,6 +110,7 @@ export function comparison({ before, after, wait, route }, balance) {
       row("En mouvement", clock(Math.round(route.before)) + " → " + clock(Math.round(route.after))),
       row("Accès", old === next ? next : old + " → " + next),
       note("Estimation à effort constant, hors pauses. Le jeu vérifie chaque passage sur place."),
+      supplies(route.supplies, "Provisions après achat"),
     );
   }
   return rows.join("");
@@ -140,27 +157,10 @@ function bivouac(s) {
     actions(...packed.map(i => main("pitch", "Monter · " + i.name + " · " + i.setupS / 60 + " min de jeu", i.id)));
 }
 
-const sprites = {
-  bottle: "flask", jacket: "jacket", middle: "jacket", top: "base", poles: "batons",
-  axe: "piolet", bag: "sac", shoes: "chaussures", meal: "cup", lamp: "lamp",
-  crampons: "crampons", battery: "battery",
-};
-const emblems = {
-  tent: '<path fill="#f69747" d="M3 52 24 13l18-3 20 34-18 8Z"/><path fill="#bd5c31" d="m24 13 18-3 20 34-18 8Z"/><path fill="#183249" d="m13 52 11-27 11 27Z"/><path d="M21 10 46 55M27 8 2 55" stroke="#fbe1ad" stroke-width="2"/>',
-  roll: '<rect x="7" y="17" width="50" height="32" fill="#67baae" rx="8"/><path d="M18 17v32m20-32v32" stroke="#183249" stroke-width="6"/><ellipse cx="52" cy="33" rx="8" ry="16" fill="#bce6cf"/><ellipse cx="52" cy="33" rx="4" ry="9" fill="#407e82"/>',
-  stove: '<path fill="#ff9850" d="M10 55v-9q0-9 12-9h20q12 0 12 9v9ZM32 30Q15 23 32 6q-1 6 6 10 7 9-6 14"/><path d="M12 19 23 31h18l11-12M32 31v6M9 55h46" stroke="#bed2da" stroke-width="5" fill="none"/>',
-  binoculars: '<path d="M20 14 14 43m30-29 6 29M17 28h30" fill="none" stroke="#9ab4cb" stroke-width="16"/><path d="M15 12h10m14 0h10" stroke="#273d55" stroke-width="6"/><g fill="#4fc3ef" stroke="#162b40" stroke-width="6"><circle cx="15" cy="43" r="12"/><circle cx="49" cy="43" r="12"/></g>',
-  rope: '<g fill="none" stroke="#ffac59" stroke-width="4"><ellipse cx="33" cy="32" rx="21" ry="24"/><ellipse cx="33" cy="32" rx="15" ry="19"/><ellipse cx="33" cy="32" rx="9" ry="14"/><path d="M10 27v25l-5 5"/></g><path d="M22 8h20v14H22z" fill="#81dcd1"/>',
-  harness: '<path fill="none" stroke="#ff9651" stroke-width="7" d="M7 16h50v12H7zM11 28l5 23 16-21 16 21 5-23"/><path fill="#b4ccd2" d="M26 14h12v17H26z"/>',
-  care: '<rect x="6" y="13" width="52" height="40" rx="8" fill="#db6046"/><path d="M32 20v26M19 33h26" stroke="#fff4dd" stroke-width="7"/>',
-};
-
+const emptySlots = { bottle: "flask", jacket: "jacket", top: "base", bag: "sac", shoes: "chaussures", lamp: "lamp" };
 function art(i) {
-  const camp = i.setupS ? "tent" : /^(duvet|matelas)/.test(i.id) ? "roll" : "stove";
-  const sprite = i.kind === "food" ? product(i.id)?.alimentation?.forme || "gel"
-    : i.id?.startsWith("lanterne") ? "lamp" : sprites[i.kind];
-  const body = sprite ? `<use href="assets/race-pack.svg#${sprite}"/>` : emblems[i.kind] || emblems[camp];
-  return `<svg class="av-art" viewBox="0 0 64 64" aria-hidden="true">${body}</svg>`;
+  if (!i.id) return `<svg class="av-art" viewBox="0 0 64 64" aria-hidden="true"><use href="assets/race-pack.svg#${emptySlots[i.kind]}"/></svg>`;
+  return `<canvas class="av-art" width="160" height="160" data-product="${esc(i.id)}" aria-hidden="true"></canvas>`;
 }
 
 const fold = (text = "") => text.toLocaleLowerCase("fr").normalize("NFD").replace(/\p{M}/gu, "");
@@ -222,7 +222,10 @@ function useItem(i, s, reserve) {
   if (!reserve) {
     if (i.id === "couverture" && !s.status?.cold?.blanket)
       ops.push(main("blanket", "Déplier la couverture · 15 min de jeu", i.id));
-    if (i.kind === "food") ops.push(main("eat", "Manger", i.id));
+    if (i.kind === "food") {
+      const ml = product(i.id)?.alimentation?.dilution_ml;
+      ops.push(ml ? button("eat", "Préparer · " + num(ml) + " ml", i.id, 'class="av-primary" data-mix="1"') : main("eat", "Manger", i.id));
+    }
     if (i.kind === "bottle" && i.waterMl) ops.push(main("drink", "Boire", i.id));
     if (i.kind === "battery") ops.push(main("battery", "Changer la batterie", i.id));
     if (i.kind === "lamp" && i.slot === "worn") {
@@ -257,9 +260,9 @@ function describe(i, s, ui, group) {
   const manage = shop && stock && !s.store && !s.pack.busyS
     ? button("manage", stock.qty ? "Voir dans l’inventaire" : "Voir en réserve", i.id,
       'data-stock="' + (stock.qty ? "pack" : "reserve") + '"') : "";
-  const canTry = !i.consumable && i.slots?.some(slot => ["worn", "hand", "strap", "pocket"].includes(slot));
-  const visual = i.kind === "camp" ? art(i) :
-    `<canvas width="640" height="340" aria-label="Objet en 3D, glisser pour tourner"></canvas>
+  const canTry = !["meal", "camp"].includes(i.kind) && !i.consumable && i.slots?.some(slot => ["worn", "hand", "strap", "pocket"].includes(slot));
+  const visual =
+    `<canvas width="800" height="480" tabindex="0" aria-label="${esc(fullName(i))} en 3D. Glisse ou utilise les flèches pour tourner."></canvas>
      ${canTry ? button("try", "Essayer", i.id) : ""}`;
   const choices = group.length < 2 ? "" :
     `<select data-variant aria-label="Choisir le goût">${group.map(a =>

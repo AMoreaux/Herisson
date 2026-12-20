@@ -356,3 +356,20 @@ test("the adventure grip has compact, actions and readings stops", () => {
   assert.equal(adventureStep(0, 0, ""), 1);
   for (const drawer of ["stats", "state"]) assert.equal(adventureStep(0, 0, drawer), 2);
 });
+
+test("Aventure partage les raccourcis de Course et vérifie le filtre et la pause", () => {
+  const s = { adventure: true, discovery: true, free: true, capacity: 0.5, water: 0.05,
+    quick: { water: { sip: 50 }, food: { name: "Barre", g: 38, count: 2 },
+      fill: { filter: true, allowed: false } } };
+  const actions = quickActions(s, []);
+  assert.equal(actions.water.label, "Boire 50 ml");
+  assert.match(actions.water.badge, /50 ml/);
+  assert.match(actions.food.badge, /×2/);
+  assert.equal(actions.fill.enabled, false);
+  assert.equal(actions.cup, undefined);
+  s.quick = { cup: 150, fill: { filter: false, allowed: true } };
+  const hut = quickActions(s, []);
+  assert.ok(hut.cup.enabled && hut.fill.enabled && !hut.water.enabled);
+  for (const blocked of [{ ...s, paused: true }, { ...s, quick: { ...s.quick, busy: true } }])
+    assert.ok(Object.values(quickActions(blocked, [])).every(item => !item.enabled));
+});

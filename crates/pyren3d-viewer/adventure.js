@@ -18,6 +18,7 @@ const command = (op, extra = {}) => {
   if (response.error) throw new Error(response.error);
   return response;
 };
+export { command as adventureCommand };
 const heading = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
 const book =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4a2 2 0 0 1 2-2h12v17H7a2 2 0 0 0 0 4h12M5 4v17m3-8 3-5 2 3 1-1 2 3H8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';
@@ -133,6 +134,26 @@ export function adventureDesk() {
     at(".av-notice").hidden = !text;
     if (text) timer = setTimeout(() => notice(""), 4700);
   }
+  let thumbnails;
+  function showProducts() {
+    thumbnails?.disconnect();
+    const canvases = content.querySelectorAll("canvas[data-product]");
+    if (!canvases.length) return;
+    const rows = page === "shop" ? [...state.pack.items, ...state.pack.shop] : state.pack.items;
+    const items = new Map(rows.map(item => [item.id, item]));
+    import("./adventure-avatar.js").then(({ thumbnail }) => {
+      if (!dialog.open || !canvases[0].isConnected) return;
+      // Only draw nearby cards, once each, including after a filter change.
+      thumbnails = new IntersectionObserver((entries, observer) => {
+        for (const { target, isIntersecting } of entries) {
+          if (!isIntersecting || !target.isConnected) continue;
+          observer.unobserve(target);
+          thumbnail(target, items.get(target.dataset.product));
+        }
+      }, { root: content, rootMargin: "200px" });
+      for (const canvas of canvases) thumbnails.observe(canvas);
+    });
+  }
   function load(view = page, id = remote, keep = false, section = view) {
     state = command("info", { view, id });
     if (!keep) {
@@ -193,6 +214,7 @@ export function adventureDesk() {
     (target?.getClientRects().length ? target : content).focus({ preventScroll: true });
     if (restore && caret != null) restore.setSelectionRange(caret, caret);
     content.scrollTop = y;
+    showProducts();
     if (page === "map") drawHistory(content, state);
     if (page === "records")
       import("./adventure-records.js")
@@ -403,10 +425,10 @@ export function adventureDesk() {
         command("rescue", { fee: state.journey.rescueCost, destination: state.journey.destination.id });
         return dialog.close();
       }
-      if (av === "appearance") {
+      if (av === "rename") {
         const { createAvatar } = await import("./adventure-avatar.js");
-        const avatar = await createAvatar(state.avatar, state.journey.cap);
-        if (avatar) change("avatar", { avatar }, "Apparence enregistrée.");
+        const avatar = await createAvatar(state.avatar);
+        if (avatar) change("avatar", { avatar }, "Pseudo enregistré.");
         return;
       }
       if (av === "pin") return change("pin", { id }, id ? "Objectif épinglé." : "Objectif retiré.");
@@ -414,6 +436,12 @@ export function adventureDesk() {
         command("decide", { choice: id });
         return dialog.close();
       }
+      if (av === "serve") {
+        const meal = state.pack.shop.find(i => i.id === id && i.kind === "meal");
+        if (!meal) return;
+        return change("buy", { id }, meal.name + " · " + meal.carbsG + " g à digérer. Repose-toi pour reconstituer tes réserves.");
+      }
+      if (av === "cup") return change("cup", {}, "Eau du refuge · absorption en cours.");
       if (av === "save") {
         change(av, { name: at("#av-config").value.trim() }, "Kit enregistré.");
         at("#av-config").value = "";
@@ -430,7 +458,7 @@ export function adventureDesk() {
           {
             fill: "Contenants remplis.",
             drink: "Gorgée prise.",
-            eat: "Apport enregistré.",
+            eat: el.dataset.mix ? "Boisson préparée. Bois pour absorber les glucides." : "Apport enregistré.",
             load: "Kit équipé.",
             battery: "Batterie remplacée.",
             blanket: "Couverture dépliée. Tu te réchauffes progressivement.",
@@ -466,6 +494,7 @@ export function adventureDesk() {
   });
   dialog.addEventListener("close", () => {
     ++serial;
+    thumbnails?.disconnect();
     notice("");
   });
   dialog.addEventListener("change", (e) => {

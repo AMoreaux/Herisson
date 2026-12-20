@@ -1,5 +1,5 @@
 import { localReadings, mountReadings } from "./race-vitals.js";
-import { adventureDesk } from "./adventure.js";
+import { adventureCommand, adventureDesk } from "./adventure.js";
 import { adventureClock, adventureHelp, adventureSheet, adventureVitals, paintAdventure } from "./adventure-hud.js";
 import { courseLimit, mountSoloLive, routeProgress, runnerNotice } from "./solo-live.js";
 import { packEditor } from "./pack-editor.js";
@@ -140,6 +140,10 @@ const equipment = {
 };
 const sleeves = `<path fill="currentColor" d="m11 4 5 3 5-3 6 4 4 17-5 1-4-12 1 15H9l1-15-4 12-5-1L5 8z"/>`;
 const quickArt = {
+  cup: `<path fill="none" stroke="currentColor" stroke-width="2.5" d="M5 8h17v11a8 8 0 0 1-8 8h-1a8 8 0 0 1-8-8Zm17 2h3a5 5 0 0 1 0 10h-3"/>
+    <path fill="currentColor" d="M8 14q3-2 6 0t5 0v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5Z"/>`,
+  fill: `<path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" d="M7 4h9v5l4 5v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V14l4-5Zm0 5h9"/>
+    <path fill="currentColor" d="M6 17h11v9H6zM23 4h3v7h4l-5.5 6-5.5-6h4Z"/>`,
   water: `<path fill="currentColor" d="M16 2C13 8 6 14 6 20a10 10 0 0 0 20 0c0-6-7-12-10-18Z"/>
     <path d="M10 19q0 5 5 6" stroke="white" stroke-width="2.4"/>`,
   food: `<g transform="rotate(32 16 16)" fill="currentColor">
@@ -196,7 +200,7 @@ export function quickActions(s, buttons) {
   if (!s.free || s.finished || s.ready || !s.quick) return {};
   const { water, food, layers = [], gear = [], busy } = s.quick;
   const stop = buttons.find(b => b.progress != null);
-  const blocked = s.paused ? "Reprends la course pour agir" : busy || stop ? "Action en cours" : "";
+  const blocked = s.paused ? "Reprends la partie pour agir" : busy || stop ? "Action en cours" : "";
   const actions = {};
   function add(id, item, { kind = id, key, badge, label, art = kind, reason }) {
     const active = kind === "layer" ? stop?.key === "vetement" && item.changing : stop?.key === kind;
@@ -220,6 +224,20 @@ export function quickActions(s, buttons) {
       key: "4", badge: food ? "×" + food.count : "Vide",
       label: food ? `Manger · ${food.name} · ${num(food.g)} g de glucides` : "Aucune portion dans le sac",
     });
+  }
+  if (s.adventure) {
+    const { fill, cup } = s.quick;
+    if (cup) add("cup", {}, {
+      badge: "Eau gratuite", label: "Boire gratuitement au refuge · " + num(cup) + " ml",
+    });
+    if (fill) add("fill", fill, {
+      badge: !fill.allowed ? "Filtre requis" : fill.filter ? "Filtrer" : "Remplir",
+      label: fill.filter ? "Filtrer et remplir les flasques" : "Remplir les flasques",
+      reason: !fill.allowed && "Emporte une flasque filtrante pour utiliser cette source",
+    });
+    if (water) actions.water.badge = "Boire · " + actions.water.badge;
+    if (food) actions.food.badge = "Manger " + actions.food.badge;
+    return actions;
   }
   function garment(item, key) {
     const [badge, art] = clothing[item.type] || clothing.autre;
@@ -894,7 +912,7 @@ function init() {
     else if (changed) journal.refresh();
     lastTime = s.time;
   }
-  let slotLayout = "";
+  let slotLayout = "", supplyNotice = "", supplyUntil = 0;
   function paintQuick(s, buttons, actions) {
     const river = riverAction(s, buttons);
     by("rh-river").hidden = !river;
@@ -921,7 +939,7 @@ function init() {
       if (button.getAttribute("aria-label") !== slot.label) button.setAttribute("aria-label", slot.label);
       if (button.lastElementChild.textContent !== slot.badge) button.lastElementChild.textContent = slot.badge;
       button.toggleAttribute("disabled", !slot.enabled);
-      if (slot.kind !== "water" && slot.kind !== "food" && button.ariaPressed !== String(slot.worn)) {
+      if (!s.adventure && slot.kind !== "water" && slot.kind !== "food" && button.ariaPressed !== String(slot.worn)) {
         button.ariaPressed = String(slot.worn);
       }
       button.classList.toggle("rh-changing", slot.progress != null);
@@ -936,8 +954,25 @@ function init() {
       if (follow) control(follow.control);
       return;
     }
-    const slot = quickActions(live, packActions())[action.slice("quick:".length)];
+    const slot = quickActions(live, live.adventure ? [] : packActions())[action.slice("quick:".length)];
     if (!slot?.enabled) return;
+    if (live.adventure) {
+      const food = live.quick.food;
+      const op = { water: "drink", food: "eat", fill: "fill", cup: "cup" }[slot.kind];
+      try {
+        adventureCommand(op, op === "eat" ? { id: food.id } : {});
+        supplyNotice = {
+          drink: "Gorgée prise · absorption en cours",
+          cup: "Eau du refuge · absorption en cours",
+          eat: food && num(food.g) + " g de glucides à digérer",
+          fill: "Remplissage en cours",
+        }[op];
+      } catch (error) {
+        supplyNotice = error.message;
+      }
+      supplyUntil = performance.now() + 3200;
+      return tick();
+    }
     const reply = call("use", undefined, { kind: slot.kind, index: slot.index });
     if (reply.error) {
       panel("bag");
@@ -1458,7 +1493,7 @@ function init() {
       set("rh-route-label", discovery ? "Contemplatif" : s.length ? dist(Math.max(0, s.length - s.cursor)) + " restants" : "Parcours");
     set("rh-covered", dist(s.distance));
     set("rh-elevation", num(s.alt) + " m");
-    if (discovery) by("rh-quick").hidden = true;
+    if (discovery && !s.adventure) by("rh-quick").hidden = true;
     const { snapped: on, snapAvailable, report } = s.metrics;
     by("rh-last").hidden = !s.ready || !report;
     root.querySelector('[data-h="end"]').hidden = preparing;
@@ -1514,7 +1549,10 @@ function init() {
       : s.adventure ? "Clic pour le GPS, ZQSD ou flèches pour marcher. J et K règlent l’intensité."
       : "Clic pour avancer, ZQSD ou flèches · Maj pour " + (s.swimming ? "accélérer" : "courir"));
     if (s.adventure) {
-      by("rh-limit").hidden = true;
+      paintQuick(s, [], quickActions(s, []));
+      const feedback = performance.now() < supplyUntil ? supplyNotice : "";
+      by("rh-limit").hidden = !feedback;
+      set("rh-limit", feedback);
       paintAdventure(s, { set, read, num, pct });
       if (touchView) {
         set("rh-mini-distance", read("rh-adv-distance"));

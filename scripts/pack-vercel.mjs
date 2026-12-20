@@ -40,6 +40,8 @@ for (const file of [
   "parentheses.js",
   "adventure.js",
   "adventure-avatar.js",
+  "gear-models.js",
+  "gear-render.js",
   "adventure-hud.js",
   "adventure-carnet.js",
   "adventure-ui.js",

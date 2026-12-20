@@ -92,6 +92,22 @@ fn position(run: &Sortie) -> [f64; 3] {
 }
 
 impl Journey {
+    // Aventure alone spans successive outings. Transfer only absorbed,
+    // unspent carbohydrate, never a second credit for the same portion.
+    pub(super) fn replenish(run: &mut Sortie, seconds: f64) {
+        let rt = &mut run.rt;
+        let space = (rt.engine.athlete.glycogen0_g - rt.state.glycogen_g).max(0.);
+        let rate = rt.engine.params.alimentation.plafond_glucose_g_h;
+        let stored = rt
+            .state
+            .dietary
+            .available_g
+            .min(space)
+            .min(rate * seconds / 3600.);
+        rt.state.dietary.available_g -= stored;
+        rt.state.glycogen_g += stored;
+    }
+
     pub fn rest_info(&self) -> Value {
         // The verification protocol only exposes the timer.
         self.rest.as_ref().map_or(
@@ -209,6 +225,23 @@ impl Journey {
             if rest.camp.is_some() {
                 Self::check_cold(run);
             } else {
+                // Compress two hours of digestion into the existing sleep timer.
+                // Replaying individual ticks keeps mid-night saves deterministic.
+                if rest.kind == Kind::Sleep {
+                    let extra = 7200. / (Kind::Sleep.duration() * SPEED) - 1.;
+                    let rt = &mut run.rt;
+                    let before = rt.fuel.absorbed_g;
+                    let transit = rt.nutrition.transit(0., 0.);
+                    rt.fuel
+                        .tick_transit(&rt.engine.params.alimentation, extra, transit);
+                    rt.state.dietary.available_g += rt.fuel.absorbed_g - before;
+                    if let Some(h) = rt.hydration.as_mut() {
+                        h.absorb(&rt.engine.params.hydratation, 0., extra, transit);
+                        rt.nutrition.balance_l = h.balance_l();
+                    }
+                    Self::replenish(run, extra);
+                }
+                Self::replenish(run, 1.);
                 Self::prepare_cold(run);
             }
             if run.phase == Phase::Ended {

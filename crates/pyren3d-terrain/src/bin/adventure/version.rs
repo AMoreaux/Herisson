@@ -5,10 +5,11 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 pub const PROTOCOL: u16 = 1;
 
-// The bivouac release only appends 16 products. The server and client
-// retain the original pin on resume. Reassess on any further data change.
+// Neither the camp additions nor the breakfast service changes any old
+// product or saved stock. Keep the original pin on resume.
 const PRE_CAMP_CRC: u32 = 81_188_179;
 const CAMP_CRC: u32 = 2_376_007_184;
+const BREAKFAST_CRC: u32 = 2_767_199_934;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -45,18 +46,20 @@ impl Simulation {
         Self::deserialize(d).map(Some)
     }
 
-    fn accepts_pre_camp(&self, pin: &Self) -> bool {
-        if self.catalogue_crc != CAMP_CRC || pin.catalogue_crc != PRE_CAMP_CRC {
+    fn accepts_previous_catalogue(&self, pin: &Self) -> bool {
+        if self.catalogue_crc != BREAKFAST_CRC
+            || !matches!(pin.catalogue_crc, PRE_CAMP_CRC | CAMP_CRC)
+        {
             return false;
         }
         let mut previous = self.clone();
-        previous.catalogue_crc = PRE_CAMP_CRC;
+        previous.catalogue_crc = pin.catalogue_crc;
         pin == &previous
     }
 
     pub fn check(&self, saved: Option<&Self>) -> Result<(), String> {
         match saved {
-            Some(pin) if pin == self || self.accepts_pre_camp(pin) => Ok(()),
+            Some(pin) if pin == self || self.accepts_previous_catalogue(pin) => Ok(()),
             None if self.engine == 1
                 && self.schema == 1
                 && self.rules == 1
@@ -79,7 +82,12 @@ mod tests {
     #[test]
     fn pre_camp_saves_keep_their_pin_and_other_checks_stay_strict() {
         let current = Simulation::current(123);
-        assert_eq!(current.catalogue_crc, CAMP_CRC);
+        assert_eq!(current.catalogue_crc, BREAKFAST_CRC);
+        let camp = Simulation {
+            catalogue_crc: CAMP_CRC,
+            ..current.clone()
+        };
+        assert!(current.check(Some(&camp)).is_ok());
         let old = Simulation {
             catalogue_crc: PRE_CAMP_CRC,
             ..current.clone()

@@ -119,7 +119,7 @@ export function verification({
     const fresh = op === "begin";
     ensure(
       fresh
-        ? ["parking:way/1530149422", "start:besurta-sentier"].includes(line) && !inputs
+        ? ["parking:way/1530149422", "start:besurta-sentier", "start:rencluse-virage"].includes(line) && !inputs
         : row.previous && !line && Array.isArray(inputs) && inputs.length > 0 && inputs.length <= 96,
     );
     // A tab cannot accrue a movement budget while it is suspended.

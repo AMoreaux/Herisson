@@ -14,6 +14,11 @@ pub const PARKING: &str = "parking:way/1530149422";
 pub const TRAILHEAD: &str = "start:besurta-sentier";
 pub const TRAILHEAD_POS: [f64; 2] = [2964.7147, 1871.2537];
 
+// Separate timing line on the final marked bend. Keep historic starts and
+// their ghosts intact. The bend is outside the refuge's 40 m exit radius.
+pub const FINAL_BEND: &str = "start:rencluse-virage";
+pub const FINAL_BEND_POS: [f64; 2] = [2986.0438, 1060.8724];
+
 /// OSM parking way/1530149422, distinct from the nearby cabin.
 pub fn parking_position(projection: &crate::LocalProjection) -> [f64; 2] {
     let (x, y) = projection.to_local(0.64547, 42.6805);
@@ -21,7 +26,9 @@ pub fn parking_position(projection: &crate::LocalProjection) -> [f64; 2] {
 }
 
 pub fn start_line(pos: [f64; 2]) -> Option<(&'static str, &'static str)> {
-    if super::distance(pos, TRAILHEAD_POS) <= 5. {
+    if super::distance(pos, FINAL_BEND_POS) <= 5. {
+        Some((FINAL_BEND, "Dernier virage de La Rencluse"))
+    } else if super::distance(pos, TRAILHEAD_POS) <= 5. {
         Some((TRAILHEAD, "Sentier de La Rencluse"))
     } else if super::distance(pos, [2498.2, 2277.3]) <= 5. {
         Some((PARKING, "La Besurta"))

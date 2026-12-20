@@ -18,7 +18,7 @@ impl FirstApproach {
         let parking = super::records::parking_position(projection);
         let mut lines = Vec::new();
         for trail in trails {
-            // OSM ways shared by the two starting routes. Clip the road
+            // OSM ways shared by the starting routes. Clip the road
             // west of the parking and include both short GPS access legs.
             let endpoint = match trail.osm_id {
                 192313115 => Some(parking),
@@ -65,7 +65,7 @@ mod tests {
     use crate::{
         aventure_atlas::{
             distance,
-            records::{parking_position, TRAILHEAD_POS},
+            records::{parking_position, start_line, FINAL_BEND, FINAL_BEND_POS, TRAILHEAD_POS},
             FIRST_HUT,
         },
         discover::{
@@ -81,7 +81,7 @@ mod tests {
     };
 
     #[test]
-    fn both_starting_routes_remain_walkable_on_fresh_snow_and_ice_only() {
+    fn starting_routes_remain_walkable_on_fresh_snow_and_ice_only() {
         let proj = LocalProjection::local_equirectangular(0.615, 42.66);
         let local = |(lon, lat)| {
             let (x, y) = proj.to_local(lon, lat);
@@ -145,7 +145,9 @@ mod tests {
         for winter in [Winter::Glacier, Winter::Neve, Winter::Snow] {
             assert!(!approach.allows(TRAILHEAD_POS, &impact(winter, true)));
         }
-        for start in [parking_position(&proj), TRAILHEAD_POS] {
+        assert!(distance(FINAL_BEND_POS, goal) > params.refuges.hysteresis_m);
+        assert_eq!(start_line(FINAL_BEND_POS).unwrap().0, FINAL_BEND);
+        for start in [parking_position(&proj), TRAILHEAD_POS, FINAL_BEND_POS] {
             let line = graph
                 .gps(
                     start,
@@ -154,6 +156,10 @@ mod tests {
                     |_, _| true,
                 )
                 .unwrap();
+            if start == FINAL_BEND_POS {
+                let metres: f64 = line.windows(2).map(|w| distance(w[0], w[1])).sum();
+                assert!((90. ..=110.).contains(&metres), "{metres} m");
+            }
             for w in line.windows(2) {
                 let n = distance(w[0], w[1]).ceil().max(1.) as usize;
                 for i in 0..=n {

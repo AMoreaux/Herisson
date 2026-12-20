@@ -325,6 +325,34 @@ impl App {
                 state["daylightS"] = json!(adventure.clock.daylight_s(scene_ms));
                 add_readings(&mut state, &adventure.physio);
                 state["journal"] = adventure.status([self.trail.free.x, self.trail.free.y]);
+                let mut quick = quick_supplies(run, true);
+                let hut = state["journal"]["guarded"] == true;
+                quick["busy"] = json!(
+                    run.rt.standing_still()
+                        || adventure.pack.busy_s() > 0
+                        || adventure.journey.resting()
+                        || adventure.journey.waiting()
+                );
+                if hut {
+                    quick["cup"] = json!(engine.params.hydratation.gorgee_ml);
+                }
+                if let Some(h) = &run.rt.hydration {
+                    state["water"] = json!(h.water_left_l());
+                    state["capacity"] = json!(h.capacity_l());
+                    if h.units_to_fill() > 0 {
+                        let source = if hut {
+                            Some(false)
+                        } else {
+                            self.adventure_water([self.trail.free.x, self.trail.free.y])
+                                .map(|s| s.1)
+                        };
+                        if let Some(filter) = source {
+                            quick["fill"] =
+                                json!({"filter":filter, "allowed":!filter || h.has_filter()});
+                        }
+                    }
+                }
+                state["quick"] = quick;
                 state["adventureEtaS"] = json!(self
                     .trail
                     .walk
@@ -667,7 +695,7 @@ fn journal(run: &Sortie) -> Value {
 
 /// Use the same indexes as the full inventory without computing a thermal
 /// forecast for every garment on each HUD refresh.
-fn quick_items(run: &Sortie) -> Value {
+fn quick_supplies(run: &Sortie, adventure: bool) -> Value {
     let rt = &run.rt;
     let params = rt.engine.params;
     let water = rt.hydration.as_ref().and_then(|h| {
@@ -683,11 +711,24 @@ fn quick_items(run: &Sortie) -> Value {
     let food = stock
         .iter()
         .enumerate()
-        .find(|(_, f)| f.left > 0)
+        .find(|(_, f)| f.left > 0 && (!adventure || f.portion.dilution_l == 0.))
         .map(|(index, f)| {
-            let count = stock.iter().map(|s| u64::from(s.left)).sum::<u64>();
-            json!({"index":index, "name":f.nom, "count":count, "g":f.glucides_g})
+            let count = stock
+                .iter()
+                .filter(|s| !adventure || s.portion.dilution_l == 0.)
+                .map(|s| u64::from(s.left))
+                .sum::<u64>();
+            let id = adventure.then(|| pyren3d_terrain::aventure::pack::Pack::food_id(index));
+            json!({"index":index, "name":f.nom, "count":count, "g":f.glucides_g,"id":id})
         });
+    json!({"water":water, "food":food, "hasFood":!adventure && !stock.is_empty(),
+        "busy":rt.standing_still()})
+}
+
+fn quick_items(run: &Sortie) -> Value {
+    let rt = &run.rt;
+    let params = rt.engine.params;
+    let mut quick = quick_supplies(run, false);
     let mut layers = Vec::new();
     if let Some(t) = &rt.thermal {
         let changing = t.events.last().filter(|_| t.changing()).map(|e| e.index);
@@ -698,11 +739,10 @@ fn quick_items(run: &Sortie) -> Value {
             }));
         }
     }
-    json!({
-        "water":water, "food":food, "hasFood":!stock.is_empty(),
-        "layers":layers, "change":params.vetements.changement_s,
-        "gear":gear_items(run), "busy":rt.standing_still()
-    })
+    quick["layers"] = json!(layers);
+    quick["change"] = json!(params.vetements.changement_s);
+    quick["gear"] = json!(gear_items(run));
+    quick
 }
 
 fn gear_items(run: &Sortie) -> Vec<Value> {

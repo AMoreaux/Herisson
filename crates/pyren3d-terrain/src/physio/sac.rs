@@ -758,7 +758,14 @@ impl Fuel {
         };
     }
 
-    /// US-29: the food still carried, g (portions left × their mass).
+    /// Dissolved carbohydrate still carried, excluding previous sips.
+    pub fn mixed_carbs_g(&self) -> f64 {
+        self.mix.map_or(0., |(i, litres)| {
+            let item = &self.stock[i];
+            item.glucides_g * litres / item.portion.dilution_l
+        })
+    }
+
     pub fn mix_left_l(&self) -> f64 {
         self.mix.map_or(0., |(_, l)| l)
     }
@@ -895,7 +902,7 @@ impl Fuel {
         self.tick_transit(a, dt, 1.)
     }
 
-    pub(super) fn tick_transit(&mut self, a: &Alimentation, dt: f64, transit: f64) -> f64 {
+    pub(crate) fn tick_transit(&mut self, a: &Alimentation, dt: f64, transit: f64) -> f64 {
         if !(dt > 0.0 && dt.is_finite()) {
             return 0.0;
         }
