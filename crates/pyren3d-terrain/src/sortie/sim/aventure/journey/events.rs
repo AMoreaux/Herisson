@@ -168,7 +168,7 @@ fn risks(run: &Sortie, env: Environment, meters: f64, slope: f64, tech: f64) -> 
     let step = Exposure {
         metres: meters,
         slope,
-        legs: rt.fatigue.legs,
+        legs: rt.visible_fatigue().legs,
         effort: rt.control.intensity,
         endurance: rt.profile.as_ref().map(|p| p.aptitudes.endurance),
         rain: env.rain,

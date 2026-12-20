@@ -35,7 +35,7 @@ impl Levels {
 
         let limit = rt.engine.params.hydratation.seuil_deshydratation;
         let level = |x: f64| (1000. * x.clamp(0., 1.)).round() as i16;
-        let fatigue = rt.fatigue;
+        let fatigue = rt.visible_fatigue();
         Self {
             water: rt.hydration.as_ref().map_or(0, |h| {
                 (1000. * h.balance_l() / (h.mass_kg.max(1.) * limit)).round() as i16
@@ -79,7 +79,7 @@ impl Readings {
 
     pub fn snapshot(&self, s: &Sortie) -> Value {
         let h = s.rt.hydration.as_ref();
-        json!({
+        let mut snapshot = json!({
             "current": Levels::read(s),
             "previous": self.0.front().filter(|_| self.0.len() == TREND_SECONDS),
             "thermalHistory": s.physio.thermal_history,
@@ -90,6 +90,11 @@ impl Readings {
             "digestion": s.rt.nutrition.gut_state,
             "dilution": (s.rt.nutrition.dilution_risk * 100.).round(),
             "drift": (s.physio.drift_end * 1000.).round() / 10.,
-        })
+        });
+        if !s.rt.legacy_legs {
+            let [acute, deep, damage] = s.rt.leg_loads().map(|x| (x * 1000.).round() as u16);
+            snapshot["legLoads"] = json!({"acute":acute,"deep":deep,"damage":damage});
+        }
+        snapshot
     }
 }

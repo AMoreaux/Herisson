@@ -356,3 +356,31 @@ fn a_saved_nap_recovers_drift_once_per_simulated_second() {
     assert!((run.rt.state.drift_load_s - other.rt.state.drift_load_s).abs() < 1e-7);
     assert_eq!(run.rt.drift_rest, Default::default());
 }
+
+#[test]
+fn sleep_and_reload_preserve_residual_leg_fatigue_without_reapplying_the_bonus() {
+    let mut journey = Journey::default();
+    let mut run = new();
+    run.rt.fatigue.legs = 0.8;
+    run.rt.endurance.peripheral = 0.28;
+    run.rt.resilience.damage = 0.6;
+    run.rt.state.ecc_m = 2600.;
+    let prior = run.rt.visible_fatigue().legs;
+    journey.begin_rest("sleep", true).unwrap();
+    assert!(!journey.rest_frame(&mut run, 60.));
+    let (mut saved, mut other) = reload(&journey, &run);
+    assert!(journey.rest_frame(&mut run, 60.));
+    assert!(saved.rest_frame(&mut other, 60.));
+    let [acute, deep, damage] = run.rt.leg_loads();
+    assert_eq!(acute, 0.);
+    assert!(deep > 0. && deep < 0.07);
+    assert!(damage > 0.3 && damage < 0.4);
+    assert!(run.rt.visible_fatigue().legs < prior);
+    assert_eq!(run.rt.state.descent_m, 0.);
+    assert!(run.rt.state.ecc_m > 0.);
+    for (a, b) in run.rt.leg_loads().into_iter().zip(other.rt.leg_loads()) {
+        assert!((a - b).abs() < 1e-10);
+    }
+    let (_, resumed) = reload(&saved, &other);
+    assert!((resumed.rt.visible_fatigue().legs - other.rt.visible_fatigue().legs).abs() < 1e-10);
+}

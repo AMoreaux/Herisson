@@ -70,6 +70,7 @@ impl Runner {
         // Never duplicate the metre profile or the weather series in storage.
         runner.run.route = Some(route.clone());
         runner.run.setup = runner.entry.setup();
+        runner.run.rt.legacy_legs = !runner.entry.leg_recovery;
         if !runner.entry.drift_recovery {
             runner.run.rt.drift_rest = pyren3d_terrain::physio::model::DriftRest::Legacy;
         }

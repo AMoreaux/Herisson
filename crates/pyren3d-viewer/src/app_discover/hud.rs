@@ -364,7 +364,7 @@ impl App {
                     json!(adventure.playback == crate::adventure_playback::Playback::Idle);
                 state["walkPaused"] = json!(adventure.playback.paused());
                 state["intensity"] = json!(run.rt.control.intensity.unwrap_or(65));
-                state["fatigue"] = json!(run.rt.fatigue);
+                state["fatigue"] = json!(run.rt.visible_fatigue());
                 state["hr"] = json!(hr);
                 state["effort"] = json!(effort(run, hr));
                 state["actual"] = json!(engine.cardiac_zone(hr));
@@ -469,7 +469,7 @@ impl App {
                     "water":water.map_or(0.,|w|w.water_left_l()),"capacity":water.map_or(0.,|w|w.capacity_l()),
                     "hydrationLimit":water.map(|_|engine.params.hydratation.seuil_deshydratation),
                     "absorbing":water.map(|w|w.gastric_l),
-                    "fatigue":run.rt.fatigue,
+                    "fatigue":run.rt.visible_fatigue(),
                     "comfort":run.rt.thermal.as_ref().filter(|t|t.active() && t.last.is_some()).map(|t|t.state().key()),
                     "deficit":water.map_or(0.,|w|w.deficit()),"food":carbs,"digesting":run.rt.fuel.pending_g(),
                 });
@@ -834,7 +834,7 @@ fn explain(run: &Sortie) -> Value {
     let heat = r.thermal_hr_bpm.min(a.hr_max - steady - r.exercise_hr_bpm);
     json!({
         "endurance":rt.endurance,"powerLoss":rt.endurance.power_loss(),"strideLoss":rt.endurance.stride_loss(),
-        "load":load,"fatigue":rt.fatigue,"hr":r.hr,"effort":effort(run,r.hr),
+        "load":load,"fatigue":rt.visible_fatigue(),"hr":r.hr,"effort":effort(run,r.hr),
         "rest":a.hr_rest,"max":a.hr_max,"limit":limit,
         "cap":r.vo2r-load.demand().vo2r,
         "drift":(steady-r.hr_model)/reserve,

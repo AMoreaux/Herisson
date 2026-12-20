@@ -456,6 +456,9 @@ pub struct Realiste {
     /// Derived from the replay contract or the current rest action.
     #[serde(skip)]
     pub drift_rest: super::model::DriftRest,
+    /// Reconstructed from the competition pin, including on cold resume.
+    #[serde(skip)]
+    pub legacy_legs: bool,
     pub session: Session,
     /// US-28: the run's food, gut pool and reminder (ticks with the session).
     pub fuel: Fuel,
@@ -490,6 +493,7 @@ impl Realiste {
             control: ZoneControl::default(),
             paused: false,
             drift_rest: Default::default(),
+            legacy_legs: false,
             fuel: Fuel::default(),
             hydration: None,
             thermal: None,
@@ -892,6 +896,17 @@ impl Realiste {
                 (lipid_work / (input.dt * self.engine.fat_capacity_w()).max(1e-9)).clamp(0., 1.);
             let net_g = stores - self.state.glycogen_g + substituted * utilization;
             self.accumulate(at, &readout, input.dt, mods.additional_kg(), net_g);
+            if !at.moving && !self.legacy_legs && input.dt > 0. && input.dt.is_finite() {
+                let stopped = self.state.stopped.map_or(0., |(_, t)| t);
+                let sleeping = mods.drift_rest == super::model::DriftRest::Sleep;
+                // Only the part of the step beyond the half-hour counts.
+                let seconds = if sleeping {
+                    input.dt
+                } else {
+                    (stopped - 1800.).clamp(0., input.dt)
+                };
+                self.recover_leg_damage(seconds, sleeping);
+            }
             if !mods.swimming {
                 self.sustain(&readout, travelling, input.dt);
             }

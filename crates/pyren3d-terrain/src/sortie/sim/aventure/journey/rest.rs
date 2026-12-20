@@ -363,7 +363,7 @@ impl Journey {
                 .into(),
             camp,
             assisted: reason.is_some(),
-            fatigue: rt.fatigue,
+            fatigue: rt.visible_fatigue(),
             carried_kg: rt.mods_now().carried_kg,
             incidents: std::mem::take(&mut self.events.log),
             water_deficit_l: rt
@@ -440,6 +440,17 @@ impl Journey {
                 }
             }
         }
+        // Preserve the long-lived loads through a change of outing. A night
+        // represents up to eight additional hours of effective sleep.
+        let hours = match kind {
+            Departure::Sleep => 8.,
+            Departure::Camp(quality) => 8. * f64::from(quality) / 100.,
+            Departure::Transfer | Departure::Recovery => 0.,
+        };
+        rt.endurance.peripheral = run.rt.endurance.peripheral * (-hours / 4.).exp2();
+        rt.state.ecc_m = run.rt.state.ecc_m;
+        rt.resilience.damage = run.rt.resilience.damage;
+        rt.recover_leg_damage(hours * 3600., true);
         rt.session = Session::new(rt.state.glycogen_g);
         if let Some(origin) = &mut next.origin {
             origin.glycogen_frac = rt.state.glycogen_g / rt.engine.athlete.glycogen0_g;
