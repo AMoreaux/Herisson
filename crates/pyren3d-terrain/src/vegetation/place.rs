@@ -960,6 +960,7 @@ impl TileJob {
             rise,
         );
         let mut per_ha = block_density_per_ha(self.rule, photo.as_ref(), flags, &t, cliff);
+        let mut seam = 0.;
         if self.rule == PhotoRule::Cretes && per_ha > 0. {
             // Fields of fractured granite break up high pastures. Multiplying
             // the geographic envelope preserves its water, ice and slope cuts.
@@ -968,7 +969,10 @@ impl TileJob {
             let pasture = if flags.forest { 0. } else { exposure };
             let mineral = smoothstep(8., BLOCKS_PER_HA_MINERAL, per_ha);
             let gain = 1. + (0.6 + 2.4 * outcrop - mineral * (0.92 + 1.26 * outcrop)) * pasture;
-            per_ha = (per_ha * gain).min(BLOCKS_PER_HA_CLIFF_FOOT);
+            // Broken ledges share a direction within a stand. Leave gaps
+            // between them, even on continuous mapped scree.
+            seam = mineral * outcrop * pasture;
+            per_ha = (per_ha * gain * (1. + 0.9 * seam)).min(BLOCKS_PER_HA_CLIFF_FOOT);
         }
         let p = (per_ha * cell_ha).min(1.0) * excl;
         if p <= 0.0 || u >= p {
@@ -977,7 +981,7 @@ impl TileJob {
         let mut size = 0.6 + 3.4 * r_size.powf(2.5) + 1.0 * cliff * r_size;
         if self.rule == PhotoRule::Cretes {
             // Keep the whole cluster clear where a corridor narrows.
-            size = size.min(1.4 + 3.6 * excl);
+            size = (size + seam * (0.65 + r_size)).min(1.4 + 3.6 * excl);
         }
         self.out.push(Placed {
             model: MODEL_BLOCK + (r_variant * 3.0) as u8 % 3,
@@ -985,7 +989,11 @@ impl TileJob {
             y,
             z: t.h,
             size,
-            yaw: r_yaw * std::f32::consts::TAU,
+            yaw: if seam > 0.5 {
+                t.grad[1].atan2(t.grad[0]) + std::f32::consts::FRAC_PI_2 + (r_yaw - 0.5) * 0.85
+            } else {
+                r_yaw * std::f32::consts::TAU
+            },
             shape: r_shape,
             grad: t.grad,
             tint: photo_tint(self.rule, photo.as_ref(), BLOCK_COLOR),
@@ -1075,12 +1083,19 @@ impl TileJob {
             if p <= 0.0 || u >= p {
                 continue;
             }
+            // Keep the same candidates and density ranks. Nearby fragments
+            // share a size envelope, with finer debris between outcrops.
+            let mut size = 0.2 + 0.4 * r_size * r_size;
+            if self.rule == PhotoRule::Cretes {
+                let debris = 1. - smoothstep(0.18, 0.65, grove(x, y));
+                size *= 0.85 + 0.75 * debris * excl;
+            }
             self.out.push(Placed {
                 model: MODEL_CLAST,
                 x,
                 y,
                 z: t.h,
-                size: 0.2 + 0.4 * r_size * r_size,
+                size,
                 yaw: r_yaw * std::f32::consts::TAU,
                 shape: r_size,
                 grad: t.grad,
@@ -1180,6 +1195,24 @@ mod tests {
             mid.iter().filter(|p| grove(p.x, p.y) > 0.6).count()
                 > mid.iter().filter(|p| grove(p.x, p.y) < 0.4).count()
         );
+    }
+
+    #[test]
+    fn illustrated_talus_sorts_fragments_without_extra_instances() {
+        let mut world = flat(2400.);
+        world.ground = Box::new(|x, _| 2400. + 0.6 * x as f32);
+        world.flags.scree = true;
+        let stones = |rule| generate(TileJob::of_kind(JobKind::Clasts, 0, 0, rule), &world);
+        let talus = stones(PhotoRule::Cretes);
+        let plain = stones(PhotoRule::Relief);
+        assert_eq!(talus, stones(PhotoRule::Cretes));
+        assert_eq!(talus.len(), plain.len());
+        assert!(talus.iter().any(|p| p.size > 0.65));
+        assert!(talus.iter().any(|p| p.size < 0.2));
+        for (p, q) in talus.iter().zip(plain) {
+            assert_eq!((p.grid, p.key), (q.grid, q.key));
+            assert!(p.size < 1.);
+        }
     }
 
     #[test]
