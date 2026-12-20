@@ -160,10 +160,9 @@ function departure(avatar) {
 }
 function passport(s) {
   const found = new Map(s.journey.stamps.map((t) => [t.id, t]));
-  const rarity = { 50: "Commun", 100: "Peu commun", 150: "Rare", 500: "Épique", 1000: "Légendaire" };
   const collection = s.places;
-  const rank = Object.entries(rarity).map(([price, title]) => {
-    const all = collection.filter((x) => x.prize === +price || found.get(x.id)?.rarity === title);
+  const rank = s.journey.rewards.tiers.map(([title, prize]) => {
+    const all = collection.filter((x) => found.has(x.id) ? found.get(x.id).rarity === title : x.prize === prize);
     return row(title, all.filter((x) => found.has(x.id)).length + " / " + all.length);
   });
   const groups = Object.entries(families).map(([kind, label]) => {
@@ -523,7 +522,7 @@ export function renderBook(view, s, gear = {}, command) {
       return (
         "<h3>Rejoindre La Rencluse</h3>" +
         note(
-          "Suis la flèche orange de la boussole ou le sentier balisé jusqu’à la porte et choisis « Entrer au refuge ». À ta première entrée à La Rencluse, tu reçois un kit de départ gratuit. Tu peux aussi te réchauffer et boire gratuitement. Le premier tampon rapporte 50 gouttes. S’il fait froid, pense à la couverture de survie à 30 gouttes avant de repartir.",
+          `Suis la flèche orange de la boussole ou le sentier balisé jusqu’à la porte et choisis « Entrer au refuge ». À ta première entrée à La Rencluse, tu reçois un kit de départ gratuit. Tu peux aussi te réchauffer et boire gratuitement. Le premier tampon rapporte ${drops(j.rewards.firstHut)}. S’il fait froid, pense à la couverture de survie à 30 gouttes avant de repartir.`,
         ) +
         (s.status.goal
           ? actions(main("approach", "Suivre le sentier balisé"))
@@ -580,7 +579,7 @@ export function renderBook(view, s, gear = {}, command) {
         "<h3>" +
         j.animals.length +
         " / 7 espèces</h3>" +
-        note("Garde l’animal en vue depuis le sol. La première observation rapporte 50 gouttes.") +
+        note(`Garde l’animal en vue depuis le sol. La première observation rapporte ${drops(j.rewards.animal)}.`) +
         note("Cherche la marmotte dans les pelouses rocheuses et l’isard dans les éboulis.") +
         j.animals.map((a) => row(a.name, date(a.at))).join("") +
         actions(button("map", "Secteurs observés"))
