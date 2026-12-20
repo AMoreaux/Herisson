@@ -273,7 +273,28 @@ impl App {
         if self.gpu.lighting.elevation_deg < 2.3 && self.race.is_none() && !self.nav.overview() {
             let eye = self.camera.position;
             let mut lights = Vec::new();
-            if let Some(d) = self
+            if let Some(d) = self.dawn.as_ref().filter(|d| {
+                d.story == crate::parenthese::Story::Tale(crate::parenthese::Tale::Race)
+            }) {
+                for (p, dir, phase) in d.procession() {
+                    if p.as_vec2().distance(eye.xz()) > 5500. {
+                        continue;
+                    }
+                    let h = self.trail_ground_at(p.x, p.y) as f32;
+                    let head = p + dir * 0.23;
+                    lights.push([
+                        head.x as f32,
+                        h + 1.62 + 0.045 * (phase * 2.).cos(),
+                        head.y as f32,
+                        1.76 + 0.2 * phase.sin(),
+                    ]);
+                }
+                let p = d.position_at(121., 0.);
+                let y = self.trail_ground_at(p.x, p.y) as f32;
+                for x in [-4., -2., 0., 2., 4.] {
+                    lights.push([p.x as f32 + x, y + 3., p.y as f32, -1.7]);
+                }
+            } else if let Some(d) = self
                 .dawn
                 .as_ref()
                 .filter(|d| d.story == crate::parenthese::Story::Firefly)
@@ -300,7 +321,11 @@ impl App {
                     let h = self.trail_ground_at(runner.point.x, runner.point.y);
                     lights.push([p.x as f32, h as f32 + 1.65, p.y as f32, 1.3]);
                 }
-            } else if let Some(d) = &self.dawn {
+            } else if let Some(d) = self
+                .dawn
+                .as_ref()
+                .filter(|d| !matches!(d.story, crate::parenthese::Story::Tale(_)))
+            {
                 let [x, y, z] = self.trail.feet.map(|a| a as f32);
                 let angle = self.trail.heading.to_radians() as f32;
                 lights.push([x + 0.18 * angle.sin(), y + 1.65, z + 0.18 * angle.cos(), 1.]);

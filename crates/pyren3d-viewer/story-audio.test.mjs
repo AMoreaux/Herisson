@@ -129,7 +129,7 @@ test("music and footsteps follow the live audio clock", () => {
 });
 
 test("the three-minute firefly leaves the two flashes and their thunder unscored", () => {
-  assert.equal(stories.length, 8);
+  assert.equal(stories.length, 16);
   assert.equal(stories.some(s => s.id === "vent"), false);
   assert.equal(stories.find(s => s.id === "luciole").minutes, 3);
   assert.ok(scoreFor("luciole").every(e => e.start + e.length < 82 || e.start >= 108));
@@ -152,4 +152,21 @@ test("the Aneto trio has three independent footfalls and stops one by one", () =
   assert.equal(ctx.buffers.length, 5);
   assert.ok(scoreFor("orage").every(e => e.start + e.length < 175 || e.start >= 208));
   mix(null, 0);
+});
+
+test("each new film keeps its own timing and translates audio cues after a seek", () => {
+  const cues = { frontales:115, gypaete:10, goutte:174, eclipse:121, loup:165, automnes:68, braise:86, souffle:105 };
+  for (const [story, storySeconds] of Object.entries(cues)) {
+    const ctx = context(), mix = landscapeAmbience(ctx);
+    const scene = { story, storySeconds, dawn:333, walking:false, walkerDistance:10, altitude:2400, sun:-6, azimuth:99, wind:20, rain:0, windPan:0 };
+    mix(scene,.55);
+    if(story === "eclipse") assert.equal(storyFade(scene),0);
+    else assert.ok(ctx.buffers.length>1 || ctx.tones.length>0,story);
+    mix(null,0);
+  }
+  for(const storySeconds of [115,120,125,130])
+    assert.equal(storyFade({story:"eclipse",storySeconds,dawn:360}),0);
+  assert.equal(storyFade({story:"eclipse",storySeconds:148,dawn:440}),1);
+  assert.equal(perspective({story:"goutte",storySeconds:211}).outside,0);
+  assert.equal(perspective({story:"goutte",storySeconds:272}).outside,1);
 });

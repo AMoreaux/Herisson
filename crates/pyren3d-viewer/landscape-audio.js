@@ -181,7 +181,12 @@ function phrase(ctx, output, insect, strength, at) {
 
 export function storyFade(scene) {
   if (scene?.dawn == null) return 1;
-  return clamp((720 - scene.dawn) / 18);
+  const t = scene.storySeconds;
+  let level = clamp((720 - scene.dawn) / 18);
+  if (scene.story === "eclipse") level *= 1-clamp((t-95)/20)+clamp((t-130)/11);
+  if (scene.story === "frontales") level *= clamp((t-4)/13);
+  if (scene.story === "souffle") level *= 1-clamp((t-280)/14);
+  return level;
 }
 
 // Short, filtered tones on the landscape bus. The muted syllables are

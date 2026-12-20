@@ -210,6 +210,12 @@ fn fs_building(in: BuildingOut) -> @location(0) vec4<f32> {
     if kind < 7 {
         color *= 0.74+0.26*smoothstep(-0.65,2.4,in.height);
     }
+    if frame.film.z > 0. && kind != 5 {
+        let grain = ridge_noise(in.world.xz*0.82+in.world.y*0.11);
+        let moss = smoothstep(0.47,0.76,grain+0.28*(1.-smoothstep(0.,2.,in.height)));
+        color = mix(color, color*vec3<f32>(0.69,0.61,0.52), frame.film.z);
+        color = mix(color, vec3<f32>(0.12,0.21,0.077), frame.film.z*moss*0.8);
+    }
     var lit = color*(sky+direct);
     if cretes() {
         let shade = vec3<f32>(0.34,0.32,0.42)+vec3<f32>(0.08)*n.y;
@@ -239,6 +245,10 @@ fn vs_glow(@builtin(vertex_index) vi: u32, @location(0) point: vec4<f32>) -> Glo
     let far = smoothstep(350.,2200.,distance(point.xyz,frame.camera_pos.xyz));
     var radius = select(5.2,8.0,refuge) * (1.-0.42*far) * frame.params.w;
     var power = abs(point.w)*night();
+    if frame.film.w == 2. && !refuge && !insect {
+        power = abs(point.w)*max(0.68,night());
+        radius *= 1.28;
+    }
     if insect {
         power = point.w-2.;
         tint = mix(vec3<f32>(0.56,0.95,0.09),vec3<f32>(1.,0.96,0.33),power);

@@ -358,6 +358,18 @@ impl App {
                 d.seconds(),
             );
         }
+        if let Some(d) = &self.dawn {
+            if let crate::parenthese::Story::Tale(k) = d.story {
+                crate::bivouac::tales::scenery(
+                    &mut f.batches[0],
+                    d,
+                    k,
+                    eye,
+                    height,
+                    self.gpu.cover[3] == 0.,
+                );
+            }
+        }
         if let Some(insect) = insect {
             insect.draw(&mut f.batches[0]);
             if self.gpu.camp[3] == 0. {

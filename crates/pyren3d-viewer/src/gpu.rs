@@ -102,6 +102,7 @@ struct FrameUniforms {
     seasons: [[f32; 4]; 4],
     depth_delta: [f32; 4],
     passage: [f32; 4],
+    film: [f32; 4],
 }
 
 const MASK_SIZE: u32 = 512;
@@ -147,6 +148,7 @@ pub struct Gpu {
     pub meteor: [[f32; 4]; 2],
     pub camp: [f32; 4],
     pub strike: [f32; 4],
+    pub film: [f32; 4],
     pub moon_shadow: [f32; 3],
     terrain: wgpu::RenderPipeline,
     track: wgpu::RenderPipeline,
@@ -616,6 +618,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         moon_shadow: [0.; 3],
         camp: [0.; 4],
         strike: [0.; 4],
+        film: [0.; 4],
         meteor: [[0.; 4]; 2],
         terrain,
         track,
@@ -1325,6 +1328,7 @@ impl Gpu {
             moon_light: self.moon.light,
             camp: self.camp,
             strike: self.strike,
+            film: self.film,
             meteor: self.meteor,
             lake_grid: self.lake_grid,
             snowpack: self.snowpack,
