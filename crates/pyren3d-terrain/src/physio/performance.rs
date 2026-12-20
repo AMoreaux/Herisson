@@ -128,6 +128,13 @@ impl Realiste {
         1. - (1. - acute) * (1. - 0.55 * self.arms.deep) * (1. - 0.65 * self.arms.damage)
     }
 
+    // With poles the feet still bear most of the load. Only a fraction
+    // of persistent arm fatigue limits that optional support.
+    fn pole_fatigue(&self) -> f64 {
+        let acute = self.fatigue.arms;
+        acute + 0.20 * (self.arm_fatigue() - acute)
+    }
+
     // The existing three loads already affect cost, power and downhill speed.
     // Combine only for readings and incidents, never as input to accumulation.
     pub fn leg_loads(&self) -> [f64; 3] {
@@ -210,7 +217,7 @@ impl Realiste {
         let slope = (0.145 * up * b(skills.climb) + 0.13 * down * b(skills.descent))
             * (0.78 + 0.55 * q.legs);
         let poles = if using_poles {
-            0.012 * (up + down) * (1. - 0.8 * self.arm_fatigue()) * b(skills.poles)
+            0.012 * (up + down) * (1. - 0.8 * self.pole_fatigue()) * b(skills.poles)
         } else {
             0.
         };
@@ -317,7 +324,6 @@ impl Realiste {
         }
         let b = Aptitudes::bias;
         let mut q = self.fatigue;
-        q.arms = self.arm_fatigue();
         let downhill = self.downhill(mods.swimming);
         q.legs = downhill.legs(q.legs, self.state.elapsed_s);
         // An existing training/sleep debt fades while the race's own load
@@ -373,6 +379,14 @@ impl Realiste {
                 .gear
                 .as_ref()
                 .is_some_and(|g| g.equip.batons && !g.equip.piolet && g.sac.batons.emporte);
+        // Whole-body strain above already includes acute arm work. Apply
+        // persistent loads only to tasks that actually recruit the arms.
+        let pulling = self.hands_required || self.gear.as_ref().is_some_and(|g| g.equip.piolet);
+        if l.using_poles {
+            q.arms = self.pole_fatigue();
+        } else if mods.swimming || pulling {
+            q.arms = self.arm_fatigue();
+        }
         mods.stride_delta = self.stride_delta(at, l.using_poles, skills);
         // Skill still matters when power exceeds the terrain speed limit.
         // Braking can only lower this limit, and never changes gear rules.
@@ -465,9 +479,7 @@ impl Realiste {
                 0.24
             } else if l.using_poles {
                 0.08
-            } else if !self.legacy_arms
-                && (self.hands_required || self.gear.as_ref().is_some_and(|g| g.equip.piolet))
-            {
+            } else if !self.legacy_arms && pulling {
                 0.10
             } else {
                 0.012
@@ -785,6 +797,10 @@ mod tests {
         assert_eq!(poles.arm_loads(), before);
         poles.paused = false;
         poles.gear.as_mut().unwrap().equip.batons = false;
+        let mut unloaded = poles.clone();
+        unloaded.arms = ArmLoads::default();
+        let speed = |r: &Realiste| r.speed(r.effort(false).0, input(0.).at);
+        assert_eq!(speed(&poles), speed(&unloaded));
         for _ in 0..600 {
             poles.step(input(0.));
         }
