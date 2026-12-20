@@ -68,8 +68,8 @@ export function waterAmbience(ctx) {
     stop(0);
     stop(1);
   }
-  return (positions, volume, at) => {
-    const t = at ?? ctx.currentTime;
+  return (positions, volume) => {
+    const t = ctx.currentTime;
     clearTimeout(expiry);
     for (const i of [0, 1]) {
       const p = positions?.[i];
@@ -85,6 +85,6 @@ export function waterAmbience(ctx) {
       }
     }
     // A hidden 3D scene stops sending frames (home, planning, teardown).
-    if (at == null && voices.some(Boolean)) expiry = setTimeout(mute, 800);
+    if (voices.some(Boolean)) expiry = setTimeout(mute, 800);
   };
 }

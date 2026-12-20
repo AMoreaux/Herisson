@@ -12,7 +12,6 @@
   },
   "devDependencies": {
     "@supabase/realtime-js": "2.120.0",
-    "mediabunny": "1.66.8",
     "qr-scanner": "1.4.2",
     "qrcode-generator": "2.0.4"
   }

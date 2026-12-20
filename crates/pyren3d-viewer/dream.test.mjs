@@ -22,7 +22,7 @@ test("the lake masks the return to camp and shields the score from outdoor sound
   assert.equal(outdoorLevel({story:"lac",storySeconds:218}),1);
 });
 
-test("drifting summits have reproducible geometry across film and interactive seeks", () => {
+test("drifting summits have reproducible geometry when seeking through the story", () => {
   const shape=peak(39);
   assert.deepEqual(shape,peak(39));
   assert.notDeepEqual(shape,peak(14));

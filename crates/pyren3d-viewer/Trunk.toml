@@ -30,10 +30,6 @@ fi
 # Complete the terrain, scanner and styles before stamping the offline
 # bundle. Trunk runs independent post_build hooks in parallel.
 modules="$TRUNK_SOURCE_DIR/../../node_modules"
-if [ -f "$modules/mediabunny/dist/bundles/mediabunny.min.mjs" ]; then
-  cp "$modules/mediabunny/dist/bundles/mediabunny.min.mjs" "$TRUNK_STAGING_DIR/mediabunny.js"
-  cp "$modules/mediabunny/LICENSE" "$TRUNK_STAGING_DIR/mediabunny-license.txt"
-fi
 if [ -f "$modules/qrcode-generator/dist/qrcode.mjs" ]; then
   cp "$modules/qrcode-generator/dist/qrcode.mjs" "$TRUNK_STAGING_DIR/qrcode.js"
 fi
