@@ -2010,24 +2010,30 @@ impl App {
             return None;
         }
         let [x, _, z] = self.trail.feet;
-        crate::bivouac::Shelter::place(
-            a.pack.camp_view()?,
+        let preview = a.preview;
+        let mut shelter = crate::bivouac::Shelter::place(
+            preview
+                .map(|candidate| candidate.kit)
+                .or_else(|| a.pack.camp_view())?,
             a.journey.resting(),
             glam::Vec2::new(x as f32, z as f32),
             self.trail.free.heading as f32,
             |p| {
                 let (x, z) = (p.x as f64, p.y as f64);
-                if self
-                    .trail_state
-                    .areas
-                    .as_ref()
-                    .is_some_and(|a| a.in_water(x, z) || a.in_glacier(x, z))
+                if preview.is_none()
+                    && self
+                        .trail_state
+                        .areas
+                        .as_ref()
+                        .is_some_and(|a| a.in_water(x, z) || a.in_glacier(x, z))
                 {
                     return None;
                 }
                 self.trail_surface(x, z)
             },
-        )
+        )?;
+        shelter.preview = preview.map(|candidate| candidate.allowed);
+        Some(shelter)
     }
 
     /// Keep the normal orbit controls and terrain clearance, but frame the
@@ -2215,8 +2221,10 @@ impl App {
             };
         }
         if let Some(a) = self.trail.adventure.as_mut() {
-            let enabled =
-                tracking && self.trail.eye_pitch.is_none() && !super::app_map::reduced_motion();
+            let enabled = tracking
+                && a.preview.is_none()
+                && self.trail.eye_pitch.is_none()
+                && !super::app_map::reduced_motion();
             let looking = self.canvas.has_attribute("data-panorama")
                 && !a.playback.paused()
                 && self.trail.free.target.is_none()
@@ -2582,6 +2590,25 @@ impl App {
     // --- animation and GPU ---------------------------------------------
 
     fn trail_animate(&mut self, dt: f64) {
+        if self.trail.adventure.as_ref().is_some_and(|a| {
+            a.preview.is_some_and(|candidate| {
+                let p = [self.trail.free.x, self.trail.free.y];
+                self.trail.free.target.is_some()
+                    || a.journey.waiting()
+                    || a.journey.resting()
+                    || a.pack.camped()
+                    || a.playback == crate::adventure_playback::Playback::Idle
+                    || self.nav_camera()
+                        != if self.mobile.is_some() {
+                            "drone"
+                        } else {
+                            "orbit"
+                        }
+                    || pyren3d_terrain::aventure_atlas::distance(p, candidate.origin) > 0.5
+            })
+        }) {
+            self.cancel_camp_preview();
+        }
         self.fauna.shelter = self.adventure_shelter();
         if self.fauna.shelter.is_some_and(|s| s.sleeping) {
             self.gpu.runner.visible = false;

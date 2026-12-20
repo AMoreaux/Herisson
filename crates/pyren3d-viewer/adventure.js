@@ -1,7 +1,7 @@
 import { adventureRoute } from "./home.js";
 import { orderButton, refreshReadings, serviceView } from "./adventure-services.js";
 import { refugeRoom } from "./adventure-room.js";
-import { drop, lanternTime } from "./adventure-ui.js";
+import { button, drop, lanternTime } from "./adventure-ui.js";
 import { esc } from "./course.js";
 import { previewOffers } from "./adventure-expeditions.js";
 import {
@@ -72,6 +72,31 @@ export function nextStep(j, gps) {
   return "";
 }
 
+// Blocked sectors can be inspected. Only the engine can authorise setup.
+export function campPreviewPanel(row, sites) {
+  const sectors = heading.map((label, index) => {
+    const site = index === row.site ? row : sites.find(s => s.site === index);
+    if (!site) return "";
+    const title = esc(site.direction + (site.error ? " · " + site.error : ""));
+    return button("camp-turn", label, String(index),
+      'aria-label="' + title + '" title="' + title + '" aria-pressed="' + (index === row.site) +
+      '" class="' + (site.error ? "blocked" : "open") + '"');
+  }).join("");
+  const wind = row.windKmh == null ? "Météo indisponible" :
+    row.windKmh ? "Vent " + esc(row.windFrom) + " · " + num(row.windKmh) + " km/h" : "Vent calme";
+  const detail = row.error ? esc(row.error) : "Pente " + num(row.slope) + " % · " + esc(row.ground);
+  const verdict = row.error ? "Bloqué" : "Disponible";
+  return '<header><span>Aperçu 3D · ' + esc(row.name) + '</span><strong>' + verdict + '</strong></header>' +
+    '<div class="av-bearings" role="group" aria-label="Direction de l’abri">' + sectors + '</div>' +
+    '<div class="av-survey" role="status"><div><b>' + esc(row.direction) + '</b> · ' + detail + '</div>' +
+    '<div>Entrée ' + esc(row.entrance) + ' · ' + wind + '</div>' +
+    (row.error ? "" : '<div>' + (row.wind ? esc(row.wind) + ' · ' : '') +
+      'Récupération estimée <b>' + num(row.qualityPct) + ' %</b></div>') + '</div>' +
+    '<footer>' + button("camp-cancel", "Annuler") +
+    button("camp-confirm", "Monter · " + num(row.minutes) + " min de jeu", "", row.error ? "disabled" : "") +
+    '</footer>';
+}
+
 export function adventureDesk() {
   const controls = document.createElement("section");
   controls.id = "av-quick";
@@ -113,7 +138,11 @@ export function adventureDesk() {
   pack.dataset.av = "pack";
   pack.hidden = true;
   controls.append(pack, gap);
-  document.body.append(controls, dialog, party, optics, marker);
+  const placement = document.createElement("section");
+  placement.id = "av-placement";
+  placement.hidden = true;
+  placement.setAttribute("aria-label", "Aperçu de l’emplacement du bivouac");
+  document.body.append(controls, dialog, party, optics, marker, placement);
   let group;
   function enableGroup() {
     group = import("./adventure-party.js")
@@ -385,6 +414,34 @@ export function adventureDesk() {
     canvas.replaceWith(fresh);
     inspect(fresh, tryOn ? state.avatar : null, [...outfit, { ...item, slot }]);
   }
+  let candidate;
+  function showPlacement(id, site) {
+    const row = command("camp-preview", { id, site });
+    candidate = { id, site };
+    placement.innerHTML = campPreviewPanel(row, state.campSites[id]);
+    placement.classList.toggle("blocked", !!row.error);
+    placement.hidden = false;
+    if (dialog.open) dialog.close();
+    placement.querySelector('[aria-pressed="true"]').focus({ preventScroll:true });
+  }
+  function hidePlacement() {
+    placement.hidden = true;
+    placement.replaceChildren();
+    candidate = null;
+  }
+  function cancelPlacement() {
+    const {id, site} = candidate;
+    command("camp-preview-close");
+    hidePlacement();
+    load("pack", "", true);
+    const origin = at('[data-av="camp-preview"][data-id="' + CSS.escape(id) + '"]');
+    const select = origin?.closest(".av-camp-sites")?.querySelector("select");
+    if (select?.querySelector('option[value="' + site + '"]:enabled')) {
+      select.value = String(site);
+      select.dispatchEvent(new Event("change", { bubbles:true }));
+    }
+    origin?.focus();
+  }
   async function action(e) {
     const el = e.target.closest("[data-av]");
     if (!el || el.disabled) return;
@@ -506,13 +563,20 @@ export function adventureDesk() {
         return dialog.close();
       }
       if (av === "camp-refresh") return load("pack", "", true);
-      if (av === "pitch") {
-        const site = el.closest(".av-camp-sites").querySelector("[data-camp-site]").value;
+      if (av === "camp-cancel") return cancelPlacement();
+      if (av === "camp-turn") return showPlacement(candidate.id, Number(id));
+      if (av === "camp-confirm") {
+        command("camp-confirm");
+        return hidePlacement();
+      }
+      if (av === "pitch" || av === "camp-preview") {
+        const site = el.closest(".av-camp-sites")?.querySelector("[data-camp-site]")?.value ?? state.campSites[id][0].site;
         const now = command("info");
         if (Math.hypot(now.p[0] - state.p[0], now.p[1] - state.p[1]) > 0.5) {
           load("pack", "", true);
           return notice("Tu as bougé. Arrête-toi et choisis à nouveau ton emplacement.");
         }
+        if (av === "camp-preview") return showPlacement(id, Number(site));
         command("pitch", {id, site:Number(site)});
         return dialog.close();
       }
@@ -609,7 +673,8 @@ export function adventureDesk() {
         load(av, id, false, av, av === "board" && !singleColumn() ? target : "");
       }
     } catch (error) {
-      if (!dialog.open) load("book", "");
+      if (candidate) cancelPlacement();
+      else if (!dialog.open) load("book", "");
       notice(error.message);
     }
   }
@@ -620,6 +685,13 @@ export function adventureDesk() {
         target.selectedOptions[0]?.dataset.estimate || "";
     }
   });
+  placement.addEventListener("click", action);
+  window.addEventListener("keydown", event => {
+    if (!candidate || event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    placement.querySelector('[data-av="camp-cancel"]').click();
+  }, true);
   dialog.addEventListener("click", action);
   controls.addEventListener("click", action);
   optics.addEventListener("click", action);
@@ -670,6 +742,7 @@ export function adventureDesk() {
   return (s) => {
     const changeSession = !!live?.journal !== !!s?.journal;
     live = s;
+    if (candidate && (!s?.adventure || !s.journal?.campPreview)) hidePlacement();
     room(s);
     if (changeSession && group) group.then((m) => m?.updateParty(s));
     if (!s?.journal || !s.adventure) {

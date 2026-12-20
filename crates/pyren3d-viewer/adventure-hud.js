@@ -85,7 +85,7 @@ export function panoramaReady(s) {
   const j = s?.journal;
   return !!(s?.adventure && j && ["chase", "orbit", "drone", "eyes"].includes(s.camera)
     && !s.paused && !s.swimming && !s.fork && s.velocity === 0 && s.walkRemaining == null
-    && !s.quick?.busy && !j.busy && !j.rest && !j.room && !j.sight && !j.waiting
+    && !s.quick?.busy && !j.campPreview && !j.busy && !j.rest && !j.room && !j.sight && !j.waiting
     && !j.incident && !j.effect && !j.camp?.cooking && !(j.camp?.remaining > 0)
     && !j.cold?.blanket && !j.cold?.alert && !j.cold?.danger
     && (j.lampPct == null || j.lampPct > 20));

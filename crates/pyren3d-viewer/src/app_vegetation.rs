@@ -683,6 +683,7 @@ impl App {
                 .adventure
                 .as_ref()
                 .and(self.fauna.shelter)
+                .filter(|s| s.preview.is_none())
                 .map(|s| s.clearance);
             if camp != self.vegetation.camp {
                 self.vegetation.camp = camp;

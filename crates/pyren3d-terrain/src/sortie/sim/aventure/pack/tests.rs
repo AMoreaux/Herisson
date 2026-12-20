@@ -1743,3 +1743,40 @@ fn camp_without_terrain_keeps_legacy_sleep_and_history() {
     assert!(j.rest_frame(&mut p.run, 60.));
     assert_eq!(j.history()[0]["camp"], preview);
 }
+
+#[test]
+fn preview_reads_the_same_sites_without_packing_or_pitching() {
+    let mut p = night_player("tente-trek", &[]);
+    let mut land = flat_camp();
+    let preview = |pack: &Pack, site| pack.preview_site(&p.run, &land, "tente-trek", site);
+    assert!(preview(&p.pack, 0).is_err());
+    p.pack.clear_camp();
+    let before = serde_json::to_value(&p.pack).unwrap();
+    assert!(preview(&p.pack, 8).is_err());
+    assert!(p.pack.preview_site(&p.run, &land, "tarp-leger", 0).is_err());
+    let list = p.pack.camp_sites(&p.run, &land);
+    for site in 0..8 {
+        let (kit, row) = preview(&p.pack, site).unwrap();
+        assert_eq!(kit.site, Some(site));
+        assert_eq!(kit.progress, 1.);
+        assert!(!kit.cooking && kit.lantern.is_none());
+        let item = list["tente-trek"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["site"] == site)
+            .unwrap();
+        for (k, v) in item.as_object().unwrap() {
+            assert_eq!(row[k], *v);
+        }
+        if site == 0 {
+            assert_eq!(row["entrance"], "Sud");
+        }
+    }
+    land.height = &|[x, _]| Some(1700. + x * 0.25);
+    let (_, row) = p.pack.preview_site(&p.run, &land, "tente-trek", 0).unwrap();
+    assert_eq!(row["error"], "Pente supérieure à 15 %.");
+    assert!(row.get("qualityPct").is_none());
+    assert_eq!(before, serde_json::to_value(&p.pack).unwrap());
+    assert!(p.pack.camp_view().is_none());
+}

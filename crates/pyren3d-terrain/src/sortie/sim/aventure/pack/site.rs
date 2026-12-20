@@ -185,6 +185,16 @@ impl CampGround<'_> {
         })
     }
 
+    fn site_row(&self, id: &str, site: u8, mut estimate: impl FnMut(Pitch) -> Value) -> Value {
+        let mut row = match self.inspect(id, site) {
+            Err(e) => json!({"error":e}),
+            Ok(pitch) => estimate(pitch),
+        };
+        row["site"] = json!(site);
+        row["direction"] = json!(DIRECTIONS[site as usize]);
+        row
+    }
+
     pub(super) fn choose(&self, id: &str, cmd: &Value) -> Result<Pitch> {
         if let Some(value) = cmd.get("site") {
             let site = value
@@ -205,20 +215,48 @@ impl Pack {
         !self.camped() && self.carried().any(|(p, _)| shelter_size(p.id).is_some())
     }
 
+    /// Read-only candidate, even when the footprint is obstructed. Never
+    /// synthesize a deployed camp or attach bedding, cooking or light.
+    pub fn preview_site(
+        &self,
+        run: &Sortie,
+        land: &CampGround<'_>,
+        id: &str,
+        site: u8,
+    ) -> Result<(super::CampView, Value)> {
+        direction(site)?;
+        let seconds = self
+            .setup_seconds(id)
+            .filter(|_| !self.camped())
+            .ok_or("Choisis un abri disponible dans ton sac.")?;
+        let product = super::product(id).ok_or(INVALID)?;
+        let kit = super::CampView {
+            shelter: product.id,
+            site: Some(site),
+            progress: 1.,
+            duvet: None,
+            pad: None,
+            lantern: None,
+            cooking: false,
+        };
+        let mut row = land.site_row(id, site, self.site_estimator(run, id));
+        row["name"] = json!(product.name);
+        row["entrance"] = json!(direction((site + 4) % 8)?);
+        row["minutes"] = json!(seconds / 60);
+        if let Some(wx) = super::night::camp_weather(run) {
+            let from = (wx.wind_dir_deg.rem_euclid(360.) / 45.).round() as u8 % 8;
+            row["windFrom"] = json!(direction(from)?);
+            row["windKmh"] = json!((wx.wind_mps * 3.6).round() as u32);
+        }
+        Ok((kit, row))
+    }
+
     pub fn camp_sites(&self, run: &Sortie, land: &CampGround<'_>) -> Value {
         let mut sites = json!({});
         for (p, _) in self.carried().filter(|(p, _)| shelter_size(p.id).is_some()) {
             let mut estimate = self.site_estimator(run, p.id);
             let mut rows: Vec<_> = (0..8)
-                .map(|site: u8| {
-                    let mut row = match land.inspect(p.id, site) {
-                        Err(e) => json!({"error":e}),
-                        Ok(pitch) => estimate(pitch),
-                    };
-                    row["site"] = json!(site);
-                    row["direction"] = json!(DIRECTIONS[site as usize]);
-                    row
-                })
+                .map(|site| land.site_row(p.id, site, &mut estimate))
                 .collect();
             rows.sort_by_key(|r| r["slope"].as_u64().unwrap_or(u64::MAX));
             sites[p.id] = Value::Array(rows);

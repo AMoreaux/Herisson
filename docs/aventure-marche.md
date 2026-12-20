@@ -145,6 +145,12 @@ La tente Trek pèse 1,9 kg et occupe 6,5 L. Avec un sac de 5 L, elle reste dans 
 
 Après avoir quitté le refuge, s’arrêter et ouvrir **Carnet > Équipement > Bivouac**. Le jeu propose uniquement les tentes et tarps présents dans le sac. Pour chaque abri, choisir une des huit directions puis **Monter**. Le centre de l’abri se trouve à 3,6 m du marcheur et son entrée lui fait face.
 
+Pour comparer les directions sur le terrain, toucher **Aperçu 3D**. Si toutes sont bloquées, **Examiner en 3D** permet de voir pourquoi. Le jeu montre la tente ou le tarp à sa taille réelle, avec un chevron devant l’entrée. La toile translucide est verte si le montage est possible, rouge sinon. Pendant l’aperçu, les arbres et les rochers restent visibles.
+
+Choisir une des huit directions, même barrée, pour voir l’emplacement correspondant. Le panneau précise où donne l’entrée, d’où souffle le vent et, pour un emplacement libre, la pente et la récupération estimée. Les indications correspondent au moment où la direction est sélectionnée. **Monter** vérifie de nouveau le terrain et le sac avant de commencer. **Annuler** ou **Échap** ramène à l’équipement. On peut aussi monter directement depuis le carnet.
+
+L’aperçu ne met pas la simulation en pause. Arrêter le guidage et s’immobiliser avant de l’ouvrir. Reprendre la marche, changer de vue ou quitter la partie ferme l’aperçu sans monter l’abri.
+
 Les emplacements disponibles apparaissent par pente estimée croissante. En changeant de direction, comparer la récupération estimée avec le matériel du sac et la météo du moment. L’indication de vent décrit l’orientation de l’entrée. Le vent peut tourner après le montage. Le jeu refuse les emplacements trop proches d’un refuge, d’une route ou d’une piste, sur l’eau, un glacier, des éboulis ou de la roche nue. Si le terrain est encore en cours de chargement, utiliser **Actualiser les emplacements**. Si tout est bloqué, se déplacer puis consulter de nouveau le carnet.
 
 Le jeu estime la pente entre le centre et huit points du pourtour, en tenant compte des dimensions de l’abri, des piquets et du coin cuisine. Au-delà de 15 %, le montage est bloqué. Le relief de référence est échantillonné tous les 20 m environ. Il ne permet pas de distinguer chaque bosse.

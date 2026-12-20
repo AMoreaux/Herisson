@@ -19,7 +19,7 @@ fn vs_fauna(@location(0) center: vec4<f32>, @location(1) a: vec4<f32>,
     // Project the shared low-poly sphere onto a box for flat flysheets
     // and sleeping mats. Their thin axis is b, with both faces visible.
     out.local = p;
-    if center.w == 6. {
+    if center.w == 6. || center.w == 9. {
         let q = p / max(max(abs(p.x),abs(p.y)),abs(p.z));
         out.local = q;
         pos = center.xyz + a.xyz*q.x + b.xyz*q.y + c.xyz*q.z;
@@ -43,6 +43,21 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
     let view = normalize(frame.camera_pos.xyz - in.world);
     let sun = normalize(frame.sun_dir.xyz);
     let speckle = fract(52.982 * fract(dot(in.clip.xy,vec2<f32>(0.06711,0.00583))));
+    // Screen-door transparency keeps the real depth test and the shared
+    // opaque batch. Use the same mask on both sides of the fly.
+    if in.dye.w >= 8. {
+        let p = in.local;
+        let entry = length(vec2<f32>(p.x*1.72,p.y*1.35));
+        let dome = in.dye.w == 8.;
+        if dome && (p.y < -0.07 || (p.z > 0. && entry < 1.)) { discard; }
+        let rim = 1. - abs(dot(n,view));
+        let edge = select(max(abs(p.x),abs(p.z)) > 0.965,
+            rim > 0.82 || (p.z > 0. && entry < 1.055), dome);
+        let solid = in.dye.w == 10. || edge;
+        if !solid && speckle > 0.44 { discard; }
+        let tint = in.dye.rgb * (0.62 + 0.31 * abs(n.y) + 0.26 * rim);
+        return vec4<f32>(select(tint, mix(in.dye.rgb,vec3<f32>(1.),0.32),solid),1.);
+    }
     if in.dye.w == 7. {
         let bulb = in.dye.rgb * (1.45 + 0.45 * abs(dot(n,view)));
         return vec4<f32>(through_valley(mix(bulb,haze_color(-view),fog_amount(in.world)),in.world),1.);

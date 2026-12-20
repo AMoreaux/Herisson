@@ -416,6 +416,40 @@ mod tests {
     }
 
     #[test]
+    fn preview_preserves_the_pitched_geometry_without_light_or_bedding() {
+        for (id, tag) in [
+            ("tente-trek", 8.),
+            ("tente-altitude", 8.),
+            ("tarp-leger", 9.),
+            ("tarp-rando", 9.),
+        ] {
+            for allowed in [true, false] {
+                let kit = CampView {
+                    site: Some(3),
+                    ..gear(id, 1.)
+                };
+                let mut s =
+                    Shelter::place(kit, false, Vec2::ZERO, 0., |p| Some(1600. + 0.08 * p.x))
+                        .unwrap();
+                let mut actual = vec![];
+                s.draw(&mut actual);
+                s.preview = Some(allowed);
+                let mut parts = vec![];
+                s.draw(&mut parts);
+                let surface = parts.iter().find(|p| p.origin[3] == tag).unwrap();
+                assert!(actual.iter().any(|p| p.origin[..3] == surface.origin[..3]
+                    && p.x[..3] == surface.x[..3]
+                    && p.z[..3] == surface.z[..3]));
+                assert!(parts
+                    .iter()
+                    .all(|p| p.origin[3] == tag || p.origin[3] == 10.));
+                assert_eq!(surface.y[3] > surface.x[3], allowed);
+                assert_eq!(s.light(), [0.; 4]);
+            }
+        }
+    }
+
+    #[test]
     fn chosen_sector_never_moves_with_the_camera_or_falls_back_to_another_site() {
         let kit = CampView {
             site: Some(2),
