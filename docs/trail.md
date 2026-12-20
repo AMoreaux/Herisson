@@ -147,9 +147,12 @@ directly on the ground. Illustré uses the same dirt and packed snow as Course.
 Photo blends the tread with the aerial imagery. Distant paths continue beyond
 the local terrain mask. The GPS progress line appears only in Carte.
 
-Contemplatif starts in Orbitale. The camera follows the runner’s position and
-holds its bearing through turns. Drag to rotate and scroll to zoom. Poursuite
-faces forward, Libre detaches the camera and Immersive uses eye level.
+On desktop, Contemplatif and Aventure start in Poursuite, facing the direction of travel.
+This also applies when resuming an adventure. In Contemplatif, the
+left and right arrows turn the runner even when standing still. In Orbitale
+the camera follows the runner’s position but holds its bearing through turns.
+Drag to rotate around the runner and scroll to zoom. Libre detaches the camera
+and Immersive uses eye level. Mobile starts in Carte.
 Carte keeps the simulation running and follows the runner until you pan.
 The crosshair resumes tracking. Returning to Trail restores the previous
 camera. The map shows completed travel in grey and the remaining route in
@@ -330,6 +333,9 @@ so even at 64× the runner stays at the chosen distance.
   straighter. Transitions 0.25 s. Clip rate `v / v_clip` within 0.6–1.8; in
   an accelerated replay the cadence is × min(multiplier, 2) and the feet
   slide beyond (accepted). Above 25 km/h recorded the animation stays a run.
+- Walking, climbing and running share one stride phase. Opposite limbs are
+  averaged half a cycle apart before terrain adaptation. Uneven ground can
+  still place the feet at different heights.
 - **Foot IK:** one DEM height read per foot, the pelvis lowered by the lower
   foot's offset, analytic two-bone IK (thigh, calf), the foot tilted onto the
   DEM normal within ±30°. Off from 4× and at rest seen from more than 10 m

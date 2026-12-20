@@ -12,6 +12,8 @@ pub use camp::CampView;
 mod catalog;
 mod cooking;
 pub(super) mod night;
+mod route;
+pub use route::RouteGear;
 mod simulation;
 #[cfg(test)]
 mod tests;
@@ -25,8 +27,8 @@ const UNKNOWN: &str = "Référence indisponible.";
 const INVALID: &str = "Inventaire incompatible avec cette partie.";
 const BUSY: &str = "Termine l’action en cours.";
 const NOT_CARRIED: &str = "Cet article n’est pas emporté.";
-const MISSING: &str = "Articles manquants pour cette configuration.";
-const FULL: &str = "Sac trop plein. Dépose un article en réserve ou garde-le sur toi.";
+const MISSING: &str = "Il manque des objets pour ce kit.";
+const FULL: &str = "Sac trop plein. Dépose un article dans le coffre ou garde-le sur toi.";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -514,7 +516,7 @@ impl Pack {
                     self.configs.insert(name.into(), self.layout());
                     return Ok(());
                 }
-                next.set_layout(self.configs.get(name).ok_or("Configuration introuvable.")?)?;
+                next.set_layout(self.configs.get(name).ok_or("Kit introuvable.")?)?;
             }
             Some("light") => {
                 let lamp = self.lamp()?;

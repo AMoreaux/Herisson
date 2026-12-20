@@ -70,7 +70,7 @@ test("separate instances share tickets and reject stale decisions and anonymous 
     production(config, rpc, {
       clock: () => now,
       identify: async (auth) => ({ uid: auth, name: auth === "one" ? "Runner" : "Someone" }),
-      sport: async (_, init) =>
+      sport: async (_, init) => init.headers.Authorization === "unlinked" ? Response.json({ link: null }) :
         Response.json({
           link: "test",
           ...(JSON.parse(init.body).action === "read"
@@ -92,6 +92,10 @@ test("separate instances share tickets and reject stale decisions and anonymous 
       body: JSON.stringify(body),
     });
     const result = await response.json();
+    if (user === "unlinked" && body.op !== "sport-access") {
+      assert.equal(response.status, 403);
+      assert.equal(result.sportRequired, true);
+    }
     if (!response.ok) throw Error(result.error);
     return result;
   };
@@ -129,13 +133,18 @@ test("separate instances share tickets and reject stale decisions and anonymous 
     assert.equal(error.ticketUnused, true);
     assert.ok(tickets.has(ticket));
   }
+  assert.deepEqual(await call(0, "unlinked", { op: "sport-access" }), { linked: false });
+  assert.deepEqual(await call(1, "one", { op: "sport-access" }), { linked: true });
+  for (const op of ["list", "read", "join", "create", "pair", "qualify"]) {
+    await assert.rejects(call(0, "unlinked", { op, linked: true, provider: "coros" }), /Strava ou COROS/);
+  }
   const { id } = await call(1, "one", create);
-  await assert.rejects(call(0, null, { op: "list" }), /Compte/);
+  await assert.rejects(call(0, null, { op: "list" }), /Connecte-toi/);
   assert.deepEqual(await call(0, "other", { op: "list" }), {
     now, races: [{ id, route: "aneto", mode: "realiste", start: create.start, timeScale: 1, entrants: 1, phase: "waiting", replay: false }],
   });
   await assert.rejects(call(0, "one", create), /expirée/);
-  await assert.rejects(call(1, null, { op: "read", id }), /Compte/);
+  await assert.rejects(call(1, null, { op: "read", id }), /Connecte-toi/);
   await call(1, "two", {
     op: "join",
     id,
@@ -200,7 +209,7 @@ test("only the signed simulation callback may claim a batch and publish one fram
       }
       throw Error(op);
     },
-    { clock: () => 26000, identify: async () => ({ uid: "Ana" }) },
+    { sport: async () => Response.json({ link: "fixture" }), clock: () => 26000, identify: async () => ({ uid: "Ana" }) },
   );
   const server = createServer(service.handle).listen(0, "127.0.0.1");
   t.after(() => {

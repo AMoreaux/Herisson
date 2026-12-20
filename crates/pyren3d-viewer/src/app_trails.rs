@@ -47,6 +47,8 @@ pub(super) struct TrailState {
     /// its exclusions and névés, US-22 for the shore and the glaciers.
     pub areas: Option<Rc<OsmAreas>>,
     pub channels: OsmAreas,
+    pub lakes: OsmAreas,
+    pub areas_resolved: bool,
 }
 
 impl TrailState {
@@ -68,6 +70,8 @@ impl TrailState {
             ui_dirty: true,
             areas: None,
             channels: OsmAreas::default(),
+            lakes: OsmAreas::default(),
+            areas_resolved: false,
         }
     }
 
@@ -77,6 +81,26 @@ impl TrailState {
 }
 
 impl App {
+    /// Replays and live races can skip the trail UI for the entire session.
+    pub(super) fn receive_areas(&mut self) {
+        let areas = trails::take_areas();
+        self.trail_state.areas_resolved |= areas.is_some();
+        if let Some(Ok(mut extract)) = areas {
+            self.trail_state.areas = Some(Rc::new(extract.project(&self.layout.projection)));
+            // Only standing water hides the current. Keep mapped river banks
+            // and sinks (Aiguallut) separate, and gameplay on the full extract.
+            extract.roads.clear();
+            extract
+                .polygons
+                .retain(|p| p.kind == pyren3d_terrain::AreaKind::Water);
+            let mut channels = pyren3d_terrain::OsmAreasExtract::default();
+            (channels.polygons, extract.polygons) =
+                extract.polygons.into_iter().partition(|p| p.flowing);
+            self.trail_state.channels = channels.project(&self.layout.projection);
+            self.trail_state.lakes = extract.project(&self.layout.projection);
+        }
+    }
+
     /// Once per frame, after the track markers (same view).
     pub(super) fn trails_frame(&mut self, view_proj: Mat4) {
         self.trail_state.view_proj = view_proj;
@@ -86,15 +110,6 @@ impl App {
                 Err(_) => self.trail_state.failed = true,
             }
             self.trail_state.ui_dirty = true;
-        }
-        if let Some(Ok(mut extract)) = trails::take_areas() {
-            self.trail_state.areas = Some(Rc::new(extract.project(&self.layout.projection)));
-            // Keep gameplay on the complete extract. Only the renderer needs a
-            // second mask for water=river and water=sink (e.g. Aiguallut).
-            extract.polygons.retain(|p| p.flowing);
-            extract.roads.clear();
-            self.trail_state.channels = extract.project(&self.layout.projection);
-            self.waterways.invalidate();
         }
         for action in trails::take_actions() {
             self.apply_trail_action(action);

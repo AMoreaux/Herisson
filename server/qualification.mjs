@@ -59,6 +59,21 @@ export function qualifications({
     grants.delete(key);
   }
   return {
+    // Only check the saved link. Never import activities here.
+    async connected(authorization) {
+      let unavailable = false;
+      for (const provider of ["strava", "coros"]) {
+        try {
+          const { link } = await call(provider, authorization, { action: "status" });
+          if (typeof link === "string" && link.length > 0) return true;
+          if (link !== null) unavailable = true;
+        } catch {
+          unavailable = true;
+        }
+      }
+      if (unavailable) throw new Error("Sport connection unavailable");
+      return false;
+    },
     async check(uid, authorization, provider) {
       if (!["strava", "coros"].includes(provider)) throw new RaceError("Choisis un service sportif.");
       const { link } = await call(provider, authorization, { action: "status" });

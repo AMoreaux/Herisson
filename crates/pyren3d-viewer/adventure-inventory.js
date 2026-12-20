@@ -7,7 +7,7 @@ export const slotNames = {
   hand: "En main",
   bag: "Dans le sac",
   strap: "Fixation",
-  reserve: "Réserve",
+  reserve: "Coffre",
   pocket: "Poche",
 };
 const departments = {
@@ -61,6 +61,56 @@ function variants(list) {
   return [...groups.values()];
 }
 
+// The guardian, GPS and purchase preview share one reading of the loadout.
+// Only the local inventory is known. A teammate can carry the common rope.
+export function routeKit(gate, seconds, daylightS, fallback, title = "Matériel conseillé") {
+  if (!gate) return "";
+  const gear = gate.gear;
+  const pack = gear || fallback;
+  if (!pack) return "";
+  const night = Number.isFinite(daylightS) && seconds > daylightS;
+  const rows = [];
+  function item(kind, label, slot, equip, ready) {
+    const owned = pack.items.filter(i => i.kind === kind);
+    const usable = owned.filter(i => i.compatible !== false);
+    const active = usable.find(i => i.qty && (!slot || i.slot === slot));
+    let status = ready;
+    if (active && kind === "lamp") {
+      if (active.chargePct === 0 || active.remainingRealS === 0) status = "Batterie à changer";
+      else if (pack.light < (gate.light || 1)) status = "Puissance à régler";
+      else if (active.remainingRealS < seconds) status = "Autonomie insuffisante";
+    } else if (!active) {
+      if (kind === "rope") status = "À vérifier avec la cordée";
+      else if (usable.some(i => i.qty)) status = equip;
+      else if (usable.some(i => i.reserve)) status = "À reprendre dans le coffre";
+      else status = owned.length ? "Modèle incompatible" : "À chercher en boutique";
+    }
+    rows.push(row(label, status, status === ready ? "av-enough" : "av-short"));
+  }
+  if (gate.crampons || gear?.crampons) item("crampons", "Crampons", "worn", "À chausser", "Chaussés");
+  if (gate.axe || gear?.axe) item("axe", "Piolet", "hand", "À prendre en main", "En main");
+  if (gate.light || night) {
+    const mode = gate.light === 2 ? " standard" : gate.light ? " éco" : "";
+    item("lamp", "Frontale" + mode, "worn", "À mettre sur la tête", "Allumée");
+  }
+  if (gate.minimum > 1) {
+    item("harness", "Baudrier", "worn", "À enfiler", "Enfilé");
+    item("rope", "Corde commune", null, null, "Emportée");
+  }
+  if (!rows.length) return "";
+  const context = [];
+  if (gear?.optional) context.push("Crampons facultatifs sur ce trajet · " + gear.surface + ".");
+  else if (gear?.crampons) {
+    const terrain = [gear.glacier && "au glacier", gear.axe && "aux pentes raides"].filter(Boolean).join(" et ");
+    const tools = gear.axe ? "Crampons et piolet" : "Crampons";
+    context.push(tools + " requis" + (terrain ? " · modèles adaptés " + terrain : "") + ".");
+  }
+  if (gear?.risk && (!gate.firstBlock || gear.risk.atM < gate.firstBlock.atM))
+    context.push("Blocage possible vers " + metres(gear.risk.atM) + " sur " + gear.risk.surface + ".");
+  if (night && !gate.light) context.push("Trajet prévu en partie de nuit.");
+  return "<h4>" + esc(title) + "</h4>" + (context.length ? note(context.join(" ")) : "") + rows.join("");
+}
+
 export function supplies(plan, title = "Provisions pour l’aller") {
   if (!plan) return "";
   const { waterMl, needMl, carbsG, needG, deficitMl, mixMl } = plan;
@@ -68,8 +118,7 @@ export function supplies(plan, title = "Provisions pour l’aller") {
     if (!need) return row(name + " · " + num(have) + unit + " emportés", "Besoin déjà couvert");
     const missing = Math.max(0, need - have);
     const status = missing ? "Manque " + num(missing) + unit : conditional ? "Vérifie la dilution" : "Suffisant";
-    return `<div class="av-line"><span>${name} · ${num(have)} / ${num(need)}${unit}</span>
-      <b class="${missing || conditional ? "av-short" : "av-enough"}">${status}</b></div>`;
+    return row(name + " · " + num(have) + " / " + num(need) + unit, status, missing || conditional ? "av-short" : "av-enough");
   };
   return "<h4>" + title + "</h4>" + note("Emporté / estimation à effort constant, sans ravitaillement en route.") +
     line("Eau", waterMl, needMl, " ml") + line("Glucides", carbsG, needG, " g", mixMl > waterMl && needG > 0) +
@@ -103,13 +152,15 @@ export function comparison({ before, after, wait, route }, balance) {
   if (balance != null) rows.push(row("Solde après achat", balance < 0 ? "Il manque " + drops(-balance) : drops(balance)));
   if (wait) rows.push(row("Manipulation", num(wait) + " s de jeu"));
   if (route) {
-    const status = (gate) => gate.firstBlock?.reason || gate.reason || "Aucun blocage détecté";
+    const status = (gate) => gate.firstBlock?.reason || gate.reason ||
+      (gate.gear?.risk ? "Blocage possible sur " + gate.gear.risk.surface : "Aucun blocage détecté");
     const old = status(route.current), next = status(route.planned);
     rows.push(
       "<h4>" + metres(route.metres) + " · D+ " + metres(route.up) + "</h4>",
       row("En mouvement", clock(Math.round(route.before)) + " → " + clock(Math.round(route.after))),
       row("Accès", old === next ? next : old + " → " + next),
       note("Estimation à effort constant, hors pauses. Le jeu vérifie chaque passage sur place."),
+      route.metres > 0 ? routeKit(route.planned, route.after, route.daylightS, null, "Matériel après achat") : "",
       supplies(route.supplies, "Provisions après achat"),
     );
   }
@@ -164,7 +215,7 @@ function bivouac(s) {
   if (!shelters.length)
     return s.pack.items.some(i => i.kind === "camp") ? title + note("Emporte une tente ou un tarp pour installer ton bivouac.") : "";
   const packed = shelters.filter(i => i.qty && i.slot === "bag");
-  if (!packed.length) return title + note("Ton abri est en réserve. Reprends-le au refuge pour pouvoir l’installer.");
+  if (!packed.length) return title + note("Ton abri est dans le coffre. Reprends-le au refuge pour pouvoir l’installer.");
   if (s.here) return title + note("Éloigne-toi du refuge pour installer ton bivouac.");
   if (s.waterOrGlacier) return title + note("Rejoins la terre ferme, hors glacier, pour installer ton bivouac.");
   return title +
@@ -228,7 +279,7 @@ function tile(group, selected, section) {
 
 const verbs = {
   worn: "Équiper", hand: "Prendre en main", bag: "Ranger dans le sac",
-  strap: "Fixer au sac", pocket: "Mettre en poche", reserve: "Déposer en réserve",
+  strap: "Fixer au sac", pocket: "Mettre en poche", reserve: "Déposer dans le coffre",
 };
 
 function useItem(i, s, reserve) {
@@ -271,9 +322,9 @@ function describe(i, s, ui, group) {
   const reserve = ui.section === "reserve";
   const stock = s.pack.items?.find(a => a.id === i.id);
   const owned = [stock?.qty && (stock.qty > 1 ? stock.qty + " · " : "") + slotNames[stock.slot],
-    stock?.reserve && stock.reserve + " en réserve"].filter(Boolean).join(" / ");
+    stock?.reserve && stock.reserve + " dans le coffre"].filter(Boolean).join(" / ");
   const manage = shop && stock && !s.store && !s.pack.busyS
-    ? button("manage", stock.qty ? "Voir dans l’inventaire" : "Voir en réserve", i.id,
+    ? button("manage", stock.qty ? "Voir dans l’équipement" : "Voir dans le coffre", i.id,
       'data-stock="' + (stock.qty ? "pack" : "reserve") + '"') : "";
   const canTry = !["meal", "camp"].includes(i.kind) && !i.consumable && i.slots?.some(slot => ["worn", "hand", "strap", "pocket"].includes(slot));
   const visual =
@@ -292,7 +343,7 @@ function describe(i, s, ui, group) {
       <h3>${esc(fullName(i))}</h3>${choices}
       ${owned ? `<strong class="av-stock">${esc(owned)}</strong>` : ""}
       ${!shop && i.kind === "bottle" ? row("Contenu", num(i.waterMl) + " ml") : ""}${lamp}
-      ${!shop && i.unit ? row(reserve ? "Restant en réserve" : "Restant dans le sac",
+      ${!shop && i.unit ? row(reserve ? "Restant dans le coffre" : "Restant dans le sac",
         num(reserve ? i.unitsReserve : i.unitsLeft) + " " + i.unit) : ""}
       ${!shop ? useItem(i, s, reserve) : ""}
       ${note(fact({ ...i, defaultSlot: null }))}
@@ -304,30 +355,64 @@ function describe(i, s, ui, group) {
   </section>`;
 }
 
-function kitItems(plan, pack) {
-  return Object.entries(plan.items || {}).map(([id, [slot, qty]]) => {
-    const item = pack.items.find(i => i.id === id);
+function kitPanel(s, kit) {
+  const { items, plans = [] } = s.pack;
+  const guarded = s.here?.guarded;
+  const current = items.filter(i => i.qty);
+  const plan = plans.find(p => p.name === kit.name);
+  const replacing = guarded && kit.updating && plan;
+  const preview = !plan || replacing;
+  const same = plan && Object.keys(plan.items).length === current.length &&
+    current.every(i => plan.items[i.id]?.[0] === i.slot && plan.items[i.id][1] === i.qty);
+  const layout = preview ? current.map(i => [i.id, [i.slot, i.qty]]) : Object.entries(plan.items);
+  const rows = layout.map(([id, [slot, qty]]) => {
+    const item = items.find(i => i.id === id);
     if (!item) return "";
-    return `<span>${art(item)}${qty > 1 ? qty + " × " : ""}${esc(item.name)} · ${slotNames[slot]}</span>`;
+    return `<div>${art(item)}<span>${qty > 1 ? qty + " × " : ""}${esc(item.name)}</span><small>${slotNames[slot]}</small></div>`;
   }).join("");
+  const picker = plans.length && !replacing ? `<div class="av-kit-picker">
+    <select aria-label="Kit" data-kit-picker>
+      ${!plan ? '<option value="">Nouveau kit</option>' : ""}
+      ${plans.map(p => `<option ${plan === p ? "selected" : ""} value="${esc(p.name)}">${esc(p.name)}</option>`).join("")}
+    </select>
+    ${guarded && plan ? button("kit-new", "Nouveau") : ""}</div>` : "";
+
+  let heading = "", buttons = "";
+  if (!guarded) {
+    heading = note("Rejoins un refuge gardé pour modifier ou équiper tes kits.");
+  } else if (replacing) {
+    heading = `<h3>Mettre à jour « ${esc(plan.name)} » ?</h3>` + note("Ce kit prendra le contenu de ton équipement actuel.");
+    buttons = button("kit-cancel", "Annuler") + main("save", "Mettre à jour");
+  } else if (!plan) {
+    heading = `<input id="av-config" maxlength="40" placeholder="Nom du kit" aria-label="Nom du kit" autocomplete="off">` +
+      note("Enregistre les objets que tu portes et leur emplacement.");
+    buttons = (plans.length ? button("kit-cancel", "Annuler") : "") + main("save", "Créer le kit");
+  } else if (!same) {
+    buttons = button("kit-update", "Mettre à jour") +
+      (plan.error ? "" : button("load", "Équiper", "", `class="av-primary" data-name="${esc(plan.name)}"`));
+  }
+  const missing = !preview && plan.missing.map(i => note("Il manque " + i.qty + " × " + i.name)).join("");
+  const summary = preview ? "" : missing || (plan.error ? note(plan.error)
+    : row(same ? "Équipé" : "Charge prévue", num(plan.massG) + " g · " + litres(plan.usedMl) + " / " + litres(plan.capacityMl)));
+  return `<section class="av-detail av-kits" aria-label="Mes kits">
+    <div class="av-info" tabindex="-1">
+      <div class="av-kit-heading"><h3>Mes kits</h3>${button("kit-close", "Retour")}</div>
+      ${picker}${heading}${summary}
+      <div class="av-kit">${rows || (!missing ? note("Aucun objet emporté.") : "")}</div>
+    </div>
+    ${buttons ? `<div class="av-kit-actions">${buttons}</div>` : ""}
+  </section>`;
 }
 
-function plans(pack) {
-  return `<div class="av-plans"><h3>Mes kits</h3>
-    <div class="av-actions"><input id="av-config" maxlength="24" placeholder="Nom du kit" aria-label="Configuration">
-    ${button("save", "Enregistrer")}</div>` +
-    (pack.plans || []).map(plan =>
-      `<article><h3>${esc(plan.name)}</h3><div class="av-kit">${kitItems(plan, pack)}</div>
-        ${plan.error ? "" : row("Charge prévue",
-          num(plan.massG) + " g · " + litres(plan.usedMl) + " / " + litres(plan.capacityMl))}
-        ${plan.missing.map(item => note(item.qty + " × " + item.name + " à compléter")).join("")}
-        ${plan.error ? note(plan.error) : button("load", "Équiper", "", `data-name="${esc(plan.name)}"`)}</article>`,
-    ).join("") + "</div>";
-}
-
-function fieldTools(s) {
+function fieldTools(s, kitsOpen) {
   const cold = s.status?.cold;
   const tools = [];
+  if (s.here?.guarded || s.pack.plans?.length)
+    tools.push(`<button data-av="kits" aria-pressed="${kitsOpen}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+        stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+        <path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/>
+      </svg>Mes kits</button>`);
   let warning = "";
   if (s.here?.guarded && s.pack.items.some(i => i.kind === "bottle" && i.qty && (i.waterMl || 0) < i.capacityMl)) tools.push(button("fill", "Remplir d’eau"));
   else if (!s.here?.guarded && s.water) {
@@ -383,8 +468,8 @@ function empty(s, ui) {
     return `<div class="av-empty"><h3>Aucun résultat</h3>${button("clear", "Effacer les filtres")}</div>`;
   const reserve = ui.section === "reserve";
   return `<div class="av-empty"><svg viewBox="0 0 300 136" aria-hidden="true"><use href="assets/race-pack.svg#empty"/></svg>
-    <h3>${reserve ? "Réserve vide" : "Aucun objet emporté"}</h3>
-    ${reserve ? note("Dépose ici des objets depuis ton inventaire.") : s.here?.guarded
+    <h3>${reserve ? "Coffre vide" : "Aucun objet emporté"}</h3>
+    ${reserve ? note("Dépose ici des objets depuis ton équipement.") : s.here?.guarded
       ? main("shop", "Ouvrir la boutique") : note("Rejoins un refuge gardé pour t’équiper.")}</div>`;
 }
 
@@ -392,15 +477,16 @@ export function inventory(s, view, ui = {}) {
   const shop = view === "shop";
   const hut = s.store || s.here;
   if (shop && !hut?.guarded) return note("Rejoins un refuge gardé pour ouvrir sa boutique.");
-  const section = shop ? "shop" : ui.section === "plans" && !s.here?.guarded ? "pack" : ui.section || "pack";
-  const tabs = { pack: "Inventaire", reserve: "Réserve" };
-  if (s.here?.guarded) tabs.plans = "Kits";
-  if (hut?.guarded) tabs.shop = "Boutique";
-  const nav = s.store ? "" : `<nav aria-label="Matériel">${Object.entries(tabs).map(([key, title]) =>
-    button("section", title, key, `aria-pressed="${key === section}"`)).join("")}</nav>`;
+  const section = shop ? "shop" : ui.section === "reserve" ? "reserve" : "pack";
+  const tabs = { pack: "Équipement", reserve: "Coffre", shop: "Boutique" };
+  const nav = s.store ? "" : `<nav aria-label="Matériel">${Object.entries(tabs).map(([key, title]) => {
+    const locked = key === "shop" && !s.here?.guarded;
+    const hint = locked ? ' disabled title="Disponible en refuge gardé" aria-label="Boutique · Refuge gardé uniquement"' : "";
+    return button("section", title, key, `aria-pressed="${key === section}"${hint}`);
+  }).join("")}</nav>`;
   const wait = s.pack.busyS && !s.status?.camp?.cooking ? `<span data-gear-time>En cours · ${clock(Math.ceil(s.pack.busyS / 3.25))}</span>` : "";
   const top = nav + wait + loadout(s.pack);
-  if (section === "plans") return top + `<div class="av-workbench">${plans(s.pack)}${character(s)}</div>`;
+  const kitsOpen = section === "pack" && !!ui.kit && !!(s.here?.guarded || s.pack.plans?.length);
   const list = groups(s, { ...ui, section });
   const selected = ui.selected && list.find(group => group.some(i => i.id === ui.selected));
   const group = selected || (shop && !ui.selected ? list[0] : null);
@@ -409,15 +495,15 @@ export function inventory(s, view, ui = {}) {
   const heading = shop ? `<div class="av-shop-name">${esc(hut.name)}${s.store ? " · Achat sur place uniquement" : ""}</div>` : "";
   const readOnly = section === "reserve" && !s.here?.guarded && list.length > 0;
   const showFilters = shop || ui.query || ui.category || list.length > 6;
-  const doll = section === "pack" && !item;
-  return top + `<div class="av-workbench" ${doll ? "data-outfit" : ""} ${selected ? "data-selected" : ""}>
+  const doll = section === "pack" && !item && !kitsOpen;
+  return top + `<div class="av-workbench" ${doll ? "data-outfit" : ""} ${selected || kitsOpen ? "data-selected" : ""}>
     <div class="av-browse">${heading}${showFilters ? filters({ ...ui, section }) : ""}
       <div class="av-list" tabindex="0" aria-label="${tabs[section]}">
       ${readOnly ? note("Récupère ces objets dans un refuge gardé.") : ""}
-      ${section === "pack" ? fieldTools(s) : ""}
+      ${section === "pack" ? fieldTools(s, kitsOpen) : ""}
       ${tiles ? `<div class="av-grid">${tiles}</div>` : empty(s, ui)}
       </div>
     </div>
-    ${item ? describe(item, s, { ...ui, section }, group) : character(s)}
+    ${kitsOpen ? kitPanel(s, ui.kit) : item ? describe(item, s, { ...ui, section }, group) : character(s)}
     </div>`;
 }

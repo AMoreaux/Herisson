@@ -1,46 +1,40 @@
-/* The same preset controls terrain detail and vegetation. */
 #graphics-quality {
   display: grid;
-  gap: 6px;
-  border: 0;
-  padding: 0;
-  margin: 18px 0 0;
+  gap: 5px;
   min-width: 0;
-  color-scheme: dark;
-}
-#graphics-quality legend {
-  margin-bottom: 8px;
+  margin: 18px 0 0;
   padding: 0;
-  font: 600 12px/16px Inter, system-ui, sans-serif;
+  color: #fff;
+  border: 0;
+  color-scheme: dark;
+  font: 500 12px/1.45 Inter, system-ui, sans-serif;
 }
-#graphics-quality label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px;
-  border: 1px solid #ffffff20;
-  background: #ffffff06;
-  border-radius: 10px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
+#graphics-quality legend { padding: 0; font-weight: 600; }
+#graphics-quality .quality-row { display: flex; justify-content: space-between; align-items: center; }
+#quality-name { color: #ffb386; font-size: 15px; font-weight: 650; }
+#graphics-quality label { display: flex; align-items: center; gap: 6px; min-height: 34px; cursor: pointer; }
+#graphics-quality input { flex: none; margin: 0; accent-color: #ff914c; cursor: pointer; }
+#graphics-quality #quality-level { width: 100%; height: 24px; }
+#graphics-quality [aria-hidden], #quality-hint { color: #c3ced7; }
+#quality-hint { min-height: 2.9em; margin-top: 5px; }
+
+#parenthese [data-quality] { padding: 10px 12px; }
+#parenthese [data-quality] svg { display: block; }
+#parenthese [data-quality][aria-expanded="true"] { color: #ffbc87; }
+#ph-quality {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(260px, 90vw);
+  box-sizing: border-box;
+  padding: 14px 18px;
+  background: #101b25f5;
+  border: 1px solid #ffffff30;
+  border-radius: 16px;
+  box-shadow: 0 8px 32px #0003;
 }
-#graphics-quality label:hover { background: #ffffff0f; }
-#graphics-quality label:has(:checked) {
-  border-color: #ff914c;
-  background: #ff914c14;
-}
-#graphics-quality input {
-  flex: none;
-  margin: 0;
-  accent-color: #ff914c;
-  cursor: pointer;
-}
-#graphics-quality small {
-  display: block;
-  margin-top: 3px;
-  font-size: 11px;
-  font-weight: 400;
-  line-height: 1.4;
-  color: #c3ced7;
+#parenthese #graphics-quality { margin: 0; }
+#parenthese #graphics-quality input { flex: none; min-width: 16px; }
+@media (max-width: 390px) {
+  #parenthese .ph-tools button { font-size: 12px; padding-inline: 9px; }
 }

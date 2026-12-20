@@ -24,6 +24,7 @@ test("a single-use code grants only its own bib and can be revoked while a frame
   const server = createServer(
     api({
       store,
+      gate: { connected: async () => true },
       identify: async (header) => {
         if (!["Bearer a", "Bearer b"].includes(header)) throw new LoginRequired();
         return { uid: header.slice(7), name: header === "Bearer a" ? "Ana" : "Tao" };

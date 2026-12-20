@@ -68,3 +68,15 @@ test("registration looks up the current reserved name even after a cached read",
   name = "Lynx 1002";
   assert.deepEqual(await verify(header, true), { uid: user.id, name });
 });
+
+test("confirmed email accounts can race without sports services", async () => {
+  const account = {
+    id: "player", email: "player@example.org", email_confirmed_at: "2026-12-01",
+    identities: [{ provider: "email", id: "identity", user_id: "player" }],
+  };
+  const check = changes => verifier(async () => Response.json({ ...account, ...changes }), () => 0)(header);
+  assert.equal((await check({})).uid, account.id);
+  for (const changes of [{ email_confirmed_at: null }, { is_anonymous: true }, { identities: [] },
+    { identities: [{ provider: "email", id: "identity", user_id: "other" }] }])
+    await assert.rejects(check(changes), LoginRequired);
+});

@@ -1159,6 +1159,7 @@ impl App {
         }
         self.gpu.time_s = ((time_ms / 1000.0) % 3600.0) as f32;
         self.resize_if_needed();
+        self.receive_areas();
         if self.presented && self.broadcast_frame(dt, frame_ms) {
             // A solo replay borrows the broadcast camera. Keep the report
             // responsive without advancing the simulation behind it.
@@ -1393,10 +1394,10 @@ impl App {
         // The illustrated ground shader already paints the runner's shadow.
         self.gpu.runner.shadow_on &= !illustrated || path.is_none();
         if self.seat.is_some()
-            || self
-                .dawn
-                .as_ref()
-                .is_some_and(|d| d.time >= crate::parenthese::ARRIVAL + 8.)
+            || self.dawn.as_ref().is_some_and(|d| {
+                d.story != crate::parenthese::Story::Crossing
+                    && d.time >= crate::parenthese::ARRIVAL + 8.
+            })
         {
             self.gpu.runner.visible = false;
             self.gpu.runner.shadow_on = false;

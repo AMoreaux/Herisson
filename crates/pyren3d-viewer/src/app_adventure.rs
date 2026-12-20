@@ -93,7 +93,7 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) book: Book,
     pub(in crate::app) avatar: Avatar,
     atlas: Atlas,
-    pub(super) approach: Option<FirstApproach>,
+    pub(in crate::app) approach: Option<FirstApproach>,
     pub(in crate::app) sight: Option<&'static str>,
     pub(in crate::app) people: presence::People,
     pub(in crate::app) party: aventure::Party,

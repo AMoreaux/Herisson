@@ -111,23 +111,23 @@ cargo run -p pyren3d-dem --release -- detail --mdt05 west.tif --mdt05 east.tif
 
 ### « Qualité graphique »
 
-**Préférences** controls terrain and vegetation together. **Automatique** adapts to the device and frame time. **Économie** uses the lowest detail and sparse vegetation. **Haute** uses maximum detail and full vegetation density.
-
-The renderer uses four internal steps to choose when a tile splits and how dense its mesh is.
+**Préférences** and the settings button in **Parenthèses** share one slider for terrain and vegetation. Moving the slider switches from **Automatique** to manual selection. Re-enable the checkbox to let the device choose again.
 
 | Step | Deepest level | Base split distance | Fine split distance | Mesh |
 | --- | --- | --- | --- | --- |
 | Économe | 4 (GLO-30) | 2.8 × tile | none | every other post |
-| Équilibré | 4 (GLO-30) | 4 × tile (as before) | none | every post |
+| Équilibré | 4 (GLO-30) | 4 × tile | none | every post |
 | Détaillé | 5 (9.8 m) | 4 × tile | 2 × tile | every post |
-| Maximal | 6 (4.9 m) | 4 × tile | 2.5 × tile | every post |
+| Haute | 6 (4.9 m) | 4 × tile | 2.5 × tile | every post |
+| Ultra | 6 (4.9 m) | 5.5 × tile | 3.2 × tile | every post |
 
-- The viewer stores the preset under `pyren3d.graphicsQuality`. Old `pyren3d.reliefDetail` values 0 and 3 select Économie and Haute. Intermediate values and new visits use Automatique.
-- Automatique starts at Économe for software rendering, Équilibré for integrated or unknown GPUs and Détaillé for discrete GPUs. When frames average over 45 ms for 3 s, it drops one step. The two fixed presets keep their terrain detail.
-- On high-density screens, Économe caps the 3D canvas at 1.5 device pixels per CSS pixel. Automatique uses native resolution at levels 2 and 3 and caps the ratio at 1.5 at level 1 and 1 at level 0. HTML controls and labels always use the screen resolution.
-- Levels 5 and 6 are fetched tile by tile only near the camera (at most 10 requests at a time), kept up to 420 tiles, and dropped when the quality drops below them. A fine tile is drawn only when its four siblings are loaded, and a missing or failed tile leaves its GLO-30 parent in place, so reducing detail or a slow network never opens a hole. A tileset without a `detail` block uses the Équilibré terrain resolution for both upper steps.
+- Ultra keeps the existing fine elevation samples visible farther away. In Illustré it adds shaded rock faces anchored in world coordinates. These are visual details only. Trails and feet still use the same height data.
+- The viewer stores the preset under `pyren3d.graphicsQuality`. Old `pyren3d.reliefDetail` values 0 and 3 select Économe and Haute. Intermediate legacy values and new visits use Automatique.
+- Automatique starts at Économe for software rendering, Équilibré for integrated or unknown GPUs and Détaillé for discrete GPUs. When frames average over 45 ms for 3 s, it drops one step. Mobile also lowers manual detail after 3 s below 25 fps. The slider follows the active level.
+- On high-density screens, Économe caps the 3D canvas at 1.5 device pixels per CSS pixel. Automatique uses native resolution at level 2 and caps the ratio at 1.5 at level 1 and 1 at level 0. HTML controls and labels always use the screen resolution.
+- Levels 5 and 6 are fetched near the camera or ahead of [a story](docs/decouverte.md#parenthèses) with at most 10 concurrent requests and a cache of 420 fine tiles. A fine tile is drawn only when all four siblings are loaded. Missing data leaves the GLO-30 parent in place. Without a `detail` block all steps stop at the base dataset.
 
-Dev hooks, for screenshots: `window.pyren3dSetReliefDetail(level)` (0 to 3, session only), `window.pyren3dReliefDetail()` (the current step) and `window.pyren3dReliefInfo()` (JSON: step, deepest level, mesh stride, fine tiles loaded / drawn / wanted / pending / failed, renderer string, GPU class). In a software-rendered browser the default is Économe: call `pyren3dSetReliefDetail(3)` to see level 6.
+Dev hooks for screenshots include `window.pyren3dSetReliefDetail(level)` (0 to 4, session only), `window.pyren3dReliefDetail()` (the current step) and `window.pyren3dReliefInfo()` (JSON with the step, deepest level, mesh stride, fine tiles loaded / drawn / wanted / pending / failed, renderer string and GPU class).
 
 ### Re-draping trails and tracks on fine tiles (US-23)
 
@@ -165,7 +165,7 @@ Procedural trees (pin à crochets, sapin, hêtre, pin sylvestre, snags), blocks,
 
 ## Mode Trail (US-22)
 
-Choose **Trail** with **2**. In Découverte, click the terrain to run to a destination. Drag to orbit around the runner and scroll to zoom. **C** cycles through Orbitale, Poursuite, Libre and Immersive. **M** switches between Carte and Trail without interrupting the run. On the map, click to change the destination, pan to explore or press the crosshair to resume following. **Space** pauses or resumes GPS navigation and **Escape** cancels it. See [the Trail mechanics](docs/trail.md).
+Choose **Trail** with **2**. In Contemplatif, click the terrain to run to a destination. Desktop starts in Poursuite. **C** cycles through Poursuite, Libre, Immersive and Orbitale. In Orbitale, drag to orbit around the runner and scroll to zoom. **M** switches between Carte and Trail without interrupting the run. On the map, click to change the destination, pan to explore or press the crosshair to resume following. **Space** pauses or resumes GPS navigation and **Escape** cancels it. See [the Trail mechanics](docs/trail.md).
 
 - **Rejeu** replays a visible track at its recorded pace (Space, J / K for 0.5× to 64×, ← / → by 1 %, Home), or at Tobler × 2 when it has no timestamps (« Allure estimée »); stops over 60 s are played in 2 s from 2×; the sun follows the track's time within daylight. « Rejouer » ▶ on the track rows and card opens it.
 - **Découverte**: ZQSD / WASD to move and strafe, ↑ / ↓ to move forward or back, ← / → to turn, Shift to run. Pace follows Tobler × 2 (2.8 m/s on the flat, Shift × 1.5 up to 5 m/s, × 0.7 on glaciers). Swim across mapped lakes. Explore without a pack, including on steep slopes and ice. Only the map boundary and missing terrain data limit movement. **I** toggles guidance within 0.9 m of an OSM trail. Hold forward through bends and tap left or right at forks. Drag with the left button to steer off the trail or with the right to look around while moving. Au sol is unchanged.
@@ -298,7 +298,7 @@ Snow in the shader is decorative and on by default. It is not a glacier map.
 
 ## Rivières et cascades
 
-En **Illustré** et en **Photo**, le courant suit les tracés OpenStreetMap. Pour un aperçu, ouvrir le visualiseur avec le fragment `#cam=0.666795,42.66682,2045,172,-32` au Salto d’Aiguallut. **Maj + M** change le style. Le son démarre après un clic ou une touche. Régler **Son des cours d’eau** dans les préférences, indépendamment de la faune.
+En **Illustré** et en **Photo**, le courant suit les tracés OpenStreetMap. Les rivières et leur écume s’interrompent aux berges des lacs, de près comme à distance. Pour un aperçu, ouvrir le visualiseur avec le fragment `#cam=0.666795,42.66682,2045,172,-32` au Salto d’Aiguallut. **Maj + M** change le style. Le son démarre après un clic ou une touche. Régler **Son des cours d’eau** dans les préférences, indépendamment de la faune.
 
 Les largeurs manquantes sont estimées par type de cours d’eau. Les chutes suivent la pente du relief disponible à proximité de chaque repère. Le débit est illustratif, y compris pour les torrents intermittents. Les tracés ajoutés ne déclenchent ni nage ni pénalité de traversée.
 
@@ -329,7 +329,7 @@ Pour tester localement, ouvrir `?mp=local&mp_as=Camille` et `?mp=local&mp_as=Ale
 
 ## Navigation dans le monde ouvert
 
-En Découverte, la caméra suit le coureur en vue orbitale sur ordinateur et en vue Carte sur mobile. Le sélecteur **Carte / Trail** reste en haut à droite dans les deux vues. Les touches physiques **1** et **2** choisissent respectivement **Carte** et **Trail**, y compris sur un clavier AZERTY. **G** ou **R** bascule entre les deux.
+En mode Contemplatif, la vue de départ est **Poursuite** sur ordinateur et **Carte** sur mobile. En vue **Orbitale**, les flèches gauche et droite font pivoter le personnage sur place sans tourner la caméra. Le sélecteur **Carte / Trail** reste en haut à droite dans les deux vues. Les touches physiques **1** et **2** choisissent respectivement **Carte** et **Trail**, y compris sur un clavier AZERTY. **G** ou **R** bascule entre les deux.
 
 - Depuis l’accueil, choisissez **Explorer la vallée** pour diriger le coureur librement. Recherchez un sommet ou un refuge avec /, Ctrl + K ou ⌘ K.
 - **Préparer une course** lance la configuration d’un itinéraire. Le coureur suit automatiquement le tracé en solo et en compétition. Revenez à l’accueil pour changer de type de sortie. Les estimations de référence compensent la dérive cardiaque. La VO₂max du profil reste prise en compte.
@@ -355,7 +355,7 @@ Les calculs de navigation sont dans `pyren3d-terrain/src/map_camera.rs`. Les fic
 
 ## Account and sync
 
-Choose **Strava** or **COROS** to sign in or register. To use both with the same game account, sign in with the first service and link the other in **Athlète → Connexion au jeu**. A recent COROS login can be used for a one-off import on request. Persistent imports require separate permission. Follow the [Supabase setup](docs/supabase-auth.md) before deploying.
+Register by email and password, confirm the address, then sign in. **Strava** and **COROS** are optional alternatives. To use both with the same game account, sign in with the first service and link the other in **Athlète → Connexion au jeu**. A recent COROS login can be used for a one-off import on request. Persistent imports require separate permission. Follow the [Supabase setup](docs/supabase-auth.md) before deploying.
 
 The app verifies the session before loading the home screen or 3D viewer. Sign-out returns to the sign-in screen. Saved tracks use account-specific IndexedDB storage and sync with `public.tracks` under owner-only policies. Existing unscoped browser data stays separate.
 

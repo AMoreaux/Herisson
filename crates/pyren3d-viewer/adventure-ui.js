@@ -22,7 +22,8 @@ export const button = (key, label, id = "", extra = "") =>
 export const main = (key, label, id) => button(key, label, id, 'class="av-primary"');
 export const actions = (...a) => '<div class="av-actions">' + a.join("") + "</div>";
 export const head = (k, v) => "<div><small>" + esc(k) + "</small><b>" + esc(v) + "</b></div>";
-export const row = (k, v) => '<div class="av-line"><span>' + esc(k) + "</span><b>" + esc(v) + "</b></div>";
+export const row = (k, v, tone = "") =>
+  '<div class="av-line"><span>' + esc(k) + "</span><b" + (tone ? ' class="' + esc(tone) + '"' : "") + ">" + esc(v) + "</b></div>";
 export const note = (t) => '<p class="av-note">' + esc(t) + "</p>";
 
 export const drop =

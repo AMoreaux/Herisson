@@ -108,11 +108,11 @@ test("the guardian distinguishes equipment in storage, missing items and carried
   ];
   s.pack.waterMl = 330;
   const html = consult(s, { peak: route(90, { crampons: true, axe: true, minimum: 2 }) });
-  assert.match(html, /Crampons<\/span><b>À reprendre en réserve/);
-  assert.match(html, /Piolet<\/span><b>À chercher en boutique/);
-  assert.match(html, /Baudrier<\/span><b>À enfiler/);
+  assert.match(html, /Crampons<\/span><b class="av-short">À reprendre dans le coffre/);
+  assert.match(html, /Piolet<\/span><b class="av-short">À chercher en boutique/);
+  assert.match(html, /Baudrier<\/span><b class="av-short">À enfiler/);
   assert.match(html, /Tu emportes 330 ml/);
-  assert.doesNotMatch(html, /data-av="gps"|flasque est dans la réserve/);
+  assert.doesNotMatch(html, /data-av="gps"|flasque est dans le coffre/);
 });
 
 test("the locally calculated route outranks straight-line distance and is recomputed at consultation", () => {
@@ -142,4 +142,19 @@ test("advice does not run pathfinding outside a guarded hut, and the board keeps
   s.here.guarded = true;
   s.journey.animals = [];
   assert.match(renderBook("board", s, "", fail), /data-preview="lake"/);
+});
+
+test("le gardien propose la descente de repli si un autre trajet risque de bloquer sur le verglas", () => {
+  const s = fresh();
+  s.offers = [lake, hut];
+  s.journey.pin = lake.id;
+  const gear = { items: [], crampons: true, surface: "verglas" };
+  const html = consult(s, {
+    lake: route(45, { gear: { ...gear, risk: { atM: 44, surface: "verglas" } } }),
+    hut: route(120, { gear: { ...gear, optional: true } }),
+  });
+  assert.match(html, /Blocage possible vers 44 m sur verglas/);
+  assert.match(html, /Crampons facultatifs/);
+  assert.match(html, /data-av="gps" data-id="hut"/);
+  assert.doesNotMatch(html, /data-av="gps" data-id="lake"/);
 });

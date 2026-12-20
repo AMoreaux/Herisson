@@ -33,6 +33,38 @@ fn direction(rng: &mut CandidateRng) -> Vec3 {
     Vec3::new(az.sin() * flat, up, az.cos() * flat)
 }
 
+/// Short story only. A few longer streaks cross the field of view during
+/// the three upward camera movements. Their clock follows pause and seek.
+pub fn story(seconds: f64, heading: f32, pitch: f32) -> [[f32; 4]; 2] {
+    let beats = [
+        77., 84., 87., 96., 166., 173., 175., 182., 192., 241., 244., 250., 254.,
+    ];
+    let Some(i) = beats.iter().rposition(|&s| s <= seconds) else {
+        return EMPTY;
+    };
+    let t = (seconds - beats[i]) as f32;
+    if t >= 1. {
+        return EMPTY;
+    }
+    let yaw = heading.to_radians();
+    let elevation = (pitch + [-3., 7., -7., 3.][i % 4])
+        .clamp(15., 76.)
+        .to_radians();
+    let side = Vec3::new(yaw.cos(), 0., -yaw.sin());
+    let forward = Vec3::new(yaw.sin(), 0., yaw.cos());
+    let center = forward * elevation.cos() + Vec3::Y * elevation.sin();
+    let up = Vec3::Y * elevation.cos() - forward * elevation.sin();
+    let tangent = (side * if i % 2 == 0 { 1. } else { -1. } - up * 0.55).normalize();
+    let (s, c) = ((t - 0.5) * 0.63).sin_cos();
+    let light = 3.5 * (t * 7.).min(1.) * ((1. - t) * 3.).min(1.);
+    [
+        (center * c + tangent * s).extend(light).to_array(),
+        (tangent * c - center * s)
+            .extend((t * 0.6).min(0.19))
+            .to_array(),
+    ]
+}
+
 /// One candidate per three real seconds, with a randomized start. The
 /// scene clock controls the shower, never the speed of a streak. Sampling
 /// a slot directly avoids bursts after a suspended tab or a time jump.
@@ -84,6 +116,14 @@ mod tests {
 
     const PEAK: f64 = 1_786_586_400_000.; // 13 August 2026 02:00 UTC
 
+    #[test]
+    fn short_story_streak_crosses_the_sky_and_fades() {
+        assert_eq!(story(70., 180., 45.), EMPTY);
+        let [head, path] = story(84.5, 180., 45.).map(Vec4::from_array);
+        assert!(head.y > 0. && head.w > 1.);
+        assert!(head.truncate().dot(path.truncate()).abs() < 1e-5);
+        assert_eq!(story(85., 180., 45.), EMPTY);
+    }
     #[test]
     fn perseids_peak_in_august_but_sporadic_meteors_remain() {
         let sky = sky_rotation(PEAK, 42.694, 0.622);
