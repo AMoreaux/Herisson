@@ -900,6 +900,16 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
         grain = ridge_noise(world.xz*0.79 + world.y*0.35)*detail;
         ground *= 1.0 + grain*mix(0.14,0.31,rock)*(1.0-snow);
     }
+    // Alpine turf and broken rock catch grazing light. Keep the pattern
+    // fixed on the slope and fade it before the detail falls below a pixel.
+    if frame.swimmer.w < -1.5 && detail > 0. && pixel < 0.09 {
+        let micro = noise_d(world * vec3<f32>(3.6,4.2,2.8));
+        let tangent = micro.yzw - n*dot(n,micro.yzw);
+        let grazing = dot(tangent, sun)*direct + 0.28*dot(tangent,vec3<f32>(-0.38,1.,0.28));
+        let strength = (1.-smoothstep(0.025,0.09,pixel))*detail*(1.-0.8*snow);
+        let texture_light = micro.x*0.32 - grazing*mix(0.14,0.23,rock);
+        ground *= 1. + strength*clamp(texture_light,-0.36,0.36);
+    }
     ground = alpenglow(ground,world.y,sun.y,facing,visibility,snow);
     ground = ridge_haze(ridge_tone(ground)+moonlight(world,n,snow)+camp_light(world),dist);
 

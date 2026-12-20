@@ -38,6 +38,7 @@ pub(super) struct ReliefState {
     pub level: u8,
     pub quality: Quality,
     governor: FrameGovernor,
+    pub story: Option<(u8, crate::graphics::StoryFrames)>,
     detail: Option<DetailMeta>,
     base_max: u32,
     fine_min: u32,
@@ -73,6 +74,7 @@ impl ReliefState {
             level,
             quality,
             governor: FrameGovernor::new(),
+            story: None,
             detail: index.detail.clone(),
             base_max,
             fine_min,
@@ -130,10 +132,28 @@ impl App {
                 }
                 relief::Request::Detail(level) => level,
             };
+            self.relief.story = None;
             self.set_relief_level(level);
         }
         let mobile = self.mobile.is_some();
-        if (mobile || self.relief.quality == Quality::Auto)
+        let mut can_reduce_mesh = true;
+        if self.dawn.is_some() && !mobile && self.relief.quality == Quality::Auto {
+            if let Some((_, frames)) = &mut self.relief.story {
+                frames.observe(frame_ms);
+                can_reduce_mesh = frames.at_floor();
+            } else {
+                let previous = self.relief.level;
+                self.relief.story = Some((previous, Default::default()));
+                // Give the fine elevation data a chance on integrated GPUs.
+                // Keep software rendering and already reduced levels at Eco.
+                self.set_relief_level(if previous == 1 { 2 } else { previous });
+                can_reduce_mesh = false;
+            }
+        } else if let Some((previous, _)) = self.relief.story.take() {
+            self.set_relief_level(previous);
+        }
+        if can_reduce_mesh
+            && (mobile || self.relief.quality == Quality::Auto)
             && self.relief.level > 0
             && if mobile {
                 // Let resolution respond first. Normal 30 Hz jitter is not overload.

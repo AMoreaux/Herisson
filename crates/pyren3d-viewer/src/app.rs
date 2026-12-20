@@ -1520,6 +1520,10 @@ impl App {
         let native = web_sys::window().map_or(1., |w| w.device_pixel_ratio());
         let native = if self.mobile.is_some() {
             self.mobile_frames.ratio(native)
+        } else if let Some((_, frames)) = &self.relief.story {
+            let area =
+                f64::from(self.canvas.client_width()) * f64::from(self.canvas.client_height());
+            frames.ratio(native, area)
         } else {
             native
         };

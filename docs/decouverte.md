@@ -6,6 +6,10 @@
 
 Le bouton de réglage en haut à droite ouvre **Qualité graphique**, même en plein écran. Déplace le curseur pour choisir un niveau ou coche **Automatique**. **Ultra** conserve les détails du terrain plus loin et renforce la texture des rochers en mode Illustré. Il demande plus de mémoire et de calcul. Sur téléphone, le jeu peut réduire le niveau pour préserver la fluidité.
 
+Sur ordinateur, **Automatique** adapte la résolution de la scène 3D pendant le récit. Si la cadence baisse durablement, le jeu réduit d’abord le nombre de pixels à dessiner pour conserver le maillage des pentes et la végétation. Il remonte progressivement la résolution lorsque la cadence se stabilise. Les commandes et les textes restent à la résolution de l’écran. Un réglage manuel garde la priorité. Le téléphone conserve son réglage adaptatif habituel.
+
+La caméra adoucit les virages du sentier sans déplacer le marcheur. Les arbres très proches de l’objectif s’estompent pendant les plans guidés. Dans **Le bois qui chante** et **La nuit en une poignée d’étoiles**, les panoramas laissent davantage de place aux crêtes.
+
 À partir de **Détaillé**, quand les tuiles du plan actuel sont chargées, le jeu anticipe la position du personnage 25 secondes plus tard et prépare le relief dans la limite du cache. Ce préchargement s’interrompt en pause ou en vol libre. Le récit reste calculé en direct, avec la possibilité de tourner la caméra et d’explorer le lieu.
 
 - **Là où dorment les étoiles** (5 min) part du feu de La Besurta, suit le marcheur jusqu’au décollage de la caméra et plonge dans l’Ibón de Villamuerta. Le passage dans la Voie lactée relie deux plans du même bivouac. Les îles et la plongée sont propres au récit et à son export 4K. En choisissant « Explorer ici », on retrouve le terrain réel, sur la rive ou au camp selon le moment du rêve.
