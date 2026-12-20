@@ -326,12 +326,14 @@ impl App {
                 }
             }
         }
-        if trail && !self.nav.overview() && self.trail.adventure.is_some() {
+        self.gpu.camp = if trail && !self.nav.overview() && self.trail.adventure.is_some() {
             if let Some(shelter) = f.shelter {
                 shelter.draw(&mut f.batches[0]);
+                shelter.light()
+            } else {
+                [0.; 4]
             }
-        }
-        self.gpu.camp = if discovery && self.trail.adventure.is_none() && !self.nav.overview() {
+        } else if discovery && self.trail.adventure.is_none() && !self.nav.overview() {
             crate::bivouac::draw(
                 &f.camps,
                 self.personal_camp,
@@ -394,7 +396,7 @@ impl App {
                     "windStory":self.dawn.as_ref().is_some_and(|d|d.story==crate::parenthese::Story::Wind),
                     "morning":self.dawn.as_ref().is_some_and(|d|d.story==crate::parenthese::Story::Dawn),
                     "thunder":self.weather.strike.and_then(|s|s.thunder(now,right.xz())),
-                    "fire":fire, "fireDistance":delta.length(), "firePan":delta.normalize_or_zero().dot(right),
+                    "fire":fire.max(0.), "fireDistance":delta.length(), "firePan":delta.normalize_or_zero().dot(right),
                     "windPan":scene.wind.normalize_or_zero().dot(right.xz()),
                     "altitude": altitude, "forest": flags.forest,
                     "rock": flags.bare_rock || flags.scree || flags.glacier,

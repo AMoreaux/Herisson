@@ -111,6 +111,21 @@ impl Shelter {
         }
         if progress >= 1. {
             self.bedding(&mut mesh);
+            if let Some((at, scale)) = self.lantern() {
+                let y = Vec3::Y * scale;
+                mesh.ball(at - y * 0.145, v(0.13, 0.012, 0.13) * scale, 0, 2.);
+                mesh.ball(at - y * 0.112, v(0.108, 0.045, 0.108) * scale, 0x263244, 0.);
+                mesh.ball(at, v(0.094, 0.122, 0.094) * scale, 0xffe6ac, 7.);
+                mesh.ball(at + y * 0.11, v(0.108, 0.038, 0.108) * scale, 0xe57927, 0.);
+                for side in [-1., 1.] {
+                    mesh.rod(
+                        at + y * 0.13 + Vec3::X * (side * scale * 0.073),
+                        at + y * 0.218,
+                        0.009 * scale,
+                        0x263244,
+                    );
+                }
+            }
             if self.kit.cooking {
                 Self::stove(&mut mesh, v(-0.68, 0., size.z + 0.65));
             }
@@ -127,6 +142,26 @@ impl Shelter {
             p.y = transform(p.y, Vec3::ZERO);
             p.z = transform(p.z, Vec3::ZERO);
         }
+    }
+
+    fn lantern(self) -> Option<(Vec3, f32)> {
+        let scale = match self.kit.lantern? {
+            "lanterne-poche" => 0.74,
+            _ => 1.,
+        };
+        // Keep the lens clear of the walker in the portrait drone view and
+        // away from the stove on the other side of the entrance.
+        Some((v(0.04, 0.16 * scale, self.size.z + 0.40), scale))
+    }
+
+    /// The camp uniform distinguishes steady light (negative) from fire (positive).
+    pub fn light(self) -> [f32; 4] {
+        let Some((at, scale)) = self.lantern() else {
+            return [0.; 4];
+        };
+        (self.base + self.axes * at)
+            .extend(-1.35 * scale)
+            .to_array()
     }
 
     fn stove(mesh: &mut Mesh, base: Vec3) {

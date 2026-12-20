@@ -99,8 +99,8 @@ fn simulate(w: &World, b: Batch) -> Result<Value, String> {
         let mut run = aventure::restore(s.snapshot.clone(), at_s, weather.clone())
             .ok_or("État vérifié expiré.")?;
         if let Some(inventory) = b.inventory {
-            if !s.pack.same_cooking(&inventory) {
-                return Err("La cuisson ne correspond plus à la partie.".into());
+            if !s.pack.same_camp_activity(&inventory) {
+                return Err("Le bivouac ne correspond plus à la partie.".into());
             }
             s.pack = inventory;
         }
@@ -356,14 +356,16 @@ impl State {
                 let source = w.water(self.at).ok_or("Rejoins un point d’eau.")?;
                 self.pack.fill_at_source(run, !source.potable)?;
             }
-            "buy" | "move" | "save" | "load" | "light" | "battery" | "cook" | "eat" | "drink"
-            | "cup" | "fill" => self.pack.apply(
-                run,
-                &mut self.journey.drops,
-                hut.map(|h| h.id.as_str()),
-                hot,
-                a,
-            )?,
+            "buy" | "move" | "save" | "load" | "light" | "battery" | "lantern-on"
+            | "lantern-off" | "lantern-charge" | "cook" | "eat" | "drink" | "cup" | "fill" => {
+                self.pack.apply(
+                    run,
+                    &mut self.journey.drops,
+                    hut.map(|h| h.id.as_str()),
+                    hot,
+                    a,
+                )?
+            }
             _ => return Err("Commande non reconnue.".into()),
         }
         Ok(())
@@ -423,6 +425,25 @@ fn refuge_replay_requires_entry_preserves_position_and_locks_services_on_exit() 
     state
         .book
         .walk(&world.atlas, at, 0, |p| world.height(p), |_| true);
+    // A partially used lantern can only be recharged inside the refuge.
+    let mut drops = 5000;
+    for id in ["sac-rando-20", "lanterne-poche"] {
+        state
+            .pack
+            .apply(
+                &mut run,
+                &mut drops,
+                Some(&hut.id),
+                false,
+                &json!({"op":"buy","id":id}),
+            )
+            .unwrap();
+    }
+    let mut inventory = serde_json::to_value(&state.pack).unwrap();
+    inventory["stock"]["lanterne-poche"]["spent"] = json!(3600);
+    state.pack = serde_json::from_value(inventory).unwrap();
+    let charge = json!({"op":"lantern-charge","id":"lanterne-poche"});
+    assert!(state.action(&world, &mut run, &charge).is_err());
     let nap = json!({"op":"nap"});
     assert!(state.action(&world, &mut run, &nap).is_err());
     state
@@ -434,6 +455,8 @@ fn refuge_replay_requires_entry_preserves_position_and_locks_services_on_exit() 
         .unwrap();
     assert_eq!(state.at, at);
     assert_eq!(run.rt.session.distance_m, 0.);
+    state.action(&world, &mut run, &charge).unwrap();
+    assert!(state.action(&world, &mut run, &charge).is_err());
     state.action(&world, &mut run, &nap).unwrap();
     let exit = json!({"op":"exit"});
     assert!(state.action(&world, &mut run, &exit).is_err());

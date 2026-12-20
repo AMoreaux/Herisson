@@ -512,6 +512,40 @@ test("un achat livré dans le coffre ne résout pas le blocage de l’itinérair
   assert.match(forecast(true), /Aucun blocage détecté.*Matériel après achat.*Chaussés/s);
 });
 
+test("les commandes de lanterne suivent le sac, la charge et le montage", () => {
+  const camp = {id:"tarp-rando", name:"Tarp Rando", remaining:1};
+  const item = {id:"lanterne-poche",name:"Lanterne de poche",kind:"camp",slot:"bag",
+    lanternS:28800,remainingS:28800,qty:1,chargePct:100,massG:85};
+  const state = {status:{camp},pack:{items:[item],handsFree:2}};
+  const view = () => renderBook("pack",state);
+  assert.doesNotMatch(view(),/data-av="lantern-on"/);
+  camp.remaining = 0;
+  assert.match(view(),/data-av="lantern-on" data-id="lanterne-poche"/);
+  assert.match(view(),/8 h/);
+  camp.lantern = {id:item.id,remaining:2550};
+  assert.match(packStatus(state.status), /Lanterne · 42 min de jeu/);
+  assert.match(view(),/data-av="lantern-off"/);
+  assert.doesNotMatch(view(),/data-av="lantern-on"/);
+  delete camp.lantern;
+  item.remainingS = 0;
+  assert.match(view(),/déchargée/i);
+  const card = () => renderBook("pack", state, {selected:item.id});
+  assert.doesNotMatch(card(),/Transport uniquement|data-av="lantern-charge"/);
+  state.here = {guarded:true};
+  state.status.camp = null;
+  assert.match(card(),/data-av="lantern-charge"/);
+  item.remainingS = item.lanternS;
+  assert.doesNotMatch(card(),/data-av="lantern-charge"/);
+  state.status.camp = camp;
+  state.here = null;
+  item.remainingS = 0;
+  assert.doesNotMatch(view(),/data-av="lantern-on"/);
+  item.qty = 0;
+  item.slot = "reserve";
+  item.remainingS = 5000;
+  assert.doesNotMatch(view(),/data-av="lantern-on"/);
+});
+
 test("l’approche du refuge propose le GPS puis l’entrée au seuil", () => {
   const door = { distance: 19, ready: false };
   assert.equal(nextStep({ door }, null), "Vers la porte · 19 m");

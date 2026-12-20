@@ -1,6 +1,6 @@
 import { orderButton, refreshReadings, serviceView } from "./adventure-services.js";
 import { refugeRoom } from "./adventure-room.js";
-import { drop } from "./adventure-ui.js";
+import { drop, lanternTime } from "./adventure-ui.js";
 import { esc } from "./course.js";
 import { previewOffers } from "./adventure-expeditions.js";
 import {
@@ -38,7 +38,9 @@ export function packStatus(j) {
   if (j.rest?.kind === "recovery") return "";
   const c = j.cold;
   const protection = c?.blanket ? "Couverture " + clock(Math.ceil(c.blanket / 3.25)) : "";
-  return [c?.alert && c.label, protection, lampStatus(j)].filter(Boolean).join(" · ");
+  const lantern = j.camp?.lantern;
+  const lighting = lantern && "Lanterne · " + lanternTime(lantern.remaining);
+  return [c?.alert && c.label, protection, lampStatus(j), lighting].filter(Boolean).join(" · ");
 }
 
 export function nextStep(j, gps) {
@@ -232,7 +234,7 @@ export function adventureDesk() {
     if (isGear && !at("[data-selected]")) gear.selected = "";
     if (isGear && state.pack.busyS) {
       for (const b of content.querySelectorAll("button[data-av]"))
-        if (["cook", "fold", "camp-sleep", "fill", "drink", "move", "eat", "light", "battery", "blanket", "load", "save", "kit-new", "kit-update", "pay"].includes(b.dataset.av))
+        if (["lantern-on", "lantern-off", "lantern-charge", "cook", "fold", "camp-sleep", "fill", "drink", "move", "eat", "light", "battery", "blanket", "load", "save", "kit-new", "kit-update", "pay"].includes(b.dataset.av))
           b.disabled = true;
     }
     const parent = trail.at(-1)?.page;
@@ -567,7 +569,7 @@ export function adventureDesk() {
         drawHistory(content, state);
         return;
       }
-      if (["fill", "drink", "move", "eat", "light", "battery", "blanket"].includes(av)) {
+      if (["lantern-on", "lantern-off", "lantern-charge", "fill", "drink", "move", "eat", "light", "battery", "blanket"].includes(av)) {
         return change(
           av,
           { id, slot, name, mode: mode == null ? undefined : Number(mode) },
@@ -575,6 +577,9 @@ export function adventureDesk() {
             fill: "Contenants remplis.",
             drink: "Gorgée prise.",
             eat: el.dataset.mix ? "Boisson préparée. Bois pour absorber les glucides." : "Apport enregistré.",
+            "lantern-charge": "Lanterne rechargée.",
+            "lantern-on": "Lanterne allumée.",
+            "lantern-off": "Lanterne éteinte.",
             battery: "Batterie remplacée.",
             blanket: "Couverture dépliée. Tu te réchauffes progressivement.",
             light: "Éclairage réglé.",
@@ -684,11 +689,17 @@ export function adventureDesk() {
       if (at(".av-remain")) at(".av-remain").textContent = j.rest ? clock(j.rest.remaining) : "Terminé";
       const busy = at("[data-gear-time]");
       if (busy) busy.textContent = "En cours · " + clock(Math.ceil(j.busy / 3.25));
+      if (j.camp?.lantern) {
+        const time = lanternTime(j.camp.lantern.remaining);
+        for (const label of dialog.querySelectorAll(".av-lantern-time"))
+          if (label.textContent !== time) label.textContent = time;
+      }
       const cooking = at("[data-cook-time]");
       if (cooking && j.camp?.cooking) cooking.textContent = clock(Math.ceil(j.camp.cooking.remaining / 3.25));
       const countdown = at("[data-camp-time]");
       if (countdown && j.camp?.remaining) countdown.textContent = clock(Math.ceil(j.camp.remaining / 3.25));
       const campChanged = page === "pack" && (state.status.camp?.id !== j.camp?.id ||
+        state.status.camp?.lantern?.id !== j.camp?.lantern?.id ||
         !!state.status.camp?.cooking !== !!j.camp?.cooking ||
         !!state.status.camp?.remaining !== !!j.camp?.remaining);
       const coldChanged = page === "pack" && (state.status.cold?.label !== j.cold?.label ||
