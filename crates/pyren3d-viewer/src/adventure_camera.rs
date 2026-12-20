@@ -1,0 +1,57 @@
+//! A single, reversible move relative to the live trail camera. Nothing here
+//! changes the player's heading, zoom, destination or simulation clock.
+
+#[derive(Default)]
+pub(crate) struct Panorama {
+    progress: f32,
+}
+
+impl Panorama {
+    /// Ease into the view over eight seconds. Input returns control on the
+    /// first frame, while the framing settles back over half a second.
+    pub fn advance(&mut self, dt: f32, looking: bool, enabled: bool) -> f32 {
+        if !enabled {
+            self.progress = 0.;
+        } else {
+            let rate = if looking { 1. / 8. } else { -2. };
+            self.progress = (self.progress + dt * rate).clamp(0., 1.);
+        }
+        let t = self.progress;
+        t * t * (3. - 2. * t)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn framing_tracks_elapsed_time_and_never_orbits_or_accumulates() {
+        for hz in [24, 30, 60, 120] {
+            let mut view = Panorama::default();
+            let mut amount = 0.;
+            for frame in 1..=12 * hz {
+                amount = view.advance(1. / hz as f32, true, true);
+                if frame == 4 * hz {
+                    assert!((amount - 0.5).abs() < 0.001);
+                }
+            }
+            assert_eq!(amount, 1.);
+            assert!(view.advance(0.1, false, true) < 1.);
+            for _ in 0..hz {
+                amount = view.advance(1. / hz as f32, false, true);
+            }
+            assert_eq!(amount, 0.);
+        }
+    }
+
+    #[test]
+    fn switching_views_or_reducing_motion_clears_the_offset_immediately() {
+        let mut view = Panorama::default();
+        for _ in 0..40 {
+            view.advance(0.1, true, true);
+        }
+        assert_eq!(view.advance(0., true, false), 0.);
+        assert_eq!(view.advance(0.1, false, true), 0.);
+    }
+}

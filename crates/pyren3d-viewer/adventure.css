@@ -1032,3 +1032,17 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
 .av-camp-sites [data-site-estimate]:empty {
   display: none;
 }
+
+/* Only fade routine controls. Keep the trail messages, party, alerts and
+   source attribution independent of the landscape view. */
+#viewport[data-panorama] { cursor: none; }
+body:has(#viewport[data-panorama]) :is(
+  #race-hud, #av-quick, #mode-switch, #labels, #leaders, #refuge-markers,
+  #water-markers, #track-markers, #discover-markers, #dest-pins, #feedback-open
+) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 850ms ease, visibility 0s 850ms;
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}

@@ -1,7 +1,31 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adventureClock, adventureStep, fatigueLevel, paintAdventure } from "./adventure-hud.js";
+import { adventureClock, adventureStep, fatigueLevel, paintAdventure, panoramaReady } from "./adventure-hud.js";
 import { gpsSummary, gaugeReadings, quickActions, riverAction, followAction, elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, resourceWarning, trailView } from "./hud.js";
+
+test("panorama only opens when a walker is still in an outdoor adventure view", () => {
+  const still = { adventure: true, camera: "chase", velocity: 0, journal: {} };
+  for (const camera of ["chase", "orbit", "drone", "eyes"]) {
+    assert.equal(panoramaReady({ ...still, camera }), true);
+  }
+  for (const change of [
+    { camera: "map" }, { camera: "free" }, { velocity: 0.1 }, { walkRemaining: 0 },
+    { walkRemaining: 500 }, { swimming: true }, { paused: true }, { fork: true },
+    { adventure: false }, { journal: null }, { quick: { busy: true } },
+  ]) assert.equal(panoramaReady({ ...still, ...change }), false, JSON.stringify(change));
+  assert.equal(panoramaReady(null), false);
+});
+
+test("alerts and active tasks keep the adventure controls on screen", () => {
+  const ready = journal => panoramaReady({ adventure: true, velocity: 0, camera: "drone", journal });
+  assert.equal(ready({ camp: { remaining: 0 }, lampPct: 90 }), true);
+  for (const journal of [
+    { busy: 1 }, { rest: {} }, { sight: 3 }, { room: "hut" }, { waiting: true },
+    { incident: {} }, { effect: {} }, { cold: { alert: true } }, { cold: { danger: true } },
+    { cold: { blanket: 20 } }, { lampPct: 0 }, { lampPct: 20 },
+    { camp: { cooking: {} } }, { camp: { remaining: 1 } },
+  ]) assert.equal(ready(journal), false, JSON.stringify(journal));
+});
 
 test("l’heure du massif suit les saisons et le jour restant suit le soleil", () => {
   const winter = Date.parse("2026-01-15T12:42:00Z") / 1000;

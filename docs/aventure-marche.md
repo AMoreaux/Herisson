@@ -16,6 +16,14 @@ En 3D, tu peux repérer les lacs depuis le sentier. Par temps calme, les sommets
 
 Comme dans les Parenthèses, les ombres des nuages parcourent les pentes, la brume se forme dans les vallées et la végétation change de couleur avec les saisons. Les conditions locales déterminent aussi quand la neige s’installe et quand les lucioles apparaissent dans les prairies. Ouvrir la carte conserve la neige accumulée pendant la marche. Ces effets visuels suivent l’heure et la météo d’Aventure sans modifier les conditions de passage.
 
+### Faire une pause contemplative
+
+En vue **Poursuite**, **Orbitale** ou **Drone**, arrête-toi six secondes sans toucher aux commandes. Les commandes et les noms de sommets s’effacent. La caméra s’élève un peu et élargit le cadre pendant huit secondes, puis se pose. En vue **Immersive** ou si tu as activé la réduction des animations, le cadrage reste fixe.
+
+Bouge la souris, touche l’écran ou utilise le clavier pour retrouver les commandes. Le premier toucher sur le paysage sert uniquement à les faire revenir. Le suivant peut lancer un trajet. La carte, la caméra libre, le guidage GPS, les actions en cours et les alertes qui demandent ton attention gardent leurs commandes.
+
+Pendant cette halte, le temps passe et le personnage reste exposé au froid. Pour suspendre la simulation, utilise **Pause** ou **Espace**. La pause automatique après trois minutes d’inactivité reste active.
+
 ## Suivre son état pendant la marche
 
 À côté de **Pause**, tu vois l’heure locale du massif et le temps restant avant le coucher du soleil. Pour prévoir ton retour, compare ce délai au temps de marche indiqué par le GPS. Le calcul utilise l’horizon astronomique au centre du massif. Une crête peut te faire passer à l’ombre plus tôt. La nuit, la mention **Il fait nuit** remplace le décompte.

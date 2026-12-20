@@ -2119,7 +2119,9 @@ impl App {
             dt
         });
         // US-37: the choice view drives the camera itself (US-16 gestures).
-        if self.dawn.is_none() && !changing_mode && !self.dest_choosing() && !self.nav.detached() {
+        let tracking =
+            self.dawn.is_none() && !changing_mode && !self.dest_choosing() && !self.nav.detached();
+        if tracking {
             // US-32: the autoplay recentres like the Rejeu (drag still
             // orbits without leaving it).
             let autoplay = self
@@ -2204,6 +2206,29 @@ impl App {
                     fov_y_deg: TRAIL_FOV_DEG as f32,
                 }
             };
+        }
+        if let Some(a) = self.trail.adventure.as_mut() {
+            let enabled =
+                tracking && self.trail.eye_pitch.is_none() && !super::app_map::reduced_motion();
+            let looking = self.canvas.has_attribute("data-panorama")
+                && !a.playback.paused()
+                && self.trail.free.target.is_none()
+                && self.trail.speed == 0.;
+            let amount = a.panorama.advance(dt as f32, looking, enabled);
+            if amount > 0. {
+                // Raise the eye without pulling it through the slope. Reveal
+                // the skyline and release the space reserved for the phone HUD.
+                let [x, _, z] = self.trail.feet;
+                let eye = &mut self.camera.position;
+                let range = (eye.x - x as f32).hypot(eye.z - z as f32);
+                eye.y += (range * 0.055).min(2.) * amount;
+                let sheet = self.mobile.is_some()
+                    && self.nav.view == super::app_navigation::View::Drone
+                    && self.canvas.has_attribute("data-sheet");
+                let tilt = if sheet { 12. } else { 2. };
+                self.camera.pitch_deg += tilt * amount;
+                self.camera.fov_y_deg += 9. * amount;
+            }
         }
         let [x, y, z] = self.trail.feet;
         if let Some(a) = self.trail.adventure.as_mut().filter(|a| a.sight.is_some()) {

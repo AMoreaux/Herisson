@@ -1,6 +1,6 @@
 import { localReadings, mountReadings } from "./race-vitals.js";
 import { adventureCommand, adventureDesk } from "./adventure.js";
-import { adventureClock, adventureHelp, adventureSheet, adventureVitals, fatigueLevel, mountForm, paintAdventure } from "./adventure-hud.js";
+import { adventureClock, adventureHelp, adventurePanorama, adventureSheet, adventureVitals, fatigueLevel, mountForm, paintAdventure } from "./adventure-hud.js";
 import { courseLimit, mountSoloLive, routeProgress, runnerNotice } from "./solo-live.js";
 import { packEditor } from "./pack-editor.js";
 import { mobileView } from "./mobile.js";
@@ -840,6 +840,7 @@ function init() {
   }
   body.append(root);
   const adventure = adventureDesk();
+  const panorama = adventurePanorama(by("viewport"));
   const updateForm = mountForm(root);
   const updateReadings = mountReadings(by("rh-readings"), true);
   by("help").querySelector(".help-card").insertAdjacentHTML("beforeend", adventureHelp);
@@ -1066,7 +1067,9 @@ function init() {
         .forEach((row) => row.classList.toggle("is-current", Number(row.dataset.zone) === zone));
     }
   }
-  function panel(name = "") {
+  let defaultReadings = false;
+  function panel(name = "", automatic = false) {
+    defaultReadings = automatic && name === "state";
     const runner = by("rh-runner");
     const soloToggle = (key) => root.querySelector('#solo-live .solo-state [data-h="' + key + '"]');
     if (name === "state" && live?.adventure) updateReadings(localReadings(live));
@@ -1656,7 +1659,7 @@ function init() {
     const active = body.hasAttribute("data-trail-live") && window.pyren3dCourse && !body.matches(".course-mode, .home-mode");
     const state = active ? call("now") : null;
     if (seat.open && !state?.seated) stand();
-    if (active && state?.error && live) return;
+    if (active && state?.error && live) return panorama(null);
     const next = state && !state.error ? state : null;
     if (trailView(next) !== trailView(live) || next?.runId !== lastRun) {
       if (kit.open) kit.close();
@@ -1693,7 +1696,7 @@ function init() {
       if (next?.discovery) expandControls(body.hasAttribute("data-mobile"));
       if (next?.adventure && !body.hasAttribute("data-mobile") &&
           matchMedia("(min-width: 1080px) and (min-height: 740px)").matches) {
-        panel("state");
+        panel("state", true);
       }
       body.classList.toggle("rh-live", !!next);
     }
@@ -1701,10 +1704,11 @@ function init() {
     adventure(live);
     snapshot = live?.incidents ? call("incidents") : null;
     incidents.update(live, snapshot);
-    if (!live) return;
+    if (!live) return panorama(null);
     if (menu && raceMenuBlocked(live.free)) panel();
     if (dialog.open && !live.free) closeStrategy(false, true);
     if (!dialog.open) paint(live);
+    panorama(live, (menu && !defaultReadings) || (live.adventure && resourceWarning(live)));
   }
   new MutationObserver(tick).observe(body, { attributes: true, attributeFilter: ["data-trail-live"] });
   setInterval(tick, 160);
