@@ -218,6 +218,7 @@ impl Runner {
         let mut run = Sortie::new(rt, Some(route.clone()), entry.setup());
         run.legacy_slow_walk = entry.legacy_slow_walk;
         run.rt.legacy_legs = !entry.leg_recovery;
+        run.rt.legacy_arms = !entry.arm_recovery;
         if !entry.drift_recovery {
             run.rt.drift_rest = pyren3d_terrain::physio::model::DriftRest::Legacy;
         }
