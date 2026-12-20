@@ -29,7 +29,7 @@ export function parenthese() {
   const wake = () => {
     clearTimeout(hide);
     film.classList.remove("ph-quiet");
-    if (begun && !paused) hide = setTimeout(() => film.classList.add("ph-quiet"), 3200);
+    if (begun && !done) hide = setTimeout(() => film.classList.add("ph-quiet"), 2000);
   };
   function destroy() {
     clearInterval(timer);
@@ -46,12 +46,14 @@ export function parenthese() {
       el("p").textContent = state.error;
       start.disabled = false;
       start.onclick = () => location.replace("#accueil");
+      clearTimeout(hide);
       film.className = "";
       return;
     }
     if (state.loading) return;
     ready = true;
     start.disabled = false;
+    const wasDone = done;
     done = state.time >= state.duration;
     paused = state.paused;
     film.classList.toggle("ph-ended", done);
@@ -64,7 +66,7 @@ export function parenthese() {
     if (!slider.matches(":active")) slider.value = Math.floor(state.time);
     slider.setAttribute("aria-valuetext", clock(state.time));
     el("time").textContent = clock(state.time);
-    if (paused) wake();
+    if (done !== wasDone) wake();
   }
   function play() {
     if (!ready) return;
@@ -82,7 +84,14 @@ export function parenthese() {
     e.preventDefault();
     location.replace(begun ? "#vallee" : "#accueil");
   };
-  film.onpointermove = film.onpointerdown = film.onfocusin = wake;
+  let lastX, lastY;
+  film.onpointermove = e => {
+    if (e.clientX === lastX && e.clientY === lastY) return;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    wake();
+  };
+  film.onpointerdown = film.onfocusin = wake;
   window.addEventListener("keydown", e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     wake();
