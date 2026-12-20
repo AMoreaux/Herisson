@@ -550,16 +550,16 @@ fn resting_drift_is_progressive_step_independent_and_limited_by_stress() {
         (remaining, resumed.drift)
     };
     let normal = Modifiers::default();
-    let (load, drift) = rest(1800, 1, normal);
+    let (load, drift) = rest(3600, 1, normal);
     assert!((load - 3600.).abs() < 1e-8);
-    assert!((load - rest(1800, 60, normal).0).abs() < 1e-8);
+    assert!((load - rest(3600, 60, normal).0).abs() < 1e-8);
     assert!(drift > 0. && drift < rest(60, 1, normal).1);
-    assert_eq!(rest(7200, 60, normal).1, 0.);
+    assert_eq!(rest(14400, 60, normal).1, 0.);
     let legacy = Modifiers {
         drift_rest: DriftRest::Legacy,
         ..normal
     };
-    assert_eq!(rest(1800, 60, legacy).0, 7200.);
+    assert_eq!(rest(3600, 60, legacy).0, 7200.);
     let shelter = Modifiers {
         drift_rest: DriftRest::Shelter,
         ..normal
@@ -568,8 +568,8 @@ fn resting_drift_is_progressive_step_independent_and_limited_by_stress() {
         drift_rest: DriftRest::Sleep,
         ..normal
     };
-    assert!(rest(1800, 60, sleep).0 < rest(1800, 60, shelter).0);
-    assert!(rest(1800, 60, shelter).0 < load);
+    assert!(rest(3600, 60, sleep).0 < rest(3600, 60, shelter).0);
+    assert!(rest(3600, 60, shelter).0 < load);
     for stress in [
         Modifiers {
             fluid_deficit: Some(0.02),
@@ -580,7 +580,7 @@ fn resting_drift_is_progressive_step_independent_and_limited_by_stress() {
             ..normal
         },
     ] {
-        let residual = rest(1800, 60, stress).0;
+        let residual = rest(3600, 60, stress).0;
         assert!(residual > load && residual < 7200.);
     }
 }

@@ -419,7 +419,7 @@ impl DriftRest {
         }
         let minutes = match self {
             Self::Legacy => return load,
-            Self::Standing => 30.,
+            Self::Standing => 60.,
             Self::Shelter => 15.,
             Self::Sleep => 10.,
         };
