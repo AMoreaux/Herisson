@@ -30,7 +30,7 @@ struct Frame {
     shadow: vec4<f32>,
     light_view_proj: mat4x4<f32>,
     // Understory under the 3D trees (US-21): x strength, y tree range (m),
-    // z its fade width.
+    // z its fade width, w extended rock detail in Ultra.
     veg: vec4<f32>,
     // Weather (US-30): x added to 1 in the fog density, y particle kind
     // (0 none, 1 rain, 2 snow), z residual spray, w particle fade.
@@ -872,6 +872,13 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     ground *= mix(meadow,vec3<f32>(granite),rock);
     // Keep fractures fixed in world space as the terrain LOD changes.
     let talus = max(scree,0.68*rock);
+    // Larger outcrops bridge the gap between nearby clasts and the DEM.
+    // Use world coordinates so neighbouring tiles share the same fractures.
+    if frame.veg.w > 0.5 && pixel < 2.4 && talus > 0.05 && atlas < 1. {
+        let face = world.xz*vec2<f32>(0.18,0.24)+world.y*vec2<f32>(0.14,-0.17);
+        let shade = granite_faces(face+0.12*mottle,sun.xz,direct,field+mottle);
+        ground *= 1.+0.72*shade*talus*(1.-atlas)*(1.-smoothstep(0.45,2.4,pixel));
+    }
     let relief = talus*(1.-snow)*(1.-atlas)*(1.-smoothstep(0.055,0.26,pixel));
     if relief > 0.01 {
         let q = world.xz*vec2<f32>(1.8,2.4)+world.y*vec2<f32>(0.71,-0.83);

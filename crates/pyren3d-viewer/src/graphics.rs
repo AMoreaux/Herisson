@@ -13,15 +13,31 @@ pub fn style(key: &str) -> Option<Habillage> {
 pub enum Quality {
     Auto,
     Eco,
+    Balanced,
+    Detailed,
     High,
+    Ultra,
 }
 
 impl Quality {
-    // Migrate explicit extremes of the old relief slider. Intermediate steps
-    // are now selected by the GPU and the frame-time governor.
+    pub fn from_level(level: u8) -> Self {
+        match level {
+            0 => Self::Eco,
+            1 => Self::Balanced,
+            2 => Self::Detailed,
+            3 => Self::High,
+            4 => Self::Ultra,
+            _ => Self::Auto,
+        }
+    }
+
+    // Preserve legacy numeric preferences.
     pub fn from_key(key: &str) -> Self {
         match key {
             "eco" | "0" => Self::Eco,
+            "balanced" => Self::Balanced,
+            "detailed" => Self::Detailed,
+            "ultra" => Self::Ultra,
             "high" | "3" => Self::High,
             _ => Self::Auto,
         }
@@ -31,7 +47,10 @@ impl Quality {
         match self {
             Self::Auto => "auto",
             Self::Eco => "eco",
+            Self::Balanced => "balanced",
+            Self::Detailed => "detailed",
             Self::High => "high",
+            Self::Ultra => "ultra",
         }
     }
 
@@ -48,7 +67,10 @@ impl Quality {
         match self {
             Self::Auto => default_level(class),
             Self::Eco => 0,
+            Self::Balanced => 1,
+            Self::Detailed => 2,
             Self::High => 3,
+            Self::Ultra => 4,
         }
     }
 }
@@ -182,7 +204,10 @@ mod tests {
     #[test]
     fn quality_survives_reload_and_auto_uses_the_current_device() {
         use Quality::*;
-        for quality in [Auto, Eco, High] {
+        for level in 0..=4 {
+            assert_eq!(Quality::from_level(level).level(GpuClass::Software), level);
+        }
+        for quality in [Auto, Eco, Balanced, Detailed, High, Ultra] {
             assert_eq!(Quality::from_key(quality.key()), quality);
         }
         assert_eq!(Quality::from_key("0"), Eco);

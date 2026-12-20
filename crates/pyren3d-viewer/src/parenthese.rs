@@ -192,11 +192,21 @@ impl Journey {
     }
 
     pub fn position(&self, offset: f64) -> DVec2 {
-        let (i, progress) = self.chapter();
+        self.position_at(self.seconds(), offset)
+    }
+
+    /// Predict the next shot without advancing the clock or leaving a pause.
+    pub fn ahead(&self) -> DVec2 {
+        self.position_at((self.seconds() + 25.).min(self.story.duration()), 0.)
+    }
+
+    fn position_at(&self, seconds: f64, offset: f64) -> DVec2 {
+        let (i, progress) = Self::chapter_at(seconds);
         let line = self.legs.get(i).unwrap_or(&self.line);
         let length = line.last().unwrap().0;
         // Start on the path outside the hut, never inside its footprint.
-        let u = ((self.time - DEPART) / (ARRIVAL - DEPART)).clamp(0., 1.);
+        let u =
+            ((seconds * END / self.story.duration() - DEPART) / (ARRIVAL - DEPART)).clamp(0., 1.);
         // Short stories use a stretch of the path at normal walking speed.
         let (start, end) = match self.story {
             Story::Crossing => {

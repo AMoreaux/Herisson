@@ -263,6 +263,29 @@ mod tests {
     }
 
     #[test]
+    fn ultra_extends_fine_coverage_within_the_viewer_cache() {
+        let layout = fine_layout();
+        let ultra = crate::relief_detail(4);
+        let extended = SplitPolicy {
+            split_factor: ultra.split_factor,
+            fine_split_factor: ultra.fine_split_factor,
+            ..policy(6)
+        };
+        for x in 0..=16 {
+            for z in 0..=16 {
+                let dx = layout.tile_size(4) / 16.;
+                let camera = [x as f64 * dx, 2200., z as f64 * dx];
+                let high = select_gated(&layout, camera, 2200., policy(6), &|_| true);
+                let detailed = select_gated(&layout, camera, 2200., extended, &|_| true);
+                let finest = |s: &Selection| s.leaves.iter().filter(|t| t.level == 6).count();
+                assert!(finest(&detailed) > finest(&high));
+                let count = detailed.visited.iter().filter(|t| t.level >= 5).count();
+                assert!(count <= 420, "{count} fine tiles");
+            }
+        }
+    }
+
+    #[test]
     fn the_cap_stops_the_split() {
         let layout = fine_layout();
         let near = [0.0, 2_300.0, 0.0];
