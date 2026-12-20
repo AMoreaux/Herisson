@@ -87,6 +87,7 @@ export function adventureDesk() {
     drop +
     `<b id="av-balance"></b></strong><button type="button" aria-label="Fermer" data-av="close">×</button></header>
     <div class="av-scroll" tabindex="-1"></div>
+    <button data-av="resume" class="av-primary" hidden>Pause automatique · Reprendre</button>
     <p class="av-notice" role="status" hidden></p>
     <footer><button type="button" data-av="sync" id="adventure-sync"><span id="adventure-status">Enregistré sur cet appareil</span> ›</button><button type="button" data-av="home">Accueil</button></footer>`;
   const party = document.createElement("section");
@@ -123,6 +124,7 @@ export function adventureDesk() {
   }
   const at = (s) => dialog.querySelector(s),
     content = at(".av-scroll"),
+    resume = at('[data-av="resume"]'),
     goal = controls.querySelector(".av-goal");
   let live = null,
     state,
@@ -644,7 +646,9 @@ export function adventureDesk() {
     gap.hidden = !j.ghost;
     gap.textContent = j.ghost || "";
     if (j.sight) optics.querySelector("button").textContent = "Identifier ×" + j.sight;
-    const label = nextStep(j, s.walkRemaining);
+    resume.hidden = !s.idlePaused;
+    const label = s.idlePaused ? resume.textContent : nextStep(j, s.walkRemaining);
+    goal.dataset.av = s.idlePaused ? "resume" : "suggest";
     goal.hidden = !label;
     goal.textContent = label;
     controls.querySelector("b").textContent = j.drops;

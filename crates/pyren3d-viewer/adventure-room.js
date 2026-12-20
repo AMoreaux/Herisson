@@ -108,7 +108,7 @@ export function refugeRoom(action, party) {
     const timer = j.rest ? (j.rest.kind === "nap" ? "Sieste" : j.rest.kind === "sleep" ? "Sommeil" : "Récupération")
       + " · " + clock(Math.ceil(j.rest.remaining)) : "";
     el('[data-av="resume"]').hidden = !s.paused;
-    show(label, s.paused ? "En pause" : timer || (j.busy ? "Équipement · " + clock(Math.ceil(j.busy / 3.25))
+    show(label, s.idlePaused ? "Pause automatique" : s.paused ? "En pause" : timer || (j.busy ? "Équipement · " + clock(Math.ceil(j.busy / 3.25))
       : j.cold?.alert ? j.cold.label + " · Réchauffement" : "À l’abri · " + (j.size > 1 ? "Cordée de " + j.size : "Solo")));
     show(el(".hut-state small"), s.weather ? "Dehors · " + Math.round(s.weather.temp) + " °C · " + s.weather.label : "");
     for (const button of room.querySelectorAll("nav button")) {

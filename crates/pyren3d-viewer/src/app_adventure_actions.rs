@@ -607,7 +607,7 @@ impl App {
             a.avatar = avatar;
             a.book = book;
             self.trail.free.target = target;
-            a.paused = true;
+            a.playback = crate::adventure_playback::Playback::Paused;
             return Err(message);
         }
         if matches!(op, "pitch" | "enter") {
@@ -645,7 +645,7 @@ impl App {
                 }
             }
             if resting {
-                a.paused = false;
+                a.playback = crate::adventure_playback::Playback::Active;
             }
         }
         self.label_view = None;
