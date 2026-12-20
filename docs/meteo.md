@@ -22,6 +22,12 @@ Par temps calme, des oiseaux tournent au-dessus des bivouacs le jour. Des chauve
 
 Les quatre bivouacs du paysage sont des décors fictifs, sans interaction ni marqueur. Ils ne signalent aucun emplacement réel où camper ou faire du feu. La carte, les courses et le mode Aventure restent sans bivouac.
 
+## Embrasement des sommets
+
+En Découverte, regarde les faces est au lever du soleil et les faces ouest au coucher. Entre environ 0,5° et 8° de hauteur solaire, le rose des cimes évolue vers l’or à mesure que le soleil monte. La limite de la lumière descend vers 2 180 m. Le soir, le mouvement s’inverse.
+
+La lumière suit les versants exposés et les ombres du relief quand elles sont activées. La neige renvoie davantage de lumière. La couverture nuageuse atténue les couleurs, la pluie et les chutes de neige les effacent. L’effet est calculé à chaque image, sans sauvegarde.
+
 ## Ombres des nuages
 
 En Découverte, choisis **Vent fort** en journée et regarde un versant ensoleillé pendant une trentaine de secondes, avec les ombres activées. Les trouées de lumière se déplacent aussi sur les arbres et les refuges. Sous un ciel dégagé ou complètement couvert, le contraste des ombres disparaît.
