@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { serviceReadings } from "./adventure-services.js";
 import { avatarForm, previewMesh } from "./adventure-avatar.js";
 import { lampStatus, nextStep, packStatus } from "./adventure.js";
 import { comparison, renderBook, routePreview, searchPlaces, territory } from "./adventure-carnet.js";
@@ -278,17 +279,21 @@ test("l’eau du refuge est gratuite et le petit-déjeuner reste visible hors se
   const breakfast = { id: "petit-dejeuner", kind: "meal", name: "Petit-déjeuner froid", price: 20, available: true, carbsG: 45 };
   const shop = [breakfast, { ...breakfast, id: "repas-chaud", available: false }];
   const state = { here: { guarded: true, name: "La Rencluse" }, journey: { drops: 19 }, pack: { sipMl: 150, shop, items: [] } };
-  const html = renderBook("refuge", state);
-  assert.match(html, /Boire gratuitement · 150 ml/);
+  const html = renderBook("kitchen", state);
+  assert.match(html, /Eau gratuite/);
+  assert.match(html, /Boire · 150 ml/);
   assert.doesNotMatch(html, /Remplir les flasques/);
   state.pack.items.push({ ...flask, waterMl: 0 });
-  assert.match(renderBook("refuge", state), /Remplir les flasques/);
-  assert.match(html, /data-id="petit-dejeuner" disabled/);
-  assert.doesNotMatch(html, /data-id="repas-chaud"/);
+  assert.match(renderBook("kitchen", state), /Remplir les flasques/);
+  state.pack.items[0].waterMl = 500;
+  assert.doesNotMatch(renderBook("kitchen", state), /Remplir les flasques/);
+  assert.match(html, /value="petit-dejeuner"[^>]*disabled/);
+  assert.match(html, /Manque 1 goutte</);
+  assert.doesNotMatch(html, /repas-chaud|data-av="serve"/);
   state.journey.drops++;
-  assert.doesNotMatch(renderBook("refuge", state), /data-id="petit-dejeuner" disabled/);
+  assert.match(renderBook("kitchen", state), /data-av="serve" data-id="petit-dejeuner"/);
   state.here.guarded = false;
-  assert.doesNotMatch(renderBook("refuge", state), /data-av="cup"|data-av="serve"/);
+  assert.doesNotMatch(renderBook("kitchen", state), /data-av="cup"|data-av="serve"/);
 });
 
 test("bivouac only offers carried shelters, then cancellation and folding", () => {
@@ -525,4 +530,59 @@ test("la cuisine, le banc et le dortoir ouvrent les actions de refuge sans déma
   assert.doesNotMatch(renderBook("bench", s), /data-av="sleep"/);
   assert.match(renderBook("dorm", s), /data-av="sleep"/);
   assert.doesNotMatch(renderBook("dorm", s), /data-av="nap"/);
+});
+
+
+test("le menu facture uniquement le plat confirmé et distingue le prix des glucides", () => {
+  const soup = { id: "soupe", kind: "meal", name: "Soupe", price: 15, carbsG: 25, available: true };
+  const shop = [
+    { ...soup, id: "menu", price: 40, name: "Menu" }, soup,
+    { ...soup, id: "repas-chaud", price: 30, name: "Plat <chaud>", carbsG: 60 },
+    { ...soup, id: "gel", kind: "food" },
+  ];
+  const s = { here: { guarded: true, meal: true }, pack: { items: [], shop }, journey: { drops: 35 } };
+  const render = meal => renderBook("kitchen", s, { meal });
+  assert.match(render(), /data-av="serve" data-id="soupe"/);
+  const chosen = render("repas-chaud");
+  assert.match(chosen, /data-av="serve" data-id="repas-chaud"[^>]*>Manger sur place · 30 gouttes/);
+  assert.match(chosen, /60 g de glucides/);
+  assert.match(chosen, /Manque 5 gouttes/);
+  assert.doesNotMatch(chosen, /<chaud>|data-product="gel"/);
+  assert.match(render(""), /data-av="serve" data-id="" disabled/);
+  shop[2].available = false;
+  assert.doesNotMatch(render("repas-chaud"), /repas-chaud/);
+  s.pack.busyS = 5;
+  assert.match(render(), /data-gear-time/);
+  assert.doesNotMatch(render(), /data-av="serve"/);
+  assert.match(render(), /data-av="cup"[^>]*disabled/);
+});
+
+test("le dortoir utilise la forme du HUD, la sieste montre la fatigue mentale", () => {
+  const frame = {
+    current: { legs: 452, arms: 890, cardio: 790, mental: 640, carbs: 532 },
+    balanceMl: -220, absorbingMl: 125, digestingG: 28,
+  };
+  assert.deepEqual(serviceReadings(frame, "dorm"), {
+    condition: "45 %", carbs: "53 %", water: "−220 ml", pending: "28 g à digérer", absorbing: "125 ml à absorber",
+  });
+  assert.equal(serviceReadings(frame, "bench").condition, "36 %");
+  assert.equal(serviceReadings({ ...frame, balanceMl: 34 }, "kitchen").water, "+34 ml");
+  assert.deepEqual(serviceReadings(null, "kitchen"), {});
+});
+
+test("le carnet oriente vers les pièces et le sommeil reste explicite", () => {
+  const s = { here: { guarded: true, name: "Refuge" }, pack: {}, distance: 620, ascent: 110 };
+  const hub = renderBook("refuge", s);
+  assert.match(hub, /data-av="kitchen"/);
+  assert.match(hub, /data-av="dorm"/);
+  assert.doesNotMatch(hub, /data-av="(serve|cup|sleep|nap)"/);
+  assert.match(renderBook("dorm", s), /620 m · D\+ 110 m/);
+  assert.match(renderBook("dorm", s), /Terminer la sortie et dormir · 2 min/);
+  assert.match(renderBook("bench", s), /Faire une sieste · 30 s/);
+  s.status = { rest: { kind: "nap", remaining: 12.5 } };
+  assert.doesNotMatch(renderBook("dorm", s), /data-av="sleep"/);
+  assert.match(renderBook("bench", s), /00:13/);
+  s.here.guarded = false;
+  for (const view of ["dorm", "kitchen", "bench"])
+    assert.doesNotMatch(renderBook(view, s), /data-av=/);
 });

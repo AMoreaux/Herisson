@@ -96,7 +96,9 @@ Après un secours, le motif reste visible pendant les deux minutes de récupéra
 
 - Le **Gardien** conseille une sortie. La **Boutique** permet les achats. La table **Équipement** donne accès au coffre et à **Mes kits**.
 - La **Carte** reprend les explorations et le GPS. **Expéditions** rassemble les destinations, les annonces et les conditions de passage.
-- La **Cuisine** propose l’eau, le remplissage et les repas. **Se reposer** ouvre la sieste et le **Dortoir** le sommeil complet. Confirmer la durée pour démarrer.
+- Dans la **Cuisine**, compare les plats par prix et apport en glucides. Seul **Manger sur place** dépense les gouttes. Choisis à nouveau un plat pour reprendre une portion. **Boire** utilise l’eau gratuite du refuge. **Remplir les flasques** apparaît si au moins une flasque emportée peut recevoir de l’eau.
+- **Se reposer** mène au coin du feu. La sieste de 30 secondes réduit de moitié la fatigue mentale au réveil sans interrompre la sortie.
+- Au **Dortoir**, vérifie la forme, les glucides et l’hydratation avant de terminer la sortie. Tu peux faire un détour par la cuisine et revenir avec la flèche. Seul **Terminer la sortie et dormir** lance le sommeil de deux minutes. Le bilan s’ouvre au réveil.
 - En multijoueur, toucher un visiteur présent dans la même salle pour l’inviter en cordée. Les tenues proviennent des apparences publiques. Le contenu du coffre reste privé.
 - **Sortir** ou Échap ramène sur les marches. Lancer un trajet GPS depuis la salle fait sortir et démarre la marche. Fermer un panneau ramène à la salle.
 

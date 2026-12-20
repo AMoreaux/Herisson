@@ -224,7 +224,7 @@ function bivouac(s) {
 }
 
 const emptySlots = { bottle: "flask", jacket: "jacket", top: "base", bag: "sac", shoes: "chaussures", lamp: "lamp" };
-function art(i) {
+export function art(i) {
   if (!i.id) return `<svg class="av-art" viewBox="0 0 64 64" aria-hidden="true"><use href="assets/race-pack.svg#${emptySlots[i.kind]}"/></svg>`;
   return `<canvas class="av-art" width="160" height="160" data-product="${esc(i.id)}" aria-hidden="true"></canvas>`;
 }
