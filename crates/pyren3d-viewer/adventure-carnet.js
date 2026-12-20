@@ -810,6 +810,10 @@ function passages(s) {
     actions(button("pack", "Vérifier mon équipement"), button("people", "Trouver une cordée"))
   );
 }
+function departure(avatar) {
+  if (avatar.nearHut) return "Dernier virage de La Rencluse";
+  return avatar.approach ? "Sentier de La Rencluse" : "La Besurta";
+}
 function passport(s) {
   const found = new Map(s.journey.stamps.map((t) => [t.id, t]));
   const rarity = { 50: "Commun", 100: "Peu commun", 150: "Rare", 500: "Épique", 1000: "Légendaire" };
@@ -830,7 +834,7 @@ function passport(s) {
         for (const track of s.tracks) {
           const seconds = track.arrivals?.[site.id];
           if (!seconds || track.assisted) continue;
-          const key = track.start || (s.avatar.approach ? "sentier" : "parking");
+          const key = track.start || departure(s.avatar);
           best[key] = Math.min(best[key] ?? Infinity, seconds);
         }
         return (
@@ -847,9 +851,7 @@ function passport(s) {
           Object.entries(best)
             .map(([start, t]) =>
               row(
-                "Depuis " +
-                  (collection.find((c) => c.id === start)?.name ||
-                    (start === "sentier" ? "le sentier de La Rencluse" : "La Besurta")),
+                "Départ · " + (collection.find((c) => c.id === start)?.name || start),
                 clock(t),
               ),
             )
@@ -1144,7 +1146,7 @@ export function renderBook(view, s, filter = "", command) {
       return (
         "<h3>Rejoindre La Rencluse</h3>" +
         note(
-          "Suis le sentier depuis La Besurta, même sous la neige. Tu démarres sans provisions. Les manques estimés ne bloquent pas le GPS. Au refuge, l’eau est gratuite et le premier tampon donne 50 gouttes pour une flasque de 500 ml.",
+          "Suis le sentier jusqu’au refuge, même sans provisions. Tu pourras te réchauffer et boire gratuitement. Le premier tampon rapporte 50 gouttes. S’il fait froid, pense à la couverture de survie à 30 gouttes avant de repartir.",
         ) +
         (s.status.goal
           ? '<div data-preview="' +
@@ -1219,7 +1221,7 @@ export function renderBook(view, s, filter = "", command) {
     case "rescue":
       return (
         "<h3>Appeler les secours du jeu ?</h3>" +
-        row("Retour", j.destination?.name || (s.avatar.approach ? "Sentier de La Rencluse" : "La Besurta")) +
+        row("Retour", j.destination?.name || departure(s.avatar)) +
         row("Gains de cette sortie", drops(j.earned)) +
         row("Coût du secours", drops(j.rescueCost)) +
         note(

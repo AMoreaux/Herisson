@@ -223,6 +223,14 @@ test("le trajet et la boutique comparent le stock aux provisions de l’aller", 
   assert.doesNotMatch(routePreview({ ...route, metres: 0 }), /Provisions/);
 });
 
+test("le secours conserve le départ des anciennes parties et privilégie le dernier refuge", () => {
+  const rescue = (avatar, destination) => renderBook("rescue", { avatar, journey: { earned: 0, rescueCost: 0, destination } });
+  assert.match(rescue({ approach: true, nearHut: true }), /Dernier virage de La Rencluse/);
+  assert.match(rescue({ approach: true }), /Sentier de La Rencluse/);
+  assert.match(rescue({ approach: false }), /La Besurta/);
+  assert.match(rescue({ approach: true, nearHut: true }, { name: "Refuge visité" }), /Refuge visité/);
+});
+
 test("l’eau du refuge est gratuite et le petit-déjeuner reste visible hors service", () => {
   const breakfast = { id: "petit-dejeuner", kind: "meal", name: "Petit-déjeuner froid", price: 20, available: true, carbsG: 45 };
   const shop = [breakfast, { ...breakfast, id: "repas-chaud", available: false }];

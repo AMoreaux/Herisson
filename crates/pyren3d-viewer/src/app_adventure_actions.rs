@@ -156,9 +156,12 @@ impl App {
         let (x, y) = self.layout.projection.to_local(hut.lon, hut.lat);
         let now = js_sys::Date::now() / 1000.;
         let mut paths = json!({});
-        for (name, near) in [("near", true), ("parking", false)] {
-            let (mut run, runner) = self.adventure_start(now, self.adventure_weather(), near);
-            let start = [runner.x, runner.y];
+        for (name, start) in [
+            ("near", FINAL_BEND_POS),
+            ("trail", TRAILHEAD_POS),
+            ("parking", parking_position(&self.layout.projection)),
+        ] {
+            let (mut run, _) = self.adventure_start(now, self.adventure_weather(), start);
             let Some(line) = self.discovery_line(start, [x, y]) else {
                 continue;
             };
@@ -176,7 +179,11 @@ impl App {
     fn adventure_new_save(&self, avatar: &Value) -> Reply {
         let now = js_sys::Date::now() / 1000.;
         let avatar = Avatar::parse(avatar)?;
-        let (run, runner) = self.adventure_start(now, self.adventure_weather(), avatar.approach);
+        let (run, runner) = self.adventure_start(
+            now,
+            self.adventure_weather(),
+            self.adventure_origin(&avatar),
+        );
         let s = LocalSave {
             format: 2,
             rules: 1,
@@ -506,6 +513,7 @@ impl App {
                 avatar = Avatar::parse(&v["avatar"])?;
                 avatar.id = a.avatar.id.clone();
                 avatar.approach = a.avatar.approach;
+                avatar.near_hut = a.avatar.near_hut;
                 if avatar.cap && journey.ui(&run)["cap"] != true {
                     return Err("Accessoire encore verrouillé.");
                 }

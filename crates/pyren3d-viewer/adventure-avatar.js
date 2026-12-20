@@ -366,19 +366,21 @@ export function inspect(canvas, avatar, items) {
   };
 }
 
-export function departureInfo(paths, near) {
-  const path = near ? paths?.near : paths?.parking;
+export function departureInfo(paths, start) {
+  const path = paths?.[start];
   if (!path) return "Chargement des conditions du trajet…";
   if (!path.open)
     return (
       "Trajet bloqué dans le jeu. " +
       (path.reason || "Vérifie les conditions.") +
-      ((near ? paths.parking : paths.near)?.open ? " Choisis l’autre départ." : "")
+      (Object.values(paths).some(p => p?.open) ? " Choisis un autre départ." : "")
     );
   return (
     "GPS vers La Rencluse · " +
-    (path.distance / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) +
-    " km · " +
+    (path.distance < 1000
+      ? Math.round(path.distance) + " m"
+      : (path.distance / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " km") +
+    " · " +
     (path.night ? "Nuit" : "Jour") +
     (path.known ? "" : " · Météo partielle")
   );
@@ -427,7 +429,7 @@ export function createAvatar(existing, cap = false, signal) {
   dialog.innerHTML =
     `<form method="dialog"><header><h2>Mon aventurier</h2><button value="cancel" type="button" aria-label="Annuler">×</button></header>
    <div class="av-scroll">
-   ${existing ? "" : '<label class="av-departure">Point de départ<select name="approach"><option value="1">La Rencluse · départ proche</option><option value="0">Parking de La Besurta</option></select></label>'}
+   ${existing ? "" : '<label class="av-departure">Point de départ<select name="approach"><option value="near">La Rencluse · dernier virage</option><option value="trail">Sentier de La Rencluse</option><option value="parking">Parking de La Besurta</option></select></label>'}
    <div class="av-character"><canvas width="384" height="960" aria-label="Aperçu 3D, faire glisser pour tourner"></canvas>
    <section><label>Nom public<input name="nick" placeholder="Aventurier" maxlength="24" autocomplete="off" value="` +
     esc(a.name) +
@@ -457,11 +459,10 @@ export function createAvatar(existing, cap = false, signal) {
       if (!dialog.isConnected) return;
       try {
         paths = JSON.parse(window.pyren3dCourse(JSON.stringify({ action: "adventure", op: "departures" })));
-        if (paths?.near?.open === false && paths?.parking?.open) f.approach.value = "0";
-        if (paths?.parking?.open === false && paths?.near?.open) f.approach.value = "1";
       } catch {}
-      departure.textContent = departureInfo(paths, f.approach.value === "1");
-      if (!paths?.near || !paths?.parking) retry = setTimeout(check, 1500);
+      // Loading route conditions must not silently change the selected climb.
+      departure.textContent = departureInfo(paths, f.approach.value);
+      if (!paths?.near || !paths?.trail || !paths?.parking) retry = setTimeout(check, 1500);
     };
     check();
   }
@@ -473,8 +474,9 @@ export function createAvatar(existing, cap = false, signal) {
     for (const key of ["skin", "hair", "shorts", "style"]) a[key] = Number(f[key].value);
     a.female = !!Number(f.female.value);
     if (f.approach) {
-      a.approach = f.approach.value === "1";
-      departure.textContent = departureInfo(paths, a.approach);
+      a.nearHut = f.approach.value === "near";
+      a.approach = f.approach.value !== "parking";
+      departure.textContent = departureInfo(paths, f.approach.value);
     }
     a.name = f.nick.value.trim() || "Aventurier";
     a.beard = f.beard.checked;

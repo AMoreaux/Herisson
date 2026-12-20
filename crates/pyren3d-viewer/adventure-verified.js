@@ -141,7 +141,7 @@ export function tracking({
         if (active || !row) return;
         const frame = local("check");
         if (fresh) {
-          if (!frame.line) throw Error("Rejoins un départ de La Besurta pour lancer la vérification.");
+          if (!frame.line) throw Error("Rejoins un point de départ de l’aventure pour lancer la vérification.");
           row = await send("begin", { line: frame.line });
         }
         if (!row.display || gap(local("check").position, row.display.position) > 35)
@@ -224,7 +224,7 @@ export async function installVerified(host, { owner, command, notice, visible, r
           " m"
         : busy
           ? "Connexion au serveur…"
-          : "Au départ de La Besurta, active le suivi avant de marcher.");
+          : "Au point de départ, active le suivi avant de marcher.");
     detail.textContent = active
       ? "Le serveur rejoue la marche, les arrêts et le sac. En cas d’imprévu, le suivi attend ta décision. Les secours arrêtent le suivi."
       : "Le serveur reçoit tes commandes et recalcule la sortie depuis un départ sans matériel. Les primes d’observation restent personnelles. Tout partage demande ton accord.";

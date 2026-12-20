@@ -112,7 +112,8 @@ fn simulate(w: &World, b: Batch) -> Result<Value, String> {
         let at = match b.line.as_deref() {
             Some(records::PARKING) => w.parking,
             Some(records::TRAILHEAD) => records::TRAILHEAD_POS,
-            _ => return Err("Rejoins un départ de La Besurta.".into()),
+            Some(records::FINAL_BEND) => records::FINAL_BEND_POS,
+            _ => return Err("Rejoins un point de départ de l’aventure.".into()),
         };
         let run = aventure::start([at[0], at[1], w.z(at)?], at_s, weather.clone());
         (

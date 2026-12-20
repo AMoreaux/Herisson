@@ -6,7 +6,7 @@ Pour organiser une [compétition sur la boucle de l’Aneto](competition-aneto.m
 
 Sur ordinateur et téléphone, choisis ton activité depuis l’accueil.
 
-- [**Aventure**](aventure-marche.md) propose « Commencer » pour partir à pied du sentier de La Rencluse ou du parking de La Besurta. « Reprendre » retrouve le personnage et sa dernière position. Ton personnage a son propre profil. En marchant, tu peux suivre son effort à ×3,25. Le soleil et la météo suivent l’heure réelle du massif.
+- [**Aventure**](aventure-marche.md) propose « Commencer » au dernier virage avant La Rencluse. Le départ plus bas sur le sentier et le parking de La Besurta restent disponibles. « Reprendre » retrouve le personnage et sa dernière position. Ton personnage a son propre profil. En marchant, tu peux suivre son effort à ×3,25. Le soleil et la météo suivent l’heure réelle du massif.
 - **Contemplatif** ouvre la vallée en exploration libre, sans itinéraire ni fiche athlète. Les anciens liens `#vallee` restent valables. Tu peux modifier l’heure et la vitesse sans faire avancer ton aventure.
 - **Préparer une course** ouvre la préparation avec le parcours du jour présélectionné. Clique sur le **Parcours du jour** pour passer directement à sa météo.
 

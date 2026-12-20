@@ -6,7 +6,7 @@ Le record personnel et la dernière tentative restent disponibles sur l’appare
 
 ## Vérifier et partager une expédition
 
-Avec un compte connecté et un personnage synchronisé, ouvrir **Vérifier cette expédition** avant le premier pas. Sur une installation équipée du service de vérification, **Activer le suivi** démarre à La Besurta ou sur le sentier de La Rencluse avec le personnage initial. **Reprendre le suivi** exige de rejoindre la dernière position enregistrée par le serveur. L’écart affiché permet de contrôler ce point. Fermer le carnet laisse le suivi actif.
+Avec un compte connecté et un personnage synchronisé, ouvrir **Vérifier cette expédition** avant le premier pas. Sur une installation équipée du service de vérification, **Activer le suivi** démarre au dernier virage, plus bas sur le sentier de La Rencluse ou au parking de La Besurta avec le personnage initial. Le dernier virage possède sa propre ligne de départ (`start:rencluse-virage`). Ses chronos sont distincts de ceux des deux montées historiques, qui restent les parcours de référence du contre-la-montre privé. **Reprendre le suivi** exige de rejoindre la dernière position enregistrée par le serveur. L’écart affiché permet de contrôler ce point. Fermer le carnet laisse le suivi actif.
 
 Le [client de suivi](../crates/pyren3d-viewer/adventure-verified.js) transmet les commandes de marche, les actions et les repos. Le [service](../server/adventure.mjs) borne leur durée et reconstruit l’expédition avec le [moteur Rust](../crates/pyren3d-terrain/src/bin/adventure/main.rs). Le carnet personnel continue de fonctionner en cas de perte du suivi. Une copie hors ligne, même synchronisée ensuite, ne crée aucun résultat public.
 

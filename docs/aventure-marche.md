@@ -63,7 +63,7 @@ Après un secours, le motif reste visible pendant les deux minutes de récupéra
 ## Essayer la marche
 
 1. Se connecter puis choisir **Aventure** sur l’accueil. L’apparence du personnage ne change aucune performance.
-2. Choisir **La Rencluse · départ proche** pour commencer sur le sentier. **Parking de La Besurta** conserve l’approche complète. Le raccourci de départ ne crédite aucun mètre ni aucune goutte.
+2. Garder **La Rencluse · dernier virage**, proposé par défaut, pour commencer à environ 100 m du refuge par le sentier. L’entrée dans sa zone valide l’arrivée avant la fin du tracé. Tu démarres hors du refuge, sans tampon, sans goutte et sans équipement. Pour une montée plus longue, choisir **Sentier de La Rencluse** ou **Parking de La Besurta**. Reprendre une partie conserve la position et le départ du personnage.
 3. Pour une [tentative vérifiée](aventure-records.md#vérifier-et-partager-une-expédition), activer le suivi dans **Carnet > Records et fantômes** avant de marcher avec un compte synchronisé. Cette étape est facultative.
 4. En haut à gauche, toucher **GPS La Rencluse** près du **Carnet** puis **Suivre le GPS**. Le curseur règle l’effort. Si le guidage a été interrompu, relancer le GPS depuis la position actuelle. Une direction au clavier ou au joystick reprend la main. Échap annule la destination. Espace met en pause. Un imprévu suspend la marche jusqu’à la décision.
 5. À l’entrée du **Refugio de la Renclusa**, ouvrir **Refuge · Boutique**, puis **Acheter du matériel**. Le premier tampon apporte 50 gouttes, le prix de la flasque de 500 ml. Examiner l’objet en 3D, essayer puis confirmer. Le départ guidé suivant reste libre.
@@ -74,6 +74,8 @@ Après un secours, le motif reste visible pendant les deux minutes de récupéra
 Les six refuges gardés proposent boutique, réserve, eau et repos à toute heure dans le jeu. Les repas et la présence du gardien suivent les horaires du refuge. Un secours ramène au dernier refuge gardé ou au départ de repli. Le jeu annonce son prix avant confirmation. Il prélève au plus un cinquième des gains de la sortie, dans la limite du solde disponible. À zéro goutte, on peut toujours repartir après récupération.
 
 ### Rejoindre la première boutique en hiver
+
+Le dernier virage limite le temps passé dans le froid avant le premier achat. Au refuge, l’eau est gratuite. Avec les 50 gouttes du premier tampon, tu peux choisir une couverture de survie à 30 gouttes et la déplier depuis **Équipement** avant de repartir.
 
 Dans le jeu, la neige fraîche et le verglas ralentissent le personnage sur le [sentier de La Besurta à La Rencluse](../crates/pyren3d-terrain/src/aventure_atlas/approach.rs), mais le matériel vendu au refuge reste facultatif sur ce trajet. Le personnage peut toujours avoir froid. Si un imprévu suspend le guidage, choisis une réponse pour continuer.
 

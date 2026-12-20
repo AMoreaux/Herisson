@@ -6,7 +6,7 @@ use super::{
 use pyren3d_terrain::aventure::{self, pack::Pack, Checkpoint, Journey};
 use pyren3d_terrain::aventure_atlas::{
     distance,
-    records::{parking_position, TRAILHEAD_POS},
+    records::{parking_position, FINAL_BEND_POS, TRAILHEAD_POS},
     Atlas, Book, FirstApproach, Site, CELL_M, FIRST_HUT,
 };
 use pyren3d_terrain::ravitaillement::saisons::Etat;
@@ -36,6 +36,9 @@ pub(in crate::app) struct Avatar {
     pub shorts: u8,
     pub cap: bool,
     pub approach: bool,
+    // Existing saves only distinguish trailhead from parking.
+    #[serde(rename = "nearHut")]
+    pub near_hut: bool,
 }
 
 impl Avatar {
@@ -176,18 +179,23 @@ impl App {
         }
     }
 
+    fn adventure_origin(&self, avatar: &Avatar) -> [f64; 2] {
+        if avatar.near_hut {
+            FINAL_BEND_POS
+        } else if avatar.approach {
+            TRAILHEAD_POS
+        } else {
+            parking_position(&self.layout.projection)
+        }
+    }
+
     fn adventure_start(
         &self,
         now: f64,
         weather: SimWeather,
-        approach: bool,
+        [x, y]: [f64; 2],
     ) -> (super::Sortie, FreeRunner) {
         let projection = self.layout.projection;
-        let [x, y] = if approach {
-            TRAILHEAD_POS
-        } else {
-            parking_position(&projection)
-        };
         let (u, v) = projection.to_local(
             super::super::DEFAULT_FACING_LON,
             super::super::DEFAULT_FACING_LAT,
@@ -248,7 +256,7 @@ impl App {
             book = s.book;
             (run, s.runner)
         } else {
-            self.adventure_start(now, weather, avatar.approach)
+            self.adventure_start(now, weather, self.adventure_origin(&avatar))
         };
         if self.mode == CameraMode::Trail {
             self.set_mode(self.trail.previous);
@@ -756,10 +764,8 @@ impl App {
                 .get(id)
                 .ok_or("Refuge indisponible. Attends le chargement du massif.")?
                 .xy
-        } else if a.avatar.approach {
-            TRAILHEAD_POS
         } else {
-            parking_position(&self.layout.projection)
+            self.adventure_origin(&a.avatar)
         };
         let [x, y] = point;
         let pos = [x, y, self.trail_ground(x, y)];
