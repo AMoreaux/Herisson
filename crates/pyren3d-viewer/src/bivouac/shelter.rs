@@ -149,7 +149,9 @@ impl Shelter {
             "lanterne-poche" => 0.74,
             _ => 1.,
         };
-        Some((v(0.59, 0.16 * scale, self.size.z + 0.33), scale))
+        // Keep the lens clear of the walker in the portrait drone view and
+        // away from the stove on the other side of the entrance.
+        Some((v(0.04, 0.16 * scale, self.size.z + 0.40), scale))
     }
 
     /// The camp uniform distinguishes steady light (negative) from fire (positive).
