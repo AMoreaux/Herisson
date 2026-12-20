@@ -72,6 +72,46 @@ pub fn outcrop_mesh(variant: u8) -> VegMesh {
     mesh
 }
 
+/// A split slab and its chip share the twenty triangles of a single clast.
+/// The buried skirts meet the slope after the instance shear.
+pub fn talus_mesh() -> VegMesh {
+    use glam::Vec3;
+    let mut mesh = VegMesh::default();
+    let mut face = |a: Vec3, b: Vec3, c: Vec3| {
+        let normal = (b - a).cross(c - a).normalize().to_array();
+        for p in [a, b, c] {
+            mesh.indices.push(mesh.vertices.len() as u16);
+            mesh.vertices.push(VegVertex {
+                position: p.to_array(),
+                normal,
+                part: 0.,
+            });
+        }
+    };
+    for (center, scale, turn) in [
+        (Vec3::new(-0.09, 0., 0.), 1., 0.),
+        (Vec3::new(0.35, 0., 0.21), 0.46, 1.9_f32),
+    ] {
+        let (s, c) = turn.sin_cos();
+        let rim = [
+            [-0.37, 0.025, -0.09],
+            [0.09, 0.29, -0.19],
+            [0.29, 0.08, 0.04],
+            [-0.08, 0.15, 0.21],
+        ]
+        .map(|[x, y, z]| center + Vec3::new(c * x - s * z, y, s * x + c * z) * scale);
+        let foot = rim.map(|v| (center + (v - center) * 1.68).with_y(-0.22));
+        for i in 0..4 {
+            let j = (i + 1) % 4;
+            face(foot[i], rim[i], foot[j]);
+            face(foot[j], rim[i], rim[j]);
+        }
+        face(rim[1], rim[0], rim[3]);
+        face(rim[1], rim[3], rim[2]);
+    }
+    mesh
+}
+
 /// Shorter, thinner turf on exposed slopes, fading out above the pastures.
 /// The same cells survive density changes and shifts in the camera.
 pub fn grass_growth(y: f32, dx: f32, dz: f32, rank: f32) -> f32 {
@@ -270,6 +310,19 @@ mod tests {
         assert!((0.48..0.51).contains(&clearing));
         assert_eq!(spray(clearing, Some(0.), 61.), 0.);
         assert_eq!(spray(wet, None, 0.), 0.);
+    }
+
+    #[test]
+    fn split_clast_keeps_its_budget_and_buried_sides() {
+        let m = talus_mesh();
+        assert_eq!(m.triangles(), 20);
+        for shard in m.vertices.chunks_exact(30) {
+            assert!(shard.iter().any(|v| v.position[1] < 0.));
+            assert!(shard.iter().any(|v| v.position[1] > 0.));
+            assert!(shard
+                .iter()
+                .all(|v| glam::Vec3::from(v.normal).is_normalized()));
+        }
     }
 
     #[test]

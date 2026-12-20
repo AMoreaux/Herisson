@@ -163,7 +163,14 @@ fn vs_veg(in: VegIn) -> VegOut {
             p = p * size;
             // Draped beyond the volume distance.
             let keep = 1.0 - smoothstep(veg.params.z, veg.params.z * 1.1, d);
-            p.y = p.y * max(keep, 0.08);
+            let thickness = max(keep, 0.08);
+            p.y *= thickness;
+            if cretes() {
+                let width = 0.60+0.55*in.inst_b.z;
+                p.z *= width;
+                n.z /= width;
+                n.y /= thickness;
+            }
         } else if (kind == 4) {
             let keep = 1.0 - smoothstep(veg.params.z, veg.params.z * 1.1, d);
             var y = p.y * in.inst_a.z;
@@ -216,9 +223,9 @@ fn vs_veg(in: VegIn) -> VegOut {
         if (kind >= 2) {
             // Stones and slabs follow the slope.
             off.y = off.y + in.inst_b.x * off.x + in.inst_b.y * off.z;
-            if kind == 2 && cretes() {
+            if (kind == 2 || kind == 3) && cretes() {
                 // Inverse transpose of the height stretch and slope shear.
-                n.y /= 0.8 + 0.4*in.inst_a.z;
+                if kind == 2 { n.y /= 0.8 + 0.4*in.inst_a.z; }
                 n.x -= n.y*in.inst_b.x;
                 n.z -= n.y*in.inst_b.y;
             }
@@ -236,6 +243,7 @@ fn vs_veg(in: VegIn) -> VegOut {
     out.fade = vec2<f32>(select(1.0, fade_in, band > 0), fade_out);
     out.local = vec4<f32>(in.position.x, in.position.y, model, in.part);
     if kind == 5 { out.local.w = bare; }
+    if kind == 2 || kind == 3 { out.local.w = in.inst_b.z; }
     if cretes() && (kind == 0 || kind == 5) {
         // Vary foliage by stand and by individual even on distant quads.
         let foliage = kind == 5 || in.part > 0.5;
@@ -385,7 +393,16 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             let mineral = mix(vec3<f32>(0.097,0.112,0.163),vec3<f32>(0.32,0.31,0.29),cap);
             let sunlit = mix(vec3<f32>(0.29,0.25,0.25),vec3<f32>(0.63,0.55,0.44),cap);
             let bounce = 0.89 + 0.18 * dot(n,vec3<f32>(-0.60,0.64,0.48));
-            painted = mix(mineral*bounce,sunlit*warm,plane*beam)*(0.42+0.58*toe);
+            let vein = mix(vec3<f32>(0.78,0.84,0.96),vec3<f32>(1.18,1.04,0.88),in.local.w);
+            painted = mix(mineral*bounce,sunlit*warm,plane*beam)*(0.38+0.62*toe)*vein;
+            if kind == 2 && dist < 75. {
+                // Quartz seams cross adjacent faces in world space.
+                let q = in.world.xz + in.world.y*vec2<f32>(0.53,-1.34);
+                let grit = ridge_noise(q*5.7);
+                let band = dot(in.world,vec3<f32>(0.41,1.7,-0.26))+0.08*grit;
+                let quartz = 1.-smoothstep(0.012,0.055,abs(fract(band)-0.5));
+                painted *= 1.+(0.19*grit+0.31*quartz)*(1.-smoothstep(12.,75.,dist));
+            }
         } else if (kind == 0 || kind == 5) && (crown || !beech || frame.cloud_sheet.w < 0.5) {
             // Alternating whorls on the simpler pine meshes give way to the
             // silhouette at distance. Keep trunks and hardwoods distinct.

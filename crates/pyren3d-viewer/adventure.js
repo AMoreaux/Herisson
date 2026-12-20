@@ -1,3 +1,4 @@
+import { drop } from "./adventure-ui.js";
 import { esc } from "./course.js";
 import {
   renderBook,
@@ -7,10 +8,9 @@ import {
   drops,
   names,
   clock,
-  storeRows,
+  slotNames,
   comparison,
   searchPlaces,
-  fact,
 } from "./adventure-carnet.js";
 
 const command = (op, extra = {}) => {
@@ -20,8 +20,6 @@ const command = (op, extra = {}) => {
 };
 export { command as adventureCommand };
 const heading = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
-const drop =
-  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C11 4 5 11 5 15a7 7 0 0 0 14 0c0-4-6-11-7-13Z" fill="#6bd3fc"/><path d="M8 15q0 3 3 3" fill="none" stroke="white" stroke-width="1.5" stroke-linecap="round"/></svg>';
 const book =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4a2 2 0 0 1 2-2h12v17H7a2 2 0 0 0 0 4h12M5 4v17m3-8 3-5 2 3 1-1 2 3H8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';
 
@@ -124,7 +122,8 @@ export function adventureDesk() {
     page = "book",
     remote = "",
     comparisonTarget,
-    filter = "",
+    gear = {},
+    sections = {},
     serial = 0,
     timer,
     lastIncident,
@@ -140,7 +139,7 @@ export function adventureDesk() {
     thumbnails?.disconnect();
     const canvases = content.querySelectorAll("canvas[data-product]");
     if (!canvases.length) return;
-    const rows = page === "shop" ? state.pack.shop : state.pack.items;
+    const rows = page === "shop" ? [...state.pack.items, ...state.pack.shop] : state.pack.items;
     const items = new Map(rows.map(item => [item.id, item]));
     import("./adventure-avatar.js").then(({ thumbnail }) => {
       if (!dialog.open || !canvases[0].isConnected) return;
@@ -155,22 +154,65 @@ export function adventureDesk() {
       for (const canvas of canvases) thumbnails.observe(canvas);
     });
   }
-  function load(view = page, id = remote, keep = false) {
-    const y = keep ? content.scrollTop : 0;
+  function load(view = page, id = remote, keep = false, section = view) {
     state = command("info", { view, id });
-    if (view !== page || remote !== id) {
-      filter = "";
+    if (!keep) {
+      sections = {};
+      gear = { section };
       comparisonTarget = state.journey.pin;
     }
     page = view;
     remote = id;
+    paint(keep);
+  }
+  function paint(keep, focus, filtering = false) {
+    const y = keep ? content.scrollTop : 0;
+    if (keep && at(".av-list")?.clientHeight) gear.scroll = at(".av-list").scrollTop;
+    const detailTop = keep && !focus && !filtering ? at(".av-info")?.scrollTop : 0;
+    const active = keep ? document.activeElement : null;
+    const field = active?.dataset?.field;
+    const caret = active?.selectionStart;
+    const draft = keep && at("#av-config")?.value;
+    const isGear = page === "pack" || page === "shop";
+    dialog.toggleAttribute("data-gear", isGear);
     const token = ++serial;
     at("#av-heading").textContent = names[page] || "Carnet";
     at("[data-av=back]").hidden = page === "book" || page === "incident";
     at("#av-balance").textContent = state.journey.drops;
-    content.innerHTML = renderBook(view, state, filter, command);
+    const markup = renderBook(page, state, gear, command);
+    // Keep the search field mounted while typing, including mobile IME composition.
+    if (filtering) {
+      const fragment = document.createElement("template");
+      fragment.innerHTML = markup;
+      const next = fragment.content.querySelector(".av-workbench");
+      at(".av-list").replaceWith(next.querySelector(".av-list"));
+      const workbench = at(".av-workbench");
+      workbench.lastElementChild.replaceWith(next.lastElementChild);
+      workbench.removeAttribute("data-selected");
+      workbench.toggleAttribute("data-outfit", next.hasAttribute("data-outfit"));
+    } else content.innerHTML = markup;
+    const card = at(".av-detail");
+    if (card) {
+      const item = (page === "shop" ? state.pack.shop : state.pack.items).find(i => i.id === card.dataset.item);
+      card.item = item;
+      if (card.querySelector(".av-compare")) compare(card, item);
+      if (card.querySelector("canvas")) inspect(card, false);
+    }
+    if (isGear && !at("[data-selected]")) gear.selected = "";
+    if (isGear && state.pack.busyS) {
+      for (const b of content.querySelectorAll("button[data-av]"))
+        if (["fill", "drink", "move", "eat", "light", "battery", "blanket", "load", "save", "pay"].includes(b.dataset.av))
+          b.disabled = true;
+    }
+    at("[data-av=back]").setAttribute("aria-label", gear.selected ? "Retour à la liste" : "Retour au carnet");
     if (!dialog.open) dialog.showModal();
-    content.focus({ preventScroll: true });
+    if (at(".av-list")) at(".av-list").scrollTop = gear.scroll || 0;
+    if (at(".av-info")) at(".av-info").scrollTop = detailTop || 0;
+    if (draft && at("#av-config")) at("#av-config").value = draft;
+    const restore = field ? at('[data-field="' + field + '"]') : active?.id === "av-config" ? at("#av-config") : null;
+    const target = restore || (focus && at(focus));
+    (target?.getClientRects().length ? target : content).focus({ preventScroll: true });
+    if (restore && caret != null) restore.setSelectionRange(caret, caret);
     content.scrollTop = y;
     showProducts();
     if (page === "map") drawHistory(content, state);
@@ -198,74 +240,57 @@ export function adventureDesk() {
     load(page, remote, true);
     notice(message);
   }
-  function preview(item, owned) {
-    const wearable = !["meal", "camp"].includes(item.kind);
-    content.querySelector(".av-preview")?.remove();
-    const card = document.createElement("section");
-    card.className = "av-preview";
-    card.innerHTML =
-      `<h3>` +
-      esc(item.name) +
-      "</h3>" +
-      `<canvas width="800" height="480" tabindex="0" aria-label="${esc(item.name)} en 3D. Glisse ou utilise les flèches pour tourner."></canvas>` +
-      "<p>" +
-      esc(fact(item)) +
-      `</p>` +
-      (owned ? "" : '<div class="av-compare"></div>') +
-      `<div class="av-actions"><button data-av="cancel">Retour</button>` +
-      (wearable ? '<button data-av="try">Essayer</button>' : "") +
-      (owned || !state.here?.guarded || remote
-        ? ""
-        : `<button class="av-primary" data-av="pay" data-id="` +
-          esc(item.id) +
-          `" ` +
-          (!item.available || item.price > state.journey.drops ? "disabled" : "") +
-          `>Acheter · ` +
-          drops(item.price) +
-          `</button>`) +
-      `</div>`;
-    card.item = item;
-    if (!owned) compare(card, item);
-    content.prepend(card);
-    content.scrollTop = 0;
-    inspect(card, false);
+  function switchSection(section, options) {
+    if (at(".av-list")?.clientHeight) gear.scroll = at(".av-list").scrollTop;
+    sections[gear.section] = { ...gear, selected: "" };
+    const view = section === "shop" ? "shop" : "pack";
+    state = command("info", { view, id: "" });
+    page = view;
+    remote = "";
+    gear = options ? { section, ...options } : sections[section] || { section };
+    paint(false, gear.selected ? ".av-info" : '[data-av=section][aria-pressed=true]');
+  }
+  function toList() {
+    const id = gear.selected;
+    gear.selected = "";
+    paint(true, '[data-av=pick][data-id="' + CSS.escape(id) + '"]');
   }
   function compare(card, item) {
     const pane = card.querySelector(".av-compare");
     const pay = card.querySelector("[data-av=pay]");
-    if (item.owned) {
-      pane.textContent = "Déjà dans ton équipement.";
-      return;
-    }
     const routes = state.offers || [];
     const select = routes.length
-      ? `<label>Sortie depuis ta position
-          <select><option value="">Équipement seul</option>${routes.map(o =>
+      ? `<label>Comparer sur un itinéraire
+          <select><option value="">Sans itinéraire</option>${routes.map(o =>
             `<option value="${esc(o.id)}" ${o.id === comparisonTarget ? "selected" : ""}>${esc(o.name)} · ${metres(o.distance)}</option>`
           ).join("")}</select></label>` : "";
     const swap = item.replace
       ? `<label><input type="checkbox"> Équiper ce modèle et ranger ${esc(item.replace.name)} en réserve</label>` : "";
-    pane.innerHTML = `<h4>Avant et après achat</h4>${swap}${select}<div aria-live="polite"></div>`;
+    pane.innerHTML = `${swap}<div aria-live="polite"></div>${select}`;
     const result = pane.querySelector("[aria-live]");
     const balance = state.journey.drops - item.price;
     const update = () => {
       const replace = pane.querySelector("input")?.checked ? item.replace.id : undefined;
       const target = pane.querySelector("select")?.value;
       comparisonTarget = target;
-      card.querySelector("p").textContent = fact(replace ? { ...item, defaultSlot: "worn" } : item);
-      if (pay) pay.disabled = true;
+      const destination = card.querySelector("[data-destination]");
+      if (destination) destination.textContent = item.kind === "meal" ? "Sur place" : slotNames[replace ? "worn" : item.defaultSlot];
+      if (pay) {
+        pay.disabled = true;
+        if (balance < 0) destination.textContent += " · Il manque " + drops(-balance);
+      }
       try {
         const trial = command("compare", { id: item.id, replace, target, hut: remote });
         const reserve = !replace && item.defaultSlot === "reserve" && item.kind !== "meal";
-        result.innerHTML = (reserve ? "<p>Livraison en réserve · Aucun effet sur la sortie.</p>" : "") +
-          comparison(trial, balance) +
+        result.innerHTML = (reserve && !pay ? "<p>Cet objet restera en réserve.</p>" : "") +
+          comparison(trial, pay && balance < 0 ? null : balance) +
           (!item.available ? "<p>Indisponible pour le moment.</p>" : "");
         if (pay) {
           card.replaceId = replace;
-          pay.disabled = !item.available || balance < 0;
+          pay.disabled = !item.available || balance < 0 || !!state.pack.busyS;
         }
       } catch (e) {
-        result.textContent = e.message + (target ? " Sélectionne « Équipement seul » pour comparer sans itinéraire." : "");
+        result.textContent = e.message + (target ? " Réessaie sans itinéraire." : "");
       }
     };
     pane.addEventListener("change", update);
@@ -275,9 +300,14 @@ export function adventureDesk() {
     const { inspect } = await import("./adventure-avatar.js");
     if (!card.isConnected) return;
     const item = card.item;
-    inspect(card.querySelector("canvas"), tryOn ? state.avatar : null, [
-      { ...item, slot: item.defaultSlot === "hand" || item.slot === "hand" ? "hand" : "worn" },
-    ]);
+    const visible = ["worn", "hand", "pocket", "strap"];
+    const slot = [item.slot, item.defaultSlot, ...(item.slots || [])].find(s => visible.includes(s)) || "worn";
+    const outfit = tryOn ? state.pack.items.filter(i => i.qty && i.id !== item.id &&
+      !(slot === "worn" && i.slot === "worn" && i.kind === item.kind)) : [];
+    const canvas = card.querySelector("canvas");
+    const fresh = canvas.cloneNode();
+    canvas.replaceWith(fresh);
+    inspect(fresh, tryOn ? state.avatar : null, [...outfit, { ...item, slot }]);
   }
   async function action(e) {
     const el = e.target.closest("[data-av]");
@@ -288,7 +318,15 @@ export function adventureDesk() {
     notice("");
     try {
       if (av === "close") return dialog.close();
-      if (av === "back") return load("book", "");
+      if (av === "back") return gear.selected ? toList() : load("book", "");
+      if (el.dataset.section) return load(av, id, false, el.dataset.section);
+      if (av === "section") return switchSection(id);
+      if (av === "browse") return switchSection("shop", { category: id });
+      if (av === "manage") return switchSection(el.dataset.stock, { selected: id });
+      if (av === "clear") {
+        gear = { section: gear.section };
+        return paint(false, ".av-list");
+      }
       if (av === "home") {
         dialog.close();
         location.hash = "accueil";
@@ -326,23 +364,23 @@ export function adventureDesk() {
         if (live.journal.guarded) return load("refuge", "");
         return load("start", "");
       }
-      if (av === "buy" || av === "inspect") {
-        const item = (av === "buy" ? state.pack.shop : state.pack.items).find((row) => row.id === id);
-        if (item) preview(item, av === "inspect");
-        return;
+      if (av === "pick") {
+        if (el.matches(".av-anchor")) return switchSection("pack", { selected: id });
+        gear.selected = id;
+        return paint(true, ".av-info");
       }
       if (av === "try") {
-        const card = el.closest(".av-preview");
-        const on = el.textContent === "Essayer";
+        const on = el.dataset.trying !== "true";
+        el.dataset.trying = String(on);
         el.textContent = on ? "Voir l’objet" : "Essayer";
-        return inspect(card, on);
+        return inspect(el.closest(".av-detail"), on);
       }
       if (av === "cancel") return el.closest(".av-preview").remove();
       if (av === "pay") {
-        const item = state.pack.shop.find((row) => row.id === id);
-        command("buy", { id, replace: el.closest(".av-preview").replaceId });
-        load("pack", "");
-        return notice(item.name + " · " + drops(item.price) + " dépensées");
+        const item = state.pack.shop.find(row => row.id === id);
+        const replace = el.closest(".av-detail").replaceId;
+        const place = item.kind === "meal" ? "Consommé sur place" : slotNames[replace ? "worn" : item.defaultSlot];
+        return change("buy", { id, replace }, item.name + " · " + place + " · −" + drops(item.price));
       }
       if (av === "route") {
         const route = command("preview", { id });
@@ -404,14 +442,9 @@ export function adventureDesk() {
         return change("buy", { id }, meal.name + " · " + meal.carbsG + " g à digérer. Repose-toi pour reconstituer tes réserves.");
       }
       if (av === "cup") return change("cup", {}, "Eau du refuge · absorption en cours.");
-      if (av === "save")
-        return change(av, { name: at("#av-config").value.trim() }, "Configuration enregistrée.");
-      if (av === "filter") {
-        filter = id;
-        at(".av-catalogue").innerHTML = storeRows(state, filter);
-        showProducts();
-        for (const b of content.querySelectorAll("[data-av=filter]"))
-          b.setAttribute("aria-pressed", b.dataset.id === id ? "true" : "false");
+      if (av === "save") {
+        change(av, { name: at("#av-config").value.trim() }, "Kit enregistré.");
+        at("#av-config").value = "";
         return;
       }
       if (av === "history") {
@@ -426,7 +459,7 @@ export function adventureDesk() {
             fill: "Contenants remplis.",
             drink: "Gorgée prise.",
             eat: el.dataset.mix ? "Boisson préparée. Bois pour absorber les glucides." : "Apport enregistré.",
-            load: "Configuration rappelée.",
+            load: "Kit équipé.",
             battery: "Batterie remplacée.",
             blanket: "Couverture dépliée. Tu te réchauffes progressivement.",
             light: "Éclairage réglé.",
@@ -444,15 +477,31 @@ export function adventureDesk() {
   controls.addEventListener("click", action);
   optics.addEventListener("click", action);
   dialog.addEventListener("input", (e) => {
+    const field = e.target.dataset.field;
+    if (field && e.target.closest(".av-filters")) {
+      gear[field] = field === "budget" ? e.target.checked : e.target.value;
+      gear.selected = "";
+      paint(true, null, true);
+      at(".av-list").scrollTop = 0;
+    }
     if (e.target.matches(".av-search")) at(".av-results").innerHTML = searchPlaces(state, e.target.value);
   });
   dialog.addEventListener("keydown", (event) => event.stopPropagation());
+  dialog.addEventListener("cancel", (e) => {
+    if (!gear.selected) return;
+    e.preventDefault();
+    toList();
+  });
   dialog.addEventListener("close", () => {
     ++serial;
     thumbnails?.disconnect();
     notice("");
   });
   dialog.addEventListener("change", (e) => {
+    if (e.target.matches("[data-variant]")) {
+      gear.selected = e.target.value;
+      paint(true, "[data-variant]");
+    }
     if (e.target.closest(".av-map")) drawHistory(content, state);
   });
   return (s) => {
@@ -489,6 +538,8 @@ export function adventureDesk() {
     if (dialog.open) {
       at("#av-balance").textContent = j.drops;
       if (at(".av-remain")) at(".av-remain").textContent = j.rest ? clock(j.rest.remaining) : "Terminé";
+      const busy = at("[data-gear-time]");
+      if (busy) busy.textContent = "En cours · " + clock(Math.ceil(j.busy / 3.25));
       const countdown = at("[data-camp-time]");
       if (countdown && j.camp?.remaining) countdown.textContent = clock(Math.ceil(j.camp.remaining / 3.25));
       const campChanged = page === "pack" && (state.status.camp?.id !== j.camp?.id ||

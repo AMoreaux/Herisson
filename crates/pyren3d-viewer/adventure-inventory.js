@@ -1,0 +1,406 @@
+import { esc } from "./course.js";
+import { product, productDetails, productName } from "./race-catalog.js";
+import { actions, button, clock, drop, drops, litres, main, metres, note, num, row } from "./adventure-ui.js";
+
+export const slotNames = {
+  worn: "Sur moi",
+  hand: "En main",
+  bag: "Dans le sac",
+  strap: "Fixation",
+  reserve: "Réserve",
+  pocket: "Poche",
+};
+const departments = {
+  water: ["bottle"],
+  food: ["food", "meal"],
+  bags: ["bag"],
+  layers: ["top", "middle"],
+  jackets: ["jacket"],
+  shoes: ["shoes"],
+  gear: ["poles", "axe", "crampons", "harness", "rope"],
+  light: ["lamp", "battery"],
+  tools: ["binoculars", "care"],
+  camp: ["camp"],
+};
+const captions = {
+  water: "Hydratation", food: "Alimentation", bags: "Sacs", layers: "Hauts", jackets: "Vestes",
+  shoes: "Chaussures", gear: "Technique", light: "Éclairage", tools: "Accessoires", camp: "Bivouac",
+};
+const strapLabels = { poles: "bâtons", axe: "piolet", crampons: "crampons" };
+export function fact(item) {
+  const article = product(item.id);
+  const carrier = item.kind === "bag";
+  const water = article?.hydratation;
+  return [
+    num(item.massG) + (water ? " g à vide" : " g"),
+    article ? productDetails(article) : item.effect,
+    item.kind === "camp" && !item.setupS && (item.bedding ? "Couchage en bivouac" : "Transport uniquement"),
+    item.volumeMl ? litres(item.volumeMl) + " rangé" : "",
+    carrier && !article && !item.effect && litres(item.capacityMl) + " utiles",
+    item.pockets && num(item.pockets) + (item.pockets > 1 ? " poches" : " poche"),
+    item.reservoir && "Logement pour poche à eau",
+    item.straps?.length && "Attaches pour " + item.straps.map(s => strapLabels[s]).join(", "),
+    item.swayPct && "Ballottement ×" + String(item.swayPct / 100).replace(".", ","),
+    water?.type === "poche" && "Sac compatible requis",
+    water?.type === "flasque_filtrante" && "Permet de filtrer les sources non balisées dans le jeu",
+    item.kind === "poles" && "Deux mains",
+    item.kind !== "meal" && item.defaultSlot && slotNames[item.defaultSlot],
+  ].filter(Boolean).join(" · ");
+}
+// Group only interchangeable portions. Each flavour retains its stock and purchase ID.
+function variants(list) {
+  const groups = new Map();
+  for (const i of list) {
+    const food = i.kind === "food" && product(i.id)?.alimentation;
+    const key = food
+      ? JSON.stringify([food, i.massG, i.volumeMl, i.price, i.defaultSlot, i.exclusive, i.available])
+      : i.id;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(i);
+  }
+  return [...groups.values()];
+}
+
+export function supplies(plan, title = "Provisions pour l’aller") {
+  if (!plan) return "";
+  const { waterMl, needMl, carbsG, needG, deficitMl, mixMl } = plan;
+  const line = (name, have, need, unit, conditional = false) => {
+    if (!need) return row(name + " · " + num(have) + unit + " emportés", "Besoin déjà couvert");
+    const missing = Math.max(0, need - have);
+    const status = missing ? "Manque " + num(missing) + unit : conditional ? "Vérifie la dilution" : "Suffisant";
+    return `<div class="av-line"><span>${name} · ${num(have)} / ${num(need)}${unit}</span>
+      <b class="${missing || conditional ? "av-short" : "av-enough"}">${status}</b></div>`;
+  };
+  return "<h4>" + title + "</h4>" + note("Emporté / estimation à effort constant, sans ravitaillement en route.") +
+    line("Eau", waterMl, needMl, " ml") + line("Glucides", carbsG, needG, " g", mixMl > waterMl && needG > 0) +
+    (deficitMl ? note("Déficit au départ en plus du trajet · " + num(deficitMl) + " ml") : "") +
+    (mixMl > waterMl ? note("Prévoir " + num(mixMl) + " ml d’eau au total pour utiliser toutes les poudres.") : "");
+}
+
+export function comparison({ before, after, wait, route }, balance) {
+  const yes = (b) => b ? "Oui" : "Non";
+  const values = [
+    ["Charge", "g", n => num(n) + " g"],
+    ["Volume libre", "room", litres],
+    ["Mains libres", "hands", num],
+    ["Capacité en eau", "water", litres],
+    ["Filtration", "filter", yes],
+    ["Baudrier porté", "harness", yes],
+    ["Corde emportée", "rope", yes],
+    ["Isolation à sec", "clo", n => num(n, 2) + " clo"],
+    ["Imperméable", "rain", yes],
+    ["Coupe-vent", "wind", yes],
+    ["Bâtons en main", "poles", yes],
+    ["Piolet en main", "axe", yes],
+    ["Crampons portés", "crampons", yes],
+    ["Jumelles", "zoom", n => n ? "×" + n : "Aucune"],
+    ["Glucides en portions", "food", n => num(n, 1) + " g"],
+    ["Glucides à digérer", "carbs", n => num(n, 1) + " g"],
+    ["Frontale en mode standard", "lamp", n => n == null ? "Aucune" : clock(n)],
+  ];
+  const rows = values.filter(([, k]) => before[k] !== after[k])
+    .map(([label, k, fmt]) => row(label, fmt(before[k]) + " → " + fmt(after[k])));
+  if (balance != null) rows.push(row("Solde après achat", balance < 0 ? "Il manque " + drops(-balance) : drops(balance)));
+  if (wait) rows.push(row("Manipulation", num(wait) + " s de jeu"));
+  if (route) {
+    const status = (gate) => gate.firstBlock?.reason || gate.reason || "Aucun blocage détecté";
+    const old = status(route.current), next = status(route.planned);
+    rows.push(
+      "<h4>" + metres(route.metres) + " · D+ " + metres(route.up) + "</h4>",
+      row("En mouvement", clock(Math.round(route.before)) + " → " + clock(Math.round(route.after))),
+      row("Accès", old === next ? next : old + " → " + next),
+      note("Estimation à effort constant, hors pauses. Le jeu vérifie chaque passage sur place."),
+      supplies(route.supplies, "Provisions après achat"),
+    );
+  }
+  return rows.join("");
+}
+
+export function sleepDetails(night, preview) {
+  const conditions = night.minTempC == null ? "" : [
+    (preview ? "" : "Mini ") + num(night.minTempC) + " °C",
+    "Vent " + num(night.peakWindKmh) + " km/h",
+    "Précipitations " + num(night.peakRainMmH) + " mm/h",
+  ].join(" · ");
+  return row(preview ? "Récupération estimée" : "Récupération du sommeil", num(night.qualityPct) + " %") +
+    note([night.shelter, night.duvet || "Sans duvet", night.pad || "Sans matelas"].join(" · ")) +
+    (conditions ? note(conditions) : "") +
+    (night.weatherMissing ? note(conditions ? "Météo partiellement disponible." : "Météo indisponible · Estimation prudente.") : "") +
+    note("Réduction de la fatigue restante des jambes, des bras, du cœur et du mental.");
+}
+
+function bivouac(s) {
+  const camp = s.status?.camp;
+  const title = "<h3>Bivouac</h3>";
+  if (camp) {
+    if (s.status.rest)
+      return title + row("Sommeil en cours", camp.name) +
+        '<p>Réveil dans <b class="av-remain">' + clock(Math.ceil(s.status.rest.remaining)) + "</b></p>";
+    if (camp.remaining > 0)
+      return title + row(camp.name, "Montage en cours") +
+        '<p>Temps restant · <b data-camp-time>' + clock(Math.ceil(camp.remaining / 3.25)) + "</b></p>" +
+        actions(main("fold", "Annuler le montage", camp.id));
+    return title +
+      (s.night ? sleepDetails(s.night, true) : row(camp.name, "Abri installé")) +
+      note("Dormir clôture la sortie. Le froid peut persister au réveil. Replie l’abri pour repartir.") +
+      actions(main("camp-sleep", "Dormir · 2 min", camp.id), button("fold", "Replier l’abri", camp.id));
+  }
+  const shelters = s.pack.items.filter(i => i.setupS);
+  if (!shelters.length)
+    return s.pack.items.some(i => i.kind === "camp") ? title + note("Emporte une tente ou un tarp pour installer ton bivouac.") : "";
+  const packed = shelters.filter(i => i.qty && i.slot === "bag");
+  if (!packed.length) return title + note("Ton abri est en réserve. Reprends-le au refuge pour pouvoir l’installer.");
+  if (s.here) return title + note("Éloigne-toi du refuge pour installer ton bivouac.");
+  if (s.waterOrGlacier) return title + note("Rejoins la terre ferme, hors glacier, pour installer ton bivouac.");
+  return title +
+    note("Le montage arrête le GPS. Tu pourras l’annuler ou replier l’abri pour repartir.") +
+    actions(...packed.map(i => main("pitch", "Monter · " + i.name + " · " + i.setupS / 60 + " min de jeu", i.id)));
+}
+
+const emptySlots = { bottle: "flask", jacket: "jacket", top: "base", bag: "sac", shoes: "chaussures", lamp: "lamp" };
+function art(i) {
+  if (!i.id) return `<svg class="av-art" viewBox="0 0 64 64" aria-hidden="true"><use href="assets/race-pack.svg#${emptySlots[i.kind]}"/></svg>`;
+  return `<canvas class="av-art" width="160" height="160" data-product="${esc(i.id)}" aria-hidden="true"></canvas>`;
+}
+
+const fold = (text = "") => text.toLocaleLowerCase("fr").normalize("NFD").replace(/\p{M}/gu, "");
+function fullName(i) {
+  const article = i.name?.endsWith("…") && product(i.id);
+  return article ? [productName(article), article.variante].filter(Boolean).join(" · ") : i.name;
+}
+const matches = (i, key) => !key || departments[key]?.includes(i.kind);
+function groups(s, ui) {
+  const query = fold(ui.query || "").trim();
+  const shopping = ui.section === "shop";
+  const stock = shopping ? s.pack.shop : s.pack.items;
+  const list = (stock || []).filter(i =>
+    (shopping ? !ui.budget || (i.available && i.price <= s.journey.drops) :
+      ui.section === "reserve" ? i.reserve : i.qty) &&
+    matches(i, ui.category) && fold(fullName(i)).includes(query));
+  if (!shopping) return list.map(i => [i]);
+  list.sort((a, b) => {
+    if (ui.sort === "mass") return a.massG - b.massG;
+    if (ui.sort === "price") return a.price - b.price;
+    return Number(b.id === "salomon-soft-flask-500-42") - Number(a.id === "salomon-soft-flask-500-42")
+      || a.price - b.price;
+  });
+  if (!ui.sort && !ui.category && !query) {
+    // Surface one entry per family before the rest of the price-sorted catalogue.
+    const kinds = ["bottle", "bag", "top", "lamp", "shoes", "poles", "food", "jacket", "camp", "binoculars"];
+    const first = kinds.map(kind => list.find(i => i.kind === kind && (kind !== "camp" || i.setupS))).filter(Boolean);
+    return variants([...first, ...list.filter(i => !first.includes(i))]);
+  }
+  return variants(list);
+}
+
+function tile(group, selected, section) {
+  const i = group.find(x => x.id === selected) || group[0];
+  const shop = section === "shop";
+  const qty = section === "reserve" ? i.reserve : i.qty;
+  const unit = shop && i.kind === "bag" ? litres(i.capacityMl)
+    : i.kind === "bottle" && !shop ? num(i.waterMl) + " ml"
+    : i.kind === "lamp" && !shop ? num(i.chargePct) + " %" : num(i.massG) + " g";
+  const price = i.owned ? "Acquis" : !i.available ? "Indisponible"
+    : `<span class="av-price" aria-label="${drops(i.price)}">${drop}${num(i.price)}</span>`;
+  return `<button class="av-item" data-av="pick" data-id="${esc(i.id)}" aria-pressed="${selected === i.id}">
+    ${art(i)}<strong>${esc(i.name)}</strong>
+    <span class="av-meta">${shop ? price : section === "reserve" ? "" : esc(slotNames[i.slot])}
+      <span>${unit}</span></span>
+    ${group.length > 1 ? `<b>${group.length} goûts</b>` : qty > 1 ? `<b>×${qty}</b>` : ""}
+    ${i.exclusive ? "<em>Exclusif</em>" : ""}
+  </button>`;
+}
+
+const verbs = {
+  worn: "Équiper", hand: "Prendre en main", bag: "Ranger dans le sac",
+  strap: "Fixer au sac", pocket: "Mettre en poche", reserve: "Déposer en réserve",
+};
+
+function useItem(i, s, reserve) {
+  if (reserve && !s.here?.guarded) return "";
+  const ops = [];
+  if (!reserve) {
+    if (i.id === "couverture" && !s.status?.cold?.blanket)
+      ops.push(main("blanket", "Déplier la couverture · 15 min de jeu", i.id));
+    if (i.kind === "food") {
+      const ml = product(i.id)?.alimentation?.dilution_ml;
+      ops.push(ml ? button("eat", "Préparer · " + num(ml) + " ml", i.id, 'class="av-primary" data-mix="1"') : main("eat", "Manger", i.id));
+    }
+    if (i.kind === "bottle" && i.waterMl) ops.push(main("drink", "Boire", i.id));
+    if (i.kind === "battery") ops.push(main("battery", "Changer la batterie", i.id));
+    if (i.kind === "lamp" && i.slot === "worn") {
+      ops.push(...["Éteindre", "Éco", "Standard", "Puissant"].map((label, mode) =>
+        button("light", label, i.id, `data-mode="${mode}" aria-pressed="${s.pack.light === mode}"`)));
+    }
+  }
+  const blocked = new Set();
+  for (const move of i.moves || []) {
+    const take = move.slot === i.slot || !i.qty;
+    if (take !== reserve || (!s.here?.guarded && move.slot === "reserve")) continue;
+    if (move.error && !s.pack.capacityMl && ["pocket", "strap", "bag"].includes(move.slot)) {
+      blocked.add("Sac compatible requis pour le rangement.");
+      continue;
+    }
+    if (move.error) {
+      blocked.add(move.error + (move.excessMl ? " · " + litres(move.excessMl) + " de trop" : ""));
+      continue;
+    }
+    const label = take && i.qty ? "Reprendre une unité" : verbs[move.slot];
+    ops.push(button("move", label, i.id, `data-slot="${esc(move.slot)}"${reserve && !ops.length ? ' class="av-primary"' : ""}`));
+  }
+  return (ops.length ? actions(...ops) : "") + [...blocked].map(note).join("");
+}
+
+function describe(i, s, ui, group) {
+  const shop = ui.section === "shop";
+  const reserve = ui.section === "reserve";
+  const stock = s.pack.items?.find(a => a.id === i.id);
+  const owned = [stock?.qty && (stock.qty > 1 ? stock.qty + " · " : "") + slotNames[stock.slot],
+    stock?.reserve && stock.reserve + " en réserve"].filter(Boolean).join(" / ");
+  const manage = shop && stock && !s.store && !s.pack.busyS
+    ? button("manage", stock.qty ? "Voir dans l’inventaire" : "Voir en réserve", i.id,
+      'data-stock="' + (stock.qty ? "pack" : "reserve") + '"') : "";
+  const canTry = !["meal", "camp"].includes(i.kind) && !i.consumable && i.slots?.some(slot => ["worn", "hand", "strap", "pocket"].includes(slot));
+  const visual =
+    `<canvas width="800" height="480" tabindex="0" aria-label="${esc(fullName(i))} en 3D. Glisse ou utilise les flèches pour tourner."></canvas>
+     ${canTry ? button("try", "Essayer", i.id) : ""}`;
+  const choices = group.length < 2 ? "" :
+    `<select data-variant aria-label="Choisir le goût">${group.map(a =>
+      `<option value="${esc(a.id)}" ${a.id === i.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select>`;
+  const lamp = !shop && i.kind === "lamp"
+    ? row(i.low ? "Batterie faible" : "Charge", num(i.chargePct) + " %" +
+      (i.remainingRealS ? " · " + clock(i.remainingRealS) + " réelles" : "")) : "";
+  const pay = shop && !s.store && s.here?.guarded && !i.owned;
+  return `<section class="av-detail" data-item="${esc(i.id)}" aria-label="Fiche objet">
+    <div class="av-info" tabindex="-1" aria-label="${esc(fullName(i))}">
+      <div class="av-stage">${visual}</div>
+      <h3>${esc(fullName(i))}</h3>${choices}
+      ${owned ? `<strong class="av-stock">${esc(owned)}</strong>` : ""}
+      ${!shop && i.kind === "bottle" ? row("Contenu", num(i.waterMl) + " ml") : ""}${lamp}
+      ${!shop ? useItem(i, s, reserve) : ""}
+      ${note(fact({ ...i, defaultSlot: null }))}
+      ${manage}
+      ${shop && !i.owned ? '<div class="av-compare"></div>' : ""}
+    </div>
+    ${pay ? `<div class="av-checkout"><span data-destination></span>
+      <button class="av-primary" data-av="pay" data-id="${esc(i.id)}" disabled>Acheter · ${drops(i.price)}</button></div>` : ""}
+  </section>`;
+}
+
+function kitItems(plan, pack) {
+  return Object.entries(plan.items || {}).map(([id, [slot, qty]]) => {
+    const item = pack.items.find(i => i.id === id);
+    if (!item) return "";
+    return `<span>${art(item)}${qty > 1 ? qty + " × " : ""}${esc(item.name)} · ${slotNames[slot]}</span>`;
+  }).join("");
+}
+
+function plans(pack) {
+  return `<div class="av-plans"><h3>Mes kits</h3>
+    <div class="av-actions"><input id="av-config" maxlength="24" placeholder="Nom du kit" aria-label="Configuration">
+    ${button("save", "Enregistrer")}</div>` +
+    (pack.plans || []).map(plan =>
+      `<article><h3>${esc(plan.name)}</h3><div class="av-kit">${kitItems(plan, pack)}</div>
+        ${plan.error ? "" : row("Charge prévue",
+          num(plan.massG) + " g · " + litres(plan.usedMl) + " / " + litres(plan.capacityMl))}
+        ${plan.missing.map(item => note(item.qty + " × " + item.name + " à compléter")).join("")}
+        ${plan.error ? note(plan.error) : button("load", "Équiper", "", `data-name="${esc(plan.name)}"`)}</article>`,
+    ).join("") + "</div>";
+}
+
+function fieldTools(s) {
+  const cold = s.status?.cold;
+  const tools = [];
+  let warning = "";
+  if (s.here?.guarded && s.pack.items.some(i => i.kind === "bottle" && i.qty && (i.waterMl || 0) < i.capacityMl)) tools.push(button("fill", "Remplir d’eau"));
+  else if (!s.here?.guarded && s.water) {
+    if (s.filteredSource && !s.hasFilter) warning = note("Flasque filtrante requise pour cette source.");
+    else tools.push(button("fill", (s.filteredSource ? "Filtrer et remplir · " : "Remplir · ") + s.water));
+  }
+  if (s.pack.zoom) tools.push(button("sight", "Jumelles ×" + s.pack.zoom));
+  return (cold?.alert || cold?.blanket ? row("Thermique", cold.label) + note(cold.advice) : "")
+    + warning + (tools.length ? actions(...tools) : "") + bivouac(s);
+}
+
+function filters(ui) {
+  const shop = ui.section === "shop";
+  return `<div class="av-filters">
+    <input type="search" data-field="query" aria-label="Rechercher un objet" placeholder="Rechercher…" value="${esc(ui.query || "")}">
+    <select aria-label="Catégorie" data-field="category">${Object.entries({ "": "Tout", ...captions }).map(
+      ([key, label]) => `<option value="${key}" ${key === ui.category ? "selected" : ""}>${label}</option>`).join("")}</select>
+    ${shop ? `<select data-field="sort" aria-label="Trier les articles">
+      <option value="">Suggestions</option><option value="price" ${ui.sort === "price" ? "selected" : ""}>Prix croissant</option>
+      <option value="mass" ${ui.sort === "mass" ? "selected" : ""}>Poids croissant</option></select>
+      <label><input type="checkbox" data-field="budget" ${ui.budget ? "checked" : ""}> Mon budget</label>` : ""}
+    </div>`;
+}
+
+function loadout(pack) {
+  return `<div class="av-load">
+    <span>Charge <b>${num(pack.massG)} g</b></span>
+    <span>Sac <b>${pack.capacityMl ? litres(pack.usedMl) + " / " + litres(pack.capacityMl) : "Aucun"}</b>
+      ${pack.capacityMl ? `<progress aria-label="Volume utilisé" value="${pack.usedMl}" max="${pack.capacityMl}"></progress>` : ""}</span>
+    <span>Eau <b>${num(pack.waterMl)} ml</b></span>
+    <span>Mains libres <b>${pack.handsFree}/2</b></span>
+  </div>`;
+}
+
+function character(s) {
+  const anchors = [
+    ["lamp", "Lampe", "light"], ["top", "Haut", "layers"], ["jacket", "Veste", "jackets"],
+    ["bag", "Sac", "bags"], ["bottle", "Eau", "water"], ["shoes", "Pieds", "shoes"],
+  ];
+  const slots = anchors.map(([kind, label, category]) => {
+    const item = s.pack.items?.find(i => i.kind === kind && i.qty && !["bag", "strap"].includes(i.slot));
+    const action = s.store ? "disabled" : item ? 'data-av="pick" data-id="' + esc(item.id) + '"' :
+      s.here?.guarded ? 'data-av="browse" data-id="' + category + '"' : "disabled";
+    const hint = item ? item.name : label + (s.here?.guarded ? " · Voir en boutique" : " · Non équipé");
+    return `<button ${action} title="${esc(hint)}" aria-label="${esc(hint)}" class="av-anchor">
+      ${art(item || { kind })}<span>${label}</span></button>`;
+  });
+  return `<div class="av-doll"><div>${slots.slice(0, 3).join("")}</div><canvas width="380" height="480" data-model aria-label="Mon équipement en 3D, glisser pour tourner"></canvas><div>${slots.slice(3).join("")}</div></div>`;
+}
+
+function empty(s, ui) {
+  if (ui.query || ui.category || ui.budget)
+    return `<div class="av-empty"><h3>Aucun résultat</h3>${button("clear", "Effacer les filtres")}</div>`;
+  const reserve = ui.section === "reserve";
+  return `<div class="av-empty"><svg viewBox="0 0 300 136" aria-hidden="true"><use href="assets/race-pack.svg#empty"/></svg>
+    <h3>${reserve ? "Réserve vide" : "Aucun objet emporté"}</h3>
+    ${reserve ? note("Dépose ici des objets depuis ton inventaire.") : s.here?.guarded
+      ? main("shop", "Ouvrir la boutique") : note("Rejoins un refuge gardé pour t’équiper.")}</div>`;
+}
+
+export function inventory(s, view, ui = {}) {
+  const shop = view === "shop";
+  const hut = s.store || s.here;
+  if (shop && !hut?.guarded) return note("Rejoins un refuge gardé pour ouvrir sa boutique.");
+  const section = shop ? "shop" : ui.section === "plans" && !s.here?.guarded ? "pack" : ui.section || "pack";
+  const tabs = { pack: "Inventaire", reserve: "Réserve" };
+  if (s.here?.guarded) tabs.plans = "Kits";
+  if (hut?.guarded) tabs.shop = "Boutique";
+  const nav = s.store ? "" : `<nav aria-label="Matériel">${Object.entries(tabs).map(([key, title]) =>
+    button("section", title, key, `aria-pressed="${key === section}"`)).join("")}</nav>`;
+  const wait = s.pack.busyS ? `<span data-gear-time>En cours · ${clock(Math.ceil(s.pack.busyS / 3.25))}</span>` : "";
+  const top = nav + wait + loadout(s.pack);
+  if (section === "plans") return top + `<div class="av-workbench">${plans(s.pack)}${character(s)}</div>`;
+  const list = groups(s, { ...ui, section });
+  const selected = ui.selected && list.find(group => group.some(i => i.id === ui.selected));
+  const group = selected || (shop && !ui.selected ? list[0] : null);
+  const item = group && (group.find(i => i.id === ui.selected) || group[0]);
+  const tiles = list.map(g => tile(g, item?.id, section)).join("");
+  const heading = shop ? `<div class="av-shop-name">${esc(hut.name)}${s.store ? " · Achat sur place uniquement" : ""}</div>` : "";
+  const readOnly = section === "reserve" && !s.here?.guarded && list.length > 0;
+  const showFilters = shop || ui.query || ui.category || list.length > 6;
+  const doll = section === "pack" && !item;
+  return top + `<div class="av-workbench" ${doll ? "data-outfit" : ""} ${selected ? "data-selected" : ""}>
+    <div class="av-browse">${heading}${showFilters ? filters({ ...ui, section }) : ""}
+      <div class="av-list" tabindex="0" aria-label="${tabs[section]}">
+      ${readOnly ? note("Récupère ces objets dans un refuge gardé.") : ""}
+      ${section === "pack" ? fieldTools(s) : ""}
+      ${tiles ? `<div class="av-grid">${tiles}</div>` : empty(s, ui)}
+      </div>
+    </div>
+    ${item ? describe(item, s, { ...ui, section }, group) : character(s)}
+    </div>`;
+}

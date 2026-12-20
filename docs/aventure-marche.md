@@ -30,7 +30,7 @@ Les flèches comparent les mesures à celles d’une minute simulée plus tôt, 
 
 ## Examiner le matériel en 3D
 
-Dans **Boutique**, touche la vignette ou le nom d’un article pour ouvrir sa fiche. Dans **Équipement**, déplie l’article puis choisis **Voir en 3D**. Fais glisser le modèle pour le tourner. Au clavier, place le focus sur le visuel puis utilise les flèches gauche et droite. **Essayer** montre les objets portables sur le personnage. Le matériel de bivouac et les repas se consultent seuls.
+Dans **Boutique**, touche la vignette ou le nom d’un article pour ouvrir sa fiche. Dans **Inventaire** ou **Réserve**, sélectionne un article pour le voir en 3D. Fais glisser le modèle pour le tourner. Au clavier, place le focus sur le visuel puis utilise les flèches gauche et droite. **Essayer** montre les objets portables sur le personnage. Le matériel de bivouac et les repas se consultent seuls.
 
 La fiche des chaussures présente une chaussure de trois quarts pour rendre la semelle et le laçage visibles. L’essayage affiche la paire. Les couleurs et les détails sont des illustrations du jeu. Les caractéristiques chiffrées restent celles du catalogue.
 
@@ -74,8 +74,8 @@ Après un secours, le motif reste visible pendant les deux minutes de récupéra
 2. Garder **La Rencluse · dernier virage**, proposé par défaut, pour commencer à environ 100 m du refuge par le sentier. L’entrée dans sa zone valide l’arrivée avant la fin du tracé. Tu démarres hors du refuge, sans tampon, sans goutte et sans équipement. Pour une montée plus longue, choisir **Sentier de La Rencluse** ou **Parking de La Besurta**. Reprendre une partie conserve la position et le départ du personnage.
 3. Pour une [tentative vérifiée](aventure-records.md#vérifier-et-partager-une-expédition), activer le suivi dans **Carnet > Records et fantômes** avant de marcher avec un compte synchronisé. Cette étape est facultative.
 4. En haut à gauche, toucher **GPS La Rencluse** près du **Carnet** puis **Suivre le GPS**. Le curseur règle l’effort. Si le guidage a été interrompu, relancer le GPS depuis la position actuelle. Une direction au clavier ou au joystick reprend la main. Échap annule la destination. Espace met en pause. Un imprévu suspend la marche jusqu’à la décision.
-5. À l’entrée du **Refugio de la Renclusa**, ouvrir **Refuge · Boutique**, puis **Acheter du matériel**. Le premier tampon apporte 50 gouttes, le prix de la flasque de 500 ml. Examiner l’objet en 3D, essayer puis confirmer. Le départ guidé suivant reste libre.
-6. Dans **Équipement**, remplir la flasque et attendre la fin du remplissage. Boire retire 150 ml. On peut déposer l’objet en réserve au refuge, le reprendre ou mémoriser une configuration.
+5. À l’entrée du **Refugio de la Renclusa**, ouvrir **Refuge · Boutique**, puis **Acheter du matériel**. Le premier tampon apporte 50 gouttes, le prix de la flasque de 500 ml. Sélectionner la flasque, vérifier sa destination et choisir **Acheter**. La boutique reste ouverte.
+6. Dans **Inventaire**, choisir **Remplir d’eau** et attendre la fin du remplissage. Sélectionner la flasque pour boire 150 ml ou la déplacer. Au refuge, **Déposer en réserve** libère son emplacement. Dans **Réserve**, choisir où la reprendre. **Kits** permet de nommer une configuration et de la rééquiper avec les objets disponibles.
 7. Ouvrir le tableau des expéditions ou demander conseil au gardien. Les réponses et les suggestions sont écrites à l’avance et disponibles localement. Épingler un objectif reste facultatif. Le panneau des voies indique les conditions estimées dans le jeu.
 8. Au refuge, une sieste dure 30 secondes réelles. Un sommeil complet prend deux minutes, clôture la sortie, sèche les vêtements et applique la progression. Consulter **Carnet > Bilan** avant de repartir. L’eau et la nourriture restent à compléter.
 
@@ -121,6 +121,10 @@ Au réveil, le bilan reprend le matériel utilisé, la météo observée et le p
 Le sommeil clôture la sortie et applique les progrès sur place. L’abri reste installé jusqu’au repli. La mention **Transport uniquement** concerne notamment les réchauds et les lanternes. Le jeu ne simule ni cuisine ni feu de camp en Aventure. Ces règles ne permettent pas de choisir un emplacement ou un couchage réel.
 
 ## Comparer avant d’acheter
+
+Dans **Équipement**, le personnage montre les objets portés. Sélectionner un emplacement occupé pour ouvrir sa fiche. Au refuge, un emplacement libre marqué d’un + ouvre le rayon correspondant. Les objets rangés dans le sac restent accessibles dans la grille.
+
+Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la flèche de retour ramène à la liste au même endroit. On peut consulter la réserve en chemin, mais il faut rejoindre un refuge gardé pour transférer des objets. La boutique ouverte depuis le passeport permet uniquement de consulter le catalogue.
 
 Dans la boutique, choisir une fiche puis une sortie. Le jeu propose les objectifs du tableau et reprend le repère épinglé s’il est disponible. La comparaison part de la position actuelle. Elle simule l’achat sur une copie du sac et du personnage, y compris si le solde est insuffisant. Elle affiche la charge et les caractéristiques qui changent, dont le volume disponible, les mains libres, l’isolation à sec, les glucides et l’autonomie en mode standard.
 

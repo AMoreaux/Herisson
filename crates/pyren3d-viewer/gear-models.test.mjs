@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import catalogue from "./donnees/catalogue-equipements.v1.json" with { type: "json" };
 import { previewMesh, thumbnail } from "./adventure-avatar.js";
-import { renderBook, storeRows } from "./adventure-carnet.js";
+import { renderBook } from "./adventure-carnet.js";
 import { renderMesh } from "./gear-render.js";
 
 // Mirror Product::summary, including articles absent from this particular hut.
@@ -45,7 +45,7 @@ function surface(width, height) {
 
 test("les vignettes du catalogue sont distinctes et chaque modèle possède une géométrie valide", () => {
   const renders = new Map();
-  const canvas = surface(160, 128);
+  const canvas = surface(160, 160);
   for (const item of items) {
     const mesh = previewMesh(null, [item]);
     assert.ok(mesh.length, item.id);
@@ -64,10 +64,18 @@ test("les vignettes du catalogue sont distinctes et chaque modèle possède une 
 });
 
 test("la boutique, ses variantes et le sac associent chaque vignette au bon identifiant", () => {
-  const state = { pack: { shop: items, items, handsFree: 2 } };
-  for (const html of [storeRows(state, ""), renderBook("pack", state)]) {
-    const ids = [...html.matchAll(/data-product="([^"]+)"/g)].map((m) => m[1]);
-    assert.deepEqual(ids.sort(), items.map((i) => i.id).sort());
+  const stock = items.map(i => ({ ...i, qty: 1, reserve: 1, available: true, slot: "bag" }));
+  const state = { here: { guarded: true }, pack: { shop: stock, items: stock, handsFree: 2 } };
+  const ids = html => [...html.matchAll(/data-product="([^"]+)"/g)].map(m => m[1]);
+  for (const section of ["pack", "reserve"]) {
+    assert.deepEqual(ids(renderBook("pack", state, { section })).sort(), items.map(i => i.id).sort());
+  }
+  const visible = new Set(ids(renderBook("shop", state)));
+  for (const { id } of items) {
+    if (visible.has(id)) continue;
+    const variant = renderBook("shop", state, { selected: id });
+    assert.ok(ids(variant).includes(id), id);
+    assert.ok(variant.includes('data-item="' + id + '"'), id);
   }
 });
 
