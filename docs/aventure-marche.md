@@ -62,7 +62,7 @@ La fiche des chaussures présente une chaussure de trois quarts pour rendre la s
 
 Dans le carnet, **Matériel conseillé** apparaît au-dessus des provisions quand le trajet le justifie. Le tableau des expéditions, le gardien et la boutique utilisent le même calcul. Le détail indique si tu dois chausser tes crampons, reprendre ton piolet dans le coffre ou chercher un modèle compatible. Sur un passage en cordée, chaque joueur vérifie son baudrier et le groupe vérifie la corde commune. Le jeu conseille aussi une frontale si l’arrivée est prévue après le coucher du soleil.
 
-En montée comme en descente, le [calcul du matériel](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/route.rs) complète les [contrôles des passages](aventure-conditions.md#règles-des-passages) avec les points du profil GPS, espacés de 10 m au maximum. Sur la neige ou le verglas, les crampons peuvent rester facultatifs. Si le jeu risque de bloquer un pas, l’aperçu indique une distance approximative. La pente entre deux points et la météo peuvent changer le résultat pendant la marche. Ces indications concernent uniquement le jeu.
+En montée comme en descente, le [calcul du matériel](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/route.rs) complète les [contrôles des passages](aventure-conditions.md#règles-des-passages) avec les points du profil GPS, espacés de 10 m au maximum. Tu peux partir et continuer sans crampons, piolet ou frontale. Le jeu indique où le terrain devient glissant et conserve les ralentissements liés aux conditions. Les fermetures météo, la taille minimale de la cordée et les limites de pente restent en vigueur. La pente entre deux points et la météo peuvent changer le résultat pendant la marche. Ces indications concernent uniquement le jeu.
 
 ## Prévoir les provisions et récupérer
 
@@ -90,13 +90,20 @@ Les [degrés simulés](vetements.md#lire-la-jauge-thermique) décrivent le dépl
 | Dès 20 % | Froid | Dépense d’énergie accrue |
 | Dès 40 % | Frissons | Marche de plus en plus lente |
 | Dès 65 % | Hypothermie légère | Coordination dégradée et risque de chute accru |
-| Dès 85 % | Hypothermie sévère | Arrêt de la sortie et secours automatiques |
+| Dès 85 % | Hypothermie sévère | Marche interrompue et appel aux secours proposé |
 
 Touche l’état du personnage à côté du carnet pour ouvrir **Équipement**. Une couche chaude ou un coupe-vent peut réduire l’exposition. Dans un refuge, la charge de froid diminue progressivement. Dehors, rester immobile peut aggraver le froid. Une pause du jeu fige la jauge.
 
 Dans le sac, ouvre **Couverture de survie** et choisis **Déplier une couverture**. Une unité protège du froid pendant 15 minutes de jeu. Le compte à rebours près du carnet affiche le temps réel de jeu restant. Reprendre la sauvegarde conserve ce délai. Les effets du froid s’atténuent à mesure que la jauge redescend.
 
-Après un secours, le motif reste visible pendant les deux minutes de récupération. Touche le compte à rebours pour ouvrir le bilan de la sortie.
+## Appeler les secours du jeu
+
+Une chute, un épuisement prolongé, une hypothermie sévère ou une défaillance persistante liée à l’eau, aux réserves ou à la digestion interrompt la marche. Tu disposes de **60 secondes réelles de jeu actif** pour appeler. La pause et le passage en arrière-plan suspendent le décompte. Reprendre la sauvegarde conserve le temps restant.
+
+- **Appeler les secours** te ramène au dernier refuge gardé visité. Le coût affiché correspond à 20 % des gains de la sortie, arrondis à l’entier inférieur et limités au solde. Un repli impossible après interruption de cordée reste gratuit. Tu gardes ton eau et tu récupères pendant deux minutes. Après une chute, tu peux cocher **Utiliser une trousse** pour consommer celle que tu emportes et réduire la récupération à dix secondes.
+- **Sans appel**, ton personnage meurt à la fin du décompte. Il réapparaît au refuge avec zéro goutte de monnaie et tous ses contenants vides, boissons préparées comprises. Tu gardes les objets restants, les kits, le coffre et les découvertes. Tu peux reprendre de l’eau au refuge avant de repartir.
+
+Avant ta première visite, le retour se fait à La Rencluse. Le trajet de retour ne rapporte aucune récompense. Le bilan conserve la cause et le montant perdu. Tu peux aussi demander les secours depuis le carnet avant une défaillance.
 
 ## Essayer la marche
 

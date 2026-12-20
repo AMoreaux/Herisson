@@ -136,6 +136,20 @@ fn storm_persists_without_weather_until_a_valid_update() {
 }
 
 #[test]
+fn gear_advice_does_not_stop_a_large_enough_party() {
+    let (mut j, run) = setup();
+    j.environment.month = 8;
+    j.environment.party = 4;
+    let (a, b) = ([3250., -3214.], [3305., -3214.]);
+    let gps = j.route_info(&run, &[a, b]);
+    assert!(gps["crampons"].as_bool().unwrap());
+    assert!(gps["advice"].is_string());
+    assert!(gps["firstBlock"].is_null());
+    assert!(j.blocked(&run, a, b).is_none());
+    assert!(j.strict_segment(&run, a, b).is_ok());
+}
+
+#[test]
 fn ranked_replay_rejects_reversing_and_detects_a_thin_intersection() {
     let (mut j, run) = setup();
     j.environment.month = 8;

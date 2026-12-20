@@ -66,7 +66,7 @@ impl Adventure {
             "position":p,"partners":self.people.partners(),
             "objective":objective.map(|s|self.site_view(s,p)),
             "cold":self.journey.cold_status(&self.physio.run, here.is_some()),"drops":self.journey.drops,"rest":self.journey.rest_info(),
-            "rescueCause":self.journey.recovery_cause(),
+            "rescueCause":self.journey.recovery_cause(),"distress":self.journey.distress(&self.physio.run),
             "door":door,"room":here.filter(|s|s.guarded()).map(|s|s.id.as_str()),"light":self.journey.ambient(),
             "at":here.map(|s|s.name.as_str()),"guarded":here.is_some_and(Site::guarded),
             "goal":goal.map(|s|self.site_view(s,p)),"notice":self.save_error.unwrap_or(&self.notice),
@@ -266,7 +266,10 @@ impl App {
         name: String,
     ) -> Result<(), &'static str> {
         if let Some(a) = &mut self.trail.adventure {
-            if a.journey.resting() || a.journey.waiting() {
+            if a.journey.resting()
+                || a.journey.waiting()
+                || a.journey.distress_cause(&a.physio.run).is_some()
+            {
                 return Err(BUSY);
             }
             if a.pack.camped() {
@@ -368,6 +371,11 @@ impl App {
                 }
             }
             return Ok(out);
+        }
+        if a.journey.distress_cause(&a.physio.run).is_some()
+            && !matches!(op, "info" | "party" | "party-now" | "radar" | "rescue")
+        {
+            return Err("Appelle les secours.");
         }
         let source = self.adventure_water(p);
         let water_or_glacier =
@@ -632,11 +640,16 @@ impl App {
                 } else {
                     a.journey.rescue_cost()
                 })
+                || v["trip"].as_str().is_some_and(|id| id != a.trip_id)
                 || v["destination"].as_str() != Some(a.journey.rescue_destination())
             {
                 return Err("Le coût ou la destination a changé. Vérifie le nouvel appel.");
             }
-            self.adventure_rescue(false)?;
+            self.adventure_return(if v["kit"] == true {
+                ReturnToHut::CallWithKit
+            } else {
+                ReturnToHut::Call
+            })?;
             return Ok(json!({"ok":true}));
         }
         if a.journey.waiting() && op != "decide" && !hide_ghost {

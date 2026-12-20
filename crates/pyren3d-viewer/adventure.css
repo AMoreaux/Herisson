@@ -114,6 +114,25 @@ body:not([data-adventure]) #av-quick,
   border-radius: 20px;
   visibility: visible !important;
 }
+.av-dialog[data-emergency][open] { height: fit-content; }
+.av-dialog .av-first-aid {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.av-first-aid input { width: 20px; height: 20px; accent-color: #ff9a57; }
+.av-dialog .av-emergency {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.av-distress {
+  color: #ff9a57;
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+}
 .av-dialog::backdrop {
   background: #020a13a6;
   backdrop-filter: blur(4px);

@@ -12,7 +12,7 @@ use pyren3d_terrain::{
         Atlas, Book,
     },
     physio::{
-        materiel::{step_allowed, Ground, Winter},
+        materiel::{Ground, Winter},
         model::{Conditions, Modifiers, Surface},
         params::Params,
     },

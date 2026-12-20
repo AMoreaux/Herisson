@@ -522,7 +522,7 @@ test("saved kits stay read-only on the trail, at unguarded huts and for stale ed
   }
 });
 
-test("un achat livré dans le coffre ne résout pas le blocage de l’itinéraire", () => {
+test("un achat livré dans le coffre conserve le risque de glissade", () => {
   const risk = { atM: 90, surface: "neige fraîche" };
   const current = { gear: { crampons: true, items: [], risk } };
   function forecast(worn) {
@@ -530,7 +530,7 @@ test("un achat livré dans le coffre ne résout pas le blocage de l’itinérair
     const planned = { gear: { crampons: true, items: [item], risk: worn ? null : risk } };
     return comparison({ before: {}, after: {}, route: { metres: 800, current, planned } });
   }
-  assert.match(forecast(false), /Blocage possible.*Matériel après achat.*À reprendre dans le coffre/s);
+  assert.match(forecast(false), /Risque de glissade.*Matériel après achat.*À reprendre dans le coffre/s);
   assert.doesNotMatch(forecast(false), /Aucun blocage détecté/);
   assert.match(forecast(true), /Aucun blocage détecté.*Matériel après achat.*Chaussés/s);
 });
@@ -697,4 +697,19 @@ test("la mini-carte suit le cap de la caméra", () => {
   assert.ok(Math.abs(east(140, 100)[0]) < 1e-10);
   assert.equal(east(140, 100)[1], -10);
   assert.equal(east(100, 140)[0], -10);
+});
+
+test("la détresse prime sur les autres actions et annonce les pertes avant le délai", () => {
+  const status = { incident: { title: "Chute" }, distress: { cause: "chute", remaining: 12.2 } };
+  const journey = { destination: { name: "La Rencluse" }, earned: 120, rescueCost: 24 };
+  assert.equal(nextStep(status), "Secours · 00:13");
+  const html = renderBook("rescue", { status, journey });
+  assert.match(html, /chute.*00:13.*La Rencluse.*24.*Appeler les secours/s);
+  assert.match(html, /zéro goutte.*contenants vides.*gardes ton matériel/s);
+  assert.doesNotMatch(html, /Annuler/);
+  assert.match(renderBook("rescue", { status: {}, journey }), /Annuler/);
+  status.incident.kind = "fall";
+  const kit = qty => renderBook("rescue", { status, journey, pack: { items: [{ id: "trousse", qty }] } });
+  assert.doesNotMatch(kit(0), /data-first-aid/);
+  assert.match(kit(1), /data-first-aid.*10 s/);
 });

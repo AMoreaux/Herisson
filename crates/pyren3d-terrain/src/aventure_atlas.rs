@@ -292,6 +292,7 @@ pub struct Track {
     pub arrivals: BTreeMap<String, u32>,
     pub end_s: Option<u64>,
     pub assisted: bool,
+    pub died: bool,
     pub distance_m: f64,
     pub ascent_m: f64,
 }

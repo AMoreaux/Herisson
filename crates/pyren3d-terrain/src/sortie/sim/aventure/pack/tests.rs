@@ -1762,3 +1762,50 @@ fn navigation_depends_on_equipped_items_and_local_sheets() {
     p.ok(json!({"op":"move","id":"carte-1","slot":"reserve"}));
     assert_eq!(p.pack.charts().count(), 0);
 }
+
+#[test]
+fn death_empties_all_drinks_without_replacing_gear_or_spent_food() {
+    let mut p = Player::new();
+    p.buy(BAG);
+    p.buy(FLASK);
+    let other = "hydrapak-softflask-speed-500";
+    p.buy(other);
+    p.ok(json!({"op":"fill"}));
+    p.wait();
+    let powder = "maurten-drink-mix-160";
+    p.buy(powder);
+    p.ok(json!({"op":"eat","id":powder}));
+    p.buy(BAR);
+    let gear = p.pack.visible();
+    let mut j = crate::aventure::Journey::default();
+    j.drops = 432;
+    let pos = [0., 0., 2100.];
+    assert!(!j.advance_distress(&p.run, 61.));
+    p.run.rt.resilience.retired = Some(crate::physio::resilience::Cause::Exhaustion);
+    assert!(!j.advance_distress(&p.run, 28.));
+    assert!(j.respawn(&mut p.run, pos, &mut p.pack).is_err());
+    p.resume();
+    j = serde_json::from_value(json!(j)).unwrap();
+    assert!(j.valid(&p.run));
+    assert_eq!(j.distress(&p.run)["remaining"], 32.);
+    assert_eq!(p.pack.load().water, 1000);
+    assert!(j.advance_distress(&p.run, 32.));
+    assert!(!j.rescue_free(&mut p.run, pos));
+    j.respawn(&mut p.run, pos, &mut p.pack).unwrap();
+    assert_eq!(j.drops, 0);
+    assert_eq!(j.history()[0]["fee"], 432);
+    assert_eq!(j.history()[0]["died"], true);
+    assert_eq!(j.ui(&p.run)["rescues"], 0);
+    assert!(j.valid(&p.run));
+    assert!(j.distress(&p.run).is_null());
+    assert!(j.respawn(&mut p.run, pos, &mut p.pack).is_err());
+    p.resume();
+    assert_eq!(p.pack.visible(), gear);
+    assert_eq!(p.pack.load().water, 0);
+    assert_eq!(p.pack.count(BAR), 1);
+    assert_eq!(p.pack.count(powder), 0);
+    assert_eq!(p.run.rt.fuel.mix_left_l(), 0.);
+    p.ok(json!({"op":"fill"}));
+    p.wait();
+    assert_eq!(p.pack.load().water, 1000);
+}

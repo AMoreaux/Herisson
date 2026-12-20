@@ -147,6 +147,12 @@ fn storage() -> Result<web_sys::Storage, &'static str> {
         .ok_or(UNAVAILABLE)
 }
 
+enum ReturnToHut {
+    Call,
+    CallWithKit,
+    Death,
+}
+
 impl App {
     fn check_adventure(&self, s: &LocalSave) -> Result<(), &'static str> {
         if s.format > 2
@@ -601,7 +607,12 @@ impl App {
         .get(species) else {
             return;
         };
-        if a.playback.paused() || a.journey.resting() || a.journey.waiting() || ui::page_hidden() {
+        if a.playback.paused()
+            || a.journey.resting()
+            || a.journey.waiting()
+            || a.journey.distress_cause(&a.physio.run).is_some()
+            || ui::page_hidden()
+        {
             return;
         }
         let prize = a.journey.observe(&a.physio.run, id, name);
@@ -635,6 +646,25 @@ impl App {
         if !hidden {
             aventure::refresh(run, now, weather);
             a.journey.prepare(run, a.pack.light(), a.party.size());
+        }
+        if a.journey.distress_cause(run).is_some() {
+            self.trail.free.speed = 0.;
+            if hidden || a.playback.paused() {
+                return;
+            }
+            a.until_save -= dt;
+            if a.journey.advance_distress(run, dt) {
+                if let Err(message) = self.adventure_return(ReturnToHut::Death) {
+                    if let Some(a) = self.trail.adventure.as_mut() {
+                        a.playback = Playback::Paused;
+                        a.notice = message.to_string();
+                    }
+                    ui::show_pill(message, 8., true, now_s());
+                }
+            } else if a.until_save <= 0. {
+                self.save_adventure();
+            }
+            return;
         }
         let suspended = a.journey.waiting() || hidden;
         let idle = a.playback.check_idle(
@@ -671,7 +701,7 @@ impl App {
                 a.pack.tick(run);
             }
             if run.phase == pyren3d_terrain::sortie::sim::Phase::Ended {
-                self.retirement();
+                self.begin_distress();
                 return;
             }
             if finished {
@@ -766,8 +796,8 @@ impl App {
                     a.journey
                         .prepare(&mut p.run, a.pack.light(), a.party.size());
                 }
-                if p.run.phase == pyren3d_terrain::sortie::sim::Phase::Ended {
-                    self.retirement();
+                if a.journey.distress_cause(&p.run).is_some() {
+                    self.begin_distress();
                     return;
                 }
                 if let Some(mut f) = out.frame {
@@ -814,17 +844,15 @@ impl App {
         }
     }
 
-    fn retirement(&mut self) {
-        if let Err(message) = self.adventure_rescue(true) {
-            if let Some(a) = self.trail.adventure.as_mut() {
-                a.playback = Playback::Paused;
-                a.notice = message.to_string();
-            }
-            ui::show_pill(message, 8., true, now_s());
-        }
+    fn begin_distress(&mut self) {
+        self.keys.clear();
+        self.stop_walk();
+        self.trail.free.speed = 0.;
+        self.adventure_checkpoint();
     }
 
-    fn adventure_rescue(&mut self, forced: bool) -> Result<(), &'static str> {
+    fn adventure_return(&mut self, outcome: ReturnToHut) -> Result<(), &'static str> {
+        let death = matches!(outcome, ReturnToHut::Death);
         let a = self.trail.adventure.as_ref().ok_or(INVALID)?;
         let hut = a
             .atlas
@@ -847,15 +875,25 @@ impl App {
         } else {
             a.journey.rescue_cost()
         };
-        let transferred = if a.party.free_rescue() {
-            journey.rescue_free(&mut run, pos)
-        } else {
-            journey.rescue(&mut run, pos, forced)
-        };
-        if !transferred {
-            return Err("Secours indisponible pendant le repos.");
+        let mut pack = a.pack.clone();
+        match outcome {
+            ReturnToHut::Death => journey.respawn(&mut run, pos, &mut pack)?,
+            ReturnToHut::CallWithKit => {
+                journey.rescue_with_kit(&mut run, pos, &mut pack, a.party.free_rescue())?
+            }
+            ReturnToHut::Call => {
+                let transferred = if a.party.free_rescue() {
+                    journey.rescue_free(&mut run, pos)
+                } else {
+                    journey.rescue(&mut run, pos, false)
+                };
+                if !transferred {
+                    return Err("Secours indisponibles pendant le repos ou après le délai.");
+                }
+            }
         }
         let mut book = a.book.clone();
+        book.current.died = death;
         book.close(
             true,
             (js_sys::Date::now() / 1000.) as u64,
@@ -874,8 +912,8 @@ impl App {
             self.trail.free,
             std::mem::take(&mut self.trail.stats),
         );
-        let old_pack = a.pack.clone();
-        a.pack.clear_camp();
+        pack.clear_camp();
+        let old_pack = std::mem::replace(&mut a.pack, pack);
         self.trail.free = FreeRunner::new(x, y, old.5.heading);
         if let Err(message) = self.write_adventure() {
             let a = self.trail.adventure.as_mut().ok_or(INVALID)?;
@@ -895,15 +933,18 @@ impl App {
         let a = self.trail.adventure.as_mut().ok_or(INVALID)?;
         a.revision = a.revision.wrapping_add(1);
         a.playback = Playback::Active;
-        let reason = old
-            .0
-            .run
-            .rt
-            .resilience
-            .retired
-            .map(|c| format!("{} · ", c.label()))
-            .unwrap_or_default();
-        a.notice = format!("Secours · {reason}{fee} gouttes · Récupération en cours");
+        a.last_survey = None;
+        a.sight = None;
+        a.notice = if death {
+            "Décès · retour au refuge · 0 goutte · contenants vides".into()
+        } else {
+            let reason = old
+                .1
+                .distress_cause(&old.0.run)
+                .map(|cause| format!("{cause} · "))
+                .unwrap_or_default();
+            format!("Secours · {reason}{fee} gouttes · Récupération en cours")
+        };
         ui::show_pill(&a.notice, 6., true, now_s());
         self.keys.clear();
         self.trail.reset_runner(x, y, self.trail.free.heading);

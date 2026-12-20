@@ -74,6 +74,7 @@ export function routePreview(r) {
     clock(r.seconds) +
     " à ×3,25</p>" +
     (limits.passage ? note(accessText(limits)) : "") +
+    (limits.advice ? note(limits.advice) : "") +
     (!limits.gear && kit(limits) ? note(kit(limits)) : "") +
     (first
       ? note("Arrêt à " + metres(first.atM) + " · " + first.passage + " · " + first.reason)
@@ -106,7 +107,7 @@ function passages(s) {
       (p.estimatedCrossing
         ? note("Aucune traversée de référence. L’étendue de glace est estimée à partir du contour.")
         : "") +
-      note(kit(p) || "Pas de matériel technique exigé pour ce passage.") +
+      note(kit(p) ? "Matériel conseillé · " + kit(p) : "Pas de matériel technique conseillé pour ce passage.") +
       (p.unresolvedM
         ? note(
             "Passage non validé sur " +
@@ -119,7 +120,7 @@ function passages(s) {
                 " dépassent 50° sur la trace. Le GPS peut s’arrêter. Cherche un lacet en manuel.",
             )
           : "") +
-      (p.unresolvedM ? "" : note(p.reason || "Conditions de passage remplies dans le jeu.")) +
+      (p.unresolvedM ? "" : note(p.reason || p.advice || "Conditions de passage remplies dans le jeu.")) +
       "</article>"
     );
   };
@@ -454,7 +455,7 @@ export function drawHistory(root, s, adventureRoute) {
     ) +
     (tracks.length === 1 && t.end_s
       ? row(
-          t.assisted ? "Secours" : "Sans assistance",
+          t.died ? "Décès" : t.assisted ? "Secours" : "Sans assistance",
           metres(t.distance_m) + " · D+ " + num(t.ascent_m) + " m",
         )
       : "");
@@ -476,6 +477,7 @@ function fatigueRows(f) {
 function report(s) {
   const j = s.journey;
   return (
+    (j.last?.died ? note("Décès · retour à " + j.destination.name + ". Solde remis à zéro et contenants vidés. Matériel et découvertes conservés.") : "") +
     metric(head("Secours", j.rescues), head("Autonomes", j.completed), head("Record", metres(j.longestM))) +
     (s.history.length
       ? [...s.history]
@@ -487,13 +489,13 @@ function report(s) {
               "><summary>" +
               date(t.at) +
               " · " +
-              esc(t.cause) +
+              (t.died ? "Décès · " : "") + esc(t.cause) +
               " · " +
               metres(t.distanceM) +
               "</summary>" +
               row("Effort", clock(t.elapsedS) + " · D+ " + num(t.ascentM) + " m") +
               row("Gagné", drops(t.earned)) +
-              row("Secours", drops(t.fee)) +
+              row(t.died ? "Gouttes perdues" : "Secours", drops(t.fee)) +
               row("Charge portée", num(t.carriedKg, 2) + " kg") +
               row("Déficit hydrique", num(t.waterDeficitL, 2) + " L") +
               row("Glycogène", num(t.glycogenG) + " g") +
@@ -591,6 +593,21 @@ export function renderBook(view, s, gear = {}, command) {
         j.achievements.map((a) => row(a, "✓")).join("")
       );
     case "rescue":
+      if (s.status?.distress) {
+        const { cause, remaining } = s.status.distress;
+        const kit = s.status.incident?.kind === "fall" && !s.status.busy &&
+          s.pack?.items.some(item => item.id === "trousse" && item.qty > 0);
+        return (
+          '<h3 class="av-emergency">Détresse · ' + esc(cause) +
+          '<strong class="av-distress" role="timer">' + clock(Math.ceil(remaining)) + '</strong></h3>' +
+          row("Retour", j.destination.name) +
+          row("Coût du secours", drops(j.rescueCost)) +
+          note("Les secours du jeu te ramènent au refuge. Tu gardes ton eau et tu récupères pendant deux minutes.") +
+          (kit ? '<label class="av-first-aid"><input type="checkbox" data-first-aid> Utiliser une trousse pour récupérer en 10 s</label>' : "") +
+          actions(main("call", "Appeler les secours"), button("sos-pause", "Pause")) +
+          note("Sans appel avant la fin du décompte, ton personnage meurt. Tu reviens au refuge avec zéro goutte et les contenants vides. Tu gardes ton matériel et tes découvertes.")
+        );
+      }
       return (
         "<h3>Appeler les secours du jeu ?</h3>" +
         row("Retour", j.destination.name) +

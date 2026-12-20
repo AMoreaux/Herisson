@@ -71,7 +71,7 @@ impl Journey {
             "sommet" => ("Rare", 150),
             _ => return 0,
         };
-        let visit = (self.rescues + self.completed, run.clock_s);
+        let visit = (self.rescues + self.completed + self.deaths, run.clock_s);
         if kind == "refuge" && guarded {
             self.last_hut = Some(id.to_owned());
         }
@@ -168,7 +168,7 @@ impl Journey {
                 rarity: "Commun".into(),
                 reward,
                 visits: 1,
-                last_visit: (self.rescues + self.completed, run.clock_s),
+                last_visit: (self.rescues + self.completed + self.deaths, run.clock_s),
             },
         );
         self.award(true, "Première espèce");

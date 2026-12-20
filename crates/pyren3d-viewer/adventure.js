@@ -46,6 +46,7 @@ export function packStatus(j) {
 }
 
 export function nextStep(j, gps) {
+  if (j.distress) return "Secours · " + clock(Math.ceil(j.distress.remaining));
   if (j.incident) return "Imprévu · " + j.incident.title;
   if (j.camp && j.rest?.kind === "sleep") return "Sommeil · " + clock(Math.ceil(j.rest.remaining));
   if (j.camp?.cooking) return "Cuisson · " + clock(Math.ceil(j.camp.cooking.remaining / 3.25));
@@ -175,6 +176,10 @@ export function adventureDesk() {
   const hasList = () => page === "board" && gear.quest && singleColumn();
   function load(view = page, id = remote, keep = false, section = view, quest = "") {
     state = command("info", { view, id });
+    if (state.status.distress) {
+      view = "rescue";
+      trail.length = 0;
+    }
     if (["incident", "book", "report"].includes(view) || !state.here?.guarded) trail.length = 0;
     if (!keep) {
       sections = {};
@@ -206,7 +211,10 @@ export function adventureDesk() {
     dialog.toggleAttribute("data-service", serviceView(page));
     const token = ++serial;
     at("#av-heading").textContent = isGear && !state.store ? "Matériel" : names[page] || "Carnet";
-    at("[data-av=back]").hidden = page === "book" || page === "incident";
+    const emergency = !!state.status.distress;
+    at("[data-av=back]").hidden = emergency || page === "book" || page === "incident";
+    at("[data-av=close]").hidden = emergency;
+    dialog.toggleAttribute("data-emergency", emergency);
     at("#av-balance").textContent = state.journey.drops;
     if (gear.kit && !state.here?.guarded) {
       const plans = state.pack.plans;
@@ -394,7 +402,7 @@ export function adventureDesk() {
     const { av, id = "", slot, name, mode } = el.dataset;
     notice("");
     try {
-      if (av === "resume") return document.getElementById("rh-pause").click();
+      if (av === "resume" || av === "sos-pause") return document.getElementById("rh-pause").click();
       if (av === "exit") return command("exit");
       if (av === "close") return dialog.close();
       if (av === "back") return goBack();
@@ -444,6 +452,7 @@ export function adventureDesk() {
       }
       if (av === "identify") return change("identify", { id }, "Repère ajouté à ta carte.");
       if (av === "suggest") {
+        if (live.journal.distress) return load("rescue", "");
         if (live.journal.incident) return load("incident", "");
         if (live.journal.camp) return load("pack", "");
         const door = live.journal.door;
@@ -533,7 +542,10 @@ export function adventureDesk() {
         return dialog.close();
       }
       if (av === "call") {
-        command("rescue", { fee: state.journey.rescueCost, destination: state.journey.destination.id });
+        command("rescue", {
+          trip: state.trip, fee: state.journey.rescueCost, destination: state.journey.destination.id,
+          kit: !!at("[data-first-aid]")?.checked,
+        });
         return dialog.close();
       }
       if (av === "rename") {
@@ -650,6 +662,7 @@ export function adventureDesk() {
     }
   });
   dialog.addEventListener("cancel", (e) => {
+    if (state?.status.distress) return e.preventDefault();
     if (!gear.selected && !gear.kit && !hasList() && !trail.length) return;
     e.preventDefault();
     goBack();
@@ -709,6 +722,24 @@ export function adventureDesk() {
     goal.hidden = !label;
     goal.textContent = label;
     controls.querySelector("b").textContent = j.drops;
+    if (j.distress) {
+      if (!dialog.open || !at(".av-distress")) load("rescue", "");
+      const timer = at(".av-distress");
+      if (timer) {
+        timer.textContent = clock(Math.ceil(j.distress.remaining));
+        at("[data-av=sos-pause]").textContent = s.paused ? "Reprendre" : "Pause";
+        at("[data-av=call]").disabled = j.distress.remaining <= 0;
+      }
+      lastReport = null;
+      lastIncident = null;
+      return;
+    }
+    if (dialog.open && at(".av-distress")) {
+      // The room opens above the distress prompt. Put the result on top.
+      dialog.close();
+      if (j.room && !j.rest) load("report", "");
+      return;
+    }
     if (j.incident && !lastIncident) load("incident", "");
     else if (changeSession && adventureRoute && !j.incident && !dialog.open)
       load("map", "");
