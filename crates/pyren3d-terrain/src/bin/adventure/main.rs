@@ -310,7 +310,7 @@ impl State {
         let op = a["op"].as_str().ok_or("Action invalide.")?;
         let hut = self
             .book
-            .shelter_at(&w.atlas, self.at)
+            .shelter_access(&w.atlas, self.at)
             .filter(|h| h.guarded());
         let hot = hut
             .and_then(|s| s.hut.as_ref())
@@ -321,6 +321,9 @@ impl State {
             return Err("Action en cours.".into());
         }
         match op {
+            "enter" | "exit" if !self.pack.camped() => {
+                self.book.cross_door(&w.atlas, self.at, op == "enter")?
+            }
             "pin" => {
                 let id = a["id"].as_str().ok_or("Objectif manquant.")?;
                 if !matches!(id, "" | "isard" | "dplus1500") && w.atlas.get(id).is_none() {

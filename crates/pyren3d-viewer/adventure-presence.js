@@ -73,6 +73,7 @@ function publicPosition(me, profile) {
     heading: Math.round(me.heading),
     look,
   };
+  if (typeof me.room === "string" && /^refuge:(way|node)\/\d{1,16}$/.test(me.room)) point.room = me.room;
   const stats = me.profile;
   if (
     profile &&
@@ -244,6 +245,16 @@ export class Massif {
 }
 
 let current;
+// Render only the public outfit already shared on the massif channel.
+export function guests(world, room) {
+  if (!world?.me || !room) return [];
+  return [...world.peers.values()]
+    .filter(p => !world.muted.has(p.id) && p.room === room && near(world.me, p))
+    .map(({ id, name, look }) => ({ id, name, look }));
+}
+
+export const roomGuests = room => guests(current?.world, room);
+
 export function people() {
   const state = current,
     world = state?.world;
@@ -360,7 +371,7 @@ export function connectPeople(owner, lifetime, eligible) {
     const world = state.world;
     const peers = world
       ? [...world.peers.values()]
-          .filter((p) => !state.muted.has(p.id))
+          .filter((p) => !p.room && !state.muted.has(p.id))
           .map((p) => {
             const privatePosition = state.members.find((m) => m.id === p.id && !m.absent);
             const xy =

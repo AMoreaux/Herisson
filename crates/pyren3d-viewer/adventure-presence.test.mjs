@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Massif, translate } from "./adventure-presence.js";
+import { Massif, translate, guests } from "./adventure-presence.js";
 
 function sample(i, x = 0) {
   return {
@@ -140,4 +140,27 @@ test("recruitment carries only four choices, no position, and withdrawal clears 
   assert.equal(a.post(fields), undefined);
   b.receive(a.post(null), 2011);
   assert.equal(b.peers.get(a.id).listing, null);
+});
+
+test("dix places au refuge, uniquement les tenues publiques des joueurs entrés dans la même salle", () => {
+  const [a] = group(10);
+  const room = "refuge:way/220270171";
+  a.move({ ...sample(0), room }, 0);
+  for (let i = 1; i < 10; i++) {
+    const packet = motion(i, 1);
+    packet.point.room = room;
+    a.receive(packet, 20);
+  }
+  assert.equal(guests(a, room).length, 9);
+  assert.deepEqual(Object.keys(guests(a, room)[0]), ["id", "name", "look"]);
+  a.muted.add("p-1");
+  a.receive(motion(2, 2), 500);
+  const other = motion(3, 2);
+  other.point.room = "refuge:way/326817179";
+  a.receive(other, 500);
+  const invalid = motion(4, 2);
+  invalid.point.room = "<script>";
+  a.receive(invalid, 500);
+  assert.deepEqual(guests(a, room).map(p => p.id), ["p-5", "p-6", "p-7", "p-8", "p-9"]);
+  assert.deepEqual(guests(a, "<script>"), []);
 });

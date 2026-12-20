@@ -9,7 +9,7 @@ const BUSY: &str = "Termine d’abord l’action en cours.";
 
 impl Adventure {
     fn shelter(&self, p: [f64; 2]) -> Option<&Site> {
-        self.book.shelter_at(&self.atlas, p)
+        self.book.shelter_access(&self.atlas, p)
     }
     fn site_view(&self, site: &Site, p: [f64; 2]) -> Value {
         let goal = site.target(p);
@@ -29,6 +29,11 @@ impl Adventure {
     }
     pub(in crate::app) fn status(&self, p: [f64; 2]) -> Value {
         let here = self.shelter(p);
+        let door = self
+            .book
+            .shelter_at(&self.atlas, p)
+            .filter(|s| s.guarded() && !self.book.indoors)
+            .map(|s| json!({"id":s.id,"distance": distance(p, s.target(p)), "ready":s.at_door(p)}));
         let goal = if self.journey.destination().is_none() {
             self.atlas.get(FIRST_HUT)
         } else {
@@ -36,6 +41,7 @@ impl Adventure {
         };
         json!({"cold":self.journey.cold_status(&self.physio.run, here.is_some()),"drops":self.journey.drops,"rest":self.journey.rest_info(),
             "rescueCause":self.journey.recovery_cause(),
+            "door":door,"room":here.filter(|s|s.guarded()).map(|s|s.id.as_str()),"light":self.journey.ambient(),
             "at":here.map(|s|s.name.as_str()),"guarded":here.is_some_and(Site::guarded),
             "goal":goal.map(|s|self.site_view(s,p)),"notice":self.save_error.unwrap_or(&self.notice),
             "ghost":self.book.records.gap(),"sight":self.sight.map(|_|self.pack.zoom()),"size":self.party.size(),"waiting":self.party.paused(),
@@ -157,6 +163,7 @@ impl App {
             return Ok(Value::Null);
         };
         let (x, y) = self.layout.projection.to_local(hut.lon, hut.lat);
+        let goal = pyren3d_terrain::aventure_atlas::doorstep(&hut.id, [x, y]).ok_or(UNKNOWN)?;
         let now = js_sys::Date::now() / 1000.;
         let mut paths = json!({});
         for (name, start) in [
@@ -165,9 +172,10 @@ impl App {
             ("parking", parking_position(&self.layout.projection)),
         ] {
             let (mut run, _) = self.adventure_start(now, self.adventure_weather(), start);
-            let Some(line) = self.discovery_line(start, [x, y]) else {
+            let Some(line) = self.discovery_line(start, goal) else {
                 continue;
             };
+            let line = self.refuge_state.walls.route(line);
             let mut j = Journey::default();
             j.prepare(&mut run, 0, 1);
             let gate = j.route_info(&run, &line);
@@ -231,14 +239,29 @@ impl App {
         line: Vec<[f64; 2]>,
         name: String,
     ) -> Result<(), &'static str> {
-        if let Some(a) = &self.trail.adventure {
+        if let Some(a) = &mut self.trail.adventure {
             if a.journey.resting() || a.journey.waiting() {
                 return Err(BUSY);
             }
             if a.pack.camped() {
                 return Err("Replie ton abri avant de repartir.");
             }
-            self.persist_adventure(Some((&line, &name)))?;
+            let inside = a.book.indoors;
+            if inside {
+                if a.pack.busy_s() > 0 {
+                    return Err(BUSY);
+                }
+                a.book.indoors = false;
+            }
+            if let Err(e) = self.persist_adventure(Some((&line, &name))) {
+                self.trail.adventure.as_mut().unwrap().book.indoors = inside;
+                return Err(e);
+            }
+            if inside {
+                if let Some(orders) = &mut self.trail.adventure.as_mut().unwrap().orders {
+                    orders.push(json!({"action":{"op":"exit"}}));
+                }
+            }
         }
         self.trail.snapper.release();
         self.nav_start(line, name);
@@ -325,7 +348,7 @@ impl App {
                     flags.water || flags.glacier
                 });
         let shelter = a.shelter(p);
-        let at_hut = shelter.is_some();
+        let at_hut = a.book.shelter_at(&a.atlas, p).is_some();
         let here = shelter.filter(|s| s.guarded());
         let guarded = here.map(|s| s.id.clone());
         let hot = here
@@ -511,6 +534,12 @@ impl App {
         let mut avatar = a.avatar.clone();
         let mut book = a.book.clone();
         match op {
+            "enter" | "exit" => {
+                if pack.camped() {
+                    return Err(BUSY);
+                }
+                book.cross_door(&a.atlas, p, op == "enter")?;
+            }
             "observe" => {
                 book.known.insert(
                     sight
@@ -564,7 +593,7 @@ impl App {
         std::mem::swap(&mut a.avatar, &mut avatar);
         std::mem::swap(&mut a.book, &mut book);
         let target = self.trail.free.target;
-        if resting || op == "pitch" {
+        if resting || matches!(op, "pitch" | "enter") {
             self.trail.free.target = None;
         }
         if let Err(message) = self.write_adventure() {
@@ -578,7 +607,7 @@ impl App {
             a.paused = true;
             return Err(message);
         }
-        if op == "pitch" {
+        if matches!(op, "pitch" | "enter") {
             self.stop_walk();
             self.keys.clear();
         }
@@ -587,6 +616,8 @@ impl App {
             if matches!(
                 op,
                 "decide"
+                    | "enter"
+                    | "exit"
                     | "pin"
                     | "sleep"
                     | "camp-sleep"

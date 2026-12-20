@@ -3,7 +3,11 @@ import { perspective, reflections, storyStage } from "./story-acoustics.js";
 // The sun follows the rendered scene, including the accelerated seated view.
 // Phrases and gusts keep their natural duration on the audio clock.
 const clamp = x => Math.max(0, Math.min(1, x));
-export function landscapeMix({ altitude, forest, rock, shore, sun, azimuth, wind, rain, snow, dawn, morning = true, windStory = false, fire = 0, fireDistance = Infinity }) {
+export function landscapeMix({ indoor, altitude, forest, rock, shore, sun, azimuth, wind, rain, snow, dawn, morning = true, windStory = false, fire = 0, fireDistance = Infinity }) {
+  if (indoor) return {
+    fire: 0.88, wind: 0.04 + 0.12 * clamp((wind || 0) / 48), rain: 0.08 * clamp((rain || 0) / 6),
+    leaves: 0, lake: 0, birds: 0, insects: 0,
+  };
   const high = clamp((altitude - 1900) / 800);
   const exposure = forest ? 0.22 : rock ? 1 : 0.38 + high * 0.62;
   const breeze = clamp(wind / 48);
@@ -178,7 +182,28 @@ export function storyFade(scene) {
   return clamp((720 - scene.dawn) / 18);
 }
 
+// Short, filtered tones on the landscape bus. The muted syllables are
+// intentionally unintelligible and never use a player's microphone.
+function lodgeSound(ctx, output, door) {
+  const count = door ? 3 : 6;
+  for (let i = 0; i < count; i++) {
+    const tone = ctx.createOscillator(), gain = ctx.createGain();
+    const t = ctx.currentTime + i * (door ? 0.105 : 0.16);
+    const hz = door ? [230, 330, 98][i] : 132 + Math.random() * 65;
+    tone.type = "triangle";
+    tone.frequency.setValueAtTime(hz, t);
+    tone.frequency.exponentialRampToValueAtTime(hz * (door ? 0.49 : 0.92), t + 0.12);
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(door ? 0.09 : 0.009, t + (door ? 0.005 : 0.065));
+    gain.gain.exponentialRampToValueAtTime(0.00001, t + 0.19);
+    tone.connect(gain).connect(output);
+    tone.start(t);
+    tone.stop(t + 0.2);
+  }
+}
+
 export function landscapeAmbience(ctx) {
+  let inside = false;
   let bed, output, expiry, next = 0, insect, lastThunder;
   let noise, impulse, story, lastSeconds, lastPoll;
   function stop() {
@@ -211,6 +236,8 @@ export function landscapeAmbience(ctx) {
     }
     const fade = storyFade(scene);
     output.gain.setTargetAtTime(volume * fade, t, 0.12);
+    if (scene.indoor && !inside) lodgeSound(ctx, output, true);
+    inside = !!scene.indoor;
     const mix = landscapeMix(scene);
     bed.update(mix, t, scene, musicLevel, nature);
     if (scene.thunder && scene.thunder[0] !== lastThunder) {
@@ -222,6 +249,10 @@ export function landscapeAmbience(ctx) {
     if (insect !== (mix.insects > mix.birds)) {
       insect = mix.insects > mix.birds;
       next = t + 2;
+    }
+    if (inside && t >= next) {
+      lodgeSound(ctx, output, false);
+      next = t + 5 + Math.random() * 9;
     }
     if (t >= next) {
       const strength = Math.max(mix.birds, mix.insects);

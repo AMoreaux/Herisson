@@ -81,3 +81,10 @@ test("the wind story keeps the canopy audible between trees and calms after the 
   assert.ok(leaves(0) > 0 && leaves(80) <= 1);
   assert.equal(mix({ forest: false }).leaves, 0);
 });
+
+test("the indoor mix keeps the hearth and muffles only the outdoor weather", () => {
+  const inside = mix({ indoor: true, wind: 40, rain: 6, shore: 0, forest: true });
+  assert.equal(inside.birds + inside.leaves + inside.insects + inside.lake, 0);
+  assert.ok(inside.fire > 0 && inside.rain > 0 && inside.wind > 0);
+  assert.ok(inside.wind < mix({ wind: 40 }).wind && inside.rain < mix({ rain: 6 }).rain);
+});

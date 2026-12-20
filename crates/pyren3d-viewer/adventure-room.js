@@ -1,0 +1,114 @@
+import { clock, drop } from "./adventure-ui.js";
+
+// Each point is anchored in the fixed view. On small screens the same buttons
+// form a touch-sized list in front of the player, in the same reading order.
+const stations = [
+  ["advice", "Gardien", 30, 28],
+  ["shop", "Boutique", 24, 57],
+  ["pack", "Équipement", 68, 71],
+  ["map", "Carte", 81, 41],
+  ["board", "Expéditions", 71, 22],
+  ["kitchen", "Cuisine", 18, 38],
+  ["dorm", "Dortoir", 7, 26],
+  ["bench", "Se reposer", 38, 63],
+  ["exit", "Sortir", 93, 49],
+];
+
+export function refugeRoom(action, party) {
+  const room = document.createElement("dialog");
+  room.id = "av-room";
+  room.setAttribute("aria-labelledby", "hut-name");
+  room.innerHTML = `
+    <header>
+      <div><small>Refuge gardé</small><h2 id="hut-name"></h2></div>
+      <strong>${drop}<span></span></strong>
+      <button data-av="resume" hidden>Reprendre</button>
+      <button data-av="book">Carnet</button>
+    </header>
+    <div class="hut-stage">
+      <canvas width="1280" height="720" aria-hidden="true"></canvas>
+      <nav aria-label="Dans le refuge">${stations.map(([key,label,x,y]) =>
+        `<button style="--x:${x}%;--y:${y}%" data-av="${key}">${label}</button>`).join("")}</nav>
+    </div>
+    <footer>
+      <div class="hut-state"><span></span><small></small></div>
+      <div class="hut-visitors"></div>
+      <button data-av="people">Rencontres</button>
+    </footer>`;
+  document.body.append(room);
+  const el = selector => room.querySelector(selector);
+  const visitors = el(".hut-visitors");
+  const exit = el('[data-av="exit"]');
+  const label = el(".hut-state span");
+  let modules, lastRoom, lastGuests, cleanup, lastWeather;
+  function show(node, text) {
+    if (node.textContent !== text) node.textContent = text;
+  }
+  room.addEventListener("click", action);
+  room.addEventListener("keydown", event => event.stopPropagation());
+  room.addEventListener("cancel", event => {
+    event.preventDefault();
+    if (!exit.disabled) exit.click();
+  });
+
+  function paint(s) {
+    const j = s.journal;
+    const weather = [j.room, j.light < 0.3 ? "night" : j.light < 0.65 ? "dusk" : "day", s.weather?.label || ""];
+    if (lastWeather !== weather.join()) {
+      lastWeather = weather.join();
+      cleanup?.();
+      cleanup = modules.scene.drawRoom(el("canvas"), ...weather);
+    }
+    const guests = modules.presence.roomGuests(j.room);
+    const signature = JSON.stringify(guests);
+    if (signature === lastGuests) return;
+    lastGuests = signature;
+    visitors.replaceChildren();
+    for (const guest of guests) {
+      const button = document.createElement("button");
+      button.title = "Inviter " + guest.name + " en cordée";
+      button.setAttribute("aria-label", button.title);
+      const canvas = document.createElement("canvas");
+      modules.scene.portrait(canvas, guest.look);
+      button.append(canvas, guest.name);
+      button.onclick = async () => (await import("./adventure-party.js")).invite(guest.id);
+      visitors.append(button);
+    }
+  }
+
+  return s => {
+    const j = s?.adventure && s.journal;
+    if (!j?.room) {
+      if (room.open) {
+        room.close();
+        document.body.append(party);
+        cleanup?.();
+        cleanup = lastRoom = lastWeather = lastGuests = null;
+        visitors.replaceChildren();
+      }
+      return;
+    }
+    if (lastRoom !== j.room) {
+      lastRoom = j.room;
+      show(el("h2"), j.at);
+      room.append(party);
+      if (!room.open) room.showModal();
+      // Keep every service usable even if an offline device lacks the scenery.
+      if (!modules) Promise.all([import("./refuge-scene.js"), import("./adventure-presence.js")])
+        .then(([scene, presence]) => {
+          modules = { scene, presence };
+          if (lastRoom === j.room) paint(s);
+        }).catch(() => room.classList.add("hut-offline"));
+    }
+    show(el("strong span"), String(j.drops));
+    const timer = j.rest ? (j.rest.kind === "nap" ? "Sieste" : j.rest.kind === "sleep" ? "Sommeil" : "Récupération")
+      + " · " + clock(Math.ceil(j.rest.remaining)) : "";
+    el('[data-av="resume"]').hidden = !s.paused;
+    show(label, s.paused ? "En pause" : timer || (j.busy ? "Équipement · " + clock(Math.ceil(j.busy / 3.25))
+      : j.cold?.alert ? j.cold.label + " · Réchauffement" : "À l’abri · " + (j.size > 1 ? "Cordée de " + j.size : "Solo")));
+    show(el(".hut-state small"), s.weather ? "Dehors · " + Math.round(s.weather.temp) + " °C · " + s.weather.label : "");
+    for (const button of room.querySelectorAll("nav button")) button.disabled = !!j.rest || !!j.incident;
+    exit.disabled ||= !!j.busy;
+    if (modules) paint(s);
+  };
+}

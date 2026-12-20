@@ -1,0 +1,127 @@
+#av-room {
+  color-scheme: dark;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border: 0;
+  background: #10191f;
+  color: #fff8f1;
+  font: 550 15px/1.35 Inter, system-ui, sans-serif;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}
+#av-room[open] { display: flex; flex-direction: column; }
+#av-room::backdrop { background: #10191f; }
+#av-room :is(header,footer) {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 12px clamp(14px, 3vw, 52px);
+  background: #10191f;
+}
+#av-room header > div, .hut-state { margin-right: auto; }
+#av-room small { display: block; color: #c5d2d7; }
+#av-room header small { color: #ffaf71; letter-spacing: .13em; text-transform: uppercase; font-size: 11px; }
+#av-room h2 { margin: 2px 0 0; font-size: clamp(17px, 2.2vw, 27px); line-height: 1.13; }
+#av-room strong { display: flex; align-items: center; color: #6bd3fc; gap: .3em; }
+#av-room strong svg { width: 1.3em; }
+#av-room button {
+  cursor: pointer;
+  min-height: 44px;
+  font: inherit;
+  font-weight: 650;
+  padding: 0 .95em;
+  color: inherit;
+  background: #1d303b;
+  border: 1px solid #ffffff3b;
+  border-radius: 12px;
+}
+#av-room button:disabled { opacity: .58; cursor: default; }
+#av-room button:focus-visible { outline: 3px solid #ffbc7b; outline-offset: 3px; }
+#av-room button:hover:enabled { background: #375566; }
+#av-room .hut-stage {
+  position: relative;
+  margin: auto;
+  width: min(100%, (100dvh - 154px) * 16 / 9);
+  aspect-ratio: 16/9;
+  flex: none;
+  background: #40251d;
+  container-type: inline-size;
+}
+.hut-stage canvas { display: block; width: 100%; }
+#av-room nav button {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  transform: translate(-50%,-50%);
+  background: #0c1924ed;
+  font-size: clamp(12px,1.3cqw,17px);
+  box-shadow: 0 3px 14px #1c090765;
+  border-color: #ffdbad66;
+  white-space: nowrap;
+}
+#av-room nav button::after {
+  content: "";
+  position: absolute;
+  top: calc(100% + 6px);
+  left: calc(50% - 5px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid #fff4d9;
+  box-shadow: 0 0 0 5px #ffad5c52, 0 2px 6px #371301;
+  background: #ff923c;
+}
+#av-room nav button[data-av="exit"] { color: #181412; background: #ffac69; }
+#av-room nav button[data-av="exit"]:hover { background: #ffd2a3; }
+#av-room .hut-visitors { display: flex; overflow: auto; gap: 6px; max-width: 62%; }
+#av-room .hut-visitors button { display: flex; align-items: center; padding: 0 10px 0 3px; white-space: nowrap; }
+.hut-visitors canvas { width: 32px; height: 50px; }
+#av-room #adventure-party:not([hidden]) {
+  position: static;
+  margin: 0 auto;
+  width: 100%;
+  max-width: none;
+  max-height: 25dvh;
+  overflow: auto;
+  transform: none;
+  flex: none;
+}
+#av-room.hut-offline canvas { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  #av-room[open] { animation: hut-in .38s ease-out; }
+  @keyframes hut-in { from { opacity: 0; } }
+}
+@media (max-width: 850px), (max-height: 600px) {
+  #av-room { font-size: 14px; }
+  #av-room :is(header,footer) { gap: 8px; padding: 10px 12px; }
+  #av-room button { padding: 0 .65em; }
+  #av-room .hut-stage { width: 100%; aspect-ratio: auto; }
+  #av-room nav { background: #10191f; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; padding: 12px; }
+  #av-room nav button { position: static; transform: none; font-size: clamp(12px,3.55vw,15px); padding: 0 2px; }
+  #av-room nav button::after { display: none; }
+  #av-room footer { flex-wrap: wrap; }
+  #av-room .hut-visitors:not(:empty) { order: 1; width: 100%; max-width: 100%; }
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  #av-room header small { display: none; }
+  #av-room .hut-stage { display: flex; align-items: center; background: #10191f; }
+  .hut-stage canvas { width: calc(100% - 245px); }
+  #av-room nav { width: 245px; grid-template-columns: repeat(2,minmax(0,1fr)); padding: 4px 8px; gap: 4px; }
+  #av-room nav button { font-size: 13px; }
+  #av-room nav button:last-child { grid-column: span 2; }
+}
+@media (orientation: portrait) and (max-width: 850px) {
+  #av-room .hut-stage { margin: 0 auto; display: flex; flex-direction: column; flex: 1 0 auto; }
+  .hut-stage canvas {
+    height: clamp(56.25vw, 100dvh - 386px, 110vw);
+    object-fit: cover;
+    object-position: 45% 50%;
+  }
+  #av-room nav { flex: 1; padding-block: 18px; gap: 10px 7px; }
+  #av-room nav button { white-space: normal; }
+}

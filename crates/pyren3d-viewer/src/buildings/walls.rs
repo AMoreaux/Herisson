@@ -216,6 +216,19 @@ mod tests {
                     .map(|w| Wall::new(DVec2::ZERO, w))
                     .collect(),
             );
+            if site.kind == pyren3d_terrain::RefugeKind::Garde {
+                let door = pyren3d_terrain::aventure_atlas::doorstep(&site.id, [0.; 2]).unwrap();
+                let point = DVec2::from(door);
+                assert!(model.doorstep.unwrap().as_dvec2().distance(point) < 0.001);
+                assert_eq!(walls.outside(point), point);
+                for start in [[40., 0.], [-40., 0.], [0., 40.], [0., -40.]] {
+                    let path = walls.route(vec![start, door]);
+                    assert_eq!(path.last(), Some(&door), "{}", site.name);
+                    assert!(path
+                        .windows(2)
+                        .all(|p| walls.hit(p[0].into(), p[1].into()).is_none()));
+                }
+            }
             for wall in &walls.0 {
                 let outside = walls.outside(wall.center);
                 assert!(!walls.0.iter().any(|w| w.contains(outside)));
