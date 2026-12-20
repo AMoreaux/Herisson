@@ -9,7 +9,7 @@ const ease = (t, a, b) => {
 export function dreamLight(t) {
   return {
     meteor: ease(t, 26, 28) * (1-ease(t, 38, 41)),
-    surface: ease(t, 122, 134) * (1-ease(t, 153, 158)),
+    surface: ease(t, 130, 139) * (1-ease(t, 153, 158)),
     immersion: ease(t, 148, 157) * (1-ease(t, 256, 268)),
     sky: ease(t, 160, 185),
     islands: ease(t, 178, 197) * (1-ease(t, 230, 250)),
@@ -168,6 +168,7 @@ export function dreamRenderer(reduced = false) {
     }
     if (immersion) {
       ctx.save();
+      ctx.globalCompositeOperation="source-over";
       const line = h*(1.1-1.23*ease(t,148,157));
       ctx.beginPath();ctx.moveTo(0,h);
       for(let x=0;x<=w+10;x+=10)ctx.lineTo(x,line+h*.016*Math.sin(x*12/w+motion*1.7));
@@ -230,7 +231,7 @@ export function dreamRenderer(reduced = false) {
     if(ember) {
       const s=ease(t,230,263);
       ctx.globalAlpha=ember;
-      const x=w*(.51+.11*(1-s)*Math.cos(motion*.26)),y=h*(.56+.07*(1-s)*Math.sin(motion*.32));
+      const x=w*(.5+.11*(1-s)*Math.cos(motion*.26)),y=h*(.53+.07*(1-s)*Math.sin(motion*.32));
       const size=unit*(.002+.021*s**3)*(.96+.09*Math.sin(motion*5));
       star(ctx,x,y,size,true);
     }

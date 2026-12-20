@@ -251,7 +251,7 @@ impl Journey {
                 };
                 (end - 125., end)
             }
-            Story::Dream => (self.dream_distance(seconds), self.dream_distance(seconds)),
+            Story::Dream => (0., length),
             Story::Wind => (18., 310.),
             Story::Storm => (length - 397., length),
             Story::Stars => (length - 485., length),
@@ -262,12 +262,12 @@ impl Journey {
         } else {
             u
         };
-        let limit = if self.story == Story::Dream {
-            length
+        let distance = if self.story == Story::Dream {
+            self.dream_distance(seconds)
         } else {
-            end
+            start + (end - start) * u
         };
-        let d = (start + (end - start) * u + offset).clamp(0., limit);
+        let d = (distance + offset).clamp(0., end);
         let i = line.partition_point(|p| p.0 < d).max(1);
         let (a, p) = line[i - 1];
         let (b, q) = line[i];

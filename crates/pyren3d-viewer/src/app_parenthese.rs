@@ -193,7 +193,10 @@ impl App {
             return;
         }
         let t = d.time;
-        let [x, h, z] = self.trail.feet.map(|a| a as f32);
+        let [mut x, h, z] = self.trail.feet.map(|a| a as f32);
+        if d.story == Story::Dream {
+            x += d.dream_target_east() as f32;
+        }
         let reduced = super::app_map::reduced_motion();
         // Look back at the lit hut, turn south, then rise over the switchbacks.
         // The last shot descends to seated eye height before drawing away.

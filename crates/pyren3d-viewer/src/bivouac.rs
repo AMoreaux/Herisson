@@ -218,7 +218,20 @@ pub fn dreamer(parts: &mut Vec<Part>, base: Vec3, seconds: f64) {
         }
         let head = p + v(-0.02, 0.16 + breath, 0.75);
         m.ball(head, v(0.22, 0.2, 0.24), coat, 0.);
-        m.ball(head + v(-0.11, 0.05, 0.), v(0.13, 0.14, 0.16), skin, 0.);
+        m.ball(head + v(-0.135, 0.07, 0.), v(0.14, 0.16, 0.16), skin, 0.);
+        m.ball(head + v(-0.25, 0.1, 0.), v(0.04, 0.036, 0.035), skin, 0.);
+        m.rod(
+            head + v(-0.22, -0.05, -0.26),
+            head + v(-0.18, -0.05, -0.03),
+            0.075,
+            coat,
+        );
+        m.ball(
+            head + v(-0.19, -0.05, 0.01),
+            v(0.081, 0.075, 0.08),
+            skin,
+            0.,
+        );
         m.ball(head + v(-0.065, 0.07, 0.09), v(0.17, 0.16, 0.135), hair, 0.);
         return;
     }
@@ -227,6 +240,9 @@ pub fn dreamer(parts: &mut Vec<Part>, base: Vec3, seconds: f64) {
     let shoulders = hips + v(-0.1 * (1. - rise), 0.46 + breath, 0.);
     let head = shoulders + v(-0.025, 0.23, 0.);
     m.rod(hips, shoulders, 0.19, coat);
+    m.ball(shoulders, v(0.14, 0.1, 0.205), coat, 0.);
+    m.rod(shoulders, head, 0.074, skin);
+    m.ball(head - v(0.122, 0., 0.), v(0.032, 0.036, 0.035), skin, 0.);
     m.ball(hips, v(0.17, 0.15, 0.185), pants, 0.);
     m.ball(head, v(0.13, 0.16, 0.12), skin, 0.);
     m.ball(head + v(0.04, 0.065, 0.), v(0.14, 0.13, 0.135), hair, 0.);
