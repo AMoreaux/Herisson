@@ -25,6 +25,8 @@ Les huit partitions sont synthétisées en stéréo dans le navigateur. Les phra
 
 ### Piloter la caméra
 
+Dans les récits et les films, seuls les chemins tracés dans le sol apparaissent près du marcheur. Les lignes de carte et les traces GPX restent masquées, y compris en vol libre. « Explorer ici » rétablit l’affichage habituel des sentiers selon ton réglage.
+
 Pendant un récit, même en pause, glisse sur le paysage pour tourner et utilise la molette pour rapprocher ou éloigner la caméra. Sur ordinateur, les flèches détachent la caméra pour voler, Page haut et Page bas règlent l’altitude. En vol libre, la molette règle le champ de vision. Double-clique sur le paysage pour reprendre le cadrage du récit. Chaque changement de vallée et chaque saut dans le temps rétablissent le cadrage prévu.
 
 Pour dégager la vue, les commandes s’effacent après deux secondes d’inactivité, même en pause. Bouge la souris ou touche l’écran pour retrouver les commandes. Le bouton **Plein écran** ou la touche **F** bascule l’affichage si le navigateur le permet. Échap quitte d’abord le plein écran. Espace met en pause et relance le récit. Le curseur permet de revoir un passage. Changer d’onglet suspend la lecture. **Explorer ici** ou Échap pendant le récit rend la main sur place, à l’heure de la scène, avec la météo habituelle. Le récit seul n’enregistre aucune progression. Le générique permet de recommencer ou de continuer sur place en exploration libre.

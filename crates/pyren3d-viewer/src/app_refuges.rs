@@ -199,7 +199,9 @@ impl App {
             &self.gpu.queue,
             view_proj,
             self.camera.position,
-            runner,
+            // The film camera may look past the walker. Only chase cameras
+            // should cut through a refuge between the lens and the runner.
+            runner.filter(|_| self.dawn.is_none()),
             &self.refuge_state.world,
         );
         if self.gpu.lighting.elevation_deg < 2.3 && self.race.is_none() && !self.nav.overview() {

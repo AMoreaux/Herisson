@@ -235,6 +235,33 @@ pub fn descent(t: f32, pitch: f32) -> (f32, f32) {
     (lift, pitch + (-84.0 - pitch) * lift / (lift + 18.0))
 }
 
+/// Story playback keeps the local ground texture independently of map
+/// preferences. Leaving a story restores the current layer automatically.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum TrailView {
+    Map,
+    Exploration,
+    Story,
+}
+
+impl TrailView {
+    pub fn select(story: bool, exploring: bool) -> Self {
+        match (story, exploring) {
+            (true, _) => Self::Story,
+            (_, true) => Self::Exploration,
+            _ => Self::Map,
+        }
+    }
+
+    pub fn lines(self) -> bool {
+        self != Self::Story
+    }
+
+    pub fn ground(self, visible: bool) -> bool {
+        self == Self::Story || visible
+    }
+}
+
 pub enum GroundPath<'a> {
     Route(&'a [[f64; 2]]),
     Network(&'a SnapIndex),
@@ -299,6 +326,21 @@ pub fn paint_path(pixels: &mut [u8], line: &[[f64; 2]], origin: [f64; 2], cell: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stories_keep_only_the_ground_path_without_changing_map_preferences() {
+        for exploring in [true, false] {
+            for visible in [true, false] {
+                let story = TrailView::select(true, exploring);
+                assert!(story.ground(visible));
+                assert!(!story.lines());
+                let after = TrailView::select(false, exploring);
+                assert_eq!(after.ground(visible), visible);
+                assert!(after.lines());
+                assert_eq!(after == TrailView::Exploration, exploring);
+            }
+        }
+    }
 
     #[test]
     fn only_a_shower_leaves_spray_and_it_disperses() {
