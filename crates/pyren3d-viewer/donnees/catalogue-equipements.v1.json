@@ -42,6 +42,8 @@
     {"id": "duvet-montagne", "produit": "Duvet Montagne", "kind": "camp", "masse_g": 1100, "volume_ml": 6200, "aventure": true, "bivouac": {"type": "duvet", "confort_c": -5}},
     {"id": "matelas-mousse", "produit": "Matelas mousse", "kind": "camp", "masse_g": 380, "volume_ml": 4500, "aventure": true, "bivouac": {"type": "matelas", "isolation_r": 2}},
     {"id": "matelas-isolant", "produit": "Matelas gonflable isolant", "kind": "camp", "masse_g": 490, "volume_ml": 1450, "aventure": true, "bivouac": {"type": "matelas", "isolation_r": 5}},
+    {"id": "ration-soupe", "produit": "Soupe de lentilles", "kind": "camp", "masse_g": 250, "volume_ml": 300, "aventure": true, "bivouac": {"type": "ration", "glucides_g": 30, "cuisson_min": 2}},
+    {"id": "ration-risotto", "produit": "Risotto aux champignons", "kind": "camp", "masse_g": 350, "volume_ml": 420, "aventure": true, "bivouac": {"type": "ration", "glucides_g": 65, "cuisson_min": 4}},
     {"id": "rechaud-trek", "produit": "Réchaud Trek", "kind": "camp", "masse_g": 165, "volume_ml": 450, "aventure": true, "bivouac": {"type": "rechaud", "gaz_g_par_repas": 12}},
     {"id": "rechaud-compact", "produit": "Réchaud compact", "kind": "camp", "masse_g": 95, "volume_ml": 280, "aventure": true, "bivouac": {"type": "rechaud", "gaz_g_par_repas": 8}},
     {"id": "gaz-100", "produit": "Cartouche de gaz 100 g", "kind": "camp", "masse_g": 200, "volume_ml": 400, "aventure": true, "bivouac": {"type": "gaz", "gaz_g": 100}},

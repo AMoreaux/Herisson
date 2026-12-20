@@ -34,7 +34,14 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
     let mut pack = Pack::default();
     let mut run = aventure::start([0., 0., 1800.], 1_798_675_200., SimWeather::None);
     let mut drops = 5000;
-    for id in ["sac-rando-20", "tarp-leger"] {
+    for id in [
+        "sac-rando-20",
+        "tarp-leger",
+        "rechaud-compact",
+        "gaz-100",
+        "briquet",
+        "ration-soupe",
+    ] {
         pack.apply(
             &mut run,
             &mut drops,
@@ -45,6 +52,10 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
         .unwrap();
     }
     let mut reply = batch(Some(saved(&start)), Some(pack), vec![pitch()]).unwrap();
+    let cook = || Input::Action {
+        action: json!({"op":"cook","id":"ration-soupe","remaining":1,"carbsG":255,"costG":0}),
+    };
+    assert!(batch(Some(saved(&reply)), None, vec![cook()]).is_err());
     let walk = || Input::Walk {
         aim: [world.parking[0] + 10., world.parking[1]],
         effort: 65,
@@ -58,6 +69,30 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
     }
     reply = batch(Some(saved(&reply)), None, vec![walk()]).unwrap();
     assert_eq!(reply["display"]["distance"], 0.);
+    let previous = serde_json::from_value(reply["inventory"].clone()).unwrap();
+    reply = batch(Some(saved(&reply)), None, vec![cook()]).unwrap();
+    assert_eq!(reply["inventory"]["camp"]["cooking"]["remaining"], 120);
+    assert!(batch(Some(saved(&reply)), None, vec![cook()]).is_err());
+    assert!(batch(Some(saved(&reply)), Some(previous), vec![walk()]).is_err());
+    for i in (0..4).rev() {
+        let inventory = serde_json::from_value(reply["inventory"].clone()).unwrap();
+        reply = batch(
+            Some(saved(&reply)),
+            Some(inventory),
+            (0..30).map(|_| walk()).collect(),
+        )
+        .unwrap();
+        assert_eq!(reply["display"]["distance"], 0.);
+        if i > 0 {
+            assert_eq!(reply["inventory"]["camp"]["cooking"]["remaining"], i * 30);
+            assert!(reply["inventory"]["stock"]["gaz-100"]["spent"].is_null());
+        }
+    }
+    assert!(reply["inventory"]["camp"]["cooking"].is_null());
+    let stock = &reply["inventory"]["stock"];
+    assert_eq!(stock["gaz-100"]["spent"], 8);
+    assert_eq!(stock["briquet"]["spent"], 1);
+    assert!(stock["ration-soupe"].is_null());
     let sleep = || Input::Action {
         action: json!({"op":"camp-sleep","id":"tarp-leger","qualityPct":100}),
     };

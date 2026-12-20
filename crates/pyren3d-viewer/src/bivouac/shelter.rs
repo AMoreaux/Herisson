@@ -111,6 +111,9 @@ impl Shelter {
         }
         if progress >= 1. {
             self.bedding(&mut mesh);
+            if self.kit.cooking {
+                Self::stove(&mut mesh, v(-0.68, 0., size.z + 0.65));
+            }
         }
         // Build in shelter space, then align every piece with the same slope.
         for p in &mut mesh.0[start..] {
@@ -124,6 +127,18 @@ impl Shelter {
             p.y = transform(p.y, Vec3::ZERO);
             p.z = transform(p.z, Vec3::ZERO);
         }
+    }
+
+    fn stove(mesh: &mut Mesh, base: Vec3) {
+        let at = |h| base + Vec3::Y * h;
+        mesh.ball(at(0.012), v(0.18, 0.012, 0.18), 0, 2.);
+        mesh.ball(at(0.076), v(0.096, 0.084, 0.096), 0xeb581c, 0.);
+        mesh.rod(at(0.14), at(0.22), 0.036, 0x303743);
+        mesh.ball(at(0.216), v(0.082, 0.018, 0.082), 0x48ceff, 0.);
+        mesh.ball(at(0.296), v(0.14, 0.09, 0.14), 0x687a86, 0.);
+        mesh.rod(at(0.32), at(0.34) - Vec3::X * 0.28, 0.018, 0x252535);
+        mesh.ball(at(0.357), v(0.137, 0.022, 0.137), 0xd0d5da, 0.);
+        mesh.ball(at(0.39), v(0.033, 0.02, 0.033), 0x222836, 0.);
     }
 
     fn arcs(self, mesh: &mut Mesh, height: f32) {

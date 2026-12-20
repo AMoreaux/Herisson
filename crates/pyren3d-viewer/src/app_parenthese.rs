@@ -8,6 +8,20 @@ impl App {
         command: &str,
         value: f64,
     ) -> Result<serde_json::Value, &'static str> {
+        if matches!(command, "film-end" | "stop" | "leave") {
+            if let Some((level, seconds)) = self.film_restore.take() {
+                self.last_time = super::now_ms();
+                self.fauna.next = 0.;
+                self.set_relief_level(level);
+                if let Some(d) = &mut self.dawn {
+                    d.paused = true;
+                    d.seek(seconds);
+                }
+            }
+            if command == "film-end" {
+                return Ok(serde_json::json!({}));
+            }
+        }
         if !self.contemplative_active() {
             return Err("Rejoins le mode Contemplatif.");
         }
@@ -30,16 +44,7 @@ impl App {
             if !self.trail_state.loaded {
                 return Ok(serde_json::json!({"loading":true}));
             }
-            let story = match story {
-                "traversee" => Story::Crossing,
-                "vent" => Story::Wind,
-                "orage" => Story::Storm,
-                "etoiles" => Story::Stars,
-                "lac" => Story::Lake,
-                "retour" => Story::Return,
-                "aube" => Story::Dawn,
-                _ => return Err("Récit inconnu."),
-            };
+            let story = Story::from_id(story).ok_or("Récit inconnu.")?;
             let dawn =
                 Journey::from_trails(story, &self.trail_state.trails, self.layout.projection)
                     .ok_or("Sentier indisponible.")?;
@@ -53,8 +58,35 @@ impl App {
             self.dawn_offset_ms = None;
             self.dawn = Some(dawn);
         }
+        if command == "film-frame" && (self.film_restore.is_none() || self.page_hidden()) {
+            return Err("Prérendu interrompu.");
+        }
         let d = self.dawn.as_mut().ok_or("Parenthèse terminée.")?;
         match command {
+            "film-begin" => {
+                if self.mobile.is_some() || self.film_restore.is_some() || !d.paused {
+                    return Err("Prérendu indisponible.");
+                }
+                self.film_restore = Some((self.relief.level, d.seconds()));
+                d.seek(0.);
+                d.detached = None;
+                d.framing = [0.; 3];
+                d.movement = 0;
+                self.fauna.next = 0.;
+                self.set_relief_level(crate::graphics::Quality::Ultra.level(self.relief.class));
+                return Ok(serde_json::json!({}));
+            }
+            "film-frame" => {
+                // A zero step refines the terrain without advancing the shot.
+                d.paused = false;
+                if !self.frame(self.last_time + value.clamp(0., 0.1) * 1000.) {
+                    return Err("Image 4K indisponible.");
+                }
+                let d = self.dawn.as_ref().ok_or("Parenthèse terminée.")?;
+                return Ok(serde_json::json!({
+                    "time": d.seconds(), "tunnel": d.tunnel(), "pending": self.relief_in_flight()
+                }));
+            }
             "play" => {
                 if d.time >= END {
                     d.time = 0.;

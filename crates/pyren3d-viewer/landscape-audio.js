@@ -1,7 +1,13 @@
+import { perspective, reflections, storyStage } from "./story-acoustics.js";
+
 // The sun follows the rendered scene, including the accelerated seated view.
 // Phrases and gusts keep their natural duration on the audio clock.
 const clamp = x => Math.max(0, Math.min(1, x));
-export function landscapeMix({ altitude, forest, rock, shore, sun, azimuth, wind, rain, snow, dawn, morning = true, windStory = false, fire = 0, fireDistance = Infinity }) {
+export function landscapeMix({ indoor, altitude, forest, rock, shore, sun, azimuth, wind, rain, snow, dawn, morning = true, windStory = false, fire = 0, fireDistance = Infinity }) {
+  if (indoor) return {
+    fire: 0.88, wind: 0.04 + 0.12 * clamp((wind || 0) / 48), rain: 0.08 * clamp((rain || 0) / 6),
+    leaves: 0, lake: 0, birds: 0, insects: 0,
+  };
   const high = clamp((altitude - 1900) / 800);
   const exposure = forest ? 0.22 : rock ? 1 : 0.38 + high * 0.62;
   const breeze = clamp(wind / 48);
@@ -24,14 +30,20 @@ export function landscapeMix({ altitude, forest, rock, shore, sun, azimuth, wind
 }
 
 // A single, short, decorrelated stereo noise buffer feeds the ambient bands.
-function background(ctx, output) {
+function stereoNoise(ctx) {
   const noise = ctx.createBuffer(2, 4 * ctx.sampleRate, ctx.sampleRate);
   for (let channel = 0; channel < 2; channel++) {
     const data = noise.getChannelData(channel);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
   }
+  return noise;
+}
+
+function background(ctx, master, noise, impulse, story) {
   const source = ctx.createBufferSource();
   source.buffer = noise;
+  const stage = story && storyStage(ctx, master, source, impulse, story);
+  const output = stage ? stage.outside : master;
   source.loop = true;
   const bands = [
     ["fire", 440, 0.9, 0.19],
@@ -45,8 +57,15 @@ function background(ctx, output) {
     filter.frequency.value = hz;
     filter.Q.value = q;
     level.gain.value = 0;
-    const pan = name === "fire" || name === "wind" ? ctx.createStereoPanner() : null;
-    source.connect(filter).connect(level).connect(pan || output);
+    const pan = name === "fire" || name === "wind" || (stage && name === "leaves") ? ctx.createStereoPanner() : null;
+    const input = source.connect(filter);
+    if (stage && name === "wind") {
+      const soft = ctx.createBiquadFilter();
+      soft.type = "lowpass";
+      soft.frequency.value = 860;
+      input.connect(soft).connect(level);
+    } else input.connect(level);
+    level.connect(pan || output);
     pan?.connect(output);
     return { name, filter, level, scale, pan };
   });
@@ -56,40 +75,50 @@ function background(ctx, output) {
   sparks.frequency.value = 1500;
   crackle.gain.value = 0;
   source.connect(sparks).connect(crackle).connect(bands.find(b => b.name === "fire").pan);
-  const gravel = ctx.createBiquadFilter(), step = ctx.createGain();
-  gravel.type = "bandpass";
-  gravel.Q.value = 0.5;
-  step.gain.value = 0;
-  source.connect(gravel).connect(step).connect(output);
-  let lastStep = -1;
   source.start();
   return {
-    thunder: (level, side) => thunder(ctx, output, noise, level, side),
-    stop: () => source.stop(ctx.currentTime + 0.45),
-    update(mix, t, scene) {
-      if (scene.walking ?? (scene.dawn >= 28 && scene.dawn < 536)) {
-        const stride = Math.floor((scene.storySeconds ?? scene.dawn) * 2.45);
-        if (stride !== lastStep) {
-          lastStep = stride;
-          gravel.frequency.setValueAtTime(370 + 120 * Math.random(), t);
-          step.gain.setValueAtTime(0.001, t);
-          step.gain.linearRampToValueAtTime(stride % 2 ? 0.105 : 0.085, t + 0.018);
-          step.gain.exponentialRampToValueAtTime(0.0001, t + 0.19);
+    thunder: (level, side, t) => thunder(ctx, output, noise, level, side, t),
+    output,
+    stop() {
+      stage?.stop();
+      source.stop(ctx.currentTime + .45);
+    },
+    update(mix, t, scene, musicLevel, nature) {
+      if (stage) {
+        const view = perspective(scene);
+        stage.update(scene, mix, view, musicLevel, nature, t);
+        mix.wind *= view.air;
+        mix.leaves *= view.detail;
+        mix.lake *= view.detail;
+        mix.birds *= view.detail;
+        mix.insects *= view.detail;
+        // A low gust pushes through the crowns before the fine needles answer.
+        const wind = clamp(scene.wind / 48);
+        mix.leaves *= .78 + .45 * Math.sin(t * 1.36 + .7 * Math.sin(t * 2.3));
+        mix.rain *= .55 + .15 * Math.sin(t * .74);
+        mix.fire *= 1.13;
+        for (const band of bands) {
+          if (band.name === "leaves") {
+            band.filter.frequency.setTargetAtTime(810 + 1720 * wind + 310 * Math.sin(t * 1.8), t, .2);
+            band.pan.pan.setTargetAtTime(.48 * Math.sin(t * .64) - .32 * (scene.windPan ?? 0), t, .2);
+          }
         }
       }
       if (mix.fire > 0 && Math.random() < 0.32) {
         const at = t + Math.random() * 0.045;
-        crackle.gain.setValueAtTime(mix.fire * (0.012 + 0.054 * Math.random()), at);
+        crackle.gain.setValueAtTime(mix.fire * (stage ? .11 : .066) * (.2 + .8 * Math.random()), at);
         crackle.gain.exponentialRampToValueAtTime(0.00001, at + 0.01 + Math.random() * 0.035);
       }
       const gust = 0.55 + 0.24 * Math.sin(t * 0.53) + 0.2 * Math.sin(t * 1.27);
       const ripple = (0.5 + 0.5 * Math.sin(t * 2.4 + Math.sin(t * 0.71) + 0.4 * Math.sin(t * 1.68))) ** 3;
       for (const { name, filter, level, scale, pan } of bands) {
-        if (pan) {
+        if (pan && name !== "leaves") {
           const side = name === "fire" ? scene.firePan : -0.5 * scene.windPan;
           pan.pan.setTargetAtTime(side || 0, t, 0.14);
         }
-        const motion = name === "rain" ? 1 : name === "lake" ? 0.21 + 0.72 * ripple : 0.35 + gust;
+        let motion = name === "rain" ? 1 : name === "lake" ? 0.21 + 0.72 * ripple : 0.35 + gust;
+        if (stage && name === "fire") motion = .76 + .2 * Math.sin(t * 3.8) + .13 * Math.sin(t * 1.3);
+        if (stage && name === "rain") filter.frequency.setTargetAtTime(2350 + 850 * gust, t, .34);
         if (name === "wind") filter.frequency.setTargetAtTime(115 + 200 * gust, t, 0.4);
         level.gain.setTargetAtTime(mix[name] * scale * motion, t, name === "lake" ? 0.23 : 0.75);
       }
@@ -99,8 +128,8 @@ function background(ctx, output) {
 
 // The scene sends the arrival, after propagation. A low roll and two
 // softer reflections spread across the valley, all on the landscape bus.
-function thunder(ctx, output, noise, level, side) {
-  const t = ctx.currentTime + 0.015;
+function thunder(ctx, output, noise, level, side, at) {
+  const t = at + 0.015;
   for (const [delay, gain, bearing] of [[0, 1, side], [0.47, 0.53, -0.62 * side], [1.32, 0.32, 0.35 * side]]) {
     const source = ctx.createBufferSource(), low = ctx.createBiquadFilter();
     const volume = ctx.createGain(), pan = ctx.createStereoPanner();
@@ -124,12 +153,12 @@ function thunder(ctx, output, noise, level, side) {
   }
 }
 
-function phrase(ctx, output, insect, strength) {
+function phrase(ctx, output, insect, strength, at) {
   const pan = ctx.createStereoPanner();
   pan.pan.value = Math.random() * 1.7 - 0.85;
   pan.connect(output);
   const base = insect ? 3950 + Math.random() * 550 : 1750 + Math.random() * 1050;
-  let t = ctx.currentTime + 0.02;
+  let t = at + 0.02;
   const notes = insect ? 8 : 2 + Math.floor(Math.random() * 4);
   for (let i = 0; i < notes; i++) {
     const tone = ctx.createOscillator(), gain = ctx.createGain();
@@ -148,46 +177,90 @@ function phrase(ctx, output, insect, strength) {
   }
 }
 
+export function storyFade(scene) {
+  if (scene?.dawn == null) return 1;
+  return clamp((720 - scene.dawn) / 18);
+}
+
+// Short, filtered tones on the landscape bus. The muted syllables are
+// intentionally unintelligible and never use a player's microphone.
+function lodgeSound(ctx, output, door) {
+  const count = door ? 3 : 6;
+  for (let i = 0; i < count; i++) {
+    const tone = ctx.createOscillator(), gain = ctx.createGain();
+    const t = ctx.currentTime + i * (door ? 0.105 : 0.16);
+    const hz = door ? [230, 330, 98][i] : 132 + Math.random() * 65;
+    tone.type = "triangle";
+    tone.frequency.setValueAtTime(hz, t);
+    tone.frequency.exponentialRampToValueAtTime(hz * (door ? 0.49 : 0.92), t + 0.12);
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(door ? 0.09 : 0.009, t + (door ? 0.005 : 0.065));
+    gain.gain.exponentialRampToValueAtTime(0.00001, t + 0.19);
+    tone.connect(gain).connect(output);
+    tone.start(t);
+    tone.stop(t + 0.2);
+  }
+}
+
 export function landscapeAmbience(ctx) {
+  let inside = false;
   let bed, output, expiry, next = 0, insect, lastThunder;
+  let noise, impulse, story, lastSeconds, lastPoll;
   function stop() {
     if (!bed) return;
     output.gain.setTargetAtTime(0, ctx.currentTime, 0.055);
     bed.stop();
     bed = null;
   }
-  return (scene, volume) => {
+  return (scene, volume, musicLevel = .65, nature = 1, at) => {
     clearTimeout(expiry);
     if (!scene || !volume) return stop();
-    const t = ctx.currentTime;
+    const t = at ?? ctx.currentTime;
+    const jump = scene.story && (scene.storySeconds < lastSeconds ||
+      Math.abs(scene.storySeconds - lastSeconds - (t - lastPoll)) > .65);
+    if (scene.story !== story || jump) {
+      stop();
+      lastThunder = undefined;
+    }
+    story = scene.story;
+    lastSeconds = scene.storySeconds;
+    lastPoll = t;
     if (!bed) {
       output = ctx.createGain();
       output.gain.value = 0;
       output.connect(ctx.destination);
-      bed = background(ctx, output);
+      noise ??= stereoNoise(ctx);
+      if (story) impulse ??= reflections(ctx);
+      bed = background(ctx, output, noise, impulse, story);
       next = t + 2;
     }
-    const fade = scene.dawn == null ? 1 : clamp((715-scene.dawn)/14);
-    output.gain.setTargetAtTime(volume * fade * (1 - 0.94 * (scene.tunnel ?? 0)), t, 0.12);
+    const fade = storyFade(scene);
+    output.gain.setTargetAtTime(volume * fade, t, 0.12);
+    if (scene.indoor && !inside) lodgeSound(ctx, output, true);
+    inside = !!scene.indoor;
     const mix = landscapeMix(scene);
-    bed.update(mix, t, scene);
+    bed.update(mix, t, scene, musicLevel, nature);
     if (scene.thunder && scene.thunder[0] !== lastThunder) {
       const [id, level, side] = scene.thunder;
       lastThunder = id;
-      bed.thunder(level, side);
+      bed.thunder(level, side, t);
     }
     // Give the new chorus a chance to enter after a fast sunset.
     if (insect !== (mix.insects > mix.birds)) {
       insect = mix.insects > mix.birds;
       next = t + 2;
     }
+    if (inside && t >= next) {
+      lodgeSound(ctx, output, false);
+      next = t + 5 + Math.random() * 9;
+    }
     if (t >= next) {
       const strength = Math.max(mix.birds, mix.insects);
       if (strength > 0.065) {
-        phrase(ctx, output, insect, Math.sqrt(strength));
+        phrase(ctx, bed.output, insect, Math.sqrt(strength), t);
         next = t + (insect ? 2 : 4) + (1 - strength) * 7 + Math.random() * 6;
       }
     }
-    expiry = setTimeout(stop, 900);
+    if (at == null) expiry = setTimeout(stop, 900);
   };
 }

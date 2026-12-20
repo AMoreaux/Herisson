@@ -16,6 +16,9 @@ export const names = {
   pack: "Équipement",
   shop: "Boutique",
   refuge: "Refuge",
+  kitchen: "Cuisine",
+  dorm: "Dortoir",
+  bench: "Au coin du feu",
   passport: "Passeport",
   board: "Expéditions",
   advice: "Conseils du gardien",
@@ -80,17 +83,10 @@ export function routePreview(r) {
     (r.metres > 0 ? routeKit(limits, r.seconds, r.daylightS) + supplies(r.supplies) : "")
   );
 }
-function hut(s) {
+function hut(s, view) {
   const h = s.here;
   if (!h?.guarded) return note("Les services du jeu sont disponibles dans les six refuges gardés.");
-  return (
-    "<h3>" +
-    esc(h.name) +
-    "</h3>" +
-    note("Dans le jeu, boutique, coffre, eau et repos sont accessibles à toute heure.") +
-    actions(
-      main("shop", "Acheter du matériel"),
-      button("pack", "Coffre", "", 'data-section="reserve"'),
+  const meals = actions(
       button("cup", "Boire gratuitement · " + num(s.pack.sipMl) + " ml"),
       s.pack.items.some(i => i.kind === "bottle" && i.qty && i.waterMl < i.capacityMl)
         ? button("fill", "Remplir les flasques") : "",
@@ -99,12 +95,27 @@ function hut(s) {
     note("Petit-déjeuner à toute heure. Les repas chauds suivent les horaires du gardien.") +
     s.pack.shop.filter(i => i.kind === "meal" && i.available).map(i =>
       actions(button("serve", i.name + " · " + num(i.carbsG) + " g de glucides · " + drops(i.price),
-        i.id, i.price > s.journey.drops ? "disabled" : ""))).join("") +
+        i.id, i.price > s.journey.drops ? "disabled" : ""))).join("");
+  const rest =
     "<h3>Récupération gratuite</h3>" +
     note(
       "À l’arrêt au refuge, les glucides digérés rechargent tes réserves. Dormir accélère la digestion, clôture la sortie, sèche tes vêtements et applique les progrès. Pense à boire et à remplir tes flasques.",
     ) +
-    actions(button("nap", "Sieste · 30 s"), button("sleep", "Dormir · 2 min")) +
+    actions(
+      view === "dorm" ? "" : button("nap", "Sieste · 30 s"),
+      view === "bench" ? "" : button("sleep", "Dormir · 2 min"),
+    );
+  if (view === "kitchen") return meals;
+  if (view === "bench" || view === "dorm") return rest;
+  return (
+    "<h3>" +
+    esc(h.name) +
+    "</h3>" +
+    note("Dans le jeu, boutique, coffre, eau et repos sont accessibles à toute heure.") +
+    actions(
+      main("shop", "Acheter du matériel"),
+      button("pack", "Coffre", "", 'data-section="reserve"'),
+    ) + meals + rest +
     "<h3>Gardien et expéditions</h3>" +
     note(h.hours || "Présence non confirmée.") +
     actions(
@@ -520,7 +531,7 @@ export function renderBook(view, s, gear = {}, command) {
       return (
         "<h3>Rejoindre La Rencluse</h3>" +
         note(
-          "Suis le sentier jusqu’au refuge, même sans provisions. Tu pourras te réchauffer et boire gratuitement. Le premier tampon rapporte 50 gouttes. S’il fait froid, pense à la couverture de survie à 30 gouttes avant de repartir.",
+          "Suis le GPS jusqu’à la porte et choisis « Entrer au refuge ». Tu pourras te réchauffer et boire gratuitement. Le premier tampon rapporte 50 gouttes. S’il fait froid, pense à la couverture de survie à 30 gouttes avant de repartir.",
         ) +
         (s.status.goal
           ? '<div data-preview="' +
@@ -563,7 +574,10 @@ export function renderBook(view, s, gear = {}, command) {
     case "map":
       return mapView(s);
     case "refuge":
-      return hut(s);
+    case "kitchen":
+    case "bench":
+    case "dorm":
+      return hut(s, view);
     case "pack":
     case "shop":
       return inventory(s, view, gear);

@@ -34,7 +34,7 @@ export function fact(item) {
   return [
     num(item.massG) + (water ? " g à vide" : " g"),
     article ? productDetails(article) : item.effect,
-    item.kind === "camp" && !item.setupS && (item.bedding ? "Couchage en bivouac" : "Transport uniquement"),
+    item.kind === "camp" && !item.setupS && (item.bedding ? "Couchage en bivouac" : item.cooking ? "Cuisine au bivouac" : "Transport uniquement"),
     item.volumeMl ? litres(item.volumeMl) + " rangé" : "",
     carrier && !article && !item.effect && litres(item.capacityMl) + " utiles",
     item.pockets && num(item.pockets) + (item.pockets > 1 ? " poches" : " poche"),
@@ -180,10 +180,25 @@ export function sleepDetails(night, preview) {
     note("Réduction de la fatigue restante des jambes, des bras, du cœur et du mental.");
 }
 
+function kitchen(k) {
+  if (!k) return "";
+  const ingredients = row("Gaz disponible", num(k.gasG) + " g") +
+    row("Allumages disponibles", num(k.ignitions));
+  const cost = k.stove ? row(k.stove, num(k.costG) + " g de gaz par repas") : "";
+  return "<h3>Cuisine</h3>" + cost + ingredients + (k.error ? note(k.error) :
+    note(k.igniter + " · Un allumage par repas. Tu manges dès la fin de la cuisson.") +
+    actions(...k.meals.map(m => button("cook", "Cuisiner · " + m.name + " (" + m.qty + ") · " +
+      num(m.carbsG) + " g de glucides · " + clock(Math.ceil(m.seconds / 3.25)), m.id))));
+}
+
 function bivouac(s) {
   const camp = s.status?.camp;
   const title = "<h3>Bivouac</h3>" + (camp ? actions(button("camp-view", "Voir le bivouac en 3D")) : "");
   if (camp) {
+    if (camp.cooking)
+      return title + row("Cuisson en cours", camp.cooking.name) +
+        '<p>Repas dans <b data-cook-time>' + clock(Math.ceil(camp.cooking.remaining / 3.25)) + "</b></p>" +
+        note("Tu mangeras automatiquement à la fin de la cuisson.");
     if (s.status.rest)
       return title + row("Sommeil en cours", camp.name) +
         '<p>Réveil dans <b class="av-remain">' + clock(Math.ceil(s.status.rest.remaining)) + "</b></p>";
@@ -194,7 +209,7 @@ function bivouac(s) {
     return title +
       (s.night ? sleepDetails(s.night, true) : row(camp.name, "Abri installé")) +
       note("Dormir clôture la sortie. Le froid peut persister au réveil. Replie l’abri pour repartir.") +
-      actions(main("camp-sleep", "Dormir · 2 min", camp.id), button("fold", "Replier l’abri", camp.id));
+      actions(main("camp-sleep", "Dormir · 2 min", camp.id), button("fold", "Replier l’abri", camp.id)) + kitchen(s.pack.kitchen);
   }
   const shelters = s.pack.items.filter(i => i.setupS);
   if (!shelters.length)
@@ -328,6 +343,8 @@ function describe(i, s, ui, group) {
       <h3>${esc(fullName(i))}</h3>${choices}
       ${owned ? `<strong class="av-stock">${esc(owned)}</strong>` : ""}
       ${!shop && i.kind === "bottle" ? row("Contenu", num(i.waterMl) + " ml") : ""}${lamp}
+      ${!shop && i.unit ? row(reserve ? "Restant dans le coffre" : "Restant dans le sac",
+        num(reserve ? i.unitsReserve : i.unitsLeft) + " " + i.unit) : ""}
       ${!shop ? useItem(i, s, reserve) : ""}
       ${note(fact({ ...i, defaultSlot: null }))}
       ${manage}
@@ -467,7 +484,7 @@ export function inventory(s, view, ui = {}) {
     const hint = locked ? ' disabled title="Disponible en refuge gardé" aria-label="Boutique · Refuge gardé uniquement"' : "";
     return button("section", title, key, `aria-pressed="${key === section}"${hint}`);
   }).join("")}</nav>`;
-  const wait = s.pack.busyS ? `<span data-gear-time>En cours · ${clock(Math.ceil(s.pack.busyS / 3.25))}</span>` : "";
+  const wait = s.pack.busyS && !s.status?.camp?.cooking ? `<span data-gear-time>En cours · ${clock(Math.ceil(s.pack.busyS / 3.25))}</span>` : "";
   const top = nav + wait + loadout(s.pack);
   const kitsOpen = section === "pack" && !!ui.kit && !!(s.here?.guarded || s.pack.plans?.length);
   const list = groups(s, { ...ui, section });

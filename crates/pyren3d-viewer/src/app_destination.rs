@@ -523,9 +523,19 @@ impl App {
             return Err("Limite de la carte");
         }
         let start = [self.trail.free.x, self.trail.free.y];
-        let line = self
-            .discovery_line(start, goal)
-            .unwrap_or_else(|| vec![start, goal]);
+        // Within the forecourt, walking straight around the wings avoids
+        // routing back out to a trail before the last few metres to the door.
+        let porch = self
+            .trail
+            .adventure
+            .as_ref()
+            .is_some_and(|a| a.nearby_door(start).and_then(|s| s.door()) == Some(goal));
+        let line = if porch {
+            vec![start, goal]
+        } else {
+            self.discovery_line(start, goal)
+                .unwrap_or_else(|| vec![start, goal])
+        };
         Ok((
             self.refuge_state.walls.route(line),
             self.dest_place_name(goal),

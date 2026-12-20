@@ -41,7 +41,33 @@ fn nearest(p: Point, a: Point, b: Point) -> Point {
     [a[0] + x * t, a[1] + y * t]
 }
 
+/// Centre of the entrance steps, in metres east/north of the OSM anchor.
+/// Kept in sync with the viewer's door meshes by the catalogue collision test.
+/// The headless replay needs these coordinates without loading any graphics.
+pub fn doorstep(osm: &str, [x, y]: Point) -> Option<Point> {
+    let (dx, dy) = match osm {
+        "way/220270171" => (-7.187, -0.820),
+        "way/390374444" => (-2.304, 0.596),
+        "way/1190012180" => (-0.010, -4.860),
+        "way/326817179" => (3.579, 5.981),
+        "way/63820853" => (4.268, 7.127),
+        "node/11190742937" => (-6.393, 2.177),
+        _ => return None,
+    };
+    Some([x + dx, y + dy])
+}
+
 impl Site {
+    pub fn door(&self) -> Option<Point> {
+        if !self.guarded() {
+            return None;
+        }
+        doorstep(self.id.strip_prefix("refuge:")?, self.xy)
+    }
+    pub fn at_door(&self, p: Point) -> bool {
+        self.door().is_some_and(|q| distance(p, q) <= 1.65)
+    }
+
     pub fn guarded(&self) -> bool {
         self.hut
             .as_ref()
@@ -60,6 +86,9 @@ impl Site {
         }
     }
     pub fn target(&self, p: Point) -> Point {
+        if let Some(door) = self.door() {
+            return door;
+        }
         self.shore
             .iter()
             .flat_map(|ring| ring.windows(2))
@@ -247,6 +276,9 @@ pub struct Book {
     pub known: BTreeSet<String>,
     inside: BTreeSet<String>,
     pub shelter: Option<String>,
+    // Proximity still controls stamps and the no-camping zone. Only an
+    // explicit crossing grants access to the guarded hut's services.
+    pub indoors: bool,
     pub history: Vec<Track>,
     pub current: Track,
     pub sectors: BTreeMap<String, u32>,
@@ -269,6 +301,19 @@ impl Book {
         atlas
             .get(self.shelter.as_deref()?)
             .filter(|s| s.hut.is_some() && distance(s.xy, p) <= Params::v1().refuges.hysteresis_m)
+    }
+
+    pub fn shelter_access<'a>(&self, atlas: &'a Atlas, p: Point) -> Option<&'a Site> {
+        self.shelter_at(atlas, p)
+            .filter(|s| !s.guarded() || (self.indoors && s.at_door(p)))
+    }
+
+    pub fn cross_door(&mut self, atlas: &Atlas, p: Point, enter: bool) -> Result<(), &'static str> {
+        if enter && !self.shelter_at(atlas, p).is_some_and(|s| s.at_door(p)) {
+            return Err("Approche-toi de la porte du refuge.");
+        }
+        self.indoors = enter;
+        Ok(())
     }
 
     pub fn mark_sector(&mut self, atlas: &Atlas, id: &str, p: Point) {
@@ -294,6 +339,7 @@ impl Book {
             self.history.push(track);
         }
         self.current.start = next.clone();
+        self.indoors &= !assisted && self.shelter == next;
         self.shelter = next;
         self.inside.clear();
     }
@@ -358,10 +404,14 @@ impl Book {
         };
         match prox.update(&Params::v1().refuges, &atlas.huts, p) {
             Some(Change::Entered(i)) => {
+                self.indoors = false;
                 self.shelter = Some(atlas.sites[i].id.clone());
                 arrivals.push(i);
             }
-            Some(Change::Left(_)) => self.shelter = None,
+            Some(Change::Left(_)) => {
+                self.shelter = None;
+                self.indoors = false;
+            }
             None => {}
         }
         let mut nearest = None;
@@ -437,6 +487,29 @@ mod tests {
         assert_eq!(a.sites.iter().filter(|s| s.family == "lac").count(), 98);
         assert_eq!(a.sites.iter().filter(|s| s.family == "col").count(), 82);
         assert_eq!(a.get("sommet:node/4252339778").unwrap().prize(), 1000);
+    }
+
+    #[test]
+    fn guarded_services_require_a_saved_crossing_at_the_correct_door() {
+        let atlas = catalog();
+        let mut count = 0;
+        for site in atlas.sites.iter().filter(|s| s.guarded()) {
+            count += 1;
+            let door = site.target(site.xy);
+            let mut book = Book::default();
+            book.advance(&atlas, site.xy, 0, |_| None);
+            assert!(book.shelter_access(&atlas, door).is_none());
+            assert!(book.cross_door(&atlas, site.xy, true).is_err());
+            book.cross_door(&atlas, door, true).unwrap();
+            let mut saved: Book =
+                serde_json::from_slice(&serde_json::to_vec(&book).unwrap()).unwrap();
+            assert_eq!(saved.shelter_access(&atlas, door).unwrap().id, site.id);
+            assert!(saved.shelter_access(&atlas, site.xy).is_none());
+            saved.cross_door(&atlas, door, false).unwrap();
+            assert!(saved.shelter_access(&atlas, door).is_none());
+            assert!(saved.shelter_at(&atlas, door).is_some());
+        }
+        assert_eq!(count, 6);
     }
 
     #[test]

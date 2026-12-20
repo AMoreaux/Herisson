@@ -1,4 +1,4 @@
-//! Fictional bivouac specifications for shelter setup and sleep.
+//! Fictional bivouac specifications for shelter setup, sleep and cooking.
 #[derive(Clone, Debug, PartialEq, serde::Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum CampGear {
@@ -16,6 +16,10 @@ pub(crate) enum CampGear {
     },
     Matelas {
         isolation_r: u8,
+    },
+    Ration {
+        glucides_g: u8,
+        cuisson_min: u8,
     },
     Rechaud {
         gaz_g_par_repas: u8,
@@ -45,7 +49,10 @@ impl CampGear {
     }
 
     pub fn consumable(&self) -> bool {
-        matches!(self, Self::Gaz { .. } | Self::Allumettes { .. })
+        matches!(
+            self,
+            Self::Ration { .. } | Self::Gaz { .. } | Self::Allumettes { .. }
+        )
     }
 
     pub(super) fn description(&self) -> String {
@@ -63,6 +70,10 @@ impl CampGear {
             } => format!("Montage {montage_min} min · Imperméabilité {pluie_mm} mm"),
             Self::Duvet { confort_c } => format!("Confort {confort_c} °C"),
             Self::Matelas { isolation_r } => format!("Isolation R {isolation_r}"),
+            Self::Ration {
+                glucides_g,
+                cuisson_min,
+            } => format!("{glucides_g} g de glucides · Cuisson {cuisson_min} min de jeu"),
             Self::Rechaud { gaz_g_par_repas } => format!("{gaz_g_par_repas} g de gaz par repas"),
             Self::Gaz { gaz_g } => format!("{gaz_g} g de gaz · Pour les deux réchauds"),
             Self::Allumettes { allumages } | Self::Briquet { allumages } => {

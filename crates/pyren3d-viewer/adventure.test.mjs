@@ -447,6 +447,26 @@ test("sleep at camp shows a private estimate, countdown and the recorded outcome
   assert.match(html,/62 %/);
 });
 
+test("la cuisine affiche le coût réel et la progression, sans proposer deux cuissons", () => {
+  const camp = {id:"tarp-rando", name:"Tarp Rando", remaining:1};
+  const kitchen = {stove:"Réchaud compact",gasG:92,costG:8,igniter:"Briquet",ignitions:99,
+    meals:[{id:"ration-soupe",name:"Soupe de lentilles",qty:2,seconds:120,carbsG:30}]};
+  const state = {status:{camp},pack:{items:[],handsFree:2,kitchen}};
+  const view = () => renderBook("pack",state);
+  assert.doesNotMatch(view(),/data-av="cook"/);
+  camp.remaining = 0;
+  assert.match(view(),/data-av="cook" data-id="ration-soupe"/);
+  for (const label of ["Briquet","92 g","8 g","Soupe de lentilles","30 g","00:37"]) assert.ok(view().includes(label),label);
+  kitchen.error = "Pas assez de gaz.";
+  assert.match(view(),/Pas assez de gaz/);
+  assert.doesNotMatch(view(),/data-av="cook"/);
+  camp.cooking = {name:"Soupe de lentilles",remaining:65};
+  assert.match(nextStep(state.status),/Cuisson.*00:20/);
+  assert.match(view(),/Cuisson.*Soupe de lentilles/);
+  assert.doesNotMatch(view(),/data-av="(cook|fold|camp-sleep)"/);
+  assert.match(view(),/data-av="camp-view"/);
+});
+
 test("equipment, chest and shop are the only tabs, with kits inside equipment", () => {
   const state = { ...vendor, pack: { ...vendor.pack, items: [flask] } };
   for (const section of ["pack", "reserve", "shop"]) {
@@ -485,4 +505,24 @@ test("un achat livré dans le coffre ne résout pas le blocage de l’itinérair
   assert.match(forecast(false), /Blocage possible.*Matériel après achat.*À reprendre dans le coffre/s);
   assert.doesNotMatch(forecast(false), /Aucun blocage détecté/);
   assert.match(forecast(true), /Aucun blocage détecté.*Matériel après achat.*Chaussés/s);
+});
+
+test("l’approche du refuge propose le GPS puis l’entrée au seuil", () => {
+  const door = { distance: 19, ready: false };
+  assert.equal(nextStep({ door }, null), "Vers la porte · 19 m");
+  assert.equal(nextStep({ door }, 12), "");
+  door.ready = true;
+  assert.equal(nextStep({ door }, 1), "Entrer au refuge");
+  assert.match(nextStep({ door, busy: 65 }, null), /Équipement/);
+  assert.match(nextStep({ door, incident: { title: "Froid" } }, null), /Imprévu/);
+});
+
+test("la cuisine, le banc et le dortoir ouvrent les actions de refuge sans démarrage automatique", () => {
+  const s = { here: { guarded: true }, pack: { items: [], shop: [], sipMl: 150 } };
+  assert.match(renderBook("kitchen", s), /data-av="cup"/);
+  assert.doesNotMatch(renderBook("kitchen", s), /data-av="sleep"/);
+  assert.match(renderBook("bench", s), /data-av="nap"/);
+  assert.doesNotMatch(renderBook("bench", s), /data-av="sleep"/);
+  assert.match(renderBook("dorm", s), /data-av="sleep"/);
+  assert.doesNotMatch(renderBook("dorm", s), /data-av="nap"/);
 });

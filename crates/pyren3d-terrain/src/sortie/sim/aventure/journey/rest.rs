@@ -136,7 +136,7 @@ impl Journey {
 
     pub fn rest_matches(&self, pack: &Pack) -> bool {
         self.rest.as_ref().is_none_or(|r| match &r.camp {
-            Some(night) => night.matches(pack),
+            Some(night) => pack.busy_s() == 0 && night.matches(pack),
             None => !pack.camped(),
         })
     }
@@ -210,6 +210,8 @@ impl Journey {
                 let (cold, weather) = night.observe(run);
                 run.rt.thermal_loads.shelter_cold = cold;
                 run.rt.thermal_loads.shelter_weather = weather;
+            } else {
+                run.rt.thermal_loads.shelter_weather = Some(HUT_AIR);
             }
             observe(run);
             run.step(Motion::Manual(ManualInput {

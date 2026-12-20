@@ -81,6 +81,11 @@
         },
         {
           "type": "object", "additionalProperties": false,
+          "required": ["type", "glucides_g", "cuisson_min"],
+          "properties": {"type": {"const": "ration"}, "glucides_g": {"type": "integer", "minimum": 1, "maximum": 255}, "cuisson_min": {"type": "integer", "minimum": 1, "maximum": 255}}
+        },
+        {
+          "type": "object", "additionalProperties": false,
           "required": ["type", "gaz_g_par_repas"],
           "properties": {"type": {"const": "rechaud"}, "gaz_g_par_repas": {"type": "integer", "minimum": 1, "maximum": 255}}
         },

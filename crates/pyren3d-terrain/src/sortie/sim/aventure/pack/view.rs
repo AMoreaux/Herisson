@@ -21,6 +21,18 @@ impl Product {
         ) {
             row["bedding"] = json!(true);
         }
+        if matches!(
+            self.camp,
+            Some(
+                CampGear::Ration { .. }
+                    | CampGear::Rechaud { .. }
+                    | CampGear::Gaz { .. }
+                    | CampGear::Briquet { .. }
+                    | CampGear::Allumettes { .. }
+            )
+        ) {
+            row["cooking"] = json!(true);
+        }
         if c.ml != 0 {
             row["pockets"] = json!(c.pockets);
             row["reservoir"] = json!(c.reservoir);
@@ -107,6 +119,7 @@ impl Pack {
                 let p = product(id)?;
                 let mut row = p.summary();
                 row["slot"] = json!(h.slot);
+                h.supply_info(p, &mut row);
                 row["qty"] = json!(h.carried);
                 row["reserve"] = json!(h.total - h.carried);
                 row["waterMl"] = json!(h.water_ml);
@@ -148,7 +161,8 @@ impl Pack {
             .collect();
         json!({
             "massG":load.grams, "usedMl":load.used, "capacityMl":load.carrier.ml,
-            "sipMl": run.rt.engine.params.hydratation.gorgee_ml, "handsFree":2-load.hands, "waterMl":load.water, "busyS":self.busy,
+            "sipMl": run.rt.engine.params.hydratation.gorgee_ml, "handsFree":2-load.hands, "waterMl":load.water, "busyS":self.busy_s(),
+            "kitchen":self.kitchen_info(),
             "light":self.light(), "zoom":self.zoom(), "shop":shop, "items":items,
             "configs":self.configs.keys().collect::<Vec<_>>(), "plans":plans,
         })
