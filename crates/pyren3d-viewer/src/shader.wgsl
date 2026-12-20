@@ -33,7 +33,7 @@ struct Frame {
     // z its fade width.
     veg: vec4<f32>,
     // Weather (US-30): x added to 1 in the fog density, y particle kind
-    // (0 none, 1 rain, 2 snow), z particle count, w particle fade.
+    // (0 none, 1 rain, 2 snow), z residual spray, w particle fade.
     weather: vec4<f32>,
     // Cloud cover, exposure, fresh snow line (m), lightning.
     atmosphere: vec4<f32>,
@@ -155,6 +155,33 @@ fn alpenglow(base: vec3<f32>, altitude: f32, sun_y: f32, facing: f32, visibility
     let tint = mix(vec3<f32>(1.0,0.16,0.27),vec3<f32>(1.0,0.46,0.13),lift);
     let reflected = base*(0.62+0.38*tint) + tint*mix(0.36,0.56,snow);
     return mix(base,reflected,beam);
+}
+
+// A cone around the antisolar direction, clipped by the actual terrain.
+// The secondary spectrum runs in reverse outside Alexander's dark band.
+fn bow_spectrum(t: f32) -> vec3<f32> {
+    let x = clamp(t,0.0,1.0);
+    let blue = mix(vec3<f32>(0.48,0.18,1.0),vec3<f32>(0.08,0.62,1.0),smoothstep(0.0,0.26,x));
+    let green = mix(blue,vec3<f32>(0.12,0.98,0.35),smoothstep(0.22,0.49,x));
+    let gold = mix(green,vec3<f32>(1.0,0.85,0.10),smoothstep(0.46,0.68,x));
+    return mix(gold,vec3<f32>(1.0,0.12,0.05),smoothstep(0.66,1.0,x));
+}
+
+fn rainbow(sky: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
+    let sun = frame.sun_dir.xyz;
+    let spray = frame.weather.z;
+    if spray <= 0.0 || frame.cloud_sheet.w < 0.5 || sun.y <= 0.0 || sun.y >= 0.82 || dir.y <= 0.0 { return sky; }
+    let alignment = dot(-sun,dir);
+    if alignment < 0.55 || alignment > 0.81 { return sky; }
+    let angle = degrees(acos(alignment));
+    let light = smoothstep(0.0,0.065,sun.y)*(1.0-smoothstep(0.38,0.94,frame.atmosphere.x));
+    let strength = spray*light*smoothstep(0.0,0.08,dir.y);
+    let primary = smoothstep(39.2,40.5,angle)*(1.0-smoothstep(41.8,42.6,angle));
+    let secondary = smoothstep(50.0,51.4,angle)*(1.0-smoothstep(53.3,54.8,angle));
+    let first = bow_spectrum((angle-40.0)/2.1)*primary;
+    let second = bow_spectrum((53.8-angle)/3.1)*secondary*0.32*smoothstep(0.45,0.95,strength);
+    let band = smoothstep(42.0,43.0,angle)*(1.0-smoothstep(49.0,51.0,angle));
+    return sky*(1.0-0.09*band*strength) + (first+second)*strength*0.42;
 }
 
 fn ridge_clouds(sky: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
@@ -309,7 +336,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
         let disc = 1.0-smoothstep(0.029,0.032,d);
         let halo = 0.36*(1.0-smoothstep(0.018,0.45,d));
         let sky = ridge_sky(dir) + stars + frame.disc.rgb*(disc+halo)*frame.disc.w;
-        return vec4<f32>(through_valley(ridge_clouds(lunar_sky(sky,dir),dir)+lightning(dir),frame.camera_pos.xyz+dir*30000.),1.0);
+        return vec4<f32>(through_valley(rainbow(ridge_clouds(lunar_sky(sky,dir),dir),dir)+lightning(dir),frame.camera_pos.xyz+dir*30000.),1.0);
     }
     var sky = sky_gradient(dir) + stars;
     let sun = normalize(frame.sun_dir.xyz);
@@ -319,7 +346,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
     sky = sky + frame.disc.rgb * (disc + halo) * frame.disc.w;
     sky = lunar_sky(sky,dir);
     if frame.cloud_sheet.w > 0.5 || frame.sun_dir.y < -0.035 || frame.moon.y > 0. { sky = ridge_clouds(sky,dir); }
-    return vec4<f32>(through_valley(sky+lightning(dir),frame.camera_pos.xyz+dir*30000.), 1.0);
+    return vec4<f32>(through_valley(rainbow(sky,dir)+lightning(dir),frame.camera_pos.xyz+dir*30000.), 1.0);
 }
 
 struct TerrainIn {

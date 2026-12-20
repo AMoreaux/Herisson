@@ -148,6 +148,18 @@ pub fn atmosphere(c: Option<&Conditions>, render: &RenderParams, flash: f32) -> 
     [render.cloud, render.global.sqrt(), line as f32, flash]
 }
 
+/// Residual spray is local to the current landscape. A shower fills it
+/// quickly, then the light can catch the last drops for about two minutes.
+pub fn spray(previous: f32, rain_mm_h: Option<f32>, seconds: f32) -> f32 {
+    let Some(rain) = rain_mm_h else { return 0. };
+    let target = (rain / 1.5).clamp(0., 1.).sqrt();
+    if target > previous {
+        target + (previous - target) * (-seconds / 1.2).exp()
+    } else {
+        (previous - seconds / 120.).max(target)
+    }
+}
+
 /// Integrate velocity so a change of wind never relocates the whole sky.
 /// The sheet remains in world metres even when motion is paused.
 pub fn advance_clouds(sheet: &mut [f32; 4], render: &RenderParams, dt: f32, landscape: bool) {
@@ -247,6 +259,18 @@ pub fn paint_path(pixels: &mut [u8], line: &[[f64; 2]], origin: [f64; 2], cell: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_shower_leaves_spray_and_it_disperses() {
+        assert_eq!(spray(0., Some(0.), 60.), 0.);
+        let wet = spray(0., Some(3.), 6.);
+        assert!(wet > 0.98 && wet <= 1.);
+        assert!(spray(0., Some(0.1), 6.) < wet);
+        let clearing = spray(wet, Some(0.), 60.);
+        assert!((0.48..0.51).contains(&clearing));
+        assert_eq!(spray(clearing, Some(0.), 61.), 0.);
+        assert_eq!(spray(wet, None, 0.), 0.);
+    }
 
     #[test]
     fn granite_has_flat_faces_and_buried_roots() {
