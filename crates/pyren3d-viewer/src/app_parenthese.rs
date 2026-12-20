@@ -193,10 +193,15 @@ impl App {
             return;
         }
         let t = d.time;
-        let [mut x, h, z] = self.trail.feet.map(|a| a as f32);
+        let anchor = d.camera_anchor();
+        let (mut x, z) = (anchor.x as f32, anchor.y as f32);
+        let h = self.trail_ground_at(anchor.x, anchor.y) as f32;
         if d.story == Story::Dream {
             x += d.dream_target_east() as f32;
         }
+        // A crown can reach the lens even with its trunk well below it.
+        // Mark only guided shots, leaving the free camera and races alone.
+        self.gpu.vegetation.runner_fade[3] = 2.;
         let reduced = super::app_map::reduced_motion();
         // Look back at the lit hut, turn south, then rise over the switchbacks.
         // The last shot descends to seated eye height before drawing away.
@@ -223,8 +228,8 @@ impl App {
                 }
                 Story::Wind => (
                     -45. + 50. * wide - 60. * climb + 62. * back,
-                    (6. + 10. * wide + 4. * climb) * (1. - sit) + 18. * back,
-                    (2. + 19. * wide + 2. * climb) * (1. - sit) + 26. * back,
+                    (7. + 15. * wide + 6. * climb) * (1. - sit) + 24. * back,
+                    (2. + 9. * wide + 6. * climb) * (1. - sit) + 15. * back,
                 ),
                 Story::Storm => (
                     345. - 55. * wide + 20. * climb - 52. * ease(t, 435., 548.),
@@ -279,27 +284,34 @@ impl App {
                 Story::Dream => d.dream_camera()[3],
                 Story::Crossing => d.flight()[3],
                 Story::Wind => {
-                    48. * (ease(t, 32., 68.) - ease(t, 90., 125.)) + 36. * climb + 39. * sit
-                        - 55. * back
+                    8. * (ease(t, 32., 72.) - ease(t, 90., 130.)) + 7. * climb + 12. * sit
+                        - 17. * back
                 }
                 Story::Storm => {
                     29. * (1. - ease(t, 400., 510.))
                         + 40. * (ease(t, 567., 614.) - ease(t, 630., 700.))
                 }
                 Story::Stars => {
-                    67. * wide + 95. * climb + 62. * (ease(t, 546., 581.) - ease(t, 615., 677.))
+                    49. * wide + 57. * climb + 22. * (ease(t, 546., 591.) - ease(t, 615., 677.))
                 }
                 Story::Dawn => (ease(t, 10., 22.) - ease(t, 32., 49.)) * 53.,
                 Story::Lake => -6. * sit - 14. * back,
                 Story::Return => 14. * (1. - ease(t, 4., 22.)) + 54. * ease(t, 593., 707.),
             }
         };
+        // Keep the hiker in the lower third on high passes. The line
+        // towards the torso is steeper than the centre of the frame.
         let pitch = -(eye.y - h - 1.05).atan2(r as f32 + 3.).to_degrees();
+        let horizon = if reduced || d.story == Story::Dream {
+            0.
+        } else {
+            (-pitch - 17.).clamp(0., 10.)
+        };
         self.camera = Camera {
             position: eye,
             heading_deg: az as f32,
             pitch_deg: (d.framing[1] as f32
-                + pitch * (1. - sit as f32)
+                + (pitch + horizon) * (1. - sit as f32)
                 + (sky - sit * 2. - back * 7.) as f32)
                 .clamp(-85., 85.),
             fov_y_deg: 55.,

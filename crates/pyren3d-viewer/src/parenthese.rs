@@ -227,6 +227,26 @@ impl Journey {
         self.position_at(self.seconds(), offset)
     }
 
+    /// Round abrupt trail bends without delaying the shot. Symmetric samples
+    /// also work after a seek and never pull the camera across a tunnel cut.
+    pub fn camera_anchor(&self) -> DVec2 {
+        let t = self.seconds();
+        let here = self.position(0.);
+        // The dream choreographs its own glide and instant return to camp.
+        if self.story == Story::Dream {
+            return here;
+        }
+        let sample = |delta: f64| {
+            let at = (t + delta).clamp(0., self.story.duration());
+            if self.story == Story::Crossing && Self::chapter_at(at).0 != self.chapter().0 {
+                here
+            } else {
+                self.position_at(at, 0.)
+            }
+        };
+        (sample(-0.6) + sample(0.6) + 4. * (sample(-0.3) + sample(0.3)) + 6. * here) / 16.
+    }
+
     /// Predict the next shot without advancing the clock or leaving a pause.
     pub fn ahead(&self) -> DVec2 {
         self.position_at((self.seconds() + 25.).min(self.story.duration()), 0.)
@@ -295,6 +315,19 @@ mod tests {
             assert!(Story::from_id(story.id()) == Some(story));
         }
         assert!(Story::from_id("").is_none());
+    }
+    #[test]
+    fn camera_stays_with_the_walker_even_at_cuts() {
+        let trails =
+            pyren3d_terrain::parse_trails(include_str!("../assets/trails.geojson")).unwrap();
+        let proj = LocalProjection::local_equirectangular(0.64, 42.69);
+        for story in Story::ALL {
+            let mut j = Journey::from_trails(story, &trails, proj).unwrap();
+            for frame in 0..=(story.duration() as usize * 10) {
+                j.seek(frame as f64 / 10.);
+                assert!(j.camera_anchor().distance(j.position(0.)) < 0.7);
+            }
+        }
     }
     #[test]
     fn actual_route_connects_refuge_and_pass() {

@@ -140,9 +140,81 @@ impl MobileFrames {
     }
 }
 
+/// During desktop stories reduce fill rate before dropping terrain detail.
+/// A slow window costs one step. Recovery requires sustained headroom.
+#[derive(Default)]
+pub struct StoryFrames {
+    step: usize,
+    elapsed: f64,
+    count: u32,
+    healthy: u8,
+}
+
+impl StoryFrames {
+    const SCALES: [f64; 4] = [1., 0.86, 0.73, 0.62];
+
+    pub fn observe(&mut self, ms: f64) {
+        if !ms.is_finite() || ms <= 0. || ms > 250. {
+            return;
+        }
+        self.elapsed += ms;
+        self.count += 1;
+        if self.elapsed < 1500. || self.count < 15 {
+            return;
+        }
+        let mean = self.elapsed / f64::from(self.count);
+        self.elapsed = 0.;
+        self.count = 0;
+        if mean < 18. && self.step > 0 {
+            self.healthy += 1;
+            if self.healthy >= 5 {
+                self.step -= 1;
+                self.healthy = 0;
+            }
+        } else {
+            self.healthy = 0;
+            if mean > 22. {
+                self.step = (self.step + 1).min(Self::SCALES.len() - 1);
+            }
+        }
+    }
+
+    pub fn at_floor(&self) -> bool {
+        self.step == Self::SCALES.len() - 1
+    }
+
+    pub fn ratio(&self, native: f64, area: f64) -> f64 {
+        // A dense display need not run the fragment shaders at 4K.
+        let limit = (2_400_000. / area.max(1.)).sqrt();
+        let base = native.min(limit);
+        (base * Self::SCALES[self.step]).max(base.min(0.8))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn story_resolution_keeps_detail_and_recovers_without_oscillating() {
+        let mut frames = StoryFrames::default();
+        let area = 1280. * 720.;
+        assert!(frames.ratio(3., area).powi(2) * area < 2_400_001.);
+        frames.observe(6000.);
+        for _ in 0..180 {
+            frames.observe(30.);
+        }
+        assert!(frames.at_floor());
+        assert_eq!(frames.ratio(1., area), 0.8);
+        for _ in 0..380 {
+            frames.observe(16.);
+        }
+        assert!(frames.at_floor());
+        for _ in 0..1800 {
+            frames.observe(16.);
+        }
+        assert_eq!(frames.ratio(1.5, area), 1.5);
+    }
 
     #[test]
     fn uneven_refresh_is_not_mobile_overload() {

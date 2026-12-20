@@ -19,7 +19,7 @@ struct VegDraw {
     thresholds: vec4<f32>,
     // x height visibility, y shadow range, z flatten distance, w small-block range.
     params: vec4<f32>,
-    // Trail runner (US-22): torso x, y, z, and w = 1 while it is shown.
+    // Torso xyz. w = 1 for the runner, 2 for a guided story shot.
     runner: vec4<f32>,
 }
 
@@ -97,6 +97,14 @@ fn vs_veg(in: VegIn) -> VegOut {
     }
     // No collision: whatever is closer than 2 m fades out by 0.8 m.
     fade_out = fade_out * smoothstep(VEG_NEAR_FROM, VEG_NEAR_TO, d);
+    if veg.runner.w > 1.5 && (kind == 0 || kind == 1 || kind == 5) {
+        // Fade the whole tree as its crown approaches the lens. Using
+        // the base alone leaves a camera above the trail inside the fir.
+        let eye = frame.camera_pos.xyz;
+        let trunk = vec3<f32>(base.x,clamp(eye.y,base.y,base.y+size),base.z);
+        let clearance = distance(eye,trunk) - 0.26*size;
+        fade_out *= smoothstep(0.7,2.4,clearance);
+    }
     // Thinning by height above ground (whole instances, stable).
     let thin = in.inst_b.z >= veg.params.x;
     var in_stream = false;
@@ -420,6 +428,12 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             painted *= leaf_tone*mix(1.0,tiers,1.0-smoothstep(80.0,250.0,dist));
         } else if kind == 4 {
             painted = mix(vec3<f32>(0.25,0.30,0.43),warm,0.2+0.8*plane*beam);
+        }
+        if veg.runner.w > 1.5 && crown && kind == 0 && dist < 75. {
+            // Light on the tips of the boughs, deeper green below.
+            let tuft = ridge_noise(in.world.xz*1.7 + in.world.y*vec2<f32>(0.6,2.9));
+            let edge = (0.37*tuft + 0.18*n.y)*(1.-smoothstep(24.,75.,dist));
+            painted *= vec3<f32>(1.+edge,1.+edge*0.9,1.+edge*0.52);
         }
         painted *= 1.0-0.24*frame.pad1.w;
         let frost = snow_cover(in.world.y)*smoothstep(0.35,0.92,n.y);
