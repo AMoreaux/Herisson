@@ -2457,6 +2457,10 @@ impl App {
     pub(super) fn trail_place_free(&mut self) {
         let f = self.trail.free;
         let h = self.trail_ground(f.x, f.y);
+        let h =
+            self.refuge_state
+                .surface(&self.gpu.buildings.sites, f.x as f32, f.y as f32, h as f32)
+                as f64;
         self.trail.feet = [f.x, h, f.y];
         self.trail.heading = f.heading;
         self.trail.speed = f.speed;
@@ -2607,8 +2611,10 @@ impl App {
         let drawn = &st.drawn;
         let stride = self.relief.stride();
         let height = |x: f32, z: f32| {
-            drawn_ground(layout, heights, drawn, stride, f64::from(x), f64::from(z))
-                .unwrap_or(feet.y)
+            let terrain = drawn_ground(layout, heights, drawn, stride, f64::from(x), f64::from(z))
+                .unwrap_or(feet.y);
+            self.refuge_state
+                .surface(&self.gpu.buildings.sites, x, z, terrain)
         };
         let normal_at = |x: f32, z: f32| {
             let e = 1.0;
@@ -2634,6 +2640,7 @@ impl App {
             };
             rig.foot_ik(&mut pose, &ground, &normal, st.ik as f32);
         }
+        let n = normal_at(feet.x, feet.z);
         rig.swim_pose(&mut pose, st.swim);
         let mut joints = [[0.0f32; 16]; MAX_JOINTS];
         for (slot, m) in joints.iter_mut().zip(rig.skin_matrices(&pose)) {
@@ -2680,7 +2687,6 @@ impl App {
                 .map_or(TEE_FREE_RUN.to_string(), |t| t.stored.color.clone()),
             SubMode::FreeRun | SubMode::Realistic => TEE_FREE_RUN.to_string(),
         };
-        let n = normal_at(feet.x, feet.z);
         let light = &self.gpu.lighting;
         let sun_up = ((light.elevation_deg - 2.0) / 6.0).clamp(0.0, 1.0);
         let shadow = SHADOW_OPACITY as f32 * sun_up * st.fade as f32 * (1. - st.swim.blend);
