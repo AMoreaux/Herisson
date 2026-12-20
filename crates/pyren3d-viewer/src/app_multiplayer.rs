@@ -35,7 +35,7 @@ use pyren3d_terrain::multiplayer::view::{
     stack_labels, BodyInput, BodyLod, LabelBox, LocalView, LodFade, Stacked, TRAIL_UNAVAILABLE,
 };
 use pyren3d_terrain::multiplayer::{connection, first_name, PlayMode, Role};
-use pyren3d_terrain::trail_mode::anim::{clip_rate, target_weights, WeightBlender};
+use pyren3d_terrain::trail_mode::anim::{target_weights, WeightBlender};
 use pyren3d_terrain::{
     centred_on_terrain, constrain, distance, ground_height, hex_to_linear_rgba, occluded_by_ridge,
     CameraMode, GotoFlight, MapPose, Vec3d,
@@ -921,15 +921,7 @@ impl App {
                     let Some(rig) = rig.as_ref() else {
                         continue;
                     };
-                    for (k, clip) in rig.clips.iter().enumerate().take(4) {
-                        let rate = if k == 0 {
-                            1.0
-                        } else {
-                            clip_rate(c.speed.max(0.01), f64::from(clip.speed_mps))
-                        };
-                        phases[k] = (phases[k] + (dt * rate) as f32 / clip.duration).fract();
-                    }
-                    phases[2] = phases[1];
+                    rig.advance_phases(&mut phases, weights, c.speed, dt, 1.);
                     anim.swim.update(c.swimming, c.speed, dt);
                     let mut pose = rig.blend(weights, phases);
                     rig.swim_pose(&mut pose, anim.swim);

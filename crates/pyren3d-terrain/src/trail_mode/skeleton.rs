@@ -66,6 +66,7 @@ pub struct Rig {
     pub inverse_bind: Vec<Mat4>,
     /// Clips in [`CLIP_NAMES`] order.
     pub clips: Vec<Clip>,
+    mirror: Vec<usize>,
     order: Vec<usize>,
     pelvis: usize,
     spine: usize,
@@ -196,7 +197,21 @@ impl Rig {
                     .collect(),
             });
         }
+        let mirror = names
+            .iter()
+            .enumerate()
+            .map(|(i, name)| {
+                if let Some(prefix) = name.strip_suffix("_l") {
+                    find(&format!("{prefix}_r"))
+                } else if let Some(prefix) = name.strip_suffix("_r") {
+                    find(&format!("{prefix}_l"))
+                } else {
+                    Ok(i)
+                }
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(Rig {
+            mirror,
             pelvis: find("pelvis")?,
             spine: find("spine_01")?,
             legs: [leg("l")?, leg("r")?],
@@ -237,6 +252,30 @@ impl Rig {
         pose
     }
 
+    /// Walk, climb and jog all start on the left foot. Blend cadence instead
+    /// of letting two independent clocks drift into opposite contacts.
+    pub fn advance_phases(
+        &self,
+        phases: &mut [f32; 4],
+        weights: AnimWeights,
+        speed: f64,
+        dt: f64,
+        cadence: f64,
+    ) {
+        phases[0] = (phases[0] + dt as f32 / self.clips[0].duration).rem_euclid(1.);
+        let hz = |i: usize| {
+            let clip = &self.clips[i];
+            super::anim::clip_rate(speed.max(0.01), f64::from(clip.speed_mps))
+                / f64::from(clip.duration)
+        };
+        let moving = weights.walk + weights.climb + weights.run;
+        if moving > 0. {
+            let rate = hz(1) + (hz(3) - hz(1)) * weights.run / moving;
+            let phase = (phases[1] + (dt * cadence * rate) as f32).rem_euclid(1.);
+            phases[1..].fill(phase);
+        }
+    }
+
     /// Weighted blend of the four clips at their own phases (0..1).
     pub fn blend(&self, weights: AnimWeights, phases: [f32; 4]) -> Pose {
         let w = weights.as_array();
@@ -251,7 +290,20 @@ impl Rig {
                 continue;
             }
             total += wc;
-            let pose = self.sample(c, phases[c] * self.clips[c].duration);
+            let duration = self.clips[c].duration;
+            let mut pose = self.sample(c, phases[c] * duration);
+            // The rig's local frames mirror across X. Pair each joint with
+            // the opposite stride before fitting the feet to uneven terrain.
+            if c != 0 {
+                let other = self.sample(c, (phases[c] + 0.5) * duration);
+                for (j, &k) in self.mirror.iter().enumerate() {
+                    let q = other.r[k];
+                    pose.r[j] = pose.r[j]
+                        .slerp(Quat::from_xyzw(q.x, -q.y, -q.z, q.w), 0.5)
+                        .normalize();
+                    pose.t[j] = (pose.t[j] + other.t[k] * Vec3::new(-1., 1., 1.)) * 0.5;
+                }
+            }
             for j in 0..self.joint_count() {
                 out.t[j] += pose.t[j] * wc;
                 let q = if out.r[j].dot(pose.r[j]) < 0.0 {
@@ -583,6 +635,28 @@ mod tests {
         for m in rig.skin_matrices(&rig.rest) {
             let m = Mat4::from_cols_array(&m);
             assert!(m.abs_diff_eq(Mat4::IDENTITY, 1e-3), "{m:?}");
+        }
+    }
+
+    #[test]
+    fn mirrored_steps_share_one_cycle() {
+        let (_, rig) = rig();
+        for (speed, slope) in [(1.4, 0.), (1.2, 28.), (2.4, 15.), (3.7, 0.)] {
+            let w = target_weights(speed, slope);
+            let mut phases = [0.; 4];
+            for _ in 0..96 {
+                rig.advance_phases(&mut phases, w, speed, 1. / 60., 1.);
+                assert_eq!(phases[1], phases[3]);
+                let a = rig.globals(&rig.blend(w, phases));
+                let b = rig.globals(&rig.blend(w, phases.map(|p| p + 0.5)));
+                for (j, &k) in rig.mirror.iter().enumerate() {
+                    let error = a[j]
+                        .w_axis
+                        .truncate()
+                        .distance(b[k].w_axis.truncate() * Vec3::new(-1., 1., 1.));
+                    assert!(error < 0.001, "{}: {error}", rig.names[j]);
+                }
+            }
         }
     }
 

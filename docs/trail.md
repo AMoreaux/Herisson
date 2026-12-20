@@ -330,6 +330,9 @@ so even at 64× the runner stays at the chosen distance.
   straighter. Transitions 0.25 s. Clip rate `v / v_clip` within 0.6–1.8; in
   an accelerated replay the cadence is × min(multiplier, 2) and the feet
   slide beyond (accepted). Above 25 km/h recorded the animation stays a run.
+- Walking, climbing and running share one stride phase. Opposite limbs are
+  averaged half a cycle apart before terrain adaptation. Uneven ground can
+  still place the feet at different heights.
 - **Foot IK:** one DEM height read per foot, the pelvis lowered by the lower
   foot's offset, analytic two-bone IK (thigh, calf), the foot tilted onto the
   DEM normal within ±30°. Off from 4× and at rest seen from more than 10 m

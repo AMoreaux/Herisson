@@ -19,8 +19,8 @@ use pyren3d_terrain::physio::thermique::ThermalWeather;
 use pyren3d_terrain::physio::thermique_ui::hud_thermal;
 use pyren3d_terrain::sortie::sim::{realiste_for_with, ManualInput, Motion, Setup, Sortie};
 use pyren3d_terrain::trail_mode::anim::{
-    animated_track_speed, cadence_factor, clip_rate, descent_posture, ik_enabled, target_weights,
-    AnimWeights, WeightBlender,
+    animated_track_speed, cadence_factor, descent_posture, ik_enabled, target_weights, AnimWeights,
+    WeightBlender,
 };
 use pyren3d_terrain::trail_mode::camera::{ChaseCamera, Recentre};
 use pyren3d_terrain::trail_mode::daylight::daylight_clamp;
@@ -2569,21 +2569,12 @@ impl App {
         } else {
             1.0
         };
-        for (c, clip) in rig.clips.iter().enumerate() {
-            let rate = if c == 0 {
-                1.0
-            } else {
-                clip_rate(v.max(0.01), f64::from(clip.speed_mps)) * cadence
-            };
-            let rate = if c != 0 && !replay && st.free.reversing {
-                -rate
-            } else {
-                rate
-            };
-            st.phases[c] = (st.phases[c] + (dt * rate) as f32 / clip.duration).rem_euclid(1.);
-        }
-        // The climb is the walk re-posed: same steps, same phase.
-        st.phases[2] = st.phases[1];
+        let cadence = if !replay && st.free.reversing {
+            -cadence
+        } else {
+            cadence
+        };
+        rig.advance_phases(&mut st.phases, weights, v, dt, cadence);
         let (pelvis, torso) = descent_posture(st.slope, v >= IDLE_BELOW_MPS);
         let k = (dt / ANIM_BLEND_S).min(1.0);
         st.posture.0 += (pelvis - st.posture.0) * k;
