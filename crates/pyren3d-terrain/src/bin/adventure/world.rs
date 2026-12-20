@@ -125,6 +125,18 @@ impl World {
             .contains(x, y)
             .then(|| ground_height(&self.layout, &self.dem, x, y).map(f64::from))?
     }
+    pub fn camp_ground<'a>(
+        &'a self,
+        origin: Point,
+        height: &'a dyn Fn(Point) -> Option<f64>,
+    ) -> aventure::pack::CampGround<'a> {
+        aventure::pack::CampGround {
+            origin,
+            atlas: &self.atlas,
+            areas: &self.areas,
+            height,
+        }
+    }
     pub fn difficulty(&self, p: Point) -> Option<Difficulty> {
         self.paths
             .nearest(p, 3.)

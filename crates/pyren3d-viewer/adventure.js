@@ -234,7 +234,7 @@ export function adventureDesk() {
     if (isGear && !at("[data-selected]")) gear.selected = "";
     if (isGear && state.pack.busyS) {
       for (const b of content.querySelectorAll("button[data-av]"))
-        if (["lantern-on", "lantern-off", "lantern-charge", "cook", "fold", "camp-sleep", "fill", "drink", "move", "eat", "light", "battery", "blanket", "load", "save", "kit-new", "kit-update", "pay"].includes(b.dataset.av))
+        if (["pitch", "lantern-on", "lantern-off", "lantern-charge", "cook", "fold", "camp-sleep", "fill", "drink", "move", "eat", "light", "battery", "blanket", "load", "save", "kit-new", "kit-update", "pay"].includes(b.dataset.av))
           b.disabled = true;
     }
     const parent = trail.at(-1)?.page;
@@ -504,7 +504,18 @@ export function adventureDesk() {
         document.querySelector('[data-h="stop-walk"]').click();
         return dialog.close();
       }
-      if (av === "pitch" || av === "camp-view" || av === "cook") {
+      if (av === "camp-refresh") return load("pack", "", true);
+      if (av === "pitch") {
+        const site = el.closest(".av-camp-sites").querySelector("[data-camp-site]").value;
+        const now = command("info");
+        if (Math.hypot(now.p[0] - state.p[0], now.p[1] - state.p[1]) > 0.5) {
+          load("pack", "", true);
+          return notice("Tu as bougé. Arrête-toi et choisis à nouveau ton emplacement.");
+        }
+        command("pitch", {id, site:Number(site)});
+        return dialog.close();
+      }
+      if (av === "camp-view" || av === "cook") {
         command(av, { id });
         return dialog.close();
       }
@@ -602,6 +613,12 @@ export function adventureDesk() {
     }
   }
   const room = refugeRoom(action, party);
+  dialog.addEventListener("change", ({target}) => {
+    if (target.matches("[data-camp-site]")) {
+      target.closest(".av-camp-sites").querySelector("[data-site-wind]").textContent =
+        target.selectedOptions[0]?.dataset.wind || "";
+    }
+  });
   dialog.addEventListener("click", action);
   controls.addEventListener("click", action);
   optics.addEventListener("click", action);

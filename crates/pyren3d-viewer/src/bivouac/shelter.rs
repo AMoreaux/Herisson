@@ -1,7 +1,10 @@
 //! The local shelter is reconstructed from the pack each frame. Its position
 //! depends on the stationary walker and the drawn ground, never on the camera.
 use super::{v, Mat3, Mesh, Part, Vec2, Vec3, FABRICS};
-use pyren3d_terrain::{aventure::pack::CampView, vegetation::smoothstep};
+use pyren3d_terrain::{
+    aventure::pack::{shelter_size, CampView, CAMP_DISTANCE},
+    vegetation::smoothstep,
+};
 
 #[derive(Clone, Copy)]
 pub struct Shelter {
@@ -25,20 +28,29 @@ impl Shelter {
         if !heading.is_finite() || !feet.is_finite() {
             return None;
         }
-        // Half-width, height, half-length in metres.
-        let (tarp, size, color) = match kit.shelter {
-            "tente-trek" => (false, v(1.23, 1.35, 1.45), FABRICS[0]),
-            "tente-altitude" => (false, v(1.06, 1.09, 1.53), FABRICS[2]),
-            "tarp-rando" => (true, v(1.28, 1.49, 1.52), 0x29867d),
-            "tarp-leger" => (true, v(0.94, 1.22, 1.32), 0x437ec5),
+        let [w, l] = shelter_size(kit.shelter)?;
+        let (tarp, h, color) = match kit.shelter {
+            "tente-trek" => (false, 1.35, FABRICS[0]),
+            "tente-altitude" => (false, 1.09, FABRICS[2]),
+            "tarp-rando" => (true, 1.49, 0x29867d),
+            "tarp-leger" => (true, 1.22, 0x437ec5),
             _ => return None,
         };
+        let size = v(w, h, l);
         let point = |p: Vec2| land(p).filter(|h| h.is_finite()).map(|h| v(p.x, h, p.y));
-        for turn in [25., -25., 65., -65., 110., -110., 180.] {
-            let (s, c) = (heading + turn).to_radians().sin_cos();
+        // Only camps saved before site selection search around the heading.
+        let legacy = [25., -25., 65., -65., 110., -110., 180.].map(|turn| heading + turn);
+        let selected = kit.site.map(|n| f32::from(n) * 45.);
+        let bearings = if selected.is_some() {
+            selected.as_slice()
+        } else {
+            &legacy
+        };
+        for bearing in bearings {
+            let (s, c) = bearing.to_radians().sin_cos();
             let ahead = Vec2::new(s, c);
             let side = Vec2::new(-c, s);
-            let center = feet + ahead * 3.6;
+            let center = feet + ahead * CAMP_DISTANCE as f32;
             let Some(base) = point(center) else { continue };
             let corner = |x, z| point(center + side * (size.x * x) - ahead * (size.z * z));
             let (Some(fl), Some(fr), Some(bl), Some(br)) = (

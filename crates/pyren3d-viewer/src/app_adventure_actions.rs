@@ -8,6 +8,20 @@ const UNKNOWN: &str = "Repère non identifié.";
 const BUSY: &str = "Termine d’abord l’action en cours.";
 
 impl Adventure {
+    fn camp_ground<'a>(
+        &'a self,
+        origin: [f64; 2],
+        areas: Option<&'a pyren3d_terrain::OsmAreas>,
+        height: &'a dyn Fn([f64; 2]) -> Option<f64>,
+    ) -> Option<aventure::pack::CampGround<'a>> {
+        Some(aventure::pack::CampGround {
+            origin,
+            atlas: &self.atlas,
+            areas: areas?,
+            height,
+        })
+    }
+
     pub(in crate::app) fn nearby_door(&self, p: [f64; 2]) -> Option<&Site> {
         self.book
             .shelter_at(&self.atlas, p)
@@ -299,12 +313,17 @@ impl App {
             if !a.pack.camped() {
                 return Err("Aucun bivouac en cours.");
             }
+            let bearing = a
+                .pack
+                .camp_view()
+                .and_then(|v| v.site)
+                .map_or(self.trail.free.heading, |n| f64::from(n) * 45. - 17.);
             self.nav_select(if self.mobile.is_some() {
                 "drone"
             } else {
                 "orbit"
             });
-            self.trail.camera.heading = self.trail.free.heading;
+            self.trail.camera.heading = bearing;
             self.trail.camera.yaw_offset = 0.;
             return Ok(json!({"ok":true}));
         }
@@ -352,6 +371,26 @@ impl App {
                 });
         let shelter = a.shelter(p);
         let at_hut = a.book.shelter_at(&a.atlas, p).is_some();
+        // Like the verifier, use the reference DEM even when finer tiles
+        // are visible. Never validate against a coarse loading placeholder.
+        let reference = std::cell::LazyCell::new(|| {
+            let mut layout = self.layout.clone();
+            layout.max_level = 4;
+            layout
+        });
+        let height = |[x, y]: [f64; 2]| {
+            if !self.bounds.contains(x, y) {
+                return None;
+            }
+            pyren3d_terrain::ground_height_and_level(&reference, &self.heights, x, y)
+                .filter(|(_, level)| *level == 4)
+                .map(|(z, _)| f64::from(z))
+        };
+        let areas = self
+            .trail_state
+            .areas
+            .as_deref()
+            .filter(|_| self.refuge_state.loaded);
         let here = shelter.filter(|s| s.guarded());
         let guarded = here.map(|s| s.id.clone());
         let hot = here
@@ -456,6 +495,12 @@ impl App {
                     info["daylightS"] = json!(a.clock.daylight_s(self.scene_unix_ms()));
                 }
                 info["waterOrGlacier"] = json!(water_or_glacier);
+                if v["view"] == "pack" && !a.pack.camped() && !water_or_glacier && !at_hut {
+                    if let Some(land) = a.camp_ground(p, areas, &height) {
+                        info["campSites"] = a.pack.camp_sites(&a.physio.run, &land);
+                    }
+                }
+                info["atHut"] = json!(at_hut);
                 info["water"] = json!(source.as_ref().map(|s| &s.0));
                 info["filteredSource"] = json!(source.as_ref().is_some_and(|s| s.1));
                 info["hasFilter"] = json!(a.physio.run.rt.has_filter());
@@ -560,7 +605,9 @@ impl App {
             "decide" => {
                 journey.decide(&mut run, &mut pack, v["choice"].as_str().ok_or(INVALID)?)?
             }
-            "pitch" | "fold" => pack.camp_action(&run, v, at_hut, water_or_glacier)?,
+            "pitch" | "fold" => {
+                pack.camp_action(&run, v, at_hut, a.camp_ground(p, areas, &height).as_ref())?
+            }
             "blanket" => journey.use_blanket(&mut run, &mut pack)?,
             "camp-sleep" => journey.begin_camp_sleep(&pack, id)?,
             "sleep" | "nap" => journey.begin_rest(op, guarded.is_some() && !pack.camped())?,

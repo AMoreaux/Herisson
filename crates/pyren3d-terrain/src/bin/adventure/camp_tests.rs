@@ -52,7 +52,28 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
         )
         .unwrap();
     }
-    let mut reply = batch(Some(saved(&start)), Some(pack), vec![pitch()]).unwrap();
+    // The parking itself is crossed by a track. A few metres south
+    // there is room for the tarp, but not in every direction.
+    assert!(batch(Some(saved(&start)), Some(pack.clone()), vec![pitch()]).is_err());
+    let mut nearby: State = serde_json::from_str(&saved(&start)).unwrap();
+    nearby.at[1] -= 12.;
+    let previous = || Some(serde_json::to_string(&nearby).unwrap());
+    let pitch_at = |site: u8| Input::Action {
+        action: json!({"op":"pitch","id":"tarp-leger","site":site,"slope":0,"valid":true,"remaining":0}),
+    };
+    for site in [0, 8] {
+        assert!(batch(previous(), Some(pack.clone()), vec![pitch_at(site)]).is_err());
+    }
+    let mut reply = batch(previous(), Some(pack), vec![pitch_at(4)]).unwrap();
+    assert_eq!(reply["inventory"]["camp"]["site"], 4);
+    let mut moved = reply["inventory"].clone();
+    moved["camp"]["site"] = json!(5);
+    assert!(batch(
+        Some(saved(&reply)),
+        Some(serde_json::from_value(moved).unwrap()),
+        vec![]
+    )
+    .is_err());
     let cook = || Input::Action {
         action: json!({"op":"cook","id":"ration-soupe","remaining":1,"carbsG":255,"costG":0}),
     };
@@ -131,6 +152,7 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
     assert_eq!(reply["inventory"]["stock"]["lanterne-poche"]["spent"], 510);
     let state: State = serde_json::from_str(&saved(&reply)).unwrap();
     assert_eq!(state.pack.pitched_shelter(), Some("tarp-leger"));
+    assert_eq!(state.pack.camp_view().unwrap().site, Some(4));
     let report = state.journey.history();
     assert_eq!(report.as_array().unwrap().len(), 1);
     assert!(report[0]["camp"]["qualityPct"].as_u64().unwrap() < 100);

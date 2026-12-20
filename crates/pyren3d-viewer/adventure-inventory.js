@@ -212,9 +212,29 @@ function kitchen(k) {
       num(m.carbsG) + " g de glucides · " + clock(Math.ceil(m.seconds / 3.25)), m.id))));
 }
 
+function pitchChoices(item, sites) {
+  const name = esc(item.name);
+  if (!sites?.length) return note("Terrain indisponible. Actualise les emplacements.");
+  const valid = sites.filter(site => !site.error);
+  if (!valid.length) {
+    const reasons = [...new Set(sites.map(site => site.error))];
+    return "<h4>" + name + "</h4>" + note("Aucun emplacement disponible. " + reasons.join(" ")) +
+      note("Après un déplacement ou le chargement du terrain, actualise la liste.");
+  }
+  const options = sites.map(site => {
+    const description = site.error || [num(site.slope) + " %", site.ground].join(" · ");
+    return '<option value="' + site.site + '" data-wind="' + esc(site.wind || "") + '"' +
+      (site.error ? " disabled" : "") + ">" + esc(site.direction + " · " + description) + "</option>";
+  });
+  return '<div class="av-camp-sites"><label>' + name +
+    '<select data-camp-site aria-label="Emplacement pour ' + name + '">' + options.join("") + '</select></label>' +
+    '<span data-site-wind>' + esc(valid[0].wind || "") + '</span>' +
+    main("pitch", "Monter · " + item.setupS / 60 + " min de jeu", item.id) + "</div>";
+}
+
 function bivouac(s) {
   const camp = s.status?.camp;
-  const title = "<h3>Bivouac</h3>" + (camp ? actions(button("camp-view", "Voir le bivouac en 3D")) : "");
+  const title = "<h3>Bivouac</h3>" + (camp?.direction ? row("Emplacement", camp.direction) : "") + (camp ? actions(button("camp-view", "Voir le bivouac en 3D")) : "");
   if (camp) {
     const lighting = camp.remaining ? "" : campLighting(s);
     if (camp.cooking)
@@ -238,11 +258,12 @@ function bivouac(s) {
     return s.pack.items.some(i => i.kind === "camp") ? title + note("Emporte une tente ou un tarp pour installer ton bivouac.") : "";
   const packed = shelters.filter(i => i.qty && i.slot === "bag");
   if (!packed.length) return title + note("Ton abri est dans le coffre. Reprends-le au refuge pour pouvoir l’installer.");
-  if (s.here) return title + note("Éloigne-toi du refuge pour installer ton bivouac.");
+  if (s.here || s.atHut) return title + note("Éloigne-toi du refuge pour installer ton bivouac.");
   if (s.waterOrGlacier) return title + note("Rejoins la terre ferme, hors glacier, pour installer ton bivouac.");
   return title +
-    note("Le montage arrête le GPS. Tu pourras l’annuler ou replier l’abri pour repartir.") +
-    actions(...packed.map(i => main("pitch", "Monter · " + i.name + " · " + i.setupS / 60 + " min de jeu", i.id)));
+    note("Arrête-toi et choisis le côté où monter ton abri, à 3,6 m de toi. L’entrée te fera face. Les pentes estimées sont classées de la plus faible à la plus forte.") +
+    packed.map(i => pitchChoices(i, s.campSites?.[i.id])).join("") +
+    actions(button("camp-refresh", "Actualiser les emplacements"));
 }
 
 const emptySlots = { bottle: "flask", jacket: "jacket", top: "base", bag: "sac", shoes: "chaussures", lamp: "lamp" };

@@ -8,6 +8,8 @@ use serde_json::{json, Value};
 #[serde(deny_unknown_fields)]
 pub(super) struct Camp {
     id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    site: Option<u8>,
     // Simulation seconds. Zero means the shelter is ready, not folded.
     remaining: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -19,6 +21,7 @@ pub(super) struct Camp {
 /// Local rendering only. All references come from the game catalogue.
 #[derive(Clone, Copy, Debug)]
 pub struct CampView {
+    pub site: Option<u8>,
     pub shelter: &'static str,
     pub progress: f32,
     pub duvet: Option<&'static str>,
@@ -38,6 +41,7 @@ impl Pack {
             (None, None)
         };
         Some(CampView {
+            site: camp.site,
             shelter: shelter.id,
             progress: 1. - camp.remaining as f32 / duration as f32,
             cooking: camp.cooking.is_some(),
@@ -57,7 +61,9 @@ impl Pack {
 
     pub(super) fn check_camp(&self) -> Result<()> {
         if let Some(camp) = &self.camp {
-            if camp.remaining > self.setup_seconds(&camp.id).ok_or(INVALID)? {
+            if camp.site.is_some_and(|s| s >= 8)
+                || camp.remaining > self.setup_seconds(&camp.id).ok_or(INVALID)?
+            {
                 return Err(INVALID);
             }
             if let Some(id) = &camp.lantern {
@@ -74,7 +80,10 @@ impl Pack {
 
     // A transfer can affect the stock, never the active shelter or its timers.
     pub fn same_camp_activity(&self, other: &Self) -> bool {
-        self.same_cooking(other) && self.lit_lantern() == other.lit_lantern()
+        self.camp.as_ref().map(|c| (&c.id, c.site, c.remaining))
+            == other.camp.as_ref().map(|c| (&c.id, c.site, c.remaining))
+            && self.same_cooking(other)
+            && self.lit_lantern() == other.lit_lantern()
     }
 
     pub fn camped(&self) -> bool {
@@ -93,6 +102,9 @@ impl Pack {
             return Value::Null;
         };
         let mut status = json!({"id":camp.id,"name":product(&camp.id).map(|p| &p.name),"remaining":camp.remaining});
+        if let Some(site) = camp.site {
+            status["direction"] = json!(super::site::direction(site).ok());
+        }
         if let Some(id) = &camp.lantern {
             status["lantern"] = json!({"id":id, "remaining":self.lantern_remaining(id)});
         }
@@ -107,7 +119,7 @@ impl Pack {
         run: &Sortie,
         cmd: &Value,
         at_hut: bool,
-        water_or_glacier: bool,
+        ground: Option<&super::CampGround<'_>>,
     ) -> Result<()> {
         if self.busy_s() != 0 || run.rt.sleep.sleeping() || run.rt.paused {
             return Err(BUSY);
@@ -124,12 +136,9 @@ impl Pack {
                 if at_hut {
                     return Err("Éloigne-toi du refuge pour installer ton bivouac.");
                 }
-                if water_or_glacier {
-                    return Err(
-                        "Rejoins la terre ferme, hors glacier, pour installer ton bivouac.",
-                    );
-                }
+                let site = ground.ok_or("Terrain indisponible.")?.choose(id, cmd)?;
                 self.camp = Some(Camp {
+                    site: Some(site),
                     id: id.to_owned(),
                     remaining,
                     lantern: None,
