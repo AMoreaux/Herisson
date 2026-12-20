@@ -48,6 +48,15 @@ pub(crate) struct Summary {
 impl Pack {
     fn bedding(&self) -> Option<Kit> {
         let shelter = self.pitched_shelter()?;
+        let (duvet, pad) = self.best_bedding();
+        Some(Kit {
+            shelter: shelter.into(),
+            duvet: duvet.map(String::from),
+            pad: pad.map(String::from),
+        })
+    }
+
+    pub(super) fn best_bedding(&self) -> (Option<&'static str>, Option<&'static str>) {
         let mut duvet = None;
         let mut pad = None;
         for (p, _) in self.carried().filter(|(_, h)| h.slot == Slot::Bag) {
@@ -65,11 +74,7 @@ impl Pack {
                 _ => {}
             }
         }
-        Some(Kit {
-            shelter: shelter.into(),
-            duvet: duvet.map(|(_, id)| id.into()),
-            pad: pad.map(|(_, id)| id.into()),
-        })
+        (duvet.map(|(_, id)| id), pad.map(|(_, id)| id))
     }
 
     pub(crate) fn night(&self) -> Option<Night> {

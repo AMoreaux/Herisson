@@ -143,7 +143,7 @@ impl App {
         )
     }
 
-    fn follow_camera(
+    pub(super) fn follow_camera(
         &self,
         target: Vec3,
         heading: f32,

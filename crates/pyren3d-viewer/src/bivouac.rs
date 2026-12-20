@@ -1,12 +1,16 @@
 //! Camps in Discovery and Adventure. Reuse the instanced wildlife mesh
 //! for canvas, fire bowls and flying silhouettes, outside the field journal.
+mod shelter;
 use crate::personal_camp::{Camp, FABRICS};
 use glam::{vec3 as v, Mat3, Vec2, Vec3};
+#[cfg(test)]
+use pyren3d_terrain::aventure::pack::CampView;
 use pyren3d_terrain::{
     fauna::{anatomy::Part, Scene},
     vegetation::smoothstep,
     LocalProjection,
 };
+pub use shelter::Shelter;
 
 pub fn sites(projection: &LocalProjection) -> [Vec2; 4] {
     [
@@ -54,15 +58,12 @@ impl Mesh<'_> {
     }
 
     fn tent(&mut self, base: Vec3, color: u32, yaw: f32) {
-        self.dome(base, color, Mat3::from_rotation_y(yaw), true);
-    }
-
-    fn dome(&mut self, base: Vec3, color: u32, axes: Mat3, lit: bool) {
+        let axes = Mat3::from_rotation_y(yaw);
         self.shape(
             base,
             axes * Mat3::from_diagonal(v(1.37, 1.28, 1.16)),
             color,
-            if lit { 4. } else { 4.25 },
+            4.,
         );
         // Two guy ropes and pegs on the front corners.
         for sign in [-1., 1.] {
@@ -75,30 +76,6 @@ impl Mesh<'_> {
             );
             self.rod(peg - Vec3::Y * 0.1, peg + Vec3::Y * 0.12, 0.024, 0x423e37);
         }
-    }
-
-    fn tarp(&mut self, base: Vec3, color: u32, axes: Mat3) {
-        // Two open sides, a ridgeline and a pole under either end.
-        let at = |x, y, z| base + axes * v(x, y, z);
-        for side in [-1., 1.] {
-            let tilt = Mat3::from_rotation_z(-0.74 * side);
-            self.shape(
-                at(0.58 * side, 0.83, 0.),
-                axes * tilt * Mat3::from_diagonal(v(0.94, 0.035, 1.65)),
-                color,
-                0.,
-            );
-            self.rod(at(0., 0., side), at(0., 1.36, side), 0.023, 0x383c42);
-            for end in [-1., 1.] {
-                self.rod(
-                    at(1.09 * side, 0.36, end * 0.72),
-                    at(1.56 * side, 0., end),
-                    0.012,
-                    0xeec47c,
-                );
-            }
-        }
-        self.rod(at(0., 1.36, -1.34), at(0., 1.36, 1.34), 0.018, 0x353b3b);
     }
 
     fn hearth(&mut self, base: Vec3, t: f32, wind: Vec3, power: f32) {
@@ -205,50 +182,6 @@ impl Mesh<'_> {
     }
 }
 
-/// The runner stays put until folding. Anchor the shelter to the runner's
-/// heading, never to the orbiting camera or a client-supplied location.
-pub fn draw_shelter(
-    id: &str,
-    feet: Vec2,
-    heading: f32,
-    land: impl Fn(Vec2) -> Option<f32>,
-    parts: &mut Vec<Part>,
-) {
-    let (tarp, color) = match id {
-        "tente-trek" => (false, FABRICS[0]),
-        "tente-altitude" => (false, FABRICS[2]),
-        "tarp-rando" => (true, 0x347d74),
-        "tarp-leger" => (true, 0x557caf),
-        _ => return,
-    };
-    let point = |p: Vec2| land(p).map(|h| v(p.x, h, p.y));
-    for turn in [25., -25., 90., -90., 180.] {
-        let (s, c) = (heading + turn).to_radians().sin_cos();
-        let ahead = Vec2::new(s, c);
-        let side = Vec2::new(-c, s);
-        let center = feet + ahead * 3.6;
-        let (Some(base), Some(left), Some(right), Some(front), Some(back)) = (
-            point(center),
-            point(center - side),
-            point(center + side),
-            point(center - ahead),
-            point(center + ahead),
-        ) else {
-            continue;
-        };
-        let x = (right - left).normalize();
-        let y = (front - back).cross(x).normalize();
-        let axes = Mat3::from_cols(x, y, x.cross(y));
-        let mut mesh = Mesh(parts);
-        if tarp {
-            mesh.tarp(base, color, axes);
-        } else {
-            mesh.dome(base, color, axes, false);
-        }
-        break;
-    }
-}
-
 /// Return the position and intensity of the local light and sound source.
 pub fn draw(
     sites: &[Vec2],
@@ -323,21 +256,73 @@ mod tests {
         }
     }
 
-    #[test]
-    fn adventure_shelters_follow_the_ground_without_a_fire() {
-        let mut parts = Vec::new();
-        for id in ["tente-trek", "tente-altitude", "tarp-rando", "tarp-leger"] {
-            parts.clear();
-            draw_shelter(id, Vec2::ZERO, 0., |_| None, &mut parts);
-            assert!(parts.is_empty());
-            draw_shelter(id, Vec2::ZERO, 0., |p| Some(1800. + p.x * 0.1), &mut parts);
-            assert!(!parts.is_empty());
-            assert!(parts
-                .iter()
-                .all(|p| p.origin[3] != 3. && p.origin[1] > 1798.));
-            assert_eq!(parts[0].origin[3] == 4.25, id.starts_with("tente"));
-            assert!(parts[0].y[1] > 0.);
+    fn gear(shelter: &'static str, progress: f32) -> CampView {
+        CampView {
+            shelter,
+            progress,
+            duvet: None,
+            pad: None,
         }
+    }
+
+    #[test]
+    fn adventure_shelters_follow_land_and_avoid_missing_or_wet_corners() {
+        let find = |land: fn(Vec2) -> Option<f32>| {
+            Shelter::place(gear("tente-trek", 1.), false, Vec2::ZERO, 0., land)
+        };
+        assert!(find(|_| None).is_none());
+        assert!(find(|_| Some(f32::NAN)).is_none());
+        let site = find(|p| (p.x < 2.).then_some(1800. + p.x * 0.1)).unwrap();
+        assert!(site.base.x < 0.);
+        assert!(site.axes.y_axis.y > 0.99);
+        assert!((site.base.y - 1800. - site.base.x * 0.1).abs() < 0.01);
+    }
+
+    #[test]
+    fn assembly_and_sleep_change_geometry_without_relocating_or_lighting_it() {
+        let mut sizes = Vec::new();
+        for id in ["tente-trek", "tente-altitude", "tarp-rando", "tarp-leger"] {
+            let draw = |kit, sleeping| {
+                let site = Shelter::place(kit, sleeping, Vec2::ZERO, 0., |_| Some(1800.)).unwrap();
+                let mut parts = Vec::new();
+                site.draw(&mut parts);
+                assert!(parts.iter().all(|p| !matches!(p.origin[3], 3. | 4. | 5.)
+                    && p.origin
+                        .iter()
+                        .chain(&p.x)
+                        .chain(&p.y)
+                        .chain(&p.z)
+                        .all(|x| x.is_finite())));
+                assert!(parts.len() < 64);
+                (site.base, parts)
+            };
+            let (base, rolled) = draw(gear(id, 0.), false);
+            let (_, poles) = draw(gear(id, 0.4), false);
+            let (done, bare) = draw(gear(id, 1.), false);
+            assert_eq!(base, done);
+            assert!(rolled.len() < poles.len() && poles.len() < bare.len());
+            assert_eq!(
+                bare.iter().any(|p| p.origin[3] == 4.25),
+                id.starts_with("tente")
+            );
+            let kit = CampView {
+                duvet: Some("duvet-ete"),
+                pad: Some("matelas-mousse"),
+                ..gear(id, 1.)
+            };
+            let (_, made) = draw(kit, false);
+            let (asleep, occupied) = draw(kit, true);
+            assert_eq!(base, asleep);
+            assert!(bare.len() < made.len() && made.len() < occupied.len());
+            sizes.push(
+                bare.iter()
+                    .find(|p| p.origin[3] == 4.25 || p.origin[3] == 6.)
+                    .unwrap()
+                    .x,
+            );
+        }
+        assert_ne!(sizes[0][..3], sizes[1][..3]);
+        assert_ne!(sizes[2][..3], sizes[3][..3]);
     }
 
     #[test]

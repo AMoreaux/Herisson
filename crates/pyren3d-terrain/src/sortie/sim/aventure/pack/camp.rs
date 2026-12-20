@@ -12,7 +12,33 @@ pub(super) struct Camp {
     remaining: u32,
 }
 
+/// Local rendering only. All references come from the game catalogue.
+#[derive(Clone, Copy, Debug)]
+pub struct CampView {
+    pub shelter: &'static str,
+    pub progress: f32,
+    pub duvet: Option<&'static str>,
+    pub pad: Option<&'static str>,
+}
+
 impl Pack {
+    pub fn camp_view(&self) -> Option<CampView> {
+        let camp = self.camp.as_ref()?;
+        let shelter = product(&camp.id)?;
+        let duration = shelter.camp?.setup_seconds()?;
+        let (duvet, pad) = if camp.remaining == 0 {
+            self.best_bedding()
+        } else {
+            (None, None)
+        };
+        Some(CampView {
+            shelter: shelter.id,
+            progress: 1. - camp.remaining as f32 / duration as f32,
+            duvet,
+            pad,
+        })
+    }
+
     fn setup_seconds(&self, id: &str) -> Option<u32> {
         let holding = self.stock.get(id)?;
         if holding.slot != Slot::Bag || holding.carried != 1 {

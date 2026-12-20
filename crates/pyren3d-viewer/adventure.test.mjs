@@ -403,6 +403,20 @@ test("comparison omits unchanged load and an amount already shown at checkout", 
   assert.match(comparison(trial, 20), /20 gouttes/);
 });
 
+test("a pitched or assembling camp offers the 3D view, including during sleep", () => {
+  const camp = {id:"tarp-rando", name:"Tarp Rando", remaining:120};
+  const state = {status:{}, pack:{items:[],handsFree:2}};
+  const view = () => renderBook("pack",state);
+  const control = /data-av="camp-view"[^>]*>Voir le bivouac en 3D/;
+  assert.doesNotMatch(view(),control);
+  state.status.camp = camp;
+  assert.match(view(),control);
+  camp.remaining = 0;
+  assert.match(view(),control);
+  state.status.rest = {kind:"sleep",remaining:85};
+  assert.match(view(),control);
+});
+
 test("sleep at camp shows a private estimate, countdown and the recorded outcome", () => {
   const camp = {id:"tente-trek", name:"Tente Trek", remaining:1};
   const night = {shelter:camp.name,duvet:"Duvet Été",pad:null,qualityPct:62,weatherMissing:true};

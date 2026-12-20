@@ -24,6 +24,7 @@ extern "C" {
 pub(super) struct Fauna {
     pub pop: Population,
     camps: [Vec2; 4],
+    pub(super) shelter: Option<crate::bivouac::Shelter>,
     batches: [Vec<Part>; 2],
     next: f64,
     saved_at: f64,
@@ -45,6 +46,7 @@ impl Fauna {
         Self {
             pop,
             camps: crate::bivouac::sites(proj),
+            shelter: None,
             batches: Default::default(),
             next: 0.,
             saved_at: -1e5,
@@ -321,20 +323,9 @@ impl App {
                 }
             }
         }
-        if trail && !self.nav.overview() {
-            if let Some(id) = self
-                .trail
-                .adventure
-                .as_ref()
-                .and_then(|a| a.pack.pitched_shelter())
-            {
-                crate::bivouac::draw_shelter(
-                    id,
-                    Vec2::new(feet[0] as f32, feet[2] as f32),
-                    self.trail.free.heading as f32,
-                    land,
-                    &mut f.batches[0],
-                );
+        if trail && !self.nav.overview() && self.trail.adventure.is_some() {
+            if let Some(shelter) = f.shelter {
+                shelter.draw(&mut f.batches[0]);
             }
         }
         self.gpu.camp = if discovery && self.trail.adventure.is_none() && !self.nav.overview() {

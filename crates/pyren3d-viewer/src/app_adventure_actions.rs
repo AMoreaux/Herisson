@@ -268,6 +268,20 @@ impl App {
         let op = v["op"].as_str().unwrap_or("");
         let p = [self.trail.free.x, self.trail.free.y];
         let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
+        // Pure camera action, also available while asleep. No order or save.
+        if op == "camp-view" {
+            if !a.pack.camped() {
+                return Err("Aucun bivouac en cours.");
+            }
+            self.nav_select(if self.mobile.is_some() {
+                "drone"
+            } else {
+                "orbit"
+            });
+            self.trail.camera.heading = self.trail.free.heading;
+            self.trail.camera.yaw_offset = 0.;
+            return Ok(json!({"ok":true}));
+        }
         if op == "verification" {
             let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
             let line = pyren3d_terrain::aventure_atlas::records::start_line(p).map(|(id, _)| id);
