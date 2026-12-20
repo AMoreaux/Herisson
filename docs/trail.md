@@ -173,6 +173,12 @@ rate. Camera controls stay in real time. Changing the view or choosing a new
 destination preserves the rate. The setting is independent of solo race
 preferences and unavailable in live competitions.
 
+GPS movement splits each frame into intervals of at most 100 ms of
+simulated time. When the runner reaches a bend, the next leg uses the
+remaining time at its own pace. Duplicate points cost no time. A blocked
+leg stops the trip immediately. On uniform terrain the arrival time is
+accurate to one simulation interval, even on densely sampled paths.
+
 In Course, terrain clicks never pin or change a destination, including
 before starting. Closing the end-of-run report returns to the main menu.
 Reopening a saved report does not change modes.
