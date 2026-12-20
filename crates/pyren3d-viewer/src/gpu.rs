@@ -100,6 +100,7 @@ struct FrameUniforms {
     lake_grid: [f32; 4],
     snowpack: [[f32; 4]; 4],
     seasons: [[f32; 4]; 4],
+    depth_delta: [f32; 4],
 }
 
 const MASK_SIZE: u32 = 512;
@@ -1320,6 +1321,7 @@ impl Gpu {
             lake_grid: self.lake_grid,
             snowpack: self.snowpack,
             seasons: self.seasons,
+            depth_delta: crate::project::depth_delta(view_proj).to_array(),
             atmosphere: self.atmosphere,
             cover: self.cover,
             wind: self.wind,
@@ -1408,7 +1410,7 @@ impl Gpu {
             if !illustrated {
                 self.trails.draw(&mut pass);
             }
-            if let Some(ribbons) = &self.ribbons {
+            if let Some(ribbons) = self.ribbons.as_ref().filter(|_| self.trails.view.lines()) {
                 pass.set_pipeline(&self.track);
                 pass.set_vertex_buffer(0, ribbons.slice(..));
                 pass.draw(0..self.ribbon_count, 0..1);

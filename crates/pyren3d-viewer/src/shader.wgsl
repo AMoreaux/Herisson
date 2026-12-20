@@ -63,6 +63,7 @@ struct Frame {
     lake_grid: vec4<f32>, // southwest origin, inverse span, texel size
     snowpack: array<vec4<f32>,4>,
     seasons: array<vec4<f32>,4>,
+    depth_delta: vec4<f32>, // clip.z - clip.w, before world-space rounding
 }
 
 // US-35 wet ground at H = 1 (meteo.v1.json `evolution.scene`): darkening

@@ -3,6 +3,7 @@
 //! the open trail). Separate from the GPX ribbon pipeline, which is left as
 //! it is; same frame uniforms, same depth test, no depth write.
 
+use crate::illustration::TrailView;
 use std::borrow::Cow;
 
 use pyren3d_terrain::{
@@ -30,8 +31,7 @@ pub struct TrailsGpu {
     destination: Option<(wgpu::Buffer, u32)>,
     /// « Sentiers » on or off.
     pub visible: bool,
-    /// Découverte keeps the trail network but hides map selection highlights.
-    pub exploring: bool,
+    pub view: TrailView,
 }
 
 impl TrailsGpu {
@@ -116,7 +116,7 @@ impl TrailsGpu {
             discover_focus: None,
             destination: None,
             visible: true,
-            exploring: false,
+            view: TrailView::Map,
         }
     }
 
@@ -166,7 +166,7 @@ impl TrailsGpu {
                 }
             }
         }
-        if self.exploring {
+        if self.view == TrailView::Exploration {
             return;
         }
         if self.visible {
@@ -197,6 +197,9 @@ impl TrailsGpu {
 
     /// After the terrain, before the GPX ribbons (frame bind group set).
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
+        if !self.view.lines() {
+            return;
+        }
         self.draw_map(pass);
         // US-37: casing #0B1018 and the accent line (2 draw calls).
         if let Some((buffer, count)) = &self.destination {

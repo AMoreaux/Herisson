@@ -268,7 +268,7 @@ impl App {
         });
         self.gpu.set_race_gate(gate);
         self.race_labels(vp, scene);
-        self.gpu.trails.exploring = false;
+        self.gpu.trails.view = crate::illustration::TrailView::Map;
         self.gpu.ground_mask(
             crate::illustration::GroundPath::select(&scene.guide, None)
                 .filter(|_| crate::ortho::illustrated()),

@@ -71,7 +71,10 @@ fn vs_building(@location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
         let wave = sin(frame.cover.w*(5.+0.73*motion)+motion*2.39);
         out.world += vec3<f32>(uv.x,0.,uv.y)*wave;
     }
-    out.clip = frame.view_proj*vec4<f32>(out.world,1.0);
+    let world = vec4<f32>(out.world,1.);
+    out.clip = frame.view_proj * world;
+    // Keep centimetre-scale separation between the shell and its trim.
+    out.clip.z = out.clip.w + dot(frame.depth_delta, world);
     out.normal = normal;
     out.uv = uv;
     out.finish = vec4<f32>(srgb_to_linear(finish.rgb),finish.w*255.);

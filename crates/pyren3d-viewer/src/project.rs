@@ -24,6 +24,14 @@ pub fn camera_forward(heading_deg: f32, pitch_deg: f32) -> Vec3 {
     )
 }
 
+/// Compute clip.z - clip.w before multiplying by kilometre-scale world
+/// coordinates. Otherwise rounding the two dot products independently can
+/// put a window behind its wall as the camera moves.
+#[cfg(any(target_arch = "wasm32", test))]
+pub fn depth_delta(view_proj: Mat4) -> Vec4 {
+    view_proj.row(2) - view_proj.row(3)
+}
+
 /// View-projection of the viewer camera, shared by the GPU, the labels, the
 /// track and photo overlays, and click-to-terrain picking (through its
 /// inverse). Left-handed so that east is on the right when looking north.
@@ -155,6 +163,27 @@ mod tests {
         let high = screen(vp, Vec3::new(0.0, 300.0, 2_000.0));
         let low = screen(vp, Vec3::new(0.0, 0.0, 2_000.0));
         assert!(high.1 < low.1, "high {high:?} low {low:?}");
+    }
+
+    #[test]
+    fn windows_stay_in_front_of_the_wall_on_approach_to_venasque() {
+        let projection = pyren3d_terrain::LocalProjection::local_equirectangular(0.615, 42.66);
+        let (x, z) = projection.to_local(0.641882, 42.700224);
+        let wall = Vec3::new(x as f32, 2251., z as f32);
+        // Same 45 mm gap as Wing::panel and the lowest walking near plane.
+        for step in 0..1200 {
+            let heading = 12.7 + step as f32 * 0.01;
+            let forward = camera_forward(heading, -2.);
+            let eye = wall - forward * (180. - step as f32 * 0.125);
+            let vp = camera_view_proj(eye, heading, -2., 55., 1.65, 0.4, 80_000.);
+            let delta = depth_delta(vp);
+            let depth = |p: Vec3| {
+                let v = p.extend(1.);
+                let w = (vp * v).w;
+                (w + delta.dot(v)) / w
+            };
+            assert!(depth(wall - forward * 0.045) < depth(wall));
+        }
     }
 
     /// wgpu depth: 0 at the near plane, 1 at the far plane, growing away.

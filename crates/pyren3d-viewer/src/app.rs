@@ -1402,11 +1402,13 @@ impl App {
             && self.trail.sub == pyren3d_terrain::trail_mode::keys::SubMode::FreeRun
             && !self.discover.open
             && !self.dest_choosing();
-        self.gpu.trails.exploring = exploring;
+        let trail_view = crate::illustration::TrailView::select(self.dawn.is_some(), exploring);
+        self.gpu.trails.view = trail_view;
+        let local_paths = trail_view != crate::illustration::TrailView::Map;
         let illustrated = crate::ortho::illustrated();
         let path = if self.mode == CameraMode::Trail
             && self.trail.sub.keyboard()
-            && (illustrated || exploring)
+            && (illustrated || local_paths)
             && !self.dest_active()
             && !self.dest_choosing()
         {
@@ -1414,9 +1416,9 @@ impl App {
                 .trail
                 .snap_index
                 .as_ref()
-                .filter(|_| self.trail_state.toggle.visible)
+                .filter(|_| trail_view.ground(self.trail_state.toggle.visible))
                 .map(|(_, index)| index);
-            let guide = if exploring {
+            let guide = if local_paths {
                 &[][..]
             } else {
                 self.discover.guide.as_slice()
