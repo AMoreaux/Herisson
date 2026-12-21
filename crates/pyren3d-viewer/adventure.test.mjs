@@ -1068,8 +1068,8 @@ test("le bilan distingue l’arrivée du réveil et signale une étape trop cour
   }));
   const html = renderBook("autonomy", s);
   assert.match(html, /9,1 kg/);
-  assert.match(html, /À l’arrivée · Glycogène 250 g · Bilan hydrique -330 ml/);
-  assert.match(html, /Au réveil · Glycogène 285 g/);
+  assert.match(html, /À l’arrivée · Glycogène 250\u00a0g · Bilan hydrique -330\u00a0ml/);
+  assert.match(html, /Au réveil · Glycogène 285\u00a0g/);
   assert.match(html, /Repas &lt;chaud&gt;/);
   assert.match(html, /Récupération 64 %/);
   assert.equal(html.match(/Au réveil/g).length, 1);

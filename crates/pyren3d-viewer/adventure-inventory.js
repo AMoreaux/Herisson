@@ -198,11 +198,11 @@ export function sleepDetails(night, preview) {
 function stagePhysiology(f) {
   if (!f.arrival) return "";
   const reading = (label, state) => {
-    const balance = (state.balanceMl > 0 ? "+" : "") + num(state.balanceMl) + " ml";
-    return note(label + " · Glycogène " + num(state.glycogenG) + " g · Bilan hydrique " + balance +
-      " · Fatigue des jambes " + num(state.legsPct) + " %");
+    const balance = (state.balanceMl > 0 ? "+" : "") + num(state.balanceMl) + "\u00a0ml";
+    return note(label + " · Glycogène " + num(state.glycogenG) + "\u00a0g · Bilan hydrique " + balance +
+      " · Fatigue des jambes " + num(state.legsPct) + "\u00a0%");
   };
-  return row("Charge au départ", num(f.startMassG / 1000, 2) + " kg") +
+  return row("Charge au départ", num(f.startMassG / 1000, 3) + " kg") +
     reading("À l’arrivée", f.arrival) +
     (f.meal ? row("Repas prévu", f.meal) : "") +
     (f.morning ? row(f.shelter, "Récupération " + num(f.recoveryPct) + " %") + reading("Au réveil", f.morning) : "");
