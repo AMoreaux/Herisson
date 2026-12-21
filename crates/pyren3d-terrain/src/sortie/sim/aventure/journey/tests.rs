@@ -700,3 +700,51 @@ fn existing_summits_count_once_when_resuming_a_save() {
     assert!(!j.earned("20 sommets"));
     assert_eq!(j.drops, balance);
 }
+
+#[test]
+fn expedition_prices_use_effort_and_require_an_iconic_peak_for_the_top_tier() {
+    let j = Journey::default();
+    for (m, h, expected) in [
+        (499., 0., 0),
+        (500., 0., 15),
+        (1000., 100., 40),
+        (2000., 300., 75),
+        (5000., 500., 120),
+        (5000., 1000., 185),
+    ] {
+        assert_eq!(j.expedition_bonus("peak", m, h, true).1, expected);
+    }
+    assert_eq!(j.expedition_bonus("peak", 5000., 1000., false).1, 120);
+}
+
+#[test]
+fn expedition_tracks_only_the_selected_destination_across_saves_and_rescue() {
+    let run = new();
+    let mut j = Journey {
+        distance_m: 22000.,
+        ..Journey::default()
+    };
+    assert!(j.pin("peak"));
+    j.distance_m += 2100.;
+    let (mut j, mut run) = reload(&j, &run);
+    j.outing.last_move = Some(run.clock_s);
+    assert_eq!(j.visit(&run, "lake", "Lac", "lac", 1000., false, false), 20);
+    assert_eq!(j.objective(), "peak");
+    assert_eq!(
+        j.visit(&run, "peak", "Pic", "sommet", 2600., false, false),
+        100 + 60 + 40
+    );
+    assert_eq!(j.objective(), "");
+    assert!(j.pin("peak"));
+    run.clock_s += 1;
+    j.outing.last_move = Some(run.clock_s);
+    j.distance_m += 2100.;
+    assert_eq!(
+        j.visit(&run, "peak", "Pic", "sommet", 2600., false, false),
+        0
+    );
+    assert_eq!(j.objective(), "");
+    assert!(j.pin("peak"));
+    assert!(j.rescue(&mut run, START, false));
+    assert_eq!(j.objective(), "");
+}

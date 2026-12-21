@@ -78,8 +78,14 @@ const stats = route => route ? `${metres(route.metres)} · D+ ${num(route.up)} m
 const minParty = item => Math.max(item.route?.access.minimum || 1, item.site.access?.minimum || 1);
 const held = s => !!(s.status.rest || s.status.busy || s.status.incident);
 
-function reward(s, site) {
-  const value = site.visited ? 0 : site.trackedPrize ?? Math.max(site.prize, site.kind === "refuge" ? s.journey.rewards.hut : 0);
+function trackedTotal(s, site, route) {
+  if (site.paidToday) return 0;
+  const base = site.visited ? site.repeatPrize ?? 0 : site.trackedPrize ?? Math.max(site.prize, site.kind === "refuge" ? s.journey.rewards.hut : 0);
+  return base + (route?.forecast?.expedition?.bonus ?? 0);
+}
+
+function reward(s, site, route) {
+  const value = trackedTotal(s, site, route);
   return value ? `<span class="av-prize" aria-label="${drops(value)}">${drop}${num(value)}</span>` : "";
 }
 
@@ -106,12 +112,11 @@ function questRow(s, item, selected) {
     ${art(site.kind || site.id)}
     <span><b>${esc(site.name)}</b><small>${site.goal || stats(route)}</small>
       ${state ? `<strong>${state}</strong>` : ""}</span>
-    ${reward(s, site)}<span aria-hidden="true">›</span>
+    ${reward(s, site, route)}<span aria-hidden="true">›</span>
   </button>`;
 }
 
 function pin(s, site) {
-  if (site.visited) return "";
   const active = s.journey.pin === site.id;
   const style = site.goal && !active ? 'class="av-primary"' : "";
   return button("pin", active ? "Retirer l’objectif" : s.journey.pin ? "Remplacer l’objectif" : "Définir comme objectif",
@@ -124,9 +129,9 @@ function partners() {
     : button("notices", "Trouver une cordée");
 }
 
-function questTitle(s, site, label) {
+function questTitle(s, site, label, route) {
   return `<div class="av-quest-title">${art(site.kind || site.id)}<div>
-    <h3>${esc(site.name)}</h3><span>${esc(label)}</span></div>${reward(s, site)}</div>`;
+    <h3>${esc(site.name)}</h3><span>${esc(label)}</span></div>${reward(s, site, route)}</div>`;
 }
 
 function challengeDetail(s, site) {
@@ -245,7 +250,7 @@ function routeDetail(s, item, advice, alternative) {
   const optional = (s.status.room || s.status.gps !== false) && canStart && reason && !item.advisory && !advice
     ? button("gps", gate.firstBlock ? "GPS jusqu’au passage" : "Partir quand même", site.id) : "";
   return `<div class="av-quest-detail" tabindex="-1" data-target="${esc(site.id)}">
-    ${questTitle(s, site, label)}
+    ${questTitle(s, site, label, route)}
     ${markers(s, site)}
     ${route ? `<p class="av-path-stats">${loop ? "Boucle" : "Aller"} · ${stats(route)}</p>` : ""}
     ${stop && !advice ? note(stop) : ""}
@@ -253,8 +258,10 @@ function routeDetail(s, item, advice, alternative) {
     ${group > 1 ? note("Cordée · " + s.status.size + " sur " + group + " minimum") : ""}
     ${fallback}
     ${group > s.status.size && !held(s) ? actions(partners()) : ""}
-    ${!site.visited && site.prize < (site.trackedPrize ?? (site.kind === "refuge" ? s.journey.rewards.hut : 0)) && !active
-      ? note(`${drops(site.prize)} à l’arrivée, ${num(site.trackedPrize ?? s.journey.rewards.hut)} au total si tu en fais ton objectif.`) : ""}
+    ${site.paidToday ? note("Récompense déjà reçue aujourd’hui. Nouvelle prime demain dans le jeu.")
+      : route?.forecast?.expedition ? note(`${route.forecast.expedition.level} · prime estimée de ${drops(route.forecast.expedition.bonus)} incluse dans le total. Définis la destination comme objectif avant de partir. La prime dépend de la distance et du D+ réels jusqu’à l’arrivée.`)
+      : !site.visited && site.prize < trackedTotal(s, site, route) && !active
+      ? note(`${drops(site.prize)} à l’arrivée, ${num(trackedTotal(s, site, route))} au total si tu en fais ton objectif.`) : ""}
     ${site.id === "hospice-loop" ? firstLoopAdvice(s.pack) : ""}
     ${forecast(s, site, route?.forecast)}
     ${!s.status.room && s.status.gps === false && !site.visited && !site.goal ? note("La boussole indique le cap vers ton objectif. Équipe un GPS pour lancer le guidage.") : ""}

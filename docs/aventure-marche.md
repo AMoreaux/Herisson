@@ -504,7 +504,19 @@ Dans **Carnet > Passeport > Mon sommet**, choisis un sommet et touche **Viser ce
 
 Le tableau **Expéditions** réunit les itinéraires et les défis disponibles. Sur téléphone, touche une ligne pour voir sa fiche. Sur ordinateur, elle apparaît à droite. **Ajouter à la carte** mémorise le lieu sans changer de cap. **Définir comme objectif** l’ajoute aussi à la carte et indique son cap sur la boussole sans démarrer la marche. **Retirer l’objectif** conserve le repère. **Lancer le GPS** démarre le guidage. Quand un passage bloque, le GPS peut guider jusqu’au passage sans permettre de le franchir.
 
-Les gouttes affichées correspondent à la récompense totale si l’objectif est suivi. Une première visite de refuge rapporte 30 gouttes ou 90 avec suivi. La première observation d’un isard rapporte 25 gouttes ou 55 avec suivi. Pour les 100 gouttes du défi de montée, active le suivi avant de franchir 1 500 m de D+ sur une seule sortie.
+Le tableau estime les gouttes à l’arrivée si tu définis la destination comme objectif. Une première visite de refuge rapporte 30 gouttes ou 90 avec suivi, avant la prime d’expédition. Les lieux déjà visités peuvent redevenir des objectifs depuis le tableau ou la recherche de lieux. Le GPS seul ne déclenche aucune prime.
+
+La prime dépend de l’effort réalisé entre la sélection et l’arrivée validée, même après une nuit. Additionne les kilomètres parcourus et 1 km pour 100 m de montée. La prévision s’arrête à la destination, même pour un aller-retour. Un changement d’objectif ou un secours annule l’effort accumulé. Les boucles d’entraînement et les défis ont leurs propres règles.
+
+| Effort minimum | Niveau | Prime |
+| --- | --- | ---: |
+| 0,5 km | Promenade | 15 |
+| 2 km | Randonnée | 40 |
+| 5 km | Randonnée sportive | 75 |
+| 10 km | Haute montagne | 120 |
+| 15 km et sommet légendaire | Expédition légendaire | 185 |
+
+Une destination ne rapporte qu’une fois par jour du jeu. Une nouvelle ascension de l’Aneto avec objectif et cordée validée peut rapporter 50 gouttes de revisite et 185 de prime. La prime de première cordée reste unique. La première observation d’un isard rapporte 25 gouttes ou 55 avec suivi. Pour les 100 gouttes du défi de montée, active le suivi avant de franchir 1 500 m de D+ sur une seule sortie.
 
 ## Gérer ses kits
 

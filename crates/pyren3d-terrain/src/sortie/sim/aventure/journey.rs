@@ -92,6 +92,9 @@ pub struct Journey {
     stamps: BTreeMap<String, Stamp>,
     animals: BTreeMap<String, Stamp>,
     pin: String,
+    // Lifetime counters survive a night, unlike the current outing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    expedition_start: Option<(f64, f64)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ambition: Option<String>,
     achievements: BTreeSet<String>,
