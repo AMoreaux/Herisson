@@ -49,7 +49,11 @@ impl Gpu {
                         module: &shader,
                         entry_point: Some("fragment"),
                         compilation_options: Default::default(),
-                        targets: &[Some(self.view_format.into())],
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format: self.view_format,
+                            blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
                     }),
                     primitive: Default::default(),
                     depth_stencil: Some(wgpu::DepthStencilState {
@@ -155,7 +159,7 @@ impl Gpu {
 impl Exploration {
     pub(super) fn draw(
         &self,
-        queue: &wgpu::Queue,
+        gpu: &Gpu,
         encoder: &mut wgpu::CommandEncoder,
         view: &wgpu::TextureView,
         depth: &wgpu::TextureView,
@@ -163,8 +167,10 @@ impl Exploration {
         meshes: &[(TileId, &GpuMesh)],
     ) {
         let matrix = projection.to_cols_array_2d();
-        queue.write_buffer(&self.matrix, 0, bytemuck::cast_slice(&matrix));
-        queue.write_buffer(&self.matrix, 64, bytemuck::cast_slice(&self.grid));
+        gpu.queue
+            .write_buffer(&self.matrix, 0, bytemuck::cast_slice(&matrix));
+        gpu.queue
+            .write_buffer(&self.matrix, 64, bytemuck::cast_slice(&self.grid));
         // WebGL cannot textureLoad depth. Rebuild only terrain depth, then cover
         // unseen pixels of the nearest slope, including objects drawn over it.
         let colors = [Some(wgpu::RenderPassColorAttachment {
@@ -210,6 +216,11 @@ impl Exploration {
                 pass.set_vertex_buffer(0, mesh.vertex.slice(..));
                 pass.set_index_buffer(mesh.index.slice(..), wgpu::IndexFormat::Uint32);
                 pass.draw_indexed(0..mesh.index_count, 0, 0..1);
+            }
+            // Only the active GPS line may cross unexplored terrain.
+            if !surface && gpu.trails.view.lines() {
+                pass.set_bind_group(0, &gpu.bind_group, &[]);
+                gpu.trails.draw_route(&mut pass);
             }
         }
     }

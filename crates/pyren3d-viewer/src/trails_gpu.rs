@@ -196,11 +196,17 @@ impl TrailsGpu {
     }
 
     /// After the terrain, before the GPX ribbons (frame bind group set).
-    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
+    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, defer_route: bool) {
         if !self.view.lines() {
             return;
         }
         self.draw_map(pass);
+        if !defer_route {
+            self.draw_route(pass);
+        }
+    }
+
+    pub fn draw_route(&self, pass: &mut wgpu::RenderPass<'_>) {
         // US-37: casing #0B1018 and the accent line (2 draw calls).
         if let Some((buffer, count)) = &self.destination {
             pass.set_vertex_buffer(0, buffer.slice(..));

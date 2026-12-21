@@ -1355,7 +1355,12 @@ impl Gpu {
             seasons: self.seasons,
             depth_delta: crate::project::depth_delta(view_proj).to_array(),
             passage: self.buildings.passage,
-            atmosphere: self.atmosphere,
+            // Daylight for navigation, retaining the current snow line.
+            atmosphere: if self.explored.is_some() {
+                [0., 1., self.atmosphere[2], 0.]
+            } else {
+                self.atmosphere
+            },
             cover: self.cover,
             wind: self.wind,
             lake: self
@@ -1430,7 +1435,7 @@ impl Gpu {
                 pass.draw_indexed(0..mesh.index_count, 0, 0..1);
             }
             if illustrated {
-                self.trails.draw(&mut pass);
+                self.trails.draw(&mut pass, self.explored.is_some());
             }
             self.buildings.draw(&mut pass);
             self.vegetation.draw(&mut pass);
@@ -1441,7 +1446,7 @@ impl Gpu {
             self.runner.draw(&mut pass);
             self.others.draw(&mut pass);
             if !illustrated {
-                self.trails.draw(&mut pass);
+                self.trails.draw(&mut pass, self.explored.is_some());
             }
             if let Some(ribbons) = self.ribbons.as_ref().filter(|_| self.trails.view.lines()) {
                 pass.set_pipeline(&self.track);
@@ -1456,14 +1461,7 @@ impl Gpu {
             }
         }
         if let Some(mask) = &self.explored {
-            mask.draw(
-                &self.queue,
-                &mut encoder,
-                &view,
-                &self.depth,
-                view_proj,
-                meshes,
-            );
+            mask.draw(self, &mut encoder, &view, &self.depth, view_proj, meshes);
         }
         self.queue.submit(std::iter::once(encoder.finish()));
         self.queue.present(frame);

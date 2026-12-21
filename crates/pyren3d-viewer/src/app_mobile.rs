@@ -26,6 +26,12 @@ impl Default for MobileMap {
 }
 
 impl MobileMap {
+    pub(super) fn aerial(&mut self) {
+        self.heading = 0.;
+        self.tilt = crate::adventure_camera::AERIAL_TILT;
+        self.distance = crate::adventure_camera::AERIAL_HEIGHT / self.tilt.to_radians().sin();
+    }
+
     pub(super) fn drone_orbit(&self) -> (f32, f32, f32) {
         (self.look[0], self.look[1], self.drone_zoom)
     }
@@ -64,8 +70,12 @@ impl App {
             }
             return;
         }
+        let aerial = self.trail.adventure.is_some() && self.nav.overview();
         if v["reset"] == true {
             view.recenter();
+            if aerial {
+                view.aerial();
+            }
         } else if drone && v["scale"].is_number() {
             view.drone_zoom = (view.drone_zoom / number("scale").clamp(0.5, 2.)).clamp(0.4, 3.);
             view.look[0] = (view.look[0] - number("rotation")).rem_euclid(360.);
@@ -84,7 +94,14 @@ impl App {
         } else if v["scale"].is_number() {
             view.distance = (view.distance / number("scale").clamp(0.5, 2.)).clamp(18., 3200.);
             view.heading = (view.heading - number("rotation")).rem_euclid(360.);
-            view.tilt = (view.tilt - number("dy") * 0.22).clamp(32., 82.);
+            view.tilt = (view.tilt - number("dy") * 0.22).clamp(
+                32.,
+                if aerial {
+                    crate::adventure_camera::MAX_TILT
+                } else {
+                    82.
+                },
+            );
         } else {
             // Convert CSS pixels at the focal plane to local east/north metres.
             let metres = 2. * view.distance * (MOBILE_FOV / 2.).to_radians().tan()
@@ -129,7 +146,8 @@ impl App {
         let run = (eye.x - target.x).hypot(eye.z - target.z);
         // Keep the focus above the expanded bottom sheet, without moving
         // the eye or changing the terrain point used for picking.
-        let shift = if self.canvas.has_attribute("data-sheet") {
+        let aerial = self.trail.adventure.is_some() && self.nav.overview();
+        let shift = if !aerial && self.canvas.has_attribute("data-sheet") {
             11.
         } else {
             0.
@@ -137,7 +155,11 @@ impl App {
         Camera {
             position: eye,
             heading_deg: view.heading,
-            pitch_deg: ((target.y - eye.y).atan2(run).to_degrees() - shift).max(-88.),
+            pitch_deg: ((target.y - eye.y).atan2(run).to_degrees() - shift).max(if aerial {
+                -crate::adventure_camera::MAX_TILT
+            } else {
+                -88.
+            }),
             fov_y_deg: MOBILE_FOV,
         }
     }

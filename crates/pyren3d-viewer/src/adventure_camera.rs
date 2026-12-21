@@ -1,6 +1,12 @@
 //! A single, reversible move relative to the live trail camera. Nothing here
 //! changes the player's heading, zoom, destination or simulation clock.
 
+/// Height above the focus, independent of screen size.
+pub(crate) const AERIAL_HEIGHT: f32 = 240.;
+pub(crate) const AERIAL_TILT: f32 = 75.;
+/// Keep a nonzero horizontal direction for look_to_lh.
+pub(crate) const MAX_TILT: f32 = 89.9;
+
 // Frame the van and exit from the car park, then the terrace.
 // Keep the full approach in frame and ease out on the way to the trail.
 pub(crate) fn courtyard(x: f32, z: f32) -> f32 {
@@ -36,6 +42,23 @@ impl Panorama {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn aerial_focus_stays_centered_even_at_maximum_tilt() {
+        use crate::project::{camera_forward, camera_view_proj, project_css};
+        let focus = glam::Vec3::new(2927., 2140., 1035.);
+        for tilt in [AERIAL_TILT, MAX_TILT] {
+            for heading in [0., 90., 215.] {
+                let eye = focus
+                    - camera_forward(heading, -tilt) * (AERIAL_HEIGHT / tilt.to_radians().sin());
+                for (w, h) in [(390., 844.), (1280., 720.)] {
+                    let matrix = camera_view_proj(eye, heading, -tilt, 55., w / h, 1., 80000.);
+                    let (x, y) = project_css(matrix, focus, w, h).unwrap();
+                    assert!((x - w / 2.).abs() < 0.1 && (y - h / 2.).abs() < 0.1);
+                }
+            }
+        }
+    }
 
     #[test]
     fn courtyard_keeps_the_door_visible_and_restores_the_trail_camera() {

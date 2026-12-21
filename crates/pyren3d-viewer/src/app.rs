@@ -1284,11 +1284,11 @@ impl App {
                     (z - previous[2]) as f32,
                 );
             }
-            self.blend_view(dt);
             if self.mobile.is_some() && self.nav.overview() {
                 let [x, _, z] = self.trail.feet;
                 self.camera = self.mobile_camera(x as f32, z as f32);
             }
+            self.blend_view(dt);
         }
         self.descend_to_runner(dt);
         self.solo_finish_camera();
@@ -1376,13 +1376,15 @@ impl App {
         }
         let aspect = self.gpu_aspect();
         let ground = self.ground_at(self.camera.position.x, self.camera.position.z);
-        // This climb is still a night shot, even a kilometre above the valley.
-        self.gpu.atlas = if self.dawn.as_ref().is_some_and(|d| {
-            matches!(
-                d.story,
-                crate::parenthese::Story::Firefly | crate::parenthese::Story::Tale(_)
-            )
-        }) {
+        // Keep landscape materials at altitude in Adventure and night stories.
+        let aerial = self.nav.overview() && self.trail.adventure.is_some();
+        self.gpu.atlas = if aerial
+            || self.dawn.as_ref().is_some_and(|d| {
+                matches!(
+                    d.story,
+                    crate::parenthese::Story::Firefly | crate::parenthese::Story::Tale(_)
+                )
+            }) {
             0.
         } else {
             ((self.camera.position.y - ground - 40.) / 600.).clamp(0., 1.)
@@ -1460,7 +1462,7 @@ impl App {
         let overview = self.nav.overview() || self.mode == CameraMode::Map;
         self.gpu.overview = overview;
         let show_lakes = overview || self.walking_landscape();
-        self.gpu.landscape_lakes = show_lakes && !overview;
+        self.gpu.landscape_lakes = show_lakes && (!overview || aerial);
         if crate::ortho::illustrated() || show_lakes {
             if let Some(areas) = self.trail_state.areas.as_deref() {
                 self.gpu.ensure_land_cover(&self.layout, areas);
@@ -1579,7 +1581,7 @@ impl App {
                 let width = self.canvas.client_width() as f32;
                 let height = self.canvas.client_height() as f32;
                 let mut pins = Vec::new();
-                let mut used = Vec::new();
+                let mut used = crate::adventure_labels::obstacles(&doc);
                 for site in a.atlas.sites.iter().filter(|s| a.journey.visited(&s.id)) {
                     let Some(pin) = doc.get_element_by_id(&format!("av-visit-{}", site.id)) else {
                         continue;
