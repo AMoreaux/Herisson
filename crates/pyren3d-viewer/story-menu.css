@@ -488,7 +488,4 @@
   transition: opacity .2s linear;
 }
 #parenthese:not(.ph-begun) > canvas { visibility: hidden; }
-#parenthese.ph-crossing:not(.ph-begun) header {
-  position: relative;
-  z-index: 22;
-}
+#parenthese:not(.ph-begun) .ph-tools { visibility: hidden; }
