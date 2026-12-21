@@ -136,6 +136,7 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) avatar: Avatar,
     pub(in crate::app) atlas: Atlas,
     announced: std::collections::BTreeSet<String>,
+    unlocked: std::collections::BTreeSet<String>,
     last_survey: Option<[f64; 2]>,
     pub(in crate::app) approach: Option<FirstApproach>,
     pub(in crate::app) sight: Option<&'static str>,
@@ -344,6 +345,7 @@ impl App {
             preview: None,
             panorama: Default::default(),
             announced: journey.achievements().clone(),
+            unlocked: journey.achievements().clone(),
             journey,
             pack,
             party: presence::restore_party(&avatar.id),
@@ -532,6 +534,7 @@ impl App {
     fn adventure_checkpoint(&mut self) {
         if let Some(a) = self.trail.adventure.as_mut() {
             a.revision = a.revision.wrapping_add(1);
+            a.announce_unlocks();
             let badges = a.journey.achievements();
             if badges.len() != a.announced.len() {
                 for title in badges.difference(&a.announced) {

@@ -2393,3 +2393,66 @@ fn hospice_progression_uses_the_same_badges_for_display_and_withdrawal() {
         assert_eq!(j.drops, 0);
     }
 }
+
+#[test]
+fn outing_proposal_is_free_atomic_and_only_in_a_guarded_hut() {
+    let mut p = Player::new();
+    for id in [BAG, JACKET, BAR, BAR] {
+        p.buy(id);
+        p.ok(json!({"op":"move","id":id,"slot":"reserve"}));
+    }
+    let before = p.drops;
+    let plan = p
+        .pack
+        .proposal(&p.run, &json!({}), &json!({"needG":80}), true, false, false);
+    assert_eq!(p.pack.mass_g(), 0);
+    let apply = json!({"op":"equip-plan","layout":plan["layout"]});
+    assert!(p.at(None, apply.clone()).is_err());
+    let mut forged = apply.clone();
+    forged["layout"][BAR][1] = json!(3);
+    assert!(p.at(Some(RENCLUSE), forged).is_err());
+    assert_eq!(p.pack.mass_g(), 0);
+    p.ok(apply);
+    assert_eq!(p.pack.count(BAR), 2);
+    assert_eq!(p.pack.count(JACKET), 1);
+    assert_eq!(p.drops, before);
+    assert!(p.pack.configs.is_empty());
+}
+
+#[test]
+fn unlock_feed_respects_alternate_goals_and_items_already_owned() {
+    let mut p = Player::new();
+    let before = BTreeSet::from(["Premier refuge".to_owned()]);
+    let mut after = before.clone();
+    after.insert("1 km".into());
+    let bag = product(BAG).unwrap().name.as_str();
+    assert!(p
+        .pack
+        .newly_available(&before, &after, false)
+        .contains(&bag));
+    p.buy(BAG);
+    assert!(!p
+        .pack
+        .newly_available(&before, &after, false)
+        .contains(&bag));
+    after.insert("Première espèce".into());
+    let scope = product("jumelles-8").unwrap().name.as_str();
+    assert!(p
+        .pack
+        .newly_available(&before, &after, false)
+        .contains(&scope));
+    assert!(!p
+        .pack
+        .newly_available(&before, &after, true)
+        .contains(&scope));
+    let mut later = after.clone();
+    later.insert("Premier col".into());
+    assert!(!p
+        .pack
+        .newly_available(&after, &later, false)
+        .contains(&scope));
+    assert!(p
+        .pack
+        .newly_available(&after, &later, true)
+        .contains(&scope));
+}

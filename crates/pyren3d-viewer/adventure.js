@@ -563,6 +563,17 @@ export function adventureDesk() {
       if (av === "close") return dialog.close();
       if (av === "back") return goBack();
       if (av === "quest") return selectQuest(id);
+      if (av === "equip-plan") {
+        const plan = gear.trips.find(t => t.site.id === id)?.route?.forecast?.plan;
+        if (!plan) return;
+        gear.quest = id;
+        return change("equip-plan", { layout: plan.layout }, "Équipement ajusté. Estimation mise à jour.");
+      }
+      if (av === "ambition") {
+        const target = id === "clear" ? "" : at("[data-summit]").value;
+        if (!target && id !== "clear") return notice("Choisis un sommet.");
+        return change("ambition", { id: target }, target ? "Sommet enregistré." : "Sommet retiré.");
+      }
       if (av === "stage-add") {
         if (stageIds.length < state.stages.limit) stageIds.push("");
         return editStages(stageIds.length - 1);
@@ -907,7 +918,7 @@ export function adventureDesk() {
     const field = e.target.dataset.field;
     if (field && e.target.closest(".av-filters")) {
       gear.kit = null;
-      gear[field] = field === "budget" ? e.target.checked : e.target.value;
+      gear[field] = e.target.type === "checkbox" ? e.target.checked : e.target.value;
       gear.selected = "";
       paint(true, null, "filter");
       at(".av-list").scrollTop = 0;

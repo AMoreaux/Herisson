@@ -1,4 +1,4 @@
-//! Provisions for a one-way GPS estimate. The caller supplies the same
+//! Provisions for a GPS estimate. The caller supplies the same
 //! terrain probes as the ETA, in walking order and in simulated seconds.
 use super::{Hydration, Journey, Readout, Sortie};
 use crate::physio::model::f_cho;
@@ -11,6 +11,8 @@ pub use projection::Itinerary;
 
 pub struct Supplies {
     pub gear: super::pack::RouteGear,
+    pub cold: bool,
+    pub hot: bool,
     water: Hydration,
     start_l: f64,
     carbs_g: f64,
@@ -21,6 +23,8 @@ impl Supplies {
         let water = run.rt.hydration.clone().expect("Aventure hydration");
         Self {
             gear: Default::default(),
+            cold: false,
+            hot: false,
             start_l: water.lost_l,
             water,
             carbs_g: 0.,
@@ -59,6 +63,11 @@ impl Supplies {
                 dt,
             });
             Journey::prepare_cold(run);
+            if let Some(t) = &run.rt.thermal {
+                use crate::physio::thermique::ThermalState;
+                self.cold |= t.state() == ThermalState::Froid;
+                self.hot |= t.state() == ThermalState::Chaud;
+            }
             self.add(run, &probe, dt);
             seconds += dt;
             left -= moved_m;
