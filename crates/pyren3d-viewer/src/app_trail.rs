@@ -1825,6 +1825,9 @@ impl App {
 
     /// Free walks use clicks as destinations. Rejeu keeps its seek gesture.
     pub(super) fn trail_click(&mut self, x: f32, y: f32) {
+        if self.nav.overview() && self.trail.adventure.is_some() {
+            return;
+        }
         if self.nav.detached() && self.trail.sub != SubMode::FreeRun {
             return;
         }

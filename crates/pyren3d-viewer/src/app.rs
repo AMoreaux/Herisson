@@ -1484,6 +1484,37 @@ impl App {
             .iter()
             .filter_map(|id| self.meshes.get(id).map(|mesh| (*id, mesh)))
             .collect();
+        let exploration = self
+            .trail
+            .adventure
+            .as_ref()
+            .filter(|_| self.nav.overview());
+        if let Some(a) = exploration {
+            if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+                let from = [self.trail.free.x, self.trail.free.y];
+                let width = self.canvas.client_width() as f32;
+                let height = self.canvas.client_height() as f32;
+                for site in a.atlas.sites.iter().filter(|s| a.journey.visited(&s.id)) {
+                    let Some(pin) = doc.get_element_by_id(&format!("av-visit-{}", site.id)) else {
+                        continue;
+                    };
+                    let [x, y] = site.target(from).map(|v| v as f32);
+                    let world = Vec3::new(x, self.ground_at(x, y) + 2., y);
+                    let style = project_css(view_proj, world, width, height)
+                        .filter(|&(x, y)| (0.0..width).contains(&x) && (0.0..height).contains(&y))
+                        .map(|(x, y)| {
+                            format!("--pin-x:{x:.1}px;--pin-y:{y:.1}px;visibility:visible")
+                        })
+                        .unwrap_or_default();
+                    if pin.get_attribute("style").as_deref() != Some(style.as_str()) {
+                        let _ = pin.set_attribute("style", &style);
+                    }
+                }
+            }
+        }
+        self.gpu.exploration(
+            exploration.map(|a| (&a.atlas, &a.book, [self.trail.free.x, self.trail.free.y])),
+        );
         let rendered = self.gpu.render(
             view_proj,
             inv_view_proj,
@@ -1966,12 +1997,9 @@ impl App {
         let eye = self.camera.position;
         let mut inputs = Vec::with_capacity(self.peaks.len());
         for (peak, &anchor) in self.peaks.iter().zip(self.anchors.iter()) {
-            if self
-                .trail
-                .adventure
-                .as_ref()
-                .is_some_and(|a| !a.book.known.contains(&format!("sommet:node/{}", peak.id)))
-            {
+            if self.trail.adventure.as_ref().is_some_and(|a| {
+                self.nav.overview() || !a.book.known.contains(&format!("sommet:node/{}", peak.id))
+            }) {
                 continue;
             }
             let (east, north) = self.layout.projection.to_local(peak.lon, peak.lat);

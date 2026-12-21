@@ -167,8 +167,8 @@ function water(s) {
 }
 
 function gps(s, item) {
-  if (s.status.gps === false) return "";
-  return main("gps", s.status.room ? "Sortir et lancer le GPS" : "Lancer le GPS", item.site.id);
+  if (s.status.room) return main("gps", "Sortir et partir", item.site.id);
+  return s.status.gps === false ? "" : main("gps", "Lancer le GPS", item.site.id);
 }
 
 function routeDetail(s, item, advice, alternative) {
@@ -189,8 +189,8 @@ function routeDetail(s, item, advice, alternative) {
     ${actions(button("quest", "Voir le trajet", alternative.site.id), gps(s, alternative))}
   </section>` : "";
   const go = canStart && (!reason || item.advisory) && !(advice && stop) ? gps(s, item) : "";
-  const optional = s.status.gps !== false && canStart && reason && !item.advisory && !advice
-    ? button("gps", gate.firstBlock ? "GPS jusqu’au passage" : "Lancer le GPS quand même", site.id) : "";
+  const optional = (s.status.room || s.status.gps !== false) && canStart && reason && !item.advisory && !advice
+    ? button("gps", gate.firstBlock ? "GPS jusqu’au passage" : "Partir quand même", site.id) : "";
   return `<div class="av-quest-detail" tabindex="-1" data-target="${esc(site.id)}">
     ${questTitle(site, label)}
     ${route ? `<p class="av-path-stats">${stats(route)}</p>` : ""}
@@ -200,7 +200,8 @@ function routeDetail(s, item, advice, alternative) {
     ${fallback}
     ${group > s.status.size && !held(s) ? actions(partners()) : ""}
     ${!site.visited && site.kind === "refuge" && site.prize < 150 && !active ? note(drops(site.prize) + " à l’arrivée, 150 au total si tu suis cet objectif.") : ""}
-    ${s.status.gps === false && !site.visited && !site.goal ? note("Choisis « Suivre » pour afficher le cap sur ta boussole. Le GPS de randonnée calcule le trajet.") : ""}
+    ${go && s.status.room ? note("Tu suivras automatiquement le trajet. Gère ton effort, ton eau et ton alimentation en chemin.") : ""}
+    ${!s.status.room && s.status.gps === false && !site.visited && !site.goal ? note("Choisis « Suivre » pour afficher le cap sur ta boussole. Le GPS de randonnée calcule le trajet.") : ""}
     ${actions(go, pin(s, site), button("identify", "Repérer", site.id, held(s) ? "disabled" : ""))}
     ${gate?.passage && !gate.firstBlock && reason !== accessText(gate) ? note(accessText(gate)) : ""}
     ${kit}
@@ -215,7 +216,6 @@ function routeDetail(s, item, advice, alternative) {
 
 function guardian(s, trips, choice, easy, detail) {
   const [where, tip] = specialties[s.here.id] || ["au refuge", "Vérifie ton équipement."];
-  const high = trips.find(item => item.site.kind === "sommet");
   const suggestion = pause(s) || (!easy && choice?.advisory ? "Tu peux partir. Équipe-toi si possible avant de sortir."
     : !easy ? "Aucun trajet vérifié ne convient pour le moment."
     : choice.reason ? `Je te conseille plutôt de rejoindre ${easy.site.name}.`
@@ -224,15 +224,18 @@ function guardian(s, trips, choice, easy, detail) {
     : `Je te propose ${choice.site.name}. Prévois aussi le retour.`);
   const last = s.journey.last;
   const needParty = choice && minParty(choice) > s.status.size;
-  const otherPeak = high && high !== choice;
-  const localLinks = [!needParty && partners(), otherPeak && button("passages", "Comparer les voies")].filter(Boolean);
+  const localLinks = needParty ? [] : [partners()];
   return `<div class="av-keeper">
     <div class="av-greeting">${art("gardien")}<div>
       <h3>${esc((s.here.meal ? "Bienvenue " : "Notes du gardien ") + where)}</h3>
       <p>${esc(suggestion)}</p></div></div>
     ${note(daylight(s))}
     ${s.status.size > 1 ? note("Vous êtes " + s.status.size + " en cordée. Vérifiez le matériel de chacun.") : ""}
-    ${actions(button("board", "Expéditions"), otherPeak ? button("quest", "Viser le sommet", high.site.id) : button("passages", "Comparer les voies"))}
+    ${trips.length ? `<label class="av-keeper-choice">Destination
+      <select data-keeper-destination>${trips.map(({ site }) =>
+        `<option value="${esc(site.id)}"${site === choice?.site ? " selected" : ""}>${esc(kinds[site.kind] || "Lieu")} · ${esc(site.name)}</option>`
+      ).join("")}</select></label>` : ""}
+    ${actions(button("board", "Expéditions"), button("passages", "Comparer les voies"))}
   </div>
   ${detail}
   <div class="av-local">

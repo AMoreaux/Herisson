@@ -301,6 +301,8 @@ function mapView(s) {
       .map(([k, label]) => '<label><input type="checkbox" checked name="' + k + '"> ' + label + "</label>")
       .join("") +
     "</div>" +
+    (s.status?.room ? "" : actions(button("explore-view", "Carte 3D / Trail"))) +
+    note("Touche un carré plein pour rejoindre automatiquement un lieu visité, même sans GPS.") +
     '<canvas width="840" height="840" aria-label="Carte du massif, nord en haut"></canvas><div class="av-map-key"></div>' +
     silhouettes(s.places) +
     '<label>Rechercher un repère<input type="search" class="av-search" placeholder="Nom du lieu"></label><div class="av-results"></div></div>'
@@ -333,13 +335,13 @@ export function searchPlaces(s, value) {
           (x.access ? note(accessText(x.access)) : "") +
           (x.kind === "eau"
             ? ""
-            : actions(directions(s, x.id), button("share", "Montrer ce lieu", x.id))) +
+            : actions(x.visited ? button("gps", s.status?.room ? "Sortir et y aller" : "Y aller", x.id) : "", directions(s, x.id), button("share", "Montrer ce lieu", x.id))) +
           "</article>",
       )
       .join("") || note("Aucun repère identifié sous ce nom.")
   );
 }
-export function drawHistory(root, s, adventureRoute) {
+export function drawHistory(root, s, adventureRoute, travel) {
   const board = root.querySelector(".av-map");
   if (!board) return;
   const canvas = board.querySelector("canvas");
@@ -404,6 +406,7 @@ export function drawHistory(root, s, adventureRoute) {
       ctx.stroke();
     }
   drawRoute(ctx, s.route, s.status?.partners, at);
+  const markers = [];
   for (const place of [...s.places, ...(s.sources || [])]) {
     if (!place.xy) continue;
     const type =
@@ -416,6 +419,8 @@ export function drawHistory(root, s, adventureRoute) {
             : "huts";
     if (!show(type)) continue;
     const [x, y] = at(...place.xy);
+    if (place.kind !== "eau" && x >= 0 && y >= 0 && x <= canvas.width && y <= canvas.height)
+      markers.push({ x, y, place });
     ctx.fillStyle = ctx.strokeStyle = {
       peaks: "#ffa554",
       huts: "#79d7ff",
@@ -431,6 +436,30 @@ export function drawHistory(root, s, adventureRoute) {
       ctx.fillText(place.access.closed ? "×" : String(place.access.minimum), x + 7, y - 4);
     }
   }
+  function pick(event) {
+    const bounds = canvas.getBoundingClientRect();
+    let nearest, radius = event.pointerType === "touch" ? 22 : 12;
+    for (const { x, y, place } of markers) {
+      const distance = Math.hypot(
+        event.clientX - bounds.left - x * bounds.width / canvas.width,
+        event.clientY - bounds.top - y * bounds.height / canvas.height,
+      );
+      if (distance <= radius) {
+        nearest = place;
+        radius = distance;
+      }
+    }
+    return nearest?.visited ? nearest : null;
+  }
+  canvas.onpointermove = event => {
+    const place = pick(event);
+    canvas.style.cursor = place ? "pointer" : "";
+    canvas.title = place ? "Rejoindre " + place.name : "";
+  };
+  canvas.onclick = event => {
+    const place = pick(event);
+    if (place) travel(place.id);
+  };
   board.querySelector(".av-results").innerHTML = searchPlaces(s, board.querySelector(".av-search").value);
   const here = at(...s.p);
   ctx.beginPath();

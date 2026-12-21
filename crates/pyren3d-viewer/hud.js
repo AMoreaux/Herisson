@@ -1364,7 +1364,7 @@ function init() {
       if (live.adventure && e.key.toLowerCase() === "m" && !document.querySelector("dialog[open]")) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (!e.repeat && live.journal?.mapped && !live.journal.sight) document.querySelector("#av-compass .av-dial")?.click();
+        if (!e.repeat && !live.journal?.sight && !live.journal?.room) document.querySelector("#av-compass .av-dial")?.click();
         return;
       }
       if (live.quick && !e.shiftKey && !["bag", "more", "athlete", "effort"].includes(menu)) {
@@ -1471,8 +1471,8 @@ function init() {
   }
   function paintShared(s) {
     root.toggleAttribute("data-map", s.camera === "map");
-    set("rh-keys", s.adventure && !s.journal?.mapped
-      ? "Clic pour avancer · Glisser pour regarder · C Caméra"
+    set("rh-keys", s.camera === "map" && s.adventure
+      ? "Lieu visité pour le rejoindre · Glisser pour explorer · M Retour"
       : s.camera === "map" && s.discovery && !s.adventure
       ? "Sommet ou refuge pour se téléporter · Terrain pour marcher · M Retour"
       : "Clic pour avancer · Glisser pour regarder · C Caméra · M Carte");
@@ -1480,8 +1480,6 @@ function init() {
     for (const b of by("rh-view-list").children)
       b.setAttribute("aria-pressed", b.dataset.h === "view:" + s.camera);
     if (touchView) {
-      const map = touchView.querySelector('[value="map"]');
-      map.disabled = map.hidden = !!s.adventure;
       if (touchView.value !== s.camera) touchView.value = s.camera;
     }
     by("rh-center").hidden = !touchView && s.camera !== "free" && s.camera !== "map";
