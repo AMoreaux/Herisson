@@ -59,11 +59,6 @@ export function passage(film, story, returning, signal, reveal, finish) {
   layer.style.setProperty("--glow", color);
   film.classList.add("ph-crossing");
   film.scrollTop = 0;
-  if (!returning && !reduced) {
-    film.querySelector("header").animate(
-      [{opacity: 1, visibility: "visible"}, {opacity: 0, visibility: "visible"}],
-      {duration: 950, easing: "ease-out"});
-  }
   const lights = Array.from({length: reduced || returning ? 0 : count}, () =>
     layer.appendChild(document.createElement("i")));
   const title = document.createElement("div");

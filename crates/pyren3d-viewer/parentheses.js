@@ -103,15 +103,6 @@ export function parenthese(story) {
   film.innerHTML = `
     <div class="ph-last-sky" aria-hidden="true"></div>
     <div class="ph-passage" aria-hidden="true">${campScene()}</div>
-    <header>
-      <small>Parenthèses &nbsp; / &nbsp; ${String(stories.indexOf(story)+1).padStart(2,"0")}</small>
-      <h1>${story.title}</h1>
-      <p>${story.from}</p>
-      <button data-start disabled>Préparation du sentier…</button>
-      <nav aria-label="Autres récits">
-        ${choices(story)}
-      </nav>
-    </header>
     <div class="ph-controls">
       <button data-toggle aria-keyshortcuts="Space">Pause</button>
       <input type="range" min="0" max="${story.minutes*60}" step="1" value="0" aria-label="Position dans le récit">
@@ -138,7 +129,7 @@ export function parenthese(story) {
   const el = selector => film.querySelector(selector);
   const dream = ["aube", "lac", "retour", "songe", "goutte", "braise", "souffle", "gypaete", "automnes"].includes(story.id)
     ? dreamOverlay(film, story.id) : null;
-  const start = el("[data-start]"), toggle = el("[data-toggle]"), slider = el("input");
+  const toggle = el("[data-toggle]"), slider = el("input");
   const send = (value, seconds) => {
     dream?.move(value, seconds);
     return JSON.parse(window.pyren3dCourse(JSON.stringify({
@@ -272,17 +263,21 @@ export function parenthese(story) {
   function update(state) {
     if (state.error) {
       clearInterval(timer);
-      start.textContent = "Retour à l’accueil";
-      el("p").textContent = state.error;
-      start.disabled = false;
-      start.onclick = () => location.replace("#accueil");
+      const error = document.createElement("header");
+      error.innerHTML = '<p role="alert"></p><button>Retour aux récits</button>';
+      error.querySelector("p").textContent = state.error;
+      error.querySelector("button").onclick = chooseStory;
+      film.append(error);
+      error.querySelector("button").focus();
       clearTimeout(hide);
       film.className = "";
       return;
     }
     if (state.loading) return;
-    ready = true;
-    start.disabled = false;
+    if (!ready) {
+      ready = true;
+      cross(false);
+    }
     const wasDone = done;
     done = state.time >= state.duration;
     paused = state.paused;
@@ -290,9 +285,7 @@ export function parenthese(story) {
     film.classList.toggle("ph-ended", done);
     film.classList.toggle("ph-paused", paused);
     film.style.setProperty("--sky", String(Math.max(0, (state.time - state.duration+5)/5)));
-    start.textContent = done ? "Revoir le récit" : `Lancer le récit · ${state.duration/60} min`;
     toggle.textContent = paused ? "Reprendre" : "Pause";
-    el("p").textContent = done ? story.to : story.from;
     slider.max = state.duration;
     if (!slider.matches(":active")) slider.value = Math.floor(state.time);
     slider.setAttribute("aria-valuetext", clock(state.time));
@@ -303,16 +296,13 @@ export function parenthese(story) {
     }
   }
   function play() {
-    if (!ready || crossing) return;
-    if (!begun) return cross(false);
+    if (!begun || crossing) return;
     showMixer(false);
-    begun = true;
-    film.classList.add("ph-begun");
     update(send(paused ? "play" : "pause"));
     film.focus();
     wake();
   }
-  start.onclick = toggle.onclick = play;
+  toggle.onclick = play;
   el("[data-home]").onclick = () => location.replace("#accueil");
   el("[data-free]").onclick = () => location.replace("#vallee");
   slider.oninput = () => { update(send("seek", +slider.value)); wake(); };
@@ -391,6 +381,8 @@ export function parenthese(story) {
     if (document.hidden && ready && !paused && !crossing) update(send("pause"));
   }, {signal:signal.signal});
   film.showModal();
-  timer = setInterval(() => update(send(ready ? "status" : "prepare")), 200);
+  const poll = () => update(send(ready ? "status" : "prepare"));
+  timer = setInterval(poll, 200);
+  poll();
   return destroy;
 }
