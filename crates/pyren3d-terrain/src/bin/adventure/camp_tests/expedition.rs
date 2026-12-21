@@ -324,7 +324,9 @@ impl<'a> Trek<'a> {
         );
     }
     fn pitch(&mut self, day: usize, shelter: &str) {
-        let site = [0, 2, 0, 0, 0, 0, 0][day];
+        self.pitch_at(shelter, [0, 2, 0, 0, 0, 0, 0][day]);
+    }
+    fn pitch_at(&mut self, shelter: &str, site: u8) {
         self.action(json!({"op":"pitch","id":shelter,"site":site}));
         self.wait(
             self.state().pack.camp_status()["remaining"]
