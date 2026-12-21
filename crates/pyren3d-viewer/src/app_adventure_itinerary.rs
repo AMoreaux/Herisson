@@ -1,7 +1,12 @@
 //! Personal plans and read-only estimates. Guidance uses the normal GPS action.
 use super::*;
-use pyren3d_terrain::aventure_atlas::ExpeditionPlan;
+use pyren3d_terrain::aventure_atlas::{ExpeditionPlan, StageMeasure};
 use pyren3d_terrain::physio::points_eau::{adventure_source, WaterPoint};
+
+struct Projection {
+    rows: Vec<Value>,
+    forecasts: Vec<(StageMeasure, bool)>,
+}
 
 struct Leg {
     id: String,
@@ -86,17 +91,19 @@ impl Adventure {
 
 impl App {
     pub(super) fn save_itinerary(&mut self, p: [f64; 2], ids: Option<&Value>) -> Reply {
-        let a = self.trail.adventure.as_mut().ok_or(INVALID)?;
         let next = if let Some(ids) = ids {
-            let pending: Vec<_> = a
-                .itinerary_legs(p, ids)?
-                .into_iter()
-                .map(|leg| leg.id)
-                .collect();
-            a.book.plan.revise(&pending)?
+            let a = self.trail.adventure.as_ref().ok_or(INVALID)?;
+            let legs = a.itinerary_legs(p, ids)?;
+            let pending: Vec<_> = legs.iter().map(|leg| leg.id.clone()).collect();
+            let origin = a.journey.walk_totals();
+            let revised = a.book.plan.revise(&pending)?;
+            // Recompute from the current pack and position, even for a draft
+            // that has never been estimated. Do not trust a client report.
+            revised.with_forecast(origin, self.project_itinerary(legs)?.forecasts)?
         } else {
             ExpeditionPlan::default()
         };
+        let a = self.trail.adventure.as_mut().ok_or(INVALID)?;
         // Memorise only the selected keeper suggestions, just like "identify".
         // Never plant a stamp, a GPS target or a verified replay input.
         let mut added = Vec::new();
@@ -123,7 +130,13 @@ impl App {
     pub(super) fn adventure_itinerary(&mut self, p: [f64; 2], ids: &Value) -> Reply {
         let a = self.trail.adventure.as_ref().ok_or(INVALID)?;
         let legs = a.itinerary_legs(p, ids)?;
+        Ok(json!({"stages":self.project_itinerary(legs)?.rows}))
+    }
+
+    fn project_itinerary(&mut self, legs: Vec<Leg>) -> Result<Projection, &'static str> {
+        let a = self.trail.adventure.as_ref().ok_or(INVALID)?;
         let count = legs.len();
+        let mut forecasts = Vec::with_capacity(count);
         // Revealing the position or name of a hidden spring would spoil exploration.
         let (coords, points): (Vec<_>, Vec<WaterPoint>) = self
             .water
@@ -167,13 +180,14 @@ impl App {
             let altitude = self.trail_ground_at(end[0], end[1]);
             let weather = self.weather.at(altitude);
             let temperature = weather.map(|wx| wx.t_c);
-            let food = budget.finish_stage(
+            let (food, arrival) = budget.finish_stage_with_arrival(
                 &mut run,
                 &supplies,
                 seconds,
                 (guarded && overnight).then_some(name.as_str()),
                 overnight.then_some(([end[0], end[1], altitude], weather)),
             );
+            forecasts.push((StageMeasure::new(metres, up, seconds, arrival), direct));
             let access = a
                 .journey
                 .route_plan(&a.physio.run, &line, &a.pack, supplies.gear);
@@ -182,6 +196,9 @@ impl App {
                 "direct":direct,"access":access,"temperature":temperature,"supplies":food}),
             );
         }
-        Ok(json!({"stages":stages}))
+        Ok(Projection {
+            rows: stages,
+            forecasts,
+        })
     }
 }

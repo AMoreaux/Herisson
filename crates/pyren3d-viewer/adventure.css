@@ -1400,6 +1400,23 @@ body:has(#av-placement:not([hidden])) :is(
   padding-inline: 8px;
 }
 .av-leg-picker button { width: 44px; }
+.av-plan-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.av-plan-table :is(th, td) {
+  padding: 7px 3px;
+  border-bottom: 1px solid var(--av-line);
+  text-align: right;
+}
+.av-plan-table th:first-child { text-align: left; }
+.av-plan-table th[scope="row"] { font-weight: 450; color: var(--av-muted); }
+.av-plan-table thead, .av-plan-table th[colspan] { color: var(--av-blue); }
+.av-plan-table th[colspan] { padding-top: 14px; }
+.av-plan-table td:nth-child(3) { font-weight: 700; }
 .av-stages-result { overflow-wrap: anywhere; min-width: 0; scroll-margin-top: 6px; }
 .av-stages-result:focus { outline: 1px solid var(--av-blue); outline-offset: 4px; }
 .av-stages-result summary span, .av-stages-result .av-warning {

@@ -632,6 +632,13 @@ impl App {
                 }
             }
         }
+        if a.book.plan.completed() > previous {
+            a.book.plan.record_arrival(
+                previous,
+                a.journey.walk_totals(),
+                pyren3d_terrain::aventure_atlas::StageForm::read(run),
+            );
+        }
         let plan = &a.book.plan;
         for idx in places {
             let site = &a.atlas.sites[idx];

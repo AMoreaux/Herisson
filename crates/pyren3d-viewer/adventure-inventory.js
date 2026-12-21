@@ -260,25 +260,72 @@ function stageReport(s, legs) {
     "</div>";
 }
 
+// Comparisons use the saved reference. A fresh estimate is displayed separately.
+function comparisonTable(title, planned, actual) {
+  function metric(label, target, measured, format = num, suffix = "") {
+    const delta = measured - target;
+    const sign = delta < 0 ? "−" : delta > 0 ? "+" : "";
+    return '<tr><th scope="row">' + label + "</th><td>" + format(target) + "</td>" +
+      (actual ? "<td>" + format(measured) + "</td><td>" + sign + format(Math.abs(delta)) + suffix + "</td>" : "") + "</tr>";
+  }
+  const p = planned.form;
+  const a = actual?.form;
+  return '<table class="av-plan-table" aria-label="' + esc(title) + '"><thead><tr>' +
+    '<th scope="col">Marche</th><th scope="col">Prévu</th>' +
+    (actual ? '<th scope="col">Réel</th><th scope="col">Écart</th>' : "") + "</tr></thead><tbody>" +
+    metric("Distance (m)", planned.metres, actual?.metres) +
+    metric("D+ (m)", planned.up, actual?.up) +
+    metric("Durée", planned.seconds, actual?.seconds, clock) +
+    (p ? '<tr><th colspan="' + (actual ? 4 : 2) + '">À l’arrivée</th></tr>' +
+      metric("Glycogène (g)", p.glycogenG, a?.glycogenG) +
+      metric("Bilan hydrique (ml)", p.balanceMl, a?.balanceMl) +
+      metric("Fatigue des jambes (%)", p.legsPct, a?.legsPct, num, " pt") : "") +
+    "</tbody></table>";
+}
+
+function planProgress({ plan, names }) {
+  const { completed, comparisons = [] } = plan;
+  const list = names.map((name, i) => {
+    const title = (i + 1) + ". " + (name || "Lieu indisponible");
+    const status = i < completed ? "Validée" : i === completed ? "Prochaine" : "À venir";
+    const leg = comparisons[i];
+    if (!leg) return row(title, status, i < completed ? "av-enough" : "");
+    const { planned, actual, direct, interrupted } = leg;
+    return "<details><summary>" + esc(title) + "<small>" + status +
+      (actual ? " · " + metres(actual.metres) + " · " + clock(actual.seconds) : " · Prévision enregistrée") +
+      "</small></summary>" + comparisonTable(title, planned, actual) +
+      (actual ? note("Le GPS prévoit le trajet jusqu’au repère. La mesure s’arrête dès que le passeport valide l’arrivée dans son périmètre.") : "") +
+      (direct ? note("Prévision en liaison directe hors réseau.") : "") +
+      (interrupted ? note("Retour par les secours pendant cette étape. Seule la marche est comptée.") : "") + "</details>";
+  }).join("");
+  const done = comparisons.slice(0, completed).filter(c => c?.actual);
+  const sum = key => done.reduce((total, c) => ({
+    metres: total.metres + c[key].metres, up: total.up + c[key].up, seconds: total.seconds + c[key].seconds,
+  }), { metres: 0, up: 0, seconds: 0 });
+  const title = "Cumul des " + done.length + " étapes comparées";
+  return list + (done.length > 1 ? "<details><summary>" + title + "</summary>" +
+      comparisonTable(title, sum("planned"), sum("actual")) + "</details>" : "") +
+    (done.length ? note("Un écart positif indique une valeur supérieure à la prévision. Durées hors pauses et nuits. Écart de fatigue en points de pourcentage.") : "") +
+    (comparisons.filter(Boolean).length < names.length ? note("Les étapes enregistrées sans prévision restent sans comparaison.") : "");
+}
+
 function savedItinerary(s) {
   const { saved, places, result, confirm } = s.stages;
   const { ids, completed } = saved.plan;
-  if (confirm) return note("Effacer ce plan et son suivi ? Tes visites et ton guidage restent inchangés.") +
+  if (confirm) return note("Effacer ce plan, ses prévisions et ses bilans ? Tes visites et ton guidage restent inchangés.") +
     actions(button("plan-cancel", "Annuler"), button("plan-clear", "Effacer le plan"));
   const done = completed === ids.length;
   const next = ids[completed];
   const canEstimate = !done && ids.slice(completed).every((id, i) => places.some(p => p.id === id && (i || !p.here)));
-  const list = saved.names.map((name, i) => row((i + 1) + ". " + (name || "Lieu indisponible"),
-    i < completed ? "Validée" : i === completed ? "Prochaine" : "À venir", i < completed ? "av-enough" : "")).join("");
   const guide = !done && saved.names[completed] && !s.status.camp;
-  return row(done ? "Plan terminé" : "Étapes validées", completed + " / " + ids.length) + list +
+  return row(done ? "Plan terminé" : "Étapes validées", completed + " / " + ids.length) + planProgress(saved) +
     (done ? "" : note("Rejoins chaque arrivée dans l’ordre, à pied ou avec le guidage. Le carnet valide le passage sur place.")) +
     (!done && s.status.camp ? note("Replie ton abri pour lancer le guidage.") : "") +
     (!done && !canEstimate ? note("Pour recalculer la suite, porte un GPS ou consulte le gardien. Vérifie que le prochain lieu est disponible et que tu as quitté son périmètre.") : "") +
     (guide || canEstimate ? actions(guide ? main("plan-guide", "Guider vers l’étape " + (completed + 1), next) : "",
       canEstimate ? button("stage-estimate", "Recalculer la suite") : "") : "") +
     actions(!done && places.length ? button("plan-edit", "Modifier la suite") : "", button("plan-forget", "Effacer le plan")) +
-    (result ? stageReport(s, result) : "");
+    (result ? note("Nouvelle estimation depuis ta position. Les prévisions enregistrées restent inchangées.") + stageReport(s, result) : "");
 }
 
 function itinerary(s) {
@@ -301,7 +348,7 @@ function itinerary(s) {
       (ids.length > 1 ? button("stage-remove", "×", String(i), 'aria-label="Retirer l’étape ' + (i + 1) + '"') : "") + "</div>";
   });
   const ready = ids.every(Boolean);
-  return title + (offset ? note("Les étapes déjà validées sont conservées.") : "") + note("Départ ici · Jusqu’à " + plan.limit + " étapes. Le calcul prévoit un repas chaud entre les étapes et un plein à chaque point d’eau connu sur le trajet ou refuge gardé d’étape.") +
+  return title + (saved?.ids.length ? note("Enregistrer la suite remplace ses prévisions et redémarre la mesure ici. Les étapes validées et leurs bilans sont conservés.") : "") + note("Départ ici · Jusqu’à " + plan.limit + " étapes. Le calcul prévoit un repas chaud entre les étapes et un plein à chaque point d’eau connu sur le trajet ou refuge gardé d’étape.") +
     '<div class="av-stages">' + fields.join("") + actions(
       ids.length + offset < plan.limit ? button("stage-add", "+ Étape", "", ready ? "" : "disabled") : "",
       button("stage-estimate", "Estimer", "", 'class="av-primary"' + (ready ? "" : " disabled"))) +

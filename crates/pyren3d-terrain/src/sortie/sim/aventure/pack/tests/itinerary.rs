@@ -44,13 +44,16 @@ fn walk(plan: &mut Itinerary, trial: &mut Sortie, steps: usize, sleep: bool) -> 
         plan.sample(trial, &route, None);
     }
     let weather = night::camp_weather(trial);
-    let report = plan.finish_stage(
+    let (report, arrival) = plan.finish_stage_with_arrival(
         trial,
         &route,
         seconds,
         None,
         sleep.then_some((end, weather)),
     );
+    for key in ["glycogenG", "balanceMl", "legsPct"] {
+        assert_eq!(json!(arrival)[key], report["arrival"][key]);
+    }
     (seconds, report)
 }
 

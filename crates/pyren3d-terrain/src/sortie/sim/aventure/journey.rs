@@ -343,6 +343,15 @@ impl Journey {
 
     /// Read-only presentation. Durations are seconds, heights and distances
     /// metres, and dates Unix seconds. Rest timers use real active seconds.
+    pub fn walk_totals(&self) -> crate::aventure_atlas::WalkTotals {
+        crate::aventure_atlas::WalkTotals {
+            metres: self.distance_m.round() as u64,
+            up: self.ascent_m.round() as u64,
+            active_s: self.active_s,
+            interruptions: self.rescues.saturating_add(self.deaths),
+        }
+    }
+
     pub fn ui(&self, run: &Sortie) -> Value {
         let active = run.rt.profile.as_ref().expect("Aventure profile");
         let hut = self.rescue_destination();

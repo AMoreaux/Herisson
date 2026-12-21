@@ -326,6 +326,13 @@ Lancer `cargo test -p pyren3d-terrain --lib expedition` puis `node --test crates
 4. Essayer de lancer le guidage au camp et après le repli. Vérifier sur téléphone et ordinateur qu’un plan terminé ne propose plus le guidage. Annuler puis confirmer l’effacement. Le passeport doit rester intact.
 5. Avec une sauvegarde concurrente, vérifier qu’une écriture refusée laisse le plan précédent en mémoire et conserve la version de l’autre onglet.
 
+### Comparer le plan enregistré aux arrivées
+
+1. Enregistrer trois étapes sans estimation préalable. Ouvrir la première et relever les valeurs prévues. Marcher avec un détour et recharger en route. Recalculer la suite et vérifier que les prévisions enregistrées restent intactes.
+2. À la première arrivée, comparer les différences de distance, de D+, de temps de marche, de glycogène, de bilan hydrique et de fatigue. Vérifier le signe des écarts et les points de pourcentage. Une pause ou une nuit après l’arrivée doit laisser le tableau inchangé.
+3. Modifier la deuxième destination et enregistrer la suite. Vérifier la conservation du premier bilan, puis le cumul à la deuxième arrivée. Un retour par les secours doit être signalé à la prochaine validation sans ajouter la distance du transport.
+4. Sur ordinateur et téléphone, contrôler le tableau en fin de parcours, puis effacer le plan. Reprendre une ancienne sauvegarde sans prévisions et vérifier qu’aucun bilan fictif n’apparaît.
+
 ## Dix joueurs et trois cordées
 
 Les scripts PostgreSQL demandent un utilisateur local non privilégié et les exécutables PostgreSQL. Ils utilisent des clusters temporaires sans écoute TCP. Le [banc de présence](../scripts/bench-adventure-presence.mjs) ouvre des connexions TCP sur la boucle locale. Il n’envoie rien au service public.

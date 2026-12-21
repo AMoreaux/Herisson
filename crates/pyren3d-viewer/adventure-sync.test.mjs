@@ -284,8 +284,18 @@ test("le plan privé et les étapes validées suivent la sauvegarde sans écrase
   const request = server();
   const a = new SaveReplica("one", memory(), request);
   const b = new SaveReplica("one", memory(), request);
-  const snapshot = completed => character(7).replace('"stats":',
-    '"book":{"plan":{"ids":["refuge:a","lac:b","refuge:a"],"completed":' + completed + '}},"stats":');
+  const planned = { metres: 500, up: 40, seconds: 150, form: { glycogenG: 300, legsPct: 7, balanceMl: -100 } };
+  const snapshot = completed => {
+    const plan = {
+      ids: ["refuge:a", "lac:b", "refuge:a"], completed,
+      origin: { metres: completed * 600, up: completed * 35, active_s: completed * 520, interruptions: 0 },
+      comparisons: [0, 1, 2].map(i => ({
+        planned, direct: false, actual: i < completed ? { ...planned, metres: 600, up: 35, seconds: 160 } : null,
+        interrupted: false,
+      })),
+    };
+    return character(7).replace('"stats":', '"book":' + JSON.stringify({ plan }) + ',"stats":');
+  };
   a.storage.setItem(a.key, snapshot(0));
   await a.push();
   await b.useRemote((await b.inspect()).row);

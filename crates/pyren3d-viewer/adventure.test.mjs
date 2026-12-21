@@ -1077,6 +1077,37 @@ test("le bilan distingue l’arrivée du réveil et signale une étape trop cour
   assert.doesNotMatch(html, /undefined|NaN/);
 });
 
+test("les bilans du carnet comparent les passages mesurés et cumulent seulement la marche", () => {
+  const s = itineraryFixture();
+  const planned = { metres: 320, up: 20, seconds: 100, form: { glycogenG: 200, balanceMl: -90, legsPct: 20 } };
+  const actual = { metres: 380, up: 20, seconds: 90, form: { glycogenG: 203, balanceMl: -130, legsPct: 12 } };
+  const comparisons = [{ planned, actual, interrupted: true }, { planned, actual }, { planned, direct: true }];
+  s.stages.saved = { plan: { ids: ["1", "2", "3"], completed: 2, comparisons }, names: ["Col <Est>", "Lac", "Refuge"] };
+  const html = renderBook("autonomy", s);
+  assert.match(html, /Col &lt;Est&gt;/);
+  assert.doesNotMatch(html, /<Est>|NaN|undefined/);
+  assert.match(html, /Prévu.*Réel.*Écart/s);
+  assert.match(html, /320<\/td><td>380<\/td><td>\+60/);
+  assert.match(html, /01:40<\/td><td>01:30<\/td><td>−00:10/);
+  assert.match(html, /−40<\/td>/);
+  assert.match(html, /−8 pt/);
+  assert.match(html, /Retour par les secours/);
+  assert.match(html, /passeport valide l’arrivée/);
+  assert.match(html, /liaison directe/);
+  assert.match(html, /Cumul des 2 étapes comparées.*640<\/td><td>760<\/td><td>\+120/s);
+  assert.equal((html.match(/Glycogène \(g\)/g) || []).length, 3);
+  assert.equal((html.match(/>Réel</g) || []).length, 3);
+  comparisons[0] = null;
+  const legacy = renderBook("autonomy", s);
+  assert.match(legacy, /sans comparaison/);
+  assert.doesNotMatch(legacy, /Cumul des/);
+  comparisons[2].actual = actual;
+  s.stages.saved.plan.completed = 3;
+  const done = renderBook("autonomy", s);
+  assert.match(done, /Plan terminé.*Cumul des 2 étapes comparées/s);
+  assert.doesNotMatch(done, /data-av="plan-guide"/);
+});
+
 test("le plan reprend à l’étape attendue et recalcule uniquement la suite", () => {
   const s = itineraryFixture();
   const saved = { plan: { ids: ["1", "2", "1"], completed: 1 }, names: ["Col <Est>", "Lac", "Col <Est>"] };
