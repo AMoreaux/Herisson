@@ -446,6 +446,32 @@ Le premier parcours comprend deux nuits aux emplacements validés par le serveur
 
 Ces mesures portent sur des trajets simulés. Le test natif ne couvre ni le chargement progressif du relief dans le navigateur, ni les détours autour des bâtiments en 3D, ni les conditions d’une randonnée réelle.
 
+#### Sept étapes avec bivouacs et nuits en refuge
+
+Sur les mêmes tuiles, lancer le [rejeu mixte](../crates/pyren3d-terrain/src/bin/adventure/camp_tests/expedition/forecast/mixed.rs).
+
+```sh
+cargo test --locked -p pyren3d-terrain --bin adventure mixed_week_against_server -- --ignored --nocapture
+```
+
+Depuis La Besurta, le GPS rejoint les Basetas, la Rencluse, les Ibonets, la Rencluse, les Ibonets, les Basetas puis la Basa del Onso. Le marcheur emporte le tarp léger et de quoi cuisiner. La météo reste identique pendant toute l’expédition. Le serveur reçoit les ordres de marche et les actions prévues au départ. Chaque matin, une seconde estimation repart de la sauvegarde et suit la même ligne GPS sans modifier les ordres.
+
+- Aux deux passages à la Rencluse, le marcheur entre, remplit ses contenants à 2,6 l, dort et ressort. Le test vérifie que le sommeil rétablit le bilan hydrique et laisse le sac intact.
+- Aux quatre bivouacs, le serveur valide l’orientation proposée, le montage, la cuisson et le sommeil. Le test compare la qualité de récupération et suit les rations, le gaz, le briquet et la lanterne. Chaque nuit comprend une reconnexion à mi-sommeil.
+- Le sixième soir, le marcheur parcourt 12 m supplémentaires pour monter le tarp. Le plan du départ attribue l’aller et le retour à la dernière étape. La prévision du matin tient compte du seul retour. Le test compare chaque estimation à la durée mesurée sur le trajet correspondant.
+- À la septième arrivée, les contrôles portent sur la marche et les réserves. L’historique doit toujours compter six nuits.
+
+Le serveur enregistre 24 459 m et deux remplissages pour un total de 2 250 ml. Les masses du sac doivent correspondre au gramme près aux arrivées après remplissage éventuel et aux réveils.
+
+| Prévision | Temps prévu | Marche vérifiée | Erreur absolue cumulée | Écarts maximaux à l’arrivée en glycogène, bilan hydrique et fatigue des jambes |
+| --- | ---: | ---: | ---: | --- |
+| Départ | 1 h 45 min 41 s | 1 h 52 min 06 s | 5,72 % | 19 g, 68 ml, 2 points |
+| Chaque matin | 1 h 45 min 37 s | 1 h 52 min 03 s | 5,74 % | 4 g, 70 ml, 2 points |
+
+Le recalcul du matin réduit l’écart de glycogène. La durée reste sous-estimée sur les sept étapes. Les deux descentes de la Rencluse aux Ibonets concentrent les plus fortes erreurs relatives de temps (8,37 % et 8,36 %). Le GPS y cumule 63 m de D+ et le serveur en retient 29 après filtrage. Ce parcours comprend jusqu’à 504 points par étape. Le test ne distingue pas la part des arrondis aux virages de celle des autres écarts de simulation.
+
+Les seuils propres à ce parcours sont de 2 m de distance, 40 m de D+, 10 % de temps par étape et 6 % en cumul absolu. Pour le glycogène, le bilan hydrique et la fatigue des jambes, le plan initial reprend les seuils de la semaine en autonomie (20 g, 150 ml et 8 points) aux arrivées et aux réveils. La prévision du matin conserve les seuils physiologiques des parcours GPS courts (6 g, 75 ml et 4 points). Ces mesures concernent un seul refuge gardé et une météo fixe. Les détours autour des bâtiments dans le navigateur restent hors du périmètre du test natif.
+
 ### Vérifier le suivi du plan
 
 Lancer `cargo test -p pyren3d-terrain --lib expedition` puis `node --test crates/pyren3d-viewer/adventure.test.mjs crates/pyren3d-viewer/adventure-sync.test.mjs`. Le [plan du carnet](../crates/pyren3d-terrain/src/aventure_atlas/expedition.rs) enregistre les identifiants des lieux et le nombre d’arrivées validées.
