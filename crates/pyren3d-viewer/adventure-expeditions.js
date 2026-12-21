@@ -30,7 +30,16 @@ const specialties = {
 };
 // The GPS preview runs the local simulator at the current effort and checks
 // the actual path. A summit may have another open approach besides this one.
-function assessTrip(s, site, command) {
+function displaySite(site) {
+  if (site.kind === "sommet" && /^Sommet sans nom · \d+$/.test(site.name)) {
+    const height = site.alt ? (site.estimated ? "≈ " : "") + num(site.alt) + " m" : "";
+    site = { ...site, name: height ? "Sommet · " + height : "Sommet sans nom", alt: null };
+  }
+  return site;
+}
+
+function assessTrip(s, raw, command) {
+  const site = displaySite(raw);
   let route;
   try {
     route = command?.("preview", { id: site.id, outing: true });
@@ -73,7 +82,13 @@ function assessTrip(s, site, command) {
 
 const kinds = { loop: "Initiation", lac: "Lac", col: "Col", refuge: "Refuge", sommet: "Sommet" };
 const art = kind => `<svg class="av-illustration" aria-hidden="true" viewBox="${kind === "gardien" ? "0 0 120 124" : "0 0 80 68"}"><use href="assets/refuge-quests.svg#${esc(kind === "loop" ? "refuge" : kind)}"/></svg>`;
-const duration = sec => sec < 60 ? Math.ceil(sec) + " s" : Math.ceil(sec / 60) + " min";
+function duration(sec) {
+  if (sec < 60) return Math.ceil(sec) + " s";
+  const minutes = Math.ceil(sec / 60);
+  if (minutes < 60) return minutes + " min";
+  return Math.floor(minutes / 60) + " h" + (minutes % 60 ? " " + String(minutes % 60).padStart(2, "0") : "");
+}
+const tripLabel = (site, route) => route?.forecast?.round ? "Aller-retour" : site.kind === "loop" ? "Boucle" : "Aller";
 const stats = route => route ? `${metres(route.metres)} · D+ ${num(route.up)} m · ≈ ${duration(route.seconds)}` : "Trajet indisponible";
 const minParty = item => Math.max(item.route?.access.minimum || 1, item.site.access?.minimum || 1);
 const held = s => !!(s.status.rest || s.status.busy || s.status.incident);
@@ -81,6 +96,13 @@ const held = s => !!(s.status.rest || s.status.busy || s.status.incident);
 function reward(s, site) {
   const value = site.visited ? 0 : site.trackedPrize ?? Math.max(site.prize, site.kind === "refuge" ? s.journey.rewards.hut : 0);
   return value ? `<span class="av-prize" aria-label="${drops(value)}">${drop}${num(value)}</span>` : "";
+}
+
+function questReward(s, site) {
+  const prize = reward(s, site);
+  const optionalBonus = site.trackedPrize ?? (site.kind === "refuge" ? s.journey.rewards.hut : 0);
+  if (!prize || s.journey.pin === site.id || (!site.goal && optionalBonus <= site.prize)) return prize;
+  return `<span class="av-prize-if">Si activé${prize}</span>`;
 }
 
 function challenges(s) {
@@ -101,12 +123,16 @@ function questRow(s, item, selected) {
   const { site, route, reason } = item;
   const hint = !reason || !route ? "" : route.access.closed || site.access?.closed ? "Voie fermée"
     : minParty(item) > s.status.size ? "Cordée requise" : route.access.firstBlock ? "Passage bloqué" : "À vérifier";
-  const state = [s.journey.pin === site.id && "Objectif", hint].filter(Boolean).join(" · ");
+  const up = Math.floor(s.ascent || 0);
+  const summary = site.id === "dplus1500"
+    ? `<progress aria-label="Dénivelé de la sortie" max="1500" value="${up}"></progress>${num(up)} / 1 500 m D+`
+    : site.goal || (route?.forecast?.round ? "A/R · " : "") + stats(route);
+
   return `<button class="av-quest-row" data-av="quest" data-id="${esc(site.id)}" ${selected ? 'aria-current="true"' : ""}>
     ${art(site.kind || site.id)}
-    <span><b>${esc(site.name)}</b><small>${site.goal || stats(route)}</small>
-      ${state ? `<strong>${state}</strong>` : ""}</span>
-    ${reward(s, site)}<span aria-hidden="true">›</span>
+    <span><b>${esc(site.name)}</b><small>${summary}</small>
+      ${hint ? `<strong>${hint}</strong>` : ""}</span>
+    ${questReward(s, site)}<span aria-hidden="true">›</span>
   </button>`;
 }
 
@@ -126,7 +152,7 @@ function partners() {
 
 function questTitle(s, site, label) {
   return `<div class="av-quest-title">${art(site.kind || site.id)}<div>
-    <h3>${esc(site.name)}</h3><span>${esc(label)}</span></div>${reward(s, site)}</div>`;
+    <h3>${esc(site.name)}</h3><span>${esc(label)}</span></div>${questReward(s, site)}</div>`;
 }
 
 function challengeDetail(s, site) {
@@ -203,16 +229,44 @@ function markers(s, site) {
 
 const localArrival = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Madrid", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
+// The forecast samples equal distances. Keep the map north-up and the profile linear.
+function routeSketch(f) {
+  const points = f?.sketch;
+  if (!points || points.length < 2) return "";
+  const extent = axis => {
+    const values = points.map(p => p[axis]);
+    return [Math.min(...values), Math.max(...values)];
+  };
+  const [west, east] = extent(0);
+  const [south, north] = extent(1);
+  const [low, high] = extent(2);
+  const scale = Math.min(88 / Math.max(1, east - west), 62 / Math.max(1, north - south));
+  const map = points.map(([x, y]) => [54 + (x - (west + east) / 2) * scale, 40 - (y - (north + south) / 2) * scale]);
+  const profile = points.map(([, , z], i) => [5 + 230 * i / (points.length - 1), 64 - (z - low) * 55 / Math.max(10, high - low)]);
+  const line = path => path.map(([x, y]) => x.toFixed(1) + "," + y.toFixed(1)).join(" ");
+  const target = f.round ? Math.floor(points.length / 2) : points.length - 1;
+  const dot = ([x, y], color) => `<circle cx="${x}" cy="${y}" r="4" fill="${color}" stroke="#102434"/>`;
+  return `<div class="av-route-sketch">
+    <figure><svg role="img" aria-label="Tracé, nord en haut" viewBox="0 0 108 80">
+      <polyline points="${line(map.slice(0, target + 1))}"/>
+      ${dot(map[target], "#ff9957")}${dot(map[0], "#89e0cc")}
+    </svg><figcaption>Tracé · N ↑</figcaption></figure>
+    <figure><svg role="img" aria-label="Profil altimétrique" viewBox="0 0 240 80" preserveAspectRatio="none">
+      <polygon fill="#73d4f42b" points="5,74 ${line(profile)} 235,74"/>
+      <polyline points="${line(profile)}"/>
+      ${dot(profile[0], "#89e0cc")}${dot(profile[target], "#ff9957")}
+    </svg><figcaption>Altitude · ${num(low)} à ${num(high)} m</figcaption></figure>
+  </div>`;
+}
+
 function forecast(s, site, f) {
   if (!f) return "";
   const returning = f.round || site.kind === "loop";
-  const trip = f.round ? "Aller-retour" : returning ? "Boucle" : "Aller simple";
   const thermal = [f.cold && "Froid", f.hot && "Chaleur"].filter(Boolean).join(" et ") || "Confort";
   const fatigue = num(100 * Math.max(...Object.values(f.fatigue))) + " %";
   return `<section class="av-forecast">
-    <strong>${trip} · fin estimée le ${localArrival.format(f.arrivalMs)}</strong>
+    <strong>${returning ? "Retour prévu le" : "Arrivée prévue le"} ${localArrival.format(f.arrivalMs)}</strong>
     <div>Fatigue finale ≈ ${fatigue} · ${thermal}</div>
-    ${f.badges.length ? note("Succès possibles · " + f.badges.join(" · ")) : ""}
     ${note("Sans pause, à effort et météo constants." + (f.round ? " Même chemin au retour." : ""))}
     ${f.plan ? `<details><summary>Optimiser mon équipement</summary>
       ${note("Avec tes affaires et le coffre, sans achat. Vérifie le remplissage des flasques.")}
@@ -247,7 +301,7 @@ function routeDetail(s, item, advice, alternative) {
   return `<div class="av-quest-detail" tabindex="-1" data-target="${esc(site.id)}">
     ${questTitle(s, site, label)}
     ${markers(s, site)}
-    ${route ? `<p class="av-path-stats">${loop ? "Boucle" : "Aller"} · ${stats(route)}</p>` : ""}
+    ${route ? `<p class="av-path-stats"><span>${tripLabel(site, route)}</span> <b>${stats(route)}</b></p>${routeSketch(route.forecast)}` : ""}
     ${stop && !advice ? note(stop) : ""}
     ${reason ? `<p class="av-warning">${esc(reason)}</p>` : ""}
     ${group > 1 ? note("Cordée · " + s.status.size + " sur " + group + " minimum") : ""}
@@ -256,6 +310,7 @@ function routeDetail(s, item, advice, alternative) {
     ${!site.visited && site.prize < (site.trackedPrize ?? (site.kind === "refuge" ? s.journey.rewards.hut : 0)) && !active
       ? note(`${drops(site.prize)} à l’arrivée, ${num(site.trackedPrize ?? s.journey.rewards.hut)} au total si tu en fais ton objectif.`) : ""}
     ${site.id === "hospice-loop" ? firstLoopAdvice(s.pack) : ""}
+    ${route?.forecast?.badges.length ? `<div class="av-loot"><b>Succès possibles</b>${route.forecast.badges.map(b => `<span>${esc(b)}</span>`).join("")}</div>` : ""}
     ${forecast(s, site, route?.forecast)}
     ${!s.status.room && s.status.gps === false && !site.visited && !site.goal ? note("La boussole indique le cap vers ton objectif. Équipe un GPS pour lancer le guidage.") : ""}
     ${gate?.passage && !gate.firstBlock && reason !== accessText(gate) ? note(accessText(gate)) : ""}
@@ -337,10 +392,16 @@ export function expeditions(view, s, ui, command) {
     && open.find(item => item.site.id === "sommet:node/1060153622");
   const choice = selected || find(s.journey.pin) || practice || first ||
     open.find(item => item.site.kind !== "loop" && item.site.kind !== "sommet") || easy || all[0];
-  const rows = items => items.map(item => questRow(s, item, choice === item)).join("");
+  const pinned = find(s.journey.pin);
+  const section = (title, items) => items.length
+    ? `<h3>${title}</h3>${items.map(item => questRow(s, item, choice === item)).join("")}` : "";
+  const objective = s.status.objective;
+  const active = pinned ? section("Objectif actif", [pinned])
+    : objective && objective.id === s.journey.pin ? `<h3>Objectif actif</h3><b>${esc(displaySite(objective).name)}</b>${note("Hors des itinéraires de ce refuge.")}` : "";
   const list = !advice && `<div class="av-quest-list" aria-label="Objectifs">
-    <h3>Itinéraires</h3>${rows(trips) || note("Aucun nouvel itinéraire.")}
-    ${goals.length ? "<h3>Défis</h3>" + rows(goals) : ""}
+    ${active ? `<div class="av-pinned">${active}</div>` : ""}
+    ${section("Expéditions", trips.filter(item => item !== pinned))}
+    ${section("Défis", goals.filter(item => item !== pinned))}
     ${actions(button("passages", "Comparer les voies"), button("notices", "Annonces du refuge"))}
   </div>`;
   const detail = !choice ? `<div class="av-quest-detail">${note(advice ? "Aucune suggestion de trajet." : "Tous les objectifs sont terminés.")}</div>`
