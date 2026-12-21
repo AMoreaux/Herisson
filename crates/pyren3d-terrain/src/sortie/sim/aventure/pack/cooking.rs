@@ -5,6 +5,8 @@ use crate::catalogue::game::CampGear;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+const BREAKFAST: &str = "ration-cafe";
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Cooking {
@@ -180,6 +182,23 @@ impl Pack {
 
     pub fn cooking_s(&self) -> u32 {
         self.cooking().map_or(0, |c| c.remaining)
+    }
+
+    /// The morning shortcut uses exactly the kitchen's eligibility and fuel cost.
+    pub fn breakfast_cost_g(&self) -> Option<u32> {
+        if self.count(BREAKFAST) == 0 || self.busy_s() != 0 || self.pitched_shelter().is_none() {
+            return None;
+        }
+        let kitchen = self.kitchen();
+        kitchen.meal(BREAKFAST).ok()?;
+        Some(kitchen.stove?.1)
+    }
+
+    /// Sample the actual simmer, also after loading a partially cooked meal.
+    pub fn coffee_progress(&self) -> Option<f32> {
+        let c = self.cooking().filter(|c| c.meal == BREAKFAST)?;
+        let (seconds, _) = product(BREAKFAST)?.recipe()?;
+        Some(1. - c.remaining as f32 / seconds as f32)
     }
 
     // A party transfer may change stock but cannot start, rewind or cancel a meal.

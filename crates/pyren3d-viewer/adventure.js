@@ -867,7 +867,12 @@ export function adventureDesk() {
     else if (changeSession && adventureRoute && !j.incident && !dialog.open)
       load("map", "");
     lastIncident = j.incident;
-    if (lastReport === "sleep" && !j.rest) load("report", "");
+    if (j.wake) {
+      lastReport = "sleep";
+      if (dialog.open) dialog.close();
+      return;
+    }
+    if (lastReport === "sleep" && !j.rest && !j.incident) load("report", "");
     lastReport = j.rest?.kind;
     if (dialog.open) {
       at("#av-balance").textContent = j.drops;

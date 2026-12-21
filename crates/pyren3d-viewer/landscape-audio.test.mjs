@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { landscapeAmbience, landscapeMix } from "./landscape-audio.js";
+import { landscapeAmbience, landscapeMix, nightCamp } from "./landscape-audio.js";
+
+test("story selection keeps a close fire and night insects without dawn birds", () => {
+  const camp = landscapeMix(nightCamp);
+  assert.ok(camp.fire > .8 && camp.insects > .45);
+  assert.equal(camp.birds + camp.rain, 0);
+});
 
 const valley = { altitude: 1700, forest: false, rock: false, shore: null,
   sun: 5, azimuth: 95, wind: 6, rain: 0, snow: false };

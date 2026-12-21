@@ -2,6 +2,70 @@
 use pyren3d_terrain::trail_mode::daylight::sun_times;
 use std::cell::Cell;
 
+/// A short view of the next dawn, independent of the civil and effort clocks.
+#[derive(Clone, Copy)]
+pub(crate) struct CampWake {
+    start_ms: f64,
+    span_ms: f64,
+    pub heading: f32,
+    pub elevation: f32,
+    pub elapsed: f64,
+}
+
+impl CampWake {
+    const DURATION: f64 = 18.;
+
+    pub fn new(
+        now_ms: f64,
+        lat: f64,
+        lon: f64,
+        relative_height: impl Fn(f64, f64) -> Option<f64>,
+    ) -> Option<Self> {
+        const MINUTE: f64 = 60_000.;
+        let rise = crate::personal_camp::sunrise(now_ms, lat, lon)?;
+        // The astronomical sunrise can still be behind a ridge. Follow the
+        // changing azimuth and sample the local skyline once per awakening.
+        // Cap the search in deep valleys so the scene stays in the morning.
+        for minutes in (0..=120).step_by(4) {
+            let sun = pyren3d_terrain::solar_position(rise + minutes as f64 * MINUTE, lat, lon);
+            let (east, north) = sun.azimuth_deg.to_radians().sin_cos();
+            let mut distance = 25.;
+            let mut horizon = 0_f64;
+            while distance < 15_000. {
+                if let Some(dy) = relative_height(east * distance, north * distance) {
+                    horizon = horizon.max(dy.atan2(distance).to_degrees());
+                }
+                distance *= 1.14;
+            }
+            if sun.elevation_deg > horizon + 1. || minutes == 120 {
+                return Some(Self {
+                    start_ms: rise - 24. * MINUTE,
+                    span_ms: (minutes as f64 + 52.) * MINUTE,
+                    heading: sun.azimuth_deg as f32,
+                    elevation: sun.elevation_deg as f32,
+                    elapsed: 0.,
+                });
+            }
+        }
+        None
+    }
+
+    pub fn advance(&mut self, dt: f64) -> bool {
+        self.elapsed += dt;
+        self.elapsed >= Self::DURATION
+    }
+
+    pub fn progress(self) -> f64 {
+        crate::parenthese::ease(self.elapsed, 0., Self::DURATION)
+    }
+
+    pub fn scene_ms(self) -> f64 {
+        // Linger on the first rays even when the approach to the ridge is long.
+        let t = self.progress();
+        self.start_ms + self.span_ms * t * (2. - t)
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Day {
     utc_day: i64,
@@ -51,6 +115,27 @@ impl AdventureClock {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sunrise_crosses_the_local_ridge_without_changing_civil_time() {
+        let now = 1_783_987_200_000.;
+        let clock = AdventureClock::new(42.67, 0.65);
+        let flat = CampWake::new(now, clock.lat, clock.lon, |_, _| None).unwrap();
+        let mut valley = CampWake::new(now, clock.lat, clock.lon, |x, z| {
+            Some(x.hypot(z) * 12_f64.to_radians().tan())
+        })
+        .unwrap();
+        let sun = |t| pyren3d_terrain::solar_position(t, clock.lat, clock.lon).elevation_deg;
+        assert!(sun(valley.scene_ms()) < 0.);
+        assert!(valley.heading > flat.heading && valley.elevation > 12.);
+        assert!(!valley.advance(9.));
+        let half = valley.scene_ms();
+        assert!(!valley.advance(0.));
+        assert_eq!(half, valley.scene_ms());
+        assert!(valley.advance(9.));
+        assert!(sun(valley.scene_ms()) > 12.);
+        assert_eq!(clock.daylight_s(now), Some(0.));
+    }
 
     #[test]
     fn countdown_tracks_wall_time_across_sunset_and_midnight() {

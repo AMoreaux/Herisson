@@ -99,7 +99,9 @@ Sur téléphone et ordinateur, **Boire** (touche 3) prend jusqu’à 150 ml dans
 
 Dans les six refuges gardés, **Eau gratuite** permet de boire sans flasque, sans toucher à une boisson préparée. Le petit-déjeuner froid coûte 20 gouttes et apporte 45 g de glucides à toute heure. Les horaires du gardien restent applicables aux repas chauds.
 
-En marche, les glucides digérés économisent le glycogène. À l’arrêt dans un refuge, les glucides absorbés encore disponibles reconstituent progressivement la réserve dans la limite de sa capacité. La sieste et le bivouac conservent le rythme habituel. Au refuge, les deux minutes de sommeil représentent deux heures de digestion dans le jeu, sans avancer l’heure du massif. Seuls les aliments et l’eau effectivement consommés participent à cette récupération. La nuit ne remplit ni la flasque ni le sac. La sauvegarde en cours de repos conserve les quantités en attente.
+En marche, les glucides digérés économisent le glycogène. Au repos dans un refuge et pendant une nuit au bivouac, les glucides absorbés encore disponibles reconstituent progressivement la réserve dans la limite de sa capacité.
+
+Dans le jeu, les deux minutes de sommeil représentent 45 minutes de digestion en bivouac et deux heures au refuge. La sieste en bivouac garde le rythme habituel. Seuls les aliments consommés et l’eau bue participent à cette récupération. Une gourde pleine dans le sac ne réduit pas la soif du marcheur. Avaler une barre et plusieurs gorgées d’un coup peut provoquer des troubles digestifs et des pertes d’eau et de glucides. Le carnet conserve les quantités en attente si tu interromps la partie.
 
 ## Quand le personnage a froid
 
@@ -198,7 +200,7 @@ Avant de partir, ouvre **Équipement > Autonomie du sac**. Au refuge gardé, le 
 - **Couchage et éclairage** indique les abris disponibles, le duvet et le matelas retenus par le jeu, ainsi que l’autonomie restante de chaque lanterne. La récupération dépendra aussi de la météo et du terrain.
 - **Au coffre** regroupe les provisions et le matériel de bivouac laissés au refuge. Ils ne comptent pas dans le bilan. Si tu es dans un refuge gardé, ouvre le coffre pour les reprendre.
 
-L’estimation en soirs suppose un plat chaud par soir. La durée totale de l’expédition dépend aussi des besoins en marche, du parcours et des points d’eau.
+Le dîner et le café du lendemain comptent pour deux cuissons. La durée totale de l’expédition dépend aussi des besoins en marche, du parcours et des points d’eau.
 
 ## Installer un abri
 
@@ -259,6 +261,7 @@ Après le montage, toucher **Bivouac** puis **Cuisiner** sur la ration choisie. 
 
 | Ration | Gouttes | Glucides | Minutes de jeu | Temps réel approximatif |
 | --- | ---: | ---: | ---: | ---: |
+| Café et tartines | 35 | 45 g | 1 | 19 s |
 | Soupe de lentilles | 25 | 30 g | 2 | 37 s |
 | Risotto aux champignons | 45 | 65 g | 4 | 1 min 14 s |
 
@@ -279,7 +282,19 @@ Pendant **Dormir · 2 min** sous la tente ou le tarp, un rêve des [Parenthèses
 
 Les commandes s’effacent après quelques secondes. Bouge la souris ou touche l’écran pour les retrouver. **Pause** ou **Espace** suspend le sommeil et le rêve ensemble. **Retour au bivouac** ou **Échap** te ramène sous la toile pendant que le sommeil se poursuit. Dans **Bivouac**, **Rêver** rejoint le récit au moment correspondant au temps restant. Si tu as demandé moins d’animations sur ton appareil, le rêve attend ce geste. Il ne se relance pas automatiquement après un rechargement.
 
-Pendant ce voyage, le marcheur reste au camp. Seule la météo du bivouac compte pour la récupération. Le rêve ne crée ni trace ni sauvegarde et le bilan s’ouvre au réveil.
+Pendant ce voyage, le marcheur reste au camp. Seule la météo du bivouac compte pour la récupération. Le rêve ne crée ni trace ni sauvegarde.
+
+### Le jour se lève au bivouac
+
+Au terme des deux minutes, le marcheur se relève près de son abri. Pendant 18 secondes, la lumière passe de l’aube au matin. Un oiseau lance un premier appel, un autre lui répond. Leurs chants se font plus discrets en altitude, dans la neige, sous la pluie ou par grand vent. **Ambiance de la vallée** règle leur volume.
+
+La scène montre le prochain lever du soleil en accéléré. Le jeu estime le moment où le soleil franchit la crête à partir du relief chargé. Une pente très encaissée, les arbres ou les nuages peuvent encore le masquer. Avec les animations réduites, le cadrage reste fixe.
+
+**Pause** ou **Espace** suspend la scène. **Voir le bilan** ou **Échap** passe directement au bilan, qui s’ouvre aussi en fin de scène. La nuit est déjà comptabilisée. Ce réveil ne consomme ni eau, ni énergie, ni batterie. L’aventure conserve l’heure réelle du massif et la position du bivouac. Une sieste ou une nuit au refuge ne déclenche pas ce lever de soleil.
+
+Avec une ration **Café et tartines**, un réchaud, assez de gaz et un allumage dans le sac, **Préparer le petit déjeuner** apparaît pendant le lever du soleil. Bouge la souris ou touche l’écran pour retrouver la commande. Rien n’est dépensé si tu laisses passer le matin. Tu peux toujours préparer cette ration plus tard dans **Bivouac**.
+
+Si tu lances la cuisson, la caméra se rapproche du réchaud. La vapeur monte à mesure que le café chauffe. Elle se voit davantage par temps froid et dérive avec le vent. Le temps de jeu reprend pendant la cuisson. **Voir le bilan** quitte le gros plan et laisse le café chauffer. Le petit déjeuner suit les mêmes règles que les autres repas, sans bonus de caféine.
 
 Le jeu utilise le duvet dont la température de confort est la plus basse et le matelas dont l’isolation R est la plus élevée parmi les objets du sac. Un article laissé dans le coffre ne compte jamais. On peut dormir sans duvet ou sans matelas, au prix d’une moins bonne récupération.
 
@@ -291,7 +306,7 @@ Le carnet donne une estimation avec les conditions présentes. Pendant les deux 
 
 Au réveil, le bilan reprend le matériel utilisé, la météo observée et le pourcentage de récupération appliqué en fin de sommeil. **Effet du site** compare la récupération à celle du même équipement sur un sol plat et dégagé, avec le même vent de côté. Le pourcentage affiché inclut déjà cet écart. La mention **Vent variable** indique que l’exposition de l’entrée a changé pendant le sommeil.
 
-La récupération réduit la fatigue aiguë des jambes, des bras, du cœur et du mental qui subsiste après le repos ordinaire. Par exemple, avec 40 % de fatigue aiguë des jambes avant ce calcul et 75 % de récupération, il reste 10 % de fatigue aiguë. Une nuit au refuge accorde huit heures de récupération supplémentaire aux jambes. En bivouac, ce bonus dépend de la qualité du sommeil. La fatigue profonde et les dommages restants passent à la prochaine sortie. La digestion continue, les réserves ne se remplissent pas et les vêtements ne sèchent pas automatiquement. Le froid peut persister.
+La récupération réduit la fatigue aiguë des jambes, des bras, du cœur et du mental qui subsiste après le repos ordinaire. Par exemple, avec 40 % de fatigue aiguë des jambes avant ce calcul et 75 % de récupération, il reste 10 % de fatigue aiguë. Une nuit au refuge accorde huit heures de récupération supplémentaire aux jambes. En bivouac, ce bonus dépend de la qualité du sommeil. La fatigue profonde et les dommages restants passent à la prochaine sortie. Les glucides encore en digestion et le déficit hydrique éventuel passent aussi à l’étape suivante. Les vêtements ne sèchent pas automatiquement. Le froid peut persister.
 
 Le sommeil clôture la sortie et applique les progrès sur place. L’abri reste installé jusqu’au repli. Ces règles ne permettent pas de choisir un emplacement ou un couchage réel.
 

@@ -397,3 +397,43 @@
     margin: 0;
   }
 }
+
+#parenthese.ph-library [data-night-sound] {
+  margin-left: auto;
+  margin-right: clamp(4px, 1.3vw, 22px);
+  width: 44px;
+  justify-content: center;
+}
+#parenthese.ph-library [data-night-sound][hidden],
+[data-night-sound][aria-pressed="true"] .ph-off,
+[data-night-sound][aria-pressed="false"] .ph-on { display: none; }
+
+/* Behind the ridges. Three staggered trails, each visible for under a second. */
+.ph-meteors { position: absolute; inset: 0; z-index: -2; }
+@media (prefers-reduced-motion: no-preference) {
+  .ph-meteors i {
+    position: absolute;
+    top: 10%;
+    left: 67%;
+    width: clamp(65px, 10vw, 160px);
+    height: 2px;
+    background: linear-gradient(90deg, transparent, #badbff80 75%, #fff);
+    border-radius: 100%;
+    opacity: 0;
+    --angle: 151deg;
+    animation: ph-shoot 32s linear 1.4s infinite;
+  }
+  .ph-meteors i:nth-child(2) {
+    left: 45%; top: 17%; --angle: 24deg;
+    animation-delay: 12s;
+  }
+  .ph-meteors i:nth-child(3) {
+    left: 76%; top: 20%; --angle: 162deg;
+    animation-delay: 25s;
+  }
+}
+@keyframes ph-shoot {
+  0% { opacity: 0; transform: rotate(var(--angle)) translateX(-45%) scaleX(.1); }
+  .6% { opacity: 1; }
+  2.6%, 100% { opacity: 0; transform: rotate(var(--angle)) translateX(120%) scaleX(1.2); }
+}

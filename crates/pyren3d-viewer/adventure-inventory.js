@@ -224,7 +224,7 @@ export function autonomy(s) {
   const beddingGap = !duvet && !pad ? "un duvet et un matelas" : !duvet ? "un duvet" : !pad ? "un matelas" : "";
   return `<div class="av-kpis">${head("Charge", num(pack.massG / 1000, 3) + " kg")}
       ${head("Eau", litres(food.waterMl))}${head("Repas chauds", num(k.meals))}</div>` +
-    (k.meals ? note("De quoi cuisiner " + (k.meals === 1 ? "un soir" : num(k.meals) + " soirs") + " à raison d’un plat chaud par soir.") : "") +
+    (k.meals ? note("De quoi cuisiner " + (k.meals === 1 ? "un repas" : num(k.meals) + " repas") + ". Le café du matin compte pour un repas.") : "") +
     (shortage.length ? note("Pour préparer toutes les rations, il manque " + shortage.join(" et ") + ".") : "") +
     (missing.length ? note("Pour " + (cooking ? "cuisiner au bivouac" : "monter le camp") + ", ajoute " + new Intl.ListFormat("fr").format(missing) + ".") : "") +
     (shelters.length && beddingGap ? note("Pour mieux récupérer, ajoute " + beddingGap + ".") : "") +
@@ -328,7 +328,8 @@ function campRest(s, camp) {
   const night = sleepWalkS > 0
     ? wait(sleepWalkS, "la prochaine nuit")
     : (s.night ? sleepDetails(s.night, true) : "") +
-      note("Dormir termine l’étape. Le froid peut persister au réveil.");
+      note("Dormir termine l’étape. Le froid peut persister au réveil.") +
+      note("Pour le petit déjeuner au réveil, prévois une ration Café et tartines, un réchaud, du gaz et un allumage.");
   const nap = napWalkS === null ? note("Sieste déjà prise pendant cette étape.")
     : napWalkS > 0 ? wait(napWalkS, "la sieste")
     : napWalkS === 0 ? note("La sieste repose le mental selon le confort du bivouac, sans terminer l’étape.") : "";

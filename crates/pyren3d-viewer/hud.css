@@ -1963,6 +1963,12 @@ body:has(#landscape-seat[open], #camp-dream[open]) > :not(#viewport, #landscape-
 #camp-dream.quiet > div { opacity: 0; }
 #camp-dream.quiet section { pointer-events: none; }
 #camp-dream-title { font: italic 24px/1.3 Georgia, serif; }
+#camp-dream button[data-coffee] { background: #ffce91; color: #281906; padding: 6px 12px; }
+#camp-dream button[data-coffee]:is(:hover, :focus-visible) { background: #ffe4c1; }
+#camp-dream button[data-coffee] small { display: block; font-size: 11px; }
+@media (max-width: 550px) {
+  #camp-dream button[data-coffee] { order: -1; flex-basis: 100%; }
+}
 #camp-dream button:hover, #camp-dream button:focus-visible { background: #ffffff24; }
 #seat-warning {
   position: absolute;

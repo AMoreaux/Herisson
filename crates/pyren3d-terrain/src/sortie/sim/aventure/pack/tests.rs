@@ -155,6 +155,7 @@ fn all_verified_references_and_six_restricted_shops() {
         assert_eq!(essentials[BAG], 0);
         assert_eq!(essentials["frontale-compacte"], 0);
         assert_eq!(essentials["jumelles-12"], 0);
+        assert_eq!(essentials["ration-cafe"], 35);
         assert_eq!(
             &essentials,
             common.get_or_insert_with(|| essentials.clone())
@@ -658,7 +659,7 @@ fn camp_stock_is_private_and_charged_only_when_carried() {
         .iter()
         .filter(|row| row["kind"] == "camp")
         .collect();
-    assert_eq!(camp.len(), 18);
+    assert_eq!(camp.len(), 19);
     for row in camp {
         assert_eq!(row["slots"], json!(["bag", "reserve"]));
         assert_eq!(row["defaultSlot"], "reserve");
@@ -984,26 +985,83 @@ fn camp_sleep_requires_the_selected_finished_shelter_and_ignores_reserve() {
 }
 
 #[test]
-fn camp_sleep_keeps_normal_digestion_without_the_hut_bonus() {
-    let mut p = night_player("tente-trek", &["duvet-ete", "matelas-isolant"]);
-    let mut j = crate::aventure::Journey::default();
-    let mut drops = 30;
-    Pack::default()
-        .apply(
-            &mut p.run,
-            &mut drops,
-            Some("refuge:way/220270171"),
-            true,
-            &json!({"op":"buy","id":"repas-chaud"}),
-        )
-        .unwrap();
-    p.run.rt.state.glycogen_g = 180.;
-    assert_eq!(p.run.rt.fuel.pending_g(), 60.);
-    j.begin_camp_sleep(&p.pack, "tente-trek").unwrap();
-    assert!(j.rest_frame(&mut p.run, 120.));
-    let pending = p.run.rt.fuel.pending_g();
-    assert!(pending > 0. && pending < 60.);
-    assert!(p.run.rt.state.glycogen_g <= 180.);
+fn camp_sleep_only_recovers_what_the_hiker_consumed_even_after_a_reload() {
+    use crate::aventure::Journey;
+    let night = |fed: bool, reload: bool| {
+        let mut p = night_player(
+            "tarp-leger",
+            &[
+                FLASK,
+                "rechaud-compact",
+                "gaz-100",
+                "briquet",
+                "ration-risotto",
+            ],
+        );
+        p.pack.fill_at_source(&mut p.run, false).unwrap();
+        p.wait();
+        if fed {
+            p.at(None, json!({"op":"cook","id":"ration-risotto"}))
+                .unwrap();
+            p.wait();
+            for _ in 0..2 {
+                p.at(None, json!({"op":"drink"})).unwrap();
+            }
+        }
+        p.run.rt.state.glycogen_g = 180.;
+        p.run.rt.hydration.as_mut().unwrap().lost_l = 1.;
+        let mass = p.pack.mass_g();
+        let mut j = Journey::default();
+        j.begin_camp_sleep(&p.pack, "tarp-leger").unwrap();
+        if reload {
+            assert!(!j.rest_frame(&mut p.run, 60.));
+            assert!((180. ..210.).contains(&p.run.rt.state.glycogen_g));
+            let h = p.run.rt.hydration.as_ref().unwrap();
+            assert!(h.absorbed_l > 0. && h.absorbed_l <= h.drunk_l + 1e-8);
+            j = serde_json::from_str(&serde_json::to_string(&j).unwrap()).unwrap();
+            p.resume();
+            assert!(j.valid(&p.run) && j.rest_matches(&p.pack));
+            for _ in 0..3 {
+                assert!(!j.rest_frame(&mut p.run, 15.));
+            }
+            assert!(j.rest_frame(&mut p.run, 15.));
+        } else {
+            assert!(j.rest_frame(&mut p.run, 120.));
+        }
+        assert!(!j.rest_frame(&mut p.run, 120.));
+        assert_eq!(p.pack.mass_g(), mass);
+        assert_eq!(j.history().as_array().unwrap().len(), 1);
+        let rt = &p.run.rt;
+        let h = rt.hydration.as_ref().unwrap();
+        assert!((h.balance_l() - rt.nutrition.balance_l).abs() < 1e-8);
+        assert!((h.water_left_l() + h.drunk_l - 0.5).abs() < 1e-8);
+        if fed {
+            assert!((h.absorbed_l - 0.3).abs() < 1e-8);
+            assert!(h.balance_l() < -0.69);
+            let stored = rt.state.glycogen_g - 180.;
+            assert!(stored > 20. && stored <= 45. + 1e-8);
+            assert!((rt.fuel.absorbed_g + rt.fuel.pending_g() - 65.).abs() < 1e-6);
+            assert!(
+                stored + rt.state.dietary.available_g + rt.state.dietary.oxidized_g
+                    <= rt.fuel.absorbed_g + 1e-6
+            );
+        } else {
+            assert!(rt.state.glycogen_g <= 180.);
+            assert_eq!(h.absorbed_l, 0.);
+            assert!(h.balance_l() <= -1.);
+        }
+        [
+            rt.state.glycogen_g,
+            rt.fuel.pending_g(),
+            rt.state.dietary.available_g,
+            h.balance_l(),
+            rt.nutrition.gut_load,
+        ]
+    };
+    night(false, false);
+    for (a, b) in night(true, false).into_iter().zip(night(true, true)) {
+        assert!((a - b).abs() < 1e-7, "{a} vs {b}");
+    }
 }
 
 #[test]
@@ -1222,6 +1280,47 @@ fn cooking_needs_a_finished_shelter_and_the_carried_supplies() {
         assert!(p.at(None, cook.clone()).is_err());
         assert_eq!(before, serde_json::to_value(&p.pack).unwrap());
         assert_eq!(p.run.rt.fuel.pending_g(), 0.);
+    }
+}
+
+#[test]
+fn breakfast_uses_the_camp_kitchen_and_serves_once_after_resume() {
+    let mut p = night_player(
+        "tente-trek",
+        &["rechaud-compact", "gaz-100", "allumettes", "ration-cafe"],
+    );
+    assert_eq!(p.pack.breakfast_cost_g(), Some(8));
+    assert_eq!(p.pack.coffee_progress(), None);
+    let meal = json!({"op":"cook","id":"ration-cafe"});
+    let mass = p.pack.mass_g();
+    p.at(None, meal.clone()).unwrap();
+    assert_eq!(p.pack.coffee_progress(), Some(0.));
+    assert_eq!(p.pack.breakfast_cost_g(), None);
+    assert!(p.at(None, meal.clone()).is_err());
+    for _ in 0..30 {
+        p.second();
+    }
+    p.resume();
+    assert_eq!(p.pack.coffee_progress(), Some(0.5));
+    assert_eq!(p.pack.mass_g(), mass);
+    for _ in 0..30 {
+        p.second();
+    }
+    assert_eq!(p.pack.mass_g(), mass - 308);
+    assert_eq!(p.pack.coffee_progress(), None);
+    assert_eq!(p.pack.breakfast_cost_g(), None);
+    assert_eq!(p.run.rt.fuel.pending_g(), 45.);
+    assert!(p.at(None, meal).is_err());
+    let info = p.pack.view(&p.run, None, false);
+    assert_eq!(info["kitchen"]["gasG"], 92);
+    assert_eq!(info["kitchen"]["ignitions"], 19);
+    for missing in ["rechaud-trek", "gaz-100", "allumettes", "ration-cafe"] {
+        let kit = ["rechaud-trek", "gaz-100", "allumettes", "ration-cafe"];
+        let kit: Vec<_> = kit.into_iter().filter(|id| *id != missing).collect();
+        assert_eq!(
+            night_player("tarp-leger", &kit).pack.breakfast_cost_g(),
+            None
+        );
     }
 }
 

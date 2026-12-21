@@ -4,9 +4,9 @@ import { dreamOverlay } from "./dream.js";
 import { stories } from "./parentheses.js";
 import { clock } from "./adventure-ui.js";
 
-// Only the rest clock advances the shot. Dismissing the dialog returns
-// the camera to the shelter without issuing a rest or navigation order.
-export function mountCampDream(back, pause) {
+// One modal across the cut from the dream to the real campsite. Leaving
+// the dream keeps sleep running. Leaving the sunrise reveals the report.
+export function mountCampDream(back, pause, cook) {
   const dialog = document.createElement("dialog");
   dialog.id = "camp-dream";
   dialog.setAttribute("aria-labelledby", "camp-dream-title");
@@ -15,20 +15,30 @@ export function mountCampDream(back, pause) {
     <section aria-label="Rêve au bivouac">
       <time aria-label="Avant le réveil"></time>
       <button autofocus aria-keyshortcuts="Space">Pause</button>
+      <button data-coffee hidden>Préparer le petit déjeuner<small></small></button>
       <button aria-keyshortcuts="Escape">Retour au bivouac</button>
     </section>
   </div>`;
   document.body.append(dialog);
-  const [toggle, leave] = dialog.querySelectorAll("button");
+  const [toggle, coffee, leave] = dialog.querySelectorAll("button");
   const time = dialog.querySelector("time");
-  let overlay, hide, paused;
+  let overlay, hide, paused, phase;
   function reveal() {
     clearTimeout(hide);
     dialog.classList.remove("quiet");
-    if (!paused) hide = setTimeout(() => dialog.classList.add("quiet"), 3800);
+    if (!paused) hide = setTimeout(() => dialog.classList.add("quiet"), coffee.hidden ? 3800 : 8000);
   }
   for (const type of ["pointermove", "pointerdown", "focusin"]) dialog.addEventListener(type, reveal);
   toggle.onclick = pause;
+  coffee.onclick = () => {
+    try {
+      cook();
+      toggle.focus({ preventScroll: true });
+    } catch (error) {
+      dialog.querySelector("p").textContent = error.message;
+      reveal();
+    }
+  };
   leave.onclick = back;
   dialog.oncancel = e => { e.preventDefault(); back(); };
   return {
@@ -36,7 +46,7 @@ export function mountCampDream(back, pause) {
       if (!dialog.open) return false;
       reveal();
       e.stopImmediatePropagation();
-      if (e.code === "Space" && e.target !== leave) {
+      if (e.code === "Space" && e.target !== leave && e.target !== coffee) {
         e.preventDefault();
         if (!e.repeat) pause();
       }
@@ -44,26 +54,43 @@ export function mountCampDream(back, pause) {
     },
     update(journal) {
       const dream = journal?.dream;
-      if (!dream) {
-        if (overlay) {
-          clearTimeout(hide);
-          overlay.stop();
-          overlay = null;
-          dialog.querySelector("canvas").remove();
-          dialog.close();
-        }
-        return;
-      }
-      if (!overlay) {
-        dialog.querySelector("p").textContent = stories.find(s => s.id === dream.id).title;
-        overlay = dreamOverlay(dialog, dream.id);
+      const wake = journal?.wake;
+      const next = wake?.coffee ? "coffee" : wake ? "wake" : dream?.id;
+      coffee.hidden = wake?.breakfastG == null;
+      if (!coffee.hidden) coffee.querySelector("small").textContent =
+        `1 ration Café et tartines · ${wake.breakfastG} g de gaz · 1 allumage`;
+      if (next !== phase) {
+        phase = next;
+        clearTimeout(hide);
+        overlay?.stop();
+        overlay = null;
+        dialog.querySelector("canvas")?.remove();
+        if (!phase) return dialog.close();
+        dialog.querySelector("p").textContent = wake?.coffee ? "Le café chauffe" :
+          wake ? "Le jour se lève" : stories.find(s => s.id === phase).title;
+        dialog.querySelector("section").setAttribute("aria-label", wake ? "Réveil au bivouac" : "Rêve au bivouac");
+        leave.textContent = wake ? "Voir le bilan" : "Retour au bivouac";
+        time.hidden = !!wake && !wake.coffee;
+        time.setAttribute("aria-label", wake ? "Avant le petit déjeuner" : "Avant le réveil");
+        if (!wake) overlay = dreamOverlay(dialog, phase);
         paused = null;
-        dialog.showModal();
+        if (!dialog.open) dialog.showModal();
       }
-      if (paused !== dream.paused) {
-        paused = dream.paused;
+      if (!phase) return;
+      if (paused !== (wake ?? dream).paused) {
+        paused = (wake ?? dream).paused;
         toggle.textContent = paused ? "Reprendre" : "Pause";
         reveal();
+      }
+      if (wake?.coffee) {
+        const remaining = (journal.camp?.cooking?.remaining ?? 0) / 3.25;
+        time.textContent = clock(Math.ceil(remaining));
+        dialog.style.setProperty("--night", Math.max(0, 1 - remaining));
+        return;
+      }
+      if (wake) {
+        dialog.style.setProperty("--night", Math.max(0, 1 - wake.progress * 20, 1 - (1 - wake.progress) * 32));
+        return;
       }
       const remaining = journal.rest.remaining;
       time.textContent = clock(Math.ceil(remaining));
@@ -164,7 +191,7 @@ export function panoramaReady(s) {
   const j = s?.journal;
   return !!(s?.adventure && j && ["chase", "orbit", "drone", "eyes"].includes(s.camera)
     && !s.paused && !s.seated && !s.swimming && !s.fork && s.velocity === 0 && s.walkRemaining == null
-    && !s.quick?.busy && !j.campPreview && !j.busy && !j.rest && !j.room && !j.sight && !j.waiting
+    && !s.quick?.busy && !j.campPreview && !j.busy && !j.rest && !j.wake && !j.room && !j.sight && !j.waiting
     && !j.distress && !j.incident && !j.effect && !j.camp?.cooking && !(j.camp?.remaining > 0)
     && !j.cold?.blanket && !j.cold?.alert && !j.cold?.danger
     && (j.lampPct == null || j.lampPct > 20));

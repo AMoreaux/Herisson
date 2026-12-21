@@ -72,6 +72,8 @@ impl Adventure {
                 || self.journey.destination().is_some() || self.pack.tracks_enabled() || self.pack.charts().next().is_some(),
             "position":p,"partners":self.people.partners(),
             "dream":self.dream.as_ref().map(|d|json!({"id":d.story.id(),"time":d.seconds(),"paused":d.paused})),
+            "wake":self.wake.map(|w|json!({"progress":w.progress(),"paused":self.playback.paused(),
+                "breakfastG":self.pack.breakfast_cost_g(),"coffee":self.pack.coffee_progress().is_some()})),
             "objective":objective.map(|s|self.site_view(s,p)),
             "cold":self.journey.cold_status(&self.physio.run, here.is_some()),"drops":self.journey.drops,"rest":self.journey.rest_info(),
             "rescueCause":self.journey.recovery_cause(),"distress":self.journey.distress(&self.physio.run),
@@ -354,7 +356,9 @@ impl App {
                 return Err("Aucun bivouac en cours.");
             }
             let site = a.pack.camp_view().and_then(|v| v.site);
-            self.trail.adventure.as_mut().ok_or(CLOSED)?.dream = None;
+            let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
+            a.dream = None;
+            a.wake = None;
             self.frame_camp(site);
             return Ok(json!({"ok":true}));
         }

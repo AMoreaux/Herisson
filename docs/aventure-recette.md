@@ -122,7 +122,7 @@ python3 -B scripts/validation/score.py
 | --- | --- |
 | A, B | À 30, 60 et 120 images/s, quatre minutes réelles actives donnent 780 secondes d’effort simulé et 24 minutes sur l’horloge du massif. Une reprise conserve la charge thermique, le pas incomplet, la digestion et la trace. Les anciens formats de partie sont couverts. |
 | C | Une écriture locale refusée pendant l’achat laisse le solde et l’inventaire intacts. Un refus pendant le changement de GPS garde la cible antérieure. Les tests de synchronisation couvrent la réponse perdue, l’appareil en retard, la séparation des comptes et le remplacement du personnage. |
-| D | Les tests de sac contrôlent poids, volume, mains, poches, réserve, changement de couche, autonomie et compatibilité des piles. Le catalogue contient 93 équipements durables et 35 consommables. Vérifier le refus d’un abri en réserve, la reprise en cours de montage, l’immobilité du joueur et le départ après repli. Comparer le sommeil avec et sans couchage, reprendre une nuit sous une météo différente puis contrôler le bilan et la présence de l’abri au réveil. |
+| D | Les tests de sac contrôlent poids, volume, mains, poches, réserve, changement de couche, autonomie et compatibilité des piles. Le catalogue contient 93 équipements durables et 36 consommables, dont la ration Café et tartines. Les 129 articles comprennent 69 références vérifiées et 60 objets du jeu, dont 19 articles de bivouac réservés à l’Aventure. Vérifier le refus d’un abri en réserve, la reprise en cours de montage, l’immobilité du joueur et le départ après repli. Comparer le sommeil avec et sans couchage, reprendre une nuit sous une météo différente puis contrôler le bilan et la présence de l’abri au réveil. |
 | D, feu de camp | Sur ordinateur et téléphone, vérifier que le feu apparaît à la fin du montage par temps calme, jamais pendant l’aperçu. S’asseoir, tourner la tête et écouter le crépitement. Éteindre et rallumer depuis le carnet avec une lanterne allumée. Tester la pluie, le vent, le retour au sec, le sommeil, la reprise et le repli. La lanterne et les provisions restent indépendantes. |
 | D, éclairage | Installer un abri de nuit. Comparer les deux lanternes, les permuter, sortir et reprendre. Vérifier la lumière au sol, la charge pendant le sommeil et la cuisson, l’extinction au repli et à décharge complète. Essayer de recharger hors refuge puis en refuge gardé. La frontale et ses piles restent indépendantes. |
 | D, cuisine | Comparer les coûts Trek et Compact. Laisser un ingrédient en réserve et vérifier le refus. Reprendre à mi-cuisson, contrôler le décompte, le réchaud en 3D, le blocage du sommeil et du repli, puis la consommation unique et la digestion. Vérifier les stocks partiels après un passage en réserve. |
@@ -139,6 +139,10 @@ Pour la non-régression de Course, comparer le rapport de `score.py` à celui de
 
 ### Vérifier le réveil au bivouac
 
+Terminer une nuit sous le tarp puis sous la tente, avec et sans rêve. Vérifier que le marcheur se relève au camp et que la lumière progresse derrière le relief. Écouter les premiers appels en stéréo et vérifier le silence en pause ou avec **Ambiance de la vallée** à zéro. Laisser passer les 18 secondes puis, lors d’un autre essai, utiliser **Voir le bilan** ou **Échap**. Contrôler que le bilan s’ouvre une seule fois à la position du bivouac, sans temps d’effort ni consommation supplémentaires. Comparer l’heure du massif avant et après. Vérifier aussi le cadrage fixe avec les animations réduites et l’absence de cette scène au refuge et après une sieste.
+
+Vérifier que **Préparer le petit déjeuner** exige la ration Café et tartines, un réchaud, du gaz et un allumage dans le sac. Passer au bilan sans cuisiner et vérifier les stocks. Lors d’un autre réveil, lancer le café. Sur ordinateur et téléphone, contrôler le cadrage, le sens de la vapeur, la pause et la reprise. Passer au bilan pendant la cuisson, puis vérifier que le repas se termine une seule fois. Avec le Trek, compter une ration, un allumage et 12 g de gaz. Avec le Compact, compter 8 g de gaz.
+
 Sur ordinateur et téléphone, lancer **Dormir · 2 min** sous la tente puis sous le tarp. Vérifier le titre du rêve selon l’étape, la disparition des commandes et le son. Mettre en pause, masquer l’onglet et contrôler que le décompte et le récit restent synchronisés. Choisir **Retour au bivouac**, constater que le sommeil continue puis reprendre avec **Rêver**. Vérifier le bilan au même endroit, avec le vent et la température du camp. Refaire le test avec les animations réduites et après rechargement, où seul **Rêver** lance le récit. Exclure les siestes et les nuits au refuge.
 
 Après une nuit, rouvrir le carnet à la même position. Vérifier le passage à l’étape suivante, le refus d’une deuxième nuit et le maintien du repli. Recharger la partie et remonter l’abri au même endroit. La marche restante doit être inchangée. Après 5 minutes de marche simulée, lancer une sieste, suspendre puis reprendre. Au réveil, la sortie et la distance sont conservées. Aucune deuxième sieste ne doit être proposée. Après 30 minutes de marche cumulées dans la sortie, le sommeil complet redevient disponible.
@@ -153,14 +157,16 @@ Le test enchaîne cinq boucles synthétiques de 4,8 km horizontaux et 360 m de m
 
 | Nuits | Abri, duvet et matelas | Récupération par nuit | Fatigue des jambes après la 5e nuit |
 | --- | --- | ---: | ---: |
-| Douces | Tarp léger, Été, mousse | 93 % | 2,94 % |
-| Douces | Tarp léger, Été, isolant | 95 % | 2,12 % |
-| Froides et humides | Tarp léger, Été, mousse | 48 % | 25,65 % |
-| Froides et humides | Tarp léger, Été, isolant | 60 % | 19,07 % |
-| Froides et humides | Tarp léger, Montagne, isolant | 85 % | 6,44 % |
-| Froides et humides | Tente Trek, Montagne, isolant | 93 % | 2,98 % |
+| Douces | Tarp léger, Été, mousse | 93 % | 2,89 % |
+| Douces | Tarp léger, Été, isolant | 95 % | 2,08 % |
+| Froides et humides | Tarp léger, Été, mousse | 48 % | 25,58 % |
+| Froides et humides | Tarp léger, Été, isolant | 60 % | 19,01 % |
+| Froides et humides | Tarp léger, Montagne, isolant | 85 % | 6,31 % |
+| Froides et humides | Tente Trek, Montagne, isolant | 93 % | 2,92 % |
 
-À 16 °C, sans pluie et avec 3 km/h de vent, le matelas mousse donnait auparavant 89 % de récupération et 4,64 % de fatigue au cinquième réveil. À 1 °C avec 35 km/h de vent et 4 mm/h de pluie, les résultats restent inchangés. Une variante place une tempête la troisième nuit pour vérifier que l’étape suivante ralentit et que la fatigue se résorbe ensuite. Ces chiffres servent de repères de jeu sur ce parcours.
+Avec une barre et trois gorgées par étape, le marcheur sous le tarp léger avec duvet Été et matelas mousse termine les cinq nuits douces avec 199 g de glycogène et un déficit hydrique de 1,57 L. Le test vérifie que les deux bilans se dégradent malgré les nuits de repos.
+
+Les nuits douces se déroulent à 16 °C, sans pluie et avec 3 km/h de vent. Les nuits froides se déroulent à 1 °C avec 35 km/h de vent et 4 mm/h de pluie. Une variante place une tempête la troisième nuit pour vérifier que l’étape suivante ralentit et que la fatigue se résorbe ensuite. Ces chiffres servent de repères de jeu sur ce parcours.
 
 Après génération des tuiles de la Maladeta, la CI vérifie aussi le rejeu du montage, du sommeil et du démontage avec le sac du joueur sur le relief réel.
 
@@ -173,7 +179,7 @@ cargo test --locked -p pyren3d-terrain --bin adventure camp_tests:: -- --ignored
 La commande précédente inclut aussi [l’expédition de sept jours](../crates/pyren3d-terrain/src/bin/adventure/camp_tests/expedition.rs). Pour afficher le détail de chaque étape sur les tuiles de la Maladeta, lancer la commande suivante.
 
 ```sh
-cargo test --locked -p pyren3d-terrain --bin adventure camp_tests::expedition -- --ignored --nocapture
+cargo test --locked -p pyren3d-terrain --bin adventure camp_tests::expedition::seven_days -- --ignored --nocapture
 ```
 
 Du 12 au 18 juillet 2026 dans le jeu, le marcheur part de La Besurta à 55 % d’effort. Deux configurations suivent les mêmes étapes, environ 29,9 km et 2 930 m de dénivelé positif au total. Le serveur valide chaque déplacement et chaque emplacement. Le test reprend la sauvegarde après dix minutes de déconnexion à mi-cuisson puis à mi-sommeil, chaque soir. Il vérifie les stocks, la position au réveil et l’ajout d’une seule étape au journal par nuit.
@@ -182,16 +188,40 @@ Le test compare aussi l’estimation d’**Autonomie du sac** aux stocks à chaq
 
 Le joueur dispose déjà du budget pour préparer son sac de 35 L. Il emporte 14 barres, sept risottos, un réchaud, 100 g de gaz, un briquet et une lanterne de poche chargée. Il consomme deux barres et un risotto par jour. Après la septième nuit, il reste 44 g de gaz et 6 h 46 min 30 s d’éclairage. Le test vérifie que le huitième repas est impossible, puis que l’achat et la recharge sont disponibles une fois entré à La Rencluse.
 
-L’autonomie suppose un accès à l’eau. Aux 2,6 L du départ s’ajoutent 6,6 L au robinet le premier jour et aux sources avec filtration du troisième au sixième jour. Le marcheur boit 8,4 L et termine avec 0,8 L dans le sac. Le modèle indique encore un déficit hydrique de 1,11 L avec le tarp et de 1,25 L avec la tente.
+L’autonomie suppose un accès à l’eau. Aux 2,6 L du départ s’ajoutent 6,6 L au robinet le premier jour et aux sources avec filtration du troisième au sixième jour. Le marcheur boit 8,4 L et termine avec 0,8 L dans le sac. Pour chaque sac, le test compare deux prises de quatre gorgées à quatre prises de deux gorgées par étape, en conservant les mêmes quantités de part et d’autre des remplissages. Les deux barres sont prises aux mêmes endroits.
 
 La météo est fixée pour comparer les équipements. À 1 800 m, la troisième nuit passe de 14 °C et 3 km/h de vent au sec à 3 °C, 30 km/h de vent et 3 mm/h de pluie. Le moteur tient compte de l’altitude du camp.
 
-| Abri, duvet et matelas | Masse de départ | Récupération à la 3e nuit | Fatigue des jambes au 3e réveil | Glycogène au 7e réveil |
-| --- | ---: | ---: | ---: | ---: |
-| Tarp léger, Été, mousse | 9,74 kg | 54 % | 20,42 % | 109 g |
-| Tente Altitude, Montagne, isolant | 11,42 kg | 87 % | 5,81 % | 91 g |
+| Sac | Prises par étape | Récupération à la 3e nuit | Fatigue des jambes au 3e réveil | Bilan hydrique au 7e réveil | Glycogène au 7e réveil |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Tarp léger, Été, mousse · 9,74 kg | 2 × 4 | 54 % | 20,29 % | +0,11 L | 463 g |
+| Tarp léger, Été, mousse · 9,74 kg | 4 × 2 | 54 % | 19,93 % | +0,12 L | 530 g |
+| Tente Altitude, Montagne, isolant · 11,42 kg | 2 × 4 | 87 % | 5,76 % | +0,06 L | 446 g |
+| Tente Altitude, Montagne, isolant · 11,42 kg | 4 × 2 | 87 % | 5,58 % | +0,10 L | 520 g |
+
+Auparavant, la nuit au bivouac comptait 6 min 30 s de digestion et ne permettait pas de stocker les glucides absorbés. Avec deux prises de quatre gorgées, le marcheur terminait avec 109 g de glycogène et un déficit de 1,11 L sous le tarp, contre 91 g et 1,25 L sous la tente.
+
+Avec 45 minutes de digestion, le cumul des pertes digestives sur la semaine atteint environ 0,55 L et 40 g de glucides avec les prises groupées. Les prises fractionnées évitent ces pertes sur ce parcours. Un déficit hydrique subsiste au troisième réveil après la longue montée. Le test vérifie chaque matin que les quantités consommées correspondent à la somme des quantités absorbées, en attente et rejetées.
 
 Ces mesures servent à comparer les deux sacs dans la simulation. Le parcours comporte des passages hors sentier. Il ne valide ni un itinéraire de randonnée réel ni un plan de nutrition.
+
+### Rejouer les expéditions en conditions difficiles
+
+Les [deux scénarios](../crates/pyren3d-terrain/src/bin/adventure/camp_tests/expedition/hardship.rs) utilisent les tuiles de la Maladeta et la sauvegarde privée du moteur. La CI les exécute avec les autres tests de bivouac. Pour les isoler en local, lancer la commande suivante.
+
+```sh
+cargo test --locked -p pyren3d-terrain --bin adventure camp_tests::expedition::hardship -- --ignored --nocapture
+```
+
+**Quatorze jours avec ravitaillement.** Après la première semaine, le marcheur reprend les étapes 2 à 7 puis l’étape 2, sans réinitialiser son sac ni sa fatigue. La météo des nuits 3 à 6 est fixée à −2 °C, 35 km/h de vent et 4 mm/h de précipitations à 1 800 m. La récupération doit être inférieure à celle des nuits 9 à 12 sur chacun des quatre mêmes emplacements par temps doux et sec.
+
+Le marcheur emporte 14 risottos et 28 barres. Le réchaud consomme 8 g par repas. Le treizième soir, les 4 g restants ne permettent plus de cuisiner. Vérifier le refus de cuisson, le refus d’achat hors refuge, le retour à pied à La Rencluse et l’achat d’une cartouche de 100 g. Le marcheur revient au camp et termine les deux dernières étapes avec ses propres rations. Au dernier réveil, il reste 88 g de gaz et 1,4 L d’eau après 15,6 L de remplissages et 16,8 L bus.
+
+**Deux nuits sans duvet ni matelas.** Le second test compare deux passages sous la même tente Altitude. Avec le duvet Montagne et le matelas isolant, la récupération mesurée atteint 90 % puis 93 %. Sans les deux, elle tombe à 19 % puis 27 % et les jambes restent plus fatiguées au deuxième réveil. Le test vérifie le sens de ces écarts pour permettre de futurs réglages.
+
+En évitant le robinet de la première étape, il reste 300 ml dans la flasque après deux nuits. La dernière gorgée de la poche de 2 L ne fournit que 50 ml. Le troisième matin, après les deux dernières gorgées, le serveur refuse de boire à vide et de remplir loin d’une source. Le marcheur rejoint la source du nord. La filtration doit compter une seule fois après reconnexion et la gorgée suivante laisse 2 450 ml.
+
+Ces situations vérifient les règles du jeu avec une météo imposée. Les quantités et les étapes simulées ne sont pas des recommandations pour la montagne.
 
 ## Dix joueurs et trois cordées
 

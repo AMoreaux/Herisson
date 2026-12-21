@@ -42,11 +42,19 @@ export function storyMenu() {
     `<i style="--delay:${-i*.41}s;--x:${Math.round(Math.cos(i*3.6)*11)}px"></i>`).join("");
   menu.innerHTML = `
     <div class="ph-night" aria-hidden="true">
+      <div class="ph-meteors"><i></i><i></i><i></i></div>
       <div class="ph-crest"></div><div class="ph-wood"></div>
       <div class="ph-camp"><b></b><img src="/assets/parentheses/sleeper.svg" alt="">${sparks}</div>
     </div>
     <div class="ph-library-tools">
       <button data-home>←&nbsp; Accueil</button>
+      <button data-night-sound hidden aria-label="Ambiance du bivouac" aria-pressed="false">
+        <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 9h4l5-4v14l-5-4H3z"/>
+          <path class="ph-on" d="M15.5 9q3 3 0 6M18 5.5q6 6.5 0 13"/>
+          <path class="ph-off" d="m16 10 5 5m0-5-5 5"/>
+        </svg>
+      </button>
       <button data-random><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h2c5 0 8 14 13 14h3m-3-3 3 3-3 3M3 19h2q2 0 5-4m4-6q2-4 4-4h3m-3-3 3 3-3 3"/></svg> Me surprendre</button>
     </div>
     <h1>Parenthèses</h1>
@@ -75,7 +83,11 @@ export function storyMenu() {
   menu.onkeydown = e => e.stopPropagation();
   document.body.append(menu);
   menu.showModal();
-  return () => { menu.close(); menu.remove(); };
+  const life = new AbortController();
+  window.dispatchEvent(new CustomEvent("pyren3d-night-menu", {
+    detail: { button: menu.querySelector("[data-night-sound]"), signal: life.signal },
+  }));
+  return () => { life.abort(); menu.close(); menu.remove(); };
 }
 
 export function parenthese(story) {

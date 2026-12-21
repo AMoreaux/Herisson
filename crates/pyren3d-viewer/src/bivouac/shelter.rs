@@ -44,6 +44,7 @@ pub struct Shelter {
     pub(super) axes: Mat3,
     pub(super) kit: CampView,
     pub hearth: Option<Vec3>,
+    pub(super) stove: Vec3,
     pub sleeping: bool,
     /// None for a real camp, otherwise the survey verdict.
     pub preview: Option<bool>,
@@ -99,6 +100,10 @@ impl Shelter {
             let x = ((fr - fl) + (br - bl)).normalize();
             let y = ((fl - bl) + (fr - br)).cross(x).normalize();
             let axes = Mat3::from_cols(x, y, x.cross(y));
+            let mut stove = base + axes * v(0.68, 0., size.z + 0.65);
+            if kit.cooking {
+                stove = point(Vec2::new(stove.x, stove.z)).unwrap_or(stove);
+            }
             let hearth = if kit.progress >= 1. {
                 Self::hearth_at(center, ahead, side, point)
             } else {
@@ -106,6 +111,7 @@ impl Shelter {
             };
             return Some(Self {
                 hearth,
+                stove,
                 base,
                 clearance: CampClearance {
                     roof: base.y + h + 0.20,
@@ -127,7 +133,7 @@ impl Shelter {
         None
     }
 
-    pub fn draw(self, parts: &mut Vec<Part>) {
+    pub fn draw(self, parts: &mut Vec<Part>, coffee: bool) {
         let start = parts.len();
         let mut mesh = Mesh(parts);
         let size = self.size;
@@ -197,7 +203,13 @@ impl Shelter {
                 }
             }
             if self.kit.cooking {
-                Self::stove(&mut mesh, v(0.68, 0., size.z + 0.65));
+                let at = self.axes.transpose() * (self.stove - self.base);
+                Self::burner(&mut mesh, at);
+                if coffee {
+                    super::Coffee::draw(&mut mesh, at);
+                } else {
+                    Self::pan(&mut mesh, at);
+                }
             }
         }
         // Build in shelter space, then align every piece with the same slope.
@@ -250,11 +262,15 @@ impl Shelter {
             .to_array()
     }
 
-    fn stove(mesh: &mut Mesh, base: Vec3) {
+    fn burner(mesh: &mut Mesh, base: Vec3) {
         let at = |h| base + Vec3::Y * h;
         mesh.ball(at(0.012), v(0.18, 0.012, 0.18), 0, 2.);
         mesh.ball(at(0.076), v(0.096, 0.084, 0.096), 0xeb581c, 0.);
         mesh.rod(at(0.14), at(0.22), 0.036, 0x303743);
+    }
+
+    fn pan(mesh: &mut Mesh, base: Vec3) {
+        let at = |h| base + Vec3::Y * h;
         mesh.ball(at(0.216), v(0.082, 0.018, 0.082), 0x48ceff, 0.);
         mesh.ball(at(0.296), v(0.14, 0.09, 0.14), 0x687a86, 0.);
         mesh.rod(at(0.32), at(0.34) - Vec3::X * 0.28, 0.018, 0x252535);
