@@ -1097,6 +1097,8 @@ fn camp_sleep_resumes_across_weather_changes_and_applies_one_bonus() {
     assert!(hut.rest_frame(&mut other.run, 120.));
     assert_eq!(other.run.rt.fatigue.sum(), 0.);
     assert!(hut.history()[0].get("camp").is_none());
+    assert_eq!(hut.camp_rest_options()["sleepWalkS"], 1800);
+    assert!(hut.begin_camp_sleep(&p.pack, "tente-trek").is_err());
 }
 
 #[test]

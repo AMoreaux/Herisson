@@ -185,3 +185,123 @@ fn mild_air_only_relaxes_insulation_for_a_carried_pad() {
     assert_eq!(score(&SUMMER, SimWeather::None), 70);
     assert!(score(&SUMMER, night_weather(16., 55., 6.)) < summer(8.));
 }
+
+// Return to the same flat pitch to isolate movement time from relocation.
+fn walk(p: &mut Player, j: &mut Journey, seconds: u32) {
+    p.pack
+        .camp_action(&p.run, &json!({"op":"fold","id":"tarp-leger"}), false, None)
+        .unwrap();
+    for i in 0..seconds {
+        let step = j.step_with_tracking(
+            &mut p.run,
+            ManualInput {
+                pos: [f64::from((i + 1) % 2), 0., 1800.],
+                moved_m: 1.,
+                slope: 0.,
+                surface: Surface::Normal,
+                difficulty: None,
+                boost: false,
+            },
+            true,
+            false,
+        );
+        assert!(step.frame.is_some());
+        p.pack.tick(&mut p.run);
+    }
+    p.pack
+        .camp_action(
+            &p.run,
+            &json!({"op":"pitch","id":"tarp-leger","site":2}),
+            false,
+            Some(&flat_camp()),
+        )
+        .unwrap();
+    for _ in 0..p.pack.setup_seconds("tarp-leger").unwrap() {
+        p.second();
+    }
+}
+
+#[test]
+fn camp_rests_follow_walked_time_across_saves_and_repeated_pitches() {
+    let id = "tarp-leger";
+    let mut p = night_player(id, &SUMMER);
+    let mut j = Journey::default();
+    assert!(j.begin_camp_nap(&p.pack, id).is_err());
+    j.begin_camp_sleep(&p.pack, id).unwrap();
+    assert!(j.rest_frame(&mut p.run, 120.));
+    // A previous save has the completed outing but no camp nap flag.
+    let mut old = json!(j);
+    old["outing"]
+        .as_object_mut()
+        .unwrap()
+        .remove("camp_nap_taken");
+    j = serde_json::from_value(old).unwrap();
+    p.resume();
+    assert!(j.valid(&p.run));
+    refresh(&mut p.run, 1_798_675_200. + 86400., SimWeather::None);
+    walk(&mut p, &mut j, 0);
+    assert_eq!(
+        j.camp_rest_options(),
+        json!({"stage":2,"sleepWalkS":1800,"napWalkS":300})
+    );
+    assert!(j.begin_camp_sleep(&p.pack, id).is_err());
+    walk(&mut p, &mut j, 298);
+    assert!(j.begin_camp_nap(&p.pack, id).is_err());
+    walk(&mut p, &mut j, 2);
+    assert!(j.begin_camp_nap(&p.pack, "tente-trek").is_err());
+    j.begin_camp_nap(&p.pack, id).unwrap();
+    let elapsed = p.run.clock_s;
+    let distance = p.run.rt.session.distance_m;
+    let history = j.history();
+    assert!(!j.rest_frame(&mut p.run, 15.));
+    j = serde_json::from_value(json!(j)).unwrap();
+    p.resume();
+    assert!(j.valid(&p.run) && j.rest_matches(&p.pack));
+    assert_eq!(j.rest_info(), json!({"kind":"nap","remaining":15.}));
+    assert!(!j.rest_frame(&mut p.run, 0.));
+    assert!(j.rest_frame(&mut p.run, 15.));
+    assert_eq!(p.run.clock_s, elapsed + 97);
+    assert_eq!(p.run.rt.session.distance_m, distance);
+    assert_eq!(j.history(), history);
+    j = serde_json::from_value(json!(j)).unwrap();
+    assert!(j.begin_camp_nap(&p.pack, id).is_err());
+    assert_eq!(
+        j.camp_rest_options(),
+        json!({"stage":2,"sleepWalkS":1500,"napWalkS":null})
+    );
+    walk(&mut p, &mut j, 1498);
+    assert!(j.begin_camp_sleep(&p.pack, id).is_err());
+    walk(&mut p, &mut j, 2);
+    assert!(j.begin_camp_nap(&p.pack, id).is_err());
+    j.begin_camp_sleep(&p.pack, id).unwrap();
+    assert!(j.rest_frame(&mut p.run, 120.));
+    assert_eq!(j.rest_ticks(), 390);
+    assert_eq!(j.history().as_array().unwrap().len(), 2);
+    assert_eq!(
+        j.camp_rest_options(),
+        json!({"stage":3,"sleepWalkS":1800,"napWalkS":300})
+    );
+}
+
+#[test]
+fn camp_nap_only_adds_a_comfort_weighted_mental_bonus() {
+    for weather in [night_weather(16., 3., 0.), night_weather(1., 35., 4.)] {
+        let mut p = night_player("tarp-leger", &SUMMER);
+        let mut j = Journey::default();
+        walk(&mut p, &mut j, 300);
+        p.run.setup.weather = weather;
+        p.run.rt.fatigue.mental = 0.6;
+        let quality = p.pack.sleep_preview(&p.run)["qualityPct"].as_f64().unwrap();
+        j.begin_camp_nap(&p.pack, "tarp-leger").unwrap();
+        // All 97 simulated ticks precede the last 0.1 real second.
+        assert!(!j.rest_frame(&mut p.run, 29.9));
+        let before = p.run.rt.fatigue;
+        assert!(j.rest_frame(&mut p.run, 0.1));
+        assert_eq!(j.rest_ticks(), 0);
+        let after = p.run.rt.fatigue;
+        assert!(before.mental > 0.);
+        assert!((after.mental - before.mental * (1. - quality / 200.)).abs() < 1e-8);
+        assert_eq!(after.legs, before.legs);
+        assert_eq!(after.arms, before.arms);
+    }
+}

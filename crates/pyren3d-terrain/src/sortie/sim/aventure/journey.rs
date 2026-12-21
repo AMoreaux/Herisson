@@ -51,6 +51,8 @@ fn effort_units((d, up, lost): (f64, f64, f64), (distance, ascent, sweat): (f64,
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct Outing {
+    #[serde(default)]
+    camp_nap_taken: bool,
     earned_units: u64,
     active_s: u64,
     z2_s: u32,

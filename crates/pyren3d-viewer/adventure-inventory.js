@@ -253,6 +253,22 @@ function pitchChoices(item, sites) {
       main("pitch", "Monter · " + item.setupS / 60 + " min de jeu", item.id)) + "</div>";
 }
 
+function campRest(s, camp) {
+  const { stage, sleepWalkS, napWalkS } = s.campRest || {};
+  const wait = (seconds, goal) => note("Encore " + Math.ceil(seconds / 60) + " min de marche simulée avant " + goal + ".");
+  const night = sleepWalkS > 0
+    ? wait(sleepWalkS, "la prochaine nuit")
+    : (s.night ? sleepDetails(s.night, true) : "") +
+      note("Dormir termine l’étape. Le froid peut persister au réveil.");
+  const nap = napWalkS === null ? note("Sieste déjà prise pendant cette étape.")
+    : napWalkS > 0 ? wait(napWalkS, "la sieste")
+    : napWalkS === 0 ? note("La sieste repose le mental selon le confort du bivouac, sans terminer l’étape.") : "";
+  return row(camp.name, stage ? "Étape " + stage : "Abri installé") + night + nap +
+    actions(sleepWalkS > 0 ? "" : main("camp-sleep", "Dormir · 2 min", camp.id),
+      napWalkS === 0 ? button("camp-nap", "Sieste · 30 s", camp.id) : "",
+      button("fold", "Replier l’abri", camp.id));
+}
+
 function bivouac(s) {
   const camp = s.status?.camp;
   const title = "<h3>Bivouac</h3>" + (camp?.direction && !s.night?.site ? row("Emplacement", camp.direction) : "") + (camp ? actions(button("camp-view", "Voir le bivouac en 3D")) : "");
@@ -263,16 +279,13 @@ function bivouac(s) {
         '<p>Repas dans <b data-cook-time>' + clock(Math.ceil(camp.cooking.remaining / 3.25)) + "</b></p>" +
         note("Tu mangeras automatiquement à la fin de la cuisson.") + lighting;
     if (s.status.rest)
-      return title + row("Sommeil en cours", camp.name) +
+      return title + row(s.status.rest.kind === "nap" ? "Sieste en cours" : "Sommeil en cours", camp.name) +
         '<p>Réveil dans <b class="av-remain">' + clock(Math.ceil(s.status.rest.remaining)) + "</b></p>" + lighting;
     if (camp.remaining > 0)
       return title + row(camp.name, "Montage en cours") +
         '<p>Temps restant · <b data-camp-time>' + clock(Math.ceil(camp.remaining / 3.25)) + "</b></p>" +
         actions(main("fold", "Annuler le montage", camp.id));
-    return title +
-      (s.night ? sleepDetails(s.night, true) : row(camp.name, "Abri installé")) +
-      note("Dormir clôture la sortie. Le froid peut persister au réveil. Replie l’abri pour repartir.") +
-      actions(main("camp-sleep", "Dormir · 2 min", camp.id), button("fold", "Replier l’abri", camp.id)) + lighting + kitchen(s.pack.kitchen);
+    return title + campRest(s, camp) + lighting + kitchen(s.pack.kitchen);
   }
   const shelters = s.pack.items.filter(i => i.setupS);
   if (!shelters.length)
