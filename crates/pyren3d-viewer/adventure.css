@@ -656,12 +656,12 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
 }
 .av-filters {
   display: grid;
-  grid-template-columns: 1.4fr 1fr 1fr auto;
+  grid-template-columns: 1.4fr 1fr 1fr;
   gap: 8px;
   padding: 12px var(--pad);
   border-bottom: 1px solid var(--av-line);
 }
-.av-filters:not(:has(label)) {
+.av-filters:not(:has([data-field="sort"])) {
   grid-template-columns: 2fr 1fr;
 }
 [data-gear] :is(input, select) {
@@ -674,13 +674,13 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
   appearance: auto;
   cursor: pointer;
 }
-.av-filters label, .av-compare label:has(input) {
+.av-compare label:has(input) {
   display: flex;
   align-items: center;
   gap: 6px;
   cursor: pointer;
 }
-.av-filters input[type=checkbox], .av-compare input {
+.av-compare input {
   flex: none;
 }
 [data-gear] input::placeholder {
@@ -721,6 +721,7 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
   text-align: left;
   min-width: 0;
 }
+.av-grid .av-item[data-locked] { opacity: 1; background: #101e2b; color: var(--av-muted); }
 .av-grid .av-item[data-locked] .av-art { filter: grayscale(1); opacity: .52; }
 .av-grid .av-item[data-locked] small { color: #ffbf8a; font-weight: 600; }
 .av-unlock { border-left: 3px solid var(--av-gold); padding: 6px 10px; }
@@ -835,7 +836,7 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
   padding-block: 7px;
   font-size: 13px;
 }
-.av-compare label, .av-compare select {
+.av-compare label {
   display: block;
   margin: 10px 0;
 }
@@ -856,6 +857,7 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
 }
 @media (max-width: 1050px) {
   .av-filters { grid-template-columns: 1fr 1fr; }
+  .av-filters:has([data-field="sort"]) input { grid-column: 1 / -1; }
 }
 @media (max-width: 800px), (max-height: 510px) {
   .av-dialog[data-gear][open] {
@@ -904,7 +906,7 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
   .av-load, .av-shop-name { display: none; }
   .av-browse { overflow-y: auto; }
   .av-list { flex: auto; min-height: 100px; }
-  .av-filters { grid-template-columns: 1.3fr 1fr 1fr auto; }
+  .av-filters { grid-template-columns: 1.3fr 1fr 1fr; }
   .av-checkout { display: flex; align-items: center; gap: 12px; }
   .av-checkout span { margin: 0; }
   .av-checkout button { flex: 1; }

@@ -439,7 +439,7 @@ const vendor = {
 };
 
 test("compact shop renders only the requested panel and refreshes current offers", () => {
-  const view = (options = {}, state = vendor) => renderBook("shop", state, { compact: true, ...options });
+  const view = (options = {}, state = vendor) => renderBook("shop", { ...state, journey: { drops: 100 } }, { compact: true, ...options });
   assert.match(view(), /av-grid/);
   assert.doesNotMatch(view(), /av-detail|av-compare|data-model/);
   assert.match(renderBook("shop", vendor), /av-detail/);
@@ -457,9 +457,9 @@ test("compact shop renders only the requested panel and refreshes current offers
 });
 
 test("shop narrows by budget, accent-insensitive name, category and weight", () => {
-  const view = (options) => renderBook("shop", vendor, options);
-  assert.match(view({ budget: true }), /Flasque/);
-  assert.doesNotMatch(view({ budget: true }), /Éclairage léger|Paire/);
+  const view = (options) => renderBook("shop", { ...vendor, journey: { drops: 100 } }, options);
+  assert.match(renderBook("shop", vendor), /Flasque/);
+  assert.doesNotMatch(renderBook("shop", vendor), /Éclairage léger|Paire/);
   assert.match(view({ query: "ECLAIRAGE" }), /Éclairage léger/);
   assert.match(view({ query: "ECLAIRAGE", category: "water" }), /Effacer les filtres/);
   assert.doesNotMatch(view({ query: '"><script>' }), /<script>/);
@@ -520,7 +520,7 @@ test("Isolation affiche la doudoune ou la polaire portée entre Haut et Veste", 
   down.slot = "bag";
   assert.match(doll(), /data-av="browse" data-id="insulation"/);
   assert.match(doll(), /race-pack.svg#insulation/);
-  const shop = storeRows(state, "insulation");
+  const shop = renderBook("pack", state, { section: "reserve", category: "insulation" }).split('class="av-doll"')[0];
   assert.match(shop, /value="insulation" selected>Isolation/);
   assert.match(shop, /data-product="forclaz-mt100-synthetique-h"/);
   assert.match(shop, /data-product="quechua-mh100-zip-h"/);
@@ -911,19 +911,18 @@ test("la boutique permet de filtrer les shorts sans les confondre avec les hauts
   assert.doesNotMatch(page, /data-product="salomon-soft-flask/);
 });
 
-test("un objet verrouillé se consulte et indique le succès à obtenir", () => {
+test("le coffre désactive les récompenses verrouillées et permet le retrait au refuge", () => {
   const item = { ...flask, price: 0, available: false, requirement: "Premier lac", unlocked: false };
-  const page = storeRows({ pack: { shop: [item], items: [] } });
-  assert.match(page, /Premier lac/);
-  const verified = storeRows({ pack: { shop: [{ ...item, verified: true }], items: [] } });
-  assert.match(verified, /À valider en suivi vérifié/);
-  assert.match(verified, /Verrouillé/);
-  assert.match(page, /data-av="pay"[^>]*disabled/);
-  assert.doesNotMatch(page, /Acheter|0 goutte/);
-  const pack = { shop: [{ ...item, available: true, unlocked: true }], items: [] };
-  assert.match(storeRows({ pack }), /Retirer gratuitement/);
-  const outside = storeRows({ pack, here: null });
-  assert.match(outside, /Catalogue/);
+  const pack = { shop: [item], items: [] };
+  const chest = () => renderBook("pack", { here: refuge, pack }, { section: "reserve", selected: item.id });
+  assert.doesNotMatch(storeRows({ pack }), /Premier lac|data-av="pay"/);
+  assert.match(chest(), /data-locked="true" disabled/);
+  assert.match(chest(), /Premier lac/);
+  assert.doesNotMatch(chest(), /data-av="pay"|av-detail/);
+  Object.assign(item, { available: true, unlocked: true });
+  assert.match(chest(), /Retirer gratuitement/);
+  assert.doesNotMatch(storeRows({ pack }), /Flasque|Retirer gratuitement/);
+  const outside = renderBook("pack", { here: null, pack }, { section: "reserve", selected: item.id });
   assert.doesNotMatch(outside, /data-av="pay"/);
 });
 
@@ -1161,13 +1160,16 @@ test("le suivi reste consultable au bivouac et sans GPS, la suppression exige co
   assert.match(confirm, /data-av="plan-cancel"/);
 });
 
-test("Nouveautés ne montre que le matériel débloqué restant à retirer", () => {
-  const shop = vendor.pack.shop.map(i => ({ ...i, unlocked: i.kind !== "lamp" }));
-  shop.push({ ...shop[0], id: "gel", name: "Gel sucré", kind: "food", consumable: true });
-  const html = renderBook("shop", { ...vendor, pack: { ...vendor.pack, shop } }, { fresh: true });
-  assert.match(html, /Nouveautés/);
-  assert.match(html, /Flasque/);
-  assert.doesNotMatch(html, /Paire|Éclairage léger|Gel sucré/);
+test("la boutique ne propose que les achats possibles et le coffre conserve le stock", () => {
+  const pack = { ...vendor.pack, items: [{ ...vendor.pack.shop[2], reserve: 1 }] };
+  const shop = renderBook("shop", { ...vendor, pack });
+  assert.match(shop, /Flasque/);
+  assert.doesNotMatch(shop, /Paire|Éclairage léger|Nouveautés|Disponibles/);
+  const chest = renderBook("pack", { ...vendor, pack }, { section: "reserve" });
+  assert.match(chest, /Paire/);
+  assert.match(chest, /data-locked="true" disabled[^>]*data-id="cap"/);
+  assert.match(chest, /Manque 40 gouttes/);
+  assert.doesNotMatch(chest, /Flasque/);
 });
 
 test("le carnet classe les découvertes par date et conserve le gain réel de chaque découverte", () => {
@@ -1200,4 +1202,20 @@ test("les vignettes indiquent les glucides et la capacité, sauf en tri par poid
   assert.match(tiles(), /15 g de glucides/);
   assert.match(tiles("mass"), /25 g/);
   assert.doesNotMatch(tiles("mass"), /15 g de glucides/);
+});
+
+test("un retrait gratuit devient un objet stocké sans doublon et une dépense actualise le budget", () => {
+  const reward = { ...flask, price: 0, unlocked: true, requirement: "3 km" };
+  const state = { here: refuge, journey: { drops: 100 }, pack: { items: [], shop: [reward, vendor.pack.shop[1]] } };
+  const chest = () => renderBook("pack", state, { section: "reserve", selected: reward.id });
+  assert.match(chest(), /Retirer gratuitement/);
+  assert.match(renderBook("shop", state), /Éclairage léger/);
+  reward.owned = true;
+  reward.available = false;
+  state.pack.items.push({ ...reward, qty: 0, reserve: 1, moves: [] });
+  state.journey.drops = 20;
+  assert.equal(chest().match(/data-av="pick" data-id="salomon-soft-flask-500-42"/g).length, 1);
+  assert.doesNotMatch(chest(), /Retirer gratuitement/);
+  assert.match(chest(), /Manque 70 gouttes/);
+  assert.doesNotMatch(renderBook("shop", state), /Éclairage léger|data-av="pay"/);
 });

@@ -132,13 +132,21 @@ fn panel_snapshots_keep_stock_and_only_build_the_requested_previews() {
         .iter()
         .any(|i| !i["moves"].as_array().unwrap().is_empty()));
 
+    let journey = crate::aventure::Journey::new_adventure();
+    let chest = snapshot(PackView::Chest {
+        journey: &journey,
+        confirmed: None,
+    });
+    assert_eq!(chest["items"], full["items"]);
+    assert_eq!(chest["plans"], full["plans"]);
+
     full["plans"] = json!([]);
     for item in full["items"].as_array_mut().unwrap() {
         item["moves"] = json!([]);
     }
     assert_eq!(snapshot(PackView::Summary), full);
-    let journey = crate::aventure::Journey::new_adventure();
     let mut shop = p.pack.catalogue(&p.run, hut, true, &journey, None);
+    assert_eq!(chest["shop"], shop["shop"]);
     assert_eq!(
         shop["shop"].as_array().unwrap().len(),
         catalog::products().len()

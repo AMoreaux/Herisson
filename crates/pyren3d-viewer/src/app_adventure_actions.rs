@@ -183,6 +183,10 @@ impl Adventure {
                 journey: &self.journey,
                 confirmed: self.orders.as_ref().map(|session| &session.achievements),
             },
+            "reserve" => PackView::Chest {
+                journey: &self.journey,
+                confirmed: self.orders.as_ref().map(|session| &session.achievements),
+            },
             "pack" => PackView::Inventory,
             "kitchen" => PackView::Kitchen,
             _ => PackView::Summary,
@@ -273,28 +277,13 @@ impl Adventure {
         if let Some(remote) = remote {
             state["store"] = self.site_view(remote, p);
         }
-        if view == "shop" || (matches!(view, "board" | "advice") && guarded.is_some()) {
-            let mut offers = if guarded.is_some() {
-                self.table(p)
-            } else {
-                Vec::new()
-            };
-            if let Some(pin) = state["journey"]["pin"].as_str().filter(|_| view == "shop") {
-                if let Some(site) = self
-                    .atlas
-                    .get(pin)
-                    .filter(|_| self.visible(pin) && !offers.iter().any(|o| o["id"] == pin))
-                {
-                    offers.push(self.site_view(site, p));
-                }
-            }
-            if matches!(view, "advice" | "board") {
-                offers.splice(
-                    0..0,
-                    self.circuits(p)
-                        .map(|(id, name)| json!({"id":id,"name":name,"kind":"loop","prize":0})),
-                );
-            }
+        if matches!(view, "board" | "advice") && guarded.is_some() {
+            let mut offers = self.table(p);
+            offers.splice(
+                0..0,
+                self.circuits(p)
+                    .map(|(id, name)| json!({"id":id,"name":name,"kind":"loop","prize":0})),
+            );
             state["offers"] = Value::Array(offers);
         }
         Ok(state)
