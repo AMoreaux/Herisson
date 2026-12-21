@@ -118,6 +118,7 @@ struct Verification {
 }
 
 pub(in crate::app) struct Adventure {
+    under_canvas: bool,
     pub(in crate::app) dream: Option<crate::parenthese::Journey>,
     pub(in crate::app) wake: Option<crate::adventure_clock::CampWake>,
     pub(in crate::app) morning: Option<crate::adventure_clock::CampWake>,
@@ -155,6 +156,26 @@ pub(in crate::app) struct Adventure {
 }
 
 impl Adventure {
+    pub(in crate::app) fn dream_remaining(&self) -> f64 {
+        (self.journey.rest_remaining().unwrap_or_default() - 8.).max(0.)
+    }
+
+    // Signed seconds around the cut from the sleep clock to the wake clock.
+    // Leaving the film explicitly keeps the ordinary camp camera until dawn.
+    pub(in crate::app) fn tent_seconds(&self) -> Option<f64> {
+        if let Some(wake) = self.wake {
+            return (wake.elapsed < crate::adventure_clock::CampWake::INSIDE
+                && self.pack.coffee_progress().is_none())
+            .then_some(wake.elapsed);
+        }
+        if !(self.under_canvas || self.dream.is_some()) || self.journey.waiting() {
+            return None;
+        }
+        self.journey.camp_sleep()?;
+        let left = self.journey.rest_remaining()?;
+        (self.under_canvas || self.dream_remaining() == 0.).then_some(-left)
+    }
+
     pub(in crate::app) fn take_camp_dream(&mut self) -> Option<crate::parenthese::Journey> {
         let mut dream = self.dream.take()?;
         let (stage, elapsed) = self.journey.camp_sleep()?;
@@ -313,6 +334,7 @@ impl App {
             acc,
             playback: Default::default(),
             fire: Default::default(),
+            under_canvas: false,
             dream: None,
             wake: None,
             morning: None,
@@ -698,6 +720,8 @@ impl App {
             a.journey.prepare(run, a.pack.light(), a.party.size());
         }
         if a.journey.distress_cause(run).is_some() {
+            a.under_canvas = false;
+            a.dream = None;
             a.wake = None;
             a.evening = None;
             a.departure = None;
@@ -798,6 +822,8 @@ impl App {
                 return;
             }
             if finished {
+                a.under_canvas = false;
+                a.dream = None;
                 if run.clock_s < before || run.clock_s == 0 {
                     let shelter = a.book.shelter.clone();
                     if rest["kind"] == "sleep" {
@@ -821,7 +847,7 @@ impl App {
                 ui::show_pill(&a.notice, 5., false, now_s());
                 self.adventure_checkpoint();
                 if night {
-                    self.start_camp_wake(now * 1000.);
+                    self.start_camp_wake(climate::game_time(now) * 1000.);
                 }
             } else if a.until_save <= 0. {
                 self.save_adventure();

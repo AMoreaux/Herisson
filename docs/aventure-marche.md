@@ -330,13 +330,21 @@ Le son suit la météo du camp, même quand le rêve t’emmène ailleurs. Il re
 
 Un rêve des [Parenthèses](decouverte.md#parenthèses) accompagne le sommeil. À la première étape, une traînée dorée survole l’Aneto dans **Le voleur d’aurore**. À la deuxième, la pluie remonte vers les étoiles dans **Le lac à l’envers**. À la troisième, une cloche répond au **Fil des lanternes**. Le cycle recommence ensuite. Chaque extrait garde le rythme du récit original. La sieste et le dortoir restent sans rêve.
 
-Les commandes s’effacent après quelques secondes. Bouge la souris ou touche l’écran pour les retrouver. **Pause** ou **Espace** suspend le sommeil et le rêve ensemble. **Retour au bivouac** ou **Échap** te ramène sous la toile pendant que le sommeil se poursuit. Dans **Bivouac**, **Rêver** rejoint le récit au moment correspondant au temps restant. Si tu as demandé moins d’animations sur ton appareil, le rêve attend ce geste. Il ne se relance pas automatiquement après un rechargement.
+Les commandes s’effacent après quelques secondes. Bouge la souris ou touche l’écran pour les retrouver. **Pause** ou **Espace** suspend le sommeil et le rêve ensemble. **Retour au bivouac** ou **Échap** rétablit la vue libre du camp pendant que le sommeil se poursuit. Dans **Bivouac**, **Rêver** rejoint le récit au moment correspondant au temps restant. Si tu as demandé moins d’animations sur ton appareil, le rêve attend ce geste. Il ne se relance pas automatiquement après un rechargement.
 
 Pendant ce voyage, le marcheur reste au camp. Seule la météo du bivouac compte pour la récupération. Le rêve ne crée ni trace ni sauvegarde.
 
+### Depuis le duvet
+
+Pendant le rêve, choisis **Sous la toile**. Tu peux aussi ouvrir cette vue depuis **Bivouac** pendant une nuit, y compris après un rechargement. **Rêver** te ramène au récit au même moment de la nuit. La sieste et le dortoir gardent leur vue habituelle.
+
+La caméra se place à hauteur du duvet, face à l’entrée. La toile et le duvet encadrent le relief affiché en direct. Le tarp laisse voir davantage de paysage. Sous la pluie, des filets d’eau suivent les pans de l’abri. La neige ne produit pas de ruissellement. Avec les animations réduites, les gouttes restent immobiles.
+
+Le rêve laisse place à cette vue huit secondes avant la fin de la nuit. Si tu as quitté le rêve, tu gardes la vue libre jusqu’au réveil. Ces plans ne rallongent pas le repos.
+
 ### Le jour se lève au bivouac
 
-Au terme des deux minutes, le marcheur se relève près de son abri. Pendant 18 secondes, la lumière passe de l’aube au matin. Un oiseau lance un premier appel, un autre lui répond. Leurs chants se font plus discrets en altitude, dans la neige, sous la pluie ou par grand vent. **Ambiance de la vallée** règle leur volume.
+Pendant les sept premières secondes du réveil, les premières lueurs éclairent la toile selon la position du soleil et la couverture nuageuse. La caméra retrouve ensuite le marcheur debout près de son abri. Pendant 18 secondes, la lumière passe de l’aube au matin. Un oiseau lance un premier appel, un autre lui répond. Leurs chants se font plus discrets en altitude, dans la neige, sous la pluie ou par grand vent. **Ambiance de la vallée** règle leur volume.
 
 La scène montre le prochain lever du soleil en accéléré. Le jeu estime le moment où le soleil franchit la crête à partir du relief chargé. Une pente très encaissée, les arbres ou les nuages peuvent encore le masquer. Avec les animations réduites, le cadrage reste fixe.
 

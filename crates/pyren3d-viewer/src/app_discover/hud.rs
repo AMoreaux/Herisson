@@ -362,6 +362,18 @@ impl App {
                 add_readings(&mut state, &adventure.physio);
                 state["journal"] = adventure.status([self.trail.free.x, self.trail.free.y]);
                 state["journal"]["heading"] = json!(self.camera.heading_deg);
+                if let Some((shelter, seconds)) = self.tent_view() {
+                    let (_, door, fabric, tarp) = shelter.interior();
+                    let wx = self.weather.conditions.as_ref();
+                    state["journal"]["tent"] = json!({
+                        "seconds": seconds, "fabric": fabric, "tarp": tarp, "canDream": adventure.dream_remaining() > 0.,
+                        "paused": adventure.playback.paused(), "still": crate::app::app_map::reduced_motion(),
+                        "sun": self.gpu.lighting.elevation_deg,
+                        "side": (self.gpu.lighting.azimuth_deg - door).to_radians().sin(),
+                        "cloud": wx.map_or(0., |w| w.cloud),
+                        "rain": wx.filter(|w| !w.snowing).map_or(0., |w| w.precip_mm_h),
+                    });
+                }
                 let mut quick = quick_supplies(run, true);
                 quick["shelter"] = json!(adventure.pack.can_survey_camp());
                 quick["portions"] = Value::Array(

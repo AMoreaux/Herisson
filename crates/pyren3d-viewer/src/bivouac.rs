@@ -587,6 +587,12 @@ mod tests {
             };
             let camp =
                 Shelter::place(kit, true, Vec2::ZERO, 0., |p| Some(1700. + p.x * 0.09)).unwrap();
+            let (eye, heading, _, tarp) = camp.interior();
+            assert_eq!(tarp, id.starts_with("tarp-"));
+            assert_eq!(camp.site(), kit.site);
+            assert!((eye.y - (1700. + eye.x * 0.09) - 0.44).abs() < 0.005);
+            let dir = Vec2::new(heading.to_radians().sin(), heading.to_radians().cos());
+            assert!(dir.dot(-Vec2::new(eye.x, eye.z).normalize()) > 0.999);
             let sunset = 1_800_000_000_000.;
             let mut s = Bedtime::new(camp, sunset, CampFire::Lit).unwrap();
             let mut parts = vec![];

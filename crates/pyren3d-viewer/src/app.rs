@@ -1300,6 +1300,23 @@ impl App {
         }
         self.descend_to_runner(dt);
         self.solo_finish_camera();
+        if let Some((shelter, _)) = self.tent_view() {
+            let previous = self.camera;
+            let (mut position, heading_deg, _, _) = shelter.interior();
+            let floor = self.trail_ground_at(position.x.into(), position.z.into()) as f32;
+            position.y = position.y.max(floor + 0.40);
+            self.camera = Camera {
+                position,
+                heading_deg,
+                pitch_deg: 7.,
+                fov_y_deg: 56.,
+            };
+            self.gpu.runner.visible = false;
+            self.gpu.runner.shadow_on = false;
+            self.draw_scene(frame_ms, dt);
+            self.camera = previous;
+            return;
+        }
         // Borrow the Parenthèses renderer only after simulation and navigation.
         // A dream must never drive dawn_frame, which moves the actual walker.
         if let Some(dream) = self
@@ -1382,6 +1399,11 @@ impl App {
         } else {
             self.draw_scene(frame_ms, dt);
         }
+    }
+
+    fn tent_view(&self) -> Option<(crate::bivouac::Shelter, f64)> {
+        let time = self.trail.adventure.as_ref()?.tent_seconds()?;
+        Some((self.fauna.shelter?, time))
     }
 
     fn draw_scene(&mut self, frame_ms: f64, dt: f32) {

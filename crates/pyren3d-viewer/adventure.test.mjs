@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { tentLight } from "./tent-view.js";
 import { relativePoint } from "./adventure-navigation.js";
 import { serviceReadings } from "./adventure-services.js";
 import { avatarForm, previewMesh } from "./adventure-avatar.js";
@@ -576,7 +577,7 @@ test("camp rest follows movement, shows the current stage and keeps folding avai
   assert.match(view(), /data-av="camp-nap" data-id="tarp-leger"/);
   state.status.rest = {kind:"nap",remaining:18};
   assert.match(view(), /Sieste en cours/);
-  assert.doesNotMatch(view(), /data-av="camp-dream"/);
+  assert.doesNotMatch(view(), /data-av="camp-(dream|inside)"/);
   assert.match(nextStep(state.status), /Sieste.*00:18/);
   assert.doesNotMatch(view(), /data-av="(camp-sleep|camp-nap|fold)"/);
   state.status.rest = null;
@@ -608,6 +609,7 @@ test("sleep at camp shows a private estimate, countdown and the recorded outcome
   state.status.rest = {kind:"sleep",remaining:85};
   assert.match(nextStep(state.status),/Sommeil.*01:25/);
   assert.match(view(), /data-av="camp-dream"[^>]*>Rêver/);
+  assert.match(view(), /data-av="camp-inside"[^>]*>Sous la toile/);
   assert.doesNotMatch(view(),/data-av="(camp-sleep|fold)"/);
   const html = renderBook("report",{journey:{},history:[{at:1780000000,cause:"Sommeil en bivouac",camp:night}]});
   assert.match(html,/Duvet Été/);
@@ -960,4 +962,22 @@ test("l’itinéraire ouvre la première pénurie et compte un repas par nuit in
   const one = renderBook("autonomy", s);
   assert.match(one, /Provisions suffisantes/);
   assert.doesNotMatch(one, /Repas chauds entre les étapes|Couchage incomplet/);
+});
+
+
+test("the inner fly catches the rising sun and rain from camp", () => {
+  const camp = { sun: -15, cloud: 0, side: .84, fabric: 0xed8732, rain: 0 };
+  const night = tentLight(camp, 1);
+  assert.equal(night.dawn, 0);
+  assert.equal(night.wet, 0);
+  assert.equal(night.fabric, tentLight(camp, -1).fabric);
+  const day = { ...camp, sun: 2 };
+  const lit = tentLight(day, -1);
+  assert.equal(lit.dawn, 1);
+  assert.notEqual(lit.fabric, tentLight(day, 1).fabric);
+  assert.equal(lit.fabric, tentLight({ ...day, side: -.84 }, 1).fabric);
+  assert.notEqual(lit.fabric, tentLight({ ...day, cloud: 1 }, -1).fabric);
+  assert.notEqual(lit.fabric, tentLight({ ...day, fabric: 0x437ec5 }, -1).fabric);
+  assert.equal(tentLight({ ...camp, rain: 1.5 }, 1).wet, .5);
+  assert.equal(tentLight({ ...camp, rain: 22 }, 1).wet, 1);
 });
