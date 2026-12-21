@@ -59,6 +59,7 @@ pub enum Activity {
     Feed,
     Alert,
     Escape,
+    StandOff,
     Shelter,
     Return,
     Soar,
@@ -67,6 +68,8 @@ use Activity::*;
 
 #[derive(Clone, Copy)]
 pub struct Scene {
+    pub adventure: bool,
+    pub cloud: f32,
     pub runner: Option<Vec2>,
     pub speed: f32,
     pub wind: Vec2,
@@ -91,6 +94,7 @@ pub struct Animal {
     timer: f32,
     velocity: Vec2,
     flight_floor: f32,
+    bank: f32,
 }
 
 /// Clear only the procedural trees in grazing areas. Irregular edges
@@ -179,6 +183,7 @@ impl Population {
                     timer: 0.,
                     velocity: Vec2::ZERO,
                     flight_floor: 0.,
+                    bank: 0.2,
                 };
                 if species == Bear {
                     a.point = a.roam(time);
@@ -207,7 +212,12 @@ impl Population {
         let mut warnings = [false; HABITATS.len()];
         for (a, last) in self.animals.iter_mut().zip(&mut self.last_tick) {
             let t = (self.time - *last) as f32;
-            let near = a.point.distance_squared(focus) < 220. * 220.;
+            let near = a.point.distance_squared(focus) < 220. * 220.
+                || (scene.adventure
+                    && matches!(a.species, Isard | Marmot)
+                    && scene
+                        .runner
+                        .is_some_and(|p| p.distance_squared(a.point) < 100. * 100.));
             if !near && !a.species.bird() && t < 2. {
                 continue;
             }
@@ -215,8 +225,12 @@ impl Population {
                 continue;
             }
             *last = self.time;
+            // The hiker's effort is accelerated. Keep a watchful gaze,
+            // a recorded whistle and a circling bird in wall-clock seconds.
+            let now = a.animation_time(self.time, scene);
+            let t = a.animation_time(t.into(), scene) as f32;
             if a.species.bird() {
-                a.fly(self.time, t, scene, ground);
+                a.fly(now, t, scene, ground);
                 continue;
             }
             // Distant grazing uses a coarse tick. Close encounters use short
@@ -228,7 +242,7 @@ impl Population {
             };
             let step = t / steps as f32;
             for k in 0..steps {
-                let now = self.time - f64::from(t - step * (k + 1) as f32);
+                let now = now - f64::from(t - step * (k + 1) as f32);
                 a.walk(now, step, scene, warnings[a.group], ground);
                 if matches!(a.species, Marmot | Isard)
                     && scene
@@ -244,6 +258,14 @@ impl Population {
 }
 
 impl Animal {
+    pub fn animation_time(&self, time: f64, scene: Scene) -> f64 {
+        if scene.adventure && matches!(self.species, Isard | Marmot | Griffon) {
+            time / crate::aventure::SPEED
+        } else {
+            time
+        }
+    }
+
     fn turn(&mut self, goal: f32, dt: f32) {
         let diff = goal - self.yaw;
         let max = dt * if self.species == Marmot { 9. } else { 3.8 };
@@ -271,11 +293,39 @@ impl Animal {
 
     fn fly(&mut self, time: f64, dt: f32, c: Scene, ground: &impl Fn(Vec2) -> Option<f32>) {
         let wide = self.species == Bearded;
-        let radius = if wide { 230. } else { 82. + self.seed * 72. };
-        let period = f64::from(TAU * radius / (10. + 3. * self.seed));
+        let speed = 10. + 3. * self.seed;
+        let soaring = c.adventure && self.species == Griffon;
+        let radius = if wide {
+            230.
+        } else if soaring {
+            70. + self.seed * 34.
+        } else {
+            82. + self.seed * 72.
+        };
+        let period = f64::from(TAU * radius / speed);
         let phase = ((time % period) / period) as f32 * TAU + self.seed * TAU;
-        self.point = self.home + bearing(phase) * radius + c.wind.clamp_length_max(12.) * 2.;
-        self.yaw = phase + TAU * 0.25;
+        let mut orbit = radius;
+        let mut lift = 0.;
+        let mut heading = phase + TAU * 0.25;
+        self.bank = 0.2;
+        if soaring {
+            // Three turns per cycle. Circle tightly while climbing, then
+            // open the turn to glide down. All birds share the same column.
+            let cycle = ((time % (3. * period)) / (3. * period)) as f32 * TAU + self.seed * TAU;
+            let sun = (c.sun / 45.).clamp(0., 1.);
+            let heat = sun
+                * (1. - c.cloud)
+                * (1. - c.rain / 2.).clamp(0., 1.)
+                * (1. - c.wind.length() / 18.).clamp(0., 1.);
+            let (climb, low) = cycle.sin_cos();
+            lift = 45. * heat * (1. - low);
+            orbit -= 27. * heat * climb;
+            // Tangent to the spiral, including its radial component.
+            heading += (9. * heat * low).atan2(orbit);
+            self.bank = (speed * speed / (9.81 * orbit)).atan();
+        }
+        self.point = self.home + bearing(phase) * orbit + c.wind.clamp_length_max(12.) * 2.;
+        self.yaw = heading;
         self.activity = if c.sun < -3. || c.rain > 9. {
             Shelter
         } else {
@@ -291,8 +341,12 @@ impl Animal {
                 && ground(p).is_some_and(|h| (self.altitude - h).abs() < 55.)
         });
         self.vigilance += (f32::from(near) - self.vigilance) * dt.min(1.);
-        let thermal = (0.5 + 0.5 * (phase * 2.).sin()) * c.sun.max(0.);
-        let target = floor.max(ahead) + 23. + self.seed * 53. + thermal + self.vigilance * 32.;
+        let base = if soaring {
+            ground(self.home).unwrap_or(floor) + lift
+        } else {
+            floor.max(ahead) + (0.5 + 0.5 * (phase * 2.).sin()) * c.sun.max(0.)
+        };
+        let target = base.max(ahead) + 23. + self.seed * 53. + self.vigilance * 32.;
         self.flight_floor = if self.flight_floor == 0. {
             target
         } else {
@@ -300,9 +354,13 @@ impl Animal {
         };
         self.altitude = self.flight_floor.max(floor + 12.);
         self.gait = (self.gait + dt * TAU * 1.65) % TAU;
-        self.moving = ((phase * 4.).sin() * 6. - 4.)
-            .clamp(0., 1.)
-            .max(self.vigilance);
+        self.moving = if soaring {
+            self.vigilance
+        } else {
+            ((phase * 4.).sin() * 6. - 4.)
+                .clamp(0., 1.)
+                .max(self.vigilance)
+        };
     }
 
     fn walk(
@@ -319,21 +377,35 @@ impl Animal {
         let distance = delta.length();
         let alarm = kind.alarm() * (0.78 + 0.09 * c.speed.min(6.) + wind + 0.24 * self.seed);
         let noticed = distance < alarm || warn;
+        let encounter = c.adventure && matches!(kind, Isard | Marmot);
         // An approaching runner can provoke flight before the initial
         // lookout interval has elapsed, particularly at high replay speed.
         if self.activity == Alert && distance < alarm * 0.46 {
-            self.timer = self.timer.min(0.28);
+            self.timer = self.timer.min(match kind {
+                Marmot if encounter => 1.65,
+                Isard if encounter => 1.2,
+                _ => 0.28,
+            });
         }
         let burrow = kind == Marmot && (c.snow || c.rain > 2. || c.sun < 0.);
         self.timer = (self.timer - dt).max(0.);
         match self.activity {
             Feed | Return if noticed || burrow => {
                 self.activity = Alert;
-                self.alarm = !burrow;
-                self.timer = if burrow { 0. } else { 0.65 + self.seed };
+                self.alarm = !(burrow || encounter && kind == Marmot);
+                self.timer = match kind {
+                    _ if burrow => 0.,
+                    Isard if encounter => 3. + self.seed * 2.,
+                    Marmot if encounter => 2.8 + self.seed * 0.7,
+                    _ => 0.65 + self.seed,
+                };
             }
-            Alert if self.timer <= 0. => {
-                self.activity = if distance < alarm * 0.69 || burrow || warn && kind == Marmot {
+            Alert if self.timer <= 0. || encounter && burrow => {
+                self.activity = if distance < alarm * 0.69
+                    || burrow
+                    || warn && kind == Marmot
+                    || encounter && noticed
+                {
                     Escape
                 } else if noticed {
                     Alert
@@ -342,6 +414,7 @@ impl Animal {
                 };
                 self.timer = match kind {
                     Bear => 20.,
+                    Isard if encounter => 4. + self.seed * 2.,
                     Isard => 6.,
                     Marmot => 4.,
                     _ => 2.,
@@ -352,19 +425,48 @@ impl Animal {
                 self.timer = 15. + self.seed * 22.;
             }
             Shelter if !burrow && !noticed && self.timer <= 0. => self.activity = Return,
-            Escape if kind != Marmot && self.timer <= 0. && distance > alarm * 0.8 => {
+            // Stay clear instead of looping back into the same stationary hiker.
+            Escape if encounter && kind == Isard && self.timer <= 0. && distance > alarm => {
+                self.activity = StandOff;
+            }
+            StandOff
+                if !c.adventure
+                    || c.runner.is_none_or(|p| p.distance(self.home) > alarm + 10.) && !noticed =>
+            {
+                self.activity = Return;
+            }
+            StandOff if distance < alarm * 0.8 => {
+                self.activity = Alert;
+                self.timer = 1.5;
+            }
+            Escape
+                if !encounter && kind != Marmot && self.timer <= 0. && distance > alarm * 0.8 =>
+            {
                 self.activity = Return
             }
             Return if self.point.distance(self.home) < 6. => self.activity = Feed,
             _ => {}
         }
         let vigilant = matches!(self.activity, Alert | Escape);
+        let previous = self.vigilance;
         self.vigilance += (f32::from(vigilant) - self.vigilance) * (dt * 4.).min(1.);
+        // Raise the alarm once the sentry is upright. The audio mixer
+        // selects the nearest call and suppresses the rest of the colony.
+        if encounter
+            && kind == Marmot
+            && !burrow
+            && self.activity == Alert
+            && previous < 0.85
+            && self.vigilance >= 0.85
+        {
+            self.alarm = true;
+        }
         let (goal, speed): (Vec2, f32) = match self.activity {
             Escape if kind == Marmot => (self.home - self.point, 3.2),
             Escape => {
                 let flee = match kind {
                     Bear => 7.,
+                    Isard if encounter && distance > alarm * 0.46 => 2.6,
                     Isard => 6.5,
                     Sheep => 2.9,
                     _ => 1.6,
@@ -374,7 +476,7 @@ impl Animal {
                     flee,
                 )
             }
-            Shelter | Alert => (Vec2::ZERO, 0.),
+            Shelter | Alert | StandOff => (Vec2::ZERO, 0.),
             _ => {
                 let rest = (now * 0.12 + f64::from(self.seed) * 71.).sin() > 0.33;
                 let pace = if kind == Bear {
@@ -391,11 +493,17 @@ impl Animal {
                 (self.roam(now) - self.point, pace)
             }
         };
-        let desired = goal.normalize_or_zero() * speed.min(goal.length() / dt.max(0.01));
+        let mut desired = goal.normalize_or_zero() * speed.min(goal.length() / dt.max(0.01));
+        let turning = encounter && self.activity == Escape && goal.length_squared() > 0.;
+        if turning {
+            // Pivot first instead of sliding backwards while facing the hiker.
+            self.turn(goal.x.atan2(goal.y), dt);
+            desired *= bearing(self.yaw).dot(goal.normalize()).max(0.);
+        }
         self.velocity = self.velocity.lerp(desired, (dt * 5.).min(1.));
         if self.activity == Alert && !burrow {
             self.turn((-delta.x).atan2(-delta.y), dt);
-        } else if self.velocity.length() > 0.03 {
+        } else if !turning && self.velocity.length() > 0.03 {
             self.turn(self.velocity.x.atan2(self.velocity.y), dt);
         }
         let from = self.point;
@@ -433,6 +541,8 @@ mod tests {
     }
     fn calm() -> Scene {
         Scene {
+            adventure: false,
+            cloud: 0.,
             runner: None,
             speed: 0.,
             wind: Vec2::ZERO,
@@ -549,6 +659,129 @@ mod tests {
         }
         assert!(a.point.x > origin.x + 5.);
     }
+    #[test]
+    fn adventure_isard_tracks_the_hiker_then_keeps_its_distance() {
+        let mut p = population();
+        let a = p.animals.iter_mut().find(|a| a.species == Isard).unwrap();
+        let home = a.home;
+        let mut scene = Scene {
+            adventure: true,
+            runner: Some(home + Vec2::X * 30.),
+            ..calm()
+        };
+        let tick = |a: &mut Animal, scene: Scene, n| {
+            for _ in 0..n {
+                a.walk(0., 0.1, scene, false, &flat);
+            }
+        };
+        tick(a, scene, 12);
+        assert!(bearing(a.yaw).dot(Vec2::X) > 0.99);
+        scene.runner = Some(home + Vec2::Y * 30.);
+        tick(a, scene, 12);
+        assert!(bearing(a.yaw).dot(Vec2::Y) > 0.99);
+        assert_eq!(a.activity, Alert);
+        assert_eq!(a.point, home);
+        tick(a, scene, 180);
+        assert_eq!(a.activity, StandOff);
+        assert!(a.point.distance(scene.runner.unwrap()) > 40.);
+        let away = a.point;
+        tick(a, scene, 100);
+        assert_eq!(a.point, away);
+        scene.runner = None;
+        tick(a, scene, 10);
+        assert_eq!(a.activity, Return);
+        assert!(a.point.distance(home) < away.distance(home));
+    }
+
+    #[test]
+    fn adventure_marmot_whistles_upright_once_before_hiding() {
+        let mut p = population();
+        let at = p.animals[1].home;
+        let scene = Scene {
+            adventure: true,
+            runner: Some(at + Vec2::X * 5.),
+            ..calm()
+        };
+        let tick = crate::aventure::SPEED as f32 * 0.1;
+        p.advance(tick, camera(at), scene, &flat);
+        assert!(!p.animals[1].alarm);
+        let mut calls = 0;
+        for _ in 0..10 {
+            p.advance(tick, camera(at), scene, &flat);
+            let a = &mut p.animals[1];
+            assert_eq!(a.activity, Alert);
+            if std::mem::take(&mut a.alarm) {
+                assert!(a.vigilance >= 0.85);
+                calls += 1;
+            }
+        }
+        assert_eq!(calls, 1);
+        p.advance(0., camera(at), scene, &flat);
+        assert_eq!(p.animals[1].activity, Alert);
+        for _ in 0..30 {
+            p.advance(tick, camera(at), scene, &flat);
+            assert!(!p.animals[1].alarm);
+        }
+        assert_eq!(p.animals[1].activity, Shelter);
+        for rain in [false, true] {
+            let mut wet = population();
+            let weather = Scene {
+                sun: if rain { 45. } else { -5. },
+                rain: if rain { 4. } else { 0. },
+                ..scene
+            };
+            for _ in 0..20 {
+                wet.advance(tick, camera(at), weather, &flat);
+                assert!(!wet.animals[1].alarm);
+            }
+            assert_eq!(wet.animals[1].activity, Shelter);
+        }
+    }
+
+    #[test]
+    fn adventure_griffon_banks_into_sunny_lift_then_glides_down() {
+        let scene = Scene {
+            adventure: true,
+            sun: 50.,
+            ..calm()
+        };
+        let mut p = population();
+        let a = p.animals.iter_mut().find(|a| a.species == Griffon).unwrap();
+        let cycle = |a: &mut Animal, weather| {
+            let mut low = f32::MAX;
+            let mut high = 0_f32;
+            let mut banks = [0_f32; 2];
+            for i in 0..200 {
+                let previous = a.altitude;
+                a.fly(i as f64, 1., weather, &flat);
+                assert!(a.altitude >= 1462.);
+                assert_eq!(a.moving, 0.);
+                low = low.min(a.altitude);
+                high = high.max(a.altitude);
+                if i > 0 {
+                    let direction = usize::from(a.altitude > previous);
+                    banks[direction] = banks[direction].max(a.bank);
+                }
+            }
+            (high - low, banks)
+        };
+        let (rise, [glide, climb]) = cycle(a, scene);
+        assert!(rise > 85. && climb > glide);
+        for weather in [
+            Scene { cloud: 1., ..scene },
+            Scene { rain: 3., ..scene },
+            Scene {
+                wind: Vec2::X * 20.,
+                ..scene
+            },
+        ] {
+            a.flight_floor = 0.;
+            assert_eq!(cycle(a, weather).0, 0.);
+        }
+        a.fly(0., 1., Scene { sun: -5., ..scene }, &flat);
+        assert_eq!(a.activity, Shelter);
+    }
+
     #[test]
     fn terrain_barrier_and_orbit_clearance() {
         let mut p = population();
