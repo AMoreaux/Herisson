@@ -2723,6 +2723,61 @@ impl App {
             auto
         };
         let v = st.speed;
+        let adventure_look = st.adventure.as_ref().map(|a| {
+            let v = &a.avatar;
+            crate::outfit::Outfit::adventure(
+                &a.physio.run.rt,
+                st.swim.blend > 0.1,
+                [
+                    v.female as u8,
+                    v.skin,
+                    v.hair,
+                    v.style,
+                    v.beard as u8,
+                    v.shorts,
+                    v.cap as u8,
+                ],
+                &a.pack,
+            )
+        });
+        if let (Some(a), Some(look)) = (&mut st.adventure, adventure_look) {
+            if self.dawn.is_some()
+                || a.book.indoors
+                || a.pack.camped()
+                || a.wake.is_some()
+                || a.departure.is_some()
+                || a.evening.is_some()
+                || a.journey.resting()
+                || a.journey.waiting()
+                || st.free.swimming
+                || st.swim.blend > 0.1
+                || self.seat.is_some()
+                || a.ridge.is_some()
+            {
+                a.gestures = Default::default();
+            } else if !a.playback.paused() && !a.party.paused() {
+                let weather = self.weather.scene_conditions.as_ref();
+                let run = &a.physio.run;
+                a.gestures.advance(
+                    dt as f32,
+                    crate::adventure_gestures::Walk {
+                        gear: look.gesture_gear(),
+                        moving: v >= IDLE_BELOW_MPS,
+                        slope_deg: st.slope as f32,
+                        effort: run.last_readout.map_or(0., |r| r.vo2r as f32),
+                        sweat_l_h: run
+                            .rt
+                            .hydration
+                            .as_ref()
+                            .map_or(0., |h| h.factors.rate_l_h as f32),
+                        wind: weather.map_or(0., |w| w.wind_mps as f32),
+                        gust: weather.map_or(0., |w| w.gust_mps as f32),
+                        greeting: a.encounter.hiker.is_some_and(|h| h.greeting > 0.),
+                    },
+                );
+            }
+        }
+        let gesture = st.adventure.as_ref().and_then(|a| a.gestures.motion);
         let ridge = st.adventure.as_ref().and_then(|a| a.ridge.as_ref());
         // Let the last stride settle for 0.6 s without changing the speed,
         // effort or distance recorded by the expedition.
@@ -2771,6 +2826,9 @@ impl App {
             }
             let breath = ridge.map_or(0., |r| r.breath());
             rig.apply_posture(&mut pose, st.posture.0 as f32, st.posture.1 as f32 + breath);
+            if let Some(motion) = gesture {
+                motion.apply(rig, &mut pose);
+            }
             (anchor, st.heading as f32, pose)
         };
         let bedding = match evening {
@@ -2844,22 +2902,8 @@ impl App {
                     crate::outfit::Outfit::current(&run.rt, st.swim.blend > 0.1)
                 }),
             };
-            if let Some(a) = &st.adventure {
-                let v = &a.avatar;
-                look = crate::outfit::Outfit::adventure(
-                    &a.physio.run.rt,
-                    st.swim.blend > 0.1,
-                    [
-                        v.female as u8,
-                        v.skin,
-                        v.hair,
-                        v.style,
-                        v.beard as u8,
-                        v.shorts,
-                        v.cap as u8,
-                    ],
-                    &a.pack,
-                );
+            if let Some(outfit) = adventure_look {
+                look = outfit;
             } else {
                 look.female = crate::profil::female_runner();
             }
@@ -2868,6 +2912,19 @@ impl App {
             }
             if let Some(mesh) = wardrobe.update(look, &mut joints, ground) {
                 self.gpu.dress_runner(&mesh);
+            }
+            if let Some(a) = &st.adventure {
+                // Both accessories follow the final spine after foot IK.
+                let collar = &mut joints[crate::outfit::COLLAR];
+                *collar = (Mat4::from_cols_array(collar)
+                    * Mat4::from_translation(Vec3::Y * (0.058 * a.gestures.collar)))
+                .to_cols_array();
+                if let Some(motion) = gesture {
+                    let bag = &mut joints[crate::outfit::BAG];
+                    *bag = (Mat4::from_cols_array(bag)
+                        * Mat4::from_translation(Vec3::Y * motion.bag_lift()))
+                    .to_cols_array();
+                }
             }
             if staging {
                 let bag = &mut joints[crate::outfit::BAG];

@@ -172,6 +172,9 @@ export function storyStage(ctx, output, noise, impulse, story) {
   stone.type = "lowpass";
   near.connect(wet).connect(room);
   near.connect(compressor);
+  // Share the landscape noise. The chest animation drives both phases,
+  // so pausing or muting cannot leave a scheduled exhale behind.
+  let breath;
   let track;
   let stride = -1, nextDrop = 0;
   const strides = [];
@@ -193,6 +196,20 @@ export function storyStage(ctx, output, noise, impulse, story) {
       stone.frequency.setTargetAtTime(16500 * view.outside + 480, t, .09);
       const reflection = scene.adventure ? (scene.rock ? .68 : scene.forest ? .18 : .35) : .45;
       wet.gain.setTargetAtTime(reflection + 1.45 * depth + water, t, .16);
+      const flow = scene.adventure ? scene.breath ?? 0 : 0;
+      if (flow && !breath) {
+        const filter = ctx.createBiquadFilter(), level = ctx.createGain();
+        filter.type = "bandpass";
+        filter.Q.value = 1.1;
+        level.gain.value = 0;
+        noise.connect(filter).connect(level).connect(near);
+        breath = { filter, level };
+      }
+      if (breath) {
+        const inhale = flow > 0;
+        breath.filter.frequency.setTargetAtTime(inhale ? 1280 : 640, t, .08);
+        breath.level.gain.setTargetAtTime(Math.abs(flow) * view.foot * (inhale ? .066 : .1), t, .055);
+      }
       if (scene.adventure) {
         if (scene.stride != null && scene.stride !== stride)
           step(ctx, noise.buffer, near, scene, view, scene.stride, t);

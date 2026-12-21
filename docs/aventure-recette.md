@@ -187,6 +187,14 @@ Laisser le rêve se terminer. Vérifier le retour sous la toile huit secondes av
 
 Après une nuit, rouvrir le carnet à la même position. Vérifier le passage à l’étape suivante, le refus d’une deuxième nuit et le maintien du repli. Recharger la partie et remonter l’abri au même endroit. La marche restante doit être inchangée. Après 5 minutes de marche simulée, lancer une sieste, suspendre puis reprendre. Au réveil, la sortie et la distance sont conservées. Aucune deuxième sieste ne doit être proposée. Après 30 minutes de marche cumulées dans la sortie, le sommeil complet redevient disponible.
 
+### Vérifier les gestes spontanés
+
+Sur ordinateur et téléphone, en Poursuite par temps calme, marcher avec un sac de randonnée et les mains libres. Après quelques secondes, vérifier les deux tractions décalées, le léger mouvement du sac et la continuité des pas. Refaire le trajet avec la ceinture de 2 L seule, puis avec les bâtons en main. Le personnage doit garder sa prise et laisser la ceinture tranquille.
+
+Porter une veste par vent soutenu (au moins 5,5 m/s ou rafales à 9,5 m/s). Vérifier que le col se relève une fois, redescend progressivement après une accalmie et reste inactif si la veste est rangée. Marcher assez longtemps pour transpirer et observer la main droite balayer le front. Le salut à un autre randonneur reste prioritaire.
+
+Remonter une pente de plus de 6° pendant plusieurs secondes. Vérifier deux inspirations brèves suivies chacune d’une expiration plus longue, y compris avec les bâtons. Tester la pause, la reprise et **Ambiance de la vallée** à zéro. Vérifier que les gestes ne se superposent ni à la nage, ni aux haltes assises, ni aux scènes de bivouac.
+
 ### Vérifier le salut sur le sentier
 
 De jour par temps sec, partir seul du parking de l’Hospice de France. Choisir **Rejoindre** et observer le sentier en Poursuite sur ordinateur puis en vue immersive sur téléphone. Rattraper le marcheur, vérifier la main levée du côté du joueur, la réponse de tête en vue extérieure, les pas décalés et le passage sur le côté. Le GPS et la caméra doivent conserver leur réglage. Le passant ne reçoit ni pseudo ni marqueur et ne rejoint pas la cordée.
