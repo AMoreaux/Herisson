@@ -23,6 +23,8 @@ export function reflections(ctx) {
 }
 
 export function outdoorLevel(scene) {
+  const camp = scene?.campNight;
+  if (camp) return 1 - camp.depth * (camp.tarp ? .6 : .84);
   if (scene?.story === "goutte") return 1-immersion(scene.storySeconds);
   if (scene?.story === "braise") return 1-.97*windowLevel(scene.storySeconds,38,72,109,153);
   if (scene?.story === "songe") return 1-dreamLight(scene.storySeconds).immersion;

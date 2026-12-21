@@ -501,6 +501,37 @@ impl App {
                 .adventure
                 .as_ref()
                 .filter(|a| !a.playback.paused());
+            let areas = self.trail_state.areas.as_ref();
+            let ground = areas
+                .map(|a| a.flags_at(feet[0], feet[2]))
+                .unwrap_or_default();
+            // The sleeper stays at camp even while the dream camera travels.
+            // Keep the real weather separate from the story's scene_conditions.
+            let night = active
+                .filter(|_| !self.dawn.as_ref().is_some_and(|d| d.paused))
+                .and_then(|a| {
+                    a.journey.camp_sleep()?;
+                    let kit = a.pack.camp_view()?;
+                    let depth = match a.evening {
+                        Some(crate::bivouac::Evening::Bedtime(s)) => s.inside(),
+                        _ => 1.,
+                    };
+                    let wx = self.weather.conditions.as_ref();
+                    let facing = kit.site.map(|site| f64::from(site) * 45. + 180.);
+                    let angle = facing
+                        .zip(wx)
+                        .map(|(door, w)| (w.wind_dir_deg - door).to_radians());
+                    Some(serde_json::json!({
+                        "depth":depth, "tarp":kit.shelter.starts_with("tarp-"),
+                        "altitude":feet[1], "forest":ground.forest,
+                        "wind":wx.map_or(0.,|w|w.wind_kmh()),
+                        "gust":wx.map_or(0.,|w|w.gust_mps*3.6),
+                        "headwind":angle.map_or(0.,f64::cos),
+                        "pan":angle.map_or(0.,f64::sin),
+                        "rain":wx.filter(|w| !w.snowing).map_or(0.,|w|w.precip_mm_h),
+                        "snow":wx.is_some_and(|w|w.snowing || w.fresh_snow),
+                    }))
+                });
             let departure = active.and_then(|a| a.departure);
             let wake_seconds = active.and_then(|a| {
                 a.wake
@@ -511,7 +542,11 @@ impl App {
                 && self.dawn.is_none()
                 && self.nav.view != super::app_navigation::View::Free;
             let person = Vec3::from_array(feet.map(|p| p as f32));
-            let ear = if on_path { person + Vec3::Y * 1.6 } else { eye };
+            let ear = if on_path || night.is_some() {
+                person + Vec3::Y * 1.6
+            } else {
+                eye
+            };
             let water = self.waterways.sounds(ear, height).map(|pos| {
                 pos.map(|p| {
                     let rel = p - ear;
@@ -521,7 +556,7 @@ impl App {
             // In the atlas the listener stays on the path, not hundreds of
             // metres above it. Detached ground views follow the camera.
             let landscape = discovery.then(|| {
-                let [x, altitude, z] = if self.nav.overview() || on_path {
+                let [x, altitude, z] = if self.nav.overview() || on_path || night.is_some() {
                     feet
                 } else {
                     [
@@ -530,7 +565,6 @@ impl App {
                         eye.z as f64,
                     ]
                 };
-                let areas = self.trail_state.areas.as_ref();
                 let flags = areas.map(|a| a.flags_at(x, z)).unwrap_or_default();
                 let shore = areas.and_then(|a| a.shore_distance_m(x, z, 55.));
                 let [cx,cy,cz,fire] = self.gpu.camp;
@@ -545,7 +579,6 @@ impl App {
                     && self.trail.rig.is_some())
                     .then(|| u8::from(self.trail.phases[1] >= 0.5))
                     .or_else(|| departure?.contact(self.trail.rig.as_ref()?, person));
-                let ground=areas.map(|a|a.flags_at(feet[0],feet[2])).unwrap_or_default();
                 let team=self.dawn.as_ref().filter(|d| d.story==crate::parenthese::Story::Storm).map(|d|{
                     d.team().map(|runner|{
                         let p=runner.point.as_vec2();
@@ -555,7 +588,7 @@ impl App {
                     })
                 });
                 serde_json::json!({
-                    "adventure":adventure, "stride":stride,
+                    "adventure":adventure, "stride":stride, "campNight":night,
                     "panorama":adventure && (self.seat.is_some() || self.canvas.has_attribute("data-panorama")),
                     "story":self.dawn.as_ref().map(|d|d.story.id()),
                     "team":team,
@@ -586,8 +619,8 @@ impl App {
                     "water":water, "landscape":landscape,
                     "sources":sources, "records":if self.dawn.is_some() { &records[..0] } else { &records[..] },
                     "save":save.then_some([f.pop.time,bear.x as f64,bear.y as f64]),
-                    // Hear the dream without advancing sightings or the field guide.
-                    "active":playing || wake_seconds.is_some() || departure.is_some() || (adventure && self.dawn.as_ref().is_some_and(|d| !d.paused))
+                    // Hear the night without advancing sightings or the field guide.
+                    "active":playing || (adventure && night.is_some()) || wake_seconds.is_some() || departure.is_some() || (adventure && self.dawn.as_ref().is_some_and(|d| !d.paused))
                 })
                 .to_string(),
             );
