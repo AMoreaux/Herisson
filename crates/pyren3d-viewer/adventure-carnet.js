@@ -169,7 +169,7 @@ export function summitGoal(s, edit = false) {
   const minimum = goal?.access?.minimum || 1;
   const steps = goal ? [
     ["Entrer dans un refuge", earned("Premier refuge")],
-    ["Cumuler 5 km", earned("5 km")],
+    ["Cumuler 3 km", earned("3 km")],
     ["Cumuler 500 m de D+", earned("500 m D+")],
     ...(high ? [["Atteindre un premier sommet", earned("Premier sommet")]] : []),
     ...(high || goal.access?.crampons ? [["Obtenir des crampons au refuge", items.some(i => i.kind === "crampons" && (i.qty || i.reserve))]] : []),

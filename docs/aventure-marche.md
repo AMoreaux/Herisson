@@ -129,7 +129,7 @@ Dans les six refuges gardés, **Eau gratuite** permet de boire sans flasque, san
 
 En marche, les glucides digérés économisent le glycogène. Au repos dans un refuge et pendant une nuit au bivouac, les glucides absorbés encore disponibles reconstituent progressivement la réserve dans la limite de sa capacité.
 
-Dans le jeu, les deux minutes de sommeil représentent 45 minutes de digestion en bivouac et deux heures au refuge. La sieste en bivouac garde le rythme habituel. Seuls les aliments consommés et l’eau bue participent à cette récupération. Une gourde pleine dans le sac ne réduit pas la soif du marcheur. Avaler une barre et plusieurs gorgées d’un coup peut provoquer des troubles digestifs et des pertes d’eau et de glucides. Le carnet conserve les quantités en attente si tu interromps la partie.
+Dans le jeu, les deux minutes de sommeil représentent 45 minutes de digestion en bivouac et quatre heures au refuge. Le menu montagnard complet apporte deux portions de 90 g de glucides pour 40 gouttes pendant le service chaud. Le personnage boit aussi l’eau du refuge pendant la nuit pour compenser son déficit au réveil, sans remplir ses contenants. La sieste en bivouac garde le rythme habituel. Seuls les aliments consommés et l’eau bue participent à cette récupération. Une gourde pleine dans le sac ne réduit pas la soif du marcheur. Avaler une barre et plusieurs gorgées d’un coup peut provoquer des troubles digestifs et des pertes d’eau et de glucides. Le carnet conserve les quantités en attente si tu interromps la partie.
 
 ## Quand le personnage a froid
 
@@ -206,13 +206,13 @@ Le fil d’événements signale le matériel débloqué. Dans la boutique, coche
 | --- | --- |
 | Premier refuge | Kit de départ, montre GPS et jumelles 4× |
 | 1 km | Polaire, short thermique, sac 5 L et flasque supplémentaire |
-| 3 km | Bâtons en aluminium, veste de pluie et carte du secteur |
-| 5 km | Premiers crampons, doudoune et poche à eau 2 L |
+| 3 km | Premiers crampons, bâtons en aluminium, veste de pluie et carte du secteur |
+| 5 km | Doudoune et poche à eau 2 L |
 | 500 m D+ | Premier piolet et sac 12 L |
 | Premier lac | Flasque filtrante et short doublé |
 | 10 km | Tarp de randonnée, duvet d’été et matelas en mousse |
 | Premier col | GPS de randonnée et crampons techniques |
-| Premier sommet | Corde, baudrier et sac 20 L |
+| Premier sommet | Corde, baudrier, piolet Ride et sac 20 L |
 | 3 refuges | Lanterne de camp et réchaud compact |
 | 3 sommets | Sac 35 L, corde légère et duvet de montagne |
 | Premier 3 000 | Tente d’altitude et sac 50 L |
@@ -440,7 +440,7 @@ Le sommeil clôture la sortie et applique les progrès sur place. L’abri reste
 
 ## Choisir une expédition au refuge
 
-Le **gardien** examine en priorité l’objectif suivi s’il figure au tableau. À l’Hospice, il privilégie ensuite une boucle qui fait progresser vers les premiers succès. Après 5 km, il propose de préférence un autre trajet hors sommet. Si un passage bloque, il en explique la cause et propose un autre itinéraire quand il en trouve un. Le temps de marche est affiché en minutes réelles et l’heure d’arrivée suit l’horloge du jeu.
+Le **gardien** examine en priorité l’objectif suivi s’il figure au tableau. À l’Hospice, il privilégie ensuite une boucle qui fait progresser vers les premiers succès. Après 3 km, il propose de préférence un autre trajet hors sommet. À Vénasque, il suggère le pic de Sauvegarde comme premier sommet si le trajet est ouvert. À la Rencluse, il rappelle la préparation de la cordée avant l’Aneto. Si un passage bloque, il en explique la cause et propose un autre itinéraire quand il en trouve un. Le temps de marche est affiché en minutes réelles et l’heure d’arrivée suit l’horloge du jeu.
 
 La fiche du gardien ou du tableau simule la sortie à effort et météo constants, avec ta tenue et ta fatigue actuelles. Comme pour les sorties par étapes, le simulateur utilise une copie de tes provisions, sans prévoir de remplissage en chemin. Vers un autre refuge, elle couvre l’aller. Pour un col, un sommet ou un lac, elle simule aussi le retour par le même chemin. Le GPS s’arrête à destination. À toi de lancer le retour. La fiche indique la fatigue la plus élevée à l’arrivée, les épisodes de froid ou de chaleur, les provisions et les succès possibles. La simulation ne valide aucun succès.
 

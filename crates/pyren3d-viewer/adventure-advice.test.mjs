@@ -280,7 +280,7 @@ test("le sommet personnel reste indépendant du défi et s’adapte à la cordé
   s.journey.pin = lake.id;
   s.summits = [summit];
   s.ambition = { ...summit, alt: 3404, access: { minimum: 2 } };
-  s.journey.achievements = ["Premier refuge", "5 km"];
+  s.journey.achievements = ["Premier refuge", "1 km", "3 km"];
   s.pack.items.push({ kind: "crampons", reserve: 1 });
   const html = summitGoal(s, true);
   assert.match(html, /✓ Obtenir des crampons/);
@@ -290,4 +290,21 @@ test("le sommet personnel reste indépendant du défi et s’adapte à la cordé
   s.ambition.done = true;
   assert.match(summitGoal(s), /Sommet atteint/);
   assert.equal(s.journey.pin, "lake");
+});
+
+test("Vénasque propose Sauvegarde avant le premier sommet et respecte le choix du joueur", () => {
+  const s = fresh();
+  s.here.id = "refuge:way/1190012180";
+  const peak = "sommet:node/1060153622";
+  s.offers = [lake, { ...summit, id: peak, name: "Sauvegarde" }];
+  const routes = { lake: route(60), [peak]: route(600) };
+  const first = consult(s, routes);
+  assert.match(first, /corde, le baudrier et le piolet/);
+  assert.match(first, /value="sommet:node\/1060153622" selected/);
+  s.journey.pin = lake.id;
+  assert.match(consult(s, routes), /value="lake" selected/);
+  s.journey.achievements = ["Premier sommet"];
+  assert.match(consult(s, routes), /forme ta cordée/);
+  s.journey.achievements.push("Premier 3 000");
+  assert.doesNotMatch(consult(s, routes), /forme ta cordée/);
 });

@@ -79,7 +79,7 @@ function kitchen(s, ui, wait) {
     const hint = missing > 0 ? `<small class="av-short">Manque ${drops(missing)}</small>` : "";
     return `<label class="av-dish">
       ${art(i)}
-      <span><b>${esc(i.name)}</b><small>${num(i.carbsG)} g de glucides</small>${hint}</span>
+      <span><b>${esc(i.name)}</b><small>${i.id === "menu-montagnard" ? "Deux portions · " : ""}${num(i.carbsG)} g de glucides</small>${hint}</span>
       <span class="av-prize" aria-label="${drops(i.price)}">${drop}${num(i.price)}</span>
       <input type="radio" name="meal" value="${esc(i.id)}" ${selected === i ? "checked" : ""} ${missing > 0 || wait ? "disabled" : ""}>
     </label>`;
@@ -108,7 +108,7 @@ function rest(s, view, wait) {
       <div class="av-hut-heading"><h3>${nap ? "Sieste" : "Nuit au refuge"}</h3><small>Gratuit</small></div>
       ${outing}
       <p>${effects}</p>
-      ${nap ? "" : note("Le sommeil simule 2 h de digestion.")}
+      ${nap ? "" : note("Une nuit simule 4 h de digestion et compense le manque d’eau. Remplis tes gourdes avant de partir.")}
       ${wait || (nap ? main("nap", "Faire une sieste · 30 s") : main("sleep", "Terminer la sortie et dormir · 2 min"))}
       ${nap ? button("dorm", "Voir le dortoir") : button("bench", "Voir la sieste · 30 s")}
     </div>

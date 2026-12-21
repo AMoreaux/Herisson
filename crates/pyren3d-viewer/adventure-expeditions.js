@@ -5,7 +5,7 @@ import { routeKit, supplies, slotNames } from "./adventure-inventory.js";
 const specialties = {
   "refuge:way/220270171": [
     "à la Rencluse",
-    "Même sans sac, tu peux garder une flasque en main.",
+    "Mange avant de dormir pour récupérer des glucides. Si le service chaud est fermé, la cuisine propose un petit-déjeuner froid.",
   ],
   "refuge:way/326817179": [
     "sur le versant du Portillon",
@@ -17,7 +17,7 @@ const specialties = {
   ],
   "refuge:way/1190012180": [
     "à Vénasque",
-    "Compare ton eau disponible à la durée du trajet et aux services à l’arrivée.",
+    "Avant de rejoindre la Rencluse, mange et fais le plein. Emporte des barres pour la traversée si tu arrives après le service chaud.",
   ],
   "refuge:node/11190742937": [
     "au Maupas",
@@ -261,7 +261,20 @@ function routeDetail(s, item, advice, alternative) {
   </div>`;
 }
 
+function nextStep(s) {
+  const has = badge => s.journey.achievements?.includes(badge);
+  if (s.here.id === "refuge:way/63820853")
+    return !has("1 km") ? "Fais la boucle de l’Hospice pour débloquer la polaire et le sac 5 L."
+      : !has("3 km") ? "À 3 km cumulés, tu débloques les crampons et la veste de pluie. La boucle des prairies peut t’y amener."
+      : !has("Premier sommet") ? "Retire tes crampons gratuitement et rejoins Vénasque pour préparer ton premier sommet." : "";
+  if (!["refuge:way/1190012180", "refuge:way/220270171"].includes(s.here.id) || has("Premier 3 000")) return "";
+  if (!has("Premier sommet"))
+    return "Pour préparer l’Aneto, vise un premier sommet comme le pic de Sauvegarde depuis Vénasque. Tu débloqueras la corde, le baudrier et le piolet Ride.";
+  return "Avant l’Aneto, pense à retirer corde, baudrier et piolet au refuge. Prévois un repas et une nuit à la Rencluse, puis forme ta cordée.";
+}
+
 function guardian(s, trips, choice, easy, detail) {
+  const step = nextStep(s);
   const [where, tip] = specialties[s.here.id] || ["au refuge", "Vérifie ton équipement."];
   const suggestion = pause(s) || (choice?.site.kind === "loop" ? "Commence par une boucle autour de l’Hospice. Je te guide, même sans GPS."
     : !easy && choice?.advisory ? "Tu peux partir. Équipe-toi si possible avant de sortir."
@@ -277,6 +290,7 @@ function guardian(s, trips, choice, easy, detail) {
     <div class="av-greeting">${art("gardien")}<div>
       <h3>${esc((s.here.meal ? "Bienvenue " : "Notes du gardien ") + where)}</h3>
       <p>${esc(suggestion)}</p></div></div>
+    ${step ? note(step) : ""}
     ${note(daylight(s))}
     ${s.ambition ? actions(button("passport", (s.ambition.done ? "Sommet atteint · " : "Mon sommet · ") + s.ambition.name)) : ""}
     ${s.status.size > 1 ? note("Vous êtes " + s.status.size + " en cordée. Vérifiez le matériel de chacun.") : ""}
@@ -309,9 +323,11 @@ export function expeditions(view, s, ui, command) {
   const find = id => all.find(item => item.site.id === id);
   const selected = find(ui.quest);
   const loops = trips.filter(item => item.site.kind === "loop" && item.route && (!item.reason || item.advisory));
-  const first = s.journey.achievements?.includes("5 km") ? null
+  const first = s.journey.achievements?.includes("3 km") ? null
     : loops.find(item => item.route.forecast?.badges.length) || loops[0];
-  const choice = selected || find(s.journey.pin) || first ||
+  const practice = advice && s.here.id === "refuge:way/1190012180" && !s.journey.achievements?.includes("Premier sommet")
+    && open.find(item => item.site.id === "sommet:node/1060153622");
+  const choice = selected || find(s.journey.pin) || practice || first ||
     open.find(item => item.site.kind !== "loop" && item.site.kind !== "sommet") || easy || all[0];
   const rows = items => items.map(item => questRow(s, item, choice === item)).join("");
   const list = !advice && `<div class="av-quest-list" aria-label="Objectifs">

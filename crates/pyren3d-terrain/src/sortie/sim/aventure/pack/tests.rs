@@ -2319,11 +2319,15 @@ fn hospice_progression_uses_the_same_badges_for_display_and_withdrawal() {
     for (goal, items) in [
         ("Premier refuge", &["montre-gps", "jumelles-4"][..]),
         ("1 km", &["short-thermique", "quechua-mh100-zip-h", BAG]),
-        ("3 km", &[JACKET, "kiprun-trail-aluminium-110"]),
         (
-            "5 km",
-            &["forclaz-mt100-synthetique-h", "simond-makalu-12-semi-auto"],
+            "3 km",
+            &[
+                JACKET,
+                "kiprun-trail-aluminium-110",
+                "simond-makalu-12-semi-auto",
+            ],
         ),
+        ("5 km", &["forclaz-mt100-synthetique-h"]),
         (
             "500 m D+",
             &["simond-ocelot-hyperlight-60", "salomon-adv-skin-12"],
