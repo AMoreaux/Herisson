@@ -1,5 +1,7 @@
 use super::*;
 
+mod expedition;
+
 #[test]
 #[ignore = "requires generated data/tiles/maladeta"]
 fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {

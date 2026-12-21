@@ -159,6 +159,29 @@ Après génération des tuiles de la Maladeta, la CI vérifie aussi le rejeu du 
 cargo test --locked -p pyren3d-terrain --bin adventure camp_tests:: -- --ignored
 ```
 
+### Rejouer sept jours en autonomie
+
+La commande précédente inclut aussi [l’expédition de sept jours](../crates/pyren3d-terrain/src/bin/adventure/camp_tests/expedition.rs). Pour afficher le détail de chaque étape sur les tuiles de la Maladeta, lancer la commande suivante.
+
+```sh
+cargo test --locked -p pyren3d-terrain --bin adventure camp_tests::expedition -- --ignored --nocapture
+```
+
+Du 12 au 18 juillet 2026 dans le jeu, le marcheur part de La Besurta à 55 % d’effort. Deux configurations suivent les mêmes étapes, environ 29,9 km et 2 930 m de dénivelé positif au total. Le serveur valide chaque déplacement et chaque emplacement. Le test reprend la sauvegarde après dix minutes de déconnexion à mi-cuisson puis à mi-sommeil, chaque soir. Il vérifie les stocks, la position au réveil et l’ajout d’une seule étape au journal par nuit.
+
+Le joueur dispose déjà du budget pour préparer son sac de 35 L. Il emporte 14 barres, sept risottos, un réchaud, 100 g de gaz, un briquet et une lanterne de poche chargée. Il consomme deux barres et un risotto par jour. Après la septième nuit, il reste 44 g de gaz et 6 h 46 min 30 s d’éclairage. Le test vérifie que le huitième repas est impossible, puis que l’achat et la recharge sont disponibles une fois entré à La Rencluse.
+
+L’autonomie suppose un accès à l’eau. Aux 2,6 L du départ s’ajoutent 6,6 L au robinet le premier jour et aux sources avec filtration du troisième au sixième jour. Le marcheur boit 8,4 L et termine avec 0,8 L dans le sac. Le modèle indique encore un déficit hydrique de 1,11 L avec le tarp et de 1,25 L avec la tente.
+
+La météo est fixée pour comparer les équipements. À 1 800 m, la troisième nuit passe de 14 °C et 3 km/h de vent au sec à 3 °C, 30 km/h de vent et 3 mm/h de pluie. Le moteur tient compte de l’altitude du camp.
+
+| Abri, duvet et matelas | Masse de départ | Récupération à la 3e nuit | Fatigue des jambes au 3e réveil | Glycogène au 7e réveil |
+| --- | ---: | ---: | ---: | ---: |
+| Tarp léger, Été, mousse | 9,74 kg | 54 % | 20,42 % | 109 g |
+| Tente Altitude, Montagne, isolant | 11,42 kg | 87 % | 5,81 % | 91 g |
+
+Ces mesures servent à comparer les deux sacs dans la simulation. Le parcours comporte des passages hors sentier. Il ne valide ni un itinéraire de randonnée réel ni un plan de nutrition.
+
 ## Dix joueurs et trois cordées
 
 Les scripts PostgreSQL demandent un utilisateur local non privilégié et les exécutables PostgreSQL. Ils utilisent des clusters temporaires sans écoute TCP. Le [banc de présence](../scripts/bench-adventure-presence.mjs) ouvre des connexions TCP sur la boucle locale. Il n’envoie rien au service public.
