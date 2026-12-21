@@ -84,11 +84,31 @@ impl Shelter {
         fire: CampFire,
         scene: Scene,
         t: f32,
+        ignition: f32,
     ) -> [f32; 4] {
-        let Some(base) = self.hearth.filter(|_| self.preview.is_none()) else {
+        let Some(base) = self
+            .hearth
+            .filter(|_| self.preview.is_none() && self.kit.progress >= 0.93)
+        else {
             return [0.; 4];
         };
-        let power = f32::from(fire == CampFire::Lit && !self.sleeping);
+        let power = f32::from(fire == CampFire::Lit && !self.sleeping && self.kit.progress >= 1.)
+            * ignition;
+        if power > 0. && power < 1. {
+            // A short spray of sparks from the tinder before the first full flames.
+            let mut mesh = Mesh(parts);
+            let u = power.sqrt();
+            for i in 0..8 {
+                let (s, c) = (i as f32 * 2.4).sin_cos();
+                let drift = v(s * 0.20, 0.45 + 0.18 * c, c * 0.20) * u;
+                mesh.ball(
+                    base + Vec3::Y * 0.18 + drift,
+                    v(0.015, 0.036, 0.015) * (1. - u),
+                    0xffc460,
+                    5.,
+                );
+            }
+        }
         Mesh(parts).hearth(base, t, v(scene.wind.x, 0., scene.wind.y), power);
         (base + Vec3::Y * 0.38).extend(power).to_array()
     }

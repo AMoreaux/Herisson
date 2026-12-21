@@ -241,11 +241,15 @@ Cette vérification utilise le même décor de référence pour tous, même avec
 | Tarp Rando | 6 | 1 min 51 s |
 | Tente Altitude | 7 | 2 min 09 s |
 
-Le montage interrompt le GPS. Le compteur avance pendant le jeu actif, s’arrête en pause et reprend avec la partie. Toucher le compteur pour annuler. Pour repartir, toucher **Bivouac** puis **Replier l’abri**. Le repli est enregistré immédiatement, y compris lors d’un secours. L’abri garde sa place dans le sac pendant toute l’opération.
+Le montage interrompt le GPS. Le personnage pose son sac, déroule la toile et dresse la tente ou le tarp. La lumière passe de la fin d’après-midi au crépuscule selon la date du jeu et la position du camp. Quand le compteur arrive à zéro, si le terrain et la météo le permettent, le marcheur allume le feu. La caméra reste encore quatre secondes au camp.
+
+Les gestes suivent le décompte du montage. **Pause** ou **Espace** suspend aussi le jeu. **Vue libre** ou **Échap** quitte la scène et permet de tourner autour du camp. Le montage continue tant que le jeu est actif. Pour l’annuler, touche le compteur puis choisis **Annuler le montage**.
+
+Seule la scène prend les couleurs du soir. Le calendrier et la météo partagés continuent normalement, même en pause. Les gestes ne comptent aucune distance et l’abri garde sa place dans le sac. En cas de reprise, le compteur reprend sans rejouer la scène. Si les animations sont réduites, le jeu en pause ou le décor indisponible, le montage suit aussi son cours habituel sans la scène.
 
 ## Reprendre le chemin
 
-Quand tu replies un abri entièrement monté, le personnage s’accroupit, rassemble la toile, remet son sac et marche de l’entrée de l’abri jusqu’au point où tu t’étais arrêté. Le départ dure environ douze secondes. Après une nuit au même camp, tu retrouves la lumière du réveil et les chants d’oiseaux. Si tu n’y as pas dormi ou si tu as rechargé la partie depuis le réveil, la scène garde la lumière du moment.
+Pour repartir, touche **Bivouac** puis **Replier l’abri**. Le repli est enregistré immédiatement, y compris lors d’un secours. Quand tu replies un abri entièrement monté, le personnage s’accroupit, rassemble la toile, remet son sac et marche de l’entrée de l’abri jusqu’au point où tu t’étais arrêté. Le départ dure environ douze secondes. Après une nuit au même camp, tu retrouves la lumière du réveil et les chants d’oiseaux. Si tu n’y as pas dormi ou si tu as rechargé la partie depuis le réveil, la scène garde la lumière du moment.
 
 **Pause** ou **Espace** suspend le geste. **Passer** ou **Échap** rend la main immédiatement. Les premiers pas restent dans le camp. Ils n’ajoutent ni distance, ni temps d’effort, ni consommation. Tu choisis ensuite ta direction ou ton prochain itinéraire. L’heure de l’aventure reste celle du massif.
 

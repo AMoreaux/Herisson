@@ -2647,6 +2647,7 @@ impl App {
         } else {
             self.adventure_shelter()
         };
+        self.advance_installation(dt);
         if self.fauna.shelter.is_some_and(|s| s.sleeping) {
             self.gpu.runner.visible = false;
             self.gpu.runner.shadow_on = false;
@@ -2695,9 +2696,14 @@ impl App {
             0.0
         };
         st.ik += (ik_target - st.ik).clamp(-k, k);
+        let installation = st.adventure.as_ref().and_then(|a| a.installation);
         let departure = st.adventure.as_ref().and_then(|a| a.departure);
         let anchor = Vec3::from_array(st.feet.map(|p| p as f32));
-        let (mut feet, heading, mut pose) = if let Some(shot) = departure {
+        let staging = installation.is_some() || departure.is_some();
+        let (mut feet, heading, mut pose) = if let Some(shot) = installation {
+            let (at, heading) = shot.actor();
+            (at, heading, shot.pose(rig))
+        } else if let Some(shot) = departure {
             let (at, heading) = shot.actor(anchor);
             (at, heading, shot.pose(rig, anchor))
         } else {
@@ -2705,7 +2711,7 @@ impl App {
             rig.apply_posture(&mut pose, st.posture.0 as f32, st.posture.1 as f32);
             (anchor, st.heading as f32, pose)
         };
-        if departure.is_some() {
+        if staging {
             feet.y = drawn_ground(
                 &self.layout,
                 &self.heights,
@@ -2740,11 +2746,7 @@ impl App {
             let w = model.transform_point3(Vec3::new(mx, 0.0, mz));
             (height(w.x, w.z) - feet.y).clamp(-0.5, 0.5)
         };
-        let ik = if departure.is_some() {
-            1.
-        } else {
-            st.ik as f32
-        };
+        let ik = if staging { 1. } else { st.ik as f32 };
         if ik > 0.0
             && st.swim.blend < 1.0
             && !self
@@ -2793,15 +2795,21 @@ impl App {
             } else {
                 look.female = crate::profil::female_runner();
             }
-            if departure.is_some_and(|d| d.elapsed < 8.5) {
+            if installation.is_some() || departure.is_some_and(|d| d.elapsed < 8.5) {
                 look.free_hands();
             }
             if let Some(mesh) = wardrobe.update(look, &mut joints, ground) {
                 self.gpu.dress_runner(&mesh);
             }
-            if let Some(shot) = departure {
+            if staging {
                 let bag = &mut joints[crate::outfit::BAG];
-                *bag = shot.bag(Mat4::from_cols_array(bag)).to_cols_array();
+                let back = Mat4::from_cols_array(bag);
+                if let Some(m) = installation
+                    .map(|s| s.bag(back))
+                    .or_else(|| departure.map(|s| s.bag(back)))
+                {
+                    *bag = m.to_cols_array();
+                }
             }
         }
         let tee = match st.sub {

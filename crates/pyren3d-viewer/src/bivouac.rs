@@ -3,8 +3,10 @@
 mod breakfast;
 mod departure;
 mod hearth;
+mod installation;
 pub use breakfast::Coffee;
 pub use departure::Departure;
+pub use installation::Installation;
 mod shelter;
 pub use hearth::CampFire;
 pub mod tales;
@@ -422,7 +424,10 @@ mod tests {
         shelter.preview = Some(true);
         assert_eq!(Off.update(Some(&shelter), true), Off);
         let mut parts = vec![];
-        assert_eq!(shelter.draw_hearth(&mut parts, Lit, clear(), 0.), [0.; 4]);
+        assert_eq!(
+            shelter.draw_hearth(&mut parts, Lit, clear(), 0., 1.),
+            [0.; 4]
+        );
         assert!(parts.is_empty());
         shelter.preview = None;
         let mounted = Some(&shelter);
@@ -441,7 +446,7 @@ mod tests {
         assert_eq!(Off.update(None, true), Off);
         shelter.sleeping = true;
         assert_eq!(Lit.update(Some(&shelter), true), Off);
-        assert_eq!(shelter.draw_hearth(&mut parts, Lit, clear(), 0.)[3], 0.);
+        assert_eq!(shelter.draw_hearth(&mut parts, Lit, clear(), 0., 1.)[3], 0.);
     }
 
     #[test]
@@ -456,7 +461,7 @@ mod tests {
             let land = |p: Vec2| Some(1700. + p.x * 0.1);
             let s = Shelter::place(kit, false, Vec2::ZERO, 0., land).unwrap();
             let mut parts = vec![];
-            let [x, y, z, power] = s.draw_hearth(&mut parts, CampFire::Lit, clear(), 0.);
+            let [x, y, z, power] = s.draw_hearth(&mut parts, CampFire::Lit, clear(), 0., 1.);
             assert_eq!(power, 1.);
             assert!((y - land(Vec2::new(x, z)).unwrap() - 0.38).abs() < 0.001);
             assert!(s.light()[3] < 0.);
@@ -467,7 +472,7 @@ mod tests {
             assert!((portrait.to_radians() - x.atan2(z)).cos() > 0.98);
             assert!(bearing.is_finite() && pitch < 0.);
             let mut cold = vec![];
-            let unlit = s.draw_hearth(&mut cold, CampFire::Off, clear(), 0.);
+            let unlit = s.draw_hearth(&mut cold, CampFire::Off, clear(), 0., 1.);
             assert_eq!(unlit, [x, y, z, 0.]);
             assert!(cold.len() < parts.len());
         }
@@ -559,6 +564,121 @@ mod tests {
                 .is_none()
             );
         }
+    }
+
+    #[test]
+    fn pitch_follows_the_timer_and_leaves_the_pack_at_the_door() {
+        use glam::Mat4;
+        use pyren3d_terrain::trail_mode::{glb::parse_glb, skeleton::Rig};
+        let rig =
+            Rig::from_glb(&parse_glb(include_bytes!("../assets/runner.glb")).unwrap()).unwrap();
+        let sunset = 1_800_000_000_000.;
+        for (site, id) in ["tente-trek", "tente-altitude", "tarp-rando", "tarp-leger"]
+            .into_iter()
+            .enumerate()
+        {
+            let place = |progress| {
+                let kit = CampView {
+                    site: Some(site as u8),
+                    ..gear(id, progress)
+                };
+                Shelter::place(kit, false, Vec2::new(2865., 2085.), 0., |p| {
+                    Some(1700. + p.x * 0.06)
+                })
+                .unwrap()
+            };
+            let mut s = Installation::new(place(0.), sunset);
+            let mut last = s.scene_ms();
+            assert!(last < sunset);
+            let pack = |s: Installation| {
+                let (feet, yaw) = s.actor();
+                let model = Mat4::from_translation(feet)
+                    * Mat4::from_rotation_y(yaw.to_radians())
+                    * Mat4::from_scale(v(-1., 1., 1.));
+                (model * s.bag(Mat4::IDENTITY)).transform_point3(v(0., 1.29, -0.15))
+            };
+            let initial = pack(s);
+            let mut ground = None;
+            let mut parts = vec![];
+            for tick in 1..=240 {
+                let camp = place(tick as f32 / 240.);
+                let dt = if tick == 240 { 0.05 } else { 0.3 };
+                assert!(!s.advance(camp, true, dt));
+                assert!(s.scene_ms() >= last);
+                last = s.scene_ms();
+                if tick < 240 {
+                    assert_eq!(s.glow(), 0.);
+                }
+                if tick >= 20 {
+                    let p = pack(s);
+                    assert!(initial.y - p.y > 0.9);
+                    assert!(p.distance(*ground.get_or_insert(p)) < 0.002);
+                }
+                let (focus, heading, distance) = s.shot(0.46);
+                assert!(focus.is_finite() && heading.is_finite() && distance > 2.);
+                let pose = s.pose(&rig);
+                assert!(rig.globals(&pose).iter().all(|m| m.is_finite()));
+                parts.clear();
+                s.draw(&mut parts);
+                assert!(parts.iter().all(|p| p.origin.iter().all(|x| x.is_finite())));
+            }
+            assert!(last > sunset);
+            let camp = place(1.);
+            let (feet, yaw) = s.actor();
+            let fire = camp.hearth.unwrap();
+            assert!(feet.distance(fire) > 0.9);
+            let wrists = |s: Installation| {
+                let pose = rig.globals(&s.pose(&rig));
+                let facing = Mat3::from_rotation_y(yaw.to_radians());
+                ["hand_l", "hand_r"].map(|name| {
+                    let i = rig.names.iter().position(|n| n == name).unwrap();
+                    let at = feet + facing * (pose[i].w_axis.truncate() * v(-1., 1., 1.));
+                    ((at - fire) * v(1., 0., 1.)).length()
+                })
+            };
+            let kindling = wrists(s);
+            let glow = s.glow();
+            assert!((0. ..1.).contains(&glow));
+            assert!(!s.advance(camp, true, 0.));
+            assert_eq!(s.glow(), glow);
+            assert_eq!(s.scene_ms(), last);
+            assert!(!s.advance(camp, true, 2.));
+            assert_eq!(s.glow(), 1.);
+            for (near, back) in kindling.into_iter().zip(wrists(s)) {
+                assert!(
+                    near < 0.48 && back > 0.46 && back > near + 0.12,
+                    "{near} to {back}"
+                );
+            }
+            assert!(s.advance(camp, true, 2.));
+        }
+    }
+
+    #[test]
+    fn ignition_never_overrides_an_unfinished_shelter_rain_or_unsafe_ground() {
+        let place = |p| {
+            Shelter::place(gear("tente-trek", p), false, Vec2::ZERO, 0., |_| {
+                Some(1800.)
+            })
+            .unwrap()
+        };
+        let mut parts = Vec::new();
+        let mut fire = CampFire::Off;
+        for (progress, calm) in [(0.96, true), (1., false), (1., true)] {
+            let camp = place(progress);
+            fire = fire.update(Some(&camp), calm);
+            assert_eq!(camp.draw_hearth(&mut parts, fire, clear(), 0., 1.)[3], 0.);
+        }
+        let mut camp = place(1.);
+        camp.hearth = None;
+        let mut s = Installation::new(place(0.), 0.);
+        let at = s.actor();
+        s.advance(camp, true, 1.);
+        assert_eq!(s.actor(), at);
+        assert_eq!(
+            camp.draw_hearth(&mut parts, CampFire::Lit, clear(), 0., 1.),
+            [0.; 4]
+        );
     }
 
     #[test]

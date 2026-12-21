@@ -10,7 +10,7 @@ use pyren3d_terrain::trail_mode::{
 
 #[derive(Clone, Copy)]
 pub struct Departure {
-    camp: Shelter,
+    pub(super) camp: Shelter,
     pub elapsed: f64,
 }
 
@@ -53,11 +53,11 @@ impl Departure {
         self.ramp(9.55, 12.)
     }
 
-    fn door(self) -> Vec3 {
+    pub(super) fn door(self) -> Vec3 {
         self.camp.base + self.camp.axes.z_axis * (self.camp.size.z + 0.46)
     }
 
-    fn bearing(self) -> f32 {
+    pub(super) fn bearing(self) -> f32 {
         let ahead = -self.camp.axes.z_axis;
         ahead.x.atan2(ahead.z).to_degrees()
     }
@@ -79,7 +79,7 @@ impl Departure {
         (focus + Vec3::Y * height, heading, range)
     }
 
-    fn bend(self) -> f32 {
+    pub(super) fn bend(self) -> f32 {
         self.ramp(0.35, 1.7) * (1. - self.ramp(6.3, 8.))
     }
 

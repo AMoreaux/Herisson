@@ -114,6 +114,7 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) dream: Option<crate::parenthese::Journey>,
     pub(in crate::app) wake: Option<crate::adventure_clock::CampWake>,
     pub(in crate::app) morning: Option<crate::adventure_clock::CampWake>,
+    pub(in crate::app) installation: Option<crate::bivouac::Installation>,
     pub(in crate::app) departure: Option<crate::bivouac::Departure>,
     pub(in crate::app) fire: crate::bivouac::CampFire,
     pub(in crate::app) preview: Option<CampPreview>,
@@ -308,6 +309,7 @@ impl App {
             dream: None,
             wake: None,
             morning: None,
+            installation: None,
             departure: None,
             preview: None,
             panorama: Default::default(),
@@ -690,6 +692,7 @@ impl App {
         }
         if a.journey.distress_cause(run).is_some() {
             a.wake = None;
+            a.installation = None;
             a.departure = None;
             self.trail.free.speed = 0.;
             if hidden || a.playback.paused() {
@@ -941,6 +944,36 @@ impl App {
         }
     }
 
+    // Rendering follows the ordinary simulation ticks, including saves,
+    // weather changes and interruptions. No camera state enters the replay.
+    pub(super) fn advance_installation(&mut self, dt: f64) {
+        let calm = self.camp_fire_allowed();
+        let Some(a) = self.trail.adventure.as_mut() else {
+            return;
+        };
+        let Some(shot) = &mut a.installation else {
+            return;
+        };
+        let invalid = a.journey.waiting()
+            || a.journey.resting()
+            || a.save_error.is_some()
+            || self.trail.rig.is_none()
+            || crate::app::app_map::reduced_motion();
+        if invalid
+            || self.fauna.shelter.is_none_or(|camp| {
+                let dt = if ui::page_hidden() || a.playback.paused() {
+                    0.
+                } else {
+                    dt as f32
+                };
+                shot.advance(camp, calm, dt)
+            })
+        {
+            a.installation = None;
+            self.release_trail_input();
+        }
+    }
+
     fn start_camp_wake(&mut self, now_ms: f64) {
         let [x, y, z] = self.trail.feet;
         let (lon, lat) = self.layout.projection.to_wgs84(x, z);
@@ -1056,6 +1089,7 @@ impl App {
         let a = self.trail.adventure.as_mut().ok_or(INVALID)?;
         a.revision = a.revision.wrapping_add(1);
         a.playback = Playback::Active;
+        a.installation = None;
         a.last_survey = None;
         a.sight = None;
         a.notice = if death {
