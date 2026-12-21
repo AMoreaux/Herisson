@@ -298,6 +298,16 @@ fn snow_cover(height: f32) -> f32 {
     return mix(frame.snowpack[i/4u][i%4u],frame.snowpack[j/4u][j%4u],level-f32(i));
 }
 
+// Cold high rock retains caps even after fresh snow has melted.
+fn alpine_pack(height: f32) -> f32 {
+    return max(snow_cover(height),smoothstep(2780.,2890.,height));
+}
+
+fn snow_palette(day: f32, warm: vec3<f32>, illumination: f32) -> vec3<f32> {
+    let blue = mix(vec3<f32>(0.14,0.15,0.255),vec3<f32>(0.29,0.395,0.57),day);
+    return mix(blue,warm,clamp(illumination,0.,1.));
+}
+
 // Patches spread from sheltered pockets. Both endpoints stay exact.
 fn settling_snow(height: f32, north: f32, fleck: f32) -> f32 {
     let cover = snow_cover(height);
@@ -1020,9 +1030,24 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     let fresh = select(smoothstep(-55.,65.,world.y-frame.atmosphere.z+40.*n.z+22.*fleck),
         settling_snow(world.y,n.z,fleck),frame.cloud_sheet.w>0.5);
     let snowline = world.y+215.0*n.z+115.0*fleck;
-    let retention = smoothstep(0.57,0.79,n.y);
-    let permanent = max(mapped.a,smoothstep(2780.0,2890.0,snowline)*retention);
-    let snow = max(permanent,fresh*retention);
+    // The existing rock mask supplies both the shadow and its sheltered
+    // apron. Move the snow boundary into the apron, leaving bare verticals.
+    var foot = vec2<f32>(0.);
+    var shelter = 0.;
+    let local_range = frame.contact.w;
+    if dist < local_range && atlas < 1. {
+        let uv = (world.xz-frame.contact.xy)*frame.contact.z+0.5;
+        let fade = (1.-smoothstep(local_range*0.63,local_range,dist))*smoothstep(0.8,2.,dist)*(1.-atlas);
+        foot = textureSampleLevel(contact_map,ortho_sampler,uv,0.).rg*fade;
+        let side = textureSampleLevel(contact_map,ortho_sampler,uv+sun.xz*frame.contact.z*0.85,0.).r;
+        shelter = 0.39*foot.r+0.23*foot.g+0.22*side*fade*clamp(direct*plane,0.,1.);
+    }
+    let apron = clamp(foot.g*1.35+0.22*occlusion,0.,1.);
+    let broken_edge = (0.095*mottle+0.065*field)*(1.-smoothstep(0.6,4.,pixel));
+    let retention = smoothstep(0.54,0.82,n.y+broken_edge+0.23*apron);
+    let ice = smoothstep(0.12,0.88,mapped.a+broken_edge);
+    let permanent = max(ice,smoothstep(2780.,2890.,snowline+40.*apron)*retention);
+    let snow = max(permanent,min(1.,fresh*(1.+apron*0.7))*retention);
 
     let grass = mix(vec3<f32>(0.026,0.039,0.068),vec3<f32>(0.041,0.126,0.095),day);
     let stone = mix(vec3<f32>(0.053,0.045,0.088),vec3<f32>(0.074,0.098,0.155),day);
@@ -1081,8 +1106,26 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
         ground *= 1.+relief*(facets+0.18*grit);
     }
     ground *= mix(vec3<f32>(1.0),vec3<f32>(0.24,0.47,0.68)*canopy(season,beech,0.45),forest);
-    let snow_shade = mix(vec3<f32>(0.19,0.18,0.28),vec3<f32>(0.32,0.40,0.54),day);
-    ground = mix(ground,mix(snow_shade,warm,light),snow);
+    if snow > 0. {
+        let margin = 4.*snow*(1.-snow);
+        let drift = (0.09*mottle+0.045*field)*(1.-smoothstep(0.8,5.,pixel));
+        var mantle = snow_palette(day,warm,light+drift+0.14*apron);
+        // Blue compressed ice and broken transverse fissures, softened
+        // with pixel footprint and buried by new weather-driven snowfall.
+        if ice > 0.01 {
+            let bare_ice = ice*(1.-0.87*fresh)*(1.-atlas);
+            let phase = dot(world.xz,vec2<f32>(0.017,-0.032))+world.y*0.072+0.43*field+0.07*mottle;
+            let gap = fract(phase)-0.5;
+            let aa = clamp(0.09*pixel,0.006,0.19);
+            let fracture = (1.-smoothstep(0.008,0.035+aa,abs(gap)))*smoothstep(-0.25,0.48,mottle+field)*(1.-smoothstep(0.4,2.2,pixel));
+            let rim = 1.-smoothstep(0.006,0.05+aa,abs(gap-0.055));
+            let crystal = mantle*vec3<f32>(0.51,0.89,1.04)*(0.94+0.11*field+0.075*mottle);
+            mantle = mix(mantle,crystal,bare_ice*(0.62+0.36*cliff));
+            mantle *= 1.+bare_ice*(0.10*rim*direct-0.54*fracture);
+        }
+        let edge_shade = vec3<f32>(0.20,0.13,0.065)*margin;
+        ground = mix(ground,mantle,snow)*(1.-edge_shade);
+    }
     ground *= 0.72+0.31*max(0.0,sky_view);
     var grain = 0.0;
     if detail > 0.0 {
@@ -1114,16 +1157,7 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     let bounce = opposite*receiver*clear_sky*frame.sun_light.r*(1.-occlusion);
     ground += bounce_tint*bounce*(0.034+0.125*shade_weight);
     ground = alpenglow(ground,world.y,sun.y,facing,visibility,snow);
-    // Cool contact under the footprint, with a short sunward lookup for
-    // the cast edge. Keep snow luminous and fade with the rock budget.
-    if dist < frame.contact.w && atlas < 1. {
-        let uv = (world.xz-frame.contact.xy)*frame.contact.z+0.5;
-        let foot = textureSampleLevel(contact_map,ortho_sampler,uv,0.).rg;
-        let side = textureSampleLevel(contact_map,ortho_sampler,uv+sun.xz*frame.contact.z*0.85,0.).r;
-        let fade = (1.-smoothstep(frame.contact.w*0.63,frame.contact.w,dist))*smoothstep(0.8,2.,dist)*(1.-atlas);
-        let shelter = 0.39*foot.r+0.23*foot.g+0.22*side*clamp(direct*plane,0.,1.);
-        ground *= 1.-vec3<f32>(1.,0.92,0.78)*fade*shelter*(1.-0.26*snow);
-    }
+    ground *= 1.-vec3<f32>(1.,0.92,0.78)*shelter*(1.-0.42*snow);
     ground = ridge_haze(ridge_tone(ground)+moonlight(world,n,snow)+camp_light(world),dist);
 
     let band = abs(fract(world.y/50.0 + 0.5)-0.5)*50.0;

@@ -184,6 +184,11 @@ fn vs_veg(in: VegIn) -> VegOut {
                 n.z /= width;
             }
             p = vec3<f32>(p.x, p.y * block_height, p.z) * size;
+            if model < 0. && in.part > 0. && cretes() {
+                let cap_depth = alpine_pack(base.y)*min(0.42,0.053*size);
+                p.y += cap_depth*min(in.part,1.35);
+                p.z += cap_depth*max(0.,in.part-0.75);
+            }
         } else if (kind == 3) {
             p = p * size;
             // Draped beyond the volume distance.
@@ -267,6 +272,7 @@ fn vs_veg(in: VegIn) -> VegOut {
     out.normal = n;
     out.fade = vec2<f32>(select(1.0, fade_in, band > 0), fade_out);
     out.local = vec4<f32>(in.position.x, in.position.y, model, in.part);
+    if kind == 2 { out.local.x = in.part; }
     if kind == 5 { out.local.w = bare; }
     if kind == 2 || kind == 3 { out.local.w = in.inst_b.z; }
     if cretes() && (kind == 0 || kind == 5) {
@@ -462,8 +468,18 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             painted *= vec3<f32>(1.+edge,1.+edge*0.9,1.+edge*0.52);
         }
         painted *= 1.0-0.24*frame.pad1.w;
-        let frost = snow_cover(in.world.y)*smoothstep(0.35,0.92,n.y);
-        let faded = ridge_haze(ridge_tone(mix(painted,vec3<f32>(0.39,0.46,0.56),frost)),dist);
+        var frost = snow_cover(in.world.y)*smoothstep(0.35,0.92,n.y);
+        var powder = vec3<f32>(0.39,0.46,0.56);
+        if kind == 2 || kind == 3 {
+            let pack = alpine_pack(in.world.y);
+            let ledge = select(0.,smoothstep(0.78,1.22,in.local.x),kind==2 && in.local.z<0.);
+            let skirt = 1.-smoothstep(0.015,0.145+0.06*in.local.w,in.local.y);
+            let cap = smoothstep(0.49,0.86,n.y+0.22*(in.local.w-0.5));
+            frost = pack*max(max(cap,ledge),0.72*skirt);
+            powder = snow_palette(day,mix(vec3<f32>(1.),frame.disc.rgb,0.32*beam),plane*beam+0.08*ledge);
+            powder *= 1.-0.24*skirt;
+        }
+        let faded = ridge_haze(ridge_tone(mix(painted,powder,frost)),dist);
         return vec4<f32>(through_valley(mix(faded+0.43*camp_light(in.world),ridge_sky(-view_dir),fog_amount(in.world)),in.world),1.0);
     }
     var visibility = 1.0;

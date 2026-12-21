@@ -56,6 +56,17 @@ pub fn cliff_mesh() -> VegMesh {
         face(rings[0][4], rings[0][j], rings[0][i]);
         face(rings[4][4], rings[4][i], rings[4][j]);
     }
+    // Flat normals duplicate the rim. Give coincident vertices identical
+    // snow weights so the overhanging lip stays closed as the pack changes.
+    for vertex in &mut mesh.vertices {
+        let p = Vec3::from(vertex.position);
+        for ring in &rings {
+            if let Some(i) = ring.iter().position(|v| *v == p) {
+                vertex.part = [0., 1., 2., 0.75, 0., 0.][i];
+                break;
+            }
+        }
+    }
     mesh
 }
 
@@ -471,6 +482,27 @@ mod tests {
         assert_eq!(map[k + 1], 255);
         stamp_contact(&mut map, [-64., 64.], 7., 1., true);
         assert_eq!(map[0], 0);
+    }
+
+    #[test]
+    fn snow_lips_share_their_vertices_and_keep_buried_feet_fixed() {
+        let m = cliff_mesh();
+        assert_eq!(
+            m.vertices
+                .iter()
+                .filter(|v| v.part == 2.)
+                .map(|v| v.position[0].to_bits())
+                .collect::<std::collections::HashSet<_>>()
+                .len(),
+            5
+        );
+        for v in &m.vertices {
+            assert!(v.position[1] > -0.5 || v.part == 0.);
+            assert!(m
+                .vertices
+                .iter()
+                .all(|other| v.position != other.position || v.part == other.part));
+        }
     }
 
     #[test]
