@@ -110,6 +110,12 @@ pub(in crate::app) struct CampPreview {
     camera: pyren3d_terrain::trail_mode::camera::ChaseCamera,
 }
 
+// Session-only. Never persist verified progress into the personal passport.
+struct Verification {
+    inputs: Vec<Value>,
+    achievements: std::collections::BTreeSet<String>,
+}
+
 pub(in crate::app) struct Adventure {
     pub(in crate::app) dream: Option<crate::parenthese::Journey>,
     pub(in crate::app) wake: Option<crate::adventure_clock::CampWake>,
@@ -135,7 +141,7 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) party: aventure::Party,
     trip_id: String,
     // Ephemeral orders for an explicitly enabled, online attempt.
-    orders: Option<Vec<Value>>,
+    orders: Option<Verification>,
     revision: u32,
     pub(super) notice: String,
     save_error: Option<&'static str>,
@@ -764,7 +770,7 @@ impl App {
             let rest = a.journey.rest_info();
             let before = run.clock_s;
             let totals = (run.rt.session.distance_m, run.rt.session.ascent_m);
-            if let Some(orders) = a.orders.as_mut() {
+            if let Some(Verification { inputs: orders, .. }) = a.orders.as_mut() {
                 let elapsed = dt.min(rest["remaining"].as_f64().unwrap_or_default());
                 if let Some(prev) = orders.last_mut().filter(|v| v["rest"].is_number()) {
                     prev["rest"] = json!(prev["rest"].as_f64().unwrap_or_default() + elapsed);
@@ -838,7 +844,7 @@ impl App {
                 let a = self.trail.adventure.as_mut().expect("active adventure");
                 let p = &mut a.physio;
                 let moved_m = std::mem::take(&mut p.pending_m);
-                if let Some(orders) = a.orders.as_mut() {
+                if let Some(Verification { inputs: orders, .. }) = a.orders.as_mut() {
                     if orders.len() < 96 {
                         orders.push(
                             json!({"aim":[x,y],"effort":p.run.rt.control.intensity.unwrap_or(65),

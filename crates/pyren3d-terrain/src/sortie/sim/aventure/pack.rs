@@ -564,13 +564,17 @@ impl Pack {
         &mut self,
         run: &mut Sortie,
         journey: &mut super::Journey,
+        confirmed: Option<&BTreeSet<String>>,
         refuge: Option<&str>,
         hot_meal: bool,
         cmd: &Value,
     ) -> Result<()> {
         if cmd["op"] == "buy" {
             let item = cmd["id"].as_str().and_then(product).ok_or(UNKNOWN)?;
-            if !item.unlocked(journey) {
+            if !item.unlocked(journey, confirmed) {
+                if confirmed.is_some() {
+                    return Err("Attends la validation du succès indiqué dans la boutique par le suivi vérifié.");
+                }
                 return Err("Remporte le succès indiqué sur la fiche pour retirer cet objet.");
             }
         }

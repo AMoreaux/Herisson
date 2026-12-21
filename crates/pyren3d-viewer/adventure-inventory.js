@@ -568,7 +568,7 @@ function describe(i, s, ui, group) {
     <div class="av-info" tabindex="-1" aria-label="${esc(fullName(i))}">
       <div class="av-stage">${visual}</div>
       <h3>${esc(fullName(i))}</h3>${choices}
-      ${shop && i.requirement && !i.owned ? `<p class="av-unlock">${i.unlocked ? "Succès obtenu" : "Succès à obtenir"} · <strong>${esc(i.requirement)}</strong></p>` : ""}
+      ${shop && i.requirement && !i.owned ? `<p class="av-unlock">${i.verified ? (i.unlocked ? "Succès vérifié" : "À valider en suivi vérifié") : (i.unlocked ? "Succès obtenu" : "Succès à obtenir")} · <strong>${esc(i.requirement)}</strong></p>` : ""}
       ${shop && i.seller ? note("Exclusivité · " + i.seller) : ""}
       ${owned ? `<strong class="av-stock">${esc(owned)}</strong>` : ""}
       ${!shop && i.kind === "bottle" ? row("Contenu", num(i.waterMl) + " ml") : ""}${lamp}

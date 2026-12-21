@@ -35,7 +35,7 @@ function replyFor(batch) {
     trip: batch.trip,
     at: position,
     book: { records: {}, shelter: null },
-    journey: { drops: 0, events: {}, rest: null },
+    journey: { drops: 0, events: {}, rest: null, achievements: [] },
     pack: inventory,
     roster: batch.roster,
     snapshot: { version: 2, clock_s: n, state: {}, session: { distance_m: 0 } },
@@ -58,6 +58,7 @@ function replyFor(batch) {
       distance: 0,
       team: batch.team,
       drops: 0,
+      achievements: [],
       rest: null,
       incident: null,
       at: null,
@@ -240,7 +241,7 @@ test("une ancienne question est relue sans exposer la graine ni écrire de pas",
   });
   assert.deepEqual(await send("valid", { owner, avatar, op: "read" }), {
     revision: 3,
-    display: { seconds: 600, incident },
+    display: { seconds: 600, incident, achievements: [] },
     accepted: 0,
   });
 });
@@ -375,6 +376,7 @@ test("une réponse incomplète ou incompatible ne peut pas remplacer la sauvegar
     (r) => (r.display.incident = { ...incident, choices: [] }),
     (r) => (r.deferredMs = 10),
     (r) => (r.duration = NaN),
+    (r) => (r.display.achievements = ["Premier col"]),
     (r) => delete r.display.position,
     (r) => (r.display.consumed = 7),
     (r) => (r.saved = "{}"),
@@ -444,4 +446,21 @@ test("un tampon devant la porte ne donne pas encore accès aux services", () => 
   assert.throws(() => checkReply(batch, reply));
   reply.display.at = state.book.shelter;
   checkReply(batch, reply);
+});
+
+test("une ancienne sauvegarde restitue uniquement ses succès privés sans rejouer un pas", async () => {
+  const previous = deflateRawSync(JSON.stringify({
+    journey: { achievements: ["Premier refuge"], seed: 777 },
+  })).toString("base64");
+  const read = verification({
+    identify: async () => ({ uid: owner }),
+    exchange: async (_, { p_write }) => {
+      assert.equal(p_write, null);
+      return { revision: 3, previous, display: { seconds: 600 } };
+    },
+    worker: () => assert.fail("Aucun rejeu attendu"),
+  });
+  assert.deepEqual(await read("valid", { owner, avatar, op: "read" }), {
+    revision: 3, display: { seconds: 600, achievements: ["Premier refuge"] }, accepted: 0,
+  });
 });

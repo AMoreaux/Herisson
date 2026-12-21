@@ -2182,7 +2182,7 @@ fn achievements_authorize_free_withdrawals_and_only_supplies_cost_drops() {
     let cmd = json!({"op":"buy","id":"short-double","unlocked":true});
     assert!(p
         .pack
-        .perform(&mut p.run, &mut j, Some(RENCLUSE), true, &cmd)
+        .perform(&mut p.run, &mut j, None, Some(RENCLUSE), true, &cmd)
         .is_err());
     assert_eq!(j.drops, 300);
     assert_eq!(p.pack.count("short-double"), 0);
@@ -2194,11 +2194,11 @@ fn achievements_authorize_free_withdrawals_and_only_supplies_cost_drops() {
     .unwrap();
     j.drops = 0;
     p.pack
-        .perform(&mut p.run, &mut j, Some(RENCLUSE), true, &cmd)
+        .perform(&mut p.run, &mut j, None, Some(RENCLUSE), true, &cmd)
         .unwrap();
     assert_eq!(j.drops, 0);
     assert_eq!(p.pack.count("short-double"), 1);
-    let shop = p.pack.catalogue(&p.run, Some(RENCLUSE), true, &j);
+    let shop = p.pack.catalogue(&p.run, Some(RENCLUSE), true, &j, None);
     assert_eq!(
         shop["shop"].as_array().unwrap().len(),
         catalog::products().len()
@@ -2213,10 +2213,68 @@ fn achievements_authorize_free_withdrawals_and_only_supplies_cost_drops() {
         .perform(
             &mut p.run,
             &mut j,
+            None,
             Some(RENCLUSE),
             false,
             &json!({"op":"buy","id":BAR}),
         )
         .unwrap();
     assert_eq!(j.drops, 0);
+}
+
+#[test]
+fn verified_shop_waits_for_confirmed_expedition_goals_without_spending_or_losing_personal_rewards()
+{
+    let mut p = Player::new();
+    let mut j = crate::aventure::Journey::new_adventure();
+    j.observe(&p.run, "isard", "Isard");
+    let mut confirmed = BTreeSet::new();
+    let cmd = json!({"op":"buy","id":"gps-randonnee"});
+    let shop = |p: &Player, j: &crate::aventure::Journey, badges: Option<&BTreeSet<String>>| {
+        let view = p.pack.catalogue(&p.run, Some(RENCLUSE), true, j, badges);
+        view["shop"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == "gps-randonnee")
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(shop(&p, &j, None)["available"], true);
+    let locked = shop(&p, &j, Some(&confirmed));
+    assert_eq!(locked["requirement"], "Premier col");
+    assert_eq!(locked["available"], false);
+    let before = j.drops;
+    assert!(p
+        .pack
+        .perform(
+            &mut p.run,
+            &mut j,
+            Some(&confirmed),
+            Some(RENCLUSE),
+            true,
+            &cmd
+        )
+        .is_err());
+    assert_eq!(p.pack.count("gps-randonnee"), 0);
+    assert_eq!(j.drops, before);
+    assert_eq!(shop(&p, &j, None)["available"], true);
+    let mut state = serde_json::to_value(&j).unwrap();
+    state["achievements"] = json!(["Première espèce", "Premier col"]);
+    j = serde_json::from_value(state).unwrap();
+    assert_eq!(shop(&p, &j, Some(&confirmed))["available"], false);
+    confirmed.insert("Premier col".to_owned());
+    assert_eq!(shop(&p, &j, Some(&confirmed))["available"], true);
+    p.pack
+        .perform(
+            &mut p.run,
+            &mut j,
+            Some(&confirmed),
+            Some(RENCLUSE),
+            true,
+            &cmd,
+        )
+        .unwrap();
+    assert_eq!(p.pack.count("gps-randonnee"), 1);
+    assert_eq!(j.drops, before);
 }

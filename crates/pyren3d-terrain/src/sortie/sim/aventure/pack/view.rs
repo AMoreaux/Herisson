@@ -120,7 +120,7 @@ impl Pack {
     /// The caller can supply a previously discovered shelter for browsing.
     /// The live, physical shelter is checked again by apply when buying.
     pub fn view(&self, run: &Sortie, refuge: Option<&str>, hot_meal: bool) -> Value {
-        self.build_view(run, refuge, hot_meal, None)
+        self.build_view(run, refuge, hot_meal, None, None)
     }
 
     pub fn catalogue(
@@ -129,8 +129,9 @@ impl Pack {
         refuge: Option<&str>,
         hot_meal: bool,
         journey: &super::super::Journey,
+        confirmed: Option<&std::collections::BTreeSet<String>>,
     ) -> Value {
-        self.build_view(run, refuge, hot_meal, Some(journey))
+        self.build_view(run, refuge, hot_meal, Some(journey), confirmed)
     }
 
     fn build_view(
@@ -139,6 +140,7 @@ impl Pack {
         refuge: Option<&str>,
         hot_meal: bool,
         journey: Option<&super::super::Journey>,
+        confirmed: Option<&std::collections::BTreeSet<String>>,
     ) -> Value {
         let hut = shelter(refuge);
         let load = self.load();
@@ -159,10 +161,16 @@ impl Pack {
                 }
                 row["deltaG"] = json!(if slot == Slot::Reserve { 0 } else { p.g });
                 row["owned"] = json!(owned);
-                let unlocked = owned || journey.is_none_or(|j| p.unlocked(j));
+                let unlocked = owned || journey.is_none_or(|j| p.unlocked(j, confirmed));
                 let local = p.only().is_none() || p.only() == hut;
                 if !p.consumable() {
-                    row["requirement"] = json!(p.goals().collect::<Vec<_>>().join(" ou "));
+                    row["requirement"] = json!(p
+                        .goals(confirmed.is_some())
+                        .collect::<Vec<_>>()
+                        .join(" ou "));
+                    if confirmed.is_some() {
+                        row["verified"] = json!(true);
+                    }
                 }
                 row["unlocked"] = json!(unlocked);
                 if !local {

@@ -111,6 +111,8 @@ await assert.rejects(buy("montre-gps"));
 let state = await send("walk", { inputs: [{ action: { op: "enter" } }] });
 assert.equal(state.display.at, hut);
 await assert.rejects(buy("short-double"), /succès/);
+await assert.rejects(buy("gps-randonnee"), /succès/);
+assert.ok((await send("read")).display.achievements.includes("Premier refuge"));
 assert.equal((await buy("montre-gps")).display.drops, balance);
 assert.equal((await buy("pansement")).display.drops, balance - 10);
 console.log("Hospice, porte, équipement gratuit sur succès et consommables payants validés.");

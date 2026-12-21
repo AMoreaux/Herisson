@@ -115,8 +115,9 @@ impl Adventure {
         let guarded = here.filter(|h| h.guarded());
         let local = here.map(|h| self.site_view(h, p));
         let hot = local.as_ref().is_some_and(|h| h["meal"] == true);
+        let confirmed = self.orders.as_ref().map(|session| &session.achievements);
         let mut state = json!({"avatar":self.avatar,"here":local,"journey":self.journey.ui(run),
-            "status":self.status(p),"pack":if view=="shop" {self.pack.catalogue(run,guarded.map(|s|s.id.as_str()),hot,&self.journey)}else{self.pack.view(run,guarded.map(|s|s.id.as_str()),hot)},
+            "status":self.status(p),"pack":if view=="shop" {self.pack.catalogue(run,guarded.map(|s|s.id.as_str()),hot,&self.journey,confirmed)}else{self.pack.view(run,guarded.map(|s|s.id.as_str()),hot)},
             "time":run.clock_s,"distance":run.rt.session.distance_m,"ascent":run.rt.session.ascent_m,
             "heart":run.last_readout.map(|x|x.hr),"trip":self.trip_id,"p":p,"fatigue":run.rt.visible_fatigue()});
         if self.party.free_rescue() {
@@ -175,7 +176,9 @@ impl Adventure {
         if view == "shop" && !id.is_empty() && self.journey.visited(id) {
             let remote = self.atlas.get(id).filter(|s| s.guarded()).ok_or(UNKNOWN)?;
             state["store"] = self.site_view(remote, p);
-            state["pack"] = self.pack.catalogue(run, Some(id), false, &self.journey);
+            state["pack"] = self
+                .pack
+                .catalogue(run, Some(id), false, &self.journey, confirmed);
         }
         if view == "shop" || (matches!(view, "board" | "advice") && guarded.is_some()) {
             let mut offers = if guarded.is_some() {
@@ -269,7 +272,7 @@ impl App {
             }
             if inside {
                 if let Some(orders) = &mut self.trail.adventure.as_mut().unwrap().orders {
-                    orders.push(json!({"action":{"op":"exit"}}));
+                    orders.inputs.push(json!({"action":{"op":"exit"}}));
                 }
             }
         }
@@ -401,7 +404,16 @@ impl App {
                         if a.journey.waiting() && v["incident"].is_null() {
                             return Err("Réponds d’abord à l’imprévu en cours.");
                         }
-                        a.orders = Some(Vec::new());
+                        a.orders = Some(Verification {
+                            inputs: Vec::new(),
+                            achievements: serde_json::from_value(v["achievements"].clone())
+                                .map_err(|_| INVALID)?,
+                        });
+                    }
+                    Some("progress") => {
+                        let session = a.orders.as_mut().ok_or("Suivi interrompu.")?;
+                        session.achievements = serde_json::from_value(v["achievements"].clone())
+                            .map_err(|_| INVALID)?;
                     }
                     Some("incident") => {
                         if a.orders.is_none() {
@@ -415,7 +427,7 @@ impl App {
                     Some("end") => a.orders = None,
                     Some("pull") => {
                         if let Some(orders) = a.orders.as_mut() {
-                            out["inputs"] = Value::Array(std::mem::take(orders));
+                            out["inputs"] = Value::Array(std::mem::take(&mut orders.inputs));
                         }
                     }
                     _ => {}
@@ -883,7 +895,14 @@ impl App {
                     return Err("Accessoire encore verrouillé.");
                 }
             }
-            _ => pack.perform(&mut run, &mut journey, guarded.as_deref(), hot, v)?,
+            _ => pack.perform(
+                &mut run,
+                &mut journey,
+                a.orders.as_ref().map(|session| &session.achievements),
+                guarded.as_deref(),
+                hot,
+                v,
+            )?,
         }
         if op == "buy" && Pack::public_model(id).is_some_and(|(_, kind, _)| kind == "chart") {
             let hut = guarded
@@ -955,7 +974,7 @@ impl App {
                     | "fill"
             ) {
                 if let Some(orders) = a.orders.as_mut() {
-                    orders.push(json!({"action":v}));
+                    orders.inputs.push(json!({"action":v}));
                 }
             }
             if resting {

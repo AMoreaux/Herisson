@@ -49,7 +49,8 @@ export function tracking({
   const generation = () => identity() === owner;
   function local(action, incident) {
     if (!generation()) throw Error("Session fermée.");
-    const status = command("verification", { avatar, command: action, incident });
+    const achievements = action === "begin" || action === "progress" ? row.display.achievements ?? [] : undefined;
+    const status = command("verification", { avatar, command: action, incident, achievements });
     if (status.avatar !== avatar) throw Error("Personnage différent.");
     return status;
   }
@@ -64,10 +65,14 @@ export function tracking({
       throw e;
     }
   }
+  function refreshShop() {
+    globalThis.dispatchEvent?.(new Event("adventure-shop-progress"));
+  }
   function stop(message = "") {
     if (active) {
       try {
         local("end");
+        refreshShop();
       } catch {}
     }
     active = false;
@@ -124,7 +129,12 @@ export function tracking({
     if (incident && (!Number.isInteger(consumed) || consumed < 1 || consumed > pending.length))
       throw Error("Progression vérifiée invalide.");
     pending = incident ? pending.slice(consumed) : [];
+    const changedGoals = JSON.stringify(row.display.achievements) !== JSON.stringify(reply.display.achievements);
     row = reply;
+    if (changedGoals) {
+      local("progress");
+      refreshShop();
+    }
     follow(incident);
     if (reply.accepted) notify("Résultat vérifié et privé. Retrouve-le dans le carnet.");
   };
@@ -148,6 +158,7 @@ export function tracking({
           throw Error("Rejoins la dernière position vérifiée.");
         local("begin", row.display.incident);
         active = true;
+        refreshShop();
         follow(row.display.incident);
       }),
     flush: () => perform(pull),
