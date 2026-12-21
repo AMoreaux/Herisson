@@ -407,6 +407,61 @@ impl Rig {
         }
     }
 
+    /// Kneel, crawl head first, then rest with the head turned to the side.
+    /// The caller aligns this pose with the bedding instead of planting feet.
+    pub fn settle_in(&self, pose: &mut Pose, lower: f32, crawl: f32, settle: f32) {
+        let g = self.globals(pose);
+        let hips = g[self.pelvis].w_axis.truncate();
+        let delta = Vec3::Y * ((0.405 - hips.y - 0.155 * settle) * lower);
+        pose.t[self.pelvis] += self.parent_rotation(&g, self.pelvis).inverse() * delta;
+        self.rotate_global(
+            pose,
+            &g,
+            self.pelvis,
+            Quat::from_rotation_x(lower * (1.49 + 0.08 * settle)),
+        );
+        let head = Quat::from_rotation_y(0.65 * settle)
+            * Quat::from_rotation_x(-0.4 * lower * (1. - settle));
+        self.rotate_global(pose, &self.globals(pose), self.neck, head);
+        let stride = (crawl * std::f32::consts::TAU * 2.).sin() * (1. - settle);
+        for (i, leg) in self.legs.iter().enumerate() {
+            let side = if i == 0 { 1. } else { -1. };
+            let swing = side * stride;
+            let foot = Vec3::new(
+                side * 0.15,
+                0.15 + 0.09 * swing.max(0.),
+                -0.69 - 0.20 * settle - 0.14 * swing,
+            );
+            self.reach_for(
+                pose,
+                [leg.thigh, leg.calf, leg.foot],
+                g[leg.foot].w_axis.truncate().lerp(foot, lower * lower),
+                Vec3::new(side * 0.68, -1., 1.),
+                1.,
+            );
+            let Some(hand) = self
+                .names
+                .iter()
+                .position(|name| name == ["hand_l", "hand_r"][i])
+            else {
+                continue;
+            };
+            let [upper, forearm] = self.arms[i];
+            let palm = Vec3::new(
+                side * 0.22,
+                0.09 + 0.12 * (-swing).max(0.) + 0.08 * settle,
+                0.62 - 0.19 * swing + 0.09 * settle,
+            );
+            self.reach_for(
+                pose,
+                [upper, forearm, hand],
+                palm,
+                Vec3::new(side, 0., -0.7),
+                lower,
+            );
+        }
+    }
+
     /// The pole points towards the outside of a bent elbow or knee. Solve
     /// the triangle explicitly for the deep flexion needed near the ground.
     fn reach_for(&self, pose: &mut Pose, chain: [usize; 3], target: Vec3, pole: Vec3, blend: f32) {

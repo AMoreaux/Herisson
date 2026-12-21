@@ -2648,7 +2648,12 @@ impl App {
             self.adventure_shelter()
         };
         self.advance_evening(dt);
-        if self.fauna.shelter.is_some_and(|s| s.sleeping) {
+        if self.fauna.shelter.is_some_and(|s| s.sleeping)
+            && !matches!(
+                self.trail.adventure.as_ref().and_then(|a| a.evening),
+                Some(crate::bivouac::Evening::Bedtime(_))
+            )
+        {
             self.gpu.runner.visible = false;
             self.gpu.runner.shadow_on = false;
             return;
@@ -2711,7 +2716,11 @@ impl App {
             rig.apply_posture(&mut pose, st.posture.0 as f32, st.posture.1 as f32);
             (anchor, st.heading as f32, pose)
         };
-        if staging {
+        let bedding = match evening {
+            Some(crate::bivouac::Evening::Bedtime(s)) if s.time >= 6.5 => Some(s.alignment()),
+            _ => None,
+        };
+        if staging && bedding.is_none() {
             feet.y = drawn_ground(
                 &self.layout,
                 &self.heights,
@@ -2723,6 +2732,7 @@ impl App {
             .unwrap_or(feet.y);
         }
         let model = Mat4::from_translation(feet)
+            * Mat4::from_quat(bedding.unwrap_or_default())
             * Mat4::from_rotation_y(heading.to_radians())
             * Mat4::from_scale(Vec3::new(-1.0, 1.0, 1.0));
         let inverse = model.inverse();
@@ -2748,6 +2758,7 @@ impl App {
         };
         let ik = if staging { 1. } else { st.ik as f32 };
         if ik > 0.0
+            && bedding.is_none()
             && st.swim.blend < 1.0
             && !self
                 .dawn

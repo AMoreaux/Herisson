@@ -367,6 +367,9 @@ impl App {
                         weather.map_or(8., |w| w.t_c as f32),
                         &mut f.batches[2],
                     );
+                } else if let Some(Evening::Bedtime(shot)) = a.evening {
+                    shot.draw(&mut f.batches[0]);
+                    shot.steam(&mut f.batches[2], scene.wind);
                 } else if let Some(Evening::Pitch(shot)) = a.evening {
                     shot.draw(&mut f.batches[0]);
                 } else if let Some(shot) = a.departure {
@@ -378,16 +381,20 @@ impl App {
                     coffee.steam(shelter, &mut f.batches[2]);
                 }
                 self.gpu.lantern = shelter.light();
-                shelter.draw_hearth(
-                    &mut f.batches[0],
-                    a.fire,
-                    scene,
-                    self.gpu.cover[3],
-                    match a.evening {
-                        Some(Evening::Pitch(shot)) => shot.glow(),
-                        _ => 1.,
-                    },
-                )
+                if let Some(Evening::Bedtime(shot)) = a.evening {
+                    shot.draw_hearth(&mut f.batches[0], scene.wind)
+                } else {
+                    shelter.draw_hearth(
+                        &mut f.batches[0],
+                        a.fire,
+                        scene,
+                        self.gpu.cover[3],
+                        match a.evening {
+                            Some(Evening::Pitch(shot)) => shot.glow(),
+                            _ => 1.,
+                        },
+                    )
+                }
             } else {
                 [0.; 4]
             }

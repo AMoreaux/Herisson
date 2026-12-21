@@ -4,6 +4,12 @@ import { dreamOverlay } from "./dream.js";
 import { stories } from "./parentheses.js";
 import { clock } from "./adventure-ui.js";
 
+const eveningLabels = {
+  installation: ["Installer le bivouac", "Installation du bivouac", "Fin du montage"],
+  dinner: ["Le dîner au bivouac", "Dîner au bivouac", "Fin de la cuisson"],
+  bedtime: ["Sous les étoiles", "Coucher au bivouac", "Avant le réveil"],
+};
+
 // One modal across the cut from the dream to the real campsite. Leaving
 // the dream keeps sleep running. Leaving the sunrise reveals the report.
 export function mountCampDream(back, pause, cook) {
@@ -58,6 +64,7 @@ export function mountCampDream(back, pause, cook) {
       const departure = journal?.departure;
       const evening = journal?.evening;
       const dinner = evening?.kind === "dinner";
+      const bedtime = evening?.kind === "bedtime";
       const next = evening?.kind ?? (departure ? "departure" : wake?.coffee ? "coffee" : wake ? "wake" : dream?.id);
       coffee.hidden = wake?.breakfastG == null;
       if (!coffee.hidden) coffee.querySelector("small").textContent =
@@ -69,15 +76,16 @@ export function mountCampDream(back, pause, cook) {
         overlay = null;
         dialog.querySelector("canvas")?.remove();
         if (!phase) return dialog.close();
-        dialog.querySelector("p").textContent = dinner ? "Le dîner au bivouac" : evening ? "Installer le bivouac" :
+        const labels = eveningLabels[evening?.kind];
+        dialog.querySelector("p").textContent = labels ? labels[0] :
           departure ? "Reprendre le chemin" : wake?.coffee ? "Le café chauffe" :
           wake ? "Le jour se lève" : stories.find(s => s.id === phase).title;
-        dialog.querySelector("section").setAttribute("aria-label", dinner ? "Dîner au bivouac" : evening ? "Installation du bivouac" :
+        dialog.querySelector("section").setAttribute("aria-label", labels ? labels[1] :
           departure ? "Départ du bivouac" :
           wake ? "Réveil au bivouac" : "Rêve au bivouac");
-        leave.textContent = evening ? "Vue libre" : departure ? "Passer" : wake ? "Voir le bilan" : "Retour au bivouac";
+        leave.textContent = evening && !bedtime ? "Vue libre" : departure ? "Passer" : wake ? "Voir le bilan" : "Retour au bivouac";
         time.hidden = !!departure || (!!wake && !wake.coffee);
-        time.setAttribute("aria-label", dinner ? "Fin de la cuisson" : evening ? "Fin du montage" : wake ? "Avant le petit déjeuner" : "Avant le réveil");
+        time.setAttribute("aria-label", labels ? labels[2] : wake ? "Avant le petit déjeuner" : "Avant le réveil");
         if (!wake && !departure && !evening) overlay = dreamOverlay(dialog, phase);
         paused = null;
         if (!dialog.open) dialog.showModal();
@@ -90,9 +98,10 @@ export function mountCampDream(back, pause, cook) {
         reveal();
       }
       if (evening) {
-        const remaining = (dinner ? journal.camp?.cooking?.remaining : journal.camp?.remaining) ?? 0;
+        const remaining = bedtime ? journal.rest.remaining :
+          ((dinner ? journal.camp?.cooking?.remaining : journal.camp?.remaining) ?? 0) / 3.25;
         time.hidden = !remaining;
-        time.textContent = clock(Math.ceil(remaining / 3.25));
+        time.textContent = clock(Math.ceil(remaining));
         dialog.style.setProperty("--night", Math.max(0, 1 - (evening.end - evening.linger) / 0.75));
         return;
       }

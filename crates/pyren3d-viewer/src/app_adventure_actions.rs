@@ -76,6 +76,7 @@ impl Adventure {
                 let (kind,linger,end) = match s {
                     Evening::Pitch(s) => ("installation",s.linger,crate::bivouac::Installation::END),
                     Evening::Dinner(s) => ("dinner",s.served,crate::bivouac::Dinner::END),
+                    Evening::Bedtime(s) => ("bedtime",s.time,crate::bivouac::Bedtime::END),
                 };
                 json!({"kind":kind,"paused":self.playback.paused(),"linger":linger,"end":end})
             }),
@@ -294,7 +295,7 @@ impl App {
         }
     }
 
-    fn start_camp_dream(&mut self) -> Result<(), &'static str> {
+    pub(super) fn start_camp_dream(&mut self) -> Result<(), &'static str> {
         let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
         let (completed, elapsed) = a.journey.camp_sleep().ok_or("Aucune nuit au bivouac.")?;
         if a.journey.waiting() || a.journey.distress_cause(&a.physio.run).is_some() {
@@ -309,6 +310,7 @@ impl App {
         .ok_or("Rêve indisponible.")?;
         dream.seek(seconds);
         dream.paused = a.playback.paused();
+        a.evening = None;
         a.dream = Some(dream);
         let site = a.pack.camp_view().and_then(|v| v.site);
         self.frame_camp(site);
@@ -989,7 +991,8 @@ impl App {
         if op == "fold" {
             self.trail.adventure.as_mut().ok_or(CLOSED)?.evening = None;
         }
-        if (op == "pitch" || (op == "cook" && matches!(id, "ration-soupe" | "ration-risotto")))
+        if (matches!(op, "pitch" | "camp-sleep")
+            || (op == "cook" && matches!(id, "ration-soupe" | "ration-risotto")))
             && !crate::app::app_map::reduced_motion()
             && self.trail.rig.is_some()
             && self
@@ -1003,7 +1006,9 @@ impl App {
                 pyren3d_terrain::trail_mode::daylight::sun_times(self.scene_unix_ms(), lat, lon);
             if let (Some(camp), Some((_, sunset))) = (self.adventure_shelter(), times) {
                 let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
-                a.evening = if op == "pitch" {
+                a.evening = if op == "camp-sleep" {
+                    crate::bivouac::Bedtime::new(camp, sunset, a.fire).map(Evening::Bedtime)
+                } else if op == "pitch" {
                     Some(Evening::Pitch(crate::bivouac::Installation::new(
                         camp, sunset,
                     )))
@@ -1016,7 +1021,14 @@ impl App {
             }
         }
         // A missing shot must never invalidate a successfully recorded night.
-        if op == "camp-sleep" && !crate::app::app_map::reduced_motion() {
+        if op == "camp-sleep"
+            && !crate::app::app_map::reduced_motion()
+            && self
+                .trail
+                .adventure
+                .as_ref()
+                .is_some_and(|a| a.evening.is_none())
+        {
             let _ = self.start_camp_dream();
         }
         self.label_view = None;
