@@ -1,5 +1,11 @@
 import { perspective, reflections, storyStage } from "./story-acoustics.js";
 
+// The selection is always a dry summer night, regardless of the live valley.
+export const nightCamp = Object.freeze({
+  campMenu: true, altitude: 1840, sun: -20, azimuth: 325, wind: 2, rain: 0,
+  fire: 1, fireDistance: 2, firePan: .24, windPan: 0,
+});
+
 // The sun follows the rendered scene, including the accelerated seated view.
 // Phrases and gusts keep their natural duration on the audio clock.
 const clamp = x => Math.max(0, Math.min(1, x));
@@ -251,7 +257,7 @@ export function landscapeAmbience(ctx) {
       const spatial = story || adventure;
       if (spatial) impulse ??= reflections(ctx);
       bed = background(ctx, output, noise, spatial ? impulse : null, story);
-      next = t + 2;
+      next = t + (scene.campMenu ? .85 : 2);
     }
     const fade = storyFade(scene);
     output.gain.setTargetAtTime(volume * fade, t, 0.12);
@@ -279,7 +285,7 @@ export function landscapeAmbience(ctx) {
     // Give the new chorus a chance to enter after a fast sunset.
     if (insect !== (mix.insects > mix.birds)) {
       insect = mix.insects > mix.birds;
-      next = t + 2;
+      next = t + (scene.campMenu ? .85 : 2);
     }
     if (inside && t >= next) {
       lodgeSound(ctx, output, false);
@@ -289,7 +295,8 @@ export function landscapeAmbience(ctx) {
       const strength = Math.max(mix.birds, mix.insects);
       if (strength > 0.065) {
         phrase(ctx, bed.output, insect, Math.sqrt(strength), t);
-        next = t + (insect ? 2 : 4) + (1 - strength) * 7 + Math.random() * 6;
+        next = scene.campMenu ? t + 1.6 + Math.random() * 3.2
+          : t + (insect ? 2 : 4) + (1 - strength) * 7 + Math.random() * 6;
       }
     }
     expiry = setTimeout(stop, 900);
