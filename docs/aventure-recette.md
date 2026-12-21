@@ -180,6 +180,12 @@ Laisser le rêve se terminer. Vérifier le retour sous la toile huit secondes av
 
 Après une nuit, rouvrir le carnet à la même position. Vérifier le passage à l’étape suivante, le refus d’une deuxième nuit et le maintien du repli. Recharger la partie et remonter l’abri au même endroit. La marche restante doit être inchangée. Après 5 minutes de marche simulée, lancer une sieste, suspendre puis reprendre. Au réveil, la sortie et la distance sont conservées. Aucune deuxième sieste ne doit être proposée. Après 30 minutes de marche cumulées dans la sortie, le sommeil complet redevient disponible.
 
+### Vérifier les panoramas de crête
+
+Sur ordinateur et téléphone, rejoindre le port de Vénasque en Poursuite et le pic de Sauvegarde en Drone. Au passage, contrôler que la rafale accompagne la validation et que la marche reste libre. Avec un trajet GPS encore actif, la caméra doit continuer à suivre le trajet.
+
+À l’arrêt, attendre la disparition des commandes, observer la respiration, puis comparer la vallée cadrée au col et le mouvement circulaire au sommet. Vérifier la musique de halte et le retour des commandes au premier toucher sans nouvelle destination. Rester sur place pour vérifier que seule la pause ordinaire revient ensuite. Contrôler aussi les animations réduites, les alertes et la vue immersive. La scène ne doit ajouter ni distance ni récompense.
+
 ### Comparer cinq nuits en bivouac
 
 ```sh

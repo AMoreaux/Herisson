@@ -1040,7 +1040,7 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
 #viewport[data-panorama] { cursor: none; }
 body:has(#viewport[data-panorama]) :is(
   #race-hud, #av-quick, #mode-switch, #labels, #leaders, #refuge-markers,
-  #water-markers, #track-markers, #discover-markers, #dest-pins, #feedback-open
+  #water-markers, #track-markers, #discover-markers, #dest-pins, #feedback-open, #av-compass
 ) {
   opacity: 0;
   visibility: hidden;

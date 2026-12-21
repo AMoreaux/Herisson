@@ -558,6 +558,7 @@ impl App {
                         "snow":wx.is_some_and(|w|w.snowing || w.fresh_snow),
                     }))
                 });
+            let ridge = active.and_then(|a| a.ridge.as_ref());
             let departure = active.and_then(|a| a.departure);
             let wake_seconds = active.and_then(|a| {
                 a.wake
@@ -615,6 +616,8 @@ impl App {
                 });
                 serde_json::json!({
                     "adventure":adventure, "stride":stride, "campNight":night,
+                    "ridge":ridge.and_then(|r| r.cue()),
+                    "ridgeGust":ridge.map_or(0., |r| r.gust()),
                     "panorama":adventure && (self.seat.is_some() || self.canvas.has_attribute("data-panorama")),
                     "story":self.dawn.as_ref().map(|d|d.story.id()),
                     "team":team,
