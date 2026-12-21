@@ -24,8 +24,12 @@ let storyFullscreen = false;
 // Shared with the audio renderer only while the dialog is mounted.
 export const storyMix = { nature: 1, music: .65, muted: false };
 
-function choices(current) {
-  return stories.filter(s => s !== current).sort((a,b) => a.minutes-b.minutes).map(s =>
+export function storiesByDuration(filter) {
+  return stories.filter(s => filter === "all" || (filter === "short" ? s.minutes <= 5 : s.minutes > 5));
+}
+
+function choices(current, selection = stories) {
+  return selection.filter(s => s !== current).sort((a,b) => a.minutes-b.minutes).map(s =>
     `<a href="#vallee/${s.id}"><span>${s.title}</span><span>${s.minutes} min</span></a>`).join("");
 }
 
@@ -33,12 +37,38 @@ export function storyMenu() {
   const menu = document.createElement("dialog");
   menu.id = "parenthese";
   menu.setAttribute("aria-label", "Choisir un récit");
-  menu.innerHTML = `<header>
-    <small>Choisir un récit</small>
+  menu.className = "ph-library";
+  const sparks = Array.from({length: 8}, (_, i) =>
+    `<i style="--delay:${-i*.41}s;--x:${Math.round(Math.cos(i*3.6)*11)}px"></i>`).join("");
+  menu.innerHTML = `
+    <div class="ph-night" aria-hidden="true">
+      <div class="ph-crest"></div><div class="ph-wood"></div>
+      <div class="ph-camp"><b></b><img src="/assets/parentheses/sleeper.svg" alt="">${sparks}</div>
+    </div>
+    <div class="ph-library-tools">
+      <button data-home>←&nbsp; Accueil</button>
+      <button data-random><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h2c5 0 8 14 13 14h3m-3-3 3 3-3 3M3 19h2q2 0 5-4m4-6q2-4 4-4h3m-3-3 3 3-3 3"/></svg> Me surprendre</button>
+    </div>
     <h1>Parenthèses</h1>
-    <nav aria-label="Récits">${choices()}</nav>
-  </header>
-  <div class="ph-tools"><button data-home>Accueil</button></div>`;
+    <div class="ph-duration" role="group" aria-label="Durée du récit">
+      <button data-duration="all" aria-pressed="true">Tous les récits</button>
+      <button data-duration="short" aria-pressed="false">3 à 5 min</button>
+      <button data-duration="long" aria-pressed="false">10 min</button>
+    </div>
+    <nav aria-label="Récits">${choices()}</nav>`;
+  let selection = stories;
+  const list = menu.querySelector("nav");
+  const filters = menu.querySelectorAll("[data-duration]");
+  for (const button of filters) button.onclick = () => {
+    for (const option of filters) option.setAttribute("aria-pressed", String(option === button));
+    selection = storiesByDuration(button.dataset.duration);
+    list.innerHTML = choices(null, selection);
+    list.scrollTop = 0;
+  };
+  menu.querySelector("[data-random]").onclick = () => {
+    const story = selection[Math.floor(Math.random() * selection.length)];
+    location.hash = "#vallee/" + story.id;
+  };
   const leave = () => location.replace("#accueil");
   menu.querySelector("[data-home]").onclick = leave;
   menu.oncancel = e => { e.preventDefault(); leave(); };
