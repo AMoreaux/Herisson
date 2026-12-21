@@ -1,4 +1,4 @@
-// Run with Playwright available on NODE_PATH. All requests stay in the test browser.
+// All requests stay in the test browser.
 const { chromium, webkit, devices } = require("playwright");
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
@@ -102,10 +102,16 @@ async function exercise(samples) {
   const idle = observer.takeRecords().length;
   observer.disconnect();
   const metrics = { medianMs, initial, repeated, kept, hidden, comparisons, moving, idle, retained };
+  const mapSwitch = at("#av-map-switch");
+  if (!mapSwitch.hidden) throw Error("Explorer visible outside the map");
   live.camera = "map";
   journal.rev = 1;
   tick(live);
+  if (mapSwitch.hidden) throw Error("Explorer missing on the map");
+  observer.observe(mapSwitch, { attributes: true, attributeFilter: ["hidden"] });
   tick(live);
+  if (observer.takeRecords().length) throw Error("Explorer visibility rewritten on unchanged map");
+  observer.disconnect();
   journal.rev++;
   tick(live);
   if (visits !== 2) throw Error("Unexpected pin refresh count");
@@ -115,6 +121,7 @@ async function exercise(samples) {
   if (!at("#av-place").open || at("#av-place-title").textContent !== "Hospice") throw Error("Missing visited place");
   live.camera = "follow";
   tick(live);
+  if (!mapSwitch.hidden) throw Error("Explorer still visible after leaving the map");
   if (at("#av-place").open) throw Error("Place card still open");
   at("#av-quick [data-av=shop]").click();
   return metrics;
@@ -146,7 +153,7 @@ async function run(engine, device) {
     assert.equal(result.repeated, 0);
     assert.equal(result.hidden, 0);
     assert.equal(result.comparisons, 0);
-    assert.equal(result.idle, 0);
+    assert.equal(result.idle, 0, device + ": DOM mutations during 500 identical updates");
     assert.equal(result.retained, 0);
     const search = page.locator('[data-field="query"]');
     await search.fill("pansement");

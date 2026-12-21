@@ -392,13 +392,15 @@ Vérifier que l’équipement et le coffre proposent les transferts et les kits,
 
 Le [banc mobile](../scripts/bench-adventure-mobile.cjs) charge les modules du jeu dans Chromium et WebKit avec les profils Pixel 7 et iPhone 13. Le [scénario Rust](../crates/pyren3d-terrain/examples/adventure_mobile.rs) fournit le sac et les offres du premier refuge. Le navigateur simule les commandes, les comparaisons et les mises à jour de marche. Les requêtes sont interceptées localement. Aucun compte n’est nécessaire.
 
-Depuis la racine, installer Playwright à part pour conserver les dépendances du jeu.
+Le job `tests` de la [CI](../.github/workflows/ci.yml) exécute ce scénario sur les deux navigateurs à chaque modification du visualiseur et sur `main`. Pour le reproduire depuis la racine du dépôt avec la même version de Playwright, lancer les commandes suivantes.
 
 ```sh
-npm install --prefix target/mobile --no-save playwright@1.51.1
-target/mobile/node_modules/.bin/playwright install chromium webkit
-NODE_PATH="$PWD/target/mobile/node_modules" node scripts/bench-adventure-mobile.cjs
+npm ci --ignore-scripts
+npx --no-install playwright install chromium webkit
+node scripts/bench-adventure-mobile.cjs
 ```
+
+Sous Linux, ajouter `--with-deps` à la commande d’installation des navigateurs si les bibliothèques système manquent. Les durées médianes sont indicatives. La CI exige notamment zéro modification du DOM pour les 500 états identiques et zéro miniature redessinée au retour. Elle vérifie aussi que la commande Explorer apparaît sur la carte, conserve sa visibilité sans réécriture et disparaît au retour en poursuite.
 
 Le test parcourt douze fois la première fiche, alterne neuf fois sac et boutique, puis envoie 500 changements de distance et 500 états identiques sans montre GPS. Il contrôle la réutilisation des miniatures, la suppression des canevas à la fermeture, les repères visités, le filtre du magasin, la confirmation des succès et le passage entre les deux largeurs d’écran. Le radar actif doit continuer de suivre les équipiers même à l’arrêt.
 

@@ -127,7 +127,7 @@ export function exploration(command, openSettings, invalidate) {
       update(state, field.tagName === "SELECT");
     },
     sync(overview, journal) {
-      bar.hidden = !overview;
+      bar.toggleAttribute("hidden", !overview);
       if (!overview && snapshot) leave();
       if (!journal) selection = "";
       if (overview && snapshot && rev !== journal.rev) update(command("info", { view: "map" }));

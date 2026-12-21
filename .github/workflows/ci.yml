@@ -66,6 +66,11 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test
         run: cargo test --workspace
+      - name: Check adventure mobile interactions on Chromium and WebKit
+        run: |
+          npm ci --ignore-scripts
+          npx --no-install playwright install --with-deps chromium webkit
+          node scripts/bench-adventure-mobile.cjs
       - name: Clippy (wasm32)
         run: cargo clippy --target wasm32-unknown-unknown -p pyren3d-viewer -- -D warnings
 
