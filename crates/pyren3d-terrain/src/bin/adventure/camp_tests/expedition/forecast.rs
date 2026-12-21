@@ -16,6 +16,11 @@ struct Map<'a> {
 }
 
 impl ForecastTerrain for Map<'_> {
+    // Each verified Walk order keeps a single aim for one simulated second.
+    fn steering_interval_s(&self) -> f64 {
+        1.
+    }
+
     fn elevation(&self, x: f64, y: f64) -> f64 {
         self.world.z([x, y]).unwrap()
     }
@@ -148,9 +153,19 @@ fn project_walk(
 }
 
 impl Trek<'_> {
-    fn follow(&mut self, stops: &[Stop]) {
-        for stop in stops {
-            self.go(stop.pos);
+    fn follow(&mut self, stops: &[Stop], destination: Option<&Site>) {
+        for (i, stop) in stops.iter().enumerate() {
+            let mut goal = stop.pos;
+            // Lake targets lie exactly on the water polygon. Aim one centimetre
+            // short on the approach side so rounding cannot put us in the lake.
+            if i + 1 == stops.len() && destination.is_some_and(|s| s.family == "lac") {
+                let from = self.pos();
+                let d = distance(from, goal);
+                if d > 0.01 {
+                    goal = std::array::from_fn(|j| goal[j] + (from[j] - goal[j]) * 0.01 / d);
+                }
+            }
+            self.go(goal);
             if stop.drink {
                 self.drink(1);
             }
@@ -234,8 +249,8 @@ const WEEK: Limits = Limits {
 // Dense polylines therefore have their own budget, including the morning run.
 const GPS: Limits = Limits {
     climb_m: 30.,
-    leg_pct: 7.,
-    total_pct: 4.5,
+    leg_pct: 2.,
+    total_pct: 1.5,
     glycogen_g: 6,
     water_ml: 75,
     legs_pt: 4,
@@ -303,7 +318,11 @@ fn replay<'a>(
         }
         let origin = t.pos();
         let before = t.state().journey.walk_totals();
-        t.follow(&stage.stops);
+        let destination = match route {
+            Route::Gps { site, .. } => Some(*site),
+            Route::Fixed(_) => None,
+        };
+        t.follow(&stage.stops, destination);
 
         let state = t.state();
         let goal = match route {

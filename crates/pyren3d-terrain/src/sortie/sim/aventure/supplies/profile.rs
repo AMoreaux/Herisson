@@ -1,9 +1,17 @@
 //! The GPS profile is shared by the viewer and the native expedition replay.
 //! Keep the displayed surface for slope probes separate from the elevation model.
+use super::super::SPEED;
 use super::{Sortie, Supplies};
 use crate::{aventure_atlas::FirstApproach, weather, AreaFlags, Difficulty};
 
 pub trait ForecastTerrain {
+    /// Simulated seconds until the walker can aim at the next GPS point.
+    /// Use a stable 60 Hz frame for the viewer, independent of transient lag.
+    fn steering_interval_s(&self) -> f64 {
+        let frame = SPEED / 60.;
+        frame / (frame / crate::physio::params::Params::v1().sortie.image_max_s).ceil()
+    }
+
     fn elevation(&self, x: f64, y: f64) -> f64;
     fn surface_height(&self, x: f64, y: f64) -> Option<f32>;
     fn flags(&self, x: f64, y: f64) -> AreaFlags;
@@ -30,7 +38,10 @@ pub fn forecast_profile(
     }
     let mut profile = vec![[0.; 3]];
     let (mut length, mut climb, mut seconds) = (0., 0., 0.);
+    let interval = map.steering_interval_s();
+    assert!(interval.is_finite() && interval > 0.);
     for pair in line.windows(2) {
+        let segment_start = seconds;
         let [x, y] = pair[0];
         let [u, v] = pair[1];
         let len = (x - u).hypot(y - v);
@@ -105,7 +116,10 @@ pub fn forecast_profile(
                     m_tech: run.gear_tech(base, impact, surface, wx.is_some_and(|w| w.wet)),
                 }
             };
-            seconds += supplies.project_leg(run, at, [a, b, height], ds);
+            // The walker is clipped at the target until the next steering
+            // update. Interior terrain samples do not change the target.
+            let bend = (k == steps).then_some((seconds - segment_start, interval));
+            seconds += supplies.project_sample(run, at, [a, b, height], ds, bend);
             sample([a, b], flags.water, run, &supplies);
             climb += delta.max(0.);
             last = height;
@@ -146,6 +160,57 @@ mod tests {
         fn weather(&self, _: f64) -> Option<weather::Conditions> {
             None
         }
+    }
+
+    #[test]
+    fn short_downhill_targets_follow_the_viewer_clock() {
+        use crate::sortie::clock::Accumulator;
+        use crate::trail_mode::speed::{FreeRunner, WalkPath};
+
+        // Even a target closer than a single step uses one steering update.
+        let line: Vec<_> = (0..=8).map(|i| [-0.01 * f64::from(i), 0.]).collect();
+        let mut path = WalkPath::default();
+        let mut walker = FreeRunner::new(0., 0., 0.);
+        path.start(&mut walker, line.clone());
+        let mut clock = Accumulator::default();
+        let mut elapsed = 0.;
+        for _ in 0..8 {
+            for (dt, _) in aventure::frame(&mut clock, 1. / 60.).manual_intervals() {
+                let (_, remaining) = path.steering(&walker).unwrap();
+                let step = remaining.min(dt); // 1 m/s, clipped at the target
+                walker.x -= step;
+                path.commit_step(&mut walker, step);
+                elapsed += dt;
+            }
+        }
+        assert!(walker.target.is_none());
+        let mut run = aventure::start([0., 0., 1800.], 1_783_843_200., SimWeather::None);
+        let start = run.rt.state.elapsed_s;
+        let (profile, _) = forecast_profile(&Ridge, &line, &mut run, |_, _, _, _| {});
+        let [metres, up, seconds] = *profile.last().unwrap();
+        assert!((seconds - elapsed).abs() < 1e-8);
+        assert!((run.rt.state.elapsed_s - start - seconds).abs() < 1e-8);
+        assert!((run.rt.session.distance_m - 0.08).abs() < 1e-8);
+        assert!((metres - 0.08).abs() < 1e-8);
+        assert_eq!(up, 0.);
+    }
+
+    #[test]
+    fn downhill_samples_do_not_each_round_to_a_steering_tick() {
+        let mut run = aventure::start([0., 0., 1800.], 1_783_843_200., SimWeather::None);
+        let mut elapsed = Vec::new();
+        let line = [[0., 0.], [-30., 0.], [-30., 0.]];
+        let (profile, _) = forecast_profile(&Ridge, &line, &mut run, |_, _, trial, _| {
+            elapsed.push(trial.rt.state.elapsed_s);
+        });
+        let tick = Ridge.steering_interval_s();
+        let ticks = |s: f64| (s - elapsed[0]) / tick;
+        assert!(elapsed[1..10]
+            .iter()
+            .any(|&s| (ticks(s) - ticks(s).round()).abs() > 0.01));
+        assert!((ticks(elapsed[10]) - ticks(elapsed[10]).round()).abs() < 1e-8);
+        assert_eq!(elapsed[10], elapsed[11]);
+        assert_eq!(profile[0], profile[1]);
     }
 
     #[test]

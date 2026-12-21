@@ -7,8 +7,8 @@ use pyren3d_terrain::aventure_atlas::{WalkTotals, RENCLUSE};
 // seconds on each order and filters small positive changes in elevation.
 const MIXED: Limits = Limits {
     climb_m: 40.,
-    leg_pct: 10.,
-    total_pct: 6.,
+    leg_pct: 2.,
+    total_pct: 1.,
     ..WEEK
 };
 const REVISED: Limits = Limits {
@@ -210,7 +210,7 @@ fn mixed_week_against_server() {
         t.now = START + DAY * day as i64;
         let before = t.state().journey.walk_totals();
         let fresh = morning_plan(&t, &mut leg.line);
-        t.follow(&leg.stops);
+        t.follow(&leg.stops, Some(leg.site));
         let state = t.state();
         assert!(state.book.present(&leg.site.id), "{label}: passport");
         assert!(distance(t.pos(), *leg.line.last().unwrap()) < 0.05);
@@ -258,7 +258,7 @@ fn mixed_week_against_server() {
         );
         match leg.stay {
             Stay::Camp { approach, sector } => {
-                t.follow(&approach);
+                t.follow(&approach, None);
                 t.pitch_at(LIGHT[0], sector);
                 t.cook(7 - camps);
                 t.sleep(LIGHT[0]);
@@ -283,7 +283,7 @@ fn mixed_week_against_server() {
     );
     // A shortened route or an omitted refill must fail even if both estimates agree.
     assert!(previous.metres.abs_diff(24_459) <= 5);
-    assert_eq!(t.refilled_ml, 2250);
+    assert_eq!(t.refilled_ml, 2550);
     assert_eq!(previous.interruptions, 0);
     assert_eq!(camps, 4);
     assert_eq!(t.state().journey.history().as_array().unwrap().len(), 6);
