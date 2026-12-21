@@ -1,3 +1,5 @@
+import { setText } from "./adventure-ui.js";
+
 // The notebook and the wrist display share projection-independent layers.
 // Tiles are supplied by the simulation. An empty tile is always unknown.
 export function drawTerrain(ctx, terrain, at, cell) {
@@ -135,26 +137,28 @@ export function navigation(command, openMap) {
   document.body.append(host);
   const [face, fold, label] = host.querySelectorAll("button");
   const ctx = face.querySelector("canvas").getContext("2d");
-  let local = null, expanded = true, radar, key;
+  let local = null, expanded = true, radar, key, lastDial;
+  face.onclick = openMap;
   label.onclick = () => { local = null; };
   fold.onclick = () => { expanded = !expanded; };
   function update(s) {
     const j = s?.journal;
-    host.hidden = !s?.adventure || !j?.position || !!j.room || !!j.sight;
+    host.toggleAttribute("hidden", !s?.adventure || !j?.position || !!j.room || !!j.sight);
     if (host.hidden) {
-      radar = null;
+      radar = lastDial = null;
       if (!s?.adventure) local = null;
       return;
     }
-    const show = expanded && j.watch;
+    const show = expanded && !!j.watch;
     host.classList.toggle("expanded", show);
-    fold.hidden = !j.watch;
-    fold.textContent = show ? "−" : "+";
-    fold.setAttribute("aria-label", show ? "Réduire la mini-carte" : "Afficher la mini-carte");
-    fold.setAttribute("aria-expanded", String(!!show));
+    fold.toggleAttribute("hidden", !j.watch);
+    if (fold.getAttribute("aria-expanded") !== String(show)) {
+      fold.textContent = show ? "−" : "+";
+      fold.setAttribute("aria-label", show ? "Réduire la mini-carte" : "Afficher la mini-carte");
+      fold.setAttribute("aria-expanded", String(show));
+    }
     const overview = s.camera === "map";
     face.classList.toggle("overview", overview);
-    face.onclick = openMap;
     const target = local || j.objective || j.goal;
     if (local) {
       const dx = local.xy[0] - j.position[0], dy = local.xy[1] - j.position[1];
@@ -163,10 +167,11 @@ export function navigation(command, openMap) {
       if (local.distance < 10) local = null;
     }
     const bearing = target ? target.name + " · " + Math.round(target.distance) + " m" : "";
-    face.setAttribute("aria-label", (overview ? "Retour au trail" : "Ouvrir la carte 3D") + (bearing ? " · " + bearing : ""));
-    label.hidden = !target || (!local && (target.id === j.goal?.id || target.id === j.door?.id));
-    label.disabled = !local;
-    label.textContent = bearing + (local ? " ×" : "");
+    const title = (overview ? "Retour au trail" : "Ouvrir la carte 3D") + (bearing ? " · " + bearing : "");
+    if (face.getAttribute("aria-label") !== title) face.setAttribute("aria-label", title);
+    label.toggleAttribute("hidden", !target || (!local && (target.id === j.goal?.id || target.id === j.door?.id)));
+    label.toggleAttribute("disabled", !local);
+    setText(label, bearing + (local ? " ×" : ""));
     const version = [j.rev, s.walkRemaining != null, j.objective?.id].join("/");
     if (!show) radar = null;
     else if (!radar || key !== version || Math.hypot(radar.position[0] - j.position[0], radar.position[1] - j.position[1]) >= 25) {
@@ -178,7 +183,11 @@ export function navigation(command, openMap) {
         radar = null;
       }
     }
+    // Without a map only the two angles affect the pixels. Always repaint
+    // the live radar, including partner moves with a stationary player.
+    if (!radar && lastDial && lastDial.heading === j.heading && lastDial.bearing === target?.bearing) return;
     dial(ctx, j, target, radar);
+    lastDial = radar ? null : { heading: j.heading, bearing: target?.bearing };
   }
   return { update, aim(site) { local = site && { ...site }; } };
 }

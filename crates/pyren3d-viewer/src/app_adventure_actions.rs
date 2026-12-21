@@ -376,6 +376,20 @@ impl App {
         let op = v["op"].as_str().unwrap_or("");
         let p = [self.trail.free.x, self.trail.free.y];
         let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
+        // The 3D overview projects pins itself. Avoid computing the notebook's
+        // terrain, tracks, summit access and inventory for a list of labels.
+        if op == "visited" {
+            let places: Vec<_> = a
+                .atlas
+                .sites
+                .iter()
+                .filter(|site| a.journey.visited(&site.id))
+                .map(|site| json!({"id":site.id,"name":site.name,"kind":site.family}))
+                .collect();
+            let mut result = json!({});
+            result["places"] = Value::Array(places);
+            return Ok(result);
+        }
         if op == "camp-departure-skip" {
             self.trail.adventure.as_mut().ok_or(CLOSED)?.departure = None;
             self.release_trail_input();

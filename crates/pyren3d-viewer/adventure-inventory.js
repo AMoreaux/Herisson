@@ -464,7 +464,7 @@ function groups(s, ui) {
   const list = (stock || []).filter(i =>
     (shopping ? !ui.budget || (i.available && i.price <= s.journey.drops) :
       ui.section === "reserve" ? i.reserve : i.qty) &&
-    matches(i, ui.category) && fold(fullName(i)).includes(query));
+    matches(i, ui.category) && (!query || fold(fullName(i)).includes(query)));
   if (!shopping) return list.map(i => [i]);
   list.sort((a, b) => {
     if (ui.sort === "mass") return a.massG - b.massG;
@@ -709,18 +709,24 @@ export function inventory(s, view, ui = {}) {
   const hut = s.store || s.here;
   const outside = !hut?.guarded;
   const section = shop ? "shop" : ui.section === "reserve" ? "reserve" : "pack";
+  // In the single-column shop the first item is not visible until selected.
+  const compact = shop && ui.compact;
+  const list = groups(s, { ...ui, section });
+  const selected = ui.selected && list.find(group => group.some(i => i.id === ui.selected));
+  const group = selected || (shop && !compact && !ui.selected ? list[0] : null);
+  const item = group && (group.find(i => i.id === ui.selected) || group[0]);
+  const kitsOpen = section === "pack" && !!ui.kit && !!(s.here?.guarded || s.pack.plans?.length);
+  const panel = kitsOpen ? kitPanel(s, ui.kit) : item ? describe(item, s, { ...ui, section }, group)
+    : compact ? "<div hidden></div>" : character(s);
+  if (compact && ui.panelOnly) return panel;
+
   const tabs = { pack: "Équipement", reserve: "Coffre", shop: "Boutique" };
   const nav = s.store ? "" : `<nav aria-label="Matériel">${Object.entries(tabs).map(([key, title]) => {
     return button("section", key === "shop" && outside ? "Catalogue" : title, key, `aria-pressed="${key === section}"`);
   }).join("")}</nav>`;
   const wait = s.pack.busyS && !s.status?.camp?.cooking ? `<span data-gear-time>${esc(gearTime(s.pack.busyLabel, s.pack.busyS))}</span>` : "";
   const top = nav + wait + loadout(s.pack);
-  const kitsOpen = section === "pack" && !!ui.kit && !!(s.here?.guarded || s.pack.plans?.length);
-  const list = groups(s, { ...ui, section });
-  const selected = ui.selected && list.find(group => group.some(i => i.id === ui.selected));
-  const group = selected || (shop && !ui.selected ? list[0] : null);
-  const item = group && (group.find(i => i.id === ui.selected) || group[0]);
-  const tiles = list.map(g => tile(g, item?.id, section)).join("");
+  const tiles = list.map(g => tile(g, compact ? null : item?.id, section)).join("");
   const heading = shop ? `<div class="av-shop-name">${outside ? "Rejoins un refuge gardé pour tout retrait." : esc(hut.name) + (s.store ? " · Achat sur place uniquement" : " · Matériel gratuit sur succès")}</div>` : "";
   const readOnly = section === "reserve" && !s.here?.guarded && list.length > 0;
   const showFilters = shop || ui.query || ui.category || list.length > 6;
@@ -733,6 +739,6 @@ export function inventory(s, view, ui = {}) {
       ${tiles ? `<div class="av-grid">${tiles}</div>` : empty(s, ui)}
       </div>
     </div>
-    ${kitsOpen ? kitPanel(s, ui.kit) : item ? describe(item, s, { ...ui, section }, group) : character(s)}
+    ${panel}
     </div>`;
 }
