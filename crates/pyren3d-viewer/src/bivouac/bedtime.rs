@@ -61,7 +61,7 @@ impl Bedtime {
         camp.draw_with_loft(parts, false, self.ramp(10.2, 12.4));
     }
 
-    fn inside(self) -> f32 {
+    pub(crate) fn inside(self) -> f32 {
         self.ramp(8.1, 12.35)
     }
 

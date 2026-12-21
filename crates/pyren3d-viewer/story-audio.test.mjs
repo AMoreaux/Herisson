@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { shelterAmbience, shelterMix } from "./camp-audio.js";
 import { stories } from "./parentheses.js";
 import { landscapeAmbience, storyFade } from "./landscape-audio.js";
 import { perspective, reflections } from "./story-acoustics.js";
@@ -306,4 +307,78 @@ test("Aventure lake droplets give way to the lodge and leave no stage in free ex
   assert.equal(ctx.tones.length, 5);
   assert.equal(ctx.buffers.length, 4);
   mix(null, 0);
+});
+
+const camp = {
+  depth: 1, wind: 13, gust: 26, headwind: 0, pan: -.5, rain: 0,
+  tarp: false, altitude: 1780, forest: false, snow: false,
+};
+
+test("canvas follows the shower, gusts, shelter and exposure of the actual pitch", () => {
+  const sound = (changes, t = 0) => shelterMix({ ...camp, ...changes }, t);
+  const dry = sound({}), drizzle = sound({ rain: .2 }), storm = sound({ rain: 9 });
+  assert.equal(dry.taps + dry.patter, 0);
+  assert.ok(drizzle.taps > 0 && drizzle.taps < storm.taps);
+  assert.equal(drizzle.patter, 0);
+  assert.ok(storm.patter > 0);
+  assert.ok(dry.call > 0 && !storm.call && !sound({ altitude: 2900 }).call);
+  assert.ok(sound({ tarp: true }).air > dry.air);
+  assert.ok(sound({ forest: true }).air < dry.air);
+  assert.ok(sound({ headwind: 1 }).air > sound({ headwind: -1 }).air);
+  assert.ok(sound({ gust: 46 }).flutter > dry.flutter);
+  assert.equal(sound({ wind: 0, gust: 0 }).flutter, 0);
+  assert.ok(perspective({ campNight: camp }).outside < perspective({ campNight: { ...camp, tarp: true } }).outside);
+  assert.equal(perspective({ campNight: { ...camp, depth: 0 } }).outside, 1);
+});
+
+test("distant calls wait for a quiet valley and the canvas fades before wake-up", () => {
+  const ctx = context(), play = shelterAmbience(ctx);
+  const scene = { campNight: camp, sleepRemaining: 93 };
+  play(scene, .5, {});
+  const master = ctx.gains[0].gain;
+  assert.equal(master.value, .5);
+  assert.equal(ctx.tones.length, 0);
+  ctx.currentTime = 12;
+  play(scene, .5);
+  assert.equal(ctx.tones.length, 4);
+  ctx.currentTime = 92;
+  play({ ...scene, sleepRemaining: 1.5 }, .5);
+  assert.equal(master.value, .25);
+  assert.equal(ctx.tones.length, 8);
+  play({ ...scene, sleepRemaining: 0 }, .5);
+  assert.equal(master.value, 0);
+  play(null, 0);
+  assert.ok(ctx.buffers.every(b => b.end <= 92.4));
+});
+
+test("wet canvas carries across a dry dream and stops on mute, pause or waking", () => {
+  const ctx = context(), play = landscapeAmbience(ctx);
+  const night = { adventure: true, sun: -20, wind: 10, rain: 0, altitude: 1780, sleepRemaining: 100,
+    campNight: { ...camp, rain: 4 } };
+  const dream = { ...night, story: "aube", dawn: 420, storySeconds: 54, sun: 7 };
+  play(night, .5);
+  const loops = () => ctx.buffers.filter(b => b.loop && b.buffer.getChannelData(0).length !== 4000);
+  const rain = loops();
+  assert.equal(rain.length, 2);
+  for (const { buffer } of rain) {
+    const l = buffer.getChannelData(0), r = buffer.getChannelData(1);
+    assert.ok(l.every(Number.isFinite) && r.every(Number.isFinite));
+    assert.ok(l.some((v, i) => Math.abs(v - r[i]) > .01));
+  }
+  play(dream, .5);
+  play(night, .5);
+  assert.equal(loops().length, 2);
+  assert.ok(rain.every(b => b.end === undefined));
+  play(dream, .5, .65, 0);
+  assert.ok(rain.every(b => b.end < .4));
+  play(night, .5);
+  assert.equal(loops()[2].buffer, rain[0].buffer);
+  play(null, 0);
+  assert.ok(loops().every(b => b.end < .4));
+  play(night, .5);
+  play({ ...night, campNight: null, wakeSeconds: 0 }, .5);
+  assert.ok(loops().every(b => b.end < .4));
+  play({ ...night, campNight: null, rain: 10 }, .5);
+  assert.equal(loops().length, 6);
+  play(null, 0);
 });

@@ -324,6 +324,10 @@ Quand tu choisis **Dormir · 2 min**, le marcheur verse un peu d’eau sur les b
 
 Le coucher occupe les 17 premières secondes du sommeil, ou 12 secondes si le feu est déjà éteint. L’eau versée est un effet visuel. Le niveau de la gourde ne change pas. L’éclairage nocturne est propre à cette scène et la récupération suit les conditions du massif. **Retour au bivouac** ou **Échap** quitte la scène et laisse le sommeil se poursuivre. Après un rechargement ou avec les animations réduites, le coucher est passé.
 
+Quand le marcheur se glisse sous la toile, les torrents s’éloignent. Tu entends les gouttes frapper au-dessus de toi et les rafales faire vibrer l’abri. Le vent dépend de l’orientation de l’entrée et de la forêt. Il s’entend davantage sous un tarp. Plus bas dans la vallée, une chouette peut répondre dans le calme.
+
+Le son suit la météo du camp, même quand le rêve t’emmène ailleurs. Il reste audible si tu reviens au bivouac et s’efface pendant les trois dernières secondes de sommeil. Règle son volume avec **Ambiance de la vallée**.
+
 Un rêve des [Parenthèses](decouverte.md#parenthèses) accompagne le sommeil. À la première étape, une traînée dorée survole l’Aneto dans **Le voleur d’aurore**. À la deuxième, la pluie remonte vers les étoiles dans **Le lac à l’envers**. À la troisième, une cloche répond au **Fil des lanternes**. Le cycle recommence ensuite. Chaque extrait garde le rythme du récit original. La sieste et le dortoir restent sans rêve.
 
 Les commandes s’effacent après quelques secondes. Bouge la souris ou touche l’écran pour les retrouver. **Pause** ou **Espace** suspend le sommeil et le rêve ensemble. **Retour au bivouac** ou **Échap** te ramène sous la toile pendant que le sommeil se poursuit. Dans **Bivouac**, **Rêver** rejoint le récit au moment correspondant au temps restant. Si tu as demandé moins d’animations sur ton appareil, le rêve attend ce geste. Il ne se relance pas automatiquement après un rechargement.

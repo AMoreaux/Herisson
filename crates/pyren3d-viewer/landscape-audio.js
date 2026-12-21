@@ -1,3 +1,4 @@
+import { shelterAmbience } from "./camp-audio.js";
 import { perspective, reflections, storyStage } from "./story-acoustics.js";
 
 // The selection is always a dry summer night, regardless of the live valley.
@@ -228,7 +229,12 @@ export function landscapeAmbience(ctx) {
   let bed, output, expiry, next = 0, insect, lastThunder;
   let noise, impulse, story, adventure, lastSeconds, lastPoll;
   let lastWake = -1;
+  const shelter = shelterAmbience(ctx);
   function stop() {
+    shelter(null, 0);
+    stopBed();
+  }
+  function stopBed() {
     if (!bed) return;
     output.gain.setTargetAtTime(0, ctx.currentTime, 0.055);
     bed.stop();
@@ -242,7 +248,7 @@ export function landscapeAmbience(ctx) {
       Math.abs(scene.storySeconds - lastSeconds - (t - lastPoll)) > .65);
     const trail = !!scene.adventure && !scene.indoor;
     if (scene.story !== story || jump || trail !== adventure || (scene.wakeSeconds != null) !== (lastWake >= 0)) {
-      stop();
+      stopBed();
       if (scene.story !== story || jump) lastThunder = undefined;
     }
     adventure = trail;
@@ -263,7 +269,12 @@ export function landscapeAmbience(ctx) {
     output.gain.setTargetAtTime(volume * fade, t, 0.12);
     if (scene.indoor && !inside) lodgeSound(ctx, output, true);
     inside = !!scene.indoor;
-    const mix = landscapeMix(scene);
+    shelter(scene, volume * nature, noise);
+    const camp = scene.campNight;
+    const mix = landscapeMix(camp ? {
+      ...scene, ...camp, sun: -20, morning: false,
+    } : scene);
+    if (camp) mix.rain *= 1 - camp.depth;
     bed.update(mix, t, scene, musicLevel, nature);
     if (scene.thunder && scene.thunder[0] !== lastThunder) {
       const [id, level, side] = scene.thunder;
