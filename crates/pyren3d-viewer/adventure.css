@@ -1261,10 +1261,7 @@ body:has(#av-placement:not([hidden])) :is(
 #av-visited button {
   position: absolute;
   max-width: min(230px, 85vw);
-  transform: translate(
-    clamp(6px, calc(var(--pin-x) - 50%), calc(100vw - 100% - 6px)),
-    max(6px, calc(var(--pin-y) - 100%))
-  );
+  transform: translate(var(--pin-x), var(--pin-y));
   top: 0;
   left: 0;
   visibility: hidden;
@@ -1277,6 +1274,18 @@ body:has(#av-placement:not([hidden])) :is(
   color: white;
   font: 700 14px system-ui;
   cursor: pointer;
+}
+#av-visited button::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  left: 50%;
+  top: calc(var(--start) - 1px);
+  width: var(--length);
+  height: 2px;
+  background: #ffc08c;
+  transform-origin: left center;
+  transform: rotate(var(--angle));
 }
 #av-visited button:is(:hover, :focus-visible) { background: #98410c; }
 #av-compass .av-dial.overview::after {
