@@ -1102,6 +1102,96 @@ fn camp_sleep_resumes_across_weather_changes_and_applies_one_bonus() {
 }
 
 #[test]
+fn autonomy_counts_only_usable_meals_and_preserves_partial_stocks() {
+    let mut p = Player::new();
+    let budget = |p: &Player| p.pack.autonomy(&p.run)["cooking"].clone();
+    assert_eq!(budget(&p)["meals"], 0);
+    for id in [
+        "sac-alpinisme-35",
+        "rechaud-trek",
+        "gaz-100",
+        "allumettes",
+        "ration-soupe",
+        "ration-risotto",
+        "ration-soupe",
+    ] {
+        p.buy(id);
+    }
+    assert_eq!(budget(&p)["portions"], 3);
+    assert_eq!(budget(&p)["meals"], 0); // No shelter.
+    p.buy("tarp-leger");
+    p.pack.stock.get_mut("gaz-100").unwrap().spent = 81;
+    p.resume();
+    assert_eq!(budget(&p)["meals"], 1);
+    p.buy("rechaud-compact");
+    assert_eq!(budget(&p)["meals"], 2);
+    p.pack.stock.get_mut("allumettes").unwrap().spent = 19;
+    assert_eq!(budget(&p)["meals"], 1);
+    p.buy("briquet");
+    p.buy("gaz-100");
+    assert_eq!(budget(&p)["meals"], 3);
+    p.ok(json!({"op":"move","id":"gaz-100","slot":"reserve"}));
+    p.ok(json!({"op":"move","id":"ration-soupe","slot":"reserve"}));
+    p.resume();
+    let before = serde_json::to_value(&p.pack).unwrap();
+    assert_eq!(
+        budget(&p),
+        json!({"stove":"rechaud-compact","costG":8,
+        "gasG":19,"gasMeals":2,"ignitions":101,"portions":2,"meals":2})
+    );
+    assert_eq!(serde_json::to_value(&p.pack).unwrap(), before);
+    assert!(p.pack.view(&p.run, Some(RENCLUSE), false)["kitchen"].is_null());
+    assert!(p
+        .at(None, json!({"op":"cook","id":"ration-soupe"}))
+        .is_err());
+    p.ok(json!({"op":"move","id":"tarp-leger","slot":"reserve"}));
+    assert_eq!(budget(&p)["meals"], 0);
+}
+
+#[test]
+fn autonomy_matches_the_current_bedding_and_trail_provisions() {
+    let mut p = Player::new();
+    for id in [
+        "sac-alpinisme-35",
+        "tarp-leger",
+        "duvet-ete",
+        "duvet-montagne",
+        "matelas-isolant",
+        "matelas-mousse",
+        "katadyn-befree-0-6l",
+        "hydrapak-contour-2l",
+        BAR,
+    ] {
+        p.buy(id);
+    }
+    p.ok(json!({"op":"fill"}));
+    p.wait();
+    let a = p.pack.autonomy(&p.run);
+    assert_eq!(a["shelters"], json!(["tarp-leger"]));
+    assert_eq!(a["duvet"], "duvet-montagne");
+    assert_eq!(a["pad"], "matelas-isolant");
+    assert_eq!(a["capacityMl"], 2600);
+    assert_eq!(a["supplies"]["waterMl"], 2600.);
+    assert_eq!(a["supplies"]["carbsG"], 38.);
+    assert!(p.run.rt.has_filter());
+    for id in [
+        "duvet-montagne",
+        "matelas-isolant",
+        "katadyn-befree-0-6l",
+        BAR,
+    ] {
+        p.ok(json!({"op":"move","id":id,"slot":"reserve"}));
+    }
+    let b = p.pack.autonomy(&p.run);
+    assert_eq!(b["capacityMl"], 2000);
+    assert_eq!(b["supplies"]["waterMl"], 2000.);
+    assert_eq!(b["supplies"]["carbsG"], 0.);
+    assert!(!p.run.rt.has_filter());
+    assert_eq!(b["duvet"], "duvet-ete");
+    assert_eq!(b["pad"], "matelas-mousse");
+}
+
+#[test]
 fn cooking_needs_a_finished_shelter_and_the_carried_supplies() {
     let cook = json!({"op":"cook","id":"ration-soupe"});
     let kit = ["rechaud-trek", "gaz-100", "allumettes", "ration-soupe"];

@@ -109,6 +109,9 @@ impl Adventure {
         if self.party.free_rescue() {
             state["journey"]["rescueCost"] = json!(0);
         }
+        if view == "autonomy" {
+            state["autonomy"] = self.pack.autonomy(run);
+        }
         if view == "pack" && !self.journey.resting() {
             state["night"] = self.pack.sleep_preview(run);
             if self.pack.pitched_shelter().is_some() {

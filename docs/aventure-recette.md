@@ -169,6 +169,8 @@ cargo test --locked -p pyren3d-terrain --bin adventure camp_tests::expedition --
 
 Du 12 au 18 juillet 2026 dans le jeu, le marcheur part de La Besurta à 55 % d’effort. Deux configurations suivent les mêmes étapes, environ 29,9 km et 2 930 m de dénivelé positif au total. Le serveur valide chaque déplacement et chaque emplacement. Le test reprend la sauvegarde après dix minutes de déconnexion à mi-cuisson puis à mi-sommeil, chaque soir. Il vérifie les stocks, la position au réveil et l’ajout d’une seule étape au journal par nuit.
 
+Le test compare aussi l’estimation d’**Autonomie du sac** aux stocks à chaque réveil. Au départ, le réchaud compact et les 100 g de gaz permettent 12 cuissons, mais les sept rations limitent le bilan à sept repas. Après la septième nuit, la cartouche permet encore cinq cuissons et le sac ne contient plus de repas.
+
 Le joueur dispose déjà du budget pour préparer son sac de 35 L. Il emporte 14 barres, sept risottos, un réchaud, 100 g de gaz, un briquet et une lanterne de poche chargée. Il consomme deux barres et un risotto par jour. Après la septième nuit, il reste 44 g de gaz et 6 h 46 min 30 s d’éclairage. Le test vérifie que le huitième repas est impossible, puis que l’achat et la recharge sont disponibles une fois entré à La Rencluse.
 
 L’autonomie suppose un accès à l’eau. Aux 2,6 L du départ s’ajoutent 6,6 L au robinet le premier jour et aux sources avec filtration du troisième au sixième jour. Le marcheur boit 8,4 L et termine avec 0,8 L dans le sac. Le modèle indique encore un déficit hydrique de 1,11 L avec le tarp et de 1,25 L avec la tente.

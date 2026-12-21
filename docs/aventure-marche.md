@@ -181,6 +181,17 @@ Dans un refuge gardé, choisir **Acheter du matériel** puis **Bivouac**. Le ray
 
 La tente Trek pèse 1,9 kg et occupe 6,5 L. Avec un sac de 5 L, elle reste dans le coffre au refuge. Pour l’emporter, il faut un sac avec au moins 6,5 L de libre. Les objets du coffre ne pèsent rien pendant la marche.
 
+### Vérifier l’autonomie du sac
+
+Avant de partir, ouvre **Équipement > Autonomie du sac**. Au refuge gardé, le bilan est aussi accessible depuis les services et le détail d’une expédition. Il est facultatif. Pour mettre à jour les chiffres après un achat, un remplissage ou un transfert, rouvre le bilan.
+
+- **En marche** indique le poids porté, l’eau restante et la capacité des contenants, la filtration et les glucides disponibles hors repas chauds. Le déficit hydrique éventuel du marcheur est distinct de l’eau du sac. Consulte le trajet pour estimer ta consommation à l’effort prévu.
+- **Repas au bivouac** compte les rations que tu peux préparer avec le gaz et les allumages restants. Il faut emporter une tente ou un tarp et un réchaud. Avec le Compact, 100 g de gaz permettent 12 cuissons à 8 g. Avec sept rations et assez d’allumages, cela donne sept repas chauds. Pour cuisiner, il faudra encore trouver un emplacement et monter l’abri.
+- **Couchage et éclairage** indique les abris disponibles, le duvet et le matelas retenus par le jeu, ainsi que l’autonomie restante de chaque lanterne. La récupération dépendra aussi de la météo et du terrain.
+- **Au coffre** regroupe les provisions et le matériel de bivouac laissés au refuge. Ils ne comptent pas dans le bilan. Si tu es dans un refuge gardé, ouvre le coffre pour les reprendre.
+
+L’estimation en soirs suppose un plat chaud par soir. La durée totale de l’expédition dépend aussi des besoins en marche, du parcours et des points d’eau.
+
 ## Installer un abri
 
 Après avoir quitté le refuge, s’arrêter et ouvrir **Carnet > Équipement > Bivouac**. Le jeu propose uniquement les tentes et tarps présents dans le sac. Pour chaque abri, choisir une des huit directions puis **Monter**. Le centre de l’abri se trouve à 3,6 m du marcheur et son entrée lui fait face.

@@ -211,7 +211,7 @@ function routeDetail(s, item, advice, alternative) {
     ${gate?.crossingM ? note("Passage sur glace · " + metres(gate.crossingM)) : ""}
     ${advice && !route?.supplies ? note(water(s)) : ""}
     ${supplies(route?.supplies)}
-    ${actions(button("pack", "Équipement"), button("shop", "Boutique"))}
+    ${actions(button("pack", "Équipement"), button("autonomy", "Autonomie du sac"), button("shop", "Boutique"))}
     ${optional ? actions(optional) : ""}
     <div class="av-quest-source">${s.weather ? note(s.weather) : ""}${gate?.weatherState === "missing" && s.weather ? "" : conditionsSource(gate, true)}</div>
   </div>`;

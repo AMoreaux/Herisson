@@ -250,6 +250,55 @@ test("cold shares the equipment shortcut with lighting and a blanket cannot be s
   assert.equal(nextStep(rescue), "Hypothermie sévère · Récupération 02:00");
 });
 
+test("l’autonomie distingue les repas possibles du gaz et des provisions de marche", () => {
+  const camp = (id, name, extra = {}) => ({ id, name, qty: 1, kind: "camp", slot: "bag", ...extra });
+  const state = {
+    pack: { massG: 9740, items: [
+      camp("tarp", "Tarp léger", { setupS: 240 }), camp("stove", "Compact"),
+      camp("duvet", "Été", { effect: "Confort 8 °C" }), camp("pad", "Mousse", { effect: "Isolation R 2" }),
+      camp("lantern", "Poche", { lanternS: 28800, remainingS: 4500 }),
+    ] },
+    here: { guarded: true }, hasFilter: true,
+    autonomy: {
+      shelters: ["tarp"], duvet: "duvet", pad: "pad", capacityMl: 2600,
+      cooking: { meals: 7, portions: 7, stove: "stove", costG: 8, gasG: 100, gasMeals: 12, ignitions: 100 },
+      supplies: { waterMl: 2600, carbsG: 532 },
+    },
+  };
+  const html = renderBook("autonomy", state);
+  for (const text of ["9,74 kg", "2,6 L / 2,6 L", "Disponible", "532 g", "100 g · 12 repas",
+    "7 soirs", "Confort 8 °C", "Isolation R 2", "1 h 15 min de jeu"]) assert.ok(html.includes(text), text);
+  assert.doesNotMatch(html, /ajoute|data-av="cook"|data-av="pitch"/);
+  assert.match(renderBook("pack", state), /data-av="autonomy"/);
+  assert.match(renderBook("refuge", state), /data-av="autonomy"/);
+  Object.assign(state.autonomy.cooking, { gasG: 19, gasMeals: 2, ignitions: 1, meals: 1 });
+  const limited = renderBook("autonomy", state);
+  assert.match(limited, /cuisiner un soir/);
+  assert.match(limited, /il manque 37 g de gaz et 6 allumages/);
+  state.status = { camp: { id: "tarp", remaining: 5 } };
+  assert.doesNotMatch(renderBook("pack", state), /data-av="autonomy"/);
+});
+
+test("l’autonomie explique les manques sans équiper les articles du coffre", () => {
+  const state = {
+    pack: { items: [{ qty: 0, reserve: 1, kind: "camp", name: "<Compact>" }] },
+    autonomy: {
+      shelters: [], capacityMl: 600, supplies: { waterMl: 200, mixMl: 500, deficitMl: 135 },
+      cooking: { meals: 0, portions: 3, gasG: 0, ignitions: 0 },
+    },
+  };
+  const html = renderBook("autonomy", state);
+  assert.match(html, /une tente ou un tarp, un réchaud, du gaz et un briquet ou des allumettes/);
+  assert.match(html, /Au coffre · hors calcul[\s\S]*&lt;Compact&gt;/);
+  assert.match(html, /400 ml/);
+  assert.match(html, /135 ml/);
+  assert.match(html, /500 ml/);
+  assert.doesNotMatch(html, /data-av="shop"|<Compact>|NaN|undefined/);
+  state.pack.items.push({ id: "tent", name: "Tente", qty: 1 });
+  state.autonomy.shelters = ["tent"];
+  assert.match(renderBook("autonomy", state), /ajoute un duvet et un matelas/);
+});
+
 test("the bivouac department lists only packable camp gear and explains its current use", () => {
   const tent = { id:"tente-trek", name:"Tente Trek", kind:"camp", price:650, massG:1900,
     volumeMl:6500, setupS:300, effect:"Montage 5 min", available:true, defaultSlot:"bag" };

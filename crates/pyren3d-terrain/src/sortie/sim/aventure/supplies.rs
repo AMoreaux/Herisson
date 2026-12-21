@@ -38,24 +38,29 @@ impl Supplies {
         self.carbs_g += demand.min(rate) * seconds / 3600.;
     }
 
-    pub fn view(&self, run: &Sortie) -> Value {
-        let rt = &run.rt;
-        let h = rt.hydration.as_ref().expect("Aventure hydration");
-        let water = h.water_left_l();
-        let need = self.water.lost_l - self.start_l;
-        let fuel = &rt.fuel;
+    // Include mixed drinks and outstanding dilution just as on the GPS route.
+    pub(super) fn stock(run: &Sortie) -> Value {
+        let h = run.rt.hydration.as_ref().expect("Aventure hydration");
+        let fuel = &run.rt.fuel;
         let mut carbs = fuel.mixed_carbs_g();
         let mut dilution = fuel.mix_left_l();
         for item in &fuel.stock {
             carbs += item.glucides_g * f64::from(item.left);
             dilution += item.portion.dilution_l * f64::from(item.left);
         }
-        let pending = fuel.pending_g() + rt.state.dietary.available_g;
         json!({
-            "waterMl": (1000. * water).round(), "needMl": (1000. * need).ceil(),
-            "carbsG": carbs.round(), "needG": (self.carbs_g - pending).max(0.).ceil(),
+            "waterMl": (1000. * h.water_left_l()).round(),
+            "carbsG": carbs.round(),
             "mixMl": (1000. * dilution).round(),
             "deficitMl": (1000. * (-h.balance_l() - h.gastric_l).max(0.)).round()
         })
+    }
+
+    pub fn view(&self, run: &Sortie) -> Value {
+        let mut stock = Self::stock(run);
+        let pending = run.rt.fuel.pending_g() + run.rt.state.dietary.available_g;
+        stock["needMl"] = json!((1000. * (self.water.lost_l - self.start_l)).ceil());
+        stock["needG"] = json!((self.carbs_g - pending).max(0.).ceil());
+        stock
     }
 }

@@ -279,7 +279,8 @@ export function adventureDesk() {
           b.disabled = true;
     }
     const parent = trail.at(-1)?.page;
-    const backLabel = parent === "board" ? "Retour aux expéditions" : parent === "advice" ? "Retour au gardien"
+    const backLabel = parent === "pack" || (page === "autonomy" && !parent) ? "Retour à l’équipement"
+      : parent === "board" ? "Retour aux expéditions" : parent === "advice" ? "Retour au gardien"
       : parent === "dorm" ? "Retour au dortoir" : parent === "bench" ? "Retour au coin du feu"
       : parent === "refuge" || state.status.room && (questPage() || serviceView(page)) ? "Retour au refuge" : "Retour au carnet";
     at("[data-av=back]").setAttribute("aria-label", gear.kit ? "Retour à l’équipement"
@@ -339,6 +340,7 @@ export function adventureDesk() {
       origin?.focus();
       return;
     }
+    if (page === "autonomy") return load("pack", "");
     if (state.status.room && (questPage() || serviceView(page))) return dialog.close();
     load("book", "");
   }
@@ -696,9 +698,10 @@ export function adventureDesk() {
       }
       if (Object.hasOwn(names, av)) {
         const target = at(".av-quest-detail")?.dataset.target;
-        if (dialog.open && serviceView(page) && trail.at(-1)?.page === av) return goBack();
+        if (dialog.open && (serviceView(page) || page === "autonomy") && trail.at(-1)?.page === av) return goBack();
         if (dialog.open && (questPage() || serviceView(page) ||
-          page === "refuge" && (serviceView(av) || ["board", "advice"].includes(av)))) {
+          page === "pack" && av === "autonomy" ||
+          page === "refuge" && (serviceView(av) || ["board", "advice", "autonomy"].includes(av)))) {
           trail.push({ page, action: av, quest: gear.quest, target });
         }
         load(av, id, false, av, av === "board" && !singleColumn() ? target : "");
