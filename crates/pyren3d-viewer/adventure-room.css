@@ -47,7 +47,6 @@
 #av-room .hut-stage {
   position: relative;
   margin: auto;
-  width: min(100%, (100dvh - 154px - var(--gift-space, 0px)) * 16 / 9);
   aspect-ratio: 16/9;
   flex: none;
   background: #40251d;
@@ -101,34 +100,71 @@
   #av-room { font-size: 14px; }
   #av-room :is(header,footer) { gap: 8px; padding: 10px 12px; }
   #av-room button { padding: 0 .65em; }
-  #av-room .hut-stage { width: 100%; aspect-ratio: auto; }
-  #av-room nav { background: #10191f; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; padding: 12px; }
-  #av-room nav button { position: static; transform: none; font-size: clamp(12px,3.55vw,15px); padding: 0 2px; }
-  #av-room nav button::after { display: none; }
   #av-room footer { flex-wrap: wrap; }
   #av-room .hut-visitors:not(:empty) { order: 1; width: 100%; max-width: 100%; }
 }
-@media (orientation: landscape) and (max-height: 600px) {
-  #av-room:not([data-starter]) header small, #av-room[data-starter] time { display: none; }
-  #av-room :is(header,footer) { padding-block: 4px; }
-  #av-room .hut-stage { display: flex; align-items: center; background: #10191f; }
-  .hut-stage canvas { width: calc(100% - 245px); height: clamp(236px, 100dvh - 106px, 42vw); object-fit: cover; }
-  #av-room nav { width: 245px; grid-template-columns: repeat(2,minmax(0,1fr)); padding: 4px 8px; gap: 4px; }
-  #av-room nav button { font-size: 13px; }
-  #av-room nav button:last-child { grid-column: span 2; }
+#av-room .hut-pan {
+  display: flex;
+  flex: 1 0 310px;
+  container-type: size;
+  align-items: center;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  background: #231912;
 }
-@media (orientation: portrait) and (max-width: 850px) {
-  #av-room .hut-stage { margin: 0 auto; display: flex; flex-direction: column; flex: 1 0 auto; }
-  .hut-stage canvas {
-    height: clamp(56.25vw, 100dvh - 386px, 110vw);
-    object-fit: cover;
-    object-position: 45% 50%;
+#av-room .hut-stage { width: max(900px, min(100%, 100cqh * 16 / 9)); }
+/* Crop the scenery vertically, keeping all service controls in the viewport. */
+@container (height < 506px) {
+  #av-room:not([data-list]) .hut-stage { height: 100%; aspect-ratio: auto; }
+  .hut-stage canvas { height: 100%; object-fit: cover; }
+}
+@container (height < 350px) {
+  #av-room nav button[data-av="kitchen"] { top: 34%; }
+  #av-room nav button[data-av="shop"] { top: 62%; }
+}
+#av-room .hut-controls { display: flex; justify-content: center; gap: 8px; padding: 4px; }
+#av-room [data-pan] { font-size: 24px; width: 56px; padding: 0; }
+#av-room [data-list][aria-pressed] { min-width: 140px; }
+#av-room nav [data-new]::before {
+  content: "!";
+  display: inline-grid;
+  place-items: center;
+  background: #ffce67;
+  color: #281906;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  margin-right: 5px;
+  font-weight: 900;
+}
+#av-room[data-list] .hut-stage { width: 100%; aspect-ratio: auto; background: none; }
+#av-room[data-list] canvas[aria-hidden] { display: none; }
+#av-room[data-list] .hut-pan { background: #132431; }
+#av-room[data-list] nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(140px,100%),1fr));
+  gap: 8px;
+  padding: 12px;
+  max-width: 580px;
+  margin: auto;
+}
+#av-room[data-list] nav button { position: static; transform: none; font-size: 14px; white-space: normal; }
+#av-room[data-list] nav button::after { display: none; }
+@media (max-width: 850px) and (orientation: portrait) {
+  #av-room:not([data-list]) .hut-stage { width: max(900px, 100cqh * 16 / 9); }
+}
+@media (max-height: 640px) {
+  #av-room :is(header,footer) { padding-block: 4px; }
+  #av-room .hut-pan { min-height: 216px; flex: 1 0 216px; }
+  #av-room[data-list] .hut-stage { align-self: safe center; }
+  @media (orientation: landscape) and (min-width: 640px) {
+    #av-room .hut-controls { position: absolute; bottom: env(safe-area-inset-bottom); align-self: center; z-index: 1; }
+    #av-room footer { min-height: 52px; }
+    #av-room .hut-state { max-width: 25%; }
+    #av-room .hut-visitors:not(:empty) { max-width: 20%; }
   }
-  #av-room nav { flex: 1; padding-block: 18px; gap: 10px 7px; }
-  #av-room nav button { white-space: normal; }
 }
 
-#av-room[data-starter] { --gift-space: 72px; }
 #av-room .hut-gift {
   display: flex;
   justify-content: center;

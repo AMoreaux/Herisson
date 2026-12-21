@@ -1165,3 +1165,35 @@ test("Nouveautés ne montre que le matériel débloqué restant à retirer", () 
   assert.match(html, /Flasque/);
   assert.doesNotMatch(html, /Paire|Éclairage léger|Gel sucré/);
 });
+
+test("le carnet classe les découvertes par date et conserve le gain réel de chaque découverte", () => {
+  const journey = {
+    stamps: [{ name: "Refuge <A>", at: 100, rarity: "Rare", reward: 30 }],
+    animals: [{ name: "Isard", at: 300, reward: 15 }],
+    skills: [{ name: "Endurance", active: 1, rank: 2 }, { name: "Descente", active: 2, rank: 2 }],
+    achievements: [],
+  };
+  const page = renderBook("rewards", { journey });
+  assert.match(page, /Endurance.*Rang 2/s);
+  assert.doesNotMatch(page, /Descente/);
+  assert.match(page, /Isard.*\+15 gouttes.*Refuge &lt;A&gt;.*\+30 gouttes/s);
+  assert.equal(journey.stamps.length, 1);
+});
+
+test("la boutique compare la masse du modèle équipé sans imposer son remplacement", () => {
+  const shoes = { ...flask, kind: "shoes", id: "shoe", name: "Trail", massG: 340,
+    replace: { id: "old", name: "Chaussures <A>", massG: 400 } };
+  const page = storeRows({ pack: { shop: [shoes] } }, "shoes");
+  assert.match(page, /Chaussures &lt;A&gt;.*400 g.*−60 g.*340 g/s);
+  assert.doesNotMatch(storeRows({ pack: { shop: [flask] } }, "water"), /av-duel/);
+});
+
+test("les vignettes indiquent les glucides et la capacité, sauf en tri par poids", () => {
+  const item = { ...flask, kind: "food", id: "decathlon-pate-amande-banane", name: "Barre", carbsG: null, massG: 25 };
+  const state = { here: { guarded: true, name: "Refuge" }, pack: { shop: [flask, item] } };
+  const tiles = sort => renderBook("shop", state, { compact: true, sort });
+  assert.match(tiles(), /500 ml/);
+  assert.match(tiles(), /15 g de glucides/);
+  assert.match(tiles("mass"), /25 g/);
+  assert.doesNotMatch(tiles("mass"), /15 g de glucides/);
+});

@@ -27,6 +27,7 @@ export const names = {
   advice: "Conseils du gardien",
   map: "Mes explorations",
   feats: "Exploits",
+  rewards: "Récompenses",
   report: "Bilan",
   rescue: "Secours",
   incident: "Imprévu",
@@ -650,6 +651,24 @@ export function renderBook(view, s, gear = {}, command) {
         j.animals.map((a) => row(a.name, date(a.at))).join("") +
         actions(button("map", "Secteurs observés"))
       );
+    case "rewards": {
+      const finds = [...j.stamps, ...j.animals.map(a => ({ ...a, rarity: "Faune" }))]
+        .sort((a, b) => b.at - a.at);
+      const pending = j.skills.filter(skill => skill.rank > skill.active);
+      const next = j.skills.filter(skill => skill.next > skill.value)
+        .sort((a, b) => b.value / b.next - a.value / a.next)[0];
+      return row("Gains de la sortie", drops(j.earned)) +
+        (next ? `<div class="av-skill">${row(next.name + " · Rang " + (next.rank + 1), num(next.value, 1) + " / " + num(next.next) + " " + next.unit)}
+          <progress aria-label="Prochain rang" max="${next.next}" value="${next.value}"></progress></div>` : "") +
+        (pending.length ? "<h3>Au prochain réveil</h3>" +
+        pending.map(skill => row(skill.name, "Rang " + skill.rank)).join("") : "") +
+        "<h3>Découvertes</h3>" +
+        (finds.length ? finds.map(f => `<div class="av-find"><div><b>${esc(f.name)}</b>
+          <small>${esc(f.rarity)} · ${date(f.at)}</small></div>
+          <strong>${f.reward ? "+" + drops(f.reward) : "✓"}</strong></div>`).join("")
+          : note("Explore un lieu ou observe un animal pour obtenir ta première récompense.")) +
+        actions(button("feats", "Exploits · " + j.achievements.length), button("athlete", "Mes aptitudes"));
+    }
     case "feats":
       return (
         "<h3>" +
@@ -718,7 +737,7 @@ export function renderBook(view, s, gear = {}, command) {
         <div class="av-chapters">
           ${group("Personnage", ["pack", "athlete"])}
           ${group("Aventure", [...(s.status.mapped === false && !s.dailyRoute ? [] : ["map"]), "report", ...(s.status.room ? ["board"] : [])])}
-          ${group("Collection", ["passport", "feats", "animals", "records"])}
+          ${group("Collection", ["passport", "feats", "animals", "records", "rewards"])}
           ${group("Monde", ["passages", "people"])}
         </div>
         ${j.pin ? actions(button("pin", "Retirer l’objectif"), s.status.gps !== false && j.pin.includes(":") ? button("route", "Trajet vers l’objectif", j.pin) : "") : ""}
