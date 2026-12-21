@@ -145,13 +145,22 @@ fn fs_trail(in: TrailOut) -> @location(0) vec4<f32> {
     if network || (cretes() && frame.lake.w > 1.5) {
         let dist = distance(in.world.xz,frame.swimmer.xy);
         let light = 0.44*frame.atmosphere.x + frame.sun_light.r*max(frame.sun_dir.y,0.0);
-        let ink = ridge_haze(ridge_path(in.world.y,light),dist);
+        // Let the terrain show through where the distant ribbon is buried.
+        // The ribbon only has the frame textures, not the ortho sampler.
+        var snow = alpine_pack(in.world.y);
+        let uv = (in.world.xz-frame.cover.xy)*frame.cover.z;
+        if frame.cover.z > 0. && all(uv >= vec2<f32>(0.)) && all(uv < vec2<f32>(1.)) {
+            let cell = vec2<i32>(uv * vec2<f32>(textureDimensions(land_cover,0)));
+            snow = max(snow,textureLoad(land_cover,cell,0).a);
+        }
+        let ink = mix(ridge_haze(ridge_path(light),dist),vec3<f32>(0.),snow);
+        let opacity = alpha*(1.-0.90*snow);
         if in.kind < 0.0 || network {
             let fade = smoothstep(56.0,85.0,dist);
             let visible = (1.-valley_cloud(in.world).a)*(1.0-fog_amount(in.world))*(1.0-smoothstep(200.0,900.0,dist));
-            return vec4<f32>(ink, alpha*fade*visible);
+            return vec4<f32>(ink, opacity*fade*visible);
         }
-        return vec4<f32>(ink,alpha*0.08*smoothstep(5.0,15.0,dist)*(1.0-smoothstep(80.0,250.0,dist)));
+        return vec4<f32>(ink,opacity*0.08*smoothstep(5.0,15.0,dist)*(1.0-smoothstep(80.0,250.0,dist)));
     }
     // A share of the terrain's height fog, like the GPX ribbons.
     let fog = fog_amount(in.world) * 0.55;

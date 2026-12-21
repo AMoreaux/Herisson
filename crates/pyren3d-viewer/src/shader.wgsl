@@ -395,12 +395,22 @@ fn track_relief(world: vec3<f32>, n: vec3<f32>, pixel: f32, snow: f32,
 }
 
 // Shared by the nearby drape and distant ribbon, including packed snow.
-fn ridge_path(height: f32, light: f32) -> vec3<f32> {
+fn glacier_cover(world: vec3<f32>) -> f32 {
+    let uv = (world.xz-frame.cover.xy)*frame.cover.z;
+    if frame.cover.z <= 0. || any(uv < vec2<f32>(0.)) || any(uv > vec2<f32>(1.)) { return 0.; }
+    return smoothstep(0.12,0.88,textureSampleLevel(land_cover,ortho_sampler,uv,0.).a);
+}
+
+// Keep the underlying light, ice fissures and snow colour in the tread.
+// Fresh powder almost fills the shallow depression of the packed path.
+fn snow_tread(base: vec3<f32>, earth: vec3<f32>, snow: f32, fresh: f32) -> vec3<f32> {
+    return mix(earth,base*mix(0.84,0.95,fresh),snow);
+}
+
+fn ridge_path(light: f32) -> vec3<f32> {
     let earth = mix(vec3<f32>(0.30,0.15,0.094),vec3<f32>(0.68,0.43,0.19),daylight());
     let wet = earth*(1.0-0.34*frame.pad1.w);
-    let snow = snow_cover(height);
-    let packed = mix(vec3<f32>(0.18,0.19,0.26),vec3<f32>(0.43,0.51,0.60),daylight());
-    return ridge_tone(mix(wet,packed,snow)*(0.57+0.43*light));
+    return ridge_tone(wet*(0.57+0.43*light));
 }
 
 // Sky gradient in a direction, without the sun. Below the horizon it turns
@@ -1113,17 +1123,18 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
         let margin = 4.*snow*(1.-snow);
         let drift = (0.09*mottle+0.045*field)*(1.-smoothstep(0.8,5.,pixel));
         var mantle = snow_palette(day,warm,light+drift+0.14*apron);
+        mantle = mix(mantle,mantle*vec3<f32>(1.22,1.15,1.05),fresh*(1.-atlas)*day);
         // Blue compressed ice and broken transverse fissures, softened
         // with pixel footprint and buried by new weather-driven snowfall.
         if ice > 0.01 {
-            let bare_ice = ice*(1.-0.87*fresh)*(1.-atlas);
+            let bare_ice = ice*(1.-fresh)*(1.-atlas);
             let phase = dot(world.xz,vec2<f32>(0.017,-0.032))+world.y*0.072+0.43*field+0.07*mottle;
             let gap = fract(phase)-0.5;
             let aa = clamp(0.09*pixel,0.006,0.19);
             let fracture = (1.-smoothstep(0.008,0.035+aa,abs(gap)))*smoothstep(-0.25,0.48,mottle+field)*(1.-smoothstep(0.4,2.2,pixel));
             let rim = 1.-smoothstep(0.006,0.05+aa,abs(gap-0.055));
             let crystal = mantle*vec3<f32>(0.51,0.89,1.04)*(0.94+0.11*field+0.075*mottle);
-            mantle = mix(mantle,crystal,bare_ice*(0.62+0.36*cliff));
+            mantle = mix(mantle,crystal,bare_ice*(0.80+0.20*cliff));
             mantle *= 1.+bare_ice*(0.10*rim*direct-0.54*fracture);
         }
         let edge_shade = vec3<f32>(0.20,0.13,0.065)*margin;
@@ -1189,7 +1200,7 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
         let summit = smoothstep(3180.,3360.,world.y);
         let wear = mask.g + 0.12*grain + 0.08*mottle - 0.21*summit;
         let edge = smoothstep(0.26,0.65,wear);
-        var path = mix(ridge_path(world.y,light),ground,0.42*summit)*(0.72+0.25*edge+0.11*grain);
+        var path = mix(ridge_path(light),ground,0.42*summit)*(0.72+0.25*edge+0.11*grain);
         var cover = smoothstep(0.35,0.43,wear);
         if near_path > 0. && mask.g > 0.02 {
             // Fixed in metres. Broad patches of compact earth break into
@@ -1214,7 +1225,7 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
             cover = mix(cover,smoothstep(0.20,0.55,broken+0.18*chip),near_path);
         }
         path_cover = cover*(1.-smoothstep(58.,90.,r));
-        ground = mix(ground,path,path_cover);
+        ground = mix(ground,snow_tread(ground,path,snow,fresh),path_cover);
         if frame.lake.w > 1.5 && r < 24.0 {
             let shadow = world.xz-frame.swimmer.xy+0.26*sun.xz;
             ground *= 1.0-(0.18+0.30*direct)*(1.0-smoothstep(0.05,0.40,dot(shadow,shadow)));
@@ -1385,9 +1396,13 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         fleck = ridge_noise(in.world.xz*0.055);
         fresh = retention * settling_snow(height,n.z,fleck);
     }
+    let ice = glacier_cover(in.world);
+    let photo_snow = max(ice,fresh);
+    let blue_ice = vec3<f32>(0.58,0.84,0.99);
+    let mantle = mix(snow_lit,blue_ice,ice*(1.-fresh));
     let permanent = retention*smoothstep(snow_line - 150.0, snow_line + 150.0, height);
-    let snow = max(fresh,permanent);
-    color = mix(color, snow_lit, clamp(snow, 0.0, 1.0));
+    let snow = max(photo_snow,permanent);
+    color = mix(color, mantle, clamp(snow, 0.0, 1.0));
 
     let sun = normalize(frame.sun_dir.xyz);
     let geo_n = n;
@@ -1445,7 +1460,8 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
             photo_rgb = mix(photo_rgb, under, w);
         }
     }
-    let photo_lit = photo_rgb * frame.photo_gain.rgb * mix(1.0, shade, 0.3) * mix(1.0, cast_ratio, 0.4);
+    let exposed = photo_rgb * frame.photo_gain.rgb * mix(1.0, shade, 0.3) * mix(1.0, cast_ratio, 0.4);
+    let photo_lit = mix(exposed,blue_ice*light,ice);
     let k = clamp(frame.pad1.x * photo.a, 0.0, 1.0);
     lit = alpenglow(mix(lit, mix(photo_lit,snow_lit*light,fresh), k),in.world.y,sun.y,dot(geo_n,sun),visibility,snow)
         + moonlight(in.world,geo_n,snow)+camp_light(in.world);
@@ -1472,14 +1488,14 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         if frame.lake.w == 3.0 && mask.g > 0.0 {
             // Keep the orthophoto texture and cast shadows in the tread.
             let wear = mask.g + 0.12*ridge_noise(in.world.xz*0.79 + in.world.y*0.35);
-            let path = ridge_path(in.world.y, direct_lit) * cast_ratio;
+            let path = ridge_path(direct_lit) * cast_ratio;
             path_cover = 0.62*smoothstep(0.26,0.58,wear)*(1.0-smoothstep(58.0,90.0,radius));
-            lit = mix(lit, path, path_cover);
+            lit = mix(lit, snow_tread(lit,path,mix(snow,photo_snow,k),fresh), path_cover);
         }
         local_lake = mask.r;
     }
     if frame.print_region.w > 0. {
-        lit *= track_relief(in.world,geo_n,footprint,mix(snow,fresh,k),permanent,
+        lit *= track_relief(in.world,geo_n,footprint,mix(snow,photo_snow,k),permanent,
             clamp(0.25*fleck+0.12*geo_n.z,-0.26,0.26),path_cover);
     }
     let coverage = lake_coverage(in.world,radius,local_lake);
