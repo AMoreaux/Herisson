@@ -16,6 +16,10 @@ struct Map<'a> {
 }
 
 impl ForecastTerrain for Map<'_> {
+    fn whole_second_orders(&self) -> bool {
+        // Trek::follow sends a separate walking order for every GPS vertex.
+        true
+    }
     fn elevation(&self, x: f64, y: f64) -> f64 {
         self.world.z([x, y]).unwrap()
     }

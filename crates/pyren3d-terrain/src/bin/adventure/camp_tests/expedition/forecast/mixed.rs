@@ -283,7 +283,7 @@ fn mixed_week_against_server() {
     );
     // A shortened route or an omitted refill must fail even if both estimates agree.
     assert!(previous.metres.abs_diff(24_459) <= 5);
-    assert_eq!(t.refilled_ml, 2250);
+    assert_eq!(t.refilled_ml, 2550);
     assert_eq!(previous.interruptions, 0);
     assert_eq!(camps, 4);
     assert_eq!(t.state().journey.history().as_array().unwrap().len(), 6);

@@ -9,6 +9,11 @@ pub trait ForecastTerrain {
     fn flags(&self, x: f64, y: f64) -> AreaFlags;
     fn difficulty(&self, point: [f64; 2]) -> Option<Difficulty>;
     fn weather(&self, height: f64) -> Option<weather::Conditions>;
+    /// The browser can turn at each movement substep. A route driven by
+    /// individual server orders can only change its target once a second.
+    fn whole_second_orders(&self) -> bool {
+        false
+    }
     fn first_approach(&self) -> Option<&FirstApproach> {
         None
     }
@@ -23,6 +28,11 @@ pub fn forecast_profile(
     mut sample: impl FnMut([f64; 2], bool, &mut Sortie, &Supplies),
 ) -> (Vec<[f64; 3]>, Supplies) {
     let mut supplies = Supplies::new(run);
+    let steering_s = if map.whole_second_orders() {
+        1.
+    } else {
+        run.rt.engine.params.sortie.image_max_s
+    };
     // A known spring can already be within reach before the first step.
     if let Some(&[x, y]) = line.first() {
         let swimming = map.flags(x, y).water;
@@ -105,7 +115,13 @@ pub fn forecast_profile(
                     m_tech: run.gear_tech(base, impact, surface, wx.is_some_and(|w| w.wet)),
                 }
             };
-            seconds += supplies.project_leg(run, at, [a, b, height], ds);
+            seconds += supplies.project_sample(
+                run,
+                at,
+                [a, b, height],
+                ds,
+                (k == steps).then_some((seconds, steering_s)),
+            );
             sample([a, b], flags.water, run, &supplies);
             climb += delta.max(0.);
             last = height;
@@ -146,6 +162,21 @@ mod tests {
         fn weather(&self, _: f64) -> Option<weather::Conditions> {
             None
         }
+    }
+
+    #[test]
+    fn short_bends_cost_a_substep_each_without_adding_distance() {
+        let mut run = aventure::start([0., 0., 1800.], 1_783_843_200., SimWeather::None);
+        let tick = run.rt.engine.params.sortie.image_max_s;
+        let (profile, _) = forecast_profile(
+            &Ridge,
+            &[[0., 0.], [0., 0.01], [0., 0.01], [0., 0.02]],
+            &mut run,
+            |_, _, _, _| {},
+        );
+        assert_eq!(profile.last().unwrap()[2], 2. * tick);
+        assert!((run.rt.state.elapsed_s - 2. * tick).abs() < 1e-9);
+        assert!((run.rt.session.distance_m - 0.02).abs() < 1e-9);
     }
 
     #[test]
