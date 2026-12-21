@@ -121,6 +121,31 @@ python3 -B scripts/validation/score.py
 
 Pour la non-régression de Course, comparer le rapport de `score.py` à celui de la base avec le même outillage. Les 421 lignes concordent sur cette révision. Les contrôles de compétition reconstruisent les moteurs courants et historiques selon [les consignes du dépôt](../AGENTS.md). Les deux sondes d’orthophotos ignorées par défaut sont indépendantes de la vérification des lieux.
 
+### Comparer cinq nuits en bivouac
+
+```sh
+cargo test -p pyren3d-terrain --lib multi_day -- --nocapture
+```
+
+Le test enchaîne cinq boucles synthétiques de 4,8 km horizontaux et 360 m de montée à 65 % d’effort. Le marcheur garde le même sac de 20 L, consomme une barre et trois gorgées par étape et refait le plein à la source. Le moteur calcule la vitesse avec la masse portée et la fatigue restante. Les incidents aléatoires sont désactivés. Chaque nuit se déroule sur sol plat avec vent de côté. Le test compare l’estimation au bilan à météo constante et affiche la récupération et la fatigue des jambes à chaque réveil.
+
+| Nuits | Abri, duvet et matelas | Récupération par nuit | Fatigue des jambes après la 5e nuit |
+| --- | --- | ---: | ---: |
+| Douces | Tarp léger, Été, mousse | 93 % | 2,94 % |
+| Douces | Tarp léger, Été, isolant | 95 % | 2,12 % |
+| Froides et humides | Tarp léger, Été, mousse | 48 % | 25,65 % |
+| Froides et humides | Tarp léger, Été, isolant | 60 % | 19,07 % |
+| Froides et humides | Tarp léger, Montagne, isolant | 85 % | 6,44 % |
+| Froides et humides | Tente Trek, Montagne, isolant | 93 % | 2,98 % |
+
+À 16 °C, sans pluie et avec 3 km/h de vent, le matelas mousse donnait auparavant 89 % de récupération et 4,64 % de fatigue au cinquième réveil. À 1 °C avec 35 km/h de vent et 4 mm/h de pluie, les résultats restent inchangés. Une variante place une tempête la troisième nuit pour vérifier que l’étape suivante ralentit et que la fatigue se résorbe ensuite. Ces chiffres servent de repères de jeu sur ce parcours.
+
+Après génération des tuiles de la Maladeta, la CI vérifie aussi le rejeu du montage, du sommeil et du démontage avec le sac du joueur sur le relief réel.
+
+```sh
+cargo test --locked -p pyren3d-terrain --bin adventure camp_tests:: -- --ignored
+```
+
 ## Dix joueurs et trois cordées
 
 Les scripts PostgreSQL demandent un utilisateur local non privilégié et les exécutables PostgreSQL. Ils utilisent des clusters temporaires sans écoute TCP. Le [banc de présence](../scripts/bench-adventure-presence.mjs) ouvre des connexions TCP sur la boucle locale. Il n’envoie rien au service public.

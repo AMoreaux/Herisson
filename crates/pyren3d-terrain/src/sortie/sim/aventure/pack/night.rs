@@ -241,13 +241,23 @@ impl Night {
         // Compare with level, open ground in a crosswind. Only the adjusted
         // weather reaches physiology, and only the final mean reduces fatigue.
         let quality = |ratio: f64, slope_cost: f64| {
-            let exposure =
-                temp - wind * ratio * 0.2 - (rain * rain_ratio).min(6.) - (5. - r).max(0.) * 0.9;
+            let air = temp - wind * ratio * 0.2 - (rain * rain_ratio).min(6.);
+            // Between 8 and 16 C under cover, ease the insulation cost of
+            // a carried pad. Sleeping directly on the ground still costs
+            // comfort. Missing weather uses the cold end of the range.
+            let mild = ((air - 8.) / 8.).clamp(0., 1.);
+            let target_r = if self.kit.pad.is_some() {
+                5. - 2.5 * mild
+            } else {
+                5.
+            };
+            let gap = (target_r - r).max(0.);
+            let exposure = air - gap * 0.9;
             let cold = ((comfort - exposure) / 25.).clamp(0., 1.);
             let penalty = 50. * cold
                 + 0.25 * wind * ratio
                 + 3. * (rain * rain_ratio).min(5.)
-                + 2. * (5. - r).max(0.)
+                + 2. * gap
                 + if self.kit.duvet.is_none() { 12. } else { 0. }
                 + (temp - 26.).max(0.) * 2.;
             let cap = if wx.is_some() { 95. } else { 70. };

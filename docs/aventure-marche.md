@@ -235,6 +235,8 @@ Pendant la cuisson, le réchaud apparaît devant l’abri en 3D. Le marcheur res
 
 Une fois l’abri monté, toucher **Bivouac** puis **Dormir · 2 min**. Le jeu utilise le duvet dont la température de confort est la plus basse et le matelas dont l’isolation R est la plus élevée parmi les objets du sac. Un article laissé dans le coffre ne compte jamais. On peut dormir sans duvet ou sans matelas, au prix d’une moins bonne récupération.
 
+Par nuit douce, le matelas mousse permet d’alléger le sac de 110 g par rapport au gonflable isolant, avec peu d’écart au réveil. Il prend en revanche plus de place. Entre 8 et 16 °C sous l’abri, le jeu réduit progressivement l’effet du manque d’isolation du matelas. Le vent et la pluie qui pénètrent sous la toile abaissent la température utilisée pour ce calcul. Dormir à même le sol garde sa pénalité, même par temps doux.
+
 Le choix de l’emplacement modifie le sommeil. À partir de 5 km/h de vent moyen, une entrée sous le vent réduit de 25 % le vent qui pénètre sous l’abri. Une entrée face au vent l’augmente de 25 %. En forêt, le jeu réduit encore ce vent de 20 %. Une pente supérieure à 5 % rend le couchage moins confortable, jusqu’à 8 points de récupération en moins à 15 % de pente. Le sol reste pris en compte même si la météo manque.
 
 Le carnet donne une estimation avec les conditions présentes. Pendant les deux minutes de jeu actif en temps réel, la température à l’altitude du marcheur, les rafales et les précipitations modifient la récupération. Le vent et la pluie pénètrent davantage sous un tarp. La pause suspend le décompte et la reprise conserve le sommeil déjà effectué. Le froid peut encore imposer un secours si l’abri et le couchage protègent trop peu le marcheur.
