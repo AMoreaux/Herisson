@@ -1,6 +1,14 @@
 import { esc } from "./course.js";
 
-export const num = (n, d = 0) => Number(n || 0).toLocaleString("fr-FR", { maximumFractionDigits: d });
+const numbers = new Map();
+export function num(n, d = 0) {
+  if (!numbers.has(d)) numbers.set(d, new Intl.NumberFormat("fr-FR", { maximumFractionDigits: d }));
+  return numbers.get(d).format(Number(n || 0));
+}
+
+export function setText(element, value) {
+  if (element.textContent !== value) element.textContent = value;
+}
 export const drops = (n) => num(n) + " goutte" + (n === 1 ? "" : "s");
 export const metres = (n) => (n >= 1000 ? num(n / 1000, 2) + " km" : num(n) + " m");
 export const clock = (s) =>

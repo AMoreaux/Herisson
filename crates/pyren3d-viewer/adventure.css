@@ -869,7 +869,11 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
     border-radius: 0;
   }
   .av-workbench { display: flex; }
-  .av-workbench[data-selected] .av-browse,
+  /* Keep the shop grid laid out under the item panel, including its scroll offset. */
+  .av-workbench[data-shop] { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .av-workbench[data-shop] > * { grid-area: 1 / 1; }
+  .av-workbench[data-shop][data-selected] .av-browse { visibility: hidden; }
+  .av-workbench:not([data-shop])[data-selected] .av-browse,
   .av-workbench:not([data-selected]) .av-detail,
   .av-doll, [data-gear] footer { display: none; }
   .av-workbench:not([data-selected]) .av-grid button[aria-pressed=true] {

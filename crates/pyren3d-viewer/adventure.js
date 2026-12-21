@@ -3,7 +3,7 @@ import { adventureRoute } from "./home.js";
 import { orderButton, refreshReadings, serviceView } from "./adventure-services.js";
 import { navigation } from "./adventure-navigation.js";
 import { refugeRoom } from "./adventure-room.js";
-import { button, gearTime, drop, lanternTime } from "./adventure-ui.js";
+import { button, gearTime, drop, lanternTime, setText } from "./adventure-ui.js";
 import { esc } from "./course.js";
 import { previewOffers } from "./adventure-expeditions.js";
 import {
@@ -282,11 +282,16 @@ export function adventureDesk() {
     }
     paint(keep);
   }
-  function paint(keep, focus, filtering = false) {
+  // Keep this breakpoint in sync with .av-workbench in adventure.css.
+  const compactShop = window.matchMedia("(max-width: 800px), (max-height: 510px)");
+  compactShop.addEventListener("change", () => {
+    if (dialog.open && page === "shop") paint(true);
+  });
+  function paint(keep, focus, change) {
     const y = keep ? content.scrollTop : 0;
     const questScroll = keep && questPage() ? [...content.querySelectorAll(".av-quests > div")].map(panel => panel.scrollTop) : [];
     if (keep && at(".av-list")?.clientHeight) gear.scroll = at(".av-list").scrollTop;
-    const detailTop = keep && !focus && !filtering ? at(".av-info")?.scrollTop : 0;
+    const detailTop = keep && !focus && change !== "filter" ? at(".av-info")?.scrollTop : 0;
     const active = keep ? document.activeElement : null;
     const field = active?.dataset?.field;
     const caret = active?.selectionStart;
@@ -307,9 +312,16 @@ export function adventureDesk() {
       const plan = plans.find(p => p.name === gear.kit.name) || plans[0];
       gear.kit = plan && { name: plan.name };
     }
-    const markup = renderBook(page, state, gear, command);
-    // Keep the search field mounted while typing, including mobile IME composition.
-    if (filtering) {
+    const compact = page === "shop" && compactShop.matches;
+    const panelOnly = compact && change === "selection";
+    const markup = renderBook(page, state, compact ? { ...gear, compact, panelOnly } : gear, command);
+    if (panelOnly) {
+      // Only a local selection changed. The grid and its drawn canvases remain valid.
+      const workbench = at(".av-workbench");
+      workbench.lastElementChild.outerHTML = markup;
+      workbench.toggleAttribute("data-selected", !!at(".av-detail[data-item]"));
+    } else if (change === "filter") {
+      // Keep the search field mounted while typing, including mobile IME composition.
       const fragment = document.createElement("template");
       fragment.innerHTML = markup;
       const next = fragment.content.querySelector(".av-workbench");
@@ -327,7 +339,7 @@ export function adventureDesk() {
       if (card.querySelector(".av-compare")) compare(card, item);
       if (card.querySelector("canvas")) inspect(card, false);
     }
-    if (isGear && !at("[data-selected]")) gear.selected = "";
+    if (isGear && !at("[data-selected]")) gear.origin = gear.selected = "";
     if (isGear && state.pack.busyS) {
       for (const b of content.querySelectorAll("button[data-av]"))
         if (["pitch", "lantern-on", "lantern-off", "lantern-charge", "cook", "fold", "camp-sleep", "camp-nap", "fill", "drink", "move", "eat", "light", "battery", "blanket", "load", "save", "kit-new", "kit-update", "pay"].includes(b.dataset.av))
@@ -357,7 +369,7 @@ export function adventureDesk() {
     if (questScroll.length) content.querySelectorAll(".av-quests > div").forEach((panel, i) => {
       panel.scrollTop = questScroll[i] || 0;
     });
-    showProducts();
+    if (!panelOnly) showProducts();
     if (page === "map") drawHistory(content, state, state.dailyRoute, travel);
     if (page === "records")
       import("./adventure-records.js")
@@ -424,9 +436,9 @@ export function adventureDesk() {
       gear.kit = null;
       return paint(true, "[data-av=kits]");
     }
-    const id = gear.selected;
-    gear.selected = "";
-    paint(true, '[data-av=pick][data-id="' + CSS.escape(id) + '"]');
+    const id = gear.origin || gear.selected;
+    gear.origin = gear.selected = "";
+    paint(true, '[data-av=pick][data-id="' + CSS.escape(id) + '"]', "selection");
   }
   function compare(card, item) {
     const pane = card.querySelector(".av-compare");
@@ -629,8 +641,9 @@ export function adventureDesk() {
       if (av === "pick") {
         if (el.matches(".av-anchor")) return switchSection("pack", { selected: id });
         gear.kit = null;
+        gear.origin = id;
         gear.selected = id;
-        return paint(true, ".av-info");
+        return paint(true, ".av-info", "selection");
       }
       if (av === "try") {
         const on = el.dataset.trying !== "true";
@@ -820,7 +833,7 @@ export function adventureDesk() {
   pins.addEventListener("click", e => {
     const id = e.target.closest("button")?.dataset.id;
     if (!id) return;
-    const place = command("info", { view: "map" }).places.find(p => p.visited && p.id === id);
+    const { place } = command("visited", { id });
     if (!place) return;
     let route;
     const enter = live.journal.door?.id === id && goal.classList.contains("av-enter");
@@ -878,7 +891,7 @@ export function adventureDesk() {
       gear.kit = null;
       gear[field] = field === "budget" ? e.target.checked : e.target.value;
       gear.selected = "";
-      paint(true, null, true);
+      paint(true, null, "filter");
       at(".av-list").scrollTop = 0;
     }
     if (e.target.matches(".av-search")) at(".av-results").innerHTML = searchPlaces(state, e.target.value);
@@ -897,9 +910,13 @@ export function adventureDesk() {
     goBack();
   });
   dialog.addEventListener("close", () => {
+    // close is queued. A new panel may have opened in the meantime.
+    if (dialog.open) return;
     trail.length = 0;
     ++serial;
     thumbnails?.disconnect();
+    thumbnails = null;
+    if (dialog.hasAttribute("data-gear")) content.replaceChildren();
     notice("");
   });
   dialog.addEventListener("change", (e) => {
@@ -913,7 +930,7 @@ export function adventureDesk() {
     if (e.target.matches("[data-kit-picker]")) return showKit(e.target.value);
     if (e.target.matches("[data-variant]")) {
       gear.selected = e.target.value;
-      paint(true, "[data-variant]");
+      paint(true, "[data-variant]", "selection");
     }
     // Search results update on input. Redrawing on blur would replace the
     // selected button between pointerdown and click.
@@ -929,9 +946,9 @@ export function adventureDesk() {
     const overview = s?.adventure && s.camera === "map" && !s.journal?.room;
     if (!overview && placeCard.open) placeCard.close();
     if (overview && (pins.hidden || pins.dataset.rev !== String(s.journal.rev))) {
+      const places = command("visited").places;
       pins.dataset.rev = String(s.journal.rev);
-      const places = command("info", { view: "map" }).places;
-      pins.replaceChildren(...places.filter(place => place.visited).map(place => {
+      pins.replaceChildren(...places.map(place => {
         const pin = document.createElement("button");
         pin.id = "av-visit-" + place.id;
         pin.setAttribute("aria-haspopup", "dialog");
@@ -941,7 +958,7 @@ export function adventureDesk() {
         return pin;
       }));
     }
-    pins.hidden = !overview;
+    pins.toggleAttribute("hidden", !overview);
     if (changeSession && group) group.then((m) => m?.updateParty(s));
     if (!s?.journal || !s.adventure) {
       if (changeSession) clearFeed();
@@ -953,23 +970,26 @@ export function adventureDesk() {
     }
     const j = s.journal;
     if (!group) enableGroup();
-    controls.hidden = false;
-    marker.hidden = optics.hidden = !j.sight;
+    controls.toggleAttribute("hidden", false);
+    marker.toggleAttribute("hidden", !j.sight);
+    optics.toggleAttribute("hidden", !j.sight);
     const labelPack = packStatus(j);
-    pack.hidden = !labelPack;
-    pack.textContent = labelPack;
-    pack.title = j.cold?.alert ? j.cold.effect + " " + j.cold.advice : "Équipement";
+    pack.toggleAttribute("hidden", !labelPack);
+    setText(pack, labelPack);
+    const title = j.cold?.alert ? j.cold.effect + " " + j.cold.advice : "Équipement";
+    if (pack.title !== title) pack.title = title;
     pack.classList.toggle("av-low", !!j.cold?.danger || (j.lampPct != null && j.lampPct <= 20));
-    gap.hidden = !j.ghost;
-    gap.textContent = j.ghost || "";
-    if (j.sight) optics.querySelector("button").textContent = "Identifier ×" + j.sight;
-    resume.hidden = !s.idlePaused;
+    gap.toggleAttribute("hidden", !j.ghost);
+    setText(gap, j.ghost || "");
+    if (j.sight) setText(optics.querySelector("button"), "Identifier ×" + j.sight);
+    resume.toggleAttribute("hidden", !s.idlePaused);
     const label = s.idlePaused ? resume.textContent : nextStep(j, s.walkRemaining);
-    goal.dataset.av = s.idlePaused ? "resume" : "suggest";
+    const action = s.idlePaused ? "resume" : "suggest";
+    if (goal.dataset.av !== action) goal.dataset.av = action;
     goal.classList.toggle("av-enter", !!j.door?.ready && !s.idlePaused && !j.incident && !j.camp && !j.busy && !j.rest);
-    goal.hidden = !label;
-    if (goal.textContent !== label) goal.textContent = label;
-    controls.querySelector("b").textContent = j.drops;
+    goal.toggleAttribute("hidden", !label);
+    setText(goal, label);
+    setText(controls.querySelector("b"), String(j.drops));
     if (j.distress) {
       if (!dialog.open || !at(".av-distress")) load("rescue", "");
       const timer = at(".av-distress");

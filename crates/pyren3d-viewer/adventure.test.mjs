@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { tentLight } from "./tent-view.js";
-import { relativePoint } from "./adventure-navigation.js";
+import { navigation, relativePoint } from "./adventure-navigation.js";
 import { serviceReadings } from "./adventure-services.js";
 import { avatarForm, previewMesh } from "./adventure-avatar.js";
 import { adventureCommand, campPreviewPanel, lampStatus, nextStep, packStatus } from "./adventure.js";
@@ -437,6 +437,24 @@ const vendor = {
     handsFree: 2,
   },
 };
+
+test("compact shop renders only the requested panel and refreshes current offers", () => {
+  const view = (options = {}, state = vendor) => renderBook("shop", state, { compact: true, ...options });
+  assert.match(view(), /av-grid/);
+  assert.doesNotMatch(view(), /av-detail|av-compare|data-model/);
+  assert.match(renderBook("shop", vendor), /av-detail/);
+  const selection = { selected: "cap", panelOnly: true };
+  const panel = view(selection);
+  assert.match(panel, /data-item="cap"/);
+  assert.match(panel, /av-compare/);
+  assert.match(panel, /data-av="pay"/);
+  assert.doesNotMatch(panel, /av-grid|av-browse|data-product/);
+  assert.doesNotMatch(view(selection, { ...vendor, store: refuge }), /data-av="pay"/);
+  assert.doesNotMatch(view({ ...selection, query: "flasque" }), /av-detail/);
+  assert.doesNotMatch(view({ panelOnly: true }), /av-grid|av-detail/);
+  const stock = vendor.pack.shop.map(item => ({ ...item, owned: true }));
+  assert.doesNotMatch(view(selection, { ...vendor, pack: { ...vendor.pack, shop: stock } }), /data-av="pay"/);
+});
 
 test("shop narrows by budget, accent-insensitive name, category and weight", () => {
   const view = (options) => renderBook("shop", vendor, options);
@@ -964,6 +982,59 @@ test("l’itinéraire ouvre la première pénurie et compte un repas par nuit in
   assert.doesNotMatch(one, /Repas chauds entre les étapes|Couchage incomplet/);
 });
 
+test("compass skips unchanged angles but always renders the live party radar", (t) => {
+  let draws = 0;
+  const ctx = new Proxy({ clearRect() { draws++; } }, {
+    get: (target, key) => target[key] ?? (() => {}),
+  });
+  const button = () => ({
+    classList: { toggle() {} },
+    toggleAttribute(key, value) { this[key] = value; },
+    setAttribute(key, value) { this[key] = value; },
+    getAttribute(key) { return this[key]; },
+    querySelector: () => ({ getContext: () => ctx }),
+  });
+  const face = button(), fold = button(), label = button();
+  const host = { ...button(), append() {}, addEventListener() {}, querySelectorAll: () => [face, fold, label] };
+  const previous = globalThis.document;
+  t.after(() => {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  });
+  globalThis.document = {
+    body: { append() {} },
+    createElement: tag => tag === "canvas" ? { getContext: () => ctx } :
+      tag === "section" ? host : { ...button(), firstElementChild: {}, lastElementChild: {}, style: {} },
+  };
+  const compass = navigation(() => ({ terrain: { tiles: [], step: 10 }, places: [], sources: [] }), () => {});
+  const goal = { name: "Refuge", bearing: 25, distance: 45 };
+  const journal = { position: [1, 2], heading: 10, goal };
+  const update = () => compass.update({ adventure: true, journal });
+  update();
+  goal.distance--;
+  update();
+  assert.equal(draws, 1);
+  assert.match(face["aria-label"], /44 m/);
+  goal.bearing++;
+  update();
+  journal.heading++;
+  update();
+  delete journal.goal;
+  update();
+  assert.equal(draws, 4);
+  journal.watch = true;
+  update();
+  journal.partners = [[2, 1]];
+  update();
+  assert.equal(draws, 6);
+  fold.onclick();
+  update();
+  update();
+  assert.equal(draws, 7);
+  compass.update(null);
+  update();
+  assert.equal(draws, 8);
+});
 
 test("the inner fly catches the rising sun and rain from camp", () => {
   const camp = { sun: -15, cloud: 0, side: .84, fabric: 0xed8732, rain: 0 };

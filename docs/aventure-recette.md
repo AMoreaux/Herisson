@@ -348,6 +348,28 @@ La référence avant optimisation est `4aa04e2`. Pour une boutique distante, ell
 
 Vérifier que l’équipement et le coffre proposent les transferts et les kits, que la cuisine suit les horaires et que le catalogue du passeport reste consultable à distance sans achat. Le résumé conserve le stock pour les échanges en cordée. Le moteur indexe les références fixes et recalcule les disponibilités avec le refuge, le stock et les succès confirmés du joueur à chaque ouverture.
 
+## Mesurer les interactions mobiles
+
+Le [banc mobile](../scripts/bench-adventure-mobile.cjs) charge les modules du jeu dans Chromium et WebKit avec les profils Pixel 7 et iPhone 13. Le [scénario Rust](../crates/pyren3d-terrain/examples/adventure_mobile.rs) fournit le sac et les offres du premier refuge. Le navigateur simule les commandes, les comparaisons et les mises à jour de marche. Les requêtes sont interceptées localement. Aucun compte n’est nécessaire.
+
+Depuis la racine, installer Playwright à part pour conserver les dépendances du jeu.
+
+```sh
+npm install --prefix target/mobile --no-save playwright@1.51.1
+target/mobile/node_modules/.bin/playwright install chromium webkit
+NODE_PATH="$PWD/target/mobile/node_modules" node scripts/bench-adventure-mobile.cjs
+```
+
+Le test parcourt douze fois la première fiche, alterne neuf fois sac et boutique, puis envoie 500 changements de distance et 500 états identiques sans montre GPS. Il contrôle la réutilisation des miniatures, la suppression des canevas à la fermeture, les repères visités, le filtre du magasin, la confirmation des succès et le passage entre les deux largeurs d’écran. Le radar actif doit continuer de suivre les équipiers même à l’arrêt.
+
+| Mesure locale | Chromium avant / après | WebKit avant / après |
+| --- | ---: | ---: |
+| Miniatures redessinées sur douze retours | 144 / 0 | 108 / 0 |
+| Retour à la grille, médiane | 13,1 / 3,1 ms | 19 / 8 ms |
+| Modifications du DOM pendant les 500 mises à jour identiques | 7 000 / 0 | 9 000 / 0 |
+
+La référence est `bbbc454`. Les médianes excluent le premier appel et mesurent le travail synchrone jusqu’au calcul de la mise en page. Les rendus différés sont comptés séparément. Ces temps varient selon la machine. Pour mesurer la mémoire, l’autonomie de la batterie et les images par seconde du massif en 3D, compléter la recette sur téléphone physique.
+
 ## Mesurer la réutilisation du moteur
 
 Depuis la racine, avec les [tuiles de la Maladeta](../README.md#generate-the-maladeta-tiles) disponibles, lancer `cargo build --locked --release --bin adventure` puis `node scripts/bench-adventure-reuse.mjs`. Le [banc local](../scripts/bench-adventure-reuse.mjs) alterne deux points de départ pour dix personnages et compare cinq vagues de onze pas par personnage. Il intercale des commandes invalides et vérifie que les 50 réponses complètes, sauvegardes comprises, sont identiques avec un processus neuf par lot et deux processus réutilisés.
