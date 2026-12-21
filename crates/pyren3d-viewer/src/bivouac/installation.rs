@@ -73,7 +73,7 @@ impl Installation {
             return (start, yaw);
         };
         let t = self.toward_fire();
-        let at = fire + self.camp.axes * v(0.51, 0., 0.51);
+        let at = fire + self.camp.axes * v(0.68, 0., 0.68);
         (start.lerp(at, t), yaw + 45. * t)
     }
 
@@ -111,7 +111,8 @@ impl Installation {
             return self.unpack().bend();
         }
         let work = 1. - 0.85 * self.rise() + 0.85 * self.ramp(0.63, 0.76);
-        let kindle = self.toward_fire() * self.ramp(0.92, 0.96);
+        // Keep knees outside the stone ring and lean back once the tinder catches.
+        let kindle = self.toward_fire() * self.ramp(0.92, 0.96) * (1. - 0.19 * self.glow());
         work * (1. - self.ramp(0.82, 0.88)) + kindle
     }
 
@@ -171,8 +172,8 @@ impl Installation {
                         let lift = smoothstep(0., 1.15, self.linger);
                         return v(
                             side * (0.12 - 0.065 * strike),
-                            0.29 - 0.1 * strike + 0.22 * lift,
-                            0.49 + 0.19 * strike - 0.1 * lift,
+                            0.29 - 0.1 * strike + 0.24 * lift,
+                            0.49 + 0.26 * strike - 0.05 * lift,
                         );
                     }
                     let height = 0.15

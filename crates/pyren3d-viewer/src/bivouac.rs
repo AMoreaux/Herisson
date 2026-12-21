@@ -602,7 +602,8 @@ mod tests {
             let mut parts = vec![];
             for tick in 1..=240 {
                 let camp = place(tick as f32 / 240.);
-                assert!(!s.advance(camp, true, 0.3));
+                let dt = if tick == 240 { 0.05 } else { 0.3 };
+                assert!(!s.advance(camp, true, dt));
                 assert!(s.scene_ms() >= last);
                 last = s.scene_ms();
                 if tick < 240 {
@@ -623,7 +624,19 @@ mod tests {
             }
             assert!(last > sunset);
             let camp = place(1.);
-            assert!((s.actor().0.distance(camp.hearth.unwrap()) - 0.72).abs() < 0.01);
+            let (feet, yaw) = s.actor();
+            let fire = camp.hearth.unwrap();
+            assert!(feet.distance(fire) > 0.9);
+            let wrists = |s: Installation| {
+                let pose = rig.globals(&s.pose(&rig));
+                let facing = Mat3::from_rotation_y(yaw.to_radians());
+                ["hand_l", "hand_r"].map(|name| {
+                    let i = rig.names.iter().position(|n| n == name).unwrap();
+                    let at = feet + facing * (pose[i].w_axis.truncate() * v(-1., 1., 1.));
+                    ((at - fire) * v(1., 0., 1.)).length()
+                })
+            };
+            let kindling = wrists(s);
             let glow = s.glow();
             assert!((0. ..1.).contains(&glow));
             assert!(!s.advance(camp, true, 0.));
@@ -631,6 +644,12 @@ mod tests {
             assert_eq!(s.scene_ms(), last);
             assert!(!s.advance(camp, true, 2.));
             assert_eq!(s.glow(), 1.);
+            for (near, back) in kindling.into_iter().zip(wrists(s)) {
+                assert!(
+                    near < 0.48 && back > 0.46 && back > near + 0.12,
+                    "{near} to {back}"
+                );
+            }
             assert!(s.advance(camp, true, 2.));
         }
     }
