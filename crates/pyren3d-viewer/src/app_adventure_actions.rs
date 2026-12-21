@@ -76,7 +76,7 @@ impl Adventure {
         json!({"id":site.id,"name":site.name,"kind":site.family,"xy":goal,
         "alt":site.altitude,"estimated":site.estimated,"legendary":site.iconic,"distance":distance(goal,p),"bearing":direction,
         "access":self.journey.summit_access(&self.physio.run,&site.id),
-        "guarded":site.guarded(),"visited":self.journey.visited(&site.id),
+        "guarded":site.guarded(),"visited":self.journey.visited(&site.id),"known":self.book.knows(&site.id),
         "prize":if self.journey.visited(&site.id){0}else{site.prize()},
         "meal":matches!(times,Some(Etat::Ouvert{..})),
         "hours":times.zip(site.hut.as_ref()).map(|(e,h)|e.pill(h.kind))})
