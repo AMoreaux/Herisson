@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adventureClock, adventureStep, fatigueLevel, paintAdventure, panoramaReady, slopePercent } from "./adventure-hud.js";
+import { adventureClock, adventureSheet, adventureStep, fatigueLevel, paintAdventure, panoramaReady, slopePercent } from "./adventure-hud.js";
 import { gpsSummary, gaugeReadings, quickActions, riverAction, followAction, elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, resourceWarning, seatWarning, trailView } from "./hud.js";
 
 test("panorama only opens when a walker is still in an outdoor adventure view", () => {
@@ -438,4 +438,45 @@ test("Aventure affiche la portion choisie et passe à la suivante quand elle est
   assert.equal(quickActions({ ...s, paused: true }, [], "fruit").food.enabled, false);
   s.quick.portions.pop();
   assert.match(quickActions(s, [], "fruit").food.badge, /×2/);
+});
+
+test("la carte réduit les mesures une seule fois et restaure le panneau du terrain", t => {
+  const grip = { setAttribute() {}, removeAttribute() {} };
+  const sheet = { style: {}, prepend() {}, offsetTop: 700 };
+  const viewport = { clientHeight: 800, dataset: {}, toggleAttribute() {}, getBoundingClientRect: () => ({ top: 0 }) };
+  const content = { id: "body", hidden: false, scrollTop: 32 };
+  let menu = "state", resize;
+  globalThis.document = { createElement: () => grip };
+  globalThis.ResizeObserver = class {
+    constructor(callback) { resize = callback; }
+    observe() {}
+    disconnect() {}
+  };
+  t.after(() => {
+    delete globalThis.document;
+    delete globalThis.ResizeObserver;
+  });
+  const controls = adventureSheet(sheet, content, viewport, () => "", () => menu, name => { menu = name || ""; });
+  controls.reset(true);
+  controls.map(true);
+  assert.equal(content.hidden, true);
+  assert.equal(menu, "");
+  assert.equal(viewport.dataset.mapWindow, "0.15,0.86");
+  content.hidden = false;
+  content.scrollTop = 0;
+  menu = "stats";
+  sheet.offsetTop = 212;
+  resize();
+  controls.map(true);
+  assert.equal(viewport.dataset.mapWindow, "0.15,0.25");
+  assert.equal(content.hidden, false);
+  controls.map(false);
+  assert.equal(menu, "state");
+  assert.equal(content.scrollTop, 32);
+  assert.equal(viewport.dataset.mapWindow, undefined);
+  content.hidden = true;
+  menu = "";
+  controls.map(true);
+  controls.map(false);
+  assert.equal(content.hidden, true);
 });
