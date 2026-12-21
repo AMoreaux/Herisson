@@ -540,6 +540,19 @@ extern "C" {
     fn mobile_frame_due(timestamp: f64) -> bool;
 }
 
+// The phone benchmark polls this counter, never the animation scheduler.
+// Skipped mobile ticks and failed surface acquisitions submit no frame.
+thread_local! {
+    static ADVENTURE_FRAMES: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+}
+
+#[wasm_bindgen(js_name = adventureFrames)]
+pub fn adventure_frames(enabled: bool) -> u32 {
+    let count = ADVENTURE_FRAMES.get().unwrap_or_default();
+    ADVENTURE_FRAMES.set(enabled.then_some(count));
+    count
+}
+
 fn start_loop(app: App) {
     let state = Rc::new(RefCell::new(app));
     app_discover::wire_course(&state);
@@ -1695,6 +1708,11 @@ impl App {
             ring,
             self.render_ratio as f32,
         );
+        if rendered && self.trail.adventure.is_some() {
+            if let Some(count) = ADVENTURE_FRAMES.get() {
+                ADVENTURE_FRAMES.set(Some(count + 1));
+            }
+        }
         if rendered && !self.presented {
             self.presented = true;
             if let Some(window) = web_sys::window() {

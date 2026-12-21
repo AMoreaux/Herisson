@@ -151,6 +151,11 @@ async function loadViewer(jsUrl, wasmUrl, profileOnly, adventureOnly = false) {
     if (profileOnly) document.body.setAttribute("data-athlete-only", "");
     const wasm = await bindings.default({ module_or_path: response });
     window.wasmBindings = bindings;
+    if (!profileOnly && new URLSearchParams(location.search).get("mesures") === "aventure") {
+      import("./adventure-measures.js")
+        .then(({ installMeasures }) => installMeasures(bindings.adventureFrames, wasm.memory))
+        .catch(error => console.warn("Mesures Aventure indisponibles", error));
+    }
     if (!profileOnly) dispatchEvent(new CustomEvent("TrunkApplicationStarted", { detail: { wasm } }));
   } catch (error) {
     const fatal = document.getElementById("fatal");
