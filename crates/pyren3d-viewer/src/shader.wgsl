@@ -1398,7 +1398,8 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     }
     let ice = glacier_cover(in.world);
     let photo_snow = max(ice,fresh);
-    let mantle = mix(snow_lit,vec3<f32>(0.58,0.84,0.99),ice*(1.-fresh));
+    let blue_ice = vec3<f32>(0.58,0.84,0.99);
+    let mantle = mix(snow_lit,blue_ice,ice*(1.-fresh));
     let permanent = retention*smoothstep(snow_line - 150.0, snow_line + 150.0, height);
     let snow = max(photo_snow,permanent);
     color = mix(color, mantle, clamp(snow, 0.0, 1.0));
@@ -1459,9 +1460,10 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
             photo_rgb = mix(photo_rgb, under, w);
         }
     }
-    let photo_lit = photo_rgb * frame.photo_gain.rgb * mix(1.0, shade, 0.3) * mix(1.0, cast_ratio, 0.4);
+    let exposed = photo_rgb * frame.photo_gain.rgb * mix(1.0, shade, 0.3) * mix(1.0, cast_ratio, 0.4);
+    let photo_lit = mix(exposed,blue_ice*light,ice);
     let k = clamp(frame.pad1.x * photo.a, 0.0, 1.0);
-    lit = alpenglow(mix(lit, mix(photo_lit,mantle*light,photo_snow), k),in.world.y,sun.y,dot(geo_n,sun),visibility,snow)
+    lit = alpenglow(mix(lit, mix(photo_lit,snow_lit*light,fresh), k),in.world.y,sun.y,dot(geo_n,sun),visibility,snow)
         + moonlight(in.world,geo_n,snow)+camp_light(in.world);
 
     // US-35: wet ground ∝ H, darker and glossy where mineral (not under the
