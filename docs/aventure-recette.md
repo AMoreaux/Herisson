@@ -208,6 +208,12 @@ Sur ordinateur et téléphone, marcher quelques secondes sur une pente enneigée
 
 Comparer le même passage par temps calme, par vent fort, puis sous des chutes de neige. Les crampons et les bords doivent s’estomper avant que l’empreinte disparaisse. Ouvrir puis refermer la carte, quitter Aventure et revenir. La carte ne doit pas montrer les semelles et une nouvelle session doit repartir sans traces. Les tests de [footprints.rs](../crates/pyren3d-viewer/src/footprints.rs) couvrent aussi le dégel, les limites de la grille et l’effacement quand la couverture est déjà complète.
 
+### Suivre les traces des isards
+
+Sur ordinateur et téléphone, approcher à pied un groupe de [fauna.rs](../crates/pyren3d-terrain/src/fauna.rs) en hiver, une fois la neige installée. Par exemple, partir de la position locale (2220, 4020) vers le nord, à environ 80 m du groupe. En Poursuite, distinguer les deux pointes des sabots et les semelles du marcheur. Suivre la piste, vérifier que les traces restent fixes quand on tourne, puis observer la bifurcation des traces quand les isards s’écartent. Seule la vue du troupeau peut valider l’observation.
+
+Le premier passage est reconstitué au plus une fois par groupe et par sortie, à moins de 125 m. Vérifier qu’il ne réapparaît pas après effacement. Les sabots sont agrandis et se comblent plus lentement que les semelles pour rendre la piste lisible. Les animaux continuent de marquer leurs déplacements réels sur la neige. Sur sol nu, aucune empreinte. Les [tests de la piste](../crates/pyren3d-viewer/src/footprints/isards.rs) vérifient aussi les obstacles et les ruptures de déplacement.
+
 ### Vérifier le regard en marche
 
 De jour, en Poursuite, approcher un groupe d’isards de biais, marcher sous le vol de vautours fauves, puis longer un lac dégagé. Sur téléphone, replier le panneau des jauges pour voir le marcheur. Sur ordinateur, faire tourner la caméra autour de lui. Vérifier que la tête suit le même animal pendant quelques secondes ou garde un point sur l’eau tandis que la marche continue. Le cadrage, le cap et la vitesse restent libres. Le squelette ne comporte pas d’articulation indépendante des yeux.
