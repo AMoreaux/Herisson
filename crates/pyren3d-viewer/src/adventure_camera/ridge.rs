@@ -106,6 +106,10 @@ impl Ridge {
         1. - ramp(self.release, 0., 1.25)
     }
 
+    pub fn clearance(&self) -> f32 {
+        ramp(self.time, 0., 1.4) * self.fade()
+    }
+
     pub fn breath(&self) -> f32 {
         let t = self.time;
         let lean = -8. * (ramp(t, 0., 1.2) - ramp(t, 1.2, 2.6));
@@ -158,10 +162,12 @@ mod tests {
         }
         let end = r.shot().unwrap();
         assert_eq!(end.weight, 1.);
+        assert_eq!(r.clearance(), 1.);
         assert_eq!(r.gust(), 0.);
         assert!(r.advance(0.5, [0.; 2], 5., false));
         assert!(r.shot().unwrap().weight < 1.);
         assert_eq!(r.cue(), None);
+        assert!(r.clearance() < 1.);
         assert!(!r.advance(0.8, [0.; 2], 5., true));
         end
     }

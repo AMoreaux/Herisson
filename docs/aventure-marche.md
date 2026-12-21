@@ -46,7 +46,7 @@ Pendant cette halte, le temps passe et le personnage reste exposé au froid. Pou
 
 En vue **Poursuite**, **Orbitale** ou **Drone**, une rafale accompagne l’arrivée validée par le carnet. Si tu continues à marcher, tu gardes la main sur l’allure et la direction. Pour profiter du panorama, arrête-toi un instant près du lieu, une fois le guidage terminé. Le marcheur reprend son souffle et quelques notes des Parenthèses se font entendre.
 
-Au col, le regard passe au-dessus du marcheur et cherche la vallée de l’autre côté. Au sommet, la caméra s’élève davantage et décrit un arc autour de lui. Le cadrage dépend du relief chargé et de la direction d’arrivée. La brume et les nuages peuvent masquer le paysage.
+Au col, le regard passe au-dessus du marcheur et cherche la vallée de l’autre côté. Au sommet, la caméra s’élève davantage et décrit un arc autour de lui. Le cadrage dépend du relief chargé et de la direction d’arrivée. Pendant le mouvement, la boussole et le tracé s’effacent. Les gros rochers au premier plan s’estompent pour dégager la vue. La brume et les nuages peuvent masquer le paysage.
 
 La scène se propose pendant 45 secondes dans un rayon de 40 m après la validation. En cordée, elle attend l’accord nécessaire à la visite. Bouge la souris, touche l’écran ou reprends la marche pour retrouver ta vue. La scène ne se répète pas à chaque arrêt sur place. Les alertes restent prioritaires. Avec les animations réduites ou en vue immersive, la pause contemplative habituelle reste disponible.
 

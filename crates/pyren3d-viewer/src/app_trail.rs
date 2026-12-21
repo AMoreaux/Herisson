@@ -2324,8 +2324,13 @@ impl App {
             x as f32,
             (y + AIM_HEIGHT_M) as f32,
             z as f32,
-            if self.trail.adventure.is_some() && !self.nav.overview() {
-                2.
+            if let Some(a) = self
+                .trail
+                .adventure
+                .as_ref()
+                .filter(|_| !self.nav.overview())
+            {
+                2. + a.ridge.as_ref().map_or(0., |r| r.clearance())
             } else {
                 f32::from(self.trail.fade > 0.)
             },
