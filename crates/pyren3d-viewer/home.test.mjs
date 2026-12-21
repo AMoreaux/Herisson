@@ -258,3 +258,14 @@ test("duration filters partition the 16 stories without losing deep links", asyn
   assert.deepEqual(new Set([...short, ...long]), new Set(storiesByDuration("all")));
   assert.equal(new Set([...short, ...long].map(s => s.id)).size, 16);
 });
+
+test("the first 3D frame names the destination without displaying URL input", async () => {
+  const { worldTitle } = await import("./home.js");
+  assert.equal(worldTitle("#vallee/recits"), "Parenthèses");
+  assert.equal(worldTitle("#vallee/lac"), "Le lac à l’envers");
+  assert.equal(worldTitle("#vallee"), "La Maladeta");
+  assert.equal(worldTitle("#aventure"), "Aventure");
+  assert.equal(worldTitle("#course/aneto"), "Sortie solo");
+  assert.equal(worldTitle("#bilan"), "Bilan de la sortie");
+  assert.equal(worldTitle("#vallee/inconnu"), "La Maladeta");
+});

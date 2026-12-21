@@ -16,6 +16,51 @@ const tabs = [
 const primary = (href, label) => `<a class="hm-primary" href="#${href}">${label}${icon("arrow-right")}</a>`;
 const createAvatar = async (signal) => (await import("./adventure-avatar.js")).createAvatar(undefined, signal);
 
+export function worldTitle(hash) {
+  if (hash === "#vallee/recits") return "Parenthèses";
+  if (hash === "#aventure") return "Aventure";
+  if (hash === "#bilan") return "Bilan de la sortie";
+  if (/^#course(\/|$)/.test(hash)) return "Sortie solo";
+  return stories.find(s => hash === "#vallee/" + s.id)?.title ?? "La Maladeta";
+}
+
+// A resolved WASM import is not a painted frame. The renderer signals its
+// first successful presentation, then route handlers install the HUD.
+function coverWorld(hash) {
+  const panel = document.getElementById("world-loading");
+  const fatal = document.getElementById("fatal");
+  if (window.__pyren3dReady || !fatal.hidden) return;
+  const phase = panel.querySelector("p");
+  const listeners = new AbortController();
+  const options = { signal: listeners.signal };
+  const failed = new MutationObserver(() => { if (!fatal.hidden) close(); });
+  let frame;
+  function close() {
+    listeners.abort();
+    failed.disconnect();
+    cancelAnimationFrame(frame);
+    panel.close();
+  }
+  function back() {
+    close();
+    location.replace(document.body.hasAttribute("data-adventure-only") ? "/#accueil" : "#accueil");
+  }
+  panel.querySelector("h2").textContent = worldTitle(hash);
+  phase.textContent = "Chargement du relief…";
+  panel.querySelector("button").addEventListener("click", back, options);
+  panel.addEventListener("cancel", back, options);
+
+  window.addEventListener("TrunkApplicationStarted", () => {
+    phase.textContent = "Préparation des sentiers…";
+  }, options);
+  if (hash !== "#vallee/recits") window.addEventListener("pyren3d-world-ready", () => {
+    frame = requestAnimationFrame(() => { frame = requestAnimationFrame(close); });
+  }, options);
+  failed.observe(fatal, { attributes: true, attributeFilter: ["hidden"] });
+  panel.showModal();
+  return close;
+}
+
 // The offline document only resumes a previously verified account.
 // Always go through a fresh, verified boot before exiting this sandbox.
 export async function mountLocalAdventure(loadViewer) {
@@ -31,6 +76,7 @@ export async function mountLocalAdventure(loadViewer) {
   }, true);
   document.body.hidden = false;
   document.getElementById("home-return").hidden = false;
+  coverWorld(location.hash);
   await loadViewer();
   if (!window.pyren3dCourse)
     await new Promise(resolve => window.addEventListener("pyren3d-world-ready", resolve, { once: true }));
@@ -239,6 +285,9 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
   const viewport = document.getElementById("viewport");
   const modal = "#profil-dialog:not([hidden]):not([data-inline]), #auth-dialog:not([hidden]), #sac-dialog:not([hidden])";
   document.body.classList.add("home-mode");
+  // Direct links also wait for the home catalogue.
+  let dismiss = destination(location.hash, mobile, location.search).page === "viewer"
+    ? coverWorld(canonicalHash(location.hash)) : undefined;
   const { grid, routes } = await fetch("assets/home-routes.json").then((response) => response.json());
   const daily = dailyRotation(routes, grid);
   const gallery = () => ({ filters: { range: "", start: "", kind: "", query: "", page: 0 }, scroll: 0 });
@@ -293,11 +342,25 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
     viewport.toggleAttribute("data-home", !viewer);
     root.hidden = viewer;
     back.hidden = !viewer;
+    if (!viewer || current > 1) {
+      dismiss?.();
+      dismiss = undefined;
+    }
     if (viewer) {
       root.replaceChildren();
+      if (!document.getElementById("world-loading").open) dismiss = coverWorld(hash);
       const entering = mobile && hash === "#explorer" && !document.body.hasAttribute("data-trail-live");
-      if ((await loadViewer()) === false) return;
       const choosingStory = hash === "#vallee/recits";
+      // Decode the camp alongside WASM. A slow decorative asset must never
+      // block access to the list on a poor connection.
+      const scenery = choosingStory && dismiss && Promise.allSettled(
+        ["sky.webp", "camp.webp", "sleeper.svg"].map(file => {
+          const image = new Image();
+          image.src = "/assets/parentheses/" + file;
+          return image.decode();
+        }),
+      );
+      if ((await loadViewer()) === false) return;
       const story = stories.find(s => hash === `#vallee/${s.id}`);
       const adventure = hash === "#aventure";
       if ((adventure || story || choosingStory || hash === "#vallee" || hash === "#bilan" || entering) && current === revision) {
@@ -305,6 +368,11 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
         // navigation (especially a race launch via #explorer) untouched.
         const open = async () => {
           if (current !== revision || location.hash !== hash) return;
+          if (scenery) {
+            await Promise.race([scenery, new Promise(resolve => setTimeout(resolve, 1800))]);
+            if (current !== revision || location.hash !== hash) return;
+            dismiss?.();
+          }
           if (!adventure) {
             const report = hash === "#bilan";
             const action = report ? "hud-report" : "join-valley";
@@ -331,7 +399,7 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
             if (message) notify(message);
           }
         };
-        if (window.pyren3dCourse) open();
+        if (window.pyren3dCourse && (!scenery || window.__pyren3dReady)) open();
         else {
           window.addEventListener("pyren3d-world-ready", open, { once: true });
           destroy = () => window.removeEventListener("pyren3d-world-ready", open);
@@ -590,6 +658,7 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
     task.catch((error) => {
       console.error(error);
       if (current !== revision) return;
+      dismiss?.();
       const message = "Impossible de charger cet écran. Recharge la page pour réessayer.";
       const loading = root.querySelector("main > .hm-loading");
       if (loading) {

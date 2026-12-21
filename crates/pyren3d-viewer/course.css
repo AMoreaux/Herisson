@@ -1,4 +1,4 @@
-body.course-mode > :not(#course, #profil-dialog, #feedback, #fatal) {
+body.course-mode > :not(#world-loading, #course, #profil-dialog, #feedback, #fatal) {
   visibility: hidden !important;
 }
 body.course-mode #profil-dialog {

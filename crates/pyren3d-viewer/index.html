@@ -505,6 +505,11 @@
       <p id="meteo-source" class="hb-meteo-note" role="status" data-warn="false">Chargement de la météo…</p>
       <p class="hb-meteo-credit"><a href="https://open-meteo.com/" target="_blank" rel="noopener">Données météo : Open-Meteo.com (CC BY 4.0)</a></p>
     </section>
+    <dialog id="world-loading" aria-labelledby="world-name" aria-describedby="world-phase">
+      <h2 id="world-name"></h2>
+      <p role="status" id="world-phase">Chargement du relief…</p>
+      <button type="button">Retour à l’accueil</button>
+    </dialog>
     <div id="load-bar" role="progressbar" aria-label="Chargement du terrain" aria-valuemin="0" aria-valuemax="100" data-visible="true" data-state="start"><span class="lb-fill"></span></div>
     <main id="course" hidden lang="fr" aria-label="Préparer une course"></main>
     <div id="status">Chargement du relief de la Maladeta…</div>
