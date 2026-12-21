@@ -1,3 +1,4 @@
+import { delivery } from "./christmas.js";
 import { dreamLight, immersion, windowLevel } from "./dream.js";
 import { haltPlayer, scorePlayer } from "./story-score.js";
 
@@ -307,6 +308,16 @@ function filmSounds(ctx, bus, noise, story) {
         if(every(1.5)) {
           for(const ratio of [1,1.52,2.61]) sound(t,475*ratio,474*ratio,1.47,.007,.029*cheers/ratio,side);
           for(const pitch of [243,313,339]) sound(t+.23,pitch,pitch*1.39,1.4,.29,.012*cheers,-side);
+        }
+      }
+    } else if (story === "noel") {
+      const { presence, camp } = delivery(s);
+      mix.wind *= 1-.88*presence;
+      mix.fire = camp ? .82*presence : 0;
+      if (every(1.6) && s < 233) {
+        const pan = Math.sin(s*.089)*.65;
+        for (const [delay, hz] of [[0,1319],[.16,1976],[.51,1568]]) {
+          sound(t+delay,hz,hz*.995,.54,.005,.012*(1-.82*presence),pan);
         }
       }
     } else if (story === "gypaete") {

@@ -1,5 +1,6 @@
 // Colour, path of the light, number of lights, first and last frequency (Hz).
 export const passages = {
+  noel: ["#ffe1a0", "star", 40, 659, 988],
   aube: ["#ffba61", "sunrise", 1, 330, 660],
   lac: ["#9be5ff", "upstream", 24, 288, 432],
   retour: ["#ffce87", "lanterns", 7, 523, 520],
@@ -26,6 +27,10 @@ function path(shape, i, count, t) {
   const x = Math.sin(i * 42), y = Math.cos(i * 17);
   const phase = t * Math.PI * 2;
   switch (shape) {
+    case "star": {
+      const r = (5 + 13*Math.abs(Math.cos(5*angle/2))**4)*t;
+      return [r*Math.sin(angle), -r*Math.cos(angle), 1];
+    }
     case "sunrise": return [0, 16 - 25*t, 2 + 22*t];
     case "upstream": return [x*44, 40*y - 65*t, .7];
     case "lanterns": return [(u-.4)*62, 9*Math.sin(angle)-12*t, 2];
