@@ -155,7 +155,7 @@ test("the Aneto trio has three independent footfalls and stops one by one", () =
 });
 
 test("each new film keeps its own timing and translates audio cues after a seek", () => {
-  const cues = { frontales:115, gypaete:10, goutte:174, eclipse:121, loup:165, automnes:68, braise:86, souffle:105 };
+  const cues = { aube:92, lac:125, retour:156, frontales:115, gypaete:10, goutte:174, eclipse:121, loup:165, automnes:68, braise:86, souffle:105 };
   for (const [story, storySeconds] of Object.entries(cues)) {
     const ctx = context(), mix = landscapeAmbience(ctx);
     const scene = { story, storySeconds, dawn:333, walking:false, walkerDistance:10, altitude:2400, sun:-6, azimuth:99, wind:20, rain:0, windPan:0 };

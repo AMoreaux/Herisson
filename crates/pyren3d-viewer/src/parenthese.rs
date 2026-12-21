@@ -34,9 +34,9 @@ pub enum Story {
 
 impl Story {
     const ALL: [Self; 16] = [
-        Self::Dawn,
-        Self::Lake,
-        Self::Return,
+        Self::Tale(Tale::Aurora),
+        Self::Tale(Tale::Mirror),
+        Self::Tale(Tale::Lantern),
         Self::Firefly,
         Self::Storm,
         Self::Stars,

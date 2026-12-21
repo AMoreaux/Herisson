@@ -225,6 +225,12 @@ pub fn scenery(
                 }
             }
         }
+        Tale::Aurora | Tale::Mirror | Tale::Lantern => {
+            let q = d.flight_view(k, 0.).point.as_vec2() + Vec2::new(6., 0.12);
+            if let Some(p) = at(q).filter(|p| p.distance(eye) < 120.) {
+                dreamer(m.0, p, crate::parenthese::dream::RETURN + t);
+            }
+        }
         Tale::Ember => {
             let q = if t < 90. {
                 d.flight_view(k, 0.).point.as_vec2() + Vec2::new(1.7, -0.58)
