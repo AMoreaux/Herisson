@@ -107,7 +107,7 @@ Avant de lancer le GPS depuis le carnet, consulte **Provisions pour l’aller**.
 
 - **Eau** compare le volume transporté à la sueur estimée. Le déficit de départ est indiqué séparément, après déduction de l’eau en cours d’absorption.
 - **Glucides** compare les portions et la boisson préparée aux besoins estimés à l’effort, limités au débit du plan de Course ou au plafond simple du moteur. Les apports encore en digestion et ceux déjà absorbés mais disponibles sont déduits. Une poudre nécessite le volume indiqué pour sa préparation.
-- Le calcul porte sur un aller à effort constant, sans arrêt, retour ni point d’eau intermédiaire. Un manque ne bloque jamais le départ. Ces estimations concernent uniquement le jeu.
+- Le GPS estime un aller à effort constant, sans arrêt ni point d’eau intermédiaire. Les expéditions du refuge incluent aussi le retour pour les lacs, cols et sommets. Un manque ne bloque jamais le départ. Ces estimations concernent uniquement le jeu.
 
 Sur téléphone et ordinateur, **Boire** (touche 3) prend jusqu’à 150 ml dans la première flasque non vide. **Manger** (touche 4) consomme une portion hors poudre. Les raccourcis affichent le volume total et le nombre de portions restantes. Pour choisir une autre portion ou préparer une boisson, passe par **Équipement**. **Remplir** apparaît quand un contenant peut recevoir de l’eau à l’intérieur d’un refuge gardé ou près d’une source. Sur une source non balisée, il faut porter le filtre.
 
@@ -183,6 +183,10 @@ Depuis **Équipement**, le **Catalogue** montre aussi les objets verrouillés et
 - Les gouttes paient les provisions, repas, soins, recharges et autres consommables. Les frais de secours restent indépendants de la boutique.
 
 À l’Hospice de France, avant le succès **1 km**, le gardien et le tableau des expéditions proposent la **Boucle de l’Hospice**. Choisis **Sortir et partir** pour parcourir environ 1,14 km avec le kit de départ, sans GPS. S’il fait chaud, range le coupe-vent dans la ceinture pour limiter la surchauffe du personnage. Le sentier passe par le parking et revient à la porte. Touche **Entrer au refuge** pour retirer ton matériel. Tout autre trajet compte aussi pour les succès de distance. La boucle ne donne pas de prime spéciale.
+
+Deux autres boucles restent disponibles à l’Hospice. La **Boucle des prairies** fait environ 2,05 km et la **Boucle du versant est** environ 4,03 km. Elles reviennent toutes deux à la porte. Après la première boucle, celle des prairies permet de franchir les 3 km cumulés. Le tableau propose aussi un sommet sous 3 000 m quand il en reste à découvrir.
+
+Le fil d’événements signale le matériel débloqué. Dans la boutique, coche **Nouveautés** pour voir les objets débloqués que tu n’as encore jamais retirés. Ajoute **Disponibles** pour ne voir que les retraits possibles ici. En partie vérifiée, le serveur doit d’abord confirmer le succès.
 
 | Succès | Exemples de matériel débloqué |
 | --- | --- |
@@ -402,7 +406,13 @@ Le sommeil clôture la sortie et applique les progrès sur place. L’abri reste
 
 ## Choisir une expédition au refuge
 
-Le **gardien** examine en priorité l’objectif suivi s’il figure au tableau. Sinon, il privilégie un trajet court hors sommet. Si un passage bloque, il en explique la cause et propose un autre itinéraire quand il en trouve un. Les temps de marche sont estimés pour l’aller, à l’effort actuel.
+Le **gardien** examine en priorité l’objectif suivi s’il figure au tableau. À l’Hospice, il privilégie ensuite une boucle qui fait progresser vers les premiers succès. Après 5 km, il propose de préférence un autre trajet hors sommet. Si un passage bloque, il en explique la cause et propose un autre itinéraire quand il en trouve un. Le temps de marche est affiché en minutes réelles et l’heure d’arrivée suit l’horloge du jeu.
+
+La fiche du gardien ou du tableau simule la sortie à effort et météo constants, avec ta tenue et ta fatigue actuelles. Comme pour les sorties par étapes, le simulateur utilise une copie de tes provisions, sans prévoir de remplissage en chemin. Vers un autre refuge, elle couvre l’aller. Pour un col, un sommet ou un lac, elle simule aussi le retour par le même chemin. Le GPS s’arrête à destination. À toi de lancer le retour. La fiche indique la fatigue la plus élevée à l’arrivée, les épisodes de froid ou de chaleur, les provisions et les succès possibles. La simulation ne valide aucun succès.
+
+Ouvre **Optimiser mon équipement** pour examiner les changements proposés avec les affaires sur toi et dans ton coffre. **Appliquer et recalculer** valide le rangement au refuge, conserve tes kits et ne dépense aucune goutte. Vérifie les manques restants, le remplissage des flasques et le réglage de la lampe avant de partir.
+
+Dans **Carnet > Passeport > Mon sommet**, choisis un sommet et touche **Viser ce sommet**. Les étapes conseillées suivent ta progression, tes crampons et la cordée selon la destination. Cet objectif reste enregistré au fil des sorties. Il ne révèle pas la position du sommet et tu peux suivre une autre expédition en même temps.
 
 Le tableau **Expéditions** réunit les itinéraires et les défis disponibles. Sur téléphone, touche une ligne pour voir sa fiche. Sur ordinateur, elle apparaît à droite. **Repérer** ajoute le lieu à la carte. **Suivre** remplace l’objectif en cours sans démarrer la marche. **Lancer le GPS** démarre le guidage. Quand un passage bloque, le GPS peut guider jusqu’au passage sans permettre de le franchir.
 

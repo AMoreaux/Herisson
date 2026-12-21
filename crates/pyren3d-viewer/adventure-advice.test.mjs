@@ -245,3 +245,49 @@ test("le gardien propose la boucle du premier kilomètre avant les longues sorti
   s.status.rest = { kind: "nap" };
   assert.doesNotMatch(consult(s, routes), /data-av="gps"/);
 });
+
+test("le bilan distingue le retour simulé du guidage et détaille le kit avant confirmation", () => {
+  const s = fresh();
+  s.offers = [lake];
+  s.status.room = "hut";
+  const forecast = {
+    round: true, arrivalMs: Date.UTC(2026, 5, 1, 10, 15), fatigue: { legs: .34, cardio: .25 },
+    cold: true, badges: ["3 km", "Premier lac"],
+    plan: { changes: [{ name: "Polaire <test>", qty: 1, slot: "worn" }] },
+  };
+  const page = consult(s, { lake: { ...route(510), forecast } });
+  assert.match(page, /Aller-retour/);
+  assert.match(page, /12:15/);
+  assert.match(page, /34 %/);
+  assert.match(page, /Froid/);
+  assert.match(page, /Premier lac/);
+  assert.match(page, /Optimiser mon équipement/);
+  assert.match(page, /Polaire &lt;test&gt;/);
+  assert.match(page, /data-av="equip-plan" data-id="lake"/);
+});
+
+test("la boucle suivante remplace le conseil du premier kilomètre", () => {
+  const s = fresh();
+  s.offers = [{ kind: "loop", id: "hospice-2", name: "Prairies", prize: 0 }];
+  const page = consult(s, { "hospice-2": route(550) });
+  assert.doesNotMatch(page, /Premier kilomètre|data-av="pin"/);
+  assert.match(page, /Prairies/);
+});
+
+test("le sommet personnel reste indépendant du défi et s’adapte à la cordée", async () => {
+  const { summitGoal } = await import("./adventure-carnet.js");
+  const s = fresh();
+  s.journey.pin = lake.id;
+  s.summits = [summit];
+  s.ambition = { ...summit, alt: 3404, access: { minimum: 2 } };
+  s.journey.achievements = ["Premier refuge", "5 km"];
+  s.pack.items.push({ kind: "crampons", reserve: 1 });
+  const html = summitGoal(s, true);
+  assert.match(html, /✓ Obtenir des crampons/);
+  assert.match(html, /Réunir une cordée de 2/);
+  assert.doesNotMatch(html, /<nord>|data-av="pin"/);
+  assert.match(summitGoal(s), /500 m de D/);
+  s.ambition.done = true;
+  assert.match(summitGoal(s), /Sommet atteint/);
+  assert.equal(s.journey.pin, "lake");
+});

@@ -1336,6 +1336,10 @@ body:has(#av-placement:not([hidden])) :is(
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+#av-feed > div[data-kind=unlock] > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 #av-feed > div > svg {
   color: var(--av-gold);
   width: 16px;

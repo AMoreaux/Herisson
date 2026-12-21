@@ -1076,3 +1076,12 @@ test("le bilan distingue l’arrivée du réveil et signale une étape trop cour
   assert.match(html, /Nuit impossible · Il manque 9 min/);
   assert.doesNotMatch(html, /undefined|NaN/);
 });
+
+test("Nouveautés ne montre que le matériel débloqué restant à retirer", () => {
+  const shop = vendor.pack.shop.map(i => ({ ...i, unlocked: i.kind !== "lamp" }));
+  shop.push({ ...shop[0], id: "gel", name: "Gel sucré", kind: "food", consumable: true });
+  const html = renderBook("shop", { ...vendor, pack: { ...vendor.pack, shop } }, { fresh: true });
+  assert.match(html, /Nouveautés/);
+  assert.match(html, /Flasque/);
+  assert.doesNotMatch(html, /Paire|Éclairage léger|Gel sucré/);
+});

@@ -533,3 +533,19 @@ fn existing_saves_keep_unclaimed_gear_but_only_for_past_successes() {
         .is_err());
     assert_eq!(j.drops, 300);
 }
+
+#[test]
+fn summit_goal_survives_reload_without_pinning_or_awarding_the_forecast() {
+    let mut journey = Journey::new_adventure();
+    assert!(journey.pin("isard"));
+    journey.ambition = Some("sommet:node/123".into());
+    let (journey, _) = reload(&journey, &new());
+    assert_eq!(journey.ambition.as_deref(), Some("sommet:node/123"));
+    assert_eq!(journey.objective(), "isard");
+    let forecast = journey.forecast_badges(3100., 525.);
+    for title in ["1 km", "3 km", "500 m D+"] {
+        assert!(forecast.iter().any(|b| b == title));
+        assert!(!journey.earned(title));
+    }
+    assert!(journey.forecast_badges(950., 490.).is_empty());
+}

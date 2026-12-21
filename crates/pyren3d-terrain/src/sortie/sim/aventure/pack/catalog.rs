@@ -329,3 +329,26 @@ impl Product {
         }
     }
 }
+
+impl super::Pack {
+    /// Only announce equipment still to collect, once the badge is usable.
+    pub fn newly_available(
+        &self,
+        before: &std::collections::BTreeSet<String>,
+        after: &std::collections::BTreeSet<String>,
+        verified: bool,
+    ) -> Vec<&'static str> {
+        let mut names: Vec<_> = products()
+            .iter()
+            .filter(|p| {
+                !p.consumable()
+                    && !self.stock.contains_key(p.id)
+                    && p.goals(verified).any(|g| after.contains(g))
+                    && !p.goals(verified).any(|g| before.contains(g))
+            })
+            .map(|p| p.name.as_str())
+            .collect();
+        names.sort_by_key(|s| s.len());
+        names
+    }
+}
