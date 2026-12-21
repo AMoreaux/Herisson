@@ -147,8 +147,8 @@ impl Spindrift {
                 let t = (phase * 0.42 + j as f32 / 14.).fract();
                 let travel = self.speed * 4. * t;
                 let p = base + wind * travel + side * (seed.sin() * (9. + t * 11.));
-                let lift = t * (20. + 8. * (seed + phase).sin());
-                let size = Vec3::new(13. + 18. * t, 4. + 10. * t, 12. + 11. * t);
+                let lift = 3. + t.sqrt() * (33. + 11. * (seed + phase).sin());
+                let size = Vec3::new(13. + 22. * t, 5. + 11. * t, 12. + 12. * t);
                 let fade = smoothstep(0., 0.14, t) * (1. - t);
                 puff(parts, p, h + lift, wind, size, strength * fade);
             }
@@ -188,9 +188,9 @@ impl Spindrift {
             let (lift, size) = if distant {
                 (0.6 + 1.5 * curl, Vec3::new(9., 1.4 + curl, 4.))
             } else if i >= 40 {
-                (0.08 + 0.77 * curl, Vec3::new(0.078, 0.016, 0.016))
+                (0.08 + 1.12 * curl, Vec3::new(0.10, 0.022, 0.022))
             } else {
-                (0.09 + 0.23 * curl, Vec3::new(1.6, 0.12 + 0.15 * curl, 0.48))
+                (0.10 + 0.31 * curl, Vec3::new(2.2, 0.13 + 0.19 * curl, 0.60))
             };
             puff(parts, p, h + lift, wind, size, density);
         }
