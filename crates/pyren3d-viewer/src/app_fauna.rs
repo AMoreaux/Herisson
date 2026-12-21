@@ -158,6 +158,7 @@ impl App {
         );
         let visibility = weather.map_or(20000., |w| w.visibility_m as f32);
         let insect = self.firefly();
+        let passing = self.hiker_contact();
         let f = &mut self.fauna;
         if session != f.run || sim_clock + 1. < f.last_clock {
             f.last_clock = sim_clock;
@@ -612,6 +613,12 @@ impl App {
                     && self.trail.rig.is_some())
                     .then(|| u8::from(self.trail.phases[1] >= 0.5))
                     .or_else(|| departure?.contact(self.trail.rig.as_ref()?, person));
+                let companion = passing.filter(|_| adventure && playing && !self.nav.overview())
+                    .map(|(feet, stride)| {
+                        let delta = feet - eye;
+                        serde_json::json!({"stride":stride,"moving":true,"adventure":true,
+                            "walkerPan":delta.normalize_or_zero().dot(right),"walkerDistance":delta.length()})
+                    });
                 let team=self.dawn.as_ref().filter(|d| d.story==crate::parenthese::Story::Storm).map(|d|{
                     d.team().map(|runner|{
                         let p=runner.point.as_vec2();
@@ -626,7 +633,7 @@ impl App {
                     "ridgeGust":ridge.map_or(0., |r| r.gust()),
                     "panorama":adventure && (self.seat.is_some() || self.canvas.has_attribute("data-panorama")),
                     "story":self.dawn.as_ref().map(|d|d.story.id()),
-                    "team":team,
+                    "team":team, "companion":companion,
                     "walkerDistance":walker.length(),
                     "walkerPan":walker.normalize_or_zero().dot(right),
                     "footing":if scene.snow || ground.glacier {"snow"} else if ground.scree || ground.bare_rock {"stone"} else if ground.forest {"leaves"} else {"grass"},

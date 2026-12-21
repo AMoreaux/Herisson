@@ -26,6 +26,12 @@ Quand les commandes s’effacent pendant une halte, le vent s’adoucit et les s
 
 Dans **Options > Réglages**, mets **Musique des haltes** à zéro pour écouter uniquement le paysage. Ce réglage reste actif jusqu’au rechargement de la page et laisse les récits inchangés. **Ambiance de la vallée** règle le volume d’ensemble des haltes, des pas, du vent, des gouttes, des rives et du foyer du refuge. Les cours d’eau et la faune gardent leurs propres volumes. **Pause** ou le passage en arrière-plan coupe le son.
 
+### Faire un bout de chemin ensemble
+
+De jour, en marchant seul, tu peux apercevoir un randonneur un peu plus loin sur le sentier. Quand tu le rattrapes, il tourne la tête et lève la main. Ton personnage lui répond d’un signe de tête. Pendant quelques pas, tu entends ses chaussures à côté des tiennes. Il se range ensuite pour te laisser passer. Si tu t’arrêtes ou fais demi-tour, il continue sa route.
+
+Ces passants sans nom sont des personnages du jeu. Ils apparaissent sur des portions assez longues et praticables, en marche libre près d’un sentier ou sur un parcours guidé. Leur présence reste locale et éphémère. Tu gardes la main sur la marche et la caméra. Le volume **Ambiance de la vallée** règle les pas des deux marcheurs.
+
 ### Croiser la faune
 
 Si un isard relève la tête, ralentis. Il te suit du regard quelques secondes, puis s’écarte. Si tu arrives tout près, il repart plus vite. En restant sur place, tu peux voir le troupeau s’arrêter à distance.

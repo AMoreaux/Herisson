@@ -2766,6 +2766,9 @@ impl App {
             (at, heading, shot.pose(rig, anchor))
         } else {
             let mut pose = rig.blend(weights, st.phases);
+            if let Some(h) = st.adventure.as_ref().and_then(|a| a.encounter.hiker) {
+                rig.greet(&mut pose, -h.side, h.greeting, h.nod, false);
+            }
             let breath = ridge.map_or(0., |r| r.breath());
             rig.apply_posture(&mut pose, st.posture.0 as f32, st.posture.1 as f32 + breath);
             (anchor, st.heading as f32, pose)
