@@ -155,6 +155,29 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
     assert_eq!(stock["gaz-100"]["spent"], 8);
     assert_eq!(stock["briquet"]["spent"], 1);
     assert!(stock["ration-soupe"].is_null());
+    // Branch off a verified save with five minutes of prior walking.
+    // The full movement path is exercised by the multi-day simulation.
+    let nap = || Input::Action {
+        action: json!({"op":"camp-nap","id":"tarp-leger","activeS":1800}),
+    };
+    assert!(batch(Some(saved(&reply)), None, vec![nap()]).is_err());
+    let mut walked: Value = serde_json::from_str(&saved(&reply)).unwrap();
+    walked["journey"]["active_s"] = json!(300);
+    walked["journey"]["outing"]["active_s"] = json!(300);
+    let mut paused = batch(Some(walked.to_string()), None, vec![nap()]).unwrap();
+    for remaining in [20., 10., 0.] {
+        assert_eq!(
+            paused["display"]["rest"],
+            json!({"kind":"nap","remaining":remaining+10.})
+        );
+        paused = batch(Some(saved(&paused)), None, vec![Input::Rest { rest: 10. }]).unwrap();
+    }
+    assert!(paused["display"]["rest"].is_null());
+    let rested: State = serde_json::from_str(&saved(&paused)).unwrap();
+    assert_eq!(rested.journey.history(), json!([]));
+    assert_eq!(paused["inventory"]["stock"]["lanterne-poche"]["spent"], 217);
+    assert!(batch(Some(saved(&paused)), None, vec![nap()]).is_err());
+
     let sleep = || Input::Action {
         action: json!({"op":"camp-sleep","id":"tarp-leger","qualityPct":100}),
     };
@@ -193,6 +216,10 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
     assert_eq!(report[0]["camp"]["site"]["deltaPoints"], -4);
     assert!(report[0]["camp"]["qualityPct"].as_u64().unwrap() < 100);
     assert_eq!(reply["display"]["distance"], 0.);
+    assert!(batch(Some(saved(&reply)), None, vec![nap()]).is_err());
+    // A fresh batch after reconnect must not close a second outing at camp.
+    assert!(batch(Some(saved(&reply)), None, vec![sleep()]).is_err());
+    assert!(batch(Some(saved(&reply)), None, vec![Input::Rest { rest: 10. }]).is_err());
     let fold = Input::Action {
         action: json!({"op":"fold","id":"tarp-leger"}),
     };

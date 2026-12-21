@@ -129,6 +129,10 @@ python3 -B scripts/validation/score.py
 
 Pour la non-régression de Course, comparer le rapport de `score.py` à celui de la base avec le même outillage. Les 421 lignes concordent sur cette révision. Les contrôles de compétition reconstruisent les moteurs courants et historiques selon [les consignes du dépôt](../AGENTS.md). Les deux sondes d’orthophotos ignorées par défaut sont indépendantes de la vérification des lieux.
 
+### Vérifier le réveil au bivouac
+
+Après une nuit, rouvrir le carnet à la même position. Vérifier le passage à l’étape suivante, le refus d’une deuxième nuit et le maintien du repli. Recharger la partie et remonter l’abri au même endroit. La marche restante doit être inchangée. Après 5 minutes de marche simulée, lancer une sieste, suspendre puis reprendre. Au réveil, la sortie et la distance sont conservées. Aucune deuxième sieste ne doit être proposée. Après 30 minutes de marche cumulées dans la sortie, le sommeil complet redevient disponible.
+
 ### Comparer cinq nuits en bivouac
 
 ```sh

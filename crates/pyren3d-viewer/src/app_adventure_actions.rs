@@ -111,6 +111,9 @@ impl Adventure {
         }
         if view == "pack" && !self.journey.resting() {
             state["night"] = self.pack.sleep_preview(run);
+            if self.pack.pitched_shelter().is_some() {
+                state["campRest"] = self.journey.camp_rest_options();
+            }
         }
         if view == "records" {
             state["records"] = self.records_view();
@@ -797,6 +800,7 @@ impl App {
             "fold" => pack.camp_action(&run, v, at_hut, None)?,
             "blanket" => journey.use_blanket(&mut run, &mut pack)?,
             "camp-sleep" => journey.begin_camp_sleep(&pack, id)?,
+            "camp-nap" => journey.begin_camp_nap(&pack, id)?,
             "sleep" | "nap" => journey.begin_rest(op, guarded.is_some() && !pack.camped())?,
             "pin" => {
                 if !journey.pin(id) {
@@ -868,6 +872,7 @@ impl App {
                     | "pin"
                     | "sleep"
                     | "camp-sleep"
+                    | "camp-nap"
                     | "nap"
                     | "pitch"
                     | "fold"

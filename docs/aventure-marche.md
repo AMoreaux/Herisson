@@ -241,7 +241,14 @@ Pendant la cuisson, le réchaud apparaît devant l’abri en 3D. Le marcheur res
 
 ## Dormir en bivouac
 
-Une fois l’abri monté, toucher **Bivouac** puis **Dormir · 2 min**. Le jeu utilise le duvet dont la température de confort est la plus basse et le matelas dont l’isolation R est la plus élevée parmi les objets du sac. Un article laissé dans le coffre ne compte jamais. On peut dormir sans duvet ou sans matelas, au prix d’une moins bonne récupération.
+Une fois l’abri monté, toucher **Bivouac**. Le carnet indique le numéro de l’étape et les repos disponibles.
+
+- **Dormir · 2 min** termine l’étape. La première nuit est accessible dès le montage. Après un sommeil complet au refuge ou en bivouac, il faut marcher 30 minutes simulées pendant la nouvelle sortie avant de pouvoir passer une autre nuit sous la tente ou le tarp. Cela représente environ 9 min 14 s de marche réelle à vitesse de simulation normale.
+- **Sieste · 30 s** est disponible une fois par étape après 5 minutes de marche simulée. Elle réduit la fatigue mentale selon le confort du bivouac et conserve la sortie en cours. Elle ne donne pas le bonus de récupération d’une nuit.
+
+Seule la marche compte. Attendre, cuisiner, replier puis remonter l’abri ou se reconnecter le lendemain ne raccourcit pas la marche restante. Pour reprendre la marche, touche **Replier l’abri**. Le compteur d’étapes suit les sommeils complets. L’heure locale, le soleil et la météo restent synchronisés avec le massif. Le réveil ne déplace pas l’horloge de huit heures.
+
+Le jeu utilise le duvet dont la température de confort est la plus basse et le matelas dont l’isolation R est la plus élevée parmi les objets du sac. Un article laissé dans le coffre ne compte jamais. On peut dormir sans duvet ou sans matelas, au prix d’une moins bonne récupération.
 
 Par nuit douce, le matelas mousse permet d’alléger le sac de 110 g par rapport au gonflable isolant, avec peu d’écart au réveil. Il prend en revanche plus de place. Entre 8 et 16 °C sous l’abri, le jeu réduit progressivement l’effet du manque d’isolation du matelas. Le vent et la pluie qui pénètrent sous la toile abaissent la température utilisée pour ce calcul. Dormir à même le sol garde sa pénalité, même par temps doux.
 

@@ -354,6 +354,9 @@ impl State {
                 Some(&w.camp_ground(self.at, &|p| w.height(p))),
             )?,
             "blanket" => self.journey.use_blanket(run, &mut self.pack)?,
+            "camp-nap" => self
+                .journey
+                .begin_camp_nap(&self.pack, a["id"].as_str().ok_or("Choisis un abri.")?)?,
             "camp-sleep" => self
                 .journey
                 .begin_camp_sleep(&self.pack, a["id"].as_str().ok_or("Choisis un abri.")?)?,

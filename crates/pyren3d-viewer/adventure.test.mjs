@@ -508,6 +508,32 @@ test("a pitched or assembling camp offers the 3D view, including during sleep", 
   assert.match(view(),control);
 });
 
+test("camp rest follows movement, shows the current stage and keeps folding available", () => {
+  const camp = {id:"tarp-leger",name:"Tarp léger",remaining:0};
+  const options = {stage:2,sleepWalkS:1800,napWalkS:300};
+  const state = {status:{camp},pack:{items:[],handsFree:2},campRest:options};
+  const view = () => renderBook("pack",state);
+  assert.match(view(), /Étape 2/);
+  assert.match(view(), /30 min de marche simulée avant la prochaine nuit/);
+  assert.match(view(), /5 min de marche simulée avant la sieste/);
+  assert.doesNotMatch(view(), /data-av="camp-(sleep|nap)"/);
+  assert.match(view(), /data-av="fold"/);
+  options.napWalkS = 0;
+  options.sleepWalkS = 1;
+  assert.match(view(), /1 min de marche simulée/);
+  assert.match(view(), /data-av="camp-nap" data-id="tarp-leger"/);
+  state.status.rest = {kind:"nap",remaining:18};
+  assert.match(view(), /Sieste en cours/);
+  assert.match(nextStep(state.status), /Sieste.*00:18/);
+  assert.doesNotMatch(view(), /data-av="(camp-sleep|camp-nap|fold)"/);
+  state.status.rest = null;
+  options.napWalkS = null;
+  options.sleepWalkS = 0;
+  assert.match(view(), /Sieste déjà prise/);
+  assert.doesNotMatch(view(), /data-av="camp-nap"/);
+  assert.match(view(), /data-av="camp-sleep"/);
+});
+
 test("sleep at camp shows a private estimate, countdown and the recorded outcome", () => {
   const camp = {id:"tente-trek", name:"Tente Trek", remaining:1};
   const night = {shelter:camp.name,duvet:"Duvet Été",pad:null,qualityPct:62,weatherMissing:true};
