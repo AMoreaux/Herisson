@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod approach;
 mod expedition;
-pub use expedition::ExpeditionPlan;
+pub use expedition::{ExpeditionPlan, StageForm, StageMeasure, WalkTotals};
 pub mod cartography;
 pub mod hospice;
 pub use approach::FirstApproach;

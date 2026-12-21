@@ -578,6 +578,15 @@ export function adventureDesk() {
       notice(error.message);
     }
   }
+  // Paint before sampling routes. A canceled or edited draft must not be saved.
+  async function beginProjection(el) {
+    const token = serial;
+    el.disabled = true;
+    el.textContent = "Calcul en cours…";
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return dialog.open && token === serial;
+  }
+
   async function action(e) {
     const el = e.target.closest("[data-av]");
     if (!el || el.disabled) return;
@@ -611,10 +620,17 @@ export function adventureDesk() {
       }
       if (av === "plan-save" || av === "plan-clear") {
         const clear = av === "plan-clear";
-        command(av, { trip: state.trip, expected: state.stages.saved.plan, stages: stageIds });
+        const request = { trip: state.trip, expected: state.stages.saved.plan, stages: [...stageIds] };
+        if (!clear && !await beginProjection(el)) return;
+        try {
+          command(av, request);
+        } catch (error) {
+          paint(true, '[data-av="' + av + '"]');
+          throw error;
+        }
         itineraryTrip = null;
         load("autonomy", "");
-        notice(clear ? "Plan effacé. Tes visites restent dans le carnet." : "Plan enregistré dans le carnet.");
+        notice(clear ? "Plan effacé. Tes visites restent dans le carnet." : "Plan et prévisions enregistrés dans le carnet.");
         return;
       }
       if (av === "equip-plan") {
@@ -637,12 +653,7 @@ export function adventureDesk() {
         return editStages(Math.min(Number(id), stageIds.length - 1));
       }
       if (av === "stage-estimate") {
-        // Let the browser paint the busy state before sampling the GPS routes.
-        const token = serial;
-        el.disabled = true;
-        el.textContent = "Calcul en cours…";
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        if (!dialog.open || token !== serial) return;
+        if (!await beginProjection(el)) return;
         try {
           const info = command("info", { view: "autonomy" });
           stageDraft(info, null, state.stages.editing);

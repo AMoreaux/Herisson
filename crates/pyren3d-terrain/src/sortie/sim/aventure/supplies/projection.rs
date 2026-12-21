@@ -1,6 +1,7 @@
 //! Walk every leg with the same private runner, feeding from a copy of the
 //! player's pack. GPS sampling does not advance the world or generate events.
 use super::{itinerary::Water, json, Journey, Sortie, Supplies, Value};
+use crate::aventure_atlas::StageForm;
 use crate::{aventure::pack::Pack, physio::points_eau::WaterPoint, weather::Conditions};
 
 pub struct Itinerary {
@@ -97,14 +98,10 @@ impl Itinerary {
         self.feed(run, supplies.carbs_g);
     }
 
-    fn state(&self, run: &Sortie) -> Value {
-        let rt = &run.rt;
-        json!({
-            "glycogenG":rt.state.glycogen_g.round(),
-            "balanceMl":(1000.*rt.hydration.as_ref().unwrap().balance_l()).round(),
-            "legsPct":(100.*rt.visible_fatigue().legs).round(),
-            "massG":self.pack.mass_g()
-        })
+    fn state(&self, form: StageForm) -> Value {
+        let mut state = json!(form);
+        state["massG"] = json!(self.pack.mass_g());
+        state
     }
 
     pub fn finish_stage(
@@ -115,6 +112,19 @@ impl Itinerary {
         hut: Option<&str>,
         overnight: Option<([f64; 3], Option<Conditions>)>,
     ) -> Value {
+        self.finish_stage_with_arrival(run, supplies, walk_s, hut, overnight)
+            .0
+    }
+
+    /// Keep a typed reading before the simulated dinner and night change the runner.
+    pub fn finish_stage_with_arrival(
+        &mut self,
+        run: &mut Sortie,
+        supplies: &Supplies,
+        walk_s: f64,
+        hut: Option<&str>,
+        overnight: Option<([f64; 3], Option<Conditions>)>,
+    ) -> (Value, StageForm) {
         let ml = supplies.water_ml();
         self.sip_ml += self.water.spend_water(ml);
         self.drink(run);
@@ -139,7 +149,8 @@ impl Itinerary {
         report["leftG"] = json!(left.floor());
         report["missingG"] = json!((need - eaten - solids).max(0.).ceil());
         report["startMassG"] = json!(self.start_mass_g);
-        report["arrival"] = self.state(run);
+        let arrival = StageForm::read(run);
+        report["arrival"] = self.state(arrival);
         self.walk_left_s = (self.walk_left_s - walk_s).max(0.);
         // Preserve the fraction still due for a whole bar across short legs,
         // without billing a shortage on a previous leg a second time.
@@ -161,12 +172,12 @@ impl Itinerary {
                     self.credit_g = Self::available(run);
                     report["recoveryPct"] = json!(summary.quality_pct);
                     report["shelter"] = json!(summary.shelter);
-                    report["morning"] = self.state(run);
+                    report["morning"] = self.state(StageForm::read(run));
                 }
             }
         }
         self.start_mass_g = self.pack.mass_g();
         self.start_eaten_g = run.rt.fuel.eaten_g;
-        report
+        (report, arrival)
     }
 }

@@ -276,6 +276,16 @@ Le carnet valide une étape lors du passage reconnu par le passeport, dans l’o
 
 Un seul plan est enregistré à la fois. Une fois le plan terminé, ou pour repartir de zéro, choisis **Effacer le plan** et confirme. Les visites, les repères mémorisés et le guidage en cours sont conservés.
 
+### Comparer le plan et la marche réelle
+
+**Enregistrer le plan** calcule les prévisions avec ta position, ton sac, ton effort et la météo du moment, même si tu n’as pas utilisé **Estimer**. Dans **Mon itinéraire**, ouvre une étape pour retrouver ces chiffres. Dès que le passeport valide l’arrivée, le tableau affiche aussi les mesures réelles et l’écart (réel moins prévu). Un écart de +5 min indique que tu as marché cinq minutes de plus que prévu.
+
+- **Distance, D+ et durée** incluent les détours depuis l’enregistrement ou l’arrivée précédente. Les durées suivent la même vitesse de jeu que le GPS. Les pauses, les nuits et le transport par les secours ne comptent pas. Une arrivée est reconnue à l’entrée du périmètre du lieu, parfois quelques mètres avant la cible GPS.
+- **Glycogène, bilan hydrique et fatigue des jambes** sont relevés à l’arrivée, avant un éventuel repas ou une nuit sur place. Passer de 12 % prévus à 17 % de fatigue mesurée représente +5 points.
+- **Cumul** additionne la marche des étapes comparées dès la deuxième arrivée mesurée. Les états physiques se lisent séparément à chaque arrivée.
+
+**Recalculer la suite** laisse la référence intacte. **Enregistrer la suite** conserve les bilans validés, remplace les prévisions restantes et redémarre la mesure de l’étape en cours à ta position actuelle. Si tu reprends un ancien plan sans prévisions, enregistre sa suite pour commencer à comparer. **Effacer le plan** supprime aussi ses bilans.
+
 ## Installer un abri
 
 Après avoir quitté le refuge, s’arrêter et ouvrir **Carnet > Équipement > Bivouac**. Le jeu propose uniquement les tentes et tarps présents dans le sac. Pour chaque abri, choisir une des huit directions puis **Monter**. Le centre de l’abri se trouve à 3,6 m du marcheur et son entrée lui fait face.
