@@ -207,18 +207,44 @@ impl App {
         for b in &mut f.batches {
             b.clear();
         }
+        let mut drift = 0.;
         if let Some(a) = &mut self.trail.adventure {
             use pyren3d_terrain::trail_mode::skeleton::gesture::Gesture;
-            let visible = adventure
+            let outdoors = adventure
                 && playing
                 && !self.weather.reduced
-                && self.gpu.runner.visible
                 && !self.nav.overview()
                 && self.dawn.is_none()
-                && self.seat.is_none()
                 && !inside_tent
                 && !a.book.indoors
-                && !a.party.paused()
+                && !a.party.paused();
+            if let Some(w) = weather.filter(|_| outdoors) {
+                let snow = crate::adventure_spindrift::Snow {
+                    pack: &self.weather.snowpack,
+                    weather: w,
+                };
+                let here = Vec2::new(feet[0] as f32, feet[2] as f32);
+                a.spindrift.advance(dt, here, scene.wind, &snow, &height);
+                let solid = |p: Vec2| {
+                    if self
+                        .trail_state
+                        .areas
+                        .as_ref()
+                        .is_some_and(|areas| areas.in_water(p.x as f64, p.y as f64))
+                    {
+                        None
+                    } else {
+                        height(p)
+                    }
+                };
+                a.spindrift.draw(here, &snow, &solid, &mut f.batches[2]);
+                a.footprints
+                    .bury(dt, |p, h| a.spindrift.intensity(p, h, &snow));
+                drift = a.spindrift.intensity(here, feet[1] as f32, &snow);
+            }
+            let visible = outdoors
+                && self.gpu.runner.visible
+                && self.seat.is_none()
                 && !self.trail.free.swimming
                 && self.trail.swim.blend < 0.1
                 && eye.distance_squared(Vec3::from_array(feet.map(|p| p as f32))) < 45. * 45.;
@@ -226,7 +252,7 @@ impl App {
                 .filter(|_| visible)
                 .map(|w| crate::adventure_breath::Air {
                     temperature: w.t_c as f32,
-                    wind: scene.wind,
+                    wind: scene.wind * (1. + 0.5 * drift),
                     effort: if self.trail.speed >= IDLE_BELOW_MPS {
                         a.physio.run.last_readout.map_or(0., |r| r.vo2r as f32)
                     } else {
@@ -690,7 +716,7 @@ impl App {
                 serde_json::json!({
                     "adventure":adventure, "stride":stride, "campNight":night, "breath":breath,
                     "ridge":ridge.and_then(|r| r.cue()),
-                    "ridgeGust":ridge.map_or(0., |r| r.gust()),
+                    "ridgeGust":ridge.map_or(0., |r| r.gust()).max(drift),
                     "panorama":adventure && (self.seat.is_some() || self.canvas.has_attribute("data-panorama")),
                     "story":self.dawn.as_ref().map(|d|d.story.id()),
                     "team":team, "companion":companion,

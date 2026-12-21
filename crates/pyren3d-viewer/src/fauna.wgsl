@@ -75,6 +75,16 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
         let density = (in.dye.w - 13.) * pow(max(0.,dot(n,view)),2.);
         return vec4<f32>(in.dye.rgb * (0.9 - 0.5 * night()),density*0.36);
     }
+    if in.dye.w > 14. && in.dye.w < 15. {
+        // Keep the grains and the ragged edge of each curl attached to
+        // the volume as it moves. Distant banners fade into the same mist.
+        let q = in.local.xy * vec2<f32>(2., 4.) + in.local.z * 2.;
+        let edge = pow(max(0.,dot(n,view)), 1.4);
+        let dust = 0.48 + 0.47 * ridge_noise(q) + 0.28 * speckle;
+        let tint = in.dye.rgb * (0.98 - 0.78 * night());
+        let alpha = (in.dye.w - 14.) * edge * dust * (1. - fog_amount(in.world));
+        return vec4<f32>(through_valley(tint,in.world),alpha * 0.62);
+    }
     if in.dye.w == 12. {
         let p = in.local;
         let enamel = vec3<f32>(0.018,0.102,0.118);
