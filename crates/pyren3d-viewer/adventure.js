@@ -247,11 +247,12 @@ export function adventureDesk() {
   }
   const trail = [];
   let itineraryTrip, draftStages = [];
-  const stageRequest = () => draftStages.map(({ id, refuge }) => refuge ? { id, night: "refuge" } : id);
+  const stageRequest = () => draftStages.map(({ id, stay }) => stay ? { id, night: "refuge", stay } : id);
   function stageDraft(info, suggested, editing = false) {
     const plan = info.stages;
     const { ids, completed, comparisons } = plan.saved.plan;
-    const key = JSON.stringify([info.trip, ids, completed, comparisons?.map(c => !!c?.refuge)]);
+    const nights = comparisons?.map(c => c?.refuge ? c.stay?.night ?? { service: "sleep", hours: 8 } : null);
+    const key = JSON.stringify([info.trip, ids, completed, nights]);
     if (itineraryTrip !== key) {
       draftStages = [];
       itineraryTrip = key;
@@ -259,19 +260,19 @@ export function adventureDesk() {
     }
     plan.editing = editing;
     if (ids.length && !editing) {
-      draftStages = ids.slice(completed).map((id, i) => ({ id, refuge: !!comparisons?.[completed + i]?.refuge }));
+      draftStages = ids.slice(completed).map((id, i) => ({ id, stay: nights?.[completed + i] }));
     } else {
       const available = (id, index) => plan.places.find(p => p.id === id && (index || !p.here && id !== ids[completed - 1]));
       if (!ids.length && suggested && available(suggested, 0) && suggested !== draftStages[0]?.id) draftStages = [{ id: suggested }];
       if (!draftStages.length) draftStages = [{ id: info.journey.pin || "" }];
-      draftStages = draftStages.map(({ id, refuge }, i) => {
+      draftStages = draftStages.map(({ id, stay }, i) => {
         const site = available(id, i);
         if (!site || draftStages[i - 1]?.id === id) return { id: "" };
-        return { id, refuge: !!refuge && site.guarded && i + 1 < draftStages.length };
+        return { id, stay: site.guarded && i + 1 < draftStages.length ? stay : null };
       });
     }
     plan.ids = draftStages.map(stage => stage.id);
-    plan.refuges = draftStages.map(stage => stage.refuge);
+    plan.stays = draftStages.map(stage => stage.stay);
   }
   function editStages(index, field = "stage") {
     stageDraft(state, null, true);
@@ -990,8 +991,15 @@ export function adventureDesk() {
     }
     if (target.matches("[data-night]")) {
       const index = Number(target.dataset.night);
-      draftStages[index].refuge = target.value === "refuge";
+      const stage = draftStages[index];
+      stage.stay = target.value === "camp" ? null : { service: target.value, hours: stage.stay?.hours ?? 8 };
       return editStages(index, "night");
+    }
+    if (target.matches("[data-hours]")) {
+      const index = Number(target.dataset.hours);
+      const stage = draftStages[index];
+      stage.stay = { ...stage.stay, hours: Number(target.value) };
+      return editStages(index, "hours");
     }
     if (target.matches("[data-keeper-destination]")) return selectQuest(target.value);
     if (target.matches("[data-camp-site]")) {

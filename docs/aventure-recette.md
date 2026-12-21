@@ -387,9 +387,11 @@ La [recherche de bivouac](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack
 
 ### Alterner dortoir et bivouac
 
-1. Sur ordinateur et téléphone, préparer trois étapes avec un refuge gardé, un lac et le même refuge à l’arrivée. Seule la première étape propose le choix de la nuit. Choisir **Refuge gardé**. Avec une ration et une cuisson, vérifier que le repas reste disponible si le bivouac est possible au lac.
+1. Sur ordinateur et téléphone, préparer trois étapes avec un refuge gardé, un lac et le même refuge à l’arrivée. Seule la première étape propose le choix de la nuit. Choisir **Dortoir** avec au moins 50 gouttes. Avec une ration et une cuisson, vérifier que le repas reste disponible si le bivouac est possible au lac.
 2. Enregistrer et reprendre la partie. Contrôler la nuit au dortoir dans le carnet, recalculer puis modifier la suite. Remplacer le premier refuge par un lieu sans gardien ou supprimer les étapes suivantes. Le choix du dortoir doit disparaître. Annuler et vérifier le retour du plan enregistré.
-3. Sans matériel de bivouac, estimer deux étapes séparées par une nuit en refuge. Vérifier le réveil sans alerte de couchage ni de cuisson. Revenir au bivouac et vérifier l’absence de récupération. Le plan ne déclenche ni achat ni sommeil.
+3. Sans matériel de bivouac, avec 50 gouttes, estimer deux étapes séparées par une nuit en dortoir. Vérifier le réveil sans alerte de couchage ni de cuisson. Revenir au bivouac et vérifier l’absence de récupération. Le plan ne déclenche ni achat ni sommeil.
+4. Préparer quatre étapes avec deux passages au même refuge gardé, aux étapes 1 et 3. Avec 149 gouttes et le service chaud ouvert à la première arrivée, choisir **Demi-pension** pour 5 h puis **Dortoir** pour 8 h. Vérifier le total de 150 gouttes, le solde estimé de 49 après le premier passage et le manque de 1 au second. Seul le premier passage donne une récupération en refuge. Enregistrer et vérifier que le solde réel reste à 149.
+5. Recharger et recalculer à une heure où le service chaud sera fermé à la première arrivée. Vérifier l’alerte, l’absence de repas et de récupération au premier passage, puis le dortoir possible au second. La référence enregistrée reste intacte. Modifier la suite et vérifier les deux formules et durées.
 4. Comparer les relevés au réveil avec le sommeil du moteur dans le test `guarded_night_matches_sleep_without_camp_gear_or_meals`. Contrôler qu’une pénurie d’eau avant le refuge reste signalée.
 
 ### Comparer la forme prévue sur plusieurs étapes

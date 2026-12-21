@@ -943,7 +943,8 @@ test("une nuit au refuge gardé réserve le repas et le couchage au bivouac suiv
   const s = itineraryFixture();
   s.stages.places[3].guarded = true;
   s.stages.ids = ["3", "2", "3"];
-  s.stages.refuges = [true, false, false];
+  s.stages.stays = [{ service: "sleep", hours: 8 }, null, null];
+  s.stages.rates = { sleep: 50, "half-board": 100 };
   s.autonomy.cooking.meals = 1;
   s.autonomy.shelters = [];
   s.autonomy.comfortC = 5;
@@ -955,7 +956,7 @@ test("une nuit au refuge gardé réserve le repas et le couchage au bivouac suiv
   }));
   const html = renderBook("autonomy", s);
   assert.equal(html.match(/data-night=/g).length, 1);
-  assert.match(html, /Nuit après l’étape 1.*value="refuge" selected/);
+  assert.match(html, /Nuit après l’étape 1.*value="sleep" selected/);
   assert.match(html, /Repas chauds au bivouac.*1 \/ 1/);
   assert.match(html, /Nuit en refuge.*Au réveil/);
   assert.doesNotMatch(html, /Repas chaud manquant|NaN|undefined/);
@@ -968,6 +969,43 @@ test("une nuit au refuge gardé réserve le repas et le couchage au bivouac suiv
   const hut = renderBook("autonomy", s);
   assert.doesNotMatch(hut, /Repas chauds au bivouac|Repas chaud manquant|Couchage incomplet|Abri absent/);
   assert.match(hut, /Provisions suffisantes/);
+});
+
+test("chaque passage au refuge garde sa prestation et son budget, sans nuit à l’arrivée finale", () => {
+  const s = itineraryFixture();
+  s.status.drops = 149;
+  s.stages.places[3].guarded = true;
+  s.stages.ids = ["3", "2", "3", "1", "3"];
+  const board = { service: "half-board", hours: 5 };
+  const bed = { service: "sleep", hours: 8 };
+  s.stages.stays = [board, null, bed, null, null];
+  s.stages.rates = { sleep: 50, "half-board": 100 };
+  const render = () => renderBook("autonomy", s);
+  const draft = render();
+  assert.equal(draft.match(/data-hours=/g).length, 2);
+  assert.match(draft, /value="half-board" selected>Demi-pension · 100 gouttes/);
+  assert.match(draft, /value="5" selected>5 h/);
+  assert.match(draft, /Nuits en refuge.*150 gouttes.*Solde actuel.*149 gouttes.*manque.*1 goutte</);
+  const form = { glycogenG: 200, balanceMl: 0, legsPct: 0 };
+  const first = { night: board, cost: 100, remaining: 49, missing: 0, closed: false };
+  const second = { night: bed, cost: 50, remaining: 49, missing: 1, closed: false };
+  s.stages.result = s.stages.ids.map((id, i) => ({
+    name: s.stages.places[id].name, metres: 1000, seconds: 100, up: 100, access: {},
+    supplies: { needMl: 20, needG: 2, leftMl: 100, leftG: 50, fills: [], skipped: [],
+      startMassG: 3000, arrival: form, refuge: !!s.stages.stays[i], morning: i === 0 ? form : null,
+      stay: i === 0 ? first : i === 2 ? second : null },
+  }));
+  const report = render();
+  assert.match(report, /Manque dès l’étape 3/);
+  assert.match(report, /<details open><summary>3\. Refuge.*Il manque.*1 goutte.*sans cette nuit/);
+  assert.equal(report.match(/Au réveil/g).length, 1);
+  first.closed = true;
+  assert.match(render(), /Service chaud fermé à l’arrivée estimée/);
+  const planned = { metres: 1000, up: 100, seconds: 100, form };
+  s.stages.saved = { plan: { ids: s.stages.ids, completed: 0, comparisons: [{ planned, refuge: true, stay: first }] },
+    names: ["Refuge", "Lac", "Refuge", "Col", "Refuge"] };
+  delete s.stages.result;
+  assert.match(render(), /Nuits à venir · Plan enregistré.*100 gouttes.*Nuit en refuge à revoir.*Demi-pension · 5 h.*100 gouttes.*Service chaud fermé/);
 });
 
 test("un bivouac refusé laisse la ration pour le prochain emplacement et signale les détours", () => {

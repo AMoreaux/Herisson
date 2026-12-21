@@ -268,16 +268,17 @@ impl Pack {
         &mut self,
         run: &mut Sortie,
         pos: [f64; 3],
-    ) -> Option<String> {
+    ) -> Option<(String, u32)> {
         let kitchen = self.kitchen();
         kitchen.ready().ok()?;
         let meal = *kitchen
             .meals
             .iter()
             .max_by_key(|p| p.recipe().expect("ration").1)?;
-        crate::aventure::Journey::project_stop(run, pos, meal.recipe()?.0);
+        let seconds = meal.recipe()?.0;
+        crate::aventure::Journey::project_stop(run, pos, seconds);
         self.serve(run, kitchen, meal);
-        Some(meal.name.clone())
+        Some((meal.name.clone(), seconds))
     }
 
     fn serve(&mut self, run: &mut Sortie, kitchen: Kitchen, meal: &'static Product) {

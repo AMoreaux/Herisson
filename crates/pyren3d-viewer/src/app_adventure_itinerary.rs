@@ -1,5 +1,6 @@
 //! Personal plans and read-only estimates. Guidance uses the normal GPS action.
 use super::*;
+use aventure::{HutNight, HutService};
 use pyren3d_terrain::aventure_atlas::{ExpeditionPlan, StageForecast, StageMeasure};
 use pyren3d_terrain::physio::points_eau::{adventure_source, WaterPoint};
 
@@ -14,7 +15,7 @@ struct Leg {
     end: [f64; 2],
     name: String,
     guarded: bool,
-    refuge: bool,
+    night: Option<HutNight>,
 }
 
 impl Adventure {
@@ -42,7 +43,8 @@ impl Adventure {
             })
             .collect();
         places.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
-        json!({"limit":ExpeditionPlan::LIMIT,"places":places,"saved":self.plan_view()})
+        json!({"limit":ExpeditionPlan::LIMIT,"places":places,"saved":self.plan_view(),
+               "rates":{"sleep":HutService::Sleep.cost(),"half-board":HutService::HalfBoard.cost()}})
     }
 
     pub(super) fn plan_view(&self) -> Value {
@@ -70,16 +72,25 @@ impl Adventure {
         let mut legs = Vec::new();
         for (index, stage) in ids.iter().enumerate() {
             // A plain destination keeps the original bivouac assumption.
-            let (id, refuge) = match stage {
-                Value::String(_) => (stage, false),
-                Value::Object(_) if stage["night"] == "refuge" => (&stage["id"], true),
+            let (id, night) = match stage {
+                Value::String(_) => (stage, None),
+                Value::Object(_) if stage["night"] == "refuge" => {
+                    let choice = match stage.get("stay") {
+                        None => HutNight::default(),
+                        Some(value) => serde_json::from_value::<HutNight>(value.clone())
+                            .ok()
+                            .filter(|n| n.valid())
+                            .ok_or("Choisis une prestation et entre 4 et 8 h de sommeil.")?,
+                    };
+                    (&stage["id"], Some(choice))
+                }
                 _ => return Err("Choix de nuit inconnu."),
             };
             let site = places
                 .iter()
                 .find(|s| id.as_str() == Some(s.id.as_str()))
                 .ok_or("Choisis un lieu connu ou proposé par le gardien.")?;
-            if refuge && (!site.guarded() || index + 1 == ids.len()) {
+            if night.is_some() && (!site.guarded() || index + 1 == ids.len()) {
                 return Err("Choisis un refuge gardé pour une nuit entre deux étapes.");
             }
             let end = site.target(start);
@@ -92,7 +103,7 @@ impl Adventure {
                 end,
                 name: site.name.clone(),
                 guarded: site.guarded(),
-                refuge,
+                night,
             });
             start = end;
         }
@@ -189,6 +200,7 @@ impl App {
             .map(|(xy, w)| (xy, w.clone()))
             .unzip();
         let mut run = a.physio.run.clone();
+        let departure_s = js_sys::Date::now() / 1000.;
         let mut budget = aventure::Itinerary::new(&run, &a.pack, &a.journey);
         let mut stages = Vec::new();
         // Passport measures stop at the destination. Both walks between the
@@ -197,12 +209,12 @@ impl App {
         for (
             i,
             Leg {
+                id,
                 start,
                 end,
                 name,
                 guarded,
-                refuge,
-                ..
+                night,
             },
         ) in legs.into_iter().enumerate()
         {
@@ -235,18 +247,23 @@ impl App {
             let weather = self.weather.at(altitude);
             let mut temperature = weather.map(|wx| wx.t_c);
             let pos = [end[0], end[1], altitude];
-            let (mut food, arrival) = if refuge {
-                budget.finish_at_refuge(&mut run, &supplies, seconds, &name, pos)
-            } else {
-                budget.finish_stage_with_arrival(
-                    &mut run,
-                    &supplies,
-                    seconds,
-                    (guarded && overnight).then_some(name.as_str()),
-                    None,
-                )
-            };
-            let camp = if overnight && !refuge {
+            let (mut food, arrival) = budget.finish_stage_with_arrival(
+                &mut run,
+                &supplies,
+                seconds,
+                (guarded && overnight).then_some(name.as_str()),
+                None,
+            );
+            let stay = night.map(|choice| {
+                let at = climate::game_time(departure_s + budget.elapsed_s());
+                let hot = a
+                    .atlas
+                    .get(&id)
+                    .and_then(|s| s.hut.as_ref())
+                    .is_some_and(|hut| matches!(climate::service(hut, at), Etat::Ouvert { .. }));
+                budget.project_refuge(&mut run, &mut food, pos, choice, hot)
+            });
+            let camp = if overnight && stay.is_none() {
                 let survey = self.survey_stage(a, end);
                 let plan = survey.plan.clone();
                 if survey.point != end {
@@ -267,7 +284,8 @@ impl App {
                 camp,
                 planned: StageMeasure::new(metres, up, seconds, arrival),
                 direct,
-                refuge,
+                refuge: stay.is_some(),
+                stay,
             });
             let access = a
                 .journey

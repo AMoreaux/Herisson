@@ -1,6 +1,9 @@
 //! Walk every leg with the same private runner, feeding from a copy of the
 //! player's pack. GPS sampling does not advance the world or generate events.
-use super::super::journey::ProjectedProgress;
+use super::super::{
+    journey::{ProjectedNight, ProjectedProgress},
+    HutEstimate, HutNight, SPEED,
+};
 use super::{itinerary::Water, json, Journey, Sortie, Supplies, Value};
 use crate::aventure_atlas::StageForm;
 use crate::{
@@ -11,6 +14,8 @@ use crate::{
 
 pub struct Itinerary {
     progress: ProjectedProgress,
+    drops: u64,
+    elapsed_s: f64,
     pack: Pack,
     water: Water,
     camp_loss_ml: u32,
@@ -24,6 +29,8 @@ impl Itinerary {
     pub fn new(run: &Sortie, pack: &Pack, journey: &Journey) -> Self {
         Self {
             progress: ProjectedProgress::new(journey, run),
+            drops: journey.drops,
+            elapsed_s: 0.,
             pack: pack.clone(),
             water: Water::new(run, pack),
             camp_loss_ml: 0,
@@ -104,8 +111,7 @@ impl Itinerary {
             .0
     }
 
-    /// The caller verifies a guarded intermediate stop. The hut provides water
-    /// and a bed. No purchase, camp setup or stove use is assumed.
+    /// A guarded stop without explicit options uses the standard eight-hour dormitory.
     pub fn finish_at_refuge(
         &mut self,
         run: &mut Sortie,
@@ -116,13 +122,38 @@ impl Itinerary {
     ) -> (Value, StageForm) {
         let (mut report, arrival) =
             self.finish_stage_with_arrival(run, supplies, walk_s, Some(name), None);
-        Journey::project_sleep(run, pos, None, &mut self.progress);
-        self.water.wake_in_hut();
-        self.walk_left_s = Journey::CAMP_WALK_S as f64;
-        self.credit_g = Self::available(run);
-        report["refuge"] = json!(true);
-        report["morning"] = self.state(StageForm::read(run));
+        self.project_refuge(run, &mut report, pos, HutNight::default(), false);
         (report, arrival)
+    }
+
+    /// Real play time for service hours. GPS walking totals exclude the stops.
+    pub fn elapsed_s(&self) -> f64 {
+        self.elapsed_s
+    }
+
+    /// The caller verifies a guarded intermediate stop and its service hours.
+    /// The public fountain remains available even if the night is unaffordable.
+    pub fn project_refuge(
+        &mut self,
+        run: &mut Sortie,
+        report: &mut Value,
+        pos: [f64; 3],
+        night: HutNight,
+        hot: bool,
+    ) -> HutEstimate {
+        let stay = night.estimate(&mut self.drops, hot);
+        report["refuge"] = json!(true);
+        report["stay"] = json!(stay);
+        if stay.available() {
+            self.elapsed_s +=
+                Journey::project_sleep(run, pos, ProjectedNight::Hut(night), &mut self.progress);
+            self.water.wake_in_hut();
+            self.walk_left_s = Journey::CAMP_WALK_S as f64;
+            self.credit_g = Self::available(run);
+            self.start_eaten_g = run.rt.fuel.eaten_g;
+            report["morning"] = self.state(StageForm::read(run));
+        }
+        stay
     }
 
     /// Keep a typed reading before the simulated dinner and night change the runner.
@@ -159,6 +190,7 @@ impl Itinerary {
         report["startMassG"] = json!(self.start_mass_g);
         let arrival = StageForm::read(run);
         report["arrival"] = self.state(arrival);
+        self.elapsed_s += walk_s / SPEED;
         self.walk_left_s = (self.walk_left_s - walk_s).max(0.);
         // Preserve the fraction still due for a whole bar across short legs,
         // without billing a shortage on a previous leg a second time.
@@ -212,16 +244,20 @@ impl Itinerary {
         let before = run.rt.fuel.eaten_g;
         let lost = run.rt.hydration.as_ref().unwrap().lost_l;
         Journey::project_stop(run, pos, setup_s);
-        report["meal"] = json!(self.pack.projected_meal(run, pos));
+        self.elapsed_s += f64::from(setup_s) / SPEED;
+        if let Some((meal, seconds)) = self.pack.projected_meal(run, pos) {
+            self.elapsed_s += f64::from(seconds) / SPEED;
+            report["meal"] = json!(meal);
+        }
         self.credit_g += run.rt.fuel.eaten_g - before;
         if self.walk_left_s > 0. {
             self.progress.stop(run);
             report["sleepWalkS"] = json!(self.walk_left_s.ceil());
         } else {
-            Journey::project_sleep(
+            self.elapsed_s += Journey::project_sleep(
                 run,
                 pos,
-                Some((summary.quality_pct, cold, sheltered)),
+                ProjectedNight::Camp(summary.quality_pct, cold, sheltered),
                 &mut self.progress,
             );
             self.walk_left_s = Journey::CAMP_WALK_S as f64;

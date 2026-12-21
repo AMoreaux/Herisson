@@ -57,6 +57,8 @@ pub struct StageForecast {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub refuge: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stay: Option<crate::aventure::HutEstimate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub camp: Option<crate::aventure::pack::CampPlan>,
 }
 
@@ -76,6 +78,15 @@ pub struct ExpeditionPlan {
     comparisons: Vec<Option<Comparison>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     origin: Option<WalkTotals>,
+}
+
+impl StageForecast {
+    fn valid_lodging(&self) -> bool {
+        (!self.refuge || self.camp.is_none())
+            && self
+                .stay
+                .is_none_or(|stay| self.refuge && stay.night.valid())
+    }
 }
 
 impl ExpeditionPlan {
@@ -104,7 +115,7 @@ impl ExpeditionPlan {
             && self.comparisons.iter().enumerate().all(|(i, entry)| {
                 entry.as_ref().is_none_or(|c| {
                     c.actual.is_some() == (i < self.completed)
-                        && (!c.forecast.refuge || c.forecast.camp.is_none())
+                        && c.forecast.valid_lodging()
                         && (i + 1 < self.ids.len()
                             || (!c.forecast.refuge && c.forecast.camp.is_none()))
                 })
@@ -153,6 +164,7 @@ impl ExpeditionPlan {
                     planned,
                     direct,
                     refuge: false,
+                    stay: None,
                     camp: None,
                 })
                 .collect(),
@@ -168,10 +180,7 @@ impl ExpeditionPlan {
         if stages.is_empty() || self.completed.checked_add(stages.len()) != Some(self.ids.len()) {
             return Err("Prévision incomplète.");
         }
-        if stages
-            .iter()
-            .any(|stage| stage.refuge && stage.camp.is_some())
-        {
+        if stages.iter().any(|stage| !stage.valid_lodging()) {
             return Err("Choisis un seul couchage par nuit.");
         }
         if stages
@@ -259,12 +268,20 @@ mod tests {
                         planned: forecast,
                         direct: false,
                         refuge: true,
+                        stay: Some(
+                            crate::aventure::HutNight {
+                                service: crate::aventure::HutService::HalfBoard,
+                                hours: 5,
+                            }
+                            .estimate(&mut 120, true),
+                        ),
                         camp: None,
                     },
                     StageForecast {
                         planned: forecast,
                         direct: true,
                         refuge: false,
+                        stay: None,
                         camp: None,
                     },
                 ],
@@ -275,6 +292,19 @@ mod tests {
         let mut plan: ExpeditionPlan =
             serde_json::from_slice(&serde_json::to_vec(&book.plan).unwrap()).unwrap();
         assert!(plan.valid());
+        let mut legacy = serde_json::to_value(&plan).unwrap();
+        let row = &mut legacy["comparisons"][0];
+        row["stay"]["night"]["hours"] = 3.into();
+        assert!(!serde_json::from_value::<ExpeditionPlan>(legacy.clone())
+            .unwrap()
+            .valid());
+        legacy["comparisons"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("stay");
+        assert!(serde_json::from_value::<ExpeditionPlan>(legacy)
+            .unwrap()
+            .valid());
         assert!(plan.arrive("a"));
         let arrival = StageForm {
             balance_ml: -300,
@@ -283,6 +313,8 @@ mod tests {
         plan.record_arrival(0, totals(2300, 181, 1450), arrival);
         let first = plan.comparisons[0].clone().unwrap();
         assert!(first.forecast.refuge);
+        let stay = first.forecast.stay.unwrap();
+        assert_eq!((stay.night.hours, stay.cost, stay.remaining), (5, 100, 20));
         assert_eq!(first.forecast.planned, forecast);
         let actual = first.actual.unwrap();
         assert_eq!(
@@ -351,6 +383,7 @@ mod tests {
             planned: forecast,
             direct: true,
             refuge: true,
+            stay: None,
             camp: None,
         };
         assert!(draft
