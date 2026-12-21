@@ -86,11 +86,16 @@ impl Powder {
             for k in 0..count {
                 let (x, z) = (2.4 * k as f32 + index as f32).sin_cos();
                 let offset = Vec3::new(x, 0., z) * 0.028;
-                let toss = Vec3::new(side * (0.50 + 0.29 * x), 0.32 + z * 0.30, -0.56 + x * 0.34);
+                let scatter = (3.8 * k as f32 + 2. * index as f32).sin();
+                let toss = Vec3::new(
+                    side * (0.50 + 0.29 * x),
+                    0.32 + z * 0.30,
+                    -0.56 + scatter * 0.34,
+                );
                 self.falling.push(Clump {
                     origin: frame.transform_point3(at + offset),
                     velocity: frame.transform_vector3(toss),
-                    radius: (0.009 + 0.006 * z) * (0.7 + depth),
+                    radius: (0.012 + 0.006 * scatter) * (0.7 + depth),
                     age: 0.,
                 });
             }
@@ -143,10 +148,16 @@ impl Powder {
             let t = c.age;
             let position =
                 c.origin + c.velocity * t + (breeze * 0.34 - Vec3::Y * 4.905) * t.powi(2);
-            let r = c.radius * (1. - smoothstep(0.31, 0.58, t));
+            // Same translucent snow material as the ridge gusts. As the
+            // clumps break up, soften their edges instead of leaving beads.
+            let fade = 1. - smoothstep(0.26, 0.58, t);
+            if fade < 0.005 {
+                continue;
+            }
+            let r = c.radius * (1. + 0.5 * t);
             parts.push(Part {
-                origin: position.extend(0.).to_array(),
-                x: [r, 0., 0., 0.92],
+                origin: position.extend(14. + 0.99 * fade).to_array(),
+                x: [r, 0., 0., 0.94],
                 y: [0., r * 0.72, 0., 0.97],
                 z: [0., 0., r * 0.86, 1.],
             });
@@ -306,6 +317,7 @@ mod tests {
         let mut parts = Vec::new();
         p.draw(Vec2::X * 8., &mut parts);
         let at = parts[0].origin;
+        assert!(at[3] > 14. && at[3] < 15.);
         assert!(at[0] > origin.x + 0.4 && at[1] < origin.y && at[2] < origin.z);
         p.advance(0.2, &w, 0., None);
         assert!(p.falling.is_empty());

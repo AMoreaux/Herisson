@@ -251,7 +251,7 @@ impl App {
             if let Some(w) = weather.filter(|_| outdoors && !a.pack.camped()) {
                 a.powder.advance(dt, w, drift, a.gestures.motion);
                 if visible {
-                    a.powder.draw(scene.wind, &mut f.batches[1]);
+                    a.powder.draw(scene.wind, &mut f.batches[2]);
                 }
             }
             let air = weather
