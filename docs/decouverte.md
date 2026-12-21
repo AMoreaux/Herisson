@@ -1,5 +1,11 @@
 # Découverte (US-27)
 
+## Première ouverture de la carte
+
+Une lumière suit un sentier sous les étoiles pendant la première ouverture du monde 3D. Le jeu attend la première image du moteur avant de révéler la vue. Échap ou **Retour à l’accueil** permet de quitter cette attente. Si la vue est déjà prête, les changements de mode restent directs. Les détails plus fins arrivent ensuite avec la barre de progression habituelle.
+
+La préparation d’une sortie solo garde le décor pendant la lecture du réseau de sentiers. Sur les cartes en deux dimensions, seul un petit indicateur accompagne le chargement du fond de carte. Le sentier reste fixe si le système demande de réduire les animations.
+
 ## Parenthèses
 
 À l’accueil, **Parenthèses** propose quinze récits de trois à cinq minutes et une traversée de dix minutes. Sous la Voie lactée, un dormeur repose près du feu. La liste sans vignettes est triée par durée. Choisis un titre ou utilise **Me surprendre** pour tirer un récit au hasard parmi les titres affichés. La réduction des animations du système arrête les étincelles, la lueur animée et la respiration du dormeur. Échap revient à cette liste depuis chaque récit, même en pause ou avec un panneau ouvert. Les marches suivent les sentiers OpenStreetMap du jeu, avec une météo composée pour le récit et une horloge accélérée (heure locale). Le son respecte les réglages du jeu.

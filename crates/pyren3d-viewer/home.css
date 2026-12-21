@@ -1,5 +1,5 @@
 /* The existing viewer keeps its size and its dialogs while the home screen is open. */
-body.home-mode > :not(#home, #profil-dialog, #sac-dialog, #auth-dialog, .app-guide) {
+body.home-mode > :not(#world-loading, #home, #profil-dialog, #sac-dialog, #auth-dialog, .app-guide) {
   visibility: hidden !important;
 }
 body.home-mode :is(#profil-dialog, #sac-dialog, #auth-dialog) { z-index: 2100; }
@@ -734,3 +734,37 @@ body:has(#parenthese[open]) > :not(#viewport, #parenthese) { visibility: hidden 
 #home .entry-email [data-back] { background: transparent; color: white; }
 
 #parenthese.ph-begun:not(.ph-ended) { touch-action: none; }
+
+/* A single scene across the first frame and the planner's trail inventory. */
+#world-loading[open], #course .rc-loading {
+  box-sizing: border-box;
+  width: 100%; height: 100%; max-width: none; max-height: none;
+  padding: 18px; margin: 0; border: 0;
+  display: grid; justify-items: center; place-content: center;
+  text-align: center; color: #fff6eb; background: #0a1422;
+  font: 500 15px/1.5 Inter, system-ui, sans-serif;
+}
+#world-loading::backdrop { background: #0a1422; }
+#world-loading::before, #course .rc-loading::before {
+  content: ""; width: min(94vw, 82vh, 550px); aspect-ratio: 480 / 242;
+  background: url("/assets/relief-loading.svg") center/contain no-repeat;
+}
+#world-loading h2, #course .rc-loading h2 {
+  margin: 0; font: 400 clamp(32px, 5.3vmin, 56px)/1.1 Georgia, serif;
+  letter-spacing: -.035em; text-wrap: balance;
+}
+#world-loading p, #course .rc-loading p {
+  margin: 14px 0 4vh; color: #ffcb9c; font-size: 14px;
+}
+#world-loading button, #course .rc-loading button {
+  background: transparent; padding: 8px 16px; border: 1px solid #ffffff38;
+  border-radius: 24px; min-height: 44px; color: #e1e9f2;
+  font: 500 13px Inter, system-ui, sans-serif; cursor: pointer;
+}
+#world-loading button:is(:hover,:focus-visible), #course .rc-loading button:hover {
+  border-color: #ffcb9c; color: #ffcb9c;
+}
+@media (max-height: 425px) {
+  #world-loading::before, #course .rc-loading::before { width: 68vh; }
+  #world-loading p, #course .rc-loading p { margin: 6px 0 12px; }
+}

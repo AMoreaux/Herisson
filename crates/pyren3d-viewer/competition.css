@@ -194,7 +194,11 @@
   gap: 8px;
   pointer-events: none;
 }
-.hm-relief .hm-loading::before { width: 15px; height: 15px; border-width: 2px; }
+.hm-relief .hm-loading::before {
+  width: 50px; height: 26px; border: 0; border-radius: 0;
+  background: url("/assets/relief-loading.svg") center/contain no-repeat;
+  animation: none;
+}
 .an-course .race-chart {
   height: 21%;
   bottom: 16px;
