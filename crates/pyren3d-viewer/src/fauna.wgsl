@@ -43,6 +43,14 @@ fn vs_fauna(@location(0) center: vec4<f32>, @location(1) a: vec4<f32>,
         let q = out.local;
         out.normal = normalize(a.xyz*q.x + c.xyz*q.z + b.xyz*select(0.,q.y*2.,abs(p.z)>0.88));
     }
+    if center.w > 14. && center.w < 15. {
+        // For wind-stretched snow volumes interpolate the view ray in
+        // unit-sphere space. A world-space normal would make the whole
+        // plume transparent when looking straight into the wind.
+        let ray = frame.camera_pos.xyz - pos;
+        out.normal = vec3<f32>(dot(ray,a.xyz)/dot(a.xyz,a.xyz),
+            dot(ray,b.xyz)/dot(b.xyz,b.xyz),dot(ray,c.xyz)/dot(c.xyz,c.xyz));
+    }
     out.world = pos;
     out.dye = vec4<f32>(pow(vec3<f32>(a.w,b.w,c.w),vec3<f32>(2.2)),center.w);
     out.clip = frame.view_proj*vec4<f32>(pos,1.0);
@@ -74,6 +82,16 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
     if in.dye.w >= 13. && in.dye.w <= 14. {
         let density = (in.dye.w - 13.) * pow(max(0.,dot(n,view)),2.);
         return vec4<f32>(in.dye.rgb * (0.9 - 0.5 * night()),density*0.36);
+    }
+    if in.dye.w > 14. && in.dye.w < 15. {
+        // Keep the grains and the ragged edge of each curl attached to
+        // the volume as it moves. Distant banners fade into the same mist.
+        let q = in.local.xy * vec2<f32>(2., 4.) + in.local.z * 2.;
+        let edge = pow(max(0.,dot(normalize(in.local),n)), 2.);
+        let dust = 0.30 + 0.68 * ridge_noise(q) + 0.26 * speckle;
+        let tint = in.dye.rgb * (0.98 - 0.78 * night());
+        let alpha = (in.dye.w - 14.) * edge * dust * (1. - fog_amount(in.world));
+        return vec4<f32>(through_valley(tint,in.world),alpha * 0.78);
     }
     if in.dye.w == 12. {
         let p = in.local;

@@ -816,7 +816,7 @@ export function adventureDesk() {
         load(page, remote, true);
         return notice(message);
       }
-      if (av === "sleep" || av === "nap" || av === "camp-sleep" || av === "camp-nap") {
+      if (av === "half-board" || av === "sleep" || av === "nap" || av === "camp-sleep" || av === "camp-nap") {
         command(av, av.startsWith("camp-") ? { id } : {});
         return dialog.close();
       }
@@ -851,6 +851,7 @@ export function adventureDesk() {
         load(page, remote, true);
         return notice(meal.name + " · −" + drops(meal.price));
       }
+      if (av === "solidarity") return change(av, {}, "Repas solidaire servi");
       if (av === "cup") return change("cup", {}, "Eau du refuge · " + num(state.pack.sipMl) + " ml");
       if (av === "kits") return gear.kit ? toList() : showKit(state.pack.plans[0]?.name || "");
       if (av === "kit-close") return toList();

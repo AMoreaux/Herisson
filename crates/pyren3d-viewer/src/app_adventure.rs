@@ -132,6 +132,7 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) ridge: Option<crate::adventure_camera::Ridge>,
     pub(in crate::app) panorama: crate::adventure_camera::Panorama,
     pub(in crate::app) footprints: crate::footprints::Footprints,
+    pub(in crate::app) spindrift: crate::adventure_spindrift::Spindrift,
     pub(in crate::app) breath: crate::adventure_breath::Breath,
     pub(in crate::app) gestures: crate::adventure_gestures::Gestures,
     pub(in crate::app) encounter: crate::adventure_encounter::Encounter,
@@ -352,6 +353,7 @@ impl App {
             ridge: None,
             panorama: Default::default(),
             footprints: Default::default(),
+            spindrift: Default::default(),
             breath: Default::default(),
             gestures: Default::default(),
             encounter: Default::default(),
@@ -1134,7 +1136,7 @@ impl App {
         let fee = if a.party.free_rescue() {
             0
         } else {
-            a.journey.rescue_cost()
+            a.journey.rescue_cost(&a.physio.run)
         };
         let mut pack = a.pack.clone();
         match outcome {

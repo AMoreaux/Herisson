@@ -32,23 +32,20 @@ use rest::{Report, Rest};
 use skills::{Experience, Totals};
 pub(super) use skills::{Exposure, ProjectedProgress};
 
-// Exact integral units for each rate, including the sweat cap per simulated second.
+// Exact integral units for each rate.
 // Convert cumulative readings first: rounding a tiny step independently
 // at each tick would change the total when the same path is subdivided.
 const DROP: u64 = 6_000_000;
-const PER_M: u64 = 4 * DROP / 1000;
-const PER_UP_M: u64 = 6 * DROP / 100;
-const PER_L: u64 = 40 * DROP;
+const PER_M: u64 = 3 * DROP / 1000;
+const PER_UP_M: u64 = 5 * DROP / 100;
 
 fn delta(before: f64, after: f64, units: u64) -> u64 {
     let quantize = |x: f64| (x * units as f64).round() as u64;
     quantize(after).saturating_sub(quantize(before))
 }
 
-fn effort_units((d, up, lost): (f64, f64, f64), (distance, ascent, sweat): (f64, f64, f64)) -> u64 {
-    delta(d, distance, PER_M)
-        + delta(up, ascent, PER_UP_M)
-        + delta(lost, sweat, PER_L).min(PER_L / 600)
+fn effort_units((d, up): (f64, f64), (distance, ascent): (f64, f64)) -> u64 {
+    delta(d, distance, PER_M) + delta(up, ascent, PER_UP_M)
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -83,6 +80,8 @@ pub struct Journey {
     collective_visits: Vec<party::GroupVisit>,
     #[serde(skip)]
     approval: Option<(String, u32, String)>,
+    #[serde(default)]
+    solidarity_day: Option<i64>,
     fraction: u64,
     outing: Outing,
     active_s: u64,
@@ -260,8 +259,7 @@ impl Journey {
         }
         let before = Totals::read(run);
         let (d, up, down) = (before.meters, before.up, before.down);
-        let sweat = |r: &Sortie| r.rt.hydration.as_ref().map_or(0., |h| h.lost_l);
-        let lost = sweat(run);
+
         run.rt.thermal_loads.sheltered = sheltered || self.events.blanket_until > run.clock_s;
         let output = run.step(Motion::Manual(input));
         if sheltered && output.frame.is_some() && !run.rt.last_load.moving {
@@ -297,10 +295,7 @@ impl Journey {
         self.distance_m += meters;
         self.ascent_m += rise;
         self.descent_m += fall;
-        self.credit(effort_units(
-            (d, up, lost),
-            (s.distance_m, s.ascent_m, sweat(run)),
-        ));
+        self.credit(effort_units((d, up), (s.distance_m, s.ascent_m)));
         let readout = f.readout;
         self.experience.walk(
             run,
@@ -364,7 +359,7 @@ impl Journey {
             "animals":self.animals.values().collect::<Vec<_>>(),
             "badgeGroups":discoveries::BADGES,
             "achievements":self.achievements,"cap":self.cap,"pin":self.pin,"ascentPaid":self.ascent_paid,
-            "rest":self.rest_info(), "rescueCost":self.rescue_cost(),
+            "solidarity":self.can_request_meal(run), "rest":self.rest_info(), "rescueCost":self.rescue_cost(run),
             "destination":destination,
             "rescues":self.rescues,"deaths":self.deaths,"completed":self.completed,"longestM":self.longest_m,
             "incident":self.incident(),"effect":self.effect(run),

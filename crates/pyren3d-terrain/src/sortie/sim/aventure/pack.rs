@@ -560,6 +560,21 @@ impl Pack {
         changes(self, next, false) + changes(next, self, true)
     }
 
+    pub(super) fn serve_meal(run: &mut Sortie, carbs: u32) {
+        run.rt.fuel.eat_grams(
+            &run.rt.engine.params.alimentation,
+            f64::from(carbs),
+            CarbKind::GlucoseFructose,
+        );
+    }
+
+    pub(super) fn serve_menu(run: &mut Sortie, id: &str) {
+        Self::serve_meal(
+            run,
+            product(id).and_then(|p| p.carbs).expect("catalogue meal"),
+        );
+    }
+
     /// `refuge` must come from the viewer's live proximity check, never the
     /// command or the remotely consulted shop. The caller persists the new
     /// balance, pack and simulation checkpoint as one local transaction.
@@ -613,11 +628,7 @@ impl Pack {
                     if !p.served(hot_meal) {
                         return Err("Le service des repas chauds est fermé.");
                     }
-                    run.rt.fuel.eat_grams(
-                        &run.rt.engine.params.alimentation,
-                        f64::from(p.carbs.ok_or(INVALID)?),
-                        CarbKind::GlucoseFructose,
-                    );
+                    Self::serve_meal(run, p.carbs.ok_or(INVALID)?);
                     *drops = balance;
                     return Ok(());
                 }

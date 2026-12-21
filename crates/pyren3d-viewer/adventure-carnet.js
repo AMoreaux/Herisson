@@ -529,6 +529,7 @@ export function renderBook(view, s, gear = {}, command) {
       const next = j.skills.filter(skill => skill.next > skill.value)
         .sort((a, b) => b.value / b.next - a.value / a.next)[0];
       return row("Gains de la sortie", drops(j.earned)) +
+        note("3 gouttes par km et 5 par 100 m de montée. Revenir un autre jour rapporte 20 % de la prime de base, une fois par lieu et par jour.") +
         (next ? `<div class="av-skill">${row(next.name + " · Rang " + (next.rank + 1), num(next.value, 1) + " / " + num(next.next) + " " + next.unit)}
           <progress aria-label="Prochain rang" max="${next.next}" value="${next.value}"></progress></div>` : "") +
         (pending.length ? "<h3>Au prochain réveil</h3>" +
@@ -567,7 +568,7 @@ export function renderBook(view, s, gear = {}, command) {
           '<h3 class="av-emergency">Détresse · ' + esc(cause) +
           '<strong class="av-distress" role="timer">' + clock(Math.ceil(remaining)) + '</strong></h3>' +
           row("Retour", j.destination.name) +
-          row("Coût du secours", drops(j.rescueCost)) +
+          row("Évacuation en hélicoptère", drops(j.rescueCost)) +
           note("Les secours du jeu te ramènent au refuge. Tu gardes ton eau et tu récupères pendant deux minutes.") +
           (kit ? '<label class="av-first-aid"><input type="checkbox" data-first-aid> Utiliser une trousse pour récupérer en 10 s</label>' : "") +
           actions(main("call", "Appeler les secours"), button("sos-pause", "Pause")) +
@@ -578,7 +579,7 @@ export function renderBook(view, s, gear = {}, command) {
         "<h3>Appeler les secours du jeu ?</h3>" +
         row("Retour", j.destination.name) +
         row("Gains de cette sortie", drops(j.earned)) +
-        row("Coût du secours", drops(j.rescueCost)) +
+        row("Retour volontaire", drops(j.rescueCost)) +
         note(
           "La sortie se termine. Tu conserves tes affaires et tes découvertes. Deux minutes de récupération seront nécessaires avant de repartir.",
         ) +
@@ -615,6 +616,7 @@ export function renderBook(view, s, gear = {}, command) {
         ${metric(head("Gains", drops(j.earned)), head("Eau", num(s.pack.waterMl) + " ml"), head("Charge", num(s.pack.massG) + " g"))}
         <div class="av-mission">${journalMission(s.status)}</div>
         ${summitGoal(s)}
+        ${s.here && !s.here.guarded ? button("dorm", "Dormir gratuitement dans l’abri") : ""}
         <div class="av-chapters">
           ${group("Personnage", ["pack", "athlete"])}
           ${group("Aventure", [...(s.status.mapped === false && !s.dailyRoute ? [] : ["outings"]), "report", ...(s.status.room ? ["board"] : [])])}

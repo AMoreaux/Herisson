@@ -345,6 +345,9 @@ impl<'a> Trek<'a> {
     }
     fn sleep(&mut self, shelter: &str) {
         self.action(json!({"op":"camp-sleep","id":shelter}));
+        self.finish_sleep();
+    }
+    fn finish_sleep(&mut self) {
         for part in 0..8 {
             self.send(vec![Input::Rest { rest: 15. }], None);
             if part == 3 {

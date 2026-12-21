@@ -117,6 +117,14 @@ function checkDisplay(d, batch) {
   if (d.incident !== null) checkIncident(d.incident);
 }
 
+// Breakfast belongs to the private checkpoint. Only the timer is public.
+function matchesRest(saved, timer) {
+  if (!object(saved) || !Object.hasOwn(saved, "breakfast")) return isDeepStrictEqual(saved, timer);
+  const { breakfast, ...rest } = saved;
+  return typeof breakfast === "boolean" && (!breakfast || rest.kind === "sleep") &&
+    isDeepStrictEqual(rest, timer);
+}
+
 export function checkReply(batch, reply) {
   check(reply?.protocol === protocol);
   if (Object.hasOwn(reply, "error")) {
@@ -145,7 +153,7 @@ export function checkReply(batch, reply) {
     (state.book.shelter === display.at ||
       (state.book.indoors === false && display.at === null && typeof state.book.shelter === "string")) &&
       object(state.journey?.events) &&
-      isDeepStrictEqual(state.journey.rest, display.rest) &&
+      matchesRest(state.journey.rest, display.rest) &&
       isDeepStrictEqual(state.journey.achievements, display.achievements) &&
       state.journey?.drops === display.drops &&
       state.roster === batch.roster &&

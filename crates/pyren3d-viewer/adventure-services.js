@@ -89,6 +89,7 @@ function kitchen(s, ui, wait) {
     <div class="av-hut-main">
       <div class="av-hut-heading"><h3 id="av-menu-title">Au menu</h3>${hours ? `<small>${esc(hours)}</small>` : ""}</div>
       <div role="radiogroup" aria-labelledby="av-menu-title">${rows || note("Aucun repas disponible.")}</div>
+      ${!wait && s.journey?.solidarity ? button("solidarity", "Repas solidaire gratuit · 25 g de glucides · une fois par jour") : ""}
       ${wait || (affordable.length ? `<div class="av-order">${orderButton(selected)}</div>` : "")}
     </div>
   </div>`;
@@ -96,28 +97,32 @@ function kitchen(s, ui, wait) {
 
 function rest(s, view, wait) {
   const nap = view === "bench";
+  const paid = !nap && s.here.guarded;
+  const balance = s.journey?.drops ?? 0;
   const effects = nap
     ? "Au réveil, ta fatigue mentale est réduite de moitié. Ta sortie continue."
     : "Tu récupères et ta tenue sèche. Tes progrès s’appliquent au réveil.";
   const outing = nap ? "" : `<p class="av-hut-trip">Cette sortie · ${metres(s.distance)} · D+ ${num(s.ascent)} m</p>`;
   return `<div class="av-service">
     <div class="av-hut-side">${scene(view)}${readings(view)}
-      ${button("kitchen", "Aller en cuisine")}
+      ${s.here.guarded ? button("kitchen", "Aller en cuisine") : ""}
     </div>
     <div class="av-hut-main">
-      <div class="av-hut-heading"><h3>${nap ? "Sieste" : "Nuit au refuge"}</h3><small>Gratuit</small></div>
+      <div class="av-hut-heading"><h3>${nap ? "Sieste" : "Nuit au refuge"}</h3><small>${paid ? drops(50) : "Gratuit"}</small></div>
       ${outing}
       <p>${effects}</p>
       ${nap ? "" : note("Une nuit simule 4 h de digestion et compense le manque d’eau. Remplis tes gourdes avant de partir.")}
-      ${wait || (nap ? main("nap", "Faire une sieste · 30 s") : main("sleep", "Terminer la sortie et dormir · 2 min"))}
-      ${nap ? button("dorm", "Voir le dortoir") : button("bench", "Voir la sieste · 30 s")}
+      ${wait || (nap ? main("nap", "Faire une sieste · 30 s") : paid && balance < 50 ? note("Manque " + drops(50 - balance)) : main("sleep", "Terminer la sortie et dormir · 2 min"))}
+      ${paid && !wait ? note("Demi-pension · " + drops(100) + " · dîner, nuit et petit-déjeuner au réveil") +
+        (!s.here.meal ? note("Service chaud fermé") : balance < 100 ? note("Manque " + drops(100 - balance)) : button("half-board", "Terminer la sortie en demi-pension · 2 min")) : ""}
+      ${!s.here.guarded ? "" : nap ? button("dorm", "Voir le dortoir") : button("bench", "Voir la sieste · 30 s")}
     </div>
   </div>`;
 }
 
 export function refuge(view, s, ui) {
   const h = s.here;
-  if (!h?.guarded) return note("Rejoins un refuge gardé pour accéder aux services.");
+  if (!h?.guarded && !(h && view === "dorm")) return note("Rejoins un refuge gardé pour accéder aux services.");
   if (view === "kitchen") return kitchen(s, ui, blocked(s));
   if (view === "bench" || view === "dorm") return rest(s, view, blocked(s));
   return `<h3>${esc(h.name)}</h3>${note(h.hours || "Présence non confirmée.")}
