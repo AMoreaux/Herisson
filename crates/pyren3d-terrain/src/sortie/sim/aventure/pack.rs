@@ -595,6 +595,11 @@ impl Pack {
                 }
                 return Err("Remporte le succès indiqué sur la fiche pour retirer cet objet.");
             }
+            if journey.sponsored() {
+                // Pay this order from the sponsor's budget through the normal checkout.
+                let mut budget = item.price();
+                return self.apply(run, &mut budget, refuge, hot_meal, cmd);
+            }
         }
         self.apply(run, &mut journey.drops, refuge, hot_meal, cmd)
     }

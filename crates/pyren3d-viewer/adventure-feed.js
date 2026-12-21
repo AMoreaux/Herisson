@@ -5,6 +5,7 @@ const kinds = {
   visit: ["Étape", "M5 22V3h14l-3 5 3 5H5"],
   animal: ["Faune", "M4 17q8-14 16 0c2 8-5 3-8 3s-10 5-8-3ZM4 8v2M9 4v2M15 4v2M20 8v2"],
   unlock: ["Débloqué", "M6 10V7a6 6 0 0 1 12 0M4 10h16v11H4zM12 14v3"],
+  rank: ["Rang acquis", "M3 19 10 5l4 8 2-4 5 10H3Z"],
   skill: ["Rang actif", "M4 17l8-8 8 8M4 10l8-8 8 8"],
   badge: ["Succès", "M6 3h12v5a6 6 0 0 1-12 0ZM6 5H2q0 7 6 7m10-7h4q0 7-6 7M12 14v6m-4 1h8"],
   party: ["Cordée", "M2 19 9 6l4 7 3-5 6 11ZM5 13h8"],
@@ -50,15 +51,63 @@ function line(row) {
   return el;
 }
 
+export function highlight({ kind, name, count, target }) {
+  if (kind === "rank") return ["Rang acquis", name, "Actif après un sommeil complet"];
+  if (kind === "skill") return ["Nouveau rang actif", name, "Tes aptitudes ont progressé"];
+  if (kind !== "badge") return null;
+  if (target && count === target)
+    return ["Niveau Guide atteint · " + name, "Sponsorisé par le Hérisson", "∞ Gouttes illimitées"];
+  const progress = count < target ? count + " / " + target + " succès vers le niveau Guide" : "";
+  return ["Succès débloqué", name, progress];
+}
+
+function celebrations(controls) {
+  const box = document.createElement("div");
+  box.id = "av-celebration";
+  box.setAttribute("role", "status");
+  box.setAttribute("aria-atomic", "true");
+  controls.append(box);
+  const queue = [];
+  let timer;
+  function next() {
+    timer = null;
+    box.replaceChildren();
+    if (!queue.length) return;
+    const { kind, labels } = queue.shift();
+    const card = document.createElement("div");
+    card.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${kinds[kind][1]}"/></svg>
+      <small></small><strong></strong><span></span>`;
+    labels.forEach((text, index) => card.children[index + 1].textContent = text);
+    box.append(card);
+    timer = setTimeout(next, 4200);
+  }
+  return {
+    box,
+    push(kind, labels) {
+      queue.push({ kind, labels });
+      if (!timer) next();
+    },
+    clear() {
+      clearTimeout(timer);
+      timer = null;
+      queue.length = 0;
+      box.replaceChildren();
+    },
+  };
+}
+
 export function mountFeed(controls) {
   const box = document.createElement("div");
   box.id = "av-feed";
   box.setAttribute("role", "log");
   box.setAttribute("aria-label", "Événements de l’aventure");
   controls.append(box);
+  const awards = celebrations(controls);
   const rows = [];
   let timer;
   function paint(event) {
+    const labels = event && highlight(event);
+    if (labels) return awards.push(event.kind, labels);
     clearTimeout(timer);
     const now = performance.now();
     advanceFeed(rows, now, event);
@@ -81,12 +130,15 @@ export function mountFeed(controls) {
   });
   return {
     announce: paint,
-    move(host) {
+    move(host, overlay) {
+      const front = overlay || host || controls;
+      if (awards.box.parentNode !== front) front.append(awards.box);
       const parent = host || controls;
       if (box.parentNode !== parent) parent.append(box);
     },
     clear() {
       clearTimeout(timer);
+      awards.clear();
       rows.length = 0;
       box.replaceChildren();
     },

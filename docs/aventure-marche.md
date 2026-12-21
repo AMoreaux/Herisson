@@ -544,6 +544,10 @@ Dans **Équipement**, le personnage montre les objets portés. Sélectionner un 
 
 Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la flèche de retour ramène à la liste au même endroit. En chemin, **Mon sac** regroupe uniquement les affaires emportées selon leur emplacement. Le coffre et les kits restent au refuge.
 
+Le **Carnet** affiche ta progression vers le niveau **Guide**. Ouvre cette jauge pour consulter les exploits accomplis et ceux qui te restent. Chaque nouveau succès et chaque rang acquis apparaissent à l’écran, même si tu en obtiens plusieurs à la fois. Un second message confirme l’activation du rang après un sommeil complet.
+
+À **30 succès distincts** parmi les 42 du carnet, le Hérisson te sponsorise. Tes anciens succès comptent. Le symbole **∞** remplace ton solde en jeu. Le sponsor paie les consommables, les repas, les nuits et les secours. Tu gardes ce statut après un décès. Les horaires, la capacité du sac et les succès nécessaires au retrait du matériel restent les mêmes.
+
 La **Boutique** limite la liste aux achats disponibles avec tes gouttes. La fiche montre les changements de charge, de capacité et de caractéristiques, sans demander un itinéraire.
 
 Un article livré dans le coffre reste sans effet. Pour remplacer un modèle porté, cocher l’option de remplacement. L’ancien reste acquis dans le coffre. Le retrait gratuit et le changement de tenue sont validés ensemble. Les effets s’appliquent après le geste. Une frontale nouvellement équipée reste éteinte.

@@ -64,7 +64,7 @@ function fountain(pack, lock) {
 }
 
 export function orderButton(item) {
-  return item ? main("serve", "Manger sur place · " + drops(item.price), item.id)
+  return item ? main("serve", "Manger sur place · " + (item.sponsored ? "Offert" : drops(item.price)), item.id)
     : button("serve", "Choisis un plat", "", "disabled");
 }
 
@@ -80,7 +80,7 @@ function kitchen(s, ui, wait) {
     return `<label class="av-dish">
       ${art(i)}
       <span><b>${esc(i.name)}</b><small>${i.id === "menu-montagnard" ? "Deux portions · " : ""}${num(i.carbsG)} g de glucides</small>${hint}</span>
-      <span class="av-prize" aria-label="${drops(i.price)}">${drop}${num(i.price)}</span>
+      ${i.sponsored ? "<strong>Offert</strong>" : `<span class="av-prize" aria-label="${drops(i.price)}">${drop}${num(i.price)}</span>`}
       <input type="radio" name="meal" value="${esc(i.id)}" ${selected === i ? "checked" : ""} ${missing > 0 || wait ? "disabled" : ""}>
     </label>`;
   }).join("");
@@ -112,7 +112,7 @@ function sleepPicker() {
 
 function rest(s, view, wait) {
   const nap = view === "bench";
-  const paid = !nap && s.here.guarded;
+  const paid = !nap && s.here.guarded && !s.journey?.guide;
   const balance = s.journey?.drops ?? 0;
   const effects = nap
     ? "Au réveil, ta fatigue mentale est réduite de moitié. Ta sortie continue."
@@ -128,8 +128,8 @@ function rest(s, view, wait) {
       <p>${effects}</p>
       ${nap || wait ? "" : sleepPicker()}
       ${wait || (nap ? main("nap", "Faire une sieste · 30 s") : paid && balance < 50 ? note("Manque " + drops(50 - balance)) : main("sleep", "Terminer la sortie et dormir"))}
-      ${paid && !wait ? note("Demi-pension · " + drops(100) + " · dîner, nuit et petit-déjeuner au réveil") +
-        (!s.here.meal ? note("Service chaud fermé") : balance < 100 ? note("Manque " + drops(100 - balance)) : button("half-board", "Terminer la sortie en demi-pension")) : ""}
+      ${!nap && s.here.guarded && !wait ? note("Demi-pension · " + (paid ? drops(100) : "Offerte") + " · dîner, nuit et petit-déjeuner au réveil") +
+        (!s.here.meal ? note("Service chaud fermé") : paid && balance < 100 ? note("Manque " + drops(100 - balance)) : button("half-board", "Terminer la sortie en demi-pension")) : ""}
       ${nap ? button("dorm", "Voir le dortoir") : ""}
     </div>
   </div>`;

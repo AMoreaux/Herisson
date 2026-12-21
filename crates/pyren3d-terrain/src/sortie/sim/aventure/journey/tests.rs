@@ -748,3 +748,36 @@ fn expedition_tracks_only_the_selected_destination_across_saves_and_rescue() {
     assert!(j.rescue(&mut run, START, false));
     assert_eq!(j.objective(), "");
 }
+
+#[test]
+fn guide_sponsorship_survives_reload_and_respects_service_hours() {
+    use crate::aventure::pack::Pack;
+    let mut run = new();
+    let mut j = Journey::default();
+    let mut badges = discoveries::BADGES
+        .iter()
+        .flat_map(|(_, titles)| titles.iter().copied());
+    for name in badges.by_ref().take(Journey::GUIDE_TARGET - 1) {
+        j.achievements.insert(name.into());
+    }
+    j.achievements.insert("Ancien titre".into());
+    let mut pack = Pack::default();
+    let meal = json!({"op":"buy","id":"menu-montagnard"});
+    assert!(!j.sponsored());
+    assert!(pack
+        .perform(&mut run, &mut j, None, Some(FIRST_HUT), true, &meal)
+        .is_err());
+    j.achievements.insert(badges.next().unwrap().into());
+    let mut j = reload(&j, &run).0;
+    assert!(j.sponsored());
+    assert!(pack
+        .perform(&mut run, &mut j, None, Some(FIRST_HUT), false, &meal)
+        .is_err());
+    pack.perform(&mut run, &mut j, None, Some(FIRST_HUT), true, &meal)
+        .unwrap();
+    j.hut_service(&mut run, "half-board", Some(true), true, &Value::Null)
+        .unwrap();
+    assert_eq!(j.drops, 0);
+    j.drops = 300;
+    assert_eq!(j.rescue_cost(&run), 0);
+}

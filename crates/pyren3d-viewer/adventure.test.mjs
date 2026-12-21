@@ -1346,3 +1346,22 @@ test("le sommet se choisit depuis le carnet et le passeport reste une collection
   assert.match(passport, /1 visite ·/);
   assert.doesNotMatch(passport, /boutique|data-av="(shop|summit|ambition)"|<details/i);
 });
+
+test("Guide can use the shop and staffed services with an empty wallet", t => {
+  const previous = globalThis.window;
+  t.after(() => { if (previous === undefined) delete globalThis.window; else globalThis.window = previous; });
+  const shop = [
+    { id: "maurten-drink-mix-160", name: "Maurten", kind: "food", price: 15, available: true, massG: 42 },
+    { id: "petit-dejeuner", name: "Petit-déjeuner", kind: "meal", price: 20, available: true, carbsG: 45 },
+    { id: "locked", name: "Locked", kind: "gear", price: 0, unlocked: false },
+  ];
+  globalThis.window = { pyren3dCourse: () => JSON.stringify({
+    here: { guarded: true, meal: true, name: "Hospice de France" },
+    journey: { guide: true, drops: 0 }, pack: { shop, items: [] },
+  }) };
+  const state = adventureCommand("info");
+  assert.match(storeRows(state, "food"), /Offert/);
+  assert.match(renderBook("kitchen", state), /Manger sur place · Offert/);
+  assert.match(renderBook("dorm", state), /Demi-pension · Offerte/);
+  assert.deepEqual(state.pack.shop[2], shop[2]);
+});

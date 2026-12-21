@@ -438,6 +438,20 @@ function report(s) {
     actions(button("outings", names.outings), button("athlete", "Ma progression"))
   );
 }
+function guideCard(j, link = false) {
+  if (!j.guideTarget) return "";
+  const tag = link ? "button" : "section";
+  const count = j.guideCount;
+  const left = j.guideTarget - count;
+  return `<${tag} class="av-guide" ${link ? 'type="button" data-av="feats"' : ""}>
+    <strong>${j.guide ? "Guide · Sponsorisé par le Hérisson" : "Devenir Guide"}${link ? " ›" : ""}</strong>
+    <b>${j.guide ? "∞" : count + " / " + j.guideTarget}</b>
+    ${j.guide ? "" : `<progress aria-label="Progression vers le niveau Guide" value="${count}" max="${j.guideTarget}"></progress>`}
+    <small>${j.guide ? "Gouttes illimitées · Achats, nuitées et secours offerts" :
+      `Encore ${left} succès pour obtenir les gouttes illimitées du Hérisson`}</small>
+  </${tag}>`;
+}
+
 export function renderBook(view, s, gear = {}, command) {
   const j = s.journey;
   switch (view) {
@@ -549,7 +563,7 @@ export function renderBook(view, s, gear = {}, command) {
           ${pending.map(title => row(title, "○")).join("")}</details>`;
       }).join("");
       const total = earned.size + remaining;
-      return `<h3>${earned.size} / ${total} exploits</h3>
+      return `${guideCard(j)}<h3>${earned.size} / ${total} exploits</h3>
         <progress aria-label="Exploits accomplis" max="${total}" value="${earned.size}"></progress>
         ${earned.size ? `<details><summary>Accomplis · ${earned.size}</summary>
           ${[...earned].map(title => row(title, "✓")).join("")}</details>` : ""}
@@ -611,6 +625,7 @@ export function renderBook(view, s, gear = {}, command) {
           <span data-trip>${metres(s.distance ?? j.distanceM)} · D+ ${num(s.ascent ?? j.ascentM)} m</span></div>
           ${button("rescue", "Secours")}
         </div>
+        ${guideCard(j, true)}
         ${metric(head("Gains", drops(j.earned)), head("Eau", num(s.pack.waterMl) + " ml"), head("Charge", num(s.pack.massG) + " g"))}
         <div class="av-mission">${journalMission(s.status)}</div>
         ${summitGoal(s)}

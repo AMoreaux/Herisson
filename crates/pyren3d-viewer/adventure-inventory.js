@@ -594,7 +594,7 @@ function inventoryRows(s, section) {
   const { items = [], shop = [] } = s.pack;
   if (section === "pack") return items.filter(i => i.qty);
   const balance = s.journey?.drops ?? Infinity;
-  const forSale = i => i.price > 0 && i.available && !i.owned && !i.seller && i.unlocked !== false && i.price <= balance;
+  const forSale = i => (i.price > 0 || i.sponsored) && i.available && !i.owned && !i.seller && i.unlocked !== false && i.price <= balance;
   if (section === "shop") return shop.filter(forSale);
 
   const stored = items.filter(i => i.reserve);
@@ -640,7 +640,7 @@ function tile(group, selected, section, sort) {
     : i.kind === "lamp" && !shop ? num(i.chargePct) + " %" : num(i.massG) + " g";
   const locked = i.reason;
   const slot = section === "reserve" ? "reserve" : i.slot;
-  const price = locked ? (i.unlocked === false ? "Verrouillé" : "Indisponible") : i.offer ? "À retirer"
+  const price = locked ? (i.unlocked === false ? "Verrouillé" : "Indisponible") : i.offer ? "À retirer" : i.sponsored ? "Offert"
     : `<span class="av-price" aria-label="${drops(i.price)}">${drop}${num(i.price)}</span>`;
   return `<button class="av-item" ${locked ? 'data-locked="true" disabled' : ""} data-av="pick" data-id="${esc(i.id)}" aria-pressed="${selected === i.id}">
     ${art(i)}<strong>${esc(i.name)}</strong>
@@ -743,7 +743,7 @@ function describe(i, s, ui, group) {
       ${shop && !i.owned && !i.seller && (s.store || s.here?.guarded) ? '<div class="av-compare"></div>' : ""}
     </div>
     ${pay ? `<div class="av-checkout"><span data-destination></span>
-      <button class="av-primary" data-av="pay" data-id="${esc(i.id)}" disabled>${i.offer ? "Retirer gratuitement" : "Acheter · " + drops(i.price)}</button></div>` : ""}
+      <button class="av-primary" data-av="pay" data-id="${esc(i.id)}" disabled>${i.offer ? "Retirer gratuitement" : i.sponsored ? "Prendre gratuitement" : "Acheter · " + drops(i.price)}</button></div>` : ""}
   </section>`;
 }
 

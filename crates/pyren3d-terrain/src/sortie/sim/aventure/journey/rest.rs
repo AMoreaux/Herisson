@@ -324,6 +324,7 @@ impl Journey {
 
     pub(super) fn can_request_meal(&self, run: &Sortie) -> bool {
         self.drops == 0
+            && !self.sponsored()
             && self
                 .solidarity_day
                 .is_none_or(|day| day < super::discoveries::game_day(run.scene_unix_s()))
@@ -359,7 +360,7 @@ impl Journey {
         };
         let balance = self
             .drops
-            .checked_sub(cost)
+            .checked_sub(if self.sponsored() { 0 } else { cost })
             .ok_or("Gouttes insuffisantes.")?;
         let mut rest = Rest::new(if op == "nap" { Kind::Nap } else { Kind::Sleep });
         if rest.kind == Kind::Sleep && !hours.is_null() {
@@ -512,6 +513,9 @@ impl Journey {
     }
 
     pub fn rescue_cost(&self, run: &Sortie) -> u64 {
+        if self.sponsored() {
+            return 0;
+        }
         self.drops.min(if self.distress_cause(run).is_some() {
             250
         } else {
