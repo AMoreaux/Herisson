@@ -10,6 +10,10 @@ use std::collections::BTreeSet;
 pub enum PackView<'a> {
     Summary,
     Inventory,
+    Chest {
+        journey: &'a Journey,
+        confirmed: Option<&'a BTreeSet<String>>,
+    },
     Kitchen,
     /// Full inventory with local offers, as returned by `Pack::view`.
     Local,
@@ -164,13 +168,18 @@ impl Pack {
         view: PackView<'_>,
     ) -> Value {
         let hut = shelter(refuge);
-        let previews = matches!(view, PackView::Inventory | PackView::Local);
+        let previews = matches!(
+            view,
+            PackView::Inventory | PackView::Chest { .. } | PackView::Local
+        );
         let (journey, confirmed) = match view {
-            PackView::Catalogue { journey, confirmed } => (Some(journey), confirmed),
+            PackView::Catalogue { journey, confirmed } | PackView::Chest { journey, confirmed } => {
+                (Some(journey), confirmed)
+            }
             _ => (None, None),
         };
         let offers = match view {
-            PackView::Catalogue { .. } => products(),
+            PackView::Catalogue { .. } | PackView::Chest { .. } => products(),
             PackView::Local | PackView::Kitchen if hut.is_some() => products(),
             _ => &[],
         };

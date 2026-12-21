@@ -28,13 +28,34 @@ enum Incident {
 impl Incident {
     fn detail(self) -> (&'static str, &'static str) {
         match self {
-            Self::Fall => ("Chute", "Une descente exposée, l’allure et la fatigue augmentent le risque de chute."),
-            Self::Blister => ("Ampoule", "La distance et les frottements s’accumulent, surtout pieds nus ou sous la pluie."),
-            Self::Cramp => ("Crampe", "L’effort en pente et le dénivelé sollicitent les jambes."),
-            Self::Cold => ("Froid", "Le personnage a froid depuis plusieurs minutes. Vérifie ses couches et leur humidité."),
-            Self::Heat => ("Coup de chaleur simulé", "La chaleur s’accumule. Vérifie les couches et les réserves du personnage."),
-            Self::Gut => ("Troubles digestifs", "La digestion ne suit plus l’effort. Surveille les réserves et l’assimilation."),
-            Self::Altitude => ("Mal des montagnes simulé", "Le personnage a pris de l’altitude trop vite par rapport à son acclimatation récente."),
+            Self::Fall => (
+                "Chute",
+                "Une descente exposée, l’allure et la fatigue augmentent le risque de chute.",
+            ),
+            Self::Blister => (
+                "Ampoule",
+                "La distance et les frottements s’accumulent, surtout pieds nus ou sous la pluie.",
+            ),
+            Self::Cramp => (
+                "Crampe",
+                "L’effort en pente et le dénivelé sollicitent les jambes.",
+            ),
+            Self::Cold => (
+                "Froid",
+                "Tu as froid depuis plusieurs minutes. Vérifie si tes vêtements sont mouillés.",
+            ),
+            Self::Heat => (
+                "Coup de chaleur",
+                "Tu as trop chaud. Vérifie ta tenue et tes réserves d’eau.",
+            ),
+            Self::Gut => (
+                "Troubles digestifs",
+                "La digestion ne suit plus l’effort. Surveille les réserves et l’assimilation.",
+            ),
+            Self::Altitude => (
+                "Mal des montagnes",
+                "Tu as pris de l’altitude trop vite pour t’acclimater.",
+            ),
         }
     }
 

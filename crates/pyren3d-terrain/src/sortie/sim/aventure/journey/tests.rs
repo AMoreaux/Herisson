@@ -581,6 +581,29 @@ fn full_hut_dinner_and_sleep_restore_reserves_without_filling_bottles() {
 }
 
 #[test]
+fn hut_sleep_duration_controls_wake_and_survives_reload() {
+    let mut j = Journey::default();
+    let mut run = new();
+    for h in [3., 4.5, 9.] {
+        assert!(j
+            .hut_service(&mut run, "sleep", Some(false), false, &json!(h))
+            .is_err());
+    }
+    assert!(j
+        .hut_service(&mut run, "sleep", None, false, &json!(4))
+        .is_err());
+    j.hut_service(&mut run, "sleep", Some(false), false, &json!(4))
+        .unwrap();
+    assert_eq!(j.rest_duration(), Some(60.));
+    assert_eq!(j.rest_info(), json!({"kind":"sleep","remaining":60.}));
+    j.rest_frame(&mut run, 59.);
+    let mut j: Journey = serde_json::from_value(serde_json::to_value(j).unwrap()).unwrap();
+    assert_eq!(j.rest_remaining(), Some(1.));
+    j.rest_frame(&mut run, 1.);
+    assert!(j.rest_remaining().is_none());
+}
+
+#[test]
 fn shelter_prices_and_meals_survive_reload() {
     let mut run = new();
     let mut j = Journey {
@@ -588,24 +611,26 @@ fn shelter_prices_and_meals_survive_reload() {
         ..Journey::default()
     };
     assert!(j
-        .hut_service(&mut run, "half-board", Some(true), false)
+        .hut_service(&mut run, "half-board", Some(true), false, &Value::Null)
         .is_err());
     assert_eq!(j.drops, 100);
-    j.hut_service(&mut run, "half-board", Some(true), true)
+    j.hut_service(&mut run, "half-board", Some(true), true, &Value::Null)
         .unwrap();
     assert_eq!(run.rt.fuel.pending_g(), 180.);
     let (mut j, mut run) = reload(&j, &run);
     assert!(j.rest_frame(&mut run, 120.));
     assert_eq!(run.rt.fuel.pending_g(), 45.);
     assert_eq!(j.drops, 0);
-    assert!(j.hut_service(&mut run, "sleep", Some(true), true).is_err());
-    j.hut_service(&mut run, "solidarity", Some(true), false)
+    assert!(j
+        .hut_service(&mut run, "sleep", Some(true), true, &Value::Null)
+        .is_err());
+    j.hut_service(&mut run, "solidarity", Some(true), false, &Value::Null)
         .unwrap();
     let (mut j, mut run) = reload(&j, &run);
     assert!(j
-        .hut_service(&mut run, "solidarity", Some(true), true)
+        .hut_service(&mut run, "solidarity", Some(true), true, &Value::Null)
         .is_err());
-    j.hut_service(&mut run, "sleep", Some(false), false)
+    j.hut_service(&mut run, "sleep", Some(false), false, &Value::Null)
         .unwrap();
 }
 

@@ -478,8 +478,14 @@ test("la demi-pension reste privée et le minuteur de repos doit correspondre", 
   verify({});
   verify({ breakfast: false });
   verify({ breakfast: true });
+  verify({ breakfast: true, hours: 4 });
+  for (const hours of [3, 5.5, 9]) assert.throws(() => verify({ breakfast: false, hours }));
+  reply.display.rest.remaining = 61;
+  assert.throws(() => verify({ breakfast: false, hours: 4 }));
+  reply.display.rest.remaining = 60;
   assert.throws(() => verify({ breakfast: 1 }));
   assert.throws(() => verify({ breakfast: true, remaining: 61 }));
   reply.display.rest.kind = "nap";
+  assert.throws(() => verify({ breakfast: false, hours: 4 }));
   assert.throws(() => verify({ breakfast: true }));
 });

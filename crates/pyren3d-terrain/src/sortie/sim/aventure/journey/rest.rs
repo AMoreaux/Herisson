@@ -20,7 +20,7 @@ enum Kind {
 enum Departure {
     Transfer,
     Camp(u32),
-    Sleep,
+    Sleep(u8),
     Recovery,
 }
 
@@ -40,6 +40,8 @@ pub(super) struct Rest {
     kind: Kind,
     remaining: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    hours: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     camp: Option<Night>,
 }
 
@@ -49,12 +51,21 @@ impl Rest {
             kind,
             breakfast: false,
             remaining: kind.duration(),
+            hours: None,
             camp: None,
         }
     }
+    fn duration(&self) -> f64 {
+        self.hours
+            .map_or(self.kind.duration(), |h| f64::from(h) * 15.)
+    }
+
     pub(super) fn valid(&self) -> bool {
         self.remaining > 0.
-            && self.remaining <= self.kind.duration()
+            && self.remaining <= self.duration()
+            && self.hours.is_none_or(|h| {
+                self.kind == Kind::Sleep && self.camp.is_none() && (4..=8).contains(&h)
+            })
             && self.camp.as_ref().is_none_or(|night| {
                 matches!(self.kind, Kind::Sleep | Kind::Nap)
                     && night.valid((self.kind.duration() - self.remaining) * SPEED)
@@ -212,6 +223,10 @@ impl Journey {
         self.rest.as_ref().map(|r| r.remaining)
     }
 
+    pub fn rest_duration(&self) -> Option<f64> {
+        self.rest.as_ref().map(Rest::duration)
+    }
+
     pub fn rest_info(&self) -> Value {
         // The verification protocol only exposes the timer.
         self.rest.as_ref().map_or(
@@ -254,7 +269,7 @@ impl Journey {
 
     pub fn begin_camp_sleep(&mut self, pack: &Pack, id: &str) -> Result<(), &'static str> {
         if self.walk_before_camp_sleep() > 0 {
-            return Err("Marche 30 minutes simulées entre deux nuits au bivouac.");
+            return Err("Marche 30 minutes entre deux nuits au bivouac.");
         }
         self.begin_camp_rest(pack, id, Kind::Sleep)
     }
@@ -263,7 +278,7 @@ impl Journey {
         match self.walk_before_camp_nap() {
             None => Err("Tu as déjà fait une sieste au bivouac pendant cette étape."),
             Some(0) => self.begin_camp_rest(pack, id, Kind::Nap),
-            Some(_) => Err("Marche 5 minutes simulées avant la sieste au bivouac."),
+            Some(_) => Err("Marche 5 minutes avant la sieste au bivouac."),
         }
     }
 
@@ -321,6 +336,7 @@ impl Journey {
         op: &str,
         guarded: Option<bool>,
         hot: bool,
+        hours: &Value,
     ) -> Result<(), &'static str> {
         let staffed = guarded.ok_or("Rejoins un refuge.")?;
         if self.resting() || self.waiting() {
@@ -346,6 +362,14 @@ impl Journey {
             .checked_sub(cost)
             .ok_or("Gouttes insuffisantes.")?;
         let mut rest = Rest::new(if op == "nap" { Kind::Nap } else { Kind::Sleep });
+        if rest.kind == Kind::Sleep && !hours.is_null() {
+            let h = hours
+                .as_u64()
+                .filter(|h| (4..=8).contains(h))
+                .ok_or("Choisis entre 4 et 8 h de sommeil.")?;
+            rest.hours = Some(h as u8);
+            rest.remaining = rest.duration();
+        }
         rest.breakfast = op == "half-board";
         self.start_rest(rest)?;
         self.drops = balance;
@@ -451,6 +475,7 @@ impl Journey {
         if rest.remaining > 1e-9 {
             return false;
         }
+        let hours = rest.hours.unwrap_or(8);
         let kind = rest.kind;
         let breakfast = rest.breakfast;
         let camp = rest.camp.take();
@@ -472,7 +497,11 @@ impl Journey {
                 let camp = camp.as_ref().map(Night::summary);
                 let recovery = camp.as_ref().map(|n| n.quality_pct);
                 self.finish(run, None, 0, camp);
-                self.new_outing(run, pos, recovery.map_or(Departure::Sleep, Departure::Camp));
+                self.new_outing(
+                    run,
+                    pos,
+                    recovery.map_or(Departure::Sleep(hours), Departure::Camp),
+                );
                 if breakfast {
                     Pack::serve_menu(run, "petit-dejeuner");
                 }
@@ -645,7 +674,7 @@ impl Journey {
             Some((quality, cold, weather)) => (Departure::Camp(quality), cold, weather),
             None => {
                 Self::balance_in_hut(run);
-                (Departure::Sleep, 0., Some(HUT_AIR))
+                (Departure::Sleep(8), 0., Some(HUT_AIR))
             }
         };
         run.rt.drift_rest = crate::physio::model::DriftRest::Sleep;
@@ -674,7 +703,7 @@ impl Journey {
 
     fn new_outing(&mut self, run: &mut Sortie, pos: [f64; 3], kind: Departure) {
         let mut profile = run.rt.profile.clone().expect("Aventure profile");
-        if matches!(kind, Departure::Sleep | Departure::Camp(_)) {
+        if matches!(kind, Departure::Sleep(_) | Departure::Camp(_)) {
             self.experience.apply(&mut profile, self.active_s);
         }
         Self::depart(run, pos, kind, &profile);
@@ -726,7 +755,7 @@ impl Journey {
                 rt.thermal_loads = run.rt.thermal_loads;
                 rt.thermal_loads.sheltered = false;
             }
-            Departure::Sleep => {
+            Departure::Sleep(_) => {
                 if let Some(t) = &mut rt.thermal {
                     t.dry_for_departure();
                 }
@@ -739,9 +768,9 @@ impl Journey {
         }
         // Hut water is drunk during the night. Count pending sips before
         // topping up and leave the player's containers untouched.
-        if matches!(kind, Departure::Sleep | Departure::Recovery) {
+        if matches!(kind, Departure::Sleep(_) | Departure::Recovery) {
             if let Some(h) = &mut rt.hydration {
-                let pending = if matches!(kind, Departure::Sleep) {
+                let pending = if matches!(kind, Departure::Sleep(_)) {
                     h.gastric_l
                 } else {
                     0.
@@ -755,7 +784,7 @@ impl Journey {
         // Preserve the long-lived loads through a change of outing. A night
         // represents up to eight additional hours of effective sleep.
         let hours = match kind {
-            Departure::Sleep => 8.,
+            Departure::Sleep(h) => f64::from(h),
             Departure::Camp(quality) => 8. * f64::from(quality) / 100.,
             Departure::Transfer | Departure::Recovery => 0.,
         };

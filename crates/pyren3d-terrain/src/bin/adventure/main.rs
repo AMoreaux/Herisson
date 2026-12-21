@@ -374,6 +374,7 @@ impl State {
                     .filter(|_| !self.pack.camped())
                     .map(|s| s.guarded()),
                 hot,
+                &a["hours"],
             )?,
             "fill" if hut.is_none() => {
                 let source = w.water(self.at).ok_or("Rejoins un point d’eau.")?;

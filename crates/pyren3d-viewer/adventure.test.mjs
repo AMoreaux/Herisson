@@ -4,7 +4,7 @@ import { tentLight } from "./tent-view.js";
 import { navigation, relativePoint } from "./adventure-navigation.js";
 import { serviceReadings } from "./adventure-services.js";
 import { avatarForm, previewMesh } from "./adventure-avatar.js";
-import { adventureCommand, campPreviewPanel, lampStatus, nextStep, packStatus } from "./adventure.js";
+import { consumablePreview, adventureCommand, campPreviewPanel, lampStatus, nextStep, packStatus } from "./adventure.js";
 import { comparison, renderBook, routePreview, searchPlaces, territory } from "./adventure-carnet.js";
 
 function storeRows(state, category) {
@@ -290,7 +290,8 @@ test("l’autonomie explique les manques sans équiper les articles du coffre", 
   };
   const html = renderBook("autonomy", state);
   assert.match(html, /une tente ou un tarp, un réchaud, du gaz et un briquet ou des allumettes/);
-  assert.match(html, /Au coffre · hors calcul[\s\S]*&lt;Compact&gt;/);
+  assert.doesNotMatch(html, /coffre|Compact/i);
+  assert.match(renderBook("autonomy", { ...state, here: { guarded: true } }), /Au coffre · hors calcul[\s\S]*&lt;Compact&gt;/);
   assert.match(html, /400 ml/);
   assert.match(html, /135 ml/);
   assert.match(html, /500 ml/);
@@ -439,7 +440,7 @@ const vendor = {
 };
 
 test("compact shop renders only the requested panel and refreshes current offers", () => {
-  const view = (options = {}, state = vendor) => renderBook("shop", state, { compact: true, ...options });
+  const view = (options = {}, state = vendor) => renderBook("shop", { ...state, journey: { drops: 100 } }, { compact: true, ...options });
   assert.match(view(), /av-grid/);
   assert.doesNotMatch(view(), /av-detail|av-compare|data-model/);
   assert.match(renderBook("shop", vendor), /av-detail/);
@@ -457,9 +458,9 @@ test("compact shop renders only the requested panel and refreshes current offers
 });
 
 test("shop narrows by budget, accent-insensitive name, category and weight", () => {
-  const view = (options) => renderBook("shop", vendor, options);
-  assert.match(view({ budget: true }), /Flasque/);
-  assert.doesNotMatch(view({ budget: true }), /Éclairage léger|Paire/);
+  const view = (options) => renderBook("shop", { ...vendor, journey: { drops: 100 } }, options);
+  assert.match(renderBook("shop", vendor), /Flasque/);
+  assert.doesNotMatch(renderBook("shop", vendor), /Éclairage léger|Paire/);
   assert.match(view({ query: "ECLAIRAGE" }), /Éclairage léger/);
   assert.match(view({ query: "ECLAIRAGE", category: "water" }), /Effacer les filtres/);
   assert.doesNotMatch(view({ query: '"><script>' }), /<script>/);
@@ -488,7 +489,8 @@ test("split stock keeps use, deposit and withdrawal actions in the correct secti
   assert.match(view("reserve"), /Reprendre une unité/);
   assert.doesNotMatch(view("reserve"), /Manger|Prendre en main|Déposer/);
   state.here = null;
-  assert.doesNotMatch(view("reserve"), /data-av="move"|data-av="eat"/);
+  assert.match(view("reserve"), /data-av="eat"/);
+  assert.doesNotMatch(view("reserve"), /coffre|Reprendre une unité|Déposer/i);
   assert.doesNotMatch(view("pack"), /Déposer|data-av="browse"/);
 });
 
@@ -500,7 +502,7 @@ test("gear slots open a specific department and never sell from the trail", () =
   assert.match(renderBook("refuge", { ...state, status: {}, journey: {} }), /data-section="reserve"/);
   const trail = renderBook("pack", { ...state, here: null });
   assert.doesNotMatch(trail, /data-av="browse"/);
-  assert.match(trail, /data-id="shop"[^>]*>Catalogue/);
+  assert.doesNotMatch(trail, /Catalogue|Boutique|Coffre|data-av="section"|data-model/);
   const catalogue=renderBook("shop",{...state,here:null,pack:{...state.pack,shop:[flask]}});
   assert.match(catalogue,/Flasque/);
   assert.doesNotMatch(catalogue,/data-av="pay"/);
@@ -520,15 +522,15 @@ test("Isolation affiche la doudoune ou la polaire portée entre Haut et Veste", 
   down.slot = "bag";
   assert.match(doll(), /data-av="browse" data-id="insulation"/);
   assert.match(doll(), /race-pack.svg#insulation/);
-  const shop = storeRows(state, "insulation");
+  const shop = renderBook("pack", state, { section: "reserve", category: "insulation" }).split('class="av-doll"')[0];
   assert.match(shop, /value="insulation" selected>Isolation/);
   assert.match(shop, /data-product="forclaz-mt100-synthetique-h"/);
   assert.match(shop, /data-product="quechua-mh100-zip-h"/);
   assert.doesNotMatch(shop, /data-product="(base|shell)"/);
   state.here = null;
-  assert.match(doll(), /disabled title="Isolation · Non équipé"/);
+  assert.equal(doll(), undefined);
   fleece.slot = "worn";
-  assert.match(doll(), /data-av="pick" data-id="quechua-mh100-zip-h"/);
+  assert.match(renderBook("pack", state), /Sur moi[\s\S]*data-av="pick" data-id="quechua-mh100-zip-h"/);
 });
 
 test("saved kits name each item and do not offer invalid configurations", () => {
@@ -585,13 +587,13 @@ test("camp rest follows movement, shows the current stage and keeps folding avai
   const state = {status:{camp},pack:{items:[],handsFree:2},campRest:options};
   const view = () => renderBook("pack",state);
   assert.match(view(), /Étape 2/);
-  assert.match(view(), /30 min de marche simulée avant la prochaine nuit/);
-  assert.match(view(), /5 min de marche simulée avant la sieste/);
+  assert.match(view(), /30 min de marche avant la prochaine nuit/);
+  assert.match(view(), /5 min de marche avant la sieste/);
   assert.doesNotMatch(view(), /data-av="camp-(sleep|nap)"/);
   assert.match(view(), /data-av="fold"/);
   options.napWalkS = 0;
   options.sleepWalkS = 1;
-  assert.match(view(), /1 min de marche simulée/);
+  assert.match(view(), /1 min de marche/);
   assert.match(view(), /data-av="camp-nap" data-id="tarp-leger"/);
   state.status.rest = {kind:"nap",remaining:18};
   assert.match(view(), /Sieste en cours/);
@@ -671,14 +673,13 @@ test("equipment, chest and shop are the only tabs, with kits inside equipment", 
   assert.match(create, /data-id="pack" aria-pressed="true"/);
 });
 
-test("saved kits stay read-only on the trail, at unguarded huts and for stale edit state", () => {
+test("field pack ignores stale kit edits on the trail and at unguarded huts", () => {
   const plan = { name: "Rando", items: { [flask.id]: ["hand", 1] }, missing: [], massG: 42 };
   const pack = { items: [{ ...flask, slot: "pocket" }], plans: [plan], handsFree: 2 };
   for (const here of [null, { guarded: false }]) {
     const html = renderBook("pack", { here, pack }, { kit: { name: plan.name, updating: true } });
-    assert.match(html, /Mes kits/);
-    assert.match(html, /En main/);
-    assert.match(html, /Rejoins un refuge gardé/);
+    assert.match(html, /À portée de main[\s\S]*Flasque/);
+    assert.doesNotMatch(html, /Mes kits|Rando|coffre|catalogue|boutique/i);
     assert.doesNotMatch(html, /data-av="(kit-update|save|load|kit-new)"|av-config/);
   }
 });
@@ -815,7 +816,11 @@ test("le carnet oriente vers les pièces et le sommeil reste explicite", () => {
   assert.match(hub, /data-av="dorm"/);
   assert.doesNotMatch(hub, /data-av="(serve|cup|sleep|nap)"/);
   assert.match(renderBook("dorm", s), /620 m · D\+ 110 m/);
-  assert.match(renderBook("dorm", s), /Terminer la sortie et dormir · 2 min/);
+  const dorm = renderBook("dorm", s);
+  assert.match(dorm, /Terminer la sortie et dormir/);
+  assert.match(dorm, /type="range" min="4" max="8" step="1" value="8"/);
+  assert.match(dorm, /8 h · 2 min en temps réel/);
+  assert.doesNotMatch(dorm, /cuisine|kitchen/i);
   assert.doesNotMatch(renderBook("dorm", s), /data-av="half-board"/);
   s.here.meal = true;
   assert.match(renderBook("dorm", s), /data-av="half-board"/);
@@ -826,7 +831,7 @@ test("le carnet oriente vers les pièces et le sommeil reste explicite", () => {
   s.here.guarded = true;
   assert.match(renderBook("bench", s), /Faire une sieste · 30 s/);
   s.status = { rest: { kind: "nap", remaining: 12.5 } };
-  assert.doesNotMatch(renderBook("dorm", s), /data-av="sleep"/);
+  assert.doesNotMatch(renderBook("dorm", s), /data-av="sleep"|sleep-hours/);
   assert.match(renderBook("bench", s), /00:13/);
   s.here.guarded = false;
   for (const view of ["dorm", "kitchen", "bench"])
@@ -888,19 +893,18 @@ test("la boutique permet de filtrer les shorts sans les confondre avec les hauts
   assert.doesNotMatch(page, /data-product="salomon-soft-flask/);
 });
 
-test("un objet verrouillé se consulte et indique le succès à obtenir", () => {
+test("le coffre désactive les récompenses verrouillées et permet le retrait au refuge", () => {
   const item = { ...flask, price: 0, available: false, requirement: "Premier lac", unlocked: false };
-  const page = storeRows({ pack: { shop: [item], items: [] } });
-  assert.match(page, /Premier lac/);
-  const verified = storeRows({ pack: { shop: [{ ...item, verified: true }], items: [] } });
-  assert.match(verified, /À valider en suivi vérifié/);
-  assert.match(verified, /Verrouillé/);
-  assert.match(page, /data-av="pay"[^>]*disabled/);
-  assert.doesNotMatch(page, /Acheter|0 goutte/);
-  const pack = { shop: [{ ...item, available: true, unlocked: true }], items: [] };
-  assert.match(storeRows({ pack }), /Retirer gratuitement/);
-  const outside = storeRows({ pack, here: null });
-  assert.match(outside, /Catalogue/);
+  const pack = { shop: [item], items: [] };
+  const chest = () => renderBook("pack", { here: refuge, pack }, { section: "reserve", selected: item.id });
+  assert.doesNotMatch(storeRows({ pack }), /Premier lac|data-av="pay"/);
+  assert.match(chest(), /data-locked="true" disabled/);
+  assert.match(chest(), /Premier lac/);
+  assert.doesNotMatch(chest(), /data-av="pay"|av-detail/);
+  Object.assign(item, { available: true, unlocked: true });
+  assert.match(chest(), /Retirer gratuitement/);
+  assert.doesNotMatch(storeRows({ pack }), /Flasque|Retirer gratuitement/);
+  const outside = renderBook("pack", { here: null, pack }, { section: "reserve", selected: item.id });
   assert.doesNotMatch(outside, /data-av="pay"/);
 });
 
@@ -1208,13 +1212,16 @@ test("le suivi reste consultable au bivouac et sans GPS, la suppression exige co
   assert.match(confirm, /data-av="plan-cancel"/);
 });
 
-test("Nouveautés ne montre que le matériel débloqué restant à retirer", () => {
-  const shop = vendor.pack.shop.map(i => ({ ...i, unlocked: i.kind !== "lamp" }));
-  shop.push({ ...shop[0], id: "gel", name: "Gel sucré", kind: "food", consumable: true });
-  const html = renderBook("shop", { ...vendor, pack: { ...vendor.pack, shop } }, { fresh: true });
-  assert.match(html, /Nouveautés/);
-  assert.match(html, /Flasque/);
-  assert.doesNotMatch(html, /Paire|Éclairage léger|Gel sucré/);
+test("la boutique ne propose que les achats possibles et le coffre conserve le stock", () => {
+  const pack = { ...vendor.pack, items: [{ ...vendor.pack.shop[2], reserve: 1 }] };
+  const shop = renderBook("shop", { ...vendor, pack });
+  assert.match(shop, /Flasque/);
+  assert.doesNotMatch(shop, /Paire|Éclairage léger|Nouveautés|Disponibles/);
+  const chest = renderBook("pack", { ...vendor, pack }, { section: "reserve" });
+  assert.match(chest, /Paire/);
+  assert.match(chest, /data-locked="true" disabled[^>]*data-id="cap"/);
+  assert.match(chest, /Manque 40 gouttes/);
+  assert.doesNotMatch(chest, /Flasque/);
 });
 
 test("le carnet classe les découvertes par date et conserve le gain réel de chaque découverte", () => {
@@ -1247,6 +1254,65 @@ test("les vignettes indiquent les glucides et la capacité, sauf en tri par poid
   assert.match(tiles(), /15 g de glucides/);
   assert.match(tiles("mass"), /25 g/);
   assert.doesNotMatch(tiles("mass"), /15 g de glucides/);
+});
+
+test("un retrait gratuit devient un objet stocké sans doublon et une dépense actualise le budget", () => {
+  const reward = { ...flask, price: 0, unlocked: true, requirement: "3 km" };
+  const state = { here: refuge, journey: { drops: 100 }, pack: { items: [], shop: [reward, vendor.pack.shop[1]] } };
+  const chest = () => renderBook("pack", state, { section: "reserve", selected: reward.id });
+  assert.match(chest(), /Retirer gratuitement/);
+  assert.match(renderBook("shop", state), /Éclairage léger/);
+  reward.owned = true;
+  reward.available = false;
+  state.pack.items.push({ ...reward, qty: 0, reserve: 1, moves: [] });
+  state.journey.drops = 20;
+  assert.equal(chest().match(/data-av="pick" data-id="salomon-soft-flask-500-42"/g).length, 1);
+  assert.doesNotMatch(chest(), /Retirer gratuitement/);
+  assert.match(chest(), /Manque 70 gouttes/);
+  assert.doesNotMatch(renderBook("shop", state), /Éclairage léger|data-av="pay"/);
+});
+
+test("un nouveau kit sélectionne librement les objets du coffre et de la tenue", () => {
+  const bar = { id: "bar", name: "Barre", kind: "food", qty: 0, reserve: 3, slots: ["bag", "hand", "reserve"] };
+  const plan = { name: "Léger", items: { bar: ["hand", 2] }, missing: [] };
+  const state = { here: refuge, pack: { items: [flask, bar], plans: [plan] } };
+  const editor = kit => renderBook("pack", state, { kit });
+  const create = editor({ name: "" });
+  assert.match(create, /Flasque/);
+  assert.match(create, /Barre/);
+  assert.match(create, /0 \/ 2/);
+  assert.doesNotMatch(create, /checked|data-av="move"|data-av="load"/);
+  const edit = editor({ name: plan.name, updating: true });
+  assert.match(edit, /data-kit-id="bar"[^]*?type="checkbox" checked/);
+  assert.match(edit, /value="hand" selected/);
+  assert.match(edit, /max="3" value="2"/);
+  assert.doesNotMatch(edit, /option value="reserve"/);
+  assert.match(editor({ name: "", layout: { bar: ["bag", 3] } }), /max="3" value="3"/);
+});
+
+test("le sac de terrain ne montre que les objets emportés et leurs actions", () => {
+  const hidden = { id: "shelter", name: "Tente", kind: "camp", slot: "reserve", qty: 0, reserve: 1, setupS: 15 };
+  const food = { id: "snack", name: "Barre", kind: "food", slot: "bag", qty: 2, reserve: 4 };
+  const items = [hidden, food, { ...flask, waterMl: 400 }, { ...food, id: "shirt", name: "T-shirt", kind: "top", slot: "worn", qty: 1 }];
+  const state = { pack: { items, shop: vendor.pack.shop, handsFree: 1, massG: 510, waterMl: 400 } };
+  const render = selected => renderBook("pack", state, { section: "reserve", selected });
+  assert.match(render(), /Dans le sac[\s\S]*Barre[\s\S]*À portée de main[\s\S]*Flasque[\s\S]*Sur moi[\s\S]*T-shirt/);
+  assert.match(render(food.id), /Manger/);
+  assert.match(render(flask.id), /Boire/);
+  for (const id of [food.id, hidden.id, flask.id])
+    assert.doesNotMatch(render(id), /coffre|catalogue|boutique|tente|éclairage léger|data-av="pay"|data-av="section"/i);
+  state.pack.items = [hidden];
+  assert.match(render(), /Aucun objet emporté/);
+  assert.doesNotMatch(render(), /Bivouac|coffre|catalogue|boutique/i);
+});
+
+
+test("la fiche de consommable tient compte du lieu de livraison sans recalcul du trajet", () => {
+  const pack = { massG: 200, capacityMl: 500, usedMl: 150 };
+  const preview = (kind, defaultSlot) => consumablePreview(pack, { kind, defaultSlot, deltaG: 25, volumeMl: 40 });
+  assert.deepEqual(preview("food", "bag").after, { g: 225, room: 310 });
+  for (const trial of [preview("meal", "bag"), preview("care", "reserve")])
+    assert.deepEqual(trial.before, trial.after);
 });
 
 test("le carnet sépare les exploits restants des succès acquis", () => {

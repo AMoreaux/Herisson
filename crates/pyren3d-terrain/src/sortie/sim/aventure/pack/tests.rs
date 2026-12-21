@@ -132,13 +132,21 @@ fn panel_snapshots_keep_stock_and_only_build_the_requested_previews() {
         .iter()
         .any(|i| !i["moves"].as_array().unwrap().is_empty()));
 
+    let journey = crate::aventure::Journey::new_adventure();
+    let chest = snapshot(PackView::Chest {
+        journey: &journey,
+        confirmed: None,
+    });
+    assert_eq!(chest["items"], full["items"]);
+    assert_eq!(chest["plans"], full["plans"]);
+
     full["plans"] = json!([]);
     for item in full["items"].as_array_mut().unwrap() {
         item["moves"] = json!([]);
     }
     assert_eq!(snapshot(PackView::Summary), full);
-    let journey = crate::aventure::Journey::new_adventure();
     let mut shop = p.pack.catalogue(&p.run, hut, true, &journey, None);
+    assert_eq!(chest["shop"], shop["shop"]);
     assert_eq!(
         shop["shop"].as_array().unwrap().len(),
         catalog::products().len()
@@ -472,6 +480,34 @@ fn lamps_consume_exact_simulated_seconds_and_only_the_correct_spare() {
     assert_eq!(p.pack.count("piles-aaa"), 0);
     assert_eq!(p.pack.count("batterie-endurance"), 1);
     p.mass();
+}
+
+#[test]
+fn kit_selection_saves_without_moving_stock_and_checks_before_replacing() {
+    let mut p = Player::new();
+    p.buy(BAG);
+    p.buy(FLASK);
+    p.ok(json!({"op":"move","id":FLASK,"slot":"reserve"}));
+    let before = p.pack.layout();
+    let save = json!({"op":"save","name":"Court","layout":{(FLASK):["hand",1]}});
+    assert_eq!(p.at(None, save.clone()), Err(HUT));
+    p.ok(save);
+    let saved = p.pack.configs["Court"].clone();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[FLASK], (Slot::Hand, 1));
+    for layout in [
+        json!({}),
+        json!({(FLASK):["hand",2]}),
+        json!({(BAG):["hand",1]}),
+        json!({"unknown":["bag",1]}),
+    ] {
+        let cmd = json!({"op":"save","name":"Court","layout":layout});
+        assert!(p.at(Some(RENCLUSE), cmd).is_err());
+    }
+    assert_eq!(p.pack.layout(), before);
+    assert_eq!(p.pack.configs["Court"], saved);
+    p.ok(json!({"op":"load","name":"Court"}));
+    assert_eq!(p.pack.layout(), saved);
 }
 
 #[test]

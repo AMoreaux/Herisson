@@ -1,3 +1,4 @@
+import { mountRest } from "./refuge-rest.js";
 import { adventureClock } from "./adventure-hud.js";
 import { clock, drop } from "./adventure-ui.js";
 
@@ -15,6 +16,7 @@ const stations = [
 ];
 
 export function refugeRoom(action, party) {
+  const rest = mountRest(() => document.getElementById("rh-pause").click());
   const room = document.createElement("dialog");
   room.id = "av-room";
   room.setAttribute("aria-labelledby", "hut-name");
@@ -129,6 +131,7 @@ export function refugeRoom(action, party) {
   return (s, starter = false) => {
     const j = s?.adventure && s.journal;
     if (!j?.room) {
+      rest(null);
       if (room.open) {
         room.close();
         document.body.append(party);
@@ -158,6 +161,7 @@ export function refugeRoom(action, party) {
           if (lastRoom === j.room) paint(s);
         }).catch(() => { room.classList.add("hut-offline"); layout(true); });
     }
+    rest(s);
     show(el("strong span"), String(j.drops));
     show(el("time"), Number.isFinite(s.scene) ? " · " + adventureClock(s.scene, s.daylightS).hour + (s.season ? " · " + s.season : "") : "");
     el('[data-av="incident"]').hidden = !j.incident;

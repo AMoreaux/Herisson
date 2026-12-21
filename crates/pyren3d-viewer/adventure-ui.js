@@ -85,7 +85,7 @@ export function conditionsSource(p, compact = false) {
       missing: p.weatherAt
         ? "Météo indisponible · dernière estimation conservée"
         : "Météo indisponible · estimation saisonnière",
-      scenario: "Météo simulée",
+      scenario: "Météo du secteur",
     }[p.weatherState] || "Conditions estimées";
   if (compact) return note(state + when);
   return note(

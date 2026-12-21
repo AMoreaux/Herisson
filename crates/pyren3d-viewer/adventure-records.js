@@ -124,7 +124,7 @@ export function privateTrial({ origin, starts, gps = true, visible, paint, notic
     const t = trial;
     return (
       trialMap(t.route, t.xy) +
-      "<div><small>Temps simulé</small><strong>" +
+      "<div><small>Temps écoulé</small><strong>" +
       duration(t.elapsed) +
       "</strong><p>" +
       number(t.metres) +
@@ -155,7 +155,7 @@ export function privateTrial({ origin, starts, gps = true, visible, paint, notic
         out +=
           "<h3>Arrivée vérifiée en local</h3><p>" +
           duration(g.seconds) +
-          " simulées · " +
+          " · " +
           number(g.metres) +
           " m · D+ " +
           number(g.ascent) +
@@ -381,7 +381,7 @@ export function records(
               number(replay.ascent) +
               " m · " +
               duration(replay.seconds) +
-              " simulées</p>" +
+              "</p>" +
               actions(button("race", "Courir avec ce fantôme"))
             : "") +
           "</details>";

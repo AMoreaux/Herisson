@@ -117,10 +117,12 @@ function checkDisplay(d, batch) {
   if (d.incident !== null) checkIncident(d.incident);
 }
 
-// Breakfast belongs to the private checkpoint. Only the timer is public.
+// Breakfast and sleep duration belong to the private checkpoint. Only the timer is public.
 function matchesRest(saved, timer) {
   if (!object(saved) || !Object.hasOwn(saved, "breakfast")) return isDeepStrictEqual(saved, timer);
-  const { breakfast, ...rest } = saved;
+  const { breakfast, hours, ...rest } = saved;
+  if (hours !== undefined && (rest.kind !== "sleep" || !Number.isInteger(hours)
+    || hours < 4 || hours > 8 || rest.remaining > hours * 15)) return false;
   return typeof breakfast === "boolean" && (!breakfast || rest.kind === "sleep") &&
     isDeepStrictEqual(rest, timer);
 }

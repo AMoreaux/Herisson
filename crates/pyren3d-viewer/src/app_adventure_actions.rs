@@ -150,7 +150,7 @@ impl Adventure {
             "wake":self.wake.map(|w|json!({"progress":w.progress(),"outside":w.elapsed-crate::adventure_clock::CampWake::INSIDE,"paused":self.playback.paused(),
                 "breakfastG":self.pack.breakfast_cost_g(),"coffee":self.pack.coffee_progress().is_some()})),
             "objective":objective.map(|s|self.site_view(s,p)),
-            "cold":self.journey.cold_status(&self.physio.run, here.is_some()),"drops":self.journey.drops,"rest":self.journey.rest_info(),
+            "cold":self.journey.cold_status(&self.physio.run, here.is_some()),"drops":self.journey.drops,"rest":self.journey.rest_info(),"restDuration":self.journey.rest_duration(),
             "rescueCause":self.journey.recovery_cause(),"distress":self.journey.distress(&self.physio.run),
             "door":door,"room":here.filter(|s|s.guarded()).map(|s|s.id.as_str()),"light":self.journey.ambient(),
             "at":here.map(|s|s.name.as_str()),"guarded":here.is_some_and(Site::guarded),
@@ -217,6 +217,10 @@ impl Adventure {
         };
         let pack_view = match view {
             "shop" => PackView::Catalogue {
+                journey: &self.journey,
+                confirmed: self.orders.as_ref().map(|session| &session.achievements),
+            },
+            "reserve" => PackView::Chest {
                 journey: &self.journey,
                 confirmed: self.orders.as_ref().map(|session| &session.achievements),
             },
@@ -310,28 +314,13 @@ impl Adventure {
         if let Some(remote) = remote {
             state["store"] = self.site_view(remote, p);
         }
-        if view == "shop" || (matches!(view, "board" | "advice") && guarded.is_some()) {
-            let mut offers = if guarded.is_some() {
-                self.table(p)
-            } else {
-                Vec::new()
-            };
-            if let Some(pin) = state["journey"]["pin"].as_str().filter(|_| view == "shop") {
-                if let Some(site) = self
-                    .atlas
-                    .get(pin)
-                    .filter(|_| self.visible(pin) && !offers.iter().any(|o| o["id"] == pin))
-                {
-                    offers.push(self.site_view(site, p));
-                }
-            }
-            if matches!(view, "advice" | "board") {
-                offers.splice(
-                    0..0,
-                    self.circuits(p)
-                        .map(|(id, name)| json!({"id":id,"name":name,"kind":"loop","prize":0})),
-                );
-            }
+        if matches!(view, "board" | "advice") && guarded.is_some() {
+            let mut offers = self.table(p);
+            offers.splice(
+                0..0,
+                self.circuits(p)
+                    .map(|(id, name)| json!({"id":id,"name":name,"kind":"loop","prize":0})),
+            );
             state["offers"] = Value::Array(offers);
         }
         Ok(state)
@@ -1115,9 +1104,13 @@ impl App {
             "blanket" => journey.use_blanket(&mut run, &mut pack)?,
             "camp-sleep" => journey.begin_camp_sleep(&pack, id)?,
             "camp-nap" => journey.begin_camp_nap(&pack, id)?,
-            "sleep" | "nap" | "half-board" | "solidarity" => {
-                journey.hut_service(&mut run, op, overnight.filter(|_| !pack.camped()), hot)?
-            }
+            "sleep" | "nap" | "half-board" | "solidarity" => journey.hut_service(
+                &mut run,
+                op,
+                overnight.filter(|_| !pack.camped()),
+                hot,
+                &v["hours"],
+            )?,
             "ambition" => {
                 if !id.is_empty() && !a.atlas.get(id).is_some_and(|s| s.family == "sommet") {
                     return Err(UNKNOWN);

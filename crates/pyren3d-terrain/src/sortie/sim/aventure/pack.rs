@@ -673,7 +673,20 @@ impl Pack {
                     return Err("Choisis un nom de 1 à 40 caractères.");
                 }
                 if cmd["op"] == "save" {
-                    self.configs.insert(name.into(), self.layout());
+                    // Older saves and recorded actions captured the current outfit.
+                    let layout = if let Some(value) = cmd.get("layout") {
+                        let layout: Layout =
+                            serde_json::from_value(value.clone()).map_err(|_| INVALID)?;
+                        if layout.is_empty() {
+                            return Err("Sélectionne au moins un objet.");
+                        }
+                        next.set_layout(&layout)?;
+                        next.check(run)?;
+                        layout
+                    } else {
+                        self.layout()
+                    };
+                    self.configs.insert(name.into(), layout);
                     return Ok(());
                 }
                 next.set_layout(self.configs.get(name).ok_or("Kit introuvable.")?)?;
