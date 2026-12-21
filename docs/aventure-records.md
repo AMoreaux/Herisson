@@ -42,7 +42,11 @@ Les commandes privées `lantern-on` et `lantern-off` désignent une lanterne emp
 
 La commande privée `cook` désigne la ration. Le moteur déduit du sac et du catalogue le réchaud, le coût, la durée et les glucides. La sauvegarde privée conserve la ration, les secondes restantes et la consommation partielle de chaque référence. Un transfert ne peut pas modifier la cuisson. Le dernier pas de simulation débite les provisions et lance la digestion.
 
-La commande privée `camp-sleep` désigne l’abri monté. Le serveur vérifie le couchage à partir de l’inventaire et refuse une reprise avec un autre équipement de nuit. Les lots de repos gardent le format du sommeil au refuge. Le compte à rebours expose uniquement le type de repos et sa durée restante.
+Les commandes privées `camp-sleep` et `camp-nap` désignent l’abri monté. Le [moteur de repos](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/rest.rs) vérifie les secondes de marche de la sortie sur le client et au rejeu. La première nuit est libre. Les suivantes en bivouac demandent 1 800 secondes de marche simulée et la sieste en demande 300. La sieste utilise les observations de l’abri et réduit la fatigue mentale de la moitié du taux de récupération. Elle ne clôture aucun parcours et ne remet pas à zéro le temps de marche.
+
+La sauvegarde indique si la sieste a été prise pendant la sortie. Les anciennes sauvegardes sans cet indicateur conservent leurs sorties terminées et leur marche. Une nuit déjà commencée peut se terminer. Seules les demandes de nouveau repos appliquent les seuils.
+
+Les deux commandes partagent les mêmes contrôles de matériel. Le serveur vérifie le couchage à partir de l’inventaire et refuse une reprise avec un autre équipement de nuit. Les lots de repos gardent le format du sommeil au refuge. Le compte à rebours expose uniquement le type de repos et sa durée restante.
 
 Le [calcul de la nuit](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/night.rs) conserve une note par seconde simulée dans une somme cumulée. La réduction finale correspond à la moyenne arrondie, entre 10 et 95 %. En cas de météo absente, les secondes concernées utilisent une hypothèse de jeu de 8 °C sans vent ni pluie et une note plafonnée à 70 %. Le bilan signale les données manquantes. La météo de remplacement ne figure pas dans les extrema observés.
 

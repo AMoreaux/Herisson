@@ -1,6 +1,7 @@
 //! Lifetime progress, separate from the resettable physiological outing.
 //! The caller commits both together with the position and the shop inventory.
 
+use super::rewards;
 use crate::physio::{aptitudes::Aptitudes, thermique::ThermalState};
 use crate::sortie::sim::{ManualInput, Motion, Phase, Sortie, StepOut};
 use serde::{Deserialize, Serialize};
@@ -30,7 +31,7 @@ use discoveries::Stamp;
 use rest::{Report, Rest};
 use skills::Experience;
 
-// Exact integral units for each rate, in particular 10 drops per 60 s.
+// Exact integral units for each rate, including the sweat cap per simulated second.
 // Convert cumulative readings first: rounding a tiny step independently
 // at each tick would change the total when the same path is subdivided.
 const DROP: u64 = 6_000_000;
@@ -44,13 +45,16 @@ fn delta(before: f64, after: f64, units: u64) -> u64 {
 }
 
 fn effort_units((d, up, lost): (f64, f64, f64), (distance, ascent, sweat): (f64, f64, f64)) -> u64 {
-    delta(d, distance, PER_M)
+    let units = delta(d, distance, PER_M)
         + delta(up, ascent, PER_UP_M)
-        + delta(lost, sweat, PER_L).min(DROP / 6)
+        + delta(lost, sweat, PER_L).min(DROP / 6);
+    units.saturating_mul(rewards::MULTIPLIER)
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct Outing {
+    #[serde(default)]
+    camp_nap_taken: bool,
     earned_units: u64,
     active_s: u64,
     z2_s: u32,
@@ -295,7 +299,7 @@ impl Journey {
         };
         self.effort_awards(run);
         if self.pin == "dplus1500" && !self.ascent_paid && up < 1500. && s.ascent_m >= 1500. {
-            self.credit(400 * DROP);
+            self.credit(rewards::ASCENT_GOAL * DROP);
             self.ascent_paid = true;
             self.pin.clear();
         }
@@ -319,7 +323,7 @@ impl Journey {
             |stamp| json!(stamp),
         );
         json!({
-            "drops":self.drops, "earned":self.outing.earned_units/DROP,
+            "drops":self.drops, "earned":self.outing.earned_units/DROP, "rewards":rewards::ui(),
             "activeS":self.active_s, "distanceM":self.distance_m, "ascentM":self.ascent_m, "descentM":self.descent_m,
             "vo2max":active.vo2max, "nextVo2max":self.vo2max(),
             "skills":self.experience.ui(active.aptitudes),

@@ -219,9 +219,15 @@ impl App {
                         Tale::Ember | Tale::Drop => 0.75,
                         _ => 1.6,
                     };
+                    // Keep the fire and the sleeping bag together even in portrait.
+                    let camp = if matches!(k, Tale::Aurora | Tale::Mirror | Tale::Lantern) {
+                        1. - ease(t.min(k.duration() - t), 11., 23.)
+                    } else {
+                        0.
+                    };
                     let y = s
                         .altitude
-                        .max(floor + if reduced { 14. } else { clearance });
+                        .max(floor + if reduced { 14. - 12. * camp } else { clearance });
                     let mut yaw = s.bearing;
                     let mut pitch = s.pitch;
                     if reduced {
@@ -232,7 +238,8 @@ impl App {
                             Tale::Drop => 46.,
                             _ => 159.,
                         };
-                        pitch = -11.;
+                        yaw += (96. - yaw) * camp;
+                        pitch = -11. - 11. * camp;
                     }
                     let fov = if reduced {
                         60.
@@ -241,14 +248,17 @@ impl App {
                             Tale::Bird => 60. + 16. * (ease(t, 10., 30.) - ease(t, 50., 75.)),
                             Tale::Wind => 58. + 17. * (ease(t, 16., 85.) - ease(t, 234., 286.)),
                             Tale::Wolf => 69.,
+                            Tale::Aurora => 56. + 24. * (ease(t, 60., 100.) - ease(t, 143., 180.)),
+                            Tale::Mirror => 60. - 19. * (ease(t, 78., 108.) - ease(t, 121., 157.)),
+                            Tale::Lantern => 56. + 16. * (ease(t, 92., 142.) - ease(t, 184., 238.)),
                             _ => 60.,
                         }
                     };
                     (
                         Vec3::new(s.point.x as f32, y as f32, s.point.y as f32),
-                        yaw + d.framing[0],
+                        yaw + d.framing[0] - 3. * camp,
                         pitch,
-                        (fov * d.framing[2].exp()).clamp(28., 93.),
+                        ((fov + (81. - fov) * camp) * d.framing[2].exp()).clamp(28., 93.),
                     )
                 };
             self.camera = Camera {

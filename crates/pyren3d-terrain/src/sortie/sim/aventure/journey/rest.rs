@@ -53,7 +53,7 @@ impl Rest {
         self.remaining > 0.
             && self.remaining <= self.kind.duration()
             && self.camp.as_ref().is_none_or(|night| {
-                self.kind == Kind::Sleep
+                matches!(self.kind, Kind::Sleep | Kind::Nap)
                     && night.valid((self.kind.duration() - self.remaining) * SPEED)
             })
     }
@@ -176,18 +176,60 @@ impl Journey {
         self.rest.is_some()
     }
 
+    // Count only movement recorded by the simulation. The civil clock is
+    // shared, and advancing it (or rebuilding the camp) cannot earn a night.
+    fn walk_before_camp_sleep(&self) -> u64 {
+        if self.completed == 0 {
+            return 0;
+        }
+        (30_u64 * 60).saturating_sub(self.outing.active_s)
+    }
+
+    fn walk_before_camp_nap(&self) -> Option<u64> {
+        (!self.outing.camp_nap_taken).then(|| (5_u64 * 60).saturating_sub(self.outing.active_s))
+    }
+
+    pub fn camp_rest_options(&self) -> Value {
+        json!({
+            "stage": u64::from(self.completed) + 1,
+            "sleepWalkS": self.walk_before_camp_sleep(),
+            "napWalkS": self.walk_before_camp_nap(),
+        })
+    }
+
     pub fn begin_camp_sleep(&mut self, pack: &Pack, id: &str) -> Result<(), &'static str> {
+        if self.walk_before_camp_sleep() > 0 {
+            return Err("Marche 30 minutes simulées entre deux nuits au bivouac.");
+        }
+        self.begin_camp_rest(pack, id, Kind::Sleep)
+    }
+
+    pub fn begin_camp_nap(&mut self, pack: &Pack, id: &str) -> Result<(), &'static str> {
+        match self.walk_before_camp_nap() {
+            None => Err("Tu as déjà fait une sieste au bivouac pendant cette étape."),
+            Some(0) => self.begin_camp_rest(pack, id, Kind::Nap),
+            Some(_) => Err("Marche 5 minutes simulées avant la sieste au bivouac."),
+        }
+    }
+
+    fn begin_camp_rest(&mut self, pack: &Pack, id: &str, kind: Kind) -> Result<(), &'static str> {
         if pack.pitched_shelter() != Some(id) || pack.busy_s() != 0 {
             return Err("Termine le montage de ton abri avant de dormir.");
         }
-        let mut rest = Rest::new(Kind::Sleep);
+        let mut rest = Rest::new(kind);
         rest.camp = Some(pack.night().ok_or("Abri indisponible.")?);
         self.start_rest(rest)
     }
 
     pub fn rest_matches(&self, pack: &Pack) -> bool {
         self.rest.as_ref().is_none_or(|r| match &r.camp {
-            Some(night) => pack.busy_s() == 0 && night.matches(pack),
+            Some(night) => {
+                // Older saves can have a full night already in progress.
+                // Naps were added with the movement requirement.
+                (r.kind != Kind::Nap || self.walk_before_camp_nap() == Some(0))
+                    && pack.busy_s() == 0
+                    && night.matches(pack)
+            }
             None => !pack.camped(),
         })
     }
@@ -315,16 +357,23 @@ impl Journey {
             return false;
         }
         let kind = rest.kind;
-        let camp = rest.camp.as_ref().map(Night::summary);
+        let camp = rest.camp.take();
         self.rest = None;
         match kind {
             Kind::Nap => {
-                run.rt.fatigue.mental *= 0.5;
+                let quality = if let Some(night) = camp {
+                    self.outing.camp_nap_taken = true;
+                    f64::from(night.summary().quality_pct) / 100.
+                } else {
+                    1.
+                };
+                run.rt.fatigue.mental *= 1. - 0.5 * quality;
                 run.rt
                     .sleep
                     .complete_nap(f64::from(run.clock_s), kind.duration() * SPEED);
             }
             Kind::Sleep => {
+                let camp = camp.as_ref().map(Night::summary);
                 let recovery = camp.as_ref().map(|n| n.quality_pct);
                 self.finish(run, None, 0, camp);
                 self.new_outing(run, pos, recovery.map_or(Departure::Sleep, Departure::Camp));

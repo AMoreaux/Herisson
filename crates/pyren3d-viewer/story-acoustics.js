@@ -261,7 +261,36 @@ function filmSounds(ctx, bus, noise, story) {
     const every = period => Math.floor(s/period) !== Math.floor(last/period);
     const cue = time => last < time && s >= time && s-time < .55;
     const side = Math.sin(s*1.72)*.79;
-    if (story === "frontales") {
+    if (["aube","lac","retour"].includes(story)) {
+      const end = story === "retour" ? 300 : 240;
+      const flight = windowLevel(s,10,26,end-26,end-10);
+      // The sleeper's exhalation and the draft through the pass share a pulse.
+      if (flight < 1 && every(4.6)) {
+        sound(t,560,0,1.7,.65,.085*(1-flight),-.18,1.2);
+        sound(t+1.9,325,0,2.2,.72,.11*(1-flight),.18,1);
+      }
+      if (story === "aube") {
+        const rise = windowLevel(s,49,86,138,178);
+        if (rise && every(2.6)) {
+          const note = 293.66 * [1,1.5,2,2.5][Math.floor(s/2.6)%4];
+          sound(t,note*.5,note,3.8,1.7,.032*rise,side);
+          sound(t+.38,note,note*2,2.8,1.1,.013*rise,-side);
+        }
+      } else if (story === "lac") {
+        const rain = windowLevel(s,46,74,164,201);
+        if (rain && every(.43)) {
+          const hz=440*[1,1.125,1.5,2,2.25][Math.floor(s/.43)%5];
+          sound(t,hz*.6,hz,.68,.44,.036*rain,side);
+          sound(t+.42,hz*2,hz,1.1,.013,.014*rain,-side);
+        }
+      } else if (flight && every(6)) {
+        const bell=146.83*[1,1.5,1.125,2,1.5][Math.floor(s/6)%5];
+        for (const ratio of [1,2.01,2.76,4.08]) {
+          sound(t,bell*ratio,bell*ratio,4,.015,.039*flight/ratio,side);
+          sound(t+1.3,bell*ratio,bell*ratio,3,.14,.017*flight/ratio,-side);
+        }
+      }
+    } else if (story === "frontales") {
       const field = windowLevel(s,28,58,98,118)+windowLevel(s,234,254,274,288);
       if (field && every(.34)) {
         sound(t,480,0,.18,.009,.29*field,side,1.3);

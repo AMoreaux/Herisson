@@ -71,26 +71,28 @@ test("lamp warning survives automatic shutdown until the battery is replaced", (
 test("the journal keeps sightings in Faune without repeating notices below the menu", () => {
   const state = {
     avatar: person,
-    journey: { animals: [{ name: "Vautour fauve", at: 1766000000 }], distanceM: 531, ascentM: 58, earned: 124 },
+    journey: { rewards: { animal: 150 }, animals: [{ name: "Vautour fauve", at: 1766000000 }], distanceM: 531, ascentM: 58, earned: 124 },
     pack: { waterMl: 0, massG: 0 },
-    status: { notice: "Vautour fauve · +50 gouttes" },
+    status: { notice: "Vautour fauve · +150 gouttes" },
   };
   const book = renderBook("book", state);
   assert.match(book, /Faune/);
   assert.match(book, /Secours/);
   assert.doesNotMatch(book, /Vautour fauve/);
   assert.match(renderBook("animals", state), /Vautour fauve/);
+  assert.match(renderBook("animals", state), /rapporte 150 gouttes/);
   assert.doesNotMatch(renderBook("book", { ...state, status: {} }), /Les gouttes de sueur/);
 });
 
 test("identifying a place reveals its label, never a visit, and search respects accents", () => {
   const places = [
-    { kind: "col", prize: 100 },
+    { kind: "col", prize: 300 },
     { kind: "lac", id: "lac:way/1", name: "Étang <haut>", alt: 2900, distance: 420 },
   ];
-  const s = { places, tracks: [], avatar: person, journey: { stamps: [] } };
+  const s = { places, tracks: [], avatar: person, journey: { stamps: [], rewards: { tiers: [["Peu commun", 300]] } } };
   const passport = renderBook("passport", s);
   assert.match(passport, /0 \/ 2 lieux/);
+  assert.match(passport, /Peu commun<\/span><b>0 \/ 1<\/b>/);
   assert.match(passport, /data-av="route"/);
   assert.doesNotMatch(passport, /data-av="gps"/);
   assert.match(passport, /1 lieux inconnus/);
@@ -506,6 +508,32 @@ test("a pitched or assembling camp offers the 3D view, including during sleep", 
   assert.match(view(),control);
 });
 
+test("camp rest follows movement, shows the current stage and keeps folding available", () => {
+  const camp = {id:"tarp-leger",name:"Tarp léger",remaining:0};
+  const options = {stage:2,sleepWalkS:1800,napWalkS:300};
+  const state = {status:{camp},pack:{items:[],handsFree:2},campRest:options};
+  const view = () => renderBook("pack",state);
+  assert.match(view(), /Étape 2/);
+  assert.match(view(), /30 min de marche simulée avant la prochaine nuit/);
+  assert.match(view(), /5 min de marche simulée avant la sieste/);
+  assert.doesNotMatch(view(), /data-av="camp-(sleep|nap)"/);
+  assert.match(view(), /data-av="fold"/);
+  options.napWalkS = 0;
+  options.sleepWalkS = 1;
+  assert.match(view(), /1 min de marche simulée/);
+  assert.match(view(), /data-av="camp-nap" data-id="tarp-leger"/);
+  state.status.rest = {kind:"nap",remaining:18};
+  assert.match(view(), /Sieste en cours/);
+  assert.match(nextStep(state.status), /Sieste.*00:18/);
+  assert.doesNotMatch(view(), /data-av="(camp-sleep|camp-nap|fold)"/);
+  state.status.rest = null;
+  options.napWalkS = null;
+  options.sleepWalkS = 0;
+  assert.match(view(), /Sieste déjà prise/);
+  assert.doesNotMatch(view(), /data-av="camp-nap"/);
+  assert.match(view(), /data-av="camp-sleep"/);
+});
+
 test("sleep at camp shows a private estimate, countdown and the recorded outcome", () => {
   const camp = {id:"tente-trek", name:"Tente Trek", remaining:1};
   const night = {shelter:camp.name,duvet:"Duvet Été",pad:null,qualityPct:62,weatherMissing:true};
@@ -752,7 +780,7 @@ test("the daily adventure draws the loop in world metres without changing the sa
 
 test("la carte se débloque après le départ sans changer le nombre de visites", () => {
   const state = {
-    avatar: person, journey: { stamps: [], distanceM: 0, ascentM: 0, earned: 0 },
+    avatar: person, journey: { stamps: [], distanceM: 0, ascentM: 0, earned: 0, rewards: { firstHut: 150 } },
     pack: { waterMl: 0, massG: 0 }, status: { mapped: false, gps: false, goal: {} },
     places: [{ id: "col:1", kind: "col", name: "Port", xy: [500, 300] }],
     track: { cells: [0] }, tracks: [], grid: { width: 10, height: 10 },
@@ -763,6 +791,7 @@ test("la carte se débloque après le départ sans changer le nombre de visites"
   assert.match(renderBook("map", daily), /selected>Massif entier.*<canvas/s);
   assert.match(renderBook("book", daily), /data-av="map"/);
   assert.match(renderBook("start", state), /data-av="approach"/);
+  assert.match(renderBook("start", state), /tampon rapporte 150 gouttes/);
   state.status.mapped = true;
   assert.match(renderBook("book", state), /data-av="map"/);
   assert.match(renderBook("map", state), /Étendue de la carte/);

@@ -78,17 +78,17 @@ const stats = route => route ? `${metres(route.metres)} · D+ ${num(route.up)} m
 const minParty = item => Math.max(item.route?.access.minimum || 1, item.site.access?.minimum || 1);
 const held = s => !!(s.status.rest || s.status.busy || s.status.incident);
 
-function reward(site) {
-  const value = site.visited ? 0 : Math.max(site.prize, site.kind === "refuge" ? 150 : 0);
+function reward(s, site) {
+  const value = site.visited ? 0 : Math.max(site.prize, site.kind === "refuge" ? s.journey.rewards.hut : 0);
   return value ? `<span class="av-prize" aria-label="${drops(value)}">${drop}${num(value)}</span>` : "";
 }
 
 function challenges(s) {
   const list = [];
   if (!s.journey.animals?.some(a => a.id === "isard"))
-    list.push({ id: "isard", name: "Observer un isard", prize: 75, goal: "Première observation" });
+    list.push({ id: "isard", name: "Observer un isard", prize: s.journey.rewards.isard, goal: "Première observation" });
   if (!s.journey.ascentPaid)
-    list.push({ id: "dplus1500", name: "Cumuler 1 500 m de D+", prize: 400, goal: "En une seule sortie" });
+    list.push({ id: "dplus1500", name: "Cumuler 1 500 m de D+", prize: s.journey.rewards.ascent, goal: "En une seule sortie" });
   return list;
 }
 
@@ -106,7 +106,7 @@ function questRow(s, item, selected) {
     ${art(site.kind || site.id)}
     <span><b>${esc(site.name)}</b><small>${site.goal || stats(route)}</small>
       ${state ? `<strong>${state}</strong>` : ""}</span>
-    ${reward(site)}<span aria-hidden="true">›</span>
+    ${reward(s, site)}<span aria-hidden="true">›</span>
   </button>`;
 }
 
@@ -124,9 +124,9 @@ function partners() {
     : button("notices", "Trouver une cordée");
 }
 
-function questTitle(site, label) {
+function questTitle(s, site, label) {
   return `<div class="av-quest-title">${art(site.kind || site.id)}<div>
-    <h3>${esc(site.name)}</h3><span>${esc(label)}</span></div>${reward(site)}</div>`;
+    <h3>${esc(site.name)}</h3><span>${esc(label)}</span></div>${reward(s, site)}</div>`;
 }
 
 function challengeDetail(s, site) {
@@ -138,10 +138,12 @@ function challengeDetail(s, site) {
     : up >= 1500 ? "Seuil déjà franchi. Relève ce défi lors de ta prochaine sortie."
     : "Atteins 1 500 m de montée en une sortie, avant de dormir.";
   return `<div class="av-quest-detail" tabindex="-1">
-    ${questTitle(site, active ? "Défi suivi" : "Défi")}
+    ${questTitle(s, site, active ? "Défi suivi" : "Défi")}
     <p>${message}</p>
     ${isard ? "" : `<progress aria-label="Dénivelé positif" max="1500" value="${up}"></progress><p>${num(up)} / 1 500 m D+</p>`}
-    ${active ? "" : note(isard ? "50 gouttes pour l’observation, 75 si tu suis ce défi." : "Suis ce défi avant de franchir le seuil pour gagner les 400 gouttes.")}
+    ${active ? "" : note(isard
+      ? `${drops(s.journey.rewards.animal)} pour l’observation, ${num(site.prize)} si tu suis ce défi.`
+      : `Suis ce défi avant de franchir le seuil pour gagner ${drops(site.prize)}.`)}
     ${actions(pin(s, site), button(isard ? "animals" : "athlete", isard ? "Voir la faune" : "Mes aptitudes"))}
   </div>`;
 }
@@ -192,14 +194,15 @@ function routeDetail(s, item, advice, alternative) {
   const optional = (s.status.room || s.status.gps !== false) && canStart && reason && !item.advisory && !advice
     ? button("gps", gate.firstBlock ? "GPS jusqu’au passage" : "Partir quand même", site.id) : "";
   return `<div class="av-quest-detail" tabindex="-1" data-target="${esc(site.id)}">
-    ${questTitle(site, label)}
+    ${questTitle(s, site, label)}
     ${route ? `<p class="av-path-stats">${stats(route)}</p>` : ""}
     ${stop && !advice ? note(stop) : ""}
     ${reason ? `<p class="av-warning">${esc(reason)}</p>` : ""}
     ${group > 1 ? note("Cordée · " + s.status.size + " sur " + group + " minimum") : ""}
     ${fallback}
     ${group > s.status.size && !held(s) ? actions(partners()) : ""}
-    ${!site.visited && site.kind === "refuge" && site.prize < 150 && !active ? note(drops(site.prize) + " à l’arrivée, 150 au total si tu suis cet objectif.") : ""}
+    ${!site.visited && site.kind === "refuge" && site.prize < s.journey.rewards.hut && !active
+      ? note(`${drops(site.prize)} à l’arrivée, ${num(s.journey.rewards.hut)} au total si tu suis cet objectif.`) : ""}
     ${go && s.status.room ? note("Tu suivras automatiquement le trajet. Gère ton effort, ton eau et ton alimentation en chemin.") : ""}
     ${!s.status.room && s.status.gps === false && !site.visited && !site.goal ? note("Choisis « Suivre » pour afficher le cap sur ta boussole. Le GPS de randonnée calcule le trajet.") : ""}
     ${actions(go, pin(s, site), button("identify", "Repérer", site.id, held(s) ? "disabled" : ""))}

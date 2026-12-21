@@ -49,9 +49,13 @@ fn effort_uses_integer_parts_across_saves_and_caps_only_sweat() {
         j.outing.last_move = Some(run.clock_s);
         j.visit(&run, "hut", "Refuge", "refuge", 2100., false, true);
         j.visit(&run, "peak", "Pic", "sommet", 2900., false, false);
-        assert_eq!(j.drops, if run.clock_s == 1 { 400 } else { 600 });
+        assert_eq!(j.drops, if run.clock_s == 1 { 1200 } else { 1800 });
     }
-    assert_eq!(effort_units((0., 0., 0.), (0., 0., 10.)), DROP / 6);
+    let origin = (0., 0., 0.);
+    assert_eq!(effort_units(origin, (100., 0., 0.)), 3 * DROP);
+    assert_eq!(effort_units(origin, (0., 5., 0.)), 3 * DROP);
+    assert_eq!(effort_units(origin, (0., 0., 0.001)), 3 * DROP / 10);
+    assert_eq!(effort_units(origin, (0., 0., 10.)), DROP / 2);
     let mut j = Journey::default();
     for _ in 0..5 {
         j.credit(DROP / 6);
@@ -60,6 +64,46 @@ fn effort_uses_integer_parts_across_saves_and_caps_only_sweat() {
     assert_eq!(j.drops, 0);
     j.credit(DROP / 6);
     assert_eq!(j.drops, 1);
+}
+
+#[test]
+fn rewards_apply_to_new_earnings_only_and_match_the_passport() {
+    let run = new();
+    let mut j = Journey::new_adventure();
+    // Simulate an existing balance with half a drop from the previous rates.
+    j.credit(50 * DROP + DROP / 2);
+    j.outing.last_move = Some(run.clock_s);
+    let (mut j, run) = reload(&j, &run);
+    assert_eq!(j.drops, 350);
+    assert_eq!(j.ui(&run)["earned"], 50);
+    j.credit(effort_units((0., 0., 0.), (50., 0., 0.)));
+    assert_eq!(j.drops, 352);
+    for (id, kind, height, expected) in [
+        ("lake", "lac", 2000., 150),
+        ("pass", "col", 2100., 300),
+        ("peak", "sommet", 2999., 450),
+        ("high", "sommet", 3000., 1500),
+    ] {
+        assert_eq!(j.visit(&run, id, id, kind, height, false, false), expected);
+        assert_eq!(j.visit(&run, id, id, kind, height, false, false), 0);
+    }
+    assert!(j.pin("hut"));
+    assert_eq!(
+        j.visit(&run, "hut", "Refuge", "refuge", 1900., false, true),
+        450
+    );
+    assert_eq!(j.observe(&run, "marmotte", "Marmotte"), 150);
+    assert!(j.pin("isard"));
+    assert_eq!(j.observe(&run, "isard", "Isard"), 225);
+    let (mut j, run) = reload(&j, &run);
+    assert_eq!(j.observe(&run, "isard", "Isard"), 0);
+    assert_eq!(j.drops, 3577);
+    let ui = j.ui(&run);
+    assert_eq!(ui["earned"], 3277);
+    assert_eq!(ui["rewards"]["hut"], 450);
+    assert_eq!(ui["rewards"]["isard"], 225);
+    assert_eq!(ui["rewards"]["ascent"], 1200);
+    assert_eq!(ui["animals"][0]["reward"], 225);
 }
 
 #[test]
@@ -147,7 +191,7 @@ fn abandon_carries_its_cause_and_never_credits_the_transfer() {
     run.end();
     assert!(j.rescue(&mut run, [123., 0., 2100.], true));
     assert_eq!(j.rescue_destination(), "hut");
-    assert_eq!(j.drops, 40);
+    assert_eq!(j.drops, 120);
     assert_eq!(j.distance_m, 1.);
     assert_eq!(run.origin.unwrap().x, 123.);
     assert!(j.ui(&run)["last"]["cause"]

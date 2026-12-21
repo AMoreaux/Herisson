@@ -1,9 +1,9 @@
 import { dreamOverlay } from "./dream.js";
 // The viewer owns the clock. The controls only read it or request a change.
 export const stories = [
-  { minutes: 12, id: "aube", title: "Avant que le monde ne s’éveille", from: "Refuge de Vénasque · 4 h 30", to: "Port de Vénasque · 7 h 37" },
-  { minutes: 12, id: "lac", title: "Après la pluie", from: "Vallée de Benasque · 14 h 20", to: "Ibón de Villamuerta · 16 h" },
-  { minutes: 12, id: "retour", title: "Une lumière au loin", from: "Port de Vénasque · 19 h 50", to: "Refuge de Vénasque · 22 h 55" },
+  { minutes: 4, id: "aube", title: "Le voleur d’aurore", from: "Au bivouac · Une étincelle emporte le matin", to: "Le dormeur respire encore" },
+  { minutes: 4, id: "lac", title: "Le lac à l’envers", from: "Au bivouac · La pluie retourne aux étoiles", to: "Le dormeur respire encore" },
+  { minutes: 5, id: "retour", title: "Le fil des lanternes", from: "Au bivouac · Une cloche appelle au loin", to: "Le dormeur respire encore" },
   { minutes: 3, id: "luciole", title: "À la lueur d’une luciole", from: "La Besurta · La nuit prend son envol", to: "Vénasque · Une dernière lueur sur l’eau" },
   { minutes: 4, id: "orage", title: "L’Aneto sous les éclairs", from: "Col de Coronas · Trois frontales sous la pluie", to: "Sommet de l’Aneto · Le jour se lève" },
   { minutes: 5, id: "etoiles", title: "La nuit en une poignée d’étoiles", from: "Port de Vénasque · Le jour s’efface", to: "La première lumière" },
@@ -86,7 +86,7 @@ export function parenthese(story) {
     </div>`;
   document.body.append(film);
   const el = selector => film.querySelector(selector);
-  const dream = ["songe", "goutte", "braise", "souffle", "gypaete", "automnes"].includes(story.id)
+  const dream = ["aube", "lac", "retour", "songe", "goutte", "braise", "souffle", "gypaete", "automnes"].includes(story.id)
     ? dreamOverlay(film, story.id) : null;
   const start = el("[data-start]"), toggle = el("[data-toggle]"), slider = el("input");
   const send = (value, seconds) => {

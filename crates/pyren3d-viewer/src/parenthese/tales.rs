@@ -7,6 +7,9 @@ use pyren3d_terrain::{weather::openmeteo::CellValues, LocalProjection, Trail};
 mod flights;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tale {
+    Aurora,
+    Mirror,
+    Lantern,
     Race,
     Bird,
     Drop,
@@ -30,6 +33,9 @@ fn wave(t: f64, a: f64, b: f64, c: f64, d: f64) -> f64 {
 impl Tale {
     pub fn id(self) -> &'static str {
         match self {
+            Aurora => "aube",
+            Mirror => "lac",
+            Lantern => "retour",
             Race => "frontales",
             Bird => "gypaete",
             Drop => "goutte",
@@ -43,7 +49,7 @@ impl Tale {
     pub fn duration(self) -> f64 {
         match self {
             Wolf | Ember => 180.,
-            Eclipse | Years | Bird => 240.,
+            Aurora | Mirror | Eclipse | Years | Bird => 240.,
             _ => 300.,
         }
     }
@@ -51,6 +57,9 @@ impl Tale {
         // Eclipse is an imagined alignment. Run the palette through twilight
         // and back, while the corona remains fixed over the same ridge.
         let minutes = match self {
+            Aurora => -128. + 193. * wave(t, 25., 108., 147., 220.),
+            Mirror => -128. + 109. * wave(t, 15., 62., 172., 223.),
+            Lantern => -128. - 142. * wave(t, 40., 137., 174., 276.),
             Race => -168. + 156. * ease(t, 122., 271.) + 47. * ease(t, 242., 297.),
             Bird => -8. + 155. * ease(t, 0., 231.),
             Drop => 692. + 320. * ease(t, 90., 278.),
@@ -73,6 +82,24 @@ impl Tale {
         let winter = wave(t, 125., 165., 196., 230.);
         let storm = wave(t, 136., 158., 191., 216.);
         let (temp, wind, cloud, rain) = match self {
+            Aurora => (
+                9.,
+                3. + 31. * wave(t, 29., 90., 135., 192.),
+                2. + 27. * wave(t, 43., 77., 143., 172.),
+                0.,
+            ),
+            Mirror => (
+                13.,
+                2. + 11. * wave(t, 18., 42., 53., 80.),
+                2. + 66. * wave(t, 16., 42., 55., 91.),
+                3. * wave(t, 22., 38., 47., 65.),
+            ),
+            Lantern => (
+                11.,
+                4. + 12. * gust,
+                2. + 32. * wave(t, 102., 137., 159., 193.),
+                0.,
+            ),
             Race => (15., 6. + 30. * storm, 4. + 83. * storm, 4. * storm),
             Bird => (
                 11.,
@@ -116,6 +143,8 @@ impl Tale {
     }
     pub fn mist(self, t: f64) -> (f32, f32) {
         match self {
+            Aurora => (2650., 0.003 * wave(t, 45., 76., 120., 166.) as f32),
+            Lantern => (2350., 0.002 * wave(t, 98., 128., 149., 180.) as f32),
             Bird => (2750., 0.0035 * wave(t, 28., 68., 133., 167.) as f32),
             Wind => (2420., 0.0025 * wave(t, 83., 110., 210., 263.) as f32),
             Eclipse => (2870., 0.0016),
@@ -339,8 +368,25 @@ mod tests {
         .unwrap()
     }
     #[test]
+    fn three_dreams_return_to_the_same_camp_after_a_seek() {
+        for (id, k) in [("aube", Aurora), ("lac", Mirror), ("retour", Lantern)] {
+            assert!(Story::from_id(id) == Some(Story::Tale(k)));
+            let mut j = scene(k);
+            let start = j.position(0.);
+            j.seek(104.);
+            assert!(j.position(0.).distance(start) > 300.);
+            j.seek(k.duration());
+            assert!(j.position(0.).distance(start) < 0.01);
+            assert_eq!(k.clock(0.), k.clock(k.duration()));
+        }
+    }
+
+    #[test]
     fn short_films_have_continuous_paths_and_seekable_scenery() {
         for (k, seconds) in [
+            (Aurora, 240),
+            (Mirror, 240),
+            (Lantern, 300),
             (Race, 300),
             (Bird, 240),
             (Drop, 300),

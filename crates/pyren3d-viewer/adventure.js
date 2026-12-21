@@ -48,6 +48,7 @@ export function packStatus(j) {
 export function nextStep(j, gps) {
   if (j.distress) return "Secours · " + clock(Math.ceil(j.distress.remaining));
   if (j.incident) return "Imprévu · " + j.incident.title;
+  if (j.camp && j.rest?.kind === "nap") return "Sieste · " + clock(Math.ceil(j.rest.remaining));
   if (j.camp && j.rest?.kind === "sleep") return "Sommeil · " + clock(Math.ceil(j.rest.remaining));
   if (j.camp?.cooking) return "Cuisson · " + clock(Math.ceil(j.camp.cooking.remaining / 3.25));
   if (j.busy > 0) return gearTime(j.busyLabel, j.busy);
@@ -274,7 +275,7 @@ export function adventureDesk() {
     if (isGear && !at("[data-selected]")) gear.selected = "";
     if (isGear && state.pack.busyS) {
       for (const b of content.querySelectorAll("button[data-av]"))
-        if (["pitch", "lantern-on", "lantern-off", "lantern-charge", "cook", "fold", "camp-sleep", "fill", "drink", "move", "eat", "light", "battery", "blanket", "load", "save", "kit-new", "kit-update", "pay"].includes(b.dataset.av))
+        if (["pitch", "lantern-on", "lantern-off", "lantern-charge", "cook", "fold", "camp-sleep", "camp-nap", "fill", "drink", "move", "eat", "light", "battery", "blanket", "load", "save", "kit-new", "kit-update", "pay"].includes(b.dataset.av))
           b.disabled = true;
     }
     const parent = trail.at(-1)?.page;
@@ -612,8 +613,8 @@ export function adventureDesk() {
       }
       if (av === "fold")
         return change(av, { id }, state.status.camp?.remaining ? "Montage annulé." : "Abri replié.");
-      if (av === "sleep" || av === "nap" || av === "camp-sleep") {
-        command(av, av === "camp-sleep" ? { id } : {});
+      if (av === "sleep" || av === "nap" || av === "camp-sleep" || av === "camp-nap") {
+        command(av, av.startsWith("camp-") ? { id } : {});
         return dialog.close();
       }
       if (av === "call") {
@@ -880,6 +881,7 @@ export function adventureDesk() {
       const campChanged = page === "pack" && (state.status.camp?.id !== j.camp?.id ||
         state.status.campFire !== j.campFire ||
         state.status.camp?.lantern?.id !== j.camp?.lantern?.id ||
+        state.status.rest?.kind !== j.rest?.kind ||
         !!state.status.camp?.cooking !== !!j.camp?.cooking ||
         !!state.status.camp?.remaining !== !!j.camp?.remaining);
       const coldChanged = page === "pack" && (state.status.cold?.label !== j.cold?.label ||

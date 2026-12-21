@@ -17,7 +17,7 @@ const game = {
   grid: { width: 10, height: 10 },
   tracks: [],
   track: { cells: [] },
-  journey: { stamps: [] },
+  journey: { stamps: [], rewards: { tiers: [] } },
   places: [{ kind: "sommet", access }],
 };
 

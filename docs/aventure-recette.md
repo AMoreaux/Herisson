@@ -12,8 +12,8 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory crates/pyren3d-viewer/d
 ```
 
 1. Dans un profil de navigateur neuf, ouvrir [le jeu](http://127.0.0.1:8080/), se connecter avec un compte de test et choisir **Aventure**. Pour reproduire le scénario de repli, bloquer les requêtes météo. Vérifier que **La Rencluse · dernier virage** est présélectionné, à environ 100 m par le sentier balisé. Garder l’intensité à 65 %. Au départ, le solde est de 300 gouttes et la boutique est inaccessible.
-2. Démarrer le chronomètre réel après la création. Ouvrir la suggestion **La Rencluse** et suivre le sentier balisé. En cas d’imprévu, vérifier que les mètres et l’horloge d’effort restent fixes, puis choisir la première réponse. À l’arrivée, vérifier que le tampon est attribué avant la porte. Laisser le GPS atteindre les marches. Vérifier que les achats, les kits et l’eau gratuite restent verrouillés à l’extérieur. Relever le solde puis choisir **Entrer au refuge**.
-3. Vérifier la mention **Kit de départ offert** et un solde inchangé. Dans **Équipement**, vérifier la tenue, la frontale, les deux mains libres, la ceinture de 2 L, la flasque pleine de 500 ml et la barre. Boire 150 ml puis sortir et entrer à nouveau. Vérifier que le kit reste unique et que la flasque contient 350 ml.
+2. Démarrer le chronomètre réel après la création. Ouvrir la suggestion **La Rencluse** et suivre le sentier balisé. En cas d’imprévu, vérifier que les mètres et l’horloge d’effort restent fixes, puis choisir la première réponse. À l’arrivée, vérifier que le premier tampon rapporte 150 gouttes avant la porte, en plus des gains de marche. Laisser le GPS atteindre les marches. Vérifier que les achats, les kits et l’eau gratuite restent verrouillés à l’extérieur. Relever le solde puis choisir **Entrer au refuge**.
+3. Vérifier la mention **Kit de départ offert** et un solde inchangé. Dans **Équipement**, vérifier la tenue, la frontale, les deux mains libres, la ceinture de 2 L, la flasque pleine de 500 ml et la barre. Boire 150 ml puis sortir et entrer à nouveau. Vérifier que le kit reste unique, que le tampon ne rapporte plus de gouttes et que la flasque contient 350 ml.
 4. Lancer une sieste. Toucher la carte, recharger après quatre secondes et contrôler la reprise du décompte sans guidage au réveil. Comparer le personnage, le solde et l’eau. Refaire le test en fermant l’onglet pendant un imprévu.
 5. Pour vérifier le repli hors ligne, laisser le jeu enregistrer son cache, puis couper le réseau. Depuis le catalogue local, choisir **Reprendre Aventure sur le terrain de base**. Faire un achat au refuge, fermer et reprendre. Dans un profil de test distinct, retirer une tuile essentielle du cache. La reprise doit disparaître et la partie locale rester intacte.
 
@@ -129,6 +129,10 @@ python3 -B scripts/validation/score.py
 | I | Le contre-la-montre local rejoue les deux départs historiques. Le suivi vérifié accepte aussi le dernier virage. La [recette des records](aventure-records.md#vérifier-les-résultats-et-les-retraits) contrôle l’admission des preuves dans une base de test, les consentements séparés et le retrait sur un second appareil. |
 
 Pour la non-régression de Course, comparer le rapport de `score.py` à celui de la base avec le même outillage. Les 421 lignes concordent sur cette révision. Les contrôles de compétition reconstruisent les moteurs courants et historiques selon [les consignes du dépôt](../AGENTS.md). Les deux sondes d’orthophotos ignorées par défaut sont indépendantes de la vérification des lieux.
+
+### Vérifier le réveil au bivouac
+
+Après une nuit, rouvrir le carnet à la même position. Vérifier le passage à l’étape suivante, le refus d’une deuxième nuit et le maintien du repli. Recharger la partie et remonter l’abri au même endroit. La marche restante doit être inchangée. Après 5 minutes de marche simulée, lancer une sieste, suspendre puis reprendre. Au réveil, la sortie et la distance sont conservées. Aucune deuxième sieste ne doit être proposée. Après 30 minutes de marche cumulées dans la sortie, le sommeil complet redevient disponible.
 
 ### Comparer cinq nuits en bivouac
 
