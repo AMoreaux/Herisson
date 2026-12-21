@@ -159,12 +159,12 @@ impl Journey {
         rt.state.glycogen_g += stored;
     }
 
-    // Give a camp dinner 45 minutes of transit, keeping the hut's two hours.
+    // Give a camp dinner 45 minutes of transit, allow four hours in a hut.
     // The ordinary step already covered one second. Only digestion and storage
     // get the extra time, so interruptions never grant the rest of the night.
     fn digest_sleep_tick(run: &mut Sortie, camp: bool) {
         use crate::physio::{aptitudes::Aptitudes, nutrition::Stress};
-        let seconds = if camp { 45. * 60. } else { 2. * 3600. };
+        let seconds = if camp { 45. * 60. } else { 4. * 3600. };
         let extra = seconds / (Kind::Sleep.duration() * SPEED) - 1.;
         let rt = &mut run.rt;
         let before = rt.fuel.absorbed_g;
@@ -543,46 +543,71 @@ impl Journey {
         self.backtrack.clear();
     }
 
+    fn stationary(pos: [f64; 3]) -> crate::physio::session::StepInput {
+        crate::physio::session::StepInput {
+            at: crate::physio::model::Conditions {
+                altitude_m: pos[2],
+                slope: 0.,
+                moving: false,
+                m_tech: 1.,
+            },
+            boost: false,
+            pos,
+            moved_m: 0.,
+            dt: 1.,
+        }
+    }
+
+    // Setup and cooking take time before the meal enters the stomach.
+    // These ticks never contribute to GPS walking times or experience.
+    pub(in crate::sortie::sim::aventure) fn project_stop(
+        run: &mut Sortie,
+        pos: [f64; 3],
+        seconds: u32,
+    ) {
+        run.rt.drift_rest = crate::physio::model::DriftRest::Standing;
+        let input = Self::stationary(pos);
+        for _ in 0..seconds {
+            run.rt.step(input);
+        }
+    }
+
     // A forecast has no world clock, journal, progress awards or race events.
     // Use the ordinary rest metabolism and departure rules on its private runner.
     pub(in crate::sortie::sim::aventure) fn project_sleep(
         run: &mut Sortie,
         pos: [f64; 3],
-        quality: u32,
-        cold: f64,
-        weather: Option<crate::physio::thermique::ThermalWeather>,
+        camp: Option<(u32, f64, Option<crate::physio::thermique::ThermalWeather>)>,
+        progress: &mut ProjectedProgress,
     ) {
-        use crate::physio::{
-            model::{Conditions, DriftRest},
-            session::StepInput,
+        let input = Self::stationary(pos);
+        let (departure, cold, weather) = match camp {
+            Some((quality, cold, weather)) => (Departure::Camp(quality), cold, weather),
+            None => {
+                Self::balance_in_hut(run);
+                (Departure::Sleep, 0., Some(HUT_AIR))
+            }
         };
-        let at = Conditions {
-            altitude_m: pos[2],
-            slope: 0.,
-            moving: false,
-            m_tech: 1.,
-        };
-        let rt = &mut run.rt;
-        rt.drift_rest = DriftRest::Sleep;
-        rt.thermal_loads.sheltered = true;
-        rt.thermal_loads.shelter_cold = cold;
-        rt.thermal_loads.shelter_weather = weather;
+        run.rt.drift_rest = crate::physio::model::DriftRest::Sleep;
         for _ in 0..(Kind::Sleep.duration() * SPEED) as u32 {
-            run.rt.step(StepInput {
-                at,
-                boost: false,
-                pos,
-                moved_m: 0.,
-                dt: 1.,
-            });
-            Self::digest_sleep_tick(run, true);
+            let loads = &mut run.rt.thermal_loads;
+            loads.sheltered = true;
+            loads.shelter_cold = cold;
+            loads.shelter_weather = weather;
+            run.rt.step(input);
+            if camp.is_none() {
+                Self::balance_in_hut(run);
+            }
+            Self::digest_sleep_tick(run, camp.is_some());
             Self::replenish(run, 1.);
         }
         run.rt.thermal_loads.shelter_cold = 0.;
         run.rt.thermal_loads.shelter_weather = None;
-        let profile = run.rt.profile.clone().expect("Aventure profile");
+        let mut profile = run.rt.profile.clone().expect("Aventure profile");
+        progress.apply(&mut profile);
         let (unlit, cap) = (run.unlit, run.light_cap_mps);
-        Self::depart(run, pos, Departure::Camp(quality), &profile);
+        Self::depart(run, pos, departure, &profile);
+        progress.wake(run);
         run.unlit = unlit;
         run.light_cap_mps = cap;
     }
@@ -590,8 +615,7 @@ impl Journey {
     fn new_outing(&mut self, run: &mut Sortie, pos: [f64; 3], kind: Departure) {
         let mut profile = run.rt.profile.clone().expect("Aventure profile");
         if matches!(kind, Departure::Sleep | Departure::Camp(_)) {
-            profile.aptitudes = self.experience.applied();
-            profile.vo2max = f64::from(self.vo2max());
+            self.experience.apply(&mut profile, self.active_s);
         }
         Self::depart(run, pos, kind, &profile);
         self.rest_fraction = 0.;
@@ -651,12 +675,21 @@ impl Journey {
                 // Personal emergency aid, not inventory. Restore a reserve
                 // floor and offset the water deficit without filling bottles.
                 rt.state.glycogen_g = rt.state.glycogen_g.max(rt.engine.athlete.glycogen0_g * 0.5);
-                if let Some(h) = &mut rt.hydration {
-                    let aid = (-h.balance_l()).max(0.);
-                    h.absorbed_l += aid;
-                    h.drunk_l += aid;
-                    rt.nutrition.balance_l = h.balance_l();
-                }
+            }
+        }
+        // Hut water is drunk during the night. Count pending sips before
+        // topping up and leave the player's containers untouched.
+        if matches!(kind, Departure::Sleep | Departure::Recovery) {
+            if let Some(h) = &mut rt.hydration {
+                let pending = if matches!(kind, Departure::Sleep) {
+                    h.gastric_l
+                } else {
+                    0.
+                };
+                let aid = (-h.balance_l() - pending).max(0.);
+                h.absorbed_l += aid;
+                h.drunk_l += aid;
+                rt.nutrition.balance_l = h.balance_l();
             }
         }
         // Preserve the long-lived loads through a change of outing. A night

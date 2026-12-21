@@ -97,12 +97,6 @@ pub struct Journey {
     line: Vec<(f64, DVec2)>,
     pub christmas: Option<Box<christmas::Route>>,
     legs: Vec<Vec<(f64, DVec2)>>,
-    #[cfg(target_arch = "wasm32")]
-    pub detached: Option<(glam::Vec3, f32, f32)>,
-    #[cfg(target_arch = "wasm32")]
-    pub movement: u8,
-    #[cfg(target_arch = "wasm32")]
-    pub framing: [f64; 3],
     // Shared cue timeline, 0..720. Playback and audio use real seconds.
     pub time: f64,
     pub paused: bool,
@@ -189,12 +183,6 @@ impl Journey {
             line,
             christmas: None,
             legs: vec![],
-            #[cfg(target_arch = "wasm32")]
-            detached: None,
-            #[cfg(target_arch = "wasm32")]
-            movement: 0,
-            #[cfg(target_arch = "wasm32")]
-            framing: [0.; 3],
             time: 0.,
             paused: true,
         }
@@ -318,7 +306,9 @@ impl Journey {
         !self.paused
             && self.story != Story::Firefly
             && if let Story::Tale(k) = self.story {
-                k == Tale::Eclipse && self.seconds() < 222.
+                k == Tale::Eclipse
+                    && self.seconds() < 222.
+                    && !(100. ..140.).contains(&self.seconds())
             } else if self.story == Story::Dream {
                 (dream::RISE..dream::TAKEOFF).contains(&self.seconds())
             } else if self.story == Story::Crossing {

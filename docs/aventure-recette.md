@@ -26,12 +26,26 @@ Sur mobile et ordinateur, vérifier que l’arrivée affiche **Hospice de France
 1. Dans la boutique, vérifier que le short double reste verrouillé avant **Premier lac**. Retirer gratuitement la montre GPS, acheter un gel et vérifier que seul le prix du gel a été débité. Recharger la partie et contrôler les deux objets ainsi que le solde.
 2. Contrôler que dix minutes réelles font avancer l’horloge du massif d’une heure hors changement d’heure. Comparer les saisons et la météo au même endroit sur deux appareils à l’heure. Vérifier le fonctionnement sans accès aux prévisions en ligne. Les tests du [climat](../crates/pyren3d-terrain/src/sortie/sim/aventure/climate.rs) couvrent les fréquences et les transitions.
 
+### Préparer une sortie depuis l’Hospice
+
+1. Choisir l’Aneto dans le passeport, suivre un défi et recharger. Les deux objectifs restent distincts et le sommet reste masqué sur la carte tant qu’il est inconnu.
+2. Comparer les trois boucles chez le gardien. Vérifier leurs distances approximatives de 1,14, 2,05 et 4,03 km, puis les durées, la fatigue finale, le risque thermique et les provisions. La consultation laisse les jauges et les succès intacts.
+3. Déposer la flasque au coffre. Sur la grande boucle, ouvrir **Optimiser mon équipement**, fermer sans appliquer et vérifier le coffre. Appliquer ensuite, contrôler le solde et le nouveau bilan, puis comparer un sommet sous 3 000 m en aller-retour à un refuge en aller simple.
+4. Franchir 1 km et contrôler le déblocage dans le fil. Au retour, activer **Nouveautés**, retirer la polaire et vérifier qu’elle quitte la liste. Confirmer que les boucles de 2 et 4 km restent disponibles.
+
 ### Progression depuis l’Hospice
 
 1. Partir du van sur une nouvelle partie. Entrer à l’Hospice et garder uniquement le kit offert. Vérifier que la polaire et les crampons sont verrouillés.
 2. Choisir la **Boucle de l’Hospice** chez le gardien. Lancer la marche sans GPS. Au retour, franchir la porte et vérifier que la boucle a disparu. Retirer gratuitement la polaire, le short thermique et le sac 5 L. Les crampons restent verrouillés.
 3. Repartir vers le refuge de Vénasque. Vérifier le franchissement du virage et les succès **3 km**, **5 km** et **500 m D+** en cumulant les deux sorties. Au refuge, retirer les premiers crampons et le sac 12 L sans débit. Vérifier que le GPS de randonnée attend le premier col.
 4. Reprendre une ancienne sauvegarde de 4 km avec les premiers crampons encore en boutique. Vérifier que leur retrait reste possible, que **3 km** est acquis et que **5 km** reste à atteindre. Sauvegarder et recharger pour contrôler que les anciens droits restent inchangés.
+
+### De Vénasque à l’Aneto
+
+1. Vérifier à Vénasque que le gardien propose le pic de Sauvegarde comme premier sommet quand la voie est ouverte. Une destination choisie explicitement reste prioritaire.
+2. Comparer deux départs du même point avec le sac 12 L et les crampons. Pour le second, prendre aussi un petit-déjeuner froid, six barres et la poche de 2 L remplie. Passer par le port de Vénasque et le pic de Sauvegarde. À la Rencluse, vérifier le retrait gratuit de la corde, du baudrier et du piolet Ride.
+3. En dehors du service chaud, vérifier que le menu complet reste indisponible. Reprendre à l’ouverture, remplir les contenants, acheter neuf barres, prendre un menu montagnard complet et dormir une fois. Vérifier le débit de 40 gouttes pour le menu, la digestion et la compensation du déficit hydrique sans remplissage automatique des gourdes.
+4. Comparer le niveau de glucides au sommet à intensité identique. Contrôler le refus en solo sur le glacier quand la cordée est obligatoire. Confirmer l’arrivée collective une seconde fois et vérifier que les récompenses ne sont créditées qu’une fois.
 
 ### Cartographie progressive
 
@@ -180,6 +194,52 @@ Laisser le rêve se terminer. Vérifier le retour sous la toile huit secondes av
 
 Après une nuit, rouvrir le carnet à la même position. Vérifier le passage à l’étape suivante, le refus d’une deuxième nuit et le maintien du repli. Recharger la partie et remonter l’abri au même endroit. La marche restante doit être inchangée. Après 5 minutes de marche simulée, lancer une sieste, suspendre puis reprendre. Au réveil, la sortie et la distance sont conservées. Aucune deuxième sieste ne doit être proposée. Après 30 minutes de marche cumulées dans la sortie, le sommeil complet redevient disponible.
 
+### Vérifier les gestes spontanés
+
+Sur ordinateur et téléphone, en Poursuite par temps calme, marcher avec un sac de randonnée et les mains libres. Après quelques secondes, vérifier les deux tractions décalées, le léger mouvement du sac et la continuité des pas. Refaire le trajet avec la ceinture de 2 L seule, puis avec les bâtons en main. Le personnage doit garder sa prise et laisser la ceinture tranquille.
+
+Porter une veste par vent soutenu (au moins 5,5 m/s ou rafales à 9,5 m/s). Vérifier que le col se relève une fois, redescend progressivement après une accalmie et reste inactif si la veste est rangée. Marcher assez longtemps pour transpirer et observer la main droite balayer le front. Le salut à un autre randonneur reste prioritaire.
+
+Remonter une pente de plus de 6° pendant plusieurs secondes. Vérifier deux inspirations brèves suivies chacune d’une expiration plus longue, y compris avec les bâtons. Tester la pause, la reprise et **Ambiance de la vallée** à zéro. Vérifier que les gestes ne se superposent ni à la nage, ni aux haltes assises, ni aux scènes de bivouac.
+
+### Vérifier les empreintes dans la neige
+
+Sur ordinateur et téléphone, marcher quelques secondes sur une pente enneigée en Poursuite. Replier les jauges, s’arrêter et regarder derrière soi. Vérifier l’alternance des deux semelles, le sens des pointes, l’absence de nouveaux pas à l’arrêt et la stabilité des traces quand la caméra tourne ou change de distance. Refaire le trajet sur herbe nue puis au bord de l’eau. Les traces doivent rester sur la neige.
+
+Comparer le même passage par temps calme, par vent fort, puis sous des chutes de neige. Les crampons et les bords doivent s’estomper avant que l’empreinte disparaisse. Ouvrir puis refermer la carte, quitter Aventure et revenir. La carte ne doit pas montrer les semelles et une nouvelle session doit repartir sans traces. Les tests de [footprints.rs](../crates/pyren3d-viewer/src/footprints.rs) couvrent aussi le dégel, les limites de la grille et l’effacement quand la couverture est déjà complète.
+
+### Suivre les traces des isards
+
+Sur ordinateur et téléphone, approcher à pied un groupe de [fauna.rs](../crates/pyren3d-terrain/src/fauna.rs) en hiver, une fois la neige installée. Par exemple, partir de la position locale (2220, 4020) vers le nord, à environ 80 m du groupe. En Poursuite, distinguer les deux pointes des sabots et les semelles du marcheur. Suivre la piste, vérifier que les traces restent fixes quand on tourne, puis observer la bifurcation des traces quand les isards s’écartent. Seule la vue du troupeau peut valider l’observation.
+
+Le premier passage est reconstitué au plus une fois par groupe et par sortie, à moins de 125 m. Vérifier qu’il ne réapparaît pas après effacement. Les sabots sont agrandis et se comblent plus lentement que les semelles pour rendre la piste lisible. Les animaux continuent de marquer leurs déplacements réels sur la neige. Sur sol nu, aucune empreinte. Les [tests de la piste](../crates/pyren3d-viewer/src/footprints/isards.rs) vérifient aussi les obstacles et les ruptures de déplacement.
+
+### Vérifier le regard en marche
+
+De jour, en Poursuite, approcher un groupe d’isards de biais, marcher sous le vol de vautours fauves, puis longer un lac dégagé. Sur téléphone, replier le panneau des jauges pour voir le marcheur. Sur ordinateur, faire tourner la caméra autour de lui. Vérifier que la tête suit le même animal pendant quelques secondes ou garde un point sur l’eau tandis que la marche continue. Le cadrage, le cap et la vitesse restent libres. Le squelette ne comporte pas d’articulation indépendante des yeux.
+
+Faire demi-tour ou passer derrière une crête. Vérifier le retour progressif au chemin et l’absence de regards répétés à chaque pas. Contrôler aussi le salut, la main sur le front, la pause et la reprise. En vue immersive, vérifier que la caméra ne pivote pas seule et que le carnet exige toujours une observation dans le cadre.
+
+### Vérifier le salut sur le sentier
+
+De jour par temps sec, partir seul du parking de l’Hospice de France. Choisir **Rejoindre** et observer le sentier en Poursuite sur ordinateur puis en vue immersive sur téléphone. Rattraper le marcheur, vérifier la main levée du côté du joueur, la réponse de tête en vue extérieure, les pas décalés et le passage sur le côté. Le GPS et la caméra doivent conserver leur réglage. Le passant ne reçoit ni pseudo ni marqueur et ne rejoint pas la cordée.
+
+En marche libre, suivre un long sentier, mettre en pause pendant une rencontre, puis repartir et faire demi-tour. Le passant reprend sa marche dans sa direction initiale. Vérifier le silence des deux foulées avec **Ambiance de la vallée** à zéro. Contrôler aussi l’absence de passant pendant le bivouac, la nuit et en cordée.
+
+### Vérifier les rencontres avec la faune
+
+Sur ordinateur et téléphone, tester de jour par temps sec. Les groupes du jeu sont placés dans `HABITATS` dans [fauna.rs](../crates/pyren3d-terrain/src/fauna.rs). En Poursuite, approcher un groupe d’isards à pied. S’arrêter à une trentaine de mètres, changer de direction puis attendre. Vérifier le regard, le demi-tour et l’arrêt à distance. En Drone, déplacer seulement la caméra ne doit pas provoquer la fuite.
+
+Près des terriers, activer le son avant d’approcher. Écouter le sifflement au moment où les marmottes se dressent, puis contrôler le retour au terrier. Refaire le trajet avec **Son de la faune** à zéro. Vérifier aussi la mise en pause et la reprise.
+
+Suivre un vautour fauve pendant plusieurs tours par grand soleil puis sous un ciel couvert. Comparer le gain d’altitude et l’inclinaison des ailes. La simulation simplifie les ascendances et garde une marge au-dessus du relief. Vérifier que les rencontres ne changent ni la caméra ni le trajet GPS.
+
+### Vérifier les panoramas de crête
+
+Sur ordinateur et téléphone, rejoindre le port de Vénasque en Poursuite et le pic de Sauvegarde en Drone. Au passage, contrôler que la rafale accompagne la validation et que la marche reste libre. Avec un trajet GPS encore actif, la caméra doit continuer à suivre le trajet.
+
+À l’arrêt, attendre la disparition des commandes, observer la respiration, puis comparer la vallée cadrée au col et le mouvement circulaire au sommet. Vérifier la musique de halte et le retour des commandes au premier toucher sans nouvelle destination. Rester sur place pour vérifier que seule la pause ordinaire revient ensuite. Contrôler aussi les animations réduites, les alertes et la vue immersive. La scène ne doit ajouter ni distance ni récompense.
+
 ### Comparer cinq nuits en bivouac
 
 ```sh
@@ -289,10 +349,26 @@ Dans les deux cas, le journal indique le secours. Le compteur reste à l’étap
 
 Le [calcul des réserves](../crates/pyren3d-terrain/src/sortie/sim/aventure/supplies/itinerary.rs) utilise les relevés du [trajet GPS](../crates/pyren3d-viewer/src/app_adventure_itinerary.rs). Les tests Rust du sac et les tests du carnet couvrent les pénuries, la filtration, les retours et le décompte des repas.
 
-1. Au refuge gardé, ouvrir **Autonomie du sac** depuis une expédition. Contrôler l’arrivée proposée. Ajouter un autre repère, puis le refuge de départ. Le bilan doit prévoir deux repas. Vérifier les distances de chaque tronçon.
+1. Au refuge gardé, ouvrir **Autonomie du sac** depuis une expédition. Contrôler l’arrivée proposée. Ajouter un autre repère, puis le refuge de départ. Avec deux emplacements possibles, le bilan doit prévoir deux repas. Vérifier les distances de chaque tronçon.
 2. Préparer une seule ration pour trois étapes, puis modifier le sac et refaire le calcul. Vérifier que le coffre ne complète pas les réserves et que les changements de sélection effacent le résultat précédent.
 3. Essayer un itinéraire qui passe près d’une source connue avec puis sans filtre. Vérifier que le manque avant un plein reste visible. Une source encore inconnue doit rester invisible.
 4. Sur ordinateur et téléphone, tester le retrait d’une étape intermédiaire, la limite de sept étapes et le retour à l’équipement. Vérifier que la position, le GPS et les provisions réelles restent inchangés.
+
+### Vérifier les emplacements du plan
+
+La [recherche de bivouac](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/planning.rs) utilise les [contrôles du montage](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/site.rs). Les propositions du carnet restent indicatives.
+
+1. Sur ordinateur et téléphone, estimer puis enregistrer une étape de bivouac suivie d’une dernière arrivée. Vérifier la pente, l’abri et l’orientation conseillés après reprise. La dernière arrivée et les nuits en refuge ne doivent proposer aucun emplacement.
+2. Choisir le bivouac à un refuge gardé. Si la recherche trouve une autre place, vérifier le cap depuis le repère et les besoins pour atteindre le camp. À itinéraire identique, la marche de l’étape suivante doit inclure deux fois la distance au camp. La mesure d’arrivée reste au repère.
+3. Vérifier les cas sans abri, sans terrain disponible et sans place accessible. Aucun de ces cas ne doit donner de repas ou de réveil simulé. La ration reste disponible pour le prochain emplacement compatible. Modifier le sac et recalculer sans remplacer la référence enregistrée.
+4. Dans le test GPS automatique des Basetas, vérifier le refus au repère. Le marcheur doit ensuite rejoindre la proposition à 12 m, y monter son tarp puis le retrouver après reconnexion.
+
+### Alterner dortoir et bivouac
+
+1. Sur ordinateur et téléphone, préparer trois étapes avec un refuge gardé, un lac et le même refuge à l’arrivée. Seule la première étape propose le choix de la nuit. Choisir **Refuge gardé**. Avec une ration et une cuisson, vérifier que le repas reste disponible si le bivouac est possible au lac.
+2. Enregistrer et reprendre la partie. Contrôler la nuit au dortoir dans le carnet, recalculer puis modifier la suite. Remplacer le premier refuge par un lieu sans gardien ou supprimer les étapes suivantes. Le choix du dortoir doit disparaître. Annuler et vérifier le retour du plan enregistré.
+3. Sans matériel de bivouac, estimer deux étapes séparées par une nuit en refuge. Vérifier le réveil sans alerte de couchage ni de cuisson. Revenir au bivouac et vérifier l’absence de récupération. Le plan ne déclenche ni achat ni sommeil.
+4. Comparer les relevés au réveil avec le sommeil du moteur dans le test `guarded_night_matches_sleep_without_camp_gear_or_meals`. Contrôler qu’une pénurie d’eau avant le refuge reste signalée.
 
 ### Comparer la forme prévue sur plusieurs étapes
 
@@ -300,8 +376,86 @@ Lancer `cargo test -p pyren3d-terrain --lib itinerary -- --nocapture`. Les [test
 
 1. Comparer deux montées identiques avec une nuit douce ou une nuit froide, humide et venteuse entre les deux. Vérifier la dégradation de la récupération et l’allongement du second trajet. Comparer aussi les réserves au réveil avec et sans dîner.
 2. Préparer trois étapes avec une seule ration. Vérifier que la charge de la deuxième tient compte du repas et du gaz consommés. Contrôler que la dernière arrivée n’accorde aucune nuit supplémentaire.
-3. Choisir deux arrivées proches l’une de l’autre après une première nuit. Si le temps de marche est insuffisant, le bilan doit signaler les minutes simulées manquantes et omettre le réveil. Sans abri, aucune étape ne donne de récupération nocturne.
+3. Choisir deux arrivées proches l’une de l’autre après une première nuit. Si le temps de marche est insuffisant, le bilan doit signaler les minutes simulées manquantes et omettre le réveil. Sans abri, aucun bivouac ne donne de récupération nocturne.
 4. Comparer les stocks et la position avant et après deux estimations. Les quantités du sac réel doivent rester intactes. Vérifier aussi les doses de boisson, les gorgées partielles et les remplissages en fin d’étape.
+5. Franchir un seuil de progression en cours de trajet. Vérifier que les [aptitudes et la VO₂max](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/skills.rs) changent uniquement dans la copie du marcheur et après une nuit autorisée. Les secondes de montage, de cuisson et de sommeil restent exclues de la marche.
+
+### Confronter les prévisions au rejeu du serveur sur la Maladeta
+
+Le [test de prévision](../crates/pyren3d-terrain/src/bin/adventure/camp_tests/expedition/forecast.rs) utilise les tuiles de référence de la Maladeta. La CI le lance avec les tests de bivouac. Pour lire les mesures de chaque étape et de chaque réveil, lancer depuis la racine du dépôt
+
+```sh
+cargo test --locked -p pyren3d-terrain --bin adventure camp_tests::expedition::forecast -- --ignored --nocapture
+```
+
+Le test calcule tout le plan avant le premier pas avec le [profil GPS du jeu](../crates/pyren3d-terrain/src/sortie/sim/aventure/supplies/profile.rs). Il recalcule aussi l’étape du jour depuis la sauvegarde du matin, sans remplacer le plan initial. Le marcheur suit les points de passage du plan initial. Les mesures vont jusqu’au dernier point de chaque tracé. Ce choix évite de confondre une erreur de prévision avec la distance entre un repère et son périmètre de validation.
+
+Le serveur reçoit les directions et les actions, puis simule le trajet seconde par seconde à 55 % d’effort. Le marcheur prend une barre ou une gorgée aux endroits où le plan initial en prévoit. Il remplit les gourdes aux sources connues, cuisine et dort entre les étapes avec une reconnexion pendant la cuisson et le sommeil. Le plan fait le plein dès que la source est à portée et le marcheur au point de passage. La dernière gorgée d’une flasque peut donc différer. Le serveur détermine seul l’allure, les consommations et la récupération.
+
+#### Tracés imposés
+
+| Parcours depuis La Besurta | Rejeu du serveur | Plan du départ | Somme des prévisions du matin | Erreur absolue départ / matin |
+| --- | ---: | ---: | ---: | ---: |
+| 3 jours, tente Altitude, retour vers la Rencluse par le trajet du deuxième jour, 12,25 km | 54 min 59 s | 54 min 54 s | 54 min 55 s | 0,15 % / 0,12 % |
+| 7 jours, tarp léger, circuit de 29,93 km avec nuit froide et pluvieuse après la troisième étape | 2 h 46 min 25 s | 2 h 45 min 00 s | 2 h 45 min 44 s | 0,91 % / 0,51 % |
+
+Les durées suivent la vitesse du jeu et excluent les arrêts. Le test additionne les écarts absolus de chaque journée et divise par la durée totale de marche vérifiée. Les avances et les retards ne se compensent donc pas. Sur sept jours, le plan initial prévoit 85 secondes de marche de moins que le serveur. La somme des erreurs absolues atteint 91 secondes.
+
+À tracés, effort et météo de rejeu identiques, l’erreur du plan de départ passe de 3,36 % à 0,15 % sur trois jours et de 14,86 % à 0,91 % sur sept jours par rapport à la [référence initiale](https://github.com/AMoreaux/pyrenees-3d/pull/359). Le calendrier des prises suit chaque plan, ce qui change aussi les durées vérifiées. Sur sept jours, les écarts maximaux à l’arrivée passent de 63 à 14 g de glycogène, de 362 à 91 ml de bilan hydrique et de 14 à 6 points de fatigue des jambes.
+
+Le plan conserve la météo connue au départ. Après la troisième nuit, la pluie et le froid du rejeu laissent 20 % de fatigue dans les jambes, contre 4 % prévus. La prévision du matin repart de l’état vérifié.
+
+Les seuils suivants servent à détecter une régression sur ces deux parcours. Ils ne garantissent pas la précision d’une autre expédition.
+
+| Prévision | Temps par étape / erreur absolue totale | Glycogène | Bilan hydrique | Fatigue des jambes |
+| --- | ---: | ---: | ---: | ---: |
+| Départ, 3 jours | 1 % / 0,5 % | 5 g | 30 ml | 3 points |
+| Départ, 7 jours | 4 % / 1,5 % | 20 g | 150 ml | 8 points |
+| Recalcul du matin, les deux parcours | 3 % / 1 % | 5 g | 150 ml | 4 points |
+
+Les limites de forme concernent l’arrivée et, pour le plan du départ, le réveil suivant. Le seul réveil après la nuit froide garde la tolérance initiale de 16 points pour les jambes. Par étape, la distance peut différer de 2 m et le D+ de 22 m. Le GPS additionne les montées du profil alors que le moteur filtre les petites oscillations du relief. Le test compare aussi les glucides restants et tolère 250 ml d’écart dans les gourdes.
+
+Une variante conserve la météo du départ et impose deux barres et huit gorgées par jour. Une chute interrompt la troisième étape. Le test vérifie que la reconnexion conserve l’incident, la position et les deux nuits terminées. Seuls les trajets achevés servent à mesurer la précision. Les tracés imposés incluent des portions hors sentier.
+
+#### Tracés calculés par le GPS
+
+Pour isoler les deux parcours automatiques, lancer le test suivant avec les tuiles de la Maladeta.
+
+```sh
+cargo test --locked -p pyren3d-terrain --bin adventure expedition::forecast::automatic_gps_against_server -- --ignored --nocapture
+```
+
+Le marcheur part de La Besurta avec un GPS de randonnée et le tarp léger. Le test fournit uniquement les identifiants des lacs dans l’atlas. Le [calcul du GPS](../crates/pyren3d-terrain/src/discover/graph/gps.rs) construit le même réseau de sentiers OpenStreetMap que le jeu sur le relief de référence. Le GPS choisit la rive selon le point de départ de chaque étape. Il recalcule aussi le trajet depuis la sauvegarde du matin. Une liaison directe de secours ferait échouer le test.
+
+| Lacs dans l’ordre des visites | Marche vérifiée | Plan du départ | Somme des prévisions du matin | Erreur absolue départ / matin |
+| --- | ---: | ---: | ---: | ---: |
+| Basetas del Portillón, Ibonets de Plan d’Estan, Basa del Onso (7 945 m) | 38 min 16 s | 36 min 58 s | 36 min 55 s | 3,40 % / 3,53 % |
+| Ibonets de Plan d’Estan, Basetas del Portillón (4 200 m) | 24 min 34 s | 23 min 56 s | 23 min 57 s | 2,58 % / 2,51 % |
+
+Sur trois jours, le plan initial sous-estime la durée de 78 secondes. Le plus grand écart relatif atteint 5,68 % à la descente vers les Ibonets. Le rejeu vise chaque sommet de la ligne GPS avec des ordres d’une seconde. Un virage atteint en cours de seconde peut donc ajouter du temps. Le test ne mesure pas directement la part de cet effet. Les écarts maximaux à l’arrivée sur ce parcours sont de 3 g de glycogène, 43 ml de bilan hydrique et 2 points de fatigue des jambes pour la prévision du départ.
+
+Les deux parcours vérifient le passage au passeport et les réserves restantes à chaque arrivée, sans remplissage. Pour les deux prévisions, les seuils sont de 7 % par étape et de 4,5 % en cumul absolu, 2 m de distance, 30 m de D+, 6 g de glycogène, 75 ml de bilan hydrique et 4 points de fatigue des jambes. Les mêmes seuils de forme s’appliquent aux réveils prévus au départ.
+
+Le premier parcours comprend deux nuits aux emplacements validés par le serveur. Dans l’autre sens, le GPS atteint les Basetas par une rive où le serveur refuse les huit orientations du tarp. Le test compare chaque refus à la prévisualisation et contrôle après reconnexion qu’aucun abri ni aucune nuit supplémentaire n’ont été enregistrés.
+
+Ces mesures portent sur des trajets simulés. Le test natif ne couvre ni le chargement progressif du relief dans le navigateur, ni les détours autour des bâtiments en 3D, ni les conditions d’une randonnée réelle.
+
+### Vérifier le suivi du plan
+
+Lancer `cargo test -p pyren3d-terrain --lib expedition` puis `node --test crates/pyren3d-viewer/adventure.test.mjs crates/pyren3d-viewer/adventure-sync.test.mjs`. Le [plan du carnet](../crates/pyren3d-terrain/src/aventure_atlas/expedition.rs) enregistre les identifiants des lieux et le nombre d’arrivées validées.
+
+1. Reprendre une ancienne sauvegarde. Estimer trois étapes dont un retour à la première destination. Vérifier qu’aucun plan ni guidage n’est lancé. Enregistrer et rouvrir l’aventure.
+2. Lancer le guidage vers la première étape et rejoindre le périmètre à pied. Vérifier un seul passage, puis recommencer après une nuit. Une étape visitée hors ordre ou une arrivée par les secours ne doit pas faire avancer le plan.
+3. Recalculer depuis la position courante après consommation. Vérifier que la numérotation reprend à la prochaine étape. Modifier la fin sans perdre le début, annuler, puis enregistrer une autre suite.
+4. Essayer de lancer le guidage au camp et après le repli. Vérifier sur téléphone et ordinateur qu’un plan terminé ne propose plus le guidage. Annuler puis confirmer l’effacement. Le passeport doit rester intact.
+5. Avec une sauvegarde concurrente, vérifier qu’une écriture refusée laisse le plan précédent en mémoire et conserve la version de l’autre onglet.
+
+### Comparer le plan enregistré aux arrivées
+
+1. Enregistrer trois étapes sans estimation préalable. Ouvrir la première et relever les valeurs prévues. Marcher avec un détour et recharger en route. Recalculer la suite et vérifier que les prévisions enregistrées restent intactes.
+2. À la première arrivée, comparer les différences de distance, de D+, de temps de marche, de glycogène, de bilan hydrique et de fatigue. Vérifier le signe des écarts et les points de pourcentage. Une pause ou une nuit après l’arrivée doit laisser le tableau inchangé.
+3. Modifier la deuxième destination et enregistrer la suite. Vérifier la conservation du premier bilan, puis le cumul à la deuxième arrivée. Un retour par les secours doit être signalé à la prochaine validation sans ajouter la distance du transport.
+4. Sur ordinateur et téléphone, contrôler le tableau en fin de parcours, puis effacer le plan. Reprendre une ancienne sauvegarde sans prévisions et vérifier qu’aucun bilan fictif n’apparaît.
 
 ## Dix joueurs et trois cordées
 
@@ -357,17 +511,36 @@ La référence avant optimisation est `4aa04e2`. Pour une boutique distante, ell
 
 Vérifier que l’équipement et le coffre proposent les transferts et les kits, que la cuisine suit les horaires et que le catalogue du passeport reste consultable à distance sans achat. Le résumé conserve le stock pour les échanges en cordée. Le moteur indexe les références fixes et recalcule les disponibilités avec le refuge, le stock et les succès confirmés du joueur à chaque ouverture.
 
+## Mesurer Aventure sur un téléphone physique
+
+Le mode de mesure est facultatif. Sur une version qui l’intègre, ouvrir `/?mesures=aventure#aventure` dans le navigateur du téléphone, avec un compte de test déjà connecté. Le bouton **Mesurer** apparaît une fois dans Aventure. Une URL ordinaire ne charge pas le module de mesure. Le relevé reste en mémoire et ne contient ni compte, ni coordonnées, ni nom d’appareil. Aucun envoi automatique.
+
+1. Noter à part le modèle, le système, le navigateur, la luminosité, la fréquence d’écran, la météo du jeu et l’état du mode économie d’énergie. Débrancher le téléphone. Garder la même orientation et le même réseau pour les comparaisons. Laisser refroidir entre essais.
+2. Partir de la même sauvegarde de test à l’Hospice de France. Laisser charger le relief et attendre deux minutes. Noter le pourcentage de batterie du système, puis toucher **Mesurer**.
+3. Garder le jeu au premier plan pendant 30 minutes réelles. Passer 5 minutes à l’arrêt avec le HUD, 15 minutes en marche à vitesse normale en poursuite sur le même trajet GPS, 5 minutes sur la carte avec zoom et 5 minutes entre sac et boutique. Noter les écarts de parcours, les interruptions et les éventuelles baisses de luminosité. Répéter trois fois par configuration, sur Android et iPhone.
+4. Toucher **Arrêter** pour un essai court ou **Résultats** après l’arrêt automatique à 30 minutes. Noter la batterie finale. Quand la lecture automatique manque, saisir les niveaux système de début et de fin uniquement si le téléphone est resté débranché. Télécharger le JSON avant de fermer le bilan. Une sortie du mode ou un passage en arrière-plan termine l’essai. Conserver ces relevés incomplets à part.
+
+### Lire le relevé
+
+- `version` et `backend` identifient la version et le moteur graphique réellement sélectionné. Comparer les dimensions du tampon de rendu (`width`, `height`) à chaque relevé. Une même cadence peut masquer une réduction de résolution.
+- `frames` compte les images Aventure soumises avec succès par le moteur. `fps` rapporte ce nombre au temps réel écoulé (`elapsedMs`). Chaque ligne de `samples` fournit les compteurs cumulés et la cadence de l’intervalle écoulé, environ cinq secondes. La présentation physique par l’écran et les micro-saccades individuelles échappent à ce compteur.
+- `wasmBytes` mesure la capacité de la mémoire linéaire et `jsHeapBytes` l’estimation du tas JavaScript quand elle est disponible. Les pics sont échantillonnés. Ne pas additionner ces valeurs. Pour la mémoire totale du processus et la charge GPU, faire un essai distinct avec les outils système du téléphone.
+- `batteryPoints` donne la baisse de charge de tout le téléphone en points de pourcentage. Une saisie manuelle est identifiée séparément dans `manualBattery`. Une valeur `null` signifie que la mesure manque ou a été invalidée. Une baisse nulle peut être inférieure à la précision de la jauge. Pour isoler la puissance et l’énergie, compléter avec une mesure système ou instrumentée.
+- Comparer les médianes par scénario et par appareil, avec la même résolution et la même durée. Le banc Playwright vérifie le fonctionnement de l’enregistrement avec des données synthétiques. Il ne valide aucune performance matérielle.
+
 ## Mesurer les interactions mobiles
 
 Le [banc mobile](../scripts/bench-adventure-mobile.cjs) charge les modules du jeu dans Chromium et WebKit avec les profils Pixel 7 et iPhone 13. Le [scénario Rust](../crates/pyren3d-terrain/examples/adventure_mobile.rs) fournit le sac et les offres du premier refuge. Le navigateur simule les commandes, les comparaisons et les mises à jour de marche. Les requêtes sont interceptées localement. Aucun compte n’est nécessaire.
 
-Depuis la racine, installer Playwright à part pour conserver les dépendances du jeu.
+Le job `tests` de la [CI](../.github/workflows/ci.yml) exécute ce scénario sur les deux navigateurs à chaque modification du visualiseur et sur `main`. Pour le reproduire depuis la racine du dépôt avec la même version de Playwright, lancer les commandes suivantes.
 
 ```sh
-npm install --prefix target/mobile --no-save playwright@1.51.1
-target/mobile/node_modules/.bin/playwright install chromium webkit
-NODE_PATH="$PWD/target/mobile/node_modules" node scripts/bench-adventure-mobile.cjs
+npm ci --ignore-scripts
+npx --no-install playwright install chromium webkit
+node scripts/bench-adventure-mobile.cjs
 ```
+
+Sous Linux, ajouter `--with-deps` à la commande d’installation des navigateurs si les bibliothèques système manquent. Les durées médianes sont indicatives. La CI exige notamment zéro modification du DOM pour les 500 états identiques et zéro miniature redessinée au retour. Elle vérifie aussi que la commande Explorer apparaît sur la carte, conserve sa visibilité sans réécriture et disparaît au retour en poursuite.
 
 Le test parcourt douze fois la première fiche, alterne neuf fois sac et boutique, puis envoie 500 changements de distance et 500 états identiques sans montre GPS. Il contrôle la réutilisation des miniatures, la suppression des canevas à la fermeture, les repères visités, le filtre du magasin, la confirmation des succès et le passage entre les deux largeurs d’écran. Le radar actif doit continuer de suivre les équipiers même à l’arrêt.
 

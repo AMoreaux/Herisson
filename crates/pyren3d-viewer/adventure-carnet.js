@@ -27,6 +27,7 @@ export const names = {
   advice: "Conseils du gardien",
   map: "Mes explorations",
   feats: "Exploits",
+  rewards: "Récompenses",
   report: "Bilan",
   rescue: "Secours",
   incident: "Imprévu",
@@ -160,6 +161,39 @@ function departure(avatar) {
   if (avatar.nearHut) return "Dernier virage de La Rencluse";
   return avatar.approach ? "Sentier de La Rencluse" : "La Besurta";
 }
+// This target is independent of the short-term expedition and its reward.
+export function summitGoal(s, edit = false) {
+  const goal = s.ambition;
+  const earned = name => s.journey.achievements?.includes(name);
+  const items = s.pack?.items || [];
+  const high = goal?.alt >= 3000;
+  const minimum = goal?.access?.minimum || 1;
+  const steps = goal ? [
+    ["Entrer dans un refuge", earned("Premier refuge")],
+    ["Cumuler 3 km", earned("3 km")],
+    ["Cumuler 500 m de D+", earned("500 m D+")],
+    ...(high ? [["Atteindre un premier sommet", earned("Premier sommet")]] : []),
+    ...(high || goal.access?.crampons ? [["Obtenir des crampons au refuge", items.some(i => i.kind === "crampons" && (i.qty || i.reserve))]] : []),
+    ...(minimum > 1 || high ? [[minimum > 1 ? "Réunir une cordée de " + minimum + " ou plus" : "Faire une première cordée", minimum > 1 ? s.status.size >= minimum : earned("Première cordée")]] : []),
+    ["Atteindre " + goal.name, goal.done],
+  ] : [];
+  const next = steps.find(([, done]) => !done);
+  const status = goal?.done ? "Sommet atteint" : next?.[0];
+  if (!edit) return actions(button("passport", goal ? goal.name + " · " + status : "Choisir mon sommet"));
+  const options = [...(s.summits || [])].sort((a,b) => a.name.localeCompare(b.name, "fr"));
+  if (!options.length && !goal) return "";
+  return `<section class="av-ambition">
+    <h3>Mon sommet${goal ? " · " + esc(goal.name) : ""}</h3>
+    ${goal?.done ? "<p>Sommet atteint !</p>" : goal ? `
+      ${note("Étapes conseillées. Vérifie les conditions et la cordée avant le départ.")}
+      <ol>${steps.map(([text,done]) => `<li${done ? ' class="av-done"' : ""}>${done ? "✓ " : ""}${esc(text)}</li>`).join("")}</ol>` : note("Garde un sommet en vue au fil de tes sorties. Tu peux toujours suivre une expédition en parallèle.")}
+    <select data-summit aria-label="Sommet à viser"><option value="">Choisir un sommet…</option>
+      ${options.map(o => `<option value="${esc(o.id)}"${goal?.id === o.id ? " selected" : ""}>${esc(o.name)}${o.alt ? " · " + num(o.alt) + " m" : ""}</option>`).join("")}
+    </select>
+    ${actions(main("ambition", goal ? "Changer de sommet" : "Viser ce sommet"), goal ? button("ambition", "Retirer", "clear") : "")}
+  </section>`;
+}
+
 function passport(s) {
   const found = new Map(s.journey.stamps.map((t) => [t.id, t]));
   const collection = s.places;
@@ -603,7 +637,7 @@ export function renderBook(view, s, gear = {}, command) {
     case "shop":
       return inventory(s, view, gear);
     case "passport":
-      return passport(s);
+      return summitGoal(s, true) + passport(s);
     case "advice":
     case "board":
       return expeditions(view, s, gear, command);
@@ -617,6 +651,24 @@ export function renderBook(view, s, gear = {}, command) {
         j.animals.map((a) => row(a.name, date(a.at))).join("") +
         actions(button("map", "Secteurs observés"))
       );
+    case "rewards": {
+      const finds = [...j.stamps, ...j.animals.map(a => ({ ...a, rarity: "Faune" }))]
+        .sort((a, b) => b.at - a.at);
+      const pending = j.skills.filter(skill => skill.rank > skill.active);
+      const next = j.skills.filter(skill => skill.next > skill.value)
+        .sort((a, b) => b.value / b.next - a.value / a.next)[0];
+      return row("Gains de la sortie", drops(j.earned)) +
+        (next ? `<div class="av-skill">${row(next.name + " · Rang " + (next.rank + 1), num(next.value, 1) + " / " + num(next.next) + " " + next.unit)}
+          <progress aria-label="Prochain rang" max="${next.next}" value="${next.value}"></progress></div>` : "") +
+        (pending.length ? "<h3>Au prochain réveil</h3>" +
+        pending.map(skill => row(skill.name, "Rang " + skill.rank)).join("") : "") +
+        "<h3>Découvertes</h3>" +
+        (finds.length ? finds.map(f => `<div class="av-find"><div><b>${esc(f.name)}</b>
+          <small>${esc(f.rarity)} · ${date(f.at)}</small></div>
+          <strong>${f.reward ? "+" + drops(f.reward) : "✓"}</strong></div>`).join("")
+          : note("Explore un lieu ou observe un animal pour obtenir ta première récompense.")) +
+        actions(button("feats", "Exploits · " + j.achievements.length), button("athlete", "Mes aptitudes"));
+    }
     case "feats":
       return (
         "<h3>" +
@@ -671,49 +723,39 @@ export function renderBook(view, s, gear = {}, command) {
         )
       );
     }
-    default:
-      return (
-        '<div class="av-hero"><canvas width="276" height="350" data-model aria-label="Mon personnage"></canvas><div><small>MON AVENTURE</small><h3>' +
-        esc(s.avatar.name) +
-        "</h3><span>" +
-        metres(j.distanceM) +
-        " · D+ " +
-        num(j.ascentM) +
-        " m</span><p>" +
-        esc(s.weather || "Conditions indisponibles") +
-        "</p></div></div>" +
-        (j.rest ? '<h3>Repos · <span class="av-remain">' + clock(j.rest.remaining) + "</span></h3>" : "") +
-        metric(
-          head("Cette sortie", drops(j.earned)),
-          head("Eau", num(s.pack.waterMl) + " ml"),
-          head("Charge", num(s.pack.massG) + " g"),
-        ) +
-        (s.status.incident ? main("incident", "Décision en attente") : "") +
-        (s.here?.guarded
-          ? actions(main("refuge", s.here.name), button("shop", "Boutique"))
-          : s.status.goal
-            ? actions(main("start", "Rejoindre le premier refuge"))
-            : "") +
-        (j.pin
-          ? actions(
-              button("pin", "Retirer l’objectif"),
-              s.status.gps !== false && j.pin.includes(":") ? button("route", "Trajet vers l’objectif", j.pin) : "",
-            )
-          : "") +
-        (s.pack.zoom ? actions(button("sight", "Jumelles ×" + s.pack.zoom)) : "") +
-        menu([
-          "pack",
-          "athlete",
-          "passport",
-          "feats",
-          "animals",
-          ...(s.status.mapped === false && !s.dailyRoute ? [] : ["map"]),
-          "passages",
-          "people",
-          "report",
-          "records",
-          "rescue",
-        ])
-      );
+    default: {
+      const group = (title, items) => '<section><h3>' + title + '</h3>' + menu(items) + '</section>';
+      return `<div class="av-journal">
+        <div class="av-hero"><canvas width="276" height="350" data-model aria-label="Mon personnage"></canvas>
+          <div><small>MON AVENTURE</small><h3>${esc(s.avatar.name)}</h3>
+          <span data-trip>${metres(s.distance ?? j.distanceM)} · D+ ${num(s.ascent ?? j.ascentM)} m</span></div>
+          ${button("rescue", "Secours")}
+        </div>
+        ${metric(head("Gains", drops(j.earned)), head("Eau", num(s.pack.waterMl) + " ml"), head("Charge", num(s.pack.massG) + " g"))}
+        <div class="av-mission">${journalMission(s.status)}</div>
+        ${summitGoal(s)}
+        <div class="av-chapters">
+          ${group("Personnage", ["pack", "athlete"])}
+          ${group("Aventure", [...(s.status.mapped === false && !s.dailyRoute ? [] : ["map"]), "report", ...(s.status.room ? ["board"] : [])])}
+          ${group("Collection", ["passport", "feats", "animals", "records", "rewards"])}
+          ${group("Monde", ["passages", "people"])}
+        </div>
+        ${j.pin ? actions(button("pin", "Retirer l’objectif"), s.status.gps !== false && j.pin.includes(":") ? button("route", "Trajet vers l’objectif", j.pin) : "") : ""}
+        ${s.pack.zoom ? actions(button("sight", "Jumelles ×" + s.pack.zoom)) : ""}
+      </div>`;
+    }
   }
+}
+
+export function journalMission(status, live = {}) {
+  if (status.incident) return main("incident", "Décision en attente");
+  if (status.rest) return note("Repos · " + clock(Math.ceil(status.rest.remaining)));
+  if (status.room) return actions(main("refuge", status.at || "Refuge"), button("shop", "Boutique"));
+  if (status.door?.ready && !status.busy) return main("journal-door", "Entrer au refuge");
+  if (live.walkRemaining != null)
+    return '<small>' + (live.walkPaused || live.paused ? "En pause" : "En route") + '</small><b>' +
+      esc(live.walkName || "Destination") + " · " + metres(live.walkRemaining) + "</b>";
+  if (status.door) return main("journal-door", "Rejoindre la porte");
+  if (status.goal) return main("start", "Rejoindre " + (status.goal.name || "le premier refuge"));
+  return status.objective ? note("Objectif · " + status.objective.name) : "";
 }

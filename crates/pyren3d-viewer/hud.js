@@ -172,8 +172,13 @@ export function riverAction(s, buttons) {
   return action + " · arrêt " + num(refill.river.seconds) + " s";
 }
 
+function foldButton(label) {
+  return `<button type="button" class="rh-fold" aria-expanded="true" aria-label="Réduire · ${label}" title="Réduire · ${label}"><span>${label}</span>${icon("arrow")}</button>`;
+}
+
 function quickBar() {
   return `<div id="rh-quick" role="group" aria-label="Actions rapides" hidden>
+    ${foldButton("Actions")}
     ${press("follow", '<span></span>Auto', 'id="rh-follow" hidden')}
     <div id="rh-slots"></div>
     ${press("portions", "▾", 'id="rh-portions" aria-label="Choisir la portion" aria-haspopup="dialog" hidden')}
@@ -371,9 +376,9 @@ const markup = () => `
   <div class="rh-stats rh-glass">
     <section id="rh-journal" hidden></section>
     ${gaugePanel()}
-    ${press("state", icon("pulse") + "État" + icon("arrow"), 'id="rh-state" aria-controls="rh-readings" aria-expanded="false"')}
+    ${press("state", icon("pulse") + "Jauges" + icon("arrow"), 'id="rh-state" aria-controls="rh-readings" aria-expanded="false"')}
     <div id="rh-readings" hidden></div>
-    ${press("stats",'<span class="rh-course">'+icon("heart")+'<b id="rh-pulse"></b> bpm</span><span class="rh-discovery">'+icon("ridge")+'<b id="rh-elevation"></b></span><span id="rh-covered"></span>Mesures'+icon("arrow"),'id="rh-stats" aria-controls="rh-stats-info" aria-expanded="false"')}
+    ${press("stats",'<span class="rh-course">'+icon("heart")+'<b id="rh-pulse"></b> bpm</span><span class="rh-discovery">'+icon("ridge")+'<b id="rh-elevation"></b></span><span id="rh-covered"></span><span id="rh-stats-label">Mesures</span>'+icon("arrow"),'id="rh-stats" aria-controls="rh-stats-info" aria-expanded="false"')}
     <section id="rh-stats-info" hidden aria-label="Mesures en direct">
     <div class="rh-health rh-discovery" aria-label="Mesures du parcours">
     <div>${icon("ridge")}<span>Altitude</span><b id="rh-alt"></b></div>
@@ -405,10 +410,11 @@ const markup = () => `
   </div>
   </section></div>
   <div class="rh-controls rh-course">
-  <div id="rh-field" hidden></div>
+  <div id="rh-field" hidden><div id="rh-destination">${foldButton("Destination")}</div></div>
   <section class="rh-effort rh-glass">
+  ${foldButton("Effort")}
   ${adventureVitals}
-  <div class="rh-between"><label for="rh-power" title="J et K pour ajuster par pas de 1 %">Intensité</label><small id="rh-current-pace" title="Allure ou vitesse et pente"></small><strong id="rh-target"></strong></div>
+  <div class="rh-between"><label id="rh-target-label" for="rh-power" title="J et K pour ajuster par pas de 1 %">Intensité</label><small id="rh-current-pace" title="Allure ou vitesse et pente"></small><strong id="rh-target"></strong></div>
   ${slider("rh-power", "Intensité")}
   <button type="button" id="rh-effort" data-h="effort" aria-controls="rh-explain" aria-expanded="false" aria-label="Comprendre mon effort réel">
   <span class="rh-between"><b>Effort réel ${icon("arrow")}</b><span id="rh-band"></span><strong id="rh-load"></strong></span>
@@ -419,7 +425,7 @@ const markup = () => `
   <nav class="rh-tools" aria-label="Actions Trail">
   ${press("plan", icon("pulse") + "Stratégie", 'id="rh-plan" title="Stratégie · Tab"')}
   ${press("bag", icon("bag") + "Mon sac", 'id="rh-bag" title="Sac · B ou O" aria-keyshortcuts="B O" aria-controls="rh-pack"')}
-  ${press("more", icon("more"), 'id="rh-more" aria-controls="rh-options" aria-expanded="false" aria-label="Options"')}
+  ${press("more", icon("more"), 'id="rh-more" title="Options" aria-controls="rh-options" aria-expanded="false" aria-label="Options"')}
   </nav>
   ${press("incidents", "", 'id="rh-incident-now" hidden aria-live="polite"')}
   <div id="rh-options" class="rh-pop rh-glass" hidden>
@@ -688,7 +694,7 @@ function init() {
     </div>
     <div id="rh-stop-walk" class="rh-discovery" hidden role="group" aria-label="Navigation GPS">
       ${icon("pin")}
-      <div><b id="rh-walk-name"></b><small id="rh-walk-left"></small></div>
+      <div><b id="rh-walk-name"></b><small id="rh-walk-left"></small><progress hidden id="rh-journey" aria-label="Progression du trajet"></progress></div>
       ${press("pause-walk",icon("pause"),'id="rh-walk-pause" aria-keyshortcuts="Space"')}
       ${press("stop-walk",icon("close")+'<span>Arrêter</span>','aria-label="Arrêter le trajet" title="Arrêter · Échap" aria-keyshortcuts="Escape"')}
     </div>
@@ -821,6 +827,14 @@ function init() {
     drag = null;
   };
   seat.onpointercancel = () => { drag = null; };
+  for (const button of root.querySelectorAll(".rh-fold")) {
+    button.onclick = () => {
+      const open = button.getAttribute("aria-expanded") !== "true";
+      button.setAttribute("aria-expanded", String(open));
+      button.title = (open ? "Réduire" : "Afficher") + " · " + button.querySelector("span").textContent;
+      button.setAttribute("aria-label", button.title);
+    };
+  }
   const scenery = root.querySelector("#rh-scenery");
   function expandControls(open) {
     if (menu) panel();
@@ -1003,6 +1017,10 @@ function init() {
     for (const [id, slot] of slots) {
       const button = by("rh-quick-" + id);
       if (button.getAttribute("aria-label") !== slot.label) button.setAttribute("aria-label", slot.label);
+      const current = s.vitals?.current;
+      button.toggleAttribute("data-need", !!s.adventure && slot.enabled &&
+        ((id === "food" && current?.carbs <= 250) ||
+         (id === "water" && current?.water <= -1000 && !s.vitals.dilution)));
       if (button.lastElementChild.textContent !== slot.badge) button.lastElementChild.textContent = slot.badge;
       button.toggleAttribute("disabled", !slot.enabled);
       if (!s.adventure && slot.kind !== "water" && slot.kind !== "food" && button.ariaPressed !== String(slot.worn)) {
@@ -1638,6 +1656,12 @@ function init() {
     if (!stop.hidden) {
       set("rh-walk-name", s.walkName || "Destination");
       set("rh-walk-left", gpsSummary(s));
+      const progress = by("rh-journey");
+      progress.hidden = !s.adventure || !(s.walkTotal > 0);
+      if (!progress.hidden) {
+        progress.max = s.walkTotal;
+        progress.value = Math.max(0, s.walkTotal - s.walkRemaining);
+      }
       const button = by("rh-walk-pause");
       const action = s.walkPaused ? "Reprendre" : "Pause";
       if (button.getAttribute("aria-label") !== action) {
@@ -1798,13 +1822,17 @@ function init() {
       explore(false);
       root.hidden = !next;
       root.dataset.view = trailView(next);
+      set("rh-stats-label", next?.adventure ? "Trajet" : "Mesures");
+      set("rh-target-label", next?.adventure ? "Consigne" : "Intensité");
+      by("rh-power").setAttribute("aria-label", next?.adventure ? "Consigne d’intensité" : "Intensité");
       mobileSheet?.reset(!!next?.adventure);
       root.querySelector(".rh-route").hidden = !!next?.adventure;
       // Keep the destination accessible even when the readings are folded.
       if (next?.adventure) {
         by("rh-field").hidden = false;
         const field = by("rh-field");
-        field.append(by("av-goal"), by("rh-stop-walk"));
+        by("rh-destination").prepend(by("av-goal"));
+        field.append(by("rh-stop-walk"));
         if (mobileSheet) {
           by("rh-grip").before(field);
           root.querySelector(".rh-controls").prepend(by("rh-quick"));

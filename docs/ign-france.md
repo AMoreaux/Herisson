@@ -145,18 +145,10 @@ composited the same way, so they show the French photo too.
   alone go first.
 - Nothing is fetched in « Relief ».
 
-## Browser regression check
+## Viewer behavior
 
-Use a signed-in desktop session with the Photo style. Open each link in a
-fresh tab at 1502 × 551 CSS pixels, filter the network log by `/wmts`, and
-wait until both pending counters in `pyren3dOrthoInfo()` reach zero.
-
-- `/?style=photo#cam=0.596,42.664,3300,0,-80` covers the reported Spanish
-  tiles. With full PNOA coverage (`noDataTiles = 0`), expect no requests to
-  `data.geopf.fr`, including cancelled ones.
-- `/?style=photo#cam=0.595,42.725,3600,0,-70` covers the French side. With
-  both services available, expect `frenchSlots > 0`. Each French request
-  should follow a PNOA response for the same matrix, row and column.
+Illustré submits an empty tile plan. Camera links no longer trigger
+orthophoto requests on either side of the border.
 
 ## Licence and credit
 

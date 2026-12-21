@@ -685,6 +685,7 @@ impl App {
                     .as_ref()
                     .map(|(a, _)| [a.center.x.to_bits(), a.center.z.to_bits()]),
                 self.tufts_enabled(height),
+                self.gpu.vegetation.runner_fade[3] > 2.,
                 self.mode as u8,
                 ((height / 50.0) as i32).min(40),
             ));
@@ -1273,6 +1274,25 @@ impl App {
                             || stand.is_some_and(|p| inside(p.x, p.z, 8.))))
                 {
                     continue;
+                }
+                // A rapid descent from the phone's drone can bring the lens
+                // right up to a rock before the background tile has snapped.
+                // Fit only the foreground draw instances to the live mesh.
+                if group == 1
+                    && self.gpu.vegetation.runner_fade[3] > 2.
+                    && inside(cam.x, cam.z, 32.)
+                {
+                    let Some(h) = super::app_trail::drawn_ground(
+                        &self.layout,
+                        &self.heights,
+                        &self.trail.drawn,
+                        self.relief.stride(),
+                        f64::from(inst.pos[0]),
+                        f64::from(inst.pos[2]),
+                    ) else {
+                        continue;
+                    };
+                    inst.pos[1] = h;
                 }
                 let d = glam::Vec3::from(inst.pos).distance(cam);
                 let (t, n) = thresholds(lod, model, inst.a[0]);

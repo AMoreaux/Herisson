@@ -103,6 +103,15 @@ fn starting_look_uses_chosen_skin_underwear_and_hair_without_course_cap_or_shoes
 }
 
 #[test]
+fn the_belt_has_no_shoulder_straps() {
+    let mut run = run();
+    let mut pack = Pack::default();
+    change(&mut pack, &mut run, "buy", "ceinture-trail-2", "worn");
+    let look = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
+    assert!(!look.gesture_gear().straps);
+}
+
+#[test]
 fn bag_and_grips_are_independent_while_breaking_camp() {
     let mut run = run();
     let mut pack = Pack::default();
@@ -214,6 +223,8 @@ fn active_layers_and_external_tools_follow_the_equipment_slots() {
         change(&mut pack, &mut run, "buy", id, slot);
     }
     let look = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
+    let gear = look.gesture_gear();
+    assert!(gear.straps && gear.jacket && gear.occupied);
     assert_eq!(look.axe, Place::On);
     assert_eq!(look.spikes, Place::On);
     assert!(look.waterproof);
@@ -222,6 +233,8 @@ fn active_layers_and_external_tools_follow_the_equipment_slots() {
     change(&mut pack, &mut run, "move", axe, "strap");
     change(&mut pack, &mut run, "move", shell, "bag");
     let packed = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
+    let gear = packed.gesture_gear();
+    assert!(gear.straps && !gear.jacket && !gear.occupied);
     assert_eq!(packed.top, None);
     let attached = redraw(&mut model, packed);
     assert!(attached.joints.iter().all(|j| usize::from(j[0]) < LEFT));

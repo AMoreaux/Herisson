@@ -34,28 +34,28 @@ const scores = {
   ],
   gypaete: [
     [0,40,"frost",13], [38,35,"shadow",19], [77,38,"sky",27], [111,45,"sky",26],
-    [157,40,"answer",21], [191,38,"shadow",14], [215,43,"dawn",19],
+    [157,40,"answer",21], [191,38,"shadow",14], [210,43,"dawn",14],
   ],
   goutte: [
     [0,33,"shadow",18], [32,43,"water",18], [62,40,"water",19], [91,45,"water",16],
     [118,50,"water",19], [151,38,"shadow",13], [193,31,"frost",28],
-    [227,38,"sky",21], [265,43,"water",24],
+    [227,38,"sky",21], [265,43,"water",15], [285,50,"sky",11],
   ],
   eclipse: [
     [0,43,"home",22], [28,40,"answer",17], [55,38,"shadow",19], [84,31,"shadow",21],
-    [147,43,"frost",22], [181,40,"dawn",19], [212,43,"sky",21],
+    [138,43,"frost",25], [181,40,"dawn",19], [212,43,"sky",21],
   ],
   loup: [
     [0,31,"shadow",14], [23,38,"wood",11], [48,35,"shadow",16], [74,38,"home",19],
-    [103,40,"water",12], [123,31,"shadow",19],
+    [103,40,"water",12], [121,31,"shadow",15],
   ],
   automnes: [
     [0,38,"dawn",24], [33,45,"water",15], [55,43,"dawn",25], [86,40,"wood",15],
-    [106,38,"dawn",27], [147,35,"shadow",16], [168,31,"dawn",22], [210,38,"answer",23],
+    [106,38,"dawn",27], [141,35,"shadow",16], [158,31,"frost",10], [190,38,"dawn",16], [210,38,"answer",23],
   ],
   braise: [
     [0,33,"wood",11], [17,38,"wood",15], [38,45,"frost",13], [59,50,"sky",19],
-    [87,45,"sky",20], [116,40,"answer",18], [148,33,"home",23],
+    [87,45,"sky",20], [116,40,"answer",21], [148,33,"home",18],
   ],
   souffle: [
     [0,38,"wood",21], [42,43,"wood",17], [72,45,"water",18], [108,35,"sky",22],
@@ -203,6 +203,8 @@ function schedule(ctx, bus, players, score) {
 // Weather or light changes can colour the next entrance without cutting a note.
 export function haltTheme(scene) {
   if (scene.rain >= 4 || scene.thunder) return ["orage", "shadow"];
+  if (scene.ridge === "sommet") return ["gypaete", "sky"];
+  if (scene.ridge === "col") return ["traversee", "answer"];
   const lake = scene.shore != null && scene.shore <= 55;
   if (scene.rain > 0) return ["goutte", "water"];
   if (scene.sun < -6) {

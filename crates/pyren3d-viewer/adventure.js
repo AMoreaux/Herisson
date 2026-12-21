@@ -8,7 +8,7 @@ import { button, gearTime, drop, lanternTime, setText } from "./adventure-ui.js"
 import { esc } from "./course.js";
 import { previewOffers } from "./adventure-expeditions.js";
 import {
-  renderBook,
+  renderBook, journalMission,
   routePreview,
   drawHistory,
   metres,
@@ -176,7 +176,8 @@ export function adventureDesk() {
   pack.dataset.av = "pack";
   pack.hidden = true;
   controls.append(pack, gap);
-  const clearFeed = mountFeed(controls);
+  const feed = mountFeed(controls);
+  let sleepingSkills;
   const placement = document.createElement("section");
   placement.id = "av-placement";
   placement.hidden = true;
@@ -237,29 +238,45 @@ export function adventureDesk() {
     });
   }
   const trail = [];
-  let itineraryTrip, stageIds = [];
-  function stageDraft(info, suggested) {
+  let itineraryTrip, draftStages = [];
+  const stageRequest = () => draftStages.map(({ id, refuge }) => refuge ? { id, night: "refuge" } : id);
+  function stageDraft(info, suggested, editing = false) {
     const plan = info.stages;
-    if (itineraryTrip !== info.trip) {
-      stageIds = [];
-      itineraryTrip = info.trip;
+    const { ids, completed, comparisons } = plan.saved.plan;
+    const key = JSON.stringify([info.trip, ids, completed, comparisons?.map(c => !!c?.refuge)]);
+    if (itineraryTrip !== key) {
+      draftStages = [];
+      itineraryTrip = key;
+      editing = false;
     }
-    const available = (id, index) => plan.places.some(p => p.id === id && (index || !p.here));
-    if (suggested && available(suggested, 0) && suggested !== stageIds[0]) stageIds = [suggested];
-    if (!stageIds.length) stageIds = [available(info.journey.pin, 0) ? info.journey.pin : ""];
-    stageIds = stageIds.map((id, i) => available(id, i) && stageIds[i - 1] !== id ? id : "");
-    plan.ids = stageIds;
+    plan.editing = editing;
+    if (ids.length && !editing) {
+      draftStages = ids.slice(completed).map((id, i) => ({ id, refuge: !!comparisons?.[completed + i]?.refuge }));
+    } else {
+      const available = (id, index) => plan.places.find(p => p.id === id && (index || !p.here && id !== ids[completed - 1]));
+      if (!ids.length && suggested && available(suggested, 0) && suggested !== draftStages[0]?.id) draftStages = [{ id: suggested }];
+      if (!draftStages.length) draftStages = [{ id: info.journey.pin || "" }];
+      draftStages = draftStages.map(({ id, refuge }, i) => {
+        const site = available(id, i);
+        if (!site || draftStages[i - 1]?.id === id) return { id: "" };
+        return { id, refuge: !!refuge && site.guarded && i + 1 < draftStages.length };
+      });
+    }
+    plan.ids = draftStages.map(stage => stage.id);
+    plan.refuges = draftStages.map(stage => stage.refuge);
   }
-  function editStages(index) {
-    stageDraft(state);
+  function editStages(index, field = "stage") {
+    stageDraft(state, null, true);
     delete state.stages.result;
-    paint(true, '[data-stage="' + index + '"]');
-    at('[data-stage="' + index + '"]')?.scrollIntoView({ block: "nearest" });
+    const selector = '[data-' + field + '="' + index + '"]';
+    paint(true, selector);
+    at(selector)?.scrollIntoView({ block: "nearest" });
   }
   const questPage = () => page === "advice" || page === "board";
   const singleColumn = () => window.matchMedia("(max-width: 760px)").matches;
   const hasList = () => page === "board" && gear.quest && singleColumn();
   function load(view = page, id = remote, keep = false, section = view, quest = "") {
+    const editing = keep && state?.stages?.editing;
     state = command("info", { view, id });
     state.dailyRoute = adventureRoute;
     if (state.status.distress) {
@@ -272,7 +289,7 @@ export function adventureDesk() {
       gear = { section, quest };
       comparisonTarget = trail.at(-1)?.target || state.journey.pin;
     }
-    if (view === "autonomy" && state.stages) stageDraft(state, !keep && trail.at(-1)?.target);
+    if (view === "autonomy" && state.stages) stageDraft(state, !keep && trail.at(-1)?.target, editing);
     page = view;
     remote = id;
     if (page === "kitchen") gear.minute = Math.floor((live?.scene || 0) / 60);
@@ -303,6 +320,7 @@ export function adventureDesk() {
     dialog.toggleAttribute("data-service", serviceView(page));
     const token = ++serial;
     at("#av-heading").textContent = isGear && !state.store ? "Matériel" : names[page] || "Carnet";
+    dialog.toggleAttribute("data-book", page === "book");
     const emergency = !!state.status.distress;
     at("[data-av=back]").hidden = emergency || page === "book" || page === "incident";
     at("[data-av=close]").hidden = emergency;
@@ -338,6 +356,25 @@ export function adventureDesk() {
       workbench.removeAttribute("data-selected");
       workbench.toggleAttribute("data-outfit", next.hasAttribute("data-outfit"));
     } else content.innerHTML = markup;
+    const expedition = trail.at(-1);
+    if (isGear && expedition?.need && !panelOnly && change !== "filter") {
+      const strip = document.createElement("button");
+      strip.className = "av-return-trip";
+      strip.dataset.av = "back-trip";
+      strip.textContent = "Retour à l’expédition";
+      try {
+        const { name, supplies: plan } = command("preview", { id: expedition.target, outing: true });
+        const water = expedition.need === "water";
+        const missing = water ? plan.needMl - plan.waterMl : plan.needG - plan.carbsG;
+        strip.textContent = "‹ " + name + " · " + (missing > 0 ? "Manque " + num(missing) + (water ? " ml" : " g de glucides") : water ? "Eau suffisante" : "Glucides suffisants");
+      } catch { /* The route may have become unavailable. */ }
+      at(".av-workbench").before(strip);
+    }
+    if (isGear && expedition?.need === "water" && page === "shop" && gear.category === "water"
+        && !state.pack.shop.some(i => i.kind === "bottle" && i.available)) {
+      const title = at(".av-shop-name");
+      if (title) title.textContent = "Aucune flasque supplémentaire disponible. Les succès indiqués débloquent les modèles.";
+    }
     if (serviceView(page)) refreshReadings(content, live?.vitals, page);
     const card = at(".av-detail[data-item]");
     if (card) {
@@ -360,6 +397,7 @@ export function adventureDesk() {
     at("[data-av=back]").setAttribute("aria-label", gear.kit ? "Retour à l’équipement"
       : gear.selected || hasList() ? "Retour à la liste" : backLabel);
     if (!dialog.open) dialog.showModal();
+    if (page === "report") feed.move(dialog);
     if (at(".av-list")) at(".av-list").scrollTop = gear.scroll || 0;
     if (at(".av-info")) at(".av-info").scrollTop = detailTop || 0;
     if (draft && at("#av-config")) at("#av-config").value = draft;
@@ -457,7 +495,7 @@ export function adventureDesk() {
             `<option value="${esc(o.id)}" ${o.id === comparisonTarget ? "selected" : ""}>${esc(o.name)} · ${metres(o.distance)} à vol d’oiseau</option>`
           ).join("")}</select></label>` : "";
     const swap = item.replace
-      ? `<label><input type="checkbox"> Équiper ce modèle et ranger ${esc(item.replace.name)} dans le coffre</label>` : "";
+      ? `<label><input type="checkbox"> Équiper à l’achat et ranger l’ancien au coffre</label>` : "";
     pane.innerHTML = `${swap}<div aria-live="polite"></div>${select}`;
     const result = pane.querySelector("[aria-live]");
     const balance = state.journey.drops - item.price;
@@ -539,7 +577,7 @@ export function adventureDesk() {
   }
   function travel(id, op = "gps") {
     try {
-      command(op, { id });
+      command(op, op === "plan-guide" ? { id, trip: state.trip, expected: state.stages.saved.plan } : { id });
       compass.aim(null);
       if (live.paused) document.getElementById("rh-pause").click();
       dialog.close();
@@ -548,6 +586,15 @@ export function adventureDesk() {
       notice(error.message);
     }
   }
+  // Paint before sampling routes. A canceled or edited draft must not be saved.
+  async function beginProjection(el) {
+    const token = serial;
+    el.disabled = true;
+    el.textContent = "Calcul en cours…";
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return dialog.open && token === serial;
+  }
+
   async function action(e) {
     const el = e.target.closest("[data-av]");
     if (!el || el.disabled) return;
@@ -556,33 +603,70 @@ export function adventureDesk() {
     const { av, id = "", slot, name, mode } = el.dataset;
     notice("");
     try {
+      if (av === "first-loop") return load("board", "", false, "board", "hospice-loop");
       if (av === "resume" || av === "sos-pause") return document.getElementById("rh-pause").click();
       if (av === "show-map") return dialog.close();
       if (av === "explore-view") return toggleMap();
       if (av === "exit") return command("exit");
       if (av === "close") return dialog.close();
-      if (av === "back") return goBack();
+      if (av === "back-trip") {
+        gear.selected = gear.kit = null;
+        return goBack();
+      }
+      if (av === "back" || av === "item-close") return goBack();
       if (av === "quest") return selectQuest(id);
+      if (av === "plan-guide") return travel(id, av);
+      if (av === "plan-edit") return editStages(0);
+      if (av === "plan-cancel") {
+        stageDraft(state);
+        delete state.stages.confirm;
+        return paint(true, '[data-av="plan-edit"]');
+      }
+      if (av === "plan-forget") {
+        state.stages.confirm = true;
+        return paint(true, '[data-av="plan-cancel"]');
+      }
+      if (av === "plan-save" || av === "plan-clear") {
+        const clear = av === "plan-clear";
+        const request = { trip: state.trip, expected: state.stages.saved.plan, stages: stageRequest() };
+        if (!clear && !await beginProjection(el)) return;
+        try {
+          command(av, request);
+        } catch (error) {
+          paint(true, '[data-av="' + av + '"]');
+          throw error;
+        }
+        itineraryTrip = null;
+        load("autonomy", "");
+        notice(clear ? "Plan effacé. Tes visites restent dans le carnet." : "Plan et prévisions enregistrés dans le carnet.");
+        return;
+      }
+      if (av === "equip-plan") {
+        const plan = gear.trips.find(t => t.site.id === id)?.route?.forecast?.plan;
+        if (!plan) return;
+        gear.quest = id;
+        return change("equip-plan", { layout: plan.layout }, "Équipement ajusté. Estimation mise à jour.");
+      }
+      if (av === "ambition") {
+        const target = id === "clear" ? "" : at("[data-summit]").value;
+        if (!target && id !== "clear") return notice("Choisis un sommet.");
+        return change("ambition", { id: target }, target ? "Sommet enregistré." : "Sommet retiré.");
+      }
       if (av === "stage-add") {
-        if (stageIds.length < state.stages.limit) stageIds.push("");
-        return editStages(stageIds.length - 1);
+        if (draftStages.length + state.stages.saved.plan.completed < state.stages.limit) draftStages.push({ id: "" });
+        return editStages(draftStages.length - 1);
       }
       if (av === "stage-remove") {
-        stageIds.splice(Number(id), 1);
-        return editStages(Math.min(Number(id), stageIds.length - 1));
+        draftStages.splice(Number(id), 1);
+        return editStages(Math.min(Number(id), draftStages.length - 1));
       }
       if (av === "stage-estimate") {
-        // Let the browser paint the busy state before sampling the GPS routes.
-        const token = serial;
-        el.disabled = true;
-        el.textContent = "Calcul en cours…";
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        if (!dialog.open || token !== serial) return;
+        if (!await beginProjection(el)) return;
         try {
           const info = command("info", { view: "autonomy" });
-          stageDraft(info);
+          stageDraft(info, null, state.stages.editing);
           state = info;
-          state.stages.result = command("itinerary", { stages: stageIds }).stages;
+          state.stages.result = command("itinerary", { stages: stageRequest() }).stages;
         } catch (error) {
           delete state.stages.result;
           paint(true, '[data-av="stage-estimate"]');
@@ -593,7 +677,17 @@ export function adventureDesk() {
         return;
       }
       if (el.dataset.section) return load(av, id, false, el.dataset.section);
-      if (av === "section") return switchSection(id);
+      if (av === "section") {
+        const need = trail.at(-1)?.need;
+        return switchSection(id, need && !sections[id] ? { category: need, budget: need === "food" } : undefined);
+      }
+      if (av === "prepare" && questPage()) {
+        const target = at(".av-quest-detail").dataset.target;
+        const stock = state.pack.items.some(i => i.reserve && i.kind === (id === "water" ? "bottle" : "food"));
+        trail.push({ page, action: av, quest: target, target, need: id });
+        comparisonTarget = target;
+        return switchSection(stock ? "reserve" : "shop", { category: id, budget: id === "food" });
+      }
       if (av === "browse") return switchSection("shop", { category: id });
       if (av === "manage") return switchSection(el.dataset.stock, { selected: id });
       if (av === "clear") {
@@ -628,6 +722,10 @@ export function adventureDesk() {
         return;
       }
       if (av === "identify") return change("identify", { id }, "Repère ajouté à ta carte.");
+      if (av === "journal-door") {
+        dialog.close();
+        return goal.click();
+      }
       if (av === "suggest") {
         if (live.journal.distress) return load("rescue", "");
         if (live.journal.incident) return load("incident", "");
@@ -880,8 +978,13 @@ export function adventureDesk() {
   dialog.addEventListener("change", ({target}) => {
     if (target.matches("[data-stage]")) {
       const index = Number(target.dataset.stage);
-      stageIds[index] = target.value;
+      draftStages[index] = { id: target.value };
       return editStages(index);
+    }
+    if (target.matches("[data-night]")) {
+      const index = Number(target.dataset.night);
+      draftStages[index].refuge = target.value === "refuge";
+      return editStages(index, "night");
     }
     if (target.matches("[data-keeper-destination]")) return selectQuest(target.value);
     if (target.matches("[data-camp-site]")) {
@@ -907,7 +1010,7 @@ export function adventureDesk() {
     const field = e.target.dataset.field;
     if (field && e.target.closest(".av-filters")) {
       gear.kit = null;
-      gear[field] = field === "budget" ? e.target.checked : e.target.value;
+      gear[field] = e.target.type === "checkbox" ? e.target.checked : e.target.value;
       gear.selected = "";
       paint(true, null, "filter");
       at(".av-list").scrollTop = 0;
@@ -960,6 +1063,9 @@ export function adventureDesk() {
     live = s;
     if (candidate && (!s?.adventure || !s.journal?.campPreview)) hidePlacement();
     room(s, starter);
+    feed.move(dialog.open && page === "report" ? dialog :
+      s?.journal?.room ? document.getElementById("av-room") : null);
+    if (changeSession) sleepingSkills = null;
     if (!s?.adventure || s.journal?.room) starter = false;
     compass.update(s);
     const overview = s?.adventure && s.camera === "map" && !s.journal?.room;
@@ -982,7 +1088,7 @@ export function adventureDesk() {
     pins.toggleAttribute("hidden", !overview);
     if (changeSession && group) group.then((m) => m?.updateParty(s));
     if (!s?.journal || !s.adventure) {
-      if (changeSession) clearFeed();
+      if (changeSession) feed.clear();
       marker.hidden = optics.hidden = true;
       controls.hidden = true;
       if (dialog.open) dialog.close();
@@ -1033,14 +1139,44 @@ export function adventureDesk() {
     else if (changeSession && adventureRoute && !j.incident && !dialog.open)
       load("map", "");
     lastIncident = j.incident;
+    if (j.rest?.kind === "sleep" && !sleepingSkills)
+      sleepingSkills = command("info", { view: "athlete" }).journey.skills;
     if (j.wake) {
       lastReport = "sleep";
       if (dialog.open) dialog.close();
       return;
     }
-    if (lastReport === "sleep" && !j.rest && !j.incident) load("report", "");
+    if (lastReport === "sleep" && !j.rest && !j.incident) {
+      load("report", "");
+      for (const skill of state.journey.skills) {
+        const previous = sleepingSkills?.find(old => old.name === skill.name);
+        if (previous && skill.active > previous.active)
+          feed.announce({ kind: "skill", name: skill.name + " · " + skill.active, amount: 0 });
+      }
+      sleepingSkills = null;
+    }
     lastReport = j.rest?.kind;
     if (dialog.open) {
+      if (page === "book") {
+        if (state.status.rev !== j.rev || state.status.mapped !== j.mapped || state.status.room !== j.room) {
+          if (state.status.mapped !== j.mapped || state.status.room !== j.room) load("book", "", true);
+          else {
+            const fresh = command("info", { view: "book" });
+            state = fresh;
+            const metrics = content.querySelectorAll(".av-kpis b");
+            [drops(fresh.journey.earned), num(fresh.pack.waterMl) + " ml", num(fresh.pack.massG) + " g"]
+              .forEach((value,i) => { if (metrics[i]) setText(metrics[i],value); });
+          }
+        }
+        const trip = at("[data-trip]");
+        if (trip) setText(trip, metres(s.distance) + " · D+ " + num(s.ascent) + " m");
+        const mission = at(".av-mission");
+        const html = journalMission(j, s);
+        if (mission && mission.dataset.last !== html) {
+          mission.innerHTML = html;
+          mission.dataset.last = html;
+        }
+      }
       at("#av-balance").textContent = j.drops;
       if (serviceView(page)) refreshReadings(content, s.vitals, page);
       if (at(".av-remain")) at(".av-remain").textContent = j.rest ? clock(j.rest.remaining) : "Terminé";
@@ -1068,7 +1204,10 @@ export function adventureDesk() {
       const serviceChanged = serviceView(page) && (!!state.status.rest !== !!j.rest ||
         !!state.status.busy !== !!j.busy || state.status.guarded !== j.guarded ||
         state.journey.drops !== j.drops || page === "kitchen" && gear.minute !== Math.floor((s.scene || 0) / 60));
-      if (serviceChanged || questChanged || campChanged || coldChanged || state?.status?.at !== j.at || (state?.status?.busy && !j.busy)) load(page, remote, true);
+      // The passport can be restored before lake and pass labels finish loading.
+      const planChanged = (page === "autonomy" || page === "pack") && state.status.planStep !== j.planStep ||
+        page === "autonomy" && state.status.rev !== j.rev && state.stages.saved.names.includes(null);
+      if (planChanged || serviceChanged || questChanged || campChanged || coldChanged || state?.status?.at !== j.at || (state?.status?.busy && !j.busy)) load(page, remote, true);
     }
   };
 }

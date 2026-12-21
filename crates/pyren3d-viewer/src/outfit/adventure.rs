@@ -52,6 +52,20 @@ fn length(id: &str, fallback: f32) -> f32 {
 }
 
 impl Outfit {
+    pub fn gesture_gear(&self) -> crate::adventure_gestures::Gear {
+        use TypeCouche::{Veste, VesteIsolante};
+        crate::adventure_gestures::Gear {
+            // The two-litre belt has no shoulder straps.
+            straps: self
+                .adventure
+                .is_some_and(|a| !a.bag.id.is_empty() && a.bag.capacity != 2000),
+            jacket: matches!(self.top, Some(Veste | VesteIsolante)),
+            occupied: self.poles == Place::On
+                || self.axe == Place::On
+                || self.adventure.is_some_and(|a| a.holding()),
+        }
+    }
+
     /// Keep the inventory intact while both hands are folding the fly.
     pub fn free_hands(&mut self) {
         if let Some(a) = &mut self.adventure {
@@ -363,14 +377,23 @@ impl Wardrobe {
         if !a.lamp.is_empty() {
             kit.front_light(a);
         }
-        kit.joint = self.back;
-        if matches!(look.top, Some(Veste | VesteIsolante)) {
+        if look.gesture_gear().jacket {
+            kit.joint = COLLAR as u8;
             kit.pad(
                 Vec3::new(0., 1.488, -0.089),
                 Vec3::new(0.125, 0.07, 0.095),
                 fabric,
             );
+            for side in [-1., 1.] {
+                kit.rod(
+                    Vec3::new(side * 0.095, 1.494, -0.065),
+                    Vec3::new(side * 0.058, 1.47, 0.091),
+                    0.042,
+                    fabric,
+                );
+            }
         }
+        kit.joint = self.back;
         kit.equipment(a, self.feet);
     }
 }

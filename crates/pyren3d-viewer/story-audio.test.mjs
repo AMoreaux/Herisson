@@ -153,7 +153,7 @@ test("music and footsteps follow the live audio clock", () => {
 });
 
 test("the three-minute firefly leaves the two flashes and their thunder unscored", () => {
-  assert.equal(stories.length, 16);
+  assert.equal(stories.length, 13);
   assert.equal(stories.some(s => s.id === "vent"), false);
   assert.equal(stories.find(s => s.id === "luciole").minutes, 3);
   assert.ok(scoreFor("luciole").every(e => e.start + e.length < 82 || e.start >= 108));
@@ -200,6 +200,37 @@ const adventure = {
   altitude: 2050, sun: 12, azimuth: 110, wind: 5, rain: 0, stride: null,
 };
 
+test("the walker breathes with the chest and never queues a breath", () => {
+  const ctx = context(), mix = landscapeAmbience(ctx);
+  mix(adventure, .45);
+  const sources = ctx.buffers.length;
+  mix({ ...adventure, breath: 1 }, .45);
+  const gain = ctx.gains.at(-1).gain;
+  const inhale = gain.value;
+  assert.ok(inhale > 0);
+  mix({ ...adventure, breath: -1 }, .45);
+  assert.ok(gain.value > inhale);
+  mix(adventure, .45);
+  assert.equal(gain.value, 0);
+  assert.equal(ctx.buffers.length, sources);
+  mix(null, 0);
+});
+
+test("the passing hiker has independent contacts and can walk away alone", () => {
+  const ctx = context(), mix = landscapeAmbience(ctx);
+  const play = (stride, other) => mix({ ...adventure, stride, companion: other == null ? null :
+    { adventure: true, walkerDistance: 4, walkerPan: .8, stride: other } }, .45);
+  play(0, 1);
+  play(0, 1);
+  assert.equal(ctx.buffers.length, 3);
+  play(null, 0);
+  assert.equal(ctx.buffers.length, 4);
+  play(null, null);
+  play(0, null);
+  assert.equal(ctx.buffers.length, 5);
+  mix(null, 0);
+});
+
 test("Aventure follows each contact once and a silent halt still keeps the landscape", () => {
   const ctx = context(), mix = landscapeAmbience(ctx);
   const contact = stride => mix({ ...adventure, stride, footing: "stone" }, .45);
@@ -221,6 +252,9 @@ test("Aventure follows each contact once and a silent halt still keeps the lands
 
 test("Aventure chooses playable phrases from the light, weather and surroundings", () => {
   for (const [conditions, story, motif] of [
+    [{ ridge: "col", altitude: 2800 }, "traversee", "answer"],
+    [{ ridge: "sommet" }, "gypaete", "sky"],
+    [{ ridge: "sommet", thunder: true }, "orage", "shadow"],
     [{}, "traversee", "answer"], [{ forest: true }, "automnes", "wood"],
     [{ altitude: 2800 }, "traversee", "frost"], [{ snow: true }, "eclipse", "frost"],
     [{ rain: 1 }, "goutte", "water"], [{ wind: 32 }, "gypaete", "sky"],
@@ -288,6 +322,7 @@ test("Aventure keeps texture in the phone drone and opens up quiet sounds at res
   const above = perspective(drone), rest = perspective({ ...drone, panorama: true });
   assert.ok(above.foot > .2 && above.foot < perspective(adventure).foot);
   assert.ok(rest.detail > above.detail && rest.air < above.air);
+  assert.ok(perspective({ ...drone, ridgeGust: 1 }).air > above.air);
   assert.ok(perspective({ ...adventure, walkerDistance: 300 }).foot < .018);
 });
 
@@ -395,4 +430,14 @@ test("seeking into a howl resumes the active voices without replaying the pack",
     assert.ok(data.every(Number.isFinite) && Math.max(...data)>.02);
   }
   mix(null,0);
+});
+
+test("the ridge falls quiet, then the score leaves room for wings, howls and fire", () => {
+  for (const [story, end] of [["gypaete",230], ["loup",148], ["braise",171]]) {
+    assert.ok(scoreFor(story).every(note => note.start + note.length < end), story);
+  }
+  for (let t = 115; t <= 130; t += .25) {
+    assert.equal(storyFade({story:"eclipse",storySeconds:t,dawn:t*3}),0);
+  }
+  assert.ok(scoreFor("goutte").some(note => note.start > 285));
 });

@@ -89,7 +89,7 @@ const stats = (r) =>
 const read = (hook) => JSON.parse(hook?.() || "{}");
 
 export function canonicalHash(hash) {
-  if (hash === "#vallee/etoiles") return "#vallee/recits";
+  if (["#vallee/etoiles", "#vallee/aube", "#vallee/retour", "#vallee/souffle"].includes(hash)) return "#vallee/recits";
   if (hash === "#vallee/vent") return "#vallee/luciole";
   if (/^#vallee(\/|$)/.test(hash) && hash !== "#vallee/recits" &&
       !stories.some(story => hash === "#vallee/" + story.id)) return "#accueil";
@@ -356,7 +356,7 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
       // Decode the camp alongside WASM. A slow decorative asset must never
       // block access to the list on a poor connection.
       const scenery = choosingStory && dismiss && Promise.allSettled(
-        ["sky.webp", "camp.webp", "sleeper.svg"].map(file => {
+        ["sky.webp", "camp.svg", "sleeper.svg"].map(file => {
           const image = new Image();
           image.src = "/assets/parentheses/" + file;
           return image.decode();

@@ -1,10 +1,9 @@
-//! The two landscape styles and the quality shared by terrain and vegetation.
+//! The landscape style and the quality shared by terrain and vegetation.
 use pyren3d_terrain::{default_level, vegetation::Density, GpuClass, Habillage};
 
 pub fn style(key: &str) -> Option<Habillage> {
     match key.trim().to_ascii_lowercase().as_str() {
         "cretes" => Some(Habillage::Cretes),
-        "photo" => Some(Habillage::Photo),
         _ => None,
     }
 }
@@ -375,8 +374,8 @@ mod tests {
     }
 
     #[test]
-    fn only_the_two_supported_styles_can_be_selected() {
-        assert_eq!(style("photo"), Some(Habillage::Photo));
+    fn only_the_illustrated_style_can_be_selected() {
+        assert_eq!(style("photo"), None);
         assert_eq!(style("cretes"), Some(Habillage::Cretes));
         for key in ["relief", "mix", "mix:60", "unknown"] {
             assert_eq!(style(key), None);

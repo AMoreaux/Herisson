@@ -356,6 +356,10 @@ impl App {
                 let engine = &run.rt.engine;
                 let hr = run.last_readout.map_or(engine.athlete.hr_rest, |r| r.hr);
                 state["adventure"] = json!(true);
+                state["walkTotal"] = json!(self.nav.route_length());
+                if let Some(kind) = adventure.ridge.as_ref().and_then(|r| r.cue()) {
+                    state["ridge"] = json!(kind);
+                }
                 state["daylightS"] = json!(adventure.clock.daylight_s(scene_ms));
                 state["season"] =
                     json!(pyren3d_terrain::aventure::climate::season(scene_ms / 1000.));

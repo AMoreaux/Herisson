@@ -1,9 +1,7 @@
 // Colour, path of the light, number of lights, first and last frequency (Hz).
 export const passages = {
   noel: ["#ffe1a0", "star", 40, 659, 988],
-  aube: ["#ffba61", "sunrise", 1, 330, 660],
   lac: ["#9be5ff", "upstream", 24, 288, 432],
-  retour: ["#ffce87", "lanterns", 7, 523, 520],
   luciole: ["#dafa77", "dance", 1, 880, 1320],
   orage: ["#d0deff", "flash", 3, 82, 33],
   traversee: ["#cddde8", "tunnel", 18, 185, 277],
@@ -15,7 +13,6 @@ export const passages = {
   loup: ["#ffd16a", "eyes", 2, 293, 392],
   automnes: ["#ed924b", "leaves", 14, 415, 311],
   braise: ["#ff782e", "embers", 9, 165, 330],
-  souffle: ["#d1eade", "pulse", 28, 110, 165],
 };
 
 const clamp = x => Math.max(0, Math.min(1, x));
@@ -51,12 +48,12 @@ function path(shape, i, count, t) {
   }
 }
 
-export function passage(film, story, returning, signal, reveal, finish) {
+export function passage(film, story, returning, signal, reveal, finish, quick = false) {
   const layer = film.querySelector(".ph-passage");
   const camp = layer.querySelector(".ph-camp");
   const [color, shape, count] = passages[story.id];
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const duration = reduced ? 900 : returning ? 4700 : 7400;
+  const duration = quick ? (reduced ? 350 : 1450) : reduced ? 900 : returning ? 4700 : 7400;
   layer.style.opacity = returning ? 0 : 1;
   layer.hidden = false;
   layer.style.setProperty("--glow", color);
@@ -67,7 +64,7 @@ export function passage(film, story, returning, signal, reveal, finish) {
   const title = document.createElement("div");
   title.className = "ph-caption";
   title.textContent = returning ? story.to : story.title;
-  film.append(title);
+  if (!quick) film.append(title);
   const sound = { signal, returning, id: story.id, progress: 0 };
   window.dispatchEvent(new CustomEvent("pyren3d-passage", {detail: sound}));
   let elapsed = 0, last = performance.now(), revealed = false;

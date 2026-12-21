@@ -537,6 +537,19 @@ extern "C" {
     fn mobile_frame_due(timestamp: f64) -> bool;
 }
 
+// The phone benchmark polls this counter, never the animation scheduler.
+// Skipped mobile ticks and failed surface acquisitions submit no frame.
+thread_local! {
+    static ADVENTURE_FRAMES: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+}
+
+#[wasm_bindgen(js_name = adventureFrames)]
+pub fn adventure_frames(enabled: bool) -> u32 {
+    let count = ADVENTURE_FRAMES.get().unwrap_or_default();
+    ADVENTURE_FRAMES.set(enabled.then_some(count));
+    count
+}
+
 fn start_loop(app: App) {
     let state = Rc::new(RefCell::new(app));
     app_discover::wire_course(&state);
@@ -677,14 +690,10 @@ fn listen(state: &Rc<RefCell<App>>) {
             return;
         }
         // Use the printed M on both AZERTY and QWERTY.
-        if plain && event.key().eq_ignore_ascii_case("m") {
+        if plain && !event.shift_key() && event.key().eq_ignore_ascii_case("m") {
             if !event.repeat() {
                 event.prevent_default();
-                if event.shift_key() {
-                    crate::ortho::compare();
-                } else {
-                    keys.borrow_mut().pending_mode = Some(ModeCommand::Cycle);
-                }
+                keys.borrow_mut().pending_mode = Some(ModeCommand::Cycle);
             }
             return;
         }
@@ -1422,13 +1431,15 @@ impl App {
         } else {
             ((self.camera.position.y - ground - 40.) / 600.).clamp(0., 1.)
         };
-        // The sleigh remains a few metres away even above a deep valley.
-        let (view_proj, inv_view_proj) =
-            if self.dawn.as_ref().is_some_and(|d| d.christmas.is_some()) {
-                self.camera.matrices_near(aspect, 0.4)
-            } else {
-                self.camera.matrices(aspect, ground)
-            };
+        // The sleigh and the gliding bird stay close even above deep valleys.
+        let (view_proj, inv_view_proj) = if self.dawn.as_ref().is_some_and(|d| {
+            d.christmas.is_some()
+                || d.story == crate::parenthese::Story::Tale(crate::parenthese::Tale::Bird)
+        }) {
+            self.camera.matrices_near(aspect, 0.4)
+        } else {
+            self.camera.matrices(aspect, ground)
+        };
         let selected = self.select_for_draw();
         self.trail_note_drawn(&selected);
         if let Some(id) = overlay::take_selection() {
@@ -1483,7 +1494,7 @@ impl App {
         }
         self.discover_frame(view_proj);
         let ring = self.selection_ring();
-        self.ortho_frame(&selected, view_proj, dt);
+        self.ortho_frame(&selected, view_proj);
         self.lighting_frame(frame_ms);
         self.weather_frame();
         self.gear_frame();
@@ -1541,10 +1552,27 @@ impl App {
             && !self.discover.open
             && !self.dest_choosing();
         let trail_view = crate::illustration::TrailView::select(self.dawn.is_some(), exploring);
-        self.gpu.trails.view = trail_view;
+        // Omit both the cartographic lines and the painted tread while
+        // framing the ridge. Keep the network available to GPS and snapping.
+        let ridge_view = exploring
+            && self
+                .trail
+                .adventure
+                .as_ref()
+                .is_some_and(|a| a.ridge.is_some())
+            && self.canvas.has_attribute("data-panorama");
+        self.gpu.trails.view = if ridge_view {
+            crate::illustration::TrailView::Story
+        } else {
+            trail_view
+        };
         let local_paths = trail_view != crate::illustration::TrailView::Map;
         let illustrated = crate::ortho::illustrated();
-        let path = if self.mode == CameraMode::Trail
+        let path = if ridge_view {
+            // Keep the illustrated contact shadow on the actual terrain.
+            // A projected silhouette can float above the lip of a steep pass.
+            illustrated.then_some(crate::illustration::GroundPath::Unmarked)
+        } else if self.mode == CameraMode::Trail
             && self.trail.sub.keyboard()
             && (illustrated || local_paths)
             && !self.dest_active()
@@ -1682,6 +1710,11 @@ impl App {
             ring,
             self.render_ratio as f32,
         );
+        if rendered && self.trail.adventure.is_some() {
+            if let Some(count) = ADVENTURE_FRAMES.get() {
+                ADVENTURE_FRAMES.set(Some(count + 1));
+            }
+        }
         if rendered && !self.presented {
             self.presented = true;
             if let Some(window) = web_sys::window() {

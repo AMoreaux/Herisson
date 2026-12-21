@@ -1,8 +1,9 @@
-// Run with Playwright available on NODE_PATH. All requests stay in the test browser.
+// All requests stay in the test browser.
 const { chromium, webkit, devices } = require("playwright");
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
 const { join } = require("node:path");
+const { readFile } = require("node:fs/promises");
 
 const snapshots = JSON.parse(execFileSync("cargo", [
   "run", "--locked", "--quiet", "-p", "pyren3d-terrain", "--example", "adventure_mobile",
@@ -102,10 +103,16 @@ async function exercise(samples) {
   const idle = observer.takeRecords().length;
   observer.disconnect();
   const metrics = { medianMs, initial, repeated, kept, hidden, comparisons, moving, idle, retained };
+  const mapSwitch = at("#av-map-switch");
+  if (!mapSwitch.hidden) throw Error("Explorer visible outside the map");
   live.camera = "map";
   journal.rev = 1;
   tick(live);
+  if (mapSwitch.hidden) throw Error("Explorer missing on the map");
+  observer.observe(mapSwitch, { attributes: true, attributeFilter: ["hidden"] });
   tick(live);
+  if (observer.takeRecords().length) throw Error("Explorer visibility rewritten on unchanged map");
+  observer.disconnect();
   journal.rev++;
   tick(live);
   if (visits !== 2) throw Error("Unexpected pin refresh count");
@@ -115,9 +122,39 @@ async function exercise(samples) {
   if (!at("#av-place").open || at("#av-place-title").textContent !== "Hospice") throw Error("Missing visited place");
   live.camera = "follow";
   tick(live);
+  if (!mapSwitch.hidden) throw Error("Explorer still visible after leaving the map");
   if (at("#av-place").open) throw Error("Place card still open");
   at("#av-quick [data-av=shop]").click();
   return metrics;
+}
+
+// Test the opt-in recorder separately from the benchmark so its DOM writes
+// and synthetic frame counter never enter the performance measurements.
+async function exerciseRecorder() {
+  const { installMeasures } = await import("/adventure-measures.js");
+  const canvas = document.createElement("canvas");
+  canvas.id = "viewport";
+  canvas.dataset.backend = "webgl2";
+  document.body.append(canvas);
+  const memory = new WebAssembly.Memory({ initial: 1 });
+  let frames = 0, enabled;
+  Object.defineProperty(navigator, "getBattery", { value: undefined });
+  installMeasures(on => { enabled = on; return frames; }, memory);
+  const button = document.getElementById("av-measure");
+  button.click();
+  await Promise.resolve();
+  if (!enabled) throw Error("Counter not enabled");
+  memory.grow(1);
+  frames = 40;
+  canvas.width = 585;
+  delete document.body.dataset.adventure;
+  await Promise.resolve();
+  if (enabled) throw Error("Counter still running outside adventure");
+  button.click();
+  const link = document.querySelector('[download="aventure-mesures.json"]');
+  const [from, to] = link.closest("dialog").querySelectorAll("input");
+  from.value = "79";
+  to.value = "76";
 }
 
 async function run(engine, device) {
@@ -146,7 +183,7 @@ async function run(engine, device) {
     assert.equal(result.repeated, 0);
     assert.equal(result.hidden, 0);
     assert.equal(result.comparisons, 0);
-    assert.equal(result.idle, 0);
+    assert.equal(result.idle, 0, device + ": DOM mutations during 500 identical updates");
     assert.equal(result.retained, 0);
     const search = page.locator('[data-field="query"]');
     await search.fill("pansement");
@@ -161,6 +198,19 @@ async function run(engine, device) {
     await page.locator('.av-detail[data-item="pansement"]').waitFor();
     await page.setViewportSize(viewport);
     await page.locator(".av-detail").waitFor({ state: "detached" });
+    await page.reload();
+    await page.evaluate(exerciseRecorder);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.locator('[download="aventure-mesures.json"]').tap(),
+    ]);
+    const recording = JSON.parse(await readFile(await download.path(), "utf8"));
+    assert.equal(recording.reason, "exit");
+    assert.equal(recording.frames, 40);
+    assert.equal(recording.peakWasmBytes, 131072);
+    assert.equal(recording.samples.at(-1).width, 585);
+    assert.equal(recording.batteryPoints, null);
+    assert.equal(recording.manualBattery.points, 3);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

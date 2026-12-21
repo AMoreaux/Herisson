@@ -368,13 +368,15 @@ fn two_nights_only_store_unspent_absorbed_food_and_water_once() {
     assert!((235. ..=240.).contains(&first));
     assert_eq!(j.drops, 0);
     let h = run.rt.hydration.as_ref().unwrap();
-    assert!((h.absorbed_l - 0.15).abs() < 1e-8);
+    // The cup is counted once. Night water only covers the remaining deficit.
+    assert!((h.absorbed_l - 0.15_f64.max(h.lost_l + h.urine_l)).abs() < 1e-8);
     assert_eq!(h.gastric_l, 0.);
     j.begin_rest("sleep", true).unwrap();
     assert!(j.rest_frame(&mut run, 120.));
     assert!(run.rt.state.glycogen_g <= first + 0.001);
     assert!((run.rt.fuel.absorbed_g - 60.).abs() < 1e-8);
-    assert_eq!(run.rt.hydration.as_ref().unwrap().drunk_l, 0.15);
+    let h = run.rt.hydration.as_ref().unwrap();
+    assert!((h.drunk_l - 0.15_f64.max(h.lost_l + h.urine_l)).abs() < 1e-8);
 }
 
 #[test]
@@ -532,4 +534,50 @@ fn existing_saves_keep_unclaimed_gear_but_only_for_past_successes() {
         )
         .is_err());
     assert_eq!(j.drops, 300);
+}
+
+#[test]
+fn summit_goal_survives_reload_without_pinning_or_awarding_the_forecast() {
+    let mut journey = Journey::new_adventure();
+    assert!(journey.pin("isard"));
+    journey.ambition = Some("sommet:node/123".into());
+    let (journey, _) = reload(&journey, &new());
+    assert_eq!(journey.ambition.as_deref(), Some("sommet:node/123"));
+    assert_eq!(journey.objective(), "isard");
+    let forecast = journey.forecast_badges(3100., 525.);
+    for title in ["1 km", "3 km", "500 m D+"] {
+        assert!(forecast.iter().any(|b| b == title));
+        assert!(!journey.earned(title));
+    }
+    assert!(journey.forecast_badges(950., 490.).is_empty());
+}
+
+#[test]
+fn full_hut_dinner_and_sleep_restore_reserves_without_filling_bottles() {
+    let mut run = new();
+    let mut j = Journey::default();
+    let mut pack = crate::aventure::pack::Pack::default();
+    run.rt.state.glycogen_g = 40.;
+    let h = run.rt.hydration.as_mut().unwrap();
+    let water = h.water_left_l();
+    h.lost_l = 2.2;
+    j.drops = 40;
+    pack.apply(
+        &mut run,
+        &mut j.drops,
+        Some("refuge:way/220270171"),
+        true,
+        &serde_json::json!({"op":"buy","id":"menu-montagnard"}),
+    )
+    .unwrap();
+    assert_eq!(j.drops, 0);
+    assert_eq!(run.rt.fuel.pending_g(), 180.);
+    j.begin_rest("sleep", true).unwrap();
+    assert!(!j.rest_frame(&mut run, 60.));
+    assert!(run.rt.hydration.as_ref().unwrap().balance_l() < -2.);
+    assert!(j.rest_frame(&mut run, 60.));
+    let h = run.rt.hydration.as_ref().unwrap();
+    assert!(h.balance_l().abs() < 1e-8);
+    assert_eq!(h.water_left_l(), water);
+    assert!((210. ..=220.).contains(&run.rt.state.glycogen_g));
 }

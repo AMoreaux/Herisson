@@ -9,7 +9,70 @@ const NOT_HERE: &str = "Rejoins un refuge gardé pour cette action.";
 const UNKNOWN: &str = "Repère non identifié.";
 const BUSY: &str = "Termine d’abord l’action en cours.";
 
+// Both the itinerary and the pitch command need the level-four reference
+// DEM, even if a finer display mesh or a coarse loading placeholder exists.
+pub(super) fn camp_height<'a>(
+    layout: &'a pyren3d_terrain::QuadtreeLayout,
+    heights: &'a std::collections::HashMap<pyren3d_terrain::TileId, Vec<u16>>,
+    bounds: &'a pyren3d_terrain::AreaBounds,
+    incomplete: &'a std::cell::Cell<bool>,
+) -> impl Fn([f64; 2]) -> Option<f64> + 'a {
+    let mut reference = layout.clone();
+    reference.max_level = 4;
+    move |[x, y]| {
+        if !bounds.contains(x, y) {
+            return None;
+        }
+        let sample = pyren3d_terrain::ground_height_and_level(&reference, heights, x, y)
+            .filter(|(_, level)| *level == 4)
+            .map(|(z, _)| f64::from(z));
+        if sample.is_none() {
+            incomplete.set(true);
+        }
+        sample
+    }
+}
+
+impl crate::app::app_trails::TrailState {
+    pub(super) fn camp_index(
+        &self,
+        layout: &pyren3d_terrain::QuadtreeLayout,
+    ) -> Option<&pyren3d_terrain::trail_mode::snap::SnapIndex> {
+        self.loaded.then(|| {
+            self.camp_paths.get_or_init(|| {
+                aventure::pack::CampGround::path_index(&layout.projection, &self.trails)
+            })
+        })
+    }
+}
+
 impl Adventure {
+    pub(super) fn announce_unlocks(&mut self) {
+        let badges = self.journey.achievements();
+        if badges.len() == self.unlocked.len() {
+            return;
+        }
+        let eligible = if let Some(session) = &self.orders {
+            badges
+                .intersection(&session.achievements)
+                .cloned()
+                .collect()
+        } else {
+            badges.clone()
+        };
+        let names = self
+            .pack
+            .newly_available(&self.unlocked, &eligible, self.orders.is_some());
+        if let Some(first) = names.first() {
+            let label = if names.len() == 1 {
+                first.to_string()
+            } else {
+                format!("{first} et {} de plus", names.len() - 1)
+            };
+            feed("unlock", &label, 0);
+        }
+        self.unlocked.extend(eligible);
+    }
     pub(in crate::app) fn starting_hut(&self) -> &'static str {
         if self.avatar.hospice {
             FIRST_HUT
@@ -17,7 +80,7 @@ impl Adventure {
             pyren3d_terrain::aventure_atlas::RENCLUSE
         }
     }
-    fn camp_ground<'a>(
+    pub(super) fn camp_ground<'a>(
         &'a self,
         origin: [f64; 2],
         areas: Option<&'a pyren3d_terrain::OsmAreas>,
@@ -50,7 +113,7 @@ impl Adventure {
         json!({"id":site.id,"name":site.name,"kind":site.family,"xy":goal,
         "alt":site.altitude,"estimated":site.estimated,"legendary":site.iconic,"distance":distance(goal,p),"bearing":direction,
         "access":self.journey.summit_access(&self.physio.run,&site.id),
-        "guarded":site.guarded(),"visited":self.journey.visited(&site.id),
+        "guarded":site.guarded(),"visited":self.journey.visited(&site.id),"known":self.book.knows(&site.id),
         "prize":if self.journey.visited(&site.id){0}else{site.prize()},
         "meal":matches!(times,Some(Etat::Ouvert{..})),
         "hours":times.zip(site.hut.as_ref()).map(|(e,h)|e.pill(h.kind))})
@@ -70,6 +133,7 @@ impl Adventure {
             .get(self.journey.objective())
             .or_else(|| self.nearby_door(p).filter(|site| !site.at_door(p)));
         json!({"watch":self.pack.tracks_enabled(),"gps":self.pack.gps(),
+            "planStep":self.book.plan.completed(),
             "mapped":self.book.current.points.len()>1 || !self.book.history.is_empty()
                 || self.journey.destination().is_some() || self.pack.tracks_enabled() || self.pack.charts().next().is_some(),
             "position":p,"partners":self.people.partners(),
@@ -98,29 +162,47 @@ impl Adventure {
     pub(in crate::app) fn visible(&self, id: &str) -> bool {
         self.book.knows(id) || self.journey.visited(id)
     }
-    fn offers_first_loop(&self, p: [f64; 2]) -> bool {
-        self.shelter(p).is_some_and(|s| s.id == FIRST_HUT)
-            && !self.journey.achievements().contains("1 km")
+    fn circuits(&self, p: [f64; 2]) -> impl Iterator<Item = (&'static str, &'static str)> {
+        let local = self.shelter(p).is_some_and(|s| s.id == FIRST_HUT);
+        let first = !self.journey.achievements().contains("1 km");
+        hospice::LOOPS
+            .into_iter()
+            .filter(move |(id, _)| local && (first || *id != hospice::LOOP_ID))
     }
 
     pub(super) fn table(&self, p: [f64; 2]) -> Vec<Value> {
-        ["lac", "refuge", "sommet", "col"]
-            .into_iter()
-            .filter_map(|kind| {
-                let nearest = self
-                    .atlas
-                    .sites
-                    .iter()
-                    .filter(|s| {
-                        s.family == kind
-                            && !self.journey.visited(&s.id)
-                            && (kind != "sommet" || s.altitude.is_some_and(|h| h >= 3000.))
-                            && distance(p, s.xy) > 40.
-                    })
-                    .min_by(|a, b| distance(a.xy, p).total_cmp(&distance(b.xy, p)))?;
-                Some(self.site_view(nearest, p))
-            })
-            .collect()
+        let first_peak = !self.journey.achievements().contains("Premier sommet")
+            && self
+                .shelter(p)
+                .is_some_and(|s| s.id == "refuge:way/1190012180");
+        [
+            ("lac", false),
+            ("refuge", false),
+            ("sommet", false),
+            ("col", false),
+            ("sommet", true),
+        ]
+        .into_iter()
+        .filter_map(|(kind, high)| {
+            if first_peak && kind == "sommet" && !high {
+                if let Some(peak) = self.atlas.get("sommet:node/1060153622") {
+                    return Some(self.site_view(peak, p));
+                }
+            }
+            let nearest = self
+                .atlas
+                .sites
+                .iter()
+                .filter(|s| {
+                    s.family == kind
+                        && !self.journey.visited(&s.id)
+                        && (kind != "sommet" || s.altitude.is_some_and(|h| (h >= 3000.) == high))
+                        && distance(p, s.xy) > 40.
+                })
+                .min_by(|a, b| distance(a.xy, p).total_cmp(&distance(b.xy, p)))?;
+            Some(self.site_view(nearest, p))
+        })
+        .collect()
     }
     fn info(&self, p: [f64; 2], view: &str, id: &str) -> Reply {
         let run = &self.physio.run;
@@ -152,6 +234,28 @@ impl Adventure {
             .snapshot(run, seller, hot && remote.is_none(), pack_view);
         if self.party.free_rescue() {
             state["journey"]["rescueCost"] = json!(0);
+        }
+        if view == "pack" && !self.book.plan.is_empty() {
+            state["plan"] = self.plan_view();
+        }
+        if view == "passport" {
+            state["summits"] = json!(self
+                .atlas
+                .sites
+                .iter()
+                .filter(|s| s.family == "sommet" && !s.name.starts_with("Sommet sans nom"))
+                .map(|s| json!({"id":s.id,"name":s.name,"alt":s.altitude}))
+                .collect::<Vec<_>>());
+        }
+        if let Some(target) = self
+            .journey
+            .ambition
+            .as_deref()
+            .and_then(|id| self.atlas.get(id))
+        {
+            state["ambition"] = json!({"id":target.id,"name":target.name,"alt":target.altitude,
+                "done":self.journey.visited(&target.id),
+                "access":self.journey.summit_access(run,&target.id)});
         }
         if view == "autonomy" {
             state["autonomy"] = self.pack.autonomy(run);
@@ -221,8 +325,12 @@ impl Adventure {
                     offers.push(self.site_view(site, p));
                 }
             }
-            if matches!(view, "advice" | "board") && self.offers_first_loop(p) {
-                offers.insert(0,json!({"id":hospice::LOOP_ID,"name":hospice::LOOP_NAME,"kind":"loop","prize":0}));
+            if matches!(view, "advice" | "board") {
+                offers.splice(
+                    0..0,
+                    self.circuits(p)
+                        .map(|(id, name)| json!({"id":id,"name":name,"kind":"loop","prize":0})),
+                );
             }
             state["offers"] = Value::Array(offers);
         }
@@ -494,6 +602,7 @@ impl App {
                         let session = a.orders.as_mut().ok_or("Suivi interrompu.")?;
                         session.achievements = serde_json::from_value(v["achievements"].clone())
                             .map_err(|_| INVALID)?;
+                        a.announce_unlocks();
                     }
                     Some("incident") => {
                         if a.orders.is_none() {
@@ -520,6 +629,18 @@ impl App {
         {
             return Err("Appelle les secours.");
         }
+        if matches!(op, "plan-save" | "plan-clear" | "plan-guide") {
+            if v["trip"].as_str() != Some(&a.trip_id) || v["expected"] != json!(a.book.plan) {
+                return Err("Le plan a changé. Rouvre le carnet.");
+            }
+            if op != "plan-guide" {
+                return self.save_itinerary(p, (op == "plan-save").then_some(&v["stages"]));
+            }
+            if a.book.plan.next_id() != Some(id) {
+                return Err("Cette étape n’est plus la prochaine arrivée.");
+            }
+        }
+        let op = if op == "plan-guide" { "gps" } else { op };
         if op == "itinerary" {
             return self.adventure_itinerary(p, &v["stages"]);
         }
@@ -550,35 +671,11 @@ impl App {
                 });
         let shelter = a.shelter(p);
         let at_hut = a.book.shelter_at(&a.atlas, p).is_some();
-        // Like the verifier, use the reference DEM even when finer tiles
-        // are visible. Never validate against a coarse loading placeholder.
-        let reference = std::cell::LazyCell::new(|| {
-            let mut layout = self.layout.clone();
-            layout.max_level = 4;
-            layout
-        });
         let incomplete = std::cell::Cell::new(false);
-        let height = |[x, y]: [f64; 2]| {
-            if !self.bounds.contains(x, y) {
-                return None;
-            }
-            let sample = pyren3d_terrain::ground_height_and_level(&reference, &self.heights, x, y)
-                .filter(|(_, level)| *level == 4)
-                .map(|(z, _)| f64::from(z));
-            if sample.is_none() {
-                incomplete.set(true);
-            }
-            sample
-        };
+        let height = || camp_height(&self.layout, &self.heights, &self.bounds, &incomplete);
         let trails = &self.trail_state;
         let areas = trails.areas.as_deref().filter(|_| self.refuge_state.loaded);
-        let paths = || {
-            trails.loaded.then(|| {
-                trails.camp_paths.get_or_init(|| {
-                    aventure::pack::CampGround::path_index(&self.layout.projection, &trails.trails)
-                })
-            })
-        };
+        let paths = || trails.camp_index(&self.layout);
         let here = shelter.filter(|s| s.guarded());
         let guarded = here.map(|s| s.id.clone());
         let hot = here.and_then(|s| s.hut.as_ref()).is_some_and(|h| {
@@ -610,10 +707,13 @@ impl App {
                     .as_u64()
                     .and_then(|n| u8::try_from(n).ok())
                     .ok_or(INVALID)?;
-                let land = a
-                    .camp_ground(p, areas, &height, paths(), &incomplete)
-                    .ok_or("Terrain indisponible. Actualise les emplacements.")?;
-                let (kit, row) = a.pack.preview_site(&a.physio.run, &land, id, site)?;
+                let (kit, row) = {
+                    let height = height();
+                    let land = a
+                        .camp_ground(p, areas, &height, paths(), &incomplete)
+                        .ok_or("Terrain indisponible. Actualise les emplacements.")?;
+                    a.pack.preview_site(&a.physio.run, &land, id, site)?
+                };
                 let placement = CampPreview {
                     kit,
                     origin: p,
@@ -725,7 +825,7 @@ impl App {
                 }
                 info["waterOrGlacier"] = json!(water_or_glacier);
                 if v["view"] == "pack" && a.pack.can_survey_camp() && !water_or_glacier && !at_hut {
-                    if let Some(land) = a.camp_ground(p, areas, &height, paths(), &incomplete) {
+                    if let Some(land) = a.camp_ground(p, areas, &height(), paths(), &incomplete) {
                         info["campSites"] = a.pack.camp_sites(&a.physio.run, &land);
                     }
                 }
@@ -815,36 +915,53 @@ impl App {
                 return Ok(json!({"ok":true}));
             }
             "preview" | "gps" => {
-                let (line, name) = if id == hospice::LOOP_ID {
-                    if !a.offers_first_loop(p) {
-                        return Err(
-                            "Cette boucle est proposée à l’Hospice avant ton premier kilomètre.",
-                        );
-                    }
-                    (
-                        self.refuge_state.walls.route(hospice::first_loop(p)),
-                        hospice::LOOP_NAME.to_owned(),
-                    )
-                } else {
-                    // A keeper can describe only the outings offered at this hut.
-                    let offered = board();
-                    let guided = op == "gps" && (a.journey.visited(id) || offered);
-                    if !guided && !a.pack.gps() && (op == "gps" || here.is_none()) {
-                        return Err("Porte un GPS de randonnée pour calculer un trajet.");
-                    }
-                    let target = a
-                        .atlas
-                        .get(id)
-                        .filter(|_| a.visible(id) || offered)
-                        .ok_or(UNKNOWN)?;
-                    let dest = target.target(p);
-                    let name = target.name.clone();
-                    let (line, _) = self.discovery_path(dest)?;
-                    (line, name)
-                };
+                let outing = op == "preview" && v["outing"] == true && here.is_some();
+                let (mut line, name, kind) =
+                    if let Some((_, name)) = a.circuits(p).find(|(key, _)| *key == id) {
+                        (
+                            self.refuge_state
+                                .walls
+                                .route(hospice::circuit(id, p).ok_or(UNKNOWN)?),
+                            name.to_owned(),
+                            "loop",
+                        )
+                    } else {
+                        // A keeper can describe only the outings offered at this hut.
+                        let offered = board();
+                        let guided = op == "gps" && (a.journey.visited(id) || offered);
+                        if !guided && !a.pack.gps() && (op == "gps" || here.is_none()) {
+                            return Err("Porte un GPS de randonnée pour calculer un trajet.");
+                        }
+                        let target = a
+                            .atlas
+                            .get(id)
+                            .filter(|_| a.visible(id) || offered)
+                            .ok_or(UNKNOWN)?;
+                        let dest = target.target(p);
+                        let name = target.name.clone();
+                        let kind = target.family;
+                        let (line, _) = self.discovery_path(dest)?;
+                        (line, name, kind)
+                    };
+                // The board forecasts the whole outing. GPS still stops at the destination.
+                let round = outing && matches!(kind, "lac" | "col" | "sommet");
+                if round {
+                    let back: Vec<_> = line.iter().rev().skip(1).copied().collect();
+                    line.extend(back);
+                }
                 let length = line.windows(2).map(|w| distance(w[0], w[1])).sum::<f64>();
                 let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
-                let (profile, supplies) = self.nav_profile_for(&line, &a.physio.run);
+                // Like the multi-stage planner, use the carried provisions on a
+                // private runner. Do not assume a refill or a stop along the way.
+                let mut runner = a.physio.run.clone();
+                let mut budget =
+                    outing.then(|| aventure::Itinerary::new(&runner, &a.pack, &a.journey));
+                let (profile, supplies) =
+                    self.nav_profile_along(&line, &mut runner, |_, _, trial, forecast| {
+                        if let Some(budget) = &mut budget {
+                            budget.sample(trial, forecast, None);
+                        }
+                    });
                 let provisions = supplies.view(&a.physio.run);
                 let access = a
                     .journey
@@ -853,6 +970,40 @@ impl App {
                     .last()
                     .map_or((0., 0.), |v| (v[1], v[2] / aventure::SPEED));
                 let daylight = a.clock.daylight_s(self.scene_unix_ms());
+                let forecast = if outing {
+                    let dark = daylight.is_some_and(|d| secs > d);
+                    let plan = a.pack.proposal(
+                        &a.physio.run,
+                        &access,
+                        &provisions,
+                        supplies.cold,
+                        supplies.hot,
+                        dark,
+                    );
+                    let mut badges = a.journey.forecast_badges(length, up);
+                    if let Some(site) = a.atlas.get(id) {
+                        let mut trial = a.journey.clone();
+                        trial.visit(
+                            &runner,
+                            id,
+                            &site.name,
+                            kind,
+                            site.altitude.unwrap_or_default(),
+                            site.iconic,
+                            site.guarded(),
+                        );
+                        badges.extend(
+                            trial
+                                .achievements()
+                                .difference(a.journey.achievements())
+                                .cloned(),
+                        );
+                    }
+                    json!({"round":round,"arrivalMs":self.scene_unix_ms()+secs*climate::RATE*1000.,
+                        "fatigue":runner.rt.visible_fatigue(),"hot":supplies.hot,"cold":supplies.cold,"badges":badges,"plan":plan})
+                } else {
+                    Value::Null
+                };
                 if op == "gps" {
                     self.start_walk(line, name.clone())?;
                     if self.nav.overview() {
@@ -860,7 +1011,7 @@ impl App {
                     }
                 }
                 return Ok(
-                    json!({"name":name,"metres":length,"seconds":secs,"up":up,"access":access,"supplies":provisions,"daylightS":daylight}),
+                    json!({"name":name,"forecast":forecast,"metres":length,"seconds":secs,"up":up,"access":access,"supplies":provisions,"daylightS":daylight}),
                 );
             }
             _ => {}
@@ -956,7 +1107,7 @@ impl App {
                 &run,
                 v,
                 at_hut,
-                a.camp_ground(p, areas, &height, paths(), &incomplete)
+                a.camp_ground(p, areas, &height(), paths(), &incomplete)
                     .as_ref(),
             )?,
             "fold" => pack.camp_action(&run, v, at_hut, None)?,
@@ -964,6 +1115,12 @@ impl App {
             "camp-sleep" => journey.begin_camp_sleep(&pack, id)?,
             "camp-nap" => journey.begin_camp_nap(&pack, id)?,
             "sleep" | "nap" => journey.begin_rest(op, guarded.is_some() && !pack.camped())?,
+            "ambition" => {
+                if !id.is_empty() && !a.atlas.get(id).is_some_and(|s| s.family == "sommet") {
+                    return Err(UNKNOWN);
+                }
+                journey.ambition = (!id.is_empty()).then(|| id.to_owned());
+            }
             "pin" => {
                 if !journey.pin(id) {
                     return Err("Cet objectif a déjà été validé.");
@@ -1052,6 +1209,7 @@ impl App {
                     | "fold"
                     | "buy"
                     | "move"
+                    | "equip-plan"
                     | "save"
                     | "load"
                     | "light"

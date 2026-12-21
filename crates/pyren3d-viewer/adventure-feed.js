@@ -4,6 +4,8 @@ const kinds = {
   place: ["Lieu découvert", "M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"],
   visit: ["Étape", "M5 22V3h14l-3 5 3 5H5"],
   animal: ["Faune", "M4 17q8-14 16 0c2 8-5 3-8 3s-10 5-8-3ZM4 8v2M9 4v2M15 4v2M20 8v2"],
+  unlock: ["Débloqué", "M6 10V7a6 6 0 0 1 12 0M4 10h16v11H4zM12 14v3"],
+  skill: ["Rang actif", "M4 17l8-8 8 8M4 10l8-8 8 8"],
   badge: ["Succès", "M6 3h12v5a6 6 0 0 1-12 0ZM6 5H2q0 7 6 7m10-7h4q0 7-6 7M12 14v6m-4 1h8"],
   party: ["Cordée", "M2 19 9 6l4 7 3-5 6 11ZM5 13h8"],
   goal: ["Défi", "M5 22V3h14l-3 5 3 5H5"],
@@ -43,7 +45,7 @@ function line(row) {
   el.dataset.kind = row.kind;
   el.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + path +
     '"/></svg><span></span><strong>' + drop + '<span></span></strong>';
-  el.querySelector("span").textContent = row.kind === "badge" || row.kind === "party" ? title + " · " + row.name : row.name;
+  el.querySelector("span").textContent = ["unlock", "badge", "party", "place", "skill"].includes(row.kind) ? title + " · " + row.name : row.name;
   el.querySelector("strong").hidden = !row.amount;
   return el;
 }
@@ -77,9 +79,16 @@ export function mountFeed(controls) {
     const data = JSON.parse(e.detail);
     if (Object.hasOwn(kinds, data.kind)) paint(data);
   });
-  return () => {
-    clearTimeout(timer);
-    rows.length = 0;
-    box.replaceChildren();
+  return {
+    announce: paint,
+    move(host) {
+      const parent = host || controls;
+      if (box.parentNode !== parent) parent.append(box);
+    },
+    clear() {
+      clearTimeout(timer);
+      rows.length = 0;
+      box.replaceChildren();
+    },
   };
 }

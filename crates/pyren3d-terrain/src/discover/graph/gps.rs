@@ -37,7 +37,74 @@ impl Edge {
     }
 }
 
+/// Water crossings are assessed separately from trail surface difficulty.
+pub fn trail_surface(f: crate::AreaFlags) -> Surface {
+    if f.glacier {
+        Surface::Glacier
+    } else if f.scree {
+        Surface::Scree
+    } else if f.bare_rock {
+        Surface::Rock
+    } else {
+        Surface::Normal
+    }
+}
+
 impl Graph {
+    /// Build the GPS network in the original OSM order, preserving way indices
+    /// for the viewer even when some highways are excluded.
+    pub fn from_trails(
+        trails: &[crate::Trail],
+        projection: &crate::LocalProjection,
+        height: impl Fn(f64, f64) -> Option<f64>,
+        surface: impl Fn(f64, f64) -> Surface,
+        params: &Params,
+    ) -> Self {
+        let lines: Vec<Vec<[f64; 2]>> = trails
+            .iter()
+            .map(|t| {
+                t.coords
+                    .iter()
+                    .map(|&(lon, lat)| {
+                        let (x, y) = projection.to_local(lon, lat);
+                        [x, y]
+                    })
+                    .collect()
+            })
+            .collect();
+        let ways: Vec<WayInput<'_>> = trails
+            .iter()
+            .zip(&lines)
+            .enumerate()
+            .filter(|(_, (t, _))| crate::discover::routable(&t.highway))
+            .map(|(i, (t, l))| WayInput {
+                way: i,
+                points: l,
+                difficulty: t.difficulty,
+            })
+            .collect();
+        Self::build(&ways, height, surface, params)
+    }
+
+    /// The caller decides how to present a direct fallback when no route exists.
+    pub fn discovery_line(
+        &self,
+        start: Point,
+        goal: Point,
+        bounds: &crate::AreaBounds,
+    ) -> Option<Vec<Point>> {
+        let length = dist(start, goal);
+        if length <= 40. && self.nearest(start, length).is_none() {
+            return None;
+        }
+        self.gps(
+            start,
+            goal,
+            Params::v1().destination.rayon_hors_sentier_m,
+            |line, _| line.iter().all(|&[x, y]| bounds.contains(x, y)),
+        )
+    }
+
     /// A* seeded at both exits of the starting way. Test access legs separately
     /// so the caller can reject an unmarked river crossing or a cliff.
     pub fn gps(

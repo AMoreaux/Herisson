@@ -20,6 +20,7 @@ struct VegDraw {
     // x height visibility, y shadow range, z flatten distance, w small-block range.
     params: vec4<f32>,
     // Torso xyz. w = 1 for the runner, 2 adds crown detail and lens clearance.
+    // From 2 to 3, open the sightline for a ridge panorama.
     runner: vec4<f32>,
 }
 
@@ -104,6 +105,12 @@ fn vs_veg(in: VegIn) -> VegOut {
         let trunk = vec3<f32>(base.x,clamp(eye.y,base.y,base.y+size),base.z);
         let clearance = distance(eye,trunk) - 0.26*size;
         fade_out *= smoothstep(0.7,2.4,clearance);
+    }
+    if veg.runner.w > 2.0 && (kind == 2 || kind == 3) {
+        // Fade whole foreground outcrops that would fill the narrow portrait
+        // frame. Keep small stones and the distant rock field intact.
+        let span = size / max(d, 0.1);
+        fade_out *= 1.0 - (veg.runner.w - 2.0) * smoothstep(0.025, 0.055, span);
     }
     // Thinning by height above ground (whole instances, stable).
     let thin = in.inst_b.z >= veg.params.x;

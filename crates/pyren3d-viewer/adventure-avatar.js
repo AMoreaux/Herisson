@@ -141,8 +141,8 @@ export function avatarForm(existing) {
           aria-describedby="av-nick-info" value="${esc(existing?.name ?? "")}">
       </label>
       <small id="av-nick-info">Les autres joueurs verront ce pseudo en multijoueur.</small>
-      ${existing ? "" : `<small>Départ · Hospice de France</small>
-        <small>Depuis le van, suis la route et entre au refuge pour recevoir ton kit. Tu commences avec 300 gouttes pour les consommables. Les succès débloquent le matériel durable.</small>`}
+      ${existing ? "" : `<small>Premier objectif · Hospice de France</small>
+        <small>Rejoins le refuge pour recevoir ton équipement. Tu disposes de 300 gouttes.</small>`}
     </div>
     <footer>
       <button type="button" value="cancel">Annuler</button>

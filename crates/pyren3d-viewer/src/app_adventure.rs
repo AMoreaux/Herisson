@@ -129,13 +129,18 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) clock: crate::adventure_clock::AdventureClock,
     pub(in crate::app) physio: Physio,
     pub(in crate::app) playback: Playback,
+    pub(in crate::app) ridge: Option<crate::adventure_camera::Ridge>,
     pub(in crate::app) panorama: crate::adventure_camera::Panorama,
+    pub(in crate::app) footprints: crate::footprints::Footprints,
+    pub(in crate::app) gestures: crate::adventure_gestures::Gestures,
+    pub(in crate::app) encounter: crate::adventure_encounter::Encounter,
     pub(in crate::app) journey: Journey,
     pub(in crate::app) pack: Pack,
     pub(in crate::app) book: Book,
     pub(in crate::app) avatar: Avatar,
     pub(in crate::app) atlas: Atlas,
     announced: std::collections::BTreeSet<String>,
+    unlocked: std::collections::BTreeSet<String>,
     last_survey: Option<[f64; 2]>,
     pub(in crate::app) approach: Option<FirstApproach>,
     pub(in crate::app) sight: Option<&'static str>,
@@ -231,6 +236,7 @@ impl App {
     fn check_adventure(&self, s: &LocalSave) -> Result<(), &'static str> {
         if s.format > 2
             || s.rules > 1
+            || !s.book.plan.valid()
             || !self.bounds.contains(s.runner.x, s.runner.y)
             || s.pending_m < 0.
             || s.journey.as_ref().is_some_and(|j| !j.rest_matches(&s.pack))
@@ -342,8 +348,13 @@ impl App {
             evening: None,
             departure: None,
             preview: None,
+            ridge: None,
             panorama: Default::default(),
+            footprints: Default::default(),
+            gestures: Default::default(),
+            encounter: Default::default(),
             announced: journey.achievements().clone(),
+            unlocked: journey.achievements().clone(),
             journey,
             pack,
             party: presence::restore_party(&avatar.id),
@@ -532,6 +543,7 @@ impl App {
     fn adventure_checkpoint(&mut self) {
         if let Some(a) = self.trail.adventure.as_mut() {
             a.revision = a.revision.wrapping_add(1);
+            a.announce_unlocks();
             let badges = a.journey.achievements();
             if badges.len() != a.announced.len() {
                 for title in badges.difference(&a.announced) {
@@ -560,6 +572,7 @@ impl App {
         let height = |[x, y]: [f64; 2]| {
             pyren3d_terrain::ground_height(&layout, &self.heights, x, y).map(f64::from)
         };
+        let previous = a.book.plan.completed();
         let (places, dirty) = if receipt {
             // The final receipt can arrive while standing on a summit.
             // Never infer another movement, discovery or visit on this path.
@@ -625,8 +638,25 @@ impl App {
                 }
             }
         }
+        if a.book.plan.completed() > previous {
+            a.book.plan.record_arrival(
+                previous,
+                a.journey.walk_totals(),
+                pyren3d_terrain::aventure_atlas::StageForm::read(run),
+            );
+        }
+        let plan = &a.book.plan;
         for idx in places {
             let site = &a.atlas.sites[idx];
+            if let Some(ridge) = crate::adventure_camera::Ridge::arrive(
+                site.family,
+                site.xy,
+                self.trail.heading as f32,
+                height,
+            ) {
+                a.ridge = Some(ridge);
+            }
+            let reached = plan.completed() > previous && plan.ids()[previous] == site.id;
             let prize = a.journey.visit(
                 run,
                 &site.id,
@@ -637,7 +667,23 @@ impl App {
                 site.guarded(),
             );
             let bonus = a.journey.collective(run, &site.id, a.party.partners());
-            feed(if prize > 0 { "place" } else { "visit" }, &site.name, prize);
+            let label = if reached {
+                let label = if plan.next_id().is_none() {
+                    format!("Plan terminé · {}", site.name)
+                } else {
+                    format!(
+                        "Étape {}/{} · {}",
+                        plan.completed(),
+                        plan.ids().len(),
+                        site.name
+                    )
+                };
+                ui::show_pill(&label, 5., false, now_s());
+                label
+            } else {
+                site.name.clone()
+            };
+            feed(if prize > 0 { "place" } else { "visit" }, &label, prize);
             if bonus > 0 {
                 feed("party", &site.name, bonus);
             }

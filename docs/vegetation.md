@@ -1,5 +1,9 @@
 # Végétation et rochers (US-21)
 
+The viewer uses Illustré exclusively. Photo rules below describe the
+terrain library only.
+
+
 Procedural 3D elements near the ground: trees (pin à crochets, sapin
 pectiné, hêtre, pin sylvestre, three variants each, and snags), blocks,
 scree clasts and névés. They serve the views close to the terrain and fade
@@ -122,7 +126,7 @@ Void, then a smoothstep ramp of the keep probability:
 | GPX track, while loaded | 1.5 m | 4 m |
 
 A change of the exclusions (trails or areas loaded, a photo or a track added
-or removed) or of the habillage rule (Photo ↔ Illustré) regenerates the
+or removed) regenerates the
 tiles, nearest first, the old elements staying until replaced.
 
 ## LOD, fades and visibility

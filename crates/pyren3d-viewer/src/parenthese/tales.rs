@@ -270,7 +270,8 @@ impl Journey {
             Years => self.line[1].1,
             Eclipse => Self::along(
                 &self.line,
-                (11. + 2.23 * t.min(222.) + offset).clamp(0., end),
+                (11. + (2.23 * 222. / 182.) * (t.min(222.) - (t - 100.).clamp(0., 40.)) + offset)
+                    .clamp(0., end),
             ),
             Race => {
                 // Ride beside one runner, then overtake the field as the
@@ -299,21 +300,32 @@ impl Journey {
             };
         }
         match k {
-            Years => [
-                194. + t * 6.,
-                77. + 31. * (t * 0.052).sin() + 97. * ease(t, 224., 240.),
-                21. + 12. * (t * 0.11).sin() + 54. * ease(t, 218., 240.),
-                3.,
-            ],
+            // Return to the opening composition after the trees have grown.
+            Years => shot(
+                &[
+                    [0., 204., 146., 48., 3.],
+                    [32., 191., 30., 2., 2.],
+                    [61., 138., 57., 26., 1.],
+                    [84., 109., 32., 112., 0.],
+                    [112., 62., 64., 13., 4.],
+                    [136., 78., 24., 1., 1.],
+                    [163., 119., 49., 8., 2.],
+                    [188., 119., 49., 8., 2.],
+                    [212., 169., 31., 3., 1.],
+                    [240., 204., 146., 48., 3.],
+                ],
+                t,
+            ),
             Eclipse => shot(
                 &[
                     [0., 12., 76., 43., 0.],
                     [27., 94., 16., 6., 4.],
                     [54., 175., 14., 3., 15.],
-                    [82., 314., 23., 9., 8.],
-                    [98., 530., 19., 3., 22.],
-                    [117., 540., 15., 1., 21.],
-                    [134., 540., 15., 1., 21.],
+                    [79., 306., 84., 41., 2.],
+                    [92., 456., 48., 17., 6.],
+                    [104., 531., 19., 3., 22.],
+                    [115., 540., 12., 1., 28.],
+                    [134., 540., 12., 1., 28.],
                     [155., 549., 16., 2., 22.],
                     [182., 655., 61., 30., 8.],
                     [210., 764., 18., 6., 6.],
@@ -510,6 +522,37 @@ mod tests {
         j.seek(0.);
         assert_eq!(j.procession().collect::<Vec<_>>(), original);
     }
+    #[test]
+    fn seasons_hold_the_winter_frame_and_return_to_the_first_view() {
+        let mut film = scene(Years);
+        let mut at = |t| {
+            film.seek(t);
+            film.orbit(Years, false)
+        };
+        assert_eq!(at(165.), at(187.));
+        assert_eq!(at(0.), at(240.));
+        assert!(at(84.)[2] > 100.);
+        assert!(at(136.)[2] < 2.);
+    }
+
+    #[test]
+    fn stillness_at_totality_and_flights_after_seeking() {
+        let mut j = scene(Eclipse);
+        j.paused = false;
+        j.seek(116.);
+        let ridge = j.position(0.);
+        let frame = j.orbit(Eclipse, false);
+        assert!(!j.walking());
+        j.seek(130.);
+        assert_eq!(frame, j.orbit(Eclipse, false));
+        assert_eq!(ridge, j.position(0.));
+        j.seek(155.);
+        assert!(j.walking() && j.position(0.).distance(ridge) > 5.);
+        assert!(scene(Bird).flight_view(Bird, 240.).altitude >= 4000.);
+        assert!(scene(Drop).flight_view(Drop, 300.).altitude > 2400.);
+        assert!(scene(Ember).flight_view(Ember, 149.).pitch < -70.);
+    }
+
     #[test]
     fn eclipse_returns_to_day_and_winter_thaws() {
         let sun = |t| lighting(SunMode::RealTime, Eclipse.clock(t), 42.63, 0.657).elevation_deg;

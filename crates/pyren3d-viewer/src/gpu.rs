@@ -109,6 +109,7 @@ struct FrameUniforms {
     film: [f32; 4],
     ridge: [[f32; 4]; 5],
     contact: [f32; 4],
+    print_region: [f32; 4],
 }
 
 const MASK_SIZE: u32 = 512;
@@ -121,6 +122,7 @@ enum MaskLayer {
     Water = 1,
     Route = 2,
     Network = 3,
+    Unmarked = 4,
 }
 
 pub struct GpuMesh {
@@ -149,6 +151,8 @@ pub struct Gpu {
     depth: wgpu::TextureView,
     resolve: resolve::Resolve,
     uniform: wgpu::Buffer,
+    footprints: wgpu::Buffer,
+    pub print_region: [f32; 4],
     bind_layout: wgpu::BindGroupLayout,
     bind_group: wgpu::BindGroup,
     sky: wgpu::RenderPipeline,
@@ -397,8 +401,18 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
             sampled_map(5),
             sampled_map(7),
             sampled_map(8),
-            sampled_map(9),
+            sampled_map(11),
             sampled_map(10),
+            wgpu::BindGroupLayoutEntry {
+                binding: 9,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
             wgpu::BindGroupLayoutEntry {
                 visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                 ..sampled_map(6)
@@ -444,10 +458,16 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
     });
     let flow =
         crate::waterways_gpu::FlowGpu::new(&device, &bind_layout, view_format, &terrain_wgsl);
+    let footprints = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("snow footprints"),
+        size: crate::footprints::BUFFER_BYTES as u64,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
     let bind_group = frame_bind_group(
         &device,
         &bind_layout,
-        &uniform,
+        [&uniform, &footprints],
         &shadow,
         [
             &lake_mask,
@@ -674,6 +694,8 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         view_format,
         depth,
         uniform,
+        footprints,
+        print_region: [0.; 4],
         bind_layout,
         bind_group,
         sky,
@@ -756,7 +778,7 @@ fn sampled_map(binding: u32) -> wgpu::BindGroupLayoutEntry {
 fn frame_bind_group(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
-    uniform: &wgpu::Buffer,
+    [uniform, footprints]: [&wgpu::Buffer; 2],
     shadow: &ShadowMap,
     [lake_mask, land_cover, lake_relief, map_lakes, horizons, contacts]: [&wgpu::Texture; 6],
     flow: &crate::waterways_gpu::FlowGpu,
@@ -768,6 +790,10 @@ fn frame_bind_group(
             wgpu::BindGroupEntry {
                 binding: 0,
                 resource: uniform.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 9,
+                resource: footprints.as_entire_binding(),
             },
             wgpu::BindGroupEntry {
                 binding: 1,
@@ -802,7 +828,7 @@ fn frame_bind_group(
                 ),
             },
             wgpu::BindGroupEntry {
-                binding: 9,
+                binding: 11,
                 resource: wgpu::BindingResource::TextureView(
                     &horizons.create_view(&Default::default()),
                 ),
@@ -871,6 +897,7 @@ impl Gpu {
         let layer = match path {
             None => MaskLayer::Water,
             Some(GroundPath::Route(_)) => MaskLayer::Route,
+            Some(GroundPath::Unmarked) => MaskLayer::Unmarked,
             Some(GroundPath::Network(_)) => MaskLayer::Network,
         };
         if self.mask_layer != layer {
@@ -1157,11 +1184,23 @@ impl Gpu {
         self.rebind_frame();
     }
 
+    pub fn write_footprints(&self, grid: &crate::footprints::Grid) {
+        if !grid.marks.is_empty() {
+            self.queue
+                .write_buffer(&self.footprints, 0, bytemuck::cast_slice(&grid.cells));
+            self.queue.write_buffer(
+                &self.footprints,
+                crate::footprints::GRID_BYTES as u64,
+                bytemuck::cast_slice(&grid.marks),
+            );
+        }
+    }
+
     fn rebind_frame(&mut self) {
         self.bind_group = frame_bind_group(
             &self.device,
             &self.bind_layout,
-            &self.uniform,
+            [&self.uniform, &self.footprints],
             &self.shadow,
             [
                 &self.lake_mask,
@@ -1474,6 +1513,7 @@ impl Gpu {
                 [0.; 4]
             },
             ridge: crate::ridge_palette::palette(&light, self.atmosphere[0]),
+            print_region: self.print_region,
             meteor: self.meteor,
             lake_grid: self.lake_grid,
             snowpack: self.snowpack,

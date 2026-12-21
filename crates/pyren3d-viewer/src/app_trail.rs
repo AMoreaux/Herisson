@@ -441,6 +441,25 @@ impl App {
         )
     }
 
+    fn ridge_camera(&self, shot: crate::adventure_camera::Shot) -> Camera {
+        let base = self.camera;
+        let target = Vec3::from_array(self.trail.feet.map(|p| p as f32)) + Vec3::Y * 1.15;
+        let offset = base.position - target;
+        let range = offset.x.hypot(offset.z).max(0.1);
+        let tilt = base.pitch_deg + offset.y.atan2(range).to_degrees();
+        let mix = |a: f32, b: f32| a + (b - a) * shot.weight;
+        // Interpolate around the walker, checking the line of sight against
+        // the drawn terrain even during the return to a moving chase camera.
+        self.follow_camera(
+            target,
+            base.heading_deg + shot.turn * shot.weight,
+            mix(range, shot.range),
+            mix(offset.y, shot.lift),
+            mix(tilt, shot.tilt),
+            mix(base.fov_y_deg, shot.fov),
+        )
+    }
+
     fn trail_camera_pose(
         &mut self,
         feet: [f64; 3],
@@ -2256,8 +2275,29 @@ impl App {
                 && !a.playback.paused()
                 && self.trail.free.target.is_none()
                 && self.trail.speed == 0.;
-            let amount = a.panorama.advance(dt as f32, looking, enabled);
-            if amount > 0. {
+            let [x, _, z] = self.trail.feet;
+            if let Some(ridge) = &mut a.ridge {
+                if !enabled
+                    || self.seat.is_some()
+                    || a.playback.paused()
+                    || a.journey.resting()
+                    || !ridge.advance(
+                        dt as f32,
+                        [x as f32, z as f32],
+                        self.camera.heading_deg,
+                        looking,
+                    )
+                {
+                    a.ridge = None;
+                }
+            }
+            let shot = a.ridge.as_ref().and_then(|r| r.shot());
+            let amount = a
+                .panorama
+                .advance(dt as f32, looking, enabled && shot.is_none());
+            if let Some(shot) = shot {
+                self.camera = self.ridge_camera(shot);
+            } else if amount > 0. {
                 // Raise the eye without pulling it through the slope. Reveal
                 // the skyline and release the space reserved for the phone HUD.
                 let [x, _, z] = self.trail.feet;
@@ -2297,8 +2337,13 @@ impl App {
             x as f32,
             (y + AIM_HEIGHT_M) as f32,
             z as f32,
-            if self.trail.adventure.is_some() && !self.nav.overview() {
-                2.
+            if let Some(a) = self
+                .trail
+                .adventure
+                .as_ref()
+                .filter(|_| !self.nav.overview())
+            {
+                2. + a.ridge.as_ref().map_or(0., |r| r.clearance())
             } else {
                 f32::from(self.trail.fade > 0.)
             },
@@ -2691,7 +2736,73 @@ impl App {
             auto
         };
         let v = st.speed;
-        let weights = st.blender.update(target_weights(v, st.slope), dt);
+        let adventure_look = st.adventure.as_ref().map(|a| {
+            let v = &a.avatar;
+            crate::outfit::Outfit::adventure(
+                &a.physio.run.rt,
+                st.swim.blend > 0.1,
+                [
+                    v.female as u8,
+                    v.skin,
+                    v.hair,
+                    v.style,
+                    v.beard as u8,
+                    v.shorts,
+                    v.cap as u8,
+                ],
+                &a.pack,
+            )
+        });
+        let mut walking = None;
+        if let (Some(a), Some(look)) = (&mut st.adventure, adventure_look) {
+            if self.dawn.is_some()
+                || a.book.indoors
+                || a.pack.camped()
+                || a.wake.is_some()
+                || a.departure.is_some()
+                || a.evening.is_some()
+                || a.journey.resting()
+                || a.journey.waiting()
+                || st.free.swimming
+                || st.swim.blend > 0.1
+                || self.seat.is_some()
+                || a.ridge.is_some()
+            {
+                a.gestures = Default::default();
+                walking = Some(false);
+            } else if !a.playback.paused() && !a.party.paused() {
+                walking = Some(v >= IDLE_BELOW_MPS);
+                let weather = self.weather.scene_conditions.as_ref();
+                let run = &a.physio.run;
+                a.gestures.advance(
+                    dt as f32,
+                    crate::adventure_gestures::Walk {
+                        gear: look.gesture_gear(),
+                        moving: v >= IDLE_BELOW_MPS,
+                        slope_deg: st.slope as f32,
+                        effort: run.last_readout.map_or(0., |r| r.vo2r as f32),
+                        sweat_l_h: run
+                            .rt
+                            .hydration
+                            .as_ref()
+                            .map_or(0., |h| h.factors.rate_l_h as f32),
+                        wind: weather.map_or(0., |w| w.wind_mps as f32),
+                        gust: weather.map_or(0., |w| w.gust_mps as f32),
+                        greeting: a.encounter.hiker.is_some_and(|h| h.greeting > 0.),
+                    },
+                );
+            }
+        }
+        let gesture = st.adventure.as_ref().and_then(|a| a.gestures.motion);
+        let ridge = st.adventure.as_ref().and_then(|a| a.ridge.as_ref());
+        // Let the last stride settle for 0.6 s without changing the speed,
+        // effort or distance recorded by the expedition.
+        let blend_dt = if ridge.is_some() && v == 0. {
+            dt * ANIM_BLEND_S / 0.6
+        } else {
+            dt
+        };
+        let weights = st.blender.update(target_weights(v, st.slope), blend_dt);
         let cadence = if replay || auto > 1.0 {
             cadence_factor(multiplier)
         } else {
@@ -2726,7 +2837,18 @@ impl App {
             (at, heading, shot.pose(rig, anchor))
         } else {
             let mut pose = rig.blend(weights, st.phases);
-            rig.apply_posture(&mut pose, st.posture.0 as f32, st.posture.1 as f32);
+            if let Some(h) = st.adventure.as_ref().and_then(|a| a.encounter.hiker) {
+                rig.greet(&mut pose, -h.side, h.greeting, h.nod, false);
+            }
+            let breath = ridge.map_or(0., |r| r.breath());
+            rig.apply_posture(&mut pose, st.posture.0 as f32, st.posture.1 as f32 + breath);
+            if let Some(motion) = gesture {
+                motion.apply(rig, &mut pose);
+            }
+            if let Some(a) = &st.adventure {
+                let angles = a.gestures.gaze.angles;
+                rig.glance(&mut pose, angles.x, angles.y);
+            }
             (anchor, st.heading as f32, pose)
         };
         let bedding = match evening {
@@ -2786,6 +2908,29 @@ impl App {
             rig.foot_ik(&mut pose, &ground, &normal, ik);
         }
         let n = normal_at(feet.x, feet.z);
+        if let (Some(a), Some(moving)) = (&mut st.adventure, walking) {
+            if let Some(foot) = a.footprints.contact(st.phases[1], moving) {
+                // In the runner mesh the middle of the sole is just
+                // ahead of the ankle. Use the actual post-IK placement.
+                let mut sole = model.transform_point3(rig.ankles(&pose)[foot] + Vec3::Z * 0.075);
+                sole.y = height(sole.x, sole.z);
+                let surface = self
+                    .trail_state
+                    .areas
+                    .as_ref()
+                    .map(|areas| areas.flags_at(sole.x.into(), sole.z.into()))
+                    .unwrap_or_default();
+                if !surface.water {
+                    a.footprints.stamp(
+                        sole,
+                        heading,
+                        foot,
+                        &self.weather.snowpack,
+                        surface.glacier,
+                    );
+                }
+            }
+        }
         rig.swim_pose(&mut pose, st.swim);
         let mut joints = [[0.0f32; 16]; MAX_JOINTS];
         for (slot, m) in joints.iter_mut().zip(rig.skin_matrices(&pose)) {
@@ -2800,22 +2945,8 @@ impl App {
                     crate::outfit::Outfit::current(&run.rt, st.swim.blend > 0.1)
                 }),
             };
-            if let Some(a) = &st.adventure {
-                let v = &a.avatar;
-                look = crate::outfit::Outfit::adventure(
-                    &a.physio.run.rt,
-                    st.swim.blend > 0.1,
-                    [
-                        v.female as u8,
-                        v.skin,
-                        v.hair,
-                        v.style,
-                        v.beard as u8,
-                        v.shorts,
-                        v.cap as u8,
-                    ],
-                    &a.pack,
-                );
+            if let Some(outfit) = adventure_look {
+                look = outfit;
             } else {
                 look.female = crate::profil::female_runner();
             }
@@ -2824,6 +2955,19 @@ impl App {
             }
             if let Some(mesh) = wardrobe.update(look, &mut joints, ground) {
                 self.gpu.dress_runner(&mesh);
+            }
+            if let Some(a) = &st.adventure {
+                // Both accessories follow the final spine after foot IK.
+                let collar = &mut joints[crate::outfit::COLLAR];
+                *collar = (Mat4::from_cols_array(collar)
+                    * Mat4::from_translation(Vec3::Y * (0.058 * a.gestures.collar)))
+                .to_cols_array();
+                if let Some(motion) = gesture {
+                    let bag = &mut joints[crate::outfit::BAG];
+                    *bag = (Mat4::from_cols_array(bag)
+                        * Mat4::from_translation(Vec3::Y * motion.bag_lift()))
+                    .to_cols_array();
+                }
             }
             if staging {
                 let bag = &mut joints[crate::outfit::BAG];
@@ -3228,6 +3372,14 @@ impl App {
             _ => (false, None),
         };
         let w = st.blender.current;
+        let gaze = st.adventure.as_ref().and_then(|a| {
+            let g = &a.gestures.gaze;
+            g.subject.map(|s| {
+                serde_json::json!({
+                    "subject": format!("{s:?}"), "yaw": g.angles.x, "pitch": g.angles.y,
+                })
+            })
+        });
         let json = serde_json::json!({
             "active": active,
             "submode": if st.adventure.is_some() { "aventure" } else { st.sub.key() },
@@ -3235,7 +3387,7 @@ impl App {
             "multiplier": if self.discovery_active() { self.trail_time_multiplier() } else { st.playback.multiplier() },
             "playing": st.playback.playing,
             "ended": st.playback.ended,
-            "runner": { "lon": lon, "lat": lat, "alt": y, "x": x, "z": z, "heading": st.heading },
+            "runner": { "lon": lon, "lat": lat, "alt": y, "x": x, "z": z, "heading": st.heading, "gaze": gaze },
             "swimming": st.sub.keyboard() && st.free.swimming,
             "target": st.free.target,
             "view":self.nav_camera(),"gpsPaused":(self.seat.is_some() || st.adventure.as_ref().map_or(self.nav.exploration.paused, |a| a.playback.paused())) && st.free.target.is_some(),

@@ -181,3 +181,54 @@
 @media (max-width: 760px) {
   .av-keeper-choice { margin-inline: var(--inset); }
 }
+
+.av-forecast, .av-ambition {
+  margin-block: 12px;
+  padding: 12px;
+  background: #193346;
+  border-radius: 12px;
+  line-height: 1.45;
+}
+.av-forecast > strong, .av-ambition .av-done { color: #89e0cc; }
+.av-forecast summary {
+  padding-block: 10px;
+  color: var(--av-gold);
+  cursor: pointer;
+  font-weight: 700;
+}
+.av-forecast ul, .av-ambition ol { padding-inline-start: 20px; }
+.av-ambition select { width: 100%; min-height: 44px; }
+
+.av-markers, .av-gear-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block: 12px;
+}
+.av-markers button, .av-gear-links button {
+  flex: 1;
+  padding: 6px;
+  line-height: 1.2;
+}
+.av-markers span {
+  color: #89e0cc;
+  padding-inline: 8px;
+  font-weight: 650;
+}
+.av-quest-detail > button[data-av] { width: 100%; margin-block: 4px 8px; }
+.av-depart {
+  position: sticky;
+  bottom: calc(-1 * var(--inset));
+  margin: 14px calc(-1 * var(--inset)) calc(-1 * var(--inset));
+  padding: 10px var(--inset);
+  background: #102434;
+  border-top: 1px solid var(--av-line);
+  text-align: center;
+  z-index: 1;
+}
+.av-depart button { width: 100%; }
+.av-depart .av-note { margin: 0 0 6px; }
+.av-quests .av-quest-detail, .av-dialog[data-quests] .av-scroll { scroll-padding-bottom: 100px; }
+@media (max-width: 760px) {
+  .av-depart { bottom: 0; }
+}

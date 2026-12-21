@@ -36,7 +36,7 @@
     {"id": "petit-dejeuner", "produit": "Petit-déjeuner froid", "kind": "meal", "masse_g": 0, "volume_ml": 0, "aventure": true, "glucides_g": 45},
     {"id": "repas-chaud", "produit": "Repas chaud", "kind": "meal", "masse_g": 0, "volume_ml": 0, "glucides_g": 60},
     {"id": "soupe", "produit": "Soupe du refuge", "kind": "meal", "masse_g": 0, "volume_ml": 0, "aventure": true, "glucides_g": 25},
-    {"id": "menu-montagnard", "produit": "Menu montagnard", "kind": "meal", "masse_g": 0, "volume_ml": 0, "aventure": true, "glucides_g": 90},
+    {"id": "menu-montagnard", "produit": "Menu montagnard complet", "kind": "meal", "masse_g": 0, "volume_ml": 0, "aventure": true, "glucides_g": 180},
     {"id": "baudrier-club", "produit": "Baudrier club", "kind": "harness", "masse_g": 520, "volume_ml": 1450, "aventure": true, "variante": "Encordement individuel"},
     {"id": "baudrier-leger", "produit": "Baudrier léger", "kind": "harness", "masse_g": 235, "volume_ml": 650, "aventure": true, "variante": "Encordement individuel"},
     {"id": "corde-club", "produit": "Corde club", "kind": "rope", "masse_g": 1960, "volume_ml": 6200, "aventure": true, "variante": "30 m pour la cordée · portage personnel"},

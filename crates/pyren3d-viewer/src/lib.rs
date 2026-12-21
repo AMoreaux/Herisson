@@ -8,6 +8,12 @@ mod adventure_camera;
 #[cfg(any(target_arch = "wasm32", test))]
 mod adventure_clock;
 #[cfg(any(target_arch = "wasm32", test))]
+mod adventure_encounter;
+#[cfg(any(target_arch = "wasm32", test))]
+mod adventure_gaze;
+#[cfg(any(target_arch = "wasm32", test))]
+mod adventure_gestures;
+#[cfg(any(target_arch = "wasm32", test))]
 mod adventure_labels;
 #[cfg(any(target_arch = "wasm32", test))]
 mod adventure_playback;
@@ -21,6 +27,8 @@ mod celestial;
 mod exploration_bench;
 #[cfg(any(target_arch = "wasm32", test))]
 mod exploration_perf;
+#[cfg(any(target_arch = "wasm32", test))]
+mod footprints;
 #[cfg(any(target_arch = "wasm32", test))]
 mod gps_ribbon;
 #[cfg(any(target_arch = "wasm32", test))]

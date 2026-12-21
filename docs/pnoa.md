@@ -145,23 +145,12 @@ PYREN3D_ORTHO_SAMPLES=/path/to/dir cargo test -p pyren3d-terrain probe_samples_r
 
 ## « Style visuel »
 
-In **Préférences**, choose **Illustré** (default) or **Photo**. Press **M** or
-use the arrow keys inside the control to switch styles. The browser keeps
-the choice in `pyren3d.habillage` as `cretes` or `photo`. Links using
-`?style=cretes` still open the illustrated view.
-
-In the shader `k = habillage × coverage × fade-in`; the lit relief is mixed
-toward the photo (with a light hillshade relative to flat ground so the shape
-stays readable), then the selection ring and the existing fog apply.
-
-Summit labels get a 4 px `#0B1018` halo over the photo (`#labels.is-ortho`,
-from 25 % photo with a photo on screen) and keep the 3 px halo over the relief;
-hover and selected labels still drop it. Leader lines get a thin dark edge.
+The viewer always uses **Illustré**. Old style links and saved preferences
+are ignored so returning players see the same illustrated terrain.
 
 Dev hooks:
 
-- `window.pyren3dSetHabillage(mode)` accepts `"cretes"` or `"photo"` and returns
-  `false` for an unknown mode. The choice is remembered like a click.
+- `window.pyren3dSetHabillage(mode)` returns `true` only for `"cretes"`.
 - `window.pyren3dHabillage()` returns the current style key.
 - `window.pyren3dOrthoInfo()`: JSON counters (`loaded`, `pending`, `failed`,
   `givenUp`, `paused`, `aborted`, `evictions`, `atlasBytes`, `capacity`,

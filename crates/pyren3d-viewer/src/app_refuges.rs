@@ -357,6 +357,31 @@ impl App {
                     }
                 }
             }
+            // A second sky, anchored to the relief so ridges hide distant fires.
+            if let Some(d) = self.dawn.as_ref().filter(|d| {
+                d.story == crate::parenthese::Story::Tale(crate::parenthese::Tale::Ember)
+            }) {
+                use crate::parenthese::ease;
+                let t = d.seconds();
+                if (107. ..166.).contains(&t) {
+                    let center = d.flight_view(crate::parenthese::Tale::Ember, 173.).point;
+                    for i in 1..=240 {
+                        let a = i as f64 * 2.399963 + 0.18 * (i as f64 * 13.7).sin();
+                        let r = 9. + (i as f64 / 240.).powf(1.6) * 1570.;
+                        let p = center + glam::DVec2::new(a.sin(), a.cos()) * r;
+                        let fade = ease(t, 107. + (i % 14) as f64, 127.) - ease(t, 149., 166.);
+                        let gain = fade * (1.65 + 0.31 * (a + t * 2.2).sin());
+                        if gain > 0.001 {
+                            lights.push([
+                                p.x as f32,
+                                self.trail_ground_at(p.x, p.y) as f32 + 1.2,
+                                p.y as f32,
+                                -gain as f32,
+                            ]);
+                        }
+                    }
+                }
+            }
             if self.discovery_active() {
                 let time = if self.gpu.cover[3] == 0. {
                     0.

@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod approach;
+mod expedition;
+pub use expedition::{ExpeditionPlan, StageForecast, StageForm, StageMeasure, WalkTotals};
 pub mod cartography;
 pub mod hospice;
 pub use approach::FirstApproach;
@@ -269,6 +271,8 @@ impl Atlas {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Book {
+    #[serde(skip_serializing_if = "ExpeditionPlan::is_empty")]
+    pub plan: ExpeditionPlan,
     #[serde(default)]
     pub records: records::Records,
     pub known: BTreeSet<String>,
@@ -298,6 +302,11 @@ pub struct Track {
     pub ascent_m: f64,
 }
 impl Book {
+    /// A stamp cannot be repeated until the player leaves this site's perimeter.
+    pub fn present(&self, id: &str) -> bool {
+        self.shelter.as_deref() == Some(id) || self.inside.contains(id)
+    }
+
     pub fn knows(&self, id: &str) -> bool {
         id == FIRST_HUT || self.known.contains(id)
     }
@@ -376,6 +385,14 @@ impl Book {
 
     /// A delayed or renewed group receipt need not imply another entry.
     pub fn mark_arrival(&mut self, site: &Site, second: u32) -> bool {
+        if !self.stamp(site, second) {
+            return false;
+        }
+        self.plan.arrive(&site.id);
+        true
+    }
+
+    fn stamp(&mut self, site: &Site, second: u32) -> bool {
         if site.hut.is_none() && !self.inside.insert(site.id.clone()) {
             return false;
         }
@@ -449,9 +466,15 @@ impl Book {
                 arrivals.push(i);
             }
         }
+        // A hut boundary and another site can overlap. A single movement
+        // validates at most one stage, even when both sites are stamped.
+        let mut advanced = false;
         for &idx in &arrivals {
-            self.known.insert(atlas.sites[idx].id.clone());
-            self.mark_arrival(&atlas.sites[idx], second);
+            let site = &atlas.sites[idx];
+            self.known.insert(site.id.clone());
+            if self.stamp(site, second) && !advanced {
+                advanced = self.plan.arrive(&site.id);
+            }
         }
         let changed = before != self.known.len() || !arrivals.is_empty();
         (arrivals, changed)
@@ -571,6 +594,34 @@ mod tests {
             assert!(saved.shelter_at(&atlas, door).is_some());
         }
         assert_eq!(count, 6);
+    }
+
+    #[test]
+    fn expedition_follows_actual_stamps_through_nights_and_rescue() {
+        let atlas = catalog();
+        let hut = atlas.get(FIRST_HUT).unwrap();
+        let peak = atlas.get("sommet:node/4252339778").unwrap();
+        let mut book = Book::default();
+        book.plan = book
+            .plan
+            .revise(&[hut.id.clone(), peak.id.clone(), hut.id.clone()])
+            .unwrap();
+        book.advance(&atlas, hut.xy, 10, |_| None);
+        assert!(book.present(FIRST_HUT));
+        assert_eq!(book.plan.completed(), 1);
+        book.close(false, 20, None, 100., 10.);
+        let mut book: Book = serde_json::from_slice(&serde_json::to_vec(&book).unwrap()).unwrap();
+        assert_eq!(book.plan.next_id(), Some(peak.id.as_str()));
+        book.walk(&atlas, peak.xy, 50, |_| Some(3000.), |_| false);
+        assert_eq!(book.plan.completed(), 1);
+        assert!(book.mark_arrival(peak, 55));
+        assert!(!book.mark_arrival(peak, 55));
+        book.close(true, 60, Some(FIRST_HUT.to_owned()), 200., 20.);
+        book.advance(&atlas, hut.xy, 61, |_| None);
+        assert_eq!(book.plan.completed(), 2);
+        book.advance(&atlas, [hut.xy[0] + 300., hut.xy[1]], 62, |_| None);
+        book.advance(&atlas, hut.xy, 65, |_| None);
+        assert_eq!(book.plan.completed(), 3);
     }
 
     #[test]
