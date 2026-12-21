@@ -8,7 +8,6 @@ export const stories = [
   { minutes: 5, id: "retour", title: "Le fil des lanternes", from: "Au bivouac · Une cloche appelle au loin", to: "Le dormeur respire encore" },
   { minutes: 3, id: "luciole", title: "À la lueur d’une luciole", from: "La Besurta · La nuit prend son envol", to: "Vénasque · Une dernière lueur sur l’eau" },
   { minutes: 4, id: "orage", title: "L’Aneto sous les éclairs", from: "Col de Coronas · Trois frontales sous la pluie", to: "Sommet de l’Aneto · Le jour se lève" },
-  { minutes: 5, id: "etoiles", title: "La nuit en une poignée d’étoiles", from: "Port de Vénasque · Le jour s’efface", to: "La première lumière" },
   { minutes: 10, id: "traversee", title: "De l’autre côté du monde", from: "Vingt paysages · De la brume aux étoiles", to: "Un feu sous les Perséides" },
   { minutes: 5, id: "songe", title: "Là où dorment les étoiles", from: "Villamuerta · Une étoile tombe derrière la crête", to: "La braise veille encore" },
   { minutes: 5, id: "frontales", title: "La nuit des mille frontales", from: "La Renclusa · Un fleuve de lumière", to: "Aneto · Les derniers feux de la nuit" },
@@ -26,12 +25,8 @@ let storyFullscreen = false;
 // Shared with the audio renderer only while the dialog is mounted.
 export const storyMix = { nature: 1, music: .65, muted: false };
 
-export function storiesByDuration(filter) {
-  return stories.filter(s => filter === "all" || (filter === "short" ? s.minutes <= 5 : s.minutes > 5));
-}
-
-function choices(current, selection = stories) {
-  return selection.filter(s => s !== current).sort((a,b) => a.minutes-b.minutes).map(s =>
+function choices() {
+  return [...stories].sort((a,b) => a.minutes-b.minutes).map(s =>
     `<a href="#vallee/${s.id}"><span>${s.title}</span><span>${s.minutes} min</span></a>`).join("");
 }
 
@@ -65,23 +60,9 @@ export function storyMenu() {
       <button data-random><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h2c5 0 8 14 13 14h3m-3-3 3 3-3 3M3 19h2q2 0 5-4m4-6q2-4 4-4h3m-3-3 3 3-3 3"/></svg> Me surprendre</button>
     </div>
     <h1>Parenthèses</h1>
-    <div class="ph-duration" role="group" aria-label="Durée du récit">
-      <button data-duration="all" aria-pressed="true">Tous les récits</button>
-      <button data-duration="short" aria-pressed="false">3 à 5 min</button>
-      <button data-duration="long" aria-pressed="false">10 min</button>
-    </div>
     <nav aria-label="Récits">${choices()}</nav>`;
-  let selection = stories;
-  const list = menu.querySelector("nav");
-  const filters = menu.querySelectorAll("[data-duration]");
-  for (const button of filters) button.onclick = () => {
-    for (const option of filters) option.setAttribute("aria-pressed", String(option === button));
-    selection = storiesByDuration(button.dataset.duration);
-    list.innerHTML = choices(null, selection);
-    list.scrollTop = 0;
-  };
   menu.querySelector("[data-random]").onclick = () => {
-    const story = selection[Math.floor(Math.random() * selection.length)];
+    const story = stories[Math.floor(Math.random() * stories.length)];
     location.hash = "#vallee/" + story.id;
   };
   const leave = () => location.replace("#accueil");
