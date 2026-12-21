@@ -94,23 +94,38 @@ function kitchen(s, ui, wait) {
   </div>`;
 }
 
+export function sleepLabel(hours) {
+  const seconds = hours * 15;
+  return hours + " h · " + Math.floor(seconds / 60) + " min" + (seconds % 60 ? " " + seconds % 60 + " s" : "") + " en temps réel";
+}
+
+function sleepPicker() {
+  const label = sleepLabel(8);
+  return `<div class="av-sleep">
+    <label for="sleep-hours">Durée du sommeil</label>
+    <output for="sleep-hours">${label}</output>
+    <input id="sleep-hours" type="range" min="4" max="8" step="1" value="8" aria-valuetext="${label}">
+    <div aria-hidden="true"><span>4 h</span><span>6 h</span><span>8 h</span></div>
+  </div>`;
+}
+
 function rest(s, view, wait) {
   const nap = view === "bench";
   const effects = nap
     ? "Au réveil, ta fatigue mentale est réduite de moitié. Ta sortie continue."
-    : "Tu récupères et ta tenue sèche. Tes progrès s’appliquent au réveil.";
+    : "Plus tu dors, mieux tes muscles récupèrent. Tes progrès s’appliquent au réveil.";
   const outing = nap ? "" : `<p class="av-hut-trip">Cette sortie · ${metres(s.distance)} · D+ ${num(s.ascent)} m</p>`;
   return `<div class="av-service">
     <div class="av-hut-side">${scene(view)}${readings(view)}
-      ${button("kitchen", "Aller en cuisine")}
+      ${nap ? button("kitchen", "Aller en cuisine") : ""}
     </div>
     <div class="av-hut-main">
       <div class="av-hut-heading"><h3>${nap ? "Sieste" : "Nuit au refuge"}</h3><small>Gratuit</small></div>
       ${outing}
       <p>${effects}</p>
-      ${nap ? "" : note("Une nuit simule 4 h de digestion et compense le manque d’eau. Remplis tes gourdes avant de partir.")}
-      ${wait || (nap ? main("nap", "Faire une sieste · 30 s") : main("sleep", "Terminer la sortie et dormir · 2 min"))}
-      ${nap ? button("dorm", "Voir le dortoir") : button("bench", "Voir la sieste · 30 s")}
+      ${nap || wait ? "" : sleepPicker()}
+      ${wait || (nap ? main("nap", "Faire une sieste · 30 s") : main("sleep", "Terminer la sortie et dormir"))}
+      ${nap ? button("dorm", "Voir le dortoir") : ""}
     </div>
   </div>`;
 }

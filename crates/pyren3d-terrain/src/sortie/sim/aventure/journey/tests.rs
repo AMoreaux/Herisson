@@ -581,3 +581,20 @@ fn full_hut_dinner_and_sleep_restore_reserves_without_filling_bottles() {
     assert_eq!(h.water_left_l(), water);
     assert!((210. ..=220.).contains(&run.rt.state.glycogen_g));
 }
+
+#[test]
+fn hut_sleep_duration_controls_wake_and_survives_reload() {
+    let mut j = Journey::default();
+    let mut run = new();
+    for h in [3., 4.5, 9.] {
+        assert!(j.begin_hut_rest("sleep", true, &json!(h)).is_err());
+    }
+    assert!(j.begin_hut_rest("sleep", false, &json!(4)).is_err());
+    j.begin_hut_rest("sleep", true, &json!(4)).unwrap();
+    assert_eq!(j.rest_info()["duration"], 60.);
+    j.rest_frame(&mut run, 59.);
+    let mut j: Journey = serde_json::from_value(serde_json::to_value(j).unwrap()).unwrap();
+    assert_eq!(j.rest_remaining(), Some(1.));
+    j.rest_frame(&mut run, 1.);
+    assert!(j.rest_remaining().is_none());
+}

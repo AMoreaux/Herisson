@@ -20,7 +20,7 @@ enum Kind {
 enum Departure {
     Transfer,
     Camp(u32),
-    Sleep,
+    Sleep(u8),
     Recovery,
 }
 
@@ -38,6 +38,8 @@ pub(super) struct Rest {
     kind: Kind,
     remaining: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    hours: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     camp: Option<Night>,
 }
 
@@ -46,12 +48,21 @@ impl Rest {
         Self {
             kind,
             remaining: kind.duration(),
+            hours: None,
             camp: None,
         }
     }
+    fn duration(&self) -> f64 {
+        self.hours
+            .map_or(self.kind.duration(), |h| f64::from(h) * 15.)
+    }
+
     pub(super) fn valid(&self) -> bool {
         self.remaining > 0.
-            && self.remaining <= self.kind.duration()
+            && self.remaining <= self.duration()
+            && self.hours.is_none_or(|h| {
+                self.kind == Kind::Sleep && self.camp.is_none() && (4..=8).contains(&h)
+            })
             && self.camp.as_ref().is_none_or(|night| {
                 matches!(self.kind, Kind::Sleep | Kind::Nap)
                     && night.valid((self.kind.duration() - self.remaining) * SPEED)
@@ -211,10 +222,13 @@ impl Journey {
 
     pub fn rest_info(&self) -> Value {
         // The verification protocol only exposes the timer.
-        self.rest.as_ref().map_or(
-            Value::Null,
-            |r| json!({"kind":r.kind,"remaining":r.remaining}),
-        )
+        self.rest.as_ref().map_or(Value::Null, |r| {
+            let mut info = json!({"kind":r.kind,"remaining":r.remaining});
+            if r.hours.is_some() {
+                info["duration"] = json!(r.duration());
+            }
+            info
+        })
     }
 
     pub fn recovery_cause(&self) -> Option<&str> {
@@ -302,6 +316,28 @@ impl Journey {
         self.outing.low_breath = false;
         self.outing.last_move = None;
         Ok(())
+    }
+
+    pub fn begin_hut_rest(
+        &mut self,
+        kind: &str,
+        guarded: bool,
+        hours: &Value,
+    ) -> Result<(), &'static str> {
+        if hours.is_null() || kind != "sleep" {
+            return self.begin_rest(kind, guarded);
+        }
+        if !guarded {
+            return Err("Rejoignez un refuge gardé pour vous reposer.");
+        }
+        let h = hours
+            .as_u64()
+            .filter(|h| (4..=8).contains(h))
+            .ok_or("Choisis entre 4 et 8 h de sommeil.")?;
+        let mut rest = Rest::new(Kind::Sleep);
+        rest.hours = Some(h as u8);
+        rest.remaining = rest.duration();
+        self.start_rest(rest)
     }
 
     pub fn begin_rest(&mut self, kind: &str, guarded: bool) -> Result<(), &'static str> {
@@ -399,6 +435,7 @@ impl Journey {
         if rest.remaining > 1e-9 {
             return false;
         }
+        let hours = rest.hours.unwrap_or(8);
         let kind = rest.kind;
         let camp = rest.camp.take();
         self.rest = None;
@@ -419,7 +456,11 @@ impl Journey {
                 let camp = camp.as_ref().map(Night::summary);
                 let recovery = camp.as_ref().map(|n| n.quality_pct);
                 self.finish(run, None, 0, camp);
-                self.new_outing(run, pos, recovery.map_or(Departure::Sleep, Departure::Camp));
+                self.new_outing(
+                    run,
+                    pos,
+                    recovery.map_or(Departure::Sleep(hours), Departure::Camp),
+                );
             }
             Kind::Recovery => self.new_outing(run, pos, Departure::Recovery),
         }
@@ -606,7 +647,7 @@ impl Journey {
 
     fn new_outing(&mut self, run: &mut Sortie, pos: [f64; 3], kind: Departure) {
         let mut profile = run.rt.profile.clone().expect("Aventure profile");
-        if matches!(kind, Departure::Sleep | Departure::Camp(_)) {
+        if matches!(kind, Departure::Sleep(_) | Departure::Camp(_)) {
             self.experience.apply(&mut profile, self.active_s);
         }
         Self::depart(run, pos, kind, &profile);
@@ -658,7 +699,7 @@ impl Journey {
                 rt.thermal_loads = run.rt.thermal_loads;
                 rt.thermal_loads.sheltered = false;
             }
-            Departure::Sleep => {
+            Departure::Sleep(_) => {
                 if let Some(t) = &mut rt.thermal {
                     t.dry_for_departure();
                 }
@@ -671,9 +712,9 @@ impl Journey {
         }
         // Hut water is drunk during the night. Count pending sips before
         // topping up and leave the player's containers untouched.
-        if matches!(kind, Departure::Sleep | Departure::Recovery) {
+        if matches!(kind, Departure::Sleep(_) | Departure::Recovery) {
             if let Some(h) = &mut rt.hydration {
-                let pending = if matches!(kind, Departure::Sleep) {
+                let pending = if matches!(kind, Departure::Sleep(_)) {
                     h.gastric_l
                 } else {
                     0.
@@ -687,7 +728,7 @@ impl Journey {
         // Preserve the long-lived loads through a change of outing. A night
         // represents up to eight additional hours of effective sleep.
         let hours = match kind {
-            Departure::Sleep => 8.,
+            Departure::Sleep(h) => f64::from(h),
             Departure::Camp(quality) => 8. * f64::from(quality) / 100.,
             Departure::Transfer | Departure::Recovery => 0.,
         };

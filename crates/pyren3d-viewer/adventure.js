@@ -1,7 +1,7 @@
 import { exploration } from "./adventure-exploration.js";
 import { mountFeed } from "./adventure-feed.js";
 import { adventureRoute } from "./home.js";
-import { orderButton, refreshReadings, serviceView } from "./adventure-services.js";
+import { orderButton, refreshReadings, serviceView, sleepLabel } from "./adventure-services.js";
 import { navigation } from "./adventure-navigation.js";
 import { refugeRoom } from "./adventure-room.js";
 import { button, gearTime, drop, lanternTime, setText } from "./adventure-ui.js";
@@ -818,7 +818,7 @@ export function adventureDesk() {
         return notice(message);
       }
       if (av === "sleep" || av === "nap" || av === "camp-sleep" || av === "camp-nap") {
-        command(av, av.startsWith("camp-") ? { id } : {});
+        command(av, av === "sleep" ? { hours: at("#sleep-hours").valueAsNumber } : av.startsWith("camp-") ? { id } : {});
         return dialog.close();
       }
       if (av === "call") {
@@ -996,6 +996,12 @@ export function adventureDesk() {
   goal.addEventListener("click", action);
   optics.addEventListener("click", action);
   dialog.addEventListener("input", (e) => {
+    if (e.target.id === "sleep-hours") {
+      const label = sleepLabel(e.target.valueAsNumber);
+      at(".av-sleep output").value = label;
+      e.target.setAttribute("aria-valuetext", label);
+      return;
+    }
     const field = e.target.dataset.field;
     if (field && e.target.closest(".av-filters")) {
       gear.kit = null;

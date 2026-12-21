@@ -366,9 +366,11 @@ impl State {
             "camp-sleep" => self
                 .journey
                 .begin_camp_sleep(&self.pack, a["id"].as_str().ok_or("Choisis un abri.")?)?,
-            "sleep" | "nap" => self
-                .journey
-                .begin_rest(op, hut.is_some() && !self.pack.camped())?,
+            "sleep" | "nap" => self.journey.begin_hut_rest(
+                op,
+                hut.is_some() && !self.pack.camped(),
+                &a["hours"],
+            )?,
             "fill" if hut.is_none() => {
                 let source = w.water(self.at).ok_or("Rejoins un point d’eau.")?;
                 self.pack.fill_at_source(run, !source.potable)?;

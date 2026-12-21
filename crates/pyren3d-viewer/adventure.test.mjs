@@ -815,10 +815,14 @@ test("le carnet oriente vers les pièces et le sommeil reste explicite", () => {
   assert.match(hub, /data-av="dorm"/);
   assert.doesNotMatch(hub, /data-av="(serve|cup|sleep|nap)"/);
   assert.match(renderBook("dorm", s), /620 m · D\+ 110 m/);
-  assert.match(renderBook("dorm", s), /Terminer la sortie et dormir · 2 min/);
+  const dorm = renderBook("dorm", s);
+  assert.match(dorm, /Terminer la sortie et dormir/);
+  assert.match(dorm, /type="range" min="4" max="8" step="1" value="8"/);
+  assert.match(dorm, /8 h · 2 min en temps réel/);
+  assert.doesNotMatch(dorm, /cuisine|kitchen/i);
   assert.match(renderBook("bench", s), /Faire une sieste · 30 s/);
   s.status = { rest: { kind: "nap", remaining: 12.5 } };
-  assert.doesNotMatch(renderBook("dorm", s), /data-av="sleep"/);
+  assert.doesNotMatch(renderBook("dorm", s), /data-av="sleep"|sleep-hours/);
   assert.match(renderBook("bench", s), /00:13/);
   s.here.guarded = false;
   for (const view of ["dorm", "kitchen", "bench"])

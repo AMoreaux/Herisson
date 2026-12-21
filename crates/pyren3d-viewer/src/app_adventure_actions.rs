@@ -1098,7 +1098,9 @@ impl App {
             "blanket" => journey.use_blanket(&mut run, &mut pack)?,
             "camp-sleep" => journey.begin_camp_sleep(&pack, id)?,
             "camp-nap" => journey.begin_camp_nap(&pack, id)?,
-            "sleep" | "nap" => journey.begin_rest(op, guarded.is_some() && !pack.camped())?,
+            "sleep" | "nap" => {
+                journey.begin_hut_rest(op, guarded.is_some() && !pack.camped(), &v["hours"])?
+            }
             "ambition" => {
                 if !id.is_empty() && !a.atlas.get(id).is_some_and(|s| s.family == "sommet") {
                     return Err(UNKNOWN);
