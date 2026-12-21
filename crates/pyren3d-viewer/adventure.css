@@ -1302,18 +1302,6 @@ body:has(#av-placement:not([hidden])) :is(
   transform: rotate(var(--angle));
 }
 #av-visited button:is(:hover, :focus-visible) { background: #98410c; }
-#av-compass .av-dial.overview::after {
-  content: "Retour au trail";
-  position: absolute;
-  right: 0;
-  top: 100%;
-  white-space: nowrap;
-  padding: 6px 10px;
-  color: white;
-  background: #102535;
-  border-radius: 10px;
-}
-
 /* Attached below the journal, outside the layout and hit area of its controls. */
 #av-feed {
   position: absolute;
@@ -1416,3 +1404,11 @@ body:has(#av-placement:not([hidden])) :is(
 .av-stages-result summary { padding: 10px 0; cursor: pointer; font-weight: 700; }
 .av-stages-result summary span { display: inline-block; margin-left: 6px; }
 .av-stages-result .av-line { flex-wrap: wrap; }
+
+@media (orientation: landscape) and (max-height: 540px) {
+  body[data-mobile] #av-compass:has(.overview) {
+    right: 218px;
+    top: calc(var(--top) + 52px);
+  }
+  body[data-mobile] #av-compass:has(.overview) .av-dial { width: 60px; }
+}

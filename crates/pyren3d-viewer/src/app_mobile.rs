@@ -45,6 +45,9 @@ impl MobileMap {
 
 impl App {
     pub(super) fn touch_map(&mut self, v: &Value) {
+        let aerial = self.trail.adventure.is_some() && self.nav.overview();
+        let auto = (aerial && self.mobile.as_ref().is_some_and(|v| v.centre.is_none()))
+            .then(|| self.aerial_frame(MOBILE_FOV));
         let Some(view) = &mut self.mobile else { return };
         let (runner, eyes, drone) = if let Some(scene) = &self.race {
             let Some(rider) = scene.riders.first() else {
@@ -70,7 +73,10 @@ impl App {
             }
             return;
         }
-        let aerial = self.trail.adventure.is_some() && self.nav.overview();
+        if let Some((centre, distance)) = auto {
+            view.centre = Some(centre);
+            view.distance = distance;
+        }
         if v["reset"] == true {
             view.recenter();
             if aerial {
@@ -129,12 +135,25 @@ impl App {
 
     pub(super) fn mobile_camera(&self, x: f32, z: f32) -> Camera {
         let view = self.mobile.as_ref().expect("touch camera");
-        let [x, z] = view.centre.unwrap_or([x, z]);
+        let aerial = self.trail.adventure.is_some() && self.nav.overview();
+        let auto = aerial && view.centre.is_none();
+        let ([x, z], distance) = if auto {
+            self.aerial_frame(MOBILE_FOV)
+        } else {
+            (view.centre.unwrap_or([x, z]), view.distance)
+        };
         let [x, _, z] = self.in_extent([x as f64, 0., z as f64]);
         let (x, z) = (x as f32, z as f32);
-        let target = Vec3::new(x, self.ground_at(x, z), z);
-        let mut eye =
-            target - crate::project::camera_forward(view.heading, -view.tilt) * view.distance;
+        let target = Vec3::new(
+            x,
+            if auto {
+                self.trail.feet[1] as f32
+            } else {
+                self.ground_at(x, z)
+            },
+            z,
+        );
+        let mut eye = target - crate::project::camera_forward(view.heading, -view.tilt) * distance;
         // A ridge between the camera and focus must not hide the runner.
         for i in 1..=8 {
             let t = i as f32 / 8.;
@@ -146,7 +165,6 @@ impl App {
         let run = (eye.x - target.x).hypot(eye.z - target.z);
         // Keep the focus above the expanded bottom sheet, without moving
         // the eye or changing the terrain point used for picking.
-        let aerial = self.trail.adventure.is_some() && self.nav.overview();
         let shift = if !aerial && self.canvas.has_attribute("data-sheet") {
             11.
         } else {

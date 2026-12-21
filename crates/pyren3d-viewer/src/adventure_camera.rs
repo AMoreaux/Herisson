@@ -7,6 +7,50 @@ pub(crate) const AERIAL_TILT: f32 = 75.;
 /// Keep a nonzero horizontal direction for look_to_lh.
 pub(crate) const MAX_TILT: f32 = 89.9;
 
+/// Frame the next stretch without allocating a copy of the GPS path on every tick.
+/// The distance profile runs in the opposite direction to the route.
+pub(crate) fn aerial_frame(
+    runner: [f32; 2],
+    route: &[[f64; 2]],
+    profile: &[[f64; 3]],
+    remaining: Option<f64>,
+    aspect: f32,
+    screen: [f32; 2],
+    fov: f32,
+) -> ([f32; 2], f32) {
+    let mut lo = glam::Vec2::from(runner);
+    let mut hi = lo;
+    if let Some(left) = remaining.filter(|_| route.len() == profile.len()) {
+        let n = profile.partition_point(|p| p[0] < left);
+        let mut last = lo;
+        let mut budget = 180.;
+        for &[x, z] in &route[route.len() - n..] {
+            let end = glam::Vec2::new(x as f32, z as f32);
+            let length = end.distance(last);
+            let point = last + (end - last) * (budget / length.max(0.001)).min(1.);
+            lo = lo.min(point);
+            hi = hi.max(point);
+            budget -= length;
+            if budget <= 0. {
+                break;
+            }
+            last = end;
+        }
+    }
+    let [top, bottom] = screen;
+    let height = (bottom - top).max(0.10);
+    let span = hi - lo;
+    let tangent = (fov * 0.5).to_radians().tan();
+    let tilt = AERIAL_TILT.to_radians();
+    let distance = (AERIAL_HEIGHT / tilt.sin())
+        .max((span.x / aspect.max(0.1)).max(span.y / height) / (1.45 * tangent));
+    // Move the optical axis south when a bottom panel covers the terrain.
+    let offset = (1. - top - bottom) * tangent;
+    let mut focus = (lo + hi) * 0.5;
+    focus.y -= distance * offset / (tilt.sin() - offset * tilt.cos());
+    (focus.into(), distance)
+}
+
 // Frame the van and exit from the car park, then the terrace.
 // Keep the full approach in frame and ease out on the way to the trail.
 pub(crate) fn courtyard(x: f32, z: f32) -> f32 {
@@ -42,6 +86,28 @@ impl Panorama {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn aerial_centres_in_the_clear_area_and_limits_long_routes() {
+        let [top, bottom] = [0.15, 0.52];
+        let ([x, z], distance) = aerial_frame([0.; 2], &[], &[], None, 0.46, [top, bottom], 52.);
+        assert_eq!(x, 0.);
+        let tilt = AERIAL_TILT.to_radians();
+        let y =
+            0.5 + z * tilt.sin() / (2. * (distance - z * tilt.cos()) * 26_f32.to_radians().tan());
+        assert!((y - (top + bottom) * 0.5).abs() < 0.001);
+        let (centre, zoom) = aerial_frame(
+            [0.; 2],
+            &[[-20., 0.], [0., 0.], [800., 0.]],
+            &[[0.; 3], [800., 0., 0.], [820., 0., 0.]],
+            Some(800.),
+            0.46,
+            [0., 1.],
+            52.,
+        );
+        assert_eq!(centre, [90., 0.]);
+        assert!(zoom > distance);
+    }
 
     #[test]
     fn aerial_focus_stays_centered_even_at_maximum_tilt() {

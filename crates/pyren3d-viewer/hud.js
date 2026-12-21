@@ -679,6 +679,7 @@ function init() {
     <button id="rh-scenery" type="button" aria-expanded="false">${icon("layers")}<span>Commandes</span></button>
     <div id="rh-views">
       ${press("sit",'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 5h18v6H3zM2 15h20M6 11v9m12-9v9"/></svg>S’asseoir','id="rh-sit" class="rh-discovery"')}
+      ${press("terrain", "Retour au terrain", 'id="rh-terrain-return" aria-keyshortcuts="M" hidden')}
       ${press("view:center",icon("center"),'id="rh-center" aria-label="Recentrer sur le coureur" title="Recentrer sur le coureur"')}
       ${press("views",icon("camera")+'<span id="rh-view-label"></span>'+icon("arrow"),'id="rh-view-toggle" aria-expanded="false" aria-controls="rh-view-list" title="Changer de caméra · C"')}
       <div id="rh-view-list" hidden role="group" aria-label="Caméras">
@@ -831,7 +832,7 @@ function init() {
     if (event.detail) scenery.blur();
   };
   const touchView = body.hasAttribute("data-mobile") ? mobileView(key => activate("view:" + key)) : null;
-  let resetSheet;
+  let mobileSheet;
   if (touchView) {
     touchView.id = "rh-mobile-view";
     root.querySelector("#rh-views").append(touchView);
@@ -854,7 +855,7 @@ function init() {
     content.id = "rh-sheet-body";
     content.append(root.querySelector(".rh-stats"), root.querySelector(".rh-controls"), tools);
     sheet.append(content);
-    resetSheet = adventureSheet(sheet, content, by("viewport"), icon, () => menu, panel);
+    mobileSheet = adventureSheet(sheet, content, by("viewport"), icon, () => menu, panel);
     root.append(sheet);
   }
   body.append(root);
@@ -1274,6 +1275,7 @@ function init() {
       revealSeat();
       return tick();
     }
+    if (action === "terrain") return document.querySelector("#av-compass .av-dial")?.click();
     if (action === "views") return showViews(by("rh-view-list").hidden);
     if (action.startsWith("view:")) {
       showViews(false);
@@ -1360,7 +1362,7 @@ function init() {
     "pointerdown",
     (e) => {
       if (!by("rh-view-list").hidden && !by("rh-views").contains(e.target)) showViews(false);
-      if (menu && menu !== "state" && !root.contains(e.target)) panel();
+      if (menu && menu !== "state" && !root.contains(e.target) && !e.target.closest?.("#av-compass .av-dial")) panel();
       if (
         ![tools, by("traces-toggle"), by("trails-toggle"), by("mp-toggle"), by("profil-pill")].some(
           (el) => el?.contains(e.target),
@@ -1553,6 +1555,9 @@ function init() {
   }
   function paintShared(s) {
     root.toggleAttribute("data-map", s.camera === "map");
+    const aerial = !!s.adventure && s.camera === "map";
+    by("rh-terrain-return").hidden = !aerial;
+    mobileSheet?.map(aerial);
     set("rh-keys", s.camera === "map" && s.adventure
       ? "Lieu visité pour le rejoindre · Glisser pour explorer · M Retour"
       : s.camera === "map" && s.discovery && !s.adventure
@@ -1792,12 +1797,17 @@ function init() {
       explore(false);
       root.hidden = !next;
       root.dataset.view = trailView(next);
-      resetSheet?.(!!next?.adventure);
+      mobileSheet?.reset(!!next?.adventure);
       root.querySelector(".rh-route").hidden = !!next?.adventure;
-      // Keep GPS and effort together above the terrain on small screens.
+      // Keep the destination accessible even when the readings are folded.
       if (next?.adventure) {
         by("rh-field").hidden = false;
-        by("rh-field").append(by("av-goal"), by("rh-stop-walk"), by("rh-quick"));
+        const field = by("rh-field");
+        field.append(by("av-goal"), by("rh-stop-walk"));
+        if (mobileSheet) {
+          by("rh-grip").before(field);
+          root.querySelector(".rh-controls").prepend(by("rh-quick"));
+        } else field.append(by("rh-quick"));
         by("rh-camp-kit").before(by("rh-sit"));
       } else if (live?.adventure) {
         by("rh-field").hidden = true;

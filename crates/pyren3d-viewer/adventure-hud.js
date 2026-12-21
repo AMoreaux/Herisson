@@ -297,6 +297,7 @@ export function adventureSheet(sheet, content, viewport, icon, drawer, panel) {
   grip.title = "Glisser pour ajuster le panneau ou toucher pour le replier et le rouvrir";
   grip.innerHTML = `<span>${icon("trail")}<b id="rh-mini-distance"></b></span>
     <span>${icon("heart")}<b id="rh-mini-hr"></b></span>
+    <span id="rh-map-state">État</span>
     <b id="rh-mini-speed" title="Vitesse et pente"></b>${icon("arrow")}`;
   sheet.prepend(grip);
   let restore = "";
@@ -329,11 +330,51 @@ export function adventureSheet(sheet, content, viewport, icon, drawer, panel) {
   }, dy => {
     sheet.style.translate = dy ? "0 " + Math.max(-18, Math.min(-dy, sheet.offsetHeight - grip.offsetHeight)) + "px" : "";
   });
-  return active => {
+  // The terrain and the map share gauges, but not the drawer position.
+  let saved;
+  function measure() {
+    if (!saved) return;
+    const h = viewport.clientHeight;
+    if (!h) return;
+    // offsetTop excludes the temporary slide transform during opening and closing.
+    const bottom = sheet.offsetTop - viewport.getBoundingClientRect().top;
+    const top = Math.min(120, h * 0.19, bottom * 0.6);
+    viewport.dataset.mapWindow = [top / h, Math.max(top, bottom - 12) / h].join(",");
+  }
+  const observer = new ResizeObserver(measure);
+  function map(active) {
+    if (active === !!saved) return;
+    if (active) {
+      const current = drawer();
+      saved = {
+        closed: content.hidden, restore, scroll: content.scrollTop,
+        drawer: ["state", "stats"].includes(current) ? current : "",
+      };
+      restore = "state";
+      panel();
+      fold(true);
+      observer.observe(sheet);
+      observer.observe(viewport);
+      measure();
+    } else {
+      observer.disconnect();
+      delete viewport.dataset.mapWindow;
+      restore = saved.restore;
+      fold(saved.closed);
+      panel(saved.drawer);
+      content.scrollTop = saved.scroll;
+      saved = undefined;
+    }
+  }
+  function reset(active) {
+    observer.disconnect();
+    delete viewport.dataset.mapWindow;
+    saved = undefined;
     grip.hidden = !active;
     restore = "";
     content.hidden = false;
     sheet.style.translate = "";
     if (active) fold(false);
-  };
+  }
+  return { reset, map };
 }
