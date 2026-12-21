@@ -36,7 +36,7 @@ Dans une montée soutenue, observe ses épaules se soulever et écoute les deux 
 
 Après quelques mètres sur une pente enneigée, arrête-toi et tourne la caméra vers le chemin parcouru. Les empreintes alternent à chaque appui. Par temps calme, tu peux encore distinguer les crampons. Le vent adoucit les bords, les flocons comblent le creux et le dégel efface la trace avec la neige.
 
-Ces marques restent autour de ton personnage pendant la sortie. Le jeu garde au plus 192 appuis récents, uniquement en mémoire. Les empreintes ne changent ni l’adhérence ni l’effort et ne sont pas partagées avec la cordée.
+Ces marques restent autour de ton personnage pendant la sortie. Le jeu garde au plus 192 appuis récents du marcheur et autant de traces de sabots, uniquement en mémoire. Les empreintes ne changent ni l’adhérence ni l’effort et ne sont pas partagées avec la cordée.
 
 ### Suivre son regard
 
@@ -51,6 +51,10 @@ De jour, en marchant seul, tu peux apercevoir un randonneur un peu plus loin sur
 Ces passants sans nom sont des personnages du jeu. Ils apparaissent sur des portions assez longues et praticables, en marche libre près d’un sentier ou sur un parcours guidé. Leur présence reste locale et éphémère. Tu gardes la main sur la marche et la caméra. Le volume **Ambiance de la vallée** règle les pas des deux marcheurs.
 
 ### Croiser la faune
+
+Quand la neige a recouvert les pâturages, regarde à tes pieds. Deux petites marques côte à côte, plus fines à l’avant, indiquent le passage d’un isard. Suis les pointes des sabots vers les traces les plus fraîches. Si la piste disparaît derrière une bosse, relève les yeux avant de franchir la crête.
+
+À l’approche d’un troupeau, le jeu reconstitue une piste jusqu’à l’un de ses membres si le terrain le permet. Ensuite, chaque isard imprime ses pas en se déplaçant. Le vent et la neige finissent par effacer ces marques. Il faut encore voir l’animal pour que le carnet compte la rencontre.
 
 Si un isard relève la tête, ralentis. Il te suit du regard quelques secondes, puis s’écarte. Si tu arrives tout près, il repart plus vite. En restant sur place, tu peux voir le troupeau s’arrêter à distance.
 

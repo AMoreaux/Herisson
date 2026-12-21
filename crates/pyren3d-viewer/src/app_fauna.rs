@@ -210,6 +210,14 @@ impl App {
         let poll = now >= f.next;
         if poll && adventure && playing && trail {
             if let Some(a) = &mut self.trail.adventure {
+                if self.dawn.is_none() && !a.book.indoors && !inside_tent {
+                    a.footprints.observe_isards(
+                        Vec2::new(feet[0] as f32, feet[2] as f32),
+                        &f.pop.animals,
+                        &self.weather.snowpack,
+                        &land,
+                    );
+                }
                 let view = crate::adventure_gaze::View {
                     eye: Vec3::from_array(feet.map(|p| p as f32)) + Vec3::Y * 1.65,
                     heading: self.trail.heading as f32,

@@ -5,6 +5,8 @@ use crate::snowpack::Snowpack;
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use std::collections::VecDeque;
 
+mod isards;
+
 const SIDE: usize = 48;
 const CELL: f32 = 2.;
 const LIMIT: usize = 192;
@@ -26,28 +28,46 @@ pub struct Grid {
     pub cells: Vec<u32>,
     pub marks: Vec<[[f32; 4]; 2]>,
     pub origin: Vec2,
+    nearby: Vec<(usize, f32)>,
 }
 
 impl Grid {
-    fn rebuild(&mut self, here: Vec2, prints: &VecDeque<Print>) {
+    fn rebuild(&mut self, here: Vec2, prints: &VecDeque<Print>, hooves: &VecDeque<Print>) {
         self.marks.clear();
-        if prints.is_empty() {
+        if prints.is_empty() && hooves.is_empty() {
             return;
         }
         self.origin = (here / CELL).floor() * CELL - Vec2::splat(SIDE as f32 * CELL * 0.5);
         self.cells.resize(SIDE * SIDE, 0);
         self.cells.fill(0);
-        for p in prints {
+        // Preserve the WebGL buffer size even where the hiker doubles back
+        // through a herd. Drop distant marks first, then draw boots on top.
+        let nearby = &mut self.nearby;
+        nearby.clear();
+        let mid = self.origin + Vec2::splat(SIDE as f32 * CELL * 0.5);
+        for (index, p) in hooves.iter().chain(prints).enumerate() {
+            if (p.center - mid).abs().max_element() < SIDE as f32 * CELL * 0.5 + 0.22 {
+                nearby.push((index, p.center.distance_squared(here)));
+            }
+        }
+        if nearby.len() > LIMIT {
+            nearby.select_nth_unstable_by(LIMIT, |a, b| a.1.total_cmp(&b.1));
+            nearby.truncate(LIMIT);
+            nearby.sort_unstable_by_key(|(index, _)| *index);
+        }
+        for &(index, _) in nearby.iter() {
+            let p = if index < hooves.len() {
+                &hooves[index]
+            } else {
+                &prints[index - hooves.len()]
+            };
             let at = p.center - self.origin;
-            // Put a boot crossing a cell boundary in both cells.
+            // Put a print crossing a cell boundary in both cells.
             let lo = ((at - 0.22) / CELL).floor().as_ivec2();
             let hi = ((at + 0.22) / CELL).floor().as_ivec2();
-            if hi.min_element() < 0 || lo.max_element() >= SIDE as i32 {
-                continue;
-            }
             self.marks.push([
                 [p.center.x, p.center.y, p.forward.x, p.forward.y],
-                [p.side, p.cover, p.depth, 0.],
+                [p.side, p.cover, p.depth, f32::from(index < hooves.len())],
             ]);
             for y in lo.y.max(0)..=hi.y.min(SIDE as i32 - 1) {
                 for x in lo.x.max(0)..=hi.x.min(SIDE as i32 - 1) {
@@ -71,6 +91,8 @@ impl Grid {
 #[derive(Default)]
 pub struct Footprints {
     prints: VecDeque<Print>,
+    hooves: VecDeque<Print>,
+    herd: isards::Tracking,
     pub grid: Grid,
     contact: Option<usize>,
     elapsed: f32,
@@ -115,7 +137,7 @@ impl Footprints {
     /// The weather advances at the altitude of each step. A dusting
     /// after a thaw must never bring back a print made on bare ground.
     pub fn update(&mut self, dt: f32, here: Vec2, pack: &Snowpack) -> bool {
-        if self.prints.is_empty() {
+        if self.prints.is_empty() && self.hooves.is_empty() {
             return false;
         }
         self.prints.retain_mut(|p| {
@@ -124,12 +146,20 @@ impl Footprints {
             p.depth > 0.
         });
         self.elapsed += dt;
-        if !self.dirty && self.elapsed < 0.25 && !self.prints.is_empty() {
+        // A deeper hoof hole should remain legible for the approach,
+        // even at the accelerated snowfall rate of the game.
+        self.hooves.retain_mut(|p| {
+            p.depth -= pack.erosion(p.altitude) * 0.12 + dt / 180.;
+            p.cover = p.cover.min(pack.cover(p.altitude));
+            p.depth > 0. && (p.cover > 0. || p.altitude >= 2350.)
+        });
+        if !self.dirty && self.elapsed < 0.25 && !(self.prints.is_empty() && self.hooves.is_empty())
+        {
             return false;
         }
         self.elapsed = 0.;
         self.dirty = false;
-        self.grid.rebuild(here, &self.prints);
+        self.grid.rebuild(here, &self.prints, &self.hooves);
         true
     }
 }
@@ -213,6 +243,43 @@ mod tests {
         assert!(steps.update(1., Vec2::ZERO, &pack));
         assert!(steps.prints.is_empty());
         assert_eq!(steps.grid.region()[3], 0.);
+    }
+
+    #[test]
+    fn hoof_traces_fade_with_the_weather_without_reappearing() {
+        use pyren3d_terrain::{fauna::Population, LocalProjection};
+        let animals =
+            Population::new(&LocalProjection::local_equirectangular(0.615, 42.66), 0.).animals;
+        let here = animals
+            .iter()
+            .find(|a| a.species == pyren3d_terrain::fauna::Species::Isard)
+            .unwrap()
+            .point
+            - Vec2::Y * 90.;
+        let land = |_: Vec2| Some(2200.);
+        let after = |wind, snow| {
+            let mut tracks = Footprints::default();
+            let mut pack = Snowpack::default();
+            pack.bands = [[1.; 4]; 4];
+            tracks.observe_isards(here, &animals, &pack, &land);
+            for _ in 0..10 {
+                weather(&mut pack, 6., wind, snow);
+                tracks.update(1., here, &pack);
+            }
+            let depth = tracks.hooves[0].depth;
+            for _ in 0..180 {
+                tracks.update(1., here, &pack);
+            }
+            tracks.observe_isards(here + Vec2::X * 12., &animals, &pack, &land);
+            assert!(tracks.hooves.is_empty());
+            assert_eq!(tracks.grid.region()[3], 0.);
+            depth
+        };
+        let calm = after(0., 0.);
+        let wind = after(14., 0.);
+        let flakes = after(0., 4.);
+        let storm = after(14., 4.);
+        assert!(calm > wind && calm > flakes && wind > storm && flakes > storm);
     }
 
     #[test]

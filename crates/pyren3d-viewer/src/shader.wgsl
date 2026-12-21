@@ -270,18 +270,18 @@ fn settling_snow(height: f32, north: f32, fleck: f32) -> f32 {
 
 // The same world-space grid as footprints.rs. No geometry to float above
 // a slope or fight the depth buffer when a more detailed tile arrives.
-struct BootPrint {
+struct SnowPrint {
     position_axis: vec4<f32>,
-    // left/right, least snow cover since contact, remaining depth, reserved
+    // left/right, least snow cover since contact, remaining depth, cloven hoof
     imprint: vec4<f32>,
 }
 struct SnowTracks {
     cells: array<vec4<u32>,576>,
-    marks: array<BootPrint,192>,
+    marks: array<SnowPrint,192>,
 }
 @group(0) @binding(9) var<uniform> tracks: SnowTracks;
 
-fn boot_relief(world: vec3<f32>, n: vec3<f32>, pixel: f32, snow: f32,
+fn track_relief(world: vec3<f32>, n: vec3<f32>, pixel: f32, snow: f32,
                permanent: f32, pocket: f32, path: f32) -> vec3<f32> {
     let area = frame.print_region;
     let cell = (world.xz-area.xy)*area.z;
@@ -295,33 +295,47 @@ fn boot_relief(world: vec3<f32>, n: vec3<f32>, pixel: f32, snow: f32,
     for (var k = 0; k < 4 && ids != 0u; k++) {
         let id = ids & 255u;
         ids = ids >> 8u;
-        let boot = tracks.marks[id-1u];
-        let offset = world.xz-boot.position_axis.xy;
+        let mark = tracks.marks[id-1u];
+        let offset = world.xz-mark.position_axis.xy;
         if dot(offset,offset) > 0.0484 { continue; }
-        let m = boot.imprint;
+        let m = mark.imprint;
         let initial = max(permanent,smoothstep(0.26,0.74,m.y+pocket));
         let cover = mix(min(snow,initial),min(snow_cover(world.y),m.y),path);
         if cover < 0.15 { continue; }
         // Measure the sole along the slope. Mirror its arch and outer
         // edge between feet, retaining a narrower heel and a broad toe.
-        let axis = boot.position_axis.zw;
+        let axis = mark.position_axis.zw;
         let up = max(n.y,0.25);
         let forward = normalize(vec3<f32>(axis.x,-dot(n.xz,axis)/up,axis.y));
         let delta = vec3<f32>(offset.x,-dot(n.xz,offset)/up,offset.y);
         let x = m.x*dot(delta,cross(n,forward));
         let y = dot(delta,forward);
-        let toe = length(vec2<f32>(x+0.004,y-0.055)/vec2<f32>(0.062,0.099));
-        let heel = length(vec2<f32>(x-0.004,y+0.092)/vec2<f32>(0.048,0.062));
-        let arch = length(vec2<f32>(x-0.016,y+0.032)/vec2<f32>(0.032,0.079));
-        // Powder settles in the shallow arch and tread first. The
-        // downwind edge rounds off as the depression fills.
         let drift = dot(delta.xz,frame.wind.xy)*0.075;
-        let edge = min(min(toe,heel),arch+0.45*(1.-m.z)) + (1.-m.z)*(0.18+drift);
-        let aa = clamp(8.*pixel+0.18*(1.-m.z),0.07,0.92);
         let depth = smoothstep(0.,1.,m.z)*smoothstep(0.15,0.68,cover);
-        let tread = smoothstep(-0.55,0.45,cos(205.*(y-0.47*abs(x)))) *
-            (1.-smoothstep(0.008,0.03,pixel))*m.z;
-        let hollow = (1.-smoothstep(1.-aa,1.+aa,edge))*(0.78+0.22*tread);
+        var edge: f32;
+        var aa: f32;
+        var relief: f32;
+        if m.w > 0.5 {
+            // Two tapered toes pointing along the trail. Keep the split
+            // legible at the low viewing angle of the chase camera.
+            let scale = 1. + 0.62*smoothstep(0.009,0.065,pixel);
+            let tip = smoothstep(-0.06,0.065,y/scale);
+            let toe = abs(x)/scale - mix(0.037,0.022,tip);
+            edge = length(vec2<f32>(toe/mix(0.028,0.014,tip),y/(0.088*scale)));
+            aa = clamp(14.*pixel/scale+0.18*(1.-m.z),0.08,0.91);
+            relief = 1.48;
+        } else {
+            let toe = length(vec2<f32>(x+0.004,y-0.055)/vec2<f32>(0.062,0.099));
+            let heel = length(vec2<f32>(x-0.004,y+0.092)/vec2<f32>(0.048,0.062));
+            let arch = length(vec2<f32>(x-0.016,y+0.032)/vec2<f32>(0.032,0.079));
+            edge = min(min(toe,heel),arch+0.45*(1.-m.z));
+            aa = clamp(8.*pixel+0.18*(1.-m.z),0.07,0.92);
+            let tread = smoothstep(-0.55,0.45,cos(205.*(y-0.47*abs(x)))) *
+                (1.-smoothstep(0.008,0.03,pixel))*m.z;
+            relief = 0.78+0.22*tread;
+        }
+        edge += (1.-m.z)*(0.18+drift);
+        let hollow = (1.-smoothstep(1.-aa,1.+aa,edge))*relief;
         shade = max(shade,depth*hollow);
         let sun = clamp(0.63+5.*dot(delta,frame.sun_dir.xyz),0.15,1.);
         rim = max(rim,sun*depth*(1.-smoothstep(0.,0.23+aa,abs(edge-1.08))));
@@ -1046,7 +1060,7 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
         local_lake = mask.r;
     }
     if frame.print_region.w > 0. && atlas < 0.5 {
-        ground *= boot_relief(world,n,pixel,snow,permanent,clamp(0.25*fleck+0.12*n.z,-0.26,0.26),path_cover);
+        ground *= track_relief(world,n,pixel,snow,permanent,clamp(0.25*fleck+0.12*n.z,-0.26,0.26),path_cover);
     }
     let coverage = lake_coverage(world,r,local_lake);
     if coverage > 0. {
@@ -1299,7 +1313,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         local_lake = mask.r;
     }
     if frame.print_region.w > 0. {
-        lit *= boot_relief(in.world,geo_n,footprint,mix(snow,fresh,k),permanent,
+        lit *= track_relief(in.world,geo_n,footprint,mix(snow,fresh,k),permanent,
             clamp(0.25*fleck+0.12*geo_n.z,-0.26,0.26),path_cover);
     }
     let coverage = lake_coverage(in.world,radius,local_lake);
