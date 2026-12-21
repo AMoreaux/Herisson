@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 438" preserveAspectRatio="none">
+<defs>
+  <linearGradient id="distance" x2="0" y2="1">
+    <stop stop-color="#343951"/><stop offset="1" stop-color="#111d31"/>
+  </linearGradient>
+  <radialGradient id="earth" cx=".5" cy=".09" r=".59">
+    <stop stop-color="#cf8041"/><stop offset=".24" stop-color="#74402c"/>
+    <stop offset=".52" stop-color="#39232a"/><stop offset="1" stop-color="#0b1322"/>
+  </radialGradient>
+  <linearGradient id="cloth" x2="1" y2=".3">
+    <stop stop-color="#4f302a"/><stop offset=".38" stop-color="#bc6431"/>
+    <stop offset=".86" stop-color="#e39a46"/><stop offset="1" stop-color="#a04d23"/>
+  </linearGradient>
+  <radialGradient id="lamp" cy=".8" r=".8">
+    <stop stop-color="#fff5bf"/><stop offset=".6" stop-color="#ffbf5e"/><stop offset="1" stop-color="#c07032"/>
+  </radialGradient>
+  <linearGradient id="flame" x2="0" y2="1">
+    <stop stop-color="#ff5731"/><stop offset=".6" stop-color="#ff9423"/><stop offset="1" stop-color="#fff087"/>
+  </linearGradient>
+  <radialGradient id="halo">
+    <stop stop-color="#ffaf35" stop-opacity=".55"/><stop offset="1" stop-color="#ff7021" stop-opacity="0"/>
+  </radialGradient>
+  <g id="fir">
+    <path d="M-1 0L0 -100 2 0M0 -100L-6 -73 -3 -74 -11 -55 -6 -56 -15 -36 -9 -38 -19 -15 -11 -18 -14 -12 0 -16 17 -11 14 -17 20 -15 8 -40 14 -36 5 -57 10 -54 3 -76 6 -73Z"/>
+  </g>
+  <g id="grove">
+    <use href="#fir" transform="scale(.68)"/><use href="#fir" x="21"/>
+    <use href="#fir" transform="translate(39 0) scale(.8)"/>
+    <use href="#fir" transform="translate(53 0) scale(.52)"/>
+  </g>
+  <g id="tent">
+    <ellipse cx="0" cy="0" rx="56" ry="3" fill="#1e1222" opacity=".65"/>
+    <path d="M-75 0L-29 -38M28 -39L71 1" stroke="#ad805c" stroke-width=".34" fill="none"/>
+    <path fill="url(#cloth)" d="M-51 -2Q-46 -29 -30 -38L-8 -46Q0 -48 7 -46L28 -39Q46 -27 52 -1Q10 5 -51 -2"/>
+    <path fill="#422332" opacity=".35" d="M-51 -2Q-46 -29 -30 -38L-8 -46Q-30 -36 -34 -3L-9 -32 -23 -1Z"/>
+    <path fill="#ffd281" opacity=".34" d="M10 -44L28 -38 41 -17 29 -30 38 -6Q27 -34 10 -44"/>
+    <path fill="none" stroke="#623420" stroke-width="1.45" d="M-33 -1Q-28 -38 -6 -46M5 -46Q28 -39 36 0"/>
+    <path fill="url(#lamp)" stroke="#56301e" stroke-width="2" d="M-20 0C-18 -43 15 -52 23 0Z"/>
+    <path fill="#783a22" d="M0 -35L2 -1H-.6Z"/>
+    <path fill="#492528" opacity=".8" d="M-51 -5Q0 -1 51 -6L52 0Q0 5 -52 0Z"/>
+    <path stroke="#ffcc76" stroke-dasharray=".8 1.4" stroke-width=".38" fill="none" d="M-21 -5C-17 -45 15 -51 24 -5"/>
+  </g>
+  <g id="stone">
+    <path fill="#34232a" d="M-6 0L-4 -4 1 -6 6 -3 7 0 3 2 -4 2Z"/>
+    <path fill="#9c5740" d="M-6 0L-4 -4 1 -6 6 -3 0 -2Z"/>
+    <path fill="#e69958" d="M-4 -4L1 -6 6 -3 1 -4Z"/>
+  </g>
+  <path id="grass" d="M0 0L-3 -8 -1 -5 1 -1 0 -11 2 -4 4 -8 3 0 7 -5 5 0Z"/>
+</defs>
+<path fill="url(#distance)" d="M0 115L62 89 140 85 194 71 233 79 267 110 301 94 322 98 396 74 430 84 475 67 600 81 700 47V245H0Z"/>
+<g fill="#1a2639">
+  <use href="#grove" x="12" y="215"/><use href="#grove" x="87" y="221"/>
+  <use href="#grove" x="169" y="203"/><use href="#grove" x="230" y="228"/>
+  <use href="#grove" x="289" y="211"/><use href="#grove" x="347" y="222"/>
+  <use href="#grove" x="400" y="208"/><use href="#grove" x="480" y="219"/>
+</g>
+<g fill="#101b2c">
+  <use href="#grove" transform="translate(26 225) scale(1.7)"/>
+  <use href="#grove" transform="translate(148 218) scale(1.17)"/>
+  <use href="#fir" transform="translate(322 223) scale(1.39)"/>
+  <use href="#grove" transform="translate(409 227) scale(1.83)"/>
+  <use href="#grove" transform="translate(507 223) scale(2.15)"/>
+  <use href="#fir" transform="translate(672 229) scale(2.8)"/>
+</g>
+<path fill="url(#earth)" d="M0 192L141 205 218 197 349 215 508 199 700 177V438H0Z"/>
+<use href="#tent" x="264" y="231"/>
+<use href="#tent" transform="translate(437 233) scale(-1.04 1.06)"/>
+<ellipse cx="349" cy="251" rx="42" ry="6" fill="#351825" opacity=".65"/>
+<use href="#stone" x="322" y="248"/><use href="#stone" x="376" y="248"/>
+<path stroke="#452024" stroke-width="6" d="M330 247L364 235M334 234L368 246"/>
+<ellipse cx="349" cy="232" rx="56" ry="51" fill="url(#halo)"/>
+<path fill="url(#flame)" d="M336 244C328 235 342 227 338 216Q345 220 344 227C355 211 341 211 348 197C348 208 364 211 355 227Q363 223 361 213C375 239 361 247 354 246Z"/>
+<path fill="#fff5ad" d="M341 244Q335 240 345 227L346 236Q354 228 351 218Q358 225 355 237L362 230Q363 248 341 244"/>
+<use href="#stone" x="330" y="251"/><use href="#stone" x="341" y="253"/>
+<use href="#stone" x="353" y="254"/><use href="#stone" x="365" y="252"/>
+<g fill="#201623" opacity=".64">
+  <use href="#grass" x="199" y="248"/><use href="#grass" x="245" y="266"/>
+  <use href="#grass" x="298" y="247"/><use href="#grass" x="277" y="286"/>
+  <use href="#grass" x="380" y="276"/><use href="#grass" x="399" y="248"/>
+  <use href="#grass" x="486" y="264"/><use href="#grass" x="520" y="242"/>
+  <use href="#grass" transform="translate(183 320) scale(1.7)"/>
+  <use href="#grass" transform="translate(546 303) scale(1.6)"/>
+</g>
+</svg>

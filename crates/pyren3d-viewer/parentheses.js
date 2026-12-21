@@ -37,7 +37,7 @@ function campScene() {
     <div class="ph-night" aria-hidden="true">
       <div class="ph-meteors"><i></i><i></i><i></i></div>
       <div class="ph-crest"></div><div class="ph-wood"></div>
-      <div class="ph-camp"><b></b><img src="/assets/parentheses/sleeper.svg" alt="">${sparks}</div>
+      <div class="ph-camp"><img src="/assets/parentheses/sleeper.svg" alt="">${sparks}</div>
     </div>
   `;
 }
