@@ -3,11 +3,18 @@
   <head>
     <meta charset="utf-8" />
     <script>
-      // Cover the account check without delaying fast launches or deep links.
-      if ((navigator.standalone || matchMedia("(display-mode: standalone)").matches) &&
-          (!location.hash || location.hash === "#accueil")) {
-        document.documentElement.dataset.launch = "";
-        setTimeout(() => delete document.documentElement.dataset.launch, 8000);
+      // Bib and offline links have their own launch flow without an account check.
+      if (!location.hash.startsWith("#dossard/") && !location.search.startsWith("?aventure=")) {
+        const html = document.documentElement;
+        html.dataset.launch = "";
+        setTimeout(() => {
+          if (!html.hasAttribute("data-launch")) return;
+          const retry = document.createElement("button");
+          retry.id = "launch-retry";
+          retry.textContent = "Recharger la page";
+          retry.onclick = () => location.reload();
+          document.body.append(retry);
+        }, 8000);
       }
       // Start both module graphs while the browser discovers the app.
       // Only the normal startup path initializes the client and the editor.
@@ -48,6 +55,22 @@
         background: #0b1018;
         color: #f3f5f7;
         font-family: "Segoe UI", sans-serif;
+      }
+      html[data-launch] #home.hm-access,
+      html:not([data-launch]) #launch-retry { display: none; }
+      #launch-retry {
+        position: fixed;
+        z-index: 10000;
+        bottom: max(5vh, env(safe-area-inset-bottom));
+        left: 50%;
+        transform: translateX(-50%);
+        border: 0;
+        border-radius: 12px;
+        padding: 14px 20px;
+        background: #08182c;
+        color: white;
+        font: 600 16px system-ui, sans-serif;
+        white-space: nowrap;
       }
       html[data-launch]::after {
         content: "";
