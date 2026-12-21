@@ -342,21 +342,6 @@ body:not([data-adventure]) #av-quick,
 .av-kpis b {
   margin-top: 4px;
 }
-.av-unknown {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, 16px);
-  gap: 4px;
-  margin: 10px 0;
-}
-.av-unknown i {
-  height: 16px;
-  border: 1px solid #93abbd5e;
-  background: #32495c;
-  clip-path: polygon(0 100%, 43% 0, 66% 57%, 76% 32%, 100% 100%);
-}
-.av-unknown i:hover {
-  background: #6d8496;
-}
 .av-dialog[open]:has(.av-map-entry, .av-outings) { height: fit-content; }
 .av-map-entry .av-search { width: 100%; }
 .av-map-entry [data-av="view-track"] { background: var(--av-gold); color: #0b1a28; }

@@ -355,7 +355,7 @@ function guardian(s, trips, choice, easy, detail) {
       <p>${esc(suggestion)}</p></div></div>
     ${step ? note(step) : ""}
     ${note(daylight(s))}
-    ${s.ambition ? actions(button("passport", (s.ambition.done ? "Sommet atteint · " : "Mon sommet · ") + s.ambition.name)) : ""}
+    ${s.ambition ? actions(button("summit", (s.ambition.done ? "Sommet atteint · " : "Mon sommet · ") + s.ambition.name)) : ""}
     ${s.status.size > 1 ? note("Vous êtes " + s.status.size + " en cordée. Vérifiez le matériel de chacun.") : ""}
     ${trips.length ? `<label class="av-keeper-choice">Destination
       <select data-keeper-destination>${trips.map(({ site }) =>

@@ -8,7 +8,7 @@ import { button, gearTime, drop, lanternTime, setText } from "./adventure-ui.js"
 import { esc } from "./course.js";
 import { previewOffers } from "./adventure-expeditions.js";
 import {
-  renderBook, journalMission,
+  renderBook, journalMission, summitChoices,
   routePreview,
   metres,
   num,
@@ -646,9 +646,9 @@ export function adventureDesk() {
         return change("equip-plan", { layout: plan.layout }, "Équipement ajusté. Estimation mise à jour.");
       }
       if (av === "ambition") {
-        const target = id === "clear" ? "" : at("[data-summit]").value;
-        if (!target && id !== "clear") return notice("Choisis un sommet.");
-        return change("ambition", { id: target }, target ? "Sommet enregistré." : "Sommet retiré.");
+        command("ambition", { id: id === "clear" ? "" : id });
+        load(page, remote);
+        notice(id === "clear" ? "Sommet retiré." : "Sommet enregistré.");
       }
       if (av === "stage-add") {
         if (draftStages.length + state.stages.saved.plan.completed < state.stages.limit) draftStages.push({ id: "" });
@@ -978,6 +978,11 @@ export function adventureDesk() {
   }
   const compass = navigation(command, toggleMap);
   dialog.addEventListener("change", ({target}) => {
+    if (target.matches(".av-family")) {
+      for (const section of content.querySelectorAll("[data-family]"))
+        section.hidden = section.dataset.family !== target.value;
+      return;
+    }
     if (target.matches("[data-stage]")) {
       const index = Number(target.dataset.stage);
       draftStages[index] = { id: target.value };
@@ -1016,6 +1021,10 @@ export function adventureDesk() {
   }
 
   dialog.addEventListener("input", (e) => {
+    if (e.target.matches(".av-summit-search")) {
+      at(".av-summits").innerHTML = summitChoices(state, e.target.value);
+      return;
+    }
     const choice = e.target.closest(".av-kit-choice");
     if (choice) {
       choice.querySelector("div").hidden = !choice.querySelector("input").checked;

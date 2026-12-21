@@ -500,7 +500,7 @@ La fiche du gardien ou du tableau simule la sortie à effort et météo constant
 
 Ouvre **Optimiser mon équipement** pour examiner les changements proposés avec les affaires sur toi et dans ton coffre. **Appliquer et recalculer** valide le rangement au refuge, conserve tes kits et ne dépense aucune goutte. Vérifie les manques restants, le remplissage des flasques et le réglage de la lampe avant de partir.
 
-Dans **Carnet > Passeport > Mon sommet**, choisis un sommet et touche **Viser ce sommet**. Les étapes conseillées suivent ta progression, tes crampons et la cordée selon la destination. Cet objectif reste enregistré au fil des sorties. Il ne révèle pas la position du sommet et tu peux suivre une autre expédition en même temps.
+Dans **Carnet > Aventure > Choisir mon sommet**, recherche un nom et touche le sommet pour le sélectionner. Tu peux ensuite le modifier ou le retirer depuis le Carnet. Les étapes conseillées suivent ta progression, tes crampons et la cordée selon la destination. Cet objectif reste enregistré au fil des sorties. Il ne révèle pas la position du sommet et tu peux suivre une autre expédition en même temps.
 
 L’objectif actif reste en tête du journal. Le défi de montée suit le D+ de la sortie en cours. Les gains « Si activé » supposent que tu as choisi cet objectif avant de le réaliser. Les succès affichés sur la fiche sont des prévisions.
 

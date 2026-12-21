@@ -198,7 +198,10 @@
   font-weight: 700;
 }
 .av-forecast ul, .av-ambition ol { padding-inline-start: 20px; }
-.av-ambition select { width: 100%; min-height: 44px; }
+.av-dialog :is(.av-summit-search, .av-family) { width: 100%; min-height: 44px; margin-block: 10px; font-size: 16px; }
+.av-summits { display: grid; gap: 6px; }
+.av-summits button { display: flex; justify-content: space-between; align-items: center; text-align: left; min-height: 46px; }
+.av-summits button::after { content: "+"; color: var(--av-gold); font-size: 20px; }
 
 .av-markers, .av-gear-links {
   display: flex;

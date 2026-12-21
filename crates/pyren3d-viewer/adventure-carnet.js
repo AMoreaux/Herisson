@@ -22,6 +22,7 @@ export const names = {
   dorm: "Dortoir",
   bench: "Au coin du feu",
   passport: "Passeport",
+  summit: "Mon sommet",
   board: "Expéditions",
   advice: "Conseils du gardien",
   map: "Carte 3D",
@@ -42,7 +43,7 @@ const families = {
   col: "Cols",
 };
 const metric = (...a) => '<div class="av-kpis">' + a.join("") + "</div>";
-const menu = (keys) => '<div class="av-menu">' + keys.map((k) => button(k, names[k])).join("") + "</div>";
+const menu = (keys, labels = names) => '<div class="av-menu">' + keys.map((k) => button(k, labels[k])).join("") + "</div>";
 const kit = (p) =>
   [
     p.crampons ? "Crampons" : "",
@@ -162,6 +163,16 @@ function departure(avatar) {
   return avatar.approach ? "Sentier de La Rencluse" : "La Besurta";
 }
 // This target is independent of the short-term expedition and its reward.
+const fold = (t) => t.toLocaleLowerCase("fr").normalize("NFD").replace(/\p{M}/gu, "");
+
+export function summitChoices(s, query = "") {
+  const needle = fold(query.trim());
+  const options = (s.summits || []).filter(o => o.id !== s.ambition?.id && fold(o.name).includes(needle))
+    .sort((a, b) => a.name.localeCompare(b.name, "fr"));
+  return options.map(o => button("ambition", o.name + (o.alt ? " · " + num(o.alt) + " m" : ""), o.id)).join("") ||
+    note(needle ? "Aucun sommet trouvé." : "Aucun autre sommet disponible.");
+}
+
 export function summitGoal(s, edit = false) {
   const goal = s.ambition;
   const earned = name => s.journey.achievements?.includes(name);
@@ -179,19 +190,19 @@ export function summitGoal(s, edit = false) {
   ] : [];
   const next = steps.find(([, done]) => !done);
   const status = goal?.done ? "Sommet atteint" : next?.[0];
-  if (!edit) return actions(button("passport", goal ? goal.name + " · " + status : "Choisir mon sommet"));
-  const options = [...(s.summits || [])].sort((a,b) => a.name.localeCompare(b.name, "fr"));
-  if (!options.length && !goal) return "";
-  return `<section class="av-ambition">
-    <h3>Mon sommet${goal ? " · " + esc(goal.name) : ""}</h3>
-    ${goal?.done ? "<p>Sommet atteint !</p>" : goal ? `
-      ${note("Étapes conseillées. Vérifie les conditions et la cordée avant le départ.")}
-      <ol>${steps.map(([text,done]) => `<li${done ? ' class="av-done"' : ""}>${done ? "✓ " : ""}${esc(text)}</li>`).join("")}</ol>` : note("Garde un sommet en vue au fil de tes sorties. Tu peux toujours suivre une expédition en parallèle.")}
-    <select data-summit aria-label="Sommet à viser"><option value="">Choisir un sommet…</option>
-      ${options.map(o => `<option value="${esc(o.id)}"${goal?.id === o.id ? " selected" : ""}>${esc(o.name)}${o.alt ? " · " + num(o.alt) + " m" : ""}</option>`).join("")}
-    </select>
-    ${actions(main("ambition", goal ? "Changer de sommet" : "Viser ce sommet"), goal ? button("ambition", "Retirer", "clear") : "")}
-  </section>`;
+  if (!edit) return goal
+    ? actions(button("summit", goal.name + " · " + status))
+    : "";
+  return (goal ? `<section class="av-ambition">
+    <h3>${esc(goal.name)}${goal.alt ? " · " + num(goal.alt) + " m" : ""}</h3>
+    ${goal.done ? note("Sommet atteint !") : `
+      ${note("Étapes conseillées")}
+      <ol>${steps.map(([text,done]) => `<li${done ? ' class="av-done"' : ""}>${done ? "✓ " : ""}${esc(text)}</li>`).join("")}</ol>`}
+    ${actions(button("ambition", "Retirer le sommet", "clear"))}
+  </section>` : "") + `
+    <h3>${goal ? "Changer de sommet" : "Choisir mon sommet"}</h3>
+    <input class="av-summit-search" type="search" aria-label="Rechercher un sommet" placeholder="Rechercher un sommet">
+    <div class="av-summits">${summitChoices(s)}</div>`;
 }
 
 function passport(s) {
@@ -204,6 +215,7 @@ function passport(s) {
     const all = collection.filter((x) => found.has(x.id) ? found.get(x.id).rarity === title : x.prize === prize);
     return row(title, all.filter((x) => found.has(x.id)).length + " / " + all.length);
   });
+  const filters = [];
   const groups = Object.entries(families).map(([kind, label]) => {
     const items = collection.filter((i) => i.kind === kind);
     if (!items.length) return "";
@@ -225,7 +237,7 @@ function passport(s) {
           esc(site.name) +
           "</strong>" +
           note(
-            (stamp ? stamp.rarity + " · " + date(stamp.at) + " · " + stamp.visits + " visite(s)" : "Repéré") +
+            (stamp ? stamp.rarity + " · " + date(stamp.at) + " · " + stamp.visits + (stamp.visits === 1 ? " visite" : " visites") : "Repéré") +
               " · " +
               metres(site.distance),
           ) +
@@ -250,41 +262,24 @@ function passport(s) {
             .join("") +
           actions(
             directions(s, site.id),
-            button("share", "Montrer ce lieu", site.id),
-            site.guarded && stamp ? button("shop", "Voir la boutique", site.id) : "",
+            button("share", "Partager le lieu", site.id),
           ) +
           "</article>"
         );
       });
     const mystery = items.length - listed.length;
-    return (
-      "<details><summary>" +
-      label +
-      " · " +
-      count +
-      " / " +
-      items.length +
-      "</summary>" +
-      listed.join("") +
-      silhouettes(items) +
-      (mystery
-        ? '<div class="av-unknown" aria-label="' +
-          mystery +
-          ' lieux inconnus">' +
-          items
-            .filter((i) => !i.name)
-            .map((i) => '<i title="' + esc(accessText(i.access) || "Lieu inconnu") + '"></i>')
-            .join("") +
-          "</div>"
-        : "") +
-      "</details>"
-    );
+    filters.push(`<option value="${kind}">${label} · ${count} / ${items.length}</option>`);
+    return `<section data-family="${kind}"${filters.length > 1 ? " hidden" : ""}>
+      ${listed.join("")}${silhouettes(items)}
+      ${mystery ? note(mystery === 1 ? "1 lieu inconnu" : mystery + " lieux inconnus") : ""}
+    </section>`;
   });
   return (
     metric(head("Territoire", area ? num(area.percent, 3) + " %" : "…"),
       head("Lieux", found.size + " / " + collection.length), head("Faune", animals.length + " / 7")) +
     (recent.length ? "<h3>Dernières découvertes</h3>" + recent.map(f => row(f.name, date(f.at))).join("") : "") +
-    summitGoal(s, true) + groups.join("") +
+    (filters.length ? '<select class="av-family" aria-label="Catégorie de lieux">' + filters.join("") + '</select>' : "") +
+    groups.join("") +
     (rank.length ? "<h3>Raretés</h3>" + rank.join("") : "")
   );
 }
@@ -360,7 +355,6 @@ function outings(s) {
 }
 
 export function searchPlaces(s, value) {
-  const fold = (t) => t.toLocaleLowerCase("fr").normalize("NFD").replace(/\p{M}/gu, "");
   const needle = fold(value.trim());
   return (
     [...s.places, ...(s.sources || [])]
@@ -507,6 +501,8 @@ export function renderBook(view, s, gear = {}, command) {
     case "pack":
     case "shop":
       return inventory(s, view, gear);
+    case "summit":
+      return summitGoal(s, true);
     case "passport":
       return passport(s);
     case "advice":
@@ -606,7 +602,8 @@ export function renderBook(view, s, gear = {}, command) {
       );
     }
     default: {
-      const group = (title, items) => '<section><h3>' + title + '</h3>' + menu(items) + '</section>';
+      const labels = { ...names, summit: "Choisir mon sommet", pack: s.here?.guarded ? "Équipement" : "Mon sac" };
+      const group = (title, items) => '<section><h3>' + title + '</h3>' + menu(items, labels) + '</section>';
       return `<div class="av-journal">
         <div class="av-hero"><canvas width="276" height="350" data-model aria-label="Mon personnage"></canvas>
           <div><small>MON AVENTURE</small><h3>${esc(s.avatar.name)}</h3>
@@ -619,7 +616,7 @@ export function renderBook(view, s, gear = {}, command) {
         ${s.here && !s.here.guarded ? button("dorm", "Dormir gratuitement dans l’abri") : ""}
         <div class="av-chapters">
           ${group("Personnage", ["pack", "athlete"])}
-          ${group("Aventure", [...(s.status.mapped === false && !s.dailyRoute ? [] : ["outings"]), "report", ...(s.status.room ? ["board"] : [])])}
+          ${group("Aventure", [...(s.ambition ? [] : ["summit"]), ...(s.status.mapped === false && !s.dailyRoute ? [] : ["outings"]), "report", ...(s.status.room ? ["board"] : [])])}
           ${group("Collection", ["passport", "feats", "animals", "records", "rewards"])}
           ${group("Monde", ["passages", "people"])}
         </div>

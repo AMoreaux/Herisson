@@ -242,7 +242,7 @@ impl Adventure {
         if view == "pack" && !self.book.plan.is_empty() {
             state["plan"] = self.plan_view();
         }
-        if view == "passport" {
+        if view == "summit" {
             state["summits"] = json!(self
                 .atlas
                 .sites
