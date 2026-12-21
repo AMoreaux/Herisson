@@ -1,10 +1,11 @@
 //! Compare a frozen GPS plan with independently verified, one-second walking orders.
-//! The polylines end at actual campsites, not at a passport's proximity radius.
+//! Follow each line to its exact end, beyond the passport's proximity radius.
 use super::*;
 use pyren3d_terrain::{
     aventure::{forecast_profile, ForecastTerrain, Itinerary},
-    aventure_atlas::{StageForm, StageMeasure},
-    AreaFlags, Difficulty,
+    aventure_atlas::{hospice, Site, StageForm, StageMeasure},
+    discover::Graph,
+    AreaBounds, AreaFlags, Difficulty,
 };
 
 struct Map<'a> {
@@ -51,7 +52,44 @@ struct Forecast {
     stops: Vec<Stop>,
 }
 
-fn forecast(t: &Trek, routes: &[&[[i32; 2]]]) -> Vec<Forecast> {
+#[derive(Clone, Copy)]
+enum Route<'a> {
+    Fixed(&'a [[i32; 2]]),
+    Gps {
+        graph: &'a Graph,
+        bounds: &'a AreaBounds,
+        site: &'a Site,
+    },
+}
+
+impl Route<'_> {
+    fn line(&self, start: Point) -> Vec<Point> {
+        match self {
+            Self::Fixed(points) => std::iter::once(start)
+                .chain(points.iter().map(|p| p.map(f64::from)))
+                .collect(),
+            Self::Gps {
+                graph,
+                bounds,
+                site,
+            } => {
+                let end = site.target(start);
+                let mut line = graph
+                    .discovery_line(start, end, bounds)
+                    .unwrap_or_else(|| panic!("{}: direct fallback", site.name));
+                hospice::smooth_venasque(&mut line);
+                assert_eq!(line.first(), Some(&start));
+                assert_eq!(line.last(), Some(&end));
+                let metres: f64 = line.windows(2).map(|p| distance(p[0], p[1])).sum();
+                eprintln!("GPS {}: {} points, {metres:.1} m", site.name, line.len());
+                assert!(line.len() > 2 && metres > distance(start, end));
+                line
+            }
+        }
+    }
+}
+
+fn forecast(t: &Trek, routes: &[Route<'_>]) -> Vec<Forecast> {
     let mut state = t.state();
     let map = Map {
         world: t.world,
@@ -75,9 +113,7 @@ fn forecast(t: &Trek, routes: &[&[[i32; 2]]]) -> Vec<Forecast> {
     let mut start = t.pos();
     let mut plan = Vec::new();
     for (day, route) in routes.iter().enumerate() {
-        let line: Vec<_> = std::iter::once(start)
-            .chain(route.iter().map(|p| p.map(f64::from)))
-            .collect();
+        let line = route.line(start);
         let mut stops = Vec::new();
         let mut corners = line.iter().skip(1).peekable();
         let (profile, supplies) = forecast_profile(&map, &line, &mut run, |p, _, runner, stock| {
@@ -122,6 +158,7 @@ fn forecast(t: &Trek, routes: &[&[[i32; 2]]]) -> Vec<Forecast> {
 // plan projects training but cannot anticipate the storm or the actual pitch.
 #[derive(Clone, Copy)]
 struct Limits {
+    climb_m: f64,
     leg_pct: f64,
     total_pct: f64,
     glycogen_g: i64,
@@ -130,6 +167,7 @@ struct Limits {
 }
 
 const MORNING: Limits = Limits {
+    climb_m: 22.,
     leg_pct: 3.,
     total_pct: 1.,
     glycogen_g: 5,
@@ -137,6 +175,7 @@ const MORNING: Limits = Limits {
     legs_pt: 4,
 };
 const SHORT: Limits = Limits {
+    climb_m: 22.,
     leg_pct: 1.,
     total_pct: 0.5,
     glycogen_g: 5,
@@ -144,11 +183,23 @@ const SHORT: Limits = Limits {
     legs_pt: 3,
 };
 const WEEK: Limits = Limits {
+    climb_m: 22.,
     leg_pct: 4.,
     total_pct: 1.5,
     glycogen_g: 20,
     water_ml: 150,
     legs_pt: 8,
+};
+
+// Every OSM bend is a separate target for the one-second server orders.
+// Dense polylines therefore have their own budget, including the morning run.
+const GPS: Limits = Limits {
+    climb_m: 30.,
+    leg_pct: 7.,
+    total_pct: 4.5,
+    glycogen_g: 6,
+    water_ml: 75,
+    legs_pt: 4,
 };
 
 fn check_form(label: &str, plan: &Value, actual: &Value, limits: Limits) {
@@ -175,7 +226,7 @@ fn check_stage(label: &str, planned: &Value, actual: &Value, limits: Limits) -> 
     );
     assert!(delta("metres").abs() <= 2., "{label}: distance");
     // The GPS sums positive DEM increments. The walking session filters small oscillations.
-    assert!(delta("up").abs() <= 22., "{label}: climb");
+    assert!(delta("up").abs() <= limits.climb_m, "{label}: climb");
     assert!(
         seconds > 0. && 100. * error <= limits.leg_pct * seconds,
         "{label}: time"
@@ -184,23 +235,34 @@ fn check_stage(label: &str, planned: &Value, actual: &Value, limits: Limits) -> 
     error
 }
 
-fn replay(w: &World, routes: &[&[[i32; 2]]], kit: [&str; 3], limits: Limits) {
-    let mut t = Trek::start(w, supplies(&kit, routes.len() as u32));
+fn replay<'a>(
+    w: &'a World,
+    routes: &[Route<'_>],
+    kit: &[&str],
+    limits: Limits,
+    morning: Limits,
+) -> Trek<'a> {
+    let mut t = Trek::start(w, supplies(kit, routes.len() as u32));
     let plan = forecast(&t, routes);
     assert_eq!(plan.len(), routes.len());
     let mut elapsed = 0.;
     let mut errors = [0.; 2];
     let mut totals = [0.; 2];
     for (day, (stage, route)) in plan.iter().zip(routes).enumerate() {
-        let label = format!("{} day {}", kit[0], day + 1);
+        let name = match route {
+            Route::Fixed(_) => kit[0],
+            Route::Gps { site, .. } => &site.name,
+        };
+        let label = format!("{name} day {}", day + 1);
         t.now = START + DAY * day as i64;
         t.weather = (16, 4, 0);
         // Only the original plan supplies waypoints and intake instructions.
         // Reforecast before moving, from this morning's verified save.
-        let fresh = forecast(&t, &[route]).pop().unwrap();
+        let fresh = forecast(&t, std::slice::from_ref(route)).pop().unwrap();
         if day == 0 {
             assert_eq!(fresh.expected, stage.expected);
         }
+        let origin = t.pos();
         let before = t.state().journey.walk_totals();
         for stop in &stage.stops {
             t.go(stop.pos);
@@ -214,19 +276,36 @@ fn replay(w: &World, routes: &[&[[i32; 2]]], kit: [&str; 3], limits: Limits) {
                 t.refill();
             }
         }
-        assert!(distance(t.pos(), route.last().unwrap().map(f64::from)) < 0.05);
+
         let state = t.state();
+        let goal = match route {
+            Route::Fixed(points) => points.last().unwrap().map(f64::from),
+            Route::Gps { site, .. } => {
+                assert!(state.pack.gps());
+                assert!(
+                    state.book.present(&site.id),
+                    "{label}: missing from passport"
+                );
+                site.target(origin)
+            }
+        };
+        assert!(distance(t.pos(), goal) < 0.05, "{label}: target");
         let after = state.journey.walk_totals();
         let run =
             aventure::restore(state.snapshot, t.now as f64 / 1000., SimWeather::None).unwrap();
-        // The plan fills at the edge of the source, the walker at the waypoint.
-        // A sip from a nearly empty flask may therefore differ in size.
         let carbs = state.pack.autonomy(&run)["supplies"]["carbsG"]
             .as_f64()
             .unwrap();
         assert_eq!(stage.left_g, carbs, "{label}: walking provisions");
+        // The fixed walks refill at the waypoint and the plan at the edge of
+        // the source. On the automatic lake routes no refill is expected.
+        let allowance = if matches!(route, Route::Fixed(_)) {
+            250
+        } else {
+            0
+        };
         assert!(
-            stage.left_ml.abs_diff(t.water()) <= 250,
+            stage.left_ml.abs_diff(t.water()) <= allowance,
             "{label}: planned {} ml, actual {} ml",
             stage.left_ml,
             t.water()
@@ -239,7 +318,7 @@ fn replay(w: &World, routes: &[&[[i32; 2]]], kit: [&str; 3], limits: Limits) {
         ));
         elapsed += actual["seconds"].as_f64().unwrap();
         for (i, (when, reference, bounds)) in
-            [("departure", stage, limits), ("morning", &fresh, MORNING)]
+            [("departure", stage, limits), ("morning", &fresh, morning)]
                 .into_iter()
                 .enumerate()
         {
@@ -253,7 +332,17 @@ fn replay(w: &World, routes: &[&[[i32; 2]]], kit: [&str; 3], limits: Limits) {
         }
         if day + 1 < routes.len() {
             t.now += 12 * 3600 * 1000;
-            t.pitch(day, kit[0]);
+            if matches!(route, Route::Gps { .. }) {
+                let height = |p| w.height(p);
+                let land = w.camp_ground(t.pos(), &height);
+                let sites = state.pack.camp_sites(&run, &land);
+                let best = &sites[kit[0]][0];
+                assert!(best["error"].is_null(), "{label}: {sites}");
+                let site = best["site"].as_u64().unwrap() as u8;
+                t.pitch_at(kit[0], site);
+            } else {
+                t.pitch(day, kit[0]);
+            }
             t.cook((routes.len() - day) as u32);
             t.weather = if day == 2 { (3, 30, 3) } else { (14, 3, 0) };
             t.sleep(kit[0]);
@@ -281,7 +370,8 @@ fn replay(w: &World, routes: &[&[[i32; 2]]], kit: [&str; 3], limits: Limits) {
         kit[0]
     );
     assert!(100. * errors[0] <= limits.total_pct * elapsed);
-    assert!(100. * errors[1] <= MORNING.total_pct * elapsed);
+    assert!(100. * errors[1] <= morning.total_pct * elapsed);
+    t
 }
 
 #[test]
@@ -296,8 +386,63 @@ fn gps_against_server() {
         .chain(DAYS[0].last())
         .copied()
         .collect();
-    replay(&w, &[DAYS[0], DAYS[1], &back], ALPINE, SHORT);
-    replay(&w, &DAYS, LIGHT, WEEK);
+    replay(
+        &w,
+        &[DAYS[0], DAYS[1], &back].map(Route::Fixed),
+        &ALPINE,
+        SHORT,
+        MORNING,
+    );
+    replay(&w, &DAYS.map(Route::Fixed), &LIGHT, WEEK, MORNING);
+}
+
+#[test]
+#[ignore = "requires generated data/tiles/maladeta"]
+fn automatic_gps_against_server() {
+    let w = reference_world();
+    let (graph, bounds) = w.gps_network();
+    let routes = [
+        "lac:way/297107218",
+        "lac:way/697027363",
+        "lac:way/210040987",
+    ]
+    .map(|id| Route::Gps {
+        graph: &graph,
+        bounds,
+        site: w.atlas.get(id).unwrap(),
+    });
+    let kit = [LIGHT[0], LIGHT[1], LIGHT[2], "gps-randonnee"];
+    let trek = replay(&w, &routes, &kit, GPS, GPS);
+    let journey = trek.state().journey;
+    assert_eq!(journey.history().as_array().unwrap().len(), 2);
+    // Guard the reference distance independently of both physiology runs.
+    assert!(journey.walk_totals().metres.abs_diff(7945) <= 5);
+    assert_eq!(trek.refilled_ml, 0);
+    // From Ibonets the same lake is reached on a different shore. Arrival
+    // earns the stamp, but the server must refuse every pitch on this bank.
+    let mut other = replay(&w, &[routes[1], routes[0]], &kit, GPS, GPS);
+    assert_eq!(other.refilled_ml, 0);
+    let state = other.state();
+    assert!(state.journey.walk_totals().metres.abs_diff(4200) <= 5);
+    let height = |p| w.height(p);
+    let land = w.camp_ground(other.pos(), &height);
+    let run =
+        aventure::restore(state.snapshot, other.now as f64 / 1000., SimWeather::None).unwrap();
+    let sites = state.pack.camp_sites(&run, &land);
+    let rows = sites[kit[0]].as_array().unwrap();
+    assert_eq!(rows.len(), 8);
+    for site in 0..8 {
+        let row = rows.iter().find(|r| r["site"] == site).unwrap();
+        let pitch = Input::Action {
+            action: json!({"op":"pitch","id":kit[0],"site":site}),
+        };
+        let rejection = other.batch(vec![pitch], None).unwrap_err();
+        assert_eq!(rejection, row["error"].as_str().unwrap());
+    }
+    other.reconnect();
+    let resumed = other.state();
+    assert!(resumed.pack.pitched_shelter().is_none());
+    assert_eq!(resumed.journey.history().as_array().unwrap().len(), 1);
 }
 
 // An alternative, fixed intake policy in constant weather. Leave the live
@@ -307,7 +452,7 @@ fn gps_against_server() {
 fn interrupted_stage() {
     let w = reference_world();
     let mut t = Trek::start(&w, supplies(&LIGHT, 7));
-    let plan = forecast(&t, &DAYS);
+    let plan = forecast(&t, &DAYS.map(Route::Fixed));
     for (day, route) in DAYS.iter().take(2).enumerate() {
         t.now = START + DAY * day as i64;
         t.hike(day, route, Drinks::FourStops);

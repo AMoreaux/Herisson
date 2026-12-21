@@ -14,6 +14,7 @@
 //!   is always a node.
 
 mod gps;
+pub use gps::trail_surface;
 
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};

@@ -8,6 +8,8 @@ use pyren3d_terrain::{
 };
 use std::{collections::HashMap, fs, path::Path};
 
+const TRAILS: &str = include_str!("../../../../pyren3d-viewer/assets/trails.geojson");
+
 pub struct World {
     pub simulation: Simulation,
     layout: QuadtreeLayout,
@@ -75,9 +77,7 @@ impl World {
             "../../../../pyren3d-viewer/assets/water-points.geojson"
         )))?;
         let springs = sources.iter().map(|p| local(p.lon, p.lat)).collect();
-        let trails = parse_trails(asset(include_str!(
-            "../../../../pyren3d-viewer/assets/trails.geojson"
-        )))?;
+        let trails = parse_trails(asset(TRAILS))?;
         let grades = trails.iter().map(|t| t.difficulty).collect();
         let paths = aventure::pack::CampGround::path_index(projection, &trails);
         let areas = parse_osm_areas(asset(include_str!(
@@ -140,6 +140,18 @@ impl World {
             self.areas.flags_at(p[0], p[1]).water,
         )
     }
+    #[cfg(test)]
+    pub(super) fn gps_network(&self) -> (discover::Graph, &AreaBounds) {
+        let graph = discover::Graph::from_trails(
+            &parse_trails(TRAILS).unwrap(),
+            &self.layout.projection,
+            |x, y| ground_height(&self.layout, &self.dem, x, y).map(f64::from),
+            |x, y| discover::graph::trail_surface(self.flags(x, y)),
+            physio::params::Params::v1(),
+        );
+        (graph, &self.bounds)
+    }
+
     #[cfg(test)]
     pub(super) fn flags(&self, x: f64, y: f64) -> AreaFlags {
         self.areas.flags_at(x, y)

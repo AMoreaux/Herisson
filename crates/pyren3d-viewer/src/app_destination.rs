@@ -21,8 +21,7 @@ use pyren3d_terrain::destination::router::{
     Terrain,
 };
 use pyren3d_terrain::destination::ui as dui;
-use pyren3d_terrain::discover::graph::{Graph, WayInput};
-use pyren3d_terrain::discover::network::routable;
+use pyren3d_terrain::discover::graph::{trail_surface, Graph};
 use pyren3d_terrain::physio::materiel::RoutePoint;
 use pyren3d_terrain::physio::materiel::{need_at, Gesture as GearGesture, Need};
 use pyren3d_terrain::physio::model::Surface;
@@ -188,16 +187,7 @@ impl Terrain for View<'_> {
     }
 
     fn surface(&self, x: f64, y: f64) -> Surface {
-        let f = self.flags(x, y);
-        if f.glacier {
-            Surface::Glacier
-        } else if f.scree {
-            Surface::Scree
-        } else if f.bare_rock {
-            Surface::Rock
-        } else {
-            Surface::Normal
-        }
+        trail_surface(self.flags(x, y))
     }
 
     fn need(&self, x: f64, y: f64) -> Need {
@@ -248,37 +238,13 @@ impl App {
             return false;
         }
         let t0 = super::now_ms();
-        let projection = self.layout.projection;
-        let trails = &self.trail_state.trails;
-        let lines: Vec<Vec<[f64; 2]>> = trails
-            .iter()
-            .map(|t| {
-                t.coords
-                    .iter()
-                    .map(|&(lon, lat)| {
-                        let (x, y) = projection.to_local(lon, lat);
-                        [x, y]
-                    })
-                    .collect()
-            })
-            .collect();
-        let ways: Vec<WayInput<'_>> = trails
-            .iter()
-            .zip(&lines)
-            .enumerate()
-            .filter(|(_, (t, _))| routable(&t.highway))
-            .map(|(i, (t, l))| WayInput {
-                way: i,
-                points: l,
-                difficulty: t.difficulty,
-            })
-            .collect();
         let view = View {
             app: self,
             wx: None,
         };
-        let graph = Graph::build(
-            &ways,
+        let graph = Graph::from_trails(
+            &self.trail_state.trails,
+            &self.layout.projection,
             |x, y| ground_height(&self.layout, &self.heights, x, y).map(f64::from),
             |x, y| view.surface(x, y),
             p(),
@@ -559,22 +525,13 @@ impl App {
         start: [f64; 2],
         goal: [f64; 2],
     ) -> Option<Vec<[f64; 2]>> {
-        let length = (goal[0] - start[0]).hypot(goal[1] - start[1]);
-        // Prefer paths, but a missing or disconnected trail never prevents
-        // exploration. Banks, rivers and steep terrain are all traversable.
         self.dest_ensure_graph();
         let t = self.nav.perf.as_ref().map(|_| super::now_ms());
-        let result = self.dest.graph.as_ref().and_then(|graph| {
-            if length <= 40. && graph.nearest(start, length).is_none() {
-                return None;
-            }
-            graph.gps(
-                start,
-                goal,
-                p().destination.rayon_hors_sentier_m,
-                |line, _| line.iter().all(|&[x, y]| self.bounds.contains(x, y)),
-            )
-        });
+        let result = self
+            .dest
+            .graph
+            .as_ref()
+            .and_then(|graph| graph.discovery_line(start, goal, &self.bounds));
         if let (Some(perf), Some(t)) = (&mut self.nav.perf, t) {
             perf.route.record(super::now_ms() - t);
         }

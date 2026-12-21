@@ -354,9 +354,11 @@ Le [test de prévision](../crates/pyren3d-terrain/src/bin/adventure/camp_tests/e
 cargo test --locked -p pyren3d-terrain --bin adventure camp_tests::expedition::forecast -- --ignored --nocapture
 ```
 
-Le test calcule tout le plan avant le premier pas avec le [profil GPS du jeu](../crates/pyren3d-terrain/src/sortie/sim/aventure/supplies/profile.rs). Il recalcule aussi l’étape du jour depuis la sauvegarde du matin, sans remplacer le plan initial. Les deux estimations utilisent les mêmes points de passage que la marche vérifiée. Les arrivées sont les emplacements du camp. Ce choix évite de confondre une erreur de prévision avec la distance entre un repère et son périmètre de validation.
+Le test calcule tout le plan avant le premier pas avec le [profil GPS du jeu](../crates/pyren3d-terrain/src/sortie/sim/aventure/supplies/profile.rs). Il recalcule aussi l’étape du jour depuis la sauvegarde du matin, sans remplacer le plan initial. Le marcheur suit les points de passage du plan initial. Les mesures vont jusqu’au dernier point de chaque tracé. Ce choix évite de confondre une erreur de prévision avec la distance entre un repère et son périmètre de validation.
 
 Le serveur reçoit les directions et les actions, puis simule le trajet seconde par seconde à 55 % d’effort. Le marcheur prend une barre ou une gorgée aux endroits où le plan initial en prévoit. Il remplit les gourdes aux sources connues, cuisine et dort entre les étapes avec une reconnexion pendant la cuisson et le sommeil. Le plan fait le plein dès que la source est à portée et le marcheur au point de passage. La dernière gorgée d’une flasque peut donc différer. Le serveur détermine seul l’allure, les consommations et la récupération.
+
+#### Tracés imposés
 
 | Parcours depuis La Besurta | Rejeu du serveur | Plan du départ | Somme des prévisions du matin | Erreur absolue départ / matin |
 | --- | ---: | ---: | ---: | ---: |
@@ -379,7 +381,30 @@ Les seuils suivants servent à détecter une régression sur ces deux parcours. 
 
 Les limites de forme concernent l’arrivée et, pour le plan du départ, le réveil suivant. Le seul réveil après la nuit froide garde la tolérance initiale de 16 points pour les jambes. Par étape, la distance peut différer de 2 m et le D+ de 22 m. Le GPS additionne les montées du profil alors que le moteur filtre les petites oscillations du relief. Le test compare aussi les glucides restants et tolère 250 ml d’écart dans les gourdes.
 
-Une variante conserve la météo du départ et impose deux barres et huit gorgées par jour. Une chute interrompt la troisième étape. Le test vérifie que la reconnexion conserve l’incident, la position et les deux nuits terminées. Seuls les trajets achevés servent à mesurer la précision. Les tracés imposés incluent des portions hors sentier. Ces essais ne couvrent ni la sélection automatique du chemin par le GPS ni une randonnée observée sur le terrain.
+Une variante conserve la météo du départ et impose deux barres et huit gorgées par jour. Une chute interrompt la troisième étape. Le test vérifie que la reconnexion conserve l’incident, la position et les deux nuits terminées. Seuls les trajets achevés servent à mesurer la précision. Les tracés imposés incluent des portions hors sentier.
+
+#### Tracés calculés par le GPS
+
+Pour isoler les deux parcours automatiques, lancer le test suivant avec les tuiles de la Maladeta.
+
+```sh
+cargo test --locked -p pyren3d-terrain --bin adventure expedition::forecast::automatic_gps_against_server -- --ignored --nocapture
+```
+
+Le marcheur part de La Besurta avec un GPS de randonnée et le tarp léger. Le test fournit uniquement les identifiants des lacs dans l’atlas. Le [calcul du GPS](../crates/pyren3d-terrain/src/discover/graph/gps.rs) construit le même réseau de sentiers OpenStreetMap que le jeu sur le relief de référence. Le GPS choisit la rive selon le point de départ de chaque étape. Il recalcule aussi le trajet depuis la sauvegarde du matin. Une liaison directe de secours ferait échouer le test.
+
+| Lacs dans l’ordre des visites | Marche vérifiée | Plan du départ | Somme des prévisions du matin | Erreur absolue départ / matin |
+| --- | ---: | ---: | ---: | ---: |
+| Basetas del Portillón, Ibonets de Plan d’Estan, Basa del Onso (7 945 m) | 38 min 16 s | 36 min 58 s | 36 min 55 s | 3,40 % / 3,53 % |
+| Ibonets de Plan d’Estan, Basetas del Portillón (4 200 m) | 24 min 34 s | 23 min 56 s | 23 min 57 s | 2,58 % / 2,51 % |
+
+Sur trois jours, le plan initial sous-estime la durée de 78 secondes. Le plus grand écart relatif atteint 5,68 % à la descente vers les Ibonets. Le rejeu vise chaque sommet de la ligne GPS avec des ordres d’une seconde. Un virage atteint en cours de seconde peut donc ajouter du temps. Le test ne mesure pas directement la part de cet effet. Les écarts maximaux à l’arrivée sur ce parcours sont de 3 g de glycogène, 43 ml de bilan hydrique et 2 points de fatigue des jambes pour la prévision du départ.
+
+Les deux parcours vérifient le passage au passeport et les réserves restantes à chaque arrivée, sans remplissage. Pour les deux prévisions, les seuils sont de 7 % par étape et de 4,5 % en cumul absolu, 2 m de distance, 30 m de D+, 6 g de glycogène, 75 ml de bilan hydrique et 4 points de fatigue des jambes. Les mêmes seuils de forme s’appliquent aux réveils prévus au départ.
+
+Le premier parcours comprend deux nuits aux emplacements validés par le serveur. Dans l’autre sens, le GPS atteint les Basetas par une rive où le serveur refuse les huit orientations du tarp. Le test compare chaque refus à la prévisualisation et contrôle après reconnexion qu’aucun abri ni aucune nuit supplémentaire n’ont été enregistrés.
+
+Ces mesures portent sur des trajets simulés. Le test natif ne couvre ni le chargement progressif du relief dans le navigateur, ni les détours autour des bâtiments en 3D, ni les conditions d’une randonnée réelle.
 
 ### Vérifier le suivi du plan
 
