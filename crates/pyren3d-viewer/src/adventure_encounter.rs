@@ -172,15 +172,18 @@ impl Encounter {
         let delta = center - p;
         let gap = delta.dot(tangent);
         let aligned = tangent.dot(forward) > 0.55 && delta.dot(offset).abs() < 3.;
-        if self.together.is_none() && aligned && (0.0..6.5).contains(&gap) && speed > 0.25 {
+        if self.together.is_none() && aligned && (0.0..8.5).contains(&gap) && speed > 0.25 {
             self.together = Some(self.age);
         }
         let time = self.together.map_or(-1., |start| self.age - start);
         // Briefly match the hiker just ahead of their shoulder, then ease
         // towards the verge and let them pass. Never turn around to follow.
-        let pace = if (0.0..4.8).contains(&time) && aligned && speed > 0.2 {
-            (speed + (1.55 - gap) * 0.45).clamp(0.35, 1.7)
-        } else if (4.8..8.).contains(&time) {
+        let pace = if (0.0..6.).contains(&time) && aligned && speed > 0.2 {
+            // Greet a few metres ahead so even a narrow portrait view
+            // catches the gesture before the passer draws alongside.
+            let lead = 4.6 - 3.4 * smoothstep(1.2, 3.8, time);
+            (speed + (lead - gap) * 0.45).clamp(0.35, 1.85)
+        } else if (6.0..9.2).contains(&time) {
             0.34
         } else if time >= 0. {
             0.92
@@ -191,7 +194,7 @@ impl Encounter {
             h.speed + (pace - h.speed).clamp(-dt * 1.6, dt * 1.6)
         });
         self.distance += speed * SPEED * dt;
-        let point = self.at(self.distance) + offset * (1.05 + 0.55 * smoothstep(4., 6., time));
+        let point = self.at(self.distance) + offset * (0.9 + 0.7 * smoothstep(4.8, 7., time));
         let remaining = self.path.last().unwrap().0 - self.distance;
         let alpha = smoothstep(0., 1.2, self.age)
             * smoothstep(0., 6., remaining)
@@ -238,12 +241,12 @@ mod tests {
             let p = DVec2::Y * (i as f64 * 0.05 * SPEED * 1.15);
             scene.advance(0.05, p, 0., 1.15, |_| along(p), flat);
             if let Some(h) = scene.hiker {
-                assert!(h.point.x >= 1. && h.point.x <= 1.61);
+                assert!(h.point.x >= 0.89 && h.point.x <= 1.61);
                 assert!(h.coat < 3 && h.side == 1.);
                 assert!(h.alpha > 0. && h.alpha <= 1.);
                 if h.nod > 0.95 {
                     assert!(h.greeting > 0.9 && h.heading < -20.);
-                    assert!(p.distance(h.point) <= 5.);
+                    assert!((3.5..6.).contains(&p.distance(h.point)));
                     nod = true;
                 }
                 if p.distance(h.point) < 3. && (h.speed - 1.15).abs() < 0.25 {
