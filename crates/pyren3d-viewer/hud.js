@@ -1,6 +1,6 @@
 import { hudLayout } from "./hud-layout.js";
 import { localReadings, mountReadings } from "./race-vitals.js";
-import { adventureCommand, adventureDesk } from "./adventure.js";
+import { adventureCommand, adventureDesk, packStatus } from "./adventure.js";
 import { adventureClock, adventureHelp, adventurePanorama, adventureSheet, adventureVitals, fatigueLevel, mountForm, paintAdventure, slopePercent } from "./adventure-hud.js";
 import { courseLimit, mountSoloLive, routeProgress, runnerNotice } from "./solo-live.js";
 import { packEditor } from "./pack-editor.js";
@@ -625,6 +625,13 @@ export function resourceWarning(s) {
   return "";
 }
 
+export function seatWarning(s) {
+  const j = s?.journal;
+  if (!s?.adventure || !j) return "";
+  const alert = j.cold?.alert || j.cold?.danger || j.cold?.blanket || (j.lampPct != null && j.lampPct <= 20);
+  return [alert && packStatus(j), resourceWarning(s), j.effect?.title].filter(Boolean).join(" · ");
+}
+
 export function trailView(s) {
   if (!s) return "off";
   if (s.adventure) return "adventure";
@@ -700,13 +707,13 @@ function init() {
       </div>
     </aside>
     <p>Glisse pour regarder · Touche le paysage pour afficher les commandes</p>
-    <section aria-label="Vitesse du soleil">
+    <section aria-label="Commandes de l’assise">
       <time></time>
       ${[1, 60, 600].map(rate => `<button data-rate="${rate}" aria-pressed="${rate === 60}">×${rate}</button>`).join("")}
       <button id="seat-tent" aria-controls="seat-camp" aria-expanded="false" aria-label="Bivouac">${icon("tent")}<span>Bivouac</span></button>
       <button id="seat-stand">Se relever</button>
     </section>
-  </div>`;
+  </div><output id="seat-warning" hidden></output>`;
   body.append(seat);
   const controls = seat.firstElementChild;
   let timer, drag, fabric = 0, campError = "";
@@ -843,6 +850,12 @@ function init() {
   body.append(root);
   const layout = hudLayout(root);
   const adventure = adventureDesk();
+  // The mobile Adventure toolbar lives outside the race HUD.
+  by("rh-sit").onclick = e => {
+    e.stopPropagation();
+    if (e.detail) e.currentTarget.blur();
+    activate("sit");
+  };
   const panorama = adventurePanorama(by("viewport"));
   const updateForm = mountForm(root);
   const updateReadings = mountReadings(by("rh-readings"), true);
@@ -1193,9 +1206,13 @@ function init() {
       showViews(false);
       if (!control("sit").seated) return;
       showCamp(false);
+      tent.hidden = !!live.adventure;
+      for (const b of seat.querySelectorAll("[data-rate]")) {
+        b.hidden = !!live.adventure;
+        b.setAttribute("aria-pressed", String(b.dataset.rate === "60"));
+      }
       seat.showModal();
       seat.focus();
-      for (const b of seat.querySelectorAll("[data-rate]")) b.setAttribute("aria-pressed", String(b.dataset.rate === "60"));
       revealSeat();
       return tick();
     }
@@ -1302,6 +1319,12 @@ function init() {
       if (seat.open) {
         e.stopImmediatePropagation();
         if (e.key === "Tab") revealSeat();
+        if (live?.adventure && e.code === "Space" && e.target === seat && !e.repeat) {
+          e.preventDefault();
+          control("pause");
+          stand();
+          tick();
+        }
         return;
       }
       if (document.body.hasAttribute("data-race-shot")) return;
@@ -1532,8 +1555,15 @@ function init() {
     set("rh-condition", [w?.label, document.querySelector("#meteo-pill .mp-note")?.textContent].filter(Boolean).join(" · "));
   }
   function paintDiscovery(s) {
-    by("rh-sit").hidden = s.swimming || !!s.adventure;
-    if (seat.open) {seat.querySelector("time").textContent = local(s.scene); paintCamp(s.camp);}
+    by("rh-sit").hidden = !s.canSit;
+    if (seat.open) {
+      seat.querySelector("time").textContent = local(s.scene);
+      const warning = by("seat-warning");
+      const message = seatWarning(s);
+      if (warning.textContent !== message) warning.textContent = message;
+      warning.hidden = !message;
+      paintCamp(s.camp);
+    }
     const stop = by("rh-stop-walk");
     stop.hidden = s.walkRemaining == null;
     if (!stop.hidden) {
@@ -1703,6 +1733,8 @@ function init() {
       // Keep GPS and effort together above the terrain on small screens.
       if (next?.adventure) root.querySelector(".rh-controls").prepend(by("rh-stop-walk"));
       else if (live?.adventure) by("rh-fork").before(by("rh-stop-walk"));
+      if (next?.adventure && body.hasAttribute("data-mobile")) by("av-goal").before(by("rh-sit"));
+      else if (live?.adventure) by("rh-center").before(by("rh-sit"));
       if (next && body.hasAttribute("data-mobile")) {
         // Keep a single speed selector and leave the map clear on small screens.
         if (next.discovery) by("rh-more").before(by("rh-speed"));

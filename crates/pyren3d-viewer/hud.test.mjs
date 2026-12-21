@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { adventureClock, adventureStep, fatigueLevel, paintAdventure, panoramaReady, slopePercent } from "./adventure-hud.js";
-import { gpsSummary, gaugeReadings, quickActions, riverAction, followAction, elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, resourceWarning, trailView } from "./hud.js";
+import { gpsSummary, gaugeReadings, quickActions, riverAction, followAction, elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, resourceWarning, seatWarning, trailView } from "./hud.js";
 
 test("panorama only opens when a walker is still in an outdoor adventure view", () => {
   const still = { adventure: true, camera: "chase", velocity: 0, journal: {} };
@@ -11,7 +11,7 @@ test("panorama only opens when a walker is still in an outdoor adventure view", 
   for (const change of [
     { camera: "map" }, { camera: "free" }, { velocity: 0.1 }, { walkRemaining: 0 },
     { walkRemaining: 500 }, { swimming: true }, { paused: true }, { fork: true },
-    { adventure: false }, { journal: null }, { quick: { busy: true } },
+    { adventure: false }, { seated: true }, { journal: null }, { quick: { busy: true } },
   ]) assert.equal(panoramaReady({ ...still, ...change }), false, JSON.stringify(change));
   assert.equal(panoramaReady(null), false);
 });
@@ -21,10 +21,18 @@ test("alerts and active tasks keep the adventure controls on screen", () => {
   assert.equal(ready({ camp: { remaining: 0 }, lampPct: 90 }), true);
   for (const journal of [
     { campPreview: true }, { busy: 1 }, { rest: {} }, { sight: 3 }, { room: "hut" }, { waiting: true },
-    { incident: {} }, { effect: {} }, { cold: { alert: true } }, { cold: { danger: true } },
+    { distress: {} }, { incident: {} }, { effect: {} }, { cold: { alert: true } }, { cold: { danger: true } },
     { cold: { blanket: 20 } }, { lampPct: 0 }, { lampPct: 20 },
     { camp: { cooking: {} } }, { camp: { remaining: 1 } },
   ]) assert.equal(ready(journal), false, JSON.stringify(journal));
+});
+
+test("l’assise garde les alertes visibles sans afficher les mesures ordinaires", () => {
+  const trip = { adventure: true, capacity: 2, water: 1, journal: { lamp: true, lampPct: 90 } };
+  assert.equal(seatWarning(trip), "");
+  const journal = { cold: { alert: true, label: "Froid" }, lampPct: 0, effect: { title: "Entorse" } };
+  assert.equal(seatWarning({ ...trip, water: 0, journal }), "Froid · Frontale vide · Plus d’eau · Entorse");
+  assert.equal(seatWarning({ ...trip, adventure: false, water: 0, journal }), "");
 });
 
 test("l’heure du massif suit les saisons et le jour restant suit le soleil", () => {

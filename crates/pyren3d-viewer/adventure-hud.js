@@ -91,9 +91,9 @@ export function paintAdventure(s, { set, read, num }) {
 export function panoramaReady(s) {
   const j = s?.journal;
   return !!(s?.adventure && j && ["chase", "orbit", "drone", "eyes"].includes(s.camera)
-    && !s.paused && !s.swimming && !s.fork && s.velocity === 0 && s.walkRemaining == null
+    && !s.paused && !s.seated && !s.swimming && !s.fork && s.velocity === 0 && s.walkRemaining == null
     && !s.quick?.busy && !j.campPreview && !j.busy && !j.rest && !j.room && !j.sight && !j.waiting
-    && !j.incident && !j.effect && !j.camp?.cooking && !(j.camp?.remaining > 0)
+    && !j.distress && !j.incident && !j.effect && !j.camp?.cooking && !(j.camp?.remaining > 0)
     && !j.cold?.blanket && !j.cold?.alert && !j.cold?.danger
     && (j.lampPct == null || j.lampPct > 20));
 }
@@ -136,6 +136,7 @@ export function adventurePanorama(viewport) {
 
 export const adventureHelp = `
   <dl class="help-list help-adventure">
+    <dt>S’asseoir</dt><dd>Dehors, sur la terre ferme, assieds-toi et glisse pour regarder autour de toi. Touche le paysage pour retrouver les commandes. Se relever ou Échap rétablit la vue et reprend le trajet GPS.</dd>
     <dt>Regarder le paysage</dt><dd>En 3D, reste immobile six secondes. Bouge la souris, touche l’écran ou utilise le clavier pour retrouver les commandes. Le temps continue de passer.</dd>
     <dt>Heure du massif</dt><dd>Le soleil et la météo suivent l’heure réelle, même en pause. La durée simulée se trouve dans Mesures.</dd>
     <dt>Clic sur le terrain</dt><dd>Avancer à vue par étapes de 80 m. Avec le GPS de randonnée, le clic calcule un itinéraire.</dd>

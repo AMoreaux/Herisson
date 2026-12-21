@@ -43,17 +43,20 @@ impl App {
         self.trail.free.x = x;
         self.trail.free.y = y;
         let adventure = self.trail.adventure.is_some();
-        let camped = self
-            .trail
-            .adventure
-            .as_ref()
-            .is_some_and(|a| a.pack.camped());
+        // Keep sampling conditions and ticking physiology, but leave the
+        // current GPS segment untouched until the walker gets up.
+        let stationary = self.seat.is_some()
+            || self
+                .trail
+                .adventure
+                .as_ref()
+                .is_some_and(|a| a.pack.camped());
         let gps = self
             .trail
             .adventure
             .as_ref()
             .is_some_and(|a| {
-                !camped
+                !stationary
                     && !a.party.paused()
                     && a.pack.busy_s() == 0
                     && !a.journey.stopped(&a.physio.run)
@@ -214,7 +217,7 @@ impl App {
         });
         let boost = keys.run;
         let before = free;
-        let mut step = if physio.run.rt.paused || camped {
+        let mut step = if physio.run.rt.paused || stationary {
             free.speed = 0.0;
             free.blocked = None;
             0.0

@@ -1239,7 +1239,9 @@ impl App {
         }
         if !self.contemplative_active() {
             self.dawn = None;
-            self.seat = None;
+            if self.trail.adventure.is_none() {
+                self.seat = None;
+            }
             self.personal_camp = None;
             self.dawn_offset_ms = None;
         } else if self.discover.open {
@@ -1281,11 +1283,6 @@ impl App {
                     (y - previous[1]) as f32,
                     (z - previous[2]) as f32,
                 );
-            }
-            if let Some(seat) = &self.seat {
-                self.camera.position.y = self.trail.feet[1] as f32 + 1.05;
-                self.camera.heading_deg = seat.heading;
-                self.camera.pitch_deg = seat.pitch;
             }
             self.blend_view(dt);
             if self.mobile.is_some() && self.nav.overview() {

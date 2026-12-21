@@ -26,6 +26,14 @@ Quand les commandes s’effacent pendant une halte, le vent s’adoucit et les s
 
 Dans **Options > Réglages**, mets **Musique des haltes** à zéro pour écouter uniquement le paysage. Ce réglage reste actif jusqu’au rechargement de la page et laisse les récits inchangés. **Ambiance de la vallée** règle le volume d’ensemble des haltes, des pas, du vent, des gouttes, des rives et du foyer du refuge. Les cours d’eau et la faune gardent leurs propres volumes. **Pause** ou le passage en arrière-plan coupe le son.
 
+### S’asseoir en chemin
+
+Dehors, sur la terre ferme, choisis **S’asseoir**. La vue descend à hauteur d’assise, même loin des sentiers. Glisse sur le paysage pour regarder autour de toi. Les commandes s’effacent après quelques secondes. Un clic, un toucher ou la touche **Tab** les fait revenir. Choisis **Se relever** ou appuie sur **Échap** pour retrouver la caméra précédente. Si le GPS te guidait, il reprend le trajet depuis le même endroit.
+
+La musique des Parenthèses accompagne la halte si le son est activé. L’heure du massif reste réelle et la simulation continue. Le froid, la soif et la fatigue comptent toujours. Les alertes restent visibles et un imprévu qui demande une décision interrompt l’assise. **Espace** suspend l’aventure. La pause de sécurité après trois minutes d’inactivité reste active.
+
+Le bouton est indisponible pendant la nage, dans un refuge, en pause ou pendant une action qui t’immobilise. Pour dormir ou installer un bivouac, utilise le carnet.
+
 ### Faire une pause contemplative
 
 En vue **Poursuite**, **Orbitale** ou **Drone**, arrête-toi six secondes sans toucher aux commandes. Les commandes et les noms de sommets s’effacent. La caméra s’élève un peu et élargit le cadre pendant huit secondes, puis se pose. En vue **Immersive** ou si tu as activé la réduction des animations, le cadrage reste fixe.

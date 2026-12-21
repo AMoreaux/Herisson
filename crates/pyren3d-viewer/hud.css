@@ -1947,6 +1947,20 @@ body:has(#landscape-seat[open]) > :not(#viewport, #landscape-seat) {
   outline: none;
 }
 #landscape-seat::backdrop { background: transparent; }
+#seat-warning {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 85%;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: #101b26ed;
+  color: #ffd39e;
+  text-align: center;
+  pointer-events: none;
+}
 #landscape-seat > div {
   position: absolute;
   bottom: max(24px, env(safe-area-inset-bottom));
