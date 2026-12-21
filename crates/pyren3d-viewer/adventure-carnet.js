@@ -160,6 +160,39 @@ function departure(avatar) {
   if (avatar.nearHut) return "Dernier virage de La Rencluse";
   return avatar.approach ? "Sentier de La Rencluse" : "La Besurta";
 }
+// This target is independent of the short-term expedition and its reward.
+export function summitGoal(s, edit = false) {
+  const goal = s.ambition;
+  const earned = name => s.journey.achievements?.includes(name);
+  const items = s.pack?.items || [];
+  const high = goal?.alt >= 3000;
+  const minimum = goal?.access?.minimum || 1;
+  const steps = goal ? [
+    ["Entrer dans un refuge", earned("Premier refuge")],
+    ["Cumuler 5 km", earned("5 km")],
+    ["Cumuler 500 m de D+", earned("500 m D+")],
+    ...(high ? [["Atteindre un premier sommet", earned("Premier sommet")]] : []),
+    ...(high || goal.access?.crampons ? [["Obtenir des crampons au refuge", items.some(i => i.kind === "crampons" && (i.qty || i.reserve))]] : []),
+    ...(minimum > 1 || high ? [[minimum > 1 ? "Réunir une cordée de " + minimum + " ou plus" : "Faire une première cordée", minimum > 1 ? s.status.size >= minimum : earned("Première cordée")]] : []),
+    ["Atteindre " + goal.name, goal.done],
+  ] : [];
+  const next = steps.find(([, done]) => !done);
+  const status = goal?.done ? "Sommet atteint" : next?.[0];
+  if (!edit) return actions(button("passport", goal ? goal.name + " · " + status : "Choisir mon sommet"));
+  const options = [...(s.summits || [])].sort((a,b) => a.name.localeCompare(b.name, "fr"));
+  if (!options.length && !goal) return "";
+  return `<section class="av-ambition">
+    <h3>Mon sommet${goal ? " · " + esc(goal.name) : ""}</h3>
+    ${goal?.done ? "<p>Sommet atteint !</p>" : goal ? `
+      ${note("Étapes conseillées. Vérifie les conditions et la cordée avant le départ.")}
+      <ol>${steps.map(([text,done]) => `<li${done ? ' class="av-done"' : ""}>${done ? "✓ " : ""}${esc(text)}</li>`).join("")}</ol>` : note("Garde un sommet en vue au fil de tes sorties. Tu peux toujours suivre une expédition en parallèle.")}
+    <select data-summit aria-label="Sommet à viser"><option value="">Choisir un sommet…</option>
+      ${options.map(o => `<option value="${esc(o.id)}"${goal?.id === o.id ? " selected" : ""}>${esc(o.name)}${o.alt ? " · " + num(o.alt) + " m" : ""}</option>`).join("")}
+    </select>
+    ${actions(main("ambition", goal ? "Changer de sommet" : "Viser ce sommet"), goal ? button("ambition", "Retirer", "clear") : "")}
+  </section>`;
+}
+
 function passport(s) {
   const found = new Map(s.journey.stamps.map((t) => [t.id, t]));
   const collection = s.places;
@@ -603,7 +636,7 @@ export function renderBook(view, s, gear = {}, command) {
     case "shop":
       return inventory(s, view, gear);
     case "passport":
-      return passport(s);
+      return summitGoal(s, true) + passport(s);
     case "advice":
     case "board":
       return expeditions(view, s, gear, command);
@@ -681,6 +714,7 @@ export function renderBook(view, s, gear = {}, command) {
         </div>
         ${metric(head("Gains", drops(j.earned)), head("Eau", num(s.pack.waterMl) + " ml"), head("Charge", num(s.pack.massG) + " g"))}
         <div class="av-mission">${journalMission(s.status)}</div>
+        ${summitGoal(s)}
         <div class="av-chapters">
           ${group("Personnage", ["pack", "athlete"])}
           ${group("Aventure", [...(s.status.mapped === false && !s.dailyRoute ? [] : ["map"]), "report", ...(s.status.room ? ["board"] : [])])}

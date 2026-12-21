@@ -26,6 +26,13 @@ Sur mobile et ordinateur, vérifier que l’arrivée affiche **Hospice de France
 1. Dans la boutique, vérifier que le short double reste verrouillé avant **Premier lac**. Retirer gratuitement la montre GPS, acheter un gel et vérifier que seul le prix du gel a été débité. Recharger la partie et contrôler les deux objets ainsi que le solde.
 2. Contrôler que dix minutes réelles font avancer l’horloge du massif d’une heure hors changement d’heure. Comparer les saisons et la météo au même endroit sur deux appareils à l’heure. Vérifier le fonctionnement sans accès aux prévisions en ligne. Les tests du [climat](../crates/pyren3d-terrain/src/sortie/sim/aventure/climate.rs) couvrent les fréquences et les transitions.
 
+### Préparer une sortie depuis l’Hospice
+
+1. Choisir l’Aneto dans le passeport, suivre un défi et recharger. Les deux objectifs restent distincts et le sommet reste masqué sur la carte tant qu’il est inconnu.
+2. Comparer les trois boucles chez le gardien. Vérifier leurs distances approximatives de 1,14, 2,05 et 4,03 km, puis les durées, la fatigue finale, le risque thermique et les provisions. La consultation laisse les jauges et les succès intacts.
+3. Déposer la flasque au coffre. Sur la grande boucle, ouvrir **Optimiser mon équipement**, fermer sans appliquer et vérifier le coffre. Appliquer ensuite, contrôler le solde et le nouveau bilan, puis comparer un sommet sous 3 000 m en aller-retour à un refuge en aller simple.
+4. Franchir 1 km et contrôler le déblocage dans le fil. Au retour, activer **Nouveautés**, retirer la polaire et vérifier qu’elle quitte la liste. Confirmer que les boucles de 2 et 4 km restent disponibles.
+
 ### Progression depuis l’Hospice
 
 1. Partir du van sur une nouvelle partie. Entrer à l’Hospice et garder uniquement le kit offert. Vérifier que la polaire et les crampons sont verrouillés.
@@ -179,6 +186,12 @@ Sur ordinateur et téléphone, passer du rêve à **Sous la toile** puis revenir
 Laisser le rêve se terminer. Vérifier le retour sous la toile huit secondes avant la fin du sommeil, la continuité de la lumière au réveil, les premiers oiseaux et le retour à la vue extérieure après sept secondes. Vérifier aussi **Voir le bilan** depuis le duvet et l’accès au café depuis la vue extérieure.
 
 Après une nuit, rouvrir le carnet à la même position. Vérifier le passage à l’étape suivante, le refus d’une deuxième nuit et le maintien du repli. Recharger la partie et remonter l’abri au même endroit. La marche restante doit être inchangée. Après 5 minutes de marche simulée, lancer une sieste, suspendre puis reprendre. Au réveil, la sortie et la distance sont conservées. Aucune deuxième sieste ne doit être proposée. Après 30 minutes de marche cumulées dans la sortie, le sommeil complet redevient disponible.
+
+### Vérifier les panoramas de crête
+
+Sur ordinateur et téléphone, rejoindre le port de Vénasque en Poursuite et le pic de Sauvegarde en Drone. Au passage, contrôler que la rafale accompagne la validation et que la marche reste libre. Avec un trajet GPS encore actif, la caméra doit continuer à suivre le trajet.
+
+À l’arrêt, attendre la disparition des commandes, observer la respiration, puis comparer la vallée cadrée au col et le mouvement circulaire au sommet. Vérifier la musique de halte et le retour des commandes au premier toucher sans nouvelle destination. Rester sur place pour vérifier que seule la pause ordinaire revient ensuite. Contrôler aussi les animations réduites, les alertes et la vue immersive. La scène ne doit ajouter ni distance ni récompense.
 
 ### Comparer cinq nuits en bivouac
 

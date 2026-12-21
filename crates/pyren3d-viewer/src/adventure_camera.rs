@@ -1,6 +1,9 @@
 //! A single, reversible move relative to the live trail camera. Nothing here
 //! changes the player's heading, zoom, destination or simulation clock.
 
+mod ridge;
+pub(crate) use ridge::{Ridge, Shot};
+
 /// Height above the focus, independent of screen size.
 pub(crate) const AERIAL_HEIGHT: f32 = 240.;
 pub(crate) const AERIAL_TILT: f32 = 75.;

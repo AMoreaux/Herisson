@@ -441,6 +441,25 @@ impl App {
         )
     }
 
+    fn ridge_camera(&self, shot: crate::adventure_camera::Shot) -> Camera {
+        let base = self.camera;
+        let target = Vec3::from_array(self.trail.feet.map(|p| p as f32)) + Vec3::Y * 1.15;
+        let offset = base.position - target;
+        let range = offset.x.hypot(offset.z).max(0.1);
+        let tilt = base.pitch_deg + offset.y.atan2(range).to_degrees();
+        let mix = |a: f32, b: f32| a + (b - a) * shot.weight;
+        // Interpolate around the walker, checking the line of sight against
+        // the drawn terrain even during the return to a moving chase camera.
+        self.follow_camera(
+            target,
+            base.heading_deg + shot.turn * shot.weight,
+            mix(range, shot.range),
+            mix(offset.y, shot.lift),
+            mix(tilt, shot.tilt),
+            mix(base.fov_y_deg, shot.fov),
+        )
+    }
+
     fn trail_camera_pose(
         &mut self,
         feet: [f64; 3],
@@ -2243,8 +2262,29 @@ impl App {
                 && !a.playback.paused()
                 && self.trail.free.target.is_none()
                 && self.trail.speed == 0.;
-            let amount = a.panorama.advance(dt as f32, looking, enabled);
-            if amount > 0. {
+            let [x, _, z] = self.trail.feet;
+            if let Some(ridge) = &mut a.ridge {
+                if !enabled
+                    || self.seat.is_some()
+                    || a.playback.paused()
+                    || a.journey.resting()
+                    || !ridge.advance(
+                        dt as f32,
+                        [x as f32, z as f32],
+                        self.camera.heading_deg,
+                        looking,
+                    )
+                {
+                    a.ridge = None;
+                }
+            }
+            let shot = a.ridge.as_ref().and_then(|r| r.shot());
+            let amount = a
+                .panorama
+                .advance(dt as f32, looking, enabled && shot.is_none());
+            if let Some(shot) = shot {
+                self.camera = self.ridge_camera(shot);
+            } else if amount > 0. {
                 // Raise the eye without pulling it through the slope. Reveal
                 // the skyline and release the space reserved for the phone HUD.
                 let [x, _, z] = self.trail.feet;
@@ -2284,8 +2324,13 @@ impl App {
             x as f32,
             (y + AIM_HEIGHT_M) as f32,
             z as f32,
-            if self.trail.adventure.is_some() && !self.nav.overview() {
-                2.
+            if let Some(a) = self
+                .trail
+                .adventure
+                .as_ref()
+                .filter(|_| !self.nav.overview())
+            {
+                2. + a.ridge.as_ref().map_or(0., |r| r.clearance())
             } else {
                 f32::from(self.trail.fade > 0.)
             },
@@ -2678,7 +2723,15 @@ impl App {
             auto
         };
         let v = st.speed;
-        let weights = st.blender.update(target_weights(v, st.slope), dt);
+        let ridge = st.adventure.as_ref().and_then(|a| a.ridge.as_ref());
+        // Let the last stride settle for 0.6 s without changing the speed,
+        // effort or distance recorded by the expedition.
+        let blend_dt = if ridge.is_some() && v == 0. {
+            dt * ANIM_BLEND_S / 0.6
+        } else {
+            dt
+        };
+        let weights = st.blender.update(target_weights(v, st.slope), blend_dt);
         let cadence = if replay || auto > 1.0 {
             cadence_factor(multiplier)
         } else {
@@ -2713,7 +2766,8 @@ impl App {
             (at, heading, shot.pose(rig, anchor))
         } else {
             let mut pose = rig.blend(weights, st.phases);
-            rig.apply_posture(&mut pose, st.posture.0 as f32, st.posture.1 as f32);
+            let breath = ridge.map_or(0., |r| r.breath());
+            rig.apply_posture(&mut pose, st.posture.0 as f32, st.posture.1 as f32 + breath);
             (anchor, st.heading as f32, pose)
         };
         let bedding = match evening {

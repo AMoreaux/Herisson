@@ -66,7 +66,7 @@ impl RouteGear {
                     .entry
                     .and_then(|e| e.usages())
                     .is_none_or(|u| self.covers(u, p.kind));
-                let mut item = json!({"kind":p.kind, "slot":h.slot, "qty":h.carried,
+                let mut item = json!({"id":p.id,"kind":p.kind, "slot":h.slot, "qty":h.carried,
                 "reserve":h.total - h.carried, "compatible":compatible});
                 if p.kind == "lamp" && h.slot == Slot::Worn {
                     item["remainingRealS"] = json!(

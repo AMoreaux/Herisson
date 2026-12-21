@@ -1547,10 +1547,27 @@ impl App {
             && !self.discover.open
             && !self.dest_choosing();
         let trail_view = crate::illustration::TrailView::select(self.dawn.is_some(), exploring);
-        self.gpu.trails.view = trail_view;
+        // Omit both the cartographic lines and the painted tread while
+        // framing the ridge. Keep the network available to GPS and snapping.
+        let ridge_view = exploring
+            && self
+                .trail
+                .adventure
+                .as_ref()
+                .is_some_and(|a| a.ridge.is_some())
+            && self.canvas.has_attribute("data-panorama");
+        self.gpu.trails.view = if ridge_view {
+            crate::illustration::TrailView::Story
+        } else {
+            trail_view
+        };
         let local_paths = trail_view != crate::illustration::TrailView::Map;
         let illustrated = crate::ortho::illustrated();
-        let path = if self.mode == CameraMode::Trail
+        let path = if ridge_view {
+            // Keep the illustrated contact shadow on the actual terrain.
+            // A projected silhouette can float above the lip of a steep pass.
+            illustrated.then_some(crate::illustration::GroundPath::Unmarked)
+        } else if self.mode == CameraMode::Trail
             && self.trail.sub.keyboard()
             && (illustrated || local_paths)
             && !self.dest_active()

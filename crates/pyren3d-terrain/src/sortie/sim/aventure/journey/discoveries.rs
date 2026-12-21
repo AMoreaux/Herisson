@@ -183,6 +183,20 @@ impl Journey {
         reward
     }
 
+    /// Reuse milestone thresholds without crediting the live journey.
+    pub fn forecast_badges(&self, distance: f64, ascent: f64) -> Vec<String> {
+        let mut trial = self.clone();
+        trial.distance_m += distance;
+        trial.ascent_m += ascent;
+        trial.distance_awards();
+        trial.ascent_awards();
+        trial
+            .achievements
+            .difference(&self.achievements)
+            .cloned()
+            .collect()
+    }
+
     pub(super) fn distance_awards(&mut self) {
         for (limit, title) in [
             (1000., "1 km"),
@@ -197,8 +211,7 @@ impl Journey {
         }
     }
 
-    pub(super) fn effort_awards(&mut self, run: &Sortie) {
-        self.distance_awards();
+    fn ascent_awards(&mut self) {
         for (limit, title) in [
             (500., "500 m D+"),
             (1000., "1 000 m D+"),
@@ -207,6 +220,11 @@ impl Journey {
         ] {
             self.award(self.ascent_m >= limit, title);
         }
+    }
+
+    pub(super) fn effort_awards(&mut self, run: &Sortie) {
+        self.distance_awards();
+        self.ascent_awards();
         self.award(self.outing.peak_zone == 5, "Entrer en Z5");
         self.award(self.outing.z2_s >= 900, "15 min en Z2");
         self.award(

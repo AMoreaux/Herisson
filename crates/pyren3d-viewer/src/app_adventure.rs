@@ -129,6 +129,7 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) clock: crate::adventure_clock::AdventureClock,
     pub(in crate::app) physio: Physio,
     pub(in crate::app) playback: Playback,
+    pub(in crate::app) ridge: Option<crate::adventure_camera::Ridge>,
     pub(in crate::app) panorama: crate::adventure_camera::Panorama,
     pub(in crate::app) journey: Journey,
     pub(in crate::app) pack: Pack,
@@ -136,6 +137,7 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) avatar: Avatar,
     pub(in crate::app) atlas: Atlas,
     announced: std::collections::BTreeSet<String>,
+    unlocked: std::collections::BTreeSet<String>,
     last_survey: Option<[f64; 2]>,
     pub(in crate::app) approach: Option<FirstApproach>,
     pub(in crate::app) sight: Option<&'static str>,
@@ -342,8 +344,10 @@ impl App {
             evening: None,
             departure: None,
             preview: None,
+            ridge: None,
             panorama: Default::default(),
             announced: journey.achievements().clone(),
+            unlocked: journey.achievements().clone(),
             journey,
             pack,
             party: presence::restore_party(&avatar.id),
@@ -532,6 +536,7 @@ impl App {
     fn adventure_checkpoint(&mut self) {
         if let Some(a) = self.trail.adventure.as_mut() {
             a.revision = a.revision.wrapping_add(1);
+            a.announce_unlocks();
             let badges = a.journey.achievements();
             if badges.len() != a.announced.len() {
                 for title in badges.difference(&a.announced) {
@@ -627,6 +632,14 @@ impl App {
         }
         for idx in places {
             let site = &a.atlas.sites[idx];
+            if let Some(ridge) = crate::adventure_camera::Ridge::arrive(
+                site.family,
+                site.xy,
+                self.trail.heading as f32,
+                height,
+            ) {
+                a.ridge = Some(ridge);
+            }
             let prize = a.journey.visit(
                 run,
                 &site.id,

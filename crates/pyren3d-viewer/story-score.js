@@ -203,6 +203,8 @@ function schedule(ctx, bus, players, score) {
 // Weather or light changes can colour the next entrance without cutting a note.
 export function haltTheme(scene) {
   if (scene.rain >= 4 || scene.thunder) return ["orage", "shadow"];
+  if (scene.ridge === "sommet") return ["gypaete", "sky"];
+  if (scene.ridge === "col") return ["traversee", "answer"];
   const lake = scene.shore != null && scene.shore <= 55;
   if (scene.rain > 0) return ["goutte", "water"];
   if (scene.sun < -6) {

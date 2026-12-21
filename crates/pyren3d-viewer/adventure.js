@@ -346,7 +346,7 @@ export function adventureDesk() {
       strip.dataset.av = "back-trip";
       strip.textContent = "Retour à l’expédition";
       try {
-        const { name, supplies: plan } = command("preview", { id: expedition.target });
+        const { name, supplies: plan } = command("preview", { id: expedition.target, outing: true });
         const water = expedition.need === "water";
         const missing = water ? plan.needMl - plan.waterMl : plan.needG - plan.carbsG;
         strip.textContent = "‹ " + name + " · " + (missing > 0 ? "Manque " + num(missing) + (water ? " ml" : " g") : water ? "Eau suffisante" : "Glucides suffisants");
@@ -588,6 +588,17 @@ export function adventureDesk() {
       }
       if (av === "back") return goBack();
       if (av === "quest") return selectQuest(id);
+      if (av === "equip-plan") {
+        const plan = gear.trips.find(t => t.site.id === id)?.route?.forecast?.plan;
+        if (!plan) return;
+        gear.quest = id;
+        return change("equip-plan", { layout: plan.layout }, "Équipement ajusté. Estimation mise à jour.");
+      }
+      if (av === "ambition") {
+        const target = id === "clear" ? "" : at("[data-summit]").value;
+        if (!target && id !== "clear") return notice("Choisis un sommet.");
+        return change("ambition", { id: target }, target ? "Sommet enregistré." : "Sommet retiré.");
+      }
       if (av === "stage-add") {
         if (stageIds.length < state.stages.limit) stageIds.push("");
         return editStages(stageIds.length - 1);
@@ -946,7 +957,7 @@ export function adventureDesk() {
     const field = e.target.dataset.field;
     if (field && e.target.closest(".av-filters")) {
       gear.kit = null;
-      gear[field] = field === "budget" ? e.target.checked : e.target.value;
+      gear[field] = e.target.type === "checkbox" ? e.target.checked : e.target.value;
       gear.selected = "";
       paint(true, null, "filter");
       at(".av-list").scrollTop = 0;
