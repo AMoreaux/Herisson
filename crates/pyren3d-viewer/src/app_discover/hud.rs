@@ -362,6 +362,9 @@ impl App {
                 add_readings(&mut state, &adventure.physio);
                 state["journal"] = adventure.status([self.trail.free.x, self.trail.free.y]);
                 state["journal"]["heading"] = json!(self.camera.heading_deg);
+                if self.nav.overview() {
+                    state["journal"]["mapScale"] = json!(self.map_metres_per_pixel());
+                }
                 let mut quick = quick_supplies(run, true);
                 quick["shelter"] = json!(adventure.pack.can_survey_camp());
                 quick["portions"] = Value::Array(

@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { relativePoint } from "./adventure-navigation.js";
+import { mapScale, relativePoint } from "./adventure-navigation.js";
 import { serviceReadings } from "./adventure-services.js";
 import { avatarForm, previewMesh } from "./adventure-avatar.js";
-import { adventureCommand, campPreviewPanel, lampStatus, nextStep, packStatus } from "./adventure.js";
+import { mapPlace, adventureCommand, campPreviewPanel, lampStatus, nextStep, packStatus } from "./adventure.js";
 import { drawHistory, comparison, renderBook, routePreview, searchPlaces, territory } from "./adventure-carnet.js";
 
 function storeRows(state, category) {
@@ -960,4 +960,29 @@ test("l’itinéraire ouvre la première pénurie et compte un repas par nuit in
   const one = renderBook("autonomy", s);
   assert.match(one, /Provisions suffisantes/);
   assert.doesNotMatch(one, /Repas chauds entre les étapes|Couchage incomplet/);
+});
+
+test("Échelle de la carte au centre de la vue", () => {
+  assert.equal(mapScale(null), null);
+  assert.equal(mapScale(0), null);
+  assert.deepEqual(mapScale(0.6), { width: 83, text: "50 m" });
+  assert.deepEqual(mapScale(12), { width: 83, text: "1 km" });
+});
+
+test("Fiche de lieu sans GPS puis avec un trajet calculé", () => {
+  const place = { kind: "refuge", name: "Aran <test>", guarded: true, distance: 45, alt: 1450 };
+  const direct = mapPlace(place);
+  assert.match(direct, /Aran &lt;test&gt;/);
+  assert.match(direct, /45 m à vol d’oiseau/);
+  assert.doesNotMatch(direct, /D\+|Repas/);
+  const route = mapPlace({ ...place, meal: true }, { metres: 90, seconds: 40, up: 14 });
+  assert.match(route, /90 m · D\+ 14 m/);
+  assert.match(route, /Repas/);
+  assert.doesNotMatch(route, /vol d’oiseau/);
+});
+
+test("La fiche à la porte du refuge propose d’entrer sans lancer de trajet", () => {
+  const html = mapPlace({ kind: "refuge", guarded: true, name: "Hospice" }, null, true);
+  assert.match(html, /Entrer au refuge/);
+  assert.doesNotMatch(html, /Rejoindre|vol d’oiseau/);
 });

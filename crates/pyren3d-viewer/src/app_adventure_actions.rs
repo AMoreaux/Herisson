@@ -381,6 +381,10 @@ impl App {
             self.release_trail_input();
             return Ok(json!({"ok":true}));
         }
+        if matches!(op, "map-in" | "map-out" | "map-north") && self.nav.overview() {
+            self.adventure_map_control(op);
+            return Ok(json!({"ok":true}));
+        }
         if op == "explore-view" {
             if a.book.indoors || a.preview.is_some() || a.atlas.cells_wide == 0 {
                 return Err(BUSY);
