@@ -69,11 +69,14 @@ impl Player {
         assert_eq!(physics, self.pack.mass_g(), "{:?}", self.pack);
     }
     fn resume(&mut self) {
+        self.resume_at(1_798_680_000.);
+    }
+    fn resume_at(&mut self, unix_s: f64) {
         let state = save(&self.run, &Accumulator::default());
         let serialized = serde_json::to_string(&(state, &self.pack)).unwrap();
         let (checkpoint, pack) = serde_json::from_str(&serialized).unwrap();
         self.pack = pack;
-        self.run = restore(checkpoint, 1_798_680_000., SimWeather::None).unwrap();
+        self.run = restore(checkpoint, unix_s, SimWeather::None).unwrap();
         self.pack.attach(&mut self.run).unwrap();
         self.mass();
     }
