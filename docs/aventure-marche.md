@@ -32,6 +32,12 @@ Quelques pas après le départ, ton personnage tire sur une bretelle du sac, pui
 
 Dans une montée soutenue, observe ses épaules se soulever et écoute les deux respirations qui accompagnent l’effort. Le volume **Ambiance de la vallée** règle aussi ce souffle. Ces gestes laissent la foulée, la direction et l’effort inchangés. Ils restent locaux et ne sont pas sauvegardés.
 
+### Voir son souffle dans le froid
+
+Par une matinée froide, rapproche la caméra de profil en vue **Poursuite**. À chaque expiration, un peu de buée se détache des lèvres. Plus l’air est froid, plus le nuage est visible. Par temps calme il monte doucement, sous une rafale il file de côté et se dissipe plus vite.
+
+Dans la montée, le souffle s’accélère et prend du volume. Arrête-toi quelques secondes pour le voir ralentir. À un col ou au sommet, la buée accompagne le mouvement des épaules. L’effet disparaît quand les animations sont réduites et dans les vues où ton personnage est masqué.
+
 ### Retrouver ses pas dans la neige
 
 Après quelques mètres sur une pente enneigée, arrête-toi et tourne la caméra vers le chemin parcouru. Les empreintes alternent à chaque appui. Par temps calme, tu peux encore distinguer les crampons. Le vent adoucit les bords, les flocons comblent le creux et le dégel efface la trace avec la neige.

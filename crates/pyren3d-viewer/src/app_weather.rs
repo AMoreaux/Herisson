@@ -123,6 +123,7 @@ pub(super) struct WeatherState {
     lightning: Lightning,
     pub strike: Option<crate::storm::Strike>,
     pub flash: f32,
+    pub(super) reduced: bool,
     forced_reduced: Option<bool>,
     /// The run's weather drives the scene this frame.
     pub from_run: bool,
@@ -164,6 +165,7 @@ impl WeatherState {
             lightning: Lightning::default(),
             strike: None,
             flash: 0.0,
+            reduced: false,
             forced_reduced: None,
             from_run: false,
             trend: Trend::default(),
@@ -340,6 +342,7 @@ impl App {
         let reduced = w
             .forced_reduced
             .unwrap_or_else(super::app_map::reduced_motion);
+        w.reduced = reduced;
         let shower = walking_3d
             && self.trail.adventure.is_none()
             && w.conditions.is_some_and(|c| {

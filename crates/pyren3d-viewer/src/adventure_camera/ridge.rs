@@ -117,6 +117,23 @@ impl Ridge {
         (lean + inhale) * self.fade()
     }
 
+    /// Follow the two forward bends of the arrival posture. Let the
+    /// ordinary breathing cycle resume once the shoulders settle.
+    pub fn airflow(&self) -> Option<f32> {
+        let t = self.time;
+        if t <= 0. || t >= 6.5 || self.release > 0. {
+            return None;
+        }
+        let pulse = |phase: f32| (phase * std::f32::consts::PI).sin();
+        Some(if t < 1.2 {
+            -pulse(t / 1.2)
+        } else if t < 4.1 {
+            pulse((t - 1.2) / 2.9)
+        } else {
+            -pulse((t - 4.1) / 2.4)
+        })
+    }
+
     pub fn shot(&self) -> Option<Shot> {
         let t = self.time;
         if t == 0. {
@@ -155,9 +172,14 @@ mod tests {
             assert!(r.advance(1. / hz as f32, [0.; 2], 5., true));
             if i == hz {
                 assert!(r.breath() < 0.);
+                assert!(r.airflow().unwrap() < 0.);
             }
             if i == 4 * hz {
                 assert!(r.breath() > 0.);
+                assert!(r.airflow().unwrap() > 0.);
+            }
+            if i == 5 * hz {
+                assert!(r.airflow().unwrap() < 0.);
             }
         }
         let end = r.shot().unwrap();
