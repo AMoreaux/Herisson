@@ -1052,3 +1052,27 @@ test("the inner fly catches the rising sun and rain from camp", () => {
   assert.equal(tentLight({ ...camp, rain: 1.5 }, 1).wet, .5);
   assert.equal(tentLight({ ...camp, rain: 22 }, 1).wet, 1);
 });
+
+test("le bilan distingue l’arrivée du réveil et signale une étape trop courte pour dormir", () => {
+  const s = itineraryFixture();
+  const arrival = { glycogenG: 250, balanceMl: -330, legsPct: 36 };
+  const morning = { glycogenG: 285, balanceMl: -270, legsPct: 14 };
+  const readings = [
+    { arrival, morning, startMassG: 9100, meal: "Repas <chaud>", shelter: "Tente", recoveryPct: 64 },
+    { arrival, startMassG: 8200, sleepWalkS: 481 },
+    { arrival, startMassG: 7800 },
+  ];
+  s.stages.result = readings.map((r, i) => ({
+    name: "Étape " + i, metres: 300, up: 22, seconds: 200, access: {},
+    supplies: { ...r, fills: [], skipped: [], leftG: 10, leftMl: 400 },
+  }));
+  const html = renderBook("autonomy", s);
+  assert.match(html, /9,1 kg/);
+  assert.match(html, /À l’arrivée · Glycogène 250 g · Bilan hydrique -330 ml/);
+  assert.match(html, /Au réveil · Glycogène 285 g/);
+  assert.match(html, /Repas &lt;chaud&gt;/);
+  assert.match(html, /Récupération 64 %/);
+  assert.equal(html.match(/Au réveil/g).length, 1);
+  assert.match(html, /Nuit impossible · Il manque 9 min/);
+  assert.doesNotMatch(html, /undefined|NaN/);
+});

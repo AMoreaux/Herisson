@@ -226,13 +226,15 @@ impl Journey {
         self.rest.is_some()
     }
 
+    pub(in crate::sortie::sim::aventure) const CAMP_WALK_S: u64 = 30 * 60;
+
     // Count only movement recorded by the simulation. The civil clock is
     // shared, and advancing it (or rebuilding the camp) cannot earn a night.
-    fn walk_before_camp_sleep(&self) -> u64 {
+    pub(in crate::sortie::sim::aventure) fn walk_before_camp_sleep(&self) -> u64 {
         if self.completed == 0 {
             return 0;
         }
-        (30_u64 * 60).saturating_sub(self.outing.active_s)
+        Self::CAMP_WALK_S.saturating_sub(self.outing.active_s)
     }
 
     fn walk_before_camp_nap(&self) -> Option<u64> {
@@ -541,14 +543,68 @@ impl Journey {
         self.backtrack.clear();
     }
 
+    // A forecast has no world clock, journal, progress awards or race events.
+    // Use the ordinary rest metabolism and departure rules on its private runner.
+    pub(in crate::sortie::sim::aventure) fn project_sleep(
+        run: &mut Sortie,
+        pos: [f64; 3],
+        quality: u32,
+        cold: f64,
+        weather: Option<crate::physio::thermique::ThermalWeather>,
+    ) {
+        use crate::physio::{
+            model::{Conditions, DriftRest},
+            session::StepInput,
+        };
+        let at = Conditions {
+            altitude_m: pos[2],
+            slope: 0.,
+            moving: false,
+            m_tech: 1.,
+        };
+        let rt = &mut run.rt;
+        rt.drift_rest = DriftRest::Sleep;
+        rt.thermal_loads.sheltered = true;
+        rt.thermal_loads.shelter_cold = cold;
+        rt.thermal_loads.shelter_weather = weather;
+        for _ in 0..(Kind::Sleep.duration() * SPEED) as u32 {
+            run.rt.step(StepInput {
+                at,
+                boost: false,
+                pos,
+                moved_m: 0.,
+                dt: 1.,
+            });
+            Self::digest_sleep_tick(run, true);
+            Self::replenish(run, 1.);
+        }
+        run.rt.thermal_loads.shelter_cold = 0.;
+        run.rt.thermal_loads.shelter_weather = None;
+        let profile = run.rt.profile.clone().expect("Aventure profile");
+        let (unlit, cap) = (run.unlit, run.light_cap_mps);
+        Self::depart(run, pos, Departure::Camp(quality), &profile);
+        run.unlit = unlit;
+        run.light_cap_mps = cap;
+    }
+
     fn new_outing(&mut self, run: &mut Sortie, pos: [f64; 3], kind: Departure) {
         let mut profile = run.rt.profile.clone().expect("Aventure profile");
         if matches!(kind, Departure::Sleep | Departure::Camp(_)) {
             profile.aptitudes = self.experience.applied();
             profile.vo2max = f64::from(self.vo2max());
         }
+        Self::depart(run, pos, kind, &profile);
+        self.rest_fraction = 0.;
+    }
+
+    fn depart(
+        run: &mut Sortie,
+        pos: [f64; 3],
+        kind: Departure,
+        profile: &crate::physio::profile::Profile,
+    ) {
         let mut next =
-            start_with_profile(pos, run.scene_unix_s(), run.setup.weather.clone(), &profile);
+            start_with_profile(pos, run.scene_unix_s(), run.setup.weather.clone(), profile);
         let rt = &mut next.rt;
         rt.control = run.rt.control;
         rt.state.glycogen_g = run.rt.state.glycogen_g;
@@ -621,7 +677,6 @@ impl Journey {
             origin.glycogen_frac = rt.state.glycogen_g / rt.engine.athlete.glycogen0_g;
         }
         next.watch.drink_mark_l = rt.hydration.as_ref().map_or(0., |h| h.lost_l);
-        self.rest_fraction = 0.;
         *run = next;
     }
 }

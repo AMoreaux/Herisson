@@ -1,0 +1,191 @@
+//! Same three-metre samples as the viewer on a deterministic climb.
+use super::*;
+use crate::{
+    aventure::{refresh, Itinerary, Journey, Supplies},
+    physio::model::Conditions,
+};
+
+fn loaded(meals: usize) -> Player {
+    let mut p = Player::new();
+    for id in [
+        "sac-alpinisme-35",
+        FLASK,
+        "tente-altitude",
+        "duvet-montagne",
+        "matelas-isolant",
+        "rechaud-compact",
+        "gaz-100",
+        "briquet",
+    ] {
+        p.buy(id);
+    }
+    for _ in 0..meals {
+        p.buy("ration-risotto");
+    }
+    p.ok(json!({"op":"fill"}));
+    p.wait();
+    p.run.rt.control.set_intensity(65);
+    p
+}
+
+fn walk(plan: &mut Itinerary, trial: &mut Sortie, steps: usize, sleep: bool) -> (f64, Value) {
+    let mut route = Supplies::new(trial);
+    let at = Conditions {
+        slope: 0.1,
+        altitude_m: 1800.,
+        moving: true,
+        m_tech: 1.,
+    };
+    let mut seconds = 0.;
+    let mut end = [0., 0., 1800.];
+    for k in 1..=steps {
+        end[0] = 3. * k as f64;
+        seconds += route.project_leg(trial, at, end, 3.);
+        plan.sample(trial, &route, None);
+    }
+    let weather = night::camp_weather(trial);
+    let report = plan.finish_stage(
+        trial,
+        &route,
+        seconds,
+        None,
+        sleep.then_some((end, weather)),
+    );
+    (seconds, report)
+}
+
+#[test]
+fn itinerary_spends_only_the_carried_stock_on_paper() {
+    let mut p = loaded(1);
+    p.buy(BAR);
+    p.wait();
+    let before = json!(p.pack);
+    let mut trial = p.run.clone();
+    let j = Journey::default();
+    let mut plan = Itinerary::new(&trial, &p.pack, &j);
+    let (_, first) = walk(&mut plan, &mut trial, 1400, true);
+    eprintln!("first {first}");
+    assert_eq!(first["startMassG"], p.pack.mass_g());
+    assert_eq!(first["leftG"], 0.);
+    assert_eq!(first["leftMl"], 0);
+    assert!(first["missingMl"].as_u64().unwrap() > 0);
+    assert!(first["meal"].is_string());
+    assert_eq!(
+        first["arrival"]["massG"],
+        p.pack.mass_g() - 500 - product(BAR).unwrap().g
+    );
+    let morning = &first["morning"];
+    assert_eq!(
+        morning["massG"],
+        first["arrival"]["massG"].as_u64().unwrap()
+            - 8
+            - u64::from(product("ration-risotto").unwrap().g)
+    );
+    assert!(morning["glycogenG"].as_f64() > first["arrival"]["glycogenG"].as_f64());
+    assert!(morning["legsPct"].as_f64() < first["arrival"]["legsPct"].as_f64());
+    assert!(trial.rt.visible_fatigue().legs > 0.);
+    assert!(trial.rt.hydration.as_ref().unwrap().balance_l() < 0.);
+    let (_, next) = walk(&mut plan, &mut trial, 1400, true);
+    assert_eq!(next["startMassG"], morning["massG"]);
+    assert!(next["meal"].is_null());
+    assert!(next["missingG"].as_f64().unwrap() > 0.);
+    assert!(next["arrival"]["balanceMl"].as_f64() < morning["balanceMl"].as_f64());
+    assert_eq!(json!(p.pack), before);
+    assert_eq!(p.run.rt.session.distance_m, 0.);
+    assert_eq!(p.run.rt.hydration.as_ref().unwrap().water_left_l(), 0.5);
+    assert_eq!(p.run.rt.fuel.eaten_g, 0.);
+    assert_eq!(j.history(), json!([]));
+}
+
+#[test]
+fn stage_two_depends_on_dinner_and_weather_without_replaying_events() {
+    let simulate = |meals, cold| {
+        let mut p = loaded(meals);
+        let mut plan = Itinerary::new(&p.run, &p.pack, &Journey::default());
+        let weather = if cold {
+            night_weather(-5., 52., 7.)
+        } else {
+            night_weather(16., 3., 0.)
+        };
+        refresh(&mut p.run, 1_798_675_200., weather);
+        let (_, first) = walk(&mut plan, &mut p.run, 1600, true);
+        let second = walk(&mut plan, &mut p.run, 1600, false);
+        assert!(second.1.get("morning").is_none());
+        (first, second)
+    };
+    let (warm, next) = simulate(1, false);
+    let (wet, later) = simulate(1, true);
+    let (empty, _) = simulate(0, false);
+    eprintln!(
+        "warm {warm}, wet {wet}, second {:?} vs {:?}",
+        next.0, later.0
+    );
+    assert!(warm["recoveryPct"].as_u64() > wet["recoveryPct"].as_u64());
+    assert!(warm["morning"]["glycogenG"].as_f64() > empty["morning"]["glycogenG"].as_f64());
+    assert!(next.0 < later.0);
+    assert_eq!((warm, next), simulate(1, false));
+}
+
+#[test]
+fn short_stops_and_missing_shelters_never_grant_free_recovery() {
+    let mut p = loaded(0);
+    let mut plan = Itinerary::new(&p.run, &p.pack, &Journey::default());
+    let (_, first) = walk(&mut plan, &mut p.run, 10, true);
+    assert!(first["morning"].is_object());
+    let (_, short) = walk(&mut plan, &mut p.run, 10, true);
+    assert!(short["sleepWalkS"].as_f64().unwrap() > 0.);
+    assert!(short.get("morning").is_none());
+    let (_, long) = walk(&mut plan, &mut p.run, 1300, true);
+    assert!(long["morning"].is_object());
+    let mut bare = Player::new();
+    let mut plan = Itinerary::new(&bare.run, &bare.pack, &Journey::default());
+    let (_, stage) = walk(&mut plan, &mut bare.run, 500, true);
+    assert!(stage.get("morning").is_none());
+    assert!(bare.run.rt.session.distance_m > 1499.);
+}
+
+#[test]
+fn itinerary_only_credits_powder_as_it_is_drunk_and_carries_pending_carbs() {
+    let mut p = loaded(0);
+    p.buy("maurten-drink-mix-160");
+    p.wait();
+    let mut trial = p.run.clone();
+    let mut plan = Itinerary::new(&trial, &p.pack, &Journey::default());
+    let (_, first) = walk(&mut plan, &mut trial, 400, false);
+    let remaining = trial.rt.fuel.mixed_carbs_g();
+    assert!(remaining > 0. && trial.rt.fuel.eaten_g > 0.);
+    assert_eq!(first["leftG"], remaining.floor());
+    assert!((remaining + trial.rt.fuel.eaten_g - 40.).abs() < 0.01);
+    let (_, second) = walk(&mut plan, &mut trial, 1400, false);
+    assert_eq!(second["leftG"], 0.);
+    assert!(second["missingG"].as_f64().unwrap() > 0.);
+    assert!((trial.rt.fuel.eaten_g - 40.).abs() < 0.01);
+    assert_eq!(p.pack.count("maurten-drink-mix-160"), 1);
+}
+
+#[test]
+fn first_leg_matches_gps_and_refill_does_not_cancel_earlier_shortage() {
+    let p = loaded(0);
+    let mut trial = p.run.clone();
+    let mut plan = Itinerary::new(&trial, &p.pack, &Journey::default());
+    let mut route = Supplies::new(&trial);
+    let at = Conditions {
+        slope: 0.1,
+        altitude_m: 1800.,
+        moving: true,
+        m_tech: 1.,
+    };
+    let mut seconds = 0.;
+    for k in 1..=1400 {
+        seconds += route.project_leg(&mut trial, at, [3. * k as f64, 0., 1800.], 3.);
+        plan.sample(&mut trial, &route, None);
+    }
+    let one_way = route.view(&p.run);
+    let report = plan.finish_stage(&mut trial, &route, seconds, Some("Refuge"), None);
+    assert_eq!(report["needG"], one_way["needG"]);
+    assert_eq!(report["needMl"], one_way["needMl"]);
+    assert!(report["missingMl"].as_u64().unwrap() > 0);
+    assert_eq!(report["leftMl"], 500);
+    assert_eq!(trial.rt.hydration.as_ref().unwrap().water_left_l(), 0.5);
+    assert_eq!(report["arrival"]["massG"], p.pack.mass_g());
+}

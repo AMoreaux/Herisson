@@ -260,6 +260,25 @@ impl Pack {
         let Ok(meal) = kitchen.meal(&c.meal) else {
             return;
         };
+        self.serve(run, kitchen, meal);
+    }
+
+    // Only the private itinerary pack may anticipate a meal without pitching.
+    pub(in crate::sortie::sim::aventure) fn projected_meal(
+        &mut self,
+        run: &mut Sortie,
+    ) -> Option<String> {
+        let kitchen = self.kitchen();
+        kitchen.ready().ok()?;
+        let meal = *kitchen
+            .meals
+            .iter()
+            .max_by_key(|p| p.recipe().expect("ration").1)?;
+        self.serve(run, kitchen, meal);
+        Some(meal.name.clone())
+    }
+
+    fn serve(&mut self, run: &mut Sortie, kitchen: Kitchen, meal: &'static Product) {
         let (_, carbs) = meal.recipe().expect("ration");
         let (_, mut needed) = kitchen.stove.expect("ready stove");
         for (id, available) in kitchen.gas {

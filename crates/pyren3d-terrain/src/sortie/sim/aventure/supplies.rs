@@ -6,7 +6,8 @@ use crate::physio::{model::Conditions, session::StepInput};
 use serde_json::{json, Value};
 
 mod itinerary;
-pub use itinerary::Itinerary;
+mod projection;
+pub use projection::Itinerary;
 
 pub struct Supplies {
     pub gear: super::pack::RouteGear,

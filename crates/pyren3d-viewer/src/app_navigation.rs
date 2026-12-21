@@ -98,18 +98,21 @@ impl App {
         line: &[[f64; 2]],
         run: &pyren3d_terrain::sortie::sim::Sortie,
     ) -> (Vec<[f64; 3]>, pyren3d_terrain::aventure::Supplies) {
-        self.nav_profile_along(line, run, |_, _, _| {})
+        self.nav_profile_along(line, &mut run.clone(), |_, _, _, _| {})
     }
 
     pub(super) fn nav_profile_along(
         &self,
         line: &[[f64; 2]],
-        run: &pyren3d_terrain::sortie::sim::Sortie,
-        mut sample: impl FnMut([f64; 2], bool, &pyren3d_terrain::aventure::Supplies),
+        run: &mut pyren3d_terrain::sortie::sim::Sortie,
+        mut sample: impl FnMut(
+            [f64; 2],
+            bool,
+            &mut pyren3d_terrain::sortie::sim::Sortie,
+            &pyren3d_terrain::aventure::Supplies,
+        ),
     ) -> (Vec<[f64; 3]>, pyren3d_terrain::aventure::Supplies) {
         let mut supplies = pyren3d_terrain::aventure::Supplies::new(run);
-        // Project cumulative fatigue on a copy, never on the live character.
-        let mut run = run.clone();
         // A known spring can already be within reach before the first step.
         if let Some(&[x, y]) = line.first() {
             let swimming = self
@@ -117,7 +120,7 @@ impl App {
                 .areas
                 .as_ref()
                 .is_some_and(|areas| areas.flags_at(x, y).water);
-            sample([x, y], swimming, &supplies);
+            sample([x, y], swimming, run, &supplies);
         }
         let mut profile = vec![[0.; 3]];
         let (mut length, mut climb, mut seconds) = (0., 0., 0.);
@@ -214,8 +217,8 @@ impl App {
                         m_tech: run.gear_tech(base, impact, surface, wx.is_some_and(|w| w.wet)),
                     }
                 };
-                seconds += supplies.project_leg(&mut run, at, [a, b, height], ds);
-                sample([a, b], flags.water, &supplies);
+                seconds += supplies.project_leg(run, at, [a, b, height], ds);
+                sample([a, b], flags.water, run, &supplies);
                 climb += delta.max(0.);
                 last = height;
             }
