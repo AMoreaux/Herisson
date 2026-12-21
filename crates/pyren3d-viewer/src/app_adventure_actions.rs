@@ -339,6 +339,42 @@ impl Adventure {
 }
 
 impl App {
+    fn expedition_sketch(
+        &self,
+        line: &[[f64; 2]],
+        profile: &[[f64; 3]],
+        length: f64,
+    ) -> Vec<[i32; 3]> {
+        // Sample the same path as the forecast, before the GPS consumes it.
+        // The profile stores remaining distance, in reverse vertex order.
+        let mut sketch = Vec::with_capacity(129);
+        if length > 0. {
+            let mut segment = 0;
+            let along = |i: usize| length - profile[line.len() - 1 - i][0];
+            for step in 0..=128 {
+                let d = length * f64::from(step) / 128.;
+                while segment + 2 < line.len() && along(segment + 1) < d {
+                    segment += 1;
+                }
+                let start = along(segment);
+                let t =
+                    ((d - start) / (along(segment + 1) - start).max(f64::EPSILON)).clamp(0., 1.);
+                let [x, y] = line[segment];
+                let [u, v] = line[segment + 1];
+                let (x, y) = (x + (u - x) * t, y + (v - y) * t);
+                let Some(height) = self.trail_surface(x, y) else {
+                    return Vec::new();
+                };
+                sketch.push([
+                    (x - line[0][0]).round() as i32,
+                    (y - line[0][1]).round() as i32,
+                    height.round() as i32,
+                ]);
+            }
+        }
+        sketch
+    }
+
     fn adventure_new_save(&self, avatar: &Value) -> Reply {
         let now = js_sys::Date::now() / 1000.;
         let mut avatar = Avatar::parse(avatar)?;
@@ -999,7 +1035,8 @@ impl App {
                                 .cloned(),
                         );
                     }
-                    json!({"round":round,"arrivalMs":self.scene_unix_ms()+secs*climate::RATE*1000.,
+                    let sketch = self.expedition_sketch(&line, &profile, length);
+                    json!({"sketch":sketch,"round":round,"arrivalMs":self.scene_unix_ms()+secs*climate::RATE*1000.,
                         "fatigue":runner.rt.visible_fatigue(),"hot":supplies.hot,"cold":supplies.cold,"badges":badges,"plan":plan})
                 } else {
                     Value::Null
