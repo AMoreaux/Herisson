@@ -150,6 +150,20 @@ impl Journey {
     }
 
     /// The viewer snapshots these when joining, so a save never replays old badges.
+    pub const GUIDE_TARGET: usize = 30;
+
+    pub fn guide_progress(&self) -> usize {
+        BADGES
+            .iter()
+            .flat_map(|(_, titles)| titles.iter())
+            .filter(|title| self.achievements.contains(**title))
+            .count()
+    }
+
+    pub fn sponsored(&self) -> bool {
+        self.achievements.len() >= Self::GUIDE_TARGET && self.guide_progress() >= Self::GUIDE_TARGET
+    }
+
     pub fn achievements(&self) -> &BTreeSet<String> {
         &self.achievements
     }

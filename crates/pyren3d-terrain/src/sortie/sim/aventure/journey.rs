@@ -136,6 +136,11 @@ impl Journey {
             .is_some_and(|old| old.contains(goal))
     }
 
+    pub fn earned_ranks(&self) -> [(&'static str, u8); 9] {
+        let rows = Aptitudes::default().rows();
+        std::array::from_fn(|i| (rows[i].1, self.experience.rank(i)))
+    }
+
     /// The starting allowance is neither an outing reward nor a refill.
     pub fn new_adventure() -> Self {
         Self {
@@ -353,6 +358,7 @@ impl Journey {
             |stamp| json!(stamp),
         );
         json!({
+            "guide":self.sponsored(),"guideCount":self.guide_progress(),"guideTarget":Self::GUIDE_TARGET,
             "drops":self.drops, "earned":self.outing.earned_units/DROP, "rewards":rewards::ui(),
             "activeS":self.active_s, "distanceM":self.distance_m, "ascentM":self.ascent_m, "descentM":self.descent_m,
             "vo2max":active.vo2max, "nextVo2max":self.vo2max(),

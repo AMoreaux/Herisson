@@ -151,7 +151,7 @@ impl Adventure {
             "wake":self.wake.map(|w|json!({"progress":w.progress(),"outside":w.elapsed-crate::adventure_clock::CampWake::INSIDE,"paused":self.playback.paused(),
                 "breakfastG":self.pack.breakfast_cost_g(),"coffee":self.pack.coffee_progress().is_some()})),
             "objective":objective.map(|s|self.site_view(s,p)),
-            "cold":self.journey.cold_status(&self.physio.run, here.is_some()),"drops":self.journey.drops,"rest":self.journey.rest_info(),"restDuration":self.journey.rest_duration(),
+            "cold":self.journey.cold_status(&self.physio.run, here.is_some()),"guide":self.journey.sponsored(),"drops":self.journey.drops,"rest":self.journey.rest_info(),"restDuration":self.journey.rest_duration(),
             "rescueCause":self.journey.recovery_cause(),"distress":self.journey.distress(&self.physio.run),
             "door":door,"room":here.filter(|s|s.guarded()).map(|s|s.id.as_str()),"light":self.journey.ambient(),
             "at":here.map(|s|s.name.as_str()),"guarded":here.is_some_and(Site::guarded),

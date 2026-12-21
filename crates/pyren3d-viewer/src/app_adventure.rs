@@ -74,11 +74,14 @@ impl Avatar {
 // Publish confirmed actions only. Shop previews, restores and spending never
 // pass through this channel, even if they change the displayed balance.
 fn feed(kind: &str, name: &str, amount: u64) {
+    publish_feed(json!({"kind":kind,"name":name,"amount":amount}));
+}
+
+fn publish_feed(data: serde_json::Value) {
     let Some(window) = web_sys::window() else {
         return;
     };
     let init = web_sys::CustomEventInit::new();
-    let data = json!({"kind":kind,"name":name,"amount":amount});
     init.set_detail(&wasm_bindgen::JsValue::from_str(&data.to_string()));
     if let Ok(event) = web_sys::CustomEvent::new_with_event_init_dict("adventure-feed", &init) {
         let _ = window.dispatch_event(&event);
@@ -142,6 +145,7 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) book: Book,
     pub(in crate::app) avatar: Avatar,
     pub(in crate::app) atlas: Atlas,
+    earned_ranks: [u8; 9],
     announced: std::collections::BTreeSet<String>,
     unlocked: std::collections::BTreeSet<String>,
     last_survey: Option<[f64; 2]>,
@@ -359,6 +363,7 @@ impl App {
             breath: Default::default(),
             gestures: Default::default(),
             encounter: Default::default(),
+            earned_ranks: journey.earned_ranks().map(|(_, rank)| rank),
             announced: journey.achievements().clone(),
             unlocked: journey.achievements().clone(),
             journey,
@@ -550,10 +555,23 @@ impl App {
         if let Some(a) = self.trail.adventure.as_mut() {
             a.revision = a.revision.wrapping_add(1);
             a.announce_unlocks();
+            for (previous, (name, rank)) in a.earned_ranks.iter_mut().zip(a.journey.earned_ranks())
+            {
+                if rank > *previous {
+                    feed("rank", &format!("{name} · {rank}"), 0);
+                }
+                *previous = rank;
+            }
             let badges = a.journey.achievements();
             if badges.len() != a.announced.len() {
+                let mut count = a
+                    .journey
+                    .guide_progress()
+                    .saturating_sub(badges.difference(&a.announced).count());
                 for title in badges.difference(&a.announced) {
-                    feed("badge", title, 0);
+                    count += 1;
+                    publish_feed(json!({"kind":"badge","name":title,"amount":0,
+                        "count":count,"target":Journey::GUIDE_TARGET}));
                 }
                 a.announced.clone_from(badges);
             }

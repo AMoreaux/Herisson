@@ -23,6 +23,14 @@ import {
 const command = (op, extra = {}) => {
   const response = JSON.parse(window.pyren3dCourse(JSON.stringify({ action: "adventure", op, ...extra })));
   if (response.error) throw new Error(response.error);
+  if (response.journey?.guide) {
+    for (const item of response.pack?.shop ?? []) {
+      if (item.price > 0) {
+        item.sponsored = true;
+        item.price = 0;
+      }
+    }
+  }
   return response;
 };
 export { command as adventureCommand };
@@ -335,7 +343,7 @@ export function adventureDesk() {
     at("[data-av=back]").hidden = emergency || page === "book" || page === "incident";
     at("[data-av=close]").hidden = emergency;
     dialog.toggleAttribute("data-emergency", emergency);
-    at("#av-balance").textContent = state.journey.drops;
+    at("#av-balance").textContent = state.journey.guide ? "∞" : state.journey.drops;
     if (fieldPack) {
       gear.kit = null;
       gear.section = "pack";
@@ -511,7 +519,7 @@ export function adventureDesk() {
           : command("compare", { id: item.id, replace, hut: remote });
         const reserve = !replace && item.defaultSlot === "reserve" && item.kind !== "meal";
         result.innerHTML = (reserve && !pay ? "<p>Cet objet restera dans le coffre.</p>" : "") +
-          comparison(trial, item.requirement || (pay && balance < 0) ? null : balance) +
+          comparison(trial, state.journey.guide || item.requirement || (pay && balance < 0) ? null : balance) +
           (!item.available && !item.requirement ? "<p>Indisponible pour le moment.</p>" : "");
         if (pay) {
           card.replaceId = replace;
@@ -754,7 +762,7 @@ export function adventureDesk() {
         const item = state.pack.shop.find(row => row.id === id);
         const replace = el.closest(".av-detail").replaceId;
         const place = item.kind === "meal" ? "Consommé sur place" : slotNames[replace ? "worn" : item.defaultSlot];
-        return change("buy", { id, replace }, item.name + " · " + place + (item.requirement ? " · Retrait gratuit" : " · −" + drops(item.price)));
+        return change("buy", { id, replace }, item.name + " · " + place + (item.sponsored ? " · Offert par le Hérisson" : item.requirement ? " · Retrait gratuit" : " · −" + drops(item.price)));
       }
       if (av === "bearing") {
         compass.aim(state.places.find(x => x.id === id));
@@ -848,7 +856,7 @@ export function adventureDesk() {
         // A second serving always requires a new selection.
         gear.meal = "";
         load(page, remote, true);
-        return notice(meal.name + " · −" + drops(meal.price));
+        return notice(meal.name + (meal.sponsored ? " · Offert par le Hérisson" : " · −" + drops(meal.price)));
       }
       if (av === "solidarity") return change(av, {}, "Repas solidaire servi");
       if (av === "cup") return change("cup", {}, "Eau du refuge · " + num(state.pack.sipMl) + " ml");
@@ -1094,7 +1102,7 @@ export function adventureDesk() {
     if (candidate && (!s?.adventure || !s.journal?.campPreview)) hidePlacement();
     room(s, starter);
     feed.move(dialog.open && page === "report" ? dialog :
-      s?.journal?.room ? document.getElementById("av-room") : null);
+      s?.journal?.room ? document.getElementById("av-room") : null, dialog.open ? dialog : null);
     if (changeSession) sleepingSkills = null;
     if (!s?.adventure || s.journal?.room) starter = false;
     compass.update(s);
@@ -1146,7 +1154,7 @@ export function adventureDesk() {
     goal.classList.toggle("av-enter", !!j.door?.ready && !s.idlePaused && !j.incident && !j.camp && !j.busy && !j.rest);
     goal.toggleAttribute("hidden", !label);
     setText(goal, label);
-    setText(controls.querySelector("b"), String(j.drops));
+    setText(controls.querySelector("b"), j.guide ? "∞" : String(j.drops));
     if (j.distress) {
       if (!dialog.open || !at(".av-distress")) load("rescue", "");
       const timer = at(".av-distress");
@@ -1207,7 +1215,7 @@ export function adventureDesk() {
           mission.dataset.last = html;
         }
       }
-      at("#av-balance").textContent = j.drops;
+      at("#av-balance").textContent = j.guide ? "∞" : j.drops;
       if (serviceView(page)) refreshReadings(content, s.vitals, page);
       if (at(".av-remain")) at(".av-remain").textContent = j.rest ? clock(j.rest.remaining) : "Terminé";
       const busy = at("[data-gear-time]");
@@ -1233,7 +1241,7 @@ export function adventureDesk() {
         !!state.status.rest !== !!j.rest || state.status.guarded !== j.guarded);
       const serviceChanged = serviceView(page) && (!!state.status.rest !== !!j.rest ||
         !!state.status.busy !== !!j.busy || state.status.guarded !== j.guarded ||
-        state.journey.drops !== j.drops || page === "kitchen" && gear.minute !== Math.floor((s.scene || 0) / 60));
+        state.journey.guide !== j.guide || state.journey.drops !== j.drops || page === "kitchen" && gear.minute !== Math.floor((s.scene || 0) / 60));
       // The passport can be restored before lake and pass labels finish loading.
       const planChanged = (page === "autonomy" || page === "pack") && state.status.planStep !== j.planStep ||
         page === "autonomy" && state.status.rev !== j.rev && state.stages.saved.names.includes(null);
