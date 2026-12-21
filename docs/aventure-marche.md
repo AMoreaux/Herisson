@@ -197,6 +197,10 @@ Avant ta première visite, le retour se fait à l’Hospice de France. Le trajet
 7. Ouvrir le tableau des expéditions ou demander conseil au gardien. Le gardien tient compte du trajet calculé et de la préparation du personnage. Suivre un objectif reste facultatif. Le panneau des voies indique les conditions estimées dans le jeu.
 8. Au refuge, une sieste dure 30 secondes réelles. Un sommeil complet prend deux minutes, clôture la sortie, sèche les vêtements et applique la progression. Consulter **Carnet > Bilan** avant de repartir. L’eau et la nourriture restent à compléter.
 
+En bas du carnet, touche le statut de sauvegarde pour gérer la synchronisation. La croix en haut à droite ferme le carnet.
+
+Dans **Carnet > Collection > Exploits**, les objectifs à accomplir sont regroupés par thème. Les défis difficiles apparaissent en tête. Déplie **Accomplis** pour retrouver tes succès. Les distances et dénivelés cumulés se conservent entre les sorties. Pour le défi de 30 km et 2 000 m D+, atteins les deux seuils pendant la même sortie. Pour les 21 km sans dépasser Z2, reste en Z1 ou Z2 dès le départ. Les sommets doivent être distincts.
+
 Le fil d’événements affiche jusqu’à trois lignes pendant la marche. Tu y retrouves les gains d’effort, les lieux visités, les animaux observés, les succès et les primes de cordée. Les gains d’effort rapprochés se regroupent sur une seule ligne. Chaque ligne reste environ cinq secondes. Les anciennes découvertes ne rapportent rien lors d’une nouvelle visite. Retrouve les observations datées dans **Carnet > Faune** et les lieux découverts dans **Passeport**.
 
 ### Franchir la porte et préparer sa sortie

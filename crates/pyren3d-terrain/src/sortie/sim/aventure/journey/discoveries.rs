@@ -1,5 +1,76 @@
 use super::*;
 
+// Keep the saved titles and the carnet in sync.
+macro_rules! badges {
+    ($($group:literal => { $($id:ident: $title:literal),+ $(,)? }),+ $(,)?) => {
+        $($(const $id: &str = $title;)+)+
+        pub(super) const BADGES: &[(&str, &[&str])] = &[
+            $(($group, &[$($id),+]),)+
+        ];
+    };
+}
+
+badges! {
+    "Défis difficiles" => {
+        HALF: "21 km sans dépasser Z2",
+        VERTICAL: "2 500 m D+ en une sortie",
+        TRAVERSE: "30 km et 2 000 m D+ en une sortie",
+        PEAKS_20: "20 sommets",
+        KM_1000: "1 000 km",
+        GAIN_50000: "50 000 m D+",
+    },
+    "Distance cumulée" => {
+        KM_1: "1 km",
+        KM_3: "3 km",
+        KM_5: "5 km",
+        KM_10: "10 km",
+        KM_50: "50 km",
+        KM_100: "100 km",
+        KM_250: "250 km",
+        KM_500: "500 km",
+    },
+    "Dénivelé cumulé" => {
+        GAIN_500: "500 m D+",
+        GAIN_1000: "1 000 m D+",
+        GAIN_5000: "5 000 m D+",
+        GAIN_10000: "10 000 m D+",
+        GAIN_25000: "25 000 m D+",
+    },
+    "Effort en une sortie" => {
+        ZONE_5: "Entrer en Z5",
+        QUARTER: "15 min en Z2",
+        HOUR: "1 h en Z2 en une sortie",
+        EASY_10: "10 km sans dépasser Z2",
+        CLIMB: "1 000 m D+ en une sortie",
+    },
+    "Aptitudes" => {
+        UPHILL: "Rang 5 en montée",
+        ENDURANCE: "Rang 5 en endurance",
+    },
+    "Sommets" => {
+        PEAK: "Premier sommet",
+        HIGH: "Premier 3 000",
+        LIGHT: "Sommet avec moins de 1 kg",
+        PEAKS_3: "3 sommets",
+        PEAKS_5: "5 sommets",
+        PEAKS_10: "10 sommets",
+    },
+    "Découvertes" => {
+        HUT: "Premier refuge",
+        HUTS_3: "3 refuges",
+        LAKE: "Premier lac",
+        PASS: "Premier col",
+        SPECIES: "Première espèce",
+        SPECIES_3: "3 espèces",
+        SPECIES_5: "5 espèces",
+    },
+    "Cordées" => {
+        MEETING: "Première rencontre",
+        ROPE: "Première cordée",
+        TOGETHER: "Premier sommet en cordée",
+    },
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Stamp {
     pub(super) id: String,
@@ -84,11 +155,8 @@ impl Journey {
             self.last_hut = Some(id.to_owned());
         }
         if kind == "sommet" {
-            self.award(
-                run.rt.mods_now().carried_kg < 1.,
-                "Sommet avec moins de 1 kg",
-            );
-            self.award(elevation_m >= 3000., "Premier 3 000");
+            self.award(run.rt.mods_now().carried_kg < 1., LIGHT);
+            self.award(elevation_m >= 3000., HIGH);
         }
         if let Some(stamp) = self.stamps.get_mut(id) {
             if stamp.last_visit != visit {
@@ -121,9 +189,7 @@ impl Journey {
         let count = self.stamps.values().filter(|s| s.kind == kind).count();
         match kind {
             "sommet" => {
-                self.award(count >= 1, "Premier sommet");
-                self.award(count >= 3, "3 sommets");
-                self.award(count >= 5, "5 sommets");
+                self.summit_awards(count);
                 self.cap |= self
                     .stamps
                     .values()
@@ -132,14 +198,14 @@ impl Journey {
                     >= 15;
             }
             "refuge" => {
-                self.award(count >= 1, "Premier refuge");
-                self.award(count >= 3, "3 refuges");
+                self.award(count >= 1, HUT);
+                self.award(count >= 3, HUTS_3);
             }
             "lac" => {
-                self.award(true, "Premier lac");
+                self.award(true, LAKE);
             }
             "col" => {
-                self.award(true, "Premier col");
+                self.award(true, PASS);
             }
             _ => {}
         }
@@ -177,9 +243,9 @@ impl Journey {
                 last_visit: (self.rescues + self.completed + self.deaths, run.clock_s),
             },
         );
-        self.award(true, "Première espèce");
-        self.award(self.animals.len() >= 3, "3 espèces");
-        self.award(self.animals.len() >= 5, "5 espèces");
+        self.award(true, SPECIES);
+        self.award(self.animals.len() >= 3, SPECIES_3);
+        self.award(self.animals.len() >= 5, SPECIES_5);
         reward
     }
 
@@ -199,24 +265,36 @@ impl Journey {
 
     pub(super) fn distance_awards(&mut self) {
         for (limit, title) in [
-            (1000., "1 km"),
-            (3000., "3 km"),
-            (5000., "5 km"),
-            (10000., "10 km"),
-            (50000., "50 km"),
-            (100000., "100 km"),
-            (250000., "250 km"),
+            (1000., KM_1),
+            (3000., KM_3),
+            (5000., KM_5),
+            (10000., KM_10),
+            (50000., KM_50),
+            (100000., KM_100),
+            (250000., KM_250),
+            (500000., KM_500),
+            (1000000., KM_1000),
         ] {
             self.award(self.distance_m >= limit, title);
         }
     }
 
-    fn ascent_awards(&mut self) {
+    pub(super) fn summit_awards(&mut self, count: usize) {
+        self.award(count >= 1, PEAK);
+        self.award(count >= 3, PEAKS_3);
+        self.award(count >= 5, PEAKS_5);
+        self.award(count >= 10, PEAKS_10);
+        self.award(count >= 20, PEAKS_20);
+    }
+
+    pub(super) fn ascent_awards(&mut self) {
         for (limit, title) in [
-            (500., "500 m D+"),
-            (1000., "1 000 m D+"),
-            (5000., "5 000 m D+"),
-            (10000., "10 000 m D+"),
+            (500., GAIN_500),
+            (1000., GAIN_1000),
+            (5000., GAIN_5000),
+            (10000., GAIN_10000),
+            (25000., GAIN_25000),
+            (50000., GAIN_50000),
         ] {
             self.award(self.ascent_m >= limit, title);
         }
@@ -225,23 +303,33 @@ impl Journey {
     pub(super) fn effort_awards(&mut self, run: &Sortie) {
         self.distance_awards();
         self.ascent_awards();
-        self.award(self.outing.peak_zone == 5, "Entrer en Z5");
-        self.award(self.outing.z2_s >= 900, "15 min en Z2");
+        self.award(self.outing.peak_zone == 5, ZONE_5);
+        self.award(self.outing.z2_s >= 900, QUARTER);
         self.award(
             run.rt.session.distance_m >= 10000. && self.outing.peak_zone <= 2,
-            "10 km sans dépasser Z2",
+            EASY_10,
         );
-        self.award(run.rt.session.ascent_m >= 1000., "1 000 m D+ en une sortie");
-        self.award(self.experience.rank(0) == 5, "Rang 5 en montée");
-        self.award(self.experience.rank(7) == 5, "Rang 5 en endurance");
+        self.award(run.rt.session.ascent_m >= 1000., CLIMB);
+        self.award(self.outing.z2_s >= 3600, HOUR);
+        self.award(
+            run.rt.session.distance_m >= 21000. && self.outing.peak_zone <= 2,
+            HALF,
+        );
+        self.award(run.rt.session.ascent_m >= 2500., VERTICAL);
+        self.award(
+            run.rt.session.distance_m >= 30000. && run.rt.session.ascent_m >= 2000.,
+            TRAVERSE,
+        );
+        self.award(self.experience.rank(0) == 5, UPHILL);
+        self.award(self.experience.rank(7) == 5, ENDURANCE);
     }
 
     /// Only a confirmed multiplayer event can award one of these.
     pub fn social(&mut self, kind: &str) -> bool {
         let title = match kind {
-            "meeting" => "Première rencontre",
-            "rope" => "Première cordée",
-            "summit" => "Premier sommet en cordée",
+            "meeting" => MEETING,
+            "rope" => ROPE,
+            "summit" => TOGETHER,
             _ => return false,
         };
         self.award(true, title)

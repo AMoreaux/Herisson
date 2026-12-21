@@ -540,14 +540,24 @@ export function renderBook(view, s, gear = {}, command) {
           : note("Explore un lieu ou observe un animal pour obtenir ta première récompense.")) +
         actions(button("feats", "Exploits · " + j.achievements.length), button("athlete", "Mes aptitudes"));
     }
-    case "feats":
-      return (
-        "<h3>" +
-        j.achievements.length +
-        " / 30 exploits</h3>" +
-        note("Distance, dénivelé, effort, sommets, découvertes et cordées.") +
-        j.achievements.map((a) => row(a, "✓")).join("")
-      );
+    case "feats": {
+      const earned = new Set(j.achievements);
+      let remaining = 0;
+      const groups = j.badgeGroups.map(([group, titles]) => {
+        const pending = titles.filter(title => !earned.has(title));
+        remaining += pending.length;
+        if (!pending.length) return "";
+        return `<details open><summary>${esc(group)} <small>· ${pending.length}</small></summary>
+          ${pending.map(title => row(title, "○")).join("")}</details>`;
+      }).join("");
+      const total = earned.size + remaining;
+      return `<h3>${earned.size} / ${total} exploits</h3>
+        <progress aria-label="Exploits accomplis" max="${total}" value="${earned.size}"></progress>
+        ${earned.size ? `<details><summary>Accomplis · ${earned.size}</summary>
+          ${[...earned].map(title => row(title, "✓")).join("")}</details>` : ""}
+        <h3>${remaining ? "À accomplir · " + remaining : "Tous les exploits sont accomplis !"}</h3>
+        ${groups}`;
+    }
     case "rescue":
       if (s.status?.distress) {
         const { cause, remaining } = s.status.distress;
