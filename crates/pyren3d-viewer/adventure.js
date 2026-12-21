@@ -1,3 +1,4 @@
+import { mountFeed } from "./adventure-feed.js";
 import { adventureRoute } from "./home.js";
 import { orderButton, refreshReadings, serviceView } from "./adventure-services.js";
 import { navigation } from "./adventure-navigation.js";
@@ -141,6 +142,7 @@ export function adventureDesk() {
   pack.dataset.av = "pack";
   pack.hidden = true;
   controls.append(pack, gap);
+  const clearFeed = mountFeed(controls);
   const placement = document.createElement("section");
   placement.id = "av-placement";
   placement.hidden = true;
@@ -817,6 +819,7 @@ export function adventureDesk() {
     pins.hidden = !overview;
     if (changeSession && group) group.then((m) => m?.updateParty(s));
     if (!s?.journal || !s.adventure) {
+      if (changeSession) clearFeed();
       marker.hidden = optics.hidden = true;
       controls.hidden = true;
       if (dialog.open) dialog.close();

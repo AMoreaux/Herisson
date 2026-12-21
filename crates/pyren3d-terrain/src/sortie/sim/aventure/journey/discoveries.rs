@@ -34,6 +34,19 @@ impl Journey {
         true
     }
 
+    /// The viewer snapshots these when joining, so a save never replays old badges.
+    pub fn achievements(&self) -> &BTreeSet<String> {
+        &self.achievements
+    }
+
+    pub fn ascent_reward(&self) -> u64 {
+        if self.ascent_paid {
+            rewards::ASCENT_GOAL
+        } else {
+            0
+        }
+    }
+
     /// One-time rewards need an immediate checkpoint, unlike ordinary steps.
     pub fn milestones(&self) -> usize {
         self.achievements.len() + usize::from(self.ascent_paid)

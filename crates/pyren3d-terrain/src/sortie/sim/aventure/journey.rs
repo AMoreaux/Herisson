@@ -35,9 +35,9 @@ use skills::Experience;
 // Convert cumulative readings first: rounding a tiny step independently
 // at each tick would change the total when the same path is subdivided.
 const DROP: u64 = 6_000_000;
-const PER_M: u64 = DROP / 100;
-const PER_UP_M: u64 = DROP / 5;
-const PER_L: u64 = DROP * 100;
+const PER_M: u64 = 4 * DROP / 1000;
+const PER_UP_M: u64 = 6 * DROP / 100;
+const PER_L: u64 = 40 * DROP;
 
 fn delta(before: f64, after: f64, units: u64) -> u64 {
     let quantize = |x: f64| (x * units as f64).round() as u64;
@@ -45,10 +45,9 @@ fn delta(before: f64, after: f64, units: u64) -> u64 {
 }
 
 fn effort_units((d, up, lost): (f64, f64, f64), (distance, ascent, sweat): (f64, f64, f64)) -> u64 {
-    let units = delta(d, distance, PER_M)
+    delta(d, distance, PER_M)
         + delta(up, ascent, PER_UP_M)
-        + delta(lost, sweat, PER_L).min(DROP / 6);
-    units.saturating_mul(rewards::MULTIPLIER)
+        + delta(lost, sweat, PER_L).min(PER_L / 600)
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

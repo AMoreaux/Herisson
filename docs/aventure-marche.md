@@ -134,12 +134,12 @@ Avant ta première visite, le retour se fait à l’Hospice de France. Le trajet
 2. Chaque nouveau personnage démarre à cinq mètres de la porte de **l’Hospice de France**, sans tampon ni équipement, avec **300 gouttes**. Elles ne comptent pas dans les gains de la sortie. Une sauvegarde existante conserve sa position, ses objets, son solde et son départ.
 3. Pour une [tentative vérifiée](aventure-records.md#vérifier-et-partager-une-expédition), activer le suivi dans **Carnet > Records et fantômes** avant de marcher avec un compte synchronisé. Cette étape est facultative.
 4. Toucher **Hospice de France** près du **Carnet** puis **Aller à la porte**. Une direction au clavier ou au joystick reprend la main. Échap annule la destination. Espace met en pause.
-5. À **l’Hospice de France**, poursuivre jusqu’à la porte puis toucher **Entrer au refuge**. Le premier tampon rapporte 150 gouttes. À la première entrée, le refuge offre un **kit de départ** avec haut en mérinos, coupe-vent, short léger, chaussures de sentier, frontale, ceinture, flasque pleine de 500 ml et barre. Le personnage s’équipe automatiquement et garde ses gouttes. Une ancienne partie reçoit les catégories manquantes à la prochaine entrée. Le matériel du coffre compte comme possédé.
+5. À **l’Hospice de France**, poursuivre jusqu’à la porte puis toucher **Entrer au refuge**. Le premier tampon rapporte 30 gouttes. À la première entrée, le refuge offre un **kit de départ** avec haut en mérinos, coupe-vent, short léger, chaussures de sentier, frontale, ceinture, flasque pleine de 500 ml et barre. Le personnage s’équipe automatiquement et garde ses gouttes. Une ancienne partie reçoit les catégories manquantes à la prochaine entrée. Le matériel du coffre compte comme possédé.
 6. Dans **Équipement**, boire puis choisir **Remplir d’eau**. Dans un refuge gardé, le remplissage et les changements d’équipement sont immédiats. Dehors, le compte à rebours précise le geste en cours. Sélectionner la flasque pour boire 150 ml ou la déplacer. Au refuge, **Déposer dans le coffre** libère son emplacement. Dans **Coffre**, choisir où la reprendre.
 7. Ouvrir le tableau des expéditions ou demander conseil au gardien. Le gardien tient compte du trajet calculé et de la préparation du personnage. Suivre un objectif reste facultatif. Le panneau des voies indique les conditions estimées dans le jeu.
 8. Au refuge, une sieste dure 30 secondes réelles. Un sommeil complet prend deux minutes, clôture la sortie, sèche les vêtements et applique la progression. Consulter **Carnet > Bilan** avant de repartir. L’eau et la nourriture restent à compléter.
 
-À la première observation d’une espèce, une notification affiche son nom et les gouttes gagnées pendant quatre secondes. Sur téléphone en portrait, elle apparaît sous les commandes de caméra. En paysage et sur ordinateur, elle apparaît en haut au centre. Pour retrouver les observations datées, ouvre **Carnet > Faune**.
+Le fil d’événements affiche jusqu’à trois lignes pendant la marche. Tu y retrouves les gains d’effort, les lieux visités, les animaux observés, les succès et les primes de cordée. Les gains d’effort rapprochés se regroupent sur une seule ligne. Chaque ligne reste environ cinq secondes. Les anciennes découvertes ne rapportent rien lors d’une nouvelle visite. Retrouve les observations datées dans **Carnet > Faune** et les lieux découverts dans **Passeport**.
 
 ### Franchir la porte et préparer sa sortie
 
@@ -301,7 +301,7 @@ Le **gardien** examine en priorité l’objectif suivi s’il figure au tableau.
 
 Le tableau **Expéditions** réunit les itinéraires et les défis disponibles. Sur téléphone, touche une ligne pour voir sa fiche. Sur ordinateur, elle apparaît à droite. **Repérer** ajoute le lieu à la carte. **Suivre** remplace l’objectif en cours sans démarrer la marche. **Lancer le GPS** démarre le guidage. Quand un passage bloque, le GPS peut guider jusqu’au passage sans permettre de le franchir.
 
-Les gouttes affichées correspondent à la récompense totale si l’objectif est suivi. Une première visite de refuge rapporte 150 gouttes ou 450 avec suivi. La première observation d’un isard rapporte 150 ou 225 gouttes avec suivi. Pour les 1 200 gouttes du défi de montée, active le suivi avant de franchir 1 500 m de D+ sur une seule sortie.
+Les gouttes affichées correspondent à la récompense totale si l’objectif est suivi. Une première visite de refuge rapporte 30 gouttes ou 90 avec suivi. La première observation d’un isard rapporte 20 gouttes ou 30 avec suivi. Pour les 120 gouttes du défi de montée, active le suivi avant de franchir 1 500 m de D+ sur une seule sortie.
 
 ## Gérer ses kits
 
@@ -333,9 +333,9 @@ Après **3 minutes réelles sans déplacement ni interaction**, Aventure sauvega
 
 Sur mobile, si tu changes d’application pendant une marche au GPS, la partie se sauvegarde et le personnage s’arrête. Quand tu reviens dans la même session, il repart vers la même destination sans rattraper le temps écoulé. Une pause volontaire ou automatique, un imprévu à résoudre ou une erreur de sauvegarde restent bloquants. Sur ordinateur, relance la marche avec **Lecture**.
 
-Le [calcul des gains](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey.rs) cumule 3 gouttes par 100 m parcourus, 3 par 5 m de montée et 300 par litre de sueur simulée. La sueur rapporte au maximum 30 gouttes par minute simulée. Seuls les pas en mouvement rapportent. Le moteur conserve les fractions et paie une seule fois les primes de découverte. Une partie reprise conserve son solde et ses anciens tampons.
+Le [calcul des gains](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey.rs) cumule 4 gouttes par kilomètre parcouru, 6 par 100 m de montée et 40 par litre de sueur simulée. La sueur rapporte au maximum 4 gouttes par minute simulée. Une sortie de 10 km avec 800 m de montée et un litre de sueur sous ce plafond rapporte donc 128 gouttes avant les primes. Seuls les pas en mouvement rapportent. Le moteur conserve les fractions et paie une seule fois les primes de découverte. Une partie reprise conserve son solde et ses anciens tampons.
 
-Le [barème des découvertes](../crates/pyren3d-terrain/src/sortie/sim/aventure/rewards.rs) accorde 150 gouttes pour un refuge, une cabane, un gîte, un lac ou une espèce animale, et 300 pour un col. Un sommet rapporte 450 gouttes, ou 1 500 à partir de 3 000 m. Un sommet légendaire rapporte 3 000 gouttes. La première ascension en cordée de chaque sommet ajoute 300 gouttes par joueur.
+Le [barème des découvertes](../crates/pyren3d-terrain/src/sortie/sim/aventure/rewards.rs) accorde 20 gouttes pour une nouvelle espèce animale, 30 pour un refuge, une cabane, un gîte ou un lac, et 50 pour un col. Un sommet rapporte 100 gouttes, ou 250 à partir de 3 000 m. Un sommet légendaire rapporte 500 gouttes. La première ascension en cordée de chaque sommet ajoute 50 gouttes par joueur.
 
 ## Explorer et se retrouver
 

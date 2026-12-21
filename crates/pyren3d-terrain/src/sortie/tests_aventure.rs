@@ -348,7 +348,7 @@ fn discovery_and_pinned_observation_pay_once_across_restores() {
     advance(&mut j, &mut run, 1.);
     assert_eq!(
         j.visit(&run, "hut", "Refuge", "refuge", 1934., false, true),
-        150
+        30
     );
     assert_eq!(
         j.visit(&run, "hut", "Refuge", "refuge", 1934., false, true),
@@ -357,14 +357,14 @@ fn discovery_and_pinned_observation_pay_once_across_restores() {
     assert!(j.visited("hut"));
     assert_eq!(j.destination(), Some("hut"));
     let mut pinned = j.clone();
-    assert_eq!(j.observe(&run, "isard", "Isard"), 150);
+    assert_eq!(j.observe(&run, "isard", "Isard"), 20);
     assert!(!j.pin("isard"));
     assert!(pinned.pin("isard"));
-    assert_eq!(pinned.observe(&run, "isard", "Isard"), 225);
+    assert_eq!(pinned.observe(&run, "isard", "Isard"), 30);
     let mut restored: Journey =
         serde_json::from_str(&serde_json::to_string(&pinned).unwrap()).unwrap();
     assert_eq!(restored.observe(&run, "isard", "Isard"), 0);
-    assert_eq!(restored.drops, 375);
+    assert_eq!(restored.drops, 60);
     advance(&mut restored, &mut run, 0.);
     assert_eq!(
         restored.visit(&run, "peak", "Aneto", "sommet", 3404., true, false),
@@ -373,7 +373,7 @@ fn discovery_and_pinned_observation_pay_once_across_restores() {
     advance(&mut restored, &mut run, 1.);
     assert_eq!(
         restored.visit(&run, "peak", "Aneto", "sommet", 3404., true, false),
-        3000
+        500
     );
     assert_eq!(restored.ui(&run)["stamps"].as_array().unwrap().len(), 2);
 }
@@ -389,10 +389,10 @@ fn ascent_goal_pays_once_on_top_of_movement() {
     assert!(run.rt.session.ascent_m < 1500.);
     assert!(j.pin("dplus1500"));
     advance(&mut j, &mut run, 1.);
-    assert_eq!(j.drops, 1200);
+    assert_eq!(j.drops, 120);
     assert!(!j.pin("dplus1500"));
     advance(&mut j, &mut run, 1.);
-    assert_eq!(j.drops, 1200);
+    assert_eq!(j.drops, 120);
 }
 
 #[test]

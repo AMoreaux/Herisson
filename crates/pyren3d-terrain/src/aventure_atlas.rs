@@ -488,7 +488,7 @@ mod tests {
         assert_eq!(a.sites.iter().filter(|s| s.family == "sommet").count(), 428);
         assert_eq!(a.sites.iter().filter(|s| s.family == "lac").count(), 98);
         assert_eq!(a.sites.iter().filter(|s| s.family == "col").count(), 82);
-        assert_eq!(a.get("sommet:node/4252339778").unwrap().prize(), 3000);
+        assert_eq!(a.get("sommet:node/4252339778").unwrap().prize(), 500);
     }
 
     #[test]

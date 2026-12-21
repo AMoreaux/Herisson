@@ -68,6 +68,20 @@ impl Avatar {
     }
 }
 
+// Publish confirmed actions only. Shop previews, restores and spending never
+// pass through this channel, even if they change the displayed balance.
+fn feed(kind: &str, name: &str, amount: u64) {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let init = web_sys::CustomEventInit::new();
+    let data = json!({"kind":kind,"name":name,"amount":amount});
+    init.set_detail(&wasm_bindgen::JsValue::from_str(&data.to_string()));
+    if let Ok(event) = web_sys::CustomEvent::new_with_event_init_dict("adventure-feed", &init) {
+        let _ = window.dispatch_event(&event);
+    }
+}
+
 fn notify(name: &str) {
     if let (Some(w), Ok(e)) = (web_sys::window(), web_sys::Event::new(name)) {
         let _ = w.dispatch_event(&e);
@@ -107,6 +121,7 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) book: Book,
     pub(in crate::app) avatar: Avatar,
     pub(in crate::app) atlas: Atlas,
+    announced: std::collections::BTreeSet<String>,
     last_survey: Option<[f64; 2]>,
     pub(in crate::app) approach: Option<FirstApproach>,
     pub(in crate::app) sight: Option<&'static str>,
@@ -286,6 +301,7 @@ impl App {
             dream: None,
             preview: None,
             panorama: Default::default(),
+            announced: journey.achievements().clone(),
             journey,
             pack,
             party: presence::restore_party(&avatar.id),
@@ -474,6 +490,13 @@ impl App {
     fn adventure_checkpoint(&mut self) {
         if let Some(a) = self.trail.adventure.as_mut() {
             a.revision = a.revision.wrapping_add(1);
+            let badges = a.journey.achievements();
+            if badges.len() != a.announced.len() {
+                for title in badges.difference(&a.announced) {
+                    feed("badge", title, 0);
+                }
+                a.announced.clone_from(badges);
+            }
         }
         match self.write_adventure() {
             Ok(()) => notify("adventure-checkpoint"),
@@ -514,7 +537,7 @@ impl App {
                 let bonus = a.journey.collective(run, id, a.party.partners());
                 if bonus > 0 {
                     a.notice = format!("{} · +{bonus} gouttes en cordée", site.name);
-                    ui::show_pill(&a.notice, 4., false, now_s());
+                    feed("party", &site.name, bonus);
                 }
                 (vec![], true)
             }
@@ -571,7 +594,12 @@ impl App {
                 site.iconic,
                 site.guarded(),
             );
-            let prize = prize + a.journey.collective(run, &site.id, a.party.partners());
+            let bonus = a.journey.collective(run, &site.id, a.party.partners());
+            feed(if prize > 0 { "place" } else { "visit" }, &site.name, prize);
+            if bonus > 0 {
+                feed("party", &site.name, bonus);
+            }
+            let prize = prize + bonus;
             let extra = if prize > 0 {
                 format!(" · +{prize} gouttes")
             } else {
@@ -581,8 +609,8 @@ impl App {
             if site.family == "sommet" && discovered > 0 {
                 a.notice
                     .push_str(&format!(" · Panorama · {discovered} repère(s)"));
+                feed("view", &format!("Panorama · {discovered} repère(s)"), 0);
             }
-            ui::show_pill(&a.notice, 4., false, now_s());
         }
         if dirty || discovered > 0 {
             self.label_view = None;
@@ -622,7 +650,7 @@ impl App {
         } else {
             format!("{name} observé")
         };
-        ui::show_pill(&a.notice, 4., false, now_s());
+        feed("animal", name, prize);
         self.adventure_checkpoint();
     }
 
@@ -770,6 +798,8 @@ impl App {
                     }
                 }
                 let milestones = a.journey.milestones();
+                let balance = a.journey.drops;
+                let ascent = a.journey.ascent_reward();
                 p.readings.record(&p.run);
                 let out = a.journey.step_at_site(
                     &mut p.run,
@@ -784,6 +814,18 @@ impl App {
                     a.orders.is_some(),
                     a.book.shelter_access(&a.atlas, [x, y]),
                 );
+                let bonus = a.journey.ascent_reward() - ascent;
+                let effort = a
+                    .journey
+                    .drops
+                    .saturating_sub(balance)
+                    .saturating_sub(bonus);
+                if effort > 0 {
+                    feed("effort", "Effort", effort);
+                }
+                if bonus > 0 {
+                    feed("goal", "Défi · 1 500 m D+", bonus);
+                }
                 let before = a.pack.light();
                 let serving = a.pack.cooking_s() == 1;
                 a.pack.tick(&mut p.run);

@@ -12,10 +12,14 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory crates/pyren3d-viewer/d
 ```
 
 1. Dans un profil de navigateur neuf, ouvrir [le jeu](http://127.0.0.1:8080/), se connecter avec un compte de test et choisir **Aventure**. Vérifier le départ unique à 5 m de la porte de l’**Hospice de France**, le solde initial de 300 gouttes et la consultation du catalogue sans possibilité d’achat.
-2. Ouvrir la suggestion **Hospice de France** et toucher **Aller à la porte**. Vérifier que le premier tampon rapporte 150 gouttes avant la porte, en plus des gains de marche et des éventuelles observations d’animaux. Vérifier que les retraits, les achats, les kits et l’eau gratuite restent verrouillés à l’extérieur. Relever le solde puis choisir **Entrer au refuge**.
+2. Ouvrir la suggestion **Hospice de France** et toucher **Aller à la porte**. Vérifier que le premier tampon rapporte 30 gouttes avant la porte, en plus des gains de marche et des éventuelles observations d’animaux. Vérifier que les retraits, les achats, les kits et l’eau gratuite restent verrouillés à l’extérieur. Relever le solde puis choisir **Entrer au refuge**.
 3. Vérifier la mention **Kit de départ offert** et un solde inchangé. Dans **Équipement**, vérifier la tenue, la frontale, les deux mains libres, la ceinture de 2 L, la flasque pleine de 500 ml et la barre. Boire 150 ml puis sortir et entrer à nouveau. Vérifier que le kit reste unique, que le tampon ne rapporte plus de gouttes et que la flasque contient 350 ml.
 4. Lancer une sieste. Toucher la carte, recharger après quatre secondes et contrôler la reprise du décompte sans guidage au réveil. Comparer le personnage, le solde et l’eau. Refaire le test en fermant l’onglet pendant un imprévu.
 5. Pour vérifier le repli hors ligne, laisser le jeu enregistrer son cache, puis couper le réseau. Depuis le catalogue local, choisir **Reprendre Aventure sur le terrain de base**. Faire un achat au refuge, fermer et reprendre. Dans un profil de test distinct, retirer une tuile essentielle du cache. La reprise doit disparaître et la partie locale rester intacte.
+
+### Fil d’événements
+
+Sur mobile et ordinateur, vérifier que l’arrivée affiche **Hospice de France** avec +30 et le succès **Premier refuge**. Toucher la porte pendant l’affichage. Vérifier qu’un achat, un essai et une reprise ne répètent pas la récompense. Lors d’une observation, la prime apparaît seulement pour la première rencontre de l’espèce. Contrôler que trois lignes au maximum restent visibles et que les suivantes prennent le relais.
 
 ### Succès et climat
 

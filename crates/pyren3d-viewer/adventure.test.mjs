@@ -71,16 +71,16 @@ test("lamp warning survives automatic shutdown until the battery is replaced", (
 test("the journal keeps sightings in Faune without repeating notices below the menu", () => {
   const state = {
     avatar: person,
-    journey: { rewards: { animal: 150 }, animals: [{ name: "Vautour fauve", at: 1766000000 }], distanceM: 531, ascentM: 58, earned: 124 },
+    journey: { rewards: { animal: 20 }, animals: [{ name: "Vautour fauve", at: 1766000000 }], distanceM: 531, ascentM: 58, earned: 124 },
     pack: { waterMl: 0, massG: 0 },
-    status: { notice: "Vautour fauve · +150 gouttes" },
+    status: { notice: "Vautour fauve · +20 gouttes" },
   };
   const book = renderBook("book", state);
   assert.match(book, /Faune/);
   assert.match(book, /Secours/);
   assert.doesNotMatch(book, /Vautour fauve/);
   assert.match(renderBook("animals", state), /Vautour fauve/);
-  assert.match(renderBook("animals", state), /rapporte 150 gouttes/);
+  assert.match(renderBook("animals", state), /rapporte 20 gouttes/);
   assert.doesNotMatch(renderBook("book", { ...state, status: {} }), /Les gouttes de sueur/);
 });
 
@@ -834,7 +834,7 @@ test("the daily adventure draws the loop in world metres without changing the sa
 
 test("la carte se débloque après le départ sans changer le nombre de visites", () => {
   const state = {
-    avatar: person, journey: { stamps: [], distanceM: 0, ascentM: 0, earned: 0, rewards: { firstHut: 150 } },
+    avatar: person, journey: { stamps: [], distanceM: 0, ascentM: 0, earned: 0, rewards: { firstHut: 30 } },
     pack: { waterMl: 0, massG: 0 }, status: { mapped: false, gps: false, goal: {} },
     places: [{ id: "col:1", kind: "col", name: "Port", xy: [500, 300] }],
     track: { cells: [0] }, tracks: [], grid: { width: 10, height: 10 },
@@ -845,7 +845,7 @@ test("la carte se débloque après le départ sans changer le nombre de visites"
   assert.match(renderBook("map", daily), /selected>Massif entier.*<canvas/s);
   assert.match(renderBook("book", daily), /data-av="map"/);
   assert.match(renderBook("start", state), /data-av="approach"/);
-  assert.match(renderBook("start", state), /tampon rapporte 150 gouttes/);
+  assert.match(renderBook("start", state), /tampon rapporte 30 gouttes/);
   state.status.mapped = true;
   assert.match(renderBook("book", state), /data-av="map"/);
   assert.match(renderBook("map", state), /Étendue de la carte/);
