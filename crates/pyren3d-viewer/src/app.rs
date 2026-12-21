@@ -1553,6 +1553,8 @@ impl App {
                 let from = [self.trail.free.x, self.trail.free.y];
                 let width = self.canvas.client_width() as f32;
                 let height = self.canvas.client_height() as f32;
+                let mut pins = Vec::new();
+                let mut used = Vec::new();
                 for site in a.atlas.sites.iter().filter(|s| a.journey.visited(&s.id)) {
                     let Some(pin) = doc.get_element_by_id(&format!("av-visit-{}", site.id)) else {
                         continue;
@@ -1561,10 +1563,19 @@ impl App {
                     let world = Vec3::new(x, self.ground_at(x, y) + 2., y);
                     let style = project_css(view_proj, world, width, height)
                         .filter(|&(x, y)| (0.0..width).contains(&x) && (0.0..height).contains(&y))
-                        .map(|(x, y)| {
-                            format!("--pin-x:{x:.1}px;--pin-y:{y:.1}px;visibility:visible")
-                        })
-                        .unwrap_or_default();
+                        .and_then(|(x,y)| {
+                            let rect=pin.get_bounding_client_rect();
+                            let r=crate::adventure_labels::place([x,y],[rect.width() as f32,rect.height() as f32],[width,height],&used)?;
+                            used.push(r);
+                            let start=if y<r.y {0.} else {r.h};
+                            let dx=x-r.x-r.w/2.;
+                            let dy=y-r.y-start;
+                            Some(format!("--pin-x:{:.1}px;--pin-y:{:.1}px;--start:{start}px;--length:{:.1}px;--angle:{:.4}rad;visibility:visible",r.x,r.y,dx.hypot(dy),dy.atan2(dx)))
+                        }).unwrap_or_default();
+                    pins.push((pin, style));
+                }
+                // Batch DOM writes after all measurements.
+                for (pin, style) in pins {
                     if pin.get_attribute("style").as_deref() != Some(style.as_str()) {
                         let _ = pin.set_attribute("style", &style);
                     }
