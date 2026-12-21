@@ -361,10 +361,10 @@ impl App {
                     json!(pyren3d_terrain::aventure::climate::season(scene_ms / 1000.));
                 add_readings(&mut state, &adventure.physio);
                 state["journal"] = adventure.status([self.trail.free.x, self.trail.free.y]);
-                state["journal"]["heading"] = json!(self.camera.heading_deg);
                 if self.nav.overview() {
                     state["journal"]["mapScale"] = json!(self.map_metres_per_pixel());
                 }
+                state["journal"]["heading"] = json!(self.camera.heading_deg);
                 let mut quick = quick_supplies(run, true);
                 quick["shelter"] = json!(adventure.pack.can_survey_camp());
                 quick["portions"] = Value::Array(
