@@ -1,5 +1,5 @@
 /* The existing viewer keeps its size and its dialogs while the home screen is open. */
-body.home-mode > :not(#world-loading, #home, #profil-dialog, #sac-dialog, #auth-dialog, .app-guide) {
+body.home-mode > :not(#launch-retry, #world-loading, #home, #profil-dialog, #sac-dialog, #auth-dialog, .app-guide) {
   visibility: hidden !important;
 }
 body.home-mode :is(#profil-dialog, #sac-dialog, #auth-dialog) { z-index: 2100; }
