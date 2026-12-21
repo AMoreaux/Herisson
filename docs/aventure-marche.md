@@ -192,7 +192,7 @@ Avant de partir, ouvre **Équipement > Autonomie du sac**. Au refuge gardé, le 
 - **Couchage et éclairage** indique les abris disponibles, le duvet et le matelas retenus par le jeu, ainsi que l’autonomie restante de chaque lanterne. La récupération dépendra aussi de la météo et du terrain.
 - **Au coffre** regroupe les provisions et le matériel de bivouac laissés au refuge. Ils ne comptent pas dans le bilan. Si tu es dans un refuge gardé, ouvre le coffre pour les reprendre.
 
-L’estimation en soirs suppose un plat chaud par soir. La durée totale de l’expédition dépend aussi des besoins en marche, du parcours et des points d’eau.
+Le dîner et le café du lendemain comptent pour deux cuissons. La durée totale de l’expédition dépend aussi des besoins en marche, du parcours et des points d’eau.
 
 ## Installer un abri
 
@@ -253,6 +253,7 @@ Après le montage, toucher **Bivouac** puis **Cuisiner** sur la ration choisie. 
 
 | Ration | Gouttes | Glucides | Minutes de jeu | Temps réel approximatif |
 | --- | ---: | ---: | ---: | ---: |
+| Café et tartines | 35 | 45 g | 1 | 19 s |
 | Soupe de lentilles | 25 | 30 g | 2 | 37 s |
 | Risotto aux champignons | 45 | 65 g | 4 | 1 min 14 s |
 
@@ -282,6 +283,10 @@ Au terme des deux minutes, le marcheur se relève près de son abri. Pendant 18 
 La scène montre le prochain lever du soleil en accéléré. Le jeu estime le moment où le soleil franchit la crête à partir du relief chargé. Une pente très encaissée, les arbres ou les nuages peuvent encore le masquer. Avec les animations réduites, le cadrage reste fixe.
 
 **Pause** ou **Espace** suspend la scène. **Voir le bilan** ou **Échap** passe directement au bilan, qui s’ouvre aussi en fin de scène. La nuit est déjà comptabilisée. Ce réveil ne consomme ni eau, ni énergie, ni batterie. L’aventure conserve l’heure réelle du massif et la position du bivouac. Une sieste ou une nuit au refuge ne déclenche pas ce lever de soleil.
+
+Avec une ration **Café et tartines**, un réchaud, assez de gaz et un allumage dans le sac, **Préparer le petit déjeuner** apparaît pendant le lever du soleil. Bouge la souris ou touche l’écran pour retrouver la commande. Rien n’est dépensé si tu laisses passer le matin. Tu peux toujours préparer cette ration plus tard dans **Bivouac**.
+
+Si tu lances la cuisson, la caméra se rapproche du réchaud. La vapeur monte à mesure que le café chauffe. Elle se voit davantage par temps froid et dérive avec le vent. Le temps de jeu reprend pendant la cuisson. **Voir le bilan** quitte le gros plan et laisse le café chauffer. Le petit déjeuner suit les mêmes règles que les autres repas, sans bonus de caféine.
 
 Le jeu utilise le duvet dont la température de confort est la plus basse et le matelas dont l’isolation R est la plus élevée parmi les objets du sac. Un article laissé dans le coffre ne compte jamais. On peut dormir sans duvet ou sans matelas, au prix d’une moins bonne récupération.
 

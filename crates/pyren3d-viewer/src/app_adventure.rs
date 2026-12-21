@@ -699,19 +699,22 @@ impl App {
             }
             return;
         }
-        // The night's result is already committed. No simulation steps,
-        // replay orders or extra battery use during the optional view.
+        // The sunrise alone costs no simulation time. Starting breakfast
+        // resumes the ordinary cooking ticks, including saves and replay.
         if let Some(wake) = &mut a.wake {
+            let coffee = a.pack.coffee_progress().is_some();
             if a.journey.waiting()
                 || !a.pack.camped()
                 || a.save_error.is_some()
-                || (!hidden && !a.playback.paused() && wake.advance(dt))
+                || (!hidden && !a.playback.paused() && wake.advance(dt) && !coffee)
             {
                 a.wake = None;
             }
-            self.trail.free.speed = 0.;
-            self.trail_place_free();
-            return;
+            if !coffee {
+                self.trail.free.speed = 0.;
+                self.trail_place_free();
+                return;
+            }
         }
         let suspended = a.journey.waiting() || hidden;
         let idle = a.playback.check_idle(
@@ -836,6 +839,7 @@ impl App {
                 let serving = a.pack.cooking_s() == 1;
                 a.pack.tick(&mut p.run);
                 if serving {
+                    a.wake = None;
                     ui::show_pill(
                         "Repas pris au bivouac. Digestion en cours.",
                         4.,
@@ -856,6 +860,9 @@ impl App {
                     p.frame = Some(f);
                 }
                 let pending = a.journey.waiting();
+                if pending {
+                    a.wake = None;
+                }
                 let reward = a.journey.milestones() != milestones;
                 let revision = a.revision;
                 a.record_tick([x, y], now, a.party.size() as u8);

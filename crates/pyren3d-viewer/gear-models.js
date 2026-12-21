@@ -402,14 +402,21 @@ function camp({ profile, box, rod, line, loop, loft, quad }, id, color, accent) 
     }
     case "ration": {
       const soup = variant === "soupe";
-      const tint = soup ? orange : "#438668";
-      const h = soup ? 0.145 : 0.18;
+      const coffee = variant === "cafe";
+      const tint = soup ? orange : coffee ? "#864739" : "#438668";
+      const h = soup ? 0.145 : coffee ? 0.16 : 0.18;
       profile(0, 0, 0, [[0,0],[0,0.076,0.026],[h*0.68,0.079,0.019],[h,0.079,0.003],[h,0]], tint);
       box(0,h,0,0.08,0.007,0.004,ink);
       box(0,h*0.66,0.02,0.051,0.019,0.003,snow);
       box(0,h*0.69,0.024,0.038,0.004,0.001,ink);
       box(0,h*0.60,0.024,0.026,0.002,0.001,tint);
-      profile(0,0.031,0.024,[[0,0.023,0.007],[0.026,0.042,0.009],[0.026,0]],snow);
+      if (coffee) {
+        box(0.026,0.044,0.027,0.012,0.011,0.004,snow);
+        box(0,0.044,0.028,0.023,0.017,0.005,snow);
+        for (const x of [-0.01,0.01]) box(x,0.071,0.026,0.003,0.006,0.002,orange);
+      } else {
+        profile(0,0.031,0.024,[[0,0.023,0.007],[0.026,0.042,0.009],[0.026,0]],snow);
+      }
       break;
     }
     case "allumettes":

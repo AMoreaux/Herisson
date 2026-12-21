@@ -89,6 +89,7 @@ impl Product {
             "matelas-mousse" => 160,
             "matelas-isolant" => 520,
             "ration-soupe" => 25,
+            "ration-cafe" => 35,
             "ration-risotto" => 45,
             "rechaud-trek" => 180,
             "rechaud-compact" => 360,

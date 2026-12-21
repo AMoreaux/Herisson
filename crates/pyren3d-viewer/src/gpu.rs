@@ -1125,7 +1125,7 @@ impl Gpu {
             .collect();
     }
 
-    pub fn set_fauna(&mut self, parts: &[Vec<pyren3d_terrain::fauna::anatomy::Part>; 2]) {
+    pub fn set_fauna(&mut self, parts: &[Vec<pyren3d_terrain::fauna::anatomy::Part>; 3]) {
         self.fauna.set(&self.queue, parts);
     }
 

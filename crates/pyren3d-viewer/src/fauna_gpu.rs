@@ -7,9 +7,10 @@ const LIMIT: usize = 8192;
 
 pub struct FaunaGpu {
     pipeline: wgpu::RenderPipeline,
+    steam: wgpu::RenderPipeline,
     mesh: [Mesh; 2],
     instances: wgpu::Buffer,
-    counts: [u32; 2],
+    counts: [u32; 3],
 }
 struct Mesh {
     vertex: wgpu::Buffer,
@@ -77,41 +78,43 @@ impl FaunaGpu {
                 attributes: &wgpu::vertex_attr_array![4=>Float32x3],
             }),
         ];
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("fauna"),
-            layout: Some(&layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_fauna"),
-                compilation_options: Default::default(),
-                buffers: &buffers,
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_fauna"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: None,
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleList,
-                cull_mode: None,
-                ..Default::default()
-            },
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth24Plus,
-                depth_write_enabled: Some(true),
-                depth_compare: Some(wgpu::CompareFunction::Less),
-                stencil: wgpu::StencilState::default(),
-                bias: wgpu::DepthBiasState::default(),
-            }),
-            multisample: wgpu::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        });
+        let pipeline = |transparent: bool| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(if transparent { "camp steam" } else { "fauna" }),
+                layout: Some(&layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_fauna"),
+                    compilation_options: Default::default(),
+                    buffers: &buffers,
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_fauna"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: transparent.then_some(wgpu::BlendState::ALPHA_BLENDING),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleList,
+                    cull_mode: None,
+                    ..Default::default()
+                },
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: wgpu::TextureFormat::Depth24Plus,
+                    depth_write_enabled: Some(!transparent),
+                    depth_compare: Some(wgpu::CompareFunction::Less),
+                    stencil: wgpu::StencilState::default(),
+                    bias: wgpu::DepthBiasState::default(),
+                }),
+                multisample: wgpu::MultisampleState::default(),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
         let instances = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("animal parts"),
             size: (LIMIT * std::mem::size_of::<Part>()) as u64,
@@ -119,14 +122,15 @@ impl FaunaGpu {
             mapped_at_creation: false,
         });
         Self {
-            pipeline,
+            pipeline: pipeline(false),
+            steam: pipeline(true),
             mesh: [Mesh::new(device, 12, 9), Mesh::new(device, 6, 4)],
             instances,
-            counts: [0; 2],
+            counts: [0; 3],
         }
     }
 
-    pub fn set(&mut self, queue: &wgpu::Queue, parts: &[Vec<Part>; 2]) {
+    pub fn set(&mut self, queue: &wgpu::Queue, parts: &[Vec<Part>; 3]) {
         let mut start = 0;
         for (count, batch) in self.counts.iter_mut().zip(parts) {
             let n = batch.len().min(LIMIT - start);
@@ -144,11 +148,18 @@ impl FaunaGpu {
 
     pub fn draw<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>) {
         let mut start = 0;
-        for (mesh, n) in self.mesh.iter().zip(self.counts) {
+        // Steam uses the detailed mesh after both opaque batches. Each
+        // puff has the same tint, so the order within this batch is immaterial.
+        for (batch, n) in self.counts.into_iter().enumerate() {
             if n == 0 {
                 continue;
             }
-            pass.set_pipeline(&self.pipeline);
+            let mesh = &self.mesh[usize::from(batch == 1)];
+            pass.set_pipeline(if batch == 2 {
+                &self.steam
+            } else {
+                &self.pipeline
+            });
             pass.set_vertex_buffer(0, self.instances.slice(start..));
             pass.set_vertex_buffer(1, mesh.vertex.slice(..));
             pass.set_index_buffer(mesh.index.slice(..), wgpu::IndexFormat::Uint16);

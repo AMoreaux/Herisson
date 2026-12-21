@@ -267,13 +267,13 @@ test("l’autonomie distingue les repas possibles du gaz et des provisions de ma
   };
   const html = renderBook("autonomy", state);
   for (const text of ["9,74 kg", "2,6 L / 2,6 L", "Disponible", "532 g", "100 g · 12 repas",
-    "7 soirs", "Confort 8 °C", "Isolation R 2", "1 h 15 min de jeu"]) assert.ok(html.includes(text), text);
+    "7 repas", "Le café du matin compte pour un repas", "Confort 8 °C", "Isolation R 2", "1 h 15 min de jeu"]) assert.ok(html.includes(text), text);
   assert.doesNotMatch(html, /ajoute|data-av="cook"|data-av="pitch"/);
   assert.match(renderBook("pack", state), /data-av="autonomy"/);
   assert.match(renderBook("refuge", state), /data-av="autonomy"/);
   Object.assign(state.autonomy.cooking, { gasG: 19, gasMeals: 2, ignitions: 1, meals: 1 });
   const limited = renderBook("autonomy", state);
-  assert.match(limited, /cuisiner un soir/);
+  assert.match(limited, /cuisiner un repas/);
   assert.match(limited, /il manque 37 g de gaz et 6 allumages/);
   state.status = { camp: { id: "tarp", remaining: 5 } };
   assert.doesNotMatch(renderBook("pack", state), /data-av="autonomy"/);

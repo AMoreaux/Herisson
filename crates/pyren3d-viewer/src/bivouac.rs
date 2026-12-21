@@ -1,6 +1,8 @@
 //! Camps in Discovery and Adventure. Reuse the instanced wildlife mesh
 //! for canvas, fire bowls and flying silhouettes, outside the field journal.
+mod breakfast;
 mod hearth;
+pub use breakfast::Coffee;
 mod shelter;
 pub use hearth::CampFire;
 pub mod tales;
@@ -515,10 +517,10 @@ mod tests {
                     Shelter::place(kit, false, Vec2::ZERO, 0., |p| Some(1600. + 0.08 * p.x))
                         .unwrap();
                 let mut actual = vec![];
-                s.draw(&mut actual);
+                s.draw(&mut actual, false);
                 s.preview = Some(allowed);
                 let mut parts = vec![];
-                s.draw(&mut parts);
+                s.draw(&mut parts, false);
                 let surface = parts.iter().find(|p| p.origin[3] == tag).unwrap();
                 assert!(actual.iter().any(|p| p.origin[..3] == surface.origin[..3]
                     && p.x[..3] == surface.x[..3]
@@ -558,13 +560,54 @@ mod tests {
     }
 
     #[test]
+    fn coffee_steam_tracks_heat_cold_and_world_wind_above_the_stove() {
+        let kit = CampView {
+            cooking: true,
+            site: Some(3),
+            ..gear("tarp-leger", 1.)
+        };
+        let camp =
+            Shelter::place(kit, false, Vec2::ZERO, 0., |p| Some(1600. + p.x * 0.08)).unwrap();
+        let (focus, heading) = camp.breakfast_view();
+        assert!(heading.is_finite() && focus.distance(camp.stove) < 0.4);
+        let render = |progress, temperature, wind| {
+            let mut parts = Vec::new();
+            camp.draw(&mut parts, true);
+            Coffee {
+                progress,
+                temperature,
+                wind,
+                seconds: 1.,
+            }
+            .steam(camp, &mut parts);
+            assert_eq!(parts.iter().filter(|p| p.origin[3] == 12.).count(), 1);
+            parts
+                .into_iter()
+                .filter(|p| p.origin[3] >= 13.)
+                .map(|p| p.origin)
+                .collect::<Vec<_>>()
+        };
+        let hot = render(1., 1., Vec2::ZERO);
+        assert_eq!(hot.len(), 32);
+        assert_eq!(hot, render(1., 1., Vec2::ZERO));
+        let windy = render(1., 1., Vec2::X * 5.);
+        let density = |w: &[[f32; 4]]| w.iter().map(|p| p[3] - 13.).sum::<f32>();
+        assert!(density(&hot) > density(&render(0., 1., Vec2::ZERO)));
+        assert!(density(&hot) > density(&render(1., 24., Vec2::ZERO)));
+        assert!(windy
+            .iter()
+            .zip(hot)
+            .any(|(a, b)| a[0] - b[0] > 0.2 && (a[2] - b[2]).abs() < 0.001));
+    }
+
+    #[test]
     fn assembly_and_sleep_change_geometry_without_relocating_or_lighting_it() {
         let mut sizes = Vec::new();
         for id in ["tente-trek", "tente-altitude", "tarp-rando", "tarp-leger"] {
             let draw = |kit, sleeping| {
                 let site = Shelter::place(kit, sleeping, Vec2::ZERO, 0., |_| Some(1800.)).unwrap();
                 let mut parts = Vec::new();
-                site.draw(&mut parts);
+                site.draw(&mut parts, false);
                 assert!(parts.iter().all(|p| !matches!(p.origin[3], 3. | 4. | 5.)
                     && p.origin
                         .iter()
