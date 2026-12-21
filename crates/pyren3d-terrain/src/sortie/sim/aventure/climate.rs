@@ -288,6 +288,18 @@ mod tests {
         assert!(!(0..365).any(|i| meteor_shower(time(f64::from(i)) + DAY * 0.5)));
     }
     #[test]
+    fn calendar_matches_the_party_gate_at_nightfall() {
+        // Same UTC boundary as scripts/test-adventure-party.sh, including the epoch.
+        let launch = days_from_civil(2026, 12, 21) as f64 * DAY;
+        assert_eq!(game_time(launch), days_from_civil(2026, 6, 21) as f64 * DAY);
+        for cycle in 0..2 {
+            let time = launch + 8. * DAY + 11. * 3600. + 40. * 60. + f64::from(cycle) * 14400.;
+            assert_eq!(game_time(time) % DAY, 22. * 3600.);
+            assert_eq!(game_time(time - 1.) % DAY, 22. * 3600. - 6.);
+        }
+    }
+
+    #[test]
     fn four_real_hours_and_a_shared_sky() {
         let t = 1_798_675_200.;
         assert_eq!(game_time(t + 14400.) - game_time(t), 86400.);

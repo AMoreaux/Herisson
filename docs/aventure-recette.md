@@ -305,6 +305,22 @@ Le [banc réseau](aventure-reseau.md) complète ces mesures avec les services lo
 
 Pour contrôler dix suivis actifs, lancer `node scripts/test-adventure-online.mjs --ten`. Après le démarrage de dix personnages indépendants, le test envoie cinq vagues espacées de 3,5 secondes. Chaque lot contient onze pas simulés. Le test vérifie l’horloge, l’avancée et la révision de chaque personnage. Le délai inclut HTTP, les contrôles d’identité, la simulation native et la sauvegarde. Sur la machine du banc réseau, les 50 envois ont abouti avec 115 ms au 95e percentile et un maximum de 116 ms. La météo distante est coupée. Cet essai ne mesure pas le rendu des dix personnages ni le coût de l’hébergement.
 
+## Contrôles de non-régression
+
+La [CI](../.github/workflows/ci.yml) vérifie le catalogue dans le job `tests`. Le job `site` utilise le terrain généré pour rejouer le suivi vérifié et contrôle également les cordées et le sac. Les deux jobs sont obligatoires sur `main`. Pour reproduire ces contrôles, utiliser un compte non privilégié avec les tuiles de la Maladeta, PostgreSQL, ses outils serveur et `libpq` installés. Chaque scénario SQL utilise une base temporaire sur socket Unix avec des comptes fictifs.
+
+```sh
+npm run catalogue:verifier
+bash scripts/test-adventure-party.sh
+python3 -B scripts/bench-adventure-party.py --short
+bash scripts/test-adventure-verified.sh
+cargo run --locked --release -p pyren3d-terrain --example adventure_inventory -- --check
+```
+
+Le test du calendrier couvre la frontière de 22 h du jeu sur deux cycles, en SQL et en Rust. Le banc court de dix sessions contrôle les places, les gestes de cordée, la reconnexion après six secondes et la validation collective. Les latences SQL sont indicatives. Le suivi vérifié contrôle notamment les retraits, la reprise, les doublons et les transferts concurrents.
+
+Le mode `--check` limite les tailles JSON pour 8 et 20 références. Il compare les médianes sur la même machine. Le résumé, la cuisine et l’inventaire doivent chacun prendre moins de la moitié du temps de la vue locale complète. La boutique distante doit rester sous 1,5 fois le temps de la boutique locale. En cas de croissance du catalogue, examiner les données ajoutées avant de modifier les plafonds du banc.
+
 ## Mesurer le catalogue et les inventaires
 
 Lancer `cargo run --release -p pyren3d-terrain --example adventure_inventory` depuis la racine. Le [banc natif](../crates/pyren3d-terrain/examples/adventure_inventory.rs) mesure la construction et la sérialisation JSON de la partie `pack` au refuge, avec 8 puis 20 références. Chaque médiane porte sur 31 mesures après 5 appels de chauffe. Le temps varie selon la machine et exclut le rendu, le reste de la réponse et les échanges réseau.
