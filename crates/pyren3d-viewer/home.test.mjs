@@ -247,3 +247,14 @@ test("the story menu and the firefly deep link stay in the viewer on both layout
     }
   }
 });
+
+test("duration filters partition the 16 stories without losing deep links", async () => {
+  const { storiesByDuration } = await import("./parentheses.js");
+  const short = storiesByDuration("short");
+  const long = storiesByDuration("long");
+  assert.equal(short.length, 15);
+  assert.ok(short.every(s => s.minutes >= 3 && s.minutes <= 5));
+  assert.deepEqual(long.map(s => s.minutes), [10]);
+  assert.deepEqual(new Set([...short, ...long]), new Set(storiesByDuration("all")));
+  assert.equal(new Set([...short, ...long].map(s => s.id)).size, 16);
+});

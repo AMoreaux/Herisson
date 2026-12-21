@@ -2,7 +2,7 @@
 
 ## Parenthèses
 
-À l’accueil, **Parenthèses** propose quinze récits de trois à cinq minutes et une traversée de dix minutes. Choisis un titre dans la liste des seize récits. Échap revient à cette liste depuis chaque récit, même en pause ou avec un panneau ouvert. Les marches suivent les sentiers OpenStreetMap du jeu, avec une météo composée pour le récit et une horloge accélérée (heure locale). Le son respecte les réglages du jeu.
+À l’accueil, **Parenthèses** propose quinze récits de trois à cinq minutes et une traversée de dix minutes. Sous la Voie lactée, un dormeur repose près du feu. La liste sans vignettes est triée par durée. Choisis un titre ou utilise **Me surprendre** pour tirer un récit au hasard parmi les titres affichés. La réduction des animations du système arrête les étincelles, la lueur animée et la respiration du dormeur. Échap revient à cette liste depuis chaque récit, même en pause ou avec un panneau ouvert. Les marches suivent les sentiers OpenStreetMap du jeu, avec une météo composée pour le récit et une horloge accélérée (heure locale). Le son respecte les réglages du jeu.
 
 Le bouton de réglage en haut à droite ouvre **Qualité graphique**, même en plein écran. Déplace le curseur pour choisir un niveau ou coche **Automatique**. **Ultra** conserve les détails du terrain plus loin et renforce la texture des rochers en mode Illustré. Il demande plus de mémoire et de calcul. Sur téléphone, le jeu peut réduire le niveau pour préserver la fluidité.
 
