@@ -160,7 +160,7 @@ Sur la boucle de Villamuerta, vérifier que le D− progresse dès la première 
 
 ### Exploration libre sur ordinateur
 
-En survol, « Outils » donne accès aux traces, aux sentiers, aux joueurs et au profil. Le carnet naturaliste reste accessible avec Maj + N. Les préférences proposent deux styles visuels (Illustré et Photo) et un mode Automatique ou cinq niveaux de qualité, d’Économe à Ultra.
+En survol, « Outils » donne accès aux traces, aux sentiers, aux joueurs et au profil. Le carnet naturaliste reste accessible avec Maj + N. Le paysage reste illustré. Les préférences proposent un mode Automatique ou cinq niveaux de qualité, d’Économe à Ultra.
 
 La météo se choisit pendant la préparation ou en exploration libre. En survol, ouvrir « Météo » à côté de « Réglages ». À pied en exploration, ouvrir « Commandes », cliquer sur la température puis sur « Modifier la météo ».
 

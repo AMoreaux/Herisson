@@ -25,11 +25,11 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use pyren3d_terrain::vegetation::photo::{PhotoGridBuilder, PhotoGrids};
 use pyren3d_terrain::vegetation::spec::{PLACEMENT_MAX_ZOOM, PLACEMENT_MIN_ZOOM};
 use pyren3d_terrain::{
-    animate_factor, classify_renderer, composite_sources, detect_coverage, detect_french_coverage,
-    downsample_rgba, french_credit_visible, french_url, mip_count, needs_french, ortho_label_halo,
-    plan_frame, pnoa_credit_visible, resolve_cell, tile_uniform, FetchHealth, FrenchResponse,
-    GpuClass, LocalProjection, OrthoTileUniform, PlanParams, SlotCache, TerrainTileView, TileId,
-    WmtsKey, WmtsRange, TILE_PX,
+    classify_renderer, composite_sources, detect_coverage, detect_french_coverage, downsample_rgba,
+    french_credit_visible, french_url, mip_count, needs_french, ortho_label_halo, plan_frame,
+    pnoa_credit_visible, resolve_cell, tile_uniform, FetchHealth, FrenchResponse, GpuClass,
+    LocalProjection, OrthoTileUniform, PlanParams, SlotCache, TerrainTileView, TileId, WmtsKey,
+    WmtsRange, TILE_PX,
 };
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
@@ -47,8 +47,6 @@ const BUDGET_SMALL_BYTES: usize = 32 * 1024 * 1024;
 const MAX_ENTRIES: usize = 256;
 /// A terrain tile's uniform is dropped after this many frames unseen.
 const BINDING_TTL_FRAMES: u64 = 300;
-/// « Habillage » transitions, seconds.
-const HABILLAGE_FADE_S: f32 = 0.2;
 /// A PNOA tile with no data waits this long for its French tile before it
 /// is shown alone (and recomposited when the French tile comes).
 const FRENCH_WAIT_MS: f64 = 1_500.0;
@@ -154,7 +152,6 @@ pub struct OrthoFrame<'a> {
     pub now_s: f32,
     /// `performance.now()`, for retries.
     pub now_ms: f64,
-    pub dt_s: f32,
 }
 
 struct TileBinding {
@@ -185,7 +182,6 @@ pub struct OrthoGpu {
     elevations: HashMap<TileId, (f32, f32)>,
     frame_no: u64,
     factor: f32,
-    target: f32,
     loaded_total: u64,
     nodata_tiles: u64,
     aborted: u64,
@@ -273,7 +269,7 @@ impl OrthoGpu {
         let disabled = OrthoTileUniform::disabled();
         let buffer = uniform_buffer(device, &disabled);
         let fallback = bind_group(device, &layout, &buffer, &view, &sampler);
-        let habillage = ortho::initial();
+        let habillage = ortho::current();
         web_sys::console::log_1(
             &format!(
                 "Orthophotos PNOA : {layers} couches 256 px ({} Mo), habillage « {} »",
@@ -299,7 +295,6 @@ impl OrthoGpu {
             elevations: HashMap::new(),
             frame_no: 0,
             factor: habillage.factor(),
-            target: habillage.factor(),
             loaded_total: 0,
             nodata_tiles: 0,
             aborted: 0,
@@ -387,11 +382,6 @@ impl OrthoGpu {
 
     pub fn update(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, input: OrthoFrame<'_>) {
         self.frame_no += 1;
-        if let Some(h) = ortho::take_request() {
-            self.target = h.factor();
-        }
-        self.factor = animate_factor(self.factor, self.target, input.dt_s, HABILLAGE_FADE_S);
-
         let plan = plan_frame(
             input.projection,
             input.tiles,
@@ -508,7 +498,7 @@ impl OrthoGpu {
 
         // New fetches, most urgent first. None in « Relief »: nothing shows.
         // Both services share the in-flight limit.
-        if self.target > 0.0 {
+        if self.factor > 0.0 {
             for key in &plan.wanted {
                 if self.pending.len() + self.fr_pending.len() >= MAX_IN_FLIGHT {
                     break;
