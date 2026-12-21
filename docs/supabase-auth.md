@@ -335,7 +335,7 @@ on conflict (singleton) do update set digest = excluded.digest;
 
 ### Relier le moteur
 
-Le serveur de test local utilise `npm run aneto` après compilation du moteur Aventure et du [site](aventure-recette.md#reproduire-la-première-montée). Le paquet Linux ARM construit avec `ANETO_CLOUD=1` ajoute le binaire et les tuiles d’altitude de niveaux 0 à 4 à la fonction existante. Il conserve la configuration `ANETO_CONFIG` du [serveur de compétition](competition-aneto.md). `AVENTURE_SECRET` est une variable distincte.
+Le serveur de test local utilise `npm run aneto` après compilation du moteur Aventure et du [site](aventure-recette.md). Le paquet Linux ARM construit avec `ANETO_CLOUD=1` ajoute le binaire et les tuiles d’altitude de niveaux 0 à 4 à la fonction existante. Il conserve la configuration `ANETO_CONFIG` du [serveur de compétition](competition-aneto.md). `AVENTURE_SECRET` est une variable distincte.
 
 Pour un déploiement de test sans compétition, construire le même site avec `AVENTURE_CLOUD=1 node scripts/pack-vercel.mjs` et laisser `ANETO_CLOUD` désactivé. Ce paquet requiert uniquement le moteur Linux ARM `adventure` et le secret `AVENTURE_SECRET`. Utiliser un déploiement Preview dédié, vérifier que l’adresse appartient au projet et autoriser son URL de retour exacte avec le `/` final dans la configuration Auth. Conserver l’URL principale et les retours existants. Éviter les domaines génériques. La progression suit le même compte Supabase sur les deux origines. Le cache hors ligne reste propre à chaque origine.
 
