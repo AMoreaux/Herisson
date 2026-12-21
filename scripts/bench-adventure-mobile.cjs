@@ -1,0 +1,154 @@
+// Run with Playwright available on NODE_PATH. All requests stay in the test browser.
+const { chromium, webkit, devices } = require("playwright");
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const { join } = require("node:path");
+
+const snapshots = JSON.parse(execFileSync("cargo", [
+  "run", "--locked", "--quiet", "-p", "pyren3d-terrain", "--example", "adventure_mobile",
+]));
+
+async function exercise(samples) {
+  const { adventureDesk } = await import("/adventure.js");
+  let thumbnails = 0, hidden = 0, comparisons = 0;
+  const clear = CanvasRenderingContext2D.prototype.clearRect;
+  CanvasRenderingContext2D.prototype.clearRect = function (...args) {
+    if (this.canvas.dataset.product) thumbnails++;
+    if (this.canvas.closest(".av-detail") && !this.canvas.getClientRects().length) hidden++;
+    return clear.apply(this, args);
+  };
+  window.pyren3dCourse = raw => {
+    const { op, view } = JSON.parse(raw);
+    if (op === "compare") {
+      comparisons++;
+      return JSON.stringify({ before: {}, after: {}, wait: 0 });
+    }
+    if (op === "visited") return JSON.stringify({ places: [{ id: "hut", name: "Hospice", kind: "refuge" }] });
+    return JSON.stringify({
+      avatar: { skin: 0, hair: 0, shorts: 0 }, status: {}, journey: { drops: 300 },
+      here: { guarded: true, name: "Hospice de France" }, pack: samples[view],
+    });
+  };
+  const tick = adventureDesk();
+  const at = selector => document.querySelector(selector);
+  const controls = at("#av-quick");
+  controls.hidden = false;
+  controls.insertAdjacentHTML("beforeend", '<button data-av="shop">Boutique</button><button data-av="pack">Sac</button>');
+  const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  async function settle() {
+    await frame();
+    await frame();
+    await frame();
+  }
+  const times = {};
+  async function measure(key, selector) {
+    const start = performance.now();
+    at(selector).click();
+    document.body.getBoundingClientRect();
+    (times[key] ??= []).push(performance.now() - start);
+    await settle();
+  }
+  await import("/adventure-avatar.js");
+  at("#av-quick [data-av=shop]").click();
+  await settle();
+  // IntersectionObserver can run after several animation frames on a busy runner.
+  for (let i = 0; !thumbnails && i < 120; i++) await frame();
+  const first = at(".av-grid button");
+  const initial = thumbnails;
+  for (let i = 0; i < 12; i++) {
+    await measure("pick", ".av-grid button");
+    if (!at("[data-selected] .av-detail[data-item]")) throw Error("Missing detail");
+    await measure("back", "#av-dialog [data-av=back]");
+    if (at("[data-selected]")) throw Error("Missing grid");
+  }
+  const kept = first === at(".av-grid button");
+  const repeated = thumbnails - initial;
+  for (let i = 0; i < 9; i++) {
+    await measure("pack", "#av-quick [data-av=pack]");
+    await measure("shop", "#av-quick [data-av=shop]");
+  }
+  const medianMs = {};
+  for (const [key, values] of Object.entries(times)) {
+    const sorted = values.slice(1).sort((a, b) => a - b);
+    medianMs[key] = Number(sorted[Math.floor(sorted.length / 2)].toFixed(2));
+  }
+  at('#av-dialog [data-av=close]').click();
+  await settle();
+  const retained = document.querySelectorAll("#av-dialog canvas").length;
+  const journal = { drops: 300, position: [0, 0], heading: 0, lampPct: 15,
+    goal: { name: "Hospice", distance: 900, bearing: 52 } };
+  const live = { adventure: true, journal };
+  tick(live);
+  await settle();
+  const observer = new MutationObserver(() => {});
+  observer.observe(document.body, { subtree: true, attributes: true, childList: true });
+  for (let i = 0; i < 500; i++) {
+    journal.position = [i, 0];
+    journal.goal.distance = 900 - i;
+    tick(live);
+  }
+  const moving = observer.takeRecords().length;
+  for (let i = 0; i < 500; i++) tick(live);
+  const idle = observer.takeRecords().length;
+  observer.disconnect();
+  const metrics = { medianMs, initial, repeated, kept, hidden, comparisons, moving, idle, retained };
+  live.camera = "map";
+  tick(live);
+  if (!document.getElementById("av-visit-hut")) throw Error("Missing visited pin");
+  live.camera = "follow";
+  tick(live);
+  at("#av-quick [data-av=shop]").click();
+  return metrics;
+}
+
+async function run(engine, device) {
+  const browser = await engine.launch();
+  try {
+    const page = await browser.newPage(devices[device]);
+    page.setDefaultTimeout(5000);
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.route("**/*", route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== "http://localhost:9039") return route.abort();
+      const file = url.pathname.slice(1);
+      if (!file) return route.fulfill({ contentType: "text/html", body:
+        '<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="adventure.css">' +
+        '<body data-adventure><section id="course" hidden></section><dialog id="profil-dialog" hidden></dialog>' });
+      if (/^supabase\/functions\/_shared\/coros\/[\w.-]+\.js$/.test(file)) return route.fulfill({ path: file });
+      if (/^(?:(?:donnees|assets)\/)?[\w.-]+\.(?:js|css|json|svg)$/.test(file))
+        return route.fulfill({ path: join("crates/pyren3d-viewer", file) });
+      return route.abort();
+    });
+    await page.goto("http://localhost:9039/");
+    const result = await page.evaluate(exercise, snapshots);
+    console.log(device, result);
+    assert.ok(result.initial > 0 && result.kept);
+    assert.equal(result.repeated, 0);
+    assert.equal(result.hidden, 0);
+    assert.equal(result.comparisons, 0);
+    assert.equal(result.idle, 0);
+    assert.equal(result.retained, 0);
+    const search = page.locator('[data-field="query"]');
+    await search.fill("pansement");
+    await page.locator('.av-grid button[data-id="pansement"]').tap();
+    await page.locator('[data-av="pay"]:enabled').waitFor();
+    await page.evaluate(() => dispatchEvent(new Event("adventure-shop-progress")));
+    await page.locator('[data-av="pay"]:enabled').waitFor();
+    await page.locator('#av-dialog [data-av="back"]').tap();
+    assert.equal(await search.inputValue(), "pansement");
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ width: 1100, height: 850 });
+    await page.locator('.av-detail[data-item="pansement"]').waitFor();
+    await page.setViewportSize(viewport);
+    await page.locator(".av-detail").waitFor({ state: "detached" });
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+}
+
+(async () => {
+  await run(chromium, "Pixel 7");
+  await run(webkit, "iPhone 13");
+})();

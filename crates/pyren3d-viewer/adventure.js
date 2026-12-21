@@ -867,9 +867,13 @@ export function adventureDesk() {
     goBack();
   });
   dialog.addEventListener("close", () => {
+    // close is queued. A new panel may have opened in the meantime.
+    if (dialog.open) return;
     trail.length = 0;
     ++serial;
     thumbnails?.disconnect();
+    thumbnails = null;
+    if (dialog.hasAttribute("data-gear")) content.replaceChildren();
     notice("");
   });
   dialog.addEventListener("change", (e) => {

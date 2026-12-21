@@ -731,7 +731,7 @@ export function inventory(s, view, ui = {}) {
   const readOnly = section === "reserve" && !s.here?.guarded && list.length > 0;
   const showFilters = shop || ui.query || ui.category || list.length > 6;
   const doll = section === "pack" && !item && !kitsOpen;
-  return top + `<div class="av-workbench" ${doll ? "data-outfit" : ""} ${selected || kitsOpen ? "data-selected" : ""}>
+  return top + `<div class="av-workbench" ${shop ? "data-shop" : ""} ${doll ? "data-outfit" : ""} ${selected || kitsOpen ? "data-selected" : ""}>
     <div class="av-browse">${heading}${showFilters ? filters({ ...ui, section }) : ""}
       <div class="av-list" tabindex="0" aria-label="${tabs[section]}">
       ${readOnly ? note("Récupère ces objets dans un refuge gardé.") : ""}
