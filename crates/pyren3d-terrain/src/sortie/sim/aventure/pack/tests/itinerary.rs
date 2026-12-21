@@ -215,3 +215,47 @@ fn projected_training_only_changes_the_runner_after_an_eligible_night() {
     assert_eq!(json!(journey), before);
     assert_eq!(p.run.rt.engine.athlete.vo2max, 40.);
 }
+
+#[test]
+fn guarded_night_matches_sleep_without_camp_gear_or_meals() {
+    let p = Player::new();
+    let mut trial = p.run.clone();
+    trial.rt.fatigue.legs = 0.6;
+    trial.rt.hydration.as_mut().unwrap().lost_l += 0.45;
+    let mut actual = trial.clone();
+    let mut journey = Journey::default();
+    let mut plan = Itinerary::new(&trial, &p.pack, &journey);
+    let route = Supplies::new(&trial);
+    let pos = [0., 0., 1800.];
+    let (report, arrival) = plan.finish_at_refuge(&mut trial, &route, 1., "Refuge", pos);
+    assert_eq!(json!(arrival)["balanceMl"], -450);
+    assert_eq!(report["refuge"], true);
+    assert!(report["meal"].is_null() && report["recoveryPct"].is_null());
+    assert_eq!(report["morning"]["massG"], p.pack.mass_g());
+    Journey::balance_in_hut(&mut actual);
+    journey.begin_rest("sleep", true).unwrap();
+    assert!(journey.rest_frame(&mut actual, 120.));
+    let expected = json!(crate::aventure_atlas::StageForm::read(&actual));
+    for key in ["glycogenG", "balanceMl", "legsPct"] {
+        assert_eq!(report["morning"][key], expected[key]);
+    }
+    assert_eq!(report["morning"]["balanceMl"], 0);
+    assert_eq!(report["missingMl"], 450);
+}
+
+#[test]
+fn hut_leaves_the_only_dinner_for_camp_and_resets_the_walk_gate() {
+    let p = loaded(1);
+    let mut trial = p.run.clone();
+    let mut plan = Itinerary::new(&trial, &p.pack, &Journey::default());
+    let route = Supplies::new(&trial);
+    let (hut, _) = plan.finish_at_refuge(&mut trial, &route, 60., "Refuge", [0., 0., 1800.]);
+    assert_eq!(hut["fills"], json!(["Refuge"]));
+    assert_eq!(hut["morning"]["massG"], p.pack.mass_g());
+    let (_, short) = walk(&mut plan, &mut trial, 10, true);
+    assert!(short["meal"].is_string());
+    assert!(short["sleepWalkS"].as_f64().unwrap() > 0.);
+    let (_, long) = walk(&mut plan, &mut trial, 1400, true);
+    assert!(long["morning"].is_object());
+    assert!(long["meal"].is_null());
+}

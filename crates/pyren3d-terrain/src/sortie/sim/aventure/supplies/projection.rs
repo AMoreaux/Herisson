@@ -100,6 +100,27 @@ impl Itinerary {
             .0
     }
 
+    /// The caller verifies a guarded intermediate stop. The hut provides water
+    /// and a bed. No purchase, camp setup or stove use is assumed.
+    pub fn finish_at_refuge(
+        &mut self,
+        run: &mut Sortie,
+        supplies: &Supplies,
+        walk_s: f64,
+        name: &str,
+        pos: [f64; 3],
+    ) -> (Value, StageForm) {
+        let (mut report, arrival) =
+            self.finish_stage_with_arrival(run, supplies, walk_s, Some(name), None);
+        Journey::project_sleep(run, pos, None, &mut self.progress);
+        self.water.wake_in_hut();
+        self.walk_left_s = Journey::CAMP_WALK_S as f64;
+        self.credit_g = Self::available(run);
+        report["refuge"] = json!(true);
+        report["morning"] = self.state(StageForm::read(run));
+        (report, arrival)
+    }
+
     /// Keep a typed reading before the simulated dinner and night change the runner.
     pub fn finish_stage_with_arrival(
         &mut self,
@@ -156,9 +177,7 @@ impl Itinerary {
                     Journey::project_sleep(
                         run,
                         pos,
-                        summary.quality_pct,
-                        cold,
-                        sheltered,
+                        Some((summary.quality_pct, cold, sheltered)),
                         &mut self.progress,
                     );
                     self.walk_left_s = Journey::CAMP_WALK_S as f64;
