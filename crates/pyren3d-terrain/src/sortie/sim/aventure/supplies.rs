@@ -44,6 +44,17 @@ impl Supplies {
         end: [f64; 3],
         distance: f64,
     ) -> f64 {
+        self.project_sample(run, at, end, distance, None)
+    }
+
+    fn project_sample(
+        &mut self,
+        run: &mut Sortie,
+        at: Conditions,
+        end: [f64; 3],
+        distance: f64,
+        bend: Option<(f64, f64)>,
+    ) -> f64 {
         let rt = &mut run.rt;
         rt.paused = false;
         rt.refuge = None;
@@ -57,8 +68,15 @@ impl Supplies {
             let rt = &mut run.rt;
             let probe = rt.movement_probe(rt.effort(false).0, at);
             let speed = probe.speed_mps.max(0.01);
-            let dt = (left / speed).min(5.);
+            let mut dt = (left / speed).min(5.);
             let moved_m = (speed * dt).min(left);
+            if let Some((elapsed, interval)) = bend.filter(|_| left - moved_m <= 1e-6) {
+                // Charge the last partial tick to effort and provisions, never
+                // to distance. Ignore roundoff at an exact tick boundary.
+                let duration = elapsed + seconds + dt;
+                let ticks = ((duration - 1e-9) / interval).ceil();
+                dt += (ticks * interval - duration).max(0.);
+            }
             let frame = rt.step(StepInput {
                 at,
                 boost: false,
