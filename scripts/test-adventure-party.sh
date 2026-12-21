@@ -48,6 +48,7 @@ insert into public.adventure_saves(owner_id,adventure_id,revision,write_id,paylo
           ))::text from auth.users;
 
 \i supabase/migrations/20261219140000_adventure_equipment.sql
+\i supabase/migrations/20261221123000_adventure_calendar.sql
 
 -- Upgrade an existing save, then check personal equipment without changing the fixtures.
 begin;
@@ -271,31 +272,47 @@ declare
     a uuid;
     loan uuid;
 begin
-    -- Four independent server controls for day, night, winter, no gear.
+    -- Real UTC instants corresponding to Aug 10 at 11:00, Jan 10 at
+    -- 11:00 and Aug 10 at midnight in the shared adventure calendar.
+    set local timezone = 'Pacific/Auckland';
     assert (select count(*)=19 from public.adventure_ice);
     assert (select count(*)=5 from public.adventure_party_peaks where gate>=25);
     assert not has_table_privilege('authenticated','public.adventure_ice','select');
     assert not has_function_privilege('authenticated',
         'public.adventure_gate(point,point,timestamptz,boolean,boolean)','execute');
     select * into r from public.adventure_gate(point(3664,-3410),point(3665,-3409),
-        '2026-08-10 11:00Z',false,true);
+        '2026-12-29 09:50Z',false,true);
     assert r.required=2 and r.allowed;
     -- The endpoints lie outside Corredor Estasen. Check the intermediate steps.
     select * into r from public.adventure_gate(point(3250,-3214),point(3305,-3214),
-        '2026-01-10 11:00Z',false,true);
+        '2026-11-24 01:50Z',false,true);
     assert r.required=2 and not r.allowed, row_to_json(r)::text;
     select * into r from public.adventure_gate(point(3200,-2400),point(3204,-2400),
-        '2026-01-10 11:00Z',false,true);
+        '2026-11-24 01:50Z',false,true);
     assert r.required=3 and not r.allowed, row_to_json(r)::text;
     select * into r from public.adventure_gate(point(3200,-2400),point(3204,-2400),
-        '2026-08-10 11:00Z',true,false);
+        '2026-12-29 09:50Z',true,false);
     assert r.required=2 and r.allowed;
     select * into r from public.adventure_gate(point(3390,-3205),point(3394,-3205),
-        '2026-08-10 00:00Z',true,false);
+        '2026-12-29 08:00Z',true,false);
     assert r.required=2 and not r.allowed;
     select * into r from public.adventure_gate(point(3070,-2879),point(3090,-2879),
-        '2026-08-10 11:00Z',false,true);
+        '2026-12-29 09:50Z',false,true);
     assert r.required=1 and not r.allowed;
+
+    -- 22:00 UTC on the real launch day is noon on June 26 in game.
+    select * into r from public.adventure_gate(point(3390,-3205),point(3394,-3205),
+        '2026-12-21 22:00Z',true,false);
+    assert r.allowed;
+    -- The night boundary is 22:00 UTC in game, repeated every four hours.
+    for i in 0..1 loop
+        select * into r from public.adventure_gate(point(3390,-3205),point(3394,-3205),
+            timestamptz '2026-12-29 11:40Z' + interval '4 hours' * i,true,false);
+        assert not r.allowed;
+        select * into r from public.adventure_gate(point(3390,-3205),point(3394,-3205),
+            timestamptz '2026-12-29 11:39:59Z' + interval '4 hours' * i,true,false);
+        assert r.allowed;
+    end loop;
 
     -- A client claiming "solo, no gear" must neither lower the threshold
     -- nor allow a glacier crossing without the actual saved tools.

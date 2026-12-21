@@ -317,6 +317,7 @@ Utiliser le même projet de test pour [la configuration publique](../crates/pyre
 7. [Variantes de matériel en cordée](../supabase/migrations/20261219140000_adventure_equipment.sql)
 
 8. [Comptes par e-mail](../supabase/migrations/20261220120000_email_members.sql)
+9. [Calendrier des passages en cordée](../supabase/migrations/20261221123000_adventure_calendar.sql)
 
 La septième migration utilise PostgreSQL 17 ou plus récent et recalcule les indicateurs de cordée des sauvegardes existantes. Prévoir le verrouillage de la table pendant ce recalcul. Les objets possédés et les soldes restent inchangés.
 
