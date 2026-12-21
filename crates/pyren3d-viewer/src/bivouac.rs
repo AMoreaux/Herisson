@@ -48,6 +48,11 @@ fn fire(scene: Scene) -> f32 {
     (1. - smoothstep(-5., 4., scene.sun)) * (1. - smoothstep(3., 6., scene.wind.length()))
 }
 
+/// Translucent volumes shared by warm drinks and the walker's breath.
+pub(crate) fn vapor(parts: &mut Vec<Part>, center: Vec3, size: Vec3, color: u32, opacity: f32) {
+    Mesh(parts).ball(center, size, color, 13. + opacity);
+}
+
 struct Mesh<'a>(&'a mut Vec<Part>);
 impl Mesh<'_> {
     fn shape(&mut self, center: Vec3, axes: Mat3, color: u32, material: f32) {

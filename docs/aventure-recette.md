@@ -202,6 +202,12 @@ Porter une veste par vent soutenu (au moins 5,5 m/s ou rafales à 9,5 m/s). Vér
 
 Remonter une pente de plus de 6° pendant plusieurs secondes. Vérifier deux inspirations brèves suivies chacune d’une expiration plus longue, y compris avec les bâtons. Tester la pause, la reprise et **Ambiance de la vallée** à zéro. Vérifier que les gestes ne se superposent ni à la nage, ni aux haltes assises, ni aux scènes de bivouac.
 
+### Vérifier le souffle dans le froid
+
+Sur ordinateur et téléphone, cadrer le marcheur de profil en Poursuite en hiver. Comparer une halte, une montée soutenue et le retour au repos. Pendant les deux grandes respirations audibles, vérifier que les nuages apparaissent à l’expiration et continuent de dériver si le marcheur tourne la tête. Au col et au sommet, observer le souffle quand le personnage se penche puis se redresse.
+
+Comparer par vent faible et fort. La température locale module la buée entre −9 °C et 9 °C. Ce réglage visuel et le retour progressif au calme laissent le calcul de l’effort inchangé. Vérifier l’absence de buée par temps doux, en pause, sur la carte, en vue immersive, à l’intérieur du refuge et avec les animations réduites. Les [tests du souffle](../crates/pyren3d-viewer/src/adventure_breath.rs) couvrent aussi le changement de position et les fréquences d’affichage.
+
 ### Vérifier les empreintes dans la neige
 
 Sur ordinateur et téléphone, marcher quelques secondes sur une pente enneigée en Poursuite. Replier les jauges, s’arrêter et regarder derrière soi. Vérifier l’alternance des deux semelles, le sens des pointes, l’absence de nouveaux pas à l’arrêt et la stabilité des traces quand la caméra tourne ou change de distance. Refaire le trajet sur herbe nue puis au bord de l’eau. Les traces doivent rester sur la neige.

@@ -1479,11 +1479,12 @@ impl Gpu {
             }
             self.buildings.draw(&mut pass);
             self.vegetation.draw(&mut pass);
-            self.fauna.draw(&mut pass);
             if let Some(gate) = &self.race_gate {
                 gate.draw(&mut pass, self.buildings.station_print());
             }
             self.runner.draw(&mut pass);
+            // The transparent breath must test against the walker's depth.
+            self.fauna.draw(&mut pass);
             self.others.draw(&mut pass);
             if !illustrated {
                 self.trails.draw(&mut pass, self.explored.is_some());
