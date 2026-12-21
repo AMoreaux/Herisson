@@ -165,7 +165,10 @@ assert.equal(before.display.incident, null);
 // Seed an almost complete heat episode in the private fixture. Weather
 // now belongs to the game and is not supplied by an external service.
 const warm = savedState();
-warm.snapshot.thermal.state = "chaud";
+warm.snapshot.thermal_loads.ambient = 0.65;
+warm.snapshot.thermal_loads.reading.heat = 0.65;
+warm.snapshot.thermal_loads.reading.cold = 0;
+warm.journey.events.last_hot_at = 595;
 warm.journey.events.hot_s = 595;
 replaceState(warm);
 // Use the real database clock for both the interruption and its suffix.
