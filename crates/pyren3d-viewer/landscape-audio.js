@@ -155,11 +155,11 @@ function thunder(ctx, output, noise, level, side, at) {
   }
 }
 
-function phrase(ctx, output, insect, strength, at) {
+function phrase(ctx, output, insect, strength, at, side, pitch) {
   const pan = ctx.createStereoPanner();
-  pan.pan.value = Math.random() * 1.7 - 0.85;
+  pan.pan.value = side ?? Math.random() * 1.7 - 0.85;
   pan.connect(output);
-  const base = insect ? 3950 + Math.random() * 550 : 1750 + Math.random() * 1050;
+  const base = pitch ?? (insect ? 3950 + Math.random() * 550 : 1750 + Math.random() * 1050);
   let t = at + 0.02;
   const notes = insect ? 8 : 2 + Math.floor(Math.random() * 4);
   for (let i = 0; i < notes; i++) {
@@ -210,10 +210,18 @@ function lodgeSound(ctx, output, door) {
   }
 }
 
+// A single call, then a higher answer across the valley. Sample the wake
+// clock so a pause never schedules a burst of missed notes on return.
+const dawnCalls = [
+  [2, -.55, 1870], [5.4, .64, 2590], [8.6, -.55, 1870],
+  [10.5, .64, 2590], [13.5, -.55, 1870], [14.9, .64, 2590],
+];
+
 export function landscapeAmbience(ctx) {
   let inside = false;
   let bed, output, expiry, next = 0, insect, lastThunder;
   let noise, impulse, story, adventure, lastSeconds, lastPoll;
+  let lastWake = -1;
   function stop() {
     if (!bed) return;
     output.gain.setTargetAtTime(0, ctx.currentTime, 0.055);
@@ -227,7 +235,7 @@ export function landscapeAmbience(ctx) {
     const jump = scene.story && (scene.storySeconds < lastSeconds ||
       Math.abs(scene.storySeconds - lastSeconds - (t - lastPoll)) > .65);
     const trail = !!scene.adventure && !scene.indoor;
-    if (scene.story !== story || jump || trail !== adventure) {
+    if (scene.story !== story || jump || trail !== adventure || (scene.wakeSeconds != null) !== (lastWake >= 0)) {
       stop();
       if (scene.story !== story || jump) lastThunder = undefined;
     }
@@ -256,6 +264,18 @@ export function landscapeAmbience(ctx) {
       lastThunder = id;
       if (!inside) bed.thunder(level, side, t);
     }
+    if (scene.wakeSeconds != null) {
+      const seconds = scene.wakeSeconds;
+      const weather = (1 - .8 * clamp(scene.rain / 4)) * (1 - .65 * clamp(scene.wind / 50));
+      const habitat = scene.forest ? 1 : scene.snow || scene.altitude > 2500 ? .4 : .75;
+      for (const [at, side, pitch] of dawnCalls) {
+        if (lastWake < at && seconds >= at && seconds - at < .45)
+          phrase(ctx, bed.output, false, (.46 + .4 * clamp(seconds / 10)) * weather * habitat, t, side, pitch);
+      }
+      lastWake = seconds;
+    } else {
+      lastWake = -1;
+    }
     // Give the new chorus a chance to enter after a fast sunset.
     if (insect !== (mix.insects > mix.birds)) {
       insect = mix.insects > mix.birds;
@@ -265,7 +285,7 @@ export function landscapeAmbience(ctx) {
       lodgeSound(ctx, output, false);
       next = t + 5 + Math.random() * 9;
     }
-    if (t >= next) {
+    if (scene.wakeSeconds == null && t >= next) {
       const strength = Math.max(mix.birds, mix.insects);
       if (strength > 0.065) {
         phrase(ctx, bed.output, insect, Math.sqrt(strength), t);

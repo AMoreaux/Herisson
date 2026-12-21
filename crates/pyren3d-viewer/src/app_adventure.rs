@@ -97,6 +97,7 @@ pub(in crate::app) struct CampPreview {
 
 pub(in crate::app) struct Adventure {
     pub(in crate::app) dream: Option<crate::parenthese::Journey>,
+    pub(in crate::app) wake: Option<crate::adventure_clock::CampWake>,
     pub(in crate::app) fire: crate::bivouac::CampFire,
     pub(in crate::app) preview: Option<CampPreview>,
     pub(in crate::app) clock: crate::adventure_clock::AdventureClock,
@@ -315,6 +316,7 @@ impl App {
             playback: Default::default(),
             fire: Default::default(),
             dream: None,
+            wake: None,
             preview: None,
             panorama: Default::default(),
             journey,
@@ -678,6 +680,7 @@ impl App {
             a.journey.prepare(run, a.pack.light(), a.party.size());
         }
         if a.journey.distress_cause(run).is_some() {
+            a.wake = None;
             self.trail.free.speed = 0.;
             if hidden || a.playback.paused() {
                 return;
@@ -696,6 +699,20 @@ impl App {
             }
             return;
         }
+        // The night's result is already committed. No simulation steps,
+        // replay orders or extra battery use during the optional view.
+        if let Some(wake) = &mut a.wake {
+            if a.journey.waiting()
+                || !a.pack.camped()
+                || a.save_error.is_some()
+                || (!hidden && !a.playback.paused() && wake.advance(dt))
+            {
+                a.wake = None;
+            }
+            self.trail.free.speed = 0.;
+            self.trail_place_free();
+            return;
+        }
         let suspended = a.journey.waiting() || hidden;
         let idle = a.playback.check_idle(
             self.last_time,
@@ -712,6 +729,7 @@ impl App {
         }
         a.until_save -= dt;
         if a.journey.resting() {
+            let night = a.journey.camp_sleep().is_some();
             let rest = a.journey.rest_info();
             let before = run.clock_s;
             let totals = (run.rt.session.distance_m, run.rt.session.ascent_m);
@@ -757,6 +775,9 @@ impl App {
                 }
                 ui::show_pill(&a.notice, 5., false, now_s());
                 self.adventure_checkpoint();
+                if night {
+                    self.start_camp_wake(now * 1000.);
+                }
             } else if a.until_save <= 0. {
                 self.save_adventure();
             }
@@ -871,6 +892,27 @@ impl App {
             .is_some_and(|a| a.until_save <= 0.)
         {
             self.save_adventure();
+        }
+    }
+
+    fn start_camp_wake(&mut self, now_ms: f64) {
+        let [x, y, z] = self.trail.feet;
+        let (lon, lat) = self.layout.projection.to_wgs84(x, z);
+        let Some(a) = self
+            .trail
+            .adventure
+            .as_mut()
+            .filter(|a| !a.playback.paused())
+        else {
+            return;
+        };
+        a.wake = crate::adventure_clock::CampWake::new(now_ms, lat, lon, |dx, dz| {
+            self.layout
+                .sample_elevation(&self.heights, x + dx, z + dz)
+                .map(|h| f64::from(h) - y - 1.8)
+        });
+        if a.wake.is_some() {
+            self.nav_select(self.camp_camera());
         }
     }
 

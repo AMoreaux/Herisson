@@ -1308,6 +1308,27 @@ impl App {
             if let Some(a) = self.trail.adventure.as_mut() {
                 a.dream = dream;
             }
+        } else if let Some(wake) = self.trail.adventure.as_ref().and_then(|a| a.wake) {
+            let previous = self.camera;
+            let feet = Vec3::from_array(self.trail.feet.map(|p| p as f32));
+            let camp = self.fauna.shelter.map_or(feet, |s| s.base.lerp(feet, 0.37));
+            let t = if app_map::reduced_motion() {
+                0.5
+            } else {
+                wake.progress() as f32
+            };
+            // Frame both the standing walker and the outer guy lines in portrait.
+            let range = 6.5_f32.max(6.1 / self.gpu_aspect().max(0.32));
+            self.camera = self.follow_camera(
+                camp + Vec3::Y * 0.75,
+                wake.heading - 3. + 4. * t,
+                range + t,
+                range * (0.14 + 0.06 * t),
+                11. + t * 4. + wake.elevation * 0.20,
+                58.,
+            );
+            self.draw_scene(frame_ms, dt);
+            self.camera = previous;
         } else {
             self.draw_scene(frame_ms, dt);
         }

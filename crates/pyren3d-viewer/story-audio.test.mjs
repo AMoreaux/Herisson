@@ -67,6 +67,24 @@ function context() {
   };
 }
 
+test("the first camp birds wait for dawn, answer and never catch up missed songs", () => {
+  const ctx = context(), mix = landscapeAmbience(ctx);
+  const scene = { adventure: true, altitude: 1900, sun: -4, azimuth: 70, wind: 4, rain: 0 };
+  const play = wakeSeconds => mix({ ...scene, wakeSeconds }, .5);
+  play(0);
+  assert.equal(ctx.tones.length, 0);
+  play(2.1);
+  const first = ctx.tones.length;
+  assert.ok(first >= 2 && first <= 5);
+  mix(null, 0);
+  play(2.1);
+  play(9.8);
+  assert.equal(ctx.tones.length, first);
+  play(10.6);
+  assert.ok(ctx.tones.length > first);
+  mix(null, 0);
+});
+
 test("stereo reflections arrive after the direct sound and decay", () => {
   const impulse = reflections(context());
   assert.notDeepEqual(impulse.getChannelData(0), impulse.getChannelData(1));

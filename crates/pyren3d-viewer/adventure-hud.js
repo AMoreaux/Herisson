@@ -4,8 +4,8 @@ import { dreamOverlay } from "./dream.js";
 import { stories } from "./parentheses.js";
 import { clock } from "./adventure-ui.js";
 
-// Only the rest clock advances the shot. Dismissing the dialog returns
-// the camera to the shelter without issuing a rest or navigation order.
+// One modal across the cut from the dream to the real campsite. Leaving
+// the dream keeps sleep running. Leaving the sunrise reveals the report.
 export function mountCampDream(back, pause) {
   const dialog = document.createElement("dialog");
   dialog.id = "camp-dream";
@@ -21,7 +21,7 @@ export function mountCampDream(back, pause) {
   document.body.append(dialog);
   const [toggle, leave] = dialog.querySelectorAll("button");
   const time = dialog.querySelector("time");
-  let overlay, hide, paused;
+  let overlay, hide, paused, phase;
   function reveal() {
     clearTimeout(hide);
     dialog.classList.remove("quiet");
@@ -44,26 +44,32 @@ export function mountCampDream(back, pause) {
     },
     update(journal) {
       const dream = journal?.dream;
-      if (!dream) {
-        if (overlay) {
-          clearTimeout(hide);
-          overlay.stop();
-          overlay = null;
-          dialog.querySelector("canvas").remove();
-          dialog.close();
-        }
-        return;
-      }
-      if (!overlay) {
-        dialog.querySelector("p").textContent = stories.find(s => s.id === dream.id).title;
-        overlay = dreamOverlay(dialog, dream.id);
+      const wake = journal?.wake;
+      const next = wake ? "wake" : dream?.id;
+      if (next !== phase) {
+        phase = next;
+        clearTimeout(hide);
+        overlay?.stop();
+        overlay = null;
+        dialog.querySelector("canvas")?.remove();
+        if (!phase) return dialog.close();
+        dialog.querySelector("p").textContent = wake ? "Le jour se lève" : stories.find(s => s.id === phase).title;
+        dialog.querySelector("section").setAttribute("aria-label", wake ? "Réveil au bivouac" : "Rêve au bivouac");
+        leave.textContent = wake ? "Voir le bilan" : "Retour au bivouac";
+        time.hidden = !!wake;
+        if (!wake) overlay = dreamOverlay(dialog, phase);
         paused = null;
-        dialog.showModal();
+        if (!dialog.open) dialog.showModal();
       }
-      if (paused !== dream.paused) {
-        paused = dream.paused;
+      if (!phase) return;
+      if (paused !== (wake ?? dream).paused) {
+        paused = (wake ?? dream).paused;
         toggle.textContent = paused ? "Reprendre" : "Pause";
         reveal();
+      }
+      if (wake) {
+        dialog.style.setProperty("--night", Math.max(0, 1 - wake.progress * 20, 1 - (1 - wake.progress) * 32));
+        return;
       }
       const remaining = journal.rest.remaining;
       time.textContent = clock(Math.ceil(remaining));
@@ -164,7 +170,7 @@ export function panoramaReady(s) {
   const j = s?.journal;
   return !!(s?.adventure && j && ["chase", "orbit", "drone", "eyes"].includes(s.camera)
     && !s.paused && !s.seated && !s.swimming && !s.fork && s.velocity === 0 && s.walkRemaining == null
-    && !s.quick?.busy && !j.campPreview && !j.busy && !j.rest && !j.room && !j.sight && !j.waiting
+    && !s.quick?.busy && !j.campPreview && !j.busy && !j.rest && !j.wake && !j.room && !j.sight && !j.waiting
     && !j.distress && !j.incident && !j.effect && !j.camp?.cooking && !(j.camp?.remaining > 0)
     && !j.cold?.blanket && !j.cold?.alert && !j.cold?.danger
     && (j.lampPct == null || j.lampPct > 20));
