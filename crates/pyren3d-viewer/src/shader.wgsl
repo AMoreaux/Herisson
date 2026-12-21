@@ -100,7 +100,10 @@ var land_cover: texture_2d<f32>;
 @group(0) @binding(7) var lake_relief: texture_2d<f32>;
 
 fn cretes() -> bool {
-    return frame.sun_dir.w >= 1.0;
+    // ortho::current() now exposes only Illustré. This must be constant:
+    // compiling both terrain paths with snow tracks exceeds the Metal
+    // compiler budget on some devices. sun_dir.w still controls atlas fade.
+    return true;
 }
 
 fn daylight() -> f32 {
