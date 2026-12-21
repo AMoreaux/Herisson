@@ -308,7 +308,7 @@ En refuge gardé, le calcul applique le sommeil du dortoir, le séchage des vêt
 
 Au réveil, la prévision tient compte de la récupération, des provisions restantes et des progrès que la marche pourrait te faire gagner. Par exemple, si tu franchis un seuil de montée en chemin, le calcul applique ta nouvelle aptitude après la prochaine nuit complète. Estimer ou enregistrer un trajet ne te donne aucun point d’expérience.
 
-Au bivouac, sans abri ou si le temps de marche depuis la dernière nuit est insuffisant, la projection continue sans le bénéfice de la nuit. L’effort choisi et la météo du moment restent les mêmes, avec adaptation à l’altitude. Les durées indiquées couvrent la marche seule. Le jeu ne dévoile aucun imprévu et ne garantit pas de pouvoir monter l’abri à l’arrivée. Un passage bloqué ou une liaison directe hors réseau demande de revoir le trajet.
+Au bivouac, sans abri ou si le temps de marche depuis la dernière nuit est insuffisant, la projection continue sans le bénéfice de la nuit. L’effort choisi et la météo du moment restent les mêmes, avec adaptation à l’altitude. Les durées indiquées couvrent la marche seule. Le GPS inclut le temps nécessaire pour changer de direction à chaque point du tracé. Cet effet se remarque surtout en descente, quand les virages se succèdent rapidement. La cadence réelle de ton appareil peut faire légèrement varier la durée. Le jeu ne dévoile aucun imprévu et ne garantit pas de pouvoir monter l’abri à l’arrivée. Un passage bloqué ou une liaison directe hors réseau demande de revoir le trajet.
 
 ### Lire les propositions de bivouac
 

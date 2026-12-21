@@ -406,16 +406,18 @@ Le test calcule tout le plan avant le premier pas avec le [profil GPS du jeu](..
 
 Le serveur reçoit les directions et les actions, puis simule le trajet seconde par seconde à 55 % d’effort. Le marcheur prend une barre ou une gorgée aux endroits où le plan initial en prévoit. Il remplit les gourdes aux sources connues, cuisine et dort entre les étapes avec une reconnexion pendant la cuisson et le sommeil. Le plan fait le plein dès que la source est à portée et le marcheur au point de passage. La dernière gorgée d’une flasque peut donc différer. Le serveur détermine seul l’allure, les consommations et la récupération.
 
+Chaque ordre du serveur vise un seul point pendant une seconde simulée. Si le marcheur atteint sa cible avant la fin de la seconde, la prévision compte la fraction restante dans l’effort et les provisions. Le [guidage dans le navigateur](../crates/pyren3d-viewer/src/app_adventure.rs) peut changer de cible à chaque sous-pas. Le GPS utilise alors une cadence de référence de 60 images par seconde. Les échantillons de terrain tous les 3 m au maximum ne sont pas des cibles supplémentaires. Les erreurs ci-dessous mesurent le rejeu par ordres entiers.
+
 #### Tracés imposés
 
 | Parcours depuis La Besurta | Rejeu du serveur | Plan du départ | Somme des prévisions du matin | Erreur absolue départ / matin |
 | --- | ---: | ---: | ---: | ---: |
-| 3 jours, tente Altitude, retour vers la Rencluse par le trajet du deuxième jour, 12,25 km | 54 min 59 s | 54 min 54 s | 54 min 55 s | 0,15 % / 0,12 % |
-| 7 jours, tarp léger, circuit de 29,93 km avec nuit froide et pluvieuse après la troisième étape | 2 h 46 min 25 s | 2 h 45 min 00 s | 2 h 45 min 44 s | 0,91 % / 0,51 % |
+| 3 jours, tente Altitude, retour vers la Rencluse par le trajet du deuxième jour, 12,25 km | 54 min 59 s | 54 min 58 s | 55 min 00 s | 0,03 % / 0,03 % |
+| 7 jours, tarp léger, circuit de 29,93 km avec nuit froide et pluvieuse après la troisième étape | 2 h 46 min 25 s | 2 h 45 min 12 s | 2 h 45 min 56 s | 0,83 % / 0,49 % |
 
-Les durées suivent la vitesse du jeu et excluent les arrêts. Le test additionne les écarts absolus de chaque journée et divise par la durée totale de marche vérifiée. Les avances et les retards ne se compensent donc pas. Sur sept jours, le plan initial prévoit 85 secondes de marche de moins que le serveur. La somme des erreurs absolues atteint 91 secondes.
+Les durées suivent la vitesse du jeu et excluent les arrêts. Le test additionne les écarts absolus de chaque journée et divise par la durée totale de marche vérifiée. Les avances et les retards ne se compensent donc pas. Sur sept jours, le plan initial prévoit 73 secondes de marche de moins que le serveur. La somme des erreurs absolues atteint 83 secondes.
 
-À tracés, effort et météo de rejeu identiques, l’erreur du plan de départ passe de 3,36 % à 0,15 % sur trois jours et de 14,86 % à 0,91 % sur sept jours par rapport à la [référence initiale](https://github.com/AMoreaux/pyrenees-3d/pull/359). Le calendrier des prises suit chaque plan, ce qui change aussi les durées vérifiées. Sur sept jours, les écarts maximaux à l’arrivée passent de 63 à 14 g de glycogène, de 362 à 91 ml de bilan hydrique et de 14 à 6 points de fatigue des jambes.
+À tracés, effort et météo de rejeu identiques, l’erreur du plan de départ passe de 3,36 % à 0,03 % sur trois jours et de 14,86 % à 0,83 % sur sept jours par rapport à la [référence initiale](https://github.com/AMoreaux/pyrenees-3d/pull/359). Le calendrier des prises suit chaque plan, ce qui change aussi les durées vérifiées. Sur sept jours, les écarts maximaux à l’arrivée passent de 63 à 13 g de glycogène, de 362 à 83 ml de bilan hydrique et de 14 à 6 points de fatigue des jambes.
 
 Le plan conserve la météo connue au départ. Après la troisième nuit, la pluie et le froid du rejeu laissent 20 % de fatigue dans les jambes, contre 4 % prévus. La prévision du matin repart de l’état vérifié.
 
@@ -443,12 +445,12 @@ Le marcheur part de La Besurta avec un GPS de randonnée et le tarp léger. Le t
 
 | Lacs dans l’ordre des visites | Marche vérifiée | Plan du départ | Somme des prévisions du matin | Erreur absolue départ / matin |
 | --- | ---: | ---: | ---: | ---: |
-| Basetas del Portillón, Ibonets de Plan d’Estan, Basa del Onso (7 945 m) | 38 min 16 s | 36 min 58 s | 36 min 55 s | 3,40 % / 3,53 % |
-| Ibonets de Plan d’Estan, Basetas del Portillón (4 200 m) | 24 min 34 s | 23 min 56 s | 23 min 57 s | 2,58 % / 2,51 % |
+| Basetas del Portillón, Ibonets de Plan d’Estan, Basa del Onso (7 945 m) | 38 min 16 s | 38 min 27 s | 38 min 29 s | 0,48 % / 0,57 % |
+| Ibonets de Plan d’Estan, Basetas del Portillón (4 200 m) | 24 min 32 s | 24 min 49 s | 24 min 50 s | 1,15 % / 1,22 % |
 
-Sur trois jours, le plan initial sous-estime la durée de 78 secondes. Le plus grand écart relatif atteint 5,68 % à la descente vers les Ibonets. Le rejeu vise chaque sommet de la ligne GPS avec des ordres d’une seconde. Un virage atteint en cours de seconde peut donc ajouter du temps. Le test ne mesure pas directement la part de cet effet. Les écarts maximaux à l’arrivée sur ce parcours sont de 3 g de glycogène, 43 ml de bilan hydrique et 2 points de fatigue des jambes pour la prévision du départ.
+Sur trois jours, le plan initial surestime la marche de 11 secondes. La descente vers les Ibonets prend 10 min 35 s contre 10 min 40 s prévues. Les écarts maximaux à l’arrivée sur ce parcours sont de 1 g de glycogène, 8 ml de bilan hydrique et 1 point de fatigue des jambes pour la prévision du départ.
 
-Les deux parcours vérifient le passage au passeport et les réserves restantes à chaque arrivée, sans remplissage. Pour les deux prévisions, les seuils sont de 7 % par étape et de 4,5 % en cumul absolu, 2 m de distance, 30 m de D+, 6 g de glycogène, 75 ml de bilan hydrique et 4 points de fatigue des jambes. Les mêmes seuils de forme s’appliquent aux réveils prévus au départ.
+Les deux parcours vérifient le passage au passeport et les réserves restantes à chaque arrivée, sans remplissage. Le dernier ordre vise la rive à un centimètre du bord côté approche pour éviter les ambiguïtés d’arrondi à la limite du polygone. L’arrivée doit rester à moins de 5 cm de la cible. Pour les deux prévisions, les seuils sont de 2 % par étape et de 1,5 % en cumul absolu, 2 m de distance, 30 m de D+, 6 g de glycogène, 75 ml de bilan hydrique et 4 points de fatigue des jambes. Les mêmes seuils de forme s’appliquent aux réveils prévus au départ.
 
 Le premier parcours comprend deux nuits aux emplacements validés par le serveur. Dans l’autre sens, le GPS atteint les Basetas par une rive où le serveur refuse les huit orientations du tarp. Le test compare chaque refus à la prévisualisation et contrôle après reconnexion qu’aucun abri ni aucune nuit supplémentaire n’ont été enregistrés.
 
@@ -469,16 +471,16 @@ Depuis La Besurta, le GPS rejoint les Basetas, la Rencluse, les Ibonets, la Renc
 - Le sixième soir, le marcheur parcourt 12 m supplémentaires pour monter le tarp. Le plan du départ attribue l’aller et le retour à la dernière étape. La prévision du matin tient compte du seul retour. Le test compare chaque estimation à la durée mesurée sur le trajet correspondant.
 - À la septième arrivée, les contrôles portent sur la marche et les réserves. L’historique doit toujours compter six nuits.
 
-Le serveur enregistre 24 459 m et deux remplissages pour un total de 2 250 ml. Les masses du sac doivent correspondre au gramme près aux arrivées après remplissage éventuel et aux réveils.
+Le serveur enregistre 24 459 m et deux remplissages pour un total de 2 550 ml. Les masses du sac doivent correspondre au gramme près aux arrivées après remplissage éventuel et aux réveils.
 
 | Prévision | Temps prévu | Marche vérifiée | Erreur absolue cumulée | Écarts maximaux à l’arrivée en glycogène, bilan hydrique et fatigue des jambes |
 | --- | ---: | ---: | ---: | --- |
-| Départ | 1 h 45 min 41 s | 1 h 52 min 06 s | 5,72 % | 19 g, 68 ml, 2 points |
-| Chaque matin | 1 h 45 min 37 s | 1 h 52 min 03 s | 5,74 % | 4 g, 70 ml, 2 points |
+| Départ | 1 h 52 min 18 s | 1 h 52 min 04 s | 0,39 % | 9 g, 21 ml, 2 points |
+| Chaque matin | 1 h 52 min 15 s | 1 h 52 min 01 s | 0,39 % | 2 g, 23 ml, 2 points |
 
-Le recalcul du matin réduit l’écart de glycogène. La durée reste sous-estimée sur les sept étapes. Les deux descentes de la Rencluse aux Ibonets concentrent les plus fortes erreurs relatives de temps (8,37 % et 8,36 %). Le GPS y cumule 63 m de D+ et le serveur en retient 29 après filtrage. Ce parcours comprend jusqu’à 504 points par étape. Le test ne distingue pas la part des arrondis aux virages de celle des autres écarts de simulation.
+Sur les deux descentes aux Ibonets, le [plan précédent](https://github.com/AMoreaux/pyrenees-3d/pull/379) sous-estimait la marche de 60 et 56 secondes. Avec la cadence des ordres, il la surestime de 9 et 8 secondes. L’erreur absolue cumulée du plan de départ passe de 385 à 26 secondes. La durée supplémentaire prévue décale aussi les prises et augmente le volume rempli de 300 ml. Le dénivelé reste calculé séparément. Le GPS cumule 63 m de D+ sur chacune de ces descentes et le serveur retient 29 puis 30 m après filtrage.
 
-Les seuils propres à ce parcours sont de 2 m de distance, 40 m de D+, 10 % de temps par étape et 6 % en cumul absolu. Pour le glycogène, le bilan hydrique et la fatigue des jambes, le plan initial reprend les seuils de la semaine en autonomie (20 g, 150 ml et 8 points) aux arrivées et aux réveils. La prévision du matin conserve les seuils physiologiques des parcours GPS courts (6 g, 75 ml et 4 points). Ces mesures concernent un seul refuge gardé et une météo fixe. Les détours autour des bâtiments dans le navigateur restent hors du périmètre du test natif.
+Les seuils propres à ce parcours sont de 2 m de distance, 40 m de D+, 2 % de temps par étape et 1 % en cumul absolu. Pour le glycogène, le bilan hydrique et la fatigue des jambes, le plan initial reprend les seuils de la semaine en autonomie (20 g, 150 ml et 8 points) aux arrivées et aux réveils. La prévision du matin conserve les seuils physiologiques des parcours GPS courts (6 g, 75 ml et 4 points). Ces mesures concernent un seul refuge gardé et une météo fixe. Les détours autour des bâtiments dans le navigateur restent hors du périmètre du test natif.
 
 ### Vérifier le suivi du plan
 
