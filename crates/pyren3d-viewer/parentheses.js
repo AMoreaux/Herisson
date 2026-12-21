@@ -112,7 +112,6 @@ export function parenthese(story) {
     ? dreamOverlay(film, story.id) : null;
   const toggle = el("[data-toggle]"), slider = el("input");
   const send = (value, seconds) => {
-    dream?.move(value, seconds);
     return JSON.parse(window.pyren3dCourse(JSON.stringify({
       action: "hud-control", name: "parenthese", story: story.id, value, seconds,
     })));
@@ -302,10 +301,6 @@ export function parenthese(story) {
   let lastX, lastY;
   film.onpointermove = e => {
     if (e.clientX === lastX && e.clientY === lastY) return;
-    if (film.hasPointerCapture(e.pointerId)) {
-      if (e.clientX !== lastX) send("orbit", (lastX-e.clientX)*0.28);
-      if (e.clientY !== lastY) send("tilt", (e.clientY-lastY)*0.2);
-    }
     lastX = e.clientX;
     lastY = e.clientY;
     wake();
@@ -315,34 +310,10 @@ export function parenthese(story) {
     if (e.target !== sound && !mixer.contains(e.target)) showMixer(false);
     if (!panel.hidden && !panel.contains(e.target) && !qualityButton.contains(e.target)) showQuality(false);
     wake();
-    if (crossing || !begun || done || e.target !== film || !e.isPrimary) return;
-    lastX = e.clientX;
-    lastY = e.clientY;
-    film.setPointerCapture(e.pointerId);
   };
   film.onwheel = e => {
-    if (crossing || !begun || done || e.target !== film || e.ctrlKey) return;
-    e.preventDefault();
-    send("zoom", Math.sign(e.deltaY)*0.12);
-    wake();
+    if (e.target === film && !e.ctrlKey) e.preventDefault();
   };
-  film.ondblclick = e => {
-    if (!crossing && begun && !done && e.target === film) send("reset");
-  };
-  const directions = new Map([
-    ["ArrowUp", 1], ["ArrowDown", 2], ["ArrowRight", 4], ["ArrowLeft", 8],
-    ["PageUp", 16], ["PageDown", 32],
-  ]);
-  let held = 0;
-  window.addEventListener("keyup", e => {
-    if (held & directions.get(e.code)) {
-      held &= ~directions.get(e.code);
-      send("fly", held);
-    }
-  }, {signal:signal.signal});
-  window.addEventListener("blur", () => {
-    if (held) send("fly", held = 0);
-  }, {signal:signal.signal});
   window.addEventListener("keydown", e => {
     if (e.key === "Escape") {
       e.preventDefault();
@@ -354,11 +325,7 @@ export function parenthese(story) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     wake();
     if (panel.contains(e.target) || mixer.contains(e.target)) return e.stopImmediatePropagation();
-    if (begun && !done && e.target !== slider && directions.has(e.code)) {
-      e.preventDefault();
-      held |= directions.get(e.code);
-      if (!e.repeat) send("fly", held);
-    }
+    if (e.target !== slider && /^(Arrow|Page)/.test(e.code)) e.preventDefault();
     if (e.key.toLowerCase() === "f" && !e.repeat) toggleScreen();
     if (e.code === "Space" && !e.target.closest("button")) {
       e.preventDefault();

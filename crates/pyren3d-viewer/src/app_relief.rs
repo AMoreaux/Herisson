@@ -314,11 +314,7 @@ impl App {
             && self.relief.pending.is_empty()
             && self.relief.frame_no.is_multiple_of(8)
         {
-            if let Some(story) = self
-                .dawn
-                .as_ref()
-                .filter(|s| s.detached.is_none() && !s.paused)
-            {
+            if let Some(story) = self.dawn.as_ref().filter(|s| !s.paused) {
                 let next = story.ahead();
                 let distant = next.distance(story.position(0.)) > 300.;
                 let preview = select_gated(

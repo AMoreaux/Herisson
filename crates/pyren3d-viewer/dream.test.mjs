@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dreamLight, peak } from "./dream.js";
+import { dreamLight, peak, lanternOffsets } from "./dream.js";
 import { outdoorLevel } from "./story-acoustics.js";
 import { stories } from "./parentheses.js";
 
@@ -52,4 +52,12 @@ test("Christmas alternates shelters and camps and restores each delivery after s
     assert.equal(delivery(t+14).presence, 0);
     assert.equal(delivery(t-6).local, -6);
   }
+});
+
+test("lanterns travel in uneven groups with clear gaps across the loop", () => {
+  assert.equal(lanternOffsets.length, Math.round(64 / 5));
+  const gaps = lanternOffsets.map((x,i) => (lanternOffsets[i+1] ?? 1) - x);
+  assert.ok(gaps.every(g => g > 0));
+  assert.ok(gaps.filter(g => g < .03).length >= 4);
+  assert.ok(gaps.filter(g => g > .1).length >= 3);
 });
