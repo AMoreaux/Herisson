@@ -124,6 +124,7 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
         local_light += hearth_light(in.world) * (0.10 + 0.90 * max(0., dot(n, towards)));
     }
     local_light *= color + vec3<f32>(0.12);
+    let beam_light = headlamp_light(in.world,n)*(color+vec3<f32>(0.12));
     let ndl = dot(n, sun);
     let rim_light = 1.-smoothstep(0.08,0.5,abs(dot(n,view_dir)));
     let cave = color*(0.19+0.12*abs(n.y))+vec3<f32>(0.048,0.055,0.069)*rim_light;
@@ -135,7 +136,7 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
         let sky = (0.27+0.36*max(n.y,0.0))*frame.atmosphere.x;
         let ink = color * (shade+sky+0.72*beam*plane) + vec3<f32>(0.008,0.011,0.029);
         let rim = edge*beam*0.52 + sky*0.09*smoothstep(0.66,1.0,1.0-dot(n,view_dir));
-        return vec4<f32>(mix(ridge_tone(ink + rim + local_light),cave,frame.passage.w),1.0);
+        return vec4<f32>(mix(ridge_tone(ink + rim + local_light)+beam_light,cave,frame.passage.w),1.0);
     }
     let wrap = clamp((ndl + 0.3) / 1.3, 0.0, 1.0);
     let ambient = frame.ambient.rgb + frame.bounce.rgb * clamp(n.y, 0.0, 1.0);
@@ -145,7 +146,7 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
     let direct = lambert * visibility + tail * mix(0.4, 1.0, visibility);
     // A soft rim keeps the silhouette readable against the photo.
     let rim = pow(1.0 - clamp(dot(n, view_dir), 0.0, 1.0), 3.0) * 0.12;
-    var lit = color * (ambient + frame.sun_light.rgb * direct) + vec3<f32>(rim) + local_light;
+    var lit = color * (ambient + frame.sun_light.rgb * direct) + vec3<f32>(rim) + local_light + beam_light;
     lit = mix(through_valley(mix(lit, haze_color(-view_dir), fog_amount(in.world)),in.world),cave,frame.passage.w);
     return vec4<f32>(lit, 1.0);
 }

@@ -26,6 +26,14 @@ Quand les commandes s’effacent pendant une halte, le vent s’adoucit et les s
 
 Dans **Options > Réglages**, mets **Musique des haltes** à zéro pour écouter uniquement le paysage. Ce réglage reste actif jusqu’au rechargement de la page et laisse les récits inchangés. **Ambiance de la vallée** règle le volume d’ensemble des haltes, des pas, du vent, des gouttes, des rives et du foyer du refuge. Les cours d’eau et la faune gardent leurs propres volumes. **Pause** ou le passage en arrière-plan coupe le son.
 
+### Marcher à la frontale
+
+À la tombée de la nuit, ouvre la fiche de la frontale que tu portes dans **Équipement**. Choisis **Éco**, **Standard** ou **Puissant**. Un cercle de lumière éclaire les premiers pas et le centre du faisceau porte plus loin quand tu augmentes la puissance.
+
+En vue **Poursuite**, la lumière suit la tête du personnage, même si tu tournes la caméra autour de lui. En vue **Immersive**, elle suit la direction de ton regard sur le plan horizontal. La pente change l’endroit où le faisceau touche le sol. La lumière s’estompe au lever du jour. Pense à choisir **Éteindre** pour préserver la batterie.
+
+Tu peux aussi repérer les frontales des autres joueurs. De loin, tu aperçois un point blanc qui disparaît derrière le relief. Plus près, tu vois ce que leur lumière éclaire. Les faisceaux restent visibles quand les commandes s’effacent.
+
 ### Les petits gestes de la marche
 
 Quelques pas après le départ, ton personnage tire sur une bretelle du sac, puis sur l’autre. Quand il transpire, il passe la main sur son front. Si le vent forcit et qu’il porte une veste, il en relève le col. Le col reste relevé jusqu’à l’accalmie. Avec des bâtons ou un objet en main, il garde sa prise.

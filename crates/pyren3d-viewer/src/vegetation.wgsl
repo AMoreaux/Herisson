@@ -480,7 +480,7 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             powder *= 1.-0.24*skirt;
         }
         let faded = ridge_haze(ridge_tone(mix(painted,powder,frost)),dist);
-        return vec4<f32>(through_valley(mix(faded+0.43*camp_light(in.world),ridge_sky(-view_dir),fog_amount(in.world)),in.world),1.0);
+        return vec4<f32>(through_valley(mix(faded+0.43*camp_light(in.world)+headlamp_light(in.world,n)*(color+vec3<f32>(0.21)),ridge_sky(-view_dir),fog_amount(in.world)),in.world),1.0);
     }
     var visibility = 1.0;
     if (dist < veg.params.y) {
@@ -491,6 +491,6 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     let direct = lambert * visibility + tail * mix(0.4, 1.0, visibility);
     var lit = color * leaf_tone * (ambient + frame.sun_light.rgb * direct);
     let fog = fog_amount(in.world);
-    lit = through_valley(mix(lit+0.43*camp_light(in.world), haze_color(-view_dir), fog),in.world);
+    lit = through_valley(mix(lit+0.43*camp_light(in.world)+headlamp_light(in.world,n)*(color+vec3<f32>(0.21)), haze_color(-view_dir), fog),in.world);
     return vec4<f32>(lit, 1.0);
 }

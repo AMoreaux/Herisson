@@ -286,9 +286,11 @@ impl App {
             runner.filter(|_| self.dawn.is_none()),
             &self.refuge_state.world,
         );
-        if self.gpu.lighting.elevation_deg < 2.3 && self.race.is_none() && !self.nav.overview() {
+        self.gpu.headlamps = Default::default();
+        if self.gpu.lighting.elevation_deg < 2.3 && self.race.is_none() && !self.gpu.overview {
             let eye = self.camera.position;
             let mut lights = Vec::new();
+            self.headlamps(eye, &mut lights);
             if let Some(d) = self.dawn.as_ref().filter(|d| {
                 d.story == crate::parenthese::Story::Tale(crate::parenthese::Tale::Race)
             }) {
@@ -406,6 +408,53 @@ impl App {
             self.gpu
                 .buildings
                 .night_lights(&self.gpu.queue, eye, &mut lights);
+        }
+    }
+
+    fn headlamps(&mut self, eye: Vec3, lights: &mut Vec<[f32; 4]>) {
+        if let Some(a) = self.trail.adventure.as_ref().filter(|a| {
+            self.walking_landscape()
+                && self.dawn.is_none()
+                && !a.book.indoors
+                && a.tent_seconds().is_none()
+        }) {
+            let eyes = self.trail.eye_pitch.is_some();
+            let local = if self.trail.free.swimming
+                || self.trail.swim.blend > 0.1
+                || a.journey.resting()
+                || a.evening.is_some()
+                || a.departure.is_some()
+                || a.wake.is_some()
+            {
+                None
+            } else {
+                crate::adventure_headlamps::Lamp::new(
+                    a.pack.light(),
+                    Vec3::from_array(self.trail.feet.map(|x| x as f32)),
+                    if eyes {
+                        self.camera.heading_deg
+                    } else {
+                        self.trail.heading as f32
+                    },
+                    if eyes { None } else { a.head },
+                )
+            };
+            self.gpu.headlamps = crate::adventure_headlamps::prepare(
+                local,
+                &mut self.mp.lamps,
+                eye,
+                |p| {
+                    drawn_ground(
+                        &self.layout,
+                        &self.heights,
+                        &self.trail.drawn,
+                        self.relief.stride(),
+                        p.x.into(),
+                        p.y.into(),
+                    )
+                },
+                lights,
+            );
         }
     }
 

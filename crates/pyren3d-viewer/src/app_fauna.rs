@@ -271,7 +271,7 @@ impl App {
                         .map(|m| m.airflow())
                         .or_else(|| a.ridge.as_ref()?.airflow()),
                 });
-            a.breath.frame(dt, air, &mut f.batches[2]);
+            a.breath.frame(dt, a.head.take(), air, &mut f.batches[2]);
         }
         let poll = now >= f.next;
         if poll && adventure && playing && trail {

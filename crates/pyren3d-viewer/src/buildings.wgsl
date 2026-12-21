@@ -218,6 +218,7 @@ fn fs_building(in: BuildingOut) -> @location(0) vec4<f32> {
         color = mix(color, color*vec3<f32>(0.69,0.61,0.52), frame.film.z);
         color = mix(color, vec3<f32>(0.12,0.21,0.077), frame.film.z*moss*0.8);
     }
+    glow += headlamp_light(in.world,n)*(color+vec3<f32>(0.18));
     var lit = color*(sky+direct);
     if cretes() {
         let shade = vec3<f32>(0.34,0.32,0.42)+vec3<f32>(0.08)*n.y;
