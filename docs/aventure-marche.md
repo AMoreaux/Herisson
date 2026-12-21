@@ -386,7 +386,7 @@ Une flasque filtrante emportée permet de remplir les contenants à une source s
 
 ## Ce que calcule le jeu
 
-Le [profil fictif](../crates/pyren3d-terrain/src/sortie/sim/aventure.rs) part à 40 de VO₂ max et 65 % d’intensité. L’avatar en sous-vêtements dispose de l’isolation du short pour la simulation. Les neuf aptitudes suivent les montées, descentes, terrains techniques, bâtons, digestion, chaleur, altitude, endurance et récupération. La fiche athlète et le sac de Course restent indépendants. **Contemplatif** conserve le lien `#vallee` et n’attribue aucune récompense.
+Le [profil fictif](../crates/pyren3d-terrain/src/sortie/sim/aventure.rs) part à 40 de VO₂ max et 65 % d’intensité. L’avatar en sous-vêtements dispose de l’isolation du short pour la simulation. Les neuf aptitudes suivent les montées, descentes, terrains techniques, bâtons, digestion, chaleur, altitude, endurance et récupération. La fiche athlète et le sac de Course restent indépendants.
 
 Le [guidage](../crates/pyren3d-terrain/src/trail_mode/speed.rs) indique la direction du prochain virage. Le [moteur de déplacement](../crates/pyren3d-viewer/src/app_trail.rs) applique la pente, les conditions, l’équipement et la fatigue en manuel comme au GPS. Une liaison manquante ou une pente forte peut imposer un détour. À ×3,25, quatre minutes actives donnent treize minutes simulées. L’heure du soleil et la [météo](meteo.md) suivent l’heure du massif. L’arrêt sur place laisse tourner la simulation. La pause et le passage en arrière-plan suspendent la marche.
 

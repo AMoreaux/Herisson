@@ -131,7 +131,7 @@ export async function accountToken() {
 
 function destination(hash) {
   // Only a game route may be restored, never a URL or an OAuth fragment.
-  return /^#(competitions|competition(\/[a-f0-9]{32}|\/nouveau\/[a-z0-9-]+)?|athlete|courses?|amis|explorer|vallee|aventure|preparer\/[a-z0-9-]+|course\/[a-z0-9-]+(\/[a-z-]+)?)$/.test(hash)
+  return /^#(competitions|competition(\/[a-f0-9]{32}|\/nouveau\/[a-z0-9-]+)?|athlete|courses?|amis|explorer|vallee\/recits|aventure|preparer\/[a-z0-9-]+|course\/[a-z0-9-]+(\/[a-z-]+)?)$/.test(hash)
     ? hash : "#accueil";
 }
 

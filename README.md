@@ -165,7 +165,7 @@ Procedural trees (pin à crochets, sapin, hêtre, pin sylvestre, snags), blocks,
 
 ## Mode Trail (US-22)
 
-Choose **Trail** with **2**. In Contemplatif, click the terrain to run to a destination. Desktop starts in Poursuite. **C** cycles through Poursuite, Libre, Immersive and Orbitale. In Orbitale, drag to orbit around the runner and scroll to zoom. **M** switches between Carte and Trail without interrupting the run. On the map, click to change the destination, pan to explore or press the crosshair to resume following. **Space** pauses or resumes GPS navigation and **Escape** cancels it. See [the Trail mechanics](docs/trail.md).
+Choose **Trail** with **2**. In Aventure, click the terrain to run to a destination. Desktop starts in Poursuite. **C** cycles through Poursuite, Libre, Immersive and Orbitale. In Orbitale, drag to orbit around the runner and scroll to zoom. **M** switches between Carte and Trail without interrupting the run. On the map, click to change the destination, pan to explore or press the crosshair to resume following. **Space** pauses or resumes GPS navigation and **Escape** cancels it. See [the Trail mechanics](docs/trail.md).
 
 - **Rejeu** replays a visible track at its recorded pace (Space, J / K for 0.5× to 64×, ← / → by 1 %, Home), or at Tobler × 2 when it has no timestamps (« Allure estimée »); stops over 60 s are played in 2 s from 2×; the sun follows the track's time within daylight. « Rejouer » ▶ on the track rows and card opens it.
 - **Découverte**: ZQSD / WASD to move and strafe, ↑ / ↓ to move forward or back, ← / → to turn, Shift to run. Pace follows Tobler × 2 (2.8 m/s on the flat, Shift × 1.5 up to 5 m/s, × 0.7 on glaciers). Swim across mapped lakes. Explore without a pack, including on steep slopes and ice. Only the map boundary and missing terrain data limit movement. **I** toggles guidance within 0.9 m of an OSM trail. Hold forward through bends and tap left or right at forks. Drag with the left button to steer off the trail or with the right to look around while moving. Au sol is unchanged.
@@ -329,7 +329,7 @@ Pour tester localement, ouvrir `?mp=local&mp_as=Camille` et `?mp=local&mp_as=Ale
 
 ## Navigation dans le monde ouvert
 
-En mode Contemplatif, la vue de départ est **Poursuite** sur ordinateur et **Carte** sur mobile. En vue **Orbitale**, les flèches gauche et droite font pivoter le personnage sur place sans tourner la caméra. Le sélecteur **Carte / Trail** reste en haut à droite dans les deux vues. Les touches physiques **1** et **2** choisissent respectivement **Carte** et **Trail**, y compris sur un clavier AZERTY. **G** ou **R** bascule entre les deux.
+En Aventure, la vue de départ est **Poursuite** sur ordinateur et **Carte** sur mobile. En vue **Orbitale**, les flèches gauche et droite font pivoter le personnage sur place sans tourner la caméra. Le sélecteur **Carte / Trail** reste en haut à droite dans les deux vues. Les touches physiques **1** et **2** choisissent respectivement **Carte** et **Trail**, y compris sur un clavier AZERTY. **G** ou **R** bascule entre les deux.
 
 - Depuis l’accueil, choisissez **Explorer la vallée** pour diriger le coureur librement. Recherchez un sommet ou un refuge avec /, Ctrl + K ou ⌘ K.
 - **Préparer une course** lance la configuration d’un itinéraire. Le coureur suit automatiquement le tracé en solo et en compétition. Revenez à l’accueil pour changer de type de sortie. Les estimations de référence compensent la dérive cardiaque. La VO₂max du profil reste prise en compte.

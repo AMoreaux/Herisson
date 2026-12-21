@@ -50,7 +50,7 @@ Chaque luciole suit son propre rythme. La réduction des animations fige leur vo
 
 En Découverte, assieds-toi sur la rive nord de l’Ibón de Villamuerta ou de l’Ibón de Coll de Toro et regarde vers le sud. Compare le même point de vue par beau temps, par vent fort et sous la pluie. Les rides suivent le vent et brouillent les crêtes. À l’aube ou au crépuscule, la surface prend les teintes du ciel. La nuit, elle reflète la Lune si sa direction est dégagée.
 
-Les reflets utilisent le modèle d’altitude de base déjà chargé. Les versants et la neige sont simplifiés. Les arbres, les bâtiments et les personnages ne sont pas projetés sur l’eau. En Contemplatif, les berges précises laissent progressivement place aux contours de la carte entre 55 et 93 m du marcheur. Les petites rides s’atténuent avec la distance. Les reflets du ciel et du relief s’estompent entre 500 et 1 200 m de la caméra. Au-delà, la couleur de l’eau reste visible à travers la brume. Les petites mares peuvent disparaître dans le masque distant, dont chaque pixel couvre environ 10 m de côté.
+Les reflets utilisent le modèle d’altitude de base déjà chargé. Les versants et la neige sont simplifiés. Les arbres, les bâtiments et les personnages ne sont pas projetés sur l’eau. Les petites rides s’atténuent avec la distance. Les reflets du ciel et du relief s’estompent entre 500 et 1 200 m de la caméra. Au-delà, la couleur de l’eau reste visible à travers la brume. Les petites mares peuvent disparaître dans le masque distant, dont chaque pixel couvre environ 10 m de côté.
 
 ## Spectre de Brocken
 

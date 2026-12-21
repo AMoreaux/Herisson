@@ -8,9 +8,6 @@ between Carte and Trail only changes the camera.
   Steer manually or follow GPS directions. The pace and fatigue come from the
   simulated runner at ×3.25. Sun and weather follow civil time in the massif.
   The notebook holds supplies, equipment, discoveries and expedition history.
-- **Contemplatif** (`#vallee`, internal key `libre`) supports manual steering and GPS
-  destinations without a profile, fatigue or a pack. The runner wears a light
-  outfit. Saved race equipment stays in the inventory for the next race.
 - **Itinéraire** (internal key `realiste`) starts automatically after
   preparation. The athlete follows the route while the player manages
   effort, supplies, equipment and decisions.
@@ -18,8 +15,10 @@ between Carte and Trail only changes the camera.
 - **Rejeu** plays a recorded track separately from these sessions.
 
 Leave the current activity through the menu before choosing another one.
-Returning home stores the adventure on this browser. Playing Contemplatif
-preserves the adventure's position, progress and settings.
+Returning home stores the adventure on this browser.
+
+The standalone Contemplatif mode has been retired. Its old link returns to the menu. References below describe the internal free movement engine still used to load Parenthèses.
+
 
 ## Code map
 

@@ -21,11 +21,11 @@ test("home routes are closed loops on the relief grid with matching chart distan
   }
 });
 
-test("home separates adventure, free exploration, route selection and daily weather", () => {
+test("home separates adventure, stories, route selection and daily weather", () => {
   for (const route of routes) {
     const html = hero({ route, day: "2026-12-16", weather: null });
     assert.match(html, /href="#aventure".*Aventure.*Commencer/);
-    assert.match(html, /href="#vallee".*Contemplatif.*Explorer la vallée/);
+    assert.doesNotMatch(html, /href="#vallee"|Contemplatif|Explorer la vallée/);
     assert.match(html, /href="#vallee\/recits".*Parenthèses.*17 récits · 3 à 10 min/);
     assert.doesNotMatch(html, /Découverte/);
     assert.match(html, /href="#competitions".*Compétition<small>Voir le calendrier/);
@@ -37,8 +37,12 @@ test("home separates adventure, free exploration, route selection and daily weat
   }
   assert.deepEqual(destination("#course", false), { page: "viewer", id: undefined });
   assert.equal(destination("#course", true).page, "viewer");
-  assert.equal(destination("#vallee", false).page, "viewer");
-  assert.equal(destination("#vallee", true).page, "viewer");
+  for (const mobile of [false, true]) {
+    for (const hash of ["#vallee", "#vallee/", "#vallee/inconnu"]) {
+      assert.equal(destination(hash, mobile).page, "accueil");
+      assert.equal(sessionTarget("#aventure", hash, {}, false), "#accueil");
+    }
+  }
   assert.equal(destination("#aventure", false).page, "viewer");
   assert.equal(destination("#aventure", true).page, "viewer");
   assert.equal(canonicalHash("#aventure/"), "#aventure");

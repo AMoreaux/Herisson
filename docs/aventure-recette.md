@@ -31,7 +31,6 @@ Sur mobile et ordinateur, vérifier que l’arrivée affiche **Hospice de France
 1. Vérifier sur ordinateur et mobile qu’au départ la boussole indique le refuge, que la vue Carte est absente et que le carnet ne propose aucune carte. Marcher plus de 10 m et ouvrir le carnet. Les secteurs inexplorés restent masqués aux trois échelles.
 2. Noter le pourcentage parcouru et les tampons. Retirer gratuitement la carte locale et vérifier que le relief et les sentiers apparaissent sans progression supplémentaire. La déposer au coffre et vérifier que la trace et les lieux identifiés subsistent après rechargement.
 3. Équiper la montre, réduire puis rouvrir la mini-carte. Reprendre la trace en sens inverse. Le calcul vers un autre repère reste indisponible jusqu’à ce que le GPS de randonnée soit porté. Vérifier les conseils du gardien sans appareil.
-4. Sortir d’Aventure et vérifier que la carte complète reste disponible en mode Contemplatif.
 
 ### Matériel et secours
 
@@ -76,11 +75,10 @@ Le [rejeu à conditions fixes](aventure-records.md) mesure séparément le temps
 
 ### Vérifier l’assise
 
-1. Sur ordinateur et téléphone, choisir **S’asseoir** en pleine montagne. Vérifier la vue basse, le son si activé et l’heure réelle. Les vitesses du soleil et la tente du mode contemplatif restent absentes.
+1. Sur ordinateur et téléphone, choisir **S’asseoir** en pleine montagne. Vérifier la vue basse, le son si activé et l’heure réelle.
 2. Glisser pour regarder autour de soi. Après disparition des commandes, toucher le paysage puis choisir **Se relever**. Vérifier le retour à la caméra précédente. Répéter avec **Échap**.
 3. Refaire le test en guidage. La distance restante et les coordonnées restent fixes pendant que le temps passe. Le trajet reprend au lever. Vérifier que **Espace** et la pause de sécurité rendent les commandes sans relancer la marche.
 4. Vérifier que les alertes restent lisibles après disparition des commandes, que les décisions urgentes interrompent l’assise et que le bouton disparaît en nage, en intérieur et pendant un repos.
-5. Revenir au mode contemplatif. Vérifier les vitesses du soleil et le bivouac en position assise.
 
 ## Contrôler l’accès et la reprise
 
