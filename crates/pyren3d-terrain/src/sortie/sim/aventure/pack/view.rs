@@ -47,11 +47,18 @@ impl Product {
 }
 
 impl Pack {
-    fn water_capacity_ml(&self) -> u32 {
+    pub(in crate::sortie::sim::aventure) fn water_capacity_ml(&self) -> u32 {
         self.carried()
             .filter(|(p, _)| p.kind == "bottle")
             .map(|(p, _)| p.capacity)
             .sum()
+    }
+
+    fn comfort_c(duvet: Option<&str>) -> Option<i32> {
+        match duvet.and_then(product)?.camp? {
+            crate::catalogue::game::CampGear::Duvet { confort_c } => Some(i32::from(*confort_c)),
+            _ => None,
+        }
     }
 
     /// Read-only departure estimate. No new inventory or simulation state.
@@ -64,7 +71,7 @@ impl Pack {
         let (duvet, pad) = self.best_bedding();
         json!({
             "cooking": self.cooking_budget(!shelters.is_empty()),
-            "shelters": shelters, "duvet": duvet, "pad": pad,
+            "shelters": shelters, "duvet": duvet, "pad": pad, "comfortC": Self::comfort_c(duvet),
             "capacityMl": self.water_capacity_ml(),
             "supplies": super::super::Supplies::stock(run),
         })

@@ -899,3 +899,62 @@ test("un objet verrouillé se consulte et indique le succès à obtenir", () => 
   assert.match(outside, /Catalogue/);
   assert.doesNotMatch(outside, /data-av="pay"/);
 });
+
+function itineraryFixture() {
+  const places = ["Départ", "Col <Est>", "Lac", "Refuge"].map((name, i) => ({
+    name, kind: "repère", id: String(i), here: i === 0,
+  }));
+  return {
+    status: { size: 1 }, pack: { items: [{ id: "tarp", qty: 1, name: "Tarp" }], massG: 2000 },
+    stages: { places, ids: ["1", "2", "3"], limit: 7 },
+    autonomy: {
+      shelters: ["tarp"], capacityMl: 1000, supplies: { waterMl: 900, carbsG: 100 },
+      cooking: { meals: 2, portions: 2, ignitions: 2, gasG: 20, gasMeals: 2 },
+    },
+  };
+}
+
+test("les choix d’étapes autorisent le retour sans doublon consécutif", () => {
+  const s = itineraryFixture();
+  const selectors = () => [...renderBook("autonomy", s).matchAll(/<select data-stage="\d+"[^>]*>(.*?)<\/select>/gs)].map(m => m[1]);
+  const [a, b, c] = selectors();
+  assert.doesNotMatch(a, /Départ/);
+  assert.match(a, /Col &lt;Est&gt;/);
+  assert.match(b, /Départ/);
+  assert.doesNotMatch(b, /Col/);
+  assert.doesNotMatch(c, /Lac/);
+  s.stages.ids = ["1", ""];
+  assert.match(renderBook("autonomy", s), /data-av="stage-estimate"[^>]+disabled/);
+  s.stages.ids = ["1","2","1","2","1","2","1"];
+  assert.doesNotMatch(renderBook("autonomy", s), /data-av="stage-add"/);
+  s.stages.places = [];
+  assert.doesNotMatch(renderBook("autonomy", s), /data-av="stage-estimate"/);
+});
+
+test("l’itinéraire ouvre la première pénurie et compte un repas par nuit intermédiaire", () => {
+  const s = itineraryFixture();
+  const supplies = { needMl: 800, leftMl: 100, needG: 20, leftG: 80, fills: [], skipped: [] };
+  s.stages.result = s.stages.ids.map(id => ({
+    name: s.stages.places[id].name, metres: 2500, up: 300, seconds: 900,
+    access: {}, supplies: { ...supplies },
+  }));
+  s.autonomy.cooking.meals = 1;
+  Object.assign(s.stages.result[1].supplies, {
+    missingMl: 700, capacityGapMl: 600, missingG: 12, skipped: ["Source <test>"],
+  });
+  s.stages.result[2].supplies.fills = ["Source du lac"];
+  const html = renderBook("autonomy", s);
+  assert.match(html, /Manque dès l’étape 2/);
+  assert.match(html, /<details open><summary>2\. Lac/);
+  assert.match(html, /Manque 700 ml/);
+  assert.match(html, /entre deux pleins · 600 ml/);
+  assert.match(html, /Manque 12 g/);
+  assert.match(html, /Source &lt;test&gt;/);
+  assert.match(html, /Faire le plein · Source du lac/);
+  assert.equal(html.match(/Repas chaud manquant/g).length, 1);
+  assert.match(html, /1 \/ 2/);
+  s.stages.result = [s.stages.result[0]];
+  const one = renderBook("autonomy", s);
+  assert.match(one, /Provisions suffisantes/);
+  assert.doesNotMatch(one, /Repas chauds entre les étapes|Couchage incomplet/);
+});

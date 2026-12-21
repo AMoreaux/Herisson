@@ -97,9 +97,27 @@ impl App {
         line: &[[f64; 2]],
         run: &pyren3d_terrain::sortie::sim::Sortie,
     ) -> (Vec<[f64; 3]>, pyren3d_terrain::aventure::Supplies) {
+        self.nav_profile_along(line, run, |_, _, _| {})
+    }
+
+    pub(super) fn nav_profile_along(
+        &self,
+        line: &[[f64; 2]],
+        run: &pyren3d_terrain::sortie::sim::Sortie,
+        mut sample: impl FnMut([f64; 2], bool, &pyren3d_terrain::aventure::Supplies),
+    ) -> (Vec<[f64; 3]>, pyren3d_terrain::aventure::Supplies) {
         let mut supplies = pyren3d_terrain::aventure::Supplies::new(run);
         // Project cumulative fatigue on a copy, never on the live character.
         let mut run = run.clone();
+        // A known spring can already be within reach before the first step.
+        if let Some(&[x, y]) = line.first() {
+            let swimming = self
+                .trail_state
+                .areas
+                .as_ref()
+                .is_some_and(|areas| areas.flags_at(x, y).water);
+            sample([x, y], swimming, &supplies);
+        }
         let mut profile = vec![[0.; 3]];
         let (mut length, mut climb, mut seconds) = (0., 0., 0.);
         for pair in line.windows(2) {
@@ -196,6 +214,7 @@ impl App {
                     }
                 };
                 seconds += supplies.project_leg(&mut run, at, [a, b, height], ds);
+                sample([a, b], flags.water, &supplies);
                 climb += delta.max(0.);
                 last = height;
             }

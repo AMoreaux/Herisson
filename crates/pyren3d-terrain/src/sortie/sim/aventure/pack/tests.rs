@@ -732,6 +732,42 @@ fn cold_breakfast_and_free_cup_require_a_real_hut_but_no_pack_or_open_kitchen() 
 }
 
 #[test]
+fn itinerary_spends_only_the_carried_stock_on_paper() {
+    use crate::{
+        aventure::{Itinerary, Supplies},
+        physio::model::Conditions,
+    };
+    let mut p = Player::new();
+    p.buy(FLASK);
+    p.buy(BAR);
+    p.ok(json!({"op":"fill"}));
+    p.wait();
+    let before = json!(p.pack);
+    let mut budget = Itinerary::new(&p.run, &p.pack);
+    let mut trial = p.run.clone();
+    let mut route = Supplies::new(&p.run);
+    let at = Conditions {
+        slope: 0.1,
+        altitude_m: 1800.,
+        moving: true,
+        m_tech: 1.,
+    };
+    for k in 1..=200 {
+        route.project_leg(&mut trial, at, [3. * k as f64, 0., 1800.], 3.);
+    }
+    let one_way = route.view(&p.run);
+    let first = budget.finish_stage(&route, None);
+    assert_eq!(first["needMl"], one_way["needMl"]);
+    assert_eq!(first["needG"], one_way["needG"]);
+    let second = budget.finish_stage(&route, None);
+    assert!(second["leftMl"].as_u64().unwrap() < first["leftMl"].as_u64().unwrap());
+    assert!(second["leftG"].as_f64().unwrap() < first["leftG"].as_f64().unwrap());
+    assert_eq!(json!(p.pack), before);
+    assert_eq!(p.run.rt.session.distance_m, 0.);
+    assert_eq!(p.run.rt.hydration.as_ref().unwrap().water_left_l(), 0.5);
+}
+
+#[test]
 fn provisions_use_simulated_effort_weather_and_carried_stock_without_spending_them() {
     use crate::{aventure::Supplies, physio::model::Conditions};
     let mut p = Player::new();

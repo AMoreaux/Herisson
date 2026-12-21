@@ -32,7 +32,7 @@ pub mod pack;
 pub(crate) mod rewards;
 mod supplies;
 pub use journey::{Journey, Party};
-pub use supplies::Supplies;
+pub use supplies::{Itinerary, Supplies};
 
 pub const SPEED: f64 = 3.25;
 const VERSION: u8 = 2;
