@@ -134,7 +134,7 @@ Avant ta première visite, le retour se fait à La Rencluse. Le trajet de retour
 2. Garder **La Rencluse · dernier virage**, proposé par défaut, pour commencer à environ 100 m du refuge par le sentier. L’entrée dans sa zone valide l’arrivée avant la fin du tracé. Tu démarres hors du refuge, sans tampon ni équipement, avec **300 gouttes**. Seul un nouveau personnage reçoit cette somme. Elle ne compte pas dans les gains de la sortie. Pour une montée plus longue, choisir **Sentier de La Rencluse** ou **Parking de La Besurta**. Reprendre une partie conserve la position et le départ du personnage.
 3. Pour une [tentative vérifiée](aventure-records.md#vérifier-et-partager-une-expédition), activer le suivi dans **Carnet > Records et fantômes** avant de marcher avec un compte synchronisé. Cette étape est facultative.
 4. En haut à gauche, toucher **La Rencluse** près du **Carnet** puis **Suivre le sentier balisé**. Le curseur règle l’effort. Si le guidage a été interrompu, reprendre le sentier depuis la position actuelle. Une direction au clavier ou au joystick reprend la main. Échap annule la destination. Espace met en pause. Un imprévu suspend la marche jusqu’à la décision.
-5. Au **Refugio de la Renclusa**, poursuivre jusqu’à la porte puis toucher **Entrer au refuge**. Le premier tampon rapporte 50 gouttes. À la première entrée, le refuge offre un **kit de départ** avec haut en mérinos, coupe-vent, short léger, chaussures de sentier, frontale, ceinture, flasque pleine de 500 ml et barre. Le personnage s’équipe automatiquement et garde ses gouttes. Une ancienne partie reçoit les catégories manquantes à la prochaine entrée. Le matériel du coffre compte comme possédé.
+5. Au **Refugio de la Renclusa**, poursuivre jusqu’à la porte puis toucher **Entrer au refuge**. Le premier tampon rapporte 150 gouttes. À la première entrée, le refuge offre un **kit de départ** avec haut en mérinos, coupe-vent, short léger, chaussures de sentier, frontale, ceinture, flasque pleine de 500 ml et barre. Le personnage s’équipe automatiquement et garde ses gouttes. Une ancienne partie reçoit les catégories manquantes à la prochaine entrée. Le matériel du coffre compte comme possédé.
 6. Dans **Équipement**, boire puis choisir **Remplir d’eau**. Dans un refuge gardé, le remplissage et les changements d’équipement sont immédiats. Dehors, le compte à rebours précise le geste en cours. Sélectionner la flasque pour boire 150 ml ou la déplacer. Au refuge, **Déposer dans le coffre** libère son emplacement. Dans **Coffre**, choisir où la reprendre.
 7. Ouvrir le tableau des expéditions ou demander conseil au gardien. Le gardien tient compte du trajet calculé et de la préparation du personnage. Suivre un objectif reste facultatif. Le panneau des voies indique les conditions estimées dans le jeu.
 8. Au refuge, une sieste dure 30 secondes réelles. Un sommeil complet prend deux minutes, clôture la sortie, sèche les vêtements et applique la progression. Consulter **Carnet > Bilan** avant de repartir. L’eau et la nourriture restent à compléter.
@@ -169,7 +169,7 @@ Les six boutiques proposent trois **Shorts**. Le modèle léger coûte 50 goutte
 
 ### Rejoindre la première boutique en hiver
 
-Le dernier virage limite le temps passé dans le froid avant le premier achat. Au refuge, l’eau est gratuite. Avec les 50 gouttes du premier tampon, tu peux choisir une couverture de survie à 30 gouttes et la déplier depuis **Équipement** avant de repartir.
+Le dernier virage limite le temps passé dans le froid avant le premier achat. Au refuge, l’eau est gratuite. Avec les 150 gouttes du premier tampon, tu peux choisir une couverture de survie à 30 gouttes et la déplier depuis **Équipement** avant de repartir.
 
 Dans le jeu, la neige fraîche et le verglas ralentissent le personnage sur le [sentier de La Besurta à La Rencluse](../crates/pyren3d-terrain/src/aventure_atlas/approach.rs), mais le matériel vendu au refuge reste facultatif sur ce trajet. Le personnage peut toujours avoir froid. Si un imprévu suspend le guidage, choisis une réponse pour continuer.
 
@@ -261,7 +261,7 @@ Le **gardien** examine en priorité l’objectif suivi s’il figure au tableau.
 
 Le tableau **Expéditions** réunit les itinéraires et les défis disponibles. Sur téléphone, touche une ligne pour voir sa fiche. Sur ordinateur, elle apparaît à droite. **Repérer** ajoute le lieu à la carte. **Suivre** remplace l’objectif en cours sans démarrer la marche. **Lancer le GPS** démarre le guidage. Quand un passage bloque, le GPS peut guider jusqu’au passage sans permettre de le franchir.
 
-Les gouttes affichées correspondent à la récompense totale si l’objectif est suivi. Une première visite de refuge rapporte 50 gouttes ou 150 avec suivi. La première observation d’un isard rapporte 50 ou 75 gouttes. Pour les 400 gouttes du défi de montée, active le suivi avant de franchir 1 500 m de D+ sur une seule sortie.
+Les gouttes affichées correspondent à la récompense totale si l’objectif est suivi. Une première visite de refuge rapporte 150 gouttes ou 450 avec suivi. La première observation d’un isard rapporte 150 ou 225 gouttes avec suivi. Pour les 1 200 gouttes du défi de montée, active le suivi avant de franchir 1 500 m de D+ sur une seule sortie.
 
 ## Gérer ses kits
 
@@ -293,7 +293,9 @@ Après **3 minutes réelles sans déplacement ni interaction**, Aventure sauvega
 
 Sur mobile, si tu changes d’application pendant une marche au GPS, la partie se sauvegarde et le personnage s’arrête. Quand tu reviens dans la même session, il repart vers la même destination sans rattraper le temps écoulé. Une pause volontaire ou automatique, un imprévu à résoudre ou une erreur de sauvegarde restent bloquants. Sur ordinateur, relance la marche avec **Lecture**.
 
-Le [calcul des gains](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey.rs) cumule une goutte par 100 m parcourus, une par 5 m de montée et 100 par litre de sueur simulée, avec un plafond pour la composante sueur de dix gouttes par minute simulée. Seuls les pas en mouvement rapportent. Le moteur conserve les fractions et paie une seule fois les primes de découverte.
+Le [calcul des gains](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey.rs) cumule 3 gouttes par 100 m parcourus, 3 par 5 m de montée et 300 par litre de sueur simulée. La sueur rapporte au maximum 30 gouttes par minute simulée. Seuls les pas en mouvement rapportent. Le moteur conserve les fractions et paie une seule fois les primes de découverte. Une partie reprise conserve son solde et ses anciens tampons.
+
+Le [barème des découvertes](../crates/pyren3d-terrain/src/sortie/sim/aventure/rewards.rs) accorde 150 gouttes pour un refuge, une cabane, un gîte, un lac ou une espèce animale, et 300 pour un col. Un sommet rapporte 450 gouttes, ou 1 500 à partir de 3 000 m. Un sommet légendaire rapporte 3 000 gouttes. La première ascension en cordée de chaque sommet ajoute 300 gouttes par joueur.
 
 ## Explorer et se retrouver
 

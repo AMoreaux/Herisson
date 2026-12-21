@@ -208,7 +208,7 @@ impl Journey {
         let bonus = if self.collective_visits.iter().any(|v| v.summit == id) {
             0
         } else {
-            100
+            rewards::PARTY_BONUS
         };
         self.collective_visits.push(GroupVisit {
             summit,
@@ -283,8 +283,8 @@ mod tests {
         run.clock_s = 8;
         assert!(p.update(&state(2)));
         assert!(j.approve_arrival(&run, &p, LOCKED[0]));
-        assert_eq!(visit(&mut j, &run), 1000);
-        assert_eq!(j.collective(&run, LOCKED[0], p.partners()), 100);
+        assert_eq!(visit(&mut j, &run), 3000);
+        assert_eq!(j.collective(&run, LOCKED[0], p.partners()), 300);
         assert!(!p.update(&state(2)));
         let mut j: Journey = serde_json::from_value(json!(j)).unwrap();
         assert!(!j.approve_arrival(&run, &p, LOCKED[0]));
@@ -302,7 +302,7 @@ mod tests {
         assert!(j.approve_arrival(&run, &p, LOCKED[0]));
         assert_eq!(visit(&mut j, &run), 0);
         assert_eq!(j.collective(&run, LOCKED[0], p.partners()), 0);
-        assert_eq!(j.drops, 1100);
+        assert_eq!(j.drops, 3300);
         assert_eq!(j.collective_visits.len(), 2);
         assert!(!j.social("summit"));
     }

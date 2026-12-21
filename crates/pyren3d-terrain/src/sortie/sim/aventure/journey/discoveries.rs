@@ -63,13 +63,8 @@ impl Journey {
         if self.resting() || id.is_empty() || !self.may_visit(run, id) {
             return 0;
         }
-        let (rarity, base) = match kind {
-            "refuge" | "cabane" | "gite" | "lac" => ("Commun", 50),
-            "col" => ("Peu commun", 100),
-            "sommet" if legendary => ("Légendaire", 1000),
-            "sommet" if elevation_m >= 3000. => ("Épique", 500),
-            "sommet" => ("Rare", 150),
-            _ => return 0,
+        let Some((rarity, base)) = rewards::discovery(kind, elevation_m, legendary) else {
+            return 0;
         };
         let visit = (self.rescues + self.completed + self.deaths, run.clock_s);
         if kind == "refuge" && guarded {
@@ -91,11 +86,9 @@ impl Journey {
         }
         let mut reward = base;
         if self.pin == id {
-            reward = reward.max(match kind {
-                "refuge" => 150,
-                "sommet" if elevation_m >= 3000. => 300,
-                _ => 0,
-            });
+            if kind == "refuge" {
+                reward = rewards::HUT_GOAL;
+            }
             self.pin.clear();
         }
         self.credit(reward * DROP);
@@ -150,10 +143,10 @@ impl Journey {
         {
             return 0;
         }
-        let mut reward = 50;
+        let mut reward = rewards::ANIMAL;
         if self.pin == id {
             if id.eq_ignore_ascii_case("isard") || name.eq_ignore_ascii_case("isard") {
-                reward = 75;
+                reward = rewards::ISARD_GOAL;
             }
             self.pin.clear();
         }

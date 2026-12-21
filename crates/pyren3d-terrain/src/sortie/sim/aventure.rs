@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 
 mod journey;
 pub mod pack;
+pub(crate) mod rewards;
 mod supplies;
 pub use journey::{Journey, Party};
 pub use supplies::Supplies;

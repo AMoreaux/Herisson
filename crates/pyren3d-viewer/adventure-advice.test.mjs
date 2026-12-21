@@ -3,15 +3,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { renderBook } from "./adventure-carnet.js";
 
-const hut = { id: "hut", kind: "refuge", name: "Refuge", prize: 50 };
-const lake = { id: "lake", kind: "lac", name: "Lac", prize: 50 };
-const summit = { id: "peak", kind: "sommet", name: "Pic <nord>", prize: 200 };
+const hut = { id: "hut", kind: "refuge", name: "Refuge", prize: 150 };
+const lake = { id: "lake", kind: "lac", name: "Lac", prize: 150 };
+const summit = { id: "peak", kind: "sommet", name: "Pic <nord>", prize: 1500 };
 const gate = { weatherState: "cached", reference: "2026-12-15", minimum: 1 };
 const route = (seconds, access = {}) => ({ seconds, metres: 450, up: 22, access: { ...gate, ...access } });
 const fresh = () => ({
   here: { guarded: true, id: "refuge:way/220270171" },
   offers: [lake, hut, summit],
-  journey: {},
+  journey: { rewards: { hut: 450, animal: 150, isard: 225, ascent: 1200 } },
   fatigue: { legs: 0.1 },
   status: { size: 1 },
   pack: { items: [], light: 0 },
@@ -166,6 +166,8 @@ test("le tableau réutilise les trajets pendant la sélection, uniquement dans u
   const show = (view, quest) => renderBook(view, s, { trips, quest }, preview);
   assert.match(show("advice"), /data-target="hut"/);
   assert.match(show("board"), /data-target="hut"/);
+  assert.match(show("board", "hut"), /150 gouttes à l’arrivée, 450 au total/);
+  assert.match(show("board", "hut"), /aria-label="450 gouttes"/);
   const selected = show("board", "peak");
   assert.match(selected, /data-chosen/);
   assert.match(selected, /data-av="gps" data-id="peak"[^>]*>Sortir et partir/);
@@ -180,6 +182,8 @@ test("les défis utilisent le D+ de la sortie et disparaissent une fois récompe
   s.journey.ascentM = 11000;
   const board = quest => renderBook("board", s, { quest });
   assert.match(board("isard"), /data-av="pin" data-id="isard"/);
+  assert.match(board("isard"), /150 gouttes pour l’observation, 225 si tu suis ce défi/);
+  assert.match(board("dplus1500"), /1\s200 gouttes/);
   assert.match(board("dplus1500"), /max="1500" value="527"/);
   assert.doesNotMatch(board("dplus1500"), /data-av="gps"/);
   s.journey.pin = "dplus1500";
