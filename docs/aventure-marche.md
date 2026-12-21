@@ -282,21 +282,31 @@ Dans **Autonomie du sac > Mon itinéraire**, choisis une arrivée. Utilise **+ �
 
 Ajoute au moins deux étapes pour prévoir une nuit. Si une étape intermédiaire se termine à un refuge gardé, choisis **Bivouac** ou **Refuge gardé** dans **Nuit**. Tu peux faire un choix différent à chaque passage au même refuge. Ailleurs, le calcul suppose un bivouac. La dernière arrivée termine le plan sans nuit supplémentaire. Les anciens plans gardent le bivouac par défaut.
 
-Le bilan ouvre la première étape où il manquerait de l’eau, des glucides ou un repas chaud. Touche les autres étapes pour voir leur détail. Le jeu compte un repas chaud du sac par bivouac. Pour trois étapes avec une nuit en refuge et un bivouac, prévois une seule ration à cuire. Il ne prévoit aucun achat. Le petit-déjeuner utilise une cuisson comme le dîner. Si tu veux les deux, vérifie les cuissons supplémentaires dans **Repas au bivouac**.
+Le bilan ouvre la première étape où il manquerait de l’eau, des glucides ou un repas chaud. Touche les autres étapes pour voir leur détail. Le jeu compte un repas chaud du sac par bivouac pour lequel il a trouvé une place. Pour trois étapes avec une nuit en refuge et un bivouac, prévois une seule ration à cuire. Il ne prévoit aucun achat. Le petit-déjeuner utilise une cuisson comme le dîner. Si tu veux les deux, vérifie les cuissons supplémentaires dans **Repas au bivouac**.
 
 - **Eau** part du volume réellement emporté et ajoute le déficit initial une seule fois aux besoins. Le calcul suppose que tu refais le plein aux points d’eau connus à portée du tracé et aux refuges gardés intermédiaires. Une source qui exige un filtre est écartée sans filtre. Si le besoin entre deux pleins dépasse la capacité du sac, le détail indique le volume supplémentaire nécessaire. Un plein après une pénurie ne l’efface pas.
 - **Glucides** suit les provisions de marche, boissons comprises. Le calcul déduit une seule fois les glucides en digestion ou déjà disponibles. Il ne compte pas les repas chauds comme des barres. Vérifie le volume nécessaire pour préparer les poudres.
-- **Couchage** concerne les bivouacs. Le bilan signale un équipement incomplet et compare la température actuelle à l’altitude de l’arrivée au confort du duvet. Le jeu vérifie l’emplacement au moment du montage.
+- **Couchage** concerne les bivouacs. Le bilan signale un équipement incomplet et compare la température actuelle à l’altitude du camp au confort du duvet. Le jeu vérifie de nouveau l’emplacement au moment du montage.
 
 Le détail de chaque étape indique la charge au départ, puis le glycogène, le bilan hydrique et la fatigue des jambes à l’arrivée. Le bilan hydrique décrit le marcheur. Le volume restant décrit ses gourdes. Le calcul simule les mêmes gorgées que dans le jeu, y compris la dernière d’une flasque presque vide. Si le besoin reste inférieur à une gorgée, il est reporté jusqu’à la prochaine prise, même après un plein ou un changement d’étape, sauf si tu dors en refuge et y bois le complément. Les poudres nécessitent assez d’eau pour être préparées et leurs glucides comptent à mesure que tu bois.
 
-Au bivouac, le calcul choisit la ration disponible la plus riche en glucides si le sac permet de cuisiner. Il décompte la ration, le gaz et un allumage. Il estime une nuit sous l’abri emporté qui protège le mieux dans les conditions du moment, sur terrain plat et dégagé. Le montage et la cuisson laissent du temps pour digérer. Les pertes d’eau au camp s’ajoutent aux besoins de l’étape suivante.
+Au bivouac, le calcul choisit la ration disponible la plus riche en glucides si le sac permet de cuisiner. Il décompte la ration, le gaz et un allumage. La récupération tient compte de l’abri, du couchage, de la pente, du couvert forestier et de l’exposition au vent à l’emplacement proposé. Le montage et la cuisson laissent du temps pour digérer. Les pertes d’eau au camp s’ajoutent aux besoins de l’étape suivante.
 
 En refuge gardé, le calcul applique le sommeil du dortoir, le séchage des vêtements et la compensation du déficit hydrique. Les réserves d’énergie dépendent encore de ce que tu as mangé. La nuit ne consomme ni ration ni gaz. Le plein des gourdes reste prévu au refuge gardé même si tu choisis de bivouaquer. Le plan ne réserve pas de lit et ne déclenche aucune action. Une fois sur place, entre dans le refuge et choisis de dormir.
 
 Au réveil, la prévision tient compte de la récupération, des provisions restantes et des progrès que la marche pourrait te faire gagner. Par exemple, si tu franchis un seuil de montée en chemin, le calcul applique ta nouvelle aptitude après la prochaine nuit complète. Estimer ou enregistrer un trajet ne te donne aucun point d’expérience.
 
 Au bivouac, sans abri ou si le temps de marche depuis la dernière nuit est insuffisant, la projection continue sans le bénéfice de la nuit. L’effort choisi et la météo du moment restent les mêmes, avec adaptation à l’altitude. Les durées indiquées couvrent la marche seule. Le jeu ne dévoile aucun imprévu et ne garantit pas de pouvoir monter l’abri à l’arrivée. Un passage bloqué ou une liaison directe hors réseau demande de revoir le trajet.
+
+### Lire les propositions de bivouac
+
+**Estimer**, **Recalculer la suite** et **Enregistrer le plan** examinent chaque arrivée où tu prévois de bivouaquer. Le jeu essaie les huit orientations des abris du sac au repère GPS. Il applique les règles du montage, dont la pente, la nature du sol, les routes, les refuges, les arbres et les rochers.
+
+Si aucune orientation ne convient, le jeu cherche un endroit à 12, 24, 48 puis 72 m du repère, dans huit directions à chaque distance. Il retient le premier point compatible et y privilégie la meilleure récupération estimée. La recherche se limite aux accès directs. Elle écarte notamment les trajets qui traversent l’eau, un glacier ou un bâtiment, ainsi que les pentes d’accès de plus de 40 % sur les échantillons de terrain.
+
+Le **cap** indique où marcher depuis le repère. L’**orientation** indique ensuite de quel côté de ton personnage monter l’abri. Si le carnet propose 24 m au nord puis un montage à l’est, marche vers le nord avant de choisir Est dans **Bivouac**. Le calcul inclut les besoins pour rejoindre le camp dès le soir. Comme le passeport a déjà validé l’arrivée, les 48 m d’aller-retour comptent dans la marche de l’étape suivante. Le plan suppose un retour au repère avant de reprendre le GPS.
+
+**Bivouac à revoir** signale un abri absent, des données de terrain indisponibles ou une recherche infructueuse. Dans ces cas le calcul poursuit la marche sans cuisson ni récupération pour cette nuit. Tu peux conserver le plan, choisir un autre repère, dormir dans un refuge gardé ou recalculer une fois le terrain chargé. Un autre emplacement peut convenir entre les points testés. Sur place, vérifie les orientations dans **Aperçu 3D**. Le plan ne déplace jamais ton personnage.
 
 ### Enregistrer et suivre le plan d’expédition
 

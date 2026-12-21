@@ -56,6 +56,8 @@ pub struct StageForecast {
     pub direct: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub refuge: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camp: Option<crate::aventure::pack::CampPlan>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,7 +104,9 @@ impl ExpeditionPlan {
             && self.comparisons.iter().enumerate().all(|(i, entry)| {
                 entry.as_ref().is_none_or(|c| {
                     c.actual.is_some() == (i < self.completed)
-                        && (!c.forecast.refuge || i + 1 < self.ids.len())
+                        && (!c.forecast.refuge || c.forecast.camp.is_none())
+                        && (i + 1 < self.ids.len()
+                            || (!c.forecast.refuge && c.forecast.camp.is_none()))
                 })
             })
             && self.origin.is_some()
@@ -149,6 +153,7 @@ impl ExpeditionPlan {
                     planned,
                     direct,
                     refuge: false,
+                    camp: None,
                 })
                 .collect(),
         )
@@ -163,7 +168,16 @@ impl ExpeditionPlan {
         if stages.is_empty() || self.completed.checked_add(stages.len()) != Some(self.ids.len()) {
             return Err("Prévision incomplète.");
         }
-        if stages.last().is_some_and(|stage| stage.refuge) {
+        if stages
+            .iter()
+            .any(|stage| stage.refuge && stage.camp.is_some())
+        {
+            return Err("Choisis un seul couchage par nuit.");
+        }
+        if stages
+            .last()
+            .is_some_and(|stage| stage.refuge || stage.camp.is_some())
+        {
             return Err("La dernière arrivée ne comporte pas de nuit.");
         }
         self.comparisons.resize(self.completed, None);
@@ -245,11 +259,13 @@ mod tests {
                         planned: forecast,
                         direct: false,
                         refuge: true,
+                        camp: None,
                     },
                     StageForecast {
                         planned: forecast,
                         direct: true,
                         refuge: false,
+                        camp: None,
                     },
                 ],
             )
@@ -335,6 +351,7 @@ mod tests {
             planned: forecast,
             direct: true,
             refuge: true,
+            camp: None,
         };
         assert!(draft
             .clone()
@@ -344,6 +361,7 @@ mod tests {
         let legacy = serde_json::to_value(&saved).unwrap();
         let row = &legacy["comparisons"][1];
         assert!(row.get("refuge").is_none());
+        assert!(row.get("camp").is_none());
         assert_eq!(row["direct"], true);
         assert_eq!(
             serde_json::from_value::<ExpeditionPlan>(legacy).unwrap(),
@@ -352,6 +370,23 @@ mod tests {
         assert!(saved.valid());
         assert!(saved.comparisons[0].is_none());
         assert!(saved.comparisons[1].as_ref().unwrap().forecast.direct);
+        let mut mixed = saved.clone();
+        let camp = crate::aventure::pack::CampPlan::Blocked;
+        mixed.comparisons[1].as_mut().unwrap().forecast.camp = Some(camp.clone());
+        assert!(!mixed.valid());
+        let next = saved.revise(&["c".into(), "d".into()]).unwrap();
+        let mut first = saved.comparisons[1].as_ref().unwrap().forecast.clone();
+        let last = first.clone();
+        first.camp = Some(camp);
+        let planned = next
+            .with_stage_forecasts(origin, vec![first, last])
+            .unwrap();
+        assert!(planned.valid());
+        assert_eq!(
+            serde_json::from_slice::<ExpeditionPlan>(&serde_json::to_vec(&planned).unwrap())
+                .unwrap(),
+            planned
+        );
         saved.origin = None;
         assert!(!saved.valid());
     }

@@ -3,7 +3,11 @@
 use super::super::journey::ProjectedProgress;
 use super::{itinerary::Water, json, Journey, Sortie, Supplies, Value};
 use crate::aventure_atlas::StageForm;
-use crate::{aventure::pack::Pack, physio::points_eau::WaterPoint, weather::Conditions};
+use crate::{
+    aventure::pack::{night::Night, CampSurvey, Pack},
+    physio::points_eau::WaterPoint,
+    weather::Conditions,
+};
 
 pub struct Itinerary {
     progress: ProjectedProgress,
@@ -162,37 +166,72 @@ impl Itinerary {
             .max(-solids)
             .min(Self::available(run));
         if let Some((pos, wx)) = overnight {
-            if let Some((mut night, setup_s)) = self.pack.projected_night(wx) {
-                let (cold, sheltered) = night.observe_weather(wx);
-                let summary = night.summary();
-                let before = run.rt.fuel.eaten_g;
-                let lost = run.rt.hydration.as_ref().unwrap().lost_l;
-                Journey::project_stop(run, pos, setup_s);
-                report["meal"] = json!(self.pack.projected_meal(run, pos));
-                self.credit_g += run.rt.fuel.eaten_g - before;
-                if self.walk_left_s > 0. {
-                    self.progress.stop(run);
-                    report["sleepWalkS"] = json!(self.walk_left_s.ceil());
-                } else {
-                    Journey::project_sleep(
-                        run,
-                        pos,
-                        Some((summary.quality_pct, cold, sheltered)),
-                        &mut self.progress,
-                    );
-                    self.walk_left_s = Journey::CAMP_WALK_S as f64;
-                    self.credit_g = Self::available(run);
-                    report["recoveryPct"] = json!(summary.quality_pct);
-                    report["shelter"] = json!(summary.shelter);
-                    report["morning"] = self.state(StageForm::read(run));
-                }
-                // Charge the extra loss once, with the next stage's water.
-                self.camp_loss_ml =
-                    ((run.rt.hydration.as_ref().unwrap().lost_l - lost) * 1000.).round() as u32;
+            if let Some((night, setup_s)) = self.pack.projected_night(wx) {
+                self.camp(run, &mut report, pos, wx, night, setup_s);
             }
         }
         self.start_mass_g = self.pack.mass_g();
         self.start_eaten_g = run.rt.fuel.eaten_g;
         (report, arrival)
+    }
+
+    /// Apply only a freshly surveyed pitch to the private forecast runner.
+    pub fn project_surveyed_camp(
+        &mut self,
+        run: &mut Sortie,
+        report: &mut Value,
+        survey: CampSurvey,
+    ) {
+        report["camp"] = json!(survey.plan);
+        if let Some((night, setup_s)) = survey.night {
+            let [x, y] = survey.point;
+            self.camp(
+                run,
+                report,
+                [x, y, survey.altitude],
+                survey.weather,
+                night,
+                setup_s,
+            );
+            self.start_mass_g = self.pack.mass_g();
+            self.start_eaten_g = run.rt.fuel.eaten_g;
+        }
+    }
+
+    fn camp(
+        &mut self,
+        run: &mut Sortie,
+        report: &mut Value,
+        pos: [f64; 3],
+        wx: Option<Conditions>,
+        mut night: Night,
+        setup_s: u32,
+    ) {
+        let (cold, sheltered) = night.observe_weather(wx);
+        let summary = night.summary();
+        let before = run.rt.fuel.eaten_g;
+        let lost = run.rt.hydration.as_ref().unwrap().lost_l;
+        Journey::project_stop(run, pos, setup_s);
+        report["meal"] = json!(self.pack.projected_meal(run, pos));
+        self.credit_g += run.rt.fuel.eaten_g - before;
+        if self.walk_left_s > 0. {
+            self.progress.stop(run);
+            report["sleepWalkS"] = json!(self.walk_left_s.ceil());
+        } else {
+            Journey::project_sleep(
+                run,
+                pos,
+                Some((summary.quality_pct, cold, sheltered)),
+                &mut self.progress,
+            );
+            self.walk_left_s = Journey::CAMP_WALK_S as f64;
+            self.credit_g = Self::available(run);
+            report["recoveryPct"] = json!(summary.quality_pct);
+            report["shelter"] = json!(summary.shelter);
+            report["morning"] = self.state(StageForm::read(run));
+        }
+        // Charge the extra loss once, with the next stage's water.
+        self.camp_loss_ml =
+            ((run.rt.hydration.as_ref().unwrap().lost_l - lost) * 1000.).round() as u32;
     }
 }

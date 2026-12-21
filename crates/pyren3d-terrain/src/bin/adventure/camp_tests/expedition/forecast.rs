@@ -429,6 +429,37 @@ fn automatic_gps_against_server() {
     let run =
         aventure::restore(state.snapshot, other.now as f64 / 1000., SimWeather::None).unwrap();
     let sites = state.pack.camp_sites(&run, &land);
+    // The planner must not award this shore a flat, unobstructed camp.
+    let survey = |nearby: bool| {
+        state.pack.survey_camp(
+            other.pos(),
+            |p| Some(w.camp_ground(p, &height)),
+            |_| nearby,
+            |_| None,
+        )
+    };
+    use aventure::pack::CampPlan;
+    assert_eq!(survey(false).plan, CampPlan::Blocked);
+    let alternative = survey(true);
+    eprintln!("Basetas camp {:?}", alternative.plan);
+    let CampPlan::Site {
+        ref direction,
+        offset,
+        ..
+    } = alternative.plan
+    else {
+        panic!("expected an alternative near Basetas");
+    };
+    assert_eq!(offset, 12);
+    let options = state
+        .pack
+        .camp_sites(&run, &w.camp_ground(alternative.point, &height));
+    let selected = options[kit[0]]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["direction"] == *direction && row.get("error").is_none())
+        .unwrap();
     let rows = sites[kit[0]].as_array().unwrap();
     assert_eq!(rows.len(), 8);
     for site in 0..8 {
@@ -443,6 +474,11 @@ fn automatic_gps_against_server() {
     let resumed = other.state();
     assert!(resumed.pack.pitched_shelter().is_none());
     assert_eq!(resumed.journey.history().as_array().unwrap().len(), 1);
+    // Walk there from the saved arrival and let the server verify the pitch.
+    other.go(alternative.point);
+    other.pitch_at(kit[0], selected["site"].as_u64().unwrap() as u8);
+    other.reconnect();
+    assert_eq!(other.state().pack.pitched_shelter(), Some(kit[0]));
 }
 
 // An alternative, fixed intake policy in constant weather. Leave the live
