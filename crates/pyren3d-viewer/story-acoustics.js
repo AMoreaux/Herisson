@@ -231,6 +231,43 @@ export function storyStage(ctx, output, noise, impulse, story) {
   };
 }
 
+// Two distant calls followed by the four wolves visible at the stream.
+const wolfCalls = [
+  [148, 308, -.86, 4.7], [154, 368, .78, 4.1], [165, 279, -.35, 4.9],
+  [167, 352, .47, 4.7], [170, 317, .74, 4.8], [171.8, 411, -.62, 4.2],
+];
+
+// Integrate the pitch curve so the harmonics stay phase-locked. A short
+// breath opens into a sustained vowel, then breaks up as the pitch falls.
+function howl(ctx, bus, time, pitch, pan, duration, offset) {
+  const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate*duration), ctx.sampleRate);
+  const samples = buffer.getChannelData(0);
+  const tau = 2*Math.PI;
+  let phase = 0, air = 0, seed = pitch;
+  for (let i=0; i<samples.length; i++) {
+    const t = i/ctx.sampleRate, u = t/duration;
+    const rise = 1-Math.exp(-t*3.4);
+    const fall = Math.max(0,(u-.59)/.41);
+    const tremor = Math.sin(t*(25+pitch*.018)+Math.sin(t*7));
+    const drift = Math.sin(t*3.1+pitch)*.024 + Math.sin(t*5.7)*.009;
+    const hz = pitch*(.81+.52*rise-.39*fall*fall+drift+.007*tremor);
+    phase += tau*hz/ctx.sampleRate;
+    seed = (Math.imul(seed,1664525)+1013904223) >>> 0;
+    air = .84*air + .16*(seed/2147483648-1);
+    const open = Math.sin(Math.PI*u);
+    const voice = Math.sin(phase) + (.17+.23*open)*Math.sin(2*phase)
+      + .12*open*Math.sin(3*phase) + .048*Math.sin(4*phase);
+    const envelope = Math.min(1,t/.38)**2 * (1-fall**2)**2;
+    samples[i] = .046*envelope*((.92+.06*tremor)*voice+air*(.22+.58*fall));
+  }
+  const source = ctx.createBufferSource(), spatial = ctx.createStereoPanner();
+  source.buffer = buffer;
+  spatial.pan.value = pan;
+  source.connect(spatial).connect(bus);
+  source.start(time,offset);
+  source.stop(time+duration-offset);
+}
+
 // Short spatial accents use the same nature fader and canyon reverb as
 // footsteps. A seek starts a new stage and never queues missed accents.
 function filmSounds(ctx, bus, noise, story) {
@@ -343,9 +380,10 @@ function filmSounds(ctx, bus, noise, story) {
       if (every(.37) && s<154 && (s<71 || s>99)) sound(t,1600,0,.16,.019,.093,side,.56);
       if (cue(26) || cue(56) || cue(106)) sound(t,2160,0,.24,.009,.18,-.9,1.29);
       if (cue(115)) sound(t,802,0,2.9,.45,.26,.45,.64);
-      for(const [when,pitch,pan] of [[148,309,-.86],[154,362,.78],[165,281,-.35],[167,385,.47],[170,314,.74]]) {
-        if (cue(when)) for(const ratio of [1,2,3])
-          sound(t,pitch*ratio,pitch*ratio*1.46,5.6,1.52,.059/ratio,pan);
+      for (const [when, pitch, pan, duration] of wolfCalls) {
+        if (last < when && s >= when && s < when + duration) {
+          howl(ctx, bus, t, pitch, pan, duration, s-when);
+        }
       }
     } else if (story === "souffle") {
       const pass = windowLevel(s,58,85,134,176)+windowLevel(s,181,212,239,276);

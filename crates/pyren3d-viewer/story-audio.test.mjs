@@ -384,3 +384,15 @@ test("wet canvas carries across a dry dream and stops on mute, pause or waking",
   assert.equal(loops().length, 6);
   play(null, 0);
 });
+
+test("seeking into a howl resumes the active voices without replaying the pack", () => {
+  const ctx = context(), mix = landscapeAmbience(ctx);
+  mix({story:"loup",storySeconds:171,dawn:684,wind:4,windPan:0,altitude:2200,sun:-12,rain:0},.5);
+  const calls = ctx.buffers.filter(b => b.buffer?.getChannelData(0).length > 4100);
+  assert.deepEqual(calls.map(b=>b.buffer.getChannelData(0).length),[4700,4800]);
+  for (const b of calls) {
+    const data=b.buffer.getChannelData(0);
+    assert.ok(data.every(Number.isFinite) && Math.max(...data)>.02);
+  }
+  mix(null,0);
+});

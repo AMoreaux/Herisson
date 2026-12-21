@@ -184,6 +184,22 @@ impl Mesh<'_> {
                 };
             for sign in [-1., 1.] {
                 let wing = side * sign;
+                if bats {
+                    let ear = pos + (dir * 0.116 + wing * 0.035) * size;
+                    self.rod(
+                        ear,
+                        ear + (wing * 0.052 + Vec3::Y * 0.095) * size,
+                        0.025 * size,
+                        dark,
+                    );
+                } else {
+                    self.rod(
+                        pos - dir * 0.16,
+                        pos - dir * 0.38 + wing * 0.093,
+                        0.034,
+                        dark,
+                    );
+                }
                 let elbow =
                     pos + (wing * 0.22 + Vec3::Y * (0.05 + beat * 0.14 + sign * 0.055)) * size;
                 let tip = elbow
@@ -191,7 +207,11 @@ impl Mesh<'_> {
                 for (a, b) in [(pos, elbow), (elbow, tip)] {
                     self.shape(
                         (a + b) * 0.5,
-                        Mat3::from_cols(dir * 0.097 * size, Vec3::Y * 0.026 * size, (b - a) * 0.58),
+                        Mat3::from_cols(
+                            dir * (if bats { 0.143 } else { 0.079 }) * size,
+                            Vec3::Y * 0.026 * size,
+                            (b - a) * 0.58,
+                        ),
                         dark,
                         0.24,
                     );
@@ -222,13 +242,13 @@ pub fn swoop(parts: &mut Vec<Part>, origin: Vec3, forward: Vec3, t: f32) {
     for sign in [-1., 1.] {
         let span = side * sign;
         let elbow = pos + span * 0.12 + dir * 0.03 + Vec3::Y * (beat * 0.067 + sign * 0.032);
-        let tip = elbow + span * 0.145 - dir * 0.08 + Vec3::Y * (beat * 0.095 + sign * 0.04);
+        let tip = elbow + span * 0.165 - dir * 0.119 + Vec3::Y * (beat * 0.095 + sign * 0.04);
         let ear = pos + dir * 0.046 + span * 0.019;
         m.rod(ear, ear + Vec3::Y * 0.054 + span * 0.01, 0.011, 0x24182c);
         for (a, b) in [(pos, elbow), (elbow, tip)] {
             m.shape(
                 (a + b) * 0.5 - dir * 0.016,
-                Mat3::from_cols(dir * 0.063, Vec3::Y * 0.008, (b - a) * 0.6),
+                Mat3::from_cols(dir * 0.079, Vec3::Y * 0.009, (b - a) * 0.6),
                 0x24192e,
                 0.46,
             );

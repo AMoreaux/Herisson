@@ -26,7 +26,7 @@ La caméra adoucit les virages du sentier sans déplacer le marcheur. Les arbres
 - **Le souffle du gypaète** (4 min) quitte l’Aneto en piqué, décrit deux tours dans une colonne d’air chaud puis plane au-dessus d’une cordée. Les battements d’ailes laissent place au silence du vol plané.
 - **La mémoire de l’eau** (5 min) suit une goutte, du nuage à la cascade. Le torrent et la traversée sous le lac sont imaginaires. Sous la surface, on entend des bulles et la résonance de l’eau avant de retrouver les étoiles.
 - **L’éclipse** (4 min) tourne autour d’un traileur sur la crête. Une éclipse fictive plonge la montagne dans la nuit. Le paysage et la musique se taisent ensemble pendant quinze secondes.
-- **Les yeux de la nuit** (3 min) longe le feu de La Besurta à hauteur de loup, traverse un ruisseau au clair de lune et retrouve la meute. Les hurlements se répondent de part et d’autre du sentier.
+- **Les yeux de la nuit** (3 min) longe le feu de La Besurta à hauteur de loup, traverse un ruisseau au clair de lune et retrouve la meute. Deux appels lointains précèdent les voix des quatre loups. Le museau se lève et la mâchoire accompagne le hurlement de chaque animal. En avançant dans le récit, on retrouve les appels en cours.
 - **Mille automnes** (4 min) fait quatre tours de la Renclusa, du dégel au printemps suivant. Le même motif musical revient au fil des saisons. Les jeunes arbres finissent par entourer le refuge.
 - **La dernière braise** (3 min) s’élève avec une étincelle, traverse la Voie lactée et rejoint le feu d’un autre bivouac. Le crépitement se change en notes de verre.
 - **La montagne respire** (5 min) suit une rafale depuis la vallée, frôle les lacs, soulève la neige et fait résonner les cols avant de s’apaiser.
