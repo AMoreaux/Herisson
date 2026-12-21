@@ -172,13 +172,13 @@ export function riverAction(s, buttons) {
   return action + " · arrêt " + num(refill.river.seconds) + " s";
 }
 
-function foldButton(label) {
-  return `<button type="button" class="rh-fold" aria-expanded="true" aria-label="Réduire · ${label}" title="Réduire · ${label}"><span>${label}</span>${icon("arrow")}</button>`;
+function foldButton(label, symbol) {
+  return `<button type="button" class="rh-fold" data-symbol="${symbol}" aria-expanded="true" aria-label="Réduire · ${label}" title="Réduire · ${label}"><span>${label}</span>${icon("arrow")}</button>`;
 }
 
 function quickBar() {
   return `<div id="rh-quick" role="group" aria-label="Actions rapides" hidden>
-    ${foldButton("Actions")}
+    ${foldButton("Actions", "bag")}
     ${press("follow", '<span></span>Auto', 'id="rh-follow" hidden')}
     <div id="rh-slots"></div>
     ${press("portions", "▾", 'id="rh-portions" aria-label="Choisir la portion" aria-haspopup="dialog" hidden')}
@@ -410,9 +410,9 @@ const markup = () => `
   </div>
   </section></div>
   <div class="rh-controls rh-course">
-  <div id="rh-field" hidden><div id="rh-destination">${foldButton("Destination")}</div></div>
+  <div id="rh-field" hidden><div id="rh-destination">${foldButton("Destination", "pin")}</div></div>
   <section class="rh-effort rh-glass">
-  ${foldButton("Effort")}
+  ${foldButton("Effort", "bolt")}
   ${adventureVitals}
   <div class="rh-between"><label id="rh-target-label" for="rh-power" title="J et K pour ajuster par pas de 1 %">Intensité</label><small id="rh-current-pace" title="Allure ou vitesse et pente"></small><strong id="rh-target"></strong></div>
   ${slider("rh-power", "Intensité")}
@@ -831,6 +831,7 @@ function init() {
     button.onclick = () => {
       const open = button.getAttribute("aria-expanded") !== "true";
       button.setAttribute("aria-expanded", String(open));
+      button.querySelector("path").setAttribute("d", paths[open ? "arrow" : button.dataset.symbol]);
       button.title = (open ? "Réduire" : "Afficher") + " · " + button.querySelector("span").textContent;
       button.setAttribute("aria-label", button.title);
     };
@@ -1150,6 +1151,10 @@ function init() {
         .forEach((row) => row.classList.toggle("is-current", Number(row.dataset.zone) === zone));
     }
   }
+  function showOptions(open) {
+    by("rh-options").hidden = !open;
+    by("rh-more").setAttribute("aria-expanded", String(open));
+  }
   let defaultReadings = false;
   function panel(name = "", automatic = false) {
     defaultReadings = automatic && name === "state";
@@ -1190,7 +1195,7 @@ function init() {
     }
     menu = name;
     by("rh-speeds").hidden = name !== "speed";
-    by("rh-options").hidden = name !== "more";
+    showOptions(name === "more");
     by("rh-pack").hidden = name !== "bag";
     if (name === "bag") {
       by("rh-pack-status").hidden = true;
@@ -1200,7 +1205,7 @@ function init() {
       by("rh-inventory").scrollTop = 0;
     }
     body.classList.toggle("rh-packed", name === "bag" || name === "effort" || name === "athlete");
-    for (const k of ["bag", "more", "speed", "effort", "athlete"])
+    for (const k of ["bag", "speed", "effort", "athlete"])
       (soloToggle(k) || by("rh-" + k)).setAttribute("aria-expanded", name === k);
   }
   function project(z) {
@@ -1265,6 +1270,12 @@ function init() {
     by("rh-view-toggle").setAttribute("aria-expanded", open);
   }
   function activate(action) {
+    // Options can sit above either instrument panel without replacing it.
+    if (live?.adventure && (menu === "state" || menu === "stats")) {
+      if (action === "more") return showOptions(by("rh-options").hidden);
+      if (!by("rh-options").hidden) showOptions(false);
+      if (action === "layout") return layout.start();
+    }
     if (action === "incidents") {
       panel();
       return incidents.open(live);
@@ -1380,6 +1391,9 @@ function init() {
   document.addEventListener(
     "pointerdown",
     (e) => {
+      if (layout.open) return;
+      if (menu !== "more" && !by("rh-options").hidden && !e.target.closest("#rh-more,#rh-options"))
+        showOptions(false);
       if (!by("rh-view-list").hidden && !by("rh-views").contains(e.target)) showViews(false);
       if (menu && menu !== "state" && !root.contains(e.target) && !e.target.closest?.("#av-compass .av-dial")) panel();
       if (
@@ -1490,7 +1504,9 @@ function init() {
       }
       const terrain = e.target === body || e.target.tagName === "CANVAS";
       let action = e.key === "Tab" && !live.discovery && !live.ready && terrain && !e.shiftKey && !menu ? "plan" : null;
-      if (e.key === "Escape" && menu) {
+      if (e.key === "Escape" && !by("rh-options").hidden) {
+        action = "more";
+      } else if (e.key === "Escape" && menu) {
         if (menu === "state" && live.walkRemaining != null) return;
         action = menu;
       }
@@ -1871,7 +1887,7 @@ function init() {
     if (menu && raceMenuBlocked(live.free)) panel();
     if (dialog.open && !live.free) closeStrategy(false, true);
     if (!dialog.open) paint(live);
-    panorama(live, (menu && !defaultReadings) || (live.adventure && resourceWarning(live)));
+    panorama(live, !by("rh-options").hidden || (menu && !defaultReadings) || (live.adventure && resourceWarning(live)));
   }
   new MutationObserver(tick).observe(body, { attributes: true, attributeFilter: ["data-trail-live"] });
   setInterval(tick, 160);
