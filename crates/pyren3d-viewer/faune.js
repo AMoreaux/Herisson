@@ -1,3 +1,4 @@
+import { passageVoice } from "./passage.js";
 import { outdoorLevel } from "./story-acoustics.js";
 import { storyMix } from "./parentheses.js";
 import { landscapeAmbience, nightCamp, storyFade } from "./landscape-audio.js";
@@ -271,6 +272,39 @@ function ambience() {
       landscape?.(null, 0);
       inMenu = false;
     }, { once: true });
+  });
+  window.addEventListener("pyren3d-passage", ({detail}) => {
+    if (!ctx || storyMix.muted || !landscapeVolume()) return;
+    const { signal, returning, id } = detail;
+    const voice = returning ? null : passageVoice(ctx, id);
+    inMenu = true;
+    water([], 0);
+    master.gain.setTargetAtTime(0, ctx.currentTime, .04);
+    let timer;
+    function finish() {
+      clearInterval(timer);
+      signal.removeEventListener("abort", finish);
+      voice?.(1, 0);
+      if (inMenu) landscape(null, 0);
+      inMenu = false;
+    }
+    function tick() {
+      const t = detail.progress;
+      if (t >= 1) return finish();
+      const level = document.hidden ? 0 : landscapeVolume()*storyMix.nature;
+      if (voice) voice(t, level);
+      if (inMenu && !returning && t >= .65) {
+        landscape(null, 0);
+        inMenu = false;
+      }
+      if (inMenu) {
+        const gain = returning ? Math.min(1, t*2) : Math.min(1+t, (.65-t)*4);
+        landscape(nightCamp, quiet ? 0 : gain*level);
+      }
+    }
+    signal.addEventListener("abort", finish, {once:true});
+    timer = setInterval(tick, 65);
+    tick();
   });
   function update(sources, active, flow, habitat) {
     if (inMenu) return;

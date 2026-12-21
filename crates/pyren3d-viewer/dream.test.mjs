@@ -32,3 +32,14 @@ test("drifting summits have reproducible geometry when seeking through the story
     assert.ok(face.every(i=>i>=0 && i<shape.vertices.length));
   }
 });
+
+test("every story has its own light path and musical interval", async () => {
+  const { passages } = await import("./passage.js");
+  assert.deepEqual(Object.keys(passages).sort(), stories.map(s => s.id).sort());
+  const cues = Object.values(passages);
+  assert.equal(new Set(cues.map(c => c[1])).size, stories.length);
+  assert.equal(new Set(cues.map(c => c.slice(3).join("/"))).size, stories.length);
+  for (const [, , count, from, to] of cues) {
+    assert.ok(count > 0 && from > 0 && to > 0);
+  }
+});
