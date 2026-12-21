@@ -373,17 +373,16 @@ impl State {
                 let source = w.water(self.at).ok_or("Rejoins un point d’eau.")?;
                 self.pack.fill_at_source(run, !source.potable)?;
             }
-            "buy" | "move" | "save" | "load" | "light" | "battery" | "lantern-on"
-            | "lantern-off" | "lantern-charge" | "cook" | "eat" | "drink" | "cup" | "fill" => {
-                self.pack.perform(
-                    run,
-                    &mut self.journey,
-                    None,
-                    hut.map(|h| h.id.as_str()),
-                    hot,
-                    a,
-                )?
-            }
+            "buy" | "move" | "equip-plan" | "save" | "load" | "light" | "battery"
+            | "lantern-on" | "lantern-off" | "lantern-charge" | "cook" | "eat" | "drink"
+            | "cup" | "fill" => self.pack.perform(
+                run,
+                &mut self.journey,
+                None,
+                hut.map(|h| h.id.as_str()),
+                hot,
+                a,
+            )?,
             _ => return Err("Commande non reconnue.".into()),
         }
         Ok(())
@@ -481,6 +480,11 @@ fn refuge_replay_requires_entry_preserves_position_and_locks_services_on_exit() 
         .unwrap();
     assert!(pyren3d_terrain::aventure_atlas::distance(state.at, at) < 1e-8);
     assert_eq!(run.rt.session.distance_m, 0.);
+    let plan = state
+        .pack
+        .proposal(&run, &json!({}), &json!({}), false, true, false);
+    let equip = json!({"op":"equip-plan","layout":plan["layout"]});
+    state.action(&world, &mut run, &equip).unwrap();
     state.action(&world, &mut run, &charge).unwrap();
     assert!(state.action(&world, &mut run, &charge).is_err());
     state.action(&world, &mut run, &nap).unwrap();
@@ -488,5 +492,6 @@ fn refuge_replay_requires_entry_preserves_position_and_locks_services_on_exit() 
     assert!(state.action(&world, &mut run, &exit).is_err());
     assert!(state.journey.rest_frame(&mut run, 30.));
     state.action(&world, &mut run, &exit).unwrap();
+    assert!(state.action(&world, &mut run, &equip).is_err());
     assert!(state.action(&world, &mut run, &nap).is_err());
 }

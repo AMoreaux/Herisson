@@ -505,6 +505,7 @@ function groups(s, ui) {
   const shopping = ui.section === "shop";
   const stock = shopping ? s.pack.shop : s.pack.items;
   const list = (stock || []).filter(i =>
+    (!shopping || !ui.fresh || (i.unlocked && !i.owned && !i.consumable)) &&
     (shopping ? !ui.budget || (i.available && i.price <= s.journey.drops) :
       ui.section === "reserve" ? i.reserve : i.qty) &&
     matches(i, ui.category) && (!query || fold(fullName(i)).includes(query)));
@@ -710,7 +711,8 @@ function filters(ui) {
     ${shop ? `<select data-field="sort" aria-label="Trier les articles">
       <option value="">Suggestions</option><option value="price" ${ui.sort === "price" ? "selected" : ""}>Prix croissant</option>
       <option value="mass" ${ui.sort === "mass" ? "selected" : ""}>Poids croissant</option></select>
-      <label><input type="checkbox" data-field="budget" ${ui.budget ? "checked" : ""}> Disponibles</label>` : ""}
+      <div><label title="Matériel débloqué que tu n’as pas encore retiré"><input type="checkbox" data-field="fresh" ${ui.fresh ? "checked" : ""}> Nouveautés</label>
+      <label><input type="checkbox" data-field="budget" ${ui.budget ? "checked" : ""}> Disponibles</label></div>` : ""}
     </div>`;
 }
 
@@ -741,7 +743,7 @@ function character(s) {
 }
 
 function empty(s, ui) {
-  if (ui.query || ui.category || ui.budget)
+  if (ui.query || ui.category || ui.budget || ui.fresh)
     return `<div class="av-empty"><h3>Aucun résultat</h3>${button("clear", "Effacer les filtres")}</div>`;
   const reserve = ui.section === "reserve";
   return `<div class="av-empty"><svg viewBox="0 0 300 136" aria-hidden="true"><use href="assets/race-pack.svg#empty"/></svg>

@@ -13,6 +13,7 @@ mod catalog;
 mod cooking;
 mod lantern;
 pub(super) mod night;
+mod proposal;
 mod route;
 pub use route::RouteGear;
 mod scenery;
@@ -642,6 +643,12 @@ impl Pack {
             }
             Some("move") => {
                 next.relocate(product(id).ok_or(UNKNOWN)?, selected(cmd)?, hut.is_some())?
+            }
+            Some("equip-plan") => {
+                hut.ok_or(HUT)?;
+                let layout: Layout =
+                    serde_json::from_value(cmd["layout"].clone()).map_err(|_| INVALID)?;
+                next.set_layout(&layout)?;
             }
             Some("save" | "load") => {
                 hut.ok_or(HUT)?;

@@ -92,6 +92,8 @@ pub struct Journey {
     stamps: BTreeMap<String, Stamp>,
     animals: BTreeMap<String, Stamp>,
     pin: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ambition: Option<String>,
     achievements: BTreeSet<String>,
     // Missing only on saves predating the gradual equipment unlocks.
     #[serde(default)]

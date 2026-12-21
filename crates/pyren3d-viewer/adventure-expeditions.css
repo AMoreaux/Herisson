@@ -181,3 +181,20 @@
 @media (max-width: 760px) {
   .av-keeper-choice { margin-inline: var(--inset); }
 }
+
+.av-forecast, .av-ambition {
+  margin-block: 12px;
+  padding: 12px;
+  background: #193346;
+  border-radius: 12px;
+  line-height: 1.45;
+}
+.av-forecast > strong, .av-ambition .av-done { color: #89e0cc; }
+.av-forecast summary {
+  padding-block: 10px;
+  color: var(--av-gold);
+  cursor: pointer;
+  font-weight: 700;
+}
+.av-forecast ul, .av-ambition ol { padding-inline-start: 20px; }
+.av-ambition select { width: 100%; min-height: 44px; }
