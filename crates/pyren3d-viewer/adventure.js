@@ -609,7 +609,7 @@ export function adventureDesk() {
         command("pitch", {id, site:Number(site)});
         return dialog.close();
       }
-      if (av === "camp-view" || av === "camp-fire" || av === "cook") {
+      if (av === "camp-view" || av === "camp-dream" || av === "camp-fire" || av === "cook") {
         command(av, { id });
         return dialog.close();
       }

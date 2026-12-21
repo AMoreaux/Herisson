@@ -159,6 +159,18 @@ impl Journey {
         rt.state.glycogen_g += stored;
     }
 
+    /// Full bivouac nights only. The viewer can sample the current stage
+    /// and elapsed rest seconds without running a second clock.
+    pub fn camp_sleep(&self) -> Option<(u32, f64)> {
+        let r = self.rest.as_ref()?;
+        (r.kind == Kind::Sleep && r.camp.is_some())
+            .then(|| (self.completed, r.kind.duration() - r.remaining))
+    }
+
+    pub fn rest_remaining(&self) -> Option<f64> {
+        self.rest.as_ref().map(|r| r.remaining)
+    }
+
     pub fn rest_info(&self) -> Value {
         // The verification protocol only exposes the timer.
         self.rest.as_ref().map_or(

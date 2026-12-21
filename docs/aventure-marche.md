@@ -267,6 +267,12 @@ Une fois l’abri monté, toucher **Bivouac**. Le carnet indique le numéro de l
 
 Seule la marche compte. Attendre, cuisiner, replier puis remonter l’abri ou se reconnecter le lendemain ne raccourcit pas la marche restante. Pour reprendre la marche, touche **Replier l’abri**. Le compteur d’étapes suit les sommeils complets. L’heure locale, le soleil et la météo restent synchronisés avec le massif. Le réveil ne déplace pas l’horloge de huit heures.
 
+Pendant **Dormir · 2 min** sous la tente ou le tarp, un rêve des [Parenthèses](decouverte.md#parenthèses) accompagne le sommeil. À la première étape, une traînée dorée survole l’Aneto dans **Le voleur d’aurore**. À la deuxième, la pluie remonte vers les étoiles dans **Le lac à l’envers**. À la troisième, une cloche répond au **Fil des lanternes**. Le cycle recommence ensuite. Chaque extrait garde le rythme du récit original. La sieste et le dortoir restent sans rêve.
+
+Les commandes s’effacent après quelques secondes. Bouge la souris ou touche l’écran pour les retrouver. **Pause** ou **Espace** suspend le sommeil et le rêve ensemble. **Retour au bivouac** ou **Échap** te ramène sous la toile pendant que le sommeil se poursuit. Dans **Bivouac**, **Rêver** rejoint le récit au moment correspondant au temps restant. Si tu as demandé moins d’animations sur ton appareil, le rêve attend ce geste. Il ne se relance pas automatiquement après un rechargement.
+
+Pendant ce voyage, le marcheur reste au camp. Seule la météo du bivouac compte pour la récupération. Le rêve ne crée ni trace ni sauvegarde et le bilan s’ouvre au réveil.
+
 Le jeu utilise le duvet dont la température de confort est la plus basse et le matelas dont l’isolation R est la plus élevée parmi les objets du sac. Un article laissé dans le coffre ne compte jamais. On peut dormir sans duvet ou sans matelas, au prix d’une moins bonne récupération.
 
 Par nuit douce, le matelas mousse permet d’alléger le sac de 110 g par rapport au gonflable isolant, avec peu d’écart au réveil. Il prend en revanche plus de place. Entre 8 et 16 °C sous l’abri, le jeu réduit progressivement l’effet du manque d’isolation du matelas. Le vent et la pluie qui pénètrent sous la toile abaissent la température utilisée pour ce calcul. Dormir à même le sol garde sa pénalité, même par temps doux.

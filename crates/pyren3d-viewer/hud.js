@@ -1,7 +1,7 @@
 import { hudLayout } from "./hud-layout.js";
 import { localReadings, mountReadings } from "./race-vitals.js";
 import { adventureCommand, adventureDesk, packStatus } from "./adventure.js";
-import { adventureClock, adventureHelp, adventurePanorama, adventureSheet, adventureVitals, fatigueLevel, mountForm, paintAdventure, slopePercent } from "./adventure-hud.js";
+import { adventureClock, adventureHelp, adventurePanorama, adventureSheet, adventureVitals, fatigueLevel, mountCampDream, mountForm, paintAdventure, slopePercent } from "./adventure-hud.js";
 import { courseLimit, mountSoloLive, routeProgress, runnerNotice } from "./solo-live.js";
 import { packEditor } from "./pack-editor.js";
 import { mobileView } from "./mobile.js";
@@ -850,6 +850,7 @@ function init() {
   body.append(root);
   const layout = hudLayout(root);
   const adventure = adventureDesk();
+  const dream = mountCampDream(() => { adventureCommand("camp-view"); tick(); }, () => { control("pause"); tick(); });
   // The mobile Adventure toolbar lives outside the race HUD.
   by("rh-sit").onclick = e => {
     e.stopPropagation();
@@ -1316,6 +1317,7 @@ function init() {
     "keydown",
     (e) => {
       if (layout.open) return;
+      if (dream.key(e)) return;
       if (seat.open) {
         e.stopImmediatePropagation();
         if (e.key === "Tab") revealSeat();
@@ -1751,6 +1753,7 @@ function init() {
       body.classList.toggle("rh-live", !!next);
     }
     live = next;
+    dream.update(live?.journal);
     adventure(live);
     snapshot = live?.incidents ? call("incidents") : null;
     incidents.update(live, snapshot);

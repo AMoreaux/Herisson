@@ -52,15 +52,15 @@ impl App {
             .as_ref()
             .map(|race| (race.at / 60000.).floor() * 60000.)
             .or_else(|| {
+                self.dawn
+                    .as_ref()
+                    .map(|d| (d.scene_ms() / 5000.).floor() * 5000.)
+            })
+            .or_else(|| {
                 self.trail
                     .adventure
                     .as_ref()
                     .map(|_| minute as f64 * 60_000.)
-            })
-            .or_else(|| {
-                self.dawn
-                    .as_ref()
-                    .map(|d| (d.scene_ms() / 5000.).floor() * 5000.)
             })
             .or(self.trail.sun)
             .or_else(|| {
@@ -104,6 +104,8 @@ impl App {
         // the quantized updates of the terrain shadow map.
         let sky_ms = if let Some(race) = &self.race {
             race.at
+        } else if let Some(d) = &self.dawn {
+            d.scene_ms()
         } else if self.trail.adventure.is_some() {
             now
         } else {
@@ -159,7 +161,7 @@ impl App {
                 .trail
                 .adventure
                 .as_ref()
-                .filter(|_| base.elevation_deg < 0.)
+                .filter(|_| self.dawn.is_none() && base.elevation_deg < 0.)
             {
                 let fill =
                     (a.journey.ambient() as f32 * 0.11 + 0.07) * (-base.elevation_deg / 6.).min(1.);

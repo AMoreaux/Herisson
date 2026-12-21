@@ -21,6 +21,16 @@ pub enum Tale {
 }
 use Tale::*;
 
+// Two minutes at the original tempo, centred on each dream's signature shot.
+pub fn camp_excerpt(completed: u32, elapsed: f64) -> (Story, f64) {
+    let (tale, start) = match completed % 3 {
+        0 => (Aurora, 46.),
+        1 => (Mirror, 34.),
+        _ => (Lantern, 70.),
+    };
+    (Story::Tale(tale), start + elapsed)
+}
+
 pub const FIELD: usize = 1000;
 const MORNING: f64 = 1_786_509_120_000.;
 const MINUTE: f64 = 60000.;
@@ -367,6 +377,28 @@ mod tests {
         )
         .unwrap()
     }
+    #[test]
+    fn camp_dreams_cycle_at_normal_speed_and_resume_at_the_same_shot() {
+        for (stage, id) in [(0, "aube"), (1, "lac"), (2, "retour"), (3, "aube")] {
+            let (story, first) = camp_excerpt(stage, 0.);
+            assert_eq!(story.id(), id);
+            assert!(first > 23. && first + 120. < story.duration() - 23.);
+            let mut film = Journey::from_trails(
+                story,
+                &[],
+                LocalProjection::local_equirectangular(0.615, 42.66),
+            )
+            .unwrap();
+            film.seek(camp_excerpt(stage, 38.5).1);
+            let before = film.position(0.);
+            film.seek(camp_excerpt(stage, 92.).1);
+            assert!(film.position(0.).distance(before) > 10.);
+            film.seek(camp_excerpt(stage, 38.5).1);
+            assert_eq!(before, film.position(0.));
+            assert!((film.seconds() - first - 38.5).abs() < 1e-6);
+        }
+    }
+
     #[test]
     fn three_dreams_return_to_the_same_camp_after_a_seek() {
         for (id, k) in [("aube", Aurora), ("lac", Mirror), ("retour", Lantern)] {

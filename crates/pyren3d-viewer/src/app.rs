@@ -1292,6 +1292,28 @@ impl App {
         }
         self.descend_to_runner(dt);
         self.solo_finish_camera();
+        // Borrow the Parenthèses renderer only after simulation and navigation.
+        // A dream must never drive dawn_frame, which moves the actual walker.
+        if let Some(dream) = self
+            .trail
+            .adventure
+            .as_mut()
+            .and_then(|a| a.take_camp_dream())
+        {
+            let camp = self.camera;
+            self.dawn = Some(dream);
+            self.draw_scene(frame_ms, dt);
+            self.camera = camp;
+            let dream = self.dawn.take();
+            if let Some(a) = self.trail.adventure.as_mut() {
+                a.dream = dream;
+            }
+        } else {
+            self.draw_scene(frame_ms, dt);
+        }
+    }
+
+    fn draw_scene(&mut self, frame_ms: f64, dt: f32) {
         self.dawn_camera();
         if self.mode == CameraMode::Ground {
             self.update_ground_hud();

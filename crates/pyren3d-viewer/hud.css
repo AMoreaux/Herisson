@@ -1925,11 +1925,11 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] {
   }
 }
 
-body:has(#landscape-seat[open]) > :not(#viewport, #landscape-seat) {
+body:has(#landscape-seat[open], #camp-dream[open]) > :not(#viewport, #landscape-seat, #camp-dream) {
   visibility: hidden !important;
   opacity: 0 !important;
 }
-#landscape-seat {
+#camp-dream, #landscape-seat {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -1946,7 +1946,23 @@ body:has(#landscape-seat[open]) > :not(#viewport, #landscape-seat) {
   user-select: none;
   outline: none;
 }
-#landscape-seat::backdrop { background: transparent; }
+#camp-dream::backdrop, #landscape-seat::backdrop { background: transparent; }
+#camp-dream[open]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #050913;
+  opacity: var(--night, 0);
+  transition: opacity .16s linear;
+  animation: fall-asleep 2s ease-out;
+  pointer-events: none;
+}
+@keyframes fall-asleep { from { opacity: 1; } }
+#camp-dream > div { z-index: 1; transition: opacity .5s; }
+#camp-dream.quiet > div { opacity: 0; }
+#camp-dream.quiet section { pointer-events: none; }
+#camp-dream-title { font: italic 24px/1.3 Georgia, serif; }
+#camp-dream button:hover, #camp-dream button:focus-visible { background: #ffffff24; }
 #seat-warning {
   position: absolute;
   top: max(16px, env(safe-area-inset-top));
@@ -1961,15 +1977,15 @@ body:has(#landscape-seat[open]) > :not(#viewport, #landscape-seat) {
   text-align: center;
   pointer-events: none;
 }
-#landscape-seat > div {
+#camp-dream > div, #landscape-seat > div {
   position: absolute;
   bottom: max(24px, env(safe-area-inset-bottom));
   width: 100%;
   text-align: center;
   pointer-events: none;
 }
-#landscape-seat p { padding: 0 16px; text-shadow: 0 1px 5px black, 0 1px 10px black; }
-#landscape-seat section {
+#camp-dream p, #landscape-seat p { padding: 0 16px; text-shadow: 0 1px 5px black, 0 1px 10px black; }
+#camp-dream section, #landscape-seat section {
   display: inline-flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -1980,8 +1996,8 @@ body:has(#landscape-seat[open]) > :not(#viewport, #landscape-seat) {
   padding: 5px;
   pointer-events: auto;
 }
-#landscape-seat time { margin: 0 9px; font-variant-numeric: tabular-nums; }
-#landscape-seat button {
+#camp-dream time, #landscape-seat time { margin: 0 9px; font-variant-numeric: tabular-nums; }
+#camp-dream button, #landscape-seat button {
   background: transparent;
   color: inherit;
   font: inherit;

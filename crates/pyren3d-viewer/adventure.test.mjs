@@ -573,6 +573,7 @@ test("camp rest follows movement, shows the current stage and keeps folding avai
   assert.match(view(), /data-av="camp-nap" data-id="tarp-leger"/);
   state.status.rest = {kind:"nap",remaining:18};
   assert.match(view(), /Sieste en cours/);
+  assert.doesNotMatch(view(), /data-av="camp-dream"/);
   assert.match(nextStep(state.status), /Sieste.*00:18/);
   assert.doesNotMatch(view(), /data-av="(camp-sleep|camp-nap|fold)"/);
   state.status.rest = null;
@@ -603,6 +604,7 @@ test("sleep at camp shows a private estimate, countdown and the recorded outcome
   night.site.deltaPoints = -1;
   state.status.rest = {kind:"sleep",remaining:85};
   assert.match(nextStep(state.status),/Sommeil.*01:25/);
+  assert.match(view(), /data-av="camp-dream"[^>]*>Rêver/);
   assert.doesNotMatch(view(),/data-av="(camp-sleep|fold)"/);
   const html = renderBook("report",{journey:{},history:[{at:1780000000,cause:"Sommeil en bivouac",camp:night}]});
   assert.match(html,/Duvet Été/);

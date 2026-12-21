@@ -183,6 +183,7 @@ export function storyFade(scene) {
   if (scene?.dawn == null) return 1;
   const t = scene.storySeconds;
   let level = clamp((720 - scene.dawn) / 18);
+  if (scene.sleepRemaining != null) level *= clamp(scene.sleepRemaining / 3);
   if (scene.story === "eclipse") level *= 1-clamp((t-95)/20)+clamp((t-130)/11);
   if (scene.story === "frontales") level *= clamp((t-4)/13);
   if (scene.story === "souffle") level *= 1-clamp((t-280)/14);

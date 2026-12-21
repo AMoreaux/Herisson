@@ -35,6 +35,9 @@ test("distance separates the walker from the wind, rock walls isolate the listen
   assert.equal(storyFade(null), 1);
   assert.equal(storyFade({dawn: 711}), .5);
   assert.equal(storyFade({dawn: 720}), 0);
+  assert.equal(storyFade({dawn: 450, sleepRemaining: 5}), 1);
+  assert.equal(storyFade({dawn: 450, sleepRemaining: 1.5}), .5);
+  assert.equal(storyFade({dawn: 450, sleepRemaining: 0}), 0);
 });
 
 function context() {
