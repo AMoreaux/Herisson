@@ -121,8 +121,10 @@ impl Journey {
     pub fn resume_progression(&mut self) {
         if self.previous_unlocks.is_none() {
             self.previous_unlocks = Some(self.achievements.clone());
-            self.distance_awards();
         }
+        self.distance_awards();
+        self.ascent_awards();
+        self.summit_awards(self.stamps.values().filter(|s| s.kind == "sommet").count());
     }
 
     pub(super) fn earned_before_rebalance(&self, goal: &str) -> bool {
@@ -355,6 +357,7 @@ impl Journey {
             "collective":self.collective_visits,
             "stamps":self.stamps.values().collect::<Vec<_>>(),
             "animals":self.animals.values().collect::<Vec<_>>(),
+            "badgeGroups":discoveries::BADGES,
             "achievements":self.achievements,"cap":self.cap,"pin":self.pin,"ascentPaid":self.ascent_paid,
             "solidarity":self.can_request_meal(run), "rest":self.rest_info(), "rescueCost":self.rescue_cost(run),
             "destination":destination,
