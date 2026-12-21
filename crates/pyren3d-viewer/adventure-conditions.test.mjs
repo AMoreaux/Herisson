@@ -22,11 +22,10 @@ const game = {
 };
 
 test("a silhouette discloses a requirement without revealing a pin or an action", () => {
-  for (const view of ["passport", "map"]) {
-    const html = renderBook(view, game);
-    assert.match(html, /Cordée obligatoire · 3 pers. minimum · Glacier enneigé/);
-    assert.doesNotMatch(html, /data-av="(route|gps|share)"|sommet:node/);
-  }
+  const html = renderBook("passport", game);
+  assert.match(html, /Cordée obligatoire · 3 pers. minimum · Glacier enneigé/);
+  assert.doesNotMatch(html, /data-av="(route|gps|share)"|sommet:node/);
+  assert.doesNotMatch(renderBook("map", game), /Cordée obligatoire|sommet:node/);
   assert.doesNotMatch(searchPlaces(game, ""), /data-av="route"/);
 });
 

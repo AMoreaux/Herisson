@@ -1,4 +1,3 @@
-import { drawTerrain, drawRoute } from "./adventure-navigation.js";
 import { refuge } from "./adventure-services.js";
 import { esc } from "./course.js";
 import { expeditions } from "./adventure-expeditions.js";
@@ -25,7 +24,8 @@ export const names = {
   passport: "Passeport",
   board: "Expéditions",
   advice: "Conseils du gardien",
-  map: "Mes explorations",
+  map: "Carte 3D",
+  outings: "Mes expéditions",
   feats: "Exploits",
   rewards: "Récompenses",
   report: "Bilan",
@@ -195,6 +195,9 @@ export function summitGoal(s, edit = false) {
 }
 
 function passport(s) {
+  const animals = s.journey.animals || [];
+  const recent = [...s.journey.stamps, ...animals].sort((a,b) => b.at - a.at).slice(0, 3);
+  const area = s.grid ? territory(s) : null;
   const found = new Map(s.journey.stamps.map((t) => [t.id, t]));
   const collection = s.places;
   const rank = s.journey.rewards.tiers.map(([title, prize]) => {
@@ -203,6 +206,7 @@ function passport(s) {
   });
   const groups = Object.entries(families).map(([kind, label]) => {
     const items = collection.filter((i) => i.kind === kind);
+    if (!items.length) return "";
     const count = items.filter((i) => found.has(i.id)).length;
     const listed = items
       .filter((i) => i.name)
@@ -277,15 +281,11 @@ function passport(s) {
     );
   });
   return (
-    "<h3>" +
-    found.size +
-    " / " +
-    collection.length +
-    " lieux</h3>" +
-    note("Un repère devient un tampon quand tu le rejoins à pied.") +
-    groups.join("") +
-    "<h3>Raretés</h3>" +
-    rank.join("")
+    metric(head("Territoire", area ? num(area.percent, 3) + " %" : "…"),
+      head("Lieux", found.size + " / " + collection.length), head("Faune", animals.length + " / 7")) +
+    (recent.length ? "<h3>Dernières découvertes</h3>" + recent.map(f => row(f.name, date(f.at))).join("") : "") +
+    summitGoal(s, true) + groups.join("") +
+    (rank.length ? "<h3>Raretés</h3>" + rank.join("") : "")
   );
 }
 
@@ -301,48 +301,64 @@ function directions(s, id) {
     ? button("bearing", "Indiquer le cap", id)
     : button("route", "Voir le trajet", id);
 }
-function mapView(s) {
-  if (s.status?.mapped === false && !s.dailyRoute) return note("Marche pour dessiner ta première trace dans le carnet.");
-  const { percent, visits } = territory(s);
-  const select =
-    '<select aria-label="Expédition"><option value="">Toutes les traces</option><option value="live">En cours</option>' +
-    s.tracks
-      .map(
-        (t, i) => '<option value="' + i + '">' + date(t.end_s) + " · " + metres(t.distance_m) + "</option>",
-      )
-      .reverse()
-      .join("") +
-    "</select>";
-  const labels = {
-    paths: "Traces",
-    heat: "Fréquentation",
-    peaks: "Sommets",
-    huts: "Refuges",
-    landmarks: "Lacs et cols",
-    water: "Eau",
-    fauna: "Faune",
-  };
-  return (
-    '<div class="av-map">' +
-    metric(
-      head("Territoire", num(percent, 3) + " %"),
-      head("Secteurs", visits.size),
-      head("Passeport", num((100 * s.journey.stamps.length) / Math.max(1, s.places.length), 1) + " %"),
-    ) +
-    '<div class="av-actions">' + select +
-    '<select aria-label="Étendue de la carte" class="av-scale"><option value="1600">Alentours · 1,6 km</option><option value="6500">Secteur · 6,5 km</option><option value="0"' + (s.dailyRoute ? " selected" : "") + '>Massif entier</option></select></div>' +
-    '<div class="av-actions">' +
-    Object.entries(labels)
-      .map(([k, label]) => '<label><input type="checkbox" checked name="' + k + '"> ' + label + "</label>")
-      .join("") +
-    "</div>" +
-    (s.status?.room ? "" : actions(button("explore-view", "Carte 3D / Trail"))) +
-    note("Touche un carré plein pour rejoindre automatiquement un lieu visité, même sans GPS.") +
-    '<canvas width="840" height="840" aria-label="Carte du massif, nord en haut"></canvas><div class="av-map-key"></div>' +
-    silhouettes(s.places) +
-    '<label>Rechercher un repère<input type="search" class="av-search" placeholder="Nom du lieu"></label><div class="av-results"></div></div>'
-  );
+function mapLink(s, id = "") {
+  if (s.status?.campPreview) return note("Termine le placement du bivouac pour ouvrir la carte.");
+  return button("view-track", s.status?.room ? "Sortir et voir la carte" : "Voir sur la carte", id);
 }
+
+function replayHint(s, track) {
+  if (!track?.points || track.points.length < 2) return "";
+  if (!s.status.watch) return "Pour refaire une trace, équipe une montre GPS ou un GPS de randonnée.";
+  const nearby = [track.points[0], track.points.at(-1)].some(([x, y]) =>
+    Math.hypot(x / 10 - s.p[0], y / 10 - s.p[1]) <= 35);
+  return nearby ? "" : "Pour refaire une trace, rejoins le départ ou l’arrivée à 35 m près.";
+}
+
+export function replay(s, track, id) {
+  if (!track?.points || track.points.length < 2) return "";
+  const hint = replayHint(s, track);
+  if (hint) return note(hint);
+  return button("follow", id === "live" ? "Revenir sur mes pas" : s.status.room ? "Sortir et refaire" : "Refaire", id);
+}
+
+function outings(s) {
+  const names = new Map(s.places.filter(p => p.name).map(p => [p.id, p.name]));
+  // Reports use game time, tracks use wall time. Empty outings may lack a track.
+  const key = (distance, ascent, assisted, died) => JSON.stringify([distance, ascent, !!assisted, !!died]);
+  const reports = new Map();
+  for (const r of s.history || []) {
+    const k = key(r.distanceM, r.ascentM, r.assisted, r.died);
+    reports.set(k, reports.has(k) ? null : r);
+  }
+  const keys = s.tracks.map(t => key(t.distance_m, t.ascent_m, t.assisted, t.died));
+  const seen = new Set();
+  for (const k of keys) {
+    if (seen.has(k)) reports.delete(k);
+    seen.add(k);
+  }
+  let hint = "";
+  const cards = s.tracks.map((t, i) => {
+    const report = reports.get(keys[i]);
+    const reason = replayHint(s, t);
+    if (reason) hint = reason;
+    const stops = Object.entries(t.arrivals || {}).sort((a,b) => a[1] - b[1])
+      .map(([id]) => names.get(id)).filter(Boolean);
+    const route = [names.get(t.start), ...stops].filter((v,i,a) => v && v !== a[i-1]);
+    const title = route.length > 3 ? [route[0], "…", route.at(-1)] : route;
+    const duration = report?.elapsedS ?? t.points.at(-1)?.[2];
+    return '<article class="av-outing">' +
+      row(date(t.end_s), t.died ? "Décès" : t.assisted ? "Secours" : report ? drops(report.earned) : "") +
+      (title.length ? "<h3>" + esc(title.join(" → ")) + "</h3>" : "") +
+      note(metres(t.distance_m) + " · D+ " + num(t.ascent_m) + " m" + (duration ? " · " + clock(duration) : "")) +
+      actions(mapLink(s, String(i)), reason ? "" : replay(s, t, String(i))) + "</article>";
+  });
+  const current = s.track.points?.length > 1
+    ? row("En cours", metres(s.distance)) + actions(mapLink(s, "live")) : "";
+  return '<section class="av-outings">' + current + (hint ? note(hint) : "") +
+    (cards.reverse().join("") || note("Tes sorties terminées apparaîtront ici.")) +
+    actions(button("report", "Bilan")) + "</section>";
+}
+
 export function searchPlaces(s, value) {
   const fold = (t) => t.toLocaleLowerCase("fr").normalize("NFD").replace(/\p{M}/gu, "");
   const needle = fold(value.trim());
@@ -376,155 +392,6 @@ export function searchPlaces(s, value) {
       .join("") || note("Aucun repère identifié sous ce nom.")
   );
 }
-export function drawHistory(root, s, adventureRoute, travel) {
-  const board = root.querySelector(".av-map");
-  if (!board) return;
-  const canvas = board.querySelector("canvas");
-  const ctx = canvas.getContext("2d");
-  const grid = s.grid,
-    span = Number(board.querySelector(".av-scale").value),
-    origin = span ? s.p.map(x => x - span / 2) : grid.origin,
-    cell = canvas.width / (span ? span / grid.step : Math.max(grid.width, grid.height, 1)),
-    selection = board.querySelector("select").value;
-  const tracks =
-    selection === "" ? [...s.tracks, s.track] : [selection === "live" ? s.track : s.tracks[+selection]];
-  const show = (key) => board.querySelector('[name="' + key + '"]').checked;
-  const at = (x, y) => [
-    ((x - origin[0]) * cell) / grid.step,
-    canvas.height - ((y - origin[1]) * cell) / grid.step,
-  ];
-  ctx.fillStyle = "#112939";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  drawTerrain(ctx, s.terrain, at, cell);
-  ctx.strokeStyle = "#ffffff12";
-  ctx.lineWidth = 1;
-  for (let i = 0; i < canvas.width; i += cell * 10) {
-    ctx.beginPath();
-    ctx.moveTo(i, 0);
-    ctx.lineTo(i, canvas.height);
-    ctx.moveTo(0, i);
-    ctx.lineTo(canvas.width, i);
-    ctx.stroke();
-  }
-  const rect = (id, spread) =>
-    ctx.fillRect(
-      ((id % grid.width) - spread + (grid.origin[0] - origin[0]) / grid.step) * cell,
-      canvas.height - (Math.floor(id / grid.width) + 1 + spread + (grid.origin[1] - origin[1]) / grid.step) * cell,
-      (2 * spread + 1) * cell,
-      (2 * spread + 1) * cell,
-    );
-  if (show("heat")) {
-    const counts = selection === "" ? territory(s).visits : new Map(tracks[0].cells.map((id) => [id, 1]));
-    for (const [id, n] of counts) {
-      ctx.fillStyle = "rgba(255,176,77," + Math.min(0.2 + n * 0.17, 0.95) + ")";
-      rect(id, 0);
-    }
-  }
-  if (show("fauna"))
-    for (const id of Object.values(grid.sectors)) {
-      ctx.fillStyle = "#7ae9b366";
-      rect(id, 2);
-    }
-  if (adventureRoute) {
-    ctx.strokeStyle = "#56e4ff";
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    for (const [x, y] of adventureRoute.points) ctx.lineTo(...at(x, y));
-    ctx.stroke();
-  }
-  if (show("paths"))
-    for (const track of tracks) {
-      ctx.strokeStyle = track === s.track ? "#ff8b4e" : "#d4e5f4";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      for (const [x, y] of track.points) ctx.lineTo(...at(x / 10, y / 10));
-      ctx.stroke();
-    }
-  drawRoute(ctx, s.route, s.status?.partners, at);
-  const markers = [];
-  for (const place of [...s.places, ...(s.sources || [])]) {
-    if (!place.xy) continue;
-    const type =
-      place.kind === "sommet"
-        ? "peaks"
-        : place.kind === "eau"
-          ? "water"
-          : ["lac", "col"].includes(place.kind)
-            ? "landmarks"
-            : "huts";
-    if (!show(type)) continue;
-    const [x, y] = at(...place.xy);
-    if (place.kind !== "eau" && x >= 0 && y >= 0 && x <= canvas.width && y <= canvas.height)
-      markers.push({ x, y, place });
-    ctx.fillStyle = ctx.strokeStyle = {
-      peaks: "#ffa554",
-      huts: "#79d7ff",
-      landmarks: "#d9adff",
-      water: "#57e6d6",
-    }[type];
-    ctx.lineWidth = 2;
-    if (place.visited) ctx.fillRect(x - 8, y - 8, 16, 16);
-    else ctx.strokeRect(x - 6, y - 6, 12, 12);
-    if (place.access?.closed || place.access?.minimum > 1) {
-      ctx.font = "bold 17px sans-serif";
-      ctx.fillStyle = place.access.closed ? "#ff766e" : "#ffe6c8";
-      ctx.fillText(place.access.closed ? "×" : String(place.access.minimum), x + 7, y - 4);
-    }
-  }
-  function pick(event) {
-    const bounds = canvas.getBoundingClientRect();
-    let nearest, radius = event.pointerType === "touch" ? 22 : 12;
-    for (const { x, y, place } of markers) {
-      const distance = Math.hypot(
-        event.clientX - bounds.left - x * bounds.width / canvas.width,
-        event.clientY - bounds.top - y * bounds.height / canvas.height,
-      );
-      if (distance <= radius) {
-        nearest = place;
-        radius = distance;
-      }
-    }
-    return nearest?.visited ? nearest : null;
-  }
-  canvas.onpointermove = event => {
-    const place = pick(event);
-    canvas.style.cursor = place ? "pointer" : "";
-    canvas.title = place ? "Rejoindre " + place.name : "";
-  };
-  canvas.onclick = event => {
-    const place = pick(event);
-    if (place) travel(place.id);
-  };
-  board.querySelector(".av-results").innerHTML = searchPlaces(s, board.querySelector(".av-search").value);
-  const here = at(...s.p);
-  ctx.beginPath();
-  ctx.arc(...here, 9, 0, Math.PI * 2);
-  ctx.strokeStyle = "#132b3f";
-  ctx.lineWidth = 4;
-  ctx.stroke();
-  ctx.fillStyle = "white";
-  ctx.fill();
-  const t = tracks[0];
-  board.querySelector(".av-map-key").innerHTML =
-    (adventureRoute ? note("Parcours du jour en bleu clair · " + adventureRoute.name) : "") +
-    (s.status?.watch
-      ? selection && t?.points.length > 1
-        ? actions(button("follow", s.status.room ? "Sortir et suivre la trace" : "Suivre la trace", selection)) +
-          note("Pars à moins de 35 m d’une extrémité. La trace peut se suivre dans les deux sens.")
-        : note("Choisis une expédition pour suivre sa trace.")
-      : note("La montre GPS débloque la mini-carte et le suivi de tes traces. Le GPS de randonnée permet aussi de calculer un trajet.")) +
-    note("Le relief se dévoile en marchant. Les cartes des refuges révèlent les sentiers du secteur tant que tu les emportes. Seuls tes pas comptent pour le territoire exploré.") +
-    note(
-      "Nord en haut · Cordée rose · Itinéraire bleu · Position blanche · Sommets orange · Refuges bleus · Faune verte · Lacs et cols violets · Eau turquoise. Les carrés pleins indiquent les visites. Le chiffre indique l’effectif minimum de la cordée et × un accès fermé.",
-    ) +
-    (tracks.length === 1 && t.end_s
-      ? row(
-          t.died ? "Décès" : t.assisted ? "Secours" : "Sans assistance",
-          metres(t.distance_m) + " · D+ " + num(t.ascent_m) + " m",
-        )
-      : "");
-}
-
 const fatigue = {
   cardio: "Cardio",
   legs: "Jambes",
@@ -573,7 +440,7 @@ function report(s) {
           )
           .join("")
       : note("Un sommeil complet ou un secours clôture ta première sortie.")) +
-    actions(button("map", "Revoir les traces"), button("athlete", "Ma progression"))
+    actions(button("outings", names.outings), button("athlete", "Ma progression"))
   );
 }
 export function renderBook(view, s, gear = {}, command) {
@@ -625,7 +492,11 @@ export function renderBook(view, s, gear = {}, command) {
     case "report":
       return report(s);
     case "map":
-      return mapView(s);
+      return '<section class="av-map-entry">' + actions(mapLink(s), button("outings", names.outings)) +
+        '<input type="search" class="av-search" placeholder="Rechercher un lieu" aria-label="Rechercher un lieu"><div class="av-results"></div>' +
+        "</section>";
+    case "outings":
+      return outings(s);
     case "refuge":
     case "kitchen":
     case "bench":
@@ -637,7 +508,7 @@ export function renderBook(view, s, gear = {}, command) {
     case "shop":
       return inventory(s, view, gear);
     case "passport":
-      return summitGoal(s, true) + passport(s);
+      return passport(s);
     case "advice":
     case "board":
       return expeditions(view, s, gear, command);
@@ -649,7 +520,7 @@ export function renderBook(view, s, gear = {}, command) {
         note(`Garde l’animal en vue depuis le sol. La première observation rapporte ${drops(j.rewards.animal)}.`) +
         note("Cherche la marmotte dans les pelouses rocheuses et l’isard dans les éboulis.") +
         j.animals.map((a) => row(a.name, date(a.at))).join("") +
-        actions(button("map", "Secteurs observés"))
+        actions(mapLink(s))
       );
     case "rewards": {
       const finds = [...j.stamps, ...j.animals.map(a => ({ ...a, rarity: "Faune" }))]
@@ -736,7 +607,7 @@ export function renderBook(view, s, gear = {}, command) {
         ${summitGoal(s)}
         <div class="av-chapters">
           ${group("Personnage", ["pack", "athlete"])}
-          ${group("Aventure", [...(s.status.mapped === false && !s.dailyRoute ? [] : ["map"]), "report", ...(s.status.room ? ["board"] : [])])}
+          ${group("Aventure", [...(s.status.mapped === false && !s.dailyRoute ? [] : ["outings"]), "report", ...(s.status.room ? ["board"] : [])])}
           ${group("Collection", ["passport", "feats", "animals", "records", "rewards"])}
           ${group("Monde", ["passages", "people"])}
         </div>

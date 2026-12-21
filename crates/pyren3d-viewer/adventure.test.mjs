@@ -5,7 +5,7 @@ import { navigation, relativePoint } from "./adventure-navigation.js";
 import { serviceReadings } from "./adventure-services.js";
 import { avatarForm, previewMesh } from "./adventure-avatar.js";
 import { consumablePreview, adventureCommand, campPreviewPanel, lampStatus, nextStep, packStatus } from "./adventure.js";
-import { drawHistory, comparison, renderBook, routePreview, searchPlaces, territory } from "./adventure-carnet.js";
+import { comparison, renderBook, routePreview, searchPlaces, territory } from "./adventure-carnet.js";
 
 function storeRows(state, category) {
   return renderBook("shop", { here: { guarded: true, name: "Refuge" }, ...state }, { category });
@@ -92,7 +92,7 @@ test("identifying a place reveals its label, never a visit, and search respects 
   ];
   const s = { places, tracks: [], avatar: person, journey: { stamps: [], rewards: { tiers: [["Peu commun", 300]] } } };
   const passport = renderBook("passport", s);
-  assert.match(passport, /0 \/ 2 lieux/);
+  assert.match(passport, /Lieux<\/small><b>0 \/ 2/);
   assert.match(passport, /Peu commun<\/span><b>0 \/ 1<\/b>/);
   assert.match(passport, /data-av="route"/);
   assert.doesNotMatch(passport, /data-av="gps"/);
@@ -830,50 +830,23 @@ test("le carnet oriente vers les pièces et le sommeil reste explicite", () => {
     assert.doesNotMatch(renderBook(view, s), /data-av=/);
 });
 
-test("the daily adventure draws the loop in world metres without changing the saved track", () => {
-  const segments = [];
-  const ctx = {
-    beginPath() {}, moveTo() {}, stroke() {}, fillRect() {}, fill() {}, arc() {},
-    lineTo(x, y) { if (this.strokeStyle === "#56e4ff") segments.push([x, y]); },
-  };
-  const key = {};
-  const board = {
-    querySelector(selector) {
-      if (selector === "canvas") return { width: 100, height: 100, getContext: () => ctx };
-      if (selector === ".av-map-key") return key;
-      return { value: "", checked: false };
-    },
-  };
-  const root = { querySelector: () => board };
-  const state = {
-    grid: { width: 10, height: 10, origin: [-50, -50], step: 10 },
-    places: [], tracks: [], track: { points: [] }, p: [0, 0],
-  };
-  drawHistory(root, state, { name: "Vénasque", points: [[10, 20, 2000], [-10, -20, 1800]] });
-  assert.deepEqual(segments, [[60, 30], [40, 70]]);
-  assert.match(key.innerHTML, /Vénasque/);
-  assert.deepEqual(state.track.points, []);
-  drawHistory(root, state);
-  assert.doesNotMatch(key.innerHTML, /Vénasque/);
-});
-
-test("la carte se débloque après le départ sans changer le nombre de visites", () => {
+test("l’historique se débloque après le départ sans changer le nombre de visites", () => {
   const state = {
     avatar: person, journey: { stamps: [], distanceM: 0, ascentM: 0, earned: 0, rewards: { firstHut: 30 } },
     pack: { waterMl: 0, massG: 0 }, status: { mapped: false, gps: false, goal: {} },
     places: [{ id: "col:1", kind: "col", name: "Port", xy: [500, 300] }],
     track: { cells: [0] }, tracks: [], grid: { width: 10, height: 10 },
   };
-  assert.doesNotMatch(renderBook("book", state), /data-av="map"/);
+  assert.doesNotMatch(renderBook("book", state), /data-av="outings"/);
   assert.doesNotMatch(renderBook("map", state), /<canvas/);
   const daily = { ...state, dailyRoute: { name: "Vénasque" } };
-  assert.match(renderBook("map", daily), /selected>Massif entier.*<canvas/s);
-  assert.match(renderBook("book", daily), /data-av="map"/);
+  assert.match(renderBook("map", daily), /Voir sur la carte/);
+  assert.match(renderBook("book", daily), /data-av="outings"/);
   assert.match(renderBook("start", state), /data-av="approach"/);
   assert.match(renderBook("start", state), /tampon rapporte 30 gouttes/);
   state.status.mapped = true;
-  assert.match(renderBook("book", state), /data-av="map"/);
-  assert.match(renderBook("map", state), /Étendue de la carte/);
+  assert.match(renderBook("book", state), /data-av="outings"/);
+  assert.match(renderBook("map", state), /Rechercher un lieu/);
   assert.match(searchPlaces(state, "Port"), /data-av="bearing"/);
   state.status.gps = true;
   assert.match(searchPlaces(state, "Port"), /data-av="route"/);

@@ -1,40 +1,44 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { drawHistory } from "./adventure-carnet.js";
+import { renderBook, replay } from "./adventure-carnet.js";
 
-test("la carte ne lance la marche que sur les lieux visités visibles au zoom courant", () => {
-  const canvas = {
-    width: 840, height: 840,
-    getContext: () => new Proxy({}, { get: () => () => {} }),
-    getBoundingClientRect: () => ({ left: 10, top: 20, width: 400, height: 400 }),
-  };
-  const huts = { checked: true }, scale = { value: "0" }, results = {};
-  const fields = { canvas, ".av-scale": scale, '[name="huts"]': huts, ".av-results": results };
-  const root = { querySelector: key => key === ".av-map" ? root : fields[key] ?? { value: "" } };
-  const state = {
-    p: [40, 40], grid: { origin: [0, 0], step: 1, width: 100, height: 100 },
-    tracks: [], track: {}, status: { gps: false },
-    places: [
-      { id: "a", kind: "refuge", name: "A", xy: [25, 75], visited: true },
-      { id: "b", kind: "refuge", name: "B", xy: [27, 75], visited: false },
-    ],
-  };
-  const calls = [];
-  const draw = () => drawHistory(root, state, null, id => calls.push(id));
-  const tap = (clientX, clientY) => canvas.onclick({ clientX, clientY, pointerType: "touch" });
-  draw();
-  assert.equal(results.innerHTML.match(/data-av="gps"/g).length, 1);
-  tap(110, 120);
-  tap(118, 120);
-  tap(300, 300);
-  assert.deepEqual(calls, ["a"]);
-  huts.checked = false;
-  draw();
-  tap(110, 120);
-  assert.deepEqual(calls, ["a"]);
-  huts.checked = true;
-  scale.value = "80";
-  draw();
-  tap(135, 45);
-  assert.deepEqual(calls, ["a", "a"]);
+const track = {
+  start: "a", arrivals: { b: 42 }, points: [[0,0,0],[1000,0,60]], cells: [1],
+  distance_m: 100, ascent_m: 5, end_s: 1710000000,
+};
+const state = {
+  p: [0,0], status: { room: "a", watch: true },
+  grid: { width: 10, height: 10 }, track: { points: [], cells: [] }, tracks: [track],
+  journey: { stamps: [], animals: [{name:"Isard", at: 100}], rewards: { tiers: [] } },
+  places: [{id:"a", name:"Refuge", kind:"refuge"}, {id:"b", name:"Col", kind:"col"}],
+  history: [{ distanceM: 100, ascentM: 5, earned: 12, elapsedS: 90 }],
+};
+
+test("La carte du refuge annonce la sortie et conserve la recherche sans carte 2D", () => {
+  const html = renderBook("map", state);
+  assert.match(html, /Sortir et voir la carte/);
+  assert.match(html, /Rechercher un lieu/);
+  assert.doesNotMatch(html, /canvas|Mes explorations/);
+});
+
+test("Les sorties récentes passent en tête sans inverser les identifiants de trace", () => {
+  const html = renderBook("outings", {...state, tracks:[track, {...track, distance_m: 300}]});
+  assert.ok(html.indexOf('data-id="1"') < html.indexOf('data-id="0"'));
+  assert.match(html, /Refuge → Col/);
+  assert.match(html, /01:30/);
+  assert.equal(html.match(/12 gouttes/g).length, 1);
+  assert.match(html, /Sortir et refaire/);
+});
+
+test("Le GPS et la proximité de l’une des deux extrémités conditionnent le départ", () => {
+  for (const x of [35,65]) assert.match(replay({...state,p:[x,0]},track,"0"), /data-av="follow"/);
+  assert.match(replay({...state,p:[36,0]},track,"0"), /35 m/);
+  assert.match(replay({...state,status:{}},track,"0"), /GPS/);
+  assert.equal(replay(state,{points:[]}, "0"), "");
+});
+
+test("Le passeport rassemble les secteurs parcourus et les observations", () => {
+  const html = renderBook("passport", state);
+  assert.match(html, /Territoire.*1 %/s);
+  assert.match(html, /Faune.*1 \/ 7.*Isard/s);
 });

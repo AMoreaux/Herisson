@@ -357,17 +357,15 @@ body:not([data-adventure]) #av-quick,
 .av-unknown i:hover {
   background: #6d8496;
 }
-.av-dialog .av-map canvas {
-  max-height: unset;
-  touch-action: auto;
+.av-dialog[open]:has(.av-map-entry, .av-outings) { height: fit-content; }
+.av-map-entry .av-search { width: 100%; }
+.av-map-entry [data-av="view-track"] { background: var(--av-gold); color: #0b1a28; }
+.av-outing {
+  padding: 14px 0;
+  border-top: 1px solid #ffffff24;
+  overflow-wrap: anywhere;
 }
-.av-map label {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 38px;
-  cursor: pointer;
-}
+.av-outing .av-actions { margin-bottom: 0; }
 .av-dialog input[type="checkbox"] {
   appearance: auto;
   min-height: 18px;

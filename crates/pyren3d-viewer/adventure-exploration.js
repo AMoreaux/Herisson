@@ -1,6 +1,6 @@
 import { adventureRoute as daily } from "./home.js";
-import { button, date, metres, num } from "./adventure-ui.js";
-import { territory } from "./adventure-carnet.js";
+import { date, metres, num } from "./adventure-ui.js";
+import { replay, territory } from "./adventure-carnet.js";
 import { esc } from "./course.js";
 
 const filters = {
@@ -78,8 +78,12 @@ export function exploration(command, openSettings, invalidate) {
     invalidate();
     mode(false);
   }
-  function start(data) {
-    update(data || command("info", { view: "map" }), !snapshot && !!selection);
+  function start(data, track) {
+    if (track !== undefined) {
+      selection = track;
+      enabled.add("paths");
+    }
+    update(data || command("info", { view: "map" }), (track !== undefined || !snapshot) && !!selection);
     mode(true);
   }
   toggle.onclick = () => {
@@ -111,7 +115,7 @@ export function exploration(command, openSettings, invalidate) {
     const track = selection === "live" ? s.track : s.tracks[Number(selection)];
     if (!track || track.points.length < 2) return "Trace trop courte";
     return (track.end_s ? "D+ " + num(track.ascent_m) + " m · " + (track.died ? "Décès" : track.assisted ? "Secours" : "Sans assistance") + " · " : "") +
-      (s.status.watch ? button("follow", "Suivre la trace", selection) : "Montre GPS requise pour suivre la trace");
+      replay(s, track, selection);
   }
   return {
     panel, start,

@@ -170,7 +170,7 @@ const RIGHT: usize = JOINTS - 1;
 pub struct Wardrobe {
     original: GlbMesh,
     back: u8,
-    head: u8,
+    pub(crate) head: u8,
     feet: [u8; 2],
     hands: [usize; 2],
     names: Vec<String>,

@@ -2943,7 +2943,9 @@ impl App {
             if let Some(mesh) = wardrobe.update(look, &mut joints, ground) {
                 self.gpu.dress_runner(&mesh);
             }
-            if let Some(a) = &st.adventure {
+            if let Some(a) = &mut st.adventure {
+                a.breath.head =
+                    Some(model * Mat4::from_cols_array(&joints[wardrobe.head as usize]));
                 // Both accessories follow the final spine after foot IK.
                 let collar = &mut joints[crate::outfit::COLLAR];
                 *collar = (Mat4::from_cols_array(collar)

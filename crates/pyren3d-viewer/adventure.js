@@ -10,7 +10,6 @@ import { previewOffers } from "./adventure-expeditions.js";
 import {
   renderBook, journalMission,
   routePreview,
-  drawHistory,
   metres,
   num,
   drops,
@@ -287,7 +286,7 @@ export function adventureDesk() {
   function load(view = page, id = remote, keep = false, section = view, quest = "") {
     const editing = keep && state?.stages?.editing;
     const chest = view === "pack" && (keep ? gear.section : section) === "reserve";
-    state = command("info", { view: chest ? "reserve" : view, id });
+    state = command("info", { view: chest ? "reserve" : view === "outings" ? "passport" : view, id });
     state.dailyRoute = adventureRoute;
     if (state.status.distress) {
       view = "rescue";
@@ -420,7 +419,6 @@ export function adventureDesk() {
       panel.scrollTop = questScroll[i] || 0;
     });
     if (!panelOnly) showProducts();
-    if (page === "map" && !layers) drawHistory(content, state, state.dailyRoute, travel);
     if (page === "records")
       import("./adventure-records.js")
         .then((m) => {
@@ -888,9 +886,11 @@ export function adventureDesk() {
         load(page, remote, true);
         return notice(state.pack.busyS ? "Changement d’équipement en cours." : "Kit équipé.");
       }
-      if (av === "history") {
-        drawHistory(content, state, state.dailyRoute, travel);
-        return;
+      if (av === "view-track") {
+        if (state.status.room) command("exit");
+        if (live?.camera !== "map") command("explore-view");
+        explorer.start(command("info", { view: "map" }), id);
+        return dialog.close();
       }
       if (["lantern-on", "lantern-off", "lantern-charge", "fill", "drink", "move", "eat", "light", "battery", "blanket"].includes(av)) {
         return change(
@@ -1082,7 +1082,6 @@ export function adventureDesk() {
     // Search results update on input. Redrawing on blur would replace the
     // selected button between pointerdown and click.
     if (e.target.matches('.av-layer-panel select, .av-layer-panel [type="checkbox"]')) return explorer.change(e.target, state);
-    if (e.target.matches('.av-map select, .av-map input[type="checkbox"]')) drawHistory(content, state, state.dailyRoute, travel);
   });
   return (s) => {
     const changeSession = !!live?.journal !== !!s?.journal;
