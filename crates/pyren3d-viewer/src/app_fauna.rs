@@ -207,6 +207,40 @@ impl App {
         for b in &mut f.batches {
             b.clear();
         }
+        if let Some(a) = &mut self.trail.adventure {
+            use pyren3d_terrain::trail_mode::skeleton::gesture::Gesture;
+            let visible = adventure
+                && playing
+                && !self.weather.reduced
+                && self.gpu.runner.visible
+                && !self.nav.overview()
+                && self.dawn.is_none()
+                && self.seat.is_none()
+                && !inside_tent
+                && !a.book.indoors
+                && !a.party.paused()
+                && !self.trail.free.swimming
+                && self.trail.swim.blend < 0.1
+                && eye.distance_squared(Vec3::from_array(feet.map(|p| p as f32))) < 45. * 45.;
+            let air = weather
+                .filter(|_| visible)
+                .map(|w| crate::adventure_breath::Air {
+                    temperature: w.t_c as f32,
+                    wind: scene.wind,
+                    effort: if self.trail.speed >= IDLE_BELOW_MPS {
+                        a.physio.run.last_readout.map_or(0., |r| r.vo2r as f32)
+                    } else {
+                        0.
+                    },
+                    gesture: a
+                        .gestures
+                        .motion
+                        .filter(|m| m.gesture == Gesture::Breath)
+                        .map(|m| m.airflow())
+                        .or_else(|| a.ridge.as_ref()?.airflow()),
+                });
+            a.breath.frame(dt, air, &mut f.batches[2]);
+        }
         let poll = now >= f.next;
         if poll && adventure && playing && trail {
             if let Some(a) = &mut self.trail.adventure {
