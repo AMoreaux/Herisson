@@ -279,3 +279,23 @@ test("Back during avatar creation cancels the dialog and releases the save lock"
   assert.equal(released, true);
   assert.equal(localStorage.getItem(saveKey(user.id)), null);
 });
+
+test("le plan privé et les étapes validées suivent la sauvegarde sans écraser un changement concurrent", async () => {
+  const request = server();
+  const a = new SaveReplica("one", memory(), request);
+  const b = new SaveReplica("one", memory(), request);
+  const snapshot = completed => character(7).replace('"stats":',
+    '"book":{"plan":{"ids":["refuge:a","lac:b","refuge:a"],"completed":' + completed + '}},"stats":');
+  a.storage.setItem(a.key, snapshot(0));
+  await a.push();
+  await b.useRemote((await b.inspect()).row);
+  assert.equal(b.read(), snapshot(0));
+  a.storage.setItem(a.key, snapshot(1));
+  await a.push();
+  b.storage.setItem(b.key, character(7));
+  assert.equal(await b.push(), "Conflit à résoudre");
+  const remote = (await b.inspect()).row;
+  assert.equal(remote.payload, snapshot(1));
+  await b.useRemote(remote);
+  assert.equal(b.read(), snapshot(1));
+});

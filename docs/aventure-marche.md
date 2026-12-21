@@ -256,7 +256,17 @@ Entre deux étapes, le calcul choisit la ration disponible la plus riche en gluc
 
 Sans abri, ou s’il manque du temps de marche pour pouvoir dormir à nouveau, la projection continue sans le bénéfice de la nuit. L’effort choisi et la météo du moment restent les mêmes, avec adaptation à l’altitude. Les durées indiquées couvrent la marche seule. Le jeu ne dévoile aucun imprévu et ne garantit pas de pouvoir monter l’abri à l’arrivée. Un passage bloqué ou une liaison directe hors réseau demande de revoir le trajet.
 
-Les étapes restent disponibles pendant la sortie tant que tu gardes le carnet dans la même session de jeu. Modifie une arrivée ou retire-la avec **×**, puis relance **Estimer**. L’estimation ne lance aucun guidage et ne modifie ni le sac ni la sauvegarde.
+### Enregistrer et suivre le plan d’expédition
+
+**Estimer** laisse l’itinéraire en brouillon. Choisis **Enregistrer le plan** pour retrouver les arrivées et les étapes validées après une nuit ou une reprise de partie. Le carnet mémorise les repères sélectionnés parmi les propositions du gardien. Le plan fait partie de la sauvegarde de cette aventure. Pour changer d’appareil, attends la fin de sa synchronisation.
+
+Ouvre **Équipement > Mon itinéraire** pour retrouver ton avancée. Marche librement ou choisis **Guider vers l’étape** pour lancer le trajet avec les règles habituelles du GPS. Au camp, il faut d’abord replier l’abri pour repartir. Le prochain guidage reste à ton initiative.
+
+Le carnet valide une étape lors du passage reconnu par le passeport, dans l’ordre prévu. Visiter un lieu en avance, y avoir déjà obtenu un tampon ou y être ramené par les secours ne valide pas cette étape. Pour y retourner après un détour, sors du périmètre puis reviens. En cordée, les passages soumis à validation commune attendent la confirmation du groupe.
+
+**Recalculer la suite** reprend ta position, ta forme et tes provisions du moment pour les étapes restantes. Comme pour la préparation, porte un GPS ou consulte le gardien. **Modifier la suite** conserve les étapes déjà validées. Change les arrivées, puis choisis **Enregistrer la suite** ou **Annuler**. Le maximum de sept inclut les étapes validées.
+
+Un seul plan est enregistré à la fois. Une fois le plan terminé, ou pour repartir de zéro, choisis **Effacer le plan** et confirme. Les visites, les repères mémorisés et le guidage en cours sont conservés.
 
 ## Installer un abri
 

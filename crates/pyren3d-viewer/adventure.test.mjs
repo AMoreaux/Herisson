@@ -1077,6 +1077,55 @@ test("le bilan distingue l’arrivée du réveil et signale une étape trop cour
   assert.doesNotMatch(html, /undefined|NaN/);
 });
 
+test("le plan reprend à l’étape attendue et recalcule uniquement la suite", () => {
+  const s = itineraryFixture();
+  const saved = { plan: { ids: ["1", "2", "1"], completed: 1 }, names: ["Col <Est>", "Lac", "Col <Est>"] };
+  s.stages.saved = saved;
+  s.stages.ids = ["2", "1"];
+  s.stages.result = s.stages.ids.map(id => ({
+    name: s.stages.places[id].name, metres: 100, seconds: 100, up: 15, access: {},
+    supplies: { needMl: 400, needG: 12, missingMl: 100, fills: [], skipped: [] },
+  }));
+  const html = renderBook("autonomy", s);
+  assert.match(html, /Étapes validées.*1 \/ 3/s);
+  assert.match(html, /1\. Col &lt;Est&gt;.*Validée/s);
+  assert.match(html, /data-av="plan-guide" data-id="2"/);
+  assert.match(html, /Recalculer la suite/);
+  assert.match(html, /Manque dès l’étape 2/);
+  assert.match(html, /<details open><summary>2\. Lac/);
+  assert.doesNotMatch(html, /data-stage=|data-av="plan-clear"|<Est>/);
+  s.stages.editing = true;
+  const draft = renderBook("autonomy", s);
+  assert.match(draft, /Arrivée de l’étape 2/);
+  assert.doesNotMatch(draft, /Arrivée de l’étape 1|data-av="plan-guide"/);
+  assert.match(draft, /Enregistrer la suite/);
+  s.stages.ids = ["2", "1", "2", "1", "2", "1"];
+  assert.doesNotMatch(renderBook("autonomy", s), /data-av="stage-add"/);
+});
+
+test("le suivi reste consultable au bivouac et sans GPS, la suppression exige confirmation", () => {
+  const s = itineraryFixture();
+  s.stages.saved = { plan: { ids: ["2"], completed: 0 }, names: ["Lac"] };
+  s.stages.places = [];
+  s.status.camp = { id: "tarp" };
+  const camp = renderBook("autonomy", s);
+  assert.match(camp, /1\. Lac/);
+  assert.match(camp, /Replie ton abri/);
+  assert.doesNotMatch(camp, /data-av="plan-guide"|data-av="stage-estimate"/);
+  s.stages.editing = true;
+  assert.match(renderBook("autonomy", s), /data-av="plan-cancel"/);
+  s.stages.editing = false;
+  s.stages.saved.plan.completed = 1;
+  const done = renderBook("autonomy", s);
+  assert.match(done, /Plan terminé/);
+  assert.match(done, /data-av="plan-forget"/);
+  assert.doesNotMatch(done, /data-av="plan-clear"|data-av="plan-guide"|data-av="stage-estimate"/);
+  s.stages.confirm = true;
+  const confirm = renderBook("autonomy", s);
+  assert.match(confirm, /data-av="plan-clear"/);
+  assert.match(confirm, /data-av="plan-cancel"/);
+});
+
 test("Nouveautés ne montre que le matériel débloqué restant à retirer", () => {
   const shop = vendor.pack.shop.map(i => ({ ...i, unlocked: i.kind !== "lamp" }));
   shop.push({ ...shop[0], id: "gel", name: "Gel sucré", kind: "food", consumable: true });

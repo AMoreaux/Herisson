@@ -210,6 +210,7 @@ function stagePhysiology(f) {
 
 function stageReport(s, legs) {
   const { cooking, shelters, duvet, pad, comfortC, supplies: stock } = s.autonomy;
+  const offset = s.stages.saved?.plan.completed ?? 0;
   const nights = legs.length - 1;
   const shortage = legs.findIndex(({ supplies: f }, i) =>
     f.missingMl || f.missingG || (i < nights && i >= cooking.meals));
@@ -237,7 +238,7 @@ function stageReport(s, legs) {
     const line = (label, need, left, missing, unit) => row(label + " · " + num(need) + unit,
       missing ? "Manque " + num(missing) + unit : "Reste " + num(left) + unit, missing ? "av-short" : "");
     return '<details' + (open ? " open" : "") + '><summary>' +
-      esc((i + 1) + ". " + name) + (alert ? ' <span>À vérifier</span>' : "") + "</summary>" +
+      esc((offset + i + 1) + ". " + name) + (alert ? ' <span>À vérifier</span>' : "") + "</summary>" +
       note(metres(length) + " · D+ " + num(up) + " m · " + clock(Math.ceil(seconds)) + " en marche") +
       line("Eau", f.needMl, f.leftMl, f.missingMl, " ml") +
       line("Glucides", f.needG, f.leftG, f.missingG, " g") +
@@ -247,8 +248,8 @@ function stageReport(s, legs) {
       warnings.map(w => '<p class="av-warning">' + esc(w) + "</p>").join("") + "</details>";
   });
   return '<div class="av-stages-result" tabindex="-1" role="region" aria-label="Bilan de l’itinéraire">' +
-    row(metres(total) + " · D+ " + num(climb) + " m", shortage >= 0 ? "Manque dès l’étape " + (shortage + 1)
-      : first < 0 ? "Provisions suffisantes" : "Vérifier l’étape " + (first + 1),
+    row(metres(total) + " · D+ " + num(climb) + " m", shortage >= 0 ? "Manque dès l’étape " + (offset + shortage + 1)
+      : first < 0 ? "Provisions suffisantes" : "Vérifier l’étape " + (offset + first + 1),
       first < 0 ? "av-enough" : "av-short") +
     (nights ? row("Repas chauds entre les étapes", Math.min(nights, cooking.meals) + " / " + nights,
       cooking.meals < nights ? "av-short" : "") : "") +
@@ -259,26 +260,53 @@ function stageReport(s, legs) {
     "</div>";
 }
 
+function savedItinerary(s) {
+  const { saved, places, result, confirm } = s.stages;
+  const { ids, completed } = saved.plan;
+  if (confirm) return note("Effacer ce plan et son suivi ? Tes visites et ton guidage restent inchangés.") +
+    actions(button("plan-cancel", "Annuler"), button("plan-clear", "Effacer le plan"));
+  const done = completed === ids.length;
+  const next = ids[completed];
+  const canEstimate = !done && ids.slice(completed).every((id, i) => places.some(p => p.id === id && (i || !p.here)));
+  const list = saved.names.map((name, i) => row((i + 1) + ". " + (name || "Lieu indisponible"),
+    i < completed ? "Validée" : i === completed ? "Prochaine" : "À venir", i < completed ? "av-enough" : "")).join("");
+  const guide = !done && saved.names[completed] && !s.status.camp;
+  return row(done ? "Plan terminé" : "Étapes validées", completed + " / " + ids.length) + list +
+    (done ? "" : note("Rejoins chaque arrivée dans l’ordre, à pied ou avec le guidage. Le carnet valide le passage sur place.")) +
+    (!done && s.status.camp ? note("Replie ton abri pour lancer le guidage.") : "") +
+    (!done && !canEstimate ? note("Pour recalculer la suite, porte un GPS ou consulte le gardien. Vérifie que le prochain lieu est disponible et que tu as quitté son périmètre.") : "") +
+    (guide || canEstimate ? actions(guide ? main("plan-guide", "Guider vers l’étape " + (completed + 1), next) : "",
+      canEstimate ? button("stage-estimate", "Recalculer la suite") : "") : "") +
+    actions(!done && places.length ? button("plan-edit", "Modifier la suite") : "", button("plan-forget", "Effacer le plan")) +
+    (result ? stageReport(s, result) : "");
+}
+
 function itinerary(s) {
   const plan = s.stages;
   if (!plan) return "";
   const title = "<h3>Mon itinéraire</h3>";
-  if (!plan.places.some(p => !p.here))
-    return title + note("Porte un GPS et découvre des lieux ou consulte le gardien d’un refuge pour préparer un itinéraire.");
+  const saved = plan.saved?.plan;
+  const offset = saved?.completed ?? 0;
+  if (saved?.ids.length && !plan.editing) return title + savedItinerary(s);
+  if (!plan.places.some(p => !p.here && p.id !== saved?.ids[offset - 1]))
+    return title + note("Porte un GPS et découvre des lieux ou consulte le gardien d’un refuge pour préparer un itinéraire.") +
+      (saved?.ids.length ? actions(button("plan-cancel", "Annuler")) : "");
   const ids = plan.ids || [""];
   const fields = ids.map((id, i) => {
-    const places = plan.places.filter(p => i ? p.id !== ids[i - 1] : !p.here);
-    return '<div class="av-leg-picker"><label><span>' + (i + 1) + '</span><select data-stage="' + i +
-      '" aria-label="Arrivée de l’étape ' + (i + 1) + '"><option value="">Choisir une arrivée</option>' +
+    const places = plan.places.filter(p => i ? p.id !== ids[i - 1] : !p.here && p.id !== saved?.ids[offset - 1]);
+    return '<div class="av-leg-picker"><label><span>' + (offset + i + 1) + '</span><select data-stage="' + i +
+      '" aria-label="Arrivée de l’étape ' + (offset + i + 1) + '"><option value="">Choisir une arrivée</option>' +
       places.map(p => '<option value="' + esc(p.id) + '"' + (id === p.id ? " selected" : "") + '>' +
         esc(p.name + " · " + p.kind) + "</option>").join("") + "</select></label>" +
       (ids.length > 1 ? button("stage-remove", "×", String(i), 'aria-label="Retirer l’étape ' + (i + 1) + '"') : "") + "</div>";
   });
   const ready = ids.every(Boolean);
-  return title + note("Départ ici · Jusqu’à " + plan.limit + " étapes. Le calcul prévoit un repas chaud entre les étapes et un plein à chaque point d’eau connu sur le trajet ou refuge gardé d’étape.") +
+  return title + (offset ? note("Les étapes déjà validées sont conservées.") : "") + note("Départ ici · Jusqu’à " + plan.limit + " étapes. Le calcul prévoit un repas chaud entre les étapes et un plein à chaque point d’eau connu sur le trajet ou refuge gardé d’étape.") +
     '<div class="av-stages">' + fields.join("") + actions(
-      ids.length < plan.limit ? button("stage-add", "+ Étape", "", ready ? "" : "disabled") : "",
+      ids.length + offset < plan.limit ? button("stage-add", "+ Étape", "", ready ? "" : "disabled") : "",
       button("stage-estimate", "Estimer", "", 'class="av-primary"' + (ready ? "" : " disabled"))) +
+    actions(saved?.ids.length ? button("plan-cancel", "Annuler") : "",
+      button("plan-save", saved?.ids.length ? "Enregistrer la suite" : "Enregistrer le plan", "", ready ? "" : "disabled")) +
     (plan.result ? stageReport(s, plan.result) : "") + "</div>";
 }
 
@@ -653,7 +681,10 @@ function kitPanel(s, kit) {
 function fieldTools(s, kitsOpen) {
   const cold = s.status?.cold;
   const tools = [];
-  if (!s.status?.camp) tools.push(button("autonomy", "Autonomie du sac"));
+  if (s.plan) {
+    const { ids, completed } = s.plan.plan;
+    tools.push(button("autonomy", "Mon itinéraire · " + completed + "/" + ids.length));
+  } else if (!s.status?.camp) tools.push(button("autonomy", "Autonomie du sac"));
   if (s.here?.guarded || s.pack.plans?.length)
     tools.push(`<button data-av="kits" aria-pressed="${kitsOpen}">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"

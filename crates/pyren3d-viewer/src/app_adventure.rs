@@ -233,6 +233,7 @@ impl App {
     fn check_adventure(&self, s: &LocalSave) -> Result<(), &'static str> {
         if s.format > 2
             || s.rules > 1
+            || !s.book.plan.valid()
             || !self.bounds.contains(s.runner.x, s.runner.y)
             || s.pending_m < 0.
             || s.journey.as_ref().is_some_and(|j| !j.rest_matches(&s.pack))
@@ -565,6 +566,7 @@ impl App {
         let height = |[x, y]: [f64; 2]| {
             pyren3d_terrain::ground_height(&layout, &self.heights, x, y).map(f64::from)
         };
+        let previous = a.book.plan.completed();
         let (places, dirty) = if receipt {
             // The final receipt can arrive while standing on a summit.
             // Never infer another movement, discovery or visit on this path.
@@ -630,6 +632,7 @@ impl App {
                 }
             }
         }
+        let plan = &a.book.plan;
         for idx in places {
             let site = &a.atlas.sites[idx];
             if let Some(ridge) = crate::adventure_camera::Ridge::arrive(
@@ -640,6 +643,7 @@ impl App {
             ) {
                 a.ridge = Some(ridge);
             }
+            let reached = plan.completed() > previous && plan.ids()[previous] == site.id;
             let prize = a.journey.visit(
                 run,
                 &site.id,
@@ -650,7 +654,23 @@ impl App {
                 site.guarded(),
             );
             let bonus = a.journey.collective(run, &site.id, a.party.partners());
-            feed(if prize > 0 { "place" } else { "visit" }, &site.name, prize);
+            let label = if reached {
+                let label = if plan.next_id().is_none() {
+                    format!("Plan terminé · {}", site.name)
+                } else {
+                    format!(
+                        "Étape {}/{} · {}",
+                        plan.completed(),
+                        plan.ids().len(),
+                        site.name
+                    )
+                };
+                ui::show_pill(&label, 5., false, now_s());
+                label
+            } else {
+                site.name.clone()
+            };
+            feed(if prize > 0 { "place" } else { "visit" }, &label, prize);
             if bonus > 0 {
                 feed("party", &site.name, bonus);
             }
