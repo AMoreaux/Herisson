@@ -273,18 +273,32 @@ pub fn scenery(
                     let wing = side * sign + Vec3::Y * (sign * bank + 0.09 * (tick * 2.).sin());
                     let elbow = center + wing * 0.74 + f * 0.09;
                     let tip = center + wing * 1.35 - f * 0.09;
-                    for j in 0..12 {
-                        let x = j as f32 / 11.;
-                        let root = if x < 0.5 {
-                            center.lerp(elbow, 2. * x)
-                        } else {
-                            elbow.lerp(tip, 2. * x - 1.)
-                        };
-                        m.rod(
-                            root,
-                            root - f * (0.34 - 0.1 * x) + wing * x.powi(3) * 0.18,
-                            0.078 - 0.039 * x,
-                            0x262436,
+                    // Broad overlapping coverts carry the silhouette when the
+                    // bird banks edge-on. Only the outer primaries separate.
+                    for (a, b, chord) in [(center, elbow, 0.25), (elbow, tip, 0.18)] {
+                        let span = b - a;
+                        let normal = span.cross(f).normalize();
+                        m.shape(
+                            (a + b) * 0.5 - f * 0.11,
+                            Mat3::from_cols(f * chord, normal * 0.058, span * 0.71),
+                            0x302937,
+                            0.12,
+                        );
+                    }
+                    for j in 0..6 {
+                        let x = j as f32 / 5.;
+                        let root = elbow.lerp(tip, 0.32 + 0.61 * x) - f * 0.06;
+                        let feather = wing * (0.14 + 0.21 * x) - f * (0.32 - 0.18 * x);
+                        let normal = feather.cross(f).normalize();
+                        m.shape(
+                            root + feather * 0.5,
+                            Mat3::from_cols(
+                                normal.cross(feather).normalize() * 0.066,
+                                normal * 0.024,
+                                feather * 0.62,
+                            ),
+                            0x211e2c,
+                            0.37,
                         );
                     }
                     m.rod(
