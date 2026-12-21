@@ -1416,3 +1416,49 @@ body:has(#av-placement:not([hidden])) :is(
   }
   body[data-mobile] #av-compass:has(.overview) .av-dial { width: 60px; }
 }
+
+#av-compass .av-map-tools {
+  display: flex;
+  flex-direction: column;
+  background: #0c1c2bef;
+  border: 1px solid #ffffff38;
+  border-radius: 15px;
+  overflow: hidden;
+}
+#av-compass .av-map-tools button { width: 44px; height: 44px; font-size: 23px; }
+#av-compass .av-map-tools button + button { border-top: 1px solid #ffffff38; }
+#av-compass .av-map-tools button:is(:hover,:active,:focus-visible) { background: #30475d; }
+#av-compass .av-scale {
+  font: 700 12px/1.35 system-ui, sans-serif;
+  color: white;
+  white-space: nowrap;
+  text-align: center;
+  text-shadow: 0 1px 3px #000;
+  background: #081624bd;
+  border: solid white;
+  border-width: 0 2px 2px;
+  padding-block: 1px;
+  border-radius: 4px 4px 0 0;
+}
+@media (max-height: 540px) {
+  #av-compass .av-map-tools { flex-direction: row; }
+  #av-compass .av-map-tools button + button { border: 0; border-left: 1px solid #ffffff38; }
+}
+#av-place {
+  box-sizing: border-box;
+  width: min(340px, calc(100vw - 24px));
+  padding: 20px;
+  color: white;
+  background: #0c1c2b;
+  border: 1px solid #415568;
+  border-radius: 20px;
+  box-shadow: 0 16px 48px #05121d66;
+  font: 600 15px/1.4 system-ui, sans-serif;
+}
+#av-place::backdrop { background: #03152755; }
+#av-place h2 { font-size: 21px; margin: 4px 32px 12px 0; overflow-wrap: anywhere; }
+#av-place small { color: #ffae71; display: block; margin-right: 32px; }
+#av-place p { margin: 8px 0 0; color: #bad1e3; }
+#av-place button { border: none; border-radius: 12px; cursor: pointer; min-height: 44px; }
+#av-place .av-pin-close { position: absolute; top: 8px; right: 8px; width: 44px; background: #20384b; color: white; font-size: 23px; }
+#av-place .av-pin-go { margin-top: 18px; width: 100%; background: #ff9959; color: #102130; font: inherit; }

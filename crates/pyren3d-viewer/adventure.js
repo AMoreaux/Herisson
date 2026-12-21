@@ -30,6 +30,22 @@ const heading = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
 const book =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4a2 2 0 0 1 2-2h12v17H7a2 2 0 0 0 0 4h12M5 4v17m3-8 3-5 2 3 1-1 2 3H8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';
 
+export function mapPlace(place, route, enter = false) {
+  const kinds = { refuge: place.guarded ? "Refuge gardé" : "Refuge", sommet: "Sommet", lac: "Lac", col: "Col", eau: "Point d’eau", bivouac: "Bivouac" };
+  const details = [kinds[place.kind] || "Lieu visité"];
+  if (place.alt != null) details.push((place.estimated ? "≈ " : "") + num(place.alt) + " m");
+  const metrics = enter ? ["Sur place"] : route
+    ? [metres(route.metres), "D+ " + num(route.up) + " m", "≈ " + clock(route.seconds)]
+    : [metres(place.distance) + " à vol d’oiseau"];
+  const services = place.guarded ? ["Eau", place.meal && "Repas", "Repos"].filter(Boolean).join(" · ") : "";
+  const warning = route?.access?.firstBlock?.reason || route?.access?.reason;
+  return '<button class="av-pin-close" aria-label="Fermer">×</button><small>' + esc(details.join(" · ")) +
+    '</small><h2 id="av-place-title">' + esc(place.name) + '</h2><strong>' + esc(metrics.join(" · ")) +
+    '</strong>' + (services ? "<p>" + services + "</p>" : "") +
+    (warning ? '<p role="status">' + esc(warning) + '</p>' : "") +
+    '<button class="av-pin-go">' + (enter ? "Entrer au refuge" : warning ? "Approcher" : "Rejoindre") + '</button>';
+}
+
 function placeIcon(kind) {
   const shape = {
     refuge: "M3 11 12 3 21 11M5 10V21H19V10M10 21V14H14V21",
@@ -805,7 +821,34 @@ export function adventureDesk() {
   pins.hidden = true;
   pins.setAttribute("aria-label", "Rejoindre un lieu visité");
   document.body.append(pins);
-  pins.addEventListener("click", action);
+  const placeCard = document.createElement("dialog");
+  placeCard.id = "av-place";
+  placeCard.setAttribute("aria-labelledby", "av-place-title");
+  document.body.append(placeCard);
+  placeCard.onclick = e => {
+    if (e.target !== placeCard) return;
+    const r = placeCard.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) placeCard.close();
+  };
+  pins.addEventListener("click", e => {
+    const id = e.target.closest("button")?.dataset.id;
+    if (!id) return;
+    const { place } = command("visited", { id });
+    if (!place) return;
+    let route;
+    const enter = live.journal.door?.id === id && goal.classList.contains("av-enter");
+    if (!enter && (live.journal.gps || live.journal.door?.ready)) {
+      try { route = command("preview", { id }); } catch { /* Distance directe si le calcul est indisponible. */ }
+    }
+    placeCard.innerHTML = mapPlace(place, route, enter);
+    placeCard.querySelector(".av-pin-close").onclick = () => placeCard.close();
+    placeCard.querySelector(".av-pin-go").onclick = () => {
+      placeCard.close();
+      if (!enter) travel(id);
+      else if (live.journal.door?.id === id && goal.classList.contains("av-enter")) goal.click();
+    };
+    placeCard.showModal();
+  });
   function toggleMap() {
     try {
       command("explore-view");
@@ -901,15 +944,17 @@ export function adventureDesk() {
     if (!s?.adventure || s.journal?.room) starter = false;
     compass.update(s);
     const overview = s?.adventure && s.camera === "map" && !s.journal?.room;
-    if (overview && pins.hidden) {
+    if (!overview && placeCard.open) placeCard.close();
+    if (overview && (pins.hidden || pins.dataset.rev !== String(s.journal.rev))) {
       const places = command("visited").places;
+      pins.dataset.rev = String(s.journal.rev);
       pins.replaceChildren(...places.map(place => {
         const pin = document.createElement("button");
         pin.id = "av-visit-" + place.id;
-        pin.dataset.av = "gps";
+        pin.setAttribute("aria-haspopup", "dialog");
         pin.dataset.id = place.id;
         pin.append(placeIcon(place.kind), place.name);
-        pin.title = "Rejoindre " + place.name;
+        pin.title = "Voir la fiche de " + place.name;
         return pin;
       }));
     }

@@ -995,7 +995,7 @@ test("compass skips unchanged angles but always renders the live party radar", (
     querySelector: () => ({ getContext: () => ctx }),
   });
   const face = button(), fold = button(), label = button();
-  const host = { ...button(), querySelectorAll: () => [face, fold, label] };
+  const host = { ...button(), append() {}, addEventListener() {}, querySelectorAll: () => [face, fold, label] };
   const previous = globalThis.document;
   t.after(() => {
     if (previous === undefined) delete globalThis.document;
@@ -1003,7 +1003,8 @@ test("compass skips unchanged angles but always renders the live party radar", (
   });
   globalThis.document = {
     body: { append() {} },
-    createElement: tag => tag === "canvas" ? { getContext: () => ctx } : host,
+    createElement: tag => tag === "canvas" ? { getContext: () => ctx } :
+      tag === "section" ? host : { ...button(), firstElementChild: {}, lastElementChild: {}, style: {} },
   };
   const compass = navigation(() => ({ terrain: { tiles: [], step: 10 }, places: [], sources: [] }), () => {});
   const goal = { name: "Refuge", bearing: 25, distance: 45 };

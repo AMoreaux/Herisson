@@ -10,7 +10,7 @@ const snapshots = JSON.parse(execFileSync("cargo", [
 
 async function exercise(samples) {
   const { adventureDesk } = await import("/adventure.js");
-  let thumbnails = 0, hidden = 0, comparisons = 0;
+  let thumbnails = 0, hidden = 0, comparisons = 0, visits = 0, north = 0;
   const clear = CanvasRenderingContext2D.prototype.clearRect;
   CanvasRenderingContext2D.prototype.clearRect = function (...args) {
     if (this.canvas.dataset.product) thumbnails++;
@@ -18,12 +18,22 @@ async function exercise(samples) {
     return clear.apply(this, args);
   };
   window.pyren3dCourse = raw => {
-    const { op, view } = JSON.parse(raw);
+    const { op, view, id } = JSON.parse(raw);
     if (op === "compare") {
       comparisons++;
       return JSON.stringify({ before: {}, after: {}, wait: 0 });
     }
-    if (op === "visited") return JSON.stringify({ places: [{ id: "hut", name: "Hospice", kind: "refuge" }] });
+    if (op === "map-north") {
+      north++;
+      return "{}";
+    }
+    if (op === "visited") {
+      const place = { id: "hut", name: "Hospice", kind: "refuge", distance: 45 };
+      if (id) return JSON.stringify({ place: id === place.id ? place : null });
+      visits++;
+      return JSON.stringify({ places: [place] });
+    }
+    if (view === "map") throw Error("Unexpected full map request");
     return JSON.stringify({
       avatar: { skin: 0, hair: 0, shorts: 0 }, status: {}, journey: { drops: 300 },
       here: { guarded: true, name: "Hospice de France" }, pack: samples[view],
@@ -93,10 +103,19 @@ async function exercise(samples) {
   observer.disconnect();
   const metrics = { medianMs, initial, repeated, kept, hidden, comparisons, moving, idle, retained };
   live.camera = "map";
+  journal.rev = 1;
   tick(live);
-  if (!document.getElementById("av-visit-hut")) throw Error("Missing visited pin");
+  tick(live);
+  journal.rev++;
+  tick(live);
+  if (visits !== 2) throw Error("Unexpected pin refresh count");
+  at(".av-dial").click();
+  if (north !== 1) throw Error("Missing north command");
+  at("#av-visit-hut").click();
+  if (!at("#av-place").open || at("#av-place-title").textContent !== "Hospice") throw Error("Missing visited place");
   live.camera = "follow";
   tick(live);
+  if (at("#av-place").open) throw Error("Place card still open");
   at("#av-quick [data-av=shop]").click();
   return metrics;
 }

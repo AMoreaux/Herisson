@@ -380,6 +380,14 @@ impl App {
         // The 3D overview projects pins itself. Avoid computing the notebook's
         // terrain, tracks, summit access and inventory for a list of labels.
         if op == "visited" {
+            if !id.is_empty() {
+                let place = a
+                    .atlas
+                    .get(id)
+                    .filter(|site| a.journey.visited(&site.id))
+                    .map(|site| a.site_view(site, p));
+                return Ok(json!({"place": place}));
+            }
             let places: Vec<_> = a
                 .atlas
                 .sites
@@ -394,6 +402,10 @@ impl App {
         if op == "camp-departure-skip" {
             self.trail.adventure.as_mut().ok_or(CLOSED)?.departure = None;
             self.release_trail_input();
+            return Ok(json!({"ok":true}));
+        }
+        if matches!(op, "map-in" | "map-out" | "map-north") && self.nav.overview() {
+            self.adventure_map_control(op);
             return Ok(json!({"ok":true}));
         }
         if op == "explore-view" {

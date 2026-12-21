@@ -279,6 +279,43 @@ impl App {
         }
     }
 
+    pub(super) fn adventure_map_control(&mut self, op: &str) {
+        let scale = if op == "map-in" { 1.5_f64 } else { 1. / 1.5 };
+        if let Some(view) = &mut self.mobile {
+            if op == "map-north" {
+                view.heading = 0.;
+            } else {
+                self.touch_map(&serde_json::json!({"scale":scale}));
+            }
+            return;
+        }
+        let Some(target) = self.centre_target() else {
+            return;
+        };
+        self.stop_motion();
+        let start = pose_of(&self.camera);
+        if op == "map-north" {
+            let pose = constrain(
+                &north_pose(&start, target, 1.),
+                Some(target),
+                self.sampler(),
+            );
+            self.set_pose(&pose);
+        } else {
+            self.nav.manual_zoom = true;
+            self.map.zoom_focus = Some(target);
+            self.map.zoom.add(-scale.ln());
+        }
+    }
+
+    pub(super) fn map_metres_per_pixel(&self) -> Option<f64> {
+        let d = distance(pose_of(&self.camera).eye, self.centre_target()?);
+        Some(
+            2. * d * f64::from(self.camera.fov_y_deg * 0.5).to_radians().tan()
+                / f64::from(self.canvas.client_height().max(1)),
+        )
+    }
+
     /// Pointer down on the canvas: choose the gesture.
     pub(super) fn drag_begin(&mut self, button: i16, shift: bool, alt: bool, x: f64, y: f64) {
         self.map.press_inertia = self.map.pan_throw.is_some() || self.map.orbit_throw.is_some();
