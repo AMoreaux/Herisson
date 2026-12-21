@@ -2923,6 +2923,7 @@ impl App {
         for (slot, m) in joints.iter_mut().zip(rig.skin_matrices(&pose)) {
             *slot = m;
         }
+        let mut snow = [0.; 4];
         if let Some(wardrobe) = &mut st.wardrobe {
             let mut look = match st.sub {
                 SubMode::Replay | SubMode::FreeRun => crate::outfit::Outfit::default(),
@@ -2957,6 +2958,22 @@ impl App {
                         * Mat4::from_translation(Vec3::Y * motion.bag_lift()))
                     .to_cols_array();
                 }
+                if self.dawn.is_some()
+                    || self.weather.reduced
+                    || a.book.indoors
+                    || a.pack.camped()
+                    || staging
+                    || st.free.swimming
+                    || st.swim.blend > 0.1
+                {
+                    a.powder = Default::default();
+                } else {
+                    snow = a.powder.dress(
+                        look.snow_gear(),
+                        model * Mat4::from_cols_array(&joints[crate::outfit::BAG]),
+                        model * Mat4::from_cols_array(&joints[crate::outfit::COLLAR]),
+                    );
+                }
             }
             if staging {
                 let bag = &mut joints[crate::outfit::BAG];
@@ -2986,6 +3003,7 @@ impl App {
             tee: hex_to_linear_rgba(&tee, 1.0),
             params: [st.fade as f32, shadow, 0.0, 0.0],
             plane: [n.x, n.y, n.z, n.dot(feet)],
+            snow,
             joints,
         };
         self.gpu.write_runner(&uniform);

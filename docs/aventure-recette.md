@@ -222,6 +222,14 @@ Tourner la caméra pendant la rafale. Les panaches doivent rester ancrés au rel
 
 Le [modèle visuel](../crates/pyren3d-viewer/src/adventure_spindrift.rs) cherche des maxima locaux jusqu’à 1 650 m au vent. Il utilise la couverture temporaire et une approximation de la neige permanente entre 3 000 et 3 200 m. Il ne modélise ni la cohésion de la neige ni le transport de masse. Les conditions de marche et le journal vérifié restent inchangés.
 
+### Vérifier la neige sur les vêtements
+
+Sur ordinateur et téléphone, équiper une veste et un sac de randonnée de 20 L. Garder les mains libres. En local, placer le marcheur en (4510, −4540), cap 175°, avec l’horloge de test à 1800612000000 ms. En vue Poursuite rapprochée, attendre une dizaine de secondes sous les flocons. Comparer les épaules, la capuche repliée et le dessus du sac au début et à la fin de l’attente.
+
+Avancer jusqu’au resserrage des bretelles. Par grand vent, le marcheur peut d’abord remonter son col. Vérifier que la neige reste attachée au tissu pendant ce geste, puis tombe à gauche et à droite au rythme des mains. Les grains détachés dérivent derrière le personnage et disparaissent rapidement.
+
+Changer seulement la veste et vérifier que le sac garde son dépôt. Refaire le test avec la ceinture de 2 L, sans traction, puis avec la réduction des animations, sans dépôt. Les [tests du modèle visuel](../crates/pyren3d-viewer/src/adventure_powder.rs) couvrent aussi le froid sec, le passage d’une rafale, la pluie et le dégel.
+
 ### Suivre les traces des isards
 
 Sur ordinateur et téléphone, approcher à pied un groupe de [fauna.rs](../crates/pyren3d-terrain/src/fauna.rs) en hiver, une fois la neige installée. Par exemple, partir de la position locale (2220, 4020) vers le nord, à environ 80 m du groupe. En Poursuite, distinguer les deux pointes des sabots et les semelles du marcheur. Suivre la piste, vérifier que les traces restent fixes quand on tourne, puis observer la bifurcation des traces quand les isards s’écartent. Seule la vue du troupeau peut valider l’observation.
