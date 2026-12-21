@@ -129,7 +129,7 @@ export function mountRest(resume) {
       dawn = scene.querySelector(".rest-dawn");
       panel.querySelector("small").textContent = j.at;
       panel.querySelector("h2").textContent = kind === "sleep" ? "Nuit au dortoir" : "Sieste au coin du feu";
-      progress.max = j.rest.duration ?? (kind === "sleep" ? 120 : 30);
+      progress.max = j.restDuration ?? (kind === "sleep" ? 120 : 30);
       panel.showModal();
     }
     if (!panel.open) return;

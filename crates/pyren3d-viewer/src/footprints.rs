@@ -134,6 +134,17 @@ impl Footprints {
         self.dirty = true;
     }
 
+    /// A passing drift settles on individual tracks, including older
+    /// prints upwind. The regular grid refresh publishes the new depths.
+    pub fn bury(&mut self, dt: f32, intensity: impl Fn(Vec2, f32) -> f32) {
+        for p in &mut self.prints {
+            p.depth = (p.depth - 0.54 * dt * intensity(p.center, p.altitude)).max(0.);
+        }
+        for p in &mut self.hooves {
+            p.depth = (p.depth - 0.12 * dt * intensity(p.center, p.altitude)).max(0.);
+        }
+    }
+
     /// The weather advances at the altitude of each step. A dusting
     /// after a thaw must never bring back a print made on bare ground.
     pub fn update(&mut self, dt: f32, here: Vec2, pack: &Snowpack) -> bool {

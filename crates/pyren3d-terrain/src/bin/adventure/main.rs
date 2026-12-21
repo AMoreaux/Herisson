@@ -366,9 +366,14 @@ impl State {
             "camp-sleep" => self
                 .journey
                 .begin_camp_sleep(&self.pack, a["id"].as_str().ok_or("Choisis un abri.")?)?,
-            "sleep" | "nap" => self.journey.begin_hut_rest(
+            "sleep" | "nap" | "half-board" | "solidarity" => self.journey.hut_service(
+                run,
                 op,
-                hut.is_some() && !self.pack.camped(),
+                self.book
+                    .shelter_access(&w.atlas, self.at)
+                    .filter(|_| !self.pack.camped())
+                    .map(|s| s.guarded()),
+                hot,
                 &a["hours"],
             )?,
             "fill" if hut.is_none() => {

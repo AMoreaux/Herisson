@@ -34,11 +34,11 @@ fn the_board_can_hide_the_completed_ascent_challenge() {
 }
 
 #[test]
-fn effort_uses_integer_parts_across_saves_and_caps_only_sweat() {
+fn effort_uses_integer_parts_across_saves() {
     let mut run = new();
     let mut j = Journey::default();
     for _ in 0..2 {
-        let reading = |i: f64| (i * 5., i * 0.5, i * 0.0005);
+        let reading = |i: f64| (i * 5., i * 0.5);
         for i in 1..=1000 {
             j.credit(effort_units(
                 reading(f64::from(i - 1)),
@@ -49,20 +49,18 @@ fn effort_uses_integer_parts_across_saves_and_caps_only_sweat() {
         j.outing.last_move = Some(run.clock_s);
         j.visit(&run, "hut", "Refuge", "refuge", 2100., false, true);
         j.visit(&run, "peak", "Pic", "sommet", 2900., false, false);
-        assert_eq!(j.drops, if run.clock_s == 1 { 200 } else { 270 });
+        assert_eq!(j.drops, if run.clock_s == 1 { 170 } else { 210 });
     }
-    let origin = (0., 0., 0.);
+    let origin = (0., 0.);
     let units: u64 = (0..1000)
         .map(|i| {
-            let step = |x: i32| (10. * x as f64, 0.8 * x as f64, 0.001 * x as f64);
+            let step = |x: i32| (10. * x as f64, 0.8 * x as f64);
             effort_units(step(i), step(i + 1))
         })
         .sum();
-    assert_eq!(units, 128 * DROP);
-    assert_eq!(effort_units(origin, (1000., 0., 0.)), 4 * DROP);
-    assert_eq!(effort_units(origin, (0., 100., 0.)), 6 * DROP);
-    assert_eq!(effort_units(origin, (0., 0., 0.001)), DROP / 25);
-    assert_eq!(effort_units(origin, (0., 0., 10.)), DROP / 15);
+    assert_eq!(units, 70 * DROP);
+    assert_eq!(effort_units(origin, (1000., 0.)), 3 * DROP);
+    assert_eq!(effort_units(origin, (0., 100.)), 5 * DROP);
     let mut j = Journey::default();
     for _ in 0..5 {
         j.credit(DROP / 6);
@@ -83,13 +81,13 @@ fn rewards_apply_to_new_earnings_only_and_match_the_passport() {
     let (mut j, run) = reload(&j, &run);
     assert_eq!(j.drops, 350);
     assert_eq!(j.ui(&run)["earned"], 50);
-    j.credit(effort_units((0., 0., 0.), (125., 0., 0.)));
+    j.credit(effort_units((0., 0.), (200., 0.)));
     assert_eq!(j.drops, 351);
     for (id, kind, height, expected) in [
-        ("lake", "lac", 2000., 30),
-        ("pass", "col", 2100., 50),
+        ("lake", "lac", 2000., 20),
+        ("pass", "col", 2100., 40),
         ("peak", "sommet", 2999., 100),
-        ("high", "sommet", 3000., 250),
+        ("high", "sommet", 3000., 150),
     ] {
         assert_eq!(j.visit(&run, id, id, kind, height, false, false), expected);
         assert_eq!(j.visit(&run, id, id, kind, height, false, false), 0);
@@ -99,18 +97,18 @@ fn rewards_apply_to_new_earnings_only_and_match_the_passport() {
         j.visit(&run, "hut", "Refuge", "refuge", 1900., false, true),
         90
     );
-    assert_eq!(j.observe(&run, "marmotte", "Marmotte"), 20);
+    assert_eq!(j.observe(&run, "marmotte", "Marmotte"), 25);
     assert!(j.pin("isard"));
-    assert_eq!(j.observe(&run, "isard", "Isard"), 30);
+    assert_eq!(j.observe(&run, "isard", "Isard"), 55);
     let (mut j, run) = reload(&j, &run);
     assert_eq!(j.observe(&run, "isard", "Isard"), 0);
-    assert_eq!(j.drops, 921);
+    assert_eq!(j.drops, 831);
     let ui = j.ui(&run);
-    assert_eq!(ui["earned"], 621);
+    assert_eq!(ui["earned"], 531);
     assert_eq!(ui["rewards"]["hut"], 90);
-    assert_eq!(ui["rewards"]["isard"], 30);
-    assert_eq!(ui["rewards"]["ascent"], 120);
-    assert_eq!(ui["animals"][0]["reward"], 30);
+    assert_eq!(ui["rewards"]["isard"], 55);
+    assert_eq!(ui["rewards"]["ascent"], 100);
+    assert_eq!(ui["animals"][0]["reward"], 55);
 }
 
 #[test]
@@ -148,7 +146,7 @@ fn rescue_prefers_the_last_guarded_hut_even_after_a_revisit_and_reload() {
 
 #[test]
 fn rescue_is_quoted_without_debit_and_committed_exactly_once() {
-    for (earned, balance, fee) in [(400, 400, 80), (400, 30, 30), (400, 0, 0), (4, 100, 0)] {
+    for (earned, balance, fee) in [(400, 400, 100), (400, 30, 30), (400, 0, 0), (4, 100, 100)] {
         let mut j = Journey::default();
         j.credit(earned * DROP);
         j.drops = balance;
@@ -156,7 +154,7 @@ fn rescue_is_quoted_without_debit_and_committed_exactly_once() {
         run.rt.fatigue.legs = 0.6;
         run.rt.state.glycogen_g = 0.;
         run.rt.hydration.as_mut().unwrap().lost_l = 3.;
-        assert_eq!(j.rescue_cost(), fee);
+        assert_eq!(j.rescue_cost(&run), fee);
         assert_eq!(j.drops, balance);
         assert!(j.rescue(&mut run, START, false));
         assert_eq!(run.rt.fatigue.legs, 0.6);
@@ -167,7 +165,7 @@ fn rescue_is_quoted_without_debit_and_committed_exactly_once() {
         assert_eq!(j.ui(&run)["last"]["fee"], fee);
         assert!(j.rest_frame(&mut run, 120.));
         assert_eq!(j.drops, balance - fee);
-        assert_eq!(j.rescue_cost(), 0);
+        assert_eq!(j.rescue_cost(&run), (balance - fee).min(100));
         assert_eq!(run.rt.fatigue.sum(), 0.);
         assert!(run.rt.state.glycogen_g > 0.);
         assert_eq!(run.rt.hydration.as_ref().unwrap().deficit(), 0.);
@@ -198,7 +196,7 @@ fn abandon_carries_its_cause_and_never_credits_the_transfer() {
     run.end();
     assert!(j.rescue(&mut run, [123., 0., 2100.], true));
     assert_eq!(j.rescue_destination(), "hut");
-    assert_eq!(j.drops, 24);
+    assert_eq!(j.drops, 0);
     assert_eq!(j.distance_m, 1.);
     assert_eq!(run.origin.unwrap().x, 123.);
     assert!(j.ui(&run)["last"]["cause"]
@@ -343,7 +341,7 @@ fn two_nights_only_store_unspent_absorbed_food_and_water_once() {
     assert!(unfed.rt.state.glycogen_g <= 180.);
 
     let mut pack = crate::aventure::pack::Pack::default();
-    j.drops = 30;
+    j.drops = 45;
     for action in [
         serde_json::json!({"op":"buy","id":"repas-chaud"}),
         serde_json::json!({"op":"cup"}),
@@ -561,7 +559,7 @@ fn full_hut_dinner_and_sleep_restore_reserves_without_filling_bottles() {
     let h = run.rt.hydration.as_mut().unwrap();
     let water = h.water_left_l();
     h.lost_l = 2.2;
-    j.drops = 40;
+    j.drops = 70;
     pack.apply(
         &mut run,
         &mut j.drops,
@@ -587,14 +585,71 @@ fn hut_sleep_duration_controls_wake_and_survives_reload() {
     let mut j = Journey::default();
     let mut run = new();
     for h in [3., 4.5, 9.] {
-        assert!(j.begin_hut_rest("sleep", true, &json!(h)).is_err());
+        assert!(j
+            .hut_service(&mut run, "sleep", Some(false), false, &json!(h))
+            .is_err());
     }
-    assert!(j.begin_hut_rest("sleep", false, &json!(4)).is_err());
-    j.begin_hut_rest("sleep", true, &json!(4)).unwrap();
-    assert_eq!(j.rest_info()["duration"], 60.);
+    assert!(j
+        .hut_service(&mut run, "sleep", None, false, &json!(4))
+        .is_err());
+    j.hut_service(&mut run, "sleep", Some(false), false, &json!(4))
+        .unwrap();
+    assert_eq!(j.rest_duration(), Some(60.));
+    assert_eq!(j.rest_info(), json!({"kind":"sleep","remaining":60.}));
     j.rest_frame(&mut run, 59.);
     let mut j: Journey = serde_json::from_value(serde_json::to_value(j).unwrap()).unwrap();
     assert_eq!(j.rest_remaining(), Some(1.));
     j.rest_frame(&mut run, 1.);
     assert!(j.rest_remaining().is_none());
+}
+
+#[test]
+fn shelter_prices_and_meals_survive_reload() {
+    let mut run = new();
+    let mut j = Journey {
+        drops: 100,
+        ..Journey::default()
+    };
+    assert!(j
+        .hut_service(&mut run, "half-board", Some(true), false, &Value::Null)
+        .is_err());
+    assert_eq!(j.drops, 100);
+    j.hut_service(&mut run, "half-board", Some(true), true, &Value::Null)
+        .unwrap();
+    assert_eq!(run.rt.fuel.pending_g(), 180.);
+    let (mut j, mut run) = reload(&j, &run);
+    assert!(j.rest_frame(&mut run, 120.));
+    assert_eq!(run.rt.fuel.pending_g(), 45.);
+    assert_eq!(j.drops, 0);
+    assert!(j
+        .hut_service(&mut run, "sleep", Some(true), true, &Value::Null)
+        .is_err());
+    j.hut_service(&mut run, "solidarity", Some(true), false, &Value::Null)
+        .unwrap();
+    let (mut j, mut run) = reload(&j, &run);
+    assert!(j
+        .hut_service(&mut run, "solidarity", Some(true), true, &Value::Null)
+        .is_err());
+    j.hut_service(&mut run, "sleep", Some(false), false, &Value::Null)
+        .unwrap();
+}
+
+#[test]
+fn repeat_visits_only_pay_once_per_day_without_the_objective_bonus() {
+    let mut j = Journey::default();
+    assert!(j.pin("lake"));
+    for (i, expected) in [50, 0, 4, 0].into_iter().enumerate() {
+        let mut run = start(
+            START,
+            1780000000. + (i / 2) as f64 * 86400.,
+            SimWeather::None,
+        );
+        run.clock_s = i as u32 + 1;
+        j.outing.last_move = Some(run.clock_s);
+        assert_eq!(
+            j.visit(&run, "lake", "Lac", "lac", 1800., false, false),
+            expected
+        );
+        j = serde_json::from_slice(&serde_json::to_vec(&j).unwrap()).unwrap();
+    }
 }

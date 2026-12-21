@@ -44,6 +44,12 @@ Après quelques mètres sur une pente enneigée, arrête-toi et tourne la camér
 
 Ces marques restent autour de ton personnage pendant la sortie. Le jeu garde au plus 192 appuis récents du marcheur et autant de traces de sabots, uniquement en mémoire. Les empreintes ne changent ni l’adhérence ni l’effort et ne sont pas partagées avec la cordée.
 
+### Voir venir une rafale
+
+Par temps froid et venteux, regarde les crêtes enneigées du côté d’où vient le vent. Un panache se détache du relief. Quelques secondes plus tard, la poudreuse file au ras de la pente, le vent se fait entendre et la buée part de côté. Regarde derrière toi quand le calme revient. La neige a comblé les pas sur son passage, parfois jusqu’à les effacer. Les traces profondes des isards résistent plus longtemps.
+
+Il peut encore y avoir des panaches sur les sommets quand le sentier est déjà sec. Le jeu estime la poudreuse disponible à partir de la neige au sol, de l’altitude et de la température. Il raccourcit le trajet de la rafale au loin pour qu’on puisse la suivre du regard. L’effet reste local et disparaît avec la réduction des animations.
+
 ### Suivre son regard
 
 En marchant de jour, ton personnage peut tourner la tête vers un isard, lever le menton pour suivre un vautour fauve ou laisser son regard sur un coin de lac. En Poursuite, regarde du côté où il se tourne. Tu peux y découvrir un animal avant qu’il entre dans le cadre. Quand le relief ou les arbres lui cachent la vue, il regarde à nouveau le chemin.
@@ -153,11 +159,11 @@ Avant de lancer le GPS depuis le carnet, consulte **Provisions pour l’aller**.
 
 Sur téléphone et ordinateur, **Boire** (touche 3) prend jusqu’à 150 ml dans la première flasque non vide. **Manger** (touche 4) consomme une portion hors poudre. Les raccourcis affichent le volume total et le nombre de portions restantes. Pour choisir une autre portion ou préparer une boisson, passe par **Équipement**. **Remplir** apparaît quand un contenant peut recevoir de l’eau à l’intérieur d’un refuge gardé ou près d’une source. Sur une source non balisée, il faut porter le filtre.
 
-Dans les six refuges gardés, **Eau gratuite** permet de boire sans flasque, sans toucher à une boisson préparée. Le petit-déjeuner froid coûte 20 gouttes et apporte 45 g de glucides à toute heure. Les horaires du gardien restent applicables aux repas chauds.
+Dans les six refuges gardés, **Eau gratuite** permet de boire sans flasque, sans toucher à une boisson préparée. Le petit-déjeuner froid coûte 25 gouttes et apporte 45 g de glucides à toute heure. Les horaires du gardien restent applicables aux repas chauds. À zéro goutte, un repas solidaire de 25 g de glucides est disponible une fois par jour du jeu, tous refuges gardés confondus.
 
 En marche, les glucides digérés économisent le glycogène. Au repos dans un refuge et pendant une nuit au bivouac, les glucides absorbés encore disponibles reconstituent progressivement la réserve dans la limite de sa capacité.
 
-Dans le jeu, les deux minutes de sommeil représentent 45 minutes de digestion en bivouac et quatre heures au refuge. Le menu montagnard complet apporte deux portions de 90 g de glucides pour 40 gouttes pendant le service chaud. Le personnage boit aussi l’eau du refuge pendant la nuit pour compenser son déficit au réveil, sans remplir ses contenants. La sieste en bivouac garde le rythme habituel. Seuls les aliments consommés et l’eau bue participent à cette récupération. Une gourde pleine dans le sac ne réduit pas la soif du marcheur. Avaler une barre et plusieurs gorgées d’un coup peut provoquer des troubles digestifs et des pertes d’eau et de glucides. Le carnet conserve les quantités en attente si tu interromps la partie.
+Dans le jeu, les deux minutes de sommeil représentent 45 minutes de digestion en bivouac et quatre heures au refuge. Le menu montagnard complet apporte deux portions de 90 g de glucides pour 70 gouttes pendant le service chaud. Le personnage boit aussi l’eau du refuge pendant la nuit pour compenser son déficit au réveil, sans remplir ses contenants. La sieste en bivouac garde le rythme habituel. Seuls les aliments consommés et l’eau bue participent à cette récupération. Une gourde pleine dans le sac ne réduit pas la soif du marcheur. Avaler une barre et plusieurs gorgées d’un coup peut provoquer des troubles digestifs et des pertes d’eau et de glucides. Le carnet conserve les quantités en attente si tu interromps la partie.
 
 ## Quand le personnage a froid
 
@@ -181,7 +187,7 @@ Dans le sac, ouvre **Couverture de survie** et choisis **Déplier une couverture
 
 Une chute, un épuisement prolongé, une hypothermie sévère ou une défaillance persistante liée à l’eau, aux réserves ou à la digestion interrompt la marche. Tu disposes de **60 secondes réelles de jeu actif** pour appeler. La pause et le passage en arrière-plan suspendent le décompte. Reprendre la sauvegarde conserve le temps restant.
 
-- **Appeler les secours** te ramène au dernier refuge gardé visité. Le coût affiché correspond à 20 % des gains de la sortie, arrondis à l’entier inférieur et limités au solde. Un repli impossible après interruption de cordée reste gratuit. Tu gardes ton eau et tu récupères pendant deux minutes. Après une chute, tu peux cocher **Utiliser une trousse** pour consommer celle que tu emportes et réduire la récupération à dix secondes.
+- **Appeler les secours** te ramène au dernier refuge gardé visité. Le retour volontaire coûte 100 gouttes et l’évacuation en détresse 250, dans la limite du solde. Un repli impossible après interruption de cordée reste gratuit. Tu gardes ton eau et tu récupères pendant deux minutes. Après une chute, tu peux cocher **Utiliser une trousse** pour consommer celle que tu emportes et réduire la récupération à dix secondes.
 - **Sans appel**, ton personnage meurt à la fin du décompte. Il réapparaît au refuge avec zéro goutte de monnaie et tous ses contenants vides, boissons préparées comprises. Tu gardes les objets restants, les kits, le coffre et les découvertes. Tu peux reprendre de l’eau au refuge avant de repartir.
 
 Avant ta première visite, le retour se fait à l’Hospice de France. Le trajet de retour ne rapporte aucune récompense. Le bilan conserve la cause et le montant perdu. Tu peux aussi demander les secours depuis le carnet avant une défaillance.
@@ -207,7 +213,7 @@ Le fil d’événements affiche jusqu’à trois lignes pendant la marche. Tu y 
 - La **Carte** reprend les explorations et le GPS. **Expéditions** rassemble les destinations, les annonces et les conditions de passage.
 - Dans la **Cuisine**, compare les plats par prix et apport en glucides. Seul **Manger sur place** dépense les gouttes. Choisis à nouveau un plat pour reprendre une portion. **Boire** utilise l’eau gratuite du refuge. **Remplir les flasques** apparaît si au moins une flasque emportée peut recevoir de l’eau.
 - **Se reposer** mène au coin du feu. La sieste de 30 secondes réduit de moitié la fatigue mentale au réveil sans interrompre la sortie.
-- Au **Dortoir**, vérifie la forme, les glucides et l’hydratation avant de terminer la sortie. Tu peux faire un détour par la cuisine et revenir avec la flèche. Seul **Terminer la sortie et dormir** lance le sommeil de deux minutes. Le bilan s’ouvre au réveil.
+- Au **Dortoir**, vérifie la forme, les glucides et l’hydratation avant de terminer la sortie. Tu peux faire un détour par la cuisine et revenir avec la flèche. La nuit de deux minutes coûte 50 gouttes en refuge gardé. Pendant le service chaud, la demi-pension à 100 gouttes inclut le menu montagnard, la nuit et le petit-déjeuner servi au réveil. En abri non gardé, passe par le carnet pour dormir gratuitement. Le bilan s’ouvre au réveil.
 - En multijoueur, toucher un visiteur présent dans la même salle pour l’inviter en cordée. Les tenues proviennent des apparences publiques. Le contenu du coffre reste privé.
 - **Sortir** ou Échap ramène sur les marches. Lancer un trajet GPS depuis la salle fait sortir et démarre la marche. Fermer un panneau ramène à la salle.
 
@@ -494,7 +500,7 @@ Dans **Carnet > Passeport > Mon sommet**, choisis un sommet et touche **Viser ce
 
 Le tableau **Expéditions** réunit les itinéraires et les défis disponibles. Sur téléphone, touche une ligne pour voir sa fiche. Sur ordinateur, elle apparaît à droite. **Ajouter à la carte** mémorise le lieu sans changer de cap. **Définir comme objectif** l’ajoute aussi à la carte et indique son cap sur la boussole sans démarrer la marche. **Retirer l’objectif** conserve le repère. **Lancer le GPS** démarre le guidage. Quand un passage bloque, le GPS peut guider jusqu’au passage sans permettre de le franchir.
 
-Les gouttes affichées correspondent à la récompense totale si l’objectif est suivi. Une première visite de refuge rapporte 30 gouttes ou 90 avec suivi. La première observation d’un isard rapporte 20 gouttes ou 30 avec suivi. Pour les 120 gouttes du défi de montée, active le suivi avant de franchir 1 500 m de D+ sur une seule sortie.
+Les gouttes affichées correspondent à la récompense totale si l’objectif est suivi. Une première visite de refuge rapporte 30 gouttes ou 90 avec suivi. La première observation d’un isard rapporte 25 gouttes ou 55 avec suivi. Pour les 100 gouttes du défi de montée, active le suivi avant de franchir 1 500 m de D+ sur une seule sortie.
 
 ## Gérer ses kits
 
@@ -526,9 +532,9 @@ Après **3 minutes réelles sans déplacement ni interaction**, Aventure sauvega
 
 Sur mobile, si tu changes d’application pendant une marche au GPS, la partie se sauvegarde et le personnage s’arrête. Quand tu reviens dans la même session, il repart vers la même destination sans rattraper le temps écoulé. Une pause volontaire ou automatique, un imprévu à résoudre ou une erreur de sauvegarde restent bloquants. Sur ordinateur, relance la marche avec **Lecture**.
 
-Le [calcul des gains](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey.rs) cumule 4 gouttes par kilomètre parcouru, 6 par 100 m de montée et 40 par litre de sueur simulée. La sueur rapporte au maximum 4 gouttes par minute simulée. Une sortie de 10 km avec 800 m de montée et un litre de sueur sous ce plafond rapporte donc 128 gouttes avant les primes. Seuls les pas en mouvement rapportent. Le moteur conserve les fractions et paie une seule fois les primes de découverte. Une partie reprise conserve son solde et ses anciens tampons.
+Le [calcul des gains](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey.rs) cumule 3 gouttes par kilomètre et 5 par 100 m de montée. La transpiration ne rapporte rien. Une sortie de 10 km avec 800 m de montée rapporte 70 gouttes avant les primes. Le moteur conserve les fractions, les anciens tampons et le solde des sauvegardes.
 
-Le [barème des découvertes](../crates/pyren3d-terrain/src/sortie/sim/aventure/rewards.rs) accorde 20 gouttes pour une nouvelle espèce animale, 30 pour un refuge, une cabane, un gîte ou un lac, et 50 pour un col. Un sommet rapporte 100 gouttes, ou 250 à partir de 3 000 m. Un sommet légendaire rapporte 500 gouttes. La première ascension en cordée de chaque sommet ajoute 50 gouttes par joueur.
+Le [barème des découvertes](../crates/pyren3d-terrain/src/sortie/sim/aventure/rewards.rs) accorde 25 gouttes par nouvelle espèce, 20 par lac, 30 par refuge, cabane ou gîte et 40 par col. Un sommet rapporte 60 gouttes sous 2 500 m, 100 à partir de 2 500 m, 150 à partir de 3 000 m ou 250 pour un sommet légendaire. La première ascension en cordée de chaque sommet ajoute 30 gouttes par joueur. Suivre une destination avant sa découverte ajoute 30 à 100 gouttes. Revenir un autre jour du jeu rapporte 20 % du montant de base, une fois par jour et par lieu.
 
 ## Explorer et se retrouver
 

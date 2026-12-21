@@ -89,6 +89,7 @@ function kitchen(s, ui, wait) {
     <div class="av-hut-main">
       <div class="av-hut-heading"><h3 id="av-menu-title">Au menu</h3>${hours ? `<small>${esc(hours)}</small>` : ""}</div>
       <div role="radiogroup" aria-labelledby="av-menu-title">${rows || note("Aucun repas disponible.")}</div>
+      ${!wait && s.journey?.solidarity ? button("solidarity", "Repas solidaire gratuit · 25 g de glucides · une fois par jour") : ""}
       ${wait || (affordable.length ? `<div class="av-order">${orderButton(selected)}</div>` : "")}
     </div>
   </div>`;
@@ -111,6 +112,8 @@ function sleepPicker() {
 
 function rest(s, view, wait) {
   const nap = view === "bench";
+  const paid = !nap && s.here.guarded;
+  const balance = s.journey?.drops ?? 0;
   const effects = nap
     ? "Au réveil, ta fatigue mentale est réduite de moitié. Ta sortie continue."
     : "Plus tu dors, mieux tes muscles récupèrent. Tes progrès s’appliquent au réveil.";
@@ -120,11 +123,13 @@ function rest(s, view, wait) {
       ${nap ? button("kitchen", "Aller en cuisine") : ""}
     </div>
     <div class="av-hut-main">
-      <div class="av-hut-heading"><h3>${nap ? "Sieste" : "Nuit au refuge"}</h3><small>Gratuit</small></div>
+      <div class="av-hut-heading"><h3>${nap ? "Sieste" : "Nuit au refuge"}</h3><small>${paid ? drops(50) : "Gratuit"}</small></div>
       ${outing}
       <p>${effects}</p>
       ${nap || wait ? "" : sleepPicker()}
-      ${wait || (nap ? main("nap", "Faire une sieste · 30 s") : main("sleep", "Terminer la sortie et dormir"))}
+      ${wait || (nap ? main("nap", "Faire une sieste · 30 s") : paid && balance < 50 ? note("Manque " + drops(50 - balance)) : main("sleep", "Terminer la sortie et dormir"))}
+      ${paid && !wait ? note("Demi-pension · " + drops(100) + " · dîner, nuit et petit-déjeuner au réveil") +
+        (!s.here.meal ? note("Service chaud fermé") : balance < 100 ? note("Manque " + drops(100 - balance)) : button("half-board", "Terminer la sortie en demi-pension")) : ""}
       ${nap ? button("dorm", "Voir le dortoir") : ""}
     </div>
   </div>`;
@@ -132,7 +137,7 @@ function rest(s, view, wait) {
 
 export function refuge(view, s, ui) {
   const h = s.here;
-  if (!h?.guarded) return note("Rejoins un refuge gardé pour accéder aux services.");
+  if (!h?.guarded && !(h && view === "dorm")) return note("Rejoins un refuge gardé pour accéder aux services.");
   if (view === "kitchen") return kitchen(s, ui, blocked(s));
   if (view === "bench" || view === "dorm") return rest(s, view, blocked(s));
   return `<h3>${esc(h.name)}</h3>${note(h.hours || "Présence non confirmée.")}

@@ -220,11 +220,11 @@ fn all_verified_references_and_six_restricted_shops() {
         }
         assert_eq!(unique, 2);
         assert_eq!(essentials[FLASK], 0);
-        assert_eq!(essentials[BAR], 10);
+        assert_eq!(essentials[BAR], 15);
         assert_eq!(essentials[BAG], 0);
         assert_eq!(essentials["frontale-compacte"], 0);
         assert_eq!(essentials["jumelles-12"], 0);
-        assert_eq!(essentials["ration-cafe"], 35);
+        assert_eq!(essentials["ration-cafe"], 40);
         assert_eq!(
             &essentials,
             common.get_or_insert_with(|| essentials.clone())
@@ -265,7 +265,7 @@ fn never_charge_or_change_equipment_for_a_failed_sale() {
     assert!(p.at(Some(RENCLUSE), json!({"op":"buy","id":BAR})).is_err());
     assert_eq!(p.drops, balance);
     assert_eq!(p.run.rt.fuel.eaten_g, 0.);
-    p.drops = 30;
+    p.drops = 45;
     p.pack
         .apply(
             &mut p.run,
@@ -811,7 +811,7 @@ fn cold_breakfast_and_free_cup_require_a_real_hut_but_no_pack_or_open_kitchen() 
     assert!(p.at(None, cup.clone()).is_err());
     assert!(p.at(None, meal.clone()).is_err());
     assert_eq!(p.run.rt.hydration.as_ref().unwrap().drunk_l, 0.);
-    p.drops = 20;
+    p.drops = 25;
     p.ok(meal.clone());
     assert_eq!(p.drops, 0);
     assert!(p.at(Some(RENCLUSE), meal).is_err());
@@ -2266,7 +2266,7 @@ fn achievements_authorize_free_withdrawals_and_only_supplies_cost_drops() {
         assert_eq!(r["requirement"].is_string(), r["consumable"] == false);
     }
     let mut p = Player::new();
-    j.drops = 10;
+    j.drops = 15;
     p.pack
         .perform(
             &mut p.run,
