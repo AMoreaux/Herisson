@@ -125,6 +125,8 @@ pub(super) struct Entry {
     pub(super) leg_recovery: bool,
     #[serde(default, rename = "armRecovery")]
     pub(super) arm_recovery: bool,
+    #[serde(default, rename = "uphillPoles")]
+    pub(super) uphill_poles: bool,
     pub(super) route: Option<String>,
     pub(super) limit_s: Option<u32>,
     pub(super) weather: Option<String>,

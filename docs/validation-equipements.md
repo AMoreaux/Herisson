@@ -25,7 +25,7 @@ Pour la fraction x de masse portée hors chaussures divisée par la masse corpor
 ### Bâtons et fatigue
 
 - [Giovanelli et coll., 2019](https://pubmed.ncbi.nlm.nih.gov/31020400/) comparent la marche avec et sans bâtons. Le banc mesure la réduction par rapport à la marche sans bâtons sur trois angles publiés. Il suppose une paire de 350 g et une vitesse verticale commune de 0,296 m/s.
-- [Giovanelli et coll., 2023](https://pubmed.ncbi.nlm.nih.gov/37392255/) mesurent les forces moyennes aux pieds. Les baisses de 2,6 et 5,21 % en extérieur servent de repères au transfert de charge des jambes vers les bras. La relation avec la fatigue est une hypothèse. La descente reste distincte.
+- [Giovanelli et coll., 2023](https://pubmed.ncbi.nlm.nih.gov/37392255/) mesurent les forces moyennes aux pieds. Les baisses de 2,6 et 5,21 % en extérieur ont servi de repères au transfert initial de charge des jambes vers les bras. La relation avec la fatigue est une hypothèse. La descente reste distincte.
 - [Protocole avant et après effort](https://pubmed.ncbi.nlm.nih.gov/40622586/) à 18,6°, avec des bâtons instrumentés de 298 g chacun. Le banc reproduit 80 % de la vitesse verticale moyenne au point de compensation respiratoire. Il approche la préfatigue par 15 933 s de montées et descentes à 13,5 %, intensité 65 %, sans bâtons. Ce parcours synthétique ne reproduit pas chaque virage des 31,2 km de l'étude. Le contraste publié mesure le surcoût **sans** bâtons par rapport à la marche avec bâtons. Le résultat initial non significatif ne fournit pas de cible nulle certaine.
 
 Le coût du balancement, le soutien mécanique et le gain énergétique ont des termes séparés. En montée, le gain frais augmente surtout entre 34 et 48 % de pente. La fatigue des jambes ajoute jusqu'à 2,6 points, le total avant modulation est plafonné à 4,2 %. Taille des bâtons, technique et fatigue des bras pondèrent le résultat. Ces courbes et leurs seuils sont des choix du simulateur. À 18,6°, l'écart avant fatigue passe de 0,78 à 0,09 %. Après effort, il passe de 2,53 à 2,40 % pour 2,50 % observés. La moyenne des erreurs sur les quatre cibles quantitatives passe de 0,52 à 0,27 point.
@@ -56,3 +56,22 @@ La géométrie GPX et la météo horaire sont identiques dans chaque paire. Les 
 Les tronçons recalés progressent sur les cinq éditions. L'erreur d'arrivée augmente sur les cinq. Seules 2 des 15 médianes d'arrivée se trouvent entre les scénarios extrêmes, avant comme après. Cette plage reflète uniquement la sensibilité aux équipements choisis. Elle est trop étroite pour prédire l'incertitude d'un chrono individuel.
 
 Le contrôle échoue si une mesure de terrain se dégrade de plus de 0,5 point sur une édition, si une série manque, si les tolérances expérimentales sont dépassées ou si l'une des trois familles ne progresse plus en moyenne par rapport au moteur gelé. La marge de 0,5 point est un seuil pratique du projet. Elle ne constitue pas un test de significativité statistique. Les données de course ne permettent pas d'identifier le matériel effectivement porté, le niveau de chaque athlète ou les arrêts individuels.
+
+## Fatigue des jambes à distance égale
+
+Exécuter `cargo test -p pyren3d-terrain --lib pole_routes -- --nocapture`. Le même coureur porte les mêmes bâtons dans les deux essais, rangés puis utilisés sur tout le trajet. Chaque tronçon couvre 3 km horizontaux à une consigne de 65 %, avec une altitude de calcul fixée à 1 500 m et une technicité de 1,2. La vitesse évolue avec la fatigue. Le parcours mixte enchaîne montée, plat et descente sans pause.
+
+Les valeurs ci-dessous donnent les charges finales des jambes sur une échelle de 0 à 100, dans l’ordre **rangés → utilisés**. Ce sont des sorties du modèle après rééquilibrage de la montée, distinctes de la réserve globale affichée.
+
+| Parcours | Durée (s) | Fatigue aiguë | Fatigue profonde | Dommages |
+| --- | ---: | ---: | ---: | ---: |
+| Plat | 1 335 → 1 351 | 13,70 → 13,90 | 0,01 → 0,01 | 0 → 0 |
+| Montée +25 % | 3 614 → 3 694 | 66,10 → 61,17 | 0,91 → 0,89 | 0,01 → 0,01 |
+| Descente −25 % | 1 159 → 1 154 | 27,51 → 21,67 | 0,01 → 0,01 | 4,95 → 0 |
+| Mixte 9 km | 6 550 → 6 649 | 64,73 → 58,26 | 3,01 → 2,78 | 3,34 → 0,01 |
+
+### Soutien mécanique en montée
+
+Pour des bras frais, des bâtons ajustés et une maîtrise de 75/100, le transfert vaut 0, 2, 5, 8, 12, 15 et 20 % aux pentes respectives de 0, 5, 10, 15, 20, 25 et 35 %. Le moteur interpole entre ces points puis maintient le dernier niveau. La maîtrise, le réglage et la fatigue des bras modulent le transfert. Le coût énergétique des bâtons et le freinage en descente gardent leurs propres formules. Ces valeurs sont un choix de jeu pour préserver les jambes en montée. Elles dépassent les repères de force aux pieds cités plus haut et ne constituent pas une mesure physiologique.
+
+Les tests comparent aussi la fatigue profonde sur la montée et le parcours mixte. Avec le profil standard de maîtrise 50, sur la montée à 25 %, les bâtons ramènent la fatigue aiguë de 65,26 à 61,17 et la fatigue profonde de 0,95 à 0,89 par rapport à la version 7a1da2d avec bâtons. Le temps passe de 3 720 à 3 694 s et reste supérieur de 80 s au temps bâtons rangés. Sur le parcours mixte, la fatigue aiguë avec bâtons passe de 59,25 à 58,26. Les essais isolés sur plat et en descente sont inchangés. Les résultats dépendent du profil du coureur et de la durée du parcours.

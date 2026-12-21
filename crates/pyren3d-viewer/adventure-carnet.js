@@ -523,7 +523,7 @@ export function renderBook(view, s, gear = {}, command) {
       return (
         "<h3>Rejoindre La Rencluse</h3>" +
         note(
-          "Suis la flèche orange de la boussole ou le sentier balisé jusqu’à la porte et choisis « Entrer au refuge ». Tu pourras te réchauffer et boire gratuitement. Le premier tampon rapporte 50 gouttes. S’il fait froid, pense à la couverture de survie à 30 gouttes avant de repartir.",
+          "Suis la flèche orange de la boussole ou le sentier balisé jusqu’à la porte et choisis « Entrer au refuge ». À ta première entrée à La Rencluse, tu reçois un kit de départ gratuit. Tu peux aussi te réchauffer et boire gratuitement. Le premier tampon rapporte 50 gouttes. S’il fait froid, pense à la couverture de survie à 30 gouttes avant de repartir.",
         ) +
         (s.status.goal
           ? actions(main("approach", "Suivre le sentier balisé"))

@@ -56,6 +56,7 @@ function publicLook(look) {
   return {
     style: look.style,
     models: look.models,
+    shorts: uid(look.shorts) ? look.shorts : "",
     harness: !!look.harness,
     light: +look.light || 0,
     top: typeof look.top === "string" ? look.top.slice(0, 30) : null,
@@ -369,6 +370,7 @@ export function connectPeople(owner, lifetime, eligible) {
     });
   }
   function render() {
+    state.updateDialog?.();
     const world = state.world;
     const peers = world
       ? [...world.peers.values()]
@@ -456,8 +458,15 @@ export function connectPeople(owner, lifetime, eligible) {
   state.toggle = () => {
     state.visible = !state.visible;
     if (!state.visible) disconnect("Tu es invisible.");
+    else state.reason = "Connexion en cours…";
     next = 0;
     store();
+  };
+  state.canRetry = () => !joining && !channel && wanted();
+  state.reconnect = () => {
+    if (!state.canRetry()) return;
+    next = 0;
+    tick();
   };
   function subscribe(id, seat) {
     const world = (state.world = new Massif(id, seat, state.muted));
@@ -496,6 +505,7 @@ export function connectPeople(owner, lifetime, eligible) {
           state.online = true;
           state.reason = "";
           signal("adventure-online", { online: true });
+          state.updateDialog?.();
         } catch {
           if (check()) retry("Reconnexion au massif…");
         }
@@ -504,6 +514,10 @@ export function connectPeople(owner, lifetime, eligible) {
   }
   async function admit(now) {
     joining = true;
+    if (!channel) {
+      if (state.reason === offline) state.reason = "Connexion en cours…";
+      state.updateDialog?.();
+    }
     const id = state.id;
     try {
       const { data } = await client.auth.getSession();
@@ -511,7 +525,17 @@ export function connectPeople(owner, lifetime, eligible) {
       const { data: seat, error } = await rpc(false);
       if (!wanted() || state.id !== id) return;
       if (error || !Number.isInteger(seat)) throw Error("seat");
-      if (seat < 0) return retry("Massif complet ou personnage déjà en ligne. Tu continues en solo.");
+      if (seat < 0) {
+        // A refusal alone doesn't tell us whether this account already holds a seat.
+        const { data: mine, error: lookupError } = await client.rpc("adventure_admitted");
+        if (!wanted() || state.id !== id) return;
+        if (lookupError || typeof mine !== "boolean") throw Error("admission");
+        return retry(
+          mine
+            ? "Ce compte a déjà une place. Ferme l’autre onglet ou l’application sur l’autre appareil. Si tu viens de le faire, attends jusqu’à 32 secondes."
+            : "Aucune place disponible dans le massif pour le moment. Tu peux continuer en solo.",
+        );
+      }
       renew = now + 12000;
       validUntil = now + 30000;
       if (!channel) {
@@ -519,14 +543,20 @@ export function connectPeople(owner, lifetime, eligible) {
         if (wanted() && state.id === id) subscribe(id, seat);
       }
     } catch {
-      if (valid()) retry("Connexion indisponible. Tu continues en solo.");
+      if (wanted() && state.id === id) retry("Connexion indisponible. Tu continues en solo.");
     } finally {
       joining = false;
+      if (valid()) state.updateDialog?.();
     }
   }
+  const offline = "Hors ligne. Tu peux continuer en solo.";
   function tick() {
     if (!wanted()) {
       if (channel) disconnect("Partie en solo.");
+      if (state.visible && !navigator.onLine && state.reason !== offline) {
+        state.reason = offline;
+        state.updateDialog?.();
+      }
       return;
     }
     const now = performance.now();
@@ -548,7 +578,9 @@ export function connectPeople(owner, lifetime, eligible) {
     if (!joining && now >= renew) void admit(now);
     const world = state.world;
     if (!state.online || !world) return;
+    const firstPosition = !world.me;
     const packet = world.move(me, Date.now(), state.profile);
+    if (firstPosition && world.me) state.updateDialog?.();
     if (packet) broadcast(packet);
     if (world.previous) {
       const posting = world.post(state.listing);
@@ -737,23 +769,44 @@ function wheel(dialog, state, site) {
 
 export function openPeople(view = "people", site) {
   const state = current;
+  if (state) state.updateDialog = null;
   document.getElementById("av-social")?.remove();
   const dialog = add(document.body, "dialog");
   dialog.id = "av-social";
   dialog.setAttribute("aria-label", "Rencontres");
   dialog.addEventListener("keydown", (event) => event.stopPropagation());
-  dialog.onclose = () => dialog.remove();
+  dialog.onclose = () => {
+    if (state?.updateDialog === update) state.updateDialog = null;
+    dialog.remove();
+  };
   add(dialog, "h2", view === "board" ? "Tableau des départs" : site ? "Partager un repère" : "Rencontres");
   const refresh = () => {
     dialog.remove();
     openPeople(view, site);
+  };
+  // The first position can arrive after the subscription. Once the wheel
+  // is in use, don't reset a player's chosen recipient on incoming moves.
+  const online = state?.online;
+  const awaitingPeers = online && !people().peers.length;
+  let note, reconnect;
+  const update = () => {
+    if (!dialog.open || document.getElementById("av-social") !== dialog || current !== state) return;
+    if (state.online !== online || (awaitingPeers && people().peers.length)) return refresh();
+    if (!online && state.visible) {
+      if (note.textContent !== state.reason) note.textContent = state.reason;
+      if (reconnect) {
+        reconnect.disabled = !state.canRetry();
+        reconnect.textContent = reconnect.disabled && navigator.onLine ? "Connexion en cours…" : "Réessayer";
+      }
+    }
   };
   if (!state) {
     add(dialog, "p", "Les rencontres et les annonces demandent une connexion à ton compte.");
   } else if (view === "board") {
     board(dialog, state);
   } else {
-    add(
+    state.updateDialog = update;
+    note = add(
       dialog,
       "p",
       !state.visible
@@ -762,8 +815,14 @@ export function openPeople(view = "people", site) {
           ? people().peers.length + 1 + " / 10 dans le massif · G pour les gestes"
           : state.reason,
     );
+    if (state.visible && !state.online) {
+      note.setAttribute("role", "status");
+      add(dialog, "p", "Le jeu réessaie automatiquement.");
+      reconnect = button(dialog, "Réessayer", state.reconnect);
+    }
     if (!site)
       button(dialog, state.visible ? "Rester invisible" : "Me rendre visible", () => {
+        state.updateDialog = null;
         state.toggle();
         refresh();
       });
@@ -819,10 +878,11 @@ export function openPeople(view = "people", site) {
         state.render();
         refresh();
       });
-    if (!site) button(dialog, "Actualiser", refresh);
+    if (state.online && !site) button(dialog, "Actualiser", refresh);
   }
   button(dialog, "Fermer", () => dialog.close());
   dialog.showModal();
+  state?.updateDialog?.();
 }
 export function shareSite(id) {
   openPeople("people", id);

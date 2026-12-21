@@ -18,6 +18,7 @@ struct Article {
 pub(super) struct Appearance {
     style: [u8; 7],
     shirt: &'static str,
+    shorts: &'static str,
     shoes: &'static str,
     lamp: &'static str,
     light: u8,
@@ -58,7 +59,7 @@ impl Outfit {
             return serde_json::Value::Null;
         };
         serde_json::json!({
-            "style":a.style, "top":self.top, "light":a.light, "zoom":a.zoom, "harness":a.harness,
+            "style":a.style, "top":self.top, "shorts":a.shorts, "light":a.light, "zoom":a.zoom, "harness":a.harness,
             "models":[a.shirt,a.shoes,a.lamp,a.bag.id,a.pockets[0].id,a.pockets[1].id,
                 a.hands[0].id,a.hands[1].id,a.spikes,a.poles,a.axe,a.strapped_spikes,
                 a.strapped_poles,a.strapped_axe]
@@ -87,6 +88,11 @@ impl Outfit {
         };
         let a = Appearance {
             style,
+            shorts: value["shorts"]
+                .as_str()
+                .and_then(Pack::public_model)
+                .filter(|(_, kind, _)| *kind == "shorts")
+                .map_or("", |(id, _, _)| id),
             shirt: model(0).id,
             shoes: model(1).id,
             lamp: model(2).id,
@@ -105,6 +111,7 @@ impl Outfit {
         };
         Some(Self {
             female: style[0] != 0,
+            bottom: (!a.shorts.is_empty()).then_some(TypeCouche::Short),
             top: serde_json::from_value(value["top"].clone()).ok()?,
             adventure: Some(a),
             pack: !a.bag.id.is_empty(),
@@ -140,6 +147,7 @@ impl Outfit {
                     a.bag = item;
                     look.pack = true;
                 }
+                ("worn", "shorts") => a.shorts = id,
                 ("worn", "shoes") => a.shoes = id,
                 ("worn", "lamp") => a.lamp = id,
                 ("worn", "harness") => a.harness = true,
@@ -257,6 +265,11 @@ impl Wardrobe {
                 .copied()
                 .collect();
         }
+        let hem_height = match a.shorts {
+            "short-thermique" => 0.61,
+            "short-double" => 0.66,
+            _ => 0.71,
+        };
         let fabric = cloth(a.shirt);
         let edging = trim(a.shirt);
         let shoes = cloth(a.shoes);
@@ -317,6 +330,11 @@ impl Wardrobe {
                     0.
                 };
                 (if hem || zip { edging } else { fabric }, loft + quilt)
+            } else if !a.shorts.is_empty()
+                && (waist || (bone.starts_with("thigh") && y > hem_height))
+            {
+                let edge = y > 1.035 || y < hem_height + 0.025;
+                (if edge { INK } else { cloth(a.shorts) }, 0.009)
             } else if waist || bra {
                 (if waist && y > 1.035 { INK } else { shorts }, 0.003)
             } else if bone == "Head" && y > 1.74 + z * 0.34 - x * 0.4 && cut > 0 {

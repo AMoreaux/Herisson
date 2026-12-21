@@ -1001,6 +1001,16 @@ impl Thermal {
         }
     }
 
+    /// Neutralise current strain without erasing the session or drying layers.
+    pub(crate) fn balance_in_hut(&mut self) {
+        self.state = ThermalState::Confort;
+        self.state_s = 0.;
+        self.pending = None;
+        self.last = None;
+        self.dose_s = 0.;
+        self.cold_message_due = false;
+    }
+
     /// Sleeping at a staffed hut dries the current outfit. Leave packed
     /// garments packed, even if they were worn on the previous departure.
     pub(crate) fn dry_for_departure(&mut self) {

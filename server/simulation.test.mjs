@@ -74,7 +74,7 @@ async function setup(t) {
 test("changes to embedded simulation data require a compatibility review", () => {
   // The profile sent by Node does not include e.g. the ground type sampled
   // inside Rust. Check those inputs in CI without shipping a second copy.
-  // Six maps, the watch and GPS only extend Adventure. Race kit and room pin
+  // The three shorts only extend Adventure. Race kit and room pin
   // are unchanged, even though the full embedded catalogue has a new hash.
   assert.equal(simulationFor("aneto").catalogue, "c03bd556c588e0c6fd26f327d649a49c17ffca117c6cae70ba196423bbd53a76");
   const hash = createHash("sha256").update(readFileSync(new URL("./race-ground.bin", import.meta.url)));
@@ -88,7 +88,7 @@ test("changes to embedded simulation data require a compatibility review", () =>
     hash.update(JSON.stringify(JSON.parse(data)));
   }
   assert.deepEqual({ engine: simulationFor("aneto").engine, inputs: hash.digest("hex") }, {
-    engine: 180, inputs: "665d8d7435a9b4fd1911da7b307d70932369ee7eab5d9b9faebfacc260068af1",
+    engine: 180, inputs: "204cf4be55c4272645cdcac563826685ca59ebe20c9c42889de30cf96acaff9e",
   }, "Check replay compatibility before accepting new embedded data");
 });
 
@@ -96,7 +96,7 @@ test("the server pins the simulation privately, independent of client input and 
   const r = await setup(t);
   const pin = structuredClone(r.row().room.simulation);
   assert.equal(pin?.engine, 180);
-  assert.equal(pin.rules, 5);
+  assert.equal(pin.rules, 6);
   for (const k of ["rules", "catalogue", "profile"]) assert.ok(pin[k]);
   await r.send("prepare", { revision: 0, plan, simulation: { engine: 140 } });
   r.at(8200);
@@ -321,4 +321,14 @@ test("existing rules 4 rooms keep leg recovery and their original arm gauge", as
   assert.equal(view.me.state.vitals.armLoads, undefined);
   assert.ok(view.me.state.vitals.legLoads);
   assert.equal(r.row().room.simulation.rules, 4);
+});
+
+test("existing rules 5 rooms retain the previous pole model after restart", async t => {
+  const r = await setup(t);
+  r.row().room.simulation.rules = 5;
+  r.restart();
+  r.at(8200);
+  const view = await r.send("act", { revision: 0, action: "pace", value: 58 });
+  assert.ok(view.me.state.vitals.armLoads);
+  assert.equal(r.row().room.simulation.rules, 5);
 });

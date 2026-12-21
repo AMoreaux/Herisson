@@ -48,6 +48,10 @@ Pendant cette halte, le temps passe et le personnage reste exposé au froid. Pou
 
 L’heure, le soleil et la météo suivent le temps réel, même en pause. Seuls la marche et l’effort sont accélérés (×3,25). En 10 minutes de marche réelle, la **Durée simulée** dans **Mesures** avance de 32 min 30 s et il reste 10 minutes de jour en moins.
 
+À côté de la vitesse, la pente indique le dénivelé pour 100 m horizontaux. Par exemple, +8 % correspond à 8 m de montée et -5 % à 5 m de descente. **Mesures** affiche aussi l’angle en degrés. La pente disparaît pendant la nage.
+
+Pour dégager la vue, ouvre **Options** puis **Déplacer les commandes**. Fais glisser les blocs entourés en orange avec la souris ou le doigt, ou sélectionne un bloc avec Tab et déplace-le avec les flèches. Choisis **Terminé** pour reprendre les commandes. **Réinitialiser** rétablit la disposition d’origine. Le navigateur enregistre automatiquement les positions sur cet appareil, séparément pour les interfaces ordinateur et mobile. Si le stockage local est bloqué, les positions restent disponibles jusqu’au rechargement de la page. Sur téléphone, le volet du bas reste ancré pour conserver son geste de dépliage.
+
 Le bouton **État**, à côté de **Mesures**, affiche les mêmes jauges qu’en course solo. Sur grand écran, le panneau est ouvert au départ. Sur téléphone, fais glisser la poignée située en haut du panneau pour choisir sa hauteur.
 
 - **En bas**, seule une ligne indique la distance, la fréquence cardiaque et la vitesse.
@@ -127,11 +131,11 @@ Avant ta première visite, le retour se fait à La Rencluse. Le trajet de retour
 ## Essayer la marche
 
 1. Se connecter puis choisir **Aventure** sur l’accueil. Saisir un pseudo visible en multijoueur. Un champ vide donne « Aventurier ». Pour le changer, ouvrir **Modifier mon pseudo** dans un refuge gardé. Le personnage a une apparence par défaut et les anciennes parties conservent la leur.
-2. Garder **La Rencluse · dernier virage**, proposé par défaut, pour commencer à environ 100 m du refuge par le sentier. L’entrée dans sa zone valide l’arrivée avant la fin du tracé. Tu démarres hors du refuge, sans tampon, sans goutte et sans équipement. Pour une montée plus longue, choisir **Sentier de La Rencluse** ou **Parking de La Besurta**. Reprendre une partie conserve la position et le départ du personnage.
+2. Garder **La Rencluse · dernier virage**, proposé par défaut, pour commencer à environ 100 m du refuge par le sentier. L’entrée dans sa zone valide l’arrivée avant la fin du tracé. Tu démarres hors du refuge, sans tampon ni équipement, avec **300 gouttes**. Seul un nouveau personnage reçoit cette somme. Elle ne compte pas dans les gains de la sortie. Pour une montée plus longue, choisir **Sentier de La Rencluse** ou **Parking de La Besurta**. Reprendre une partie conserve la position et le départ du personnage.
 3. Pour une [tentative vérifiée](aventure-records.md#vérifier-et-partager-une-expédition), activer le suivi dans **Carnet > Records et fantômes** avant de marcher avec un compte synchronisé. Cette étape est facultative.
 4. En haut à gauche, toucher **La Rencluse** près du **Carnet** puis **Suivre le sentier balisé**. Le curseur règle l’effort. Si le guidage a été interrompu, reprendre le sentier depuis la position actuelle. Une direction au clavier ou au joystick reprend la main. Échap annule la destination. Espace met en pause. Un imprévu suspend la marche jusqu’à la décision.
-5. Au **Refugio de la Renclusa**, poursuivre jusqu’à la porte puis toucher **Entrer au refuge** et **Boutique**. Le premier tampon apporte 50 gouttes, le prix de la flasque de 500 ml. Sélectionner la flasque, vérifier sa destination et choisir **Acheter**. La boutique reste ouverte.
-6. Dans **Équipement**, choisir **Remplir d’eau** et attendre la fin du remplissage. Sélectionner la flasque pour boire 150 ml ou la déplacer. Au refuge, **Déposer dans le coffre** libère son emplacement. Dans **Coffre**, choisir où la reprendre.
+5. Au **Refugio de la Renclusa**, poursuivre jusqu’à la porte puis toucher **Entrer au refuge**. Le premier tampon rapporte 50 gouttes. À la première entrée, le refuge offre un **kit de départ** avec haut en mérinos, coupe-vent, short léger, chaussures de sentier, frontale, ceinture, flasque pleine de 500 ml et barre. Le personnage s’équipe automatiquement et garde ses gouttes. Une ancienne partie reçoit les catégories manquantes à la prochaine entrée. Le matériel du coffre compte comme possédé.
+6. Dans **Équipement**, boire puis choisir **Remplir d’eau**. Dans un refuge gardé, le remplissage et les changements d’équipement sont immédiats. Dehors, le compte à rebours précise le geste en cours. Sélectionner la flasque pour boire 150 ml ou la déplacer. Au refuge, **Déposer dans le coffre** libère son emplacement. Dans **Coffre**, choisir où la reprendre.
 7. Ouvrir le tableau des expéditions ou demander conseil au gardien. Le gardien tient compte du trajet calculé et de la préparation du personnage. Suivre un objectif reste facultatif. Le panneau des voies indique les conditions estimées dans le jeu.
 8. Au refuge, une sieste dure 30 secondes réelles. Un sommeil complet prend deux minutes, clôture la sortie, sèche les vêtements et applique la progression. Consulter **Carnet > Bilan** avant de repartir. L’eau et la nourriture restent à compléter.
 
@@ -149,9 +153,19 @@ Avant ta première visite, le retour se fait à La Rencluse. Le trajet de retour
 - En multijoueur, toucher un visiteur présent dans la même salle pour l’inviter en cordée. Les tenues proviennent des apparences publiques. Le contenu du coffre reste privé.
 - **Sortir** ou Échap ramène sur les marches. Lancer un trajet GPS depuis la salle fait sortir et démarre la marche. Fermer un panneau ramène à la salle.
 
-Dans la [salle](../crates/pyren3d-viewer/adventure-room.js), le temps de simulation continue pendant la préparation. Le froid diminue progressivement et les glucides déjà digérés rechargent les réserves. Pour le séchage des couches portées, le simulateur utilise un air intérieur à 18 °C et 55 % d’humidité, sans pluie ni vent. Les prévisions restent celles du massif. Le son suit le volume du paysage. L’option de réduction des animations du système fige les flammes.
+Dans la [salle](../crates/pyren3d-viewer/adventure-room.js), le temps de simulation continue pendant la préparation. Franchir la porte d’un refuge gardé ramène automatiquement le froid et la surchauffe à l’équilibre, même sans commander de repas ni dormir. Cet effet dure pendant le séjour. Les glucides déjà digérés rechargent les réserves. Pour le séchage des couches portées, le simulateur utilise un air intérieur à 18 °C et 55 % d’humidité, sans pluie ni vent. Les prévisions restent celles du massif. Le son suit le volume du paysage. L’option de réduction des animations du système fige les flammes.
 
 Les six refuges gardés proposent boutique, coffre, eau et repos à toute heure dans le jeu. Les repas et la présence du gardien suivent les horaires du refuge. Les secours, automatiques ou demandés, te déposent dans le dernier refuge gardé que tu as visité. Si tu n’en as encore visité aucun, ils te déposent à **La Rencluse**, quel que soit ton point de départ. Le transport ne valide aucune découverte. Pour un appel manuel, le jeu annonce le refuge et le prix avant confirmation. Il prélève au plus un cinquième des gains de la sortie, dans la limite du solde disponible. À zéro goutte, on peut toujours repartir après récupération.
+
+La boussole et la mini-carte s’effacent pendant la consultation d’une fiche sur la carte. Appuie sur la croix pour retrouver la navigation.
+
+### Superposer les vêtements
+
+Dans **Équipement**, la case **Isolation**, entre **Haut** et **Veste**, indique la doudoune ou la polaire portée. Un vêtement rangé dans le sac ou le coffre ne remplit pas cette case. Touche la case pour ouvrir la fiche du vêtement. Si elle est vide et que tu es dans un refuge gardé, elle ouvre le rayon **Isolation** de la boutique.
+
+### Choisir un short
+
+Les six boutiques proposent trois **Shorts**. Le modèle léger coûte 50 gouttes (90 g, 0,10 clo), le doublé 100 (145 g, 0,16 clo) et le thermique matelassé 150 (210 g, 0,23 clo). Le clo mesure l’isolation dans le simulateur. Un seul short peut être porté à la fois, en complément d’un haut et d’une veste. Un short rangé dans le sac ajoute du poids sans isoler.
 
 ### Rejoindre la première boutique en hiver
 
@@ -228,6 +242,8 @@ Pendant la cuisson, le réchaud apparaît devant l’abri en 3D. Le marcheur res
 ## Dormir en bivouac
 
 Une fois l’abri monté, toucher **Bivouac** puis **Dormir · 2 min**. Le jeu utilise le duvet dont la température de confort est la plus basse et le matelas dont l’isolation R est la plus élevée parmi les objets du sac. Un article laissé dans le coffre ne compte jamais. On peut dormir sans duvet ou sans matelas, au prix d’une moins bonne récupération.
+
+Par nuit douce, le matelas mousse permet d’alléger le sac de 110 g par rapport au gonflable isolant, avec peu d’écart au réveil. Il prend en revanche plus de place. Entre 8 et 16 °C sous l’abri, le jeu réduit progressivement l’effet du manque d’isolation du matelas. Le vent et la pluie qui pénètrent sous la toile abaissent la température utilisée pour ce calcul. Dormir à même le sol garde sa pénalité, même par temps doux.
 
 Le choix de l’emplacement modifie le sommeil. À partir de 5 km/h de vent moyen, une entrée sous le vent réduit de 25 % le vent qui pénètre sous l’abri. Une entrée face au vent l’augmente de 25 %. En forêt, le jeu réduit encore ce vent de 20 %. Une pente supérieure à 5 % rend le couchage moins confortable, jusqu’à 8 points de récupération en moins à 15 % de pente. Le sol reste pris en compte même si la météo manque.
 

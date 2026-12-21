@@ -4,6 +4,7 @@ use super::{catalog::products, product, Pack, Result, Slot, Sortie, BUSY, INVALI
 use crate::physio::{
     materiel::{GearRun, MaterielSac},
     sac::Sac,
+    thermique::{Couche, TypeCouche},
 };
 
 fn foods() -> impl Iterator<Item = &'static super::Product> {
@@ -44,6 +45,16 @@ impl Pack {
                     c.plein_au_depart = false;
                     sac.contenants.push(c);
                 }
+                "shorts" => sac.vetements.push(Couche {
+                    nom: p.name.clone(),
+                    type_couche: TypeCouche::Short,
+                    masse_g: f64::from(p.g),
+                    impermeable: false,
+                    clo: p.clo,
+                    portee_au_depart: active,
+                    coupe_vent: false,
+                    copie: Default::default(),
+                }),
                 "jacket" | "top" | "middle" => {
                     let mut c = p.entry.unwrap().to_couche(revision).unwrap();
                     c.portee_au_depart = active;

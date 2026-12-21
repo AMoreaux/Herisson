@@ -251,7 +251,7 @@ impl App {
         let mut snap = true;
         let mut avatar = Avatar::parse(creation)?;
         let mut trip_id = crate::tracks::new_uuid();
-        let mut journey = Journey::default();
+        let mut journey = Journey::new_adventure();
         let mut pack = Pack::default();
         let mut book = Book::default();
         let (run, runner) = if let Some(s) = saved {
@@ -915,6 +915,7 @@ impl App {
             ascent,
         );
         book.cross_door(&a.atlas, [x, y], true)?;
+        Journey::balance_in_hut(&mut run);
         // Keep the entire old outing until the transfer has been written.
         let old = (
             std::mem::replace(&mut a.physio, Physio::from_run(0, run)),

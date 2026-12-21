@@ -18,6 +18,7 @@ pub(crate) struct Extra {
     #[serde(default)]
     aventure: bool,
     glucides_g: Option<u32>,
+    clo: Option<f64>,
     semelle: Option<Sole>,
     bivouac: Option<CampGear>,
     id: String,
@@ -78,6 +79,7 @@ pub(crate) struct Product {
     pub effect: String,
     pub adventure_only: bool,
     pub carbs: Option<u32>,
+    pub clo: Option<f64>,
     pub sole: Option<&'static Sole>,
     pub camp: Option<&'static CampGear>,
 }
@@ -131,6 +133,7 @@ impl Product {
             effect: super::ui::valeurs(e),
             adventure_only: false,
             carbs: None,
+            clo: None,
             sole: None,
             camp: None,
             hours: None,
@@ -147,6 +150,8 @@ impl Product {
             )
         } else if let Some(carbs) = a.glucides_g {
             format!("{carbs} g de glucides · sur place")
+        } else if let Some(clo) = a.clo {
+            format!("Isolation {clo:.2} clo").replace('.', ",")
         } else if let Some(s) = &a.semelle {
             format!(
                 "Relief {} mm · Avant-pied {} mm · Protection {}",
@@ -174,6 +179,7 @@ impl Product {
             effect,
             adventure_only: a.aventure,
             carbs: a.glucides_g,
+            clo: a.clo,
             sole: a.semelle.as_ref(),
             camp: a.bivouac.as_ref(),
             hours: a.hours,
@@ -228,7 +234,7 @@ mod tests {
     #[test]
     fn one_profile_per_reference_and_valid_accessories() {
         let c = bundled();
-        assert_eq!(c.game.len(), 56);
+        assert_eq!(c.game.len(), 59);
         let mut ids = std::collections::BTreeSet::new();
         for p in products() {
             assert!(ids.insert(p.id));

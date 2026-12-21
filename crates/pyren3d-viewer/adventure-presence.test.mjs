@@ -180,3 +180,86 @@ test("une porte sépare les rencontres de la salle et celles du sentier", () => 
   a.meetings(13000);
   assert.deepEqual(a.meetings(23000), ["p-1"]);
 });
+
+test("Rencontres distingue une place déjà réservée, réessaie et suit le retour en ligne", async (t) => {
+  const { registerHooks } = await import("node:module");
+  const source = new URL("./adventure-presence.js?reconnect", import.meta.url).href;
+  const url = "data:text/javascript," + encodeURIComponent(`
+    export const api = {}, currentClient = () => api, accountId = () => "alice";
+  `);
+  const hooks = registerHooks({
+    resolve(name, context, next) {
+      if (context.parentURL === source && ["./access.js", "./auth.js"].includes(name))
+        return { url, shortCircuit: true };
+      return next(name, context);
+    },
+  });
+  t.after(() => hooks.deregister());
+  const { api } = await import(url);
+  const { connectPeople, openPeople, people } = await import(source);
+  const lifetime = new AbortController();
+  const storage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => null, setItem() {} } });
+  t.after(() => storage ? Object.defineProperty(globalThis, "localStorage", storage) : delete globalThis.localStorage);
+  const element = () => ({
+    children: [], append(node) { this.children.push(node); },
+    addEventListener() {}, setAttribute() {}, querySelectorAll: () => [],
+    showModal() { this.open = true; },
+    remove() { this.open = false; },
+  });
+  const body = element();
+  const dialog = () => body.children.find(node => node.open);
+  const message = () => dialog().children[1].textContent;
+  const click = label => dialog().children.find(node => node.textContent === label).onclick();
+  globalThis.window = Object.assign(new EventTarget(), { pyren3dCourse: () => JSON.stringify(sample(0)) });
+  globalThis.document = Object.assign(new EventTarget(), {
+    body, createElement: element, createElementNS: element,
+    getElementById: id => id === "av-social" ? dialog() : null,
+  });
+  Object.defineProperty(navigator, "onLine", { value: true, configurable: true });
+  t.after(() => {
+    lifetime.abort();
+    delete navigator.onLine;
+    delete globalThis.window;
+    delete globalThis.document;
+  });
+  let now = 0, tick, attempts = 0, mine = true;
+  t.mock.method(performance, "now", () => now);
+  t.mock.method(globalThis, "setInterval", fn => { tick = fn; });
+  const user = { id: "alice", identities: [{ provider: "custom:coros", user_id: "alice", id: "id" }] };
+  api.auth = { getSession: async () => ({ data: { session: { user } } }) };
+  const last = Promise.withResolvers();
+  api.rpc = async (name, args) => {
+    if (name === "adventure_admitted") return { data: mine };
+    if (args.p_leave) return { data: -1 };
+    return ++attempts < 3 ? { data: -1 } : last.promise;
+  };
+  api.realtime = { setAuth: async () => {} };
+  api.channel = () => ({ on() {}, subscribe: fn => fn("SUBSCRIBED"), track: async () => "ok" });
+  api.removeChannel = async () => {};
+  connectPeople("alice", lifetime.signal, () => true);
+  openPeople();
+  await new Promise(setImmediate);
+  assert.match(message(), /autre onglet/);
+  assert.doesNotMatch(message(), /complet/);
+  mine = false;
+  click("Réessayer");
+  await new Promise(setImmediate);
+  assert.equal(attempts, 2);
+  assert.match(message(), /place disponible/);
+  now += 8000;
+  tick();
+  await new Promise(setImmediate);
+  tick();
+  assert.equal(attempts, 3);
+  last.resolve({ data: 0 });
+  await new Promise(setImmediate);
+  assert.equal(people().online, true);
+  assert.match(message(), /1 \/ 10/);
+  click("Rester invisible");
+  now += 8000;
+  tick();
+  await new Promise(setImmediate);
+  assert.equal(attempts, 3);
+  assert.match(message(), /invisible/);
+});

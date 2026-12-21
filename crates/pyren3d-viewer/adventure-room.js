@@ -21,7 +21,7 @@ export function refugeRoom(action, party) {
   room.setAttribute("aria-labelledby", "hut-name");
   room.innerHTML = `
     <header>
-      <div><small>Refuge gardé<time></time></small><h2 id="hut-name"></h2></div>
+      <div><small><span role="status">Refuge gardé</span><time></time></small><h2 id="hut-name"></h2></div>
       <strong>${drop}<span></span></strong>
       <button data-av="incident" hidden>Imprévu</button>
       <button data-av="resume" hidden>Reprendre</button>
@@ -78,7 +78,7 @@ export function refugeRoom(action, party) {
     }
   }
 
-  return s => {
+  return (s, starter = false) => {
     const j = s?.adventure && s.journal;
     if (!j?.room) {
       if (room.open) {
@@ -93,6 +93,8 @@ export function refugeRoom(action, party) {
     if (lastRoom !== j.room) {
       lastRoom = j.room;
       show(el("h2"), j.at);
+      room.toggleAttribute("data-starter", starter);
+      show(el("header small span"), starter ? "Kit de départ offert" : "Refuge gardé");
       room.append(party);
       if (!room.open) room.showModal();
       // Keep every service usable even if an offline device lacks the scenery.

@@ -128,7 +128,7 @@ fn simulate(w: &World, b: Batch) -> Result<Value, String> {
                 trip: b.trip.clone(),
                 at,
                 book: Book::default(),
-                journey: Journey::default(),
+                journey: Journey::new_adventure(),
                 pack: Pack::default(),
                 snapshot: aventure::save(&run, &Default::default()),
                 roster: b.roster.clone(),
@@ -325,7 +325,14 @@ impl State {
         }
         match op {
             "enter" | "exit" if !self.pack.camped() => {
-                self.book.cross_door(&w.atlas, self.at, op == "enter")?
+                self.book.cross_door(&w.atlas, self.at, op == "enter")?;
+                if self.book.indoors {
+                    let site = self
+                        .book
+                        .shelter_access(&w.atlas, self.at)
+                        .ok_or("Refuge introuvable.")?;
+                    self.journey.enter_hut(run, &mut self.pack, &site.id)?;
+                }
             }
             "pin" => {
                 let id = a["id"].as_str().ok_or("Objectif manquant.")?;
@@ -447,9 +454,15 @@ fn refuge_replay_requires_entry_preserves_position_and_locks_services_on_exit() 
     assert!(state.action(&world, &mut run, &charge).is_err());
     let nap = json!({"op":"nap"});
     assert!(state.action(&world, &mut run, &nap).is_err());
+    run.rt.fatigue.thermal = 0.6;
     state
         .action(&world, &mut run, &json!({"op":"enter"}))
         .unwrap();
+    assert_eq!(run.rt.fatigue.thermal, 0.);
+    assert_eq!(state.pack.count("chaussures-sentier"), 1);
+    assert_eq!(state.pack.count("sac-rando-20"), 1);
+    assert_eq!(state.pack.count("ceinture-trail-2"), 0);
+    assert_eq!(state.pack.busy_s(), 0);
     let mut state: State = serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
     state
         .walk(&world, &mut run, [at[0] + 5., at[1]], 65, false)

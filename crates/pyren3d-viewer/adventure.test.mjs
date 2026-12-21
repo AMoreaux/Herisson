@@ -27,6 +27,8 @@ test("le pseudo est le seul réglage du personnage, le départ reste propre aux 
   const start = avatarForm();
   const rename = avatarForm({ ...person, cap: true, beard: true });
   const fields = html => Array.from(html.matchAll(/name="([^"]+)"/g), m => m[1]);
+  assert.match(start, /300 gouttes/);
+  assert.doesNotMatch(rename, /300 gouttes/);
   assert.deepEqual(fields(start), ["nick", "approach"]);
   assert.deepEqual(fields(rename), ["nick"]);
   assert.match(start, /value="near".*dernier virage/);
@@ -44,7 +46,7 @@ test("a first approach yields to a running GPS, a decision, then a hut", () => {
   assert.match(nextStep({ ...trail, guarded: true }, 10), /Boutique/);
   assert.match(nextStep({ guarded: true, rest: { kind: "sleep", remaining: 120 } }, null), /02:00/);
   assert.match(nextStep({ incident: { title: "Froid" } }, 12), /Froid/);
-  assert.match(nextStep({ busy: 65 }, null), /00:20/);
+  assert.equal(nextStep({ busy: 30, busyLabel: "Enfiler la veste" }, null), "Enfiler la veste · 00:10");
 });
 
 test("la confirmation de secours indique le refuge prévu quel que soit le départ", () => {
@@ -431,6 +433,31 @@ test("gear slots open a specific department and never sell from the trail", () =
   assert.match(trail, /data-id="shop"[^>]+disabled/);
 });
 
+test("Isolation affiche la doudoune ou la polaire portée entre Haut et Veste", () => {
+  const top = { kind: "top", id: "base", name: "Maillot", qty: 1, slot: "worn" };
+  const jacket = { ...top, id: "shell", kind: "jacket", name: "Veste" };
+  const down = { ...top, id: "forclaz-mt100-synthetique-h", kind: "middle", name: "Doudoune MT100" };
+  const fleece = { ...down, id: "quechua-mh100-zip-h", name: "Polaire", slot: "bag" };
+  const items = [top, fleece, down, jacket];
+  const state = { here: refuge, pack: { items, shop: items, handsFree: 2 } };
+  const doll = () => renderBook("pack", state).split('class="av-doll"')[1];
+  assert.deepEqual([...doll().matchAll(/data-av="pick" data-id="([^"]+)"/g)].map(m => m[1]),
+    [top.id, down.id, jacket.id]);
+  assert.match(doll(), /data-product="forclaz-mt100-synthetique-h"[^>]*><\/canvas><span>Isolation<\/span>/);
+  down.slot = "bag";
+  assert.match(doll(), /data-av="browse" data-id="insulation"/);
+  assert.match(doll(), /race-pack.svg#insulation/);
+  const shop = storeRows(state, "insulation");
+  assert.match(shop, /value="insulation" selected>Isolation/);
+  assert.match(shop, /data-product="forclaz-mt100-synthetique-h"/);
+  assert.match(shop, /data-product="quechua-mh100-zip-h"/);
+  assert.doesNotMatch(shop, /data-product="(base|shell)"/);
+  state.here = null;
+  assert.match(doll(), /disabled title="Isolation · Non équipé"/);
+  fleece.slot = "worn";
+  assert.match(doll(), /data-av="pick" data-id="quechua-mh100-zip-h"/);
+});
+
 test("saved kits name each item and do not offer invalid configurations", () => {
   const plan = { name: "<Kit>", items: { [flask.id]: ["hand", 1] }, missing: [], error: "Incompatible" };
   const state = { here: refuge, pack: { items: [flask], handsFree: 1, plans: [plan] } };
@@ -747,4 +774,12 @@ test("la détresse prime sur les autres actions et annonce les pertes avant le d
   const kit = qty => renderBook("rescue", { status, journey, pack: { items: [{ id: "trousse", qty }] } });
   assert.doesNotMatch(kit(0), /data-first-aid/);
   assert.match(kit(1), /data-first-aid.*10 s/);
+});
+
+test("la boutique permet de filtrer les shorts sans les confondre avec les hauts", () => {
+  const shorts = { kind: "shorts", id: "short-trail", name: "Short de trail léger", massG: 90, price: 50, available: true };
+  const page = storeRows({ pack: { shop: [flask, shorts] } }, "shorts");
+  assert.match(page, /value="shorts" selected>Shorts/);
+  assert.match(page, /data-product="short-trail"/);
+  assert.doesNotMatch(page, /data-product="salomon-soft-flask/);
 });

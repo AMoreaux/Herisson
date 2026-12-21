@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adventureClock, adventureStep, fatigueLevel, paintAdventure, panoramaReady } from "./adventure-hud.js";
+import { adventureClock, adventureStep, fatigueLevel, paintAdventure, panoramaReady, slopePercent } from "./adventure-hud.js";
 import { gpsSummary, gaugeReadings, quickActions, riverAction, followAction, elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, resourceWarning, seatWarning, trailView } from "./hud.js";
 
 test("panorama only opens when a walker is still in an outdoor adventure view", () => {
@@ -361,6 +361,14 @@ test("Aventure fatigue levels follow the rest advice and fall back after recover
   ]) assert.equal(fatigueLevel(value).label, label);
 });
 
+test("walking grade uses the unrounded rise over run and disappears when swimming", () => {
+  assert.equal(slopePercent({ slope: Math.tan(Math.PI / 4) }), "+100 %");
+  assert.equal(slopePercent({ slope: -0.125 }), "-13 %");
+  assert.equal(slopePercent({ slope: -0.001 }), "0 %");
+  assert.equal(slopePercent({ slope: 0.1, swimming: true }), "");
+  assert.equal(slopePercent({}), "");
+});
+
 test("the Aventure strip shows distance, ascent, pulse and pause status", () => {
   const fields = { "rh-distance": "265 m", "rh-climb": "20 m", "rh-velocity": "4 km/h" };
   const hud = {
@@ -370,11 +378,11 @@ test("the Aventure strip shows distance, ascent, pulse and pause status", () => 
     read: key => fields[key],
     num: Math.round,
   };
-  paintAdventure({ ...runner, hr: 123.4 }, hud);
+  paintAdventure({ ...runner, hr: 123.4, slope: 0.084 }, hud);
   assert.equal(fields["rh-adv-distance"], "265 m");
   assert.equal(fields["rh-adv-ascent"], "20 m");
   assert.equal(fields["rh-adv-hr"], "123 bpm");
-  assert.equal(fields["rh-current-pace"], "4 km/h");
+  assert.equal(fields["rh-current-pace"], "4 km/h · +8 %");
   paintAdventure({ ...runner, hr: 131, fatigue: { ...runner.fatigue, legs: 0.8 }, paused: true }, hud);
   assert.equal(fields["rh-current-pace"], "En pause");
 });

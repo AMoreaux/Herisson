@@ -1,6 +1,6 @@
 import { esc } from "./course.js";
 import { product, productDetails, productName } from "./race-catalog.js";
-import { actions, button, clock, drop, drops, lanternTime, litres, main, metres, note, num, row } from "./adventure-ui.js";
+import { actions, button, gearTime, clock, drop, drops, lanternTime, litres, main, metres, note, num, row } from "./adventure-ui.js";
 
 export const slotNames = {
   worn: "Sur moi",
@@ -14,7 +14,9 @@ const departments = {
   water: ["bottle"],
   food: ["food", "meal"],
   bags: ["bag"],
-  layers: ["top", "middle"],
+  layers: ["top"],
+  insulation: ["middle"],
+  shorts: ["shorts"],
   jackets: ["jacket"],
   shoes: ["shoes"],
   gear: ["poles", "axe", "crampons", "harness", "rope"],
@@ -24,7 +26,8 @@ const departments = {
   camp: ["camp"],
 };
 const captions = {
-  water: "Hydratation", food: "Alimentation", bags: "Sacs", layers: "Hauts", jackets: "Vestes",
+  water: "Hydratation", food: "Alimentation", bags: "Sacs", layers: "Hauts", insulation: "Isolation",
+  jackets: "Vestes", shorts: "Shorts",
   shoes: "Chaussures", gear: "Technique", light: "Éclairage", tools: "Accessoires", navigation: "Orientation", camp: "Bivouac",
 };
 const strapLabels = { poles: "bâtons", axe: "piolet", crampons: "crampons" };
@@ -284,7 +287,7 @@ function bivouac(s) {
     actions(button("camp-refresh", "Actualiser les emplacements"));
 }
 
-const emptySlots = { bottle: "flask", jacket: "jacket", top: "base", bag: "sac", shoes: "chaussures", lamp: "lamp" };
+const emptySlots = { shorts: "shorts", bottle: "flask", jacket: "jacket", middle: "insulation", top: "base", bag: "sac", shoes: "chaussures", lamp: "lamp" };
 export function art(i) {
   if (!i.id) return `<svg class="av-art" viewBox="0 0 64 64" aria-hidden="true"><use href="assets/race-pack.svg#${emptySlots[i.kind]}"/></svg>`;
   return `<canvas class="av-art" width="160" height="160" data-product="${esc(i.id)}" aria-hidden="true"></canvas>`;
@@ -313,7 +316,7 @@ function groups(s, ui) {
   });
   if (!ui.sort && !ui.category && !query) {
     // Surface one entry per family before the rest of the price-sorted catalogue.
-    const kinds = ["bottle", "bag", "top", "lamp", "shoes", "poles", "food", "jacket", "camp", "binoculars"];
+    const kinds = ["bottle", "bag", "top", "shorts", "lamp", "shoes", "poles", "food", "jacket", "camp", "binoculars"];
     const first = kinds.map(kind => list.find(i => i.kind === kind && (kind !== "camp" || i.setupS))).filter(Boolean);
     return variants([...first, ...list.filter(i => !first.includes(i))]);
   }
@@ -513,8 +516,8 @@ function loadout(pack) {
 
 function character(s) {
   const anchors = [
-    ["lamp", "Lampe", "light"], ["top", "Haut", "layers"], ["jacket", "Veste", "jackets"],
-    ["bag", "Sac", "bags"], ["bottle", "Eau", "water"], ["shoes", "Pieds", "shoes"],
+    ["lamp", "Lampe", "light"], ["top", "Haut", "layers"], ["middle", "Isolation", "insulation"], ["jacket", "Veste", "jackets"],
+    ["bag", "Sac", "bags"], ["bottle", "Eau", "water"], ["shorts", "Short", "shorts"], ["shoes", "Pieds", "shoes"],
   ];
   const slots = anchors.map(([kind, label, category]) => {
     const item = s.pack.items?.find(i => i.kind === kind && i.qty && !["bag", "strap"].includes(i.slot));
@@ -524,7 +527,7 @@ function character(s) {
     return `<button ${action} title="${esc(hint)}" aria-label="${esc(hint)}" class="av-anchor">
       ${art(item || { kind })}<span>${label}</span></button>`;
   });
-  return `<div class="av-doll"><div>${slots.slice(0, 3).join("")}</div><canvas width="380" height="480" data-model aria-label="Mon équipement en 3D, glisser pour tourner"></canvas><div>${slots.slice(3).join("")}</div></div>`;
+  return `<div class="av-doll"><div>${slots.slice(0, 4).join("")}</div><canvas width="380" height="480" data-model aria-label="Mon équipement en 3D, glisser pour tourner"></canvas><div>${slots.slice(4).join("")}</div></div>`;
 }
 
 function empty(s, ui) {
@@ -548,7 +551,7 @@ export function inventory(s, view, ui = {}) {
     const hint = locked ? ' disabled title="Disponible en refuge gardé" aria-label="Boutique · Refuge gardé uniquement"' : "";
     return button("section", title, key, `aria-pressed="${key === section}"${hint}`);
   }).join("")}</nav>`;
-  const wait = s.pack.busyS && !s.status?.camp?.cooking ? `<span data-gear-time>En cours · ${clock(Math.ceil(s.pack.busyS / 3.25))}</span>` : "";
+  const wait = s.pack.busyS && !s.status?.camp?.cooking ? `<span data-gear-time>${esc(gearTime(s.pack.busyLabel, s.pack.busyS))}</span>` : "";
   const top = nav + wait + loadout(s.pack);
   const kitsOpen = section === "pack" && !!ui.kit && !!(s.here?.guarded || s.pack.plans?.length);
   const list = groups(s, { ...ui, section });

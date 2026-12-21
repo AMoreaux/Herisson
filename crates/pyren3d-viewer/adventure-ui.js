@@ -8,6 +8,7 @@ export const clock = (s) =>
     .slice(s >= 3600 ? 0 : 1)
     .map((n) => String(n).padStart(2, "0"))
     .join(":");
+export const gearTime = (label, seconds) => (label || "Équipement") + " · " + clock(Math.ceil(seconds / 3.25));
 export function lanternTime(seconds) {
   if (!seconds) return "Déchargée";
   if (seconds < 60) return seconds + " s de jeu";

@@ -20,6 +20,7 @@ export function portrait(canvas, look) {
     const slot = i >= 11 ? "strap" : i === 4 || i === 5 ? "pocket" : i === 6 || i === 7 ? "hand" : "worn";
     items.push({ id, kind, slot });
   });
+  if (look.shorts) items.push({ id: look.shorts, kind: "shorts", slot: "worn" });
   if (look.harness) items.push({ kind: "harness", slot: "worn" });
   renderMesh(canvas, previewMesh({ female, skin, hair, style, beard, shorts, cap }, items), -0.5, 0.06);
 }

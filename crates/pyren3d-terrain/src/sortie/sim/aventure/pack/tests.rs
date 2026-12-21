@@ -12,6 +12,8 @@ use crate::{
 };
 use serde_json::json;
 
+mod multi_day;
+
 const RENCLUSE: &str = "refuge:way/220270171";
 const FLASK: &str = "salomon-soft-flask-500-42";
 const BAR: &str = "clif-bar-chocolate-chip";
@@ -89,12 +91,9 @@ fn first_flask_empty_then_filled_and_drunk_without_a_pack() {
     assert!(p.at(None, json!({"op":"fill"})).is_err());
     p.ok(json!({"op":"fill"}));
     assert_eq!(p.pack.mass_g(), 533);
-    assert_eq!(p.pack.busy_s(), 20);
-    p.second();
+    assert_eq!(p.pack.busy_s(), 0);
+    assert!(!p.run.rt.refilling());
     p.resume();
-    assert_eq!(p.pack.busy_s(), 19);
-    assert!(p.at(None, json!({"op":"drink"})).is_err());
-    p.wait();
     p.ok(json!({"op":"drink","id":FLASK}));
     assert_eq!(p.pack.mass_g(), 383);
     assert_eq!(p.run.rt.hydration.as_ref().unwrap().gastric_l, 0.15);
@@ -216,8 +215,8 @@ fn exact_volume_sway_full_jacket_and_missing_configuration() {
     let mut p = Player::new();
     p.buy(BAG);
     p.buy(JACKET);
-    assert_eq!(p.pack.busy_s(), 30);
-    assert!(!p.pack.visible().iter().any(|(id, _)| *id == JACKET));
+    assert_eq!(p.pack.busy_s(), 0);
+    assert!(p.pack.visible().iter().any(|(id, _)| *id == JACKET));
     p.resume();
     p.wait();
     assert_eq!(p.run.rt.thermal.as_ref().unwrap().worn().len(), 1);
@@ -286,6 +285,7 @@ fn active_technique_requires_free_hands_and_the_actual_glacier_kit() {
     p.at(None, json!({"op":"move","id":POLES,"slot":"hand"}))
         .unwrap();
     assert_eq!(p.pack.busy_s(), 15);
+    assert_eq!(p.pack.busy_label(&p.run), Some("Sortir les bâtons"));
     assert!(!p.run.equip().batons);
     p.wait();
     assert!(p.run.equip().batons);
@@ -310,8 +310,7 @@ fn active_technique_requires_free_hands_and_the_actual_glacier_kit() {
         );
         step_allowed(&dry, &ice)
     };
-    assert!(!ice(&p));
-    assert_eq!(p.pack.busy_s(), 120);
+    assert_eq!(p.pack.busy_s(), 0);
     p.wait();
     assert!(ice(&p));
     p.resume();
@@ -319,6 +318,7 @@ fn active_technique_requires_free_hands_and_the_actual_glacier_kit() {
     p.at(None, json!({"op":"move","id":crampons,"slot":"bag"}))
         .unwrap();
     assert_eq!(p.pack.busy_s(), 60);
+    assert_eq!(p.pack.busy_label(&p.run), Some("Retirer les crampons"));
     p.wait();
     assert!(!ice(&p));
     assert!(p.pack.visible().iter().all(|(id, _)| *id != crampons));
@@ -332,7 +332,7 @@ fn selected_container_and_dissolved_calories_survive_pack_edits() {
     let other = "hydrapak-softflask-speed-500";
     p.buy(other);
     p.ok(json!({"op":"fill"}));
-    assert_eq!(p.pack.busy_s(), 40);
+    assert_eq!(p.pack.busy_s(), 0);
     p.wait();
     let powder = "maurten-drink-mix-160";
     p.buy(powder);
@@ -533,6 +533,7 @@ fn filter_must_be_carried_and_only_unmarked_springs_need_it() {
     assert!(p.pack.fill_at_source(&mut p.run, true).is_err());
     p.ok(json!({"op":"move","id":"katadyn-befree-0-6l","slot":"hand"}));
     p.pack.fill_at_source(&mut p.run, true).unwrap();
+    assert_eq!(p.pack.busy_label(&p.run), Some("Filtrage et remplissage"));
     assert!(p.pack.busy_s() > 0);
     assert_eq!(p.run.rt.hydration.as_ref().unwrap().filtered_refills, 1);
     assert_eq!(p.pack.mass_g(), 1192);
@@ -1848,4 +1849,90 @@ fn preview_reads_the_same_sites_without_packing_or_pitching() {
     assert!(row.get("qualityPct").is_none());
     assert_eq!(before, serde_json::to_value(&p.pack).unwrap());
     assert!(p.pack.camp_view().is_none());
+}
+
+#[test]
+fn shorts_are_a_single_wearable_layer_with_real_insulation_and_mass() {
+    let mut p = Player::new();
+    p.drops = 300;
+    let clo = |p: &Player| p.pack.comparison_stats(&p.run)["clo"].as_f64().unwrap();
+    let bare = clo(&p);
+    p.buy("short-trail");
+    assert_eq!(p.drops, 250);
+    assert_eq!(p.pack.busy_s(), 0);
+    p.wait();
+    let light = clo(&p);
+    assert!(light > bare);
+    p.ok(json!({"op":"buy","id":"short-double","replace":"short-trail"}));
+    p.wait();
+    let lined = clo(&p);
+    assert!(lined > light);
+    p.ok(json!({"op":"buy","id":"short-thermique","replace":"short-double"}));
+    p.wait();
+    assert_eq!(p.drops, 0);
+    assert!(clo(&p) > lined);
+    assert_eq!(p.pack.mass_g(), 210);
+    assert_eq!(p.run.rt.thermal.as_ref().unwrap().worn().len(), 1);
+    let saved = save(&p.run, &Default::default());
+    let mut restored = restore(saved, p.run.scene_unix_s(), SimWeather::None).unwrap();
+    p.pack.attach(&mut restored).unwrap();
+    assert_eq!(p.pack.comparison_stats(&restored)["clo"], clo(&p));
+}
+
+#[test]
+fn outdoor_actions_keep_their_timer_and_label_after_reload() {
+    let mut p = Player::new();
+    p.buy(BAG);
+    p.buy(JACKET);
+    p.buy(FLASK);
+    p.ok(json!({"op":"save","name":"Pluie"}));
+    p.at(None, json!({"op":"move","id":JACKET,"slot":"bag"}))
+        .unwrap();
+    assert_eq!(p.pack.busy_s(), 30);
+    p.second();
+    p.resume();
+    assert_eq!(p.pack.busy_label(&p.run), Some("Retirer la veste"));
+    assert_eq!(p.pack.busy_s(), 29);
+    p.wait();
+    p.ok(json!({"op":"load","name":"Pluie"}));
+    assert_eq!(p.pack.busy_label(&p.run), None);
+    assert!(p.pack.worn("jacket").is_some());
+    p.pack.fill_at_source(&mut p.run, false).unwrap();
+    assert_eq!(p.pack.busy_s(), 20);
+    assert_eq!(p.pack.busy_label(&p.run), Some("Remplissage d’eau"));
+    assert!(p.at(None, json!({"op":"drink","id":FLASK})).is_err());
+    p.second();
+    p.resume();
+    assert_eq!(p.pack.busy_s(), 19);
+    p.wait();
+    assert_eq!(p.pack.busy_label(&p.run), None);
+}
+
+#[test]
+fn first_hut_kit_is_free_ready_and_never_replenished_on_reentry() {
+    use crate::{aventure::Journey, aventure_atlas::FIRST_HUT};
+    let mut p = Player::new();
+    let mut j = Journey::new_adventure();
+    assert!(!j
+        .enter_hut(&mut p.run, &mut p.pack, "refuge:way/326817179")
+        .unwrap());
+    assert_eq!(p.pack.mass_g(), 0);
+    assert!(j.enter_hut(&mut p.run, &mut p.pack, FIRST_HUT).unwrap());
+    assert_eq!(j.drops, 300);
+    for kind in ["top", "shorts", "jacket", "lamp", "shoes", "bag"] {
+        assert!(p.pack.worn(kind).is_some(), "{kind}");
+    }
+    assert_eq!(p.pack.stock[FLASK].slot, Slot::Pocket);
+    assert_eq!(p.pack.stock[FLASK].water_ml, 500);
+    assert_eq!(p.pack.load().hands, 0);
+    assert_eq!(p.pack.busy_s(), 0);
+    p.mass();
+    p.ok(json!({"op":"drink","id":FLASK}));
+    p.ok(json!({"op":"eat","id":BAR}));
+    p.resume();
+    let mut j: Journey = serde_json::from_slice(&serde_json::to_vec(&j).unwrap()).unwrap();
+    assert!(!j.enter_hut(&mut p.run, &mut p.pack, FIRST_HUT).unwrap());
+    assert_eq!(p.pack.count(BAR), 0);
+    assert_eq!(p.pack.stock[FLASK].water_ml, 350);
+    assert_eq!(j.drops, 300);
 }

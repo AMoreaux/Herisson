@@ -1,5 +1,5 @@
 import { esc } from "./course.js";
-import { actions, button, clock, drop, drops, main, metres, note, num } from "./adventure-ui.js";
+import { actions, button, gearTime, clock, drop, drops, main, metres, note, num } from "./adventure-ui.js";
 import { art } from "./adventure-inventory.js";
 import { formReading } from "./race-vitals.js";
 
@@ -14,7 +14,7 @@ function blocked(s) {
   if (s.status?.incident) return note("Règle l’imprévu pour continuer.");
   if (s.status?.rest) return `<p>Repos en cours · <b class="av-remain">${clock(Math.ceil(s.status.rest.remaining))}</b></p>`;
   const busy = s.pack.busyS || s.status?.busy;
-  return busy ? `<p data-gear-time>En cours · ${clock(Math.ceil(busy / 3.25))}</p>` : "";
+  return busy ? `<p data-gear-time>${esc(gearTime(s.pack.busyLabel, busy))}</p>` : "";
 }
 
 // Use the HUD's readings so absorption never interrupts keyboard focus or a meal selection.

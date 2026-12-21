@@ -63,6 +63,8 @@ struct Outing {
 pub struct Journey {
     /// Spendable balance. Shop transactions affect only this field.
     pub drops: u64,
+    #[serde(default)]
+    starter_received: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     distress_s: Option<f64>,
     #[serde(default)]
@@ -102,6 +104,40 @@ pub struct Journey {
 }
 
 impl Journey {
+    /// The starting allowance is neither an outing reward nor a refill.
+    pub fn new_adventure() -> Self {
+        Self {
+            drops: 300,
+            ..Self::default()
+        }
+    }
+
+    /// Called only after crossing the door. The stamp is earned earlier, outside.
+    pub fn enter_hut(
+        &mut self,
+        run: &mut Sortie,
+        pack: &mut super::pack::Pack,
+        hut: &str,
+    ) -> Result<bool, &'static str> {
+        let mut granted = false;
+        if hut == crate::aventure_atlas::FIRST_HUT && !self.starter_received {
+            granted = pack.starter_kit(run)?;
+            self.starter_received = true;
+        }
+        Self::balance_in_hut(run);
+        Ok(granted)
+    }
+
+    /// The guarded room neutralises exposure, not exertion or wet clothing.
+    pub fn balance_in_hut(run: &mut Sortie) {
+        let rt = &mut run.rt;
+        rt.thermal_loads = Default::default();
+        rt.fatigue.thermal = 0.;
+        if let Some(t) = &mut rt.thermal {
+            t.balance_in_hut();
+        }
+    }
+
     /// Import only measured totals from a walking prototype. Do not replay
     /// any of its movements, discoveries or aptitude gains.
     pub fn from_run(run: &Sortie) -> Self {
@@ -165,7 +201,9 @@ impl Journey {
     ) -> StepOut {
         run.rt.thermal_loads.shelter_weather = shelter.filter(|s| s.guarded()).map(|_| HUT_AIR);
         let result = self.step_with_tracking(run, input, following, shelter.is_some());
-        run.rt.thermal_loads.shelter_weather = None;
+        if run.rt.thermal_loads.shelter_weather.is_some() {
+            Self::balance_in_hut(run);
+        }
         result
     }
 

@@ -285,6 +285,7 @@ impl Journey {
             if rest.camp.is_some() {
                 Self::check_cold(run);
             } else {
+                Self::balance_in_hut(run);
                 // Compress two hours of digestion into the existing sleep timer.
                 // Replaying individual ticks keeps mid-night saves deterministic.
                 if rest.kind == Kind::Sleep {
