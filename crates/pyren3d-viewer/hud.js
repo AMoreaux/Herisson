@@ -172,8 +172,13 @@ export function riverAction(s, buttons) {
   return action + " · arrêt " + num(refill.river.seconds) + " s";
 }
 
+function foldButton(label) {
+  return `<button type="button" class="rh-fold" aria-expanded="true" aria-label="Réduire · ${label}" title="Réduire · ${label}"><span>${label}</span>${icon("arrow")}</button>`;
+}
+
 function quickBar() {
   return `<div id="rh-quick" role="group" aria-label="Actions rapides" hidden>
+    ${foldButton("Actions")}
     ${press("follow", '<span></span>Auto', 'id="rh-follow" hidden')}
     <div id="rh-slots"></div>
     ${press("portions", "▾", 'id="rh-portions" aria-label="Choisir la portion" aria-haspopup="dialog" hidden')}
@@ -405,8 +410,9 @@ const markup = () => `
   </div>
   </section></div>
   <div class="rh-controls rh-course">
-  <div id="rh-field" hidden></div>
+  <div id="rh-field" hidden><div id="rh-destination">${foldButton("Destination")}</div></div>
   <section class="rh-effort rh-glass">
+  ${foldButton("Effort")}
   ${adventureVitals}
   <div class="rh-between"><label for="rh-power" title="J et K pour ajuster par pas de 1 %">Intensité</label><small id="rh-current-pace" title="Allure ou vitesse et pente"></small><strong id="rh-target"></strong></div>
   ${slider("rh-power", "Intensité")}
@@ -821,6 +827,14 @@ function init() {
     drag = null;
   };
   seat.onpointercancel = () => { drag = null; };
+  for (const button of root.querySelectorAll(".rh-fold")) {
+    button.onclick = () => {
+      const open = button.getAttribute("aria-expanded") !== "true";
+      button.setAttribute("aria-expanded", String(open));
+      button.title = (open ? "Réduire" : "Afficher") + " · " + button.querySelector("span").textContent;
+      button.setAttribute("aria-label", button.title);
+    };
+  }
   const scenery = root.querySelector("#rh-scenery");
   function expandControls(open) {
     if (menu) panel();
@@ -1804,7 +1818,8 @@ function init() {
       if (next?.adventure) {
         by("rh-field").hidden = false;
         const field = by("rh-field");
-        field.append(by("av-goal"), by("rh-stop-walk"));
+        by("rh-destination").prepend(by("av-goal"));
+        field.append(by("rh-stop-walk"));
         if (mobileSheet) {
           by("rh-grip").before(field);
           root.querySelector(".rh-controls").prepend(by("rh-quick"));

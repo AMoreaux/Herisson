@@ -2211,11 +2211,36 @@ body[data-mobile][data-adventure] #rh-form-button::after { inset: -6px -4px; }
 
 #rh-field:not([hidden]) { display: contents; }
 @media (min-width: 1050px) {
+  body:not([data-mobile]) #race-hud[data-view="adventure"] {
+    --hud-column: min(412px, (100vw - 2 * var(--edge) - 32px) / 3);
+    --hud-inset: calc(50vw - 1.5 * var(--hud-column) - 16px);
+    & .rh-stats {
+      left: var(--hud-inset);
+      width: var(--hud-column);
+      justify-content: space-evenly;
+    }
+    & :is(#rh-readings, #rh-stats-info) { width: 100%; }
+    & .rh-controls {
+      bottom: var(--bottom);
+      width: var(--hud-column);
+    }
+    & .rh-effort { width: 100%; }
+    & :is(.rh-tools, #rh-options) { right: var(--hud-inset); }
+    & #rh-options { bottom: calc(var(--bottom) + 76px); }
+    & #rh-more { width: 48px; height: 68px; }
+    /* Keep the destination clear of Options when the shortcuts disappear. */
+    &:has(:is(#rh-options, #rh-pack, #rh-runner, #rh-explain):not([hidden])) #rh-field,
+    & #rh-field:has(#rh-quick[hidden]) { width: calc(100% - 56px); }
+    & #rh-quick { width: calc(100% - 56px); }
+    @media (max-width: 1200px), (max-height: 740px) {
+      & #rh-more { height: 58px; }
+    }
+  }
   body:not([data-mobile]) #race-hud[data-view="adventure"] #rh-field {
     position: absolute;
-    left: calc(100% + 24px);
-    bottom: 52px;
-    width: clamp(272px, 29vw, 412px);
+    left: calc(100% + 16px);
+    bottom: 0;
+    width: 100%;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -2265,7 +2290,7 @@ body[data-mobile][data-adventure] #race-hud #rh-mobile {
     flex: none;
     gap: 4px;
   }
-  & #rh-field > :is(#av-goal, #rh-stop-walk) {
+  & #rh-field > :is(#rh-destination, #rh-stop-walk) {
     grid-column: 1;
     margin-top: 6px;
   }
@@ -2301,7 +2326,7 @@ body[data-mobile] #race-hud[data-view="adventure"][data-map] #rh-mobile {
     max-height: min(58dvh, 100dvh - var(--bottom) - var(--top) - 126px);
     & #rh-field { grid-column: 1; }
     & #rh-grip { grid-area: 1 / 2; align-self: center; }
-    &:not(:has(#rh-field > :not([hidden]))) #rh-grip { grid-column: 1 / 3; }
+    &:not(:has(#rh-field :is(#av-goal,#rh-stop-walk):not([hidden]))) #rh-grip { grid-column: 1 / 3; }
     & #rh-sheet-body { grid-column: 1 / 3; }
     &:has(.rh-stats [aria-expanded=true]) #rh-readings { max-height: none; }
     &:has(#rh-state[aria-expanded=true]) #rh-sheet-body {
@@ -2317,5 +2342,63 @@ body[data-mobile] #race-hud[data-view="adventure"][data-map] #rh-mobile {
   }
   body[data-mobile] #race-hud[data-view="adventure"][data-map] #rh-views {
     right: 12px;
+  }
+}
+
+/* Each Adventure group keeps its own disclosure button across camera changes. */
+#race-hud:not([data-view="adventure"]) .rh-fold,
+#rh-destination:not(:has(#av-goal:not([hidden]))) { display: none; }
+#race-hud[data-view="adventure"] {
+  & #rh-destination { width: 100%; gap: 6px; }
+  & #rh-destination:has(#av-goal:not([hidden])) { display: flex; }
+  & #av-goal { min-width: 0; flex: 1; }
+  & .rh-fold, & #rh-quick button.rh-fold {
+    order: 10;
+    flex: none;
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border-radius: 10px;
+    background: #192f42;
+    color: #e6f4ff;
+    font-size: 13px;
+    flex-direction: row;
+    gap: 6px;
+    box-shadow: none;
+  }
+  & .rh-fold svg, & #rh-quick .rh-fold svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+  }
+  & .rh-fold[aria-expanded=true] span { display: none; }
+  & .rh-fold[aria-expanded=false] svg { transform: rotate(180deg); }
+  & #rh-adventure { padding-right: 50px; }
+  & .rh-effort { position: relative; }
+  & .rh-effort > .rh-fold[aria-expanded=true] { position: absolute; top: 5px; right: 6px; }
+  & :is(.rh-effort, #rh-quick, #rh-destination):has(> .rh-fold[aria-expanded=false]) {
+    & > :not(.rh-fold) { display: none; }
+    & > button.rh-fold { width: 100%; height: 44px; }
+  }
+  & .rh-effort:has(.rh-fold[aria-expanded=false]) { padding: 0; }
+}
+body[data-mobile][data-adventure] #race-hud #rh-mobile .rh-effort {
+  position: relative;
+  &:has(.rh-fold[aria-expanded=false]) { padding: 0; }
+}
+#race-hud[data-view="adventure"] #rh-destination button.rh-fold:hover {
+  background: #29455e;
+}
+body[data-mobile][data-adventure] #race-hud #rh-mobile #rh-quick button.rh-fold {
+  flex: none;
+  min-width: 44px;
+}
+@media (orientation: portrait) {
+  body[data-mobile][data-adventure] #race-hud #rh-mobile .rh-controls:has(#rh-quick .rh-fold[aria-expanded=false]):has(.rh-effort .rh-fold[aria-expanded=false]) {
+    flex-direction: row;
+    & #rh-quick, & .rh-effort { flex: 1; width: auto; }
   }
 }
