@@ -202,6 +202,12 @@ Porter une veste par vent soutenu (au moins 5,5 m/s ou rafales à 9,5 m/s). Vér
 
 Remonter une pente de plus de 6° pendant plusieurs secondes. Vérifier deux inspirations brèves suivies chacune d’une expiration plus longue, y compris avec les bâtons. Tester la pause, la reprise et **Ambiance de la vallée** à zéro. Vérifier que les gestes ne se superposent ni à la nage, ni aux haltes assises, ni aux scènes de bivouac.
 
+### Vérifier les empreintes dans la neige
+
+Sur ordinateur et téléphone, marcher quelques secondes sur une pente enneigée en Poursuite. Replier les jauges, s’arrêter et regarder derrière soi. Vérifier l’alternance des deux semelles, le sens des pointes, l’absence de nouveaux pas à l’arrêt et la stabilité des traces quand la caméra tourne ou change de distance. Refaire le trajet sur herbe nue puis au bord de l’eau. Les traces doivent rester sur la neige.
+
+Comparer le même passage par temps calme, par vent fort, puis sous des chutes de neige. Les crampons et les bords doivent s’estomper avant que l’empreinte disparaisse. Ouvrir puis refermer la carte, quitter Aventure et revenir. La carte ne doit pas montrer les semelles et une nouvelle session doit repartir sans traces. Les tests de [footprints.rs](../crates/pyren3d-viewer/src/footprints.rs) couvrent aussi le dégel, les limites de la grille et l’effacement quand la couverture est déjà complète.
+
 ### Vérifier le regard en marche
 
 De jour, en Poursuite, approcher un groupe d’isards de biais, marcher sous le vol de vautours fauves, puis longer un lac dégagé. Sur téléphone, replier le panneau des jauges pour voir le marcheur. Sur ordinateur, faire tourner la caméra autour de lui. Vérifier que la tête suit le même animal pendant quelques secondes ou garde un point sur l’eau tandis que la marche continue. Le cadrage, le cap et la vitesse restent libres. Le squelette ne comporte pas d’articulation indépendante des yeux.

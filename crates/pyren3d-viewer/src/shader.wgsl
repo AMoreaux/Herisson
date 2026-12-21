@@ -67,6 +67,7 @@ struct Frame {
     depth_delta: vec4<f32>, // clip.z - clip.w, before world-space rounding
     passage: vec4<f32>, // runner feet, shelter inside a crossing
     film: vec4<f32>, // motion clock, occultation, patina, scene (1 eclipse, 2 race)
+    print_region: vec4<f32>, // southwest origin, reciprocal cell size, number of prints
 }
 
 // US-35 wet ground at H = 1 (meteo.v1.json `evolution.scene`): darkening
@@ -265,6 +266,68 @@ fn settling_snow(height: f32, north: f32, fleck: f32) -> f32 {
     let cover = snow_cover(height);
     let pocket = clamp(0.25*fleck+0.12*north,-0.26,0.26);
     return smoothstep(0.26,0.74,cover+pocket);
+}
+
+// The same world-space grid as footprints.rs. No geometry to float above
+// a slope or fight the depth buffer when a more detailed tile arrives.
+struct BootPrint {
+    position_axis: vec4<f32>,
+    // left/right, least snow cover since contact, remaining depth, reserved
+    imprint: vec4<f32>,
+}
+struct SnowTracks {
+    cells: array<vec4<u32>,576>,
+    marks: array<BootPrint,192>,
+}
+@group(0) @binding(9) var<uniform> tracks: SnowTracks;
+
+fn boot_relief(world: vec3<f32>, n: vec3<f32>, pixel: f32, snow: f32,
+               permanent: f32, pocket: f32, path: f32) -> vec3<f32> {
+    let area = frame.print_region;
+    let cell = (world.xz-area.xy)*area.z;
+    if pixel > 0.32 || (snow < 0.15 && path == 0.) || any(cell < vec2<f32>(0.)) || any(cell >= vec2<f32>(48.)) {
+        return vec3<f32>(1.);
+    }
+    let i = u32(cell.y)*48u + u32(cell.x);
+    var ids = tracks.cells[i/4u][i%4u];
+    var shade = 0.;
+    var rim = 0.;
+    for (var k = 0; k < 4 && ids != 0u; k++) {
+        let id = ids & 255u;
+        ids = ids >> 8u;
+        let boot = tracks.marks[id-1u];
+        let offset = world.xz-boot.position_axis.xy;
+        if dot(offset,offset) > 0.0484 { continue; }
+        let m = boot.imprint;
+        let initial = max(permanent,smoothstep(0.26,0.74,m.y+pocket));
+        let cover = mix(min(snow,initial),min(snow_cover(world.y),m.y),path);
+        if cover < 0.15 { continue; }
+        // Measure the sole along the slope. Mirror its arch and outer
+        // edge between feet, retaining a narrower heel and a broad toe.
+        let axis = boot.position_axis.zw;
+        let up = max(n.y,0.25);
+        let forward = normalize(vec3<f32>(axis.x,-dot(n.xz,axis)/up,axis.y));
+        let delta = vec3<f32>(offset.x,-dot(n.xz,offset)/up,offset.y);
+        let x = m.x*dot(delta,cross(n,forward));
+        let y = dot(delta,forward);
+        let toe = length(vec2<f32>(x+0.004,y-0.055)/vec2<f32>(0.062,0.099));
+        let heel = length(vec2<f32>(x-0.004,y+0.092)/vec2<f32>(0.048,0.062));
+        let arch = length(vec2<f32>(x-0.016,y+0.032)/vec2<f32>(0.032,0.079));
+        // Powder settles in the shallow arch and tread first. The
+        // downwind edge rounds off as the depression fills.
+        let drift = dot(delta.xz,frame.wind.xy)*0.075;
+        let edge = min(min(toe,heel),arch+0.45*(1.-m.z)) + (1.-m.z)*(0.18+drift);
+        let aa = clamp(8.*pixel+0.18*(1.-m.z),0.07,0.92);
+        let depth = smoothstep(0.,1.,m.z)*smoothstep(0.15,0.68,cover);
+        let tread = smoothstep(-0.55,0.45,cos(205.*(y-0.47*abs(x)))) *
+            (1.-smoothstep(0.008,0.03,pixel))*m.z;
+        let hollow = (1.-smoothstep(1.-aa,1.+aa,edge))*(0.78+0.22*tread);
+        shade = max(shade,depth*hollow);
+        let sun = clamp(0.63+5.*dot(delta,frame.sun_dir.xyz),0.15,1.);
+        rim = max(rim,sun*depth*(1.-smoothstep(0.,0.23+aa,abs(edge-1.08))));
+    }
+    let fade = 1.-smoothstep(0.065,0.32,pixel);
+    return vec3<f32>(1.+0.19*rim*fade)-vec3<f32>(0.59,0.49,0.36)*shade*fade;
 }
 
 // Shared by the nearby drape and distant ribbon, including packed snow.
@@ -887,7 +950,9 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     let fresh = select(smoothstep(-55.,65.,world.y-frame.atmosphere.z+40.*n.z+22.*fleck),
         settling_snow(world.y,n.z,fleck),frame.cloud_sheet.w>0.5);
     let snowline = world.y+215.0*n.z+115.0*fleck;
-    let snow = max(mapped.a,max(fresh,smoothstep(2780.0,2890.0,snowline))*smoothstep(0.57,0.79,n.y));
+    let retention = smoothstep(0.57,0.79,n.y);
+    let permanent = max(mapped.a,smoothstep(2780.0,2890.0,snowline)*retention);
+    let snow = max(permanent,fresh*retention);
 
     let grass = mix(vec3<f32>(0.026,0.039,0.068),vec3<f32>(0.041,0.126,0.095),day);
     let stone = mix(vec3<f32>(0.053,0.045,0.088),vec3<f32>(0.074,0.098,0.155),day);
@@ -956,6 +1021,7 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     ground = mix(ground, print*(1.0-0.38*contour), atlas);
 
     let r = distance(world.xz,frame.swimmer.xy);
+    var path_cover = 0.;
     var local_lake = 0.;
     if frame.lake.w > 0.0 && r < 93.0 {
         let uv = (world.xz-frame.lake.xy)*frame.lake.z;
@@ -963,7 +1029,8 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
         let wear = mask.g + 0.12*grain + 0.08*mottle;
         let edge = smoothstep(0.26,0.65,wear);
         let path = ridge_path(world.y,light)*(0.72+0.25*edge+0.11*grain);
-        ground = mix(ground,path,smoothstep(0.35,0.43,wear)*(1.0-smoothstep(58.0,90.0,r)));
+        path_cover = smoothstep(0.35,0.43,wear)*(1.0-smoothstep(58.0,90.0,r));
+        ground = mix(ground,path,path_cover);
         if frame.lake.w > 1.5 && r < 24.0 {
             // Small, fixed flecks along the path provide a speed cue, without
             // additional geometry or photo textures. Fade before subpixel size.
@@ -977,6 +1044,9 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
             ground *= 1.0-(0.18+0.30*direct)*(1.0-smoothstep(0.05,0.40,dot(shadow,shadow)));
         }
         local_lake = mask.r;
+    }
+    if frame.print_region.w > 0. && atlas < 0.5 {
+        ground *= boot_relief(world,n,pixel,snow,permanent,clamp(0.25*fleck+0.12*n.z,-0.26,0.26),path_cover);
     }
     let coverage = lake_coverage(world,r,local_lake);
     if coverage > 0. {
@@ -1130,10 +1200,13 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     let snow_line = mix(2750.0, 2500.0, north);
     let retention = 1.0 - smoothstep(35.0, 55.0, slope);
     var fresh = 0.;
+    var fleck = 0.;
     if frame.cloud_sheet.w > 0.5 {
-        fresh = retention * settling_snow(height,n.z,ridge_noise(in.world.xz*0.055));
+        fleck = ridge_noise(in.world.xz*0.055);
+        fresh = retention * settling_snow(height,n.z,fleck);
     }
-    let snow = max(fresh,retention*smoothstep(snow_line - 150.0, snow_line + 150.0, height));
+    let permanent = retention*smoothstep(snow_line - 150.0, snow_line + 150.0, height);
+    let snow = max(fresh,permanent);
     color = mix(color, snow_lit, clamp(snow, 0.0, 1.0));
 
     let sun = normalize(frame.sun_dir.xyz);
@@ -1211,6 +1284,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     // character can pass through the waterline even at a tile boundary.
     let delta = in.world.xz - frame.swimmer.xy;
     let radius = length(delta);
+    var path_cover = 0.;
     var local_lake = 0.;
     if (frame.lake.w > 0.0 && radius < 93.0) {
         let uv = (in.world.xz - frame.lake.xy) * frame.lake.z;
@@ -1219,9 +1293,14 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
             // Keep the orthophoto texture and cast shadows in the tread.
             let wear = mask.g + 0.12*ridge_noise(in.world.xz*0.79 + in.world.y*0.35);
             let path = ridge_path(in.world.y, direct_lit) * cast_ratio;
-            lit = mix(lit, path, 0.62*smoothstep(0.26,0.58,wear)*(1.0-smoothstep(58.0,90.0,radius)));
+            path_cover = 0.62*smoothstep(0.26,0.58,wear)*(1.0-smoothstep(58.0,90.0,radius));
+            lit = mix(lit, path, path_cover);
         }
         local_lake = mask.r;
+    }
+    if frame.print_region.w > 0. {
+        lit *= boot_relief(in.world,geo_n,footprint,mix(snow,fresh,k),permanent,
+            clamp(0.25*fleck+0.12*geo_n.z,-0.26,0.26),path_cover);
     }
     let coverage = lake_coverage(in.world,radius,local_lake);
     if coverage > 0. {

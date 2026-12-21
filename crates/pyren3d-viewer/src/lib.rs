@@ -28,6 +28,8 @@ mod exploration_bench;
 #[cfg(any(target_arch = "wasm32", test))]
 mod exploration_perf;
 #[cfg(any(target_arch = "wasm32", test))]
+mod footprints;
+#[cfg(any(target_arch = "wasm32", test))]
 mod gps_ribbon;
 #[cfg(any(target_arch = "wasm32", test))]
 mod graphics;

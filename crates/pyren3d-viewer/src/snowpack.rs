@@ -5,11 +5,28 @@ use pyren3d_terrain::{vegetation::smoothstep, weather::Conditions};
 #[derive(Default)]
 pub struct Snowpack {
     pub bands: [[f32; 4]; 4],
+    erosion: [[f32; 4]; 4],
+}
+
+fn sample(bands: &[[f32; 4]; 4], altitude: f32) -> f32 {
+    let level = ((altitude - 600.) / 200.).clamp(0., 15.);
+    let i = (level as usize).min(14);
+    let at = |j: usize| bands[j / 4][j % 4];
+    at(i) + (at(i + 1) - at(i)) * (level - i as f32)
 }
 
 impl Snowpack {
+    pub fn cover(&self, altitude: f32) -> f32 {
+        sample(&self.bands, altitude)
+    }
+
+    pub fn erosion(&self, altitude: f32) -> f32 {
+        sample(&self.erosion, altitude)
+    }
+
     pub fn advance(&mut self, seconds: f32, weather: impl Fn(f64) -> Option<Conditions>) {
         for (i, cover) in self.bands.iter_mut().flatten().enumerate() {
+            self.erosion[i / 4][i % 4] = seconds / 1200.;
             let Some(c) = weather(600. + 200. * i as f64) else {
                 continue;
             };
@@ -23,6 +40,10 @@ impl Snowpack {
             } else {
                 -(temp.clamp(0., 15.) * 0.0012 + rain.min(10.) * 0.002)
             };
+            // The same snow that builds the mantle fills tracks even
+            // after the cover reaches saturation. Wind scours the edges.
+            let wind = (c.wind_mps as f32).clamp(0., 24.);
+            self.erosion[i / 4][i % 4] += seconds * (wind * wind / 35000. + change.max(0.));
             *cover = (*cover + change * seconds).clamp(0., 1.);
         }
     }

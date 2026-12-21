@@ -114,7 +114,7 @@ pub(super) struct WeatherState {
     /// last frame's real time.
     shown_density: f32,
     shown_mix: f32,
-    snowpack: crate::snowpack::Snowpack,
+    pub(super) snowpack: crate::snowpack::Snowpack,
     spray: f32,
     last_frame_ms: f64,
     /// Largest density change over one real second seen (the hook).
@@ -183,7 +183,8 @@ impl WeatherState {
 impl App {
     /// Once per frame, after `lighting_frame` (which keeps the base light).
     pub(super) fn weather_frame(&mut self) {
-        // Clear the previous local light even for cameras that skip the fauna pass.
+        // Clear local effects even on frames without a weather cell or fauna pass.
+        self.gpu.print_region = [0.; 4];
         self.gpu.camp = [0.; 4];
         self.gpu.lantern = [0.; 4];
         self.gpu.strike = [0.; 4];
@@ -467,6 +468,16 @@ impl App {
             w.snowpack = Default::default();
         }
         self.gpu.snowpack = w.snowpack.bands;
+        if let Some(a) = &mut self.trail.adventure {
+            let [x, _, z] = self.trail.feet;
+            let here = glam::Vec2::new(x as f32, z as f32);
+            if a.footprints.update(dt, here, &w.snowpack) {
+                self.gpu.write_footprints(&a.footprints.grid);
+            }
+            if walking_3d && self.dawn.is_none() {
+                self.gpu.print_region = a.footprints.grid.region();
+            }
+        }
         if let Some(d) = self
             .dawn
             .as_ref()

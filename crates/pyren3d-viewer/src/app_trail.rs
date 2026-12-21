@@ -2740,6 +2740,7 @@ impl App {
                 &a.pack,
             )
         });
+        let mut walking = None;
         if let (Some(a), Some(look)) = (&mut st.adventure, adventure_look) {
             if self.dawn.is_some()
                 || a.book.indoors
@@ -2755,7 +2756,9 @@ impl App {
                 || a.ridge.is_some()
             {
                 a.gestures = Default::default();
+                walking = Some(false);
             } else if !a.playback.paused() && !a.party.paused() {
+                walking = Some(v >= IDLE_BELOW_MPS);
                 let weather = self.weather.scene_conditions.as_ref();
                 let run = &a.physio.run;
                 a.gestures.advance(
@@ -2892,6 +2895,29 @@ impl App {
             rig.foot_ik(&mut pose, &ground, &normal, ik);
         }
         let n = normal_at(feet.x, feet.z);
+        if let (Some(a), Some(moving)) = (&mut st.adventure, walking) {
+            if let Some(foot) = a.footprints.contact(st.phases[1], moving) {
+                // In the runner mesh the middle of the sole is just
+                // ahead of the ankle. Use the actual post-IK placement.
+                let mut sole = model.transform_point3(rig.ankles(&pose)[foot] + Vec3::Z * 0.075);
+                sole.y = height(sole.x, sole.z);
+                let surface = self
+                    .trail_state
+                    .areas
+                    .as_ref()
+                    .map(|areas| areas.flags_at(sole.x.into(), sole.z.into()))
+                    .unwrap_or_default();
+                if !surface.water {
+                    a.footprints.stamp(
+                        sole,
+                        heading,
+                        foot,
+                        &self.weather.snowpack,
+                        surface.glacier,
+                    );
+                }
+            }
+        }
         rig.swim_pose(&mut pose, st.swim);
         let mut joints = [[0.0f32; 16]; MAX_JOINTS];
         for (slot, m) in joints.iter_mut().zip(rig.skin_matrices(&pose)) {
