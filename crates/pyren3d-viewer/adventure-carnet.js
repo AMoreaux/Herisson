@@ -671,49 +671,38 @@ export function renderBook(view, s, gear = {}, command) {
         )
       );
     }
-    default:
-      return (
-        '<div class="av-hero"><canvas width="276" height="350" data-model aria-label="Mon personnage"></canvas><div><small>MON AVENTURE</small><h3>' +
-        esc(s.avatar.name) +
-        "</h3><span>" +
-        metres(j.distanceM) +
-        " · D+ " +
-        num(j.ascentM) +
-        " m</span><p>" +
-        esc(s.weather || "Conditions indisponibles") +
-        "</p></div></div>" +
-        (j.rest ? '<h3>Repos · <span class="av-remain">' + clock(j.rest.remaining) + "</span></h3>" : "") +
-        metric(
-          head("Cette sortie", drops(j.earned)),
-          head("Eau", num(s.pack.waterMl) + " ml"),
-          head("Charge", num(s.pack.massG) + " g"),
-        ) +
-        (s.status.incident ? main("incident", "Décision en attente") : "") +
-        (s.here?.guarded
-          ? actions(main("refuge", s.here.name), button("shop", "Boutique"))
-          : s.status.goal
-            ? actions(main("start", "Rejoindre le premier refuge"))
-            : "") +
-        (j.pin
-          ? actions(
-              button("pin", "Retirer l’objectif"),
-              s.status.gps !== false && j.pin.includes(":") ? button("route", "Trajet vers l’objectif", j.pin) : "",
-            )
-          : "") +
-        (s.pack.zoom ? actions(button("sight", "Jumelles ×" + s.pack.zoom)) : "") +
-        menu([
-          "pack",
-          "athlete",
-          "passport",
-          "feats",
-          "animals",
-          ...(s.status.mapped === false && !s.dailyRoute ? [] : ["map"]),
-          "passages",
-          "people",
-          "report",
-          "records",
-          "rescue",
-        ])
-      );
+    default: {
+      const group = (title, items) => '<section><h3>' + title + '</h3>' + menu(items) + '</section>';
+      return `<div class="av-journal">
+        <div class="av-hero"><canvas width="276" height="350" data-model aria-label="Mon personnage"></canvas>
+          <div><small>MON AVENTURE</small><h3>${esc(s.avatar.name)}</h3>
+          <span data-trip>${metres(s.distance ?? j.distanceM)} · D+ ${num(s.ascent ?? j.ascentM)} m</span></div>
+          ${button("rescue", "Secours")}
+        </div>
+        ${metric(head("Gains", drops(j.earned)), head("Eau", num(s.pack.waterMl) + " ml"), head("Charge", num(s.pack.massG) + " g"))}
+        <div class="av-mission">${journalMission(s.status)}</div>
+        <div class="av-chapters">
+          ${group("Personnage", ["pack", "athlete"])}
+          ${group("Aventure", [...(s.status.mapped === false && !s.dailyRoute ? [] : ["map"]), "report", ...(s.status.room ? ["board"] : [])])}
+          ${group("Collection", ["passport", "feats", "animals", "records"])}
+          ${group("Monde", ["passages", "people"])}
+        </div>
+        ${j.pin ? actions(button("pin", "Retirer l’objectif"), s.status.gps !== false && j.pin.includes(":") ? button("route", "Trajet vers l’objectif", j.pin) : "") : ""}
+        ${s.pack.zoom ? actions(button("sight", "Jumelles ×" + s.pack.zoom)) : ""}
+      </div>`;
+    }
   }
+}
+
+export function journalMission(status, live = {}) {
+  if (status.incident) return main("incident", "Décision en attente");
+  if (status.rest) return note("Repos · " + clock(Math.ceil(status.rest.remaining)));
+  if (status.room) return actions(main("refuge", status.at || "Refuge"), button("shop", "Boutique"));
+  if (status.door?.ready && !status.busy) return main("journal-door", "Entrer au refuge");
+  if (live.walkRemaining != null)
+    return '<small>' + (live.walkPaused || live.paused ? "En pause" : "En route") + '</small><b>' +
+      esc(live.walkName || "Destination") + " · " + metres(live.walkRemaining) + "</b>";
+  if (status.door) return main("journal-door", "Rejoindre la porte");
+  if (status.goal) return main("start", "Rejoindre " + (status.goal.name || "le premier refuge"));
+  return status.objective ? note("Objectif · " + status.objective.name) : "";
 }

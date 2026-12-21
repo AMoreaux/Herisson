@@ -27,6 +27,11 @@ export function refugeRoom(action, party) {
       <button data-av="resume" hidden>Reprendre</button>
       <button data-av="book">Carnet</button>
     </header>
+    <section class="hut-gift" hidden>
+      <div><b>Kit de départ équipé</b><small>Tenue, ceinture, flasque et encas</small></div>
+      <button data-av="pack">Voir mon kit</button>
+      <button data-av="first-loop">Première boucle ›</button>
+    </section>
     <div class="hut-stage">
       <canvas width="1280" height="720" aria-hidden="true"></canvas>
       <nav aria-label="Dans le refuge">${stations.map(([key,label,x,y]) =>
@@ -94,7 +99,8 @@ export function refugeRoom(action, party) {
       lastRoom = j.room;
       show(el("h2"), j.at);
       room.toggleAttribute("data-starter", starter);
-      show(el("header small span"), starter ? "Kit de départ offert" : "Refuge gardé");
+      el(".hut-gift").hidden = !starter;
+      show(el("header small span"), starter ? "Premier refuge" : "Refuge gardé");
       room.append(party);
       if (!room.open) room.showModal();
       // Keep every service usable even if an offline device lacks the scenery.

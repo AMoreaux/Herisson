@@ -181,6 +181,17 @@ function firstLoopAdvice(pack) {
     À 1 km cumulé, tu débloques la polaire, le short thermique et le sac 5 L. Rentre pour les retirer gratuitement.</p>${tip}`;
 }
 
+export function preparation(plan, pack) {
+  if (!plan) return "";
+  const bottle = pack.items.some(i => i.kind === "bottle" && i.qty && i.capacityMl > i.waterMl);
+  const water = plan.needMl > plan.waterMl;
+  const food = plan.needG > plan.carbsG;
+  if (!water && !food) return "";
+  return actions(water && bottle ? main("fill", "Remplir mes flasques") : "",
+    water && !bottle ? main("prepare", "Trouver une flasque", "water") : "",
+    food ? (water ? button : main)("prepare", "Ajouter des glucides", "food") : "");
+}
+
 function routeDetail(s, item, advice, alternative) {
   const { site, route, reason, afterDark } = item;
   const loop = site.kind === "loop";
@@ -199,7 +210,8 @@ function routeDetail(s, item, advice, alternative) {
     ${alternative.route.access.gear?.optional ? note("Crampons facultatifs sur ce trajet.") : ""}
     ${actions(button("quest", "Voir le trajet", alternative.site.id), gps(s, alternative))}
   </section>` : "";
-  const go = canStart && (!reason || item.advisory) && !(advice && stop) ? gps(s, item) : "";
+  const prepare = s.status.room && canStart ? preparation(route.supplies, s.pack) : "";
+  const go = canStart && (!reason || item.advisory) && !(advice && stop) ? (prepare ? button("gps", "Partir quand même", site.id) : gps(s, item)) : "";
   const optional = (s.status.room || s.status.gps !== false) && canStart && reason && !item.advisory && !advice
     ? button("gps", gate.firstBlock ? "GPS jusqu’au passage" : "Partir quand même", site.id) : "";
   return `<div class="av-quest-detail" tabindex="-1" data-target="${esc(site.id)}">
@@ -213,14 +225,14 @@ function routeDetail(s, item, advice, alternative) {
     ${!site.visited && site.kind === "refuge" && site.prize < s.journey.rewards.hut && !active
       ? note(`${drops(site.prize)} à l’arrivée, ${num(s.journey.rewards.hut)} au total si tu suis cet objectif.`) : ""}
     ${loop ? firstLoopAdvice(s.pack) : ""}
-    ${go && s.status.room && !loop ? note("Tu suivras automatiquement le trajet. Gère ton effort, ton eau et ton alimentation en chemin.") : ""}
     ${!s.status.room && s.status.gps === false && !site.visited && !site.goal ? note("Choisis « Suivre » pour afficher le cap sur ta boussole. Le GPS de randonnée calcule le trajet.") : ""}
-    ${loop ? actions(go) : actions(go, pin(s, site), button("identify", "Repérer", site.id, held(s) ? "disabled" : ""))}
     ${gate?.passage && !gate.firstBlock && reason !== accessText(gate) ? note(accessText(gate)) : ""}
     ${kit}
     ${gate?.crossingM ? note("Passage sur glace · " + metres(gate.crossingM)) : ""}
     ${advice && !route?.supplies ? note(water(s)) : ""}
     ${supplies(route?.supplies)}
+    ${prepare}
+    ${loop ? actions(go) : actions(go, pin(s, site), button("identify", "Repérer", site.id, held(s) ? "disabled" : ""))}
     ${actions(button("pack", "Équipement"), button("autonomy", "Autonomie du sac"), button("shop", "Boutique"))}
     ${optional ? actions(optional) : ""}
     <div class="av-quest-source">${s.weather ? note(s.weather) : ""}${gate?.weatherState === "missing" && s.weather ? "" : conditionsSource(gate, true)}</div>
