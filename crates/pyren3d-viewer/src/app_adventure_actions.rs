@@ -65,6 +65,7 @@ impl Adventure {
                 || self.journey.destination().is_some() || self.pack.tracks_enabled() || self.pack.charts().next().is_some(),
             "position":p,"partners":self.people.partners(),
             "dream":self.dream.as_ref().map(|d|json!({"id":d.story.id(),"time":d.seconds(),"paused":d.paused})),
+            "departure":self.departure.map(|d|json!({"remaining":crate::bivouac::Departure::DURATION-d.elapsed,"paused":self.playback.paused()})),
             "wake":self.wake.map(|w|json!({"progress":w.progress(),"paused":self.playback.paused(),
                 "breakfastG":self.pack.breakfast_cost_g(),"coffee":self.pack.coffee_progress().is_some()})),
             "objective":objective.map(|s|self.site_view(s,p)),
@@ -374,6 +375,11 @@ impl App {
         let op = v["op"].as_str().unwrap_or("");
         let p = [self.trail.free.x, self.trail.free.y];
         let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
+        if op == "camp-departure-skip" {
+            self.trail.adventure.as_mut().ok_or(CLOSED)?.departure = None;
+            self.release_trail_input();
+            return Ok(json!({"ok":true}));
+        }
         if op == "explore-view" {
             if a.book.indoors || a.preview.is_some() || a.atlas.cells_wide == 0 {
                 return Err(BUSY);
@@ -804,6 +810,16 @@ impl App {
         if op == "pin" && !matches!(id, "" | "isard" | "dplus1500") && !a.visible(id) && !board() {
             return Err(UNKNOWN);
         }
+        let departure = if op == "fold"
+            && !crate::app::app_map::reduced_motion()
+            && self.trail.rig.is_some()
+            && !a.playback.paused()
+        {
+            self.adventure_shelter()
+                .and_then(crate::bivouac::Departure::new)
+        } else {
+            None
+        };
         let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
         // Mutate a draft so a failed equipment or quota check cannot remove
         // water, a worn item or any part of the payment.
@@ -906,9 +922,13 @@ impl App {
             a.playback = crate::adventure_playback::Playback::Paused;
             return Err(message);
         }
-        if matches!(op, "pitch" | "enter") {
+        if matches!(op, "pitch" | "enter") || departure.is_some() {
             if let Some(a) = self.trail.adventure.as_mut() {
                 a.preview = None;
+                a.departure = departure;
+                if op == "pitch" {
+                    a.morning = None;
+                }
             }
             self.stop_walk();
             self.keys.clear();
@@ -958,6 +978,13 @@ impl App {
         self.label_view = None;
         self.refresh_adventure_eta();
         notify("adventure-checkpoint");
+        if departure.is_some() {
+            if self.nav.overview() || self.trail.eye_pitch.is_some() {
+                self.nav_select(self.camp_camera());
+            }
+            self.release_trail_input();
+            return Ok(json!({"ok":true,"departure":true}));
+        }
         if starter {
             return Ok(json!({"ok":true,"starter":true}));
         }

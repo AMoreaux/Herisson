@@ -851,7 +851,7 @@ function init() {
   const layout = hudLayout(root);
   const adventure = adventureDesk();
   const dream = mountCampDream(
-    () => { adventureCommand("camp-view"); tick(); },
+    departing => { adventureCommand(departing ? "camp-departure-skip" : "camp-view"); tick(); },
     () => { control("pause"); tick(); },
     () => { adventureCommand("cook", { id: "ration-cafe" }); tick(); },
   );

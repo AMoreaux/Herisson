@@ -113,6 +113,7 @@ impl App {
                     && !a.journey.resting()
                     && !a.journey.waiting()
                     && a.wake.is_none()
+                    && a.departure.is_none()
             })
             && (!replay || self.trail.playback.playing)
             && run.is_none_or(|r| r.phase == Phase::Running);
@@ -358,7 +359,11 @@ impl App {
                                 .map_or(f.last_clock as f32 / 3.25, |w| w.elapsed as f32)
                         },
                     });
-                shelter.draw(&mut f.batches[0], coffee.is_some());
+                if let Some(shot) = a.departure {
+                    shot.draw(&mut f.batches[0]);
+                } else {
+                    shelter.draw(&mut f.batches[0], coffee.is_some());
+                }
                 if let Some(coffee) = coffee {
                     coffee.steam(shelter, &mut f.batches[2]);
                 }
@@ -456,12 +461,17 @@ impl App {
             // In Aventure the drone can be over the next hillside. Keep the
             // habitat and streams on the path, oriented like the camera.
             let adventure = discovery && self.trail.adventure.is_some();
-            let wake = self
+            let active = self
                 .trail
                 .adventure
                 .as_ref()
-                .filter(|a| !a.playback.paused())
-                .and_then(|a| a.wake);
+                .filter(|a| !a.playback.paused());
+            let departure = active.and_then(|a| a.departure);
+            let wake_seconds = active.and_then(|a| {
+                a.wake
+                    .map(|w| w.elapsed)
+                    .or_else(|| a.morning.and(a.departure).map(|d| d.elapsed))
+            });
             let on_path = adventure
                 && self.dawn.is_none()
                 && self.nav.view != super::app_navigation::View::Free;
@@ -490,13 +500,16 @@ impl App {
                 let shore = areas.and_then(|a| a.shore_distance_m(x, z, 55.));
                 let [cx,cy,cz,fire] = self.gpu.camp;
                 let delta = Vec3::new(cx,cy,cz)-ear;
-                let walker = if adventure && self.nav.overview() { Vec3::ZERO } else { person - eye };
+                let walker = if adventure && self.nav.overview() { Vec3::ZERO } else {
+                    departure.map_or(person, |d| d.actor(person).0) - eye
+                };
                 // All moving clips share one cycle. Sample the contact side
                 // rather than synthesizing a cadence from simulation time.
                 let stride = (adventure && playing && !self.nav.overview()
                     && !self.trail.free.swimming && self.trail.speed >= IDLE_BELOW_MPS
                     && self.trail.rig.is_some())
-                    .then(|| u8::from(self.trail.phases[1] >= 0.5));
+                    .then(|| u8::from(self.trail.phases[1] >= 0.5))
+                    .or_else(|| departure?.contact(self.trail.rig.as_ref()?, person));
                 let ground=areas.map(|a|a.flags_at(feet[0],feet[2])).unwrap_or_default();
                 let team=self.dawn.as_ref().filter(|d| d.story==crate::parenthese::Story::Storm).map(|d|{
                     d.team().map(|runner|{
@@ -518,7 +531,7 @@ impl App {
                     "dawn":self.dawn.as_ref().map(|d|d.time),
                     "storySeconds":self.dawn.as_ref().map(|d|d.seconds()),
                     "sleepRemaining":self.trail.adventure.as_ref().and_then(|a|a.journey.rest_remaining()),
-                    "wakeSeconds":wake.map(|w|w.elapsed),
+                    "wakeSeconds":wake_seconds,
                     "tunnel":self.dawn.as_ref().map(|d|d.tunnel()),
                     "walking":self.dawn.as_ref().map(|d|d.walking()),
                     "morning":self.dawn.as_ref().is_some_and(|d|d.story==crate::parenthese::Story::Dawn),
@@ -539,7 +552,7 @@ impl App {
                     "sources":sources, "records":if self.dawn.is_some() { &records[..0] } else { &records[..] },
                     "save":save.then_some([f.pop.time,bear.x as f64,bear.y as f64]),
                     // Hear the dream without advancing sightings or the field guide.
-                    "active":playing || wake.is_some() || (adventure && self.dawn.as_ref().is_some_and(|d| !d.paused))
+                    "active":playing || wake_seconds.is_some() || departure.is_some() || (adventure && self.dawn.as_ref().is_some_and(|d| !d.paused))
                 })
                 .to_string(),
             );

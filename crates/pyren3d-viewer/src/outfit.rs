@@ -163,6 +163,7 @@ impl Outfit {
 // Two virtual joints after the asset's skeleton let the poles swing with
 // each palm while keeping their tips towards the ground, not the wrist axis.
 pub const JOINTS: usize = 32;
+pub(crate) const BAG: usize = JOINTS - 3;
 const LEFT: usize = JOINTS - 2;
 const RIGHT: usize = JOINTS - 1;
 pub struct Wardrobe {
@@ -191,7 +192,7 @@ impl Wardrobe {
     }
 
     pub fn new(rig: &Rig, original: &GlbMesh) -> Option<Self> {
-        if rig.joint_count() > LEFT {
+        if rig.joint_count() > BAG {
             return None;
         }
         let joint = |n: &str| rig.names.iter().position(|name| name == n);
@@ -237,6 +238,8 @@ impl Wardrobe {
                 joints[LEFT + i] = Mat4::from_rotation_translation(rot, palm).to_cols_array();
             }
         }
+        // The adventure bag follows the spine unless a camp shot lifts it.
+        joints[BAG] = joints[self.back as usize];
         if look == self.last {
             return None;
         }

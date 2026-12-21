@@ -2018,10 +2018,10 @@ impl App {
 
     // --- the frame -----------------------------------------------------
 
-    fn adventure_shelter(&self) -> Option<crate::bivouac::Shelter> {
+    pub(super) fn adventure_shelter(&self) -> Option<crate::bivouac::Shelter> {
         let a = self.trail.adventure.as_ref()?;
-        if self.nav.overview() {
-            return None;
+        if let Some(shot) = a.departure {
+            return shot.shelter();
         }
         let [x, _, z] = self.trail.feet;
         let preview = a.preview;
@@ -2640,7 +2640,11 @@ impl App {
         }) {
             self.cancel_camp_preview();
         }
-        self.fauna.shelter = self.adventure_shelter();
+        self.fauna.shelter = if self.nav.overview() {
+            None
+        } else {
+            self.adventure_shelter()
+        };
         if self.fauna.shelter.is_some_and(|s| s.sleeping) {
             self.gpu.runner.visible = false;
             self.gpu.runner.shadow_on = false;
@@ -2689,11 +2693,29 @@ impl App {
             0.0
         };
         st.ik += (ik_target - st.ik).clamp(-k, k);
-        let mut pose = rig.blend(weights, st.phases);
-        rig.apply_posture(&mut pose, st.posture.0 as f32, st.posture.1 as f32);
-        let feet = Vec3::new(st.feet[0] as f32, st.feet[1] as f32, st.feet[2] as f32);
+        let departure = st.adventure.as_ref().and_then(|a| a.departure);
+        let anchor = Vec3::from_array(st.feet.map(|p| p as f32));
+        let (mut feet, heading, mut pose) = if let Some(shot) = departure {
+            let (at, heading) = shot.actor(anchor);
+            (at, heading, shot.pose(rig, anchor))
+        } else {
+            let mut pose = rig.blend(weights, st.phases);
+            rig.apply_posture(&mut pose, st.posture.0 as f32, st.posture.1 as f32);
+            (anchor, st.heading as f32, pose)
+        };
+        if departure.is_some() {
+            feet.y = drawn_ground(
+                &self.layout,
+                &self.heights,
+                &st.drawn,
+                self.relief.stride(),
+                feet.x.into(),
+                feet.z.into(),
+            )
+            .unwrap_or(feet.y);
+        }
         let model = Mat4::from_translation(feet)
-            * Mat4::from_rotation_y(st.heading.to_radians() as f32)
+            * Mat4::from_rotation_y(heading.to_radians())
             * Mat4::from_scale(Vec3::new(-1.0, 1.0, 1.0));
         let inverse = model.inverse();
         let layout = &self.layout;
@@ -2716,7 +2738,12 @@ impl App {
             let w = model.transform_point3(Vec3::new(mx, 0.0, mz));
             (height(w.x, w.z) - feet.y).clamp(-0.5, 0.5)
         };
-        if st.ik > 0.0
+        let ik = if departure.is_some() {
+            1.
+        } else {
+            st.ik as f32
+        };
+        if ik > 0.0
             && st.swim.blend < 1.0
             && !self
                 .dawn
@@ -2728,7 +2755,7 @@ impl App {
                 let w = model.transform_point3(Vec3::new(mx, 0.0, mz));
                 inverse.transform_vector3(normal_at(w.x, w.z)).normalize()
             };
-            rig.foot_ik(&mut pose, &ground, &normal, st.ik as f32);
+            rig.foot_ik(&mut pose, &ground, &normal, ik);
         }
         let n = normal_at(feet.x, feet.z);
         rig.swim_pose(&mut pose, st.swim);
@@ -2764,8 +2791,15 @@ impl App {
             } else {
                 look.female = crate::profil::female_runner();
             }
+            if departure.is_some_and(|d| d.elapsed < 8.5) {
+                look.free_hands();
+            }
             if let Some(mesh) = wardrobe.update(look, &mut joints, ground) {
                 self.gpu.dress_runner(&mesh);
+            }
+            if let Some(shot) = departure {
+                let bag = &mut joints[crate::outfit::BAG];
+                *bag = shot.bag(Mat4::from_cols_array(bag)).to_cols_array();
             }
         }
         let tee = match st.sub {

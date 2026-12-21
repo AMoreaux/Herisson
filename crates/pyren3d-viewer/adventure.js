@@ -613,8 +613,12 @@ export function adventureDesk() {
         command(av, { id });
         return dialog.close();
       }
-      if (av === "fold")
-        return change(av, { id }, state.status.camp?.remaining ? "Montage annulé." : "Abri replié.");
+      if (av === "fold") {
+        const message = state.status.camp?.remaining ? "Montage annulé." : "Abri replié.";
+        if (command(av, { id }).departure) return dialog.close();
+        load(page, remote, true);
+        return notice(message);
+      }
       if (av === "sleep" || av === "nap" || av === "camp-sleep" || av === "camp-nap") {
         command(av, av.startsWith("camp-") ? { id } : {});
         return dialog.close();

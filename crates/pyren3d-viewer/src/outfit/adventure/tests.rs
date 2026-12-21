@@ -103,6 +103,33 @@ fn starting_look_uses_chosen_skin_underwear_and_hair_without_course_cap_or_shoes
 }
 
 #[test]
+fn bag_and_grips_are_independent_while_breaking_camp() {
+    let mut run = run();
+    let mut pack = Pack::default();
+    let mut model = model();
+    change(&mut pack, &mut run, "buy", "sac-rando-20", "worn");
+    change(
+        &mut pack,
+        &mut run,
+        "buy",
+        "salomon-soft-flask-250-28",
+        "hand",
+    );
+    let look = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
+    let mut folding = look;
+    folding.free_hands();
+    let mesh = redraw(&mut model, folding);
+    assert!(mesh.joints.iter().any(|j| j[0] as usize == BAG));
+    assert!(mesh.joints.iter().all(|j| (j[0] as usize) < LEFT));
+    let mut joints = [Mat4::IDENTITY.to_cols_array(); JOINTS];
+    joints[model.back as usize] = Mat4::from_translation(Vec3::Y).to_cols_array();
+    assert!(model.update(folding, &mut joints, |_, _| 0.).is_none());
+    assert_eq!(joints[BAG], joints[model.back as usize]);
+    assert_eq!(look, Outfit::adventure(&run.rt, false, OUTFIT, &pack));
+    assert_ne!(look, folding);
+}
+
+#[test]
 fn flasks_differ_by_size_follow_the_grip_then_move_to_the_pocket() {
     let mut run = run();
     let mut pack = Pack::default();

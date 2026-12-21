@@ -13,7 +13,7 @@ pub(crate) struct CampWake {
 }
 
 impl CampWake {
-    const DURATION: f64 = 18.;
+    pub const DURATION: f64 = 18.;
 
     pub fn new(
         now_ms: f64,

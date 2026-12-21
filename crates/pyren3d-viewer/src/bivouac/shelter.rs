@@ -49,8 +49,8 @@ pub struct Shelter {
     /// None for a real camp, otherwise the survey verdict.
     pub preview: Option<bool>,
     tarp: bool,
-    size: Vec3,
-    color: u32,
+    pub(super) size: Vec3,
+    pub(super) color: u32,
 }
 
 impl Shelter {

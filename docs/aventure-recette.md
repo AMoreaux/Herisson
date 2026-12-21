@@ -130,6 +130,12 @@ python3 -B scripts/validation/score.py
 
 Pour la non-régression de Course, comparer le rapport de `score.py` à celui de la base avec le même outillage. Les 421 lignes concordent sur cette révision. Les contrôles de compétition reconstruisent les moteurs courants et historiques selon [les consignes du dépôt](../AGENTS.md). Les deux sondes d’orthophotos ignorées par défaut sont indépendantes de la vérification des lieux.
 
+### Vérifier le départ du bivouac
+
+Après une nuit, avec puis sans petit déjeuner, fermer le bilan et choisir **Bivouac > Replier l’abri**. Sur ordinateur et téléphone, regarder la toile s’affaisser, le sac passer du sol au dos du marcheur et les premiers pas dans la lumière du réveil. Vérifier la pause, **Passer**, **Échap** et la reprise de la marche. Comparer position, distance, temps de jeu et masse du sac pendant le plan. Le repli doit être acquis dès le début, y compris après un rechargement.
+
+Refaire le test avec un tarp en journée sans dormir, puis avec les animations réduites et lors d’une annulation du montage. Seul le premier cas montre la scène, sans modifier l’heure de la lumière.
+
 ### Vérifier le réveil au bivouac
 
 Terminer une nuit sous le tarp puis sous la tente, avec et sans rêve. Vérifier que le marcheur se relève au camp et que la lumière progresse derrière le relief. Écouter les premiers appels en stéréo et vérifier le silence en pause ou avec **Ambiance de la vallée** à zéro. Laisser passer les 18 secondes puis, lors d’un autre essai, utiliser **Voir le bilan** ou **Échap**. Contrôler que le bilan s’ouvre une seule fois à la position du bivouac, sans temps d’effort ni consommation supplémentaires. Comparer l’heure du massif avant et après. Vérifier aussi le cadrage fixe avec les animations réduites et l’absence de cette scène au refuge et après une sieste.
