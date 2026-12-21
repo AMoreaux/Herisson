@@ -45,6 +45,8 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Validate the equipment catalogue
+        run: npm run catalogue:verifier
       - name: JavaScript tests
         run: node --test crates/pyren3d-viewer/*.test.mjs
       - &rust
@@ -166,6 +168,20 @@ jobs:
       - name: Replay bivouacs on the Maladeta terrain
         run: |
           cargo test --locked -p pyren3d-terrain --bin adventure camp_tests:: -- --ignored
+      - name: Check adventure calendar and party reconnects
+        run: |
+          # Use a complete server installation, not a standalone libpq client.
+          pg_bin=$(find /usr/lib/postgresql -name postgres -type f -path '*/bin/postgres' | sort -V | tail -1)
+          test -x "$pg_bin"
+          echo "${pg_bin%/*}" >> "$GITHUB_PATH"
+          export PATH="${pg_bin%/*}:$PATH"
+          postgres --version
+          bash scripts/test-adventure-party.sh
+          python3 -B scripts/bench-adventure-party.py --short
+      - name: Replay verified expeditions against isolated PostgreSQL
+        run: bash scripts/test-adventure-verified.sh
+      - name: Check adventure inventory budgets
+        run: cargo run --locked --release -p pyren3d-terrain --example adventure_inventory -- --check
       - name: Build the viewer
         working-directory: crates/pyren3d-viewer
         run: trunk build --release

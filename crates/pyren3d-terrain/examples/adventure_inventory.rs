@@ -8,28 +8,35 @@ use pyren3d_terrain::{
     sortie::sim::SimWeather,
 };
 use serde_json::{json, Value};
-use std::{hint::black_box, time::Instant};
+use std::{
+    hint::black_box,
+    time::{Duration, Instant},
+};
 
-fn measure(label: &str, build: impl Fn() -> Value) {
+fn measure(label: &str, max_bytes: usize, build: impl Fn() -> Value) -> Duration {
     let payload = || serde_json::to_vec(&build()).unwrap();
     for _ in 0..5 {
         black_box(payload());
     }
-    let mut samples = [0; 31];
+    let mut samples = [Duration::ZERO; 31];
     for sample in &mut samples {
         let start = Instant::now();
         black_box(payload());
-        *sample = start.elapsed().as_micros();
+        *sample = start.elapsed();
     }
     samples.sort_unstable();
-    println!(
-        "{label}: {} B, median {} us",
-        payload().len(),
-        samples[samples.len() / 2]
+    let bytes = payload().len();
+    let median = samples[samples.len() / 2];
+    println!("{label}: {bytes} B, median {} us", median.as_micros());
+    assert!(
+        bytes <= max_bytes,
+        "{label}: {bytes} B exceeds {max_bytes} B"
     );
+    median
 }
 
 fn main() {
+    let check = std::env::args().any(|arg| arg == "--check");
     let mut run = start([0., 0., 1380.], 1_798_675_200., SimWeather::None);
     let mut journey = Journey::new_adventure();
     let mut pack = Pack::default();
@@ -63,25 +70,55 @@ fn main() {
                 .unwrap_or_else(|e| panic!("{id}: {e}"));
             }
         }
-        println!(
-            "{} references",
-            pack.view(&run, None, false)["items"]
-                .as_array()
-                .unwrap()
-                .len()
-        );
-        measure("inventory", || {
+        let count = pack.view(&run, None, false)["items"]
+            .as_array()
+            .unwrap()
+            .len();
+        println!("{count} references");
+        if check {
+            assert_eq!(count, if loaded { 20 } else { 8 });
+        }
+        let budget = |starter, extended| {
+            if !check {
+                usize::MAX
+            } else if loaded {
+                extended
+            } else {
+                starter
+            }
+        };
+        let inventory = measure("inventory", budget(6500, 15000), || {
             pack.snapshot(&run, hut, true, PackView::Inventory)
         });
-        measure("kitchen", || {
+        let kitchen = measure("kitchen", budget(6000, 11000), || {
             pack.snapshot(&run, hut, true, PackView::Kitchen)
         });
-        measure("summary", || {
+        let summary = measure("summary", budget(4500, 9500), || {
             pack.snapshot(&run, hut, true, PackView::Summary)
         });
-        measure("shop", || pack.catalogue(&run, hut, true, &journey, None));
-        measure("remote", || {
+        let shop = measure("shop", budget(75000, 80000), || {
+            pack.catalogue(&run, hut, true, &journey, None)
+        });
+        let remote = measure("remote", budget(75000, 80000), || {
             pack.catalogue(&run, Some(RENCLUSE), false, &journey, None)
         });
+        if check {
+            // Compare on this runner. Millisecond limits would depend on its CPU.
+            let full = measure("local reference", usize::MAX, || pack.view(&run, hut, true));
+            for (name, median) in [
+                ("summary", summary),
+                ("kitchen", kitchen),
+                ("inventory", inventory),
+            ] {
+                assert!(
+                    median * 2 < full,
+                    "{name} {median:?} too close to full view {full:?}"
+                );
+            }
+            assert!(
+                remote * 2 < shop * 3,
+                "remote {remote:?} too slow vs shop {shop:?}"
+            );
+        }
     }
 }
