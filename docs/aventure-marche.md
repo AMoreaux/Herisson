@@ -364,9 +364,13 @@ Le rêve laisse place à cette vue huit secondes avant la fin de la nuit. Si tu 
 
 ### Le jour se lève au bivouac
 
-Pendant les sept premières secondes du réveil, les premières lueurs éclairent la toile selon la position du soleil et la couverture nuageuse. La caméra retrouve ensuite le marcheur debout près de son abri. Pendant 18 secondes, la lumière passe de l’aube au matin. Un oiseau lance un premier appel, un autre lui répond. Leurs chants se font plus discrets en altitude, dans la neige, sous la pluie ou par grand vent. **Ambiance de la vallée** règle leur volume.
+Le réveil dure 18 secondes. Pendant les sept premières, la toile s’éclaire selon la position du soleil et la couverture nuageuse. Le duvet glisse sur les genoux du marcheur. Depuis l’entrée, on le voit saisir la tirette de la moustiquaire, ouvrir la fermeture et sortir à quatre pattes. Sous un tarp, il passe à côté du mât, sans fermeture éclair.
 
-La scène montre le prochain lever du soleil en accéléré. Le jeu estime le moment où le soleil franchit la crête à partir du relief chargé. Une pente très encaissée, les arbres ou les nuages peuvent encore le masquer. Avec les animations réduites, le cadrage reste fixe.
+Le marcheur se redresse et lève la tête. La caméra passe derrière lui pour laisser découvrir les crêtes dans la lumière du matin. Le sac reste près de l’abri pendant la scène. Ces gestes ne font avancer ni la distance ni le temps de marche.
+
+La fermeture s’entend brièvement pendant le geste. Un oiseau lance un premier appel, un autre lui répond. Leurs chants se font plus discrets en altitude, dans la neige, sous la pluie ou par grand vent. **Ambiance de la vallée** règle leur volume.
+
+La scène montre le prochain lever du soleil en accéléré. Le jeu estime le moment où le soleil franchit la crête à partir du relief chargé. Une pente très encaissée, les arbres ou les nuages peuvent encore le masquer. Avec les animations réduites, la vue extérieure montre directement le marcheur debout, sans bruit de fermeture ni mouvement de caméra.
 
 **Pause** ou **Espace** suspend la scène. **Voir le bilan** ou **Échap** passe directement au bilan, qui s’ouvre aussi en fin de scène. La nuit est déjà comptabilisée. Ce réveil ne consomme ni eau, ni énergie, ni batterie. L’aventure conserve l’heure réelle du massif et la position du bivouac. Une sieste ou une nuit au refuge ne déclenche pas ce lever de soleil.
 

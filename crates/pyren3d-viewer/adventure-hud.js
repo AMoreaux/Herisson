@@ -134,7 +134,8 @@ export function mountCampDream(back, pause, cook, changeView) {
         return;
       }
       if (wake) {
-        dialog.style.setProperty("--night", Math.max(0, 1 - Math.abs(wake.outside) / .9, 1 - (1 - wake.progress) * 32));
+        const cut = wake.emerging ? Math.max(0, 1 - Math.abs(wake.outside - 7.75) / .48) : 0;
+        dialog.style.setProperty("--night", Math.max(cut, 1 - Math.abs(wake.outside) / .9, 1 - (1 - wake.progress) * 32));
         return;
       }
       const remaining = journal.rest.remaining;

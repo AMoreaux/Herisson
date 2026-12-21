@@ -384,3 +384,21 @@ test("wet canvas carries across a dry dream and stops on mute, pause or waking",
   assert.equal(loops().length, 6);
   play(null, 0);
 });
+
+test("zip teeth sound only while the tent slider is moving", () => {
+  const ctx = context(), play = landscapeAmbience(ctx);
+  const scene = { adventure: true, altitude: 1900, sun: 7, azimuth: 70, wind: 4, rain: 0 };
+  const sample = (wakeSeconds, zip) => play({ ...scene, wakeSeconds, zip }, .45);
+  sample(8, null);
+  const before = ctx.buffers.length;
+  sample(8.1, 0);
+  assert.equal(ctx.buffers.length, before);
+  sample(8.2, .15);
+  assert.equal(ctx.buffers.length, before + 1);
+  assert.ok(ctx.buffers.at(-1).end <= .13);
+  sample(8.2, .15);
+  sample(9.8, 1);
+  sample(10, null);
+  assert.equal(ctx.buffers.length, before + 1);
+  play(null, 0);
+});

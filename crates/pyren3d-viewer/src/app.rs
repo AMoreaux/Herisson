@@ -1384,6 +1384,19 @@ impl App {
                     pitch_deg: (focus.y - eye.y).atan2(distance).to_degrees(),
                     fov_y_deg: 48.,
                 }
+            } else if let Some(exit) = self.tent_exit() {
+                let (focus, heading, distance, lift, pitch) = exit.shot(self.gpu_aspect());
+                // Keep the lens above the grass without raising the point of
+                // interest. The zipper is below normal follow-camera clearance.
+                let mut eye = focus - crate::project::camera_forward(heading, 0.) * distance;
+                let floor = self.trail_ground_at(eye.x.into(), eye.z.into()) as f32;
+                eye.y = (focus.y + lift).max(floor + 0.56);
+                Camera {
+                    position: eye,
+                    heading_deg: heading,
+                    pitch_deg: (focus.y - eye.y).atan2(distance).to_degrees() + pitch,
+                    fov_y_deg: 51.,
+                }
             } else {
                 self.follow_camera(
                     camp + Vec3::Y * 0.75,
@@ -1399,6 +1412,14 @@ impl App {
         } else {
             self.draw_scene(frame_ms, dt);
         }
+    }
+
+    fn tent_exit(&self) -> Option<crate::bivouac::Emergence> {
+        let wake = self.trail.adventure.as_ref()?.wake?;
+        if app_map::reduced_motion() {
+            return None;
+        }
+        crate::bivouac::Emergence::new(self.fauna.shelter?, wake)
     }
 
     fn tent_view(&self) -> Option<(crate::bivouac::Shelter, f64)> {

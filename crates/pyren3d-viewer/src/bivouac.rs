@@ -5,6 +5,9 @@ mod breakfast;
 pub mod christmas;
 mod departure;
 mod dinner;
+mod emergence;
+#[cfg(target_arch = "wasm32")]
+pub use emergence::Emergence;
 mod hearth;
 mod installation;
 pub use bedtime::Bedtime;

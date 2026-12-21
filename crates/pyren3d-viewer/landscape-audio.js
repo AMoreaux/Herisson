@@ -225,6 +225,26 @@ const dawnCalls = [
   [10.5, .64, 2590], [13.5, -.55, 1870], [14.9, .64, 2590],
 ];
 
+// Short, closely spaced teeth. Only sample the current pull, so pausing
+// or leaving the scene cannot queue the rest of the sound.
+function zipSound(ctx, bus, noise, t, opening) {
+  const speed = Math.sin(Math.PI * opening) ** .5;
+  const source = ctx.createBufferSource(), metal = ctx.createBiquadFilter(), level = ctx.createGain();
+  source.buffer = noise;
+  metal.type = "bandpass";
+  metal.frequency.value = 1400 + 1750 * speed;
+  metal.Q.value = 1.6;
+  source.connect(metal).connect(level).connect(bus);
+  level.gain.setValueAtTime(0, t);
+  for (let delay = 0; delay < .10; delay += .016 - .009 * speed) {
+    level.gain.linearRampToValueAtTime(.14 * speed, t + delay + .002);
+    level.gain.linearRampToValueAtTime(.025 * speed, t + delay + .006);
+  }
+  level.gain.linearRampToValueAtTime(0, t + .115);
+  source.start(t, opening);
+  source.stop(t + .12);
+}
+
 export function landscapeAmbience(ctx) {
   let inside = false;
   let bed, output, expiry, next = 0, insect, lastThunder;
@@ -284,6 +304,8 @@ export function landscapeAmbience(ctx) {
     }
     if (scene.wakeSeconds != null) {
       const seconds = scene.wakeSeconds;
+      if (scene.zip > 0 && scene.zip < 1 && seconds > lastWake)
+        zipSound(ctx, bed.output, noise, t, scene.zip);
       const weather = (1 - .8 * clamp(scene.rain / 4)) * (1 - .65 * clamp(scene.wind / 50));
       const habitat = scene.forest ? 1 : scene.snow || scene.altitude > 2500 ? .4 : .75;
       for (const [at, side, pitch] of dawnCalls) {

@@ -362,10 +362,14 @@ impl App {
                 add_readings(&mut state, &adventure.physio);
                 state["journal"] = adventure.status([self.trail.free.x, self.trail.free.y]);
                 state["journal"]["heading"] = json!(self.camera.heading_deg);
+                if self.tent_exit().is_some() {
+                    state["journal"]["wake"]["emerging"] = json!(true);
+                }
                 if let Some((shelter, seconds)) = self.tent_view() {
                     let (_, door, fabric, tarp) = shelter.interior();
                     let wx = self.weather.conditions.as_ref();
                     state["journal"]["tent"] = json!({
+                        "duvet": shelter.has_duvet(),
                         "seconds": seconds, "fabric": fabric, "tarp": tarp, "canDream": adventure.dream_remaining() > 0.,
                         "paused": adventure.playback.paused(), "still": crate::app::app_map::reduced_motion(),
                         "sun": self.gpu.lighting.elevation_deg,

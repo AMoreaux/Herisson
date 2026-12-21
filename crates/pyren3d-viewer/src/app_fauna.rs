@@ -88,6 +88,7 @@ impl App {
         let eye = self.camera.position;
         let eye2 = eye.xz();
         let inside_tent = self.tent_view().is_some();
+        let exit = self.tent_exit();
         let trail = self.mode == CameraMode::Trail;
         let discovery = self.walking_landscape();
         let walker = self.mode == CameraMode::Ground;
@@ -376,6 +377,8 @@ impl App {
                     shot.steam(&mut f.batches[2], scene.wind);
                 } else if let Some(Evening::Pitch(shot)) = a.evening {
                     shot.draw(&mut f.batches[0]);
+                } else if let Some(shot) = exit {
+                    shot.draw(&mut f.batches[0]);
                 } else if let Some(shot) = a.departure {
                     shot.draw(&mut f.batches[0]);
                 } else {
@@ -625,7 +628,7 @@ impl App {
                     "dawn":self.dawn.as_ref().map(|d|d.time),
                     "storySeconds":self.dawn.as_ref().map(|d|d.seconds()),
                     "sleepRemaining":self.trail.adventure.as_ref().and_then(|a|a.journey.rest_remaining()),
-                    "wakeSeconds":wake_seconds,
+                    "wakeSeconds":wake_seconds, "zip":exit.and_then(|s|s.opening()),
                     "tunnel":self.dawn.as_ref().map(|d|d.tunnel()),
                     "walking":self.dawn.as_ref().map(|d|d.walking()),
                     "morning":self.dawn.as_ref().is_some_and(|d|d.story==crate::parenthese::Story::Dawn),
