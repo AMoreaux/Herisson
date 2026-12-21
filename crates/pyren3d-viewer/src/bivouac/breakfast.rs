@@ -20,20 +20,20 @@ impl Shelter {
 impl Coffee {
     pub(super) fn draw(mesh: &mut Mesh, base: Vec3) {
         let at = |h| base + Vec3::Y * h;
-        // Enamel, rolled lip and coffee share one cylindrical material.
         mesh.ball(at(0.018), v(0.079, 0.011, 0.079), 0x8c9497, 0.);
         mesh.ball(at(0.15), v(0.049, 0.014, 0.049), 0xb7b5af, 0.);
-        mesh.ball(at(0.20), v(0.069, 0.014, 0.069), 0x273440, 0.);
-        mesh.ball(at(0.22), v(0.067, 0.018, 0.067), 0x389eff, 7.);
+        mesh.ball(at(0.183), v(0.078, 0.014, 0.078), 0x273440, 0.);
+        mesh.ball(at(0.205), v(0.092, 0.019, 0.092), 0x287eff, 7.);
         for i in 0..12 {
             let (x, z) = (i as f32 * std::f32::consts::TAU / 12.).sin_cos();
             mesh.ball(
-                at(0.229) + v(x, 0., z) * 0.064,
-                v(0.009, 0.016, 0.009),
+                at(0.218) + v(x, 0., z) * 0.083,
+                v(0.011, 0.021, 0.011),
                 0x83dcff,
                 7.,
             );
         }
+        // Enamel, rolled lip and coffee share one cylindrical material.
         mesh.ball(at(0.327), v(0.103, 0.095, 0.103), 0xf6dbac, 12.);
         let handle = |i: u8| {
             let (s, c) = (f32::from(i) * std::f32::consts::PI / 20.).sin_cos();
@@ -66,8 +66,8 @@ impl Coffee {
         let chill = 1. - smoothstep(-3., 22., self.temperature);
         for strand in [-1., 1.] {
             for i in 0..16 {
-                let t = (i as f32 / 16. + self.seconds * 0.46).fract();
-                let phase = 7. * t - self.seconds * 2. + strand;
+                let t = (i as f32 / 16. + self.seconds * (0.42 + strand * 0.04)).fract();
+                let phase = 10. * t - self.seconds * 2. + strand;
                 let lift = t * (0.25 + 0.22 * heat + 0.12 * chill);
                 let drift = Vec3::Y * lift + wind * (0.065 * t * t);
                 let curl = v(
@@ -75,7 +75,9 @@ impl Coffee {
                     0.,
                     0.032 * phase.cos(),
                 );
-                let opacity = (0.13 + heat * 0.32 + chill * 0.18) * (1. - t).powi(2);
+                let opacity = (0.13 + heat * 0.32 + chill * 0.18)
+                    * smoothstep(0., 0.14, t)
+                    * (1. - t).powi(2);
                 let r = 0.022 + t * 0.07;
                 mesh.ball(
                     source + drift + camp.axes * curl,
