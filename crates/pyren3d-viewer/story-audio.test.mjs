@@ -200,6 +200,22 @@ const adventure = {
   altitude: 2050, sun: 12, azimuth: 110, wind: 5, rain: 0, stride: null,
 };
 
+test("the walker breathes with the chest and never queues a breath", () => {
+  const ctx = context(), mix = landscapeAmbience(ctx);
+  mix(adventure, .45);
+  const sources = ctx.buffers.length;
+  mix({ ...adventure, breath: 1 }, .45);
+  const gain = ctx.gains.at(-1).gain;
+  const inhale = gain.value;
+  assert.ok(inhale > 0);
+  mix({ ...adventure, breath: -1 }, .45);
+  assert.ok(gain.value > inhale);
+  mix(adventure, .45);
+  assert.equal(gain.value, 0);
+  assert.equal(ctx.buffers.length, sources);
+  mix(null, 0);
+});
+
 test("the passing hiker has independent contacts and can walk away alone", () => {
   const ctx = context(), mix = landscapeAmbience(ctx);
   const play = (stride, other) => mix({ ...adventure, stride, companion: other == null ? null :

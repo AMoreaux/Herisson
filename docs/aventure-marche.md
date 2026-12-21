@@ -26,6 +26,12 @@ Quand les commandes s’effacent pendant une halte, le vent s’adoucit et les s
 
 Dans **Options > Réglages**, mets **Musique des haltes** à zéro pour écouter uniquement le paysage. Ce réglage reste actif jusqu’au rechargement de la page et laisse les récits inchangés. **Ambiance de la vallée** règle le volume d’ensemble des haltes, des pas, du vent, des gouttes, des rives et du foyer du refuge. Les cours d’eau et la faune gardent leurs propres volumes. **Pause** ou le passage en arrière-plan coupe le son.
 
+### Les petits gestes de la marche
+
+Quelques pas après le départ, ton personnage tire sur une bretelle du sac, puis sur l’autre. Quand il transpire, il passe la main sur son front. Si le vent forcit et qu’il porte une veste, il en relève le col. Le col reste relevé jusqu’à l’accalmie. Avec des bâtons ou un objet en main, il garde sa prise.
+
+Dans une montée soutenue, observe ses épaules se soulever et écoute les deux respirations qui accompagnent l’effort. Le volume **Ambiance de la vallée** règle aussi ce souffle. Ces gestes laissent la foulée, la direction et l’effort inchangés. Ils restent locaux et ne sont pas sauvegardés.
+
 ### Faire un bout de chemin ensemble
 
 De jour, en marchant seul, tu peux apercevoir un randonneur un peu plus loin sur le sentier. Quand tu le rattrapes, il tourne la tête et lève la main. Ton personnage lui répond d’un signe de tête. Pendant quelques pas, tu entends ses chaussures à côté des tiennes. Il se range ensuite pour te laisser passer. Si tu t’arrêtes ou fais demi-tour, il continue sa route.

@@ -7,6 +7,8 @@
 
 use glam::{Mat4, Quat, Vec3};
 
+pub mod gesture;
+
 use super::anim::AnimWeights;
 use super::glb::{Glb, Track, Trs};
 use super::spec::FOOT_TILT_MAX_DEG;
@@ -716,6 +718,63 @@ mod tests {
         let glb = parse_glb(RUNNER).expect("runner.glb parses");
         let rig = Rig::from_glb(&glb).expect("rig");
         (glb, rig)
+    }
+
+    #[test]
+    fn spontaneous_gestures_keep_the_stride_and_return_to_the_walking_clip() {
+        use gesture::{Gesture::*, Motion};
+        let (_, rig) = rig();
+        let walking = rig.sample(1, 0.35);
+        let sample = |gesture, seconds| {
+            let mut pose = walking.clone();
+            Motion { gesture, seconds }.apply(&rig, &mut pose);
+            assert_eq!(rig.ankles(&walking), rig.ankles(&pose));
+            assert!(rig.globals(&pose).iter().all(|m| m.is_finite()));
+            pose
+        };
+        for gesture in [Straps, Brow, Collar, Breath] {
+            assert_eq!(sample(gesture, 0.), walking);
+            assert_eq!(sample(gesture, gesture.duration()), walking);
+            assert_ne!(sample(gesture, 1.), walking);
+        }
+
+        let joint = |name| rig.names.iter().position(|n| n == name).unwrap();
+        let wrist = |gesture, t, hand, anchor: usize| {
+            let g = rig.globals(&sample(gesture, t));
+            let skin = g[anchor] * rig.inverse_bind[anchor];
+            skin.inverse()
+                .transform_point3(g[joint(hand)].w_axis.truncate())
+        };
+        let back = joint("spine_03");
+        for hand in ["hand_l", "hand_r"] {
+            let grip = wrist(Straps, 1.25, hand, back);
+            assert!((1.23..1.31).contains(&grip.y), "{grip:?}");
+            let g = rig.globals(&sample(Straps, 1.25));
+            let skin = g[joint(hand)] * rig.inverse_bind[joint(hand)];
+            let side = grip.x.signum();
+            let fingers = skin.transform_vector3(Vec3::X * side * 0.21);
+            let palm = grip
+                + (g[back] * rig.inverse_bind[back])
+                    .inverse()
+                    .transform_vector3(fingers);
+            assert!(palm.x * side > 0.04 && palm.y > grip.y, "{palm:?}");
+            let collar = wrist(Collar, 1.3, hand, back);
+            assert!(collar.y > 1.44 && collar.x.abs() < 0.12, "{collar:?}");
+        }
+        let start = wrist(Brow, 0.65, "hand_r", rig.head);
+        let end = wrist(Brow, 1.7, "hand_r", rig.head);
+        assert!(start.x - end.x > 0.2 && start.y > 1.68 && end.y > 1.68);
+        let flow = |seconds| {
+            Motion {
+                gesture: Breath,
+                seconds,
+            }
+            .airflow()
+        };
+        for start in [0., 2.6] {
+            assert!(flow(start + 0.5) > 0.9);
+            assert!(flow(start + 1.8) < -0.9);
+        }
     }
 
     #[test]
