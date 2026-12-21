@@ -415,3 +415,13 @@ test("seeking into a howl resumes the active voices without replaying the pack",
   }
   mix(null,0);
 });
+
+test("the ridge falls quiet, then the score leaves room for wings, howls and fire", () => {
+  for (const [story, end] of [["gypaete",230], ["loup",148], ["braise",171]]) {
+    assert.ok(scoreFor(story).every(note => note.start + note.length < end), story);
+  }
+  for (let t = 115; t <= 130; t += .25) {
+    assert.equal(storyFade({story:"eclipse",storySeconds:t,dawn:t*3}),0);
+  }
+  assert.ok(scoreFor("goutte").some(note => note.start > 285));
+});

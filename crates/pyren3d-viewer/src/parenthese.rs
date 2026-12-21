@@ -306,7 +306,9 @@ impl Journey {
         !self.paused
             && self.story != Story::Firefly
             && if let Story::Tale(k) = self.story {
-                k == Tale::Eclipse && self.seconds() < 222.
+                k == Tale::Eclipse
+                    && self.seconds() < 222.
+                    && !(100. ..140.).contains(&self.seconds())
             } else if self.story == Story::Dream {
                 (dream::RISE..dream::TAKEOFF).contains(&self.seconds())
             } else if self.story == Story::Crossing {

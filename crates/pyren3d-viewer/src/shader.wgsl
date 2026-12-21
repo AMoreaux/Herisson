@@ -442,7 +442,10 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
         let stream = 0.7+0.18*sin(ray*5.)+0.12*cos(ray*13.);
         let corona = exp(-max(0.,r-0.064)*29.*stream)+0.14*exp(-r*4.);
         let sky = select(sky_gradient(dir),ridge_sky(dir),cretes()) + stars;
-        let light = vec3<f32>(1.,0.86,0.61)*face*2. + vec3<f32>(0.88,0.93,1.)*corona*(1.-daylight*0.62);
+        let bead = 1.-smoothstep(0.002,0.046,abs(travel-0.032));
+        let rim = normalize(axis-vec3<f32>(0.064,0.,0.));
+        let diamond = vec3<f32>(1.,0.82,0.47)*bead*exp(-distance(dir,rim)*31.);
+        let light = diamond + vec3<f32>(1.,0.86,0.61)*face*2. + vec3<f32>(0.88,0.93,1.)*corona*(1.-daylight*0.62);
         let color = mix(sky+light,sky*0.13+vec3<f32>(0.003,0.005,0.012),moon*face+moon*(1.-face)*(1.-daylight));
         return vec4<f32>(through_valley(color,frame.camera_pos.xyz+dir*30000.),1.);
     }
@@ -1068,6 +1071,14 @@ fn map_water(base: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     return mix(base,blue,smoothstep(0.18,0.65,lake));
 }
 
+// A moving penumbra in world coordinates crosses the ridge before totality.
+fn eclipse_shade(world: vec3<f32>) -> vec3<f32> {
+    if frame.film.w != 1. { return vec3<f32>(1.); }
+    let edge = frame.film.y * 11500.;
+    let shadow = 1.-smoothstep(850.,2600.,abs(world.x-3415.-edge));
+    return mix(vec3<f32>(1.),vec3<f32>(0.32,0.42,0.64),shadow);
+}
+
 @fragment
 fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     // When the lens is inside a steep slope, clear only the immediate
@@ -1078,7 +1089,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     }
     if cretes() {
         let normal=normalize(in.normal);
-        let color = flowing_water(ridge_terrain(in.world,normal),in.world,normal) * site_shade(in.world) + dawn_beam(in.world.xz);
+        let color = flowing_water(ridge_terrain(in.world,normal),in.world,normal) * site_shade(in.world) * eclipse_shade(in.world) + dawn_beam(in.world.xz);
         let ring = selection_ring(in.world.xz);
         let fog = fog_amount(in.world);
         let sky = ridge_sky(normalize(in.world-frame.camera_pos.xyz));
@@ -1235,7 +1246,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         lit = mix(lit,water,coverage);
     }
 
-    lit = flowing_water(lit,in.world,normalize(in.normal)) * site_shade(in.world) + dawn_beam(in.world.xz);
+    lit = flowing_water(lit,in.world,normalize(in.normal)) * site_shade(in.world) * eclipse_shade(in.world) + dawn_beam(in.world.xz);
     let ring = selection_ring(in.world.xz);
     lit = mix(lit, vec3<f32>(1.0, 0.478, 0.239), clamp(ring, 0.0, 0.85));
 

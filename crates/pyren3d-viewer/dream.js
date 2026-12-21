@@ -352,7 +352,7 @@ function elements(story,reduced) {
       }
     }
     if(story==="braise") {
-      const space=windowAt(49,72,109,133);
+      const space=windowAt(49,72,101,123);
       if(space>0) {
         sky??=galaxy();
         ctx.save();
@@ -364,7 +364,7 @@ function elements(story,reduced) {
         ctx.restore();
       }
       ctx.globalCompositeOperation="lighter";
-      const scatter=windowAt(10,48,140,172);
+      const scatter=windowAt(10,48,103,127);
       for(const [x,y,z,a] of motes) {
         const depth=1-((m*.069+z)%1);
         const motion=(.17+.77*scatter)/(depth+.09);
@@ -372,16 +372,36 @@ function elements(story,reduced) {
         const px=w*.5+unit*(y*Math.cos(angle)*motion);
         const py=h*.52+unit*(y*Math.sin(angle)*motion);
         const r=unit*(.0011+.0017*a)/(depth+.25);
-        ctx.globalAlpha=(.28+.67*scatter)*Math.sin(depth*Math.PI);
-        ctx.fillStyle=space>.6 && a>.26?"#b8e4ff":"#ff8b38";
+        ctx.globalAlpha=(.28+.67*scatter)*Math.sin(depth*Math.PI)*(1-windowAt(105,126,161,175));
+        ctx.fillStyle=space>.6 && a>.26 && t<83+20*y?"#b8e4ff":"#ff8b38";
         ctx.fillRect(px,py,r,r*(2-space));
         if(a>.89)glow(ctx,px,py,6*r,"#ff6c2549");
       }
-      ctx.globalAlpha=windowAt(1,9,164,179);
+      // Each distant star warms up before the camera tips back to Earth.
+      if(space>0) for(const [x,y,z,a] of motes) {
+        const heat=windowAt(76+17*y,96+9*y,106,121);
+        ctx.globalAlpha=heat*(.45+.4*a);
+        if(heat>0) glow(ctx,x*w,y*h,unit*(.003+.013*z),"#ff9b37");
+      }
+      ctx.globalAlpha=windowAt(1,9,169,177);
       star(ctx,w*.5+unit*.064*Math.sin(m*.62),h*.55+unit*.038*Math.cos(m*.73),unit*(.005+.004*(1-space)),true);
     }
     if(story==="goutte") {
       const water=immersion(t), torrent=windowAt(30,40,124,145), fall=windowAt(137,160,174,181);
+      // At the end the rain reverses, returning to the cloud it came from.
+      const mist=windowAt(0,3,14,32)+windowAt(269,281,296,300);
+      if(mist>0) {
+        const rise=t>260;
+        ctx.globalCompositeOperation="lighter";
+        for(const [x,y,z,a] of motes) {
+          const u=(y+m*(.11+.53*z))%1;
+          const px=w*(x+.035*Math.sin(m*.47+a*32)), py=h*(rise?1-u:u);
+          ctx.globalAlpha=mist*Math.sin(u*Math.PI)*(.16+.51*a);
+          ctx.fillStyle=rise?"#ffd9a1":"#a8eaff";
+          const r=unit*(.0006+.002*z*z);
+          ctx.beginPath();ctx.ellipse(px,py,r,r*(rise?1.1:5),.09,0,tau);ctx.fill();
+        }
+      }
       if(torrent+fall>0) {
         ctx.globalAlpha=.38*torrent+.84*fall;
         const foam=ctx.createLinearGradient(0,h*.36,0,h);
@@ -455,8 +475,25 @@ function elements(story,reduced) {
         ctx.beginPath();ctx.ellipse(px,py,size,size*(snow?.1:.41),snow?-.17:m*3+z*91,0,tau);ctx.fill();
       }
     }
+    if(story==="loup") {
+      const frost=windowAt(110,131,145,163);
+      if(frost>0) for(const [x,y,z,a] of motes) {
+        const u=(y+m*(.09+.13*z))%1;
+        ctx.globalAlpha=.6*frost*Math.sin(Math.PI*u);
+        ctx.fillStyle="#d1e5ff";
+        ctx.beginPath();ctx.arc(w*(x+.05*Math.sin(m+a*43)),h*u,unit*(.0006+.002*z*z),0,tau);ctx.fill();
+      }
+    }
     if(story==="gypaete") {
-      const spread=windowAt(0,5,21,34)+windowAt(68,86,139,160)+windowAt(204,222,230,240);
+      const cloud=windowAt(44,59,64,78)+windowAt(115,128,131,146);
+      if(cloud>0) {
+        ctx.globalAlpha=.67*cloud;
+        for(let i=0;i<12;i++){
+          const [x,y,z]=motes[i];
+          glow(ctx,w*(x+.14*Math.sin(m*.35+i)),h*y,unit*(.38+.44*z),"#fff5dc88");
+        }
+      }
+      const spread=windowAt(0,5,21,34)+windowAt(68,86,121,136)+windowAt(204,215,221,231);
       for(const sign of [-1,1]) {
         ctx.save();ctx.translate(sign<0?0:w,h*(1.16-.37*spread+.031*Math.sin(m*2.61)));
         ctx.scale(sign*unit,unit);ctx.rotate(-.22+.085*Math.cos(m*.31));

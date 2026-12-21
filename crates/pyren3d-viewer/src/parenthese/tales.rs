@@ -270,7 +270,8 @@ impl Journey {
             Years => self.line[1].1,
             Eclipse => Self::along(
                 &self.line,
-                (11. + 2.23 * t.min(222.) + offset).clamp(0., end),
+                (11. + (2.23 * 222. / 182.) * (t.min(222.) - (t - 100.).clamp(0., 40.)) + offset)
+                    .clamp(0., end),
             ),
             Race => {
                 // Ride beside one runner, then overtake the field as the
@@ -320,10 +321,11 @@ impl Journey {
                     [0., 12., 76., 43., 0.],
                     [27., 94., 16., 6., 4.],
                     [54., 175., 14., 3., 15.],
-                    [82., 314., 23., 9., 8.],
-                    [98., 530., 19., 3., 22.],
-                    [117., 540., 15., 1., 21.],
-                    [134., 540., 15., 1., 21.],
+                    [79., 306., 84., 41., 2.],
+                    [92., 456., 48., 17., 6.],
+                    [104., 531., 19., 3., 22.],
+                    [115., 540., 12., 1., 28.],
+                    [134., 540., 12., 1., 28.],
                     [155., 549., 16., 2., 22.],
                     [182., 655., 61., 30., 8.],
                     [210., 764., 18., 6., 6.],
@@ -531,6 +533,24 @@ mod tests {
         assert_eq!(at(0.), at(240.));
         assert!(at(84.)[2] > 100.);
         assert!(at(136.)[2] < 2.);
+    }
+
+    #[test]
+    fn stillness_at_totality_and_flights_after_seeking() {
+        let mut j = scene(Eclipse);
+        j.paused = false;
+        j.seek(116.);
+        let ridge = j.position(0.);
+        let frame = j.orbit(Eclipse, false);
+        assert!(!j.walking());
+        j.seek(130.);
+        assert_eq!(frame, j.orbit(Eclipse, false));
+        assert_eq!(ridge, j.position(0.));
+        j.seek(155.);
+        assert!(j.walking() && j.position(0.).distance(ridge) > 5.);
+        assert!(scene(Bird).flight_view(Bird, 240.).altitude >= 4000.);
+        assert!(scene(Drop).flight_view(Drop, 300.).altitude > 2400.);
+        assert!(scene(Ember).flight_view(Ember, 149.).pitch < -70.);
     }
 
     #[test]
