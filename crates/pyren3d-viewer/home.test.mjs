@@ -26,7 +26,7 @@ test("home separates adventure, stories, route selection and daily weather", () 
     const html = hero({ route, day: "2026-12-16", weather: null });
     assert.match(html, /href="#aventure".*Aventure.*Commencer/);
     assert.doesNotMatch(html, /href="#vallee"|Contemplatif|Explorer la vallée/);
-    assert.match(html, /href="#vallee\/recits".*Parenthèses.*17 récits · 3 à 10 min/);
+    assert.match(html, /href="#vallee\/recits".*Parenthèses.*16 récits · 3 à 10 min/);
     assert.doesNotMatch(html, /Découverte/);
     assert.match(html, /href="#competitions".*Compétition<small>Voir le calendrier/);
     assert.match(html, /class="hm-prepare" href="#course".*Sortie solo<small>Préparer ma sortie/);
@@ -252,15 +252,12 @@ test("the story menu and the firefly deep link stay in the viewer on both layout
   }
 });
 
-test("duration filters partition the 17 stories without losing deep links", async () => {
-  const { storiesByDuration } = await import("./parentheses.js");
-  const short = storiesByDuration("short");
-  const long = storiesByDuration("long");
-  assert.equal(short.length, 16);
-  assert.ok(short.every(s => s.minutes >= 3 && s.minutes <= 5));
-  assert.deepEqual(long.map(s => s.minutes), [10]);
-  assert.deepEqual(new Set([...short, ...long]), new Set(storiesByDuration("all")));
-  assert.equal(new Set([...short, ...long].map(s => s.id)).size, 17);
+test("the retired night walk returns to the complete story list", async () => {
+  const { stories } = await import("./parentheses.js");
+  assert.equal(canonicalHash("#vallee/etoiles"), "#vallee/recits");
+  assert.equal(stories.some(s => s.id === "etoiles"), false);
+  assert.equal(new Set(stories.map(s => s.id)).size, 16);
+  assert.ok(stories.some(s => s.minutes === 10));
 });
 
 test("the first 3D frame names the destination without displaying URL input", async () => {

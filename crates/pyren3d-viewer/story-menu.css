@@ -277,12 +277,9 @@
   position: relative;
   flex: none;
 }
-.ph-library-tools,
-.ph-duration {
+.ph-library-tools {
   display: flex;
   align-items: center;
-}
-.ph-library-tools {
   justify-content: space-between;
 }
 #parenthese.ph-library button {
@@ -300,23 +297,16 @@
   font-size: clamp(38px, 6.6vh, 76px);
   margin: 1vh 0 1.5vh;
 }
-.ph-duration {
-  width: var(--column);
-  gap: 22px;
-  font-size: 13px;
-  color: #cbd7e0;
-  border-bottom: 1px solid #ffffff24;
-}
 #parenthese.ph-library
   :is(button:hover, button[aria-pressed="true"], a:hover, svg) {
   color: #ffb384;
 }
-.ph-duration [aria-pressed="true"] {
-  box-shadow: 0 2px #ffb384;
+#parenthese.ph-library :focus {
+  outline: none;
 }
-.ph-library :focus-visible {
-  outline: 2px solid #ffb384;
-  outline-offset: -2px;
+#parenthese.ph-library :focus-visible {
+  color: #ffb384;
+  background: linear-gradient(90deg, #ffb3841c, transparent);
 }
 #parenthese.ph-library nav {
   flex: 1;
@@ -376,14 +366,11 @@
     font-size: 44px;
     margin: 12px 0 0;
   }
-  .ph-duration {
+  #parenthese.ph-library nav {
     margin-top: calc(
       var(--scene) - 109px - max(1.5vh, env(safe-area-inset-top))
     );
-    gap: 0;
-    justify-content: space-between;
-  }
-  #parenthese.ph-library nav {
+
     flex: none;
     overflow: visible;
   }

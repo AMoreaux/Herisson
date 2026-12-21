@@ -89,6 +89,7 @@ const stats = (r) =>
 const read = (hook) => JSON.parse(hook?.() || "{}");
 
 export function canonicalHash(hash) {
+  if (hash === "#vallee/etoiles") return "#vallee/recits";
   if (hash === "#vallee/vent") return "#vallee/luciole";
   if (/^#vallee(\/|$)/.test(hash) && hash !== "#vallee/recits" &&
       !stories.some(story => hash === "#vallee/" + story.id)) return "#accueil";
