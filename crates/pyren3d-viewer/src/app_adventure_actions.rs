@@ -1,6 +1,7 @@
 //! Actions are serialized by the game loop. Never acknowledge a purchase
 //! until the inventory and the wallet share one successful browser write.
 use super::*;
+use aventure::pack::PackView;
 
 const CLOSED: &str = "Aucune aventure en cours.";
 const NOT_HERE: &str = "Rejoins un refuge gardé pour cette action.";
@@ -120,11 +121,28 @@ impl Adventure {
         let guarded = here.filter(|h| h.guarded());
         let local = here.map(|h| self.site_view(h, p));
         let hot = local.as_ref().is_some_and(|h| h["meal"] == true);
-        let confirmed = self.orders.as_ref().map(|session| &session.achievements);
+        let remote = if view == "shop" && !id.is_empty() && self.journey.visited(id) {
+            Some(self.atlas.get(id).filter(|s| s.guarded()).ok_or(UNKNOWN)?)
+        } else {
+            None
+        };
+        let pack_view = match view {
+            "shop" => PackView::Catalogue {
+                journey: &self.journey,
+                confirmed: self.orders.as_ref().map(|session| &session.achievements),
+            },
+            "pack" => PackView::Inventory,
+            "kitchen" => PackView::Kitchen,
+            _ => PackView::Summary,
+        };
         let mut state = json!({"avatar":self.avatar,"here":local,"journey":self.journey.ui(run),
-            "status":self.status(p),"pack":if view=="shop" {self.pack.catalogue(run,guarded.map(|s|s.id.as_str()),hot,&self.journey,confirmed)}else{self.pack.view(run,guarded.map(|s|s.id.as_str()),hot)},
+            "status":self.status(p),
             "time":run.clock_s,"distance":run.rt.session.distance_m,"ascent":run.rt.session.ascent_m,
             "heart":run.last_readout.map(|x|x.hr),"trip":self.trip_id,"p":p,"fatigue":run.rt.visible_fatigue()});
+        let seller = remote.or(guarded).map(|site| site.id.as_str());
+        state["pack"] = self
+            .pack
+            .snapshot(run, seller, hot && remote.is_none(), pack_view);
         if self.party.free_rescue() {
             state["journey"]["rescueCost"] = json!(0);
         }
@@ -178,12 +196,8 @@ impl Adventure {
             state["track"] = json!(self.book.current);
             state["history"] = self.journey.history();
         }
-        if view == "shop" && !id.is_empty() && self.journey.visited(id) {
-            let remote = self.atlas.get(id).filter(|s| s.guarded()).ok_or(UNKNOWN)?;
+        if let Some(remote) = remote {
             state["store"] = self.site_view(remote, p);
-            state["pack"] = self
-                .pack
-                .catalogue(run, Some(id), false, &self.journey, confirmed);
         }
         if view == "shop" || (matches!(view, "board" | "advice") && guarded.is_some()) {
             let mut offers = if guarded.is_some() {

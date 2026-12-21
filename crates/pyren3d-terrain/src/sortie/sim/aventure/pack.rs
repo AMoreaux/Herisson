@@ -23,6 +23,7 @@ pub use site::{shelter_size, CampGround, CAMP_DISTANCE};
 #[cfg(test)]
 mod tests;
 mod view;
+pub use view::PackView;
 
 use catalog::{product, shelter, Carrier, Product};
 
@@ -464,10 +465,6 @@ impl Pack {
     }
 
     fn delivery(&self, p: &Product, run: &Sortie) -> Slot {
-        let mut test = self.clone();
-        if test.acquire(p).is_err() {
-            return Slot::Reserve;
-        }
         for &slot in p.slots() {
             if slot == Slot::Reserve {
                 break;
@@ -478,7 +475,10 @@ impl Pack {
             if p.kind == "bag" && self.worn("bag").is_some() {
                 continue;
             }
-            let mut candidate = test.clone();
+            let mut candidate = self.clone();
+            if candidate.acquire(p).is_err() {
+                return Slot::Reserve;
+            }
             if candidate.relocate(p, slot, true).is_ok() && candidate.check(run).is_ok() {
                 return slot;
             }

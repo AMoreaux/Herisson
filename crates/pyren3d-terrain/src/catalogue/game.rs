@@ -4,7 +4,7 @@ mod camp;
 
 use super::{bundled, Entree};
 pub(crate) use camp::CampGear;
-use std::sync::OnceLock;
+use std::{collections::HashMap, sync::OnceLock};
 
 #[derive(Clone, Debug, PartialEq, serde::Deserialize)]
 pub(crate) struct Sole {
@@ -225,7 +225,12 @@ pub(crate) fn products() -> &'static [Product] {
 }
 
 pub(crate) fn product(id: &str) -> Option<&'static Product> {
-    products().iter().find(|p| p.id == id)
+    // Lookups only. Keep the catalogue's original order for display.
+    static BY_ID: OnceLock<HashMap<&str, &Product>> = OnceLock::new();
+    BY_ID
+        .get_or_init(|| products().iter().map(|p| (p.id, p)).collect())
+        .get(id)
+        .copied()
 }
 
 #[cfg(test)]
@@ -236,8 +241,10 @@ mod tests {
         let c = bundled();
         assert_eq!(c.game.len(), 60);
         let mut ids = std::collections::BTreeSet::new();
+        assert!(product("unknown").is_none());
         for p in products() {
             assert!(ids.insert(p.id));
+            assert!(std::ptr::eq(p, product(p.id).unwrap()));
             if let Some(e) = p.entry {
                 assert_eq!(p.g as f64, e.masse_g);
                 assert_eq!(p.name, e.nom_copie());

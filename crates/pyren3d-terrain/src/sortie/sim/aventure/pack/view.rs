@@ -1,6 +1,23 @@
 //! Inventory, shop offers and transfer previews share the authoritative rules.
+use super::super::Journey;
 use super::{catalog::products, product, shelter, Pack, Product, Slot, Sortie};
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
+
+/// Select the expensive previews needed by the current Aventure panel.
+/// Only static product lookups are shared across requests.
+#[derive(Clone, Copy)]
+pub enum PackView<'a> {
+    Summary,
+    Inventory,
+    Kitchen,
+    /// Full inventory with local offers, as returned by `Pack::view`.
+    Local,
+    Catalogue {
+        journey: &'a Journey,
+        confirmed: Option<&'a BTreeSet<String>>,
+    },
+}
 
 impl Product {
     fn summary(&self) -> Value {
@@ -120,7 +137,7 @@ impl Pack {
     /// The caller can supply a previously discovered shelter for browsing.
     /// The live, physical shelter is checked again by apply when buying.
     pub fn view(&self, run: &Sortie, refuge: Option<&str>, hot_meal: bool) -> Value {
-        self.build_view(run, refuge, hot_meal, None, None)
+        self.snapshot(run, refuge, hot_meal, PackView::Local)
     }
 
     pub fn catalogue(
@@ -128,26 +145,42 @@ impl Pack {
         run: &Sortie,
         refuge: Option<&str>,
         hot_meal: bool,
-        journey: &super::super::Journey,
-        confirmed: Option<&std::collections::BTreeSet<String>>,
+        journey: &Journey,
+        confirmed: Option<&BTreeSet<String>>,
     ) -> Value {
-        self.build_view(run, refuge, hot_meal, Some(journey), confirmed)
+        self.snapshot(
+            run,
+            refuge,
+            hot_meal,
+            PackView::Catalogue { journey, confirmed },
+        )
     }
 
-    fn build_view(
+    pub fn snapshot(
         &self,
         run: &Sortie,
         refuge: Option<&str>,
         hot_meal: bool,
-        journey: Option<&super::super::Journey>,
-        confirmed: Option<&std::collections::BTreeSet<String>>,
+        view: PackView<'_>,
     ) -> Value {
         let hut = shelter(refuge);
+        let previews = matches!(view, PackView::Inventory | PackView::Local);
+        let (journey, confirmed) = match view {
+            PackView::Catalogue { journey, confirmed } => (Some(journey), confirmed),
+            _ => (None, None),
+        };
+        let offers = match view {
+            PackView::Catalogue { .. } => products(),
+            PackView::Local | PackView::Kitchen if hut.is_some() => products(),
+            _ => &[],
+        };
         let load = self.load();
-        let shop: Vec<_> = products()
+        let shop: Vec<_> = offers
             .iter()
             .filter(|p| {
-                journey.is_some() || (hut.is_some() && (p.only().is_none() || p.only() == hut))
+                journey.is_some()
+                    || ((!matches!(view, PackView::Kitchen) || p.kind == "meal")
+                        && (p.only().is_none() || p.only() == hut))
             })
             .map(|p| {
                 let mut row = p.summary();
@@ -191,7 +224,11 @@ impl Pack {
                 row["qty"] = json!(h.carried);
                 row["reserve"] = json!(h.total - h.carried);
                 row["waterMl"] = json!(h.water_ml);
-                row["moves"] = json!(self.moves(p, run, hut.is_some()));
+                row["moves"] = Value::Array(if previews {
+                    self.moves(p, run, hut.is_some())
+                } else {
+                    Vec::new()
+                });
                 if let Some(capacity) = p.lantern_s() {
                     let seconds = capacity - h.spent;
                     row["remainingS"] = json!(seconds);
@@ -209,8 +246,25 @@ impl Pack {
                 Some(row)
             })
             .collect();
-        let plans: Vec<_> = self
-            .configs
+        let mut result = json!({
+            "massG":load.grams, "usedMl":load.used, "capacityMl":load.carrier.ml,
+            "sipMl": run.rt.engine.params.hydratation.gorgee_ml, "handsFree":2-load.hands, "waterMl":load.water, "busyS":self.busy_s(),"busyLabel":self.busy_label(run),
+            "kitchen":self.kitchen_info(),
+            "light":self.light(), "zoom":self.zoom(),
+            "configs":self.configs.keys().collect::<Vec<_>>(),
+        });
+        result["shop"] = Value::Array(shop);
+        result["items"] = Value::Array(items);
+        result["plans"] = Value::Array(if previews {
+            self.plans(run)
+        } else {
+            Vec::new()
+        });
+        result
+    }
+
+    fn plans(&self, run: &Sortie) -> Vec<Value> {
+        self.configs
             .iter()
             .map(|(name, layout)| {
                 let missing: Vec<_> = layout
@@ -231,13 +285,6 @@ impl Pack {
                 json!({"name":name, "missing":missing, "error":error, "massG":load.grams,
                 "usedMl":load.used, "capacityMl":load.carrier.ml, "items":layout})
             })
-            .collect();
-        json!({
-            "massG":load.grams, "usedMl":load.used, "capacityMl":load.carrier.ml,
-            "sipMl": run.rt.engine.params.hydratation.gorgee_ml, "handsFree":2-load.hands, "waterMl":load.water, "busyS":self.busy_s(),"busyLabel":self.busy_label(run),
-            "kitchen":self.kitchen_info(),
-            "light":self.light(), "zoom":self.zoom(), "shop":shop, "items":items,
-            "configs":self.configs.keys().collect::<Vec<_>>(), "plans":plans,
-        })
+            .collect()
     }
 }
