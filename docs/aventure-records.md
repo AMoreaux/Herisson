@@ -6,7 +6,7 @@ Le record personnel et la dernière tentative restent disponibles sur l’appare
 
 ## Vérifier et partager une expédition
 
-Avec un compte connecté et un personnage synchronisé, ouvrir **Vérifier cette expédition** avant le premier pas. Sur une installation équipée du service de vérification, **Activer le suivi** démarre au dernier virage, plus bas sur le sentier de La Rencluse ou au parking de La Besurta avec le personnage initial. Le dernier virage possède sa propre ligne de départ (`start:rencluse-virage`). Ses chronos sont distincts de ceux des deux montées historiques, qui restent les parcours de référence du contre-la-montre privé. **Reprendre le suivi** exige de rejoindre la dernière position enregistrée par le serveur. L’écart affiché permet de contrôler ce point. Fermer le carnet laisse le suivi actif.
+Avec un compte connecté et un personnage synchronisé, ouvrir **Vérifier cette expédition** avant le premier pas. Sur une installation équipée du service de vérification, **Activer le suivi** démarre devant l’Hospice de France (`start:hospice-france`) avec 300 gouttes. Les deux montées historiques de La Rencluse restent disponibles en contre-la-montre privé. Le serveur recalcule le [climat du jeu](aventure-conditions.md#calendrier-et-climat-du-jeu) à partir de sa propre horloge et vérifie chaque retrait avec les succès de l’expédition. **Reprendre le suivi** exige de rejoindre la dernière position enregistrée par le serveur. L’écart affiché permet de contrôler ce point. Fermer le carnet laisse le suivi actif.
 
 Le [client de suivi](../crates/pyren3d-viewer/adventure-verified.js) transmet les commandes de marche, les actions et les repos. Le [service](../server/adventure.mjs) borne leur durée et reconstruit l’expédition avec le [moteur Rust](../crates/pyren3d-terrain/src/bin/adventure/main.rs). Le carnet personnel continue de fonctionner en cas de perte du suivi. Une copie hors ligne, même synchronisée ensuite, ne crée aucun résultat public.
 
@@ -108,7 +108,7 @@ Le [calcul Rust](../crates/pyren3d-terrain/examples/adventure_verify.rs) reconst
 | La Besurta, `parking:way/1530149422` | 2 386 m | 276 m | 2 241 | 11 min 30 s |
 | Sentier de La Rencluse, `start:besurta-sentier` | 1 550 m | 232 m | 1 575 | 8 min 05 s |
 
-Ces valeurs sont des mesures du rejeu local avec une météo fixe. La marche dans le navigateur utilise les conditions du massif et des sous-pas de mouvement différents. L’arrivée de référence est `refuge:way/220270171`. Un trajet joué autrement peut donner un autre chrono.
+Ces valeurs sont des mesures du rejeu local avec une météo fixe. La marche dans le navigateur utilise le climat du jeu et des sous-pas de mouvement différents. L’arrivée de référence est `refuge:way/220270171`. Un trajet joué autrement peut donner un autre chrono.
 
 ## Jouer le contre-la-montre privé
 
@@ -157,4 +157,4 @@ Le panneau ouvert relit le classement toutes les 12 secondes. Le fantôme partag
 
 - Le serveur HTTP local fournit une référence de jeu et pilote les épreuves privées. Il n’authentifie personne. Le propriétaire de la machine contrôle le processus et les fichiers. Même un rejeu identique ne suffit donc pas à établir l’identité ou à autoriser une publication.
 - Seul le service de confiance peut faire accepter ses résultats via la [migration du suivi](../supabase/migrations/20261219130000_adventure_verified.sql). Son activation dépend de la configuration du serveur et de la base. Les essais locaux n’activent rien en production.
-- Le suivi repart de son propre état vérifié. La météo peut être partielle. Le temps de jeu affiché localement à la réception de l’imprévu peut différer de la seconde vérifiée. Les fiches conservent les conditions effectivement validées. En cordée, chaque partenaire doit participer au suivi et conserver sa place sur le parcours. Le reçu collectif seul ne suffit pas.
+- Le suivi repart de son propre état vérifié. Le climat suit le calendrier du jeu. Le temps de jeu affiché localement à la réception de l’imprévu peut différer de la seconde vérifiée. Les fiches conservent les conditions effectivement validées. En cordée, chaque partenaire doit participer au suivi et conserver sa place sur le parcours. Le reçu collectif seul ne suffit pas.

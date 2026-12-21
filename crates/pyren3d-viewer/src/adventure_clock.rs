@@ -43,7 +43,7 @@ impl AdventureClock {
         Some(if now_ms < rise {
             0.
         } else {
-            (set - now_ms).max(0.) / 1000.
+            (set - now_ms).max(0.) / 1000. / pyren3d_terrain::aventure::climate::RATE
         })
     }
 }
@@ -58,10 +58,10 @@ mod tests {
         let midnight = 1_704_067_200_000.;
         let (rise, set) = sun_times(midnight, clock.lat, clock.lon).unwrap();
         assert_eq!(clock.daylight_s(rise - 1.), Some(0.));
-        assert_eq!(clock.daylight_s(set - 600_000.), Some(600.));
+        assert_eq!(clock.daylight_s(set - 600_000.), Some(100.));
         assert_eq!(clock.daylight_s(set), Some(0.));
         assert_eq!(clock.daylight_s(midnight + 86_400_000.), Some(0.));
         let next_noon = midnight + 36. * 3_600_000.;
-        assert!(clock.daylight_s(next_noon).unwrap() > 4. * 3600.);
+        assert!(clock.daylight_s(next_noon).unwrap() > 4. * 3600. / 6.);
     }
 }

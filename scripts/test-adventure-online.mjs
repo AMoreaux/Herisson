@@ -113,9 +113,9 @@ await withStack(async ({ ports, sql, key }) => {
     }
     await send({ op: "read" }, 401, "invalid");
     await send({ op: "read", owner: randomUUID() }, 400);
-    const line = "start:besurta-sentier";
+    const line = "start:hospice-france";
     const fresh = await send({ op: "begin", nonce: randomUUID(), line, revision: 0 });
-    assert.equal(fresh.display.drops, 0);
+    assert.equal(fresh.display.drops, 300);
     const [x, y] = fresh.display.position;
     const inputs = [{ aim: [x + 1, y], effort: 65, boost: false }];
     await wait(340);

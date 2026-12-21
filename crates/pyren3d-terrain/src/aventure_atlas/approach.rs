@@ -67,7 +67,7 @@ mod tests {
         aventure_atlas::{
             distance,
             records::{parking_position, start_line, FINAL_BEND, FINAL_BEND_POS, TRAILHEAD_POS},
-            FIRST_HUT,
+            RENCLUSE,
         },
         discover::{
             graph::{Graph, WayInput},
@@ -93,7 +93,7 @@ mod tests {
         ))
         .unwrap()
         .into_iter()
-        .find(|r| Some(r.id.as_str()) == FIRST_HUT.strip_prefix("refuge:"))
+        .find(|r| Some(r.id.as_str()) == RENCLUSE.strip_prefix("refuge:"))
         .unwrap();
         let goal = local((hut.lon, hut.lat));
         let trails = parse_trails(include_str!(

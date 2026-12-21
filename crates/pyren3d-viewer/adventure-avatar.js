@@ -129,26 +129,6 @@ export function thumbnail(canvas, item) {
   renderMesh(canvas, previewMesh(null, [item]), ...viewAngles(item.kind));
 }
 
-export function departureInfo(paths, start) {
-  const path = paths?.[start];
-  if (!path) return "Chargement des conditions du trajet…";
-  if (!path.open)
-    return (
-      "Trajet bloqué dans le jeu. " +
-      (path.reason || "Vérifie les conditions.") +
-      (Object.values(paths).some((p) => p?.open) ? " Choisis un autre départ." : "")
-    );
-  return (
-    "Sentier vers La Rencluse · " +
-    (path.distance < 1000
-      ? Math.round(path.distance) + " m"
-      : (path.distance / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " km") +
-    " · " +
-    (path.night ? "Nuit" : "Jour") +
-    (path.known ? "" : " · Météo partielle")
-  );
-}
-
 export function avatarForm(existing) {
   return `<form method="dialog">
     <header>
@@ -161,13 +141,8 @@ export function avatarForm(existing) {
           aria-describedby="av-nick-info" value="${esc(existing?.name ?? "")}">
       </label>
       <small id="av-nick-info">Les autres joueurs verront ce pseudo en multijoueur.</small>
-      ${existing ? "" : `<label class="av-departure">Point de départ
-        <select name="approach">
-          <option value="near">La Rencluse · dernier virage</option>
-          <option value="trail">Sentier de La Rencluse</option>
-          <option value="parking">Parking de La Besurta</option>
-        </select>
-      </label><small>Tu pars avec 300 gouttes. Un kit de départ gratuit t’attend à La Rencluse.</small>`}
+      ${existing ? "" : `<small>Départ · Hospice de France</small>
+        <small>Entre au refuge pour recevoir ton kit. Tu commences avec 300 gouttes pour les consommables. Les succès débloquent le matériel durable.</small>`}
     </div>
     <footer>
       <button type="button" value="cancel">Annuler</button>
@@ -185,25 +160,6 @@ export function createAvatar(existing, signal) {
   document.body.append(dialog);
   const form = dialog.querySelector("form"),
     f = form.elements;
-  let paths, departure, retry;
-  if (f.approach) {
-    departure = document.createElement("small");
-    departure.setAttribute("aria-live", "polite");
-    f.approach.parentElement.append(departure);
-    const check = () => {
-      if (!dialog.isConnected) return;
-      try {
-        paths = JSON.parse(window.pyren3dCourse(JSON.stringify({ action: "adventure", op: "departures" })));
-      } catch {}
-      // Loading route conditions must not silently change the selected climb.
-      departure.textContent = departureInfo(paths, f.approach.value);
-      if (!paths?.near || !paths?.trail || !paths?.parking) retry = setTimeout(check, 1500);
-    };
-    check();
-  }
-  f.approach?.addEventListener("change", () => {
-    departure.textContent = departureInfo(paths, f.approach.value);
-  });
   dialog.addEventListener("keydown", (event) => event.stopPropagation());
   const cancel = () => dialog.close("cancel");
   dialog.querySelectorAll("[value=cancel]").forEach((b) => (b.onclick = cancel));
@@ -213,7 +169,6 @@ export function createAvatar(existing, signal) {
   return new Promise(
     (resolve) =>
       (dialog.onclose = () => {
-        clearTimeout(retry);
         signal?.removeEventListener("abort", cancel);
         window.removeEventListener("hashchange", cancel);
         dialog.remove();
@@ -225,8 +180,7 @@ export function createAvatar(existing, signal) {
           name,
           skin: 1,
           style: 1,
-          nearHut: f.approach.value === "near",
-          approach: f.approach.value !== "parking",
+          hospice: true,
         });
       }),
   );

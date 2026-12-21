@@ -560,6 +560,24 @@ impl Pack {
     /// `refuge` must come from the viewer's live proximity check, never the
     /// command or the remotely consulted shop. The caller persists the new
     /// balance, pack and simulation checkpoint as one local transaction.
+    pub fn perform(
+        &mut self,
+        run: &mut Sortie,
+        journey: &mut super::Journey,
+        refuge: Option<&str>,
+        hot_meal: bool,
+        cmd: &Value,
+    ) -> Result<()> {
+        if cmd["op"] == "buy" {
+            let item = cmd["id"].as_str().and_then(product).ok_or(UNKNOWN)?;
+            if item.requirement().is_some_and(|goal| !journey.earned(goal)) {
+                return Err("Remporte le succès indiqué sur la fiche pour retirer cet objet.");
+            }
+        }
+        self.apply(run, &mut journey.drops, refuge, hot_meal, cmd)
+    }
+
+    /// Low-level transaction for validated actions, isolated previews and fixtures.
     pub fn apply(
         &mut self,
         run: &mut Sortie,

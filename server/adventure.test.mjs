@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 import { randomUUID } from "node:crypto";
 import { deflateRawSync } from "node:zlib";
+import { checkReply } from "./adventure-protocol.mjs";
 import { verification, adventure } from "./adventure.mjs";
 
 const owner = randomUUID(),
@@ -102,7 +103,7 @@ function server(jitter = false, corrupt = () => {}) {
     op: "begin",
     owner,
     avatar,
-    line: "start:besurta-sentier",
+    line: "start:hospice-france",
     nonce: randomUUID(),
     revision: 0,
   };
@@ -140,12 +141,12 @@ test("le suivi vérifie le compte, refuse le journal proposé et préserve le po
   assert.deepEqual(Object.keys(response).sort(), ["accepted", "display", "revision"]);
   assert.equal(f.received[0].previous, null);
 });
-test("le dernier virage est un départ vérifié distinct, sans position arbitraire", async () => {
+test("seul le départ de l’Hospice est ouvert aux nouvelles parties vérifiées", async () => {
   const f = server();
-  await assert.rejects(f.send("valid", { ...f.body, line: "start:rencluse-porte" }));
-  await f.send("valid", { ...f.body, line: "start:rencluse-virage" });
+  await assert.rejects(f.send("valid", { ...f.body, line: "start:rencluse-virage" }));
+  await f.send("valid", { ...f.body, line: "start:hospice-france" });
   assert.equal(f.received.length, 1);
-  assert.equal(f.received[0].line, "start:rencluse-virage");
+  assert.equal(f.received[0].line, "start:hospice-france");
   assert.deepEqual(f.received[0].inputs, []);
 });
 test("horloge vérifiée et interruption sans crédit illimité", async () => {
@@ -359,7 +360,7 @@ test("une révision concurrente arrête le recalcul, une commande déjà accept�
 test("un nouveau départ ne peut pas écraser un transfert survenu pendant sa création", async () => {
   const f = concurrentBatch({ errors: ["ticket"] });
   delete f.body.inputs;
-  Object.assign(f.body, { op: "begin", line: "start:besurta-sentier" });
+  Object.assign(f.body, { op: "begin", line: "start:hospice-france" });
   await assert.rejects(f.send(), /inventaire/);
   assert.equal(f.writes.length, 1);
 });
@@ -425,4 +426,22 @@ test("un état tronqué renvoie une indisponibilité sans révéler le contenu d
   assert.equal(res.statusCode, 503);
   assert.deepEqual(res.payload, { error: "Vérification indisponible. Le carnet personnel reste actif." });
   assert.equal(f.count(), 0);
+});
+
+test("un tampon devant la porte ne donne pas encore accès aux services", () => {
+  const batch = { protocol: 1, inputs: [], team: 1, trip: "test", roster: "" };
+  const reply = replyFor(batch);
+  const state = JSON.parse(reply.saved);
+  state.book.shelter = "refuge:way/63820853";
+  state.book.indoors = false;
+  reply.saved = JSON.stringify(state);
+  checkReply(batch, reply);
+  reply.display.at = "refuge:way/220270171";
+  assert.throws(() => checkReply(batch, reply));
+  state.book.indoors = true;
+  reply.saved = JSON.stringify(state);
+  reply.display.at = null;
+  assert.throws(() => checkReply(batch, reply));
+  reply.display.at = state.book.shelter;
+  checkReply(batch, reply);
 });

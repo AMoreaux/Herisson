@@ -72,6 +72,7 @@ export function conditionsSource(p, compact = false) {
   const state =
     {
       live: "Météo du massif",
+      adventure: "Climat du jeu",
       cached: "Ancienne météo · estimation",
       missing: p.weatherAt
         ? "Météo indisponible · dernière estimation conservée"

@@ -105,7 +105,7 @@ export function refugeRoom(action, party) {
         }).catch(() => room.classList.add("hut-offline"));
     }
     show(el("strong span"), String(j.drops));
-    show(el("time"), Number.isFinite(s.scene) ? " · " + adventureClock(s.scene, s.daylightS).hour : "");
+    show(el("time"), Number.isFinite(s.scene) ? " · " + adventureClock(s.scene, s.daylightS).hour + (s.season ? " · " + s.season : "") : "");
     el('[data-av="incident"]').hidden = !j.incident;
     const timer = j.rest ? (j.rest.kind === "nap" ? "Sieste" : j.rest.kind === "sleep" ? "Sommeil" : "Récupération")
       + " · " + clock(Math.ceil(j.rest.remaining)) : "";

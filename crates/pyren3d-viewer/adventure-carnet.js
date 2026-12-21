@@ -156,6 +156,7 @@ function passages(s) {
   );
 }
 function departure(avatar) {
+  if (avatar.hospice) return "Hospice de France";
   if (avatar.nearHut) return "Dernier virage de La Rencluse";
   return avatar.approach ? "Sentier de La Rencluse" : "La Besurta";
 }
@@ -550,12 +551,12 @@ export function renderBook(view, s, gear = {}, command) {
       return passages(s);
     case "start":
       return (
-        "<h3>Rejoindre La Rencluse</h3>" +
+        "<h3>" + esc(s.status.goal?.name || "Hospice de France") + "</h3>" +
         note(
-          `Suis la flèche orange de la boussole ou le sentier balisé jusqu’à la porte et choisis « Entrer au refuge ». À ta première entrée à La Rencluse, tu reçois un kit de départ gratuit. Tu peux aussi te réchauffer et boire gratuitement. Le premier tampon rapporte ${drops(j.rewards.firstHut)}. S’il fait froid, pense à la couverture de survie à 30 gouttes avant de repartir.`,
+          `Suis le chemin vers la porte et choisis « Entrer au refuge ». Le refuge offre ton kit de départ. Tes succès débloquent le matériel durable, à retirer gratuitement en boutique. Les gouttes servent aux consommables. Tu peux aussi te réchauffer et boire gratuitement. Le premier tampon rapporte ${drops(j.rewards.firstHut)}. S’il fait froid, pense à la couverture de survie à 30 gouttes avant de repartir.`,
         ) +
         (s.status.goal
-          ? actions(main("approach", "Suivre le sentier balisé"))
+          ? actions(main("approach", "Aller à la porte"))
           : note("Destination indisponible.")) +
         note(
           "Règle l’intensité pour doser ton effort. Le sentier de départ est accessible sans crampons. Dirige-toi au clavier ou au toucher pour changer de cap.",
@@ -691,7 +692,7 @@ export function renderBook(view, s, gear = {}, command) {
         (s.here?.guarded
           ? actions(main("refuge", s.here.name), button("shop", "Boutique"))
           : s.status.goal
-            ? actions(main("start", "Rejoindre La Rencluse"))
+            ? actions(main("start", "Rejoindre le premier refuge"))
             : "") +
         (j.pin
           ? actions(

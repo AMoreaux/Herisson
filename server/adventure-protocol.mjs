@@ -137,7 +137,10 @@ export function checkReply(batch, reply) {
       count(state.changed_at) &&
       count(state.departure) &&
       object(state.book?.records) &&
-      state.book.shelter === display.at &&
+      // A visit stamp is earned near the building. Guarded services only
+    // become available after a separate command crosses the door.
+    (state.book.shelter === display.at ||
+      (state.book.indoors === false && display.at === null && typeof state.book.shelter === "string")) &&
       object(state.journey?.events) &&
       isDeepStrictEqual(state.journey.rest, display.rest) &&
       state.journey?.drops === display.drops &&

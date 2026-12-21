@@ -102,6 +102,7 @@ pub fn source_line(source: Source) -> String {
             let s = id.scenario();
             format!("Scénario : journée réelle du {} (archives)", s.when)
         }
+        Source::Adventure => "Climat du jeu · 1 jour en 4 h".into(),
         Source::Fallback => FALLBACK_MESSAGE.into(),
     }
 }

@@ -8,6 +8,13 @@ const UNKNOWN: &str = "Repère non identifié.";
 const BUSY: &str = "Termine d’abord l’action en cours.";
 
 impl Adventure {
+    pub(in crate::app) fn starting_hut(&self) -> &'static str {
+        if self.avatar.hospice {
+            FIRST_HUT
+        } else {
+            pyren3d_terrain::aventure_atlas::RENCLUSE
+        }
+    }
     fn camp_ground<'a>(
         &'a self,
         origin: [f64; 2],
@@ -36,8 +43,8 @@ impl Adventure {
             .atan2(goal[1] - p[1])
             .to_degrees()
             .rem_euclid(360.);
-        let at = js_sys::Date::now() / 1000.;
-        let times = site.hut.as_ref().map(|h| h.etat(at));
+        let at = climate::game_time(js_sys::Date::now() / 1000.);
+        let times = site.hut.as_ref().map(|h| climate::service(h, at));
         json!({"id":site.id,"name":site.name,"kind":site.family,"xy":goal,
         "alt":site.altitude,"estimated":site.estimated,"legendary":site.iconic,"distance":distance(goal,p),"bearing":direction,
         "access":self.journey.summit_access(&self.physio.run,&site.id),
@@ -52,7 +59,7 @@ impl Adventure {
             .nearby_door(p)
             .map(|s| json!({"id":s.id,"distance": distance(p, s.target(p)), "ready":s.at_door(p)}));
         let goal = if self.journey.destination().is_none() {
-            self.atlas.get(FIRST_HUT)
+            self.atlas.get(self.starting_hut())
         } else {
             None
         };
@@ -104,7 +111,7 @@ impl Adventure {
         let local = here.map(|h| self.site_view(h, p));
         let hot = local.as_ref().is_some_and(|h| h["meal"] == true);
         let mut state = json!({"avatar":self.avatar,"here":local,"journey":self.journey.ui(run),
-            "status":self.status(p),"pack":self.pack.view(run,guarded.map(|s|s.id.as_str()),hot),
+            "status":self.status(p),"pack":if view=="shop" {self.pack.catalogue(run,guarded.map(|s|s.id.as_str()),hot,&self.journey)}else{self.pack.view(run,guarded.map(|s|s.id.as_str()),hot)},
             "time":run.clock_s,"distance":run.rt.session.distance_m,"ascent":run.rt.session.ascent_m,
             "heart":run.last_readout.map(|x|x.hr),"trip":self.trip_id,"p":p,"fatigue":run.rt.visible_fatigue()});
         if self.party.free_rescue() {
@@ -162,7 +169,7 @@ impl Adventure {
         if view == "shop" && !id.is_empty() && self.journey.visited(id) {
             let remote = self.atlas.get(id).filter(|s| s.guarded()).ok_or(UNKNOWN)?;
             state["store"] = self.site_view(remote, p);
-            state["pack"] = self.pack.view(run, Some(id), false);
+            state["pack"] = self.pack.catalogue(run, Some(id), false, &self.journey);
         }
         if view == "shop" || (matches!(view, "board" | "advice") && guarded.is_some()) {
             let mut offers = if guarded.is_some() {
@@ -186,47 +193,14 @@ impl Adventure {
 }
 
 impl App {
-    fn adventure_departures(&mut self) -> Reply {
-        let Some(hut) = self
-            .refuge_state
-            .refuges
-            .iter()
-            .find(|r| Some(r.id.as_str()) == FIRST_HUT.strip_prefix("refuge:"))
-        else {
-            return Ok(Value::Null);
-        };
-        let (x, y) = self.layout.projection.to_local(hut.lon, hut.lat);
-        let goal = pyren3d_terrain::aventure_atlas::doorstep(&hut.id, [x, y]).ok_or(UNKNOWN)?;
-        let now = js_sys::Date::now() / 1000.;
-        let mut paths = json!({});
-        for (name, start) in [
-            ("near", FINAL_BEND_POS),
-            ("trail", TRAILHEAD_POS),
-            ("parking", parking_position(&self.layout.projection)),
-        ] {
-            let (mut run, _) = self.adventure_start(now, self.adventure_weather(), start);
-            let Some(line) = self.discovery_line(start, goal) else {
-                continue;
-            };
-            let line = self.refuge_state.walls.route(line);
-            let mut j = Journey::default();
-            j.prepare(&mut run, 0, 1);
-            let gate = j.route_info(&run, &line);
-            let outside = distance(start, [x, y]) > Params::v1().refuges.hysteresis_m;
-            paths[name] = json!({"open":outside && gate["firstBlock"].is_null() && gate["reason"].is_null(),
-                "distance":line.windows(2).map(|p|distance(p[0],p[1])).sum::<f64>(),
-                "night":j.ambient()<0.55,"reason":gate["firstBlock"]["reason"],"known":run.wx_now().is_some()});
-        }
-        Ok(paths)
-    }
-
     fn adventure_new_save(&self, avatar: &Value) -> Reply {
         let now = js_sys::Date::now() / 1000.;
-        let avatar = Avatar::parse(avatar)?;
+        let mut avatar = Avatar::parse(avatar)?;
+        avatar.hospice = true;
         let (run, runner) = self.adventure_start(
-            now,
-            self.adventure_weather(),
-            self.adventure_origin(&avatar),
+            climate::game_time(now),
+            climate::simulation(climate::game_time(now)),
+            HOSPICE_POS,
         );
         let s = LocalSave {
             format: 2,
@@ -252,12 +226,9 @@ impl App {
         let s = serde_json::from_str::<LocalSave>(payload).map_err(|_| INVALID)?;
         self.check_adventure(&s)?;
         Avatar::parse(&json!(s.avatar))?;
-        let mut run = aventure::restore(
-            s.simulation,
-            js_sys::Date::now() / 1000.,
-            self.adventure_weather(),
-        )
-        .ok_or(INVALID)?;
+        let scene = climate::game_time(js_sys::Date::now() / 1000.);
+        let mut run =
+            aventure::restore(s.simulation, scene, climate::simulation(scene)).ok_or(INVALID)?;
         if s.journey.as_ref().is_some_and(|j| !j.valid(&run)) {
             return Err(INVALID);
         }
@@ -350,9 +321,6 @@ impl App {
     }
 
     pub(in crate::app) fn adventure_command(&mut self, v: &Value) -> Reply {
-        if v["op"] == "departures" {
-            return self.adventure_departures();
-        }
         if v["op"] == "presence" {
             return self.adventure_presence(v);
         }
@@ -412,7 +380,8 @@ impl App {
         }
         if op == "verification" {
             let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
-            let line = pyren3d_terrain::aventure_atlas::records::start_line(p).map(|(id, _)| id);
+            let line = (distance(p, HOSPICE_POS) <= 5.1)
+                .then_some(pyren3d_terrain::aventure_atlas::records::HOSPICE);
             let mut out =
                 json!({"avatar":a.avatar.id,"position":p,"line":line,"active":a.orders.is_some()});
             if v["avatar"] == a.avatar.id {
@@ -506,9 +475,12 @@ impl App {
         };
         let here = shelter.filter(|s| s.guarded());
         let guarded = here.map(|s| s.id.clone());
-        let hot = here
-            .and_then(|s| s.hut.as_ref())
-            .is_some_and(|h| matches!(h.etat(js_sys::Date::now() / 1000.), Etat::Ouvert { .. }));
+        let hot = here.and_then(|s| s.hut.as_ref()).is_some_and(|h| {
+            matches!(
+                climate::service(h, climate::game_time(js_sys::Date::now() / 1000.)),
+                Etat::Ouvert { .. }
+            )
+        });
         let board = || here.is_some() && a.table(p).iter().any(|s| s["id"] == id);
         match op {
             "camp-preview" => {
@@ -692,11 +664,19 @@ impl App {
                         }
                         // The initial marked approach remains available without equipment.
                         "approach" => {
-                            let goal = a.atlas.get(FIRST_HUT).ok_or(UNKNOWN)?.target(p);
+                            let goal = a.atlas.get(a.starting_hut()).ok_or(UNKNOWN)?.target(p);
                             (
-                                self.discovery_line(p, goal)
-                                    .ok_or("Rejoins le sentier balisé.")?,
-                                "Sentier de La Rencluse",
+                                if distance(p, goal) < 12. {
+                                    vec![p, goal]
+                                } else {
+                                    self.discovery_line(p, goal)
+                                        .ok_or("Rejoins le sentier balisé.")?
+                                },
+                                if a.avatar.hospice {
+                                    "Hospice de France"
+                                } else {
+                                    "La Rencluse"
+                                },
                             )
                         }
                         "follow" if a.pack.tracks_enabled() => {
@@ -868,11 +848,12 @@ impl App {
                 avatar.id = a.avatar.id.clone();
                 avatar.approach = a.avatar.approach;
                 avatar.near_hut = a.avatar.near_hut;
+                avatar.hospice = a.avatar.hospice;
                 if avatar.cap && journey.ui(&run)["cap"] != true {
                     return Err("Accessoire encore verrouillé.");
                 }
             }
-            _ => pack.apply(&mut run, &mut journey.drops, guarded.as_deref(), hot, v)?,
+            _ => pack.perform(&mut run, &mut journey, guarded.as_deref(), hot, v)?,
         }
         if op == "buy" && Pack::public_model(id).is_some_and(|(_, kind, _)| kind == "chart") {
             let hut = guarded

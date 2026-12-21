@@ -2591,7 +2591,9 @@ impl App {
                 if !self.seat_available() {
                     self.stand_up();
                 } else if let Some(seat) = &mut self.seat {
-                    seat.time_ms = js_sys::Date::now();
+                    seat.time_ms =
+                        pyren3d_terrain::aventure::climate::game_time(js_sys::Date::now() / 1000.)
+                            * 1000.;
                 }
             }
         } else if self.trail.sub == SubMode::Realistic && self.trail.physio.is_some() {

@@ -69,9 +69,19 @@ pub fn story(seconds: f64, heading: f32, pitch: f32) -> [[f32; 4]; 2] {
 /// scene clock controls the shower, never the speed of a streak. Sampling
 /// a slot directly avoids bursts after a suspended tab or a time jump.
 pub fn meteor(now_ms: f64, scene_ms: f64, rotation: Mat4) -> [[f32; 4]; 2] {
-    let slot = (now_ms / 3000.).floor() as u64;
+    streak(now_ms, scene_ms, rotation, false)
+}
+
+/// An active shower shares a radiant, candidate slots and timing across the party.
+pub fn shower(now_ms: f64, scene_ms: f64, rotation: Mat4) -> [[f32; 4]; 2] {
+    streak(now_ms, scene_ms, rotation, true)
+}
+fn streak(now_ms: f64, scene_ms: f64, rotation: Mat4, shower: bool) -> [[f32; 4]; 2] {
+    let period = if shower { 1250. } else { 3000. };
+    let slot = (now_ms / period).floor() as u64;
     let mut rng = CandidateRng::new(0x5a17_2026, (slot >> 32) as u32, slot as u32);
-    let elapsed = now_ms.rem_euclid(3000.) as f32 * 0.001 - 2.1 * rng.next_f32();
+    let elapsed =
+        now_ms.rem_euclid(period) as f32 * 0.001 - (period as f32 * 0.001 - 0.9) * rng.next_f32();
     let duration = 0.46 + 0.41 * rng.next_f32();
     let age = elapsed / duration;
     if !(0.0..1.0).contains(&age) {
@@ -79,7 +89,10 @@ pub fn meteor(now_ms: f64, scene_ms: f64, rotation: Mat4) -> [[f32; 4]; 2] {
     }
     let chance = rng.next_f32();
     let origin = direction(&mut rng);
-    let radiant = if chance < SPORADIC {
+    let radiant = if shower {
+        let az = (scene_ms / 86400000.) as f32 * 0.73;
+        Vec3::new(0.6 * az.sin(), 0.8, 0.6 * az.cos())
+    } else if chance < SPORADIC {
         direction(&mut rng)
     } else {
         let (activity, radiant) = perseids(scene_ms, rotation);
@@ -123,6 +136,18 @@ mod tests {
         assert!(head.y > 0. && head.w > 1.);
         assert!(head.truncate().dot(path.truncate()).abs() < 1e-5);
         assert_eq!(story(85., 180., 45.), EMPTY);
+    }
+    #[test]
+    fn adventure_shower_is_visible_even_outside_the_perseids() {
+        let start = PEAK - 90. * 86_400_000.;
+        let sky = sky_rotation(start, 42.694, 0.622);
+        let visible = (0..600)
+            .filter(|i| {
+                let dt = f64::from(*i) * 100.;
+                shower(start + dt, start + 6. * dt, sky) != EMPTY
+            })
+            .count();
+        assert!(visible > 150);
     }
     #[test]
     fn perseids_peak_in_august_but_sporadic_meteors_remain() {

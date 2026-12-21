@@ -41,6 +41,64 @@ impl Product {
     }
 
     pub(super) fn price(&self) -> u64 {
+        if self.consumable() {
+            self.rating()
+        } else {
+            0
+        }
+    }
+
+    // Keep the relative tiers of the previous catalogue without charging for equipment.
+    pub(super) fn requirement(&self) -> Option<&'static str> {
+        if self.consumable() {
+            return None;
+        }
+        let tier = self.rating();
+        Some(match self.id {
+            "short-double" => "Premier lac",
+            "short-thermique" | "tarp-rando" | "matelas-mousse" | "duvet-ete" | "rechaud-trek"
+            | "briquet" => "1 km",
+            "montre-gps" | "jumelles-4" => "Premier refuge",
+            "gps-randonnee" | "jumelles-8" => "Première espèce",
+            "jumelles-12" => "3 espèces",
+            "corde-club" | "baudrier-club" => "500 m D+",
+            "corde-legere" | "baudrier-leger" => "3 sommets",
+            "tente-altitude" | "sac-expedition-50" => "Premier 3 000",
+            _ => match self.kind {
+                "axe" | "crampons" if tier <= 400 => "1 km",
+                "axe" | "crampons" if tier <= 600 => "Premier col",
+                "axe" | "crampons" => "Premier sommet",
+                "middle" if tier >= 450 => "500 m D+",
+                "middle" => "1 km",
+                "bag" if tier >= 1500 => "Premier sommet",
+                "bag" if tier >= 500 => "500 m D+",
+                "bag" if tier >= 200 => "1 km",
+                "shoes" if tier > 100 => "Premier col",
+                "poles" if tier >= 300 => "500 m D+",
+                "bottle" if tier >= 175 => "Premier lac",
+                _ if tier <= 100 => "Premier refuge",
+                _ if tier <= 220 => "1 km",
+                _ if tier <= 500 => "500 m D+",
+                _ if tier <= 950 => "10 km",
+                _ => "3 sommets",
+            },
+        })
+    }
+
+    pub(super) fn seller(&self) -> Option<&'static str> {
+        self.exclusive().map(|(i, _)| {
+            [
+                "La Rencluse",
+                "Portillon",
+                "Cap de Llauset",
+                "Vénasque",
+                "Maupas",
+                "Hospice de France",
+            ][i]
+        })
+    }
+
+    pub(super) fn rating(&self) -> u64 {
         if let Some((_, price)) = self.exclusive() {
             return price;
         }

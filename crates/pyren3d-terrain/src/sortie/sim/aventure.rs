@@ -26,6 +26,7 @@ use crate::sortie::{
 use crate::weather::{series::GroundState, MeteoParams};
 use serde::{Deserialize, Serialize};
 
+pub mod climate;
 mod journey;
 pub mod pack;
 pub(crate) mod rewards;

@@ -126,7 +126,7 @@ fn rescue_prefers_the_last_guarded_hut_even_after_a_revisit_and_reload() {
     assert_eq!(j.rescue_destination(), FIRST_HUT);
     assert_eq!(
         j.ui(&run)["destination"],
-        json!({"id":FIRST_HUT,"name":"La Rencluse"})
+        json!({"id":FIRST_HUT,"name":"Hospice de France"})
     );
     j.outing.last_move = Some(run.clock_s);
     j.visit(&run, "a", "Refuge A", "refuge", 1900., false, true);

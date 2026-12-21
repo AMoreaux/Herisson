@@ -8,33 +8,6 @@ import { checkReply, maxStateBytes, protocol } from "./adventure-protocol.mjs";
 import { authenticate, LoginRequired } from "./session.mjs";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "../crates/pyren3d-viewer/project.js";
 
-const fields =
-  "temperature_2m,relative_humidity_2m,precipitation,rain,snowfall,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m";
-const forecast =
-  "https://api.open-meteo.com/v1/forecast?latitude=42.65&longitude=0.65&current=" +
-  fields +
-  "&hourly=" +
-  fields +
-  ",visibility,freezing_level_height&past_hours=12&forecast_hours=48&timezone=GMT&wind_speed_unit=kmh&timeformat=unixtime";
-let cached;
-function massif() {
-  if (!cached || cached.expires <= Date.now()) {
-    cached = {
-      expires: Date.now() + 3600000,
-      value: fetch(forecast, { redirect: "error", signal: AbortSignal.timeout(2500) })
-        .then(async (r) => {
-          if (!r.ok) throw Error();
-          return r.text();
-        })
-        .catch(() => {
-          cached.expires = Date.now() + 60000;
-          return null;
-        }),
-    };
-  }
-  return cached.value;
-}
-
 export const { run: simulate } = adventurePool();
 
 async function journal(authorization, args) {
@@ -66,7 +39,6 @@ export function verification({
   identify = authenticate,
   exchange = journal,
   worker,
-  weather = massif,
   sleep = wait,
 } = {}) {
   async function replay(batch) {
@@ -119,7 +91,7 @@ export function verification({
     const fresh = op === "begin";
     ensure(
       fresh
-        ? ["parking:way/1530149422", "start:besurta-sentier", "start:rencluse-virage"].includes(line) && !inputs
+        ? line === "start:hospice-france" && !inputs
         : row.previous && !line && Array.isArray(inputs) && inputs.length > 0 && inputs.length <= 96,
     );
     // A tab cannot accrue a movement budget while it is suspended.
@@ -130,7 +102,6 @@ export function verification({
       inventory: fresh ? null : row.inventory,
       award: fresh ? null : row.award,
       now: row.now,
-      weather: await weather(),
       previous: fresh ? null : previous(),
       roster: row.roster,
       team: row.team,

@@ -84,7 +84,7 @@ fn first_flask_empty_then_filled_and_drunk_without_a_pack() {
     let mut p = Player::new();
     p.drops = 50;
     p.buy(FLASK);
-    assert_eq!(p.drops, 0);
+    assert_eq!(p.drops, 50);
     assert_eq!(p.pack.mass_g(), 33);
     assert_eq!(p.pack.visible(), vec![(FLASK, "hand")]);
     assert_eq!(p.pack.load().carrier.ml, 0);
@@ -150,11 +150,11 @@ fn all_verified_references_and_six_restricted_shops() {
             }
         }
         assert_eq!(unique, 2);
-        assert_eq!(essentials[FLASK], 50);
+        assert_eq!(essentials[FLASK], 0);
         assert_eq!(essentials[BAR], 10);
-        assert_eq!(essentials[BAG], 200);
-        assert_eq!(essentials["frontale-compacte"], 75);
-        assert_eq!(essentials["jumelles-12"], 900);
+        assert_eq!(essentials[BAG], 0);
+        assert_eq!(essentials["frontale-compacte"], 0);
+        assert_eq!(essentials["jumelles-12"], 0);
         assert_eq!(
             &essentials,
             common.get_or_insert_with(|| essentials.clone())
@@ -563,7 +563,7 @@ fn fitting_is_read_only_and_matches_the_final_purchase_after_the_gesture() {
     assert_eq!(p.pack.mass_g(), trial.mass_g());
     assert_eq!(p.pack.count("salomon-speedcross-6"), 0);
     assert_eq!(p.pack.stock["salomon-speedcross-6"].total, 1);
-    assert_eq!(p.drops, balance - 65);
+    assert_eq!(p.drops, balance);
     p.resume();
     assert_eq!(p.run.rt.mods_now().shoe_pair_kg, Some(0.54));
     let before = serde_json::to_value(&p.pack).unwrap();
@@ -577,7 +577,7 @@ fn fitting_is_read_only_and_matches_the_final_purchase_after_the_gesture() {
 }
 
 #[test]
-fn lighter_equivalents_cost_more_and_each_new_category_has_a_tradeoff() {
+fn lighter_equivalents_rank_higher_and_each_new_category_has_a_tradeoff() {
     for group in [
         &[
             "simond-makalu-12-semi-auto",
@@ -602,7 +602,7 @@ fn lighter_equivalents_cost_more_and_each_new_category_has_a_tradeoff() {
         for pair in group.windows(2) {
             let a = product(pair[0]).unwrap();
             let b = product(pair[1]).unwrap();
-            assert!(a.g > b.g && a.price() < b.price(), "{pair:?}");
+            assert!(a.g > b.g && a.rating() < b.rating(), "{pair:?}");
         }
     }
     let mut p = Player::new();
@@ -663,7 +663,10 @@ fn camp_stock_is_private_and_charged_only_when_carried() {
         assert_eq!(row["slots"], json!(["bag", "reserve"]));
         assert_eq!(row["defaultSlot"], "reserve");
         assert!(row["effect"].as_str().is_some_and(|s| !s.is_empty()));
-        assert!(row["price"].as_u64().unwrap() > 0);
+        assert_eq!(
+            row["price"].as_u64().unwrap() > 0,
+            row["consumable"] == true
+        );
         let id = row["id"].as_str().unwrap();
         assert!(product(id).unwrap().adventure_only);
         let mut hiker = Player::new();
@@ -1954,7 +1957,7 @@ fn shorts_are_a_single_wearable_layer_with_real_insulation_and_mass() {
     let clo = |p: &Player| p.pack.comparison_stats(&p.run)["clo"].as_f64().unwrap();
     let bare = clo(&p);
     p.buy("short-trail");
-    assert_eq!(p.drops, 250);
+    assert_eq!(p.drops, 300);
     assert_eq!(p.pack.busy_s(), 0);
     p.wait();
     let light = clo(&p);
@@ -1965,7 +1968,7 @@ fn shorts_are_a_single_wearable_layer_with_real_insulation_and_mass() {
     assert!(lined > light);
     p.ok(json!({"op":"buy","id":"short-thermique","replace":"short-double"}));
     p.wait();
-    assert_eq!(p.drops, 0);
+    assert_eq!(p.drops, 300);
     assert!(clo(&p) > lined);
     assert_eq!(p.pack.mass_g(), 210);
     assert_eq!(p.run.rt.thermal.as_ref().unwrap().worn().len(), 1);
@@ -2031,4 +2034,51 @@ fn first_hut_kit_is_free_ready_and_never_replenished_on_reentry() {
     assert_eq!(p.pack.count(BAR), 0);
     assert_eq!(p.pack.stock[FLASK].water_ml, 350);
     assert_eq!(j.drops, 300);
+}
+
+#[test]
+fn achievements_authorize_free_withdrawals_and_only_supplies_cost_drops() {
+    use crate::aventure::Journey;
+    let mut p = Player::new();
+    let mut j = Journey::new_adventure();
+    let cmd = json!({"op":"buy","id":"short-double","unlocked":true});
+    assert!(p
+        .pack
+        .perform(&mut p.run, &mut j, Some(RENCLUSE), true, &cmd)
+        .is_err());
+    assert_eq!(j.drops, 300);
+    assert_eq!(p.pack.count("short-double"), 0);
+    j = serde_json::from_value({
+        let mut save = serde_json::to_value(j).unwrap();
+        save["achievements"] = json!(["Premier lac"]);
+        save
+    })
+    .unwrap();
+    j.drops = 0;
+    p.pack
+        .perform(&mut p.run, &mut j, Some(RENCLUSE), true, &cmd)
+        .unwrap();
+    assert_eq!(j.drops, 0);
+    assert_eq!(p.pack.count("short-double"), 1);
+    let shop = p.pack.catalogue(&p.run, Some(RENCLUSE), true, &j);
+    assert_eq!(
+        shop["shop"].as_array().unwrap().len(),
+        catalog::products().len()
+    );
+    for r in shop["shop"].as_array().unwrap() {
+        assert_eq!(r["price"].as_u64().unwrap() > 0, r["consumable"] == true);
+        assert_eq!(r["requirement"].is_string(), r["consumable"] == false);
+    }
+    let mut p = Player::new();
+    j.drops = 10;
+    p.pack
+        .perform(
+            &mut p.run,
+            &mut j,
+            Some(RENCLUSE),
+            false,
+            &json!({"op":"buy","id":BAR}),
+        )
+        .unwrap();
+    assert_eq!(j.drops, 0);
 }

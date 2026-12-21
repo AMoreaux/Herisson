@@ -218,7 +218,7 @@ export async function installVerified(host, { owner, command, notice, visible, r
           " gouttes · " +
           (d.team > 1 ? "Cordée de " + d.team : "Solo") +
           " · " +
-          (d.live ? "Météo du massif" : "Météo partielle") +
+          (d.live ? "Climat du jeu" : "Météo partielle") +
           " · Écart " +
           number(gap(here.position, d.position)) +
           " m"

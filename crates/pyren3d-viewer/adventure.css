@@ -720,6 +720,9 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
   text-align: left;
   min-width: 0;
 }
+.av-grid .av-item[data-locked] .av-art { filter: grayscale(1); opacity: .52; }
+.av-grid .av-item[data-locked] small { color: #ffbf8a; font-weight: 600; }
+.av-unlock { border-left: 3px solid var(--av-gold); padding: 6px 10px; }
 .av-grid .av-item[aria-pressed="true"] {
   color: var(--av-fg);
   background: linear-gradient(160deg, #453631, #1d2831);

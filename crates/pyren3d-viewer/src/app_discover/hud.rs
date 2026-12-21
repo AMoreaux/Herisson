@@ -356,6 +356,8 @@ impl App {
                 let hr = run.last_readout.map_or(engine.athlete.hr_rest, |r| r.hr);
                 state["adventure"] = json!(true);
                 state["daylightS"] = json!(adventure.clock.daylight_s(scene_ms));
+                state["season"] =
+                    json!(pyren3d_terrain::aventure::climate::season(scene_ms / 1000.));
                 add_readings(&mut state, &adventure.physio);
                 state["journal"] = adventure.status([self.trail.free.x, self.trail.free.y]);
                 state["journal"]["heading"] = json!(self.camera.heading_deg);

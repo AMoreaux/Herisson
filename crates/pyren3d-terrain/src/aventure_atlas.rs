@@ -15,7 +15,8 @@ pub use approach::FirstApproach;
 #[path = "aventure_records.rs"]
 pub mod records;
 type Point = [f64; 2];
-pub const FIRST_HUT: &str = "refuge:way/220270171";
+pub const FIRST_HUT: &str = "refuge:way/63820853";
+pub const RENCLUSE: &str = "refuge:way/220270171";
 pub const CELL_M: f64 = 100.;
 
 #[derive(Debug)]
@@ -488,6 +489,22 @@ mod tests {
         assert_eq!(a.sites.iter().filter(|s| s.family == "lac").count(), 98);
         assert_eq!(a.sites.iter().filter(|s| s.family == "col").count(), 82);
         assert_eq!(a.get("sommet:node/4252339778").unwrap().prize(), 3000);
+    }
+
+    #[test]
+    fn hospice_start_is_outside_and_aligned_with_the_actual_door() {
+        let atlas = catalog();
+        let hut = atlas.get(FIRST_HUT).unwrap();
+        assert_eq!(hut.name, "Hospice de France");
+        let door = hut.door().unwrap();
+        let p = [door[0] + 2.386, door[1] + 4.394];
+        let mut book = Book::default();
+        let (arrivals, _) = book.advance(&atlas, p, 1, |_| None);
+        assert!(arrivals.iter().any(|i| atlas.sites[*i].id == FIRST_HUT));
+        assert_eq!(book.shelter_at(&atlas, p).unwrap().id, FIRST_HUT);
+        assert!(book.cross_door(&atlas, p, true).is_err());
+        assert!((4.9..5.1).contains(&distance(p, door)));
+        book.cross_door(&atlas, door, true).unwrap();
     }
 
     #[test]

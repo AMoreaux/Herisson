@@ -23,7 +23,7 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
                 team: 1,
                 roster: String::new(),
                 award: None,
-                weather: None,
+                _legacy_weather: None,
             },
         )
     };

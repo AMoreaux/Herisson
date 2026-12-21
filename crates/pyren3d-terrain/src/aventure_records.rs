@@ -10,6 +10,10 @@ mod ghost;
 #[path = "aventure_records/tests.rs"]
 mod tests;
 
+/// Five metres in front of the surveyed Hospice entrance, facing its steps.
+pub const HOSPICE: &str = "start:hospice-france";
+pub const HOSPICE_POS: [f64; 2] = [3280.9713, 6803.1040];
+
 pub const PARKING: &str = "parking:way/1530149422";
 pub const TRAILHEAD: &str = "start:besurta-sentier";
 pub const TRAILHEAD_POS: [f64; 2] = [2964.7147, 1871.2537];
@@ -26,7 +30,9 @@ pub fn parking_position(projection: &crate::LocalProjection) -> [f64; 2] {
 }
 
 pub fn start_line(pos: [f64; 2]) -> Option<(&'static str, &'static str)> {
-    if super::distance(pos, FINAL_BEND_POS) <= 5. {
+    if super::distance(pos, HOSPICE_POS) <= 5.1 {
+        Some((HOSPICE, "Hospice de France"))
+    } else if super::distance(pos, FINAL_BEND_POS) <= 5. {
         Some((FINAL_BEND, "Dernier virage de La Rencluse"))
     } else if super::distance(pos, TRAILHEAD_POS) <= 5. {
         Some((TRAILHEAD, "Sentier de La Rencluse"))

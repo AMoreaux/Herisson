@@ -1519,7 +1519,7 @@ function init() {
     by("rh-adv-clock").hidden = !s.adventure;
     if (s.adventure) {
       const { hour, light } = adventureClock(s.scene, s.daylightS);
-      set("rh-adv-hour", hour);
+      set("rh-adv-hour", s.season ? hour + " · " + s.season : hour);
       set("rh-daylight", light);
     }
     set(s.adventure ? "rh-adv-elapsed" : "rh-timer", elapsed(Math.floor(s.time)));

@@ -108,6 +108,10 @@ pub struct Journey {
 }
 
 impl Journey {
+    pub(super) fn earned(&self, achievement: &str) -> bool {
+        self.achievements.contains(achievement)
+    }
+
     /// The starting allowance is neither an outing reward nor a refill.
     pub fn new_adventure() -> Self {
         Self {
@@ -124,7 +128,11 @@ impl Journey {
         hut: &str,
     ) -> Result<bool, &'static str> {
         let mut granted = false;
-        if hut == crate::aventure_atlas::FIRST_HUT && !self.starter_received {
+        if matches!(
+            hut,
+            crate::aventure_atlas::FIRST_HUT | crate::aventure_atlas::RENCLUSE
+        ) && !self.starter_received
+        {
             granted = pack.starter_kit(run)?;
             self.starter_received = true;
         }
@@ -319,7 +327,7 @@ impl Journey {
         let active = run.rt.profile.as_ref().expect("Aventure profile");
         let hut = self.rescue_destination();
         let destination = self.stamps.get(hut).map_or_else(
-            || json!({"id":hut, "name":"La Rencluse"}),
+            || json!({"id":hut, "name":"Hospice de France"}),
             |stamp| json!(stamp),
         );
         json!({

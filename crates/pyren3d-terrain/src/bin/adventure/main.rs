@@ -4,7 +4,10 @@
 mod step;
 mod version;
 mod world;
+#[cfg(test)]
+use pyren3d_terrain::sortie::sim::SimWeather;
 use pyren3d_terrain::{
+    aventure::climate,
     aventure::{self, pack::Pack, Checkpoint, Journey},
     aventure_atlas::{
         distance,
@@ -17,8 +20,8 @@ use pyren3d_terrain::{
         params::Params,
     },
     ravitaillement::saisons::Etat,
-    sortie::sim::{ManualInput, Phase, SimWeather, Sortie},
-    weather::{self, Source},
+    sortie::sim::{ManualInput, Phase, Sortie},
+    weather,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -33,7 +36,8 @@ struct Batch {
     protocol: u16,
     trip: String,
     now: i64,
-    weather: Option<String>,
+    #[serde(rename = "weather")]
+    _legacy_weather: Option<String>,
     previous: Option<String>,
     // Both come only from the private, locked transfer and summit ledgers.
     inventory: Option<Pack>,
@@ -71,18 +75,6 @@ struct State {
     slope: pyren3d_terrain::trail_mode::speed::SlopeSmoother,
 }
 
-fn conditions(raw: Option<&str>, now: i64) -> SimWeather {
-    raw.and_then(|s| weather::openmeteo::parse(s, 12).ok())
-        .filter(|r| (r.now.time_s - now / 1000).abs() <= 7200)
-        .map_or(SimWeather::None, |r| SimWeather::Fixed {
-            values: r.now,
-            source: Source::Live {
-                fetched_at_ms: now as f64,
-                age_s: 0.,
-            },
-        })
-}
-
 fn simulate(w: &World, b: Batch) -> Result<Value, String> {
     if b.protocol != PROTOCOL {
         return Err("Version du protocole Aventure incompatible.".into());
@@ -90,8 +82,8 @@ fn simulate(w: &World, b: Batch) -> Result<Value, String> {
     if b.inputs.len() > 96 || !(1..=4).contains(&b.team) || b.now <= 0 {
         return Err("Envoi invalide.".into());
     }
-    let weather = conditions(b.weather.as_deref(), b.now);
-    let at_s = b.now as f64 / 1000.;
+    let at_s = climate::game_time(b.now as f64 / 1000.);
+    let weather = climate::simulation(at_s);
     let (mut s, mut run) = if let Some(previous) = b.previous {
         let mut s: State = serde_json::from_str(&previous).map_err(|_| "Reprise impossible.")?;
         w.simulation.check(s.simulation.as_ref())?;
@@ -116,6 +108,7 @@ fn simulate(w: &World, b: Batch) -> Result<Value, String> {
         (s, run)
     } else {
         let at = match b.line.as_deref() {
+            Some(records::HOSPICE) => records::HOSPICE_POS,
             Some(records::PARKING) => w.parking,
             Some(records::TRAILHEAD) => records::TRAILHEAD_POS,
             Some(records::FINAL_BEND) => records::FINAL_BEND_POS,
@@ -178,7 +171,8 @@ fn simulate(w: &World, b: Batch) -> Result<Value, String> {
         time += cost(&input);
         let now = time / 1000.;
         let ms = time.round() as i64;
-        aventure::refresh(&mut run, now, weather.clone());
+        let scene = climate::game_time(now);
+        aventure::refresh(&mut run, scene, climate::simulation(scene));
         s.journey
             .prepare(&mut run, s.pack.light(), usize::from(b.team));
         match input {
@@ -315,9 +309,9 @@ impl State {
             .book
             .shelter_access(&w.atlas, self.at)
             .filter(|h| h.guarded());
-        let hot = hut
-            .and_then(|s| s.hut.as_ref())
-            .is_some_and(|h| matches!(h.etat(run.scene_unix_s()), Etat::Ouvert { .. }));
+        let hot = hut.and_then(|s| s.hut.as_ref()).is_some_and(|h| {
+            matches!(climate::service(h, run.scene_unix_s()), Etat::Ouvert { .. })
+        });
         if self.journey.resting()
             || (op != "decide" && (self.journey.waiting() || self.pack.busy_s() > 0))
         {
@@ -368,15 +362,9 @@ impl State {
                 self.pack.fill_at_source(run, !source.potable)?;
             }
             "buy" | "move" | "save" | "load" | "light" | "battery" | "lantern-on"
-            | "lantern-off" | "lantern-charge" | "cook" | "eat" | "drink" | "cup" | "fill" => {
-                self.pack.apply(
-                    run,
-                    &mut self.journey.drops,
-                    hut.map(|h| h.id.as_str()),
-                    hot,
-                    a,
-                )?
-            }
+            | "lantern-off" | "lantern-charge" | "cook" | "eat" | "drink" | "cup" | "fill" => self
+                .pack
+                .perform(run, &mut self.journey, hut.map(|h| h.id.as_str()), hot, a)?,
             _ => return Err("Commande non reconnue.".into()),
         }
         Ok(())
@@ -415,6 +403,12 @@ fn refuge_replay_requires_entry_preserves_position_and_locks_services_on_exit() 
         .get(pyren3d_terrain::aventure_atlas::FIRST_HUT)
         .unwrap();
     let at = hut.door().unwrap();
+    assert!(
+        (4.9..5.1).contains(&pyren3d_terrain::aventure_atlas::distance(
+            at,
+            records::HOSPICE_POS
+        ))
+    );
     let mut run = aventure::start(
         [at[0], at[1], world.z(at).unwrap()],
         1_798_675_200.,
@@ -470,7 +464,7 @@ fn refuge_replay_requires_entry_preserves_position_and_locks_services_on_exit() 
     state
         .walk(&world, &mut run, [at[0] + 5., at[1]], 65, false)
         .unwrap();
-    assert_eq!(state.at, at);
+    assert!(pyren3d_terrain::aventure_atlas::distance(state.at, at) < 1e-8);
     assert_eq!(run.rt.session.distance_m, 0.);
     state.action(&world, &mut run, &charge).unwrap();
     assert!(state.action(&world, &mut run, &charge).is_err());
