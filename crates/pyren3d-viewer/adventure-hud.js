@@ -295,7 +295,7 @@ export const adventureHelp = `
     <dt>Effort réel</dt><dd>Voir comment le terrain et les six fatigues influencent ton effort.</dd>
     <dt>I</dt><dd>Activer ou couper le suivi des sentiers.</dd>
     <dt>C</dt><dd>Changer de caméra.</dd>
-    <dt>M · Boussole</dt><dd>Après tes premiers pas, ouvre la carte du carnet. La montre GPS permet de suivre tes traces et d’afficher une mini-carte.</dd>
+    <dt>M · Boussole</dt><dd>Passe de la vue trail à la carte 3D et inversement. La montre GPS permet de suivre tes traces et d’afficher une mini-carte.</dd>
     <dt>Maj + N</dt><dd>Ouvrir ou fermer le carnet naturaliste.</dd>
   </dl>`;
 

@@ -342,21 +342,6 @@ body:not([data-adventure]) #av-quick,
 .av-kpis b {
   margin-top: 4px;
 }
-.av-unknown {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, 16px);
-  gap: 4px;
-  margin: 10px 0;
-}
-.av-unknown i {
-  height: 16px;
-  border: 1px solid #93abbd5e;
-  background: #32495c;
-  clip-path: polygon(0 100%, 43% 0, 66% 57%, 76% 32%, 100% 100%);
-}
-.av-unknown i:hover {
-  background: #6d8496;
-}
 .av-dialog[open]:has(.av-map-entry, .av-outings) { height: fit-content; }
 .av-map-entry .av-search { width: 100%; }
 .av-map-entry [data-av="view-track"] { background: var(--av-gold); color: #0b1a28; }
@@ -1140,6 +1125,18 @@ body[data-adventure] #refuge-card .tc-close {
 }
 #av-compass button:disabled { pointer-events: none; opacity: 1; }
 #av-compass .av-dial { width: 76px; border-radius: 50%; }
+#av-compass .av-dial span {
+  display: block;
+  width: fit-content;
+  margin: -5px auto 0;
+  position: relative;
+  padding: 2px 10px;
+  background: #102335;
+  border: 1px solid #ffffff45;
+  border-radius: 12px;
+}
+#av-compass .av-dial.overview span { background: #ff9856; color: #091a28; }
+#av-compass .av-dial:is(:hover, :focus-visible) { outline: 2px solid #ff9856; outline-offset: 2px; }
 #av-compass canvas { display: block; width: 100%; height: auto; }
 #av-compass.expanded .av-dial { width: 154px; }
 #av-compass :is(.av-fold, .av-bearing) {
@@ -1453,6 +1450,7 @@ body:has(#av-placement:not([hidden])) :is(
   overflow: hidden;
 }
 #av-compass .av-map-tools button { width: 44px; height: 44px; font-size: 23px; }
+#av-compass .av-map-tools .av-north { font-size: 16px; color: #ff9486; }
 #av-compass .av-map-tools button + button { border-top: 1px solid #ffffff38; }
 #av-compass .av-map-tools button:is(:hover,:active,:focus-visible) { background: #30475d; }
 #av-compass .av-scale {

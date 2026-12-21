@@ -508,7 +508,7 @@ La fiche du gardien ou du tableau simule la sortie à effort et météo constant
 
 Ouvre **Optimiser mon équipement** pour examiner les changements proposés avec les affaires sur toi et dans ton coffre. **Appliquer et recalculer** valide le rangement au refuge, conserve tes kits et ne dépense aucune goutte. Vérifie les manques restants, le remplissage des flasques et le réglage de la lampe avant de partir.
 
-Dans **Carnet > Passeport > Mon sommet**, choisis un sommet et touche **Viser ce sommet**. Les étapes conseillées suivent ta progression, tes crampons et la cordée selon la destination. Cet objectif reste enregistré au fil des sorties. Il ne révèle pas la position du sommet et tu peux suivre une autre expédition en même temps.
+Dans **Carnet > Aventure > Choisir mon sommet**, recherche un nom et touche le sommet pour le sélectionner. Tu peux ensuite le modifier ou le retirer depuis le Carnet. Les étapes conseillées suivent ta progression, tes crampons et la cordée selon la destination. Cet objectif reste enregistré au fil des sorties. Il ne révèle pas la position du sommet et tu peux suivre une autre expédition en même temps.
 
 L’objectif actif reste en tête du journal. Le défi de montée suit le D+ de la sortie en cours. Les gains « Si activé » supposent que tu as choisi cet objectif avant de le réaliser. Les succès affichés sur la fiche sont des prévisions.
 
@@ -580,9 +580,9 @@ Dans **Coffre > Orientation**, le succès **3 km** permet de retirer gratuitemen
 
 Appuie sur **M** ou touche la boussole pour ouvrir la **carte 3D**. Le brouillard se dissipe sur les cellules de 100 m parcourues. La carte reste éclairée de jour, même pendant une sortie nocturne. La brume bleue suggère le relief sans dévoiler les chemins ni les lieux inconnus. Touche un lieu visité pour consulter sa fiche avant de choisir **Rejoindre**. Sans calcul d’itinéraire, la distance est donnée à vol d’oiseau.
 
-Les boutons **+** et **−** règlent le zoom. L’échelle est indicative au centre de la vue, car elle varie avec la pente et la perspective. Sur la carte, touche la boussole pour remettre le nord en haut.
+Les boutons **+** et **−** règlent le zoom. L’échelle est indicative au centre de la vue, car elle varie avec la pente et la perspective. Touche **N** près du zoom pour remettre le nord en haut.
 
-La carte cadre ta position et jusqu’à 180 m du trajet restant. Après un déplacement manuel ou un zoom, utilise la cible pour retrouver ce cadrage. Sur téléphone, le panneau se réduit à l’ouverture. Touche **État** pour retrouver les dix jauges. Le guidage et les actions du lieu restent accessibles, même panneau replié. Choisis **Retour au terrain** ou appuie sur **M** pour revenir à la vue précédente.
+La carte cadre ta position et jusqu’à 180 m du trajet restant. Après un déplacement manuel ou un zoom, utilise la cible pour retrouver ce cadrage. Sur téléphone, le panneau se réduit à l’ouverture. Touche **État** pour retrouver les dix jauges. Le guidage et les actions du lieu restent accessibles, même panneau replié. Touche à nouveau la boussole ou appuie sur **M** pour revenir à la vue trail.
 
 Au refuge, ouvre **Carte** pour rechercher un lieu sans sortir. Pour un lieu déjà visité, **Sortir et y aller** lance la marche depuis ta position, même sans GPS. Le trajet prend du temps et consomme tes réserves.
 

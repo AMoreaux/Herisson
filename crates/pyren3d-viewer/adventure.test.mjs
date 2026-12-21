@@ -5,7 +5,7 @@ import { navigation, relativePoint } from "./adventure-navigation.js";
 import { serviceReadings } from "./adventure-services.js";
 import { avatarForm, previewMesh } from "./adventure-avatar.js";
 import { consumablePreview, adventureCommand, campPreviewPanel, lampStatus, nextStep, packStatus } from "./adventure.js";
-import { comparison, renderBook, routePreview, searchPlaces, territory } from "./adventure-carnet.js";
+import { comparison, renderBook, routePreview, searchPlaces, summitChoices, territory } from "./adventure-carnet.js";
 
 function storeRows(state, category) {
   return renderBook("shop", { here: { guarded: true, name: "Refuge" }, ...state }, { category });
@@ -96,7 +96,7 @@ test("identifying a place reveals its label, never a visit, and search respects 
   assert.match(passport, /Peu commun<\/span><b>0 \/ 1<\/b>/);
   assert.match(passport, /data-av="route"/);
   assert.doesNotMatch(passport, /data-av="gps"/);
-  assert.match(passport, /1 lieux inconnus/);
+  assert.match(passport, /1 lieu inconnu/);
   assert.equal((passport.match(/data-av="share"/g) || []).length, 1);
   assert.match(searchPlaces(s, "etang"), /Étang &lt;haut&gt;/);
   assert.doesNotMatch(searchPlaces(s, "etang"), /Visité|<haut>/);
@@ -1056,7 +1056,7 @@ test("compass skips unchanged angles but always renders the live party radar", (
   globalThis.document = {
     body: { append() {} },
     createElement: tag => tag === "canvas" ? { getContext: () => ctx } :
-      tag === "section" ? host : { ...button(), firstElementChild: {}, lastElementChild: {}, style: {} },
+      tag === "section" ? host : { ...button(), children: [{}, {}, {}], style: {} },
   };
   const compass = navigation(() => ({ terrain: { tiles: [], step: 10 }, places: [], sources: [] }), () => {});
   const goal = { name: "Refuge", bearing: 25, distance: 45 };
@@ -1323,4 +1323,26 @@ test("le carnet sépare les exploits restants des succès acquis", () => {
   assert.match(partial, /Accomplis · 1[\s\S]*1 km[\s\S]*✓[\s\S]*À accomplir · 1[\s\S]*21 km sans dépasser Z2/);
   assert.doesNotMatch(partial, /Distance/);
   assert.match(page(["1 km", "21 km sans dépasser Z2"]), /Tous les exploits sont accomplis/);
+});
+
+test("le sommet se choisit depuis le carnet et le passeport reste une collection", () => {
+  const hut = { id: "hut", kind: "refuge", guarded: true, name: "Hospice", distance: 45 };
+  const s = {
+    avatar: person, status: {}, pack: { waterMl: 0, massG: 0 }, tracks: [], places: [hut],
+    journey: { stamps: [{ id: hut.id, name: hut.name, at: 1, visits: 1, rarity: "Rare" }], rewards: { tiers: [] } },
+    summits: [{ id: "p1", name: "Pic de Néouvielle", alt: 3091 }, { id: "p2", name: "Aneto" }],
+  };
+  const book = renderBook("book", s);
+  assert.match(book, /data-av="summit"[^>]*>Choisir mon sommet/);
+  assert.match(book, /data-av="pack"[^>]*>Mon sac/);
+  assert.match(renderBook("summit", s), /data-av="ambition" data-id="p1"/);
+  assert.match(summitChoices(s, "neou"), /Néouvielle/);
+  assert.doesNotMatch(summitChoices(s, "neou"), /Aneto/);
+  s.ambition = s.summits[0];
+  assert.match(renderBook("summit", s), /Retirer le sommet/);
+  assert.doesNotMatch(summitChoices(s), /Néouvielle/);
+  const passport = renderBook("passport", s);
+  assert.match(passport, /Refuges · 1 \/ 1/);
+  assert.match(passport, /1 visite ·/);
+  assert.doesNotMatch(passport, /boutique|data-av="(shop|summit|ambition)"|<details/i);
 });
