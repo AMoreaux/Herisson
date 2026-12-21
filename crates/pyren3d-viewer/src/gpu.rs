@@ -130,7 +130,11 @@ pub struct GpuMesh {
     pub serial: u64,
 }
 
+#[path = "exploration.rs"]
+mod exploration;
+
 pub struct Gpu {
+    explored: Option<exploration::Exploration>,
     device: wgpu::Device,
     pub(crate) queue: wgpu::Queue,
     surface: wgpu::Surface<'static>,
@@ -601,6 +605,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
     let (azimuth, elevation) = SunPreset::ApresMidi.sun();
     let lighting = light_for(azimuth, elevation, SunPreset::ApresMidi.palette());
     Ok(Gpu {
+        explored: None,
         device,
         queue,
         surface,
@@ -1231,7 +1236,13 @@ impl Gpu {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("frame"),
             });
-        let light = self.lighting;
+        // Keep the relief legible at night without advancing the simulation clock.
+        let light = if self.explored.is_some() {
+            let (azimuth, elevation) = SunPreset::ApresMidi.sun();
+            light_for(azimuth, elevation, SunPreset::ApresMidi.palette())
+        } else {
+            self.lighting
+        };
         let illustrated = crate::ortho::illustrated();
         let moonlit = light.elevation_deg < -2.
             && self.moon_shadow[1] > 0.
@@ -1434,6 +1445,16 @@ impl Gpu {
             if self.buildings.passage[3] < 0.32 {
                 self.precip.draw(&mut pass);
             }
+        }
+        if let Some(mask) = &self.explored {
+            mask.draw(
+                &self.queue,
+                &mut encoder,
+                &view,
+                &self.depth,
+                view_proj,
+                meshes,
+            );
         }
         self.queue.submit(std::iter::once(encoder.finish()));
         self.queue.present(frame);

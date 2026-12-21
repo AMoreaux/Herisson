@@ -105,7 +105,7 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) pack: Pack,
     pub(in crate::app) book: Book,
     pub(in crate::app) avatar: Avatar,
-    atlas: Atlas,
+    pub(in crate::app) atlas: Atlas,
     last_survey: Option<[f64; 2]>,
     pub(in crate::app) approach: Option<FirstApproach>,
     pub(in crate::app) sight: Option<&'static str>,

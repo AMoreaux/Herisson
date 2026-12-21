@@ -301,7 +301,7 @@ export function adventureDesk() {
       panel.scrollTop = questScroll[i] || 0;
     });
     showProducts();
-    if (page === "map") drawHistory(content, state, state.dailyRoute);
+    if (page === "map") drawHistory(content, state, state.dailyRoute, travel);
     if (page === "records")
       import("./adventure-records.js")
         .then((m) => {
@@ -452,6 +452,25 @@ export function adventureDesk() {
     }
     origin?.focus();
   }
+  function selectQuest(id) {
+    const list = at(".av-quest-list");
+    const scroll = list?.scrollTop;
+    gear.quest = id;
+    paint(false, ".av-quest-detail");
+    if (list && !singleColumn()) at(".av-quest-list").scrollTop = scroll;
+    if (!list && singleColumn()) at(".av-quest-detail").scrollIntoView({ block: "nearest" });
+  }
+  function travel(id, op = "gps") {
+    try {
+      command(op, { id });
+      compass.aim(null);
+      if (live.paused) document.getElementById("rh-pause").click();
+      dialog.close();
+    } catch (error) {
+      if (!dialog.open) load("map", "");
+      notice(error.message);
+    }
+  }
   async function action(e) {
     const el = e.target.closest("[data-av]");
     if (!el || el.disabled) return;
@@ -461,18 +480,11 @@ export function adventureDesk() {
     notice("");
     try {
       if (av === "resume" || av === "sos-pause") return document.getElementById("rh-pause").click();
+      if (av === "explore-view") return toggleMap();
       if (av === "exit") return command("exit");
       if (av === "close") return dialog.close();
       if (av === "back") return goBack();
-      if (av === "quest") {
-        const list = at(".av-quest-list");
-        const scroll = list?.scrollTop;
-        gear.quest = id;
-        paint(false, ".av-quest-detail");
-        if (list && !singleColumn()) at(".av-quest-list").scrollTop = scroll;
-        if (!list && singleColumn()) at(".av-quest-detail").scrollIntoView({ block: "nearest" });
-        return;
-      }
+      if (av === "quest") return selectQuest(id);
       if (el.dataset.section) return load(av, id, false, el.dataset.section);
       if (av === "section") return switchSection(id);
       if (av === "browse") return switchSection("shop", { category: id });
@@ -570,10 +582,7 @@ export function adventureDesk() {
         return;
       }
       if (["gps", "approach", "follow"].includes(av)) {
-        command(av, { id });
-        compass.aim(null);
-        if (live.paused) document.getElementById("rh-pause").click();
-        return dialog.close();
+        return travel(id, av);
       }
       if (av === "stop") {
         document.querySelector('[data-h="stop-walk"]').click();
@@ -663,7 +672,7 @@ export function adventureDesk() {
         return notice(state.pack.busyS ? "Changement d’équipement en cours." : "Kit équipé.");
       }
       if (av === "history") {
-        drawHistory(content, state, state.dailyRoute);
+        drawHistory(content, state, state.dailyRoute, travel);
         return;
       }
       if (["lantern-on", "lantern-off", "lantern-charge", "fill", "drink", "move", "eat", "light", "battery", "blanket"].includes(av)) {
@@ -701,8 +710,24 @@ export function adventureDesk() {
   }
   let starter = false;
   const room = refugeRoom(action, party);
-  const compass = navigation(command, () => load("map", ""));
+  const pins = document.createElement("section");
+  pins.id = "av-visited";
+  pins.hidden = true;
+  pins.setAttribute("aria-label", "Rejoindre un lieu visité");
+  document.body.append(pins);
+  pins.addEventListener("click", action);
+  function toggleMap() {
+    try {
+      command("explore-view");
+      if (dialog.open) dialog.close();
+    } catch (error) {
+      if (dialog.open) notice(error.message);
+      else load("map", "");
+    }
+  }
+  const compass = navigation(command, toggleMap);
   dialog.addEventListener("change", ({target}) => {
+    if (target.matches("[data-keeper-destination]")) return selectQuest(target.value);
     if (target.matches("[data-camp-site]")) {
       target.closest(".av-camp-sites").querySelector("[data-site-estimate]").textContent =
         target.selectedOptions[0]?.dataset.estimate || "";
@@ -763,7 +788,7 @@ export function adventureDesk() {
     }
     // Search results update on input. Redrawing on blur would replace the
     // selected button between pointerdown and click.
-    if (e.target.matches('.av-map select, .av-map input[type="checkbox"]')) drawHistory(content, state, state.dailyRoute);
+    if (e.target.matches('.av-map select, .av-map input[type="checkbox"]')) drawHistory(content, state, state.dailyRoute, travel);
   });
   return (s) => {
     const changeSession = !!live?.journal !== !!s?.journal;
@@ -772,6 +797,20 @@ export function adventureDesk() {
     room(s, starter);
     if (!s?.adventure || s.journal?.room) starter = false;
     compass.update(s);
+    const overview = s?.adventure && s.camera === "map" && !s.journal?.room;
+    if (overview && pins.hidden) {
+      const places = command("info", { view: "map" }).places;
+      pins.replaceChildren(...places.filter(place => place.visited).map(place => {
+        const pin = document.createElement("button");
+        pin.id = "av-visit-" + place.id;
+        pin.dataset.av = "gps";
+        pin.dataset.id = place.id;
+        pin.textContent = place.name;
+        pin.title = "Rejoindre " + place.name;
+        return pin;
+      }));
+    }
+    pins.hidden = !overview;
     if (changeSession && group) group.then((m) => m?.updateParty(s));
     if (!s?.journal || !s.adventure) {
       marker.hidden = optics.hidden = true;

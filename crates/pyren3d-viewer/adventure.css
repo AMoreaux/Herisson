@@ -1253,3 +1253,43 @@ body:has(#av-placement:not([hidden])) :is(
     font-size: 12px;
   }
 }
+
+#av-visited {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 12;
+}
+#av-visited button {
+  position: absolute;
+  max-width: min(230px, 85vw);
+  transform: translate(
+    clamp(6px, calc(var(--pin-x) - 50%), calc(100vw - 100% - 6px)),
+    max(6px, calc(var(--pin-y) - 100%))
+  );
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: auto;
+  padding: 10px 14px;
+  min-height: 44px;
+  border: 1px solid #ffc08c;
+  border-radius: 18px;
+  background: #0b1c2bef;
+  color: white;
+  font: 700 14px system-ui;
+  cursor: pointer;
+}
+#av-visited button:is(:hover, :focus-visible) { background: #98410c; }
+#av-compass .av-dial.overview::after {
+  content: "Retour au trail";
+  position: absolute;
+  right: 0;
+  top: 100%;
+  white-space: nowrap;
+  padding: 6px 10px;
+  color: white;
+  background: #102535;
+  border-radius: 10px;
+}

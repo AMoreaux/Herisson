@@ -152,8 +152,9 @@ export function navigation(command, openMap) {
     fold.textContent = show ? "−" : "+";
     fold.setAttribute("aria-label", show ? "Réduire la mini-carte" : "Afficher la mini-carte");
     fold.setAttribute("aria-expanded", String(!!show));
-    face.disabled = !j.mapped;
-    face.onclick = j.mapped ? openMap : null;
+    const overview = s.camera === "map";
+    face.classList.toggle("overview", overview);
+    face.onclick = openMap;
     const target = local || j.objective || j.goal;
     if (local) {
       const dx = local.xy[0] - j.position[0], dy = local.xy[1] - j.position[1];
@@ -162,7 +163,7 @@ export function navigation(command, openMap) {
       if (local.distance < 10) local = null;
     }
     const bearing = target ? target.name + " · " + Math.round(target.distance) + " m" : "";
-    face.setAttribute("aria-label", (j.mapped ? "Ouvrir la carte du carnet" : "Boussole") + (bearing ? " · " + bearing : ""));
+    face.setAttribute("aria-label", (overview ? "Retour au trail" : "Ouvrir la carte 3D") + (bearing ? " · " + bearing : ""));
     label.hidden = !target || (!local && (target.id === j.goal?.id || target.id === j.door?.id));
     label.disabled = !local;
     label.textContent = bearing + (local ? " ×" : "");

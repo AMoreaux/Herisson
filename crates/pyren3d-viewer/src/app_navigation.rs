@@ -301,7 +301,7 @@ impl App {
         if kind == "center" {
             kind = if self.nav.overview() { "map" } else { "orbit" };
         }
-        if self.trail.adventure.is_some() && matches!(kind, "map" | "free") {
+        if self.trail.adventure.is_some() && kind == "free" {
             return;
         }
         let next = match kind {

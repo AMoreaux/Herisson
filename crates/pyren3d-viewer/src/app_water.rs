@@ -136,9 +136,10 @@ impl App {
                 .into_iter()
                 .filter(|(i, _)| {
                     self.trail.adventure.as_ref().is_none_or(|a| {
-                        a.book
-                            .known
-                            .contains(&format!("eau:{}", self.water.points[*i].id))
+                        !self.nav.overview()
+                            && a.book
+                                .known
+                                .contains(&format!("eau:{}", self.water.points[*i].id))
                     })
                 })
                 .map(|(i, _)| i)

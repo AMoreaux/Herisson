@@ -344,6 +344,13 @@ impl App {
         let op = v["op"].as_str().unwrap_or("");
         let p = [self.trail.free.x, self.trail.free.y];
         let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
+        if op == "explore-view" {
+            if a.book.indoors || a.preview.is_some() || a.atlas.cells_wide == 0 {
+                return Err(BUSY);
+            }
+            self.nav_select(if self.nav.overview() { "trail" } else { "map" });
+            return Ok(json!({"ok":true}));
+        }
         // Pure camera action, also available while asleep. No order or save.
         if op == "camp-view" {
             if !a.pack.camped() {
@@ -663,13 +670,16 @@ impl App {
                 return Ok(json!({"ok":true}));
             }
             "preview" | "gps" => {
-                if !a.pack.gps() && (op == "gps" || here.is_none()) {
+                // A keeper can describe only the outings offered at this hut.
+                let offered = board();
+                let guided = op == "gps" && (a.journey.visited(id) || offered);
+                if !guided && !a.pack.gps() && (op == "gps" || here.is_none()) {
                     return Err("Porte un GPS de randonnée pour calculer un trajet.");
                 }
                 let target = a
                     .atlas
                     .get(id)
-                    .filter(|_| a.visible(id) || board())
+                    .filter(|_| a.visible(id) || offered)
                     .ok_or(UNKNOWN)?;
                 let dest = target.target(p);
                 let name = target.name.clone();
@@ -687,6 +697,9 @@ impl App {
                 let daylight = a.clock.daylight_s(self.scene_unix_ms());
                 if op == "gps" {
                     self.start_walk(line, name.clone())?;
+                    if self.nav.overview() {
+                        self.nav_select("trail");
+                    }
                 }
                 return Ok(
                     json!({"name":name,"metres":length,"seconds":secs,"up":up,"access":access,"supplies":provisions,"daylightS":daylight}),
