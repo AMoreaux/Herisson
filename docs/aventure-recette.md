@@ -445,6 +445,23 @@ La référence avant optimisation est `4aa04e2`. Pour une boutique distante, ell
 
 Vérifier que l’équipement et le coffre proposent les transferts et les kits, que la cuisine suit les horaires et que le catalogue du passeport reste consultable à distance sans achat. Le résumé conserve le stock pour les échanges en cordée. Le moteur indexe les références fixes et recalcule les disponibilités avec le refuge, le stock et les succès confirmés du joueur à chaque ouverture.
 
+## Mesurer Aventure sur un téléphone physique
+
+Le mode de mesure est facultatif. Sur une version qui l’intègre, ouvrir `/?mesures=aventure#aventure` dans le navigateur du téléphone, avec un compte de test déjà connecté. Le bouton **Mesurer** apparaît une fois dans Aventure. Une URL ordinaire ne charge pas le module de mesure. Le relevé reste en mémoire et ne contient ni compte, ni coordonnées, ni nom d’appareil. Aucun envoi automatique.
+
+1. Noter à part le modèle, le système, le navigateur, la luminosité, la fréquence d’écran, la météo du jeu et l’état du mode économie d’énergie. Débrancher le téléphone. Garder la même orientation et le même réseau pour les comparaisons. Laisser refroidir entre essais.
+2. Partir de la même sauvegarde de test à l’Hospice de France. Laisser charger le relief et attendre deux minutes. Noter le pourcentage de batterie du système, puis toucher **Mesurer**.
+3. Garder le jeu au premier plan pendant 30 minutes réelles. Passer 5 minutes à l’arrêt avec le HUD, 15 minutes en marche à vitesse normale en poursuite sur le même trajet GPS, 5 minutes sur la carte avec zoom et 5 minutes entre sac et boutique. Noter les écarts de parcours, les interruptions et les éventuelles baisses de luminosité. Répéter trois fois par configuration, sur Android et iPhone.
+4. Toucher **Arrêter** pour un essai court ou **Résultats** après l’arrêt automatique à 30 minutes. Noter la batterie finale. Quand la lecture automatique manque, saisir les niveaux système de début et de fin uniquement si le téléphone est resté débranché. Télécharger le JSON avant de fermer le bilan. Une sortie du mode ou un passage en arrière-plan termine l’essai. Conserver ces relevés incomplets à part.
+
+### Lire le relevé
+
+- `version` et `backend` identifient la version et le moteur graphique réellement sélectionné. Comparer les dimensions du tampon de rendu (`width`, `height`) à chaque relevé. Une même cadence peut masquer une réduction de résolution.
+- `frames` compte les images Aventure soumises avec succès par le moteur. `fps` rapporte ce nombre au temps réel écoulé (`elapsedMs`). Chaque ligne de `samples` fournit les compteurs cumulés et la cadence de l’intervalle écoulé, environ cinq secondes. La présentation physique par l’écran et les micro-saccades individuelles échappent à ce compteur.
+- `wasmBytes` mesure la capacité de la mémoire linéaire et `jsHeapBytes` l’estimation du tas JavaScript quand elle est disponible. Les pics sont échantillonnés. Ne pas additionner ces valeurs. Pour la mémoire totale du processus et la charge GPU, faire un essai distinct avec les outils système du téléphone.
+- `batteryPoints` donne la baisse de charge de tout le téléphone en points de pourcentage. Une saisie manuelle est identifiée séparément dans `manualBattery`. Une valeur `null` signifie que la mesure manque ou a été invalidée. Une baisse nulle peut être inférieure à la précision de la jauge. Pour isoler la puissance et l’énergie, compléter avec une mesure système ou instrumentée.
+- Comparer les médianes par scénario et par appareil, avec la même résolution et la même durée. Le banc Playwright vérifie le fonctionnement de l’enregistrement avec des données synthétiques. Il ne valide aucune performance matérielle.
+
 ## Mesurer les interactions mobiles
 
 Le [banc mobile](../scripts/bench-adventure-mobile.cjs) charge les modules du jeu dans Chromium et WebKit avec les profils Pixel 7 et iPhone 13. Le [scénario Rust](../crates/pyren3d-terrain/examples/adventure_mobile.rs) fournit le sac et les offres du premier refuge. Le navigateur simule les commandes, les comparaisons et les mises à jour de marche. Les requêtes sont interceptées localement. Aucun compte n’est nécessaire.
