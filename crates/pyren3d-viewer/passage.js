@@ -51,12 +51,12 @@ function path(shape, i, count, t) {
   }
 }
 
-export function passage(film, story, returning, signal, reveal, finish) {
+export function passage(film, story, returning, signal, reveal, finish, quick = false) {
   const layer = film.querySelector(".ph-passage");
   const camp = layer.querySelector(".ph-camp");
   const [color, shape, count] = passages[story.id];
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const duration = reduced ? 900 : returning ? 4700 : 7400;
+  const duration = quick ? (reduced ? 350 : 1450) : reduced ? 900 : returning ? 4700 : 7400;
   layer.style.opacity = returning ? 0 : 1;
   layer.hidden = false;
   layer.style.setProperty("--glow", color);
@@ -67,7 +67,7 @@ export function passage(film, story, returning, signal, reveal, finish) {
   const title = document.createElement("div");
   title.className = "ph-caption";
   title.textContent = returning ? story.to : story.title;
-  film.append(title);
+  if (!quick) film.append(title);
   const sound = { signal, returning, id: story.id, progress: 0 };
   window.dispatchEvent(new CustomEvent("pyren3d-passage", {detail: sound}));
   let elapsed = 0, last = performance.now(), revealed = false;

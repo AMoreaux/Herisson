@@ -400,3 +400,12 @@
 }
 #parenthese:not(.ph-begun) > canvas { visibility: hidden; }
 #parenthese:not(.ph-begun) .ph-tools { visibility: hidden; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ph-library[open] > :not(.ph-night) {
+    animation: ph-list-in 360ms ease-out;
+  }
+}
+@keyframes ph-list-in {
+  from { opacity: 0; }
+}
