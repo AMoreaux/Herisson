@@ -416,6 +416,8 @@ mod tests {
     fn clear() -> Scene {
         Scene {
             speed: 0.,
+            adventure: false,
+            cloud: 0.,
             runner: None,
             wind: Vec2::ZERO,
             rain: 0.,

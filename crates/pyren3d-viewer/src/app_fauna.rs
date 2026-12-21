@@ -141,7 +141,10 @@ impl App {
         }
         let sun = self.gpu.lighting.elevation_deg;
         let weather = self.weather.scene_conditions.as_ref();
+        let adventure = discovery && self.trail.adventure.is_some();
         let scene = Scene {
+            adventure,
+            cloud: weather.map_or(0., |w| w.cloud as f32),
             runner,
             speed,
             wind: Vec2::new(self.gpu.wind[0], self.gpu.wind[1]),
@@ -219,7 +222,11 @@ impl App {
             if a.activity == Activity::Shelter
                 || eye2.distance_squared(a.point) > (range * 2.7).powi(2)
             {
-                a.alarm = false;
+                // The camera can take a few frames to reach a resumed walk.
+                // Keep a pending whistle only while the sentry is upright.
+                if !(adventure && species == Species::Marmot && a.activity == Activity::Alert) {
+                    a.alarm = false;
+                }
                 continue;
             }
             let y = if bird {
@@ -267,7 +274,7 @@ impl App {
                     a,
                     root,
                     normal,
-                    (f.pop.time % 3600.) as f32,
+                    (a.animation_time(f.pop.time, scene) % 3600.) as f32,
                     detail,
                     &mut f.batches[usize::from(!detail)],
                 );
@@ -520,7 +527,6 @@ impl App {
             }
             // In Aventure the drone can be over the next hillside. Keep the
             // habitat and streams on the path, oriented like the camera.
-            let adventure = discovery && self.trail.adventure.is_some();
             let active = self
                 .trail
                 .adventure

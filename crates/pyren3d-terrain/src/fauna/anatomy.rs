@@ -524,7 +524,7 @@ pub fn pose(a: &Animal, root: Vec3, normal: Vec3, t: f32, detail: bool, parts: &
         }
     };
     if bird {
-        frame *= Mat3::from_rotation_z(-0.2 + a.gait.sin() * 0.025);
+        frame *= Mat3::from_rotation_z(-a.bank + a.gait.sin() * 0.025);
     }
     let mut body = Body {
         parts,

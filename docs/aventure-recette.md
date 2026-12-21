@@ -187,6 +187,14 @@ Laisser le rêve se terminer. Vérifier le retour sous la toile huit secondes av
 
 Après une nuit, rouvrir le carnet à la même position. Vérifier le passage à l’étape suivante, le refus d’une deuxième nuit et le maintien du repli. Recharger la partie et remonter l’abri au même endroit. La marche restante doit être inchangée. Après 5 minutes de marche simulée, lancer une sieste, suspendre puis reprendre. Au réveil, la sortie et la distance sont conservées. Aucune deuxième sieste ne doit être proposée. Après 30 minutes de marche cumulées dans la sortie, le sommeil complet redevient disponible.
 
+### Vérifier les rencontres avec la faune
+
+Sur ordinateur et téléphone, tester de jour par temps sec. Les groupes du jeu sont placés dans `HABITATS` dans [fauna.rs](../crates/pyren3d-terrain/src/fauna.rs). En Poursuite, approcher un groupe d’isards à pied. S’arrêter à une trentaine de mètres, changer de direction puis attendre. Vérifier le regard, le demi-tour et l’arrêt à distance. En Drone, déplacer seulement la caméra ne doit pas provoquer la fuite.
+
+Près des terriers, activer le son avant d’approcher. Écouter le sifflement au moment où les marmottes se dressent, puis contrôler le retour au terrier. Refaire le trajet avec **Son de la faune** à zéro. Vérifier aussi la mise en pause et la reprise.
+
+Suivre un vautour fauve pendant plusieurs tours par grand soleil puis sous un ciel couvert. Comparer le gain d’altitude et l’inclinaison des ailes. La simulation simplifie les ascendances et garde une marge au-dessus du relief. Vérifier que les rencontres ne changent ni la caméra ni le trajet GPS.
+
 ### Vérifier les panoramas de crête
 
 Sur ordinateur et téléphone, rejoindre le port de Vénasque en Poursuite et le pic de Sauvegarde en Drone. Au passage, contrôler que la rafale accompagne la validation et que la marche reste libre. Avec un trajet GPS encore actif, la caméra doit continuer à suivre le trajet.
