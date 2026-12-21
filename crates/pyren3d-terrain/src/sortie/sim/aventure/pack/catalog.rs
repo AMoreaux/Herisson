@@ -108,9 +108,9 @@ impl Product {
             "short-double" | "katadyn-befree-0-6l" | "katadyn-befree-1-0l" => "Premier lac",
             "jumelles-8" => "Première espèce",
             "jumelles-12" => "3 espèces",
+            "simond-makalu-12-semi-auto" => "3 km",
             "frontale-sprint"
             | "salomon-speedcross-6"
-            | "simond-makalu-12-semi-auto"
             | "forclaz-mt100-synthetique-h"
             | "patagonia-nano-puff-jacket-homme"
             | "patagonia-r1-air-crew-homme"

@@ -40,6 +40,13 @@ Sur mobile et ordinateur, vérifier que l’arrivée affiche **Hospice de France
 3. Repartir vers le refuge de Vénasque. Vérifier le franchissement du virage et les succès **3 km**, **5 km** et **500 m D+** en cumulant les deux sorties. Au refuge, retirer les premiers crampons et le sac 12 L sans débit. Vérifier que le GPS de randonnée attend le premier col.
 4. Reprendre une ancienne sauvegarde de 4 km avec les premiers crampons encore en boutique. Vérifier que leur retrait reste possible, que **3 km** est acquis et que **5 km** reste à atteindre. Sauvegarder et recharger pour contrôler que les anciens droits restent inchangés.
 
+### De Vénasque à l’Aneto
+
+1. Vérifier à Vénasque que le gardien propose le pic de Sauvegarde comme premier sommet quand la voie est ouverte. Une destination choisie explicitement reste prioritaire.
+2. Comparer deux départs du même point avec le sac 12 L et les crampons. Pour le second, prendre aussi un petit-déjeuner froid, six barres et la poche de 2 L remplie. Passer par le port de Vénasque et le pic de Sauvegarde. À la Rencluse, vérifier le retrait gratuit de la corde, du baudrier et du piolet Ride.
+3. En dehors du service chaud, vérifier que le menu complet reste indisponible. Reprendre à l’ouverture, remplir les contenants, acheter neuf barres, prendre un menu montagnard complet et dormir une fois. Vérifier le débit de 40 gouttes pour le menu, la digestion et la compensation du déficit hydrique sans remplissage automatique des gourdes.
+4. Comparer le niveau de glucides au sommet à intensité identique. Contrôler le refus en solo sur le glacier quand la cordée est obligatoire. Confirmer l’arrivée collective une seconde fois et vérifier que les récompenses ne sont créditées qu’une fois.
+
 ### Cartographie progressive
 
 1. Vérifier sur ordinateur et mobile qu’au départ la boussole indique le refuge, que la vue Carte est absente et que le carnet ne propose aucune carte. Marcher plus de 10 m et ouvrir le carnet. Les secteurs inexplorés restent masqués aux trois échelles.

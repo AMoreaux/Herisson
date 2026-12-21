@@ -159,12 +159,12 @@ impl Journey {
         rt.state.glycogen_g += stored;
     }
 
-    // Give a camp dinner 45 minutes of transit, keeping the hut's two hours.
+    // Give a camp dinner 45 minutes of transit, allow four hours in a hut.
     // The ordinary step already covered one second. Only digestion and storage
     // get the extra time, so interruptions never grant the rest of the night.
     fn digest_sleep_tick(run: &mut Sortie, camp: bool) {
         use crate::physio::{aptitudes::Aptitudes, nutrition::Stress};
-        let seconds = if camp { 45. * 60. } else { 2. * 3600. };
+        let seconds = if camp { 45. * 60. } else { 4. * 3600. };
         let extra = seconds / (Kind::Sleep.duration() * SPEED) - 1.;
         let rt = &mut run.rt;
         let before = rt.fuel.absorbed_g;
@@ -667,12 +667,21 @@ impl Journey {
                 // Personal emergency aid, not inventory. Restore a reserve
                 // floor and offset the water deficit without filling bottles.
                 rt.state.glycogen_g = rt.state.glycogen_g.max(rt.engine.athlete.glycogen0_g * 0.5);
-                if let Some(h) = &mut rt.hydration {
-                    let aid = (-h.balance_l()).max(0.);
-                    h.absorbed_l += aid;
-                    h.drunk_l += aid;
-                    rt.nutrition.balance_l = h.balance_l();
-                }
+            }
+        }
+        // Hut water is drunk during the night. Count pending sips before
+        // topping up and leave the player's containers untouched.
+        if matches!(kind, Departure::Sleep | Departure::Recovery) {
+            if let Some(h) = &mut rt.hydration {
+                let pending = if matches!(kind, Departure::Sleep) {
+                    h.gastric_l
+                } else {
+                    0.
+                };
+                let aid = (-h.balance_l() - pending).max(0.);
+                h.absorbed_l += aid;
+                h.drunk_l += aid;
+                rt.nutrition.balance_l = h.balance_l();
             }
         }
         // Preserve the long-lived loads through a change of outing. A night

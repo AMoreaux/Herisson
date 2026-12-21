@@ -134,6 +134,10 @@ impl Adventure {
     }
 
     pub(super) fn table(&self, p: [f64; 2]) -> Vec<Value> {
+        let first_peak = !self.journey.achievements().contains("Premier sommet")
+            && self
+                .shelter(p)
+                .is_some_and(|s| s.id == "refuge:way/1190012180");
         [
             ("lac", false),
             ("refuge", false),
@@ -143,6 +147,11 @@ impl Adventure {
         ]
         .into_iter()
         .filter_map(|(kind, high)| {
+            if first_peak && kind == "sommet" && !high {
+                if let Some(peak) = self.atlas.get("sommet:node/1060153622") {
+                    return Some(self.site_view(peak, p));
+                }
+            }
             let nearest = self
                 .atlas
                 .sites
