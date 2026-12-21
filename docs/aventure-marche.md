@@ -99,7 +99,9 @@ Sur téléphone et ordinateur, **Boire** (touche 3) prend jusqu’à 150 ml dans
 
 Dans les six refuges gardés, **Eau gratuite** permet de boire sans flasque, sans toucher à une boisson préparée. Le petit-déjeuner froid coûte 20 gouttes et apporte 45 g de glucides à toute heure. Les horaires du gardien restent applicables aux repas chauds.
 
-En marche, les glucides digérés économisent le glycogène. À l’arrêt dans un refuge, les glucides absorbés encore disponibles reconstituent progressivement la réserve dans la limite de sa capacité. La sieste et le bivouac conservent le rythme habituel. Au refuge, les deux minutes de sommeil représentent deux heures de digestion dans le jeu, sans avancer l’heure du massif. Seuls les aliments et l’eau effectivement consommés participent à cette récupération. La nuit ne remplit ni la flasque ni le sac. La sauvegarde en cours de repos conserve les quantités en attente.
+En marche, les glucides digérés économisent le glycogène. Au repos dans un refuge et pendant une nuit au bivouac, les glucides absorbés encore disponibles reconstituent progressivement la réserve dans la limite de sa capacité.
+
+Dans le jeu, les deux minutes de sommeil représentent 45 minutes de digestion en bivouac et deux heures au refuge. La sieste en bivouac garde le rythme habituel. Seuls les aliments consommés et l’eau bue participent à cette récupération. Une gourde pleine dans le sac ne réduit pas la soif du marcheur. Avaler une barre et plusieurs gorgées d’un coup peut provoquer des troubles digestifs et des pertes d’eau et de glucides. Le carnet conserve les quantités en attente si tu interromps la partie.
 
 ## Quand le personnage a froid
 
@@ -291,7 +293,7 @@ Le carnet donne une estimation avec les conditions présentes. Pendant les deux 
 
 Au réveil, le bilan reprend le matériel utilisé, la météo observée et le pourcentage de récupération appliqué en fin de sommeil. **Effet du site** compare la récupération à celle du même équipement sur un sol plat et dégagé, avec le même vent de côté. Le pourcentage affiché inclut déjà cet écart. La mention **Vent variable** indique que l’exposition de l’entrée a changé pendant le sommeil.
 
-La récupération réduit la fatigue aiguë des jambes, des bras, du cœur et du mental qui subsiste après le repos ordinaire. Par exemple, avec 40 % de fatigue aiguë des jambes avant ce calcul et 75 % de récupération, il reste 10 % de fatigue aiguë. Une nuit au refuge accorde huit heures de récupération supplémentaire aux jambes. En bivouac, ce bonus dépend de la qualité du sommeil. La fatigue profonde et les dommages restants passent à la prochaine sortie. La digestion continue, les réserves ne se remplissent pas et les vêtements ne sèchent pas automatiquement. Le froid peut persister.
+La récupération réduit la fatigue aiguë des jambes, des bras, du cœur et du mental qui subsiste après le repos ordinaire. Par exemple, avec 40 % de fatigue aiguë des jambes avant ce calcul et 75 % de récupération, il reste 10 % de fatigue aiguë. Une nuit au refuge accorde huit heures de récupération supplémentaire aux jambes. En bivouac, ce bonus dépend de la qualité du sommeil. La fatigue profonde et les dommages restants passent à la prochaine sortie. Les glucides encore en digestion et le déficit hydrique éventuel passent aussi à l’étape suivante. Les vêtements ne sèchent pas automatiquement. Le froid peut persister.
 
 Le sommeil clôture la sortie et applique les progrès sur place. L’abri reste installé jusqu’au repli. Ces règles ne permettent pas de choisir un emplacement ou un couchage réel.
 

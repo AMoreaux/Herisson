@@ -981,26 +981,83 @@ fn camp_sleep_requires_the_selected_finished_shelter_and_ignores_reserve() {
 }
 
 #[test]
-fn camp_sleep_keeps_normal_digestion_without_the_hut_bonus() {
-    let mut p = night_player("tente-trek", &["duvet-ete", "matelas-isolant"]);
-    let mut j = crate::aventure::Journey::default();
-    let mut drops = 30;
-    Pack::default()
-        .apply(
-            &mut p.run,
-            &mut drops,
-            Some("refuge:way/220270171"),
-            true,
-            &json!({"op":"buy","id":"repas-chaud"}),
-        )
-        .unwrap();
-    p.run.rt.state.glycogen_g = 180.;
-    assert_eq!(p.run.rt.fuel.pending_g(), 60.);
-    j.begin_camp_sleep(&p.pack, "tente-trek").unwrap();
-    assert!(j.rest_frame(&mut p.run, 120.));
-    let pending = p.run.rt.fuel.pending_g();
-    assert!(pending > 0. && pending < 60.);
-    assert!(p.run.rt.state.glycogen_g <= 180.);
+fn camp_sleep_only_recovers_what_the_hiker_consumed_even_after_a_reload() {
+    use crate::aventure::Journey;
+    let night = |fed: bool, reload: bool| {
+        let mut p = night_player(
+            "tarp-leger",
+            &[
+                FLASK,
+                "rechaud-compact",
+                "gaz-100",
+                "briquet",
+                "ration-risotto",
+            ],
+        );
+        p.pack.fill_at_source(&mut p.run, false).unwrap();
+        p.wait();
+        if fed {
+            p.at(None, json!({"op":"cook","id":"ration-risotto"}))
+                .unwrap();
+            p.wait();
+            for _ in 0..2 {
+                p.at(None, json!({"op":"drink"})).unwrap();
+            }
+        }
+        p.run.rt.state.glycogen_g = 180.;
+        p.run.rt.hydration.as_mut().unwrap().lost_l = 1.;
+        let mass = p.pack.mass_g();
+        let mut j = Journey::default();
+        j.begin_camp_sleep(&p.pack, "tarp-leger").unwrap();
+        if reload {
+            assert!(!j.rest_frame(&mut p.run, 60.));
+            assert!((180. ..210.).contains(&p.run.rt.state.glycogen_g));
+            let h = p.run.rt.hydration.as_ref().unwrap();
+            assert!(h.absorbed_l > 0. && h.absorbed_l <= h.drunk_l + 1e-8);
+            j = serde_json::from_str(&serde_json::to_string(&j).unwrap()).unwrap();
+            p.resume();
+            assert!(j.valid(&p.run) && j.rest_matches(&p.pack));
+            for _ in 0..3 {
+                assert!(!j.rest_frame(&mut p.run, 15.));
+            }
+            assert!(j.rest_frame(&mut p.run, 15.));
+        } else {
+            assert!(j.rest_frame(&mut p.run, 120.));
+        }
+        assert!(!j.rest_frame(&mut p.run, 120.));
+        assert_eq!(p.pack.mass_g(), mass);
+        assert_eq!(j.history().as_array().unwrap().len(), 1);
+        let rt = &p.run.rt;
+        let h = rt.hydration.as_ref().unwrap();
+        assert!((h.balance_l() - rt.nutrition.balance_l).abs() < 1e-8);
+        assert!((h.water_left_l() + h.drunk_l - 0.5).abs() < 1e-8);
+        if fed {
+            assert!((h.absorbed_l - 0.3).abs() < 1e-8);
+            assert!(h.balance_l() < -0.69);
+            let stored = rt.state.glycogen_g - 180.;
+            assert!(stored > 20. && stored <= 45. + 1e-8);
+            assert!((rt.fuel.absorbed_g + rt.fuel.pending_g() - 65.).abs() < 1e-6);
+            assert!(
+                stored + rt.state.dietary.available_g + rt.state.dietary.oxidized_g
+                    <= rt.fuel.absorbed_g + 1e-6
+            );
+        } else {
+            assert!(rt.state.glycogen_g <= 180.);
+            assert_eq!(h.absorbed_l, 0.);
+            assert!(h.balance_l() <= -1.);
+        }
+        [
+            rt.state.glycogen_g,
+            rt.fuel.pending_g(),
+            rt.state.dietary.available_g,
+            h.balance_l(),
+            rt.nutrition.gut_load,
+        ]
+    };
+    night(false, false);
+    for (a, b) in night(true, false).into_iter().zip(night(true, true)) {
+        assert!((a - b).abs() < 1e-7, "{a} vs {b}");
+    }
 }
 
 #[test]

@@ -18,6 +18,8 @@ struct Morning {
     walking_s: u32,
     quality: u64,
     legs: f64,
+    glycogen_g: f64,
+    balance_l: f64,
 }
 
 fn stage(player: &mut Player, journey: &mut Journey) -> u32 {
@@ -114,6 +116,8 @@ fn trek(shelter: &str, bedding: [&str; 2], nights: [Forecast; 5]) -> Vec<Morning
             walking_s,
             quality: preview["qualityPct"].as_u64().unwrap(),
             legs: p.run.rt.visible_fatigue().legs,
+            glycogen_g: p.run.rt.state.glycogen_g,
+            balance_l: p.run.rt.hydration.as_ref().unwrap().balance_l(),
         });
         p.pack
             .camp_action(&p.run, &json!({"op":"fold","id":shelter}), false, None)
@@ -131,6 +135,13 @@ fn trek(shelter: &str, bedding: [&str; 2], nights: [Forecast; 5]) -> Vec<Morning
 #[test]
 fn mild_nights_keep_the_light_kit_competitive() {
     let light = trek("tarp-leger", SUMMER, [MILD; 5]);
+    // One bar and three sips per stage leave real cumulative deficits.
+    assert!(light[4].glycogen_g < light[0].glycogen_g);
+    assert!(light[4].balance_l < light[0].balance_l && light[4].balance_l < 0.);
+    eprintln!(
+        "Five light stages: {:.2} g, {:+.3} L",
+        light[4].glycogen_g, light[4].balance_l
+    );
     let insulated = trek("tarp-leger", ["duvet-ete", "matelas-isolant"], [MILD; 5]);
     let alpine = trek("tente-altitude", MOUNTAIN, [MILD; 5]);
     // The first walk precedes any recovery and isolates the cost of carrying gear.
@@ -292,6 +303,9 @@ fn camp_nap_only_adds_a_comfort_weighted_mental_bonus() {
         walk(&mut p, &mut j, 300);
         p.run.setup.weather = weather;
         p.run.rt.fatigue.mental = 0.6;
+        p.run.rt.state.glycogen_g = 180.;
+        p.run.rt.state.dietary.available_g = 10.;
+        p.run.drink_at_station(0.15);
         let quality = p.pack.sleep_preview(&p.run)["qualityPct"].as_f64().unwrap();
         j.begin_camp_nap(&p.pack, "tarp-leger").unwrap();
         // All 97 simulated ticks precede the last 0.1 real second.
@@ -304,5 +318,7 @@ fn camp_nap_only_adds_a_comfort_weighted_mental_bonus() {
         assert!((after.mental - before.mental * (1. - quality / 200.)).abs() < 1e-8);
         assert_eq!(after.legs, before.legs);
         assert_eq!(after.arms, before.arms);
+        assert!(p.run.rt.state.glycogen_g <= 180.);
+        assert!(p.run.rt.hydration.as_ref().unwrap().gastric_l > 0.1);
     }
 }
