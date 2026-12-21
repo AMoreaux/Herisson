@@ -95,7 +95,7 @@ impl Adventure {
             "incident":self.journey.incident(),"effect":self.journey.effect(&self.physio.run),
             "campFire":self.fire,"campPreview":self.preview.is_some(), "camp":self.pack.camp_status(),"rev":self.revision,"busy":self.pack.busy_s(),"busyLabel":self.pack.busy_label(&self.physio.run),"lamp":self.pack.light(),"lampPct":self.pack.lamp_charge()})
     }
-    pub(super) fn visible(&self, id: &str) -> bool {
+    pub(in crate::app) fn visible(&self, id: &str) -> bool {
         self.book.knows(id) || self.journey.visited(id)
     }
     fn offers_first_loop(&self, p: [f64; 2]) -> bool {
@@ -379,6 +379,13 @@ impl App {
         let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
         // The 3D overview projects pins itself. Avoid computing the notebook's
         // terrain, tracks, summit access and inventory for a list of labels.
+        if op == "map-layers" && self.nav.overview() {
+            self.set_map_layers(&v["layers"]);
+            if let Ok(bounds) = serde_json::from_value::<[f64; 4]>(v["bounds"].clone()) {
+                self.focus_expedition(bounds);
+            }
+            return Ok(json!({"ok":true}));
+        }
         if op == "visited" {
             if !id.is_empty() {
                 let place = a

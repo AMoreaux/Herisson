@@ -1,3 +1,4 @@
+import { exploration } from "./adventure-exploration.js";
 import { mountFeed } from "./adventure-feed.js";
 import { adventureRoute } from "./home.js";
 import { orderButton, refreshReadings, serviceView } from "./adventure-services.js";
@@ -37,7 +38,7 @@ export function mapPlace(place, route, enter = false) {
   const metrics = enter ? ["Sur place"] : route
     ? [metres(route.metres), "D+ " + num(route.up) + " m", "≈ " + clock(route.seconds)]
     : [metres(place.distance) + " à vol d’oiseau"];
-  const services = place.guarded ? ["Eau", place.meal && "Repas", "Repos"].filter(Boolean).join(" · ") : "";
+  const services = place.kind === "eau" ? (place.potable ? "Eau potable dans le jeu" : "Eau non garantie") : place.guarded ? ["Eau", place.meal && "Repas", "Repos"].filter(Boolean).join(" · ") : "";
   const warning = route?.access?.firstBlock?.reason || route?.access?.reason;
   return '<button class="av-pin-close" aria-label="Fermer">×</button><small>' + esc(details.join(" · ")) +
     '</small><h2 id="av-place-title">' + esc(place.name) + '</h2><strong>' + esc(metrics.join(" · ")) +
@@ -314,7 +315,13 @@ export function adventureDesk() {
     }
     const compact = page === "shop" && compactShop.matches;
     const panelOnly = compact && change === "selection";
-    const markup = renderBook(page, state, compact ? { ...gear, compact, panelOnly } : gear, command);
+    const layers = page === "map" && !state.status.room && !state.status.distress && !live?.journal?.campPreview;
+    if (layers) {
+      if (live?.camera !== "map") command("explore-view");
+      explorer.start(state);
+    }
+    dialog.toggleAttribute("data-layers", layers);
+    const markup = layers ? explorer.panel(state) : renderBook(page, state, compact ? { ...gear, compact, panelOnly } : gear, command);
     if (panelOnly) {
       // Only a local selection changed. The grid and its drawn canvases remain valid.
       const workbench = at(".av-workbench");
@@ -370,7 +377,7 @@ export function adventureDesk() {
       panel.scrollTop = questScroll[i] || 0;
     });
     if (!panelOnly) showProducts();
-    if (page === "map") drawHistory(content, state, state.dailyRoute, travel);
+    if (page === "map" && !layers) drawHistory(content, state, state.dailyRoute, travel);
     if (page === "records")
       import("./adventure-records.js")
         .then((m) => {
@@ -550,6 +557,7 @@ export function adventureDesk() {
     notice("");
     try {
       if (av === "resume" || av === "sos-pause") return document.getElementById("rh-pause").click();
+      if (av === "show-map") return dialog.close();
       if (av === "explore-view") return toggleMap();
       if (av === "exit") return command("exit");
       if (av === "close") return dialog.close();
@@ -819,8 +827,9 @@ export function adventureDesk() {
   const pins = document.createElement("section");
   pins.id = "av-visited";
   pins.hidden = true;
-  pins.setAttribute("aria-label", "Rejoindre un lieu visité");
+  pins.setAttribute("aria-label", "Lieux sur la carte");
   document.body.append(pins);
+  const explorer = exploration(command, () => load("map", ""), () => { delete pins.dataset.rev; });
   const placeCard = document.createElement("dialog");
   placeCard.id = "av-place";
   placeCard.setAttribute("aria-labelledby", "av-place-title");
@@ -833,17 +842,26 @@ export function adventureDesk() {
   pins.addEventListener("click", e => {
     const id = e.target.closest("button")?.dataset.id;
     if (!id) return;
-    const { place } = command("visited", { id });
+    const known = explorer.known(id);
+    const place = known && !known.visited ? known : command("visited", { id }).place;
     if (!place) return;
     let route;
     const enter = live.journal.door?.id === id && goal.classList.contains("av-enter");
-    if (!enter && (live.journal.gps || live.journal.door?.ready)) {
+    if (place.kind !== "eau" && !enter && (live.journal.gps || live.journal.door?.ready)) {
       try { route = command("preview", { id }); } catch { /* Distance directe si le calcul est indisponible. */ }
+    }
+    if (place.kind === "eau") {
+      const [x,y] = live.journal.position;
+      place.distance = Math.hypot(place.xy[0]-x, place.xy[1]-y);
     }
     placeCard.innerHTML = mapPlace(place, route, enter);
     placeCard.querySelector(".av-pin-close").onclick = () => placeCard.close();
-    placeCard.querySelector(".av-pin-go").onclick = () => {
+    const go = placeCard.querySelector(".av-pin-go");
+    const bearing = known && !known.visited && (!live.journal.gps || place.kind === "eau");
+    if (bearing) go.textContent = "Indiquer le cap";
+    go.onclick = () => {
       placeCard.close();
+      if (bearing) return compass.aim(place);
       if (!enter) travel(id);
       else if (live.journal.door?.id === id && goal.classList.contains("av-enter")) goal.click();
     };
@@ -894,7 +912,7 @@ export function adventureDesk() {
       paint(true, null, "filter");
       at(".av-list").scrollTop = 0;
     }
-    if (e.target.matches(".av-search")) at(".av-results").innerHTML = searchPlaces(state, e.target.value);
+    if (e.target.matches(".av-search")) at(".av-results").innerHTML = !e.target.value && page === "map" && dialog.hasAttribute("data-layers") ? "" : searchPlaces(state, e.target.value);
   });
   dialog.addEventListener("keydown", (event) => {
     event.stopPropagation();
@@ -934,6 +952,7 @@ export function adventureDesk() {
     }
     // Search results update on input. Redrawing on blur would replace the
     // selected button between pointerdown and click.
+    if (e.target.matches('.av-layer-panel select, .av-layer-panel [type="checkbox"]')) return explorer.change(e.target, state);
     if (e.target.matches('.av-map select, .av-map input[type="checkbox"]')) drawHistory(content, state, state.dailyRoute, travel);
   });
   return (s) => {
@@ -944,15 +963,17 @@ export function adventureDesk() {
     if (!s?.adventure || s.journal?.room) starter = false;
     compass.update(s);
     const overview = s?.adventure && s.camera === "map" && !s.journal?.room;
+    const explored = explorer.sync(overview, s?.journal);
     if (!overview && placeCard.open) placeCard.close();
     if (overview && (pins.hidden || pins.dataset.rev !== String(s.journal.rev))) {
-      const places = command("visited").places;
+      const places = explored || command("visited").places;
       pins.dataset.rev = String(s.journal.rev);
       pins.replaceChildren(...places.map(place => {
         const pin = document.createElement("button");
         pin.id = "av-visit-" + place.id;
         pin.setAttribute("aria-haspopup", "dialog");
         pin.dataset.id = place.id;
+        if (explored && !place.visited) pin.classList.add("av-identified");
         pin.append(placeIcon(place.kind), place.name);
         pin.title = "Voir la fiche de " + place.name;
         return pin;

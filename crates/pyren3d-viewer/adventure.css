@@ -1417,7 +1417,7 @@ body:has(#av-placement:not([hidden])) :is(
   body[data-mobile] #av-compass:has(.overview) .av-dial { width: 60px; }
 }
 
-#av-compass .av-map-tools {
+#av-compass .av-map-tools:not([hidden]) {
   display: flex;
   flex-direction: column;
   background: #0c1c2bef;
@@ -1441,7 +1441,7 @@ body:has(#av-placement:not([hidden])) :is(
   border-radius: 4px 4px 0 0;
 }
 @media (max-height: 540px) {
-  #av-compass .av-map-tools { flex-direction: row; }
+  #av-compass .av-map-tools:not([hidden]) { flex-direction: row; }
   #av-compass .av-map-tools button + button { border: 0; border-left: 1px solid #ffffff38; }
 }
 #av-place {
@@ -1462,3 +1462,85 @@ body:has(#av-placement:not([hidden])) :is(
 #av-place button { border: none; border-radius: 12px; cursor: pointer; min-height: 44px; }
 #av-place .av-pin-close { position: absolute; top: 8px; right: 8px; width: 44px; background: #20384b; color: white; font-size: 23px; }
 #av-place .av-pin-go { margin-top: 18px; width: 100%; background: #ff9959; color: #102130; font: inherit; }
+
+/* Exploration uses the terrain camera. The SVG never intercepts gestures. */
+#av-overlays {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 4;
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+#av-overlays:empty, #av-map-switch[hidden], #av-map-switch [hidden] { display: none; }
+#av-layer-heat { fill: #ffbc503d; }
+#av-layer-hot { fill: #ff982f85; }
+#av-layer-fauna { fill: #73edb430; stroke: #73edb4; stroke-dasharray: 6 6; }
+#av-layer-trails { stroke: #e8dfcb; stroke-width: 2; stroke-dasharray: 4 5; }
+#av-layer-live, #av-layer-past, #av-layer-daily { stroke-width: 3; filter: drop-shadow(0 1px 1px #0c202a); }
+#av-layer-live { stroke: #ff934a; }
+#av-layer-past { stroke: #f5fafc; }
+#av-layer-daily { stroke: #56e4ff; }
+#av-visited .av-identified { border-style: dashed; background: #193449; }
+#av-map-switch {
+  position: fixed;
+  z-index: 24;
+  left: 22px;
+  top: calc(73px + env(safe-area-inset-top));
+  display: flex;
+  gap: 5px;
+}
+#av-map-switch button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  background: #0c1c2bef;
+  border: 1px solid #ffffff38;
+  border-radius: 14px;
+  color: #fff;
+  font: 700 14px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+#av-map-switch.exploring button:last-child { background: #ff9959; color: #102130; }
+#av-map-switch svg { display: block; width: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+#av-map-switch button:hover { border-color: #ff9959; }
+body[data-mobile] #av-map-switch { top: calc(var(--top) + 115px); left: 10px; }
+@media (orientation: landscape) and (max-height: 540px) {
+  body[data-mobile] #av-map-switch { top: calc(var(--top) + 54px); }
+}
+.av-dialog[data-layers][open] { height: fit-content; max-width: min(460px, 100vw); }
+.av-dialog[data-layers] :is(footer, header strong) { display: none; }
+.av-layer-panel { display: grid; gap: 14px; padding-block: 4px; }
+.av-layer-panel select, .av-layer-panel .av-search { display: block; width: 100%; margin-top: 6px; min-height: 44px; }
+.av-layer-panel fieldset { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; border: 0; padding: 0; margin: 0; }
+.av-layer-panel legend { padding: 0; margin-bottom: 8px; }
+.av-layer-panel fieldset label {
+  cursor: pointer;
+  display: flex;
+  gap: 7px;
+  padding: 0 8px;
+  align-items: center;
+  font-size: 14px;
+  min-height: 44px;
+  border-radius: 10px;
+  background: #152939;
+  border: 1px solid #304658;
+}
+.av-layer-panel fieldset input[type="checkbox"] { accent-color: var(--ink); width: 17px; height: 17px; margin: 0; padding: 0; min-height: 0; }
+.av-layer-panel fieldset label:has(:checked) { border-color: color-mix(in srgb, var(--ink) 53%, transparent); }
+.av-layer-panel > .av-primary { position: sticky; bottom: 0; }
+.av-layer-panel .av-search { scroll-margin-bottom: 60px; }
+body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
+@media (max-width: 360px) {
+  .av-dialog[data-layers] .av-scroll { padding: 10px; }
+  .av-layer-panel { gap: 8px; }
+}
+.av-map-progress { display: flex; justify-content: space-between; font-size: 13px; color: #bed0db; }
+.av-map-progress b { display: block; font-size: 17px; color: white; }
+.av-layer-panel :is(.av-track-info,.av-results):empty { display: none; }
+@media (max-width: 360px) {
+  .av-layer-panel fieldset label { padding: 0 4px; font-size: 12px; gap: 4px; }
+}
