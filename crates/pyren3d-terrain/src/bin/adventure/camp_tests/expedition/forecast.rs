@@ -8,6 +8,8 @@ use pyren3d_terrain::{
     AreaBounds, AreaFlags, Difficulty,
 };
 
+mod mixed;
+
 struct Map<'a> {
     world: &'a World,
     sky: weather::openmeteo::CellValues,
@@ -89,7 +91,7 @@ impl Route<'_> {
     }
 }
 
-fn forecast(t: &Trek, routes: &[Route<'_>]) -> Vec<Forecast> {
+fn projection<'a>(t: &Trek<'a>) -> (Map<'a>, Sortie, Pack, Itinerary) {
     let mut state = t.state();
     let map = Map {
         world: t.world,
@@ -107,34 +109,71 @@ fn forecast(t: &Trek, routes: &[Route<'_>]) -> Vec<Forecast> {
     state.pack.attach(&mut run).unwrap();
     run.rt.control.set_intensity(55);
     state.journey.prepare(&mut run, state.pack.light(), 1);
+    let budget = Itinerary::new(&run, &state.pack, &state.journey);
+    (map, run, state.pack, budget)
+}
+
+fn project_walk(
+    map: &Map<'_>,
+    run: &mut Sortie,
+    budget: &mut Itinerary,
+    line: &[Point],
+    known: &[&str],
+) -> ([f64; 3], aventure::Supplies, Vec<Stop>) {
+    let mut stops = Vec::new();
+    let mut corners = line.iter().skip(1).peekable();
+    let (profile, supplies) = forecast_profile(map, line, run, |p, _, runner, stock| {
+        let eaten = runner.rt.fuel.eaten_g;
+        let drunk = runner.rt.hydration.as_ref().unwrap().drunk_l;
+        let source = map
+            .world
+            .water(p)
+            .filter(|s| known.contains(&s.id.as_str()));
+        budget.sample(runner, stock, source);
+        let eat = runner.rt.fuel.eaten_g > eaten;
+        let drink = runner.rt.hydration.as_ref().unwrap().drunk_l > drunk;
+        let corner = corners.next_if(|q| distance(**q, p) < 1e-6).is_some();
+        if eat || drink || corner {
+            stops.push(Stop {
+                pos: p,
+                drink,
+                eat,
+                fill: corner && source.is_some(),
+            });
+        }
+    });
+    assert!(corners.next().is_none());
+    let &[metres, up, seconds] = profile.last().unwrap();
+    ([metres, up, seconds], supplies, stops)
+}
+
+impl Trek<'_> {
+    fn follow(&mut self, stops: &[Stop]) {
+        for stop in stops {
+            self.go(stop.pos);
+            if stop.drink {
+                self.drink(1);
+            }
+            if stop.eat {
+                self.action(json!({"op":"eat","id":BAR}));
+            }
+            if stop.fill && self.water() < 2600 {
+                self.refill();
+            }
+        }
+    }
+}
+
+fn forecast(t: &Trek, routes: &[Route<'_>]) -> Vec<Forecast> {
+    let (map, mut run, _, mut budget) = projection(t);
     let known = [TAP, SPRING, ALBA, BANOS, PASSES]
         .map(|p| t.world.water(p.map(f64::from)).unwrap().id.as_str());
-    let mut budget = Itinerary::new(&run, &state.pack, &state.journey);
     let mut start = t.pos();
     let mut plan = Vec::new();
     for (day, route) in routes.iter().enumerate() {
         let line = route.line(start);
-        let mut stops = Vec::new();
-        let mut corners = line.iter().skip(1).peekable();
-        let (profile, supplies) = forecast_profile(&map, &line, &mut run, |p, _, runner, stock| {
-            let eaten = runner.rt.fuel.eaten_g;
-            let drunk = runner.rt.hydration.as_ref().unwrap().drunk_l;
-            let source = t.world.water(p).filter(|s| known.contains(&s.id.as_str()));
-            budget.sample(runner, stock, source);
-            let eat = runner.rt.fuel.eaten_g > eaten;
-            let drink = runner.rt.hydration.as_ref().unwrap().drunk_l > drunk;
-            let corner = corners.next_if(|q| distance(**q, p) < 1e-6).is_some();
-            if eat || drink || corner {
-                stops.push(Stop {
-                    pos: p,
-                    drink,
-                    eat,
-                    fill: corner && source.is_some(),
-                });
-            }
-        });
-        assert!(corners.next().is_none());
-        let &[metres, up, seconds] = profile.last().unwrap();
+        let ([metres, up, seconds], supplies, stops) =
+            project_walk(&map, &mut run, &mut budget, &line, &known);
         start = *line.last().unwrap();
         let z = t.world.z(start).unwrap();
         let night = (day + 1 < routes.len()).then_some(([start[0], start[1], z], map.weather(z)));
@@ -264,18 +303,7 @@ fn replay<'a>(
         }
         let origin = t.pos();
         let before = t.state().journey.walk_totals();
-        for stop in &stage.stops {
-            t.go(stop.pos);
-            if stop.drink {
-                t.drink(1);
-            }
-            if stop.eat {
-                t.action(json!({"op":"eat","id":BAR}));
-            }
-            if stop.fill && t.water() < 2600 {
-                t.refill();
-            }
-        }
+        t.follow(&stage.stops);
 
         let state = t.state();
         let goal = match route {
