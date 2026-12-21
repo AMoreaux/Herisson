@@ -216,6 +216,35 @@ En évitant le robinet de la première étape, il reste 300 ml dans la flasque a
 
 Ces situations vérifient les règles du jeu avec une météo imposée. Les quantités et les étapes simulées ne sont pas des recommandations pour la montagne.
 
+### Vérifier la fatigue sur trois grandes étapes de montagne
+
+Le [test des grandes étapes](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/tests/multi_day/mountain.rs) fait partie de la suite Rust ordinaire. Il fonctionne sans tuiles. Pour afficher les mesures de chaque étape, lancer la commande suivante.
+
+```sh
+cargo test --locked -p pyren3d-terrain --lib multi_day::mountain -- --nocapture
+```
+
+Le marcheur réalise deux allers-retours par jour depuis 1 800 m, sur des pentes régulières. L’effort cible reste à 65 %. Le moteur recalcule la vitesse en fonction de la pente, de la masse portée et de la fatigue. Le relief est synthétique et les incidents aléatoires sont désactivés pour isoler les effets de la chaleur et du rationnement.
+
+Les trois scénarios commencent avec le même sac de 35 L, 24 barres et trois risottos. Le marcheur refait le plein à la base avant chaque montée. Tous les 1 250 m, il prend deux gorgées en montée ou une en descente. Le soir, il monte la tente Altitude, cuisine un risotto et dort avec le duvet Montagne et le matelas isolant. Le test recharge la sauvegarde après chaque nuit.
+
+**Parcours de référence.** Une barre tous les 2,5 km, 16 °C le jour et 12 °C la nuit à 1 800 m. Les mesures suivantes sont relevées au réveil.
+
+| Étape | D+ et D− | Glycogène | Bilan hydrique cumulé | Fatigue profonde des jambes | Charge de freinage restante |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 15 km | 1 000 m chacun | 370 g | −0,80 L | 8,01 % | 526 m |
+| 20 km | 1 250 m chacun | 232 g | −0,94 L | 5,74 % | 816 m |
+| 25 km | 1 500 m chacun | 87 g | −1,11 L | 6,47 % | 1 098 m |
+
+La charge de freinage est exprimée en mètres de descente équivalents. Elle augmente d’un réveil à l’autre malgré la récupération nocturne. La fatigue profonde varie avec l’effort de chaque étape. Le test contrôle séparément la diminution partielle de ces deux charges et des dommages musculaires pendant le bivouac, puis leur conservation à la reprise.
+
+**Variantes du parcours.** Le test vérifie la cause du secours et la distance enregistrée au moment de l’interruption. Le kilomètre précis peut évoluer avec les réglages du jeu.
+
+- Avec une barre tous les 7,5 km, le marcheur garde les barres non consommées dans le sac. Il ne reste que 48 g de glycogène au deuxième réveil. Au troisième jour, deux arrêts précèdent le secours pour manque d’énergie après 16,1 km.
+- À 32 °C le troisième jour, avec les prises du parcours de référence, un arrêt précède le secours pour déficit hydrique après 18,3 km. Il reste environ 49 g de glycogène.
+
+Dans les deux cas, le journal indique le secours. Le compteur reste à l’étape 3 et le dernier repas reste dans le sac. Ces mesures décrivent les règles du jeu. Elles ne constituent ni une validation médicale ni un plan de ravitaillement réel.
+
 ## Dix joueurs et trois cordées
 
 Les scripts PostgreSQL demandent un utilisateur local non privilégié et les exécutables PostgreSQL. Ils utilisent des clusters temporaires sans écoute TCP. Le [banc de présence](../scripts/bench-adventure-presence.mjs) ouvre des connexions TCP sur la boucle locale. Il n’envoie rien au service public.

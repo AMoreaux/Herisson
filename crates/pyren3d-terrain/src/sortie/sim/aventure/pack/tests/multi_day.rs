@@ -3,8 +3,10 @@
 use super::*;
 use crate::{
     aventure::{refresh, Journey},
-    physio::model::Conditions,
+    physio::{model::Conditions, resilience::Cause},
 };
+
+mod mountain;
 
 const SUMMER: [&str; 2] = ["duvet-ete", "matelas-mousse"];
 const MOUNTAIN: [&str; 2] = ["duvet-montagne", "matelas-isolant"];
@@ -22,51 +24,64 @@ struct Morning {
     balance_l: f64,
 }
 
-fn stage(player: &mut Player, journey: &mut Journey) -> u32 {
+fn traverse(
+    player: &mut Player,
+    journey: &mut Journey,
+    pos: &mut [f64; 3],
+    slope: f64,
+    mut left: f64,
+) -> std::result::Result<u32, Cause> {
     let run = &mut player.run;
-    run.rt.control.set_intensity(65);
     let mut time = 0;
-    let mut x = 0.;
-    let mut h = 1800.;
-    // Out and back, 4.8 km horizontal, 360 m up and down.
-    for sign in [1., -1.] {
-        let slope = sign * 0.15;
-        let mut left: f64 = 2400.;
-        while left > 1e-6 {
-            let at = Conditions {
+    while left > 1e-6 {
+        let at = Conditions {
+            slope,
+            altitude_m: pos[2],
+            moving: true,
+            m_tech: 1.,
+        };
+        let step = run.rt.speed(run.rt.effort(false).0, at).min(left);
+        assert!(
+            (step > 0. || run.rt.resilience.stopped()) && time < 8000,
+            "walk stopped at {pos:?} after {time} s, {:?}, {:?}",
+            run.phase,
+            run.rt.resilience.retired
+        );
+        pos[2] += step * slope;
+        pos[0] += step * slope.signum();
+        left -= step;
+        // Tracking excludes random incidents from the comparison.
+        let step_out = journey.step_with_tracking(
+            run,
+            ManualInput {
+                pos: *pos,
+                moved_m: step,
                 slope,
-                altitude_m: h,
-                moving: true,
-                m_tech: 1.,
-            };
-            let step = run.rt.speed(run.rt.effort(false).0, at).min(left);
-            assert!(
-                step > 0. && time < 8000,
-                "walk stopped at {x} after {time} s"
-            );
-            h += step * slope;
-            x += step * sign;
-            left -= step;
-            // Tracking excludes random incidents from the comparison.
-            let step_out = journey.step_with_tracking(
-                run,
-                ManualInput {
-                    pos: [x, 0., h],
-                    moved_m: step,
-                    slope,
-                    surface: Surface::Normal,
-                    difficulty: None,
-                    boost: false,
-                },
-                true,
-                false,
-            );
-            assert!(step_out.frame.is_some());
-            player.pack.tick(run);
-            time += 1;
+                surface: Surface::Normal,
+                difficulty: None,
+                boost: false,
+            },
+            true,
+            false,
+        );
+        assert!(step_out.frame.is_some(), "missing frame at {pos:?}");
+        player.pack.tick(run);
+        time += 1;
+        if let Some(reason) = run.rt.resilience.retired {
+            return Err(reason);
         }
     }
-    time
+    Ok(time)
+}
+
+fn stage(player: &mut Player, journey: &mut Journey) -> u32 {
+    player.run.rt.control.set_intensity(65);
+    let mut pos = [0., 0., 1800.];
+    // Out and back, 4.8 km horizontal, 360 m up and down.
+    let up = traverse(player, journey, &mut pos, 0.15, 2400.).unwrap();
+    let down = traverse(player, journey, &mut pos, -0.15, 2400.).unwrap();
+    assert_eq!(player.run.rt.resilience.stops, 0);
+    up + down
 }
 
 fn trek(shelter: &str, bedding: [&str; 2], nights: [Forecast; 5]) -> Vec<Morning> {
