@@ -19,7 +19,7 @@ projects. See [LICENSE](LICENSE) for the full terms and exceptions, and
 
 ## Illustré
 
-Illustré is the default on first visit. Press **Shift + M** to compare Illustré and Photo from the same viewpoint. The viewer remembers your choice. Links with `?style=cretes` or `?style=photo` override the selection for that visit only.
+The viewer always uses the illustrated landscape (Illustré).
 
 On desktop open the illustrated planner with `?style=cretes&sun=doree&depart=Moli%C3%A8res#course` on the running viewer. Above the terrain the illustration blends into a contour atlas. The sun follows the selected preset or the actual solar position in real-time mode. The same weather drives exposure, clouds, haze, wet surfaces and precipitation. Fresh snow cover is a visual approximation from moisture and the freezing level, layered over the permanent high-altitude snow pattern.
 
@@ -142,7 +142,6 @@ The terrain is draped with the IGN Spain PNOA orthophotos, fetched **at run time
 - Zoom per terrain tile: texels no larger than the tile's mesh spacing nor a screen pixel at its distance, capped at z18 (≈ 0.44 m/px) and at a 6 × 6 grid of WMTS tiles, with hysteresis; zooms drop globally if the visible set would not fit the cache. A loaded coarser parent is drawn while the wanted zoom loads.
 - French side: the olive/khaki placeholder (large flat olive blocks, black border line) is detected per tile and becomes zero coverage, feathered over 16 px; the IGN France photo fills it (below), and the stylised relief shows only where neither service has a photo. Failures retry with back-off (2 s, 8 s, 30 s, then 15 min) and a breaker pauses fetching after 8 failures in a row.
 - Cache: one texture array, 64 MiB (32 MiB on weak GPUs or narrow screens), at most 256 tiles, LRU, never evicting a tile drawn this frame; 6 requests in flight, stale ones aborted.
-- **Style visuel** offers Illustré and Photo. The choice is stored in `pyren3d.habillage`. Obsolete values fall back to Illustré. Switching styles animates the transition over 200 ms. Use `window.pyren3dSetHabillage(mode)` with `cretes` or `photo`, `window.pyren3dHabillage()` and `window.pyren3dOrthoInfo()` for diagnostics.
 
 ## Orthophotos IGN France (US-17b)
 
@@ -298,7 +297,7 @@ Snow in the shader is decorative and on by default. It is not a glacier map.
 
 ## Rivières et cascades
 
-En **Illustré** et en **Photo**, le courant suit les tracés OpenStreetMap. Les rivières et leur écume s’interrompent aux berges des lacs, de près comme à distance. Pour un aperçu, ouvrir le visualiseur avec le fragment `#cam=0.666795,42.66682,2045,172,-32` au Salto d’Aiguallut. **Maj + M** change le style. Le son démarre après un clic ou une touche. Régler **Son des cours d’eau** dans les préférences, indépendamment de la faune.
+Le courant suit les tracés OpenStreetMap. Les rivières et leur écume s’interrompent aux berges des lacs, de près comme à distance. Pour un aperçu, ouvrir le visualiseur avec le fragment `#cam=0.666795,42.66682,2045,172,-32` au Salto d’Aiguallut. Le son démarre après un clic ou une touche. Régler **Son des cours d’eau** dans les préférences, indépendamment de la faune.
 
 Les largeurs manquantes sont estimées par type de cours d’eau. Les chutes suivent la pente du relief disponible à proximité de chaque repère. Le débit est illustratif, y compris pour les torrents intermittents. Les tracés ajoutés ne déclenchent ni nage ni pénalité de traversée.
 

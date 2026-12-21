@@ -680,14 +680,10 @@ fn listen(state: &Rc<RefCell<App>>) {
             return;
         }
         // Use the printed M on both AZERTY and QWERTY.
-        if plain && event.key().eq_ignore_ascii_case("m") {
+        if plain && !event.shift_key() && event.key().eq_ignore_ascii_case("m") {
             if !event.repeat() {
                 event.prevent_default();
-                if event.shift_key() {
-                    crate::ortho::compare();
-                } else {
-                    keys.borrow_mut().pending_mode = Some(ModeCommand::Cycle);
-                }
+                keys.borrow_mut().pending_mode = Some(ModeCommand::Cycle);
             }
             return;
         }
@@ -1489,7 +1485,7 @@ impl App {
         }
         self.discover_frame(view_proj);
         let ring = self.selection_ring();
-        self.ortho_frame(&selected, view_proj, dt);
+        self.ortho_frame(&selected, view_proj);
         self.lighting_frame(frame_ms);
         self.weather_frame();
         self.gear_frame();

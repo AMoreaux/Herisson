@@ -453,7 +453,6 @@
           <dt>/ · Ctrl + K · ⌘ K</dt><dd>Rechercher un sommet ou un refuge</dd>
           <dt>?</dt><dd>Afficher ou masquer ces commandes</dd>
           <dt>T</dt><dd>Mes traces</dd>
-          <dt>Maj + M</dt><dd>Basculer entre Illustré et Photo pour comparer le relief</dd>
           <dt>P</dt><dd>Courir ensemble · inviter ou rejoindre un joueur en ligne</dd>
           <dt>L</dt><dd>Afficher ou masquer les sentiers</dd>
           <dt>O</dt><dd>Avant le départ, préparer les vêtements, l’alimentation et l’eau.</dd>
@@ -466,21 +465,14 @@
     <div id="sac-dialog" hidden lang="fr"></div>
     <div id="service-banner" hidden lang="fr" role="status"></div>
     <div id="toasts" lang="fr" aria-live="polite"></div>
-    <button type="button" id="reglages-toggle" lang="fr" aria-controls="reglages-drawer" aria-expanded="false" title="Style visuel, qualité graphique et ambiance sonore"><svg class="rg-icon" viewBox="0 0 18 18" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /><circle cx="6.5" cy="5" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /><circle cx="11.5" cy="9" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /><circle cx="7.5" cy="13" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /></svg><span>Réglages</span></button>
+    <button type="button" id="reglages-toggle" lang="fr" aria-controls="reglages-drawer" aria-expanded="false" title="Qualité graphique et ambiance sonore"><svg class="rg-icon" viewBox="0 0 18 18" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /><circle cx="6.5" cy="5" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /><circle cx="11.5" cy="9" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /><circle cx="7.5" cy="13" r="1.9" fill="#0e141e" stroke="currentColor" stroke-width="1.5" /></svg><span>Réglages</span></button>
     <aside id="reglages-drawer" lang="fr" aria-labelledby="reglages-title" hidden>
       <div class="rg-head">
         <h2 id="reglages-title" class="rg-title">Préférences</h2>
         <button type="button" class="rg-close" data-action="close-reglages" aria-label="Fermer les réglages (Échap)">×</button>
       </div>
       <div class="rg-body">
-        <div id="habillage" role="group" aria-labelledby="habillage-title" lang="fr">
-          <div class="hb-head">
-            <span id="habillage-title" class="hb-title">Style visuel</span>
-          </div>
-          <div id="habillage-modes" class="hb-seg" role="radiogroup" aria-labelledby="habillage-title">
-            <button type="button" class="hb-opt" role="radio" data-mode="cretes" aria-checked="true" tabindex="0" title="Paysage illustré au sol et atlas en altitude (Maj + M)">Illustré</button>
-            <button type="button" class="hb-opt" role="radio" data-mode="photo" aria-checked="false" tabindex="-1" title="Orthophotos PNOA de l’IGN sur le relief (Maj + M)">Photo</button>
-          </div>
+        <div id="habillage">
           <fieldset id="graphics-quality">
             <legend>Qualité graphique</legend>
             <div class="quality-row">
