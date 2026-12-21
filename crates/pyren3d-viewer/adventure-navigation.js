@@ -127,6 +127,14 @@ function dial(ctx, j, target, map) {
   ctx.restore();
 }
 
+export function mapScale(mpp) {
+  if (!(mpp > 0) || !Number.isFinite(mpp)) return null;
+  const limit = 94 * mpp;
+  const unit = 10 ** Math.floor(Math.log10(limit));
+  const metres = [5, 2, 1].find(n => n * unit <= limit) * unit;
+  return { width: Math.round(metres / mpp), text: metres >= 1000 ? metres / 1000 + " km" : metres + " m" };
+}
+
 export function navigation(command, openMap) {
   const host = document.createElement("section");
   host.id = "av-compass";
@@ -134,6 +142,16 @@ export function navigation(command, openMap) {
   host.innerHTML = '<button type="button" class="av-dial"><canvas width="240" height="240"></canvas></button><button type="button" class="av-fold"></button><button type="button" class="av-bearing"></button>';
   document.body.append(host);
   const [face, fold, label] = host.querySelectorAll("button");
+  host.addEventListener("av-toggle-map", openMap);
+  const tools = document.createElement("div");
+  tools.className = "av-map-tools";
+  tools.innerHTML = '<button type="button" aria-label="Zoom avant">+</button><button type="button" aria-label="Zoom arrière">−</button>';
+  tools.firstElementChild.onclick = () => command("map-in");
+  tools.lastElementChild.onclick = () => command("map-out");
+  const scale = document.createElement("span");
+  scale.className = "av-scale";
+  scale.title = "Échelle approximative au centre de la carte";
+  host.append(tools, scale);
   const ctx = face.querySelector("canvas").getContext("2d");
   let local = null, expanded = true, radar, key;
   label.onclick = () => { local = null; };
@@ -154,7 +172,14 @@ export function navigation(command, openMap) {
     fold.setAttribute("aria-expanded", String(!!show));
     const overview = s.camera === "map";
     face.classList.toggle("overview", overview);
-    face.onclick = openMap;
+    face.onclick = overview ? () => command("map-north") : openMap;
+    tools.hidden = !overview;
+    const bar = overview && mapScale(j.mapScale);
+    scale.hidden = !bar;
+    if (bar) {
+      scale.textContent = bar.text;
+      scale.style.width = bar.width + "px";
+    }
     const target = local || j.objective || j.goal;
     if (local) {
       const dx = local.xy[0] - j.position[0], dy = local.xy[1] - j.position[1];
@@ -163,7 +188,7 @@ export function navigation(command, openMap) {
       if (local.distance < 10) local = null;
     }
     const bearing = target ? target.name + " · " + Math.round(target.distance) + " m" : "";
-    face.setAttribute("aria-label", (overview ? "Retour au trail" : "Ouvrir la carte 3D") + (bearing ? " · " + bearing : ""));
+    face.setAttribute("aria-label", (overview ? "Orienter au nord" : "Ouvrir la carte 3D") + (bearing ? " · " + bearing : ""));
     label.hidden = !target || (!local && (target.id === j.goal?.id || target.id === j.door?.id));
     label.disabled = !local;
     label.textContent = bearing + (local ? " ×" : "");

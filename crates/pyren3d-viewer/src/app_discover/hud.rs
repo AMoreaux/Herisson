@@ -361,6 +361,9 @@ impl App {
                     json!(pyren3d_terrain::aventure::climate::season(scene_ms / 1000.));
                 add_readings(&mut state, &adventure.physio);
                 state["journal"] = adventure.status([self.trail.free.x, self.trail.free.y]);
+                if self.nav.overview() {
+                    state["journal"]["mapScale"] = json!(self.map_metres_per_pixel());
+                }
                 state["journal"]["heading"] = json!(self.camera.heading_deg);
                 if let Some((shelter, seconds)) = self.tent_view() {
                     let (_, door, fabric, tarp) = shelter.interior();

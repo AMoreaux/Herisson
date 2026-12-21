@@ -1276,7 +1276,7 @@ function init() {
       revealSeat();
       return tick();
     }
-    if (action === "terrain") return document.querySelector("#av-compass .av-dial")?.click();
+    if (action === "terrain") return document.getElementById("av-compass")?.dispatchEvent(new Event("av-toggle-map"));
     if (action === "views") return showViews(by("rh-view-list").hidden);
     if (action.startsWith("view:")) {
       showViews(false);
@@ -1449,7 +1449,7 @@ function init() {
       if (live.adventure && e.key.toLowerCase() === "m" && !document.querySelector("dialog[open]")) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (!e.repeat && !live.journal?.sight && !live.journal?.room) document.querySelector("#av-compass .av-dial")?.click();
+        if (!e.repeat && !live.journal?.sight && !live.journal?.room) document.getElementById("av-compass")?.dispatchEvent(new Event("av-toggle-map"));
         return;
       }
       if (live.quick && !e.shiftKey && !["bag", "more", "athlete", "effort"].includes(menu)) {

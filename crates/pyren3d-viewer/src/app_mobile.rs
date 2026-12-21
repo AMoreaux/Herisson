@@ -5,7 +5,7 @@ use serde_json::Value;
 
 pub(super) struct MobileMap {
     centre: Option<[f32; 2]>,
-    heading: f32,
+    pub(super) heading: f32,
     tilt: f32,
     distance: f32,
     look: [f32; 2],
