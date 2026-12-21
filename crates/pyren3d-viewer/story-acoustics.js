@@ -197,6 +197,13 @@ export function storyStage(ctx, output, noise, impulse, story) {
         if (scene.stride != null && scene.stride !== stride)
           step(ctx, noise.buffer, near, scene, view, scene.stride, t);
         stride = scene.stride;
+        const other = scene.companion;
+        if (other && other.stride !== strides[0]) {
+          const ear = perspective(other);
+          ear.foot *= .55;
+          step(ctx, noise.buffer, near, { ...other, footing: scene.footing }, ear, other.stride, t);
+        }
+        strides[0] = other?.stride;
       } else if (scene.team) {
         // Contacts come from each skeleton, including the staggered stops.
         scene.team.forEach((runner, i) => {

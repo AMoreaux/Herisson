@@ -8,6 +8,8 @@ mod adventure_camera;
 #[cfg(any(target_arch = "wasm32", test))]
 mod adventure_clock;
 #[cfg(any(target_arch = "wasm32", test))]
+mod adventure_encounter;
+#[cfg(any(target_arch = "wasm32", test))]
 mod adventure_labels;
 #[cfg(any(target_arch = "wasm32", test))]
 mod adventure_playback;

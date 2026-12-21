@@ -200,6 +200,21 @@ const adventure = {
   altitude: 2050, sun: 12, azimuth: 110, wind: 5, rain: 0, stride: null,
 };
 
+test("the passing hiker has independent contacts and can walk away alone", () => {
+  const ctx = context(), mix = landscapeAmbience(ctx);
+  const play = (stride, other) => mix({ ...adventure, stride, companion: other == null ? null :
+    { adventure: true, walkerDistance: 4, walkerPan: .8, stride: other } }, .45);
+  play(0, 1);
+  play(0, 1);
+  assert.equal(ctx.buffers.length, 3);
+  play(null, 0);
+  assert.equal(ctx.buffers.length, 4);
+  play(null, null);
+  play(0, null);
+  assert.equal(ctx.buffers.length, 5);
+  mix(null, 0);
+});
+
 test("Aventure follows each contact once and a silent halt still keeps the landscape", () => {
   const ctx = context(), mix = landscapeAmbience(ctx);
   const contact = stride => mix({ ...adventure, stride, footing: "stone" }, .45);

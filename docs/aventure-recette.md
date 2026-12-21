@@ -187,6 +187,12 @@ Laisser le rêve se terminer. Vérifier le retour sous la toile huit secondes av
 
 Après une nuit, rouvrir le carnet à la même position. Vérifier le passage à l’étape suivante, le refus d’une deuxième nuit et le maintien du repli. Recharger la partie et remonter l’abri au même endroit. La marche restante doit être inchangée. Après 5 minutes de marche simulée, lancer une sieste, suspendre puis reprendre. Au réveil, la sortie et la distance sont conservées. Aucune deuxième sieste ne doit être proposée. Après 30 minutes de marche cumulées dans la sortie, le sommeil complet redevient disponible.
 
+### Vérifier le salut sur le sentier
+
+De jour par temps sec, partir seul du parking de l’Hospice de France. Choisir **Rejoindre** et observer le sentier en Poursuite sur ordinateur puis en vue immersive sur téléphone. Rattraper le marcheur, vérifier la main levée du côté du joueur, la réponse de tête en vue extérieure, les pas décalés et le passage sur le côté. Le GPS et la caméra doivent conserver leur réglage. Le passant ne reçoit ni pseudo ni marqueur et ne rejoint pas la cordée.
+
+En marche libre, suivre un long sentier, mettre en pause pendant une rencontre, puis repartir et faire demi-tour. Le passant reprend sa marche dans sa direction initiale. Vérifier le silence des deux foulées avec **Ambiance de la vallée** à zéro. Contrôler aussi l’absence de passant pendant le bivouac, la nuit et en cordée.
+
 ### Vérifier les rencontres avec la faune
 
 Sur ordinateur et téléphone, tester de jour par temps sec. Les groupes du jeu sont placés dans `HABITATS` dans [fauna.rs](../crates/pyren3d-terrain/src/fauna.rs). En Poursuite, approcher un groupe d’isards à pied. S’arrêter à une trentaine de mètres, changer de direction puis attendre. Vérifier le regard, le demi-tour et l’arrêt à distance. En Drone, déplacer seulement la caméra ne doit pas provoquer la fuite.

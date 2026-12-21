@@ -485,6 +485,37 @@ impl Rig {
         }
     }
 
+    /// Turn towards a passing walker, nod and optionally raise the near hand.
+    /// Positive side is anatomical left. The walking clip keeps both legs.
+    pub fn greet(&self, pose: &mut Pose, side: f32, look: f32, nod: f32, hand: bool) {
+        if look <= 0. && nod <= 0. {
+            return;
+        }
+        let g = self.globals(pose);
+        let turn = if hand { 0.97 } else { 0.43 };
+        self.rotate_global(
+            pose,
+            &g,
+            self.neck,
+            Quat::from_rotation_y(side * turn * look) * Quat::from_rotation_x(0.19 * nod),
+        );
+        if !hand {
+            return;
+        }
+        let wrist = if side > 0. { "hand_l" } else { "hand_r" };
+        if let Some(wrist) = self.names.iter().position(|name| name == wrist) {
+            let [upper, lower] = self.arms[usize::from(side < 0.)];
+            let shoulder = g[upper].w_axis.truncate();
+            self.reach_for(
+                pose,
+                [upper, lower, wrist],
+                shoulder + Vec3::new(side * (0.28 + 0.045 * nod), 0.21, 0.21),
+                Vec3::new(side * 0.5, -1., -0.3),
+                look,
+            );
+        }
+    }
+
     /// Symmetric breaststroke: pull, recover the heels, kick, glide.
     /// The local waterline is Y=0, forward is +Z. At rest the swimmer
     /// stays upright and sculls with both forearms.
@@ -685,6 +716,30 @@ mod tests {
         let glb = parse_glb(RUNNER).expect("runner.glb parses");
         let rig = Rig::from_glb(&glb).expect("rig");
         (glb, rig)
+    }
+
+    #[test]
+    fn greeting_lifts_only_the_near_hand_without_changing_the_stride() {
+        let (_, rig) = rig();
+        let walking = rig.sample(1, 0.35);
+        let before = rig.globals(&walking);
+        for side in [-1., 1.] {
+            let mut pose = walking.clone();
+            rig.greet(&mut pose, side, 0., 0., true);
+            assert_eq!(pose, walking);
+            rig.greet(&mut pose, side, 1., 1., true);
+            let after = rig.globals(&pose);
+            assert_eq!(rig.ankles(&walking), rig.ankles(&pose));
+            assert_ne!(before[rig.head], after[rig.head]);
+            for (name, left) in [("hand_l", true), ("hand_r", false)] {
+                let i = rig.names.iter().position(|n| n == name).unwrap();
+                if left == (side > 0.) {
+                    assert!(after[i].w_axis.y > after[rig.neck].w_axis.y);
+                } else {
+                    assert_eq!(before[i], after[i]);
+                }
+            }
+        }
     }
 
     #[test]
