@@ -1,6 +1,6 @@
 # Compétitions dans la Maladeta
 
-Sur l’accueil, la carte **Compétition** est accessible immédiatement. Elle indique **Voir le calendrier** jusqu’à réception du nombre de courses à venir. Si la requête échoue, le lien reste disponible.
+Sur l’accueil, la carte **Compétition** est accessible immédiatement. Elle indique **Voir le calendrier** jusqu’à réception du nombre de courses à venir. Si la requête échoue, le lien reste disponible. Sur les téléphones à écran court, l’accueil compacte le bandeau et les cartes pour garder ce libellé au-dessus de la navigation.
 
 Relie Strava ou COROS dans **Athlète → Mes activités** pour accéder aux compétitions. Le serveur vérifie la liaison sans lire tes sorties. Un import ponctuel ne suffit pas. Les comptes reliés peuvent consulter les compétitions en direct, à venir, terminées et annulées. Les inscriptions sont ouvertes jusqu’au départ dans la limite de dix dossards. Le mode Réaliste conserve ses conditions d’accès. Un QR code personnel donne uniquement accès à son dossard. Un téléphone déjà associé garde cet accès jusqu’à la révocation ou à l’expiration de son autorisation.
 

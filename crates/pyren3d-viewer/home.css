@@ -395,6 +395,18 @@ main > .hm-loading {
 }
 @media (max-height: 755px) and (max-width: 970px) {
   #home:not(.hm-plan)::before { height: max(240px, 41svh); }
+
+  /* Keep the first two rows above the fixed tabs on short phones. */
+  #home.hm-landing .hm-nav { height: 52px; }
+  .hm-daily { padding-block: 12px 10px; }
+  #home .hm-daily h1 { max-width: none; }
+  .hm-daily .hm-forecast { margin-top: 5px; }
+  .hm-elevation { height: 74px; margin-top: 4px; }
+  #home .hm-actions a {
+    min-height: clamp(88px, 40svh - 142px, 134px);
+    padding: 9px;
+    gap: 6px;
+  }
 }
 @media (max-height: 560px) and (max-width: 970px) {
   #home:not(.hm-plan)::before { position: absolute; }
