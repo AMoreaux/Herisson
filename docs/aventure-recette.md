@@ -301,6 +301,22 @@ Le [banc réseau](aventure-reseau.md) complète ces mesures avec les services lo
 
 Pour contrôler dix suivis actifs, lancer `node scripts/test-adventure-online.mjs --ten`. Après le démarrage de dix personnages indépendants, le test envoie cinq vagues espacées de 3,5 secondes. Chaque lot contient onze pas simulés. Le test vérifie l’horloge, l’avancée et la révision de chaque personnage. Le délai inclut HTTP, les contrôles d’identité, la simulation native et la sauvegarde. Sur la machine du banc réseau, les 50 envois ont abouti avec 115 ms au 95e percentile et un maximum de 116 ms. La météo distante est coupée. Cet essai ne mesure pas le rendu des dix personnages ni le coût de l’hébergement.
 
+## Mesurer le catalogue et les inventaires
+
+Lancer `cargo run --release -p pyren3d-terrain --example adventure_inventory` depuis la racine. Le [banc natif](../crates/pyren3d-terrain/examples/adventure_inventory.rs) mesure la construction et la sérialisation JSON de la partie `pack` au refuge, avec 8 puis 20 références. Chaque médiane porte sur 31 mesures après 5 appels de chauffe. Le temps varie selon la machine et exclut le rendu, le reste de la réponse et les échanges réseau.
+
+| Vue avec le sac de départ | Octets avant | Octets après | Médiane avant | Médiane après |
+| --- | ---: | ---: | ---: | ---: |
+| Résumé | 52 684 | 3 080 | 510 µs | 12 µs |
+| Équipement et coffre | 52 684 | 4 531 | 591 µs | 30 µs |
+| Cuisine | 52 684 | 4 334 | 530 µs | 18 µs |
+| Boutique sur place | 57 202 | 55 751 | 544 µs | 322 µs |
+| Boutique distante | 57 217 | 55 766 | 1 057 µs | 307 µs |
+
+La référence avant optimisation est `4aa04e2`. Pour une boutique distante, elle inclut le calcul du catalogue local qui était ensuite remplacé. Seule la dernière réponse est sérialisée.
+
+Vérifier que l’équipement et le coffre proposent les transferts et les kits, que la cuisine suit les horaires et que le catalogue du passeport reste consultable à distance sans achat. Le résumé conserve le stock pour les échanges en cordée. Le moteur indexe les références fixes et recalcule les disponibilités avec le refuge, le stock et les succès confirmés du joueur à chaque ouverture.
+
 ## Mesurer la réutilisation du moteur
 
 Depuis la racine, avec les [tuiles de la Maladeta](../README.md#generate-the-maladeta-tiles) disponibles, lancer `cargo build --locked --release --bin adventure` puis `node scripts/bench-adventure-reuse.mjs`. Le [banc local](../scripts/bench-adventure-reuse.mjs) alterne deux points de départ pour dix personnages et compare cinq vagues de onze pas par personnage. Il intercale des commandes invalides et vérifie que les 50 réponses complètes, sauvegardes comprises, sont identiques avec un processus neuf par lot et deux processus réutilisés.

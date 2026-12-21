@@ -111,6 +111,63 @@ fn first_flask_empty_then_filled_and_drunk_without_a_pack() {
 }
 
 #[test]
+fn panel_snapshots_keep_stock_and_only_build_the_requested_previews() {
+    let mut p = Player::new();
+    p.buy(BAG);
+    p.buy(FLASK);
+    p.buy(BAR);
+    p.ok(json!({"op":"save","name":"Trail"}));
+    let before = json!(p.pack);
+    let hut = Some(RENCLUSE);
+    let snapshot = |view| p.pack.snapshot(&p.run, hut, true, view);
+    let mut full = p.pack.view(&p.run, hut, true);
+    let offers = full["shop"].take();
+    full["shop"] = json!([]);
+    assert_eq!(snapshot(PackView::Inventory), full);
+    assert_eq!(full["plans"][0]["name"], "Trail");
+    assert!(full["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|i| !i["moves"].as_array().unwrap().is_empty()));
+
+    full["plans"] = json!([]);
+    for item in full["items"].as_array_mut().unwrap() {
+        item["moves"] = json!([]);
+    }
+    assert_eq!(snapshot(PackView::Summary), full);
+    let journey = crate::aventure::Journey::new_adventure();
+    let mut shop = p.pack.catalogue(&p.run, hut, true, &journey, None);
+    assert_eq!(
+        shop["shop"].as_array().unwrap().len(),
+        catalog::products().len()
+    );
+    shop["shop"] = json!([]);
+    assert_eq!(shop, full);
+
+    full["shop"] = Value::Array(
+        offers
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["kind"] == "meal")
+            .cloned()
+            .collect(),
+    );
+    assert_eq!(snapshot(PackView::Kitchen), full);
+    let cold = p.pack.snapshot(&p.run, hut, false, PackView::Kitchen);
+    assert_ne!(cold["shop"], full["shop"]);
+    for meal in cold["shop"].as_array().unwrap() {
+        assert_eq!(meal["available"], meal["id"] == "petit-dejeuner");
+    }
+    assert_eq!(
+        p.pack.snapshot(&p.run, None, true, PackView::Kitchen)["shop"],
+        json!([])
+    );
+    assert_eq!(json!(p.pack), before);
+}
+
+#[test]
 fn all_verified_references_and_six_restricted_shops() {
     let mut p = Player::new();
     assert_eq!(
