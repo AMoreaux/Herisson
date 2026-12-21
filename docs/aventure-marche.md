@@ -197,7 +197,7 @@ Le fil d’événements affiche jusqu’à trois lignes pendant la marche. Tu y 
 
 À proximité du bâtiment, **Vers la porte** guide le personnage jusqu’aux marches en contournant les murs. Un tampon de visite ne donne pas accès aux services. À moins de 1,65 m du point d’entrée, **Entrer au refuge** interrompt la marche et ouvre la salle. Les anciennes sauvegardes à proximité reprennent dehors. Une partie sauvegardée dans la salle y reprend au même seuil.
 
-- Le **Gardien** conseille une sortie. La **Boutique** permet les retraits gratuits et les achats de consommables. La table **Équipement** donne accès au coffre et à **Mes kits**.
+- Le **Gardien** conseille une sortie. Le **Coffre** permet les retraits gratuits et la **Boutique** les achats de consommables. La table **Équipement** donne accès au coffre et à **Mes kits**.
 - La **Carte** reprend les explorations et le GPS. **Expéditions** rassemble les destinations, les annonces et les conditions de passage.
 - Dans la **Cuisine**, compare les plats par prix et apport en glucides. Seul **Manger sur place** dépense les gouttes. Choisis à nouveau un plat pour reprendre une portion. **Boire** utilise l’eau gratuite du refuge. **Remplir les flasques** apparaît si au moins une flasque emportée peut recevoir de l’eau.
 - **Se reposer** mène au coin du feu. La sieste de 30 secondes réduit de moitié la fatigue mentale au réveil sans interrompre la sortie.
@@ -215,14 +215,14 @@ La boussole et la mini-carte s’effacent pendant la consultation d’une fiche 
 
 Depuis **Équipement**, le **Catalogue** montre aussi les objets verrouillés et ceux des autres refuges. Sélectionne une fiche pour consulter le succès nécessaire et, pour une exclusivité, le refuge qui la distribue. L’essayage et la comparaison sont possibles avant le déblocage.
 
-- Après un succès, utilise **Retirer gratuitement** dans la boutique. Un objet durable se retire en un exemplaire. Tu peux ensuite le porter, le ranger au coffre et le réutiliser. Le droit reste acquis après le sommeil et le retour au refuge.
+- Après un succès, utilise **Retirer gratuitement** dans le coffre. Un objet durable se retire en un exemplaire. Tu peux ensuite le porter, le ranger au coffre et le réutiliser. Le droit reste acquis après le sommeil et le retour au refuge.
 - Les gouttes paient les provisions, repas, soins, recharges et autres consommables. Les frais de secours restent indépendants de la boutique.
 
 À l’Hospice de France, avant le succès **1 km**, le gardien et le tableau des expéditions proposent la **Boucle de l’Hospice**. Choisis **Sortir et suivre l’itinéraire** pour parcourir environ 1,14 km avec le kit de départ, sans GPS. S’il fait chaud, range le coupe-vent dans la ceinture pour limiter la surchauffe du personnage. Le sentier passe par le parking et revient à la porte. Touche **Entrer au refuge** pour retirer ton matériel. Tout autre trajet compte aussi pour les succès de distance. La boucle ne donne pas de prime spéciale.
 
 Deux autres boucles restent disponibles à l’Hospice. La **Boucle des prairies** fait environ 2,05 km et la **Boucle du versant est** environ 4,03 km. Elles reviennent toutes deux à la porte. Après la première boucle, celle des prairies permet de franchir les 3 km cumulés. Le tableau propose aussi un sommet sous 3 000 m quand il en reste à découvrir.
 
-Le fil d’événements signale le matériel débloqué. Dans la boutique, coche **Nouveautés** pour voir les objets débloqués que tu n’as encore jamais retirés. Ajoute **Disponibles** pour ne voir que les retraits possibles ici. En partie vérifiée, le serveur doit d’abord confirmer le succès.
+Le fil d’événements signale le matériel débloqué. Dans **Coffre**, les objets à retirer précèdent les objets grisés. Chaque fiche grisée précise ce qui manque. En partie vérifiée, le serveur doit d’abord confirmer le succès.
 
 | Succès | Exemples de matériel débloqué |
 | --- | --- |
@@ -261,7 +261,7 @@ La règle vaut à pied et au GPS, dans les deux sens, à trois mètres au plus d
 
 ## Préparer son bivouac
 
-Dans un refuge gardé, choisir **Boutique** puis **Bivouac**. Le rayon propose des tentes, des tarps, des duvets, des matelas, des réchauds, du gaz, des allumettes, un briquet, des rations et des lanternes. On peut acheter plusieurs cartouches ou boîtes d’allumettes.
+Dans un refuge gardé, ouvrir **Bivouac** dans le **Coffre** pour le matériel et dans la **Boutique** pour les consommables. Ces rayons proposent des tentes, des tarps, des duvets, des matelas, des réchauds, du gaz, des allumettes, un briquet, des rations et des lanternes. On peut acheter plusieurs cartouches ou boîtes d’allumettes.
 
 La tente Trek pèse 1,9 kg et occupe 6,5 L. Avec un sac de 5 L, elle reste dans le coffre au refuge. Pour l’emporter, il faut un sac avec au moins 6,5 L de libre. Les objets du coffre ne pèsent rien pendant la marche.
 
@@ -492,21 +492,21 @@ Les gouttes affichées correspondent à la récompense totale si l’objectif es
 
 ## Gérer ses kits
 
-Dans **Équipement**, ouvrir **Mes kits**. Au refuge gardé, nommer le premier kit ou choisir **Nouveau** pour enregistrer les objets emportés, leurs quantités et leurs emplacements. **Équiper** reprend les objets nécessaires dans le coffre et y dépose le surplus. Le kit ne rétablit ni les consommables utilisés ni l’eau bue.
+Au refuge gardé, ouvre **Équipement > Mes kits** puis **Nouveau**. Nomme le kit, coche les objets portés ou stockés et choisis leur emplacement et leur quantité. **Créer le kit** laisse ta tenue et ton sac intacts.
 
-Pour changer un kit, ajuster son équipement, sélectionner le kit dans **Mes kits**, puis choisir **Mettre à jour** et vérifier le contenu avant de confirmer. En chemin, les kits enregistrés restent consultables. Seuls les refuges gardés permettent de les créer, de les modifier ou de les équiper.
+**Modifier** repart du kit enregistré. **Équiper** reprend les objets nécessaires dans le coffre et y dépose le surplus. Le kit ne rétablit ni les consommables utilisés ni l’eau bue.
 
 ## Comparer avant de s’équiper
 
 Dans **Équipement**, le personnage montre les objets portés. Sélectionner un emplacement occupé pour ouvrir sa fiche. Au refuge, un emplacement libre marqué d’un + ouvre le rayon correspondant. Les objets rangés dans le sac restent accessibles dans la grille.
 
-Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la flèche de retour ramène à la liste au même endroit. On peut consulter le coffre en chemin, mais il faut rejoindre un refuge gardé pour transférer des objets. La boutique ouverte depuis le passeport permet uniquement de consulter le catalogue.
+Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la flèche de retour ramène à la liste au même endroit. En chemin, **Mon sac** regroupe uniquement les affaires emportées selon leur emplacement. Le coffre et les kits restent au refuge.
 
-Dans la boutique, choisir une fiche puis une sortie. Depuis une fiche d’expédition, la boutique reprend le trajet consulté. Sinon, elle propose l’objectif suivi s’il est disponible. La comparaison part de la position actuelle. Elle simule le retrait ou l’achat sur une copie du sac et du personnage, même si le succès ou les gouttes manquent. Elle affiche la charge et les caractéristiques qui changent, dont le volume disponible, les mains libres, l’isolation à sec, les glucides et l’autonomie en mode standard.
+La **Boutique** limite la liste aux achats disponibles avec tes gouttes. La fiche montre les changements de charge, de capacité et de caractéristiques, sans demander un itinéraire.
 
 Un article livré dans le coffre reste sans effet. Pour remplacer un modèle porté, cocher l’option de remplacement. L’ancien reste acquis dans le coffre. Le retrait gratuit et le changement de tenue sont validés ensemble. Les effets s’appliquent après le geste. Une frontale nouvellement équipée reste éteinte.
 
-Sur le même tracé GPS, le jeu compare le temps de déplacement à effort et fatigue constants, avec les conditions présentes. Le temps exclut les pauses, les gestes et l’attente des partenaires. Le premier obstacle détecté est indiqué séparément. Le contrôle des passages reste actif pendant la marche.
+Au **Dortoir**, règle la nuit de 4 à 8 h, soit 1 à 2 minutes réelles. Les prévisions d’étape supposent une nuit complète. La sieste au coin du feu dure 30 secondes. **Voir le refuge** ferme la scène sans interrompre le repos.
 
 Une flasque filtrante emportée permet de remplir les contenants à une source sans indication de potabilité dans le jeu. Le débit du filtre détermine le temps supplémentaire. Une flasque dans le coffre ne donne aucun accès. Ces règles concernent uniquement la simulation.
 
@@ -536,7 +536,7 @@ Sur la carte 3D, choisis **Explorer** pour afficher tes traces sans interrompre 
 
 Dans un refuge gardé, ouvre **Gardien**, choisis une **Destination** et consulte les besoins en matériel, en eau et en nourriture. **Sortir et suivre l’itinéraire** lance la marche automatique sans GPS, même pour une première visite. Les voies fermées et les passages exigeant une cordée restent soumis aux règles habituelles. Pour marcher librement, **Ajouter à la carte** mémorise le lieu et **Définir comme objectif** indique son cap. Au refuge, les actions pour compléter tes provisions apparaissent sous les besoins concernés. Dans le passeport ou sur la carte, **Indiquer le cap** permet aussi de revenir à un lieu connu. Touche son nom sur la boussole pour annuler ce cap temporaire.
 
-Dans **Boutique > Orientation**, le succès **3 km** permet de retirer gratuitement la **carte topographique** de chaque secteur dans le refuge correspondant. Les noms appris restent dans le carnet. Emporte la carte pour voir le relief et les sentiers dans un rayon de 3 km autour du refuge. Les **jumelles** permettent d’identifier un point visible jusqu’à 3 km selon le modèle et les conditions.
+Dans **Coffre > Orientation**, le succès **3 km** permet de retirer gratuitement la **carte topographique** de chaque secteur dans le refuge correspondant. Les noms appris restent dans le carnet. Emporte la carte pour voir le relief et les sentiers dans un rayon de 3 km autour du refuge. Les **jumelles** permettent d’identifier un point visible jusqu’à 3 km selon le modèle et les conditions.
 
 Appuie sur **M** ou touche la boussole pour ouvrir la **carte 3D**. Le brouillard se dissipe sur les cellules de 100 m parcourues. La carte reste éclairée de jour, même pendant une sortie nocturne. La brume bleue suggère le relief sans dévoiler les chemins ni les lieux inconnus. Touche un lieu visité pour consulter sa fiche avant de choisir **Rejoindre**. Sans calcul d’itinéraire, la distance est donnée à vol d’oiseau.
 
