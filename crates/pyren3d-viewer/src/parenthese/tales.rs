@@ -115,7 +115,7 @@ impl Tale {
                 0.,
             ),
             Race => (15., 6. + 30. * storm, 4. + 83. * storm, 4. * storm),
-            Christmas => (-8., 4. + 13. * gust, 4., 0.),
+            Christmas => (-8., 3. + 5. * gust, 4., 0.),
             Bird => (
                 11.,
                 8. + 39. * wave(t, 11., 30., 72., 124.) + 7. * gust,
@@ -181,6 +181,9 @@ fn shot(keys: &[[f64; 5]], t: f64) -> [f64; 4] {
 
 impl Journey {
     pub(super) fn tale(k: Tale, trails: &[Trail], projection: LocalProjection) -> Option<Self> {
+        if k == Christmas {
+            return Self::christmas_route(projection);
+        }
         let local = |lon, lat| {
             let (x, z) = projection.to_local(lon, lat);
             DVec2::new(x, z)
@@ -248,6 +251,9 @@ impl Journey {
         self.line[0].1
     }
     pub fn flight_view(&self, k: Tale, t: f64) -> Shot {
+        if let Some(route) = &self.christmas {
+            return self.sample_flight(&route.keys, t);
+        }
         let mut s = self.sample_flight(flights::keys(k), t);
         if k == Bird {
             // Two rising turns in the same thermal.

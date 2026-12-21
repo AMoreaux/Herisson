@@ -113,6 +113,7 @@ pub fn scenery(
     let tick = if reduced { 0. } else { t as f32 };
     let coats = [0xee542e, 0xffbd30, 0x369ed8, 0x45b48f];
     match k {
+        Tale::Christmas => m.christmas(d, &land, reduced),
         Tale::Race => {
             for (i, (p, dir, phase)) in d.procession().enumerate() {
                 if p.as_vec2().distance(eye.xz()) > 155. {

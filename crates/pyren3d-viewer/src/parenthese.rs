@@ -1,6 +1,7 @@
 //! Ephemeral walks on the local OSM paths.
 //! The film clock is independent of exploration speed and never serialized.
 pub mod ascent;
+pub mod christmas;
 pub mod crossing;
 pub mod dream;
 pub mod firefly;
@@ -94,6 +95,7 @@ impl Story {
 pub struct Journey {
     pub story: Story,
     line: Vec<(f64, DVec2)>,
+    pub christmas: Option<Box<christmas::Route>>,
     legs: Vec<Vec<(f64, DVec2)>>,
     #[cfg(target_arch = "wasm32")]
     pub detached: Option<(glam::Vec3, f32, f32)>,
@@ -185,6 +187,7 @@ impl Journey {
         Self {
             story,
             line,
+            christmas: None,
             legs: vec![],
             #[cfg(target_arch = "wasm32")]
             detached: None,

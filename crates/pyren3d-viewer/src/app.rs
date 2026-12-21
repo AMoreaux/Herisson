@@ -1395,7 +1395,13 @@ impl App {
         } else {
             ((self.camera.position.y - ground - 40.) / 600.).clamp(0., 1.)
         };
-        let (view_proj, inv_view_proj) = self.camera.matrices(aspect, ground);
+        // The sleigh remains a few metres away even above a deep valley.
+        let (view_proj, inv_view_proj) =
+            if self.dawn.as_ref().is_some_and(|d| d.christmas.is_some()) {
+                self.camera.matrices_near(aspect, 0.4)
+            } else {
+                self.camera.matrices(aspect, ground)
+            };
         let selected = self.select_for_draw();
         self.trail_note_drawn(&selected);
         if let Some(id) = overlay::take_selection() {
@@ -2153,7 +2159,10 @@ impl App {
 impl Camera {
     fn matrices(&self, aspect: f32, ground: f32) -> (Mat4, Mat4) {
         let clearance = (self.position.y - ground).max(1.0);
-        let near = (clearance * 0.04).clamp(0.4, 50.0);
+        self.matrices_near(aspect, (clearance * 0.04).clamp(0.4, 50.0))
+    }
+
+    fn matrices_near(&self, aspect: f32, near: f32) -> (Mat4, Mat4) {
         let view_proj = crate::project::camera_view_proj(
             self.position,
             self.heading_deg,
