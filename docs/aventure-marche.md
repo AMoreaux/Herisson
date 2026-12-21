@@ -40,6 +40,8 @@ Dans la montée, le souffle s’accélère et prend du volume. Arrête-toi quelq
 
 ### Retrouver ses pas dans la neige
 
+Quand la montagne blanchit, la terre et les graviers du sentier disparaissent sous la même couche que les versants. Une bande légèrement tassée laisse deviner le passage. Sur les glaciers cartographiés, la glace apparente prend une teinte bleutée. La neige fraîche recouvre peu à peu les fissures et ramène un blanc plus doux. Ces couleurs sont des indices visuels et ne déterminent pas l’adhérence.
+
 Après quelques mètres sur une pente enneigée, arrête-toi et tourne la caméra vers le chemin parcouru. Les empreintes alternent à chaque appui. Par temps calme, tu peux encore distinguer les crampons. Le vent adoucit les bords, les flocons comblent le creux et le dégel efface la trace avec la neige.
 
 Ces marques restent autour de ton personnage pendant la sortie. Le jeu garde au plus 192 appuis récents du marcheur et autant de traces de sabots, uniquement en mémoire. Les empreintes ne changent ni l’adhérence ni l’effort et ne sont pas partagées avec la cordée.
