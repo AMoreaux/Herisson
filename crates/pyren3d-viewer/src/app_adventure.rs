@@ -98,6 +98,8 @@ pub(in crate::app) struct CampPreview {
 pub(in crate::app) struct Adventure {
     pub(in crate::app) dream: Option<crate::parenthese::Journey>,
     pub(in crate::app) wake: Option<crate::adventure_clock::CampWake>,
+    pub(in crate::app) morning: Option<crate::adventure_clock::CampWake>,
+    pub(in crate::app) departure: Option<crate::bivouac::Departure>,
     pub(in crate::app) fire: crate::bivouac::CampFire,
     pub(in crate::app) preview: Option<CampPreview>,
     pub(in crate::app) clock: crate::adventure_clock::AdventureClock,
@@ -317,6 +319,8 @@ impl App {
             fire: Default::default(),
             dream: None,
             wake: None,
+            morning: None,
+            departure: None,
             preview: None,
             panorama: Default::default(),
             journey,
@@ -681,6 +685,7 @@ impl App {
         }
         if a.journey.distress_cause(run).is_some() {
             a.wake = None;
+            a.departure = None;
             self.trail.free.speed = 0.;
             if hidden || a.playback.paused() {
                 return;
@@ -697,6 +702,21 @@ impl App {
             } else if a.until_save <= 0. {
                 self.save_adventure();
             }
+            return;
+        }
+        // Fold has already committed. The visual walk back from the door
+        // cannot add effort, distance or orders to a verified adventure.
+        if let Some(shot) = &mut a.departure {
+            if a.journey.waiting()
+                || a.pack.camped()
+                || a.save_error.is_some()
+                || (!hidden && !a.playback.paused() && shot.advance(dt))
+            {
+                a.departure = None;
+                self.release_trail_input();
+            }
+            self.trail.free.speed = 0.;
+            self.trail_place_free();
             return;
         }
         // The sunrise alone costs no simulation time. Starting breakfast
@@ -917,6 +937,10 @@ impl App {
             self.layout
                 .sample_elevation(&self.heights, x + dx, z + dz)
                 .map(|h| f64::from(h) - y - 1.8)
+        });
+        a.morning = a.wake.map(|mut wake| {
+            wake.elapsed = crate::adventure_clock::CampWake::DURATION;
+            wake
         });
         if a.wake.is_some() {
             self.nav_select(self.camp_camera());

@@ -363,6 +363,73 @@ impl Rig {
         }
     }
 
+    /// Squat with planted feet and reach for equipment in model space.
+    /// The normal ground correction still runs afterwards on slopes.
+    pub fn pack_shelter(
+        &self,
+        pose: &mut Pose,
+        bend: f32,
+        reach: f32,
+        targets: impl FnOnce(Mat4) -> [Vec3; 2],
+    ) {
+        let joint = |name| self.names.iter().position(|n| n == name);
+        let (Some(back), Some(left), Some(right)) =
+            (joint("spine_03"), joint("hand_l"), joint("hand_r"))
+        else {
+            return;
+        };
+        let standing = self.globals(pose);
+        self.apply_posture(pose, -0.5 * bend, -54. * bend);
+        let wrists = targets(self.globals(pose)[back] * self.inverse_bind[back]);
+        for (i, leg) in self.legs.iter().enumerate() {
+            let side = if i == 0 { 1. } else { -1. };
+            let ankle = standing[leg.foot].w_axis.truncate();
+            self.reach_for(
+                pose,
+                [leg.thigh, leg.calf, leg.foot],
+                ankle,
+                Vec3::new(side * 0.2, 0., 1.),
+                reach,
+            );
+            let g = self.globals(pose);
+            let restore = self.parent_rotation(&standing, leg.foot)
+                * self.parent_rotation(&g, leg.foot).inverse();
+            self.rotate_global(pose, &g, leg.foot, restore);
+
+            let [upper, lower] = self.arms[i];
+            self.reach_for(
+                pose,
+                [upper, lower, [left, right][i]],
+                wrists[i],
+                Vec3::new(side * 0.6, -1., -0.8),
+                reach,
+            );
+        }
+    }
+
+    /// The pole points towards the outside of a bent elbow or knee. Solve
+    /// the triangle explicitly for the deep flexion needed near the ground.
+    fn reach_for(&self, pose: &mut Pose, chain: [usize; 3], target: Vec3, pole: Vec3, blend: f32) {
+        let g = self.globals(pose);
+        let [a, b, c] = chain.map(|j| g[j].w_axis.truncate());
+        let (upper, lower) = (a.distance(b), b.distance(c));
+        let axis = (target - a).normalize_or(-Vec3::Y);
+        let distance = a
+            .distance(target)
+            .clamp((upper - lower).abs() + 1e-4, upper + lower);
+        let along = (upper * upper - lower * lower + distance * distance) / (2. * distance);
+        let outward = (pole - axis * pole.dot(axis)).normalize_or(Vec3::X);
+        let joint = a + axis * along + outward * (upper * upper - along * along).max(0.).sqrt();
+        for (bones, point) in chain.windows(2).zip([joint, target]) {
+            let g = self.globals(pose);
+            let origin = g[bones[0]].w_axis.truncate();
+            let from = (g[bones[1]].w_axis.truncate() - origin).normalize_or(-Vec3::Y);
+            let to = (point - origin).normalize_or(from);
+            let rotation = Quat::IDENTITY.slerp(Quat::from_rotation_arc(from, to), blend);
+            self.rotate_global(pose, &g, bones[0], rotation);
+        }
+    }
+
     /// Symmetric breaststroke: pull, recover the heels, kick, glide.
     /// The local waterline is Y=0, forward is +Z. At rest the swimmer
     /// stays upright and sculls with both forearms.

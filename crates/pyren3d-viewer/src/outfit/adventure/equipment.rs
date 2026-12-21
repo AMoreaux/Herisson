@@ -28,7 +28,10 @@ impl Kit<'_> {
             }
         }
         if !a.bag.id.is_empty() {
+            let torso = self.joint;
+            self.joint = BAG as u8;
             self.carrier(a);
+            self.joint = torso;
         }
         if a.zoom != 0 {
             self.optics(a.zoom);

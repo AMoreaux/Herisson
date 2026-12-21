@@ -1,8 +1,10 @@
 //! Camps in Discovery and Adventure. Reuse the instanced wildlife mesh
 //! for canvas, fire bowls and flying silhouettes, outside the field journal.
 mod breakfast;
+mod departure;
 mod hearth;
 pub use breakfast::Coffee;
+pub use departure::Departure;
 mod shelter;
 pub use hearth::CampFire;
 pub mod tales;
@@ -556,6 +558,62 @@ mod tests {
                     .then_some(1600.))
                 .is_none()
             );
+        }
+    }
+
+    #[test]
+    fn departure_packs_the_shelter_and_walks_back_to_the_real_anchor() {
+        use pyren3d_terrain::trail_mode::{glb::parse_glb, skeleton::Rig};
+        let glb = parse_glb(include_bytes!("../assets/runner.glb")).unwrap();
+        let rig = Rig::from_glb(&glb).unwrap();
+        let feet = v(0., 1600., 0.);
+        for id in ["tente-trek", "tente-altitude", "tarp-rando", "tarp-leger"] {
+            let place = |kit| {
+                Shelter::place(kit, false, Vec2::ZERO, 0., |p| Some(1600. + p.x * 0.06)).unwrap()
+            };
+            assert!(Departure::new(place(gear(id, 0.9))).is_none());
+            assert!(Departure::new(place(CampView {
+                cooking: true,
+                ..gear(id, 1.)
+            }))
+            .is_none());
+            let mut d = Departure::new(place(gear(id, 1.))).unwrap();
+            let mut parts = Vec::new();
+            let mut prev = d.actor(feet).0;
+            assert!(prev.distance(feet) > 1.);
+            for frame in 0..=96 {
+                let (at, yaw) = d.actor(feet);
+                assert!(yaw.is_finite() && at.distance(prev) < 0.21);
+                prev = at;
+                let (focus, heading, distance) = d.shot(feet, 0.46);
+                assert!(focus.is_finite() && heading.is_finite() && distance > 2.);
+                let pose = d.pose(&rig, feet);
+                assert_eq!(
+                    d.contact(&rig, feet).is_some(),
+                    (8.7..11.75).contains(&d.elapsed)
+                );
+                assert!(rig.globals(&pose).iter().all(|m| m.is_finite()));
+                if frame == 24 {
+                    let ankles = rig.ankles(&pose);
+                    let idle = rig.ankles(&rig.sample(0, 3.));
+                    for (a, b) in ankles.into_iter().zip(idle) {
+                        assert!(a.distance(b) < 0.005, "{a:?} {b:?}");
+                    }
+                }
+                parts.clear();
+                if d.shelter().is_some() {
+                    d.draw(&mut parts);
+                }
+                assert_eq!(parts.is_empty(), d.elapsed >= 6.4);
+                assert!(parts.iter().all(|p| p.origin.iter().all(|x| x.is_finite())));
+                let bag = d.bag(glam::Mat4::IDENTITY);
+                assert!(bag.is_finite());
+                assert_eq!(bag == glam::Mat4::IDENTITY, d.elapsed >= 8.3);
+                if frame < 96 {
+                    assert_eq!(d.advance(0.125), frame == 95);
+                }
+            }
+            assert_eq!(d.actor(feet).0, feet);
         }
     }
 

@@ -52,6 +52,15 @@ fn length(id: &str, fallback: f32) -> f32 {
 }
 
 impl Outfit {
+    /// Keep the inventory intact while both hands are folding the fly.
+    pub fn free_hands(&mut self) {
+        if let Some(a) = &mut self.adventure {
+            a.hands = Default::default();
+            a.poles = "";
+            a.axe = "";
+        }
+    }
+
     // Export only what is drawn. Neither a Pocket reserve nor another
     // garment under an outer layer belongs in a presence packet.
     pub fn public_look(&self) -> serde_json::Value {

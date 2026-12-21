@@ -45,7 +45,11 @@ impl App {
         }
         let now = real_now + self.dawn_offset_ms.unwrap_or_default();
         let minute = (now / 60_000.0).floor() as i64;
-        let wake = self.trail.adventure.as_ref().and_then(|a| a.wake);
+        let wake = self
+            .trail
+            .adventure
+            .as_ref()
+            .and_then(|a| a.wake.or(a.departure.and(a.morning)));
         let wake_ms = wake.map(|w| w.scene_ms());
         let lat = self.layout.projection.center_lat_deg;
         let lon = self.layout.projection.center_lon_deg;

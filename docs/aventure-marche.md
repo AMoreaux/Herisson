@@ -219,7 +219,15 @@ Cette vérification utilise le même décor de référence pour tous, même avec
 | Tarp Rando | 6 | 1 min 51 s |
 | Tente Altitude | 7 | 2 min 09 s |
 
-Le montage interrompt le GPS. Le compteur avance pendant le jeu actif, s’arrête en pause et reprend avec la partie. Toucher le compteur pour annuler. Pour repartir, toucher **Bivouac** puis **Replier l’abri**. Le repli est immédiat, y compris lors d’un secours. L’abri garde sa place dans le sac pendant toute l’opération.
+Le montage interrompt le GPS. Le compteur avance pendant le jeu actif, s’arrête en pause et reprend avec la partie. Toucher le compteur pour annuler. Pour repartir, toucher **Bivouac** puis **Replier l’abri**. Le repli est enregistré immédiatement, y compris lors d’un secours. L’abri garde sa place dans le sac pendant toute l’opération.
+
+## Reprendre le chemin
+
+Quand tu replies un abri entièrement monté, le personnage s’accroupit, rassemble la toile, remet son sac et marche de l’entrée de l’abri jusqu’au point où tu t’étais arrêté. Le départ dure environ douze secondes. Après une nuit au même camp, tu retrouves la lumière du réveil et les chants d’oiseaux. Si tu n’y as pas dormi ou si tu as rechargé la partie depuis le réveil, la scène garde la lumière du moment.
+
+**Pause** ou **Espace** suspend le geste. **Passer** ou **Échap** rend la main immédiatement. Les premiers pas restent dans le camp. Ils n’ajoutent ni distance, ni temps d’effort, ni consommation. Tu choisis ensuite ta direction ou ton prochain itinéraire. L’heure de l’aventure reste celle du massif.
+
+Tu peux annuler un montage ou recevoir les secours sans attendre cette scène. Le repli reste également immédiat si les animations sont réduites, si le jeu est en pause ou si le personnage ou le terrain manque. En cas de rechargement pendant le départ, l’abri est déjà dans le sac.
 
 ## Voir le bivouac en 3D
 

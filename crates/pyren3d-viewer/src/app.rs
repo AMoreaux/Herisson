@@ -1308,6 +1308,16 @@ impl App {
             if let Some(a) = self.trail.adventure.as_mut() {
                 a.dream = dream;
             }
+        } else if let Some(shot) = self.trail.adventure.as_ref().and_then(|a| a.departure) {
+            let previous = self.camera;
+            let feet = Vec3::from_array(self.trail.feet.map(|p| p as f32));
+            let (mut focus, heading, range) = shot.shot(feet, self.gpu_aspect());
+            // follow_camera needs its aim above the ground clearance.
+            let floor = self.trail_ground_at(focus.x.into(), focus.z.into()) as f32;
+            focus.y = focus.y.max(floor + 0.72);
+            self.camera = self.follow_camera(focus, heading, range, range * 0.23, -2., 49.);
+            self.draw_scene(frame_ms, dt);
+            self.camera = previous;
         } else if let Some(wake) = self.trail.adventure.as_ref().and_then(|a| a.wake) {
             let previous = self.camera;
             let feet = Vec3::from_array(self.trail.feet.map(|p| p as f32));
@@ -1461,13 +1471,20 @@ impl App {
         self.buildings_frame(view_proj, runner);
         self.vegetation_frame(&selected, view_proj, frame_ms, dt);
         self.fauna_frame(view_proj, dt);
-        // The illustrated terrain paints its own contact shadow. During
-        // camp sleep place it under the sleeper, not at the empty stance.
-        let [east, _, north] = self
-            .fauna
-            .shelter
-            .filter(|s| self.mode == CameraMode::Trail && s.sleeping)
-            .map_or(self.trail.feet, |s| s.base.as_dvec3().to_array());
+        // The illustrated terrain paints its own contact shadow. Follow
+        // the rendered body during sleep and the walk from the tent.
+        let [east, _, north] =
+            if let Some(shot) = self.trail.adventure.as_ref().and_then(|a| a.departure) {
+                shot.actor(Vec3::from_array(self.trail.feet.map(|p| p as f32)))
+                    .0
+                    .as_dvec3()
+                    .to_array()
+            } else {
+                self.fauna
+                    .shelter
+                    .filter(|s| self.mode == CameraMode::Trail && s.sleeping)
+                    .map_or(self.trail.feet, |s| s.base.as_dvec3().to_array())
+            };
         // On foot, paint all local ways even when an itinerary is selected.
         let exploring = self.mode == CameraMode::Trail
             && !self.nav.overview()
