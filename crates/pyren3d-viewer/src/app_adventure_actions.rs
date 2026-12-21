@@ -34,7 +34,7 @@ impl Adventure {
             .shelter_at(&self.atlas, p)
             .filter(|s| s.guarded() && !self.book.indoors)
     }
-    fn shelter(&self, p: [f64; 2]) -> Option<&Site> {
+    pub(super) fn shelter(&self, p: [f64; 2]) -> Option<&Site> {
         self.book.shelter_access(&self.atlas, p)
     }
     fn site_view(&self, site: &Site, p: [f64; 2]) -> Value {
@@ -88,7 +88,7 @@ impl Adventure {
     pub(super) fn visible(&self, id: &str) -> bool {
         self.book.knows(id) || self.journey.visited(id)
     }
-    fn table(&self, p: [f64; 2]) -> Vec<Value> {
+    pub(super) fn table(&self, p: [f64; 2]) -> Vec<Value> {
         ["lac", "refuge", "sommet", "col"]
             .into_iter()
             .filter_map(|kind| {
@@ -122,6 +122,7 @@ impl Adventure {
         }
         if view == "autonomy" {
             state["autonomy"] = self.pack.autonomy(run);
+            state["stages"] = self.stage_options(p);
         }
         if view == "pack" && !self.journey.resting() {
             state["night"] = self.pack.sleep_preview(run);
@@ -423,6 +424,9 @@ impl App {
             && !matches!(op, "info" | "party" | "party-now" | "radar" | "rescue")
         {
             return Err("Appelle les secours.");
+        }
+        if op == "itinerary" {
+            return self.adventure_itinerary(p, &v["stages"]);
         }
         if op == "camp-fire" {
             let shelter = self.fauna.shelter.as_ref().filter(|s| s.preview.is_none());

@@ -258,6 +258,15 @@ La charge de freinage est exprimée en mètres de descente équivalents. Elle au
 
 Dans les deux cas, le journal indique le secours. Le compteur reste à l’étape 3 et le dernier repas reste dans le sac. Ces mesures décrivent les règles du jeu. Elles ne constituent ni une validation médicale ni un plan de ravitaillement réel.
 
+### Contrôler l’autonomie sur plusieurs étapes
+
+Le [calcul des réserves](../crates/pyren3d-terrain/src/sortie/sim/aventure/supplies/itinerary.rs) utilise les relevés du [trajet GPS](../crates/pyren3d-viewer/src/app_adventure_itinerary.rs). Les tests Rust du sac et les tests du carnet couvrent les pénuries, la filtration, les retours et le décompte des repas.
+
+1. Au refuge gardé, ouvrir **Autonomie du sac** depuis une expédition. Contrôler l’arrivée proposée. Ajouter un autre repère, puis le refuge de départ. Le bilan doit prévoir deux repas. Vérifier les distances de chaque tronçon.
+2. Préparer une seule ration pour trois étapes, puis modifier le sac et refaire le calcul. Vérifier que le coffre ne complète pas les réserves et que les changements de sélection effacent le résultat précédent.
+3. Essayer un itinéraire qui passe près d’une source connue avec puis sans filtre. Vérifier que le manque avant un plein reste visible. Une source encore inconnue doit rester invisible.
+4. Sur ordinateur et téléphone, tester le retrait d’une étape intermédiaire, la limite de sept étapes et le retour à l’équipement. Vérifier que la position, le GPS et les provisions réelles restent inchangés.
+
 ## Dix joueurs et trois cordées
 
 Les scripts PostgreSQL demandent un utilisateur local non privilégié et les exécutables PostgreSQL. Ils utilisent des clusters temporaires sans écoute TCP. Le [banc de présence](../scripts/bench-adventure-presence.mjs) ouvre des connexions TCP sur la boucle locale. Il n’envoie rien au service public.

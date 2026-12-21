@@ -202,6 +202,20 @@ Avant de partir, ouvre **Équipement > Autonomie du sac**. Au refuge gardé, le 
 
 Le dîner et le café du lendemain comptent pour deux cuissons. La durée totale de l’expédition dépend aussi des besoins en marche, du parcours et des points d’eau.
 
+### Préparer une sortie en plusieurs étapes
+
+Dans **Autonomie du sac > Mon itinéraire**, choisis une arrivée. Utilise **+ Étape** pour enchaîner jusqu’à sept trajets, puis **Estimer**. Le départ est ta position actuelle. Chaque trajet part ensuite de l’arrivée précédente. Tu peux revenir à un lieu déjà choisi après un détour. Au refuge gardé, le gardien propose aussi les lieux du tableau des expéditions. Ailleurs, il faut porter un GPS et choisir des lieux connus.
+
+Le bilan ouvre la première étape où il manquerait de l’eau, des glucides ou un repas chaud. Touche les autres étapes pour voir leur détail. Le jeu compte un repas du sac entre deux étapes, soit deux repas pour trois étapes. Il ne prévoit aucun achat. Le petit-déjeuner utilise une cuisson comme le dîner. Si tu veux les deux, vérifie les cuissons supplémentaires dans **Repas au bivouac**.
+
+- **Eau** part du volume réellement emporté et ajoute le déficit initial une seule fois aux besoins. Le calcul suppose que tu refais le plein aux points d’eau connus à portée du tracé et aux refuges gardés intermédiaires. Une source qui exige un filtre est écartée sans filtre. Si le besoin entre deux pleins dépasse la capacité du sac, le détail indique le volume supplémentaire nécessaire. Un plein après une pénurie ne l’efface pas.
+- **Glucides** suit les provisions de marche, boissons comprises. Le calcul déduit une seule fois les glucides en digestion ou déjà disponibles. Il ne compte pas les repas chauds comme des barres. Vérifie le volume nécessaire pour préparer les poudres.
+- **Couchage** signale un équipement incomplet et compare la température actuelle à l’altitude de l’arrivée au confort du duvet. Le jeu vérifie l’emplacement au moment du montage.
+
+Chaque trajet utilise le calcul GPS avec la charge, l’effort, la fatigue de départ et la météo du moment. Seuls les stocks prévus passent d’une étape à la suivante. L’estimation ne prédit ni la récupération des nuits futures ni les imprévus. Un passage bloqué ou une liaison directe hors réseau demande de revoir le trajet.
+
+Les étapes restent disponibles pendant la sortie tant que tu gardes le carnet dans la même session de jeu. Modifie une arrivée ou retire-la avec **×**, puis relance **Estimer**. L’estimation ne lance aucun guidage et ne modifie ni le sac ni la sauvegarde.
+
 ## Installer un abri
 
 Après avoir quitté le refuge, s’arrêter et ouvrir **Carnet > Équipement > Bivouac**. Le jeu propose uniquement les tentes et tarps présents dans le sac. Pour chaque abri, choisir une des huit directions puis **Monter**. Le centre de l’abri se trouve à 3,6 m du marcheur et son entrée lui fait face.

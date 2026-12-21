@@ -195,6 +195,78 @@ export function sleepDetails(night, preview) {
     note("Réduction de la fatigue restante des jambes, des bras, du cœur et du mental.");
 }
 
+function stageReport(s, legs) {
+  const { cooking, shelters, duvet, pad, comfortC, supplies: stock } = s.autonomy;
+  const nights = legs.length - 1;
+  const shortage = legs.findIndex(({ supplies: f }, i) =>
+    f.missingMl || f.missingG || (i < nights && i >= cooking.meals));
+  let first = -1;
+  let total = 0, climb = 0;
+  const rows = legs.map(({ name, metres: length, up, seconds, supplies: f, temperature, direct, access }, i) => {
+    total += length;
+    climb += up;
+    const night = i < nights;
+    const warnings = [];
+    if (access.firstBlock || access.reason) warnings.push(access.firstBlock?.reason || access.reason);
+    else if (access.closed || access.minimum > s.status.size || access.unresolvedM)
+      warnings.push("Accès à vérifier avant le départ");
+    if (direct) warnings.push("Liaison directe hors réseau");
+    if (night && !shelters.length) warnings.push("Abri absent");
+    if (night && i >= cooking.meals) warnings.push("Repas chaud manquant");
+    if (night && (!duvet || !pad)) warnings.push("Couchage incomplet");
+    if (night && temperature != null && comfortC != null && temperature < comfortC)
+      warnings.push("À l’arrivée, " + num(temperature, 1) + " °C actuellement. Confort du duvet à partir de " + num(comfortC) + " °C.");
+    if (f.capacityGapMl) warnings.push("Capacité à ajouter entre deux pleins · " + num(f.capacityGapMl) + " ml");
+    const alert = warnings.length || f.missingMl || f.missingG;
+    if (alert && first < 0) first = i;
+    const open = shortage >= 0 ? i === shortage : i === first;
+    const line = (label, need, left, missing, unit) => row(label + " · " + num(need) + unit,
+      missing ? "Manque " + num(missing) + unit : "Reste " + num(left) + unit, missing ? "av-short" : "");
+    return '<details' + (open ? " open" : "") + '><summary>' +
+      esc((i + 1) + ". " + name) + (alert ? ' <span>À vérifier</span>' : "") + "</summary>" +
+      note(metres(length) + " · D+ " + num(up) + " m · " + clock(Math.ceil(seconds)) + " en marche") +
+      line("Eau", f.needMl, f.leftMl, f.missingMl, " ml") +
+      line("Glucides", f.needG, f.leftG, f.missingG, " g") +
+      (f.fills.length ? note("Faire le plein · " + f.fills.join(", ")) : note("Aucun plein prévu.")) +
+      (f.skipped.length ? note("Sans filtre, arrêt écarté · " + f.skipped.join(", ")) : "") +
+      warnings.map(w => '<p class="av-warning">' + esc(w) + "</p>").join("") + "</details>";
+  });
+  return '<div class="av-stages-result" tabindex="-1" role="region" aria-label="Bilan de l’itinéraire">' +
+    row(metres(total) + " · D+ " + num(climb) + " m", shortage >= 0 ? "Manque dès l’étape " + (shortage + 1)
+      : first < 0 ? "Provisions suffisantes" : "Vérifier l’étape " + (first + 1),
+      first < 0 ? "av-enough" : "av-short") +
+    (nights ? row("Repas chauds entre les étapes", Math.min(nights, cooking.meals) + " / " + nights,
+      cooking.meals < nights ? "av-short" : "") : "") +
+    (stock.deficitMl ? note("Déficit initial de " + num(stock.deficitMl) + " ml ajouté aux besoins de marche.") : "") +
+    rows.join("") +
+    (stock.mixMl ? note("Pour utiliser toutes tes poudres, vérifie que tu peux préparer " + num(stock.mixMl) + " ml de boisson.") : "") +
+    note("Même effort, charge, fatigue de départ et météo actuels pour chaque trajet. Aucun achat prévu. Vérifie sur place si tu peux bivouaquer.") +
+    "</div>";
+}
+
+function itinerary(s) {
+  const plan = s.stages;
+  if (!plan) return "";
+  const title = "<h3>Mon itinéraire</h3>";
+  if (!plan.places.some(p => !p.here))
+    return title + note("Porte un GPS et découvre des lieux ou consulte le gardien d’un refuge pour préparer un itinéraire.");
+  const ids = plan.ids || [""];
+  const fields = ids.map((id, i) => {
+    const places = plan.places.filter(p => i ? p.id !== ids[i - 1] : !p.here);
+    return '<div class="av-leg-picker"><label><span>' + (i + 1) + '</span><select data-stage="' + i +
+      '" aria-label="Arrivée de l’étape ' + (i + 1) + '"><option value="">Choisir une arrivée</option>' +
+      places.map(p => '<option value="' + esc(p.id) + '"' + (id === p.id ? " selected" : "") + '>' +
+        esc(p.name + " · " + p.kind) + "</option>").join("") + "</select></label>" +
+      (ids.length > 1 ? button("stage-remove", "×", String(i), 'aria-label="Retirer l’étape ' + (i + 1) + '"') : "") + "</div>";
+  });
+  const ready = ids.every(Boolean);
+  return title + note("Départ ici · Jusqu’à " + plan.limit + " étapes. Le calcul prévoit un repas chaud entre les étapes et un plein à chaque point d’eau connu sur le trajet ou refuge gardé d’étape.") +
+    '<div class="av-stages">' + fields.join("") + actions(
+      ids.length < plan.limit ? button("stage-add", "+ Étape", "", ready ? "" : "disabled") : "",
+      button("stage-estimate", "Estimer", "", 'class="av-primary"' + (ready ? "" : " disabled"))) +
+    (plan.result ? stageReport(s, plan.result) : "") + "</div>";
+}
+
 export function autonomy(s) {
   const { pack, hasFilter } = s;
   const { cooking: k, shelters, duvet, pad, capacityMl, supplies: food } = s.autonomy;
@@ -224,6 +296,7 @@ export function autonomy(s) {
   const beddingGap = !duvet && !pad ? "un duvet et un matelas" : !duvet ? "un duvet" : !pad ? "un matelas" : "";
   return `<div class="av-kpis">${head("Charge", num(pack.massG / 1000, 3) + " kg")}
       ${head("Eau", litres(food.waterMl))}${head("Repas chauds", num(k.meals))}</div>` +
+    itinerary(s) +
     (k.meals ? note("De quoi cuisiner " + (k.meals === 1 ? "un repas" : num(k.meals) + " repas") + ". Le café du matin compte pour un repas.") : "") +
     (shortage.length ? note("Pour préparer toutes les rations, il manque " + shortage.join(" et ") + ".") : "") +
     (missing.length ? note("Pour " + (cooking ? "cuisiner au bivouac" : "monter le camp") + ", ajoute " + new Intl.ListFormat("fr").format(missing) + ".") : "") +
@@ -251,7 +324,7 @@ export function autonomy(s) {
     (lamps.length ? lamps.map(i => lanternRow(i.name, i)).join("") : row("Lanterne", "Aucune")) +
     (lamps.some(i => !i.remainingS) ? note("Recharge ta lanterne dans un refuge gardé.") : "") +
     (shelters.length ? note("Le vent, la pluie et l’emplacement modifient aussi la récupération.") : "") +
-    note("Ces indications ne bloquent pas le départ. Consulte le trajet pour estimer tes besoins en eau et en glucides.") +
+    note("Ces indications ne bloquent pas le départ.") +
     actions(button("pack", "Équipement"), s.here?.guarded ? button("shop", "Boutique") : "");
 }
 

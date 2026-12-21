@@ -519,10 +519,20 @@ impl App {
         &mut self,
         goal: [f64; 2],
     ) -> Result<(Vec<[f64; 2]>, String), &'static str> {
+        let start = [self.trail.free.x, self.trail.free.y];
+        let (line, _) = self.discovery_path_from(start, goal)?;
+        Ok((line, self.dest_place_name(goal)))
+    }
+
+    /// Keep the route origin independent of the live walker for later stages.
+    pub(super) fn discovery_path_from(
+        &mut self,
+        start: [f64; 2],
+        goal: [f64; 2],
+    ) -> Result<(Vec<[f64; 2]>, bool), &'static str> {
         if !self.bounds.contains(goal[0], goal[1]) || self.sampler()(goal[0], goal[1]).is_none() {
             return Err("Limite de la carte");
         }
-        let start = [self.trail.free.x, self.trail.free.y];
         // Within the forecourt, walking straight around the wings avoids
         // routing back out to a trail before the last few metres to the door.
         let porch = self
@@ -530,16 +540,14 @@ impl App {
             .adventure
             .as_ref()
             .is_some_and(|a| a.nearby_door(start).and_then(|s| s.door()) == Some(goal));
-        let line = if porch {
-            vec![start, goal]
+        let path = if porch {
+            Some(vec![start, goal])
         } else {
             self.discovery_line(start, goal)
-                .unwrap_or_else(|| vec![start, goal])
         };
-        Ok((
-            self.refuge_state.walls.route(line),
-            self.dest_place_name(goal),
-        ))
+        let direct = path.is_none();
+        let line = path.unwrap_or_else(|| vec![start, goal]);
+        Ok((self.refuge_state.walls.route(line), direct))
     }
 
     /// Check an initial GPS route without changing the active runner or target.

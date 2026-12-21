@@ -13,6 +13,8 @@ use serde_json::{json, Value};
 
 #[path = "app_adventure_actions.rs"]
 mod actions;
+#[path = "app_adventure_itinerary.rs"]
+mod itinerary;
 #[path = "app_adventure_observe.rs"]
 mod observe;
 #[path = "app_adventure_presence.rs"]

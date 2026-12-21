@@ -203,6 +203,25 @@ export function adventureDesk() {
     });
   }
   const trail = [];
+  let itineraryTrip, stageIds = [];
+  function stageDraft(info, suggested) {
+    const plan = info.stages;
+    if (itineraryTrip !== info.trip) {
+      stageIds = [];
+      itineraryTrip = info.trip;
+    }
+    const available = (id, index) => plan.places.some(p => p.id === id && (index || !p.here));
+    if (suggested && available(suggested, 0) && suggested !== stageIds[0]) stageIds = [suggested];
+    if (!stageIds.length) stageIds = [available(info.journey.pin, 0) ? info.journey.pin : ""];
+    stageIds = stageIds.map((id, i) => available(id, i) && stageIds[i - 1] !== id ? id : "");
+    plan.ids = stageIds;
+  }
+  function editStages(index) {
+    stageDraft(state);
+    delete state.stages.result;
+    paint(true, '[data-stage="' + index + '"]');
+    at('[data-stage="' + index + '"]')?.scrollIntoView({ block: "nearest" });
+  }
   const questPage = () => page === "advice" || page === "board";
   const singleColumn = () => window.matchMedia("(max-width: 760px)").matches;
   const hasList = () => page === "board" && gear.quest && singleColumn();
@@ -219,6 +238,7 @@ export function adventureDesk() {
       gear = { section, quest };
       comparisonTarget = trail.at(-1)?.target || state.journey.pin;
     }
+    if (view === "autonomy" && state.stages) stageDraft(state, !keep && trail.at(-1)?.target);
     page = view;
     remote = id;
     if (page === "kitchen") gear.minute = Math.floor((live?.scene || 0) / 60);
@@ -490,6 +510,35 @@ export function adventureDesk() {
       if (av === "close") return dialog.close();
       if (av === "back") return goBack();
       if (av === "quest") return selectQuest(id);
+      if (av === "stage-add") {
+        if (stageIds.length < state.stages.limit) stageIds.push("");
+        return editStages(stageIds.length - 1);
+      }
+      if (av === "stage-remove") {
+        stageIds.splice(Number(id), 1);
+        return editStages(Math.min(Number(id), stageIds.length - 1));
+      }
+      if (av === "stage-estimate") {
+        // Let the browser paint the busy state before sampling the GPS routes.
+        const token = serial;
+        el.disabled = true;
+        el.textContent = "Calcul en cours…";
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        if (!dialog.open || token !== serial) return;
+        try {
+          const info = command("info", { view: "autonomy" });
+          stageDraft(info);
+          state = info;
+          state.stages.result = command("itinerary", { stages: stageIds }).stages;
+        } catch (error) {
+          delete state.stages.result;
+          paint(true, '[data-av="stage-estimate"]');
+          throw error;
+        }
+        paint(true, ".av-stages-result");
+        at(".av-stages-result").scrollIntoView({ block: "start" });
+        return;
+      }
       if (el.dataset.section) return load(av, id, false, el.dataset.section);
       if (av === "section") return switchSection(id);
       if (av === "browse") return switchSection("shop", { category: id });
@@ -737,6 +786,11 @@ export function adventureDesk() {
   }
   const compass = navigation(command, toggleMap);
   dialog.addEventListener("change", ({target}) => {
+    if (target.matches("[data-stage]")) {
+      const index = Number(target.dataset.stage);
+      stageIds[index] = target.value;
+      return editStages(index);
+    }
     if (target.matches("[data-keeper-destination]")) return selectQuest(target.value);
     if (target.matches("[data-camp-site]")) {
       target.closest(".av-camp-sites").querySelector("[data-site-estimate]").textContent =

@@ -5,6 +5,9 @@ use crate::physio::model::f_cho;
 use crate::physio::{model::Conditions, session::StepInput};
 use serde_json::{json, Value};
 
+mod itinerary;
+pub use itinerary::Itinerary;
+
 pub struct Supplies {
     pub gear: super::pack::RouteGear,
     water: Hydration,
@@ -78,9 +81,7 @@ impl Supplies {
         self.carbs_g += demand.min(rate) * seconds / 3600.;
     }
 
-    // Include mixed drinks and outstanding dilution just as on the GPS route.
-    pub(super) fn stock(run: &Sortie) -> Value {
-        let h = run.rt.hydration.as_ref().expect("Aventure hydration");
+    fn provisions(run: &Sortie) -> (f64, f64) {
         let fuel = &run.rt.fuel;
         let mut carbs = fuel.mixed_carbs_g();
         let mut dilution = fuel.mix_left_l();
@@ -88,6 +89,12 @@ impl Supplies {
             carbs += item.glucides_g * f64::from(item.left);
             dilution += item.portion.dilution_l * f64::from(item.left);
         }
+        (carbs, dilution)
+    }
+
+    pub(super) fn stock(run: &Sortie) -> Value {
+        let h = run.rt.hydration.as_ref().expect("Aventure hydration");
+        let (carbs, dilution) = Self::provisions(run);
         json!({
             "waterMl": (1000. * h.water_left_l()).round(),
             "carbsG": carbs.round(),
@@ -96,10 +103,14 @@ impl Supplies {
         })
     }
 
+    fn water_ml(&self) -> u32 {
+        (1000. * (self.water.lost_l - self.start_l)).ceil() as u32
+    }
+
     pub fn view(&self, run: &Sortie) -> Value {
         let mut stock = Self::stock(run);
         let pending = run.rt.fuel.pending_g() + run.rt.state.dietary.available_g;
-        stock["needMl"] = json!((1000. * (self.water.lost_l - self.start_l)).ceil());
+        stock["needMl"] = json!(self.water_ml());
         stock["needG"] = json!((self.carbs_g - pending).max(0.).ceil());
         stock
     }

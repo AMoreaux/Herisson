@@ -1367,3 +1367,38 @@ body:has(#av-placement:not([hidden])) :is(
     width: min(240px, 38vw);
   }
 }
+
+.av-stages, .av-leg-picker, .av-leg-picker label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.av-leg-picker { grid-template-columns: minmax(0, 1fr) auto; }
+.av-leg-picker label {
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+}
+.av-leg-picker label span {
+  color: var(--av-blue);
+  font-weight: 750;
+  text-align: center;
+}
+.av-dialog .av-leg-picker select {
+  min-width: 0;
+  width: 100%;
+  appearance: auto;
+  padding-inline: 8px;
+}
+.av-leg-picker button { width: 44px; }
+.av-stages-result { overflow-wrap: anywhere; min-width: 0; scroll-margin-top: 6px; }
+.av-stages-result:focus { outline: 1px solid var(--av-blue); outline-offset: 4px; }
+.av-stages-result summary span, .av-stages-result .av-warning {
+  color: #ffb17a;
+  font-size: 13px;
+  margin: 4px 0;
+}
+
+.av-stages-result details { border-top: 1px solid var(--av-line); }
+.av-stages-result summary { padding: 10px 0; cursor: pointer; font-weight: 700; }
+.av-stages-result summary span { display: inline-block; margin-left: 6px; }
+.av-stages-result .av-line { flex-wrap: wrap; }
