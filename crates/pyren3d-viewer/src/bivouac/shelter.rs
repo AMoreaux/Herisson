@@ -262,7 +262,7 @@ impl Shelter {
             .to_array()
     }
 
-    fn burner(mesh: &mut Mesh, base: Vec3) {
+    pub(super) fn burner(mesh: &mut Mesh, base: Vec3) {
         let at = |h| base + Vec3::Y * h;
         mesh.ball(at(0.012), v(0.18, 0.012, 0.18), 0, 2.);
         mesh.ball(at(0.076), v(0.096, 0.084, 0.096), 0xeb581c, 0.);

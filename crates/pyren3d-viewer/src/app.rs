@@ -1308,20 +1308,26 @@ impl App {
             if let Some(a) = self.trail.adventure.as_mut() {
                 a.dream = dream;
             }
-        } else if let Some((mut focus, heading, range)) =
+        } else if let Some((mut focus, heading, range, lift, pitch)) =
             self.trail.adventure.as_ref().and_then(|a| {
                 let aspect = self.gpu_aspect();
-                a.installation.map(|s| s.shot(aspect)).or_else(|| {
-                    let feet = Vec3::from_array(self.trail.feet.map(|p| p as f32));
-                    a.departure.map(|s| s.shot(feet, aspect))
-                })
+                use crate::bivouac::Evening;
+                let (focus, heading, range) = match a.evening {
+                    Some(Evening::Dinner(s)) => return Some(s.shot(aspect)),
+                    Some(Evening::Pitch(s)) => s.shot(aspect),
+                    None => {
+                        let feet = Vec3::from_array(self.trail.feet.map(|p| p as f32));
+                        a.departure?.shot(feet, aspect)
+                    }
+                };
+                Some((focus, heading, range, range * 0.23, -2.))
             })
         {
             let previous = self.camera;
             // follow_camera needs its aim above the ground clearance.
             let floor = self.trail_ground_at(focus.x.into(), focus.z.into()) as f32;
             focus.y = focus.y.max(floor + 0.72);
-            self.camera = self.follow_camera(focus, heading, range, range * 0.23, -2., 49.);
+            self.camera = self.follow_camera(focus, heading, range, lift, pitch, 49.);
             self.draw_scene(frame_ms, dt);
             self.camera = previous;
         } else if let Some(wake) = self.trail.adventure.as_ref().and_then(|a| a.wake) {
@@ -1480,7 +1486,7 @@ impl App {
         // The illustrated terrain paints its own contact shadow. Follow
         // the rendered body during sleep and the walk from the tent.
         let [east, _, north] =
-            if let Some(shot) = self.trail.adventure.as_ref().and_then(|a| a.installation) {
+            if let Some(shot) = self.trail.adventure.as_ref().and_then(|a| a.evening) {
                 shot.actor().0.as_dvec3().to_array()
             } else if let Some(shot) = self.trail.adventure.as_ref().and_then(|a| a.departure) {
                 shot.actor(Vec3::from_array(self.trail.feet.map(|p| p as f32)))

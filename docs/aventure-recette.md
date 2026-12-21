@@ -143,6 +143,12 @@ Sur ordinateur et téléphone, monter une tente depuis le carnet puis un tarp de
 
 Essayer **Vue libre** et **Échap** pendant le montage. Vérifier que le décompte continue en jeu actif et que l’annulation depuis le compteur reste possible. Recharger en cours de montage puis essayer avec les animations réduites. Le montage doit rester accessible sans relancer la scène.
 
+### Vérifier le dîner au bivouac
+
+Sur ordinateur puis sur téléphone, choisir **Bivouac > Cuisiner** pour la soupe puis le risotto. Vérifier la cuillère, la vapeur et la tombée de la nuit. Tester **Pause**, puis la reprise. À zéro, le marcheur doit quitter le réchaud, manger près du feu et laisser le ciel entrer dans le cadre. Refaire le test feu éteint et sous la pluie. Le marcheur reste alors près de l’abri.
+
+Comparer les stocks avant et après le repas. Une seule ration, un allumage et 8 g (Compact) ou 12 g (Trek) doivent être consommés. Contrôler que les 18 secondes du dernier plan ne changent ni l’heure de jeu, ni la position, ni la distance. Essayer **Vue libre**, **Échap**, la reprise à mi-cuisson et les animations réduites. La cuisson doit continuer sans rejouer la scène. Vérifier que le café du réveil conserve sa scène du matin.
+
 ### Vérifier le départ du bivouac
 
 Après une nuit, avec puis sans petit déjeuner, fermer le bilan et choisir **Bivouac > Replier l’abri**. Sur ordinateur et téléphone, regarder la toile s’affaisser, le sac passer du sol au dos du marcheur et les premiers pas dans la lumière du réveil. Vérifier la pause, **Passer**, **Échap** et la reprise de la marche. Comparer position, distance, temps de jeu et masse du sac pendant le plan. Le repli doit être acquis dès le début, y compris après un rechargement.

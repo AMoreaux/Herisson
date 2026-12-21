@@ -58,8 +58,11 @@ impl Coffee {
     }
 
     pub fn steam(self, camp: Shelter, parts: &mut Vec<Part>) {
+        self.steam_at(camp, camp.stove + camp.axes.y_axis * 0.433, parts);
+    }
+
+    pub(super) fn steam_at(self, camp: Shelter, source: Vec3, parts: &mut Vec<Part>) {
         let mut mesh = Mesh(parts);
-        let source = camp.stove + camp.axes.y_axis * 0.433;
         // Buoyancy is vertical in world space even on sloping campsites.
         let wind = v(self.wind.x, 0., self.wind.y).clamp_length_max(6.);
         let heat = smoothstep(0., 0.46, self.progress);

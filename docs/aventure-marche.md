@@ -295,6 +295,14 @@ Chaque cuisson utilise un allumage et 8 g de gaz avec le Compact ou 12 g avec le
 
 Pendant la cuisson, le réchaud apparaît devant l’abri en 3D. Le marcheur reste sur place et attend la fin pour dormir ou replier. Une pause suspend le décompte. La reprise conserve le temps restant. Le marcheur mange automatiquement à la fin, les provisions sont alors décomptées et les glucides passent par la digestion. Un secours interrompt la cuisson sans consommer le repas, le gaz ou l’allumage.
 
+### Dîner sous les étoiles
+
+Choisis la **Soupe de lentilles** ou le **Risotto aux champignons** pour voir le marcheur remuer le plat sur le réchaud. Dans cette scène, le soleil vient de se coucher, quelle que soit l’heure à laquelle tu cuisines. La nuit tombe peu à peu. Le vent emporte la vapeur et les nuages peuvent cacher les étoiles.
+
+À la fin de la cuisson, le marcheur emporte sa casserole près du feu pour manger. Si le feu est éteint ou que le temps empêche de l’allumer, il reste devant l’abri. La caméra remonte vers le ciel, puis l’éclairage du massif revient. Ces 18 secondes après la cuisson ne coûtent ni temps de jeu ni provisions supplémentaires.
+
+**Pause** ou **Espace** suspend la scène. **Vue libre** ou **Échap** rend la caméra sans interrompre une cuisson en cours. Si tu recharges la partie en cours de cuisson, le décompte reprend sans rejouer la scène. La scène est aussi désactivée si le jeu est en pause au lancement de la cuisson ou si tu as réduit les animations sur ton appareil.
+
 ## Dormir en bivouac
 
 Une fois l’abri monté, toucher **Bivouac**. Le carnet indique le numéro de l’étape et les repos disponibles.

@@ -2,10 +2,12 @@
 //! for canvas, fire bowls and flying silhouettes, outside the field journal.
 mod breakfast;
 mod departure;
+mod dinner;
 mod hearth;
 mod installation;
 pub use breakfast::Coffee;
 pub use departure::Departure;
+pub use dinner::{Dinner, Evening};
 pub use installation::Installation;
 mod shelter;
 pub use hearth::CampFire;
@@ -564,6 +566,95 @@ mod tests {
                 .is_none()
             );
         }
+    }
+
+    #[test]
+    fn dinner_follows_the_stove_then_leaves_the_clock_alone_for_three_bites() {
+        use glam::Mat4;
+        use pyren3d_terrain::trail_mode::{glb::parse_glb, skeleton::Rig};
+        let rig =
+            Rig::from_glb(&parse_glb(include_bytes!("../assets/runner.glb")).unwrap()).unwrap();
+        let hand = rig.names.iter().position(|name| name == "hand_r").unwrap();
+        let head = rig.names.iter().position(|name| name == "Head").unwrap();
+        for (recipe, id, duration) in [
+            ("ration-soupe", "tente-trek", 120),
+            ("ration-risotto", "tarp-leger", 240),
+        ] {
+            let kit = CampView {
+                cooking: true,
+                site: Some(3),
+                ..gear(id, 1.)
+            };
+            let mut camp =
+                Shelter::place(kit, false, Vec2::ZERO, 0., |p| Some(1700. + p.x * 0.06)).unwrap();
+            let sunset = 1_800_000_000_000.;
+            let mut s = Dinner::new(camp, sunset, recipe, duration).unwrap();
+            let start = Evening::Dinner(s);
+            assert!(start.scene_ms() > Evening::Pitch(Installation::new(camp, sunset)).scene_ms());
+            let fire = camp.hearth.unwrap();
+            assert!(!s.advance(camp, duration / 2, CampFire::Lit, 2.));
+            let simmer = Evening::Dinner(s);
+            assert!(simmer.scene_ms() > start.scene_ms());
+            assert_eq!(simmer.actor(), start.actor());
+            let mut parts = vec![];
+            s.draw(&mut parts);
+            let solids = parts.len();
+            s.steam(Vec2::X, 5., &mut parts);
+            assert!(parts.len() > solids);
+            assert!(parts.iter().all(|p| p.origin.iter().all(|x| x.is_finite())));
+            assert!(!s.advance(camp, 1, CampFire::Lit, 2.));
+            assert_eq!(s.served, 0.);
+            camp.kit.cooking = false;
+            let mut bites = 0;
+            let mut near = false;
+            for step in 1..=144 {
+                assert_eq!(s.advance(camp, 0, CampFire::Lit, 0.125), step == 144);
+                let shot = Evening::Dinner(s);
+                assert!(shot.bag(Mat4::IDENTITY).is_finite());
+                let (focus, heading, distance, height, pitch) = s.shot(0.46);
+                assert!(focus.is_finite() && heading.is_finite() && distance > 2. && height >= 0.);
+                if step == 144 {
+                    assert!(pitch > 20.);
+                }
+                let pose = rig.globals(&shot.pose(&rig));
+                assert!(pose.iter().all(|m| m.is_finite()));
+                if s.served >= 5. {
+                    assert!((0.95..1.15).contains(&shot.actor().0.distance(fire)));
+                    let close = pose[hand].w_axis.y > pose[head].w_axis.y - 0.17;
+                    bites += i32::from(close && !near);
+                    near = close;
+                }
+                assert_eq!(s.advance(camp, 0, CampFire::Lit, 0.), step == 144);
+                assert_eq!(shot.scene_ms(), Evening::Dinner(s).scene_ms());
+            }
+            assert_eq!(bites, 3);
+        }
+    }
+
+    #[test]
+    fn dinner_needs_a_hot_meal_and_can_stay_by_the_shelter() {
+        let kit = CampView {
+            cooking: true,
+            ..gear("tente-trek", 1.)
+        };
+        let mut camp = Shelter::place(kit, false, Vec2::ZERO, 0., |_| Some(1800.)).unwrap();
+        assert!(Dinner::new(camp, 0., "ration-cafe", 60).is_none());
+        assert!(Dinner::new(camp, 0., "ration-soupe", 0).is_none());
+        let seat = |camp, fire| {
+            let mut s = Dinner::new(camp, 0., "ration-soupe", 120).unwrap();
+            s.advance(camp, 0, fire, 5.);
+            let seat = Evening::Dinner(s).actor();
+            s.advance(camp, 0, CampFire::Weather, 1.);
+            assert_eq!(seat, Evening::Dinner(s).actor());
+            seat
+        };
+        let door = seat(camp, CampFire::Off);
+        assert_ne!(door, seat(camp, CampFire::Lit));
+        assert_eq!(door, seat(camp, CampFire::Weather));
+        camp.hearth = None;
+        assert_eq!(door, seat(camp, CampFire::Ground));
+        camp.kit.cooking = false;
+        assert!(Dinner::new(camp, 0., "ration-risotto", 240).is_none());
     }
 
     #[test]

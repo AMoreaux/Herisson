@@ -359,7 +359,15 @@ impl App {
                                 .map_or(f.last_clock as f32 / 3.25, |w| w.elapsed as f32)
                         },
                     });
-                if let Some(shot) = a.installation {
+                use crate::bivouac::Evening;
+                if let Some(Evening::Dinner(shot)) = a.evening {
+                    shot.draw(&mut f.batches[0]);
+                    shot.steam(
+                        scene.wind,
+                        weather.map_or(8., |w| w.t_c as f32),
+                        &mut f.batches[2],
+                    );
+                } else if let Some(Evening::Pitch(shot)) = a.evening {
                     shot.draw(&mut f.batches[0]);
                 } else if let Some(shot) = a.departure {
                     shot.draw(&mut f.batches[0]);
@@ -375,7 +383,10 @@ impl App {
                     a.fire,
                     scene,
                     self.gpu.cover[3],
-                    a.installation.map_or(1., |s| s.glow()),
+                    match a.evening {
+                        Some(Evening::Pitch(shot)) => shot.glow(),
+                        _ => 1.,
+                    },
                 )
             } else {
                 [0.; 4]

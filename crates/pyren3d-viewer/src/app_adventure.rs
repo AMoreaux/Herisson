@@ -4,6 +4,7 @@ use super::{
     now_s, ui, App, CameraMode, FreeRunner, FreeStats, ManualInput, Params, Physio, RunKeys,
 };
 use crate::adventure_playback::Playback;
+use crate::bivouac::Evening;
 use pyren3d_terrain::aventure::{self, pack::Pack, Checkpoint, Journey};
 use pyren3d_terrain::aventure_atlas::{
     distance, records::HOSPICE_POS, Atlas, Book, FirstApproach, Site, CELL_M, FIRST_HUT,
@@ -120,7 +121,7 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) dream: Option<crate::parenthese::Journey>,
     pub(in crate::app) wake: Option<crate::adventure_clock::CampWake>,
     pub(in crate::app) morning: Option<crate::adventure_clock::CampWake>,
-    pub(in crate::app) installation: Option<crate::bivouac::Installation>,
+    pub(in crate::app) evening: Option<Evening>,
     pub(in crate::app) departure: Option<crate::bivouac::Departure>,
     pub(in crate::app) fire: crate::bivouac::CampFire,
     pub(in crate::app) preview: Option<CampPreview>,
@@ -315,7 +316,7 @@ impl App {
             dream: None,
             wake: None,
             morning: None,
-            installation: None,
+            evening: None,
             departure: None,
             preview: None,
             panorama: Default::default(),
@@ -698,7 +699,7 @@ impl App {
         }
         if a.journey.distress_cause(run).is_some() {
             a.wake = None;
-            a.installation = None;
+            a.evening = None;
             a.departure = None;
             self.trail.free.speed = 0.;
             if hidden || a.playback.paused() {
@@ -729,6 +730,13 @@ impl App {
                 a.departure = None;
                 self.release_trail_input();
             }
+            self.trail.free.speed = 0.;
+            self.trail_place_free();
+            return;
+        }
+        // Eating is a local view of the meal already consumed at the last
+        // stove tick. Like the departure, it adds no time to verified play.
+        if matches!(a.evening, Some(Evening::Dinner(_))) && a.pack.cooking_s() == 0 {
             self.trail.free.speed = 0.;
             self.trail_place_free();
             return;
@@ -919,7 +927,7 @@ impl App {
                     self.adventure_visits(false);
                 }
                 // A simultaneous arrival may already have saved the reward.
-                if (reward || pending)
+                if (reward || pending || serving)
                     && self
                         .trail
                         .adventure
@@ -952,12 +960,12 @@ impl App {
 
     // Rendering follows the ordinary simulation ticks, including saves,
     // weather changes and interruptions. No camera state enters the replay.
-    pub(super) fn advance_installation(&mut self, dt: f64) {
+    pub(super) fn advance_evening(&mut self, dt: f64) {
         let calm = self.camp_fire_allowed();
         let Some(a) = self.trail.adventure.as_mut() else {
             return;
         };
-        let Some(shot) = &mut a.installation else {
+        let Some(shot) = &mut a.evening else {
             return;
         };
         let invalid = a.journey.waiting()
@@ -972,10 +980,18 @@ impl App {
                 } else {
                     dt as f32
                 };
-                shot.advance(camp, calm, dt)
+                match shot {
+                    Evening::Pitch(s) => s.advance(camp, calm, dt),
+                    Evening::Dinner(s) => s.advance(
+                        camp,
+                        a.pack.cooking_s(),
+                        a.fire.update(Some(&camp), calm),
+                        dt,
+                    ),
+                }
             })
         {
-            a.installation = None;
+            a.evening = None;
             self.release_trail_input();
         }
     }
@@ -1095,7 +1111,7 @@ impl App {
         let a = self.trail.adventure.as_mut().ok_or(INVALID)?;
         a.revision = a.revision.wrapping_add(1);
         a.playback = Playback::Active;
-        a.installation = None;
+        a.evening = None;
         a.last_survey = None;
         a.sight = None;
         a.notice = if death {

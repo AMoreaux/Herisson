@@ -2647,7 +2647,7 @@ impl App {
         } else {
             self.adventure_shelter()
         };
-        self.advance_installation(dt);
+        self.advance_evening(dt);
         if self.fauna.shelter.is_some_and(|s| s.sleeping) {
             self.gpu.runner.visible = false;
             self.gpu.runner.shadow_on = false;
@@ -2696,11 +2696,11 @@ impl App {
             0.0
         };
         st.ik += (ik_target - st.ik).clamp(-k, k);
-        let installation = st.adventure.as_ref().and_then(|a| a.installation);
+        let evening = st.adventure.as_ref().and_then(|a| a.evening);
         let departure = st.adventure.as_ref().and_then(|a| a.departure);
         let anchor = Vec3::from_array(st.feet.map(|p| p as f32));
-        let staging = installation.is_some() || departure.is_some();
-        let (mut feet, heading, mut pose) = if let Some(shot) = installation {
+        let staging = evening.is_some() || departure.is_some();
+        let (mut feet, heading, mut pose) = if let Some(shot) = evening {
             let (at, heading) = shot.actor();
             (at, heading, shot.pose(rig))
         } else if let Some(shot) = departure {
@@ -2795,7 +2795,7 @@ impl App {
             } else {
                 look.female = crate::profil::female_runner();
             }
-            if installation.is_some() || departure.is_some_and(|d| d.elapsed < 8.5) {
+            if evening.is_some() || departure.is_some_and(|d| d.elapsed < 8.5) {
                 look.free_hands();
             }
             if let Some(mesh) = wardrobe.update(look, &mut joints, ground) {
@@ -2804,7 +2804,7 @@ impl App {
             if staging {
                 let bag = &mut joints[crate::outfit::BAG];
                 let back = Mat4::from_cols_array(bag);
-                if let Some(m) = installation
+                if let Some(m) = evening
                     .map(|s| s.bag(back))
                     .or_else(|| departure.map(|s| s.bag(back)))
                 {

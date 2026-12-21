@@ -52,7 +52,7 @@ impl App {
         let adventure = self.trail.adventure.as_ref();
         let wake = adventure.and_then(|a| a.wake.or(a.departure.and(a.morning)));
         let camp_ms = adventure
-            .and_then(|a| a.installation)
+            .and_then(|a| a.evening)
             .map(|s| s.scene_ms())
             .or_else(|| wake.map(|w| w.scene_ms()));
         let lat = self.layout.projection.center_lat_deg;
