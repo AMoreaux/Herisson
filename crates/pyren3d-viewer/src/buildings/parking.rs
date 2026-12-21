@@ -12,7 +12,8 @@ const GRAVEL: Finish = [166, 158, 143, 14];
 const WHITE: Finish = [241, 234, 213, 14];
 const RUBBER: Finish = [31, 36, 42, 14];
 const GLASS: Finish = [44, 73, 88, 14];
-const TEAL: Finish = [36, 125, 128, 14];
+mod camper;
+const POPPY: Finish = [232, 82, 36, 14];
 
 // Pairs of edges across the lot, from the road bend to the driveway.
 const LOT: [[Vec2; 2]; 5] = [
@@ -53,7 +54,7 @@ pub fn clearing(x: f32, z: f32) -> bool {
 // The same rectangular footprints are used by the walker and the renderer.
 pub fn vehicles() -> impl Iterator<Item = (Wing, Finish)> {
     [
-        (-81.6, 29.95, 205., TEAL),
+        (-81.85, 29.15, 157., POPPY),
         (-96., 39., 226., [133, 57, 51, 14]),
         (-113., 54., 226., WHITE),
         (-108., 37., 46., [70, 91, 117, 14]),
@@ -63,8 +64,8 @@ pub fn vehicles() -> impl Iterator<Item = (Wing, Finish)> {
     ]
     .into_iter()
     .map(|(x, z, angle, paint)| {
-        let size = if paint == TEAL {
-            [5.6, 2.06]
+        let size = if paint == POPPY {
+            [4.9, 1.94]
         } else {
             [4.18, 1.8]
         };
@@ -157,10 +158,17 @@ pub fn model(height: impl Fn(Vec2) -> f32) -> Model {
 }
 
 fn vehicle(out: &mut Vec<Vertex>, w: Wing, paint: Finish) {
-    let camper = paint == TEAL;
+    if paint == POPPY {
+        camper::body(out, w);
+    } else {
+        car(out, w, paint);
+    }
+    wheels(out, w);
+}
+
+fn car(out: &mut Vec<Vertex>, w: Wing, paint: Finish) {
     let (x, z) = (w.x, w.z);
-    let roof = if camper { 2.55 } else { 1.54 };
-    let trim = if camper { WHITE } else { paint };
+    let roof = 1.54;
     let mut slab = |p, size, finish| w.slab(out, p, size, finish);
     slab(vec3(0., 0.64, 0.), vec3(2. * x, 0.68, 2. * z), paint);
     slab(
@@ -168,36 +176,21 @@ fn vehicle(out: &mut Vec<Vertex>, w: Wing, paint: Finish) {
         vec3(2. * x + 0.12, 0.18, 2. * z + 0.03),
         RUBBER,
     );
-    let rear = if camper { -x } else { -x + 0.48 };
+    let rear = -x + 0.48;
     let front = x - 0.8;
     let mid = (front + rear) * 0.5;
     let len = front - rear;
     slab(
         vec3(mid, (roof + 0.94) * 0.5, 0.),
         vec3(len, roof - 0.94, 1.92 * z),
-        trim,
+        paint,
     );
-    if camper {
-        slab(vec3(x, 0.54, 0.), vec3(0.11, 0.11, 0.48), WHITE);
-        for sign in [-1., 1.] {
-            slab(
-                vec3(mid, 1.05, sign * z * 0.96),
-                vec3(len, 0.085, 0.018),
-                [222, 149, 67, 14],
-            );
-            slab(vec3(mid, 2.4, sign * z * 0.96), vec3(len, 0.06, 0.02), TEAL);
-        }
-    }
     slab(
         vec3(rear - 0.02, 1.22, 0.),
         vec3(0.06, 0.46, 1.68 * z),
         GLASS,
     );
     slab(vec3(x + 0.02, 0.64, 0.), vec3(0.08, 0.33, 0.9), RUBBER);
-    if camper {
-        slab(vec3(-0.74, roof + 0.08, 0.), vec3(1.38, 0.16, 1.18), WHITE);
-        slab(vec3(0.85, roof + 0.05, 0.), vec3(1.36, 0.10, 1.45), SOLAR);
-    }
     for sign in [-1., 1.] {
         let side = sign * z;
         slab(
@@ -215,15 +208,11 @@ fn vehicle(out: &mut Vec<Vertex>, w: Wing, paint: Finish) {
             vec3(0.18, 0.21, 0.32),
             RUBBER,
         );
-        for i in 0..if camper { 3 } else { 2 } {
-            let width = len / if camper { 3. } else { 2. };
+        for i in 0..2 {
+            let width = len / 2.;
             slab(
-                vec3(
-                    front - width * (i as f32 + 0.5),
-                    if camper { 1.56 } else { 1.23 },
-                    side * 0.97,
-                ),
-                vec3(width - 0.16, if camper { 0.77 } else { 0.42 }, 0.04),
+                vec3(front - width * (i as f32 + 0.5), 1.23, side * 0.97),
+                vec3(width - 0.16, 0.42, 0.04),
                 GLASS,
             );
         }
@@ -233,7 +222,7 @@ fn vehicle(out: &mut Vec<Vertex>, w: Wing, paint: Finish) {
             RUBBER,
         );
     }
-    let glass_top = if camper { 2.04 } else { 1.48 };
+    let glass_top = 1.48;
     let lower = vec3(x - 0.18, 0.98, 0.);
     let upper = vec3(front + 0.01, glass_top, 0.);
     let half = Vec3::Z * z * 0.94;
@@ -249,9 +238,13 @@ fn vehicle(out: &mut Vec<Vertex>, w: Wing, paint: Finish) {
             out,
             &[lower + edge, upper + edge, vec3(front, 0.98, edge.z)],
             edge,
-            trim,
+            paint,
         );
     }
+}
+
+fn wheels(out: &mut Vec<Vertex>, w: Wing) {
+    let (x, z) = (w.x, w.z);
     for axle in [-x * 0.65, x * 0.65] {
         for side in [-1., 1.] {
             let center = vec3(axle, 0.36, side * z);
@@ -287,6 +280,24 @@ fn vehicle(out: &mut Vec<Vertex>, w: Wing, paint: Finish) {
 mod tests {
     use super::super::walls::{Wall, Walls};
     use super::*;
+    #[test]
+    fn camper_has_a_compact_rounded_body_and_stays_within_its_bay() {
+        let (w, paint) = vehicles().next().unwrap();
+        let mut mesh = Vec::new();
+        vehicle(&mut mesh, w, paint);
+        let mut curved = false;
+        for v in &mesh {
+            let p = w.local(v.position.into());
+            assert!(p.x.abs() <= w.x + 0.12 && p.z.abs() <= w.z + 0.19);
+            assert!((-0.01..2.6).contains(&p.y));
+            let n = w.local(w.center + Vec3::from(v.normal));
+            if p.y > 0.85 && p.y < 1.2 && n.x > 0.25 && n.z.abs() > 0.25 {
+                curved = true;
+            }
+        }
+        assert!(curved);
+        assert!(mesh.len() < 8000);
+    }
     #[test]
     fn van_and_hospice_leave_the_whole_driveway_clear() {
         let hut = super::super::model("way/63820853").unwrap();
