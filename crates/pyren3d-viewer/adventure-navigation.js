@@ -137,26 +137,30 @@ export function mapScale(mpp) {
   return { width: Math.round(metres / mpp), text: metres >= 1000 ? metres / 1000 + " km" : metres + " m" };
 }
 
-export function navigation(command, openMap) {
+export function navigation(command, toggleMap) {
   const host = document.createElement("section");
   host.id = "av-compass";
   host.hidden = true;
-  host.innerHTML = '<button type="button" class="av-dial"><canvas width="240" height="240"></canvas></button><button type="button" class="av-fold"></button><button type="button" class="av-bearing"></button>';
+  host.innerHTML = '<button type="button" class="av-dial" aria-keyshortcuts="M"><canvas width="240" height="240"></canvas><span></span></button><button type="button" class="av-fold"></button><button type="button" class="av-bearing"></button>';
   document.body.append(host);
   const [face, fold, label] = host.querySelectorAll("button");
-  host.addEventListener("av-toggle-map", openMap);
+  host.addEventListener("av-toggle-map", toggleMap);
+  face.onclick = toggleMap;
+  const caption = face.querySelector("span");
   const tools = document.createElement("div");
   tools.className = "av-map-tools";
-  tools.innerHTML = '<button type="button" aria-label="Zoom avant">+</button><button type="button" aria-label="Zoom arrière">−</button>';
-  tools.firstElementChild.onclick = () => command("map-in");
-  tools.lastElementChild.onclick = () => command("map-out");
+  tools.innerHTML = '<button type="button" aria-label="Zoom avant">+</button><button type="button" aria-label="Zoom arrière">−</button><button type="button" class="av-north" aria-label="Orienter au nord" title="Orienter au nord">N</button>';
+  const [zoomIn, zoomOut, north] = tools.children;
+  zoomIn.onclick = () => command("map-in");
+  zoomOut.onclick = () => command("map-out");
+  north.onclick = () => command("map-north");
   const scale = document.createElement("span");
   scale.className = "av-scale";
   scale.title = "Échelle approximative au centre de la carte";
   host.append(tools, scale);
   const ctx = face.querySelector("canvas").getContext("2d");
   let local = null, expanded = true, radar, key, lastDial;
-  const north = () => command("map-north");
+
   label.onclick = () => { local = null; };
   fold.onclick = () => { expanded = !expanded; };
   function update(s) {
@@ -177,7 +181,7 @@ export function navigation(command, openMap) {
     }
     const overview = s.camera === "map";
     face.classList.toggle("overview", overview);
-    face.onclick = overview ? north : openMap;
+    setText(caption, overview ? "Trail" : "Carte");
     tools.toggleAttribute("hidden", !overview);
     const bar = overview && mapScale(j.mapScale);
     scale.toggleAttribute("hidden", !bar);
@@ -194,7 +198,9 @@ export function navigation(command, openMap) {
       if (local.distance < 10) local = null;
     }
     const bearing = target ? target.name + " · " + Math.round(target.distance) + " m" : "";
-    const title = (overview ? "Orienter au nord" : "Ouvrir la carte 3D") + (bearing ? " · " + bearing : "");
+    const action = overview ? "Revenir à la vue trail" : "Ouvrir la carte 3D";
+    if (face.title !== action) face.title = action;
+    const title = action + (bearing ? " · " + bearing : "");
     if (face.getAttribute("aria-label") !== title) face.setAttribute("aria-label", title);
     label.toggleAttribute("hidden", !target || (!local && (target.id === j.goal?.id || target.id === j.door?.id)));
     label.toggleAttribute("disabled", !local);

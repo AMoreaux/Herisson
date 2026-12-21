@@ -2276,13 +2276,6 @@ body[data-mobile][data-adventure] #rh-form-button::after { inset: -6px -4px; }
 #race-hud #rh-mobile #rh-grip #rh-map-state { display: none; }
 #race-hud[data-view="adventure"][data-map] {
   & #rh-views :is(#rh-view-toggle, #rh-mobile-view) { display: none; }
-  & #rh-views #rh-terrain-return {
-    min-height: 44px;
-    background: #102335;
-    font-size: 14px;
-    font-weight: 650;
-    color: #fff;
-  }
 }
 body[data-mobile][data-adventure] #race-hud #rh-mobile {
   & #rh-field:not([hidden]) {

@@ -1056,7 +1056,7 @@ test("compass skips unchanged angles but always renders the live party radar", (
   globalThis.document = {
     body: { append() {} },
     createElement: tag => tag === "canvas" ? { getContext: () => ctx } :
-      tag === "section" ? host : { ...button(), firstElementChild: {}, lastElementChild: {}, style: {} },
+      tag === "section" ? host : { ...button(), children: [{}, {}, {}], style: {} },
   };
   const compass = navigation(() => ({ terrain: { tiles: [], step: 10 }, places: [], sources: [] }), () => {});
   const goal = { name: "Refuge", bearing: 25, distance: 45 };

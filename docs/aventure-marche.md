@@ -560,9 +560,9 @@ Dans **Coffre > Orientation**, le succès **3 km** permet de retirer gratuitemen
 
 Appuie sur **M** ou touche la boussole pour ouvrir la **carte 3D**. Le brouillard se dissipe sur les cellules de 100 m parcourues. La carte reste éclairée de jour, même pendant une sortie nocturne. La brume bleue suggère le relief sans dévoiler les chemins ni les lieux inconnus. Touche un lieu visité pour consulter sa fiche avant de choisir **Rejoindre**. Sans calcul d’itinéraire, la distance est donnée à vol d’oiseau.
 
-Les boutons **+** et **−** règlent le zoom. L’échelle est indicative au centre de la vue, car elle varie avec la pente et la perspective. Sur la carte, touche la boussole pour remettre le nord en haut.
+Les boutons **+** et **−** règlent le zoom. L’échelle est indicative au centre de la vue, car elle varie avec la pente et la perspective. Touche **N** près du zoom pour remettre le nord en haut.
 
-La carte cadre ta position et jusqu’à 180 m du trajet restant. Après un déplacement manuel ou un zoom, utilise la cible pour retrouver ce cadrage. Sur téléphone, le panneau se réduit à l’ouverture. Touche **État** pour retrouver les dix jauges. Le guidage et les actions du lieu restent accessibles, même panneau replié. Choisis **Retour au terrain** ou appuie sur **M** pour revenir à la vue précédente.
+La carte cadre ta position et jusqu’à 180 m du trajet restant. Après un déplacement manuel ou un zoom, utilise la cible pour retrouver ce cadrage. Sur téléphone, le panneau se réduit à l’ouverture. Touche **État** pour retrouver les dix jauges. Le guidage et les actions du lieu restent accessibles, même panneau replié. Touche à nouveau la boussole ou appuie sur **M** pour revenir à la vue trail.
 
 Au refuge, ouvre **Carte** pour rechercher un lieu sans sortir. Pour un lieu déjà visité, **Sortir et y aller** lance la marche depuis ta position, même sans GPS. Le trajet prend du temps et consomme tes réserves.
 

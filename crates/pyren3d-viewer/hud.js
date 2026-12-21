@@ -685,7 +685,6 @@ function init() {
     <button id="rh-scenery" type="button" aria-expanded="false">${icon("layers")}<span>Commandes</span></button>
     <div id="rh-views">
       ${press("sit",'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 5h18v6H3zM2 15h20M6 11v9m12-9v9"/></svg>S’asseoir','id="rh-sit" class="rh-discovery"')}
-      ${press("terrain", "Retour au terrain", 'id="rh-terrain-return" aria-keyshortcuts="M" hidden')}
       ${press("view:center",icon("center"),'id="rh-center" aria-label="Recentrer sur le coureur" title="Recentrer sur le coureur"')}
       ${press("views",icon("camera")+'<span id="rh-view-label"></span>'+icon("arrow"),'id="rh-view-toggle" aria-expanded="false" aria-controls="rh-view-list" title="Changer de caméra · C"')}
       <div id="rh-view-list" hidden role="group" aria-label="Caméras">
@@ -1305,7 +1304,6 @@ function init() {
       revealSeat();
       return tick();
     }
-    if (action === "terrain") return document.getElementById("av-compass")?.dispatchEvent(new Event("av-toggle-map"));
     if (action === "views") return showViews(by("rh-view-list").hidden);
     if (action.startsWith("view:")) {
       showViews(false);
@@ -1591,7 +1589,6 @@ function init() {
   function paintShared(s) {
     root.toggleAttribute("data-map", s.camera === "map");
     const aerial = !!s.adventure && s.camera === "map";
-    by("rh-terrain-return").hidden = !aerial;
     mobileSheet?.map(aerial);
     set("rh-keys", s.camera === "map" && s.adventure
       ? "Lieu visité pour le rejoindre · Glisser pour explorer · M Retour"

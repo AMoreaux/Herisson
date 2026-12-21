@@ -11,7 +11,7 @@ const snapshots = JSON.parse(execFileSync("cargo", [
 
 async function exercise(samples) {
   const { adventureDesk } = await import("/adventure.js");
-  let thumbnails = 0, hidden = 0, comparisons = 0, visits = 0, north = 0;
+  let thumbnails = 0, hidden = 0, comparisons = 0, visits = 0, north = 0, toggles = 0;
   const clear = CanvasRenderingContext2D.prototype.clearRect;
   CanvasRenderingContext2D.prototype.clearRect = function (...args) {
     if (this.canvas.dataset.product) thumbnails++;
@@ -23,6 +23,10 @@ async function exercise(samples) {
     if (op === "compare") {
       comparisons++;
       return JSON.stringify({ before: {}, after: {}, wait: 0 });
+    }
+    if (op === "explore-view") {
+      toggles++;
+      return "{}";
     }
     if (op === "map-north") {
       north++;
@@ -105,6 +109,8 @@ async function exercise(samples) {
   const metrics = { medianMs, initial, repeated, kept, hidden, comparisons, moving, idle, retained };
   const mapSwitch = at("#av-map-switch");
   if (!mapSwitch.hidden) throw Error("Explorer visible outside the map");
+  at(".av-dial").click();
+  if (toggles !== 1 || at(".av-dial span").textContent !== "Carte") throw Error("Missing map toggle");
   live.camera = "map";
   journal.rev = 1;
   tick(live);
@@ -116,10 +122,12 @@ async function exercise(samples) {
   journal.rev++;
   tick(live);
   if (visits !== 2) throw Error("Unexpected pin refresh count");
-  at(".av-dial").click();
+  at(".av-north").click();
   if (north !== 1) throw Error("Missing north command");
   at("#av-visit-hut").click();
   if (!at("#av-place").open || at("#av-place-title").textContent !== "Hospice") throw Error("Missing visited place");
+  at(".av-dial").click();
+  if (toggles !== 2 || north !== 1 || at(".av-dial span").textContent !== "Trail") throw Error("Missing trail toggle");
   live.camera = "follow";
   tick(live);
   if (!mapSwitch.hidden) throw Error("Explorer still visible after leaving the map");
