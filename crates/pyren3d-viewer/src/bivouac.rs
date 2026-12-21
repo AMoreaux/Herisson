@@ -1,6 +1,8 @@
 //! Camps in Discovery and Adventure. Reuse the instanced wildlife mesh
 //! for canvas, fire bowls and flying silhouettes, outside the field journal.
+mod hearth;
 mod shelter;
+pub use hearth::CampFire;
 pub mod tales;
 use crate::personal_camp::{Camp, FABRICS};
 use glam::{vec3 as v, Mat3, Vec2, Vec3};
@@ -401,6 +403,86 @@ mod tests {
             lantern: None,
             pad: None,
         }
+    }
+
+    #[test]
+    fn only_a_finished_pitch_lights_itself_and_weather_never_reignites_it() {
+        use CampFire::*;
+        let site = |progress| {
+            Shelter::place(gear("tarp-leger", progress), false, Vec2::ZERO, 0., |_| {
+                Some(1800.)
+            })
+            .unwrap()
+        };
+        let mut shelter = site(1.);
+        shelter.preview = Some(true);
+        assert_eq!(Off.update(Some(&shelter), true), Off);
+        let mut parts = vec![];
+        assert_eq!(shelter.draw_hearth(&mut parts, Lit, clear(), 0.), [0.; 4]);
+        assert!(parts.is_empty());
+        shelter.preview = None;
+        let mounted = Some(&shelter);
+        assert_eq!(Off.update(Some(&site(0.98)), true), Building);
+        assert!(Building.toggle().is_err());
+        assert_eq!(Building.update(mounted, true), Lit);
+        assert_eq!(Lit.toggle(), Ok(Off));
+        assert_eq!(Off.update(mounted, true), Off);
+        assert_eq!(Off.toggle(), Ok(Lit));
+        assert_eq!(Lit.update(mounted, false), Weather);
+        assert_eq!(Building.update(mounted, false), Weather);
+        assert!(Weather.toggle().is_err());
+        assert_eq!(Weather.update(mounted, true), Off);
+        assert_eq!(Lit.update(None, true), Lit);
+        assert_eq!(Lit.update(None, false), Weather);
+        assert_eq!(Off.update(None, true), Off);
+        shelter.sleeping = true;
+        assert_eq!(Lit.update(Some(&shelter), true), Off);
+        assert_eq!(shelter.draw_hearth(&mut parts, Lit, clear(), 0.)[3], 0.);
+    }
+
+    #[test]
+    fn fire_and_lantern_have_distinct_sources_and_follow_the_selected_site() {
+        for site in 0..8 {
+            let kit = CampView {
+                site: Some(site),
+                lantern: Some("lanterne-poche"),
+                cooking: true,
+                ..gear("tente-trek", 1.)
+            };
+            let land = |p: Vec2| Some(1700. + p.x * 0.1);
+            let s = Shelter::place(kit, false, Vec2::ZERO, 0., land).unwrap();
+            let mut parts = vec![];
+            let [x, y, z, power] = s.draw_hearth(&mut parts, CampFire::Lit, clear(), 0.);
+            assert_eq!(power, 1.);
+            assert!((y - land(Vec2::new(x, z)).unwrap() - 0.38).abs() < 0.001);
+            assert!(s.light()[3] < 0.);
+            assert!((s.light()[0] - x).hypot(s.light()[2] - z) > 0.9);
+            assert!(parts.iter().any(|p| p.origin[3] == 3.));
+            let (bearing, pitch) = s.fire_view(Vec2::ZERO, 1.6).unwrap();
+            let (portrait, _) = s.fire_view(Vec2::ZERO, 0.46).unwrap();
+            assert!((portrait.to_radians() - x.atan2(z)).cos() > 0.98);
+            assert!(bearing.is_finite() && pitch < 0.);
+            let mut cold = vec![];
+            let unlit = s.draw_hearth(&mut cold, CampFire::Off, clear(), 0.);
+            assert_eq!(unlit, [x, y, z, 0.]);
+            assert!(cold.len() < parts.len());
+        }
+    }
+
+    #[test]
+    fn missing_ground_under_the_ring_does_not_remove_the_shelter() {
+        let kit = CampView {
+            site: Some(0),
+            ..gear("tente-trek", 1.)
+        };
+        let site =
+            Shelter::place(kit, false, Vec2::ZERO, 0., |p| (p.y > 1.).then_some(1500.)).unwrap();
+        assert_eq!(
+            CampFire::Building.update(Some(&site), true),
+            CampFire::Ground
+        );
+        assert!(CampFire::Ground.toggle().is_err());
+        assert!(site.fire_view(Vec2::ZERO, 1.).is_none());
     }
 
     #[test]

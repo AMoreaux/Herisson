@@ -606,7 +606,7 @@ export function adventureDesk() {
         command("pitch", {id, site:Number(site)});
         return dialog.close();
       }
-      if (av === "camp-view" || av === "cook") {
+      if (av === "camp-view" || av === "camp-fire" || av === "cook") {
         command(av, { id });
         return dialog.close();
       }
@@ -878,6 +878,7 @@ export function adventureDesk() {
       const countdown = at("[data-camp-time]");
       if (countdown && j.camp?.remaining) countdown.textContent = clock(Math.ceil(j.camp.remaining / 3.25));
       const campChanged = page === "pack" && (state.status.camp?.id !== j.camp?.id ||
+        state.status.campFire !== j.campFire ||
         state.status.camp?.lantern?.id !== j.camp?.lantern?.id ||
         !!state.status.camp?.cooking !== !!j.camp?.cooking ||
         !!state.status.camp?.remaining !== !!j.camp?.remaining);

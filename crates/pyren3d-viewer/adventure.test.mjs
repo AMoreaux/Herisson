@@ -594,6 +594,26 @@ test("un achat livré dans le coffre conserve le risque de glissade", () => {
   assert.match(forecast(true), /Aucun blocage détecté.*Matériel après achat.*Chaussés/s);
 });
 
+test("le feu du bivouac est indépendant de la lanterne et suit le montage, la météo et le sommeil", () => {
+  const camp = {id:"tarp-rando", name:"Tarp Rando", remaining:1};
+  const status = {camp, campFire:"building"};
+  const view = () => renderBook("pack", {status, pack:{items:[], handsFree:2}});
+  assert.doesNotMatch(view(), /data-av="camp-fire"/);
+  camp.remaining = 0;
+  status.campFire = "lit";
+  assert.match(view(), /data-av="camp-fire"[^>]*>Éteindre le feu/);
+  status.campFire = "weather";
+  assert.match(view(), /pluie/);
+  assert.doesNotMatch(view(), /data-av="camp-fire"/);
+  status.campFire = "ground";
+  assert.match(view(), /terrain plat/);
+  assert.doesNotMatch(view(), /data-av="camp-fire"/);
+  status.campFire = "off";
+  assert.match(view(), /data-av="camp-fire"[^>]*>Allumer le feu/);
+  status.rest = {kind:"sleep",remaining:85};
+  assert.doesNotMatch(view(), /data-av="camp-fire"/);
+});
+
 test("les commandes de lanterne suivent le sac, la charge et le montage", () => {
   const camp = {id:"tarp-rando", name:"Tarp Rando", remaining:1};
   const item = {id:"lanterne-poche",name:"Lanterne de poche",kind:"camp",slot:"bag",

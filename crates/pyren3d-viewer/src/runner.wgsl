@@ -83,13 +83,18 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
     let luma = dot(color, vec3<f32>(0.2126, 0.7152, 0.0722));
     color = mix(color, vec3<f32>(luma), clamp(runner.params.z, 0.0, 1.0));
     let sun = normalize(frame.sun_dir.xyz);
-    var lantern = vec3<f32>(0.);
-    if frame.camp.w < 0. {
+    var local_light = vec3<f32>(0.);
+    if frame.lantern.w != 0. {
+        let delta = frame.lantern.xyz - in.world;
+        let towards = delta / max(0.01, length(delta));
+        local_light = lantern_light(in.world) * (0.10 + 0.90 * max(0., dot(n, towards)));
+    }
+    if frame.camp.w > 0. {
         let delta = frame.camp.xyz - in.world;
         let towards = delta / max(0.01, length(delta));
-        let diffuse = 0.10 + 0.90 * max(0., dot(n, towards));
-        lantern = (color + vec3<f32>(0.12)) * camp_light(in.world) * diffuse;
+        local_light += hearth_light(in.world) * (0.10 + 0.90 * max(0., dot(n, towards)));
     }
+    local_light *= color + vec3<f32>(0.12);
     let ndl = dot(n, sun);
     let rim_light = 1.-smoothstep(0.08,0.5,abs(dot(n,view_dir)));
     let cave = color*(0.19+0.12*abs(n.y))+vec3<f32>(0.048,0.055,0.069)*rim_light;
@@ -101,7 +106,7 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
         let sky = (0.27+0.36*max(n.y,0.0))*frame.atmosphere.x;
         let ink = color * (shade+sky+0.72*beam*plane) + vec3<f32>(0.008,0.011,0.029);
         let rim = edge*beam*0.52 + sky*0.09*smoothstep(0.66,1.0,1.0-dot(n,view_dir));
-        return vec4<f32>(mix(ridge_tone(ink + rim + lantern),cave,frame.passage.w),1.0);
+        return vec4<f32>(mix(ridge_tone(ink + rim + local_light),cave,frame.passage.w),1.0);
     }
     let wrap = clamp((ndl + 0.3) / 1.3, 0.0, 1.0);
     let ambient = frame.ambient.rgb + frame.bounce.rgb * clamp(n.y, 0.0, 1.0);
@@ -111,7 +116,7 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
     let direct = lambert * visibility + tail * mix(0.4, 1.0, visibility);
     // A soft rim keeps the silhouette readable against the photo.
     let rim = pow(1.0 - clamp(dot(n, view_dir), 0.0, 1.0), 3.0) * 0.12;
-    var lit = color * (ambient + frame.sun_light.rgb * direct) + vec3<f32>(rim) + lantern;
+    var lit = color * (ambient + frame.sun_light.rgb * direct) + vec3<f32>(rim) + local_light;
     lit = mix(through_valley(mix(lit, haze_color(-view_dir), fog_amount(in.world)),in.world),cave,frame.passage.w);
     return vec4<f32>(lit, 1.0);
 }

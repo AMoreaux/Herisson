@@ -277,7 +277,8 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
         discard;
     }
     let kind = i32(veg.info.x + 0.5);
-    if kind == 6 && distance(in.local.xy,frame.camp.xz)<0.85 && frame.camp.y>0. {discard;}
+    if kind == 6 && ((frame.camp.y>0. && distance(in.local.xy,frame.camp.xz)<0.85) ||
+        (frame.lantern.y>0. && distance(in.local.xy,frame.lantern.xz)<0.85)) {discard;}
     // US-22: no collision with the runner, so trees and blocks fade around
     // its torso and in the cylinder between the camera and its bust, with
     // the same dithered law as the fade near the camera. Scree and névés

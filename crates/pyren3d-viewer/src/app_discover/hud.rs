@@ -240,14 +240,22 @@ impl App {
                 "camp" => return self.camp_control(&v["value"]),
                 "sit" if self.seat_available() && self.seat.is_none() => {
                     let time_ms = self.scene_unix_ms();
+                    let heading = if self.nav.overview() {
+                        self.trail.heading as f32
+                    } else {
+                        self.camera.heading_deg
+                    };
+                    let (heading, pitch) = self
+                        .fauna
+                        .shelter
+                        .as_ref()
+                        .filter(|_| self.trail.adventure.is_some())
+                        .and_then(|s| s.fire_view(self.camp_feet(), self.gpu_aspect()))
+                        .unwrap_or((heading, 0.));
                     self.seat = Some(crate::app::Seat {
                         previous: self.nav_camera(),
-                        heading: if self.nav.overview() {
-                            self.trail.heading as f32
-                        } else {
-                            self.camera.heading_deg
-                        },
-                        pitch: 0.,
+                        heading,
+                        pitch,
                         time_ms,
                         rate: if self.trail.adventure.is_some() {
                             1.

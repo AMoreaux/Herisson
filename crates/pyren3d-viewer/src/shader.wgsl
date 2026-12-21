@@ -57,6 +57,7 @@ struct Frame {
     moon: vec4<f32>,
     moon_light: vec4<f32>,
     camp: vec4<f32>,
+    lantern: vec4<f32>,
     strike: vec4<f32>,
     meteor_head: vec4<f32>,
     meteor_path: vec4<f32>,
@@ -696,19 +697,27 @@ fn canopy_weight(linear: vec3<f32>) -> f32 {
         * smoothstep(CANOPY_MIN_LUMA - 8.0, CANOPY_MIN_LUMA + 8.0, luma);
 }
 
-fn camp_light(world: vec3<f32>) -> vec3<f32> {
+fn lantern_light(world: vec3<f32>) -> vec3<f32> {
+    if frame.lantern.w == 0. {return vec3<f32>(0.);}
+    let delta = world-frame.lantern.xyz;
+    let d2 = dot(delta,delta);
+    let strength = -frame.lantern.w*(1.-smoothstep(4.,25.,d2))/(1.+1.4*d2);
+    return vec3<f32>(1.,0.68,0.31)*strength*mix(0.16,1.,night());
+}
+
+fn hearth_light(world: vec3<f32>) -> vec3<f32> {
+    if frame.camp.w == 0. {return vec3<f32>(0.);}
     let delta = world-frame.camp.xyz;
     let d2 = dot(delta,delta);
-    if frame.camp.w==0. || d2>49. {return vec3<f32>(0.);}
-    // A lantern casts a steady warm light. Only a hearth flickers.
-    if frame.camp.w < 0. {
-        let strength = -frame.camp.w*(1.-smoothstep(4.,25.,d2))/(1.+1.4*d2);
-        return vec3<f32>(1.,0.68,0.31)*strength*mix(0.16,1.,night());
-    }
+    if d2>49. {return vec3<f32>(0.);}
     let t = frame.cover.w;
     let flicker = 1.+0.10*sin(t*12.)+0.07*sin(t*19.)+0.05*sin(t*7.);
     let strength = flicker*frame.camp.w*(1.-smoothstep(8.,49.,d2))/(1.+1.2*d2);
     return vec3<f32>(0.93,0.27,0.045)*strength;
+}
+
+fn camp_light(world: vec3<f32>) -> vec3<f32> {
+    return hearth_light(world) + lantern_light(world);
 }
 
 fn lake_height(uv: vec2<f32>) -> f32 {

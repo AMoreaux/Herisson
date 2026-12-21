@@ -2273,6 +2273,12 @@ impl App {
             self.camera.position.y = y as f32 + 1.05;
             self.camera.heading_deg = seat.heading;
             self.camera.pitch_deg = seat.pitch;
+            if self.fauna.shelter.is_some_and(|s| s.hearth.is_some())
+                && self.trail.adventure.is_some()
+            {
+                self.camera.fov_y_deg += 24.
+                    * (1. - pyren3d_terrain::vegetation::smoothstep(0.45, 0.9, self.gpu_aspect()));
+            }
         }
         self.gpu.vegetation.runner_fade = [
             x as f32,

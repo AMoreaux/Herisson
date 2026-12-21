@@ -72,7 +72,7 @@ impl Adventure {
             "goal":goal.map(|s|self.site_view(s,p)),"notice":self.save_error.unwrap_or(&self.notice),
             "ghost":self.book.records.gap(),"sight":self.sight.map(|_|self.pack.zoom()),"size":self.party.size(),"waiting":self.party.paused(),
             "incident":self.journey.incident(),"effect":self.journey.effect(&self.physio.run),
-            "campPreview":self.preview.is_some(), "camp":self.pack.camp_status(),"rev":self.revision,"busy":self.pack.busy_s(),"busyLabel":self.pack.busy_label(&self.physio.run),"lamp":self.pack.light(),"lampPct":self.pack.lamp_charge()})
+            "campFire":self.fire,"campPreview":self.preview.is_some(), "camp":self.pack.camp_status(),"rev":self.revision,"busy":self.pack.busy_s(),"busyLabel":self.pack.busy_label(&self.physio.run),"lamp":self.pack.light(),"lampPct":self.pack.lamp_charge()})
     }
     pub(super) fn visible(&self, id: &str) -> bool {
         self.book.knows(id) || self.journey.visited(id)
@@ -413,6 +413,22 @@ impl App {
             && !matches!(op, "info" | "party" | "party-now" | "radar" | "rescue")
         {
             return Err("Appelle les secours.");
+        }
+        if op == "camp-fire" {
+            let shelter = self.fauna.shelter.as_ref().filter(|s| s.preview.is_none());
+            if a.pack.pitched_shelter().is_none()
+                || (shelter.is_none() && !self.nav.overview())
+                || a.journey.resting()
+                || a.journey.waiting()
+                || a.book.indoors
+            {
+                return Err("Feu indisponible.");
+            }
+            let fire = a.fire.update(shelter, self.camp_fire_allowed()).toggle()?;
+            let site = a.pack.camp_view().and_then(|v| v.site);
+            self.trail.adventure.as_mut().ok_or(CLOSED)?.fire = fire;
+            self.frame_camp(site);
+            return Ok(json!({"ok":true}));
         }
         let source = self.adventure_water(p);
         let water_or_glacier =
