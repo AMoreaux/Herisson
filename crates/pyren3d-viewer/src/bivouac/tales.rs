@@ -67,6 +67,7 @@ impl Mesh<'_> {
         p: Vec3,
         yaw: f32,
         call: f32,
+        stride: Option<f32>,
         fur: u32,
         land: &impl Fn(Vec2) -> Option<f32>,
     ) {
@@ -184,7 +185,16 @@ impl Mesh<'_> {
             for fore in [false, true] {
                 let root = if fore { chest } else { hip } + side * 0.113;
                 let q = root + f * (if fore { 0.066 } else { -0.134 } + sign * 0.069);
-                let paw = v(q.x, land(q.xz()).unwrap_or(p.y) + 0.043, q.z);
+                // Opposite diagonals advance together. Lift only the swinging paw.
+                let cycle = stride.unwrap_or_default();
+                let diagonal = if fore { sign } else { -sign };
+                let q = q + f * (0.31 * cycle.sin() * diagonal);
+                let lift = if stride.is_some() {
+                    (diagonal * cycle.cos()).max(0.) * 0.16
+                } else {
+                    0.
+                };
+                let paw = v(q.x, land(q.xz()).unwrap_or(p.y) + 0.043 + lift, q.z);
                 let knee = root.lerp(paw, 0.44) + f * if fore { -0.08 } else { 0.139 };
                 let hock = knee.lerp(paw, 0.57) - f * if fore { 0.016 } else { 0.122 };
                 muscle(
@@ -244,6 +254,61 @@ pub fn scenery(
             }
         }
         Tale::Bird => {
+            // Follow the bird from behind as it leaves the thermal.
+            if !reduced && (132. ..207.).contains(&t) {
+                let shot = d.flight_view(k, t);
+                let a = shot.bearing.to_radians() as f32;
+                let b = shot.pitch.to_radians() as f32;
+                let f = v(a.sin(), 0., a.cos());
+                let side = Vec3::Y.cross(f);
+                let ahead = f * b.cos() + Vec3::Y * b.sin();
+                let u = (ease(t, 132., 155.) - ease(t, 178., 207.)) as f32;
+                let bank = (tick * 0.24).sin() * 0.32;
+                let center = eye
+                    + ahead * (7. + 34. * (1. - u))
+                    + side * (3. * bank + 55. * (1. - u).powi(3));
+                m.rod(center - f * 0.46, center + f * 0.33, 0.12, 0x372d31);
+                m.ball(center + f * 0.38, v(0.096, 0.103, 0.14), 0xd79453, 0.);
+                for sign in [-1., 1.] {
+                    let wing = side * sign + Vec3::Y * (sign * bank + 0.09 * (tick * 2.).sin());
+                    let elbow = center + wing * 0.74 + f * 0.09;
+                    let tip = center + wing * 1.35 - f * 0.09;
+                    // Broad overlapping coverts carry the silhouette when the
+                    // bird banks edge-on. Only the outer primaries separate.
+                    for (a, b, chord) in [(center, elbow, 0.25), (elbow, tip, 0.18)] {
+                        let span = b - a;
+                        let normal = span.cross(f).normalize();
+                        m.shape(
+                            (a + b) * 0.5 - f * 0.11,
+                            Mat3::from_cols(f * chord, normal * 0.058, span * 0.71),
+                            0x302937,
+                            0.12,
+                        );
+                    }
+                    for j in 0..6 {
+                        let x = j as f32 / 5.;
+                        let root = elbow.lerp(tip, 0.32 + 0.61 * x) - f * 0.06;
+                        let feather = wing * (0.14 + 0.21 * x) - f * (0.32 - 0.18 * x);
+                        let normal = feather.cross(f).normalize();
+                        m.shape(
+                            root + feather * 0.5,
+                            Mat3::from_cols(
+                                normal.cross(feather).normalize() * 0.066,
+                                normal * 0.024,
+                                feather * 0.62,
+                            ),
+                            0x211e2c,
+                            0.37,
+                        );
+                    }
+                    m.rod(
+                        center - f * 0.25 + side * sign * 0.09,
+                        center - f * 0.84,
+                        0.074,
+                        0x30293b,
+                    );
+                }
+            }
             let mut last = None;
             for i in 0..7 {
                 let q = d.flight_view(k, 218. + i as f64 * 0.22).point.as_vec2();
@@ -264,6 +329,30 @@ pub fn scenery(
             }
         }
         Tale::Wolf => {
+            // The two scouts overtake the camera and pull ahead on the climb.
+            if (100. ..152.).contains(&t) && !reduced {
+                for (i, side) in [-1., 1.].into_iter().enumerate() {
+                    let lead = -7.
+                        + 12. * ease(t, 101. + 5. * i as f64, 116. + 4. * i as f64)
+                        + 63. * ease(t, 130., 152.);
+                    let here = d.flight_view(k, t).point.as_vec2();
+                    let dir =
+                        (d.flight_view(k, t + 0.15).point.as_vec2() - here).normalize_or_zero();
+                    let q = here
+                        + dir * lead as f32
+                        + Vec2::new(dir.y, -dir.x) * side * (1.55 + 0.43 * (tick * 0.68).sin());
+                    if let Some(p) = at(q) {
+                        m.wolf(
+                            p,
+                            dir.x.atan2(dir.y),
+                            0.,
+                            Some(tick * 15. + side),
+                            [0x99979a, 0x737580][i],
+                            &land,
+                        );
+                    }
+                }
+            }
             let end = d.flight_view(k, 180.).point.as_vec2();
             for (i, offset) in [(-1.6, -4.), (-4., -5.), (1., -6.), (-2.6, -7.)]
                 .into_iter()
@@ -278,6 +367,7 @@ pub fn scenery(
                         p,
                         [-0.55, 1.26, -0.83, 0.96][i] + 0.087 * (tick * 0.71 + i as f32).sin(),
                         call,
+                        None,
                         [0x99979a, 0x737580, 0xb7afa2, 0x80828b][i],
                         &land,
                     );

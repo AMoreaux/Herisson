@@ -163,7 +163,7 @@ impl App {
                 let s = d.flight_view(k, t);
                 let floor = self.trail_ground_at(s.point.x, s.point.y);
                 let clearance = match k {
-                    Tale::Wolf => 0.88,
+                    Tale::Wolf => 0.48 + 0.48 * ease(t, 12., 42.),
                     Tale::Ember | Tale::Drop => 0.75,
                     _ => 1.6,
                 };
@@ -193,9 +193,21 @@ impl App {
                     60.
                 } else {
                     match k {
-                        Tale::Bird => 60. + 16. * (ease(t, 10., 30.) - ease(t, 50., 75.)),
+                        Tale::Bird => {
+                            56. + 30. * (ease(t, 9., 25.) - ease(t, 45., 72.))
+                                + 16. * ease(t, 219., 240.)
+                        }
                         Tale::Wind => 58. + 17. * (ease(t, 16., 85.) - ease(t, 234., 286.)),
-                        Tale::Wolf => 69.,
+                        Tale::Wolf => {
+                            64. + 13. * (ease(t, 99., 114.) - ease(t, 143., 160.))
+                                - 10. * ease(t, 160., 172.)
+                        }
+                        Tale::Drop => {
+                            49. + 34. * (ease(t, 9., 28.) - ease(t, 32., 48.))
+                                + 27. * (ease(t, 153., 171.) - ease(t, 174., 189.))
+                                + 18. * ease(t, 265., 296.)
+                        }
+                        Tale::Ember => 51. + 28. * (ease(t, 75., 124.) - ease(t, 145., 171.)),
                         Tale::Aurora => 56. + 24. * (ease(t, 60., 100.) - ease(t, 143., 180.)),
                         Tale::Mirror => 60. - 19. * (ease(t, 78., 108.) - ease(t, 121., 157.)),
                         Tale::Lantern => 56. + 16. * (ease(t, 92., 142.) - ease(t, 184., 238.)),

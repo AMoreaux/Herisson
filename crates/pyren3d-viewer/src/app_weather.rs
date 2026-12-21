@@ -470,6 +470,14 @@ impl App {
         if let Some(d) = self
             .dawn
             .as_ref()
+            .filter(|d| d.story == crate::parenthese::Story::Tale(crate::parenthese::Tale::Wolf))
+        {
+            let frost = crate::parenthese::ease(d.seconds(), 102., 141.);
+            self.gpu.snowpack = [[0.92 * frost as f32; 4]; 4];
+        }
+        if let Some(d) = self
+            .dawn
+            .as_ref()
             .filter(|d| d.story == crate::parenthese::Story::Tale(crate::parenthese::Tale::Years))
         {
             use crate::parenthese::ease;

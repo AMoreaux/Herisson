@@ -105,7 +105,7 @@ export function parenthese(story) {
     </div>`;
   document.body.append(film);
   const el = selector => film.querySelector(selector);
-  const dream = ["lac", "songe", "goutte", "braise", "gypaete", "automnes"].includes(story.id)
+  const dream = ["lac", "songe", "goutte", "braise", "gypaete", "loup", "automnes"].includes(story.id)
     ? dreamOverlay(film, story.id) : null;
   const toggle = el("[data-toggle]"), slider = el("input");
   const send = (value, seconds) => {

@@ -384,13 +384,20 @@ function filmSounds(ctx, bus, noise, story) {
         }
       }
     } else if (story === "gypaete") {
-      mix.wind *= 1-.91*windowLevel(s,65,90,128,157);
-      if ((s<17 || s>148 && s<189 || s>222) && every(2.4)) {
+      mix.wind *= (1-.91*windowLevel(s,65,90,128,157))*(1-.98*windowLevel(s,221,234,240,241));
+      const dive=windowLevel(s,9,23,26,43);
+      if (dive && every(.65)) sound(t,180+880*dive,0,1.3,.24,.31*dive,side,.67);
+      if ((s<17 || s>148 && s<189 || s>211 && s<225) && every(2.4)) {
         sound(t,140,0,1.35,.17,.43,-.58,.8);
         sound(t+.055,225,0,1.02,.15,.36,.58,.7);
         sound(t+.53,827,0,.73,.11,.07,.29,.77);
       }
     } else if (story === "goutte") {
+      if (cue(267)) sound(t,440,0,1.6,.09,.21,0,.62);
+      if (s>273 && every(1.7)) {
+        const pitch=[587,880,1175,1319,1760][Math.floor((s-273)/5)%5];
+        sound(t,pitch,pitch*1.5,2.4,.51,.018,side);
+      }
       const falls=windowLevel(s,119,155,172,177);
       mix.lake=Math.max(mix.lake,.87*windowLevel(s,26,38,172,179));
       if (falls && every(.47)) sound(t,540,0,1.78,.34,.22*falls,side,.53);
@@ -399,7 +406,17 @@ function filmSounds(ctx, bus, noise, story) {
         const pitch=[587,880,1175,1319,1760][Math.floor(s/.73)%5];
         sound(t,pitch*.68,pitch,1.17,.012,.024,side);
       }
+    } else if (story === "eclipse") {
+      if ((s<67 || s>136) && every(4.7)) {
+        sound(t,2040,2830,.19,.021,.012,side);
+        sound(t+.24,2520,1980,.28,.035,.01,side);
+      }
+      if(cue(137)) sound(t,659,988,3.8,.41,.035,0);
     } else if (story === "loup") {
+      if (s>107 && s<143 && every(.32)) {
+        sound(t,350,0,.13,.012,.16,-.71,.9);
+        sound(t+.14,630,0,.17,.011,.13,.72,1.3);
+      }
       if (every(1.2) && s<149) sound(t,662,0,.82,.16,.088,0,.68);
       if (every(.37) && s<154 && (s<71 || s>99)) sound(t,1600,0,.16,.019,.093,side,.56);
       if (cue(26) || cue(56) || cue(106)) sound(t,2160,0,.24,.009,.18,-.9,1.29);
@@ -431,9 +448,18 @@ function filmSounds(ctx, bus, noise, story) {
       }
       const gust=windowLevel(s,141,158,166,174)+windowLevel(s,183,190,192,201);
       if (gust && every(2.5)) sound(t,420,0,2.4,.74,.12*gust,side,1.4);
-    } else if (story === "braise" && every(.54)) {
+    } else if (story === "braise") {
+      const hearth=1-windowLevel(s,7,34,148,174);
+      mix.fire=Math.max(mix.fire,.85*hearth);
+      const echo=windowLevel(s,81,105,129,153);
+      if(echo && every(1.6)) {
+        const hz=[392,494,587,784][Math.floor(s/1.6)%4];
+        sound(t,hz,hz*.998,3.8,.18,.018*echo,side);
+        sound(t+.42,2*hz,2*hz,2.1,.04,.008*echo,-side);
+      }
+      if(cue(173)) sound(t,2100,0,.32,.003,.26,0,1.3);
       const u=windowLevel(s,6,45,128,174);
-      if (u) sound(t,1318+side*220,1864+side*300,2.48,.04,.019*u,side);
+      if (u && every(.54)) sound(t,1318+side*220,1864+side*300,2.48,.04,.019*u,side);
     }
     last=s;
   };
