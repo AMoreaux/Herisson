@@ -2829,6 +2829,10 @@ impl App {
             if let Some(motion) = gesture {
                 motion.apply(rig, &mut pose);
             }
+            if let Some(a) = &st.adventure {
+                let angles = a.gestures.gaze.angles;
+                rig.glance(&mut pose, angles.x, angles.y);
+            }
             (anchor, st.heading as f32, pose)
         };
         let bedding = match evening {
@@ -3329,6 +3333,14 @@ impl App {
             _ => (false, None),
         };
         let w = st.blender.current;
+        let gaze = st.adventure.as_ref().and_then(|a| {
+            let g = &a.gestures.gaze;
+            g.subject.map(|s| {
+                serde_json::json!({
+                    "subject": format!("{s:?}"), "yaw": g.angles.x, "pitch": g.angles.y,
+                })
+            })
+        });
         let json = serde_json::json!({
             "active": active,
             "submode": if st.adventure.is_some() { "aventure" } else { st.sub.key() },
@@ -3336,7 +3348,7 @@ impl App {
             "multiplier": if self.discovery_active() { self.trail_time_multiplier() } else { st.playback.multiplier() },
             "playing": st.playback.playing,
             "ended": st.playback.ended,
-            "runner": { "lon": lon, "lat": lat, "alt": y, "x": x, "z": z, "heading": st.heading },
+            "runner": { "lon": lon, "lat": lat, "alt": y, "x": x, "z": z, "heading": st.heading, "gaze": gaze },
             "swimming": st.sub.keyboard() && st.free.swimming,
             "target": st.free.target,
             "view":self.nav_camera(),"gpsPaused":(self.seat.is_some() || st.adventure.as_ref().map_or(self.nav.exploration.paused, |a| a.playback.paused())) && st.free.target.is_some(),

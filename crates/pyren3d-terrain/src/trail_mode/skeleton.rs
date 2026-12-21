@@ -487,6 +487,20 @@ impl Rig {
         }
     }
 
+    /// Turn the face without steering the pelvis or moving the shoulders.
+    /// The mesh has no separate eye joints. Split the turn between the
+    /// neck and head, with most of the upward movement at the skull.
+    pub fn glance(&self, pose: &mut Pose, yaw: f32, pitch: f32) {
+        if yaw == 0. && pitch == 0. {
+            return;
+        }
+        let g = self.globals(pose);
+        let turn = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-pitch);
+        let neck = Quat::from_rotation_y(yaw * 0.62) * Quat::from_rotation_x(-pitch * 0.36);
+        self.rotate_global(pose, &g, self.head, neck.inverse() * turn);
+        self.rotate_global(pose, &g, self.neck, neck);
+    }
+
     /// Turn towards a passing walker, nod and optionally raise the near hand.
     /// Positive side is anatomical left. The walking clip keeps both legs.
     pub fn greet(&self, pose: &mut Pose, side: f32, look: f32, nod: f32, hand: bool) {
@@ -775,6 +789,26 @@ mod tests {
             assert!(flow(start + 0.5) > 0.9);
             assert!(flow(start + 1.8) < -0.9);
         }
+    }
+
+    #[test]
+    fn a_glance_turns_only_the_neck_and_head() {
+        let (_, rig) = rig();
+        let walk = rig.sample(1, 0.35);
+        let mut pose = walk.clone();
+        rig.glance(&mut pose, 0., 0.);
+        assert_eq!(pose, walk);
+        rig.glance(&mut pose, -0.78, 0.41);
+        let before = rig.globals(&walk);
+        let after = rig.globals(&pose);
+        for i in 0..rig.joint_count() {
+            if i != rig.neck && i != rig.head {
+                assert_eq!(before[i], after[i], "{}", rig.names[i]);
+            }
+        }
+        let turn = after[rig.head] * before[rig.head].inverse();
+        let forward = turn.transform_vector3(Vec3::Z);
+        assert!(forward.x < -0.6 && forward.y > 0.39 && forward.z > 0.6);
     }
 
     #[test]

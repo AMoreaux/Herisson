@@ -202,6 +202,12 @@ Porter une veste par vent soutenu (au moins 5,5 m/s ou rafales à 9,5 m/s). Vér
 
 Remonter une pente de plus de 6° pendant plusieurs secondes. Vérifier deux inspirations brèves suivies chacune d’une expiration plus longue, y compris avec les bâtons. Tester la pause, la reprise et **Ambiance de la vallée** à zéro. Vérifier que les gestes ne se superposent ni à la nage, ni aux haltes assises, ni aux scènes de bivouac.
 
+### Vérifier le regard en marche
+
+De jour, en Poursuite, approcher un groupe d’isards de biais, marcher sous le vol de vautours fauves, puis longer un lac dégagé. Sur téléphone, replier le panneau des jauges pour voir le marcheur. Sur ordinateur, faire tourner la caméra autour de lui. Vérifier que la tête suit le même animal pendant quelques secondes ou garde un point sur l’eau tandis que la marche continue. Le cadrage, le cap et la vitesse restent libres. Le squelette ne comporte pas d’articulation indépendante des yeux.
+
+Faire demi-tour ou passer derrière une crête. Vérifier le retour progressif au chemin et l’absence de regards répétés à chaque pas. Contrôler aussi le salut, la main sur le front, la pause et la reprise. En vue immersive, vérifier que la caméra ne pivote pas seule et que le carnet exige toujours une observation dans le cadre.
+
 ### Vérifier le salut sur le sentier
 
 De jour par temps sec, partir seul du parking de l’Hospice de France. Choisir **Rejoindre** et observer le sentier en Poursuite sur ordinateur puis en vue immersive sur téléphone. Rattraper le marcheur, vérifier la main levée du côté du joueur, la réponse de tête en vue extérieure, les pas décalés et le passage sur le côté. Le GPS et la caméra doivent conserver leur réglage. Le passant ne reçoit ni pseudo ni marqueur et ne rejoint pas la cordée.

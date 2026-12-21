@@ -32,6 +32,12 @@ Quelques pas après le départ, ton personnage tire sur une bretelle du sac, pui
 
 Dans une montée soutenue, observe ses épaules se soulever et écoute les deux respirations qui accompagnent l’effort. Le volume **Ambiance de la vallée** règle aussi ce souffle. Ces gestes laissent la foulée, la direction et l’effort inchangés. Ils restent locaux et ne sont pas sauvegardés.
 
+### Suivre son regard
+
+En marchant de jour, ton personnage peut tourner la tête vers un isard, lever le menton pour suivre un vautour fauve ou laisser son regard sur un coin de lac. En Poursuite, regarde du côté où il se tourne. Tu peux y découvrir un animal avant qu’il entre dans le cadre. Quand le relief ou les arbres lui cachent la vue, il regarde à nouveau le chemin.
+
+Le regard suit la tête et la nuque du personnage. Tu gardes la main sur la caméra, y compris en vue immersive. Pour inscrire une observation dans le carnet, c’est toujours à toi de repérer l’animal. Le regard du marcheur ne valide rien à lui seul.
+
 ### Faire un bout de chemin ensemble
 
 De jour, en marchant seul, tu peux apercevoir un randonneur un peu plus loin sur le sentier. Quand tu le rattrapes, il tourne la tête et lève la main. Ton personnage lui répond d’un signe de tête. Pendant quelques pas, tu entends ses chaussures à côté des tiennes. Il se range ensuite pour te laisser passer. Si tu t’arrêtes ou fais demi-tour, il continue sa route.
