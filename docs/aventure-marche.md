@@ -50,6 +50,14 @@ Par temps froid et venteux, regarde les crêtes enneigées du côté d’où vie
 
 Il peut encore y avoir des panaches sur les sommets quand le sentier est déjà sec. Le jeu estime la poudreuse disponible à partir de la neige au sol, de l’altitude et de la température. Il raccourcit le trajet de la rafale au loin pour qu’on puisse la suivre du regard. L’effet reste local et disparaît avec la réduction des animations.
 
+### La neige sur les vêtements
+
+Sous les flocons, rapproche la caméra derrière ton personnage. La neige se pose peu à peu sur ses épaules, dans les plis de la capuche de sa veste et sur le haut du sac. Même après la fin de l’averse, une rafale de poudreuse peut encore blanchir la tenue.
+
+Reprends la marche les mains libres. Quand ton personnage resserre ses bretelles, quelques petits paquets de neige se détachent d’un côté puis de l’autre. Le vent les emporte et un peu de blanc reste sur le tissu. La pluie et le redoux accélèrent la fonte.
+
+La neige reste propre à chaque pièce portée. Elle disparaît en changeant cette pièce ou en quittant la sortie. Cet effet visuel respecte la réduction des animations et ne modifie ni le poids du sac ni la protection contre le froid.
+
 ### Suivre son regard
 
 En marchant de jour, ton personnage peut tourner la tête vers un isard, lever le menton pour suivre un vautour fauve ou laisser son regard sur un coin de lac. En Poursuite, regarde du côté où il se tourne. Tu peux y découvrir un animal avant qu’il entre dans le cadre. Quand le relief ou les arbres lui cachent la vue, il regarde à nouveau le chemin.

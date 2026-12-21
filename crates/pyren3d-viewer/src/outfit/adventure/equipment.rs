@@ -131,7 +131,7 @@ impl Kit<'_> {
             return;
         }
         let litres = a.bag.capacity as f32 / 1000.;
-        let height = 0.181 + litres * 0.0028;
+        let height = a.bag.height();
         let width = 0.141 + litres * 0.0009;
         let depth = 0.074 + litres * 0.0016;
         let rear = -0.143 - depth;

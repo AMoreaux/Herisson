@@ -20,6 +20,8 @@ mod adventure_labels;
 #[cfg(any(target_arch = "wasm32", test))]
 mod adventure_playback;
 #[cfg(any(target_arch = "wasm32", test))]
+mod adventure_powder;
+#[cfg(any(target_arch = "wasm32", test))]
 mod adventure_spindrift;
 #[cfg(any(target_arch = "wasm32", test))]
 mod bivouac;
