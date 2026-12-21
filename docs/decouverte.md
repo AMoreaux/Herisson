@@ -2,7 +2,7 @@
 
 ## Parenthèses
 
-À l’accueil, **Parenthèses** propose douze récits courts de trois à cinq minutes, une traversée de dix minutes et trois promenades de douze minutes. Choisis un titre dans la liste des seize récits. Échap revient à cette liste depuis chaque récit, même en pause ou avec un panneau ouvert. Les marches suivent les sentiers OpenStreetMap du jeu, avec une météo composée pour le récit et une horloge accélérée (heure locale). Le son respecte les réglages du jeu.
+À l’accueil, **Parenthèses** propose quinze récits de trois à cinq minutes et une traversée de dix minutes. Choisis un titre dans la liste des seize récits. Échap revient à cette liste depuis chaque récit, même en pause ou avec un panneau ouvert. Les marches suivent les sentiers OpenStreetMap du jeu, avec une météo composée pour le récit et une horloge accélérée (heure locale). Le son respecte les réglages du jeu.
 
 Le bouton de réglage en haut à droite ouvre **Qualité graphique**, même en plein écran. Déplace le curseur pour choisir un niveau ou coche **Automatique**. **Ultra** conserve les détails du terrain plus loin et renforce la texture des rochers en mode Illustré. Il demande plus de mémoire et de calcul. Sur téléphone, le jeu peut réduire le niveau pour préserver la fluidité.
 
@@ -28,9 +28,9 @@ Ces huit mises en scène sont propres aux récits. Le temps, les déplacements e
 - **À la lueur d’une luciole** (3 min) s’élance de La Besurta parmi les chauves-souris. Le vol longe les frontales vers la Renclusa, survole l’Aneto sous l’orage puis rejoint les fenêtres de Vénasque sous les Perséides. La musique se tait pour les deux coups de tonnerre. Le trajet est continu, avec des vitesses imaginaires. L’ancien lien `#vallee/vent` ouvre ce récit.
 - **L’Aneto sous les éclairs** (4 min) suit trois traileurs sur les 517 derniers mètres du sentier de l’Aneto. La caméra s’élève au-dessus des lacets puis revient dans le groupe à hauteur des frontales. Chacun a sa foulée et son rythme. Le tonnerre arrive après les éclairs, puis la pluie s’estompe et les trois silhouettes se rejoignent sur la crête au lever du jour. Le relief et le tracé viennent du jeu. L’orage et le rythme de l’ascension sont imaginés pour le récit.
 - **La nuit en une poignée d’étoiles** (5 min) condense une nuit sur le sentier du port de Vénasque. Les étoiles filantes traversent la Voie lactée avant le retour de l’aube.
-- **Avant que le monde ne s’éveille** monte du refuge au port de Vénasque, le 12 août 2026 de 4 h 30 à 7 h 37.
-- **Après la pluie** rejoint l’Ibón de Villamuerta, le 10 septembre 2026 de 14 h 20 à 16 h. L’averse cesse, le ciel se dégage et le vent tombe près du lac.
-- **Une lumière au loin** redescend du port de Vénasque vers les fenêtres éclairées du refuge, le 12 août 2026 de 19 h 50 à 22 h 55. La caméra se lève vers les étoiles.
+- **Le voleur d’aurore** (4 min, `#vallee/aube`) s’élève au-dessus du dormeur. Une traînée dorée entraîne la caméra au-dessus de la brume, autour de l’Aneto puis vers la nuit du bivouac.
+- **Le lac à l’envers** (4 min, `#vallee/lac`) frôle Villamuerta. La pluie remonte vers une Voie lactée qui pivote au son des gouttes.
+- **Le fil des lanternes** (5 min, `#vallee/retour`) suit un cortège de lumières. Une cloche et son écho se répondent en stéréo jusqu’au retour près du sac de couchage.
 
 ### Écouter les récits
 

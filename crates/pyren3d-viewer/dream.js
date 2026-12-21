@@ -301,6 +301,61 @@ function elements(story,reduced) {
     const m=reduced?0:t;
     const windowAt=(a,b,c,d)=>windowLevel(t,a,b,c,d);
     ctx.save();
+    if(story==="aube") {
+      const dawn=windowAt(15,35,181,218);
+      const sun=windowAt(72,102,132,161);
+      ctx.globalCompositeOperation="lighter";
+      ctx.globalAlpha=.42*sun;
+      glow(ctx,w*.54,h*.42,unit*.85,"#ff883d");
+      // A bead of dawn unwinds into a tail of gold dust.
+      for(const [x,y,z] of motes) {
+        const u=m-x*6;
+        const px=w*(.5+.23*Math.sin(u*.073)+x*z*.12);
+        const py=h*(.51+.16*Math.cos(u*.114)-x*y*.18);
+        ctx.globalAlpha=dawn*(1-x)*.82;
+        glow(ctx,px,py,unit*(.003+.015*z*z),"#ffb553");
+      }
+    }
+    if(story==="lac") {
+      const reverse=windowAt(48,81,152,196);
+      if(reverse>0) {
+        sky??=galaxy();
+        ctx.save();
+        ctx.globalAlpha=reverse*windowAt(73,104,126,160)*.78;
+        ctx.translate(w/2,h/2);
+        ctx.rotate(Math.PI*ease(m,79,132));
+        const size=Math.hypot(w,h);
+        ctx.drawImage(sky,-size/2,-size/2,size,size);
+        ctx.restore();
+        ctx.globalCompositeOperation="lighter";
+        for(const [x,y,z,a] of motes) {
+          const py=h*(1-(y+m*(.07+.15*z))%1);
+          ctx.globalAlpha=reverse*(.25+.65*a);
+          ctx.fillStyle="#a5eaff";
+          ctx.beginPath();
+          ctx.ellipse(w*x,py,unit*(.001+.002*z),unit*(.003+.022*z*z),.07,0,tau);
+          ctx.fill();
+        }
+      }
+    }
+    if(story==="retour") {
+      const trail=windowAt(13,42,247,286);
+      const pulse=Math.exp(-(m%6)*1.3);
+      ctx.globalCompositeOperation="lighter";
+      for(let i=0;i<64;i++) {
+        const [x,y,z]=motes[i];
+        const d=(i/64+m*.024)%1;
+        const px=w*(.5+(.21+.26*d)*Math.sin(8*d+m*.071)+.08*(x-.5));
+        const py=h*(.25+.61*d+.16*(y-.5)+.095*Math.sin(10*d-m*.16));
+        const r=unit*(.002+.014*d*d)*(.5+z);
+        ctx.globalAlpha=trail*Math.sin(Math.PI*d)*(.68+.32*pulse);
+        glow(ctx,px,py,r*(3.3+2*pulse),"#fa6823");
+        ctx.fillStyle="#ffe197";
+        ctx.beginPath();
+        ctx.ellipse(px,py,r*.58,r*.75,0,0,tau);
+        ctx.fill();
+      }
+    }
     if(story==="braise") {
       const space=windowAt(49,72,109,133);
       if(space>0) {

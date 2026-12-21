@@ -241,6 +241,9 @@ impl App {
                             Tale::Bird => 60. + 16. * (ease(t, 10., 30.) - ease(t, 50., 75.)),
                             Tale::Wind => 58. + 17. * (ease(t, 16., 85.) - ease(t, 234., 286.)),
                             Tale::Wolf => 69.,
+                            Tale::Aurora => 56. + 24. * (ease(t, 60., 100.) - ease(t, 143., 180.)),
+                            Tale::Mirror => 60. - 19. * (ease(t, 78., 108.) - ease(t, 121., 157.)),
+                            Tale::Lantern => 56. + 16. * (ease(t, 92., 142.) - ease(t, 184., 238.)),
                             _ => 60.,
                         }
                     };
