@@ -166,7 +166,7 @@ export function adventureDesk() {
     <div class="av-scroll" tabindex="-1"></div>
     <button data-av="resume" class="av-primary" hidden>Pause automatique · Reprendre</button>
     <p class="av-notice" role="status" hidden></p>
-    <footer><button type="button" data-av="sync" id="adventure-sync"><span id="adventure-status">Enregistré sur cet appareil</span> ›</button><button type="button" data-av="home">Accueil</button></footer>`;
+    <footer><button type="button" data-av="sync" id="adventure-sync"><span id="adventure-status">Enregistré sur cet appareil</span> ›</button></footer>`;
   const party = document.createElement("section");
   party.id = "adventure-party";
   party.hidden = true;
@@ -690,11 +690,6 @@ export function adventureDesk() {
       if (av === "clear") {
         gear = { section: gear.section };
         return paint(false, ".av-list");
-      }
-      if (av === "home") {
-        dialog.close();
-        location.hash = "accueil";
-        return;
       }
       if (av === "sync") return (await import("./adventure-sync.js")).openAdventureSync();
       if (av === "people" || av === "notices" || av === "share") {

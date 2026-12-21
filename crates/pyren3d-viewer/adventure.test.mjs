@@ -1314,3 +1314,13 @@ test("la fiche de consommable tient compte du lieu de livraison sans recalcul du
   for (const trial of [preview("meal", "bag"), preview("care", "reserve")])
     assert.deepEqual(trial.before, trial.after);
 });
+
+test("le carnet sépare les exploits restants des succès acquis", () => {
+  const badgeGroups = [["Défis difficiles", ["21 km sans dépasser Z2"]], ["Distance", ["1 km"]]];
+  const page = achievements => renderBook("feats", { journey: { badgeGroups, achievements } });
+  assert.match(page([]), /0 \/ 2 exploits/);
+  const partial = page(["1 km"]);
+  assert.match(partial, /Accomplis · 1[\s\S]*1 km[\s\S]*✓[\s\S]*À accomplir · 1[\s\S]*21 km sans dépasser Z2/);
+  assert.doesNotMatch(partial, /Distance/);
+  assert.match(page(["1 km", "21 km sans dépasser Z2"]), /Tous les exploits sont accomplis/);
+});

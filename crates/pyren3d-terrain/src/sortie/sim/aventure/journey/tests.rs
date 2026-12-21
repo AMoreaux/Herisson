@@ -653,3 +653,50 @@ fn repeat_visits_only_pay_once_per_day_without_the_objective_bonus() {
         j = serde_json::from_slice(&serde_json::to_vec(&j).unwrap()).unwrap();
     }
 }
+
+#[test]
+fn difficult_badges_require_both_thresholds_in_the_same_outing() {
+    let mut run = new();
+    let mut j = Journey::default();
+    let titles: BTreeSet<_> = discoveries::BADGES
+        .iter()
+        .flat_map(|(_, names)| names.iter().copied())
+        .collect();
+    assert_eq!(titles.len(), 42);
+    let traverse = "30 km et 2 000 m D+ en une sortie";
+    j.distance_m = 1000000.;
+    j.ascent_m = 50000.;
+    j.outing.peak_zone = 3;
+    run.rt.session.distance_m = 30000.;
+    run.rt.session.ascent_m = 1999.;
+    j.effort_awards(&run);
+    assert!(!j.earned(traverse));
+    assert!(!j.earned("21 km sans dépasser Z2"));
+    assert!(j.earned("1 000 km") && j.earned("50 000 m D+"));
+    run.rt.session.ascent_m = 2000.;
+    j.effort_awards(&run);
+    assert!(j.earned(traverse));
+    assert!(j
+        .achievements
+        .iter()
+        .all(|name| titles.contains(name.as_str())));
+}
+
+#[test]
+fn existing_summits_count_once_when_resuming_a_save() {
+    let run = new();
+    let mut j = Journey::new_adventure();
+    j.outing.last_move = Some(run.clock_s);
+    for i in 0..10 {
+        let id = format!("peak-{i}");
+        j.visit(&run, &id, &id, "sommet", 2900., false, false);
+        j.visit(&run, &id, &id, "sommet", 2900., false, false);
+    }
+    assert!(j.achievements.remove("10 sommets"));
+    let balance = j.drops;
+    let (mut j, _) = reload(&j, &run);
+    j.resume_progression();
+    assert!(j.earned("10 sommets"));
+    assert!(!j.earned("20 sommets"));
+    assert_eq!(j.drops, balance);
+}
