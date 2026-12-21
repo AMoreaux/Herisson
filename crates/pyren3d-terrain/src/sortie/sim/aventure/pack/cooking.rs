@@ -90,6 +90,10 @@ impl Kitchen {
         self.gas.iter().map(|g| g.1).sum()
     }
 
+    fn ignitions(&self) -> u32 {
+        self.igniters.iter().map(|i| i.1).sum()
+    }
+
     fn ready(&self) -> Result<()> {
         let (_, cost) = self.stove.ok_or("Emporte un réchaud dans ton sac.")?;
         if self.gas_g() < cost {
@@ -136,6 +140,25 @@ impl Pack {
         k
     }
 
+    // Stock only. Cooking itself still requires a fully pitched shelter.
+    pub(super) fn cooking_budget(&self, has_shelter: bool) -> Value {
+        let k = self.kitchen();
+        let portions: u32 = k.meals.iter().map(|p| self.count(p.id)).sum();
+        let gas = k.gas_g();
+        let ignitions = k.ignitions();
+        let gas_meals = k.stove.and_then(|(_, cost)| gas.checked_div(cost));
+        let meals = if has_shelter {
+            portions.min(ignitions).min(gas_meals.unwrap_or(0))
+        } else {
+            0
+        };
+        json!({
+            "stove": k.stove.map(|s| s.0), "costG": k.stove.map(|s| s.1),
+            "gasG": gas, "gasMeals": gas_meals, "ignitions": ignitions,
+            "portions": portions, "meals": meals,
+        })
+    }
+
     pub(super) fn kitchen_info(&self) -> Value {
         if self.pitched_shelter().is_none() {
             return Value::Null;
@@ -147,7 +170,7 @@ impl Pack {
             json!({"id": p.id, "name": p.name, "seconds": seconds, "carbsG": carbs, "qty": self.count(p.id)})
         }).collect();
         json!({"stove":k.stove.and_then(|s|name(s.0)),"costG":k.stove.map(|s|s.1),"gasG":k.gas_g(),
-        "igniter":k.igniters.first().and_then(|i|name(i.0)),"ignitions":k.igniters.iter().map(|i|i.1).sum::<u32>(),
+        "igniter":k.igniters.first().and_then(|i|name(i.0)),"ignitions":k.ignitions(),
         "meals":meals,"error":k.ready().err()})
     }
 

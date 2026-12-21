@@ -373,6 +373,13 @@ fn trek(w: &World, kit: [&str; 3]) -> Vec<Morning> {
     t.send(vec![], None);
     t.send(vec![], Some(pack));
     assert_eq!(t.water(), 2600);
+    let departure = t.state();
+    let run =
+        aventure::restore(departure.snapshot, t.now as f64 / 1000., SimWeather::None).unwrap();
+    let budget = departure.pack.autonomy(&run);
+    assert_eq!(budget["cooking"]["meals"], 7);
+    assert_eq!(budget["cooking"]["gasMeals"], 12);
+    assert_eq!(budget["capacityMl"], 2600);
     let mut days = Vec::new();
     for (day, route) in DAYS.into_iter().enumerate() {
         t.now = START + DAY * day as i64;
@@ -394,6 +401,9 @@ fn trek(w: &World, kit: [&str; 3]) -> Vec<Morning> {
         assert!(report["activeS"].as_u64().unwrap() >= 1800);
         let run =
             aventure::restore(state.snapshot, t.now as f64 / 1000., SimWeather::None).unwrap();
+        let remaining = state.pack.autonomy(&run);
+        assert_eq!(remaining["cooking"]["meals"], 6 - day);
+        assert_eq!(remaining["cooking"]["gasMeals"], 11 - day);
         let hydration = run.rt.hydration.as_ref().unwrap();
         assert!(state.journey.valid(&run));
         assert_eq!(state.journey.camp_rest_options()["stage"], day + 2);

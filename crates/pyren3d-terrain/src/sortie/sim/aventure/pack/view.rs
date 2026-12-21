@@ -47,13 +47,32 @@ impl Product {
 }
 
 impl Pack {
-    pub fn comparison_stats(&self, run: &Sortie) -> Value {
-        let load = self.load();
-        let capacity = self
-            .carried()
+    fn water_capacity_ml(&self) -> u32 {
+        self.carried()
             .filter(|(p, _)| p.kind == "bottle")
             .map(|(p, _)| p.capacity)
-            .sum::<u32>();
+            .sum()
+    }
+
+    /// Read-only departure estimate. No new inventory or simulation state.
+    pub fn autonomy(&self, run: &Sortie) -> Value {
+        let shelters: Vec<_> = self
+            .carried()
+            .filter(|(p, _)| self.setup_seconds(p.id).is_some())
+            .map(|(p, _)| p.id)
+            .collect();
+        let (duvet, pad) = self.best_bedding();
+        json!({
+            "cooking": self.cooking_budget(!shelters.is_empty()),
+            "shelters": shelters, "duvet": duvet, "pad": pad,
+            "capacityMl": self.water_capacity_ml(),
+            "supplies": super::super::Supplies::stock(run),
+        })
+    }
+
+    pub fn comparison_stats(&self, run: &Sortie) -> Value {
+        let load = self.load();
+        let capacity = self.water_capacity_ml();
         let layers = run
             .rt
             .thermal

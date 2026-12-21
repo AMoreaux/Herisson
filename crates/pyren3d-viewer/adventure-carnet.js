@@ -3,7 +3,7 @@ import { refuge } from "./adventure-services.js";
 import { esc } from "./course.js";
 import { expeditions } from "./adventure-expeditions.js";
 import { accessText, actions, button, clock, conditionsSource, date, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
-import { inventory, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
+import { autonomy, inventory, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
 
 export { clock, drops, metres, num } from "./adventure-ui.js";
 export { comparison, fact, slotNames } from "./adventure-inventory.js";
@@ -16,6 +16,7 @@ export const names = {
   start: "Première sortie",
   athlete: "Mes aptitudes",
   pack: "Équipement",
+  autonomy: "Autonomie du sac",
   shop: "Boutique",
   refuge: "Refuge",
   kitchen: "Cuisine",
@@ -595,6 +596,8 @@ export function renderBook(view, s, gear = {}, command) {
     case "bench":
     case "dorm":
       return refuge(view, s, gear);
+    case "autonomy":
+      return autonomy(s);
     case "pack":
     case "shop":
       return inventory(s, view, gear);
