@@ -35,6 +35,8 @@ impl Kind {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Rest {
+    #[serde(default)]
+    breakfast: bool,
     kind: Kind,
     remaining: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -45,6 +47,7 @@ impl Rest {
     fn new(kind: Kind) -> Self {
         Self {
             kind,
+            breakfast: false,
             remaining: kind.duration(),
             camp: None,
         }
@@ -304,6 +307,55 @@ impl Journey {
         Ok(())
     }
 
+    pub(super) fn can_request_meal(&self, run: &Sortie) -> bool {
+        self.drops == 0
+            && self
+                .solidarity_day
+                .is_none_or(|day| day < super::discoveries::game_day(run.scene_unix_s()))
+    }
+
+    /// The local player and the verified replay use the same service transaction.
+    pub fn hut_service(
+        &mut self,
+        run: &mut Sortie,
+        op: &str,
+        guarded: Option<bool>,
+        hot: bool,
+    ) -> Result<(), &'static str> {
+        let staffed = guarded.ok_or("Rejoins un refuge.")?;
+        if self.resting() || self.waiting() {
+            return Err("Action en cours.");
+        }
+        if op == "solidarity" {
+            if !staffed || !self.can_request_meal(run) {
+                return Err("Repas solidaire indisponible.");
+            }
+            self.solidarity_day = Some(super::discoveries::game_day(run.scene_unix_s()));
+            Pack::serve_meal(run, 25);
+            return Ok(());
+        }
+        let cost = match op {
+            "nap" => 0,
+            "sleep" if !staffed => 0,
+            "sleep" => 50,
+            "half-board" if staffed && hot => 100,
+            _ => return Err("Demi-pension disponible pendant le service chaud."),
+        };
+        let balance = self
+            .drops
+            .checked_sub(cost)
+            .ok_or("Gouttes insuffisantes.")?;
+        let mut rest = Rest::new(if op == "nap" { Kind::Nap } else { Kind::Sleep });
+        rest.breakfast = op == "half-board";
+        self.start_rest(rest)?;
+        self.drops = balance;
+        if op == "half-board" {
+            Pack::serve_menu(run, "menu-montagnard");
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
     pub fn begin_rest(&mut self, kind: &str, guarded: bool) -> Result<(), &'static str> {
         if !guarded {
             return Err("Rejoignez un refuge gardé pour vous reposer.");
@@ -400,6 +452,7 @@ impl Journey {
             return false;
         }
         let kind = rest.kind;
+        let breakfast = rest.breakfast;
         let camp = rest.camp.take();
         self.rest = None;
         match kind {
@@ -420,14 +473,21 @@ impl Journey {
                 let recovery = camp.as_ref().map(|n| n.quality_pct);
                 self.finish(run, None, 0, camp);
                 self.new_outing(run, pos, recovery.map_or(Departure::Sleep, Departure::Camp));
+                if breakfast {
+                    Pack::serve_menu(run, "petit-dejeuner");
+                }
             }
             Kind::Recovery => self.new_outing(run, pos, Departure::Recovery),
         }
         true
     }
 
-    pub fn rescue_cost(&self) -> u64 {
-        (self.outing.earned_units / (5 * DROP)).min(self.drops)
+    pub fn rescue_cost(&self, run: &Sortie) -> u64 {
+        self.drops.min(if self.distress_cause(run).is_some() {
+            250
+        } else {
+            100
+        })
     }
 
     pub fn destination(&self) -> Option<&str> {
@@ -487,7 +547,7 @@ impl Journey {
         } else {
             "Secours demandé"
         });
-        let fee = if free { 0 } else { self.rescue_cost() };
+        let fee = if free { 0 } else { self.rescue_cost(run) };
         self.drops -= fee;
         self.finish(run, Some(cause), fee, None);
         // Keep the athlete's fatigue until the mandatory recovery ends.

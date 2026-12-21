@@ -761,7 +761,7 @@ test("l’approche du refuge propose le GPS puis l’entrée au seuil", () => {
 });
 
 test("la cuisine, le banc et le dortoir ouvrent les actions de refuge sans démarrage automatique", () => {
-  const s = { here: { guarded: true }, pack: { items: [], shop: [], sipMl: 150 } };
+  const s = { journey: { drops: 50 }, here: { guarded: true }, pack: { items: [], shop: [], sipMl: 150 } };
   assert.match(renderBook("kitchen", s), /data-av="cup"/);
   assert.doesNotMatch(renderBook("kitchen", s), /data-av="sleep"/);
   assert.match(renderBook("bench", s), /data-av="nap"/);
@@ -809,13 +809,21 @@ test("le dortoir utilise la forme du HUD, la sieste montre la fatigue mentale", 
 });
 
 test("le carnet oriente vers les pièces et le sommeil reste explicite", () => {
-  const s = { here: { guarded: true, name: "Refuge" }, pack: {}, distance: 620, ascent: 110 };
+  const s = { journey: { drops: 100 }, here: { guarded: true, name: "Refuge" }, pack: {}, distance: 620, ascent: 110 };
   const hub = renderBook("refuge", s);
   assert.match(hub, /data-av="kitchen"/);
   assert.match(hub, /data-av="dorm"/);
   assert.doesNotMatch(hub, /data-av="(serve|cup|sleep|nap)"/);
   assert.match(renderBook("dorm", s), /620 m · D\+ 110 m/);
   assert.match(renderBook("dorm", s), /Terminer la sortie et dormir · 2 min/);
+  assert.doesNotMatch(renderBook("dorm", s), /data-av="half-board"/);
+  s.here.meal = true;
+  assert.match(renderBook("dorm", s), /data-av="half-board"/);
+  s.journey.drops = 0;
+  assert.doesNotMatch(renderBook("dorm", s), /data-av="(sleep|half-board)"/);
+  s.here.guarded = false;
+  assert.match(renderBook("dorm", s), /data-av="sleep"/);
+  s.here.guarded = true;
   assert.match(renderBook("bench", s), /Faire une sieste · 30 s/);
   s.status = { rest: { kind: "nap", remaining: 12.5 } };
   assert.doesNotMatch(renderBook("dorm", s), /data-av="sleep"/);

@@ -86,6 +86,13 @@ impl Site {
         )
         .map_or(0, |(_, prize)| prize)
     }
+    pub fn tracked_prize(&self) -> u64 {
+        let base = self.prize();
+        if base == 0 {
+            return 0;
+        }
+        base + crate::aventure::rewards::bonus(self.family, self.altitude.unwrap_or_default())
+    }
     pub fn target(&self, p: Point) -> Point {
         if let Some(door) = self.door() {
             return door;
@@ -525,7 +532,7 @@ mod tests {
         assert_eq!(a.sites.iter().filter(|s| s.family == "sommet").count(), 428);
         assert_eq!(a.sites.iter().filter(|s| s.family == "lac").count(), 98);
         assert_eq!(a.sites.iter().filter(|s| s.family == "col").count(), 82);
-        assert_eq!(a.get("sommet:node/4252339778").unwrap().prize(), 500);
+        assert_eq!(a.get("sommet:node/4252339778").unwrap().prize(), 250);
     }
 
     #[test]

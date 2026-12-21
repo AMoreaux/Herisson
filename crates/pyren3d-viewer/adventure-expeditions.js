@@ -79,7 +79,7 @@ const minParty = item => Math.max(item.route?.access.minimum || 1, item.site.acc
 const held = s => !!(s.status.rest || s.status.busy || s.status.incident);
 
 function reward(s, site) {
-  const value = site.visited ? 0 : Math.max(site.prize, site.kind === "refuge" ? s.journey.rewards.hut : 0);
+  const value = site.visited ? 0 : site.trackedPrize ?? Math.max(site.prize, site.kind === "refuge" ? s.journey.rewards.hut : 0);
   return value ? `<span class="av-prize" aria-label="${drops(value)}">${drop}${num(value)}</span>` : "";
 }
 
@@ -243,8 +243,8 @@ function routeDetail(s, item, advice, alternative) {
     ${group > 1 ? note("Cordée · " + s.status.size + " sur " + group + " minimum") : ""}
     ${fallback}
     ${group > s.status.size && !held(s) ? actions(partners()) : ""}
-    ${!site.visited && site.kind === "refuge" && site.prize < s.journey.rewards.hut && !active
-      ? note(`${drops(site.prize)} à l’arrivée, ${num(s.journey.rewards.hut)} au total si tu suis cet objectif.`) : ""}
+    ${!site.visited && site.prize < (site.trackedPrize ?? (site.kind === "refuge" ? s.journey.rewards.hut : 0)) && !active
+      ? note(`${drops(site.prize)} à l’arrivée, ${num(site.trackedPrize ?? s.journey.rewards.hut)} au total si tu suis cet objectif.`) : ""}
     ${site.id === "hospice-loop" ? firstLoopAdvice(s.pack) : ""}
     ${forecast(s, site, route?.forecast)}
     ${!s.status.room && s.status.gps === false && !site.visited && !site.goal ? note("Choisis « Suivre » pour afficher le cap sur ta boussole. Le GPS de randonnée calcule le trajet.") : ""}

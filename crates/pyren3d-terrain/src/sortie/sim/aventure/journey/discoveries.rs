@@ -9,7 +9,14 @@ pub(super) struct Stamp {
     rarity: String,
     reward: u64,
     pub(super) visits: u32,
+    #[serde(default)]
+    last_paid_day: Option<i64>,
     last_visit: (u32, u32),
+}
+
+pub(super) fn game_day(at: f64) -> i64 {
+    let c = crate::utc_to_madrid(at * 1000.);
+    i64::from(c.year) * 10000 + i64::from(c.month) * 100 + i64::from(c.day)
 }
 
 impl Journey {
@@ -90,18 +97,23 @@ impl Journey {
             );
             self.award(elevation_m >= 3000., "Premier 3 000");
         }
+        let day = game_day(run.scene_unix_s());
         if let Some(stamp) = self.stamps.get_mut(id) {
             if stamp.last_visit != visit {
                 stamp.visits += 1;
                 stamp.last_visit = visit;
+                if day > stamp.last_paid_day.unwrap_or_else(|| game_day(stamp.at)) {
+                    stamp.last_paid_day = Some(day);
+                    let repeat = base / 5;
+                    self.credit(repeat * DROP);
+                    return repeat;
+                }
             }
             return 0;
         }
         let mut reward = base;
         if self.pin == id {
-            if kind == "refuge" {
-                reward = rewards::HUT_GOAL;
-            }
+            reward += rewards::bonus(kind, elevation_m);
             self.pin.clear();
         }
         self.credit(reward * DROP);
@@ -115,6 +127,7 @@ impl Journey {
                 rarity: rarity.to_owned(),
                 reward,
                 visits: 1,
+                last_paid_day: Some(day),
                 last_visit: visit,
             },
         );
@@ -174,6 +187,7 @@ impl Journey {
                 rarity: "Commun".into(),
                 reward,
                 visits: 1,
+                last_paid_day: None,
                 last_visit: (self.rescues + self.completed + self.deaths, run.clock_s),
             },
         );
