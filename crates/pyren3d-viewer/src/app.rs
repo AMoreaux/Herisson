@@ -1561,8 +1561,11 @@ impl App {
         };
         let local_paths = trail_view != crate::illustration::TrailView::Map;
         let illustrated = crate::ortho::illustrated();
-        let path = if !ridge_view
-            && self.mode == CameraMode::Trail
+        let path = if ridge_view {
+            // Keep the illustrated contact shadow on the actual terrain.
+            // A projected silhouette can float above the lip of a steep pass.
+            illustrated.then_some(crate::illustration::GroundPath::Unmarked)
+        } else if self.mode == CameraMode::Trail
             && self.trail.sub.keyboard()
             && (illustrated || local_paths)
             && !self.dest_active()
