@@ -512,6 +512,8 @@ Dans **Carnet > Aventure > Choisir mon sommet**, recherche un nom et touche le s
 
 L’objectif actif reste en tête du journal. Le défi de montée suit le D+ de la sortie en cours. Les gains « Si activé » supposent que tu as choisi cet objectif avant de le réaliser. Les succès affichés sur la fiche sont des prévisions.
 
+Le GPS calcule le dénivelé positif (D+) avec le même filtre que le compteur de marche. Une remontée de 5 m ou moins après une descente reste en attente. Si elle atteint 6 m, les 6 m comptent. Une courte baisse de 2 m pendant la montée ne crée pas une nouvelle ascension. Quand tu recalcules en chemin, le GPS conserve la montée en attente et exclut le D+ déjà crédité.
+
 Le tracé est orienté au nord. Le point vert indique le départ, le point orange la destination. Le profil suit la distance parcourue. Pour un aller-retour, la distance, le D+, la durée et les provisions incluent le retour par le même chemin. Le guidage s’arrête à destination. Si le terrain est incomplet, l’aperçu peut manquer.
 
 Le tableau **Expéditions** réunit les itinéraires et les défis disponibles. Sur téléphone, touche une ligne pour voir sa fiche. Sur ordinateur, elle apparaît à droite. **Ajouter à la carte** mémorise le lieu sans changer de cap. **Définir comme objectif** l’ajoute aussi à la carte et indique son cap sur la boussole sans démarrer la marche. **Retirer l’objectif** conserve le repère. **Lancer le GPS** démarre le guidage. Quand un passage bloque, le GPS peut guider jusqu’au passage sans permettre de le franchir.

@@ -36,8 +36,11 @@ pub fn forecast_profile(
         let swimming = map.flags(x, y).water;
         sample([x, y], swimming, run, &supplies);
     }
-    let mut profile = vec![[0.; 3]];
-    let (mut length, mut climb, mut seconds) = (0., 0., 0.);
+    // The projected session already applies the same elevation filter as the
+    // walk. Keep its running totals, including the starting value on a replan,
+    // so a pending rise survives bends without counting past climbs again.
+    let mut profile = vec![[0., run.rt.session.ascent_m, 0.]];
+    let (mut length, mut seconds) = (0., 0.);
     let interval = map.steering_interval_s();
     assert!(interval.is_finite() && interval > 0.);
     for pair in line.windows(2) {
@@ -121,17 +124,16 @@ pub fn forecast_profile(
             let bend = (k == steps).then_some((seconds - segment_start, interval));
             seconds += supplies.project_sample(run, at, [a, b, height], ds, bend);
             sample([a, b], flags.water, run, &supplies);
-            climb += delta.max(0.);
             last = height;
         }
         length += len;
-        profile.push([length, climb, seconds]);
+        profile.push([length, run.rt.session.ascent_m, seconds]);
     }
     // The GPS interpolates backwards from the destination.
     profile.reverse();
     for [d, h, t] in &mut profile {
         *d = length - *d;
-        *h = climb - *h;
+        *h = run.rt.session.ascent_m - *h;
         *t = seconds - *t;
     }
     (profile, supplies)
@@ -214,6 +216,40 @@ mod tests {
     }
 
     #[test]
+    fn remaining_ascent_follows_the_session_through_bends_and_reversals() {
+        let mut run = aventure::start([0., 0., 1800.], 1_783_843_200., SimWeather::None);
+        // Anchor the filter at the trailhead, as after a stationary tick.
+        run.rt
+            .session
+            .record(1., 0., [0., 0., 1800.], false, 1, 400.);
+        // Relative heights: 0, 5, 6, 4, 7, 0, 5, 6 m. The two-metre dip
+        // does not start a new climb. Crossing the threshold credits the full rise.
+        let line = [0., 40., 48., 32., 56., 0., 40., 48.].map(|x| [x, 0.]);
+        let (profile, _) = forecast_profile(&Ridge, &line, &mut run, |_, _, _, _| {});
+        let remaining: Vec<_> = profile.iter().rev().map(|p| p[1]).collect();
+        assert_eq!(remaining, [13., 13., 7., 7., 6., 6., 6., 0.]);
+        assert_eq!(run.rt.session.ascent_m, 13.);
+    }
+
+    #[test]
+    fn recalculation_preserves_a_pending_rise_and_excludes_prior_climbs() {
+        let mut run = aventure::start([0., 0., 1800.], 1_783_843_200., SimWeather::None);
+        for h in [1790., 1800., 1794., 1798.] {
+            run.rt.session.record(1., 1., [0., 0., h], true, 1, 400.);
+        }
+        assert_eq!(run.rt.session.ascent_m, 10.);
+        let line = [[-16., 0.], [-8., 0.], [0., 0.]];
+        let (profile, _) = forecast_profile(&Ridge, &line, &mut run, |_, _, _, _| {});
+        assert_eq!(profile[2][1], 6.);
+        assert_eq!(profile[1][1], 6.);
+        assert_eq!(profile[0][1], 0.);
+        assert_eq!(run.rt.session.ascent_m, 16.);
+        let (repeat, _) =
+            forecast_profile(&Ridge, &[[0., 0.], [0., 0.]], &mut run, |_, _, _, _| {});
+        assert_eq!(repeat, [[0.; 3]; 2]);
+    }
+
+    #[test]
     fn sample_forward_and_report_remaining_walk_from_each_bend() {
         let mut run = aventure::start([0., 0., 1800.], 1_783_843_200., SimWeather::None);
         let mut points = Vec::new();
@@ -231,7 +267,7 @@ mod tests {
         assert_eq!(profile.len(), 3);
         assert_eq!(profile[0], [0.; 3]);
         assert_eq!(&profile[1][..2], &[6., 0.]);
-        assert_eq!(&profile[2][..2], &[14., 1.]);
+        assert_eq!(&profile[2][..2], &[14., 0.]);
         assert!(profile[2][2] > profile[1][2] && profile[1][2] > 0.);
     }
 }

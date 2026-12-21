@@ -3,10 +3,8 @@ use super::*;
 use aventure::pack::CampPlan;
 use pyren3d_terrain::aventure_atlas::{WalkTotals, RENCLUSE};
 
-// These hut approaches have up to 504 GPS vertices. The server spends whole
-// seconds on each order and filters small positive changes in elevation.
+// These hut approaches have up to 504 GPS vertices, each targeted by whole-second orders.
 const MIXED: Limits = Limits {
-    climb_m: 40.,
     leg_pct: 2.,
     total_pct: 1.,
     ..WEEK

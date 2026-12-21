@@ -416,6 +416,20 @@ Le serveur reçoit les directions et les actions, puis simule le trajet seconde 
 
 Chaque ordre du serveur vise un seul point pendant une seconde simulée. Si le marcheur atteint sa cible avant la fin de la seconde, la prévision compte la fraction restante dans l’effort et les provisions. Le [guidage dans le navigateur](../crates/pyren3d-viewer/src/app_adventure.rs) peut changer de cible à chaque sous-pas. Le GPS utilise alors une cadence de référence de 60 images par seconde. Les échantillons de terrain tous les 3 m au maximum ne sont pas des cibles supplémentaires. Les erreurs ci-dessous mesurent le rejeu par ordres entiers.
 
+Le D+ à chaque point du GPS vient de la [session de marche](../crates/pyren3d-terrain/src/physio/session.rs) simulée. La prévision conserve le dernier sommet ou creux et la variation en cours. À chaque point, le D+ restant correspond au total final moins le dénivelé déjà crédité. Les points du profil sont espacés de 3 m au maximum, tandis que le serveur observe la hauteur en fin de seconde. Un sommet étroit peut donc être échantillonné différemment.
+
+Pour comparer le D+ avant et après correction, additionner les valeurs de chaque étape arrondies au mètre. Les colonnes de prévision reprennent les plans calculés au départ sur les mêmes itinéraires. Les tests comparent aussi chaque prévision du matin au trajet correspondant.
+
+| Parcours | [Ancien calcul](https://github.com/AMoreaux/pyrenees-3d/pull/382) | Prévision avec le filtre de marche | Rejeu du serveur |
+| --- | ---: | ---: | ---: |
+| 3 jours, tracé imposé | 859 m | 804 m | 804 m |
+| 7 jours, tracé imposé | 3 012 m | 2 933 m | 2 932 m |
+| 3 jours, GPS des Basetas à la Basa del Onso | 601 m | 550 m | 551 m |
+| 2 jours, GPS des Ibonets aux Basetas | 511 m | 479 m | 480 m |
+| 7 jours, bivouacs et refuges | 1 751 m | 1 578 m | 1 579 m |
+
+Sur ces 22 étapes, le plus grand écart par étape passe de 34 m à 1 m. La limite de 2 m du test s’applique à chaque arrivée, sans compensation entre étapes.
+
 #### Tracés imposés
 
 | Parcours depuis La Besurta | Rejeu du serveur | Plan du départ | Somme des prévisions du matin | Erreur absolue départ / matin |
@@ -437,7 +451,7 @@ Les seuils suivants servent à détecter une régression sur ces deux parcours. 
 | Départ, 7 jours | 4 % / 1,5 % | 20 g | 150 ml | 8 points |
 | Recalcul du matin, les deux parcours | 3 % / 1 % | 5 g | 150 ml | 4 points |
 
-Les limites de forme concernent l’arrivée et, pour le plan du départ, le réveil suivant. Le seul réveil après la nuit froide garde la tolérance initiale de 16 points pour les jambes. Par étape, la distance peut différer de 2 m et le D+ de 22 m. Le GPS additionne les montées du profil alors que le moteur filtre les petites oscillations du relief. Le test compare aussi les glucides restants et tolère 250 ml d’écart dans les gourdes.
+Les limites de forme concernent l’arrivée et, pour le plan du départ, le réveil suivant. Le seul réveil après la nuit froide garde la tolérance initiale de 16 points pour les jambes. Par étape, les écarts de distance et de D+ sont limités à 2 m chacun. Le test compare aussi les glucides restants et tolère 250 ml d’écart dans les gourdes.
 
 Une variante conserve la météo du départ et impose deux barres et huit gorgées par jour. Une chute interrompt la troisième étape. Le test vérifie que la reconnexion conserve l’incident, la position et les deux nuits terminées. Seuls les trajets achevés servent à mesurer la précision. Les tracés imposés incluent des portions hors sentier.
 
@@ -458,7 +472,7 @@ Le marcheur part de La Besurta avec un GPS de randonnée et le tarp léger. Le t
 
 Sur trois jours, le plan initial surestime la marche de 11 secondes. La descente vers les Ibonets prend 10 min 35 s contre 10 min 40 s prévues. Les écarts maximaux à l’arrivée sur ce parcours sont de 1 g de glycogène, 8 ml de bilan hydrique et 1 point de fatigue des jambes pour la prévision du départ.
 
-Les deux parcours vérifient le passage au passeport et les réserves restantes à chaque arrivée, sans remplissage. Le dernier ordre vise la rive à un centimètre du bord côté approche pour éviter les ambiguïtés d’arrondi à la limite du polygone. L’arrivée doit rester à moins de 5 cm de la cible. Pour les deux prévisions, les seuils sont de 2 % par étape et de 1,5 % en cumul absolu, 2 m de distance, 30 m de D+, 6 g de glycogène, 75 ml de bilan hydrique et 4 points de fatigue des jambes. Les mêmes seuils de forme s’appliquent aux réveils prévus au départ.
+Les deux parcours vérifient le passage au passeport et les réserves restantes à chaque arrivée, sans remplissage. Le dernier ordre vise la rive à un centimètre du bord côté approche pour éviter les ambiguïtés d’arrondi à la limite du polygone. L’arrivée doit rester à moins de 5 cm de la cible. Pour les deux prévisions, les seuils sont de 2 % par étape et de 1,5 % en cumul absolu, 2 m de distance, 2 m de D+, 6 g de glycogène, 75 ml de bilan hydrique et 4 points de fatigue des jambes. Les mêmes seuils de forme s’appliquent aux réveils prévus au départ.
 
 Le premier parcours comprend deux nuits aux emplacements validés par le serveur. Dans l’autre sens, le GPS atteint les Basetas par une rive où le serveur refuse les huit orientations du tarp. Le test compare chaque refus à la prévisualisation et contrôle après reconnexion qu’aucun abri ni aucune nuit supplémentaire n’ont été enregistrés.
 
@@ -486,9 +500,11 @@ Le serveur enregistre 24 459 m et deux remplissages pour un total de 2 550 ml. L
 | Départ | 1 h 52 min 18 s | 1 h 51 min 17 s | 0,91 % | 6 g, 15 ml, 1 point |
 | Chaque matin | 1 h 52 min 15 s | 1 h 51 min 14 s | 0,91 % | 1 g, 20 ml, 1 point |
 
-Sur les deux descentes aux Ibonets, le [plan précédent](https://github.com/AMoreaux/pyrenees-3d/pull/379) sous-estimait la marche de 60 et 56 secondes. Avec la cadence des ordres, il la surestime de 9 et 8 secondes. La correction des fausses alertes de chaleur supprime des ralentissements et réduit la marche vérifiée de 47 secondes sur la semaine. L’erreur absolue cumulée du plan de départ passe de 26 à 61 secondes et reste sous le seuil de 1 %. La durée supplémentaire prévue décale aussi les prises et augmente le volume rempli de 300 ml. Le dénivelé reste calculé séparément. Le GPS cumule 63 m de D+ sur chacune de ces descentes et le serveur retient 29 puis 30 m après filtrage.
+Sur les deux descentes aux Ibonets, le [plan précédent](https://github.com/AMoreaux/pyrenees-3d/pull/379) sous-estimait la marche de 60 et 56 secondes. Avec la cadence des ordres, il la surestime de 9 et 8 secondes. La correction des fausses alertes de chaleur supprime des ralentissements et réduit la marche vérifiée de 47 secondes sur la semaine. L’erreur absolue cumulée du plan de départ passe de 26 à 61 secondes et reste sous le seuil de 1 %. La durée supplémentaire prévue décale aussi les prises et augmente le volume rempli de 300 ml.
 
-Les seuils propres à ce parcours sont de 2 m de distance, 40 m de D+, 2 % de temps par étape et 1 % en cumul absolu. Pour le glycogène, le bilan hydrique et la fatigue des jambes, le plan initial reprend les seuils de la semaine en autonomie (20 g, 150 ml et 8 points) aux arrivées et aux réveils. La prévision du matin conserve les seuils physiologiques des parcours GPS courts (6 g, 75 ml et 4 points). Ces mesures concernent un seul refuge gardé et une météo fixe. Les détours autour des bâtiments dans le navigateur restent hors du périmètre du test natif.
+Sur ces deux descentes, le GPS prévoit désormais 29 m de D+ à chaque passage, pour 29 puis 30 m vérifiés.
+
+Les seuils propres à ce parcours sont de 2 m de distance, 2 m de D+, 2 % de temps par étape et 1 % en cumul absolu. Pour le glycogène, le bilan hydrique et la fatigue des jambes, le plan initial reprend les seuils de la semaine en autonomie (20 g, 150 ml et 8 points) aux arrivées et aux réveils. La prévision du matin conserve les seuils physiologiques des parcours GPS courts (6 g, 75 ml et 4 points). Ces mesures concernent un seul refuge gardé et une météo fixe. Les détours autour des bâtiments dans le navigateur restent hors du périmètre du test natif.
 
 ### Vérifier le suivi du plan
 

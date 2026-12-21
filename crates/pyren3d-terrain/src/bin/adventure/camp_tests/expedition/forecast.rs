@@ -212,7 +212,6 @@ fn forecast(t: &Trek, routes: &[Route<'_>]) -> Vec<Forecast> {
 // plan projects training but cannot anticipate the storm or the actual pitch.
 #[derive(Clone, Copy)]
 struct Limits {
-    climb_m: f64,
     leg_pct: f64,
     total_pct: f64,
     glycogen_g: i64,
@@ -221,7 +220,6 @@ struct Limits {
 }
 
 const MORNING: Limits = Limits {
-    climb_m: 22.,
     leg_pct: 3.,
     total_pct: 1.,
     glycogen_g: 5,
@@ -229,7 +227,6 @@ const MORNING: Limits = Limits {
     legs_pt: 4,
 };
 const SHORT: Limits = Limits {
-    climb_m: 22.,
     leg_pct: 1.,
     total_pct: 0.5,
     glycogen_g: 5,
@@ -237,7 +234,6 @@ const SHORT: Limits = Limits {
     legs_pt: 3,
 };
 const WEEK: Limits = Limits {
-    climb_m: 22.,
     leg_pct: 4.,
     total_pct: 1.5,
     glycogen_g: 20,
@@ -248,7 +244,6 @@ const WEEK: Limits = Limits {
 // Every OSM bend is a separate target for the one-second server orders.
 // Dense polylines therefore have their own budget, including the morning run.
 const GPS: Limits = Limits {
-    climb_m: 30.,
     leg_pct: 2.,
     total_pct: 1.5,
     glycogen_g: 6,
@@ -279,8 +274,12 @@ fn check_stage(label: &str, planned: &Value, actual: &Value, limits: Limits) -> 
         100. * error / seconds
     );
     assert!(delta("metres").abs() <= 2., "{label}: distance");
-    // The GPS sums positive DEM increments. The walking session filters small oscillations.
-    assert!(delta("up").abs() <= limits.climb_m, "{label}: climb");
+    // Same elevation filter, different samples (three metres vs one second).
+    let climb_error = delta("up");
+    assert!(
+        climb_error.abs() <= 2.,
+        "{label}: climb delta {climb_error:+} m"
+    );
     assert!(
         seconds > 0. && 100. * error <= limits.leg_pct * seconds,
         "{label}: time"
