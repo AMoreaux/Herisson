@@ -6,7 +6,9 @@ use crate::physio::{model::Conditions, session::StepInput};
 use serde_json::{json, Value};
 
 mod itinerary;
+mod profile;
 mod projection;
+pub use profile::{forecast_profile, ForecastTerrain};
 pub use projection::Itinerary;
 
 pub struct Supplies {

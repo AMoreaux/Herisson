@@ -290,7 +290,7 @@ Un seul plan est enregistré à la fois. Une fois le plan terminé, ou pour repa
 - **Glycogène, bilan hydrique et fatigue des jambes** sont relevés à l’arrivée, avant un éventuel repas ou une nuit sur place. Passer de 12 % prévus à 17 % de fatigue mesurée représente +5 points.
 - **Cumul** additionne la marche des étapes comparées dès la deuxième arrivée mesurée. Les états physiques se lisent séparément à chaque arrivée.
 
-**Recalculer la suite** laisse la référence intacte. **Enregistrer la suite** conserve les bilans validés, remplace les prévisions restantes et redémarre la mesure de l’étape en cours à ta position actuelle. Si tu reprends un ancien plan sans prévisions, enregistre sa suite pour commencer à comparer. **Effacer le plan** supprime aussi ses bilans.
+**Recalculer la suite** laisse la référence intacte. Sur une longue expédition, recalcule au réveil pour tenir compte de tes progrès, de ta récupération et du contenu réel de ton sac. Tu pourras toujours comparer ton arrivée au plan enregistré. **Enregistrer la suite** conserve les bilans validés, remplace les prévisions restantes et redémarre la mesure de l’étape en cours à ta position actuelle. Si tu reprends un ancien plan sans prévisions, enregistre sa suite pour commencer à comparer. **Effacer le plan** supprime aussi ses bilans.
 
 ## Installer un abri
 

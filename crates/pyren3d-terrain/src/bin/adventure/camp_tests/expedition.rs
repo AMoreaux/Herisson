@@ -1,6 +1,7 @@
 //! Multi-day expeditions on the reference terrain, with the same inventory and runner.
 use super::*;
 
+mod forecast;
 mod hardship;
 
 const DAY: i64 = 86_400_000;
@@ -128,6 +129,21 @@ impl<'a> Trek<'a> {
         t
     }
 
+    fn sky(&self) -> weather::openmeteo::CellValues {
+        let (temp, wind, rain) = self.weather;
+        let weather = json!({
+            "elevation":1800,
+            "current":{
+                "time":self.now/1000, "interval":3600, "temperature_2m":temp,
+                "wind_speed_10m":wind, "wind_gusts_10m":wind, "wind_direction_10m":0,
+                "precipitation":rain,
+            }
+        });
+        weather::openmeteo::parse(&weather.to_string(), 12)
+            .unwrap()
+            .now
+    }
+
     // Only the first transfer supplies inventory. Every subsequent server
     // call resumes the last private save, including during cooking and rest.
     fn batch(&mut self, inputs: Vec<Input>, inventory: Option<Pack>) -> Result<Value, String> {
@@ -140,19 +156,8 @@ impl<'a> Trek<'a> {
             })
             .sum::<f64>()
             .ceil() as i64;
-        let (temp, wind, rain) = self.weather;
-        let weather = json!({
-            "elevation":1800,
-            "current":{
-                "time":self.now/1000, "interval":3600, "temperature_2m":temp,
-                "wind_speed_10m":wind, "wind_gusts_10m":wind, "wind_direction_10m":0,
-                "precipitation":rain,
-            }
-        });
         let previous = self.reply["saved"].as_str().map(str::to_owned);
-        let values = weather::openmeteo::parse(&weather.to_string(), 12)
-            .unwrap()
-            .now;
+        let values = self.sky();
         simulate_with(
             self.world,
             Batch {
@@ -180,11 +185,17 @@ impl<'a> Trek<'a> {
         )
     }
     fn send(&mut self, inputs: Vec<Input>, inventory: Option<Pack>) {
+        self.try_send(inputs, inventory).unwrap();
+    }
+    fn try_send(&mut self, inputs: Vec<Input>, inventory: Option<Pack>) -> Result<(), String> {
         self.reply = self.batch(inputs, inventory).unwrap_or_else(|e| {
             panic!("{} at {}: {e}", self.now, self.reply["display"]["position"])
         });
         let incident = &self.reply["display"]["incident"];
         if !incident.is_null() {
+            if incident["choices"].as_array().unwrap().is_empty() {
+                return Err(incident["kind"].as_str().unwrap().to_owned());
+            }
             // Use a proposed decision, never suppress incidents or bypass rescue.
             let id = incident["choices"]
                 .as_array()
@@ -195,6 +206,7 @@ impl<'a> Trek<'a> {
                 .clone();
             self.action(json!({"op":"decide","choice":id}));
         }
+        Ok(())
     }
     fn action(&mut self, action: Value) {
         self.send(vec![Input::Action { action }], None);
@@ -202,8 +214,8 @@ impl<'a> Trek<'a> {
     fn pos(&self) -> Point {
         serde_json::from_value(self.reply["display"]["position"].clone()).unwrap()
     }
-    fn steps(&mut self, aim: Point, n: u32) {
-        self.send(
+    fn steps(&mut self, aim: Point, n: u32) -> Result<(), String> {
+        self.try_send(
             (0..n)
                 .map(|_| Input::Walk {
                     aim,
@@ -212,26 +224,29 @@ impl<'a> Trek<'a> {
                 })
                 .collect(),
             None,
-        );
+        )
     }
     // Re-aim from the last verified position within the 100 m and 15 s limits.
     fn go(&mut self, goal: Point) {
+        self.try_go(goal).unwrap();
+    }
+    fn try_go(&mut self, goal: Point) -> Result<(), String> {
         for _ in 0..250 {
             let p = self.pos();
             let d = distance(p, goal);
             if d < 0.05 {
-                return;
+                return Ok(());
             }
             let f = (90. / d).min(1.);
             let aim = [p[0] + (goal[0] - p[0]) * f, p[1] + (goal[1] - p[1]) * f];
-            self.steps(aim, (d / 2.).clamp(1., 45.) as u32);
+            self.steps(aim, (d / 2.).clamp(1., 45.) as u32)?;
         }
         panic!("stuck {:?} -> {goal:?}", self.pos())
     }
     fn wait(&mut self, mut n: u32) {
         while n > 0 {
             let ticks = n.min(45);
-            self.steps(self.pos(), ticks);
+            self.steps(self.pos(), ticks).unwrap();
             n -= ticks;
         }
     }
@@ -266,6 +281,9 @@ impl<'a> Trek<'a> {
         assert!(self.water() < before);
     }
     fn hike(&mut self, day: usize, route: &[[i32; 2]], drinks: Drinks) {
+        self.try_hike(day, route, drinks).unwrap();
+    }
+    fn try_hike(&mut self, day: usize, route: &[[i32; 2]], drinks: Drinks) -> Result<(), String> {
         let split = drinks == Drinks::FourStops;
         let half = route.len() / 2 + 1;
         for (i, &goal) in route.iter().enumerate() {
@@ -277,7 +295,7 @@ impl<'a> Trek<'a> {
             if split && (i == 2 || i == (half + route.len()) / 2) {
                 self.drink(2);
             }
-            self.go(goal.map(f64::from));
+            self.try_go(goal.map(f64::from))?;
             if matches!(
                 (day, goal),
                 (0, TAP) | (2, SPRING) | (3, ALBA) | (4, BANOS) | (5, PASSES)
@@ -287,6 +305,7 @@ impl<'a> Trek<'a> {
                 self.refill();
             }
         }
+        Ok(())
     }
     fn reconnect(&mut self) {
         let inventory = self.reply["inventory"].clone();

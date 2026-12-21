@@ -140,6 +140,11 @@ impl World {
             self.areas.flags_at(p[0], p[1]).water,
         )
     }
+    #[cfg(test)]
+    pub(super) fn flags(&self, x: f64, y: f64) -> AreaFlags {
+        self.areas.flags_at(x, y)
+    }
+
     pub fn at(&self, [x, y]: Point) -> (Ground, Surface, bool) {
         let flags = self.areas.flags_at(x, y);
         let surface = if flags.water {

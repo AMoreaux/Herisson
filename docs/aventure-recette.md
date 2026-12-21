@@ -330,6 +330,37 @@ Lancer `cargo test -p pyren3d-terrain --lib itinerary -- --nocapture`. Les [test
 3. Choisir deux arrivées proches l’une de l’autre après une première nuit. Si le temps de marche est insuffisant, le bilan doit signaler les minutes simulées manquantes et omettre le réveil. Sans abri, aucune étape ne donne de récupération nocturne.
 4. Comparer les stocks et la position avant et après deux estimations. Les quantités du sac réel doivent rester intactes. Vérifier aussi les doses de boisson, les gorgées partielles et les remplissages en fin d’étape.
 
+### Confronter les prévisions au rejeu du serveur sur la Maladeta
+
+Le [test de prévision](../crates/pyren3d-terrain/src/bin/adventure/camp_tests/expedition/forecast.rs) utilise les tuiles de référence de la Maladeta. La CI le lance avec les tests de bivouac. Pour lire les mesures de chaque étape et de chaque réveil, lancer depuis la racine du dépôt
+
+```sh
+cargo test --locked -p pyren3d-terrain --bin adventure camp_tests::expedition::forecast -- --ignored --nocapture
+```
+
+Le test calcule tout le plan avant le premier pas avec le [profil GPS du jeu](../crates/pyren3d-terrain/src/sortie/sim/aventure/supplies/profile.rs). Il recalcule aussi l’étape du jour depuis la sauvegarde du matin, sans remplacer le plan initial. Les deux estimations utilisent les mêmes points de passage que la marche vérifiée. Les arrivées sont les emplacements du camp. Ce choix évite de confondre une erreur de prévision avec la distance entre un repère et son périmètre de validation.
+
+Le serveur reçoit les directions et les actions, puis simule le trajet seconde par seconde à 55 % d’effort. Le marcheur prend une barre ou une gorgée aux endroits où le plan initial en prévoit. Il remplit les gourdes aux sources connues, cuisine et dort entre les étapes avec une reconnexion pendant la cuisson et le sommeil. Les gorgées du jeu et les prises partielles du calcul peuvent différer. Le serveur détermine seul l’allure, les consommations et la récupération.
+
+| Parcours depuis La Besurta | Rejeu du serveur | Plan du départ | Somme des prévisions du matin | Erreur absolue départ / matin |
+| --- | ---: | ---: | ---: | ---: |
+| 3 jours, tente Altitude, retour vers la Rencluse par le trajet du deuxième jour, 12,25 km | 55 min 03 s | 56 min 52 s | 54 min 57 s | 3,36 % / 0,18 % |
+| 7 jours, tarp léger, circuit de 29,93 km avec nuit froide et pluvieuse après la troisième étape | 2 h 46 min 53 s | 3 h 11 min 37 s | 2 h 46 min 11 s | 14,86 % / 0,62 % |
+
+Les durées suivent la vitesse du jeu et excluent les arrêts. Le test additionne les écarts absolus de chaque journée et divise par la durée totale de marche vérifiée. Les avances et les retards ne se compensent donc pas. Sur sept jours, le plan initial dépasse la durée totale de 24 min 44 s. Le sixième jour concentre le plus grand écart relatif (28,6 %). Le calcul du départ conserve les aptitudes et la météo initiales, tandis que le marcheur peut progresser entre les journées et dormir dans des conditions différentes. Le test ne sépare pas les contributions de ces facteurs.
+
+Les seuils suivants servent à détecter une régression sur ces deux parcours. Ils ne garantissent pas la précision d’une autre expédition.
+
+| Prévision | Temps par étape / erreur absolue totale | Glycogène | Bilan hydrique | Fatigue des jambes |
+| --- | ---: | ---: | ---: | ---: |
+| Départ, 3 jours | 7 % / 4 % | 5 g | 60 ml | 5 points |
+| Départ, 7 jours | 30 % / 16 % | 70 g | 400 ml | 16 points |
+| Recalcul du matin, les deux parcours | 3 % / 1 % | 5 g | 150 ml | 4 points |
+
+Les limites de forme concernent l’arrivée et, pour le plan du départ, le réveil suivant. Par étape, la distance peut différer de 2 m et le D+ de 22 m. Le GPS additionne les montées du profil alors que le moteur filtre les petites oscillations du relief. Le test compare aussi les glucides restants et tolère 250 ml d’écart dans les gourdes.
+
+Une variante conserve la météo du départ et impose deux barres et huit gorgées par jour. Une chute interrompt la troisième étape. Le test vérifie que la reconnexion conserve l’incident, la position et les deux nuits terminées. Seuls les trajets achevés servent à mesurer la précision. Les tracés imposés incluent des portions hors sentier. Ces essais ne couvrent ni la sélection automatique du chemin par le GPS ni une randonnée observée sur le terrain.
+
 ### Vérifier le suivi du plan
 
 Lancer `cargo test -p pyren3d-terrain --lib expedition` puis `node --test crates/pyren3d-viewer/adventure.test.mjs crates/pyren3d-viewer/adventure-sync.test.mjs`. Le [plan du carnet](../crates/pyren3d-terrain/src/aventure_atlas/expedition.rs) enregistre les identifiants des lieux et le nombre d’arrivées validées.
