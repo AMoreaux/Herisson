@@ -704,24 +704,54 @@ function describe(i, s, ui, group) {
   </section>`;
 }
 
-function kitPanel(s, kit) {
+function kitEditor(items, kit, plan) {
+  const layout = kit.layout ?? plan?.items ?? {};
+  const rows = items.map(i => {
+    const chosen = layout[i.id];
+    const total = (i.qty || 0) + (i.reserve || 0);
+    const slots = (i.slots || [chosen?.[0], i.slot]).filter(slot => slot && slot !== "reserve");
+    const preferred = slots[0] === "pocket" && slots.includes("hand") ? "hand" : slots[0];
+    const slot = chosen?.[0] || (i.qty ? i.slot : preferred);
+    const name = esc(fullName(i));
+    const location = [i.qty && slotNames[i.slot], i.reserve && "Coffre"].filter(Boolean).join(" · ");
+    return `<div class="av-kit-choice" data-kit-id="${esc(i.id)}">
+      <label><input type="checkbox" ${chosen ? "checked" : ""}>${art(i)}
+        <span>${name}<small>${location}</small></span></label>
+      <div ${chosen ? "" : "hidden"}>
+        <select aria-label="Emplacement de ${name}" ${slots.length === 1 ? "disabled" : ""}>
+          ${slots.map(s => `<option value="${s}" ${slot === s ? "selected" : ""}>${slotNames[s]}</option>`).join("")}
+        </select>
+        ${total > 1 ? `<input type="number" required aria-label="Quantité de ${name}" min="1" max="${total}" value="${chosen?.[1] ?? 1}" inputmode="numeric"> / ${total}` : ""}
+      </div>
+    </div>`;
+  }).join("");
+  const count = items.filter(i => layout[i.id]).length;
+  const absent = plan?.missing?.filter(m => !items.some(i => i.id === m.id)) || [];
+  return `<section class="av-workbench av-kit-editor av-kits" data-selected>
+    <div class="av-kit-title">${plan ? `<h3>Modifier « ${esc(plan.name)} »</h3>` :
+      '<input id="av-config" maxlength="40" placeholder="Nom du kit" aria-label="Nom du kit" autocomplete="off">'}
+      <output aria-label="Objets sélectionnés">${count} / ${items.length}</output></div>
+    ${absent.length ? note("Retirés du kit à l’enregistrement faute de stock · " + absent.map(i => i.name).join(", ")) : ""}
+    <div class="av-info" tabindex="-1">${rows || note("Aucun objet disponible.")}</div>
+    <div class="av-kit-actions">${button("kit-cancel", "Annuler")}
+      ${main("save", plan ? "Enregistrer" : "Créer le kit")}</div>
+  </section>`;
+}
+
+function kitPanel(s, plan) {
   const { items, plans = [] } = s.pack;
   const guarded = s.here?.guarded;
   const current = items.filter(i => i.qty);
-  const plan = plans.find(p => p.name === kit.name);
-  const replacing = guarded && kit.updating && plan;
-  const preview = !plan || replacing;
-  const same = plan && Object.keys(plan.items).length === current.length &&
+  const same = Object.keys(plan.items).length === current.length &&
     current.every(i => plan.items[i.id]?.[0] === i.slot && plan.items[i.id][1] === i.qty);
-  const layout = preview ? current.map(i => [i.id, [i.slot, i.qty]]) : Object.entries(plan.items);
+  const layout = Object.entries(plan.items);
   const rows = layout.map(([id, [slot, qty]]) => {
     const item = items.find(i => i.id === id);
     if (!item) return "";
     return `<div>${art(item)}<span>${qty > 1 ? qty + " × " : ""}${esc(item.name)}</span><small>${slotNames[slot]}</small></div>`;
   }).join("");
-  const picker = plans.length && !replacing ? `<div class="av-kit-picker">
+  const picker = plans.length ? `<div class="av-kit-picker">
     <select aria-label="Kit" data-kit-picker>
-      ${!plan ? '<option value="">Nouveau kit</option>' : ""}
       ${plans.map(p => `<option ${plan === p ? "selected" : ""} value="${esc(p.name)}">${esc(p.name)}</option>`).join("")}
     </select>
     ${guarded && plan ? button("kit-new", "Nouveau") : ""}</div>` : "";
@@ -729,19 +759,12 @@ function kitPanel(s, kit) {
   let heading = "", buttons = "";
   if (!guarded) {
     heading = note("Rejoins un refuge gardé pour modifier ou équiper tes kits.");
-  } else if (replacing) {
-    heading = `<h3>Mettre à jour « ${esc(plan.name)} » ?</h3>` + note("Ce kit prendra le contenu de ton équipement actuel.");
-    buttons = button("kit-cancel", "Annuler") + main("save", "Mettre à jour");
-  } else if (!plan) {
-    heading = `<input id="av-config" maxlength="40" placeholder="Nom du kit" aria-label="Nom du kit" autocomplete="off">` +
-      note("Enregistre les objets que tu portes et leur emplacement.");
-    buttons = (plans.length ? button("kit-cancel", "Annuler") : "") + main("save", "Créer le kit");
-  } else if (!same) {
-    buttons = button("kit-update", "Mettre à jour") +
-      (plan.error ? "" : button("load", "Équiper", "", `class="av-primary" data-name="${esc(plan.name)}"`));
+  } else {
+    buttons = button("kit-update", "Modifier") +
+      (same || plan.error ? "" : button("load", "Équiper", "", `class="av-primary" data-name="${esc(plan.name)}"`));
   }
-  const missing = !preview && plan.missing.map(i => note("Il manque " + i.qty + " × " + i.name)).join("");
-  const summary = preview ? "" : missing || (plan.error ? note(plan.error)
+  const missing = plan.missing.map(i => note("Il manque " + i.qty + " × " + i.name)).join("");
+  const summary = missing || (plan.error ? note(plan.error)
     : row(same ? "Équipé" : "Charge prévue", num(plan.massG) + " g · " + litres(plan.usedMl) + " / " + litres(plan.capacityMl)));
   return `<section class="av-detail av-kits" aria-label="Mes kits">
     <div class="av-info" tabindex="-1">
@@ -839,15 +862,19 @@ export function inventory(s, view, ui = {}) {
   const group = selected || (shop && !compact && !ui.selected ? list[0] : null);
   const item = group && (group.find(i => i.id === ui.selected) || group[0]);
   const kitsOpen = section === "pack" && !!ui.kit && !!(s.here?.guarded || s.pack.plans?.length);
-  const panel = kitsOpen ? kitPanel(s, ui.kit) : item ? describe(item, s, { ...ui, section }, group)
-    : shop ? "<div hidden></div>" : character(s);
-  if (compact && ui.panelOnly) return panel;
+
 
   const tabs = { pack: "Équipement", reserve: "Coffre", shop: "Boutique" };
   const nav = s.store ? "" : `<nav aria-label="Matériel">${Object.entries(tabs).map(([key, title]) => {
     return button("section", key === "shop" && outside ? "Catalogue" : title, key, `aria-pressed="${key === section}"`);
   }).join("")}</nav>`;
   const wait = s.pack.busyS && !s.status?.camp?.cooking ? `<span data-gear-time>${esc(gearTime(s.pack.busyLabel, s.pack.busyS))}</span>` : "";
+  const plan = kitsOpen && s.pack.plans?.find(p => p.name === ui.kit.name);
+  if (kitsOpen && s.here?.guarded && (ui.kit.updating || !plan))
+    return nav + wait + kitEditor(s.pack.items, ui.kit, plan);
+  const panel = plan ? kitPanel(s, plan) : item ? describe(item, s, { ...ui, section }, group)
+    : shop ? "<div hidden></div>" : character(s);
+  if (compact && ui.panelOnly) return panel;
   const top = nav + wait + loadout(s.pack);
   const tiles = list.map(g => tile(g, compact ? null : item?.id, section, ui.sort)).join("");
   const heading = shop ? `<div class="av-shop-name">${outside ? "Achat en refuge uniquement." : esc(hut.name) + (s.store ? " · Achat sur place uniquement" : "")}</div>` : "";

@@ -483,6 +483,34 @@ fn lamps_consume_exact_simulated_seconds_and_only_the_correct_spare() {
 }
 
 #[test]
+fn kit_selection_saves_without_moving_stock_and_checks_before_replacing() {
+    let mut p = Player::new();
+    p.buy(BAG);
+    p.buy(FLASK);
+    p.ok(json!({"op":"move","id":FLASK,"slot":"reserve"}));
+    let before = p.pack.layout();
+    let save = json!({"op":"save","name":"Court","layout":{(FLASK):["hand",1]}});
+    assert_eq!(p.at(None, save.clone()), Err(HUT));
+    p.ok(save);
+    let saved = p.pack.configs["Court"].clone();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[FLASK], (Slot::Hand, 1));
+    for layout in [
+        json!({}),
+        json!({(FLASK):["hand",2]}),
+        json!({(BAG):["hand",1]}),
+        json!({"unknown":["bag",1]}),
+    ] {
+        let cmd = json!({"op":"save","name":"Court","layout":layout});
+        assert!(p.at(Some(RENCLUSE), cmd).is_err());
+    }
+    assert_eq!(p.pack.layout(), before);
+    assert_eq!(p.pack.configs["Court"], saved);
+    p.ok(json!({"op":"load","name":"Court"}));
+    assert_eq!(p.pack.layout(), saved);
+}
+
+#[test]
 fn kits_can_only_be_created_replaced_and_equipped_at_guarded_refuges() {
     let mut p = Player::new();
     p.buy(BAG);

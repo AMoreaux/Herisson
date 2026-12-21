@@ -1219,3 +1219,21 @@ test("un retrait gratuit devient un objet stocké sans doublon et une dépense a
   assert.match(chest(), /Manque 70 gouttes/);
   assert.doesNotMatch(renderBook("shop", state), /Éclairage léger|data-av="pay"/);
 });
+
+test("un nouveau kit sélectionne librement les objets du coffre et de la tenue", () => {
+  const bar = { id: "bar", name: "Barre", kind: "food", qty: 0, reserve: 3, slots: ["bag", "hand", "reserve"] };
+  const plan = { name: "Léger", items: { bar: ["hand", 2] }, missing: [] };
+  const state = { here: refuge, pack: { items: [flask, bar], plans: [plan] } };
+  const editor = kit => renderBook("pack", state, { kit });
+  const create = editor({ name: "" });
+  assert.match(create, /Flasque/);
+  assert.match(create, /Barre/);
+  assert.match(create, /0 \/ 2/);
+  assert.doesNotMatch(create, /checked|data-av="move"|data-av="load"/);
+  const edit = editor({ name: plan.name, updating: true });
+  assert.match(edit, /data-kit-id="bar"[^]*?type="checkbox" checked/);
+  assert.match(edit, /value="hand" selected/);
+  assert.match(edit, /max="3" value="2"/);
+  assert.doesNotMatch(edit, /option value="reserve"/);
+  assert.match(editor({ name: "", layout: { bar: ["bag", 3] } }), /max="3" value="3"/);
+});

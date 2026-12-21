@@ -840,7 +840,10 @@ export function adventureDesk() {
       if (av === "cup") return change("cup", {}, "Eau du refuge · " + num(state.pack.sipMl) + " ml");
       if (av === "kits") return gear.kit ? toList() : showKit(state.pack.plans[0]?.name || "");
       if (av === "kit-close") return toList();
-      if (av === "kit-cancel") return showKit(gear.kit.name || state.pack.plans[0].name);
+      if (av === "kit-cancel") {
+        const previous = gear.kit.name || state.pack.plans[0]?.name;
+        return previous ? showKit(previous) : toList();
+      }
       if (["kit-new", "kit-update", "save", "load"].includes(av) && !state.here?.guarded)
         return notice("Rejoins un refuge gardé pour modifier ou équiper tes kits.");
       if (av === "kit-new") return showKit("");
@@ -850,7 +853,11 @@ export function adventureDesk() {
         const kitName = updating ? gear.kit.name : at("#av-config").value.trim();
         if (!updating && state.pack.plans.some(p => p.name === kitName))
           return notice("Ce nom de kit existe déjà.");
-        command("save", { name: kitName });
+        const invalid = at(".av-kit-choice:has(input:checked) input:invalid");
+        if (invalid) return invalid.reportValidity();
+        const layout = readKit();
+        if (!Object.keys(layout).length) return notice("Sélectionne au moins un objet.");
+        command("save", { name: kitName, layout });
         gear.kit = { name: kitName };
         load(page, remote, true);
         return notice(updating ? "Kit mis à jour." : "Kit créé.");
@@ -980,7 +987,21 @@ export function adventureDesk() {
   controls.addEventListener("click", action);
   goal.addEventListener("click", action);
   optics.addEventListener("click", action);
+  function readKit() {
+    return Object.fromEntries([...dialog.querySelectorAll(".av-kit-choice input:checked")].map(box => {
+      const row = box.closest("[data-kit-id]");
+      return [row.dataset.kitId, [row.querySelector("select").value, row.querySelector("input[type=number]")?.valueAsNumber ?? 1]];
+    }));
+  }
+
   dialog.addEventListener("input", (e) => {
+    const choice = e.target.closest(".av-kit-choice");
+    if (choice) {
+      choice.querySelector("div").hidden = !choice.querySelector("input").checked;
+      gear.kit.layout = readKit();
+      at(".av-kit-title output").value = Object.keys(gear.kit.layout).length + " / " + state.pack.items.length;
+      return;
+    }
     if (e.target.id === "sleep-hours") {
       const label = sleepLabel(e.target.valueAsNumber);
       at(".av-sleep output").value = label;
