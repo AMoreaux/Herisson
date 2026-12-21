@@ -108,59 +108,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: url(/assets/parentheses/camp.webp) center/100% 100%;
-  clip-path: polygon(
-    0 25%,
-    5% 20%,
-    6.7% 23%,
-    8.6% 11%,
-    10.3% 20%,
-    14% 19%,
-    16.4% 19%,
-    16.9% 17%,
-    17.5% 19%,
-    21% 18%,
-    24% 17.5%,
-    28% 15.6%,
-    30% 15.7%,
-    33% 18.2%,
-    36% 19.5%,
-    38% 18.5%,
-    39% 17%,
-    40% 14%,
-    41.5% 12.2%,
-    43% 13%,
-    46% 16.8%,
-    48% 15.7%,
-    50% 16.9%,
-    53% 15.5%,
-    58% 16.3%,
-    61% 15.4%,
-    62.8% 16.6%,
-    63.6% 10.4%,
-    64.3% 15.9%,
-    65% 13.4%,
-    65.5% 16.1%,
-    66% 13%,
-    66.6% 15%,
-    68% 13.6%,
-    72% 11.6%,
-    72.6% 9.5%,
-    73% 12.5%,
-    73.7% 8.5%,
-    74.4% 13.2%,
-    75.3% 6.7%,
-    76% 13.6%,
-    77.7% 4%,
-    78% 0,
-    81.7% 0,
-    83% 8.5%,
-    86% 1%,
-    86% 0,
-    100% 0,
-    100% 100%,
-    0 100%
-  );
+  background: url(/assets/parentheses/camp.svg) center/100% 100%;
 }
 .ph-camp::after {
   content: "";
@@ -214,30 +162,6 @@
   75% {
     opacity: 0.71;
   }
-}
-.ph-camp b {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.ph-camp b::before,
-.ph-camp b::after {
-  content: "";
-  position: absolute;
-  background: #101d2d;
-  left: 77.6%;
-  top: -12%;
-  height: 13%;
-  width: 4.2%;
-  clip-path: polygon(47% 0, 100% 100%, 0 100%);
-}
-.ph-camp b::after {
-  background: #0b1725;
-  left: 86.2%;
-  width: 14%;
-  height: 41%;
-  top: -40%;
-  clip-path: polygon(110% 0, 100% 100%, 0 100%);
 }
 .ph-night::before,
 .ph-wood,

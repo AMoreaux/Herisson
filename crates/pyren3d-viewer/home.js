@@ -356,7 +356,7 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
       // Decode the camp alongside WASM. A slow decorative asset must never
       // block access to the list on a poor connection.
       const scenery = choosingStory && dismiss && Promise.allSettled(
-        ["sky.webp", "camp.webp", "sleeper.svg"].map(file => {
+        ["sky.webp", "camp.svg", "sleeper.svg"].map(file => {
           const image = new Image();
           image.src = "/assets/parentheses/" + file;
           return image.decode();
