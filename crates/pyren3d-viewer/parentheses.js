@@ -104,7 +104,7 @@ export function parenthese(story) {
       </button>
       <div id="ph-quality" hidden></div>
       <button data-screen aria-keyshortcuts="F" hidden>Plein écran</button>
-      <button data-home>Accueil</button>
+      <button data-stories aria-label="Retour à la liste des récits">Récits</button>
     </div>`;
   document.body.append(film);
   const el = selector => film.querySelector(selector);
@@ -178,7 +178,16 @@ export function parenthese(story) {
   const exit = document.exitFullscreen || document.webkitExitFullscreen;
   const active = () => document.fullscreenElement || document.webkitFullscreenElement;
   screen.hidden = !(enter && exit && (document.fullscreenEnabled ?? document.webkitFullscreenEnabled));
-  const chooseStory = () => location.replace("#vallee/recits");
+  let crossing = false, returningToMenu = false;
+  function chooseStory() {
+    if (returningToMenu) return;
+    if (!begun || crossing || film.querySelector('[role="alert"]')) {
+      location.replace("#vallee/recits");
+      return;
+    }
+    clearInterval(timer);
+    cross(true, true);
+  }
   function syncScreen() {
     // Browsers can consume Escape before the dialog sees it in fullscreen.
     if (!active() && storyFullscreen && !screen.disabled) chooseStory();
@@ -209,8 +218,8 @@ export function parenthese(story) {
     document.addEventListener(event, syncScreen, {signal: signal.signal});
   syncScreen();
 
-  let crossing = false;
-  function cross(returning) {
+  function cross(returning, quick = false) {
+    returningToMenu = returning;
     crossing = true;
     showMixer(false);
     showQuality(false);
@@ -221,9 +230,9 @@ export function parenthese(story) {
       update(send("play"));
     }, () => {
       crossing = false;
-      if (returning) chooseStory();
+      if (returning) location.replace("#vallee/recits");
       else wake();
-    });
+    }, quick);
   }
   function destroy() {
     clearInterval(timer);
@@ -284,7 +293,7 @@ export function parenthese(story) {
     wake();
   }
   toggle.onclick = play;
-  el("[data-home]").onclick = () => location.replace("#accueil");
+  el("[data-stories]").onclick = chooseStory;
   slider.oninput = () => { update(send("seek", +slider.value)); wake(); };
   film.oncancel = e => {
     e.preventDefault();
