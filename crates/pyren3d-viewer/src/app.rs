@@ -1424,13 +1424,15 @@ impl App {
         } else {
             ((self.camera.position.y - ground - 40.) / 600.).clamp(0., 1.)
         };
-        // The sleigh remains a few metres away even above a deep valley.
-        let (view_proj, inv_view_proj) =
-            if self.dawn.as_ref().is_some_and(|d| d.christmas.is_some()) {
-                self.camera.matrices_near(aspect, 0.4)
-            } else {
-                self.camera.matrices(aspect, ground)
-            };
+        // The sleigh and the gliding bird stay close even above deep valleys.
+        let (view_proj, inv_view_proj) = if self.dawn.as_ref().is_some_and(|d| {
+            d.christmas.is_some()
+                || d.story == crate::parenthese::Story::Tale(crate::parenthese::Tale::Bird)
+        }) {
+            self.camera.matrices_near(aspect, 0.4)
+        } else {
+            self.camera.matrices(aspect, ground)
+        };
         let selected = self.select_for_draw();
         self.trail_note_drawn(&selected);
         if let Some(id) = overlay::take_selection() {

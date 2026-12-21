@@ -366,7 +366,7 @@ impl App {
                 if (107. ..166.).contains(&t) {
                     let center = d.flight_view(crate::parenthese::Tale::Ember, 173.).point;
                     for i in 1..=240 {
-                        let a = i as f64 * 2.399963;
+                        let a = i as f64 * 2.399963 + 0.18 * (i as f64 * 13.7).sin();
                         let r = 9. + (i as f64 / 240.).powf(1.6) * 1570.;
                         let p = center + glam::DVec2::new(a.sin(), a.cos()) * r;
                         let fade = ease(t, 107. + (i % 14) as f64, 127.) - ease(t, 149., 166.);
