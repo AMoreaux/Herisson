@@ -51,9 +51,17 @@ impl StageMeasure {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StageForecast {
+    pub planned: StageMeasure,
+    pub direct: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub refuge: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Comparison {
-    planned: StageMeasure,
-    direct: bool,
+    #[serde(flatten)]
+    forecast: StageForecast,
     actual: Option<StageMeasure>,
     interrupted: bool,
 }
@@ -92,9 +100,10 @@ impl ExpeditionPlan {
             && self.completed <= self.ids.len()
             && (self.comparisons.is_empty() || self.comparisons.len() == self.ids.len())
             && self.comparisons.iter().enumerate().all(|(i, entry)| {
-                entry
-                    .as_ref()
-                    .is_none_or(|c| c.actual.is_some() == (i < self.completed))
+                entry.as_ref().is_none_or(|c| {
+                    c.actual.is_some() == (i < self.completed)
+                        && (!c.forecast.refuge || i + 1 < self.ids.len())
+                })
             })
             && self.origin.is_some()
                 == self
@@ -126,25 +135,45 @@ impl ExpeditionPlan {
         Ok(next)
     }
 
-    /// A legacy plan has no comparison data. Do not invent past readings when editing it.
+    /// Original all-bivouac plans have no explicit lodging choice.
     pub fn with_forecast(
-        mut self,
+        self,
         origin: WalkTotals,
         stages: Vec<(StageMeasure, bool)>,
+    ) -> Result<Self, &'static str> {
+        self.with_stage_forecasts(
+            origin,
+            stages
+                .into_iter()
+                .map(|(planned, direct)| StageForecast {
+                    planned,
+                    direct,
+                    refuge: false,
+                })
+                .collect(),
+        )
+    }
+
+    /// A legacy plan has no comparison data. Do not invent past readings when editing it.
+    pub fn with_stage_forecasts(
+        mut self,
+        origin: WalkTotals,
+        stages: Vec<StageForecast>,
     ) -> Result<Self, &'static str> {
         if stages.is_empty() || self.completed.checked_add(stages.len()) != Some(self.ids.len()) {
             return Err("Prévision incomplète.");
         }
+        if stages.last().is_some_and(|stage| stage.refuge) {
+            return Err("La dernière arrivée ne comporte pas de nuit.");
+        }
         self.comparisons.resize(self.completed, None);
-        self.comparisons
-            .extend(stages.into_iter().map(|(planned, direct)| {
-                Some(Comparison {
-                    planned,
-                    direct,
-                    actual: None,
-                    interrupted: false,
-                })
-            }));
+        self.comparisons.extend(stages.into_iter().map(|forecast| {
+            Some(Comparison {
+                forecast,
+                actual: None,
+                interrupted: false,
+            })
+        }));
         self.origin = Some(origin);
         Ok(self)
     }
@@ -209,9 +238,20 @@ mod tests {
             .plan
             .revise(&["a".into(), "b".into()])
             .unwrap()
-            .with_forecast(
+            .with_stage_forecasts(
                 totals(1200, 100, 800),
-                vec![(forecast, false), (forecast, true)],
+                vec![
+                    StageForecast {
+                        planned: forecast,
+                        direct: false,
+                        refuge: true,
+                    },
+                    StageForecast {
+                        planned: forecast,
+                        direct: true,
+                        refuge: false,
+                    },
+                ],
             )
             .unwrap();
         assert!(!book.plan.arrive("b"));
@@ -226,13 +266,14 @@ mod tests {
         };
         plan.record_arrival(0, totals(2300, 181, 1450), arrival);
         let first = plan.comparisons[0].clone().unwrap();
-        assert_eq!(first.planned, forecast);
+        assert!(first.forecast.refuge);
+        assert_eq!(first.forecast.planned, forecast);
         let actual = first.actual.unwrap();
         assert_eq!(
             (actual.metres, actual.up, actual.seconds, actual.form),
             (1100, 81, 200, arrival)
         );
-        assert_eq!(first.planned.seconds, 100);
+        assert_eq!(first.forecast.planned.seconds, 100);
         assert!(plan.valid());
         let reached = plan.clone();
         plan.record_arrival(0, totals(4400, 350, 2400), form);
@@ -290,10 +331,27 @@ mod tests {
         let origin = totals(450, 15, 320);
         let draft = old.revise(&["c".into()]).unwrap();
         assert!(draft.clone().with_forecast(origin, vec![]).is_err());
+        let stage = StageForecast {
+            planned: forecast,
+            direct: true,
+            refuge: true,
+        };
+        assert!(draft
+            .clone()
+            .with_stage_forecasts(origin, vec![stage])
+            .is_err());
         let mut saved = draft.with_forecast(origin, vec![(forecast, true)]).unwrap();
+        let legacy = serde_json::to_value(&saved).unwrap();
+        let row = &legacy["comparisons"][1];
+        assert!(row.get("refuge").is_none());
+        assert_eq!(row["direct"], true);
+        assert_eq!(
+            serde_json::from_value::<ExpeditionPlan>(legacy).unwrap(),
+            saved
+        );
         assert!(saved.valid());
         assert!(saved.comparisons[0].is_none());
-        assert!(saved.comparisons[1].as_ref().unwrap().direct);
+        assert!(saved.comparisons[1].as_ref().unwrap().forecast.direct);
         saved.origin = None;
         assert!(!saved.valid());
     }

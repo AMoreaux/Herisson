@@ -348,13 +348,20 @@ Le [calcul des réserves](../crates/pyren3d-terrain/src/sortie/sim/aventure/supp
 3. Essayer un itinéraire qui passe près d’une source connue avec puis sans filtre. Vérifier que le manque avant un plein reste visible. Une source encore inconnue doit rester invisible.
 4. Sur ordinateur et téléphone, tester le retrait d’une étape intermédiaire, la limite de sept étapes et le retour à l’équipement. Vérifier que la position, le GPS et les provisions réelles restent inchangés.
 
+### Alterner dortoir et bivouac
+
+1. Sur ordinateur et téléphone, préparer trois étapes avec un refuge gardé, un lac et le même refuge à l’arrivée. Seule la première étape propose le choix de la nuit. Choisir **Refuge gardé**. Avec une ration et une cuisson, vérifier que le repas est disponible au lac.
+2. Enregistrer et reprendre la partie. Contrôler la nuit au dortoir dans le carnet, recalculer puis modifier la suite. Remplacer le premier refuge par un lieu sans gardien ou supprimer les étapes suivantes. Le choix du dortoir doit disparaître. Annuler et vérifier le retour du plan enregistré.
+3. Sans matériel de bivouac, estimer deux étapes séparées par une nuit en refuge. Vérifier le réveil sans alerte de couchage ni de cuisson. Revenir au bivouac et vérifier l’absence de récupération. Le plan ne déclenche ni achat ni sommeil.
+4. Comparer les relevés au réveil avec le sommeil du moteur dans le test `guarded_night_matches_sleep_without_camp_gear_or_meals`. Contrôler qu’une pénurie d’eau avant le refuge reste signalée.
+
 ### Comparer la forme prévue sur plusieurs étapes
 
 Lancer `cargo test -p pyren3d-terrain --lib itinerary -- --nocapture`. Les [tests du sac](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/tests/itinerary.rs) simulent des montées à pente constante avec les mêmes pas de trois mètres que le GPS. Le [calcul de la forme](../crates/pyren3d-terrain/src/sortie/sim/aventure/supplies/projection.rs) ne joue aucune décision et ne génère pas d’incident.
 
 1. Comparer deux montées identiques avec une nuit douce ou une nuit froide, humide et venteuse entre les deux. Vérifier la dégradation de la récupération et l’allongement du second trajet. Comparer aussi les réserves au réveil avec et sans dîner.
 2. Préparer trois étapes avec une seule ration. Vérifier que la charge de la deuxième tient compte du repas et du gaz consommés. Contrôler que la dernière arrivée n’accorde aucune nuit supplémentaire.
-3. Choisir deux arrivées proches l’une de l’autre après une première nuit. Si le temps de marche est insuffisant, le bilan doit signaler les minutes simulées manquantes et omettre le réveil. Sans abri, aucune étape ne donne de récupération nocturne.
+3. Choisir deux arrivées proches l’une de l’autre après une première nuit. Si le temps de marche est insuffisant, le bilan doit signaler les minutes simulées manquantes et omettre le réveil. Sans abri, aucun bivouac ne donne de récupération nocturne.
 4. Comparer les stocks et la position avant et après deux estimations. Les quantités du sac réel doivent rester intactes. Vérifier aussi les doses de boisson, les gorgées partielles et les remplissages en fin d’étape.
 5. Franchir un seuil de progression en cours de trajet. Vérifier que les [aptitudes et la VO₂max](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/skills.rs) changent uniquement dans la copie du marcheur et après une nuit autorisée. Les secondes de montage, de cuisson et de sommeil restent exclues de la marche.
 

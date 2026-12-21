@@ -1,11 +1,11 @@
 //! Personal plans and read-only estimates. Guidance uses the normal GPS action.
 use super::*;
-use pyren3d_terrain::aventure_atlas::{ExpeditionPlan, StageMeasure};
+use pyren3d_terrain::aventure_atlas::{ExpeditionPlan, StageForecast, StageMeasure};
 use pyren3d_terrain::physio::points_eau::{adventure_source, WaterPoint};
 
 struct Projection {
     rows: Vec<Value>,
-    forecasts: Vec<(StageMeasure, bool)>,
+    forecasts: Vec<StageForecast>,
 }
 
 struct Leg {
@@ -14,6 +14,7 @@ struct Leg {
     end: [f64; 2],
     name: String,
     guarded: bool,
+    refuge: bool,
 }
 
 impl Adventure {
@@ -36,7 +37,7 @@ impl Adventure {
             .into_iter()
             .map(|s| {
                 json!({
-                    "id":s.id,"name":s.name,"kind":s.family,"here":self.book.present(&s.id) || distance(s.target(p),p)<1.
+                    "id":s.id,"name":s.name,"kind":s.family,"guarded":s.guarded(),"here":self.book.present(&s.id) || distance(s.target(p),p)<1.
                 })
             })
             .collect();
@@ -67,11 +68,20 @@ impl Adventure {
         let places = self.destinations(p);
         let mut start = p;
         let mut legs = Vec::new();
-        for id in ids {
+        for (index, stage) in ids.iter().enumerate() {
+            // A plain destination keeps the original bivouac assumption.
+            let (id, refuge) = match stage {
+                Value::String(_) => (stage, false),
+                Value::Object(_) if stage["night"] == "refuge" => (&stage["id"], true),
+                _ => return Err("Choix de nuit inconnu."),
+            };
             let site = places
                 .iter()
                 .find(|s| id.as_str() == Some(s.id.as_str()))
                 .ok_or("Choisis un lieu connu ou proposé par le gardien.")?;
+            if refuge && (!site.guarded() || index + 1 == ids.len()) {
+                return Err("Choisis un refuge gardé pour une nuit entre deux étapes.");
+            }
             let end = site.target(start);
             if (legs.is_empty() && self.book.present(&site.id)) || distance(start, end) < 1. {
                 return Err("Choisis une arrivée différente du départ de chaque étape.");
@@ -82,6 +92,7 @@ impl Adventure {
                 end,
                 name: site.name.clone(),
                 guarded: site.guarded(),
+                refuge,
             });
             start = end;
         }
@@ -99,7 +110,7 @@ impl App {
             let revised = a.book.plan.revise(&pending)?;
             // Recompute from the current pack and position, even for a draft
             // that has never been estimated. Do not trust a client report.
-            revised.with_forecast(origin, self.project_itinerary(legs)?.forecasts)?
+            revised.with_stage_forecasts(origin, self.project_itinerary(legs)?.forecasts)?
         } else {
             ExpeditionPlan::default()
         };
@@ -157,6 +168,7 @@ impl App {
                 end,
                 name,
                 guarded,
+                refuge,
                 ..
             },
         ) in legs.into_iter().enumerate()
@@ -180,14 +192,23 @@ impl App {
             let altitude = self.trail_ground_at(end[0], end[1]);
             let weather = self.weather.at(altitude);
             let temperature = weather.map(|wx| wx.t_c);
-            let (food, arrival) = budget.finish_stage_with_arrival(
-                &mut run,
-                &supplies,
-                seconds,
-                (guarded && overnight).then_some(name.as_str()),
-                overnight.then_some(([end[0], end[1], altitude], weather)),
-            );
-            forecasts.push((StageMeasure::new(metres, up, seconds, arrival), direct));
+            let pos = [end[0], end[1], altitude];
+            let (food, arrival) = if refuge {
+                budget.finish_at_refuge(&mut run, &supplies, seconds, &name, pos)
+            } else {
+                budget.finish_stage_with_arrival(
+                    &mut run,
+                    &supplies,
+                    seconds,
+                    (guarded && overnight).then_some(name.as_str()),
+                    overnight.then_some((pos, weather)),
+                )
+            };
+            forecasts.push(StageForecast {
+                planned: StageMeasure::new(metres, up, seconds, arrival),
+                direct,
+                refuge,
+            });
             let access = a
                 .journey
                 .route_plan(&a.physio.run, &line, &a.pack, supplies.gear);
