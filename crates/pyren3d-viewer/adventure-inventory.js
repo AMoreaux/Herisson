@@ -425,7 +425,7 @@ function bivouac(s) {
     if (s.status.rest)
       return title + row(s.status.rest.kind === "nap" ? "Sieste en cours" : "Sommeil en cours", camp.name) +
         '<p>Réveil dans <b class="av-remain">' + clock(Math.ceil(s.status.rest.remaining)) + "</b></p>" +
-        (s.status.rest.kind === "sleep" ? actions(main("camp-dream", "Rêver")) : "") + lighting;
+        (s.status.rest.kind === "sleep" ? actions(main("camp-dream", "Rêver"), button("camp-inside", "Sous la toile")) : "") + lighting;
     if (camp.remaining > 0)
       return title + row(camp.name, "Montage en cours") +
         '<p>Temps restant · <b data-camp-time>' + clock(Math.ceil(camp.remaining / 3.25)) + "</b></p>" +

@@ -54,7 +54,14 @@ impl App {
         let camp_ms = adventure
             .and_then(|a| a.evening)
             .map(|s| s.scene_ms())
-            .or_else(|| wake.map(|w| w.scene_ms()));
+            .or_else(|| wake.map(|w| w.scene_ms()))
+            .or_else(|| {
+                let (_, seconds) = self.tent_view()?;
+                let [x, _, z] = self.trail.feet;
+                let (lon, lat) = self.layout.projection.to_wgs84(x, z);
+                let rise = crate::personal_camp::sunrise(now, lat, lon)?;
+                Some(crate::adventure_clock::CampWake::tent_ms(rise, seconds))
+            });
         let lat = self.layout.projection.center_lat_deg;
         let lon = self.layout.projection.center_lon_deg;
         let trail_sun = self

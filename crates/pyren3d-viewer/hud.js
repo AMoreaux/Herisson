@@ -865,6 +865,7 @@ function init() {
     departing => { adventureCommand(departing ? "camp-departure-skip" : "camp-view"); tick(); },
     () => { control("pause"); tick(); },
     () => { adventureCommand("cook", { id: "ration-cafe" }); tick(); },
+    inside => { adventureCommand(inside ? "camp-inside" : "camp-dream"); tick(); },
   );
   const portions = document.createElement("dialog");
   portions.id = "rh-food-choice";
