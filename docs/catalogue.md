@@ -31,7 +31,7 @@ millilitres indique ce qu’un contenant ou un sac peut accueillir.
 | 19 articles de bivouac | Indisponibles | Indisponibles | Boutique |
 | 37 autres objets du jeu | Indisponibles | Indisponibles | Boutique ou service du refuge |
 
-Le mode Contemplatif reste sans inventaire. Les objets fictifs sont déclarés dans
+Les objets fictifs sont déclarés dans
 `x_jeu` pour séparer les hypothèses du jeu des relevés des fabricants. Les
 [profils du moteur](../crates/pyren3d-terrain/src/catalogue/game.rs) traduisent les
 deux listes. Les [règles du refuge](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/catalog.rs)

@@ -1594,7 +1594,7 @@ function init() {
     }
     by("rh-timer").hidden = !!s.ready || !!s.adventure;
     if (!s.adventure)
-      set("rh-route-label", discovery ? "Contemplatif" : s.length ? dist(Math.max(0, s.length - s.cursor)) + " restants" : "Parcours");
+      set("rh-route-label", discovery ? "Exploration" : s.length ? dist(Math.max(0, s.length - s.cursor)) + " restants" : "Parcours");
     set("rh-covered", dist(s.distance));
     set("rh-elevation", num(s.alt) + " m");
     if (discovery && !s.adventure) by("rh-quick").hidden = true;

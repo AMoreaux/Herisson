@@ -108,7 +108,6 @@ export function parenthese(story) {
       <button data-toggle aria-keyshortcuts="Space">Pause</button>
       <input type="range" min="0" max="${story.minutes*60}" step="1" value="0" aria-label="Position dans le récit">
       <time></time>
-      <button data-free>Explorer ici</button>
     </div>
     <div class="ph-tools">
       <button data-sound aria-expanded="false" aria-controls="ph-mix">Son</button>
@@ -256,7 +255,7 @@ export function parenthese(story) {
       storyFullscreen = false;
       if (active() === root) Promise.resolve(exit.call(document)).catch(() => {});
     }
-    if (ready) send(location.hash === "#vallee" ? "stop" : "leave");
+    if (ready) send("leave");
     if (marker.isConnected) marker.replaceWith(quality);
     film.close();
     film.remove();
@@ -305,7 +304,6 @@ export function parenthese(story) {
   }
   toggle.onclick = play;
   el("[data-home]").onclick = () => location.replace("#accueil");
-  el("[data-free]").onclick = () => location.replace("#vallee");
   slider.oninput = () => { update(send("seek", +slider.value)); wake(); };
   film.oncancel = e => {
     e.preventDefault();

@@ -187,7 +187,6 @@ main > .hm-loading {
 .hm-adventure { --art: url("assets/route-paderna.webp"); }
 .hm-prepare { --art: url("assets/route-venasque.webp"); }
 .hm-actions [href="#competitions"] { --art: url("assets/route-aneto.webp"); }
-.hm-actions [href="#vallee"] { --art: url("assets/route-villamuerta.webp"); }
 .hm-story { --art: url("assets/cretes-panorama.webp"); }
 #home .hm-actions a {
   flex-direction: column;
@@ -202,6 +201,10 @@ main > .hm-loading {
   line-height: 1.2;
   text-shadow: 0 1px 5px #031225;
   background: linear-gradient(#03122570, transparent 36%, #03122540 55%, #031225f5), var(--art) center / cover;
+}
+.hm-daily, #home .hm-actions a {
+  background-repeat: no-repeat;
+  background-clip: padding-box;
 }
 #home .hm-actions a:is(:hover, :focus-visible), .hm-daily:has(h1 a:hover) { border-color: var(--orange); }
 .hm-actions small { display: block; margin-top: 5px; font-size: clamp(13px, 1.16vw, 21px); font-weight: 500; }
@@ -376,7 +379,6 @@ main > .hm-loading {
   .hm-elevation { width: min(100%, 460px); }
   .hm-actions { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   #home .hm-actions a { min-height: clamp(134px, 19svh, 220px); font-size: clamp(16px, 4vw, 23px); padding: 12px; }
-  #home .hm-adventure { grid-column: 1 / -1; }
   .hm-stats { font-size: clamp(15px, 4vw, 19px); }
   .hm-forecast { font-size: 13px; margin-top: 10px; }
   #home .hm-primary { width: 100%; min-height: 54px; font-size: 17px; }
@@ -660,7 +662,6 @@ body:has(#parenthese[open]) > :not(#viewport, #parenthese) { visibility: hidden 
   text-shadow: 0 1px 5px #061120;
 }
 #parenthese nav a span:last-child { white-space: nowrap; color: #ffd1a6; font-size: 13px; }
-#parenthese.ph-ended .ph-controls { position: fixed; }
 @media (max-height: 680px) {
   #parenthese nav { margin-top: 12px; }
   #parenthese nav a { padding-block: 7px; }
@@ -705,8 +706,7 @@ body:has(#parenthese[open]) > :not(#viewport, #parenthese) { visibility: hidden 
 #parenthese time { font-variant-numeric: tabular-nums; }
 #parenthese:not(.ph-begun) .ph-controls,
 #parenthese.ph-begun:not(.ph-ended) header,
-#parenthese.ph-ended .ph-controls > :not([data-free]) { display: none; }
-#parenthese.ph-ended .ph-controls { width: auto; }
+#parenthese.ph-ended .ph-controls { display: none; }
 #parenthese.ph-quiet { cursor: none; }
 #parenthese.ph-quiet :is(.ph-controls,.ph-tools) { opacity: 0; pointer-events: none; transition: opacity .65s; }
 @media (max-width: 480px) {
