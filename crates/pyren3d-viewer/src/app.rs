@@ -1314,6 +1314,7 @@ impl App {
                 use crate::bivouac::Evening;
                 let (focus, heading, range) = match a.evening {
                     Some(Evening::Dinner(s)) => return Some(s.shot(aspect)),
+                    Some(Evening::Bedtime(s)) => return Some(s.shot(aspect)),
                     Some(Evening::Pitch(s)) => s.shot(aspect),
                     None => {
                         let feet = Vec3::from_array(self.trail.feet.map(|p| p as f32));

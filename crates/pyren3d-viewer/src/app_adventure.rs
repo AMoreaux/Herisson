@@ -968,8 +968,11 @@ impl App {
         let Some(shot) = &mut a.evening else {
             return;
         };
+        let bedtime = matches!(shot, Evening::Bedtime(_));
+        let sleep = a.journey.camp_sleep();
         let invalid = a.journey.waiting()
-            || a.journey.resting()
+            || a.journey.resting() != bedtime
+            || (bedtime && sleep.is_none())
             || a.save_error.is_some()
             || self.trail.rig.is_none()
             || crate::app::app_map::reduced_motion();
@@ -982,6 +985,9 @@ impl App {
                 };
                 match shot {
                     Evening::Pitch(s) => s.advance(camp, calm, dt),
+                    Evening::Bedtime(s) => {
+                        sleep.is_none_or(|(_, elapsed)| s.advance(camp, calm, elapsed))
+                    }
                     Evening::Dinner(s) => s.advance(
                         camp,
                         a.pack.cooking_s(),
@@ -993,6 +999,9 @@ impl App {
         {
             a.evening = None;
             self.release_trail_input();
+            if bedtime && !invalid {
+                let _ = self.start_camp_dream();
+            }
         }
     }
 

@@ -1,11 +1,13 @@
 //! Camps in Discovery and Adventure. Reuse the instanced wildlife mesh
 //! for canvas, fire bowls and flying silhouettes, outside the field journal.
+mod bedtime;
 mod breakfast;
 mod christmas;
 mod departure;
 mod dinner;
 mod hearth;
 mod installation;
+pub use bedtime::Bedtime;
 pub use breakfast::Coffee;
 pub use departure::Departure;
 pub use dinner::{Dinner, Evening};
@@ -566,6 +568,107 @@ mod tests {
                     .then_some(1600.))
                 .is_none()
             );
+        }
+    }
+
+    #[test]
+    fn bedtime_tracks_the_rest_clock_and_lies_flat_under_each_roof() {
+        use pyren3d_terrain::trail_mode::{glb::parse_glb, skeleton::Rig};
+        let rig =
+            Rig::from_glb(&parse_glb(include_bytes!("../assets/runner.glb")).unwrap()).unwrap();
+        let head = rig.names.iter().position(|name| name == "Head").unwrap();
+        for (site, id) in ["tente-trek", "tarp-leger", "tente-altitude", "tarp-rando"]
+            .into_iter()
+            .enumerate()
+        {
+            let kit = CampView {
+                site: Some(site as u8),
+                ..gear(id, 1.)
+            };
+            let camp =
+                Shelter::place(kit, true, Vec2::ZERO, 0., |p| Some(1700. + p.x * 0.09)).unwrap();
+            let sunset = 1_800_000_000_000.;
+            let mut s = Bedtime::new(camp, sunset, CampFire::Lit).unwrap();
+            let mut parts = vec![];
+            let mut last = 1.;
+            for i in 0..=136 {
+                let elapsed = f64::from(i) / 8.;
+                assert_eq!(s.advance(camp, true, elapsed), i == 136);
+                let shot = Evening::Bedtime(s);
+                let (feet, yaw) = shot.actor();
+                let pose = shot.pose(&rig);
+                assert!(shot.scene_ms() > sunset);
+                let g = rig.globals(&pose);
+                assert!(g.iter().all(|m| m.is_finite()));
+                let (focus, _, range, _, pitch) = s.shot(0.46);
+                assert!(focus.is_finite() && range > 2.);
+                parts.clear();
+                s.draw(&mut parts);
+                let power = s.draw_hearth(&mut parts, Vec2::X)[3];
+                assert!(power <= last);
+                last = power;
+                if elapsed == 2. {
+                    assert!(power > 0. && power < 1.);
+                    let solids = parts.len();
+                    s.steam(&mut parts, Vec2::X);
+                    assert!(parts.len() > solids);
+                    s.advance(camp, true, elapsed);
+                    assert_eq!(pose, Evening::Bedtime(s).pose(&rig));
+                }
+                if elapsed >= 3.25 {
+                    assert_eq!(power, 0.);
+                }
+                if elapsed >= 8.5 {
+                    let rotation = s.alignment() * glam::Quat::from_rotation_y(yaw.to_radians());
+                    let local = |v: Vec3| {
+                        camp.axes.transpose()
+                            * (feet - camp.base + rotation * (v * Vec3::new(-1., 1., 1.)))
+                    };
+                    if camp.tarp {
+                        for name in ["Head", "upperarm_l", "upperarm_r"] {
+                            let joint = rig.names.iter().position(|n| n == name).unwrap();
+                            let p = local(g[joint].w_axis.truncate());
+                            let roof = camp.size.y - (camp.size.y - 0.23) * p.x.abs() / camp.size.x;
+                            assert!(p.y + 0.12 < roof, "{id} {name} {elapsed} {p:?} {roof}");
+                        }
+                    }
+                    if elapsed < 12.5 {
+                        continue;
+                    }
+                    let at = local(g[head].w_axis.truncate());
+                    assert!(at.z < -0.5 && (0.1..0.42).contains(&at.y), "{id} {at:?}");
+                    for ankle in rig.ankles(&pose) {
+                        let p = local(ankle);
+                        assert!((0.55..camp.size.z).contains(&p.z) && p.y > 0., "{p:?}");
+                    }
+                }
+                if elapsed >= 16. {
+                    assert!(pitch > 25.);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn bedtime_skips_a_cold_fire_and_never_relights_after_rain() {
+        let mut camp = Shelter::place(gear("tente-trek", 1.), false, Vec2::ZERO, 0., |_| {
+            Some(1600.)
+        })
+        .unwrap();
+        assert!(Bedtime::new(camp, 0., CampFire::Lit).is_none());
+        camp.sleeping = true;
+        let mut shot = Bedtime::new(camp, 0., CampFire::Lit).unwrap();
+        let mut parts = vec![];
+        assert_eq!(shot.draw_hearth(&mut parts, Vec2::ZERO)[3], 1.);
+        for calm in [false, true] {
+            shot.advance(camp, calm, 0.5);
+            assert_eq!(shot.draw_hearth(&mut parts, Vec2::ZERO)[3], 0.);
+        }
+        for fire in [CampFire::Off, CampFire::Weather, CampFire::Ground] {
+            let mut shot = Bedtime::new(camp, 0., fire).unwrap();
+            assert!(!shot.advance(camp, true, 0.));
+            assert_eq!(shot.draw_hearth(&mut parts, Vec2::ZERO)[3], 0.);
+            assert!(shot.advance(camp, true, 12.));
         }
     }
 

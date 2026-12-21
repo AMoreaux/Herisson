@@ -48,7 +48,7 @@ pub struct Shelter {
     pub sleeping: bool,
     /// None for a real camp, otherwise the survey verdict.
     pub preview: Option<bool>,
-    tarp: bool,
+    pub(super) tarp: bool,
     pub(super) size: Vec3,
     pub(super) color: u32,
 }
@@ -134,6 +134,10 @@ impl Shelter {
     }
 
     pub fn draw(self, parts: &mut Vec<Part>, coffee: bool) {
+        self.draw_with_loft(parts, coffee, f32::from(self.sleeping));
+    }
+
+    pub(super) fn draw_with_loft(self, parts: &mut Vec<Part>, coffee: bool, loft: f32) {
         let start = parts.len();
         let mut mesh = Mesh(parts);
         let size = self.size;
@@ -186,7 +190,7 @@ impl Shelter {
                 mesh.rod(tip, tip + v(0.31 * sign, 0., 0.32), 0.042, 0xffffff);
             }
         } else if progress >= 1. {
-            self.bedding(&mut mesh);
+            self.bedding(&mut mesh, loft);
             if let Some((at, scale)) = self.lantern() {
                 let y = Vec3::Y * scale;
                 mesh.ball(at - y * 0.145, v(0.13, 0.012, 0.13) * scale, 0, 2.);
@@ -320,7 +324,7 @@ impl Shelter {
         }
     }
 
-    fn bedding(self, mesh: &mut Mesh) {
+    fn bedding(self, mesh: &mut Mesh, fullness: f32) {
         let mut y = 0.045;
         if let Some(pad) = self.kit.pad {
             let (thickness, tint) = if pad == "matelas-isolant" {
@@ -342,7 +346,7 @@ impl Shelter {
             } else {
                 0xe57743
             };
-            let loft = if self.sleeping { 0.19 } else { 0.09 };
+            let loft = 0.09 + 0.10 * fullness;
             for i in 0..8 {
                 let t = i as f32 / 7.;
                 mesh.ball(

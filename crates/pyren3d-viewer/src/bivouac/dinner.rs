@@ -11,12 +11,14 @@ use pyren3d_terrain::trail_mode::{
 pub enum Evening {
     Pitch(Installation),
     Dinner(Dinner),
+    Bedtime(super::Bedtime),
 }
 
 impl Evening {
     pub fn actor(self) -> (Vec3, f32) {
         match self {
             Self::Pitch(s) => s.actor(),
+            Self::Bedtime(s) => s.actor(),
             Self::Dinner(s) => s.actor(),
         }
     }
@@ -24,6 +26,7 @@ impl Evening {
     pub fn scene_ms(self) -> f64 {
         match self {
             Self::Pitch(s) => s.scene_ms(),
+            Self::Bedtime(s) => s.scene_ms(),
             Self::Dinner(s) => s.scene_ms(),
         }
     }
@@ -31,6 +34,7 @@ impl Evening {
     pub fn pose(self, rig: &Rig) -> Pose {
         match self {
             Self::Pitch(s) => s.pose(rig),
+            Self::Bedtime(s) => s.pose(rig),
             Self::Dinner(s) => s.pose(rig),
         }
     }
@@ -38,6 +42,7 @@ impl Evening {
     pub fn bag(self, back: Mat4) -> Mat4 {
         match self {
             Self::Pitch(s) => s.bag(back),
+            Self::Bedtime(s) => s.bag(back),
             Self::Dinner(s) => {
                 // Leave room for the burner beside the entrance.
                 let mut door = s.door();
