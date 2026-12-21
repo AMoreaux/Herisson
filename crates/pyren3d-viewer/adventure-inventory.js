@@ -391,7 +391,7 @@ export function autonomy(s) {
     (shortage.length ? note("Pour préparer toutes les rations, il manque " + shortage.join(" et ") + ".") : "") +
     (missing.length ? note("Pour " + (cooking ? "cuisiner au bivouac" : "monter le camp") + ", ajoute " + new Intl.ListFormat("fr").format(missing) + ".") : "") +
     (shelters.length && beddingGap ? note("Pour mieux récupérer, ajoute " + beddingGap + ".") : "") +
-    (reserve.length ? "<details><summary>Au coffre · hors calcul</summary>" +
+    (s.here?.guarded && reserve.length ? "<details><summary>Au coffre · hors calcul</summary>" +
       reserve.map(i => row(i.name, "× " + num(i.reserve))).join("") +
       (s.here?.guarded ? actions(button("pack", "Ouvrir le coffre", "", 'data-section="reserve"')) : "") + "</details>" : "") +
     "<h3>En marche</h3>" +
@@ -522,11 +522,11 @@ function bivouac(s) {
         actions(main("fold", "Annuler le montage", camp.id));
     return title + hearth + campRest(s, camp) + lighting + kitchen(s.pack.kitchen);
   }
-  const shelters = s.pack.items.filter(i => i.setupS);
+  const shelters = s.pack.items.filter(i => i.setupS && i.qty);
   if (!shelters.length)
-    return s.pack.items.some(i => i.kind === "camp") ? title + note("Emporte une tente ou un tarp pour installer ton bivouac.") : "";
+    return s.pack.items.some(i => i.qty && i.kind === "camp") ? title + note("Emporte une tente ou un tarp pour installer ton bivouac.") : "";
   const packed = shelters.filter(i => i.qty && i.slot === "bag");
-  if (!packed.length) return title + note("Ton abri est dans le coffre. Reprends-le au refuge pour pouvoir l’installer.");
+  if (!packed.length) return "";
   if (s.here || s.atHut) return title + note("Éloigne-toi du refuge pour installer ton bivouac.");
   if (s.waterOrGlacier) return title + note("Rejoins la terre ferme, hors glacier, pour installer ton bivouac.");
   return title +
@@ -666,7 +666,7 @@ function describe(i, s, ui, group) {
   const reserve = ui.section === "reserve";
   const stock = s.pack.items?.find(a => a.id === i.id);
   const owned = [stock?.qty && (stock.qty > 1 ? stock.qty + " · " : "") + slotNames[stock.slot],
-    stock?.reserve && stock.reserve + " dans le coffre"].filter(Boolean).join(" / ");
+    s.here?.guarded && stock?.reserve && stock.reserve + " dans le coffre"].filter(Boolean).join(" / ");
   const manage = shop && stock && !s.store && !s.pack.busyS
     ? button("manage", stock.qty ? "Voir dans l’équipement" : "Voir dans le coffre", i.id,
       'data-stock="' + (stock.qty ? "pack" : "reserve") + '"') : "";
@@ -783,7 +783,7 @@ function fieldTools(s, kitsOpen) {
     const { ids, completed } = s.plan.plan;
     tools.push(button("autonomy", "Mon itinéraire · " + completed + "/" + ids.length));
   } else if (!s.status?.camp) tools.push(button("autonomy", "Autonomie du sac"));
-  if (s.here?.guarded || s.pack.plans?.length)
+  if (s.here?.guarded)
     tools.push(`<button data-av="kits" aria-pressed="${kitsOpen}">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
         stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
@@ -849,10 +849,40 @@ function empty(s, ui) {
       ? main("shop", "Ouvrir la boutique") : note("Rejoins un refuge gardé pour t’équiper.")}</div>`;
 }
 
+function fieldPack(s, ui, wait) {
+  const stock = inventoryRows(s, "pack");
+  const options = { section: "pack", query: ui.query, category: ui.category };
+  const rows = groups(options, stock);
+  const item = rows.find(([i]) => i.id === ui.selected)?.[0];
+  const sections = [
+    ["Dans le sac", ["bag", "strap"]],
+    ["À portée de main", ["pocket", "hand"]],
+    ["Sur moi", ["worn"]],
+  ];
+  const contents = sections.map(([title, slots]) => {
+    const cards = rows.filter(([i]) => slots.includes(i.slot)).map(group => tile(group, item?.id, "pack")).join("");
+    return cards ? `<section><h3>${title}</h3><div class="av-grid">${cards}</div></section>` : "";
+  }).join("");
+  const filtered = ui.query || ui.category;
+  const tools = fieldTools(s, false);
+  return wait + loadout(s.pack) + `<div class="av-workbench av-field-pack" ${item ? "data-selected" : ""}>
+    <div class="av-browse">
+      ${filtered || stock.length > 6 ? filters(options, stock) : ""}
+      <div class="av-list" tabindex="0" aria-label="Contenu du sac">
+        ${contents || (filtered ? empty(s, options) : '<p class="av-empty">Aucun objet emporté.</p>')}
+        ${!filtered && tools ? `<div class="av-field-tools">${tools}</div>` : ""}
+      </div>
+    </div>
+    ${item ? describe(item, s, options, [item]) : "<div hidden></div>"}
+  </div>`;
+}
+
 export function inventory(s, view, ui = {}) {
   const shop = view === "shop";
   const hut = s.store || s.here;
   const outside = !hut?.guarded;
+  const wait = s.pack.busyS && !s.status?.camp?.cooking ? `<span data-gear-time>${esc(gearTime(s.pack.busyLabel, s.pack.busyS))}</span>` : "";
+  if (!shop && !s.here?.guarded) return fieldPack(s, ui, wait);
   const section = shop ? "shop" : ui.section === "reserve" ? "reserve" : "pack";
   // In the single-column shop the first item is not visible until selected.
   const compact = shop && ui.compact;
@@ -868,7 +898,6 @@ export function inventory(s, view, ui = {}) {
   const nav = s.store ? "" : `<nav aria-label="Matériel">${Object.entries(tabs).map(([key, title]) => {
     return button("section", key === "shop" && outside ? "Catalogue" : title, key, `aria-pressed="${key === section}"`);
   }).join("")}</nav>`;
-  const wait = s.pack.busyS && !s.status?.camp?.cooking ? `<span data-gear-time>${esc(gearTime(s.pack.busyLabel, s.pack.busyS))}</span>` : "";
   const plan = kitsOpen && s.pack.plans?.find(p => p.name === ui.kit.name);
   if (kitsOpen && s.here?.guarded && (ui.kit.updating || !plan))
     return nav + wait + kitEditor(s.pack.items, ui.kit, plan);
@@ -878,13 +907,11 @@ export function inventory(s, view, ui = {}) {
   const top = nav + wait + loadout(s.pack);
   const tiles = list.map(g => tile(g, compact ? null : item?.id, section, ui.sort)).join("");
   const heading = shop ? `<div class="av-shop-name">${outside ? "Achat en refuge uniquement." : esc(hut.name) + (s.store ? " · Achat sur place uniquement" : "")}</div>` : "";
-  const readOnly = section === "reserve" && !s.here?.guarded && list.length > 0;
   const showFilters = ui.query || ui.category || (shop ? list.length > 0 : list.length > 6);
   const doll = section === "pack" && !item && !kitsOpen;
   return top + `<div class="av-workbench" ${shop ? "data-shop" : ""} ${doll ? "data-outfit" : ""} ${selected || kitsOpen ? "data-selected" : ""}>
     <div class="av-browse">${heading}${showFilters ? filters({ ...ui, section }, stock) : ""}
       <div class="av-list" tabindex="0" aria-label="${tabs[section]}">
-      ${readOnly ? note("Récupère ces objets dans un refuge gardé.") : ""}
       ${section === "pack" ? fieldTools(s, kitsOpen) : ""}
       ${tiles ? `<div class="av-grid">${tiles}</div>` : empty(s, ui)}
       </div>

@@ -1712,3 +1712,18 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
 .av-kit-choice select { flex: 1; }
 .av-kit-choice input[type=number] { width: 74px; }
 .av-kit-editor .av-kit-choice > div:has(select:disabled:only-child) { display: none; }
+
+.av-field-pack:not([data-selected]) { grid-template-columns: minmax(0, 1fr); }
+.av-field-pack .av-list section + section,
+.av-field-tools { margin-top: 20px; }
+.av-field-pack .av-list section h3 {
+  margin: 0 0 9px;
+  font-size: 15px;
+  color: var(--av-muted);
+}
+.av-field-tools { border-top: 1px solid var(--av-line); padding-top: 12px; }
+.av-field-pack .av-meta :is([data-slot="bag"], [data-slot="worn"]) { display: none; }
+@media (min-width: 801px) and (min-height: 511px) {
+  .av-dialog[data-gear][open]:has(.av-field-pack) { width: min(920px, 96vw); }
+  .av-field-pack[data-selected] { grid-template-columns: minmax(0, 1fr) 40%; }
+}

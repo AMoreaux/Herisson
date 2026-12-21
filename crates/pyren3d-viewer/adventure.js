@@ -312,17 +312,18 @@ export function adventureDesk() {
     dialog.toggleAttribute("data-quests", questPage());
     dialog.toggleAttribute("data-service", serviceView(page));
     const token = ++serial;
-    at("#av-heading").textContent = isGear && !state.store ? "Matériel" : names[page] || "Carnet";
+    const fieldPack = page === "pack" && !state.here?.guarded;
+    at("#av-balance").parentElement.hidden = fieldPack;
+    at("#av-heading").textContent = fieldPack ? "Mon sac" : isGear && !state.store ? "Matériel" : names[page] || "Carnet";
     dialog.toggleAttribute("data-book", page === "book");
     const emergency = !!state.status.distress;
     at("[data-av=back]").hidden = emergency || page === "book" || page === "incident";
     at("[data-av=close]").hidden = emergency;
     dialog.toggleAttribute("data-emergency", emergency);
     at("#av-balance").textContent = state.journey.drops;
-    if (gear.kit && !state.here?.guarded) {
-      const plans = state.pack.plans;
-      const plan = plans.find(p => p.name === gear.kit.name) || plans[0];
-      gear.kit = plan && { name: plan.name };
+    if (fieldPack) {
+      gear.kit = null;
+      gear.section = "pack";
     }
     const compact = page === "shop" && compactShop.matches;
     const panelOnly = compact && change === "selection";
@@ -378,7 +379,7 @@ export function adventureDesk() {
           b.disabled = true;
     }
     const parent = trail.at(-1)?.page;
-    const backLabel = parent === "pack" || (page === "autonomy" && !parent) ? "Retour à l’équipement"
+    const backLabel = parent === "pack" || (page === "autonomy" && !parent) ? (state.here?.guarded ? "Retour à l’équipement" : "Retour au sac")
       : parent === "board" ? "Retour aux expéditions" : parent === "advice" ? "Retour au gardien"
       : parent === "dorm" ? "Retour au dortoir" : parent === "bench" ? "Retour au coin du feu"
       : parent === "refuge" || state.status.room && (questPage() || serviceView(page)) ? "Retour au refuge" : "Retour au carnet";
