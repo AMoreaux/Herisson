@@ -35,6 +35,21 @@ pub(super) struct Appearance {
     strapped_axe: &'static str,
 }
 
+impl Article {
+    fn height(self) -> f32 {
+        0.181 + self.capacity as f32 / 1000. * 0.0028
+    }
+
+    fn top(self) -> f32 {
+        self.height()
+            + if self.capacity >= 20_000 {
+                1.26 + 0.082
+            } else {
+                1.292
+            }
+    }
+}
+
 impl Appearance {
     pub(super) fn holding(&self) -> bool {
         self.hands.iter().any(|a| !a.id.is_empty())
@@ -52,6 +67,17 @@ fn length(id: &str, fallback: f32) -> f32 {
 }
 
 impl Outfit {
+    pub fn snow_gear(&self) -> crate::adventure_powder::Gear {
+        let a = self.adventure.unwrap_or_default();
+        let gear = self.gesture_gear();
+        crate::adventure_powder::Gear {
+            shirt: if self.top.is_some() { a.shirt } else { "" },
+            hood: gear.jacket,
+            bag: if gear.straps { a.bag.id } else { "" },
+            bag_top: a.bag.top(),
+        }
+    }
+
     pub fn gesture_gear(&self) -> crate::adventure_gestures::Gear {
         use TypeCouche::{Veste, VesteIsolante};
         crate::adventure_gestures::Gear {

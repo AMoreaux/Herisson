@@ -5,7 +5,7 @@
 //! WebGL2: instance data lives in a vertex buffer (no storage buffers), the
 //! per-draw parameters in a 256-byte-aligned uniform buffer, each list is
 //! bound with a byte offset into the instance buffer (no base instance). One
-//! draw call per model × LOD: at most 33 (≤ 40 in the spec).
+//! draw call per model × LOD: at most 34 (≤ 40 in the spec).
 
 use std::borrow::Cow;
 
@@ -38,7 +38,8 @@ pub const MESH_TUFT: usize = 32;
 pub const MESH_OUTCROP: usize = 33;
 pub const MESH_CONIFER: usize = MESH_OUTCROP + 3;
 pub const MESH_TALUS: usize = MESH_CONIFER + 12;
-const MESH_COUNT: usize = MESH_TALUS + 1;
+pub const MESH_CLIFF: usize = MESH_TALUS + 1;
+const MESH_COUNT: usize = MESH_CLIFF + 1;
 
 /// What the shader does with a draw (`info.x`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,6 +140,7 @@ pub fn all_meshes() -> Vec<VegMesh> {
         }
     }
     out.push(crate::illustration::talus_mesh());
+    out.push(crate::illustration::cliff_mesh());
     debug_assert_eq!(out.len(), MESH_COUNT);
     out
 }

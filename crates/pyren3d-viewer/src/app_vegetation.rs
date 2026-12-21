@@ -37,7 +37,7 @@ use pyren3d_terrain::{
 use super::{now_ms, App};
 use crate::vegetation as page;
 use crate::vegetation_gpu::{
-    DrawCall, DrawKind, DrawUniform, VegInstance, MESH_BLOCK, MESH_CLAST, MESH_CONIFER,
+    DrawCall, DrawKind, DrawUniform, VegInstance, MESH_BLOCK, MESH_CLAST, MESH_CLIFF, MESH_CONIFER,
     MESH_IMPOSTOR, MESH_NEVE, MESH_OUTCROP, MESH_SNAG_FULL, MESH_SNAG_SIMPLE, MESH_TALUS,
     MESH_TREE_FULL, MESH_TREE_SIMPLE, MESH_TUFT,
 };
@@ -63,7 +63,8 @@ const PLAN_MOVE_M: f32 = 32.0;
 /// blocks (3), clasts, névés.
 const TUFT_RANGE_M: f32 = 16.0;
 const TUFT_SLOT: usize = 32;
-const SLOTS: usize = TUFT_SLOT + 1;
+const CLIFF_SLOT: usize = TUFT_SLOT + 1;
+const SLOTS: usize = CLIFF_SLOT + 1;
 
 type RecKey = (JobKind, i32, i32);
 
@@ -440,6 +441,7 @@ fn slot_info(slot: usize, illustrated: bool) -> (usize, DrawKind, u8) {
         27..=29 => (MESH_BLOCK + slot - 27, DrawKind::Block, 0),
         30 if illustrated => (MESH_TALUS, DrawKind::Clast, 0),
         30 => (MESH_CLAST, DrawKind::Clast, 0),
+        CLIFF_SLOT => (MESH_CLIFF, DrawKind::Block, 0),
         TUFT_SLOT => (MESH_TUFT, DrawKind::Tuft, 0),
         _ => (MESH_NEVE, DrawKind::Neve, 0),
     }
@@ -664,7 +666,17 @@ impl App {
                         [x as f32, z as f32]
                     })
                 });
+            let pass = self.nearby_pass();
             let key = hash_of(&(
+                pass.map(|(_, center)| {
+                    (
+                        center.to_array().map(f32::to_bits),
+                        self.vegetation.drawn_sig,
+                        self.relief.stride(),
+                        self.trail_state.world.len(),
+                        self.vegetation_tier(),
+                    )
+                }),
                 clearing.map(|at| at.map(f32::to_bits)),
                 density.to_bits(),
                 self.gpu
@@ -1097,6 +1109,19 @@ impl App {
         }
     }
 
+    fn nearby_pass(&self) -> Option<(&'static crate::proximity::Pass, glam::Vec2)> {
+        if !crate::ortho::illustrated() {
+            return None;
+        }
+        let cam = self.camera.position;
+        crate::proximity::PASSES.iter().find_map(|pass| {
+            let (x, z) = self.layout.projection.to_local(pass.lon, pass.lat);
+            let center = glam::Vec2::new(x as f32, z as f32);
+            (center.distance_squared(glam::Vec2::new(cam.x, cam.z)) < 180. * 180.)
+                .then_some((pass, center))
+        })
+    }
+
     /// Builds the instance lists: tiles in view, nearest first; per
     /// instance its LOD band (hysteresis) and the neighbouring band while it
     /// is in a fade window.
@@ -1117,6 +1142,85 @@ impl App {
             height_visibility(HeightGroup::Rocks, mode, height),
             height_visibility(HeightGroup::Neves, mode, height),
         ];
+        let mut lists: Vec<Vec<VegInstance>> = vec![Vec::new(); SLOTS];
+        let mut total = 0usize;
+        if vis[1] > 0. && !self.trail_state.world.is_empty() {
+            if let Some((pass, center)) = self.nearby_pass() {
+                self.trail_snap_index();
+                let stride = self.relief.stride();
+                let ground = |x, z| {
+                    super::app_trail::drawn_ground(
+                        &self.layout,
+                        &self.heights,
+                        &self.trail.drawn,
+                        stride,
+                        x,
+                        z,
+                    )
+                };
+                let tier = self.vegetation_tier();
+                let mut place = |stone: crate::proximity::Stone| {
+                    let p = center + stone.at;
+                    let (x, z) = (p.x as f64, p.y as f64);
+                    let size = stone.width;
+                    if total >= MAX_INSTANCES
+                        || clearing.is_some_and(|c| p.distance(glam::Vec2::from(c)) < 12. + size)
+                        || self
+                            .vegetation
+                            .camp
+                            .is_some_and(|c| c.footprint.intersects(VegKind::Block, [x, z], size))
+                        || self.trail_state.lakes.in_water(x, z)
+                        || self.trail.snap_index.as_ref().is_some_and(|(_, idx)| {
+                            if stone.variant.is_some() {
+                                let clearance = if pass.ridge { 0.64 } else { 0.92 };
+                                return idx
+                                    .nearest([x, z], clearance + 0.69 * f64::from(size))
+                                    .is_some();
+                            }
+                            // Cover the complete slab with overlapping clearance discs.
+                            let axis = glam::Vec2::from_angle(stone.yaw) * size;
+                            (-2..=2).any(|i| {
+                                let q = p + axis * (i as f32 * 0.25);
+                                idx.nearest([q.x as f64, q.y as f64], 0.92 + 0.40 * f64::from(size))
+                                    .is_some()
+                            })
+                        })
+                    {
+                        return;
+                    }
+                    let Some(y) = ground(x, z) else {
+                        return;
+                    };
+                    let r = f64::from(size) * 0.4;
+                    let slope = |dx, dz| {
+                        ((ground(x + dx, z + dz).unwrap_or(y)
+                            - ground(x - dx, z - dz).unwrap_or(y))
+                            / (2. * r as f32))
+                            .clamp(-1., 1.)
+                    };
+                    let large = stone.variant.is_none() && size >= 7.;
+                    let shear = if large { 0.52 } else { 1. };
+                    let burial = if large { 0.12 } else { 0.045 };
+                    let shade = stone.shade;
+                    let grey = 105 + (shade * 36.) as u8;
+                    lists[stone.variant.map_or(CLIFF_SLOT, |v| 27 + v)].push(VegInstance {
+                        pos: [p.x, y - size * burial, p.y],
+                        a: [size, stone.yaw, shade, 0.],
+                        // Negative model IDs encode the vertical scale for these blocks only.
+                        b: [
+                            shear * slope(r, 0.),
+                            shear * slope(0., r),
+                            shade,
+                            -stone.stretch,
+                        ],
+                        tint: [grey + 5, grey, grey + 12, 255],
+                    });
+                    total += 1;
+                };
+                pass.visit(tier, &mut place);
+                pass.cornices(tier, place);
+            }
+        }
         let state = &mut self.vegetation;
         let mut order: Vec<(f64, RecKey)> = state
             .records
@@ -1138,8 +1242,6 @@ impl App {
             })
             .collect();
         order.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        let mut lists: Vec<Vec<VegInstance>> = vec![Vec::new(); SLOTS];
-        let mut total = 0usize;
         let mut reach = lod.trees[2];
         let h = HYSTERESIS;
         'tiles: for (_, key) in order {
@@ -1216,10 +1318,29 @@ impl App {
                         bands[1] = bands[1].or(Some(s - 1));
                     }
                 }
-                for band in bands.into_iter().flatten() {
-                    if let Some(slot) = slot_of(model, band) {
-                        lists[slot].push(inst);
-                        total += 1;
+                // Align attached rock to the visible triangle after LOD snapping.
+                if rec.rule == PhotoRule::Cretes
+                    && kind_of_model(model) == VegKind::Block
+                    && inst.a[0] > 5.
+                {
+                    if bands[0].is_none() || inst.b[0] * inst.b[0] + inst.b[1] * inst.b[1] < 0.81 {
+                        continue;
+                    }
+                    inst.a[1] = inst.b[1].atan2(inst.b[0])
+                        + std::f32::consts::FRAC_PI_2
+                        + (inst.a[2] - 0.5) * 0.22;
+                    inst.b[3] = -(0.82 + 0.56 * inst.a[2]);
+                    inst.pos[1] -= 0.1 * inst.a[0];
+                    inst.b[0] *= 0.48;
+                    inst.b[1] *= 0.48;
+                    lists[CLIFF_SLOT].push(inst);
+                    total += 1;
+                } else {
+                    for band in bands.into_iter().flatten() {
+                        if let Some(slot) = slot_of(model, band) {
+                            lists[slot].push(inst);
+                            total += 1;
+                        }
                     }
                 }
                 if total >= MAX_INSTANCES {
@@ -1290,6 +1411,34 @@ impl App {
         state.instances = total;
         state.tree_reach_m = reach;
         self.gpu.set_vegetation_instances(&flat);
+        let center = [cam.x, cam.z].map(|v| (v * 2.).round() * 0.5);
+        let range = lod.block_shadow.min(58.);
+        if crate::ortho::illustrated() && vis[1] > 0. && range > 0. {
+            let mut pixels = vec![0; 2 * crate::illustration::CONTACT_SIDE.pow(2)];
+            let mut active = false;
+            for slot in [27, 28, 29, CLIFF_SLOT] {
+                for stone in &lists[slot] {
+                    if stone.b[2] >= vis[1]
+                        || stone.a[0] < 0.65
+                        || glam::Vec3::from(stone.pos).distance_squared(cam) > (range + 12.).powi(2)
+                    {
+                        continue;
+                    }
+                    crate::illustration::stamp_contact(
+                        &mut pixels,
+                        [stone.pos[0] - center[0], stone.pos[2] - center[1]],
+                        stone.a[0],
+                        stone.a[1],
+                        slot == CLIFF_SLOT,
+                    );
+                    active = true;
+                }
+            }
+            self.gpu
+                .set_contacts(center, if active { range } else { 0. }, &pixels);
+        } else {
+            self.gpu.set_contacts(center, 0., &[]);
+        }
     }
 
     fn tufts_enabled(&self, height: f32) -> bool {
@@ -1504,7 +1653,7 @@ impl App {
                     "impostor": if active { count(24..25) } else { 0 },
                 },
                 "snags": if active { count(25..27) } else { 0 },
-                "blocks": if active { count(27..30) } else { 0 },
+                "blocks": if active { count(27..30) + state.slots[CLIFF_SLOT].count } else { 0 },
                 "clasts": if active { count(30..31) } else { 0 },
                 "neves": if active { count(31..32) } else { 0 },
                 "grass": if active { state.slots[TUFT_SLOT].count } else { 0 },

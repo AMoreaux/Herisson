@@ -133,6 +133,7 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) panorama: crate::adventure_camera::Panorama,
     pub(in crate::app) footprints: crate::footprints::Footprints,
     pub(in crate::app) spindrift: crate::adventure_spindrift::Spindrift,
+    pub(in crate::app) powder: crate::adventure_powder::Powder,
     pub(in crate::app) breath: crate::adventure_breath::Breath,
     pub(in crate::app) gestures: crate::adventure_gestures::Gestures,
     pub(in crate::app) encounter: crate::adventure_encounter::Encounter,
@@ -354,6 +355,7 @@ impl App {
             panorama: Default::default(),
             footprints: Default::default(),
             spindrift: Default::default(),
+            powder: Default::default(),
             breath: Default::default(),
             gestures: Default::default(),
             encounter: Default::default(),
@@ -661,6 +663,12 @@ impl App {
                 a.ridge = Some(ridge);
             }
             let reached = plan.completed() > previous && plan.ids()[previous] == site.id;
+            let tracked = a.journey.objective() == site.id;
+            let premium = if tracked {
+                a.journey.expedition_bonus(&site.id, 0., 0., site.iconic).1
+            } else {
+                0
+            };
             let prize = a.journey.visit(
                 run,
                 &site.id,
@@ -687,7 +695,19 @@ impl App {
             } else {
                 site.name.clone()
             };
-            feed(if prize > 0 { "place" } else { "visit" }, &label, prize);
+            let paid_bonus = if prize > 0 { premium } else { 0 };
+            feed(
+                if prize > 0 { "place" } else { "visit" },
+                &label,
+                prize - paid_bonus,
+            );
+            if paid_bonus > 0 {
+                feed(
+                    "goal",
+                    &format!("Expédition réussie · {}", site.name),
+                    paid_bonus,
+                );
+            }
             if bonus > 0 {
                 feed("party", &site.name, bonus);
             }

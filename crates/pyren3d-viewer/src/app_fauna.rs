@@ -248,6 +248,12 @@ impl App {
                 && !self.trail.free.swimming
                 && self.trail.swim.blend < 0.1
                 && eye.distance_squared(Vec3::from_array(feet.map(|p| p as f32))) < 45. * 45.;
+            if let Some(w) = weather.filter(|_| outdoors && !a.pack.camped()) {
+                a.powder.advance(dt, w, drift, a.gestures.motion);
+                if visible {
+                    a.powder.draw(scene.wind, &mut f.batches[2]);
+                }
+            }
             let air = weather
                 .filter(|_| visible)
                 .map(|w| crate::adventure_breath::Air {

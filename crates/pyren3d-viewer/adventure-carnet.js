@@ -386,7 +386,8 @@ export function searchPlaces(s, value) {
           (x.access ? note(accessText(x.access)) : "") +
           (x.kind === "eau"
             ? ""
-            : actions(x.visited ? button("gps", s.status?.room ? "Sortir et y aller" : "Y aller", x.id) : "", directions(s, x.id), button("share", "Montrer ce lieu", x.id))) +
+            : actions(x.visited && s.journey?.pin !== x.id ? button("pin", s.journey?.pin ? "Remplacer l’objectif" : "Définir comme objectif", x.id) : "",
+                x.visited ? button("gps", s.status?.room ? "Sortir et y aller" : "Y aller", x.id) : "", directions(s, x.id), button("share", "Montrer ce lieu", x.id))) +
           "</article>",
       )
       .join("") || note("Aucun repère identifié sous ce nom.")

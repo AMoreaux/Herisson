@@ -156,6 +156,7 @@ pub struct ChaseCamera {
     /// Seconds since the last mouse action.
     pub idle_s: f64,
     initialised: bool,
+    ridge_lift: f64,
 }
 
 impl ChaseCamera {
@@ -172,6 +173,7 @@ impl ChaseCamera {
             velocity: [0.0; 3],
             idle_s: f64::INFINITY,
             initialised: false,
+            ridge_lift: 0.,
         }
     }
 
@@ -312,13 +314,55 @@ impl ChaseCamera {
             self.eye[1] = self.eye[1].max(f64::from(g) + CAMERA_CLEARANCE_M);
         }
         let aim = [feet[0], feet[1] + AIM_HEIGHT_M, feet[2]];
-        let (h, p) = look_at(self.eye, aim);
-        (self.eye, h, p)
+        // Measure the lower of the two lateral drops, so a single
+        // mountainside never triggers a rise. Yield to recent manual input.
+        // Keep the stored zoom and damping state independent of the lift.
+        let mut eye = self.eye;
+        if reduced_motion {
+            self.ridge_lift = 0.;
+        } else {
+            let mut exposure = 0_f64;
+            if self.idle_s > 2. && feet[1] > 1800. {
+                let (s, c) = runner_heading.to_radians().sin_cos();
+                for radius in [7., 18.] {
+                    let flank = |sign: f64| {
+                        sample(feet[0] + sign * radius * c, feet[2] - sign * radius * s)
+                    };
+                    if let (Some(left), Some(right)) = (flank(-1.), flank(1.)) {
+                        let drop = feet[1] - f64::from(left.max(right));
+                        exposure = exposure.max((drop / radius - 0.30) / 0.56);
+                    }
+                }
+            }
+            let target = exposure.min(1.) * 4.4;
+            let tau = if target > self.ridge_lift { 0.85 } else { 1.35 };
+            self.ridge_lift += (target - self.ridge_lift) * (1. - (-dt / tau).exp());
+            eye[1] += self.ridge_lift;
+            // Keep the skyline in frame as we rise. Trace the extended
+            // sightline so looking downhill never puts the eye inside rock.
+            if self.ridge_lift > 0.01 {
+                let back = (eye[0] - aim[0]).hypot(eye[2] - aim[2]).max(0.01);
+                let scale = 1. + 1.18 * self.ridge_lift / back;
+                let (dx, dz) = ((eye[0] - aim[0]) * scale, (eye[2] - aim[2]) * scale);
+                eye[0] = aim[0] + dx;
+                eye[2] = aim[2] + dz;
+                for i in 1..=6 {
+                    let t = f64::from(i) / 6.;
+                    if let Some(y) = sample(aim[0] + t * dx, aim[2] + t * dz) {
+                        let clearance = if i == 6 { CAMERA_CLEARANCE_M } else { 0.25 };
+                        eye[1] = eye[1].max(aim[1] + (f64::from(y) + clearance - aim[1]) / t);
+                    }
+                }
+            }
+        }
+        let (h, p) = look_at(eye, aim);
+        (eye, h, p)
     }
 
     /// Jumps to the target (after a seek): no damping lag.
     pub fn snap(&mut self) {
         self.initialised = false;
+        self.ridge_lift = 0.;
         self.heading_velocity = 0.;
         self.velocity = [0.; 3];
     }
@@ -344,6 +388,53 @@ pub enum Recentre {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ridge_pullback_clears_the_approach_and_keeps_the_runner_centred() {
+        let mut cam = ChaseCamera::new(false, Some(4.));
+        let ground = |x: f64, z: f64| Some((3200. - x.abs() + (-z - 4.).max(0.) * 1.25) as f32);
+        let (eye, heading, pitch) =
+            cam.update([0., 3200., 0.], 0., Recentre::Orbit, false, 4., &ground);
+        assert!(eye[2] < -8.);
+        assert!(eye[1] >= f64::from(ground(eye[0], eye[2]).unwrap()) + CAMERA_CLEARANCE_M);
+        assert_eq!(
+            (heading, pitch),
+            look_at(eye, [0., 3200. + AIM_HEIGHT_M, 0.])
+        );
+    }
+
+    #[test]
+    fn ridge_rises_in_both_directions_and_settles_without_changing_zoom() {
+        for heading in [0., 180.] {
+            let mut cam = ChaseCamera::new(false, None);
+            cam.heading = heading;
+            let zoom = cam.distance;
+            let mut frame = |reduced: bool, both: bool| {
+                cam.update(
+                    [0., 3200., 0.],
+                    heading,
+                    Recentre::Orbit,
+                    reduced,
+                    1. / 30.,
+                    &|x, _| Some(3200. - if both || x > 0. { x.abs() as f32 } else { 0. }),
+                )
+                .0[1]
+            };
+            let base = frame(false, false);
+            let first = frame(false, true);
+            assert!(first > base && first < base + 0.25);
+            for _ in 0..100 {
+                frame(false, true);
+            }
+            assert!(frame(false, true) > base + 4.);
+            for _ in 0..210 {
+                frame(false, false);
+            }
+            assert!((frame(false, false) - base).abs() < 0.04);
+            assert!((frame(true, true) - base).abs() < 0.001);
+            assert_eq!(cam.distance, zoom);
+        }
+    }
 
     #[test]
     fn orbit_preserves_world_bearing_when_runner_turns_or_stops() {

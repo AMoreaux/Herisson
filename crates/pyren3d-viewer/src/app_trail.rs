@@ -482,6 +482,19 @@ impl App {
     pub(super) fn trail_note_drawn(&mut self, drawn: &[TileId]) {
         let mut keys: Vec<(u32, u32, u32)> = drawn.iter().map(|t| (t.level, t.x, t.y)).collect();
         keys.sort_unstable();
+        // OSM heights follow visible leaves, not individual network arrivals.
+        // A replaced leaf covers both splits and merges, even on a cache hit.
+        if self.trail.drawn != keys && !self.trail_state.lines.is_empty() {
+            for &(level, x, y) in &self.trail.drawn {
+                if keys.binary_search(&(level, x, y)).is_err() {
+                    self.redrape.trail_queued += pyren3d_terrain::mark_lines(
+                        self.trail_state.lines.iter_mut(),
+                        &self.layout,
+                        pyren3d_terrain::TileChange::Unloaded(TileId { level, x, y }),
+                    );
+                }
+            }
+        }
         self.trail.drawn = keys;
     }
 
@@ -2402,7 +2415,7 @@ impl App {
         }
     }
 
-    fn trail_snap_index(&mut self) {
+    pub(super) fn trail_snap_index(&mut self) {
         let count = self.trail_state.world.len();
         if self
             .trail
@@ -2923,6 +2936,7 @@ impl App {
         for (slot, m) in joints.iter_mut().zip(rig.skin_matrices(&pose)) {
             *slot = m;
         }
+        let mut snow = [0.; 4];
         if let Some(wardrobe) = &mut st.wardrobe {
             let mut look = match st.sub {
                 SubMode::Replay | SubMode::FreeRun => crate::outfit::Outfit::default(),
@@ -2957,6 +2971,22 @@ impl App {
                         * Mat4::from_translation(Vec3::Y * motion.bag_lift()))
                     .to_cols_array();
                 }
+                if self.dawn.is_some()
+                    || self.weather.reduced
+                    || a.book.indoors
+                    || a.pack.camped()
+                    || staging
+                    || st.free.swimming
+                    || st.swim.blend > 0.1
+                {
+                    a.powder = Default::default();
+                } else {
+                    snow = a.powder.dress(
+                        look.snow_gear(),
+                        model * Mat4::from_cols_array(&joints[crate::outfit::BAG]),
+                        model * Mat4::from_cols_array(&joints[crate::outfit::COLLAR]),
+                    );
+                }
             }
             if staging {
                 let bag = &mut joints[crate::outfit::BAG];
@@ -2986,6 +3016,7 @@ impl App {
             tee: hex_to_linear_rgba(&tee, 1.0),
             params: [st.fade as f32, shadow, 0.0, 0.0],
             plane: [n.x, n.y, n.z, n.dot(feet)],
+            snow,
             joints,
         };
         self.gpu.write_runner(&uniform);
@@ -3435,27 +3466,7 @@ pub(super) fn drawn_ground(
     x: f64,
     y: f64,
 ) -> Option<f32> {
-    let (ox, oy) = (layout.origin_x, layout.origin_y);
-    for level in (0..=layout.max_level).rev() {
-        let n = layout.tiles_per_side(level);
-        let size = layout.tile_size(level);
-        let tx = (((x - ox) / size).floor().max(0.0) as u32).min(n - 1);
-        let ty = (((y - oy) / size).floor().max(0.0) as u32).min(n - 1);
-        if drawn.binary_search(&(level, tx, ty)).is_ok() {
-            let id = TileId {
-                level,
-                x: tx,
-                y: ty,
-            };
-            if let Some(h) = heights
-                .get(&id)
-                .and_then(|tile| pyren3d_terrain::mesh_height(layout, id, tile, stride, x, y))
-            {
-                return Some(h);
-            }
-        }
-    }
-    ground_height(layout, heights, x, y)
+    pyren3d_terrain::drawn_height_and_level(layout, heights, drawn, stride, x, y).map(|p| p.0)
 }
 
 /// Running totals of the Réaliste session, for the hooks.

@@ -50,6 +50,14 @@ Par temps froid et venteux, regarde les crêtes enneigées du côté d’où vie
 
 Il peut encore y avoir des panaches sur les sommets quand le sentier est déjà sec. Le jeu estime la poudreuse disponible à partir de la neige au sol, de l’altitude et de la température. Il raccourcit le trajet de la rafale au loin pour qu’on puisse la suivre du regard. L’effet reste local et disparaît avec la réduction des animations.
 
+### La neige sur les vêtements
+
+Sous les flocons, rapproche la caméra derrière ton personnage. La neige se pose peu à peu sur ses épaules, dans les plis de la capuche de sa veste et sur le haut du sac. Même après la fin de l’averse, une rafale de poudreuse peut encore blanchir la tenue.
+
+Reprends la marche les mains libres. Quand ton personnage resserre ses bretelles, quelques petits paquets de neige se détachent d’un côté puis de l’autre. Le vent les emporte et un peu de blanc reste sur le tissu. La pluie et le redoux accélèrent la fonte.
+
+La neige reste propre à chaque pièce portée. Elle disparaît en changeant cette pièce ou en quittant la sortie. Cet effet visuel respecte la réduction des animations et ne modifie ni le poids du sac ni la protection contre le froid.
+
 ### Suivre son regard
 
 En marchant de jour, ton personnage peut tourner la tête vers un isard, lever le menton pour suivre un vautour fauve ou laisser son regard sur un coin de lac. En Poursuite, regarde du côté où il se tourne. Tu peux y découvrir un animal avant qu’il entre dans le cadre. Quand le relief ou les arbres lui cachent la vue, il regarde à nouveau le chemin.
@@ -510,7 +518,19 @@ Le tracé est orienté au nord. Le point vert indique le départ, le point orang
 
 Le tableau **Expéditions** réunit les itinéraires et les défis disponibles. Sur téléphone, touche une ligne pour voir sa fiche. Sur ordinateur, elle apparaît à droite. **Ajouter à la carte** mémorise le lieu sans changer de cap. **Définir comme objectif** l’ajoute aussi à la carte et indique son cap sur la boussole sans démarrer la marche. **Retirer l’objectif** conserve le repère. **Lancer le GPS** démarre le guidage. Quand un passage bloque, le GPS peut guider jusqu’au passage sans permettre de le franchir.
 
-Les gouttes affichées correspondent à la récompense totale si l’objectif est suivi. Une première visite de refuge rapporte 30 gouttes ou 90 avec suivi. La première observation d’un isard rapporte 25 gouttes ou 55 avec suivi. Pour les 100 gouttes du défi de montée, active le suivi avant de franchir 1 500 m de D+ sur une seule sortie.
+Le tableau estime les gouttes à l’arrivée si tu définis la destination comme objectif. Une première visite de refuge rapporte 30 gouttes ou 90 avec suivi, avant la prime d’expédition. Les lieux déjà visités peuvent redevenir des objectifs depuis le tableau ou la recherche de lieux. Le GPS seul ne déclenche aucune prime.
+
+La prime dépend de l’effort réalisé entre la sélection et l’arrivée validée, même après une nuit. Additionne les kilomètres parcourus et 1 km pour 100 m de montée. La prévision s’arrête à la destination, même pour un aller-retour. Un changement d’objectif ou un secours annule l’effort accumulé. Les boucles d’entraînement et les défis ont leurs propres règles.
+
+| Effort minimum | Niveau | Prime |
+| --- | --- | ---: |
+| 0,5 km | Promenade | 15 |
+| 2 km | Randonnée | 40 |
+| 5 km | Randonnée sportive | 75 |
+| 10 km | Haute montagne | 120 |
+| 15 km et sommet légendaire | Expédition légendaire | 185 |
+
+Une destination ne rapporte qu’une fois par jour du jeu. Une nouvelle ascension de l’Aneto avec objectif et cordée validée peut rapporter 50 gouttes de revisite et 185 de prime. La prime de première cordée reste unique. La première observation d’un isard rapporte 25 gouttes ou 55 avec suivi. Pour les 100 gouttes du défi de montée, active le suivi avant de franchir 1 500 m de D+ sur une seule sortie.
 
 ## Gérer ses kits
 

@@ -109,6 +109,7 @@ fn the_belt_has_no_shoulder_straps() {
     change(&mut pack, &mut run, "buy", "ceinture-trail-2", "worn");
     let look = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
     assert!(!look.gesture_gear().straps);
+    assert!(look.snow_gear().bag.is_empty());
 }
 
 #[test]
@@ -225,6 +226,10 @@ fn active_layers_and_external_tools_follow_the_equipment_slots() {
     let look = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
     let gear = look.gesture_gear();
     assert!(gear.straps && gear.jacket && gear.occupied);
+    let snowy = look.snow_gear();
+    assert_eq!(snowy.shirt, shell);
+    assert_eq!(snowy.bag, "sac-alpinisme-35");
+    assert!(snowy.hood);
     assert_eq!(look.axe, Place::On);
     assert_eq!(look.spikes, Place::On);
     assert!(look.waterproof);
@@ -236,6 +241,8 @@ fn active_layers_and_external_tools_follow_the_equipment_slots() {
     let gear = packed.gesture_gear();
     assert!(gear.straps && !gear.jacket && !gear.occupied);
     assert_eq!(packed.top, None);
+    assert!(!packed.snow_gear().hood && packed.snow_gear().shirt.is_empty());
+    assert_eq!(packed.snow_gear().bag, snowy.bag);
     let attached = redraw(&mut model, packed);
     assert!(attached.joints.iter().all(|j| usize::from(j[0]) < LEFT));
     change(

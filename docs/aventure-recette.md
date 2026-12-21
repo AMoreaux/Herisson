@@ -222,6 +222,14 @@ Tourner la caméra pendant la rafale. Les panaches doivent rester ancrés au rel
 
 Le [modèle visuel](../crates/pyren3d-viewer/src/adventure_spindrift.rs) cherche des maxima locaux jusqu’à 1 650 m au vent. Il utilise la couverture temporaire et une approximation de la neige permanente entre 3 000 et 3 200 m. Il ne modélise ni la cohésion de la neige ni le transport de masse. Les conditions de marche et le journal vérifié restent inchangés.
 
+### Vérifier la neige sur les vêtements
+
+Sur ordinateur et téléphone, équiper une veste et un sac de randonnée de 20 L. Garder les mains libres. En local, placer le marcheur en (4510, −4540), cap 175°, avec l’horloge de test à 1800612000000 ms. En vue Poursuite rapprochée, attendre une dizaine de secondes sous les flocons. Comparer les épaules, la capuche repliée et le dessus du sac au début et à la fin de l’attente.
+
+Avancer jusqu’au resserrage des bretelles. Par grand vent, le marcheur peut d’abord remonter son col. Vérifier que la neige reste attachée au tissu pendant ce geste, puis tombe à gauche et à droite au rythme des mains. Les grains détachés dérivent derrière le personnage et disparaissent rapidement.
+
+Changer seulement la veste et vérifier que le sac garde son dépôt. Refaire le test avec la ceinture de 2 L, sans traction, puis avec la réduction des animations, sans dépôt. Les [tests du modèle visuel](../crates/pyren3d-viewer/src/adventure_powder.rs) couvrent aussi le froid sec, le passage d’une rafale, la pluie et le dégel.
+
 ### Suivre les traces des isards
 
 Sur ordinateur et téléphone, approcher à pied un groupe de [fauna.rs](../crates/pyren3d-terrain/src/fauna.rs) en hiver, une fois la neige installée. Par exemple, partir de la position locale (2220, 4020) vers le nord, à environ 80 m du groupe. En Poursuite, distinguer les deux pointes des sabots et les semelles du marcheur. Suivre la piste, vérifier que les traces restent fixes quand on tourne, puis observer la bifurcation des traces quand les isards s’écartent. Seule la vue du troupeau peut valider l’observation.
@@ -489,10 +497,10 @@ Le serveur enregistre 24 459 m et deux remplissages pour un total de 2 550 ml. L
 
 | Prévision | Temps prévu | Marche vérifiée | Erreur absolue cumulée | Écarts maximaux à l’arrivée en glycogène, bilan hydrique et fatigue des jambes |
 | --- | ---: | ---: | ---: | --- |
-| Départ | 1 h 52 min 18 s | 1 h 52 min 04 s | 0,39 % | 9 g, 21 ml, 2 points |
-| Chaque matin | 1 h 52 min 15 s | 1 h 52 min 01 s | 0,39 % | 2 g, 23 ml, 2 points |
+| Départ | 1 h 52 min 18 s | 1 h 51 min 17 s | 0,91 % | 6 g, 15 ml, 1 point |
+| Chaque matin | 1 h 52 min 15 s | 1 h 51 min 14 s | 0,91 % | 1 g, 20 ml, 1 point |
 
-Sur les deux descentes aux Ibonets, le [plan précédent](https://github.com/AMoreaux/pyrenees-3d/pull/379) sous-estimait la marche de 60 et 56 secondes. Avec la cadence des ordres, il la surestime de 9 et 8 secondes. L’erreur absolue cumulée du plan de départ passe de 385 à 26 secondes. La durée supplémentaire prévue décale aussi les prises et augmente le volume rempli de 300 ml. Sur ces mêmes descentes, le GPS prévoit désormais 29 m de D+ à chaque passage, pour 29 puis 30 m vérifiés.
+Sur les deux descentes aux Ibonets, le [plan précédent](https://github.com/AMoreaux/pyrenees-3d/pull/379) sous-estimait la marche de 60 et 56 secondes. Avec la cadence des ordres, il la surestime de 9 et 8 secondes. La correction des fausses alertes de chaleur supprime des ralentissements et réduit la marche vérifiée de 47 secondes sur la semaine. L’erreur absolue cumulée du plan de départ passe de 26 à 61 secondes et reste sous le seuil de 1 %. La durée supplémentaire prévue décale aussi les prises et augmente le volume rempli de 300 ml. Sur ces mêmes descentes,le GPS prévoit désormais 29 m de D+ à chaque passage, pour 29 puis 30 m vérifiés.
 
 Les seuils propres à ce parcours sont de 2 m de distance, 2 m de D+, 2 % de temps par étape et 1 % en cumul absolu. Pour le glycogène, le bilan hydrique et la fatigue des jambes, le plan initial reprend les seuils de la semaine en autonomie (20 g, 150 ml et 8 points) aux arrivées et aux réveils. La prévision du matin conserve les seuils physiologiques des parcours GPS courts (6 g, 75 ml et 4 points). Ces mesures concernent un seul refuge gardé et une météo fixe. Les détours autour des bâtiments dans le navigateur restent hors du périmètre du test natif.
 

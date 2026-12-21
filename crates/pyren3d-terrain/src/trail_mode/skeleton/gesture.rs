@@ -34,7 +34,8 @@ pub struct Motion {
 }
 
 impl Motion {
-    fn pull(self, side: f32) -> f32 {
+    /// Strap tension for the animated hand on this side (+1 left, -1 right).
+    pub fn pull(self, side: f32) -> f32 {
         let t = self.seconds - if side > 0. { 0. } else { 0.34 };
         ramp(t, 0.6, 0.98) - ramp(t, 1.18, 1.9)
     }

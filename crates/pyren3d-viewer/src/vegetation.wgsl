@@ -126,6 +126,7 @@ fn vs_veg(in: VegIn) -> VegOut {
     }
 
     let model = in.inst_b.w;
+    let block_height = select(0.8 + 0.4 * in.inst_a.z, -model, model < 0.0);
     let tint = srgb_to_linear(in.inst_tint.rgb);
     var world: vec3<f32>;
     var n = in.normal;
@@ -173,7 +174,21 @@ fn vs_veg(in: VegIn) -> VegOut {
             p = mix(p,vec3<f32>(0.,0.65,0.),bare);
         }
         if (kind == 2) {
-            p = vec3<f32>(p.x, p.y * (0.8 + 0.4 * in.inst_a.z), p.z) * size;
+            // Tilt the fracture planes per slab, preserving flat face normals.
+            if model < 0. {
+                let tilt = (in.inst_b.z-0.5)*0.46;
+                let width = 0.8+0.45*in.inst_a.z;
+                p.y += tilt*p.x;
+                p.z *= width;
+                n.x -= tilt*n.y;
+                n.z /= width;
+            }
+            p = vec3<f32>(p.x, p.y * block_height, p.z) * size;
+            if model < 0. && in.part > 0. && cretes() {
+                let cap_depth = alpine_pack(base.y)*min(0.42,0.053*size);
+                p.y += cap_depth*min(in.part,1.35);
+                p.z += cap_depth*max(0.,in.part-0.75);
+            }
         } else if (kind == 3) {
             p = p * size;
             // Draped beyond the volume distance.
@@ -240,7 +255,7 @@ fn vs_veg(in: VegIn) -> VegOut {
             off.y = off.y + in.inst_b.x * off.x + in.inst_b.y * off.z;
             if (kind == 2 || kind == 3) && cretes() {
                 // Inverse transpose of the height stretch and slope shear.
-                if kind == 2 { n.y /= 0.8 + 0.4*in.inst_a.z; }
+                if kind == 2 { n.y /= block_height; }
                 n.x -= n.y*in.inst_b.x;
                 n.z -= n.y*in.inst_b.y;
             }
@@ -257,6 +272,7 @@ fn vs_veg(in: VegIn) -> VegOut {
     out.normal = n;
     out.fade = vec2<f32>(select(1.0, fade_in, band > 0), fade_out);
     out.local = vec4<f32>(in.position.x, in.position.y, model, in.part);
+    if kind == 2 { out.local.x = in.part; }
     if kind == 5 { out.local.w = bare; }
     if kind == 2 || kind == 3 { out.local.w = in.inst_b.z; }
     if cretes() && (kind == 0 || kind == 5) {
@@ -412,6 +428,13 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             let bounce = 0.89 + 0.18 * dot(n,vec3<f32>(-0.60,0.64,0.48));
             let vein = mix(vec3<f32>(0.78,0.84,0.96),vec3<f32>(1.18,1.04,0.88),in.local.w);
             painted = mix(mineral*bounce,sunlit*warm,plane*beam)*(0.38+0.62*toe)*vein;
+            if kind == 2 && dist < frame.contact.w {
+                let uv = (in.world.xz-frame.contact.xy)*frame.contact.z+0.5;
+                let cell = vec2<i32>(uv*vec2<f32>(textureDimensions(contact_map)));
+                let pocket = textureLoad(contact_map,cell,0).g;
+                let foot = (1.-smoothstep(0.02,0.34,in.local.y))*(1.-smoothstep(frame.contact.w*0.63,frame.contact.w,dist));
+                painted *= 1.-vec3<f32>(0.32,0.27,0.18)*foot*pocket;
+            }
             if kind == 2 && dist < 75. {
                 // Quartz seams cross adjacent faces in world space.
                 let q = in.world.xz + in.world.y*vec2<f32>(0.53,-1.34);
@@ -445,8 +468,18 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             painted *= vec3<f32>(1.+edge,1.+edge*0.9,1.+edge*0.52);
         }
         painted *= 1.0-0.24*frame.pad1.w;
-        let frost = snow_cover(in.world.y)*smoothstep(0.35,0.92,n.y);
-        let faded = ridge_haze(ridge_tone(mix(painted,vec3<f32>(0.39,0.46,0.56),frost)),dist);
+        var frost = snow_cover(in.world.y)*smoothstep(0.35,0.92,n.y);
+        var powder = vec3<f32>(0.39,0.46,0.56);
+        if kind == 2 || kind == 3 {
+            let pack = alpine_pack(in.world.y);
+            let ledge = select(0.,smoothstep(0.78,1.22,in.local.x),kind==2 && in.local.z<0.);
+            let skirt = 1.-smoothstep(0.015,0.145+0.06*in.local.w,in.local.y);
+            let cap = smoothstep(0.49,0.86,n.y+0.22*(in.local.w-0.5));
+            frost = pack*max(max(cap,ledge),0.72*skirt);
+            powder = snow_palette(day,mix(vec3<f32>(1.),frame.disc.rgb,0.32*beam),plane*beam+0.08*ledge);
+            powder *= 1.-0.24*skirt;
+        }
+        let faded = ridge_haze(ridge_tone(mix(painted,powder,frost)),dist);
         return vec4<f32>(through_valley(mix(faded+0.43*camp_light(in.world),ridge_sky(-view_dir),fog_amount(in.world)),in.world),1.0);
     }
     var visibility = 1.0;

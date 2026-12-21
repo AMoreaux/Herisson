@@ -19,6 +19,8 @@ struct RunnerU {
     params: vec4<f32>,
     // Ground plane under the runner: xyz normal, w = dot(normal, point).
     plane: vec4<f32>,
+    // Garment left/right, then pack left/right. Zero outside Aventure.
+    snow: vec4<f32>,
     joints: array<mat4x4<f32>, 32>,
 }
 
@@ -39,6 +41,7 @@ struct RunnerOut {
     @location(0) world: vec3<f32>,
     @location(1) normal: vec3<f32>,
     @location(2) color: vec4<f32>,
+    @location(3) powder: vec4<f32>,
 }
 
 fn runner_skin(in: RunnerIn) -> mat4x4<f32> {
@@ -60,11 +63,29 @@ fn runner_bayer(p: vec2<f32>) -> f32 {
 fn vs_runner(in: RunnerIn) -> RunnerOut {
     var out: RunnerOut;
     let m = runner.model * runner_skin(in);
-    let world = (m * vec4<f32>(in.position, 1.0)).xyz;
+    let p = in.position;
+    out.normal = (m * vec4<f32>(in.normal, 0.0)).xyz;
+    var depth = 0.;
+    if any(runner.snow > vec4<f32>(0.)) {
+        // Virtual collar and pack joints from outfit.rs. On the original
+        // body mesh only the upper sleeves collect snow.
+        let side = smoothstep(-0.035,0.035,p.x);
+        var amount = 0.;
+        if in.joints.x == 29u {
+            amount = mix(runner.snow.w,runner.snow.z,side) * smoothstep(1.38,1.465,p.y);
+        } else if in.joints.x == 28u {
+            amount = mix(runner.snow.y,runner.snow.x,side);
+        } else if p.y > 1.40 && p.y < 1.55 && abs(p.z) < 0.14 {
+            let shoulder = smoothstep(0.10,0.16,abs(p.x)) * (1.-smoothstep(0.22,0.30,abs(p.x)));
+            amount = mix(runner.snow.y,runner.snow.x,side) * shoulder;
+        }
+        depth = amount * smoothstep(0.16,0.78,normalize(out.normal).y);
+    }
+    out.powder = vec4<f32>(p,depth);
+    let world = (m * vec4<f32>(p + in.normal * (depth * 0.009), 1.)).xyz;
     out.clip = frame.view_proj * vec4<f32>(world, 1.0);
     out.clip.z *= 1.-0.995*smoothstep(0.19,0.82,frame.passage.w);
     out.world = world;
-    out.normal = (m * vec4<f32>(in.normal, 0.0)).xyz;
     out.color = in.color;
     return out;
 }
@@ -80,6 +101,14 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
         n = -n;
     }
     var color = mix(in.color.rgb, runner.tee.rgb, clamp(in.color.a, 0.0, 1.0));
+    if in.powder.w > 0. {
+        // Bind-space grain stays attached to the fabric during the stride.
+        let p = in.powder.xyz;
+        let q = p.xz + p.y * vec2<f32>(0.38,0.62);
+        let grain = ridge_noise(q * 43.) + 0.42 * ridge_noise(q * 132.);
+        let settled = smoothstep(0.03,0.72,in.powder.w * (1. + 0.66 * grain));
+        color = mix(color,vec3<f32>(0.84,0.92,1.) + grain * 0.07,settled);
+    }
     let luma = dot(color, vec3<f32>(0.2126, 0.7152, 0.0722));
     color = mix(color, vec3<f32>(luma), clamp(runner.params.z, 0.0, 1.0));
     let sun = normalize(frame.sun_dir.xyz);

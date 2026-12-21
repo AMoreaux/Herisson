@@ -114,6 +114,7 @@ impl Adventure {
         "alt":site.altitude,"estimated":site.estimated,"legendary":site.iconic,"distance":distance(goal,p),"bearing":direction,
         "access":self.journey.summit_access(&self.physio.run,&site.id),
         "guarded":site.guarded(),"visited":self.journey.visited(&site.id),"known":self.book.knows(&site.id),
+        "paidToday":self.journey.paid_today(&site.id,at),"repeatPrize":site.prize()/5,
         "trackedPrize":site.tracked_prize(), "prize":if self.journey.visited(&site.id){0}else{site.prize()},
         "meal":matches!(times,Some(Etat::Ouvert{..})),
         "hours":times.zip(site.hut.as_ref()).map(|(e,h)|e.pill(h.kind))})
@@ -175,7 +176,7 @@ impl Adventure {
             && self
                 .shelter(p)
                 .is_some_and(|s| s.id == "refuge:way/1190012180");
-        [
+        let mut offers: Vec<_> = [
             ("lac", false),
             ("refuge", false),
             ("sommet", false),
@@ -202,7 +203,31 @@ impl Adventure {
                 .min_by(|a, b| distance(a.xy, p).total_cmp(&distance(b.xy, p)))?;
             Some(self.site_view(nearest, p))
         })
-        .collect()
+        .collect();
+        // Keep new destinations first. Offer a limited number of repeats,
+        // including the current objective and the nearest legendary summit.
+        let mut nearby: std::collections::BTreeMap<&str, (&Site, f64)> = Default::default();
+        for site in &self.atlas.sites {
+            if !self.journey.visited(&site.id) {
+                continue;
+            }
+            let d = distance(p, site.xy);
+            if d <= 40. {
+                continue;
+            }
+            let group = if site.id == self.journey.objective() {
+                "active"
+            } else if site.iconic {
+                "legendary"
+            } else {
+                site.family
+            };
+            if nearby.get(group).is_none_or(|(_, old)| d < *old) {
+                nearby.insert(group, (site, d));
+            }
+        }
+        offers.extend(nearby.values().map(|(site, _)| self.site_view(site, p)));
+        offers
     }
     fn info(&self, p: [f64; 2], view: &str, id: &str) -> Reply {
         let run = &self.physio.run;
@@ -1025,8 +1050,24 @@ impl App {
                                 .cloned(),
                         );
                     }
+                    // The profile stores remaining distance and climb in reverse order.
+                    // Subtract the return leg at the turn-around point.
+                    let expedition = a.atlas.get(id).filter(|site| site.prize() > 0).map(|site| {
+                        let back = if round {
+                            profile[profile.len() / 2]
+                        } else {
+                            [0.; 3]
+                        };
+                        let (level, bonus) = a.journey.expedition_bonus(
+                            id,
+                            length - back[0],
+                            up - back[1],
+                            site.iconic,
+                        );
+                        json!({"level":level,"bonus":bonus})
+                    });
                     let sketch = self.expedition_sketch(&line, &profile, length);
-                    json!({"sketch":sketch,"round":round,"arrivalMs":self.scene_unix_ms()+secs*climate::RATE*1000.,
+                    json!({"sketch":sketch,"expedition":expedition,"round":round,"arrivalMs":self.scene_unix_ms()+secs*climate::RATE*1000.,
                         "fatigue":runner.rt.visible_fatigue(),"hot":supplies.hot,"cold":supplies.cold,"badges":badges,"plan":plan})
                 } else {
                     Value::Null
