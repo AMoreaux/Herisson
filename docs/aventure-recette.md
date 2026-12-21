@@ -483,10 +483,10 @@ Le serveur enregistre 24 459 m et deux remplissages pour un total de 2 550 ml. L
 
 | Prévision | Temps prévu | Marche vérifiée | Erreur absolue cumulée | Écarts maximaux à l’arrivée en glycogène, bilan hydrique et fatigue des jambes |
 | --- | ---: | ---: | ---: | --- |
-| Départ | 1 h 52 min 18 s | 1 h 52 min 04 s | 0,39 % | 9 g, 21 ml, 2 points |
-| Chaque matin | 1 h 52 min 15 s | 1 h 52 min 01 s | 0,39 % | 2 g, 23 ml, 2 points |
+| Départ | 1 h 52 min 18 s | 1 h 51 min 17 s | 0,91 % | 6 g, 15 ml, 1 point |
+| Chaque matin | 1 h 52 min 15 s | 1 h 51 min 14 s | 0,91 % | 1 g, 20 ml, 1 point |
 
-Sur les deux descentes aux Ibonets, le [plan précédent](https://github.com/AMoreaux/pyrenees-3d/pull/379) sous-estimait la marche de 60 et 56 secondes. Avec la cadence des ordres, il la surestime de 9 et 8 secondes. L’erreur absolue cumulée du plan de départ passe de 385 à 26 secondes. La durée supplémentaire prévue décale aussi les prises et augmente le volume rempli de 300 ml. Le dénivelé reste calculé séparément. Le GPS cumule 63 m de D+ sur chacune de ces descentes et le serveur retient 29 puis 30 m après filtrage.
+Sur les deux descentes aux Ibonets, le [plan précédent](https://github.com/AMoreaux/pyrenees-3d/pull/379) sous-estimait la marche de 60 et 56 secondes. Avec la cadence des ordres, il la surestime de 9 et 8 secondes. La correction des fausses alertes de chaleur supprime des ralentissements et réduit la marche vérifiée de 47 secondes sur la semaine. L’erreur absolue cumulée du plan de départ passe de 26 à 61 secondes et reste sous le seuil de 1 %. La durée supplémentaire prévue décale aussi les prises et augmente le volume rempli de 300 ml. Le dénivelé reste calculé séparément. Le GPS cumule 63 m de D+ sur chacune de ces descentes et le serveur retient 29 puis 30 m après filtrage.
 
 Les seuils propres à ce parcours sont de 2 m de distance, 40 m de D+, 2 % de temps par étape et 1 % en cumul absolu. Pour le glycogène, le bilan hydrique et la fatigue des jambes, le plan initial reprend les seuils de la semaine en autonomie (20 g, 150 ml et 8 points) aux arrivées et aux réveils. La prévision du matin conserve les seuils physiologiques des parcours GPS courts (6 g, 75 ml et 4 points). Ces mesures concernent un seul refuge gardé et une météo fixe. Les détours autour des bâtiments dans le navigateur restent hors du périmètre du test natif.
 

@@ -117,7 +117,12 @@ impl State {
                 return Err("Pente ou limite du massif.".into());
             }
         }
-        let pos = [runner.x, runner.y];
+        // Substeps can overshoot a reached waypoint by a few floating-point
+        // units and put a walker on the opposite side of a shoreline.
+        let mut pos = [runner.x, runner.y];
+        if moved_m > 0. && distance(pos, aim) < 1e-8 {
+            pos = aim;
+        }
         self.slope = runner.slope;
         let slope = runner.slope.value();
         self.journey.strict_segment(run, here, pos)?;
