@@ -134,7 +134,7 @@ function dreamRenderer(reduced = false) {
   const dust = Array.from({length: 550}, () => [rand(),rand(),rand()]);
   const peaks = [7,14,39,73,109].map(peak);
   let sky;
-  return (ctx,t, yaw = 0, tilt = 0, zoom = 0) => {
+  return (ctx,t) => {
     const {meteor,surface,immersion,sky:space,islands,ember} = dreamLight(t);
     const {width:w, height:h} = ctx.canvas, unit = Math.min(w,h);
     const motion = reduced ? 0 : t;
@@ -219,11 +219,11 @@ function dreamRenderer(reduced = false) {
           [.1,.75,.32,-.8],[.87,.6,.42,-.95],
         ];
         for(const [i,[x,y,r,travel]] of flight.entries()) {
-          const px=w*(x+travel*u)+unit*r*Math.sin(yaw*Math.PI/180)*1.6;
-          const py=h*y+unit*(r*tilt*.021+.039*Math.sin(i+motion*.11));
-          const size=unit*r*(.84+.56*u)*Math.exp(-zoom*.4);
+          const px=w*(x+travel*u);
+          const py=h*y+unit*(.039*Math.sin(i+motion*.11));
+          const size=unit*r*(.84+.56*u);
           if(px+size*1.6<0 || px-size*1.6>w)continue;
-          mountain(ctx,peaks[i],px,py,size,1.5*i+motion*.038+yaw*.016);
+          mountain(ctx,peaks[i],px,py,size,1.5*i+motion*.038);
         }
       }
       ctx.globalAlpha=ease(t,242,259)*(1-ease(t,256,268));
@@ -255,7 +255,7 @@ export function dreamOverlay(parent, story = "songe") {
   const ctx=canvas.getContext("2d");
   const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
   const render=story==="songe"?dreamRenderer(reduced):elements(story,reduced);
-  let frame, sampled, state, yaw=0, tilt=0, zoom=0;
+  let frame, sampled, state;
   function paint() {
     cancelAnimationFrame(frame);
     const time=state.time+(state.paused ? 0 : Math.min(.2,(performance.now()-sampled)/1000));
@@ -269,7 +269,7 @@ export function dreamOverlay(parent, story = "songe") {
       canvas.height=height;
     }
     ctx.clearRect(0,0,width,height);
-    render(ctx,time,yaw,tilt,zoom);
+    render(ctx,time);
     if(!state.paused)frame=requestAnimationFrame(paint);
   }
   return {
@@ -278,17 +278,12 @@ export function dreamOverlay(parent, story = "songe") {
       state=sample;
       paint();
     },
-    move(command, amount) {
-      if(command==="reset" || command==="seek")yaw=tilt=zoom=0;
-      else if(command==="orbit")yaw=(yaw+amount)%360;
-      else if(command==="tilt")tilt=Math.max(-60,Math.min(60,tilt+amount));
-      else if(command==="zoom")zoom=Math.max(-1,Math.min(2,zoom+amount));
-      else return;
-      if(state?.paused)paint();
-    },
     stop(){cancelAnimationFrame(frame);}
   };
 }
+
+// Stable gaps around the loop keep small groups together across seeks.
+export const lanternOffsets = [0,.018,.104,.218,.237,.256,.41,.511,.535,.72,.846,.863,.887];
 
 // Particles in camera space. The world, ridge silhouettes, bodies and
 // celestial alignment stay in the viewer's depth-tested scene.
@@ -296,7 +291,7 @@ function elements(story,reduced) {
   const rand=randomStream(642);
   const motes=Array.from({length:380},()=>[rand(),rand(),rand(),rand()]);
   let sky;
-  return (ctx,t,yaw,tilt,zoom)=>{
+  return (ctx,t)=>{
     const {width:w,height:h}=ctx.canvas, unit=Math.min(w,h);
     const m=reduced?0:t;
     const windowAt=(a,b,c,d)=>windowLevel(t,a,b,c,d);
@@ -342,9 +337,9 @@ function elements(story,reduced) {
       const trail=windowAt(13,42,247,286);
       const pulse=Math.exp(-(m%6)*1.3);
       ctx.globalCompositeOperation="lighter";
-      for(let i=0;i<64;i++) {
+      for(const [i,offset] of lanternOffsets.entries()) {
         const [x,y,z]=motes[i];
-        const d=(i/64+m*.024)%1;
+        const d=(offset+m*.024)%1;
         const px=w*(.5+(.21+.26*d)*Math.sin(8*d+m*.071)+.08*(x-.5));
         const py=h*(.25+.61*d+.16*(y-.5)+.095*Math.sin(10*d-m*.16));
         const r=unit*(.002+.014*d*d)*(.5+z);
@@ -363,7 +358,7 @@ function elements(story,reduced) {
         ctx.save();
         ctx.globalAlpha=space;
         ctx.translate(w*.5,h*.5);
-        ctx.rotate(-.63+.005*m+yaw*.004);
+        ctx.rotate(-.63+.005*m);
         const size=Math.hypot(w,h)*(1.12+.32*ease(m,62,110));
         ctx.drawImage(sky,-size*.5,-size*.5,size,size);
         ctx.restore();
@@ -374,8 +369,8 @@ function elements(story,reduced) {
         const depth=1-((m*.069+z)%1);
         const motion=(.17+.77*scatter)/(depth+.09);
         const angle=x*tau+Math.sin(m*.23+z)*.34;
-        const px=w*.5+unit*(y*Math.cos(angle)*motion-yaw*.012);
-        const py=h*.52+unit*(y*Math.sin(angle)*motion+tilt*.014);
+        const px=w*.5+unit*(y*Math.cos(angle)*motion);
+        const py=h*.52+unit*(y*Math.sin(angle)*motion);
         const r=unit*(.0011+.0017*a)/(depth+.25);
         ctx.globalAlpha=(.28+.67*scatter)*Math.sin(depth*Math.PI);
         ctx.fillStyle=space>.6 && a>.26?"#b8e4ff":"#ff8b38";
@@ -421,8 +416,8 @@ function elements(story,reduced) {
           ctx.lineTo(x*1.6-.23*w,h);ctx.lineTo(x*1.6-.48*w,h);ctx.fill();
         }
         for(const [x,y,z,a] of motes) {
-          const px=(x+.027*Math.sin(m*.72+z*70)-yaw*.007)*w;
-          const py=h*(1-(y+m*(.014+.05*a))%1)+tilt*.008*h;
+          const px=(x+.027*Math.sin(m*.72+z*70))*w;
+          const py=h*(1-(y+m*(.014+.05*a))%1);
           const r=unit*(.001+.006*z**5);
           ctx.strokeStyle="#b9fbff85";ctx.lineWidth=.8;
           ctx.beginPath();ctx.arc(px,py,r,0,tau);ctx.stroke();
@@ -432,7 +427,7 @@ function elements(story,reduced) {
           const dir=i<11?1:-1;
           const u=(randRay(i+9)+m*.045)%1;
           ctx.save();ctx.translate(w*(dir===1?u:1-u),h*(.27+.29*randRay(i)+.23*Number(dir<0)+.017*Math.sin(m+i)));
-          const scale=unit*(.012+.033*randRay(i+123))*Math.exp(-zoom*.3);
+          const scale=unit*(.012+.033*randRay(i+123));
           ctx.scale(dir*scale,scale);ctx.fillStyle="#031f30b8";
           const sweep=.17*Math.sin(6*m+i);
           ctx.beginPath();ctx.moveTo(1,-.03);

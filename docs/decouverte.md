@@ -41,7 +41,7 @@ Ces huit mises en scène sont propres aux récits. Le temps, les déplacements e
 - **L’Aneto sous les éclairs** (4 min) suit trois traileurs sur les 517 derniers mètres du sentier de l’Aneto. La caméra s’élève au-dessus des lacets puis revient dans le groupe à hauteur des frontales. Chacun a sa foulée et son rythme. Le tonnerre arrive après les éclairs, puis la pluie s’estompe et les trois silhouettes se rejoignent sur la crête au lever du jour. Le relief et le tracé viennent du jeu. L’orage et le rythme de l’ascension sont imaginés pour le récit.
 - **Le voleur d’aurore** (4 min, `#vallee/aube`) s’élève au-dessus du dormeur. Une traînée dorée entraîne la caméra au-dessus de la brume, autour de l’Aneto puis vers la nuit du bivouac.
 - **Le lac à l’envers** (4 min, `#vallee/lac`) frôle Villamuerta. La pluie remonte vers une Voie lactée qui pivote au son des gouttes.
-- **Le fil des lanternes** (5 min, `#vallee/retour`) suit un cortège de lumières. Une cloche et son écho se répondent en stéréo jusqu’au retour près du sac de couchage.
+- **Le fil des lanternes** (5 min, `#vallee/retour`) suit treize lumières, isolées ou réunies par deux ou trois. Une cloche et son écho se répondent en stéréo jusqu’au retour près du sac de couchage.
 
 ### Écouter les récits
 
@@ -49,11 +49,11 @@ Ces huit mises en scène sont propres aux récits. Le temps, les déplacements e
 
 Les seize partitions sont synthétisées en stéréo dans le navigateur. Les phrases sont placées sur l’horloge du récit. Le tonnerre prend le premier plan dans l’orage et les météores visibles déclenchent des notes pendant les Perséides. Pendant un survol, les pas s’éloignent et les sons proches s’estompent. Sur le sentier, le bruit des semelles dépend du terrain sous le marcheur. Dans les passages, le point d’écoute revient au sol, avec les gouttes et la réverbération des parois. Mettre en pause coupe le son même si on continue à piloter la caméra.
 
-### Piloter la caméra
+### Caméra et lecture
 
-Dans les récits, seuls les chemins tracés dans le sol apparaissent près du marcheur. Les lignes de carte et les traces GPX restent masquées, y compris en vol libre.
+Dans les récits, seuls les chemins tracés dans le sol apparaissent près du marcheur. Les lignes de carte et les traces GPX restent masquées.
 
-Pendant un récit, même en pause, glisse sur le paysage pour tourner et utilise la molette pour rapprocher ou éloigner la caméra. Sur ordinateur, les flèches détachent la caméra pour voler, Page haut et Page bas règlent l’altitude. En vol libre, la molette règle le champ de vision. Double-clique sur le paysage pour reprendre le cadrage du récit. Chaque changement de vallée et chaque saut dans le temps rétablissent le cadrage prévu.
+Pendant un récit, même en pause, la caméra suit le cadrage prévu. Pour prendre les commandes, choisis **Explorer ici**.
 
 Pour dégager la vue, les commandes s’effacent après deux secondes d’inactivité, même en pause. Bouge la souris ou touche l’écran pour retrouver les commandes. Le bouton **Plein écran** ou la touche **F** bascule l’affichage si le navigateur le permet. Échap quitte aussi le plein écran du récit. Espace met en pause et relance le récit. Le curseur permet de revoir un passage. Changer d’onglet suspend la lecture. Le récit n’enregistre aucune progression. À la fin, tu retrouves le choix des récits.
 

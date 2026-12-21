@@ -49,36 +49,11 @@ impl App {
             "play" => {
                 if d.time >= END {
                     d.time = 0.;
-                    d.detached = None;
-                    d.framing = [0.; 3];
                 }
                 d.paused = false;
             }
             "pause" => d.paused = true,
-            "seek" => {
-                d.detached = None;
-                d.framing = [0.; 3];
-                d.seek(value)
-            }
-            "fly" => {
-                d.movement = value as u8;
-                if d.movement != 0 && d.detached.is_none() {
-                    d.detached = Some((
-                        self.camera.position,
-                        self.camera.heading_deg,
-                        self.camera.pitch_deg,
-                    ));
-                    d.framing = [0.; 3];
-                }
-            }
-            "orbit" => d.framing[0] += value,
-            "tilt" => d.framing[1] = (d.framing[1] + value).clamp(-75., 75.),
-            "zoom" => d.framing[2] = (d.framing[2] + value).clamp(-2., 3.),
-            "reset" => {
-                d.detached = None;
-                d.movement = 0;
-                d.framing = [0.; 3];
-            }
+            "seek" => d.seek(value),
             "prepare" | "status" => (),
             _ => return Err("Commande inconnue."),
         }
@@ -93,32 +68,7 @@ impl App {
         if hidden {
             d.paused = true;
         }
-        let chapter = d.chapter().0;
-        let before = d.seconds();
         d.advance(dt);
-        if (d.story == Story::Crossing && chapter != d.chapter().0)
-            || (d.story == Story::Dream
-                && before < crate::parenthese::dream::RETURN
-                && d.seconds() >= crate::parenthese::dream::RETURN)
-        {
-            d.detached = None;
-            d.framing = [0.; 3];
-        }
-        if d.passage().is_some_and(|p| p.seconds.abs() <= 5.) {
-            d.detached = None;
-            d.framing = [0.; 3];
-        }
-        if let Some((pos, yaw, pitch)) = &mut d.detached {
-            let axis = |bit: u8| {
-                f32::from(d.movement & bit != 0) - f32::from(d.movement & (bit << 1) != 0)
-            };
-            let a = (*yaw + d.framing[0] as f32).to_radians();
-            let b = (*pitch + d.framing[1] as f32).clamp(-85., 85.).to_radians();
-            let forward = Vec3::new(a.sin() * b.cos(), b.sin(), a.cos() * b.cos());
-            let right = Vec3::new(a.cos(), 0., -a.sin());
-            let dir = forward * axis(1) + right * axis(4) + Vec3::Y * axis(16);
-            *pos += dir.normalize_or_zero() * dt.min(0.1) as f32 * 24.;
-        }
         let p = d.position(0.);
         let dir = d.position(2.) - d.position(-2.);
         let h = dir.x.atan2(dir.y).to_degrees();
@@ -168,17 +118,6 @@ impl App {
 
     pub(super) fn dawn_camera(&mut self) {
         let Some(d) = &self.dawn else { return };
-        if let Some((mut position, yaw, pitch)) = d.detached {
-            position.y = position.y.max(self.ground_at(position.x, position.z) + 1.5);
-            self.camera = Camera {
-                position,
-                heading_deg: yaw + d.framing[0] as f32,
-                pitch_deg: (pitch + d.framing[1] as f32).clamp(-85., 85.),
-                fov_y_deg: (55. * d.framing[2].exp() as f32).clamp(20., 95.),
-            };
-            self.dawn.as_mut().unwrap().detached = Some((position, yaw, pitch));
-            return;
-        }
         use crate::parenthese::Tale;
         if let Story::Tale(k) = d.story {
             self.gpu.vegetation.runner_fade[3] = 2.;
@@ -193,12 +132,11 @@ impl App {
                         self.trail_ground_at(p.x as f64, p.y as f64) as f32,
                     )
                 };
-                d.sleigh(ground)
-                    .camera(ground, self.gpu_aspect(), reduced, d.framing)
+                d.sleigh(ground).camera(ground, self.gpu_aspect(), reduced)
             } else if matches!(k, Tale::Race | Tale::Years | Tale::Eclipse) {
                 let [bearing, r, lift, tilt] = d.orbit(k, reduced);
-                let r = (r * d.framing[2].exp()).clamp(4., 1050.);
-                let yaw = bearing + d.framing[0];
+                let r = r.clamp(4., 1050.);
+                let yaw = bearing;
                 let a = yaw.to_radians();
                 let p = if k == Tale::Years {
                     d.refuge()
@@ -266,15 +204,15 @@ impl App {
                 };
                 (
                     Vec3::new(s.point.x as f32, y as f32, s.point.y as f32),
-                    yaw + d.framing[0] - 3. * camp,
+                    yaw - 3. * camp,
                     pitch,
-                    ((fov + (81. - fov) * camp) * d.framing[2].exp()).clamp(28., 93.),
+                    (fov + (81. - fov) * camp).clamp(28., 93.),
                 )
             };
             self.camera = Camera {
                 position,
                 heading_deg: yaw as f32,
-                pitch_deg: (pitch + d.framing[1]).clamp(-85., 85.) as f32,
+                pitch_deg: pitch.clamp(-85., 85.) as f32,
                 fov_y_deg: fov as f32,
             };
             return;
@@ -291,9 +229,9 @@ impl App {
             };
             self.camera = Camera {
                 position: Vec3::new(shot.point.x as f32, altitude as f32, shot.point.y as f32),
-                heading_deg: (shot.bearing + d.framing[0]) as f32,
-                pitch_deg: (pitch + d.framing[1]).clamp(-85., 85.) as f32,
-                fov_y_deg: (61. * d.framing[2].exp()).clamp(28., 93.) as f32,
+                heading_deg: shot.bearing as f32,
+                pitch_deg: pitch.clamp(-85., 85.) as f32,
+                fov_y_deg: 61.,
             };
             self.gpu.vegetation.runner_fade[3] = 2.;
             return;
@@ -395,7 +333,7 @@ impl App {
                 ),
             }
         };
-        let mut az = az + d.framing[0];
+        let mut az = az;
         let mut lift = lift;
         let mut r = r;
         let follow = passage.map_or(0., |p| p.follow());
@@ -419,9 +357,8 @@ impl App {
             let spread = 26. - 16. * ease(d.seconds(), 216., 224.);
             r = r.hypot(portrait * spread);
         }
-        let scale = (d.framing[2] * (1. - follow)).exp();
-        let r = (r * scale).min(220.);
-        let lift = (lift * scale).min(180.);
+        let r = r.min(220.);
+        let lift = lift.min(180.);
         let a = az.to_radians() as f32;
         let mut eye = Vec3::new(
             x - a.sin() * r as f32,
@@ -462,9 +399,9 @@ impl App {
         self.camera = Camera {
             position: eye,
             heading_deg: az as f32,
-            pitch_deg: ((d.framing[1] * (1. - follow)) as f32
-                + ((pitch + horizon) * (1. - sit as f32) + (sky - sit * 2. - back * 7.) as f32)
-                    * (1. - follow as f32)
+            pitch_deg: (((pitch + horizon) * (1. - sit as f32)
+                + (sky - sit * 2. - back * 7.) as f32)
+                * (1. - follow as f32)
                 + (h + 1.18 - eye.y).atan2(r as f32).to_degrees() * follow as f32)
                 .clamp(-85., 85.),
             fov_y_deg: 55.,
@@ -475,7 +412,7 @@ impl App {
 impl App {
     pub(super) fn firefly(&self) -> Option<crate::bivouac::Firefly> {
         let d = self.dawn.as_ref()?;
-        if d.story != Story::Firefly || d.detached.is_some() {
+        if d.story != Story::Firefly {
             return None;
         }
         let camera = &self.camera;
