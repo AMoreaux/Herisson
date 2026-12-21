@@ -4,7 +4,7 @@
 //! so the file format stays a plain height grid. Back-face culling is left off
 //! in the viewer: skirt winding is then visible from either side.
 
-use crate::encoding::u16_to_meters;
+use crate::encoding::{u16_to_meters, NODATA_U16};
 use crate::quadtree::{QuadtreeLayout, TileId};
 
 #[repr(C)]
@@ -15,6 +15,8 @@ pub struct TerrainVertex {
 }
 
 pub struct TerrainMesh {
+    /// Index prefix before the vertical skirts, including any refined cells.
+    pub surface_count: u32,
     pub vertices: Vec<TerrainVertex>,
     pub indices: Vec<u32>,
 }
@@ -104,6 +106,7 @@ pub fn build_mesh_strided(
     }
 
     let mut indices = Vec::with_capacity((segments * segments * 6) as usize);
+    let ridge = crate::mahomet::Ridge::for_tile(layout, id, step);
     let vid = |col: u32, row: u32| row * samples + col;
     for row in 0..segments {
         for col in 0..segments {
@@ -112,11 +115,21 @@ pub fn build_mesh_strided(
             let c = vid(col, row + 1);
             let d = vid(col + 1, row + 1);
             if cell_is_real(&height_m, samples, col, row) {
-                indices.extend_from_slice(&[a, b, c, b, d, c]);
+                let nw = northwest_diagonal(heights, full_samples, stride, col, row);
+                let [x, _, z] = vertices[a as usize].position;
+                if let Some(patch) = ridge.filter(|r| r.touches(x, z, step)) {
+                    let corners = [a, b, c, d].map(|i| vertices[i as usize]);
+                    refine_cell(&mut vertices, &mut indices, patch, corners, nw, step);
+                } else if nw {
+                    indices.extend_from_slice(&[a, b, d, a, d, c]);
+                } else {
+                    indices.extend_from_slice(&[a, b, c, b, d, c]);
+                }
             }
         }
     }
 
+    let surface_count = indices.len() as u32;
     // Skirts. Each edge gets its own lowered vertices so corners are not shared
     // across two outward normals.
     let edge_real = |ids: &[u32]| -> Vec<bool> {
@@ -161,14 +174,56 @@ pub fn build_mesh_strided(
         [1.0, 0.35, 0.0],
     );
 
-    Ok(TerrainMesh { vertices, indices })
+    Ok(TerrainMesh {
+        vertices,
+        indices,
+        surface_count,
+    })
 }
 
-/// Height of the drawn surface of a tile mesh at `(x, y)` (local metres):
-/// the same triangles as [`build_mesh_strided`] (diagonal from the
-/// north-east to the south-west post of each cell), so an element set on
-/// it neither floats nor sinks. `None` outside the tile or on a cell with
-/// nodata (not drawn).
+/// Choose between NW-SE (a-d) and NE-SW (b-c). Their midpoints are
+/// the two possible centre heights. A higher inner mean than the eight
+/// surrounding posts suggests a crest, so connect the higher pair. In
+/// a hollow connect the lower pair. Use raw decimetres to keep CPU and
+/// GPU geometry identical, including on nearly planar cells.
+fn northwest_diagonal(heights: &[u16], samples: u32, stride: u32, col: u32, row: u32) -> bool {
+    let at = |x: u32, y: u32| heights[((y * samples + x) * stride) as usize];
+    let [a, b, c, d] = [
+        at(col, row),
+        at(col + 1, row),
+        at(col, row + 1),
+        at(col + 1, row + 1),
+    ]
+    .map(u32::from);
+    if a + d == b + c {
+        return false;
+    }
+    let last = (samples - 1) / stride;
+    if col > 0 && row > 0 && col + 1 < last && row + 1 < last {
+        let ring = [
+            at(col, row - 1),
+            at(col + 1, row - 1),
+            at(col, row + 2),
+            at(col + 1, row + 2),
+            at(col - 1, row),
+            at(col - 1, row + 1),
+            at(col + 2, row),
+            at(col + 2, row + 1),
+        ];
+        if !ring.contains(&NODATA_U16) {
+            let outer: u32 = ring.into_iter().map(u32::from).sum();
+            let inner = 2 * (a + b + c + d);
+            if inner != outer {
+                return (inner > outer) == (a + d > b + c);
+            }
+        }
+    }
+    // On tile boundaries or incomplete neighbourhoods use the shorter edge.
+    a.abs_diff(d) < b.abs_diff(c)
+}
+
+/// Height on the exact triangles emitted by [`build_mesh_strided`].
+/// Outside the tile and on nodata cells there is no surface.
 pub fn mesh_height(
     layout: &QuadtreeLayout,
     id: TileId,
@@ -208,11 +263,77 @@ pub fn mesh_height(
         at(col, row + 1)?,
         at(col + 1, row + 1)?,
     );
-    Some(if tx + ty <= 1.0 {
+    let nw = northwest_diagonal(heights, full_samples, stride, col, row);
+    let base = triangle_height([a, b, c, d], nw, tx, ty);
+    let step = step as f32;
+    let x0 = ox as f32 + col as f32 * step;
+    let z0 = oy as f32 + size as f32 - row as f32 * step;
+    if let Some(patch) =
+        crate::mahomet::Ridge::for_tile(layout, id, step).filter(|r| r.touches(x0, z0, step))
+    {
+        let n = patch.divisions as f32;
+        let u = (tx * n).floor().min(n - 1.);
+        let v = (ty * n).floor().min(n - 1.);
+        let drops = [[u, v], [u + 1., v], [u, v + 1.], [u + 1., v + 1.]]
+            .map(|[i, j]| patch.drop(x0 + i / n * step, z0 - j / n * step));
+        return Some(base - triangle_height(drops, nw, tx * n - u, ty * n - v));
+    }
+    Some(base)
+}
+
+fn triangle_height([a, b, c, d]: [f32; 4], nw: bool, tx: f32, ty: f32) -> f32 {
+    if nw {
+        if tx >= ty {
+            a + tx * (b - a) + ty * (d - b)
+        } else {
+            a + ty * (c - a) + tx * (d - c)
+        }
+    } else if tx + ty <= 1. {
         a + tx * (b - a) + ty * (c - a)
     } else {
-        d + (1.0 - tx) * (c - d) + (1.0 - ty) * (b - d)
-    })
+        d + (1. - tx) * (c - d) + (1. - ty) * (b - d)
+    }
+}
+
+fn refine_cell(
+    vertices: &mut Vec<TerrainVertex>,
+    indices: &mut Vec<u32>,
+    patch: crate::mahomet::Ridge,
+    corners: [TerrainVertex; 4],
+    nw: bool,
+    step: f32,
+) {
+    let start = vertices.len() as u32;
+    let n = patch.divisions;
+    let [x0, _, z0] = corners[0].position;
+    let heights = corners.map(|v| v.position[1]);
+    let normals = corners.map(|v| glam::Vec3::from(v.normal));
+    for j in 0..=n {
+        for i in 0..=n {
+            let u = i as f32 / n as f32;
+            let v = j as f32 / n as f32;
+            let (x, z) = (x0 + step * u, z0 - step * v);
+            let y = triangle_height(heights, nw, u, v) - patch.drop(x, z);
+            let mut normal = normals[0]
+                .lerp(normals[1], u)
+                .lerp(normals[2].lerp(normals[3], u), v);
+            normal.x += normal.y * (patch.drop(x + 0.5, z) - patch.drop(x - 0.5, z));
+            normal.z += normal.y * (patch.drop(x, z + 0.5) - patch.drop(x, z - 0.5));
+            vertices.push(TerrainVertex {
+                position: [x, y, z],
+                normal: normal.normalize_or_zero().to_array(),
+            });
+            if i < n && j < n {
+                let a = start + j * (n + 1) + i;
+                let (b, c, d) = (a + 1, a + n + 1, a + n + 2);
+                if nw {
+                    indices.extend_from_slice(&[a, b, d, a, d, c]);
+                } else {
+                    indices.extend_from_slice(&[a, b, c, b, d, c]);
+                }
+            }
+        }
+    }
 }
 
 fn cell_is_real(heights: &[Option<f32>], samples: u32, col: u32, row: u32) -> bool {
@@ -221,32 +342,50 @@ fn cell_is_real(heights: &[Option<f32>], samples: u32, col: u32, row: u32) -> bo
 }
 
 fn grid_normal(heights: &[Option<f32>], samples: u32, col: u32, row: u32, step: f32) -> [f32; 3] {
-    let at = |c: i32, r: i32| -> f32 {
-        let cc = c.clamp(0, samples as i32 - 1) as u32;
-        let rr = r.clamp(0, samples as i32 - 1) as u32;
-        heights[(rr * samples + cc) as usize].unwrap_or(0.0)
+    // Scharr weights reduce directional bias on diagonal ridges. At holes
+    // and tile edges retain the measured side, never a zero-height sample.
+    let at = |dx: i32, dy: i32| {
+        let x = (col as i32 + dx) as u32;
+        let y = (row as i32 + dy) as u32;
+        if x < samples && y < samples {
+            heights[(y * samples + x) as usize]
+        } else {
+            None
+        }
     };
-    let c = col as i32;
-    let r = row as i32;
-    let h = at(c, r);
-    let dh_dx = if col == 0 {
-        at(c + 1, r) - h
-    } else if col + 1 == samples {
-        h - at(c - 1, r)
-    } else {
-        (at(c + 1, r) - at(c - 1, r)) * 0.5
+    let Some(center) = at(0, 0) else {
+        return [0., 1., 0.];
     };
-    // Row decreases toward north (+Z). A positive dh_dz means the ground rises northward.
-    let dh_dz = if row == 0 {
-        h - at(c, r + 1)
-    } else if row + 1 == samples {
-        at(c, r - 1) - h
-    } else {
-        (at(c, r - 1) - at(c, r + 1)) * 0.5
+    let derivative = |dx: i32, dy: i32| {
+        let left = at(-dx, -dy);
+        let right = at(dx, dy);
+        let (Some(a), Some(b)) = (left, right) else {
+            // Limited second-order one-sided derivative for curved borders.
+            let (sign, first) = match (left, right) {
+                (Some(h), None) => (-1, h),
+                (None, Some(h)) => (1, h),
+                _ => return 0.,
+            };
+            let delta = first - center;
+            let limit = 0.5 * delta.abs();
+            let correction = at(2 * sign * dx, 2 * sign * dy).map_or(0., |second| {
+                (0.5 * (delta - (second - first))).clamp(-limit, limit)
+            });
+            return sign as f32 * (delta + correction);
+        };
+        let mut sum = 10. * (b - a);
+        let mut weight = 10.;
+        for side in [-1, 1] {
+            let (x, y) = (side * dy, side * dx);
+            if let (Some(l), Some(r)) = (at(x - dx, y - dy), at(x + dx, y + dy)) {
+                sum += 3. * (r - l);
+                weight += 3.;
+            }
+        }
+        sum / (2. * weight)
     };
-    let tx = [step, dh_dx, 0.0];
-    let tz = [0.0, dh_dz, step];
-    normalize(cross(tz, tx))
+    // Row indices increase southward, Z points north.
+    normalize([-derivative(1_i32, 0_i32), step, derivative(0, 1)])
 }
 
 fn add_skirt(
@@ -280,14 +419,6 @@ pub fn skirt_depth(tile_size_m: f64) -> f32 {
     (tile_size_m * 0.05).clamp(40.0, 500.0) as f32
 }
 
-fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
 fn normalize(v: [f32; 3]) -> [f32; 3] {
     let len = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
     if len < 1e-8 {
@@ -312,6 +443,81 @@ mod tests {
             root_size_m: 640.0,
             max_level: 0,
             segments: 4,
+        }
+    }
+
+    #[test]
+    fn normals_follow_oblique_planes_at_edges_and_missing_posts() {
+        let mut h: Vec<_> = (0..25)
+            .map(|i| Some(2200. + (i % 5) as f32 * 3. - (i / 5) as f32 * 4.))
+            .collect();
+        h[11] = None;
+        let expected = glam::Vec3::new(-3., 5., -4.).normalize();
+        for (x, y) in [(0, 0), (4, 4), (2, 2), (1, 1), (3, 2)] {
+            let n = glam::Vec3::from(grid_normal(&h, 5, x, y, 5.));
+            assert!(n.distance(expected) < 1e-5, "{x},{y}: {n:?}");
+        }
+    }
+
+    #[test]
+    fn neighbouring_tiles_agree_on_a_curved_join() {
+        let patch = |start: i32| {
+            (0..25)
+                .map(|i| Some(2000. + (start + i % 5).pow(2) as f32))
+                .collect::<Vec<_>>()
+        };
+        let left = grid_normal(&patch(0), 5, 4, 2, 5.);
+        let right = grid_normal(&patch(4), 5, 0, 2, 5.);
+        assert_eq!(left, right);
+    }
+
+    #[test]
+    fn mahomet_crest_and_flanks_match_the_drawn_triangles() {
+        let layout = QuadtreeLayout {
+            projection: LocalProjection::local_equirectangular(0.615, 42.66),
+            origin_x: -9997.75036,
+            origin_y: -9997.75036,
+            root_size_m: 19995.50072,
+            max_level: 6,
+            segments: 64,
+        };
+        let (x, z) = layout
+            .projection
+            .to_local(crate::MAHOMET_START.0, crate::MAHOMET_START.1);
+        for id in [
+            TileId {
+                level: 5,
+                x: 21,
+                y: 10,
+            },
+            TileId {
+                level: 6,
+                x: 42,
+                y: 21,
+            },
+        ] {
+            let heights = vec![meters_to_u16(3390.); 65 * 65];
+            let h = |dx| mesh_height(&layout, id, &heights, 1, x + 1.64 + dx, z - 10.).unwrap();
+            assert_eq!(h(0.), 3390.);
+            assert!(h(6.) < 3385. && h(-6.) < 3385.);
+            assert_eq!(h(18.), 3390.);
+            let mesh = build_mesh(&layout, id, &heights).unwrap();
+            assert!(mesh.indices.len() / 3 < 30000);
+            assert_eq!(mesh.indices.len() - mesh.surface_count as usize, 4 * 64 * 6);
+            let mut checked = 0;
+            for tri in mesh.indices.chunks_exact(3).filter(|t| t[0] >= 65 * 65) {
+                let [a, b, c] = [tri[0], tri[1], tri[2]].map(|i| {
+                    glam::DVec3::from_array(mesh.vertices[i as usize].position.map(f64::from))
+                });
+                let mid = (a + b + c) / 3.;
+                if (mid.x - x).abs() > 30. || (mid.z - z).abs() > 45. {
+                    continue;
+                }
+                let sample = mesh_height(&layout, id, &heights, 1, mid.x, mid.z).unwrap();
+                assert!((sample as f64 - mid.y).abs() < 0.004);
+                checked += 1;
+            }
+            assert!(checked > 3000);
         }
     }
 
@@ -442,6 +648,7 @@ mod tests {
             let mesh = build_mesh_strided(&layout, id, &heights, stride).unwrap();
             // Every vertex and every triangle's centroid lie on mesh_height.
             let surface = crate::mesh::TerrainMesh {
+                surface_count: mesh.surface_count,
                 vertices: mesh.vertices.clone(),
                 indices: mesh.indices.clone(),
             };
@@ -475,5 +682,24 @@ mod tests {
             }
         }
         assert!(mesh_height(&layout, id, &heights, 1, -1.0, 10.0).is_none());
+    }
+
+    #[test]
+    fn ridge_and_gully_follow_the_surrounding_slope() {
+        let mut h = [100; 25];
+        h[6] = 200;
+        h[12] = 200;
+        assert!(northwest_diagonal(&h, 5, 1, 1, 1));
+        for v in &mut h {
+            if *v == 100 {
+                *v = 300;
+            }
+        }
+        assert!(northwest_diagonal(&h, 5, 1, 1, 1));
+        h[6] = 300;
+        h[12] = 300;
+        h[7] = 200;
+        h[11] = 200;
+        assert!(!northwest_diagonal(&h, 5, 1, 1, 1));
     }
 }

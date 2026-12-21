@@ -134,7 +134,7 @@ const LOOK_DEG_PER_PX: f32 = 0.12;
 /// Flight ↔ map: a short glide when the pitch has to change.
 const MAP_SWITCH_S: f32 = 0.6;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Camera {
     position: Vec3,
     heading_deg: f32,
@@ -170,6 +170,7 @@ struct App {
     canvas: HtmlCanvasElement,
     render_ratio: f64,
     mobile_frames: crate::graphics::MobileFrames,
+    last_mobile_camera: Option<Camera>,
     gpu: Gpu,
     layout: QuadtreeLayout,
     camera: Camera,
@@ -284,11 +285,6 @@ pub async fn run() {
 }
 
 async fn boot() -> Result<(), String> {
-    if !gpu::webgpu_requested() && !webgl2_available() {
-        return Err(
-            "WebGL2 n’est pas disponible dans ce navigateur. Hérisson en a besoin. Mettez le navigateur à jour ou activez l’accélération matérielle.".into(),
-        );
-    }
     let canvas = canvas()?;
     let solo = adventure_only();
     // On a direct planner link the trail graph is on the critical path.
@@ -408,6 +404,7 @@ async fn boot() -> Result<(), String> {
         canvas,
         render_ratio: 1.,
         mobile_frames: Default::default(),
+        last_mobile_camera: None,
         gpu,
         layout,
         camera: home,
@@ -1195,11 +1192,8 @@ impl App {
         let dt = (frame_ms / 1000.0).clamp(0.0, 0.1) as f32;
         self.last_time = time_ms;
         self.relief_frame_start(frame_ms);
-        if self.mobile.is_some() {
-            self.mobile_frames.observe(frame_ms, self.relief.level == 0);
-        }
         self.gpu.time_s = ((time_ms / 1000.0) % 3600.0) as f32;
-        self.resize_if_needed();
+        self.resize_if_needed(frame_ms);
         self.receive_areas();
         if self.presented && self.broadcast_frame(dt, frame_ms) {
             // A solo replay borrows the broadcast camera. Keep the report
@@ -1639,9 +1633,15 @@ impl App {
             self.trail.sub.keyboard() && self.trail.free.swimming,
             self.trail.speed,
         );
+        self.update_nearby(&selected, ground);
         let meshes: Vec<(TileId, &GpuMesh)> = selected
             .iter()
-            .filter_map(|id| self.meshes.get(id).map(|mesh| (*id, mesh)))
+            .filter_map(|id| {
+                self.relief
+                    .nearby_mesh(id)
+                    .or_else(|| self.meshes.get(id))
+                    .map(|mesh| (*id, mesh))
+            })
             .collect();
         let exploration = self
             .trail
@@ -1761,29 +1761,40 @@ impl App {
         self.discover.descent = (t < 1.).then_some((t + dt / 2.5).min(1.));
     }
 
-    fn resize_if_needed(&mut self) {
+    fn resize_if_needed(&mut self, frame_ms: f64) {
         let native = web_sys::window().map_or(1., |w| w.device_pixel_ratio());
-        let native = if self.mobile.is_some() {
-            self.mobile_frames.ratio(native)
+        let css_width = f64::from(self.canvas.client_width());
+        let css_height = f64::from(self.canvas.client_height());
+        let area = css_width * css_height;
+        let ceiling = self.relief.quality.render_ratio(native, self.relief.level);
+        self.render_ratio = if self.mobile.is_some() {
+            let stationary = self.last_mobile_camera.replace(self.camera) == Some(self.camera)
+                && self.race.is_none();
+            self.mobile_frames.update(
+                frame_ms,
+                stationary,
+                self.relief.quality,
+                self.relief.level,
+                native,
+                area,
+            )
         } else if let Some((_, frames)) = &self.relief.story {
-            let area =
-                f64::from(self.canvas.client_width()) * f64::from(self.canvas.client_height());
-            frames.ratio(native, area)
+            ceiling.min(frames.ratio(native, area))
         } else {
-            native
+            ceiling
         };
-        self.render_ratio = self.relief.quality.render_ratio(native, self.relief.level);
-        let width =
-            ((f64::from(self.canvas.client_width()) * self.render_ratio).round() as u32).max(1);
-        let height =
-            ((f64::from(self.canvas.client_height()) * self.render_ratio).round() as u32).max(1);
+        let width = ((css_width * self.render_ratio).round() as u32).max(1);
+        let height = ((css_height * self.render_ratio).round() as u32).max(1);
         if self.canvas.width() != width {
             self.canvas.set_width(width);
         }
         if self.canvas.height() != height {
             self.canvas.set_height(height);
         }
-        self.gpu.resize(width, height);
+        let filter = self.relief.level > 0
+            && self.render_ratio >= 1.
+            && u64::from(width) * u64::from(height) <= 4_200_000;
+        self.gpu.resize(width, height, filter);
     }
 
     fn gpu_aspect(&self) -> f32 {
@@ -2367,22 +2378,6 @@ async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
     .await
     .map_err(|err| format!("read {url}: {err:?}"))?;
     Ok(js_sys::Uint8Array::new(&buffer).to_vec())
-}
-
-fn webgl2_available() -> bool {
-    let Some(window) = web_sys::window() else {
-        return false;
-    };
-    let Some(document) = window.document() else {
-        return false;
-    };
-    let Ok(element) = document.create_element("canvas") else {
-        return false;
-    };
-    let Ok(canvas) = element.dyn_into::<HtmlCanvasElement>() else {
-        return false;
-    };
-    matches!(canvas.get_context("webgl2"), Ok(Some(_)))
 }
 
 fn canvas() -> Result<HtmlCanvasElement, String> {

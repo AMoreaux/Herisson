@@ -418,6 +418,43 @@ pub fn ground_height_and_level(
     None
 }
 
+/// Sample the triangles of the sorted visible leaves, ignoring cached
+/// children that have not replaced their parent. Fall back to the DEM
+/// at holes and before the first selection.
+pub fn drawn_height_and_level(
+    layout: &QuadtreeLayout,
+    heights: &HashMap<TileId, Vec<u16>>,
+    drawn: &[(u32, u32, u32)],
+    stride: u32,
+    x: f64,
+    y: f64,
+) -> Option<(f32, u32)> {
+    if !x.is_finite() || !y.is_finite() {
+        return None;
+    }
+    let (ox, oy) = (layout.origin_x, layout.origin_y);
+    for level in (0..=layout.max_level).rev() {
+        let n = layout.tiles_per_side(level);
+        let size = layout.tile_size(level);
+        let tx = (((x - ox) / size).floor().max(0.0) as u32).min(n - 1);
+        let ty = (((y - oy) / size).floor().max(0.0) as u32).min(n - 1);
+        if drawn.binary_search(&(level, tx, ty)).is_ok() {
+            let id = TileId {
+                level,
+                x: tx,
+                y: ty,
+            };
+            if let Some(h) = heights
+                .get(&id)
+                .and_then(|tile| crate::mesh::mesh_height(layout, id, tile, stride, x, y))
+            {
+                return Some((h, level));
+            }
+        }
+    }
+    ground_height_and_level(layout, heights, x, y)
+}
+
 /// Bilinear sample that skips nodata posts. See [`ground_height`].
 pub fn sample_tile_lenient(
     layout: &QuadtreeLayout,
@@ -1235,5 +1272,29 @@ mod tests {
         assert_eq!(c, "Course 4,2 m/s · Maj ×3");
         let [_, _, c] = ground_hud_lines(0.6, 42.6, 2_000.0, None, false, Some(52.4));
         assert_eq!(c, "Pente trop raide (52°)");
+    }
+
+    #[test]
+    fn drawn_surface_waits_for_child_and_respects_stride() {
+        let layout = square_layout(1, 2);
+        let mut child = vec![meters_to_u16(1200.); 9];
+        child[4] = meters_to_u16(1300.);
+        let heights = HashMap::from([
+            (root(), vec![meters_to_u16(1000.); 9]),
+            (
+                TileId {
+                    level: 1,
+                    x: 0,
+                    y: 0,
+                },
+                child,
+            ),
+        ]);
+        let sample = |level, stride| {
+            drawn_height_and_level(&layout, &heights, &[(level, 0, 0)], stride, 250., 250.)
+        };
+        assert_eq!(sample(0, 1), Some((1000., 0)));
+        assert_eq!(sample(1, 1), Some((1300., 1)));
+        assert_eq!(sample(1, 2), Some((1200., 1)));
     }
 }

@@ -90,19 +90,53 @@ pub struct MobileFrames {
     samples: u32,
     scale: usize,
     stable: u8,
+    still_ms: f64,
+    cooldown_ms: f64,
 }
 
 impl MobileFrames {
     const RATIOS: [f64; 5] = [1.5, 1.25, 1., 0.875, 0.75];
 
-    pub fn observe(&mut self, ms: f64, low: bool) {
+    const STILL_PIXELS: f64 = 1_500_000.;
+    const STILL_MS: f64 = 2500.;
+
+    pub fn update(
+        &mut self,
+        ms: f64,
+        stationary: bool,
+        quality: Quality,
+        level: u8,
+        native: f64,
+        area: f64,
+    ) -> f64 {
+        // Conservative auto settings may try one extra step while still.
+        // Keep the existing moving ceiling and respect the Eco override.
+        let ceiling = if quality == Quality::Auto && level == 1 {
+            native.min(1.75)
+        } else {
+            quality.render_ratio(native, level)
+        };
+        let best = Self::RATIOS[0];
+        let can_boost = ceiling > best && area * best * best < Self::STILL_PIXELS;
+        self.observe(ms, level == 0, stationary && can_boost);
+        self.ratio(ceiling, area)
+    }
+
+    fn observe(&mut self, ms: f64, low: bool, stationary: bool) {
         let best = if low { 2 } else { 0 };
         self.scale = self.scale.max(best);
         if !ms.is_finite() || ms <= 0. || ms > 500. {
+            self.still_ms = 0.;
             self.samples = 0;
             self.elapsed = 0.;
             self.stable = 0;
             return;
+        }
+        self.cooldown_ms = (self.cooldown_ms - ms).max(0.);
+        if stationary && self.scale == 0 && self.cooldown_ms == 0. {
+            self.still_ms += ms;
+        } else {
+            self.still_ms = 0.;
         }
         // Smooth display refresh quantisation (e.g. 2 or 3 vsyncs at 75 Hz).
         self.mean_ms += (ms - self.mean_ms) * 0.12;
@@ -115,6 +149,14 @@ impl MobileFrames {
         self.samples = 0;
         self.elapsed = 0.;
         if mean > 37. {
+            // A costly still view should fall back to the normal moving
+            // resolution first. Avoid retrying it every few seconds.
+            if self.still_ms >= Self::STILL_MS {
+                self.still_ms = 0.;
+                self.cooldown_ms = 30000.;
+                self.stable = 0;
+                return;
+            }
             self.scale = (self.scale + 1).min(Self::RATIOS.len() - 1);
         }
         // Require five healthy windows before trying the next resolution.
@@ -134,8 +176,19 @@ impl MobileFrames {
         self.mean_ms * 0.5
     }
 
-    pub fn ratio(&self, native: f64) -> f64 {
-        native.min(Self::RATIOS[self.scale])
+    fn ratio(&self, native: f64, area: f64) -> f64 {
+        // Bound the extra work on tablets. Never reduce the regular ratio
+        // just because the camera stopped.
+        let base = Self::RATIOS[self.scale];
+        let limit = (Self::STILL_PIXELS / area.max(1.)).sqrt();
+        let still = if self.still_ms >= 2. * Self::STILL_MS {
+            2.
+        } else if self.still_ms >= Self::STILL_MS {
+            1.75
+        } else {
+            0.
+        };
+        native.min(base.max(limit.min(still)))
     }
 }
 
@@ -216,40 +269,108 @@ mod tests {
     }
 
     #[test]
+    fn mobile_auto_and_eco_respect_their_still_ceiling() {
+        for (quality, level, expected) in [
+            (Quality::Auto, 1, 1.75),
+            (Quality::Auto, 2, 2.),
+            (Quality::Eco, 0, 1.),
+        ] {
+            let mut frames = MobileFrames::default();
+            for _ in 0..180 {
+                frames.update(33.34, true, quality, level, 3., 330000.);
+            }
+            assert_eq!(
+                frames.update(33.34, true, quality, level, 3., 330000.),
+                expected
+            );
+            assert_eq!(
+                frames.update(33.34, false, quality, level, 3., 330000.),
+                expected.min(1.5)
+            );
+        }
+    }
+
+    #[test]
+    fn still_mobile_view_steps_up_then_drops_on_motion() {
+        let mut frames = MobileFrames::default();
+        for _ in 0..74 {
+            frames.observe(33.34, false, true);
+        }
+        assert_eq!(frames.ratio(3., 330000.), 1.5);
+        frames.observe(33.34, false, true);
+        assert_eq!(frames.ratio(3., 330000.), 1.75);
+        for _ in 0..75 {
+            frames.observe(33.34, false, true);
+        }
+        assert_eq!(frames.ratio(3., 330000.), 2.);
+        assert_eq!(frames.ratio(1., 330000.), 1.);
+        assert_eq!(frames.ratio(3., 1000000.), 1.5);
+        assert!(frames.ratio(3., 500000.).powi(2) * 500000. <= 1500001.);
+        frames.observe(33.34, false, false);
+        assert_eq!(frames.ratio(3., 330000.), 1.5);
+    }
+
+    #[test]
+    fn slow_still_view_cools_down_and_cannot_override_eco() {
+        let mut frames = MobileFrames::default();
+        for _ in 0..180 {
+            frames.observe(33.34, false, true);
+        }
+        for _ in 0..50 {
+            frames.observe(40., false, true);
+        }
+        assert_eq!(frames.ratio(3., 330000.), 1.5);
+        for _ in 0..600 {
+            frames.observe(33.34, false, true);
+        }
+        assert_eq!(frames.ratio(3., 330000.), 1.5);
+        for _ in 0..500 {
+            frames.observe(33.34, false, true);
+        }
+        assert_eq!(frames.ratio(3., 330000.), 2.);
+        frames.observe(800., false, true);
+        assert_eq!(frames.ratio(3., 330000.), 1.5);
+        for _ in 0..180 {
+            frames.observe(33.34, true, true);
+        }
+        assert_eq!(frames.ratio(3., 330000.), 1.);
+    }
+
+    #[test]
     fn uneven_refresh_is_not_mobile_overload() {
         let mut frames = MobileFrames::default();
         for _ in 0..300 {
-            frames.observe(26.66, false);
-            frames.observe(40., false);
+            frames.observe(26.66, false, false);
+            frames.observe(40., false, false);
             assert!(frames.foliage_sample() < 18.5);
         }
-        assert_eq!(frames.ratio(3.), 1.5);
+        assert_eq!(frames.ratio(3., 330000.), 1.5);
     }
 
     #[test]
     fn mobile_resolution_recovers_slowly_and_respects_low_detail() {
         let mut frames = MobileFrames::default();
         for _ in 0..50 {
-            frames.observe(40., false);
+            frames.observe(40., false, false);
         }
-        assert_eq!(frames.ratio(3.), 1.25);
-        frames.observe(10_000., false);
+        assert_eq!(frames.ratio(3., 330000.), 1.25);
+        frames.observe(10_000., false, false);
         for _ in 0..240 {
-            frames.observe(33.34, false);
+            frames.observe(33.34, false, false);
         }
-        assert_eq!(frames.ratio(3.), 1.25);
+        assert_eq!(frames.ratio(3., 330000.), 1.25);
         for _ in 0..60 {
-            frames.observe(33.34, false);
+            frames.observe(33.34, false, false);
         }
-        assert_eq!(frames.ratio(3.), 1.5);
+        assert_eq!(frames.ratio(3., 330000.), 1.5);
         for _ in 0..200 {
-            frames.observe(50., true);
+            frames.observe(50., true, false);
         }
-        assert_eq!(frames.ratio(3.), 0.75);
+        assert_eq!(frames.ratio(3., 330000.), 0.75);
         for _ in 0..1000 {
-            frames.observe(33.34, true);
+            frames.observe(33.34, true, false);
         }
-        assert_eq!(frames.ratio(3.), 1.);
+        assert_eq!(frames.ratio(3., 330000.), 1.);
     }
 
     #[test]

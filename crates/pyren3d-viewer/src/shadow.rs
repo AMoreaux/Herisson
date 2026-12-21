@@ -283,19 +283,3 @@ fn depth_texture(device: &wgpu::Device, size: u32) -> wgpu::TextureView {
         })
         .create_view(&wgpu::TextureViewDescriptor::default())
 }
-
-/// Surface triangles of a terrain mesh come first; the skirts follow. The
-/// grid has `s²` vertices and the four skirts add `4s`, so `s + 2 =
-/// √(vertices + 4)`. Returns the index count of the surface only.
-pub fn surface_index_count(vertex_count: usize, indices: &[u32]) -> u32 {
-    let root = ((vertex_count + 4) as f64).sqrt().round() as usize;
-    if root < 3 || root * root != vertex_count + 4 {
-        return indices.len() as u32;
-    }
-    let grid = ((root - 2) * (root - 2)) as u32;
-    let first_skirt = indices
-        .chunks(3)
-        .position(|tri| tri.iter().any(|&i| i >= grid))
-        .map_or(indices.len(), |tri| tri * 3);
-    first_skirt as u32
-}
