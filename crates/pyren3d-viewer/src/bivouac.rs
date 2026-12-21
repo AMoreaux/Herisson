@@ -2,7 +2,7 @@
 //! for canvas, fire bowls and flying silhouettes, outside the field journal.
 mod bedtime;
 mod breakfast;
-mod christmas;
+pub mod christmas;
 mod departure;
 mod dinner;
 mod hearth;

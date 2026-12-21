@@ -593,6 +593,15 @@ impl App {
             w.render.fall_mps,
             w.render.sigma_vis,
         ];
+        // Only override the rendered film. Preserve the valley's snow history
+        // and the dry weather used to keep the campfires burning.
+        if self.dawn.as_ref().is_some_and(|d| d.christmas.is_some()) {
+            self.gpu.snowpack = [[1.; 4]; 4];
+            self.gpu.precip.count = if reduced { 0 } else { MAX_SNOW / 9 };
+            self.gpu.weather[1] = 2.;
+            self.gpu.weather[3] = 1.;
+            self.gpu.wind[2] = 0.95;
+        }
         // US-35: the wet ground, H (the shader's darkening and gloss are
         // `evolution.scene` of `meteo.v1.json`).
         self.gpu.wet = w.render.wet;
