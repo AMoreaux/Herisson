@@ -186,7 +186,15 @@ impl App {
     /// The pitch limits and the grazing cap at the eye of `pose`.
     fn capped(&self, pose: &MapPose) -> MapPose {
         let ground = self.ground_at(pose.eye[0] as f32, pose.eye[2] as f32);
-        cap_map_tilt(pose, &self.bounds, f64::from(ground))
+        let mut limited = cap_map_tilt(pose, &self.bounds, f64::from(ground));
+        // Stay just shy of the look-at singularity at the zenith.
+        if self.nav.overview() && self.trail.adventure.is_some() {
+            limited.pitch_deg = pose.pitch_deg.clamp(
+                -f64::from(crate::adventure_camera::MAX_TILT),
+                limited.pitch_deg,
+            );
+        }
+        limited
     }
 
     /// The map limits on any pose: eye within the margin of the tiles,
@@ -324,8 +332,15 @@ impl App {
             ),
             Gesture::Look if self.nav.detached() => {
                 self.camera.heading_deg += dx as f32 * LOOK_YAW_DEG_PER_PX;
-                self.camera.pitch_deg =
-                    (self.camera.pitch_deg - dy as f32 * LOOK_PITCH_DEG_PER_PX).clamp(-85., -5.);
+                self.camera.pitch_deg = (self.camera.pitch_deg - dy as f32 * LOOK_PITCH_DEG_PER_PX)
+                    .clamp(
+                        if self.nav.overview() && self.trail.adventure.is_some() {
+                            -crate::adventure_camera::MAX_TILT
+                        } else {
+                            -85.
+                        },
+                        -5.,
+                    );
             }
             Gesture::Look if self.mode == CameraMode::Trail && self.trail_manual() => self
                 .trail_look(
@@ -739,7 +754,7 @@ impl App {
     /// not moved sideways mid-flight: the flight's end is already in range).
     pub(super) fn constrain_map_step(&mut self, focus: Option<Vec3d>, map_pitch: bool) {
         let mut pose = pose_of(&self.camera);
-        if map_pitch {
+        if map_pitch && !(self.trail.adventure.is_some() && self.nav.overview()) {
             pose.pitch_deg = clamp_map_pitch(pose.pitch_deg);
         }
         let mut pose = constrain(&pose, focus, self.sampler());

@@ -54,9 +54,54 @@ pub(crate) fn place(
         })
 }
 
+/// Reserve HUD space before measuring the place buttons. Hidden controls
+/// have no layout box. The compass includes a return label below the dial.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn obstacles(doc: &web_sys::Document) -> Vec<Rect> {
+    [
+        "#rh-views",
+        "#av-quick",
+        "#av-compass",
+        "#navigation-runner",
+        "#rh-mobile",
+        ".rh-controls",
+        ".rh-clock",
+        "#rh-weather",
+    ]
+    .into_iter()
+    .filter_map(|selector| {
+        let r = doc
+            .query_selector(selector)
+            .ok()??
+            .get_bounding_client_rect();
+        (r.width() > 0. && r.height() > 0.).then(|| {
+            let compass = selector == "#av-compass";
+            Rect {
+                x: r.x() as f32 - if compass { 38. } else { 0. },
+                y: r.y() as f32,
+                w: r.width() as f32 + if compass { 38. } else { 0. },
+                h: r.height() as f32 + if compass { 32. } else { 0. },
+            }
+        })
+    })
+    .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn refuge_clears_the_camera_controls() {
+        let controls = Rect {
+            x: 1004.,
+            y: 72.,
+            w: 260.,
+            h: 40.,
+        };
+        let refuge = place([1027., 143.], [210., 44.], [1280., 720.], &[controls]).unwrap();
+        assert!(!refuge.overlaps(controls));
+    }
+
     #[test]
     fn lake_and_refuge() {
         for (screen, lake, hut) in [

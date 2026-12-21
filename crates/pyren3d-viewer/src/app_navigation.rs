@@ -341,15 +341,20 @@ impl App {
         self.nav.following = matches!(next, View::Map | View::Drone);
         self.nav.destination = None;
         self.discover.descent = None;
-        self.nav.transition =
-            (self.mobile.is_none() && !app_map::reduced_motion()).then_some(ViewTransition {
-                from: self.camera,
-                progress: 0.,
-                target_heading: self.camera.heading_deg,
-            });
+        self.nav.transition = ((self.mobile.is_none()
+            || (self.trail.adventure.is_some() && (next == View::Map || prev == View::Map)))
+            && !app_map::reduced_motion())
+        .then_some(ViewTransition {
+            from: self.camera,
+            progress: 0.,
+            target_heading: self.camera.heading_deg,
+        });
         self.trail.eye_pitch = (kind == "eyes").then_some(0.);
         if let Some(view) = &mut self.mobile {
             view.recenter();
+            if next == View::Map && self.trail.adventure.is_some() {
+                view.aerial();
+            }
         }
         let camera = &mut self.trail.camera;
         if matches!(next, View::Chase | View::Drone) {
@@ -367,7 +372,15 @@ impl App {
         });
         if self.nav.detached() {
             let (pitch, height, heading) = if next == View::Map {
-                (73_f32, 240_f32, 0_f32)
+                if self.trail.adventure.is_some() {
+                    (
+                        crate::adventure_camera::AERIAL_TILT,
+                        crate::adventure_camera::AERIAL_HEIGHT,
+                        0_f32,
+                    )
+                } else {
+                    (73_f32, 240_f32, 0_f32)
+                }
             } else {
                 (38., 48., self.camera.heading_deg)
             };

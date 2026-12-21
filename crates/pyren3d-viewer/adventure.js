@@ -30,6 +30,23 @@ const heading = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
 const book =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4a2 2 0 0 1 2-2h12v17H7a2 2 0 0 0 0 4h12M5 4v17m3-8 3-5 2 3 1-1 2 3H8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';
 
+function placeIcon(kind) {
+  const shape = {
+    refuge: "M3 11 12 3 21 11M5 10V21H19V10M10 21V14H14V21",
+    sommet: "M2 20 12 3 22 20ZM8 10 11 12 14 10 16 11",
+    lac: "M2 10 8 4 14 10 18 6 22 10M2 14Q5 12 9 14T16 14T22 14M2 19Q5 17 9 19T16 19T22 19",
+    col: "M2 5 10 14H14L22 5M12 14V3M12 3H18L16 6H12",
+  }[kind] || "M12 22S4 14 4 10A8 8 0 1 1 20 10Q20 14 12 22ZM15 10A3 3 0 1 1 9 10A3 3 0 1 1 15 10";
+  const ns = "http://www.w3.org/2000/svg";
+  const icon = document.createElementNS(ns, "svg");
+  const path = document.createElementNS(ns, "path");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  path.setAttribute("d", shape);
+  icon.append(path);
+  return icon;
+}
+
 export function lampStatus(j) {
   if (j.lampPct == null) return "";
   if (!j.lampPct) return "Frontale vide";
@@ -872,7 +889,7 @@ export function adventureDesk() {
         pin.id = "av-visit-" + place.id;
         pin.dataset.av = "gps";
         pin.dataset.id = place.id;
-        pin.textContent = place.name;
+        pin.append(placeIcon(place.kind), place.name);
         pin.title = "Rejoindre " + place.name;
         return pin;
       }));
