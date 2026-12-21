@@ -144,6 +144,36 @@ impl App {
         Ok(json!({"stages":self.project_itinerary(legs)?.rows}))
     }
 
+    fn survey_stage(&self, a: &Adventure, end: [f64; 2]) -> aventure::pack::CampSurvey {
+        let incomplete = std::cell::Cell::new(false);
+        let height = actions::camp_height(&self.layout, &self.heights, &self.bounds, &incomplete);
+        let trails = &self.trail_state;
+        let areas = trails.areas.as_deref().filter(|_| self.refuge_state.loaded);
+        a.pack.survey_camp(
+            end,
+            |point| {
+                a.camp_ground(
+                    point,
+                    areas,
+                    &height,
+                    trails.camp_index(&self.layout),
+                    &incomplete,
+                )
+            },
+            |point| {
+                if !self.bounds.contains(point[0], point[1]) {
+                    return false;
+                }
+                let line = self.refuge_state.walls.route(vec![end, point]);
+                line.len() == 2
+                    && distance(line[0], end) < 0.1
+                    && distance(line[1], point) < 0.1
+                    && a.journey.route_info(&a.physio.run, &line)["firstBlock"].is_null()
+            },
+            |z| self.weather.at(z),
+        )
+    }
+
     fn project_itinerary(&mut self, legs: Vec<Leg>) -> Result<Projection, &'static str> {
         let a = self.trail.adventure.as_ref().ok_or(INVALID)?;
         let count = legs.len();
@@ -161,6 +191,9 @@ impl App {
         let mut run = a.physio.run.clone();
         let mut budget = aventure::Itinerary::new(&run, &a.pack, &a.journey);
         let mut stages = Vec::new();
+        // Passport measures stop at the destination. Both walks between the
+        // waypoint and the camp belong to the following measured stage.
+        let mut approach = None;
         for (
             i,
             Leg {
@@ -173,17 +206,26 @@ impl App {
             },
         ) in legs.into_iter().enumerate()
         {
-            let (line, direct) = self.discovery_path_from(start, end)?;
+            let (mut line, direct) = self.discovery_path_from(start, end)?;
+            let mut extra = [0.; 3];
+            if let Some((point, metrics)) = approach.take() {
+                line.insert(0, point);
+                extra = metrics;
+            }
             let a = self
                 .trail
                 .adventure
                 .as_ref()
                 .ok_or("Aucune aventure en cours.")?;
-            let (profile, supplies) =
-                self.nav_profile_along(&line, &mut run, |xy, water, trial, forecast| {
+            let walk = |path: &[[f64; 2]],
+                        run: &mut pyren3d_terrain::sortie::sim::Sortie,
+                        budget: &mut aventure::Itinerary| {
+                self.nav_profile_along(path, run, |xy, water, trial, forecast| {
                     let source = adventure_source(&coords, &points, xy, water);
                     budget.sample(trial, forecast, source);
-                });
+                })
+            };
+            let (profile, supplies) = walk(&line, &mut run, &mut budget);
             let [metres, up, seconds] = *profile.last().ok_or("Trajet indisponible.")?;
             if metres <= 0. || seconds <= 0. {
                 return Err("Trajet indisponible.");
@@ -191,9 +233,9 @@ impl App {
             let overnight = i + 1 < count;
             let altitude = self.trail_ground_at(end[0], end[1]);
             let weather = self.weather.at(altitude);
-            let temperature = weather.map(|wx| wx.t_c);
+            let mut temperature = weather.map(|wx| wx.t_c);
             let pos = [end[0], end[1], altitude];
-            let (food, arrival) = if refuge {
+            let (mut food, arrival) = if refuge {
                 budget.finish_at_refuge(&mut run, &supplies, seconds, &name, pos)
             } else {
                 budget.finish_stage_with_arrival(
@@ -201,10 +243,28 @@ impl App {
                     &supplies,
                     seconds,
                     (guarded && overnight).then_some(name.as_str()),
-                    overnight.then_some((pos, weather)),
+                    None,
                 )
             };
+            let camp = if overnight && !refuge {
+                let survey = self.survey_stage(a, end);
+                let plan = survey.plan.clone();
+                if survey.point != end {
+                    let (profile, supplies) = walk(&[end, survey.point], &mut run, &mut budget);
+                    let metrics = *profile.last().ok_or("Accès au bivouac indisponible.")?;
+                    food["approach"] =
+                        budget.finish_stage(&mut run, &supplies, metrics[2], None, None);
+                    approach = Some((survey.point, metrics));
+                    temperature = self.weather.at(survey.altitude).map(|wx| wx.t_c);
+                }
+                budget.project_surveyed_camp(&mut run, &mut food, survey);
+                Some(plan)
+            } else {
+                None
+            };
+            let [metres, up, seconds] = [metres + extra[0], up + extra[1], seconds + extra[2]];
             forecasts.push(StageForecast {
+                camp,
                 planned: StageMeasure::new(metres, up, seconds, arrival),
                 direct,
                 refuge,

@@ -985,6 +985,42 @@ test("une nuit au refuge gardé réserve le repas et le couchage au bivouac suiv
   assert.match(hut, /Provisions suffisantes/);
 });
 
+test("un bivouac refusé laisse la ration pour le prochain emplacement et signale les détours", () => {
+  const s = itineraryFixture();
+  const form = { glycogenG: 200, balanceMl: 0, legsPct: 0 };
+  const camp = { status: "site", direction: "Nord", bearing: "Est", offset: 24, slope: 8, shelter: "Tarp <léger>" };
+  const food = { needMl: 20, needG: 2, leftMl: 100, leftG: 10, fills: [], skipped: [], startMassG: 5000, arrival: form };
+  s.stages.result = s.stages.ids.map(id => ({
+    name: s.stages.places[id].name, metres: 1000, seconds: 100, up: 100, access: {}, supplies: { ...food },
+  }));
+  s.autonomy.cooking.meals = 1;
+  s.autonomy.duvet = s.autonomy.pad = true;
+  const [first, second] = s.stages.result;
+  first.supplies.camp = { status: "blocked" };
+  Object.assign(second.supplies, { camp, approach: { ...food, missingMl: 3 } });
+  const html = renderBook("autonomy", s);
+  assert.match(html, /<span>Bivouac à revoir<\/span><\/summary>/);
+  assert.match(html, /Aucun emplacement trouvé.*sans repas au camp ni sommeil/);
+  assert.match(html, /Repas chauds au bivouac.*1 \/ 1/);
+  assert.doesNotMatch(html, /Repas chaud manquant|terrain plat|NaN|undefined/);
+  assert.match(html, /24 m · Cap Est.*Tarp &lt;léger&gt;.*Nord.*8 %/);
+  assert.match(html, /Aller-retour de 48 m/);
+  assert.match(html, /Manque dès l’étape 2/);
+  assert.match(html, /Vers le camp · Manque 3 ml/);
+  first.supplies.camp.status = "unknown";
+  assert.match(renderBook("autonomy", s), /Terrain indisponible/);
+  first.supplies.camp.status = "noShelter";
+  assert.match(renderBook("autonomy", s), /Abri absent/);
+  const planned = { metres: 1000, seconds: 100, up: 100, form };
+  s.stages.saved = { plan: { ids: s.stages.ids, completed: 0, comparisons: [{ planned, camp }, { planned, camp: { status: "blocked" } }, { planned }] },
+    names: ["A", "B", "C"] };
+  delete s.stages.result;
+  const saved = renderBook("autonomy", s);
+  assert.match(saved, /Bivouac à revoir/);
+  assert.match(saved, /Aller-retour de 48 m/);
+  assert.doesNotMatch(saved, /Tarp <léger>/);
+});
+
 test("l’itinéraire ouvre la première pénurie et compte un repas par nuit intermédiaire", () => {
   const s = itineraryFixture();
   const supplies = { needMl: 800, leftMl: 100, needG: 20, leftG: 80, fills: [], skipped: [] };

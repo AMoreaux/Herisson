@@ -13,6 +13,8 @@ mod catalog;
 mod cooking;
 mod lantern;
 pub(super) mod night;
+mod planning;
+pub use planning::{CampPlan, CampSurvey};
 mod proposal;
 mod route;
 pub use route::RouteGear;

@@ -9,6 +9,43 @@ const NOT_HERE: &str = "Rejoins un refuge gardé pour cette action.";
 const UNKNOWN: &str = "Repère non identifié.";
 const BUSY: &str = "Termine d’abord l’action en cours.";
 
+// Both the itinerary and the pitch command need the level-four reference
+// DEM, even if a finer display mesh or a coarse loading placeholder exists.
+pub(super) fn camp_height<'a>(
+    layout: &'a pyren3d_terrain::QuadtreeLayout,
+    heights: &'a std::collections::HashMap<pyren3d_terrain::TileId, Vec<u16>>,
+    bounds: &'a pyren3d_terrain::AreaBounds,
+    incomplete: &'a std::cell::Cell<bool>,
+) -> impl Fn([f64; 2]) -> Option<f64> + 'a {
+    let mut reference = layout.clone();
+    reference.max_level = 4;
+    move |[x, y]| {
+        if !bounds.contains(x, y) {
+            return None;
+        }
+        let sample = pyren3d_terrain::ground_height_and_level(&reference, heights, x, y)
+            .filter(|(_, level)| *level == 4)
+            .map(|(z, _)| f64::from(z));
+        if sample.is_none() {
+            incomplete.set(true);
+        }
+        sample
+    }
+}
+
+impl crate::app::app_trails::TrailState {
+    pub(super) fn camp_index(
+        &self,
+        layout: &pyren3d_terrain::QuadtreeLayout,
+    ) -> Option<&pyren3d_terrain::trail_mode::snap::SnapIndex> {
+        self.loaded.then(|| {
+            self.camp_paths.get_or_init(|| {
+                aventure::pack::CampGround::path_index(&layout.projection, &self.trails)
+            })
+        })
+    }
+}
+
 impl Adventure {
     pub(super) fn announce_unlocks(&mut self) {
         let badges = self.journey.achievements();
@@ -43,7 +80,7 @@ impl Adventure {
             pyren3d_terrain::aventure_atlas::RENCLUSE
         }
     }
-    fn camp_ground<'a>(
+    pub(super) fn camp_ground<'a>(
         &'a self,
         origin: [f64; 2],
         areas: Option<&'a pyren3d_terrain::OsmAreas>,
@@ -634,35 +671,11 @@ impl App {
                 });
         let shelter = a.shelter(p);
         let at_hut = a.book.shelter_at(&a.atlas, p).is_some();
-        // Like the verifier, use the reference DEM even when finer tiles
-        // are visible. Never validate against a coarse loading placeholder.
-        let reference = std::cell::LazyCell::new(|| {
-            let mut layout = self.layout.clone();
-            layout.max_level = 4;
-            layout
-        });
         let incomplete = std::cell::Cell::new(false);
-        let height = |[x, y]: [f64; 2]| {
-            if !self.bounds.contains(x, y) {
-                return None;
-            }
-            let sample = pyren3d_terrain::ground_height_and_level(&reference, &self.heights, x, y)
-                .filter(|(_, level)| *level == 4)
-                .map(|(z, _)| f64::from(z));
-            if sample.is_none() {
-                incomplete.set(true);
-            }
-            sample
-        };
+        let height = || camp_height(&self.layout, &self.heights, &self.bounds, &incomplete);
         let trails = &self.trail_state;
         let areas = trails.areas.as_deref().filter(|_| self.refuge_state.loaded);
-        let paths = || {
-            trails.loaded.then(|| {
-                trails.camp_paths.get_or_init(|| {
-                    aventure::pack::CampGround::path_index(&self.layout.projection, &trails.trails)
-                })
-            })
-        };
+        let paths = || trails.camp_index(&self.layout);
         let here = shelter.filter(|s| s.guarded());
         let guarded = here.map(|s| s.id.clone());
         let hot = here.and_then(|s| s.hut.as_ref()).is_some_and(|h| {
@@ -694,10 +707,13 @@ impl App {
                     .as_u64()
                     .and_then(|n| u8::try_from(n).ok())
                     .ok_or(INVALID)?;
-                let land = a
-                    .camp_ground(p, areas, &height, paths(), &incomplete)
-                    .ok_or("Terrain indisponible. Actualise les emplacements.")?;
-                let (kit, row) = a.pack.preview_site(&a.physio.run, &land, id, site)?;
+                let (kit, row) = {
+                    let height = height();
+                    let land = a
+                        .camp_ground(p, areas, &height, paths(), &incomplete)
+                        .ok_or("Terrain indisponible. Actualise les emplacements.")?;
+                    a.pack.preview_site(&a.physio.run, &land, id, site)?
+                };
                 let placement = CampPreview {
                     kit,
                     origin: p,
@@ -809,7 +825,7 @@ impl App {
                 }
                 info["waterOrGlacier"] = json!(water_or_glacier);
                 if v["view"] == "pack" && a.pack.can_survey_camp() && !water_or_glacier && !at_hut {
-                    if let Some(land) = a.camp_ground(p, areas, &height, paths(), &incomplete) {
+                    if let Some(land) = a.camp_ground(p, areas, &height(), paths(), &incomplete) {
                         info["campSites"] = a.pack.camp_sites(&a.physio.run, &land);
                     }
                 }
@@ -1091,7 +1107,7 @@ impl App {
                 &run,
                 v,
                 at_hut,
-                a.camp_ground(p, areas, &height, paths(), &incomplete)
+                a.camp_ground(p, areas, &height(), paths(), &incomplete)
                     .as_ref(),
             )?,
             "fold" => pack.camp_action(&run, v, at_hut, None)?,

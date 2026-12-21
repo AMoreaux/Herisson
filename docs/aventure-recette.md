@@ -349,14 +349,23 @@ Dans les deux cas, le journal indique le secours. Le compteur reste à l’étap
 
 Le [calcul des réserves](../crates/pyren3d-terrain/src/sortie/sim/aventure/supplies/itinerary.rs) utilise les relevés du [trajet GPS](../crates/pyren3d-viewer/src/app_adventure_itinerary.rs). Les tests Rust du sac et les tests du carnet couvrent les pénuries, la filtration, les retours et le décompte des repas.
 
-1. Au refuge gardé, ouvrir **Autonomie du sac** depuis une expédition. Contrôler l’arrivée proposée. Ajouter un autre repère, puis le refuge de départ. Le bilan doit prévoir deux repas. Vérifier les distances de chaque tronçon.
+1. Au refuge gardé, ouvrir **Autonomie du sac** depuis une expédition. Contrôler l’arrivée proposée. Ajouter un autre repère, puis le refuge de départ. Avec deux emplacements possibles, le bilan doit prévoir deux repas. Vérifier les distances de chaque tronçon.
 2. Préparer une seule ration pour trois étapes, puis modifier le sac et refaire le calcul. Vérifier que le coffre ne complète pas les réserves et que les changements de sélection effacent le résultat précédent.
 3. Essayer un itinéraire qui passe près d’une source connue avec puis sans filtre. Vérifier que le manque avant un plein reste visible. Une source encore inconnue doit rester invisible.
 4. Sur ordinateur et téléphone, tester le retrait d’une étape intermédiaire, la limite de sept étapes et le retour à l’équipement. Vérifier que la position, le GPS et les provisions réelles restent inchangés.
 
+### Vérifier les emplacements du plan
+
+La [recherche de bivouac](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/planning.rs) utilise les [contrôles du montage](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/site.rs). Les propositions du carnet restent indicatives.
+
+1. Sur ordinateur et téléphone, estimer puis enregistrer une étape de bivouac suivie d’une dernière arrivée. Vérifier la pente, l’abri et l’orientation conseillés après reprise. La dernière arrivée et les nuits en refuge ne doivent proposer aucun emplacement.
+2. Choisir le bivouac à un refuge gardé. Si la recherche trouve une autre place, vérifier le cap depuis le repère et les besoins pour atteindre le camp. À itinéraire identique, la marche de l’étape suivante doit inclure deux fois la distance au camp. La mesure d’arrivée reste au repère.
+3. Vérifier les cas sans abri, sans terrain disponible et sans place accessible. Aucun de ces cas ne doit donner de repas ou de réveil simulé. La ration reste disponible pour le prochain emplacement compatible. Modifier le sac et recalculer sans remplacer la référence enregistrée.
+4. Dans le test GPS automatique des Basetas, vérifier le refus au repère. Le marcheur doit ensuite rejoindre la proposition à 12 m, y monter son tarp puis le retrouver après reconnexion.
+
 ### Alterner dortoir et bivouac
 
-1. Sur ordinateur et téléphone, préparer trois étapes avec un refuge gardé, un lac et le même refuge à l’arrivée. Seule la première étape propose le choix de la nuit. Choisir **Refuge gardé**. Avec une ration et une cuisson, vérifier que le repas est disponible au lac.
+1. Sur ordinateur et téléphone, préparer trois étapes avec un refuge gardé, un lac et le même refuge à l’arrivée. Seule la première étape propose le choix de la nuit. Choisir **Refuge gardé**. Avec une ration et une cuisson, vérifier que le repas reste disponible si le bivouac est possible au lac.
 2. Enregistrer et reprendre la partie. Contrôler la nuit au dortoir dans le carnet, recalculer puis modifier la suite. Remplacer le premier refuge par un lieu sans gardien ou supprimer les étapes suivantes. Le choix du dortoir doit disparaître. Annuler et vérifier le retour du plan enregistré.
 3. Sans matériel de bivouac, estimer deux étapes séparées par une nuit en refuge. Vérifier le réveil sans alerte de couchage ni de cuisson. Revenir au bivouac et vérifier l’absence de récupération. Le plan ne déclenche ni achat ni sommeil.
 4. Comparer les relevés au réveil avec le sommeil du moteur dans le test `guarded_night_matches_sleep_without_camp_gear_or_meals`. Contrôler qu’une pénurie d’eau avant le refuge reste signalée.
