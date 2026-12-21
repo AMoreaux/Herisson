@@ -172,8 +172,28 @@ La boussole et la mini-carte s’effacent pendant la consultation d’une fiche 
 Depuis **Équipement**, le **Catalogue** montre aussi les objets verrouillés et ceux des autres refuges. Sélectionne une fiche pour consulter le succès nécessaire et, pour une exclusivité, le refuge qui la distribue. L’essayage et la comparaison sont possibles avant le déblocage.
 
 - Après un succès, utilise **Retirer gratuitement** dans la boutique. Un objet durable se retire en un exemplaire. Tu peux ensuite le porter, le ranger au coffre et le réutiliser. Le droit reste acquis après le sommeil et le retour au refuge.
-- Avec **Premier refuge**, tu peux par exemple retirer la montre GPS. Les premiers crampons se débloquent après **1 km**. Pour le GPS de randonnée et certaines jumelles, un col ou des sommets offrent une autre voie de déblocage, car le serveur ne vérifie pas les observations d’animaux. Pendant le [suivi vérifié](aventure-records.md), la fiche indique uniquement le succès que le serveur peut confirmer. Le retrait attend cette confirmation. Les observations restent dans le passeport personnel. Les [conditions détaillées](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/catalog.rs) dépendent du modèle.
 - Les gouttes paient les provisions, repas, soins, recharges et autres consommables. Les frais de secours restent indépendants de la boutique.
+
+À l’Hospice de France, avant le succès **1 km**, le gardien et le tableau des expéditions proposent la **Boucle de l’Hospice**. Choisis **Sortir et partir** pour parcourir environ 1,14 km avec le kit de départ, sans GPS. S’il fait chaud, range le coupe-vent dans la ceinture pour limiter la surchauffe du personnage. Le sentier passe par le parking et revient à la porte. Touche **Entrer au refuge** pour retirer ton matériel. Tout autre trajet compte aussi pour les succès de distance. La boucle ne donne pas de prime spéciale.
+
+| Succès | Exemples de matériel débloqué |
+| --- | --- |
+| Premier refuge | Kit de départ, montre GPS et jumelles 4× |
+| 1 km | Polaire, short thermique, sac 5 L et flasque supplémentaire |
+| 3 km | Bâtons en aluminium, veste de pluie et carte du secteur |
+| 5 km | Premiers crampons, doudoune et poche à eau 2 L |
+| 500 m D+ | Premier piolet et sac 12 L |
+| Premier lac | Flasque filtrante et short doublé |
+| 10 km | Tarp de randonnée, duvet d’été et matelas en mousse |
+| Premier col | GPS de randonnée et crampons techniques |
+| Premier sommet | Corde, baudrier et sac 20 L |
+| 3 refuges | Lanterne de camp et réchaud compact |
+| 3 sommets | Sac 35 L, corde légère et duvet de montagne |
+| Premier 3 000 | Tente d’altitude et sac 50 L |
+
+Les distances et le dénivelé se cumulent d’une sortie à l’autre. En reprenant une ancienne partie, tu gardes aussi les droits de retrait acquis avant ce changement, même pour les objets encore en boutique. Les paliers de 3 et 5 km sont attribués selon la distance déjà parcourue.
+
+Pour les jumelles 8× et 12×, tu peux observer la faune ou atteindre respectivement un col et trois sommets. Pendant le [suivi vérifié](aventure-records.md), seules les étapes que le serveur confirme permettent le retrait. Les observations restent dans le passeport personnel. Consulte les [conditions par modèle](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/catalog.rs).
 
 ### Superposer les vêtements
 
@@ -410,7 +430,7 @@ Après tes premiers pas, ouvre **Carnet > Mes explorations** pour consulter tes 
 
 Dans un refuge gardé, ouvre **Gardien**, choisis une **Destination** et consulte les besoins en matériel, en eau et en nourriture. **Sortir et partir** lance la marche automatique sans GPS, même pour une première visite. Les voies fermées et les passages exigeant une cordée restent soumis aux règles habituelles. Pour marcher librement, **Repérer** mémorise le lieu et **Suivre** indique son cap. Dans le passeport ou sur la carte, **Indiquer le cap** permet aussi de revenir à un lieu connu. Touche son nom sur la boussole pour annuler ce cap temporaire.
 
-Dans **Boutique > Orientation**, le succès **Premier refuge** permet de retirer gratuitement la **carte topographique** de chaque secteur dans le refuge correspondant. Les noms appris restent dans le carnet. Emporte la carte pour voir le relief et les sentiers dans un rayon de 3 km autour du refuge. Les **jumelles** permettent d’identifier un point visible jusqu’à 3 km selon le modèle et les conditions.
+Dans **Boutique > Orientation**, le succès **3 km** permet de retirer gratuitement la **carte topographique** de chaque secteur dans le refuge correspondant. Les noms appris restent dans le carnet. Emporte la carte pour voir le relief et les sentiers dans un rayon de 3 km autour du refuge. Les **jumelles** permettent d’identifier un point visible jusqu’à 3 km selon le modèle et les conditions.
 
 Appuie sur **M** ou touche la boussole pour ouvrir la **carte 3D**. Le brouillard se dissipe sur les cellules de 100 m parcourues. La carte reste éclairée de jour, même pendant une sortie nocturne. Touche le nom d’un lieu visité pour le rejoindre.
 
@@ -418,7 +438,7 @@ La carte cadre ta position et jusqu’à 180 m du trajet restant. Après un dép
 
 Tu peux aussi toucher son **carré plein** sur la carte du carnet ou recherche son nom et choisis **Y aller**. La marche démarre depuis ta position, même sans GPS. Si tu es dans un refuge, tu en sors automatiquement. Le trajet prend du temps et consomme tes réserves. Les carrés vides désignent les lieux repérés que tu dois encore visiter.
 
-La **montre GPS** portée au poignet (succès **Premier refuge**) affiche une mini-carte orientée comme la caméra. Le bouton de réduction laisse la boussole visible. Pour revenir sur tes pas, ouvre la carte du carnet, sélectionne ta trace et touche **Suivre la trace** à moins de 35 m de l’une de ses extrémités. Le **GPS de randonnée** (succès **Première espèce** ou **Premier col**) permet aussi de calculer un nouvel itinéraire. Les deux appareils cessent de guider les nouvelles sorties lorsqu’ils restent au coffre.
+La **montre GPS** portée au poignet (succès **Premier refuge**) affiche une mini-carte orientée comme la caméra. Le bouton de réduction laisse la boussole visible. Pour revenir sur tes pas, ouvre la carte du carnet, sélectionne ta trace et touche **Suivre la trace** à moins de 35 m de l’une de ses extrémités. Le **GPS de randonnée** (succès **Premier col**) permet aussi de calculer un nouvel itinéraire. Les deux appareils cessent de guider les nouvelles sorties lorsqu’ils restent au coffre.
 
 Le [passeport](../crates/pyren3d-terrain/src/aventure_atlas.rs) couvre 624 lieux de référence. Un repérage aux jumelles, par le gardien ou par un joueur révèle un lieu. Le tampon exige de le rejoindre. Les lacs se valident au bord. La carte distingue les cellules de 100 m explorées, la fréquence des visites et la trace de chaque sortie. Les exploits suivent aussi les rencontres animales, la distance, le dénivelé et les zones cardiaques du personnage.
 

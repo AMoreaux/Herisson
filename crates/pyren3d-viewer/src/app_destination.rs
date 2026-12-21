@@ -546,7 +546,10 @@ impl App {
             self.discovery_line(start, goal)
         };
         let direct = path.is_none();
-        let line = path.unwrap_or_else(|| vec![start, goal]);
+        let mut line = path.unwrap_or_else(|| vec![start, goal]);
+        if self.trail.adventure.is_some() {
+            pyren3d_terrain::aventure_atlas::hospice::smooth_venasque(&mut line);
+        }
         Ok((self.refuge_state.walls.route(line), direct))
     }
 

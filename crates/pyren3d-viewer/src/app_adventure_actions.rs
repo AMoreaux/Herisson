@@ -2,6 +2,7 @@
 //! until the inventory and the wallet share one successful browser write.
 use super::*;
 use aventure::pack::PackView;
+use pyren3d_terrain::aventure_atlas::hospice;
 
 const CLOSED: &str = "Aucune aventure en cours.";
 const NOT_HERE: &str = "Rejoins un refuge gardé pour cette action.";
@@ -97,6 +98,11 @@ impl Adventure {
     pub(super) fn visible(&self, id: &str) -> bool {
         self.book.knows(id) || self.journey.visited(id)
     }
+    fn offers_first_loop(&self, p: [f64; 2]) -> bool {
+        self.shelter(p).is_some_and(|s| s.id == FIRST_HUT)
+            && !self.journey.achievements().contains("1 km")
+    }
+
     pub(super) fn table(&self, p: [f64; 2]) -> Vec<Value> {
         ["lac", "refuge", "sommet", "col"]
             .into_iter()
@@ -214,6 +220,9 @@ impl Adventure {
                 {
                     offers.push(self.site_view(site, p));
                 }
+            }
+            if matches!(view, "advice" | "board") && self.offers_first_loop(p) {
+                offers.insert(0,json!({"id":hospice::LOOP_ID,"name":hospice::LOOP_NAME,"kind":"loop","prize":0}));
             }
             state["offers"] = Value::Array(offers);
         }
@@ -756,20 +765,33 @@ impl App {
                 return Ok(json!({"ok":true}));
             }
             "preview" | "gps" => {
-                // A keeper can describe only the outings offered at this hut.
-                let offered = board();
-                let guided = op == "gps" && (a.journey.visited(id) || offered);
-                if !guided && !a.pack.gps() && (op == "gps" || here.is_none()) {
-                    return Err("Porte un GPS de randonnée pour calculer un trajet.");
-                }
-                let target = a
-                    .atlas
-                    .get(id)
-                    .filter(|_| a.visible(id) || offered)
-                    .ok_or(UNKNOWN)?;
-                let dest = target.target(p);
-                let name = target.name.clone();
-                let (line, _) = self.discovery_path(dest)?;
+                let (line, name) = if id == hospice::LOOP_ID {
+                    if !a.offers_first_loop(p) {
+                        return Err(
+                            "Cette boucle est proposée à l’Hospice avant ton premier kilomètre.",
+                        );
+                    }
+                    (
+                        self.refuge_state.walls.route(hospice::first_loop(p)),
+                        hospice::LOOP_NAME.to_owned(),
+                    )
+                } else {
+                    // A keeper can describe only the outings offered at this hut.
+                    let offered = board();
+                    let guided = op == "gps" && (a.journey.visited(id) || offered);
+                    if !guided && !a.pack.gps() && (op == "gps" || here.is_none()) {
+                        return Err("Porte un GPS de randonnée pour calculer un trajet.");
+                    }
+                    let target = a
+                        .atlas
+                        .get(id)
+                        .filter(|_| a.visible(id) || offered)
+                        .ok_or(UNKNOWN)?;
+                    let dest = target.target(p);
+                    let name = target.name.clone();
+                    let (line, _) = self.discovery_path(dest)?;
+                    (line, name)
+                };
                 let length = line.windows(2).map(|w| distance(w[0], w[1])).sum::<f64>();
                 let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
                 let (profile, supplies) = self.nav_profile_for(&line, &a.physio.run);

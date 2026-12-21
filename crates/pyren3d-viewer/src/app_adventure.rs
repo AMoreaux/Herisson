@@ -284,6 +284,7 @@ impl App {
             if !journey.valid(&run) {
                 return Err(INVALID);
             }
+            journey.resume_progression();
             journey.resume_events();
             pack = s.pack;
             pack.attach(&mut run)?;

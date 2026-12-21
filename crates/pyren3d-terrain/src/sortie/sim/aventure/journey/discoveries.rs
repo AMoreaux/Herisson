@@ -183,9 +183,11 @@ impl Journey {
         reward
     }
 
-    pub(super) fn effort_awards(&mut self, run: &Sortie) {
+    pub(super) fn distance_awards(&mut self) {
         for (limit, title) in [
             (1000., "1 km"),
+            (3000., "3 km"),
+            (5000., "5 km"),
             (10000., "10 km"),
             (50000., "50 km"),
             (100000., "100 km"),
@@ -193,6 +195,10 @@ impl Journey {
         ] {
             self.award(self.distance_m >= limit, title);
         }
+    }
+
+    pub(super) fn effort_awards(&mut self, run: &Sortie) {
+        self.distance_awards();
         for (limit, title) in [
             (500., "500 m D+"),
             (1000., "1 000 m D+"),

@@ -97,6 +97,7 @@ fn simulate_with(
     let (mut s, mut run) = if let Some(previous) = b.previous {
         let mut s: State = serde_json::from_str(&previous).map_err(|_| "Reprise impossible.")?;
         w.simulation.check(s.simulation.as_ref())?;
+        s.journey.resume_progression();
         s.at = s.book.resume_position(s.at);
         s.simulation.get_or_insert_with(|| w.simulation.clone());
         let mut run = aventure::restore(s.snapshot.clone(), at_s, weather.clone())

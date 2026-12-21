@@ -474,3 +474,62 @@ fn entering_a_guarded_hut_balances_heat_and_cold_without_resetting_the_outing() 
     assert_eq!(t.dose_s, 0.);
     assert_eq!(t.froid_s, 123.);
 }
+
+#[test]
+fn first_distance_badges_follow_lifetime_metres_across_reloads() {
+    let run = new();
+    let mut j = Journey::new_adventure();
+    for (m, goal) in [
+        (1000., "1 km"),
+        (3000., "3 km"),
+        (5000., "5 km"),
+        (10000., "10 km"),
+    ] {
+        j.distance_m = m - 0.1;
+        j.effort_awards(&run);
+        assert!(!j.earned(goal));
+        j.distance_m = m;
+        j.effort_awards(&run);
+        j = reload(&j, &run).0;
+        assert!(j.earned(goal), "{goal}");
+    }
+    assert_eq!(j.drops, 300);
+}
+
+#[test]
+fn existing_saves_keep_unclaimed_gear_but_only_for_past_successes() {
+    use crate::aventure::pack::Pack;
+    let mut run = new();
+    let mut save = serde_json::to_value(Journey::new_adventure()).unwrap();
+    save.as_object_mut().unwrap().remove("previous_unlocks");
+    save["achievements"] = json!(["Premier refuge", "1 km"]);
+    save["distance_m"] = json!(4000.);
+    let mut j: Journey = serde_json::from_value(save).unwrap();
+    j.resume_progression();
+    assert!(j.earned("3 km") && !j.earned("5 km"));
+    let mut pack = Pack::default();
+    let confirmed = j.achievements().clone();
+    pack.perform(
+        &mut run,
+        &mut j,
+        Some(&confirmed),
+        Some(FIRST_HUT),
+        true,
+        &json!({"op":"buy","id":"simond-makalu-12-semi-auto"}),
+    )
+    .unwrap();
+    j.achievements.insert("500 m D+".into());
+    let mut j = reload(&j, &run).0;
+    j.resume_progression();
+    assert!(pack
+        .perform(
+            &mut run,
+            &mut j,
+            None,
+            Some(FIRST_HUT),
+            true,
+            &json!({"op":"buy","id":"sac-rando-20"})
+        )
+        .is_err());
+    assert_eq!(j.drops, 300);
+}

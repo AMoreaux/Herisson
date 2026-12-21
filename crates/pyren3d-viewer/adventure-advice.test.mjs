@@ -224,3 +224,24 @@ test("le gardien propose un départ automatique sans GPS pour chaque trajet ouve
   s.status = { size: 1, gps: false };
   assert.doesNotMatch(show("hut"), /data-av="gps"/);
 });
+
+test("le gardien propose la boucle du premier kilomètre avant les longues sorties", () => {
+  const s = fresh();
+  s.here.id = "refuge:way/63820853";
+  s.status.room = true;
+  s.status.gps = false;
+  s.offers.unshift({ id: "hospice-loop", name: "Boucle de l’Hospice", kind: "loop", prize: 0 });
+  const routes = { "hospice-loop": { ...route(260), metres: 1140 }, lake: route(900, {}), hut: route(1200), peak: route(3000) };
+  const page = consult(s, routes);
+  assert.match(page, /Premier kilomètre/);
+  assert.match(page, /polaire/);
+  const windbreaker = { id: "kiprun-run-100-vent-h", slot: "worn" };
+  s.pack.items.push(windbreaker, { id: "ceinture-trail-2", slot: "worn" });
+  assert.match(consult(s, routes), /range ton coupe-vent dans ta ceinture/);
+  windbreaker.slot = "bag";
+  assert.doesNotMatch(consult(s, routes), /range ton coupe-vent/);
+  assert.match(page, /data-av="gps" data-id="hospice-loop"/);
+  assert.doesNotMatch(page, /data-av="(pin|identify)" data-id="hospice-loop"/);
+  s.status.rest = { kind: "nap" };
+  assert.doesNotMatch(consult(s, routes), /data-av="gps"/);
+});

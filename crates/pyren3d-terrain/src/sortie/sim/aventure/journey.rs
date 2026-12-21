@@ -93,6 +93,9 @@ pub struct Journey {
     animals: BTreeMap<String, Stamp>,
     pin: String,
     achievements: BTreeSet<String>,
+    // Missing only on saves predating the gradual equipment unlocks.
+    #[serde(default)]
+    previous_unlocks: Option<BTreeSet<String>>,
     cap: bool,
     ascent_paid: bool,
     last_hut: Option<String>,
@@ -111,10 +114,26 @@ impl Journey {
         self.achievements.contains(achievement)
     }
 
+    /// Freeze the old entitlement once, before awarding any new badges.
+    /// No new grant should ever be calculated on the former price tiers.
+    pub fn resume_progression(&mut self) {
+        if self.previous_unlocks.is_none() {
+            self.previous_unlocks = Some(self.achievements.clone());
+            self.distance_awards();
+        }
+    }
+
+    pub(super) fn earned_before_rebalance(&self, goal: &str) -> bool {
+        self.previous_unlocks
+            .as_ref()
+            .is_some_and(|old| old.contains(goal))
+    }
+
     /// The starting allowance is neither an outing reward nor a refill.
     pub fn new_adventure() -> Self {
         Self {
             drops: 300,
+            previous_unlocks: Some(BTreeSet::new()),
             ..Self::default()
         }
     }

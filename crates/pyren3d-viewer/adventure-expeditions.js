@@ -71,8 +71,8 @@ function assessTrip(s, site, command) {
   return { site, route, reason, afterDark, advisory: !!reason };
 }
 
-const kinds = { lac: "Lac", col: "Col", refuge: "Refuge", sommet: "Sommet" };
-const art = kind => `<svg class="av-illustration" aria-hidden="true" viewBox="${kind === "gardien" ? "0 0 120 124" : "0 0 80 68"}"><use href="assets/refuge-quests.svg#${esc(kind)}"/></svg>`;
+const kinds = { loop: "Initiation", lac: "Lac", col: "Col", refuge: "Refuge", sommet: "Sommet" };
+const art = kind => `<svg class="av-illustration" aria-hidden="true" viewBox="${kind === "gardien" ? "0 0 120 124" : "0 0 80 68"}"><use href="assets/refuge-quests.svg#${esc(kind === "loop" ? "refuge" : kind)}"/></svg>`;
 const duration = sec => sec < 60 ? Math.ceil(sec) + " s" : Math.ceil(sec / 60) + " min";
 const stats = route => route ? `${metres(route.metres)} · D+ ${num(route.up)} m · ≈ ${duration(route.seconds)}` : "Trajet indisponible";
 const minParty = item => Math.max(item.route?.access.minimum || 1, item.site.access?.minimum || 1);
@@ -173,8 +173,17 @@ function gps(s, item) {
   return s.status.gps === false ? "" : main("gps", "Lancer le GPS", item.site.id);
 }
 
+function firstLoopAdvice(pack) {
+  const worn = id => pack.items.some(item => item.id === id && item.slot === "worn");
+  const tip = worn("kiprun-run-100-vent-h") && worn("ceinture-trail-2")
+    ? note("S’il fait chaud, range ton coupe-vent dans ta ceinture avant de partir.") : "";
+  return `<p><b>Premier kilomètre</b> · Le sentier passe par le parking et revient à la porte du refuge.
+    À 1 km cumulé, tu débloques la polaire, le short thermique et le sac 5 L. Rentre pour les retirer gratuitement.</p>${tip}`;
+}
+
 function routeDetail(s, item, advice, alternative) {
   const { site, route, reason, afterDark } = item;
+  const loop = site.kind === "loop";
   const gate = route?.access || site.access;
   const group = minParty(item);
   const active = s.journey.pin === site.id;
@@ -203,9 +212,10 @@ function routeDetail(s, item, advice, alternative) {
     ${group > s.status.size && !held(s) ? actions(partners()) : ""}
     ${!site.visited && site.kind === "refuge" && site.prize < s.journey.rewards.hut && !active
       ? note(`${drops(site.prize)} à l’arrivée, ${num(s.journey.rewards.hut)} au total si tu suis cet objectif.`) : ""}
-    ${go && s.status.room ? note("Tu suivras automatiquement le trajet. Gère ton effort, ton eau et ton alimentation en chemin.") : ""}
+    ${loop ? firstLoopAdvice(s.pack) : ""}
+    ${go && s.status.room && !loop ? note("Tu suivras automatiquement le trajet. Gère ton effort, ton eau et ton alimentation en chemin.") : ""}
     ${!s.status.room && s.status.gps === false && !site.visited && !site.goal ? note("Choisis « Suivre » pour afficher le cap sur ta boussole. Le GPS de randonnée calcule le trajet.") : ""}
-    ${actions(go, pin(s, site), button("identify", "Repérer", site.id, held(s) ? "disabled" : ""))}
+    ${loop ? actions(go) : actions(go, pin(s, site), button("identify", "Repérer", site.id, held(s) ? "disabled" : ""))}
     ${gate?.passage && !gate.firstBlock && reason !== accessText(gate) ? note(accessText(gate)) : ""}
     ${kit}
     ${gate?.crossingM ? note("Passage sur glace · " + metres(gate.crossingM)) : ""}
@@ -219,7 +229,8 @@ function routeDetail(s, item, advice, alternative) {
 
 function guardian(s, trips, choice, easy, detail) {
   const [where, tip] = specialties[s.here.id] || ["au refuge", "Vérifie ton équipement."];
-  const suggestion = pause(s) || (!easy && choice?.advisory ? "Tu peux partir. Équipe-toi si possible avant de sortir."
+  const suggestion = pause(s) || (choice?.site.kind === "loop" ? "Commence par une boucle autour de l’Hospice. Je te guide, même sans GPS."
+    : !easy && choice?.advisory ? "Tu peux partir. Équipe-toi si possible avant de sortir."
     : !easy ? "Aucun trajet vérifié ne convient pour le moment."
     : choice.reason ? `Je te conseille plutôt de rejoindre ${easy.site.name}.`
     : s.journey.pin === choice.site.id ? `Tu peux rejoindre ${choice.site.name}.`
@@ -262,7 +273,8 @@ export function expeditions(view, s, ui, command) {
   const all = advice ? trips : [...trips, ...goals];
   const find = id => all.find(item => item.site.id === id);
   const selected = find(ui.quest);
-  const choice = selected || find(s.journey.pin) || easy || all[0];
+  const first = trips.find(item => item.site.kind === "loop" && item.route && (!item.reason || item.advisory));
+  const choice = selected || find(s.journey.pin) || first || easy || all[0];
   const rows = items => items.map(item => questRow(s, item, choice === item)).join("");
   const list = !advice && `<div class="av-quest-list" aria-label="Objectifs">
     <h3>Itinéraires</h3>${rows(trips) || note("Aucun nouvel itinéraire.")}
