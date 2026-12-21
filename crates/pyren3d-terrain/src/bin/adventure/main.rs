@@ -248,7 +248,7 @@ fn simulate_with(
     Ok(
         json!({"protocol":PROTOCOL,"saved":saved,"inventory":s.pack,"positions":positions,"proofs":proofs,"duration":duration,
         "deferredMs":deferred_ms,"display":{"consumed":consumed,"position":s.at,"seconds":run.clock_s,"distance":run.rt.session.distance_m,
-            "team":b.team,"drops":s.journey.drops,"rest":s.journey.rest_info(),
+            "team":b.team,"drops":s.journey.drops,"achievements":s.journey.achievements(),"rest":s.journey.rest_info(),
             "at":s.book.shelter_access(&w.atlas,s.at).map(|site|&site.id),"incident":s.journey.incident(),
             "equipment":{"harness":s.pack.harness_on(),
                 "rope":u8::from(s.pack.has_rope())},"live":run.wx_now().is_some()}}),
@@ -373,9 +373,16 @@ impl State {
                 self.pack.fill_at_source(run, !source.potable)?;
             }
             "buy" | "move" | "save" | "load" | "light" | "battery" | "lantern-on"
-            | "lantern-off" | "lantern-charge" | "cook" | "eat" | "drink" | "cup" | "fill" => self
-                .pack
-                .perform(run, &mut self.journey, hut.map(|h| h.id.as_str()), hot, a)?,
+            | "lantern-off" | "lantern-charge" | "cook" | "eat" | "drink" | "cup" | "fill" => {
+                self.pack.perform(
+                    run,
+                    &mut self.journey,
+                    None,
+                    hut.map(|h| h.id.as_str()),
+                    hot,
+                    a,
+                )?
+            }
             _ => return Err("Commande non reconnue.".into()),
         }
         Ok(())

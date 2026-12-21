@@ -75,6 +75,7 @@ function checkDisplay(d, batch) {
       "distance",
       "team",
       "drops",
+      "achievements",
       "consumed",
       "equipment",
       "at",
@@ -89,6 +90,8 @@ function checkDisplay(d, batch) {
       Number.isFinite(d.distance) &&
       d.distance >= 0 &&
       count(d.drops) &&
+      Array.isArray(d.achievements) &&
+      d.achievements.every((name) => typeof name === "string") &&
       d.team === batch.team &&
       typeof d.live === "boolean",
   );
@@ -143,6 +146,7 @@ export function checkReply(batch, reply) {
       (state.book.indoors === false && display.at === null && typeof state.book.shelter === "string")) &&
       object(state.journey?.events) &&
       isDeepStrictEqual(state.journey.rest, display.rest) &&
+      isDeepStrictEqual(state.journey.achievements, display.achievements) &&
       state.journey?.drops === display.drops &&
       state.roster === batch.roster &&
       state.snapshot?.version === 2 &&

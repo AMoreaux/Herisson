@@ -50,17 +50,33 @@ impl Product {
 
     // Fauna sightings are private. Verified expeditions can also earn
     // these items from milestones the replay can observe independently.
-    pub(super) fn goals(&self) -> impl Iterator<Item = &'static str> {
-        let alternative = match self.id {
+    // Animal observations stay on the device. Their alternative is the
+    // only goal the authoritative journey can confirm for these products.
+    fn expedition_goal(&self) -> Option<&'static str> {
+        match self.id {
             "gps-randonnee" | "jumelles-8" => Some("Premier col"),
             "jumelles-12" => Some("3 sommets"),
             _ => None,
-        };
-        self.requirement().into_iter().chain(alternative)
+        }
     }
 
-    pub(super) fn unlocked(&self, journey: &super::super::Journey) -> bool {
-        self.consumable() || self.goals().any(|goal| journey.earned(goal))
+    pub(super) fn goals(&self, verified: bool) -> impl Iterator<Item = &'static str> {
+        let alternative = self.expedition_goal();
+        self.requirement()
+            .filter(|_| !verified || alternative.is_none())
+            .into_iter()
+            .chain(alternative)
+    }
+
+    pub(super) fn unlocked(
+        &self,
+        journey: &super::super::Journey,
+        confirmed: Option<&std::collections::BTreeSet<String>>,
+    ) -> bool {
+        self.consumable()
+            || self.goals(confirmed.is_some()).any(|goal| {
+                journey.earned(goal) && confirmed.is_none_or(|badges| badges.contains(goal))
+            })
     }
 
     // Keep the relative tiers of the previous catalogue without charging for equipment.

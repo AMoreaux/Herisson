@@ -11,7 +11,7 @@ function fixture(resume) {
     orders = [];
   let lose = false,
     incident;
-  const questions = [];
+  const questions = [], progress = [];
   const request = async (body) => {
     calls.push(body);
     if (lose) {
@@ -26,10 +26,11 @@ function fixture(resume) {
       display:
         body.op === "read"
           ? (resume ?? null)
-          : { position: [0, 0], seconds: 1, incident: current, consumed: 1 },
+          : { position: [0, 0], seconds: 1, incident: current, consumed: 1, achievements: ["Premier col"] },
     };
   };
-  const command = (op, { command, avatar, incident }) => {
+  const command = (op, { command, avatar, incident, achievements }) => {
+    if (achievements) progress.push(achievements);
     assert.equal(op, "verification");
     assert.equal(avatar, "runner");
     if (command === "incident") questions.push(incident);
@@ -52,6 +53,7 @@ function fixture(resume) {
     orders,
     messages,
     questions,
+    progress,
     interrupt: (value) => (incident = value),
     switchAccount: () => (owner = "other"),
     lost: () => (lose = true),
@@ -137,4 +139,18 @@ test("reconnexion sur un incident ouvert, avec ou sans décision déjà enregist
     await f.t.flush();
     assert.equal(f.calls.length, answered ? 2 : 1);
   }
+});
+
+test("le suivi transmet les succès à la reprise puis seulement quand ils changent", async () => {
+  const f = fixture({ position: [0, 0], achievements: [] });
+  await f.t.read();
+  await f.t.begin(false);
+  assert.deepEqual(f.progress, [[]]);
+  for (let i = 0; i < 2; i++) {
+    f.orders.push({ aim: [1, 0] });
+    await f.t.flush();
+  }
+  assert.deepEqual(f.progress, [[], ["Premier col"]]);
+  assert.ok(f.t.status().active);
+  assert.ok(f.calls.every(body => !("achievements" in body)));
 });

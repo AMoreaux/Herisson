@@ -744,6 +744,9 @@ export function adventureDesk() {
     }
   });
   placement.addEventListener("click", action);
+  window.addEventListener("adventure-shop-progress", () => {
+    if (dialog.open && page === "shop") load(page, remote, true);
+  });
   window.addEventListener("keydown", event => {
     if (!candidate || event.key !== "Escape") return;
     event.preventDefault();

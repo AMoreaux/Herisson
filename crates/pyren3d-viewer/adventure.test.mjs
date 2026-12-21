@@ -891,6 +891,9 @@ test("un objet verrouillé se consulte et indique le succès à obtenir", () => 
   const item = { ...flask, price: 0, available: false, requirement: "Premier lac", unlocked: false };
   const page = storeRows({ pack: { shop: [item], items: [] } });
   assert.match(page, /Premier lac/);
+  const verified = storeRows({ pack: { shop: [{ ...item, verified: true }], items: [] } });
+  assert.match(verified, /À valider en suivi vérifié/);
+  assert.match(verified, /Verrouillé/);
   assert.match(page, /data-av="pay"[^>]*disabled/);
   assert.doesNotMatch(page, /Acheter|0 goutte/);
   const pack = { shop: [{ ...item, available: true, unlocked: true }], items: [] };

@@ -70,9 +70,15 @@ export function verification({
       inflateRawSync(Buffer.from(row.previous, "base64"), { maxOutputLength: maxStateBytes }).toString();
     if (op !== "read") ensure(uuid(nonce) && Number.isSafeInteger(revision) && revision >= 0);
     if (op === "read" || nonce === row.nonce) {
-      // A pre-upgrade question used the private draw seed in its choices.
-      // Rebuild just the open question without advancing or writing a step.
-      if (row.display?.incident && !row.display.incident.episode) {
+      // Older display snapshots predate verified unlocks. Project only
+      // badge names from the private checkpoint, without replay or writes.
+      const legacyIncident = row.display?.incident && !row.display.incident.episode;
+      if (row.display && !row.display.achievements && row.previous && !legacyIncident) {
+        const badges = JSON.parse(previous()).journey?.achievements;
+        if (Array.isArray(badges) && badges.every((name) => typeof name === "string"))
+          return display({ ...row, display: { ...row.display, achievements: badges } });
+      }
+      if (legacyIncident) {
         const restored = await replay({
           trip: attempt.trip,
           now: row.now,
@@ -83,7 +89,11 @@ export function verification({
           inputs: [],
         });
         ensure(restored.display?.incident?.episode, "Reprise de l’imprévu impossible.");
-        return display({ ...row, display: { ...row.display, incident: restored.display.incident } });
+        return display({ ...row, display: {
+          ...row.display,
+          achievements: restored.display.achievements,
+          incident: restored.display.incident,
+        } });
       }
       return display(row);
     }
