@@ -274,7 +274,8 @@ export function adventurePanorama(viewport) {
     camera = state.camera;
     const now = performance.now();
     since ??= now;
-    viewport.toggleAttribute("data-panorama", now - since >= 6000);
+    const delay = state.ridge ? 900 : 6000;
+    viewport.toggleAttribute("data-panorama", now - since >= delay);
   };
 }
 

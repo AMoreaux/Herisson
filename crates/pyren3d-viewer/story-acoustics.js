@@ -42,7 +42,7 @@ export function perspective(scene) {
   return {
     detail: (1 - .84 * high) * (listening ? 1.24 : 1),
     foot: close ** 1.55 * (1 - depth) + .72 * depth,
-    air: (.48 + .45 * high) * (listening ? .8 : 1),
+    air: (.48 + .45 * high) * (listening ? .8 : 1) + .42 * (scene.ridgeGust ?? 0),
     outside: outdoorLevel(scene),
     depth,
   };

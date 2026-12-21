@@ -263,6 +263,7 @@ impl TrailView {
 }
 
 pub enum GroundPath<'a> {
+    Unmarked,
     Route(&'a [[f64; 2]]),
     Network(&'a SnapIndex),
 }
@@ -278,6 +279,7 @@ impl<'a> GroundPath<'a> {
 
     pub fn paint(&self, pixels: &mut [u8], origin: [f64; 2], cell: f64, size: usize) {
         match self {
+            Self::Unmarked => {}
             Self::Route(line) => paint_path(pixels, line, origin, cell, size),
             Self::Network(index) => {
                 // Query the existing spatial index once per mask, not per frame.
@@ -326,6 +328,14 @@ pub fn paint_path(pixels: &mut [u8], line: &[[f64; 2]], origin: [f64; 2], cell: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ridge_keeps_water_and_leaves_the_tread_empty() {
+        let water = [255, 0, 0, 0, 190, 0, 0, 0];
+        let mut pixels = water;
+        GroundPath::Unmarked.paint(&mut pixels, [0.; 2], 0.5, 2);
+        assert_eq!(pixels, water);
+    }
 
     #[test]
     fn stories_keep_only_the_ground_path_without_changing_map_preferences() {

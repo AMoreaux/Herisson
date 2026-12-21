@@ -221,6 +221,9 @@ test("Aventure follows each contact once and a silent halt still keeps the lands
 
 test("Aventure chooses playable phrases from the light, weather and surroundings", () => {
   for (const [conditions, story, motif] of [
+    [{ ridge: "col", altitude: 2800 }, "traversee", "answer"],
+    [{ ridge: "sommet" }, "gypaete", "sky"],
+    [{ ridge: "sommet", thunder: true }, "orage", "shadow"],
     [{}, "traversee", "answer"], [{ forest: true }, "automnes", "wood"],
     [{ altitude: 2800 }, "traversee", "frost"], [{ snow: true }, "eclipse", "frost"],
     [{ rain: 1 }, "goutte", "water"], [{ wind: 32 }, "gypaete", "sky"],
@@ -288,6 +291,7 @@ test("Aventure keeps texture in the phone drone and opens up quiet sounds at res
   const above = perspective(drone), rest = perspective({ ...drone, panorama: true });
   assert.ok(above.foot > .2 && above.foot < perspective(adventure).foot);
   assert.ok(rest.detail > above.detail && rest.air < above.air);
+  assert.ok(perspective({ ...drone, ridgeGust: 1 }).air > above.air);
   assert.ok(perspective({ ...adventure, walkerDistance: 300 }).foot < .018);
 });
 

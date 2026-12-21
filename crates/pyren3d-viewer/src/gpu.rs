@@ -116,6 +116,7 @@ enum MaskLayer {
     Water = 1,
     Route = 2,
     Network = 3,
+    Unmarked = 4,
 }
 
 pub struct GpuMesh {
@@ -797,6 +798,7 @@ impl Gpu {
         let layer = match path {
             None => MaskLayer::Water,
             Some(GroundPath::Route(_)) => MaskLayer::Route,
+            Some(GroundPath::Unmarked) => MaskLayer::Unmarked,
             Some(GroundPath::Network(_)) => MaskLayer::Network,
         };
         if self.mask_layer != layer {
