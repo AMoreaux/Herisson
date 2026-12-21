@@ -4,7 +4,7 @@ import { tentLight } from "./tent-view.js";
 import { navigation, relativePoint } from "./adventure-navigation.js";
 import { serviceReadings } from "./adventure-services.js";
 import { avatarForm, previewMesh } from "./adventure-avatar.js";
-import { adventureCommand, campPreviewPanel, lampStatus, nextStep, packStatus } from "./adventure.js";
+import { consumablePreview, adventureCommand, campPreviewPanel, lampStatus, nextStep, packStatus } from "./adventure.js";
 import { drawHistory, comparison, renderBook, routePreview, searchPlaces, territory } from "./adventure-carnet.js";
 
 function storeRows(state, category) {
@@ -1323,4 +1323,13 @@ test("le sac de terrain ne montre que les objets emportés et leurs actions", ()
   state.pack.items = [hidden];
   assert.match(render(), /Aucun objet emporté/);
   assert.doesNotMatch(render(), /Bivouac|coffre|catalogue|boutique/i);
+});
+
+
+test("la fiche de consommable tient compte du lieu de livraison sans recalcul du trajet", () => {
+  const pack = { massG: 200, capacityMl: 500, usedMl: 150 };
+  const preview = (kind, defaultSlot) => consumablePreview(pack, { kind, defaultSlot, deltaG: 25, volumeMl: 40 });
+  assert.deepEqual(preview("food", "bag").after, { g: 225, room: 310 });
+  for (const trial of [preview("meal", "bag"), preview("care", "reserve")])
+    assert.deepEqual(trial.before, trial.after);
 });

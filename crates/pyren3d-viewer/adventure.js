@@ -135,6 +135,16 @@ export function campPreviewPanel(row, sites) {
     '</footer>';
 }
 
+export function consumablePreview(pack, item) {
+  const before = { g: pack.massG, room: pack.capacityMl - pack.usedMl };
+  const after = { ...before };
+  if (item.kind !== "meal" && item.defaultSlot !== "reserve") {
+    after.g += item.deltaG;
+    if (item.defaultSlot === "bag") after.room -= item.volumeMl;
+  }
+  return { before, after };
+}
+
 export function adventureDesk() {
   const controls = document.createElement("section");
   controls.id = "av-quick";
@@ -497,7 +507,10 @@ export function adventureDesk() {
         if (balance < 0) destination.textContent += " · Il manque " + drops(-balance);
       }
       try {
-        const trial = command("compare", { id: item.id, replace, hut: remote });
+        // Consumables already carry their delivery slot and mass delta in the offer.
+        const trial = item.consumable
+          ? consumablePreview(state.pack, item)
+          : command("compare", { id: item.id, replace, hut: remote });
         const reserve = !replace && item.defaultSlot === "reserve" && item.kind !== "meal";
         result.innerHTML = (reserve && !pay ? "<p>Cet objet restera dans le coffre.</p>" : "") +
           comparison(trial, item.requirement || (pay && balance < 0) ? null : balance) +
