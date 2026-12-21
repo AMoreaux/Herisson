@@ -89,7 +89,7 @@ export function nextStep(j, gps) {
     );
   if (j.guarded) return "Refuge · Boutique";
   if (j.goal && gps == null)
-    return (j.goal.name || "Hospice de France") + " · " + metres(j.goal.distance) + " " + heading[Math.round(j.goal.bearing / 45) % 8];
+    return "Rejoindre · " + (j.goal.name || "Hospice de France") + " · " + metres(j.goal.distance) + " " + heading[Math.round(j.goal.bearing / 45) % 8];
   return "";
 }
 
@@ -607,6 +607,7 @@ export function adventureDesk() {
         if (live.journal.rest?.kind === "recovery") return load("report", "");
         if (live.journal.rest || live.journal.busy) return load("book", "");
         if (live.journal.guarded) return load("refuge", "");
+        if (live.journal.goal) return travel("", "approach");
         return load("start", "");
       }
       if (av === "pick") {
@@ -826,6 +827,7 @@ export function adventureDesk() {
   }, true);
   dialog.addEventListener("click", action);
   controls.addEventListener("click", action);
+  goal.addEventListener("click", action);
   optics.addEventListener("click", action);
   dialog.addEventListener("input", (e) => {
     const field = e.target.dataset.field;
@@ -921,7 +923,7 @@ export function adventureDesk() {
     goal.dataset.av = s.idlePaused ? "resume" : "suggest";
     goal.classList.toggle("av-enter", !!j.door?.ready && !s.idlePaused && !j.incident && !j.camp && !j.busy && !j.rest);
     goal.hidden = !label;
-    goal.textContent = label;
+    if (goal.textContent !== label) goal.textContent = label;
     controls.querySelector("b").textContent = j.drops;
     if (j.distress) {
       if (!dialog.open || !at(".av-distress")) load("rescue", "");

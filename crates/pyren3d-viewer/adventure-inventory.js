@@ -414,7 +414,7 @@ function campRest(s, camp) {
 
 function bivouac(s) {
   const camp = s.status?.camp;
-  const title = "<h3>Bivouac</h3>" + (camp?.direction && !s.night?.site ? row("Emplacement", camp.direction) : "") + (camp ? actions(button("camp-view", "Voir le bivouac en 3D")) : "");
+  const title = '<h3 class="av-camp-heading" tabindex="-1">Bivouac</h3>' + (camp?.direction && !s.night?.site ? row("Emplacement", camp.direction) : "") + (camp ? actions(button("camp-view", "Voir le bivouac en 3D")) : "");
   if (camp) {
     const lighting = camp.remaining ? "" : campLighting(s);
     const hearth = campFire(s.status);

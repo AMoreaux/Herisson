@@ -427,3 +427,15 @@ test("Aventure partage les raccourcis de Course et vérifie le filtre et la paus
   for (const blocked of [{ ...s, paused: true }, { ...s, quick: { ...s.quick, busy: true } }])
     assert.ok(Object.values(quickActions(blocked, [])).every(item => !item.enabled));
 });
+
+test("Aventure affiche la portion choisie et passe à la suivante quand elle est épuisée", () => {
+  const bar = { id: "bar", name: "Barre", g: 25, count: 2 };
+  const fruit = { id: "fruit", name: "Fruit", g: 15, count: 1 };
+  const s = { adventure: true, free: true, quick: { food: bar, portions: [bar, fruit] } };
+  const chosen = quickActions(s, [], "fruit").food;
+  assert.match(chosen.label, /Fruit · 15 g/);
+  assert.match(chosen.badge, /×1/);
+  assert.equal(quickActions({ ...s, paused: true }, [], "fruit").food.enabled, false);
+  s.quick.portions.pop();
+  assert.match(quickActions(s, [], "fruit").food.badge, /×2/);
+});
