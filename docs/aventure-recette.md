@@ -170,7 +170,7 @@ cargo test --locked -p pyren3d-terrain --bin adventure camp_tests:: -- --ignored
 La commande précédente inclut aussi [l’expédition de sept jours](../crates/pyren3d-terrain/src/bin/adventure/camp_tests/expedition.rs). Pour afficher le détail de chaque étape sur les tuiles de la Maladeta, lancer la commande suivante.
 
 ```sh
-cargo test --locked -p pyren3d-terrain --bin adventure camp_tests::expedition -- --ignored --nocapture
+cargo test --locked -p pyren3d-terrain --bin adventure camp_tests::expedition::seven_days -- --ignored --nocapture
 ```
 
 Du 12 au 18 juillet 2026 dans le jeu, le marcheur part de La Besurta à 55 % d’effort. Deux configurations suivent les mêmes étapes, environ 29,9 km et 2 930 m de dénivelé positif au total. Le serveur valide chaque déplacement et chaque emplacement. Le test reprend la sauvegarde après dix minutes de déconnexion à mi-cuisson puis à mi-sommeil, chaque soir. Il vérifie les stocks, la position au réveil et l’ajout d’une seule étape au journal par nuit.
@@ -195,6 +195,24 @@ Auparavant, la nuit au bivouac comptait 6 min 30 s de digestion et ne permettait
 Avec 45 minutes de digestion, le cumul des pertes digestives sur la semaine atteint environ 0,55 L et 40 g de glucides avec les prises groupées. Les prises fractionnées évitent ces pertes sur ce parcours. Un déficit hydrique subsiste au troisième réveil après la longue montée. Le test vérifie chaque matin que les quantités consommées correspondent à la somme des quantités absorbées, en attente et rejetées.
 
 Ces mesures servent à comparer les deux sacs dans la simulation. Le parcours comporte des passages hors sentier. Il ne valide ni un itinéraire de randonnée réel ni un plan de nutrition.
+
+### Rejouer les expéditions en conditions difficiles
+
+Les [deux scénarios](../crates/pyren3d-terrain/src/bin/adventure/camp_tests/expedition/hardship.rs) utilisent les tuiles de la Maladeta et la sauvegarde privée du moteur. La CI les exécute avec les autres tests de bivouac. Pour les isoler en local, lancer la commande suivante.
+
+```sh
+cargo test --locked -p pyren3d-terrain --bin adventure camp_tests::expedition::hardship -- --ignored --nocapture
+```
+
+**Quatorze jours avec ravitaillement.** Après la première semaine, le marcheur reprend les étapes 2 à 7 puis l’étape 2, sans réinitialiser son sac ni sa fatigue. La météo des nuits 3 à 6 est fixée à −2 °C, 35 km/h de vent et 4 mm/h de précipitations à 1 800 m. La récupération doit être inférieure à celle des nuits 9 à 12 sur chacun des quatre mêmes emplacements par temps doux et sec.
+
+Le marcheur emporte 14 risottos et 28 barres. Le réchaud consomme 8 g par repas. Le treizième soir, les 4 g restants ne permettent plus de cuisiner. Vérifier le refus de cuisson, le refus d’achat hors refuge, le retour à pied à La Rencluse et l’achat d’une cartouche de 100 g. Le marcheur revient au camp et termine les deux dernières étapes avec ses propres rations. Au dernier réveil, il reste 88 g de gaz et 1,4 L d’eau après 15,6 L de remplissages et 16,8 L bus.
+
+**Deux nuits sans duvet ni matelas.** Le second test compare deux passages sous la même tente Altitude. Avec le duvet Montagne et le matelas isolant, la récupération mesurée atteint 90 % puis 93 %. Sans les deux, elle tombe à 19 % puis 27 % et les jambes restent plus fatiguées au deuxième réveil. Le test vérifie le sens de ces écarts pour permettre de futurs réglages.
+
+En évitant le robinet de la première étape, il reste 300 ml dans la flasque après deux nuits. La dernière gorgée de la poche de 2 L ne fournit que 50 ml. Le troisième matin, après les deux dernières gorgées, le serveur refuse de boire à vide et de remplir loin d’une source. Le marcheur rejoint la source du nord. La filtration doit compter une seule fois après reconnexion et la gorgée suivante laisse 2 450 ml.
+
+Ces situations vérifient les règles du jeu avec une météo imposée. Les quantités et les étapes simulées ne sont pas des recommandations pour la montagne.
 
 ## Dix joueurs et trois cordées
 

@@ -1,5 +1,7 @@
-//! A week on the reference terrain, with the same inventory and runner.
+//! Multi-day expeditions on the reference terrain, with the same inventory and runner.
 use super::*;
+
+mod hardship;
 
 const DAY: i64 = 86_400_000;
 const START: i64 = 1_783_843_200_000;
@@ -10,7 +12,7 @@ const LIGHT: [&str; 3] = ["tarp-leger", "duvet-ete", "matelas-mousse"];
 const ALPINE: [&str; 3] = ["tente-altitude", "duvet-montagne", "matelas-isolant"];
 
 // A returning hiker prepares a paid loadout once, before leaving for La Besurta.
-fn supplies(kit: [&str; 3]) -> Pack {
+fn supplies(kit: &[&str], days: u32) -> Pack {
     let mut p = Pack::default();
     let mut run = aventure::start([0., 0., 1800.], START as f64 / 1000., SimWeather::None);
     let mut drops = 10_000;
@@ -28,8 +30,8 @@ fn supplies(kit: [&str; 3]) -> Pack {
         LAMP,
     ]
     .into_iter()
-    .chain(kit)
-    .chain((0..DAYS.len()).flat_map(|_| [FOOD, BAR, BAR]))
+    .chain(kit.iter().copied())
+    .chain((0..days).flat_map(|_| [FOOD, BAR, BAR]))
     {
         p.apply(
             &mut run,
@@ -45,8 +47,8 @@ fn supplies(kit: [&str; 3]) -> Pack {
     for _ in 0..p.busy_s() {
         p.tick(&mut run);
     }
-    assert_eq!(p.count(FOOD), 7);
-    assert_eq!(p.count(BAR), 14);
+    assert_eq!(p.count(FOOD), days);
+    assert_eq!(p.count(BAR), days * 2);
     for item in kit {
         assert_eq!(p.count(item), 1, "{item} left in storage");
     }
@@ -111,7 +113,21 @@ struct Trek<'a> {
     weather: (i32, i32, i32),
 }
 
-impl Trek<'_> {
+impl<'a> Trek<'a> {
+    fn start(world: &'a World, pack: Pack) -> Self {
+        let mut t = Self {
+            world,
+            now: START,
+            reply: Value::Null,
+            refilled_ml: 0,
+            weather: (16, 4, 0),
+        };
+        t.send(vec![], None);
+        t.send(vec![], Some(pack));
+        assert_eq!(t.water(), 2600);
+        t
+    }
+
     // Only the first transfer supplies inventory. Every subsequent server
     // call resumes the last private save, including during cooking and rest.
     fn batch(&mut self, inputs: Vec<Input>, inventory: Option<Pack>) -> Result<Value, String> {
@@ -276,8 +292,7 @@ impl Trek<'_> {
                 < 1e-6
         );
     }
-    fn bivouac(&mut self, day: usize, shelter: &str) {
-        self.now += 12 * 3600 * 1000;
+    fn pitch(&mut self, day: usize, shelter: &str) {
         let site = [0, 2, 0, 0, 0, 0, 0][day];
         self.action(json!({"op":"pitch","id":shelter,"site":site}));
         self.wait(
@@ -285,13 +300,17 @@ impl Trek<'_> {
                 .as_u64()
                 .unwrap() as u32,
         );
+    }
+    fn cook(&mut self, portions: u32) {
         self.action(json!({"op":"lantern-on","id":LAMP}));
         self.action(json!({"op":"cook","id":FOOD}));
         self.wait(120);
-        assert_eq!(self.state().pack.count(FOOD), 7 - day as u32);
+        assert_eq!(self.state().pack.count(FOOD), portions);
         self.reconnect();
         self.wait(120);
-        self.weather = if day == 2 { (3, 30, 3) } else { (14, 3, 0) };
+        assert_eq!(self.state().pack.count(FOOD), portions - 1);
+    }
+    fn sleep(&mut self, shelter: &str) {
         self.action(json!({"op":"camp-sleep","id":shelter}));
         for part in 0..8 {
             self.send(vec![Input::Rest { rest: 15. }], None);
@@ -302,6 +321,13 @@ impl Trek<'_> {
         }
         assert_eq!(self.reply["display"]["distance"], 0.);
         assert!(self.reply["display"]["rest"].is_null());
+    }
+    fn bivouac(&mut self, day: usize, shelter: &str) {
+        self.now += 12 * 3600 * 1000;
+        self.pitch(day, shelter);
+        self.cook(7 - day as u32);
+        self.weather = if day == 2 { (3, 30, 3) } else { (14, 3, 0) };
+        self.sleep(shelter);
         let nights = day as u32 + 1;
         let state = self.state();
         assert_eq!(state.pack.pitched_shelter(), Some(shelter));
@@ -340,8 +366,7 @@ impl Trek<'_> {
             assert!(self.batch(vec![Input::Action { action }], None).is_err());
         }
     }
-    fn resupply(&mut self) {
-        // Only after the autonomous week. Walk to the actual door and use the shop.
+    fn enter_hut(&mut self) {
         let door = self
             .world
             .atlas
@@ -351,6 +376,10 @@ impl Trek<'_> {
             .unwrap();
         self.go(door);
         self.action(json!({"op":"enter"}));
+        assert!(self.state().book.indoors);
+    }
+    fn resupply(&mut self) {
+        self.enter_hut();
         self.action(json!({"op":"buy","id":FOOD}));
         self.action(json!({"op":"lantern-charge","id":LAMP}));
         self.refill();
@@ -374,19 +403,10 @@ struct Morning {
 }
 
 fn trek(w: &World, kit: [&str; 3], drinks: Drinks) -> Vec<Morning> {
-    let mut t = Trek {
-        world: w,
-        now: START,
-        reply: Value::Null,
-        refilled_ml: 0,
-        weather: (16, 4, 0),
-    };
     let shelter = kit[0];
-    let pack = supplies(kit);
+    let pack = supplies(&kit, 7);
     let grams = pack.mass_g();
-    t.send(vec![], None);
-    t.send(vec![], Some(pack));
-    assert_eq!(t.water(), 2600);
+    let mut t = Trek::start(w, pack);
     let departure = t.state();
     let run =
         aventure::restore(departure.snapshot, t.now as f64 / 1000., SimWeather::None).unwrap();
@@ -476,13 +496,15 @@ fn trek(w: &World, kit: [&str; 3], drinks: Drinks) -> Vec<Morning> {
     days
 }
 
+fn reference_world() -> World {
+    World::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/tiles/maladeta"))
+        .unwrap()
+}
+
 #[test]
 #[ignore = "requires generated data/tiles/maladeta"]
 fn seven_days() {
-    let w = World::load(
-        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/tiles/maladeta"),
-    )
-    .unwrap();
+    let w = reference_world();
     let compare = |kit| {
         let grouped = trek(&w, kit, Drinks::TwoStops);
         let split = trek(&w, kit, Drinks::FourStops);
