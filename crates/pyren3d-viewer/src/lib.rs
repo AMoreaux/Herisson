@@ -32,6 +32,8 @@ mod lake_relief;
 #[cfg(any(target_arch = "wasm32", test))]
 mod meteors;
 #[cfg(any(target_arch = "wasm32", test))]
+mod near_relief;
+#[cfg(any(target_arch = "wasm32", test))]
 mod outfit;
 #[cfg(any(target_arch = "wasm32", test))]
 mod parenthese;
@@ -39,9 +41,13 @@ mod parenthese;
 mod personal_camp;
 mod project;
 #[cfg(any(target_arch = "wasm32", test))]
+mod proximity;
+#[cfg(any(target_arch = "wasm32", test))]
 mod race_camera;
 #[cfg(any(target_arch = "wasm32", test))]
 mod race_gate;
+#[cfg(any(target_arch = "wasm32", test))]
+mod ridge_palette;
 #[cfg(any(target_arch = "wasm32", test))]
 mod seasons;
 mod shadow_fit;

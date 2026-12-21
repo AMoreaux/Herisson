@@ -83,14 +83,16 @@ fn trail_vertex(in: TrailIn, extra_px: f32, color: vec4<f32>, solid: bool) -> Tr
     let p = select(pa, pb, at_b);
     // Sideways by half the width, and outward by as much to close the joins.
     let along = select(-half_w, half_w, at_b);
-    let offset_px = normal * side * half_w + dir * along;
+    // Cover half a device pixel outside the line for fragment coverage.
+    let extent = half_w + 0.5;
+    let offset_px = normal * side * extent + dir * along;
     let u = select(da, db, at_b) * scale + along;
 
     var out: TrailOut;
     out.clip = vec4<f32>(p.xy + offset_px / half_vp * p.w, p.z, p.w);
     out.color = color;
     out.world = select(in.a, in.b, at_b);
-    out.pattern = vec3<f32>(u * p.w, side * half_w * p.w, p.w);
+    out.pattern = vec3<f32>(u * p.w, side * extent * p.w, p.w);
     out.dash = vec4<f32>(in.style.y * dpr, in.style.z * dpr, line_half, 0.5 * extra_px * dpr);
     out.kind = select(in.style.w, 0.0, solid && in.style.w >= 0.0);
     return out;
@@ -116,9 +118,12 @@ fn vs_trail_halo(in: TrailIn) -> TrailOut {
 
 @fragment
 fn fs_trail(in: TrailOut) -> @location(0) vec4<f32> {
+    let across = in.pattern.y / in.pattern.z;
+    let radius = in.dash.z + in.dash.w;
+    var coverage = clamp(radius+0.5-abs(across),0.,1.);
     // The GPS overlay is already scoped to Carte. Keep its casing and
     // progress colours in both styles, including near the runner.
-    if in.kind < -1.5 { return in.color; }
+    if in.kind < -1.5 { return vec4<f32>(in.color.rgb,in.color.a*coverage); }
     // Without a selected route, extend all painted ways past the local mask.
     // Difficulty dashes are map symbols and would break the distant dirt path.
     let network = frame.lake.w == 3.0;
@@ -130,17 +135,13 @@ fn fs_trail(in: TrailOut) -> @location(0) vec4<f32> {
         var a = u - 0.5 * dash;
         a = a - period * floor(a / period + 0.5);
         if (in.kind < 1.5) {
-            if (abs(a) > 0.5 * dash + in.dash.w) {
-                discard;
-            }
+            coverage *= clamp(0.5*dash+in.dash.w+0.5-abs(a),0.,1.);
         } else {
-            // Round dots as wide as the line.
-            let across = in.pattern.y / in.pattern.z;
-            if (length(vec2<f32>(a, across)) > in.dash.z + in.dash.w) {
-                discard;
-            }
+            coverage = clamp(radius+0.5-length(vec2<f32>(a,across)),0.,1.);
         }
     }
+    if coverage <= 0. { discard; }
+    let alpha = in.color.a*coverage;
     if network || (cretes() && frame.lake.w > 1.5) {
         let dist = distance(in.world.xz,frame.swimmer.xy);
         let light = 0.44*frame.atmosphere.x + frame.sun_light.r*max(frame.sun_dir.y,0.0);
@@ -148,12 +149,12 @@ fn fs_trail(in: TrailOut) -> @location(0) vec4<f32> {
         if in.kind < 0.0 || network {
             let fade = smoothstep(56.0,85.0,dist);
             let visible = (1.-valley_cloud(in.world).a)*(1.0-fog_amount(in.world))*(1.0-smoothstep(200.0,900.0,dist));
-            return vec4<f32>(ink, in.color.a*fade*visible);
+            return vec4<f32>(ink, alpha*fade*visible);
         }
-        return vec4<f32>(ink,in.color.a*0.08*smoothstep(5.0,15.0,dist)*(1.0-smoothstep(80.0,250.0,dist)));
+        return vec4<f32>(ink,alpha*0.08*smoothstep(5.0,15.0,dist)*(1.0-smoothstep(80.0,250.0,dist)));
     }
     // A share of the terrain's height fog, like the GPX ribbons.
     let fog = fog_amount(in.world) * 0.55;
     let haze = haze_color(normalize(in.world - frame.camera_pos.xyz));
-    return vec4<f32>(mix(in.color.rgb, haze, fog), in.color.a);
+    return vec4<f32>(mix(in.color.rgb, haze, fog), alpha);
 }

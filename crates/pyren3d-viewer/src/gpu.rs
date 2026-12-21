@@ -2,6 +2,9 @@
 //! the OSM trails (US-19, `trails_gpu`) and the imported tracks as
 //! screen-space ribbons.
 
+#[path = "resolve.rs"]
+mod resolve;
+
 use std::borrow::Cow;
 use std::cell::Cell;
 
@@ -18,7 +21,7 @@ use crate::others_gpu::{Impostor, ImpostorGpu};
 use crate::precip_gpu::PrecipGpu;
 use crate::race_gate_gpu::GateGpu;
 use crate::runner_gpu::{RunnerGpu, RunnerUniform, RunnerVertex};
-use crate::shadow::{self, ShadowMap, ShadowQuality};
+use crate::shadow::{ShadowMap, ShadowQuality};
 use crate::trails_gpu::TrailsGpu;
 use crate::vegetation_gpu::{DrawCall, VegInstance, VegetationGpu};
 
@@ -104,6 +107,8 @@ struct FrameUniforms {
     depth_delta: [f32; 4],
     passage: [f32; 4],
     film: [f32; 4],
+    ridge: [[f32; 4]; 5],
+    contact: [f32; 4],
 }
 
 const MASK_SIZE: u32 = 512;
@@ -142,6 +147,7 @@ pub struct Gpu {
     config: wgpu::SurfaceConfiguration,
     view_format: wgpu::TextureFormat,
     depth: wgpu::TextureView,
+    resolve: resolve::Resolve,
     uniform: wgpu::Buffer,
     bind_layout: wgpu::BindGroupLayout,
     bind_group: wgpu::BindGroup,
@@ -205,6 +211,9 @@ pub struct Gpu {
     pub cover: [f32; 4],
     lake_mask: wgpu::Texture,
     lake_relief: Option<wgpu::Texture>,
+    horizons: Option<wgpu::Texture>,
+    contact_map: wgpu::Texture,
+    contact: [f32; 4],
     lake_grid: [f32; 4],
     pub snowpack: [[f32; 4]; 4],
     pub seasons: [[f32; 4]; 4],
@@ -214,14 +223,31 @@ pub struct Gpu {
     swimmer: [f32; 4],
 }
 
-pub fn webgpu_requested() -> bool {
+fn webgl2_available() -> bool {
+    use wasm_bindgen::JsCast;
+    let Some(window) = web_sys::window() else {
+        return false;
+    };
+    let Some(document) = window.document() else {
+        return false;
+    };
+    let Ok(element) = document.create_element("canvas") else {
+        return false;
+    };
+    let Ok(canvas) = element.dyn_into::<web_sys::HtmlCanvasElement>() else {
+        return false;
+    };
+    matches!(canvas.get_context("webgl2"), Ok(Some(_)))
+}
+
+fn webgpu_requested() -> bool {
     cfg!(feature = "webgpu")
         && web_sys::window()
             .and_then(|w| w.location().search().ok())
             .and_then(|s| web_sys::UrlSearchParams::new_with_str(&s).ok())
             .and_then(|p| p.get("gpu"))
             .as_deref()
-            == Some("webgpu")
+            != Some("webgl2")
 }
 
 async fn device_for(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue), String> {
@@ -285,12 +311,21 @@ async fn open_surface(
 
 pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
     let candidate = if webgpu_requested() && wgpu::util::is_browser_webgpu_supported().await {
-        open_surface(&canvas, true).await.ok()
+        match open_surface(&canvas, true).await {
+            Ok(gpu) => Some(gpu),
+            Err(err) => {
+                web_sys::console::warn_1(&format!("WebGPU: {err}. Trying WebGL2.").into());
+                None
+            }
+        }
     } else {
         None
     };
     let (surface, adapter, device, queue) = match candidate {
         Some(gpu) => gpu,
+        None if !webgl2_available() => {
+            return Err("Impossible de démarrer le rendu 3D. Mettez le navigateur à jour ou activez l’accélération matérielle pour utiliser WebGPU ou WebGL2.".into());
+        }
         None => open_surface(&canvas, false)
             .await
             .map_err(|err| format!("WebGL2: {err}"))?,
@@ -362,6 +397,8 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
             sampled_map(5),
             sampled_map(7),
             sampled_map(8),
+            sampled_map(9),
+            sampled_map(10),
             wgpu::BindGroupLayoutEntry {
                 visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                 ..sampled_map(6)
@@ -391,6 +428,20 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
+    let contact_map = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("rock-contact"),
+        size: wgpu::Extent3d {
+            width: crate::illustration::CONTACT_SIDE as u32,
+            height: crate::illustration::CONTACT_SIDE as u32,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rg8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
     let flow =
         crate::waterways_gpu::FlowGpu::new(&device, &bind_layout, view_format, &terrain_wgsl);
     let bind_group = frame_bind_group(
@@ -398,7 +449,14 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         &bind_layout,
         &uniform,
         &shadow,
-        [&lake_mask; 4],
+        [
+            &lake_mask,
+            &lake_mask,
+            &lake_mask,
+            &lake_mask,
+            &lake_mask,
+            &contact_map,
+        ],
         &flow,
     );
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -607,6 +665,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
     let (azimuth, elevation) = SunPreset::ApresMidi.sun();
     let lighting = light_for(azimuth, elevation, SunPreset::ApresMidi.palette());
     Ok(Gpu {
+        resolve: resolve::Resolve::new(&device, view_format),
         explored: None,
         device,
         queue,
@@ -665,6 +724,9 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         map_lakes: None,
         land_cover: None,
         lake_relief: None,
+        horizons: None,
+        contact_map,
+        contact: [0.; 4],
         lake_grid: [0.; 4],
         snowpack: [[0.; 4]; 4],
         seasons: [[0.; 4]; 4],
@@ -696,7 +758,7 @@ fn frame_bind_group(
     layout: &wgpu::BindGroupLayout,
     uniform: &wgpu::Buffer,
     shadow: &ShadowMap,
-    [lake_mask, land_cover, lake_relief, map_lakes]: [&wgpu::Texture; 4],
+    [lake_mask, land_cover, lake_relief, map_lakes, horizons, contacts]: [&wgpu::Texture; 6],
     flow: &crate::waterways_gpu::FlowGpu,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -731,6 +793,18 @@ fn frame_bind_group(
                 binding: 6,
                 resource: wgpu::BindingResource::TextureView(
                     &flow.local.create_view(&Default::default()),
+                ),
+            },
+            wgpu::BindGroupEntry {
+                binding: 10,
+                resource: wgpu::BindingResource::TextureView(
+                    &contacts.create_view(&Default::default()),
+                ),
+            },
+            wgpu::BindGroupEntry {
+                binding: 9,
+                resource: wgpu::BindingResource::TextureView(
+                    &horizons.create_view(&Default::default()),
                 ),
             },
             wgpu::BindGroupEntry {
@@ -867,14 +941,35 @@ impl Gpu {
         );
     }
 
-    pub fn resize(&mut self, width: u32, height: u32) {
-        if (width, height) == (self.config.width, self.config.height) {
-            return;
+    pub fn set_contacts(&mut self, center: [f32; 2], range: f32, pixels: &[u8]) {
+        let side = crate::illustration::CONTACT_SIDE as u32;
+        self.contact = [center[0], center[1], 2. / side as f32, range];
+        if range > 0. {
+            self.queue.write_texture(
+                self.contact_map.as_image_copy(),
+                pixels,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(side * 2),
+                    rows_per_image: Some(side),
+                },
+                self.contact_map.size(),
+            );
         }
-        self.config.width = width.max(1);
-        self.config.height = height.max(1);
-        self.surface.configure(&self.device, &self.config);
-        self.depth = depth_view(&self.device, self.config.width, self.config.height);
+    }
+
+    pub fn resize(&mut self, width: u32, height: u32, filter: bool) {
+        let resized = (width, height) != (self.config.width, self.config.height);
+        if resized {
+            self.config.width = width;
+            self.config.height = height;
+            self.surface.configure(&self.device, &self.config);
+            self.depth = depth_view(&self.device, width, height);
+        }
+        if resized || self.resolve.view().is_some() != filter {
+            self.resolve
+                .resize(&self.device, self.view_format, width, height, filter);
+        }
     }
 
     pub fn upload_mesh(&self, mesh: &TerrainMesh) -> GpuMesh {
@@ -906,7 +1001,7 @@ impl Gpu {
             vertex,
             index,
             index_count: mesh.indices.len() as u32,
-            surface_count: shadow::surface_index_count(mesh.vertices.len(), &mesh.indices),
+            surface_count: mesh.surface_count,
             lo,
             hi,
             serial,
@@ -948,6 +1043,27 @@ impl Gpu {
             },
             wgpu::util::TextureDataOrder::LayerMajor,
             bytemuck::cast_slice(&pixels),
+        ));
+        let (width, field) =
+            crate::lake_relief::horizons(&pixels, side as usize, layout.root_size_m as f32);
+        self.horizons = Some(self.device.create_texture_with_data(
+            &self.queue,
+            &wgpu::TextureDescriptor {
+                label: Some("terrain-horizons"),
+                size: wgpu::Extent3d {
+                    width,
+                    height: width,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            },
+            wgpu::util::TextureDataOrder::LayerMajor,
+            bytemuck::cast_slice(&field),
         ));
         self.lake_grid = [
             layout.origin_x as f32,
@@ -1052,6 +1168,8 @@ impl Gpu {
                 self.land_cover.as_ref().unwrap_or(&self.lake_mask),
                 self.lake_relief.as_ref().unwrap_or(&self.lake_mask),
                 self.map_lakes.as_ref().unwrap_or(&self.lake_mask),
+                self.horizons.as_ref().unwrap_or(&self.lake_mask),
+                &self.contact_map,
             ],
             &self.flow,
         );
@@ -1235,10 +1353,11 @@ impl Gpu {
             }
             wgpu::CurrentSurfaceTexture::Validation => return false,
         };
-        let view = frame.texture.create_view(&wgpu::TextureViewDescriptor {
+        let surface_view = frame.texture.create_view(&wgpu::TextureViewDescriptor {
             format: Some(self.view_format),
             ..Default::default()
         });
+        let view = self.resolve.view().unwrap_or(&surface_view);
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -1349,6 +1468,12 @@ impl Gpu {
             lantern: self.lantern,
             strike: self.strike,
             film: self.film,
+            contact: if self.vegetation.active {
+                self.contact
+            } else {
+                [0.; 4]
+            },
+            ridge: crate::ridge_palette::palette(&light, self.atmosphere[0]),
             meteor: self.meteor,
             lake_grid: self.lake_grid,
             snowpack: self.snowpack,
@@ -1386,7 +1511,7 @@ impl Gpu {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("terrain"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
+                    view,
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
@@ -1461,8 +1586,9 @@ impl Gpu {
             }
         }
         if let Some(mask) = &self.explored {
-            mask.draw(self, &mut encoder, &view, &self.depth, view_proj, meshes);
+            mask.draw(self, &mut encoder, view, &self.depth, view_proj, meshes);
         }
+        self.resolve.draw(&mut encoder, &surface_view);
         self.queue.submit(std::iter::once(encoder.finish()));
         self.queue.present(frame);
         true

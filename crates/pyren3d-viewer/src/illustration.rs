@@ -7,6 +7,58 @@ use pyren3d_terrain::vegetation::{
 };
 use pyren3d_terrain::weather::{atmo::freezing_altitude, Conditions, MeteoParams, RenderParams};
 
+/// A low ridge between adjacent granite blocks. Local X follows the
+/// bank. Five sections cut a notch between unequal shoulders above a projecting granite lip.
+pub fn cliff_mesh() -> VegMesh {
+    use glam::Vec3;
+    let mut mesh = VegMesh::default();
+    let mut face = |a: Vec3, b: Vec3, c: Vec3| {
+        let normal = (b - a).cross(c - a).normalize().to_array();
+        for p in [a, b, c] {
+            mesh.indices.push(mesh.vertices.len() as u16);
+            mesh.vertices.push(VegVertex {
+                position: p.to_array(),
+                normal,
+                part: 0.,
+            });
+        }
+    };
+    let section = |x: f32, h: f32, z: f32, bevel: f32| {
+        // Slanted end cuts, a narrow crown and a wide buried root.
+        let tip = if x.abs() > 0.5 { x.signum() } else { 0. };
+        let taper = 1. - 0.50 * tip.abs();
+        let top = x - tip * 0.095;
+        [
+            Vec3::new(x, -0.5, -0.27),
+            Vec3::new(top, h, z - 0.145 * taper),
+            Vec3::new(top - tip * 0.045, h + bevel, z + 0.235 * taper),
+            Vec3::new(top - tip * 0.028, h + bevel - 0.09, z + 0.265 * taper),
+            Vec3::new(top, h + bevel - 0.16, z + 0.115 * taper),
+            Vec3::new(x, -0.5, 0.235),
+        ]
+    };
+    let rings = [
+        section(-0.58, 0.195, 0.035, 0.055),
+        section(-0.24, 0.52, -0.055, -0.06),
+        section(-0.035, 0.32, 0.025, -0.09),
+        section(0.10, 0.44, 0.01, 0.04),
+        section(0.58, 0.18, -0.04, -0.07),
+    ];
+    for pair in rings.windows(2) {
+        let [a, b] = [pair[0], pair[1]];
+        for i in 0..5 {
+            face(a[i], a[i + 1], b[i]);
+            face(b[i], a[i + 1], b[i + 1]);
+        }
+    }
+    // Fan from the recessed corner to close the concave end caps.
+    for [i, j] in [[5, 0], [0, 1], [1, 2], [2, 3]] {
+        face(rings[0][4], rings[0][j], rings[0][i]);
+        face(rings[4][4], rings[4][i], rings[4][j]);
+    }
+    mesh
+}
+
 /// Fractured granite in a single instanced mesh. Each shard has its own
 /// buried foot and a sloping cap. Split vertices keep the planes distinct.
 pub fn outcrop_mesh(variant: u8) -> VegMesh {
@@ -323,6 +375,34 @@ pub fn paint_path(pixels: &mut [u8], line: &[[f64; 2]], origin: [f64; 2], cell: 
     }
 }
 
+/// Ground-space footprints, snapped to half metres to prevent camera shimmer.
+/// Red stores contact, green the broader shelter around neighbouring stones.
+pub const CONTACT_SIDE: usize = 256;
+pub fn stamp_contact(pixels: &mut [u8], offset: [f32; 2], size: f32, yaw: f32, slab: bool) {
+    let [x, z] = offset.map(|d| d * 2. + CONTACT_SIDE as f32 * 0.5 - 0.5);
+    let radius = (size * 1.85 + 0.65).min(32.);
+    let (s, c) = yaw.sin_cos();
+    let bounds =
+        |a: f32| ((a - radius).max(0.) as usize)..((a + radius + 1.) as usize).min(CONTACT_SIDE);
+    for j in bounds(z) {
+        for i in bounds(x) {
+            let dx = i as f32 - x;
+            let dz = j as f32 - z;
+            let along = (dx * c + dz * s) / radius;
+            let across = (dz * c - dx * s) / radius * if slab { 1.65 } else { 1.13 };
+            let r2 = along * along + across * across;
+            if r2 >= 1. {
+                continue;
+            }
+            let k = 2 * (j * CONTACT_SIDE + i);
+            let core = 1. - smoothstep(0.06, 0.64, r2);
+            let halo = (1. - r2) * (1. - r2);
+            pixels[k] = pixels[k].max((255. * core) as u8);
+            pixels[k + 1] = pixels[k + 1].saturating_add((174. * halo) as u8);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -365,6 +445,45 @@ mod tests {
                 .iter()
                 .all(|v| glam::Vec3::from(v.normal).is_normalized()));
         }
+    }
+
+    #[test]
+    fn footprints_follow_the_bank_and_bound_overlap() {
+        let mut map = vec![0; 2 * CONTACT_SIDE * CONTACT_SIDE];
+        let k = 2 * (128 * CONTACT_SIDE + 128);
+        stamp_contact(&mut map, [0.25, 0.25], 5., 0., true);
+        assert_eq!(map[k], 255);
+        assert!(map[k + 10] > map[k + 10 * CONTACT_SIDE]);
+        assert_eq!(map[k + 24], 0);
+        let first = map[k + 1];
+        stamp_contact(&mut map, [0.25, 0.25], 5., 0., true);
+        assert!(map[k + 1] > first);
+        assert_eq!(map[k + 1], 255);
+        stamp_contact(&mut map, [-64., 64.], 7., 1., true);
+        assert_eq!(map[0], 0);
+    }
+
+    #[test]
+    fn cliff_has_solid_ends_and_unit_normals() {
+        let mesh = cliff_mesh();
+        assert_eq!(mesh.indices.len(), 48 * 3);
+        let crest = |x: f32| {
+            mesh.vertices
+                .iter()
+                .filter(|v| v.position[0] == x)
+                .map(|v| v.position[1])
+                .reduce(f32::max)
+                .unwrap()
+        };
+        assert!(crest(-0.035) + 0.1 < crest(-0.24).min(crest(0.10)));
+        assert!(mesh
+            .vertices
+            .iter()
+            .all(|v| v.position[1] >= -0.5 && v.position[1] <= 0.6));
+        assert!(mesh
+            .vertices
+            .iter()
+            .all(|v| (glam::Vec3::from(v.normal).length() - 1.).abs() < 1e-5));
     }
 
     #[test]

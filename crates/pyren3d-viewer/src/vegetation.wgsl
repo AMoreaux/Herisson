@@ -119,6 +119,7 @@ fn vs_veg(in: VegIn) -> VegOut {
     }
 
     let model = in.inst_b.w;
+    let block_height = select(0.8 + 0.4 * in.inst_a.z, -model, model < 0.0);
     let tint = srgb_to_linear(in.inst_tint.rgb);
     var world: vec3<f32>;
     var n = in.normal;
@@ -166,7 +167,16 @@ fn vs_veg(in: VegIn) -> VegOut {
             p = mix(p,vec3<f32>(0.,0.65,0.),bare);
         }
         if (kind == 2) {
-            p = vec3<f32>(p.x, p.y * (0.8 + 0.4 * in.inst_a.z), p.z) * size;
+            // Tilt the fracture planes per slab, preserving flat face normals.
+            if model < 0. {
+                let tilt = (in.inst_b.z-0.5)*0.46;
+                let width = 0.8+0.45*in.inst_a.z;
+                p.y += tilt*p.x;
+                p.z *= width;
+                n.x -= tilt*n.y;
+                n.z /= width;
+            }
+            p = vec3<f32>(p.x, p.y * block_height, p.z) * size;
         } else if (kind == 3) {
             p = p * size;
             // Draped beyond the volume distance.
@@ -233,7 +243,7 @@ fn vs_veg(in: VegIn) -> VegOut {
             off.y = off.y + in.inst_b.x * off.x + in.inst_b.y * off.z;
             if (kind == 2 || kind == 3) && cretes() {
                 // Inverse transpose of the height stretch and slope shear.
-                if kind == 2 { n.y /= 0.8 + 0.4*in.inst_a.z; }
+                if kind == 2 { n.y /= block_height; }
                 n.x -= n.y*in.inst_b.x;
                 n.z -= n.y*in.inst_b.y;
             }
@@ -405,6 +415,13 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             let bounce = 0.89 + 0.18 * dot(n,vec3<f32>(-0.60,0.64,0.48));
             let vein = mix(vec3<f32>(0.78,0.84,0.96),vec3<f32>(1.18,1.04,0.88),in.local.w);
             painted = mix(mineral*bounce,sunlit*warm,plane*beam)*(0.38+0.62*toe)*vein;
+            if kind == 2 && dist < frame.contact.w {
+                let uv = (in.world.xz-frame.contact.xy)*frame.contact.z+0.5;
+                let cell = vec2<i32>(uv*vec2<f32>(textureDimensions(contact_map)));
+                let pocket = textureLoad(contact_map,cell,0).g;
+                let foot = (1.-smoothstep(0.02,0.34,in.local.y))*(1.-smoothstep(frame.contact.w*0.63,frame.contact.w,dist));
+                painted *= 1.-vec3<f32>(0.32,0.27,0.18)*foot*pocket;
+            }
             if kind == 2 && dist < 75. {
                 // Quartz seams cross adjacent faces in world space.
                 let q = in.world.xz + in.world.y*vec2<f32>(0.53,-1.34);
