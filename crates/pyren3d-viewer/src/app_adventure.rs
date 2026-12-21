@@ -1136,7 +1136,7 @@ impl App {
         let fee = if a.party.free_rescue() {
             0
         } else {
-            a.journey.rescue_cost()
+            a.journey.rescue_cost(&a.physio.run)
         };
         let mut pack = a.pack.clone();
         match outcome {

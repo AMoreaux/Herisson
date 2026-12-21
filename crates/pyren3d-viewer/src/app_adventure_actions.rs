@@ -114,7 +114,7 @@ impl Adventure {
         "alt":site.altitude,"estimated":site.estimated,"legendary":site.iconic,"distance":distance(goal,p),"bearing":direction,
         "access":self.journey.summit_access(&self.physio.run,&site.id),
         "guarded":site.guarded(),"visited":self.journey.visited(&site.id),"known":self.book.knows(&site.id),
-        "prize":if self.journey.visited(&site.id){0}else{site.prize()},
+        "trackedPrize":site.tracked_prize(), "prize":if self.journey.visited(&site.id){0}else{site.prize()},
         "meal":matches!(times,Some(Etat::Ouvert{..})),
         "hours":times.zip(site.hut.as_ref()).map(|(e,h)|e.pill(h.kind))})
     }
@@ -677,6 +677,7 @@ impl App {
         let areas = trails.areas.as_deref().filter(|_| self.refuge_state.loaded);
         let paths = || trails.camp_index(&self.layout);
         let here = shelter.filter(|s| s.guarded());
+        let overnight = shelter.map(|s| s.guarded());
         let guarded = here.map(|s| s.id.clone());
         let hot = here.and_then(|s| s.hut.as_ref()).is_some_and(|h| {
             matches!(
@@ -1025,7 +1026,7 @@ impl App {
                 != Some(if a.party.free_rescue() {
                     0
                 } else {
-                    a.journey.rescue_cost()
+                    a.journey.rescue_cost(&a.physio.run)
                 })
                 || v["trip"].as_str().is_some_and(|id| id != a.trip_id)
                 || v["destination"].as_str() != Some(a.journey.rescue_destination())
@@ -1114,7 +1115,9 @@ impl App {
             "blanket" => journey.use_blanket(&mut run, &mut pack)?,
             "camp-sleep" => journey.begin_camp_sleep(&pack, id)?,
             "camp-nap" => journey.begin_camp_nap(&pack, id)?,
-            "sleep" | "nap" => journey.begin_rest(op, guarded.is_some() && !pack.camped())?,
+            "sleep" | "nap" | "half-board" | "solidarity" => {
+                journey.hut_service(&mut run, op, overnight.filter(|_| !pack.camped()), hot)?
+            }
             "ambition" => {
                 if !id.is_empty() && !a.atlas.get(id).is_some_and(|s| s.family == "sommet") {
                     return Err(UNKNOWN);
@@ -1201,6 +1204,8 @@ impl App {
                     | "enter"
                     | "exit"
                     | "pin"
+                    | "half-board"
+                    | "solidarity"
                     | "sleep"
                     | "camp-sleep"
                     | "camp-nap"

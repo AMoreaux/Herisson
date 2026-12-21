@@ -229,11 +229,12 @@ fn a_fall_freezes_progress_and_accepts_a_single_call_before_the_deadline() {
     j.drops = 230;
     j.events.open(Incident::Fall, run.clock_s);
     assert_eq!(j.distress_cause(&run), Some("chute"));
+    assert_eq!(j.rescue_cost(&run), 230);
     assert!(j.stopped(&run));
     assert!(!j.advance_distress(&run, 59.9));
     assert!(j.decide(&mut run, &mut pack, "continue").is_err());
     assert!(j.rescue(&mut run, pos, false));
-    assert_eq!(j.drops, 230);
+    assert_eq!(j.drops, 0);
     assert_eq!(j.history()[0]["cause"], "chute");
     assert_eq!(j.history()[0]["died"], false);
     assert!(!j.waiting());
