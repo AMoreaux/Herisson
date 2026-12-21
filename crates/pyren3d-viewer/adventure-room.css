@@ -47,7 +47,7 @@
 #av-room .hut-stage {
   position: relative;
   margin: auto;
-  width: min(100%, (100dvh - 154px) * 16 / 9);
+  width: min(100%, (100dvh - 154px - var(--gift-space, 0px)) * 16 / 9);
   aspect-ratio: 16/9;
   flex: none;
   background: #40251d;
@@ -126,4 +126,26 @@
   }
   #av-room nav { flex: 1; padding-block: 18px; gap: 10px 7px; }
   #av-room nav button { white-space: normal; }
+}
+
+#av-room[data-starter] { --gift-space: 72px; }
+#av-room .hut-gift {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  background: #283342;
+  border-bottom: 1px solid #ffbb7744;
+}
+.hut-gift b, .hut-gift small { display: block; }
+.hut-gift small { color: #cfdae6; }
+#av-room .hut-gift button:last-child { background: #ff9a57; color: #112233; }
+@media (max-width: 620px) {
+  #av-room .hut-gift { flex-wrap: wrap; text-align: center; gap: 6px; }
+  .hut-gift > div { width: 100%; }
+}
+@media (max-height: 480px) {
+  #av-room .hut-gift { padding-block: 3px; font-size: 12px; }
+  .hut-gift small { display: none; }
 }

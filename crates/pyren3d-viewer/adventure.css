@@ -1548,3 +1548,27 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
 @media (max-width: 360px) {
   .av-layer-panel fieldset label { padding: 0 4px; font-size: 12px; gap: 4px; }
 }
+
+.av-dialog[data-book][open] { height: fit-content; width: min(710px, calc(100vw - 20px)); }
+.av-journal .av-hero canvas { width: 70px; }
+.av-journal .av-hero > div { flex: 1; }
+.av-journal .av-hero button { color: #ffb59b; }
+.av-journal .av-kpis { margin-bottom: 10px; padding-block: 9px; }
+.av-mission:not(:empty) { display: grid; gap: 3px; }
+.av-mission .av-actions { margin: 0; }
+.av-mission:has(> b) { border-left: 3px solid var(--av-gold); background: #192f41; padding: 9px 14px; border-radius: 6px; }
+.av-mission small { color: var(--av-gold); }
+.av-chapters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 18px; }
+.av-dialog .av-chapters section > h3:first-child { font-size: 13px; letter-spacing: .04em; color: var(--av-gold); margin: 16px 0 6px; }
+.av-chapters .av-menu { gap: 6px; }
+.av-chapters button { min-height: 45px; font-size: 13px; padding: 7px 10px; }
+.av-chapters button:only-child { grid-column: 1 / -1; }
+.av-dialog button.av-return-trip { color: #ffbd89; flex: none; margin: 0 var(--pad) 8px; }
+@media (max-width: 650px) {
+  .av-chapters { grid-template-columns: 1fr; }
+  .av-journal .av-hero { gap: 9px; }
+  .av-journal .av-hero button { padding-inline: 8px; }
+  .av-journal .av-hero canvas { width: 54px; }
+  .av-journal .av-hero span { font-size: 12px; }
+  .av-dialog .av-chapters section > h3:first-child { margin-top: 12px; }
+}

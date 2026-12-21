@@ -487,3 +487,9 @@ La [sauvegarde locale](../crates/pyren3d-viewer/src/app_adventure.rs) regroupe p
 Le [guide de compte](supabase-auth.md#8-sauvegarde-privée-daventure) explique la synchronisation, les conflits et le cache hors connexion. Un compte connecté peut croiser jusqu’à neuf autres joueurs si les services sont configurés. Les [records et fantômes](aventure-records.md) ont des autorisations de partage distinctes. Une trace locale seule ne donne aucun résultat public.
 
 Consulter la [recette](aventure-recette.md) pour les commandes, les essais de reprise et les limites de la branche. La [spécification V1](https://github.com/AMoreaux/pyrenees-3d/blob/codex/spec-aventure-v1/docs/aventure-v1.md) conserve les décisions de conception.
+
+### Du carnet à la première boucle
+
+Le carnet suit la distance, le D+ et le guidage pendant la marche. À la porte, choisis **Entrer au refuge**. À la première arrivée, **Voir mon kit** ouvre ton équipement et **Première boucle** présente la sortie d’initiation sans lancer la marche.
+
+Au refuge, vérifie les provisions pour l’aller avant de partir. Si ta flasque est entamée, remplis-la gratuitement. Pour les autres manques, le raccourci indique les objets du coffre ou ouvre le rayon concerné. Le bandeau du matériel ramène au trajet et indique le manque estimé. **Partir quand même** reste possible si les règles de passage le permettent.

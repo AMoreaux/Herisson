@@ -8,7 +8,7 @@ import { button, gearTime, drop, lanternTime, setText } from "./adventure-ui.js"
 import { esc } from "./course.js";
 import { previewOffers } from "./adventure-expeditions.js";
 import {
-  renderBook,
+  renderBook, journalMission,
   routePreview,
   drawHistory,
   metres,
@@ -303,6 +303,7 @@ export function adventureDesk() {
     dialog.toggleAttribute("data-service", serviceView(page));
     const token = ++serial;
     at("#av-heading").textContent = isGear && !state.store ? "Matériel" : names[page] || "Carnet";
+    dialog.toggleAttribute("data-book", page === "book");
     const emergency = !!state.status.distress;
     at("[data-av=back]").hidden = emergency || page === "book" || page === "incident";
     at("[data-av=close]").hidden = emergency;
@@ -338,6 +339,25 @@ export function adventureDesk() {
       workbench.removeAttribute("data-selected");
       workbench.toggleAttribute("data-outfit", next.hasAttribute("data-outfit"));
     } else content.innerHTML = markup;
+    const expedition = trail.at(-1);
+    if (isGear && expedition?.need && !panelOnly && change !== "filter") {
+      const strip = document.createElement("button");
+      strip.className = "av-return-trip";
+      strip.dataset.av = "back-trip";
+      strip.textContent = "Retour à l’expédition";
+      try {
+        const { name, supplies: plan } = command("preview", { id: expedition.target, outing: true });
+        const water = expedition.need === "water";
+        const missing = water ? plan.needMl - plan.waterMl : plan.needG - plan.carbsG;
+        strip.textContent = "‹ " + name + " · " + (missing > 0 ? "Manque " + num(missing) + (water ? " ml" : " g") : water ? "Eau suffisante" : "Glucides suffisants");
+      } catch { /* The route may have become unavailable. */ }
+      at(".av-workbench").before(strip);
+    }
+    if (isGear && expedition?.need === "water" && page === "shop" && gear.category === "water"
+        && !state.pack.shop.some(i => i.kind === "bottle" && i.available)) {
+      const title = at(".av-shop-name");
+      if (title) title.textContent = "Aucune flasque supplémentaire disponible. Les succès indiqués débloquent les modèles.";
+    }
     if (serviceView(page)) refreshReadings(content, live?.vitals, page);
     const card = at(".av-detail[data-item]");
     if (card) {
@@ -556,11 +576,16 @@ export function adventureDesk() {
     const { av, id = "", slot, name, mode } = el.dataset;
     notice("");
     try {
+      if (av === "first-loop") return load("board", "", false, "board", "hospice-loop");
       if (av === "resume" || av === "sos-pause") return document.getElementById("rh-pause").click();
       if (av === "show-map") return dialog.close();
       if (av === "explore-view") return toggleMap();
       if (av === "exit") return command("exit");
       if (av === "close") return dialog.close();
+      if (av === "back-trip") {
+        gear.selected = gear.kit = null;
+        return goBack();
+      }
       if (av === "back") return goBack();
       if (av === "quest") return selectQuest(id);
       if (av === "equip-plan") {
@@ -604,7 +629,17 @@ export function adventureDesk() {
         return;
       }
       if (el.dataset.section) return load(av, id, false, el.dataset.section);
-      if (av === "section") return switchSection(id);
+      if (av === "section") {
+        const need = trail.at(-1)?.need;
+        return switchSection(id, need && !sections[id] ? { category: need, budget: need === "food" } : undefined);
+      }
+      if (av === "prepare" && questPage()) {
+        const target = at(".av-quest-detail").dataset.target;
+        const stock = state.pack.items.some(i => i.reserve && i.kind === (id === "water" ? "bottle" : "food"));
+        trail.push({ page, action: av, quest: target, target, need: id });
+        comparisonTarget = target;
+        return switchSection(stock ? "reserve" : "shop", { category: id, budget: id === "food" });
+      }
       if (av === "browse") return switchSection("shop", { category: id });
       if (av === "manage") return switchSection(el.dataset.stock, { selected: id });
       if (av === "clear") {
@@ -639,6 +674,10 @@ export function adventureDesk() {
         return;
       }
       if (av === "identify") return change("identify", { id }, "Repère ajouté à ta carte.");
+      if (av === "journal-door") {
+        dialog.close();
+        return goal.click();
+      }
       if (av === "suggest") {
         if (live.journal.distress) return load("rescue", "");
         if (live.journal.incident) return load("incident", "");
@@ -1052,6 +1091,26 @@ export function adventureDesk() {
     if (lastReport === "sleep" && !j.rest && !j.incident) load("report", "");
     lastReport = j.rest?.kind;
     if (dialog.open) {
+      if (page === "book") {
+        if (state.status.rev !== j.rev || state.status.mapped !== j.mapped || state.status.room !== j.room) {
+          if (state.status.mapped !== j.mapped || state.status.room !== j.room) load("book", "", true);
+          else {
+            const fresh = command("info", { view: "book" });
+            state = fresh;
+            const metrics = content.querySelectorAll(".av-kpis b");
+            [drops(fresh.journey.earned), num(fresh.pack.waterMl) + " ml", num(fresh.pack.massG) + " g"]
+              .forEach((value,i) => { if (metrics[i]) setText(metrics[i],value); });
+          }
+        }
+        const trip = at("[data-trip]");
+        if (trip) setText(trip, metres(s.distance) + " · D+ " + num(s.ascent) + " m");
+        const mission = at(".av-mission");
+        const html = journalMission(j, s);
+        if (mission && mission.dataset.last !== html) {
+          mission.innerHTML = html;
+          mission.dataset.last = html;
+        }
+      }
       at("#av-balance").textContent = j.drops;
       if (serviceView(page)) refreshReadings(content, s.vitals, page);
       if (at(".av-remain")) at(".av-remain").textContent = j.rest ? clock(j.rest.remaining) : "Terminé";
