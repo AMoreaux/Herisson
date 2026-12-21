@@ -195,6 +195,19 @@ export function sleepDetails(night, preview) {
     note("Réduction de la fatigue restante des jambes, des bras, du cœur et du mental.");
 }
 
+function stagePhysiology(f) {
+  if (!f.arrival) return "";
+  const reading = (label, state) => {
+    const balance = (state.balanceMl > 0 ? "+" : "") + num(state.balanceMl) + "\u00a0ml";
+    return note(label + " · Glycogène " + num(state.glycogenG) + "\u00a0g · Bilan hydrique " + balance +
+      " · Fatigue des jambes " + num(state.legsPct) + "\u00a0%");
+  };
+  return row("Charge au départ", num(f.startMassG / 1000, 3) + " kg") +
+    reading("À l’arrivée", f.arrival) +
+    (f.meal ? row("Repas prévu", f.meal) : "") +
+    (f.morning ? row(f.shelter, "Récupération " + num(f.recoveryPct) + " %") + reading("Au réveil", f.morning) : "");
+}
+
 function stageReport(s, legs) {
   const { cooking, shelters, duvet, pad, comfortC, supplies: stock } = s.autonomy;
   const nights = legs.length - 1;
@@ -211,7 +224,8 @@ function stageReport(s, legs) {
     else if (access.closed || access.minimum > s.status.size || access.unresolvedM)
       warnings.push("Accès à vérifier avant le départ");
     if (direct) warnings.push("Liaison directe hors réseau");
-    if (night && !shelters.length) warnings.push("Abri absent");
+    if (night && !shelters.length) warnings.push("Abri absent · Aucune récupération nocturne prévue");
+    if (f.sleepWalkS) warnings.push("Nuit impossible · Il manque " + num(Math.ceil(f.sleepWalkS / 60)) + " min de marche simulée. La suite est calculée sans sommeil.");
     if (night && i >= cooking.meals) warnings.push("Repas chaud manquant");
     if (night && (!duvet || !pad)) warnings.push("Couchage incomplet");
     if (night && temperature != null && comfortC != null && temperature < comfortC)
@@ -229,6 +243,7 @@ function stageReport(s, legs) {
       line("Glucides", f.needG, f.leftG, f.missingG, " g") +
       (f.fills.length ? note("Faire le plein · " + f.fills.join(", ")) : note("Aucun plein prévu.")) +
       (f.skipped.length ? note("Sans filtre, arrêt écarté · " + f.skipped.join(", ")) : "") +
+      stagePhysiology(f) +
       warnings.map(w => '<p class="av-warning">' + esc(w) + "</p>").join("") + "</details>";
   });
   return '<div class="av-stages-result" tabindex="-1" role="region" aria-label="Bilan de l’itinéraire">' +
@@ -240,7 +255,7 @@ function stageReport(s, legs) {
     (stock.deficitMl ? note("Déficit initial de " + num(stock.deficitMl) + " ml ajouté aux besoins de marche.") : "") +
     rows.join("") +
     (stock.mixMl ? note("Pour utiliser toutes tes poudres, vérifie que tu peux préparer " + num(stock.mixMl) + " ml de boisson.") : "") +
-    note("Même effort, charge, fatigue de départ et météo actuels pour chaque trajet. Aucun achat prévu. Vérifie sur place si tu peux bivouaquer.") +
+    note("Effort et météo du moment. Le calcul suit le sac et la fatigue, avec des prises régulières et le meilleur abri emporté sur terrain plat. Aucun achat prévu. Vérifie sur place si tu peux bivouaquer.") +
     "</div>";
 }
 

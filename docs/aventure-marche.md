@@ -238,7 +238,11 @@ Le bilan ouvre la première étape où il manquerait de l’eau, des glucides ou
 - **Glucides** suit les provisions de marche, boissons comprises. Le calcul déduit une seule fois les glucides en digestion ou déjà disponibles. Il ne compte pas les repas chauds comme des barres. Vérifie le volume nécessaire pour préparer les poudres.
 - **Couchage** signale un équipement incomplet et compare la température actuelle à l’altitude de l’arrivée au confort du duvet. Le jeu vérifie l’emplacement au moment du montage.
 
-Chaque trajet utilise le calcul GPS avec la charge, l’effort, la fatigue de départ et la météo du moment. Seuls les stocks prévus passent d’une étape à la suivante. L’estimation ne prédit ni la récupération des nuits futures ni les imprévus. Un passage bloqué ou une liaison directe hors réseau demande de revoir le trajet.
+Le détail de chaque étape indique la charge au départ, puis le glycogène, le bilan hydrique et la fatigue des jambes à l’arrivée. Le bilan hydrique décrit le marcheur. Le volume restant décrit ses gourdes. Le calcul simule des gorgées et des portions en cours de route. Les poudres nécessitent assez d’eau pour être préparées et leurs glucides comptent à mesure que tu bois.
+
+Entre deux étapes, le calcul choisit la ration disponible la plus riche en glucides si le sac permet de cuisiner. Il décompte la ration, le gaz et un allumage. Il estime une nuit sous l’abri emporté qui protège le mieux dans les conditions du moment, sur terrain plat et dégagé. Le réveil tient compte de la digestion et de la récupération partielle. La prochaine étape reprend cette forme et la nouvelle charge du sac. Même à proximité d’un refuge gardé, le calcul suppose un bivouac et ne prévoit ni achat ni nuit au dortoir.
+
+Sans abri, ou s’il manque du temps de marche pour pouvoir dormir à nouveau, la projection continue sans le bénéfice de la nuit. L’effort choisi et la météo du moment restent les mêmes, avec adaptation à l’altitude. Les durées indiquées couvrent la marche seule. Le jeu ne dévoile aucun imprévu et ne garantit pas de pouvoir monter l’abri à l’arrivée. Un passage bloqué ou une liaison directe hors réseau demande de revoir le trajet.
 
 Les étapes restent disponibles pendant la sortie tant que tu gardes le carnet dans la même session de jeu. Modifie une arrivée ou retire-la avec **×**, puis relance **Estimer**. L’estimation ne lance aucun guidage et ne modifie ni le sac ni la sauvegarde.
 

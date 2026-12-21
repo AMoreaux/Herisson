@@ -294,6 +294,15 @@ Le [calcul des réserves](../crates/pyren3d-terrain/src/sortie/sim/aventure/supp
 3. Essayer un itinéraire qui passe près d’une source connue avec puis sans filtre. Vérifier que le manque avant un plein reste visible. Une source encore inconnue doit rester invisible.
 4. Sur ordinateur et téléphone, tester le retrait d’une étape intermédiaire, la limite de sept étapes et le retour à l’équipement. Vérifier que la position, le GPS et les provisions réelles restent inchangés.
 
+### Comparer la forme prévue sur plusieurs étapes
+
+Lancer `cargo test -p pyren3d-terrain --lib itinerary -- --nocapture`. Les [tests du sac](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/tests/itinerary.rs) simulent des montées à pente constante avec les mêmes pas de trois mètres que le GPS. Le [calcul de la forme](../crates/pyren3d-terrain/src/sortie/sim/aventure/supplies/projection.rs) ne joue aucune décision et ne génère pas d’incident.
+
+1. Comparer deux montées identiques avec une nuit douce ou une nuit froide, humide et venteuse entre les deux. Vérifier la dégradation de la récupération et l’allongement du second trajet. Comparer aussi les réserves au réveil avec et sans dîner.
+2. Préparer trois étapes avec une seule ration. Vérifier que la charge de la deuxième tient compte du repas et du gaz consommés. Contrôler que la dernière arrivée n’accorde aucune nuit supplémentaire.
+3. Choisir deux arrivées proches l’une de l’autre après une première nuit. Si le temps de marche est insuffisant, le bilan doit signaler les minutes simulées manquantes et omettre le réveil. Sans abri, aucune étape ne donne de récupération nocturne.
+4. Comparer les stocks et la position avant et après deux estimations. Les quantités du sac réel doivent rester intactes. Vérifier aussi les doses de boisson, les gorgées partielles et les remplissages en fin d’étape.
+
 ## Dix joueurs et trois cordées
 
 Les scripts PostgreSQL demandent un utilisateur local non privilégié et les exécutables PostgreSQL. Ils utilisent des clusters temporaires sans écoute TCP. Le [banc de présence](../scripts/bench-adventure-presence.mjs) ouvre des connexions TCP sur la boucle locale. Il n’envoie rien au service public.

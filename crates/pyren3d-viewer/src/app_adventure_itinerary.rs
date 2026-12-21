@@ -69,7 +69,8 @@ impl App {
             .filter(|(_, w)| a.book.knows(&format!("eau:{}", w.id)))
             .map(|(xy, w)| (xy, w.clone()))
             .unzip();
-        let mut budget = aventure::Itinerary::new(&a.physio.run, &a.pack);
+        let mut run = a.physio.run.clone();
+        let mut budget = aventure::Itinerary::new(&run, &a.pack, &a.journey);
         let mut stages = Vec::new();
         for (i, (start, end, name, guarded)) in legs.into_iter().enumerate() {
             let (line, direct) = self.discovery_path_from(start, end)?;
@@ -78,23 +79,29 @@ impl App {
                 .adventure
                 .as_ref()
                 .ok_or("Aucune aventure en cours.")?;
-            let run = &a.physio.run;
-            let (profile, supplies) = self.nav_profile_along(&line, run, |xy, water, forecast| {
-                let source = adventure_source(&coords, &points, xy, water);
-                budget.pass(forecast, source);
-            });
+            let (profile, supplies) =
+                self.nav_profile_along(&line, &mut run, |xy, water, trial, forecast| {
+                    let source = adventure_source(&coords, &points, xy, water);
+                    budget.sample(trial, forecast, source);
+                });
             let [metres, up, seconds] = *profile.last().ok_or("Trajet indisponible.")?;
             if metres <= 0. || seconds <= 0. {
                 return Err("Trajet indisponible.");
             }
             let overnight = i + 1 < ids.len();
-            let food =
-                budget.finish_stage(&supplies, (guarded && overnight).then_some(name.as_str()));
-            let access = a.journey.route_plan(run, &line, &a.pack, supplies.gear);
-            let temperature = self
-                .weather
-                .at(self.trail_ground_at(end[0], end[1]))
-                .map(|wx| wx.t_c);
+            let altitude = self.trail_ground_at(end[0], end[1]);
+            let weather = self.weather.at(altitude);
+            let temperature = weather.map(|wx| wx.t_c);
+            let food = budget.finish_stage(
+                &mut run,
+                &supplies,
+                seconds,
+                (guarded && overnight).then_some(name.as_str()),
+                overnight.then_some(([end[0], end[1], altitude], weather)),
+            );
+            let access = a
+                .journey
+                .route_plan(&a.physio.run, &line, &a.pack, supplies.gear);
             stages.push(
                 json!({"name":name,"metres":metres,"up":up,"seconds":seconds/aventure::SPEED,
                 "direct":direct,"access":access,"temperature":temperature,"supplies":food}),
