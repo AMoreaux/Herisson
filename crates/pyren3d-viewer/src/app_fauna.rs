@@ -359,7 +359,9 @@ impl App {
                                 .map_or(f.last_clock as f32 / 3.25, |w| w.elapsed as f32)
                         },
                     });
-                if let Some(shot) = a.departure {
+                if let Some(shot) = a.installation {
+                    shot.draw(&mut f.batches[0]);
+                } else if let Some(shot) = a.departure {
                     shot.draw(&mut f.batches[0]);
                 } else {
                     shelter.draw(&mut f.batches[0], coffee.is_some());
@@ -368,7 +370,13 @@ impl App {
                     coffee.steam(shelter, &mut f.batches[2]);
                 }
                 self.gpu.lantern = shelter.light();
-                shelter.draw_hearth(&mut f.batches[0], a.fire, scene, self.gpu.cover[3])
+                shelter.draw_hearth(
+                    &mut f.batches[0],
+                    a.fire,
+                    scene,
+                    self.gpu.cover[3],
+                    a.installation.map_or(1., |s| s.glow()),
+                )
             } else {
                 [0.; 4]
             }

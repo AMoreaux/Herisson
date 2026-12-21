@@ -1308,10 +1308,16 @@ impl App {
             if let Some(a) = self.trail.adventure.as_mut() {
                 a.dream = dream;
             }
-        } else if let Some(shot) = self.trail.adventure.as_ref().and_then(|a| a.departure) {
+        } else if let Some((mut focus, heading, range)) =
+            self.trail.adventure.as_ref().and_then(|a| {
+                let aspect = self.gpu_aspect();
+                a.installation.map(|s| s.shot(aspect)).or_else(|| {
+                    let feet = Vec3::from_array(self.trail.feet.map(|p| p as f32));
+                    a.departure.map(|s| s.shot(feet, aspect))
+                })
+            })
+        {
             let previous = self.camera;
-            let feet = Vec3::from_array(self.trail.feet.map(|p| p as f32));
-            let (mut focus, heading, range) = shot.shot(feet, self.gpu_aspect());
             // follow_camera needs its aim above the ground clearance.
             let floor = self.trail_ground_at(focus.x.into(), focus.z.into()) as f32;
             focus.y = focus.y.max(floor + 0.72);
@@ -1474,7 +1480,9 @@ impl App {
         // The illustrated terrain paints its own contact shadow. Follow
         // the rendered body during sleep and the walk from the tent.
         let [east, _, north] =
-            if let Some(shot) = self.trail.adventure.as_ref().and_then(|a| a.departure) {
+            if let Some(shot) = self.trail.adventure.as_ref().and_then(|a| a.installation) {
+                shot.actor().0.as_dvec3().to_array()
+            } else if let Some(shot) = self.trail.adventure.as_ref().and_then(|a| a.departure) {
                 shot.actor(Vec3::from_array(self.trail.feet.map(|p| p as f32)))
                     .0
                     .as_dvec3()

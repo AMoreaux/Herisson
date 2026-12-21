@@ -49,19 +49,19 @@ impl App {
             real_now + self.dawn_offset_ms.unwrap_or_default()
         };
         let minute = (now / 60_000.0).floor() as i64;
-        let wake = self
-            .trail
-            .adventure
-            .as_ref()
-            .and_then(|a| a.wake.or(a.departure.and(a.morning)));
-        let wake_ms = wake.map(|w| w.scene_ms());
+        let adventure = self.trail.adventure.as_ref();
+        let wake = adventure.and_then(|a| a.wake.or(a.departure.and(a.morning)));
+        let camp_ms = adventure
+            .and_then(|a| a.installation)
+            .map(|s| s.scene_ms())
+            .or_else(|| wake.map(|w| w.scene_ms()));
         let lat = self.layout.projection.center_lat_deg;
         let lon = self.layout.projection.center_lon_deg;
         let trail_sun = self
             .race
             .as_ref()
             .map(|race| (race.at / 60000.).floor() * 60000.)
-            .or_else(|| wake_ms.map(|ms| (ms / 10000.).floor() * 10000.))
+            .or_else(|| camp_ms.map(|ms| (ms / 10000.).floor() * 10000.))
             .or_else(|| {
                 self.dawn
                     .as_ref()
@@ -115,7 +115,7 @@ impl App {
         // the quantized updates of the terrain shadow map.
         let sky_ms = if let Some(race) = &self.race {
             race.at
-        } else if let Some(ms) = wake_ms {
+        } else if let Some(ms) = camp_ms {
             ms
         } else if let Some(d) = &self.dawn {
             d.scene_ms()

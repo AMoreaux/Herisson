@@ -104,7 +104,7 @@ impl Shelter {
             if kit.cooking {
                 stove = point(Vec2::new(stove.x, stove.z)).unwrap_or(stove);
             }
-            let hearth = if kit.progress >= 1. {
+            let hearth = if kit.progress >= 0.84 {
                 Self::hearth_at(center, ahead, side, point)
             } else {
                 None

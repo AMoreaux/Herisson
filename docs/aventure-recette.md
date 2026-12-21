@@ -137,6 +137,12 @@ python3 -B scripts/validation/score.py
 
 Pour la non-régression de Course, comparer le rapport de `score.py` à celui de la base avec le même outillage. Les 421 lignes concordent sur cette révision. Les contrôles de compétition reconstruisent les moteurs courants et historiques selon [les consignes du dépôt](../AGENTS.md). Les deux sondes d’orthophotos ignorées par défaut sont indépendantes de la vérification des lieux.
 
+### Vérifier l’installation du bivouac
+
+Sur ordinateur et téléphone, monter une tente depuis le carnet puis un tarp depuis **Aperçu 3D**. Contrôler que la scène attend la validation du site. Suivre la dépose du sac, la toile et les haubans jusqu’au crépuscule. Comparer position, distance, masse du sac et minuterie avant et après **Pause**. Le montage doit avancer uniquement pendant le jeu actif. Vérifier que le feu prend progressivement à zéro par temps calme, puis refaire le test sous la pluie. Après le dernier plan, contrôler le retour à l’éclairage du massif.
+
+Essayer **Vue libre** et **Échap** pendant le montage. Vérifier que le décompte continue en jeu actif et que l’annulation depuis le compteur reste possible. Recharger en cours de montage puis essayer avec les animations réduites. Le montage doit rester accessible sans relancer la scène.
+
 ### Vérifier le départ du bivouac
 
 Après une nuit, avec puis sans petit déjeuner, fermer le bilan et choisir **Bivouac > Replier l’abri**. Sur ordinateur et téléphone, regarder la toile s’affaisser, le sac passer du sol au dos du marcheur et les premiers pas dans la lumière du réveil. Vérifier la pause, **Passer**, **Échap** et la reprise de la marche. Comparer position, distance, temps de jeu et masse du sac pendant le plan. Le repli doit être acquis dès le début, y compris après un rechargement.
