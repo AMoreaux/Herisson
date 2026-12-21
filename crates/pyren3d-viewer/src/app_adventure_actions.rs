@@ -70,6 +70,7 @@ impl Adventure {
             .get(self.journey.objective())
             .or_else(|| self.nearby_door(p).filter(|site| !site.at_door(p)));
         json!({"watch":self.pack.tracks_enabled(),"gps":self.pack.gps(),
+            "planStep":self.book.plan.completed(),
             "mapped":self.book.current.points.len()>1 || !self.book.history.is_empty()
                 || self.journey.destination().is_some() || self.pack.tracks_enabled() || self.pack.charts().next().is_some(),
             "position":p,"partners":self.people.partners(),
@@ -152,6 +153,9 @@ impl Adventure {
             .snapshot(run, seller, hot && remote.is_none(), pack_view);
         if self.party.free_rescue() {
             state["journey"]["rescueCost"] = json!(0);
+        }
+        if view == "pack" && !self.book.plan.is_empty() {
+            state["plan"] = self.plan_view();
         }
         if view == "autonomy" {
             state["autonomy"] = self.pack.autonomy(run);
@@ -520,6 +524,18 @@ impl App {
         {
             return Err("Appelle les secours.");
         }
+        if matches!(op, "plan-save" | "plan-clear" | "plan-guide") {
+            if v["trip"].as_str() != Some(&a.trip_id) || v["expected"] != json!(a.book.plan) {
+                return Err("Le plan a changé. Rouvre le carnet.");
+            }
+            if op != "plan-guide" {
+                return self.save_itinerary(p, (op == "plan-save").then_some(&v["stages"]));
+            }
+            if a.book.plan.next_id() != Some(id) {
+                return Err("Cette étape n’est plus la prochaine arrivée.");
+            }
+        }
+        let op = if op == "plan-guide" { "gps" } else { op };
         if op == "itinerary" {
             return self.adventure_itinerary(p, &v["stages"]);
         }

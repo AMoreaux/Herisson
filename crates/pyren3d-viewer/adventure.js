@@ -238,20 +238,29 @@ export function adventureDesk() {
   }
   const trail = [];
   let itineraryTrip, stageIds = [];
-  function stageDraft(info, suggested) {
+  function stageDraft(info, suggested, editing = false) {
     const plan = info.stages;
-    if (itineraryTrip !== info.trip) {
+    const { ids, completed } = plan.saved.plan;
+    const key = JSON.stringify([info.trip, ids, completed]);
+    if (itineraryTrip !== key) {
       stageIds = [];
-      itineraryTrip = info.trip;
+      itineraryTrip = key;
+      editing = false;
     }
-    const available = (id, index) => plan.places.some(p => p.id === id && (index || !p.here));
-    if (suggested && available(suggested, 0) && suggested !== stageIds[0]) stageIds = [suggested];
+    plan.editing = editing;
+    if (ids.length && !editing) {
+      stageIds = ids.slice(completed);
+      plan.ids = stageIds;
+      return;
+    }
+    const available = (id, index) => plan.places.some(p => p.id === id && (index || !p.here && id !== ids[completed - 1]));
+    if (!ids.length && suggested && available(suggested, 0) && suggested !== stageIds[0]) stageIds = [suggested];
     if (!stageIds.length) stageIds = [available(info.journey.pin, 0) ? info.journey.pin : ""];
     stageIds = stageIds.map((id, i) => available(id, i) && stageIds[i - 1] !== id ? id : "");
     plan.ids = stageIds;
   }
   function editStages(index) {
-    stageDraft(state);
+    stageDraft(state, null, true);
     delete state.stages.result;
     paint(true, '[data-stage="' + index + '"]');
     at('[data-stage="' + index + '"]')?.scrollIntoView({ block: "nearest" });
@@ -260,6 +269,7 @@ export function adventureDesk() {
   const singleColumn = () => window.matchMedia("(max-width: 760px)").matches;
   const hasList = () => page === "board" && gear.quest && singleColumn();
   function load(view = page, id = remote, keep = false, section = view, quest = "") {
+    const editing = keep && state?.stages?.editing;
     state = command("info", { view, id });
     state.dailyRoute = adventureRoute;
     if (state.status.distress) {
@@ -272,7 +282,7 @@ export function adventureDesk() {
       gear = { section, quest };
       comparisonTarget = trail.at(-1)?.target || state.journey.pin;
     }
-    if (view === "autonomy" && state.stages) stageDraft(state, !keep && trail.at(-1)?.target);
+    if (view === "autonomy" && state.stages) stageDraft(state, !keep && trail.at(-1)?.target, editing);
     page = view;
     remote = id;
     if (page === "kitchen") gear.minute = Math.floor((live?.scene || 0) / 60);
@@ -539,7 +549,7 @@ export function adventureDesk() {
   }
   function travel(id, op = "gps") {
     try {
-      command(op, { id });
+      command(op, op === "plan-guide" ? { id, trip: state.trip, expected: state.stages.saved.plan } : { id });
       compass.aim(null);
       if (live.paused) document.getElementById("rh-pause").click();
       dialog.close();
@@ -563,8 +573,27 @@ export function adventureDesk() {
       if (av === "close") return dialog.close();
       if (av === "back") return goBack();
       if (av === "quest") return selectQuest(id);
+      if (av === "plan-guide") return travel(id, av);
+      if (av === "plan-edit") return editStages(0);
+      if (av === "plan-cancel") {
+        stageDraft(state);
+        delete state.stages.confirm;
+        return paint(true, '[data-av="plan-edit"]');
+      }
+      if (av === "plan-forget") {
+        state.stages.confirm = true;
+        return paint(true, '[data-av="plan-cancel"]');
+      }
+      if (av === "plan-save" || av === "plan-clear") {
+        const clear = av === "plan-clear";
+        command(av, { trip: state.trip, expected: state.stages.saved.plan, stages: stageIds });
+        itineraryTrip = null;
+        load("autonomy", "");
+        notice(clear ? "Plan effacé. Tes visites restent dans le carnet." : "Plan enregistré dans le carnet.");
+        return;
+      }
       if (av === "stage-add") {
-        if (stageIds.length < state.stages.limit) stageIds.push("");
+        if (stageIds.length + state.stages.saved.plan.completed < state.stages.limit) stageIds.push("");
         return editStages(stageIds.length - 1);
       }
       if (av === "stage-remove") {
@@ -580,7 +609,7 @@ export function adventureDesk() {
         if (!dialog.open || token !== serial) return;
         try {
           const info = command("info", { view: "autonomy" });
-          stageDraft(info);
+          stageDraft(info, null, state.stages.editing);
           state = info;
           state.stages.result = command("itinerary", { stages: stageIds }).stages;
         } catch (error) {
@@ -1068,7 +1097,10 @@ export function adventureDesk() {
       const serviceChanged = serviceView(page) && (!!state.status.rest !== !!j.rest ||
         !!state.status.busy !== !!j.busy || state.status.guarded !== j.guarded ||
         state.journey.drops !== j.drops || page === "kitchen" && gear.minute !== Math.floor((s.scene || 0) / 60));
-      if (serviceChanged || questChanged || campChanged || coldChanged || state?.status?.at !== j.at || (state?.status?.busy && !j.busy)) load(page, remote, true);
+      // The passport can be restored before lake and pass labels finish loading.
+      const planChanged = (page === "autonomy" || page === "pack") && state.status.planStep !== j.planStep ||
+        page === "autonomy" && state.status.rev !== j.rev && state.stages.saved.names.includes(null);
+      if (planChanged || serviceChanged || questChanged || campChanged || coldChanged || state?.status?.at !== j.at || (state?.status?.busy && !j.busy)) load(page, remote, true);
     }
   };
 }

@@ -309,6 +309,16 @@ Lancer `cargo test -p pyren3d-terrain --lib itinerary -- --nocapture`. Les [test
 3. Choisir deux arrivées proches l’une de l’autre après une première nuit. Si le temps de marche est insuffisant, le bilan doit signaler les minutes simulées manquantes et omettre le réveil. Sans abri, aucune étape ne donne de récupération nocturne.
 4. Comparer les stocks et la position avant et après deux estimations. Les quantités du sac réel doivent rester intactes. Vérifier aussi les doses de boisson, les gorgées partielles et les remplissages en fin d’étape.
 
+### Vérifier le suivi du plan
+
+Lancer `cargo test -p pyren3d-terrain --lib expedition` puis `node --test crates/pyren3d-viewer/adventure.test.mjs crates/pyren3d-viewer/adventure-sync.test.mjs`. Le [plan du carnet](../crates/pyren3d-terrain/src/aventure_atlas/expedition.rs) enregistre les identifiants des lieux et le nombre d’arrivées validées.
+
+1. Reprendre une ancienne sauvegarde. Estimer trois étapes dont un retour à la première destination. Vérifier qu’aucun plan ni guidage n’est lancé. Enregistrer et rouvrir l’aventure.
+2. Lancer le guidage vers la première étape et rejoindre le périmètre à pied. Vérifier un seul passage, puis recommencer après une nuit. Une étape visitée hors ordre ou une arrivée par les secours ne doit pas faire avancer le plan.
+3. Recalculer depuis la position courante après consommation. Vérifier que la numérotation reprend à la prochaine étape. Modifier la fin sans perdre le début, annuler, puis enregistrer une autre suite.
+4. Essayer de lancer le guidage au camp et après le repli. Vérifier sur téléphone et ordinateur qu’un plan terminé ne propose plus le guidage. Annuler puis confirmer l’effacement. Le passeport doit rester intact.
+5. Avec une sauvegarde concurrente, vérifier qu’une écriture refusée laisse le plan précédent en mémoire et conserve la version de l’autre onglet.
+
 ## Dix joueurs et trois cordées
 
 Les scripts PostgreSQL demandent un utilisateur local non privilégié et les exécutables PostgreSQL. Ils utilisent des clusters temporaires sans écoute TCP. Le [banc de présence](../scripts/bench-adventure-presence.mjs) ouvre des connexions TCP sur la boucle locale. Il n’envoie rien au service public.
