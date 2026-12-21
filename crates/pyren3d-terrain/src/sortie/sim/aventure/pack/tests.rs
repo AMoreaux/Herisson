@@ -155,6 +155,7 @@ fn all_verified_references_and_six_restricted_shops() {
         assert_eq!(essentials[BAG], 200);
         assert_eq!(essentials["frontale-compacte"], 75);
         assert_eq!(essentials["jumelles-12"], 900);
+        assert_eq!(essentials["ration-cafe"], 35);
         assert_eq!(
             &essentials,
             common.get_or_insert_with(|| essentials.clone())
@@ -658,7 +659,7 @@ fn camp_stock_is_private_and_charged_only_when_carried() {
         .iter()
         .filter(|row| row["kind"] == "camp")
         .collect();
-    assert_eq!(camp.len(), 18);
+    assert_eq!(camp.len(), 19);
     for row in camp {
         assert_eq!(row["slots"], json!(["bag", "reserve"]));
         assert_eq!(row["defaultSlot"], "reserve");
@@ -1276,6 +1277,47 @@ fn cooking_needs_a_finished_shelter_and_the_carried_supplies() {
         assert!(p.at(None, cook.clone()).is_err());
         assert_eq!(before, serde_json::to_value(&p.pack).unwrap());
         assert_eq!(p.run.rt.fuel.pending_g(), 0.);
+    }
+}
+
+#[test]
+fn breakfast_uses_the_camp_kitchen_and_serves_once_after_resume() {
+    let mut p = night_player(
+        "tente-trek",
+        &["rechaud-compact", "gaz-100", "allumettes", "ration-cafe"],
+    );
+    assert_eq!(p.pack.breakfast_cost_g(), Some(8));
+    assert_eq!(p.pack.coffee_progress(), None);
+    let meal = json!({"op":"cook","id":"ration-cafe"});
+    let mass = p.pack.mass_g();
+    p.at(None, meal.clone()).unwrap();
+    assert_eq!(p.pack.coffee_progress(), Some(0.));
+    assert_eq!(p.pack.breakfast_cost_g(), None);
+    assert!(p.at(None, meal.clone()).is_err());
+    for _ in 0..30 {
+        p.second();
+    }
+    p.resume();
+    assert_eq!(p.pack.coffee_progress(), Some(0.5));
+    assert_eq!(p.pack.mass_g(), mass);
+    for _ in 0..30 {
+        p.second();
+    }
+    assert_eq!(p.pack.mass_g(), mass - 308);
+    assert_eq!(p.pack.coffee_progress(), None);
+    assert_eq!(p.pack.breakfast_cost_g(), None);
+    assert_eq!(p.run.rt.fuel.pending_g(), 45.);
+    assert!(p.at(None, meal).is_err());
+    let info = p.pack.view(&p.run, None, false);
+    assert_eq!(info["kitchen"]["gasG"], 92);
+    assert_eq!(info["kitchen"]["ignitions"], 19);
+    for missing in ["rechaud-trek", "gaz-100", "allumettes", "ration-cafe"] {
+        let kit = ["rechaud-trek", "gaz-100", "allumettes", "ration-cafe"];
+        let kit: Vec<_> = kit.into_iter().filter(|id| *id != missing).collect();
+        assert_eq!(
+            night_player("tarp-leger", &kit).pack.breakfast_cost_g(),
+            None
+        );
     }
 }
 

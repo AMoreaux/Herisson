@@ -26,7 +26,7 @@ pub(super) struct Fauna {
     pub pop: Population,
     camps: [Vec2; 4],
     pub(super) shelter: Option<crate::bivouac::Shelter>,
-    batches: [Vec<Part>; 2],
+    batches: [Vec<Part>; 3],
     pub(super) next: f64,
     saved_at: f64,
     run: Option<(u64, f64)>,
@@ -344,7 +344,24 @@ impl App {
         }
         self.gpu.camp = if let Some(a) = self.trail.adventure.as_ref() {
             if let Some(shelter) = f.shelter.filter(|_| trail && !self.nav.overview()) {
-                shelter.draw(&mut f.batches[0]);
+                let coffee = a
+                    .pack
+                    .coffee_progress()
+                    .map(|progress| crate::bivouac::Coffee {
+                        progress,
+                        wind: scene.wind,
+                        temperature: weather.map_or(8., |w| w.t_c as f32),
+                        seconds: if super::app_map::reduced_motion() {
+                            0.
+                        } else {
+                            a.wake
+                                .map_or(f.last_clock as f32 / 3.25, |w| w.elapsed as f32)
+                        },
+                    });
+                shelter.draw(&mut f.batches[0], coffee.is_some());
+                if let Some(coffee) = coffee {
+                    coffee.steam(shelter, &mut f.batches[2]);
+                }
                 self.gpu.lantern = shelter.light();
                 shelter.draw_hearth(&mut f.batches[0], a.fire, scene, self.gpu.cover[3])
             } else {

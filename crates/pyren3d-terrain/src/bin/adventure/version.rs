@@ -12,6 +12,7 @@ const CAMP_CRC: u32 = 2_376_007_184;
 const BREAKFAST_CRC: u32 = 2_767_199_934;
 const KITCHEN_CRC: u32 = 50_715_976;
 const SHORTS_CRC: u32 = 1_441_142_267;
+const COFFEE_CRC: u32 = 1_942_784_595;
 const NAVIGATION_CRC: u32 = 2_783_549_145;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -50,10 +51,10 @@ impl Simulation {
     }
 
     fn accepts_previous_catalogue(&self, pin: &Self) -> bool {
-        if self.catalogue_crc != SHORTS_CRC
+        if self.catalogue_crc != COFFEE_CRC
             || !matches!(
                 pin.catalogue_crc,
-                PRE_CAMP_CRC | CAMP_CRC | BREAKFAST_CRC | KITCHEN_CRC | NAVIGATION_CRC
+                PRE_CAMP_CRC | CAMP_CRC | BREAKFAST_CRC | KITCHEN_CRC | NAVIGATION_CRC | SHORTS_CRC
             )
         {
             return false;
@@ -88,7 +89,12 @@ mod tests {
     #[test]
     fn pre_camp_saves_keep_their_pin_and_other_checks_stay_strict() {
         let current = Simulation::current(123);
-        assert_eq!(current.catalogue_crc, SHORTS_CRC);
+        assert_eq!(current.catalogue_crc, COFFEE_CRC);
+        let shorts = Simulation {
+            catalogue_crc: SHORTS_CRC,
+            ..current.clone()
+        };
+        assert!(current.check(Some(&shorts)).is_ok());
         let navigation = Simulation {
             catalogue_crc: NAVIGATION_CRC,
             ..current.clone()

@@ -6,7 +6,7 @@ import { clock } from "./adventure-ui.js";
 
 // One modal across the cut from the dream to the real campsite. Leaving
 // the dream keeps sleep running. Leaving the sunrise reveals the report.
-export function mountCampDream(back, pause) {
+export function mountCampDream(back, pause, cook) {
   const dialog = document.createElement("dialog");
   dialog.id = "camp-dream";
   dialog.setAttribute("aria-labelledby", "camp-dream-title");
@@ -15,20 +15,30 @@ export function mountCampDream(back, pause) {
     <section aria-label="Rêve au bivouac">
       <time aria-label="Avant le réveil"></time>
       <button autofocus aria-keyshortcuts="Space">Pause</button>
+      <button data-coffee hidden>Préparer le petit déjeuner<small></small></button>
       <button aria-keyshortcuts="Escape">Retour au bivouac</button>
     </section>
   </div>`;
   document.body.append(dialog);
-  const [toggle, leave] = dialog.querySelectorAll("button");
+  const [toggle, coffee, leave] = dialog.querySelectorAll("button");
   const time = dialog.querySelector("time");
   let overlay, hide, paused, phase;
   function reveal() {
     clearTimeout(hide);
     dialog.classList.remove("quiet");
-    if (!paused) hide = setTimeout(() => dialog.classList.add("quiet"), 3800);
+    if (!paused) hide = setTimeout(() => dialog.classList.add("quiet"), coffee.hidden ? 3800 : 8000);
   }
   for (const type of ["pointermove", "pointerdown", "focusin"]) dialog.addEventListener(type, reveal);
   toggle.onclick = pause;
+  coffee.onclick = () => {
+    try {
+      cook();
+      toggle.focus({ preventScroll: true });
+    } catch (error) {
+      dialog.querySelector("p").textContent = error.message;
+      reveal();
+    }
+  };
   leave.onclick = back;
   dialog.oncancel = e => { e.preventDefault(); back(); };
   return {
@@ -36,7 +46,7 @@ export function mountCampDream(back, pause) {
       if (!dialog.open) return false;
       reveal();
       e.stopImmediatePropagation();
-      if (e.code === "Space" && e.target !== leave) {
+      if (e.code === "Space" && e.target !== leave && e.target !== coffee) {
         e.preventDefault();
         if (!e.repeat) pause();
       }
@@ -45,7 +55,10 @@ export function mountCampDream(back, pause) {
     update(journal) {
       const dream = journal?.dream;
       const wake = journal?.wake;
-      const next = wake ? "wake" : dream?.id;
+      const next = wake?.coffee ? "coffee" : wake ? "wake" : dream?.id;
+      coffee.hidden = wake?.breakfastG == null;
+      if (!coffee.hidden) coffee.querySelector("small").textContent =
+        `1 ration Café et tartines · ${wake.breakfastG} g de gaz · 1 allumage`;
       if (next !== phase) {
         phase = next;
         clearTimeout(hide);
@@ -53,10 +66,12 @@ export function mountCampDream(back, pause) {
         overlay = null;
         dialog.querySelector("canvas")?.remove();
         if (!phase) return dialog.close();
-        dialog.querySelector("p").textContent = wake ? "Le jour se lève" : stories.find(s => s.id === phase).title;
+        dialog.querySelector("p").textContent = wake?.coffee ? "Le café chauffe" :
+          wake ? "Le jour se lève" : stories.find(s => s.id === phase).title;
         dialog.querySelector("section").setAttribute("aria-label", wake ? "Réveil au bivouac" : "Rêve au bivouac");
         leave.textContent = wake ? "Voir le bilan" : "Retour au bivouac";
-        time.hidden = !!wake;
+        time.hidden = !!wake && !wake.coffee;
+        time.setAttribute("aria-label", wake ? "Avant le petit déjeuner" : "Avant le réveil");
         if (!wake) overlay = dreamOverlay(dialog, phase);
         paused = null;
         if (!dialog.open) dialog.showModal();
@@ -66,6 +81,12 @@ export function mountCampDream(back, pause) {
         paused = (wake ?? dream).paused;
         toggle.textContent = paused ? "Reprendre" : "Pause";
         reveal();
+      }
+      if (wake?.coffee) {
+        const remaining = (journal.camp?.cooking?.remaining ?? 0) / 3.25;
+        time.textContent = clock(Math.ceil(remaining));
+        dialog.style.setProperty("--night", Math.max(0, 1 - remaining));
+        return;
       }
       if (wake) {
         dialog.style.setProperty("--night", Math.max(0, 1 - wake.progress * 20, 1 - (1 - wake.progress) * 32));

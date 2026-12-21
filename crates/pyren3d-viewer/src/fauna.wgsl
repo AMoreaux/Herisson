@@ -24,6 +24,14 @@ fn vs_fauna(@location(0) center: vec4<f32>, @location(1) a: vec4<f32>,
         out.local = q;
         pos = center.xyz + a.xyz*q.x + b.xyz*q.y + c.xyz*q.z;
     }
+    if center.w == 12. {
+        // The shared sphere has rings around Z. Put the first two
+        // rings flat on the lip, then run straight down the mug wall.
+        let ring = p.xy / max(length(p.xy),0.42);
+        let q = vec3<f32>(ring.x,clamp(p.z*1.35,-1.,1.),ring.y);
+        out.local = q;
+        pos = center.xyz + a.xyz*q.x + b.xyz*q.y + c.xyz*q.z;
+    }
     if center.w == 3. {
         let phase = frame.cover.w*13.+p.z*4.+center.x*5.;
         pos.x += 0.027*sin(phase)*(1.+p.z);
@@ -31,6 +39,10 @@ fn vs_fauna(@location(0) center: vec4<f32>, @location(1) a: vec4<f32>,
     }
     let nz = p.z + taper*(1.0-2.0*p.z*p.z);
     out.normal = normalize(a.xyz*p.x/dot(a.xyz,a.xyz)+b.xyz*p.y/dot(b.xyz,b.xyz)+c.xyz*nz/dot(c.xyz,c.xyz));
+    if center.w == 12. {
+        let q = out.local;
+        out.normal = normalize(a.xyz*q.x + c.xyz*q.z + b.xyz*select(0.,q.y*2.,abs(p.z)>0.88));
+    }
     out.world = pos;
     out.dye = vec4<f32>(pow(vec3<f32>(a.w,b.w,c.w),vec3<f32>(2.2)),center.w);
     out.clip = frame.view_proj*vec4<f32>(pos,1.0);
@@ -57,6 +69,22 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
         if !solid && speckle > 0.44 { discard; }
         let tint = in.dye.rgb * (0.62 + 0.31 * abs(n.y) + 0.26 * rim);
         return vec4<f32>(select(tint, mix(in.dye.rgb,vec3<f32>(1.),0.32),solid),1.);
+    }
+    // Blend only the near face. The wisps test depth without writing it.
+    if in.dye.w >= 13. {
+        let density = (in.dye.w - 13.) * pow(max(0.,dot(n,view)),2.);
+        return vec4<f32>(in.dye.rgb * (0.9 - 0.5 * night()),density*0.36);
+    }
+    if in.dye.w == 12. {
+        let p = in.local;
+        let enamel = vec3<f32>(0.018,0.102,0.118);
+        let band = abs(p.y) > 0.84 || abs(p.y + 0.56) < 0.032;
+        var color = select(in.dye.rgb,enamel,band);
+        if p.y > 0.98 && length(p.xz) < 0.85 {
+            color = mix(vec3<f32>(0.045,0.012,0.006),vec3<f32>(0.35,0.15,0.05),smoothstep(0.68,0.85,length(p.xz)));
+        }
+        let light = 0.54 + 0.3*n.y + 0.52*max(0.,dot(n,sun));
+        return vec4<f32>(through_valley(color*light*(1.-0.68*night())+camp_light(in.world)*0.4,in.world),1.);
     }
     if in.dye.w == 8. {
         let q = in.world.xz + in.world.y*vec2<f32>(0.31,-0.43);

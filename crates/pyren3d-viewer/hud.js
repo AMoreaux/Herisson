@@ -850,7 +850,11 @@ function init() {
   body.append(root);
   const layout = hudLayout(root);
   const adventure = adventureDesk();
-  const dream = mountCampDream(() => { adventureCommand("camp-view"); tick(); }, () => { control("pause"); tick(); });
+  const dream = mountCampDream(
+    () => { adventureCommand("camp-view"); tick(); },
+    () => { control("pause"); tick(); },
+    () => { adventureCommand("cook", { id: "ration-cafe" }); tick(); },
+  );
   // The mobile Adventure toolbar lives outside the race HUD.
   by("rh-sit").onclick = e => {
     e.stopPropagation();

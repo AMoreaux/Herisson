@@ -869,7 +869,7 @@ export function adventureDesk() {
       if (dialog.open) dialog.close();
       return;
     }
-    if (lastReport === "sleep" && !j.rest) load("report", "");
+    if (lastReport === "sleep" && !j.rest && !j.incident) load("report", "");
     lastReport = j.rest?.kind;
     if (dialog.open) {
       at("#av-balance").textContent = j.drops;

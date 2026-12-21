@@ -1319,14 +1319,33 @@ impl App {
             };
             // Frame both the standing walker and the outer guy lines in portrait.
             let range = 6.5_f32.max(6.1 / self.gpu_aspect().max(0.32));
-            self.camera = self.follow_camera(
-                camp + Vec3::Y * 0.75,
-                wake.heading - 3. + 4. * t,
-                range + t,
-                range * (0.14 + 0.06 * t),
-                11. + t * 4. + wake.elevation * 0.20,
-                58.,
-            );
+            self.camera = if let Some(shelter) = self.fauna.shelter.filter(|_| {
+                self.trail
+                    .adventure
+                    .as_ref()
+                    .is_some_and(|a| a.pack.coffee_progress().is_some())
+            }) {
+                let (focus, heading) = shelter.breakfast_view();
+                let distance = 0.93_f32.max(0.84 / self.gpu_aspect().max(0.32));
+                let mut eye = focus - crate::project::camera_forward(heading, 0.) * distance;
+                let floor = self.trail_ground_at(eye.x.into(), eye.z.into()) as f32;
+                eye.y = (focus.y + distance * 0.37).max(floor + 0.48);
+                Camera {
+                    position: eye,
+                    heading_deg: heading,
+                    pitch_deg: (focus.y - eye.y).atan2(distance).to_degrees(),
+                    fov_y_deg: 48.,
+                }
+            } else {
+                self.follow_camera(
+                    camp + Vec3::Y * 0.75,
+                    wake.heading - 3. + 4. * t,
+                    range + t,
+                    range * (0.14 + 0.06 * t),
+                    11. + t * 4. + wake.elevation * 0.20,
+                    58.,
+                )
+            };
             self.draw_scene(frame_ms, dt);
             self.camera = previous;
         } else {
