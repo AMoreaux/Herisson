@@ -68,7 +68,18 @@ impl App {
     }
 
     pub(super) fn fauna_frame(&mut self, view: Mat4, dt: f32) {
-        if !self.camp_fire_allowed() {
+        let calm = self.camp_fire_allowed();
+        if let Some(a) = self.trail.adventure.as_mut() {
+            use crate::bivouac::CampFire;
+            a.fire = if !a.pack.camped() || a.journey.resting() {
+                CampFire::Off
+            } else if a.pack.pitched_shelter().is_none() {
+                CampFire::Building
+            } else {
+                a.fire.update(self.fauna.shelter.as_ref(), calm)
+            };
+        }
+        if !calm {
             if let Some(camp) = &mut self.personal_camp {
                 camp.lit = false;
             }
@@ -328,10 +339,11 @@ impl App {
                 }
             }
         }
-        self.gpu.camp = if trail && !self.nav.overview() && self.trail.adventure.is_some() {
-            if let Some(shelter) = f.shelter {
+        self.gpu.camp = if let Some(a) = self.trail.adventure.as_ref() {
+            if let Some(shelter) = f.shelter.filter(|_| trail && !self.nav.overview()) {
                 shelter.draw(&mut f.batches[0]);
-                shelter.light()
+                self.gpu.lantern = shelter.light();
+                shelter.draw_hearth(&mut f.batches[0], a.fire, scene, self.gpu.cover[3])
             } else {
                 [0.; 4]
             }
@@ -374,7 +386,7 @@ impl App {
         if let Some(insect) = insect {
             insect.draw(&mut f.batches[0]);
             if self.gpu.camp[3] == 0. {
-                self.gpu.camp = insect.light();
+                self.gpu.lantern = insect.light();
             }
         }
         if let Some(d) = self
@@ -449,7 +461,7 @@ impl App {
                 let flags = areas.map(|a| a.flags_at(x, z)).unwrap_or_default();
                 let shore = areas.and_then(|a| a.shore_distance_m(x, z, 55.));
                 let [cx,cy,cz,fire] = self.gpu.camp;
-                let delta = Vec3::new(cx,cy,cz)-eye;
+                let delta = Vec3::new(cx,cy,cz)-ear;
                 let walker = if adventure && self.nav.overview() { Vec3::ZERO } else { person - eye };
                 // All moving clips share one cycle. Sample the contact side
                 // rather than synthesizing a cadence from simulation time.

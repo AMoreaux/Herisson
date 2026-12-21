@@ -96,6 +96,7 @@ pub(in crate::app) struct CampPreview {
 }
 
 pub(in crate::app) struct Adventure {
+    pub(in crate::app) fire: crate::bivouac::CampFire,
     pub(in crate::app) preview: Option<CampPreview>,
     pub(in crate::app) clock: crate::adventure_clock::AdventureClock,
     pub(in crate::app) physio: Physio,
@@ -298,6 +299,7 @@ impl App {
             physio,
             acc,
             playback: Default::default(),
+            fire: Default::default(),
             preview: None,
             panorama: Default::default(),
             journey,

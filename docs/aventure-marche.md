@@ -216,6 +216,14 @@ La toile roulée apparaît d’abord au sol. Les arceaux de la tente ou les mât
 
 Le décor est local au joueur. La 3D garde la direction choisie même après une reprise et suit le relief affiché. Si le terrain manque, le décompte et les actions du carnet restent disponibles pendant le chargement. Pour les anciens bivouacs sans direction, le jeu cherche encore un emplacement automatiquement.
 
+## S’asseoir près du feu
+
+Quand le montage se termine, un feu s’allume près de l’entrée de la tente ou du tarp si le sol est assez plat et la météo favorable. Choisis **S’asseoir** pour regarder les flammes et les étincelles à hauteur du foyer. Le vent les incline. Avec le son du paysage, le crépitement vient du côté du feu quand tu tournes la tête.
+
+Dans **Bivouac**, touche **Éteindre le feu** ou **Allumer le feu**. La pluie, la neige fraîche ou un vent d’au moins 6 m/s éteignent le foyer. Quand le temps s’améliore, tu peux le rallumer. Le feu s’éteint aussi au coucher, au repli et quand tu quittes l’aventure.
+
+Le feu fait partie du décor de cette session. Il ne consomme rien dans le sac, ne remplace pas le réchaud et ne change ni la température du marcheur ni sa récupération. La lanterne garde sa propre lumière et sa propre autonomie.
+
 ## Éclairer le bivouac
 
 Après le montage, toucher **Bivouac** puis **Allumer** sous la lanterne souhaitée. La lanterne de poche offre 8 h de jeu et la lanterne de camp 24 h. Seules celles du sac apparaissent ici. **Changer de lanterne** éteint la précédente. **Éteindre** conserve la charge restante.
@@ -260,7 +268,7 @@ Au réveil, le bilan reprend le matériel utilisé, la météo observée et le p
 
 La récupération réduit la fatigue aiguë des jambes, des bras, du cœur et du mental qui subsiste après le repos ordinaire. Par exemple, avec 40 % de fatigue aiguë des jambes avant ce calcul et 75 % de récupération, il reste 10 % de fatigue aiguë. Une nuit au refuge accorde huit heures de récupération supplémentaire aux jambes. En bivouac, ce bonus dépend de la qualité du sommeil. La fatigue profonde et les dommages restants passent à la prochaine sortie. La digestion continue, les réserves ne se remplissent pas et les vêtements ne sèchent pas automatiquement. Le froid peut persister.
 
-Le sommeil clôture la sortie et applique les progrès sur place. L’abri reste installé jusqu’au repli. Le jeu ne simule pas de feu de camp en Aventure. Ces règles ne permettent pas de choisir un emplacement ou un couchage réel.
+Le sommeil clôture la sortie et applique les progrès sur place. L’abri reste installé jusqu’au repli. Ces règles ne permettent pas de choisir un emplacement ou un couchage réel.
 
 ## Choisir une expédition au refuge
 

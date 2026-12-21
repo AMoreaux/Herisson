@@ -253,6 +253,15 @@ function pitchChoices(item, sites) {
       main("pitch", "Monter · " + item.setupS / 60 + " min de jeu", item.id)) + "</div>";
 }
 
+function campFire({ camp, campFire, rest }) {
+  if (!camp || camp.remaining || rest || !campFire) return "";
+  if (campFire === "weather") return note("Feu éteint à cause du vent, de la pluie ou de la neige.");
+  if (campFire === "ground") return note("Pas assez de terrain plat pour le feu.");
+  if (campFire === "building") return "";
+  return actions(button("camp-fire", campFire === "lit" ? "Éteindre le feu" : "Allumer le feu")) +
+    note("Le feu éclaire le camp sans te réchauffer. Il s’éteint quand tu t’endors.");
+}
+
 function campRest(s, camp) {
   const { stage, sleepWalkS, napWalkS } = s.campRest || {};
   const wait = (seconds, goal) => note("Encore " + Math.ceil(seconds / 60) + " min de marche simulée avant " + goal + ".");
@@ -274,8 +283,9 @@ function bivouac(s) {
   const title = "<h3>Bivouac</h3>" + (camp?.direction && !s.night?.site ? row("Emplacement", camp.direction) : "") + (camp ? actions(button("camp-view", "Voir le bivouac en 3D")) : "");
   if (camp) {
     const lighting = camp.remaining ? "" : campLighting(s);
+    const hearth = campFire(s.status);
     if (camp.cooking)
-      return title + row("Cuisson en cours", camp.cooking.name) +
+      return title + hearth + row("Cuisson en cours", camp.cooking.name) +
         '<p>Repas dans <b data-cook-time>' + clock(Math.ceil(camp.cooking.remaining / 3.25)) + "</b></p>" +
         note("Tu mangeras automatiquement à la fin de la cuisson.") + lighting;
     if (s.status.rest)
@@ -285,7 +295,7 @@ function bivouac(s) {
       return title + row(camp.name, "Montage en cours") +
         '<p>Temps restant · <b data-camp-time>' + clock(Math.ceil(camp.remaining / 3.25)) + "</b></p>" +
         actions(main("fold", "Annuler le montage", camp.id));
-    return title + campRest(s, camp) + lighting + kitchen(s.pack.kitchen);
+    return title + hearth + campRest(s, camp) + lighting + kitchen(s.pack.kitchen);
   }
   const shelters = s.pack.items.filter(i => i.setupS);
   if (!shelters.length)

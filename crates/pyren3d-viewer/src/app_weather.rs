@@ -182,6 +182,7 @@ impl App {
     pub(super) fn weather_frame(&mut self) {
         // Clear the previous local light even for cameras that skip the fauna pass.
         self.gpu.camp = [0.; 4];
+        self.gpu.lantern = [0.; 4];
         self.gpu.strike = [0.; 4];
         let walking = self.walking_landscape();
         let walking_3d = walking && !self.nav.overview();

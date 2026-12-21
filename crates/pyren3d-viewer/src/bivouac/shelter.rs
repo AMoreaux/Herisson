@@ -42,7 +42,8 @@ pub struct Shelter {
     pub base: Vec3,
     pub clearance: CampClearance,
     pub(super) axes: Mat3,
-    kit: CampView,
+    pub(super) kit: CampView,
+    pub hearth: Option<Vec3>,
     pub sleeping: bool,
     /// None for a real camp, otherwise the survey verdict.
     pub preview: Option<bool>,
@@ -98,7 +99,13 @@ impl Shelter {
             let x = ((fr - fl) + (br - bl)).normalize();
             let y = ((fl - bl) + (fr - br)).cross(x).normalize();
             let axes = Mat3::from_cols(x, y, x.cross(y));
+            let hearth = if kit.progress >= 1. {
+                Self::hearth_at(center, ahead, side, point)
+            } else {
+                None
+            };
             return Some(Self {
+                hearth,
                 base,
                 clearance: CampClearance {
                     roof: base.y + h + 0.20,
@@ -190,7 +197,7 @@ impl Shelter {
                 }
             }
             if self.kit.cooking {
-                Self::stove(&mut mesh, v(-0.68, 0., size.z + 0.65));
+                Self::stove(&mut mesh, v(0.68, 0., size.z + 0.65));
             }
         }
         // Build in shelter space, then align every piece with the same slope.
@@ -233,7 +240,7 @@ impl Shelter {
         Some((v(0.04, 0.16 * scale, self.size.z + 0.40), scale))
     }
 
-    /// The camp uniform distinguishes steady light (negative) from fire (positive).
+    /// Steady light, independent of the animated fire outside.
     pub fn light(self) -> [f32; 4] {
         let Some((at, scale)) = self.lantern() else {
             return [0.; 4];
