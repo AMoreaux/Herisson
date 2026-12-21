@@ -1,9 +1,7 @@
 // Colour, path of the light, number of lights, first and last frequency (Hz).
 export const passages = {
   noel: ["#ffe1a0", "star", 40, 659, 988],
-  aube: ["#ffba61", "sunrise", 1, 330, 660],
   lac: ["#9be5ff", "upstream", 24, 288, 432],
-  retour: ["#ffce87", "lanterns", 7, 523, 520],
   luciole: ["#dafa77", "dance", 1, 880, 1320],
   orage: ["#d0deff", "flash", 3, 82, 33],
   traversee: ["#cddde8", "tunnel", 18, 185, 277],
@@ -15,7 +13,6 @@ export const passages = {
   loup: ["#ffd16a", "eyes", 2, 293, 392],
   automnes: ["#ed924b", "leaves", 14, 415, 311],
   braise: ["#ff782e", "embers", 9, 165, 330],
-  souffle: ["#d1eade", "pulse", 28, 110, 165],
 };
 
 const clamp = x => Math.max(0, Math.min(1, x));

@@ -299,12 +299,22 @@ impl Journey {
             };
         }
         match k {
-            Years => [
-                194. + t * 6.,
-                77. + 31. * (t * 0.052).sin() + 97. * ease(t, 224., 240.),
-                21. + 12. * (t * 0.11).sin() + 54. * ease(t, 218., 240.),
-                3.,
-            ],
+            // Return to the opening composition after the trees have grown.
+            Years => shot(
+                &[
+                    [0., 204., 146., 48., 3.],
+                    [32., 191., 30., 2., 2.],
+                    [61., 138., 57., 26., 1.],
+                    [84., 109., 32., 112., 0.],
+                    [112., 62., 64., 13., 4.],
+                    [136., 78., 24., 1., 1.],
+                    [163., 119., 49., 8., 2.],
+                    [188., 119., 49., 8., 2.],
+                    [212., 169., 31., 3., 1.],
+                    [240., 204., 146., 48., 3.],
+                ],
+                t,
+            ),
             Eclipse => shot(
                 &[
                     [0., 12., 76., 43., 0.],
@@ -510,6 +520,19 @@ mod tests {
         j.seek(0.);
         assert_eq!(j.procession().collect::<Vec<_>>(), original);
     }
+    #[test]
+    fn seasons_hold_the_winter_frame_and_return_to_the_first_view() {
+        let mut film = scene(Years);
+        let mut at = |t| {
+            film.seek(t);
+            film.orbit(Years, false)
+        };
+        assert_eq!(at(165.), at(187.));
+        assert_eq!(at(0.), at(240.));
+        assert!(at(84.)[2] > 100.);
+        assert!(at(136.)[2] < 2.);
+    }
+
     #[test]
     fn eclipse_returns_to_day_and_winter_thaws() {
         let sun = |t| lighting(SunMode::RealTime, Eclipse.clock(t), 42.63, 0.657).elevation_deg;
