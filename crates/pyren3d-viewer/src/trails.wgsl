@@ -146,7 +146,13 @@ fn fs_trail(in: TrailOut) -> @location(0) vec4<f32> {
         let dist = distance(in.world.xz,frame.swimmer.xy);
         let light = 0.44*frame.atmosphere.x + frame.sun_light.r*max(frame.sun_dir.y,0.0);
         // Let the terrain show through where the distant ribbon is buried.
-        let snow = max(alpine_pack(in.world.y),glacier_cover(in.world));
+        // The ribbon only has the frame textures, not the ortho sampler.
+        var snow = alpine_pack(in.world.y);
+        let uv = (in.world.xz-frame.cover.xy)*frame.cover.z;
+        if frame.cover.z > 0. && all(uv >= vec2<f32>(0.)) && all(uv < vec2<f32>(1.)) {
+            let cell = vec2<i32>(uv * vec2<f32>(textureDimensions(land_cover,0)));
+            snow = max(snow,textureLoad(land_cover,cell,0).a);
+        }
         let ink = mix(ridge_haze(ridge_path(light),dist),vec3<f32>(0.),snow);
         let opacity = alpha*(1.-0.90*snow);
         if in.kind < 0.0 || network {
