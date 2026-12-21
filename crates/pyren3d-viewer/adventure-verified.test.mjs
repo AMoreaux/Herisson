@@ -95,10 +95,10 @@ test("un changement de compte, un secours ou un personnage distant arrête la v�
   assert.match(f.t.status().error, /position/);
 });
 
-test("un seul départ commun à toutes les nouvelles aventures",async()=>{
-    const {avatarForm}=await import("./adventure-avatar.js");
-    assert.match(avatarForm(),/Hospice de France/);
-    assert.doesNotMatch(avatarForm(),/name="approach"|Besurta|Rencluse/);
+test("un seul départ commun à toutes les nouvelles aventures", async () => {
+  const { avatarForm } = await import("./adventure-avatar.js");
+  assert.match(avatarForm(), /Hospice de France/);
+  assert.doesNotMatch(avatarForm(), /name="approach"|Besurta|Rencluse/);
 });
 
 test("un imprévu suspend le lot, la réponse précède les pas restants même après une réponse perdue", async () => {

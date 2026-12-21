@@ -197,11 +197,8 @@ impl App {
         let now = js_sys::Date::now() / 1000.;
         let mut avatar = Avatar::parse(avatar)?;
         avatar.hospice = true;
-        let (run, runner) = self.adventure_start(
-            climate::game_time(now),
-            climate::simulation(climate::game_time(now)),
-            HOSPICE_POS,
-        );
+        let scene = climate::game_time(now);
+        let (run, runner) = self.adventure_start(scene, climate::simulation(scene), HOSPICE_POS);
         let s = LocalSave {
             format: 2,
             rules: 1,
@@ -664,6 +661,11 @@ impl App {
                         }
                         // The initial marked approach remains available without equipment.
                         "approach" => {
+                            let name = if a.avatar.hospice {
+                                "Hospice de France"
+                            } else {
+                                "La Rencluse"
+                            };
                             let goal = a.atlas.get(a.starting_hut()).ok_or(UNKNOWN)?.target(p);
                             (
                                 if distance(p, goal) < 12. {
@@ -672,11 +674,7 @@ impl App {
                                     self.discovery_line(p, goal)
                                         .ok_or("Rejoins le sentier balisé.")?
                                 },
-                                if a.avatar.hospice {
-                                    "Hospice de France"
-                                } else {
-                                    "La Rencluse"
-                                },
+                                name,
                             )
                         }
                         "follow" if a.pack.tracks_enabled() => {

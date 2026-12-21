@@ -127,6 +127,20 @@ impl Day {
     fn pulse(&self, h: f64) -> f64 {
         (1. - ((h - self.peak) / self.width).abs()).max(0.)
     }
+    fn sky(&self, n: i64, h: f64) -> (f64, f64, f64) {
+        let clouds = if self.clear {
+            9.
+        } else if self.wet {
+            57. + 45. * self.pulse(h)
+        } else {
+            39. + 32. * sample(n, 7)
+        };
+        let cloud = (clouds + 9. * (h * 1.6 + sample(n, 8) * 6.).sin()).clamp(0., 100.);
+        let wind = self.wind * (1. + 0.25 * (h * 1.2).sin());
+        let direction = 360. * sample(n, 9) + 24. * (0.7 * h).sin();
+        (cloud, wind, direction)
+    }
+
     // Integral of the triangular front, in mm.
     fn water(&self, h: f64) -> f64 {
         let x = ((h - self.peak) / self.width).clamp(-1., 1.);
@@ -163,24 +177,27 @@ pub fn weather(scene_s: f64) -> Resolved {
         };
     let storm = d.storm && pulse > 0.42;
     let wave = (PI * (h - 14.) / 12.).cos();
-    let cloud = if d.clear {
-        9.
-    } else if d.wet {
-        57. + 45. * pulse
-    } else {
-        39. + 32. * sample(n, 7)
-    };
-    let cloud = (cloud + 9. * (h * 1.6 + sample(n, 8) * 6.).sin()).clamp(0., 100.);
-    let valley = d.base + wave * (6.8 - cloud * 0.035) - 3. * pulse;
+    // Ease into tomorrow's sky over the last three hours. Rain retains
+    // its original integral, including when a front lasts until midnight.
+    let (mut cloud, mut wind, mut direction) = d.sky(n, h);
+    let mut base = d.base;
+    if h > 21. {
+        let tomorrow = day(n + 1);
+        let (cover, speed, bearing) = tomorrow.sky(n + 1, h - 24.);
+        let x = (h - 21.) / 3.;
+        let mix = x * x * (3. - 2. * x);
+        cloud += (cover - cloud) * mix;
+        base += (tomorrow.base - base) * mix;
+        wind += (speed - wind) * mix;
+        direction += ((bearing - direction + 180.).rem_euclid(360.) - 180.) * mix;
+    }
+    let valley = base + wave * (6.8 - cloud * 0.035) - 3. * pulse;
     let elevation = 1800.;
     let params = MeteoParams::v1();
     let temp = crate::weather::atmo::temperature_at(params, valley, 618., elevation);
-    let wind = d.wind * (1. + 0.25 * (h * 1.2).sin())
-        + if d.wet {
-            pulse * if d.storm { 34. } else { 13. }
-        } else {
-            0.
-        };
+    if d.wet {
+        wind += pulse * if d.storm { 34. } else { 13. };
+    }
     let snow = temp <= 0.;
     let code = if storm {
         95
@@ -215,7 +232,7 @@ pub fn weather(scene_s: f64) -> Resolved {
             code,
             cloud_pct: cloud,
             wind_kmh: wind,
-            wind_dir_deg: (360. * sample(n, 9) + 24. * (0.7 * h).sin()).rem_euclid(360.),
+            wind_dir_deg: direction.rem_euclid(360.),
             gust_kmh: wind * if storm { 1.7 } else { 1.35 },
             freezing_level_m: Some(freezing_altitude(params, temp, elevation)),
             recent_precip_mm: recent,
@@ -235,6 +252,23 @@ pub fn simulation(scene_s: f64) -> crate::sortie::sim::SimWeather {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn midnight_keeps_weather_continuous_and_front_totals_are_conserved() {
+        for n in 20000..20365 {
+            let time = n as f64 * DAY;
+            let a = weather(time - 0.1).values;
+            let b = weather(time).values;
+            assert!((a.t_c - b.t_c).abs() < 0.01);
+            assert!((a.cloud_pct - b.cloud_pct).abs() < 0.01);
+            assert!((a.wind_kmh - b.wind_kmh).abs() < 0.01);
+            let d = day(n);
+            assert!((d.water(24.) - d.water(0.) - d.total).abs() < 1e-8);
+            let peak = weather(time + d.peak * 3600.).values;
+            assert_eq!(peak.code == 95, d.storm);
+            assert_eq!(peak.precip_mm_h > 0., d.wet);
+        }
+    }
+
     #[test]
     fn recurring_seasons_and_extra_sky_events() {
         let start = days_from_civil(2026, 12, 21) as f64 * DAY;

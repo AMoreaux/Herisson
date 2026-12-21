@@ -727,7 +727,7 @@ impl App {
                 if matches!(r.source, Source::Adventure) {
                     use pyren3d_terrain::aventure::climate;
                     let scene = climate::game_time(now / 1000.);
-                    source.push_str(&format!(" · {} · 1 jour en 4 h", climate::season(scene)));
+                    source.push_str(&format!(" · {}", climate::season(scene)));
                     if climate::distant_storm(scene) && c.code != 95 {
                         source.push_str(" · Orage au loin");
                     } else if climate::meteor_shower(scene) && r.values.cloud_pct < 50. {

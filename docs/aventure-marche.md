@@ -8,7 +8,7 @@ Le bandeau **Parcours du jour** ouvre Aventure. Sauf incident en cours, la carte
 
 La carte **Aventure** propose **Commencer** ou **Reprendre** selon la partie disponible. Revenir en arrière pendant la création du personnage ferme la fenêtre sans créer de partie.
 
-Sur ordinateur, une nouvelle aventure et la reprise d’une sauvegarde s’ouvrent en vue **Poursuite**, derrière le personnage. Sur téléphone, la vue de départ reste **Carte**.
+Sur ordinateur, une nouvelle aventure et la reprise d’une sauvegarde s’ouvrent en vue **Poursuite**, derrière le personnage. Sur téléphone, la vue **Drone** se rapproche du personnage dans la cour de l’Hospice pour garder la porte visible, puis reprend de la hauteur en chemin.
 
 Un compte Strava ou COROS est nécessaire. Si la synchronisation est indisponible, tu peux reprendre la copie locale de ton compte. Sans copie locale, choisis **Réessayer** ou **Retour à l’accueil**.
 
@@ -164,7 +164,7 @@ La boussole et la mini-carte s’effacent pendant la consultation d’une fiche 
 Depuis **Équipement**, le **Catalogue** montre aussi les objets verrouillés et ceux des autres refuges. Sélectionne une fiche pour consulter le succès nécessaire et, pour une exclusivité, le refuge qui la distribue. L’essayage et la comparaison sont possibles avant le déblocage.
 
 - Après un succès, utilise **Retirer gratuitement** dans la boutique. Un objet durable se retire en un exemplaire. Tu peux ensuite le porter, le ranger au coffre et le réutiliser. Le droit reste acquis après le sommeil et le retour au refuge.
-- Avec **Premier refuge**, tu peux par exemple retirer la montre GPS. Les premiers crampons se débloquent après **1 km**. Les [conditions détaillées](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/catalog.rs) dépendent du modèle.
+- Avec **Premier refuge**, tu peux par exemple retirer la montre GPS. Les premiers crampons se débloquent après **1 km**. Pour le GPS de randonnée et certaines jumelles, un col ou des sommets offrent une autre voie de déblocage, car le serveur ne vérifie pas les observations d’animaux. Les [conditions détaillées](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/catalog.rs) dépendent du modèle.
 - Les gouttes paient les provisions, repas, soins, recharges et autres consommables. Les frais de secours restent indépendants de la boutique.
 
 ### Superposer les vêtements
@@ -309,15 +309,15 @@ Dans **Équipement**, ouvrir **Mes kits**. Au refuge gardé, nommer le premier k
 
 Pour changer un kit, ajuster son équipement, sélectionner le kit dans **Mes kits**, puis choisir **Mettre à jour** et vérifier le contenu avant de confirmer. En chemin, les kits enregistrés restent consultables. Seuls les refuges gardés permettent de les créer, de les modifier ou de les équiper.
 
-## Comparer avant d’acheter
+## Comparer avant de s’équiper
 
 Dans **Équipement**, le personnage montre les objets portés. Sélectionner un emplacement occupé pour ouvrir sa fiche. Au refuge, un emplacement libre marqué d’un + ouvre le rayon correspondant. Les objets rangés dans le sac restent accessibles dans la grille.
 
 Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la flèche de retour ramène à la liste au même endroit. On peut consulter le coffre en chemin, mais il faut rejoindre un refuge gardé pour transférer des objets. La boutique ouverte depuis le passeport permet uniquement de consulter le catalogue.
 
-Dans la boutique, choisir une fiche puis une sortie. Depuis une fiche d’expédition, la boutique reprend le trajet consulté. Sinon, elle propose l’objectif suivi s’il est disponible. La comparaison part de la position actuelle. Elle simule l’achat sur une copie du sac et du personnage, y compris si le solde est insuffisant. Elle affiche la charge et les caractéristiques qui changent, dont le volume disponible, les mains libres, l’isolation à sec, les glucides et l’autonomie en mode standard.
+Dans la boutique, choisir une fiche puis une sortie. Depuis une fiche d’expédition, la boutique reprend le trajet consulté. Sinon, elle propose l’objectif suivi s’il est disponible. La comparaison part de la position actuelle. Elle simule le retrait ou l’achat sur une copie du sac et du personnage, même si le succès ou les gouttes manquent. Elle affiche la charge et les caractéristiques qui changent, dont le volume disponible, les mains libres, l’isolation à sec, les glucides et l’autonomie en mode standard.
 
-Un article livré dans le coffre reste sans effet. Pour remplacer un modèle porté, cocher l’option de remplacement. L’ancien reste acquis dans le coffre. Le paiement et le changement de tenue sont validés ensemble. Les effets s’appliquent après le geste. Une frontale nouvellement équipée reste éteinte.
+Un article livré dans le coffre reste sans effet. Pour remplacer un modèle porté, cocher l’option de remplacement. L’ancien reste acquis dans le coffre. Le retrait gratuit et le changement de tenue sont validés ensemble. Les effets s’appliquent après le geste. Une frontale nouvellement équipée reste éteinte.
 
 Sur le même tracé GPS, le jeu compare le temps de déplacement à effort et fatigue constants, avec les conditions présentes. Le temps exclut les pauses, les gestes et l’attente des partenaires. Le premier obstacle détecté est indiqué séparément. Le contrôle des passages reste actif pendant la marche.
 

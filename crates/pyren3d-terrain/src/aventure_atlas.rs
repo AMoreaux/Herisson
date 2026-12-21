@@ -496,6 +496,15 @@ mod tests {
         let atlas = catalog();
         let hut = atlas.get(FIRST_HUT).unwrap();
         assert_eq!(hut.name, "Hospice de France");
+        let service = |hour| {
+            crate::aventure::climate::service(
+                hut.hut.as_ref().unwrap(),
+                crate::fantome::tz::paris_to_utc(2031, 1, 15, hour, 0) as f64,
+            )
+        };
+        use crate::ravitaillement::saisons::Etat;
+        assert_eq!(service(7), Etat::Ouvert { jusqu_a_h: 21 });
+        assert_eq!(service(21), Etat::HorsHoraires { ouvre_a_h: 7 });
         let door = hut.door().unwrap();
         let p = [door[0] + 2.386, door[1] + 4.394];
         let mut book = Book::default();

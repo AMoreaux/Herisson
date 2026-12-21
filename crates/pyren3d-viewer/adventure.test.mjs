@@ -888,10 +888,14 @@ test("la boutique permet de filtrer les shorts sans les confondre avec les hauts
 });
 
 test("un objet verrouillé se consulte et indique le succès à obtenir", () => {
-  const item = {...flask,price:0, available:false, requirement:"Premier lac", unlocked:false};
-  const page = storeRows({pack:{shop:[item],items:[]}});
-  assert.match(page,/Premier lac/);
-  assert.match(page,/data-av="pay"[^>]*disabled/);
-  assert.doesNotMatch(page,/Acheter|0 goutte/);
-  assert.match(storeRows({pack:{shop:[{...item,available:true,unlocked:true}],items:[]}}),/Retirer gratuitement/);
+  const item = { ...flask, price: 0, available: false, requirement: "Premier lac", unlocked: false };
+  const page = storeRows({ pack: { shop: [item], items: [] } });
+  assert.match(page, /Premier lac/);
+  assert.match(page, /data-av="pay"[^>]*disabled/);
+  assert.doesNotMatch(page, /Acheter|0 goutte/);
+  const pack = { shop: [{ ...item, available: true, unlocked: true }], items: [] };
+  assert.match(storeRows({ pack }), /Retirer gratuitement/);
+  const outside = storeRows({ pack, here: null });
+  assert.match(outside, /Catalogue/);
+  assert.doesNotMatch(outside, /data-av="pay"/);
 });

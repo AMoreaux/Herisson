@@ -4,7 +4,6 @@
 mod step;
 mod version;
 mod world;
-#[cfg(test)]
 use pyren3d_terrain::sortie::sim::SimWeather;
 use pyren3d_terrain::{
     aventure::climate,
@@ -76,14 +75,25 @@ struct State {
 }
 
 fn simulate(w: &World, b: Batch) -> Result<Value, String> {
+    simulate_with(w, b, |now| {
+        let scene = climate::game_time(now);
+        (scene, climate::simulation(scene))
+    })
+}
+
+// The week-long regression fixture uses a controlled sky to compare shelters.
+fn simulate_with(
+    w: &World,
+    b: Batch,
+    conditions: impl Fn(f64) -> (f64, SimWeather),
+) -> Result<Value, String> {
     if b.protocol != PROTOCOL {
         return Err("Version du protocole Aventure incompatible.".into());
     }
     if b.inputs.len() > 96 || !(1..=4).contains(&b.team) || b.now <= 0 {
         return Err("Envoi invalide.".into());
     }
-    let at_s = climate::game_time(b.now as f64 / 1000.);
-    let weather = climate::simulation(at_s);
+    let (at_s, weather) = conditions(b.now as f64 / 1000.);
     let (mut s, mut run) = if let Some(previous) = b.previous {
         let mut s: State = serde_json::from_str(&previous).map_err(|_| "Reprise impossible.")?;
         w.simulation.check(s.simulation.as_ref())?;
@@ -171,8 +181,8 @@ fn simulate(w: &World, b: Batch) -> Result<Value, String> {
         time += cost(&input);
         let now = time / 1000.;
         let ms = time.round() as i64;
-        let scene = climate::game_time(now);
-        aventure::refresh(&mut run, scene, climate::simulation(scene));
+        let (scene, weather) = conditions(now);
+        aventure::refresh(&mut run, scene, weather);
         s.journey
             .prepare(&mut run, s.pack.light(), usize::from(b.team));
         match input {

@@ -331,6 +331,7 @@ impl App {
             let scene_ms = self
                 .seat
                 .as_ref()
+                .filter(|_| self.trail.adventure.is_none())
                 .map_or_else(|| self.scene_unix_ms(), |s| s.time_ms);
             let alt = self.trail.feet[1];
             let weather = self

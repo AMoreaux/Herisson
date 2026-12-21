@@ -152,11 +152,11 @@ impl Pack {
                 }
                 row["deltaG"] = json!(if slot == Slot::Reserve { 0 } else { p.g });
                 row["owned"] = json!(owned);
-                let unlocked = owned
-                    || p.requirement()
-                        .is_none_or(|goal| journey.is_none_or(|j| j.earned(goal)));
+                let unlocked = owned || journey.is_none_or(|j| p.unlocked(j));
                 let local = p.only().is_none() || p.only() == hut;
-                row["requirement"] = json!(p.requirement());
+                if !p.consumable() {
+                    row["requirement"] = json!(p.goals().collect::<Vec<_>>().join(" ou "));
+                }
                 row["unlocked"] = json!(unlocked);
                 if !local {
                     row["seller"] = json!(p.seller());

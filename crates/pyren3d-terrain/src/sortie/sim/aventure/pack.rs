@@ -570,7 +570,7 @@ impl Pack {
     ) -> Result<()> {
         if cmd["op"] == "buy" {
             let item = cmd["id"].as_str().and_then(product).ok_or(UNKNOWN)?;
-            if item.requirement().is_some_and(|goal| !journey.earned(goal)) {
+            if !item.unlocked(journey) {
                 return Err("Remporte le succès indiqué sur la fiche pour retirer cet objet.");
             }
         }

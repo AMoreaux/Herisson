@@ -121,7 +121,13 @@ impl App {
             .mobile
             .as_ref()
             .map_or((0., 0., 1.), |v| v.drone_orbit());
-        let (s, c) = pitch.to_radians().sin_cos();
+        let courtyard = if self.trail.adventure.is_some() && self.mobile.is_some() {
+            crate::adventure_camera::courtyard(target.x, target.z)
+        } else {
+            0.
+        };
+        let zoom = zoom * (1. - 0.83 * courtyard);
+        let (s, c) = (pitch + 15. * courtyard).to_radians().sin_cos();
         let range = (36. * c + 22. * s) * zoom;
         let lift = (22. * c - 36. * s) * zoom;
         let shift = if self.mobile.is_some() && self.canvas.has_attribute("data-sheet") {
@@ -129,7 +135,14 @@ impl App {
         } else {
             0.
         };
-        self.follow_camera(target, heading + 34. + yaw, range, lift, shift, 51.)
+        self.follow_camera(
+            target,
+            heading + 34. - 24. * courtyard + yaw,
+            range,
+            lift,
+            shift,
+            51.,
+        )
     }
 
     pub(super) fn race_shot(&self, target: Vec3, heading: f32, shot: race_camera::Shot) -> Camera {

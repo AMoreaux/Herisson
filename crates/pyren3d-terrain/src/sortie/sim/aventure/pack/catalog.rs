@@ -48,8 +48,23 @@ impl Product {
         }
     }
 
+    // Fauna sightings are private. Verified expeditions can also earn
+    // these items from milestones the replay can observe independently.
+    pub(super) fn goals(&self) -> impl Iterator<Item = &'static str> {
+        let alternative = match self.id {
+            "gps-randonnee" | "jumelles-8" => Some("Premier col"),
+            "jumelles-12" => Some("3 sommets"),
+            _ => None,
+        };
+        self.requirement().into_iter().chain(alternative)
+    }
+
+    pub(super) fn unlocked(&self, journey: &super::super::Journey) -> bool {
+        self.consumable() || self.goals().any(|goal| journey.earned(goal))
+    }
+
     // Keep the relative tiers of the previous catalogue without charging for equipment.
-    pub(super) fn requirement(&self) -> Option<&'static str> {
+    fn requirement(&self) -> Option<&'static str> {
         if self.consumable() {
             return None;
         }
