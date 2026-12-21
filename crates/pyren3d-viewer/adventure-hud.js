@@ -1,5 +1,6 @@
 import { formReading } from "./race-vitals.js";
 import { sheetGrip, sheetStep } from "./mobile.js";
+import { tentOverlay } from "./tent-view.js";
 import { dreamOverlay } from "./dream.js";
 import { stories } from "./parentheses.js";
 import { clock } from "./adventure-ui.js";
@@ -12,7 +13,7 @@ const eveningLabels = {
 
 // One modal across the cut from the dream to the real campsite. Leaving
 // the dream keeps sleep running. Leaving the sunrise reveals the report.
-export function mountCampDream(back, pause, cook) {
+export function mountCampDream(back, pause, cook, changeView) {
   const dialog = document.createElement("dialog");
   dialog.id = "camp-dream";
   dialog.setAttribute("aria-labelledby", "camp-dream-title");
@@ -21,12 +22,13 @@ export function mountCampDream(back, pause, cook) {
     <section aria-label="Rêve au bivouac">
       <time aria-label="Avant le réveil"></time>
       <button autofocus aria-keyshortcuts="Space">Pause</button>
+      <button data-tent hidden>Sous la toile</button>
       <button data-coffee hidden>Préparer le petit déjeuner<small></small></button>
       <button aria-keyshortcuts="Escape">Retour au bivouac</button>
     </section>
   </div>`;
   document.body.append(dialog);
-  const [toggle, coffee, leave] = dialog.querySelectorAll("button");
+  const [toggle, view, coffee, leave] = dialog.querySelectorAll("button");
   const time = dialog.querySelector("time");
   let overlay, hide, paused, phase;
   function reveal() {
@@ -36,6 +38,10 @@ export function mountCampDream(back, pause, cook) {
   }
   for (const type of ["pointermove", "pointerdown", "focusin"]) dialog.addEventListener(type, reveal);
   toggle.onclick = pause;
+  view.onclick = () => {
+    changeView(phase !== "tent");
+    toggle.focus({ preventScroll: true });
+  };
   coffee.onclick = () => {
     try {
       cook();
@@ -52,7 +58,7 @@ export function mountCampDream(back, pause, cook) {
       if (!dialog.open) return false;
       reveal();
       e.stopImmediatePropagation();
-      if (e.code === "Space" && e.target !== leave && e.target !== coffee) {
+      if (e.code === "Space" && e.target !== leave && e.target !== coffee && e.target !== view) {
         e.preventDefault();
         if (!e.repeat) pause();
       }
@@ -65,37 +71,49 @@ export function mountCampDream(back, pause, cook) {
       const evening = journal?.evening;
       const dinner = evening?.kind === "dinner";
       const bedtime = evening?.kind === "bedtime";
-      const next = evening?.kind ?? (departure ? "departure" : wake?.coffee ? "coffee" : wake ? "wake" : dream?.id);
-      coffee.hidden = wake?.breakfastG == null;
+      const tent = journal?.tent;
+      view.hidden = tent ? !tent.canDream : !dream;
+      const next = tent ? "tent" : evening?.kind ?? (departure ? "departure" : wake?.coffee ? "coffee" : wake ? "wake" : dream?.id);
+      coffee.hidden = !!tent || wake?.breakfastG == null;
       if (!coffee.hidden) coffee.querySelector("small").textContent =
         `1 ration Café et tartines · ${wake.breakfastG} g de gaz · 1 allumage`;
       if (next !== phase) {
         phase = next;
+        view.textContent = tent ? "Rêver" : "Sous la toile";
         clearTimeout(hide);
         overlay?.stop();
         overlay = null;
         dialog.querySelector("canvas")?.remove();
         if (!phase) return dialog.close();
         const labels = eveningLabels[evening?.kind];
-        dialog.querySelector("p").textContent = labels ? labels[0] :
+        dialog.querySelector("p").textContent = tent ? "Sous la toile" : labels ? labels[0] :
           departure ? "Reprendre le chemin" : wake?.coffee ? "Le café chauffe" :
           wake ? "Le jour se lève" : stories.find(s => s.id === phase).title;
-        dialog.querySelector("section").setAttribute("aria-label", labels ? labels[1] :
+        dialog.querySelector("section").setAttribute("aria-label", tent ? "Vue depuis le duvet" : labels ? labels[1] :
           departure ? "Départ du bivouac" :
           wake ? "Réveil au bivouac" : "Rêve au bivouac");
         leave.textContent = evening && !bedtime ? "Vue libre" : departure ? "Passer" : wake ? "Voir le bilan" : "Retour au bivouac";
         time.hidden = !!departure || (!!wake && !wake.coffee);
         time.setAttribute("aria-label", labels ? labels[2] : wake ? "Avant le petit déjeuner" : "Avant le réveil");
-        if (!wake && !departure && !evening) overlay = dreamOverlay(dialog, phase);
+        if (tent) overlay = tentOverlay(dialog);
+        else if (!wake && !departure && !evening) overlay = dreamOverlay(dialog, phase);
         paused = null;
         if (!dialog.open) dialog.showModal();
       }
       if (!phase) return;
-      const scene = evening ?? departure ?? wake ?? dream;
+      const scene = tent ?? evening ?? departure ?? wake ?? dream;
       if (paused !== scene.paused) {
         paused = scene.paused;
         toggle.textContent = paused ? "Reprendre" : "Pause";
         reveal();
+      }
+      if (tent) {
+        time.hidden = !!wake;
+        if (!wake) time.textContent = clock(Math.ceil(journal.rest.remaining));
+        leave.textContent = wake ? "Voir le bilan" : "Retour au bivouac";
+        dialog.style.setProperty("--night", wake ? Math.max(0, 1 + wake.outside / .65) : 0);
+        overlay.sync(tent);
+        return;
       }
       if (evening) {
         const remaining = bedtime ? journal.rest.remaining :
@@ -116,12 +134,12 @@ export function mountCampDream(back, pause, cook) {
         return;
       }
       if (wake) {
-        dialog.style.setProperty("--night", Math.max(0, 1 - wake.progress * 20, 1 - (1 - wake.progress) * 32));
+        dialog.style.setProperty("--night", Math.max(0, 1 - Math.abs(wake.outside) / .9, 1 - (1 - wake.progress) * 32));
         return;
       }
       const remaining = journal.rest.remaining;
       time.textContent = clock(Math.ceil(remaining));
-      dialog.style.setProperty("--night", Math.max(0, 1 - remaining / 3));
+      dialog.style.setProperty("--night", Math.max(0, 1 - dream.remaining / 1.2));
       overlay.sync(dream);
     },
   };

@@ -14,6 +14,12 @@ pub(crate) struct CampWake {
 
 impl CampWake {
     pub const DURATION: f64 = 18.;
+    pub const INSIDE: f64 = 7.;
+
+    /// End the blue hour on the very first frame of the wake clock.
+    pub fn tent_ms(rise: f64, seconds: f64) -> f64 {
+        rise - (24. + 76. * crate::parenthese::ease(-seconds, 0., 12.)) * 60_000.
+    }
 
     pub fn new(
         now_ms: f64,
@@ -39,7 +45,7 @@ impl CampWake {
             }
             if sun.elevation_deg > horizon + 1. || minutes == 120 {
                 return Some(Self {
-                    start_ms: rise - 24. * MINUTE,
+                    start_ms: Self::tent_ms(rise, 0.),
                     span_ms: (minutes as f64 + 52.) * MINUTE,
                     heading: sun.azimuth_deg as f32,
                     elevation: sun.elevation_deg as f32,
@@ -126,9 +132,14 @@ mod tests {
         })
         .unwrap();
         let sun = |t| pyren3d_terrain::solar_position(t, clock.lat, clock.lon).elevation_deg;
+        let rise = crate::personal_camp::sunrise(now, clock.lat, clock.lon).unwrap();
+        assert_eq!(CampWake::tent_ms(rise, 0.), valley.scene_ms());
+        assert!(sun(CampWake::tent_ms(rise, -8.)) < sun(valley.scene_ms()));
         assert!(sun(valley.scene_ms()) < 0.);
         assert!(valley.heading > flat.heading && valley.elevation > 12.);
-        assert!(!valley.advance(9.));
+        assert!(!valley.advance(CampWake::INSIDE));
+        assert!(valley.scene_ms() > flat.scene_ms());
+        assert!(!valley.advance(9. - CampWake::INSIDE));
         let half = valley.scene_ms();
         assert!(!valley.advance(0.));
         assert_eq!(half, valley.scene_ms());

@@ -133,6 +133,21 @@ impl Shelter {
         None
     }
 
+    pub fn site(self) -> Option<u8> {
+        self.kit.site
+    }
+
+    pub fn interior(self) -> (Vec3, f32, u32, bool) {
+        let door = self.axes.z_axis;
+        let pillow = self.base - door * (self.size.z * 0.53) + Vec3::Y * 0.44;
+        (
+            pillow,
+            door.x.atan2(door.z).to_degrees(),
+            self.color,
+            self.tarp,
+        )
+    }
+
     pub fn draw(self, parts: &mut Vec<Part>, coffee: bool) {
         self.draw_with_loft(parts, coffee, f32::from(self.sleeping));
     }

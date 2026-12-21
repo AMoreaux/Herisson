@@ -87,6 +87,7 @@ impl App {
         let now = self.last_time;
         let eye = self.camera.position;
         let eye2 = eye.xz();
+        let inside_tent = self.tent_view().is_some();
         let trail = self.mode == CameraMode::Trail;
         let discovery = self.walking_landscape();
         let walker = self.mode == CameraMode::Ground;
@@ -344,7 +345,10 @@ impl App {
             }
         }
         self.gpu.camp = if let Some(a) = self.trail.adventure.as_ref() {
-            if let Some(shelter) = f.shelter.filter(|_| trail && !self.nav.overview()) {
+            if let Some(shelter) = f
+                .shelter
+                .filter(|_| trail && !self.nav.overview() && !inside_tent)
+            {
                 let coffee = a
                     .pack
                     .coffee_progress()
@@ -544,6 +548,7 @@ impl App {
                         .map(|(door, w)| (w.wind_dir_deg - door).to_radians());
                     Some(serde_json::json!({
                         "depth":depth, "tarp":kit.shelter.starts_with("tarp-"),
+                        "dreamRemaining":a.dream_remaining(),
                         "altitude":feet[1], "forest":ground.forest,
                         "wind":wx.map_or(0.,|w|w.wind_kmh()),
                         "gust":wx.map_or(0.,|w|w.gust_mps*3.6),

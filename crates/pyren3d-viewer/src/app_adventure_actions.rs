@@ -73,7 +73,7 @@ impl Adventure {
             "mapped":self.book.current.points.len()>1 || !self.book.history.is_empty()
                 || self.journey.destination().is_some() || self.pack.tracks_enabled() || self.pack.charts().next().is_some(),
             "position":p,"partners":self.people.partners(),
-            "dream":self.dream.as_ref().map(|d|json!({"id":d.story.id(),"time":d.seconds(),"paused":d.paused})),
+            "dream":self.dream.as_ref().map(|d|json!({"id":d.story.id(),"time":d.seconds(),"paused":d.paused,"remaining":self.dream_remaining()})),
             "evening":self.evening.map(|s|{
                 let (kind,linger,end) = match s {
                     Evening::Pitch(s) => ("installation",s.linger,crate::bivouac::Installation::END),
@@ -83,7 +83,7 @@ impl Adventure {
                 json!({"kind":kind,"paused":self.playback.paused(),"linger":linger,"end":end})
             }),
             "departure":self.departure.map(|d|json!({"remaining":crate::bivouac::Departure::DURATION-d.elapsed,"paused":self.playback.paused()})),
-            "wake":self.wake.map(|w|json!({"progress":w.progress(),"paused":self.playback.paused(),
+            "wake":self.wake.map(|w|json!({"progress":w.progress(),"outside":w.elapsed-crate::adventure_clock::CampWake::INSIDE,"paused":self.playback.paused(),
                 "breakfastG":self.pack.breakfast_cost_g(),"coffee":self.pack.coffee_progress().is_some()})),
             "objective":objective.map(|s|self.site_view(s,p)),
             "cold":self.journey.cold_status(&self.physio.run, here.is_some()),"drops":self.journey.drops,"rest":self.journey.rest_info(),
@@ -334,6 +334,7 @@ impl App {
         dream.seek(seconds);
         dream.paused = a.playback.paused();
         a.evening = None;
+        a.under_canvas = false;
         a.dream = Some(dream);
         let site = a.pack.camp_view().and_then(|v| v.site);
         self.frame_camp(site);
@@ -407,12 +408,28 @@ impl App {
             self.start_camp_dream()?;
             return Ok(json!({"ok":true}));
         }
+        if op == "camp-inside" {
+            if a.journey.camp_sleep().is_none()
+                || a.journey.waiting()
+                || a.journey.distress_cause(&a.physio.run).is_some()
+            {
+                return Err("Aucune nuit au bivouac.");
+            }
+            let site = self.adventure_shelter().ok_or("Abri indisponible.")?.site();
+            let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
+            a.dream = None;
+            a.evening = None;
+            a.under_canvas = true;
+            self.frame_camp(site);
+            return Ok(json!({"ok":true}));
+        }
         if op == "camp-view" {
             if !a.pack.camped() {
                 return Err("Aucun bivouac en cours.");
             }
             let site = a.pack.camp_view().and_then(|v| v.site);
             let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
+            a.under_canvas = false;
             a.dream = None;
             a.wake = None;
             a.evening = None;
