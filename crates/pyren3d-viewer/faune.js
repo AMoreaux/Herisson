@@ -1,6 +1,6 @@
 import { outdoorLevel } from "./story-acoustics.js";
 import { storyMix } from "./parentheses.js";
-import { landscapeAmbience, storyFade } from "./landscape-audio.js";
+import { landscapeAmbience, nightCamp, storyFade } from "./landscape-audio.js";
 import { waterAmbience } from "./water-audio.js";
 
 // The journal lives on this device. No wildlife coordinates go to multiplayer.
@@ -242,7 +242,38 @@ function ambience() {
       pan.disconnect();
     };
   }
+  // The valley continues to render behind the selection. Only one scene
+  // owns the landscape bus, including while the menu is muted.
+  let inMenu = false, quiet = false;
+  window.addEventListener("pyren3d-night-menu", ({ detail: { button, signal } }) => {
+    inMenu = true;
+    water?.([], 0);
+    landscape?.(null, 0);
+    master?.gain.setTargetAtTime(0, ctx.currentTime, .04);
+    button.hidden = !window.AudioContext || !landscapeVolume();
+    function play() {
+      const audible = !quiet && !document.hidden && ctx?.state === "running";
+      button.setAttribute("aria-pressed", String(audible));
+      button.title = audible ? "Couper le son du bivouac" : "Écouter le bivouac";
+      landscape?.(nightCamp, audible ? landscapeVolume() : 0);
+    }
+    button.onclick = () => {
+      quiet = button.getAttribute("aria-pressed") === "true";
+      if (!quiet) unlock();
+      play();
+    };
+    if (!quiet && !button.hidden) unlock();
+    play();
+    const timer = setInterval(play, 115);
+    document.addEventListener("visibilitychange", play, { signal });
+    signal.addEventListener("abort", () => {
+      clearInterval(timer);
+      landscape?.(null, 0);
+      inMenu = false;
+    }, { once: true });
+  });
   function update(sources, active, flow, habitat) {
+    if (inMenu) return;
     if (!ctx) return;
     const scene = active && !document.hidden && !document.body.matches(".course-mode,.home-mode");
     const running = scene && ctx.state === "running";
