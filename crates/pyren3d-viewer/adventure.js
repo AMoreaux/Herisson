@@ -238,33 +238,39 @@ export function adventureDesk() {
     });
   }
   const trail = [];
-  let itineraryTrip, stageIds = [];
+  let itineraryTrip, draftStages = [];
+  const stageRequest = () => draftStages.map(({ id, refuge }) => refuge ? { id, night: "refuge" } : id);
   function stageDraft(info, suggested, editing = false) {
     const plan = info.stages;
-    const { ids, completed } = plan.saved.plan;
-    const key = JSON.stringify([info.trip, ids, completed]);
+    const { ids, completed, comparisons } = plan.saved.plan;
+    const key = JSON.stringify([info.trip, ids, completed, comparisons?.map(c => !!c?.refuge)]);
     if (itineraryTrip !== key) {
-      stageIds = [];
+      draftStages = [];
       itineraryTrip = key;
       editing = false;
     }
     plan.editing = editing;
     if (ids.length && !editing) {
-      stageIds = ids.slice(completed);
-      plan.ids = stageIds;
-      return;
+      draftStages = ids.slice(completed).map((id, i) => ({ id, refuge: !!comparisons?.[completed + i]?.refuge }));
+    } else {
+      const available = (id, index) => plan.places.find(p => p.id === id && (index || !p.here && id !== ids[completed - 1]));
+      if (!ids.length && suggested && available(suggested, 0) && suggested !== draftStages[0]?.id) draftStages = [{ id: suggested }];
+      if (!draftStages.length) draftStages = [{ id: info.journey.pin || "" }];
+      draftStages = draftStages.map(({ id, refuge }, i) => {
+        const site = available(id, i);
+        if (!site || draftStages[i - 1]?.id === id) return { id: "" };
+        return { id, refuge: !!refuge && site.guarded && i + 1 < draftStages.length };
+      });
     }
-    const available = (id, index) => plan.places.some(p => p.id === id && (index || !p.here && id !== ids[completed - 1]));
-    if (!ids.length && suggested && available(suggested, 0) && suggested !== stageIds[0]) stageIds = [suggested];
-    if (!stageIds.length) stageIds = [available(info.journey.pin, 0) ? info.journey.pin : ""];
-    stageIds = stageIds.map((id, i) => available(id, i) && stageIds[i - 1] !== id ? id : "");
-    plan.ids = stageIds;
+    plan.ids = draftStages.map(stage => stage.id);
+    plan.refuges = draftStages.map(stage => stage.refuge);
   }
-  function editStages(index) {
+  function editStages(index, field = "stage") {
     stageDraft(state, null, true);
     delete state.stages.result;
-    paint(true, '[data-stage="' + index + '"]');
-    at('[data-stage="' + index + '"]')?.scrollIntoView({ block: "nearest" });
+    const selector = '[data-' + field + '="' + index + '"]';
+    paint(true, selector);
+    at(selector)?.scrollIntoView({ block: "nearest" });
   }
   const questPage = () => page === "advice" || page === "board";
   const singleColumn = () => window.matchMedia("(max-width: 760px)").matches;
@@ -622,7 +628,7 @@ export function adventureDesk() {
       }
       if (av === "plan-save" || av === "plan-clear") {
         const clear = av === "plan-clear";
-        const request = { trip: state.trip, expected: state.stages.saved.plan, stages: [...stageIds] };
+        const request = { trip: state.trip, expected: state.stages.saved.plan, stages: stageRequest() };
         if (!clear && !await beginProjection(el)) return;
         try {
           command(av, request);
@@ -647,12 +653,12 @@ export function adventureDesk() {
         return change("ambition", { id: target }, target ? "Sommet enregistré." : "Sommet retiré.");
       }
       if (av === "stage-add") {
-        if (stageIds.length + state.stages.saved.plan.completed < state.stages.limit) stageIds.push("");
-        return editStages(stageIds.length - 1);
+        if (draftStages.length + state.stages.saved.plan.completed < state.stages.limit) draftStages.push({ id: "" });
+        return editStages(draftStages.length - 1);
       }
       if (av === "stage-remove") {
-        stageIds.splice(Number(id), 1);
-        return editStages(Math.min(Number(id), stageIds.length - 1));
+        draftStages.splice(Number(id), 1);
+        return editStages(Math.min(Number(id), draftStages.length - 1));
       }
       if (av === "stage-estimate") {
         if (!await beginProjection(el)) return;
@@ -660,7 +666,7 @@ export function adventureDesk() {
           const info = command("info", { view: "autonomy" });
           stageDraft(info, null, state.stages.editing);
           state = info;
-          state.stages.result = command("itinerary", { stages: stageIds }).stages;
+          state.stages.result = command("itinerary", { stages: stageRequest() }).stages;
         } catch (error) {
           delete state.stages.result;
           paint(true, '[data-av="stage-estimate"]');
@@ -973,8 +979,13 @@ export function adventureDesk() {
   dialog.addEventListener("change", ({target}) => {
     if (target.matches("[data-stage]")) {
       const index = Number(target.dataset.stage);
-      stageIds[index] = target.value;
+      draftStages[index] = { id: target.value };
       return editStages(index);
+    }
+    if (target.matches("[data-night]")) {
+      const index = Number(target.dataset.night);
+      draftStages[index].refuge = target.value === "refuge";
+      return editStages(index, "night");
     }
     if (target.matches("[data-keeper-destination]")) return selectQuest(target.value);
     if (target.matches("[data-camp-site]")) {

@@ -23,7 +23,7 @@ const DIRECTIONS: [&str; 8] = [
     "Ouest",
     "Nord-ouest",
 ];
-const UNKNOWN: &str = "Terrain indisponible. Réessaie après le chargement.";
+pub(super) const UNKNOWN: &str = "Terrain indisponible. Réessaie après le chargement.";
 pub(super) const MAX_SLOPE_PCT: u8 = 15;
 const STEEP: &str = "Pente supérieure à 15 %.";
 
@@ -125,7 +125,7 @@ impl Exposure {
 }
 
 impl CampGround<'_> {
-    fn inspect(&self, id: &str, site: u8) -> Result<Pitch> {
+    pub(super) fn inspect(&self, id: &str, site: u8) -> Result<Pitch> {
         direction(site)?;
         let [x, y] = self.origin;
         let flags = self.areas.flags_at(x, y);

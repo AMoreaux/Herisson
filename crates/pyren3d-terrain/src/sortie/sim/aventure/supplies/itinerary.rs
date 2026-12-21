@@ -58,6 +58,15 @@ impl Water {
         }
     }
 
+    // Hut water already corrected the deficit at departure, including
+    // any fraction of a sip still due when the bottles were topped up.
+    pub(super) fn wake_in_hut(&mut self) {
+        self.pending_ml = 0;
+        self.water = self.capacity;
+        self.since_fill = 0;
+        self.longest = 0;
+    }
+
     fn fill(&mut self, name: String) {
         self.stops.push(name);
         // A refill tops up the bottles without forcing a premature sip.
@@ -139,6 +148,22 @@ mod tests {
         let h = run.rt.hydration.as_ref().unwrap();
         assert!(h.all_empty());
         assert!((h.drunk_l - 0.5).abs() < 1e-8);
+    }
+
+    #[test]
+    fn hut_sleep_covers_the_pending_sip_before_the_next_dry_section() {
+        let mut plan = Water {
+            capacity: 500,
+            water: 400,
+            pending_ml: 100,
+            ..Default::default()
+        };
+        plan.finish(0, Some("Refuge"));
+        plan.wake_in_hut();
+        let next = plan.finish(500, None);
+        assert_eq!(next["missingMl"], 0);
+        assert_eq!(next["capacityGapMl"], 0);
+        assert_eq!(next["leftMl"], 0);
     }
 
     #[test]

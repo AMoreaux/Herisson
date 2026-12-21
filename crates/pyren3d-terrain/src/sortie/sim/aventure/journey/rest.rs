@@ -637,20 +637,28 @@ impl Journey {
     pub(in crate::sortie::sim::aventure) fn project_sleep(
         run: &mut Sortie,
         pos: [f64; 3],
-        quality: u32,
-        cold: f64,
-        weather: Option<crate::physio::thermique::ThermalWeather>,
+        camp: Option<(u32, f64, Option<crate::physio::thermique::ThermalWeather>)>,
         progress: &mut ProjectedProgress,
     ) {
         let input = Self::stationary(pos);
-        let rt = &mut run.rt;
-        rt.drift_rest = crate::physio::model::DriftRest::Sleep;
-        rt.thermal_loads.sheltered = true;
-        rt.thermal_loads.shelter_cold = cold;
-        rt.thermal_loads.shelter_weather = weather;
+        let (departure, cold, weather) = match camp {
+            Some((quality, cold, weather)) => (Departure::Camp(quality), cold, weather),
+            None => {
+                Self::balance_in_hut(run);
+                (Departure::Sleep, 0., Some(HUT_AIR))
+            }
+        };
+        run.rt.drift_rest = crate::physio::model::DriftRest::Sleep;
         for _ in 0..(Kind::Sleep.duration() * SPEED) as u32 {
+            let loads = &mut run.rt.thermal_loads;
+            loads.sheltered = true;
+            loads.shelter_cold = cold;
+            loads.shelter_weather = weather;
             run.rt.step(input);
-            Self::digest_sleep_tick(run, true);
+            if camp.is_none() {
+                Self::balance_in_hut(run);
+            }
+            Self::digest_sleep_tick(run, camp.is_some());
             Self::replenish(run, 1.);
         }
         run.rt.thermal_loads.shelter_cold = 0.;
@@ -658,7 +666,7 @@ impl Journey {
         let mut profile = run.rt.profile.clone().expect("Aventure profile");
         progress.apply(&mut profile);
         let (unlit, cap) = (run.unlit, run.light_cap_mps);
-        Self::depart(run, pos, Departure::Camp(quality), &profile);
+        Self::depart(run, pos, departure, &profile);
         progress.wake(run);
         run.unlit = unlit;
         run.light_cap_mps = cap;
