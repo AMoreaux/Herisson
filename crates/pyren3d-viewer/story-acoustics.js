@@ -401,7 +401,19 @@ function filmSounds(ctx, bus, noise, story) {
       }
     } else if (story === "automnes") {
       mix.leaves=Math.max(mix.leaves,.67*windowLevel(s,88,102,124,141));
-      if (s>44 && s<84 && every(3.1)) sound(t,746,723,1.78,.007,.018,side);
+      // The same thaw returns on the opposite side of the shelter.
+      const thaw=windowLevel(s,0,6,26,38)+windowLevel(s,196,211,230,240);
+      if (thaw && every(1.37)) {
+        const pan=s<40 ? -.52 : .52;
+        sound(t,980+side*110,1420,.19,.003,.025*thaw,pan);
+        sound(t+.17,740,1020,.31,.005,.012*thaw,pan*.6);
+      }
+      if (s>44 && s<84 && every(3.1)) {
+        sound(t,746,723,1.78,.007,.018,side);
+        sound(t+.56,1118,975,.85,.025,.01,-side);
+      }
+      const gust=windowLevel(s,141,158,166,174)+windowLevel(s,183,190,192,201);
+      if (gust && every(2.5)) sound(t,420,0,2.4,.74,.12*gust,side,1.4);
     } else if (story === "braise" && every(.54)) {
       const u=windowLevel(s,6,45,128,174);
       if (u) sound(t,1318+side*220,1864+side*300,2.48,.04,.019*u,side);

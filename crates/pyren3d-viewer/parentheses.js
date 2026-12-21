@@ -3,9 +3,7 @@ import { dreamOverlay } from "./dream.js";
 // The viewer owns the clock. The controls only read it or request a change.
 export const stories = [
   { minutes: 4, id: "noel", title: "La tournée des étoiles", from: "24 décembre · Les grelots passent le col", to: "Sous chaque étoile, un cadeau attend le matin" },
-  { minutes: 4, id: "aube", title: "Le voleur d’aurore", from: "Au bivouac · Une étincelle emporte le matin", to: "Le dormeur respire encore" },
   { minutes: 4, id: "lac", title: "Le lac à l’envers", from: "Au bivouac · La pluie retourne aux étoiles", to: "Le dormeur respire encore" },
-  { minutes: 5, id: "retour", title: "Le fil des lanternes", from: "Au bivouac · Une cloche appelle au loin", to: "Le dormeur respire encore" },
   { minutes: 3, id: "luciole", title: "À la lueur d’une luciole", from: "La Besurta · La nuit prend son envol", to: "Vénasque · Une dernière lueur sur l’eau" },
   { minutes: 4, id: "orage", title: "L’Aneto sous les éclairs", from: "Col de Coronas · Trois frontales sous la pluie", to: "Sommet de l’Aneto · Le jour se lève" },
   { minutes: 10, id: "traversee", title: "De l’autre côté du monde", from: "Vingt paysages · De la brume aux étoiles", to: "Un feu sous les Perséides" },
@@ -17,7 +15,6 @@ export const stories = [
   { minutes: 3, id: "loup", title: "Les yeux de la nuit", from: "La Besurta · Sur la piste de la meute", to: "On lui répond dans la vallée" },
   { minutes: 4, id: "automnes", title: "Mille automnes", from: "La Renclusa · La neige recule", to: "Les pierres gardent la chaleur de l’été" },
   { minutes: 3, id: "braise", title: "La dernière braise", from: "La Besurta · Une étincelle s’échappe", to: "Un autre feu, de l’autre côté du col" },
-  { minutes: 5, id: "souffle", title: "La montagne respire", from: "Vallée de Benasque · Le premier frisson", to: "Tout près du sommet, le silence" },
 ];
 
 // Keep the same fullscreen session when switching stories.
@@ -108,7 +105,7 @@ export function parenthese(story) {
     </div>`;
   document.body.append(film);
   const el = selector => film.querySelector(selector);
-  const dream = ["aube", "lac", "retour", "songe", "goutte", "braise", "souffle", "gypaete", "automnes"].includes(story.id)
+  const dream = ["lac", "songe", "goutte", "braise", "gypaete", "automnes"].includes(story.id)
     ? dreamOverlay(film, story.id) : null;
   const toggle = el("[data-toggle]"), slider = el("input");
   const send = (value, seconds) => {
