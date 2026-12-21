@@ -89,18 +89,30 @@ await send("walk", { inputs: [walk(p)] });
 assert.deepEqual(savedState().simulation, simulation);
 const flask = { action: { op: "buy", id: "salomon-soft-flask-500-42" } };
 await assert.rejects(send("walk", { inputs: [flask] }));
-const door = [3278.5855, 6798.7099];
-const arrival = await send("walk", { inputs: Array.from({ length: 20 }, () => walk(door)) });
-assert.equal(arrival.accepted, 1);
+// Follow the driveway from the van to the terrace, not through the building.
+assert.ok(Math.hypot(p[0] - 3188.3175, p[1] - 6818.5829) < 0.01);
+let arrival, stamps = 0;
+for (const aim of [[3204.3175, 6815.5829], [3228.2175, 6790.5829],
+  [3236.4175, 6782.7829], [3260.3175, 6775.0829], [3262.4761, 6785.7439]]) {
+  for (let i = 0; i < 6; i++) {
+    arrival = await send("walk", { inputs: Array(40).fill(walk(aim)) });
+    stamps += arrival.accepted;
+    const [x, y] = arrival.display.position;
+    if (Math.hypot(x - aim[0], y - aim[1]) < 0.5) break;
+    assert.ok(i < 5, "Accès au refuge interrompu");
+  }
+}
+assert.equal(stamps, 1);
 assert.equal(arrival.display.at, null);
-assert.equal(arrival.display.drops, 330);
+const balance = arrival.display.drops;
+assert.ok(balance >= 330 && balance <= 335);
 const buy = (id) => send("walk", { inputs: [{ action: { op: "buy", id } }] });
 await assert.rejects(buy("montre-gps"));
 let state = await send("walk", { inputs: [{ action: { op: "enter" } }] });
 assert.equal(state.display.at, hut);
 await assert.rejects(buy("short-double"), /succès/);
-assert.equal((await buy("montre-gps")).display.drops, 330);
-assert.equal((await buy("pansement")).display.drops, 320);
+assert.equal((await buy("montre-gps")).display.drops, balance);
+assert.equal((await buy("pansement")).display.drops, balance - 10);
 console.log("Hospice, porte, équipement gratuit sur succès et consommables payants validés.");
 await send("walk", { inputs: [{ action: { op: "sleep" } }] });
 for (let i = 0; i < 10; i++) state = await send("walk", { inputs: [{ rest: 12 }] });

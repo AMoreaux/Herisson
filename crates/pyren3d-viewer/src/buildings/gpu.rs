@@ -11,6 +11,7 @@ pub struct Buildings {
     light_count: u32,
     pub sites: Vec<Option<Site>>,
     pub station: Option<(Layout, Site)>,
+    parking: Option<([f32; 3], Site)>,
     cave: Option<(usize, bool, Site)>,
     pub passage: [f32; 4],
     print: Option<(wgpu::Buffer, u32)>,
@@ -152,6 +153,7 @@ impl Buildings {
             pipeline,
             sites: Vec::new(),
             station: None,
+            parking: None,
             cave: None,
             passage: [0.; 4],
             print: None,
@@ -196,6 +198,49 @@ impl Buildings {
 
     // Keep the closest aid stop and its print. Gestures use the vertex
     // shader, so only a new stop or a new DEM changes these two meshes.
+    pub fn set_parking(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        eye: Vec3,
+        ground: impl Fn(glam::Vec2) -> Option<f32>,
+    ) {
+        use super::parking;
+        let origin = parking::origin();
+        let delta = glam::vec2(eye.x, eye.z) - origin;
+        if delta.length_squared() > 550. * 550. {
+            self.parking = None;
+            return;
+        }
+        // The entire lot lies in the same terrain tile. Rebuild only when
+        // its displayed resolution changes, without caching a missing DEM.
+        let sample = |x, z| ground(origin + glam::vec2(x, z));
+        let (Some(a), Some(b), Some(c)) =
+            (sample(-86., 27.), sample(-125., 60.), sample(-12., -6.))
+        else {
+            self.parking = None;
+            return;
+        };
+        let key = [a, b, c];
+        if self.parking.as_ref().is_none_or(|(old, _)| *old != key) {
+            let model = parking::model(|p| ground(origin + p).unwrap_or(a) - a);
+            let site = Site::new(device, model);
+            queue.write_buffer(
+                &site.placement,
+                0,
+                bytemuck::cast_slice(&[origin.x, a, origin.y, 1.]),
+            );
+            self.parking = Some((key, site));
+        }
+        if let Some((_, site)) = &mut self.parking {
+            site.count = if delta.length_squared() < 260. * 260. {
+                site.full
+            } else {
+                site.shell
+            };
+        }
+    }
+
     pub fn set_station(&mut self, device: &wgpu::Device, layout: Option<Layout>) {
         if self.station.as_ref().map(|(old, _)| old) == layout.as_ref() {
             return;
@@ -355,6 +400,7 @@ impl Buildings {
             .iter()
             .flatten()
             .chain(station)
+            .chain(self.parking.iter().map(|(_, site)| site))
             .chain(self.cave.iter().map(|(_, _, s)| s))
             .filter(|s| s.count > 0)
         {

@@ -126,18 +126,20 @@ impl App {
         } else {
             0.
         };
+        // Keep the van and the entrance below the mobile HUD and above the sheet.
+        let framing = (courtyard / 0.55).min(1.);
         let zoom = zoom * (1. - 0.83 * courtyard);
         let (s, c) = (pitch + 15. * courtyard).to_radians().sin_cos();
         let range = (36. * c + 22. * s) * zoom;
         let lift = (22. * c - 36. * s) * zoom;
         let shift = if self.mobile.is_some() && self.canvas.has_attribute("data-sheet") {
-            -11.
+            -11. + 6. * framing
         } else {
             0.
         };
         self.follow_camera(
             target,
-            heading + 34. - 24. * courtyard + yaw,
+            heading + 34. - 48. * framing + 8. * ((courtyard - 0.55) / 0.35).max(0.) + yaw,
             range,
             lift,
             shift,

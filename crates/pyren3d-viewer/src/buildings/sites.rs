@@ -255,54 +255,115 @@ fn artiga() -> Model {
     m
 }
 
+// IGN LiDAR HD 0507-6184, BD TOPO BATIMENT0000000347507074.
+// Local bounds and roof profiles in metres, relative to the terrace (1386 m).
 fn hospice() -> Model {
-    let mut m = Model::new(62., 13.);
-    // See the courtyard over the conifers on the uphill side.
-    m.view.y = 1.15;
-    let w = Wing::new(Vec3::ZERO, -28.5, [17.6, 11.45], 6.7, 4.4);
-    let blue = Some([122, 152, 162, 3]);
-    for (x, y, z, len, width, eave, rise, angle, wall) in [
-        (-29., -2.3, -4.1, 18., 6.6, 3.4, 2.8, 0., LIGHT),
-        (-8., -0.5, -4.1, 24., 6.6, 5.7, 2.9, 0., TIMBER),
-        (12.8, 0., -5.45, 17.6, 11.45, 6.7, 4.4, 0., STONE),
-        (13.7, 1., 4.7, 9., 10.9, 6.2, 4.3, 90., LIGHT),
-        (0.35, 0., 3.15, 7.7, 6.6, 5.65, 3., 90., TIMBER),
-        (-13., -0.25, 2.3, 6.3, 4.75, 4.8, 2.5, 90., LIGHT),
+    let mut m = Model::new(62., 205.);
+    m.view.y = 0.62;
+    let frame = Wing::new(Vec3::ZERO, -29.4, [1., 1.], 0., 0.);
+    let blue = Some([106, 137, 152, 3]);
+    // Lower the western plinth to follow the game's coarser terrain.
+    for (x, base, z, len, width, eave, peak, rear, wall) in [
+        (-28.85, -2.35, -5.25, 17.1, 8.7, 3.7, 7.6, false, LIGHT),
+        (-7.45, -1.65, -5.25, 25.7, 8.7, 5.65, 10.1, false, TIMBER),
+        (12.45, -0.5, -6.15, 14.1, 8.6, 6.95, 11.1, false, LIGHT),
+        (-10.3, -1.65, 1., 10., 6.5, 5.7, 9.1, true, LIGHT),
+        (2.1, -1.65, 1., 10., 6.5, 6., 9.3, true, TIMBER),
+        (14.25, -0.5, 1., 10., 6.5, 7., 10., true, LIGHT),
     ] {
         let b = Wing::new(
-            w.rotate(vec3(x, y, z)),
-            angle - 28.5,
+            frame.rotate(vec3(x, base, z)),
+            if rear { 60.6 } else { -29.4 },
             [len, width],
-            eave,
-            rise,
+            eave - 1.65 - base,
+            peak - eave,
         );
-        b.house(
-            &mut m,
-            wall,
-            SLATE,
-            0.3,
-            if angle == 0. { 0. } else { 2.35 },
-        );
-        if x == 0.35 {
-            b.door(&mut m, X, 0., GREEN);
+        b.house(&mut m, wall, SLATE, 0.32, if rear { 3.2 } else { 0. });
+        if !rear {
+            b.chimney(&mut m, -b.x * 0.68);
         }
-        let shutters = if wall == TIMBER { None } else { blue };
-        for side in [Z, -Z, X] {
-            let count = if side == X {
-                (width / 2.5) as usize
-            } else {
-                (len / 3.) as usize
-            };
-            b.row(&mut m, side, 0.87, count, [1.14, 1.56], shutters);
-            if eave > 5. {
-                b.row(&mut m, side, 3.62, count, [1.04, 1.32], shutters);
+        let sides: &[Vec3] = if rear {
+            &[X]
+        } else if wall == TIMBER {
+            &[Z]
+        } else {
+            &[-Z, Z, if x < 0. { -X } else { X }]
+        };
+        for &side in sides {
+            let count = if side.x != 0. { 2 } else { (len / 3.) as usize };
+            b.row(&mut m, side, 0.82, count, [1.15, 1.58], blue);
+            if b.eave > 5. {
+                b.row(&mut m, side, 3.54, count, [1.04, 1.34], blue);
             }
         }
-        if angle == 0. {
-            b.chimney(&mut m, -b.x * 0.68);
+        if !rear && wall == TIMBER {
+            hospice_terrace(&mut m, b);
         }
     }
     m
+}
+
+fn hospice_terrace(m: &mut Model, b: Wing) {
+    let wood = [173, 89, 44, 3];
+    b.door(m, -Z, 0., WINDOW);
+    b.row(m, -Z, 3.24, 7, [1.25, 1.89], Some(wood));
+    for i in [-3, -2, -1, 1, 2, 3] {
+        let x = i as f32 * 3.56;
+        b.panel(m, -Z, x, 0.29, [1.75, 2.1], WINDOW);
+        for sign in [-1., 1.] {
+            b.panel(m, -Z, x + sign * 1.28, 0.29, [0.74, 2.1], wood);
+        }
+        b.slab(
+            &mut m.detail,
+            vec3(x, 1.34, -b.z - 0.065),
+            vec3(0.06, 2.1, 0.07),
+            TIMBER,
+        );
+    }
+    for x in [-1.46, 1.46] {
+        b.slab(
+            &mut m.detail,
+            vec3(x, 1.41, -b.z - 0.68),
+            vec3(0.16, 2.82, 0.16),
+            TIMBER,
+        );
+    }
+    b.slab(
+        &mut m.shell,
+        vec3(0., 2.83, -b.z - 0.47),
+        vec3(3.28, 0.17, 1.05),
+        TIMBER,
+    );
+    b.slab(
+        &mut m.detail,
+        vec3(0., 2.78, -b.z - 1.04),
+        vec3(1.7, 0.48, 0.08),
+        TRIM,
+    );
+    // HOSPICE, painted on the canopy sign in the facade's local frame.
+    let letters = [
+        [5, 5, 7, 5, 5],
+        [7, 5, 5, 5, 7],
+        [7, 4, 7, 1, 7],
+        [7, 5, 7, 4, 4],
+        [7, 2, 2, 2, 7],
+        [7, 4, 4, 4, 7],
+        [7, 4, 7, 4, 7],
+    ];
+    let sign = Wing {
+        center: b.center + b.rotate(-Z * 1.05),
+        ..b
+    };
+    for (i, letter) in letters.iter().enumerate() {
+        for (row, bits) in letter.iter().enumerate() {
+            for col in 0..3 {
+                if bits & (4 >> col) != 0 {
+                    let x = (i as f32 * 4. + col as f32 - 13.) * 0.055;
+                    sign.panel(m, -Z, x, 2.855 - row as f32 * 0.055, [0.055, 0.055], LIGHT);
+                }
+            }
+        }
+    }
 }
 
 fn maupas() -> Model {

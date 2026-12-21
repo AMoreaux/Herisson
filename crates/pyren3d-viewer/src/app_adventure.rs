@@ -221,7 +221,7 @@ impl App {
         weather: SimWeather,
         [x, y]: [f64; 2],
     ) -> (super::Sortie, FreeRunner) {
-        let runner = FreeRunner::new(x, y, 208.5);
+        let runner = FreeRunner::new(x, y, 105.);
         (
             aventure::start([x, y, self.trail_ground(x, y)], now, weather),
             runner,
@@ -275,7 +275,9 @@ impl App {
             pack = s.pack;
             pack.attach(&mut run)?;
             book = s.book;
-            (run, s.runner)
+            let mut runner = s.runner;
+            [runner.x, runner.y] = book.resume_position([runner.x, runner.y]);
+            (run, runner)
         } else {
             avatar.hospice = true;
             self.adventure_start(now, weather, HOSPICE_POS)

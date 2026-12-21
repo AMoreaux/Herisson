@@ -1,6 +1,6 @@
 # Aventure · Du premier refuge à la prochaine expédition
 
-L’aventure commence devant l’Hospice de France. Entre dans le refuge, équipe-toi et choisis une première sortie. Les succès du passeport débloquent le matériel. Les gouttes servent à acheter des consommables.
+L’aventure commence sur le parking de l’Hospice de France. Entre dans le refuge, équipe-toi et choisis une première sortie. Les succès du passeport débloquent le matériel. Les gouttes servent à acheter des consommables.
 
 ## Accès depuis l’accueil
 
@@ -8,7 +8,7 @@ Le bandeau **Parcours du jour** ouvre Aventure. Sauf incident en cours, la carte
 
 La carte **Aventure** propose **Commencer** ou **Reprendre** selon la partie disponible. Revenir en arrière pendant la création du personnage ferme la fenêtre sans créer de partie.
 
-Sur ordinateur, une nouvelle aventure et la reprise d’une sauvegarde s’ouvrent en vue **Poursuite**, derrière le personnage. Sur téléphone, la vue **Drone** se rapproche du personnage dans la cour de l’Hospice pour garder la porte visible, puis reprend de la hauteur en chemin.
+Sur ordinateur, une nouvelle aventure et la reprise d’une sauvegarde s’ouvrent en vue **Poursuite**, derrière le personnage. Sur téléphone, la vue **Drone** se rapproche du personnage sur le parking de l’Hospice pour cadrer le départ, puis reprend de la hauteur en chemin.
 
 Un compte Strava ou COROS est nécessaire. Si la synchronisation est indisponible, tu peux reprendre la copie locale de ton compte. Sans copie locale, choisis **Réessayer** ou **Retour à l’accueil**.
 
@@ -131,7 +131,7 @@ Avant ta première visite, le retour se fait à l’Hospice de France. Le trajet
 ## Essayer la marche
 
 1. Se connecter puis choisir **Aventure** sur l’accueil. Saisir un pseudo visible en multijoueur. Un champ vide donne « Aventurier ». Pour le changer, ouvrir **Modifier mon pseudo** dans un refuge gardé. Le personnage a une apparence par défaut et les anciennes parties conservent la leur.
-2. Chaque nouveau personnage démarre à cinq mètres de la porte de **l’Hospice de France**, sans tampon ni équipement, avec **300 gouttes**. Elles ne comptent pas dans les gains de la sortie. Une sauvegarde existante conserve sa position, ses objets, son solde et son départ.
+2. Chaque nouveau personnage démarre à côté du van sur le parking de **l’Hospice de France**, sans tampon ni équipement, avec **300 gouttes**. Elles ne comptent pas dans les gains de la sortie. Une sauvegarde existante conserve sa position, ses objets, son solde et son départ.
 3. Pour une [tentative vérifiée](aventure-records.md#vérifier-et-partager-une-expédition), activer le suivi dans **Carnet > Records et fantômes** avant de marcher avec un compte synchronisé. Cette étape est facultative.
 4. Toucher **Hospice de France** près du **Carnet** puis **Aller à la porte**. Une direction au clavier ou au joystick reprend la main. Échap annule la destination. Espace met en pause.
 5. À **l’Hospice de France**, poursuivre jusqu’à la porte puis toucher **Entrer au refuge**. Le premier tampon rapporte 30 gouttes. À la première entrée, le refuge offre un **kit de départ** avec haut en mérinos, coupe-vent, short léger, chaussures de sentier, frontale, ceinture, flasque pleine de 500 ml et barre. Le personnage s’équipe automatiquement et garde ses gouttes. Une ancienne partie reçoit les catégories manquantes à la prochaine entrée. Le matériel du coffre compte comme possédé.
@@ -177,7 +177,7 @@ Les trois shorts se retirent gratuitement. Le short léger (90 g, 0,10 clo) est 
 
 ### Rejoindre la première boutique en hiver
 
-Les cinq mètres qui séparent le personnage de la porte restent accessibles sans crampons. L’eau et le kit sont gratuits. La boutique et le coffre sont accessibles à toute heure. À l’Hospice, le service chaud fonctionne chaque jour de 7 h à 21 h, heure du jeu.
+Le chemin entre le van et la porte reste accessible sans crampons. L’eau et le kit sont gratuits. La boutique et le coffre sont accessibles à toute heure. À l’Hospice, le service chaud fonctionne chaque jour de 7 h à 21 h, heure du jeu.
 
 Les anciennes parties qui n’ont pas encore atteint La Rencluse gardent leur accès par le [sentier de La Besurta](../crates/pyren3d-terrain/src/aventure_atlas/approach.rs).
 

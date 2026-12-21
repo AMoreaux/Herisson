@@ -10,9 +10,48 @@ mod ghost;
 #[path = "aventure_records/tests.rs"]
 mod tests;
 
-/// Five metres in front of the surveyed Hospice entrance, facing its steps.
+/// Start by the camper in the northwest car park.
 pub const HOSPICE: &str = "start:hospice-france";
-pub const HOSPICE_POS: [f64; 2] = [3280.9713, 6803.1040];
+pub const HOSPICE_ANCHOR: [f64; 2] = [3274.3175, 6791.5829];
+pub const HOSPICE_DOOR: (f64, f64) = (-11.8414, -5.839);
+const fn offset(x: f64, z: f64) -> [f64; 2] {
+    [HOSPICE_ANCHOR[0] + x, HOSPICE_ANCHOR[1] + z]
+}
+/// IGN orthophoto, in metres relative to the OSM anchor. Shared by the
+/// road mesh, first walk, snow exception and headless simulation.
+pub const HOSPICE_ACCESS: [[f64; 2]; 9] = [
+    offset(-86., 27.),
+    offset(-75., 24.),
+    offset(-70., 24.),
+    offset(-65., 21.5),
+    offset(-46.1, -1.),
+    offset(-37.9, -8.8),
+    offset(-22.1, -15.),
+    offset(-14., -16.5),
+    offset(HOSPICE_DOOR.0, HOSPICE_DOOR.1),
+];
+pub const HOSPICE_POS: [f64; 2] = HOSPICE_ACCESS[0];
+
+/// Rejoin the driveway from the closest segment, even after interrupting the walk.
+pub fn hospice_line(p: [f64; 2]) -> Option<Vec<[f64; 2]>> {
+    let (i, join, d) = HOSPICE_ACCESS
+        .windows(2)
+        .enumerate()
+        .map(|(i, w)| {
+            let join = super::nearest(p, w[0], w[1]);
+            (i, join, super::distance(p, join))
+        })
+        .min_by(|a, b| a.2.total_cmp(&b.2))?;
+    if d > 10. {
+        return None;
+    }
+    let mut line = vec![p];
+    if d > 1. {
+        line.push(join);
+    }
+    line.extend_from_slice(&HOSPICE_ACCESS[i + 1..]);
+    Some(line)
+}
 
 pub const PARKING: &str = "parking:way/1530149422";
 pub const TRAILHEAD: &str = "start:besurta-sentier";

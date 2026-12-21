@@ -1,13 +1,16 @@
 //! A single, reversible move relative to the live trail camera. Nothing here
 //! changes the player's heading, zoom, destination or simulation clock.
 
-// Pull the drone inside the tree line around the Hospice entrance.
+// Frame the van and exit from the car park, then the terrace.
 // Keep the full approach in frame and ease out on the way to the trail.
 pub(crate) fn courtyard(x: f32, z: f32) -> f32 {
-    let [east, north] = pyren3d_terrain::aventure_atlas::records::HOSPICE_POS;
-    let distance = (x - east as f32).hypot(z - north as f32);
-    let t = ((30. - distance) / 22.).clamp(0., 1.);
-    t * t * (3. - 2. * t)
+    use pyren3d_terrain::aventure_atlas::records::{HOSPICE_ACCESS, HOSPICE_POS};
+    let proximity = |[east, north]: [f64; 2]| {
+        let distance = (x - east as f32).hypot(z - north as f32);
+        let t = ((30. - distance) / 22.).clamp(0., 1.);
+        t * t * (3. - 2. * t)
+    };
+    (0.55 * proximity(HOSPICE_POS)).max(0.9 * proximity(*HOSPICE_ACCESS.last().unwrap()))
 }
 
 #[derive(Default)]
@@ -37,9 +40,10 @@ mod tests {
     #[test]
     fn courtyard_keeps_the_door_visible_and_restores_the_trail_camera() {
         let [x, z] = pyren3d_terrain::aventure_atlas::records::HOSPICE_POS.map(|v| v as f32);
-        assert_eq!(courtyard(x, z), 1.);
-        assert_eq!(courtyard(x - 2.4, z - 4.4), 1.);
-        assert_eq!(courtyard(x + 19., z), 0.5);
+        assert_eq!(courtyard(x, z), 0.55);
+        let [dx, dz] = pyren3d_terrain::aventure_atlas::records::HOSPICE_ACCESS[8];
+        assert_eq!(courtyard(dx as f32, dz as f32), 0.9);
+        assert_eq!(courtyard(x + 19., z), 0.275);
         assert_eq!(courtyard(x, z - 30.), 0.);
     }
 

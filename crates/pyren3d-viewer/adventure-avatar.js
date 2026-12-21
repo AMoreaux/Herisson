@@ -142,7 +142,7 @@ export function avatarForm(existing) {
       </label>
       <small id="av-nick-info">Les autres joueurs verront ce pseudo en multijoueur.</small>
       ${existing ? "" : `<small>Départ · Hospice de France</small>
-        <small>Entre au refuge pour recevoir ton kit. Tu commences avec 300 gouttes pour les consommables. Les succès débloquent le matériel durable.</small>`}
+        <small>Depuis le van, suis la route et entre au refuge pour recevoir ton kit. Tu commences avec 300 gouttes pour les consommables. Les succès débloquent le matériel durable.</small>`}
     </div>
     <footer>
       <button type="button" value="cancel">Annuler</button>

@@ -97,6 +97,7 @@ fn simulate_with(
     let (mut s, mut run) = if let Some(previous) = b.previous {
         let mut s: State = serde_json::from_str(&previous).map_err(|_| "Reprise impossible.")?;
         w.simulation.check(s.simulation.as_ref())?;
+        s.at = s.book.resume_position(s.at);
         s.simulation.get_or_insert_with(|| w.simulation.clone());
         let mut run = aventure::restore(s.snapshot.clone(), at_s, weather.clone())
             .ok_or("État vérifié expiré.")?;
@@ -413,12 +414,8 @@ fn refuge_replay_requires_entry_preserves_position_and_locks_services_on_exit() 
         .get(pyren3d_terrain::aventure_atlas::FIRST_HUT)
         .unwrap();
     let at = hut.door().unwrap();
-    assert!(
-        (4.9..5.1).contains(&pyren3d_terrain::aventure_atlas::distance(
-            at,
-            records::HOSPICE_POS
-        ))
-    );
+    assert!(distance(at, *records::HOSPICE_ACCESS.last().unwrap()) < 0.01);
+    assert!((80.0..82.0).contains(&distance(at, records::HOSPICE_POS)));
     let mut run = aventure::start(
         [at[0], at[1], world.z(at).unwrap()],
         1_798_675_200.,

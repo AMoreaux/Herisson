@@ -670,6 +670,11 @@ impl App {
                             (
                                 if distance(p, goal) < 12. {
                                     vec![p, goal]
+                                } else if let Some(line) =
+                                    pyren3d_terrain::aventure_atlas::records::hospice_line(p)
+                                        .filter(|_| a.avatar.hospice)
+                                {
+                                    line
                                 } else {
                                     self.discovery_line(p, goal)
                                         .ok_or("Rejoins le sentier balisé.")?

@@ -9,6 +9,7 @@ pub mod fireflies;
 #[cfg(target_arch = "wasm32")]
 pub mod gpu;
 pub mod night;
+pub mod parking;
 mod people;
 mod sites;
 pub mod walls;

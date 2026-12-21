@@ -1166,7 +1166,8 @@ impl App {
                         .camp
                         .is_some_and(|c| c.hides(inst.b[3] as u8, inst.pos, inst.a[0]))
                     || (group != 2
-                        && (clearing.is_some_and(|[x, z]| inside(x, z, 9.))
+                        && (crate::buildings::parking::clearing(inst.pos[0], inst.pos[2])
+                            || clearing.is_some_and(|[x, z]| inside(x, z, 9.))
                             || stand.is_some_and(|p| inside(p.x, p.z, 8.))))
                 {
                     continue;
@@ -1306,7 +1307,9 @@ impl App {
                 else {
                     continue;
                 };
-                if (x - cam.x).powi(2) + (z - cam.z).powi(2) > (edge * edge) as f32 {
+                if (x - cam.x).powi(2) + (z - cam.z).powi(2) > (edge * edge) as f32
+                    || crate::buildings::parking::clearing(x, z)
+                {
                     continue;
                 }
                 if self
