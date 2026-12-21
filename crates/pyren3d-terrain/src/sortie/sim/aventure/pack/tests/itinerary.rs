@@ -215,3 +215,150 @@ fn projected_training_only_changes_the_runner_after_an_eligible_night() {
     assert_eq!(json!(journey), before);
     assert_eq!(p.run.rt.engine.athlete.vo2max, 40.);
 }
+
+#[test]
+fn guarded_night_matches_sleep_without_camp_gear_or_meals() {
+    let p = Player::new();
+    let mut trial = p.run.clone();
+    trial.rt.fatigue.legs = 0.6;
+    trial.rt.hydration.as_mut().unwrap().lost_l += 0.45;
+    let mut actual = trial.clone();
+    let mut journey = Journey::default();
+    let mut plan = Itinerary::new(&trial, &p.pack, &journey);
+    let route = Supplies::new(&trial);
+    let pos = [0., 0., 1800.];
+    let (report, arrival) = plan.finish_at_refuge(&mut trial, &route, 1., "Refuge", pos);
+    assert_eq!(json!(arrival)["balanceMl"], -450);
+    assert_eq!(report["refuge"], true);
+    assert!(report["meal"].is_null() && report["recoveryPct"].is_null());
+    assert_eq!(report["morning"]["massG"], p.pack.mass_g());
+    Journey::balance_in_hut(&mut actual);
+    journey.begin_rest("sleep", true).unwrap();
+    assert!(journey.rest_frame(&mut actual, 120.));
+    let expected = json!(crate::aventure_atlas::StageForm::read(&actual));
+    for key in ["glycogenG", "balanceMl", "legsPct"] {
+        assert_eq!(report["morning"][key], expected[key]);
+    }
+    assert_eq!(report["morning"]["balanceMl"], 0);
+    assert_eq!(report["missingMl"], 450);
+}
+
+#[test]
+fn hut_leaves_the_only_dinner_for_camp_and_resets_the_walk_gate() {
+    let p = loaded(1);
+    let mut trial = p.run.clone();
+    let mut plan = Itinerary::new(&trial, &p.pack, &Journey::default());
+    let route = Supplies::new(&trial);
+    let (hut, _) = plan.finish_at_refuge(&mut trial, &route, 60., "Refuge", [0., 0., 1800.]);
+    assert_eq!(hut["fills"], json!(["Refuge"]));
+    assert_eq!(hut["morning"]["massG"], p.pack.mass_g());
+    let (_, short) = walk(&mut plan, &mut trial, 10, true);
+    assert!(short["meal"].is_string());
+    assert!(short["sleepWalkS"].as_f64().unwrap() > 0.);
+    let (_, long) = walk(&mut plan, &mut trial, 1400, true);
+    assert!(long["morning"].is_object());
+    assert!(long["meal"].is_null());
+}
+
+#[test]
+fn camp_survey_uses_the_real_preview_and_keeps_the_gear_private() {
+    let mut p = loaded(1);
+    refresh(&mut p.run, 1_798_675_200., night_weather(4., 50., 2.));
+    let before = json!(p.pack);
+    let wx = night::camp_weather(&p.run);
+    let land = || CampGround {
+        height: &|[x, _]| Some(1800. + 0.1 * x),
+        ..flat_camp()
+    };
+    let survey = p
+        .pack
+        .survey_camp([0., 0.], |_| Some(land()), |_| true, |_| wx);
+    let sites = p.pack.camp_sites(&p.run, &land());
+    let candidates = sites["tente-altitude"].as_array().unwrap();
+    let plan = json!(survey.plan);
+    assert_eq!(plan["status"], "site");
+    assert_eq!(plan["offset"], 0);
+    let sector = candidates
+        .iter()
+        .find(|row| row["direction"] == plan["direction"])
+        .unwrap();
+    assert_eq!(plan["slope"], sector["slope"]);
+    assert_eq!(
+        sector["qualityPct"].as_u64(),
+        candidates
+            .iter()
+            .filter_map(|row| row["qualityPct"].as_u64())
+            .max()
+    );
+    let mut budget = Itinerary::new(&p.run, &p.pack, &Journey::default());
+    let mut trial = p.run.clone();
+    let mut report = json!({});
+    budget.project_surveyed_camp(&mut trial, &mut report, survey);
+    assert_eq!(report["recoveryPct"], sector["qualityPct"]);
+    assert!(report["meal"].is_string() && report["morning"].is_object());
+    assert_eq!(json!(p.pack), before);
+}
+
+#[test]
+fn survey_distinguishes_unavailable_ground_from_a_blocked_pitch_and_missing_gear() {
+    let p = loaded(1);
+    let steep = |origin| {
+        Some(CampGround {
+            origin,
+            height: &|[x, _]| Some(1800. + 0.25 * x),
+            ..flat_camp()
+        })
+    };
+    let bare = Player::new();
+    let none = bare.pack.survey_camp(
+        [0., 0.],
+        |_| panic!("no terrain needed"),
+        |_| true,
+        |_| None,
+    );
+    assert_eq!(none.plan, CampPlan::NoShelter);
+    let missing = p.pack.survey_camp([0., 0.], |_| None, |_| true, |_| None);
+    assert_eq!(missing.plan, CampPlan::Unknown);
+    let partial = p.pack.survey_camp(
+        [0., 0.],
+        |_| {
+            Some(CampGround {
+                height: &|[x, y]| (x == 0. && y == 0.).then_some(1800.),
+                ..flat_camp()
+            })
+        },
+        |_| true,
+        |_| None,
+    );
+    assert_eq!(partial.plan, CampPlan::Unknown);
+    let blocked = p.pack.survey_camp([0., 0.], steep, |_| true, |_| None);
+    assert_eq!(blocked.plan, CampPlan::Blocked);
+    let mut trial = p.run.clone();
+    let mut budget = Itinerary::new(&trial, &p.pack, &Journey::default());
+    for survey in [missing, partial, blocked] {
+        let mut report = json!({});
+        budget.project_surveyed_camp(&mut trial, &mut report, survey);
+        assert!(report.get("meal").is_none() && report.get("morning").is_none());
+    }
+    let (_, next) = walk(&mut budget, &mut trial, 1400, true);
+    assert!(next["meal"].is_string());
+}
+
+#[test]
+fn survey_rejects_an_obstructed_approach_and_selects_a_nearby_stop() {
+    let p = loaded(1);
+    let ground = |origin| {
+        Some(CampGround {
+            origin,
+            height: &|[x, _]| Some(1800. + 0.25 * x.clamp(-6., 6.)),
+            ..flat_camp()
+        })
+    };
+    let blocked = p.pack.survey_camp([0., 0.], ground, |_| false, |_| None);
+    assert_eq!(blocked.plan, CampPlan::Blocked);
+    let nearby = p
+        .pack
+        .survey_camp([0., 0.], ground, |[x, _]| x > 0., |_| None);
+    assert!(matches!(nearby.plan, CampPlan::Site { offset: 12, .. }));
+    assert!(nearby.point[0] > 0.);
+}

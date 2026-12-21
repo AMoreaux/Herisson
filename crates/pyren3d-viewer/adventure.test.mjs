@@ -958,6 +958,73 @@ test("les choix d’étapes autorisent le retour sans doublon consécutif", () =
   assert.doesNotMatch(renderBook("autonomy", s), /data-av="stage-estimate"/);
 });
 
+test("une nuit au refuge gardé réserve le repas et le couchage au bivouac suivant", () => {
+  const s = itineraryFixture();
+  s.stages.places[3].guarded = true;
+  s.stages.ids = ["3", "2", "3"];
+  s.stages.refuges = [true, false, false];
+  s.autonomy.cooking.meals = 1;
+  s.autonomy.shelters = [];
+  s.autonomy.comfortC = 5;
+  const form = { glycogenG: 200, balanceMl: 0, legsPct: 0 };
+  s.stages.result = s.stages.ids.map((id, i) => ({
+    name: s.stages.places[id].name, metres: 2500, up: 300, seconds: 900, temperature: -1,
+    access: {}, supplies: { needMl: 100, leftMl: 900, needG: 20, leftG: 80, fills: [], skipped: [],
+      startMassG: 3500, arrival: form, refuge: i === 0, morning: i === 0 ? form : null },
+  }));
+  const html = renderBook("autonomy", s);
+  assert.equal(html.match(/data-night=/g).length, 1);
+  assert.match(html, /Nuit après l’étape 1.*value="refuge" selected/);
+  assert.match(html, /Repas chauds au bivouac.*1 \/ 1/);
+  assert.match(html, /Nuit en refuge.*Au réveil/);
+  assert.doesNotMatch(html, /Repas chaud manquant|NaN|undefined/);
+  for (const warning of ["Abri absent", "Couchage incomplet", "Confort du duvet"]) {
+    assert.equal(html.split(warning).length, 2);
+  }
+  s.autonomy.cooking.meals = 0;
+  assert.match(renderBook("autonomy", s), /Manque dès l’étape 2/);
+  s.stages.result.splice(1, 1);
+  const hut = renderBook("autonomy", s);
+  assert.doesNotMatch(hut, /Repas chauds au bivouac|Repas chaud manquant|Couchage incomplet|Abri absent/);
+  assert.match(hut, /Provisions suffisantes/);
+});
+
+test("un bivouac refusé laisse la ration pour le prochain emplacement et signale les détours", () => {
+  const s = itineraryFixture();
+  const form = { glycogenG: 200, balanceMl: 0, legsPct: 0 };
+  const camp = { status: "site", direction: "Nord", bearing: "Est", offset: 24, slope: 8, shelter: "Tarp <léger>" };
+  const food = { needMl: 20, needG: 2, leftMl: 100, leftG: 10, fills: [], skipped: [], startMassG: 5000, arrival: form };
+  s.stages.result = s.stages.ids.map(id => ({
+    name: s.stages.places[id].name, metres: 1000, seconds: 100, up: 100, access: {}, supplies: { ...food },
+  }));
+  s.autonomy.cooking.meals = 1;
+  s.autonomy.duvet = s.autonomy.pad = true;
+  const [first, second] = s.stages.result;
+  first.supplies.camp = { status: "blocked" };
+  Object.assign(second.supplies, { camp, approach: { ...food, missingMl: 3 } });
+  const html = renderBook("autonomy", s);
+  assert.match(html, /<span>Bivouac à revoir<\/span><\/summary>/);
+  assert.match(html, /Aucun emplacement trouvé.*sans repas au camp ni sommeil/);
+  assert.match(html, /Repas chauds au bivouac.*1 \/ 1/);
+  assert.doesNotMatch(html, /Repas chaud manquant|terrain plat|NaN|undefined/);
+  assert.match(html, /24 m · Cap Est.*Tarp &lt;léger&gt;.*Nord.*8 %/);
+  assert.match(html, /Aller-retour de 48 m/);
+  assert.match(html, /Manque dès l’étape 2/);
+  assert.match(html, /Vers le camp · Manque 3 ml/);
+  first.supplies.camp.status = "unknown";
+  assert.match(renderBook("autonomy", s), /Terrain indisponible/);
+  first.supplies.camp.status = "noShelter";
+  assert.match(renderBook("autonomy", s), /Abri absent/);
+  const planned = { metres: 1000, seconds: 100, up: 100, form };
+  s.stages.saved = { plan: { ids: s.stages.ids, completed: 0, comparisons: [{ planned, camp }, { planned, camp: { status: "blocked" } }, { planned }] },
+    names: ["A", "B", "C"] };
+  delete s.stages.result;
+  const saved = renderBook("autonomy", s);
+  assert.match(saved, /Bivouac à revoir/);
+  assert.match(saved, /Aller-retour de 48 m/);
+  assert.doesNotMatch(saved, /Tarp <léger>/);
+});
+
 test("l’itinéraire ouvre la première pénurie et compte un repas par nuit intermédiaire", () => {
   const s = itineraryFixture();
   const supplies = { needMl: 800, leftMl: 100, needG: 20, leftG: 80, fills: [], skipped: [] };
@@ -983,7 +1050,7 @@ test("l’itinéraire ouvre la première pénurie et compte un repas par nuit in
   s.stages.result = [s.stages.result[0]];
   const one = renderBook("autonomy", s);
   assert.match(one, /Provisions suffisantes/);
-  assert.doesNotMatch(one, /Repas chauds entre les étapes|Couchage incomplet/);
+  assert.doesNotMatch(one, /Repas chauds au bivouac|Couchage incomplet/);
 });
 
 test("compass skips unchanged angles but always renders the live party radar", (t) => {
@@ -1095,6 +1162,9 @@ test("les bilans du carnet comparent les passages mesurés et cumulent seulement
   assert.match(html, /01:40<\/td><td>01:30<\/td><td>−00:10/);
   assert.match(html, /−40<\/td>/);
   assert.match(html, /−8 pt/);
+  assert.match(html, /Bivouac prévu/);
+  comparisons[0].refuge = true;
+  assert.equal(renderBook("autonomy", s).split("Nuit prévue en refuge").length, 2);
   assert.match(html, /Retour par les secours/);
   assert.match(html, /passeport valide l’arrivée/);
   assert.match(html, /liaison directe/);

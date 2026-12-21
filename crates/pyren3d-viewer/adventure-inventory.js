@@ -116,7 +116,7 @@ export function routeKit(gate, seconds, daylightS, fallback, title = "Matériel 
   return "<h4>" + esc(title) + "</h4>" + (context.length ? note(context.join(" ")) : "") + rows.join("");
 }
 
-export function supplies(plan, title = "Provisions pour l’aller") {
+export function supplies(plan, title = "Provisions pour l’aller", controls = {}) {
   if (!plan) return "";
   const { waterMl, needMl, carbsG, needG, deficitMl, mixMl } = plan;
   const line = (name, have, need, unit, conditional = false) => {
@@ -125,9 +125,10 @@ export function supplies(plan, title = "Provisions pour l’aller") {
     const status = missing ? "Manque " + num(missing) + unit : conditional ? "Vérifie la dilution" : "Suffisant";
     return row(name + " · " + num(have) + " / " + num(need) + unit, status, missing || conditional ? "av-short" : "av-enough");
   };
-  return "<h4>" + title + "</h4>" + note("Emporté / estimation à effort constant, sans ravitaillement en route.") +
-    line("Eau", waterMl, needMl, " ml") + line("Glucides", carbsG, needG, " g", mixMl > waterMl && needG > 0) +
-    (deficitMl ? note("Déficit au départ en plus du trajet · " + num(deficitMl) + " ml") : "") +
+  return "<h4>" + title + "</h4>" + note("Emporté / besoin estimé sans ravitaillement.") +
+    line("Eau", waterMl, needMl, " ml") + (controls.water || "") +
+    line("Glucides", carbsG, needG, " g", mixMl > waterMl && needG > 0) + (controls.food || "") +
+    (deficitMl ? note("Déficit au départ, hors trajet · " + num(deficitMl) + " ml") : "") + (controls.drink || "") +
     (mixMl > waterMl ? note("Prévoir " + num(mixMl) + " ml d’eau au total pour utiliser toutes les poudres.") : "");
 }
 
@@ -195,6 +196,24 @@ export function sleepDetails(night, preview) {
     note("Réduction de la fatigue restante des jambes, des bras, du cœur et du mental.");
 }
 
+function campWarning(camp) {
+  switch (camp?.status) {
+    case "noShelter": return "Abri absent";
+    case "unknown": return "Terrain indisponible · Recalcule après le chargement";
+    case "blocked": return "Aucun emplacement trouvé aux points testés jusqu’à 72 m · Change d’étape ou de couchage";
+    default: return "";
+  }
+}
+
+function campAdvice(camp) {
+  if (!camp) return "";
+  const warning = campWarning(camp);
+  if (warning) return '<p class="av-warning">' + esc(warning) + ". Suite calculée sans repas au camp ni sommeil.</p>";
+  const location = camp.offset ? "Depuis le repère · " + num(camp.offset) + " m · Cap " + camp.bearing : "Au repère d’arrivée";
+  return note(location + ". " + camp.shelter + " · Orientation " + camp.direction + " · Pente " + num(camp.slope) + " %") +
+    (camp.offset ? note("Aller-retour de " + num(2 * camp.offset) + " m inclus dans la marche de l’étape suivante.") : "");
+}
+
 function stagePhysiology(f) {
   if (!f.arrival) return "";
   const reading = (label, state) => {
@@ -204,41 +223,57 @@ function stagePhysiology(f) {
   };
   return row("Charge au départ", num(f.startMassG / 1000, 3) + " kg") +
     reading("À l’arrivée", f.arrival) +
+    campAdvice(f.camp) +
+    (f.approach ? note("Jusqu’au camp · " + num(f.approach.needMl) + " ml d’eau · " + num(f.approach.needG) + " g de glucides") +
+      (f.approach.fills.length ? note("Plein vers le camp · " + f.approach.fills.join(", ")) : "") +
+      (f.approach.skipped.length ? note("Sans filtre, arrêt écarté · " + f.approach.skipped.join(", ")) : "") : "") +
     (f.meal ? row("Repas prévu", f.meal) : "") +
-    (f.morning ? row(f.shelter, "Récupération " + num(f.recoveryPct) + " %") + reading("Au réveil", f.morning) : "");
+    (f.morning ? (f.refuge ? row("Nuit en refuge", "Dortoir") :
+      row(f.shelter, "Récupération " + num(f.recoveryPct) + " %")) + reading("Au réveil", f.morning) : "");
 }
 
 function stageReport(s, legs) {
   const { cooking, shelters, duvet, pad, comfortC, supplies: stock } = s.autonomy;
   const offset = s.stages.saved?.plan.completed ?? 0;
   const nights = legs.length - 1;
-  const shortage = legs.findIndex(({ supplies: f }, i) =>
-    f.missingMl || f.missingG || (i < nights && i >= cooking.meals));
+  const camps = legs.slice(0, -1).filter(leg => !leg.supplies.refuge);
+  const possible = camps.filter(leg => !campWarning(leg.supplies.camp));
+  const missingMeals = new Set(possible.slice(cooking.meals));
+  const shortage = legs.findIndex(leg =>
+    leg.supplies.missingMl || leg.supplies.missingG ||
+    leg.supplies.approach?.missingMl || leg.supplies.approach?.missingG || missingMeals.has(leg));
   let first = -1;
   let total = 0, climb = 0;
   const rows = legs.map(({ name, metres: length, up, seconds, supplies: f, temperature, direct, access }, i) => {
     total += length;
     climb += up;
-    const night = i < nights;
+    const camp = i < nights && !f.refuge;
     const warnings = [];
     if (access.firstBlock || access.reason) warnings.push(access.firstBlock?.reason || access.reason);
     else if (access.closed || access.minimum > s.status.size || access.unresolvedM)
       warnings.push("Accès à vérifier avant le départ");
     if (direct) warnings.push("Liaison directe hors réseau");
-    if (night && !shelters.length) warnings.push("Abri absent · Aucune récupération nocturne prévue");
+    if (f.approach?.missingMl) warnings.push("Vers le camp · Manque " + num(f.approach.missingMl) + " ml d’eau");
+    if (f.approach?.missingG) warnings.push("Vers le camp · Manque " + num(f.approach.missingG) + " g de glucides");
+    if (camp && !f.camp && !shelters.length) warnings.push("Abri absent · Aucune récupération nocturne prévue");
     if (f.sleepWalkS) warnings.push("Nuit impossible · Il manque " + num(Math.ceil(f.sleepWalkS / 60)) + " min de marche. La suite est calculée sans sommeil.");
-    if (night && i >= cooking.meals) warnings.push("Repas chaud manquant");
-    if (night && (!duvet || !pad)) warnings.push("Couchage incomplet");
-    if (night && temperature != null && comfortC != null && temperature < comfortC)
+    if (missingMeals.has(legs[i])) warnings.push("Repas chaud manquant");
+    const issue = campWarning(f.camp);
+    const pitch = camp && !issue;
+    if (pitch && (!duvet || !pad)) warnings.push("Couchage incomplet");
+    if (pitch && temperature != null && comfortC != null && temperature < comfortC)
       warnings.push("À l’arrivée, " + num(temperature, 1) + " °C actuellement. Confort du duvet à partir de " + num(comfortC) + " °C.");
-    if (f.capacityGapMl) warnings.push("Capacité à ajouter entre deux pleins · " + num(f.capacityGapMl) + " ml");
-    const alert = warnings.length || f.missingMl || f.missingG;
+    const gap = Math.max(f.capacityGapMl || 0, f.approach?.capacityGapMl || 0);
+    if (gap) warnings.push("Capacité à ajouter entre deux pleins · " + num(gap) + " ml");
+    const alert = issue || warnings.length || f.missingMl || f.missingG;
     if (alert && first < 0) first = i;
     const open = shortage >= 0 ? i === shortage : i === first;
     const line = (label, need, left, missing, unit) => row(label + " · " + num(need) + unit,
       missing ? "Manque " + num(missing) + unit : "Reste " + num(left) + unit, missing ? "av-short" : "");
     return '<details' + (open ? " open" : "") + '><summary>' +
-      esc((offset + i + 1) + ". " + name) + (alert ? ' <span>À vérifier</span>' : "") + "</summary>" +
+      esc((offset + i + 1) + ". " + name) +
+      (pitch ? " · Bivouac" : f.refuge ? " · Nuit en refuge" : "") +
+      (alert ? " <span>" + (issue ? "Bivouac à revoir" : "À vérifier") + "</span>" : "") + "</summary>" +
       note(metres(length) + " · D+ " + num(up) + " m · " + clock(Math.ceil(seconds)) + " en marche") +
       line("Eau", f.needMl, f.leftMl, f.missingMl, " ml") +
       line("Glucides", f.needG, f.leftG, f.missingG, " g") +
@@ -251,12 +286,15 @@ function stageReport(s, legs) {
     row(metres(total) + " · D+ " + num(climb) + " m", shortage >= 0 ? "Manque dès l’étape " + (offset + shortage + 1)
       : first < 0 ? "Provisions suffisantes" : "Vérifier l’étape " + (offset + first + 1),
       first < 0 ? "av-enough" : "av-short") +
-    (nights ? row("Repas chauds entre les étapes", Math.min(nights, cooking.meals) + " / " + nights,
-      cooking.meals < nights ? "av-short" : "") : "") +
+    (nights > camps.length ? row("Nuits en refuge", num(nights - camps.length)) +
+      note("Dortoir et eau du refuge. Aucun repas ni réservation automatique.") : "") +
+    (possible.length ? row("Repas chauds au bivouac", Math.min(possible.length, cooking.meals) + " / " + possible.length,
+      missingMeals.size ? "av-short" : "") : "") +
     (stock.deficitMl ? note("Déficit initial de " + num(stock.deficitMl) + " ml ajouté aux besoins de marche.") : "") +
     rows.join("") +
     (stock.mixMl ? note("Pour utiliser toutes tes poudres, vérifie que tu peux préparer " + num(stock.mixMl) + " ml de boisson.") : "") +
-    note("Effort et météo du moment. Le calcul suit le sac et la fatigue, avec des prises régulières et le meilleur abri emporté sur terrain plat. Aucun achat prévu. Vérifie sur place si tu peux bivouaquer.") +
+    note("Effort et météo du moment. Le calcul suit le sac et la fatigue, avec des prises régulières. Aucun achat prévu." +
+      (camps.length ? " Les emplacements sont indicatifs. Vérifie le terrain et l’orientation sur place avant de monter ton abri." : "")) +
     "</div>";
 }
 
@@ -293,7 +331,8 @@ function planProgress({ plan, names }) {
     const { planned, actual, direct, interrupted } = leg;
     return "<details><summary>" + esc(title) + "<small>" + status +
       (actual ? " · " + metres(actual.metres) + " · " + clock(actual.seconds) : " · Prévision enregistrée") +
-      "</small></summary>" + comparisonTable(title, planned, actual) +
+      (i + 1 < names.length ? (leg.refuge ? " · Nuit prévue en refuge" : campWarning(leg.camp) ? " · Bivouac à revoir" : " · Bivouac prévu") : "") +
+      "</small></summary>" + campAdvice(leg.camp) + comparisonTable(title, planned, actual) +
       (actual ? note("Le GPS prévoit le trajet jusqu’au repère. La mesure s’arrête dès que le passeport valide l’arrivée dans son périmètre.") : "") +
       (direct ? note("Prévision en liaison directe hors réseau.") : "") +
       (interrupted ? note("Retour par les secours pendant cette étape. Seule la marche est comptée.") : "") + "</details>";
@@ -341,14 +380,18 @@ function itinerary(s) {
   const ids = plan.ids || [""];
   const fields = ids.map((id, i) => {
     const places = plan.places.filter(p => i ? p.id !== ids[i - 1] : !p.here && p.id !== saved?.ids[offset - 1]);
+    const night = !id || i + 1 === ids.length ? "" : places.find(p => p.id === id)?.guarded
+      ? '<label class="av-night">Nuit<select data-night="' + i + '" aria-label="Nuit après l’étape ' + (offset + i + 1) + '">' +
+        '<option value="camp">Bivouac</option><option value="refuge"' + (plan.refuges?.[i] ? " selected" : "") + '>Refuge gardé</option></select></label>'
+      : '<small class="av-night">Nuit en bivouac</small>';
     return '<div class="av-leg-picker"><label><span>' + (offset + i + 1) + '</span><select data-stage="' + i +
       '" aria-label="Arrivée de l’étape ' + (offset + i + 1) + '"><option value="">Choisir une arrivée</option>' +
       places.map(p => '<option value="' + esc(p.id) + '"' + (id === p.id ? " selected" : "") + '>' +
         esc(p.name + " · " + p.kind) + "</option>").join("") + "</select></label>" +
-      (ids.length > 1 ? button("stage-remove", "×", String(i), 'aria-label="Retirer l’étape ' + (i + 1) + '"') : "") + "</div>";
+      (ids.length > 1 ? button("stage-remove", "×", String(i), 'aria-label="Retirer l’étape ' + (offset + i + 1) + '"') : "") + night + "</div>";
   });
   const ready = ids.every(Boolean);
-  return title + (saved?.ids.length ? note("Enregistrer la suite remplace ses prévisions et redémarre la mesure ici. Les étapes validées et leurs bilans sont conservés.") : "") + note("Départ ici · Jusqu’à " + plan.limit + " étapes. Le calcul prévoit un repas chaud entre les étapes et un plein à chaque point d’eau connu sur le trajet ou refuge gardé d’étape.") +
+  return title + (saved?.ids.length ? note("Enregistrer la suite remplace ses prévisions et redémarre la mesure ici. Les étapes validées et leurs bilans sont conservés.") : "") + note("Départ ici · Jusqu’à " + plan.limit + " étapes. Choisis où dormir à chaque refuge gardé intermédiaire. Prévois un repas chaud par bivouac. Plein d’eau aux sources connues accessibles et aux refuges gardés intermédiaires.") +
     '<div class="av-stages">' + fields.join("") + actions(
       ids.length + offset < plan.limit ? button("stage-add", "+ Étape", "", ready ? "" : "disabled") : "",
       button("stage-estimate", "Estimer", "", 'class="av-primary"' + (ready ? "" : " disabled"))) +
