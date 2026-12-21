@@ -553,13 +553,13 @@ export function renderBook(view, s, gear = {}, command) {
       return (
         "<h3>" + esc(s.status.goal?.name || "Hospice de France") + "</h3>" +
         note(
-          `Suis le chemin vers la porte et choisis « Entrer au refuge ». Le refuge offre ton kit de départ. Tes succès débloquent le matériel durable, à retirer gratuitement en boutique. Les gouttes servent aux consommables. Tu peux aussi te réchauffer et boire gratuitement. Le premier tampon rapporte ${drops(j.rewards.firstHut)}. S’il fait froid, pense à la couverture de survie à 30 gouttes avant de repartir.`,
+          `Récupère ton kit de départ au refuge. Le premier tampon rapporte ${drops(j.rewards.firstHut)}.`,
         ) +
         (s.status.goal
           ? actions(main("approach", "Aller à la porte"))
           : note("Destination indisponible.")) +
         note(
-          "Règle l’intensité pour doser ton effort. Le sentier de départ est accessible sans crampons. Dirige-toi au clavier ou au toucher pour changer de cap.",
+          "Touche le terrain ou utilise les flèches pour changer de cap.",
         )
       );
     case "athlete":

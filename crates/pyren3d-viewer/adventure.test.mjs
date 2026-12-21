@@ -41,7 +41,7 @@ test("le pseudo est le seul réglage du personnage, le départ reste propre aux 
 
 test("a first approach yields to a running GPS, a decision, then a hut", () => {
   const trail = { goal: { distance: 1347, bearing: 182 } };
-  assert.match(nextStep(trail, null), /^Hospice de France · 1,35 km S$/);
+  assert.match(nextStep(trail, null), /^Rejoindre · Hospice de France · 1,35 km S$/);
   assert.equal(nextStep(trail, 2200), "");
   assert.match(nextStep({ ...trail, guarded: true }, 10), /Boutique/);
   assert.match(nextStep({ guarded: true, rest: { kind: "sleep", remaining: 120 } }, null), /02:00/);

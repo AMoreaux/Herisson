@@ -176,6 +176,9 @@ function quickBar() {
   return `<div id="rh-quick" role="group" aria-label="Actions rapides" hidden>
     ${press("follow", '<span></span>Auto', 'id="rh-follow" hidden')}
     <div id="rh-slots"></div>
+    ${press("portions", "▾", 'id="rh-portions" aria-label="Choisir la portion" aria-haspopup="dialog" hidden')}
+    ${press("camp-kit", icon("tent") + "Bivouac", 'id="rh-camp-kit" hidden')}
+    ${press("gear", '<kbd>B</kbd>' + icon("bag") + "Sac", 'id="rh-gear" aria-label="Équipement" aria-keyshortcuts="B O" hidden')}
     ${press("river", icon("drop") + '<span><b id="rh-river-action"></b><small>Rivière · potabilité non garantie</small></span>', 'id="rh-river" hidden')}
   </div>`;
 }
@@ -197,9 +200,14 @@ export function followAction(s) {
     : { control: "pause", label: "Mettre la course en pause", icon: "pause" };
 }
 
-export function quickActions(s, buttons) {
+function selectedPortion(quick, selected) {
+  return quick?.portions?.find(item => item.id === selected) || quick?.portions?.[0] || quick?.food;
+}
+
+export function quickActions(s, buttons, selected) {
   if (!s.free || s.finished || s.ready || !s.quick) return {};
-  const { water, food, layers = [], gear = [], busy } = s.quick;
+  const food = s.adventure ? selectedPortion(s.quick, selected) : s.quick.food;
+  const { water, layers = [], gear = [], busy } = s.quick;
   const stop = buttons.find(b => b.progress != null);
   const blocked = s.paused ? "Reprends la partie pour agir" : busy || stop ? "Action en cours" : "";
   const actions = {};
@@ -397,6 +405,7 @@ const markup = () => `
   </div>
   </section></div>
   <div class="rh-controls rh-course">
+  <div id="rh-field" hidden></div>
   <section class="rh-effort rh-glass">
   ${adventureVitals}
   <div class="rh-between"><label for="rh-power" title="J et K pour ajuster par pas de 1 %">Intensité</label><small id="rh-current-pace" title="Allure ou vitesse et pente"></small><strong id="rh-target"></strong></div>
@@ -414,6 +423,7 @@ const markup = () => `
   </nav>
   ${press("incidents", "", 'id="rh-incident-now" hidden aria-live="polite"')}
   <div id="rh-options" class="rh-pop rh-glass" hidden>
+  ${press("feedback", "Donner un avis", 'id="rh-feedback" hidden')}
   ${press("layout", "Déplacer les commandes")}
   ${press("home", "Retour à l’accueil")}
   ${press("incidents", "Imprévus de course", 'class="rh-course" id="rh-incidents-open" aria-haspopup="dialog"')}
@@ -668,7 +678,7 @@ function init() {
     <div id="rh-ridge">${icon("ridge")}<b id="rh-ridge-alt"></b><span id="rh-ridge-distance"></span></div>
     <button id="rh-scenery" type="button" aria-expanded="false">${icon("layers")}<span>Commandes</span></button>
     <div id="rh-views">
-      ${press("sit","S’asseoir",'id="rh-sit" class="rh-discovery"')}
+      ${press("sit",'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 5h18v6H3zM2 15h20M6 11v9m12-9v9"/></svg>S’asseoir','id="rh-sit" class="rh-discovery"')}
       ${press("view:center",icon("center"),'id="rh-center" aria-label="Recentrer sur le coureur" title="Recentrer sur le coureur"')}
       ${press("views",icon("camera")+'<span id="rh-view-label"></span>'+icon("arrow"),'id="rh-view-toggle" aria-expanded="false" aria-controls="rh-view-list" title="Changer de caméra · C"')}
       <div id="rh-view-list" hidden role="group" aria-label="Caméras">
@@ -679,7 +689,7 @@ function init() {
       ${icon("pin")}
       <div><b id="rh-walk-name"></b><small id="rh-walk-left"></small></div>
       ${press("pause-walk",icon("pause"),'id="rh-walk-pause" aria-keyshortcuts="Space"')}
-      ${press("stop-walk",icon("close"),'aria-label="Arrêter le trajet" title="Arrêter · Échap" aria-keyshortcuts="Escape"')}
+      ${press("stop-walk",icon("close")+'<span>Arrêter</span>','aria-label="Arrêter le trajet" title="Arrêter · Échap" aria-keyshortcuts="Escape"')}
     </div>
     <div id="rh-fork" hidden>Bifurcation · Garde ↑ et choisis avec ← ou →</div>
     <div id="rh-keys">Clic pour avancer · Glisser pour regarder · C Caméra · M Carte</div>`;
@@ -855,12 +865,40 @@ function init() {
     () => { control("pause"); tick(); },
     () => { adventureCommand("cook", { id: "ration-cafe" }); tick(); },
   );
-  // The mobile Adventure toolbar lives outside the race HUD.
-  by("rh-sit").onclick = e => {
-    e.stopPropagation();
-    if (e.detail) e.currentTarget.blur();
-    activate("sit");
-  };
+  const portions = document.createElement("dialog");
+  portions.id = "rh-food-choice";
+  portions.setAttribute("aria-label", "Choisir la portion");
+  body.append(portions);
+  let selected, hold;
+  function chooseFood() {
+    if (!live?.adventure || !(live.quick?.portions?.length > 1) || document.querySelector("dialog[open]")) return;
+    portions.replaceChildren();
+    for (const food of live.quick.portions) {
+      const button = document.createElement("button");
+      button.textContent = food.name + " ×" + food.count + " · " + num(food.g) + " g de glucides";
+      button.setAttribute("aria-pressed", String(food === selectedPortion(live.quick, selected)));
+      button.onclick = () => {
+        selected = food.id;
+        supplyNotice = food.name + " · " + num(food.g) + " g de glucides";
+        supplyUntil = performance.now() + 3200;
+        portions.close();
+        tick();
+      };
+      portions.append(button);
+    }
+    const cancel = document.createElement("button");
+    cancel.textContent = "Annuler";
+    cancel.onclick = () => portions.close();
+    portions.append(cancel);
+    portions.showModal();
+  }
+  const slots = by("rh-slots");
+  slots.addEventListener("pointerdown", e => {
+    if (e.isPrimary && e.button === 0 && e.target.closest("#rh-quick-food:enabled") && live?.adventure && live.quick?.portions?.length > 1)
+      hold = setTimeout(chooseFood, 500);
+  });
+  for (const event of ["pointerup", "pointercancel", "pointerleave"])
+    slots.addEventListener(event, () => clearTimeout(hold));
   const panorama = adventurePanorama(by("viewport"));
   const updateForm = mountForm(root);
   const updateReadings = mountReadings(by("rh-readings"), true);
@@ -943,7 +981,10 @@ function init() {
     const bar = by("rh-quick");
     const follow = followAction(s);
     const slots = Object.entries(actions);
-    bar.hidden = !follow && !slots.length;
+    by("rh-gear").hidden = !s.adventure;
+    by("rh-portions").hidden = !s.adventure || !(s.quick?.portions?.length > 1);
+    by("rh-camp-kit").hidden = !s.adventure || !s.quick?.shelter;
+    bar.hidden = !s.adventure && !follow && !slots.length;
     if (bar.hidden) return;
     const auto = by("rh-follow");
     auto.hidden = !follow;
@@ -977,10 +1018,11 @@ function init() {
       if (follow) control(follow.control);
       return;
     }
-    const slot = quickActions(live, live.adventure ? [] : packActions())[action.slice("quick:".length)];
+    const slot = quickActions(live, live.adventure ? [] : packActions(), selected)[action.slice("quick:".length)];
     if (!slot?.enabled) return;
     if (live.adventure) {
-      const food = live.quick.food;
+      if (portions.open) return;
+      const food = selectedPortion(live.quick, selected);
       const op = { water: "drink", food: "eat", fill: "fill", cup: "cup" }[slot.kind];
       try {
         adventureCommand(op, op === "eat" ? { id: food.id } : {});
@@ -1207,6 +1249,17 @@ function init() {
       panel();
       return incidents.open(live);
     }
+    if (action === "feedback") {
+      panel();
+      return by("feedback-open").click();
+    }
+    if (action === "portions") return chooseFood();
+    if (action === "gear" || action === "camp-kit") {
+      if (!live.adventure || document.querySelector("dialog[open]")) return;
+      by("av-quick").querySelector('[data-av="pack"]').click();
+      if (action === "camp-kit") by("av-dialog").querySelector(".av-camp-heading")?.focus();
+      return;
+    }
     if (action === "sit") {
       showViews(false);
       if (!control("sit").seated) return;
@@ -1354,7 +1407,7 @@ function init() {
       if (!live || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
       const bagKey = e.code === "KeyB" || e.code === "KeyO";
       if (root.hidden) return;
-      if (dialog.open || incidents.dialog.open || e.target.closest?.(".gauge-detail")) {
+      if (dialog.open || portions.open || incidents.dialog.open || e.target.closest?.(".gauge-detail")) {
         e.stopImmediatePropagation();
         return;
       }
@@ -1387,7 +1440,7 @@ function init() {
         e.preventDefault();
         if (e.repeat) return;
         if (raceMenuBlocked(live.free)) return;
-        return activate("bag");
+        return activate(live.adventure ? "gear" : "bag");
       }
       if (inPanel || raceMenuBlocked(live.free)) return;
       if (live.adventure && e.key.toLowerCase() === "m" && !document.querySelector("dialog[open]")) {
@@ -1516,6 +1569,7 @@ function init() {
     const discovery = !!s.discovery;
     const preparing = discovery || !!s.ready;
     const bag = by("rh-bag");
+    by("rh-feedback").hidden = !s.adventure;
     bag.hidden = discovery;
     bag.setAttribute("aria-controls", preparing ? "rh-kit" : "rh-pack");
     if (preparing) bag.setAttribute("aria-haspopup", "dialog");
@@ -1524,7 +1578,7 @@ function init() {
     if (s.adventure) {
       const { hour, light } = adventureClock(s.scene, s.daylightS);
       set("rh-adv-hour", s.season ? hour + " · " + s.season : hour);
-      set("rh-daylight", light);
+      set("rh-daylight", s.daylightS > 0 ? light : "");
     }
     set(s.adventure ? "rh-adv-elapsed" : "rh-timer", elapsed(Math.floor(s.time)));
     by("rh-plan").hidden = preparing;
@@ -1609,7 +1663,8 @@ function init() {
       : s.adventure ? "Clic pour avancer, ZQSD ou flèches pour marcher. J et K règlent l’intensité."
       : "Clic pour avancer, ZQSD ou flèches · Maj pour " + (s.swimming ? "accélérer" : "courir"));
     if (s.adventure) {
-      paintQuick(s, [], quickActions(s, []));
+      if (selected && !s.quick?.portions?.some(item => item.id === selected)) selected = undefined;
+      paintQuick(s, [], quickActions(s, [], selected));
       const feedback = performance.now() < supplyUntil ? supplyNotice : "";
       by("rh-limit").hidden = !feedback;
       set("rh-limit", feedback);
@@ -1740,10 +1795,19 @@ function init() {
       resetSheet?.(!!next?.adventure);
       root.querySelector(".rh-route").hidden = !!next?.adventure;
       // Keep GPS and effort together above the terrain on small screens.
-      if (next?.adventure) root.querySelector(".rh-controls").prepend(by("rh-stop-walk"));
-      else if (live?.adventure) by("rh-fork").before(by("rh-stop-walk"));
-      if (next?.adventure && body.hasAttribute("data-mobile")) by("av-goal").before(by("rh-sit"));
-      else if (live?.adventure) by("rh-center").before(by("rh-sit"));
+      if (next?.adventure) {
+        by("rh-field").hidden = false;
+        by("rh-field").append(by("av-goal"), by("rh-stop-walk"), by("rh-quick"));
+        by("rh-camp-kit").before(by("rh-sit"));
+      } else if (live?.adventure) {
+        by("rh-field").hidden = true;
+        by("rh-fork").before(by("rh-stop-walk"));
+        by("av-quick").append(by("av-goal"));
+        by("rh-center").before(by("rh-sit"));
+        root.querySelector(".rh-controls").append(by("rh-quick"));
+        portions.close();
+        selected = undefined;
+      }
       if (next && body.hasAttribute("data-mobile")) {
         // Keep a single speed selector and leave the map clear on small screens.
         if (next.discovery) by("rh-more").before(by("rh-speed"));

@@ -363,6 +363,22 @@ impl App {
                 state["journal"] = adventure.status([self.trail.free.x, self.trail.free.y]);
                 state["journal"]["heading"] = json!(self.camera.heading_deg);
                 let mut quick = quick_supplies(run, true);
+                quick["shelter"] = json!(adventure.pack.can_survey_camp());
+                quick["portions"] = Value::Array(
+                    run.rt
+                        .fuel
+                        .stock
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, f)| f.left > 0 && f.portion.dilution_l == 0.)
+                        .map(|(index, f)| {
+                            json!({
+                                "id":pyren3d_terrain::aventure::pack::Pack::food_id(index),
+                                "name":f.nom, "count":f.left, "g":f.glucides_g
+                            })
+                        })
+                        .collect(),
+                );
                 let hut = state["journal"]["guarded"] == true;
                 quick["busy"] = json!(
                     run.rt.standing_still()

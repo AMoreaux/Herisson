@@ -42,6 +42,12 @@ Bouge la souris, touche l’écran ou utilise le clavier pour retrouver les comm
 
 Pendant cette halte, le temps passe et le personnage reste exposé au froid. Pour suspendre la simulation, utilise **Pause** ou **Espace**. La pause automatique après trois minutes d’inactivité reste active.
 
+## Actions sur le terrain
+
+**Rejoindre** lance le guidage vers le premier refuge. Au même endroit, tu vois ensuite le trajet restant puis **Entrer au refuge**. Les récompenses restent sous le carnet.
+
+Les actions se trouvent près de l’intensité, à droite sur grand écran. **Sac** (B ou O) ouvre l’équipement. **S’asseoir** apparaît quand le terrain le permet. Avec un abri dans le sac, **Bivouac** donne accès aux emplacements. **Boire** (3) et **Manger** (4) utilisent les provisions emportées. Si tu as plusieurs aliments, maintiens **Manger** ou touche la flèche pour choisir la prochaine portion sans la consommer. Les poudres à diluer se préparent dans le sac.
+
 ## Suivre son état pendant la marche
 
 À côté de **Pause**, tu vois l’heure et la saison du jeu, puis le temps réel restant avant le coucher du soleil. Pour prévoir ton retour, compare ce délai au temps de marche indiqué par le GPS. Le calcul utilise l’horizon astronomique au centre du massif. Une crête peut te faire passer à l’ombre plus tôt. La nuit, la mention **Il fait nuit** remplace le décompte.
@@ -135,7 +141,7 @@ Avant ta première visite, le retour se fait à l’Hospice de France. Le trajet
 1. Se connecter puis choisir **Aventure** sur l’accueil. Saisir un pseudo visible en multijoueur. Un champ vide donne « Aventurier ». Pour le changer, ouvrir **Modifier mon pseudo** dans un refuge gardé. Le personnage a une apparence par défaut et les anciennes parties conservent la leur.
 2. Chaque nouveau personnage démarre à côté du van sur le parking de **l’Hospice de France**, sans tampon ni équipement, avec **300 gouttes**. Elles ne comptent pas dans les gains de la sortie. Une sauvegarde existante conserve sa position, ses objets, son solde et son départ.
 3. Pour une [tentative vérifiée](aventure-records.md#vérifier-et-partager-une-expédition), activer le suivi dans **Carnet > Records et fantômes** avant de marcher avec un compte synchronisé. Cette étape est facultative.
-4. Toucher **Hospice de France** près du **Carnet** puis **Aller à la porte**. Une direction au clavier ou au joystick reprend la main. Échap annule la destination. Espace met en pause.
+4. Choisir **Rejoindre · Hospice de France** dans la barre d’actions. Une direction au clavier ou au joystick reprend la main. Échap annule la destination. Espace met en pause.
 5. À **l’Hospice de France**, poursuivre jusqu’à la porte puis toucher **Entrer au refuge**. Le premier tampon rapporte 30 gouttes. À la première entrée, le refuge offre un **kit de départ** avec haut en mérinos, coupe-vent, short léger, chaussures de sentier, frontale, ceinture, flasque pleine de 500 ml et barre. Le personnage s’équipe automatiquement et garde ses gouttes. Une ancienne partie reçoit les catégories manquantes à la prochaine entrée. Le matériel du coffre compte comme possédé.
 6. Dans **Équipement**, boire puis choisir **Remplir d’eau**. Dans un refuge gardé, le remplissage et les changements d’équipement sont immédiats. Dehors, le compte à rebours précise le geste en cours. Sélectionner la flasque pour boire 150 ml ou la déplacer. Au refuge, **Déposer dans le coffre** libère son emplacement. Dans **Coffre**, choisir où la reprendre.
 7. Ouvrir le tableau des expéditions ou demander conseil au gardien. Le gardien tient compte du trajet calculé et de la préparation du personnage. Suivre un objectif reste facultatif. Le panneau des voies indique les conditions estimées dans le jeu.
