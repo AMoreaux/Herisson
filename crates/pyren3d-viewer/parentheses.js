@@ -2,6 +2,7 @@ import { passage } from "./passage.js";
 import { dreamOverlay } from "./dream.js";
 // The viewer owns the clock. The controls only read it or request a change.
 export const stories = [
+  { minutes: 4, id: "noel", title: "La tournée des étoiles", from: "24 décembre · Les grelots passent le col", to: "Sous chaque étoile, un cadeau attend le matin" },
   { minutes: 4, id: "aube", title: "Le voleur d’aurore", from: "Au bivouac · Une étincelle emporte le matin", to: "Le dormeur respire encore" },
   { minutes: 4, id: "lac", title: "Le lac à l’envers", from: "Au bivouac · La pluie retourne aux étoiles", to: "Le dormeur respire encore" },
   { minutes: 5, id: "retour", title: "Le fil des lanternes", from: "Au bivouac · Une cloche appelle au loin", to: "Le dormeur respire encore" },
@@ -127,7 +128,7 @@ export function parenthese(story) {
     </div>`;
   document.body.append(film);
   const el = selector => film.querySelector(selector);
-  const dream = ["aube", "lac", "retour", "songe", "goutte", "braise", "souffle", "gypaete", "automnes"].includes(story.id)
+  const dream = ["noel", "aube", "lac", "retour", "songe", "goutte", "braise", "souffle", "gypaete", "automnes"].includes(story.id)
     ? dreamOverlay(film, story.id) : null;
   const toggle = el("[data-toggle]"), slider = el("input");
   const send = (value, seconds) => {

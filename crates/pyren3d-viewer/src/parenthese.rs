@@ -33,7 +33,7 @@ pub enum Story {
 }
 
 impl Story {
-    const ALL: [Self; 16] = [
+    const ALL: [Self; 17] = [
         Self::Tale(Tale::Aurora),
         Self::Tale(Tale::Mirror),
         Self::Tale(Tale::Lantern),
@@ -50,6 +50,7 @@ impl Story {
         Self::Tale(Tale::Years),
         Self::Tale(Tale::Ember),
         Self::Tale(Tale::Wind),
+        Self::Tale(Tale::Christmas),
     ];
     pub fn from_id(id: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|s| s.id() == id)

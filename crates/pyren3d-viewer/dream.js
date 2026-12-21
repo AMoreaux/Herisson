@@ -292,7 +292,10 @@ export function dreamOverlay(parent, story = "songe") {
 
 // Particles in camera space. The world, ridge silhouettes, bodies and
 // celestial alignment stay in the viewer's depth-tested scene.
+import { christmas } from "./christmas.js";
+
 function elements(story,reduced) {
+  if (story === "noel") return (ctx, t) => christmas(ctx, t, reduced);
   const rand=randomStream(642);
   const motes=Array.from({length:380},()=>[rand(),rand(),rand(),rand()]);
   let sky;

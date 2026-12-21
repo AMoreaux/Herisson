@@ -43,3 +43,13 @@ test("every story has its own light path and musical interval", async () => {
     assert.ok(count > 0 && from > 0 && to > 0);
   }
 });
+
+test("Christmas alternates shelters and camps and restores each delivery after seeking", async () => {
+  const { delivery } = await import("./christmas.js");
+  assert.equal(stories.find(s => s.id === "noel").minutes, 4);
+  for (const [index, t] of [42,94,162,216].entries()) {
+    assert.deepEqual(delivery(t), { index, camp: index%2 === 1, presence: 1, local: 0 });
+    assert.equal(delivery(t+14).presence, 0);
+    assert.equal(delivery(t-6).local, -6);
+  }
+});

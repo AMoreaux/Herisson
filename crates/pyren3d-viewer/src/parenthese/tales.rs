@@ -11,6 +11,7 @@ pub enum Tale {
     Mirror,
     Lantern,
     Race,
+    Christmas,
     Bird,
     Drop,
     Eclipse,
@@ -47,6 +48,7 @@ impl Tale {
             Mirror => "lac",
             Lantern => "retour",
             Race => "frontales",
+            Christmas => "noel",
             Bird => "gypaete",
             Drop => "goutte",
             Eclipse => "eclipse",
@@ -59,7 +61,7 @@ impl Tale {
     pub fn duration(self) -> f64 {
         match self {
             Wolf | Ember => 180.,
-            Aurora | Mirror | Eclipse | Years | Bird => 240.,
+            Aurora | Mirror | Eclipse | Years | Bird | Christmas => 240.,
             _ => 300.,
         }
     }
@@ -71,6 +73,8 @@ impl Tale {
             Mirror => -128. + 109. * wave(t, 15., 62., 172., 223.),
             Lantern => -128. - 142. * wave(t, 40., 137., 174., 276.),
             Race => -168. + 156. * ease(t, 122., 271.) + 47. * ease(t, 242., 297.),
+            // Christmas Eve, 21:00 UTC. Midnight in the valley at the last stop.
+            Christmas => return 1_798_146_000_000. + t * 0.6 * MINUTE,
             Bird => -8. + 155. * ease(t, 0., 231.),
             Drop => 692. + 320. * ease(t, 90., 278.),
             Eclipse => 275. - 393. * wave(t, 37., 115., 134., 207.),
@@ -111,6 +115,7 @@ impl Tale {
                 0.,
             ),
             Race => (15., 6. + 30. * storm, 4. + 83. * storm, 4. * storm),
+            Christmas => (-8., 4. + 13. * gust, 4., 0.),
             Bird => (
                 11.,
                 8. + 39. * wave(t, 11., 30., 72., 124.) + 7. * gust,
@@ -420,6 +425,7 @@ mod tests {
             (Mirror, 240),
             (Lantern, 300),
             (Race, 300),
+            (Christmas, 240),
             (Bird, 240),
             (Drop, 300),
             (Eclipse, 240),
