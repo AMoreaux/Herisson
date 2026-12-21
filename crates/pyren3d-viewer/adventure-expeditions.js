@@ -101,7 +101,7 @@ function questRow(s, item, selected) {
   const { site, route, reason } = item;
   const hint = !reason || !route ? "" : route.access.closed || site.access?.closed ? "Voie fermée"
     : minParty(item) > s.status.size ? "Cordée requise" : route.access.firstBlock ? "Passage bloqué" : "À vérifier";
-  const state = [s.journey.pin === site.id && "Suivi", hint].filter(Boolean).join(" · ");
+  const state = [s.journey.pin === site.id && "Objectif", hint].filter(Boolean).join(" · ");
   return `<button class="av-quest-row" data-av="quest" data-id="${esc(site.id)}" ${selected ? 'aria-current="true"' : ""}>
     ${art(site.kind || site.id)}
     <span><b>${esc(site.name)}</b><small>${site.goal || stats(route)}</small>
@@ -114,7 +114,7 @@ function pin(s, site) {
   if (site.visited) return "";
   const active = s.journey.pin === site.id;
   const style = site.goal && !active ? 'class="av-primary"' : "";
-  return button("pin", active ? "Ne plus suivre" : s.journey.pin ? "Remplacer l’objectif" : "Suivre",
+  return button("pin", active ? "Retirer l’objectif" : s.journey.pin ? "Remplacer l’objectif" : "Définir comme objectif",
     active ? "" : site.id, held(s) ? "disabled" : style);
 }
 
@@ -169,7 +169,7 @@ function water(s) {
 }
 
 function gps(s, item) {
-  if (s.status.room) return main("gps", "Sortir et partir", item.site.id);
+  if (s.status.room) return main("gps", "Sortir et suivre l’itinéraire", item.site.id);
   return s.status.gps === false ? "" : main("gps", "Lancer le GPS", item.site.id);
 }
 
@@ -182,14 +182,23 @@ function firstLoopAdvice(pack) {
 }
 
 export function preparation(plan, pack) {
-  if (!plan) return "";
-  const bottle = pack.items.some(i => i.kind === "bottle" && i.qty && i.capacityMl > i.waterMl);
-  const water = plan.needMl > plan.waterMl;
-  const food = plan.needG > plan.carbsG;
-  if (!water && !food) return "";
-  return actions(water && bottle ? main("fill", "Remplir mes flasques") : "",
-    water && !bottle ? main("prepare", "Trouver une flasque", "water") : "",
-    food ? (water ? button : main)("prepare", "Ajouter des glucides", "food") : "");
+  if (!plan) return {};
+  const controls = {};
+  if (plan.needMl > plan.waterMl) {
+    const bottle = pack.items.some(i => i.kind === "bottle" && i.qty && i.capacityMl > i.waterMl);
+    controls.water = bottle ? button("fill", "Remplir mes flasques") : button("prepare", "Trouver une flasque", "water");
+  }
+  if (plan.needG > plan.carbsG) controls.food = button("prepare", "Ajouter des glucides", "food");
+  if (plan.deficitMl && pack.sipMl) controls.drink = button("cup", "Boire " + num(pack.sipMl) + " ml au refuge");
+  return controls;
+}
+
+function markers(s, site) {
+  if (site.kind === "loop") return "";
+  const mapped = site.visited || site.known || s.journey.pin === site.id;
+  const map = mapped ? '<span role="status">✓ Sur la carte</span>'
+    : button("identify", "Ajouter à la carte", site.id, held(s) ? "disabled" : "");
+  return `<div class="av-markers">${pin(s, site)}${map}</div>`;
 }
 
 const localArrival = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Madrid", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -201,15 +210,15 @@ function forecast(s, site, f) {
   const thermal = [f.cold && "Froid", f.hot && "Chaleur"].filter(Boolean).join(" et ") || "Confort";
   const fatigue = num(100 * Math.max(...Object.values(f.fatigue))) + " %";
   return `<section class="av-forecast">
-    <strong>${trip} · ${returning ? "Retour" : "Arrivée"} · ${localArrival.format(f.arrivalMs)}</strong>
+    <strong>${trip} · fin estimée le ${localArrival.format(f.arrivalMs)}</strong>
     <div>Fatigue finale ≈ ${fatigue} · ${thermal}</div>
     ${f.badges.length ? note("Succès possibles · " + f.badges.join(" · ")) : ""}
-    ${note("À effort et météo actuels, avec les provisions emportées, sans arrêt." + (f.round ? " Retour par le même chemin. Le GPS s’arrête à destination." : ""))}
+    ${note("Sans pause, à effort et météo constants." + (f.round ? " Même chemin au retour." : ""))}
     ${f.plan ? `<details><summary>Optimiser mon équipement</summary>
       ${note("Avec tes affaires et le coffre, sans achat. Vérifie le remplissage des flasques.")}
       <ul>${f.plan.changes.map(i => `<li>${esc(i.name)}${i.qty > 1 ? " ×" + i.qty : ""} · ${slotNames[i.slot]}</li>`).join("")}</ul>
       ${actions(button("equip-plan", "Appliquer et recalculer", site.id, held(s) ? "disabled" : 'class="av-primary"'))}
-    </details>` : note("Aucun changement proposé avec tes affaires.")}
+    </details>` : ""}
   </section>`;
 }
 
@@ -224,40 +233,39 @@ function routeDetail(s, item, advice, alternative) {
   const kit = gate && !gate.closed && !site.access?.closed
     ? routeKit({ ...gate, minimum: group }, route?.seconds, afterDark ? 0 : s.daylightS, s.pack) : "";
   const altitude = site.alt && (site.estimated ? "≈ " : "") + num(site.alt) + " m";
-  const label = [kinds[site.kind], altitude, active && "Objectif suivi"].filter(Boolean).join(" · ");
+  const label = [kinds[site.kind], altitude, active && "Objectif actif"].filter(Boolean).join(" · ");
   const fallback = alternative && !stop ? `<section class="av-fallback">
     <strong>Autre trajet possible maintenant</strong>
     <p>${esc(alternative.site.name)} · ${stats(alternative.route)}</p>
     ${alternative.route.access.gear?.optional ? note("Crampons facultatifs sur ce trajet.") : ""}
     ${actions(button("quest", "Voir le trajet", alternative.site.id), gps(s, alternative))}
   </section>` : "";
-  const prepare = s.status.room && canStart ? preparation(route.supplies, s.pack) : "";
-  const go = canStart && (!reason || item.advisory) && !(advice && stop) ? (prepare ? button("gps", "Partir quand même", site.id) : gps(s, item)) : "";
+  const prepare = s.status.room && canStart ? preparation(route.supplies, s.pack) : {};
+  const go = canStart && (!reason || item.advisory) && !(advice && stop) ? (prepare.water || prepare.food ? button("gps", "Partir quand même", site.id) : gps(s, item)) : "";
   const optional = (s.status.room || s.status.gps !== false) && canStart && reason && !item.advisory && !advice
     ? button("gps", gate.firstBlock ? "GPS jusqu’au passage" : "Partir quand même", site.id) : "";
   return `<div class="av-quest-detail" tabindex="-1" data-target="${esc(site.id)}">
     ${questTitle(s, site, label)}
-    ${route ? `<p class="av-path-stats">${stats(route)}</p>` : ""}
+    ${markers(s, site)}
+    ${route ? `<p class="av-path-stats">${loop ? "Boucle" : "Aller"} · ${stats(route)}</p>` : ""}
     ${stop && !advice ? note(stop) : ""}
     ${reason ? `<p class="av-warning">${esc(reason)}</p>` : ""}
     ${group > 1 ? note("Cordée · " + s.status.size + " sur " + group + " minimum") : ""}
     ${fallback}
     ${group > s.status.size && !held(s) ? actions(partners()) : ""}
     ${!site.visited && site.kind === "refuge" && site.prize < s.journey.rewards.hut && !active
-      ? note(`${drops(site.prize)} à l’arrivée, ${num(s.journey.rewards.hut)} au total si tu suis cet objectif.`) : ""}
+      ? note(`${drops(site.prize)} à l’arrivée, ${num(s.journey.rewards.hut)} au total si tu en fais ton objectif.`) : ""}
     ${site.id === "hospice-loop" ? firstLoopAdvice(s.pack) : ""}
     ${forecast(s, site, route?.forecast)}
-    ${!s.status.room && s.status.gps === false && !site.visited && !site.goal ? note("Choisis « Suivre » pour afficher le cap sur ta boussole. Le GPS de randonnée calcule le trajet.") : ""}
+    ${!s.status.room && s.status.gps === false && !site.visited && !site.goal ? note("La boussole indique le cap vers ton objectif. Équipe un GPS pour lancer le guidage.") : ""}
     ${gate?.passage && !gate.firstBlock && reason !== accessText(gate) ? note(accessText(gate)) : ""}
     ${kit}
     ${gate?.crossingM ? note("Passage sur glace · " + metres(gate.crossingM)) : ""}
     ${advice && !route?.supplies ? note(water(s)) : ""}
-    ${supplies(route?.supplies, route?.forecast?.round ? "Provisions aller-retour" : loop ? "Provisions pour la boucle" : undefined)}
-    ${prepare}
-    ${loop ? actions(go) : actions(go, pin(s, site), button("identify", "Repérer", site.id, held(s) ? "disabled" : ""))}
-    ${actions(button("pack", "Équipement"), button("autonomy", "Autonomie du sac"), button("shop", "Boutique"))}
-    ${optional ? actions(optional) : ""}
-    <div class="av-quest-source">${s.weather ? note(s.weather) : ""}${gate?.weatherState === "missing" && s.weather ? "" : conditionsSource(gate, true)}</div>
+    ${supplies(route?.supplies, route?.forecast?.round ? "Provisions aller-retour" : loop ? "Provisions pour la boucle" : undefined, prepare)}
+    <div class="av-gear-links">${button("pack", "Équipement")}${button("autonomy", "Autonomie du sac")}</div>
+    <div class="av-quest-source">${s.weather ? note(s.weather) : ""}${s.weather && ["missing", "adventure"].includes(gate?.weatherState) ? "" : conditionsSource(gate, true)}</div>
+    ${go || optional ? `<div class="av-depart">${route.forecast?.round ? note("Guidage à l’aller uniquement") : ""}${go || optional}</div>` : ""}
   </div>`;
 }
 

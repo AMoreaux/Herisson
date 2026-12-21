@@ -16,9 +16,9 @@ test("Le carnet suit la marche puis propose la porte même si le guidage finit",
 test("Les besoins ciblent le remplissage avant la boutique et disparaissent une fois couverts", () => {
   const plan = { waterMl: 100, needMl: 400, carbsG: 15, needG: 60 };
   const pack = { items: [] };
-  assert.match(preparation(plan, pack), /data-id="water"/);
+  assert.match(preparation(plan, pack).water, /data-id="water"/);
   pack.items.push({ kind: "bottle", qty: 1, capacityMl: 500, waterMl: 100 });
-  assert.match(preparation(plan, pack), /Remplir mes flasques/);
-  assert.match(preparation(plan, pack), /data-id="food"/);
-  assert.equal(preparation({ ...plan, waterMl: 500, carbsG: 60 }, pack), "");
+  assert.match(preparation(plan, pack).water, /Remplir mes flasques/);
+  assert.match(preparation(plan, pack).food, /data-id="food"/);
+  assert.deepEqual(preparation({ ...plan, waterMl: 500, carbsG: 60 }, pack), {});
 });
