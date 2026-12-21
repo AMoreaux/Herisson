@@ -1,3 +1,4 @@
+import { passage } from "./passage.js";
 import { dreamOverlay } from "./dream.js";
 // The viewer owns the clock. The controls only read it or request a change.
 export const stories = [
@@ -33,19 +34,24 @@ function choices(current, selection = stories) {
     `<a href="#vallee/${s.id}"><span>${s.title}</span><span>${s.minutes} min</span></a>`).join("");
 }
 
-export function storyMenu() {
-  const menu = document.createElement("dialog");
-  menu.id = "parenthese";
-  menu.setAttribute("aria-label", "Choisir un récit");
-  menu.className = "ph-library";
+function campScene() {
   const sparks = Array.from({length: 8}, (_, i) =>
     `<i style="--delay:${-i*.41}s;--x:${Math.round(Math.cos(i*3.6)*11)}px"></i>`).join("");
-  menu.innerHTML = `
+  return `
     <div class="ph-night" aria-hidden="true">
       <div class="ph-meteors"><i></i><i></i><i></i></div>
       <div class="ph-crest"></div><div class="ph-wood"></div>
       <div class="ph-camp"><b></b><img src="/assets/parentheses/sleeper.svg" alt="">${sparks}</div>
     </div>
+  `;
+}
+
+export function storyMenu() {
+  const menu = document.createElement("dialog");
+  menu.id = "parenthese";
+  menu.setAttribute("aria-label", "Choisir un récit");
+  menu.className = "ph-library";
+  menu.innerHTML = `${campScene()}
     <div class="ph-library-tools">
       <button data-home>←&nbsp; Accueil</button>
       <button data-night-sound hidden aria-label="Ambiance du bivouac" aria-pressed="false">
@@ -95,6 +101,8 @@ export function parenthese(story) {
   film.id = "parenthese";
   film.setAttribute("aria-label", story.title);
   film.innerHTML = `
+    <div class="ph-last-sky" aria-hidden="true"></div>
+    <div class="ph-passage" aria-hidden="true">${campScene()}</div>
     <header>
       <small>Parenthèses &nbsp; / &nbsp; ${String(stories.indexOf(story)+1).padStart(2,"0")}</small>
       <h1>${story.title}</h1>
@@ -229,6 +237,22 @@ export function parenthese(story) {
     document.addEventListener(event, syncScreen, {signal: signal.signal});
   syncScreen();
 
+  let crossing = false;
+  function cross(returning) {
+    crossing = true;
+    showMixer(false);
+    showQuality(false);
+    film.focus();
+    passage(film, story, returning, signal.signal, () => {
+      begun = true;
+      film.classList.add("ph-begun");
+      update(send("play"));
+    }, () => {
+      crossing = false;
+      if (returning) chooseStory();
+      else wake();
+    });
+  }
   function destroy() {
     clearInterval(timer);
     clearTimeout(hide);
@@ -265,7 +289,7 @@ export function parenthese(story) {
     dream?.sync(state);
     film.classList.toggle("ph-ended", done);
     film.classList.toggle("ph-paused", paused);
-    film.style.setProperty("--black", String(Math.max(0, (state.time - state.duration+6)/6)));
+    film.style.setProperty("--sky", String(Math.max(0, (state.time - state.duration+5)/5)));
     start.textContent = done ? "Revoir le récit" : `Lancer le récit · ${state.duration/60} min`;
     toggle.textContent = paused ? "Reprendre" : "Pause";
     el("p").textContent = done ? story.to : story.from;
@@ -273,10 +297,14 @@ export function parenthese(story) {
     if (!slider.matches(":active")) slider.value = Math.floor(state.time);
     slider.setAttribute("aria-valuetext", clock(state.time));
     el("time").textContent = clock(state.time);
-    if (done !== wasDone) wake();
+    if (done && !wasDone && !crossing) {
+      clearInterval(timer);
+      cross(true);
+    }
   }
   function play() {
-    if (!ready) return;
+    if (!ready || crossing) return;
+    if (!begun) return cross(false);
     showMixer(false);
     begun = true;
     film.classList.add("ph-begun");
@@ -308,19 +336,19 @@ export function parenthese(story) {
     if (e.target !== sound && !mixer.contains(e.target)) showMixer(false);
     if (!panel.hidden && !panel.contains(e.target) && !qualityButton.contains(e.target)) showQuality(false);
     wake();
-    if (!begun || done || e.target !== film || !e.isPrimary) return;
+    if (crossing || !begun || done || e.target !== film || !e.isPrimary) return;
     lastX = e.clientX;
     lastY = e.clientY;
     film.setPointerCapture(e.pointerId);
   };
   film.onwheel = e => {
-    if (!begun || done || e.target !== film || e.ctrlKey) return;
+    if (crossing || !begun || done || e.target !== film || e.ctrlKey) return;
     e.preventDefault();
     send("zoom", Math.sign(e.deltaY)*0.12);
     wake();
   };
   film.ondblclick = e => {
-    if (begun && !done && e.target === film) send("reset");
+    if (!crossing && begun && !done && e.target === film) send("reset");
   };
   const directions = new Map([
     ["ArrowUp", 1], ["ArrowDown", 2], ["ArrowRight", 4], ["ArrowLeft", 8],
@@ -343,6 +371,7 @@ export function parenthese(story) {
       if (!e.repeat) chooseStory();
       return;
     }
+    if (crossing) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     wake();
     if (panel.contains(e.target) || mixer.contains(e.target)) return e.stopImmediatePropagation();
@@ -359,7 +388,7 @@ export function parenthese(story) {
     e.stopImmediatePropagation();
   }, {capture:true, signal:signal.signal});
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden && ready && !paused) update(send("pause"));
+    if (document.hidden && ready && !paused && !crossing) update(send("pause"));
   }, {signal:signal.signal});
   film.showModal();
   timer = setInterval(() => update(send(ready ? "status" : "prepare")), 200);

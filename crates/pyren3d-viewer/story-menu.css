@@ -437,3 +437,58 @@
   .6% { opacity: 1; }
   2.6%, 100% { opacity: 0; transform: rotate(var(--angle)) translateX(120%) scaleX(1.2); }
 }
+
+/* The launch panel, the approach and the return share one camp. */
+.ph-passage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: #0c141c;
+  z-index: -1;
+}
+.ph-passage .ph-night { height: 100%; }
+.ph-passage .ph-camp { transform-origin: 50% 48%; }
+.ph-passage .ph-night::after { opacity: 0; }
+#parenthese.ph-crossing { overflow: hidden; cursor: none; }
+#parenthese.ph-crossing .ph-passage { z-index: 20; }
+#parenthese.ph-crossing :is(header,.ph-tools,.ph-controls) {
+  pointer-events: none;
+  visibility: hidden;
+}
+.ph-passage > i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: .56vmin;
+  height: .56vmin;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0 .4vmin .16vmin var(--glow), 0 0 2vmin .52vmin var(--glow);
+}
+.ph-caption {
+  position: fixed;
+  z-index: 21;
+  inset: 63% 8% auto;
+  text-align: center;
+  font: 400 clamp(24px, 4vw, 58px)/1.15 Georgia, serif;
+  text-shadow: 0 2px 15px #030918, 0 0 36px #030918;
+  pointer-events: none;
+  opacity: 0;
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .ph-passage .ph-camp { height: 64%; top: 45%; width: max(115vw, 600px); }
+}
+.ph-last-sky {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: #070f24 url(/assets/parentheses/sky.webp) center 45% / cover;
+  opacity: var(--sky, 0);
+  transition: opacity .2s linear;
+}
+#parenthese:not(.ph-begun) > canvas { visibility: hidden; }
+#parenthese.ph-crossing:not(.ph-begun) header {
+  position: relative;
+  z-index: 22;
+}
