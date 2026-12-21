@@ -572,20 +572,26 @@ function groups(s, ui) {
   return variants(list);
 }
 
-function tile(group, selected, section) {
+function tile(group, selected, section, sort) {
   const i = group.find(x => x.id === selected) || group[0];
   const shop = section === "shop";
   const qty = section === "reserve" ? i.reserve : i.qty;
-  const unit = shop && i.kind === "bag" ? litres(i.capacityMl)
+  const carbs = i.kind === "food" && (i.carbsG ?? product(i.id)?.alimentation?.glucides_g);
+  const unit = shop && sort === "mass" ? num(i.massG) + " g"
+    : shop && i.kind === "bag" ? litres(i.capacityMl)
+    : shop && i.kind === "bottle" ? num(i.capacityMl) + " ml"
+    : carbs ? num(carbs, 1) + " g de glucides"
+    : i.kind === "meal" ? "Sur place"
     : i.kind === "bottle" && !shop ? num(i.waterMl) + " ml"
     : i.kind === "lamp" && !shop ? num(i.chargePct) + " %" : num(i.massG) + " g";
   const locked = shop && !i.owned && (i.unlocked === false || i.seller);
+  const slot = section === "reserve" ? "reserve" : i.slot;
   const price = i.owned ? "Acquis" : i.unlocked === false ? "Verrouillé" : i.seller ? "Exclusif"
     : i.requirement ? "Débloqué" : !i.available ? "Indisponible"
     : `<span class="av-price" aria-label="${drops(i.price)}">${drop}${num(i.price)}</span>`;
   return `<button class="av-item" ${locked ? 'data-locked="true"' : ""} data-av="pick" data-id="${esc(i.id)}" aria-pressed="${selected === i.id}">
     ${art(i)}<strong>${esc(i.name)}</strong>
-    <span class="av-meta">${shop ? price : section === "reserve" ? "" : esc(slotNames[i.slot])}
+    <span class="av-meta">${shop ? price : `<span data-slot="${esc(slot)}">${esc(slotNames[slot])}</span>`}
       <span>${unit}</span></span>
     ${locked ? `<small>${esc(i.unlocked === false ? i.requirement : i.seller)}</small>` : ""}
     ${group.length > 1 ? `<b>${group.length} goûts</b>` : qty > 1 ? `<b>×${qty}</b>` : ""}
@@ -635,6 +641,16 @@ function useItem(i, s, reserve) {
   return (ops.length ? actions(...ops) : "") + [...blocked].map(note).join("");
 }
 
+function replacement(item) {
+  const worn = item.replace;
+  const delta = item.massG - worn.massG;
+  const diff = delta === 0 ? "Même poids" : (delta > 0 ? "+" : "−") + num(Math.abs(delta)) + " g";
+  return `<div class="av-duel">
+    <div><small>Équipé</small><b>${esc(worn.name)}</b>${num(worn.massG)} g</div>
+    <div><small>À l’essai · ${diff}</small><b>${esc(fullName(item))}</b>${num(item.massG)} g</div>
+  </div>`;
+}
+
 function describe(i, s, ui, group) {
   const shop = ui.section === "shop";
   const reserve = ui.section === "reserve";
@@ -656,9 +672,11 @@ function describe(i, s, ui, group) {
       (i.remainingRealS ? " · " + clock(i.remainingRealS) + " réelles" : "")) : "";
   const pay = shop && !s.store && s.here?.guarded && !i.owned;
   return `<section class="av-detail" data-item="${esc(i.id)}" aria-label="Fiche objet">
+    <button class="av-sheet-close" data-av="item-close" aria-label="Retour à la liste">⌄</button>
     <div class="av-info" tabindex="-1" aria-label="${esc(fullName(i))}">
       <div class="av-stage">${visual}</div>
       <h3>${esc(fullName(i))}</h3>${choices}
+      ${shop && i.replace ? replacement(i) : ""}
       ${shop && i.requirement && !i.owned ? `<p class="av-unlock">${i.verified ? (i.unlocked ? "Succès vérifié" : "À valider en suivi vérifié") : (i.unlocked ? "Succès obtenu" : "Succès à obtenir")} · <strong>${esc(i.requirement)}</strong></p>` : ""}
       ${shop && i.seller ? note("Exclusivité · " + i.seller) : ""}
       ${owned ? `<strong class="av-stock">${esc(owned)}</strong>` : ""}
@@ -821,7 +839,7 @@ export function inventory(s, view, ui = {}) {
   }).join("")}</nav>`;
   const wait = s.pack.busyS && !s.status?.camp?.cooking ? `<span data-gear-time>${esc(gearTime(s.pack.busyLabel, s.pack.busyS))}</span>` : "";
   const top = nav + wait + loadout(s.pack);
-  const tiles = list.map(g => tile(g, compact ? null : item?.id, section)).join("");
+  const tiles = list.map(g => tile(g, compact ? null : item?.id, section, ui.sort)).join("");
   const heading = shop ? `<div class="av-shop-name">${outside ? "Rejoins un refuge gardé pour tout retrait." : esc(hut.name) + (s.store ? " · Achat sur place uniquement" : " · Matériel gratuit sur succès")}</div>` : "";
   const readOnly = section === "reserve" && !s.here?.guarded && list.length > 0;
   const showFilters = shop || ui.query || ui.category || list.length > 6;

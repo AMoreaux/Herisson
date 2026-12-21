@@ -45,6 +45,10 @@ impl Navigation {
     pub fn overview(&self) -> bool {
         self.view == View::Map
     }
+    pub fn route_length(&self) -> Option<f64> {
+        self.profile.last().map(|point| point[0])
+    }
+
     pub fn remaining(&self, distance: f64) -> (f64, f64) {
         let i = self.profile.partition_point(|p| p[0] < distance);
         let Some(&[d, h, t]) = self.profile.get(i) else {

@@ -176,7 +176,8 @@ export function adventureDesk() {
   pack.dataset.av = "pack";
   pack.hidden = true;
   controls.append(pack, gap);
-  const clearFeed = mountFeed(controls);
+  const feed = mountFeed(controls);
+  let sleepingSkills;
   const placement = document.createElement("section");
   placement.id = "av-placement";
   placement.hidden = true;
@@ -359,7 +360,7 @@ export function adventureDesk() {
         const { name, supplies: plan } = command("preview", { id: expedition.target, outing: true });
         const water = expedition.need === "water";
         const missing = water ? plan.needMl - plan.waterMl : plan.needG - plan.carbsG;
-        strip.textContent = "‹ " + name + " · " + (missing > 0 ? "Manque " + num(missing) + (water ? " ml" : " g") : water ? "Eau suffisante" : "Glucides suffisants");
+        strip.textContent = "‹ " + name + " · " + (missing > 0 ? "Manque " + num(missing) + (water ? " ml" : " g de glucides") : water ? "Eau suffisante" : "Glucides suffisants");
       } catch { /* The route may have become unavailable. */ }
       at(".av-workbench").before(strip);
     }
@@ -390,6 +391,7 @@ export function adventureDesk() {
     at("[data-av=back]").setAttribute("aria-label", gear.kit ? "Retour à l’équipement"
       : gear.selected || hasList() ? "Retour à la liste" : backLabel);
     if (!dialog.open) dialog.showModal();
+    if (page === "report") feed.move(dialog);
     if (at(".av-list")) at(".av-list").scrollTop = gear.scroll || 0;
     if (at(".av-info")) at(".av-info").scrollTop = detailTop || 0;
     if (draft && at("#av-config")) at("#av-config").value = draft;
@@ -487,7 +489,7 @@ export function adventureDesk() {
             `<option value="${esc(o.id)}" ${o.id === comparisonTarget ? "selected" : ""}>${esc(o.name)} · ${metres(o.distance)} à vol d’oiseau</option>`
           ).join("")}</select></label>` : "";
     const swap = item.replace
-      ? `<label><input type="checkbox"> Équiper ce modèle et ranger ${esc(item.replace.name)} dans le coffre</label>` : "";
+      ? `<label><input type="checkbox"> Équiper à l’achat et ranger l’ancien au coffre</label>` : "";
     pane.innerHTML = `${swap}<div aria-live="polite"></div>${select}`;
     const result = pane.querySelector("[aria-live]");
     const balance = state.journey.drops - item.price;
@@ -605,7 +607,7 @@ export function adventureDesk() {
         gear.selected = gear.kit = null;
         return goBack();
       }
-      if (av === "back") return goBack();
+      if (av === "back" || av === "item-close") return goBack();
       if (av === "quest") return selectQuest(id);
       if (av === "plan-guide") return travel(id, av);
       if (av === "plan-edit") return editStages(0);
@@ -1050,6 +1052,9 @@ export function adventureDesk() {
     live = s;
     if (candidate && (!s?.adventure || !s.journal?.campPreview)) hidePlacement();
     room(s, starter);
+    feed.move(dialog.open && page === "report" ? dialog :
+      s?.journal?.room ? document.getElementById("av-room") : null);
+    if (changeSession) sleepingSkills = null;
     if (!s?.adventure || s.journal?.room) starter = false;
     compass.update(s);
     const overview = s?.adventure && s.camera === "map" && !s.journal?.room;
@@ -1072,7 +1077,7 @@ export function adventureDesk() {
     pins.toggleAttribute("hidden", !overview);
     if (changeSession && group) group.then((m) => m?.updateParty(s));
     if (!s?.journal || !s.adventure) {
-      if (changeSession) clearFeed();
+      if (changeSession) feed.clear();
       marker.hidden = optics.hidden = true;
       controls.hidden = true;
       if (dialog.open) dialog.close();
@@ -1123,12 +1128,22 @@ export function adventureDesk() {
     else if (changeSession && adventureRoute && !j.incident && !dialog.open)
       load("map", "");
     lastIncident = j.incident;
+    if (j.rest?.kind === "sleep" && !sleepingSkills)
+      sleepingSkills = command("info", { view: "athlete" }).journey.skills;
     if (j.wake) {
       lastReport = "sleep";
       if (dialog.open) dialog.close();
       return;
     }
-    if (lastReport === "sleep" && !j.rest && !j.incident) load("report", "");
+    if (lastReport === "sleep" && !j.rest && !j.incident) {
+      load("report", "");
+      for (const skill of state.journey.skills) {
+        const previous = sleepingSkills?.find(old => old.name === skill.name);
+        if (previous && skill.active > previous.active)
+          feed.announce({ kind: "skill", name: skill.name + " · " + skill.active, amount: 0 });
+      }
+      sleepingSkills = null;
+    }
     lastReport = j.rest?.kind;
     if (dialog.open) {
       if (page === "book") {
