@@ -208,6 +208,21 @@ impl App {
             b.clear();
         }
         let poll = now >= f.next;
+        if poll && adventure && playing && trail {
+            if let Some(a) = &mut self.trail.adventure {
+                let view = crate::adventure_gaze::View {
+                    eye: Vec3::from_array(feet.map(|p| p as f32)) + Vec3::Y * 1.65,
+                    heading: self.trail.heading as f32,
+                    range: if sun > -5. { visibility * 0.6 } else { 0. },
+                    terrain: &height,
+                    land: &land,
+                    trees: &|eye, to| self.vegetation.tree_on_ray(eye, to),
+                };
+                a.gestures
+                    .gaze
+                    .observe(view, &f.pop.animals, &self.trail_state.lakes);
+            }
+        }
         let mut visible = [false; 64];
         let mut sources = Vec::new();
         let mut records = Vec::new();

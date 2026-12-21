@@ -24,6 +24,7 @@ pub struct Walk {
 
 #[derive(Default)]
 pub struct Gestures {
+    pub gaze: crate::adventure_gaze::Gaze,
     pub motion: Option<Motion>,
     pub collar: f32,
     rest: f32,
@@ -39,6 +40,11 @@ impl Gestures {
             return;
         }
         let dt = dt.min(0.15);
+        let hands_near_face = self
+            .motion
+            .is_some_and(|m| matches!(m.gesture, Brow | Collar));
+        self.gaze
+            .advance(dt, walk.moving && !walk.greeting && !hands_near_face);
         let gear = walk.gear;
         // A gust can lift the collar once. Wait for a real lull before
         // letting it sink back, even if wind hovers around the threshold.
