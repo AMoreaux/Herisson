@@ -265,7 +265,7 @@ impl Journey {
 
     pub fn begin_camp_sleep(&mut self, pack: &Pack, id: &str) -> Result<(), &'static str> {
         if self.walk_before_camp_sleep() > 0 {
-            return Err("Marche 30 minutes simulées entre deux nuits au bivouac.");
+            return Err("Marche 30 minutes entre deux nuits au bivouac.");
         }
         self.begin_camp_rest(pack, id, Kind::Sleep)
     }
@@ -274,7 +274,7 @@ impl Journey {
         match self.walk_before_camp_nap() {
             None => Err("Tu as déjà fait une sieste au bivouac pendant cette étape."),
             Some(0) => self.begin_camp_rest(pack, id, Kind::Nap),
-            Some(_) => Err("Marche 5 minutes simulées avant la sieste au bivouac."),
+            Some(_) => Err("Marche 5 minutes avant la sieste au bivouac."),
         }
     }
 

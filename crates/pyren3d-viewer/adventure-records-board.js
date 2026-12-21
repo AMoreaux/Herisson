@@ -332,7 +332,7 @@ function publicTimes(rows, selected, filters) {
     "</h3>" +
     (group
       ? "<small>Chrono collectif du départ du premier à l’arrivée du dernier. Le serveur multiplie le temps réel par 3,25, arrêts compris. Chaque cordée stable compte une fois.</small>"
-      : "<small>Temps simulés, arrêts compris. Chaque aventurier compte une fois.</small>") +
+      : "<small>Le chrono inclut les arrêts. Chaque aventurier compte une fois.</small>") +
     (overall
       ? '<p class="ar-rank"><strong>Record général du jeu</strong><b>' +
         duration(overall.seconds) +

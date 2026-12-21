@@ -226,7 +226,7 @@ function stageReport(s, legs) {
       warnings.push("Accès à vérifier avant le départ");
     if (direct) warnings.push("Liaison directe hors réseau");
     if (night && !shelters.length) warnings.push("Abri absent · Aucune récupération nocturne prévue");
-    if (f.sleepWalkS) warnings.push("Nuit impossible · Il manque " + num(Math.ceil(f.sleepWalkS / 60)) + " min de marche simulée. La suite est calculée sans sommeil.");
+    if (f.sleepWalkS) warnings.push("Nuit impossible · Il manque " + num(Math.ceil(f.sleepWalkS / 60)) + " min de marche. La suite est calculée sans sommeil.");
     if (night && i >= cooking.meals) warnings.push("Repas chaud manquant");
     if (night && (!duvet || !pad)) warnings.push("Couchage incomplet");
     if (night && temperature != null && comfortC != null && temperature < comfortC)
@@ -487,7 +487,7 @@ function campFire({ camp, campFire, rest }) {
 
 function campRest(s, camp) {
   const { stage, sleepWalkS, napWalkS } = s.campRest || {};
-  const wait = (seconds, goal) => note("Encore " + Math.ceil(seconds / 60) + " min de marche simulée avant " + goal + ".");
+  const wait = (seconds, goal) => note("Encore " + Math.ceil(seconds / 60) + " min de marche avant " + goal + ".");
   const night = sleepWalkS > 0
     ? wait(sleepWalkS, "la prochaine nuit")
     : (s.night ? sleepDetails(s.night, true) : "") +

@@ -587,13 +587,13 @@ test("camp rest follows movement, shows the current stage and keeps folding avai
   const state = {status:{camp},pack:{items:[],handsFree:2},campRest:options};
   const view = () => renderBook("pack",state);
   assert.match(view(), /Étape 2/);
-  assert.match(view(), /30 min de marche simulée avant la prochaine nuit/);
-  assert.match(view(), /5 min de marche simulée avant la sieste/);
+  assert.match(view(), /30 min de marche avant la prochaine nuit/);
+  assert.match(view(), /5 min de marche avant la sieste/);
   assert.doesNotMatch(view(), /data-av="camp-(sleep|nap)"/);
   assert.match(view(), /data-av="fold"/);
   options.napWalkS = 0;
   options.sleepWalkS = 1;
-  assert.match(view(), /1 min de marche simulée/);
+  assert.match(view(), /1 min de marche/);
   assert.match(view(), /data-av="camp-nap" data-id="tarp-leger"/);
   state.status.rest = {kind:"nap",remaining:18};
   assert.match(view(), /Sieste en cours/);

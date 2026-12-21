@@ -133,7 +133,7 @@ function passages(s) {
     peaks.get(key).push(p);
   }
   return (
-    note("Conditions simulées pour le jeu uniquement. N’utilise pas ces informations en montagne.") +
+    note("Ces informations ne doivent pas servir à préparer une sortie en montagne.") +
     conditionsSource(rules[0]) +
     (rules.length
       ? [...peaks.values()]
