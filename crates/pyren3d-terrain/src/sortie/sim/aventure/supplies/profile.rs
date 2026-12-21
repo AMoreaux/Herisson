@@ -1,19 +1,22 @@
 //! The GPS profile is shared by the viewer and the native expedition replay.
 //! Keep the displayed surface for slope probes separate from the elevation model.
+use super::super::SPEED;
 use super::{Sortie, Supplies};
 use crate::{aventure_atlas::FirstApproach, weather, AreaFlags, Difficulty};
 
 pub trait ForecastTerrain {
+    /// Simulated seconds until the walker can aim at the next GPS point.
+    /// Use a stable 60 Hz frame for the viewer, independent of transient lag.
+    fn steering_interval_s(&self) -> f64 {
+        let frame = SPEED / 60.;
+        frame / (frame / crate::physio::params::Params::v1().sortie.image_max_s).ceil()
+    }
+
     fn elevation(&self, x: f64, y: f64) -> f64;
     fn surface_height(&self, x: f64, y: f64) -> Option<f32>;
     fn flags(&self, x: f64, y: f64) -> AreaFlags;
     fn difficulty(&self, point: [f64; 2]) -> Option<Difficulty>;
     fn weather(&self, height: f64) -> Option<weather::Conditions>;
-    /// The browser can turn at each movement substep. A route driven by
-    /// individual server orders can only change its target once a second.
-    fn whole_second_orders(&self) -> bool {
-        false
-    }
     fn first_approach(&self) -> Option<&FirstApproach> {
         None
     }
@@ -28,11 +31,6 @@ pub fn forecast_profile(
     mut sample: impl FnMut([f64; 2], bool, &mut Sortie, &Supplies),
 ) -> (Vec<[f64; 3]>, Supplies) {
     let mut supplies = Supplies::new(run);
-    let steering_s = if map.whole_second_orders() {
-        1.
-    } else {
-        run.rt.engine.params.sortie.image_max_s
-    };
     // A known spring can already be within reach before the first step.
     if let Some(&[x, y]) = line.first() {
         let swimming = map.flags(x, y).water;
@@ -40,7 +38,10 @@ pub fn forecast_profile(
     }
     let mut profile = vec![[0.; 3]];
     let (mut length, mut climb, mut seconds) = (0., 0., 0.);
+    let interval = map.steering_interval_s();
+    assert!(interval.is_finite() && interval > 0.);
     for pair in line.windows(2) {
+        let segment_start = seconds;
         let [x, y] = pair[0];
         let [u, v] = pair[1];
         let len = (x - u).hypot(y - v);
@@ -115,13 +116,10 @@ pub fn forecast_profile(
                     m_tech: run.gear_tech(base, impact, surface, wx.is_some_and(|w| w.wet)),
                 }
             };
-            seconds += supplies.project_sample(
-                run,
-                at,
-                [a, b, height],
-                ds,
-                (k == steps).then_some((seconds, steering_s)),
-            );
+            // The walker is clipped at the target until the next steering
+            // update. Interior terrain samples do not change the target.
+            let bend = (k == steps).then_some((seconds - segment_start, interval));
+            seconds += supplies.project_sample(run, at, [a, b, height], ds, bend);
             sample([a, b], flags.water, run, &supplies);
             climb += delta.max(0.);
             last = height;
@@ -165,18 +163,54 @@ mod tests {
     }
 
     #[test]
-    fn short_bends_cost_a_substep_each_without_adding_distance() {
+    fn short_downhill_targets_follow_the_viewer_clock() {
+        use crate::sortie::clock::Accumulator;
+        use crate::trail_mode::speed::{FreeRunner, WalkPath};
+
+        // Even a target closer than a single step uses one steering update.
+        let line: Vec<_> = (0..=8).map(|i| [-0.01 * f64::from(i), 0.]).collect();
+        let mut path = WalkPath::default();
+        let mut walker = FreeRunner::new(0., 0., 0.);
+        path.start(&mut walker, line.clone());
+        let mut clock = Accumulator::default();
+        let mut elapsed = 0.;
+        for _ in 0..8 {
+            for (dt, _) in aventure::frame(&mut clock, 1. / 60.).manual_intervals() {
+                let (_, remaining) = path.steering(&walker).unwrap();
+                let step = remaining.min(dt); // 1 m/s, clipped at the target
+                walker.x -= step;
+                path.commit_step(&mut walker, step);
+                elapsed += dt;
+            }
+        }
+        assert!(walker.target.is_none());
         let mut run = aventure::start([0., 0., 1800.], 1_783_843_200., SimWeather::None);
-        let tick = run.rt.engine.params.sortie.image_max_s;
-        let (profile, _) = forecast_profile(
-            &Ridge,
-            &[[0., 0.], [0., 0.01], [0., 0.01], [0., 0.02]],
-            &mut run,
-            |_, _, _, _| {},
-        );
-        assert_eq!(profile.last().unwrap()[2], 2. * tick);
-        assert!((run.rt.state.elapsed_s - 2. * tick).abs() < 1e-9);
-        assert!((run.rt.session.distance_m - 0.02).abs() < 1e-9);
+        let start = run.rt.state.elapsed_s;
+        let (profile, _) = forecast_profile(&Ridge, &line, &mut run, |_, _, _, _| {});
+        let [metres, up, seconds] = *profile.last().unwrap();
+        assert!((seconds - elapsed).abs() < 1e-8);
+        assert!((run.rt.state.elapsed_s - start - seconds).abs() < 1e-8);
+        assert!((run.rt.session.distance_m - 0.08).abs() < 1e-8);
+        assert!((metres - 0.08).abs() < 1e-8);
+        assert_eq!(up, 0.);
+    }
+
+    #[test]
+    fn downhill_samples_do_not_each_round_to_a_steering_tick() {
+        let mut run = aventure::start([0., 0., 1800.], 1_783_843_200., SimWeather::None);
+        let mut elapsed = Vec::new();
+        let line = [[0., 0.], [-30., 0.], [-30., 0.]];
+        let (profile, _) = forecast_profile(&Ridge, &line, &mut run, |_, _, trial, _| {
+            elapsed.push(trial.rt.state.elapsed_s);
+        });
+        let tick = Ridge.steering_interval_s();
+        let ticks = |s: f64| (s - elapsed[0]) / tick;
+        assert!(elapsed[1..10]
+            .iter()
+            .any(|&s| (ticks(s) - ticks(s).round()).abs() > 0.01));
+        assert!((ticks(elapsed[10]) - ticks(elapsed[10]).round()).abs() < 1e-8);
+        assert_eq!(elapsed[10], elapsed[11]);
+        assert_eq!(profile[0], profile[1]);
     }
 
     #[test]

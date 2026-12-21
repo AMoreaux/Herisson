@@ -53,7 +53,7 @@ impl Supplies {
         at: Conditions,
         end: [f64; 3],
         distance: f64,
-        waypoint: Option<(f64, f64)>,
+        bend: Option<(f64, f64)>,
     ) -> f64 {
         let rt = &mut run.rt;
         rt.paused = false;
@@ -68,18 +68,15 @@ impl Supplies {
             let rt = &mut run.rt;
             let probe = rt.movement_probe(rt.effort(false).0, at);
             let speed = probe.speed_mps.max(0.01);
-            let dt = (left / speed).min(5.);
+            let mut dt = (left / speed).min(5.);
             let moved_m = (speed * dt).min(left);
-            // GPS steering caps distance at a bend and turns on the next
-            // steering update. Only charge this at route vertices, never
-            // at intermediate terrain probes.
-            let dt = match waypoint {
-                Some((elapsed, tick)) if left - moved_m <= 1e-6 => {
-                    let start = elapsed + seconds;
-                    ((start + dt) / tick).ceil() * tick - start
-                }
-                _ => dt,
-            };
+            if let Some((elapsed, interval)) = bend.filter(|_| left - moved_m <= 1e-6) {
+                // Charge the last partial tick to effort and provisions, never
+                // to distance. Ignore roundoff at an exact tick boundary.
+                let duration = elapsed + seconds + dt;
+                let ticks = ((duration - 1e-9) / interval).ceil();
+                dt += (ticks * interval - duration).max(0.);
+            }
             let frame = rt.step(StepInput {
                 at,
                 boost: false,
