@@ -79,13 +79,7 @@ impl Installation {
 
     pub fn bag(self, back: Mat4) -> Mat4 {
         let (at, yaw) = self.actor();
-        let model = |p, angle: f32| {
-            Mat4::from_translation(p)
-                * Mat4::from_rotation_y(angle.to_radians())
-                * Mat4::from_scale(v(-1., 1., 1.))
-        };
-        let door = self.unpack();
-        model(at, yaw).inverse() * model(door.door(), door.bearing()) * door.bag(back)
+        self.unpack().bag_at_door((at, yaw), back)
     }
 
     pub fn shot(self, aspect: f32) -> (Vec3, f32, f32) {

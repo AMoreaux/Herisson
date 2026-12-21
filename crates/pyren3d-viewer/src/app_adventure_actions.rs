@@ -72,8 +72,13 @@ impl Adventure {
                 || self.journey.destination().is_some() || self.pack.tracks_enabled() || self.pack.charts().next().is_some(),
             "position":p,"partners":self.people.partners(),
             "dream":self.dream.as_ref().map(|d|json!({"id":d.story.id(),"time":d.seconds(),"paused":d.paused})),
-            "installation":self.installation.map(|s|json!({"paused":self.playback.paused(),
-                "linger":s.linger,"end":crate::bivouac::Installation::END})),
+            "evening":self.evening.map(|s|{
+                let (kind,linger,end) = match s {
+                    Evening::Pitch(s) => ("installation",s.linger,crate::bivouac::Installation::END),
+                    Evening::Dinner(s) => ("dinner",s.served,crate::bivouac::Dinner::END),
+                };
+                json!({"kind":kind,"paused":self.playback.paused(),"linger":linger,"end":end})
+            }),
             "departure":self.departure.map(|d|json!({"remaining":crate::bivouac::Departure::DURATION-d.elapsed,"paused":self.playback.paused()})),
             "wake":self.wake.map(|w|json!({"progress":w.progress(),"paused":self.playback.paused(),
                 "breakfastG":self.pack.breakfast_cost_g(),"coffee":self.pack.coffee_progress().is_some()})),
@@ -371,7 +376,7 @@ impl App {
             let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
             a.dream = None;
             a.wake = None;
-            a.installation = None;
+            a.evening = None;
             self.frame_camp(site);
             return Ok(json!({"ok":true}));
         }
@@ -982,9 +987,9 @@ impl App {
             }
         }
         if op == "fold" {
-            self.trail.adventure.as_mut().ok_or(CLOSED)?.installation = None;
+            self.trail.adventure.as_mut().ok_or(CLOSED)?.evening = None;
         }
-        if op == "pitch"
+        if (op == "pitch" || (op == "cook" && matches!(id, "ration-soupe" | "ration-risotto")))
             && !crate::app::app_map::reduced_motion()
             && self.trail.rig.is_some()
             && self
@@ -998,7 +1003,14 @@ impl App {
                 pyren3d_terrain::trail_mode::daylight::sun_times(self.scene_unix_ms(), lat, lon);
             if let (Some(camp), Some((_, sunset))) = (self.adventure_shelter(), times) {
                 let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
-                a.installation = Some(crate::bivouac::Installation::new(camp, sunset));
+                a.evening = if op == "pitch" {
+                    Some(Evening::Pitch(crate::bivouac::Installation::new(
+                        camp, sunset,
+                    )))
+                } else {
+                    crate::bivouac::Dinner::new(camp, sunset, id, a.pack.cooking_s())
+                        .map(Evening::Dinner)
+                };
                 self.nav_select(self.camp_camera());
                 self.release_trail_input();
             }

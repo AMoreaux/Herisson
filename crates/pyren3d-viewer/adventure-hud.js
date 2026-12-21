@@ -56,8 +56,9 @@ export function mountCampDream(back, pause, cook) {
       const dream = journal?.dream;
       const wake = journal?.wake;
       const departure = journal?.departure;
-      const installation = journal?.installation;
-      const next = installation ? "installation" : departure ? "departure" : wake?.coffee ? "coffee" : wake ? "wake" : dream?.id;
+      const evening = journal?.evening;
+      const dinner = evening?.kind === "dinner";
+      const next = evening?.kind ?? (departure ? "departure" : wake?.coffee ? "coffee" : wake ? "wake" : dream?.id);
       coffee.hidden = wake?.breakfastG == null;
       if (!coffee.hidden) coffee.querySelector("small").textContent =
         `1 ration Café et tartines · ${wake.breakfastG} g de gaz · 1 allumage`;
@@ -68,31 +69,31 @@ export function mountCampDream(back, pause, cook) {
         overlay = null;
         dialog.querySelector("canvas")?.remove();
         if (!phase) return dialog.close();
-        dialog.querySelector("p").textContent = installation ? "Installer le bivouac" :
+        dialog.querySelector("p").textContent = dinner ? "Le dîner au bivouac" : evening ? "Installer le bivouac" :
           departure ? "Reprendre le chemin" : wake?.coffee ? "Le café chauffe" :
           wake ? "Le jour se lève" : stories.find(s => s.id === phase).title;
-        dialog.querySelector("section").setAttribute("aria-label", installation ? "Installation du bivouac" :
+        dialog.querySelector("section").setAttribute("aria-label", dinner ? "Dîner au bivouac" : evening ? "Installation du bivouac" :
           departure ? "Départ du bivouac" :
           wake ? "Réveil au bivouac" : "Rêve au bivouac");
-        leave.textContent = installation ? "Vue libre" : departure ? "Passer" : wake ? "Voir le bilan" : "Retour au bivouac";
+        leave.textContent = evening ? "Vue libre" : departure ? "Passer" : wake ? "Voir le bilan" : "Retour au bivouac";
         time.hidden = !!departure || (!!wake && !wake.coffee);
-        time.setAttribute("aria-label", installation ? "Fin du montage" : wake ? "Avant le petit déjeuner" : "Avant le réveil");
-        if (!wake && !departure && !installation) overlay = dreamOverlay(dialog, phase);
+        time.setAttribute("aria-label", dinner ? "Fin de la cuisson" : evening ? "Fin du montage" : wake ? "Avant le petit déjeuner" : "Avant le réveil");
+        if (!wake && !departure && !evening) overlay = dreamOverlay(dialog, phase);
         paused = null;
         if (!dialog.open) dialog.showModal();
       }
       if (!phase) return;
-      const scene = installation ?? departure ?? wake ?? dream;
+      const scene = evening ?? departure ?? wake ?? dream;
       if (paused !== scene.paused) {
         paused = scene.paused;
         toggle.textContent = paused ? "Reprendre" : "Pause";
         reveal();
       }
-      if (installation) {
-        const remaining = journal.camp?.remaining ?? 0;
+      if (evening) {
+        const remaining = (dinner ? journal.camp?.cooking?.remaining : journal.camp?.remaining) ?? 0;
         time.hidden = !remaining;
         time.textContent = clock(Math.ceil(remaining / 3.25));
-        dialog.style.setProperty("--night", Math.max(0, 1 - (installation.end - installation.linger) / 0.75));
+        dialog.style.setProperty("--night", Math.max(0, 1 - (evening.end - evening.linger) / 0.75));
         return;
       }
       if (departure) {

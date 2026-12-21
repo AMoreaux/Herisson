@@ -137,6 +137,15 @@ impl Departure {
         Mat4::from_rotation_translation(rot, pos - rot * pivot)
     }
 
+    pub(super) fn bag_at_door(self, (at, yaw): (Vec3, f32), back: Mat4) -> Mat4 {
+        let model = |p, angle: f32| {
+            Mat4::from_translation(p)
+                * Mat4::from_rotation_y(angle.to_radians())
+                * Mat4::from_scale(v(-1., 1., 1.))
+        };
+        model(at, yaw).inverse() * model(self.door(), self.bearing()) * self.bag(back)
+    }
+
     fn phase(self, rig: &Rig, feet: Vec3) -> f32 {
         let walked = self.door().distance(feet) * self.walk();
         let stride = &rig.clips[1];
