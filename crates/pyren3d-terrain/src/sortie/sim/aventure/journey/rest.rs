@@ -590,6 +590,9 @@ impl Journey {
         let rt = &run.rt;
         let s = &rt.session;
         let died = self.distress_s.take() == Some(0.);
+        if (reason.is_some() || died) && self.expedition_start.take().is_some() {
+            self.pin.clear();
+        }
         if died {
             self.deaths += 1;
         } else if reason.is_some() {

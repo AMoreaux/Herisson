@@ -99,17 +99,54 @@ impl Journey {
         self.stamps.contains_key(id)
     }
 
-    /// The empty target abandons the current expedition. A paid target
-    /// stays closed even if it is later offered by a different hut.
+    /// A site can be tracked again. Animal and ascent challenges stay unique.
     pub fn pin(&mut self, id: &str) -> bool {
-        if self.visited(id)
-            || self.animals.contains_key(id)
-            || (id == "dplus1500" && self.ascent_paid)
-        {
+        if self.animals.contains_key(id) || (id == "dplus1500" && self.ascent_paid) {
             return false;
+        }
+        if self.pin != id {
+            self.expedition_start = (!matches!(id, "" | "isard" | "dplus1500"))
+                .then_some((self.distance_m, self.ascent_m));
         }
         id.clone_into(&mut self.pin);
         true
+    }
+
+    pub fn paid_today(&self, id: &str, at: f64) -> bool {
+        self.stamps
+            .get(id)
+            .is_some_and(|s| game_day(at) <= s.last_paid_day.unwrap_or_else(|| game_day(s.at)))
+    }
+
+    /// Same scale for the outbound estimate and the validated arrival.
+    pub fn expedition_bonus(
+        &self,
+        id: &str,
+        remaining_m: f64,
+        climb_m: f64,
+        legendary: bool,
+    ) -> (&'static str, u64) {
+        let covered = if self.pin == id {
+            self.expedition_start.map_or(0., |(m, h)| {
+                (self.distance_m - m).max(0.) + 10. * (self.ascent_m - h).max(0.)
+            })
+        } else {
+            0.
+        };
+        let effort = covered + remaining_m + 10. * climb_m;
+        if legendary && effort >= 15000. {
+            ("Expédition légendaire", 185)
+        } else if effort >= 10000. {
+            ("Haute montagne", 120)
+        } else if effort >= 5000. {
+            ("Randonnée sportive", 75)
+        } else if effort >= 2000. {
+            ("Randonnée", 40)
+        } else if effort >= 500. {
+            ("Promenade", 15)
+        } else {
+            ("Trajet court", 0)
+        }
     }
 
     /// The viewer snapshots these when joining, so a save never replays old badges.
@@ -166,23 +203,35 @@ impl Journey {
             self.award(elevation_m >= 3000., HIGH);
         }
         let day = game_day(run.scene_unix_s());
-        if let Some(stamp) = self.stamps.get_mut(id) {
-            if stamp.last_visit != visit {
-                stamp.visits += 1;
-                stamp.last_visit = visit;
-                if day > stamp.last_paid_day.unwrap_or_else(|| game_day(stamp.at)) {
-                    stamp.last_paid_day = Some(day);
-                    let repeat = base / 5;
-                    self.credit(repeat * DROP);
-                    return repeat;
-                }
-            }
+        if self
+            .stamps
+            .get(id)
+            .is_some_and(|stamp| stamp.last_visit == visit)
+        {
             return 0;
         }
-        let mut reward = base;
-        if self.pin == id {
-            reward += rewards::bonus(kind, elevation_m);
+        let tracked = self.pin == id;
+        let mut premium = 0;
+        if tracked {
+            premium = self.expedition_bonus(id, 0., 0., legendary).1;
             self.pin.clear();
+            self.expedition_start = None;
+        }
+        let paid = self.paid_today(id, run.scene_unix_s());
+        if let Some(stamp) = self.stamps.get_mut(id) {
+            stamp.visits += 1;
+            stamp.last_visit = visit;
+            if paid {
+                return 0;
+            }
+            stamp.last_paid_day = Some(day);
+            let repeat = base / 5 + premium;
+            self.credit(repeat * DROP);
+            return repeat;
+        }
+        let mut reward = base + premium;
+        if tracked {
+            reward += rewards::bonus(kind, elevation_m);
         }
         self.credit(reward * DROP);
         self.stamps.insert(

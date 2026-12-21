@@ -336,6 +336,22 @@ test("chaque besoin précède son action au refuge", () => {
   assert.match(page, /Manque 500 ml.*Trouver une flasque.*Manque 30 g.*Ajouter des glucides.*170 ml.*Boire 150 ml au refuge.*Partir quand même/s);
 });
 
+test("une nouvelle ascension affiche la prime et reste sélectionnable", () => {
+  const s = fresh();
+  const peak = { ...summit, visited: true, repeatPrize: 50, prize: 0 };
+  s.offers = [peak];
+  const show = () => renderBook("board", s, { quest: peak.id }, () => ({
+    ...route(300), forecast: { arrivalMs: 1780000000000, fatigue: { legs: 0.3 }, badges: [],
+      expedition: { level: "Expédition légendaire", bonus: 185 } },
+  }));
+  assert.match(show(), /235 gouttes/);
+  assert.match(show(), /Définir comme objectif/);
+  assert.match(show(), /Expédition légendaire.*185 gouttes/);
+  peak.paidToday = true;
+  assert.doesNotMatch(show(), /235 gouttes|185 gouttes/);
+  assert.match(show(), /déjà reçue/);
+});
+
 test("le journal épingle un seul objectif et montre le D+ de cette sortie", () => {
   const s = fresh();
   s.journey.pin = "dplus1500";
