@@ -2285,15 +2285,24 @@ fn verified_shop_waits_for_confirmed_expedition_goals_without_spending_or_losing
     let mut p = Player::new();
     let mut j = crate::aventure::Journey::new_adventure();
     j.observe(&p.run, "isard", "Isard");
+    // A wildlife observation grants binoculars, not an early route planner.
+    let gps = product("gps-randonnee").unwrap();
+    assert!(!gps.unlocked(&j, None));
+    let mut old = serde_json::to_value(&j).unwrap();
+    old.as_object_mut().unwrap().remove("previous_unlocks");
+    let mut resumed: crate::aventure::Journey = serde_json::from_value(old).unwrap();
+    resumed.resume_progression();
+    assert!(gps.unlocked(&resumed, None));
+    assert!(!gps.unlocked(&resumed, Some(&BTreeSet::new())));
     let mut confirmed = BTreeSet::new();
-    let cmd = json!({"op":"buy","id":"gps-randonnee"});
+    let cmd = json!({"op":"buy","id":"jumelles-8"});
     let shop = |p: &Player, j: &crate::aventure::Journey, badges: Option<&BTreeSet<String>>| {
         let view = p.pack.catalogue(&p.run, Some(RENCLUSE), true, j, badges);
         view["shop"]
             .as_array()
             .unwrap()
             .iter()
-            .find(|r| r["id"] == "gps-randonnee")
+            .find(|r| r["id"] == "jumelles-8")
             .unwrap()
             .clone()
     };
@@ -2313,7 +2322,7 @@ fn verified_shop_waits_for_confirmed_expedition_goals_without_spending_or_losing
             &cmd
         )
         .is_err());
-    assert_eq!(p.pack.count("gps-randonnee"), 0);
+    assert_eq!(p.pack.count("jumelles-8"), 0);
     assert_eq!(j.drops, before);
     assert_eq!(shop(&p, &j, None)["available"], true);
     let mut state = serde_json::to_value(&j).unwrap();
@@ -2332,6 +2341,90 @@ fn verified_shop_waits_for_confirmed_expedition_goals_without_spending_or_losing
             &cmd,
         )
         .unwrap();
-    assert_eq!(p.pack.count("gps-randonnee"), 1);
+    assert_eq!(p.pack.count("jumelles-8"), 1);
     assert_eq!(j.drops, before);
+}
+
+#[test]
+fn hospice_progression_uses_the_same_badges_for_display_and_withdrawal() {
+    let mut p = Player::new();
+    let mut j = crate::aventure::Journey::new_adventure();
+    j.drops = 0;
+    let mut badges = BTreeSet::new();
+    for (goal, items) in [
+        ("Premier refuge", &["montre-gps", "jumelles-4"][..]),
+        ("1 km", &["short-thermique", "quechua-mh100-zip-h", BAG]),
+        ("3 km", &[JACKET, "kiprun-trail-aluminium-110"]),
+        (
+            "5 km",
+            &["forclaz-mt100-synthetique-h", "simond-makalu-12-semi-auto"],
+        ),
+        (
+            "500 m D+",
+            &["simond-ocelot-hyperlight-60", "salomon-adv-skin-12"],
+        ),
+        ("Premier lac", &["katadyn-befree-0-6l"]),
+        ("10 km", &["tarp-rando", "duvet-ete", "matelas-mousse"]),
+        ("Premier col", &["gps-randonnee", "simond-makalu-12-auto"]),
+        (
+            "Premier sommet",
+            &["sac-rando-20", "baudrier-club", "corde-club"],
+        ),
+        ("3 sommets", &["sac-alpinisme-35", "corde-legere"]),
+    ] {
+        let mut save = serde_json::to_value(&j).unwrap();
+        save["achievements"] = json!(badges
+            .iter()
+            .cloned()
+            .chain([goal.to_owned()])
+            .collect::<Vec<_>>());
+        j = serde_json::from_value(save).unwrap();
+        let shop = p
+            .pack
+            .catalogue(&p.run, Some(RENCLUSE), true, &j, Some(&badges));
+        for id in items {
+            let item = shop["shop"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["id"] == *id)
+                .unwrap();
+            assert_eq!(item["requirement"], goal, "{id}");
+            assert_eq!(item["unlocked"], false, "{id}");
+            let cmd = json!({"op":"buy","id":id,"slot":"reserve"});
+            assert!(p
+                .pack
+                .perform(
+                    &mut p.run,
+                    &mut j,
+                    Some(&badges),
+                    Some(RENCLUSE),
+                    true,
+                    &cmd
+                )
+                .is_err());
+        }
+        badges.insert(goal.to_owned());
+        if matches!(goal, "Premier refuge" | "1 km") {
+            let count = crate::catalogue::game::products()
+                .iter()
+                .filter(|item| !item.consumable() && item.unlocked(&j, Some(&badges)))
+                .count();
+            assert_eq!(count, if goal == "Premier refuge" { 9 } else { 16 });
+        }
+        for id in items {
+            let cmd = json!({"op":"buy","id":id,"slot":"reserve"});
+            p.pack
+                .perform(
+                    &mut p.run,
+                    &mut j,
+                    Some(&badges),
+                    Some(RENCLUSE),
+                    true,
+                    &cmd,
+                )
+                .unwrap();
+        }
+        assert_eq!(j.drops, 0);
+    }
 }

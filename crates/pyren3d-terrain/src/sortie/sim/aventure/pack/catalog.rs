@@ -54,7 +54,7 @@ impl Product {
     // only goal the authoritative journey can confirm for these products.
     fn expedition_goal(&self) -> Option<&'static str> {
         match self.id {
-            "gps-randonnee" | "jumelles-8" => Some("Premier col"),
+            "jumelles-8" => Some("Premier col"),
             "jumelles-12" => Some("3 sommets"),
             _ => None,
         }
@@ -77,10 +77,76 @@ impl Product {
             || self.goals(confirmed.is_some()).any(|goal| {
                 journey.earned(goal) && confirmed.is_none_or(|badges| badges.contains(goal))
             })
+            || self.previous_requirement().is_some_and(|goal| {
+                journey.earned_before_rebalance(goal)
+                    && confirmed.is_none_or(|badges| badges.contains(goal))
+            })
     }
 
-    // Keep the relative tiers of the previous catalogue without charging for equipment.
+    // Award gear for the way it is used, independently of prices and rarity.
     fn requirement(&self) -> Option<&'static str> {
+        if self.consumable() {
+            return None;
+        }
+        Some(match self.id {
+            "icebreaker-merino-200-oasis-ls-crew-homme-m"
+            | "kiprun-run-100-vent-h"
+            | "short-trail"
+            | "chaussures-sentier"
+            | "frontale-compacte"
+            | "ceinture-trail-2"
+            | "salomon-soft-flask-500-42"
+            | "montre-gps"
+            | "jumelles-4" => "Premier refuge",
+            "short-thermique"
+            | "salomon-adv-skin-5"
+            | "quechua-mh100-zip-h"
+            | "quechua-mh100-demi-zip-h"
+            | "kiprun-run-100-t-shirt-h"
+            | "hydrapak-softflask-speed-500"
+            | "kiprun-flasque-running-500" => "1 km",
+            "short-double" | "katadyn-befree-0-6l" | "katadyn-befree-1-0l" => "Premier lac",
+            "jumelles-8" => "Première espèce",
+            "jumelles-12" => "3 espèces",
+            "frontale-sprint"
+            | "salomon-speedcross-6"
+            | "simond-makalu-12-semi-auto"
+            | "forclaz-mt100-synthetique-h"
+            | "patagonia-nano-puff-jacket-homme"
+            | "patagonia-r1-air-crew-homme"
+            | "hydrapak-contour-2l" => "5 km",
+            "salomon-adv-skin-12"
+            | "arcteryx-atom-hoody-homme"
+            | "forclaz-mt500-3l"
+            | "arcteryx-beta-sl-jacket-homme" => "500 m D+",
+            "gps-randonnee" | "chaussures-roche" | "salomon-s-lab-pulsar-4" => "Premier col",
+            "sac-rando-20" | "baudrier" | "baudrier-club" | "corde-club" | "corde-30"
+            | "petzl-ride-45" => "Premier sommet",
+            "tente-altitude" | "sac-expedition-50" => "Premier 3 000",
+            "sac-alpinisme-35"
+            | "baudrier-leger"
+            | "corde-legere"
+            | "petzl-leopard-flexlock"
+            | "petzl-gully-45-panne"
+            | "petzl-summit-evo-52"
+            | "black-diamond-distance-carbon-z-120"
+            | "duvet-montagne"
+            | "matelas-isolant" => "3 sommets",
+            "tarp-leger" | "rechaud-compact" | "lanterne-camp" | "frontale-endurance" => {
+                "3 refuges"
+            }
+            _ => match self.kind {
+                "poles" if self.id.starts_with("kiprun-trail-carbone") => "500 m D+",
+                "poles" | "jacket" | "top" | "bottle" | "chart" => "3 km",
+                "axe" => "500 m D+",
+                "crampons" => "Premier col",
+                _ => "10 km",
+            },
+        })
+    }
+
+    // Only consult the former rules against the frozen pre-upgrade badges.
+    fn previous_requirement(&self) -> Option<&'static str> {
         if self.consumable() {
             return None;
         }

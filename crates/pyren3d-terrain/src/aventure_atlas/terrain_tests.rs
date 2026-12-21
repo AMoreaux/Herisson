@@ -127,3 +127,42 @@ fn reference_passport() {
     assert_eq!(a.sites.len(), 624);
     assert!(bad.is_empty(), "Sans approche vérifiée {bad:?}");
 }
+
+#[test]
+#[ignore = "requires generated data/tiles/maladeta"]
+fn venasque_turn_is_walkable_in_both_directions_on_reference_terrain() {
+    let terrain = reference();
+    let mut raw = vec![
+        [2722.03879, 5176.61296],
+        [2716.29955, 5176.61296],
+        [2710.56031, 5177.72383],
+    ];
+    for _ in 0..2 {
+        raw.reverse();
+        let mut line = raw.clone();
+        hospice::smooth_venasque(&mut line);
+        assert_eq!(line, [raw[0], raw[2]]);
+        assert_walkable(&terrain, &line);
+    }
+}
+
+#[test]
+#[ignore = "requires generated data/tiles/maladeta"]
+fn hospice_loop_is_walkable_on_reference_terrain() {
+    assert_walkable(
+        &reference(),
+        &hospice::first_loop(*records::HOSPICE_ACCESS.last().unwrap()),
+    );
+}
+
+fn assert_walkable(terrain: &Ground, line: &[Point]) {
+    for w in line.windows(2) {
+        let [a, b] = [w[0], w[1]];
+        let heading = (b[0] - a[0]).atan2(b[1] - a[1]).to_degrees();
+        let ticks = (distance(a, b) * 10.).ceil() as u32;
+        for i in 0..=ticks {
+            let at = |k: usize| a[k] + (b[k] - a[k]) * f64::from(i) / f64::from(ticks);
+            check_step(terrain, a[0], a[1], at(0), at(1), heading).unwrap();
+        }
+    }
+}

@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod approach;
 pub mod cartography;
+pub mod hospice;
 pub use approach::FirstApproach;
 #[path = "aventure_records.rs"]
 pub mod records;

@@ -26,10 +26,17 @@ Sur mobile et ordinateur, vérifier que l’arrivée affiche **Hospice de France
 1. Dans la boutique, vérifier que le short double reste verrouillé avant **Premier lac**. Retirer gratuitement la montre GPS, acheter un gel et vérifier que seul le prix du gel a été débité. Recharger la partie et contrôler les deux objets ainsi que le solde.
 2. Contrôler que dix minutes réelles font avancer l’horloge du massif d’une heure hors changement d’heure. Comparer les saisons et la météo au même endroit sur deux appareils à l’heure. Vérifier le fonctionnement sans accès aux prévisions en ligne. Les tests du [climat](../crates/pyren3d-terrain/src/sortie/sim/aventure/climate.rs) couvrent les fréquences et les transitions.
 
+### Progression depuis l’Hospice
+
+1. Partir du van sur une nouvelle partie. Entrer à l’Hospice et garder uniquement le kit offert. Vérifier que la polaire et les crampons sont verrouillés.
+2. Choisir la **Boucle de l’Hospice** chez le gardien. Lancer la marche sans GPS. Au retour, franchir la porte et vérifier que la boucle a disparu. Retirer gratuitement la polaire, le short thermique et le sac 5 L. Les crampons restent verrouillés.
+3. Repartir vers le refuge de Vénasque. Vérifier le franchissement du virage et les succès **3 km**, **5 km** et **500 m D+** en cumulant les deux sorties. Au refuge, retirer les premiers crampons et le sac 12 L sans débit. Vérifier que le GPS de randonnée attend le premier col.
+4. Reprendre une ancienne sauvegarde de 4 km avec les premiers crampons encore en boutique. Vérifier que leur retrait reste possible, que **3 km** est acquis et que **5 km** reste à atteindre. Sauvegarder et recharger pour contrôler que les anciens droits restent inchangés.
+
 ### Cartographie progressive
 
 1. Vérifier sur ordinateur et mobile qu’au départ la boussole indique le refuge, que la vue Carte est absente et que le carnet ne propose aucune carte. Marcher plus de 10 m et ouvrir le carnet. Les secteurs inexplorés restent masqués aux trois échelles.
-2. Noter le pourcentage parcouru et les tampons. Retirer gratuitement la carte locale et vérifier que le relief et les sentiers apparaissent sans progression supplémentaire. La déposer au coffre et vérifier que la trace et les lieux identifiés subsistent après rechargement.
+2. Noter le pourcentage parcouru et les tampons. Après 3 km cumulés, retirer gratuitement la carte locale et vérifier que le relief et les sentiers apparaissent sans progression supplémentaire. La déposer au coffre et vérifier que la trace et les lieux identifiés subsistent après rechargement.
 3. Équiper la montre, réduire puis rouvrir la mini-carte. Reprendre la trace en sens inverse. Le calcul vers un autre repère reste indisponible jusqu’à ce que le GPS de randonnée soit porté. Vérifier les conseils du gardien sans appareil.
 
 ### Matériel et secours
