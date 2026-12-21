@@ -222,7 +222,11 @@ impl App {
             if a.activity == Activity::Shelter
                 || eye2.distance_squared(a.point) > (range * 2.7).powi(2)
             {
-                a.alarm = false;
+                // The camera can take a few frames to reach a resumed walk.
+                // Keep a pending whistle only while the sentry is upright.
+                if !(adventure && species == Species::Marmot && a.activity == Activity::Alert) {
+                    a.alarm = false;
+                }
                 continue;
             }
             let y = if bird {

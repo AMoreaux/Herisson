@@ -211,13 +211,19 @@ impl Population {
         let focus = Vec2::new(eye.x, eye.z);
         let mut warnings = [false; HABITATS.len()];
         for (a, last) in self.animals.iter_mut().zip(&mut self.last_tick) {
-            let t = (self.time - *last) as f32;
-            let near = a.point.distance_squared(focus) < 220. * 220.
-                || (scene.adventure
-                    && matches!(a.species, Isard | Marmot)
-                    && scene
-                        .runner
-                        .is_some_and(|p| p.distance_squared(a.point) < 100. * 100.));
+            let encounter = scene.adventure
+                && matches!(a.species, Isard | Marmot)
+                && scene
+                    .runner
+                    .is_some_and(|p| p.distance_squared(a.point) < 100. * 100.);
+            let near = encounter || a.point.distance_squared(focus) < 220. * 220.;
+            // Loading a walk beside a colony must not count the previous
+            // distant tick as time spent reacting to the newly arrived hiker.
+            let t = if encounter {
+                dt
+            } else {
+                (self.time - *last) as f32
+            };
             if !near && !a.species.bird() && t < 2. {
                 continue;
             }
@@ -691,6 +697,24 @@ mod tests {
         tick(a, scene, 10);
         assert_eq!(a.activity, Return);
         assert!(a.point.distance(home) < away.distance(home));
+    }
+
+    #[test]
+    fn adventure_arrival_does_not_replay_distant_ticks_as_an_encounter() {
+        let mut p = population();
+        let home = p.animals[1].home;
+        p.advance(1.95, camera(Vec2::ZERO), calm(), &flat);
+        let scene = Scene {
+            adventure: true,
+            runner: Some(home),
+            ..calm()
+        };
+        p.advance(0., camera(home), scene, &flat);
+        assert_eq!(p.animals[1].activity, Feed);
+        p.advance(0.05, camera(home), scene, &flat);
+        assert_eq!(p.animals[1].activity, Alert);
+        assert!(p.animals[1].vigilance < 0.1);
+        assert!(!p.animals[1].alarm);
     }
 
     #[test]
