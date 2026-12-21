@@ -74,7 +74,7 @@ impl Journey {
 
     // Ordinary cold already affects energy and recovery via thermal fatigue.
     // From shivering onwards increase the cost of locomotion continuously.
-    pub(super) fn prepare_cold(run: &mut Sortie) {
+    pub(in crate::sortie::sim::aventure) fn prepare_cold(run: &mut Sortie) {
         let severity = ((load(run) - SHIVERS) / (SEVERE - SHIVERS)).clamp(0., 1.);
         run.rt.thermal_loads.extra_cost = 0.60 * severity;
     }

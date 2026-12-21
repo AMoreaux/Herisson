@@ -98,7 +98,7 @@ impl App {
         run: &pyren3d_terrain::sortie::sim::Sortie,
     ) -> (Vec<[f64; 3]>, pyren3d_terrain::aventure::Supplies) {
         let mut supplies = pyren3d_terrain::aventure::Supplies::new(run);
-        // Only the probe's modifiers change. Keep the saved effort and fatigue.
+        // Project cumulative fatigue on a copy, never on the live character.
         let mut run = run.clone();
         let mut profile = vec![[0.; 3]];
         let (mut length, mut climb, mut seconds) = (0., 0., 0.);
@@ -106,7 +106,8 @@ impl App {
             let [x, y] = pair[0];
             let [u, v] = pair[1];
             let len = (x - u).hypot(y - v);
-            let steps = (len / 10.).ceil().max(1.) as usize;
+            let heading = (u - x).atan2(v - y).to_degrees();
+            let steps = (len / 3.).ceil().max(1.) as usize;
             let mut last = self.trail_ground_at(x, y);
             for k in 1..=steps {
                 let f = k as f64 / steps as f64;
@@ -120,9 +121,15 @@ impl App {
                     .as_ref()
                     .map(|areas| areas.flags_at(a, b))
                     .unwrap_or_default();
-                let slope = delta / ds.max(1e-6);
+                let slope = pyren3d_terrain::trail_mode::speed::slope_along(
+                    a - (u - x) / (2. * steps as f64),
+                    b - (v - y) / (2. * steps as f64),
+                    heading,
+                    &|x, y| self.trail_surface(x, y),
+                )
+                .unwrap_or(delta / ds.max(1e-6));
                 let wx = self.weather.at(height);
-                let probe = {
+                let at = {
                     use pyren3d_terrain::{
                         physio::{
                             materiel::ground_at,
@@ -172,31 +179,23 @@ impl App {
                     run.rt.mods.v_max_mps = impact.v_max;
                     run.rt.mods.walk_only = impact.walk_only;
                     run.apply_lighting();
-                    let at = Conditions {
+                    run.rt.mods.wind_alignment = wx.map(|w| w.wind_alignment(heading));
+                    if let Some(h) = run.rt.hydration.as_mut() {
+                        h.apparent_c = wx.map(|w| w.apparent_c);
+                    }
+                    if let Some(t) = run.rt.thermal.as_mut() {
+                        t.weather = wx
+                            .as_ref()
+                            .map(pyren3d_terrain::physio::thermique::ThermalWeather::of);
+                    }
+                    Conditions {
                         slope,
                         altitude_m: height,
                         moving: true,
                         m_tech: run.gear_tech(base, impact, surface, wx.is_some_and(|w| w.wet)),
-                    };
-                    let rt = &run.rt;
-                    rt.movement_probe(rt.effort(false).0, at)
+                    }
                 };
-                let dt = ds / probe.speed_mps.max(0.01);
-                // Re-evaluate the trial outfit in the weather of this segment,
-                // even when it has never been worn on the live character.
-                if let Some(t) = run.rt.thermal.as_mut() {
-                    t.weather = wx
-                        .as_ref()
-                        .map(pyren3d_terrain::physio::thermique::ThermalWeather::of);
-                    t.tick(
-                        &run.rt.engine.params.vetements,
-                        probe.power_w,
-                        probe.speed_mps,
-                        dt,
-                    );
-                }
-                supplies.add(&run, &probe, dt);
-                seconds += dt;
+                seconds += supplies.project_leg(&mut run, at, [a, b, height], ds);
                 climb += delta.max(0.);
                 last = height;
             }
