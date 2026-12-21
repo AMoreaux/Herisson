@@ -14,6 +14,7 @@ test("panorama only opens when a walker is still in an outdoor adventure view", 
     { adventure: false }, { seated: true }, { journal: null }, { quick: { busy: true } },
   ]) assert.equal(panoramaReady({ ...still, ...change }), false, JSON.stringify(change));
   assert.equal(panoramaReady(null), false);
+  assert.equal(panoramaReady({ ...still, journal: { wake: { progress: .5 } } }), false);
 });
 
 test("alerts and active tasks keep the adventure controls on screen", () => {

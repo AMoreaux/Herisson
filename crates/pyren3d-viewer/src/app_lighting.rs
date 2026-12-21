@@ -45,12 +45,15 @@ impl App {
         }
         let now = real_now + self.dawn_offset_ms.unwrap_or_default();
         let minute = (now / 60_000.0).floor() as i64;
+        let wake = self.trail.adventure.as_ref().and_then(|a| a.wake);
+        let wake_ms = wake.map(|w| w.scene_ms());
         let lat = self.layout.projection.center_lat_deg;
         let lon = self.layout.projection.center_lon_deg;
         let trail_sun = self
             .race
             .as_ref()
             .map(|race| (race.at / 60000.).floor() * 60000.)
+            .or_else(|| wake_ms.map(|ms| (ms / 10000.).floor() * 10000.))
             .or_else(|| {
                 self.dawn
                     .as_ref()
@@ -104,6 +107,8 @@ impl App {
         // the quantized updates of the terrain shadow map.
         let sky_ms = if let Some(race) = &self.race {
             race.at
+        } else if let Some(ms) = wake_ms {
+            ms
         } else if let Some(d) = &self.dawn {
             d.scene_ms()
         } else if self.trail.adventure.is_some() {
@@ -156,6 +161,16 @@ impl App {
                 Some(at) => lighting(SunMode::RealTime, at, lat, lon),
                 None => lighting(mode, now, lat, lon),
             };
+            // Keep the first light warm until it clears the local ridge.
+            // Only the palette is relative to the skyline, never the sun vector.
+            if let Some(wake) = wake {
+                let el = base.elevation_deg;
+                let palette = pyren3d_terrain::realtime_palette(
+                    (el - wake.elevation).max(el.min(0.)),
+                    base.azimuth_deg,
+                );
+                base = pyren3d_terrain::light_for(base.azimuth_deg, el, palette);
+            }
             // US-30: the weather dims and greys it; the hour stays master.
             if let Some(a) = self
                 .trail

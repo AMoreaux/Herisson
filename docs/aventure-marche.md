@@ -271,7 +271,15 @@ Pendant **Dormir · 2 min** sous la tente ou le tarp, un rêve des [Parenthèses
 
 Les commandes s’effacent après quelques secondes. Bouge la souris ou touche l’écran pour les retrouver. **Pause** ou **Espace** suspend le sommeil et le rêve ensemble. **Retour au bivouac** ou **Échap** te ramène sous la toile pendant que le sommeil se poursuit. Dans **Bivouac**, **Rêver** rejoint le récit au moment correspondant au temps restant. Si tu as demandé moins d’animations sur ton appareil, le rêve attend ce geste. Il ne se relance pas automatiquement après un rechargement.
 
-Pendant ce voyage, le marcheur reste au camp. Seule la météo du bivouac compte pour la récupération. Le rêve ne crée ni trace ni sauvegarde et le bilan s’ouvre au réveil.
+Pendant ce voyage, le marcheur reste au camp. Seule la météo du bivouac compte pour la récupération. Le rêve ne crée ni trace ni sauvegarde.
+
+### Le jour se lève au bivouac
+
+Au terme des deux minutes, le marcheur se relève près de son abri. Pendant 18 secondes, la lumière passe de l’aube au matin. Un oiseau lance un premier appel, un autre lui répond. Leurs chants se font plus discrets en altitude, dans la neige, sous la pluie ou par grand vent. **Ambiance de la vallée** règle leur volume.
+
+La scène montre le prochain lever du soleil en accéléré. Le jeu estime le moment où le soleil franchit la crête à partir du relief chargé. Une pente très encaissée, les arbres ou les nuages peuvent encore le masquer. Avec les animations réduites, le cadrage reste fixe.
+
+**Pause** ou **Espace** suspend la scène. **Voir le bilan** ou **Échap** passe directement au bilan, qui s’ouvre aussi en fin de scène. La nuit est déjà comptabilisée. Ce réveil ne consomme ni eau, ni énergie, ni batterie. L’aventure conserve l’heure réelle du massif et la position du bivouac. Une sieste ou une nuit au refuge ne déclenche pas ce lever de soleil.
 
 Le jeu utilise le duvet dont la température de confort est la plus basse et le matelas dont l’isolation R est la plus élevée parmi les objets du sac. Un article laissé dans le coffre ne compte jamais. On peut dormir sans duvet ou sans matelas, au prix d’une moins bonne récupération.
 

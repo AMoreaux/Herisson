@@ -109,7 +109,10 @@ impl App {
         let playing = !self.dawn.as_ref().is_some_and(|d| d.paused)
             && !reading()
             && self.trail.adventure.as_ref().is_none_or(|a| {
-                !a.playback.paused() && !a.journey.resting() && !a.journey.waiting()
+                !a.playback.paused()
+                    && !a.journey.resting()
+                    && !a.journey.waiting()
+                    && a.wake.is_none()
             })
             && (!replay || self.trail.playback.playing)
             && run.is_none_or(|r| r.phase == Phase::Running);
@@ -436,6 +439,12 @@ impl App {
             // In Aventure the drone can be over the next hillside. Keep the
             // habitat and streams on the path, oriented like the camera.
             let adventure = discovery && self.trail.adventure.is_some();
+            let wake = self
+                .trail
+                .adventure
+                .as_ref()
+                .filter(|a| !a.playback.paused())
+                .and_then(|a| a.wake);
             let on_path = adventure
                 && self.dawn.is_none()
                 && self.nav.view != super::app_navigation::View::Free;
@@ -492,6 +501,7 @@ impl App {
                     "dawn":self.dawn.as_ref().map(|d|d.time),
                     "storySeconds":self.dawn.as_ref().map(|d|d.seconds()),
                     "sleepRemaining":self.trail.adventure.as_ref().and_then(|a|a.journey.rest_remaining()),
+                    "wakeSeconds":wake.map(|w|w.elapsed),
                     "tunnel":self.dawn.as_ref().map(|d|d.tunnel()),
                     "walking":self.dawn.as_ref().map(|d|d.walking()),
                     "morning":self.dawn.as_ref().is_some_and(|d|d.story==crate::parenthese::Story::Dawn),
@@ -512,7 +522,7 @@ impl App {
                     "sources":sources, "records":if self.dawn.is_some() { &records[..0] } else { &records[..] },
                     "save":save.then_some([f.pop.time,bear.x as f64,bear.y as f64]),
                     // Hear the dream without advancing sightings or the field guide.
-                    "active":playing || (adventure && self.dawn.as_ref().is_some_and(|d| !d.paused))
+                    "active":playing || wake.is_some() || (adventure && self.dawn.as_ref().is_some_and(|d| !d.paused))
                 })
                 .to_string(),
             );
