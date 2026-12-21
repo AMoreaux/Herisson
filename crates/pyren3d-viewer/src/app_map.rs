@@ -268,6 +268,7 @@ impl App {
     /// `+` / `−` in Map mode: zoom toward the terrain under the cursor, or
     /// the centre of the screen.
     pub(super) fn key_zoom(&mut self, amount: f64) {
+        self.nav.manual_zoom = true;
         self.stop_motion();
         let focus = pointer()
             .and_then(|(x, y)| self.terrain_under(f64::from(x), f64::from(y)))
@@ -479,6 +480,7 @@ impl App {
                 if amount == 0.0 {
                     return;
                 }
+                self.nav.manual_zoom = true;
                 let focus = if self.nav.following {
                     Some(self.trail.feet)
                 } else {

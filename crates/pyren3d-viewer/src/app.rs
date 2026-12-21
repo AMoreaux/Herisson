@@ -1284,6 +1284,14 @@ impl App {
                     (z - previous[2]) as f32,
                 );
             }
+            if self.mobile.is_none()
+                && self.nav.overview()
+                && self.nav.following
+                && !self.nav.manual_zoom
+                && self.trail.adventure.is_some()
+            {
+                self.frame_adventure_map();
+            }
             if self.mobile.is_some() && self.nav.overview() {
                 let [x, _, z] = self.trail.feet;
                 self.camera = self.mobile_camera(x as f32, z as f32);

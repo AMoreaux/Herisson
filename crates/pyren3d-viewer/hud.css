@@ -2238,3 +2238,77 @@ body[data-mobile][data-adventure] #rh-form-button::after { inset: -6px -4px; }
   border-radius: 12px;
   font-size: 13px;
 }
+
+/* Map controls share a single navigation action with the terrain view. */
+#race-hud #rh-mobile #rh-grip #rh-map-state { display: none; }
+#race-hud[data-view="adventure"][data-map] {
+  & #rh-views :is(#rh-view-toggle, #rh-mobile-view) { display: none; }
+  & #rh-views #rh-terrain-return {
+    min-height: 44px;
+    background: #102335;
+    font-size: 14px;
+    font-weight: 650;
+    color: #fff;
+  }
+}
+body[data-mobile][data-adventure] #race-hud #rh-mobile {
+  & #rh-field:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    flex: none;
+    gap: 4px;
+  }
+  & #rh-field > :is(#av-goal, #rh-stop-walk) {
+    grid-column: 1;
+    margin-top: 6px;
+  }
+}
+body[data-mobile] #race-hud[data-view="adventure"][data-map] #rh-mobile {
+  & #rh-grip[aria-expanded=false] #rh-map-state {
+    display: inline-flex;
+    color: #82e5c4;
+    font-weight: bold;
+  }
+  & #rh-grip #rh-mini-speed { display: none; }
+  & #rh-grip[aria-expanded=false] { justify-content: space-evenly; }
+}
+@media (min-width: 1000px) {
+  body:not([data-mobile]) #race-hud[data-view="adventure"][data-map] {
+    & .rh-controls { width: clamp(320px, 30vw, 430px); }
+    & #rh-field { display: contents; }
+    & #rh-quick { order: 2; }
+    & .rh-effort {
+      position: absolute;
+      bottom: 56px;
+      left: calc(100% + 16px);
+      width: min(29vw, 380px);
+    }
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    column-gap: 8px;
+    max-height: min(58dvh, 100dvh - var(--bottom) - var(--top) - 126px);
+    & #rh-field { grid-column: 1; }
+    & #rh-grip { grid-area: 1 / 2; align-self: center; }
+    &:not(:has(#rh-field > :not([hidden]))) #rh-grip { grid-column: 1 / 3; }
+    & #rh-sheet-body { grid-column: 1 / 3; }
+    &:has(.rh-stats [aria-expanded=true]) #rh-readings { max-height: none; }
+    &:has(#rh-state[aria-expanded=true]) #rh-sheet-body {
+      grid-template-columns: minmax(0, 1fr) 44px;
+      & .rh-effort, & #rh-quick { grid-column: 1 / 3; grid-row: auto; }
+      & .rh-tools { align-self: start; }
+      & #rh-readings { width: calc(100% + 44px); }
+      & .tv-gauge-list {
+        grid-template-columns: repeat(auto-fit, minmax(134px, 1fr));
+        gap: 0 10px;
+      }
+    }
+  }
+  body[data-mobile] #race-hud[data-view="adventure"][data-map] #rh-views {
+    right: 12px;
+  }
+}

@@ -24,6 +24,7 @@ pub(super) struct Navigation {
     pub view: View,
     back: Option<&'static str>,
     pub following: bool,
+    pub manual_zoom: bool,
     pub destination: Option<Camera>,
     transition: Option<ViewTransition>,
     pub perf: Option<Box<crate::exploration_perf::ExplorationPerf>>,
@@ -241,6 +242,37 @@ impl App {
         self.nav.profile.clear();
     }
 
+    pub(super) fn aerial_frame(&self, fov: f32) -> ([f32; 2], f32) {
+        let [x, _, z] = self.trail.feet;
+        let bounds = if self.mobile.is_some() {
+            self.canvas
+                .get_attribute("data-map-window")
+                .and_then(|v| {
+                    let (top, bottom) = v.split_once(',')?;
+                    Some([top.parse().ok()?, bottom.parse().ok()?])
+                })
+                .unwrap_or([0.16, 0.82])
+        } else {
+            [0.14, 0.68]
+        };
+        crate::adventure_camera::aerial_frame(
+            [x as f32, z as f32],
+            &self.nav.route,
+            &self.nav.profile,
+            self.trail.walk.remaining(&self.trail.free),
+            self.gpu_aspect(),
+            bounds,
+            fov,
+        )
+    }
+
+    pub(super) fn frame_adventure_map(&mut self) {
+        let ([x, z], distance) = self.aerial_frame(FLIGHT_FOV_DEG);
+        let tilt = crate::adventure_camera::AERIAL_TILT.to_radians();
+        let y = self.trail.feet[1] as f32;
+        self.camera.position = Vec3::new(x, y + distance * tilt.sin(), z - distance * tilt.cos());
+    }
+
     pub(super) fn nav_start(&mut self, line: Vec<[f64; 2]>, name: String) {
         let start = self.nav.perf.as_ref().map(|_| super::now_ms());
         let profile = self.nav_profile(&line);
@@ -337,6 +369,7 @@ impl App {
         self.stop_motion();
         self.flight = None;
         self.map = MapState::new();
+        self.nav.manual_zoom = false;
         self.nav.view = next;
         self.nav.following = matches!(next, View::Map | View::Drone);
         self.nav.destination = None;

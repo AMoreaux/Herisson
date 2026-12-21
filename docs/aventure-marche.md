@@ -412,7 +412,9 @@ Dans un refuge gardé, ouvre **Gardien**, choisis une **Destination** et consult
 
 Dans **Boutique > Orientation**, le succès **Premier refuge** permet de retirer gratuitement la **carte topographique** de chaque secteur dans le refuge correspondant. Les noms appris restent dans le carnet. Emporte la carte pour voir le relief et les sentiers dans un rayon de 3 km autour du refuge. Les **jumelles** permettent d’identifier un point visible jusqu’à 3 km selon le modèle et les conditions.
 
-Appuie sur **M** ou touche la boussole pour ouvrir la **carte 3D**. Seules les cellules de 100 m parcourues et ta cellule actuelle montrent le relief. La carte reste éclairée de jour, même pendant une sortie nocturne. Touche le nom d’un lieu visité pour le rejoindre. Appuie à nouveau sur **M** ou sur la boussole pour revenir au trail.
+Appuie sur **M** ou touche la boussole pour ouvrir la **carte 3D**. Le brouillard se dissipe sur les cellules de 100 m parcourues. La carte reste éclairée de jour, même pendant une sortie nocturne. Touche le nom d’un lieu visité pour le rejoindre.
+
+La carte cadre ta position et jusqu’à 180 m du trajet restant. Après un déplacement manuel ou un zoom, utilise la cible pour retrouver ce cadrage. Sur téléphone, le panneau se réduit à l’ouverture. Touche **État** pour retrouver les dix jauges. Le guidage et les actions du lieu restent accessibles, même panneau replié. Choisis **Retour au terrain**, touche la boussole ou appuie sur **M** pour revenir à la vue précédente.
 
 Tu peux aussi toucher son **carré plein** sur la carte du carnet ou recherche son nom et choisis **Y aller**. La marche démarre depuis ta position, même sans GPS. Si tu es dans un refuge, tu en sors automatiquement. Le trajet prend du temps et consomme tes réserves. Les carrés vides désignent les lieux repérés que tu dois encore visiter.
 
