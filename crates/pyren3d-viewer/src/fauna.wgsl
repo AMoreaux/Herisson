@@ -19,7 +19,7 @@ fn vs_fauna(@location(0) center: vec4<f32>, @location(1) a: vec4<f32>,
     // Project the shared low-poly sphere onto a box for flat flysheets
     // and sleeping mats. Their thin axis is b, with both faces visible.
     out.local = p;
-    if center.w == 6. || center.w == 9. || center.w == 14. {
+    if center.w == 6. || center.w == 9. || center.w == 16. {
         let q = p / max(max(abs(p.x),abs(p.y)),abs(p.z));
         out.local = q;
         pos = center.xyz + a.xyz*q.x + b.xyz*q.y + c.xyz*q.z;
@@ -71,7 +71,7 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
         return vec4<f32>(select(tint, mix(in.dye.rgb,vec3<f32>(1.),0.32),solid),1.);
     }
     // Blend only the near face. The wisps test depth without writing it.
-    if in.dye.w >= 13. {
+    if in.dye.w >= 13. && in.dye.w <= 14. {
         let density = (in.dye.w - 13.) * pow(max(0.,dot(n,view)),2.);
         return vec4<f32>(in.dye.rgb * (0.9 - 0.5 * night()),density*0.36);
     }
@@ -94,7 +94,7 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
         let water = mix(reflection,vec3<f32>(0.66,0.84,0.87),froth*0.74);
         return vec4<f32>(through_valley(water*(1.-0.73*night()),in.world),1.);
     }
-    if in.dye.w == 13. || in.dye.w == 14. {
+    if in.dye.w == 15. || in.dye.w == 16. {
         let moon = 0.56 + 0.31*n.y + 0.18*dot(n,view);
         let dye = in.dye.rgb * moon + 0.28*camp_light(in.world);
         return vec4<f32>(through_valley(mix(dye,haze_color(-view),fog_amount(in.world)),in.world),1.);

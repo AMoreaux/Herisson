@@ -158,6 +158,24 @@ impl Mesh<'_> {
         let t = if reduced { 0. } else { d.seconds() as f32 };
         let on_ground = |q: Vec3| v(q.x, height(q.xz()), q.z);
         let contact = |q: Vec3| on_ground(q).lerp(q, air);
+        // The dust leaves both runners, thinning out as it falls behind.
+        if air > 0.02 {
+            for i in 0..96 {
+                let seed = i as f32 * 2.39996;
+                let u = (seed + t * 0.69).fract();
+                let spread = 0.12 + u * 0.65;
+                let center = p - f * (1.15 + u * 7.5)
+                    + s * (0.39 * if i % 2 == 0 { 1. } else { -1. } + spread * seed.cos())
+                    + y * (0.19 + spread * seed.sin() - 0.45 * u * u);
+                let r = air * (1. - u) * (0.03 + 0.019 * (seed + t * 3.).sin());
+                let color = if i % 3 == 0 { 0xffcc55 } else { 0xffefb8 };
+                self.ball(center, Vec3::splat(r), color, 7.);
+                if i % 5 == 0 {
+                    self.ball(center, v(r * 0.4, r * 3.4, r * 0.4), color, 7.);
+                    self.ball(center, v(r * 2.2, r * 0.4, r * 2.2), color, 7.);
+                }
+            }
+        }
         let first = self.0.len();
         for sign in [-1., 1.] {
             let rail = p + s * 0.49 * sign;
@@ -233,10 +251,10 @@ impl Mesh<'_> {
         // Give the travelling party a moonlit fill without changing other wildlife.
         for part in &mut self.0[first..] {
             if part.origin[3] == 0. {
-                part.origin[3] = 13.;
+                part.origin[3] = 15.;
             }
             if part.origin[3] == 6. {
-                part.origin[3] = 14.;
+                part.origin[3] = 16.;
             }
         }
         if stop.camp && pose.local.abs() < 20. {
@@ -245,5 +263,59 @@ impl Mesh<'_> {
                 super::dreamer(self.0, bed, crate::parenthese::dream::RETURN + t as f64);
             }
         }
+    }
+}
+
+/// Hang each strand just outside the surveyed walls, below the eaves.
+pub fn garlands(parts: &mut Vec<Part>, base: Vec3, model: &crate::buildings::Model) {
+    let mut m = Mesh(parts);
+    for wing in &model.wings {
+        let x = v(wing.axis.x, 0., wing.axis.y);
+        let z = x.cross(Vec3::Y);
+        let top = base + wing.center + Vec3::Y * (wing.eave - 0.18);
+        for sign in [-1., 1.] {
+            for (along, out, half, depth) in [(x, z, wing.x, wing.z), (z, x, wing.z, wing.x)] {
+                let count = (half * 4.).ceil() as usize;
+                let spans = (half / 1.9).round().max(1.);
+                let mut last = None;
+                for i in 0..=count {
+                    let u = i as f32 / count as f32;
+                    let sag = (u * spans * std::f32::consts::PI).sin().abs() * 0.32;
+                    let point = top + along * ((2. * u - 1.) * half) + out * sign * (depth + 0.14)
+                        - Vec3::Y * sag;
+                    if let Some(prev) = last {
+                        m.rod(prev, point, 0.016, 0x263031);
+                    }
+                    last = Some(point);
+                    let color = [0xffc054, 0xffe6aa, 0xff673a, 0xffde86, 0x65efce][i % 5];
+                    m.ball(point - Vec3::Y * 0.055, v(0.063, 0.085, 0.063), color, 7.);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn both_huts_have_lamps_and_the_team_uses_opaque_materials() {
+    for id in ["way/220270171", "way/1190012180"] {
+        let model = crate::buildings::model(id).unwrap();
+        let mut parts = Vec::new();
+        garlands(&mut parts, Vec3::ZERO, &model);
+        assert!(parts.iter().filter(|p| p.origin[3] == 7.).count() > 30);
+        assert!(parts.len() < 2048);
+    }
+    use crate::parenthese::{Story, Tale};
+    let projection = LocalProjection::local_equirectangular(0.615, 42.66);
+    let mut journey = Journey::from_trails(Story::Tale(Tale::Christmas), &[], projection).unwrap();
+    let mut parts = Vec::new();
+    for time in [10., 42., 68., 162.] {
+        journey.seek(time);
+        parts.clear();
+        Mesh(&mut parts).christmas(&journey, &|_| Some(2000.), false);
+        assert!(parts.iter().all(|p| !(13. ..=14.).contains(&p.origin[3])));
+        assert!(parts.iter().any(|p| p.origin[3] == 15.));
+        assert!(parts.iter().any(|p| p.origin[3] == 16.));
+        let stars = parts.iter().filter(|p| p.origin[3] == 7.).count();
+        assert_eq!(stars > 90, time == 10. || time == 68.);
     }
 }

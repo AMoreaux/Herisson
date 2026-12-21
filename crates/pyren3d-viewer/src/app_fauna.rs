@@ -424,6 +424,27 @@ impl App {
         }
         if let Some(d) = &self.dawn {
             if let crate::parenthese::Story::Tale(k) = d.story {
+                if d.christmas.is_some() {
+                    for (anchor, site) in self
+                        .refuge_state
+                        .world
+                        .iter()
+                        .zip(&self.gpu.buildings.sites)
+                    {
+                        if eye.distance(*anchor) > 160. {
+                            continue;
+                        }
+                        if let Some(site) = site {
+                            let base = *anchor
+                                - Vec3::Y * (site.model.top + pyren3d_terrain::MARKER_LIFT_M);
+                            crate::bivouac::christmas::garlands(
+                                &mut f.batches[0],
+                                base,
+                                &site.model,
+                            );
+                        }
+                    }
+                }
                 crate::bivouac::tales::scenery(
                     &mut f.batches[0],
                     d,
