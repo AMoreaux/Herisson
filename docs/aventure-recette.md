@@ -214,6 +214,14 @@ Sur ordinateur et téléphone, marcher quelques secondes sur une pente enneigée
 
 Comparer le même passage par temps calme, par vent fort, puis sous des chutes de neige. Les crampons et les bords doivent s’estomper avant que l’empreinte disparaisse. Ouvrir puis refermer la carte, quitter Aventure et revenir. La carte ne doit pas montrer les semelles et une nouvelle session doit repartir sans traces. Les tests de [footprints.rs](../crates/pyren3d-viewer/src/footprints.rs) couvrent aussi le dégel, les limites de la grille et l’effacement quand la couverture est déjà complète.
 
+### Vérifier la neige soufflée
+
+Sur ordinateur et téléphone, cadrer en Poursuite une crête enneigée face au vent. Pour reproduire la scène en local, placer le marcheur en (4510, −4540), cap 337°, avec l’horloge de test à 1800799200000 ms. Faire quelques pas puis s’arrêter. Chercher d’abord les panaches en altitude, puis les nappes sur la pente et enfin les grains au ras des pieds. La buée et le son du vent doivent réagir au passage de la rafale. Comparer les traces en amont et en aval, puis les nouveaux pas après l’accalmie.
+
+Tourner la caméra pendant la rafale. Les panaches doivent rester ancrés au relief. Refaire le test sur terrain sec, par temps calme et avec la réduction des animations. La carte, l’intérieur du refuge et la vue sous la tente ne doivent pas montrer de neige soufflée. L’érosion ordinaire des traces continue indépendamment de cet effet.
+
+Le [modèle visuel](../crates/pyren3d-viewer/src/adventure_spindrift.rs) cherche des maxima locaux jusqu’à 1 650 m au vent. Il utilise la couverture temporaire et une approximation de la neige permanente entre 3 000 et 3 200 m. Il ne modélise ni la cohésion de la neige ni le transport de masse. Les conditions de marche et le journal vérifié restent inchangés.
+
 ### Suivre les traces des isards
 
 Sur ordinateur et téléphone, approcher à pied un groupe de [fauna.rs](../crates/pyren3d-terrain/src/fauna.rs) en hiver, une fois la neige installée. Par exemple, partir de la position locale (2220, 4020) vers le nord, à environ 80 m du groupe. En Poursuite, distinguer les deux pointes des sabots et les semelles du marcheur. Suivre la piste, vérifier que les traces restent fixes quand on tourne, puis observer la bifurcation des traces quand les isards s’écartent. Seule la vue du troupeau peut valider l’observation.

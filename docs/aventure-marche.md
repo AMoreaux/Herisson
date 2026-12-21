@@ -44,6 +44,12 @@ Après quelques mètres sur une pente enneigée, arrête-toi et tourne la camér
 
 Ces marques restent autour de ton personnage pendant la sortie. Le jeu garde au plus 192 appuis récents du marcheur et autant de traces de sabots, uniquement en mémoire. Les empreintes ne changent ni l’adhérence ni l’effort et ne sont pas partagées avec la cordée.
 
+### Voir venir une rafale
+
+Par temps froid et venteux, regarde les crêtes enneigées du côté d’où vient le vent. Un panache se détache du relief. Quelques secondes plus tard, la poudreuse file au ras de la pente, le vent se fait entendre et la buée part de côté. Regarde derrière toi quand le calme revient. La neige a comblé les pas sur son passage, parfois jusqu’à les effacer. Les traces profondes des isards résistent plus longtemps.
+
+Il peut encore y avoir des panaches sur les sommets quand le sentier est déjà sec. Le jeu estime la poudreuse disponible à partir de la neige au sol, de l’altitude et de la température. Il raccourcit le trajet de la rafale au loin pour qu’on puisse la suivre du regard. L’effet reste local et disparaît avec la réduction des animations.
+
 ### Suivre son regard
 
 En marchant de jour, ton personnage peut tourner la tête vers un isard, lever le menton pour suivre un vautour fauve ou laisser son regard sur un coin de lac. En Poursuite, regarde du côté où il se tourne. Tu peux y découvrir un animal avant qu’il entre dans le cadre. Quand le relief ou les arbres lui cachent la vue, il regarde à nouveau le chemin.
