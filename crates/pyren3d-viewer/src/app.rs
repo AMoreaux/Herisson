@@ -52,6 +52,8 @@ mod app_destination;
 mod app_lighting;
 #[path = "app_map.rs"]
 mod app_map;
+#[path = "app_map_layers.rs"]
+mod app_map_layers;
 #[path = "app_mobile.rs"]
 mod app_mobile;
 #[path = "app_multiplayer.rs"]
@@ -1625,11 +1627,28 @@ impl App {
                 let height = self.canvas.client_height() as f32;
                 let mut pins = Vec::new();
                 let mut used = crate::adventure_labels::obstacles(&doc);
-                for site in a.atlas.sites.iter().filter(|s| a.journey.visited(&s.id)) {
-                    let Some(pin) = doc.get_element_by_id(&format!("av-visit-{}", site.id)) else {
+                self.nav.layers.draw(view_proj, width, height);
+                let exploring = !self.nav.layers.is_empty();
+                let sites = a
+                    .atlas
+                    .sites
+                    .iter()
+                    .filter(|s| a.journey.visited(&s.id) || (exploring && a.visible(&s.id)))
+                    .map(|s| (format!("av-visit-{}", s.id), s.target(from)));
+                let sources = self
+                    .water
+                    .local
+                    .iter()
+                    .zip(&self.water.points)
+                    .take(if exploring { usize::MAX } else { 0 })
+                    .map(|(xy, s)| (format!("eau:{}", s.id), xy))
+                    .filter(|(id, _)| a.book.known.contains(id))
+                    .map(|(id, xy)| (format!("av-visit-{id}"), *xy));
+                for (id, point) in sites.chain(sources) {
+                    let Some(pin) = doc.get_element_by_id(&id) else {
                         continue;
                     };
-                    let [x, y] = site.target(from).map(|v| v as f32);
+                    let [x, y] = point.map(|v| v as f32);
                     let world = Vec3::new(x, self.ground_at(x, y) + 2., y);
                     let style = project_css(view_proj, world, width, height)
                         .filter(|&(x, y)| (0.0..width).contains(&x) && (0.0..height).contains(&y))

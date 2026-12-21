@@ -25,6 +25,7 @@ pub(super) struct Navigation {
     back: Option<&'static str>,
     pub following: bool,
     pub manual_zoom: bool,
+    pub layers: super::app_map_layers::Layers,
     pub destination: Option<Camera>,
     transition: Option<ViewTransition>,
     pub perf: Option<Box<crate::exploration_perf::ExplorationPerf>>,
@@ -370,6 +371,9 @@ impl App {
         self.flight = None;
         self.map = MapState::new();
         self.nav.manual_zoom = false;
+        if next != View::Map {
+            self.nav.layers = Default::default();
+        }
         self.nav.view = next;
         self.nav.following = matches!(next, View::Map | View::Drone);
         self.nav.destination = None;

@@ -434,7 +434,11 @@ Le [barème des découvertes](../crates/pyren3d-terrain/src/sortie/sim/aventure/
 
 Au départ, la **boussole** est gratuite. Le triangle blanc indique la direction de la caméra, la flèche orange le cap à suivre. Tu peux rejoindre la porte de l’Hospice de France sans appareil. Ailleurs, touche le sol pour avancer à vue par étapes de 80 m au plus ou dirige le personnage manuellement.
 
-Après tes premiers pas, ouvre **Carnet > Mes explorations** pour consulter tes traces sur la carte orientée au nord. Choisis les alentours, le secteur ou le massif entier. Seuls les secteurs parcourus comptent dans le pourcentage exploré. Le relief et les sentiers apparaissent au fil des sorties. La portée maximale est de 80 m en forêt, 300 m à découvert et 2 km au sommet. Les crêtes et le brouillard limitent la vue. La nuit, la portée tombe à 15 m, ou 80 m avec la frontale allumée.
+Sur la carte 3D, choisis **Explorer** pour afficher tes traces sans interrompre la marche. Le bouton des calques ouvre **Mes explorations**. Tu peux aussi y accéder depuis le carnet après tes premiers pas. Choisis une expédition pour la cadrer, recherche un lieu ou filtre les repères. La trace en cours est orange, les anciennes sont blanches. La fréquentation distingue les secteurs parcourus une fois de ceux revisités. Les zones de faune indiquent un secteur approximatif. La montre GPS reste nécessaire pour suivre une trace.
+
+**Navigation** masque les calques et recentre la vue sur le trajet en cours. Au refuge, la carte du carnet reste consultable à plat pour préparer la sortie sans quitter le bâtiment. Tu peux y choisir les alentours, le secteur ou le massif entier.
+
+ Seuls les secteurs parcourus comptent dans le pourcentage exploré. Le relief et les sentiers apparaissent au fil des sorties. La portée maximale est de 80 m en forêt, 300 m à découvert et 2 km au sommet. Les crêtes et le brouillard limitent la vue. La nuit, la portée tombe à 15 m, ou 80 m avec la frontale allumée.
 
 Dans un refuge gardé, ouvre **Gardien**, choisis une **Destination** et consulte les besoins en matériel, en eau et en nourriture. **Sortir et partir** lance la marche automatique sans GPS, même pour une première visite. Les voies fermées et les passages exigeant une cordée restent soumis aux règles habituelles. Pour marcher librement, **Repérer** mémorise le lieu et **Suivre** indique son cap. Dans le passeport ou sur la carte, **Indiquer le cap** permet aussi de revenir à un lieu connu. Touche son nom sur la boussole pour annuler ce cap temporaire.
 
@@ -446,7 +450,7 @@ Les boutons **+** et **−** règlent le zoom. L’échelle est indicative au ce
 
 La carte cadre ta position et jusqu’à 180 m du trajet restant. Après un déplacement manuel ou un zoom, utilise la cible pour retrouver ce cadrage. Sur téléphone, le panneau se réduit à l’ouverture. Touche **État** pour retrouver les dix jauges. Le guidage et les actions du lieu restent accessibles, même panneau replié. Choisis **Retour au terrain** ou appuie sur **M** pour revenir à la vue précédente.
 
-Tu peux aussi toucher son **carré plein** sur la carte du carnet ou recherche son nom et choisis **Y aller**. La marche démarre depuis ta position, même sans GPS. Si tu es dans un refuge, tu en sors automatiquement. Le trajet prend du temps et consomme tes réserves. Les carrés vides désignent les lieux repérés que tu dois encore visiter.
+Au refuge, tu peux aussi toucher son **carré plein** sur la carte de préparation. Dans **Mes explorations**, recherche son nom et choisis **Y aller**. La marche démarre depuis ta position, même sans GPS. Si tu es dans un refuge, tu en sors automatiquement. Le trajet prend du temps et consomme tes réserves. Les carrés vides désignent les lieux repérés que tu dois encore visiter.
 
 La **montre GPS** portée au poignet (succès **Premier refuge**) affiche une mini-carte orientée comme la caméra. Le bouton de réduction laisse la boussole visible. Pour revenir sur tes pas, ouvre la carte du carnet, sélectionne ta trace et touche **Suivre la trace** à moins de 35 m de l’une de ses extrémités. Le **GPS de randonnée** (succès **Premier col**) permet aussi de calculer un nouvel itinéraire. Les deux appareils cessent de guider les nouvelles sorties lorsqu’ils restent au coffre.
 

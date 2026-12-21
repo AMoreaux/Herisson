@@ -26,6 +26,12 @@ impl Default for MobileMap {
 }
 
 impl MobileMap {
+    pub(super) fn show_expedition(&mut self, centre: [f32; 2], distance: f32) {
+        self.aerial();
+        self.centre = Some(centre);
+        self.distance = distance;
+    }
+
     pub(super) fn aerial(&mut self) {
         self.heading = 0.;
         self.tilt = crate::adventure_camera::AERIAL_TILT;
