@@ -159,6 +159,44 @@ impl Journey {
         rt.state.glycogen_g += stored;
     }
 
+    // Give a camp dinner 45 minutes of transit, keeping the hut's two hours.
+    // The ordinary step already covered one second. Only digestion and storage
+    // get the extra time, so interruptions never grant the rest of the night.
+    fn digest_sleep_tick(run: &mut Sortie, camp: bool) {
+        use crate::physio::{aptitudes::Aptitudes, nutrition::Stress};
+        let seconds = if camp { 45. * 60. } else { 2. * 3600. };
+        let extra = seconds / (Kind::Sleep.duration() * SPEED) - 1.;
+        let rt = &mut run.rt;
+        let before = rt.fuel.absorbed_g;
+        let transit = rt.nutrition.transit(0., 0.);
+        rt.fuel
+            .tick_transit(&rt.engine.params.alimentation, extra, transit);
+        rt.state.dietary.available_g += rt.fuel.absorbed_g - before;
+        if let Some(h) = rt.hydration.as_mut() {
+            h.absorb(&rt.engine.params.hydratation, 0., extra, transit);
+            rt.nutrition.balance_l = h.balance_l();
+        }
+        if camp {
+            // Carry the actual residual gut load into tomorrow's first meal.
+            let tolerance = rt
+                .profile
+                .as_ref()
+                .map_or(0., |p| Aptitudes::bias(p.aptitudes.digestion));
+            rt.nutrition.tick(
+                &mut rt.fuel,
+                rt.hydration.as_mut(),
+                &rt.strategy,
+                Stress {
+                    intensity: 0.,
+                    heat: 0.,
+                    tolerance,
+                },
+                extra,
+            );
+        }
+        Self::replenish(run, extra);
+    }
+
     /// Full bivouac nights only. The viewer can sample the current stage
     /// and elapsed rest seconds without running a second clock.
     pub fn camp_sleep(&self) -> Option<(u32, f64)> {
@@ -340,29 +378,20 @@ impl Journey {
                 Self::check_cold(run);
             } else {
                 Self::balance_in_hut(run);
-                // Compress two hours of digestion into the existing sleep timer.
-                // Replaying individual ticks keeps mid-night saves deterministic.
-                if rest.kind == Kind::Sleep {
-                    let extra = 7200. / (Kind::Sleep.duration() * SPEED) - 1.;
-                    let rt = &mut run.rt;
-                    let before = rt.fuel.absorbed_g;
-                    let transit = rt.nutrition.transit(0., 0.);
-                    rt.fuel
-                        .tick_transit(&rt.engine.params.alimentation, extra, transit);
-                    rt.state.dietary.available_g += rt.fuel.absorbed_g - before;
-                    if let Some(h) = rt.hydration.as_mut() {
-                        h.absorb(&rt.engine.params.hydratation, 0., extra, transit);
-                        rt.nutrition.balance_l = h.balance_l();
-                    }
-                    Self::replenish(run, extra);
-                }
-                Self::replenish(run, 1.);
-                Self::prepare_cold(run);
             }
             if run.phase == Phase::Ended {
                 self.rest = None;
                 self.rest_fraction = 0.;
                 return true;
+            }
+            if rest.kind == Kind::Sleep {
+                Self::digest_sleep_tick(run, rest.camp.is_some());
+            }
+            if rest.camp.is_none() || rest.kind == Kind::Sleep {
+                Self::replenish(run, 1.);
+            }
+            if rest.camp.is_none() {
+                Self::prepare_cold(run);
             }
         }
         if rest.remaining > 1e-9 {

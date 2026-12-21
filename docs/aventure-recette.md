@@ -146,14 +146,16 @@ Le test enchaîne cinq boucles synthétiques de 4,8 km horizontaux et 360 m de m
 
 | Nuits | Abri, duvet et matelas | Récupération par nuit | Fatigue des jambes après la 5e nuit |
 | --- | --- | ---: | ---: |
-| Douces | Tarp léger, Été, mousse | 93 % | 2,94 % |
-| Douces | Tarp léger, Été, isolant | 95 % | 2,12 % |
-| Froides et humides | Tarp léger, Été, mousse | 48 % | 25,65 % |
-| Froides et humides | Tarp léger, Été, isolant | 60 % | 19,07 % |
-| Froides et humides | Tarp léger, Montagne, isolant | 85 % | 6,44 % |
-| Froides et humides | Tente Trek, Montagne, isolant | 93 % | 2,98 % |
+| Douces | Tarp léger, Été, mousse | 93 % | 2,89 % |
+| Douces | Tarp léger, Été, isolant | 95 % | 2,08 % |
+| Froides et humides | Tarp léger, Été, mousse | 48 % | 25,58 % |
+| Froides et humides | Tarp léger, Été, isolant | 60 % | 19,01 % |
+| Froides et humides | Tarp léger, Montagne, isolant | 85 % | 6,31 % |
+| Froides et humides | Tente Trek, Montagne, isolant | 93 % | 2,92 % |
 
-À 16 °C, sans pluie et avec 3 km/h de vent, le matelas mousse donnait auparavant 89 % de récupération et 4,64 % de fatigue au cinquième réveil. À 1 °C avec 35 km/h de vent et 4 mm/h de pluie, les résultats restent inchangés. Une variante place une tempête la troisième nuit pour vérifier que l’étape suivante ralentit et que la fatigue se résorbe ensuite. Ces chiffres servent de repères de jeu sur ce parcours.
+Avec une barre et trois gorgées par étape, le marcheur sous le tarp léger avec duvet Été et matelas mousse termine les cinq nuits douces avec 199 g de glycogène et un déficit hydrique de 1,57 L. Le test vérifie que les deux bilans se dégradent malgré les nuits de repos.
+
+Les nuits douces se déroulent à 16 °C, sans pluie et avec 3 km/h de vent. Les nuits froides se déroulent à 1 °C avec 35 km/h de vent et 4 mm/h de pluie. Une variante place une tempête la troisième nuit pour vérifier que l’étape suivante ralentit et que la fatigue se résorbe ensuite. Ces chiffres servent de repères de jeu sur ce parcours.
 
 Après génération des tuiles de la Maladeta, la CI vérifie aussi le rejeu du montage, du sommeil et du démontage avec le sac du joueur sur le relief réel.
 
@@ -175,14 +177,20 @@ Le test compare aussi l’estimation d’**Autonomie du sac** aux stocks à chaq
 
 Le joueur dispose déjà du budget pour préparer son sac de 35 L. Il emporte 14 barres, sept risottos, un réchaud, 100 g de gaz, un briquet et une lanterne de poche chargée. Il consomme deux barres et un risotto par jour. Après la septième nuit, il reste 44 g de gaz et 6 h 46 min 30 s d’éclairage. Le test vérifie que le huitième repas est impossible, puis que l’achat et la recharge sont disponibles une fois entré à La Rencluse.
 
-L’autonomie suppose un accès à l’eau. Aux 2,6 L du départ s’ajoutent 6,6 L au robinet le premier jour et aux sources avec filtration du troisième au sixième jour. Le marcheur boit 8,4 L et termine avec 0,8 L dans le sac. Le modèle indique encore un déficit hydrique de 1,11 L avec le tarp et de 1,25 L avec la tente.
+L’autonomie suppose un accès à l’eau. Aux 2,6 L du départ s’ajoutent 6,6 L au robinet le premier jour et aux sources avec filtration du troisième au sixième jour. Le marcheur boit 8,4 L et termine avec 0,8 L dans le sac. Pour chaque sac, le test compare deux prises de quatre gorgées à quatre prises de deux gorgées par étape, en conservant les mêmes quantités de part et d’autre des remplissages. Les deux barres sont prises aux mêmes endroits.
 
 La météo est fixée pour comparer les équipements. À 1 800 m, la troisième nuit passe de 14 °C et 3 km/h de vent au sec à 3 °C, 30 km/h de vent et 3 mm/h de pluie. Le moteur tient compte de l’altitude du camp.
 
-| Abri, duvet et matelas | Masse de départ | Récupération à la 3e nuit | Fatigue des jambes au 3e réveil | Glycogène au 7e réveil |
-| --- | ---: | ---: | ---: | ---: |
-| Tarp léger, Été, mousse | 9,74 kg | 54 % | 20,42 % | 109 g |
-| Tente Altitude, Montagne, isolant | 11,42 kg | 87 % | 5,81 % | 91 g |
+| Sac | Prises par étape | Récupération à la 3e nuit | Fatigue des jambes au 3e réveil | Bilan hydrique au 7e réveil | Glycogène au 7e réveil |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Tarp léger, Été, mousse · 9,74 kg | 2 × 4 | 54 % | 20,29 % | +0,11 L | 463 g |
+| Tarp léger, Été, mousse · 9,74 kg | 4 × 2 | 54 % | 19,93 % | +0,12 L | 530 g |
+| Tente Altitude, Montagne, isolant · 11,42 kg | 2 × 4 | 87 % | 5,76 % | +0,06 L | 446 g |
+| Tente Altitude, Montagne, isolant · 11,42 kg | 4 × 2 | 87 % | 5,58 % | +0,10 L | 520 g |
+
+Auparavant, la nuit au bivouac comptait 6 min 30 s de digestion et ne permettait pas de stocker les glucides absorbés. Avec deux prises de quatre gorgées, le marcheur terminait avec 109 g de glycogène et un déficit de 1,11 L sous le tarp, contre 91 g et 1,25 L sous la tente.
+
+Avec 45 minutes de digestion, le cumul des pertes digestives sur la semaine atteint environ 0,55 L et 40 g de glucides avec les prises groupées. Les prises fractionnées évitent ces pertes sur ce parcours. Un déficit hydrique subsiste au troisième réveil après la longue montée. Le test vérifie chaque matin que les quantités consommées correspondent à la somme des quantités absorbées, en attente et rejetées.
 
 Ces mesures servent à comparer les deux sacs dans la simulation. Le parcours comporte des passages hors sentier. Il ne valide ni un itinéraire de randonnée réel ni un plan de nutrition.
 
