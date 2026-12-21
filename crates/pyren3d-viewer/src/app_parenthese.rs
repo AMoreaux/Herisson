@@ -184,83 +184,93 @@ impl App {
             self.gpu.vegetation.runner_fade[3] = 2.;
             let reduced = super::app_map::reduced_motion();
             let t = d.seconds();
-            let (position, yaw, pitch, fov) =
-                if matches!(k, Tale::Race | Tale::Years | Tale::Eclipse) {
-                    let [bearing, r, lift, tilt] = d.orbit(k, reduced);
-                    let r = (r * d.framing[2].exp()).clamp(4., 1050.);
-                    let yaw = bearing + d.framing[0];
-                    let a = yaw.to_radians();
-                    let p = if k == Tale::Years {
-                        d.refuge()
-                    } else {
-                        d.position(0.)
-                    };
-                    let offset = -glam::DVec2::new(a.sin(), a.cos()) * r;
-                    let at = p + offset;
-                    let target =
-                        self.trail_ground_at(p.x, p.y) + if k == Tale::Years { 4. } else { 1.1 };
-                    let mut h = lift;
-                    for j in 1..=12 {
-                        let u = j as f64 / 12.;
-                        let q = p + offset * u;
-                        h = h.max((self.trail_ground_at(q.x, q.y) + 0.9 - target) / u);
-                    }
-                    (
-                        Vec3::new(at.x as f32, (target + h) as f32, at.y as f32),
-                        yaw,
-                        tilt - h.atan2(r).to_degrees(),
-                        57.,
-                    )
-                } else {
-                    let s = d.flight_view(k, t);
-                    let floor = self.trail_ground_at(s.point.x, s.point.y);
-                    let clearance = match k {
-                        Tale::Wolf => 0.88,
-                        Tale::Ember | Tale::Drop => 0.75,
-                        _ => 1.6,
-                    };
-                    // Keep the fire and the sleeping bag together even in portrait.
-                    let camp = if matches!(k, Tale::Aurora | Tale::Mirror | Tale::Lantern) {
-                        1. - ease(t.min(k.duration() - t), 11., 23.)
-                    } else {
-                        0.
-                    };
-                    let y = s
-                        .altitude
-                        .max(floor + if reduced { 14. - 12. * camp } else { clearance });
-                    let mut yaw = s.bearing;
-                    let mut pitch = s.pitch;
-                    if reduced {
-                        yaw = match k {
-                            Tale::Bird => 0.,
-                            Tale::Ember => 330.,
-                            Tale::Wolf => 145.,
-                            Tale::Drop => 46.,
-                            _ => 159.,
-                        };
-                        yaw += (96. - yaw) * camp;
-                        pitch = -11. - 11. * camp;
-                    }
-                    let fov = if reduced {
-                        60.
-                    } else {
-                        match k {
-                            Tale::Bird => 60. + 16. * (ease(t, 10., 30.) - ease(t, 50., 75.)),
-                            Tale::Wind => 58. + 17. * (ease(t, 16., 85.) - ease(t, 234., 286.)),
-                            Tale::Wolf => 69.,
-                            Tale::Aurora => 56. + 24. * (ease(t, 60., 100.) - ease(t, 143., 180.)),
-                            Tale::Mirror => 60. - 19. * (ease(t, 78., 108.) - ease(t, 121., 157.)),
-                            Tale::Lantern => 56. + 16. * (ease(t, 92., 142.) - ease(t, 184., 238.)),
-                            _ => 60.,
-                        }
-                    };
-                    (
-                        Vec3::new(s.point.x as f32, y as f32, s.point.y as f32),
-                        yaw + d.framing[0] - 3. * camp,
-                        pitch,
-                        ((fov + (81. - fov) * camp) * d.framing[2].exp()).clamp(28., 93.),
+            let (position, yaw, pitch, fov) = if k == Tale::Christmas {
+                let ground = |p: glam::Vec2| {
+                    self.refuge_state.surface(
+                        &self.gpu.buildings.sites,
+                        p.x,
+                        p.y,
+                        self.trail_ground_at(p.x as f64, p.y as f64) as f32,
                     )
                 };
+                d.sleigh(ground)
+                    .camera(ground, self.gpu_aspect(), reduced, d.framing)
+            } else if matches!(k, Tale::Race | Tale::Years | Tale::Eclipse) {
+                let [bearing, r, lift, tilt] = d.orbit(k, reduced);
+                let r = (r * d.framing[2].exp()).clamp(4., 1050.);
+                let yaw = bearing + d.framing[0];
+                let a = yaw.to_radians();
+                let p = if k == Tale::Years {
+                    d.refuge()
+                } else {
+                    d.position(0.)
+                };
+                let offset = -glam::DVec2::new(a.sin(), a.cos()) * r;
+                let at = p + offset;
+                let target =
+                    self.trail_ground_at(p.x, p.y) + if k == Tale::Years { 4. } else { 1.1 };
+                let mut h = lift;
+                for j in 1..=12 {
+                    let u = j as f64 / 12.;
+                    let q = p + offset * u;
+                    h = h.max((self.trail_ground_at(q.x, q.y) + 0.9 - target) / u);
+                }
+                (
+                    Vec3::new(at.x as f32, (target + h) as f32, at.y as f32),
+                    yaw,
+                    tilt - h.atan2(r).to_degrees(),
+                    57.,
+                )
+            } else {
+                let s = d.flight_view(k, t);
+                let floor = self.trail_ground_at(s.point.x, s.point.y);
+                let clearance = match k {
+                    Tale::Wolf => 0.88,
+                    Tale::Ember | Tale::Drop => 0.75,
+                    _ => 1.6,
+                };
+                // Keep the fire and the sleeping bag together even in portrait.
+                let camp = if matches!(k, Tale::Aurora | Tale::Mirror | Tale::Lantern) {
+                    1. - ease(t.min(k.duration() - t), 11., 23.)
+                } else {
+                    0.
+                };
+                let y = s
+                    .altitude
+                    .max(floor + if reduced { 14. - 12. * camp } else { clearance });
+                let mut yaw = s.bearing;
+                let mut pitch = s.pitch;
+                if reduced {
+                    yaw = match k {
+                        Tale::Bird => 0.,
+                        Tale::Ember => 330.,
+                        Tale::Wolf => 145.,
+                        Tale::Drop => 46.,
+                        _ => 159.,
+                    };
+                    yaw += (96. - yaw) * camp;
+                    pitch = -11. - 11. * camp;
+                }
+                let fov = if reduced {
+                    60.
+                } else {
+                    match k {
+                        Tale::Bird => 60. + 16. * (ease(t, 10., 30.) - ease(t, 50., 75.)),
+                        Tale::Wind => 58. + 17. * (ease(t, 16., 85.) - ease(t, 234., 286.)),
+                        Tale::Wolf => 69.,
+                        Tale::Aurora => 56. + 24. * (ease(t, 60., 100.) - ease(t, 143., 180.)),
+                        Tale::Mirror => 60. - 19. * (ease(t, 78., 108.) - ease(t, 121., 157.)),
+                        Tale::Lantern => 56. + 16. * (ease(t, 92., 142.) - ease(t, 184., 238.)),
+                        _ => 60.,
+                    }
+                };
+                (
+                    Vec3::new(s.point.x as f32, y as f32, s.point.y as f32),
+                    yaw + d.framing[0] - 3. * camp,
+                    pitch,
+                    ((fov + (81. - fov) * camp) * d.framing[2].exp()).clamp(28., 93.),
+                )
+            };
             self.camera = Camera {
                 position,
                 heading_deg: yaw as f32,

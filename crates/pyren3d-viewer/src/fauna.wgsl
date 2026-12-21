@@ -19,7 +19,7 @@ fn vs_fauna(@location(0) center: vec4<f32>, @location(1) a: vec4<f32>,
     // Project the shared low-poly sphere onto a box for flat flysheets
     // and sleeping mats. Their thin axis is b, with both faces visible.
     out.local = p;
-    if center.w == 6. || center.w == 9. {
+    if center.w == 6. || center.w == 9. || center.w == 14. {
         let q = p / max(max(abs(p.x),abs(p.y)),abs(p.z));
         out.local = q;
         pos = center.xyz + a.xyz*q.x + b.xyz*q.y + c.xyz*q.z;
@@ -93,6 +93,11 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
         let reflection = mix(vec3<f32>(0.09,0.22,0.27),vec3<f32>(0.34,0.55,0.59),clamp(ripple,0.,1.));
         let water = mix(reflection,vec3<f32>(0.66,0.84,0.87),froth*0.74);
         return vec4<f32>(through_valley(water*(1.-0.73*night()),in.world),1.);
+    }
+    if in.dye.w == 13. || in.dye.w == 14. {
+        let moon = 0.56 + 0.31*n.y + 0.18*dot(n,view);
+        let dye = in.dye.rgb * moon + 0.28*camp_light(in.world);
+        return vec4<f32>(through_valley(mix(dye,haze_color(-view),fog_amount(in.world)),in.world),1.);
     }
     if in.dye.w == 7. {
         let bulb = in.dye.rgb * (1.45 + 0.45 * abs(dot(n,view)));

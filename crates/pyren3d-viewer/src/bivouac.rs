@@ -1,6 +1,7 @@
 //! Camps in Discovery and Adventure. Reuse the instanced wildlife mesh
 //! for canvas, fire bowls and flying silhouettes, outside the field journal.
 mod breakfast;
+mod christmas;
 mod departure;
 mod dinner;
 mod hearth;

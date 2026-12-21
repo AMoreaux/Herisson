@@ -422,7 +422,16 @@ impl App {
                     d,
                     k,
                     eye,
-                    height,
+                    |p| {
+                        height(p).map(|h| {
+                            if k == crate::parenthese::Tale::Christmas {
+                                self.refuge_state
+                                    .surface(&self.gpu.buildings.sites, p.x, p.y, h)
+                            } else {
+                                h
+                            }
+                        })
+                    },
                     self.gpu.cover[3] == 0.,
                 );
             }
