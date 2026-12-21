@@ -104,6 +104,7 @@ struct FrameUniforms {
     depth_delta: [f32; 4],
     passage: [f32; 4],
     film: [f32; 4],
+    print_region: [f32; 4],
 }
 
 const MASK_SIZE: u32 = 512;
@@ -144,6 +145,8 @@ pub struct Gpu {
     view_format: wgpu::TextureFormat,
     depth: wgpu::TextureView,
     uniform: wgpu::Buffer,
+    footprints: wgpu::Buffer,
+    pub print_region: [f32; 4],
     bind_layout: wgpu::BindGroupLayout,
     bind_group: wgpu::BindGroup,
     sky: wgpu::RenderPipeline,
@@ -364,6 +367,16 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
             sampled_map(7),
             sampled_map(8),
             wgpu::BindGroupLayoutEntry {
+                binding: 9,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
                 visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                 ..sampled_map(6)
             },
@@ -394,10 +407,16 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
     });
     let flow =
         crate::waterways_gpu::FlowGpu::new(&device, &bind_layout, view_format, &terrain_wgsl);
+    let footprints = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("snow footprints"),
+        size: crate::footprints::BUFFER_BYTES as u64,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
     let bind_group = frame_bind_group(
         &device,
         &bind_layout,
-        &uniform,
+        [&uniform, &footprints],
         &shadow,
         [&lake_mask; 4],
         &flow,
@@ -616,6 +635,8 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         view_format,
         depth,
         uniform,
+        footprints,
+        print_region: [0.; 4],
         bind_layout,
         bind_group,
         sky,
@@ -695,7 +716,7 @@ fn sampled_map(binding: u32) -> wgpu::BindGroupLayoutEntry {
 fn frame_bind_group(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
-    uniform: &wgpu::Buffer,
+    [uniform, footprints]: [&wgpu::Buffer; 2],
     shadow: &ShadowMap,
     [lake_mask, land_cover, lake_relief, map_lakes]: [&wgpu::Texture; 4],
     flow: &crate::waterways_gpu::FlowGpu,
@@ -707,6 +728,10 @@ fn frame_bind_group(
             wgpu::BindGroupEntry {
                 binding: 0,
                 resource: uniform.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 9,
+                resource: footprints.as_entire_binding(),
             },
             wgpu::BindGroupEntry {
                 binding: 1,
@@ -1043,11 +1068,23 @@ impl Gpu {
         self.rebind_frame();
     }
 
+    pub fn write_footprints(&self, grid: &crate::footprints::Grid) {
+        if !grid.marks.is_empty() {
+            self.queue
+                .write_buffer(&self.footprints, 0, bytemuck::cast_slice(&grid.cells));
+            self.queue.write_buffer(
+                &self.footprints,
+                crate::footprints::GRID_BYTES as u64,
+                bytemuck::cast_slice(&grid.marks),
+            );
+        }
+    }
+
     fn rebind_frame(&mut self) {
         self.bind_group = frame_bind_group(
             &self.device,
             &self.bind_layout,
-            &self.uniform,
+            [&self.uniform, &self.footprints],
             &self.shadow,
             [
                 &self.lake_mask,
@@ -1351,6 +1388,7 @@ impl Gpu {
             lantern: self.lantern,
             strike: self.strike,
             film: self.film,
+            print_region: self.print_region,
             meteor: self.meteor,
             lake_grid: self.lake_grid,
             snowpack: self.snowpack,
