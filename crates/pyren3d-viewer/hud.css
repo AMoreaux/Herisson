@@ -296,6 +296,7 @@ body.rh-live
 #rh-route-info .rh-between { margin-top: 6px; }
 #rh-route > svg:first-child { color: var(--rh-orange); }
 .rh-weather { top: 16px; right: var(--view-switch-side); }
+#race-hud[data-view="adventure"] #rh-conditions :is(a, .rh-discovery) { display: none; }
 .rh-weather #rh-conditions { top: calc(100% + 8px); right: 0; display: block; width: 232px; }
 #rh-temp { font-size: 15px; }
 #rh-hour, #rh-covered { border-left: 1px solid #ffffff36; padding-left: 9px; }

@@ -49,13 +49,20 @@ fn effort_uses_integer_parts_across_saves_and_caps_only_sweat() {
         j.outing.last_move = Some(run.clock_s);
         j.visit(&run, "hut", "Refuge", "refuge", 2100., false, true);
         j.visit(&run, "peak", "Pic", "sommet", 2900., false, false);
-        assert_eq!(j.drops, if run.clock_s == 1 { 1200 } else { 1800 });
+        assert_eq!(j.drops, if run.clock_s == 1 { 200 } else { 270 });
     }
     let origin = (0., 0., 0.);
-    assert_eq!(effort_units(origin, (100., 0., 0.)), 3 * DROP);
-    assert_eq!(effort_units(origin, (0., 5., 0.)), 3 * DROP);
-    assert_eq!(effort_units(origin, (0., 0., 0.001)), 3 * DROP / 10);
-    assert_eq!(effort_units(origin, (0., 0., 10.)), DROP / 2);
+    let units: u64 = (0..1000)
+        .map(|i| {
+            let step = |x: i32| (10. * x as f64, 0.8 * x as f64, 0.001 * x as f64);
+            effort_units(step(i), step(i + 1))
+        })
+        .sum();
+    assert_eq!(units, 128 * DROP);
+    assert_eq!(effort_units(origin, (1000., 0., 0.)), 4 * DROP);
+    assert_eq!(effort_units(origin, (0., 100., 0.)), 6 * DROP);
+    assert_eq!(effort_units(origin, (0., 0., 0.001)), DROP / 25);
+    assert_eq!(effort_units(origin, (0., 0., 10.)), DROP / 15);
     let mut j = Journey::default();
     for _ in 0..5 {
         j.credit(DROP / 6);
@@ -76,13 +83,13 @@ fn rewards_apply_to_new_earnings_only_and_match_the_passport() {
     let (mut j, run) = reload(&j, &run);
     assert_eq!(j.drops, 350);
     assert_eq!(j.ui(&run)["earned"], 50);
-    j.credit(effort_units((0., 0., 0.), (50., 0., 0.)));
-    assert_eq!(j.drops, 352);
+    j.credit(effort_units((0., 0., 0.), (125., 0., 0.)));
+    assert_eq!(j.drops, 351);
     for (id, kind, height, expected) in [
-        ("lake", "lac", 2000., 150),
-        ("pass", "col", 2100., 300),
-        ("peak", "sommet", 2999., 450),
-        ("high", "sommet", 3000., 1500),
+        ("lake", "lac", 2000., 30),
+        ("pass", "col", 2100., 50),
+        ("peak", "sommet", 2999., 100),
+        ("high", "sommet", 3000., 250),
     ] {
         assert_eq!(j.visit(&run, id, id, kind, height, false, false), expected);
         assert_eq!(j.visit(&run, id, id, kind, height, false, false), 0);
@@ -90,20 +97,20 @@ fn rewards_apply_to_new_earnings_only_and_match_the_passport() {
     assert!(j.pin("hut"));
     assert_eq!(
         j.visit(&run, "hut", "Refuge", "refuge", 1900., false, true),
-        450
+        90
     );
-    assert_eq!(j.observe(&run, "marmotte", "Marmotte"), 150);
+    assert_eq!(j.observe(&run, "marmotte", "Marmotte"), 20);
     assert!(j.pin("isard"));
-    assert_eq!(j.observe(&run, "isard", "Isard"), 225);
+    assert_eq!(j.observe(&run, "isard", "Isard"), 30);
     let (mut j, run) = reload(&j, &run);
     assert_eq!(j.observe(&run, "isard", "Isard"), 0);
-    assert_eq!(j.drops, 3577);
+    assert_eq!(j.drops, 921);
     let ui = j.ui(&run);
-    assert_eq!(ui["earned"], 3277);
-    assert_eq!(ui["rewards"]["hut"], 450);
-    assert_eq!(ui["rewards"]["isard"], 225);
-    assert_eq!(ui["rewards"]["ascent"], 1200);
-    assert_eq!(ui["animals"][0]["reward"], 225);
+    assert_eq!(ui["earned"], 621);
+    assert_eq!(ui["rewards"]["hut"], 90);
+    assert_eq!(ui["rewards"]["isard"], 30);
+    assert_eq!(ui["rewards"]["ascent"], 120);
+    assert_eq!(ui["animals"][0]["reward"], 30);
 }
 
 #[test]
@@ -126,7 +133,7 @@ fn rescue_prefers_the_last_guarded_hut_even_after_a_revisit_and_reload() {
     assert_eq!(j.rescue_destination(), FIRST_HUT);
     assert_eq!(
         j.ui(&run)["destination"],
-        json!({"id":FIRST_HUT,"name":"La Rencluse"})
+        json!({"id":FIRST_HUT,"name":"Hospice de France"})
     );
     j.outing.last_move = Some(run.clock_s);
     j.visit(&run, "a", "Refuge A", "refuge", 1900., false, true);
@@ -191,7 +198,7 @@ fn abandon_carries_its_cause_and_never_credits_the_transfer() {
     run.end();
     assert!(j.rescue(&mut run, [123., 0., 2100.], true));
     assert_eq!(j.rescue_destination(), "hut");
-    assert_eq!(j.drops, 120);
+    assert_eq!(j.drops, 24);
     assert_eq!(j.distance_m, 1.);
     assert_eq!(run.origin.unwrap().x, 123.);
     assert!(j.ui(&run)["last"]["cause"]

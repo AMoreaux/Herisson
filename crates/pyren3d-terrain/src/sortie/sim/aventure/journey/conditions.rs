@@ -18,6 +18,7 @@ enum WeatherState {
     Cached,
     Live,
     Scenario,
+    Adventure,
 }
 
 /// Scenario values are estimates for the game. Keep the last reading across
@@ -393,6 +394,7 @@ impl Journey {
                 Source::Live { fetched_at_ms, .. } | Source::Cached { fetched_at_ms, .. } => {
                     (WeatherState::Cached, Some(fetched_at_ms / 1000.))
                 }
+                Source::Adventure => (WeatherState::Adventure, None),
                 _ => (WeatherState::Scenario, None),
             };
             env.weather = state;
@@ -420,7 +422,7 @@ impl Journey {
             };
             env.freezing_m = freezing;
             env.storm = v.gust_kmh >= 90. || v.code >= 95 || (cached && env.storm);
-            env.estimated = !matches!(state, WeatherState::Live);
+            env.estimated = !matches!(state, WeatherState::Live | WeatherState::Adventure);
         } else {
             env.weather = WeatherState::Missing;
             env.estimated = true;

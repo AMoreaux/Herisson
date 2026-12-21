@@ -6,9 +6,7 @@ use super::{
 use crate::adventure_playback::Playback;
 use pyren3d_terrain::aventure::{self, pack::Pack, Checkpoint, Journey};
 use pyren3d_terrain::aventure_atlas::{
-    distance,
-    records::{parking_position, FINAL_BEND_POS, TRAILHEAD_POS},
-    Atlas, Book, FirstApproach, Site, CELL_M, FIRST_HUT,
+    distance, records::HOSPICE_POS, Atlas, Book, FirstApproach, Site, CELL_M, FIRST_HUT,
 };
 use pyren3d_terrain::ravitaillement::saisons::Etat;
 use serde_json::{json, Value};
@@ -40,6 +38,7 @@ pub(in crate::app) struct Avatar {
     // Existing saves only distinguish trailhead from parking.
     #[serde(rename = "nearHut")]
     pub near_hut: bool,
+    pub hospice: bool,
 }
 
 impl Avatar {
@@ -69,6 +68,20 @@ impl Avatar {
     }
 }
 
+// Publish confirmed actions only. Shop previews, restores and spending never
+// pass through this channel, even if they change the displayed balance.
+fn feed(kind: &str, name: &str, amount: u64) {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let init = web_sys::CustomEventInit::new();
+    let data = json!({"kind":kind,"name":name,"amount":amount});
+    init.set_detail(&wasm_bindgen::JsValue::from_str(&data.to_string()));
+    if let Ok(event) = web_sys::CustomEvent::new_with_event_init_dict("adventure-feed", &init) {
+        let _ = window.dispatch_event(&event);
+    }
+}
+
 fn notify(name: &str) {
     if let (Some(w), Ok(e)) = (web_sys::window(), web_sys::Event::new(name)) {
         let _ = w.dispatch_event(&e);
@@ -76,7 +89,7 @@ fn notify(name: &str) {
 }
 use pyren3d_terrain::sortie::clock::Accumulator;
 use pyren3d_terrain::sortie::sim::SimWeather;
-use pyren3d_terrain::weather::{Choice, Source};
+use pyren3d_terrain::{aventure::climate, weather::Choice};
 use serde::{Deserialize, Serialize};
 
 const STORAGE: &str = "pyren3d.aventure.v1";
@@ -111,6 +124,7 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) book: Book,
     pub(in crate::app) avatar: Avatar,
     pub(in crate::app) atlas: Atlas,
+    announced: std::collections::BTreeSet<String>,
     last_survey: Option<[f64; 2]>,
     pub(in crate::app) approach: Option<FirstApproach>,
     pub(in crate::app) sight: Option<&'static str>,
@@ -204,44 +218,13 @@ impl App {
         Ok(())
     }
 
-    // Use the same current reading as the renderer, never a forecast advanced
-    // by the accelerated exercise clock or the previous activity's scenario.
-    fn adventure_weather(&self) -> SimWeather {
-        match self
-            .weather
-            .resolved
-            .filter(|r| !matches!(r.source, Source::Scenario(_)))
-        {
-            Some(r) => SimWeather::Fixed {
-                values: r.values,
-                source: r.source,
-            },
-            None => SimWeather::None,
-        }
-    }
-
-    fn adventure_origin(&self, avatar: &Avatar) -> [f64; 2] {
-        if avatar.near_hut {
-            FINAL_BEND_POS
-        } else if avatar.approach {
-            TRAILHEAD_POS
-        } else {
-            parking_position(&self.layout.projection)
-        }
-    }
-
     fn adventure_start(
         &self,
         now: f64,
         weather: SimWeather,
         [x, y]: [f64; 2],
     ) -> (super::Sortie, FreeRunner) {
-        let projection = self.layout.projection;
-        let (u, v) = projection.to_local(
-            super::super::DEFAULT_FACING_LON,
-            super::super::DEFAULT_FACING_LAT,
-        );
-        let runner = FreeRunner::new(x, y, (u - x).atan2(v - y).to_degrees());
+        let runner = FreeRunner::new(x, y, 105.);
         (
             aventure::start([x, y, self.trail_ground(x, y)], now, weather),
             runner,
@@ -259,8 +242,8 @@ impl App {
             .map(serde_json::from_str::<LocalSave>)
             .transpose()
             .map_err(|_| INVALID)?;
-        let now = js_sys::Date::now() / 1000.;
-        let weather = self.adventure_weather();
+        let now = climate::game_time(js_sys::Date::now() / 1000.);
+        let weather = climate::simulation(now);
         let mut acc = Accumulator::default();
         let mut stats = FreeStats::default();
         let mut gps = None;
@@ -295,9 +278,12 @@ impl App {
             pack = s.pack;
             pack.attach(&mut run)?;
             book = s.book;
-            (run, s.runner)
+            let mut runner = s.runner;
+            [runner.x, runner.y] = book.resume_position([runner.x, runner.y]);
+            (run, runner)
         } else {
-            self.adventure_start(now, weather, self.adventure_origin(&avatar))
+            avatar.hospice = true;
+            self.adventure_start(now, weather, HOSPICE_POS)
         };
         if self.mode == CameraMode::Trail {
             self.set_mode(self.trail.previous);
@@ -323,6 +309,7 @@ impl App {
             departure: None,
             preview: None,
             panorama: Default::default(),
+            announced: journey.achievements().clone(),
             journey,
             pack,
             party: presence::restore_party(&avatar.id),
@@ -511,6 +498,13 @@ impl App {
     fn adventure_checkpoint(&mut self) {
         if let Some(a) = self.trail.adventure.as_mut() {
             a.revision = a.revision.wrapping_add(1);
+            let badges = a.journey.achievements();
+            if badges.len() != a.announced.len() {
+                for title in badges.difference(&a.announced) {
+                    feed("badge", title, 0);
+                }
+                a.announced.clone_from(badges);
+            }
         }
         match self.write_adventure() {
             Ok(()) => notify("adventure-checkpoint"),
@@ -551,7 +545,7 @@ impl App {
                 let bonus = a.journey.collective(run, id, a.party.partners());
                 if bonus > 0 {
                     a.notice = format!("{} · +{bonus} gouttes en cordée", site.name);
-                    ui::show_pill(&a.notice, 4., false, now_s());
+                    feed("party", &site.name, bonus);
                 }
                 (vec![], true)
             }
@@ -608,7 +602,12 @@ impl App {
                 site.iconic,
                 site.guarded(),
             );
-            let prize = prize + a.journey.collective(run, &site.id, a.party.partners());
+            let bonus = a.journey.collective(run, &site.id, a.party.partners());
+            feed(if prize > 0 { "place" } else { "visit" }, &site.name, prize);
+            if bonus > 0 {
+                feed("party", &site.name, bonus);
+            }
+            let prize = prize + bonus;
             let extra = if prize > 0 {
                 format!(" · +{prize} gouttes")
             } else {
@@ -618,8 +617,8 @@ impl App {
             if site.family == "sommet" && discovered > 0 {
                 a.notice
                     .push_str(&format!(" · Panorama · {discovered} repère(s)"));
+                feed("view", &format!("Panorama · {discovered} repère(s)"), 0);
             }
-            ui::show_pill(&a.notice, 4., false, now_s());
         }
         if dirty || discovered > 0 {
             self.label_view = None;
@@ -659,20 +658,23 @@ impl App {
         } else {
             format!("{name} observé")
         };
-        ui::show_pill(&a.notice, 4., false, now_s());
+        feed("animal", name, prize);
         self.adventure_checkpoint();
     }
 
     pub(super) fn adventure_frame(&mut self, dt: f64, mut keys: RunKeys) {
         self.adventure_catalogue();
-        let weather = self.adventure_weather();
         let a = self.trail.adventure.as_mut().expect("active adventure");
         if a.approach.is_none() && self.trail_state.loaded {
-            if let Some(hut) = a.atlas.get(FIRST_HUT) {
+            if let Some(hut) = a.atlas.get(a.starting_hut()) {
                 a.approach = Some(FirstApproach::new(
                     &self.layout.projection,
-                    &self.trail_state.trails,
-                    hut.xy,
+                    if a.avatar.hospice {
+                        &[]
+                    } else {
+                        &self.trail_state.trails
+                    },
+                    hut.door().unwrap_or(hut.xy),
                 ));
             }
         }
@@ -680,7 +682,8 @@ impl App {
         let now = js_sys::Date::now() / 1000.;
         let hidden = ui::page_hidden();
         if !hidden {
-            aventure::refresh(run, now, weather);
+            let scene = climate::game_time(now);
+            aventure::refresh(run, scene, climate::simulation(scene));
             a.journey.prepare(run, a.pack.light(), a.party.size());
         }
         if a.journey.distress_cause(run).is_some() {
@@ -841,6 +844,8 @@ impl App {
                     }
                 }
                 let milestones = a.journey.milestones();
+                let balance = a.journey.drops;
+                let ascent = a.journey.ascent_reward();
                 p.readings.record(&p.run);
                 let out = a.journey.step_at_site(
                     &mut p.run,
@@ -855,6 +860,18 @@ impl App {
                     a.orders.is_some(),
                     a.book.shelter_access(&a.atlas, [x, y]),
                 );
+                let bonus = a.journey.ascent_reward() - ascent;
+                let effort = a
+                    .journey
+                    .drops
+                    .saturating_sub(balance)
+                    .saturating_sub(bonus);
+                if effort > 0 {
+                    feed("effort", "Effort", effort);
+                }
+                if bonus > 0 {
+                    feed("goal", "Défi · 1 500 m D+", bonus);
+                }
                 let before = a.pack.light();
                 let serving = a.pack.cooking_s() == 1;
                 a.pack.tick(&mut p.run);

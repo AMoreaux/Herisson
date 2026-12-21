@@ -14,7 +14,7 @@ use pyren3d_terrain::{
 
 use super::{app_trail::drawn_ground, App, Camera, EYE_CLEARANCE_M, FLIGHT_FOV_DEG};
 use crate::buildings::{
-    aid,
+    aid, parking,
     walls::{Wall, Walls},
 };
 use crate::project::project_css;
@@ -162,6 +162,11 @@ impl App {
             })
             .collect();
         state.walls.0.clear();
+        if list.iter().any(|r| r.id == "way/63820853") {
+            state.walls.0.extend(
+                parking::vehicles().map(|(wing, _)| Wall::new(parking::origin().as_dvec2(), wing)),
+            );
+        }
         for (site, anchor) in self.gpu.buildings.sites.iter().zip(&state.world) {
             if let Some(site) = site {
                 state.walls.0.extend(
@@ -246,6 +251,17 @@ impl App {
             })
         });
         self.gpu.set_station(station);
+        let stride = self.relief.stride();
+        self.gpu.set_parking(self.camera.position, |p| {
+            drawn_ground(
+                &self.layout,
+                &self.heights,
+                &self.trail.drawn,
+                stride,
+                p.x.into(),
+                p.y.into(),
+            )
+        });
         let cave = self
             .dawn
             .as_ref()

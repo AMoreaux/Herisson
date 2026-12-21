@@ -35,9 +35,9 @@ use skills::Experience;
 // Convert cumulative readings first: rounding a tiny step independently
 // at each tick would change the total when the same path is subdivided.
 const DROP: u64 = 6_000_000;
-const PER_M: u64 = DROP / 100;
-const PER_UP_M: u64 = DROP / 5;
-const PER_L: u64 = DROP * 100;
+const PER_M: u64 = 4 * DROP / 1000;
+const PER_UP_M: u64 = 6 * DROP / 100;
+const PER_L: u64 = 40 * DROP;
 
 fn delta(before: f64, after: f64, units: u64) -> u64 {
     let quantize = |x: f64| (x * units as f64).round() as u64;
@@ -45,10 +45,9 @@ fn delta(before: f64, after: f64, units: u64) -> u64 {
 }
 
 fn effort_units((d, up, lost): (f64, f64, f64), (distance, ascent, sweat): (f64, f64, f64)) -> u64 {
-    let units = delta(d, distance, PER_M)
+    delta(d, distance, PER_M)
         + delta(up, ascent, PER_UP_M)
-        + delta(lost, sweat, PER_L).min(DROP / 6);
-    units.saturating_mul(rewards::MULTIPLIER)
+        + delta(lost, sweat, PER_L).min(PER_L / 600)
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -108,6 +107,10 @@ pub struct Journey {
 }
 
 impl Journey {
+    pub(super) fn earned(&self, achievement: &str) -> bool {
+        self.achievements.contains(achievement)
+    }
+
     /// The starting allowance is neither an outing reward nor a refill.
     pub fn new_adventure() -> Self {
         Self {
@@ -124,7 +127,11 @@ impl Journey {
         hut: &str,
     ) -> Result<bool, &'static str> {
         let mut granted = false;
-        if hut == crate::aventure_atlas::FIRST_HUT && !self.starter_received {
+        if matches!(
+            hut,
+            crate::aventure_atlas::FIRST_HUT | crate::aventure_atlas::RENCLUSE
+        ) && !self.starter_received
+        {
             granted = pack.starter_kit(run)?;
             self.starter_received = true;
         }
@@ -319,7 +326,7 @@ impl Journey {
         let active = run.rt.profile.as_ref().expect("Aventure profile");
         let hut = self.rescue_destination();
         let destination = self.stamps.get(hut).map_or_else(
-            || json!({"id":hut, "name":"La Rencluse"}),
+            || json!({"id":hut, "name":"Hospice de France"}),
             |stamp| json!(stamp),
         );
         json!({

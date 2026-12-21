@@ -165,8 +165,8 @@ export function comparison({ before, after, wait, route }, balance) {
       row("En mouvement", clock(Math.round(route.before)) + " → " + clock(Math.round(route.after))),
       row("Accès", old === next ? next : old + " → " + next),
       note("Estimation à effort constant, hors pauses. Le jeu vérifie chaque passage sur place."),
-      route.metres > 0 ? routeKit(route.planned, route.after, route.daylightS, null, "Matériel après achat") : "",
-      supplies(route.supplies, "Provisions après achat"),
+      route.metres > 0 ? routeKit(route.planned, route.after, route.daylightS, null, "Matériel prévu") : "",
+      supplies(route.supplies, "Provisions prévues"),
     );
   }
   return rows.join("");
@@ -396,7 +396,7 @@ function groups(s, ui) {
   list.sort((a, b) => {
     if (ui.sort === "mass") return a.massG - b.massG;
     if (ui.sort === "price") return a.price - b.price;
-    return Number(b.id === "salomon-soft-flask-500-42") - Number(a.id === "salomon-soft-flask-500-42")
+    return Number(!!b.available) - Number(!!a.available) || Number(b.id === "salomon-soft-flask-500-42") - Number(a.id === "salomon-soft-flask-500-42")
       || a.price - b.price;
   });
   if (!ui.sort && !ui.category && !query) {
@@ -415,12 +415,15 @@ function tile(group, selected, section) {
   const unit = shop && i.kind === "bag" ? litres(i.capacityMl)
     : i.kind === "bottle" && !shop ? num(i.waterMl) + " ml"
     : i.kind === "lamp" && !shop ? num(i.chargePct) + " %" : num(i.massG) + " g";
-  const price = i.owned ? "Acquis" : !i.available ? "Indisponible"
+  const locked = shop && !i.owned && (i.unlocked === false || i.seller);
+  const price = i.owned ? "Acquis" : i.unlocked === false ? "Verrouillé" : i.seller ? "Exclusif"
+    : i.requirement ? "Débloqué" : !i.available ? "Indisponible"
     : `<span class="av-price" aria-label="${drops(i.price)}">${drop}${num(i.price)}</span>`;
-  return `<button class="av-item" data-av="pick" data-id="${esc(i.id)}" aria-pressed="${selected === i.id}">
+  return `<button class="av-item" ${locked ? 'data-locked="true"' : ""} data-av="pick" data-id="${esc(i.id)}" aria-pressed="${selected === i.id}">
     ${art(i)}<strong>${esc(i.name)}</strong>
     <span class="av-meta">${shop ? price : section === "reserve" ? "" : esc(slotNames[i.slot])}
       <span>${unit}</span></span>
+    ${locked ? `<small>${esc(i.unlocked === false ? i.requirement : i.seller)}</small>` : ""}
     ${group.length > 1 ? `<b>${group.length} goûts</b>` : qty > 1 ? `<b>×${qty}</b>` : ""}
     ${i.exclusive ? "<em>Exclusif</em>" : ""}
   </button>`;
@@ -492,6 +495,8 @@ function describe(i, s, ui, group) {
     <div class="av-info" tabindex="-1" aria-label="${esc(fullName(i))}">
       <div class="av-stage">${visual}</div>
       <h3>${esc(fullName(i))}</h3>${choices}
+      ${shop && i.requirement && !i.owned ? `<p class="av-unlock">${i.unlocked ? "Succès obtenu" : "Succès à obtenir"} · <strong>${esc(i.requirement)}</strong></p>` : ""}
+      ${shop && i.seller ? note("Exclusivité · " + i.seller) : ""}
       ${owned ? `<strong class="av-stock">${esc(owned)}</strong>` : ""}
       ${!shop && i.kind === "bottle" ? row("Contenu", num(i.waterMl) + " ml") : ""}${lamp}
       ${!shop && i.lanternS ? lanternRow("Autonomie", i, s.status?.camp?.lantern?.id === i.id ? s.status.camp.lantern : null) : ""}
@@ -500,10 +505,10 @@ function describe(i, s, ui, group) {
       ${!shop ? useItem(i, s, reserve) : ""}
       ${note(fact({ ...i, defaultSlot: null }))}
       ${manage}
-      ${shop && !i.owned ? '<div class="av-compare"></div>' : ""}
+      ${shop && !i.owned && !i.seller && (s.store || s.here?.guarded) ? '<div class="av-compare"></div>' : ""}
     </div>
     ${pay ? `<div class="av-checkout"><span data-destination></span>
-      <button class="av-primary" data-av="pay" data-id="${esc(i.id)}" disabled>Acheter · ${drops(i.price)}</button></div>` : ""}
+      <button class="av-primary" data-av="pay" data-id="${esc(i.id)}" disabled>${i.unlocked === false ? "Verrouillé" : i.seller ? "Autre refuge" : i.requirement ? "Retirer gratuitement" : "Acheter · " + drops(i.price)}</button></div>` : ""}
   </section>`;
 }
 
@@ -586,7 +591,7 @@ function filters(ui) {
     ${shop ? `<select data-field="sort" aria-label="Trier les articles">
       <option value="">Suggestions</option><option value="price" ${ui.sort === "price" ? "selected" : ""}>Prix croissant</option>
       <option value="mass" ${ui.sort === "mass" ? "selected" : ""}>Poids croissant</option></select>
-      <label><input type="checkbox" data-field="budget" ${ui.budget ? "checked" : ""}> Mon budget</label>` : ""}
+      <label><input type="checkbox" data-field="budget" ${ui.budget ? "checked" : ""}> Disponibles</label>` : ""}
     </div>`;
 }
 
@@ -629,13 +634,11 @@ function empty(s, ui) {
 export function inventory(s, view, ui = {}) {
   const shop = view === "shop";
   const hut = s.store || s.here;
-  if (shop && !hut?.guarded) return note("Rejoins un refuge gardé pour ouvrir sa boutique.");
+  const outside = !hut?.guarded;
   const section = shop ? "shop" : ui.section === "reserve" ? "reserve" : "pack";
   const tabs = { pack: "Équipement", reserve: "Coffre", shop: "Boutique" };
   const nav = s.store ? "" : `<nav aria-label="Matériel">${Object.entries(tabs).map(([key, title]) => {
-    const locked = key === "shop" && !s.here?.guarded;
-    const hint = locked ? ' disabled title="Disponible en refuge gardé" aria-label="Boutique · Refuge gardé uniquement"' : "";
-    return button("section", title, key, `aria-pressed="${key === section}"${hint}`);
+    return button("section", key === "shop" && outside ? "Catalogue" : title, key, `aria-pressed="${key === section}"`);
   }).join("")}</nav>`;
   const wait = s.pack.busyS && !s.status?.camp?.cooking ? `<span data-gear-time>${esc(gearTime(s.pack.busyLabel, s.pack.busyS))}</span>` : "";
   const top = nav + wait + loadout(s.pack);
@@ -645,7 +648,7 @@ export function inventory(s, view, ui = {}) {
   const group = selected || (shop && !ui.selected ? list[0] : null);
   const item = group && (group.find(i => i.id === ui.selected) || group[0]);
   const tiles = list.map(g => tile(g, item?.id, section)).join("");
-  const heading = shop ? `<div class="av-shop-name">${esc(hut.name)}${s.store ? " · Achat sur place uniquement" : ""}</div>` : "";
+  const heading = shop ? `<div class="av-shop-name">${outside ? "Rejoins un refuge gardé pour tout retrait." : esc(hut.name) + (s.store ? " · Achat sur place uniquement" : " · Matériel gratuit sur succès")}</div>` : "";
   const readOnly = section === "reserve" && !s.here?.guarded && list.length > 0;
   const showFilters = shop || ui.query || ui.category || list.length > 6;
   const doll = section === "pack" && !item && !kitsOpen;

@@ -16,7 +16,7 @@ fn supplies(kit: &[&str], days: u32) -> Pack {
     let mut p = Pack::default();
     let mut run = aventure::start([0., 0., 1800.], START as f64 / 1000., SimWeather::None);
     let mut drops = 10_000;
-    let hut = Some(pyren3d_terrain::aventure_atlas::FIRST_HUT);
+    let hut = Some(pyren3d_terrain::aventure_atlas::RENCLUSE);
     for id in [
         "sac-alpinisme-35",
         "chaussures-sentier",
@@ -150,7 +150,10 @@ impl<'a> Trek<'a> {
             }
         });
         let previous = self.reply["saved"].as_str().map(str::to_owned);
-        simulate(
+        let values = weather::openmeteo::parse(&weather.to_string(), 12)
+            .unwrap()
+            .now;
+        simulate_with(
             self.world,
             Batch {
                 protocol: PROTOCOL,
@@ -163,7 +166,16 @@ impl<'a> Trek<'a> {
                 team: 1,
                 roster: String::new(),
                 award: None,
-                weather: Some(weather.to_string()),
+                _legacy_weather: None,
+            },
+            |time| {
+                (
+                    time,
+                    SimWeather::Fixed {
+                        values,
+                        source: weather::Source::Adventure,
+                    },
+                )
             },
         )
     }
@@ -370,7 +382,7 @@ impl<'a> Trek<'a> {
         let door = self
             .world
             .atlas
-            .get(pyren3d_terrain::aventure_atlas::FIRST_HUT)
+            .get(pyren3d_terrain::aventure_atlas::RENCLUSE)
             .unwrap()
             .door()
             .unwrap();

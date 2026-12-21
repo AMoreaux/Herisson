@@ -1108,6 +1108,11 @@ impl Gpu {
         self.buildings.set_cave(&self.device, &self.queue, shot);
     }
 
+    pub fn set_parking(&mut self, eye: glam::Vec3, ground: impl Fn(glam::Vec2) -> Option<f32>) {
+        self.buildings
+            .set_parking(&self.device, &self.queue, eye, ground);
+    }
+
     pub fn set_station(&mut self, station: Option<crate::buildings::aid::Layout>) {
         if station.is_some() {
             self.load_race_print();

@@ -15,7 +15,8 @@ pub use approach::FirstApproach;
 #[path = "aventure_records.rs"]
 pub mod records;
 type Point = [f64; 2];
-pub const FIRST_HUT: &str = "refuge:way/220270171";
+pub const FIRST_HUT: &str = "refuge:way/63820853";
+pub const RENCLUSE: &str = "refuge:way/220270171";
 pub const CELL_M: f64 = 100.;
 
 #[derive(Debug)]
@@ -51,7 +52,7 @@ pub fn doorstep(osm: &str, [x, y]: Point) -> Option<Point> {
         "way/390374444" => (-2.304, 0.596),
         "way/1190012180" => (-0.010, -4.860),
         "way/326817179" => (3.579, 5.981),
-        "way/63820853" => (4.268, 7.127),
+        "way/63820853" => records::HOSPICE_DOOR,
         "node/11190742937" => (-6.393, 2.177),
         _ => return None,
     };
@@ -306,6 +307,19 @@ impl Book {
             .filter(|s| s.hut.is_some() && distance(s.xy, p) <= Params::v1().refuges.hysteresis_m)
     }
 
+    /// Only migrate saves made inside the Hospice at its former rear doorway.
+    /// Outside walkers, nearby camps and other refuges keep their coordinates.
+    pub fn resume_position(&self, p: Point) -> Point {
+        if self.indoors
+            && self.shelter.as_deref() == Some(FIRST_HUT)
+            && distance(p, [3278.5855, 6798.7099]) <= 1.66
+        {
+            *records::HOSPICE_ACCESS.last().unwrap()
+        } else {
+            p
+        }
+    }
+
     pub fn shelter_access<'a>(&self, atlas: &'a Atlas, p: Point) -> Option<&'a Site> {
         self.shelter_at(atlas, p)
             .filter(|s| !s.guarded() || (self.indoors && s.at_door(p)))
@@ -487,7 +501,52 @@ mod tests {
         assert_eq!(a.sites.iter().filter(|s| s.family == "sommet").count(), 428);
         assert_eq!(a.sites.iter().filter(|s| s.family == "lac").count(), 98);
         assert_eq!(a.sites.iter().filter(|s| s.family == "col").count(), 82);
-        assert_eq!(a.get("sommet:node/4252339778").unwrap().prize(), 3000);
+        assert_eq!(a.get("sommet:node/4252339778").unwrap().prize(), 500);
+    }
+
+    #[test]
+    fn hospice_start_is_outside_and_aligned_with_the_actual_door() {
+        let atlas = catalog();
+        let hut = atlas.get(FIRST_HUT).unwrap();
+        assert_eq!(hut.name, "Hospice de France");
+        let service = |hour| {
+            crate::aventure::climate::service(
+                hut.hut.as_ref().unwrap(),
+                crate::fantome::tz::paris_to_utc(2031, 1, 15, hour, 0) as f64,
+            )
+        };
+        use crate::ravitaillement::saisons::Etat;
+        assert_eq!(service(7), Etat::Ouvert { jusqu_a_h: 21 });
+        assert_eq!(service(21), Etat::HorsHoraires { ouvre_a_h: 7 });
+        let door = hut.door().unwrap();
+        let p = records::HOSPICE_POS;
+        assert_eq!(records::hospice_line(p).unwrap(), records::HOSPICE_ACCESS);
+        assert_eq!(
+            records::hospice_line(records::HOSPICE_ACCESS[4])
+                .unwrap()
+                .last(),
+            Some(&records::HOSPICE_ACCESS[8])
+        );
+        // This fixture predates the move of the terrain origin from 42.64 to 42.66.
+        let p = [
+            p[0] - records::HOSPICE_ANCHOR[0] + hut.xy[0],
+            p[1] - records::HOSPICE_ANCHOR[1] + hut.xy[1],
+        ];
+        let mut book = Book::default();
+        let (arrivals, _) = book.advance(&atlas, p, 1, |_| None);
+        assert!(arrivals.iter().all(|i| atlas.sites[*i].id != FIRST_HUT));
+        assert!(book.shelter_at(&atlas, p).is_none());
+        assert!(book.cross_door(&atlas, p, true).is_err());
+        assert!((75.0..85.0).contains(&distance(p, door)));
+        book.advance(&atlas, door, 2, |_| None);
+        let rear = [3278.5855, 6798.7099];
+        assert_eq!(book.resume_position(rear), rear);
+        book.cross_door(&atlas, door, true).unwrap();
+        assert_eq!(book.resume_position(rear), records::HOSPICE_ACCESS[8]);
+        assert_eq!(
+            book.resume_position(records::HOSPICE_POS),
+            records::HOSPICE_POS
+        );
     }
 
     #[test]

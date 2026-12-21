@@ -43,6 +43,7 @@ for (const file of [
   "gear-models.js",
   "gear-render.js",
   "adventure-hud.js",
+  "adventure-feed.js",
   "adventure-carnet.js",
   "adventure-navigation.js",
   "adventure-ui.js",

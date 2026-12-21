@@ -251,6 +251,7 @@ impl Choice {
 /// Where the values in use come from.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Source {
+    Adventure,
     /// The cell's answer, younger than 1 h.
     Live {
         fetched_at_ms: f64,
@@ -274,6 +275,7 @@ impl Source {
             Source::Live { .. } => "live",
             Source::Cached { .. } => "cached",
             Source::Scenario(_) => "scenario",
+            Source::Adventure => "adventure",
             Source::Fallback => "fallback",
         }
     }

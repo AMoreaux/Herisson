@@ -38,11 +38,9 @@ function replaceState(state) {
   const checkpoint = deflateRawSync(JSON.stringify(state)).toString("base64");
   sql(`update adventure_private.live set checkpoint='${checkpoint}' where owner_id='${owner}'`);
 }
-let weather = null;
 const verify = verification({
   identify: async () => ({ uid: owner }),
   exchange,
-  weather: () => weather,
   sleep: async () => {},
 });
 let revision = 0;
@@ -54,11 +52,12 @@ const send = async (op, extra = {}, validate = verify) => {
   revision = reply.revision;
   return reply;
 };
-const line = "parking:way/1530149422",
-  hut = "refuge:way/220270171";
+const line = "start:hospice-france",
+  hut = "refuge:way/63820853";
+await assert.rejects(send("begin", { line: "parking:way/1530149422" }));
 await assert.rejects(send("begin", { line: hut }));
 const fresh = await send("begin", { line });
-assert.equal(fresh.display.drops, 0);
+assert.equal(fresh.display.drops, 300);
 const { simulation, ...legacy } = savedState();
 assert.equal(simulation.schema, 1);
 assert.equal(simulation.engine, 1);
@@ -90,49 +89,31 @@ await send("walk", { inputs: [walk(p)] });
 assert.deepEqual(savedState().simulation, simulation);
 const flask = { action: { op: "buy", id: "salomon-soft-flask-500-42" } };
 await assert.rejects(send("walk", { inputs: [flask] }));
-const route = JSON.parse(
-  execFileSync("target/release/examples/adventure_verify", [], {
-    input: JSON.stringify({
-      attempt: "path",
-      start: 1783421200,
-      rules: 1,
-      terrain: "maladeta-4",
-      from: line,
-      to: hut,
-      controls: [[0, 65]],
-      checks: [line, hut],
-    }),
-    encoding: "utf8",
-  }),
-).result;
-let arrivals = 0,
-  steps = 0;
-let state = fresh;
-for (let i = 0; i < 130 && state.display.at !== hut; i++) {
-  const inputs = [];
-  for (let k = 0; k < 40; k++) {
-    const [x, y, t] = route.trace.find((q) => q[2] >= steps) ?? route.trace.at(-1);
-    // Keep walking a few metres past the rounded ghost endpoint.
-    const prev = route.trace.at(-2);
-    const over = steps > t ? 1 : 0;
-    inputs.push(walk([(x + (x - prev[0]) * over) / 10, (y + (y - prev[1]) * over) / 10]));
-    steps++;
-  }
-  state = await send("walk", { inputs });
-  arrivals += state.accepted;
-  if (state.display.incident) {
-    steps -= inputs.length - state.display.consumed;
-    const choice = state.display.incident.choices[0].id;
-    state = await send("walk", { inputs: [{ action: { op: "decide", choice } }] });
+// Follow the driveway from the van to the terrace, not through the building.
+assert.ok(Math.hypot(p[0] - 3188.3175, p[1] - 6818.5829) < 0.01);
+let arrival, stamps = 0;
+for (const aim of [[3204.3175, 6815.5829], [3228.2175, 6790.5829],
+  [3236.4175, 6782.7829], [3260.3175, 6775.0829], [3262.4761, 6785.7439]]) {
+  for (let i = 0; i < 6; i++) {
+    arrival = await send("walk", { inputs: Array(40).fill(walk(aim)) });
+    stamps += arrival.accepted;
+    const [x, y] = arrival.display.position;
+    if (Math.hypot(x - aim[0], y - aim[1]) < 0.5) break;
+    assert.ok(i < 5, "Accès au refuge interrompu");
   }
 }
+assert.equal(stamps, 1);
+assert.equal(arrival.display.at, null);
+const balance = arrival.display.drops;
+assert.ok(balance >= 330 && balance <= 335);
+const buy = (id) => send("walk", { inputs: [{ action: { op: "buy", id } }] });
+await assert.rejects(buy("montre-gps"));
+let state = await send("walk", { inputs: [{ action: { op: "enter" } }] });
 assert.equal(state.display.at, hut);
-assert.equal(arrivals, 1);
-assert(state.display.drops >= 50);
-console.log("GPS", state.display.seconds, Math.round(state.display.distance), state.display.drops);
-const bought = await send("walk", { inputs: [flask] });
-assert.equal(bought.display.drops, state.display.drops - 50);
-await send("walk", { inputs: Array.from({ length: 10 }, () => walk(state.display.position)) });
+await assert.rejects(buy("short-double"), /succès/);
+assert.equal((await buy("montre-gps")).display.drops, balance);
+assert.equal((await buy("pansement")).display.drops, balance - 10);
+console.log("Hospice, porte, équipement gratuit sur succès et consommables payants validés.");
 await send("walk", { inputs: [{ action: { op: "sleep" } }] });
 for (let i = 0; i < 10; i++) state = await send("walk", { inputs: [{ rest: 12 }] });
 assert.equal(state.accepted, 1);
@@ -170,24 +151,26 @@ await assert.rejects(
 console.log("Reprise, sommeil, endurance, confidentialité, doublons et concurrence validés.");
 
 // Force an incident in the middle of a batch, independently of random draws.
-weather = JSON.stringify({
-  elevation: 1800,
-  current: { time: Math.floor(Date.now() / 1000), temperature_2m: -8 },
-});
-const restart = await send("begin", { line: "start:besurta-sentier" });
+const restart = await send("begin", { line });
 const stationary = walk(restart.display.position);
 const advance = (n) => send("walk", { inputs: Array(n).fill(stationary) });
 for (let i = 0; i < 14; i++) await advance(40);
 const before = await advance(35);
 assert.equal(before.display.seconds, 595);
 assert.equal(before.display.incident, null);
+// Seed an almost complete heat episode in the private fixture. Weather
+// now belongs to the game and is not supplied by an external service.
+const warm = savedState();
+warm.snapshot.thermal.state = "chaud";
+warm.journey.events.hot_s = 595;
+replaceState(warm);
 // Use the real database clock for both the interruption and its suffix.
 // Advancing only the read-side clock would backdate the next commit.
 elapsed = null;
 await wait(3500);
 const interrupted = await advance(11);
 const question = interrupted.display.incident;
-assert.equal(question.kind, "cold");
+assert.equal(question.kind, "heat");
 assert.equal(interrupted.display.seconds, 600);
 assert.equal(interrupted.display.consumed, 5);
 assert.ok(question.episode);
@@ -206,7 +189,6 @@ function withTransfer(receiving, firstBudget) {
   const calls = { reads: 0, writes: 0, waits: [] };
   const validate = verification({
     identify: async () => ({ uid: owner }),
-    weather: () => weather,
     sleep: async (ms) => {
       calls.waits.push(ms);
       await wait(ms);

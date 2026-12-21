@@ -190,6 +190,11 @@ impl App {
         let walking = self.walking_landscape();
         let walking_3d = walking && !self.nav.overview();
         let now = js_sys::Date::now();
+        let adventure_time = self
+            .trail
+            .adventure
+            .as_ref()
+            .map(|_| pyren3d_terrain::aventure::climate::game_time(now / 1000.));
         let landscape = walking_3d
             || (self.race.is_none()
                 && matches!(self.mode, CameraMode::Ground | CameraMode::Flight));
@@ -229,7 +234,8 @@ impl App {
         w.meteo.offline = w.forced_offline || !page::browser_online();
         // US-32: no call during the autoplay (the forecast was read once at
         // its start); US-35 (35.1 A): nor during a run by hand.
-        if self.race.is_none() && !self.sortie.hold_weather && !running {
+        if adventure_time.is_none() && self.race.is_none() && !self.sortie.hold_weather && !running
+        {
             if let Some(c) = w.meteo.poll(now, cell) {
                 page::start_fetch(c);
             }
@@ -239,6 +245,7 @@ impl App {
                 page::store_cache(&w.meteo.cache);
             }
         }
+        let game_weather = adventure_time.map(pyren3d_terrain::aventure::climate::weather);
         let scene = if let Some(d) = &self.dawn {
             let id = pyren3d_terrain::weather::ScenarioId::BeauFroid;
             let mut values = id.scenario().values;
@@ -282,14 +289,10 @@ impl App {
                 source: Source::Scenario(id),
             })
         } else {
-            w.meteo.resolve(now, cell)
+            game_weather.or_else(|| w.meteo.resolve(now, cell))
         };
         let dreaming = self.dawn.is_some() && self.trail.adventure.is_some();
-        w.resolved = if dreaming {
-            w.meteo.resolve(now, cell)
-        } else {
-            scene
-        };
+        w.resolved = game_weather.or(scene);
         // US-35: the run's interpolated weather at the runner.
         let run_c = self
             .sortie
@@ -328,7 +331,10 @@ impl App {
         // adds an atmospheric effect, never a weather event in the simulation.
         let storm = w.scene_conditions.is_some_and(|c| {
             MeteoParams::v1().evolution.orage.codes.contains(&c.code)
-                && matches!(c.source, Source::Live { .. } | Source::Cached { .. })
+                && matches!(
+                    c.source,
+                    Source::Live { .. } | Source::Cached { .. } | Source::Adventure
+                )
         });
         let reduced = w
             .forced_reduced
@@ -341,14 +347,17 @@ impl App {
                     Source::Scenario(pyren3d_terrain::weather::ScenarioId::AverseOrageuse)
                 )
             });
+        let distant = walking_3d
+            && !dreaming
+            && adventure_time.is_some_and(pyren3d_terrain::aventure::climate::distant_storm);
         let previous = w.lightning.flashes;
         let pulse = w.lightning.update(
             &MeteoParams::v1().evolution,
             self.last_time / 1000.,
-            storm || shower,
+            storm || shower || distant,
             reduced,
         );
-        if !walking_3d || reduced || !(storm || shower) {
+        if !walking_3d || reduced || !(storm || shower || distant) {
             w.strike = None;
         } else if w.lightning.flashes != previous {
             w.strike = Some(crate::storm::Strike::new(
@@ -396,7 +405,13 @@ impl App {
             }
         });
         // Local cloud illumination replaces most of the full-screen flash.
-        let flash = if walking_3d { pulse * 0.12 } else { pulse };
+        let flash = if distant && !storm {
+            0.
+        } else if walking_3d {
+            pulse * 0.12
+        } else {
+            pulse
+        };
         if render != w.render || flash != w.flash {
             w.render = render;
             w.flash = flash;
@@ -440,6 +455,11 @@ impl App {
                 .seat
                 .as_ref()
                 .map_or(1., |s| (s.rate as f32).sqrt().min(12.));
+            let speed = if adventure_time.is_some() {
+                pyren3d_terrain::aventure::climate::RATE as f32
+            } else {
+                speed
+            };
             w.snowpack.advance(dt * speed, |z| {
                 resolved.map(|r| conditions_at(MeteoParams::v1(), &r.values, r.source, z))
             });
@@ -642,6 +662,10 @@ impl App {
         let key = match (w.conditions, w.resolved) {
             (Some(c), Some(r)) => {
                 let (age, other) = match r.source {
+                    Source::Adventure => (
+                        pyren3d_terrain::aventure::climate::game_time(now / 1000.),
+                        false,
+                    ),
                     Source::Live { age_s, .. } => (age_s, false),
                     Source::Cached {
                         age_s, other_cell, ..
@@ -699,9 +723,20 @@ impl App {
         match (w.conditions, w.resolved) {
             (Some(c), Some(r)) => {
                 let warn = matches!(r.source, Source::Cached { .. } | Source::Fallback);
-                page::paint_block("", &source_line(r.source), warn);
+                let mut source = source_line(r.source);
+                if matches!(r.source, Source::Adventure) {
+                    use pyren3d_terrain::aventure::climate;
+                    let scene = climate::game_time(now / 1000.);
+                    source.push_str(&format!(" · {}", climate::season(scene)));
+                    if climate::distant_storm(scene) && c.code != 95 {
+                        source.push_str(" · Orage au loin");
+                    } else if climate::meteor_shower(scene) && r.values.cloud_pct < 50. {
+                        source.push_str(" · Pluie d’étoiles filantes");
+                    }
+                }
+                page::paint_block("", &source, warn);
                 w.pill_html = pill.then(|| pill_markup(&c, r.source));
-                page::show_credit(true);
+                page::show_credit(!matches!(r.source, Source::Adventure));
             }
             _ => {
                 let msg = if w.meteo.offline || w.meteo.last_error.is_some() {

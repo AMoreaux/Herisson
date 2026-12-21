@@ -1,20 +1,19 @@
 //! Shared by the verified replay, the local simulation and the expedition board.
-//! Scale only new income, never stored balances, fractions, stamps or expenses.
+//! Only new income uses this schedule. Historic stamps and balances stay intact.
 use serde_json::{json, Value};
 
-pub(super) const MULTIPLIER: u64 = 3;
+const COMMON: (&str, u64) = ("Commun", 30);
+const UNCOMMON: (&str, u64) = ("Peu commun", 50);
+const RARE: (&str, u64) = ("Rare", 100);
+const EPIC: (&str, u64) = ("Épique", 250);
+const LEGENDARY: (&str, u64) = ("Légendaire", 500);
 
-const COMMON: (&str, u64) = ("Commun", 50 * MULTIPLIER);
-const UNCOMMON: (&str, u64) = ("Peu commun", 100 * MULTIPLIER);
-const RARE: (&str, u64) = ("Rare", 150 * MULTIPLIER);
-const EPIC: (&str, u64) = ("Épique", 500 * MULTIPLIER);
-const LEGENDARY: (&str, u64) = ("Légendaire", 1000 * MULTIPLIER);
-
-pub(super) const HUT_GOAL: u64 = 150 * MULTIPLIER;
-pub(super) const ANIMAL: u64 = 50 * MULTIPLIER;
-pub(super) const ISARD_GOAL: u64 = 75 * MULTIPLIER;
-pub(super) const ASCENT_GOAL: u64 = 400 * MULTIPLIER;
-pub(super) const PARTY_BONUS: u64 = 100 * MULTIPLIER;
+// Tracked objectives replace the ordinary payout.
+pub(super) const HUT_GOAL: u64 = 3 * COMMON.1;
+pub(super) const ANIMAL: u64 = 20;
+pub(super) const ISARD_GOAL: u64 = 3 * ANIMAL / 2;
+pub(super) const ASCENT_GOAL: u64 = 120;
+pub(super) const PARTY_BONUS: u64 = 50;
 
 pub(crate) fn discovery(
     kind: &str,

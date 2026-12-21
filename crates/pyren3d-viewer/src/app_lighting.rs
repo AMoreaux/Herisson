@@ -43,7 +43,11 @@ impl App {
         if request.is_some() {
             self.dawn_offset_ms = None;
         }
-        let now = real_now + self.dawn_offset_ms.unwrap_or_default();
+        let now = if self.trail.adventure.is_some() {
+            pyren3d_terrain::aventure::climate::game_time(real_now / 1000.) * 1000.
+        } else {
+            real_now + self.dawn_offset_ms.unwrap_or_default()
+        };
         let minute = (now / 60_000.0).floor() as i64;
         let wake = self
             .trail
@@ -145,6 +149,13 @@ impl App {
             } else {
                 crate::meteors::story(seconds, self.camera.heading_deg, self.camera.pitch_deg)
             }
+        } else if self.trail.adventure.is_some() && super::app_map::reduced_motion() {
+            [[0.; 4]; 2]
+        } else if self.trail.adventure.is_some()
+            && self.dawn.is_none()
+            && pyren3d_terrain::aventure::climate::meteor_shower(sky_ms / 1000.)
+        {
+            crate::meteors::shower(real_now, sky_ms, self.gpu.sky_rotation)
         } else {
             crate::meteors::meteor(real_now, sky_ms, self.gpu.sky_rotation)
         };
@@ -215,7 +226,7 @@ impl App {
         }
         let now = js_sys::Date::now();
         if self.trail.adventure.is_some() {
-            return now;
+            return pyren3d_terrain::aventure::climate::game_time(now / 1000.) * 1000.;
         }
         if let Some(offset) = self.dawn_offset_ms {
             return now + offset;

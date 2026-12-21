@@ -1,3 +1,4 @@
+import { mountFeed } from "./adventure-feed.js";
 import { adventureRoute } from "./home.js";
 import { orderButton, refreshReadings, serviceView } from "./adventure-services.js";
 import { navigation } from "./adventure-navigation.js";
@@ -71,7 +72,7 @@ export function nextStep(j, gps) {
     );
   if (j.guarded) return "Refuge · Boutique";
   if (j.goal && gps == null)
-    return "La Rencluse · " + metres(j.goal.distance) + " " + heading[Math.round(j.goal.bearing / 45) % 8];
+    return (j.goal.name || "Hospice de France") + " · " + metres(j.goal.distance) + " " + heading[Math.round(j.goal.bearing / 45) % 8];
   return "";
 }
 
@@ -141,6 +142,7 @@ export function adventureDesk() {
   pack.dataset.av = "pack";
   pack.hidden = true;
   controls.append(pack, gap);
+  const clearFeed = mountFeed(controls);
   const placement = document.createElement("section");
   placement.id = "av-placement";
   placement.hidden = true;
@@ -401,8 +403,8 @@ export function adventureDesk() {
         const trial = command("compare", { id: item.id, replace, target, hut: remote });
         const reserve = !replace && item.defaultSlot === "reserve" && item.kind !== "meal";
         result.innerHTML = (reserve && !pay ? "<p>Cet objet restera dans le coffre.</p>" : "") +
-          comparison(trial, pay && balance < 0 ? null : balance) +
-          (!item.available ? "<p>Indisponible pour le moment.</p>" : "");
+          comparison(trial, item.requirement || (pay && balance < 0) ? null : balance) +
+          (!item.available && !item.requirement ? "<p>Indisponible pour le moment.</p>" : "");
         if (pay) {
           card.replaceId = replace;
           pay.disabled = !item.available || balance < 0 || !!state.pack.busyS;
@@ -558,7 +560,7 @@ export function adventureDesk() {
         const item = state.pack.shop.find(row => row.id === id);
         const replace = el.closest(".av-detail").replaceId;
         const place = item.kind === "meal" ? "Consommé sur place" : slotNames[replace ? "worn" : item.defaultSlot];
-        return change("buy", { id, replace }, item.name + " · " + place + " · −" + drops(item.price));
+        return change("buy", { id, replace }, item.name + " · " + place + (item.requirement ? " · Retrait gratuit" : " · −" + drops(item.price)));
       }
       if (av === "bearing") {
         compass.aim(state.places.find(x => x.id === id));
@@ -821,6 +823,7 @@ export function adventureDesk() {
     pins.hidden = !overview;
     if (changeSession && group) group.then((m) => m?.updateParty(s));
     if (!s?.journal || !s.adventure) {
+      if (changeSession) clearFeed();
       marker.hidden = optics.hidden = true;
       controls.hidden = true;
       if (dialog.open) dialog.close();

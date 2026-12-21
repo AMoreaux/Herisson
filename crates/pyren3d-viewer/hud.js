@@ -1523,7 +1523,7 @@ function init() {
     by("rh-adv-clock").hidden = !s.adventure;
     if (s.adventure) {
       const { hour, light } = adventureClock(s.scene, s.daylightS);
-      set("rh-adv-hour", hour);
+      set("rh-adv-hour", s.season ? hour + " · " + s.season : hour);
       set("rh-daylight", light);
     }
     set(s.adventure ? "rh-adv-elapsed" : "rh-timer", elapsed(Math.floor(s.time)));
@@ -1558,7 +1558,10 @@ function init() {
     set("rh-temp", w ? num(w.temp) + " °C" : "Indisponible");
     set("rh-wind", w ? num(w.wind) + " km/h" : "Indisponible");
     if (!s.adventure) set("rh-hour", local(s.scene));
-    set("rh-condition", [w?.label, document.querySelector("#meteo-pill .mp-note")?.textContent].filter(Boolean).join(" · "));
+    const detail = s.adventure
+      ? document.getElementById("meteo-source")?.textContent
+      : document.querySelector("#meteo-pill .mp-note")?.textContent;
+    set("rh-condition", [w?.label, detail].filter(Boolean).join(" · "));
   }
   function paintDiscovery(s) {
     by("rh-sit").hidden = !s.canSit;

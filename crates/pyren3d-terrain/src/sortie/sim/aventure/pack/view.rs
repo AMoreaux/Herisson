@@ -113,11 +113,33 @@ impl Pack {
     /// The caller can supply a previously discovered shelter for browsing.
     /// The live, physical shelter is checked again by apply when buying.
     pub fn view(&self, run: &Sortie, refuge: Option<&str>, hot_meal: bool) -> Value {
+        self.build_view(run, refuge, hot_meal, None)
+    }
+
+    pub fn catalogue(
+        &self,
+        run: &Sortie,
+        refuge: Option<&str>,
+        hot_meal: bool,
+        journey: &super::super::Journey,
+    ) -> Value {
+        self.build_view(run, refuge, hot_meal, Some(journey))
+    }
+
+    fn build_view(
+        &self,
+        run: &Sortie,
+        refuge: Option<&str>,
+        hot_meal: bool,
+        journey: Option<&super::super::Journey>,
+    ) -> Value {
         let hut = shelter(refuge);
         let load = self.load();
         let shop: Vec<_> = products()
             .iter()
-            .filter(|p| hut.is_some() && (p.only().is_none() || p.only() == hut))
+            .filter(|p| {
+                journey.is_some() || (hut.is_some() && (p.only().is_none() || p.only() == hut))
+            })
             .map(|p| {
                 let mut row = p.summary();
                 let owned = !p.consumable() && self.stock.contains_key(p.id);
@@ -130,7 +152,16 @@ impl Pack {
                 }
                 row["deltaG"] = json!(if slot == Slot::Reserve { 0 } else { p.g });
                 row["owned"] = json!(owned);
-                row["available"] = json!(!owned && p.served(hot_meal));
+                let unlocked = owned || journey.is_none_or(|j| p.unlocked(j));
+                let local = p.only().is_none() || p.only() == hut;
+                if !p.consumable() {
+                    row["requirement"] = json!(p.goals().collect::<Vec<_>>().join(" ou "));
+                }
+                row["unlocked"] = json!(unlocked);
+                if !local {
+                    row["seller"] = json!(p.seller());
+                }
+                row["available"] = json!(local && unlocked && !owned && p.served(hot_meal));
                 row
             })
             .collect();

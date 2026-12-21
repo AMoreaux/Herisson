@@ -1,5 +1,5 @@
 //! The first shop must be reachable before the player owns crampons.
-//! Index only the marked La Besurta access, never a player-supplied GPS line.
+//! Index only the fixed starting routes, never a player-supplied GPS line.
 use super::{nearest, Point};
 use crate::{
     physio::materiel::{Impact, Label},
@@ -11,6 +11,12 @@ pub struct FirstApproach(SnapIndex, Point);
 
 impl FirstApproach {
     pub fn new(projection: &LocalProjection, trails: &[Trail], hut: Point) -> Self {
+        if super::distance(hut, super::records::HOSPICE_ANCHOR) < 20. {
+            return Self(
+                SnapIndex::new(&[super::records::HOSPICE_ACCESS.to_vec()]),
+                hut,
+            );
+        }
         let local = |(lon, lat)| {
             let (x, y) = projection.to_local(lon, lat);
             [x, y]
@@ -67,7 +73,7 @@ mod tests {
         aventure_atlas::{
             distance,
             records::{parking_position, start_line, FINAL_BEND, FINAL_BEND_POS, TRAILHEAD_POS},
-            FIRST_HUT,
+            RENCLUSE,
         },
         discover::{
             graph::{Graph, WayInput},
@@ -93,7 +99,7 @@ mod tests {
         ))
         .unwrap()
         .into_iter()
-        .find(|r| Some(r.id.as_str()) == FIRST_HUT.strip_prefix("refuge:"))
+        .find(|r| Some(r.id.as_str()) == RENCLUSE.strip_prefix("refuge:"))
         .unwrap();
         let goal = local((hut.lon, hut.lat));
         let trails = parse_trails(include_str!(
@@ -138,6 +144,16 @@ mod tests {
         };
         let snow = impact(Winter::None, true);
         let ice = impact(Winter::None, false);
+        let road = super::super::records::HOSPICE_ACCESS;
+        let driveway = FirstApproach::new(&proj, &[], *road.last().unwrap());
+        for w in road.windows(2) {
+            for i in 0..=32 {
+                let p = std::array::from_fn(|k| w[0][k] + (w[1][k] - w[0][k]) * i as f64 / 32.);
+                assert!(driveway.allows(p, &snow) && driveway.allows(p, &ice));
+                assert!(!driveway.allows(p, &impact(Winter::Glacier, true)));
+            }
+        }
+        assert!(!driveway.allows([road[0][0], road[0][1] + 15.], &snow));
         for obstacle in [snow, ice] {
             assert!(!step_allowed(&Impact::default(), &obstacle));
             assert!(obstacle.precarious && obstacle.v_max.is_some());

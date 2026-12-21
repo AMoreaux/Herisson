@@ -472,8 +472,9 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
   /* Leave the lower half free for the adjustable sheet. */
   body[data-mobile] #av-quick {
     top: var(--top);
-    left: 50%;
-    transform: translateX(-50%);
+    /* A transform would trap the fixed doorway and feed in the scrolling row. */
+    inset-inline: 0;
+    margin-inline: auto;
     flex-wrap: nowrap;
     align-items: center;
     width: max-content;
@@ -720,6 +721,9 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
   text-align: left;
   min-width: 0;
 }
+.av-grid .av-item[data-locked] .av-art { filter: grayscale(1); opacity: .52; }
+.av-grid .av-item[data-locked] small { color: #ffbf8a; font-weight: 600; }
+.av-unlock { border-left: 3px solid var(--av-gold); padding: 6px 10px; }
 .av-grid .av-item[aria-pressed="true"] {
   color: var(--av-fg);
   background: linear-gradient(160deg, #453631, #1d2831);
@@ -1081,13 +1085,6 @@ body:has(#viewport[data-panorama]) :is(
   border-color: #ffb883;
   box-shadow: 0 3px 14px #0006;
 }
-@media (orientation: landscape) and (max-height: 540px) {
-  body[data-mobile] #av-quick:has(.av-enter[style]) {
-    transform: none;
-    left: 10px;
-    overflow: visible;
-  }
-}
 
 body[data-adventure] :is(#mode-switch, [data-h="view:free"]),
 body:not([data-adventure]) #av-compass,
@@ -1166,8 +1163,8 @@ body[data-mobile] #av-compass {
 }
 body[data-mobile] #av-compass.expanded .av-dial { width: min(32vw, 130px); }
 body[data-mobile] #av-compass.expanded .av-fold { right: min(27vw, 106px); }
-@media (max-height: 540px) {
-  body[data-mobile] #av-compass { top: calc(var(--top) + 64px); }
+@media (orientation: landscape) and (max-height: 540px) and (min-width: 720px) {
+  body[data-mobile] #av-compass { top: calc(var(--top) + 64px); right: 174px; }
 }
 
 /* Keep the terrain available for orbiting, without the walking controls
@@ -1301,4 +1298,72 @@ body:has(#av-placement:not([hidden])) :is(
   color: white;
   background: #102535;
   border-radius: 10px;
+}
+
+/* Attached below the journal, outside the layout and hit area of its controls. */
+#av-feed {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  width: min(310px, 42vw);
+  pointer-events: none;
+  user-select: none;
+}
+#av-feed > div {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: #081622e8;
+  box-shadow: 0 2px 6px #0002;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+#av-feed > div > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#av-feed > div > svg {
+  color: var(--av-gold);
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#av-feed [data-kind="animal"] > svg { color: #85e1bd; stroke-width: 3; }
+#av-feed [data-kind="badge"] > svg { color: #ffd579; }
+#av-feed [data-kind="effort"] > svg { color: var(--av-blue); }
+#av-feed strong {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  color: var(--av-blue);
+  font-variant-numeric: tabular-nums;
+}
+#av-feed strong svg { width: 15px; height: 15px; }
+@media (prefers-reduced-motion: no-preference) {
+  #av-feed > div { animation: av-arrival .2s ease-out; }
+  @keyframes av-arrival { from { opacity: 0; transform: translateX(-6px); } }
+}
+@media (max-width: 680px) {
+  #av-feed { width: min(235px, 100vw - 106px); }
+  #av-feed > div { font-size: 12px; padding: 5px 8px; gap: 5px; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  body[data-mobile] #av-quick #av-feed {
+    position: fixed;
+    top: calc(var(--top) + 60px);
+    left: 10px;
+    width: min(240px, 38vw);
+  }
 }

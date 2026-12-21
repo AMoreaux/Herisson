@@ -29,9 +29,9 @@ test("le pseudo est le seul réglage du personnage, le départ reste propre aux 
   const fields = html => Array.from(html.matchAll(/name="([^"]+)"/g), m => m[1]);
   assert.match(start, /300 gouttes/);
   assert.doesNotMatch(rename, /300 gouttes/);
-  assert.deepEqual(fields(start), ["nick", "approach"]);
+  assert.deepEqual(fields(start), ["nick"]);
   assert.deepEqual(fields(rename), ["nick"]);
-  assert.match(start, /value="near".*dernier virage/);
+  assert.match(start, /Hospice de France/);
   assert.match(rename, /value="&lt;Théo&gt;"/);
   assert.doesNotMatch(start + rename, /<canvas|<fieldset|Morphologie|Casquette|apparence/);
   const hut = renderBook("refuge", { here: { guarded: true }, pack: { items: [], shop: [], sipMl: 150 } });
@@ -41,7 +41,7 @@ test("le pseudo est le seul réglage du personnage, le départ reste propre aux 
 
 test("a first approach yields to a running GPS, a decision, then a hut", () => {
   const trail = { goal: { distance: 1347, bearing: 182 } };
-  assert.match(nextStep(trail, null), /^La Rencluse · 1,35 km S$/);
+  assert.match(nextStep(trail, null), /^Hospice de France · 1,35 km S$/);
   assert.equal(nextStep(trail, 2200), "");
   assert.match(nextStep({ ...trail, guarded: true }, 10), /Boutique/);
   assert.match(nextStep({ guarded: true, rest: { kind: "sleep", remaining: 120 } }, null), /02:00/);
@@ -71,16 +71,16 @@ test("lamp warning survives automatic shutdown until the battery is replaced", (
 test("the journal keeps sightings in Faune without repeating notices below the menu", () => {
   const state = {
     avatar: person,
-    journey: { rewards: { animal: 150 }, animals: [{ name: "Vautour fauve", at: 1766000000 }], distanceM: 531, ascentM: 58, earned: 124 },
+    journey: { rewards: { animal: 20 }, animals: [{ name: "Vautour fauve", at: 1766000000 }], distanceM: 531, ascentM: 58, earned: 124 },
     pack: { waterMl: 0, massG: 0 },
-    status: { notice: "Vautour fauve · +150 gouttes" },
+    status: { notice: "Vautour fauve · +20 gouttes" },
   };
   const book = renderBook("book", state);
   assert.match(book, /Faune/);
   assert.match(book, /Secours/);
   assert.doesNotMatch(book, /Vautour fauve/);
   assert.match(renderBook("animals", state), /Vautour fauve/);
-  assert.match(renderBook("animals", state), /rapporte 150 gouttes/);
+  assert.match(renderBook("animals", state), /rapporte 20 gouttes/);
   assert.doesNotMatch(renderBook("book", { ...state, status: {} }), /Les gouttes de sueur/);
 });
 
@@ -325,7 +325,7 @@ test("le trajet et la boutique comparent le stock aux provisions de l’aller", 
   assert.match(routePreview({ ...route, supplies: { ...supplies, mixMl: 0 } }), /Suffisant/);
   assert.match(html, /Déficit au départ.*125 ml/);
   assert.match(html, /500 ml d’eau au total/);
-  assert.match(comparison({ before: {}, after: {}, route }, 90), /Provisions après achat.*Manque 500 ml/s);
+  assert.match(comparison({ before: {}, after: {}, route }, 90), /Provisions prévues.*Manque 500 ml/s);
   assert.doesNotMatch(routePreview({ ...route, metres: 0 }), /Provisions/);
 });
 
@@ -455,7 +455,7 @@ test("remote shop, owned items and non-guarded stops never expose payment", () =
   const preview = renderBook("shop", { ...vendor, store: refuge });
   assert.match(preview, /Achat sur place/);
   assert.doesNotMatch(preview, /data-av="pay"|data-av="section"/);
-  assert.doesNotMatch(renderBook("shop", { ...vendor, here: null }), /data-av="pay"|Flasque/);
+  assert.doesNotMatch(renderBook("shop", { ...vendor, here: null }), /data-av="pay"/);
 });
 
 test("split stock keeps use, deposit and withdrawal actions in the correct section", () => {
@@ -481,7 +481,10 @@ test("gear slots open a specific department and never sell from the trail", () =
   assert.match(renderBook("refuge", { ...state, status: {}, journey: {} }), /data-section="reserve"/);
   const trail = renderBook("pack", { ...state, here: null });
   assert.doesNotMatch(trail, /data-av="browse"/);
-  assert.match(trail, /data-id="shop"[^>]+disabled/);
+  assert.match(trail, /data-id="shop"[^>]*>Catalogue/);
+  const catalogue=renderBook("shop",{...state,here:null,pack:{...state.pack,shop:[flask]}});
+  assert.match(catalogue,/Flasque/);
+  assert.doesNotMatch(catalogue,/data-av="pay"/);
 });
 
 test("Isolation affiche la doudoune ou la polaire portée entre Haut et Veste", () => {
@@ -668,9 +671,9 @@ test("un achat livré dans le coffre conserve le risque de glissade", () => {
     const planned = { gear: { crampons: true, items: [item], risk: worn ? null : risk } };
     return comparison({ before: {}, after: {}, route: { metres: 800, current, planned } });
   }
-  assert.match(forecast(false), /Risque de glissade.*Matériel après achat.*À reprendre dans le coffre/s);
+  assert.match(forecast(false), /Risque de glissade.*Matériel prévu.*À reprendre dans le coffre/s);
   assert.doesNotMatch(forecast(false), /Aucun blocage détecté/);
-  assert.match(forecast(true), /Aucun blocage détecté.*Matériel après achat.*Chaussés/s);
+  assert.match(forecast(true), /Aucun blocage détecté.*Matériel prévu.*Chaussés/s);
 });
 
 test("le feu du bivouac est indépendant de la lanterne et suit le montage, la météo et le sommeil", () => {
@@ -831,7 +834,7 @@ test("the daily adventure draws the loop in world metres without changing the sa
 
 test("la carte se débloque après le départ sans changer le nombre de visites", () => {
   const state = {
-    avatar: person, journey: { stamps: [], distanceM: 0, ascentM: 0, earned: 0, rewards: { firstHut: 150 } },
+    avatar: person, journey: { stamps: [], distanceM: 0, ascentM: 0, earned: 0, rewards: { firstHut: 30 } },
     pack: { waterMl: 0, massG: 0 }, status: { mapped: false, gps: false, goal: {} },
     places: [{ id: "col:1", kind: "col", name: "Port", xy: [500, 300] }],
     track: { cells: [0] }, tracks: [], grid: { width: 10, height: 10 },
@@ -842,7 +845,7 @@ test("la carte se débloque après le départ sans changer le nombre de visites"
   assert.match(renderBook("map", daily), /selected>Massif entier.*<canvas/s);
   assert.match(renderBook("book", daily), /data-av="map"/);
   assert.match(renderBook("start", state), /data-av="approach"/);
-  assert.match(renderBook("start", state), /tampon rapporte 150 gouttes/);
+  assert.match(renderBook("start", state), /tampon rapporte 30 gouttes/);
   state.status.mapped = true;
   assert.match(renderBook("book", state), /data-av="map"/);
   assert.match(renderBook("map", state), /Étendue de la carte/);
@@ -882,4 +885,17 @@ test("la boutique permet de filtrer les shorts sans les confondre avec les hauts
   assert.match(page, /value="shorts" selected>Shorts/);
   assert.match(page, /data-product="short-trail"/);
   assert.doesNotMatch(page, /data-product="salomon-soft-flask/);
+});
+
+test("un objet verrouillé se consulte et indique le succès à obtenir", () => {
+  const item = { ...flask, price: 0, available: false, requirement: "Premier lac", unlocked: false };
+  const page = storeRows({ pack: { shop: [item], items: [] } });
+  assert.match(page, /Premier lac/);
+  assert.match(page, /data-av="pay"[^>]*disabled/);
+  assert.doesNotMatch(page, /Acheter|0 goutte/);
+  const pack = { shop: [{ ...item, available: true, unlocked: true }], items: [] };
+  assert.match(storeRows({ pack }), /Retirer gratuitement/);
+  const outside = storeRows({ pack, here: null });
+  assert.match(outside, /Catalogue/);
+  assert.doesNotMatch(outside, /data-av="pay"/);
 });
