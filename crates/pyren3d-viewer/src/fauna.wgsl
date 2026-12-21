@@ -13,7 +13,7 @@ fn vs_fauna(@location(0) center: vec4<f32>, @location(1) a: vec4<f32>,
     @location(4) p: vec3<f32>) -> FaunaOut {
     var out: FaunaOut;
     // Values above the contact-shadow tag mark camp materials.
-    let taper = select(min(center.w,0.9),0.,center.w>3.5);
+    let taper = select(select(min(center.w,0.9),0.,center.w>3.5),center.w-17.,center.w>=16.5);
     let scale = 1.0 - taper*p.z;
     var pos = center.xyz + scale * (a.xyz*p.x + b.xyz*p.y) + c.xyz*p.z;
     // Project the shared low-poly sphere onto a box for flat flysheets
@@ -93,6 +93,12 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
         let reflection = mix(vec3<f32>(0.09,0.22,0.27),vec3<f32>(0.34,0.55,0.59),clamp(ripple,0.,1.));
         let water = mix(reflection,vec3<f32>(0.66,0.84,0.87),froth*0.74);
         return vec4<f32>(through_valley(water*(1.-0.73*night()),in.world),1.);
+    }
+    if in.dye.w >= 16.5 {
+        let rim = pow(1.-clamp(dot(n,view),0.,1.),3.);
+        let moon = max(0.,dot(n,normalize(vec3<f32>(-0.6,0.8,0.25))));
+        let coat = in.dye.rgb * vec3<f32>(0.54,0.61,0.79)*(0.48+0.48*moon+0.24*rim);
+        return vec4<f32>(through_valley(mix(coat,haze_color(-view),fog_amount(in.world)),in.world),1.);
     }
     if in.dye.w == 15. || in.dye.w == 16. {
         let moon = 0.56 + 0.31*n.y + 0.18*dot(n,view);

@@ -51,10 +51,11 @@ impl Firefly {
         let bulb = 0xff0030 + (((165. + 80. * self.power) as u32) << 8);
         m.ball(self.tail, Vec3::splat(0.016 * self.up.length()), bulb, 7.);
         for sign in [-1., 1.] {
-            let wing = self.right * sign * 0.043 + self.up * (0.019 + self.beat * 0.024);
+            let wing = self.right * sign * 0.052 + self.up * (0.018 + self.beat * 0.031)
+                - self.forward * 0.017;
             m.shape(
                 thorax + wing * 0.9,
-                Mat3::from_cols(self.forward * 0.016, self.up * 0.012, wing),
+                Mat3::from_cols(self.forward * 0.019, self.up * 0.006, wing),
                 0xa19165,
                 7.,
             );
