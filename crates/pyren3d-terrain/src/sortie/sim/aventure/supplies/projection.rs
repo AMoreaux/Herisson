@@ -1,13 +1,15 @@
 //! Walk every leg with the same private runner, feeding from a copy of the
 //! player's pack. GPS sampling does not advance the world or generate events.
+use super::super::journey::ProjectedProgress;
 use super::{itinerary::Water, json, Journey, Sortie, Supplies, Value};
 use crate::aventure_atlas::StageForm;
 use crate::{aventure::pack::Pack, physio::points_eau::WaterPoint, weather::Conditions};
 
 pub struct Itinerary {
+    progress: ProjectedProgress,
     pack: Pack,
     water: Water,
-    sip_ml: u32,
+    camp_loss_ml: u32,
     start_eaten_g: f64,
     credit_g: f64,
     walk_left_s: f64,
@@ -17,9 +19,10 @@ pub struct Itinerary {
 impl Itinerary {
     pub fn new(run: &Sortie, pack: &Pack, journey: &Journey) -> Self {
         Self {
+            progress: ProjectedProgress::new(journey, run),
             pack: pack.clone(),
             water: Water::new(run, pack),
-            sip_ml: 0,
+            camp_loss_ml: 0,
             start_eaten_g: run.rt.fuel.eaten_g,
             credit_g: Self::available(run),
             walk_left_s: journey.walk_before_camp_sleep() as f64,
@@ -57,22 +60,6 @@ impl Itinerary {
         }
     }
 
-    fn drink(&mut self, run: &mut Sortie) {
-        let mut left = f64::from(std::mem::take(&mut self.sip_ml)) / 1000.;
-        let rt = &mut run.rt;
-        let h = rt.hydration.as_mut().unwrap();
-        for index in 0..h.stock.len() {
-            if left < 1e-9 {
-                break;
-            }
-            if let Ok(taken) = h.drink_from(index, left) {
-                rt.fuel.sip_mix(taken);
-                left -= taken;
-            }
-        }
-        self.pack.sync_consumables(run);
-    }
-
     fn refill(run: &mut Sortie) {
         let h = run.rt.hydration.as_mut().unwrap();
         // Like GPS times, estimates exclude service and stop times.
@@ -82,17 +69,14 @@ impl Itinerary {
     }
 
     pub fn sample(&mut self, run: &mut Sortie, supplies: &Supplies, source: Option<&WaterPoint>) {
+        if let Some(exposure) = supplies.exposure {
+            self.progress.sample(run, exposure);
+        }
         let ml = supplies.water_ml();
         if ml > 0 {
-            self.sip_ml += self.water.spend_water(ml);
+            self.water.drink(run, self.camp_loss_ml + ml);
         }
-        let refill = self.water.pass(source);
-        if self.sip_ml > 0
-            && (refill || f64::from(self.sip_ml) >= run.rt.engine.params.hydratation.gorgee_ml)
-        {
-            self.drink(run);
-        }
-        if refill {
+        if self.water.pass(source) {
             Self::refill(run);
         }
         self.feed(run, supplies.carbs_g);
@@ -125,14 +109,13 @@ impl Itinerary {
         hut: Option<&str>,
         overnight: Option<([f64; 3], Option<Conditions>)>,
     ) -> (Value, StageForm) {
-        let ml = supplies.water_ml();
-        self.sip_ml += self.water.spend_water(ml);
-        self.drink(run);
+        let ml = supplies.water_ml() + std::mem::take(&mut self.camp_loss_ml);
+        self.water.drink(run, ml);
         let mut report = self.water.finish(ml, hut);
         if hut.is_some() {
             Self::refill(run);
-            self.pack.sync_consumables(run);
         }
+        self.pack.sync_consumables(run);
         let need = (supplies.carbs_g - self.credit_g).max(0.);
         let eaten = run.rt.fuel.eaten_g - self.start_eaten_g;
         let left = Supplies::provisions(run).0;
@@ -158,22 +141,35 @@ impl Itinerary {
             .max(-solids)
             .min(Self::available(run));
         if let Some((pos, wx)) = overnight {
-            if let Some(mut night) = self.pack.projected_night(wx) {
+            if let Some((mut night, setup_s)) = self.pack.projected_night(wx) {
                 let (cold, sheltered) = night.observe_weather(wx);
                 let summary = night.summary();
                 let before = run.rt.fuel.eaten_g;
-                report["meal"] = json!(self.pack.projected_meal(run));
+                let lost = run.rt.hydration.as_ref().unwrap().lost_l;
+                Journey::project_stop(run, pos, setup_s);
+                report["meal"] = json!(self.pack.projected_meal(run, pos));
                 self.credit_g += run.rt.fuel.eaten_g - before;
                 if self.walk_left_s > 0. {
+                    self.progress.stop(run);
                     report["sleepWalkS"] = json!(self.walk_left_s.ceil());
                 } else {
-                    Journey::project_sleep(run, pos, summary.quality_pct, cold, sheltered);
+                    Journey::project_sleep(
+                        run,
+                        pos,
+                        summary.quality_pct,
+                        cold,
+                        sheltered,
+                        &mut self.progress,
+                    );
                     self.walk_left_s = Journey::CAMP_WALK_S as f64;
                     self.credit_g = Self::available(run);
                     report["recoveryPct"] = json!(summary.quality_pct);
                     report["shelter"] = json!(summary.shelter);
                     report["morning"] = self.state(StageForm::read(run));
                 }
+                // Charge the extra loss once, with the next stage's water.
+                self.camp_loss_ml =
+                    ((run.rt.hydration.as_ref().unwrap().lost_l - lost) * 1000.).round() as u32;
             }
         }
         self.start_mass_g = self.pack.mass_g();

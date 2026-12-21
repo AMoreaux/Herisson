@@ -134,18 +134,18 @@ impl Pack {
     pub(in crate::sortie::sim::aventure) fn projected_night(
         &self,
         wx: Option<crate::weather::Conditions>,
-    ) -> Option<Night> {
+    ) -> Option<(Night, u32)> {
         self.carried()
-            .filter(|(p, _)| self.setup_seconds(p.id).is_some())
-            .map(|(p, _)| {
+            .filter_map(|(p, _)| {
+                let setup_s = self.setup_seconds(p.id)?;
                 let mut night = Night {
                     kit: self.bedding(p.id, None),
                     observed: Observations::default(),
                 };
                 night.observe_weather(wx);
-                night
+                Some((night, setup_s))
             })
-            .max_by_key(|night| night.observed.quality_sum)
+            .max_by_key(|(night, _)| night.observed.quality_sum)
     }
 
     pub fn sleep_preview(&self, run: &Sortie) -> Value {

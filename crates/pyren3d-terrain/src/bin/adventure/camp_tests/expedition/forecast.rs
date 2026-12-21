@@ -119,7 +119,7 @@ fn forecast(t: &Trek, routes: &[&[[i32; 2]]]) -> Vec<Forecast> {
 }
 
 // Regression budgets for these fixtures, not a general accuracy claim. The
-// departure plan freezes skills, weather and shelter exposure for the week.
+// plan projects training but cannot anticipate the storm or the actual pitch.
 #[derive(Clone, Copy)]
 struct Limits {
     leg_pct: f64,
@@ -137,18 +137,18 @@ const MORNING: Limits = Limits {
     legs_pt: 4,
 };
 const SHORT: Limits = Limits {
-    leg_pct: 7.,
-    total_pct: 4.,
+    leg_pct: 1.,
+    total_pct: 0.5,
     glycogen_g: 5,
-    water_ml: 60,
-    legs_pt: 5,
+    water_ml: 30,
+    legs_pt: 3,
 };
 const WEEK: Limits = Limits {
-    leg_pct: 30.,
-    total_pct: 16.,
-    glycogen_g: 70,
-    water_ml: 400,
-    legs_pt: 16,
+    leg_pct: 4.,
+    total_pct: 1.5,
+    glycogen_g: 20,
+    water_ml: 150,
+    legs_pt: 8,
 };
 
 fn check_form(label: &str, plan: &Value, actual: &Value, limits: Limits) {
@@ -219,8 +219,8 @@ fn replay(w: &World, routes: &[&[[i32; 2]]], kit: [&str; 3], limits: Limits) {
         let after = state.journey.walk_totals();
         let run =
             aventure::restore(state.snapshot, t.now as f64 / 1000., SimWeather::None).unwrap();
-        // Fills happen at the waypoint and drinks use whole sips, whereas
-        // the plan fills at the edge of the source and settles fractions.
+        // The plan fills at the edge of the source, the walker at the waypoint.
+        // A sip from a nearly empty flask may therefore differ in size.
         let carbs = state.pack.autonomy(&run)["supplies"]["carbsG"]
             .as_f64()
             .unwrap();
@@ -262,7 +262,16 @@ fn replay(w: &World, routes: &[&[[i32; 2]]], kit: [&str; 3], limits: Limits) {
                 aventure::restore(state.snapshot, t.now as f64 / 1000., SimWeather::None).unwrap();
             let wake = json!(StageForm::read(&run));
             eprintln!("{label} wake: planned {}, verified {wake}", stage.morning);
-            check_form(&format!("{label} wake"), &stage.morning, &wake, limits);
+            // The unforecast storm changes the night, especially leg recovery.
+            let wake_limits = if day == 2 {
+                Limits {
+                    legs_pt: 16,
+                    ..limits
+                }
+            } else {
+                limits
+            };
+            check_form(&format!("{label} wake"), &stage.morning, &wake, wake_limits);
             t.action(json!({"op":"fold","id":kit[0]}));
         }
     }
