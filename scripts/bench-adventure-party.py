@@ -134,7 +134,7 @@ def cluster():
                 check(admin.query("show listen_addresses") == "", "TCP must be disabled")
                 admin.query(BOOTSTRAP)
                 migrations = ROOT / "supabase" / "migrations"
-                for name in ("saves", "presence", "party", "records", "passages", "equipment"):
+                for name in ("saves", "presence", "party", "records", "passages", "equipment", "calendar"):
                     (path,) = migrations.glob("*_adventure_" + name + ".sql")
                     admin.query(path.read_text(encoding="utf-8"))
                 yield lib, admin
