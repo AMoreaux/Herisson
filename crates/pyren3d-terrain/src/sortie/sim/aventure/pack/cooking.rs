@@ -267,6 +267,7 @@ impl Pack {
     pub(in crate::sortie::sim::aventure) fn projected_meal(
         &mut self,
         run: &mut Sortie,
+        pos: [f64; 3],
     ) -> Option<String> {
         let kitchen = self.kitchen();
         kitchen.ready().ok()?;
@@ -274,6 +275,7 @@ impl Pack {
             .meals
             .iter()
             .max_by_key(|p| p.recipe().expect("ration").1)?;
+        crate::aventure::Journey::project_stop(run, pos, meal.recipe()?.0);
         self.serve(run, kitchen, meal);
         Some(meal.name.clone())
     }

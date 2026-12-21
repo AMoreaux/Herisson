@@ -15,6 +15,7 @@ pub struct Supplies {
     pub gear: super::pack::RouteGear,
     pub cold: bool,
     pub hot: bool,
+    exposure: Option<super::journey::Exposure>,
     water: Hydration,
     start_l: f64,
     carbs_g: f64,
@@ -24,6 +25,7 @@ impl Supplies {
     pub fn new(run: &Sortie) -> Self {
         let water = run.rt.hydration.clone().expect("Aventure hydration");
         Self {
+            exposure: None,
             gear: Default::default(),
             cold: false,
             hot: false,
@@ -57,13 +59,14 @@ impl Supplies {
             let speed = probe.speed_mps.max(0.01);
             let dt = (left / speed).min(5.);
             let moved_m = (speed * dt).min(left);
-            rt.step(StepInput {
+            let frame = rt.step(StepInput {
                 at,
                 boost: false,
                 pos: end,
                 moved_m,
                 dt,
             });
+            self.exposure = Some(super::journey::Exposure::new(end[2], &frame.readout));
             Journey::prepare_cold(run);
             if let Some(t) = &run.rt.thermal {
                 use crate::physio::thermique::ThermalState;

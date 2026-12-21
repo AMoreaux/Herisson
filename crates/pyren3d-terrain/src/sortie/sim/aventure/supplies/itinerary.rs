@@ -6,6 +6,8 @@ use crate::{aventure::pack::Pack, physio::points_eau::WaterPoint};
 pub(super) struct Water {
     capacity: u32,
     water: u32,
+    // Reserved against demand, still in the bottle until the next sip.
+    pending_ml: u32,
     deficit: u32,
     since_fill: u32,
     longest: u32,
@@ -29,7 +31,7 @@ impl Water {
         }
     }
 
-    pub(super) fn spend_water(&mut self, cumulative_ml: u32) -> u32 {
+    fn spend_water(&mut self, cumulative_ml: u32) -> u32 {
         let need = cumulative_ml - self.previous_ml + std::mem::take(&mut self.deficit);
         self.previous_ml = cumulative_ml;
         self.since_fill += need;
@@ -40,10 +42,27 @@ impl Water {
         spent
     }
 
+    pub(super) fn drink(&mut self, run: &mut Sortie, cumulative_ml: u32) {
+        self.pending_ml += self.spend_water(cumulative_ml);
+        let rt = &mut run.rt;
+        let params = &rt.engine.params.hydratation;
+        let h = rt.hydration.as_mut().unwrap();
+        while self.pending_ml > 0
+            && (self.water == 0 || f64::from(self.pending_ml) >= params.gorgee_ml)
+        {
+            let Ok(taken) = h.drink(params) else { break };
+            rt.fuel.sip_mix(taken);
+            self.pending_ml = self
+                .pending_ml
+                .saturating_sub((taken * 1000.).round() as u32);
+        }
+    }
+
     fn fill(&mut self, name: String) {
         self.stops.push(name);
-        self.water = self.capacity;
-        self.since_fill = 0;
+        // A refill tops up the bottles without forcing a premature sip.
+        self.water = self.capacity - self.pending_ml;
+        self.since_fill = self.pending_ml;
     }
 
     /// The caller applies visibility and the same proximity rule as "fill".
@@ -72,7 +91,7 @@ impl Water {
             self.fill(name.to_owned());
         }
         let report = json!({
-            "needMl":ml,"leftMl":self.water,
+            "needMl":ml,"leftMl":self.water + self.pending_ml,
             "missingMl":self.missing_ml,
             "capacityGapMl":self.longest.saturating_sub(self.capacity),
             "fills":self.stops,"skipped":self.skipped,
@@ -89,6 +108,38 @@ impl Water {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn carry_a_partial_sip_through_a_refill_and_empty_the_last_bottle() {
+        use crate::{aventure::start, physio::hydratation::Contenant, sortie::sim::SimWeather};
+        let mut run = start([0., 0., 1800.], 1780000000., SimWeather::None);
+        run.rt.hydration.as_mut().unwrap().load(&[Contenant {
+            nom: "Flasque".into(),
+            contenance_l: 0.5,
+            quantite: 1,
+            masse_vide_g: Some(30.),
+            plein_au_depart: true,
+            filtre: false,
+            copie: Default::default(),
+        }]);
+        let mut plan = Water {
+            capacity: 500,
+            water: 500,
+            ..Default::default()
+        };
+        plan.drink(&mut run, 100);
+        assert_eq!(plan.finish(100, Some("Refuge"))["leftMl"], 500);
+        plan.drink(&mut run, 50);
+        assert_eq!(plan.finish(50, None)["leftMl"], 350);
+        plan.drink(&mut run, 360);
+        let last = plan.finish(360, None);
+        assert_eq!(last["leftMl"], 0);
+        assert_eq!(last["missingMl"], 10);
+        assert_eq!(last["capacityGapMl"], 10);
+        let h = run.rt.hydration.as_ref().unwrap();
+        assert!(h.all_empty());
+        assert!((h.drunk_l - 0.5).abs() < 1e-8);
+    }
 
     #[test]
     fn only_a_refill_breaks_a_dry_section() {

@@ -192,3 +192,26 @@ fn first_leg_matches_gps_and_refill_does_not_cancel_earlier_shortage() {
     assert_eq!(trial.rt.hydration.as_ref().unwrap().water_left_l(), 0.5);
     assert_eq!(report["arrival"]["massG"], p.pack.mass_g());
 }
+
+#[test]
+fn projected_training_only_changes_the_runner_after_an_eligible_night() {
+    let p = loaded(1);
+    let journey = Journey::default();
+    let before = json!(journey);
+    let mut trial = p.run.clone();
+    let mut plan = Itinerary::new(&trial, &p.pack, &journey);
+    let (elapsed, _) = walk(&mut plan, &mut trial, 2000, false);
+    assert!(elapsed > 3600.);
+    assert_eq!(trial.rt.engine.athlete.vo2max, 40.);
+    assert_eq!(trial.rt.profile.as_ref().unwrap().aptitudes.endurance, 0);
+    let (_, first) = walk(&mut plan, &mut trial, 1, true);
+    assert!(first["morning"].is_object());
+    assert_eq!(trial.rt.engine.athlete.vo2max, 41.);
+    assert!(trial.rt.profile.as_ref().unwrap().aptitudes.endurance >= 25);
+    let profile = trial.rt.profile.clone();
+    let (_, short) = walk(&mut plan, &mut trial, 1, true);
+    assert!(short["sleepWalkS"].as_f64().unwrap() > 0.);
+    assert_eq!(json!(trial.rt.profile), json!(profile));
+    assert_eq!(json!(journey), before);
+    assert_eq!(p.run.rt.engine.athlete.vo2max, 40.);
+}

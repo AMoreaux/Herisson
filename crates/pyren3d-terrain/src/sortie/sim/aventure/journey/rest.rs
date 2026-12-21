@@ -543,6 +543,35 @@ impl Journey {
         self.backtrack.clear();
     }
 
+    fn stationary(pos: [f64; 3]) -> crate::physio::session::StepInput {
+        crate::physio::session::StepInput {
+            at: crate::physio::model::Conditions {
+                altitude_m: pos[2],
+                slope: 0.,
+                moving: false,
+                m_tech: 1.,
+            },
+            boost: false,
+            pos,
+            moved_m: 0.,
+            dt: 1.,
+        }
+    }
+
+    // Setup and cooking take time before the meal enters the stomach.
+    // These ticks never contribute to GPS walking times or experience.
+    pub(in crate::sortie::sim::aventure) fn project_stop(
+        run: &mut Sortie,
+        pos: [f64; 3],
+        seconds: u32,
+    ) {
+        run.rt.drift_rest = crate::physio::model::DriftRest::Standing;
+        let input = Self::stationary(pos);
+        for _ in 0..seconds {
+            run.rt.step(input);
+        }
+    }
+
     // A forecast has no world clock, journal, progress awards or race events.
     // Use the ordinary rest metabolism and departure rules on its private runner.
     pub(in crate::sortie::sim::aventure) fn project_sleep(
@@ -551,38 +580,26 @@ impl Journey {
         quality: u32,
         cold: f64,
         weather: Option<crate::physio::thermique::ThermalWeather>,
+        progress: &mut ProjectedProgress,
     ) {
-        use crate::physio::{
-            model::{Conditions, DriftRest},
-            session::StepInput,
-        };
-        let at = Conditions {
-            altitude_m: pos[2],
-            slope: 0.,
-            moving: false,
-            m_tech: 1.,
-        };
+        let input = Self::stationary(pos);
         let rt = &mut run.rt;
-        rt.drift_rest = DriftRest::Sleep;
+        rt.drift_rest = crate::physio::model::DriftRest::Sleep;
         rt.thermal_loads.sheltered = true;
         rt.thermal_loads.shelter_cold = cold;
         rt.thermal_loads.shelter_weather = weather;
         for _ in 0..(Kind::Sleep.duration() * SPEED) as u32 {
-            run.rt.step(StepInput {
-                at,
-                boost: false,
-                pos,
-                moved_m: 0.,
-                dt: 1.,
-            });
+            run.rt.step(input);
             Self::digest_sleep_tick(run, true);
             Self::replenish(run, 1.);
         }
         run.rt.thermal_loads.shelter_cold = 0.;
         run.rt.thermal_loads.shelter_weather = None;
-        let profile = run.rt.profile.clone().expect("Aventure profile");
+        let mut profile = run.rt.profile.clone().expect("Aventure profile");
+        progress.apply(&mut profile);
         let (unlit, cap) = (run.unlit, run.light_cap_mps);
         Self::depart(run, pos, Departure::Camp(quality), &profile);
+        progress.wake(run);
         run.unlit = unlit;
         run.light_cap_mps = cap;
     }
@@ -590,8 +607,7 @@ impl Journey {
     fn new_outing(&mut self, run: &mut Sortie, pos: [f64; 3], kind: Departure) {
         let mut profile = run.rt.profile.clone().expect("Aventure profile");
         if matches!(kind, Departure::Sleep | Departure::Camp(_)) {
-            profile.aptitudes = self.experience.applied();
-            profile.vo2max = f64::from(self.vo2max());
+            self.experience.apply(&mut profile, self.active_s);
         }
         Self::depart(run, pos, kind, &profile);
         self.rest_fraction = 0.;

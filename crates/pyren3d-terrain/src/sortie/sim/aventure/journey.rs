@@ -29,7 +29,8 @@ mod skills;
 mod tests;
 use discoveries::Stamp;
 use rest::{Report, Rest};
-use skills::Experience;
+use skills::{Experience, Totals};
+pub(super) use skills::{Exposure, ProjectedProgress};
 
 // Exact integral units for each rate, including the sweat cap per simulated second.
 // Convert cumulative readings first: rounding a tiny step independently
@@ -255,11 +256,10 @@ impl Journey {
         {
             return StepOut::default();
         }
-        let old = &run.rt.session;
-        let (d, up, down) = (old.distance_m, old.ascent_m, old.descent_m);
+        let before = Totals::read(run);
+        let (d, up, down) = (before.meters, before.up, before.down);
         let sweat = |r: &Sortie| r.rt.hydration.as_ref().map_or(0., |h| h.lost_l);
         let lost = sweat(run);
-        let absorbed = run.rt.fuel.absorbed_g;
         run.rt.thermal_loads.sheltered = sheltered || self.events.blanket_until > run.clock_s;
         let output = run.step(Motion::Manual(input));
         if sheltered && output.frame.is_some() && !run.rt.last_load.moving {
@@ -300,25 +300,14 @@ impl Journey {
             (s.distance_m, s.ascent_m, sweat(run)),
         ));
         let readout = f.readout;
-        let critical_heat = rt.resilience.retired.is_some() || rt.fatigue.thermal >= 1.;
-        let hot = !critical_heat
-            && rt
-                .thermal
-                .as_ref()
-                .is_some_and(|t| t.state() == ThermalState::Chaud);
-        let cycle = self.outing.low_breath && readout.souffle > 0.9;
-        self.outing.low_breath = !cycle && (self.outing.low_breath || readout.souffle < 0.5);
-        self.experience.add([
-            rise,
-            fall,
-            if readout.m_tech > 1. { meters } else { 0. },
-            if rt.last_load.using_poles { meters } else { 0. },
-            (rt.fuel.absorbed_g - absorbed).max(0.),
-            f64::from(hot),
-            f64::from(input.pos[2] > 2000.),
-            f64::from(self.outing.active_s > 900),
-            f64::from(cycle),
-        ]);
+        self.experience.walk(
+            run,
+            &mut self.outing.low_breath,
+            before,
+            Exposure::new(input.pos[2], &readout),
+            1.,
+            self.outing.active_s as f64,
+        );
         self.outing.peak_zone = self.outing.peak_zone.max(readout.zone);
         self.outing.z2_s = if readout.zone == 2 {
             self.outing.z2_s + 1
@@ -335,7 +324,11 @@ impl Journey {
     }
 
     fn vo2max(&self) -> u8 {
-        let hours = self.active_s / 3600;
+        Self::vo2max_at(self.active_s)
+    }
+
+    fn vo2max_at(active_s: u64) -> u8 {
+        let hours = active_s / 3600;
         40 + (1..=15_u64)
             .take_while(|n| n * (n + 1) / 2 <= hours)
             .count() as u8
