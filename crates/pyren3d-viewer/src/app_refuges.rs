@@ -499,7 +499,7 @@ impl App {
             let visible = marker_visible(on_screen, occluded)
                 && self.trail.adventure.as_ref().is_none_or(|a| {
                     let id = format!("refuge:{}", state.refuges[i].id);
-                    a.book.knows(&id)
+                    !self.nav.overview() && a.book.knows(&id)
                 });
             let (x, y) = projected.unwrap_or((0.0, 0.0));
             state.markers[i] = MarkerInfo {

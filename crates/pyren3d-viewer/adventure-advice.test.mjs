@@ -170,7 +170,7 @@ test("le tableau réutilise les trajets pendant la sélection, uniquement dans u
   assert.match(show("board", "hut"), /aria-label="450 gouttes"/);
   const selected = show("board", "peak");
   assert.match(selected, /data-chosen/);
-  assert.match(selected, /data-av="gps" data-id="peak"[^>]*>Sortir et lancer le GPS/);
+  assert.match(selected, /data-av="gps" data-id="peak"[^>]*>Sortir et partir/);
   assert.doesNotMatch(selected, /<nord>|data-preview|data-av="gps" data-id="hut"/);
   assert.deepEqual(calls, s.offers.map(({ id }) => ["preview", id]));
 });
@@ -205,4 +205,22 @@ test("un passage bloqué autorise seulement l’approche et aucun départ pendan
   s.status.rest = { kind: "sleep" };
   assert.doesNotMatch(show(), /data-av="gps"/);
   assert.match(show(), /Repos en cours/);
+});
+
+test("le gardien propose un départ automatique sans GPS pour chaque trajet ouvert", () => {
+  const s = fresh();
+  s.status = { ...s.status, room: s.here.id, gps: false };
+  const routes = { lake: route(90, { advice: "Prévois des crampons" }), hut: route(120), peak: route(400, { closed: true }) };
+  const show = quest => renderBook("advice", s, { quest }, (_, { id }) => routes[id]);
+  const lakeDetail = show("lake");
+  assert.match(lakeDetail, /data-keeper-destination/);
+  assert.match(lakeDetail, /value="lake" selected/);
+  assert.match(lakeDetail, /Prévois des crampons/);
+  assert.match(lakeDetail, /data-av="gps" data-id="lake"[^>]*>Sortir et partir/);
+  assert.doesNotMatch(lakeDetail, /Choisis « Suivre »/);
+  assert.doesNotMatch(show("peak"), /data-av="gps" data-id="peak"/);
+  s.status.waiting = true;
+  assert.doesNotMatch(show("hut"), /data-av="gps"/);
+  s.status = { size: 1, gps: false };
+  assert.doesNotMatch(show("hut"), /data-av="gps"/);
 });
