@@ -1,5 +1,77 @@
 import { formReading } from "./race-vitals.js";
 import { sheetGrip, sheetStep } from "./mobile.js";
+import { dreamOverlay } from "./dream.js";
+import { stories } from "./parentheses.js";
+import { clock } from "./adventure-ui.js";
+
+// Only the rest clock advances the shot. Dismissing the dialog returns
+// the camera to the shelter without issuing a rest or navigation order.
+export function mountCampDream(back, pause) {
+  const dialog = document.createElement("dialog");
+  dialog.id = "camp-dream";
+  dialog.setAttribute("aria-labelledby", "camp-dream-title");
+  dialog.innerHTML = `<div>
+    <p id="camp-dream-title"></p>
+    <section aria-label="Rêve au bivouac">
+      <time aria-label="Avant le réveil"></time>
+      <button autofocus aria-keyshortcuts="Space">Pause</button>
+      <button aria-keyshortcuts="Escape">Retour au bivouac</button>
+    </section>
+  </div>`;
+  document.body.append(dialog);
+  const [toggle, leave] = dialog.querySelectorAll("button");
+  const time = dialog.querySelector("time");
+  let overlay, hide, paused;
+  function reveal() {
+    clearTimeout(hide);
+    dialog.classList.remove("quiet");
+    if (!paused) hide = setTimeout(() => dialog.classList.add("quiet"), 3800);
+  }
+  for (const type of ["pointermove", "pointerdown", "focusin"]) dialog.addEventListener(type, reveal);
+  toggle.onclick = pause;
+  leave.onclick = back;
+  dialog.oncancel = e => { e.preventDefault(); back(); };
+  return {
+    key(e) {
+      if (!dialog.open) return false;
+      reveal();
+      e.stopImmediatePropagation();
+      if (e.code === "Space" && e.target !== leave) {
+        e.preventDefault();
+        if (!e.repeat) pause();
+      }
+      return true;
+    },
+    update(journal) {
+      const dream = journal?.dream;
+      if (!dream) {
+        if (overlay) {
+          clearTimeout(hide);
+          overlay.stop();
+          overlay = null;
+          dialog.querySelector("canvas").remove();
+          dialog.close();
+        }
+        return;
+      }
+      if (!overlay) {
+        dialog.querySelector("p").textContent = stories.find(s => s.id === dream.id).title;
+        overlay = dreamOverlay(dialog, dream.id);
+        paused = null;
+        dialog.showModal();
+      }
+      if (paused !== dream.paused) {
+        paused = dream.paused;
+        toggle.textContent = paused ? "Reprendre" : "Pause";
+        reveal();
+      }
+      const remaining = journal.rest.remaining;
+      time.textContent = clock(Math.ceil(remaining));
+      dialog.style.setProperty("--night", Math.max(0, 1 - remaining / 3));
+      overlay.sync(dream);
+    },
+  };
+}
 
 const massifTime = new Intl.DateTimeFormat("fr-FR", {
   timeZone: "Europe/Madrid",

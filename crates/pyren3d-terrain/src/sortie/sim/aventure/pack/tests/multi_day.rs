@@ -250,6 +250,7 @@ fn camp_rests_follow_walked_time_across_saves_and_repeated_pitches() {
     walk(&mut p, &mut j, 2);
     assert!(j.begin_camp_nap(&p.pack, "tente-trek").is_err());
     j.begin_camp_nap(&p.pack, id).unwrap();
+    assert_eq!(j.camp_sleep(), None);
     let elapsed = p.run.clock_s;
     let distance = p.run.rt.session.distance_m;
     let history = j.history();

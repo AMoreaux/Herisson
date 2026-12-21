@@ -1064,6 +1064,7 @@ fn camp_sleep_resumes_across_weather_changes_and_applies_one_bonus() {
     p.run.setup.weather = night_weather(14., 0., 0.);
     let preview = p.pack.sleep_preview(&p.run);
     j.begin_camp_sleep(&p.pack, "tente-trek").unwrap();
+    assert_eq!(j.camp_sleep(), Some((0, 0.)));
     assert!(!j.rest_frame(&mut p.run, 60.));
     assert_eq!(j.rest_ticks(), 195);
     let json = serde_json::to_string(&j).unwrap();
@@ -1071,6 +1072,7 @@ fn camp_sleep_resumes_across_weather_changes_and_applies_one_bonus() {
     p.resume();
     assert!(j.valid(&p.run) && j.rest_matches(&p.pack));
     assert_eq!(j.rest_info()["remaining"], 60.);
+    assert_eq!(j.camp_sleep(), Some((0, 60.)));
     let mut other = night_player("tente-trek", &["matelas-isolant"]);
     assert!(!j.rest_matches(&other.pack));
     p.run.setup.weather = night_weather(-3., 45., 6.);
@@ -1079,6 +1081,7 @@ fn camp_sleep_resumes_across_weather_changes_and_applies_one_bonus() {
         + storm["qualityPct"].as_u64().unwrap())
     .div_ceil(2);
     assert!(j.rest_frame(&mut p.run, 60.));
+    assert_eq!(j.camp_sleep(), None);
     let report = j.history();
     let result = &report[0]["camp"];
     assert_eq!(result["qualityPct"], expected);
@@ -1094,6 +1097,7 @@ fn camp_sleep_resumes_across_weather_changes_and_applies_one_bonus() {
     other.pack.clear_camp();
     let mut hut = Journey::default();
     hut.begin_rest("sleep", true).unwrap();
+    assert_eq!(hut.camp_sleep(), None);
     assert!(hut.rest_frame(&mut other.run, 120.));
     assert_eq!(other.run.rt.fatigue.sum(), 0.);
     assert!(hut.history()[0].get("camp").is_none());

@@ -132,6 +132,8 @@ Pour la non-régression de Course, comparer le rapport de `score.py` à celui de
 
 ### Vérifier le réveil au bivouac
 
+Sur ordinateur et téléphone, lancer **Dormir · 2 min** sous la tente puis sous le tarp. Vérifier le titre du rêve selon l’étape, la disparition des commandes et le son. Mettre en pause, masquer l’onglet et contrôler que le décompte et le récit restent synchronisés. Choisir **Retour au bivouac**, constater que le sommeil continue puis reprendre avec **Rêver**. Vérifier le bilan au même endroit, avec le vent et la température du camp. Refaire le test avec les animations réduites et après rechargement, où seul **Rêver** lance le récit. Exclure les siestes et les nuits au refuge.
+
 Après une nuit, rouvrir le carnet à la même position. Vérifier le passage à l’étape suivante, le refus d’une deuxième nuit et le maintien du repli. Recharger la partie et remonter l’abri au même endroit. La marche restante doit être inchangée. Après 5 minutes de marche simulée, lancer une sieste, suspendre puis reprendre. Au réveil, la sortie et la distance sont conservées. Aucune deuxième sieste ne doit être proposée. Après 30 minutes de marche cumulées dans la sortie, le sommeil complet redevient disponible.
 
 ### Comparer cinq nuits en bivouac

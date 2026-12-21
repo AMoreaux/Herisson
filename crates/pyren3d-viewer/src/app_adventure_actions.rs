@@ -64,6 +64,7 @@ impl Adventure {
             "mapped":self.book.current.points.len()>1 || !self.book.history.is_empty()
                 || self.journey.destination().is_some() || self.pack.tracks_enabled() || self.pack.charts().next().is_some(),
             "position":p,"partners":self.people.partners(),
+            "dream":self.dream.as_ref().map(|d|json!({"id":d.story.id(),"time":d.seconds(),"paused":d.paused})),
             "objective":objective.map(|s|self.site_view(s,p)),
             "cold":self.journey.cold_status(&self.physio.run, here.is_some()),"drops":self.journey.drops,"rest":self.journey.rest_info(),
             "rescueCause":self.journey.recovery_cause(),"distress":self.journey.distress(&self.physio.run),
@@ -308,6 +309,27 @@ impl App {
         }
     }
 
+    fn start_camp_dream(&mut self) -> Result<(), &'static str> {
+        let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
+        let (completed, elapsed) = a.journey.camp_sleep().ok_or("Aucune nuit au bivouac.")?;
+        if a.journey.waiting() || a.journey.distress_cause(&a.physio.run).is_some() {
+            return Err(BUSY);
+        }
+        let (story, seconds) = crate::parenthese::tales::camp_excerpt(completed, elapsed);
+        let mut dream = crate::parenthese::Journey::from_trails(
+            story,
+            &self.trail_state.trails,
+            self.layout.projection,
+        )
+        .ok_or("Rêve indisponible.")?;
+        dream.seek(seconds);
+        dream.paused = a.playback.paused();
+        a.dream = Some(dream);
+        let site = a.pack.camp_view().and_then(|v| v.site);
+        self.frame_camp(site);
+        Ok(())
+    }
+
     fn frame_camp(&mut self, site: Option<u8>) {
         let bearing = site.map_or(self.trail.free.heading, |n| f64::from(n) * 45. - 17.);
         self.nav_select(self.camp_camera());
@@ -355,11 +377,17 @@ impl App {
             return Ok(json!({"ok":true}));
         }
         // Pure camera action, also available while asleep. No order or save.
+        if op == "camp-dream" {
+            self.start_camp_dream()?;
+            return Ok(json!({"ok":true}));
+        }
         if op == "camp-view" {
             if !a.pack.camped() {
                 return Err("Aucun bivouac en cours.");
             }
-            self.frame_camp(a.pack.camp_view().and_then(|v| v.site));
+            let site = a.pack.camp_view().and_then(|v| v.site);
+            self.trail.adventure.as_mut().ok_or(CLOSED)?.dream = None;
+            self.frame_camp(site);
             return Ok(json!({"ok":true}));
         }
         if op == "camp-preview-close" {
@@ -915,6 +943,10 @@ impl App {
             if resting {
                 a.playback = crate::adventure_playback::Playback::Active;
             }
+        }
+        // A missing shot must never invalidate a successfully recorded night.
+        if op == "camp-sleep" && !crate::app::app_map::reduced_motion() {
+            let _ = self.start_camp_dream();
         }
         self.label_view = None;
         self.refresh_adventure_eta();

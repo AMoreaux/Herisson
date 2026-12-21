@@ -135,7 +135,7 @@ impl App {
             };
         }
         let sun = self.gpu.lighting.elevation_deg;
-        let weather = self.weather.conditions.as_ref();
+        let weather = self.weather.scene_conditions.as_ref();
         let scene = Scene {
             runner,
             speed,
@@ -436,7 +436,9 @@ impl App {
             // In Aventure the drone can be over the next hillside. Keep the
             // habitat and streams on the path, oriented like the camera.
             let adventure = discovery && self.trail.adventure.is_some();
-            let on_path = adventure && self.nav.view != super::app_navigation::View::Free;
+            let on_path = adventure
+                && self.dawn.is_none()
+                && self.nav.view != super::app_navigation::View::Free;
             let person = Vec3::from_array(feet.map(|p| p as f32));
             let ear = if on_path { person + Vec3::Y * 1.6 } else { eye };
             let water = self.waterways.sounds(ear, height).map(|pos| {
@@ -489,6 +491,7 @@ impl App {
                     "meteor":self.gpu.meteor[0][3]>0.,
                     "dawn":self.dawn.as_ref().map(|d|d.time),
                     "storySeconds":self.dawn.as_ref().map(|d|d.seconds()),
+                    "sleepRemaining":self.trail.adventure.as_ref().and_then(|a|a.journey.rest_remaining()),
                     "tunnel":self.dawn.as_ref().map(|d|d.tunnel()),
                     "walking":self.dawn.as_ref().map(|d|d.walking()),
                     "morning":self.dawn.as_ref().is_some_and(|d|d.story==crate::parenthese::Story::Dawn),
@@ -508,7 +511,8 @@ impl App {
                     "water":water, "landscape":landscape,
                     "sources":sources, "records":if self.dawn.is_some() { &records[..0] } else { &records[..] },
                     "save":save.then_some([f.pop.time,bear.x as f64,bear.y as f64]),
-                    "active":playing
+                    // Hear the dream without advancing sightings or the field guide.
+                    "active":playing || (adventure && self.dawn.as_ref().is_some_and(|d| !d.paused))
                 })
                 .to_string(),
             );

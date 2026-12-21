@@ -96,6 +96,7 @@ pub(in crate::app) struct CampPreview {
 }
 
 pub(in crate::app) struct Adventure {
+    pub(in crate::app) dream: Option<crate::parenthese::Journey>,
     pub(in crate::app) fire: crate::bivouac::CampFire,
     pub(in crate::app) preview: Option<CampPreview>,
     pub(in crate::app) clock: crate::adventure_clock::AdventureClock,
@@ -124,6 +125,19 @@ pub(in crate::app) struct Adventure {
     previous: Option<String>,
     previous_weather: Choice,
     previous_snap: bool,
+}
+
+impl Adventure {
+    pub(in crate::app) fn take_camp_dream(&mut self) -> Option<crate::parenthese::Journey> {
+        let mut dream = self.dream.take()?;
+        let (stage, elapsed) = self.journey.camp_sleep()?;
+        if self.journey.waiting() || self.journey.distress_cause(&self.physio.run).is_some() {
+            return None;
+        }
+        dream.seek(crate::parenthese::tales::camp_excerpt(stage, elapsed).1);
+        dream.paused = self.playback.paused() || ui::page_hidden();
+        Some(dream)
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -300,6 +314,7 @@ impl App {
             acc,
             playback: Default::default(),
             fire: Default::default(),
+            dream: None,
             preview: None,
             panorama: Default::default(),
             journey,

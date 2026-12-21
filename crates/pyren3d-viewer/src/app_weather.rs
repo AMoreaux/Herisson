@@ -94,6 +94,8 @@ pub(super) struct WeatherState {
     pub resolved: Option<Resolved>,
     /// At the reference altitude.
     pub conditions: Option<Conditions>,
+    /// Camera and sound only. Sleep always uses the live camp reading.
+    pub scene_conditions: Option<Conditions>,
     pub reference: Reference,
     /// x east, y north (local metres), altitude.
     pub point: [f64; 3],
@@ -139,6 +141,7 @@ impl WeatherState {
             render: RenderParams::NEUTRAL,
             resolved: None,
             conditions: None,
+            scene_conditions: None,
             reference: Reference::View,
             point: [0.0; 3],
             lat_lon: (0.0, 0.0),
@@ -236,7 +239,7 @@ impl App {
                 page::store_cache(&w.meteo.cache);
             }
         }
-        w.resolved = if let Some(d) = &self.dawn {
+        let scene = if let Some(d) = &self.dawn {
             let id = pyren3d_terrain::weather::ScenarioId::BeauFroid;
             let mut values = id.scenario().values;
             values.t_c = 4.;
@@ -281,6 +284,12 @@ impl App {
         } else {
             w.meteo.resolve(now, cell)
         };
+        let dreaming = self.dawn.is_some() && self.trail.adventure.is_some();
+        w.resolved = if dreaming {
+            w.meteo.resolve(now, cell)
+        } else {
+            scene
+        };
         // US-35: the run's interpolated weather at the runner.
         let run_c = self
             .sortie
@@ -309,10 +318,15 @@ impl App {
             })
             .or(run_c)
             .or_else(|| w.at(w.point[2]));
-        let render = render_params(w.conditions.as_ref());
+        w.scene_conditions = if dreaming {
+            scene.map(|r| conditions_at(MeteoParams::v1(), &r.values, r.source, w.point[2]))
+        } else {
+            w.conditions
+        };
+        let render = render_params(w.scene_conditions.as_ref());
         // Keep real alerts tied to live codes. The Discovery scenario only
         // adds an atmospheric effect, never a weather event in the simulation.
-        let storm = w.conditions.is_some_and(|c| {
+        let storm = w.scene_conditions.is_some_and(|c| {
             MeteoParams::v1().evolution.orage.codes.contains(&c.code)
                 && matches!(c.source, Source::Live { .. } | Source::Cached { .. })
         });
@@ -485,7 +499,7 @@ impl App {
         self.gpu.weather = [w.render.fog_extra, kind, w.spray, w.fade];
         self.gpu.cover[3] = if reduced { 0. } else { self.gpu.time_s };
         self.gpu.atmosphere =
-            crate::illustration::atmosphere(w.conditions.as_ref(), &w.render, flash);
+            crate::illustration::atmosphere(w.scene_conditions.as_ref(), &w.render, flash);
         crate::illustration::advance_clouds(
             &mut self.gpu.cloud_sheet,
             &w.render,
