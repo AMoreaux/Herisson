@@ -12,6 +12,8 @@ mod adventure_clock;
 #[cfg(any(target_arch = "wasm32", test))]
 mod adventure_encounter;
 #[cfg(any(target_arch = "wasm32", test))]
+mod adventure_follow;
+#[cfg(any(target_arch = "wasm32", test))]
 mod adventure_gaze;
 #[cfg(any(target_arch = "wasm32", test))]
 mod adventure_gestures;

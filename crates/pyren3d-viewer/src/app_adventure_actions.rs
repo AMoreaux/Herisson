@@ -141,7 +141,7 @@ impl Adventure {
             "planStep":self.book.plan.completed(),
             "mapped":self.book.current.points.len()>1 || !self.book.history.is_empty()
                 || self.journey.destination().is_some() || self.pack.tracks_enabled() || self.pack.charts().next().is_some(),
-            "position":p,"partners":self.people.partners(),
+            "position":p,"partners":self.people.partners(),"following":self.follow.as_ref().map(|f| &f.id),
             "dream":self.dream.as_ref().map(|d|json!({"id":d.story.id(),"time":d.seconds(),"paused":d.paused,"remaining":self.dream_remaining()})),
             "evening":self.evening.map(|s|{
                 let (kind,linger,end) = match s {
