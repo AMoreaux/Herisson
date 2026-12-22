@@ -842,7 +842,7 @@ function init() {
       ${icon("pin")}
       <div><b id="rh-walk-name"></b><small id="rh-walk-left"></small><progress hidden id="rh-journey" aria-label="Progression du trajet"></progress></div>
       ${press("pause-walk",icon("pause"),'id="rh-walk-pause" aria-keyshortcuts="Space"')}
-      ${press("resume-route","Reprendre",'id="rh-resume-route" aria-label="Reprendre le guidage" hidden')}
+      ${press("resume-route","<span>Reprendre</span>",'id="rh-resume-route" aria-label="Reprendre le guidage" hidden')}
       ${press("cancel-route",icon("close"),'id="rh-cancel-route" aria-label="Annuler l’itinéraire" title="Annuler l’itinéraire" hidden')}
       ${press("stop-walk",icon("close")+'<span>Arrêter</span>','aria-label="Arrêter le trajet" title="Arrêter · Échap" aria-keyshortcuts="Escape"')}
     </div>

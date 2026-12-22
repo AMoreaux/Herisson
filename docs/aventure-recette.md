@@ -32,6 +32,7 @@ Sur mobile et ordinateur, vérifier que l’arrivée affiche **Hospice de France
 2. Démarrer une sortie et suivre le GPS jusqu’à l’Hospice. Mettre l’enregistrement en pause pendant la marche. Le profil et les compteurs restent fixes, le trajet et les besoins évoluent. Vérifier qu’aucune expédition ne peut démarrer devant la porte.
 3. Entrer, choisir un objectif et démarrer l’expédition. Vérifier que la sortie reste en pause. Reprendre, marcher, terminer puis recharger. Retrouver la sortie dans l’historique et l’objectif sur le terrain. L’abandonner sans perdre le bilan.
 4. Démarrer une autre expédition à l’intérieur sans sortie active. Vérifier le départ automatique de la sortie. Une sieste la conserve, une nuit complète la clôt et garde l’objectif. Sur une partie distincte, vérifier que les secours interrompent la sortie et annulent une quête de lieu.
+5. Interrompre le guidage en marchant librement. Vérifier le bandeau **Itinéraire en pause** sur ordinateur, puis sur téléphone en portrait et paysage. Les boutons **Reprendre** et **×** mesurent 28 px de haut à l’écran. Toucher juste au-dessus ou au-dessous de leur fond doit aussi fonctionner dans les 44 px de la zone tactile. Reprendre le guidage, l’interrompre à nouveau puis l’annuler. La sortie doit continuer.
 
 ### Préparer une sortie depuis l’Hospice
 
