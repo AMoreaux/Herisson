@@ -377,8 +377,12 @@ impl State {
                 &a["hours"],
             )?,
             "fill" if hut.is_none() => {
-                let source = w.water(self.at).ok_or("Rejoins un point d’eau.")?;
-                self.pack.fill_at_source(run, !source.potable)?;
+                let untrusted = w
+                    .water(self.at)
+                    .map(|s| !s.potable)
+                    .or_else(|| w.river(self.at).then_some(true))
+                    .ok_or("Rejoins un point d’eau.")?;
+                self.pack.fill_at_source(run, untrusted)?;
             }
             "buy" | "move" | "equip-plan" | "save" | "load" | "light" | "battery"
             | "lantern-on" | "lantern-off" | "lantern-charge" | "cook" | "eat" | "drink"

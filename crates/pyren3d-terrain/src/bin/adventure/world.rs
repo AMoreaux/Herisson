@@ -18,6 +18,8 @@ pub struct World {
     paths: trail_mode::snap::SnapIndex,
     grades: Vec<Difficulty>,
     bounds: AreaBounds,
+    channels: OsmAreas,
+    waterways: waterways::Waterways,
     springs: Vec<Point>,
     sources: Vec<physio::points_eau::WaterPoint>,
     pub atlas: Atlas,
@@ -80,9 +82,19 @@ impl World {
         let trails = parse_trails(asset(TRAILS))?;
         let grades = trails.iter().map(|t| t.difficulty).collect();
         let paths = aventure::pack::CampGround::path_index(projection, &trails);
-        let areas = parse_osm_areas(asset(include_str!(
+        let mut extract = parse_osm_areas(asset(include_str!(
             "../../../../pyren3d-viewer/assets/osm-areas.geojson"
-        )))?
+        )))?;
+        let areas = extract.project(projection);
+        extract.roads.clear();
+        extract
+            .polygons
+            .retain(|p| p.kind == AreaKind::Water && p.flowing);
+        let channels = extract.project(projection);
+        let waterways = serde_json::from_str::<waterways::Extract>(include_str!(
+            "../../../../pyren3d-viewer/assets/waterways.json"
+        ))
+        .map_err(|e| e.to_string())?
         .project(projection);
         let atlas = Atlas::build(
             projection,
@@ -101,6 +113,8 @@ impl World {
             dem,
             layout,
             bounds,
+            channels,
+            waterways,
             springs,
             sources,
             parking,
@@ -131,6 +145,18 @@ impl World {
     pub fn z(&self, p: Point) -> Result<f64, String> {
         self.height(p)
             .ok_or_else(|| "Hors du terrain de référence.".into())
+    }
+    pub fn river(&self, p: Point) -> bool {
+        !self.areas.flags_at(p[0], p[1]).water
+            && self
+                .waterways
+                .refill_distance(
+                    glam::Vec2::new(p[0] as f32, p[1] as f32),
+                    physio::params::Params::v1().hydratation.remplir_m as f32,
+                    &self.channels,
+                    |q| ground_height(&self.layout, &self.dem, q.x as f64, q.y as f64),
+                )
+                .is_some()
     }
     pub fn water(&self, p: Point) -> Option<&physio::points_eau::WaterPoint> {
         physio::points_eau::adventure_source(

@@ -621,14 +621,58 @@ fn shared_terrain_effect_is_applied_once_after_equipping() {
 }
 
 #[test]
-fn filter_must_be_carried_and_only_unmarked_springs_need_it() {
+fn untreated_sip_risk_is_five_percent() {
+    let rolls = (0..100).map(|i| (i * u64::from(u32::MAX) / 100) as u32);
+    assert_eq!(rolls.filter(|&roll| water_causes_nausea(roll)).count(), 5);
+}
+
+#[test]
+fn untreated_water_only_causes_nausea_on_drinking() {
+    let mut sick = 0;
+    for delay in 0..64 {
+        let mut p = Player::new();
+        p.buy(FLASK);
+        p.pack.fill_at_source(&mut p.run, true).unwrap();
+        p.wait();
+        p.resume();
+        for _ in 0..delay {
+            p.second();
+        }
+        assert!(p.pack.next_sip_untreated());
+        assert_eq!(p.pack.exposures, 0);
+        assert!(p.run.rt.nutrition.gut_load < 0.55);
+        p.ok(json!({"op":"drink","id":if delay%2==0 {FLASK}else{""}}));
+        assert_eq!(p.pack.exposures, 1);
+        sick += usize::from(p.run.rt.nutrition.gut_load >= 0.55);
+    }
+    assert!(sick > 0 && sick < 64);
+}
+
+#[test]
+fn tablet_is_spent_only_for_a_successful_unsafe_refill() {
+    let mut p = Player::new();
+    p.buy("pastille-eau");
+    assert!(p.pack.fill_at_source(&mut p.run, true).is_err());
+    p.buy(FLASK);
+    p.resume();
+    assert_eq!(p.pack.tablets(), 1);
+    p.pack.fill_at_source(&mut p.run, true).unwrap();
+    p.wait();
+    assert_eq!(p.pack.tablets(), 0);
+    assert!(!p.pack.next_sip_untreated());
+    p.ok(json!({"op":"drink"}));
+    assert_eq!(p.pack.exposures, 0);
+}
+
+#[test]
+fn filter_must_be_carried_to_protect_the_refill() {
     let mut p = Player::new();
     p.buy(FLASK);
-    assert!(p.pack.fill_at_source(&mut p.run, true).is_err());
+    assert!(!p.run.rt.has_filter());
     assert_eq!(p.pack.mass_g(), 33);
     p.buy("katadyn-befree-0-6l");
     p.ok(json!({"op":"move","id":"katadyn-befree-0-6l","slot":"reserve"}));
-    assert!(p.pack.fill_at_source(&mut p.run, true).is_err());
+    assert!(!p.run.rt.has_filter());
     p.ok(json!({"op":"move","id":"katadyn-befree-0-6l","slot":"hand"}));
     p.pack.fill_at_source(&mut p.run, true).unwrap();
     assert_eq!(p.pack.busy_label(&p.run), Some("Filtrage et remplissage"));
