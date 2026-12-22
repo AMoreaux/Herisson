@@ -346,6 +346,12 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
             sampled_map(7),
             sampled_map(8),
             sampled_map(11),
+            wgpu::BindGroupLayoutEntry {
+                binding: 12,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
             sampled_map(10),
             wgpu::BindGroupLayoutEntry {
                 binding: 9,
@@ -802,6 +808,17 @@ fn frame_bind_group(
                 resource: wgpu::BindingResource::TextureView(
                     &contacts.create_view(&Default::default()),
                 ),
+            },
+            wgpu::BindGroupEntry {
+                binding: 12,
+                resource: wgpu::BindingResource::Sampler(&device.create_sampler(
+                    &wgpu::SamplerDescriptor {
+                        label: Some("horizon-filter"),
+                        mag_filter: wgpu::FilterMode::Linear,
+                        min_filter: wgpu::FilterMode::Linear,
+                        ..Default::default()
+                    },
+                )),
             },
             wgpu::BindGroupEntry {
                 binding: 11,

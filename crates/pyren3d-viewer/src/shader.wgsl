@@ -98,6 +98,7 @@ var land_cover: texture_2d<f32>;
 
 @group(0) @binding(8) var map_lakes: texture_2d<f32>;
 @group(0) @binding(10) var contact_map: texture_2d<f32>;
+@group(0) @binding(12) var horizon_sampler: sampler;
 @group(0) @binding(11) var terrain_horizons: texture_2d<f32>;
 @group(0) @binding(7) var lake_relief: texture_2d<f32>;
 
@@ -1283,7 +1284,7 @@ fn basin_light(color: vec3<f32>, world: vec3<f32>, n: vec3<f32>, h: vec4<f32>,
     let blocked = min(0.76,0.29*dot(h,h)+0.50*valley+0.48*cavity);
     let ambient = color*(1.-blocked*(0.24+0.69*shade));
     let clear = 1.-0.86*frame.atmosphere.x;
-    let walls = textureSampleLevel(terrain_horizons,ortho_sampler,uv+vec2<f32>(0.,0.5),0.);
+    let walls = textureSampleLevel(terrain_horizons,horizon_sampler,uv+vec2<f32>(0.,0.5),0.);
     let height = world.y+walls*2040.;
     let normal = vec4<f32>(n.xz,-n.xz);
     let toward = max(vec4<f32>(-sun.xz,sun.xz),vec4<f32>(0.));
@@ -1317,7 +1318,7 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     // Horizon elevation stored as sine in the four cardinal sectors.
     // The projected solid angle blocked by a sector scales with sine².
     let basin_uv = horizon_uv(world);
-    let h = textureSampleLevel(terrain_horizons,ortho_sampler,basin_uv,0.);
+    let h = textureSampleLevel(terrain_horizons,horizon_sampler,basin_uv,0.);
     let occlusion = min(0.65,dot(h,h)*0.31);
     let sectors = max(vec4<f32>(sun.xz,-sun.xz),vec4<f32>(0.));
     let weights = sectors/max(dot(sectors,vec4<f32>(1.)),0.001);

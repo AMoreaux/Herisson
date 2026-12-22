@@ -527,7 +527,7 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
         var surface = face_light(mix(painted,powder,frost),incidence);
         if dist < 450. && (kind == 2 || kind == 3 || kind == 0) {
             let uv = horizon_uv(in.world);
-            let horizon = textureSampleLevel(terrain_horizons,ortho_sampler,uv,0.);
+            let horizon = textureSampleLevel(terrain_horizons,horizon_sampler,uv,0.);
             let toe = 1.-smoothstep(0.,0.38,in.local.y);
             let cavity = toe*select(0.76,0.45,kind==0);
             let lit = basin_light(surface,in.world,n,horizon,uv,incidence,cavity);
