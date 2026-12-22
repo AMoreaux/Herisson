@@ -1165,6 +1165,9 @@ impl App {
                     let p = center + stone.at;
                     let (x, z) = (p.x as f64, p.y as f64);
                     let size = stone.width;
+                    if self.trail.adventure.is_some() && self.waterways.obstructs_ford(p, size) {
+                        return;
+                    }
                     if total >= MAX_INSTANCES
                         || clearing.is_some_and(|c| p.distance(glam::Vec2::from(c)) < 12. + size)
                         || self
@@ -1320,6 +1323,14 @@ impl App {
                         bands[1] = bands[1].or(Some(s - 1));
                     }
                 }
+                if self.trail.adventure.is_some()
+                    && kind_of_model(model) == VegKind::Block
+                    && self
+                        .waterways
+                        .obstructs_ford(glam::Vec2::new(inst.pos[0], inst.pos[2]), inst.a[0])
+                {
+                    continue;
+                }
                 // Align attached rock to the visible triangle after LOD snapping.
                 if rec.rule == PhotoRule::Cretes
                     && kind_of_model(model) == VegKind::Block
@@ -1387,6 +1398,13 @@ impl App {
                 ) else {
                     continue;
                 };
+                // Keep the mesh and the foot placement on the same small cobbles.
+                let size =
+                    if self.trail.adventure.is_some() && self.waterways.obstructs_ford(p, size) {
+                        0.14 + 0.10 * seed
+                    } else {
+                        size
+                    };
                 state.river_stones.push((p, size));
                 let variant = (seed * 3.) as usize % 3;
                 lists[27 + variant].push(VegInstance {

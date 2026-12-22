@@ -203,6 +203,29 @@ impl Crossing {
 }
 
 impl Waterways {
+    /// Keep a full stride beyond the approach free of boulders. Include the
+    /// mesh footprint, even when its centre lies outside the indexed bank.
+    pub fn obstructs_ford(&self, p: Vec2, width: f32) -> bool {
+        if width <= 0.24 || self.streams.is_empty() {
+            return false;
+        }
+        let reach = 2.5 + 0.8 * width;
+        let lo = stream_cell(p - reach);
+        let hi = stream_cell(p + reach);
+        (lo.x..=hi.x).any(|x| {
+            (lo.y..=hi.y).any(|y| {
+                self.streams
+                    .get(&glam::IVec2::new(x, y))
+                    .is_some_and(|ids| {
+                        ids.iter().any(|&i| {
+                            let s = self.segments[i];
+                            p.distance_squared(s.nearest(p)) <= (s.radius + reach).powi(2)
+                        })
+                    })
+            })
+        })
+    }
+
     /// Small mapped streams only. Fade on both banks, with no penalty
     /// for walking parallel to a channel on dry ground.
     pub fn crossing(&self, p: Vec2, heading: f32) -> Crossing {
@@ -590,6 +613,15 @@ mod tests {
         assert!(w.crosses(-Vec2::Y, Vec2::Y));
         assert!(!w.crosses(Vec2::Y, Vec2::ZERO));
         assert!(!w.crosses(Vec2::X, Vec2::X * 2.));
+    }
+
+    #[test]
+    fn ford_clears_overhanging_blocks_but_retains_small_stones_and_distant_rocks() {
+        let w = water();
+        assert!(!w.obstructs_ford(Vec2::ZERO, 0.24));
+        assert!(w.obstructs_ford(Vec2::new(50., 4.8), 2.));
+        assert!(!w.obstructs_ford(Vec2::new(50., 6.), 2.));
+        assert!(w.obstructs_ford(Vec2::new(50., -6.), 4.));
     }
 
     #[test]
