@@ -248,12 +248,12 @@ Avant ta première visite, le retour se fait à l’Hospice de France. Le trajet
 
 1. Se connecter puis choisir **Aventure** sur l’accueil. Saisir un pseudo visible en multijoueur. Un champ vide donne « Aventurier ». Pour le changer, ouvrir **Modifier mon pseudo** dans un refuge gardé. Le personnage a une apparence par défaut et les anciennes parties conservent la leur.
 2. Chaque nouveau personnage démarre à côté du van sur le parking de **l’Hospice de France**, sans tampon ni équipement, avec **300 gouttes**. Elles ne comptent pas dans les gains de la sortie. Une sauvegarde existante conserve sa position, ses objets, son solde et son départ.
-3. Pour une [tentative vérifiée](aventure-records.md#vérifier-et-partager-une-expédition), activer le suivi dans **Carnet > Records et fantômes** avant de marcher avec un compte synchronisé. Cette étape est facultative.
+3. Pour une [tentative vérifiée](aventure-records.md#vérifier-et-partager-une-expédition), activer le suivi dans **Carnet > Collections > Records et fantômes** avant de marcher avec un compte synchronisé. Cette étape est facultative.
 4. Choisir **Rejoindre · Hospice de France** dans la barre d’actions. Une direction au clavier ou au joystick reprend la main. Échap interrompt le guidage sans perdre le tracé. Espace met en pause.
 5. À **l’Hospice de France**, poursuivre jusqu’à la porte puis toucher **Entrer au refuge**. Le premier tampon rapporte 30 gouttes. À la première entrée, le refuge offre un **kit de départ** avec haut en mérinos, coupe-vent, short léger, chaussures de sentier, frontale, ceinture, flasque pleine de 500 ml et barre. Le personnage s’équipe automatiquement et garde ses gouttes. Une ancienne partie reçoit les catégories manquantes à la prochaine entrée. Le matériel du coffre compte comme possédé.
 6. Dans **Équipement**, boire puis choisir **Remplir d’eau**. Dans un refuge gardé, le remplissage et les changements d’équipement sont immédiats. Dehors, le compte à rebours précise le geste en cours. Sélectionner la flasque pour boire 150 ml ou la déplacer. Au refuge, **Déposer dans le coffre** libère son emplacement. Dans **Coffre**, choisir où la reprendre.
 7. Ouvrir le tableau des expéditions ou demander conseil au gardien. Le gardien tient compte du trajet calculé et de la préparation du personnage. Suivre un objectif reste facultatif. Le panneau des voies indique les conditions estimées dans le jeu.
-8. Au refuge, une sieste dure 30 secondes réelles. Un sommeil complet prend deux minutes, clôture la sortie, sèche les vêtements et applique la progression. Consulter **Carnet > Bilan** avant de repartir. L’eau et la nourriture restent à compléter.
+8. Au refuge, une sieste dure 30 secondes réelles. Un sommeil complet prend deux minutes, clôture la sortie, sèche les vêtements et applique la progression. Consulter **Carnet > Journal** avant de repartir. L’eau et la nourriture restent à compléter.
 
 En bas du carnet, touche le statut de sauvegarde pour gérer la synchronisation. La croix en haut à droite ferme le carnet.
 
@@ -261,9 +261,9 @@ Le carnet indique les prochains succès de distance et de dénivelé cumulé. On
 
 En marche, le fil signale notamment un changement de météo, un point d’eau ou une arrivée prévue après le coucher du soleil. Les conseils sont espacés d’au moins 90 secondes de marche. Après quatre minutes sans conseil, un rappel indique ta progression.
 
-Dans **Carnet > Collection > Exploits**, les objectifs à accomplir sont regroupés par thème. Les défis difficiles apparaissent en tête. Déplie **Accomplis** pour retrouver tes succès. Les distances et dénivelés cumulés se conservent entre les sorties. Pour le défi de 30 km et 2 000 m D+, atteins les deux seuils pendant la même sortie. Pour les 21 km sans dépasser Z2, reste en Z1 ou Z2 dès le départ. Les sommets doivent être distincts.
+Dans **Carnet > Collections > Exploits**, les objectifs à accomplir sont regroupés par thème. Les défis difficiles apparaissent en tête. Déplie **Accomplis** pour retrouver tes succès. Les distances et dénivelés cumulés se conservent entre les sorties. Pour le défi de 30 km et 2 000 m D+, atteins les deux seuils pendant la même sortie. Pour les 21 km sans dépasser Z2, reste en Z1 ou Z2 dès le départ. Les sommets doivent être distincts.
 
-Le fil d’événements affiche jusqu’à trois lignes pendant la marche. Tu y retrouves les gains d’effort, les lieux visités, les animaux observés, les succès et les primes de cordée. Les gains d’effort rapprochés se regroupent sur une seule ligne. Chaque ligne reste environ cinq secondes. Les anciennes découvertes ne rapportent rien lors d’une nouvelle visite. Retrouve les observations datées dans **Carnet > Faune** et les lieux découverts dans **Passeport**.
+Le fil d’événements affiche jusqu’à trois lignes pendant la marche. Tu y retrouves les gains d’effort, les lieux visités, les animaux observés, les succès et les primes de cordée. Les gains d’effort rapprochés se regroupent sur une seule ligne. Chaque ligne reste environ cinq secondes. Les anciennes découvertes ne rapportent rien lors d’une nouvelle visite. Retrouve les observations datées dans **Carnet > Collections > Faune** et les lieux découverts dans **Passeport**.
 
 ### Franchir la porte et préparer sa sortie
 
@@ -347,7 +347,7 @@ Le dîner et le café du lendemain comptent pour deux cuissons. La durée totale
 
 ### Préparer une sortie en plusieurs étapes
 
-Au refuge, ouvre **Expéditions > Mon itinéraire**. Depuis la fiche d’une expédition, sa destination est proposée si elle est accessible et si aucun plan n’est déjà enregistré. En chemin, ouvre **Carnet > Mon itinéraire**. Utilise **+ Étape** pour enchaîner jusqu’à sept trajets, puis **Estimer**. Le départ est ta position actuelle. Chaque trajet part ensuite de l’arrivée précédente. Tu peux revenir à un lieu déjà choisi après un détour. Au refuge gardé, le gardien propose aussi les lieux du tableau des expéditions. Ailleurs, il faut porter un GPS et choisir des lieux connus.
+Au refuge, ouvre **Expéditions > Mon itinéraire**. Depuis la fiche d’une expédition, sa destination est proposée si elle est accessible et si aucun plan n’est déjà enregistré. En chemin, ouvre **Carte > Mon itinéraire**. Utilise **+ Étape** pour enchaîner jusqu’à sept trajets, puis **Estimer**. Le départ est ta position actuelle. Chaque trajet part ensuite de l’arrivée précédente. Tu peux revenir à un lieu déjà choisi après un détour. Au refuge gardé, le gardien propose aussi les lieux du tableau des expéditions. Ailleurs, il faut porter un GPS et choisir des lieux connus.
 
 Ajoute au moins deux étapes pour prévoir une nuit. À chaque refuge gardé intermédiaire, choisis **Bivouac**, **Dortoir** (50 gouttes) ou **Demi-pension** (100 gouttes). Pour les deux formules du refuge, règle le sommeil de 4 à 8 h. Tu peux faire un choix différent à chaque passage au même refuge. Ailleurs, le calcul suppose un bivouac. La dernière arrivée termine le plan sans nuit supplémentaire. Au recalcul, une ancienne nuit en refuge reprend le dortoir pour 8 h. Les étapes sans choix de nuit gardent le bivouac.
 
@@ -392,7 +392,7 @@ Le **cap** indique où marcher depuis le repère. L’**orientation** indique en
 
 **Estimer** laisse l’itinéraire en brouillon. Choisis **Enregistrer le plan** pour retrouver les arrivées, les nuits prévues et les étapes validées après une nuit ou une reprise de partie. Le carnet mémorise les repères sélectionnés parmi les propositions du gardien. Le plan fait partie de la sauvegarde de cette aventure. Pour changer d’appareil, attends la fin de sa synchronisation.
 
-Ouvre **Mon itinéraire** depuis les expéditions ou le Carnet en chemin pour retrouver ton avancée. Marche librement ou choisis **Guider vers l’étape** pour lancer le trajet avec les règles habituelles du GPS. Au camp, il faut d’abord replier l’abri pour repartir. Le prochain guidage reste à ton initiative.
+Ouvre **Mon itinéraire** depuis les expéditions ou la carte en chemin pour retrouver ton avancée. Marche librement ou choisis **Guider vers l’étape** pour lancer le trajet avec les règles habituelles du GPS. Au camp, il faut d’abord replier l’abri pour repartir. Le prochain guidage reste à ton initiative.
 
 Le carnet valide une étape lors du passage reconnu par le passeport, dans l’ordre prévu. Visiter un lieu en avance, y avoir déjà obtenu un tampon ou y être ramené par les secours ne valide pas cette étape. Pour y retourner après un détour, sors du périmètre puis reviens. En cordée, les passages soumis à validation commune attendent la confirmation du groupe.
 
@@ -412,7 +412,7 @@ Un seul plan est enregistré à la fois. Une fois le plan terminé, ou pour repa
 
 ## Installer un abri
 
-Après avoir quitté le refuge, s’arrêter et ouvrir **Carnet > Équipement > Bivouac**. Le jeu propose uniquement les tentes et tarps présents dans le sac. Pour chaque abri, choisir une des huit directions puis **Monter**. Le centre de l’abri se trouve à 3,6 m du marcheur et son entrée lui fait face.
+Après avoir quitté le refuge, s’arrêter et ouvrir **Personnage > Mon sac > Bivouac**. Le jeu propose uniquement les tentes et tarps présents dans le sac. Pour chaque abri, choisir une des huit directions puis **Monter**. Le centre de l’abri se trouve à 3,6 m du marcheur et son entrée lui fait face.
 
 Pour comparer les directions sur le terrain, toucher **Aperçu 3D**. Si toutes sont bloquées, **Examiner en 3D** permet de voir pourquoi. Le jeu montre la tente ou le tarp à sa taille réelle, avec un chevron devant l’entrée. La toile translucide est verte si le montage est possible, rouge sinon. Pendant l’aperçu, les arbres et les rochers restent visibles.
 
@@ -572,7 +572,7 @@ La fiche du gardien ou du tableau simule la sortie à effort et météo constant
 
 Ouvre **Optimiser mon équipement** pour examiner les changements proposés avec les affaires sur toi et dans ton coffre. **Appliquer et recalculer** valide le rangement au refuge, conserve tes kits et ne dépense aucune goutte. Vérifie les manques restants, le remplissage des flasques et le réglage de la lampe avant de partir.
 
-Dans **Carnet > Aventure > Choisir mon sommet**, recherche un nom et touche le sommet pour le sélectionner. Tu peux ensuite le modifier ou le retirer depuis le Carnet. Les étapes conseillées suivent ta progression, tes crampons et la cordée selon la destination. Cet objectif reste enregistré au fil des sorties. Il ne révèle pas la position du sommet et tu peux suivre une autre expédition en même temps.
+Dans **Carnet > Objectifs > Choisir mon sommet**, recherche un nom et touche le sommet pour le sélectionner. Tu peux ensuite le modifier ou le retirer depuis le Carnet. Les étapes conseillées suivent ta progression, tes crampons et la cordée selon la destination. Cet objectif reste enregistré au fil des sorties. Il ne révèle pas la position du sommet et tu peux suivre une autre expédition en même temps.
 
 Le tableau affiche les expéditions avec **Sac prêt d’abord**. Tu peux aussi les trier par durée, difficulté ou gouttes. Les défis restent à part. La difficulté est indicative. Elle combine la distance prévue et 10 m par mètre de D+ (paliers à 5, 10 et 15 km). Le terrain technique ou le matériel requis peuvent relever le niveau.
 
@@ -624,9 +624,9 @@ Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la f
 
 Ton statut dépend du nombre de succès distincts déjà obtenus. Tu commences **Promeneur**, puis tu deviens **Randonneur** à 3 succès, **Trailer** à 6, **Montagnard** à 10, **Alpiniste** à 15, **Expert** à 21, **Élite** à 26 et **Guide du Hérisson** à 30. Dans Rencontres, le partage facultatif de ton rang et de tes sommets inclut ton statut. Les neuf aptitudes évoluent indépendamment de ce titre.
 
-Après un sommeil complet, **Carnet > Bilan** compare les rangs et la VO₂ max avant et après le repos. Il décrit l’effet de chaque nouveau rang et indique l’aptitude la plus proche du prochain palier. Les anciens bilans sans relevé des aptitudes restent consultables.
+Après un sommeil complet, **Carnet > Journal** compare les rangs et la VO₂ max avant et après le repos. Il décrit l’effet de chaque nouveau rang et indique l’aptitude la plus proche du prochain palier. Les anciens bilans sans relevé des aptitudes restent consultables.
 
-Le **Carnet** affiche ta progression vers le niveau **Guide**. Ouvre cette jauge pour consulter les exploits accomplis et ceux qui te restent. Chaque nouveau succès et chaque rang acquis apparaissent à l’écran, même si tu en obtiens plusieurs à la fois. Un second message confirme l’activation du rang après un sommeil complet.
+La fiche **Personnage** affiche ta progression vers le niveau **Guide**. Ouvre cette jauge pour consulter les exploits accomplis et ceux qui te restent. Chaque nouveau succès et chaque rang acquis apparaissent à l’écran, même si tu en obtiens plusieurs à la fois. Un second message confirme l’activation du rang après un sommeil complet.
 
 À **30 succès distincts** parmi les 42 du carnet, le Hérisson te sponsorise. Tes anciens succès comptent. Le symbole **∞** remplace ton solde en jeu. Le sponsor paie les consommables, les repas, les nuits et les secours. Tu gardes ce statut après un décès. Les horaires, la capacité du sac et les succès nécessaires au retrait du matériel restent les mêmes.
 
@@ -658,7 +658,7 @@ Au départ, la **boussole** est gratuite. Le triangle blanc indique la direction
 
 Sur la carte 3D, choisis **Explorer** pour afficher tes traces sans interrompre la marche. Le bouton des calques ouvre les réglages de la carte. Choisis une expédition pour la cadrer, recherche un lieu ou filtre les repères. La trace en cours est orange, les anciennes sont blanches. La fréquentation distingue les secteurs parcourus une fois de ceux revisités. Les zones de faune indiquent un secteur approximatif. La montre GPS reste nécessaire pour suivre une trace.
 
-**Navigation** masque les calques et recentre la vue sur le trajet en cours. Dans **Carnet > Mes expéditions**, retrouve tes sorties et sélectionne **Voir sur la carte** pour cadrer une trace. Au refuge, **Sortir et voir la carte** quitte le bâtiment sans démarrer la marche.
+**Navigation** masque les calques et recentre la vue sur le trajet en cours. Dans **Carnet > Journal**, retrouve tes sorties et sélectionne **Voir sur la carte** pour cadrer une trace. Au refuge, **Sortir et voir la carte** quitte le bâtiment sans démarrer la marche.
 
 Le **Passeport** rassemble tes dernières découvertes, les lieux visités et les espèces observées. Seuls les secteurs parcourus comptent dans le pourcentage exploré. Le relief et les sentiers apparaissent au fil des sorties. La portée maximale est de 80 m en forêt, 300 m à découvert et 2 km au sommet. Les crêtes et le brouillard limitent la vue. La nuit, la portée tombe à 15 m, ou 80 m avec la frontale allumée.
 
@@ -680,7 +680,7 @@ La carte cadre ta position et jusqu’à 180 m du trajet restant. Après un dép
 
 Au refuge, ouvre **Carte** pour rechercher un lieu sans sortir. Pour un lieu déjà visité, **Sortir et y aller** lance la marche depuis ta position, même sans GPS. Le trajet prend du temps et consomme tes réserves.
 
-La **montre GPS** portée au poignet (succès **Premier refuge**) affiche une mini-carte orientée comme la caméra. Le bouton de réduction laisse la boussole visible. Pour revenir sur tes pas, ouvre **Mes expéditions** et touche **Refaire** à moins de 35 m de l’une de ses extrémités. Le **GPS de randonnée** (succès **Premier col**) permet aussi de calculer un nouvel itinéraire. Les deux appareils cessent de guider les nouvelles sorties lorsqu’ils restent au coffre.
+La **montre GPS** portée au poignet (succès **Premier refuge**) affiche une mini-carte orientée comme la caméra. Le bouton de réduction laisse la boussole visible. Pour revenir sur tes pas, ouvre **Journal** et touche **Refaire** à moins de 35 m de l’une de ses extrémités. Le **GPS de randonnée** (succès **Premier col**) permet aussi de calculer un nouvel itinéraire. Les deux appareils cessent de guider les nouvelles sorties lorsqu’ils restent au coffre.
 
 Le [passeport](../crates/pyren3d-terrain/src/aventure_atlas.rs) couvre 624 lieux de référence. Un repérage aux jumelles, par le gardien ou par un joueur révèle un lieu. Le tampon exige de le rejoindre. Les lacs se valident au bord. La carte distingue les cellules de 100 m explorées, la fréquence des visites et la trace de chaque sortie. Les exploits suivent aussi les rencontres animales, la distance, le dénivelé et les zones cardiaques du personnage.
 

@@ -77,9 +77,9 @@ test("the journal keeps sightings in Faune without repeating notices below the m
     status: { notice: "Vautour fauve · +20 gouttes" },
   };
   const book = renderBook("book", state);
-  assert.match(book, /Faune/);
-  assert.match(book, /data-av="autonomy"[^>]*>Mon itinéraire/);
-  assert.match(book, /Secours/);
+  assert.match(renderBook("collections", state), /Faune/);
+  assert.doesNotMatch(book, /data-av="autonomy"/);
+  assert.doesNotMatch(book, /Secours/);
   assert.doesNotMatch(book, /Vautour fauve/);
   assert.match(renderBook("animals", state), /Vautour fauve/);
   assert.match(renderBook("animals", state), /rapporte 20 gouttes/);
@@ -854,14 +854,14 @@ test("le carnet oriente vers les pièces et le sommeil reste explicite", () => {
     assert.doesNotMatch(renderBook(view, s), /data-av=/);
 });
 
-test("l’historique se débloque après le départ sans changer le nombre de visites", () => {
+test("le journal reste accessible avant le départ sans changer le nombre de visites", () => {
   const state = {
     avatar: person, journey: { stamps: [], distanceM: 0, ascentM: 0, earned: 0, rewards: { firstHut: 30 } },
     pack: { waterMl: 0, massG: 0 }, status: { mapped: false, gps: false, goal: {} },
     places: [{ id: "col:1", kind: "col", name: "Port", xy: [500, 300] }],
     track: { cells: [0] }, tracks: [], grid: { width: 10, height: 10 },
   };
-  assert.doesNotMatch(renderBook("book", state), /data-av="outings"/);
+  assert.match(renderBook("book", state), /data-av="outings"/);
   assert.doesNotMatch(renderBook("map", state), /<canvas/);
   const daily = { ...state, dailyRoute: { name: "Vénasque" } };
   assert.match(renderBook("map", daily), /Voir sur la carte/);
@@ -1471,7 +1471,7 @@ test("le sommet se choisit depuis le carnet et le passeport reste une collection
   };
   const book = renderBook("book", s);
   assert.match(book, /data-av="summit"[^>]*>Choisir mon sommet/);
-  assert.match(book, /data-av="pack"[^>]*>Mon sac/);
+  assert.match(renderBook("character", s), /data-av="pack"[^>]*>Mon sac/);
   assert.match(renderBook("summit", s), /data-av="ambition" data-id="p1"/);
   assert.match(summitChoices(s, "neou"), /Néouvielle/);
   assert.doesNotMatch(summitChoices(s, "neou"), /Aneto/);
@@ -1507,12 +1507,14 @@ test("the report retains activated ranks and separates paid and cancelled return
   const journey = { skills: [{ key: "climb", name: "Montée", detail: "À effort égal.", rank: 3, value: 2600, next: 10000, unit: "m" }] };
   const progress = { before: { climb: 1 }, after: { climb: 2 }, vo2Before: 40, vo2After: 41 };
   const history = [{ at: 1700000000, cause: "Sommeil", progress, returnPaid: 47 }, { at: 1700000001, cause: "Secours", returnLost: 12 }];
-  const html = renderBook("report", { journey, history });
+  const latest = renderBook("report", { journey, history });
+  assert.doesNotMatch(latest, /Rang 1 → 2/);
+  const html = renderBook("outings", { journey, history }, {entry:1});
   assert.match(html, /Rang 1 → 2/);
   assert.match(html, /À effort égal/);
   assert.match(html, /VO₂ max/);
   assert.match(html, /Retour autonome.*47 gouttes/s);
-  assert.match(html, /Prime de retour annulée.*12 gouttes/s);
+  assert.match(latest, /Prime de retour annulée.*12 gouttes/s);
   assert.doesNotMatch(renderBook("report", { journey, history: [{ at: 1700000000, cause: "Ancien" }] }), /Progrès au réveil/);
 });
 
