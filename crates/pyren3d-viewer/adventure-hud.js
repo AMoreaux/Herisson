@@ -307,8 +307,7 @@ export function adventureStep(step, dy, restoreDrawer) {
   return sheetStep(step, dy);
 }
 
-// Keep the current drawer as the source of truth, including changes made
-// with État, Mesures or Escape. Folding never sends a simulation command.
+// Folding the sheet never sends a simulation command.
 export function adventureSheet(sheet, content, viewport, icon, drawer, panel) {
   const grip = document.createElement("button");
   grip.id = "rh-grip";
@@ -330,13 +329,14 @@ export function adventureSheet(sheet, content, viewport, icon, drawer, panel) {
     viewport.toggleAttribute("data-sheet", !closed);
   }
   sheetGrip(grip, dy => {
-    const current = drawer();
-    const open = current === "state" || current === "stats";
+    const gauges = content.querySelector(".rh-stats:not([data-inactive])");
+    const open = gauges && !content.hasAttribute("data-compact");
     const step = content.hidden ? 0 : open ? 2 : 1;
     const next = adventureStep(step, dy, restore);
     if (step === next) return;
     const top = sheet.getBoundingClientRect().top;
-    if (step > 0) restore = open ? current : "";
+    if (step > 0) restore = open ? "state" : "";
+    if (gauges && next) content.toggleAttribute("data-compact", next === 1);
     fold(next === 0);
     panel(next === 2 ? restore || "state" : "");
     content.scrollTop = 0;

@@ -140,19 +140,17 @@ Même à très faible vitesse, le personnage continue de marcher. Dans les forte
 
 Fais glisser directement un panneau avec la souris ou le doigt. Au clavier, place le focus sur un bouton du panneau et utilise Alt + les flèches. **Options** puis **Réinitialiser la disposition** rétablit les positions d’origine. Le navigateur enregistre automatiquement les positions sur cet appareil, séparément pour les interfaces ordinateur et mobile. Si le stockage local est bloqué, les positions restent disponibles jusqu’au rechargement de la page. Sur téléphone, le volet du bas reste ancré pour conserver son geste de dépliage.
 
-Sur téléphone, balaie la barre de commandes horizontalement ou touche **Actions**, **Équipement** ou **Effort**. Les dix jauges restent en place. Glisse verticalement pour déplacer le panneau actif. Le curseur d’intensité garde son propre geste.
+Sur téléphone, balaie les jauges vers le bas pour garder les besoins essentiels, les alertes, la consigne et l’effort réel. Balaie vers le haut pour retrouver les dix jauges. Le curseur de consigne garde son propre geste.
+
+Balaie vers la droite pour accéder aux actions et à l’équipement, puis encore à droite pour voir ta destination et les mesures de la sortie. Balaie vers la gauche pour revenir. Les trois repères en haut du volet permettent aussi de changer de vue.
 
 **Gauche** et **Droite** ouvrent les objets emportés que tu peux prendre en main. Fais glisser un objet tenu vers l’autre main pour échanger les prises. Les bâtons occupent les deux mains. Si le matériel remplacé ne peut pas être rangé, tu gardes ton équipement actuel.
 
 Touche la frontale pour l’allumer ou l’éteindre. Un appui long ou un clic droit permet de régler sa puissance et de consulter son autonomie. Touche les crampons pour les chausser ou les retirer. Sur ordinateur, les raccourcis **Maj + 1** à **Maj + 4** activent respectivement la main gauche, la main droite, la frontale et les crampons quand ces commandes sont visibles.
 
-Le bouton **Jauges**, à côté de **Trajet**, affiche les mêmes jauges qu’en course solo. Sur téléphone et grand écran, le panneau est ouvert au départ. Sur téléphone, fais glisser la poignée située en haut du panneau pour choisir sa hauteur.
+Sur ordinateur, **Jauges** affiche ton état et **Trajet** le profil du terrain.
 
-- **En bas**, seule une ligne indique la distance, la fréquence cardiaque et la vitesse.
-- **Au milieu**, tu retrouves le GPS actif, le réglage de l’intensité et les actions.
-- **En haut**, tu vois les jauges. Touche **Trajet** pour consulter le profil du terrain et **Jauges** pour revenir aux jauges.
-
-Touche la poignée pour replier le panneau ou retrouver la dernière vue. Un long glissement permet de passer directement d’une extrémité à l’autre. Le déplacement continue pendant la consultation. Utilise la pause pour prendre le temps de lire.
+Sur téléphone, touche la poignée pour replier le panneau ou retrouver la dernière vue. Un long glissement permet de passer directement d’une extrémité à l’autre. Le déplacement continue pendant la consultation. Utilise la pause pour prendre le temps de lire.
 
 - **Hydratation**, **Glucides** et **Digestion** distinguent le bilan hydrique, les réserves et les apports en attente. Touche une jauge pour voir les quantités à absorber ou à digérer.
 - **Thermique** distingue la chaleur et le froid. **Fraîcheur** suit la plus basse des quatre réserves **Cardio**, **Jambes**, **Bras** et **Mental**.

@@ -41,7 +41,7 @@ export function trackPanelDrag(start, begin, move, finish, target = window) {
   target.addEventListener("blur", end, { signal: gesture.signal });
 }
 
-export function hudLayout(root, onDragStart, swipe) {
+export function hudLayout(root, onDragStart) {
   const device = document.body.hasAttribute("data-mobile") ? "mobile" : "desktop";
   const key = "pyren3d.hud-layout.v1." + device;
   const offsets = loadOffsets(key);
@@ -85,7 +85,7 @@ export function hudLayout(root, onDragStart, swipe) {
     if (!element) continue;
     const separate = element.matches(".rh-effort,#rh-quick,#rh-hands,#rh-destination");
     const floating = device === "mobile" && element.matches(".rh-effort,#rh-quick,#rh-hands,#rh-destination,#rh-stop-walk");
-    if (!floating && (element.closest("#rh-mobile") || (device === "mobile" && separate))) continue;
+    if (floating || element.closest("#rh-mobile")) continue;
     const handle = document.createElement("button");
     handle.type = "button";
     handle.setAttribute("aria-label", "Déplacer " + label);
@@ -95,33 +95,25 @@ export function hudLayout(root, onDragStart, swipe) {
       "#rh-speeds,#rh-readings,#rh-stats-info,#rh-route-info,#rh-conditions,#rh-view-list",
     );
     const { x, y } = offsets.get(selector) ?? (separate ? offsets.get(".rh-controls") : null) ?? { x: 0, y: 0 };
-    const zone = { selector, element, handle, drawers, separate, floating, x, y, dx: 0, dy: 0 };
+    const zone = { selector, element, handle, drawers, separate, x, y, dx: 0, dy: 0 };
     zones.push(zone);
     observer.observe(element);
     for (const drawer of drawers) observer.observe(drawer);
-    // Mobile panels start in the scrolling sheet. A drag detaches them to viewport coordinates.
-    const origin = () => floating ? element.getBoundingClientRect() : { left: zone.dx, top: zone.dy };
+    const origin = () => ({ left: zone.dx, top: zone.dy });
     if (selector !== ".rh-controls") {
       element.setAttribute("data-hud-movable", "");
       element.addEventListener("pointerdown", e => {
         if (root.dataset.view !== "adventure" || !e.isPrimary || e.button !== 0 ||
             e.target.closest("input,select,textarea,a,#rh-speeds,#rh-stats-info,#rh-route-info,#rh-conditions,#rh-view-list")) return;
         const { left, top } = origin();
-        let sliding;
         trackPanelDrag(e, () => {
           element.setPointerCapture(e.pointerId);
           dragged = element;
           onDragStart();
         }, (dx, dy) => {
-          sliding ??= swipe && element.hasAttribute("data-page") && Math.abs(dx) > Math.abs(dy);
-          if (sliding) return;
           element.setAttribute("data-hud-dragging", "");
           move(zone, left + dx, top + dy);
-        }, event => {
-          if (sliding) {
-            if (event.type === "pointerup") swipe(event.clientX - e.clientX);
-            return;
-          }
+        }, () => {
           element.removeAttribute("data-hud-dragging");
           save();
         });
@@ -167,13 +159,11 @@ export function hudLayout(root, onDragStart, swipe) {
   function place(zone) {
     const { element, handle, dx, dy } = zone;
     const split = root.dataset.view === "adventure";
-    const detached = split && zone.floating && offsets.has(zone.selector);
-    if (zone.floating) element.toggleAttribute("data-detached", detached);
     const rect = element.getBoundingClientRect();
     handle.hidden = !rect.width || !rect.height || (zone.separate && !split)
       || (split && zone.selector === ".rh-controls")
       || getComputedStyle(element).visibility === "hidden";
-    if (handle.hidden || (!detached && !zone.x && !zone.y)) {
+    if (handle.hidden || (!zone.x && !zone.y)) {
       element.style.translate = "";
       zone.dx = zone.dy = 0;
       if (handle.hidden) return;
@@ -196,7 +186,7 @@ export function hudLayout(root, onDragStart, swipe) {
 
   function refresh() {
     if (root.hidden) editor.close();
-    for (const zone of zones) if (zone.floating || editor.open || zone.x || zone.y || zone.dx || zone.dy) place(zone);
+    for (const zone of zones) if (editor.open || zone.x || zone.y || zone.dx || zone.dy) place(zone);
   }
   window.addEventListener("resize", refresh);
   new MutationObserver(refresh).observe(root, { attributes: true, attributeFilter: ["data-view", "data-map"] });

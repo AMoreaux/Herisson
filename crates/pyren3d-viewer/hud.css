@@ -2261,7 +2261,7 @@ body[data-mobile][data-adventure] #rh-form-button::after { inset: -6px -4px; }
     &:has(.rh-stats [aria-expanded=true]) #rh-readings { max-height: none; }
     & .tv-gauge-list { gap: 0 12px; }
     & .tv-heart { padding-top: 4px; }
-    & .tv-heart > b { display: none; }
+    & .tv-heart > b { display: inline-flex; }
     & .tv-heart:has(> span:only-of-type) { justify-content: flex-end; }
   }
 }
@@ -2312,27 +2312,6 @@ body[data-mobile] #race-hud[data-view="adventure"][data-map] #rh-mobile {
   }
 }
 @media (orientation: landscape) and (max-height: 540px) {
-  body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    column-gap: 8px;
-    max-height: min(58dvh, 100dvh - var(--bottom) - var(--top) - 126px);
-    & #rh-field { grid-column: 1; }
-    & #rh-grip { grid-area: 1 / 2; align-self: center; }
-    &:not(:has(#rh-field :is(#av-goal,#rh-stop-walk):not([hidden]))) #rh-grip { grid-column: 1 / 3; }
-    & #rh-sheet-body { grid-column: 1 / 3; }
-    &:has(.rh-stats [aria-expanded=true]) #rh-readings { max-height: none; }
-    &:has(#rh-state[aria-expanded=true]) #rh-sheet-body {
-      grid-template-columns: minmax(0, 1fr) 44px minmax(256px, 43%);
-      & .rh-tools { align-self: start; }
-      & #rh-readings { width: calc(100% + 44px); }
-      & .tv-gauge-list {
-        grid-template-columns: repeat(auto-fit, minmax(122px, 1fr));
-        gap: 0 10px;
-      }
-    }
-  }
   body[data-mobile] #race-hud[data-view="adventure"][data-map] #rh-views {
     right: 12px;
   }
@@ -2579,57 +2558,73 @@ body[data-mobile][data-adventure]:has(#race-hud[data-map]) #trail-pill {
   & canvas { width: 38px; height: 38px; flex-shrink: 0; }
 }
 
-#rh-pages { display: none; }
-body[data-mobile] #race-hud[data-view="adventure"] #rh-mobile {
-  & #rh-pages {
-    position: relative;
-    display: flex;
-    width: 100%;
-    padding: 2px;
-    background: #071523;
-    border-radius: 12px;
-    touch-action: none;
-    user-select: none;
-    &::before {
-      content: "";
-      position: absolute;
-      inset: 3px auto 3px 3px;
-      width: calc((100% - 6px) / 3);
-      translate: calc(var(--page) * 100%) 0;
-      border-radius: 9px;
-      background: #28465c;
-      box-shadow: inset 0 0 0 1px #90cffe42;
-    }
-    & button {
-      position: relative;
-      flex: 1;
-      min-width: 0;
-      min-height: 40px;
-      padding: 0;
-      font-size: 13px;
-      border: none;
-      color: #b0c7d9;
-      background: transparent;
-      box-shadow: none;
-    }
-    & [aria-selected=true] { color: #fff; }
+body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile:has(#rh-dots) {
+  display: flex;
+  flex-direction: column;
+  max-width: 760px;
+  max-height: calc(100dvh - var(--bottom) - var(--top) - 96px);
+  & #rh-sheet-body:not([hidden]) {
+    display: block;
+    overflow-x: hidden;
+    touch-action: pan-y;
+    pointer-events: auto;
   }
-  & .rh-controls { display: flex; flex-direction: column; gap: 4px; }
-  & .rh-controls > [data-inactive], & .rh-controls .rh-fold { display: none !important; }
+  & #rh-sheet-body :is(#rh-slots, #rh-quick, #rh-stats-info, #rh-stop-walk, #rh-destination) { touch-action: pan-y; }
+  & #rh-sheet-body :is(#rh-readings, .rh-effort) { touch-action: none; }
+  & #rh-sheet-body :is(.rh-tools, #rh-state, #rh-stats, .rh-fold, #rh-move-help, [data-inactive]) { display: none !important; }
+  & #rh-sheet-body > :where(.rh-stats,.rh-controls,#rh-field) {
+    display: flex;
+    flex-direction: column;
+    position: static;
+    width: 100%;
+    padding: 0;
+    gap: 8px;
+    pointer-events: auto;
+  }
+  & #rh-sheet-body :is(#rh-stats-info,#rh-readings,.rh-effort) {
+    position: static;
+    width: 100%;
+    padding: 8px;
+    max-height: none;
+  }
+  & #rh-sheet-body .tv-gauge-list { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 4px 14px; }
+  & #rh-sheet-body[data-compact] .tv-gauge:nth-child(n+5):not(.is-strained) { display:none; }
+  & #rh-sheet-body #rh-adventure > div:not(#rh-form) { display: none; }
+  & #rh-sheet-body #rh-adventure { display: block; float: right; width: 62px; margin: 0 0 0 12px; border: 0; }
+  & #rh-sheet-body .rh-effort > .rh-between { min-height: 36px; }
+  & #rh-stop-walk button { width: auto; padding-inline: 10px; }
+  & #rh-grip { height: 32px; }
+  & #rh-dots {
+    position: absolute;
+    top: 0;
+    left: 8px;
+    display: flex;
+    flex-direction: row-reverse;
+    & button {
+      width: 34px; height: 32px; min-height: 0; padding: 0; border: 0; background: none;
+      &::after { content: ""; width: 7px; height: 7px; background: #849bae; border-radius: 6px; }
+      &[aria-current=true]::after { background: #ff9955; width: 20px; }
+    }
+  }
+  &:has(#rh-grip[aria-expanded=false]) #rh-dots { display: none; }
+  @media (orientation: landscape) and (max-height: 540px) {
+    & #rh-sheet-body .rh-stats { display: grid; min-width: 0; grid-template-columns: 54% 1fr; align-items: center; }
+    & #rh-sheet-body :is(#rh-readings,.rh-effort) { grid-area: auto; min-width: 0; }
+
+    & #rh-sheet-body #rh-readings .tv-gauge-list { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    & #rh-sheet-body .tv-gauge { padding-top: 0; min-height: 25px; }
+    & #rh-sheet-body .tv-heart { margin-top: 5px; padding-top: 5px; }
+    & #rh-sheet-body #rh-field { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: center; }
+    & #rh-sheet-body #rh-field #rh-stats-info { grid-area: 1 / 2 / 3; }
+    & #rh-sheet-body #rh-field #rh-stop-walk { grid-column: 1; }
+    & #rh-sheet-body .rh-controls { display: grid; grid-template-columns: 1fr 1fr; }
+    & #rh-sheet-body :is(#rh-quick,#rh-hands) { grid-column: auto; min-width: 0; }
+  }
   & .rh-effort #rh-adventure { padding-right: 0; }
   & #rh-hands:not([hidden]) .rh-cells button[data-cell] { height: 54px; }
   & #rh-quick button:not(#rh-portions) { flex: 1 1 60px; }
   & #rh-quick button span { text-wrap: balance; }
   & #rh-limit { width: 100%; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  #rh-pages::before { transition: translate .16s ease-out; }
-}
-@media (orientation: landscape) and (max-height: 540px) {
-  body[data-mobile] #race-hud[data-view="adventure"] #rh-mobile #rh-sheet-body {
-    grid-template-columns: minmax(0,1fr) 44px minmax(260px,48%);
-    & .rh-controls { grid-area: 1 / 3; align-self: start; }
-  }
 }
 #race-hud #rh-hands [data-cell] {
   & b small { font-size: inherit; }
@@ -2651,29 +2646,9 @@ body:not([data-mobile]) #race-hud[data-view="adventure"] #rh-quick:not(:has(> .r
   min-width: 52px;
   padding-inline: 2px;
 }
-@media (orientation: landscape) and (max-height: 540px) and (min-width: 760px) {
-  body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
-    & #rh-readings { padding-block: 0; }
-    & #rh-readings .tv-meters {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      column-gap: 8px;
-    }
-    & #rh-readings .tv-gauge-list { display: contents; }
-    & #rh-readings .tv-gauge { min-height: 28px; padding-top: 1px; }
-    & #rh-readings :is(.tv-caption, .tv-caption b) { font-size: 12px; line-height: 16px; }
-    & #rh-readings .tv-heart {
-      grid-column: span 2;
-      margin: 0;
-      padding: 0;
-      font-size: 12px;
-      border: 0;
-    }
-    & #rh-readings .tv-heart b { font-size: 12px; }
-    & #rh-pages button { min-height: 36px; }
-    & .rh-controls { gap: 1px; }
-    & #rh-power { height: 24px; }
-  }
+body[data-mobile] #race-hud[data-view="adventure"] {
+  &[data-map] #rh-more { display: none; }
+  & #rh-options { top: calc(var(--top) + 60px); bottom: auto; max-height: 65dvh; }
 }
 
 /* Mobile map: group the occasional controls behind one action. */
@@ -2688,10 +2663,10 @@ body[data-mobile] #av-compass:has(.overview):not(.expanded) {
   right: 10px;
   & .av-dial { width: 58px; }
   & .av-scale { position: fixed; left: 12px; top: calc(var(--top) + 115px); }
-  @media (orientation: landscape) and (max-height: 540px) and (min-width: 720px) {
+  @media (orientation: landscape) and (max-height: 540px) and (min-width: 660px) {
     right: 194px;
     top: var(--top);
-    & .av-scale { top: calc(var(--top) + 62px); }
+    & .av-scale { top: calc(var(--top) + 16px); left: 150px; }
   }
 }
 body[data-mobile]:has(#rh-map-toggle:not([hidden])) #av-feed { margin-top: 24px; }

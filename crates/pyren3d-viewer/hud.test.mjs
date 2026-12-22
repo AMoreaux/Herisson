@@ -442,12 +442,12 @@ test("Aventure affiche la portion choisie et passe à la suivante quand elle est
 });
 
 test("mobile action swipes leave short gestures alone and stop at either end", () => {
-  assert.equal(pageAfterSwipe(0, -70), 1);
-  assert.equal(pageAfterSwipe(1, -60), 2);
-  assert.equal(pageAfterSwipe(2, -60), 2);
+  assert.equal(pageAfterSwipe(0, +70), 1);
+  assert.equal(pageAfterSwipe(1, +60), 2);
+  assert.equal(pageAfterSwipe(2, +60), 2);
   assert.equal(pageAfterSwipe(1, 16), 1);
-  assert.equal(pageAfterSwipe(1, 42), 0);
-  assert.equal(pageAfterSwipe(0, 100), 0);
+  assert.equal(pageAfterSwipe(1, -42), 0);
+  assert.equal(pageAfterSwipe(0, -100), 0);
 });
 
 test("equipment slots reflect the selected side, two-handed tools and worn equipment", () => {

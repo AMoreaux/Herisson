@@ -391,7 +391,7 @@ const markup = () => `
     <div>${icon("ridge")}<span>Altitude</span><b id="rh-alt"></b></div>
     <div>${icon("up")}<span>Dénivelé +</span><b id="rh-climb"></b></div>
     <div>${icon("trail")}<span>Distance</span><b id="rh-distance"></b></div>
-    <div id="rh-adv-duration">${icon("watch")}<span>Durée simulée</span><b id="rh-adv-elapsed"></b></div>
+    <div id="rh-adv-duration">${icon("watch")}<span>Durée</span><b id="rh-adv-elapsed"></b></div>
   </div>
   <div class="rh-discovery rh-travel">
     <div class="rh-between"><b id="rh-terrain"></b>${press("snap","Sentiers · I",'id="rh-snap" aria-label="Accrochage aux sentiers"')}</div>
@@ -705,6 +705,11 @@ function mobileMapTools(view) {
   menu.innerHTML = '<label>Caméra</label><div class="rh-display"></div>';
   document.body.append(menu);
   const toggle = by("rh-map-toggle");
+  const settings = document.createElement("button");
+  settings.type = "button";
+  settings.textContent = "Options";
+  settings.onclick = () => by("rh-more").click();
+  menu.querySelector(".rh-display").append(settings);
   const sound = document.querySelector(".rh-weather .sound-toggle");
   const fullscreen = by("rh-fullscreen");
   const zoom = document.querySelector("#av-compass .av-map-tools");
@@ -971,8 +976,8 @@ function init() {
     }
     tick();
   });
-  const pages = mobileSheet && mobileActions(root.querySelector(".rh-controls"));
-  const layout = hudLayout(root, () => { clearTimeout(hold); hands.cancel(); }, pages?.swipe);
+  const pages = mobileSheet && mobileActions(root, () => { clearTimeout(hold); hands.cancel(); });
+  const layout = hudLayout(root, () => { clearTimeout(hold); hands.cancel(); });
   const adventure = adventureDesk();
   const mapTools = touchView && mobileMapTools(touchView);
   const dream = mountCampDream(
@@ -1293,7 +1298,7 @@ function init() {
       const toggle = by("rh-" + k), content = by(id);
       if (!name && menu === k && content.contains(document.activeElement))
         toggle.focus({ preventScroll: true });
-      content.hidden = k !== name;
+      content.hidden = k !== name && !(pages?.mounted && (k === "state" || k === "stats"));
       toggle.setAttribute("aria-expanded", k === name);
     }
     menu = name;
@@ -1842,7 +1847,7 @@ function init() {
         set("rh-mini-hr", read("rh-adv-hr"));
         set("rh-mini-speed", read("rh-current-pace"));
       }
-      if (menu === "state") updateReadings(localReadings(s));
+      if (mobileSheet || menu === "state") updateReadings(localReadings(s));
     }
   }
   function paint(s) {
@@ -1975,10 +1980,11 @@ function init() {
         by("rh-destination").prepend(by("av-goal"));
         field.append(by("rh-stop-walk"));
         if (mobileSheet) {
-          by("rh-grip").before(field);
+          by("rh-more").innerHTML = icon("adjustments");
+          by("rh-map-toggle").before(by("rh-more"));
           root.querySelector(".rh-controls").prepend(by("rh-quick"), by("rh-hands"));
           pages.mount();
-          by("rh-pages").before(by("rh-limit"));
+          by("rh-sheet-body").before(by("rh-limit"));
         } else field.append(by("rh-hands"), by("rh-quick"));
       } else if (live?.adventure) {
         by("rh-field").hidden = true;
@@ -1987,6 +1993,10 @@ function init() {
         mapTools?.(false);
         hands.menu.close();
         pages?.unmount();
+        if (mobileSheet) {
+          by("rh-more").innerHTML = icon("more");
+          root.querySelector(".rh-tools").append(by("rh-more"));
+        }
         if (mobileSheet) root.querySelector(".rh-effort").append(by("rh-limit"));
         by("rh-hands").hidden = true;
         root.querySelector(".rh-controls").append(by("rh-hands"), by("rh-quick"));
@@ -1995,7 +2005,7 @@ function init() {
       }
       if (next && body.hasAttribute("data-mobile")) {
         // Keep a single speed selector and leave the map clear on small screens.
-        if (next.discovery) by("rh-more").before(by("rh-speed"));
+        if (next.discovery) root.querySelector(".rh-tools").prepend(by("rh-speed"));
         else by("rh-timer").after(by("rh-speed"));
         by("viewport").toggleAttribute("data-sheet", next.adventure || (root.hasAttribute("data-expanded") && !next.discovery));
         const initialCamera = next.adventure ? "chase" : "map";

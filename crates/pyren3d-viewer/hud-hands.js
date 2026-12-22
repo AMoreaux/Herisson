@@ -215,73 +215,82 @@ export function mountHands(row, command, refresh) {
   };
 }
 
-// A horizontal gesture changes the active mobile panel. The range and held
-// objects retain their own gestures. Vertical drags still move a panel.
+// The first page sits at the right edge. Pull right to reveal the next one.
 export function pageAfterSwipe(index, dx) {
-  return Math.max(0, Math.min(2, index + (Math.abs(dx) >= 32 ? -Math.sign(dx) : 0)));
+  return Math.max(0, Math.min(2, index + (Math.abs(dx) >= 32 ? Math.sign(dx) : 0)));
 }
 
-export function mobileActions(controls) {
-  const tabs = document.createElement("div");
-  tabs.id = "rh-pages";
-  tabs.setAttribute("role", "tablist");
-  tabs.setAttribute("aria-label", "Commandes");
-  const pages = [controls.querySelector("#rh-quick"), controls.querySelector("#rh-hands"), controls.querySelector(".rh-effort")];
-  const titles = ["Actions", "Équipement", "Effort"];
-  let current = 0, swiped = false;
+export function mobileActions(root, cancelHold) {
+  const find = selector => root.querySelector(selector);
+  const strip = find("#rh-sheet-body");
+  const stats = find(".rh-stats"), controls = find(".rh-controls"), trip = find("#rh-field");
+  const effort = find(".rh-effort"), details = find("#rh-stats-info");
+  const pages = [stats, controls, trip];
+  const dots = document.createElement("div");
+  dots.id = "rh-dots";
+  let current = 0;
+  ["État et effort", "Actions et équipement", "Trajet en cours"].forEach((label, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("aria-label", label);
+    button.onclick = () => show(index);
+    dots.append(button);
+  });
   function show(index) {
-    const delta = index - current;
     current = index;
-    tabs.style.setProperty("--page", index);
     pages.forEach((page, i) => {
       page.toggleAttribute("data-inactive", i !== index);
-      tabs.children[i].setAttribute("aria-selected", i === index);
-      tabs.children[i].tabIndex = i === index ? 0 : -1;
+      page.inert = i !== index;
+      dots.children[i].setAttribute("aria-current", String(i === index));
     });
-    if (delta && !matchMedia("(prefers-reduced-motion: reduce)").matches)
-      pages[index].animate([{ transform: "translateX(" + Math.sign(delta) * 18 + "px)", opacity: .6 }, { transform: "none", opacity: 1 }], { duration: 150 });
+    strip.scrollTop = 0;
   }
-  pages.forEach((page, i) => {
-    page.id ||= "rh-intensity-page";
-    page.dataset.page = i;
-    const button = document.createElement("button");
-    button.textContent = titles[i];
-    button.setAttribute("role", "tab");
-    button.id = "rh-tab-" + i;
-    button.setAttribute("aria-controls", page.id);
-    button.onclick = e => { if (!swiped || !e.detail) show(i); };
-    tabs.append(button);
-  });
-  tabs.onkeydown = e => {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
-    e.preventDefault();
-    show(e.key === "Home" ? 0 : e.key === "End" ? 2 : (current + (e.key === "ArrowLeft" ? 2 : 1)) % 3);
-    tabs.children[current].focus();
-  };
-  tabs.onpointerdown = e => {
-    if (!e.isPrimary || e.button !== 0) return;
-    swiped = false;
-    trackPanelDrag(e, () => { swiped = true; tabs.setPointerCapture(e.pointerId); }, () => {}, end => {
-      if (end.type === "pointerup") show(pageAfterSwipe(current, end.clientX - e.clientX));
+  function drag(e) {
+    if (!e.isPrimary || e.button !== 0 || e.target.closest("input,select,[data-cell]")) return;
+    let horizontal;
+    const start = pages[current];
+    trackPanelDrag(e, () => {
+      cancelHold();
+      strip.setPointerCapture(e.pointerId);
+    }, (dx, dy) => {
+      horizontal ??= Math.abs(dx) > Math.abs(dy);
+      if (horizontal) start.style.translate = dx * .45 + "px";
+    }, end => {
+      start.style.translate = "";
+      if (end.type !== "pointerup") return;
+      const dx = end.clientX - e.clientX, dy = end.clientY - e.clientY;
+      if (!horizontal) {
+        if (!current && Math.abs(dy) > 32) strip.toggleAttribute("data-compact", dy > 0);
+        return;
+      }
+      const next = pageAfterSwipe(current, dx);
+      if (next === current) return;
+      show(next);
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+        pages[next].animate([{ translate: -Math.sign(dx) * 55 + "px 0" }, { translate: "none" }], { duration: 160, easing: "ease-out" });
     });
-  };
-  show(0);
+  }
   return {
+    get mounted() { return dots.isConnected; },
     mount() {
-      controls.prepend(tabs);
-      pages.forEach((page, i) => {
-        page.setAttribute("role", "tabpanel");
-        page.setAttribute("aria-labelledby", tabs.children[i].id);
-      });
+      stats.append(effort);
+      trip.append(details);
+      strip.append(trip);
+      strip.before(dots);
+      strip.addEventListener("pointerdown", drag);
+      show(0);
     },
     unmount() {
-      tabs.remove();
+      strip.removeEventListener("pointerdown", drag);
+      strip.removeAttribute("data-compact");
+      dots.remove();
       for (const page of pages) {
-        page.removeAttribute("aria-labelledby");
-        if (page.matches(".rh-effort")) page.removeAttribute("role");
-        else page.setAttribute("role", "group");
+        page.removeAttribute("data-inactive");
+        page.inert = false;
       }
+      controls.prepend(effort);
+      find("#rh-stats").after(details);
+      root.append(trip);
     },
-    swipe(dx) { show(pageAfterSwipe(current, dx)); },
   };
 }
