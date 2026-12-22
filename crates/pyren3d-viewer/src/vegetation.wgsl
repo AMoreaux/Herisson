@@ -523,7 +523,16 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             powder = snow_palette(day,mix(vec3<f32>(1.),frame.disc.rgb,0.32*beam),plane*beam+0.08*ledge);
             powder *= 1.-0.24*skirt;
         }
-        let surface = face_light(mix(painted,powder,frost),sunlight*max(ndl,0.));
+        let incidence = sunlight*max(ndl,0.);
+        var surface = face_light(mix(painted,powder,frost),incidence);
+        if dist < 450. && (kind == 2 || kind == 3 || kind == 0) {
+            let uv = horizon_uv(in.world);
+            let horizon = textureSampleLevel(terrain_horizons,ortho_sampler,uv,0.);
+            let toe = 1.-smoothstep(0.,0.38,in.local.y);
+            let cavity = toe*select(0.76,0.45,kind==0);
+            let lit = basin_light(surface,in.world,n,horizon,uv,incidence,cavity);
+            surface = mix(lit,surface,smoothstep(220.,450.,dist));
+        }
         let faded = ridge_haze(ridge_tone(surface),dist);
         let local = 0.43*camp_light(in.world)+headlamp_light(in.world,n)*(color+vec3<f32>(0.21));
         let shaded = mix(faded+local,ridge_sky(-view_dir),fog_amount(in.world));

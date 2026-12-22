@@ -1055,7 +1055,7 @@ impl Gpu {
                 label: Some("terrain-horizons"),
                 size: wgpu::Extent3d {
                     width,
-                    height: width,
+                    height: 2 * width,
                     depth_or_array_layers: 1,
                 },
                 mip_level_count: 1,

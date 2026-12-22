@@ -31,13 +31,16 @@ pub fn atlas(tiles: &HashMap<TileId, Vec<u16>>, level: u32, samples: usize) -> (
 /// Sine of the elevation of the visible horizon toward E, N, W and S.
 /// Use the continuous base DEM, independent of streamed tiles. One texel
 /// per four posts, bounded work even when the eye crosses a tile border.
+/// The lower half stores the rise of each horizon above the receiver.
+/// A zero rise on a flat plain or a void leaves no reflected wall.
 pub fn horizons(heights: &[[u8; 2]], side: usize, span: f32) -> (u32, Vec<[u8; 4]>) {
     let pitch = side.div_ceil(256).max(1);
     let width = side.div_ceil(pitch);
-    let mut field = vec![[0; 4]; width * width];
+    let mut field = vec![[0; 4]; 2 * width * width];
+    let (horizons, rises) = field.split_at_mut(width * width);
     let metres = span / side as f32;
     let at = |x: usize, y: usize| u16::from_be_bytes(heights[y * side + x]);
-    for (i, pixel) in field.iter_mut().enumerate() {
+    for (i, pixel) in horizons.iter_mut().enumerate() {
         let x = (i % width * pitch + pitch / 2).min(side - 1);
         let y = (i / width * pitch + pitch / 2).min(side - 1);
         let h = at(x, y);
@@ -45,6 +48,7 @@ pub fn horizons(heights: &[[u8; 2]], side: usize, span: f32) -> (u32, Vec<[u8; 4
             continue;
         }
         let mut sky = [0_f32; 8];
+        let mut wall = [0_f32; 8];
         for (k, (dx, dy)) in [
             (1, 0),
             (1, 1),
@@ -66,7 +70,11 @@ pub fn horizons(heights: &[[u8; 2]], side: usize, span: f32) -> (u32, Vec<[u8; 4
                     break;
                 }
                 let rise = at(xx as usize, yy as usize).saturating_sub(h);
-                slope = slope.max(rise as f32 / step as f32);
+                let candidate = rise as f32 / step as f32;
+                if candidate > slope {
+                    slope = candidate;
+                    wall[k] = f32::from(rise) * 0.1;
+                }
             }
             slope *= 0.1 / metres;
             if k % 2 != 0 {
@@ -77,7 +85,17 @@ pub fn horizons(heights: &[[u8; 2]], side: usize, span: f32) -> (u32, Vec<[u8; 4
         // Fold the diagonal rays into each sector to avoid striping.
         for (k, out) in pixel.iter_mut().enumerate() {
             let m = 2 * k;
-            *out = (255. * (0.5 * sky[m] + 0.25 * (sky[(m + 7) % 8] + sky[m + 1]))).round() as u8;
+            let left = (m + 7) % 8;
+            let right = m + 1;
+            let weight = 2. * sky[m] + sky[left] + sky[right];
+            *out = (255. * 0.25 * weight).round() as u8;
+            // Weight by visible angle so open neighbours cannot drag a
+            // snow-covered wall down into the valley. Eight metres per unit.
+            if weight > 0. {
+                let rise =
+                    2. * sky[m] * wall[m] + sky[left] * wall[left] + sky[right] * wall[right];
+                rises[i][k] = (rise / (8. * weight)).round() as u8;
+            }
         }
     }
     (width as u32, field)
@@ -174,6 +192,21 @@ mod tests {
         dem[16 * 32 + 16] = [0; 2];
         assert_eq!(horizons(&dem, 32, 320.).1[16 * 32 + 16], [0; 4]);
     }
+    #[test]
+    fn reflected_height_uses_the_visible_wall_not_the_highest_peak() {
+        let mut dem = vec![24000_u16.to_be_bytes(); 32 * 32];
+        dem[16 * 32 + 18] = 28000_u16.to_be_bytes();
+        dem[16 * 32 + 28] = 32000_u16.to_be_bytes();
+        let (width, atlas) = horizons(&dem, 32, 320.);
+        assert_eq!(atlas.len(), 2 * (width as usize).pow(2));
+        assert_eq!(atlas[32 * 32 + 16 * 32 + 16], [50, 0, 0, 0]);
+        dem[16 * 32 + 18] = [0; 2];
+        assert_eq!(
+            horizons(&dem, 32, 320.).1[32 * 32 + 16 * 32 + 16],
+            [100, 0, 0, 0]
+        );
+    }
+
     #[test]
     fn enclosed_floor_loses_more_skylight_than_a_single_slope() {
         let mut dem = vec![1200_u16.to_be_bytes(); 32 * 32];
