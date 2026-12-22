@@ -1,3 +1,4 @@
+import { nextGoals } from "./adventure-feed.js";
 import { refuge } from "./adventure-services.js";
 import { esc } from "./course.js";
 import { expeditions } from "./adventure-expeditions.js";
@@ -466,6 +467,16 @@ function report(s) {
     actions(button("outings", names.outings), button("athlete", "Ma progression"))
   );
 }
+function milestones(j) {
+  const goals = nextGoals(j);
+  if (!goals.length) return "";
+  return `<section class="av-skill"><h3>Prochains objectifs</h3>${goals.map(g =>
+    row((g.badge ? "Palier · " : "Succès · ") + g.title, "Encore " + (g.axis ? num(g.remaining) + " m D+" : metres(g.remaining))) +
+    `<progress aria-label="${esc(g.title)}" value="${g.value}" max="${g.limit}"></progress>` +
+    (g.badge ? `<small>Prochain succès · ${esc(g.badge)}</small>` : "")).join("")}
+    <small>Seuls les succès comptent pour le statut.</small></section>`;
+}
+
 function guideCard(j, link = false) {
   if (!j.guideTarget) return "";
   const tag = link ? "button" : "section";
@@ -480,6 +491,7 @@ function guideCard(j, link = false) {
     ${j.guide ? "" : `<progress aria-label="Progression vers le niveau Guide" value="${count}" max="${j.guideTarget}"></progress>`}
     <small>${j.guide ? "Gouttes illimitées · Achats, nuitées et secours offerts" :
       `Encore ${left} succès pour obtenir les gouttes illimitées du Hérisson`}</small>
+    ${link ? nextGoals(j).map(g => `<small data-milestone="${g.axis}">${esc(g.title)} · encore ${g.axis ? num(g.remaining) + " m D+" : metres(g.remaining)}</small>`).join("") : ""}
     ${j.autonomousReturns ? `<small>Retours autonomes après sommet · ${num(j.autonomousReturns)}</small>` : ""}
     ${j.pendingReturn ? `<small>+${drops(j.pendingReturn)} en franchissant la porte d’un refuge sans secours</small>` : ""}
   </${tag}>`;
@@ -595,7 +607,7 @@ export function renderBook(view, s, gear = {}, command) {
           ${pending.map(title => row(title, "○")).join("")}</details>`;
       }).join("");
       const total = earned.size + remaining;
-      return `${guideCard(j)}<h3>${earned.size} / ${total} exploits</h3>
+      return `${guideCard(j)}${milestones(j)}<h3>${earned.size} / ${total} exploits</h3>
         <progress aria-label="Exploits accomplis" max="${total}" value="${earned.size}"></progress>
         ${earned.size ? `<details><summary>Accomplis · ${earned.size}</summary>
           ${[...earned].map(title => row(title, "✓")).join("")}</details>` : ""}
