@@ -28,6 +28,8 @@ pub use scenery::CampFootprint;
 mod site;
 pub use site::{shelter_size, CampGround, CAMP_DISTANCE};
 mod hands;
+mod storage;
+pub use storage::StorageAction;
 #[cfg(test)]
 mod tests;
 mod view;
@@ -54,6 +56,18 @@ enum Slot {
     Strap,
     Worn,
     Pocket,
+    Hose,
+    Jacket,
+    FlaskRight,
+    Waist,
+    SideLeft,
+    SideRight,
+    Rear,
+    CoatLeft,
+    CoatRight,
+    ShortLeft,
+    ShortRight,
+    ShortBack,
 }
 
 impl Slot {
@@ -65,6 +79,18 @@ impl Slot {
             Self::Strap => "strap",
             Self::Worn => "worn",
             Self::Pocket => "pocket",
+            Self::Hose => "hose",
+            Self::Jacket => "jacket",
+            Self::FlaskRight => "flaskright",
+            Self::Waist => "waist",
+            Self::SideLeft => "sideleft",
+            Self::SideRight => "sideright",
+            Self::Rear => "rear",
+            Self::CoatLeft => "coatleft",
+            Self::CoatRight => "coatright",
+            Self::ShortLeft => "shortleft",
+            Self::ShortRight => "shortright",
+            Self::ShortBack => "shortback",
         }
     }
 }
@@ -109,6 +135,8 @@ pub struct Pack {
     light: u8,
     busy: u32,
     target: Option<Layout>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    access: Option<storage::Access>,
     dissolved_g: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     mix_bottle: Option<String>,
@@ -154,6 +182,7 @@ impl Pack {
         self.clear_camp();
         self.busy = 0;
         self.target = None;
+        self.access = None;
         self.dissolved_g = 0;
         self.mix_bottle = None;
         for item in self.stock.values_mut() {
@@ -188,8 +217,22 @@ impl Pack {
     /// The public appearance excludes the reserve, bag contents and battery levels.
     pub fn visible(&self) -> Vec<(&'static str, &'static str)> {
         self.carried()
-            .filter(|(_, h)| h.slot != Slot::Bag)
-            .map(|(p, h)| (p.id, h.slot.name()))
+            .filter(|(_, h)| {
+                matches!(
+                    h.slot,
+                    Slot::Worn | Slot::Hand | Slot::Strap | Slot::Pocket | Slot::FlaskRight
+                )
+            })
+            .map(|(p, h)| {
+                (
+                    p.id,
+                    if h.slot == Slot::FlaskRight {
+                        "pocket"
+                    } else {
+                        h.slot.name()
+                    },
+                )
+            })
             .collect()
     }
 
@@ -199,7 +242,12 @@ impl Pack {
         &self,
     ) -> impl Iterator<Item = (&'static str, &'static str, &'static str, u32)> + '_ {
         self.carried()
-            .filter(|(_, h)| h.slot != Slot::Bag)
+            .filter(|(_, h)| {
+                matches!(
+                    h.slot,
+                    Slot::Worn | Slot::Hand | Slot::Strap | Slot::Pocket | Slot::FlaskRight
+                )
+            })
             .map(|(p, h)| (p.id, p.kind, h.slot.name(), p.capacity))
     }
 
@@ -259,6 +307,13 @@ impl Pack {
         if self.busy == 0 {
             return None;
         }
+        if let Some(access) = &self.access {
+            if let Some(label) =
+                access.label(self.busy, self.worn("bag").map_or(0, Product::handling))
+            {
+                return Some(label);
+            }
+        }
         let Some(target) = &self.target else {
             return Some(if run.rt.hydration.as_ref().is_some_and(|h| h.filtree) {
                 "Filtrage et remplissage"
@@ -309,9 +364,14 @@ impl Pack {
             load.water += h.water_ml;
             match h.slot {
                 Slot::Worn if p.kind == "bag" => load.carrier = p.carrier(),
-                Slot::Bag => load.used += p.ml * h.carried,
+                Slot::Bag
+                | Slot::Hose
+                | Slot::Rear
+                | Slot::SideLeft
+                | Slot::SideRight
+                | Slot::Waist => load.used += p.ml * h.carried,
                 Slot::Hand => load.hands += if p.kind == "poles" { 2 } else { h.carried },
-                Slot::Pocket => load.pockets += 1,
+                Slot::Pocket | Slot::FlaskRight => load.pockets += 1,
                 _ => {}
             }
         }
@@ -355,6 +415,7 @@ impl Pack {
         if load.hands > 2 {
             return Err("Mains occupées. Range un objet ou accroche les bâtons.");
         }
+        self.storage_check()?;
         if load.used > load.carrier.ml {
             return Err(FULL);
         }
@@ -399,7 +460,7 @@ impl Pack {
             {
                 return Err("Fixation incompatible ou occupée. Range cet outil dans le sac.");
             }
-            if p.reservoir() {
+            if h.slot == Slot::Hose {
                 if reservoir || !load.carrier.reservoir {
                     return Err("Aucun emplacement libre pour une poche à eau.");
                 }
@@ -425,6 +486,7 @@ impl Pack {
         for (id, h) in &mut self.stock {
             (h.slot, h.carried) = layout.get(id).copied().unwrap_or_default();
         }
+        self.split_legacy_flasks();
         if old_lamp != self.worn("lamp").map(|p| p.id) {
             self.light = 0;
         }
@@ -434,6 +496,13 @@ impl Pack {
     fn relocate(&mut self, p: &Product, slot: Slot, hut: bool) -> Result<()> {
         if !p.slots().contains(&slot) {
             return Err("Emplacement incompatible avec cet article.");
+        }
+        if slot == Slot::Pocket
+            && self
+                .carried()
+                .any(|(other, h)| other.id != p.id && h.slot == Slot::Pocket)
+        {
+            return Err("Porte-flasque gauche occupé.");
         }
         let h = self.stock.get_mut(p.id).ok_or("Article non possédé.")?;
         if slot == Slot::Reserve || slot == h.slot || h.carried == 0 {
@@ -453,6 +522,19 @@ impl Pack {
         }
         if h.carried == 0 || slot != Slot::Reserve {
             h.slot = slot;
+        }
+        if matches!(p.kind, "shorts" | "jacket")
+            && slot != Slot::Worn
+            && self.worn(p.kind).is_none()
+        {
+            // The final load check rejects the entire move if the bag is full.
+            for held in self
+                .stock
+                .values_mut()
+                .filter(|h| h.slot.owner() == Some(p.kind))
+            {
+                held.slot = Slot::Bag;
+            }
         }
         // Swap packs at a hut in a single transaction, checking all existing
         // inside and outside slots against the new pack before committing.
@@ -608,7 +690,7 @@ impl Pack {
                 })
                 .sum::<u32>()
         };
-        changes(self, next, false) + changes(next, self, true)
+        changes(self, next, false) + changes(next, self, true) + self.move_access(next)
     }
 
     pub(super) fn serve_meal(run: &mut Sortie, carbs: u32) {
@@ -655,6 +737,21 @@ impl Pack {
         self.apply(run, &mut journey.drops, refuge, hot_meal, cmd)
     }
 
+    // Retrieving a stored item for immediate use temporarily takes one free hand.
+    fn check_access(&self, id: &str) -> Result<()> {
+        let held = self
+            .stock
+            .get(id)
+            .filter(|h| h.carried > 0)
+            .ok_or(NOT_CARRIED)?;
+        if (held.slot == Slot::Bag || self.buried(held.slot))
+            && self.hands().iter().all(Option::is_some)
+        {
+            return Err("Libère une main pour sortir cet article du sac.");
+        }
+        Ok(())
+    }
+
     /// Low-level transaction for validated actions, isolated previews and fixtures.
     pub fn apply(
         &mut self,
@@ -667,6 +764,26 @@ impl Pack {
         if self.busy_s() != 0 || run.rt.sleep.sleeping() || run.rt.paused {
             return Err(BUSY);
         }
+        if shelter(refuge).is_none() && storage::valid_action(cmd) && self.needs_access(cmd) {
+            // Validate against a scratch simulation. Stock and physiology change
+            // together when the timed retrieval finishes.
+            self.clone()
+                .apply_now(&mut run.clone(), drops, refuge, hot_meal, cmd)?;
+            self.busy = self.access_seconds();
+            self.access = Some(storage::Access::new(self.busy, Some(cmd.clone())));
+            return Ok(());
+        }
+        self.apply_now(run, drops, refuge, hot_meal, cmd)
+    }
+
+    fn apply_now(
+        &mut self,
+        run: &mut Sortie,
+        drops: &mut u64,
+        refuge: Option<&str>,
+        hot_meal: bool,
+        cmd: &Value,
+    ) -> Result<()> {
         let hut = shelter(refuge);
         let id = cmd["id"].as_str().unwrap_or_default();
         let mut next = self.clone();
@@ -717,7 +834,7 @@ impl Pack {
                 }
             }
             Some("move") if cmd["slot"] == "hand" && cmd.get("side").is_some() => {
-                next.take_in_hand(run, id, cmd["side"].as_str().ok_or(INVALID)?)?;
+                next.take_in_hand(id, cmd["side"].as_str().ok_or(INVALID)?)?;
             }
             Some("move") => {
                 let p = product(id).ok_or(UNKNOWN)?;
@@ -806,6 +923,7 @@ impl Pack {
                     h.untreated = false;
                     return Ok(());
                 }
+                self.check_access(id)?;
                 return self.eat(run, id, target);
             }
             Some("cup") => {
@@ -819,7 +937,7 @@ impl Pack {
                 } else {
                     id
                 };
-                let untreated = self
+                let bottle = self
                     .carried()
                     .find(|(p, h)| {
                         p.kind == "bottle"
@@ -829,7 +947,9 @@ impl Pack {
                                 p.id == id
                             }
                     })
-                    .is_some_and(|(_, h)| h.untreated);
+                    .ok_or(NOT_CARRIED)?;
+                self.check_access(bottle.0.id)?;
+                let untreated = bottle.1.untreated;
                 if id.is_empty() {
                     run.drink_sip()?;
                 } else {
@@ -881,6 +1001,12 @@ impl Pack {
             self.duration(&next, run)
         };
         if wait > 0 {
+            let access = self.move_access(&next);
+            if access != 0 {
+                let mut phase = storage::Access::new(wait, None);
+                phase.lamp_on = next.light == 2 && self.light == 0;
+                next.access = Some(phase);
+            }
             let target = next.layout();
             // The purchase is final now, but equipment effects only change
             // when the complete gesture finishes. Keep the lamp's live charge.
@@ -974,9 +1100,18 @@ impl Pack {
         if self.busy > 0 {
             self.busy -= 1;
             if self.busy == 0 {
+                let switch_on = self.access.as_ref().is_some_and(|a| a.lamp_on);
+                if let Some(cmd) = self.access.take().and_then(|a| a.command) {
+                    if storage::valid_action(&cmd) {
+                        let _ = self.apply_now(run, &mut 0, None, false, &cmd);
+                    }
+                }
                 if let Some(target) = self.target.take() {
                     // Moves were validated before this action started.
                     if self.set_layout(&target).is_ok() {
+                        if switch_on && self.lamp().is_ok() {
+                            self.light = 2;
+                        }
                         self.install(run);
                     }
                 }

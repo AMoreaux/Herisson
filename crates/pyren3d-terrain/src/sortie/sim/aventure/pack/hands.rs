@@ -25,27 +25,7 @@ impl Pack {
         hands
     }
 
-    /// Check the final load, including the space freed by the incoming item.
-    fn stow(&self, run: &Sortie, ids: &[&str]) -> Result<Self> {
-        let Some((id, rest)) = ids.split_first() else {
-            self.check(run)?;
-            return Ok(self.clone());
-        };
-        let p = product(id).ok_or(UNKNOWN)?;
-        for slot in [Slot::Strap, Slot::Pocket, Slot::Bag] {
-            if !p.slots().contains(&slot) {
-                continue;
-            }
-            let mut next = self.clone();
-            next.relocate(p, slot, false)?;
-            if let Ok(valid) = next.stow(run, rest) {
-                return Ok(valid);
-            }
-        }
-        Err("Pas de place pour ranger le matériel.")
-    }
-
-    pub(super) fn take_in_hand(&mut self, run: &Sortie, id: &str, side: &str) -> Result<()> {
+    pub(super) fn take_in_hand(&mut self, id: &str, side: &str) -> Result<()> {
         let i = match side {
             "left" => 0,
             "right" => 1,
@@ -67,19 +47,10 @@ impl Pack {
             if h.carried > 2 {
                 return Err("Il faut plus de deux mains.");
             }
+            if hands[i].is_some() || (both && hands[1 - i].is_some()) {
+                return Err("Main occupée. Range d’abord le matériel tenu.");
+            }
             self.relocate(p, Slot::Hand, false)?;
-            let mut stash = Vec::new();
-            for (index, item) in hands.iter().enumerate() {
-                if let Some(old) = item {
-                    if (both || index == i) && !stash.contains(old) {
-                        stash.push(*old);
-                    }
-                }
-            }
-            *self = self.stow(run, &stash)?;
-            if both || hands[0] == hands[1] {
-                hands = [None; 2];
-            }
             hands[i] = Some(p.id);
         }
         self.grip = Some(hands.map(|id| id.unwrap_or_default().into()));

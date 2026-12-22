@@ -140,7 +140,7 @@ La scène se propose pendant 45 secondes dans un rayon de 40 m après la validat
 
 **Rejoindre** lance le guidage vers le premier refuge. Au même endroit, tu vois ensuite le trajet restant puis **Entrer au refuge**. Les récompenses restent sous le carnet.
 
-Les actions se trouvent près de l’intensité, à droite sur grand écran. **Sac** (B ou O) ouvre l’équipement. Avec un abri dans le sac, **Bivouac** donne accès aux emplacements. **Boire** (3) et **Manger** (4) utilisent les provisions emportées. Si tu as plusieurs aliments, maintiens **Manger** ou touche la flèche pour choisir la prochaine portion sans la consommer. Les poudres à diluer se préparent dans le sac.
+Les actions se trouvent près de l’intensité, à droite sur grand écran. **Sac** (B ou O) ouvre l’équipement. Avec un abri dans le sac, **Bivouac** donne accès aux emplacements. Les poudres à diluer se préparent dans le sac.
 
 Pour t’équiper, fais glisser l’image d’un vêtement sur ton personnage ou un objet sur une main. Les emplacements possibles apparaissent aussi en bas du sac pendant le geste. Pour ranger un objet, déplace-le vers le sac, une poche ou une fixation compatible. Relâche en dehors des cibles ou appuie sur Échap pour annuler. Les boutons de la fiche restent accessibles sans glisser.
 
@@ -166,11 +166,42 @@ Au clavier, la touche Tab met en évidence le libellé de la jauge sur un fond p
 
 Balaie vers la droite pour accéder aux actions et à l’équipement, puis encore à droite pour voir ta destination et les mesures de la sortie. Balaie vers la gauche pour revenir. Les trois repères en haut du volet permettent aussi de changer de vue.
 
-**Gauche** et **Droite** ouvrent les objets emportés que tu peux prendre en main. Fais glisser un objet tenu vers l’autre main pour échanger les prises. Les bâtons occupent les deux mains. Si le matériel remplacé ne peut pas être rangé, tu gardes ton équipement actuel.
+Dans le sac, place une gourde ou un aliment dans une main. Touche **Gauche** (1) ou **Droite** (2) pour boire ou manger ce que tu tiens. La quantité restante et le risque de nausée éventuel figurent sur chaque main. Une main libre, une gourde vide ou une poudre à préparer ouvre le sac. Un clic droit permet de ranger un objet. Fais glisser un objet tenu vers l’autre main pour échanger les prises. Les bâtons occupent les deux mains et le piolet en occupe une. Range le matériel ou fixe-le au sac avant de prendre un nouvel objet dans une main occupée.
 
-Touche la frontale pour l’allumer ou l’éteindre. Un appui long ou un clic droit permet de régler sa puissance et de consulter son autonomie. Touche les crampons pour les chausser ou les retirer. Sur ordinateur, les raccourcis **Maj + 1** à **Maj + 4** activent respectivement la main gauche, la main droite, la frontale et les crampons quand ces commandes sont visibles.
+### Ranger son matériel en 3D
 
-Sur ordinateur, les jauges et la consigne sont à gauche, les actions et l’équipement au centre, les mesures et le guidage à droite. Le chevron au-dessus des jauges alterne entre dix jauges et quatre. **Forme** reprend la réserve la plus basse entre cardio, jambes, bras et mental. Survole un panneau pour le réduire, puis clique sur son icône pour le rouvrir. Un point orange sur une icône signale un besoin. Le jeu mémorise aussi les panneaux réduits sur cet appareil. Pour tout rouvrir aux positions initiales, choisis **Réinitialiser la disposition** dans les réglages près de la météo.
+Dans **Mon sac** ou dans **Équipement** au refuge, choisis **Sac**, **Veste** ou **Short** selon ce que tu portes. **Personnage** ramène à la tenue et à la liste habituelle. Glisse l’image d’un objet sur un repère numéroté ou sur la ligne correspondante. Tu peux aussi sélectionner l’objet puis activer une destination au clavier. Tourne le modèle avec le doigt, la souris, les flèches ou les boutons **Face** et **Dos**.
+
+Les repères verts sont accessibles en marche. Les repères orange demandent un arrêt. La liste indique le volume restant et le temps de jeu. Choisir un objet éclaire les destinations compatibles. Les poches du sac comptent dans son volume total, sauf les porte-flasques extérieurs. Une petite poche contient une seule pile. Deux marques ou deux goûts différents occupent deux emplacements.
+
+Sur le terrain, ouvrir le compartiment principal ou la poche arrière arrête la marche. Le personnage retire le sac, manipule son contenu pendant quatre secondes, puis le remet. L’arrêt complet dure 12 s avec le 5 L, 14 s avec le 12 L, 18 s avec le 20 L, 22 s avec le 35 L et 28 s avec le 50 L. Un changement de tenue ajoute sa durée habituelle. Les côtés sont accessibles en marchant sur les modèles 12 et 20 L. Les fixations le sont sur les deux sacs de trail. Les transferts sont immédiats au refuge gardé.
+
+En vue poursuite, **Mon sac** se ferme au début d’un accès chronométré. La caméra passe de côté et les panneaux laissent la place au compte à rebours. Le personnage pose son matériel, dégage ses bretelles, s’accroupit, ouvre le compartiment et fouille. Il remet le sac et reprend son matériel avant de repartir. Les bruits de tissu, de pose au sol et de fermeture éclair suivent la progression du geste et le volume des ambiances. La pause suspend la progression. Après rechargement, la scène reprend à l’étape enregistrée. L’objet change de place ou la portion est décomptée à la fin de l’accès.
+
+L’objet sorti reprend le modèle et les couleurs de sa fiche. Tu peux ainsi reconnaître une barre, un gel ou une compote à bouchon pendant le geste, même si tu consommes la dernière portion. Le personnage sort les vêtements pliés et les abris roulés dans leur housse. Les dimensions en main sont adaptées à la prise du personnage.
+
+Une poche accessible déclenche un geste bref vers l’emplacement choisi, sans interrompre la foulée. Avec les bâtons, le personnage regroupe les poignées dans l’autre main. Pour boire au tuyau, il incline la tête. Les raccourcis restent immédiats. La réduction des animations du système conserve les durées et les sons sans imposer le changement de caméra ni les gestes.
+
+Le short de trail a deux poches latérales, le short doublé ajoute une poche arrière et le short thermique a uniquement une poche arrière. Les vestes de pluie et la Beta SL ont deux poches latérales en plus de la poitrine. Les deux coupe-vent techniques ont une poche latérale droite. Quand un vêtement est retiré, son contenu rejoint le sac si la place suffit.
+
+Avec une veste portée, touche **Poche** (3) pour ouvrir le sac si elle est vide ou manger une portion si elle est garnie. Dans le sac, sélectionne un gel, une barre ou une compote et choisis **Mettre dans la poche de veste**. La pile entière doit tenir dans la poche. La poche poitrine des vestes de pluie Kiprun 900 et de la Beta SL accueille deux portions identiques, celle des autres vestes une seule. Les poudres se préparent dans le sac. Si tu retires la veste, les portions passent dans le sac. Si la place manque, la veste reste sur toi.
+
+Glisse une poche à eau sur **Tuyau** (4) pour la brancher. Dans le compartiment principal, elle reste débranchée. **Flasque 1** (5) et **Flasque 2** (6) utilisent chacune leur propre réserve. Choisis **Fixer au porte-flasque** dans le sac pour y placer une flasque de 500 ml maximum. Les quantités et le risque de nausée sont propres à chaque contenant. Ces accès et la poche de veste restent utilisables avec les bâtons en main.
+
+Les capacités ci-dessous sont celles du jeu. La poche à eau occupe son volume dans le sac. Les porte-flasques sont extérieurs. Le ballottement est un coefficient appliqué à charge relative égale.
+
+| Portage | Porte-flasques | Poche à eau | Fixations | Ballottement |
+| --- | ---: | ---: | --- | ---: |
+| Ceinture de trail 2 L | 1 | 0 | Aucune | ×1,10 |
+| ADV Skin 5 L | 2 | 1 | Bâtons | ×0,80 |
+| ADV Skin 12 L | 2 | 1 | Bâtons, piolet | ×0,90 |
+| Randonnée 20 L | 2 | 1 | Bâtons, piolet | ×1,00 |
+| Alpinisme 35 L | 2 | 1 | Bâtons, piolet, crampons | ×1,05 |
+| Expédition 50 L | 2 | 1 | Bâtons, piolet, crampons | ×1,20 |
+
+Touche la frontale pour l’allumer ou l’éteindre. Un appui long ou un clic droit permet de régler sa puissance et de consulter son autonomie. Touche les crampons pour les chausser ou les retirer. Sur ordinateur, les raccourcis **Maj + 3** et **Maj + 4** activent respectivement la frontale et les crampons quand ces commandes sont visibles.
+
+Sur ordinateur, les jauges et la consigne sont à gauche, les actions et l’équipement au centre, les mesures et le guidage à droite. Le chevron au-dessus des jauges alterne entre dix jauges et quatre. **Forme** reprend la réserve la plus basse entre cardio, jambes, bras et mental. Survole un panneau et clique sur le petit tiret pour le réduire, puis clique sur son icône pour le rouvrir. Un point orange sur une icône signale un besoin. Le jeu mémorise aussi les panneaux réduits sur cet appareil. Pour tout rouvrir aux positions initiales, choisis **Réinitialiser la disposition** dans les réglages près de la météo.
 
 Sur téléphone, touche la poignée pour replier le panneau ou retrouver la dernière vue. Un long glissement permet de passer directement d’une extrémité à l’autre. Le déplacement continue pendant la consultation. Utilise la pause pour prendre le temps de lire.
 
@@ -209,7 +240,7 @@ Avant de lancer le GPS depuis le carnet, consulte **Provisions pour l’aller**.
 - **Glucides** compare les portions et les boissons préparées aux besoins estimés à l’effort, limités au débit du plan de Course ou au plafond simple du moteur. Les apports encore en digestion et ceux déjà absorbés mais disponibles sont déduits. La capacité du contenant doit atteindre le volume indiqué sur la poudre.
 - Le GPS estime un aller à effort constant, sans arrêt ni point d’eau intermédiaire. Les expéditions du refuge incluent aussi le retour pour les lacs, cols et sommets. Un manque ne bloque jamais le départ. Ces estimations concernent uniquement le jeu.
 
-Sur téléphone et ordinateur, **Boire** (touche 3) prend jusqu’à 150 ml dans le contenant de la boisson préparée en priorité, puis dans la première flasque non vide. **Manger** (touche 4) consomme une portion hors poudre. Les raccourcis affichent le volume total et le nombre de portions restantes. Maintiens **Boire** ou **Manger** pour choisir le contenant ou la portion. **Remplir** apparaît quand un contenant peut recevoir de l’eau à l’intérieur d’un refuge gardé ou près d’une source. Une source non balisée peut donner de l’eau non traitée.
+Une gorgée prélève jusqu’à 150 ml dans la gourde choisie. Pour sortir et utiliser une provision rangée à l’intérieur du sac, garde une main libre. Le jeu la range après utilisation. Prépare les boissons dans le sac. **Remplir** apparaît quand un contenant peut recevoir de l’eau à l’intérieur d’un refuge gardé ou près d’une source. Sur une source non balisée, il faut porter le filtre.
 
 Dans **Mon sac**, les pastilles de purification se trouvent parmi les objets du sac. Glisse une pastille ou une poudre directement sur un contenant dans le sac, en poche ou sur le personnage. Sur écran tactile, pars de l’image de l’objet. Tu peux aussi sélectionner une poudre puis le contenant, ou ouvrir le contenant et choisir la poudre. Un contenant vide accepte la poudre et une pastille avant le remplissage. La poudre reste à sec et la pastille attend le premier remplissage. Si le contenant est partiellement rempli, la poudre se répartit dans le volume présent. Son contenu indique la boisson, le volume et les glucides restants. Boire ailleurs laisse la préparation intacte. Compléter le niveau dilue les glucides restants. Tu peux préparer plusieurs boissons en même temps, à raison d’une dose par contenant. Termine une boisson avant de remettre une poudre dans ce même contenant. Le raccourci **3** privilégie la dernière boisson préparée ou bue, puis la suivante encore disponible. Si une ancienne sauvegarde contient une préparation sans contenant, le jeu choisit celui dont le volume est le plus proche et suffisant. Si aucun ne convient, cette dose reste répartie sur la réserve comme auparavant.
 

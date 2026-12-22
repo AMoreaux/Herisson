@@ -4,6 +4,7 @@ use super::*;
 use pyren3d_terrain::aventure::pack::Pack;
 
 mod equipment;
+pub(crate) mod storage;
 #[cfg(test)]
 mod tests;
 
@@ -25,6 +26,7 @@ pub(super) struct Appearance {
     zoom: u8,
     harness: bool,
     bag: Article,
+    handling: Option<storage::Details>,
     pockets: [Article; 2],
     hands: [Article; 2],
     spikes: &'static str,
@@ -159,6 +161,7 @@ impl Outfit {
             shoes: model(1).id,
             lamp: if lamp.kind == "lamp" { lamp.id } else { "" },
             bag: model(3),
+            handling: None,
             pockets: [model(4), model(5)],
             hands: [model(6), model(7)],
             spikes: model(8).id,
@@ -232,8 +235,8 @@ impl Outfit {
                 ("strap", "crampons") => a.strapped_spikes = id,
                 ("strap", "axe") => a.strapped_axe = id,
                 ("strap", "poles") => a.strapped_poles = id,
-                ("pocket", "bottle") if look.flasks < 2 => {
-                    a.pockets[look.flasks] = item;
+                ("pocket" | "flaskright", "bottle") => {
+                    a.pockets[usize::from(slot == "flaskright")] = item;
                     look.flasks += 1;
                 }
                 ("hand", "poles") if !swimming => {

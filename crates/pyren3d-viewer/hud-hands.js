@@ -8,10 +8,22 @@ const modes = ["Éteinte", "Éco", "Standard", "Puissant"];
 const names = { axe: "Piolet", poles: "Bâtons", bottle: "Gourde", rope: "Corde", food: "Ration", care: "Soin", battery: "Pile" };
 const empty = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M7 12V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-7a1.5 1.5 0 0 1 3 0v8-5a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-13 4l-4-7q1-3 5 1Z"/></svg>';
 
-export function equipmentSlots(gear) {
+export function equipmentSlots(gear, portions = []) {
   const slots = sides.map((key, index) => {
     const item = gear.items.find(i => i.id === gear.hands[index]);
-    return { key, item, active: !!item, text: item ? names[item.kind] || item.name : "Libre" };
+    const slot = { key, item, active: !!item };
+    if (!item) return { ...slot, op: "pack", text: "Équiper" };
+    if (item.kind === "bottle") {
+      if (!item.waterMl) return { ...slot, op: "pack", text: "Vide" };
+      return { ...slot, op: "drink", text: "Boire " + item.waterMl + " ml",
+        warning: item.untreated ? "Risque de nausée" : "" };
+    }
+    if (item.kind === "food") {
+      const portion = portions.find(p => p.id === item.id);
+      return portion ? { ...slot, op: "eat", text: "Manger ×" + portion.count }
+        : { ...slot, op: "pack", text: "Préparer" };
+    }
+    return { ...slot, text: names[item.kind] || item.name };
   });
   for (const key of ["lamp", "crampons"]) {
     const item = gear.items.find(i => i.kind === key && i.slot === "worn") || gear.items.find(i => i.kind === key);
@@ -37,19 +49,20 @@ async function draw(node, gear) {
   }
 }
 
-export function mountHands(row, command, refresh) {
+export function mountHands(row, command, refresh, openPack) {
   const cells = row.querySelector(".rh-cells");
   const menu = document.createElement("dialog");
   menu.id = "rh-tools-choice";
   menu.setAttribute("aria-labelledby", "rh-choice-title");
   document.body.append(menu);
-  let gear, signature, locked, timer, ignoreClick;
+  let gear, slots, signature, locked, timer, ignoreClick;
   function run(op, data) {
     if (locked) return;
     try {
       command(op, data);
       menu.close();
-      refresh();
+      const feedback = { drink: "Gorgée prise · absorption en cours", eat: "Portion consommée · digestion en cours" };
+      refresh(feedback[op]);
     } catch (error) {
       menu.close();
       refresh(error.message);
@@ -77,8 +90,8 @@ export function mountHands(row, command, refresh) {
     clearTimeout(timer);
     if (locked || menu.open) return;
     const hand = sides.includes(key);
-    const item = equipmentSlots(gear).find(slot => slot.key === key)?.item;
-    let title = hand ? "Main " + labels[key].toLowerCase() : labels[key] || "Boire";
+    const item = slots.find(slot => slot.key === key)?.item;
+    let title = hand ? "Main " + labels[key].toLowerCase() : labels[key];
     if (key === "lamp") title += " · " + item.chargePct + " % · " + Math.ceil(item.remainingS / 60) + " min" + (gear.light ? "" : " en éco");
     menu.innerHTML = `<header><strong id="rh-choice-title">${title}</strong><button aria-label="Fermer">×</button></header>`;
     menu.querySelector("button").onclick = () => menu.close();
@@ -92,26 +105,14 @@ export function mountHands(row, command, refresh) {
     if (hand) {
       for (const tool of gear.items) {
         if (!tool.slots.includes("hand") || tool.id === item?.id) continue;
+        const both = tool.kind === "poles" || tool.qty === 2;
+        if (tool.slot !== "hand" && (item || (both && gear.hands.some(Boolean)))) continue;
         const suffix = tool.slot === "hand" ? " · Changer de main" :
           tool.kind === "poles" || tool.qty === 2 ? " · 2 mains" : "";
         option(tool.name + suffix, tool, () => run("move", { id: tool.id, slot: "hand", side: key }), tool.qty > 2);
       }
       if (item) option("Ranger · " + item.name, item, () => store(item));
       if (menu.children.length === 1) menu.insertAdjacentHTML("beforeend", "<p>Aucun objet à prendre en main.</p>");
-    } else if (key === "water") {
-      // Read the individual flasks only when opening the picker. The next
-      // automatic sip may be from a different flask than the selected one.
-      let items;
-      try {
-        items = command("info", { view: "pack" }).pack.items;
-      } catch (error) {
-        return refresh(error.message);
-      }
-      for (const bottle of items.filter(i => i.kind === "bottle" && i.qty)) {
-        const warning = bottle.untreated ? " · Risque de nausée" : "";
-        option(bottle.name + " · " + bottle.waterMl + " ml" + warning, bottle,
-          () => run("drink", { id: bottle.id }), !bottle.waterMl);
-      }
     } else if (key === "lamp" && item.slot === "worn") {
       modes.forEach((name, mode) => option(mode ? name : "Éteindre", null,
         () => run("light", { mode }), gear.light === mode || !!mode && !item.chargePct));
@@ -130,7 +131,7 @@ export function mountHands(row, command, refresh) {
   menu.onpointerdown = e => { if (e.target === menu) menu.close(); };
 
   function activate(key) {
-    const item = equipmentSlots(gear).find(slot => slot.key === key)?.item;
+    const item = slots.find(slot => slot.key === key)?.item;
     if (!item) return;
     if (item.slot !== "worn") run("move", { id: item.id, slot: "worn", switchOn: key === "lamp" });
     else if (key === "lamp") run("light", { mode: gear.light ? 0 : 2 });
@@ -141,8 +142,11 @@ export function mountHands(row, command, refresh) {
     const button = e.target.closest("[data-cell]");
     if (!button || locked || (ignoreClick && e.detail)) return;
     const key = button.dataset.cell;
-    if (sides.includes(key)) choose(button, key);
-    else activate(key);
+    if (!sides.includes(key)) return activate(key);
+    const { op, item } = slots.find(slot => slot.key === key);
+    if (op === "pack") return openPack();
+    if (op) return run(op, { id: item.id });
+    choose(button, key);
   };
   cells.oncontextmenu = e => {
     const button = e.target.closest("[data-cell]");
@@ -180,11 +184,11 @@ export function mountHands(row, command, refresh) {
   const cancel = () => clearTimeout(timer);
   for (const type of ["pointerup", "pointercancel", "pointerleave"]) cells.addEventListener(type, cancel);
   return {
-    menu, cancel, choose,
-    shortcut(index) {
+    menu, cancel,
+    shortcut(index, repeat) {
       const button = cells.querySelector('[data-cell="' + keys[index] + '"]');
       if (!button?.getClientRects().length) return false;
-      button.click();
+      if (!repeat) button.click();
       return true;
     },
     paint(state) {
@@ -192,16 +196,18 @@ export function mountHands(row, command, refresh) {
       row.hidden = !gear;
       locked = !gear || state.quick.busy || state.paused;
       if (!gear) { if (menu.open) menu.close(); return; }
-      const slots = equipmentSlots(gear);
-      const next = JSON.stringify(slots.map(s => [s.key, s.item?.id, s.text, s.item?.chargePct]));
+      slots = equipmentSlots(gear, state.quick.portions);
+      const next = JSON.stringify(slots.map(s => [s.key, s.item?.id, s.text, s.warning, s.item?.chargePct]));
       if (signature !== next) {
         signature = next;
-        cells.innerHTML = slots.map(({ key, item, active, text }) => {
-          const label = [...new Set([labels[key], item?.name, text].filter(Boolean))].join(" · ");
+        cells.innerHTML = slots.map(({ key, item, active, text, warning }) => {
+          const label = [...new Set([labels[key], item?.name, text, warning].filter(Boolean))].join(" · ");
           const index = keys.indexOf(key) + 1;
           const detail = key === "lamp" ? " " + item.chargePct + "%" : "";
-          return `<button data-cell="${key}" aria-label="${esc(label + detail)}" aria-keyshortcuts="Shift+${index}" title="${esc(label)} · Maj + ${index}" ${active ? "data-active" : ""}>
-            ${art(item)}<span>${labels[key]}</span><b>${esc(text)}<small>${detail}</small></b></button>`;
+          const shortcut = index <= 2 ? String(index) : "Shift+" + index;
+          const hint = index <= 2 ? index : "Maj + " + index;
+          return `<button data-cell="${key}" aria-label="${esc(label + detail)}" aria-keyshortcuts="${shortcut}" title="${esc(label)} · ${hint}" ${active ? "data-active" : ""}>
+            ${art(item)}<span>${index <= 2 ? index + " · " : ""}${labels[key]}</span>${warning ? `<strong>${warning}</strong>` : ""}<b>${esc(text)}<small>${detail}</small></b></button>`;
         }).join("");
         draw(cells, gear);
       }

@@ -3019,10 +3019,27 @@ impl App {
                 );
             }
         }
+        let storage = st
+            .adventure
+            .as_ref()
+            .filter(|a| {
+                !self.weather.reduced
+                    && !a.book.indoors
+                    && !a.pack.camped()
+                    && a.wake.is_none()
+                    && a.evening.is_none()
+                    && a.departure.is_none()
+                    && !st.free.swimming
+                    && st.swim.blend <= 0.1
+                    && self.seat.is_none()
+                    && a.ridge.is_none()
+                    && self.dawn.is_none()
+            })
+            .and_then(|a| a.storage.sample(&a.pack));
         let gesture = st
             .adventure
             .as_ref()
-            .filter(|_| folded == 0. && support == 0.)
+            .filter(|_| folded == 0. && support == 0. && storage.is_none())
             .and_then(|a| a.gestures.motion);
         let (pelvis, torso) = descent_posture(st.slope, moving);
         let k = (dt / ANIM_BLEND_S).min(1.0);
@@ -3146,6 +3163,11 @@ impl App {
                 inverse.transform_vector3(Vec3::new(shift.x, 0., shift.y))
             });
         }
+        if let (Some(motion), Some(look)) = (storage, adventure_look) {
+            if !motion.quick() {
+                motion.pose(rig, &mut pose, look, ground(0.035, 0.615));
+            }
+        }
         let ik = if staging { 1. } else { st.ik as f32 };
         if fall.is_none_or(|m| m.kind == pyren3d_terrain::aventure::Fall::Stumble)
             && ik > 0.0
@@ -3236,6 +3258,11 @@ impl App {
                 a.poles = Default::default();
             }
         }
+        if let (Some(motion), Some(look)) = (storage, adventure_look) {
+            if motion.quick() {
+                motion.pose(rig, &mut pose, look, 0.);
+            }
+        }
         let n = normal_at(feet.x, feet.z);
         if let Some(a) = st.adventure.as_mut().filter(|_| crossing.inside) {
             a.footprints.soak(glam::Vec2::new(feet.x, feet.z));
@@ -3301,13 +3328,20 @@ impl App {
             if evening.is_some() || exit.is_some() || departure.is_some_and(|d| d.elapsed < 8.5) {
                 look.free_hands();
             }
-            if let Some(mesh) = wardrobe.update(look, &mut joints, ground) {
-                self.gpu.dress_runner(&mesh);
+            if let Some(motion) = storage {
+                motion.prepare(&mut look);
             }
+            let mesh = wardrobe.update(look, &mut joints, ground);
             if let Some((tips, length)) = pole_pose {
                 crate::outfit::Wardrobe::aim_poles(&mut joints, tips, length);
             } else if folded > 0. {
                 crate::outfit::Wardrobe::fold_poles(&mut joints, folded);
+            }
+            if let Some(motion) = storage {
+                motion.equipment(wardrobe, look, &mut joints, ground);
+            }
+            if let Some(mesh) = mesh {
+                self.gpu.dress_runner(&mesh);
             }
             if let Some(a) = &mut st.adventure {
                 a.head = Some(model * Mat4::from_cols_array(&joints[wardrobe.head as usize]));

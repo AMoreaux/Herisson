@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import catalogue from "./donnees/catalogue-equipements.v1.json" with { type: "json" };
 import { previewMesh, thumbnail } from "./adventure-avatar.js";
 import { renderBook } from "./adventure-carnet.js";
+import { gripMesh } from "./gear-models.js";
 import { renderMesh } from "./gear-render.js";
 
 // Mirror Product::summary, including articles absent from this particular hut.
@@ -106,4 +107,41 @@ test("la fiche d’escalade distingue l’équipement du sac, du coffre et les i
   assert.match(html, /À équiper · casque/);
   assert.match(html, /Modèle incompatible · piolet/);
   assert.doesNotMatch(html, /Kit de base complet/);
+});
+
+test("chaque référence conserve son modèle et ses couleurs dans la main", () => {
+  const unique = new Map();
+  for (const { id, kind, capacityMl } of items) {
+    const mesh = gripMesh(id, kind, capacityMl);
+    assert.equal(gripMesh(id, kind, capacityMl), mesh);
+    assert.ok(mesh instanceof Float32Array && mesh.length && mesh.length % 10 === 0, id);
+    const colors = new Set();
+    for (let i = 0; i < mesh.length; i += 10) {
+      for (let j = 0; j < 9; j++) assert.ok(Math.abs(mesh[i+j]) < .85, id);
+      const color = mesh[i+9];
+      assert.ok(Number.isInteger(color) && color >= 0 && color <= 0xffffff, id);
+      colors.add(color);
+    }
+    const preview = new Set(previewMesh(null, [{ id, kind, capacityMl }]).map(f => parseInt(f[3].slice(1),16)));
+    if (["food", "battery", "care", "bottle"].includes(kind)) assert.deepEqual(colors, preview, id);
+    const key = Buffer.from(mesh.buffer, 0, mesh.byteLength).toString("base64");
+    assert.ok(!unique.has(key), id + " identique à " + unique.get(key));
+    unique.set(key,id);
+  }
+});
+
+test("une barre est horizontale, les gels sont verticaux et la compote a un bouchon", () => {
+  function dimensions(id) {
+    const mesh = gripMesh(id, "food", 0);
+    const size = [0,1].map(axis => {
+      const values = mesh.filter((_,i) => i % 10 !== 9 && (i % 10) % 3 === axis);
+      return Math.max(...values) - Math.min(...values);
+    });
+    return size;
+  }
+  const [barW,barH] = dimensions("clif-bar-chocolate-chip");
+  const [gelW,gelH] = dimensions("maurten-gel-100");
+  const [pouchW,pouchH] = dimensions("baouw-puree-energetique-mangue-passion-gingembre");
+  assert.ok(barW > 2 * barH && gelH > 1.8 * gelW);
+  assert.ok(pouchH > gelH && pouchW > gelW);
 });

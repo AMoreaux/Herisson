@@ -1,4 +1,4 @@
-// Original low-poly illustrations. Dimensions and colours describe the preview
+// Original low-poly illustrations. Dimensions and colours describe the graphics
 // only. The catalogue remains the source of technical data and gameplay effects.
 import { product } from "./race-catalog.js";
 
@@ -52,12 +52,12 @@ export function geometry(faces) {
       b = ring(h);
     loft([a, b], color);
     quad(...a, color);
-    quad(...b, color);
+    quad(...b.reverse(), color);
   }
   function rod(a, b, r, color, n = 8, end = r) {
     const axis = unit(b.map((v, i) => v - a[i]));
     const u = unit(cross(axis, Math.abs(axis[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])),
-      v = cross(axis, u);
+      v = cross(u, axis);
     const circle = (p, s) => ellipse(n, (c, t) => p.map((x, i) => x + s * (u[i] * c + v[i] * t)));
     loft([Array(n).fill(a), circle(a, r), circle(b, end), Array(n).fill(b)], color);
   }
@@ -612,19 +612,29 @@ function handheld({ box, profile, rod, line }, item, color, accent) {
     }
     return;
   }
-  const form = product(id)?.alimentation?.forme;
+  const spec = product(id);
+  const form = spec?.alimentation?.forme;
   const bar = form === "barre",
     cap = form === "puree" || id.includes("sis-go");
-  const w = bar ? 0.069 : form === "boisson" ? 0.049 : 0.034,
-    h = bar ? 0.026 : 0.065;
-  box(x, y, z, w, h, 0.012, color);
+  const large = spec?.masse_g >= 55;
+  const w = bar ? (large ? .069 : .05) : form === "boisson" ? .049 : cap ? .039 : .034;
+  const h = bar ? (large ? .026 : .021) : large ? .071 : .06;
+  if (cap) {
+    // A filled pouch narrows at its screw neck, leaving the spout exposed.
+    profile(x, y, z, [[-h, 0], [-h, w, .004], [-h * .72, w, .012],
+      [h * .54, w, .012], [h * .84, w * .76, .009], [h, .012, .008], [h, 0]], color, 12);
+  } else {
+    box(x, y, z, w, h, 0.012, color);
+  }
   for (const s of both) {
+    if (cap && s > 0) continue;
     box(x + (bar ? s * w : 0), y + (bar ? 0 : s * h), z, bar ? 0.008 : w, bar ? h : 0.006, 0.004, accent);
     box(x, y + s * h * 0.66, z + 0.012, w * 0.94, h * 0.045, 0.001, snow);
   }
   // Folded crimp seals and a small mountain emblem on the wrapper.
   for (const side of both)
     for (let i = -4; i <= 4; i++) {
+      if (cap && side > 0) continue;
       const dx = bar ? side * w : (i * w) / 5,
         dy = bar ? (i * h) / 5 : side * h;
       box(x + dx, y + dy, z + 0.004, bar ? 0.008 : 0.001, bar ? 0.001 : 0.006, 0.0007, rubber);
@@ -695,6 +705,49 @@ const colorsById = {
 };
 const palette = ["#2aafc9", "#f58036", "#4779bb", "#d2c344", "#c25168", "#52997e", "#e74327", "#e5eee7", "#526389"];
 
+// Full-size layers and shelters are folded or rolled before going in a pack.
+function folded({ box, line, rod, profile }, item, color, trim, accent) {
+  const { kind, id } = item;
+  if (kind === "camp") {
+    const [type, variant] = id.split("-");
+    const r = { tente: .085, tarp: .049, matelas: .069, duvet: .105 }[type];
+    if (!r) return false;
+    const h = ["altitude", "montagne", "mousse", "rando"].includes(variant) ? .22 : .16;
+    rod([-h, 0, 0], [h, 0, 0], r, color, 12);
+    for (const s of both) {
+      rod([s * h * .65, 0, 0], [s * h * .65 + .018, 0, 0], r + .003, ink, 12);
+      box(s * h * .65 + .009, 0, r, .014, .016, .006, steel);
+    }
+    box(0, .003, r, .039, .017, .002, accent);
+    if (type === "matelas") {
+      for (const scale of [.79, .52, .26])
+        rod([h, 0, 0], [h + .004, 0, 0], r * scale, scale === .52 ? color : trim);
+    }
+    return true;
+  }
+  if (!["jacket", "middle", "top", "shorts"].includes(kind)) return false;
+  const h = kind === "shorts" ? .066 : .094;
+  const d = kind === "middle" ? .057 : kind === "jacket" ? .04 : .024;
+  for (const s of both) {
+    box(0, 0, s * d / 2, .106, h, d * .48, color);
+    rod([-.095, s * h, 0], [.095, s * h, 0], d, color, 10);
+  }
+  if (kind === "shorts") {
+    box(0, h, 0, .107, .019, d + .003, ink);
+    for (const s of both) rod([0, h, d + .005], [s * .018, h - .034, d + .005], .002, snow);
+  } else {
+    profile(0, h, 0, [[0, .049, d], [.019, .042, d], [.019, .033, d * .7], [0, .033, d * .7]], trim);
+    if (kind !== "top") {
+      box(0, 0, d, .003, h, .002, trim);
+      box(0, h - .011, d + .003, .005, .012, .003, steel);
+      for (const s of both) line([[s * .075, -.068, d], [s * .093, -.018, d]], .003, accent);
+    }
+    if (kind === "jacket") rod([-.082, h, -d], [.082, h, -d], .043, color);
+  }
+  box(-.054, .034, d, .017, .005, .002, accent);
+  return true;
+}
+
 export function addGear(g, item, worn) {
   const { profile, body, box, line, rod, loop } = g;
   const id = item.id || "";
@@ -706,6 +759,7 @@ export function addGear(g, item, worn) {
   const spec = product(id);
   const capacity = item.capacityMl ?? spec?.hydratation?.volume_ml ?? 0;
   const back = item.slot === "strap";
+  if (item.folded && folded(g, item, color, trim, accent)) return;
   switch (item.kind) {
     case "shorts": {
       const quilted = id === "short-thermique";
@@ -1195,4 +1249,45 @@ export function addGear(g, item, worn) {
       handheld(g, item, color, accent);
       break;
   }
+}
+
+// The runner and inventory share one model per reference. Each face crosses
+// the WASM boundary as three positions in metres and one exact 24-bit RGB.
+// Only wardrobe changes request geometry. Pose updates move its grip joint.
+const gripCache = new Map();
+export function gripMesh(id, kind, capacityMl) {
+  if (gripCache.has(id)) return gripCache.get(id);
+  const faces = [];
+  const zoom = kind === "binoculars" ? Number(id.split("-").at(-1)) : 0;
+  addGear(geometry(faces), { id, kind, capacityMl, zoom, folded: true }, false);
+  const lo = [Infinity, Infinity, Infinity], hi = lo.map(x => -x);
+  for (const [a, b, c] of faces) {
+    for (let i = 0; i < 3; i++) {
+      lo[i] = Math.min(lo[i], a[i], b[i], c[i]);
+      hi[i] = Math.max(hi[i], a[i], b[i], c[i]);
+    }
+  }
+  const span = hi.map((x, i) => x - lo[i]);
+  const grip = lo.map((x, i) => x + span[i] / 2);
+  // Grip the coil by its top and the ice axe under its head. Poles come
+  // out as a collapsed pair, then the walking rig extends the shafts.
+  if (kind === "rope" || kind === "climbingRope") grip[1] = hi[1] - .028;
+  if (kind === "axe") grip[1] = hi[1] - .077;
+  const scale = { gps: .66, watch: .55, harness: .74, lamp: .63, chart: .68 }[kind] ?? 1;
+  const data = new Float32Array(faces.length * 10);
+  let index = 0;
+  for (const [a, b, c, hex] of faces) {
+    if (a === b || b === c || a === c) continue;
+    for (const p of [a, b, c]) {
+      const x = p[0] - grip[0];
+      data[index++] = kind === "poles" ? x - Math.sign(x) * .075 : x * scale;
+      data[index++] = (p[1] - grip[1]) * (kind === "poles" ? .34 : scale);
+      data[index++] = (p[2] - grip[2]) * scale;
+    }
+    data[index++] = parseInt(hex.slice(1), 16);
+  }
+  const mesh = data.subarray(0, index);
+  if (gripCache.size >= 12) gripCache.delete(gripCache.keys().next().value);
+  gripCache.set(id, mesh);
+  return mesh;
 }

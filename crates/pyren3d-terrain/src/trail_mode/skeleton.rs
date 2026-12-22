@@ -636,6 +636,34 @@ impl Rig {
         }
     }
 
+    /// Reach with one hand while retaining the current stride and the other arm.
+    /// The hand axes in the bind pose point out along +/-X.
+    pub fn reach_pocket(&self, pose: &mut Pose, left: bool, palm: Vec3, weight: f32) {
+        let i = usize::from(!left);
+        let side = if left { 1. } else { -1. };
+        let Some(hand) = self.names.iter().position(|n| n == ["hand_l", "hand_r"][i]) else {
+            return;
+        };
+        let [upper, lower] = self.arms[i];
+        let fingers = Vec3::new(-side * 0.75, (palm.y - 1.22).clamp(-0.4, 0.5), 0.35).normalize();
+        self.reach_for(
+            pose,
+            [upper, lower, hand],
+            palm - fingers * 0.065,
+            Vec3::new(side * 0.85, -1., -0.38),
+            weight,
+        );
+        let g = self.globals(pose);
+        let current = Quat::from_mat4(&(g[hand] * self.inverse_bind[hand])).normalize();
+        let desired = Quat::from_rotation_arc(Vec3::X * side, fingers);
+        self.rotate_global(
+            pose,
+            &g,
+            hand,
+            Quat::IDENTITY.slerp(desired * current.inverse(), weight),
+        );
+    }
+
     /// The pole points towards the outside of a bent elbow or knee. Solve
     /// the triangle explicitly for the deep flexion needed near the ground.
     fn reach_for(&self, pose: &mut Pose, chain: [usize; 3], target: Vec3, pole: Vec3, blend: f32) {

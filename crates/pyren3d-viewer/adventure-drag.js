@@ -2,7 +2,13 @@ import { product } from "./race-catalog.js";
 
 const tablet = "pastille-eau";
 const dilution = item => product(item.id)?.alimentation?.dilution_ml;
-const labels = { worn: "Sur moi", left: "Main gauche", right: "Main droite", pocket: "Poche", strap: "Fixation", bag: "Sac" };
+export const storageLabels = {
+  hose:"Tuyau", flaskright:"Bretelle droite", waist:"Ceinture avant", rear:"Poche arrière",
+  sideleft:"Côté gauche", sideright:"Côté droit", jacket:"Poitrine",
+  coatleft:"Veste gauche", coatright:"Veste droite", shortleft:"Short gauche",
+  shortright:"Short droit", shortback:"Dos du short",
+};
+const labels = { ...storageLabels, worn: "Sur moi", left: "Main gauche", right: "Main droite", pocket: "Poche", strap: "Fixation", bag: "Sac" };
 
 // Both the visible character and the temporary targets use the same commands
 // as the detail panel. Only the simulator changes the inventory.
@@ -18,16 +24,15 @@ export function dropAction(item, target, bottle) {
     return { op: "eat", data: { id, bottle: bottle.id },
       message: bottle.name + " · " + (ml ? item.name : "Pastille") + (!bottle.waterMl ? " · À remplir" : "") };
   }
-  if (id === tablet || ml) return;
+  if (id === tablet) return;
   const side = target === "left" || target === "right" ? target : undefined;
   const slot = side ? "hand" : target;
   if (!Object.hasOwn(labels, target) || (slot === item.slot && (!side || item.side === side))) return;
   const move = item.moves?.find(m => m.slot === slot);
-  if (!move && !item.slots?.includes(slot)) return;
-  // A hand swap can stow the previous item, unlike a generic move to "hand".
-  if (move?.error && !side) return { error: move.error };
+  if (!move && (!item.slots?.includes(slot) || (item.moves && !side))) return;
+  if (move?.error && (!side || item.slot !== "hand")) return { error: move.error };
   return { op: "move", data: side ? { id, slot, side } : { id, slot },
-    message: item.name + " · " + labels[target] };
+    message: item.name + " · " + labels[target] + (move?.seconds ? " · " + move.seconds + " s" : "") };
 }
 
 export function inventoryDrag(dialog, getPack, commit, notice) {
@@ -53,6 +58,16 @@ export function inventoryDrag(dialog, getPack, commit, notice) {
       map.set(el, result);
       el.dataset.drop = result.error ? "blocked" : "ready";
     };
+    if (root.matches(".av-storage")) {
+      for (const el of root.querySelectorAll("[data-zone]")) add(el, dropAction(item, el.dataset.zone));
+      return map;
+    }
+    const to = key => {
+      if ((key === "left" || key === "right") && item.slot !== "hand" &&
+          pack.items.some(i=>i.slot === "hand" && (i.side===key || i.kind==="poles" || i.qty===2)))
+        return {error:"Main occupée. Range d’abord le matériel."};
+      return dropAction(item,key);
+    };
     if (item.id === tablet || dilution(item)) {
       for (const b of pack.items.filter(b => b.qty && b.kind === "bottle")) {
         const result = dropAction(item, null, b);
@@ -61,16 +76,17 @@ export function inventoryDrag(dialog, getPack, commit, notice) {
       }
     } else {
       const body = item.slots?.includes("worn") ? "worn" : item.side === "left" ? "right" : "left";
-      for (const el of root.querySelectorAll(".av-wear, .av-doll")) add(el, dropAction(item, body));
+      for (const el of root.querySelectorAll(".av-wear, .av-doll")) add(el, to(body));
       const bag = pack.items.find(i => i.kind === "bag" && i.slot === "worn" && i.qty);
       if (bag && item.slot !== "bag") {
         add(root.querySelector(`.av-wear [data-id="${CSS.escape(bag.id)}"]`), dropAction(item, "bag"));
       }
-      root.querySelectorAll(".av-hands > *").forEach((el, i) => add(el, dropAction(item, i ? "right" : "left")));
+      root.querySelectorAll(".av-hands > *").forEach((el, i) => add(el, to(i ? "right" : "left")));
       const tray = document.createElement("div");
       tray.className = "av-drop-tray";
       for (const [key, label] of Object.entries(labels)) {
-        const result = dropAction(item, key);
+        if (key in storageLabels) continue;
+        const result = to(key);
         if (!result) continue;
         const el = document.createElement("span");
         el.textContent = label;
@@ -86,7 +102,7 @@ export function inventoryDrag(dialog, getPack, commit, notice) {
   dialog.addEventListener("pointerdown", e => {
     if (!e.isPrimary || e.button !== 0) return;
     skipClick = false;
-    const source = e.target.closest("[data-av=pick], [data-av=tablet-pick]");
+    const source = e.target.closest("[data-av=pick], [data-av=tablet-pick], [data-av=stow]");
     const root = source?.closest("[data-inventory]");
     if (!root || source.disabled || choosingTablet) return;
     const pack = getPack();
