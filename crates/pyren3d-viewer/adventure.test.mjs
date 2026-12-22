@@ -78,6 +78,7 @@ test("the journal keeps sightings in Faune without repeating notices below the m
   };
   const book = renderBook("book", state);
   assert.match(book, /Faune/);
+  assert.match(book, /data-av="autonomy"[^>]*>Mon itinéraire/);
   assert.match(book, /Secours/);
   assert.doesNotMatch(book, /Vautour fauve/);
   assert.match(renderBook("animals", state), /Vautour fauve/);
@@ -161,6 +162,24 @@ test("visible models exclude the reserve and equipment inside the bag", () => {
       assert.ok(color, kind);
     }
   }
+});
+
+test("le personnage distingue les deux mains et les poches", () => {
+  const count = previewMesh(person).length;
+  for (const slot of ["hand", "pocket"]) {
+    const bottle = { ...flask, slot };
+    const one = previewMesh(person, [bottle]).length;
+    const two = previewMesh(person, [bottle, { ...bottle, id: "seconde" }]);
+    assert.equal(two.length, count + 2 * (one - count));
+    assert.ok(two.slice(count, one).every(([a]) => a[0] > 0));
+    assert.ok(two.slice(one).every(([a]) => a[0] < 0));
+  }
+  const pair = previewMesh(person, [{ kind: "crampons", slot: "strap" }]).slice(count);
+  assert.ok(pair.length && pair.every(([a]) => a[1] > 0.9 && a[2] < -0.2));
+  const poles = { ...flask, id: "poles", kind: "poles", name: "Bâtons" };
+  const page = renderBook("pack", { pack: { items: [poles], handsFree: 0 } });
+  assert.match(page, /Bâtons · 2 mains/);
+  assert.doesNotMatch(page, /Main libre/);
 });
 
 test("an incident shows its choices and keeps free text inert", () => {
@@ -266,18 +285,15 @@ test("l’autonomie distingue les repas possibles du gaz et des provisions de ma
       supplies: { waterMl: 2600, carbsG: 532 },
     },
   };
-  const html = renderBook("autonomy", state);
-  for (const text of ["9,74 kg", "2,6 L / 2,6 L", "Disponible", "532 g", "100 g · 12 repas",
-    "7 repas", "Le café du matin compte pour un repas", "Confort 8 °C", "Isolation R 2", "1 h 15 min de jeu"]) assert.ok(html.includes(text), text);
-  assert.doesNotMatch(html, /ajoute|data-av="cook"|data-av="pitch"/);
-  assert.match(renderBook("pack", state), /data-av="autonomy"/);
-  assert.match(renderBook("refuge", state), /data-av="autonomy"/);
+  state.pack.waterMl = 2600;
+  const html = renderBook("pack", state);
+  for (const text of ["2,6 L / 2,6 L", "Filtration disponible", "532 g", "100 g", "7 / 7"]) assert.ok(html.includes(text), text);
+  assert.doesNotMatch(html, /data-av="autonomy"|il manque|data-av="cook"|data-av="pitch"/);
+  assert.doesNotMatch(renderBook("refuge", state), /Autonomie du sac/);
   Object.assign(state.autonomy.cooking, { gasG: 19, gasMeals: 2, ignitions: 1, meals: 1 });
-  const limited = renderBook("autonomy", state);
-  assert.match(limited, /cuisiner un repas/);
+  const limited = renderBook("pack", state);
+  assert.match(limited, /1 \/ 7/);
   assert.match(limited, /il manque 37 g de gaz et 6 allumages/);
-  state.status = { camp: { id: "tarp", remaining: 5 } };
-  assert.doesNotMatch(renderBook("pack", state), /data-av="autonomy"/);
 });
 
 test("l’autonomie explique les manques sans équiper les articles du coffre", () => {
@@ -288,17 +304,15 @@ test("l’autonomie explique les manques sans équiper les articles du coffre", 
       cooking: { meals: 0, portions: 3, gasG: 0, ignitions: 0 },
     },
   };
-  const html = renderBook("autonomy", state);
-  assert.match(html, /une tente ou un tarp, un réchaud, du gaz et un briquet ou des allumettes/);
-  assert.doesNotMatch(html, /coffre|Compact/i);
-  assert.match(renderBook("autonomy", { ...state, here: { guarded: true } }), /Au coffre · hors calcul[\s\S]*&lt;Compact&gt;/);
-  assert.match(html, /400 ml/);
+  state.pack.waterMl = 200;
+  const html = renderBook("pack", state);
+  assert.match(html, /un abri, un réchaud, du gaz et 3 allumages/);
+  assert.doesNotMatch(html, /coffre|Compact|data-av="autonomy"/i);
+  assert.match(html, /300 ml pour les poudres/);
   assert.match(html, /135 ml/);
-  assert.match(html, /500 ml/);
-  assert.doesNotMatch(html, /data-av="shop"|<Compact>|NaN|undefined/);
-  state.pack.items.push({ id: "tent", name: "Tente", qty: 1 });
+  state.pack.items.push({ id: "tent", name: "Tente", qty: 1, kind: "camp", slot: "bag" });
   state.autonomy.shelters = ["tent"];
-  assert.match(renderBook("autonomy", state), /ajoute un duvet et un matelas/);
+  assert.match(renderBook("pack", state), /sans duvet ni matelas/);
 });
 
 test("the bivouac department lists only packable camp gear and explains its current use", () => {
@@ -502,7 +516,8 @@ test("gear slots open a specific department and never sell from the trail", () =
   assert.match(renderBook("refuge", { ...state, status: {}, journey: {} }), /data-section="reserve"/);
   const trail = renderBook("pack", { ...state, here: null });
   assert.doesNotMatch(trail, /data-av="browse"/);
-  assert.doesNotMatch(trail, /Catalogue|Boutique|Coffre|data-av="section"|data-model/);
+  assert.doesNotMatch(trail, /Catalogue|Boutique|Coffre|data-av="section"/);
+  assert.match(trail, /data-model/);
   const catalogue=renderBook("shop",{...state,here:null,pack:{...state.pack,shop:[flask]}});
   assert.match(catalogue,/Flasque/);
   assert.doesNotMatch(catalogue,/data-av="pay"/);
@@ -678,7 +693,7 @@ test("field pack ignores stale kit edits on the trail and at unguarded huts", ()
   const pack = { items: [{ ...flask, slot: "pocket" }], plans: [plan], handsFree: 2 };
   for (const here of [null, { guarded: false }]) {
     const html = renderBook("pack", { here, pack }, { kit: { name: plan.name, updating: true } });
-    assert.match(html, /À portée de main[\s\S]*Flasque/);
+    assert.match(html, /Poches[\s\S]*Flasque/);
     assert.doesNotMatch(html, /Mes kits|Rando|coffre|catalogue|boutique/i);
     assert.doesNotMatch(html, /data-av="(kit-update|save|load|kit-new)"|av-config/);
   }
@@ -1391,7 +1406,8 @@ test("le sac de terrain ne montre que les objets emportés et leurs actions", ()
   const items = [hidden, food, { ...flask, waterMl: 400 }, { ...food, id: "shirt", name: "T-shirt", kind: "top", slot: "worn", qty: 1 }];
   const state = { pack: { items, shop: vendor.pack.shop, handsFree: 1, massG: 510, waterMl: 400 } };
   const render = selected => renderBook("pack", state, { section: "reserve", selected });
-  assert.match(render(), /Dans le sac[\s\S]*Barre[\s\S]*À portée de main[\s\S]*Flasque[\s\S]*Sur moi[\s\S]*T-shirt/);
+  assert.doesNotMatch(render(), /Mains libres/);
+  assert.match(render(), /Dans le sac[\s\S]*Barre[\s\S]*Sur moi[\s\S]*T-shirt[\s\S]*data-model[\s\S]*En main[\s\S]*Main libre[\s\S]*Flasque/);
   assert.match(render(food.id), /Manger/);
   assert.match(render(flask.id), /Boire/);
   for (const id of [food.id, hidden.id, flask.id])

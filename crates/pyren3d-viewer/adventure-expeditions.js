@@ -518,7 +518,7 @@ function routeDetail(s, item, advice, alternative, stock) {
     ${stop && !advice ? note(stop) : ""}
     ${atHut && !editing ? checklist(item, s, prepare, group, checks) : reason ? `<p class="av-warning">${esc(reason)}</p>` : ""}
     `;
-  const gearLinks = `<div class="av-gear-links">${button("pack", "Équipement")}${button("autonomy", "Autonomie du sac")}</div>`;
+  const gearLinks = `<div class="av-gear-links">${button("pack", "Équipement")}${button("autonomy", "Mon itinéraire")}</div>`;
   if (editing) return `${heading}
     <div class="av-loadout"><b>Sac · ${num(stock.massG)} g</b><span>${num(stock.usedMl)} / ${num(stock.capacityMl)} ml</span></div>
     ${route.forecast ? note("Fatigue prévue · " + finalFatigue(route.forecast)) : ""}
@@ -639,6 +639,7 @@ export function expeditions(view, s, ui, command) {
     ${routes.length ? `<div class="av-sort"><h3>Expéditions</h3>${sort}</div>
       ${routes.map(item => questRow(s, item, choice === item)).join("")}` : ""}
     <div class="av-challenges">${section("Défis", goals.filter(item => item !== pinned))}</div>
+    ${actions(button("autonomy", "Mon itinéraire", "", 'data-plan-list'))}
     ${actions(button("passages", "Comparer les voies"), button("notices", "Annonces du refuge"))}
   </div>`;
   const alternative = advice ? easy : open.find(item => item !== choice && !item.readiness.short) || open.find(item => item !== choice);

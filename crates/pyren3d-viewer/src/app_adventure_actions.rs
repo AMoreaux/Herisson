@@ -268,8 +268,8 @@ impl Adventure {
         if self.party.free_rescue() {
             state["journey"]["rescueCost"] = json!(0);
         }
-        if view == "pack" && !self.book.plan.is_empty() {
-            state["plan"] = self.plan_view();
+        if matches!(view, "pack" | "autonomy") {
+            state["autonomy"] = self.pack.autonomy(run);
         }
         if view == "summit" {
             state["summits"] = json!(self
@@ -291,7 +291,6 @@ impl Adventure {
                 "access":self.journey.summit_access(run,&target.id)});
         }
         if view == "autonomy" {
-            state["autonomy"] = self.pack.autonomy(run);
             state["stages"] = self.stage_options(p);
         }
         if view == "pack" && !self.journey.resting() {
