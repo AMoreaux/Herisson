@@ -91,6 +91,19 @@ impl Readings {
             "dilution": (s.rt.nutrition.dilution_risk * 100.).round(),
             "drift": (s.physio.drift_end * 1000.).round() / 10.,
         });
+        let hunger = s.rt.hunger();
+        if hunger > 0. {
+            let strain = &s.rt.resilience;
+            snapshot["hunger"] = json!({
+                "level": hunger,
+                "walking": strain.walking,
+                "rest": strain.recovery_s.ceil() as u32,
+                "critical": strain.pressure >= 0.75,
+            });
+        }
+        if s.rt.state.dietary.available_g > 0. {
+            snapshot["availableG"] = json!(s.rt.state.dietary.available_g.round() as u32);
+        }
         let loads = |values: [f64; 3]| {
             let [acute, deep, damage] = values.map(|x| (x * 1000.).round() as u16);
             json!({"acute":acute,"deep":deep,"damage":damage})

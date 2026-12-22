@@ -2,7 +2,7 @@ import { equipmentSlots, pageAfterSwipe } from "./hud-hands.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { adventureClock, adventureSheet, adventureStep, fatigueLevel, paintAdventure, panoramaReady, slopePercent } from "./adventure-hud.js";
-import { walkBanner, gpsSummary, gaugeReadings, quickActions, riverAction, followAction, elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, resourceWarning, seatWarning, trailView } from "./hud.js";
+import { walkBanner, gpsSummary, gaugeReadings, quickActions, riverAction, followAction, elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, hungerWarning, resourceWarning, seatWarning, trailView } from "./hud.js";
 
 test("panorama only opens when a walker is still in an outdoor adventure view", () => {
   const still = { adventure: true, camera: "chase", velocity: 0, journal: {} };
@@ -526,4 +526,18 @@ test("Aventure signale une gorgée non traitée même loin du cours d’eau", ()
   assert.match(quickActions(s, []).fill.badge, /sans traiter/);
   s.quick.fill = { tablet: true, allowed: true };
   assert.equal(quickActions(s, []).fill.badge, "Purifier");
+});
+
+test("fringale warns through digestion, forced rest and imminent withdrawal", () => {
+  const hunger = { level: 1 };
+  const state = { vitals: { hunger } };
+  assert.match(hungerWarning(state), /Ralentis et mange/);
+  state.vitals.digestingG = 12;
+  assert.match(hungerWarning(state), /Digestion/);
+  hunger.critical = true;
+  assert.match(hungerWarning(state), /Abandon/);
+  hunger.rest = 90;
+  assert.match(hungerWarning(state), /90 s/);
+  delete state.vitals.hunger;
+  assert.equal(hungerWarning(state), "");
 });

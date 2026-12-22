@@ -175,6 +175,10 @@ export function runnerGauges(s, compact = false, summary = false) {
     gauge(key, name, percent(c[key]), trend(c[key], p?.[key]), track(c[key])),
   ).join("");
   return `<section class="tv-meters" aria-label="État du coureur">
+    <div class="tv-nutrition">
+    ${v.hunger ? '<strong class="tv-hunger">Fringale' + (v.hunger.critical ? ' · Risque d’abandon' : '') + '</strong>' : ""}
+    ${v.availableG && lowReserve(c) ? `<small class="tv-fuel">Glucides absorbés disponibles · ${Number(v.availableG)} g</small>` : ""}
+    </div>
     <div class="tv-gauge-list">
     ${gauge("water", "Hydratation", v.balanceMl == null ? "Indisponible" : signed(v.balanceMl) + " ml",
       trend(c.water, p?.water, ["Bilan en baisse", "Bilan en hausse"]),
@@ -246,6 +250,7 @@ function nutritionDetail(v, portions, adventure) {
   const c = v.current;
   const lines = [
     "Glycogène restant · " + precisePercent(c.carbs),
+    ...(v.availableG ? [v.availableG + " g absorbés encore disponibles"] : []),
     "Charge digestive · " + precisePercent(c.gut) + (digestion[v.digestion] ? " · " + digestion[v.digestion] : ""),
   ];
   if (v.digestingG != null) lines.push(v.digestingG + " g de glucides à digérer");
@@ -420,7 +425,9 @@ export function mountReadings(host, compact) {
           current.className = gauge.className;
           current.querySelector(".tv-reading").replaceWith(gauge.querySelector(".tv-reading"));
         }
-        host.querySelector(".tv-heart").replaceWith(template.content.querySelector(".tv-heart"));
+        for (const selector of [".tv-nutrition", ".tv-heart"]) {
+          host.querySelector(selector).replaceWith(template.content.querySelector(selector));
+        }
       }
       for (const button of host.querySelectorAll(".gauge-hit")) {
         const caption = button.parentElement.querySelector(".tv-caption");

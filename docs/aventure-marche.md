@@ -239,9 +239,23 @@ Touche l’état du personnage à côté du carnet pour ouvrir **Équipement**. 
 
 Dans le sac, ouvre **Couverture de survie** et choisis **Déplier une couverture**. Une unité protège du froid pendant 15 minutes de jeu. Le compte à rebours près du carnet affiche le temps réel de jeu restant. Reprendre la sauvegarde conserve ce délai. Les effets du froid s’atténuent à mesure que la jauge redescend.
 
+## Garder ses appuis
+
+Quand tu vas trop vite sur un terrain exposé, un avertissement indique une vitesse à viser. Plus tes jambes sont fatiguées, plus cette vitesse baisse. Ralentis jusqu’à ce que l’alerte disparaisse. Après une chute, retrouve dans le bilan la pente, ton allure, l’état de tes jambes et le geste qui aurait réduit le risque.
+
+Sur une traversée, regarde aussi la pente qui descend sur le côté. Une trajectoire presque horizontale peut longer un versant très raide. Ralentis dans les pierriers et sur roche mouillée. Les jambes fatiguées, le froid, les rafales sur un versant exposé et une mauvaise visibilité augmentent le danger. La frontale et les crampons réduisent les risques correspondants.
+
+| Incident | Conséquence dans le jeu |
+| --- | --- |
+| Trébuchement | Tu écartes les bras et retrouves tes appuis. La vitesse reste limitée à 0,65 m/s pendant cinq secondes simulées. |
+| Chute avec blessure | Tu peux marcher à 1 m/s pendant cinq minutes, ou t’arrêter 90 secondes puis boiter 90 secondes. Une trousse réduit l’arrêt à dix secondes et la boiterie suivante à 35 secondes. |
+| Dévissage | Tu glisses dans la pente puis le décompte des secours commence. |
+
+Une chute interrompt le guidage automatique. La pause suspend l’animation. Avec la réduction des animations, le résultat est immédiat.
+
 ## Appeler les secours du jeu
 
-Une chute, un épuisement prolongé, une hypothermie sévère ou une défaillance persistante liée à l’eau, aux réserves ou à la digestion interrompt la marche. Tu disposes de **60 secondes réelles de jeu actif** pour appeler. La pause et le passage en arrière-plan suspendent le décompte. Reprendre la sauvegarde conserve le temps restant.
+Un dévissage, un épuisement prolongé, une hypothermie sévère ou une défaillance persistante liée à l’eau, aux réserves ou à la digestion interrompt la marche. Tu disposes de **60 secondes réelles de jeu actif** pour appeler. La pause et le passage en arrière-plan suspendent le décompte. Reprendre la sauvegarde conserve le temps restant.
 
 - **Appeler les secours** te ramène au dernier refuge gardé visité. Le retour volontaire coûte 100 gouttes et l’évacuation en détresse 250, dans la limite du solde. Un repli impossible après interruption de cordée reste gratuit. Tu gardes ton eau et tu récupères pendant deux minutes. Après une chute, tu peux cocher **Utiliser une trousse** pour consommer celle que tu emportes et réduire la récupération à dix secondes.
 - **Sans appel**, ton personnage meurt à la fin du décompte. Il réapparaît au refuge avec zéro goutte de monnaie et tous ses contenants vides, boissons préparées comprises. Tu gardes les objets restants, les kits, le coffre et les découvertes. Tu peux reprendre de l’eau au refuge avant de repartir.

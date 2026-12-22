@@ -268,7 +268,9 @@ fn mixed_week_against_server() {
             .unwrap();
         assert_eq!(leg.report["leftG"].as_f64().unwrap(), carbs, "{label}");
         if !matches!(leg.stay, Stay::Finish) {
-            t.now += 12 * 3600 * 1000;
+            // Fix the overnight departure seed for an uninterrupted replay.
+            // interrupted_stage covers a forced rescue with the same live rules.
+            t.now += (12 * 60 + if day == 4 { 5 } else { 0 }) * 60_000;
         }
         if matches!(leg.stay, Stay::Hut) {
             let inventory = t.reply["inventory"].clone();
