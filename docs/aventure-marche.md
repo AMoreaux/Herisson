@@ -60,6 +60,8 @@ Quand la montagne blanchit, la terre et les graviers du sentier disparaissent so
 
 Quand le personnage monte sur de la roche nue classée comme passage rocheux raide (30° à 50° dans le sens de marche), il replie ses bâtons derrière les épaules, fléchit les jambes et prend appui alternativement sur les deux mains. Chaque main cherche une prise sur le relief affiché et la conserve pendant la poussée. Les bâtons reviennent en main à la sortie du passage ou à l’arrêt. Sans bâtons, les mains libres prennent directement appui.
 
+La fatigue des bras déjà calculée par la simulation se lit dans le mouvement. Les mains tremblent légèrement entre deux prises. Quand la fatigue s’accentue, le personnage garde une main en appui et secoue l’autre avant-bras, en alternant les côtés. Le buste se soulève au rythme du souffle audible et de la buée par temps froid. Le geste ne réduit pas la fatigue et n’interrompt pas la progression.
+
 Ce geste local ne déplace aucun équipement dans le sac et ne modifie ni l’allure ni les limites de franchissement. Les prises suivent le sol, pas les blocs décoratifs. Une main occupée par un autre objet, la neige, la glace, les gués et le réglage de mouvement réduit empêchent ce geste.
 
 Dans les éboulis cartographiés, un appui sur une pente d’environ 13° ou plus peut détacher un caillou. Il rebondit sur le relief affiché pendant quelques secondes, même si on s’arrête. Le son suit la direction des impacts, perd ses aigus et s’atténue avec la distance. Il dépend du volume des pas. Les pierres décoratives ne sont pas des obstacles pour ces rebonds. L’effet est désactivé sur glacier, sous un manteau neigeux marqué et en mouvement réduit. Aucune trace n’est sauvegardée.

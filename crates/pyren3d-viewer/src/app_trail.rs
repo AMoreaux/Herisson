@@ -3010,6 +3010,14 @@ impl App {
                 folded = a.scramble.folded();
             }
             support = a.scramble.support(poles);
+            if on_foot {
+                a.scramble.strain(
+                    dt as f32,
+                    a.physio.run.rt.visible_fatigue().arms as f32,
+                    st.phases[1],
+                    support,
+                );
+            }
         }
         let gesture = st
             .adventure
@@ -3170,6 +3178,11 @@ impl App {
                     [Vec3::ZERO; 2]
                 };
                 let stow = (std::f32::consts::PI * folded).sin().max(0.);
+                // Raise the chest before solving the wrists so grips stay put.
+                let chest = a.scramble.chest();
+                if chest > 0. {
+                    rig.apply_posture(&mut pose, 0., 4.5 * chest);
+                }
                 rig.scramble(&mut pose, targets, support, stow);
             }
             let length = adventure_look
