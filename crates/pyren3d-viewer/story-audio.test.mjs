@@ -231,6 +231,22 @@ test("the passing hiker has independent contacts and can walk away alone", () =>
   mix(null, 0);
 });
 
+test("scree strikes once per bounce and loses brightness in the distance without another step", () => {
+  const ctx = context(), mix = landscapeAmbience(ctx);
+  mix(adventure, .45);
+  const strikes = () => ctx.filters.filter(b => b.Q.value === 12);
+  const before = strikes().length;
+  const hit = (id, distance) => mix({ ...adventure, pebble: [id, distance, -.7, .85] }, .45);
+  hit(1, 2);
+  hit(1, 2);
+  assert.equal(strikes().length, before + 1);
+  const near = strikes().at(-1).frequency.value;
+  hit(2, 15);
+  assert.equal(strikes().length, before + 2);
+  assert.ok(strikes().at(-1).frequency.value < near);
+  mix(null, 0);
+});
+
 test("pole tips click once per rocky contact on the steps bus", () => {
   const ctx = context(), mix = landscapeAmbience(ctx);
   const play = (stride, poleStone) => mix({ ...adventure, stride, footing: "stone", poleStone }, .45);

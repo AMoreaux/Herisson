@@ -28,6 +28,8 @@ mod adventure_poles;
 #[cfg(any(target_arch = "wasm32", test))]
 mod adventure_powder;
 #[cfg(any(target_arch = "wasm32", test))]
+mod adventure_scree;
+#[cfg(any(target_arch = "wasm32", test))]
 mod adventure_spindrift;
 #[cfg(any(target_arch = "wasm32", test))]
 mod bivouac;
