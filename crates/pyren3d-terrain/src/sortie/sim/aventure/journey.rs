@@ -277,6 +277,17 @@ impl Journey {
         following: bool,
         sheltered: bool,
     ) -> StepOut {
+        self.step_activity(run, input, following, sheltered, None)
+    }
+
+    pub(super) fn step_activity(
+        &mut self,
+        run: &mut Sortie,
+        input: ManualInput,
+        following: bool,
+        sheltered: bool,
+        climbing: Option<crate::physio::performance::ClimbingWork>,
+    ) -> StepOut {
         if self.resting()
             || self.waiting()
             || run.rt.resilience.retired.is_some()
@@ -288,7 +299,7 @@ impl Journey {
         let (d, up, down) = (before.meters, before.up, before.down);
 
         run.rt.thermal_loads.sheltered = sheltered || self.events.blanket_until > run.clock_s;
-        let output = run.step(Motion::Manual(input));
+        let output = run.step_activity(Motion::Manual(input), climbing);
         if sheltered && output.frame.is_some() && !run.rt.last_load.moving {
             Self::replenish(run, 1.);
         }
@@ -309,7 +320,7 @@ impl Journey {
                 f.readout.m_tech,
             );
         }
-        if meters <= 0. || !rt.last_load.moving {
+        if (meters <= 0. && climbing.is_none()) || !rt.last_load.moving {
             self.outing.z2_s = 0;
             self.outing.low_breath = false;
             return output;

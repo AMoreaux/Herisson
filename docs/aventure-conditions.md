@@ -75,6 +75,17 @@ Le seuil de 30° est une convention de jeu. Le sol reste décrit séparément, n
 
 Le profil regroupe les portions contiguës par type et surface et sépare les montées des descentes pour les seuils de pente. Les 32 premières sections indiquent les distances horizontales depuis le départ (`fromM`, `toM`) et la lecture à la pente absolue maximale (`peak`). Même si `truncated` signale des sections supplémentaires, `firstBeyondWalkingM` donne la distance de la première sonde au-delà de 50° et `missingSlope` signale tout manque de relief terrestre. La pente lissée de l’effort, les refus locaux de déplacement et le premier contrôle bloquant `firstBlock` restent indépendants de ce profil.
 
+### Progression sur une longueur d’escalade
+
+Le moteur Rust `aventure::climbing::Pitch::advance` simule une seconde sur un segment droit défini par deux positions, une technique, une difficulté de jeu entre 0 et 1 et une exigence de corde. Le rocher équipé et le rappel demandent une longueur de corde explicite. Le rappel descend uniquement. La via ferrata et la glace raide utilisent leurs propres équipements. Ces réglages servent au jeu.
+
+L’appelant doit avoir validé le passage, la cordée et les conditions. La carte et le GPS ne déclenchent encore aucune escalade. La limite de marche reste en vigueur. Un refus (équipement, pause, action en cours, position hors du segment ou longueur terminée) laisse la sortie et le sac intacts.
+
+- Le dernier point enregistré dans la sortie suffit pour reprendre avec la même longueur. Le pas est borné au point final. L’appel consomme déjà la seconde de la sortie et du sac. L’horloge civile reste gérée par l’appelant comme en marche.
+- La progression suit la distance en trois dimensions. Le carnet garde la distance horizontale et son filtre de dénivelé habituel. Sur une verticale, le temps actif et le dénivelé continuent sans ajouter de mètres horizontaux.
+- L’effort choisi, le poids, la difficulté et les fatigues modulent la vitesse. Le moteur utilise le terrain technique pour le coût énergétique et remplace la charge musculaire de marche par celle de la technique. La fatigue immédiate des bras monte plus vite en prise. Les charges profondes et les dommages persistent avec les mêmes règles de récupération et de sauvegarde.
+- Au relais, une seconde immobile ordinaire permet de récupérer. La pause du jeu fige la simulation.
+
 ### Règles des passages
 
 - La [matrice de matériel](../crates/pyren3d-terrain/src/physio/materiel.rs) détermine le besoin de crampons et de piolet. Le conseil tient compte de la compatibilité du modèle porté avec le terrain, même en solo sur un névé. Les contrôles saisonniers du jeu hors glacier commencent à 2 500 m sur les versants d’au moins 20°. Les pas réels conservent aussi les contrôles physiques du simulateur.

@@ -27,6 +27,7 @@ use crate::weather::{series::GroundState, MeteoParams};
 use serde::{Deserialize, Serialize};
 
 pub mod climate;
+pub mod climbing;
 mod journey;
 mod lodging;
 pub use lodging::{HutEstimate, HutNight, HutService};
