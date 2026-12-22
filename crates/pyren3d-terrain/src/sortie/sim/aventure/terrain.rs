@@ -42,6 +42,10 @@ pub struct TerrainReading {
 }
 
 impl TerrainReading {
+    pub fn uphill_rock(self) -> bool {
+        self.passage == Some(Passage::SteepRock) && self.slope_deg.is_some_and(|s| s > 0.)
+    }
+
     pub(super) fn classify(
         flags: AreaFlags,
         class: Class,
@@ -213,6 +217,10 @@ mod tests {
             ..Default::default()
         };
         let sample = |flags, class, deg| TerrainReading::classify(flags, class, None, Some(deg));
+        assert!(sample(rock, Class::Dry, 30.).uphill_rock());
+        assert!(!sample(rock, Class::Dry, -38.).uphill_rock());
+        assert!(!sample(rock, Class::Dry, 51.).uphill_rock());
+        assert!(!sample(rock, Class::Frozen, 38.).uphill_rock());
         assert_eq!(
             sample(rock, Class::Dry, 38.).passage,
             Some(Passage::SteepRock)

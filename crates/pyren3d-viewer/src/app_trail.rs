@@ -2791,6 +2791,24 @@ impl App {
         // cadence ×2 at most).
         let auto = self.trail_time_multiplier();
         let exit = self.tent_exit();
+        let uphill_rock = self.trail.adventure.as_ref().is_some_and(|a| {
+            let [x, _, z] = self.trail.feet;
+            self.trail.speed > 0.
+                && !self.weather.reduced
+                && !self.trail.free.reversing
+                && self
+                    .trail_state
+                    .areas
+                    .as_ref()
+                    .is_some_and(|areas| areas.flags_at(x, z).bare_rock)
+                && pyren3d_terrain::aventure::terrain_at(
+                    self,
+                    &a.physio.run,
+                    [x, z],
+                    self.trail.heading,
+                )
+                .uphill_rock()
+        });
         let st = &mut self.trail;
         let replay = st.sub == SubMode::Replay;
         let multiplier = if replay {
@@ -2928,7 +2946,31 @@ impl App {
                 );
             }
         }
-        let gesture = st.adventure.as_ref().and_then(|a| a.gestures.motion);
+        let mut folded = 0.;
+        let mut support = 0.;
+        if let (Some(a), Some(look)) = (&mut st.adventure, adventure_look) {
+            let poles = look.pole_length().is_some();
+            if !standing
+                || self.weather.reduced
+                || a.gestures.balance.recovering()
+                || (!poles && look.gesture_gear().occupied)
+                || crossing.inside
+            {
+                a.scramble = Default::default();
+            } else if on_foot {
+                a.scramble
+                    .advance(dt as f32, uphill_rock && moving && cover < 0.3, poles);
+            }
+            if poles {
+                folded = a.scramble.folded();
+            }
+            support = a.scramble.support(poles);
+        }
+        let gesture = st
+            .adventure
+            .as_ref()
+            .filter(|_| folded == 0. && support == 0.)
+            .and_then(|a| a.gestures.motion);
         let (pelvis, torso) = descent_posture(st.slope, moving);
         let k = (dt / ANIM_BLEND_S).min(1.0);
         st.posture.0 += (pelvis - st.posture.0) * k;
@@ -2964,7 +3006,7 @@ impl App {
                 motion.apply(rig, &mut pose);
             }
             if let Some(a) = &st.adventure {
-                let angles = a.gestures.gaze.angles;
+                let angles = a.gestures.gaze.angles * (1. - support);
                 let scan = 0.15 * (st.phases[1] * std::f32::consts::TAU).cos();
                 rig.glance(
                     &mut pose,
@@ -3050,7 +3092,7 @@ impl App {
                 inverse.transform_vector3(normal_at(w.x, w.z)).normalize()
             };
             let lift = if walking == Some(true) {
-                weights.climb_lift(tempo) + 0.115 * ford
+                weights.climb_lift(tempo) + 0.115 * ford + 0.08 * support
             } else {
                 0.
             };
@@ -3059,10 +3101,23 @@ impl App {
         let mut pole_hole = None;
         let mut pole_pose = None;
         if let Some(a) = &mut st.adventure {
+            if folded > 0. || support > 0. {
+                let targets = if support > 0. {
+                    a.scramble.targets(model, st.phases[1], ground)
+                } else {
+                    [Vec3::ZERO; 2]
+                };
+                let stow = (std::f32::consts::PI * folded).sin().max(0.);
+                rig.scramble(&mut pose, targets, support, stow);
+            }
             let length = adventure_look
                 .and_then(|look| look.pole_length())
                 .filter(|_| {
-                    standing && moving && !surface.water && !a.gestures.balance.recovering()
+                    folded == 0.
+                        && standing
+                        && moving
+                        && !surface.water
+                        && !a.gestures.balance.recovering()
                 });
             if let Some(length) = length {
                 let fatigue = a.physio.run.rt.visible_fatigue().arms as f32;
@@ -3176,6 +3231,8 @@ impl App {
             }
             if let Some((tips, length)) = pole_pose {
                 crate::outfit::Wardrobe::aim_poles(&mut joints, tips, length);
+            } else if folded > 0. {
+                crate::outfit::Wardrobe::fold_poles(&mut joints, folded);
             }
             if let Some(a) = &mut st.adventure {
                 a.head = Some(model * Mat4::from_cols_array(&joints[wardrobe.head as usize]));
