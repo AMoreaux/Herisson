@@ -500,11 +500,7 @@ impl App {
     }
 
     pub(in crate::app) fn camp_camera(&self) -> &'static str {
-        if self.mobile.is_some() {
-            "drone"
-        } else {
-            "orbit"
-        }
+        "drone"
     }
 
     pub(super) fn start_camp_dream(&mut self) -> Result<(), &'static str> {

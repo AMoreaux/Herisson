@@ -4,7 +4,7 @@ import { adventureCommand, adventureDesk, packStatus } from "./adventure.js";
 import { adventureClock, adventureHelp, adventurePanorama, adventureSheet, adventureVitals, fatigueLevel, mountCampDream, mountForm, paintAdventure, slopePercent } from "./adventure-hud.js";
 import { courseLimit, mountSoloLive, routeProgress, runnerNotice } from "./solo-live.js";
 import { packEditor } from "./pack-editor.js";
-import { mobileView } from "./mobile.js";
+import { adventureViews, mobileView, setMobileViews } from "./mobile.js";
 import { soloPanel } from "./solo-events.js";
 import { mountJournal, recentAlerts, soloJournal, soloShortcut } from "./race-journal.js";
 import { icons, esc } from "./course.js";
@@ -700,9 +700,7 @@ function init() {
       ${press("sit",'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 5h18v6H3zM2 15h20M6 11v9m12-9v9"/></svg>S’asseoir','id="rh-sit" class="rh-discovery"')}
       ${press("view:center",icon("center"),'id="rh-center" aria-label="Recentrer sur le coureur" title="Recentrer sur le coureur"')}
       ${press("views",icon("camera")+'<span id="rh-view-label"></span>'+icon("arrow"),'id="rh-view-toggle" aria-expanded="false" aria-controls="rh-view-list" title="Changer de caméra · C"')}
-      <div id="rh-view-list" hidden role="group" aria-label="Caméras">
-        ${Object.entries(cameraNames).map(([k,label])=>press("view:"+k,label)).join("")}
-      </div>
+      <div id="rh-view-list" hidden role="group" aria-label="Caméras"></div>
     </div>
     <div id="rh-stop-walk" class="rh-discovery" hidden role="group" aria-label="Navigation GPS">
       ${icon("pin")}
@@ -1612,7 +1610,7 @@ function init() {
       : s.camera === "map" && s.discovery && !s.adventure
       ? "Sommet ou refuge pour se téléporter · Terrain pour marcher · M Retour"
       : "Clic pour avancer · Glisser pour regarder · C Caméra · M Carte");
-    set("rh-view-label", s.camera === "map" ? "Caméra" : cameraNames[s.camera]);
+    set("rh-view-label", s.adventure ? adventureViews[s.camera] : s.camera === "map" ? "Caméra" : cameraNames[s.camera]);
     for (const b of by("rh-view-list").children)
       b.setAttribute("aria-pressed", b.dataset.h === "view:" + s.camera);
     if (touchView) {
@@ -1863,6 +1861,9 @@ function init() {
       explore(false);
       root.hidden = !next;
       root.dataset.view = trailView(next);
+      const names = next?.adventure ? adventureViews : cameraNames;
+      by("rh-view-list").innerHTML = Object.entries(names).map(([key, label]) => press("view:" + key, label)).join("");
+      if (touchView) setMobileViews(touchView, next?.adventure);
       set("rh-stats-label", next?.adventure ? "Trajet" : "Mesures");
       set("rh-target-label", next?.adventure ? "Consigne" : "Intensité");
       by("rh-power").setAttribute("aria-label", next?.adventure ? "Consigne d’intensité" : "Intensité");
@@ -1893,7 +1894,7 @@ function init() {
         if (next.discovery) by("rh-more").before(by("rh-speed"));
         else by("rh-timer").after(by("rh-speed"));
         by("viewport").toggleAttribute("data-sheet", next.adventure || (root.hasAttribute("data-expanded") && !next.discovery));
-        const initialCamera = next.adventure ? "drone" : "map";
+        const initialCamera = next.adventure ? "chase" : "map";
         if (next.camera !== initialCamera) control("camera", initialCamera);
       }
       if (next?.discovery) expandControls(body.hasAttribute("data-mobile"));

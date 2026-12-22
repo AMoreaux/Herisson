@@ -22,6 +22,7 @@ struct ViewTransition {
 #[derive(Default)]
 pub(super) struct Navigation {
     pub view: View,
+    pub drone: crate::adventure_camera::DroneOrbit,
     back: Option<&'static str>,
     pub following: bool,
     pub manual_zoom: bool,
@@ -220,7 +221,7 @@ impl App {
         if self.mobile.is_some() && self.trail.sub.keyboard() {
             self.mobile = Some(Default::default());
             self.nav_select(if self.trail.adventure.is_some() {
-                "drone"
+                "chase"
             } else {
                 "map"
             });
@@ -248,9 +249,12 @@ impl App {
     }
 
     pub(super) fn nav_cycle(&mut self) {
+        if self.trail.adventure.is_some() {
+            self.nav_select(crate::adventure_camera::next_view(self.nav_camera()));
+            return;
+        }
         self.nav_select(match self.nav_camera() {
             "orbit" => "chase",
-            "chase" if self.trail.adventure.is_some() => "eyes",
             "chase" => "free",
             "free" => "eyes",
             _ => "orbit",
@@ -261,25 +265,42 @@ impl App {
         if self.mode != CameraMode::Trail || !self.trail.sub.keyboard() {
             return;
         }
+        let adventure = self.trail.adventure.is_some();
         if kind == "trail" {
             if !self.nav.overview() {
                 return;
             }
-            kind = self.nav.back.unwrap_or("orbit");
+            kind = self
+                .nav
+                .back
+                .unwrap_or(if adventure { "chase" } else { "orbit" });
         }
         if kind == "center" && self.mobile.is_some() {
             self.touch_map(&serde_json::json!({"reset":true}));
             return;
         }
         if kind == "center" {
-            kind = if self.nav.overview() { "map" } else { "orbit" };
+            kind = if self.nav.overview() {
+                "map"
+            } else if adventure {
+                "chase"
+            } else {
+                "orbit"
+            };
         }
-        if self.trail.adventure.is_some() && kind == "free" {
+        if adventure && kind == "orbit" {
+            kind = "chase";
+        }
+        if adventure && kind == "free" {
             return;
         }
         let next = match kind {
             "map" => View::Map,
-            "drone" if self.mobile.is_some() || self.trail.sub == SubMode::Realistic => View::Drone,
+            "drone"
+                if adventure || self.mobile.is_some() || self.trail.sub == SubMode::Realistic =>
+            {
+                View::Drone
+            }
             "free" => View::Free,
             "orbit" => View::Orbit,
             "chase" | "eyes" => View::Chase,
@@ -297,6 +318,9 @@ impl App {
             self.nav.layers = Default::default();
         }
         self.nav.view = next;
+        if next == View::Drone {
+            self.nav.drone = Default::default();
+        }
         self.nav.following = matches!(next, View::Map | View::Drone);
         self.nav.destination = None;
         self.discover.descent = None;
@@ -361,7 +385,9 @@ impl App {
     }
 
     pub(super) fn return_from_teleport(&mut self) {
-        self.nav_select(if self.mobile.is_some() {
+        self.nav_select(if self.trail.adventure.is_some() {
+            "chase"
+        } else if self.mobile.is_some() {
             "drone"
         } else {
             "orbit"

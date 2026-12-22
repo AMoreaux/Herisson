@@ -76,13 +76,19 @@ export function installMobile() {
   gestures(canvas, send);
 }
 
+export const adventureViews = { eyes: "Immersive", chase: "Poursuite", drone: "Drone", map: "Carte" };
+
+export function setMobileViews(view, adventure) {
+  const names = adventure ? adventureViews : { map: "Carte", drone: "Drone", eyes: "Immersive" };
+  view.replaceChildren(...Object.entries(names).map(([key, label]) => new Option(label, key)));
+  view.value = adventure ? "chase" : "map";
+}
+
 export function mobileView(onChange) {
   const view = document.createElement("select");
   view.className = "mobile-view";
   view.setAttribute("aria-label", "Vue de la caméra");
-  view.add(new Option("Carte", "map"));
-  view.add(new Option("Drone", "drone"));
-  view.add(new Option("Immersive", "eyes"));
+  setMobileViews(view, false);
   view.onchange = () => onChange(view.value);
   return view;
 }

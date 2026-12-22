@@ -51,6 +51,28 @@ impl MobileMap {
 
 impl App {
     pub(super) fn touch_map(&mut self, v: &Value) {
+        let number = |key: &str| v[key].as_f64().unwrap_or_default() as f32;
+        if self.mode == CameraMode::Trail
+            && self.race.is_none()
+            && self.trail.adventure.is_some()
+            && self.nav.view == super::app_navigation::View::Chase
+            && self.trail.eye_pitch.is_none()
+        {
+            if v["tap"] == true {
+                self.trail_click(number("x"), number("y"));
+            } else if v["reset"] == true {
+                self.nav_select("chase");
+            } else if v["scale"].is_number() {
+                let camera = &mut self.trail.camera;
+                camera.distance = pyren3d_terrain::trail_mode::camera::clamp_distance(
+                    camera.distance / f64::from(number("scale").clamp(0.5, 2.)),
+                );
+                camera.orbit(-f64::from(number("rotation")), 0.);
+            } else {
+                self.trail_orbit(-number("dx") * 0.28, -number("dy") * 0.2);
+            }
+            return;
+        }
         let aerial = self.trail.adventure.is_some() && self.nav.overview();
         let auto = (aerial && self.mobile.as_ref().is_some_and(|v| v.centre.is_none()))
             .then(|| self.aerial_frame(MOBILE_FOV));
@@ -72,7 +94,6 @@ impl App {
             let [x, _, z] = self.trail.feet;
             ([x as f32, z as f32], eyes, drone)
         };
-        let number = |key: &str| v[key].as_f64().unwrap_or_default() as f32;
         if v["tap"] == true {
             if self.race.is_none() && self.trail.sub == SubMode::FreeRun {
                 self.trail_click(number("x"), number("y"));

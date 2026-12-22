@@ -8,7 +8,9 @@ Le bandeau **Parcours du jour** ouvre Aventure. Sauf incident en cours, la carte
 
 La carte **Aventure** propose **Commencer** ou **Reprendre** selon la partie disponible. Revenir en arrière pendant la création du personnage ferme la fenêtre sans créer de partie.
 
-Sur ordinateur, une nouvelle aventure et la reprise d’une sauvegarde s’ouvrent en vue **Poursuite**, derrière le personnage. Sur téléphone, la vue **Drone** se rapproche du personnage sur le parking de l’Hospice pour cadrer le départ, puis reprend de la hauteur en chemin.
+Sur ordinateur et sur téléphone, tu commences ou reprends ton aventure en **Poursuite**, derrière ton personnage. Le sélecteur propose **Immersive**, **Poursuite**, **Drone** et **Carte**. Au clavier, **C** passe à la vue suivante. La boussole ouvre la carte et revient à la vue précédente.
+
+En Poursuite et en Drone, glisse pour tourner la caméra. Pince l’écran ou utilise la molette pour zoomer.
 
 Un compte Strava ou COROS est nécessaire. Si la synchronisation est indisponible, tu peux reprendre la copie locale de ton compte. Sans copie locale, choisis **Réessayer** ou **Retour à l’accueil**.
 
@@ -20,7 +22,7 @@ Comme dans les Parenthèses, les ombres des nuages parcourent les pentes, la bru
 
 ### Écouter le sentier
 
-En marchant, tu peux entendre les semelles froisser les feuilles, faire rouler de petits cailloux ou tasser la neige. Les pas suivent la foulée, même quand tu accélères. Leur écho porte davantage sur la roche qu’en forêt. En vue Drone, les pas s’éloignent mais tu continues à entendre les ruisseaux et le clapot au bord du sentier. En caméra libre, le point d’écoute suit la caméra.
+En marchant, tu peux entendre les semelles froisser les feuilles, faire rouler de petits cailloux ou tasser la neige. Les pas suivent la foulée, même quand tu accélères. Leur écho porte davantage sur la roche qu’en forêt. En vue Drone, les pas s’éloignent mais tu continues à entendre les ruisseaux et le clapot au bord du sentier.
 
 Quand les commandes s’effacent pendant une halte, le vent s’adoucit et les sons de la rive ou du feuillage ressortent. Une phrase musicale des [Parenthèses](decouverte.md#écouter-les-récits) entre doucement. Au bord d’un lac en journée, tu peux reconnaître le thème du **Lac à l’envers**. À l’aube, c’est celui du **Voleur d’aurore**. Le lieu, la lumière et la météo guident le choix de chaque phrase. Entre deux phrases, tu entends le paysage seul pendant douze secondes. Le premier geste fait disparaître la musique en fondu.
 
@@ -31,6 +33,8 @@ Dans **Sons** ou **Options > Réglages**, mets **Musique des haltes** à zéro p
 ### Marcher à la frontale
 
 À la tombée de la nuit, ouvre la fiche de la frontale que tu portes dans **Équipement**. Choisis **Éco**, **Standard** ou **Puissant**. Un cercle de lumière éclaire les premiers pas et le centre du faisceau porte plus loin quand tu augmentes la puissance.
+
+En marchant, les vues **Poursuite** et **Drone** se redressent légèrement en montée et plongent vers la vallée en descente. Ce mouvement supplémentaire est désactivé si tu réduis les animations.
 
 En vue **Poursuite**, la lumière suit la tête du personnage, même si tu tournes la caméra autour de lui. En vue **Immersive**, elle suit la direction de ton regard sur le plan horizontal. La pente change l’endroit où le faisceau touche le sol. La lumière s’estompe au lever du jour. Pense à choisir **Éteindre** pour préserver la batterie.
 
@@ -108,15 +112,15 @@ Le bouton est indisponible pendant la nage, dans un refuge, en pause ou pendant 
 
 ### Faire une pause contemplative
 
-En vue **Poursuite**, **Orbitale** ou **Drone**, arrête-toi six secondes sans toucher aux commandes. Les commandes et les noms de sommets s’effacent. La caméra s’élève un peu et élargit le cadre pendant huit secondes, puis se pose. En vue **Immersive** ou si tu as activé la réduction des animations, le cadrage reste fixe.
+En vue **Poursuite** ou **Drone**, arrête-toi six secondes sans toucher aux commandes. Les commandes et les noms de sommets s’effacent. La caméra s’élève un peu et élargit le cadre pendant huit secondes, puis se pose. En vue **Immersive** ou si tu as activé la réduction des animations, le cadrage reste fixe.
 
-Bouge la souris, touche l’écran ou utilise le clavier pour retrouver les commandes. Le premier toucher sur le paysage sert uniquement à les faire revenir. Le suivant peut lancer un trajet. La carte, la caméra libre, le guidage GPS, les actions en cours et les alertes qui demandent ton attention gardent leurs commandes.
+Bouge la souris, touche l’écran ou utilise le clavier pour retrouver les commandes. Le premier toucher sur le paysage sert uniquement à les faire revenir. Le suivant peut lancer un trajet. La carte, le guidage GPS, les actions en cours et les alertes qui demandent ton attention gardent leurs commandes.
 
 Pendant cette halte, le temps passe et le personnage reste exposé au froid. Pour suspendre la simulation, utilise **Pause** ou **Espace**. La pause automatique après trois minutes d’inactivité reste active.
 
 ### Franchir un col ou atteindre un sommet
 
-En vue **Poursuite**, **Orbitale** ou **Drone**, une rafale accompagne l’arrivée validée par le carnet. Si tu continues à marcher, tu gardes la main sur l’allure et la direction. Pour profiter du panorama, arrête-toi un instant près du lieu, une fois le guidage terminé. Le marcheur reprend son souffle et quelques notes des Parenthèses se font entendre.
+En vue **Poursuite** ou **Drone**, une rafale accompagne l’arrivée validée par le carnet. Si tu continues à marcher, tu gardes la main sur l’allure et la direction. Pour profiter du panorama, arrête-toi un instant près du lieu, une fois le guidage terminé. Le marcheur reprend son souffle et quelques notes des Parenthèses se font entendre.
 
 Au col, le regard passe au-dessus du marcheur et cherche la vallée de l’autre côté. Au sommet, la caméra s’élève davantage et décrit un arc autour de lui. Le cadrage dépend du relief chargé et de la direction d’arrivée. Pendant le mouvement, la boussole et le tracé s’effacent. Les gros rochers au premier plan s’estompent pour dégager la vue. La brume et les nuages peuvent masquer le paysage.
 
@@ -424,7 +428,7 @@ Tu peux annuler un montage ou recevoir les secours sans attendre cette scène. L
 
 ## Voir le bivouac en 3D
 
-Toucher le décompte ou **Bivouac** puis **Voir le bivouac en 3D**. Sur téléphone, cette commande ouvre la vue Drone près de l’abri. Sur ordinateur, elle centre la vue Orbitale. On peut tourner autour du camp, zoomer et revenir à la carte, y compris pendant le sommeil.
+Toucher le décompte ou **Bivouac** puis **Voir le bivouac en 3D**. Cette commande ouvre la vue **Drone** près de l’abri. On peut tourner autour du camp, zoomer et revenir à la carte, y compris pendant le sommeil.
 
 La toile roulée apparaît d’abord au sol. Les arceaux de la tente ou les mâts du tarp se dressent, puis la toile et les haubans se mettent en place. Une fois le montage terminé, le couchage visible correspond au matériel du sac utilisé pour la nuit. Pendant le sommeil, le marcheur est représenté sous l’abri. Au réveil, il se tient à nouveau près du bivouac.
 
@@ -491,7 +495,7 @@ Le son suit la météo du camp, même quand le rêve t’emmène ailleurs. Il re
 
 Un rêve des [Parenthèses](decouverte.md#parenthèses) accompagne le sommeil. À la première étape, une traînée dorée survole l’Aneto dans **Le voleur d’aurore**. À la deuxième, la pluie remonte vers les étoiles dans **Le lac à l’envers**. À la troisième, une cloche répond au **Fil des lanternes**. Le cycle recommence ensuite. Chaque extrait garde le rythme du récit original. La sieste et le dortoir restent sans rêve.
 
-Les commandes s’effacent après quelques secondes. Bouge la souris ou touche l’écran pour les retrouver. **Pause** ou **Espace** suspend le sommeil et le rêve ensemble. **Retour au bivouac** ou **Échap** rétablit la vue libre du camp pendant que le sommeil se poursuit. Dans **Bivouac**, **Rêver** rejoint le récit au moment correspondant au temps restant. Si tu as demandé moins d’animations sur ton appareil, le rêve attend ce geste. Il ne se relance pas automatiquement après un rechargement.
+Les commandes s’effacent après quelques secondes. Bouge la souris ou touche l’écran pour les retrouver. **Pause** ou **Espace** suspend le sommeil et le rêve ensemble. **Retour au bivouac** ou **Échap** rétablit la vue du camp pendant que le sommeil se poursuit. Dans **Bivouac**, **Rêver** rejoint le récit au moment correspondant au temps restant. Si tu as demandé moins d’animations sur ton appareil, le rêve attend ce geste. Il ne se relance pas automatiquement après un rechargement.
 
 Pendant ce voyage, le marcheur reste au camp. Seule la météo du bivouac compte pour la récupération. Le rêve ne crée ni trace ni sauvegarde.
 
@@ -501,7 +505,7 @@ Pendant le rêve, choisis **Sous la toile**. Tu peux aussi ouvrir cette vue depu
 
 La caméra se place à hauteur du duvet, face à l’entrée. La toile et le duvet encadrent le relief affiché en direct. Le tarp laisse voir davantage de paysage. Sous la pluie, des filets d’eau suivent les pans de l’abri. La neige ne produit pas de ruissellement. Avec les animations réduites, les gouttes restent immobiles.
 
-Le rêve laisse place à cette vue huit secondes avant la fin de la nuit. Si tu as quitté le rêve, tu gardes la vue libre jusqu’au réveil. Ces plans ne rallongent pas le repos.
+Le rêve laisse place à cette vue huit secondes avant la fin de la nuit. Si tu as quitté le rêve, tu gardes la vue du camp jusqu’au réveil. Ces plans ne rallongent pas le repos.
 
 ### Le jour se lève au bivouac
 

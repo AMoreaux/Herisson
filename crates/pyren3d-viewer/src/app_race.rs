@@ -116,11 +116,11 @@ impl App {
         labels.set_attribute("style", &style).ok();
     }
     // Use the same oblique tracking shot for broadcasts and local runners.
-    pub(super) fn drone_camera(&self, target: Vec3, heading: f32) -> Camera {
+    pub(super) fn drone_camera(&self, target: Vec3, heading: f32, slope_frame: f32) -> Camera {
         let (yaw, pitch, zoom) = self
             .mobile
             .as_ref()
-            .map_or((0., 0., 1.), |v| v.drone_orbit());
+            .map_or_else(|| self.nav.drone.pose(), |v| v.drone_orbit());
         let courtyard = if self.trail.adventure.is_some() && self.mobile.is_some() {
             crate::adventure_camera::courtyard(target.x, target.z)
         } else {
@@ -129,7 +129,9 @@ impl App {
         // Keep the van and the entrance below the mobile HUD and above the sheet.
         let framing = (courtyard / 0.55).min(1.);
         let zoom = zoom * (1. - 0.83 * courtyard);
-        let (s, c) = (pitch + 15. * courtyard).to_radians().sin_cos();
+        // Rotate around the walker, keeping the zoom and the manual orbit intact.
+        let tilt = 5. * slope_frame * (34. + yaw).to_radians().cos() * (1. - framing);
+        let (s, c) = (pitch + tilt + 15. * courtyard).to_radians().sin_cos();
         let range = (36. * c + 22. * s) * zoom;
         let lift = (22. * c - 36. * s) * zoom;
         let shift = if self.mobile.is_some() && self.canvas.has_attribute("data-sheet") {
@@ -253,7 +255,7 @@ impl App {
         } else if scene.ceremony {
             self.follow_camera(target, heading + 180., 4.5, 0.6, -6., 56.)
         } else if scene.drone {
-            self.drone_camera(target, heading)
+            self.drone_camera(target, heading, 0.)
         } else {
             self.follow_camera(target, heading, 5.4, 1.65, -1., 56.)
         };

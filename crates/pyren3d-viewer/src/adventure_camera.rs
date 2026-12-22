@@ -1,8 +1,39 @@
-//! A single, reversible move relative to the live trail camera. Nothing here
+//! Reversible framing relative to the live trail camera. Nothing here
 //! changes the player's heading, zoom, destination or simulation clock.
 
 mod ridge;
 pub(crate) use ridge::{Ridge, Shot};
+
+pub(crate) fn next_view(current: &str) -> &'static str {
+    match current {
+        "eyes" => "chase",
+        "chase" => "drone",
+        "drone" => "map",
+        _ => "eyes",
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct DroneOrbit {
+    yaw: f32,
+    pitch: f32,
+    zoom_steps: f32,
+}
+
+impl DroneOrbit {
+    pub fn rotate(&mut self, yaw: f32, pitch: f32) {
+        self.yaw = (self.yaw + yaw).rem_euclid(360.);
+        self.pitch = (self.pitch - pitch).clamp(-40., 22.);
+    }
+
+    pub fn zoom(&mut self, steps: f32) {
+        self.zoom_steps = (self.zoom_steps + steps).clamp(-6., 5.);
+    }
+
+    pub fn pose(&self) -> (f32, f32, f32) {
+        (self.yaw, self.pitch, 1.2_f32.powf(-self.zoom_steps))
+    }
+}
 
 /// Height above the focus, independent of screen size.
 pub(crate) const AERIAL_HEIGHT: f32 = 240.;
@@ -66,6 +97,27 @@ pub(crate) fn courtyard(x: f32, z: f32) -> f32 {
     (0.55 * proximity(HOSPICE_POS)).max(0.9 * proximity(*HOSPICE_ACCESS.last().unwrap()))
 }
 
+/// Fraction of the slope adjustment. Never feed the offset back into the orbit.
+#[derive(Default)]
+pub(crate) struct SlopeFraming(f32);
+
+impl SlopeFraming {
+    pub fn advance(&mut self, dt: f32, grade_deg: f32, moving: bool, enabled: bool) -> f32 {
+        if !enabled {
+            self.0 = 0.;
+            return 0.;
+        }
+        // Ignore small undulations. Ease back to neutral when standing still.
+        let target = if moving {
+            grade_deg.signum() * ((grade_deg.abs() - 1.) / 14.).clamp(0., 1.)
+        } else {
+            0.
+        };
+        self.0 += (target - self.0) * (1. - (-dt / 0.95).exp());
+        self.0
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Panorama {
     progress: f32,
@@ -89,6 +141,50 @@ impl Panorama {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adventure_cycle_and_drone_controls() {
+        let views = ["eyes", "chase", "drone", "map", "eyes"];
+        for pair in views.windows(2) {
+            assert_eq!(next_view(pair[0]), pair[1]);
+        }
+        let mut orbit = DroneOrbit::default();
+        assert_eq!(orbit.pose(), (0., 0., 1.));
+        orbit.rotate(-20., -50.);
+        orbit.zoom(20.);
+        let (yaw, pitch, scale) = orbit.pose();
+        assert_eq!((yaw, pitch), (340., 22.));
+        assert!((0.4..1.).contains(&scale));
+    }
+
+    #[test]
+    fn slope_framing_is_gentle_symmetric_and_frame_rate_independent() {
+        let run = |hz: usize, slope| {
+            let mut view = SlopeFraming::default();
+            for _ in 0..hz {
+                view.advance(1. / hz as f32, slope, true, true);
+            }
+            view.0
+        };
+        assert_eq!(run(30, -0.9), 0.);
+        let up = run(30, 8.);
+        assert!((0.3..0.35).contains(&up));
+        assert!((up + run(120, -8.)).abs() < 0.0001);
+        assert_eq!(run(60, 15.), run(60, 65.));
+    }
+
+    #[test]
+    fn crest_and_stop_ease_out_but_disabling_clears_the_offset() {
+        let mut view = SlopeFraming::default();
+        let up = view.advance(1., 15., true, true);
+        let crest = view.advance(0.016, -15., true, true);
+        assert!(crest > 0. && crest < up);
+        assert!(view.advance(1., -15., true, true) < 0.);
+        assert!(view.advance(6., -15., false, true).abs() < 0.003);
+        view.advance(1., 15., true, true);
+        assert_eq!(view.advance(0., 15., true, false), 0.);
+        assert_eq!(view.advance(1., 0., true, true), 0.);
+    }
 
     #[test]
     fn aerial_centres_in_the_clear_area_and_limits_long_routes() {
