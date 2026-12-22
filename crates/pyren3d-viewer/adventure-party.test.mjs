@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { disconnectedParty, escapeOptions } from "./adventure-party.js";
+import { disconnectedParty, encounters, escapeOptions } from "./adventure-party.js";
 
 test("the 180 seconds are real and a stale receipt grants no visit", () => {
   const ready = { confirmed: true, approved: "peak", receipt: "permit", members: [{ id: "1" }, { id: "2" }] };
@@ -186,4 +186,28 @@ test("retry the first failed lookup and ignore late replies across a reconnectio
   assert.equal(snapshots.at(-1).confirmed, false, "a failed durable lock must not grant passage");
   assert.equal(snapshots.at(-1).paused, true);
   updateParty(null);
+});
+
+test("encounters keep guidance beyond invitation range until visibility is lost", () => {
+  const solo = { members: [], ids: [] };
+  const peer = { id: "b", name: "Vic", nearby: true, outdoors: true };
+  const [row] = encounters([peer], solo);
+  assert.ok(row.propose && row.guide && !row.watching);
+  assert.deepEqual(encounters([peer], solo, null, { id: "b" }), []);
+  const far = { ...peer, nearby: false };
+  assert.deepEqual(encounters([far], solo), []);
+  const [tracked] = encounters([far], solo, "b");
+  assert.ok(tracked.watching && tracked.guide && !tracked.propose);
+  assert.deepEqual(encounters([{ ...far, outdoors: false }], solo, "b"), []);
+  assert.deepEqual(encounters([], solo, "b"), []);
+});
+
+test("only the leader can invite outside the group, with a free place", () => {
+  const group = { self: "a", leader: "a", ids: ["a", "b"], members: [{}, {}] };
+  const peers = ["b", "c"].map((id) => ({ id, nearby: true, outdoors: true }));
+  const rows = encounters(peers, group);
+  assert.deepEqual(rows.map((r) => r.propose), [false, true]);
+  assert.ok(rows.every((r) => r.guide));
+  assert.ok(encounters(peers, { ...group, leader: "b" }).every((r) => !r.propose));
+  assert.ok(encounters(peers, { ...group, members: [{}, {}, {}, {}] }).every((r) => !r.propose));
 });

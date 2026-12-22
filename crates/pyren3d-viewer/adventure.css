@@ -476,8 +476,7 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
     max-height: calc(100dvh - 12px);
   }
 }
-#av-optics:not([hidden]),
-#adventure-party:not([hidden]) {
+#av-optics:not([hidden]) {
   position: fixed;
   z-index: 26;
   top: calc(140px + env(safe-area-inset-top));
@@ -554,12 +553,6 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
   display: block;
   margin-bottom: 0.8rem;
   line-height: 1.5;
-}
-@media (max-width: 650px) {
-  #adventure-party:not([hidden]) {
-    top: calc(180px + env(safe-area-inset-top));
-    max-height: 34dvh;
-  }
 }
 
 /* Inventory and refuge trading share the carnet shell and the live balance. */
@@ -1302,6 +1295,18 @@ body:has(#av-placement:not([hidden])) :is(
   transform-origin: left center;
   transform: rotate(var(--angle));
 }
+body:has(#av-visited:not([hidden])) #av-people text { display: none; }
+#av-visited .av-player {
+  max-width: min(180px, 42vw);
+  background: #102b3cf5;
+  border-color: #73d4f4;
+  padding: 8px 11px;
+  font-size: 13px;
+}
+#av-visited .av-player span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#av-visited .av-player svg { stroke: #73d4f4; }
+#av-visited .av-player::after { background: #73d4f4; }
+#av-visited .av-player:is(:hover, :focus-visible) { background: #19516c; }
 #av-visited button:is(:hover, :focus-visible) { background: #98410c; }
 /* Attached below the journal, outside the layout and hit area of its controls. */
 #av-feed {

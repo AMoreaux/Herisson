@@ -51,20 +51,29 @@ impl App {
                 .adventure
                 .as_ref()
                 .is_some_and(|a| a.pack.camped());
-        let gps = self
+        let can_walk = self.trail.adventure.as_ref().is_some_and(|a| {
+            !stationary
+                && !a.book.indoors
+                && !a.party.paused()
+                && a.pack.busy_s() == 0
+                && !a.journey.stopped(&a.physio.run)
+        });
+        if can_walk {
+            self.handoff_rendezvous();
+        }
+        let pursuit = self
             .trail
             .adventure
-            .as_ref()
-            .is_some_and(|a| {
-                !stationary
-                    && !a.party.paused()
-                    && a.pack.busy_s() == 0
-                    && !a.journey.stopped(&a.physio.run)
-            })
+            .as_mut()
+            .and_then(|a| a.follow.as_mut())
+            .filter(|_| can_walk)
+            .and_then(|f| f.steering([x, y]));
+        let gps = can_walk
             .then(|| self.trail.walk.steering(&self.trail.free))
             .flatten();
+        let steering = pursuit.or(gps);
         let mut keys = keys;
-        let course = if let Some((heading, _)) = gps {
+        let course = if let Some((heading, _)) = steering {
             keys.forward = true;
             self.trail.free.course_deg = heading;
             heading
@@ -79,7 +88,11 @@ impl App {
             index: self.trail.snap_index.as_ref().map(|(_, index)| index),
             visible: self.trail_state.toggle.visible,
         };
-        let guidance = paths.guide(&self.trail.free, swimming, keys, dt);
+        let guidance = if pursuit.is_some() {
+            None
+        } else {
+            paths.guide(&self.trail.free, swimming, keys, dt)
+        };
         let mut guide = guidance.map(|g| (g.tangent_deg, [0.0; 2]));
         self.trail.snap_status = paths.status();
         if let Some(drive) = self.trail.drive.as_mut() {
@@ -241,7 +254,7 @@ impl App {
                         moving: true,
                     };
                     let v = rt.speed(effort, at);
-                    if let Some((_, remaining)) = gps {
+                    if let Some((_, remaining)) = steering {
                         return v.min(remaining / dt);
                     }
                     if back {

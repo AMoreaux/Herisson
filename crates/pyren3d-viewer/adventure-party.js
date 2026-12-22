@@ -17,6 +17,7 @@ const label = {
   rope: "le portage de la corde",
   leader: "la tête de cordée",
 };
+let launcher, caption, panel, compass, following, noticeTimer;
 let command,
   section,
   lastDraw = "",
@@ -30,7 +31,8 @@ let snapshot = empty(),
   checking,
   retryAt = 0,
   controller;
-const declined = new Set(),
+const pending = new Map(),
+  declined = new Set(),
   messages = new Map();
 let leaving = false;
 const stamp = () => performance.now();
@@ -51,7 +53,9 @@ function bindWait(id) {
     leaving = false;
     messages.clear();
     declined.clear();
+    pending.clear();
     notice = "";
+    following = null;
   }
   waitKey = key;
   deadline = 0;
@@ -105,6 +109,8 @@ function publish(state) {
   const resumed = state.party !== snapshot.party || snapshot.paused;
   snapshot = state;
   snapshot.ids = state.members.map((m) => m.id);
+  if (!snapshot.ids.length) pending.clear();
+  for (const id of snapshot.ids) pending.delete(id);
   command("party", { state: snapshot });
   window.dispatchEvent(new CustomEvent("adventure-party", { detail: snapshot }));
   for (const m of snapshot.members) {
@@ -276,12 +282,18 @@ async function submit(op, fields = {}) {
     if (op === "invite") {
       if (!sendInvite(fields.target, fields.nonce))
         throw Error("Envoi différé. Réessaie à proximité du partenaire.");
+      pending.set(fields.target, fields.nonce);
+      setTimeout(() => {
+        if (pending.get(fields.target) !== fields.nonce) return;
+        pending.delete(fields.target);
+        draw();
+      }, 60000);
       notice = "Invitation envoyée pour 60 s.";
     }
     if (op === "accept") incoming = null;
     if (op === "leave") {
       leaving = false;
-      notice = "Tu as quitté le groupe.";
+      panel?.close();
     }
     if (supplies.has(op)) notice = "Proposition envoyée. Reste à l’arrêt jusqu’à la réponse.";
   } catch (error) {
@@ -293,6 +305,11 @@ async function submit(op, fields = {}) {
 }
 
 export function invite(id) {
+  if (pending.has(id)) {
+    notice = "Invitation déjà envoyée.";
+    draw();
+    return Promise.resolve();
+  }
   if (!people().peers.some((p) => p.id === id && p.nearby)) {
     report(Error("Rapproche-toi de ton partenaire."));
     return Promise.resolve();
@@ -311,6 +328,7 @@ function button(parent, text, action) {
   const b = element(parent, "button", text);
   b.type = "button";
   b.onclick = action;
+  return b;
 }
 
 function suppliesMenu(parent, member) {
@@ -327,13 +345,65 @@ function suppliesMenu(parent, member) {
   if (!choices.length) element(parent, "small", "Aucune provision ni corde à proposer.");
 }
 
+// Tracking only uses positions already shared in the massif. The 30 m
+// threshold applies to starting it, not to keeping a moving partner in view.
+export function encounters(peers, group, following, incoming) {
+  const canInvite = !incoming && (!group.members.length || (group.self === group.leader && group.members.length < 4));
+  return peers.flatMap((p) => {
+    const watching = p.outdoors && p.id === following;
+    const propose = canInvite && p.nearby && !group.ids.includes(p.id);
+    const guide = watching || (p.nearby && p.outdoors && p.id !== incoming?.id);
+    return propose || guide ? [{ id: p.id, name: p.name, watching, propose, guide }] : [];
+  });
+}
+
+export function followPlayer(id) {
+  if (!live || !panel) return;
+  if (id && !people().peers.some((p) => p.id === id && p.nearby && p.outdoors)) {
+    report(Error("Ce joueur n’est plus à proximité."));
+    return;
+  }
+  try {
+    command("presence", { event: "follow", id });
+  } catch (error) {
+    report(error);
+    return;
+  }
+  following = id;
+  panel.close();
+  draw();
+}
+
 function draw() {
   if (!section) return;
   const peers = people().peers;
   const s = snapshot;
-  const others = peers.filter((p) => p.nearby && !s.ids.includes(p.id));
+  const tracked = peers.find((p) => p.id === following && p.outdoors);
+  if (!tracked) following = null;
+  compass.follow(tracked);
+  const rows = encounters(peers, s, following, incoming);
   const names = new Map(peers.map((p) => [p.id, p.name]));
   const name = (id) => (id === s.self ? "Toi" : names.get(id) || "Partenaire");
+  const urgent = s.paused || s.retry || s.incomplete || s.retreat || s.freeRescue;
+  const offer = s.offers.some((o) => !declined.has(o.nonce));
+  let title = rows.length > 1 ? rows.length + " à proximité" : rows[0]?.name || "Cordée";
+  if (incoming) title = "Invitation · " + name(incoming.id);
+  else if (s.paused) title = "Reconnexion · " + s.remaining + " s";
+  else if (urgent) title = "Cordée à vérifier";
+  else if (offer) title = "Proposition";
+  else if (tracked) title = "Suivi · " + tracked.name + " · " + Math.round(tracked.distance) + " m";
+  else if (s.members.length > 1) title = (s.confirmed ? "Cordée" : "Groupe") + " · " + s.members.length;
+  else if (s.members.length) title = pending.size ? "Invitation envoyée" : "Mon groupe";
+  if (caption.textContent !== title) {
+    caption.textContent = title;
+    launcher.title = title + " · Voir les actions";
+  }
+  launcher.classList.toggle("attention", !!(incoming || urgent || offer));
+  if (notice && notice !== panel.dataset.notice) {
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => { notice = ""; draw(); }, 5000);
+  }
+  panel.dataset.notice = notice;
   const memberText = s.members.map((m) => [name(m.id), m.id, m.absent, m.tied, m.harness, m.rope]);
   const key = JSON.stringify([
     live,
@@ -351,23 +421,29 @@ function draw() {
     s.retreat,
     s.incomplete,
     s.retry,
-    others.map((p) => p.id),
+    rows,
+    [...pending.keys()],
     [...declined],
   ]);
   if (key === lastDraw) return;
   lastDraw = key;
-  section.hidden = !live || !(incoming || s.members.length || s.paused || notice || others.length);
-  section.replaceChildren();
-  if (section.hidden) return;
-  const summary = element(section, "div");
+  section.hidden = !live || !(incoming || s.members.length || urgent || notice || rows.length);
+  if (section.hidden) {
+    panel.close();
+    return;
+  }
+  panel.replaceChildren();
+  const summary = element(panel, "div");
+  summary.className = "party-heading";
   const heading = s.paused
     ? "Reconnexion · " + s.remaining + " s"
     : s.confirmed
       ? "Cordée · " + s.members.length + " · " + Math.floor(s.rope / (s.members.length - 1)) + " m par brin"
       : s.members.length > 1
         ? "Groupe · " + s.members.length + "/4"
-        : "Cordée";
+        : incoming ? "Invitation en cordée" : "Rencontres";
   element(summary, "strong", heading);
+  button(summary, "×", () => panel.close()).setAttribute("aria-label", "Fermer");
   if (notice) element(summary, "span", notice).setAttribute("role", "status");
   if (s.retry)
     element(
@@ -389,7 +465,7 @@ function draw() {
   }
   for (const offer of s.offers) {
     if (declined.has(offer.nonce)) continue;
-    const group = element(section, "div");
+    const group = element(panel, "div");
     element(group, "span", name(offer.sender) + " propose " + label[offer.kind] + ".");
     const accept = (container) =>
       submit("accept", { nonce: offer.nonce, container, transfer: supplies.has(offer.kind) });
@@ -409,7 +485,7 @@ function draw() {
   if (s.members.length > 1) {
     const self = s.members.find((m) => m.id === s.self);
     element(
-      section,
+      panel,
       "small",
       s.confirmed
         ? "Restez à portée de corde."
@@ -418,7 +494,7 @@ function draw() {
     button(summary, self?.tied ? "Se désencorder" : "S’encorder", () => submit(self?.tied ? "untie" : "tie"));
   }
   for (const m of s.members) {
-    const part = element(section, "details");
+    const part = element(panel, "details");
     element(
       part,
       "summary",
@@ -439,22 +515,53 @@ function draw() {
       }
     };
   }
-  if (!s.members.length || (s.self === s.leader && s.members.length < 4))
-    for (const p of others) button(section, "Inviter " + p.name, () => invite(p.id));
+  for (const { id, name, watching, propose, guide } of rows) {
+    const row = element(panel, "div");
+    row.className = "party-peer";
+    element(row, "strong", name);
+    if (propose && pending.has(id)) element(row, "small", "En attente de réponse");
+    else if (propose) button(row, "Proposer une cordée", () => invite(id));
+    if (guide) {
+      button(row, watching ? "Ne plus suivre" : "Suivre", () => followPlayer(watching ? null : id));
+    }
+  }
+  if (rows.some((row) => row.guide))
+    element(panel, "small", "Marche automatique. Déplace-toi pour reprendre la main.");
   for (const u of s.updates) {
     if (u.kind === "rope" && !u.returned)
-      button(section, "Restituer la corde", () => submit("return", { nonce: u.nonce }));
+      button(panel, "Restituer la corde", () => submit("return", { nonce: u.nonce }));
   }
-  if (s.members.length) button(section, "Quitter le groupe", () => submit("leave"));
+  if (s.members.length) button(panel, "Quitter le groupe", () => submit("leave"));
 }
 
-export function installParty(dispatch) {
+export function installParty(dispatch, navigation) {
+  compass = navigation;
   command = dispatch;
   controller?.abort();
   controller = new AbortController();
   const { signal } = controller;
   section = document.getElementById("adventure-party");
-  section?.addEventListener("keydown", (event) => event.stopPropagation(), { signal });
+  if (section) {
+    section.replaceChildren();
+    panel = element(document.body, "dialog");
+    panel.id = "party-actions";
+    panel.setAttribute("aria-label", "Rencontres et cordée");
+    panel.onkeydown = (event) => event.stopPropagation();
+    panel.setAttribute("closedby", "any");
+    launcher = button(section, "", () => panel.showModal());
+    caption = element(launcher, "span");
+    launcher.setAttribute("aria-haspopup", "dialog");
+    signal.addEventListener("abort", () => {
+      clearTimeout(noticeTimer);
+      panel.remove();
+    }, { once: true });
+    lastDraw = "";
+  }
+  // Closing the dialog returns focus to the launcher. Movement keys must
+  // still reach the game on the first press.
+  section?.addEventListener("keydown", (event) => {
+    if (event.key === " " || event.key === "Enter") event.stopPropagation();
+  }, { signal });
   // Restart can replace a character between two HUD frames. Rebind even
   // when the game never left the adventure screen, including offline.
   window.addEventListener(
@@ -533,16 +640,26 @@ export function installParty(dispatch) {
 
 export function updateParty(s) {
   const next = !!s?.journal;
-  if (next === live) return;
+  if (next === live) {
+    // The engine owns both the transition from a map route and manual takeover.
+    const tracked = s?.journal?.following ?? null;
+    if (tracked !== following) {
+      following = tracked;
+      draw();
+    }
+    return;
+  }
   live = next;
   epoch++;
   if (!live) {
+    following = null;
     snapshot = empty();
     waitKey = undefined;
     deadline = 0;
     leaving = false;
     messages.clear();
     declined.clear();
+    pending.clear();
     incoming = disconnected = null;
     notice = "";
   } else {

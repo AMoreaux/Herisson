@@ -3,6 +3,17 @@ use super::*;
 use glam::Vec3;
 use pyren3d_terrain::{ground_height, physio::points_eau::adventure_source};
 
+impl Adventure {
+    pub(in crate::app) fn known_cells(&self) -> std::collections::BTreeSet<u32> {
+        let sheets: Vec<_> = self
+            .pack
+            .charts()
+            .filter_map(|raw| self.atlas.get(&format!("refuge:{raw}")).map(|s| s.xy))
+            .collect();
+        self.book.map_cells(&self.atlas, &sheets)
+    }
+}
+
 impl App {
     pub(in crate::app) fn adventure_water(&self, p: [f64; 2]) -> Option<(String, bool)> {
         adventure_source(
@@ -38,12 +49,7 @@ impl App {
 
     // The wrist display only needs a local portion of the journal map.
     pub(super) fn adventure_terrain(&self, a: &Adventure, around: Option<[f64; 2]>) -> Value {
-        let sheets: Vec<_> = a
-            .pack
-            .charts()
-            .filter_map(|raw| a.atlas.get(&format!("refuge:{raw}")).map(|s| s.xy))
-            .collect();
-        let cells = a.book.map_cells(&a.atlas, &sheets);
+        let cells = a.known_cells();
         let mut tiles = vec![];
         for &id in &cells {
             let xy @ [x, y] = a.atlas.center(id);
