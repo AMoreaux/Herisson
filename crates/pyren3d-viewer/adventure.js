@@ -48,7 +48,9 @@ export function mapPlace(place, route, enter = false) {
   const metrics = enter ? ["Sur place"] : route
     ? [metres(route.metres), "D+ " + num(route.up) + " m", "≈ " + clock(route.seconds)]
     : [metres(place.distance) + " à vol d’oiseau"];
-  const services = place.kind === "rock"
+  const services = place.ice
+    ? `Cascade fictive · ${Number(place.total)} longueurs. En hiver, le gel doit atteindre le pied de la voie. Vérifie le kit Glace raide dans ton sac. Retour en désescalade uniquement.`
+    : place.kind === "rock"
     ? `${Number(place.total)} longueurs · Corde de ${Number(place.rope)} m minimum dans le jeu. Vérifie le kit Voie équipée dans ton sac. Rejoins le pied à vue. Arrêt à chaque relais.`
     : place.kind === "ferrata"
     ? "Dans le jeu, équipe le casque et le baudrier, garde la longe de via ferrata dans le sac et libère tes mains. Rejoins le départ à pied pour grimper."
@@ -1302,16 +1304,28 @@ export function adventureDesk(stopWalk) {
   wall.id = "av-wall";
   wall.setAttribute("aria-labelledby", "av-wall-title");
   document.body.append(wall);
+  function wallLabel({ action, section, total, closure, name }) {
+    if (action === "rappel") return `Rappel ${section}/${total}`;
+    if (action !== "rest") return `Longueur ${section}/${total} · Demi-tour`;
+    if (section > 0 && section < total) return `Relais ${section} · Choisir`;
+    if (closure) return "Glace fermée · Détails";
+    return section === total ? "Sommet · Descendre" : name + " · Grimper";
+  }
   function wallChoices(r) {
     const top = r.section === r.total;
     const relay = r.section > 0 && !top;
+    const kit = r.ice ? "Glace raide · Casque, baudrier et crampons équipés, piolet en main" : `Corde de ${r.rope} m minimum`;
+    const closed = r.ice && r.closure;
     wall.innerHTML = `<header><h2 id="av-wall-title">${esc(r.name)}</h2></header>
-      <div class="av-scroll"><p>Voie fictive · ${r.total} longueurs · Corde de ${r.rope} m minimum</p>
+      <div class="av-scroll"><p>Voie fictive · ${r.total} longueurs · ${esc(kit)}</p>
+      ${closed ? "<p>" + esc(r.closure) + "</p>" : ""}
       ${relay ? "<p>Repos au relais " + r.section + ". Tu récupères tant que le temps avance.</p>" : ""}
       <p class="av-notice" role="status" hidden></p></div>
-      ${top ? "" : '<button class="av-primary" data-rock="climb">Grimper la longueur ' + (r.section + 1) + '</button>'}
-      ${r.section ? '<button class="av-primary" data-rock="rappel">Descendre en rappel</button><button data-rock="downclimb">Désescalader</button>' : ""}
+      ${top || closed ? "" : '<button class="av-primary" data-rock="climb">Grimper la longueur ' + (r.section + 1) + '</button>'}
+      ${r.section && !r.ice ? '<button class="av-primary" data-rock="rappel">Descendre en rappel</button>' : ""}
+      ${relay || (top && !closed) ? '<button data-rock="downclimb">Désescalader</button>' : ""}
       <button value="close">${relay ? "Rester au relais" : "Fermer"}</button>`;
+    wall.dataset.closure = r.closure || "";
     wall.showModal();
   }
   wall.onclick = e => {
@@ -1574,12 +1588,8 @@ export function adventureDesk(stopWalk) {
     const available = !j.incident && !j.distress && !j.busy && !j.rest && !j.camp && !j.room;
     const cable = available && j.sacs;
     const rock = available && !s.idlePaused && j.rock;
-    if (wall.open && (rock?.action !== "rest" || changeSession)) wall.close();
-    const rockLabel = rock && (rock.action === "rest"
-      ? !rock.section ? rock.name + " · Grimper" : rock.section === rock.total ? "Sommet · Descendre" : "Relais " + rock.section + " · Choisir"
-      : (rock.action === "rappel" ? "Rappel " : "Longueur ") + rock.section + "/" + rock.total +
-        (rock.action === "rappel" ? "" : " · Demi-tour"));
-    const label = s.idlePaused ? resume.textContent : rock ? rockLabel : cable
+    if (wall.open && (rock?.action !== "rest" || changeSession || wall.dataset.closure !== (rock.closure || ""))) wall.close();
+    const label = s.idlePaused ? resume.textContent : rock ? wallLabel(rock) : cable
       ? cable.active ? `Sacs ${cable.section}/${cable.total} · Demi-tour` : cable.forward ? "Sacs · Grimper" : "Sacs · Désescalader"
       : nextStep(j, s.walkRemaining ?? (s.suspendedWalk ? 0 : null));
     const action = s.idlePaused ? "resume" : rock ? "rock" : cable ? "sacs" : "suggest";

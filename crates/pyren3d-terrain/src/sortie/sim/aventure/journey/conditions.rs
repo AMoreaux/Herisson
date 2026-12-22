@@ -62,6 +62,24 @@ fn ambient_at(t: f64, clouds: f64, snow: bool) -> f64 {
 }
 
 impl Environment {
+    // A seasonal game gate, never a forecast of real ice quality.
+    pub(super) fn ice_closure(self, base_m: f64) -> Option<&'static str> {
+        if self.storm {
+            Some("Glace fermée pendant l’orage ou les fortes rafales.")
+        } else if !matches!(self.month, 12 | 1 | 2) {
+            Some("Cette cascade fictive est ouverte uniquement en hiver.")
+        } else if !matches!(self.weather, WeatherState::Live | WeatherState::Adventure) {
+            Some("Glace fermée en l’absence de météo à jour.")
+        } else if !self
+            .freezing_m
+            .is_some_and(|level| level.is_finite() && level <= base_m)
+        {
+            Some("Glace fermée. Le gel doit atteindre le pied de la cascade.")
+        } else {
+            None
+        }
+    }
+
     fn snow(self, z: f64, north: bool) -> bool {
         let limit = match self.month {
             12 | 1..=4 => 2050.,
