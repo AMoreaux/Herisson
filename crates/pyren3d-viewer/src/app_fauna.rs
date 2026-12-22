@@ -293,10 +293,14 @@ impl App {
                         0.
                     },
                     gesture: a
-                        .gestures
-                        .motion
-                        .filter(|m| m.gesture == Gesture::Breath)
-                        .map(|m| m.airflow())
+                        .scramble
+                        .airflow()
+                        .or_else(|| {
+                            a.gestures
+                                .motion
+                                .filter(|m| m.gesture == Gesture::Breath)
+                                .map(|m| m.airflow())
+                        })
                         .or_else(|| a.ridge.as_ref()?.airflow()),
                 });
             a.breath.frame(dt, a.head.take(), air, &mut f.batches[2]);
@@ -745,7 +749,7 @@ impl App {
                     .or_else(|| departure?.contact(self.trail.rig.as_ref()?, person));
                 let breath = self.trail.adventure.as_ref()
                     .filter(|_| adventure && playing && !self.nav.overview())
-                    .and_then(|a| a.gestures.motion).map_or(0., |m| m.airflow());
+                    .and_then(|a| a.scramble.airflow().or_else(|| a.gestures.motion.map(|m| m.airflow()))).unwrap_or(0.);
                 let winter = if adventure && !ground.water {
                     use pyren3d_terrain::weather::{atmo::temperature_at, MeteoParams};
                     let temp = weather.map(|w| temperature_at(MeteoParams::v1(), w.t_c, w.altitude_m, feet[1]));
