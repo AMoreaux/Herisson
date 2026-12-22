@@ -493,3 +493,14 @@ test("un détour conserve le nom du trajet et distingue arrêt et annulation", (
   assert.equal(walkBanner({ adventure: true, walkRemaining: null }), null);
   assert.equal(walkBanner({ ...walk, suspendedWalk: null, walkRemaining: 80, walkProfile: [12, 9] }).resume, false);
 });
+
+test("Aventure signale une gorgée non traitée même loin du cours d’eau", () => {
+  const s = { adventure: true, free: true, water: 0.5, quick: { water: { sip: 150 }, untreated: true } };
+  const actions = quickActions(s, []);
+  assert.match(actions.water.label, /risque de nausée/);
+  assert.ok(actions.water.enabled);
+  s.quick = { fill: { raw: true, allowed: true } };
+  assert.match(quickActions(s, []).fill.badge, /sans traiter/);
+  s.quick.fill = { tablet: true, allowed: true };
+  assert.equal(quickActions(s, []).fill.badge, "Purifier");
+});
