@@ -44,7 +44,7 @@ test("distance separates the walker from the wind, rock walls isolate the listen
 });
 
 function context() {
-  const tones = [], buffers = [], gains = [];
+  const tones = [], buffers = [], gains = [], filters = [];
   function param() {
     return { value: 1, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {},
       setTargetAtTime(v) { assert.ok(Number.isFinite(v)); this.value = v; } };
@@ -57,7 +57,7 @@ function context() {
     };
   }
   return {
-    tones, buffers, gains,
+    tones, buffers, gains, filters,
     currentTime: 0, sampleRate: 1000, destination: node(),
     createBuffer(channels, size) {
       const data = Array.from({length: channels}, () => new Float32Array(size));
@@ -66,7 +66,7 @@ function context() {
     createGain() { const n = node(); gains.push(n); return n; },
     createOscillator() { const n = node(); tones.push(n); return n; },
     createBufferSource() { const n = node(); buffers.push(n); return n; },
-    createBiquadFilter: node, createStereoPanner: node, createConvolver: node, createDynamicsCompressor: node,
+    createBiquadFilter() { const n = node(); filters.push(n); return n; }, createStereoPanner: node, createConvolver: node, createDynamicsCompressor: node,
   };
 }
 
@@ -229,6 +229,26 @@ test("the passing hiker has independent contacts and can walk away alone", () =>
   play(0, null);
   assert.equal(ctx.buffers.length, 5);
   mix(null, 0);
+});
+
+test("winter steps separate muffled snow, breaking crust and steel on bare ice", () => {
+  function bands(footing, crampons, companion = false) {
+    const ctx = context(), mix = landscapeAmbience(ctx);
+    mix(adventure, .45);
+    const start = ctx.filters.length;
+    mix({ ...adventure, footing, crampons, stride: companion ? null : 0,
+      companion: companion ? { stride: 0, walkerDistance: 3 } : null }, .45);
+    return ctx.filters.slice(start);
+  }
+  const powder = bands("powder", true);
+  assert.ok(powder.length && powder.every(b => b.frequency.value < 1000));
+  const crust = bands("crust", true);
+  assert.ok(crust.some(b => b.frequency.value === 3650));
+  const metal = filters => filters.filter(b => b.Q.value >= 10).length;
+  assert.equal(metal(crust), 0);
+  assert.equal(metal(bands("ice", false)), 0);
+  assert.equal(metal(bands("ice", true)), 2);
+  assert.equal(metal(bands("ice", true, true)), 0);
 });
 
 test("Aventure follows each contact once and a silent halt still keeps the landscape", () => {

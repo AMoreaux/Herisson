@@ -18,6 +18,26 @@ pub fn loose(cover: f32) -> f32 {
     pyren3d_terrain::vegetation::smoothstep(0.48, 0.95, cover)
 }
 
+/// Mirror the depth of the visible track. At high altitude use a
+/// conservative snowline because the shader alone sees individual patches.
+pub fn winter_footing(
+    cover: f32,
+    altitude: f32,
+    glacier: bool,
+    temp: Option<f64>,
+) -> Option<&'static str> {
+    let cold = temp.is_some_and(|t| t <= 0.);
+    if loose(cover) > 0. && cold {
+        Some("powder")
+    } else if glacier && cover < 0.48 {
+        Some("ice")
+    } else if cover >= 0.3 || altitude >= 3000. {
+        Some(if cold { "crust" } else { "snow" })
+    } else {
+        None
+    }
+}
+
 struct Print {
     previous: Option<Vec2>,
     center: Vec2,
@@ -236,6 +256,17 @@ mod tests {
             c.snowfall_cm_h = snow;
             Some(c)
         });
+    }
+
+    #[test]
+    fn fresh_cover_muffles_ice_and_thaw_softens_the_crust() {
+        let cold = Some(-6.);
+        assert_eq!(winter_footing(0., 1800., false, cold), None);
+        assert_eq!(winter_footing(0., 3100., false, cold), Some("crust"));
+        assert_eq!(winter_footing(0.35, 1800., false, cold), Some("crust"));
+        assert_eq!(winter_footing(0.35, 1800., false, Some(3.)), Some("snow"));
+        assert_eq!(winter_footing(0.1, 3100., true, cold), Some("ice"));
+        assert_eq!(winter_footing(0.9, 3100., true, cold), Some("powder"));
     }
 
     #[test]
