@@ -58,11 +58,13 @@ pub fn slope_along(
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct SlopeSmoother {
     value: Option<f64>,
+    #[serde(default, skip_serializing_if = "super::grade::GradeWindow::is_empty")]
+    path: super::grade::GradeWindow,
 }
 
 impl SlopeSmoother {
     pub fn reset(&mut self) {
-        self.value = None;
+        *self = Self::default();
     }
 
     pub fn value(&self) -> f64 {
@@ -541,21 +543,28 @@ fn move_runner<const DISCOVERY: bool>(
         dir
     };
     let sample = |sx: f64, sy: f64| terrain.height(sx, sy);
-    let raw = if runner.swimming {
-        0.0
-    } else {
-        slope_along(runner.x, runner.y, dir, &sample).unwrap_or(0.0)
-    };
     let mut slope = runner.slope;
+    let (x, y) = (runner.x, runner.y);
+    // Only physiology-driven movement uses the travelled path. Contemplatif
+    // and the independent slope refusal below keep the local terrain probe.
+    let raw = if runner.swimming {
+        0.
+    } else if DISCOVERY {
+        slope_along(x, y, dir, &sample).unwrap_or_default()
+    } else if let Some(z) = sample(x, y) {
+        slope
+            .path
+            .sample(x, y, f64::from(z))
+            .or_else(|| slope_along(x, y, dir, &sample))
+            .unwrap_or_default()
+    } else {
+        slope.reset();
+        0.
+    };
     let (v, limit) = pace(slope.push(raw, dt), keys.run, runner.on_glacier, back);
     let step = (v * dt).min(limit);
     // Turning and slope smoothing share the same time budget as movement.
     let seconds = if v * dt > limit { step / v } else { dt };
-    if seconds < dt {
-        runner.slope.push(raw, seconds);
-    } else {
-        runner.slope = slope;
-    }
     runner.heading = turn_toward(runner.heading, facing, seconds);
     let h = dir.to_radians();
     let pull = guide.map_or([0.0, 0.0], |(_, pull)| pull);
@@ -574,6 +583,11 @@ fn move_runner<const DISCOVERY: bool>(
     };
     match allowed {
         Ok(()) => {
+            if seconds < dt {
+                runner.slope.push(raw, seconds);
+            } else {
+                runner.slope = slope;
+            }
             let water = terrain.in_water(tx, ty);
             if water != runner.swimming {
                 runner.slope.reset();
@@ -965,6 +979,42 @@ pub(crate) mod tests {
         assert!((walk_speed(true) - 4.2).abs() < 1e-5);
         let up10 = walk_speed(false) * slope_factor(10.0).unwrap();
         assert!((up10 - 1.09).abs() < 0.005, "{up10}");
+    }
+
+    #[test]
+    fn physiological_grade_survives_reload_without_masking_a_wall() {
+        let keys = RunKeys::from_codes(["ArrowUp"]);
+        let plane = Plane { deg: 10. };
+        let mut runner = FreeRunner::new(0., 0., 0.);
+        let step = |r: &mut FreeRunner, heading, terrain: &Plane| {
+            free_step_with(r, keys, heading, None, 0.1, terrain, |_, _, _, _| 1.)
+        };
+        for _ in 0..120 {
+            step(&mut runner, 0., &plane);
+        }
+        let saved = serde_json::to_string(&runner).unwrap();
+        let mut resumed: FreeRunner = serde_json::from_str(&saved).unwrap();
+        for _ in 0..50 {
+            step(&mut runner, 90., &plane);
+            step(&mut resumed, 90., &plane);
+        }
+        assert!((resumed.slope.value() - runner.slope.value()).abs() < 1e-6);
+        assert!((0.08..0.11).contains(&runner.slope.value()));
+        let before = runner.slope;
+        assert_eq!(step(&mut runner, 0., &Plane { deg: 65. }), 0.);
+        assert!(matches!(runner.blocked, Some(Blocked::Slope(_))));
+        // The rejected point cannot enter the distance history.
+        assert_eq!(runner.slope.path, before.path);
+    }
+
+    #[test]
+    fn legacy_grade_has_no_distance_history() {
+        let mut slope: SlopeSmoother = serde_json::from_str(r#"{"value":0.2}"#).unwrap();
+        assert_eq!(slope.value(), 0.2);
+        assert!(slope.path.is_empty());
+        slope.path.sample(0., 0., 100.);
+        slope.reset();
+        assert_eq!(slope, SlopeSmoother::default());
     }
 
     #[test]

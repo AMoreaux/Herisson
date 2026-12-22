@@ -77,6 +77,11 @@ fallback, arrival…) are stamped with the step. Events are split into
 *simulation* events (identical at ×1 and ×50) and *game* events (how it was
 played: start, pause / resume, decisions, multiplier changes, fallbacks).
 
+Manual physiological movement shares the [10 m trailing grade](../crates/pyren3d-terrain/src/trail_mode/grade.rs)
+with Aventure. A known course profile can sample both sides of the runner
+and keeps its centred smoothing of about 25 m. The 50° movement check
+still samples the local terrain independently of the trailing average.
+
 Solo runners follow the configured route. The player can set the clock
 from ×1 to ×50 beside the timer, including during a pause. The viewer
 reserves manual simulation steps for its internal test drive.
