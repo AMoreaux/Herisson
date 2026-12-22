@@ -267,6 +267,13 @@ fn active_layers_and_external_tools_follow_the_equipment_slots() {
         assert!(pole.transform_point3(-Vec3::Y * length).distance(tip) < 0.001);
         assert_eq!(pole.w_axis.truncate(), Vec3::Y);
     }
+    joints[BAG] = Mat4::IDENTITY.to_cols_array();
+    Wardrobe::fold_poles(&mut joints, 1.);
+    for j in [LEFT, RIGHT] {
+        let held = Mat4::from_cols_array(&joints[j]);
+        assert!(held.w_axis.z < -0.25 && held.y_axis.length() < 0.4);
+    }
+    assert_eq!(Outfit::adventure(&run.rt, false, OUTFIT, &pack), poles);
 }
 
 #[test]

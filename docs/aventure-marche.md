@@ -58,6 +58,10 @@ Dans la montée, le souffle s’accélère et prend du volume. Arrête-toi quelq
 
 Quand la montagne blanchit, la terre et les graviers du sentier disparaissent sous la même couche que les versants. Une bande légèrement tassée laisse deviner le passage. Sur les glaciers cartographiés, la glace apparente prend une teinte bleutée. La neige fraîche recouvre peu à peu les fissures et ramène un blanc plus doux. Ces couleurs sont des indices visuels et ne déterminent pas l’adhérence.
 
+Quand le personnage monte sur de la roche nue classée comme passage rocheux raide (30° à 50° dans le sens de marche), il replie ses bâtons derrière les épaules, fléchit les jambes et prend appui alternativement sur les deux mains. Chaque main cherche une prise sur le relief affiché et la conserve pendant la poussée. Les bâtons reviennent en main à la sortie du passage ou à l’arrêt. Sans bâtons, les mains libres prennent directement appui.
+
+Ce geste local ne déplace aucun équipement dans le sac et ne modifie ni l’allure ni les limites de franchissement. Les prises suivent le sol, pas les blocs décoratifs. Une main occupée par un autre objet, la neige, la glace, les gués et le réglage de mouvement réduit empêchent ce geste.
+
 Dans les éboulis cartographiés, un appui sur une pente d’environ 13° ou plus peut détacher un caillou. Il rebondit sur le relief affiché pendant quelques secondes, même si on s’arrête. Le son suit la direction des impacts, perd ses aigus et s’atténue avec la distance. Il dépend du volume des pas. Les pierres décoratives ne sont pas des obstacles pour ces rebonds. L’effet est désactivé sur glacier, sous un manteau neigeux marqué et en mouvement réduit. Aucune trace n’est sauvegardée.
 
 À l’approche d’un ruisseau, le personnage ralentit, baisse les yeux et lève davantage les pieds. Il ajuste ses pas entre les pierres visibles et, si les bâtons sont en main, avance la pointe pour sonder le lit. Sur la roche, les premières empreintes humides pâlissent à chaque appui et sèchent en une vingtaine de secondes. Elles restent locales à la sortie.
