@@ -165,7 +165,7 @@ impl Exploration {
             .write_buffer(&self.matrix, 0, bytemuck::cast_slice(&matrix));
         gpu.queue
             .write_buffer(&self.matrix, 64, bytemuck::cast_slice(&self.grid));
-        // WebGL cannot textureLoad depth. Rebuild only terrain depth, then cover
+        // Rebuild only terrain depth, then cover
         // unseen pixels of the nearest slope, including objects drawn over it.
         let colors = [Some(wgpu::RenderPassColorAttachment {
             view,

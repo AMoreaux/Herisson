@@ -1,6 +1,6 @@
 //! Ridge occlusion and summit anchoring on the u16 quadtree.
 //!
-//! WebGL2 has no reliable, cheap depth readback, so the CPU marches from the
+//! To avoid GPU readback, the CPU marches from the
 //! camera to the anchor (lifted 15 m, so a summit the DEM has rounded off is
 //! not hidden by its own post). Steps are 20 m. The first and last slices of
 //! the segment are ignored so the camera's own ground and the summit cell do

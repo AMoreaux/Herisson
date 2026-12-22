@@ -306,8 +306,7 @@ so even at 64× the runner stays at the chosen distance.
 
 - **Asset:** `crates/pyren3d-viewer/assets/runner.glb` (427 KB), fetched at
   the first entry, parsed by `trail_mode::glb` (a small GLB reader, no glTF
-  crate), skinned on the GPU: 25 joint matrices in a 2 KB uniform buffer
-  (WebGL2, no storage buffer in the vertex stage).
+  crate), skinned on the GPU: 25 joint matrices in a 2 KB uniform buffer.
 - **Mesh:** LOD0 7 136 triangles (4 254 vertices, of which the cap 136
   triangles), LOD1 2 536 triangles for the shadow; 4 influences per vertex;
   one material.

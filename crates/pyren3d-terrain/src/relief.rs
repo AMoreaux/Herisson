@@ -2,7 +2,7 @@
 //! what is remembered between visits, and a guard against a slow GPU.
 //!
 //! Everything here is pure so it runs in the native tests. The viewer only
-//! reads `localStorage` and the WebGL renderer string and passes them in.
+//! reads `localStorage` and the WebGPU adapter description and passes them in.
 
 /// `localStorage` key of the chosen step.
 pub const RELIEF_STORAGE_KEY: &str = "pyren3d.reliefDetail";
@@ -112,7 +112,7 @@ pub fn stored_value(index: u8) -> String {
     index.min(RELIEF_LEVELS.len() as u8 - 1).to_string()
 }
 
-/// What the WebGL renderer string tells about the GPU.
+/// What the WebGPU adapter description tells about the GPU.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GpuClass {
     /// SwiftShader, llvmpipe, Microsoft Basic Render: the CPU draws.
@@ -147,6 +147,9 @@ pub fn classify_renderer(renderer: &str) -> GpuClass {
         "uhd",
         "iris",
         "adreno",
+        "qualcomm/",
+        "arm/",
+        "apple/metal-",
         "mali",
         "powervr",
         "videocore",
@@ -375,7 +378,11 @@ mod tests {
                 GpuClass::Discrete,
             ),
             ("", GpuClass::Unknown),
-            ("WebKit WebGL", GpuClass::Unknown),
+            ("Unidentified adapter", GpuClass::Unknown),
+            ("apple/metal-3", GpuClass::Integrated),
+            ("qualcomm/adreno-7xx", GpuClass::Integrated),
+            ("arm/valhall", GpuClass::Integrated),
+            ("nvidia/ampere", GpuClass::Discrete),
             (
                 "ANGLE (AMD, AMD Radeon(TM) Graphics, D3D11)",
                 GpuClass::Unknown,

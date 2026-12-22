@@ -181,6 +181,7 @@ pub struct Gpu {
     /// Sun shadow map (US-18).
     pub shadow: ShadowMap,
     pub gpu_class: GpuClass,
+    pub renderer: String,
     mesh_serial: Cell<u64>,
     /// OpenStreetMap trails (US-19).
     pub trails: TrailsGpu,
@@ -229,40 +230,12 @@ pub struct Gpu {
     swimmer: [f32; 4],
 }
 
-fn webgl2_available() -> bool {
-    use wasm_bindgen::JsCast;
-    let Some(window) = web_sys::window() else {
-        return false;
-    };
-    let Some(document) = window.document() else {
-        return false;
-    };
-    let Ok(element) = document.create_element("canvas") else {
-        return false;
-    };
-    let Ok(canvas) = element.dyn_into::<web_sys::HtmlCanvasElement>() else {
-        return false;
-    };
-    matches!(canvas.get_context("webgl2"), Ok(Some(_)))
-}
-
-fn webgpu_requested() -> bool {
-    cfg!(feature = "webgpu")
-        && web_sys::window()
-            .and_then(|w| w.location().search().ok())
-            .and_then(|s| web_sys::UrlSearchParams::new_with_str(&s).ok())
-            .and_then(|p| p.get("gpu"))
-            .as_deref()
-            != Some("webgl2")
-}
-
 async fn device_for(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue), String> {
     adapter
         .request_device(&wgpu::DeviceDescriptor {
             label: Some("pyren3d"),
             required_features: wgpu::Features::empty(),
-            required_limits: wgpu::Limits::downlevel_webgl2_defaults()
-                .using_resolution(adapter.limits()),
+            required_limits: wgpu::Limits::default().using_resolution(adapter.limits()),
             experimental_features: wgpu::ExperimentalFeatures::disabled(),
             memory_hints: wgpu::MemoryHints::MemoryUsage,
             trace: wgpu::Trace::Off,
@@ -273,7 +246,6 @@ async fn device_for(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queu
 
 async fn open_surface(
     canvas: &web_sys::HtmlCanvasElement,
-    webgpu: bool,
 ) -> Result<
     (
         wgpu::Surface<'static>,
@@ -284,64 +256,33 @@ async fn open_surface(
     String,
 > {
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
-    descriptor.backends = if webgpu {
-        wgpu::Backends::BROWSER_WEBGPU
-    } else {
-        wgpu::Backends::GL
-    };
+    descriptor.backends = wgpu::Backends::BROWSER_WEBGPU;
     let instance = wgpu::Instance::new(descriptor);
-    let surface = || {
-        instance
-            .create_surface(wgpu::SurfaceTarget::Canvas(canvas.clone()))
-            .map_err(|err| err.to_string())
-    };
-    // WebGL requires a compatible surface. For WebGPU, delay taking the
-    // canvas context until we have a device so WebGL can still acquire it.
-    let gl = if webgpu { None } else { Some(surface()?) };
+    let surface = instance
+        .create_surface(wgpu::SurfaceTarget::Canvas(canvas.clone()))
+        .map_err(|err| err.to_string())?;
     let adapter = instance
         .request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
-            compatible_surface: gl.as_ref(),
+            compatible_surface: Some(&surface),
             force_fallback_adapter: false,
             apply_limit_buckets: false,
         })
         .await
         .map_err(|err| err.to_string())?;
     let (device, queue) = device_for(&adapter).await?;
-    let surface = match gl {
-        Some(s) => s,
-        None => surface()?,
-    };
     Ok((surface, adapter, device, queue))
 }
 
 pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
-    let candidate = if webgpu_requested() && wgpu::util::is_browser_webgpu_supported().await {
-        match open_surface(&canvas, true).await {
-            Ok(gpu) => Some(gpu),
-            Err(err) => {
-                web_sys::console::warn_1(&format!("WebGPU: {err}. Trying WebGL2.").into());
-                None
-            }
-        }
-    } else {
-        None
-    };
-    let (surface, adapter, device, queue) = match candidate {
-        Some(gpu) => gpu,
-        None if !webgl2_available() => {
-            return Err("Impossible de démarrer le rendu 3D. Mettez le navigateur à jour ou activez l’accélération matérielle pour utiliser WebGPU ou WebGL2.".into());
-        }
-        None => open_surface(&canvas, false)
-            .await
-            .map_err(|err| format!("WebGL2: {err}"))?,
-    };
-    let backend = if adapter.get_info().backend == wgpu::Backend::BrowserWebGpu {
-        "webgpu"
-    } else {
-        "webgl2"
-    };
-    let _ = canvas.set_attribute("data-backend", backend);
+    const HELP: &str = "Le rendu 3D nécessite WebGPU. Ouvrez le site en HTTPS dans un navigateur compatible à jour avec l’accélération matérielle activée.";
+    if !wgpu::util::is_browser_webgpu_supported().await {
+        return Err(HELP.into());
+    }
+    let (surface, adapter, device, queue) = open_surface(&canvas)
+        .await
+        .map_err(|err| format!("{HELP} ({err})"))?;
+    let _ = canvas.set_attribute("data-backend", "webgpu");
     let caps = surface.get_capabilities(&adapter);
     let surface_format = caps
         .formats
@@ -428,7 +369,37 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         mapped_at_creation: false,
     });
     // Software renderers get no shadow map (US-18), integrated GPUs a smaller one.
-    let gpu_class = classify_renderer(&crate::relief::probe_renderer());
+    let info = adapter.get_info();
+    // Browsers often redact the description but expose a coarse vendor
+    // and architecture on the device. Older implementations omit adapterInfo.
+    let renderer = if info.name.is_empty() {
+        device
+            .as_webgpu()
+            .and_then(|gpu| {
+                let metadata = js_sys::Reflect::get(gpu.as_ref(), &"adapterInfo".into()).ok()?;
+                let read = |key: &str| {
+                    js_sys::Reflect::get(&metadata, &key.into())
+                        .ok()
+                        .and_then(|v| v.as_string())
+                        .unwrap_or_default()
+                };
+                Some(format!("{}/{}", read("vendor"), read("architecture")))
+            })
+            .unwrap_or_default()
+    } else {
+        info.name
+    };
+    let gpu_class = match info.device_type {
+        wgpu::DeviceType::Cpu => GpuClass::Software,
+        wgpu::DeviceType::IntegratedGpu => GpuClass::Integrated,
+        // Apple phones and Macs can report the same Metal family.
+        _ if renderer.starts_with("apple/metal-")
+            && web_sys::window().is_some_and(|w| w.navigator().max_touch_points() == 0) =>
+        {
+            GpuClass::Discrete
+        }
+        _ => classify_renderer(&renderer),
+    };
     let shadow = ShadowMap::new(&device, ShadowQuality::for_class(gpu_class));
     let lake_mask = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("lake-mask"),
@@ -675,7 +646,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         cache: None,
     });
 
-    let ortho = OrthoGpu::new(&device, ortho_layout);
+    let ortho = OrthoGpu::new(&device, ortho_layout, gpu_class);
     let trails = TrailsGpu::new(&device, &pipeline_layout, view_format, &terrain_wgsl);
     let vegetation = VegetationGpu::new(&device, &bind_layout, view_format, &terrain_wgsl);
     let buildings =
@@ -721,6 +692,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         lighting,
         shadow,
         gpu_class,
+        renderer,
         mesh_serial: Cell::new(0),
         trails,
         vegetation,

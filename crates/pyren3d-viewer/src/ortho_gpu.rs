@@ -25,7 +25,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use pyren3d_terrain::vegetation::photo::{PhotoGridBuilder, PhotoGrids};
 use pyren3d_terrain::vegetation::spec::{PLACEMENT_MAX_ZOOM, PLACEMENT_MIN_ZOOM};
 use pyren3d_terrain::{
-    classify_renderer, composite_sources, detect_coverage, detect_french_coverage, downsample_rgba,
+    composite_sources, detect_coverage, detect_french_coverage, downsample_rgba,
     french_credit_visible, french_url, mip_count, needs_french, ortho_label_halo, plan_frame,
     pnoa_credit_visible, resolve_cell, tile_uniform, FetchHealth, FrenchResponse, GpuClass,
     LocalProjection, OrthoTileUniform, PlanParams, SlotCache, TerrainTileView, TileId, WmtsKey,
@@ -210,8 +210,7 @@ pub struct OrthoGpu {
 }
 
 impl OrthoGpu {
-    pub fn new(device: &wgpu::Device, layout: wgpu::BindGroupLayout) -> Self {
-        let class = classify_renderer(&crate::relief::probe_renderer());
+    pub fn new(device: &wgpu::Device, layout: wgpu::BindGroupLayout, class: GpuClass) -> Self {
         let narrow = web_sys::window()
             .and_then(|w| w.inner_width().ok())
             .and_then(|v| v.as_f64())
@@ -225,15 +224,10 @@ impl OrthoGpu {
         let mips = mip_count(TILE_PX);
         let bytes_per_slot = slot_bytes(mips);
         let max_layers = device.limits().max_texture_array_layers;
-        let mut layers = (budget / bytes_per_slot)
+        let layers = (budget / bytes_per_slot)
             .min(MAX_ENTRIES)
             .min(max_layers as usize)
             .max(2) as u32;
-        // wgpu's GL backend takes a square texture with a multiple of six
-        // layers for a cube map array (and WebGL2 has none).
-        if layers.is_multiple_of(6) {
-            layers -= 1;
-        }
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("ortho-tiles"),
             size: wgpu::Extent3d {
@@ -244,7 +238,7 @@ impl OrthoGpu {
             mip_level_count: mips,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            // WebGL2 cannot reliably copy into sRGB textures: decode in the shader.
+            // Decode sRGB in the shader.
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],

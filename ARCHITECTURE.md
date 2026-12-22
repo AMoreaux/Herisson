@@ -7,7 +7,7 @@ Le [workspace Cargo](Cargo.toml) contient trois crates. Le navigateur exécute d
 1. [pyren3d-dem](crates/pyren3d-dem/src/) transforme le modèle numérique de terrain Copernicus en tuiles. Le [MDT05](docs/mdt05.md) affine les niveaux proches. Les tuiles générées résident dans `data/tiles/maladeta`.
 2. [Trunk.toml](crates/pyren3d-viewer/Trunk.toml) copie les tuiles présentes dans le site compilé. Pour diagnostiquer un écran sans terrain, vérifier la requête `tiles/index.json` avant d’examiner le rendu.
 3. [pyren3d-terrain](crates/pyren3d-terrain/src/) regroupe la projection, le découpage spatial et les niveaux de détail dans `projection.rs`, `quadtree.rs` et `lod.rs`. Pour un tracé qui flotte au-dessus du sol, examiner aussi `redrape.rs`.
-4. [pyren3d-viewer](crates/pyren3d-viewer/src/) organise la scène dans `app.rs` et les modules `app_*`. Le rendu passe par `gpu.rs` et les shaders WGSL. Le rendu privilégie WebGPU sur ordinateur et mobile, avec repli sur WebGL2 au démarrage. Le paramètre `?gpu=webgl2` force ce repli. Les orthophotos [PNOA](docs/pnoa.md) et [IGN France](docs/ign-france.md) sont chargées à la demande.
+4. [pyren3d-viewer](crates/pyren3d-viewer/src/) organise la scène dans `app.rs` et les modules `app_*`. Le rendu passe par `gpu.rs` et les shaders WGSL. La 3D nécessite WebGPU sur ordinateur et mobile. Le relief, les ombres et les orthophotos partagent la classification du même adaptateur. Les orthophotos [PNOA](docs/pnoa.md) et [IGN France](docs/ign-france.md) sont chargées à la demande.
 
 ## Du profil au bilan
 

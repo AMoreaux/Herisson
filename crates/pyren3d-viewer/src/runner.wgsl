@@ -1,7 +1,6 @@
 // Trail runner (US-22), appended to shader.wgsl (frame uniforms, sun,
 // shadow map, fog, srgb_to_linear). GPU skinning: four joints per vertex,
-// joint matrices in the uniform below (WebGL2: no storage buffer in the
-// vertex stage). One material: the trail outfit baked as vertex colours
+// joint matrices in the uniform below. One material: the trail outfit baked as vertex colours
 // by tools/build_runner_glb.mjs (US-23), whose alpha is the tee-shirt mask:
 // there the colour is `runner.tee`. Lit like the vegetation: sun with the
 // terrain's cast shadows, sky ambient, bounce, haze.

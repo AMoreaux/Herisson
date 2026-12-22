@@ -1,4 +1,4 @@
-//! Graphics quality controls, WebGL renderer detection and terrain diagnostics.
+//! Graphics quality controls, and terrain diagnostics.
 use crate::graphics::Quality;
 use std::cell::{Cell, RefCell};
 
@@ -29,38 +29,6 @@ pub fn quality() -> Quality {
     let read = |key| storage.as_ref()?.get_item(key).ok().flatten();
     let value = read(QUALITY_KEY).or_else(|| read(RELIEF_STORAGE_KEY));
     Quality::from_key(value.as_deref().unwrap_or_default())
-}
-
-/// The unmasked WebGL renderer string, or an empty one when the browser hides
-/// it. A throw-away canvas keeps the main context untouched.
-pub fn probe_renderer() -> String {
-    let probe = || -> Option<String> {
-        let document = web_sys::window()?.document()?;
-        let canvas = document
-            .create_element("canvas")
-            .ok()?
-            .dyn_into::<web_sys::HtmlCanvasElement>()
-            .ok()?;
-        let context = canvas.get_context("webgl2").ok()??;
-        let call = |name: &str, arg: &JsValue| -> Option<JsValue> {
-            let function = js_sys::Reflect::get(&context, &name.into())
-                .ok()?
-                .dyn_into::<js_sys::Function>()
-                .ok()?;
-            function.call1(&context, arg).ok()
-        };
-        let extension = call("getExtension", &"WEBGL_debug_renderer_info".into())?;
-        // UNMASKED_RENDERER_WEBGL, else RENDERER.
-        let parameter = if extension.is_object() {
-            js_sys::Reflect::get(&extension, &"UNMASKED_RENDERER_WEBGL".into())
-                .ok()
-                .unwrap_or_else(|| JsValue::from_f64(f64::from(0x9246)))
-        } else {
-            JsValue::from_f64(f64::from(0x1F01))
-        };
-        call("getParameter", &parameter)?.as_string()
-    };
-    probe().unwrap_or_default()
 }
 
 pub fn wire(document: &Document, quality: Quality, level: u8) {

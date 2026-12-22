@@ -142,7 +142,7 @@ async function exerciseRecorder() {
   const { installMeasures } = await import("/adventure-measures.js");
   const canvas = document.createElement("canvas");
   canvas.id = "viewport";
-  canvas.dataset.backend = "webgl2";
+  canvas.dataset.backend = "webgpu";
   document.body.append(canvas);
   const memory = new WebAssembly.Memory({ initial: 1 });
   let frames = 0, enabled;

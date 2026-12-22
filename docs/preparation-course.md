@@ -168,4 +168,4 @@ La météo se choisit pendant la préparation ou en exploration libre. En survol
 
 Le module `course-pack.js` gère les filtres du catalogue et le brouillon du sac. Le module `course.js` dialogue avec `src/app_discover/course.rs`. Le moteur Rust reste responsable du réseau, des estimations, de la validation du sac et de la sortie. La carte et le profil dans `course-map.js` utilisent les coordonnées locales du massif. Le relief statique se régénère avec `tools/course-relief.mjs` après création des tuiles détaillées MDT05, selon la commande en tête du script. Les crédits figurent dans `assets/CREDITS.md`.
 
-Les contrôles locaux couvrent notamment `cargo test --workspace` et `node --test crates/pyren3d-viewer/*.test.mjs`. Le test du parcours complet nécessite un navigateur de bureau avec WebGL2.
+Les contrôles locaux couvrent notamment `cargo test --workspace` et `node --test crates/pyren3d-viewer/*.test.mjs`. Le test du parcours complet nécessite un navigateur de bureau avec WebGPU.

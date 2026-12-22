@@ -224,23 +224,63 @@ fn rainbow(sky: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
 // High, translucent streaks on the sky dome. The oblique projection
 // stretches the same noise along the horizon without an azimuth seam.
 // Only sky pixels sample this layer. It shares the weather's wind clock.
+// Two scales of rounded turrets sharing a wind-driven base. Work in
+// direction space to avoid an azimuth seam or a singularity at the horizon.
 fn high_clouds(sky: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
-    let light = (1.-night())*(1.-smoothstep(0.24,0.74,frame.atmosphere.x));
-    if light <= 0. || dir.y <= 0.018 || dir.y >= 0.62 { return sky; }
-    let offset = (frame.camera_pos.xz-frame.cloud_sheet.xy)*0.00029;
-    let axis = vec2<f32>(0.6,0.8);
-    let p = vec2<f32>(dot(dir.xz,axis)*4.7,
-        dir.y*31.+dot(dir.xz,vec2<f32>(-0.8,0.6))*0.74) + offset;
-    let drift = ridge_noise(p);
-    let streak = ridge_noise(p*vec2<f32>(2.65,2.1)+vec2<f32>(13.4,7.2));
-    let field = 0.72*drift+0.28*streak;
-    let fade = smoothstep(0.018,0.085,dir.y)*(1.-smoothstep(0.37,0.62,dir.y));
-    let veil = smoothstep(0.01,0.34,field);
-    let lip = smoothstep(0.10,0.32,field);
+    let cover = frame.atmosphere.x;
+    let light = (1.-night())*(1.-smoothstep(0.65,0.96,cover));
+    if light <= 0. || dir.y <= 0. || dir.y >= 0.60 { return sky; }
+    let p = normalize(dir.xz)*5.1 + (frame.camera_pos.xz-frame.cloud_sheet.xy)*0.00042;
+    let mass = ridge_noise(p);
+    let folds = ridge_noise(p*2.7);
+    let scallop = ridge_noise(p*6.1+dir.y*3.);
+    let base = 0.044+0.013*mass+0.008*folds;
+    let h = dir.y-base;
+    let crest = 0.025+0.079*cover+0.082*mass+0.032*folds+0.009*scallop;
+    let inside = min(crest-h,h+0.006*scallop);
+    let mask = smoothstep(-0.005,0.008,inside)*smoothstep(0.,0.028,crest);
+    let sun = max(dot(dir,frame.sun_dir.xyz),0.);
     let warmth = frame.ridge_rim.w;
-    let silk = mix(vec3<f32>(0.95,0.96,1.),vec3<f32>(1.,0.46,0.39),warmth);
-    let pearl = mix(silk,vec3<f32>(1.,0.83,0.57),lip*warmth);
-    return mix(sky,pearl,light*fade*veil*0.52);
+    let shade = mix(vec3<f32>(0.38,0.52,0.76),vec3<f32>(0.39,0.16,0.32),warmth);
+    let pearl = mix(vec3<f32>(1.,0.97,0.88),vec3<f32>(1.,0.47,0.24),warmth);
+    let roll = smoothstep(-0.012,0.04,h+0.016*folds-0.42*crest);
+    let rim = (1.-smoothstep(0.,0.016,crest-h))*smoothstep(0.,0.038,h);
+    let paint = mix(shade,pearl,roll*0.8)+vec3<f32>(1.,0.76,0.44)*rim*(0.16+0.55*sun*sun);
+    // Thin wind-sheared fragments below the bank reuse its detail field.
+    let fringe = (1.-smoothstep(0.001,0.008,abs(h+0.014+0.004*folds)))
+        *smoothstep(-0.2,0.48,scallop+0.6*mass);
+    let air = mix(sky,pearl,0.41*light*fringe);
+    return mix(air,paint,mask*light*(0.59+0.27*cover));
+}
+
+// Single scattering approximation shared by the sky and distant slopes.
+// Project the ray onto the solar tangent plane. A fan of uneven gaps opens
+// below the sun and moves with the cloud sheet, without marching the volume.
+fn sun_air(color: vec3<f32>, dir: vec3<f32>, dist: f32) -> vec3<f32> {
+    let sun = frame.sun_dir.xyz;
+    let depth = smoothstep(60.,1650.,dist);
+    let clear = 1.-smoothstep(0.55,0.96,frame.atmosphere.x);
+    let weight = frame.disc.w*clear*depth*(1.-smoothstep(1.,2.,frame.sun_dir.w));
+    if weight <= 0. || frame.film.w == 1. { return color; }
+    let facing = dot(dir,sun);
+    let glow = smoothstep(0.57,1.,facing);
+    let gold = frame.ridge_rim.w;
+    let tint = mix(vec3<f32>(1.,0.91,0.68),vec3<f32>(1.,0.43,0.16),gold);
+    var rays = 0.;
+    if facing > 0.38 && dir.y < sun.y*facing {
+        let lateral = dot(dir.xz,vec2<f32>(sun.z,-sun.x));
+        let down = sun.y*facing-dir.y;
+        let angle = lateral/max(0.065,down+0.095);
+        let phase = dot(frame.cloud_sheet.xy,vec2<f32>(0.0012,0.0006));
+        let gaps = sin(angle*14.+phase)+0.58*sin(angle*31.-phase)+0.31*sin(angle*49.);
+        rays = smoothstep(0.16,1.51,gaps)*smoothstep(0.,0.12,down)
+            *(1.-smoothstep(0.42,1.45,abs(angle)))*smoothstep(0.38,0.83,facing);
+    }
+    let scatter = glow*glow*(0.08+0.16*gold)+rays*(0.108+0.22*frame.atmosphere.x);
+    let graded = color*mix(vec3<f32>(0.83,0.93,1.09),vec3<f32>(1.11,0.94,0.85),glow);
+    let exposed = graded+tint*scatter;
+    let excess = max(exposed-0.76,vec3<f32>(0.));
+    return mix(color,exposed-excess+excess/(1.+3.6*excess),weight);
 }
 
 fn ridge_clouds(sky: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
@@ -652,9 +692,8 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
         let radius = 0.033+0.021*frame.ridge_rim.w;
         let disc = 1.-smoothstep(radius-0.002,radius+0.002,d);
         let halo = 1.-smoothstep(radius,0.42,d);
-        let air = high_clouds(ridge_sky(dir)+stars,dir);
-        let sky = air + frame.disc.rgb*(disc+0.41*halo*halo)*frame.disc.w;
-        return vec4<f32>(through_valley(rainbow(ridge_clouds(lunar_sky(sky,dir),dir),dir)+lightning(dir),frame.camera_pos.xyz+dir*30000.),1.0);
+        let sky = high_clouds(ridge_sky(dir)+stars + frame.disc.rgb*(disc+0.58*halo*halo)*frame.disc.w,dir);
+        return vec4<f32>(through_valley(rainbow(sun_air(ridge_clouds(lunar_sky(sky,dir),dir),dir,30000.),dir)+lightning(dir),frame.camera_pos.xyz+dir*30000.),1.0);
     }
     var sky = sky_gradient(dir) + stars;
     let sun = normalize(frame.sun_dir.xyz);
@@ -1496,8 +1535,10 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         let color = flowing_water(ridge_terrain(in.world,normal),in.world,normal) * site_shade(in.world) * eclipse_shade(in.world) + dawn_beam(in.world.xz);
         let ring = selection_ring(in.world.xz);
         let fog = fog_amount(in.world);
-        let sky = ridge_sky(normalize(in.world-frame.camera_pos.xyz));
-        return vec4<f32>(mix(map_water(through_valley(mix(color,sky,fog),in.world),in.world),vec3<f32>(1.0,0.32,0.09),ring),1.0);
+        let delta = in.world-frame.camera_pos.xyz;
+        let ray = normalize(delta);
+        let aired = sun_air(mix(color,ridge_sky(ray),fog),ray,length(delta));
+        return vec4<f32>(mix(map_water(through_valley(aired,in.world),in.world),vec3<f32>(1.0,0.32,0.09),ring),1.0);
     }
     let photo = ortho_photo(in.world);
     // Size of one pixel on the ground, for the detail's antialiasing.
