@@ -136,7 +136,7 @@ impl Default for TrailPrefs {
         Self {
             sub_mode: SubModeKey::Rejeu,
             multiplier_index: DEFAULT_MULTIPLIER_INDEX,
-            snap: true,
+            snap: false,
             camera_distance_m: None,
         }
     }
@@ -205,10 +205,11 @@ mod tests {
     #[test]
     fn prefs_round_trip_and_defaults() {
         let mut p = TrailPrefs::default();
+        assert!(!p.snap);
         assert_eq!(p.sub_mode(), SubMode::Replay);
         p.set_sub_mode(SubMode::FreeRun);
         p.multiplier_index = 5;
-        p.snap = false;
+        p.snap = true;
         p.camera_distance_m = Some(9.5);
         let back = TrailPrefs::parse(Some(&p.to_json()));
         assert_eq!(back, p);
