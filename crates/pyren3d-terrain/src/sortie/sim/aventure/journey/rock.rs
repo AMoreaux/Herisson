@@ -8,19 +8,37 @@ use crate::aventure::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+#[derive(Clone, Copy)]
+enum WallKind {
+    Rock(u16),
+    Ice,
+}
+
 struct Route {
     id: &'static str,
     name: &'static str,
-    rope: u16,
+    kind: WallKind,
     difficulty: f64,
     anchors: &'static [[f64; 3]],
+}
+
+impl Route {
+    fn ice(&self) -> bool {
+        matches!(self.kind, WallKind::Ice)
+    }
+    fn rope(&self) -> Option<u16> {
+        match self.kind {
+            WallKind::Rock(m) => Some(m),
+            WallKind::Ice => None,
+        }
+    }
 }
 
 const ROUTES: &[Route] = &[
     Route {
         id: "dalles",
         name: "Les Dalles claires",
-        rope: 40,
+        kind: WallKind::Rock(40),
         difficulty: 0.45,
         anchors: &[
             [2576.92, 5589.85, 1727.25],
@@ -31,13 +49,24 @@ const ROUTES: &[Route] = &[
     Route {
         id: "pilier",
         name: "Le Pilier roux",
-        rope: 60,
+        kind: WallKind::Rock(60),
         difficulty: 0.75,
         anchors: &[
             [-487.02, 5341.02, 1856.99],
             [-494.02, 5334.02, 1870.81],
             [-501.02, 5327.02, 1884.56],
             [-508.02, 5320.02, 1898.21],
+        ],
+    },
+    Route {
+        id: "rideau-bleu",
+        name: "Le Rideau bleu",
+        kind: WallKind::Ice,
+        difficulty: 0.7,
+        anchors: &[
+            [-3691.15, 5583.19, 2277.03],
+            [-3684.15, 5576.19, 2292.67],
+            [-3677.15, 5569.19, 2307.75],
         ],
     },
 ];
@@ -104,20 +133,23 @@ impl Wall {
         Pitch {
             start,
             end,
-            technique: if self.action == Rappel {
+            technique: if r.ice() {
+                Technique::SteepIce
+            } else if self.action == Rappel {
                 Technique::Rappel
             } else {
                 Technique::EquippedRock
             },
             difficulty: r.difficulty,
-            required_rope_m: r.rope,
+            required_rope_m: r.rope().unwrap_or(0),
         }
     }
     pub(super) fn valid(self, run: &Sortie) -> bool {
         let Some(r) = ROUTES.get(self.route) else {
             return false;
         };
-        if self.edge >= self.last()
+        if (r.ice() && self.action == Rappel)
+            || self.edge >= self.last()
             || !near(
                 self.entry,
                 r.anchors[if self.from_top { self.last() } else { 0 }],
@@ -157,7 +189,7 @@ impl Journey {
             .map(|r| {
                 json!({
                     "id": r.id, "name": r.name, "xy": &r.anchors[0][..2],
-                    "rope": r.rope, "total": r.anchors.len()-1
+                    "ice": r.ice(), "rope": r.rope(), "total": r.anchors.len()-1
                 })
             })
             .collect()
@@ -183,9 +215,20 @@ impl Journey {
         let r = ROUTES.get(w.route)?;
         Some(json!({
             "name": r.name, "action": w.action, "section": w.edge + usize::from(w.action != Rest),
-            "total": w.last(), "rope": r.rope
+            "total": w.last(), "rope": r.rope(), "ice": r.ice(), "closure": self.ice_closure(w)
         }))
     }
+    // Finish a committed pitch, even after a weather change. Recheck at
+    // each anchor and always permit a retreat from an intermediate relay.
+    fn ice_closure(&self, w: Wall) -> Option<&'static str> {
+        let route = &ROUTES[w.route];
+        if route.ice() && w.action == Rest {
+            self.environment.ice_closure(route.anchors[0][2])
+        } else {
+            None
+        }
+    }
+
     fn wall(&self, run: &Sortie, action: RockAction) -> Result<Wall, &'static str> {
         if self.on_sacs() || self.waiting() {
             return Err(INVALID);
@@ -201,7 +244,16 @@ impl Journey {
             }
             Wall::entrance(here(run).ok_or(INVALID)?).ok_or(INVALID)?
         };
-        w.choose(action)
+        if ROUTES[w.route].ice() && action == Rappel {
+            return Err("Pas de rappel sur cette cascade fictive. Choisis la désescalade.");
+        }
+        let next = w.choose(action)?;
+        if self.rock.is_none() || action == Climb {
+            if let Some(reason) = self.ice_closure(w) {
+                return Err(reason);
+            }
+        }
+        Ok(next)
     }
     pub fn check_climb(
         &self,
@@ -214,7 +266,7 @@ impl Journey {
             ClimbOrder::Rock(action) => {
                 let w = self.wall(run, action)?;
                 if action != Rest {
-                    w.pitch().ready(run, pack, self).map_err(reason)?;
+                    w.pitch().ready(run, pack, self).map_err(|b| reason(b, w))?;
                 }
                 Ok(())
             }
@@ -244,7 +296,9 @@ impl Journey {
         }
         self.strict_segment(run, [pos[0], pos[1]], [pitch.end[0], pitch.end[1]])
             .map_err(|_| "Passage fermé.")?;
-        let out = pitch.advance(run, pack, self, following).map_err(reason)?;
+        let out = pitch
+            .advance(run, pack, self, following)
+            .map_err(|b| reason(b, w))?;
         self.rock = if out.remaining_3d_m == 0. {
             w.arrived()
         } else {
@@ -253,8 +307,11 @@ impl Journey {
         Ok(out)
     }
 }
-fn reason(b: Block) -> &'static str {
+fn reason(b: Block, w: Wall) -> &'static str {
     match b {
+        Block::Equipment if ROUTES[w.route].ice() => {
+            "Vérifie le kit Glace raide dans ton sac et le piolet en main."
+        }
         Block::Equipment => "Vérifie le kit, la longueur de corde et tes mains libres dans le sac.",
         Block::Unavailable => "Termine d’abord l’action en cours.",
         _ => INVALID,
@@ -271,19 +328,26 @@ mod tests {
     const NOW: f64 = 1_798_675_200.;
 
     fn start(at: [f64; 3], rope: &str) -> (Journey, Sortie, Pack) {
+        equipped(
+            at,
+            &[
+                "sac-expedition-50",
+                "casque-escalade",
+                "baudrier-club",
+                "assureur-descendeur",
+                "mousquetons-vis",
+                "degaines-6",
+                "chaussons-escalade",
+                rope,
+            ],
+        )
+    }
+
+    fn equipped(at: [f64; 3], kit: &[&str]) -> (Journey, Sortie, Pack) {
         let mut run = aventure::start(at, NOW, SimWeather::None);
         let mut pack = Pack::default();
         let mut drops = 50_000;
-        for id in [
-            "sac-expedition-50",
-            "casque-escalade",
-            "baudrier-club",
-            "assureur-descendeur",
-            "mousquetons-vis",
-            "degaines-6",
-            "chaussons-escalade",
-            rope,
-        ] {
+        for id in kit {
             pack.apply(
                 &mut run,
                 &mut drops,
@@ -319,7 +383,7 @@ mod tests {
     }
     #[test]
     fn routes_stop_at_each_anchor_and_resume_both_ways() {
-        for r in ROUTES {
+        for r in ROUTES.iter().filter(|r| !r.ice()) {
             let (mut j, mut run, mut pack) = start(r.anchors[0], "corde-escalade-60");
             for (action, indices) in [
                 (Climb, (1..r.anchors.len()).collect::<Vec<_>>()),
@@ -353,7 +417,7 @@ mod tests {
     }
     #[test]
     fn reject_short_rope_wrong_anchor_and_corrupt_saves() {
-        for (i, r) in ROUTES.iter().enumerate() {
+        for r in ROUTES.iter().filter(|r| !r.ice()) {
             let (mut j, mut run, mut pack) = start(r.anchors[0], "corde-escalade-40");
             for a in [Rest, Rappel, Downclimb] {
                 assert!(j
@@ -361,7 +425,7 @@ mod tests {
                     .is_err());
             }
             let step = j.step_climb(&mut run, &mut pack, ClimbOrder::Rock(Climb), false);
-            if i == 1 {
+            if r.rope() != Some(40) {
                 assert!(step.is_err());
                 continue;
             }
@@ -383,5 +447,85 @@ mod tests {
             travel(&mut j, &mut run, &mut pack, Downclimb);
             assert_eq!(here(&run), Some(r.anchors[0]));
         }
+    }
+
+    const WINTER: f64 = 1_767_268_800.;
+    fn weather(j: &mut Journey, run: &mut Sortie, scene: f64, level: Option<f64>) {
+        let mut wx = aventure::climate::simulation(scene);
+        if let SimWeather::Fixed { values, .. } = &mut wx {
+            values.freezing_level_m = level;
+            values.code = 0;
+            values.gust_kmh = 10.;
+        }
+        aventure::refresh(run, scene, wx);
+        j.prepare(run, 3, 1);
+    }
+    const ICE_KIT: &[&str] = &[
+        "sac-alpinisme-35",
+        "casque-escalade",
+        "baudrier",
+        "petzl-summit-evo-52",
+        "simond-makalu-12-auto",
+    ];
+
+    #[test]
+    fn ice_needs_winter_frost_and_active_kit_at_both_ends() {
+        let r = ROUTES.iter().find(|r| r.ice()).unwrap();
+        for (i, action) in [(0, Climb), (r.anchors.len() - 1, Downclimb)] {
+            let (mut j, mut run, mut pack) = equipped(r.anchors[i], ICE_KIT);
+            for (scene, level) in [
+                (WINTER, None),
+                (WINTER, Some(3000.)),
+                (WINTER + 180. * 86400., Some(0.)),
+            ] {
+                weather(&mut j, &mut run, scene, level);
+                assert!(j.rock_status(&run).unwrap()["closure"].is_string());
+                assert!(j
+                    .step_climb(&mut run, &mut pack, ClimbOrder::Rock(action), false)
+                    .is_err());
+                assert!(!j.on_climb());
+            }
+            weather(&mut j, &mut run, WINTER, Some(1400.));
+            j.environment.storm = true;
+            assert!(j
+                .check_climb(&run, &pack, ClimbOrder::Rock(action))
+                .is_err());
+            j.environment.storm = false;
+            assert!(j
+                .check_climb(&run, &Pack::default(), ClimbOrder::Rock(action))
+                .is_err());
+            assert!(j
+                .check_climb(&run, &pack, ClimbOrder::Rock(Rappel))
+                .is_err());
+            assert_eq!(run.clock_s, 0);
+            travel(&mut j, &mut run, &mut pack, action);
+            travel(&mut j, &mut run, &mut pack, action);
+            assert!(!j.on_climb());
+            assert_eq!(here(&run), Some(r.anchors[r.anchors.len() - 1 - i]));
+        }
+    }
+
+    #[test]
+    fn thaw_allows_finishing_pitch_and_retreat_after_reload() {
+        let r = ROUTES.iter().find(|r| r.ice()).unwrap();
+        let (mut j, mut run, mut pack) = equipped(r.anchors[0], ICE_KIT);
+        weather(&mut j, &mut run, WINTER, Some(1700.));
+        j.step_climb(&mut run, &mut pack, ClimbOrder::Rock(Climb), false)
+            .unwrap();
+        resume(&mut j, &mut run, &mut pack);
+        weather(&mut j, &mut run, WINTER, Some(3000.));
+        travel(&mut j, &mut run, &mut pack, Climb);
+        assert_eq!(here(&run), Some(r.anchors[1]));
+        resume(&mut j, &mut run, &mut pack);
+        j.prepare(&mut run, 3, 1);
+        for action in [Climb, Rappel] {
+            assert!(j
+                .step_climb(&mut run, &mut pack, ClimbOrder::Rock(action), false)
+                .is_err());
+        }
+        j.step_climb(&mut run, &mut pack, ClimbOrder::Rock(Rest), false)
+            .unwrap();
+        travel(&mut j, &mut run, &mut pack, Downclimb);
+        assert_eq!(here(&run), Some(r.anchors[0]));
     }
 }

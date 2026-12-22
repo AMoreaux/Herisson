@@ -242,6 +242,7 @@ fn sacs_replay_only_accepts_direction_and_effort_from_the_cable() {
             effort: 65,
         },
         &["longe-ferrata"],
+        |now| (now, SimWeather::None),
     );
 }
 
@@ -251,7 +252,11 @@ fn rock_replay_uses_the_mapped_entry_and_server_gear() {
     assert!(
         serde_json::from_value::<Input>(json!({"rock":"rappel","effort":65,"edge":2})).is_err()
     );
-    for (route, z) in Journey::rock_routes().iter().zip([1727.25, 1856.99]) {
+    for (route, z) in Journey::rock_routes()
+        .iter()
+        .filter(|r| r["ice"] == false)
+        .zip([1727.25, 1856.99])
+    {
         replay_pitch(
             serde_json::from_value(route["xy"].clone()).unwrap(),
             z,
@@ -266,11 +271,41 @@ fn rock_replay_uses_the_mapped_entry_and_server_gear() {
                 "chaussons-escalade",
                 "corde-escalade-60",
             ],
+            |now| (now, SimWeather::None),
         );
     }
 }
 
-fn replay_pitch(entry: Point, altitude: f64, advance: impl Fn() -> Input, kit: &[&str]) {
+#[test]
+#[ignore = "requires generated data/tiles/maladeta"]
+fn ice_replay_uses_the_winter_scene_and_ice_gear() {
+    let route = Journey::rock_routes()
+        .into_iter()
+        .find(|r| r["ice"] == true)
+        .unwrap();
+    replay_pitch(
+        serde_json::from_value(route["xy"].clone()).unwrap(),
+        2277.03,
+        || Input::Rock {
+            rock: aventure::RockAction::Climb,
+            effort: 65,
+        },
+        &["petzl-summit-evo-52", "simond-makalu-12-auto"],
+        |_| {
+            // January 1, 2026 at 04:00 UTC in the game's seasonal calendar.
+            let scene = 1_767_240_000.;
+            (scene, aventure::climate::simulation(scene))
+        },
+    );
+}
+
+fn replay_pitch(
+    entry: Point,
+    altitude: f64,
+    advance: impl Fn() -> Input,
+    kit: &[&str],
+    conditions: impl Fn(f64) -> (f64, SimWeather),
+) {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/tiles/maladeta");
     let world = World::load(&dir).unwrap();
     let replay = |previous, inputs| {
@@ -289,7 +324,7 @@ fn replay_pitch(entry: Point, altitude: f64, advance: impl Fn() -> Input, kit: &
                 award: None,
                 _legacy_weather: None,
             },
-            |now| (now, SimWeather::None),
+            &conditions,
         )
     };
     let state = |result: &Value| result["saved"].as_str().unwrap().to_owned();
