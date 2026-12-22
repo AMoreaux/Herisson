@@ -318,7 +318,7 @@ function suppliesMenu(parent, member) {
   const choices = [];
   for (const item of items) {
     if (item.kind === "food") choices.push(["food", item.id, "Donner " + item.name]);
-    if (item.kind === "bottle" && item.waterMl >= 150)
+    if (item.kind === "bottle" && !item.untreated && item.waterMl >= 150)
       choices.push(["water", item.id, "Donner 150 ml · " + item.name]);
     if (item.id === "corde-30") choices.push(["rope", item.id, "Faire porter la corde"]);
   }
