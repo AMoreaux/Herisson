@@ -14,6 +14,7 @@ use crate::{
 
 #[cfg(test)]
 mod tests;
+mod wall;
 
 // Like shivering on the cold side, require a substantial load. The HUD
 // positions its cursor by heat minus cold, independently of the trend.
@@ -23,6 +24,14 @@ const HEAT_SECONDS: u32 = 600;
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Incident {
+    Pump,
+    Loose,
+    Slip,
+    Stones,
+    Snag,
+    Wet,
+    Vertigo,
+    Caught,
     Fall,
     Injury,
     Stumble,
@@ -37,6 +46,14 @@ enum Incident {
 impl Incident {
     fn detail(self) -> (&'static str, &'static str) {
         match self {
+            Self::Pump => ("Avant-bras tétanisés","La fatigue rend la prise suivante difficile."),
+            Self::Loose => ("Prise instable","Une prise bouge sous ta main."),
+            Self::Slip => ("Glissade en paroi","Tu as perdu un appui. La progression devient délicate."),
+            Self::Stones => ("Chute de pierres","Des pierres roulent au-dessus du passage."),
+            Self::Snag => ("Corde coincée","La corde coulisse mal sur cette longueur."),
+            Self::Wet => ("Rocher humide","La pluie réduit l’adhérence des prises."),
+            Self::Vertigo => ("Blocage dans le vide","L’exposition perturbe tes mouvements."),
+            Self::Caught => ("Glissade retenue","La cordée a retenu ta glissade. Tu peux te reposer ou repartir lentement."),
             Self::Fall => (
                 "Dévissage",
                 "Tu as perdu tes appuis. Appelle les secours.",
@@ -78,7 +95,15 @@ impl Incident {
             Self::Blister => Some(("pansement", "Poser un pansement")),
             Self::Cramp => Some(("electrolytes", "Utiliser une boisson électrolytique")),
             Self::Cold => Some(("couverture", "Déplier une couverture")),
-            Self::Stumble => None,
+            Self::Pump
+            | Self::Loose
+            | Self::Slip
+            | Self::Stones
+            | Self::Snag
+            | Self::Wet
+            | Self::Vertigo
+            | Self::Caught
+            | Self::Stumble => None,
             Self::Fall | Self::Injury => Some(("trousse", "Utiliser une trousse")),
             // A game bonus limiting subsequent exposure, never a cure.
             Self::Heat => Some(("creme", "Pause et protection solaire pour la suite")),
@@ -129,6 +154,18 @@ impl Question {
             duration,
             cap,
         };
+        if let Some((verb, stop)) = self.kind.wall_response() {
+            return vec![
+                response("rest", verb.into(), None, stop, 0.),
+                response(
+                    "slow",
+                    "Progresser à mi-vitesse en paroi".into(),
+                    None,
+                    stop * 3,
+                    0.5,
+                ),
+            ];
+        }
         let (slow, rest) = match self.kind {
             Incident::Fall | Incident::Stumble => return Vec::new(),
             Incident::Injury => (300, 90),
@@ -447,7 +484,8 @@ impl Events {
     pub(super) fn cap(&self, at: u32) -> Option<f64> {
         self.effect
             .as_ref()
-            .filter(|e| e.until > at)
+            // The moving wall response is a relative pace, not a ground speed limit.
+            .filter(|e| e.until > at && (e.cap == 0. || e.kind.wall_response().is_none()))
             .map(|e| e.cap)
             .into_iter()
             .chain((at < self.limp_until).then_some(1.))

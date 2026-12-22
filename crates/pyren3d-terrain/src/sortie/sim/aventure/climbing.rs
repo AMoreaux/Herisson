@@ -119,15 +119,56 @@ impl Pitch {
             .ok_or(Block::Unavailable)?;
         let here = [sample.x, sample.y, sample.h];
         let left = self.remaining(here)?;
-        if rt.gear.as_ref().is_some_and(|g| {
-            g.equip.batons || (g.equip.piolet && !matches!(self.technique, Technique::SteepIce))
-        }) || !pack
-            .climbing_kit(self.technique, self.required_rope_m)
-            .ready
-        {
+        if !self.equipped(run, pack) {
             return Err(Block::Equipment);
         }
         Ok((here, left))
+    }
+    pub(super) fn equipped(&self, run: &Sortie, pack: &Pack) -> bool {
+        !run.rt.gear.as_ref().is_some_and(|g| {
+            g.equip.batons || (g.equip.piolet && !matches!(self.technique, Technique::SteepIce))
+        }) && pack
+            .climbing_kit(self.technique, self.required_rope_m)
+            .ready
+    }
+
+    pub(super) fn capacity(run: &Sortie) -> f64 {
+        let fatigue = run.rt.visible_fatigue();
+        1. - 0.45 * fatigue.arms
+            - 0.22 * fatigue.legs
+            - 0.15 * fatigue.cardio
+            - 0.08 * fatigue.mental
+    }
+
+    pub(super) fn pace(
+        &self,
+        run: &Sortie,
+        pack: &Pack,
+        journey: &super::Journey,
+    ) -> Result<(f64, ClimbingWork), Block> {
+        let rt = &run.rt;
+        let (pace, mut work) = self.profile();
+        let (speed_factor, economy) = journey.climbing_factors(self.technique, run.clock_s);
+        work.arms *= economy;
+        if matches!(self.technique, Technique::SteepIce) {
+            work.legs *= economy;
+        }
+        let capacity = Self::capacity(run);
+        let effort = rt.control.demand().ok_or(Block::Unavailable)?;
+        let load = 1. + f64::from(pack.mass_g()) / 40000.;
+        let speed =
+            speed_factor * pace * (effort / 0.65) * capacity / (load * (1. + self.difficulty));
+        Ok((speed, work))
+    }
+
+    pub(super) fn project(&self, here: [f64; 3], left: f64, speed: f64) -> ([f64; 3], f64) {
+        let travelled = speed.min(left);
+        let position = if travelled == left {
+            self.end
+        } else {
+            interpolate(here, self.end, travelled / left)
+        };
+        (position, travelled)
     }
 
     /// Consumes both the activity and inventory tick. A refusal consumes neither.
@@ -139,23 +180,8 @@ impl Pitch {
         following: bool,
     ) -> Result<Progress, Block> {
         let (here, left) = self.ready(run, pack, journey)?;
-        let rt = &run.rt;
-        let (pace, work) = self.profile();
-        let fatigue = rt.visible_fatigue();
-        let capacity = 1.
-            - 0.45 * fatigue.arms
-            - 0.22 * fatigue.legs
-            - 0.15 * fatigue.cardio
-            - 0.08 * fatigue.mental;
-        let effort = rt.control.demand().ok_or(Block::Unavailable)?;
-        let load = 1. + f64::from(pack.mass_g()) / 40000.;
-        let speed = pace * (effort / 0.65) * capacity / (load * (1. + self.difficulty));
-        let travelled = speed.min(left);
-        let position = if travelled == left {
-            self.end
-        } else {
-            interpolate(here, self.end, travelled / left)
-        };
+        let (speed, work) = self.pace(run, pack, journey)?;
+        let (position, travelled) = self.project(here, left, speed);
         let input = ManualInput {
             pos: position,
             moved_m: (position[0] - here[0]).hypot(position[1] - here[1]),
@@ -173,11 +199,13 @@ impl Pitch {
         run.rt.session.seed_elevation(here[2]);
         let step = journey.step_activity(run, input, following, false, Some(work));
         pack.tick(run);
-        Ok(Progress {
+        let progress = Progress {
             step,
             position,
             travelled_3d_m: travelled,
             remaining_3d_m: left - travelled,
-        })
+        };
+        journey.practice_pitch(run, self, &progress, following);
+        Ok(progress)
     }
 }

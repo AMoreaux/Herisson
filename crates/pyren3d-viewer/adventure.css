@@ -1503,6 +1503,8 @@ body:has(#av-visited:not([hidden])) #av-people text { display: none; }
   box-shadow: 0 16px 48px #05121d66;
   font: 600 15px/1.4 system-ui, sans-serif;
 }
+#av-place .av-wall-path { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+#av-place .av-wall-path button { flex: 1 1 110px; background: #20384b; color: white; font: inherit; }
 #av-place::backdrop { background: #03152755; }
 #av-place h2 { font-size: 21px; margin: 4px 32px 12px 0; overflow-wrap: anywhere; }
 #av-place small { color: #ffae71; display: block; margin-right: 32px; }

@@ -540,6 +540,27 @@ function guideCard(j, link = false) {
   </${tag}>`;
 }
 
+function skillRows(skills) {
+  return skills
+  .map(
+    (a) =>
+      '<div class="av-skill">' +
+      row(a.name, "Rang " + a.rank + " / 5") +
+      '<progress max="5" value="' +
+      a.rank +
+      '"></progress><small>' +
+      esc(a.detail) +
+      " · " +
+      num(a.value, 1) +
+      (a.next ? " / " + num(a.next) : "") +
+      " " +
+      esc(a.unit) +
+      (a.active !== a.rank ? " · Rang actif " + a.active : "") +
+      "</small></div>",
+  )
+  .join("");
+}
+
 export function renderBook(view, s, gear = {}, command) {
   const j = s.journey;
   switch (view) {
@@ -566,24 +587,8 @@ export function renderBook(view, s, gear = {}, command) {
         guideCard(j, true) +
         "<h3>Neuf aptitudes</h3>" +
         note("Les rangs acquis s’appliquent après un sommeil complet.") +
-        j.skills
-          .map(
-            (a) =>
-              '<div class="av-skill">' +
-              row(a.name, "Rang " + a.rank + " / 5") +
-              '<progress max="5" value="' +
-              a.rank +
-              '"></progress><small>' +
-              esc(a.detail) +
-              " · " +
-              num(a.value, 1) +
-              (a.next ? " / " + num(a.next) : "") +
-              " " +
-              esc(a.unit) +
-              (a.active !== a.rank ? " · Rang actif " + a.active : "") +
-              "</small></div>",
-          )
-          .join("") +
+        skillRows(j.skills) +
+        (j.mountainSkills ? "<h3>En paroi</h3>" + note("Les mètres parcourus sur les voies débloquent des effets immédiats. Les essais du sac ne comptent pas.") + skillRows(j.mountainSkills) : "") +
         "<h3>Fatigues actuelles</h3>" +
         fatigueRows(s.fatigue)
       );

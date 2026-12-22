@@ -21,6 +21,8 @@ async function exercise(samples) {
   };
   window.pyren3dCourse = raw => {
     const { op, view, id } = JSON.parse(raw);
+    if (op === "preview" && JSON.parse(raw).wall === "bypass") return JSON.stringify({access:{reason:"Détour fermé"}});
+    if (op === "wall-plan") return JSON.stringify({ length: 31, gain: 23, seconds: 650, equipped: true });
     if (op === "sacs-map") return JSON.stringify({
       xy: [-6588.65, -4540.09],
       routes: [
@@ -151,7 +153,12 @@ async function exercise(samples) {
   at("#av-visit-rideau-bleu").click();
   if (!at("#av-place").textContent.includes("Glace raide") || at("#av-place").textContent.includes("Corde")) throw Error("Wrong ice kit");
   at("#av-place .av-pin-go").click();
+  journal.gps = true;
   at("#av-visit-dalles").click();
+  at("#av-place [data-path=bypass]").click();
+  if (!at("#av-place").textContent.includes("Détour fermé")) throw Error("Missing bypass refusal");
+  delete journal.gps;
+  if (!at("#av-place").textContent.includes("Matériel prêt")) throw Error("Missing wall forecast");
   if (!at("#av-place").textContent.includes("Voie fictive") || !at("#av-place").textContent.includes("40 m")) throw Error("Missing route detail");
   at("#av-place .av-pin-go").click();
   at("#av-visit-sacs").click();
@@ -179,8 +186,16 @@ async function exercise(samples) {
   if (at("#av-wall [data-rock=rappel]")) throw Error("Rappel at base");
   at("#av-wall [data-rock=climb]").click();
   journal.rock.section = 1;
+  journal.size = 2;
   tick(live);
   at("#av-goal").click();
+  let signal;
+  window.addEventListener("adventure-party-gesture", e => signal = e.detail.gesture, { once: true });
+  at("#av-wall [data-belay]").click();
+  if (signal !== "follow" || wallOrders.length !== 1) throw Error("Wrong relay signal");
+  delete journal.size;
+  at("#av-goal").click();
+  if (at("#av-wall [data-belay]")) throw Error("Solo belay");
   at("#av-wall [data-rock=rappel]").click();
   journal.rock.action = "rappel";
   tick(live);
