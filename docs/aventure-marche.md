@@ -138,6 +138,10 @@ Le [calendrier du jeu](aventure-conditions.md#calendrier-et-climat-du-jeu) avanc
 
 À côté de la vitesse, la pente indique le dénivelé pour 100 m horizontaux. Par exemple, +8 % correspond à 8 m de montée et -5 % à 5 m de descente. **Mesures** affiche aussi l’angle en degrés. La pente disparaît pendant la nage.
 
+Le [calcul de la pente](../crates/pyren3d-terrain/src/trail_mode/grade.rs) suit les **10 derniers mètres parcourus à l’horizontale**, virages compris. Une montée de 1 m sur ces 10 m donne +10 %. Le moteur adoucit ensuite la transition sur une demi-seconde simulée. La vitesse, le coût de l’effort et le pourcentage affiché utilisent cette même pente. En haut d’une côte, la valeur redescend donc progressivement.
+
+Au départ ou après la nage, le jeu utilise la pente locale sur le premier mètre, puis la distance déjà parcourue jusqu’à 10 m. Un arrêt ne remplit pas la fenêtre. La sauvegarde conserve les mesures et les anciennes sauvegardes reconstituent cet historique en marchant. Les obstacles restent évalués sur le terrain local et le D+ cumulé garde son propre filtre.
+
 Même à très faible vitesse, le personnage continue de marcher. Dans les fortes montées, il lève davantage les pieds. L’animation passe progressivement de la marche à la course entre 7,9 et 9,4 km/h. Ce changement visuel ne modifie ni l’effort ni la vitesse simulée.
 
 Fais glisser directement un panneau avec la souris ou le doigt. Au clavier, place le focus sur un bouton du panneau et utilise Alt + les flèches. **Options** puis **Réinitialiser la disposition** rétablit les positions d’origine. Le navigateur enregistre automatiquement les positions sur cet appareil, séparément pour les interfaces ordinateur et mobile. Si le stockage local est bloqué, les positions restent disponibles jusqu’au rechargement de la page. Sur téléphone, le volet du bas reste ancré pour conserver son geste de dépliage.

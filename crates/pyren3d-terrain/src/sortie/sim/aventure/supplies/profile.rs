@@ -31,9 +31,18 @@ pub fn forecast_profile(
     mut sample: impl FnMut([f64; 2], bool, &mut Sortie, &Supplies),
 ) -> (Vec<[f64; 3]>, Supplies) {
     let mut supplies = Supplies::new(run);
+    let mut grade = crate::trail_mode::grade::GradeWindow::default();
+    let surface = |x, y| {
+        map.surface_height(x, y)
+            .map(f64::from)
+            .unwrap_or_else(|| map.elevation(x, y))
+    };
     // A known spring can already be within reach before the first step.
     if let Some(&[x, y]) = line.first() {
         let swimming = map.flags(x, y).water;
+        if !swimming {
+            grade.sample(x, y, surface(x, y));
+        }
         sample([x, y], swimming, run, &supplies);
     }
     // The projected session already applies the same elevation filter as the
@@ -58,13 +67,23 @@ pub fn forecast_profile(
             let delta = height - last;
             let ds = len / steps as f64;
             let flags = map.flags(a, b);
-            let slope = crate::trail_mode::speed::slope_along(
-                a - (u - x) / (2. * steps as f64),
-                b - (v - y) / (2. * steps as f64),
-                heading,
-                &|x, y| map.surface_height(x, y),
-            )
-            .unwrap_or(delta / ds.max(1e-6));
+            let mx = a - (u - x) / (2. * steps as f64);
+            let my = b - (v - y) / (2. * steps as f64);
+            let slope = if flags.water {
+                grade = Default::default();
+                0.
+            } else {
+                let slope = grade
+                    .sample(mx, my, surface(mx, my))
+                    .or_else(|| {
+                        crate::trail_mode::speed::slope_along(mx, my, heading, &|x, y| {
+                            map.surface_height(x, y)
+                        })
+                    })
+                    .unwrap_or(delta / ds.max(1e-6));
+                grade.sample(a, b, surface(a, b));
+                slope
+            };
             let wx = map.weather(height);
             let at = {
                 use crate::physio::{
