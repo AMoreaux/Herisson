@@ -293,10 +293,10 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
         b.dataset.art = item.art;
         b.innerHTML = `<svg viewBox="0 0 32 32" aria-hidden="true">${quickArt[item.art]}</svg><span></span>`;
       }
-      const short = item.kind === "food" ? "Manger" : item.kind === "water" ? "Boire" : item.badge;
+      const short = item.kind === "food" ? "Manger" : item.kind === "water" ? (state.quick?.untreated ? "Boire ⚠" : "Boire") : item.badge;
       if (b.lastElementChild.textContent !== short) b.lastElementChild.textContent = short;
       if (item.kind === "water") {
-        drinkStock(b, state.water * 1000, state.quick?.water?.sips ?? 0);
+        drinkStock(b, state.water * 1000, state.quick?.water?.sips ?? 0, state.quick?.untreated);
       } else {
         if (item.kind === "food") b.dataset.count = item.badge === "Vide" ? "0" : item.badge.replace("×", "");
         b.title = item.label;
