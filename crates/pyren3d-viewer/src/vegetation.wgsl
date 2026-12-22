@@ -230,38 +230,14 @@ fn vs_veg(in: VegIn) -> VegOut {
                 }
             }
             p = p * size;
-            // Gentle sway of the crowns, off with prefers-reduced-motion,
-            // wider in the wind (US-30: gain `veg.info.w`, 1 when calm).
-            if (kind == 0 && veg.info.w > 0.5 && in.part > 0.5) {
-                let phase = base.x * 0.13 + base.z * 0.17;
-                let amp = 0.012 * size * in.position.y * in.position.y * veg.info.w;
-                p.x = p.x + sin(frame.params.x * 1.1 + phase) * amp;
-                p.z = p.z + cos(frame.params.x * 0.9 + phase * 1.3) * amp * 0.6;
-            }
         }
         let c = cos(in.inst_a.y);
         let s = sin(in.inst_a.y);
         var off = vec3<f32>(c * p.x - s * p.z, p.y, s * p.x + c * p.z);
-        // US-30: in the wind the crowns lean downwind, with gusts.
-        if (kind == 0 && veg.info.w > 1.0 && in.part > 0.5 && length(frame.wind.xy) > 0.01) {
-            let dir = normalize(frame.wind.xy);
-            let gust = 0.72 + 0.28*sin(frame.params.x*1.7-dot(base.xz,dir)*0.21);
-            let bend = 0.02 * (veg.info.w - 1.0) * size * in.position.y * in.position.y * gust;
-            off = off + vec3<f32>(dir.x, 0.0, dir.y) * bend;
-        }
         n = vec3<f32>(c * n.x - s * n.z, n.y, s * n.x + c * n.z);
         if kind == 6 {
             let season = season_at(base.y);
             off.y *= 1.+0.12*season.x-0.18*season.y-0.27*season.z-0.58*season.w;
-        }
-        if kind == 6 && veg.info.w > 0.5 {
-            // Fixed roots. Neighbouring tufts move together as gusts pass.
-            let wind = frame.wind.xy;
-            let dir = wind/max(length(wind),0.01);
-            let gust = sin(frame.params.x*1.7-dot(base.xz,dir)*0.21);
-            let phase = frame.params.x*2.6-dot(base.xz,vec2<f32>(0.6,0.44));
-            let sway = vec2<f32>(0.13,0.04)*sin(phase)+0.031*wind*(1.0+0.48*gust+0.18*sin(phase));
-            off += vec3<f32>(sway.x,0.0,sway.y)*size*max(in.position.y,0.0);
         }
         if (kind >= 2) {
             // Stones and slabs follow the slope.
@@ -279,6 +255,26 @@ fn vs_veg(in: VegIn) -> VegOut {
         } else {
             out.color = tint;
         }
+    }
+    // Bend after rotation, including the distant billboard. All vertices
+    // at a given stem height move together, so petals never detach.
+    if (kind == 0 || kind == 5 || kind == 6) && veg.info.w > 0.5 && frame.cover.w > 0. {
+        let speed = length(frame.wind.xy);
+        let dir = frame.wind.xy/max(speed,0.01);
+        let side = vec2<f32>(-dir.y,dir.x);
+        let h = clamp(in.position.y,0.,1.25);
+        let herb = kind == 6;
+        let phase = frame.cover.w*select(1.48,3.2,herb)+6.28*in.inst_b.z;
+        let ripple = sin(phase+dot(base.xz,vec2<f32>(0.23,0.37)));
+        let gust = meadow_gust(base.xz);
+        let force = smoothstep(0.15,12.,speed)*select(0.46,1.,veg.info.w > 1.);
+        let flex = select(0.105,0.68,herb)*mix(0.75,1.15,in.inst_a.z);
+        let lean = force*(0.22+0.77*gust+0.12*ripple);
+        let flutter = select(0.09,0.18,herb)*ripple;
+        let offset = flex*(dir*lean+side*flutter*(0.35+force)+vec2<f32>(0.09*ripple,0.));
+        let shift = offset*size*h*h;
+        world += vec3<f32>(shift.x,-0.42*dot(offset,offset)*size*h*h,shift.y);
+        n = normalize(n+vec3<f32>(offset.x,0.,offset.y)*h*0.42);
     }
     out.clip = frame.view_proj * vec4<f32>(world, 1.0);
     out.world = world;
@@ -527,7 +523,16 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             powder = snow_palette(day,mix(vec3<f32>(1.),frame.disc.rgb,0.32*beam),plane*beam+0.08*ledge);
             powder *= 1.-0.24*skirt;
         }
-        let surface = face_light(mix(painted,powder,frost),sunlight*max(ndl,0.));
+        let incidence = sunlight*max(ndl,0.);
+        var surface = face_light(mix(painted,powder,frost),incidence);
+        if dist < 450. && (kind == 2 || kind == 3 || kind == 0) {
+            let uv = horizon_uv(in.world);
+            let horizon = textureSampleLevel(terrain_horizons,horizon_sampler,uv,0.);
+            let toe = 1.-smoothstep(0.,0.38,in.local.y);
+            let cavity = toe*select(0.76,0.45,kind==0);
+            let lit = basin_light(surface,in.world,n,horizon,uv,incidence,cavity);
+            surface = mix(lit,surface,smoothstep(220.,450.,dist));
+        }
         let faded = ridge_haze(ridge_tone(surface),dist);
         let local = 0.43*camp_light(in.world)+headlamp_light(in.world,n)*(color+vec3<f32>(0.21));
         let shaded = mix(faded+local,ridge_sky(-view_dir),fog_amount(in.world));
