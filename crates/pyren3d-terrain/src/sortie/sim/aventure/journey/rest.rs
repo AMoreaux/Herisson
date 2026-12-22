@@ -87,6 +87,12 @@ pub(super) struct Report {
     elapsed_s: u32,
     active_s: u64,
     earned: u64,
+    #[serde(default)]
+    return_paid: u64,
+    #[serde(default)]
+    return_lost: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    progress: Option<Progress>,
     fee: u64,
     cause: String,
     assisted: bool,
@@ -100,6 +106,15 @@ pub(super) struct Report {
     incidents: Vec<events::Record>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     camp: Option<Summary>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Progress {
+    before: Aptitudes,
+    after: Aptitudes,
+    vo2_before: f64,
+    vo2_after: f64,
 }
 
 fn position(run: &Sortie) -> [f64; 3] {
@@ -609,7 +624,25 @@ impl Journey {
             self.completed += 1;
             self.longest_m = self.longest_m.max(s.distance_m);
         }
+        let interrupted = reason.is_some() || died;
+        let progress = rt.profile.as_ref().filter(|_| !interrupted).map(|profile| {
+            let mut next = profile.clone();
+            self.experience.apply(&mut next, self.active_s);
+            Progress {
+                before: profile.aptitudes,
+                after: next.aptitudes,
+                vo2_before: profile.vo2max,
+                vo2_after: next.vo2max,
+            }
+        });
         self.history.push(Report {
+            progress,
+            return_paid: self.outing.return_paid,
+            return_lost: if interrupted {
+                std::mem::take(&mut self.pending_return)
+            } else {
+                0
+            },
             at: run.scene_unix_s(),
             distance_m: s.distance_m,
             ascent_m: s.ascent_m,

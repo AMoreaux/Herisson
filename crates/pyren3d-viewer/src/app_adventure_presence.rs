@@ -140,7 +140,7 @@ impl App {
                         .iter()
                         .filter(|s| s.family == "sommet" && a.journey.visited(&s.id))
                         .count();
-                    sample["profile"] = json!({"rank":a.journey.ui(&a.physio.run)["skills"][0]["rank"],"summits":count});
+                    sample["profile"] = json!({"title":a.journey.status_title(),"rank":a.journey.ui(&a.physio.run)["skills"][0]["rank"],"summits":count});
                 }
                 Ok(sample)
             }

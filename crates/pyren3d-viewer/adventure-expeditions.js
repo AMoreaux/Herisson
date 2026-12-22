@@ -530,6 +530,8 @@ function routeDetail(s, item, advice, alternative, stock) {
     ${route ? routeSketch(route) : ""}
     ${fallback}
     ${group > s.status.size && !held(s) && (!atHut || !approach) ? actions(partners()) : ""}
+    ${site.kind === "sommet" && trackedTotal(s, site, route) >= 5
+      ? note("Retour autonome · +" + drops(Math.floor(trackedTotal(s, site, route) / 5)) + " estimées en entrant dans un refuge sans secours après ce sommet.") : ""}
     ${site.paidToday ? note("Récompense déjà reçue aujourd’hui. Nouvelle prime demain dans le jeu.")
       : route?.forecast?.expedition ? note(`${route.forecast.expedition.level} · prime estimée de ${drops(route.forecast.expedition.bonus)} incluse dans le total. ${active ? "Objectif actif." : "Prime sur objectif actif."}`)
       : !site.visited && site.prize < trackedTotal(s, site, route) && !active

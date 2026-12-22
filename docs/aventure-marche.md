@@ -579,6 +579,10 @@ La prime dépend de l’effort réalisé entre la sélection et l’arrivée val
 | 10 km | Haute montagne | 120 |
 | 15 km et sommet légendaire | Expédition légendaire | 185 |
 
+**Retour autonome.** Chaque sommet rémunéré ouvre une prime supplémentaire de 20 % de ses gains, arrondie à l’entier inférieur. Elle inclut les primes d’objectif et d’expédition, et exclut l’effort et la prime de cordée. Une revisite de l’Aneto à 235 gouttes réserve donc 47 gouttes pour le retour. Le tableau estime cette prime séparément.
+
+Les primes de plusieurs sommets se cumulent jusqu’au franchissement de la porte d’un refuge. Tu peux dormir au bivouac et reprendre ta sauvegarde. Entrer au refuge verse la somme une seule fois et compte comme un retour autonome, même au niveau Guide. Les secours, y compris gratuits, et le décès annulent la prime en attente. Les découvertes restent acquises. Le bilan distingue les primes encaissées et celles annulées.
+
 Une destination ne rapporte qu’une fois par jour du jeu. Une nouvelle ascension de l’Aneto avec objectif et cordée validée peut rapporter 50 gouttes de revisite et 185 de prime. La prime de première cordée reste unique. La première observation d’un isard rapporte 25 gouttes ou 55 avec suivi. Pour les 100 gouttes du défi de montée, active le suivi avant de franchir 1 500 m de D+ sur une seule sortie.
 
 ## Gérer ses kits
@@ -592,6 +596,10 @@ Au refuge gardé, ouvre **Équipement > Mes kits** puis **Nouveau**. Nomme le ki
 Dans **Équipement**, le personnage montre les objets portés. Sélectionner un emplacement occupé pour ouvrir sa fiche. Au refuge, un emplacement libre marqué d’un + ouvre le rayon correspondant. Les objets rangés dans le sac restent accessibles dans la grille.
 
 Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la flèche de retour ramène à la liste au même endroit. En chemin, **Mon sac** regroupe uniquement les affaires emportées selon leur emplacement. Le coffre et les kits restent au refuge.
+
+Ton statut dépend du nombre de succès distincts déjà obtenus. Tu commences **Promeneur**, puis tu deviens **Randonneur** à 3 succès, **Trailer** à 6, **Montagnard** à 10, **Alpiniste** à 15, **Expert** à 21, **Élite** à 26 et **Guide du Hérisson** à 30. Dans Rencontres, le partage facultatif de ton rang et de tes sommets inclut ton statut. Les neuf aptitudes évoluent indépendamment de ce titre.
+
+Après un sommeil complet, **Carnet > Bilan** compare les rangs et la VO₂ max avant et après le repos. Il décrit l’effet de chaque nouveau rang et indique l’aptitude la plus proche du prochain palier. Les anciens bilans sans relevé des aptitudes restent consultables.
 
 Le **Carnet** affiche ta progression vers le niveau **Guide**. Ouvre cette jauge pour consulter les exploits accomplis et ceux qui te restent. Chaque nouveau succès et chaque rang acquis apparaissent à l’écran, même si tu en obtiens plusieurs à la fois. Un second message confirme l’activation du rang après un sommeil complet.
 

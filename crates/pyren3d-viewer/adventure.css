@@ -1790,3 +1790,15 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
   0%, 100% { opacity: 0; transform: translateY(-12px); }
   7%, 92% { opacity: 1; transform: translateY(0); }
 }
+
+.av-dialog .av-training {
+  margin-block: 10px;
+  padding: 12px 14px;
+  background: #103339;
+  border: 1px solid #34746c;
+  border-radius: 12px;
+}
+.av-dialog .av-training h3 { margin: 0; color: #90efd0; }
+.av-dialog .av-training small { display: block; color: #d3ebe6; }
+.av-dialog .av-training .av-line { border: 0; padding: 9px 0 3px; flex-wrap: wrap; }
+.av-dialog .av-training b { color: #90efd0; }
