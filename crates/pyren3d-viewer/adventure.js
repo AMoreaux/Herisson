@@ -8,7 +8,7 @@ import { navigation } from "./adventure-navigation.js";
 import { refugeRoom } from "./adventure-room.js";
 import { button, gearTime, drop, lanternTime, setText } from "./adventure-ui.js";
 import { esc } from "./course.js";
-import { expeditionCard, expeditionProgress, previewOffers } from "./adventure-expeditions.js";
+import { expeditionCard, expeditionProgress, groupBriefing, previewOffers } from "./adventure-expeditions.js";
 import {
   activityProfile, activitySummary, renderBook, journalMission, summitChoices,
   routePreview,
@@ -164,7 +164,7 @@ export function consumablePreview(pack, item) {
   return { before, after };
 }
 
-export function mountActivity(load, command, notice) {
+export function mountActivity(load, command, notice, warning = () => "") {
   const panel = document.createElement("section");
   panel.id = "av-activity";
   const icon = path => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
@@ -198,6 +198,7 @@ export function mountActivity(load, command, notice) {
   const error = panel.querySelector("small");
   const objective = panel.querySelector(".av-quest-panel");
   const card = panel.querySelector("#av-expedition");
+  const partners = panel.querySelector("#av-group-status");
   let quest, meter, abandonButtons;
   function expand(html = "") {
     card.innerHTML = html;
@@ -208,6 +209,9 @@ export function mountActivity(load, command, notice) {
   }
   function confirmAbandon(ask) {
     const [actions, confirmation] = card.querySelectorAll(".av-quest-actions");
+    const reason = card.querySelector(".av-group-warning");
+    reason.textContent = ask ? warning() : "";
+    reason.hidden = !reason.textContent;
     actions.hidden = ask;
     confirmation.hidden = !ask;
     (ask ? confirmation : actions).querySelector("button").focus({ preventScroll: true });
@@ -231,6 +235,7 @@ export function mountActivity(load, command, notice) {
       }
       if (action === "abandon" || action === "cancel") return confirmAbandon(action === "abandon");
       if (action === "confirm") {
+        if (card.querySelector(".av-group-warning").textContent !== warning()) return confirmAbandon(true);
         command("pin", { id: "" });
         return expand();
       }
@@ -260,7 +265,7 @@ export function mountActivity(load, command, notice) {
       }
     }
     buttons.details.hidden = !goal;
-    objective.hidden = !goal && panel.querySelector("#av-group-status").hidden;
+    objective.hidden = !goal && partners.hidden;
     objective.toggleAttribute("data-site", !!quest && j.objective?.id === quest);
     objective.toggleAttribute("data-guided", !!j.guidedQuest);
     setText(buttons.details.querySelector("span"), goal);
@@ -321,22 +326,33 @@ export function adventureDesk() {
   controls.append(pack, gap);
   const feed = mountFeed(controls);
   const onTrail = trailEvents(feed.announce);
-  const updateActivity = mountActivity(load, command, notice);
+  let partyUI;
+  const warning = () => partyUI?.abandonWarning() || "";
+  const updateActivity = mountActivity(load, command, notice, warning);
   let sleepingSkills;
   const placement = document.createElement("section");
   placement.id = "av-placement";
   placement.hidden = true;
   placement.setAttribute("aria-label", "Aperçu de l’emplacement du bivouac");
   document.body.append(controls, dialog, party, optics, marker, placement);
-  let group, syncParty, canPropose;
+  let group, syncParty;
   function enableGroup() {
     group = import("./adventure-party.js")
       .then((m) => {
         m.installParty(command, compass, {
-          pack: () => load("pack", ""),
+          briefing: id => groupBriefing(command("info", { view: "board" }), id, command),
+          pack: (id, detailed) => {
+            if (detailed) {
+              load("board", "", false, "board", id);
+              selectQuest(id, command("info", { view: "reserve" }).pack);
+            } else load("pack", "");
+            dialog.addEventListener("close", () => {
+              if (live?.journal?.room && !dialog.open) m.showGroup();
+            }, { once: true });
+          },
           guide: id => travel(id),
         });
-        canPropose = m.canPropose;
+        partyUI = m;
         syncParty = m.updateParty;
         syncParty(live);
         return m;
@@ -453,7 +469,8 @@ export function adventureDesk() {
     remote = id;
     if (page === "kitchen") gear.minute = Math.floor((live?.scene || 0) / 60);
     if (questPage()) {
-      state.canPropose = canPropose?.();
+      state.canPropose = partyUI?.canPropose();
+      state.preparingGoal = partyUI?.preparingGoal();
       gear.order = questOrder;
       gear.trips = previewOffers(state, command);
       if (gear.stock) gear.stock = state.status.room && state.here?.guarded &&
@@ -738,6 +755,9 @@ export function adventureDesk() {
     if (!list && singleColumn()) at(".av-quest-detail").scrollIntoView({ block: "start" });
   }
   function confirmObjective(id) {
+    if (state.journey.pin && state.journey.pin !== id && warning()) {
+      return window.confirm(warning() + (id ? " Remplacer ton objectif ?" : " Abandonner ton objectif ?"));
+    }
     return !id || !state.journey.pin || state.journey.pin === id ||
       window.confirm("Remplacer l’objectif actuel ? La progression de sa prime sera réinitialisée.");
   }
@@ -815,6 +835,10 @@ export function adventureDesk() {
       }
       if (av === "back" || av === "item-close") return goBack();
       if (av === "quest" || av === "quest-ready") return selectQuest(id);
+      if (av === "group-return") {
+        dialog.close();
+        return partyUI?.showGroup();
+      }
       if (av === "group-quest") {
         const party = await group;
         if (!party?.canPropose()) return notice("Vérifie ton groupe et ta connexion.");

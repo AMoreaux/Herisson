@@ -118,6 +118,12 @@ begin
     exception when raise_exception then assert sqlerrm like 'Choisis%'; end;
     trip := trip_step(1,'propose')#>>'{expedition,id}';
     perform step(1,'invite',2,invitation);
+    perform set_config('request.jwt.claim.sub',avatar(3)::text,true);
+    assert public.adventure_party(avatar(3),avatar(3),'{"x":3303,"y":-3205,"room":"refuge:way/1"}',
+        jsonb_build_object('op','preview','nonce',invitation,'sender',avatar(1)))->>'invitedGoal' is null;
+    perform set_config('request.jwt.claim.sub',avatar(2)::text,true);
+    assert public.adventure_party(avatar(2),avatar(2),'{"x":3302,"y":-3205,"room":"refuge:way/1"}',
+        jsonb_build_object('op','preview','nonce',invitation,'sender',avatar(1)))->>'invitedGoal'='sommet:node/42';
     perform step(2,'accept',null,invitation);
     perform trip_step(1,'ready',trip);
     begin
@@ -172,6 +178,31 @@ begin
         perform step(1,'invite',3,gen_random_uuid());
         assert false;
     exception when raise_exception then assert sqlerrm like 'Le groupe est déjà parti%'; end;
+    perform trip_step(2,'decline',trip);
+    perform trip_step(1,'cancel',trip);
+    invitation := gen_random_uuid();
+    perform step(1,'invite',3,invitation);
+    perform step(3,'accept',null,invitation);
+    trip := trip_step(1,'propose')#>>'{expedition,id}';
+    for i in 1..3 loop perform trip_step(i,'ready',trip); end loop;
+    perform trip_step(1,'launch',trip);
+    for i in 1..3 loop
+        r := trip_step(i,'ping',null,'refuge:way/1','sommet:node/42');
+        assert r#>>array['expedition','states',avatar(i)::text]='hut';
+    end loop;
+    perform trip_step(3,'ping',null,null);
+    r := trip_step(3,'ping',null,null,'sommet:node/42');
+    assert r#>>'{expedition,phase}'='live' and r#>>array['expedition','states',avatar(3)::text]='withdrawn';
+    perform trip_step(1,'ping',null,null,'',8);
+    r := trip_step(2,'ping',null,null,'',8);
+    assert r#>>'{expedition,phase}'='done';
+    perform trip_step(1,'cancel',trip);
+    trip := trip_step(1,'propose')#>>'{expedition,id}';
+    for i in 1..3 loop perform trip_step(i,'ready',trip); end loop;
+    perform trip_step(1,'launch',trip);
+    perform step(3,'leave');
+    r := trip_step(1,'ping');
+    assert r#>>'{expedition,phase}'='live';
     perform step(1,'leave');
     r := trip_step(2,'ping');
     assert r#>>'{expedition,phase}'='interrupted' and r->>'leader'=avatar(2)::text;

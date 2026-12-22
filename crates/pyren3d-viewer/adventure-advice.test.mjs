@@ -1,4 +1,4 @@
-import { expeditionCard, expeditionProgress, previewOffers } from "./adventure-expeditions.js";
+import { groupBriefing, expeditionCard, expeditionProgress, previewOffers } from "./adventure-expeditions.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { renderBook, searchPlaces } from "./adventure-carnet.js";
@@ -404,7 +404,7 @@ test("chaque besoin précède son action au refuge", () => {
   s.pack.sipMl = 150;
   const supplies = { waterMl: 0, needMl: 500, carbsG: 0, needG: 30, deficitMl: 170 };
   const page = renderBook("board", s, { quest: lake.id }, () => ({ ...route(300), supplies }));
-  assert.match(page, /Manque 500 ml.*Trouver une flasque.*Manque 30 g.*Ajouter des glucides.*170 ml.*Boire 150 ml au refuge.*Partir quand même/s);
+  assert.match(page, /Manque 500 ml.*Trouver une flasque.*Manque 30 g.*Ajouter des glucides.*170 ml.*Boire 150 ml au refuge.*GPS seul/s);
 });
 
 test("une nouvelle ascension affiche la prime et reste sélectionnable", () => {
@@ -462,7 +462,7 @@ test("le tableau présente les prérequis avant le profil et conserve le départ
     ...route(300), supplies, forecast: { round: true, arrivalMs: 1780000000000, fatigue: { legs: .3 },
       badges: [], sketch: [[0, 0, 100], [10, 10, 200], [0, 0, 100]] },
   }));
-  assert.match(page(), /Sac incomplet.*350 ml d’eau et 20 g de glucides.*av-route-sketch.*Préparer mon sac.*Partir quand même/s);
+  assert.match(page(), /Sac incomplet.*350 ml d’eau et 20 g de glucides.*av-route-sketch.*Préparer mon sac.*GPS seul/s);
   assert.doesNotMatch(page(), /data-av="quest-start"/);
   supplies.waterMl = 500;
   supplies.carbsG = 30;
@@ -565,7 +565,7 @@ test("la fatigue mène au dortoir et une voie fermée propose une autre fiche sa
   s.fatigue.legs = .75;
   const show = quest => renderBook("board", s, { quest }, (_, { id }) =>
     route(id === "hut" ? 300 : 500, id === "peak" ? { closed: true } : {}));
-  assert.match(show("lake"), /data-av="dorm".*Se reposer.*Partir quand même/s);
+  assert.match(show("lake"), /data-av="dorm".*Se reposer.*GPS seul/s);
   s.fatigue.legs = .1;
   assert.match(show("peak"), /av-depart.*data-av="quest" data-id="hut".*>Voir Refuge/s);
   assert.doesNotMatch(show("peak"), /data-av="(gps|quest-start)"/);
@@ -582,4 +582,19 @@ test("la recherche garde le guidage disponible sans proposer de départ en chemi
   assert.doesNotMatch(searchPlaces(s, "Lac"), /data-av="pin"/);
   s.status.room = "hut";
   assert.match(searchPlaces(s, "Lac"), /data-av="pin"/);
+});
+
+test("le groupe reprend le trajet et les besoins locaux avant accord", () => {
+  const s = fresh();
+  s.status.room = "hut";
+  s.canPropose = true;
+  const preview = () => ({ ...route(300), supplies: { waterMl: 150, needMl: 500, carbsG: 10, needG: 30 } });
+  const html = renderBook("board", s, { quest: lake.id }, preview);
+  assert.match(html, /En solo.*En groupe.*GPS seul/s);
+  const brief = groupBriefing(s, lake.id, preview);
+  assert.equal(brief.name, "Lac");
+  assert.match(brief.summary, /450 m.*22 m.*5 min/);
+  assert.match(brief.need, /350 ml d’eau.*20 g de glucides/);
+  assert.equal(groupBriefing(s, "unknown", preview), null);
+  assert.equal(groupBriefing(s, "isard", preview).name, "Observer un isard");
 });

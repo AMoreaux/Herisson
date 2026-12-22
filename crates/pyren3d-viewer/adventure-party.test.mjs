@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { departureAllowed, disconnectedParty, encounters, escapeOptions, tripSummary } from "./adventure-party.js";
+import { departureImpact, partnerGap, departureAllowed, disconnectedParty, encounters, escapeOptions, tripSummary } from "./adventure-party.js";
 
 test("the 180 seconds are real and a stale receipt grants no visit", () => {
   const ready = { confirmed: true, approved: "peak", receipt: "permit", members: [{ id: "1" }, { id: "2" }] };
@@ -234,5 +234,26 @@ test("group departure requires personal consent and the original refuge on recei
   expedition.phase = "done";
   assert.equal(tripSummary(party), "Expédition réussie");
   expedition.phase = "interrupted";
-  assert.equal(tripSummary(party), "Expédition interrompue");
+  assert.equal(tripSummary(party), "Poursuite en solo");
+});
+
+test("abandonner à trois conserve la tentative des deux partenaires", () => {
+  const party = { members: ["a","b","c"].map(id => ({ id })), self: "a",
+    expedition: { phase: "live", states: { a: "walking", b: "walking", c: "walking" } } };
+  assert.match(departureImpact(party), /2 autres pourront continuer/);
+  party.expedition.states.c = "withdrawn";
+  assert.match(departureImpact(party), /tentative à deux prendra fin/);
+  party.expedition.states.b = "arrived";
+  assert.equal(tripSummary(party), "1/2 arrivé");
+  party.self = "c";
+  assert.equal(departureImpact(party), "");
+  assert.equal(tripSummary(party), "Objectif abandonné");
+});
+
+test("l’écart reste neutre sans axe de marche fiable", () => {
+  assert.equal(partnerGap(10, 0, 90), "10 m devant");
+  assert.equal(partnerGap(0, -4, 0), "4 m derrière");
+  assert.equal(partnerGap(3, 0, 0), "3 m d’écart");
+  assert.equal(partnerGap(0, 5), "5 m d’écart");
+  assert.equal(partnerGap(0, 1), "À tes côtés");
 });

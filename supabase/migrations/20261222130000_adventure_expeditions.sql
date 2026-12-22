@@ -19,7 +19,10 @@ begin
         delete from public.adventure_expeditions where party=old.party;
     else
         update public.adventure_expeditions set participants=participants-old.avatar::text,
-            phase=case when phase='live' then 'interrupted' else phase end
+            phase=case when phase='live' and (
+                select count(*) from jsonb_each(participants-old.avatar::text)
+                where value->>'state'<>'withdrawn'
+            )<2 then 'interrupted' else phase end
         where party=old.party;
     end if;
     return old;
@@ -36,7 +39,7 @@ create function public.adventure_party(
 ) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
     op text := p_action->>'op';
-    special boolean := op in ('propose','ready','unready','launch','cancel','decline');
+    special boolean := op in ('preview','propose','ready','unready','launch','cancel','decline');
     action jsonb := case when special then '{"op":"ping"}'::jsonb else p_action end;
     result jsonb;
     team uuid;
@@ -51,9 +54,21 @@ declare
     stage text;
     eligible boolean;
     everyone boolean;
+    remaining integer;
 begin
     result := public.adventure_party_step(p_session,p_avatar,p_step,action);
     team := (result->>'party')::uuid;
+    -- The public invitation contains only the nonce. Reveal the objective
+    -- solely to its recipient while the invitation remains valid.
+    if op='preview' then
+        select e.* into trip from public.adventure_party_offers o
+          join public.adventure_expeditions e on e.party=o.party
+          where o.nonce=(p_action->>'nonce')::uuid and o.recipient=p_avatar
+            and o.sender=(p_action->>'sender')::uuid and o.kind='invite'
+            and o.accepted is null and o.expires>clock_timestamp()
+            and e.phase='preparing' and e.origin=room;
+        return result || jsonb_build_object('invitedGoal',trip.goal);
+    end if;
     if op='propose' and team is null then
         team := gen_random_uuid();
         insert into public.adventure_party_members(owner_id,avatar,party,ordinal,x,y,seen)
@@ -100,24 +115,29 @@ begin
             progress := jsonb_build_object('state',case when op='ready' then 'ready' else 'packing' end,
                 'before',p_step#>'{success,0}');
         end if;
-    elsif trip.phase='live' and stage<>'arrived' then
+    elsif trip.phase='live' and stage not in ('arrived','withdrawn') then
         if p_step#>>'{success,1}'=trip.goal and (p_step#>'{success,0}') > (progress->'before') then
             progress := '{"state":"arrived"}';
         elsif quest=trip.goal then
-            progress := progress || '{"state":"walking"}'::jsonb;
-        elsif stage='walking' or quest is not null or room is distinct from trip.origin or op='decline' then
-            trip.phase := 'interrupted';
+            progress := progress || jsonb_build_object('state',case when room is null then 'walking' else 'hut' end);
+        elsif stage in ('walking','hut') or quest is not null or room is distinct from trip.origin or op='decline' then
+            progress := '{"state":"withdrawn"}';
         end if;
     end if;
     trip.participants := jsonb_set(trip.participants,array[player],progress);
-    select count(*)>=2 and bool_and(coalesce(trip.participants->(m.avatar::text)->>'state','')=
+    -- Leaving the quest keeps the social group, rope and personal recordings
+    -- independent. A withdrawn member cannot rejoin by pinning the same site.
+    select count(*),bool_and(coalesce(trip.participants->(m.avatar::text)->>'state','')=
             case when trip.phase='preparing' then 'ready' else 'arrived' end
             and m.seen>clock_timestamp()-interval '3 seconds')
-      into everyone from public.adventure_party_members m where m.party=team;
+      into remaining,everyone from public.adventure_party_members m
+      where m.party=team and trip.participants->(m.avatar::text)->>'state' is distinct from 'withdrawn';
     if op='launch' then
         if not lead then raise exception 'Seul le chef lance le départ.'; end if;
-        if not everyone then raise exception 'Attends tous les partenaires au refuge.'; end if;
+        if remaining<2 or not everyone then raise exception 'Attends tous les partenaires au refuge.'; end if;
         trip.phase := 'live';
+    elsif trip.phase='live' and remaining<2 then
+        trip.phase := 'interrupted';
     elsif trip.phase='live' and everyone then
         trip.phase := 'done';
     end if;

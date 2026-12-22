@@ -164,7 +164,12 @@ function report(error) {
   draw();
 }
 
-let actions, tripName, departureAttempt, journal;
+let actions, tripName, departureAttempt, journal, briefing, walkingHeading;
+
+function refreshBriefing(goal) {
+  briefing = actions.briefing(goal);
+  tripName = briefing?.name;
+}
 
 export function canPropose() {
   return live && people().online && !snapshot.expedition &&
@@ -194,13 +199,14 @@ export function departureAllowed(data, step) {
 function applyExpedition(data) {
   const trip = data.expedition;
   if (!trip) {
-    tripName = departureAttempt = undefined;
+    briefing = tripName = departureAttempt = undefined;
     return;
   }
   if (trip.id !== snapshot.expedition?.id ||
       (trip.phase === "preparing" && snapshot.expedition.states[data.self] === "away" &&
        trip.states[data.self] !== "away")) {
-    tripName = resolveGoal(trip.goal);
+    if (trip.phase === "preparing") refreshBriefing(trip.goal);
+    else tripName = resolveGoal(trip.goal);
     if (!tripName && trip.phase !== "preparing" && trip.goal.includes(":")) {
       try {
         tripName = command("presence", { event: "site", id: trip.goal }).name;
@@ -223,103 +229,199 @@ function applyExpedition(data) {
 }
 
 const stageNames = {
-  away: "Hors du refuge", packing: "Prépare son sac", ready: "Prêt",
-  walking: "En route", arrived: "Objectif atteint",
+  away: "Hors du refuge", packing: "En préparation", ready: "Prêt", hut: "Au refuge",
+  walking: "En route", arrived: "Objectif atteint", withdrawn: "Objectif abandonné",
 };
+
+const participants = s => s.members.filter(m => s.expedition.states[m.id] !== "withdrawn");
+
+export function preparingGoal() {
+  const trip = snapshot.expedition;
+  return trip?.phase === "preparing" ? trip.goal : null;
+}
+
+export function departureImpact(s) {
+  const trip = s.expedition;
+  if (trip?.phase !== "live" || trip.states[s.self] === "withdrawn") return "";
+  const others = participants(s).length - 1;
+  return others >= 2 ? "Les " + others + " autres pourront continuer ensemble."
+    : "La tentative à deux prendra fin. Ton partenaire gardera son objectif.";
+}
+
+export function abandonWarning() {
+  if (snapshot.expedition?.goal !== journal?.quest) return "";
+  const impact = departureImpact(snapshot);
+  if (!impact) return "";
+  const unchanged = [journal.recording && "ta sortie", journal.guidedQuest && "ton GPS"].filter(Boolean);
+  return impact + (unchanged.length ? " Aucun changement pour " + unchanged.join(" et ") + "." : "");
+}
+
+export function showGroup() {
+  if (!live || !panel || section.hidden) return;
+  if (preparingGoal()) refreshBriefing(preparingGoal());
+  draw();
+  if (!panel.open) panel.showModal();
+}
 
 export function tripSummary(s) {
   const { phase, states } = s.expedition;
-  const count = s.members.length;
-  const total = stage => s.members.filter(m => states[m.id] === stage).length;
-  if (phase === "done") return "Expédition réussie";
-  if (phase === "interrupted") return "Expédition interrompue";
-  if (phase === "preparing") return total("ready") + "/" + count + (total("ready") > 1 ? " prêts" : " prêt");
-  if (total("arrived")) return total("arrived") + "/" + count + (total("arrived") > 1 ? " arrivés" : " arrivé");
+  const team = participants(s);
+  const total = stage => team.filter(m => states[m.id] === stage).length;
+  if (phase === "done") return states[s.self] === "withdrawn" ? "Groupe arrivé" : "Expédition réussie";
+  if (phase === "interrupted") return states[s.self] === "withdrawn" ? "Objectif abandonné" : "Poursuite en solo";
+  if (phase === "preparing") {
+    const ready = total("ready");
+    if (team.length === 1) return "Inviter des partenaires";
+    if (ready === team.length) return "Tous prêts";
+    return ready ? ready + "/" + team.length + (ready > 1 ? " prêts" : " prêt") : "Préparation";
+  }
+  if (states[s.self] === "withdrawn") return "Objectif abandonné";
+  if (total("arrived")) return total("arrived") + "/" + team.length + (total("arrived") > 1 ? " arrivés" : " arrivé");
+  if (total("hut") === team.length) return "Au refuge";
   return "En route";
+}
+
+function brief(parent, info) {
+  if (!info) return;
+  const title = element(parent, "strong", info.name);
+  title.className = "party-goal";
+  title.tabIndex = -1;
+  if (info.summary) element(parent, "small", info.summary);
+  if (info.difficulty) element(parent, "small", info.difficulty);
 }
 
 function renderTrip(parent, s, name, rows) {
   const trip = s.expedition;
   const lead = s.self === s.leader;
   const preparing = trip.phase === "preparing";
-  const ready = trip.states[s.self] === "ready";
+  const mine = trip.states[s.self];
+  const ready = mine === "ready";
   const run = op => submit(op, { trip: trip.id });
   const box = element(parent, "div");
   box.className = "party-expedition";
-  element(box, "small", "Expédition · " + tripSummary(s));
-  element(box, "strong", tripName || "Objectif du groupe");
+  const status = tripSummary(s);
+  element(box, "small", trip.phase === "interrupted" ? "Fin de la tentative collective" :
+    trip.phase === "live" && status === "Au refuge" ? "Expédition lancée" : status).setAttribute("role", "status");
+  brief(box, preparing && briefing ? briefing : { name: tripName || "Objectif du groupe" });
+  if (preparing && lead) {
+    for (const row of rows.filter(r => r.propose)) {
+      const guest = element(box, "div");
+      guest.className = "party-member";
+      element(guest, "b", row.name);
+      if (pending.has(row.id)) element(guest, "em", "Invitation envoyée");
+      else {
+        const send = button(guest, "Inviter", () => invite(row.id));
+        send.setAttribute("aria-label", "Inviter " + row.name);
+        if (s.members.length === 1) send.className = "party-primary";
+      }
+    }
+    if (s.members.length === 1 && !rows.some(r => r.propose))
+      element(box, "small", "Attends un partenaire en ligne au même refuge.");
+  }
+  const team = participants(s);
+  if (trip.phase === "live" && team.length !== s.members.length)
+    element(box, "small", team.length + " joueurs poursuivent l’expédition.");
   for (const m of s.members) {
     const row = element(box, "div");
     row.className = "party-member";
     element(row, "b", name(m.id) + (m.id === s.leader ? " · chef" : ""));
     const state = trip.states[m.id];
-    const status = element(row, "em", m.absent ? "Absent" : stageNames[state] || "En attente");
-    status.dataset.state = state;
+    const solo = trip.phase === "interrupted" && state !== "withdrawn" && state !== "arrived";
+    const label = m.absent ? "Absent" : solo ? "En solo" : stageNames[state] || "En attente";
+    element(row, "em", label).dataset.state = state;
     const guide = rows.find(row => row.id === m.id && row.guide);
-    if (guide && trip.phase === "live" && !s.paused)
+    if (guide && trip.phase === "live" && !s.paused && state !== "withdrawn")
       button(row, guide.watching ? "Ne plus suivre" : "Suivre", () => followPlayer(guide.watching ? null : m.id));
   }
   if (s.paused) return;
   if (preparing) {
-    if (!tripName || trip.states[s.self] === "away") {
-      element(box, "small", "Vérifie l’objectif au refuge de départ.");
+    if (!briefing || mine === "away" || journal?.quest) {
+      element(box, "small", journal?.quest ? "Termine d’abord ton expédition personnelle." : "Vérifie l’objectif au refuge de départ.");
     } else {
-      button(box, ready ? "Modifier ma préparation" : "Je suis prêt",
-        () => run(ready ? "unready" : "ready")).className = ready ? "" : "party-primary";
-      if (!ready) button(box, "Préparer mon sac", () => { panel.close(); actions.pack(); });
+      const { need, warning, pack } = briefing;
+      if (need || warning) element(box, "span", [need, warning].filter(Boolean).join(" · ")).className = "party-needs";
+      if (!ready) {
+        const prepare = button(box, "Préparer mon sac", () => { panel.close(); actions.pack(trip.goal, pack); });
+        if (need) prepare.className = "party-primary";
+      }
+      if (s.members.length > 1 || ready) {
+        const agree = button(box, ready ? "Retirer mon accord" : "Je suis prêt", () => run(ready ? "unready" : "ready"));
+        if (!need && !ready) agree.className = "party-primary";
+      }
     }
-    if (lead && ready) {
-      const start = button(box, "Lancer l’expédition", () => run("launch"));
-      start.className = "party-primary";
-      start.disabled = s.members.length < 2 || !s.members.every(m => trip.states[m.id] === "ready");
+    if (ready && team.length > 1 && team.every(m => trip.states[m.id] === "ready")) {
+      if (lead) button(box, "Lancer l’expédition", () => run("launch")).className = "party-primary";
+      else element(box, "small", name(s.leader) + " va donner le départ.").setAttribute("role", "status");
     }
-    if (s.members.length === 1) element(box, "small", "Invite un partenaire au refuge pour partir à plusieurs.");
     if (lead) button(box, "Annuler la proposition", () => run("cancel")).className = "party-link";
   } else if (trip.phase === "live") {
-    if (journal?.guidedQuest) element(box, "small", "Guidage GPS actif");
-    else if (trip.goal.includes(":") && trip.states[s.self] === "walking") {
-      button(box, "Suivre le GPS", () => { panel.close(); actions.guide(trip.goal); }).className = "party-primary";
+    if (mine === "withdrawn") return;
+    if (mine === "arrived") {
+      element(box, "small", "Attends les autres pour valider l’expédition.");
+      return;
     }
-    if (trip.states[s.self] === "arrived") element(box, "small", "Attends les autres pour valider l’expédition.");
+    const recording = journal?.recording;
+    const details = [recording ? recording.paused ? "Sortie en pause" : "Sortie en cours" : "Aucune sortie en cours",
+      journal?.guidedQuest && "GPS actif"].filter(Boolean);
+    element(box, "small", details.join(" · "));
+    if (!journal?.guidedQuest && trip.goal.includes(":") && ["walking", "hut"].includes(mine))
+      button(box, "Suivre le GPS", () => { panel.close(); actions.guide(trip.goal); }).className = "party-primary";
+    if (rows.some(row => row.guide && s.ids.includes(row.id)))
+      element(box, "small", "« Suivre » active la marche automatique derrière un partenaire.");
   } else {
+    const left = s.members.find(m => trip.states[m.id] === "withdrawn");
+    const cause = !left ? "Un partenaire a quitté le groupe." :
+      left.id === s.self ? "Tu as abandonné l’objectif." : name(left.id) + " a abandonné l’objectif.";
+    const next = mine === "withdrawn" || mine === "arrived" ? "" : " Tu gardes ton objectif en solo.";
     element(box, "small", trip.phase === "done"
-      ? "Tout le groupe a atteint l’objectif. Chacun conserve ses gains."
-      : "Chacun peut poursuivre son objectif individuellement.");
-    if (lead) button(box, "Clore le bilan", () => run("cancel"));
+      ? "Tous les participants ont atteint l’objectif. Chacun conserve ses gains." : cause + next);
+    if (lead) button(box, "Clore le bilan du groupe", () => run("cancel"));
   }
 }
 
 function renderGroupStatus(s, name) {
   const hud = document.getElementById("av-group-status");
   if (!hud) return;
-  hud.hidden = !live || !s.expedition || s.expedition.phase === "preparing";
+  hud.hidden = !live || !s.expedition || s.expedition.phase === "preparing" ||
+    (!!journal?.quest && journal.quest !== s.expedition.goal);
   hud.replaceChildren();
   if (hud.hidden) return;
   const list = element(hud, "span");
-  for (const m of s.members) {
+  const shared = s.expedition.phase === "live" && s.expedition.states[s.self] !== "withdrawn";
+  const team = shared ? participants(s) : s.members;
+  for (const m of team) {
     const badge = element(list, "i", m.id === s.self ? "Moi" : [...name(m.id)][0]?.toUpperCase());
     badge.dataset.state = m.absent ? "away" : s.expedition.states[m.id];
     badge.title = name(m.id) + " · " + (stageNames[badge.dataset.state] || "En attente");
   }
-  const others = s.members.filter(m => m.id !== s.self);
-  element(hud, "b", others.length === 1 ? name(others[0].id) : "Groupe · " + s.members.length);
+  const others = team.filter(m => m.id !== s.self);
+  element(hud, "b", shared && others.length === 1 ? name(others[0].id) : "Groupe · " + team.length);
   element(hud, "span", s.paused ? "Reconnexion" : tripSummary(s));
-  hud.onclick = () => panel.showModal();
+  hud.onclick = showGroup;
+  hud.setAttribute("aria-haspopup", "dialog");
   updateDistance(s);
 }
 
 // Private positions arrive much more often than roster changes. Updating
 // just the distance preserves focus and an open exchange menu.
+export function partnerGap(dx, dy, heading) {
+  const gap = Math.hypot(dx, dy);
+  if (!Number.isFinite(gap)) return "";
+  if (gap < 2) return "À tes côtés";
+  const angle = heading * Math.PI / 180;
+  const ahead = (dx * Math.sin(angle) + dy * Math.cos(angle)) / gap;
+  return Math.round(gap) + " m" + (ahead > .8 ? " devant" : ahead < -.8 ? " derrière" : " d’écart");
+}
+
 function updateDistance(s) {
-  if (s.expedition?.phase !== "live" || s.members.length !== 2 || s.paused) return;
+  if (s.expedition?.phase !== "live" || participants(s).length !== 2 || s.paused) return;
   const self = s.members.find(m => m.id === s.self);
-  const partner = s.members.find(m => m.id !== s.self);
+  const partner = participants(s).find(m => m.id !== s.self);
   if (!self || !partner || s.expedition.states[partner.id] !== "walking" ||
       s.expedition.states[self.id] !== "walking") return;
   const target = document.querySelector("#av-group-status > span:last-child");
-  const distance = Math.round(Math.hypot(partner.x - self.x, partner.y - self.y));
-  const label = "En route · " + distance + " m";
-  if (target && Number.isFinite(distance) && target.textContent !== label) target.textContent = label;
+  const label = partnerGap(partner.x - self.x, partner.y - self.y, walkingHeading);
+  if (target && label && target.textContent !== label) target.textContent = label;
 }
 
 async function request(action) {
@@ -396,6 +498,19 @@ async function request(action) {
     rememberWait(Math.min(deadline || Date.now(), Date.now()));
   } else {
     rememberWait(0);
+  }
+  if (action.op === "preview" && incoming?.nonce === action.nonce) {
+    incoming.info = data.invitedGoal ? actions.briefing(data.invitedGoal) : null;
+    incoming.loading = false;
+  }
+  // Use recent movement, never the camera's direction. At rest the distance
+  // is still meaningful but we cannot say who is ahead.
+  const prev = snapshot.members.find(m => m.id === data.self);
+  const currentStep = data.members.find(m => m.id === data.self);
+  walkingHeading = undefined;
+  if (prev && currentStep && !snapshot.paused) {
+    const dx = currentStep.x - prev.x, dy = currentStep.y - prev.y;
+    if (Math.hypot(dx, dy) >= .1) walkingHeading = Math.atan2(dx, dy) * 180 / Math.PI;
   }
   applyExpedition(data);
   publish({ ...empty(), ...data });
@@ -560,7 +675,7 @@ function draw() {
   else if (urgent) title = "Cordée à vérifier";
   else if (offer) title = "Proposition";
   else if (s.expedition?.phase === "preparing") title = "Départ · " + tripSummary(s);
-  else if (s.expedition && s.expedition.phase !== "live") title = tripSummary(s);
+
   else if (tracked) title = "Suivi · " + tracked.name + " · " + Math.round(tracked.distance) + " m";
   else if (s.members.length > 1) title = (s.confirmed ? "Cordée" : "Groupe") + " · " + s.members.length;
   else if (s.members.length) title = pending.size ? "Invitation envoyée" : "Mon groupe";
@@ -581,7 +696,7 @@ function draw() {
     notice,
     memberText,
     s.expedition,
-    tripName,
+    tripName, briefing, journal?.quest, journal?.recording?.paused,
     journal?.guidedQuest,
     s.leader,
     s.paused,
@@ -607,7 +722,19 @@ function draw() {
     panel.close();
     return;
   }
+  const prior = panel.open && panel.contains(document.activeElement) ? document.activeElement : null;
+  const expanded = [...panel.querySelectorAll("details[open]")].map(el => el.querySelector("summary").textContent);
   panel.replaceChildren();
+  if (panel.open) queueMicrotask(() => {
+    if (!panel.open) return;
+    for (const item of panel.querySelectorAll("details")) {
+      if (expanded.includes(item.querySelector("summary").textContent)) item.open = true;
+    }
+    if (!prior || prior.isConnected) return;
+    const match = [...panel.querySelectorAll("button,summary")].find(el =>
+      el.textContent === prior.textContent && el.ariaLabel === prior.ariaLabel);
+    (match || panel.querySelector(".party-goal") || panel.querySelector("button"))?.focus({ preventScroll: true });
+  });
   const summary = element(panel, "div");
   summary.className = "party-heading";
   const heading = s.paused
@@ -615,7 +742,7 @@ function draw() {
     : s.confirmed
       ? "Cordée · " + s.members.length + " · " + Math.floor(s.rope / (s.members.length - 1)) + " m par brin"
       : s.members.length > 1
-        ? "Groupe · " + s.members.length + "/4"
+        ? "Groupe · " + s.members.length + " joueurs"
         : incoming ? "Invitation de groupe" : s.expedition ? "Mon groupe" : "Rencontres";
   element(summary, "strong", heading);
   button(summary, "×", () => panel.close()).setAttribute("aria-label", "Fermer");
@@ -632,7 +759,11 @@ function draw() {
   if (s.freeRescue) element(summary, "span", "Replie-toi. Secours gratuit disponible en cas de blocage.");
   if (incoming) {
     element(summary, "span", name(incoming.id) + " t’invite.");
-    button(summary, "Rejoindre", () => submit("accept", { nonce: incoming.nonce }));
+    if (incoming.loading) element(summary, "small", "Chargement de l’invitation…");
+    else if (incoming.info) brief(summary, incoming.info);
+    const accept = button(summary, "Rejoindre", () => submit("accept", { nonce: incoming.nonce }));
+    accept.disabled = !!incoming.loading;
+    accept.className = "party-primary";
     button(summary, "Refuser", () => {
       incoming = null;
       draw();
@@ -694,7 +825,7 @@ function draw() {
     };
   }
   for (const { id, name, watching, propose, guide } of rows) {
-    if (s.expedition?.phase === "live" && s.ids.includes(id)) continue;
+    if (s.expedition && (s.ids.includes(id) || (s.expedition.phase === "preparing" && propose))) continue;
     const row = element(panel, "div");
     row.className = "party-peer";
     element(row, "strong", name);
@@ -704,13 +835,16 @@ function draw() {
       button(row, watching ? "Ne plus suivre" : "Suivre", () => followPlayer(watching ? null : id));
     }
   }
-  if (rows.some((row) => row.guide))
+  if (rows.some((row) => row.guide && (!s.expedition || !s.ids.includes(row.id))))
     element(panel, "small", "Marche automatique. Déplace-toi pour reprendre la main.");
   for (const u of s.updates) {
     if (u.kind === "rope" && !u.returned)
       button(panel, "Restituer la corde", () => submit("return", { nonce: u.nonce }));
   }
-  if (s.members.length) button(panel, "Quitter le groupe", () => submit("leave"));
+  if (s.members.length) button(panel, "Quitter le groupe", () => {
+    const impact = departureImpact(snapshot);
+    if (!impact || window.confirm(impact + " Quitter le groupe ?")) void submit("leave");
+  }).className = "party-leave";
 }
 
 export function installParty(dispatch, navigation, controls) {
@@ -728,7 +862,7 @@ export function installParty(dispatch, navigation, controls) {
     panel.setAttribute("aria-label", "Groupe et cordée");
     panel.onkeydown = (event) => event.stopPropagation();
     panel.setAttribute("closedby", "any");
-    launcher = button(section, "", () => panel.showModal());
+    launcher = button(section, "", showGroup);
     caption = element(launcher, "span");
     launcher.setAttribute("aria-haspopup", "dialog");
     signal.addEventListener("abort", () => {
@@ -777,8 +911,14 @@ export function installParty(dispatch, navigation, controls) {
     "adventure-invite",
     (event) => {
       if (!live || snapshot.members.length || !people().peers.some((p) => p.id === event.detail?.id)) return;
-      incoming = event.detail;
+      incoming = { ...event.detail, loading: true };
       const id = incoming.nonce;
+      void submit("preview", { nonce: id, sender: incoming.id }).finally(() => {
+        if (incoming?.nonce === id && incoming.loading) {
+          incoming.loading = false;
+          draw();
+        }
+      });
       draw();
       setTimeout(() => {
         if (incoming?.nonce === id) {
@@ -819,7 +959,8 @@ export function installParty(dispatch, navigation, controls) {
 }
 
 export function updateParty(s) {
-  const changedGuide = journal?.guidedQuest !== s?.journal?.guidedQuest;
+  const changedGuide = journal?.guidedQuest !== s?.journal?.guidedQuest ||
+    journal?.quest !== s?.journal?.quest || journal?.recording?.paused !== s?.journal?.recording?.paused;
   journal = s?.journal;
   const next = !!journal;
   if (next === live) {
@@ -836,7 +977,7 @@ export function updateParty(s) {
   if (!live) {
     following = null;
     snapshot = empty();
-    tripName = departureAttempt = undefined;
+    briefing = tripName = departureAttempt = undefined;
     waitKey = undefined;
     deadline = 0;
     leaving = false;
