@@ -51,6 +51,7 @@ struct Batch {
 #[serde(deny_unknown_fields, untagged)]
 enum Input {
     Walk { aim: Point, effort: u8, boost: bool },
+    Ferrata { sacs: bool, effort: u8 },
     Rest { rest: f64 },
     Action { action: Value },
 }
@@ -154,7 +155,7 @@ fn simulate_with(
     }
     let mut time = b.now as f64;
     let cost = |c: &Input| match c {
-        Input::Walk { .. } => 1000. / aventure::SPEED,
+        Input::Walk { .. } | Input::Ferrata { .. } => 1000. / aventure::SPEED,
         Input::Rest { rest } => rest * 1000.,
         _ => 0.,
     };
@@ -188,8 +189,21 @@ fn simulate_with(
         s.journey
             .prepare(&mut run, s.pack.light(), usize::from(b.team));
         match input {
-            Input::Walk { aim, effort, boost } => {
-                s.walk(w, &mut run, aim, effort, boost)?;
+            Input::Walk { .. } | Input::Ferrata { .. } => {
+                if let Input::Ferrata { sacs, effort } = input {
+                    if effort > 100 || s.book.indoors {
+                        return Err("Accès à Sacs invalide.".into());
+                    }
+                    run.rt.control.set_intensity(effort);
+                    let result = s.journey.step_sacs(&mut run, &mut s.pack, sacs, false)?;
+                    s.at = [result.position[0], result.position[1]];
+                    s.slope.reset();
+                } else if let Input::Walk { aim, effort, boost } = input {
+                    if s.journey.on_sacs() {
+                        return Err("Termine la via ferrata de Sacs.".into());
+                    }
+                    s.walk(w, &mut run, aim, effort, boost)?;
+                }
                 if s.departure == 0 && run.rt.session.distance_m > 0. {
                     s.departure = (time - 1000. / aventure::SPEED).round() as i64;
                 }
@@ -324,7 +338,8 @@ impl State {
         let hot = hut.and_then(|s| s.hut.as_ref()).is_some_and(|h| {
             matches!(climate::service(h, run.scene_unix_s()), Etat::Ouvert { .. })
         });
-        if self.journey.resting()
+        if !self.journey.sacs_allows(op)
+            || self.journey.resting()
             || (op != "decide" && (self.journey.waiting() || self.pack.busy_s() > 0))
         {
             return Err("Action en cours.".into());

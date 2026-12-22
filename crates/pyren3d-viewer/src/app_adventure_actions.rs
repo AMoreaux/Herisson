@@ -163,6 +163,9 @@ impl Adventure {
             "ghost":self.book.records.gap(),"sight":self.sight.map(|_|self.pack.zoom()),"size":self.party.size(),"waiting":self.party.paused(),
             "incident":self.journey.incident(),"effect":self.journey.effect(&self.physio.run),
             "campFire":self.fire,"campPreview":self.preview.is_some(), "camp":self.pack.camp_status(),"rev":self.revision,"busy":self.pack.busy_s(),"busyLabel":self.pack.busy_label(&self.physio.run),"lamp":self.pack.light(),"lampPct":self.pack.lamp_charge()});
+        if let Some(sacs) = self.journey.sacs_status(&self.physio.run) {
+            status["sacs"] = sacs;
+        }
         status["following"] = json!(self.follow.as_ref().map(|f| &f.id));
         status
     }
@@ -465,7 +468,9 @@ impl App {
         detour: bool,
     ) -> Result<(), &'static str> {
         if let Some(a) = &mut self.trail.adventure {
-            if a.journey.resting()
+            if a.journey.on_sacs()
+                || a.sacs_order.is_some()
+                || a.journey.resting()
                 || a.journey.waiting()
                 || a.journey.distress_cause(&a.physio.run).is_some()
             {
@@ -564,6 +569,30 @@ impl App {
         let op = v["op"].as_str().unwrap_or("");
         let p = [self.trail.free.x, self.trail.free.y];
         let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
+        if op == "sacs-map" {
+            return Ok(json!({"xy":Journey::SACS_START}));
+        }
+        if op == "sacs" {
+            let forward = v["forward"].as_bool().ok_or(INVALID)?;
+            if a.playback.paused() || a.party.paused() || a.book.indoors || a.save_error.is_some() {
+                return Err(BUSY);
+            }
+            a.journey.check_sacs(&a.physio.run, &a.pack, forward)?;
+            self.stop_walk();
+            self.release_trail_input();
+            let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
+            a.suspended = None;
+            a.sacs_order = Some(forward);
+            return Ok(json!({"ok":true}));
+        }
+        if a.journey.on_sacs()
+            && matches!(
+                op,
+                "gps" | "door" | "camp-preview" | "camp-confirm" | "plan-guide"
+            )
+        {
+            return Err("Termine la via ferrata de Sacs.");
+        }
         if op == "climb-trial" {
             use aventure::{climbing::Trial, pack::Technique};
             let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
@@ -1211,6 +1240,9 @@ impl App {
                 );
             }
             _ => {}
+        }
+        if op != "rescue" && !a.journey.sacs_allows(op) {
+            return Err("Termine la via ferrata de Sacs.");
         }
         let hide_ghost = op == "ghost" && id.is_empty();
         if a.journey.resting() && !hide_ghost {

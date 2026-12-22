@@ -230,3 +230,99 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
     assert_eq!(reply["inventory"]["stock"]["lanterne-poche"]["spent"], 510);
     assert!(reply["display"]["distance"].as_f64().unwrap() > 0.);
 }
+
+#[test]
+#[ignore = "requires generated data/tiles/maladeta"]
+fn sacs_replay_only_accepts_direction_and_effort_from_the_cable() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/tiles/maladeta");
+    let world = World::load(&dir).unwrap();
+    let replay = |previous, inputs| {
+        simulate_with(
+            &world,
+            Batch {
+                protocol: PROTOCOL,
+                trip: "sacs".into(),
+                now: 1_798_675_200_000,
+                previous,
+                inventory: None,
+                inputs,
+                line: Some(records::PARKING.into()),
+                team: 1,
+                roster: String::new(),
+                award: None,
+                _legacy_weather: None,
+            },
+            |now| (now, SimWeather::None),
+        )
+    };
+    let state = |result: &Value| result["saved"].as_str().unwrap().to_owned();
+    let fresh = state(&replay(None, vec![]).unwrap());
+    let advance = || Input::Ferrata {
+        sacs: true,
+        effort: 65,
+    };
+    assert!(replay(Some(fresh.clone()), vec![advance()]).is_err());
+    assert!(serde_json::from_value::<Input>(json!({"sacs":true,"effort":65,"aim":[0,0]})).is_err());
+
+    let mut start: State = serde_json::from_str(&fresh).unwrap();
+    start.at = Journey::SACS_START;
+    let [x, y] = start.at;
+    let z = world.z(start.at).unwrap();
+    assert!((z - 1240.37).abs() < 2.);
+    let mut run = aventure::start([x, y, z], 1_798_675_200., SimWeather::None);
+    start.snapshot = aventure::save(&run, &Default::default());
+    let previous = || serde_json::to_string(&start).unwrap();
+    assert!(replay(Some(previous()), vec![advance()]).is_err());
+    let mut drops = 50_000;
+    for id in [
+        "sac-expedition-50",
+        "casque-escalade",
+        "baudrier-club",
+        "longe-ferrata",
+    ] {
+        start
+            .pack
+            .apply(
+                &mut run,
+                &mut drops,
+                Some("refuge:way/220270171"),
+                false,
+                &json!({"op":"buy","id":id}),
+            )
+            .unwrap();
+    }
+    start.snapshot = aventure::save(&run, &Default::default());
+    let first = replay(
+        Some(serde_json::to_string(&start).unwrap()),
+        vec![advance()],
+    )
+    .unwrap();
+    assert_eq!(first["display"]["seconds"], 1);
+    assert!((first["duration"].as_f64().unwrap() - 1000. / aventure::SPEED).abs() < 1e-5);
+    assert!(replay(
+        Some(state(&first)),
+        vec![Input::Walk {
+            aim: [x, y],
+            effort: 65,
+            boost: false
+        }]
+    )
+    .is_err());
+    let next = replay(Some(state(&first)), vec![advance()]).unwrap();
+    let direct = replay(
+        Some(serde_json::to_string(&start).unwrap()),
+        vec![advance(), advance()],
+    )
+    .unwrap();
+    // Batch timestamps are integral milliseconds but a step is 1000/3.25 ms.
+    // Compare the replay to sub-millimetre precision.
+    let point =
+        |r: &Value| serde_json::from_value::<Point>(r["display"]["position"].clone()).unwrap();
+    assert!(distance(point(&next), point(&direct)) < 1e-5);
+    assert!(
+        (next["display"]["distance"].as_f64().unwrap()
+            - direct["display"]["distance"].as_f64().unwrap())
+        .abs()
+            < 1e-5
+    );
+}
