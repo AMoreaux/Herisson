@@ -176,7 +176,7 @@ function questRow(s, item, selected) {
   </span>` : "";
   const up = Math.floor(s.ascent || 0);
   const summary = site.id === "dplus1500"
-    ? `<progress aria-label="Dénivelé de la sortie" max="1500" value="${up}"></progress>${num(up)} / 1 500 m D+`
+    ? `<progress aria-label="Dénivelé de l’étape" max="1500" value="${up}"></progress>${num(up)} / 1 500 m D+`
     : site.goal || (route?.forecast?.round ? "A/R · " : "") + stats(route);
 
   return `<button class="av-quest-row" data-av="quest" data-id="${esc(site.id)}" ${selected ? 'aria-current="true"' : ""}>
@@ -600,7 +600,7 @@ function guardian(s, trips, choice, easy, detail) {
     <p>${esc(tip)}</p>
     ${localLinks.length ? actions(...localLinks) : ""}
     <h4>Progression</h4>
-    ${note((last ? "Dernière sortie · " + num(last.ascentM) + " m de D+. " : "") + "Le D+ améliore ton aptitude en montée. Tes progrès s’appliquent après une nuit.")}
+    ${note((last ? "Dernière étape · " + num(last.ascentM) + " m de D+. " : "") + "Le D+ améliore ton aptitude en montée. Tes progrès s’appliquent après une nuit.")}
     ${actions(button("athlete", "Mes rangs"), button("animals", "Faune"))}
   </div>`;
 }

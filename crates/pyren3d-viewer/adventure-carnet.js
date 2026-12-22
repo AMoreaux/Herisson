@@ -479,7 +479,7 @@ function report(s) {
               "</details>",
           )
           .join("")
-      : note("Un sommeil complet ou un secours clôture ta première sortie.")) +
+      : note("Ton premier bilan apparaîtra après une nuit complète ou un secours.")) +
     actions(button("outings", names.outings), button("athlete", "Ma progression"))
   );
 }
@@ -599,7 +599,7 @@ export function renderBook(view, s, gear = {}, command) {
       const finds = [...j.stamps, ...j.animals.map(a => ({ ...a, rarity: "Faune" }))]
         .sort((a, b) => b.at - a.at);
       const pending = j.skills.filter(skill => skill.rank > skill.active);
-      return row("Gains de la sortie", drops(j.earned)) +
+      return row("Gains de l’étape", drops(j.earned)) +
         note("3 gouttes par km et 5 par 100 m de montée. Revenir un autre jour rapporte 20 % de la prime de base, une fois par lieu et par jour.") +
         nextRank(j.skills) +
         (j.pendingReturn ? row("Prime en attente · retour sans secours", drops(j.pendingReturn)) : "") +
@@ -651,11 +651,11 @@ export function renderBook(view, s, gear = {}, command) {
       return (
         "<h3>Appeler les secours du jeu ?</h3>" +
         row("Retour", j.destination.name) +
-        row("Gains de cette sortie", drops(j.earned)) +
+        row("Gains de cette étape", drops(j.earned)) +
         returnWarning(j) +
         row("Retour volontaire", drops(j.rescueCost)) +
         note(
-          "La sortie se termine. Tu conserves tes affaires et tes découvertes. Deux minutes de récupération seront nécessaires avant de repartir.",
+          (s.status?.recording ? "Les secours interrompent ta sortie. " : "") + "Tu conserves tes affaires et tes découvertes. Deux minutes de récupération seront nécessaires avant de repartir.",
         ) +
         actions(button("back", "Annuler"), main("call", "Confirmer · " + drops(j.rescueCost)))
       );

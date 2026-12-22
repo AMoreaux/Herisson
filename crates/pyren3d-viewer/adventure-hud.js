@@ -151,7 +151,7 @@ const massifTime = new Intl.DateTimeFormat("fr-FR", {
   minute: "2-digit",
 });
 
-export function adventureClock(scene, daylightS) {
+export function adventureClock(scene, daylightS, compact = false) {
   const hour = massifTime.format(scene * 1000);
   if (!Number.isFinite(daylightS)) return { hour, light: "Soleil indisponible" };
   if (daylightS <= 0) return { hour, light: "Il fait nuit" };
@@ -159,7 +159,7 @@ export function adventureClock(scene, daylightS) {
   const remaining = minutes >= 60
     ? Math.floor(minutes / 60) + " h " + String(minutes % 60).padStart(2, "0")
     : (minutes || "< 1") + " min";
-  return { hour, light: "Coucher dans " + remaining };
+  return { hour, light: (compact ? "Jour " : "Coucher dans ") + remaining };
 }
 
 export { fatigueLevel } from "./race-vitals.js";
@@ -176,7 +176,7 @@ export function slopePercent(s) {
 
 export function paintAdventure(s, { set, read, num, mobile }) {
   if (mobile) {
-    set("rh-mini-distance", read("rh-distance"));
+    set("rh-mini-distance", read(s.journal?.recording === null ? "rh-alt" : "rh-distance"));
     set("rh-mini-hr", num(s.hr) + " bpm");
   }
   const speed = s.paused ? "En pause" : read("rh-velocity");

@@ -1157,8 +1157,13 @@ body[data-mobile] #av-compass {
 }
 body[data-mobile] #av-compass.expanded .av-dial { width: min(32vw, 130px); }
 body[data-mobile] #av-compass.expanded .av-fold { right: min(27vw, 106px); }
-@media (orientation: landscape) and (max-height: 540px) and (min-width: 720px) {
-  body[data-mobile] #av-compass { top: calc(var(--top) + 64px); right: 174px; }
+@media (orientation: landscape) and (max-height: 540px) {
+  body[data-mobile] #av-compass { top: calc(var(--top) + 60px); right: 174px; }
+  body[data-mobile] #av-compass:not(.expanded) .av-dial { width: 54px; }
+  @media (max-height: 350px) {
+    body[data-mobile] #av-compass:not(.expanded) .av-dial span { display: none; }
+    body[data-mobile] #av-compass:not(.expanded) .av-dial { width: 44px; }
+  }
 }
 
 /* Keep the terrain available for orbiting, without the walking controls
@@ -1948,7 +1953,7 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
   align-items: center;
   column-gap: 12px;
   padding: 5px 10px;
-  & :is(.rh-outing, .rh-health > div:not(:first-child), .rh-health span, #rh-history, #rh-move-help) { display: none; }
+  & :is(.rh-health > div:not(:first-child), .rh-health span, #rh-history, #rh-move-help) { display: none; }
   & .rh-health > div:first-child { display: flex; gap: 5px; }
   & .rh-health svg { color: var(--rh-soft); width: 15px; }
   & .rh-travel.rh-discovery { display: contents; }
@@ -1997,30 +2002,11 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
 }
 body[data-mobile] #race-hud[data-view="adventure"] {
   & #av-activity { --hit: 44px; }
-  /* The drawer replaces the quick controls only while Activity is expanded.
-     The swipeable HUD already has separate pages for those controls. */
-  & #rh-mobile:not(:has(#rh-dots)) #rh-sheet-body:has(#rh-stats[aria-expanded="true"]) > .rh-controls {
-    display: none;
-  }
   & #rh-stats-info #rh-snap, & #rh-destination #av-goal[data-av="suggest"] { min-height: 44px; }
-  & #rh-stats[aria-expanded="true"] :is(.rh-discovery,#rh-covered) { display: none; }
 }
 .av-dialog[data-quests][open]:has(.av-quest-detail:only-child) {
   height: auto;
   width: min(520px, 96vw);
   & .av-quests { grid-template-columns: 1fr; }
   & .av-quest-detail { max-height: 68dvh; }
-}
-
-@media (min-width: 1050px) and (min-height: 740px) {
-  body:not([data-mobile]) #race-hud[data-view="adventure"]:not(:has(#rh-navigation)) {
-    & #rh-field > #rh-stats-info {
-      display: grid !important;
-      position: static;
-      max-height: calc(100dvh - 360px);
-    }
-    & #rh-stats { display: none; }
-    & #rh-field:has(#rh-stats-info) { pointer-events: none; }
-    & #rh-field > * { pointer-events: auto; }
-  }
 }

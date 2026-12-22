@@ -42,6 +42,7 @@ test("l’heure du massif suit les saisons et le jour restant suit le soleil", (
   const summer = Date.parse("2026-07-15T12:42:00Z") / 1000;
   assert.deepEqual(adventureClock(winter, 7500), { hour: "13:42", light: "Coucher dans 2 h 05" });
   assert.deepEqual(adventureClock(summer, 600), { hour: "14:42", light: "Coucher dans 10 min" });
+  assert.equal(adventureClock(summer, 600, true).light, "Jour 10 min");
   assert.equal(adventureClock(summer, 59).light, "Coucher dans < 1 min");
   assert.equal(adventureClock(summer, 0).light, "Il fait nuit");
   assert.equal(adventureClock(summer, null).light, "Soleil indisponible");
@@ -385,6 +386,9 @@ test("the mobile summary keeps distance and pulse alongside the intensity readou
   };
   paintAdventure({ ...runner, hr: 123.4, slope: 0.084 }, hud);
   assert.equal(fields["rh-mini-distance"], "265 m");
+  fields["rh-alt"] = "1 280 m";
+  paintAdventure({ ...runner, hr: 123.4, slope: 0.084, journal: { recording: null } }, hud);
+  assert.equal(fields["rh-mini-distance"], "1 280 m");
   assert.equal(fields["rh-mini-hr"], "123 bpm");
   assert.equal(fields["rh-current-pace"], "4 km/h · +8 %");
   paintAdventure({ ...runner, hr: 131, fatigue: { ...runner.fatigue, legs: 0.8 }, paused: true }, hud);

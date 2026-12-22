@@ -177,30 +177,12 @@ export function mountActivity(load, command) {
     <div class="av-actions-row">
       <button data-action="start">${icon("M7 4l12 8-12 8Z")}Démarrer une sortie</button>
       <button data-action="pause" aria-label="Mettre la sortie en pause">${icon("M8 5v14M16 5v14")}Pause</button>
-      <button data-action="resume">${icon("M7 4l12 8-12 8Z")}Reprendre</button>
+      <button data-action="resume" aria-label="Reprendre la sortie">${icon("M7 4l12 8-12 8Z")}Reprendre</button>
       <button data-action="finish">${icon("M6 6h12v12H6z")}Terminer</button>
       <button data-action="outings" title="Historique des sorties" aria-label="Historique des sorties">${icon("M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v5l3 2")}</button>
     </div>
     <small role="alert"></small>`;
-  const stats = document.getElementById("rh-stats-info");
-  stats.prepend(panel);
-  const field = document.getElementById("rh-field");
-  const wide = matchMedia("(min-width: 1050px) and (min-height: 740px)");
-  // In the three-panel HUD the navigation column already owns the stats.
-  const standalone = field && !document.getElementById("rh-navigation") && !document.body.hasAttribute("data-mobile");
-  const anchor = document.createComment("activity");
-  stats.before(anchor);
-  function dock() {
-    const adventure = document.getElementById("race-hud").dataset.view === "adventure";
-    if (adventure) setText(document.getElementById("rh-stats-label"), "Activité");
-    if (!standalone) return;
-    if (wide.matches && adventure) {
-      if (stats.parentElement !== field) field.prepend(stats);
-    } else if (stats.parentElement === field) anchor.after(stats);
-  }
-  wide.addEventListener("change", dock);
-  new MutationObserver(dock).observe(document.getElementById("race-hud"), { attributes: true, attributeFilter: ["data-view"] });
-  dock();
+  document.getElementById("rh-stats-info").prepend(panel);
   const buttons = Object.fromEntries([...panel.querySelectorAll("button")].map(b => [b.dataset.action, b]));
   const reading = panel.querySelector(".av-reading");
   const profile = reading.querySelector("polyline");

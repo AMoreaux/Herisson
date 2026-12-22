@@ -229,7 +229,7 @@ export function mobileActions(root, cancelHold) {
   const dots = document.createElement("div");
   dots.id = "rh-dots";
   let current = 0;
-  ["État et effort", "Actions et équipement", "Trajet en cours"].forEach((label, index) => {
+  ["État et effort", "Actions et équipement", "Activité et guidage"].forEach((label, index) => {
     const button = document.createElement("button");
     button.type = "button";
     button.setAttribute("aria-label", label);

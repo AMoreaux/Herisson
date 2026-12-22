@@ -26,6 +26,13 @@ Sur mobile et ordinateur, vérifier que l’arrivée affiche **Hospice de France
 1. Dans la boutique, vérifier que le short double reste verrouillé avant **Premier lac**. Retirer gratuitement la montre GPS, acheter un gel et vérifier que seul le prix du gel a été débité. Recharger la partie et contrôler les deux objets ainsi que le solde.
 2. Contrôler que dix minutes réelles font avancer l’horloge du massif d’une heure hors changement d’heure. Comparer les saisons et la météo au même endroit sur deux appareils à l’heure. Vérifier le fonctionnement sans accès aux prévisions en ligne. Les tests du [climat](../crates/pyren3d-terrain/src/sortie/sim/aventure/climate.rs) couvrent les fréquences et les transitions.
 
+### Distinguer une sortie de l’expédition
+
+1. Sur ordinateur, réduire puis rouvrir le panneau de droite. Sur téléphone, passer des jauges aux mains puis à l’activité avec deux balayages vers la droite. Replier et rouvrir le volet. Vérifier la présence de l’altitude et du terrain sans sortie en cours.
+2. Démarrer une sortie et suivre le GPS jusqu’à l’Hospice. Mettre l’enregistrement en pause pendant la marche. Le profil et les compteurs restent fixes, le trajet et les besoins évoluent. Vérifier qu’aucune expédition ne peut démarrer devant la porte.
+3. Entrer, choisir un objectif et démarrer l’expédition. Vérifier que la sortie reste en pause. Reprendre, marcher, terminer puis recharger. Retrouver la sortie dans l’historique et l’objectif sur le terrain. L’abandonner sans perdre le bilan.
+4. Démarrer une autre expédition à l’intérieur sans sortie active. Vérifier le départ automatique de la sortie. Une sieste la conserve, une nuit complète la clôt et garde l’objectif. Sur une partie distincte, vérifier que les secours interrompent la sortie et annulent une quête de lieu.
+
 ### Préparer une sortie depuis l’Hospice
 
 1. Choisir l’Aneto dans le passeport, suivre un défi et recharger. Les deux objectifs restent distincts et le sommet reste masqué sur la carte tant qu’il est inconnu.

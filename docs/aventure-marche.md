@@ -164,13 +164,13 @@ Sur téléphone, balaie les jauges vers le bas pour garder les besoins essentiel
 
 Au clavier, la touche Tab met en évidence le libellé de la jauge sur un fond plus clair, sans cadre ni soulignement.
 
-Balaie vers la droite pour accéder aux actions et à l’équipement, puis encore à droite pour voir ta destination et les mesures de la sortie. Balaie vers la gauche pour revenir. Les trois repères en haut du volet permettent aussi de changer de vue.
+Balaie vers la droite pour accéder aux actions et à l’équipement, puis encore à droite pour retrouver le guidage et les commandes de sortie. Balaie vers la gauche pour revenir. Les trois repères en haut du volet permettent aussi de changer de vue.
 
 **Gauche** et **Droite** ouvrent les objets emportés que tu peux prendre en main. Fais glisser un objet tenu vers l’autre main pour échanger les prises. Les bâtons occupent les deux mains. Si le matériel remplacé ne peut pas être rangé, tu gardes ton équipement actuel.
 
 Touche la frontale pour l’allumer ou l’éteindre. Un appui long ou un clic droit permet de régler sa puissance et de consulter son autonomie. Touche les crampons pour les chausser ou les retirer. Sur ordinateur, les raccourcis **Maj + 1** à **Maj + 4** activent respectivement la main gauche, la main droite, la frontale et les crampons quand ces commandes sont visibles.
 
-Sur ordinateur, les jauges et la consigne sont à gauche, les actions et l’équipement au centre, les mesures et le guidage à droite. Le chevron au-dessus des jauges alterne entre dix jauges et quatre. **Forme** reprend la réserve la plus basse entre cardio, jambes, bras et mental. Survole un panneau pour le réduire, puis clique sur son icône pour le rouvrir. Un point orange sur une icône signale un besoin. Le jeu mémorise aussi les panneaux réduits sur cet appareil. Pour tout rouvrir aux positions initiales, choisis **Réinitialiser la disposition** dans les réglages près de la météo.
+Sur ordinateur, les jauges et la consigne sont à gauche, les actions et l’équipement au centre, l’activité et le guidage à droite. Le chevron au-dessus des jauges alterne entre dix jauges et quatre. **Forme** reprend la réserve la plus basse entre cardio, jambes, bras et mental. Survole un panneau pour le réduire, puis clique sur son icône pour le rouvrir. Un point orange sur une icône signale un besoin. Le jeu mémorise aussi les panneaux réduits sur cet appareil. Pour tout rouvrir aux positions initiales, choisis **Réinitialiser la disposition** dans les réglages près de la météo.
 
 Sur téléphone, touche la poignée pour replier le panneau ou retrouver la dernière vue. Un long glissement permet de passer directement d’une extrémité à l’autre. Le déplacement continue pendant la consultation. Utilise la pause pour prendre le temps de lire.
 
@@ -580,7 +580,7 @@ Le sommeil clôture la sortie et applique les progrès sur place. L’abri reste
 
 Tu commences en exploration libre. Le jeu suit toujours ta fatigue, tes besoins, ton matériel, les lieux découverts et les gouttes gagnées. La carte et les records gardent leurs propres traces de déplacement. Seules les sorties que tu démarres apparaissent dans l’historique (icône horloge du panneau **Activité**), avec les anciennes sorties déjà sauvegardées.
 
-Sur téléphone, ouvre **Activité** pour afficher le suivi à la place des raccourcis. Retouche **Activité** pour retrouver le sac et les commandes d’effort. Depuis le panneau **Activité**, touche **Démarrer une sortie** où tu veux. **Pause** dans ce panneau suspend les compteurs et le profil. Tu peux continuer à marcher, puis toucher **Reprendre**. La pause du jeu fige toute la simulation. **Terminer** enregistre le bilan et ouvre l’historique des 50 dernières sorties manuelles. Le profil échantillonne l’altitude tous les 10 m environ et simplifie les longues traces pour limiter la taille de la sauvegarde.
+Sur ordinateur, le panneau **Activité et guidage** se trouve à droite. Sur téléphone, touche le troisième repère du volet ou balaie deux fois vers la droite depuis les jauges. Pour commencer, touche **Démarrer une sortie** où tu veux. **Pause** dans ce panneau suspend les compteurs et le profil. Tu peux continuer à marcher, puis toucher **Reprendre**. La pause du jeu fige toute la simulation. **Terminer** enregistre le bilan et ouvre l’historique des 50 dernières sorties manuelles. Le profil échantillonne l’altitude tous les 10 m environ et simplifie les longues traces pour limiter la taille de la sauvegarde.
 
 Pour démarrer ou remplacer une expédition, entre dans un refuge gardé et ouvre **Expéditions**. Il faut franchir la porte, même pour les défis et les lieux déjà visités. Le gardien propose aussi de nouveaux lieux. Prépare ton sac, puis touche **Démarrer l’expédition**. Une sortie commence si nécessaire. Une sortie déjà en cours ou en pause reste telle quelle. La distance à vol d’oiseau t’indique la proximité du lieu. Seule l’arrivée validée par le jeu compte. En chemin, touche le drapeau pour consulter la fiche ou choisir **Abandonner l’expédition**. Le guidage GPS reste disponible séparément.
 
@@ -684,7 +684,7 @@ Au départ, la **boussole** est gratuite. Le triangle blanc indique la direction
 
 Sur la carte 3D, choisis **Explorer** pour afficher tes traces sans interrompre la marche. Le bouton des calques ouvre les réglages de la carte. Choisis une expédition pour la cadrer, recherche un lieu ou filtre les repères. La trace en cours est orange, les anciennes sont blanches. La fréquentation distingue les secteurs parcourus une fois de ceux revisités. Les zones de faune indiquent un secteur approximatif. La montre GPS reste nécessaire pour suivre une trace.
 
-**Navigation** masque les calques et recentre la vue sur le trajet en cours. Dans **Carnet > Mes expéditions**, retrouve tes sorties et sélectionne **Voir sur la carte** pour cadrer une trace. Au refuge, **Sortir et voir la carte** quitte le bâtiment sans démarrer la marche.
+**Navigation** masque les calques et recentre la vue sur le trajet en cours. Dans **Carnet > Mes sorties**, sélectionne **Voir sur la carte** sur une ancienne sortie avec trace. Les nouvelles sorties conservent leurs compteurs et leur profil. Au refuge, **Sortir et voir la carte** quitte le bâtiment sans démarrer la marche.
 
 Le **Passeport** rassemble tes dernières découvertes, les lieux visités et les espèces observées. Seuls les secteurs parcourus comptent dans le pourcentage exploré. Le relief et les sentiers apparaissent au fil des sorties. La portée maximale est de 80 m en forêt, 300 m à découvert et 2 km au sommet. Les crêtes et le brouillard limitent la vue. La nuit, la portée tombe à 15 m, ou 80 m avec la frontale allumée.
 
@@ -706,7 +706,7 @@ La carte cadre ta position et jusqu’à 180 m du trajet restant. Après un dép
 
 Au refuge, ouvre **Carte** pour rechercher un lieu sans sortir. Pour un lieu déjà visité, **Sortir et y aller** lance la marche depuis ta position, même sans GPS. Le trajet prend du temps et consomme tes réserves.
 
-La **montre GPS** portée au poignet (succès **Premier refuge**) affiche une mini-carte orientée comme la caméra. Le bouton de réduction laisse la boussole visible. Pour revenir sur tes pas, ouvre **Mes expéditions** et touche **Refaire** à moins de 35 m de l’une de ses extrémités. Le **GPS de randonnée** (succès **Premier col**) permet aussi de calculer un nouvel itinéraire. Les deux appareils cessent de guider les nouvelles sorties lorsqu’ils restent au coffre.
+La **montre GPS** portée au poignet (succès **Premier refuge**) affiche une mini-carte orientée comme la caméra. Le bouton de réduction laisse la boussole visible. Pour revenir sur tes pas, ouvre **Mes sorties** et touche **Refaire** sur une ancienne trace compatible à moins de 35 m de l’une de ses extrémités. Le **GPS de randonnée** (succès **Premier col**) permet aussi de calculer un nouvel itinéraire. Les deux appareils cessent de guider les nouvelles sorties lorsqu’ils restent au coffre.
 
 Le [passeport](../crates/pyren3d-terrain/src/aventure_atlas.rs) couvre 624 lieux de référence. Un repérage aux jumelles, par le gardien ou par un joueur révèle un lieu. Le tampon exige de le rejoindre. Les lacs se valident au bord. La carte distingue les cellules de 100 m explorées, la fréquence des visites et la trace de chaque sortie. Les exploits suivent aussi les rencontres animales, la distance, le dénivelé et les zones cardiaques du personnage.
 
