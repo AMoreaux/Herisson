@@ -3126,6 +3126,12 @@ impl App {
                 a.footprints.soak(point);
             } else if !surface.water {
                 if !self.weather.reduced {
+                    if surface.scree
+                        && !surface.glacier
+                        && self.weather.snowpack.cover(sole.y) < 0.3
+                    {
+                        a.scree.release(sole, normal_at(sole.x, sole.z));
+                    }
                     a.powder.kick(
                         sole,
                         heading,

@@ -61,6 +61,30 @@ const surfaces = {
   ice: [680, 3150, 2, .11],
 };
 
+// The two resonances share a single transient, panned at the actual bounce.
+function pebbleStrike(ctx, noise, output, [, distance, side, speed], t) {
+  const close = 1 / (1 + (distance / 5) ** 2);
+  const source = ctx.createBufferSource(), pan = ctx.createStereoPanner();
+  source.buffer = noise;
+  pan.pan.value = Math.max(-1, Math.min(1, side));
+  pan.connect(output);
+  for (const [frequency, q, duration, level] of [
+    [750 + 460 * speed, 3, .054, .82],
+    [1850 + 2400 * close, 12, .105, .58],
+  ]) {
+    const band = ctx.createBiquadFilter(), envelope = ctx.createGain();
+    band.type = "bandpass";
+    band.frequency.value = frequency;
+    band.Q.value = q;
+    envelope.gain.setValueAtTime(0, t);
+    envelope.gain.linearRampToValueAtTime(level * speed * close, t + .002);
+    envelope.gain.exponentialRampToValueAtTime(.00001, t + duration);
+    source.connect(band).connect(envelope).connect(pan);
+  }
+  source.start(t, Math.random() * 3);
+  source.stop(t + .11);
+}
+
 function step(ctx, noise, output, scene, view, index, at) {
   if (view.foot < .018) return;
   const surface = view.depth > .4 ? "stone" : scene.footing;
@@ -208,7 +232,7 @@ export function storyStage(ctx, output, noise, impulse, story, levels = {}) {
   // so pausing or muting cannot leave a scheduled exhale behind.
   let breath;
   let track;
-  let stride = -1, nextDrop = 0;
+  let stride = -1, nextDrop = 0, lastPebble;
   const strides = [];
   const accents = story && filmSounds(ctx, near, noise.buffer, story);
   return {
@@ -244,6 +268,9 @@ export function storyStage(ctx, output, noise, impulse, story, levels = {}) {
         breath.level.gain.setTargetAtTime(Math.abs(flow) * (levels.breath ?? 1) * view.foot * (inhale ? .066 : .1), t, .055);
       }
       if (scene.adventure) {
+        if (scene.pebble && scene.pebble[0] !== lastPebble)
+          pebbleStrike(ctx, noise.buffer, steps, scene.pebble, t);
+        lastPebble = scene.pebble?.[0];
         if (scene.stride != null && scene.stride !== stride)
           step(ctx, noise.buffer, steps, scene, view, scene.stride, t);
         stride = scene.stride;

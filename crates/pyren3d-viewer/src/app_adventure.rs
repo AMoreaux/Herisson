@@ -140,6 +140,7 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) panorama: crate::adventure_camera::Panorama,
     pub(in crate::app) footprints: crate::footprints::Footprints,
     pub(in crate::app) spindrift: crate::adventure_spindrift::Spindrift,
+    pub(in crate::app) scree: crate::adventure_scree::Scree,
     pub(in crate::app) powder: crate::adventure_powder::Powder,
     /// Skinned head transform shared by the headlamp and cold breath.
     pub(in crate::app) head: Option<glam::Mat4>,
@@ -378,6 +379,7 @@ impl App {
             panorama: Default::default(),
             footprints: Default::default(),
             spindrift: Default::default(),
+            scree: Default::default(),
             powder: Default::default(),
             head: None,
             breath: Default::default(),

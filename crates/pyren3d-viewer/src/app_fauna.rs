@@ -249,6 +249,13 @@ impl App {
                 && !self.trail.free.swimming
                 && self.trail.swim.blend < 0.1
                 && eye.distance_squared(Vec3::from_array(feet.map(|p| p as f32))) < 45. * 45.;
+            if outdoors && !a.pack.camped() && !self.trail.free.swimming {
+                a.scree
+                    .advance(dt, Vec2::new(feet[0] as f32, feet[2] as f32), land);
+                a.scree.draw(&mut f.batches[2]);
+            } else if playing {
+                a.scree = Default::default();
+            }
             if let Some(w) = weather.filter(|_| outdoors && !a.pack.camped()) {
                 a.powder.advance(dt, w, drift, a.gestures.motion);
                 if visible {
@@ -620,6 +627,17 @@ impl App {
             }
             // In Aventure the drone can be over the next hillside. Keep the
             // habitat and streams on the path, oriented like the camera.
+            let pebble = self
+                .trail
+                .adventure
+                .as_mut()
+                .filter(|_| adventure && playing)
+                .and_then(|a| {
+                    a.scree.impact(
+                        Vec3::from_array(feet.map(|p| p as f32)) + Vec3::Y * 1.55,
+                        right,
+                    )
+                });
             let active = self
                 .trail
                 .adventure
@@ -739,7 +757,7 @@ impl App {
                     "team":team, "companion":companion,
                     "walkerDistance":walker.length(),
                     "walkerPan":walker.normalize_or_zero().dot(right),
-                    "footing":footing,
+                    "footing":footing, "pebble":pebble,
                     "poleStone":stride.is_some_and(|foot|active.is_some_and(|a| a.poles.stone==Some(usize::from(foot)))) ,
                     "crampons":adventure && footing=="ice" && active.is_some_and(|a| a.physio.run.equip().crampons),
                     "meteor":self.gpu.meteor[0][3]>0.,
