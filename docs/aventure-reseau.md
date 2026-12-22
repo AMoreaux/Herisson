@@ -1,6 +1,6 @@
 # Aventure · Dix joueurs sur Supabase local
 
-Le [banc réseau](../scripts/bench-adventure-network.mjs) vérifie que dix joueurs émettent et reçoivent des positions dans le même massif, se regroupent en trois cordées et retrouvent leur place après une coupure. Il complète les [tests déterministes de sauvegarde et de cordée](aventure-recette.md#dix-joueurs-et-trois-cordées). La [recette de lancement](https://github.com/AMoreaux/pyrenees-3d/blob/codex/spec-aventure-v1/docs/aventure-livraison.md#test-de-charge) prévoit aussi un essai sur téléphones physiques.
+Le [banc réseau](../scripts/bench-adventure-network.mjs) vérifie que dix joueurs émettent et reçoivent des positions dans le même massif, se regroupent en trois cordées et retrouvent leur place après une coupure. Il complète les [tests déterministes de sauvegarde et de cordée](aventure-recette.md#dix-joueurs-et-trois-cordées). La [recette de lancement](https://github.com/AMoreaux/Herisson/blob/codex/spec-aventure-v1/docs/aventure-livraison.md#test-de-charge) prévoit aussi un essai sur téléphones physiques.
 
 ## Reproduire la session
 

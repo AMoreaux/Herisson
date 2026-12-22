@@ -142,7 +142,7 @@ pub enum PhotoRule {
     FollowPhoto,
     /// Relief: OSM, then the altitude / slope / aspect model.
     Relief,
-    /// Crêtes uses the same geographic constraints, with groves and outcrops.
+    /// Hérisson uses the same geographic constraints, with groves and outcrops.
     Cretes,
 }
 

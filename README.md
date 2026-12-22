@@ -1,4 +1,4 @@
-# Pyrénées 3D
+# Hérisson
 
 A browser view of the Pyrenees. This repository is the Maladeta massif MVP: a native tool that turns one Copernicus DEM tile (and, near the camera, the IGN MDT05) into a static heightmap quadtree, and a WebGPU viewer with WebGL2 fallback that renders it.
 
@@ -12,7 +12,7 @@ For private multiplayer races on the Aneto loop, see [Compétitions entre amis](
 
 Copyright © 2026 Antoine Moreaux. All rights reserved.
 
-Pyrénées 3D is proprietary. Reusing the code, in whole or in part, requires
+Hérisson is proprietary. Reusing the code, in whole or in part, requires
 prior written permission from Antoine Moreaux, including for non-commercial
 projects. See [LICENSE](LICENSE) for the full terms and exceptions, and
 [asset credits](crates/pyren3d-viewer/assets/CREDITS.md) for third-party licenses.
@@ -411,7 +411,7 @@ The final `check` requires successful selection and every selected job to pass. 
 
 Only a push to `main` can publish. The deploy job downloads the artifact from that same run, checks that the commit is still current, deploys it with `vercel deploy --prebuilt --prod`, then compares the live HTML, tile index and a level 6 tile against the build. If the post-deploy check fails, inspect the Vercel deployment before deciding whether to roll back. The workflow never runs Supabase migrations.
 
-The GitHub environment `vercel-production` is restricted to the `main` branch. Its variables are `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` and `VERCEL_POLICY_ID`. The [Vercel CLI OIDC policy](https://vercel.com/docs/cli/oidc-policies) named `pyrenees-3d-main` grants the deploy command on this project for the GitHub Actions issuer. It requires the GitHub owner URL as audience, the repository name and numeric ID, a push on `refs/heads/main`, the production environment and the exact workflow reference. Update that policy if renaming the workflow, environment or repository. No long-lived Vercel credential is stored in GitHub.
+The GitHub environment `vercel-production` is restricted to the `main` branch. Its variables are `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` and `VERCEL_POLICY_ID`. The [Vercel CLI OIDC policy](https://vercel.com/docs/cli/oidc-policies) named `herisson-main` grants the deploy command on this project for the GitHub Actions issuer. It requires the GitHub owner URL as audience, the repository name and numeric ID, a push on `refs/heads/main`, the production environment and the exact workflow reference. Update that policy if renaming the workflow, environment or repository. No long-lived Vercel credential is stored in GitHub.
 
 Keep native Vercel Git deployments disconnected while this workflow is in use. The standalone `scripts/vercel-build.sh` produces only the base terrain. To reproduce the full static package on Linux in a clean checkout with Rust, the WASM target, Node 24 and Trunk 0.22.2 installed, run
 

@@ -34,7 +34,7 @@ export async function register(signal, redirect, persistent = false) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        client_name: "Pyrénées 3D",
+        client_name: "Hérisson",
         redirect_uris: [redirect],
         grant_types: persistent ? ["authorization_code", "refresh_token"] : ["authorization_code"],
         response_types: ["code"],

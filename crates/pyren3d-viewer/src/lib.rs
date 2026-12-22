@@ -1,4 +1,4 @@
-//! Pyrénées 3D viewer.
+//! Hérisson viewer.
 //!
 //! The wasm entry point is compiled only for `wasm32-unknown-unknown`. A native
 //! `cargo test --workspace` therefore does not build the GPU stack.
