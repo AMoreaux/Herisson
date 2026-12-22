@@ -225,6 +225,28 @@ impl Wardrobe {
         }
     }
 
+    /// Shorten the poles in the hands, then secure each one to the back.
+    /// Only virtual joints move. No inventory or mesh change is required.
+    pub fn fold_poles(joints: &mut [[f32; 16]; JOINTS], progress: f32) {
+        use pyren3d_terrain::vegetation::smoothstep;
+        let attach = smoothstep(0.45, 1., progress);
+        let back = Mat4::from_cols_array(&joints[BAG]);
+        for (i, side) in [1., -1.].into_iter().enumerate() {
+            let joint = &mut joints[LEFT + i];
+            let held = Mat4::from_cols_array(joint);
+            let fixed = back.transform_point3(Vec3::new(side * 0.143, 1.49, -0.293));
+            let rotation = Quat::from_mat4(&held)
+                .normalize()
+                .slerp(Quat::from_mat4(&back).normalize(), attach);
+            *joint = Mat4::from_scale_rotation_translation(
+                Vec3::new(1., 1. - 0.64 * smoothstep(0., 0.55, progress), 1.),
+                rotation,
+                held.w_axis.truncate().lerp(fixed, attach),
+            )
+            .to_cols_array();
+        }
+    }
+
     /// The mesh is rebuilt only on a visible equipment change. The two
     /// grips use the final pose, after blending and inverse kinematics.
     pub fn update(

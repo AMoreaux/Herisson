@@ -506,6 +506,65 @@ impl Rig {
         }
     }
 
+    /// Lower the hips without displacing either boot. The wrists then
+    /// take the load from opposite sides, within the rig's arm span.
+    pub fn scramble(&self, pose: &mut Pose, wrists: [Vec3; 2], support: f32, stow: f32) {
+        if support > 0. {
+            let before = self.globals(pose);
+            let bend = (1. - (wrists[0].y + wrists[1].y) * 0.5).clamp(0., 0.6);
+            self.apply_posture(
+                pose,
+                -(0.11 + bend * 0.31) * support,
+                -(32. + bend * 40.) * support,
+            );
+            let shift = Vec3::Z * (0.12 * support);
+            pose.t[self.pelvis] += self.parent_rotation(&before, self.pelvis).inverse() * shift;
+            for (i, leg) in self.legs.iter().enumerate() {
+                let side = if i == 0 { 1. } else { -1. };
+                self.reach_for(
+                    pose,
+                    [leg.thigh, leg.calf, leg.foot],
+                    before[leg.foot].w_axis.truncate(),
+                    Vec3::new(side * 0.22, 0., 1.),
+                    1.,
+                );
+                let g = self.globals(pose);
+                let restore = self.parent_rotation(&before, leg.foot)
+                    * self.parent_rotation(&g, leg.foot).inverse();
+                self.rotate_global(pose, &g, leg.foot, restore);
+            }
+            self.glance(
+                pose,
+                (wrists[0].y - wrists[1].y) * support * 0.45,
+                0.18 * support,
+            );
+        }
+        for (i, wrist) in wrists.into_iter().enumerate() {
+            let side = if i == 0 { 1. } else { -1. };
+            let Some(hand) = self
+                .names
+                .iter()
+                .position(|name| name == ["hand_l", "hand_r"][i])
+            else {
+                continue;
+            };
+            let [upper, lower] = self.arms[i];
+            let chain = [upper, lower, hand];
+            if stow > 0. {
+                self.reach_for(
+                    pose,
+                    chain,
+                    Vec3::new(side * 0.265, 1.41, -0.15),
+                    Vec3::new(side, -0.6, 0.4),
+                    stow,
+                );
+            }
+            if support > 0. {
+                self.reach_for(pose, chain, wrist, Vec3::new(side, 0.2, -0.8), support);
+            }
+        }
+    }
+
     /// Drive the wrists above each tip, pushing back uphill and reaching
     /// ahead downhill. Fatigue shortens the forward sweep.
     pub fn plant_poles(
@@ -834,6 +893,22 @@ mod tests {
         let glb = parse_glb(RUNNER).expect("runner.glb parses");
         let rig = Rig::from_glb(&glb).expect("rig");
         (glb, rig)
+    }
+
+    #[test]
+    fn climbing_reaches_with_both_wrists_and_keeps_the_boot_contacts() {
+        let (_, rig) = rig();
+        let mut pose = rig.sample(1, 0.35);
+        let feet = rig.ankles(&pose);
+        let targets = [Vec3::new(0.24, 0.67, 0.72), Vec3::new(-0.25, 0.76, 0.68)];
+        rig.scramble(&mut pose, targets, 1., 0.);
+        let g = rig.globals(&pose);
+        for (i, name) in ["hand_l", "hand_r"].iter().enumerate() {
+            let j = rig.names.iter().position(|n| n == name).unwrap();
+            let delta = g[j].w_axis.truncate().distance(targets[i]);
+            assert!(delta < 0.13, "wrist {i}: {delta}");
+            assert!(rig.ankles(&pose)[i].distance(feet[i]) < 0.015);
+        }
     }
 
     #[test]
