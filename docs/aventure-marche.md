@@ -8,7 +8,9 @@ Le bandeau **Parcours du jour** ouvre Aventure. Sauf incident en cours, la carte
 
 La carte **Aventure** propose **Commencer** ou **Reprendre** selon la partie disponible. Revenir en arrière pendant la création du personnage ferme la fenêtre sans créer de partie.
 
-Sur ordinateur, une nouvelle aventure et la reprise d’une sauvegarde s’ouvrent en vue **Poursuite**, derrière le personnage. Sur téléphone, la vue **Drone** se rapproche du personnage sur le parking de l’Hospice pour cadrer le départ, puis reprend de la hauteur en chemin.
+Sur ordinateur et sur téléphone, tu commences ou reprends ton aventure en **Poursuite**, derrière ton personnage. Le sélecteur propose **Immersive**, **Poursuite**, **Drone** et **Carte**. Au clavier, **C** passe à la vue suivante. La boussole ouvre la carte et revient à la vue précédente.
+
+En Poursuite et en Drone, glisse pour tourner la caméra. Pince l’écran ou utilise la molette pour zoomer.
 
 Un compte Strava ou COROS est nécessaire. Si la synchronisation est indisponible, tu peux reprendre la copie locale de ton compte. Sans copie locale, choisis **Réessayer** ou **Retour à l’accueil**.
 
@@ -20,17 +22,21 @@ Comme dans les Parenthèses, les ombres des nuages parcourent les pentes, la bru
 
 ### Écouter le sentier
 
-En marchant, tu peux entendre les semelles froisser les feuilles, faire rouler de petits cailloux ou tasser la neige. Les pas suivent la foulée, même quand tu accélères. Leur écho porte davantage sur la roche qu’en forêt. En vue Drone, les pas s’éloignent mais tu continues à entendre les ruisseaux et le clapot au bord du sentier. En caméra libre, le point d’écoute suit la caméra.
+En marchant, tu peux entendre les semelles froisser les feuilles, faire rouler de petits cailloux ou tasser la neige. Les pas suivent la foulée, même quand tu accélères. Leur écho porte davantage sur la roche qu’en forêt. En vue Drone, les pas s’éloignent mais tu continues à entendre les ruisseaux et le clapot au bord du sentier.
 
 Quand les commandes s’effacent pendant une halte, le vent s’adoucit et les sons de la rive ou du feuillage ressortent. Une phrase musicale des [Parenthèses](decouverte.md#écouter-les-récits) entre doucement. Au bord d’un lac en journée, tu peux reconnaître le thème du **Lac à l’envers**. À l’aube, c’est celui du **Voleur d’aurore**. Le lieu, la lumière et la météo guident le choix de chaque phrase. Entre deux phrases, tu entends le paysage seul pendant douze secondes. Le premier geste fait disparaître la musique en fondu.
 
-À droite de la météo, le haut-parleur ouvre **Sons**. Tu peux atténuer séparément les pas, la respiration, le vent et les feuillages, la pluie et le tonnerre, le clapotis des lacs, le feu, ainsi que les oiseaux et insectes d’ambiance. À 100 %, chaque piste garde son niveau d’origine. Ces réglages sont mémorisés sur cet appareil. **Son de la faune** règle les animaux du carnet naturaliste et suit le même curseur que dans le carnet.
+Sur les navigateurs compatibles, le bouton à droite du haut-parleur active ou quitte le **plein écran**. Tu peux aussi en sortir avec Échap.
+
+À droite de la météo, le haut-parleur ouvre **Sons**. **Volume global** règle tous les sons sans modifier le mixage individuel. À zéro, tout est coupé. Ce réglage démarre à 100 % et reste mémorisé sur cet appareil. Tu peux atténuer séparément les pas, la respiration, le vent et les feuillages, la pluie et le tonnerre, le clapotis des lacs, le feu, ainsi que les oiseaux et insectes d’ambiance. À 100 %, chaque piste garde son niveau d’origine. Ces réglages sont mémorisés sur cet appareil. **Son de la faune** règle les animaux du carnet naturaliste et suit le même curseur que dans le carnet.
 
 Dans **Sons** ou **Options > Réglages**, mets **Musique des haltes** à zéro pour écouter uniquement le paysage. Ce réglage reste actif jusqu’au rechargement de la page et laisse les récits inchangés. **Ambiance de la vallée** règle le volume d’ensemble des haltes, des pas, du vent, des gouttes, des rives et du foyer du refuge. Les cours d’eau et la faune gardent leurs propres volumes. **Pause** ou le passage en arrière-plan coupe le son.
 
 ### Marcher à la frontale
 
 À la tombée de la nuit, ouvre la fiche de la frontale que tu portes dans **Équipement**. Choisis **Éco**, **Standard** ou **Puissant**. Un cercle de lumière éclaire les premiers pas et le centre du faisceau porte plus loin quand tu augmentes la puissance.
+
+En marchant, les vues **Poursuite** et **Drone** se redressent légèrement en montée et plongent vers la vallée en descente. Ce mouvement supplémentaire est désactivé si tu réduis les animations.
 
 En vue **Poursuite**, la lumière suit la tête du personnage, même si tu tournes la caméra autour de lui. En vue **Immersive**, elle suit la direction de ton regard sur le plan horizontal. La pente change l’endroit où le faisceau touche le sol. La lumière s’estompe au lever du jour. Pense à choisir **Éteindre** pour préserver la batterie.
 
@@ -55,6 +61,8 @@ Quand la montagne blanchit, la terre et les graviers du sentier disparaissent so
 Après quelques mètres sur une pente enneigée, arrête-toi et tourne la caméra vers le chemin parcouru. Les empreintes alternent à chaque appui. Par temps calme, tu peux encore distinguer les crampons. Le vent adoucit les bords, les flocons comblent le creux et le dégel efface la trace avec la neige.
 
 Dans la poudreuse, les chaussures s’enfoncent progressivement jusqu’aux chevilles (11,5 cm au maximum). Chaque appui soulève un peu de neige et creuse un sillon entre les pas. La profondeur dépend de la couverture de neige récente estimée à cette altitude. La glace nue et la neige permanente seule restent fermes. Le sillon est un effet d’ombre et de lumière sur le relief. La réduction des animations désactive les projections.
+
+Sur un glacier découvert, après quelques appuis sans crampons, un pied peut glisser vers l’extérieur. Le personnage fléchit les genoux et ouvre les bras le temps de reprendre son équilibre. Avec les crampons aux pieds, il écarte légèrement ses appuis et garde une posture stable. La neige fraîche qui masque la glace et la réduction des animations désactivent ces gestes. Cette animation ne change ni la trajectoire, ni la fatigue, ni les conditions de passage.
 
 En caméra de poursuite, écoute les pas. La poudreuse froide amortit le talon. Une couche plus mince sous le gel craque sous le poids du corps. Sur un glacier découvert, les pointes des crampons crissent seulement si tu les portes aux pieds. Une couche épaisse de neige fraîche étouffe le métal. Le jeu estime le gel avec la température locale et la neige au sol, avec une approximation de la neige permanente dès 3 000 m. Il ne simule pas la dureté de chaque plaque.
 
@@ -108,15 +116,15 @@ Le bouton est indisponible pendant la nage, dans un refuge, en pause ou pendant 
 
 ### Faire une pause contemplative
 
-En vue **Poursuite**, **Orbitale** ou **Drone**, arrête-toi six secondes sans toucher aux commandes. Les commandes et les noms de sommets s’effacent. La caméra s’élève un peu et élargit le cadre pendant huit secondes, puis se pose. En vue **Immersive** ou si tu as activé la réduction des animations, le cadrage reste fixe.
+En vue **Poursuite** ou **Drone**, arrête-toi six secondes sans toucher aux commandes. Les commandes et les noms de sommets s’effacent. La caméra s’élève un peu et élargit le cadre pendant huit secondes, puis se pose. En vue **Immersive** ou si tu as activé la réduction des animations, le cadrage reste fixe.
 
-Bouge la souris, touche l’écran ou utilise le clavier pour retrouver les commandes. Le premier toucher sur le paysage sert uniquement à les faire revenir. Le suivant peut lancer un trajet. La carte, la caméra libre, le guidage GPS, les actions en cours et les alertes qui demandent ton attention gardent leurs commandes.
+Bouge la souris, touche l’écran ou utilise le clavier pour retrouver les commandes. Le premier toucher sur le paysage sert uniquement à les faire revenir. Le suivant peut lancer un trajet. La carte, le guidage GPS, les actions en cours et les alertes qui demandent ton attention gardent leurs commandes.
 
 Pendant cette halte, le temps passe et le personnage reste exposé au froid. Pour suspendre la simulation, utilise **Pause** ou **Espace**. La pause automatique après trois minutes d’inactivité reste active.
 
 ### Franchir un col ou atteindre un sommet
 
-En vue **Poursuite**, **Orbitale** ou **Drone**, une rafale accompagne l’arrivée validée par le carnet. Si tu continues à marcher, tu gardes la main sur l’allure et la direction. Pour profiter du panorama, arrête-toi un instant près du lieu, une fois le guidage terminé. Le marcheur reprend son souffle et quelques notes des Parenthèses se font entendre.
+En vue **Poursuite** ou **Drone**, une rafale accompagne l’arrivée validée par le carnet. Si tu continues à marcher, tu gardes la main sur l’allure et la direction. Pour profiter du panorama, arrête-toi un instant près du lieu, une fois le guidage terminé. Le marcheur reprend son souffle et quelques notes des Parenthèses se font entendre.
 
 Au col, le regard passe au-dessus du marcheur et cherche la vallée de l’autre côté. Au sommet, la caméra s’élève davantage et décrit un arc autour de lui. Le cadrage dépend du relief chargé et de la direction d’arrivée. Pendant le mouvement, la boussole et le tracé s’effacent. Les gros rochers au premier plan s’estompent pour dégager la vue. La brume et les nuages peuvent masquer le paysage.
 
@@ -230,6 +238,10 @@ Avant ta première visite, le retour se fait à l’Hospice de France. Le trajet
 8. Au refuge, une sieste dure 30 secondes réelles. Un sommeil complet prend deux minutes, clôture la sortie, sèche les vêtements et applique la progression. Consulter **Carnet > Bilan** avant de repartir. L’eau et la nourriture restent à compléter.
 
 En bas du carnet, touche le statut de sauvegarde pour gérer la synchronisation. La croix en haut à droite ferme le carnet.
+
+Le carnet indique les prochains succès de distance et de dénivelé cumulé. Onze paliers intermédiaires jalonnent les longues étapes. Ils ne rapportent aucune goutte et ne comptent pas dans les 30 succès du niveau Guide.
+
+En marche, le fil signale notamment un changement de météo, un point d’eau ou une arrivée prévue après le coucher du soleil. Les conseils sont espacés d’au moins 90 secondes de marche. Après quatre minutes sans conseil, un rappel indique ta progression.
 
 Dans **Carnet > Collection > Exploits**, les objectifs à accomplir sont regroupés par thème. Les défis difficiles apparaissent en tête. Déplie **Accomplis** pour retrouver tes succès. Les distances et dénivelés cumulés se conservent entre les sorties. Pour le défi de 30 km et 2 000 m D+, atteins les deux seuils pendant la même sortie. Pour les 21 km sans dépasser Z2, reste en Z1 ou Z2 dès le départ. Les sommets doivent être distincts.
 
@@ -424,7 +436,7 @@ Tu peux annuler un montage ou recevoir les secours sans attendre cette scène. L
 
 ## Voir le bivouac en 3D
 
-Toucher le décompte ou **Bivouac** puis **Voir le bivouac en 3D**. Sur téléphone, cette commande ouvre la vue Drone près de l’abri. Sur ordinateur, elle centre la vue Orbitale. On peut tourner autour du camp, zoomer et revenir à la carte, y compris pendant le sommeil.
+Toucher le décompte ou **Bivouac** puis **Voir le bivouac en 3D**. Cette commande ouvre la vue **Drone** près de l’abri. On peut tourner autour du camp, zoomer et revenir à la carte, y compris pendant le sommeil.
 
 La toile roulée apparaît d’abord au sol. Les arceaux de la tente ou les mâts du tarp se dressent, puis la toile et les haubans se mettent en place. Une fois le montage terminé, le couchage visible correspond au matériel du sac utilisé pour la nuit. Pendant le sommeil, le marcheur est représenté sous l’abri. Au réveil, il se tient à nouveau près du bivouac.
 
@@ -491,7 +503,7 @@ Le son suit la météo du camp, même quand le rêve t’emmène ailleurs. Il re
 
 Un rêve des [Parenthèses](decouverte.md#parenthèses) accompagne le sommeil. À la première étape, une traînée dorée survole l’Aneto dans **Le voleur d’aurore**. À la deuxième, la pluie remonte vers les étoiles dans **Le lac à l’envers**. À la troisième, une cloche répond au **Fil des lanternes**. Le cycle recommence ensuite. Chaque extrait garde le rythme du récit original. La sieste et le dortoir restent sans rêve.
 
-Les commandes s’effacent après quelques secondes. Bouge la souris ou touche l’écran pour les retrouver. **Pause** ou **Espace** suspend le sommeil et le rêve ensemble. **Retour au bivouac** ou **Échap** rétablit la vue libre du camp pendant que le sommeil se poursuit. Dans **Bivouac**, **Rêver** rejoint le récit au moment correspondant au temps restant. Si tu as demandé moins d’animations sur ton appareil, le rêve attend ce geste. Il ne se relance pas automatiquement après un rechargement.
+Les commandes s’effacent après quelques secondes. Bouge la souris ou touche l’écran pour les retrouver. **Pause** ou **Espace** suspend le sommeil et le rêve ensemble. **Retour au bivouac** ou **Échap** rétablit la vue du camp pendant que le sommeil se poursuit. Dans **Bivouac**, **Rêver** rejoint le récit au moment correspondant au temps restant. Si tu as demandé moins d’animations sur ton appareil, le rêve attend ce geste. Il ne se relance pas automatiquement après un rechargement.
 
 Pendant ce voyage, le marcheur reste au camp. Seule la météo du bivouac compte pour la récupération. Le rêve ne crée ni trace ni sauvegarde.
 
@@ -501,7 +513,7 @@ Pendant le rêve, choisis **Sous la toile**. Tu peux aussi ouvrir cette vue depu
 
 La caméra se place à hauteur du duvet, face à l’entrée. La toile et le duvet encadrent le relief affiché en direct. Le tarp laisse voir davantage de paysage. Sous la pluie, des filets d’eau suivent les pans de l’abri. La neige ne produit pas de ruissellement. Avec les animations réduites, les gouttes restent immobiles.
 
-Le rêve laisse place à cette vue huit secondes avant la fin de la nuit. Si tu as quitté le rêve, tu gardes la vue libre jusqu’au réveil. Ces plans ne rallongent pas le repos.
+Le rêve laisse place à cette vue huit secondes avant la fin de la nuit. Si tu as quitté le rêve, tu gardes la vue du camp jusqu’au réveil. Ces plans ne rallongent pas le repos.
 
 ### Le jour se lève au bivouac
 
@@ -561,6 +573,10 @@ Le tracé est orienté au nord. Le point vert indique le départ, le point orang
 
 Le tableau **Expéditions** réunit les itinéraires et les défis disponibles. Sur téléphone, touche une ligne pour voir sa fiche. Sur ordinateur, elle apparaît à droite. **Ajouter à la carte** mémorise le lieu sans changer de cap. **Définir comme objectif** l’ajoute aussi à la carte et indique son cap sur la boussole sans démarrer la marche. **Retirer l’objectif** conserve le repère. **Lancer le GPS** démarre le guidage. Quand un passage bloque, le GPS peut guider jusqu’au passage sans permettre de le franchir.
 
+**Réserves au retour.** Pour un aller-retour vers un lac, un col ou un sommet, le tableau estime l’eau et les glucides disponibles au demi-tour puis les besoins du retour, sans ravitaillement. Par exemple, avec 500 ml au départ et 350 ml consommés à l’aller, il reste 150 ml au sommet. Si la descente demande 550 ml, il manque 400 ml pour rentrer.
+
+**Départ en cordée.** Depuis la fiche de l’expédition, ouvre les annonces avec la destination préremplie. L’heure de départ est affichée dans le fuseau local de chaque joueur et suit le temps réel du téléphone ou de l’ordinateur. L’annonce reste visible tant que tu es en ligne et expire cinq minutes après le départ prévu. Elle ne réserve aucune place. Invite les joueurs à proximité pour former la cordée.
+
 Le tableau estime les gouttes à l’arrivée si tu définis la destination comme objectif. Une première visite de refuge rapporte 30 gouttes ou 90 avec suivi, avant la prime d’expédition. Les lieux déjà visités peuvent redevenir des objectifs depuis le tableau ou la recherche de lieux. Le GPS seul ne déclenche aucune prime.
 
 La prime dépend de l’effort réalisé entre la sélection et l’arrivée validée, même après une nuit. Additionne les kilomètres parcourus et 1 km pour 100 m de montée. La prévision s’arrête à la destination, même pour un aller-retour. Un changement d’objectif ou un secours annule l’effort accumulé. Les boucles d’entraînement et les défis ont leurs propres règles.
@@ -572,6 +588,10 @@ La prime dépend de l’effort réalisé entre la sélection et l’arrivée val
 | 5 km | Randonnée sportive | 75 |
 | 10 km | Haute montagne | 120 |
 | 15 km et sommet légendaire | Expédition légendaire | 185 |
+
+**Retour autonome.** Chaque sommet rémunéré ouvre une prime supplémentaire de 20 % de ses gains, arrondie à l’entier inférieur. Elle inclut les primes d’objectif et d’expédition, et exclut l’effort et la prime de cordée. Une revisite de l’Aneto à 235 gouttes réserve donc 47 gouttes pour le retour. Le tableau estime cette prime séparément.
+
+Les primes de plusieurs sommets se cumulent jusqu’au franchissement de la porte d’un refuge. Tu peux dormir au bivouac et reprendre ta sauvegarde. Entrer au refuge verse la somme une seule fois et compte comme un retour autonome, même au niveau Guide. Les secours, y compris gratuits, et le décès annulent la prime en attente. Les découvertes restent acquises. Le bilan distingue les primes encaissées et celles annulées.
 
 Une destination ne rapporte qu’une fois par jour du jeu. Une nouvelle ascension de l’Aneto avec objectif et cordée validée peut rapporter 50 gouttes de revisite et 185 de prime. La prime de première cordée reste unique. La première observation d’un isard rapporte 25 gouttes ou 55 avec suivi. Pour les 100 gouttes du défi de montée, active le suivi avant de franchir 1 500 m de D+ sur une seule sortie.
 
@@ -586,6 +606,10 @@ Au refuge gardé, ouvre **Équipement > Mes kits** puis **Nouveau**. Nomme le ki
 Dans **Équipement**, le personnage montre les objets portés. Sélectionner un emplacement occupé pour ouvrir sa fiche. Au refuge, un emplacement libre marqué d’un + ouvre le rayon correspondant. Les objets rangés dans le sac restent accessibles dans la grille.
 
 Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la flèche de retour ramène à la liste au même endroit. En chemin, **Mon sac** regroupe uniquement les affaires emportées selon leur emplacement. Le coffre et les kits restent au refuge.
+
+Ton statut dépend du nombre de succès distincts déjà obtenus. Tu commences **Promeneur**, puis tu deviens **Randonneur** à 3 succès, **Trailer** à 6, **Montagnard** à 10, **Alpiniste** à 15, **Expert** à 21, **Élite** à 26 et **Guide du Hérisson** à 30. Dans Rencontres, le partage facultatif de ton rang et de tes sommets inclut ton statut. Les neuf aptitudes évoluent indépendamment de ce titre.
+
+Après un sommeil complet, **Carnet > Bilan** compare les rangs et la VO₂ max avant et après le repos. Il décrit l’effet de chaque nouveau rang et indique l’aptitude la plus proche du prochain palier. Les anciens bilans sans relevé des aptitudes restent consultables.
 
 Le **Carnet** affiche ta progression vers le niveau **Guide**. Ouvre cette jauge pour consulter les exploits accomplis et ceux qui te restent. Chaque nouveau succès et chaque rang acquis apparaissent à l’écran, même si tu en obtiens plusieurs à la fois. Un second message confirme l’activation du rang après un sommeil complet.
 

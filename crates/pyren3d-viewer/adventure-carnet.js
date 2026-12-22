@@ -1,3 +1,4 @@
+import { nextGoals } from "./adventure-feed.js";
 import { refuge } from "./adventure-services.js";
 import { esc } from "./course.js";
 import { expeditions } from "./adventure-expeditions.js";
@@ -401,6 +402,30 @@ function fatigueRows(f) {
     .map(([k, v]) => row(fatigue[k] || k, num(v * 100, 1) + " %"))
     .join("");
 }
+function nextRank(skills = []) {
+  const next = skills.filter(skill => skill.next > skill.value)
+    .sort((a, b) => b.value / b.next - a.value / a.next)[0];
+  return (next ? `<div class="av-skill">${row(next.name + " · Rang " + (next.rank + 1), num(next.value, 1) + " / " + num(next.next) + " " + next.unit)}
+          <progress aria-label="Prochain rang" max="${next.next}" value="${next.value}"></progress></div>` : "");
+}
+
+function training(t, skills = []) {
+  const p = t.progress;
+  if (!p) return "";
+  const changes = skills.filter(a => p.after[a.key] > p.before[a.key]);
+  const aerobic = p.vo2After > p.vo2Before;
+  if (!changes.length && !aerobic) return "";
+  return `<section class="av-training"><h3>Progrès au réveil</h3>
+    ${aerobic ? row("VO₂ max", num(p.vo2Before, 1) + " → " + num(p.vo2After, 1) + " ml/kg/min") : ""}
+    ${changes.map(a => row(a.name, "Rang " + p.before[a.key] + " → " + p.after[a.key]) +
+      "<small>" + esc(a.detail) + "</small>").join("")}
+  </section>`;
+}
+
+function returnWarning(j) {
+  return j.pendingReturn ? note("Secours ou décès · prime de retour annulée (" + drops(j.pendingReturn) + ").") : "";
+}
+
 function report(s) {
   const j = s.journey;
   return (
@@ -420,6 +445,10 @@ function report(s) {
               " · " +
               metres(t.distanceM) +
               "</summary>" +
+              training(t, j.skills) +
+              (!i ? nextRank(j.skills) : "") +
+              (t.returnPaid ? row("Retour autonome · inclus dans les gains", "+" + drops(t.returnPaid)) : "") +
+              (t.returnLost ? row("Prime de retour annulée", drops(t.returnLost)) : "") +
               row("Effort", clock(t.elapsedS) + " · D+ " + num(t.ascentM) + " m") +
               row("Gagné", drops(t.earned)) +
               row(t.died ? "Gouttes perdues" : "Secours", drops(t.fee)) +
@@ -438,17 +467,33 @@ function report(s) {
     actions(button("outings", names.outings), button("athlete", "Ma progression"))
   );
 }
+function milestones(j) {
+  const goals = nextGoals(j);
+  if (!goals.length) return "";
+  return `<section class="av-skill"><h3>Prochains objectifs</h3>${goals.map(g =>
+    row((g.badge ? "Palier · " : "Succès · ") + g.title, "Encore " + (g.axis ? num(g.remaining) + " m D+" : metres(g.remaining))) +
+    `<progress aria-label="${esc(g.title)}" value="${g.value}" max="${g.limit}"></progress>` +
+    (g.badge ? `<small>Prochain succès · ${esc(g.badge)}</small>` : "")).join("")}
+    <small>Seuls les succès comptent pour le statut.</small></section>`;
+}
+
 function guideCard(j, link = false) {
   if (!j.guideTarget) return "";
   const tag = link ? "button" : "section";
   const count = j.guideCount;
   const left = j.guideTarget - count;
+  const next = j.level?.next;
+  const heading = j.guide ? "Guide du Hérisson · Sponsorisé" : j.level ? "Niv. " + j.level.number + " · " + j.level.title : "Devenir Guide";
   return `<${tag} class="av-guide" ${link ? 'type="button" data-av="feats"' : ""}>
-    <strong>${j.guide ? "Guide · Sponsorisé par le Hérisson" : "Devenir Guide"}${link ? " ›" : ""}</strong>
+    <strong>${esc(heading)}${link ? " ›" : ""}</strong>
     <b>${j.guide ? "∞" : count + " / " + j.guideTarget}</b>
+    ${next ? `<small>Prochain statut · ${esc(next[1])} dans ${next[0] - count} succès</small>` : ""}
     ${j.guide ? "" : `<progress aria-label="Progression vers le niveau Guide" value="${count}" max="${j.guideTarget}"></progress>`}
     <small>${j.guide ? "Gouttes illimitées · Achats, nuitées et secours offerts" :
       `Encore ${left} succès pour obtenir les gouttes illimitées du Hérisson`}</small>
+    ${link ? nextGoals(j).map(g => `<small data-milestone="${g.axis}">${esc(g.title)} · encore ${g.axis ? num(g.remaining) + " m D+" : metres(g.remaining)}</small>`).join("") : ""}
+    ${j.autonomousReturns ? `<small>Retours autonomes après sommet · ${num(j.autonomousReturns)}</small>` : ""}
+    ${j.pendingReturn ? `<small>+${drops(j.pendingReturn)} en franchissant la porte d’un refuge sans secours</small>` : ""}
   </${tag}>`;
 }
 
@@ -475,6 +520,7 @@ export function renderBook(view, s, gear = {}, command) {
     case "athlete":
       return (
         metric(head("VO₂ max", j.vo2max), head("Au réveil", j.nextVo2max), head("Actif", clock(j.activeS))) +
+        guideCard(j, true) +
         "<h3>Neuf aptitudes</h3>" +
         note("Les rangs acquis s’appliquent après un sommeil complet.") +
         j.skills
@@ -537,12 +583,10 @@ export function renderBook(view, s, gear = {}, command) {
       const finds = [...j.stamps, ...j.animals.map(a => ({ ...a, rarity: "Faune" }))]
         .sort((a, b) => b.at - a.at);
       const pending = j.skills.filter(skill => skill.rank > skill.active);
-      const next = j.skills.filter(skill => skill.next > skill.value)
-        .sort((a, b) => b.value / b.next - a.value / a.next)[0];
       return row("Gains de la sortie", drops(j.earned)) +
         note("3 gouttes par km et 5 par 100 m de montée. Revenir un autre jour rapporte 20 % de la prime de base, une fois par lieu et par jour.") +
-        (next ? `<div class="av-skill">${row(next.name + " · Rang " + (next.rank + 1), num(next.value, 1) + " / " + num(next.next) + " " + next.unit)}
-          <progress aria-label="Prochain rang" max="${next.next}" value="${next.value}"></progress></div>` : "") +
+        nextRank(j.skills) +
+        (j.pendingReturn ? row("Prime en attente · retour sans secours", drops(j.pendingReturn)) : "") +
         (pending.length ? "<h3>Au prochain réveil</h3>" +
         pending.map(skill => row(skill.name, "Rang " + skill.rank)).join("") : "") +
         "<h3>Découvertes</h3>" +
@@ -563,7 +607,7 @@ export function renderBook(view, s, gear = {}, command) {
           ${pending.map(title => row(title, "○")).join("")}</details>`;
       }).join("");
       const total = earned.size + remaining;
-      return `${guideCard(j)}<h3>${earned.size} / ${total} exploits</h3>
+      return `${guideCard(j)}${milestones(j)}<h3>${earned.size} / ${total} exploits</h3>
         <progress aria-label="Exploits accomplis" max="${total}" value="${earned.size}"></progress>
         ${earned.size ? `<details><summary>Accomplis · ${earned.size}</summary>
           ${[...earned].map(title => row(title, "✓")).join("")}</details>` : ""}
@@ -579,6 +623,7 @@ export function renderBook(view, s, gear = {}, command) {
           '<h3 class="av-emergency">Détresse · ' + esc(cause) +
           '<strong class="av-distress" role="timer">' + clock(Math.ceil(remaining)) + '</strong></h3>' +
           row("Retour", j.destination.name) +
+          returnWarning(j) +
           row("Évacuation en hélicoptère", drops(j.rescueCost)) +
           note("Les secours du jeu te ramènent au refuge. Tu gardes ton eau et tu récupères pendant deux minutes.") +
           (kit ? '<label class="av-first-aid"><input type="checkbox" data-first-aid> Utiliser une trousse pour récupérer en 10 s</label>' : "") +
@@ -590,6 +635,7 @@ export function renderBook(view, s, gear = {}, command) {
         "<h3>Appeler les secours du jeu ?</h3>" +
         row("Retour", j.destination.name) +
         row("Gains de cette sortie", drops(j.earned)) +
+        returnWarning(j) +
         row("Retour volontaire", drops(j.rescueCost)) +
         note(
           "La sortie se termine. Tu conserves tes affaires et tes découvertes. Deux minutes de récupération seront nécessaires avant de repartir.",

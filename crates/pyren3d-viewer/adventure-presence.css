@@ -133,3 +133,14 @@ button#av-message {
   background: #10253b;
   border-radius: 24px;
 }
+
+#av-social .av-departures h3 {
+  color: #ffba82;
+  font-size: 15px;
+  margin: 14px 0 4px;
+  overflow-wrap: anywhere;
+}
+#av-social .av-departures p { margin: 4px 0 8px; }
+#av-social .av-departures small { color: #bdd9ee; }
+#av-social .av-departures button { width: 100%; }
+#av-social button:disabled { opacity: .6; cursor: default; }

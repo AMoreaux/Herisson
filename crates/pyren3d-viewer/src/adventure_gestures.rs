@@ -24,6 +24,7 @@ pub struct Walk {
 
 #[derive(Default)]
 pub struct Gestures {
+    pub balance: pyren3d_terrain::trail_mode::skeleton::gesture::IceBalance,
     pub gaze: crate::adventure_gaze::Gaze,
     pub motion: Option<Motion>,
     pub collar: f32,
@@ -35,6 +36,17 @@ pub struct Gestures {
 }
 
 impl Gestures {
+    pub fn footing(&mut self, dt: f32, contact: Option<usize>, ice: bool, spikes: bool) {
+        self.balance.advance(dt, contact, ice, spikes);
+        if self.balance.recovering() {
+            if self.motion.is_some_and(|m| m.gesture == Collar) && self.collar < 1. {
+                self.collar = 0.;
+            }
+            self.motion = None;
+            self.rest = 2.;
+        }
+    }
+
     pub fn advance(&mut self, dt: f32, walk: Walk) {
         if dt <= 0. {
             return;
@@ -140,6 +152,22 @@ mod tests {
             state.advance(0.1, walk);
         }
         state.motion.map(|m| m.gesture)
+    }
+
+    #[test]
+    fn balance_frees_both_hands_and_releases_a_half_raised_collar() {
+        let mut state = Gestures::default();
+        let mut w = walk();
+        w.gear.jacket = true;
+        w.wind = 8.;
+        assert_eq!(play(&mut state, w, 30), Some(Collar));
+        assert!(state.collar > 0. && state.collar < 1.);
+        for foot in [0, 1, 0] {
+            state.footing(0.1, Some(foot), true, false);
+        }
+        assert!(state.balance.recovering());
+        assert_eq!(state.collar, 0.);
+        assert_eq!(play(&mut state, w, 10), None);
     }
 
     #[test]

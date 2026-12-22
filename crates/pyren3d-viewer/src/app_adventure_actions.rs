@@ -137,6 +137,7 @@ impl Adventure {
             .get(self.journey.objective())
             .or_else(|| self.nearby_door(p).filter(|site| !site.at_door(p)));
         json!({"watch":self.pack.tracks_enabled(),"gps":self.pack.gps(),
+            "lifetime":self.journey.lifetime_metres(),
             "planStep":self.book.plan.completed(),
             "mapped":self.book.current.points.len()>1 || !self.book.history.is_empty()
                 || self.journey.destination().is_some() || self.pack.tracks_enabled() || self.pack.charts().next().is_some(),
@@ -154,7 +155,7 @@ impl Adventure {
             "wake":self.wake.map(|w|json!({"progress":w.progress(),"outside":w.elapsed-crate::adventure_clock::CampWake::INSIDE,"paused":self.playback.paused(),
                 "breakfastG":self.pack.breakfast_cost_g(),"coffee":self.pack.coffee_progress().is_some()})),
             "objective":objective.map(|s|self.site_view(s,p)),
-            "cold":self.journey.cold_status(&self.physio.run, here.is_some()),"guide":self.journey.sponsored(),"drops":self.journey.drops,"rest":self.journey.rest_info(),"restDuration":self.journey.rest_duration(),
+            "cold":self.journey.cold_status(&self.physio.run, here.is_some()),"title":here.filter(|s|s.guarded()).map(|_|self.journey.status_title()),"guide":self.journey.sponsored(),"drops":self.journey.drops,"rest":self.journey.rest_info(),"restDuration":self.journey.rest_duration(),
             "rescueCause":self.journey.recovery_cause(),"distress":self.journey.distress(&self.physio.run),
             "door":door,"room":here.filter(|s|s.guarded()).map(|s|s.id.as_str()),"light":self.journey.ambient(),
             "at":here.map(|s|s.name.as_str()),"guarded":here.is_some_and(Site::guarded),
@@ -500,11 +501,7 @@ impl App {
     }
 
     pub(in crate::app) fn camp_camera(&self) -> &'static str {
-        if self.mobile.is_some() {
-            "drone"
-        } else {
-            "orbit"
-        }
+        "drone"
     }
 
     pub(super) fn start_camp_dream(&mut self) -> Result<(), &'static str> {
@@ -1055,11 +1052,17 @@ impl App {
                 let mut grade = Difficulty::Unrated;
                 // One entry per profile interval, retaining short technical sections.
                 let mut terrain = [0_u8; 128];
+                let mut outbound = None;
                 let mut previous_m = 0.;
                 let (profile, supplies) =
                     self.nav_profile_along(&line, &mut runner, |xy, swimming, trial, forecast| {
                         if let Some(budget) = &mut budget {
                             let at = trial.rt.session.distance_m - a.physio.run.rt.session.distance_m;
+                            // The mirrored route includes the exact turn as a GPS vertex.
+                            // Use the same initial stock and digestion as the whole trip.
+                            if round && outbound.is_none() && at >= length * 0.5 - 1e-5 {
+                                outbound = Some(forecast.view(&a.physio.run));
+                            }
                             let elapsed = (trial.rt.state.elapsed_s - a.physio.run.rt.state.elapsed_s) / aventure::SPEED;
                             if night_at.is_none() && daylight.is_some_and(|d| elapsed >= d) {
                                 night_at = Some(at.round());
@@ -1092,7 +1095,10 @@ impl App {
                             budget.sample(trial, forecast, None);
                         }
                     });
-                let provisions = supplies.view(&a.physio.run);
+                let mut provisions = supplies.view(&a.physio.run);
+                if let Some(turn) = outbound {
+                    provisions["outbound"] = json!({"needMl":turn["needMl"],"needG":turn["needG"]});
+                }
                 let access = a
                     .journey
                     .route_plan(&a.physio.run, &line, &a.pack, supplies.gear);
@@ -1339,6 +1345,9 @@ impl App {
             }
             a.playback = crate::adventure_playback::Playback::Paused;
             return Err(message);
+        }
+        if op == "enter" && journey.pending_return() > 0 {
+            feed("homecoming", "Retour autonome", journey.pending_return());
         }
         if matches!(op, "pitch" | "enter") || departure.is_some() {
             if let Some(a) = self.trail.adventure.as_mut() {

@@ -260,6 +260,11 @@ fn full_sleep_preserves_partial_water_food_and_gear_and_applies_levels_once() {
     let (mut j, run) = reload(&j, &run);
     assert_eq!(j.completed, 1);
     assert_eq!(j.history.len(), 1);
+    let gains = &j.history()[0]["progress"];
+    assert_eq!(gains["vo2Before"], 40.);
+    assert_eq!(gains["vo2After"], 41.);
+    assert_eq!(gains["before"]["climb"], 1);
+    assert_eq!(gains["after"]["climb"], 2);
     assert_eq!(run.rt.engine.athlete.vo2max, 41.);
     assert_eq!(run.rt.profile.as_ref().unwrap().aptitudes.climb, 25);
     assert_eq!(run.rt.fatigue.sum(), 0.);
@@ -780,4 +785,96 @@ fn guide_sponsorship_survives_reload_and_respects_service_hours() {
     assert_eq!(j.drops, 0);
     j.drops = 300;
     assert_eq!(j.rescue_cost(&run), 0);
+}
+
+#[test]
+fn statuses_follow_unique_known_badges_without_changing_skills() {
+    let mut j = Journey::default();
+    j.achievements.insert("unknown".into());
+    let mut badges = discoveries::BADGES
+        .iter()
+        .flat_map(|(_, names)| names.iter());
+    for (count, name) in [
+        (0, "Promeneur"),
+        (3, "Randonneur"),
+        (6, "Trailer"),
+        (10, "Montagnard"),
+        (15, "Alpiniste"),
+        (21, "Expert"),
+        (26, "Élite"),
+        (30, "Guide du Hérisson"),
+    ] {
+        while j.guide_progress() < count {
+            j.achievements.insert((*badges.next().unwrap()).into());
+        }
+        assert_eq!(j.status_title(), name);
+        assert_eq!(Journey::promotion(count), Some(name));
+        assert_eq!(j.sponsored(), count == 30);
+        assert!(j.earned_ranks().iter().all(|(_, rank)| *rank == 1));
+    }
+}
+
+#[test]
+fn summit_bonus_requires_a_door_once_and_survives_rest_but_not_rescue() {
+    let mut j = Journey::default();
+    let mut run = new();
+    let mut pack = crate::aventure::pack::Pack::default();
+    j.outing.last_move = Some(run.clock_s);
+    for id in ["pic", "pic2"] {
+        assert_eq!(j.visit(&run, id, id, "sommet", 2900., false, false), 100);
+        assert_eq!(j.visit(&run, id, id, "sommet", 2900., false, false), 0);
+    }
+    assert_eq!(j.pending_return(), 40);
+    assert_eq!(j.drops, 200);
+    let (mut injured, mut other) = reload(&j, &run);
+    assert!(injured.rescue_free(&mut other, START));
+    assert_eq!(injured.pending_return(), 0);
+    assert_eq!(injured.history()[0]["returnLost"], 40);
+    assert_eq!(injured.drops, 200);
+    assert_eq!(injured.autonomous_returns, 0);
+    let (mut dead, mut casualty) = reload(&j, &run);
+    casualty.rt.resilience.retired = Some(crate::physio::resilience::Cause::Exhaustion);
+    assert!(dead.advance_distress(&casualty, 61.));
+    dead.respawn(&mut casualty, START, &mut pack).unwrap();
+    assert_eq!(dead.pending_return(), 0);
+    assert_eq!(dead.history()[0]["returnLost"], 40);
+    assert_eq!(dead.drops, 0);
+    j.begin_rest("sleep", true).unwrap();
+    assert!(j.rest_frame(&mut run, 120.));
+    let (mut j, mut run) = reload(&j, &run);
+    assert_eq!(j.pending_return(), 40);
+    j.outing.last_move = Some(run.clock_s);
+    j.visit(&run, "hut", "Refuge", "refuge", 1800., false, true);
+    let before = j.drops;
+    for _ in 0..2 {
+        j.enter_hut(&mut run, &mut pack, "hut").unwrap();
+    }
+    assert_eq!(j.drops, before + 40);
+    assert_eq!(j.autonomous_returns, 1);
+    assert_eq!(j.pending_return(), 0);
+    j.begin_rest("sleep", true).unwrap();
+    assert!(j.rest_frame(&mut run, 120.));
+    assert_eq!(j.history()[1]["returnPaid"], 40);
+}
+
+#[test]
+fn intermediate_markers_do_not_unlock_a_title_or_pay_an_extra_badge() {
+    let run = new();
+    let mut journey = Journey::new_adventure();
+    journey.distance_m = 10000.;
+    journey.ascent_m = 1000.;
+    journey.effort_awards(&run);
+    let known = journey.achievements.clone();
+    journey.distance_m = 42195.;
+    journey.ascent_m = 4000.;
+    journey.effort_awards(&run);
+    assert_eq!(journey.lifetime_metres(), [42195., 4000.]);
+    assert_eq!(journey.achievements, known);
+    assert_eq!(journey.drops, 300);
+    let next = journey.ui(&run)["nextBadges"].clone();
+    assert_eq!(next["distance"]["title"], "50 km");
+    assert_eq!(next["ascent"]["title"], "5 000 m D+");
+    journey.distance_m = 50000.;
+    journey.distance_awards();
+    assert_eq!(journey.next_badges()["distance"]["title"], "100 km");
 }

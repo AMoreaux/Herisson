@@ -1,5 +1,5 @@
 import { exploration } from "./adventure-exploration.js";
-import { mountFeed } from "./adventure-feed.js";
+import { mountFeed, nextGoals, trailEvents } from "./adventure-feed.js";
 import { adventureRoute } from "./home.js";
 import { orderButton, refreshReadings, serviceView, sleepLabel } from "./adventure-services.js";
 import { navigation } from "./adventure-navigation.js";
@@ -194,6 +194,7 @@ export function adventureDesk() {
   pack.hidden = true;
   controls.append(pack, gap);
   const feed = mountFeed(controls);
+  const onTrail = trailEvents(feed.announce);
   let sleepingSkills;
   const placement = document.createElement("section");
   placement.id = "av-placement";
@@ -743,7 +744,7 @@ export function adventureDesk() {
       if (av === "people" || av === "notices" || av === "share") {
         const m = await import("./adventure-presence.js");
         if (av === "share") return m.shareSite(id);
-        return m.openPeople(av === "notices" ? "board" : "people");
+        return av === "notices" ? m.openPeople("board", id || gear.quest) : m.openPeople();
       }
       if (av === "sight") {
         command("sight");
@@ -1163,6 +1164,7 @@ export function adventureDesk() {
     room(s, starter);
     feed.move(dialog.open && page === "report" ? dialog :
       s?.journal?.room ? document.getElementById("av-room") : null, dialog.open ? dialog : null);
+    onTrail(s);
     if (changeSession) sleepingSkills = null;
     if (!s?.adventure || s.journal?.room) starter = false;
     compass.update(s);
@@ -1260,7 +1262,14 @@ export function adventureDesk() {
           if (state.status.mapped !== j.mapped || state.status.room !== j.room) load("book", "", true);
           else {
             const fresh = command("info", { view: "book" });
+            const changed = state.journey.guideCount !== fresh.journey.guideCount ||
+              state.journey.pendingReturn !== fresh.journey.pendingReturn;
             state = fresh;
+            if (changed) paint(true);
+            else for (const g of nextGoals(fresh.journey)) {
+              const line = content.querySelector('[data-milestone="' + g.axis + '"]');
+              if (line) setText(line, g.title + " · encore " + (g.axis ? num(g.remaining) + " m D+" : metres(g.remaining)));
+            }
             const metrics = content.querySelectorAll(".av-kpis b");
             [drops(fresh.journey.earned), num(fresh.pack.waterMl) + " ml", num(fresh.pack.massG) + " g"]
               .forEach((value,i) => { if (metrics[i]) setText(metrics[i],value); });

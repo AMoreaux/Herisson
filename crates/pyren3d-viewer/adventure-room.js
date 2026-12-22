@@ -119,10 +119,16 @@ export function refugeRoom(action, party) {
     for (const guest of guests) {
       const button = document.createElement("button");
       button.title = "Inviter " + guest.name + " en cordée";
+      if (guest.title) button.title += " · " + guest.title;
       button.setAttribute("aria-label", button.title);
       const canvas = document.createElement("canvas");
       modules.scene.portrait(canvas, guest.look);
       button.append(canvas, guest.name);
+      if (guest.title) {
+        const title = document.createElement("small");
+        title.textContent = " · " + guest.title;
+        button.append(title);
+      }
       button.onclick = async () => (await import("./adventure-party.js")).invite(guest.id);
       visitors.append(button);
     }
@@ -146,7 +152,6 @@ export function refugeRoom(action, party) {
       show(el("h2"), j.at);
       room.toggleAttribute("data-starter", starter);
       el(".hut-gift").hidden = !starter;
-      show(el("header small span"), starter ? "Premier refuge" : "Refuge gardé");
       room.append(party);
       if (!room.open) room.showModal();
       for (const station of room.querySelectorAll("nav button"))
@@ -161,6 +166,7 @@ export function refugeRoom(action, party) {
           if (lastRoom === j.room) paint(s);
         }).catch(() => { room.classList.add("hut-offline"); layout(true); });
     }
+    show(el("header small span"), starter ? "Premier refuge" : j.title || "Refuge gardé");
     rest(s);
     show(el("strong span"), j.guide ? "∞" : String(j.drops));
     show(el("time"), Number.isFinite(s.scene) ? " · " + adventureClock(s.scene, s.daylightS).hour + (s.season ? " · " + s.season : "") : "");

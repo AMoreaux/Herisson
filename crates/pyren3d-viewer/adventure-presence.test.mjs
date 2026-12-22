@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Massif, translate, guests } from "./adventure-presence.js";
+import { Massif, translate, guests, scheduledDeparture, departuresFor, departureLabel } from "./adventure-presence.js";
 
 function sample(i, x = 0) {
   return {
@@ -131,7 +131,7 @@ test("recruitment carries only four choices, no position, and withdrawal clears 
   b.move(sample(1), 200);
   a.move(sample(0), 0);
   b.receive(a.move(sample(0, 7), 2000), 2000);
-  const fields = { destination: "peak", place: "hut", departure: "15", spaces: 2 };
+  const fields = { destination: "peak", place: "hut", departure: "15", at: Date.now() + 900000, spaces: 2 };
   const entry = a.post(fields);
   assert.deepEqual(Object.keys(entry).sort(), ["epoch", "from", "kind", "listing", "seq", "v"]);
   assert.deepEqual(entry.listing, fields);
@@ -262,4 +262,31 @@ test("Rencontres distingue une place déjà réservée, réessaie et suit le ret
   await new Promise(setImmediate);
   assert.equal(attempts, 3);
   assert.match(message(), /invisible/);
+});
+
+test("status sharing follows profile opt-in and only accepts known titles", () => {
+  const [a] = group(2);
+  const player = sample(0);
+  player.profile.title = "Montagnard";
+  assert.equal(a.move(player, 0).point.profile, undefined);
+  assert.equal(a.move(player, 2000, true).point.profile.title, "Montagnard");
+  player.profile.title = "private";
+  assert.equal(a.move(player, 4000, true).point.profile.title, undefined);
+});
+
+test("the departure clock is shared, filtered and expires even without a new packet", () => {
+  const [a, b] = group(2);
+  const now = Date.now();
+  b.move(sample(1), 200);
+  a.move(sample(0), 0);
+  b.receive(a.move(sample(0, 7), 2000), 2000);
+  const at = scheduledDeparture("15", now);
+  const offer = { place: "hut", destination: "peak", spaces: 2, departure: "15", at };
+  b.receive(a.post(offer), 2010);
+  assert.equal(departuresFor(b, new Set(), now)[0].listing.at, at);
+  assert.match(departureLabel(at, now + 600000), /dans 5 min/);
+  assert.equal(departuresFor(b, new Set([a.id]), now).length, 0);
+  assert.equal(departuresFor(b, new Set(), at + 300000).length, 0);
+  b.receive(a.post({ ...offer, at: now + 7200000 }), 2020);
+  assert.equal(b.peers.get(a.id).listing, null);
 });

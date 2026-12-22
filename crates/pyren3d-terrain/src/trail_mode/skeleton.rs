@@ -1052,6 +1052,66 @@ mod tests {
     }
 
     #[test]
+    fn ice_recovery_slides_only_the_planted_foot_then_releases_both_arms() {
+        let (_, rig) = rig();
+        for foot in 0..2 {
+            let mut balance = gesture::IceBalance::default();
+            let walk = rig.sample(1, if foot == 0 { 0.14 } else { 0.64 });
+            let sample = |balance: &gesture::IceBalance| {
+                let mut pose = walk.clone();
+                balance.apply(&rig, &mut pose);
+                assert!(rig.globals(&pose).iter().all(|m| m.is_finite()));
+                pose
+            };
+            for i in [foot, 1 - foot, foot] {
+                balance.advance(0.1, Some(i), true, false);
+            }
+            assert!(balance.recovering());
+            assert_eq!(sample(&balance), walk);
+            balance.advance(0.15, None, true, false);
+            let before = rig.ankles(&walk);
+            let after = rig.ankles(&sample(&balance));
+            assert!((after[foot].x - before[foot].x).abs() > 0.11);
+            assert!(after[1 - foot].distance(before[1 - foot]) < 0.03);
+            balance.advance(0.13, None, true, false);
+            let g = rig.globals(&sample(&balance));
+            for name in ["hand_l", "hand_r"] {
+                let hand = rig.names.iter().position(|s| s == name).unwrap();
+                assert!(g[hand].w_axis.x.abs() > 0.46);
+            }
+            for i in 0..12 {
+                balance.advance(0.1, Some(i % 2), true, false);
+            }
+            assert!(!balance.recovering());
+            assert_eq!(sample(&balance), walk);
+        }
+    }
+
+    #[test]
+    fn crampons_widen_the_stance_and_dry_contacts_do_not_accumulate() {
+        let (_, rig) = rig();
+        let mut balance = gesture::IceBalance::default();
+        for i in 0..60 {
+            balance.advance(0.1, Some(i % 2), i % 3 != 0, false);
+            assert!(!balance.recovering());
+        }
+        let idle = rig.sample(0, 0.);
+        let mut pose = idle.clone();
+        balance.apply(&rig, &mut pose);
+        assert_eq!(idle, pose);
+        for i in 0..120 {
+            balance.advance(0.1, Some(i % 2), true, true);
+            assert!(!balance.recovering());
+        }
+        balance.apply(&rig, &mut pose);
+        let width = |p| {
+            let [l, r] = rig.ankles(p);
+            l.x - r.x
+        };
+        assert!(width(&pose) > width(&idle) + 0.05);
+    }
+
+    #[test]
     fn foot_ik_reaches_the_ground() {
         let (_, rig) = rig();
         let idle = rig.sample(0, 0.0);

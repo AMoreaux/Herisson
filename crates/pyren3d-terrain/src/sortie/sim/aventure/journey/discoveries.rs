@@ -151,6 +151,40 @@ impl Journey {
 
     /// The viewer snapshots these when joining, so a save never replays old badges.
     pub const GUIDE_TARGET: usize = 30;
+    const LEVELS: [(usize, &'static str); 8] = [
+        (0, "Promeneur"),
+        (3, "Randonneur"),
+        (6, "Trailer"),
+        (10, "Montagnard"),
+        (15, "Alpiniste"),
+        (21, "Expert"),
+        (26, "Élite"),
+        (Self::GUIDE_TARGET, "Guide du Hérisson"),
+    ];
+
+    pub fn promotion(count: usize) -> Option<&'static str> {
+        Self::LEVELS
+            .iter()
+            .find(|(min, _)| *min == count)
+            .map(|(_, title)| *title)
+    }
+
+    pub fn status_title(&self) -> &'static str {
+        let count = self.guide_progress();
+        Self::LEVELS[Self::LEVELS.partition_point(|(min, _)| *min <= count) - 1].1
+    }
+
+    pub(super) fn level(&self) -> Value {
+        let count = self.guide_progress();
+        let index = Self::LEVELS.partition_point(|(min, _)| *min <= count);
+        json!({"number":index,"title":Self::LEVELS[index-1].1,"next":Self::LEVELS.get(index)})
+    }
+
+    fn summit_return(&mut self, kind: &str, reward: u64) {
+        if kind == "sommet" {
+            self.pending_return += reward / 5;
+        }
+    }
 
     pub fn guide_progress(&self) -> usize {
         BADGES
@@ -240,6 +274,7 @@ impl Journey {
             }
             stamp.last_paid_day = Some(day);
             let repeat = base / 5 + premium;
+            self.summit_return(kind, repeat);
             self.credit(repeat * DROP);
             return repeat;
         }
@@ -247,6 +282,7 @@ impl Journey {
         if tracked {
             reward += rewards::bonus(kind, elevation_m);
         }
+        self.summit_return(kind, reward);
         self.credit(reward * DROP);
         self.stamps.insert(
             id.to_owned(),
@@ -340,18 +376,30 @@ impl Journey {
             .collect()
     }
 
+    const DISTANCE_AWARDS: &'static [(f64, &'static str)] = &[
+        (1000., KM_1),
+        (3000., KM_3),
+        (5000., KM_5),
+        (10000., KM_10),
+        (50000., KM_50),
+        (100000., KM_100),
+        (250000., KM_250),
+        (500000., KM_500),
+        (1000000., KM_1000),
+    ];
+
+    pub(super) fn next_badges(&self) -> Value {
+        let next = |tiers: &[(f64, &str)]| {
+            tiers
+                .iter()
+                .find(|(_, title)| !self.achievements.contains(*title))
+                .map(|(limit, title)| json!({"limit":limit,"title":title}))
+        };
+        json!({"distance":next(Self::DISTANCE_AWARDS),"ascent":next(Self::ASCENT_AWARDS)})
+    }
+
     pub(super) fn distance_awards(&mut self) {
-        for (limit, title) in [
-            (1000., KM_1),
-            (3000., KM_3),
-            (5000., KM_5),
-            (10000., KM_10),
-            (50000., KM_50),
-            (100000., KM_100),
-            (250000., KM_250),
-            (500000., KM_500),
-            (1000000., KM_1000),
-        ] {
+        for &(limit, title) in Self::DISTANCE_AWARDS {
             self.award(self.distance_m >= limit, title);
         }
     }
@@ -364,15 +412,17 @@ impl Journey {
         self.award(count >= 20, PEAKS_20);
     }
 
+    const ASCENT_AWARDS: &'static [(f64, &'static str)] = &[
+        (500., GAIN_500),
+        (1000., GAIN_1000),
+        (5000., GAIN_5000),
+        (10000., GAIN_10000),
+        (25000., GAIN_25000),
+        (50000., GAIN_50000),
+    ];
+
     pub(super) fn ascent_awards(&mut self) {
-        for (limit, title) in [
-            (500., GAIN_500),
-            (1000., GAIN_1000),
-            (5000., GAIN_5000),
-            (10000., GAIN_10000),
-            (25000., GAIN_25000),
-            (50000., GAIN_50000),
-        ] {
+        for &(limit, title) in Self::ASCENT_AWARDS {
             self.award(self.ascent_m >= limit, title);
         }
     }
