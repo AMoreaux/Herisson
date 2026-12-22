@@ -5,7 +5,7 @@ import { adventureCommand, adventureDesk, packStatus } from "./adventure.js";
 import { adventureClock, adventureHelp, adventurePanorama, adventureSheet, fatigueLevel, mountCampDream, paintAdventure, slopePercent } from "./adventure-hud.js";
 import { courseLimit, mountSoloLive, routeProgress, runnerNotice } from "./solo-live.js";
 import { packEditor } from "./pack-editor.js";
-import { adventureViews, mobileView, setMobileViews } from "./mobile.js";
+import { adventureViews, initialMobileCamera, mobileView, setMobileViews } from "./mobile.js";
 import { soloPanel } from "./solo-events.js";
 import { mountJournal, recentAlerts, soloJournal, soloShortcut } from "./race-journal.js";
 import { icons, esc } from "./course.js";
@@ -2084,7 +2084,7 @@ function init() {
         if (next.discovery) root.querySelector(".rh-tools").prepend(by("rh-speed"));
         else by("rh-timer").after(by("rh-speed"));
         by("viewport").toggleAttribute("data-sheet", next.adventure || (root.hasAttribute("data-expanded") && !next.discovery));
-        const initialCamera = next.adventure ? "chase" : "map";
+        const initialCamera = initialMobileCamera(next.adventure);
         if (next.camera !== initialCamera) control("camera", initialCamera);
       }
       if (next?.discovery) expandControls(body.hasAttribute("data-mobile"));

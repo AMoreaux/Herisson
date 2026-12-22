@@ -229,6 +229,12 @@ impl App {
         self.nav.route = line;
     }
 
+    // trail_enter runs before switch_mode enables camera selection.
+    pub(super) fn start_adventure_camera(&mut self) {
+        self.nav_select("drone");
+        self.nav.transition = None;
+    }
+
     pub(super) fn nav_reset(&mut self) {
         self.nav = Navigation::default();
         if self.mobile.is_some() && self.trail.sub.keyboard() {

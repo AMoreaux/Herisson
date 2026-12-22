@@ -445,6 +445,7 @@ impl App {
         if let Some((line, name)) = gps {
             self.nav_start(self.refuge_state.walls.route(line), name);
         }
+        self.start_adventure_camera();
         crate::discover::load();
         self.adventure_catalogue();
         if let Err(error) = self.write_adventure() {
