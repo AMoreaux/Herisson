@@ -141,6 +141,7 @@ fn panel_snapshots_keep_stock_and_only_build_the_requested_previews() {
     assert_eq!(chest["items"], full["items"]);
     assert_eq!(chest["plans"], full["plans"]);
 
+    full.as_object_mut().unwrap().remove("storage");
     full["plans"] = json!([]);
     for item in full["items"].as_array_mut().unwrap() {
         item["moves"] = json!([]);
@@ -395,7 +396,11 @@ fn active_technique_requires_free_hands_and_the_actual_glacier_kit() {
     assert!(ice(&p));
     p.at(None, json!({"op":"move","id":crampons,"slot":"bag"}))
         .unwrap();
-    assert_eq!(p.pack.busy_s(), 60);
+    assert_eq!(p.pack.busy_s(), 72);
+    assert_eq!(p.pack.busy_label(&p.run), Some("Retirer le sac"));
+    for _ in 0..8 {
+        p.second();
+    }
     assert_eq!(p.pack.busy_label(&p.run), Some("Retirer les crampons"));
     p.wait();
     assert!(!ice(&p));
@@ -2425,11 +2430,15 @@ fn outdoor_actions_keep_their_timer_and_label_after_reload() {
     p.ok(json!({"op":"save","name":"Pluie"}));
     p.at(None, json!({"op":"move","id":JACKET,"slot":"bag"}))
         .unwrap();
-    assert_eq!(p.pack.busy_s(), 30);
+    assert_eq!(p.pack.busy_s(), 42);
     p.second();
     p.resume();
+    assert_eq!(p.pack.busy_label(&p.run), Some("Retirer le sac"));
+    for _ in 0..7 {
+        p.second();
+    }
     assert_eq!(p.pack.busy_label(&p.run), Some("Retirer la veste"));
-    assert_eq!(p.pack.busy_s(), 29);
+    assert_eq!(p.pack.busy_s(), 34);
     p.wait();
     p.ok(json!({"op":"load","name":"Pluie"}));
     assert_eq!(p.pack.busy_label(&p.run), None);
@@ -2775,9 +2784,15 @@ fn choose_swap_and_restore_hands_without_duplicating_stock() {
     assert_eq!(p.pack.hands(), [Some(FLASK), Some(BAR)]);
     assert!(p.at(None, take(FLASK, "other")).is_err());
     p.ok(json!({"op":"buy","id":POLES,"slot":"bag"}));
+    assert!(p.at(None, take(POLES, "left")).is_err());
+    p.ok(json!({"op":"move","id":FLASK,"slot":"pocket"}));
+    p.ok(json!({"op":"move","id":BAR,"slot":"bag"}));
     p.at(None, take(POLES, "left")).unwrap();
     p.wait();
     assert_eq!(p.pack.hands(), [Some(POLES); 2]);
+    assert!(p.at(None, take(BAR, "right")).is_err());
+    assert!(p.at(None, json!({"op":"eat","id":BAR})).is_err());
+    p.ok(json!({"op":"move","id":POLES,"slot":"strap"}));
     p.at(None, take(BAR, "right")).unwrap();
     p.wait();
     assert_eq!(p.pack.hands(), [None, Some(BAR)]);
@@ -2808,6 +2823,8 @@ fn quick_light_equips_a_carried_lamp_and_switches_it_on() {
         json!({"op":"move","id":"frontale-compacte","slot":"worn","switchOn":true}),
     )
     .unwrap();
+    assert_eq!(p.pack.light(), 0);
+    p.wait();
     assert_eq!(p.pack.light(), 2);
     p.at(None, json!({"op":"light","mode":0})).unwrap();
     assert_eq!(p.pack.light(), 0);
@@ -2886,4 +2903,208 @@ fn climbing_ice_requires_steep_models_in_active_slots() {
     p.ok(json!({"op":"move","id":"petzl-ride-45","slot":"bag"}));
     p.ok(json!({"op":"move","id":"petzl-summit-evo-52","slot":"hand"}));
     assert!(p.pack.climbing_kit(Technique::SteepIce, 0).ready);
+}
+
+#[test]
+fn hands_free_supplies_survive_reload_and_jacket_removal() {
+    for bag in [BAG, "sac-rando-20"] {
+        let mut p = Player::new();
+        let hose = "hydrapak-contour-2l";
+        for id in [bag, JACKET, BAR, BAR, FLASK, hose, POLES] {
+            p.buy(id);
+        }
+        p.ok(json!({"op":"move","id":BAR,"slot":"jacket"}));
+        p.ok(json!({"op":"fill"}));
+        p.resume();
+        assert_eq!(p.pack.hands(), [Some(POLES); 2]);
+        assert_eq!(p.pack.quick_gear()["snackCapacity"], 2);
+        for id in [hose, FLASK] {
+            let before = p.pack.stock[id].water_ml;
+            p.at(None, json!({"op":"drink","id":id})).unwrap();
+            assert_eq!(p.pack.stock[id].water_ml, before - 150);
+        }
+        p.at(None, json!({"op":"eat","id":BAR})).unwrap();
+        assert_eq!(p.pack.count(BAR), 1);
+        p.ok(json!({"op":"move","id":JACKET,"slot":"bag"}));
+        assert_eq!(p.pack.stock[BAR].slot, Slot::Bag);
+        assert!(p.at(None, json!({"op":"eat","id":BAR})).is_err());
+        assert_eq!(p.pack.hands(), [Some(POLES); 2]);
+    }
+}
+
+#[test]
+fn jacket_pocket_needs_space_and_never_discards_food() {
+    let mut p = Player::new();
+    p.buy(JACKET);
+    p.buy(BAR);
+    p.ok(json!({"op":"move","id":BAR,"slot":"jacket"}));
+    assert!(p
+        .at(
+            Some(RENCLUSE),
+            json!({"op":"move","id":JACKET,"slot":"reserve"})
+        )
+        .is_err());
+    assert_eq!(p.pack.stock[BAR].slot, Slot::Jacket);
+    assert_eq!(p.pack.stock[JACKET].slot, Slot::Worn);
+    p.buy(BAR);
+    assert!(p
+        .at(Some(RENCLUSE), json!({"op":"buy","id":BAR,"slot":"jacket"}))
+        .is_err());
+    assert_eq!(p.pack.count(BAR), 2);
+}
+
+#[test]
+fn axe_blocks_only_its_hand_and_a_stowed_bottle_requires_a_free_hand() {
+    let mut p = Player::new();
+    p.buy(BAG);
+    p.buy("petzl-summit-evo-52");
+    p.buy(BAR);
+    p.ok(json!({"op":"buy","id":FLASK,"slot":"bag"}));
+    p.ok(json!({"op":"fill"}));
+    assert!(p
+        .at(
+            None,
+            json!({"op":"move","id":BAR,"slot":"hand","side":"right"})
+        )
+        .is_err());
+    p.ok(json!({"op":"move","id":BAR,"slot":"hand","side":"left"}));
+    assert!(p.at(None, json!({"op":"drink","id":FLASK})).is_err());
+    assert_eq!(p.pack.stock[FLASK].water_ml, 500);
+    p.ok(json!({"op":"eat","id":BAR}));
+    p.ok(json!({"op":"drink","id":FLASK}));
+    assert_eq!(p.pack.hands(), [None, Some("petzl-summit-evo-52")]);
+}
+
+#[test]
+fn automatic_sip_distinguishes_empty_from_missing_containers() {
+    use crate::physio::hydratation::{ERR_EMPTY, ERR_NO_CONTAINER};
+    let mut p = Player::new();
+    let sip = json!({"op":"drink"});
+    assert_eq!(p.at(None, sip.clone()), Err(ERR_NO_CONTAINER));
+    p.buy(BAG);
+    p.buy(FLASK);
+    assert_eq!(p.at(None, sip), Err(ERR_EMPTY));
+    assert_eq!(p.pack.busy_s(), 0);
+}
+
+#[test]
+fn pockets_are_model_specific_and_retrieval_survives_reload() {
+    let mut p = Player::new();
+    for id in ["sac-rando-20", JACKET, "short-trail", BAR, FLASK] {
+        p.buy(id);
+    }
+    let view = p.pack.snapshot(&p.run, None, false, PackView::Inventory);
+    assert_eq!(view["storage"].as_array().unwrap().len(), 3);
+    assert!(view["storage"][0]["zones"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|z| z["slot"] == "rear" && z["seconds"] == 18));
+    let bar = view["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == BAR)
+        .unwrap();
+    let moves = bar["moves"].as_array().unwrap();
+    assert!(moves.contains(&json!({"slot":"shortleft","seconds":18})));
+    assert!(!moves.iter().any(|m| m["slot"] == "shortback"));
+    let put = |slot: &str| json!({"op":"move","id":BAR,"slot":slot});
+    assert!(p.at(None, put("shortback")).is_err());
+    p.at(None, put("shortleft")).unwrap();
+    let taking = p.pack.access_action().unwrap();
+    assert_eq!((taking.slot, taking.handling, taking.total), ("bag", 7, 18));
+    assert!(!taking.consuming && !taking.stowing);
+    assert_eq!(p.pack.busy_s(), 18);
+    assert_eq!(p.pack.stock[BAR].slot, Slot::Bag);
+    assert!(p.at(None, put("rear")).is_err());
+    p.second();
+    p.resume();
+    p.wait();
+    assert_eq!(p.pack.stock[BAR].slot, Slot::ShortLeft);
+    p.at(None, put("coatright")).unwrap();
+    assert_eq!(p.pack.busy_s(), 0);
+    let snack = p.pack.quick_action(&json!({"op":"eat","id":BAR})).unwrap();
+    assert!(snack.consuming && snack.slot == "coatright" && snack.total == 0);
+    p.at(None, put("rear")).unwrap();
+    assert!(p.pack.access_action().unwrap().stowing);
+    p.wait();
+    p.at(None, json!({"op":"eat","id":BAR})).unwrap();
+    assert_eq!(p.pack.busy_s(), 18);
+    p.second();
+    p.resume();
+    let saved = p.pack.access_action().unwrap();
+    assert!(saved.consuming && saved.slot == "rear" && saved.id == BAR);
+    assert_eq!(p.pack.count(BAR), 1);
+    for _ in 0..11 {
+        p.second();
+    }
+    assert_eq!(p.pack.busy_label(&p.run), Some("Remettre le sac"));
+    p.wait();
+    assert_eq!(p.pack.count(BAR), 0);
+    p.mass();
+}
+
+#[test]
+fn side_pockets_and_both_flask_holders_obey_the_carrier() {
+    for (bag, delay) in [
+        ("sac-rando-20", 0),
+        ("sac-alpinisme-35", 22),
+        ("sac-expedition-50", 28),
+    ] {
+        let mut p = Player::new();
+        let other = "hydrapak-softflask-speed-500";
+        for id in [bag, FLASK, other] {
+            p.buy(id);
+        }
+        p.ok(json!({"op":"fill"}));
+        assert_eq!(p.pack.stock[other].slot, Slot::FlaskRight);
+        let sip = json!({"op":"drink","id":other});
+        assert_eq!(p.pack.quick_action(&sip).unwrap().slot, "flaskright");
+        assert!(p
+            .at(None, json!({"op":"move","id":other,"slot":"pocket"}))
+            .is_err());
+        p.at(None, json!({"op":"move","id":other,"slot":"sideleft"}))
+            .unwrap();
+        assert_eq!(p.pack.busy_s(), delay);
+        p.wait();
+        p.at(None, sip).unwrap();
+        assert_eq!(
+            p.pack.access_action().map(|a| (a.slot, a.total)),
+            (delay > 0).then_some(("sideleft", delay))
+        );
+        assert_eq!(p.pack.busy_s(), delay);
+        p.wait();
+        assert_eq!(p.pack.stock[other].water_ml, 350);
+    }
+}
+
+#[test]
+fn reservoir_is_only_hands_free_when_connected_to_a_compatible_pack() {
+    let mut p = Player::new();
+    let hose = "hydrapak-contour-2l";
+    p.buy("ceinture-trail-2");
+    p.buy(hose);
+    assert_eq!(p.pack.stock[hose].slot, Slot::Bag);
+    let connect = json!({"op":"move","id":hose,"slot":"hose"});
+    assert!(p.at(None, connect.clone()).is_err());
+    p.ok(json!({"op":"buy","id":BAG,"replace":"ceinture-trail-2"}));
+    p.at(None, connect).unwrap();
+    assert_eq!(p.pack.busy_s(), 12);
+    p.wait();
+    p.resume();
+    assert_eq!(p.pack.stock[hose].slot, Slot::Hose);
+    assert_eq!(
+        p.pack
+            .quick_action(&json!({"op":"drink","id":hose}))
+            .unwrap()
+            .slot,
+        "hose"
+    );
+    assert_eq!(p.pack.load().used, 2000);
+    assert!(p.pack.quick_gear()["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|i| i["hose"] == true));
 }

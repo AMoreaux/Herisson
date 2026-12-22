@@ -498,7 +498,13 @@ test("split stock keeps use, deposit and withdrawal actions in the correct secti
     moves: [{ slot: "reserve" }, { slot: "bag" }, { slot: "hand" }] };
   const state = { here: refuge, pack: { items: [item], handsFree: 2 } };
   const view = section => renderBook("pack", state, { section, selected: item.id });
-  assert.match(view("pack"), /Manger/);
+  assert.match(view("pack"), /Sortir et manger/);
+  assert.doesNotMatch(view("pack"), /data-side=/);
+  item.qty = 1;
+  assert.match(view("pack"), /data-side="left"/);
+  assert.match(view("pack"), /data-side="right"/);
+  assert.doesNotMatch(view("reserve"), /data-side=/);
+  item.qty = 2;
   assert.match(view("pack"), /Déposer dans le coffre/);
   assert.doesNotMatch(view("pack"), /Reprendre une unité|<details/);
   assert.match(view("reserve"), /Reprendre une unité/);
@@ -563,7 +569,7 @@ test("saved kits name each item and do not offer invalid configurations", () => 
   assert.match(view(), /data-av="load"/);
   assert.match(view(), /data-av="kit-update"/);
   const preview = renderBook("pack", state, { kit: { name: plan.name, updating: true } });
-  assert.match(preview, /Poche/);
+  assert.match(preview, /Porte-flasque/);
   assert.match(preview, /data-av="save"/);
   assert.doesNotMatch(preview, /data-av="load"|id="av-config"/);
 });
@@ -694,7 +700,7 @@ test("field pack ignores stale kit edits on the trail and at unguarded huts", ()
   const pack = { items: [{ ...flask, slot: "pocket" }], plans: [plan], handsFree: 2 };
   for (const here of [null, { guarded: false }]) {
     const html = renderBook("pack", { here, pack }, { kit: { name: plan.name, updating: true } });
-    assert.match(html, /Poches[\s\S]*Flasque/);
+    assert.match(html, /Porte-flasques[\s\S]*Flasque/);
     assert.doesNotMatch(html, /Mes kits|Rando|coffre|catalogue|boutique/i);
     assert.doesNotMatch(html, /data-av="(kit-update|save|load|kit-new)"|av-config/);
   }
@@ -1436,7 +1442,7 @@ test("le sac de terrain ne montre que les objets emportés et leurs actions", ()
   items[2].side = "right";
   assert.match(render(), /<span>Droite · Flasque<\/span>/);
   assert.doesNotMatch(render(), /<span>Droite · Flasque<small>/);
-  assert.match(render(food.id), /Manger/);
+  assert.match(render(food.id), /Sortir et manger/);
   assert.match(render(flask.id), /Boire/);
   Object.assign(items[2], { drinkName: "ISO+ orange", drinkCarbsG: 26.4 });
   assert.match(render(), /ISO\+ orange · 400 ml · 26,4 g de glucides/);
@@ -1593,4 +1599,38 @@ test("les dépôts respectent les emplacements et le côté de la main", async (
   assert.deepEqual(dropAction(held, "right").data, { id: held.id, slot: "hand", side: "right" });
   assert.equal(dropAction(held, "pocket").data.slot, "pocket");
   assert.equal(dropAction(held, "left"), undefined);
+});
+
+test("le sac respecte les mains prises et propose la poche de veste", () => {
+  const bar = { id: "snack", name: "Barre", kind: "food", qty: 1, slot: "bag",
+    accessible: false, moves: [{ slot: "hand", error: "Mains occupées" }, { slot: "jacket" }] };
+  const state = { pack: { items: [bar], handsFree: 0 } };
+  const view = () => renderBook("pack", state, { selected: bar.id });
+  assert.match(view(), /Mettre dans la poche de veste/);
+  assert.doesNotMatch(view(), /data-av="eat"|data-side=/);
+  bar.slot = "jacket";
+  bar.accessible = true;
+  assert.match(view(), /data-av="eat"/);
+  assert.match(renderBook("pack", state), /Poche de veste/);
+});
+
+test("le rangement 3D propose les mêmes zones sur le modèle et au clavier", async () => {
+  const { dropAction } = await import("./adventure-drag.js");
+  const bar = { id:"bar", name:"Barre", kind:"food", volumeMl:100, slot:"bag", qty:1,
+    moves:[{slot:"rear",seconds:18},{slot:"sideleft",error:"Poche pleine."}] };
+  const bag = { id:"sac-rando-20", name:"Sac de randonnée", kind:"bag", slot:"worn", qty:1 };
+  const storage = [{id:bag.id,kind:"bag",zones:[
+    {slot:"rear",label:"Poche arrière",ml:2000,quick:false,seconds:18},
+    {slot:"sideleft",label:"Côté gauche",ml:850,quick:true,seconds:0},
+  ]}];
+  const pack = {items:[bag,bar],storage};
+  for (const here of [null, {guarded:true}]) {
+    const html = renderBook("pack", {pack,here}, {section:"pack", storage:bag.id});
+    assert.equal(html.match(/data-zone="rear"/g).length,2);
+    assert.match(html,/Arrêt 18 s/);
+    assert.match(html,/En marche/);
+  }
+  assert.deepEqual(dropAction(bar,"rear").data,{id:"bar",slot:"rear"});
+  assert.equal(dropAction(bar,"sideleft").error,"Poche pleine.");
+  assert.equal(dropAction(bar,"shortback"),undefined);
 });

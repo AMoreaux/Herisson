@@ -92,6 +92,11 @@ export function renderMesh(canvas, triangles, yaw, pitch, quality = 1) {
   ctx.fillStyle = fade;
   ctx.fillRect(-1, -1, 2, 2);
   ctx.restore();
+  // Share the exact framing of this rotation with interactive attachment points.
+  return point => {
+    const [x, y] = project(point);
+    return [(ox + scale * x) / w, (oy + scale * y) / h];
+  };
 }
 
 export function viewAngles(kind) {

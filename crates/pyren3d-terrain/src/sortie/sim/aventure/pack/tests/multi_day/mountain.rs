@@ -86,11 +86,13 @@ fn walk_stage(
         }
         if sector % interval == 0 {
             p.at(None, json!({"op":"eat","id":BAR})).unwrap();
+            p.wait();
         }
         let uphill = sector % (2 * climb) < climb;
         let sips = if uphill { 2 } else { 1 };
         for _ in 0..sips {
             p.at(None, json!({"op":"drink"})).unwrap();
+            p.wait();
         }
         let slope = if uphill { grade } else { -grade };
         seconds += traverse(p, j, &mut pos, slope, f64::from(SECTOR))?;

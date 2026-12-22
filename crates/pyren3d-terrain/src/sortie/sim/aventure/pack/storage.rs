@@ -1,0 +1,359 @@
+//! Game storage profiles. Volumes are in ml and handling times in simulation seconds.
+use super::*;
+use serde_json::json;
+
+#[derive(Clone, Copy, Serialize)]
+pub(super) struct Zone {
+    slot: Slot,
+    label: &'static str,
+    ml: u32,
+    quick: bool,
+}
+
+impl Product {
+    pub(super) fn handling(&self) -> u32 {
+        match self.id {
+            "salomon-adv-skin-5" => 4,
+            "salomon-adv-skin-12" => 5,
+            "sac-rando-20" => 7,
+            "sac-alpinisme-35" => 9,
+            "sac-expedition-50" => 12,
+            _ => 0,
+        }
+    }
+
+    pub(super) fn zones(&self) -> Vec<Zone> {
+        use Slot::*;
+        let mut out = vec![];
+        let mut add = |slot, label, ml, quick| {
+            out.push(Zone {
+                slot,
+                label,
+                ml,
+                quick,
+            })
+        };
+        match self.kind {
+            "bag" => {
+                let c = self.carrier();
+                let belt = c.ml == 2000;
+                add(
+                    Bag,
+                    if belt {
+                        "Ceinture"
+                    } else {
+                        "Compartiment principal"
+                    },
+                    c.ml,
+                    belt,
+                );
+                if c.reservoir {
+                    add(Hose, "Tuyau", 3000, true);
+                }
+                if c.pockets > 0 {
+                    add(
+                        Pocket,
+                        if belt { "Flasque" } else { "Bretelle gauche" },
+                        500,
+                        true,
+                    );
+                }
+                if c.pockets > 1 {
+                    add(FlaskRight, "Bretelle droite", 500, true);
+                }
+                let (rear, sides, waist) = match self.id {
+                    "ceinture-trail-2" => (0, 0, 180),
+                    "salomon-adv-skin-5" => (650, 0, 160),
+                    "salomon-adv-skin-12" => (1200, 500, 240),
+                    "sac-rando-20" => (2000, 850, 320),
+                    "sac-alpinisme-35" => (3000, 1000, 250),
+                    "sac-expedition-50" => (5000, 1500, 500),
+                    _ => (0, 0, 0),
+                };
+                if waist > 0 {
+                    add(Waist, "Ceinture avant", waist, true);
+                }
+                if rear > 0 {
+                    add(Rear, "Poche arrière", rear, false);
+                }
+                if sides > 0 {
+                    let direct = c.ml <= 20000;
+                    add(SideLeft, "Côté gauche", sides, direct);
+                    add(SideRight, "Côté droit", sides, direct);
+                }
+                if !c.straps.is_empty() {
+                    add(Strap, "Fixations", 0, c.ml <= 12000);
+                }
+            }
+            "jacket" => {
+                add(Jacket, "Poitrine", self.snack_capacity() * 120, true);
+                match self.id {
+                    "arcteryx-beta-sl-jacket-homme"
+                    | "kiprun-run-900-pluie-h"
+                    | "kiprun-run-rain-900-f" => {
+                        add(CoatLeft, "Veste gauche", 220, true);
+                        add(CoatRight, "Veste droite", 220, true);
+                    }
+                    "kiprun-run-900-wind-h" | "kiprun-coupe-vent-trail-f" => {
+                        add(CoatRight, "Veste droite", 140, true)
+                    }
+                    _ => {}
+                }
+            }
+            "shorts" => {
+                if self.id != "short-thermique" {
+                    add(ShortLeft, "Short gauche", 150, true);
+                    add(ShortRight, "Short droit", 150, true);
+                }
+                if self.id != "short-trail" {
+                    add(ShortBack, "Dos du short", 200, true);
+                }
+            }
+            _ => {}
+        }
+        out
+    }
+}
+
+impl Slot {
+    pub(super) fn owner(self) -> Option<&'static str> {
+        use Slot::*;
+        match self {
+            Jacket | CoatLeft | CoatRight => Some("jacket"),
+            ShortLeft | ShortRight | ShortBack => Some("shorts"),
+            Bag | Hose | Pocket | FlaskRight | SideLeft | SideRight | Waist | Rear | Strap => {
+                Some("bag")
+            }
+            _ => None,
+        }
+    }
+    pub(super) fn small(self) -> bool {
+        self.owner().is_some()
+            && !matches!(
+                self,
+                Self::Bag | Self::Strap | Self::Pocket | Self::FlaskRight
+            )
+    }
+}
+
+impl Pack {
+    pub(super) fn zone(&self, slot: Slot) -> Option<Zone> {
+        self.worn(slot.owner()?)?
+            .zones()
+            .into_iter()
+            .find(|z| z.slot == slot)
+    }
+    // Older kits used the same slot name on both shoulder straps.
+    pub(super) fn split_legacy_flasks(&mut self) {
+        if let Some(second) = self
+            .stock
+            .values_mut()
+            .filter(|h| h.slot == Slot::Pocket)
+            .nth(1)
+        {
+            second.slot = Slot::FlaskRight;
+        }
+    }
+
+    pub(super) fn storage_check(&self) -> Result<()> {
+        let mut occupied = Vec::new();
+        for (p, h) in self.carried() {
+            if !h.slot.small() && h.slot != Slot::FlaskRight {
+                continue;
+            }
+            let z = self
+                .zone(h.slot)
+                .ok_or("Poche absente de la tenue actuelle.")?;
+            if occupied.contains(&z.slot) {
+                return Err("Poche occupée. Range d’abord son contenu.");
+            }
+            occupied.push(z.slot);
+            if p.ml.saturating_mul(h.carried) > z.ml
+                || (h.slot == Slot::Jacket && h.carried > z.ml / 120)
+            {
+                return Err("Cet article ou cette pile dépasse la capacité de la poche.");
+            }
+        }
+        Ok(())
+    }
+    pub(super) fn storage_view(&self, hut: bool) -> Value {
+        let mut storage = vec![];
+        for kind in ["bag", "jacket", "shorts"] {
+            let Some(p) = self.worn(kind) else { continue };
+            let mut zones = vec![];
+            for z in p.zones() {
+                let mut row = json!(z);
+                row["seconds"] = json!(if hut || z.quick {
+                    0
+                } else {
+                    self.access_seconds()
+                });
+                zones.push(row);
+            }
+            storage.push(json!({"id":p.id,"kind":kind,"zones":zones,"hose":p.carrier().reservoir}));
+        }
+        json!(storage)
+    }
+    pub(super) fn access_seconds(&self) -> u32 {
+        self.worn("bag").map_or(0, |p| {
+            if p.handling() == 0 {
+                0
+            } else {
+                2 * p.handling() + 4
+            }
+        })
+    }
+    pub(super) fn buried(&self, slot: Slot) -> bool {
+        slot.owner() == Some("bag") && self.zone(slot).is_some_and(|z| !z.quick)
+    }
+    pub(super) fn move_access(&self, next: &Self) -> u32 {
+        if self.carried().any(|(p, h)| {
+            next.stock
+                .get(p.id)
+                .is_some_and(|n| h.slot != n.slot && (self.buried(h.slot) || next.buried(n.slot)))
+        }) {
+            self.access_seconds()
+        } else {
+            0
+        }
+    }
+    pub(super) fn quick_slot(&self, h: &Holding) -> bool {
+        h.slot != Slot::Bag && self.zone(h.slot).is_some_and(|z| z.quick)
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct Access {
+    total: u32,
+    pub(super) lamp_on: bool,
+    pub(super) command: Option<Value>,
+}
+
+pub(super) fn valid_action(cmd: &Value) -> bool {
+    matches!(cmd["op"].as_str(), Some("eat" | "drink" | "battery"))
+}
+
+impl Access {
+    pub(super) fn new(total: u32, command: Option<Value>) -> Self {
+        Self {
+            total,
+            command,
+            lamp_on: false,
+        }
+    }
+    pub(super) fn label(&self, remaining: u32, handling: u32) -> Option<&'static str> {
+        if self.total.saturating_sub(remaining) < handling {
+            Some("Retirer le sac")
+        } else if remaining <= handling {
+            Some("Remettre le sac")
+        } else if self.total.saturating_sub(remaining) < handling + 4 {
+            Some("Accéder au contenu du sac")
+        } else {
+            None
+        }
+    }
+}
+
+impl Pack {
+    fn action_items<'a>(&'a self, cmd: &'a Value) -> [&'a str; 2] {
+        let mut id = cmd["id"].as_str().unwrap_or_default();
+        if cmd["op"] == "drink" && id.is_empty() {
+            id = self
+                .mix_bottle
+                .as_deref()
+                .or_else(|| {
+                    self.carried()
+                        .find(|(p, h)| p.kind == "bottle" && h.water_ml > 0)
+                        .map(|(p, _)| p.id)
+                })
+                .unwrap_or_default();
+        }
+        if cmd["op"] == "battery" && (id.is_empty() || Some(id) == self.worn("lamp").map(|p| p.id))
+        {
+            id = self.worn("lamp").and_then(|p| p.spare).unwrap_or_default();
+        }
+        [id, cmd["bottle"].as_str().unwrap_or_default()]
+    }
+
+    pub(super) fn needs_access(&self, cmd: &Value) -> bool {
+        self.action_items(cmd)
+            .into_iter()
+            .any(|id| self.stock.get(id).is_some_and(|h| self.buried(h.slot)))
+    }
+}
+
+/// Local view of a validated action. Only the simulation owns its duration
+/// and its effects. No additional animation state goes into a save or replay.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StorageAction {
+    pub id: &'static str,
+    pub slot: &'static str,
+    pub consuming: bool,
+    pub stowing: bool,
+    pub total: u32,
+    pub handling: u32,
+}
+
+impl Pack {
+    fn storage_item(&self, id: &str, cmd: &Value) -> Option<StorageAction> {
+        let slot = self.stock.get(id)?.slot;
+        Some(StorageAction {
+            id: product(id)?.id,
+            slot: slot.name(),
+            consuming: cmd["op"] == "drink" || (cmd["op"] == "eat" && cmd["bottle"].is_null()),
+            stowing: false,
+            total: 0,
+            handling: 0,
+        })
+    }
+
+    /// Read before committing an immediate action, as the last portion may disappear.
+    pub fn quick_action(&self, cmd: &Value) -> Option<StorageAction> {
+        if !valid_action(cmd) && cmd["op"] != "move" {
+            return None;
+        }
+        let mut item = self.storage_item(self.action_items(cmd)[0], cmd)?;
+        if cmd["op"] == "move" && matches!(item.slot, "hand" | "worn") {
+            let slot: Slot = serde_json::from_value(cmd["slot"].clone()).ok()?;
+            if !self.zone(slot)?.quick {
+                return None;
+            }
+            item.slot = slot.name();
+            item.stowing = true;
+        }
+        (!matches!(item.slot, "worn" | "hand" | "reserve")).then_some(item)
+    }
+
+    /// Reconstruct the compartment from the pending command or layout, even
+    /// after resuming halfway through a clothing or equipment change.
+    pub fn access_action(&self) -> Option<StorageAction> {
+        let access = self.access.as_ref()?;
+        let mut item = if let Some(cmd) = &access.command {
+            let id = self
+                .action_items(cmd)
+                .into_iter()
+                .find(|id| self.stock.get(*id).is_some_and(|h| self.buried(h.slot)))?;
+            self.storage_item(id, cmd)?
+        } else {
+            let layout = self.target.as_ref()?;
+            self.carried().find_map(|(p, h)| {
+                let to = layout.get(p.id)?.0;
+                if to == h.slot {
+                    return None;
+                }
+                let mut item = self.storage_item(p.id, &Value::Null)?;
+                if !self.buried(h.slot) {
+                    if !self.buried(to) {
+                        return None;
+                    }
+                    item.slot = to.name();
+                    item.stowing = true;
+                }
+                Some(item)
+            })?
+        };
+        item.total = access.total;
+        item.handling = self.worn("bag")?.handling();
+        Some(item)
+    }
+}

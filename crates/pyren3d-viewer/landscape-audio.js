@@ -257,11 +257,31 @@ function zipSound(ctx, bus, noise, t, opening) {
   source.stop(t + .12);
 }
 
+// Render only the current tenth of a second. The caller supplies the same
+// zipper opening and fabric tension as the animation, in both directions.
+export function storageSound(ctx, bus, noise, now, frame, previous) {
+  if (!frame || frame.time === previous?.time) return;
+  if (frame.zip > 0 && frame.zip < 1) zipSound(ctx, bus, noise, now, frame.zip);
+  const drop = frame.drop && !previous?.drop;
+  if (!drop && !frame.cloth) return;
+  const source = ctx.createBufferSource(), fabric = ctx.createBiquadFilter(), level = ctx.createGain();
+  source.buffer = noise;
+  fabric.type = drop ? "lowpass" : "bandpass";
+  fabric.frequency.value = drop ? 240 : 570 + 640 * frame.cloth + 170 * Math.sin(frame.time * 8);
+  fabric.Q.value = drop ? 2 : .8;
+  source.connect(fabric).connect(level).connect(bus);
+  level.gain.setValueAtTime(0, now);
+  level.gain.linearRampToValueAtTime(drop ? .72 : .108 * frame.cloth, now + (drop ? .006 : .032));
+  level.gain.linearRampToValueAtTime(0, now + .13);
+  source.start(now, frame.time % 3);
+  source.stop(now + .14);
+}
+
 export function landscapeAmbience(ctx, levels = {}) {
   let inside = false;
   let bed, output, expiry, next = 0, insect, lastThunder;
   let noise, impulse, story, adventure, lastSeconds, lastPoll;
-  let lastWake = -1;
+  let lastWake = -1, lastStorage;
   const shelter = shelterAmbience(ctx, levels);
   function stop() {
     shelter(null, 0);
@@ -314,6 +334,8 @@ export function landscapeAmbience(ctx, levels = {}) {
       lastThunder = id;
       if (!inside) bed.thunder(level, side, t);
     }
+    storageSound(ctx, bed.output, noise, t, scene.storage, lastStorage);
+    lastStorage = scene.storage;
     if (scene.wakeSeconds != null) {
       const seconds = scene.wakeSeconds;
       if (scene.zip > 0 && scene.zip < 1 && seconds > lastWake)
