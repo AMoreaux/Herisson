@@ -90,3 +90,18 @@ test("les rations de bivouac exigent une durée et des glucides positifs", () =>
     assert.ok(verify(data,idsList).some(e=>e.includes("bivouac")));
   }
 });
+
+test("les équipements techniques restent propres à Aventure et les longueurs sont contrôlées", () => {
+  for (const [id, patch] of [
+    ["casque-escalade", { aventure: false }],
+    ["longe-ferrata", { volume_ml: 0 }],
+    ["corde-escalade-40", { longueur_m: 0 }],
+    ["corde-escalade-60", { longueur_m: 256 }],
+    ["corde-club", { longueur_m: 60 }],
+    ["baudrier", { longueur_m: 40 }],
+  ]) {
+    const data = clone();
+    Object.assign(data.x_jeu.find(a => a.id === id), patch);
+    assert.ok(verify(data, idsList).some(e => /escalade|longueur de corde/.test(e)), id);
+  }
+});

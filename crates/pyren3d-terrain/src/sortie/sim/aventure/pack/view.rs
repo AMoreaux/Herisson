@@ -32,6 +32,9 @@ impl Product {
             "effect":self.effect, "carbsG":self.carbs, "exclusive":self.only().is_some(), "slots":self.slots(),
             "consumable":self.consumable(), "spare":self.spare, "zoom":self.zoom,
         });
+        if let Some(length) = self.rope_m {
+            row["ropeM"] = json!(length);
+        }
         if let Some(capacity) = self.lantern_s() {
             row["lanternS"] = json!(capacity);
         }
@@ -285,6 +288,9 @@ impl Pack {
             "light":self.light(), "zoom":self.zoom(),
             "configs":self.configs.keys().collect::<Vec<_>>(),
         });
+        if !matches!(view, PackView::Summary | PackView::Kitchen) {
+            result["climbing"] = json!(super::Technique::ALL.map(|t| self.climbing_kit(t, 0)));
+        }
         result["shop"] = Value::Array(shop);
         result["items"] = Value::Array(items);
         result["plans"] = Value::Array(if previews {

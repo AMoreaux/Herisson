@@ -151,7 +151,8 @@ function verifierJeu(objets, ids, errs) {
     errs.push("x_jeu doit être une liste");
     return;
   }
-  const categories = ["bag", "lamp", "battery", "binoculars", "chart", "watch", "gps", "harness", "rope", "care", "meal", "shoes", "shorts", "camp"];
+  const escalade = ["helmet", "lanyard", "carabiners", "quickdraws", "descender", "climbingShoes", "climbingRope"];
+  const categories = [...escalade, "bag", "lamp", "battery", "binoculars", "chart", "watch", "gps", "harness", "rope", "care", "meal", "shoes", "shorts", "camp"];
   const entier = (x, min = 0) => Number.isSafeInteger(x) && x >= min && x <= 0xffffffff;
   for (const [i, a] of objets.entries()) {
     const p = "x_jeu[" + i + "]";
@@ -165,6 +166,11 @@ function verifierJeu(objets, ids, errs) {
       errs.push(p + " type, nom, masse ou volume invalide");
     }
     if (a.aventure != null && typeof a.aventure !== "boolean") errs.push(p + " mode invalide");
+    if (escalade.includes(a.kind) && (a.aventure !== true || !a.volume_ml || !estTexte(a.variante) || !a.variante.trim()))
+      errs.push(p + " profil d’escalade invalide");
+    if (a.kind === "rope" ? a.longueur_m !== 30 :
+        a.kind === "climbingRope" ? !entier(a.longueur_m, 1) || a.longueur_m > 255 : "longueur_m" in a)
+      errs.push(p + " longueur de corde invalide");
     if (a.kind === "camp" ? !validCamp(a) : "bivouac" in a) errs.push(p + " profil de bivouac invalide");
     if (a.kind === "meal") {
       const portions = a.id === "menu-montagnard" ? 2 : 1;

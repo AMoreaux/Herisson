@@ -863,6 +863,7 @@ export function addGear(g, item, worn) {
       }
       break;
     }
+    case "climbingShoes":
     case "shoes":
       for (const s of worn ? both : [0]) shoe(g, 0.102 * s, id, color, accent);
       break;
@@ -993,6 +994,43 @@ export function addGear(g, item, worn) {
       );
       break;
     }
+    case "helmet":
+      profile(0, 1.67, 0, [[0, .13, .15], [.018, .132, .15], [.083, .115, .127], [.119, .073, .082], [.135, 0, 0]], [ink, color, color, color]);
+      for (const s of both) {
+        line([[s * .12, 1.68, -.055], [s * .081, 1.54, .06], [0, 1.505, .087]], .008, ink);
+        for (const z of [-.045, .032]) body(s * .111, 1.744, z, .01, .014, .03, rubber);
+      }
+      break;
+    case "carabiners":
+      for (const s of both) {
+        const x = .039 * s;
+        loop(x, 0, 0, .028, .054, .006, steel);
+        rod([x + .027, -.015, 0], [x + .027, .012, 0], .009, gold);
+      }
+      break;
+    case "quickdraws":
+      for (const x of [-.067, 0, .067]) {
+        loop(x, .09, 0, .026, .047, .006, steel);
+        loop(x, -.09, 0, .026, .047, .006, color);
+        box(x, 0, 0, .014, .064, .006, ink);
+        box(x, 0, .006, .009, .049, .002, accent);
+      }
+      break;
+    case "descender":
+      loop(0, -.025, 0, .029, .041, .003, steel);
+      for (const x of [-.018, .018]) {
+        loop(x, .028, .009, .015, .023, .008, color);
+        rod([x, .003, -.012], [x, .003, .022], .008, ink);
+      }
+      break;
+    case "lanyard":
+      for (const s of both) {
+        loop(s * .092, .15, 0, .026, .047, .007, steel);
+        line([[s * .092, .103, 0], [s * .058, .042, 0], [s * .048, .014, 0], [0, -.07, 0]], .01, accent);
+      }
+      box(0, -.12, 0, .042, .068, .024, color);
+      loop(0, -.206, 0, .02, .032, .005, ink);
+      break;
     case "harness":
       profile(
         0,
@@ -1066,6 +1104,7 @@ export function addGear(g, item, worn) {
         }
       }
       break;
+    case "climbingRope":
     case "rope":
       if (worn && item.slot === "hand") {
         for (let i = 0; i < 6; i++)

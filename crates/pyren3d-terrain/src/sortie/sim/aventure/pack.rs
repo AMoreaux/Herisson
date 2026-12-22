@@ -10,6 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 mod camp;
 pub use camp::CampView;
 mod catalog;
+mod climbing;
+pub use climbing::{KitCheck, Technique};
 mod consumables;
 pub use consumables::{CampBudget, CampLight, CampMeals, CampOptions, CampUsage, Meal};
 mod cooking;

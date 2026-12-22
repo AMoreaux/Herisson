@@ -5,13 +5,14 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 pub const PROTOCOL: u16 = 1;
 
-// Keep the original pin on resume. The full dinner is eaten immediately,
-// so only new orders change. Saved food and pending digestion stay intact.
+// Keep the original pin on resume. Climbing adds eight new items and
+// describes the existing 30 m ropes without changing saved equipment.
 const PRE_CAMP_CRC: u32 = 81_188_179;
 const CAMP_CRC: u32 = 2_376_007_184;
 const BREAKFAST_CRC: u32 = 2_767_199_934;
 const KITCHEN_CRC: u32 = 50_715_976;
 const SHORTS_CRC: u32 = 1_441_142_267;
+const CLIMBING_CRC: u32 = 2_842_208_545;
 const DINNER_CRC: u32 = 2_339_274_905;
 const COFFEE_CRC: u32 = 1_942_784_595;
 const NAVIGATION_CRC: u32 = 2_783_549_145;
@@ -52,7 +53,7 @@ impl Simulation {
     }
 
     fn accepts_previous_catalogue(&self, pin: &Self) -> bool {
-        if self.catalogue_crc != DINNER_CRC
+        if self.catalogue_crc != CLIMBING_CRC
             || !matches!(
                 pin.catalogue_crc,
                 PRE_CAMP_CRC
@@ -62,6 +63,7 @@ impl Simulation {
                     | NAVIGATION_CRC
                     | SHORTS_CRC
                     | COFFEE_CRC
+                    | DINNER_CRC
             )
         {
             return false;
@@ -96,7 +98,12 @@ mod tests {
     #[test]
     fn pre_camp_saves_keep_their_pin_and_other_checks_stay_strict() {
         let current = Simulation::current(123);
-        assert_eq!(current.catalogue_crc, DINNER_CRC);
+        assert_eq!(current.catalogue_crc, CLIMBING_CRC);
+        let dinner = Simulation {
+            catalogue_crc: DINNER_CRC,
+            ..current.clone()
+        };
+        assert!(current.check(Some(&dinner)).is_ok());
         let coffee = Simulation {
             catalogue_crc: COFFEE_CRC,
             ..current.clone()

@@ -1578,6 +1578,14 @@ impl Sortie {
 
     /// The one 1 s step (module doc). Not Running: nothing happens.
     pub fn step(&mut self, motion: Motion) -> StepOut {
+        self.step_activity(motion, None)
+    }
+
+    fn step_activity(
+        &mut self,
+        motion: Motion,
+        climbing: Option<crate::physio::performance::ClimbingWork>,
+    ) -> StepOut {
         let mut out = StepOut::default();
         if self.phase != Phase::Running {
             return out;
@@ -1839,9 +1847,10 @@ impl Sortie {
         };
         // A slow ascent still costs effort. The speed threshold only filters
         // moving-time statistics on land, after route and gear constraints.
-        let travelling = moved > 0. && !self.rt.standing_still();
-        let count_moving = travelling && (swimming || speed >= s.seuil_mouvement_mps);
-        if moved == 0. {
+        let travelling = (climbing.is_some() || moved > 0.) && !self.rt.standing_still();
+        let count_moving =
+            travelling && (climbing.is_some() || swimming || speed >= s.seuil_mouvement_mps);
+        if moved == 0. && climbing.is_none() {
             self.trace
                 .stop(&self.rt, refused.is_some() || self.gear_block.is_some());
         }
@@ -1864,7 +1873,7 @@ impl Sortie {
         // The current interval uses the stock before any end-of-step refill.
         self.clock_s += 1;
         let plan = self.advance_food_plan();
-        let frame = self.rt.step_with_moving_time(input, count_moving);
+        let frame = self.rt.step_with_moving_time(input, count_moving, climbing);
         self.rt.control.intensity = requested;
         self.rt.mods.finish_drive = 0.;
         self.rt.mods.trail_rhythm = 0.;

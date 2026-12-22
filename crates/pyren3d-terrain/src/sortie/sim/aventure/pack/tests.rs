@@ -12,6 +12,7 @@ use crate::{
 };
 use serde_json::json;
 
+mod climbing;
 mod itinerary;
 mod multi_day;
 
@@ -144,6 +145,9 @@ fn panel_snapshots_keep_stock_and_only_build_the_requested_previews() {
     for item in full["items"].as_array_mut().unwrap() {
         item["moves"] = json!([]);
     }
+    let climbing = full.as_object_mut().unwrap().remove("climbing").unwrap();
+    assert_eq!(climbing.as_array().unwrap().len(), 4);
+    assert_eq!(chest["climbing"], climbing);
     assert_eq!(snapshot(PackView::Summary), full);
     let mut shop = p.pack.catalogue(&p.run, hut, true, &journey, None);
     assert_eq!(chest["shop"], shop["shop"]);
@@ -152,6 +156,10 @@ fn panel_snapshots_keep_stock_and_only_build_the_requested_previews() {
         catalog::products().len()
     );
     shop["shop"] = json!([]);
+    assert_eq!(
+        shop.as_object_mut().unwrap().remove("climbing").unwrap(),
+        climbing
+    );
     assert_eq!(shop, full);
 
     full["shop"] = Value::Array(
@@ -2414,12 +2422,32 @@ fn hospice_progression_uses_the_same_badges_for_display_and_withdrawal() {
         ),
         ("Premier lac", &["katadyn-befree-0-6l"]),
         ("10 km", &["tarp-rando", "duvet-ete", "matelas-mousse"]),
-        ("Premier col", &["gps-randonnee", "simond-makalu-12-auto"]),
+        (
+            "Premier col",
+            &["gps-randonnee", "simond-makalu-12-auto", "casque-escalade"],
+        ),
         (
             "Premier sommet",
-            &["sac-rando-20", "baudrier-club", "corde-club"],
+            &[
+                "sac-rando-20",
+                "baudrier-club",
+                "corde-club",
+                "longe-ferrata",
+                "mousquetons-vis",
+                "assureur-descendeur",
+                "corde-escalade-40",
+            ],
         ),
-        ("3 sommets", &["sac-alpinisme-35", "corde-legere"]),
+        (
+            "3 sommets",
+            &[
+                "sac-alpinisme-35",
+                "corde-legere",
+                "chaussons-escalade",
+                "degaines-6",
+                "corde-escalade-60",
+            ],
+        ),
     ] {
         let mut save = serde_json::to_value(&j).unwrap();
         save["achievements"] = json!(badges
@@ -2593,4 +2621,79 @@ fn quick_light_equips_a_carried_lamp_and_switches_it_on() {
     assert_eq!(p.pack.light(), 2);
     p.at(None, json!({"op":"light","mode":0})).unwrap();
     assert_eq!(p.pack.light(), 0);
+}
+
+#[test]
+fn climbing_kit_uses_carried_models_and_never_grants_party_rope() {
+    let mut p = Player::new();
+    p.buy("sac-expedition-50");
+    for id in [
+        "casque-escalade",
+        "baudrier-club",
+        "longe-ferrata",
+        "assureur-descendeur",
+        "mousquetons-vis",
+        "degaines-6",
+        "chaussons-escalade",
+        "corde-escalade-40",
+    ] {
+        p.buy(id);
+    }
+    assert!(p.pack.climbing_kit(Technique::ViaFerrata, 0).ready);
+    assert!(p.pack.climbing_kit(Technique::EquippedRock, 40).ready);
+    assert_eq!(
+        p.pack.climbing_kit(Technique::Rappel, 41).incompatible,
+        ["climbingRope"]
+    );
+    assert!(!p.pack.has_rope());
+    p.buy("corde-escalade-60");
+    assert!(p.pack.climbing_kit(Technique::Rappel, 60).ready);
+    assert!(!p.pack.climbing_kit(Technique::Rappel, 61).ready);
+    p.ok(json!({"op":"move","id":"corde-escalade-60","slot":"reserve"}));
+    p.ok(json!({"op":"move","id":"corde-escalade-40","slot":"reserve"}));
+    p.buy("corde-30");
+    assert!(p.pack.has_rope());
+    assert_eq!(
+        p.pack.climbing_kit(Technique::Rappel, 10).missing,
+        ["climbingRope"]
+    );
+    p.ok(json!({"op":"move","id":"casque-escalade","slot":"bag"}));
+    assert_eq!(
+        p.pack.climbing_kit(Technique::ViaFerrata, 0).equip,
+        ["helmet"]
+    );
+    let restored: Pack = serde_json::from_value(json!(p.pack)).unwrap();
+    assert_eq!(
+        restored.climbing_kit(Technique::ViaFerrata, 0).equip,
+        ["helmet"]
+    );
+    assert!(p
+        .at(
+            Some(RENCLUSE),
+            json!({"op":"move","id":"longe-ferrata","slot":"worn"})
+        )
+        .is_err());
+}
+
+#[test]
+fn climbing_ice_requires_steep_models_in_active_slots() {
+    let mut p = Player::new();
+    for id in [
+        "sac-alpinisme-35",
+        "casque-escalade",
+        "baudrier",
+        "petzl-ride-45",
+        "simond-makalu-12-auto",
+    ] {
+        p.buy(id);
+    }
+    assert_eq!(
+        p.pack.climbing_kit(Technique::SteepIce, 0).incompatible,
+        ["axe"]
+    );
+    p.ok(json!({"op":"buy","id":"petzl-summit-evo-52","slot":"bag"}));
+    assert_eq!(p.pack.climbing_kit(Technique::SteepIce, 0).equip, ["axe"]);
+    p.ok(json!({"op":"move","id":"petzl-ride-45","slot":"bag"}));
+    p.ok(json!({"op":"move","id":"petzl-summit-evo-52","slot":"hand"}));
+    assert!(p.pack.climbing_kit(Technique::SteepIce, 0).ready);
 }

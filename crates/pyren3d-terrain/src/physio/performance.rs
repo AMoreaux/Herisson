@@ -90,6 +90,13 @@ pub fn wind_cost(speed: f64, body_wind: f64, alignment: f64) -> f64 {
     ((coefficient * relative * along - 0.022 * speed * speed) / anchor).clamp(-0.06, 0.12)
 }
 
+/// Local muscle recruitment at the realised aerobic intensity.
+#[derive(Clone, Copy)]
+pub(crate) struct ClimbingWork {
+    pub arms: f64,
+    pub legs: f64,
+}
+
 /// Persistent arm loads. Acute fatigue remains in Fatigue for old saves.
 /// Rates are gameplay choices in simulated hours, not injury predictions.
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -565,6 +572,7 @@ impl Realiste {
         dt: f64,
         carried_kg: f64,
         net_g: f64,
+        climbing: Option<ClimbingWork>,
     ) {
         let l = self.last_load;
         let skills = self.skills();
@@ -615,15 +623,19 @@ impl Realiste {
         } else {
             f * (1. + (up + down) * (f - 0.65))
         };
-        let legs = braking
-            + recruitment
-                * (1. + combined + 0.20 * technical * q.mental)
-                * (0.50
-                    + 0.54 * up * (1. - 0.40 * b(skills.climb))
-                    + 0.40 * down * (1. - 0.40 * b(skills.descent))
-                    + 0.25 * technical)
-                * (1. - l.leg_relief)
-                * long;
+        let legs = if let Some(work) = climbing {
+            f * work.legs * (1. + combined) * long
+        } else {
+            braking
+                + recruitment
+                    * (1. + combined + 0.20 * technical * q.mental)
+                    * (0.50
+                        + 0.54 * up * (1. - 0.40 * b(skills.climb))
+                        + 0.40 * down * (1. - 0.40 * b(skills.descent))
+                        + 0.25 * technical)
+                    * (1. - l.leg_relief)
+                    * long
+        };
         // Blend slow recruitment in over the first hours. Use the
         // midpoint of this step, including work before the first climb.
         let moving_s = self.state.moving_s - if at.moving { 0.5 * dt } else { 0. };
@@ -651,7 +663,9 @@ impl Realiste {
             dt,
             exposure,
         );
-        let arms = if self.mods.swimming {
+        let arms = if let Some(work) = climbing {
+            f * work.arms
+        } else if self.mods.swimming {
             1.15 * f
         } else if l.using_poles {
             f * (0.34 + 0.70 * up + 0.45 * down) * (1. - 0.30 * b(skills.poles))
@@ -675,7 +689,9 @@ impl Realiste {
             legs
         };
         update(&mut q.legs, acute, 3200., 720. + 960. * f);
-        update(&mut q.arms, arms, 1950., 540.);
+        // Sustained gripping recruits the forearms faster than pole use.
+        let rise = if climbing.is_some() { 360. } else { 1950. };
+        update(&mut q.arms, arms, rise, 540.);
         if !self.legacy_arms {
             let support = if self.mods.swimming {
                 0.
