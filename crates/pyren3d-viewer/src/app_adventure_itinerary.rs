@@ -1,6 +1,6 @@
 //! Personal plans and read-only estimates. Guidance uses the normal GPS action.
 use super::*;
-use aventure::{HutNight, HutService};
+use aventure::{pack::CampOptions, HutNight, HutService};
 use pyren3d_terrain::aventure_atlas::{ExpeditionPlan, StageForecast, StageMeasure};
 use pyren3d_terrain::physio::points_eau::{adventure_source, WaterPoint};
 
@@ -16,6 +16,7 @@ struct Leg {
     name: String,
     guarded: bool,
     night: Option<HutNight>,
+    options: CampOptions,
 }
 
 impl Adventure {
@@ -72,9 +73,19 @@ impl Adventure {
         let mut legs = Vec::new();
         for (index, stage) in ids.iter().enumerate() {
             // A plain destination keeps the original bivouac assumption.
-            let (id, night) = match stage {
-                Value::String(_) => (stage, None),
-                Value::Object(_) if stage["night"] == "refuge" => {
+            let (id, night, options) = match stage {
+                Value::String(_) => (stage, None, CampOptions::default()),
+                Value::Object(_) if stage["night"] == "camp" && stage.get("stay").is_none() => {
+                    if index + 1 == ids.len() {
+                        return Err("La dernière arrivée ne comporte pas de nuit.");
+                    }
+                    let options = serde_json::from_value::<CampOptions>(stage["options"].clone())
+                        .map_err(|_| "Choix de repas ou de lanterne inconnu.")?;
+                    (&stage["id"], None, options)
+                }
+                Value::Object(_)
+                    if stage["night"] == "refuge" && stage.get("options").is_none() =>
+                {
                     let choice = match stage.get("stay") {
                         None => HutNight::default(),
                         Some(value) => serde_json::from_value::<HutNight>(value.clone())
@@ -82,7 +93,7 @@ impl Adventure {
                             .filter(|n| n.valid())
                             .ok_or("Choisis une prestation et entre 4 et 8 h de sommeil.")?,
                     };
-                    (&stage["id"], Some(choice))
+                    (&stage["id"], Some(choice), CampOptions::default())
                 }
                 _ => return Err("Choix de nuit inconnu."),
             };
@@ -104,6 +115,7 @@ impl Adventure {
                 name: site.name.clone(),
                 guarded: site.guarded(),
                 night,
+                options,
             });
             start = end;
         }
@@ -215,6 +227,7 @@ impl App {
                 name,
                 guarded,
                 night,
+                options,
             },
         ) in legs.into_iter().enumerate()
         {
@@ -263,7 +276,7 @@ impl App {
                     .is_some_and(|hut| matches!(climate::service(hut, at), Etat::Ouvert { .. }));
                 budget.project_refuge(&mut run, &mut food, pos, choice, hot)
             });
-            let camp = if overnight && stay.is_none() {
+            let (camp, camp_budget) = if overnight && stay.is_none() {
                 let survey = self.survey_stage(a, end);
                 let plan = survey.plan.clone();
                 if survey.point != end {
@@ -274,14 +287,15 @@ impl App {
                     approach = Some((survey.point, metrics));
                     temperature = self.weather.at(survey.altitude).map(|wx| wx.t_c);
                 }
-                budget.project_surveyed_camp(&mut run, &mut food, survey);
-                Some(plan)
+                let usage = budget.project_camp(&mut run, &mut food, survey, options);
+                (Some(plan), Some(usage))
             } else {
-                None
+                (None, None)
             };
             let [metres, up, seconds] = [metres + extra[0], up + extra[1], seconds + extra[2]];
             forecasts.push(StageForecast {
                 camp,
+                camp_budget,
                 planned: StageMeasure::new(metres, up, seconds, arrival),
                 direct,
                 refuge: stay.is_some(),

@@ -263,22 +263,49 @@ impl Pack {
         self.serve(run, kitchen, meal);
     }
 
+    pub(in crate::sortie::sim::aventure) fn projected_stock(&self) -> super::CampUsage {
+        let kitchen = self.kitchen();
+        super::CampUsage {
+            dinner: None,
+            breakfast: None,
+            lantern: None,
+            gas_used_g: 0,
+            gas_left_g: kitchen.gas_g(),
+            ignitions_left: kitchen.ignitions(),
+            dinners_left: kitchen
+                .meals
+                .iter()
+                .filter(|p| p.id != BREAKFAST)
+                .map(|p| self.count(p.id))
+                .sum(),
+            breakfasts_left: self.count(BREAKFAST),
+        }
+    }
+
     // Only the private itinerary pack may anticipate a meal without pitching.
     pub(in crate::sortie::sim::aventure) fn projected_meal(
         &mut self,
         run: &mut Sortie,
         pos: [f64; 3],
-    ) -> Option<(String, u32)> {
+        breakfast: bool,
+    ) -> Result<(String, u32)> {
         let kitchen = self.kitchen();
-        kitchen.ready().ok()?;
-        let meal = *kitchen
+        let meal = kitchen
             .meals
             .iter()
-            .max_by_key(|p| p.recipe().expect("ration").1)?;
-        let seconds = meal.recipe()?.0;
+            .copied()
+            .filter(|p| (p.id == BREAKFAST) == breakfast)
+            .max_by_key(|p| p.recipe().expect("ration").1)
+            .ok_or(if breakfast {
+                "Café et tartines absent du sac."
+            } else {
+                "Aucune ration pour le dîner."
+            })?;
+        kitchen.ready()?;
+        let seconds = meal.recipe().ok_or(INVALID)?.0;
         crate::aventure::Journey::project_stop(run, pos, seconds);
         self.serve(run, kitchen, meal);
-        Some((meal.name.clone(), seconds))
+        Ok((meal.name.clone(), seconds))
     }
 
     fn serve(&mut self, run: &mut Sortie, kitchen: Kitchen, meal: &'static Product) {

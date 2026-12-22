@@ -7,7 +7,9 @@ use super::super::{
 use super::{itinerary::Water, json, Journey, Sortie, Supplies, Value};
 use crate::aventure_atlas::StageForm;
 use crate::{
-    aventure::pack::{night::Night, CampSurvey, Pack},
+    aventure::pack::{
+        night::Night, CampBudget, CampMeals, CampOptions, CampSurvey, CampUsage, Meal, Pack,
+    },
     physio::points_eau::WaterPoint,
     weather::Conditions,
 };
@@ -199,7 +201,12 @@ impl Itinerary {
             .min(Self::available(run));
         if let Some((pos, wx)) = overnight {
             if let Some((night, setup_s)) = self.pack.projected_night(wx) {
-                self.camp(run, &mut report, pos, wx, night, setup_s);
+                let options = CampOptions::default();
+                let usage = self.camp(run, &mut report, pos, wx, (night, setup_s), options);
+                report["campBudget"] = json!(CampBudget {
+                    options,
+                    usage: Some(usage)
+                });
             }
         }
         self.start_mass_g = self.pack.mass_g();
@@ -214,19 +221,43 @@ impl Itinerary {
         report: &mut Value,
         survey: CampSurvey,
     ) {
+        self.project_camp(run, report, survey, CampOptions::default());
+    }
+
+    pub fn project_camp(
+        &mut self,
+        run: &mut Sortie,
+        report: &mut Value,
+        survey: CampSurvey,
+        options: CampOptions,
+    ) -> CampBudget {
         report["camp"] = json!(survey.plan);
-        if let Some((night, setup_s)) = survey.night {
+        let usage = survey.night.map(|pitch| {
             let [x, y] = survey.point;
-            self.camp(
+            let usage = self.camp(
                 run,
                 report,
                 [x, y, survey.altitude],
                 survey.weather,
-                night,
-                setup_s,
+                pitch,
+                options,
             );
             self.start_mass_g = self.pack.mass_g();
             self.start_eaten_g = run.rt.fuel.eaten_g;
+            usage
+        });
+        let budget = CampBudget { options, usage };
+        report["campBudget"] = json!(budget);
+        budget
+    }
+
+    fn cook(&mut self, run: &mut Sortie, pos: [f64; 3], breakfast: bool) -> (Meal, u32) {
+        match self.pack.projected_meal(run, pos, breakfast) {
+            Ok((name, seconds)) => {
+                self.elapsed_s += f64::from(seconds) / SPEED;
+                (Meal::Served(name), seconds)
+            }
+            Err(reason) => (Meal::Missing(reason.into()), 0),
         }
     }
 
@@ -236,30 +267,43 @@ impl Itinerary {
         report: &mut Value,
         pos: [f64; 3],
         wx: Option<Conditions>,
-        mut night: Night,
-        setup_s: u32,
-    ) {
+        (mut night, setup_s): (Night, u32),
+        options: CampOptions,
+    ) -> CampUsage {
         let (cold, sheltered) = night.observe_weather(wx);
         let summary = night.summary();
         let before = run.rt.fuel.eaten_g;
         let lost = run.rt.hydration.as_ref().unwrap().lost_l;
         Journey::project_stop(run, pos, setup_s);
         self.elapsed_s += f64::from(setup_s) / SPEED;
-        if let Some((meal, seconds)) = self.pack.projected_meal(run, pos) {
-            self.elapsed_s += f64::from(seconds) / SPEED;
-            report["meal"] = json!(meal);
-        }
+        let gas_before = self.pack.projected_stock().gas_left_g;
+        let mut until_wake_s = 0;
+        let mut breakfast = None;
+        let dinner = matches!(options.meals, CampMeals::Dinner | CampMeals::Both).then(|| {
+            let (outcome, seconds) = self.cook(run, pos, false);
+            until_wake_s += seconds;
+            if let Meal::Served(name) = &outcome {
+                report["meal"] = json!(name);
+            }
+            outcome
+        });
         self.credit_g += run.rt.fuel.eaten_g - before;
         if self.walk_left_s > 0. {
             self.progress.stop(run);
             report["sleepWalkS"] = json!(self.walk_left_s.ceil());
         } else {
-            self.elapsed_s += Journey::project_sleep(
+            let sleep_s = Journey::project_sleep(
                 run,
                 pos,
                 ProjectedNight::Camp(summary.quality_pct, cold, sheltered),
                 &mut self.progress,
             );
+            self.elapsed_s += sleep_s;
+            until_wake_s += (sleep_s * SPEED) as u32;
+            if matches!(options.meals, CampMeals::Breakfast | CampMeals::Both) {
+                breakfast = Some(self.cook(run, pos, true).0);
+                self.progress.stop(run);
+            }
             self.walk_left_s = Journey::CAMP_WALK_S as f64;
             self.credit_g = Self::available(run);
             report["recoveryPct"] = json!(summary.quality_pct);
@@ -269,5 +313,11 @@ impl Itinerary {
         // Charge the extra loss once, with the next stage's water.
         self.camp_loss_ml =
             ((run.rt.hydration.as_ref().unwrap().lost_l - lost) * 1000.).round() as u32;
+        let mut usage = self.pack.projected_stock();
+        usage.gas_used_g = gas_before - usage.gas_left_g;
+        usage.dinner = dinner;
+        usage.breakfast = breakfast;
+        usage.lantern = self.pack.project_light(options.light, until_wake_s);
+        usage
     }
 }

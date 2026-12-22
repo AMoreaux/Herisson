@@ -426,3 +426,138 @@ fn survey_rejects_an_obstructed_approach_and_selects_a_nearby_stop() {
     assert!(matches!(nearby.plan, CampPlan::Site { offset: 12, .. }));
     assert!(nearby.point[0] > 0.);
 }
+
+fn plan_pitch(p: &Player, plan: &mut Itinerary, trial: &mut Sortie, options: CampOptions) -> Value {
+    let survey = p
+        .pack
+        .survey_camp([0., 0.], |_| Some(flat_camp()), |_| true, |_| None);
+    let mut report = json!({});
+    let budget = plan.project_camp(trial, &mut report, survey, options);
+    assert_eq!(json!(budget), report["campBudget"]);
+    report
+}
+
+#[test]
+fn dinner_coffee_and_light_follow_the_private_pack_across_stages() {
+    let mut p = loaded(1);
+    p.buy("ration-cafe");
+    p.buy("lanterne-poche");
+    p.wait();
+    let before = json!(p.pack);
+    let mut trial = p.run.clone();
+    let mut plan = Itinerary::new(&trial, &p.pack, &Journey::default());
+    let both = CampOptions {
+        meals: CampMeals::Both,
+        light: CampLight::Hour,
+    };
+    let mut blocked = json!({});
+    let skipped = plan.project_camp(
+        &mut trial,
+        &mut blocked,
+        CampSurvey::unknown([0., 0.]),
+        both,
+    );
+    assert_eq!(skipped.options, both);
+    assert!(skipped.usage.is_none());
+    let first = plan_pitch(&p, &mut plan, &mut trial, both);
+    let usage = &first["campBudget"]["usage"];
+    assert_eq!(usage["dinner"]["served"], "Risotto aux champignons");
+    assert_eq!(usage["breakfast"]["served"], "Café et tartines");
+    assert_eq!(usage["gasUsedG"], 16);
+    assert_eq!(usage["gasLeftG"], 84);
+    assert_eq!(usage["ignitionsLeft"], 98);
+    assert_eq!(usage["dinnersLeft"], 0);
+    assert_eq!(usage["breakfastsLeft"], 0);
+    assert_eq!(usage["lantern"]["leftS"], 7 * 3600);
+    assert_eq!(first["morning"]["massG"], p.pack.mass_g() - 350 - 300 - 16);
+    assert_eq!(trial.rt.fuel.eaten_g, 110.);
+    let (_, next) = walk(&mut plan, &mut trial, 1400, false);
+    assert_eq!(next["startMassG"], first["morning"]["massG"]);
+    let second = plan_pitch(&p, &mut plan, &mut trial, both);
+    let stock = &second["campBudget"]["usage"];
+    assert!(stock["dinner"]["missing"].is_string());
+    assert!(stock["breakfast"]["missing"].is_string());
+    assert_eq!(stock["gasUsedG"], 0);
+    assert_eq!(stock["ignitionsLeft"], 98);
+    assert_eq!(stock["lantern"]["leftS"], 6 * 3600);
+    assert_eq!(json!(p.pack), before);
+}
+
+#[test]
+fn breakfast_requires_a_wake_and_its_own_fuel_and_ignition() {
+    for (gas, sparks, missing) in [(12, 2, "gaz"), (16, 1, "allumettes")] {
+        let mut p = loaded(1);
+        p.buy("ration-cafe");
+        p.wait();
+        p.pack.stock.get_mut("gaz-100").unwrap().spent = 100 - gas;
+        p.pack.stock.get_mut("briquet").unwrap().spent = 100 - sparks;
+        let mut trial = p.run.clone();
+        let mut plan = Itinerary::new(&trial, &p.pack, &Journey::default());
+        let report = plan_pitch(
+            &p,
+            &mut plan,
+            &mut trial,
+            CampOptions {
+                meals: CampMeals::Both,
+                light: CampLight::Overnight,
+            },
+        );
+        let usage = &report["campBudget"]["usage"];
+        assert!(usage["breakfast"]["missing"]
+            .as_str()
+            .unwrap()
+            .contains(missing));
+        assert_eq!(usage["breakfastsLeft"], 1);
+        assert_eq!(usage["gasLeftG"], gas - 8);
+        assert_eq!(usage["ignitionsLeft"], sparks - 1);
+        assert_eq!(usage["lantern"]["usedS"], 0);
+        assert_eq!(usage["lantern"]["needS"], 630);
+    }
+    let mut p = loaded(0);
+    p.buy("ration-cafe");
+    p.wait();
+    let mut trial = p.run.clone();
+    let mut plan = Itinerary::new(&trial, &p.pack, &Journey::default());
+    let first = plan_pitch(&p, &mut plan, &mut trial, CampOptions::default());
+    assert!(first["campBudget"]["usage"]["dinner"]["missing"].is_string());
+    let second = plan_pitch(
+        &p,
+        &mut plan,
+        &mut trial,
+        CampOptions {
+            meals: CampMeals::Breakfast,
+            light: CampLight::Off,
+        },
+    );
+    assert!(second["sleepWalkS"].is_number());
+    let stock = &second["campBudget"]["usage"];
+    assert!(stock["breakfast"].is_null());
+    assert_eq!(stock["breakfastsLeft"], 1);
+    assert_eq!(stock["gasLeftG"], 100);
+}
+
+#[test]
+fn depleted_lantern_and_skipped_meals_never_draw_on_reserve_stock() {
+    let mut p = loaded(1);
+    p.buy("lanterne-poche");
+    p.buy("lanterne-camp");
+    p.ok(json!({"op":"move","id":"lanterne-camp","slot":"reserve"}));
+    p.wait();
+    p.pack.stock.get_mut("lanterne-poche").unwrap().spent = 8 * 3600 - 20;
+    let mut trial = p.run.clone();
+    let mut plan = Itinerary::new(&trial, &p.pack, &Journey::default());
+    let options = CampOptions {
+        meals: CampMeals::None,
+        light: CampLight::HalfHour,
+    };
+    let first = plan_pitch(&p, &mut plan, &mut trial, options);
+    let stock = &first["campBudget"]["usage"];
+    assert_eq!(stock["lantern"]["usedS"], 20);
+    assert_eq!(stock["lantern"]["needS"], 1800);
+    assert_eq!(stock["lantern"]["leftS"], 0);
+    assert_eq!(stock["dinnersLeft"], 1);
+    assert_eq!(stock["gasUsedG"], 0);
+    let second = plan_pitch(&p, &mut plan, &mut trial, options);
+    assert_eq!(second["campBudget"]["usage"]["lantern"]["usedS"], 0);
+    assert_eq!(p.pack.stock["lanterne-poche"].spent, 8 * 3600 - 20);
+}

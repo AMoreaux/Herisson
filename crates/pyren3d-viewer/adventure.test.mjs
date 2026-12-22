@@ -939,6 +939,58 @@ test("les choix d’étapes autorisent le retour sans doublon consécutif", () =
   assert.doesNotMatch(renderBook("autonomy", s), /data-av="stage-estimate"/);
 });
 
+function dinnerBudget(served = true) {
+  return {
+    options: { meals: "dinner", light: "off" },
+    usage: {
+      dinner: served ? { served: "Soupe de lentilles" } : { missing: "Aucune ration pour le dîner." },
+      breakfast: null, lantern: null, dinnersLeft: 0, breakfastsLeft: 0,
+      gasUsedG: served ? 8 : 0, gasLeftG: 4, ignitionsLeft: 0,
+    },
+  };
+}
+
+test("les choix par bivouac suivent les cuissons possibles, la batterie et les prévisions enregistrées", () => {
+  const s = itineraryFixture();
+  const options = { meals: "both", light: "hour" };
+  s.stages.camps = [{ meals: "none", light: "off" }, options];
+  s.autonomy.cooking = { costG: 8, gasG: 12, ignitions: 1, meals: 1 };
+  s.autonomy.duvet = s.autonomy.pad = true;
+  const form = { glycogenG: 270, balanceMl: -100, legsPct: 20 };
+  const skipped = { options: s.stages.camps[0], usage: { ...dinnerBudget().usage, dinner: null, gasUsedG: 0 } };
+  const budget = { options, usage: { ...dinnerBudget().usage,
+    breakfast: { missing: "Pas assez de gaz." }, breakfastsLeft: 1,
+    lantern: { name: "Poche <test>", usedS: 1800, needS: 3600, leftS: 0 } } };
+  s.stages.result = [skipped, budget, null].map((campBudget, i) => ({
+    name: "Camp " + i, metres: 1000, seconds: 100, up: 100, access: {},
+    supplies: { arrival: form, morning: i < 2 ? form : null, startMassG: 2000, fills: [], skipped: [], campBudget },
+  }));
+  const render = () => renderBook("autonomy", s);
+  const html = render();
+  assert.equal(html.match(/data-meals=/g).length, 2);
+  assert.equal(html.match(/data-light=/g).length, 2);
+  assert.match(html, /value="both" selected>Dîner et petit-déjeuner/);
+  assert.match(html, /value="hour" selected>1 h/);
+  assert.match(html, /Repas chauds au bivouac.*1 \/ 2.*Gaz nécessaire.*16 g.*Gaz à ajouter.*4 g.*Allumages à ajouter.*1/);
+  assert.match(html, /Manque dès l’étape 2.*<details open><summary>2\. Camp 1/);
+  assert.match(html, /Petit-déjeuner.*Pas assez de gaz.*Petits-déjeuners 1/);
+  assert.match(html, /Poche &lt;test&gt;.*Déchargée.*Éclairage manquant.*30 min/);
+  assert.doesNotMatch(html, /NaN|undefined/);
+  budget.usage.breakfast = { served: "Café et tartines" };
+  s.autonomy.cooking.gasG = 16;
+  s.autonomy.cooking.ignitions = 2;
+  assert.match(render(), /Manque dès l’étape 2.*Après le petit-déjeuner/);
+  budget.options.light = "overnight";
+  budget.usage.lantern.needS = 630;
+  budget.usage.lantern.usedS = 600;
+  assert.match(render(), /Éclairage prévu.*10 min 30 s de jeu.*Éclairage manquant.*30 s de jeu/);
+  delete s.stages.result;
+  const planned = { metres: 1000, up: 100, seconds: 100, form };
+  s.stages.saved = { plan: { ids: s.stages.ids, completed: 0, comparisons: [{ planned, campBudget: budget }] },
+    names: ["Camp", "Lac", "Col"] };
+  assert.match(render(), /Bivouac à revoir.*Café et tartines.*Éclairage manquant/);
+});
+
 test("une nuit au refuge gardé réserve le repas et le couchage au bivouac suivant", () => {
   const s = itineraryFixture();
   s.stages.places[3].guarded = true;
@@ -952,10 +1004,12 @@ test("une nuit au refuge gardé réserve le repas et le couchage au bivouac suiv
   s.stages.result = s.stages.ids.map((id, i) => ({
     name: s.stages.places[id].name, metres: 2500, up: 300, seconds: 900, temperature: -1,
     access: {}, supplies: { needMl: 100, leftMl: 900, needG: 20, leftG: 80, fills: [], skipped: [],
-      startMassG: 3500, arrival: form, refuge: i === 0, morning: i === 0 ? form : null },
+      startMassG: 3500, arrival: form, campBudget: i === 1 ? dinnerBudget() : null, refuge: i === 0, morning: i === 0 ? form : null },
   }));
   const html = renderBook("autonomy", s);
   assert.equal(html.match(/data-night=/g).length, 1);
+  assert.equal(html.match(/data-meals=/g).length, 1);
+  assert.match(html, /data-light="1"/);
   assert.match(html, /Nuit après l’étape 1.*value="sleep" selected/);
   assert.match(html, /Repas chauds au bivouac.*1 \/ 1/);
   assert.match(html, /Nuit en refuge.*Au réveil/);
@@ -964,6 +1018,7 @@ test("une nuit au refuge gardé réserve le repas et le couchage au bivouac suiv
     assert.equal(html.split(warning).length, 2);
   }
   s.autonomy.cooking.meals = 0;
+  s.stages.result[1].supplies.campBudget = dinnerBudget(false);
   assert.match(renderBook("autonomy", s), /Manque dès l’étape 2/);
   s.stages.result.splice(1, 1);
   const hut = renderBook("autonomy", s);
@@ -1020,7 +1075,7 @@ test("un bivouac refusé laisse la ration pour le prochain emplacement et signal
   s.autonomy.duvet = s.autonomy.pad = true;
   const [first, second] = s.stages.result;
   first.supplies.camp = { status: "blocked" };
-  Object.assign(second.supplies, { camp, approach: { ...food, missingMl: 3 } });
+  Object.assign(second.supplies, { camp, campBudget: dinnerBudget(), approach: { ...food, missingMl: 3 } });
   const html = renderBook("autonomy", s);
   assert.match(html, /<span>Bivouac à revoir<\/span><\/summary>/);
   assert.match(html, /Aucun emplacement trouvé.*sans repas au camp ni sommeil/);
@@ -1046,14 +1101,16 @@ test("un bivouac refusé laisse la ration pour le prochain emplacement et signal
 
 test("l’itinéraire ouvre la première pénurie et compte un repas par nuit intermédiaire", () => {
   const s = itineraryFixture();
-  const supplies = { needMl: 800, leftMl: 100, needG: 20, leftG: 80, fills: [], skipped: [] };
+  const supplies = { needMl: 800, leftMl: 100, needG: 20, leftG: 80, fills: [], skipped: [],
+    arrival: { glycogenG: 250, balanceMl: -90, legsPct: 20 }, startMassG: 3000 };
   s.stages.result = s.stages.ids.map(id => ({
     name: s.stages.places[id].name, metres: 2500, up: 300, seconds: 900,
     access: {}, supplies: { ...supplies },
   }));
   s.autonomy.cooking.meals = 1;
+  s.stages.result[0].supplies.campBudget = dinnerBudget();
   Object.assign(s.stages.result[1].supplies, {
-    missingMl: 700, capacityGapMl: 600, missingG: 12, skipped: ["Source <test>"],
+    campBudget: dinnerBudget(false), missingMl: 700, capacityGapMl: 600, missingG: 12, skipped: ["Source <test>"],
   });
   s.stages.result[2].supplies.fills = ["Source du lac"];
   const html = renderBook("autonomy", s);
