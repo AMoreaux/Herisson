@@ -136,12 +136,12 @@ impl Adventure {
             .atlas
             .get(self.journey.objective())
             .or_else(|| self.nearby_door(p).filter(|site| !site.at_door(p)));
-        json!({"watch":self.pack.tracks_enabled(),"gps":self.pack.gps(),
+        let mut status = json!({"watch":self.pack.tracks_enabled(),"gps":self.pack.gps(),
             "lifetime":self.journey.lifetime_metres(),
             "planStep":self.book.plan.completed(),
             "mapped":self.book.current.points.len()>1 || !self.book.history.is_empty()
                 || self.journey.destination().is_some() || self.pack.tracks_enabled() || self.pack.charts().next().is_some(),
-            "position":p,"partners":self.people.partners(),"following":self.follow.as_ref().map(|f| &f.id),
+            "position":p,"partners":self.people.partners(),
             "dream":self.dream.as_ref().map(|d|json!({"id":d.story.id(),"time":d.seconds(),"paused":d.paused,"remaining":self.dream_remaining()})),
             "evening":self.evening.map(|s|{
                 let (kind,linger,end) = match s {
@@ -162,7 +162,9 @@ impl Adventure {
             "goal":goal.map(|s|self.site_view(s,p)),"notice":self.save_error.unwrap_or(&self.notice),
             "ghost":self.book.records.gap(),"sight":self.sight.map(|_|self.pack.zoom()),"size":self.party.size(),"waiting":self.party.paused(),
             "incident":self.journey.incident(),"effect":self.journey.effect(&self.physio.run),
-            "campFire":self.fire,"campPreview":self.preview.is_some(), "camp":self.pack.camp_status(),"rev":self.revision,"busy":self.pack.busy_s(),"busyLabel":self.pack.busy_label(&self.physio.run),"lamp":self.pack.light(),"lampPct":self.pack.lamp_charge()})
+            "campFire":self.fire,"campPreview":self.preview.is_some(), "camp":self.pack.camp_status(),"rev":self.revision,"busy":self.pack.busy_s(),"busyLabel":self.pack.busy_label(&self.physio.run),"lamp":self.pack.light(),"lampPct":self.pack.lamp_charge()});
+        status["following"] = json!(self.follow.as_ref().map(|f| &f.id));
+        status
     }
     pub(in crate::app) fn visible(&self, id: &str) -> bool {
         self.book.knows(id) || self.journey.visited(id)
