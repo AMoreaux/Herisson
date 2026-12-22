@@ -178,3 +178,97 @@ impl Motion {
         }
     }
 }
+
+/// Balance response in real seconds. Contact indices use the walking clip's
+/// left/right order. The clip continues underneath the recovery.
+#[derive(Default)]
+pub struct IceBalance {
+    steps: u8,
+    cooldown: f32,
+    slip: Option<(usize, f32)>,
+    brace: f32,
+}
+
+impl IceBalance {
+    pub fn advance(&mut self, dt: f32, contact: Option<usize>, ice: bool, spikes: bool) {
+        let dt = dt.clamp(0., 0.15);
+        self.cooldown = (self.cooldown - dt).max(0.);
+        self.brace = (self.brace + if ice && spikes { dt * 4. } else { -dt * 4. }).clamp(0., 1.);
+        if let Some((_, age)) = &mut self.slip {
+            *age += dt;
+            if *age >= 0.94 {
+                self.slip = None;
+            }
+        }
+        if !ice || spikes || self.cooldown > 0. {
+            self.steps = 0;
+        } else if let Some(foot) = contact {
+            self.steps += 1;
+            if self.steps == 3 {
+                self.slip = Some((foot, 0.));
+                self.cooldown = 8.;
+                self.steps = 0;
+            }
+        }
+    }
+
+    pub fn recovering(&self) -> bool {
+        self.slip.is_some()
+    }
+
+    pub fn apply(&self, rig: &Rig, pose: &mut Pose) {
+        if self.slip.is_none_or(|(_, t)| t == 0.) && self.brace == 0. {
+            return;
+        }
+        let (foot, t) = self.slip.unwrap_or((0, 1.));
+        let side = if foot == 0 { 1. } else { -1. };
+        // The leg slides first. The chest recoils and the arms stay out
+        // through the next support while the sliding foot comes back.
+        let slide = ramp(t, 0., 0.14) - ramp(t, 0.16, 0.38);
+        let catch = ramp(t, 0.035, 0.24) - ramp(t, 0.28, 0.74);
+        let arms = ramp(t, 0.055, 0.27) - ramp(t, 0.39, 0.94);
+        let before = rig.globals(pose);
+        rig.apply_posture(
+            pose,
+            -0.062 * catch - 0.022 * self.brace,
+            11. * catch - 3. * self.brace,
+        );
+        rig.rotate_global(
+            pose,
+            &before,
+            rig.spine,
+            Quat::from_rotation_z(side * 0.19 * catch),
+        );
+        for (i, leg) in rig.legs.iter().enumerate() {
+            let sign = if i == 0 { 1. } else { -1. };
+            let mut ankle = before[leg.foot].w_axis.truncate();
+            ankle.x += sign * 0.035 * self.brace;
+            if i == foot {
+                ankle += Vec3::new(side * 0.16, 0., 0.13) * slide;
+            }
+            let g = rig.globals(pose);
+            rig.two_bone(pose, &g, *leg, ankle);
+            let g = rig.globals(pose);
+            let restore = rig.parent_rotation(&before, leg.foot)
+                * rig.parent_rotation(&g, leg.foot).inverse();
+            rig.rotate_global(pose, &g, leg.foot, restore);
+            if arms > 0. {
+                if let Some(hand) = rig
+                    .names
+                    .iter()
+                    .position(|name| name == ["hand_l", "hand_r"][i])
+                {
+                    let [upper, lower] = rig.arms[i];
+                    let shoulder = g[upper].w_axis.truncate();
+                    rig.reach_for(
+                        pose,
+                        [upper, lower, hand],
+                        shoulder + Vec3::new(sign * 0.55, -0.12 + sign * side * 0.12, 0.16),
+                        Vec3::new(sign * 0.2, -1., -0.5),
+                        arms,
+                    );
+                }
+            }
+        }
+    }
+}

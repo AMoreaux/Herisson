@@ -693,7 +693,15 @@ impl App {
     /// Leave space for the skyline. At close zoom keep the runner in frame.
     fn chase_pitch(&self, pitch: f64) -> f32 {
         if crate::ortho::illustrated() {
-            pitch as f32 + (self.trail.camera.distance as f32 * 3.0 - 8.0).clamp(0.0, 11.0)
+            let skyline = (self.trail.camera.distance as f32 * 3.0 - 8.0).clamp(0.0, 11.0);
+            if self.trail.adventure.is_some()
+                && self.mobile.is_some()
+                && self.canvas.has_attribute("data-sheet")
+            {
+                pitch as f32 + skyline - 11.
+            } else {
+                pitch as f32 + skyline
+            }
         } else {
             pitch as f32
         }
@@ -1814,6 +1822,10 @@ impl App {
     }
 
     pub(super) fn trail_orbit(&mut self, yaw_deg: f32, pitch_deg: f32) {
+        if self.nav.view == super::app_navigation::View::Drone && self.trail.adventure.is_some() {
+            self.nav.drone.rotate(yaw_deg, pitch_deg);
+            return;
+        }
         if let Some(pitch) = &mut self.trail.eye_pitch {
             *pitch = (*pitch - pitch_deg).clamp(-85., 85.);
             self.trail.camera.orbit(yaw_deg as f64, 0.);
@@ -1828,6 +1840,10 @@ impl App {
             return;
         }
         if delta_y == 0. {
+            return;
+        }
+        if self.nav.view == super::app_navigation::View::Drone && self.trail.adventure.is_some() {
+            self.nav.drone.zoom(-delta_y.signum() as f32);
             return;
         }
         if self.trail.eye_pitch.is_some() {
@@ -2105,7 +2121,7 @@ impl App {
             let (yaw, tilt, zoom) = self
                 .mobile
                 .as_ref()
-                .map_or((0., 0., 1.), |v| v.drone_orbit());
+                .map_or_else(|| self.nav.drone.pose(), |v| v.drone_orbit());
             // Leave room for both pegs on narrow portrait screens.
             let distance = 7.8_f32.max(4.7 / self.gpu_aspect().max(0.35));
             // Start slightly off the entrance so the walker sits beside
@@ -2240,6 +2256,26 @@ impl App {
                 reduced,
                 dt,
             );
+            let slope_frame = self.trail.adventure.as_mut().map_or(0., |a| {
+                let enabled = !reduced
+                    && a.preview.is_none()
+                    && self.trail.eye_pitch.is_none()
+                    && self.seat.is_none()
+                    && self.fauna.shelter.is_none()
+                    && matches!(
+                        self.nav.view,
+                        super::app_navigation::View::Chase | super::app_navigation::View::Drone
+                    );
+                a.slope_framing.advance(
+                    dt as f32,
+                    self.trail.slope as f32,
+                    self.trail.speed > 0.1
+                        && !self.trail.free.swimming
+                        && !self.trail.free.reversing
+                        && !a.playback.paused(),
+                    enabled,
+                )
+            });
             self.camera = if let Some(pitch_deg) = self.trail.eye_pitch {
                 self.gpu.runner.visible = false;
                 let [x, y, z] = self.trail.feet;
@@ -2269,12 +2305,15 @@ impl App {
                 self.drone_camera(
                     Vec3::new(x as f32, y as f32 + 1.15, z as f32),
                     heading as f32,
+                    slope_frame,
                 )
             } else {
                 Camera {
                     position: Vec3::new(eye[0] as f32, eye[1] as f32, eye[2] as f32),
                     heading_deg: heading as f32,
-                    pitch_deg: self.chase_pitch(pitch),
+                    // The chase orbit already follows the grade. Just open the skyline.
+                    pitch_deg: self.chase_pitch(pitch)
+                        + 2. * slope_frame * self.trail.camera.yaw_offset.to_radians().cos() as f32,
                     fov_y_deg: TRAIL_FOV_DEG as f32,
                 }
             };
@@ -2815,8 +2854,12 @@ impl App {
                 );
             }
         }
-        let gesture = st.adventure.as_ref().and_then(|a| a.gestures.motion);
-        let ridge = st.adventure.as_ref().and_then(|a| a.ridge.as_ref());
+
+        let ridge = st
+            .adventure
+            .as_ref()
+            .and_then(|a| a.ridge.as_ref())
+            .map(|r| r.breath());
         // Let the last stride settle for 0.6 s without changing the speed,
         // effort or distance recorded by the expedition.
         let blend_dt = if ridge.is_some() && v == 0. {
@@ -2836,6 +2879,33 @@ impl App {
             cadence
         };
         rig.advance_phases(&mut st.phases, weights, v, dt, cadence * tempo);
+        let standing = on_foot || (walking.is_none() && adventure_look.is_some());
+        let surface = self
+            .trail_state
+            .areas
+            .as_ref()
+            .filter(|_| standing)
+            .map(|areas| areas.flags_at(st.feet[0], st.feet[2]))
+            .unwrap_or_default();
+        let cover = self.weather.snowpack.cover(st.feet[1] as f32);
+        // One contact drives the recovery, sole imprint and powder kick.
+        let mut contact = None;
+        if let (Some(a), Some(walk)) = (&mut st.adventure, walking) {
+            contact = a.footprints.contact(st.phases[1], walk);
+            if self.weather.reduced {
+                a.gestures.balance = Default::default();
+            } else if on_foot {
+                let ice =
+                    walk && !surface.water && crate::footprints::bare_ice(surface.glacier, cover);
+                a.gestures.footing(
+                    dt as f32,
+                    contact,
+                    ice,
+                    ice && a.physio.run.equip().crampons,
+                );
+            }
+        }
+        let gesture = st.adventure.as_ref().and_then(|a| a.gestures.motion);
         let (pelvis, torso) = descent_posture(st.slope, moving);
         let k = (dt / ANIM_BLEND_S).min(1.0);
         st.posture.0 += (pelvis - st.posture.0) * k;
@@ -2865,7 +2935,7 @@ impl App {
             if let Some(h) = st.adventure.as_ref().and_then(|a| a.encounter.hiker) {
                 rig.greet(&mut pose, -h.side, h.greeting, h.nod, false);
             }
-            let breath = ridge.map_or(0., |r| r.breath());
+            let breath = ridge.unwrap_or(0.);
             rig.apply_posture(&mut pose, st.posture.0 as f32, st.posture.1 as f32 + breath);
             if let Some(motion) = gesture {
                 motion.apply(rig, &mut pose);
@@ -2873,6 +2943,7 @@ impl App {
             if let Some(a) = &st.adventure {
                 let angles = a.gestures.gaze.angles;
                 rig.glance(&mut pose, angles.x, angles.y);
+                a.gestures.balance.apply(rig, &mut pose);
             }
             (anchor, st.heading as f32, pose)
         };
@@ -2892,14 +2963,8 @@ impl App {
             .unwrap_or(feet.y);
         }
         // Lower only the visual rig. IK, shadows and navigation keep the terrain datum.
-        let sink = if (on_foot || (walking.is_none() && adventure_look.is_some()))
-            && !self
-                .trail_state
-                .areas
-                .as_ref()
-                .is_some_and(|areas| areas.flags_at(feet.x.into(), feet.z.into()).water)
-        {
-            0.115 * crate::footprints::loose(self.weather.snowpack.cover(feet.y))
+        let sink = if standing && !surface.water {
+            0.115 * crate::footprints::loose(cover)
         } else {
             0.
         };
@@ -2950,34 +3015,27 @@ impl App {
             rig.foot_ik_with_lift(&mut pose, &ground, &normal, ik, lift);
         }
         let n = normal_at(feet.x, feet.z);
-        if let (Some(a), Some(moving)) = (&mut st.adventure, walking) {
-            if let Some(foot) = a.footprints.contact(st.phases[1], moving) {
-                // In the runner mesh the middle of the sole is just
-                // ahead of the ankle. Use the actual post-IK placement.
-                let mut sole = model.transform_point3(rig.ankles(&pose)[foot] + Vec3::Z * 0.075);
-                sole.y = height(sole.x, sole.z);
-                let surface = self
-                    .trail_state
-                    .areas
-                    .as_ref()
-                    .map(|areas| areas.flags_at(sole.x.into(), sole.z.into()))
-                    .unwrap_or_default();
-                if !surface.water {
-                    if !self.weather.reduced {
-                        a.powder.kick(
-                            sole,
-                            heading,
-                            crate::footprints::loose(self.weather.snowpack.cover(sole.y)),
-                        );
-                    }
-                    a.footprints.stamp(
+        if let (Some(a), Some(foot)) = (&mut st.adventure, contact) {
+            // In the runner mesh the middle of the sole is just
+            // ahead of the ankle. Use the actual post-IK placement.
+            let mut sole = model.transform_point3(rig.ankles(&pose)[foot] + Vec3::Z * 0.075);
+            sole.y = height(sole.x, sole.z);
+            let surface = self
+                .trail_state
+                .areas
+                .as_ref()
+                .map(|areas| areas.flags_at(sole.x.into(), sole.z.into()))
+                .unwrap_or_default();
+            if !surface.water {
+                if !self.weather.reduced {
+                    a.powder.kick(
                         sole,
                         heading,
-                        foot,
-                        &self.weather.snowpack,
-                        surface.glacier,
+                        crate::footprints::loose(self.weather.snowpack.cover(sole.y)),
                     );
                 }
+                a.footprints
+                    .stamp(sole, heading, foot, &self.weather.snowpack, surface.glacier);
             }
         }
         rig.swim_pose(&mut pose, st.swim);

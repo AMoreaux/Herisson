@@ -1,7 +1,7 @@
 import { legacySips } from "./race-catalog.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gestures, transform, mobileClock, sheetGrip, sheetStep, drinkStock, raceConditions } from "./mobile.js";
+import { setMobileViews, gestures, transform, mobileClock, sheetGrip, sheetStep, drinkStock, raceConditions } from "./mobile.js";
 
 test("broadcast and renderer share steady 30 Hz deadlines across jitter and suspend", () => {
   for (const hz of [30, 60, 75, 90, 120, 144]) {
@@ -162,4 +162,25 @@ test("a grip commits only the captured gesture, including taps and keyboard acti
   send("up", 20);
   assert.deepEqual(events, [60, -55, 0, 0]);
   assert.equal(preview.at(-1), 0);
+});
+
+test("Adventure starts in chase with four views and restores the race menu on exit", () => {
+  const view = { replaceChildren(...options) { this.options = options; } };
+  const original = globalThis.Option;
+  globalThis.Option = class {
+    constructor(label, value) { this.label = label; this.value = value; }
+  };
+  try {
+    setMobileViews(view, true);
+    assert.equal(view.value, "chase");
+    assert.deepEqual(view.options.map(o => [o.label, o.value]), [
+      ["Immersive", "eyes"], ["Poursuite", "chase"], ["Drone", "drone"], ["Carte", "map"],
+    ]);
+    setMobileViews(view, false);
+    assert.equal(view.value, "map");
+    assert.deepEqual(view.options.map(o => o.value), ["map", "drone", "eyes"]);
+  } finally {
+    if (original === undefined) delete globalThis.Option;
+    else globalThis.Option = original;
+  }
 });
