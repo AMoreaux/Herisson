@@ -1238,7 +1238,11 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
         let facets = granite_faces(q+0.075*grit,sun.xz,direct,mottle+grit);
         ground *= 1.+relief*(facets+0.18*grit);
     }
-    ground *= mix(vec3<f32>(1.0),vec3<f32>(0.24,0.47,0.68)*canopy(season,beech,0.45),forest);
+    // Broken undergrowth merges into the canopy at the scale of a stand.
+    // Reuse the terrain fields so the tree line costs no new texture reads.
+    let thicket = smoothstep(-0.35,0.43,field+0.56*mottle);
+    let understory = mix(vec3<f32>(0.15,0.34,0.56),vec3<f32>(0.48,0.69,0.52),thicket);
+    ground *= mix(vec3<f32>(1.),understory*canopy(season,beech,0.45),forest);
     if close*mineral*(1.-snow) > 0.01 {
         ground *= mix(vec3<f32>(1.),mineral_tint(world,pixel),close*mineral);
     }

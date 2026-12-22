@@ -77,6 +77,19 @@ fn veg_bayer(p: vec2<f32>) -> f32 {
     return (f32(4u * b2_lo + b2_hi) + 0.5) / 16.0;
 }
 
+// Crown base and diameter in tree heights, matching ridge_conifer.
+// Keep a little space on each side for the displaced upper leader.
+fn ridge_profile(model: f32) -> vec2<f32> {
+    switch i32(model+0.5) {
+        case 0: { return vec2<f32>(0.16,0.52); }
+        case 1: { return vec2<f32>(0.27,0.59); }
+        case 2: { return vec2<f32>(0.38,0.63); }
+        case 3: { return vec2<f32>(0.09,0.44); }
+        case 4: { return vec2<f32>(0.18,0.31); }
+        default: { return vec2<f32>(0.24,0.41); }
+    }
+}
+
 @vertex
 fn vs_veg(in: VegIn) -> VegOut {
     var out: VegOut;
@@ -158,7 +171,7 @@ fn vs_veg(in: VegIn) -> VegOut {
             width = 0.48;
         }
         if conifer {
-            width = select(0.55,0.39,model >= 3.0)*spread;
+            width = 1.16*ridge_profile(model).y*spread;
         }
         world = base + right * in.position.x * size * width + vec3<f32>(0.0, in.position.y * size, 0.0);
         n = vec3<f32>(to_cam.x, 0.0, to_cam.y);
@@ -273,7 +286,14 @@ fn vs_veg(in: VegIn) -> VegOut {
     out.fade = vec2<f32>(select(1.0, fade_in, band > 0), fade_out);
     out.local = vec4<f32>(in.position.x, in.position.y, model, in.part);
     if kind == 2 { out.local.x = in.part; }
-    if kind == 5 { out.local.w = bare; }
+    if kind == 5 {
+        out.local.w = bare;
+        if conifer {
+            // Normalise the coordinate by crown diameter, not quad width.
+            out.local.x *= 1.16;
+            out.local.w = ridge_profile(model).x;
+        }
+    }
     if kind == 2 || kind == 3 { out.local.w = in.inst_b.z; }
     if cretes() && (kind == 0 || kind == 5) {
         // Vary foliage by stand and by individual even on distant quads.
@@ -281,6 +301,12 @@ fn vs_veg(in: VegIn) -> VegOut {
         let tint_key = 0.72*in.inst_a.z + 0.28*in.inst_b.z;
         let leaf = mix(vec3<f32>(0.62,0.86,1.12),vec3<f32>(1.73,1.25,0.71),tint_key);
         out.color *= select(vec3<f32>(1.0),leaf,foliage);
+    }
+    if conifer && (kind == 5 || in.part > 0.5) {
+        // Tint by tree, never by screen pixel. The same seed survives every LOD.
+        let age = 0.66*in.inst_b.z + 0.34*in.inst_a.z;
+        out.color = mix(vec3<f32>(0.015,0.082,0.097),vec3<f32>(0.165,0.325,0.117),age);
+        if model >= 3.0 { out.color *= vec3<f32>(0.65,0.84,1.04); }
     }
     if kind == 6 {
         // Preserve the root position for trail and water masks. The last
@@ -333,11 +359,15 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
         var nx = 0.0;
         var trunk = false;
         if (species < 1.5) {
-            let start = select(0.14, 0.14+0.055*in.local.z, cretes() && species < 0.5);
-            let half = 0.5 * clamp((1.0 - y) / (1.0 - start), 0.0, 1.0);
-            let ragged = select(0.06,0.10,cretes()) * sin(y * 47.0 + in.local.z) * (1.0 - y);
-            inside = y > start && abs(x) < half + ragged;
-            nx = x / max(half, 0.02);
+            let start = select(0.14,in.local.w,cretes());
+            let h = clamp((y-start)/(1.-start),0.,1.);
+            let pine = species < 0.5;
+            let taper = select(1.-h,1.-h*h,pine);
+            let tier = fract(h*select(4.,3.,pine));
+            let radius = 0.5*taper*(1.-0.38*tier);
+            let bend = select(0.06,0.18,pine)*h*h*sin(2.4*in.local.z-1.);
+            inside = y > start && abs(x-bend) < radius;
+            nx = (x-bend)/max(radius,0.02);
         } else {
             var cy = 0.66;
             var ry = 0.32;
@@ -351,7 +381,7 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             nx = e.x;
         }
         // A forked silhouette replaces the distant crown in winter.
-        if in.local.w > 0. {
+        if species == 2. && in.local.w > 0. {
             let bare = in.local.w;
             let shrinking = length(vec2<f32>(x*2.,(y-0.66)/0.32));
             inside = inside && shrinking < 1.-bare;
@@ -466,6 +496,15 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             let foliage = mix(needles,vec3<f32>(1.55,1.18,0.76),0.50*edge);
             let tint = mix(vec3<f32>(0.33,0.39,0.57),vec3<f32>(1.0),day);
             painted = green*tint*foliage + color*warm*(0.32+plane*beam*1.72);
+            if in.local.z < 6. {
+                // Dark lower boughs, light-catching upper planes. Use the
+                // same height ramp for the distant camera-facing trees.
+                let high = smoothstep(0.17,0.98,in.local.y);
+                let top = mix(vec3<f32>(0.39,0.61,0.76),vec3<f32>(1.32,1.22,0.86),high);
+                let light = 0.39+0.46*high+beam*(0.21+0.78*plane);
+                let needles_lit = color*top*light*warm;
+                painted = needles_lit+green*(0.41+0.25*high);
+            }
             painted *= leaf_tone*mix(1.0,tiers,1.0-smoothstep(80.0,250.0,dist));
         } else if kind == 4 {
             painted = mix(vec3<f32>(0.25,0.30,0.43),warm,0.2+0.8*plane*beam);
