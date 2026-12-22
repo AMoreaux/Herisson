@@ -538,6 +538,7 @@ impl Journey {
         if req.snow_gear {
             gear.include(Class::Snow, need(req.snow_axe));
         }
+        info["technical"] = json!(gear.technical);
         info["gear"] = gear.view(pack);
         info
     }

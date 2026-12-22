@@ -57,6 +57,24 @@ La grille de jeu `relief.bin` contient 400 × 400 cellules de 50 m avec altitude
 
 Relief Copernicus DEM GLO-30. Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA, all rights reserved.
 
+### Diagnostic du terrain dans Aventure
+
+Le [moteur de détection](../crates/pyren3d-terrain/src/sortie/sim/aventure/terrain.rs) décrit le sol et les passages techniques sans ouvrir de voie. Les réponses `info` des vues `advice` et `passages` comprennent une lecture `terrain` à la position du personnage, dans la direction où il regarde. Les plans GPS et les étapes d’expédition fournissent aussi un profil `technical` dans leurs données d’accès. Ces informations sont destinées au moteur et ne déclenchent aucune alerte à l’écran.
+
+Le diagnostic mesure la pente locale signée en degrés, un mètre devant et un mètre derrière, dans l’axe du trajet. Une traversée de niveau peut donc longer un versant très incliné sans déclencher le seuil de pente. La [prévision GPS](../crates/pyren3d-terrain/src/sortie/sim/aventure/supplies/profile.rs) sonde cet angle au moins tous les mètres. Le sol, la neige et la cotation du sentier proviennent des échantillons de matériel espacés de 3 m au maximum. Les limites des sections restent approximatives.
+
+| Priorité | Diagnostic dans le jeu |
+| --- | --- |
+| Eau | Aucune pente ni section technique pour la nage |
+| Au-delà de 50° en valeur absolue | Dépassement de la limite de marche, quelle que soit la surface terrestre |
+| Glacier ou sol gelé | Section technique même à faible pente |
+| De 30° à 50° inclus, dans les deux sens | Pente raide, avec distinction du rocher et de la neige |
+| Sentier coté T4, T5 ou T6 | Sentier technique si aucun des critères précédents ne s’applique |
+
+Le seuil de 30° est une convention de jeu. Le sol reste décrit séparément, notamment pour distinguer éboulis et roche nue. Une absence de données de pente donne `slopeDeg: null`. Les autres indices connus restent utilisables. Aucune cotation d’escalade ne peut être déduite de ce diagnostic.
+
+Le profil regroupe les portions contiguës par type et surface et sépare les montées des descentes pour les seuils de pente. Les 32 premières sections indiquent les distances horizontales depuis le départ (`fromM`, `toM`) et la lecture à la pente absolue maximale (`peak`). Même si `truncated` signale des sections supplémentaires, `firstBeyondWalkingM` donne la distance de la première sonde au-delà de 50° et `missingSlope` signale tout manque de relief terrestre. La pente lissée de l’effort, les refus locaux de déplacement et le premier contrôle bloquant `firstBlock` restent indépendants de ce profil.
+
 ### Règles des passages
 
 - La [matrice de matériel](../crates/pyren3d-terrain/src/physio/materiel.rs) détermine le besoin de crampons et de piolet. Le conseil tient compte de la compatibilité du modèle porté avec le terrain, même en solo sur un névé. Les contrôles saisonniers du jeu hors glacier commencent à 2 500 m sur les versants d’au moins 20°. Les pas réels conservent aussi les contrôles physiques du simulateur.

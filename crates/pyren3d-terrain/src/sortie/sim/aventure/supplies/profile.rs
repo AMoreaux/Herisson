@@ -1,6 +1,6 @@
 //! The GPS profile is shared by the viewer and the native expedition replay.
 //! Keep the displayed surface for slope probes separate from the elevation model.
-use super::super::SPEED;
+use super::super::{terrain, SPEED};
 use super::{Sortie, Supplies};
 use crate::{aventure_atlas::FirstApproach, weather, AreaFlags, Difficulty};
 
@@ -119,7 +119,29 @@ pub fn forecast_profile(
                 } else {
                     impact.need
                 };
-                supplies.gear.sample(impact, length + f * len, exempt);
+                let end = length + f * len;
+                supplies.gear.sample(impact, end, exempt);
+                // Probe short ledges without changing the physiology or steering cadence.
+                // Ground cover and trail grade use the existing equipment sample.
+                let probes = ds.ceil() as usize;
+                for i in 0..probes {
+                    let back = (probes - i - 1) as f64 / probes as f64;
+                    let p = [
+                        a - (u - x) * back / steps as f64,
+                        b - (v - y) * back / steps as f64,
+                    ];
+                    let local = if flags.water {
+                        None
+                    } else {
+                        terrain::angle(map, p, heading)
+                    };
+                    let at = end - back * ds;
+                    supplies.gear.technical.push(
+                        (at - ds / probes as f64).max(0.),
+                        at,
+                        terrain::TerrainReading::classify(flags, impact.class, difficulty, local),
+                    );
+                }
                 run.rt.mods = weather::physio_modifiers(Default::default(), wx.as_ref());
                 run.rt.mods.trail = Some(
                     m_tech(Params::v1(), difficulty, surface) > 1.
