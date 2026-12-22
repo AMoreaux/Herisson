@@ -1,3 +1,4 @@
+import { audioOutput } from "./master-audio.js";
 import { shelterAmbience } from "./camp-audio.js";
 import { perspective, reflections, storyStage } from "./story-acoustics.js";
 
@@ -290,7 +291,7 @@ export function landscapeAmbience(ctx, levels = {}) {
     if (!bed) {
       output = ctx.createGain();
       output.gain.value = 0;
-      output.connect(ctx.destination);
+      output.connect(audioOutput(ctx));
       noise ??= stereoNoise(ctx);
       const spatial = story || adventure;
       if (spatial) impulse ??= reflections(ctx);

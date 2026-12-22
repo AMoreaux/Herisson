@@ -1,3 +1,4 @@
+import { audioOutput } from "./master-audio.js";
 import { passageVoice } from "./passage.js";
 import { outdoorLevel } from "./story-acoustics.js";
 import { storyMix } from "./parentheses.js";
@@ -139,6 +140,7 @@ function ambience() {
     };
     return () => slider.valueAsNumber / 100;
   }
+  volumeControl("master-volume", "pyren3d.master.volume", 1);
   const waterVolume = volumeControl("water-volume", keys.water, volume ? 0.45 : 0, () => water?.([], 0));
   const landscapeVolume = volumeControl("landscape-volume", keys.landscape,
     volume || waterVolume() ? 0.45 : 0, () => landscape?.(null, 0));
@@ -161,7 +163,7 @@ function ambience() {
       landscape = landscapeAmbience(ctx, levels);
       master = ctx.createGain();
       master.gain.value = volume;
-      master.connect(ctx.destination);
+      master.connect(audioOutput(ctx));
       for (const [k, name] of [
         [1, "marmotte"],
         [5, "mouton"],

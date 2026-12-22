@@ -1,3 +1,4 @@
+import { audioOutput } from "./master-audio.js";
 // The tent stays at the bivouac when the dream changes location or time.
 const clamp = x => Math.max(0, Math.min(1, x));
 
@@ -72,7 +73,7 @@ export function shelterAmbience(ctx, volumes = {}) {
   function start(noise, t) {
     const output = ctx.createGain(), direction = ctx.createStereoPanner();
     output.gain.value = 0;
-    direction.connect(output).connect(ctx.destination);
+    direction.connect(output).connect(audioOutput(ctx));
     const sources = [];
     function loop(buffer) {
       const source = ctx.createBufferSource();

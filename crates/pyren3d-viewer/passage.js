@@ -1,3 +1,4 @@
+import { audioOutput } from "./master-audio.js";
 // Colour, path of the light, number of lights, first and last frequency (Hz).
 export const passages = {
   noel: ["#ffe1a0", "star", 40, 659, 988],
@@ -132,8 +133,8 @@ export function passageVoice(ctx, id) {
   filter.type = "bandpass";
   const breath = ctx.createGain(), note = ctx.createGain();
   breath.gain.value = note.gain.value = 0;
-  air.connect(filter).connect(breath).connect(ctx.destination);
-  tone.connect(note).connect(ctx.destination);
+  air.connect(filter).connect(breath).connect(audioOutput(ctx));
+  tone.connect(note).connect(audioOutput(ctx));
   air.start();
   tone.start();
   return (t, level) => {

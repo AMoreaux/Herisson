@@ -1,3 +1,4 @@
+import { audioOutput } from "./master-audio.js";
 // Two mono beds in listener coordinates (right, up, back). The water is
 // synthesized locally once per audio context. No streaming or microphone.
 export function waterSample(rate, fall, random = Math.random) {
@@ -52,7 +53,7 @@ export function waterAmbience(ctx) {
     pan.rolloffFactor = 0;
     const gain = ctx.createGain();
     gain.gain.value = 0;
-    source.connect(gain).connect(pan).connect(ctx.destination);
+    source.connect(gain).connect(pan).connect(audioOutput(ctx));
     source.onended = () => pan.disconnect();
     source.start(t);
     return { source, pan, gain };
