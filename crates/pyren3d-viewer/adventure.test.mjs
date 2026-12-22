@@ -1473,3 +1473,15 @@ test("the report retains activated ranks and separates paid and cancelled return
   assert.match(html, /Prime de retour annulée.*12 gouttes/s);
   assert.doesNotMatch(renderBook("report", { journey, history: [{ at: 1700000000, cause: "Ancien" }] }), /Progrès au réveil/);
 });
+
+test("turnaround reserves include outbound shortages and keep one-way plans unchanged", async () => {
+  const { returnBudget } = await import("./adventure-inventory.js");
+  const plan = { waterMl: 500, carbsG: 65, needMl: 800, needG: 50 };
+  assert.equal(returnBudget(plan), "");
+  plan.outbound = { needMl: 600, needG: 30 };
+  const html = returnBudget(plan);
+  assert.match(html, /0 ml au demi-tour · 200 ml pour rentrer/);
+  assert.match(html, /Manque 300 ml/);
+  assert.match(html, /35 g au demi-tour · 20 g pour rentrer/);
+  assert.match(html, /Reste 15 g/);
+});
