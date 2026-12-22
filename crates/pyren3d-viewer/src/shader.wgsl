@@ -70,8 +70,8 @@ struct Frame {
     ridge_top: vec4<f32>, // zenith, day weight
     ridge_rim: vec4<f32>, // horizon, grazing light weight
     ridge_mist: vec4<f32>, // middle distance, extinction per metre
-    ridge_shade: vec4<f32>,
-    ridge_sun: vec4<f32>,
+    ridge_shade: vec4<f32>, // shadow tint, daylight contrast
+    ridge_sun: vec4<f32>, // sunlight tint, amber weight
     contact: vec4<f32>,
     print_region: vec4<f32>, // southwest origin, reciprocal cell size, number of prints
     headlamps: array<vec4<f32>,8>, // pairs of lens/range and aim/intensity
@@ -121,11 +121,13 @@ fn ridge_sky(dir: vec3<f32>) -> vec3<f32> {
     let warmth = frame.ridge_rim.w;
     // Keep the horizon colour shared with terrain fog. Between the peach
     // horizon and the zenith, a cooler band appears opposite the sun.
-    let t = smoothstep(0.,mix(0.39,0.52,frame.ridge_top.w),height);
+    let t = smoothstep(0.,mix(0.29,0.43,frame.ridge_top.w),height);
     let rose = mix(vec3<f32>(0.42,0.18,0.43),vec3<f32>(0.94,0.32,0.29),toward);
-    let sky = mix(frame.ridge_rim.rgb,frame.ridge_top.rgb,t);
+    let glow = toward*toward*toward*toward;
+    let horizon = mix(frame.ridge_rim.rgb,vec3<f32>(1.,0.74,0.32),glow*frame.ridge_sun.w);
+    let sky = mix(horizon,frame.ridge_top.rgb,t);
     let belt = 4.*t*(1.-t)*warmth;
-    return mix(sky,rose,0.68*belt)
+    return mix(sky,rose,0.78*belt)
         + vec3<f32>(0.25,0.16,0.062)*toward*toward*warmth*(1.-t) + 0.30*frame.atmosphere.w;
 }
 
@@ -144,21 +146,25 @@ fn ridge_noise(p: vec2<f32>) -> f32 {
 // the same moving cloud sheet. Absolute coordinates keep the shadows anchored.
 fn cloud_bank(origin: vec3<f32>, dir: vec3<f32>) -> f32 {
     let hit = origin.xz + dir.xz * (max(4300.0-origin.y,0.0)/max(dir.y,0.035));
-    let p = (hit - frame.cloud_sheet.xy) * 0.00115;
-    return 0.70*ridge_noise(p) + 0.30*ridge_noise(p*3.1) + 1.35*(frame.atmosphere.x-0.5);
+    // Long broken ribbons cut across the slopes. Keep the same projection
+    // in the sky and on the ground even when fine shadows are disabled.
+    let q = hit-frame.cloud_sheet.xy;
+    let p = vec2<f32>(q.x+0.38*q.y,q.y-0.38*q.x)*vec2<f32>(0.0012,0.0025);
+    var bank = 0.78*ridge_noise(p);
+    if frame.pad1.y > 0.5 { bank += 0.22*ridge_noise(p*3.1); }
+    return bank + 1.35*(frame.atmosphere.x-0.5);
 }
 
 fn ridge_visibility(world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>) -> f32 {
     let beam = sun_visibility(world,n,sun);
-    let landscape = frame.cloud_sheet.w > 0.5;
-    let strength = frame.cloud_sheet.z * smoothstep(0.02,0.20,sun.y);
-    if strength <= 0.0 || beam < 0.01 || frame.pad1.y < 0.5 || (!landscape && !cretes()) {
+    let strength = frame.cloud_sheet.z * smoothstep(0.015,0.12,sun.y);
+    if strength <= 0.0 || beam < 0.01 || frame.sun_dir.w >= 2.0 {
         return beam;
     }
     // A longer, softer penumbra as the sun approaches the horizon.
-    let width = mix(0.24,0.10,smoothstep(0.05,0.70,sun.y));
+    let width = mix(0.16,0.067,smoothstep(0.05,0.70,sun.y));
     let shadow = smoothstep(-width,width,cloud_bank(world,sun));
-    return beam * (1.0-0.82*shadow*strength);
+    return beam * (1.0-0.94*shadow*strength);
 }
 
 // The lower edge of the light climbs at dusk and descends at dawn.
@@ -242,16 +248,41 @@ fn ridge_clouds(sky: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
     if cover <= 0.0 || dir.y <= 0.0 { return sky; }
     let field = cloud_bank(frame.camera_pos.xyz,dir);
     let bank = field - 1.35*(cover-0.5);
-    let mask = smoothstep(-0.09,0.09,field);
+    // A grazing ray spans many cloud cells in a single pixel. Merge them
+    // into the horizon instead of drawing thin, flickering stripes.
+    let resolved = smoothstep(0.08,0.36,dir.y);
+    let width = mix(0.46,0.09,resolved);
+    let mask = smoothstep(-width,width,field);
     let edge = 1.0-0.55*smoothstep(-0.24,-0.15,bank)-0.45*smoothstep(0.06,0.18,bank);
     let tone = mix(frame.fog.rgb,frame.horizon.rgb,edge) * vec3<f32>(0.82,0.9,1.0);
     let sunset = mix(vec3<f32>(0.76,0.61,0.69),vec3<f32>(1.0),daylight());
     let cloud = tone*sunset*(0.76+0.37*edge)*(1.0-night()*0.72) + 0.3*frame.atmosphere.w;
-    return mix(sky,cloud,mask*smoothstep(0.0,0.20,dir.y)*smoothstep(0.0,0.14,cover));
+    let lining = (1.-smoothstep(0.,0.16,abs(field)))*max(dot(dir,frame.sun_dir.xyz),0.);
+    let backlit = cloud + vec3<f32>(0.60,0.32,0.105)*lining*frame.ridge_sun.w;
+    return mix(sky,backlit,mask*resolved*smoothstep(0.0,0.14,cover));
 }
 
 // Preserve colour separation in shade, but let overcast conditions cool
 // and desaturate every material together. Exposure comes from global light.
+// Split the light on the surfaces themselves, before fog and lamps.
+// Compress only bright channels so shaded snow keeps its blue detail.
+fn face_light(color: vec3<f32>, exposure: f32) -> vec3<f32> {
+    let gold = frame.ridge_sun.w;
+    let shade = mix(vec3<f32>(0.54,0.76,1.12),vec3<f32>(0.80,0.51,1.18),gold);
+    let key = mix(vec3<f32>(1.23,1.075,0.82),vec3<f32>(1.55,0.90,0.50),gold);
+    let lit = smoothstep(0.06,0.70,exposure);
+    let tint = mix(shade,key,lit);
+    let fill = mix(vec3<f32>(0.009,0.014,0.047),vec3<f32>(0.033,0.009,0.060),gold);
+    // The global weather exposure already dims the whole scene. Return
+    // some warm light only where the projected sheet leaves an opening.
+    let opening = frame.cloud_sheet.z*frame.atmosphere.x*lit;
+    let shaft = vec3<f32>(1.,0.68,0.28)*opening;
+    let graded = color*(tint+shaft) + 0.13*shaft + fill*(1.-lit);
+    let excess = max(graded-vec3<f32>(0.74),vec3<f32>(0.));
+    let rolled = graded-excess+excess/(1.+3.85*excess);
+    return mix(color,rolled,frame.ridge_shade.w*(1.-smoothstep(1.,2.,frame.sun_dir.w)));
+}
+
 fn ridge_tone(color: vec3<f32>) -> vec3<f32> {
     let value = dot(color,vec3<f32>(0.213,0.715,0.072));
     let cool = mix(color,value*vec3<f32>(0.70,0.87,1.06),0.40*frame.atmosphere.x);
@@ -1204,6 +1235,7 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     let receiver = clamp(0.56-0.44*dot(n.xz,sun.xz),0.,1.);
     let bounce = opposite*receiver*clear_sky*frame.sun_light.r*(1.-occlusion);
     ground += bounce_tint*bounce*(0.034+0.125*shade_weight);
+    ground = face_light(ground,visibility*max(facing,0.));
     ground = alpenglow(ground,world.y,sun.y,facing,visibility,snow);
     ground *= 1.-vec3<f32>(1.,0.92,0.78)*shelter*(1.-0.42*snow);
     let beam = headlamp_light(world,n) * (vec3<f32>(0.43) + min(ground,vec3<f32>(0.72)));

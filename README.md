@@ -43,6 +43,10 @@ Select a route and choose **Explorer en 3D** for a free run from the planner in 
 
 Illustré uses the existing OpenStreetMap extract for forest, scree, rock and glacier masks. On first use it rasterizes the areas into a 1024 × 1024 RGBA texture (4 MiB). Material colours and snow vary over the unchanged DEM. Moving cloud shadows use the same wind and cloud pattern as the sky. Reduced motion stops cloud drift and grass sway.
 
+For a moving light comparison, try `/?style=cretes&meteo=vent-fort&sun=midi#cam=0.64110,42.69276,2476,145,-15` and hold the camera still for 20 seconds. Sunlit breaks warm the slopes while sheltered faces stay blue. With detailed shadows off, one broad noise layer still projects the cloud sheet onto the terrain. The sky fades the pattern near the horizon to limit shimmer. These are stylised openings, not a volumetric simulation. Clear and uniformly overcast skies have no moving patches.
+
+The illustrated palette computes face contrast and low-sun warmth once per frame. Terrain, granite blocks and vegetation share the same highlight compression before haze and local lights. The effect fades out at night, under solid cloud and in the contour atlas. It uses existing uniforms and adds no render pass or texture.
+
 At the Pas de Mahomet, use `?style=cretes&sun=doree#cam=0.65644,42.63156,3415,159,-89` and enter Trail. The local visual mesh follows OpenStreetMap way 451568261. At levels 5 and 6 with grid spacing up to 10 m, it tapers the flanks below a narrow crest. This artistic shaping affects both terrain styles and the surface sampled underfoot. It does not replace the source elevations or provide navigation data. Illustré adds broken granite blocks with vegetation enabled. Coarse terrain keeps the original silhouette.
 
 Above 1,800 m, the third-person Trail camera samples both flanks at 7 and 18 m. A sustained drop on both sides raises the viewpoint by up to 4.4 m and pulls back by up to 5.2 m, with additional ground clearance as needed. The camera returns more slowly. The automatic lift preserves the saved zoom and eases away during manual input and is disabled with reduced motion.

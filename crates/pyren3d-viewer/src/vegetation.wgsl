@@ -397,7 +397,8 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     let dist = distance(in.world, frame.camera_pos.xyz);
     if cretes() {
         let day = daylight();
-        let beam = frame.sun_light.r * ridge_visibility(in.world,n,sun);
+        let sunlight = ridge_visibility(in.world,n,sun);
+        let beam = frame.sun_light.r * sunlight;
         let plane = 0.6*smoothstep(0.06,0.25,ndl)+0.4*max(ndl,0.0);
         let warm = mix(vec3<f32>(0.6,0.34,0.3),vec3<f32>(1.0,0.97,0.83),day);
         var painted = color*(0.48+1.05*plane*beam)*warm;
@@ -479,7 +480,8 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             powder = snow_palette(day,mix(vec3<f32>(1.),frame.disc.rgb,0.32*beam),plane*beam+0.08*ledge);
             powder *= 1.-0.24*skirt;
         }
-        let faded = ridge_haze(ridge_tone(mix(painted,powder,frost)),dist);
+        let surface = face_light(mix(painted,powder,frost),sunlight*max(ndl,0.));
+        let faded = ridge_haze(ridge_tone(surface),dist);
         return vec4<f32>(through_valley(mix(faded+0.43*camp_light(in.world)+headlamp_light(in.world,n)*(color+vec3<f32>(0.21)),ridge_sky(-view_dir),fog_amount(in.world)),in.world),1.0);
     }
     var visibility = 1.0;

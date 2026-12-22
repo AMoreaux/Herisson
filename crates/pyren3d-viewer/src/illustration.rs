@@ -270,7 +270,7 @@ pub fn advance_clouds(sheet: &mut [f32; 4], render: &RenderParams, dt: f32, land
         *offset += speed * dt;
     }
     let cover = render.cloud;
-    sheet[2] = smoothstep(0.04, 0.30, cover) * (1. - smoothstep(0.72, 0.96, cover));
+    sheet[2] = smoothstep(0.01, 0.19, cover) * (1. - smoothstep(0.72, 0.96, cover));
     sheet[3] = if landscape { 1. } else { 0. };
 }
 
@@ -620,6 +620,9 @@ mod tests {
         let mut weather = RenderParams::NEUTRAL;
         advance_clouds(&mut sheet, &weather, 1., true);
         assert_eq!(sheet, [0., 0., 0., 1.]);
+        weather.cloud = 0.12;
+        advance_clouds(&mut sheet, &weather, 0., true);
+        assert!(sheet[2] > 0.5 && sheet[2] < 1.);
         weather.cloud = 0.55;
         weather.wind = [6., 0.];
         advance_clouds(&mut sheet, &weather, 0.5, true);
