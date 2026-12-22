@@ -212,53 +212,106 @@ fn rng_for(salt: u64) -> CandidateRng {
 /// on a slope never floats.
 pub const TRUNK_SINK: f32 = 0.06;
 
-/// Hérisson keeps a stepped silhouette even at the middle distance. Use
-/// fewer, wider whorls on hook pines and a slender spire on firs.
+/// Base, width and bend of six silhouettes. The same profile drives the
+/// two meshes. The billboard shader uses the same base and diameter.
 pub fn ridge_conifer(fir: bool, variant: u8, lod: TreeLod) -> VegMesh {
     let mut rng = rng_for(0xC4E7 + u64::from(variant) + 3 * u64::from(fir));
     let full = lod == TreeLod::Full;
-    let v = f32::from(variant);
-    let mut m = VegMesh::default();
-    let (base, radius) = if fir {
-        (0.10 + 0.035 * v, 0.18 - 0.012 * v)
-    } else {
-        (0.14 + 0.065 * v, 0.215 + 0.018 * v)
+    let (base, radius, bend) = match (fir, variant) {
+        (true, 0) => (0.09, 0.22, 0.012),
+        (true, 1) => (0.18, 0.155, -0.028),
+        (true, _) => (0.24, 0.205, 0.04),
+        (false, 0) => (0.16, 0.26, -0.065),
+        (false, 1) => (0.27, 0.295, 0.10),
+        (false, _) => (0.38, 0.315, -0.145),
     };
+    let mut m = VegMesh::default();
     m.frustum(
         [0.; 2],
         -TRUNK_SINK,
-        0.021,
-        0.59,
+        0.022,
+        0.67,
         0.008,
         if full { 6 } else { 3 },
         0.,
         0.,
         &mut rng,
     );
-    let tiers = if full { 5 + u32::from(fir) } else { 3 };
-    for i in 0..tiers {
-        let t = i as f32 / tiers as f32;
-        let y = base + (1. - base) * t * 0.86;
-        let r = radius * (1. - 0.9 * t) * (0.90 + 0.18 * rng.next_f32());
-        let top = if i + 1 == tiers {
-            1.
-        } else {
-            y + (1. - base) * 1.61 / tiers as f32
-        };
-        let lean = if fir { 0.016 } else { 0.07 } * (v - 1.) * t;
+
+    // Independent skirts let daylight through between the branch tips.
+    // Pull the outer tips down but keep the underside attached to the stem.
+    let mut whorl = |x: f32, z: f32, y: f32, r: f32, top: f32, sides: u32| {
+        let start = m.vertices.len();
         m.frustum(
-            [lean, 0.],
+            [x, z],
             y,
             r,
             top,
             0.,
-            if full { 10 } else { 5 },
+            sides,
             1.,
-            if full { 0.28 } else { 0.12 },
+            if full { 0.33 } else { 0.13 },
             &mut rng,
         );
+        for pair in m.vertices[start..].chunks_exact_mut(2) {
+            let p = &mut pair[0].position;
+            let reach = (p[0] - x) / r;
+            p[1] += r * (0.24 * reach + 0.19 * (rng.next_f32() - 0.5));
+            p[2] *= if fir { 0.94 } else { 0.81 };
+        }
+    };
+    let tiers = if full { 5 } else { 3 };
+    for i in 0..tiers {
+        let t = i as f32 / tiers as f32;
+        let y = base + (1. - base) * t * 0.93;
+        let taper = if fir {
+            1. - 0.94 * t
+        } else {
+            1. - 0.83 * t * t
+        };
+        let r = radius * taper;
+        let top = if i + 1 == tiers {
+            1.
+        } else {
+            y + (1. - base) * 1.32 / tiers as f32
+        };
+        whorl(0., 0., y, r, top, if full { 9 } else { 4 });
     }
-    m.finish(Some(([0., 0.55, 0.], 0.23)))
+    // A secondary leader breaks the outline on both levels. Two smaller
+    // branch fans on the near model stay within its 132 triangle budget.
+    let side = if variant == 1 { -1. } else { 1. };
+    let y = base + (1. - base) * 0.34;
+    whorl(
+        side * radius * 0.49,
+        0.,
+        y,
+        radius * 0.56,
+        if fir { 0.77 } else { 0.90 },
+        if full { 5 } else { 3 },
+    );
+    if full {
+        whorl(
+            0.,
+            radius * 0.46,
+            base + 0.07,
+            radius * 0.55,
+            base + 0.28,
+            5,
+        );
+        whorl(
+            -side * radius * 0.5,
+            0.,
+            y - 0.09,
+            radius * 0.51,
+            y + 0.13,
+            5,
+        );
+    }
+    for v in &mut m.vertices {
+        let height = v.position[1].max(0.);
+        v.position[0] += bend * height * height;
+    }
+    m.finish(Some(([0., 0.55, 0.], 0.18)))
 }
 
 /// One tree model.
@@ -584,6 +637,37 @@ mod tests {
             assert!(v.position.iter().all(|c| c.is_finite()));
             let n = v.normal;
             assert!(((n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt() - 1.0).abs() < 1e-3);
+        }
+    }
+
+    #[test]
+    fn ridge_crowns_keep_their_leaders_when_simplified() {
+        let mut tips = Vec::new();
+        for fir in [false, true] {
+            for variant in 0..3 {
+                let profile = |lod| {
+                    let mesh = ridge_conifer(fir, variant, lod);
+                    let tip = mesh
+                        .vertices
+                        .iter()
+                        .find(|v| v.position[1] == 1.)
+                        .unwrap()
+                        .position;
+                    let width = mesh
+                        .vertices
+                        .iter()
+                        .filter(|v| v.part > 0.5)
+                        .map(|v| v.position[0].hypot(v.position[2]))
+                        .fold(0., f32::max);
+                    (tip, width)
+                };
+                let (tip, width) = profile(TreeLod::Full);
+                let (other, far_width) = profile(TreeLod::Simplified);
+                assert_eq!(tip, other);
+                assert!(!tips.contains(&tip));
+                tips.push(tip);
+                assert!((far_width - width).abs() < 0.09);
+            }
         }
     }
 

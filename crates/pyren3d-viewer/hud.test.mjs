@@ -1,3 +1,4 @@
+import { equipmentSlots, pageAfterSwipe } from "./hud-hands.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { adventureClock, adventureSheet, adventureStep, fatigueLevel, paintAdventure, panoramaReady, slopePercent } from "./adventure-hud.js";
@@ -368,11 +369,14 @@ test("walking grade uses the unrounded rise over run and disappears when swimmin
   assert.equal(slopePercent({ slope: -0.001 }), "0 %");
   assert.equal(slopePercent({ slope: 0.1, swimming: true }), "");
   assert.equal(slopePercent({}), "");
+  assert.equal(slopePercent({ metrics: { paceOrSlope: "6 %" } }), "6 %");
+  assert.equal(slopePercent({ metrics: { paceOrSlope: "8°" } }), "");
 });
 
-test("the Aventure strip shows distance, ascent, pulse and pause status", () => {
+test("the mobile summary keeps distance and pulse alongside the intensity readout", () => {
   const fields = { "rh-distance": "265 m", "rh-climb": "20 m", "rh-velocity": "4 km/h" };
   const hud = {
+    mobile: true,
     set(key, value) {
       fields[key] = value;
     },
@@ -380,9 +384,8 @@ test("the Aventure strip shows distance, ascent, pulse and pause status", () => 
     num: Math.round,
   };
   paintAdventure({ ...runner, hr: 123.4, slope: 0.084 }, hud);
-  assert.equal(fields["rh-adv-distance"], "265 m");
-  assert.equal(fields["rh-adv-ascent"], "20 m");
-  assert.equal(fields["rh-adv-hr"], "123 bpm");
+  assert.equal(fields["rh-mini-distance"], "265 m");
+  assert.equal(fields["rh-mini-hr"], "123 bpm");
   assert.equal(fields["rh-current-pace"], "4 km/h · +8 %");
   paintAdventure({ ...runner, hr: 131, fatigue: { ...runner.fatigue, legs: 0.8 }, paused: true }, hud);
   assert.equal(fields["rh-current-pace"], "En pause");
@@ -440,7 +443,27 @@ test("Aventure affiche la portion choisie et passe à la suivante quand elle est
   assert.match(quickActions(s, [], "fruit").food.badge, /×2/);
 });
 
-test("la carte réduit les mesures une seule fois et restaure le panneau du terrain", t => {
+test("mobile action swipes leave short gestures alone and stop at either end", () => {
+  assert.equal(pageAfterSwipe(0, +70), 1);
+  assert.equal(pageAfterSwipe(1, +60), 2);
+  assert.equal(pageAfterSwipe(2, +60), 2);
+  assert.equal(pageAfterSwipe(1, 16), 1);
+  assert.equal(pageAfterSwipe(1, -42), 0);
+  assert.equal(pageAfterSwipe(0, -100), 0);
+});
+
+test("equipment slots reflect the selected side, two-handed tools and worn equipment", () => {
+  const axe = { id: "axe", kind: "axe" };
+  const poles = { id: "pair", kind: "poles" };
+  const lamp = { id: "lamp", kind: "lamp", slot: "worn" };
+  const crampons = { id: "spikes", kind: "crampons", slot: "bag" };
+  const slots = equipmentSlots({ items: [axe, lamp, crampons], hands: [null, "axe"], light: 1 });
+  assert.deepEqual(slots.map(s => s.text), ["Libre", "Piolet", "Éco", "Rangés"]);
+  assert.deepEqual(slots.map(s => s.active), [false, true, true, false]);
+  assert.deepEqual(equipmentSlots({ items: [poles], hands: ["pair", "pair"] }).map(s => s.item), [poles, poles]);
+});
+
+test("la carte garde les jauges ouvertes et restaure le panneau du terrain", t => {
   const grip = { setAttribute() {}, removeAttribute() {} };
   const sheet = { style: {}, prepend() {}, offsetTop: 700 };
   const viewport = { clientHeight: 800, dataset: {}, toggleAttribute() {}, getBoundingClientRect: () => ({ top: 0 }) };
@@ -459,8 +482,8 @@ test("la carte réduit les mesures une seule fois et restaure le panneau du terr
   const controls = adventureSheet(sheet, content, viewport, () => "", () => menu, name => { menu = name || ""; });
   controls.reset(true);
   controls.map(true);
-  assert.equal(content.hidden, true);
-  assert.equal(menu, "");
+  assert.equal(content.hidden, false);
+  assert.equal(menu, "state");
   assert.equal(viewport.dataset.mapWindow, "0.15,0.86");
   content.hidden = false;
   content.scrollTop = 0;

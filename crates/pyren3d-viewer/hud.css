@@ -1553,6 +1553,18 @@ body[data-habillage="cretes"]:has(#race-hud[data-view="discovery"]:not([hidden])
   box-shadow: 0 3px 12px #07101f30;
 }
 #race-hud #rh-views > button { height: 40px; padding: 8px 11px; font-size: 13px; }
+#race-hud[data-view="adventure"] .rh-weather #rh-view-toggle {
+  width: 34px;
+  height: 36px;
+  padding: 0;
+  & #rh-view-label, & svg:last-child { display: none; }
+}
+#race-hud[data-view="adventure"] .rh-weather #rh-view-list {
+  display: grid;
+  right: 6px;
+  gap: 2px;
+}
+#race-hud[data-view="adventure"]:has(.rh-weather #rh-view-list:not([hidden])) #rh-views { display: none; }
 #race-hud #rh-views > button:hover { background: #243444; }
 #rh-view-list {
   position: absolute;
@@ -1709,7 +1721,7 @@ body[data-habillage="cretes"] #race-hud[data-view="discovery"]:has(#rh-scenery[a
 body:not([data-adventure]) #help .help-adventure,
 body[data-adventure] #help :is(.help-mode, .help-list:not(.help-adventure)),
 body[data-adventure] :is(#summit-search, #mp-panel, #mp-duo, #weather-toggle, #explore-weather, #sun-time),
-#race-hud:not([data-view="adventure"]) :is(#rh-adventure, #rh-state, #rh-adv-duration),
+#race-hud:not([data-view="adventure"]) :is(#rh-state, #rh-adv-duration),
 #race-hud[data-view="adventure"] #rh-hour,
 #race-hud[data-view="adventure"] :is([data-h="reset"], [data-h="online"], [data-h="search"], [popovertarget="explore-weather"], #rh-explain footer, #rh-covered, #rh-mobile-toggle, #rh-walk-pause) {
   display: none !important;
@@ -1765,38 +1777,6 @@ body[data-mobile][data-adventure] #trail-pill {
 }
 #rh-readings .tv-meters { margin-bottom: 0; }
 #rh-readings .tv-heart svg { color: #ff777e; }
-#rh-adventure {
-  display: flex;
-  justify-content: space-between;
-  gap: 5px;
-  margin: 0 0 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--rh-line);
-  white-space: nowrap;
-}
-#rh-adventure dt { color: var(--rh-soft); font-size: 12px; }
-#rh-adventure dd { margin: 1px 0 0; font-weight: 650; }
-#race-hud #rh-form-button {
-  position: static;
-  min-height: 0;
-  border: none;
-  padding: 0;
-  background: none;
-  width: 52px;
-  height: 18px;
-  justify-content: flex-start;
-}
-#rh-form { position: relative; }
-#rh-form-button::after { content: ""; position: absolute; inset: -4px; }
-#rh-form .rh-form-bar {
-  display: block;
-  width: 52px;
-  height: 7px;
-  background: #304455;
-  border-radius: 4px;
-}
-.rh-form-bar i { display: block; height: 100%; background: currentColor; border-radius: inherit; }
-#rh-adv-hr { color: #ff9a9e; }
 #race-hud[data-view="adventure"] .rh-strain {
   grid-template-columns: 78px 1fr 64px 54px;
 }
@@ -1917,7 +1897,7 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] {
       & #rh-meter { margin-top: 2px; height: 4px; }
       & #rh-walk-left { font-size: 11px; }
     }
-    & .rh-controls { display: contents; }
+    & .rh-controls { display: flex; grid-area: 1 / 3; align-self: start; }
     & .rh-stats { grid-area: 1 / 1; padding-right: 0; }
     & :is(#rh-stats-info,#rh-readings) { width: 100%; }
     & #rh-stats { width: 100%; }
@@ -1925,7 +1905,6 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] {
     & :is(#rh-stop-walk, #rh-quick) { grid-column: 1 / 3; }
     &:has(#rh-stop-walk:not([hidden])):has(#rh-quick:not([hidden])) .rh-effort { grid-row-end: 4; }
     & .rh-effort { grid-area: 1 / 3 / 3 / 4; padding-block: 0; }
-    & #rh-adventure { margin-bottom: 4px; padding-bottom: 4px; }
     & #rh-power { margin: 0; }
   }
 }
@@ -2206,54 +2185,13 @@ body[data-mobile][data-adventure] #race-hud #rh-mobile #rh-quick button {
   padding: 2px;
   font-size: 11px;
 }
-body[data-mobile][data-adventure] #rh-form-button::after { inset: -6px -4px; }
-#race-hud #rh-quick :is(#rh-sit, #rh-gear, #rh-camp-kit) svg {
+#race-hud #rh-quick :is(#rh-gear, #rh-camp-kit) svg {
   stroke: currentColor;
   fill: none;
   stroke-width: 1.8;
 }
 
 #rh-field:not([hidden]) { display: contents; }
-@media (min-width: 1050px) {
-  body:not([data-mobile]) #race-hud[data-view="adventure"] {
-    --hud-column: min(412px, (100vw - 2 * var(--edge) - 32px) / 3);
-    --hud-inset: calc(50vw - 1.5 * var(--hud-column) - 16px);
-    & .rh-stats {
-      left: var(--hud-inset);
-      width: var(--hud-column);
-      justify-content: space-evenly;
-    }
-    & :is(#rh-readings, #rh-stats-info) { width: 100%; }
-    & .rh-controls {
-      bottom: var(--bottom);
-      width: var(--hud-column);
-    }
-    & .rh-effort { width: 100%; }
-    & :is(.rh-tools, #rh-options) { right: var(--hud-inset); }
-    & #rh-options { bottom: calc(var(--bottom) + 76px); }
-    & #rh-more { width: 48px; height: 68px; }
-    /* Keep the destination clear of Options when the shortcuts disappear. */
-    &:has(:is(#rh-pack, #rh-runner, #rh-explain):not([hidden])) #rh-field,
-    & #rh-field:has(#rh-quick[hidden]) { width: calc(100% - 56px); }
-    & #rh-quick { width: calc(100% - 56px); }
-    @media (max-width: 1200px), (max-height: 740px) {
-      & #rh-more { height: 58px; }
-    }
-  }
-  body:not([data-mobile]) #race-hud[data-view="adventure"] #rh-field {
-    position: absolute;
-    left: calc(100% + 16px);
-    bottom: 0;
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  #race-hud[data-view="adventure"] #rh-stop-walk {
-    width: 100%;
-    justify-content: center;
-  }
-}
 @media (orientation: portrait) {
   body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
     --sheet-height: min(78dvh, 100dvh - var(--bottom) - var(--top) - 198px);
@@ -2261,7 +2199,7 @@ body[data-mobile][data-adventure] #rh-form-button::after { inset: -6px -4px; }
     &:has(.rh-stats [aria-expanded=true]) #rh-readings { max-height: none; }
     & .tv-gauge-list { gap: 0 12px; }
     & .tv-heart { padding-top: 4px; }
-    & .tv-heart > b { display: none; }
+    & .tv-heart > b { display: inline-flex; }
     & .tv-heart:has(> span:only-of-type) { justify-content: flex-end; }
   }
 }
@@ -2286,7 +2224,7 @@ body[data-mobile][data-adventure] #race-hud #rh-mobile {
   }
   & #rh-field > :is(#rh-destination, #rh-stop-walk) {
     grid-column: 1;
-    margin-top: 6px;
+    &:not([data-detached]) { margin-top: 6px; }
   }
 }
 body[data-mobile] #race-hud[data-view="adventure"][data-map] #rh-mobile {
@@ -2302,7 +2240,7 @@ body[data-mobile] #race-hud[data-view="adventure"][data-map] #rh-mobile {
   body:not([data-mobile]) #race-hud[data-view="adventure"][data-map] {
     & .rh-controls { width: clamp(320px, 30vw, 430px); }
     & #rh-field { display: contents; }
-    & #rh-quick { order: 2; }
+    & #rh-quick { order: 2; width: 100%; }
     & .rh-effort {
       position: absolute;
       bottom: 56px;
@@ -2312,28 +2250,6 @@ body[data-mobile] #race-hud[data-view="adventure"][data-map] #rh-mobile {
   }
 }
 @media (orientation: landscape) and (max-height: 540px) {
-  body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    column-gap: 8px;
-    max-height: min(58dvh, 100dvh - var(--bottom) - var(--top) - 126px);
-    & #rh-field { grid-column: 1; }
-    & #rh-grip { grid-area: 1 / 2; align-self: center; }
-    &:not(:has(#rh-field :is(#av-goal,#rh-stop-walk):not([hidden]))) #rh-grip { grid-column: 1 / 3; }
-    & #rh-sheet-body { grid-column: 1 / 3; }
-    &:has(.rh-stats [aria-expanded=true]) #rh-readings { max-height: none; }
-    &:has(#rh-state[aria-expanded=true]) #rh-sheet-body {
-      grid-template-columns: minmax(0, 1fr) 44px;
-      & .rh-effort, & #rh-quick { grid-column: 1 / 3; grid-row: auto; }
-      & .rh-tools { align-self: start; }
-      & #rh-readings { width: calc(100% + 44px); }
-      & .tv-gauge-list {
-        grid-template-columns: repeat(auto-fit, minmax(134px, 1fr));
-        gap: 0 10px;
-      }
-    }
-  }
   body[data-mobile] #race-hud[data-view="adventure"][data-map] #rh-views {
     right: 12px;
   }
@@ -2346,7 +2262,7 @@ body[data-mobile] #race-hud[data-view="adventure"][data-map] #rh-mobile {
   & #rh-destination { width: 100%; gap: 6px; }
   & #rh-destination:has(#av-goal:not([hidden])) { display: flex; }
   & #av-goal { min-width: 0; flex: 1; }
-  & .rh-fold, & #rh-quick button.rh-fold {
+  & .rh-fold {
     order: 10;
     flex: none;
     width: 44px;
@@ -2361,7 +2277,7 @@ body[data-mobile] #race-hud[data-view="adventure"][data-map] #rh-mobile {
     gap: 6px;
     box-shadow: none;
   }
-  & .rh-fold svg, & #rh-quick .rh-fold svg {
+  & .rh-fold svg {
     color: inherit;
     width: 18px;
     height: 18px;
@@ -2370,27 +2286,6 @@ body[data-mobile] #race-hud[data-view="adventure"][data-map] #rh-mobile {
     stroke-width: 2;
   }
   & .rh-fold span { display: none; }
-  & #rh-adventure { padding-right: 50px; }
-  & .rh-effort { position: relative; }
-  & .rh-effort > .rh-fold[aria-expanded=true] { position: absolute; top: 5px; right: 6px; }
-  & :is(.rh-effort, #rh-quick, #rh-destination):has(> .rh-fold[aria-expanded=false]) {
-    & > :not(.rh-fold) { display: none; }
-    & > button.rh-fold { width: 44px; height: 44px; }
-  }
-  & .rh-effort:has(.rh-fold[aria-expanded=false]) { padding: 0; }
-}
-body[data-mobile][data-adventure] #race-hud #rh-mobile .rh-effort {
-  position: relative;
-  &:has(.rh-fold[aria-expanded=false]) { padding: 0; }
-}
-#race-hud[data-view="adventure"] #rh-destination button.rh-fold:hover {
-  background: #29455e;
-}
-body[data-mobile][data-adventure] #race-hud #rh-mobile #rh-quick button.rh-fold {
-  flex: none;
-  min-width: 44px;
-}
-#race-hud[data-view="adventure"] {
   & #rh-stop-walk > div { flex: 1; text-align: left; }
   & #rh-journey {
     display: block;
@@ -2422,47 +2317,6 @@ body[data-mobile][data-adventure] #race-hud #rh-mobile #rh-quick button.rh-fold 
 }
 
 
-/* Keep empty space between independently positioned panels interactive. */
-body:not([data-mobile]) #race-hud[data-view="adventure"] {
-  & .rh-controls, & #rh-field { pointer-events: none; }
-  & .rh-controls > :not(#rh-field), & #rh-field > * { pointer-events: auto; }
-}
-body #race-hud[data-view="adventure"] :is(.rh-effort, #rh-quick, #rh-destination):has(> .rh-fold[aria-expanded=false]) {
-  width: 44px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  & > button.rh-fold { background: #192f42; border: 1px solid #587187; }
-  & > button.rh-fold:hover { background: #32506a; }
-}
-body[data-mobile][data-adventure] #race-hud #rh-mobile {
-  & :is(.rh-effort,#rh-quick):has(> .rh-fold[aria-expanded=false]) { width: 44px; padding: 0; }
-  & #rh-destination:has(> .rh-fold[aria-expanded=false]) { justify-self: center; }
-  @media (orientation: portrait) {
-    & .rh-controls:has(#rh-quick .rh-fold[aria-expanded=false]):has(.rh-effort .rh-fold[aria-expanded=false]) {
-      flex-direction: row;
-      justify-content: center;
-    }
-  }
-}
-body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile :is(.rh-effort, #rh-quick)[data-detached] {
-  position: fixed;
-  inset: 0 auto auto 0;
-  z-index: 3;
-  width: min(460px, 100vw - 24px);
-  background: #101e2df5;
-  border-radius: 14px;
-  pointer-events: auto;
-  &:has(> .rh-fold[aria-expanded=false]) { width: 44px; }
-}
-
-/* Detached touch controls must remain reachable above the map compass. */
-body[data-mobile] #race-hud[data-view="adventure"]:has([data-detached]) {
-  & #rh-mobile { z-index: 25; }
-  & :is(#rh-options, #rh-explain, #rh-runner, #rh-pack, #rh-conditions) { z-index: 26; }
-}
-
 #race-hud[data-view="adventure"] #rh-stop-walk[data-detour] {
   & > svg { display: none; }
   & #rh-resume-route {
@@ -2489,4 +2343,425 @@ body[data-mobile][data-adventure]:has(#race-hud[data-map]) #trail-pill {
   @media (orientation: portrait), (min-height: 541px) {
     top: calc(var(--top) + 166px) !important;
   }
+}
+
+#race-hud[data-view="adventure"] [data-hud-movable] {
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  &[data-hud-dragging] {
+    outline: 2px solid #ff9955;
+    outline-offset: 2px;
+    z-index: 30;
+    &, & * { cursor: grabbing; }
+  }
+}
+
+#race-hud[data-view="adventure"] #rh-hands:not([hidden]) {
+  width: 100%;
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #ffffff36;
+  border-radius: 14px;
+  background: #0c1622f5;
+  pointer-events: auto;
+  container-type: inline-size;
+  & .rh-cells { flex: 1; display: flex; gap: 4px; min-width: 0; }
+  & button[data-cell] {
+    display: grid;
+    flex: 1;
+    grid-template-columns: auto 1fr;
+    grid-template-rows: auto auto;
+    align-content: center;
+    justify-items: center;
+    gap: 2px;
+    min-width: 0;
+    height: 58px;
+    padding: 3px;
+    border-radius: 10px;
+    border: 1px solid #67839a80;
+    background: linear-gradient(160deg, #253c50, #101d2a);
+    color: #b7cfe2;
+    font-size: 11px;
+    line-height: 1.1;
+    &[data-active] { border-color: #69ddb68c; background: linear-gradient(160deg, #235046, #102531); }
+    &[data-active] b { color: #94efca; }
+    &:hover, &[data-drop], &:focus-visible { border-color: #ff9a59; }
+    &[data-drop] { background: #5d3925; }
+    & b, & span { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    & b { color: white; }
+    & :is(canvas,svg) { grid-row: 1 / 3; align-self: center; width: 32px; height: 32px; pointer-events: none; }
+    & canvas { position: relative; z-index: 1; }
+    & svg { width: 23px; opacity: .8; }
+    &[data-cell=right] svg { transform: scaleX(-1); }
+  }
+}
+@container (max-width: 460px) {
+  #race-hud[data-view="adventure"] #rh-hands:not([hidden]) .rh-cells:has(:nth-child(3)) button[data-cell] {
+    grid-template-columns: minmax(0,1fr);
+    grid-template-rows: 12px 25px 12px;
+    gap: 1px;
+    font-size: 10px;
+    & :is(canvas,svg) { grid-row: 2; height: 25px; width: 25px; }
+  }
+}
+#rh-tools-choice {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  width: min(340px, 100vw - 16px);
+  max-height: min(400px, 55dvh);
+  padding: 8px;
+  border: 1px solid #587187;
+  border-radius: 16px;
+  color: #eff8ff;
+  background: #0c1b2b;
+  box-shadow: 0 12px 38px #03101c66;
+  font: 600 14px/1.3 system-ui, sans-serif;
+  &::backdrop { background: #04142344; }
+  & header, & button { display: flex; align-items: center; gap: 8px; }
+  & header { justify-content: space-between; padding-left: 8px; }
+  & button { border-radius: 10px; min-height: 44px; min-width: 44px; background: #1d3448; border: 1px solid #6889a266; color: inherit; font: inherit; }
+  & header button { justify-content: center; font-size: 22px; }
+  & > button { width: 100%; margin-top: 5px; padding: 5px 12px; text-align: left; }
+  & button:hover, & button:focus-visible { border-color: #ff9955; }
+  & button:disabled { opacity: .55; }
+  & canvas { width: 38px; height: 38px; flex-shrink: 0; }
+}
+
+body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile:has(#rh-dots) {
+  display: flex;
+  flex-direction: column;
+  max-width: 760px;
+  max-height: calc(100dvh - var(--bottom) - var(--top) - 96px);
+  & #rh-sheet-body:not([hidden]) {
+    display: block;
+    overflow-x: hidden;
+    touch-action: pan-y;
+    pointer-events: auto;
+  }
+  & #rh-sheet-body :is(#rh-slots, #rh-quick, #rh-stats-info, #rh-stop-walk, #rh-destination) { touch-action: pan-y; }
+  & #rh-sheet-body :is(#rh-readings, .rh-effort) { touch-action: none; }
+  & #rh-sheet-body :is(.rh-tools, #rh-state, #rh-stats, .rh-fold, #rh-move-help, [data-inactive]) { display: none !important; }
+  & #rh-sheet-body > :where(.rh-stats,.rh-controls,#rh-field) {
+    display: flex;
+    flex-direction: column;
+    position: static;
+    width: 100%;
+    padding: 0;
+    gap: 8px;
+    pointer-events: auto;
+  }
+  & #rh-sheet-body :is(#rh-stats-info,#rh-readings,.rh-effort) {
+    position: static;
+    width: 100%;
+    padding: 8px;
+    max-height: none;
+  }
+  & #rh-sheet-body .tv-gauge-list { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 4px 14px; }
+  & #rh-sheet-body[data-compact] .tv-gauge:nth-child(n+5):not(.is-strained) { display:none; }
+  & #rh-sheet-body .rh-effort > .rh-between { min-height: 36px; }
+  & #rh-stop-walk button { width: auto; padding-inline: 10px; }
+  & #rh-grip { height: 32px; }
+  & #rh-dots {
+    position: absolute;
+    top: 0;
+    left: 8px;
+    display: flex;
+    flex-direction: row-reverse;
+    & button {
+      width: 34px; height: 32px; min-height: 0; padding: 0; border: 0; background: none;
+      &::after { content: ""; width: 7px; height: 7px; background: #849bae; border-radius: 6px; }
+      &[aria-current=true]::after { background: #ff9955; width: 20px; }
+    }
+  }
+  &:has(#rh-grip[aria-expanded=false]) #rh-dots { display: none; }
+  @media (orientation: landscape) and (max-height: 540px) {
+    & #rh-sheet-body .rh-stats { display: grid; min-width: 0; grid-template-columns: 54% 1fr; align-items: center; }
+    & #rh-sheet-body :is(#rh-readings,.rh-effort) { grid-area: auto; min-width: 0; }
+
+    & #rh-sheet-body #rh-readings .tv-gauge-list { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    & #rh-sheet-body .tv-gauge { padding-top: 0; min-height: 25px; }
+    & #rh-sheet-body .tv-heart { margin-top: 5px; padding-top: 5px; }
+    & #rh-sheet-body #rh-field { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: center; }
+    & #rh-sheet-body #rh-field #rh-stats-info { grid-area: 1 / 2 / 3; }
+    & #rh-sheet-body #rh-field #rh-stop-walk { grid-column: 1; }
+    & #rh-sheet-body .rh-controls { display: grid; grid-template-columns: 1fr 1fr; }
+    & #rh-sheet-body :is(#rh-quick,#rh-hands) { grid-column: auto; min-width: 0; }
+  }
+  & #rh-hands:not([hidden]) .rh-cells button[data-cell] { height: 54px; }
+  & #rh-quick button:not(#rh-portions) { flex: 1 1 60px; }
+  & #rh-quick button span { text-wrap: balance; }
+  & #rh-limit { width: 100%; }
+}
+#race-hud #rh-hands [data-cell] {
+  & b small { font-size: inherit; }
+  &[data-need] { border-color: #ffad63; color: #ffcc9c; }
+}
+@container (max-width: 324px) {
+  #race-hud #rh-hands [data-cell] small { display: none; }
+}
+body[data-mobile] #race-hud[data-view="adventure"] #rh-mobile {
+  & .rh-controls .rh-effort { padding-block: 0; }
+  & #rh-meter { margin-top: 2px; }
+  & #rh-power { height: 28px; }
+  & #rh-grip { height: 28px; }
+  & #rh-grip[aria-expanded=true] { min-height: 28px; }
+}
+body:not([data-mobile]) #race-hud[data-view="adventure"] #rh-quick button:not(#rh-portions) {
+  flex: 1 1 54px;
+  min-width: 52px;
+  padding-inline: 2px;
+}
+body[data-mobile] #race-hud[data-view="adventure"] {
+  &[data-map] #rh-more { display: none; }
+  & #rh-options { top: calc(var(--top) + 60px); bottom: auto; max-height: 65dvh; }
+}
+
+/* Mobile map: group the occasional controls behind one action. */
+body[data-mobile] #race-hud[data-view="adventure"][data-map] {
+  & .rh-weather { padding-block: 3px; }
+  & #rh-map-toggle { width: 44px; height: 44px; padding: 0; }
+  & #rh-weather { min-width: 44px; min-height: 44px; }
+  & #rh-views { right: 84px; top: calc(var(--top) + 60px); }
+}
+body[data-mobile] #av-compass:has(.overview):not(.expanded) {
+  top: calc(var(--top) + 60px);
+  right: 10px;
+  & .av-dial { width: 58px; }
+  & .av-scale { position: fixed; left: 12px; top: calc(var(--top) + 115px); }
+  @media (orientation: landscape) and (max-height: 540px) and (min-width: 660px) {
+    right: 194px;
+    top: var(--top);
+    & .av-scale { top: calc(var(--top) + 16px); left: 150px; }
+  }
+}
+body[data-mobile]:has(#rh-map-toggle:not([hidden])) #av-feed { margin-top: 24px; }
+#rh-map-tools {
+  position: fixed;
+  inset: calc(var(--top, 10px) + 60px) 10px auto auto;
+  width: min(264px, 100vw - 20px);
+  box-sizing: border-box;
+  max-height: calc(100dvh - var(--top, 10px) - 78px);
+  margin: 0;
+  padding: 10px;
+  border: 1px solid #587187;
+  border-radius: 16px;
+  background: #0c1c2b;
+  box-shadow: 0 8px 24px #02091166;
+  color: #eef7ff;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  &:popover-open { display: grid; gap: 8px; }
+  & [hidden] { display: none; }
+  & label, & .rh-display, & .av-map-tools:not([hidden]) { display: flex; align-items: center; gap: 6px; }
+  & label { justify-content: space-between; padding-left: 6px; color: #b7cfe2; }
+  & #av-map-switch { position: static; }
+  & #av-map-switch button:first-child { flex: 1; }
+  & button, & select {
+    box-sizing: border-box;
+    min-height: 44px;
+    background: #1d3448;
+    color: #eef7ff;
+    border-radius: 10px;
+    padding: 4px 10px;
+    border: 1px solid #ffffff26;
+    font: inherit;
+  }
+  & button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  & button:active { background: #34526b; }
+  & .av-map-tools button { font-size: 22px; }
+  & .av-map-tools .av-north { font-size: 14px; color: #ffad86; }
+  & .rh-display { border-top: 1px solid #ffffff26; padding-top: 8px; }
+  & .rh-display svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+  & .rh-display button::after { content: attr(aria-label); font-size: 12px; }
+}
+
+#race-hud:not([data-view="adventure"]) .rh-outing { display: none; }
+#race-hud[data-view="adventure"] {
+  & .rh-outing { display: block; font-size: 13px; margin-bottom: 6px; color: #ffb078; }
+  & #rh-stats-info .rh-data[hidden] { display: none; }
+  & .rh-effort > .rh-between { flex-wrap: wrap; column-gap: 6px; }
+  & #rh-target { min-width: 0; }
+  & #rh-current-pace { font-size: 12px; color: #e4eff8; white-space: nowrap; }
+  & #rh-readings .is-strained { border-radius: 3px; }
+}
+
+/* Desktop Adventure uses one draggable surface per task. */
+#race-hud:not([data-view="adventure"]) .rh-dock { display: none; }
+body:not([data-mobile]) #race-hud[data-view="adventure"] {
+  --dock-width: min(394px, (100vw - 2 * var(--edge) - 32px) / 3);
+  --dock-side: calc(50% - 1.5 * var(--dock-width) - 16px);
+  & > :is(.rh-stats, .rh-controls, .rh-tools) { display: none; }
+  & #rh-more { width: 36px; height: 36px; padding: 0; }
+  & #rh-options { top: calc(var(--top, 16px) + 60px); bottom: auto; right: var(--edge); max-height: 70dvh; }
+  & .rh-dock {
+    position: absolute;
+    bottom: var(--bottom);
+    width: var(--dock-width);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 16px;
+    pointer-events: auto;
+    & :is(#rh-readings, #rh-stats-info, .rh-effort, #rh-quick, #rh-hands, #rh-field) {
+      position: static;
+      width: 100%;
+      max-width: none;
+      max-height: none;
+      background: none;
+      box-shadow: none;
+      padding: 0;
+      border: 0;
+    }
+    & :is(#rh-field, #rh-destination) { gap: 6px; }
+    & #rh-field:not(:has(:is(#av-goal,#rh-stop-walk):not([hidden]))) { display: none; }
+    & #rh-field { display: flex; flex-direction: column; }
+    & #rh-move-help { display: none; }
+    & :is(#rh-readings, #rh-stats-info, .rh-effort) {
+      border-radius: 0;
+      overflow: visible;
+      backdrop-filter: none;
+    }
+    & #rh-readings { padding-inline: 4px; }
+    @media (max-width: 1120px) {
+      & #rh-readings :is(.tv-caption, .tv-caption b) { font-size: 12px; }
+    }
+    & .rh-effort {
+      background: transparent;
+      border-radius: 0;
+      border-top: 1px solid var(--rh-line);
+      padding: 8px 4px 2px;
+    }
+    & .rh-effort > .rh-between { min-height: 34px; }
+    & #rh-readings .tv-gauge-list { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 1px 16px; }
+    & #rh-stop-walk { border-radius: 10px; padding: 4px; }
+    & #rh-walk-left { white-space: normal; }
+    & .rh-health.rh-discovery {
+      display: grid;
+      grid-template-columns: repeat(4, auto);
+      justify-content: space-between;
+      & > div { display: grid; gap: 3px; margin: 0; padding: 0; }
+      & svg { display: none; }
+      & span { color: var(--rh-soft); font-size: 12px; }
+      & b { margin: 0; font-size: 14px; }
+    }
+    & #rh-history { margin: 0; }
+    & .rh-travel { gap: 6px; margin-top: 8px; }
+    & > .rh-fold[aria-expanded=true] {
+      position: absolute;
+      right: 4px;
+      bottom: calc(100% - 2px);
+      width: 36px;
+      min-height: 32px;
+      border-radius: 10px 10px 0 0;
+    }
+    @media (hover: hover) {
+      &:not(:hover,:focus-within) > .rh-fold[aria-expanded=true] { opacity: 0; }
+    }
+    &:has(> .rh-fold[aria-expanded=false]) {
+      width: 44px;
+      padding: 0;
+      & > :not(.rh-fold) { display: none !important; }
+    }
+  }
+  & #rh-character { left: var(--dock-side); }
+  & #rh-hotbar { left: 50%; transform: translateX(-50%); }
+  & #rh-hotbar:has(> .rh-fold[aria-expanded=true]) { padding: 6px; }
+  & #rh-navigation { right: var(--dock-side); }
+}
+/* The equipment row shows what is worn. The lower row keeps usable items prominent. */
+body:not([data-mobile]) #race-hud[data-view="adventure"] {
+  & #rh-hotbar:has(> .rh-fold[aria-expanded=true]) {
+    background: linear-gradient(180deg, #203649f5, #0b1927fa);
+    border-color: #698399;
+    box-shadow: inset 0 1px #ffffff18, 0 5px 16px #06111f55;
+    padding: 8px;
+    gap: 7px;
+  }
+  & #rh-hotbar #rh-hands {
+    & .rh-cells { gap: 6px; }
+    & button[data-cell] {
+      position: relative;
+      height: 66px;
+      gap: 3px;
+      font-size: 11px;
+      box-shadow: inset 0 1px #ffffff12;
+      & canvas { width: 30px; height: 30px; }
+      &[data-active]::after {
+        content: "";
+        position: absolute;
+        bottom: -1px;
+        width: 40%;
+        height: 2px;
+        border-radius: 2px;
+        background: #79e7bd;
+      }
+    }
+  }
+  & #rh-hotbar #rh-quick {
+    gap: 6px;
+    & button:not(#rh-portions) {
+      flex: 1 1 68px;
+      min-height: 62px;
+      height: auto;
+      padding: 5px 3px;
+      gap: 4px;
+      font-size: 12px;
+      white-space: normal;
+      text-wrap: balance;
+      & svg { flex: none; }
+    }
+    & kbd {
+      top: 4px;
+      left: 4px;
+      padding: 1px 4px;
+      background: #08152291;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 500;
+      color: #c1d0df;
+    }
+  }
+  & .rh-dock:has(.is-strained, [data-need]) > .rh-fold[aria-expanded=false]::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ffad63;
+    box-shadow: 0 0 0 2px #142434;
+  }
+  & #rh-hotbar [data-need] { outline-offset: -1px; }
+  & #rh-character .is-strained { outline-offset: 3px; }
+  & #rh-hotbar [data-need], & #rh-character .is-strained {
+    outline: 1px solid #ffad6399;
+    @media (prefers-reduced-motion: no-preference) {
+      animation: rh-attention 1.15s ease-in-out 2;
+    }
+  }
+}
+@keyframes rh-attention {
+  50% { box-shadow: inset 0 0 12px #ff9a5945; outline-color: #ffb572; }
+}
+
+#race-hud #rh-character #rh-summary {
+  align-self: center;
+  width: 60px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  margin: -7px 0 -8px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: #a4bbcd;
+  & svg { width: 18px; height: 18px; }
+  &[aria-expanded=false] svg { transform: rotate(180deg); }
+  &:hover, &:focus-visible { background: #29455e; color: white; }
 }

@@ -79,9 +79,26 @@ export function previewMesh(avatar, items = []) {
       body(0, 1.676, 0.125, 0.11, 0.022, 0.09, ink);
     }
   }
+  const occupied = new Set();
   for (const item of items) {
     if (avatar && ["reserve", "bag"].includes(item.slot)) continue;
-    addGear(mesh, item, !!avatar);
+    if (avatar && item.slot === "strap" && item.kind === "crampons") {
+      // Rotate the soles vertically against the back of the pack.
+      const pair = [];
+      addGear(geometry(pair), item, true);
+      const attach = ([x, y, z]) => [x, 1.24 - z, y - 0.35];
+      for (const [a, b, c, color] of pair) triangles.push([attach(a), attach(b), attach(c), color]);
+    } else if (avatar && (item.slot === "hand" || item.slot === "pocket") && item.kind !== "poles") {
+      const second = item.slot === "hand" && item.side ? item.side === "right" : occupied.has(item.slot);
+      const held = [];
+      addGear(geometry(held), item, true);
+      if (!second) triangles.push(...held);
+      if (second || item.qty > 1) {
+        const mirror = ([x, y, z]) => [-x, y, z];
+        for (const [a, b, c, color] of held) triangles.push([mirror(a), mirror(c), mirror(b), color]);
+      }
+      occupied.add(item.slot);
+    } else addGear(mesh, item, !!avatar);
   }
   return triangles;
 }

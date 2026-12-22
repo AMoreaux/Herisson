@@ -1,0 +1,295 @@
+import { esc } from "./course.js";
+import { trackPanelDrag } from "./hud-layout.js";
+
+const sides = ["left", "right"];
+const keys = [...sides, "lamp", "crampons"];
+const labels = { left: "Gauche", right: "Droite", lamp: "Frontale", crampons: "Crampons" };
+const modes = ["Éteinte", "Éco", "Standard", "Puissant"];
+const names = { axe: "Piolet", poles: "Bâtons", bottle: "Gourde", rope: "Corde", food: "Ration", care: "Soin", battery: "Pile" };
+const empty = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M7 12V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-7a1.5 1.5 0 0 1 3 0v8-5a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-13 4l-4-7q1-3 5 1Z"/></svg>';
+
+export function equipmentSlots(gear) {
+  const slots = sides.map((key, index) => {
+    const item = gear.items.find(i => i.id === gear.hands[index]);
+    return { key, item, active: !!item, text: item ? names[item.kind] || item.name : "Libre" };
+  });
+  for (const key of ["lamp", "crampons"]) {
+    const item = gear.items.find(i => i.kind === key && i.slot === "worn") || gear.items.find(i => i.kind === key);
+    if (!item) continue;
+    const worn = item.slot === "worn";
+    const lamp = key === "lamp";
+    const text = lamp ? (worn ? modes[gear.light] : "Allumer") : worn ? "Chaussés" : "Rangés";
+    slots.push({ key, item, active: lamp ? !!gear.light : worn, text });
+  }
+  return slots;
+}
+
+function art(item) {
+  return item ? `<canvas width="96" height="96" data-tool="${esc(item.id)}" aria-hidden="true"></canvas>` : empty;
+}
+
+async function draw(node, gear) {
+  if (!node.querySelector("canvas")) return;
+  const { thumbnail } = await import("./adventure-avatar.js");
+  for (const canvas of node.querySelectorAll("canvas")) {
+    const item = gear.items.find(i => i.id === canvas.dataset.tool);
+    if (item) thumbnail(canvas, item);
+  }
+}
+
+export function mountHands(row, command, refresh) {
+  const cells = row.querySelector(".rh-cells");
+  const menu = document.createElement("dialog");
+  menu.id = "rh-tools-choice";
+  menu.setAttribute("aria-labelledby", "rh-choice-title");
+  document.body.append(menu);
+  let gear, signature, locked, timer, ignoreClick;
+  function run(op, data) {
+    if (locked) return;
+    try {
+      command(op, data);
+      menu.close();
+      refresh();
+    } catch (error) {
+      menu.close();
+      refresh(error.message);
+    }
+  }
+
+  function store(item) {
+    let moves;
+    try {
+      moves = command("info", { view: "pack" }).pack.items.find(i => i.id === item.id)?.moves || [];
+    } catch (error) {
+      menu.close();
+      return refresh(error.message);
+    }
+    const storage = ["strap", "pocket", "bag"].map(slot => moves.find(m => m.slot === slot)).filter(Boolean);
+    const dest = storage.find(m => !m.error);
+    if (!dest) {
+      menu.close();
+      return refresh(storage[0]?.error || "Pas de place dans le sac.");
+    }
+    run("move", { id: item.id, slot: dest.slot });
+  }
+
+  function choose(anchor, key) {
+    clearTimeout(timer);
+    if (locked || menu.open) return;
+    const hand = sides.includes(key);
+    const item = equipmentSlots(gear).find(slot => slot.key === key)?.item;
+    let title = hand ? "Main " + labels[key].toLowerCase() : labels[key] || "Boire";
+    if (key === "lamp") title += " · " + item.chargePct + " % · " + Math.ceil(item.remainingS / 60) + " min" + (gear.light ? "" : " en éco");
+    menu.innerHTML = `<header><strong id="rh-choice-title">${title}</strong><button aria-label="Fermer">×</button></header>`;
+    menu.querySelector("button").onclick = () => menu.close();
+    function option(label, tool, action, disabled = false) {
+      const button = document.createElement("button");
+      button.innerHTML = (tool ? art(tool) : "") + esc(label);
+      button.disabled = disabled;
+      button.onclick = action;
+      menu.append(button);
+    }
+    if (hand) {
+      for (const tool of gear.items) {
+        if (!tool.slots.includes("hand") || tool.id === item?.id) continue;
+        const suffix = tool.slot === "hand" ? " · Changer de main" :
+          tool.kind === "poles" || tool.qty === 2 ? " · 2 mains" : "";
+        option(tool.name + suffix, tool, () => run("move", { id: tool.id, slot: "hand", side: key }), tool.qty > 2);
+      }
+      if (item) option("Ranger · " + item.name, item, () => store(item));
+      if (menu.children.length === 1) menu.insertAdjacentHTML("beforeend", "<p>Aucun objet à prendre en main.</p>");
+    } else if (key === "water") {
+      // Read the individual flasks only when opening the picker. The next
+      // automatic sip may be from a different flask than the selected one.
+      let items;
+      try {
+        items = command("info", { view: "pack" }).pack.items;
+      } catch (error) {
+        return refresh(error.message);
+      }
+      for (const bottle of items.filter(i => i.kind === "bottle" && i.qty)) {
+        const warning = bottle.untreated ? " · Risque de nausée" : "";
+        option(bottle.name + " · " + bottle.waterMl + " ml" + warning, bottle,
+          () => run("drink", { id: bottle.id }), !bottle.waterMl);
+      }
+    } else if (key === "lamp" && item.slot === "worn") {
+      modes.forEach((name, mode) => option(mode ? name : "Éteindre", null,
+        () => run("light", { mode }), gear.light === mode || !!mode && !item.chargePct));
+      option("Ranger", item, () => store(item));
+    } else {
+      if (key === "crampons") menu.insertAdjacentHTML("beforeend", `<p>${esc(item.name)}</p>`);
+      option(item.slot === "worn" ? "Retirer" : key === "lamp" ? "Allumer" : "Chausser", item, () => activate(key));
+    }
+    draw(menu, gear);
+    menu.showModal();
+    const box = anchor.getBoundingClientRect();
+    const x = box.left + (box.width - menu.offsetWidth) / 2;
+    menu.style.left = Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, x)) + "px";
+    menu.style.top = Math.max(8, box.top - menu.offsetHeight - 8) + "px";
+  }
+  menu.onpointerdown = e => { if (e.target === menu) menu.close(); };
+
+  function activate(key) {
+    const item = equipmentSlots(gear).find(slot => slot.key === key)?.item;
+    if (!item) return;
+    if (item.slot !== "worn") run("move", { id: item.id, slot: "worn", switchOn: key === "lamp" });
+    else if (key === "lamp") run("light", { mode: gear.light ? 0 : 2 });
+    else store(item);
+  }
+
+  cells.onclick = e => {
+    const button = e.target.closest("[data-cell]");
+    if (!button || locked || (ignoreClick && e.detail)) return;
+    const key = button.dataset.cell;
+    if (sides.includes(key)) choose(button, key);
+    else activate(key);
+  };
+  cells.oncontextmenu = e => {
+    const button = e.target.closest("[data-cell]");
+    if (!button) return;
+    e.preventDefault();
+    choose(button, button.dataset.cell);
+  };
+  cells.onpointerdown = e => {
+    ignoreClick = false;
+    const button = e.target.closest("[data-cell]");
+    if (!button || locked || !e.isPrimary || e.button !== 0) return;
+    const key = button.dataset.cell;
+    if (!sides.includes(key)) {
+      timer = setTimeout(() => { ignoreClick = true; choose(button, key); }, 500);
+      return;
+    }
+    const id = gear.hands[sides.indexOf(key)];
+    if (!id || gear.hands[0] === gear.hands[1]) return;
+    e.stopPropagation();
+    const other = cells.querySelector('[data-cell="' + sides[1 - sides.indexOf(key)] + '"]');
+    trackPanelDrag(e, () => {
+      button.setPointerCapture(e.pointerId);
+      ignoreClick = true;
+    }, (dx, dy) => {
+      const target = document.elementFromPoint(e.clientX + dx, e.clientY + dy);
+      other.toggleAttribute("data-drop", other.contains(target));
+      button.querySelector("canvas").style.translate = dx + "px " + dy + "px";
+    }, event => {
+      button.querySelector("canvas").style.translate = "";
+      const drop = other.hasAttribute("data-drop");
+      other.removeAttribute("data-drop");
+      if (drop && event.type === "pointerup") run("move", { id, slot: "hand", side: other.dataset.cell });
+    });
+  };
+  const cancel = () => clearTimeout(timer);
+  for (const type of ["pointerup", "pointercancel", "pointerleave"]) cells.addEventListener(type, cancel);
+  return {
+    menu, cancel, choose,
+    shortcut(index) {
+      const button = cells.querySelector('[data-cell="' + keys[index] + '"]');
+      if (!button?.getClientRects().length) return false;
+      button.click();
+      return true;
+    },
+    paint(state) {
+      gear = state.adventure && state.quick?.equipment;
+      row.hidden = !gear;
+      locked = !gear || state.quick.busy || state.paused;
+      if (!gear) { if (menu.open) menu.close(); return; }
+      const slots = equipmentSlots(gear);
+      const next = JSON.stringify(slots.map(s => [s.key, s.item?.id, s.text, s.item?.chargePct]));
+      if (signature !== next) {
+        signature = next;
+        cells.innerHTML = slots.map(({ key, item, active, text }) => {
+          const label = [...new Set([labels[key], item?.name, text].filter(Boolean))].join(" · ");
+          const index = keys.indexOf(key) + 1;
+          const detail = key === "lamp" ? " " + item.chargePct + "%" : "";
+          return `<button data-cell="${key}" aria-label="${esc(label + detail)}" aria-keyshortcuts="Shift+${index}" title="${esc(label)} · Maj + ${index}" ${active ? "data-active" : ""}>
+            ${art(item)}<span>${labels[key]}</span><b>${esc(text)}<small>${detail}</small></b></button>`;
+        }).join("");
+        draw(cells, gear);
+      }
+      for (const button of cells.children) {
+        if (button.disabled !== locked) button.disabled = locked;
+        const key = button.dataset.cell;
+        const needed = key === "lamp" ? state.daylightS === 0 : key === "crampons" && state.quick.glacier;
+        button.toggleAttribute("data-need", !!needed && !button.hasAttribute("data-active"));
+      }
+    },
+  };
+}
+
+// The first page sits at the right edge. Pull right to reveal the next one.
+export function pageAfterSwipe(index, dx) {
+  return Math.max(0, Math.min(2, index + (Math.abs(dx) >= 32 ? Math.sign(dx) : 0)));
+}
+
+export function mobileActions(root, cancelHold) {
+  const find = selector => root.querySelector(selector);
+  const strip = find("#rh-sheet-body");
+  const stats = find(".rh-stats"), controls = find(".rh-controls"), trip = find("#rh-field");
+  const effort = find(".rh-effort"), details = find("#rh-stats-info");
+  const pages = [stats, controls, trip];
+  const dots = document.createElement("div");
+  dots.id = "rh-dots";
+  let current = 0;
+  ["État et effort", "Actions et équipement", "Trajet en cours"].forEach((label, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("aria-label", label);
+    button.onclick = () => show(index);
+    dots.append(button);
+  });
+  function show(index) {
+    current = index;
+    pages.forEach((page, i) => {
+      page.toggleAttribute("data-inactive", i !== index);
+      page.inert = i !== index;
+      dots.children[i].setAttribute("aria-current", String(i === index));
+    });
+    strip.scrollTop = 0;
+  }
+  function drag(e) {
+    if (!e.isPrimary || e.button !== 0 || e.target.closest("input,select,[data-cell]")) return;
+    let horizontal;
+    const start = pages[current];
+    trackPanelDrag(e, () => {
+      cancelHold();
+      strip.setPointerCapture(e.pointerId);
+    }, (dx, dy) => {
+      horizontal ??= Math.abs(dx) > Math.abs(dy);
+      if (horizontal) start.style.translate = dx * .45 + "px";
+    }, end => {
+      start.style.translate = "";
+      if (end.type !== "pointerup") return;
+      const dx = end.clientX - e.clientX, dy = end.clientY - e.clientY;
+      if (!horizontal) {
+        if (!current && Math.abs(dy) > 32) strip.toggleAttribute("data-compact", dy > 0);
+        return;
+      }
+      const next = pageAfterSwipe(current, dx);
+      if (next === current) return;
+      show(next);
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+        pages[next].animate([{ translate: -Math.sign(dx) * 55 + "px 0" }, { translate: "none" }], { duration: 160, easing: "ease-out" });
+    });
+  }
+  return {
+    mount() {
+      stats.append(effort);
+      trip.append(details);
+      strip.append(trip);
+      strip.before(dots);
+      strip.addEventListener("pointerdown", drag);
+      show(0);
+    },
+    unmount() {
+      strip.removeEventListener("pointerdown", drag);
+      strip.removeAttribute("data-compact");
+      dots.remove();
+      for (const page of pages) {
+        page.removeAttribute("data-inactive");
+        page.inert = false;
+      }
+      controls.prepend(effort);
+      find("#rh-stats").after(details);
+      root.append(trip);
+    },
+  };
+}

@@ -2540,3 +2540,57 @@ fn unlock_feed_respects_alternate_goals_and_items_already_owned() {
         .newly_available(&after, &later, true)
         .contains(&scope));
 }
+
+#[test]
+fn choose_swap_and_restore_hands_without_duplicating_stock() {
+    let mut p = Player::new();
+    p.buy(BAG);
+    p.buy(FLASK);
+    p.buy(BAR);
+    let take = |id: &str, side: &str| json!({"op":"move","id":id,"slot":"hand","side":side});
+    p.ok(take(FLASK, "right"));
+    p.ok(take(BAR, "left"));
+    assert_eq!(p.pack.hands(), [Some(BAR), Some(FLASK)]);
+    p.at(None, take(FLASK, "left")).unwrap();
+    p.wait();
+    p.resume();
+    assert_eq!(p.pack.hands(), [Some(FLASK), Some(BAR)]);
+    assert!(p.at(None, take(FLASK, "other")).is_err());
+    p.ok(json!({"op":"buy","id":POLES,"slot":"bag"}));
+    p.at(None, take(POLES, "left")).unwrap();
+    p.wait();
+    assert_eq!(p.pack.hands(), [Some(POLES); 2]);
+    p.at(None, take(BAR, "right")).unwrap();
+    p.wait();
+    assert_eq!(p.pack.hands(), [None, Some(BAR)]);
+    assert_eq!(p.pack.count(POLES), 1);
+}
+
+#[test]
+fn quick_hands_never_fetch_from_reserve() {
+    let mut p = Player::new();
+    p.ok(json!({"op":"buy","id":FLASK,"slot":"reserve"}));
+    assert!(p
+        .at(
+            None,
+            json!({"op":"move","id":FLASK,"slot":"hand","side":"right"})
+        )
+        .is_err());
+    assert_eq!(p.pack.hands(), [None, None]);
+    assert_eq!(p.pack.quick_gear()["items"], json!([]));
+}
+
+#[test]
+fn quick_light_equips_a_carried_lamp_and_switches_it_on() {
+    let mut p = Player::new();
+    p.buy(BAG);
+    p.ok(json!({"op":"buy","id":"frontale-compacte","slot":"bag"}));
+    p.at(
+        None,
+        json!({"op":"move","id":"frontale-compacte","slot":"worn","switchOn":true}),
+    )
+    .unwrap();
+    assert_eq!(p.pack.light(), 2);
+    p.at(None, json!({"op":"light","mode":0})).unwrap();
+    assert_eq!(p.pack.light(), 0);
+}

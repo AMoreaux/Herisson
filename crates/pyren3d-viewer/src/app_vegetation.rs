@@ -38,8 +38,8 @@ use super::{now_ms, App};
 use crate::vegetation as page;
 use crate::vegetation_gpu::{
     DrawCall, DrawKind, DrawUniform, VegInstance, MESH_BLOCK, MESH_CLAST, MESH_CLIFF, MESH_CONIFER,
-    MESH_IMPOSTOR, MESH_NEVE, MESH_OUTCROP, MESH_SNAG_FULL, MESH_SNAG_SIMPLE, MESH_TALUS,
-    MESH_TREE_FULL, MESH_TREE_SIMPLE, MESH_TUFT,
+    MESH_FLOWER, MESH_IMPOSTOR, MESH_NEVE, MESH_OUTCROP, MESH_SHRUB, MESH_SNAG_FULL,
+    MESH_SNAG_SIMPLE, MESH_TALUS, MESH_TREE_FULL, MESH_TREE_SIMPLE, MESH_TUFT,
 };
 
 /// Lists are rebuilt when the camera moved this far or turned this much.
@@ -64,7 +64,9 @@ const PLAN_MOVE_M: f32 = 32.0;
 const TUFT_RANGE_M: f32 = 16.0;
 const TUFT_SLOT: usize = 32;
 const CLIFF_SLOT: usize = TUFT_SLOT + 1;
-const SLOTS: usize = CLIFF_SLOT + 1;
+const FLOWER_SLOT: usize = CLIFF_SLOT + 1;
+const SHRUB_SLOT: usize = FLOWER_SLOT + 1;
+const SLOTS: usize = SHRUB_SLOT + 1;
 
 type RecKey = (JobKind, i32, i32);
 
@@ -444,6 +446,8 @@ fn slot_info(slot: usize, illustrated: bool) -> (usize, DrawKind, u8) {
         30 if illustrated => (MESH_TALUS, DrawKind::Clast, 0),
         30 => (MESH_CLAST, DrawKind::Clast, 0),
         CLIFF_SLOT => (MESH_CLIFF, DrawKind::Block, 0),
+        FLOWER_SLOT => (MESH_FLOWER, DrawKind::Tuft, 0),
+        SHRUB_SLOT => (MESH_SHRUB, DrawKind::Tuft, 0),
         TUFT_SLOT => (MESH_TUFT, DrawKind::Tuft, 0),
         _ => (MESH_NEVE, DrawKind::Neve, 0),
     }
@@ -686,7 +690,7 @@ impl App {
                     .station
                     .as_ref()
                     .map(|(a, _)| [a.center.x.to_bits(), a.center.z.to_bits()]),
-                self.tufts_enabled(height),
+                (self.tufts_enabled(height), self.vegetation_tier()),
                 self.gpu.vegetation.runner_fade[3] > 2.,
                 self.mode as u8,
                 ((height / 50.0) as i32).min(40),
@@ -1418,8 +1422,7 @@ impl App {
         }
         // Fill only the remaining instance budget, after all existing layers.
         if self.tufts_enabled(height) && total < MAX_INSTANCES {
-            self.add_tufts(&mut lists[TUFT_SLOT], density, MAX_INSTANCES - total);
-            total += lists[TUFT_SLOT].len();
+            total += self.add_tufts(&mut lists, density, MAX_INSTANCES - total);
         }
         let state = &mut self.vegetation;
         let mut flat: Vec<VegInstance> = Vec::with_capacity(total);
@@ -1467,16 +1470,31 @@ impl App {
         crate::ortho::illustrated()
             && self.mode == CameraMode::Trail
             && height < 14.
-            && self.vegetation_tier() < 2
+            && self.vegetation_tier() < 3
             && self.relief.level > 0
     }
 
-    /// World-anchored clumps clipped at 16 m in the shader. Include a margin
+    fn tuft_range(&self) -> f32 {
+        match self.vegetation_tier() {
+            0 => TUFT_RANGE_M,
+            1 => 14.,
+            _ => 11.,
+        }
+    }
+
+    /// World-anchored clumps clipped by distance in the shader. Include a margin
     /// for movement until the next rebin. Sample the *drawn* DEM triangles.
-    fn add_tufts(&self, out: &mut Vec<VegInstance>, density: f32, budget: usize) {
+    fn add_tufts(&self, lists: &mut [Vec<VegInstance>], density: f32, budget: usize) -> usize {
+        use crate::illustration::{meadow_plant, Plant};
+        let mut added = 0;
+        let density = if self.vegetation_tier() == 2 {
+            density * 0.68
+        } else {
+            density
+        };
         let cam = self.camera.position;
         if cam.y > 2650. {
-            return;
+            return 0;
         }
         let drawn = self.drawn_set();
         let stride = self.relief.stride();
@@ -1490,7 +1508,7 @@ impl App {
                 z as f64,
             )
         };
-        let edge = (TUFT_RANGE_M + REBIN_MOVE_M).ceil() as i32;
+        let edge = (self.tuft_range() + REBIN_MOVE_M).ceil() as i32;
         let (cx, cz) = (cam.x.floor() as i32, cam.z.floor() as i32);
         for z in cz - edge..=cz + edge {
             for x in cx - edge..=cx + edge {
@@ -1524,17 +1542,24 @@ impl App {
                 if growth <= 0. {
                     continue;
                 }
-                out.push(VegInstance {
+                let (slot, scale, tint) = match meadow_plant(x, z, y, dx * dx + dz * dz) {
+                    Plant::Grass => (TUFT_SLOT, 1.32, [171, 183, 83, 255]),
+                    Plant::Flower(color) => (FLOWER_SLOT, 1.32, color),
+                    Plant::Shrub => (SHRUB_SLOT, 1.85, [62, 113, 70, 255]),
+                };
+                lists[slot].push(VegInstance {
                     pos: [x, y, z],
-                    a: [size * growth, yaw, 0., 0.],
+                    a: [size * growth * scale, yaw, 0., 0.],
                     b: [dx, dz, 0., 0.],
-                    tint: [171, 183, 83, 255],
+                    tint,
                 });
-                if out.len() == budget {
-                    return;
+                added += 1;
+                if added == budget {
+                    return added;
                 }
             }
         }
+        added
     }
 
     /// The regulator's degradation tier (US-30 turns the wind off from 2).
@@ -1561,7 +1586,13 @@ impl App {
                 DrawKind::Tree | DrawKind::Impostor => {
                     (lod.trees, 3.0, HeightGroup::Trees, lod.tree_shadow, 0.0)
                 }
-                DrawKind::Tuft => ([TUFT_RANGE_M, 0., 0.], 1.0, HeightGroup::Trees, 0.0, 0.0),
+                DrawKind::Tuft => (
+                    [self.tuft_range(), 0., 0.],
+                    1.0,
+                    HeightGroup::Trees,
+                    0.0,
+                    0.0,
+                ),
                 DrawKind::Snag => (
                     [lod.snags[0], lod.snags[1], 0.0],
                     2.0,
@@ -1678,6 +1709,8 @@ impl App {
                 "blocks": if active { count(27..30) + state.slots[CLIFF_SLOT].count } else { 0 },
                 "clasts": if active { count(30..31) } else { 0 },
                 "neves": if active { count(31..32) } else { 0 },
+                "flowers": if active { state.slots[FLOWER_SLOT].count } else { 0 },
+                "shrubs": if active { state.slots[SHRUB_SLOT].count } else { 0 },
                 "grass": if active { state.slots[TUFT_SLOT].count } else { 0 },
                 "total": if active { state.instances } else { 0 },
                 "stored": stored,
