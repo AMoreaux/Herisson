@@ -384,7 +384,7 @@ impl State {
                 if !matches!(id, "" | "isard" | "dplus1500") && w.atlas.get(id).is_none() {
                     return Err("Objectif inconnu.".into());
                 }
-                self.journey.pin(id);
+                self.journey.set_expedition(id, hut.is_some())?;
             }
             "decide" => self.journey.decide(
                 run,

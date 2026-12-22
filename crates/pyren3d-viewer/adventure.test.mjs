@@ -833,7 +833,12 @@ test("le carnet oriente vers les pièces et le sommeil reste explicite", () => {
   assert.doesNotMatch(hub, /data-av="(serve|cup|sleep|nap)"/);
   assert.match(renderBook("dorm", s), /620 m · D\+ 110 m/);
   const dorm = renderBook("dorm", s);
-  assert.match(dorm, /Terminer la sortie et dormir/);
+  assert.doesNotMatch(dorm, /Terminer la sortie/);
+  assert.match(dorm, />Dormir</);
+  const paused = { ...s, status: { recording: { paused: true } } };
+  assert.match(renderBook("dorm", paused), /Terminer la sortie et dormir/);
+  assert.match(renderBook("bench", paused), /Ta sortie continue/);
+  assert.doesNotMatch(renderBook("bench", s), /Ta sortie continue/);
   assert.match(dorm, /type="range" min="4" max="8" step="1" value="8"/);
   assert.match(dorm, /8 h · 2 min en temps réel/);
   assert.doesNotMatch(dorm, /cuisine|kitchen/i);

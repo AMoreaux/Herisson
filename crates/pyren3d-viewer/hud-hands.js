@@ -229,14 +229,18 @@ export function mobileActions(root, cancelHold) {
   const dots = document.createElement("div");
   dots.id = "rh-dots";
   let current = 0;
-  ["État et effort", "Actions et équipement", "Trajet en cours"].forEach((label, index) => {
+  ["État et effort", "Actions et équipement", "Activité et guidage"].forEach((label, index) => {
     const button = document.createElement("button");
     button.type = "button";
     button.setAttribute("aria-label", label);
     button.onclick = () => show(index);
     dots.append(button);
   });
-  function show(index) {
+  // Keep the next swipe over the sheet even when the hands need less space.
+  let settle;
+  function show(index, swipe = false) {
+    const height = swipe ? strip.clientHeight : 0;
+    settle?.cancel();
     current = index;
     pages.forEach((page, i) => {
       page.toggleAttribute("data-inactive", i !== index);
@@ -244,19 +248,28 @@ export function mobileActions(root, cancelHold) {
       dots.children[i].setAttribute("aria-current", String(i === index));
     });
     strip.scrollTop = 0;
+    if (height > strip.clientHeight) {
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      settle = strip.animate([{ minHeight: height + "px" }, { minHeight: strip.clientHeight + "px" }], {
+        fill: "backwards", easing: "ease-in-out", duration: reduce ? 0 : 240,
+        delay: index === 1 ? (reduce ? 550 : 370) : 0,
+      });
+    }
   }
   function drag(e) {
-    if (!e.isPrimary || e.button !== 0 || e.target.closest("input,select,[data-cell]")) return;
+    if (!e.isPrimary || e.button !== 0 || e.target.closest("input,select")) return;
     let horizontal;
     const start = pages[current];
     trackPanelDrag(e, () => {
       cancelHold();
+      if (settle?.playState === "running") settle.pause();
       strip.setPointerCapture(e.pointerId);
     }, (dx, dy) => {
       horizontal ??= Math.abs(dx) > Math.abs(dy);
       if (horizontal) start.style.translate = dx * .45 + "px";
     }, end => {
       start.style.translate = "";
+      if (settle?.playState === "paused") settle.play();
       if (end.type !== "pointerup") return;
       const dx = end.clientX - e.clientX, dy = end.clientY - e.clientY;
       if (!horizontal) {
@@ -265,7 +278,7 @@ export function mobileActions(root, cancelHold) {
       }
       const next = pageAfterSwipe(current, dx);
       if (next === current) return;
-      show(next);
+      show(next, true);
       if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
         pages[next].animate([{ translate: -Math.sign(dx) * 55 + "px 0" }, { translate: "none" }], { duration: 160, easing: "ease-out" });
     });
@@ -280,6 +293,7 @@ export function mobileActions(root, cancelHold) {
       show(0);
     },
     unmount() {
+      settle?.cancel();
       strip.removeEventListener("pointerdown", drag);
       strip.removeAttribute("data-compact");
       dots.remove();

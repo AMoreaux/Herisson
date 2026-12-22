@@ -17,6 +17,7 @@ const HUT_AIR: crate::physio::thermique::ThermalWeather =
         precip_mm_h: 0.,
     };
 
+mod activity;
 mod cold;
 mod conditions;
 mod discoveries;
@@ -69,6 +70,12 @@ struct Outing {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Journey {
+    #[serde(default)]
+    activity: activity::Activity,
+    // A cleared objective can also mean abandonment or rescue. Only a
+    // successful visit or challenge advances this persistent marker.
+    #[serde(default)]
+    last_success: (u64, String),
     /// Spendable balance. Shop transactions affect only this field.
     pub drops: u64,
     // Pending summit bonuses span overnight camps, but never a rescue.
@@ -321,6 +328,12 @@ impl Journey {
         let meters = s.distance_m - d;
         let Some(f) = output.frame else { return output };
         let rise = (s.ascent_m - up).max(0.);
+        self.activity.tick(
+            meters.max(0.),
+            rise,
+            (s.descent_m - down).max(0.),
+            input.pos[2],
+        );
         if !following {
             self.events.surface = input.surface;
             self.events.observe(
@@ -366,7 +379,7 @@ impl Journey {
         if self.pin == "dplus1500" && !self.ascent_paid && up < 1500. && s.ascent_m >= 1500. {
             self.credit(rewards::ASCENT_GOAL * DROP);
             self.ascent_paid = true;
-            self.pin.clear();
+            self.complete_objective();
         }
         output
     }

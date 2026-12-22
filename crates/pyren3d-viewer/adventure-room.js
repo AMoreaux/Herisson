@@ -50,6 +50,7 @@ export function refugeRoom(action, party) {
       <div class="hut-visitors"></div>
       <button data-av="people">Rencontres</button>
     </footer>`;
+  room.append(party);
   document.body.append(room);
   const el = selector => room.querySelector(selector);
   const pan = el(".hut-pan");
@@ -118,7 +119,7 @@ export function refugeRoom(action, party) {
     visitors.replaceChildren();
     for (const guest of guests) {
       const button = document.createElement("button");
-      button.title = "Inviter " + guest.name + " en cordée";
+      button.title = "Inviter " + guest.name + " dans le groupe";
       if (guest.title) button.title += " · " + guest.title;
       button.setAttribute("aria-label", button.title);
       const canvas = document.createElement("canvas");
@@ -140,7 +141,6 @@ export function refugeRoom(action, party) {
       rest(null);
       if (room.open) {
         room.close();
-        document.getElementById("av-compass").append(party);
         cleanup?.();
         cleanup = lastRoom = lastWeather = lastGuests = null;
         visitors.replaceChildren();
@@ -152,7 +152,6 @@ export function refugeRoom(action, party) {
       show(el("h2"), j.at);
       room.toggleAttribute("data-starter", starter);
       el(".hut-gift").hidden = !starter;
-      room.append(party);
       if (!room.open) room.showModal();
       for (const station of room.querySelectorAll("nav button"))
         station.toggleAttribute("data-new", starter && ["advice", "board", "pack"].includes(station.dataset.av));
@@ -174,8 +173,10 @@ export function refugeRoom(action, party) {
     const timer = j.rest ? (j.rest.kind === "nap" ? "Sieste" : j.rest.kind === "sleep" ? "Sommeil" : "Récupération")
       + " · " + clock(Math.ceil(j.rest.remaining)) : "";
     el('[data-av="resume"]').hidden = !s.paused;
+    const members = Number(party.dataset.members);
+    const group = j.size > 1 ? "Cordée de " + j.size : members > 1 ? "Groupe de " + members : "Solo";
     show(label, s.idlePaused ? "Pause automatique" : s.paused ? "En pause" : timer || (j.busy ? "Équipement · " + clock(Math.ceil(j.busy / 3.25))
-      : j.cold?.alert ? j.cold.label + " · Réchauffement" : "À l’abri · " + (j.size > 1 ? "Cordée de " + j.size : "Solo")));
+      : j.cold?.alert ? j.cold.label + " · Réchauffement" : "À l’abri · " + group));
     show(el(".hut-state small"), s.weather ? "Dehors · " + Math.round(s.weather.temp) + " °C · " + s.weather.label : "");
     for (const button of room.querySelectorAll("nav button")) {
       const locked = !!j.rest || !!j.incident || (button === exit && !!j.busy);

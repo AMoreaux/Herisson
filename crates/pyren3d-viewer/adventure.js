@@ -8,9 +8,9 @@ import { navigation } from "./adventure-navigation.js";
 import { refugeRoom } from "./adventure-room.js";
 import { button, gearTime, drop, lanternTime, setText } from "./adventure-ui.js";
 import { esc } from "./course.js";
-import { previewOffers } from "./adventure-expeditions.js";
+import { expeditionCard, expeditionProgress, groupBriefing, previewOffers } from "./adventure-expeditions.js";
 import {
-  renderBook, journalMission, summitChoices, chapters, milestones,
+  activityLabel, activityProfile, activityStats, activitySummary, renderBook, journalMission, summitChoices, chapters, milestones,
   routePreview,
   metres,
   num,
@@ -166,7 +166,141 @@ export function consumablePreview(pack, item) {
   return { before, after };
 }
 
-export function adventureDesk() {
+export function mountActivity(load, command, notice, warning = () => "", shared = () => "") {
+  const panel = document.createElement("section");
+  panel.id = "av-activity";
+  const icon = path => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+  panel.innerHTML = `
+    <div class="av-quest-panel" hidden>
+      <button data-action="details" aria-controls="av-expedition">
+        ${icon("M5 21V4q3-2 7 0t7 0v10q-3 2-7 0t-7 0")}<b>Expédition</b><span></span>${icon("m9 6 6 6-6 6")}
+      </button>
+      <button id="av-group-status" type="button" hidden></button>
+      <div id="av-expedition" hidden></div>
+    </div>
+    <section class="av-recording" aria-label="Sortie">
+      <div class="av-reading" hidden>
+        <b></b><time></time>
+        <svg class="rh-chart" viewBox="0 0 200 34" preserveAspectRatio="none" role="img" aria-label="Profil de la sortie"><polyline fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
+        <output></output>
+      </div>
+      <div class="av-actions-row">
+        <button data-action="start">${icon("M7 4l12 8-12 8Z")}Démarrer une sortie</button>
+        <button data-action="pause" aria-label="Mettre la sortie en pause">${icon("M8 5v14M16 5v14")}Pause</button>
+        <button data-action="resume">${icon("M7 4l12 8-12 8Z")}Reprendre la sortie</button>
+        <button data-action="finish" aria-label="Terminer la sortie">${icon("M6 6h12v12H6z")}Terminer</button>
+        <button data-action="outings" title="Historique des sorties" aria-label="Historique des sorties">${icon("M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v5l3 2")}</button>
+      </div>
+    </section>
+    <small role="alert"></small>`;
+  document.getElementById("rh-stats-info").prepend(panel);
+  const buttons = Object.fromEntries([...panel.querySelectorAll("button")].map(b => [b.dataset.action, b]));
+  const reading = panel.querySelector(".av-reading");
+  const profile = reading.querySelector("polyline");
+  const error = panel.querySelector("small");
+  const objective = panel.querySelector(".av-quest-panel");
+  const card = panel.querySelector("#av-expedition");
+  const partners = panel.querySelector("#av-group-status");
+  let quest, meter, abandonButtons;
+  function showExpedition(html = "") {
+    card.innerHTML = html ? `
+      <button data-action="back" aria-label="Retour à l’activité">${icon("m15 6-6 6 6 6")}Activité</button>
+      <strong></strong><div class="av-shared"></div>${html}` : "";
+    card.hidden = !html;
+    meter = card.querySelector("progress");
+    abandonButtons = card.querySelectorAll('[data-action="abandon"], [data-action="confirm"]');
+    if (html) card.querySelector("button").focus({ preventScroll: true });
+  }
+  function confirmAbandon(ask) {
+    const [actions, confirmation] = card.querySelectorAll(".av-quest-actions");
+    const reason = card.querySelector(".av-group-warning");
+    reason.textContent = ask ? warning() : "";
+    reason.hidden = !reason.textContent;
+    actions.hidden = ask;
+    confirmation.hidden = !ask;
+    (ask ? confirmation : actions).querySelector("button").focus({ preventScroll: true });
+  }
+  panel.onclick = event => {
+    const action = event.target.closest("button")?.dataset.action;
+    if (!action) return;
+    event.stopPropagation();
+    error.textContent = "";
+    try {
+      if (action === "back") {
+        showExpedition();
+        buttons.details.focus({ preventScroll: true });
+        return;
+      }
+      if (action === "details") {
+        const state = command("info", { view: "board" });
+        if (state.journey.pin === quest) showExpedition(expeditionCard(state, command));
+        return;
+      }
+      if (action === "more") {
+        if (quest === "isard") return load("animals", "");
+        if (quest === "dplus1500") return load("athlete", "");
+        return load("board", "", false, "board", quest);
+      }
+      if (action === "abandon" || action === "cancel") return confirmAbandon(action === "abandon");
+      if (action === "confirm") {
+        if (card.querySelector(".av-group-warning").textContent !== warning()) return confirmAbandon(true);
+        command("pin", { id: "" });
+        return showExpedition();
+      }
+      if (action === "outings") return load(action, "");
+      command("record", { id: action });
+      if (action === "finish") {
+        load("outings", "");
+        notice(quest ? "Sortie enregistrée. L’expédition continue." : "Sortie enregistrée.");
+      }
+    } catch (e) {
+      error.textContent = e.message;
+    }
+  };
+  return function updateActivity(j) {
+    if (quest !== j.quest) {
+      if (!card.hidden) showExpedition();
+      error.textContent = "";
+    }
+    quest = j.quest;
+    const r = j.recording;
+    const goal = expeditionProgress(j);
+    if (!card.hidden) {
+      setText(card.querySelector("strong"), j.objective?.id === quest
+        ? j.objective.name + " · " + metres(j.objective.distance) + " à vol d’oiseau" : goal);
+      setText(card.querySelector(".av-shared"), shared(quest));
+      if (meter && meter.value !== Math.floor(j.climbed)) meter.value = Math.floor(j.climbed);
+      const blocked = !!(j.rest || j.busy || j.incident);
+      for (const button of abandonButtons) {
+        if (button.disabled !== blocked) button.disabled = blocked;
+      }
+    }
+    buttons.details.toggleAttribute("hidden", !goal);
+    objective.toggleAttribute("hidden", !goal && partners.hidden);
+    objective.toggleAttribute("data-site", !!quest && j.objective?.id === quest);
+    setText(buttons.details.querySelector("span"), goal);
+    const focus = document.activeElement;
+    const recordingControl = focus === buttons.start || focus === buttons.pause || focus === buttons.resume;
+    buttons.start.toggleAttribute("hidden", !!r);
+    buttons.pause.toggleAttribute("hidden", !r || r.paused);
+    buttons.resume.toggleAttribute("hidden", !r?.paused);
+    buttons.finish.toggleAttribute("hidden", !r);
+    reading.toggleAttribute("hidden", !r);
+    if (recordingControl && focus.hidden) {
+      const next = !r ? buttons.start : r.paused ? buttons.resume : buttons.pause;
+      next.focus({ preventScroll: true });
+    }
+    if (!r) return;
+    reading.classList.toggle("av-paused", r.paused);
+    setText(reading.querySelector("b"), r.paused ? "Sortie en pause" : "Sortie");
+    setText(reading.querySelector("time"), clock(r.seconds));
+    setText(reading.querySelector("output"), activityStats(r));
+    const line = activityProfile(r.profile);
+    if (profile.getAttribute("points") !== line) profile.setAttribute("points", line);
+  };
+}
+
+export function adventureDesk(stopWalk) {
   const controls = document.createElement("section");
   controls.id = "av-quick";
   controls.hidden = true;
@@ -179,7 +313,7 @@ export function adventureDesk() {
     book +
     "Carnet <span>" +
     drop +
-    '<b>0</b></span></button><button type="button" data-av="rescue" title="Secours" aria-label="Secours">SOS</button></div><button type="button" id="av-goal" class="av-goal" data-av="suggest" hidden></button>';
+    '<b>0</b></span></button><button type="button" data-av="rescue" title="Secours" aria-label="Secours">SOS</button></div><button type="button" id="av-goal" class="av-goal" data-av="suggest" hidden><span></span><small hidden>Expéditions au refuge</small></button>';
   const dialog = document.createElement("dialog");
   dialog.id = "av-dialog";
   dialog.className = "av-dialog";
@@ -212,17 +346,35 @@ export function adventureDesk() {
   controls.append(pack, gap);
   const feed = mountFeed(controls);
   const onTrail = trailEvents(feed.announce);
+  let partyUI;
+  const warning = () => partyUI?.abandonWarning() || "";
+  const updateActivity = mountActivity(load, command, notice, warning, id => partyUI?.sharedObjective(id) || "");
   let sleepingSkills;
   const placement = document.createElement("section");
   placement.id = "av-placement";
   placement.hidden = true;
   placement.setAttribute("aria-label", "Aperçu de l’emplacement du bivouac");
-  document.body.append(controls, dialog, party, optics, marker, placement);
+  document.body.append(controls, dialog, optics, marker, placement);
   let group, syncParty;
   function enableGroup() {
     group = import("./adventure-party.js")
       .then((m) => {
-        m.installParty(command, compass);
+        m.installParty(command, compass, {
+          stopWalk,
+          alert: title => feed.announce({ kind: "context", name: title + " · Volet Activité" }),
+          briefing: id => groupBriefing(command("info", { view: "board" }), id, command),
+          pack: (id, detailed) => {
+            if (detailed) {
+              load("board", "", false, "board", id);
+              selectQuest(id, command("info", { view: "reserve" }).pack);
+            } else load("pack", "");
+            dialog.addEventListener("close", () => {
+              if (live?.journal?.room && !dialog.open) m.showGroup();
+            }, { once: true });
+          },
+          guide: id => travel(id),
+        });
+        partyUI = m;
         syncParty = m.updateParty;
         syncParty(live);
         return m;
@@ -319,7 +471,7 @@ export function adventureDesk() {
   }
   const questPage = () => page === "advice" || page === "board";
   const singleColumn = () => window.matchMedia("(max-width: 760px)").matches;
-  const hasList = () => page === "board" && gear.quest && singleColumn();
+  const hasList = () => page === "board" && state.here?.guarded && gear.quest && singleColumn();
   let originPage = "";
   let swipe;
   content.addEventListener("touchstart", e => {
@@ -356,6 +508,8 @@ export function adventureDesk() {
     remote = id;
     if (page === "kitchen") gear.minute = Math.floor((live?.scene || 0) / 60);
     if (questPage()) {
+      state.canPropose = partyUI?.canPropose();
+      state.preparingGoal = partyUI?.preparingGoal();
       gear.order = questOrder;
       gear.trips = previewOffers(state, command);
       if (gear.stock) gear.stock = state.status.room && state.here?.guarded &&
@@ -641,6 +795,9 @@ export function adventureDesk() {
     if (!list && singleColumn()) at(".av-quest-detail").scrollIntoView({ block: "start" });
   }
   function confirmObjective(id) {
+    if (state.journey.pin && state.journey.pin !== id && warning()) {
+      return window.confirm(warning() + (id ? " Remplacer ton objectif ?" : " Abandonner ton objectif ?"));
+    }
     return !id || !state.journey.pin || state.journey.pin === id ||
       window.confirm("Remplacer l’objectif actuel ? La progression de sa prime sera réinitialisée.");
   }
@@ -732,6 +889,16 @@ export function adventureDesk() {
       }
       if (av === "back" || av === "item-close") return goBack();
       if (av === "quest" || av === "quest-ready") return selectQuest(id);
+      if (av === "group-return") {
+        dialog.close();
+        return partyUI?.showGroup();
+      }
+      if (av === "group-quest") {
+        const party = await group;
+        if (!party?.canPropose()) return notice("Vérifie ton groupe et ta connexion.");
+        dialog.close();
+        return party.proposeQuest(id);
+      }
       if (av === "quest-start") return travel(id, "gps", true);
       if (av === "quest-pack") return selectQuest(id, command("info", { view: "reserve" }).pack);
       if (av === "tablet") return change("buy", { id: "pastille-eau" }, "Pastille de purification · −1 goutte");
@@ -963,8 +1130,12 @@ export function adventureDesk() {
       if (av === "pin") {
         if (!confirmObjective(id)) return;
         compass.aim(null);
+        if (!id && !state.here?.guarded && questPage()) {
+          command("pin", { id });
+          return dialog.close();
+        }
         if (questPage()) gear.quest = id || state.journey.pin;
-        return change("pin", { id }, id ? "Objectif suivi." : "Objectif retiré.");
+        return change("pin", { id }, id ? "Expédition démarrée." : "Expédition abandonnée.");
       }
       if (av === "decide") {
         command("decide", { choice: id });
@@ -1186,7 +1357,6 @@ export function adventureDesk() {
     }
   }
   const compass = navigation(command, toggleMap);
-  compass.host.append(party);
   dialog.addEventListener("change", ({target}) => {
     if (target.matches("[data-quest-sort]")) {
       questOrder = gear.order = target.value;
@@ -1373,6 +1543,7 @@ export function adventureDesk() {
       return;
     }
     const j = s.journal;
+    updateActivity(j);
     if (!group) enableGroup();
     controls.toggleAttribute("hidden", false);
     marker.toggleAttribute("hidden", !j.sight);
@@ -1403,7 +1574,10 @@ export function adventureDesk() {
     if (goal.dataset.av !== action) goal.dataset.av = action;
     goal.classList.toggle("av-enter", !!j.door?.ready && !s.idlePaused && !j.incident && !j.camp && !j.busy && !j.rest);
     goal.toggleAttribute("hidden", !label);
-    setText(goal, label);
+    setText(goal.firstElementChild, label);
+    const refuge = label === "Entrer au refuge" || label.startsWith("Vers la porte ·") ||
+      (j.goal?.guarded && label.startsWith("Rejoindre ·"));
+    goal.lastElementChild.toggleAttribute("hidden", !!j.quest || !refuge);
     setText(controls.querySelector("b"), j.guide ? "∞" : String(j.drops));
     if (j.distress) {
       if (!dialog.open || !at(".av-distress")) load("rescue", "");
@@ -1452,7 +1626,8 @@ export function adventureDesk() {
           state.journey = fresh.journey;
           setText(at("[data-earned]"), drops(fresh.journey.earned));
         }
-        setText(at("[data-trip]"), metres(s.distance) + " · D+ " + num(s.ascent) + " m");
+        setText(at("[data-trip-label]"), activityLabel(j.recording));
+        setText(at("[data-trip]"), j.recording ? activitySummary(j.recording) : "");
       }
       if (page === "book") {
         if (state.status.rev !== j.rev || state.status.mapped !== j.mapped || state.status.room !== j.room) {
@@ -1472,7 +1647,7 @@ export function adventureDesk() {
         const distance = at("[data-target-distance]");
         if (distance && j.objective) setText(distance, metres(j.objective.distance) + " à vol d’oiseau");
         const ascent = at("[data-ascent]");
-        if (ascent) ascent.value = s.ascent;
+        if (ascent) ascent.value = j.climbed ?? s.ascent;
         const mission = at(".av-mission");
         const html = journalMission(j, s, state.journey.pin);
         if (mission && mission.dataset.last !== html) {
