@@ -565,6 +565,50 @@ impl Rig {
         }
     }
 
+    /// Follow the free boot with the eyes, then feel for a lower ledge.
+    /// The other leg and both loaded hands keep their solved positions.
+    pub fn downclimb(
+        &self,
+        pose: &mut Pose,
+        phase: f32,
+        weight: f32,
+        ground: impl Fn(f32, f32) -> f32,
+    ) {
+        let i = usize::from(phase >= 0.5);
+        let side = if i == 0 { 1. } else { -1. };
+        let t = (phase * 2.).fract();
+        let probe = (std::f32::consts::PI * t).sin() * weight;
+        self.glance(pose, side * 0.25 * probe, -0.66 * weight - 0.28 * probe);
+        if probe <= 0. {
+            return;
+        }
+        let leg = self.legs[i];
+        let before = self.globals(pose);
+        let ankle = before[leg.foot].w_axis.truncate();
+        let x = side * (0.17 + 0.045 * (t * std::f32::consts::TAU).sin());
+        let z = -0.09 - 0.14 * t;
+        // Sample below the forefoot, not the heel. Pitch down until the
+        // toe finds support, then flatten the boot for the weight transfer.
+        let y = ground(x, z + 0.13) + 0.105 + 0.12 * (1. - t);
+        let target = Vec3::new(x, y, z);
+        self.reach_for(
+            pose,
+            [leg.thigh, leg.calf, leg.foot],
+            ankle.lerp(target, probe),
+            Vec3::new(0.44 * side, 0., 1.),
+            1.,
+        );
+        let g = self.globals(pose);
+        let restore =
+            self.parent_rotation(&before, leg.foot) * self.parent_rotation(&g, leg.foot).inverse();
+        self.rotate_global(
+            pose,
+            &g,
+            leg.foot,
+            Quat::from_rotation_x(0.54 * probe) * restore,
+        );
+    }
+
     /// Drive the wrists above each tip, pushing back uphill and reaching
     /// ahead downhill. Fatigue shortens the forward sweep.
     pub fn plant_poles(
@@ -893,6 +937,32 @@ mod tests {
         let glb = parse_glb(RUNNER).expect("runner.glb parses");
         let rig = Rig::from_glb(&glb).expect("rig");
         (glb, rig)
+    }
+
+    #[test]
+    fn descending_alternates_the_searching_boot_and_keeps_the_other_contacts() {
+        let (_, rig) = rig();
+        let mut pose = rig.sample(1, 0.35);
+        rig.scramble(
+            &mut pose,
+            [Vec3::new(0.24, 0.67, 0.72), Vec3::new(-0.25, 0.76, 0.68)],
+            1.,
+            0.,
+        );
+        let before = rig.globals(&pose);
+        for (i, phase) in [0.25, 0.75].into_iter().enumerate() {
+            let mut probe = pose.clone();
+            rig.downclimb(&mut probe, phase, 1., |_, z| 0.75 * z);
+            let g = rig.globals(&probe);
+            assert!(g.iter().all(|m| m.is_finite()));
+            assert_ne!(before[rig.head], g[rig.head]);
+            assert_eq!(before[rig.legs[1 - i].foot], g[rig.legs[1 - i].foot]);
+            assert!(rig.ankles(&probe)[i].z < -0.1);
+            for name in ["hand_l", "hand_r"] {
+                let j = rig.names.iter().position(|n| n == name).unwrap();
+                assert_eq!(g[j], before[j]);
+            }
+        }
     }
 
     #[test]
