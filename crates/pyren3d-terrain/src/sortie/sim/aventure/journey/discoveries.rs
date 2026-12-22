@@ -100,7 +100,7 @@ impl Journey {
     }
 
     /// A site can be tracked again. Animal and ascent challenges stay unique.
-    pub fn pin(&mut self, id: &str) -> bool {
+    pub(crate) fn pin(&mut self, id: &str) -> bool {
         if self.animals.contains_key(id) || (id == "dplus1500" && self.ascent_paid) {
             return false;
         }

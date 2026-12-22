@@ -10,7 +10,7 @@ import { button, gearTime, drop, lanternTime, setText } from "./adventure-ui.js"
 import { esc } from "./course.js";
 import { previewOffers } from "./adventure-expeditions.js";
 import {
-  renderBook, journalMission, summitChoices,
+  activityProfile, activitySummary, renderBook, journalMission, summitChoices,
   routePreview,
   metres,
   num,
@@ -164,6 +164,83 @@ export function consumablePreview(pack, item) {
   return { before, after };
 }
 
+export function mountActivity(load, command) {
+  const panel = document.createElement("section");
+  panel.id = "av-activity";
+  const icon = path => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+  panel.innerHTML = `
+    <button data-action="details">${icon("M5 21V4q3-2 7 0t7 0v10q-3 2-7 0t-7 0")}<span></span>›</button>
+    <div class="av-reading">
+      <output></output>
+      <svg class="rh-chart" viewBox="0 0 200 34" preserveAspectRatio="none" role="img" aria-label="Profil de la sortie"><polyline fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
+    </div>
+    <div class="av-actions-row">
+      <button data-action="start">${icon("M7 4l12 8-12 8Z")}Démarrer une sortie</button>
+      <button data-action="pause" aria-label="Mettre la sortie en pause">${icon("M8 5v14M16 5v14")}Pause</button>
+      <button data-action="resume">${icon("M7 4l12 8-12 8Z")}Reprendre</button>
+      <button data-action="finish">${icon("M6 6h12v12H6z")}Terminer</button>
+      <button data-action="outings" title="Historique des sorties" aria-label="Historique des sorties">${icon("M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v5l3 2")}</button>
+    </div>
+    <small role="alert"></small>`;
+  const stats = document.getElementById("rh-stats-info");
+  stats.prepend(panel);
+  const field = document.getElementById("rh-field");
+  const wide = matchMedia("(min-width: 1050px) and (min-height: 740px)");
+  // In the three-panel HUD the navigation column already owns the stats.
+  const standalone = field && !document.getElementById("rh-navigation") && !document.body.hasAttribute("data-mobile");
+  const anchor = document.createComment("activity");
+  stats.before(anchor);
+  function dock() {
+    const adventure = document.getElementById("race-hud").dataset.view === "adventure";
+    if (adventure) setText(document.getElementById("rh-stats-label"), "Activité");
+    if (!standalone) return;
+    if (wide.matches && adventure) {
+      if (stats.parentElement !== field) field.prepend(stats);
+    } else if (stats.parentElement === field) anchor.after(stats);
+  }
+  wide.addEventListener("change", dock);
+  new MutationObserver(dock).observe(document.getElementById("race-hud"), { attributes: true, attributeFilter: ["data-view"] });
+  dock();
+  const buttons = Object.fromEntries([...panel.querySelectorAll("button")].map(b => [b.dataset.action, b]));
+  const reading = panel.querySelector(".av-reading");
+  const profile = reading.querySelector("polyline");
+  const error = panel.querySelector("small");
+  panel.onclick = event => {
+    const action = event.target.closest("button")?.dataset.action;
+    if (!action) return;
+    event.stopPropagation();
+    error.textContent = "";
+    try {
+      if (action === "details") return load("board", "", false, "board", quest);
+      if (action === "outings") return load(action, "");
+      command("record", { id: action });
+      if (action === "finish") load("outings", "");
+    } catch (e) {
+      error.textContent = e.message;
+    }
+  };
+  let quest;
+  return function updateActivity(j) {
+    quest = j.quest;
+    const r = j.recording;
+    const goal = j.quest === "isard" ? "Isard · à observer" : j.quest === "dplus1500"
+      ? "D+ " + num(j.climbed) + " / 1 500 m"
+      : j.quest && j.objective ? j.objective.name + " · " + metres(j.objective.distance) + " à vol d’oiseau" : "";
+    buttons.details.hidden = !goal;
+    setText(buttons.details.querySelector("span"), goal);
+    buttons.start.hidden = !!r;
+    buttons.pause.hidden = !r || r.paused;
+    buttons.resume.hidden = !r?.paused;
+    buttons.finish.hidden = !r;
+    reading.hidden = !r;
+    if (!r) return;
+    reading.classList.toggle("av-paused", r.paused);
+    setText(reading.querySelector("output"), activitySummary(r));
+    const line = activityProfile(r.profile);
+    if (profile.getAttribute("points") !== line) profile.setAttribute("points", line);
+  };
+}
+
 export function adventureDesk() {
   const controls = document.createElement("section");
   controls.id = "av-quick";
@@ -207,6 +284,7 @@ export function adventureDesk() {
   controls.append(pack, gap);
   const feed = mountFeed(controls);
   const onTrail = trailEvents(feed.announce);
+  const updateActivity = mountActivity(load, command);
   let sleepingSkills;
   const placement = document.createElement("section");
   placement.id = "av-placement";
@@ -314,7 +392,7 @@ export function adventureDesk() {
   }
   const questPage = () => page === "advice" || page === "board";
   const singleColumn = () => window.matchMedia("(max-width: 760px)").matches;
-  const hasList = () => page === "board" && gear.quest && singleColumn();
+  const hasList = () => page === "board" && state.here?.guarded && gear.quest && singleColumn();
   function load(view = page, id = remote, keep = false, section = view, quest = "") {
     const editing = keep && state?.stages?.editing;
     const chest = view === "pack" && (keep ? gear.section : section) === "reserve";
@@ -926,8 +1004,12 @@ export function adventureDesk() {
       if (av === "pin") {
         if (!confirmObjective(id)) return;
         compass.aim(null);
+        if (!id && !state.here?.guarded && questPage()) {
+          command("pin", { id });
+          return dialog.close();
+        }
         if (questPage()) gear.quest = id || state.journey.pin;
-        return change("pin", { id }, id ? "Objectif suivi." : "Objectif retiré.");
+        return change("pin", { id }, id ? "Expédition démarrée." : "Expédition abandonnée.");
       }
       if (av === "decide") {
         command("decide", { choice: id });
@@ -1294,6 +1376,7 @@ export function adventureDesk() {
       return;
     }
     const j = s.journal;
+    updateActivity(j);
     if (!group) enableGroup();
     controls.toggleAttribute("hidden", false);
     marker.toggleAttribute("hidden", !j.sight);

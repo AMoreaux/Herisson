@@ -117,7 +117,7 @@ function challenges(s) {
   if (!s.journey.animals?.some(a => a.id === "isard"))
     list.push({ id: "isard", name: "Observer un isard", prize: s.journey.rewards.isard, goal: "Première observation" });
   if (!s.journey.ascentPaid)
-    list.push({ id: "dplus1500", name: "Cumuler 1 500 m de D+", prize: s.journey.rewards.ascent, goal: "En une seule sortie" });
+    list.push({ id: "dplus1500", name: "Cumuler 1 500 m de D+", prize: s.journey.rewards.ascent, goal: "Avant la nuit" });
   return list;
 }
 
@@ -150,7 +150,6 @@ function requirements(s, item) {
 
 // Reuse the same checks for the list, the briefing and the departure action.
 export function previewOffers(s, command) {
-  if (!s.here?.guarded) return [];
   return (s.offers || []).map(site => {
     const item = assessTrip(s, site, command);
     return { ...item, readiness: requirements(s, item), difficulty: item.route && difficulty(item.route) };
@@ -190,8 +189,9 @@ function questRow(s, item, selected) {
 
 function pin(s, site) {
   const active = s.journey.pin === site.id;
+  if (!active && !s.here?.guarded) return "";
   const style = site.goal && !active ? 'class="av-primary"' : "";
-  return button("pin", active ? "Retirer l’objectif" : s.journey.pin ? "Remplacer l’objectif" : "Définir comme objectif",
+  return button("pin", active ? "Abandonner l’expédition" : s.journey.pin ? "Remplacer l’objectif" : "Démarrer l’expédition",
     active ? "" : site.id, held(s) ? "disabled" : style);
 }
 
@@ -212,8 +212,8 @@ function challengeDetail(s, site) {
   const active = s.journey.pin === site.id;
   const message = isard
     ? "Cherche l’isard dans les éboulis et garde-le en vue depuis le sol."
-    : up >= 1500 ? "Seuil déjà franchi. Relève ce défi lors de ta prochaine sortie."
-    : "Atteins 1 500 m de montée en une sortie, avant de dormir.";
+    : up >= 1500 ? "Seuil déjà franchi. Relève ce défi après une nuit complète."
+    : "Atteins 1 500 m de montée avant de dormir.";
   return `<div class="av-quest-detail" tabindex="-1">
     ${questTitle(s, site, active ? "Défi suivi" : "Défi")}
     <p>${message}</p>
@@ -456,7 +456,7 @@ function departure(s, item, editing, short) {
   const partial = blocked && route.access.firstBlock;
   const party = minParty(item) > s.status.size;
   const other = s.journey.pin && s.journey.pin !== site.id;
-  const activate = !blocked && site.kind !== "loop" && s.journey.pin !== site.id && !site.paidToday;
+  const activate = s.here?.guarded && !blocked && site.kind !== "loop" && s.journey.pin !== site.id && !site.paidToday;
   let primary, secondary = "";
   if (editing) {
     primary = main("quest-ready", "Retour à l’expédition", site.id);
@@ -464,7 +464,7 @@ function departure(s, item, editing, short) {
     primary = party ? partners(site.id) : main("quest-pack", "Préparer mon sac", site.id);
     secondary = button("gps", partial ? "GPS jusqu’au passage" : "Partir quand même", site.id);
   } else if (activate) {
-    primary = main("quest-start", other ? "Remplacer et partir" : "Activer et partir", site.id);
+    primary = main("quest-start", other ? "Remplacer et partir" : "Démarrer et suivre le GPS", site.id);
     secondary = button("gps", other ? "Partir sans changer" : "Partir sans objectif", site.id);
   } else primary = gps(s, item);
   const hint = editing || partial ? "" :
@@ -607,12 +607,19 @@ function guardian(s, trips, choice, easy, detail) {
 
 export function expeditions(view, s, ui, command) {
   const advice = view === "advice";
-  if (!s.here?.guarded || !s.offers)
+  if ((advice && !s.here?.guarded) || !s.offers)
     return note(advice ? "Rejoins un gardien pour en savoir plus." : "Ouvre le tableau dans un refuge gardé.");
+  if (!s.here?.guarded && !s.journey.pin) return note("Entre dans un refuge pour démarrer une expédition.");
   const trips = ui.trips || previewOffers(s, command);
   const open = trips.filter(item => !item.reason).sort((a, b) => a.route.seconds - b.route.seconds);
   const easy = open.find(item => item.site.kind !== "sommet") || open[0];
   const goals = challenges(s).map(site => ({ site }));
+  if (!s.here?.guarded) {
+    const current = [...trips, ...goals].find(item => item.site.id === s.journey.pin);
+    if (!current) return note("Objectif indisponible.");
+    const detail = current.site.goal ? challengeDetail(s, current.site) : routeDetail(s, current, false, null);
+    return `<div class="av-quests" data-chosen>${detail}</div>`;
+  }
   const all = advice ? trips : [...trips, ...goals];
   const find = id => all.find(item => item.site.id === id);
   const selected = find(ui.quest);

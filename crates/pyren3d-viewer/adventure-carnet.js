@@ -27,7 +27,7 @@ export const names = {
   board: "Expéditions",
   advice: "Conseils du gardien",
   map: "Carte 3D",
-  outings: "Mes expéditions",
+  outings: "Mes sorties",
   feats: "Exploits",
   rewards: "Récompenses",
   report: "Bilan",
@@ -317,6 +317,18 @@ export function replay(s, track, id) {
   return button("follow", id === "live" ? "Revenir sur mes pas" : s.status.room ? "Sortir et refaire" : "Refaire", id);
 }
 
+export function activitySummary(r) {
+  return clock(r.seconds) + " · " + metres(r.meters) + " · D+ " + num(r.up) + " m · D− " + num(r.down) + " m";
+}
+
+export function activityProfile(profile) {
+  const heights = profile.map(point => point[1]);
+  const low = Math.min(...heights);
+  const span = Math.max(1, Math.max(...heights) - low);
+  const length = Math.max(1, profile.at(-1)?.[0] || 0);
+  return profile.map(([m,h]) => Math.round(200*m/length) + "," + Math.round(32-30*(h-low)/span)).join(" ");
+}
+
 function outings(s) {
   const names = new Map(s.places.filter(p => p.name).map(p => [p.id, p.name]));
   // Reports use game time, tracks use wall time. Empty outings may lack a track.
@@ -334,6 +346,7 @@ function outings(s) {
   }
   let hint = "";
   const cards = s.tracks.map((t, i) => {
+    if (t.internal) return "";
     const report = reports.get(keys[i]);
     const reason = replayHint(s, t);
     if (reason) hint = reason;
@@ -348,11 +361,14 @@ function outings(s) {
       note(metres(t.distance_m) + " · D+ " + num(t.ascent_m) + " m" + (duration ? " · " + clock(duration) : "")) +
       actions(mapLink(s, String(i)), reason ? "" : replay(s, t, String(i))) + "</article>";
   });
-  const current = s.track.points?.length > 1
+  const manual = (s.recordings || []).slice().reverse().map(r =>
+    '<article class="av-outing">' + row(date(r.at), esc(r.end)) + note(activitySummary(r)) +
+    `<svg viewBox="0 0 200 34" aria-label="Profil"><polyline fill="none" stroke="currentColor" points="${activityProfile(r.profile)}"/></svg></article>`);
+  const current = s.recordings ? (s.status.recording ? note(activitySummary(s.status.recording)) : "") : s.track.points?.length > 1
     ? row("En cours", metres(s.distance)) + actions(mapLink(s, "live")) : "";
   return '<section class="av-outings">' + current + (hint ? note(hint) : "") +
-    (cards.reverse().join("") || note("Tes sorties terminées apparaîtront ici.")) +
-    actions(button("report", "Bilan")) + "</section>";
+    (manual.join("") + cards.reverse().join("") || note("Tes sorties terminées apparaîtront ici.")) +
+    actions(button("report", s.recordings ? "Bilan de récupération" : "Bilan")) + "</section>";
 }
 
 export function searchPlaces(s, value) {
@@ -381,7 +397,7 @@ export function searchPlaces(s, value) {
           (x.access ? note(accessText(x.access)) : "") +
           (x.kind === "eau"
             ? ""
-            : actions(x.visited && s.journey?.pin !== x.id ? button("pin", s.journey?.pin ? "Remplacer l’objectif" : "Définir comme objectif", x.id) : "",
+            : actions(s.status?.room && x.visited && s.journey?.pin !== x.id ? button("pin", s.journey?.pin ? "Remplacer l’objectif" : "Démarrer l’expédition", x.id) : "",
                 x.visited ? button("gps", s.status?.room ? "Sortir et y aller" : "Y aller", x.id) : "", directions(s, x.id), button("share", "Montrer ce lieu", x.id))) +
           "</article>",
       )
@@ -684,7 +700,7 @@ export function renderBook(view, s, gear = {}, command) {
           ${group("Collection", ["passport", "feats", "animals", "records", "rewards"])}
           ${group("Monde", ["passages", "people"])}
         </div>
-        ${j.pin ? actions(button("pin", "Retirer l’objectif"), s.status.gps !== false && j.pin.includes(":") ? button("route", "Trajet vers l’objectif", j.pin) : "") : ""}
+        ${j.pin ? actions(button("pin", "Abandonner l’expédition"), s.status.gps !== false && j.pin.includes(":") ? button("route", "Trajet vers l’objectif", j.pin) : "") : ""}
         ${s.pack.zoom ? actions(button("sight", "Jumelles ×" + s.pack.zoom)) : ""}
       </div>`;
     }

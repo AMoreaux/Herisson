@@ -1814,7 +1814,7 @@ function init() {
     by("rh-timer").hidden = !!s.ready || !!s.adventure;
     if (!s.adventure)
       set("rh-route-label", discovery ? "Exploration" : s.length ? dist(Math.max(0, s.length - s.cursor)) + " restants" : "Parcours");
-    set("rh-covered", dist(s.distance));
+    set("rh-covered", s.adventure ? s.journal?.recording ? dist(s.journal.recording.meters) : "" : dist(s.distance));
     set("rh-elevation", num(s.alt) + " m");
     if (discovery && !s.adventure) by("rh-quick").hidden = true;
     const { snapped: on, snapAvailable, report } = s.metrics;
@@ -1884,10 +1884,11 @@ function init() {
       set("rh-up", "");
     }
     set("rh-alt", num(s.alt) + " m");
-    set("rh-climb", num(s.ascent) + " m");
-    set("rh-distance", dist(s.distance));
+    const recording = s.journal?.recording;
+    set("rh-climb", s.adventure && !recording ? "·" : num(recording?.up ?? s.ascent) + " m");
+    set("rh-distance", s.adventure && !recording ? "·" : dist(recording?.meters ?? s.distance));
     set("rh-terrain", s.metrics.terrain || "Terrain libre");
-    const points = s.metrics.history || "";
+    const points = s.adventure ? "" : s.metrics.history || "";
     const history = by("rh-history");
     history.style.display = points.trim().includes(" ") ? "block" : "none";
     history.firstElementChild.setAttribute("points", points);

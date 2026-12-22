@@ -576,6 +576,16 @@ La récupération réduit la fatigue aiguë des jambes, des bras, du cœur et du
 
 Le sommeil clôture la sortie et applique les progrès sur place. L’abri reste installé jusqu’au repli. Ces règles ne permettent pas de choisir un emplacement ou un couchage réel.
 
+## Explorer, enregistrer une sortie et suivre une expédition
+
+Tu commences en exploration libre. Le jeu suit toujours ta fatigue, tes besoins, ton matériel, les lieux découverts et les gouttes gagnées. La carte et les records gardent leurs propres traces de déplacement. Seules les sorties que tu démarres apparaissent dans l’historique (icône horloge du panneau **Activité**), avec les anciennes sorties déjà sauvegardées.
+
+Sur téléphone, ouvre **Activité** pour afficher le suivi à la place des raccourcis. Retouche **Activité** pour retrouver le sac et les commandes d’effort. Depuis le panneau **Activité**, touche **Démarrer une sortie** où tu veux. **Pause** dans ce panneau suspend les compteurs et le profil. Tu peux continuer à marcher, puis toucher **Reprendre**. La pause du jeu fige toute la simulation. **Terminer** enregistre le bilan et ouvre l’historique des 50 dernières sorties manuelles. Le profil échantillonne l’altitude tous les 10 m environ et simplifie les longues traces pour limiter la taille de la sauvegarde.
+
+Pour démarrer ou remplacer une expédition, entre dans un refuge gardé et ouvre **Expéditions**. Il faut franchir la porte, même pour les défis et les lieux déjà visités. Le gardien propose aussi de nouveaux lieux. Prépare ton sac, puis touche **Démarrer l’expédition**. Une sortie commence si nécessaire. Une sortie déjà en cours ou en pause reste telle quelle. La distance à vol d’oiseau t’indique la proximité du lieu. Seule l’arrivée validée par le jeu compte. En chemin, touche le drapeau pour consulter la fiche ou choisir **Abandonner l’expédition**. Le guidage GPS reste disponible séparément.
+
+Changer de trajet GPS, entrer au refuge ou faire une sieste conserve la sortie et l’expédition. Une nuit complète clôt la sortie et garde la quête. Les secours interrompent la sortie et annulent une expédition vers un lieu. Les défis conservent leurs propres conditions. Les 1 500 m de montée doivent être cumulés avant la nuit ou les secours, indépendamment de l’enregistrement. Terminer et recommencer une sortie ne donne ni récupération ni nouvelle prime. La sauvegarde conserve aussi une pause d’enregistrement. Les anciennes parties reprennent en exploration avec leur éventuel objectif.
+
 ## Choisir une expédition au refuge
 
 Le **gardien** examine en priorité l’objectif suivi s’il figure au tableau. À l’Hospice, il privilégie ensuite une boucle qui fait progresser vers les premiers succès. Après 3 km, il propose de préférence un autre trajet hors sommet. À Vénasque, il suggère le pic de Sauvegarde comme premier sommet si le trajet est ouvert. À la Rencluse, il rappelle la préparation de la cordée avant l’Aneto. Si un passage bloque, il en explique la cause et propose un autre itinéraire quand il en trouve un. Le temps de marche est affiché en minutes réelles et l’heure d’arrivée suit l’horloge du jeu.
@@ -584,7 +594,7 @@ La fiche du gardien ou du tableau simule la sortie à effort et météo constant
 
 **Préparer mon sac** garde la destination sélectionnée. La fiche propose jusqu’à trois objets par besoin, en privilégiant ceux du coffre. Un achat direct indique son prix et ne remplace pas un objet porté. Pour les autres modèles, ouvre **Équipement**. Tu peux aussi remplir les flasques, boire sur place ou appliquer un kit. Le poids, le volume, la durée et les besoins sont recalculés après chaque action.
 
-**Activer et partir** choisit la quête puis lance le guidage. Si une autre quête est active, **Remplacer et partir** demande confirmation. **Partir sans changer** conserve l’objectif actuel. Si le GPS échoue après activation, l’objectif reste actif. **Partir quand même** ne change pas la quête et ne contourne pas les passages bloqués.
+**Démarrer et suivre le GPS** choisit la quête puis lance le guidage. Si une autre quête est active, **Remplacer et partir** demande confirmation. **Partir sans changer** conserve l’objectif actuel. Si le GPS échoue après activation, l’objectif reste actif. **Partir quand même** ne change pas la quête et ne contourne pas les passages bloqués.
 
 Ouvre **Optimiser mon équipement** pour examiner les changements proposés avec les affaires sur toi et dans ton coffre. **Appliquer et recalculer** valide le rangement au refuge, conserve tes kits et ne dépense aucune goutte. Vérifie les manques restants, le remplissage des flasques et le réglage de la lampe avant de partir.
 
@@ -596,19 +606,19 @@ Sur le profil, suis l’aller en bleu et le retour prévu en pointillés orange.
 
 Au refuge, au-delà de 60 % de fatigue sur une jauge, le tableau peut proposer **Se reposer**. Si la voie est fermée, choisir une autre expédition ouvre sa fiche sans lancer le départ.
 
-L’objectif actif reste en tête du journal. Le défi de montée suit le D+ de la sortie en cours. Les gains « Avec objectif » supposent que tu as choisi cet objectif avant de le réaliser. Les succès affichés sur la fiche sont des prévisions.
+L’objectif actif reste en tête du journal. Le défi de montée suit le D+ depuis la dernière nuit complète ou les derniers secours. Les gains « Avec objectif » supposent que tu as choisi cet objectif avant de le réaliser. Les succès affichés sur la fiche sont des prévisions.
 
 Le GPS calcule le dénivelé positif (D+) avec le même filtre que le compteur de marche. Une remontée de 5 m ou moins après une descente reste en attente. Si elle atteint 6 m, les 6 m comptent. Une courte baisse de 2 m pendant la montée ne crée pas une nouvelle ascension. Quand tu recalcules en chemin, le GPS conserve la montée en attente et exclut le D+ déjà crédité.
 
 Le tracé est orienté au nord. Le point vert indique le départ, le point orange la destination. Le profil suit la distance parcourue. Pour un aller-retour, la distance, le D+, la durée et les provisions incluent le retour par le même chemin. Le guidage s’arrête à destination. Si le terrain est incomplet, l’aperçu peut manquer.
 
-Le tableau **Expéditions** réunit les itinéraires et les défis disponibles. Sur téléphone, touche une ligne pour voir sa fiche. Sur ordinateur, elle apparaît à droite. **Ajouter à la carte** mémorise le lieu sans changer de cap. **Définir comme objectif** l’ajoute aussi à la carte et indique son cap sur la boussole sans démarrer la marche. **Retirer l’objectif** conserve le repère. **Lancer le GPS** démarre le guidage. Quand un passage bloque, le GPS peut guider jusqu’au passage sans permettre de le franchir.
+Le tableau **Expéditions** réunit les itinéraires et les défis disponibles. Sur téléphone, touche une ligne pour voir sa fiche. Sur ordinateur, elle apparaît à droite. **Ajouter à la carte** mémorise le lieu sans changer de cap. **Démarrer l’expédition** l’ajoute aussi à la carte et indique son cap sur la boussole sans démarrer la marche. **Abandonner l’expédition** conserve le repère. **Lancer le GPS** démarre le guidage. Quand un passage bloque, le GPS peut guider jusqu’au passage sans permettre de le franchir.
 
 **Réserves au retour.** Pour un aller-retour vers un lac, un col ou un sommet, le tableau estime l’eau et les glucides disponibles au demi-tour puis les besoins du retour, sans ravitaillement. Par exemple, avec 500 ml au départ et 350 ml consommés à l’aller, il reste 150 ml au sommet. Si la descente demande 550 ml, il manque 400 ml pour rentrer.
 
 **Départ en cordée.** Depuis la fiche de l’expédition, ouvre les annonces avec la destination préremplie. L’heure de départ est affichée dans le fuseau local de chaque joueur et suit le temps réel du téléphone ou de l’ordinateur. L’annonce reste visible tant que tu es en ligne et expire cinq minutes après le départ prévu. Elle ne réserve aucune place. Invite les joueurs à proximité pour former la cordée.
 
-Le tableau estime les gouttes à l’arrivée si tu définis la destination comme objectif. Une première visite de refuge rapporte 30 gouttes ou 90 avec suivi, avant la prime d’expédition. Les lieux déjà visités peuvent redevenir des objectifs depuis le tableau ou la recherche de lieux. Le GPS seul ne déclenche aucune prime.
+Le tableau estime les gouttes à l’arrivée si tu définis la destination comme objectif. Une première visite de refuge rapporte 30 gouttes ou 90 avec suivi, avant la prime d’expédition. À l’intérieur du refuge, les lieux déjà visités peuvent redevenir des objectifs depuis le tableau ou la recherche de lieux. Le GPS seul ne déclenche aucune prime.
 
 La prime dépend de l’effort réalisé entre la sélection et l’arrivée validée, même après une nuit. Additionne les kilomètres parcourus et 1 km pour 100 m de montée. La prévision s’arrête à la destination, même pour un aller-retour. Un changement d’objectif ou un secours annule l’effort accumulé. Les boucles d’entraînement et les défis ont leurs propres règles.
 
@@ -678,7 +688,7 @@ Sur la carte 3D, choisis **Explorer** pour afficher tes traces sans interrompre 
 
 Le **Passeport** rassemble tes dernières découvertes, les lieux visités et les espèces observées. Seuls les secteurs parcourus comptent dans le pourcentage exploré. Le relief et les sentiers apparaissent au fil des sorties. La portée maximale est de 80 m en forêt, 300 m à découvert et 2 km au sommet. Les crêtes et le brouillard limitent la vue. La nuit, la portée tombe à 15 m, ou 80 m avec la frontale allumée.
 
-Dans un refuge gardé, ouvre **Gardien**, choisis une **Destination** et consulte les besoins en matériel, en eau et en nourriture. Le départ depuis le refuge lance la marche automatique sans GPS, même pour une première visite. Les voies fermées et les passages exigeant une cordée restent soumis aux règles habituelles. Pour marcher librement, **Ajouter à la carte** mémorise le lieu et **Définir comme objectif** indique son cap. Au refuge, les actions pour compléter tes provisions apparaissent sous les besoins concernés. Dans le passeport ou sur la carte, **Indiquer le cap** permet aussi de revenir à un lieu connu. Touche son nom sur la boussole pour annuler ce cap temporaire.
+Dans un refuge gardé, ouvre **Gardien**, choisis une **Destination** et consulte les besoins en matériel, en eau et en nourriture. Le départ depuis le refuge lance la marche automatique sans GPS, même pour une première visite. Les voies fermées et les passages exigeant une cordée restent soumis aux règles habituelles. Pour marcher librement, **Ajouter à la carte** mémorise le lieu et **Démarrer l’expédition** indique son cap. Au refuge, les actions pour compléter tes provisions apparaissent sous les besoins concernés. Dans le passeport ou sur la carte, **Indiquer le cap** permet aussi de revenir à un lieu connu. Touche son nom sur la boussole pour annuler ce cap temporaire.
 
 Dans **Coffre > Orientation**, le succès **3 km** permet de retirer gratuitement la **carte topographique** de chaque secteur dans le refuge correspondant. Les noms appris restent dans le carnet. Emporte la carte pour voir le relief et les sentiers dans un rayon de 3 km autour du refuge. Les **jumelles** permettent d’identifier un point visible jusqu’à 3 km selon le modèle et les conditions.
 

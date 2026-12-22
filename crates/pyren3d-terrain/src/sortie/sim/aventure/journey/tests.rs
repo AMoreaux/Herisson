@@ -878,3 +878,33 @@ fn intermediate_markers_do_not_unlock_a_title_or_pay_an_extra_badge() {
     journey.distance_awards();
     assert_eq!(journey.next_badges()["distance"]["title"], "100 km");
 }
+
+#[test]
+fn continuous_expedition_across_manual_recordings_and_rests() {
+    let mut run = new();
+    let mut j = Journey::default();
+    let mut legacy = serde_json::to_value(&j).unwrap();
+    legacy.as_object_mut().unwrap().remove("activity");
+    j = serde_json::from_value(legacy).unwrap();
+    assert!(j.recording().is_null());
+    assert!(j.pin("peak"));
+    assert!(j.record("start", 0.));
+    assert!(j.record("finish", 1.));
+    assert_eq!(j.objective(), "peak");
+    assert!(j.record("start", 2.));
+    assert!(j.record("pause", 3.));
+    j.begin_rest("nap", true).unwrap();
+    assert!(j.rest_frame(&mut run, 60.));
+    let (mut j, mut run) = reload(&j, &run);
+    assert_eq!(j.recording()["paused"], true);
+    j.begin_rest("sleep", true).unwrap();
+    j.rest_frame(&mut run, 60.);
+    j.rest_frame(&mut run, 60.);
+    assert_eq!(j.recordings()[1]["end"], "Nuit");
+    assert!(j.recording().is_null());
+    assert_eq!(j.objective(), "peak");
+    assert!(j.record("start", 4.));
+    assert!(j.rescue(&mut run, START, false));
+    assert_eq!(j.recordings()[2]["end"], "Secours");
+    assert_eq!(j.objective(), "");
+}

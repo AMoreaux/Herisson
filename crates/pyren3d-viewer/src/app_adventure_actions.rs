@@ -166,6 +166,9 @@ impl Adventure {
         if let Some(sacs) = self.journey.sacs_status(&self.physio.run) {
             status["sacs"] = sacs;
         }
+        status["recording"] = self.journey.recording();
+        status["quest"] = json!(self.journey.objective());
+        status["climbed"] = json!(self.physio.run.rt.session.ascent_m);
         status["following"] = json!(self.follow.as_ref().map(|f| &f.id));
         status
     }
@@ -236,6 +239,13 @@ impl Adventure {
             }
         }
         offers.extend(nearby.values().map(|(site, _)| self.site_view(site, p)));
+        if let Some(active) = self
+            .atlas
+            .get(self.journey.objective())
+            .filter(|active| !offers.iter().any(|offer| offer["id"] == active.id))
+        {
+            offers.push(self.site_view(active, p));
+        }
         offers
     }
     fn info(&self, p: [f64; 2], view: &str, id: &str) -> Reply {
@@ -342,6 +352,7 @@ impl Adventure {
                 "origin":self.atlas.origin(),"sectors":self.book.sectors});
             state["tracks"] = json!(self.book.history);
             state["track"] = json!(self.book.current);
+            state["recordings"] = self.journey.recordings();
             state["history"] = self.journey.history();
         }
         if let Some(remote) = remote {
@@ -355,6 +366,15 @@ impl Adventure {
                     .map(|(id, name)| json!({"id":id,"name":name,"kind":"loop","prize":0})),
             );
             state["offers"] = Value::Array(offers);
+        } else if view == "board" {
+            // On the trail the board only provides details for the active quest.
+            let active = self.atlas.get(self.journey.objective());
+            state["offers"] = Value::Array(
+                active
+                    .into_iter()
+                    .map(|site| self.site_view(site, p))
+                    .collect(),
+            );
         }
         Ok(state)
     }
@@ -1355,10 +1375,13 @@ impl App {
                 }
                 journey.ambition = (!id.is_empty()).then(|| id.to_owned());
             }
-            "pin" => {
-                if !journey.pin(id) {
-                    return Err("Cet objectif a déjà été validé.");
+            "record" => {
+                if !journey.record(id, run.scene_unix_s()) {
+                    return Err("La sortie a changé.");
                 }
+            }
+            "pin" => {
+                journey.set_expedition(id, guarded.is_some())?;
                 if a.atlas.get(id).is_some() {
                     book.known.insert(id.to_owned());
                 }

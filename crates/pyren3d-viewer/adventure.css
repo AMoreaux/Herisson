@@ -1939,3 +1939,88 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
 @media (max-width: 700px) {
   .av-drop-tray span { font-size: 12px; padding: 7px; }
 }
+
+/* One terrain line and one action row. Keep the original gauges for other modes. */
+#race-hud:not([data-view="adventure"]) #av-activity { display: none; }
+#race-hud[data-view="adventure"] #rh-stats-info {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  padding: 5px 10px;
+  & :is(.rh-outing, .rh-health > div:not(:first-child), .rh-health span, #rh-history, #rh-move-help) { display: none; }
+  & .rh-health > div:first-child { display: flex; gap: 5px; }
+  & .rh-health svg { color: var(--rh-soft); width: 15px; }
+  & .rh-travel.rh-discovery { display: contents; }
+  & .rh-between { min-width: 0; gap: 5px; }
+  & #rh-terrain { color: var(--rh-soft); font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
+  & #rh-snap { flex: none; font-size: 12px; background: transparent; padding: 5px; }
+  & .rh-data { grid-column: 1 / -1; }
+}
+#race-hud #av-activity {
+  --hit: 34px;
+  grid-column: 1 / -1;
+  order: 1;
+  border-top: 1px solid var(--rh-line);
+  margin-top: 3px;
+  padding-top: 3px;
+  font-size: 13px;
+  & .av-actions-row, & .av-reading { display: flex; align-items: center; gap: 6px; }
+  & .av-reading { padding: 6px 4px; line-height: 1.4; }
+  & .av-reading::before { content: ""; flex: none; background: #ff955d; width: 6px; height: 6px; border-radius: 50%; }
+  & .av-paused::before { background: transparent; border-inline: 2px solid #ffc781; height: 9px; width: 3px; border-radius: 0; }
+  & .rh-chart { flex: 1; min-width: 42px; max-width: 112px; height: 20px; margin: 0 0 0 auto; color: #ffab7b; }
+  & button {
+    min-height: var(--hit);
+    min-width: var(--hit);
+    padding: 3px 6px;
+    gap: 6px;
+    background: transparent;
+    border-radius: 7px;
+    font-weight: 500;
+  }
+  & button svg { width: 16px; height: 16px; }
+  & [data-action="outings"] { margin-left: auto; color: var(--rh-soft); }
+  & [data-action="details"] { max-width: 100%; color: #9adace; text-align: left; }
+  & :is([data-action="start"], [data-action="resume"], [data-action="pause"]) { color: #ffae79; }
+  & button:hover { background: #ffffff10; }
+  & small:empty { display: none; }
+}
+#race-hud[data-view="adventure"] #rh-destination #av-goal:not(.av-enter)[data-av="suggest"] {
+  background: var(--rh-bg);
+  border-color: var(--rh-line);
+  color: #ffb785;
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 36px;
+  padding: 4px 8px;
+}
+body[data-mobile] #race-hud[data-view="adventure"] {
+  & #av-activity { --hit: 44px; }
+  /* The drawer replaces the quick controls only while Activity is expanded.
+     The swipeable HUD already has separate pages for those controls. */
+  & #rh-mobile:not(:has(#rh-dots)) #rh-sheet-body:has(#rh-stats[aria-expanded="true"]) > .rh-controls {
+    display: none;
+  }
+  & #rh-stats-info #rh-snap, & #rh-destination #av-goal[data-av="suggest"] { min-height: 44px; }
+  & #rh-stats[aria-expanded="true"] :is(.rh-discovery,#rh-covered) { display: none; }
+}
+.av-dialog[data-quests][open]:has(.av-quest-detail:only-child) {
+  height: auto;
+  width: min(520px, 96vw);
+  & .av-quests { grid-template-columns: 1fr; }
+  & .av-quest-detail { max-height: 68dvh; }
+}
+
+@media (min-width: 1050px) and (min-height: 740px) {
+  body:not([data-mobile]) #race-hud[data-view="adventure"]:not(:has(#rh-navigation)) {
+    & #rh-field > #rh-stats-info {
+      display: grid !important;
+      position: static;
+      max-height: calc(100dvh - 360px);
+    }
+    & #rh-stats { display: none; }
+    & #rh-field:has(#rh-stats-info) { pointer-events: none; }
+    & #rh-field > * { pointer-events: auto; }
+  }
+}

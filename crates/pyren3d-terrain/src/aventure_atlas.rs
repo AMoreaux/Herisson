@@ -297,6 +297,7 @@ pub struct Book {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Track {
+    pub internal: bool,
     pub start: Option<String>,
     pub cells: BTreeSet<u32>,
     // Decimetres, relative simulated seconds. Stored separately per outing.
@@ -366,6 +367,7 @@ impl Book {
         self.records.close(assisted, distance_m, ascent_m);
         let mut track = std::mem::take(&mut self.current);
         track.end_s = Some(now_s);
+        track.internal = true;
         track.assisted = assisted;
         track.distance_m = distance_m;
         track.ascent_m = ascent_m;
