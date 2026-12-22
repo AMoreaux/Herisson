@@ -159,16 +159,33 @@ impl Pack {
 
     fn moves(&self, p: &Product, run: &Sortie, hut: bool) -> Vec<Value> {
         let h = &self.stock[p.id];
-        p.slots().iter().filter(|&&slot| {
-            (!slot.small() && slot != Slot::FlaskRight || self.zone(slot).is_some()) && (slot != h.slot || (hut && h.carried > 0 && h.total > h.carried))
-                && (hut || (h.carried > 0 && slot != Slot::Reserve))
-        }).map(|&slot| {
-            let mut next = self.clone();
-            let error = next.relocate(p, slot, hut).and_then(|_| next.check(run)).err();
-            let load = next.load();
-            json!({"slot":slot,"seconds":if hut || error.is_some(){0}else{self.duration(&next,run)}, "error":error, "excessMl":load.used.saturating_sub(load.carrier.ml),
-                "massG":load.grams,"usedMl":load.used,"capacityMl":load.carrier.ml})
-        }).collect()
+        p.slots()
+            .iter()
+            .filter(|&&slot| {
+                (!slot.small() && slot != Slot::FlaskRight || self.zone(slot).is_some())
+                    && (slot != h.slot || (hut && h.carried > 0 && h.total > h.carried))
+                    && (hut || (h.carried > 0 && slot != Slot::Reserve))
+            })
+            .map(|&slot| {
+                // A move needs only its destination, delay or reason for refusal.
+                // Keep load totals on the pack and saved plans, not every pocket.
+                let mut row = json!({"slot": slot});
+                let mut next = self.clone();
+                if let Err(error) = next.relocate(p, slot, hut).and_then(|_| next.check(run)) {
+                    row["error"] = json!(error);
+                    let load = next.load();
+                    if load.used > load.carrier.ml {
+                        row["excessMl"] = json!(load.used - load.carrier.ml);
+                    }
+                } else if !hut {
+                    let seconds = self.duration(&next, run);
+                    if seconds > 0 {
+                        row["seconds"] = json!(seconds);
+                    }
+                }
+                row
+            })
+            .collect()
     }
 
     /// The caller can supply a previously discovered shelter for browsing.

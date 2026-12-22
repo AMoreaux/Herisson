@@ -2988,6 +2988,15 @@ fn pockets_are_model_specific_and_retrieval_survives_reload() {
         .unwrap()
         .iter()
         .any(|z| z["slot"] == "rear" && z["seconds"] == 18));
+    let bar = view["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == BAR)
+        .unwrap();
+    let moves = bar["moves"].as_array().unwrap();
+    assert!(moves.contains(&json!({"slot":"shortleft","seconds":18})));
+    assert!(!moves.iter().any(|m| m["slot"] == "shortback"));
     let put = |slot: &str| json!({"op":"move","id":BAR,"slot":slot});
     assert!(p.at(None, put("shortback")).is_err());
     p.at(None, put("shortleft")).unwrap();
