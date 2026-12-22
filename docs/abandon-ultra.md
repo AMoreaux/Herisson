@@ -85,3 +85,11 @@ python3 -B scripts/validation/score.py
 ```
 
 La commande facultative `python3 -B scripts/validation/withdrawals_data.py` reconstruit les effectifs et les deux nouvelles séries météo avec NumPy, Pillow, curl et un accès réseau. Les empreintes SHA-256 des classeurs sont dans `withdrawals.json`. Aucun nom ni parcours individuel n'est enregistré.
+
+## Fringale en jeu
+
+Sous 8 % de glycogène, la fringale augmente progressivement et atteint son maximum à 1 % si le joueur ne mange pas. Le moteur suit les apports absorbés avec une constante de temps de 30 minutes. Leur effet protecteur commence à 8 g/h et devient complet à 32 g/h. Ces valeurs servent à régler le jeu.
+
+En mouvement, la fringale entame le mental et accélère la progression vers la marche imposée, même à faible vitesse. Le repos suspend cette charge et permet de digérer. Si la pression atteint 75 %, le panneau signale le risque d’abandon. Une difficulté persistante peut mettre fin à la sortie après la récupération imposée. L’arrivée reste prioritaire sur le même pas de simulation.
+
+Le panneau distingue le glycogène du sucre déjà absorbé encore disponible en grammes. Le joueur peut donc récupérer même à 0 % de glycogène. En aventure, le personnage se voûte, sa cadence devient irrégulière et son souffle s’entend. La réduction des animations désactive le changement de démarche. Le voile en bord d’écran suit l’intensité de la fringale.

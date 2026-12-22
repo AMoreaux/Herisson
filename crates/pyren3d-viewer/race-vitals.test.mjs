@@ -310,3 +310,11 @@ test("arm detail keeps prior frames and leg loads separate", () => {
   ]);
   assert.match(detail.explanation, /bâtons/);
 });
+
+test("absorbed food remains distinct from empty glycogen", () => {
+  const vitals = { current: { ...current, carbs: 0 }, availableG: 15, hunger: { level: 1 } };
+  const html = runnerGauges({ vitals });
+  assert.match(html, /Fringale/);
+  assert.match(html, /disponibles · 15 g/);
+  assert.match(html, /Glucides<b>.*0 %/);
+});

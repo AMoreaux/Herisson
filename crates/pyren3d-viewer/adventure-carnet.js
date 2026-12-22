@@ -634,6 +634,7 @@ export function renderBook(view, s, gear = {}, command) {
         return (
           '<h3 class="av-emergency">Détresse · ' + esc(cause) +
           '<strong class="av-distress" role="timer">' + clock(Math.ceil(remaining)) + '</strong></h3>' +
+          (s.status.incident?.fallReason ? note(s.status.incident.fallReason) : "") +
           row("Retour", j.destination.name) +
           returnWarning(j) +
           row("Évacuation en hélicoptère", drops(j.rescueCost)) +
@@ -661,6 +662,7 @@ export function renderBook(view, s, gear = {}, command) {
         "<h3>" +
         esc(i.title) +
         "</h3>" +
+        (i.fallReason ? note(i.fallReason) : "") +
         note(i.reason) +
         actions(
           ...i.choices.map((c) =>

@@ -380,6 +380,20 @@ impl App {
                     json!(pyren3d_terrain::aventure::climate::season(scene_ms / 1000.));
                 add_readings(&mut state, &adventure.physio);
                 state["journal"] = adventure.status([self.trail.free.x, self.trail.free.y]);
+                if self.trail.speed > 0. && !self.trail.free.swimming {
+                    state["footing"] = json!(adventure.journey.footing_warning());
+                }
+                state["stumbleReason"] = json!(adventure.journey.stumble_reason(run.clock_s));
+                if let Some(fall) = adventure.fall.filter(|f| !f.grounded()) {
+                    use pyren3d_terrain::aventure::Fall;
+                    state["journal"]["distress"] = Value::Null;
+                    state["journal"]["incident"] = Value::Null;
+                    state["fall"] = json!(match fall.kind {
+                        Fall::Stumble => "Trébuchement · Reprends tes appuis",
+                        Fall::Injury => "Chute · Jambe douloureuse",
+                        Fall::Slide => "Dévissage · Perte d’appui",
+                    });
+                }
                 if self.nav.overview() {
                     state["journal"]["mapScale"] = json!(self.map_metres_per_pixel());
                 }

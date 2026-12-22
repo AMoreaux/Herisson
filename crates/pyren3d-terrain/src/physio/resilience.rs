@@ -55,6 +55,11 @@ fn ramp(x: f64, start: f64, width: f64) -> f64 {
 }
 
 impl Resilience {
+    /// Energy shortage after accounting for recently absorbed food.
+    pub fn hunger(&self, reserve: f64) -> f64 {
+        (1. - ramp(reserve, 0.01, 0.07)) * (1. - ramp(self.supply_g_h, 8., 24.))
+    }
+
     pub fn debt(&self) -> f64 {
         ramp(self.debt_s, 7200., 10800.)
     }
@@ -165,6 +170,11 @@ impl Realiste {
         acute.max(s.gut_drag) + 0.12 * s.debt()
     }
 
+    pub fn hunger(&self) -> f64 {
+        self.resilience
+            .hunger(self.state.glycogen_g / self.engine.athlete.glycogen0_g.max(1.))
+    }
+
     pub(super) fn sustain(&mut self, r: &Readout, moving: bool, dt: f64) {
         if !(dt > 0. && dt.is_finite()) || self.resilience.retired.is_some() {
             return;
@@ -208,12 +218,14 @@ impl Realiste {
         // Recent absorption, not the last bite. A depleted internal store
         // alone is insufficient to force a runner out of a fed ultra.
         s.supply_g_h += (self.fuel.rate_g_h - s.supply_g_h) * -(-dt / 1800.).exp_m1();
-        let empty = 1. - ramp(r.glycogen_frac, 0.01, 0.07);
-        let short = 1. - ramp(s.supply_g_h, 8., 24.);
+        let hunger = s.hunger(r.glycogen_frac);
         // Even shuffling still needs some fuel. A genuine rest allows
         // recovery, a forced walk alone cannot restore empty stores.
         let fuel = if moving {
-            empty * short * (0.35 + 0.65 * ramp(f, 0.15, 0.25))
+            // Even at walking pace, pushing on unfed has a cost.
+            let mental = &mut self.fatigue.mental;
+            *mental += (1. - *mental) * -(-dt * hunger / 1800.).exp_m1();
+            hunger * (0.65 + 0.65 * ramp(f, 0.15, 0.25))
         } else {
             0.
         };
@@ -314,6 +326,31 @@ mod tests {
         assert!(r.resilience.debt() < debt && r.resilience.debt() > 0.);
         r.finish();
         assert_eq!(r.resilience.debt(), 0.);
+    }
+
+    #[test]
+    fn feeding_during_forced_rest_can_save_a_slow_walker() {
+        let (mut run, mut frame) = sample();
+        frame.glycogen_frac = 0.;
+        frame.vo2r = 0.12;
+        for _ in 0..4000 {
+            run.sustain(&frame, true, 1.);
+            if run.resilience.stopped() {
+                break;
+            }
+        }
+        assert_eq!(run.resilience.recovery_s, 300.);
+        assert!(run.fatigue.mental > 0.5);
+        let mut hungry = run.clone();
+        run.fuel.rate_g_h = 60.;
+        for _ in 0..7200 {
+            for runner in [&mut run, &mut hungry] {
+                runner.sustain(&frame, !runner.resilience.stopped(), 1.);
+            }
+        }
+        assert_eq!(hungry.resilience.retired, Some(Cause::Energy));
+        assert_eq!(run.resilience.hunger(0.), 0.);
+        assert!(!run.resilience.walking && !run.resilience.stopped());
     }
 
     #[test]

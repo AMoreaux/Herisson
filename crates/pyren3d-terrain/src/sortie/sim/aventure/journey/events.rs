@@ -2,6 +2,7 @@
 //! base probabilities. One committed second has one opportunity to trigger,
 //! irrespective of the number of frames, UI refreshes or save attempts.
 use super::{conditions::Environment, *};
+use crate::physio::model::Surface;
 use crate::{
     aventure::pack::Pack,
     race_events::{
@@ -23,6 +24,8 @@ const HEAT_SECONDS: u32 = 600;
 #[serde(rename_all = "lowercase")]
 enum Incident {
     Fall,
+    Injury,
+    Stumble,
     Blister,
     Cramp,
     Cold, // Only for decisions already bound to an older verified session.
@@ -35,8 +38,13 @@ impl Incident {
     fn detail(self) -> (&'static str, &'static str) {
         match self {
             Self::Fall => (
-                "Chute",
-                "Une descente exposée, l’allure et la fatigue augmentent le risque de chute.",
+                "Dévissage",
+                "Tu as perdu tes appuis. Appelle les secours.",
+            ),
+            Self::Stumble => ("Trébuchement", "Tu retrouves ton équilibre."),
+            Self::Injury => (
+                "Chute · Jambe douloureuse",
+                "Tu boites. Marche lentement ou arrête-toi. Une trousse raccourcit la récupération.",
             ),
             Self::Blister => (
                 "Ampoule",
@@ -70,7 +78,8 @@ impl Incident {
             Self::Blister => Some(("pansement", "Poser un pansement")),
             Self::Cramp => Some(("electrolytes", "Utiliser une boisson électrolytique")),
             Self::Cold => Some(("couverture", "Déplier une couverture")),
-            Self::Fall => Some(("trousse", "Utiliser une trousse")),
+            Self::Stumble => None,
+            Self::Fall | Self::Injury => Some(("trousse", "Utiliser une trousse")),
             // A game bonus limiting subsequent exposure, never a cure.
             Self::Heat => Some(("creme", "Pause et protection solaire pour la suite")),
             Self::Gut | Self::Altitude => None,
@@ -94,6 +103,16 @@ struct Response {
     cap: f64,
 }
 
+impl Response {
+    fn limp_seconds(&self) -> u32 {
+        match (self.item, self.cap) {
+            (Some(_), _) => 45,
+            (None, 0.) => 180,
+            _ => 300,
+        }
+    }
+}
+
 impl Question {
     fn care(self) -> Option<(&'static str, &'static str)> {
         if self.kind == Incident::Heat && self.night {
@@ -111,7 +130,8 @@ impl Question {
             cap,
         };
         let (slow, rest) = match self.kind {
-            Incident::Fall => return Vec::new(),
+            Incident::Fall | Incident::Stumble => return Vec::new(),
+            Incident::Injury => (300, 90),
             Incident::Blister => (240, 30),
             Incident::Cramp => (150, 45),
             Incident::Altitude => (600, 120),
@@ -135,6 +155,16 @@ impl Question {
                 10,
                 0.,
             ));
+        }
+        if self.kind == Incident::Injury {
+            for choice in &mut choices {
+                let remaining = choice.limp_seconds().saturating_sub(choice.duration);
+                if remaining > 0 {
+                    choice
+                        .label
+                        .push_str(&format!(" puis 1 m/s maximum pendant {remaining} s"));
+                }
+            }
         }
         choices
     }
@@ -166,6 +196,14 @@ struct VerifiedQuestion {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(super) struct Events {
+    #[serde(skip)]
+    pub(super) surface: Surface,
+    #[serde(default)]
+    limp_until: u32,
+    #[serde(skip)]
+    warning: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    fall_reason: Option<String>,
     seed: Option<u32>,
     pending: Option<Question>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -189,7 +227,130 @@ pub(super) struct Events {
     sun_protection_until: u32,
 }
 
+// One keyed draw per moving second. The three nested ranges partition
+// the same exposure, so increasing danger cannot improve the outcome.
+#[derive(Clone, Copy, Default)]
+struct Footing {
+    surface: Surface,
+    cross: f64,
+    spikes: bool,
+}
+#[derive(Clone, Copy)]
+struct Danger {
+    terrain: &'static str,
+    grade: f64,
+    speed: f64,
+    legs: f64,
+    limit: f64,
+    advice: &'static str,
+    factor: f64,
+    severity: f64,
+}
+
+impl Danger {
+    fn target(self) -> String {
+        format!("{:.1}", (self.limit * 36.).floor() / 10.).replace('.', ",")
+    }
+    fn warning(self) -> String {
+        format!("{} · Vise moins de {} km/h", self.terrain, self.target())
+    }
+    fn explain(self) -> String {
+        let pace = format!("{:.1}", self.speed * 3.6).replace('.', ",");
+        let legs = (100. * (1. - self.legs)).round();
+        let fatigue = if self.legs >= 0.45 {
+            " Tes jambes fatiguent. Fais une pause."
+        } else {
+            ""
+        };
+        format!("{} à {:.0} %. Tu avançais à {pace} km/h. Il te restait {legs:.0} % dans les jambes. Vise moins de {} km/h avant le passage. {}{fatigue}",self.terrain,self.grade*100.,self.target(),self.advice)
+    }
+}
+
+impl Footing {
+    // Committed steps last one simulated second. The slider can request a
+    // sprint while the terrain holds the player at a crawl.
+    fn hazard(self, slope: f64, env: Environment, legs: f64, speed: f64) -> Option<Danger> {
+        let grade = slope.abs().max(self.cross.abs()).min(1.6);
+        if self.surface == Surface::Water || speed <= 0. {
+            return None;
+        }
+        let ice = self.surface == Surface::Glacier && !self.spikes;
+        let gust = env.gust_kmh >= 60.;
+        let dark = env.visibility < 0.4;
+        let loose = matches!(self.surface, Surface::Scree | Surface::Snow)
+            || (self.surface == Surface::Rock && env.rain);
+        // Neither fatigue, darkness nor high speed can create exposure on
+        // their own. An easy, dry descent has exactly zero probability.
+        let exposed = slope <= -0.35 || slope >= 0.5 || self.cross >= 0.5;
+        if !(exposed
+            || ice && grade >= 0.15
+            || grade >= 0.25 && (loose || dark || gust || env.rain))
+        {
+            return None;
+        }
+        let legs = legs.clamp(0., 1.);
+        let terrain_limit = (1.95 - 1.6 * grade).clamp(0.75, 1.55);
+        let grip = if ice {
+            0.50
+        } else if loose {
+            0.78
+        } else if env.rain {
+            0.88
+        } else {
+            1.
+        };
+        let limit = terrain_limit
+            * grip
+            * (1. - 0.55 * legs)
+            * if dark { 0.8 } else { 1. }
+            * if gust { 0.8 } else { 1. };
+        if speed <= limit {
+            return None;
+        }
+        let (terrain, advice) = if ice {
+            ("Glacier sans crampons", "Chausse tes crampons.")
+        } else if dark {
+            ("Pente peu visible", "Augmente l’éclairage de ta frontale.")
+        } else if gust {
+            ("Versant exposé aux rafales", "Attends une accalmie.")
+        } else if self.surface == Surface::Scree {
+            ("Pierrier", "Cherche un appui plus stable.")
+        } else if self.surface == Surface::Snow {
+            ("Pente enneigée", "Contourne le névé.")
+        } else if env.rain {
+            ("Pente mouillée", "Choisis un passage plus sec.")
+        } else if self.cross > slope.abs() + 0.1 {
+            ("Versant en traversée", "Cherche un passage moins exposé.")
+        } else if slope > 0. {
+            ("Montée raide", "Monte en lacets.")
+        } else {
+            ("Descente raide", "Raccourcis tes foulées.")
+        };
+        let excess = (speed / limit - 1.).min(2.);
+        let steep = ((grade - 0.1) / 0.7).clamp(0., 2.);
+        let factor = (1. + 14. * steep * steep) * (1. + legs) * excess.min(1.5) / grip
+            * if gust { 1.6 } else { 1. }
+            * if env.rain { 1.25 } else { 1. };
+        let severity = if grade < 0.45 && !ice {
+            0.
+        } else {
+            (0.50 * steep + 0.25 * legs + 0.25 * excess + if ice { 0.4 } else { 0. }).clamp(0., 1.)
+        };
+        Some(Danger {
+            terrain,
+            grade,
+            speed,
+            legs,
+            limit,
+            advice,
+            factor,
+            severity,
+        })
+    }
+}
+
 struct Risks {
+    danger: Option<Danger>,
     fall: f64,
     blister: f64,
     cramp: f64,
@@ -202,7 +363,19 @@ fn point(run: &Sortie) -> Point {
     }
 }
 
+#[cfg(test)]
 fn risks(run: &Sortie, env: Environment, meters: f64, slope: f64, tech: f64) -> Risks {
+    ground_risks(run, env, meters, slope, tech, Footing::default())
+}
+
+fn ground_risks(
+    run: &Sortie,
+    env: Environment,
+    meters: f64,
+    slope: f64,
+    tech: f64,
+    ground: Footing,
+) -> Risks {
     let rt = &run.rt;
     let now = point(run);
     let step = Exposure {
@@ -216,7 +389,8 @@ fn risks(run: &Sortie, env: Environment, meters: f64, slope: f64, tech: f64) -> 
         // unlit penalty as well.
         unlit: false,
     };
-    let (fall, blister) = injury_risks(now, step, Some(InjuryRules::solo()));
+    let danger = ground.hazard(slope, env, step.legs, meters);
+    let (_, blister) = injury_risks(now, step, Some(InjuryRules::solo()));
     let footwear = rt
         .gear
         .as_ref()
@@ -228,11 +402,12 @@ fn risks(run: &Sortie, env: Environment, meters: f64, slope: f64, tech: f64) -> 
         0.
     };
     Risks {
-        fall: fall
+        danger,
+        fall: meters / 250_000.
+            * danger.map_or(0., |d| d.factor)
             * cold::fall_factor(run)
             * (2. - env.visibility)
-            * tech.clamp(1., 2.)
-            * (meters / 3.).clamp(1., 1.5),
+            * tech.clamp(1., 2.),
         blister: blister * footwear,
         cramp,
     }
@@ -270,7 +445,13 @@ impl Events {
     }
 
     pub(super) fn cap(&self, at: u32) -> Option<f64> {
-        self.effect.as_ref().filter(|e| e.until > at).map(|e| e.cap)
+        self.effect
+            .as_ref()
+            .filter(|e| e.until > at)
+            .map(|e| e.cap)
+            .into_iter()
+            .chain((at < self.limp_until).then_some(1.))
+            .reduce(f64::min)
     }
 
     // t is the committed clock, not the timestamp of a save or a reload.
@@ -285,6 +466,7 @@ impl Events {
         z: f64,
         tech: f64,
     ) {
+        self.warning = None;
         let now = point(run);
         if run.phase != Phase::Running || self.pending.is_some() {
             return;
@@ -324,6 +506,24 @@ impl Events {
         // exposed at elevation (4 h). Never use the permanent skill here.
         self.recent_up = self.recent_up * (1. - 1. / 1200.) + rise;
         self.acclimation += (f64::from(z >= 2300.) - self.acclimation) / 14400.;
+        // The grace period suppresses incidents, not preventive guidance.
+        let risks = (meters > 0.).then(|| {
+            ground_risks(
+                run,
+                env,
+                meters,
+                slope,
+                tech,
+                Footing {
+                    surface: self.surface,
+                    cross: run
+                        .manual_ground
+                        .map_or(0., |g| g.theta_deg.to_radians().tan()),
+                    spikes: run.equip().crampons,
+                },
+            )
+        });
+        self.warning = risks.as_ref().and_then(|r| r.danger).map(Danger::warning);
         if now.at < self.cooldown {
             return;
         }
@@ -335,13 +535,43 @@ impl Events {
         } else if z >= 2600. && self.recent_up >= 260. * (1. + self.acclimation) {
             Incident::Altitude
         } else {
-            if meters <= 0. {
-                return;
-            }
-            let r = risks(run, env, meters, slope, tech);
+            let Some(r) = risks else { return };
             let hit = |kind, p| p > 0. && engine.check_risk(kind, now.at, p, p);
-            if hit(Kind::Fall, r.fall) {
-                Incident::Fall
+
+            if let Some(d) = r.danger.filter(|_| hit(Kind::Fall, r.fall)) {
+                let reason = d.explain();
+                self.fall_reason = Some(reason.clone());
+                if hit(Kind::Fall, r.fall * 0.35 * d.severity.powi(2)) {
+                    self.log.push(Record {
+                        at: now.at,
+                        title: "Dévissage".into(),
+                        reason,
+                        choice: "Secours".into(),
+                        duration: 0,
+                        cap: 0.,
+                        item: None,
+                    });
+                    Incident::Fall
+                } else if hit(Kind::Fall, r.fall * (0.15 + 0.55 * d.severity)) {
+                    Incident::Injury
+                } else {
+                    self.effect = Some(Effect {
+                        until: now.at + 5,
+                        cap: 0.65,
+                        kind: Incident::Stumble,
+                    });
+                    self.cooldown = now.at + 15;
+                    self.log.push(Record {
+                        at: now.at,
+                        title: "Trébuchement".into(),
+                        reason,
+                        choice: "Ralentissement".into(),
+                        duration: 5,
+                        cap: 0.65,
+                        item: None,
+                    });
+                    return;
+                }
             } else if hit(Kind::Blister, r.blister) {
                 Incident::Blister
             } else if hit(Kind::Cramp, r.cramp) {
@@ -361,7 +591,42 @@ impl Events {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fall {
+    Stumble,
+    Injury,
+    Slide,
+}
+
 impl Journey {
+    pub fn footing_warning(&self) -> Option<&str> {
+        self.events.warning.as_deref()
+    }
+    pub fn stumble_reason(&self, at: u32) -> Option<&str> {
+        let e = self.events.effect.as_ref()?;
+        if e.kind == Incident::Stumble && at < e.until + 15 {
+            self.events.fall_reason.as_deref()
+        } else {
+            None
+        }
+    }
+
+    pub fn limping(&self, at: u32) -> bool {
+        at < self.events.limp_until
+    }
+    pub fn fall_at(&self, at: u32) -> Option<Fall> {
+        match self.events.pending.filter(|q| q.at == at).map(|q| q.kind) {
+            Some(Incident::Fall) => Some(Fall::Slide),
+            Some(Incident::Injury) => Some(Fall::Injury),
+            _ => self
+                .events
+                .effect
+                .as_ref()
+                .filter(|e| e.kind == Incident::Stumble && e.until == at + 5)
+                .map(|_| Fall::Stumble),
+        }
+    }
+
     /// Drop obsolete local prompts without answering on the player's behalf.
     /// A verified decision must still be acknowledged by its original host.
     pub fn resume_events(&mut self) {
@@ -436,6 +701,7 @@ impl Journey {
             .ok_or(invalid)?
             .iter()
             .any(|c| c["item"].is_string());
+        self.events.fall_reason = incident["fallReason"].as_str().map(str::to_owned);
         self.events.open(kind, run.clock_s);
         self.events.verified = Some(VerifiedQuestion {
             episode: episode.to_owned(),
@@ -453,6 +719,9 @@ impl Journey {
             .map(|c|json!({"id":c.id,"label":c.label,"item":c.item,"duration":c.duration,"cap":c.cap}))
             .collect::<Vec<_>>();
         let mut view = json!({"kind":q.kind,"title":title,"reason":reason,"choices":choices});
+        if matches!(q.kind, Incident::Fall | Incident::Injury) {
+            view["fallReason"] = json!(self.events.fall_reason);
+        }
         if let Some(v) = &self.events.verified {
             view["episode"] = json!(v.episode);
         }
@@ -466,6 +735,9 @@ impl Journey {
             .as_ref()
             .filter(|e| e.until > run.clock_s)
         else {
+            if self.limping(run.clock_s) {
+                return json!({"title":"Boiterie","remaining":self.events.limp_until-run.clock_s,"cap":1.});
+            }
             return Value::Null;
         };
         json!({"title":e.kind.detail().0,"remaining":e.until-run.clock_s,"cap":e.cap})
@@ -494,6 +766,9 @@ impl Journey {
             pack.consume(run, item)?;
         }
         let until = q.at.saturating_add(choice.duration);
+        if q.kind == Incident::Injury {
+            ev.limp_until = q.at.saturating_add(choice.limp_seconds());
+        }
         ev.cooldown = until.saturating_add(600);
         ev.pending = None;
         if let Some(v) = ev.verified.take() {
@@ -514,7 +789,11 @@ impl Journey {
         ev.log.push(Record {
             at: q.at,
             title: title.into(),
-            reason: reason.into(),
+            reason: if q.kind == Incident::Injury {
+                ev.fall_reason.clone().unwrap_or_else(|| reason.into())
+            } else {
+                reason.into()
+            },
             choice: choice.label,
             duration: choice.duration,
             cap: choice.cap,
