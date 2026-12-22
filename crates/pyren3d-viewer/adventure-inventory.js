@@ -1,14 +1,18 @@
+import { storageTabs, storagePanel } from "./adventure-storage.js";
+import { storageLabels } from "./adventure-drag.js";
 import { esc } from "./course.js";
 import { product, productDetails, productName } from "./race-catalog.js";
 import { actions, button, gearTime, clock, drop, drops, head, lanternTime, litres, main, metres, note, num, row } from "./adventure-ui.js";
 
 export const slotNames = {
+  ...storageLabels,
   worn: "Sur moi",
   hand: "En main",
   bag: "Dans le sac",
   strap: "Fixation",
   reserve: "Coffre",
-  pocket: "Poche",
+  pocket: "Porte-flasque",
+  jacket: "Poche de veste",
 };
 const departments = {
   water: ["bottle", "tablet"],
@@ -41,12 +45,16 @@ export function fact(item) {
     item.lanternS && "Recharge gratuite en refuge gardé",
     item.kind === "camp" && !item.setupS && !item.lanternS && (item.bedding ? "Couchage en bivouac" : item.cooking ? "Cuisine au bivouac" : "Transport uniquement"),
     item.volumeMl ? litres(item.volumeMl) + " rangé" : "",
-    carrier && !article && !item.effect && litres(item.capacityMl) + " utiles",
-    item.pockets && num(item.pockets) + (item.pockets > 1 ? " poches" : " poche"),
-    item.reservoir && "Logement pour poche à eau",
+    carrier && !article?.alpinisme?.volume_l && item.capacityMl && litres(item.capacityMl) + " utiles",
+    item.pockets && num(item.pockets) + (item.pockets > 1 ? " porte-flasques de 500 ml" : " porte-flasque de 500 ml"),
+    carrier && (item.reservoir ? "1 poche à eau avec tuyau" : "Sans logement pour poche à eau"),
+    item.accessS && "Retirer et remettre le sac · " + item.accessS + " s avec manipulation",
+    item.zones?.filter(z => !["strap","bag","jacket","pocket","flaskright","hose"].includes(z.slot)).map(z => z.label + " " + litres(z.ml) + (z.quick ? " en marche" : " à l’arrêt")).join(", "),
+    item.snackCapacity && "Poche de veste · " + item.snackCapacity + (item.snackCapacity > 1 ? " portions identiques" : " portion"),
+    carrier && item.straps?.length === 0 && "Sans fixation pour outils",
     item.straps?.length && "Attaches pour " + item.straps.map(s => strapLabels[s]).join(", "),
     item.swayPct && "Ballottement ×" + String(item.swayPct / 100).replace(".", ","),
-    water?.type === "poche" && "Sac compatible requis",
+    (item.hose || water?.type === "poche") && "Accès direct au tuyau dans un sac compatible",
     water?.type === "flasque_filtrante" && "Permet de filtrer les sources non balisées dans le jeu",
     item.kind === "poles" && "Deux mains",
     item.kind !== "meal" && item.defaultSlot && slotNames[item.defaultSlot],
@@ -755,8 +763,9 @@ function tile(group, selected, section, sort) {
 }
 
 const verbs = {
-  worn: "Équiper", hand: "Prendre en main", bag: "Ranger dans le sac",
-  strap: "Fixer au sac", pocket: "Mettre en poche", reserve: "Déposer dans le coffre",
+  ...storageLabels,
+  hose: "Brancher le tuyau", worn: "Équiper", hand: "Prendre en main", bag: "Ranger dans le sac",
+  strap: "Fixer au sac", pocket: "Fixer au porte-flasque", jacket: "Mettre dans la poche de veste", reserve: "Déposer dans le coffre",
 };
 
 function addToWater(id, bottle, label) {
@@ -769,7 +778,7 @@ function additions(item, pack) {
   const ops = [];
   if (item.kind === "food") {
     const ml = dilution(item);
-    if (!ml) return [main("eat", "Manger", item.id)];
+    if (!ml) return [main("eat", item.slot === "bag" ? "Sortir et manger" : "Manger", item.id)];
     for (const b of carried.filter(b => b.kind === "bottle" && !b.drinkName && b.capacityMl >= ml))
       ops.push(addToWater(item.id, b, "Ajouter à " + b.name + " · " + (b.waterMl ? num(b.waterMl) + " ml" : "vide")));
     if (!ops.length) ops.push(note("Il faut un contenant de " + num(ml) + " ml minimum sans boisson préparée."));
@@ -789,8 +798,14 @@ function useItem(i, s, reserve) {
   if (!reserve) {
     if (i.id === "couverture" && !s.status?.cold?.blanket)
       ops.push(main("blanket", "Déplier la couverture · 15 min de jeu", i.id));
-    if (i.kind === "food" || i.kind === "bottle") ops.push(...additions(i, s.pack));
-    if (i.kind === "bottle" && i.waterMl) ops.push(main("drink", i.untreated ? "Boire · risque de nausée" : "Boire une gorgée", i.id));
+    if (i.retrieveS) ops.push(note("Retirer et remettre le sac · " + i.retrieveS + " s de jeu"));
+    if (i.accessible === false && ["food", "bottle"].includes(i.kind)) {
+      ops.push(note("Libère une main pour sortir cet article du sac."));
+    } else if (i.kind === "food" || i.kind === "bottle") ops.push(...additions(i, s.pack));
+    if (i.kind === "bottle" && i.waterMl && i.accessible !== false) {
+      const action = i.slot === "bag" && !i.hose ? "Sortir et boire" : "Boire une gorgée";
+      ops.push(main("drink", action + (i.untreated ? " · risque de nausée" : ""), i.id));
+    }
     if (i.lanternS && i.remainingS < i.lanternS && s.here?.guarded)
       ops.push(main("lantern-charge", "Recharger gratuitement", i.id));
     if (i.kind === "battery") ops.push(main("battery", "Changer la batterie", i.id));
@@ -811,7 +826,14 @@ function useItem(i, s, reserve) {
       blocked.add(move.error + (move.excessMl ? " · " + litres(move.excessMl) + " de trop" : ""));
       continue;
     }
-    const label = take && i.qty ? "Reprendre une unité" : verbs[move.slot];
+    if (!reserve && move.slot === "hand" && i.qty === 1 && i.kind !== "poles") {
+      for (const [side, label] of [["left", "Main gauche"], ["right", "Main droite"]]) {
+        if (!s.pack.items.some(item => item.slot === "hand" && item.side === side))
+          ops.push(button("move", label, i.id, `data-slot="hand" data-side="${side}"`));
+      }
+      continue;
+    }
+    const label = (take && i.qty ? "Reprendre une unité" : verbs[move.slot]) + (move.seconds ? " · " + move.seconds + " s" : "");
     ops.push(button("move", label, i.id, `data-slot="${esc(move.slot)}"${reserve && !ops.length ? ' class="av-primary"' : ""}`));
   }
   return (ops.length ? actions(...ops) : "") + [...blocked].map(note).join("");
@@ -1101,13 +1123,17 @@ function fieldCharacter(stock, handsFree) {
 
 function fieldPack(s, ui, wait) {
   const stock = inventoryRows(s, "pack");
-  const cargo = stock.filter(i => ["bag", "strap", "pocket"].includes(i.slot));
+  const cargo = stock.filter(i => !["worn", "hand"].includes(i.slot));
   const options = { section: "pack", query: ui.query, category: ui.category };
   const rows = groups(options, cargo);
   const item = stock.find(i => i.id === ui.selected);
   const sections = [
     ["Dans le sac", ["bag", "strap"]],
-    ["Poches", ["pocket"]],
+    ["Porte-flasques", ["pocket", "flaskright"]],
+    ["Poche à eau", ["hose"]],
+    ["Poches du sac", ["waist", "sideleft", "sideright", "rear"]],
+    ["Poche de veste", ["jacket", "coatleft", "coatright"]],
+    ["Poches du short", ["shortleft", "shortright", "shortback"]],
   ];
   const contents = sections.map(([title, slots]) => {
     const cards = rows.filter(([i]) => slots.includes(i.slot)).map(group => tile(group, item?.id, "pack")).join("");
@@ -1136,7 +1162,11 @@ export function inventory(s, view, ui = {}) {
   const hut = s.store || s.here;
   const outside = !hut?.guarded;
   const wait = s.pack.busyS && !s.status?.camp?.cooking ? `<span data-gear-time>${esc(gearTime(s.pack.busyLabel, s.pack.busyS))}</span>` : "";
-  if (!shop && !s.here?.guarded) return fieldPack(s, ui, wait);
+  const storage = !shop && ui.section !== "reserve" && !ui.kit && !ui.selected;
+  const model = storage && s.pack.storage?.find(m => m.id === ui.storage);
+  const tabs3d = storage ? storageTabs(s.pack, model?.id) : "";
+  if (!shop && !s.here?.guarded)
+    return model ? wait + tabs3d + storagePanel(s.pack, model, art) : tabs3d + fieldPack(s, ui, wait);
   const section = shop ? "shop" : ui.section === "reserve" ? "reserve" : "pack";
   // In the single-column shop the first item is not visible until selected.
   const compact = shop && ui.compact;
@@ -1158,7 +1188,8 @@ export function inventory(s, view, ui = {}) {
   const panel = plan ? kitPanel(s, plan) : item ? describe(item, s, { ...ui, section }, group)
     : shop ? "<div hidden></div>" : character(s);
   if (compact && ui.panelOnly) return panel;
-  const top = nav + wait + loadout(s.pack, s.autonomy?.capacityMl);
+  if (model) return nav + wait + tabs3d + storagePanel(s.pack, model, art);
+  const top = nav + wait + tabs3d + loadout(s.pack, s.autonomy?.capacityMl);
   const tiles = list.map(g => tile(g, compact ? null : item?.id, section, ui.sort)).join("");
   const heading = shop ? `<div class="av-shop-name">${outside ? "Achat en refuge uniquement." : esc(hut.name) + (s.store ? " · Achat sur place uniquement" : "")}</div>` : "";
   const showFilters = ui.query || ui.category || (shop ? list.length > 0 : list.length > 6);

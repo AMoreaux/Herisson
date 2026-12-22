@@ -102,8 +102,10 @@ fn trek(shelter: &str, bedding: [&str; 2], nights: [Forecast; 5]) -> Vec<Morning
         p.pack.fill_at_source(&mut p.run, false).unwrap();
         p.wait();
         p.at(None, json!({"op":"eat","id":BAR})).unwrap();
+        p.wait();
         for _ in 0..3 {
             p.at(None, json!({"op":"drink","id":FLASK})).unwrap();
+            p.wait();
         }
         p.mass();
         let walking_s = stage(&mut p, &mut journey);

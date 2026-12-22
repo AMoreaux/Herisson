@@ -47,14 +47,14 @@ pub(crate) struct Carrier {
     pub sway: u32,
 }
 
-fn carrier(ml: u32) -> Carrier {
-    let (pockets, reservoir, straps, sway): (_, _, &[_], _) = match ml {
-        2_000 => (1, false, &[], 110),
-        5_000 => (2, true, &["poles"], 80),
-        12_000 => (2, true, &["poles", "axe"], 90),
-        20_000 => (2, true, &["poles", "axe"], 100),
-        35_000 => (2, true, &["poles", "axe", "crampons"], 105),
-        50_000 => (2, true, &["poles", "axe", "crampons"], 120),
+fn carrier(id: &str, ml: u32) -> Carrier {
+    let (pockets, reservoir, straps, sway): (_, _, &[_], _) = match id {
+        "ceinture-trail-2" => (1, false, &[], 110),
+        "salomon-adv-skin-5" => (2, true, &["poles"], 80),
+        "salomon-adv-skin-12" => (2, true, &["poles", "axe"], 90),
+        "sac-rando-20" => (2, true, &["poles", "axe"], 100),
+        "sac-alpinisme-35" => (2, true, &["poles", "axe", "crampons"], 105),
+        "sac-expedition-50" => (2, true, &["poles", "axe", "crampons"], 120),
         _ => return Carrier::default(),
     };
     Carrier {
@@ -194,7 +194,7 @@ impl Product {
 
     pub fn carrier(&self) -> Carrier {
         if self.kind == "bag" {
-            carrier(self.capacity)
+            carrier(self.id, self.capacity)
         } else {
             Carrier::default()
         }

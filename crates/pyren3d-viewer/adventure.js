@@ -1,3 +1,4 @@
+import { mountStorage } from "./adventure-storage.js";
 import { climbingTrial } from "./adventure-inventory.js";
 import { inventoryDrag } from "./adventure-drag.js";
 import { exploration } from "./adventure-exploration.js";
@@ -594,7 +595,7 @@ export function adventureDesk(stopWalk) {
         const missing = water ? plan.needMl - plan.waterMl : plan.needG - plan.carbsG;
         strip.textContent = "‹ " + name + " · " + (missing > 0 ? "Manque " + num(missing) + (water ? " ml" : " g de glucides") : water ? "Eau suffisante" : "Glucides suffisants");
       } catch { /* The route may have become unavailable. */ }
-      at(".av-workbench").before(strip);
+      at(".av-workbench, .av-storage").before(strip);
     }
     if (serviceView(page)) refreshReadings(content, live?.vitals, page);
     const card = at(".av-detail[data-item]");
@@ -636,6 +637,9 @@ export function adventureDesk(stopWalk) {
       panel.scrollTop = questScroll[i] || 0;
     });
     if (!panelOnly) showProducts();
+    const storage = at(".av-storage");
+    if (storage) mountStorage(storage, state.pack, gear, moveInventory, notice)
+      .catch(() => notice("Vue 3D indisponible. Utilise la liste des emplacements."));
     if (page === "records")
       import("./adventure-records.js")
         .then((m) => {
@@ -656,6 +660,7 @@ export function adventureDesk(stopWalk) {
       });
   }
   function goBack() {
+    if (gear.storage) { gear.storage = ""; return paint(true); }
     if (gear.kit || gear.selected) return toList();
     if (questPage() && gear.stock) return selectQuest(gear.quest);
     if (hasList()) {
@@ -678,9 +683,9 @@ export function adventureDesk(stopWalk) {
     load(originPage || "book", "");
   }
   function change(op, data, message) {
-    command(op, data);
+    if (command(op, data).access) return dialog.close();
     load(page, remote, true);
-    notice(message);
+    notice(state.pack?.busyS ? gearTime(state.pack.busyLabel, state.pack.busyS) : message);
   }
   function switchSection(section, options) {
     if (at(".av-list")?.clientHeight) gear.scroll = at(".av-list").scrollTop;
@@ -1022,6 +1027,13 @@ export function adventureDesk(stopWalk) {
         if (live.journal.goal) return travel("", "approach");
         return load("start", "");
       }
+      if (av === "storage") {
+        gear.storage = id;
+        gear.yaw = 0;
+        gear.scroll = 0;
+        return paint(false, ".av-storage canvas[tabindex]");
+      }
+      if (av === "stow") return;
       if (av === "pick") {
         if (el.matches(".av-anchor")) return switchSection("pack", { selected: id });
         gear.kit = null;
@@ -1168,7 +1180,7 @@ export function adventureDesk(stopWalk) {
         return notice(updating ? "Kit mis à jour." : "Kit créé.");
       }
       if (av === "load") {
-        command("load", { name });
+        if (command("load", { name }).access) return dialog.close();
         gear.kit = null;
         load(page, remote, true);
         return notice(state.pack.busyS ? "Changement d’équipement en cours." : "Kit équipé.");
@@ -1182,7 +1194,7 @@ export function adventureDesk(stopWalk) {
       if (["lantern-on", "lantern-off", "lantern-charge", "fill", "drink", "move", "eat", "light", "battery", "blanket"].includes(av)) {
         return change(
           av,
-          { id, slot, name, bottle: el.dataset.bottle, mode: mode == null ? undefined : Number(mode) },
+          { id, slot, side: el.dataset.side, name, bottle: el.dataset.bottle, mode: mode == null ? undefined : Number(mode) },
           {
             fill: "Contenants remplis.",
             drink: "Gorgée prise.",
@@ -1366,13 +1378,14 @@ export function adventureDesk(stopWalk) {
     event.stopImmediatePropagation();
     placement.querySelector('[data-av="camp-cancel"]').click();
   }, true);
-  const resetInventoryDrag = inventoryDrag(dialog, () => state?.pack, (op, data, message) => {
+  function moveInventory(op, data, message) {
     try {
       change(op, data, message);
     } catch (error) {
       notice(error.message);
     }
-  }, notice);
+  }
+  const resetInventoryDrag = inventoryDrag(dialog, () => state?.pack, moveInventory, notice);
   dialog.addEventListener("click", action);
   controls.addEventListener("click", action);
   goal.addEventListener("click", action);
