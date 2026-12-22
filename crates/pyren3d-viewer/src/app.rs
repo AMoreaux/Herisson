@@ -318,7 +318,7 @@ async fn boot() -> Result<(), String> {
     }
     let layout = index.layout();
     let bounds = AreaBounds::for_layout(&layout, index.bounds_wgs84);
-    let relief_state = ReliefState::new(&index);
+    let relief_state = ReliefState::new(&index, gpu.renderer.clone(), gpu.gpu_class);
     let (heights, meshes) = load_tiles(
         &gpu,
         &layout,

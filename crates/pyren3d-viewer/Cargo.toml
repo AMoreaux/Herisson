@@ -7,10 +7,6 @@ license-file.workspace = true
 publish.workspace = true
 rust-version.workspace = true
 
-[features]
-default = ["webgpu"]
-webgpu = ["wgpu/webgpu"]
-
 [dependencies]
 glam = "0.30"
 lunar-position = "0.1.0"
@@ -88,4 +84,4 @@ web-sys = { version = "0.3", features = [
     "WheelEvent",
     "Window",
 ] }
-wgpu = { version = "30", default-features = false, features = ["std", "webgl", "wgsl"] }
+wgpu = { version = "30", default-features = false, features = ["std", "webgpu", "wgsl"] }

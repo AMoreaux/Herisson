@@ -1,6 +1,6 @@
 //! Transient, world-space impressions in Aventure's snow.
 //! A two-metre cell holds up to four one-based indices, newest first.
-//! Even on WebGL the whole lookup fits in a single 16 KiB uniform block.
+//! The whole lookup fits in a single 16 KiB uniform block.
 use crate::snowpack::Snowpack;
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use std::collections::VecDeque;
@@ -73,7 +73,7 @@ impl Grid {
         self.origin = (here / CELL).floor() * CELL - Vec2::splat(SIDE as f32 * CELL * 0.5);
         self.cells.resize(SIDE * SIDE, 0);
         self.cells.fill(0);
-        // Preserve the WebGL buffer size even where the hiker doubles back
+        // Preserve the uniform buffer size even where the hiker doubles back
         // through a herd. Drop distant marks first, then draw boots on top.
         let nearby = &mut self.nearby;
         nearby.clear();
@@ -108,7 +108,7 @@ impl Grid {
             });
             let start = link.unwrap_or(p.center) - self.origin;
             // One packed pair of millimetre offsets per boot keeps the
-            // lookup under WebGL's 16 KiB limit. Zero means no pole.
+            // lookup under the 16 KiB budget. Zero means no pole.
             let tip = p.pole.unwrap_or(p.center) - self.origin;
             self.poles.push(p.pole.map_or(0, |pos| {
                 let v = ((pos - p.center) * 1000.).round().as_ivec2();

@@ -1,6 +1,6 @@
 # Hérisson
 
-A browser view of the Pyrenees. This repository is the Maladeta massif MVP: a native tool that turns one Copernicus DEM tile (and, near the camera, the IGN MDT05) into a static heightmap quadtree, and a WebGPU viewer with WebGL2 fallback that renders it.
+A browser view of the Pyrenees. This repository is the Maladeta massif MVP: a native tool that turns one Copernicus DEM tile (and, near the camera, the IGN MDT05) into a static heightmap quadtree, and a WebGPU viewer that renders it.
 
 The viewer keeps the canvas, the flight controls, ground walking, summit labels, the summit card, desktop search, saved tracks, account sync, and the Copernicus credit.
 
@@ -33,7 +33,7 @@ On mobile, the viewer targets 30 FPS. While moving, the 3D canvas uses at most 1
 
 Trail edges, dashes and dots use fractional pixel coverage. A five-sample screen filter softens diagonal steps and sharpens local detail on both backends. It runs after the 3D overlays and leaves HTML labels alone. Level 0, render ratios below 1 and targets over 4.2 million pixels skip the extra pass. To check the resolution on a phone, compare the width of `#viewport` with its CSS width while panning and after holding still for five seconds.
 
-For a summit view, open `/?style=cretes&meteo=beau-froid&sun=doree#cam=0.6565,42.631,3440,305,-10`. Compare with `sun=midi` or add `&gpu=webgl2` before the hash. High streaks drift with the existing wind and fade at night or under thick cloud. Sunset warms exposed peaks while a distance and altitude gradient softens lower slopes. This veil is separate from the weather simulation and fades on the contour map. Both renderers use the existing sky and terrain passes.
+For a summit view, open `/?style=cretes&meteo=beau-froid&sun=doree#cam=0.6565,42.631,3440,305,-10`. Compare with `sun=midi`. Rounded cloud banks drift with the wind and fade at night or under thick cloud. For backlit edges and shafts of light, try `/?meteo=vent-fort&sun=doree#cam=0.6565,42.631,3440,305,-2`. The sky and distant slopes share directional scattering and highlight compression in their existing passes. The nearest 60 metres stay clear. Sunset warms exposed peaks while a distance and altitude gradient softens lower slopes. This veil is separate from the weather simulation and fades on the contour map. Both renderers use the existing sky and terrain passes.
 
 On desktop open the illustrated planner with `?style=cretes&sun=doree&depart=Moli%C3%A8res#course` on the running viewer. Above the terrain the illustration blends into a contour atlas. The sun follows the selected preset or the actual solar position in real-time mode. The same weather drives exposure, clouds, haze, wet surfaces and precipitation. Fresh snow cover is a visual approximation from moisture and the freezing level, layered over the permanent high-altitude snow pattern.
 
@@ -53,13 +53,13 @@ Above 1,800 m, the third-person Trail camera samples both flanks at 7 and 18 m. 
 
 At the Port de Vénasque, try `?style=cretes&sun=doree#cam=0.64110,42.69276,2453,145,-80` with vegetation enabled. The illustrated pass adds fractured walls and scree within 180 m. The existing rock LOD can hide individual stones sooner. These are artistic additions to the visible surface. They do not change navigation, elevation profiles or collision geometry.
 
-For a forest view, open `/?style=cretes&meteo=beau-froid&sun=midi#cam=0.6483,42.684,2059,180,-18`. Hook pines have broader, more wind-bent crowns than firs. Six illustrated profiles keep the same leader position in the full and simplified meshes, with at most 132 and 36 triangles respectively. Farther away, two-triangle camera-facing trees approximate the crown width and first branch height. They cannot reproduce each branch or its orientation. Lower trees at clearing edges reuse the same placement candidates. The size variation is artistic and does not model actual forest age. Try `gpu=webgl2` for the fallback.
+For a forest view, open `/?style=cretes&meteo=beau-froid&sun=midi#cam=0.6483,42.684,2059,180,-18`. Hook pines have broader, more wind-bent crowns than firs. Six illustrated profiles keep the same leader position in the full and simplified meshes, with at most 132 and 36 triangles respectively. Farther away, two-triangle camera-facing trees approximate the crown width and first branch height. They cannot reproduce each branch or its orientation. Lower trees at clearing edges reuse the same placement candidates. The size variation is artistic and does not model actual forest age.
 
 To inspect the alpine meadow, open `/?style=cretes&meteo=beau-froid&sun=midi#cam=0.6519,42.6689,2230,155,-89` and enter Trail. Illustrated grass, small flowering clumps and low shrubs share a jittered metre grid anchored to the ground. Flowers group by colour below 2,400 m and fade towards winter. Shrubs occupy gentler slopes below 2,220 m. These are stylised habitat rules, not surveyed species. Water, path, rock and snow masks can hide plants after placement.
 
 The viewer uses the remaining instance budget and at most two additional instanced draws for flowers and shrubs. At regulator steps 0, 1 and 2 the grass range is 16, 14 and 11 m respectively. Step 2 also thins plants and stops wind animation. Step 3 and above or relief level 0 disable the layer. The grass, flowers and shrubs counters in `pyren3dVegetationInfo()` count submitted clumps before shader masks and distance fading.
 
-For a ground-level material check, enter Trail at the Vénasque camera above with `sun=midi&meteo=beau-froid`. Look for quartz seams crossing the terrain and blocks, smaller fragments along the edges of the path, and patches of bare stone around outcrops. Each illustrated scree instance contains one slab and two chips within the existing 20 triangles. The smaller gravel, grass strokes and snow ridges are surface shading only. They fade with pixel size and disappear by 44 m. Quartz on large blocks fades by 75 m. Move back to the panorama to check that distant slopes stay quiet. Repeat with `gpu=webgl2`.
+For a ground-level material check, enter Trail at the Vénasque camera above with `sun=midi&meteo=beau-froid`. Look for quartz seams crossing the terrain and blocks, smaller fragments along the edges of the path, and patches of bare stone around outcrops. Each illustrated scree instance contains one slab and two chips within the existing 20 triangles. The smaller gravel, grass strokes and snow ridges are surface shading only. They fade with pixel size and disappear by 44 m. Quartz on large blocks fades by 75 m. Move back to the panorama to check that distant slopes stay quiet.
 
 To add another passage, define a `Pass` in `crates/pyren3d-viewer/src/proximity.rs` with a geographic anchor, a local centreline (east, north in metres), rock stations and a stable seed. Vénasque follows the local OpenStreetMap ways 1245189413 and 398733243. The viewer checks the loaded trail network before placing blocks, samples the visible triangles and shares the existing instance budget. Group consecutive stations by side. A shared mesh joins neighbours 0.5 to 9 m apart, skipping connections near trails. Vénasque adds at most 16 such spans of 48 triangles in one extra instanced draw. In Trail mode the illustrated path has a compact centre and broken gravel edges. Gravel fades by 15 m and the soil pattern by 24 m. The regulator retains the wall candidates and reduces loose stones from 144 to 80 or 32.
 
@@ -85,7 +85,7 @@ node tools/course-relief.mjs data/tiles/maladeta --atlas | magick ppm:- -resize 
 | --- | --- |
 | `pyren3d-terrain` | Projection, quadtree, encoding, LOD, mesh, and the pure logic of the viewer (labels, cards, ground mode, GPX tracks). Shared by the CLI and the viewer. |
 | `pyren3d-dem` | CLI. Reads a GLO-30 GeoTIFF and writes the quadtree (`tile`), adds the MDT05 levels 5 and 6 (`detail`), lists the WCS requests that fetch MDT05 (`wcs-plan`). |
-| `pyren3d-viewer` | Trunk + wasm-bindgen app. wgpu on WebGPU or WebGL2. |
+| `pyren3d-viewer` | Trunk + wasm-bindgen app. wgpu on WebGPU. |
 
 Rust 1.87 or newer. `rust-toolchain.toml` selects stable and the `wasm32-unknown-unknown` target.
 
@@ -296,9 +296,7 @@ trunk build --release
 
 The athlete sheet and account controls can start with just the `athlete-profile` WebAssembly module. Opening the world from this session reloads the destination once to release the account listeners. An already running viewer serves the sheet itself. The planner uses a dedicated `route-times` worker for profile estimates and falls back to incremental work on the page if the worker fails. Deploy the three modules and their matching JavaScript loaders together.
 
-The viewer tries WebGPU first on desktop and mobile. It falls back to WebGL2 if the browser lacks WebGPU or cannot provide an adapter or device. The viewer waits for the device before taking the canvas context. It does not switch backends after rendering starts.
-
-To compare both paths on the same build, open `/#explorer` over HTTPS or localhost, then `/?gpu=webgl2#explorer` to force WebGL2. Check `document.querySelector("#viewport").dataset.backend` in the console after the terrain appears. A plain HTTP LAN address on a phone can leave WebGPU unavailable. For a WebGL2-only build, run `trunk build --release --no-default-features` in the viewer crate.
+The 3D viewer requires WebGPU on desktop and mobile. Serve it over HTTPS or localhost. A plain HTTP LAN address on a phone can leave WebGPU unavailable. If the browser cannot provide an adapter or device, the viewer reports the failure at startup. Check `document.querySelector("#viewport").dataset.backend` for `webgpu` after the terrain appears.
 
 The Copernicus credit is in the page from the start.
 
