@@ -54,6 +54,8 @@ const CHANNEL_EXTENT: f32 = 35.;
 #[derive(Default)]
 pub struct Waterways {
     segments: Vec<Segment>,
+    // Independent of the render cache, including in the atlas and on GPS walks.
+    streams: std::collections::HashMap<glam::IVec2, Vec<usize>>,
     sites: Vec<DropSite>,
     nearby: Vec<usize>,
     origin: Option<Vec2>,
@@ -113,6 +115,22 @@ impl Extract {
                 });
             }
         }
+        for (i, s) in network.segments.iter().enumerate() {
+            if s.radius > 1.5 {
+                continue;
+            }
+            let lo = stream_cell(s.a.min(s.b) - 4.);
+            let hi = stream_cell(s.a.max(s.b) + 4.);
+            for x in lo.x..=hi.x {
+                for y in lo.y..=hi.y {
+                    network
+                        .streams
+                        .entry(glam::IVec2::new(x, y))
+                        .or_default()
+                        .push(i);
+                }
+            }
+        }
         network
     }
 }
@@ -168,7 +186,47 @@ fn mask_lakes<T: Copy>(
     }
 }
 
+fn stream_cell(p: Vec2) -> glam::IVec2 {
+    (p / 32.).floor().as_ivec2()
+}
+
+#[derive(Default, Clone, Copy)]
+pub struct Crossing {
+    pub inside: bool,
+    pub caution: f32,
+}
+
+impl Crossing {
+    pub fn speed(self, normal: f64) -> f64 {
+        normal + ((normal * 0.68).min(1.05) - normal) * f64::from(self.caution)
+    }
+}
+
 impl Waterways {
+    /// Small mapped streams only. Fade on both banks, with no penalty
+    /// for walking parallel to a channel on dry ground.
+    pub fn crossing(&self, p: Vec2, heading: f32) -> Crossing {
+        let mut result = Crossing::default();
+        let Some(ids) = self.streams.get(&stream_cell(p)) else {
+            return result;
+        };
+        let (x, z) = heading.to_radians().sin_cos();
+        for &i in ids {
+            let s = self.segments[i];
+            let d = p.distance(s.nearest(p)) - s.radius;
+            if d >= 1.8 {
+                continue;
+            }
+            let across = Vec2::new(x, z).perp_dot((s.b - s.a).normalize()).abs();
+            let approach = crate::vegetation::smoothstep(0.12, 0.65, across);
+            let bank = 1. - crate::vegetation::smoothstep(0., 1.8, d);
+            let wade = 1. - crate::vegetation::smoothstep(-0.25, 0., d);
+            result.inside |= d <= 0.;
+            result.caution = result.caution.max(wade.max(approach * bank));
+        }
+        result
+    }
+
     /// One low-resolution view of the full massif, with subpixel streams attenuated.
     pub fn atlas(&self, origin: Vec2, span: f32, lakes: &crate::OsmAreas) -> Vec<u8> {
         let mut pixels = vec![0u8; ATLAS * ATLAS];
@@ -498,6 +556,32 @@ mod tests {
         )
         .unwrap();
         extract.project(&LocalProjection::local_equirectangular(0., 0.))
+    }
+
+    #[test]
+    fn crossing_slows_on_both_banks_but_not_alongside_or_on_wide_rivers() {
+        let w = water();
+        for x in [-32.1, -31.9, 0., 32.1] {
+            let at = |z, heading| w.crossing(Vec2::new(x, z), heading);
+            assert!(at(0., 0.).inside);
+            assert!(!at(2., 0.).inside);
+            assert_eq!(at(2., 90.).speed(2.), 2.);
+            assert_eq!(at(4., 0.).speed(2.), 2.);
+            assert!(at(2., 0.).speed(2.) < 2.);
+            assert!((at(2., 0.).speed(2.) - at(-2., 180.).speed(2.)).abs() < 0.001);
+            assert!(at(0., 0.).speed(2.) < at(2., 0.).speed(2.));
+            assert!(at(0., 0.).speed(0.35) < 0.35);
+        }
+        let wide: Extract = serde_json::from_str(
+            r#"{"lines":[{"width":6,"points":[[-0.001,0],[0.001,0]]}],"falls":[]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            wide.project(&LocalProjection::local_equirectangular(0., 0.))
+                .crossing(Vec2::ZERO, 0.)
+                .speed(2.),
+            2.
+        );
     }
 
     #[test]

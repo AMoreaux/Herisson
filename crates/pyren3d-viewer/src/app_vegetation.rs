@@ -198,6 +198,7 @@ struct BinView {
 }
 
 pub(super) struct VegetationState {
+    pub(super) river_stones: Vec<(glam::Vec2, f32)>,
     camp: Option<CampClearance>,
     records: HashMap<RecKey, Record>,
     job: Option<ActiveJob>,
@@ -281,6 +282,7 @@ impl VegetationState {
 
     pub fn new() -> Self {
         Self {
+            river_stones: Vec::new(),
             camp: None,
             records: HashMap::new(),
             job: None,
@@ -1351,6 +1353,7 @@ impl App {
                 }
             }
         }
+        state.river_stones.clear();
         // Reuse the three rock meshes and their LOD and instance budget.
         if vis[1] > 0. && total < MAX_INSTANCES {
             let stride = self.relief.stride();
@@ -1384,6 +1387,7 @@ impl App {
                 ) else {
                     continue;
                 };
+                state.river_stones.push((p, size));
                 let variant = (seed * 3.) as usize % 3;
                 lists[27 + variant].push(VegInstance {
                     pos: [p.x, y, p.y],
