@@ -208,6 +208,23 @@ impl Wardrobe {
         })
     }
 
+    /// Align the shaft from the final palm to the planted tip. Compensate
+    /// along its axis only for wrist offsets and the limits of arm reach.
+    pub fn aim_poles(joints: &mut [[f32; 16]; JOINTS], tips: [Vec3; 2], length: f32) {
+        for (i, tip) in tips.into_iter().enumerate() {
+            let joint = &mut joints[LEFT + i];
+            let palm = Mat4::from_cols_array(joint).w_axis.truncate();
+            let shaft = tip - palm;
+            let turn = Quat::from_rotation_arc(Vec3::NEG_Y, shaft.normalize_or(Vec3::NEG_Y));
+            *joint = Mat4::from_scale_rotation_translation(
+                Vec3::new(1., shaft.length() / length, 1.),
+                turn,
+                palm,
+            )
+            .to_cols_array();
+        }
+    }
+
     /// The mesh is rebuilt only on a visible equipment change. The two
     /// grips use the final pose, after blending and inverse kinematics.
     pub fn update(
@@ -222,11 +239,12 @@ impl Wardrobe {
         {
             for (i, hand) in self.hands.iter().enumerate() {
                 let side = if i == 0 { 1. } else { -1. };
-                let palm = Mat4::from_cols_array(&joints[*hand]).transform_point3(Vec3::new(
-                    side * 0.815,
-                    1.416,
-                    -0.062,
-                ));
+                let center = if look.adventure.is_some() && look.poles == Place::On {
+                    Vec3::new(side * 0.835, 1.399, -0.062)
+                } else {
+                    Vec3::new(side * 0.815, 1.416, -0.062)
+                };
+                let palm = Mat4::from_cols_array(&joints[*hand]).transform_point3(center);
                 let roll = if look.poles == Place::On {
                     let length = look.adventure.as_ref().map_or(1.12, |a| a.pole_drop());
                     let drop =
