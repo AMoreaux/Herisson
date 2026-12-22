@@ -171,15 +171,16 @@ export function navigation(command, toggleMap) {
       if (!s?.adventure) local = null;
       return;
     }
-    const show = expanded && !!j.watch;
+    const overview = s.camera === "map";
+    const watch = j.watch && !(overview && document.body.hasAttribute("data-mobile"));
+    const show = expanded && !!watch;
     host.classList.toggle("expanded", show);
-    fold.toggleAttribute("hidden", !j.watch);
+    fold.toggleAttribute("hidden", !watch);
     if (fold.getAttribute("aria-expanded") !== String(show)) {
       fold.textContent = show ? "−" : "+";
       fold.setAttribute("aria-label", show ? "Réduire la mini-carte" : "Afficher la mini-carte");
       fold.setAttribute("aria-expanded", String(show));
     }
-    const overview = s.camera === "map";
     face.classList.toggle("overview", overview);
     setText(caption, overview ? "Trail" : "Carte");
     tools.toggleAttribute("hidden", !overview);

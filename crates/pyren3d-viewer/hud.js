@@ -13,6 +13,7 @@ const paths = {
   ...icons,
   expandScreen: "M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5",
   shrinkScreen: "M4 9h5V4M20 9h-5V4M9 20v-5H4M15 20v-5h5",
+  adjustments: "M3 7h3m6 0h9M3 17h9m6 0h3M12 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0M18 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
   camera: "M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
   center: "M12 2v3m0 14v3M2 12h3m14 0h3 M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
   pause: "M8 5v14M16 5v14",
@@ -370,6 +371,7 @@ const markup = () => `
     ${press("weather",'<span id="rh-sky"></span><b id="rh-temp"></b><time id="rh-hour"></time>'+icon("arrow"),'id="rh-weather" title="Météo et heure" aria-controls="rh-conditions" aria-expanded="false"')}
     <button type="button" class="sound-toggle" aria-label="Régler les sons" title="Régler les sons" aria-controls="reglages-drawer" aria-expanded="false"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/></svg></button>
     <button type="button" id="rh-fullscreen" hidden></button>
+    <button type="button" id="rh-map-toggle" popovertarget="rh-map-tools" aria-label="Outils de la carte" title="Outils de la carte" hidden>${icon("adjustments")}</button>
     <div id="rh-conditions" hidden>
       <span>${icon("wind")} Vent <b id="rh-wind"></b></span>
       <small id="rh-condition"></small>
@@ -694,6 +696,44 @@ export function gpsSummary({ walkRemaining, walkProfile, walkPaused, adventure, 
 
 const drawers = { route: "rh-route-info", weather: "rh-conditions", stats: "rh-stats-info", state: "rh-readings" };
 
+// Keep the same controls and event handlers in both camera modes.
+function mobileMapTools(view) {
+  const menu = document.createElement("section");
+  menu.id = "rh-map-tools";
+  menu.popover = "auto";
+  menu.setAttribute("aria-label", "Outils de la carte");
+  menu.innerHTML = '<label>Caméra</label><div class="rh-display"></div>';
+  document.body.append(menu);
+  const toggle = by("rh-map-toggle");
+  const sound = document.querySelector(".rh-weather .sound-toggle");
+  const fullscreen = by("rh-fullscreen");
+  const zoom = document.querySelector("#av-compass .av-map-tools");
+  const explore = by("av-map-switch");
+  const north = zoom.querySelector(".av-north");
+  const scale = document.querySelector("#av-compass .av-scale");
+  menu.addEventListener("click", e => {
+    if (e.target.closest("#av-map-switch,.rh-display")) menu.hidePopover();
+  });
+  let active = false;
+  return on => {
+    if (active === on) return;
+    active = on;
+    toggle.hidden = !on;
+    north.textContent = on ? "Nord" : "N";
+    if (on) {
+      menu.querySelector("label").append(view);
+      menu.querySelector(".rh-display").before(explore, zoom);
+      menu.querySelector(".rh-display").append(sound, fullscreen);
+    } else {
+      menu.hidePopover();
+      by("rh-views").append(view);
+      toggle.before(sound, fullscreen);
+      scale.before(zoom);
+      document.body.append(explore);
+    }
+  };
+}
+
 function mountFullscreen(button) {
   const page = document.documentElement;
   const enter = page.requestFullscreen || page.webkitRequestFullscreen;
@@ -934,6 +974,7 @@ function init() {
   const pages = mobileSheet && mobileActions(root.querySelector(".rh-controls"));
   const layout = hudLayout(root, () => { clearTimeout(hold); hands.cancel(); }, pages?.swipe);
   const adventure = adventureDesk();
+  const mapTools = touchView && mobileMapTools(touchView);
   const dream = mountCampDream(
     departing => { adventureCommand(departing ? "camp-departure-skip" : "camp-view"); tick(); },
     () => { control("pause"); tick(); },
@@ -1661,6 +1702,7 @@ function init() {
     root.toggleAttribute("data-map", s.camera === "map");
     const aerial = !!s.adventure && s.camera === "map";
     mobileSheet?.map(aerial);
+    mapTools?.(aerial);
     set("rh-keys", s.camera === "map" && s.adventure
       ? "Lieu visité pour le rejoindre · Glisser pour explorer · M Retour"
       : s.camera === "map" && s.discovery && !s.adventure
@@ -1672,7 +1714,7 @@ function init() {
     if (touchView) {
       if (touchView.value !== s.camera) touchView.value = s.camera;
     }
-    by("rh-center").hidden = !touchView && s.camera !== "free" && s.camera !== "map";
+    by("rh-center").hidden = touchView ? aerial && s.following !== false : s.camera !== "free" && s.camera !== "map";
     by("rh-fork").hidden = !s.fork || !!s.auto || !!s.paused || !!s.ready;
     const discovery = !!s.discovery;
     const preparing = discovery || !!s.ready;
@@ -1726,7 +1768,7 @@ function init() {
     set("rh-condition", [w?.label, detail].filter(Boolean).join(" · "));
   }
   function paintDiscovery(s) {
-    by("rh-sit").hidden = !s.canSit;
+    by("rh-sit").hidden = s.adventure || !s.canSit;
     if (seat.open) {
       seat.querySelector("time").textContent = local(s.scene);
       const warning = by("seat-warning");
@@ -1938,12 +1980,11 @@ function init() {
           pages.mount();
           by("rh-pages").before(by("rh-limit"));
         } else field.append(by("rh-hands"), by("rh-quick"));
-        by("rh-camp-kit").before(by("rh-sit"));
       } else if (live?.adventure) {
         by("rh-field").hidden = true;
         by("rh-fork").before(by("rh-stop-walk"));
         by("av-quick").append(by("av-goal"));
-        by("rh-center").before(by("rh-sit"));
+        mapTools?.(false);
         hands.menu.close();
         pages?.unmount();
         if (mobileSheet) root.querySelector(".rh-effort").append(by("rh-limit"));

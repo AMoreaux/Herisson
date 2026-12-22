@@ -2207,7 +2207,7 @@ body[data-mobile][data-adventure] #race-hud #rh-mobile #rh-quick button {
   font-size: 11px;
 }
 body[data-mobile][data-adventure] #rh-form-button::after { inset: -6px -4px; }
-#race-hud #rh-quick :is(#rh-sit, #rh-gear, #rh-camp-kit) svg {
+#race-hud #rh-quick :is(#rh-gear, #rh-camp-kit) svg {
   stroke: currentColor;
   fill: none;
   stroke-width: 1.8;
@@ -2651,22 +2651,6 @@ body:not([data-mobile]) #race-hud[data-view="adventure"] #rh-quick:not(:has(> .r
   min-width: 52px;
   padding-inline: 2px;
 }
-/* Keep map controls clear of the expanded gauge sheet. */
-body[data-mobile]:has(#rh-state[aria-expanded=true]) #av-compass:has(.overview):not(.expanded) {
-  & .av-map-tools:not([hidden]) {
-    position: absolute;
-    top: 0;
-    right: 82px;
-    flex-direction: row;
-  }
-  & .av-map-tools button + button { border: 0; border-left: 1px solid #ffffff38; }
-  & .av-scale { position: absolute; right: 100px; top: 50px; }
-  & .av-fold { top: 48px; }
-  @media (orientation: landscape) and (max-height: 540px) {
-    & .av-map-tools:not([hidden]) { right: 70px; }
-    & .av-scale { right: 86px; }
-  }
-}
 @media (orientation: landscape) and (max-height: 540px) and (min-width: 760px) {
   body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
     & #rh-readings { padding-block: 0; }
@@ -2690,4 +2674,62 @@ body[data-mobile]:has(#rh-state[aria-expanded=true]) #av-compass:has(.overview):
     & .rh-controls { gap: 1px; }
     & #rh-power { height: 24px; }
   }
+}
+
+/* Mobile map: group the occasional controls behind one action. */
+body[data-mobile] #race-hud[data-view="adventure"][data-map] {
+  & .rh-weather { padding-block: 3px; }
+  & #rh-map-toggle { width: 44px; height: 44px; padding: 0; }
+  & #rh-weather { min-width: 44px; min-height: 44px; }
+  & #rh-views { right: 84px; top: calc(var(--top) + 60px); }
+}
+body[data-mobile] #av-compass:has(.overview):not(.expanded) {
+  top: calc(var(--top) + 60px);
+  right: 10px;
+  & .av-dial { width: 58px; }
+  & .av-scale { position: fixed; left: 12px; top: calc(var(--top) + 115px); }
+  @media (orientation: landscape) and (max-height: 540px) and (min-width: 720px) {
+    right: 194px;
+    top: var(--top);
+    & .av-scale { top: calc(var(--top) + 62px); }
+  }
+}
+body[data-mobile]:has(#rh-map-toggle:not([hidden])) #av-feed { margin-top: 24px; }
+#rh-map-tools {
+  position: fixed;
+  inset: calc(var(--top, 10px) + 60px) 10px auto auto;
+  width: min(264px, 100vw - 20px);
+  box-sizing: border-box;
+  max-height: calc(100dvh - var(--top, 10px) - 78px);
+  margin: 0;
+  padding: 10px;
+  border: 1px solid #587187;
+  border-radius: 16px;
+  background: #0c1c2b;
+  box-shadow: 0 8px 24px #02091166;
+  color: #eef7ff;
+  font: 600 14px/1.2 system-ui, sans-serif;
+  &:popover-open { display: grid; gap: 8px; }
+  & [hidden] { display: none; }
+  & label, & .rh-display, & .av-map-tools:not([hidden]) { display: flex; align-items: center; gap: 6px; }
+  & label { justify-content: space-between; padding-left: 6px; color: #b7cfe2; }
+  & #av-map-switch { position: static; }
+  & #av-map-switch button:first-child { flex: 1; }
+  & button, & select {
+    box-sizing: border-box;
+    min-height: 44px;
+    background: #1d3448;
+    color: #eef7ff;
+    border-radius: 10px;
+    padding: 4px 10px;
+    border: 1px solid #ffffff26;
+    font: inherit;
+  }
+  & button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  & button:active { background: #34526b; }
+  & .av-map-tools button { font-size: 22px; }
+  & .av-map-tools .av-north { font-size: 14px; color: #ffad86; }
+  & .rh-display { border-top: 1px solid #ffffff26; padding-top: 8px; }
+  & .rh-display svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+  & .rh-display button::after { content: attr(aria-label); font-size: 12px; }
 }

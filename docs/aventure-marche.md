@@ -106,14 +106,6 @@ Dans les prairies, une marmotte se dresse et siffle avant de regagner son terrie
 
 Par beau temps, lève les yeux. Les vautours fauves prennent de la hauteur en resserrant leurs cercles, puis élargissent leur vol en planant. Le jeu simule ces ascendances à partir du soleil, des nuages, du vent et de la pluie. Les habitats sont fictifs. Tu gardes la main sur la marche et la caméra pendant toutes ces rencontres.
 
-### S’asseoir en chemin
-
-Dehors, sur la terre ferme, choisis **S’asseoir**. La vue descend à hauteur d’assise, même loin des sentiers. Glisse sur le paysage pour regarder autour de toi. Les commandes s’effacent après quelques secondes. Un clic, un toucher ou la touche **Tab** les fait revenir. Choisis **Se relever** ou appuie sur **Échap** pour retrouver la caméra précédente. Si le GPS te guidait, il reprend le trajet depuis le même endroit.
-
-La musique des Parenthèses accompagne la halte si le son est activé. L’horloge du jeu avance et la simulation continue. Le froid, la soif et la fatigue comptent toujours. Les alertes restent visibles et un imprévu qui demande une décision interrompt l’assise. **Espace** suspend l’aventure. La pause de sécurité après trois minutes d’inactivité reste active.
-
-Le bouton est indisponible pendant la nage, dans un refuge, en pause ou pendant une action qui t’immobilise. Pour dormir ou installer un bivouac, utilise le carnet.
-
 ### Faire une pause contemplative
 
 En vue **Poursuite** ou **Drone**, arrête-toi six secondes sans toucher aux commandes. Les commandes et les noms de sommets s’effacent. La caméra s’élève un peu et élargit le cadre pendant huit secondes, puis se pose. En vue **Immersive** ou si tu as activé la réduction des animations, le cadrage reste fixe.
@@ -134,7 +126,7 @@ La scène se propose pendant 45 secondes dans un rayon de 40 m après la validat
 
 **Rejoindre** lance le guidage vers le premier refuge. Au même endroit, tu vois ensuite le trajet restant puis **Entrer au refuge**. Les récompenses restent sous le carnet.
 
-Les actions se trouvent près de l’intensité, à droite sur grand écran. **Sac** (B ou O) ouvre l’équipement. **S’asseoir** apparaît quand le terrain le permet. Avec un abri dans le sac, **Bivouac** donne accès aux emplacements. **Boire** (3) et **Manger** (4) utilisent les provisions emportées. Si tu as plusieurs aliments, maintiens **Manger** ou touche la flèche pour choisir la prochaine portion sans la consommer. Les poudres à diluer se préparent dans le sac.
+Les actions se trouvent près de l’intensité, à droite sur grand écran. **Sac** (B ou O) ouvre l’équipement. Avec un abri dans le sac, **Bivouac** donne accès aux emplacements. **Boire** (3) et **Manger** (4) utilisent les provisions emportées. Si tu as plusieurs aliments, maintiens **Manger** ou touche la flèche pour choisir la prochaine portion sans la consommer. Les poudres à diluer se préparent dans le sac.
 
 ## Suivre son état pendant la marche
 
@@ -445,9 +437,9 @@ La toile roulée apparaît d’abord au sol. Les arceaux de la tente ou les mât
 
 Le décor est local au joueur. La 3D garde la direction choisie même après une reprise et suit le relief affiché. Si le terrain manque, le décompte et les actions du carnet restent disponibles pendant le chargement. Pour les anciens bivouacs sans direction, le jeu cherche encore un emplacement automatiquement.
 
-## S’asseoir près du feu
+## Feu de bivouac
 
-Quand le montage se termine, un feu s’allume près de l’entrée de la tente ou du tarp si le sol est assez plat et la météo favorable. Choisis **S’asseoir** pour regarder les flammes et les étincelles à hauteur du foyer. Le vent les incline. Avec le son du paysage, le crépitement vient du côté du feu quand tu tournes la tête.
+Quand le montage se termine, un feu s’allume près de l’entrée de la tente ou du tarp si le sol est assez plat et la météo favorable. Le vent les incline. Avec le son du paysage, le crépitement vient du côté du feu quand tu tournes la tête.
 
 Dans **Bivouac**, touche **Éteindre le feu** ou **Allumer le feu**. La pluie, la neige fraîche ou un vent d’au moins 6 m/s éteignent le foyer. Quand le temps s’améliore, tu peux le rallumer. Le feu s’éteint aussi au coucher, au repli et quand tu quittes l’aventure.
 
@@ -660,7 +652,9 @@ Sur la carte 3D, touche le sol dans une zone déjà parcourue pour y aller, mêm
 
 Un clic ailleurs pendant le guidage lance un détour. **Reprendre** te ramène au point où tu as quitté l’itinéraire puis suit le reste du tracé, même sur une boucle. Tu peux faire plusieurs détours ou recharger la partie. Le carré arrête le détour et la croix annule l’itinéraire en attente. L’arrivée termine le guidage.
 
-Les boutons **+** et **−** règlent le zoom. L’échelle est indicative au centre de la vue, car elle varie avec la pente et la perspective. Touche **N** près du zoom pour remettre le nord en haut.
+Sur téléphone, touche les curseurs à côté de la météo pour ouvrir **Outils de la carte**. Tu y retrouves le choix de caméra, **Explorer**, le zoom, le nord, le son et le plein écran si ton navigateur le permet. La boussole te ramène directement à la vue Trail.
+
+Les boutons **+** et **−** règlent le zoom. L’échelle est indicative au centre de la vue, car elle varie avec la pente et la perspective. Touche **Nord** (**N** sur ordinateur) près du zoom pour remettre le nord en haut.
 
 La carte cadre ta position et jusqu’à 180 m du trajet restant. Après un déplacement manuel ou un zoom, utilise la cible pour retrouver ce cadrage. Sur téléphone, les jauges restent ouvertes si tu les consultais déjà. Le guidage et les actions du lieu restent accessibles, même panneau replié. Touche à nouveau la boussole ou appuie sur **M** pour revenir à la vue trail.
 

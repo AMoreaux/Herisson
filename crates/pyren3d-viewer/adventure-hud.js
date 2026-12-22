@@ -282,7 +282,6 @@ export function adventurePanorama(viewport) {
 
 export const adventureHelp = `
   <dl class="help-list help-adventure">
-    <dt>S’asseoir</dt><dd>Dehors, sur la terre ferme, assieds-toi et glisse pour regarder autour de toi. Touche le paysage pour retrouver les commandes. Se relever ou Échap rétablit la vue et reprend le trajet GPS.</dd>
     <dt>Regarder le paysage</dt><dd>En 3D, reste immobile six secondes. Bouge la souris, touche l’écran ou utilise le clavier pour retrouver les commandes. Le temps continue de passer.</dd>
     <dt>Heure du massif</dt><dd>Une journée dure 4 h réelles et une année environ 61 jours. Les saisons et la météo du jeu évoluent même en pause. Le délai avant la nuit est en temps réel.</dd>
     <dt>Carte 3D</dt><dd>Touche une zone déjà parcourue pour y aller, sans limite de distance.</dd>

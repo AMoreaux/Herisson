@@ -1196,6 +1196,16 @@ test("compass skips unchanged angles but always renders the live party radar", (
   compass.update(null);
   update();
   assert.equal(draws, 8);
+  document.body.hasAttribute = name => name === "data-mobile";
+  fold.onclick();
+  update();
+  assert.equal(fold["aria-expanded"], "true");
+  compass.update({ adventure: true, camera: "map", journal });
+  assert.equal(fold.hidden, true);
+  assert.equal(fold["aria-expanded"], "false");
+  update();
+  assert.equal(fold.hidden, false);
+  assert.equal(fold["aria-expanded"], "true");
 });
 
 test("the inner fly catches the rising sun and rain from camp", () => {
