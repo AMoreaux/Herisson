@@ -21,7 +21,13 @@ async function exercise(samples) {
   };
   window.pyren3dCourse = raw => {
     const { op, view, id } = JSON.parse(raw);
-    if (op === "sacs-map") return JSON.stringify({ xy: [-6588.65, -4540.09], routes: [{id:"dalles", name:"Les Dalles claires", xy:[2577,5590], rope:40,total:2}] });
+    if (op === "sacs-map") return JSON.stringify({
+      xy: [-6588.65, -4540.09],
+      routes: [
+        { id: "dalles", name: "Les Dalles claires", xy: [2577, 5590], rope: 40, total: 2 },
+        { id: "rideau-bleu", name: "Le Rideau bleu", ice: true, total: 2, xy: [-3691, 5583] },
+      ],
+    });
     if (op === "rock") {
       wallOrders.push(JSON.parse(raw).rock);
       return "{}";
@@ -142,6 +148,9 @@ async function exercise(samples) {
   if (visits !== 2) throw Error("Unexpected pin refresh count");
   at(".av-north").click();
   if (north !== 1) throw Error("Missing north command");
+  at("#av-visit-rideau-bleu").click();
+  if (!at("#av-place").textContent.includes("Glace raide") || at("#av-place").textContent.includes("Corde")) throw Error("Wrong ice kit");
+  at("#av-place .av-pin-go").click();
   at("#av-visit-dalles").click();
   if (!at("#av-place").textContent.includes("Voie fictive") || !at("#av-place").textContent.includes("40 m")) throw Error("Missing route detail");
   at("#av-place .av-pin-go").click();
@@ -176,6 +185,17 @@ async function exercise(samples) {
   journal.rock.action = "rappel";
   tick(live);
   if (!at("#av-goal").disabled || wallOrders.join() !== "climb,rappel") throw Error("Wrong wall orders");
+  journal.rock = {name:"Le Rideau bleu", ice:true, section:0, total:2, action:"rest", closure:"Dégel"};
+  tick(live);
+  at("#av-goal").click();
+  if (!at("#av-wall").textContent.includes("Dégel") || at("#av-wall [data-rock]")) throw Error("Ice entry during thaw");
+  at("#av-wall [value=close]").click();
+  journal.rock.section = 1;
+  tick(live);
+  at("#av-goal").click();
+  if (at("#av-wall [data-rock=rappel]") || at("#av-wall [data-rock=climb]")) throw Error("Ice retreat bypass");
+  at("#av-wall [data-rock=downclimb]").click();
+  if (wallOrders.at(-1) !== "downclimb") throw Error("Missing ice retreat");
   delete journal.rock;
   tick(live);
   if (cableOrders.join() !== "true,false" || at("#av-goal").dataset.av === "sacs") throw Error("Wrong cable orders");
