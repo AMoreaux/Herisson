@@ -14,6 +14,8 @@ use serde_json::{json, Value};
 
 #[path = "app_adventure_actions.rs"]
 mod actions;
+#[path = "app_adventure_fall.rs"]
+mod fall;
 #[path = "app_adventure_itinerary.rs"]
 mod itinerary;
 #[path = "app_adventure_observe.rs"]
@@ -142,6 +144,7 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) panorama: crate::adventure_camera::Panorama,
     pub(in crate::app) footprints: crate::footprints::Footprints,
     pub(in crate::app) spindrift: crate::adventure_spindrift::Spindrift,
+    pub(in crate::app) fall: Option<fall::Motion>,
     pub(in crate::app) scramble: crate::adventure_scramble::Scramble,
     pub(in crate::app) scree: crate::adventure_scree::Scree,
     pub(in crate::app) powder: crate::adventure_powder::Powder,
@@ -395,6 +398,7 @@ impl App {
             panorama: Default::default(),
             footprints: Default::default(),
             spindrift: Default::default(),
+            fall: None,
             scramble: Default::default(),
             scree: Default::default(),
             powder: Default::default(),
@@ -899,6 +903,9 @@ impl App {
     }
 
     pub(super) fn adventure_frame(&mut self, dt: f64, mut keys: RunKeys) {
+        if self.animate_fall(dt) {
+            return;
+        }
         self.adventure_catalogue();
         let a = self.trail.adventure.as_mut().expect("active adventure");
         if a.approach.is_none() && self.trail_state.loaded {
@@ -1192,6 +1199,14 @@ impl App {
                 if before != a.pack.light() {
                     a.journey
                         .prepare(&mut p.run, a.pack.light(), a.party.size());
+                }
+                if let Some(kind) = a.journey.fall_at(p.run.clock_s) {
+                    let side = if self.trail.phases[1] < 0.5 { 1. } else { -1. };
+                    a.fall = Some(fall::Motion::new(kind, self.trail.speed, side));
+                    self.release_trail_input();
+                    self.stop_walk();
+                    self.adventure_checkpoint();
+                    return;
                 }
                 if a.journey.distress_cause(&p.run).is_some() {
                     self.begin_distress();

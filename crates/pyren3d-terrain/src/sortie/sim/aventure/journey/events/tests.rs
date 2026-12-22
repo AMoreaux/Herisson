@@ -10,21 +10,23 @@ fn runner() -> Sortie {
 }
 
 #[test]
-fn wet_technical_fast_descents_are_riskier_without_triple_multiplier() {
+fn ordinary_ground_is_safe_and_only_real_speed_counts() {
     let mut run = runner();
-    run.rt.control.set_intensity(65);
-    let mut env = super::super::conditions::Environment::default();
+    let mut env = Environment::default();
     env.visibility = 1.;
-    let baseline = risks(&run, env, 1., -0.1, 1.);
-    assert_eq!(baseline.fall, 1. / 250000.);
-    run.rt.control.set_intensity(90);
-    let fast = risks(&run, env, 1., -0.1, 1.).fall;
+    run.rt.control.set_intensity(100);
+    for slope in [0., -0.08, -0.2, 0.2] {
+        assert_eq!(risks(&run, env, 5., slope, 1.3).fall, 0.);
+    }
+    assert_eq!(risks(&run, env, 1., -0.5, 1.).fall, 0.);
+    let fast = risks(&run, env, 2., -0.5, 1.).fall;
+    assert!(fast > 0.);
+    run.rt.control.set_intensity(30);
+    assert_eq!(risks(&run, env, 2., -0.5, 1.).fall, fast);
+    assert!(risks(&run, env, 2., -0.5, 1.3).fall > fast);
     env.rain = true;
-    let wet = risks(&run, env, 1., -0.1, 1.).fall;
-    assert!(fast > baseline.fall && wet > fast);
-    env.visibility = 0.1;
-    assert!(risks(&run, env, 1., -0.1, 1.3).fall > wet);
-    assert_eq!(risks(&run, env, 0., -0.1, 1.3).fall, 0.);
+    assert!(risks(&run, env, 2., -0.5, 1.).fall > fast);
+    assert_eq!(risks(&run, env, 0., -0.8, 1.).fall, 0.);
 }
 
 #[test]
@@ -415,4 +417,120 @@ fn a_carried_first_aid_kit_shortens_recovery_only_on_request_after_a_fall() {
     assert_eq!(pack.count("trousse"), 0);
     assert_eq!(j.rest_info()["remaining"], 10.);
     assert!(j.rest_frame(&mut run, 10.));
+}
+
+#[test]
+fn slope_traverse_ice_darkness_and_wind_change_exposure() {
+    let mut env = Environment::default();
+    env.visibility = 1.;
+    let flat = Footing::default();
+    let steep = Footing { cross: 0.8, ..flat };
+    assert!(flat.hazard(-0.5, env, 0., 0.9).is_none());
+    let tired = flat.hazard(-0.5, env, 0.8, 0.9).unwrap();
+    assert!(tired.explain().contains("Fais une pause"));
+    assert!(flat.hazard(-0.5, env, 0.8, 1.5).unwrap().factor > tired.factor);
+    assert!(flat.hazard(0.7, env, 0., 1.5).is_some());
+    let calm = steep.hazard(0., env, 0., 1.).unwrap();
+    let ice = Footing {
+        surface: Surface::Glacier,
+        ..steep
+    };
+    assert!(ice.hazard(0., env, 0., 0.6).is_some());
+    assert!(Footing {
+        spikes: true,
+        ..ice
+    }
+    .hazard(0., env, 0., 0.6)
+    .is_none());
+    env.gust_kmh = 90.;
+    assert!(steep.hazard(0., env, 0., 1.).unwrap().factor > calm.factor);
+    env.visibility = 0.;
+    assert!(flat.hazard(0., env, 1., 5.).is_none());
+    assert!(Footing {
+        surface: Surface::Water,
+        ..steep
+    }
+    .hazard(-0.8, env, 1., 2.)
+    .is_none());
+}
+
+#[test]
+fn injury_requires_a_decision_then_heals_and_survives_reload() {
+    let mut run = runner();
+    let mut j = Journey::default();
+    let mut pack = Pack::default();
+    j.events.open(Incident::Injury, run.clock_s);
+    assert_eq!(j.fall_at(run.clock_s), Some(Fall::Injury));
+    assert!(j.distress_cause(&run).is_none());
+    let choices = j.incident()["choices"].clone();
+    assert!(j
+        .decide(&mut run, &mut pack, choices[2]["id"].as_str().unwrap())
+        .is_err());
+    j.decide(&mut run, &mut pack, choices[1]["id"].as_str().unwrap())
+        .unwrap();
+    let saved = serde_json::to_string(&j).unwrap();
+    let j: Journey = serde_json::from_str(&saved).unwrap();
+    assert!(choices[1]["label"]
+        .as_str()
+        .unwrap()
+        .ends_with("puis 1 m/s maximum pendant 90 s"));
+    assert!(choices[2]["label"]
+        .as_str()
+        .unwrap()
+        .ends_with("puis 1 m/s maximum pendant 35 s"));
+    assert_eq!(j.events.cap(89), Some(0.));
+    assert_eq!(j.events.cap(90), Some(1.));
+    assert_eq!(j.events.cap(180), None);
+}
+
+#[test]
+fn one_draw_selects_one_level_and_never_awards_a_second_fall_at_rest() {
+    let mut run = runner();
+    run.clock_s = 45;
+    run.rt.control.set_intensity(65);
+    let mut env = Environment::default();
+    env.visibility = 1.;
+    // On a dry 80% slope the thresholds are about 2.38, 9.42 and 20 per million.
+    for (seed, kind) in [
+        (47238762, Fall::Slide),
+        (2061872, Fall::Injury),
+        (137909, Fall::Stumble),
+    ] {
+        let mut j = Journey::default();
+        j.events.seed = Some(seed);
+        j.events.observe(&run, env, 0., -0.8, 0., 2000., 1.);
+        assert_eq!(j.fall_at(45), None);
+        j.events.observe(&run, env, 1., -0.8, 0., 2000., 1.);
+        assert_eq!(j.fall_at(45), Some(kind));
+        let restored: Journey = serde_json::from_str(&serde_json::to_string(&j).unwrap()).unwrap();
+        let reason = restored.events.fall_reason.as_ref().unwrap();
+        assert!(
+            reason.contains("80 %") && reason.contains("3,6 km/h") && reason.contains("Vise moins")
+        );
+        if kind != Fall::Stumble {
+            assert_eq!(restored.incident()["fallReason"], *reason);
+        }
+        assert_eq!(j.waiting(), kind != Fall::Stumble);
+        assert_eq!(j.fallen(), kind == Fall::Slide);
+        if kind == Fall::Stumble {
+            assert_eq!(j.events.cap(46), Some(0.65));
+            assert_eq!(j.events.cap(50), None);
+        }
+    }
+}
+
+#[test]
+fn grace_period_keeps_guidance_without_triggering_a_slide() {
+    let mut run = runner();
+    run.clock_s = 45;
+    let mut j = Journey::default();
+    j.events.seed = Some(47238762);
+    j.events.cooldown = 600;
+    let mut env = Environment::default();
+    env.visibility = 1.;
+    j.events.observe(&run, env, 1., -0.8, 0., 2000., 1.);
+    assert!(j.footing_warning().unwrap().contains("2,7 km/h"));
+    assert_eq!(j.fall_at(45), None);
+    j.events.observe(&run, env, 0.5, -0.8, 0., 2000., 1.);
+    assert_eq!(j.footing_warning(), None);
 }

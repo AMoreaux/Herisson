@@ -1466,3 +1466,10 @@ body.race-tv #aneto-labels {
   outline: 2px solid #ffb789;
   outline-offset: 2px;
 }
+
+.tv-hunger, .tv-fuel {
+  display: block;
+  margin-bottom: 5px;
+  color: #ff9871;
+}
+.tv-fuel { color: #70dfb5; }

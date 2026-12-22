@@ -690,6 +690,16 @@ export function raceMenuBlocked(free, lookup = by) {
 }
 
 // Keep the full resource readings in Mesures until there is a reason to act.
+export function hungerWarning(s) {
+  const h = s.vitals?.hunger;
+  if (!h || s.finished || s.ready) return "";
+  if (h.rest) return "Fringale · Repos imposé " + h.rest + " s";
+  if (h.critical) return "Fringale · Abandon imminent";
+  if (s.vitals.digestingG) return "Fringale · Digestion en cours";
+  if (h.walking) return "Fringale · Marche imposée";
+  return s.portions === 0 ? "Fringale · Fais une pause" : "Fringale · Ralentis et mange";
+}
+
 export function resourceWarning(s) {
   if (s.breath <= 0.3) return "Réserve intense · " + num(s.breath * 100) + " %";
   if (s.energy <= 0.25) return "Énergie · " + num(s.energy * 100) + " %";
@@ -1892,7 +1902,7 @@ function init() {
     if (s.adventure) {
       if (selected && !s.quick?.portions?.some(item => item.id === selected)) selected = undefined;
       paintQuick(s, [], quickActions(s, [], selected));
-      const feedback = performance.now() < supplyUntil ? supplyNotice : "";
+      const feedback = s.fall || (performance.now() < supplyUntil ? supplyNotice : s.stumbleReason || hungerWarning(s) || s.footing || "");
       by("rh-limit").hidden = !feedback;
       set("rh-limit", feedback);
       paintAdventure(s, { set, read, num, mobile: !!touchView });
@@ -1901,6 +1911,10 @@ function init() {
     }
   }
   function paint(s) {
+    const hunger = hungerWarning(s) && !s.paused ? s.vitals.hunger.level : 0;
+    root.style.setProperty("--hunger", String(hunger));
+    root.toggleAttribute("data-falling", Boolean(s.fall));
+    root.toggleAttribute("data-stumble", Boolean(s.stumbleReason && !s.fall));
     paintShared(s);
     if (!s.discovery || s.adventure) {
       paintEffortGauge(s);
@@ -1980,7 +1994,7 @@ function init() {
     const constraint = showLive ? courseLimit(limit) : limit.replace(/chaleur \+(\d+)/, "Chaleur +$1 bpm");
     const note = s.ready || refugeTimer
       ? ""
-      : stop?.state || constraint || resourceWarning(s) || (showLive ? runnerNotice(s.vitals) : "");
+      : stop?.state || hungerWarning(s) || constraint || resourceWarning(s) || (showLive ? runnerNotice(s.vitals) : "");
     by("rh-limit").hidden = !note;
     set("rh-limit", note);
     if (showLive) {

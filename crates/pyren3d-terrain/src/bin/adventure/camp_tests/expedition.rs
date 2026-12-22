@@ -194,6 +194,7 @@ impl<'a> Trek<'a> {
         let incident = &self.reply["display"]["incident"];
         if !incident.is_null() {
             if incident["choices"].as_array().unwrap().is_empty() {
+                eprintln!("Forced rescue at {:?}: {incident}", self.pos());
                 return Err(incident["kind"].as_str().unwrap().to_owned());
             }
             // Use a proposed decision, never suppress incidents or bypass rescue.

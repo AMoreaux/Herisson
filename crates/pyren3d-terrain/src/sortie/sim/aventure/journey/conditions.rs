@@ -32,6 +32,8 @@ pub(super) struct Environment {
     pub(super) ambient: f64,
     pub(super) visibility: f64,
     pub(super) rain: bool,
+    #[serde(default)]
+    pub(super) gust_kmh: f64,
     clouds: f64,
     freezing_m: Option<f64>,
     snow_cm: f64,
@@ -421,6 +423,7 @@ impl Journey {
                 clouds
             };
             env.freezing_m = freezing;
+            env.gust_kmh = v.gust_kmh;
             env.storm = v.gust_kmh >= 90. || v.code >= 95 || (cached && env.storm);
             env.estimated = !matches!(state, WeatherState::Live | WeatherState::Adventure);
         } else {
