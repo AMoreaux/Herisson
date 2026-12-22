@@ -185,7 +185,7 @@ export function mountActivity(load, command, notice, warning = () => "", shared 
       <div class="av-actions-row">
         <button data-action="start">${icon("M7 4l12 8-12 8Z")}Démarrer une sortie</button>
         <button data-action="pause" aria-label="Mettre la sortie en pause">${icon("M8 5v14M16 5v14")}Pause</button>
-        <button data-action="resume" aria-label="Reprendre la sortie">${icon("M7 4l12 8-12 8Z")}<span>Reprendre</span></button>
+        <button data-action="resume">${icon("M7 4l12 8-12 8Z")}Reprendre la sortie</button>
         <button data-action="finish" aria-label="Terminer la sortie">${icon("M6 6h12v12H6z")}Terminer</button>
         <button data-action="outings" title="Historique des sorties" aria-label="Historique des sorties">${icon("M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v5l3 2")}</button>
       </div>
@@ -255,7 +255,7 @@ export function mountActivity(load, command, notice, warning = () => "", shared 
       error.textContent = e.message;
     }
   };
-  return function updateActivity(j, gpsSuspended) {
+  return function updateActivity(j) {
     if (quest !== j.quest) {
       if (!card.hidden) showExpedition();
       error.textContent = "";
@@ -279,7 +279,6 @@ export function mountActivity(load, command, notice, warning = () => "", shared 
     setText(buttons.details.querySelector("span"), goal);
     const focus = document.activeElement;
     const recordingControl = focus === buttons.start || focus === buttons.pause || focus === buttons.resume;
-    setText(buttons.resume.querySelector("span"), gpsSuspended ? "Reprendre la sortie" : "Reprendre");
     buttons.start.hidden = !!r;
     buttons.pause.hidden = !r || r.paused;
     buttons.resume.hidden = !r?.paused;
@@ -1465,7 +1464,7 @@ export function adventureDesk(stopWalk) {
       return;
     }
     const j = s.journal;
-    updateActivity(j, !!s.suspendedWalk);
+    updateActivity(j);
     if (!group) enableGroup();
     controls.toggleAttribute("hidden", false);
     marker.toggleAttribute("hidden", !j.sight);

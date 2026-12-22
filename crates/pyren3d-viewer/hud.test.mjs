@@ -522,7 +522,7 @@ test("un détour conserve le nom du trajet et distingue arrêt et annulation", (
     active: true, resume: true, name: "Boucle des prairies", detail: "Détour · 42 m",
   });
   assert.deepEqual(walkBanner(walk), {
-    active: false, resume: true, name: "Boucle des prairies", detail: "Itinéraire en pause",
+    active: false, resume: true, name: "Boucle des prairies", detail: "Guidage en pause",
   });
   assert.equal(walkBanner({ ...walk, adventure: false }), null);
   assert.equal(walkBanner({ adventure: true, walkRemaining: null }), null);

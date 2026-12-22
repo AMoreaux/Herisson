@@ -728,7 +728,7 @@ export function walkBanner(s) {
     active,
     resume: !!saved,
     name: saved || s.walkName || "Destination",
-    detail: saved ? (active ? "Détour · " + dist(s.walkRemaining) : "Itinéraire en pause") : gpsSummary(s),
+    detail: saved ? (active ? "Détour · " + dist(s.walkRemaining) : "Guidage en pause") : gpsSummary(s),
   };
 }
 
@@ -838,11 +838,11 @@ function init() {
       ${press("views",icon("camera")+'<span id="rh-view-label"></span>'+icon("arrow"),'id="rh-view-toggle" aria-expanded="false" aria-controls="rh-view-list" title="Changer de caméra · C"')}
       <div id="rh-view-list" hidden role="group" aria-label="Caméras"></div>
     </div>
-    <div id="rh-stop-walk" class="rh-discovery" hidden role="group" aria-label="Navigation GPS">
+    <div id="rh-stop-walk" class="rh-discovery" hidden role="group" aria-label="Guidage">
       ${icon("pin")}
       <div><b id="rh-walk-name"></b><small id="rh-walk-left"></small><progress hidden id="rh-journey" aria-label="Progression du trajet"></progress></div>
       ${press("pause-walk",icon("pause"),'id="rh-walk-pause" aria-keyshortcuts="Space"')}
-      ${press("resume-route","<span>Reprendre le GPS</span>",'id="rh-resume-route" hidden')}
+      ${press("resume-route","<span>Reprendre le guidage</span>",'id="rh-resume-route" hidden')}
       ${press("cancel-route",icon("close"),'id="rh-cancel-route" aria-label="Annuler l’itinéraire" title="Annuler l’itinéraire" hidden')}
       ${press("stop-walk",icon("close")+'<span>Arrêter</span>','aria-label="Arrêter le trajet" title="Arrêter · Échap" aria-keyshortcuts="Escape"')}
     </div>

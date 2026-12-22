@@ -260,7 +260,7 @@ export function abandonWarning() {
   if (snapshot.expedition?.goal !== journal?.quest) return "";
   const impact = departureImpact(snapshot);
   if (!impact) return "";
-  const unchanged = [journal.recording && "ta sortie", journal.guidedQuest && "ton GPS"].filter(Boolean);
+  const unchanged = [journal.recording && "ta sortie", journal.guidedQuest && "ton guidage"].filter(Boolean);
   return impact + (unchanged.length ? " Aucun changement pour " + unchanged.join(" et ") + "." : "");
 }
 
@@ -375,11 +375,11 @@ function renderTrip(parent, s, name, rows) {
     if (journal?.room) {
       const recording = journal.recording;
       const details = [recording ? recording.paused ? "Sortie en pause" : "Sortie en cours" : "Aucune sortie en cours",
-        journal.guidedQuest && "GPS actif"].filter(Boolean);
+        journal.guidedQuest && "Guidage actif"].filter(Boolean);
       element(box, "small", details.join(" · "));
     }
     if (!journal?.guidedQuest && trip.goal.includes(":") && ["walking", "hut"].includes(mine))
-      button(box, "Suivre le GPS", () => { closeGroup(); actions.guide(trip.goal); }).className = "party-primary";
+      button(box, "Lancer le guidage", () => { closeGroup(); actions.guide(trip.goal); }).className = "party-primary";
   } else {
     const left = s.members.find(m => trip.states[m.id] === "withdrawn");
     const cause = !left ? "Un partenaire a quitté le groupe." :
@@ -761,7 +761,7 @@ function renderMember(s, member, name, rows) {
   if (guide && (guide.watching || !s.expedition ||
       (s.expedition.phase === "live" && s.expedition.states[id] !== "withdrawn"))) {
     memberAction(box, "follow", guide.watching ? "Ne plus suivre" : "Suivre " + name(id),
-      !guide.watching && walking && !following && "Met le GPS en pause",
+      !guide.watching && walking && !following && "Met le guidage en pause",
       () => followPlayer(guide.watching ? null : id));
   }
   const exchanges = element(box, "div");
