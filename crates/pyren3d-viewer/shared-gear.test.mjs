@@ -59,7 +59,7 @@ test("light and mountain presets resolve to identical references and quantities"
 test("adventure keeps storage and access constraints separate from reference values", () => {
   const pack = fact({id:"salomon-adv-skin-5", kind:"bag", massG:203, capacityMl:5000,
     pockets:2, reservoir:true, straps:["poles"], swayPct:80});
-  assert.match(pack,/5 L · 2 poches · Logement pour poche à eau · Attaches pour bâtons · Ballottement ×0,8/);
+  assert.match(pack,/5 L · 2 porte-flasques de 500 ml · 1 poche à eau avec tuyau · Attaches pour bâtons · Ballottement ×0,8/);
   const bottle = fact({id:"katadyn-befree-0-6l", kind:"bottle", massG:59, volumeMl:600});
   assert.match(bottle,/59 g à vide · 600 ml · Filtre/);
   assert.match(bottle,/filtrer les sources non balisées/);

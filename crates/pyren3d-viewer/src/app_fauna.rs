@@ -796,6 +796,7 @@ impl App {
                     "dawn":self.dawn.as_ref().map(|d|d.time),
                     "storySeconds":self.dawn.as_ref().map(|d|d.seconds()),
                     "sleepRemaining":self.trail.adventure.as_ref().and_then(|a|a.journey.rest_remaining()),
+                    "storage":active.filter(|a| playing && adventure && !a.book.indoors && !a.pack.camped() && !self.trail.free.swimming).and_then(|a| a.storage.sample(&a.pack)).map(|m| m.sound()),
                     "wakeSeconds":wake_seconds, "zip":exit.and_then(|s|s.opening()),
                     "tunnel":self.dawn.as_ref().map(|d|d.tunnel()),
                     "walking":self.dawn.as_ref().map(|d|d.walking()),

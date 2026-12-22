@@ -176,6 +176,7 @@ impl Adventure {
         if let Some(sacs) = self.journey.sacs_status(&self.physio.run) {
             status["sacs"] = sacs;
         }
+        status["packAccess"] = json!(self.pack.access_action().is_some());
         status["recording"] = self.journey.recording();
         status["quest"] = json!(self.journey.objective());
         status["guidedQuest"] = json!(guidance.is_some_and(matches_quest));
@@ -1463,6 +1464,23 @@ impl App {
             a.playback = crate::adventure_playback::Playback::Paused;
             return Err(message);
         }
+        // The transaction has been saved. The swapped-out pack still knows
+        // which pocket held the last serving.
+        let mut show_access = false;
+        if let Some(a) = self.trail.adventure.as_mut() {
+            if !a.book.indoors && !a.pack.camped() && guarded.is_none() {
+                show_access = a.pack.access_action().is_some() && pack.access_action().is_none();
+                if show_access || matches!(op, "move" | "eat" | "drink" | "battery") {
+                    let quick = if a.pack.busy_s() == 0 {
+                        pack.quick_action(v)
+                    } else {
+                        None
+                    };
+                    show_access |= quick.is_some_and(|action| action.consuming);
+                    a.storage.start(quick);
+                }
+            }
+        }
         if op == "enter" && journey.pending_return() > 0 {
             feed("homecoming", "Retour autonome", journey.pending_return());
         }
@@ -1570,6 +1588,9 @@ impl App {
             }
             self.release_trail_input();
             return Ok(json!({"ok":true,"departure":true}));
+        }
+        if show_access {
+            return Ok(json!({"ok":true,"access":true}));
         }
         if starter {
             return Ok(json!({"ok":true,"starter":true}));

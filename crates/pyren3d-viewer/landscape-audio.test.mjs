@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { landscapeAmbience, landscapeMix, nightCamp } from "./landscape-audio.js";
+import { landscapeAmbience, landscapeMix, nightCamp, storageSound } from "./landscape-audio.js";
 
 test("story selection keeps a close fire and night insects without dawn birds", () => {
   const camp = landscapeMix(nightCamp);
@@ -129,4 +129,29 @@ test("live rain and wind controls leave the lake level intact", () => {
   play(scene, .45);
   assert.deepEqual([wind.target, leaves.target, rain.target, lake.target], [0, 0, before[2] / 2, before[3]]);
   play(null, 0);
+});
+
+test("storage sounds follow the live pull, stay silent on frozen frames and land once", () => {
+  const starts = [], stops = [];
+  const node = () => ({
+    connect: target => target, gain: {setValueAtTime() {}, linearRampToValueAtTime() {}}, frequency: {}, Q: {},
+    start: time => starts.push(time), stop: time => stops.push(time),
+  });
+  const ctx = {createBufferSource: node, createGain: node, createBiquadFilter: node};
+  let previous;
+  const poll = frame => {
+    storageSound(ctx, {}, {}, 2, frame, previous);
+    previous = frame;
+  };
+  poll({time: 1.5, cloth: .4});
+  poll({time: 1.5, cloth: .4});
+  assert.equal(starts.length, 1);
+  poll({time: 4, drop: true});
+  poll({time: 4.12, drop: true});
+  poll({time: 4.42, zip: .52});
+  poll({time: 5.2, zip: 1});
+  poll({time: 7.6, zip: .43});
+  poll(null);
+  assert.deepEqual(starts, [2,2,2,2]);
+  assert.ok(stops.every(time => time <= 2.141));
 });

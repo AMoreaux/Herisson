@@ -1348,6 +1348,21 @@ impl App {
                     Some(Evening::Pitch(s)) => s.shot(aspect),
                     None => {
                         let feet = Vec3::from_array(self.trail.feet.map(|p| p as f32));
+                        if self.mode == CameraMode::Trail
+                            && !self.nav.overview()
+                            && self.trail.eye_pitch.is_none()
+                            && !self.weather.reduced
+                            && !a.pack.camped()
+                            && !self.trail.free.swimming
+                        {
+                            if let Some(shot) = a
+                                .storage
+                                .sample(&a.pack)
+                                .and_then(|m| m.camera(feet, self.trail.heading as f32, aspect))
+                            {
+                                return Some((shot.0, shot.1, shot.2, shot.2 * 0.34, 0.));
+                            }
+                        }
                         a.departure?.shot(feet, aspect)
                     }
                 };

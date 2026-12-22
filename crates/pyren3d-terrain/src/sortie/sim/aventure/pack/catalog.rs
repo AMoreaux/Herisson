@@ -351,21 +351,50 @@ impl Product {
         )
     }
 
+    // Game balance, independent of the manufacturer's technical specifications.
+    pub(super) fn snack_capacity(&self) -> u32 {
+        match self.id {
+            "kiprun-run-900-pluie-h"
+            | "kiprun-run-rain-900-f"
+            | "arcteryx-beta-sl-jacket-homme" => 2,
+            _ if self.kind == "jacket" => 1,
+            _ => 0,
+        }
+    }
+
+    pub(super) fn powder(&self) -> bool {
+        self.entry
+            .and_then(|e| e.alimentation.as_ref())
+            .and_then(|a| a.dilution_ml)
+            .unwrap_or_default()
+            > 0.
+    }
+
     pub(super) fn slots(&self) -> &'static [Slot] {
         use Slot::*;
         match self.kind {
             "bag" => &[Worn, Reserve],
             "poles" | "axe" => &[Hand, Strap, Bag, Reserve],
             "crampons" => &[Worn, Strap, Bag, Reserve],
-            "bottle" if self.reservoir() => &[Bag, Reserve],
-            "bottle" if self.capacity <= 500 => &[Pocket, Hand, Bag, Reserve],
-            "bottle" => &[Hand, Bag, Reserve],
-            "food" | "battery" | "care" | "rope" => &[Bag, Hand, Reserve],
+            "bottle" if self.reservoir() => &[Hose, Bag, Reserve],
+            "bottle" if self.capacity <= 500 => &[
+                Pocket, FlaskRight, Hand, Bag, SideLeft, SideRight, Rear, Reserve,
+            ],
+            "bottle" => &[Hand, Bag, SideLeft, SideRight, Rear, Reserve],
+            "food" if !self.powder() => &[
+                Bag, Hand, Jacket, CoatLeft, CoatRight, ShortLeft, ShortRight, ShortBack, Waist,
+                SideLeft, SideRight, Rear, Reserve,
+            ],
+            "battery" | "care" => &[
+                Bag, Hand, CoatLeft, CoatRight, ShortLeft, ShortRight, ShortBack, Waist, Rear,
+                SideLeft, SideRight, Reserve,
+            ],
+            "food" | "rope" => &[Bag, Hand, Rear, Reserve],
             "camp" => &[Bag, Reserve],
             "helmet" => &[Worn, Bag, Reserve],
             _ if self.is_climbing() => &[Bag, Reserve],
             "meal" => &[],
-            _ => &[Worn, Bag, Reserve],
+            _ => &[Worn, Bag, Rear, Reserve],
         }
     }
 }

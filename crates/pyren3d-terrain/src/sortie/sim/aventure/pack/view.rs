@@ -60,6 +60,20 @@ impl Product {
         ) {
             row["cooking"] = json!(true);
         }
+        if self.kind == "jacket" {
+            row["snackCapacity"] = json!(self.snack_capacity());
+        }
+        if self.reservoir() {
+            row["hose"] = json!(true);
+        }
+        if !self.zones().is_empty() {
+            row["zones"] = json!(self.zones());
+            row["accessS"] = json!(if self.handling() == 0 {
+                0
+            } else {
+                2 * self.handling() + 4
+            });
+        }
         if c.ml != 0 {
             row["pockets"] = json!(c.pockets);
             row["reservoir"] = json!(c.reservoir);
@@ -129,31 +143,49 @@ impl Pack {
 
     /// Only carried tools and supplies, without shop previews or the reserve.
     pub fn quick_gear(&self) -> Value {
-        let items: Vec<_> = self.carried().filter(|(p, _)| p.slots().contains(&Slot::Hand) || matches!(p.kind, "lamp" | "crampons"))
+        let items: Vec<_> = self.carried().filter(|(p, _)| p.slots().contains(&Slot::Hand) || p.reservoir() || matches!(p.kind, "lamp" | "crampons"))
             .map(|(p, h)| {
                 let mut row = json!({"id":p.id,"name":p.name,"kind":p.kind,"slot":h.slot,"qty":h.carried,
-                    "capacityMl":p.capacity,"waterMl":h.water_ml,"slots":p.slots()});
+                    "quick":self.quick_slot(h),"hose":h.slot==Slot::Hose,"capacityMl":p.capacity,"waterMl":h.water_ml,"untreated":h.untreated,"slots":p.slots()});
                 if p.kind == "lamp" {
                     row["chargePct"] = json!((100 * h.charge).div_ceil(p.charge()));
                     row["remainingS"] = json!(h.charge.div_ceil(p.mode_cost(self.light)));
                 }
                 row
             }).collect();
-        json!({"hands":self.hands(),"items":items,"light":self.light()})
+        json!({"hands":self.hands(),"items":items,"light":self.light(),
+            "snackCapacity": self.worn("jacket").map_or(0, Product::snack_capacity)})
     }
 
     fn moves(&self, p: &Product, run: &Sortie, hut: bool) -> Vec<Value> {
         let h = &self.stock[p.id];
-        p.slots().iter().filter(|&&slot| {
-            (slot != h.slot || (hut && h.carried > 0 && h.total > h.carried))
-                && (hut || (h.carried > 0 && slot != Slot::Reserve))
-        }).map(|&slot| {
-            let mut next = self.clone();
-            let error = next.relocate(p, slot, hut).and_then(|_| next.check(run)).err();
-            let load = next.load();
-            json!({"slot":slot, "error":error, "excessMl":load.used.saturating_sub(load.carrier.ml),
-                "massG":load.grams,"usedMl":load.used,"capacityMl":load.carrier.ml})
-        }).collect()
+        p.slots()
+            .iter()
+            .filter(|&&slot| {
+                (!slot.small() && slot != Slot::FlaskRight || self.zone(slot).is_some())
+                    && (slot != h.slot || (hut && h.carried > 0 && h.total > h.carried))
+                    && (hut || (h.carried > 0 && slot != Slot::Reserve))
+            })
+            .map(|&slot| {
+                // A move needs only its destination, delay or reason for refusal.
+                // Keep load totals on the pack and saved plans, not every pocket.
+                let mut row = json!({"slot": slot});
+                let mut next = self.clone();
+                if let Err(error) = next.relocate(p, slot, hut).and_then(|_| next.check(run)) {
+                    row["error"] = json!(error);
+                    let load = next.load();
+                    if load.used > load.carrier.ml {
+                        row["excessMl"] = json!(load.used - load.carrier.ml);
+                    }
+                } else if !hut {
+                    let seconds = self.duration(&next, run);
+                    if seconds > 0 {
+                        row["seconds"] = json!(seconds);
+                    }
+                }
+                row
+            })
+            .collect()
     }
 
     /// The caller can supply a previously discovered shelter for browsing.
@@ -247,6 +279,13 @@ impl Pack {
                 let p = product(id)?;
                 let mut row = p.summary();
                 row["slot"] = json!(h.slot);
+                if p.reservoir() {
+                    row["hose"] = json!(h.slot == Slot::Hose);
+                }
+                if hut.is_none() && self.buried(h.slot) {
+                    row["retrieveS"] = json!(self.access_seconds());
+                }
+                row["accessible"] = json!(self.check_access(id).is_ok());
                 if h.slot == Slot::Hand {
                     row["side"] = json!(if self.hands()[0] == Some(p.id) {
                         "left"
@@ -299,6 +338,9 @@ impl Pack {
         });
         if !matches!(view, PackView::Summary | PackView::Kitchen) {
             result["climbing"] = json!(super::Technique::ALL.map(|t| self.climbing_kit(t, 0)));
+        }
+        if previews {
+            result["storage"] = self.storage_view(hut.is_some());
         }
         result["shop"] = Value::Array(shop);
         result["items"] = Value::Array(items);
