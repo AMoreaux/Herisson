@@ -51,6 +51,7 @@ struct Frame {
     station_shadows: array<vec4<f32>,6>,
     // Mean cloud top, extinction (1/m), integrated horizontal drift (m).
     valley: vec4<f32>,
+    summit_deck: vec4<f32>, // centre, half depth, extinction, sample budget
     // Integrated wind displacement (m), shadow contrast, view (0 off, 1 landscape, 2 walking, 3 seated).
     cloud_sheet: vec4<f32>,
     sky_rotation: mat4x4<f32>,
@@ -575,7 +576,7 @@ fn brocken(mist: vec3<f32>, dir: vec3<f32>, height: f32, light: f32) -> vec3<f32
 
 // Intersect the actual sight line with a soft inversion layer. Integrating
 // the sloping top analytically keeps even a thin rim smooth at low angles.
-fn valley_cloud(world: vec3<f32>) -> vec4<f32> {
+fn inversion(world: vec3<f32>) -> vec4<f32> {
     let eye = frame.camera_pos.xyz;
     let top = frame.valley.x;
     let density = frame.valley.y;
@@ -625,8 +626,83 @@ fn valley_cloud(world: vec3<f32>) -> vec4<f32> {
     return vec4<f32>(color,veil);
 }
 
+// Clip the sight line to the upper layer and the first visible surface.
+// Accumulate optical thickness and its first moment for a single lighting
+// probe. All passes, including stellar visibility, use the same extinction.
+fn summit_volume(world: vec3<f32>) -> vec3<f32> {
+    let deck = frame.summit_deck;
+    let eye = frame.camera_pos.xyz;
+    let strength = deck.z*(1.-smoothstep(1.,2.,frame.sun_dir.w));
+    if strength <= 0. || frame.valley.x <= 0. { return vec3<f32>(0.); }
+    let distance_m = length(world-eye);
+    let dir = (world-eye)/max(distance_m,0.01);
+    let slope = select(-1.,1.,dir.y>=0.)*max(abs(dir.y),0.00001);
+    let cuts = (deck.x-eye.y+vec2<f32>(-deck.y,deck.y))/slope;
+    let start = max(45.,min(cuts.x,cuts.y));
+    let exit_m = min(7800.,max(cuts.x,cuts.y));
+    let end = min(distance_m,exit_m);
+    if end <= start { return vec3<f32>(0.); }
+    // Anchor slices to the cloud, not the surface behind it. Only the
+    // final slice changes thickness where a ridge cuts the volume.
+    let stride = (exit_m-start)/deck.w;
+    let detail = 1.-smoothstep(360.,1400.,stride);
+    var volume = vec3<f32>(0.);
+    for (var i = 0u; i < u32(deck.w); i++) {
+        let a = start+f32(i)*stride;
+        if a >= end { break; }
+        let width = min(stride,end-a);
+        let t = a+0.5*width;
+        let pos = eye+dir*t;
+        let p = (pos.xz-frame.valley.zw*1.6)*0.00115;
+        let bank = ridge_noise(p);
+        let z = (pos.y-deck.x)/deck.y;
+        var fold = 0.;
+        if detail > 0. { fold = detail*ridge_noise(p*3.4+vec2<f32>(z,bank)); }
+        let height = z-0.42*bank-0.16*fold;
+        let body = (1.-smoothstep(0.05,0.64,abs(height)))
+            *(1.-smoothstep(0.72,1.,abs(z)));
+        let gaps = smoothstep(-0.31,0.39,bank+0.38*fold+0.32*frame.atmosphere.x);
+        let mass = width*body*gaps*smoothstep(45.,320.,t)*(1.-smoothstep(4100.,7800.,t));
+        volume += mass*vec3<f32>(1.,t,height+0.24*fold);
+    }
+    return vec3<f32>(0.88*(1.-exp(-volume.x*strength)),volume.yz/max(0.0001,volume.x));
+}
+
+fn valley_cloud(world: vec3<f32>) -> vec4<f32> {
+    let low = inversion(world);
+    let upper = summit_volume(world);
+    return vec4<f32>(low.rgb, low.a+(1.-low.a)*upper.x);
+}
+
 fn through_valley(color: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
-    let mist = valley_cloud(world);
+    let low = inversion(world);
+    let upper = summit_volume(world);
+    var mist = low;
+    if upper.x > 0.0001 {
+        let eye = frame.camera_pos.xyz;
+        let ray = normalize(world-eye);
+        let sun = frame.sun_dir.xyz;
+        let point = eye+ray*upper.y;
+        let light = smoothstep(-0.12,0.21,sun.y);
+        let gold = frame.ridge_rim.w;
+        let facing = smoothstep(0.39,1.,dot(ray,sun));
+        let shade = mix(vec3<f32>(0.035,0.05,0.11),vec3<f32>(0.34,0.47,0.71),light);
+        let pearl = mix(vec3<f32>(1.,0.98,0.90),vec3<f32>(1.,0.54,0.29),gold);
+        var beam = 0.;
+        if sun.y > 0. && frame.atmosphere.x < 0.96 {
+            beam = sun_visibility(point,vec3<f32>(0.,1.,0.),sun)
+                *smoothstep(0.,0.09,sun.y)*(1.-smoothstep(0.66,0.96,frame.atmosphere.x));
+        }
+        let lit = (0.43+0.39*beam)*smoothstep(-0.42,0.35,upper.z);
+        let cloud = mix(shade,pearl,lit*(1.-night()))+0.22*frame.atmosphere.w;
+        let shafts = sun_air(cloud,ray,upper.y);
+        let paint = mix(cloud,shafts,0.54*beam)+pearl*beam*facing*(0.07+0.11*gold);
+        let alpha = low.a+(1.-low.a)*upper.x;
+        // From below the inversion lies in front of the upper cloud.
+        let front = smoothstep(frame.valley.x-100.,frame.valley.x+180.,eye.y);
+        let share = upper.x*mix(1.-low.a,1.,front)/alpha;
+        mist = vec4<f32>(mix(low.rgb,paint,share),alpha);
+    }
     // Stars also sample valley_cloud in the vertex stage. Keep the shadow
     // map lookup here, in the fragment-only compositing path.
     if frame.cloud_sheet.w > 1.5 && mist.a > 0.015 && frame.sun_dir.y > 0.015 {

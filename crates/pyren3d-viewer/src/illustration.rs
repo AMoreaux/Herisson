@@ -410,9 +410,27 @@ pub fn valley_mist(c: &Conditions, elevation: f32, azimuth: f32) -> [f32; 2] {
     let cooling = 1. - smoothstep(-16. + 20. * morning, 6. + 31. * morning, elevation);
     let cold_pool = cooling * sheltered * (0.45 + 0.55 * humid);
     let persistent = wet * (0.3 + 0.7 * sheltered);
-    let top = 1660. + 410. * cooling * sheltered + 390. * persistent;
-    let extinction = (0.0026 * cold_pool + 0.0021 * persistent).min(0.004);
+    // A windy, humid inversion spills up the passes but remains thinner
+    // than a sheltered cold pool. Dry wind alone must not create fog.
+    let spill = wet * (1. - sheltered) * smoothstep(0.24, 0.66, overcast);
+    let top = 1660. + 635. * cooling * sheltered + 465. * persistent + 590. * spill;
+    let extinction = (0.0035 * cold_pool + 0.0025 * persistent).min(0.004);
     [top, extinction]
+}
+
+/// Centre, half depth, extinction and sample budget of the broken upper deck.
+/// Keep the altitude independent of the camera, including on ridge crossings.
+pub fn summit_deck(cover: f32, elevation: f32, full: bool) -> [f32; 4] {
+    let c = cover.clamp(0., 1.);
+    let low_sun = 1. - smoothstep(8., 32., elevation);
+    let broken = smoothstep(0.06, 0.64, c);
+    let strength = (0.32 * low_sun + broken).min(1.);
+    [
+        2570. + 375. * broken - 220. * smoothstep(0.8, 1., c),
+        245. + 235. * broken,
+        0.00155 * strength,
+        if full { 7. } else { 4. },
+    ]
 }
 
 /// Lift and pitch over the live chase camera, descending from 1,600 m.
@@ -823,7 +841,24 @@ mod tests {
         assert!(wet[0] > dawn[0] && wet[1] > dawn[1]);
         assert!(valley_mist(&c, 55., 180.)[1] > 0.);
         c.wind_mps = 10.;
-        assert!(valley_mist(&c, 5., 95.)[1] < wet[1] * 0.25);
+        let windy = valley_mist(&c, 5., 95.);
+        assert!(windy[1] < wet[1] * 0.25);
+        assert!(windy[0] > 2200.);
+        c.rh_pct = 30.;
+        assert_eq!(valley_mist(&c, 5., 95.)[1], 0.);
+    }
+
+    #[test]
+    fn upper_clouds_leave_clear_noon_open_and_reach_the_ridges_in_wind() {
+        let noon = summit_deck(0., 55., true);
+        let dawn = summit_deck(0., 5., false);
+        let broken = summit_deck(0.7, 18., false);
+        assert_eq!(noon[2], 0.);
+        assert!(dawn[2] > 0. && dawn[2] < broken[2]);
+        assert!(broken[0] + broken[1] > 3300.);
+        assert!(summit_deck(1., 18., false)[0] < broken[0]);
+        assert_eq!(&broken[..3], &summit_deck(0.7, 18., true)[..3]);
+        assert!(broken[3] < noon[3]);
     }
 
     #[test]
