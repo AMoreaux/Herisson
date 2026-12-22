@@ -239,11 +239,12 @@ impl Wardrobe {
         {
             for (i, hand) in self.hands.iter().enumerate() {
                 let side = if i == 0 { 1. } else { -1. };
-                let palm = Mat4::from_cols_array(&joints[*hand]).transform_point3(Vec3::new(
-                    side * 0.815,
-                    1.416,
-                    -0.062,
-                ));
+                let center = if look.adventure.is_some() && look.poles == Place::On {
+                    Vec3::new(side * 0.835, 1.399, -0.062)
+                } else {
+                    Vec3::new(side * 0.815, 1.416, -0.062)
+                };
+                let palm = Mat4::from_cols_array(&joints[*hand]).transform_point3(center);
                 let roll = if look.poles == Place::On {
                     let length = look.adventure.as_ref().map_or(1.12, |a| a.pole_drop());
                     let drop =

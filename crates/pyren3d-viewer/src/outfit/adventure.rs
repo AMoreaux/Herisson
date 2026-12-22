@@ -301,6 +301,22 @@ fn trim(id: &str) -> Color {
 
 impl Wardrobe {
     pub(super) fn dress_adventure(&self, m: &mut GlbMesh, look: &Outfit, a: &Appearance) {
+        // runner.glb has no finger joints. Curl the four extended fingers
+        // around the grip once on outfit change, leaving the thumb free.
+        if !a.poles.is_empty() {
+            for (p, n) in m.positions.iter_mut().zip(&mut m.normals) {
+                let arc = p[0].abs() - 0.835;
+                if arc <= 0. || p[2] > -0.012 {
+                    continue;
+                }
+                let side = p[0].signum();
+                let angle = (arc / 0.035).min(3.55);
+                let radius = p[1] - 1.399;
+                p[0] = side * (0.835 + radius * angle.sin());
+                p[1] = 1.399 + radius * angle.cos();
+                *n = (Quat::from_rotation_z(-side * angle) * Vec3::from_array(*n)).to_array();
+            }
+        }
         let [_, skin, hair, cut, beard, shorts, cap] = a.style;
         let skin = swatch(
             [0xffe0bc, 0xe8b183, 0xc9885a, 0xa46240, 0x74432f, 0x44291e],
