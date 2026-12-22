@@ -274,6 +274,10 @@ pub struct Session {
 }
 
 impl Session {
+    pub(crate) fn seed_elevation(&mut self, h: f64) {
+        self.elevation.get_or_insert_with(|| Elevation::new(h));
+    }
+
     pub fn new(glycogen_g: f64) -> Self {
         Self {
             total_s: 0.0,
@@ -315,7 +319,7 @@ impl Session {
         }
         self.distance_m += moved;
         let [x, y, h] = pos;
-        if h.is_finite() && (moved > 0.0 || self.elevation.is_none()) {
+        if h.is_finite() && (moving || moved > 0.0 || self.elevation.is_none()) {
             let e = self.elevation.get_or_insert(Elevation::new(h));
             e.push(h);
             (self.ascent_m, self.descent_m) = e.totals();
@@ -776,12 +780,17 @@ impl Realiste {
 
     /// One frame. Paused: the instant only, nothing advances.
     pub fn step(&mut self, input: StepInput) -> Frame {
-        self.step_with_moving_time(input, input.at.moving)
+        self.step_with_moving_time(input, input.at.moving, None)
     }
 
     /// The activity can filter very slow steps out of its moving time.
     /// Physiology still uses the actual movement in `input.at`.
-    pub(crate) fn step_with_moving_time(&mut self, input: StepInput, count_moving: bool) -> Frame {
+    pub(crate) fn step_with_moving_time(
+        &mut self,
+        input: StepInput,
+        count_moving: bool,
+        climbing: Option<super::performance::ClimbingWork>,
+    ) -> Frame {
         let (effort, zone, boost_active) = self.effort(input.boost);
         if self.paused || self.resilience.retired.is_some() {
             let at = Conditions {
@@ -837,7 +846,11 @@ impl Realiste {
         } else {
             effort
         };
-        let reference = self.reference_speed(effort, at, mods);
+        let reference = if climbing.is_some() {
+            None
+        } else {
+            self.reference_speed(effort, at, mods)
+        };
         self.last_load = self.performance(effort, at, &mut mods);
         let effort = self.last_load.demand();
         let fuel_before = (
@@ -848,7 +861,9 @@ impl Realiste {
         let mut readout = self
             .engine
             .step(&mut self.state, effort, at, &mods, input.dt);
-        if treading {
+        if climbing.is_some() {
+            readout.speed_mps = input.moved_m / input.dt;
+        } else if treading {
             readout.speed_mps = 0.;
         }
         self.last_load.skill_speed_delta = reference
@@ -904,7 +919,14 @@ impl Realiste {
             let utilization =
                 (lipid_work / (input.dt * self.engine.fat_capacity_w()).max(1e-9)).clamp(0., 1.);
             let net_g = stores - self.state.glycogen_g + substituted * utilization;
-            self.accumulate(at, &readout, input.dt, mods.additional_kg(), net_g);
+            self.accumulate(
+                at,
+                &readout,
+                input.dt,
+                mods.additional_kg(),
+                net_g,
+                climbing,
+            );
             if !at.moving && !self.legacy_legs && input.dt > 0. && input.dt.is_finite() {
                 let stopped = self.state.stopped.map_or(0., |(_, t)| t);
                 let sleeping = mods.drift_rest == super::model::DriftRest::Sleep;
