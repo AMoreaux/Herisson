@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mapScale } from "./adventure-navigation.js";
-import { mapPlace } from "./adventure.js";
+import { mapPlace, mapPlayer } from "./adventure.js";
 
 test("Échelle de la carte au centre de la vue", () => {
   assert.equal(mapScale(null), null);
@@ -26,4 +26,13 @@ test("La fiche à la porte du refuge propose d’entrer sans lancer de trajet", 
   const html = mapPlace({ kind: "refuge", guarded: true, name: "Hospice" }, null, true);
   assert.match(html, /Entrer au refuge/);
   assert.doesNotMatch(html, /Rejoindre|vol d’oiseau/);
+});
+
+test("la carte propose de rejoindre un joueur sans interpréter son nom comme du HTML", () => {
+  const html = mapPlayer({ name: "Vic <test>", distance: 94 });
+  assert.match(html, /Vic &lt;test&gt;/);
+  assert.match(html, /94.*à vol d’oiseau/);
+  assert.match(html, /30 m.*automatiquement/);
+  assert.match(html, />Rejoindre</);
+  assert.doesNotMatch(html, /<test>|Suivre/);
 });

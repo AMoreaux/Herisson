@@ -276,6 +276,7 @@ export function people() {
           speed: p.speed,
           distance: distance(world.me, p),
           nearby: near(world.me, p),
+          outdoors: !world.me.room && !p.room,
         }))
     : [];
   return { self: state?.id, session: state?.session, online: !!state?.online, peers };
@@ -585,7 +586,11 @@ export function connectPeople(owner, lifetime, eligible) {
     const firstPosition = !world.me;
     const packet = world.move(me, Date.now(), state.profile);
     if (firstPosition && world.me) state.updateDialog?.();
-    if (packet) broadcast(packet);
+    if (packet) {
+      broadcast(packet);
+      // A stationary neighbour sends no new packet when we walk past.
+      if (world.peers.size) signal("adventure-people", people());
+    }
     if (world.previous) {
       if (state.listing && !activeListing(state.listing, Date.now())) state.listing = null;
       const posting = world.post(state.listing);
@@ -917,6 +922,13 @@ export function openPeople(view = "people", site) {
               } catch (error) {
                 notify(error.message);
               }
+            });
+          }
+          if (peer.nearby && peer.outdoors) {
+            button(row, "Suivre", async () => {
+              const party = await import("./adventure-party.js");
+              dialog.close();
+              party.followPlayer(peer.id);
             });
           }
           button(row, "Masquer", () => {

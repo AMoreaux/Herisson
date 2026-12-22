@@ -140,7 +140,7 @@ export function refugeRoom(action, party) {
       rest(null);
       if (room.open) {
         room.close();
-        document.body.append(party);
+        document.getElementById("av-compass").append(party);
         cleanup?.();
         cleanup = lastRoom = lastWeather = lastGuests = null;
         visitors.replaceChildren();

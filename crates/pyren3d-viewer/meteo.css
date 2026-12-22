@@ -101,9 +101,6 @@ body.rh-live #explore-weather {
 }
 
 .hb-meteo-credit a:hover,
-#meteo-pill .mp-credit:hover {
-  text-decoration: underline;
-}
 
 #meteo-pill {
   position: fixed;

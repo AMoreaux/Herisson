@@ -285,9 +285,6 @@ body.course-mode #profil-dialog {
   font-size: 14px;
   margin-top: 7px;
 }
-.rc-search:focus-within {
-  border-color: var(--accent);
-}
 #course .rc-search input {
   flex: 1;
   min-width: 0;
@@ -1157,7 +1154,6 @@ body.course-mode #profil-dialog {
 .so-alert .so-conditions a {
   color: inherit;
   font-size: 12px;
-  text-underline-offset: 3px;
   padding-block: 4px;
 }
 .so-alert .so-metrics {

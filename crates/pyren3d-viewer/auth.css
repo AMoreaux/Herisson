@@ -270,7 +270,6 @@
 .ac-foot .tp-link {
   margin-left: 4px;
   font-size: 9px;
-  text-decoration: underline;
 }
 
 /* -- Badges by sync status ---------------------------------------------- */
@@ -303,7 +302,6 @@
   background: none;
   color: #ffb08a;
   font: 600 10px/18px Inter, "Segoe UI", sans-serif;
-  text-decoration: underline;
   cursor: pointer;
 }
 

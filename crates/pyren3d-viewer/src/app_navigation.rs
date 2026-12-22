@@ -157,6 +157,10 @@ impl App {
     }
 
     pub(super) fn stop_walk(&mut self) {
+        if let Some(a) = &mut self.trail.adventure {
+            a.follow = None;
+            a.rendezvous = None;
+        }
         self.clear_gps_ribbon();
         self.trail.free.target = None;
         self.trail.walk = Default::default();
@@ -198,6 +202,20 @@ impl App {
     }
 
     pub(super) fn nav_start(&mut self, line: Vec<[f64; 2]>, name: String) {
+        if let Some(a) = &mut self.trail.adventure {
+            a.follow = None;
+            a.rendezvous = None;
+        }
+        if self.mobile.is_some() {
+            self.touch_map(&serde_json::json!({"reset":true}));
+        }
+        self.nav.name = name;
+        self.nav.exploration.paused = false;
+        self.replace_walk_line(line);
+    }
+
+    // Updates from a moving player must not reset the map or the camera.
+    pub(super) fn replace_walk_line(&mut self, line: Vec<[f64; 2]>) {
         let start = self.nav.perf.as_ref().map(|_| super::now_ms());
         let profile = self.nav_profile(&line);
         if let (Some(perf), Some(t)) = (&mut self.nav.perf, start) {
@@ -205,12 +223,7 @@ impl App {
             perf.route_points = line.len();
             perf.profile_samples = profile.len();
         }
-        if self.mobile.is_some() {
-            self.touch_map(&serde_json::json!({"reset":true}));
-        }
         self.nav.profile = profile;
-        self.nav.name = name;
-        self.nav.exploration.paused = false;
         self.clear_gps_ribbon();
         self.trail.walk.start(&mut self.trail.free, line.clone());
         self.nav.route = line;

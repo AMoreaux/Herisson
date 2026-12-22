@@ -54,8 +54,16 @@ export function mapPlace(place, route, enter = false) {
     '<button class="av-pin-go">' + (enter ? "Entrer au refuge" : warning ? "Approcher" : "Rejoindre") + '</button>';
 }
 
+export function mapPlayer(peer) {
+  return '<button class="av-pin-close" aria-label="Fermer">×</button><small>Joueur · ' +
+    esc(metres(peer.distance)) + ' à vol d’oiseau</small><h2 id="av-place-title">' +
+    esc(peer.name) + '</h2><p role="status">Le trajet s’adapte à ses déplacements. À moins de 30 m, tu le suis automatiquement.</p>' +
+    '<button class="av-pin-go">Rejoindre</button>';
+}
+
 function placeIcon(kind) {
   const shape = {
+    player: "M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a8 5 0 0 1 16 0v2",
     refuge: "M3 11 12 3 21 11M5 10V21H19V10M10 21V14H14V21",
     sommet: "M2 20 12 3 22 20ZM8 10 11 12 14 10 16 11",
     lac: "M2 10 8 4 14 10 18 6 22 10M2 14Q5 12 9 14T16 14T22 14M2 19Q5 17 9 19T16 19T22 19",
@@ -201,12 +209,13 @@ export function adventureDesk() {
   placement.hidden = true;
   placement.setAttribute("aria-label", "Aperçu de l’emplacement du bivouac");
   document.body.append(controls, dialog, party, optics, marker, placement);
-  let group;
+  let group, syncParty;
   function enableGroup() {
     group = import("./adventure-party.js")
       .then((m) => {
-        m.installParty(command);
-        m.updateParty(live);
+        m.installParty(command, compass);
+        syncParty = m.updateParty;
+        syncParty(live);
         return m;
       })
       .catch(() => {
@@ -977,7 +986,10 @@ export function adventureDesk() {
   const pins = document.createElement("section");
   pins.id = "av-visited";
   pins.hidden = true;
-  pins.setAttribute("aria-label", "Lieux sur la carte");
+  pins.setAttribute("aria-label", "Joueurs et lieux sur la carte");
+  const players = document.createElement("div");
+  const placesLayer = document.createElement("div");
+  pins.append(players, placesLayer);
   document.body.append(pins);
   const explorer = exploration(command, () => load("map", ""), () => { delete pins.dataset.rev; });
   const placeCard = document.createElement("dialog");
@@ -989,7 +1001,45 @@ export function adventureDesk() {
     const r = placeCard.getBoundingClientRect();
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) placeCard.close();
   };
-  pins.addEventListener("click", e => {
+  const playerPins = new Map();
+  window.addEventListener("adventure-people", ({ detail }) => {
+    const visible = new Set();
+    for (const peer of detail?.peers || []) {
+      if (!peer.outdoors) continue;
+      visible.add(peer.id);
+      let pin = playerPins.get(peer.id);
+      if (!pin) {
+        pin = document.createElement("button");
+        pin.id = "av-peer-" + peer.id;
+        pin.className = "av-player";
+        pin.type = "button";
+        pin.setAttribute("aria-haspopup", "dialog");
+        pin.append(placeIcon("player"), document.createElement("span"));
+        players.append(pin);
+        playerPins.set(peer.id, pin);
+      }
+      setText(pin.lastChild, peer.name);
+      pin.onclick = () => {
+        placeCard.innerHTML = mapPlayer(peer);
+        placeCard.querySelector(".av-pin-close").onclick = () => placeCard.close();
+        placeCard.querySelector(".av-pin-go").onclick = () => {
+          try {
+            command("presence", { event: "rendezvous", id: peer.id });
+            placeCard.close();
+          } catch (error) {
+            placeCard.querySelector('[role="status"]').textContent = error.message;
+          }
+        };
+        placeCard.showModal();
+      };
+    }
+    for (const [id, pin] of playerPins) {
+      if (visible.has(id)) continue;
+      pin.remove();
+      playerPins.delete(id);
+    }
+  });
+  placesLayer.addEventListener("click", e => {
     const id = e.target.closest("button")?.dataset.id;
     if (!id) return;
     const known = explorer.known(id);
@@ -1027,6 +1077,7 @@ export function adventureDesk() {
     }
   }
   const compass = navigation(command, toggleMap);
+  compass.host.append(party);
   dialog.addEventListener("change", ({target}) => {
     if (target.matches("[data-quest-sort]")) {
       questOrder = gear.order = target.value;
@@ -1174,7 +1225,7 @@ export function adventureDesk() {
     if (overview && (pins.hidden || pins.dataset.rev !== String(s.journal.rev))) {
       const places = explored || command("visited").places;
       pins.dataset.rev = String(s.journal.rev);
-      pins.replaceChildren(...places.map(place => {
+      placesLayer.replaceChildren(...places.map(place => {
         const pin = document.createElement("button");
         pin.id = "av-visit-" + place.id;
         pin.setAttribute("aria-haspopup", "dialog");
@@ -1187,6 +1238,7 @@ export function adventureDesk() {
     }
     pins.toggleAttribute("hidden", !overview);
     if (changeSession && group) group.then((m) => m?.updateParty(s));
+    else syncParty?.(s);
     if (!s?.journal || !s.adventure) {
       if (changeSession) feed.clear();
       marker.hidden = optics.hidden = true;

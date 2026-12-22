@@ -490,6 +490,46 @@ impl App {
         Ok((line, self.dest_place_name(goal)))
     }
 
+    /// Filter during graph search so a known detour can beat an unknown shortcut.
+    pub(super) fn rendezvous_path(
+        &mut self,
+        goal: [f64; 2],
+    ) -> Result<Vec<[f64; 2]>, &'static str> {
+        const UNKNOWN: &str = "Aucun chemin connu pour rejoindre ce joueur.";
+        let start = [self.trail.free.x, self.trail.free.y];
+        if !self.dest_ensure_graph() {
+            return Err("Sentiers en cours de chargement. Réessaie dans un instant.");
+        }
+        let a = self.trail.adventure.as_ref().ok_or(UNKNOWN)?;
+        let mut cells = a.known_cells();
+        cells.insert(a.atlas.cell(start));
+        let allowed = |line: &[[f64; 2]]| {
+            line.iter().all(|&[x, y]| self.bounds.contains(x, y))
+                && a.atlas.known_line(&cells, line)
+                && line
+                    .windows(2)
+                    .all(|w| a.journey.blocked(&a.physio.run, w[0], w[1]).is_none())
+        };
+        let mut line = self
+            .dest
+            .graph
+            .as_ref()
+            .ok_or(UNKNOWN)?
+            .gps(
+                start,
+                goal,
+                p().destination.rayon_hors_sentier_m,
+                |line, _| allowed(line),
+            )
+            .ok_or(UNKNOWN)?;
+        pyren3d_terrain::aventure_atlas::hospice::smooth_venasque(&mut line);
+        let line = self.refuge_state.walls.route(line);
+        if line.len() < 2 || !allowed(&line) {
+            return Err(UNKNOWN);
+        }
+        Ok(line)
+    }
+
     /// Keep the route origin independent of the live walker for later stages.
     pub(super) fn discovery_path_from(
         &mut self,
