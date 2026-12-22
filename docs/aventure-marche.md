@@ -148,11 +148,17 @@ Même à très faible vitesse, le personnage continue de marcher. Dans les forte
 
 Fais glisser directement un panneau avec la souris ou le doigt. Au clavier, place le focus sur un bouton du panneau et utilise Alt + les flèches. **Options** puis **Réinitialiser la disposition** rétablit les positions d’origine. Le navigateur enregistre automatiquement les positions sur cet appareil, séparément pour les interfaces ordinateur et mobile. Si le stockage local est bloqué, les positions restent disponibles jusqu’au rechargement de la page. Sur téléphone, le volet du bas reste ancré pour conserver son geste de dépliage.
 
-Le bouton **État**, à côté de **Mesures**, affiche les mêmes jauges qu’en course solo. Sur grand écran, le panneau est ouvert au départ. Sur téléphone, fais glisser la poignée située en haut du panneau pour choisir sa hauteur.
+Sur téléphone, balaie la barre de commandes horizontalement ou touche **Actions**, **Équipement** ou **Effort**. Les dix jauges restent en place. Glisse verticalement pour déplacer le panneau actif. Le curseur d’intensité garde son propre geste.
+
+**Gauche** et **Droite** ouvrent les objets emportés que tu peux prendre en main. Fais glisser un objet tenu vers l’autre main pour échanger les prises. Les bâtons occupent les deux mains. Si le matériel remplacé ne peut pas être rangé, tu gardes ton équipement actuel.
+
+Touche la frontale pour l’allumer ou l’éteindre. Un appui long ou un clic droit permet de régler sa puissance et de consulter son autonomie. Touche les crampons pour les chausser ou les retirer. Sur ordinateur, les raccourcis **Maj + 1** à **Maj + 4** activent respectivement la main gauche, la main droite, la frontale et les crampons quand ces commandes sont visibles.
+
+Le bouton **Jauges**, à côté de **Trajet**, affiche les mêmes jauges qu’en course solo. Sur téléphone et grand écran, le panneau est ouvert au départ. Sur téléphone, fais glisser la poignée située en haut du panneau pour choisir sa hauteur.
 
 - **En bas**, seule une ligne indique la distance, la fréquence cardiaque et la vitesse.
 - **Au milieu**, tu retrouves le GPS actif, le réglage de l’intensité et les actions.
-- **En haut**, tu vois les jauges. Touche **Mesures** pour consulter le profil du terrain et **État** pour revenir aux jauges.
+- **En haut**, tu vois les jauges. Touche **Trajet** pour consulter le profil du terrain et **Jauges** pour revenir aux jauges.
 
 Touche la poignée pour replier le panneau ou retrouver la dernière vue. Un long glissement permet de passer directement d’une extrémité à l’autre. Le déplacement continue pendant la consultation. Utilise la pause pour prendre le temps de lire.
 
@@ -191,7 +197,7 @@ Avant de lancer le GPS depuis le carnet, consulte **Provisions pour l’aller**.
 - **Glucides** compare les portions et la boisson préparée aux besoins estimés à l’effort, limités au débit du plan de Course ou au plafond simple du moteur. Les apports encore en digestion et ceux déjà absorbés mais disponibles sont déduits. Une poudre nécessite le volume indiqué pour sa préparation.
 - Le GPS estime un aller à effort constant, sans arrêt ni point d’eau intermédiaire. Les expéditions du refuge incluent aussi le retour pour les lacs, cols et sommets. Un manque ne bloque jamais le départ. Ces estimations concernent uniquement le jeu.
 
-Sur téléphone et ordinateur, **Boire** (touche 3) prend jusqu’à 150 ml dans la première flasque non vide. **Manger** (touche 4) consomme une portion hors poudre. Les raccourcis affichent le volume total et le nombre de portions restantes. Pour choisir une autre portion ou préparer une boisson, passe par **Équipement**. **Remplir** apparaît quand un contenant peut recevoir de l’eau à l’intérieur d’un refuge gardé ou près d’une source. Sur une source non balisée, il faut porter le filtre.
+Sur téléphone et ordinateur, **Boire** (touche 3) prend jusqu’à 150 ml dans la première flasque non vide. **Manger** (touche 4) consomme une portion hors poudre. Les raccourcis affichent le volume total et le nombre de portions restantes. Maintiens **Boire** ou **Manger** pour choisir le contenant ou la portion. Prépare les boissons dans le sac. **Remplir** apparaît quand un contenant peut recevoir de l’eau à l’intérieur d’un refuge gardé ou près d’une source. Sur une source non balisée, il faut porter le filtre.
 
 Dans les six refuges gardés, **Eau gratuite** permet de boire sans flasque, sans toucher à une boisson préparée. Le petit-déjeuner froid coûte 25 gouttes et apporte 45 g de glucides à toute heure. Les horaires du gardien restent applicables aux repas chauds. À zéro goutte, un repas solidaire de 25 g de glucides est disponible une fois par jour du jeu, tous refuges gardés confondus.
 
@@ -656,7 +662,7 @@ Un clic ailleurs pendant le guidage lance un détour. **Reprendre** te ramène a
 
 Les boutons **+** et **−** règlent le zoom. L’échelle est indicative au centre de la vue, car elle varie avec la pente et la perspective. Touche **N** près du zoom pour remettre le nord en haut.
 
-La carte cadre ta position et jusqu’à 180 m du trajet restant. Après un déplacement manuel ou un zoom, utilise la cible pour retrouver ce cadrage. Sur téléphone, le panneau se réduit à l’ouverture. Touche **État** pour retrouver les dix jauges. Le guidage et les actions du lieu restent accessibles, même panneau replié. Touche à nouveau la boussole ou appuie sur **M** pour revenir à la vue trail.
+La carte cadre ta position et jusqu’à 180 m du trajet restant. Après un déplacement manuel ou un zoom, utilise la cible pour retrouver ce cadrage. Sur téléphone, les jauges restent ouvertes si tu les consultais déjà. Le guidage et les actions du lieu restent accessibles, même panneau replié. Touche à nouveau la boussole ou appuie sur **M** pour revenir à la vue trail.
 
 Au refuge, ouvre **Carte** pour rechercher un lieu sans sortir. Pour un lieu déjà visité, **Sortir et y aller** lance la marche depuis ta position, même sans GPS. Le trajet prend du temps et consomme tes réserves.
 

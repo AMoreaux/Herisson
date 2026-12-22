@@ -372,8 +372,10 @@ export function adventureSheet(sheet, content, viewport, icon, drawer, panel) {
         drawer: ["state", "stats"].includes(current) ? current : "",
       };
       restore = "state";
-      panel();
-      fold(true);
+      if (current !== "state" || content.hidden) {
+        panel();
+        fold(true);
+      }
       observer.observe(sheet);
       observer.observe(viewport);
       measure();

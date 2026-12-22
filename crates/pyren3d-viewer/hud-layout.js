@@ -22,7 +22,7 @@ export function trackPanelDrag(start, begin, move, finish, target = window) {
   function end(event) {
     if (event.pointerId != null && event.pointerId !== start.pointerId) return;
     gesture.abort();
-    if (active) finish();
+    if (active) finish(event);
   }
   target.addEventListener("pointermove", event => {
     if (event.pointerId !== start.pointerId) return;
@@ -41,7 +41,7 @@ export function trackPanelDrag(start, begin, move, finish, target = window) {
   target.addEventListener("blur", end, { signal: gesture.signal });
 }
 
-export function hudLayout(root, onDragStart) {
+export function hudLayout(root, onDragStart, swipe) {
   const device = document.body.hasAttribute("data-mobile") ? "mobile" : "desktop";
   const key = "pyren3d.hud-layout.v1." + device;
   const offsets = loadOffsets(key);
@@ -77,14 +77,14 @@ export function hudLayout(root, onDragStart) {
     [".rh-route", "Parcours"], [".rh-clock", "Temps"], [".rh-weather", "Météo"],
     [".rh-stats", "Mesures"], [".rh-controls", "Effort"], [".rh-tools", "Options"],
     [".rh-effort", "Consigne et effort"], ["#rh-quick", "Actions rapides"],
-    ["#rh-destination", "Destination"],
+    ["#rh-destination", "Destination"], ["#rh-hands", "Équipement rapide"],
     ["#rh-views", "Caméra"], ["#rh-stop-walk", "Navigation GPS"],
   ];
   for (const [selector, label] of selectors) {
     const element = root.querySelector(selector);
     if (!element) continue;
-    const separate = element.matches(".rh-effort,#rh-quick,#rh-destination");
-    const floating = device === "mobile" && element.matches(".rh-effort,#rh-quick,#rh-destination,#rh-stop-walk");
+    const separate = element.matches(".rh-effort,#rh-quick,#rh-hands,#rh-destination");
+    const floating = device === "mobile" && element.matches(".rh-effort,#rh-quick,#rh-hands,#rh-destination,#rh-stop-walk");
     if (!floating && (element.closest("#rh-mobile") || (device === "mobile" && separate))) continue;
     const handle = document.createElement("button");
     handle.type = "button";
@@ -107,12 +107,21 @@ export function hudLayout(root, onDragStart) {
         if (root.dataset.view !== "adventure" || !e.isPrimary || e.button !== 0 ||
             e.target.closest("input,select,textarea,a,#rh-speeds,#rh-stats-info,#rh-route-info,#rh-conditions,#rh-view-list")) return;
         const { left, top } = origin();
+        let sliding;
         trackPanelDrag(e, () => {
           element.setPointerCapture(e.pointerId);
-          element.setAttribute("data-hud-dragging", "");
           dragged = element;
           onDragStart();
-        }, (dx, dy) => move(zone, left + dx, top + dy), () => {
+        }, (dx, dy) => {
+          sliding ??= swipe && element.hasAttribute("data-page") && Math.abs(dx) > Math.abs(dy);
+          if (sliding) return;
+          element.setAttribute("data-hud-dragging", "");
+          move(zone, left + dx, top + dy);
+        }, event => {
+          if (sliding) {
+            if (event.type === "pointerup") swipe(event.clientX - e.clientX);
+            return;
+          }
           element.removeAttribute("data-hud-dragging");
           save();
         });

@@ -995,7 +995,11 @@ function fieldCharacter(stock, handsFree) {
   };
   const split = Math.ceil(worn.length / 2);
   const clothes = worn.map(i => slot(i, wornLabels[i.kind] || i.name));
-  const held = hands.map(i => slot(i, i.kind === "poles" ? "Bâtons · 2 mains" : i.name + (i.qty > 1 ? " ×" + i.qty : "")));
+  const held = hands.some(i => i.side) ? ["left", "right"].map(side => {
+    const item = hands.find(i => i.side === side || i.kind === "poles" || i.qty === 2);
+    const label = side === "left" ? "Gauche" : "Droite";
+    return item ? slot(item, label + " · " + item.name) : `<span>${label} · Libre</span>`;
+  }).join("") : '<span>Main libre</span>'.repeat(handsFree) + hands.map(i => slot(i, i.kind === "poles" ? "Bâtons · 2 mains" : i.name)).join("");
 
   return `<section class="av-walker" aria-label="Personnage équipé">
     <h3>Sur moi</h3>
@@ -1005,7 +1009,7 @@ function fieldCharacter(stock, handsFree) {
       <div>${clothes.slice(split).join("")}</div>
     </div>
     <h3>En main</h3>
-    <div class="av-hands">${'<span>Main libre</span>'.repeat(handsFree)}${held.reverse().join("")}</div>
+    <div class="av-hands">${held}</div>
   </section>`;
 }
 

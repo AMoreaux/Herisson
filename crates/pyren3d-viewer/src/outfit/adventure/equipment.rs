@@ -77,7 +77,9 @@ impl Kit<'_> {
                 for p in &mut self.mesh.positions[start..] {
                     p[1] *= a.pole_drop() / 1.12;
                 }
-            } else if i == 1 && !a.axe.is_empty() {
+            } else if hand.kind == "axe"
+                || (i == 1 && !a.axe.is_empty() && a.hands[0].kind != "axe")
+            {
                 self.ice_axe(a.axe, Vec3::ZERO, false);
             } else if !hand.id.is_empty() {
                 match hand.kind {

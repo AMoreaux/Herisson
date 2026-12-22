@@ -294,3 +294,25 @@ fn public_lamp_tracks_the_switch_and_requires_a_real_headlamp() {
         }
     }
 }
+
+#[test]
+fn axe_switches_hands_in_both_local_and_shared_looks() {
+    let mut run = run();
+    let mut pack = Pack::default();
+    let axe = "petzl-ride-45";
+    change(&mut pack, &mut run, "buy", axe, "hand");
+    change(
+        &mut pack,
+        &mut run,
+        "buy",
+        "salomon-soft-flask-500-42",
+        "hand",
+    );
+    let cmd = serde_json::json!({"op":"move","id":axe,"slot":"hand","side":"left"});
+    pack.apply(&mut run, &mut 0, None, false, &cmd).unwrap();
+    let look = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
+    let public = look.public_look();
+    assert_eq!(public["models"][6], axe);
+    assert_eq!(public["models"][7], "salomon-soft-flask-500-42");
+    assert_eq!(Outfit::remote_look(&public).unwrap(), look);
+}

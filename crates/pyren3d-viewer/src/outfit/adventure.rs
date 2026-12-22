@@ -196,6 +196,7 @@ impl Outfit {
             }
         }
         let mut layer = 0;
+        let hands = pack.hands();
         for (id, kind, slot, capacity) in pack.appearance() {
             let item = Article { id, kind, capacity };
             match (slot, kind) {
@@ -233,18 +234,15 @@ impl Outfit {
                     look.poles = Place::On;
                     a.poles = id;
                 }
-                ("hand", "axe") if !swimming => {
-                    look.axe = Place::On;
-                    a.axe = id;
-                }
                 ("hand", _) if !swimming => {
-                    for hand in a
-                        .hands
-                        .iter_mut()
-                        .filter(|h| h.id.is_empty())
-                        .take(pack.count(id) as usize)
-                    {
-                        *hand = item;
+                    if kind == "axe" {
+                        look.axe = Place::On;
+                        a.axe = id;
+                    }
+                    for (index, held) in hands.iter().enumerate() {
+                        if *held == Some(id) {
+                            a.hands[index] = item;
+                        }
                     }
                 }
                 _ => {}

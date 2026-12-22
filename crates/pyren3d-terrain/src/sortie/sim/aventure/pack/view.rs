@@ -124,6 +124,21 @@ impl Pack {
             "carbs":run.rt.fuel.pending_g(), "lamp":self.worn("lamp").map(|p|self.stock[p.id].charge/p.mode_cost(2))})
     }
 
+    /// Only carried tools and supplies, without shop previews or the reserve.
+    pub fn quick_gear(&self) -> Value {
+        let items: Vec<_> = self.carried().filter(|(p, _)| p.slots().contains(&Slot::Hand) || matches!(p.kind, "lamp" | "crampons"))
+            .map(|(p, h)| {
+                let mut row = json!({"id":p.id,"name":p.name,"kind":p.kind,"slot":h.slot,"qty":h.carried,
+                    "capacityMl":p.capacity,"waterMl":h.water_ml,"slots":p.slots()});
+                if p.kind == "lamp" {
+                    row["chargePct"] = json!((100 * h.charge).div_ceil(p.charge()));
+                    row["remainingS"] = json!(h.charge.div_ceil(p.mode_cost(self.light)));
+                }
+                row
+            }).collect();
+        json!({"hands":self.hands(),"items":items,"light":self.light()})
+    }
+
     fn moves(&self, p: &Product, run: &Sortie, hut: bool) -> Vec<Value> {
         let h = &self.stock[p.id];
         p.slots().iter().filter(|&&slot| {
@@ -229,6 +244,13 @@ impl Pack {
                 let p = product(id)?;
                 let mut row = p.summary();
                 row["slot"] = json!(h.slot);
+                if h.slot == Slot::Hand {
+                    row["side"] = json!(if self.hands()[0] == Some(p.id) {
+                        "left"
+                    } else {
+                        "right"
+                    });
+                }
                 h.supply_info(p, &mut row);
                 row["qty"] = json!(h.carried);
                 row["reserve"] = json!(h.total - h.carried);

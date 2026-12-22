@@ -1,3 +1,4 @@
+import { mountHands, mobileActions } from "./hud-hands.js";
 import { hudLayout } from "./hud-layout.js";
 import { localReadings, mountReadings } from "./race-vitals.js";
 import { adventureCommand, adventureDesk, packStatus } from "./adventure.js";
@@ -424,6 +425,9 @@ const markup = () => `
   <span class="rh-between"><b>Effort réel ${icon("arrow")}</b><span id="rh-band"></span><strong id="rh-load"></strong></span>
   <span class="rh-meter" id="rh-meter" role="meter" aria-label="Effort réel" aria-valuemin="0" aria-valuemax="100"><span></span></span></button>
   <div id="rh-limit" role="status" hidden></div></section>
+  <div id="rh-hands" role="group" aria-label="Équipement rapide" hidden>
+    <div class="rh-cells"></div>${foldButton("Équipement", "bag")}
+  </div>
   ${quickBar()}
   </div>
   <nav class="rh-tools" aria-label="Actions Trail">
@@ -920,7 +924,15 @@ function init() {
   }
   body.append(root);
   mountFullscreen(by("rh-fullscreen"));
-  const layout = hudLayout(root, () => clearTimeout(hold));
+  const hands = mountHands(by("rh-hands"), adventureCommand, message => {
+    if (message) {
+      supplyNotice = message;
+      supplyUntil = performance.now() + 3200;
+    }
+    tick();
+  });
+  const pages = mobileSheet && mobileActions(root.querySelector(".rh-controls"));
+  const layout = hudLayout(root, () => { clearTimeout(hold); hands.cancel(); }, pages?.swipe);
   const adventure = adventureDesk();
   const dream = mountCampDream(
     departing => { adventureCommand(departing ? "camp-departure-skip" : "camp-view"); tick(); },
@@ -957,6 +969,9 @@ function init() {
   }
   const slots = by("rh-slots");
   slots.addEventListener("pointerdown", e => {
+    const drink = e.target.closest("#rh-quick-water:enabled");
+    if (e.isPrimary && e.button === 0 && drink && live?.quick?.equipment?.items.some(i => i.kind === "bottle"))
+      hold = setTimeout(() => hands.choose(drink, "water"), 500);
     if (e.isPrimary && e.button === 0 && e.target.closest("#rh-quick-food:enabled") && live?.adventure && live.quick?.portions?.length > 1)
       hold = setTimeout(chooseFood, 500);
   });
@@ -1038,6 +1053,7 @@ function init() {
   }
   let slotLayout = "", supplyNotice = "", supplyUntil = 0;
   function paintQuick(s, buttons, actions) {
+    hands.paint(s);
     const river = riverAction(s, buttons);
     by("rh-river").hidden = !river;
     if (river) set("rh-river-action", river);
@@ -1088,7 +1104,7 @@ function init() {
     const slot = quickActions(live, live.adventure ? [] : packActions(), selected)[action.slice("quick:".length)];
     if (!slot?.enabled) return;
     if (live.adventure) {
-      if (portions.open) return;
+      if (portions.open || hands.menu.open) return;
       const food = selectedPortion(live.quick, selected);
       const op = { water: "drink", food: "eat", fill: "fill", cup: "cup" }[slot.kind];
       try {
@@ -1489,7 +1505,7 @@ function init() {
       if (!live || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
       const bagKey = e.code === "KeyB" || e.code === "KeyO";
       if (root.hidden) return;
-      if (dialog.open || portions.open || incidents.dialog.open || e.target.closest?.(".gauge-detail")) {
+      if (dialog.open || portions.open || hands.menu.open || incidents.dialog.open || e.target.closest?.(".gauge-detail")) {
         e.stopImmediatePropagation();
         return;
       }
@@ -1529,6 +1545,12 @@ function init() {
         e.preventDefault();
         e.stopImmediatePropagation();
         if (!e.repeat && !live.journal?.sight && !live.journal?.room) document.getElementById("av-compass")?.dispatchEvent(new Event("av-toggle-map"));
+        return;
+      }
+      if (live.adventure && e.shiftKey && !e.repeat && /^Digit[1-4]$/.test(e.code) &&
+          hands.shortcut(Number(e.code.at(-1)) - 1)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
         return;
       }
       if (live.quick && !e.shiftKey && !["bag", "more", "athlete", "effort"].includes(menu)) {
@@ -1912,15 +1934,21 @@ function init() {
         field.append(by("rh-stop-walk"));
         if (mobileSheet) {
           by("rh-grip").before(field);
-          root.querySelector(".rh-controls").prepend(by("rh-quick"));
-        } else field.append(by("rh-quick"));
+          root.querySelector(".rh-controls").prepend(by("rh-quick"), by("rh-hands"));
+          pages.mount();
+          by("rh-pages").before(by("rh-limit"));
+        } else field.append(by("rh-hands"), by("rh-quick"));
         by("rh-camp-kit").before(by("rh-sit"));
       } else if (live?.adventure) {
         by("rh-field").hidden = true;
         by("rh-fork").before(by("rh-stop-walk"));
         by("av-quick").append(by("av-goal"));
         by("rh-center").before(by("rh-sit"));
-        root.querySelector(".rh-controls").append(by("rh-quick"));
+        hands.menu.close();
+        pages?.unmount();
+        if (mobileSheet) root.querySelector(".rh-effort").append(by("rh-limit"));
+        by("rh-hands").hidden = true;
+        root.querySelector(".rh-controls").append(by("rh-hands"), by("rh-quick"));
         portions.close();
         selected = undefined;
       }
@@ -1933,8 +1961,7 @@ function init() {
         if (next.camera !== initialCamera) control("camera", initialCamera);
       }
       if (next?.discovery) expandControls(body.hasAttribute("data-mobile"));
-      if (next?.adventure && !body.hasAttribute("data-mobile") &&
-          matchMedia("(min-width: 1080px) and (min-height: 740px)").matches) {
+      if (next?.adventure && (mobileSheet || matchMedia("(min-width: 1080px) and (min-height: 740px)").matches)) {
         panel("state", true);
       }
       body.classList.toggle("rh-live", !!next);

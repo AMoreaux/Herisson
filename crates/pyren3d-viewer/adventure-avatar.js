@@ -89,8 +89,7 @@ export function previewMesh(avatar, items = []) {
       const attach = ([x, y, z]) => [x, 1.24 - z, y - 0.35];
       for (const [a, b, c, color] of pair) triangles.push([attach(a), attach(b), attach(c), color]);
     } else if (avatar && (item.slot === "hand" || item.slot === "pocket") && item.kind !== "poles") {
-      // The pack tracks occupied hands, without assigning a left or right side.
-      const second = occupied.has(item.slot);
+      const second = item.slot === "hand" && item.side ? item.side === "right" : occupied.has(item.slot);
       const held = [];
       addGear(geometry(held), item, true);
       if (!second) triangles.push(...held);

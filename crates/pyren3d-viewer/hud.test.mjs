@@ -1,3 +1,4 @@
+import { equipmentSlots, pageAfterSwipe } from "./hud-hands.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { adventureClock, adventureSheet, adventureStep, fatigueLevel, paintAdventure, panoramaReady, slopePercent } from "./adventure-hud.js";
@@ -440,7 +441,7 @@ test("Aventure affiche la portion choisie et passe à la suivante quand elle est
   assert.match(quickActions(s, [], "fruit").food.badge, /×2/);
 });
 
-test("la carte réduit les mesures une seule fois et restaure le panneau du terrain", t => {
+test("la carte garde les jauges ouvertes et restaure le panneau du terrain", t => {
   const grip = { setAttribute() {}, removeAttribute() {} };
   const sheet = { style: {}, prepend() {}, offsetTop: 700 };
   const viewport = { clientHeight: 800, dataset: {}, toggleAttribute() {}, getBoundingClientRect: () => ({ top: 0 }) };
@@ -459,8 +460,8 @@ test("la carte réduit les mesures une seule fois et restaure le panneau du terr
   const controls = adventureSheet(sheet, content, viewport, () => "", () => menu, name => { menu = name || ""; });
   controls.reset(true);
   controls.map(true);
-  assert.equal(content.hidden, true);
-  assert.equal(menu, "");
+  assert.equal(content.hidden, false);
+  assert.equal(menu, "state");
   assert.equal(viewport.dataset.mapWindow, "0.15,0.86");
   content.hidden = false;
   content.scrollTop = 0;
@@ -492,4 +493,24 @@ test("un détour conserve le nom du trajet et distingue arrêt et annulation", (
   assert.equal(walkBanner({ ...walk, adventure: false }), null);
   assert.equal(walkBanner({ adventure: true, walkRemaining: null }), null);
   assert.equal(walkBanner({ ...walk, suspendedWalk: null, walkRemaining: 80, walkProfile: [12, 9] }).resume, false);
+});
+
+test("mobile action swipes leave short gestures alone and stop at either end", () => {
+  assert.equal(pageAfterSwipe(0, -70), 1);
+  assert.equal(pageAfterSwipe(1, -60), 2);
+  assert.equal(pageAfterSwipe(2, -60), 2);
+  assert.equal(pageAfterSwipe(1, 16), 1);
+  assert.equal(pageAfterSwipe(1, 42), 0);
+  assert.equal(pageAfterSwipe(0, 100), 0);
+});
+
+test("equipment slots reflect the selected side, two-handed tools and worn equipment", () => {
+  const axe = { id: "axe", kind: "axe" };
+  const poles = { id: "pair", kind: "poles" };
+  const lamp = { id: "lamp", kind: "lamp", slot: "worn" };
+  const crampons = { id: "spikes", kind: "crampons", slot: "bag" };
+  const slots = equipmentSlots({ items: [axe, lamp, crampons], hands: [null, "axe"], light: 1 });
+  assert.deepEqual(slots.map(s => s.text), ["Libre", "Piolet", "Éco", "Rangés"]);
+  assert.deepEqual(slots.map(s => s.active), [false, true, true, false]);
+  assert.deepEqual(equipmentSlots({ items: [poles], hands: ["pair", "pair"] }).map(s => s.item), [poles, poles]);
 });
