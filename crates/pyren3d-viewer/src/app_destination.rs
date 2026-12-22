@@ -530,6 +530,44 @@ impl App {
         Ok(line)
     }
 
+    /// Exclude crossings during search and after adjusting for buildings.
+    pub(super) fn wall_path(
+        &mut self,
+        start: [f64; 2],
+        goal: [f64; 2],
+        id: &str,
+        bypass: bool,
+    ) -> Result<Vec<[f64; 2]>, &'static str> {
+        const BLOCKED: &str = "Aucun chemin connu pour rejoindre ce point sans traverser la paroi.";
+        if !self.bounds.contains(goal[0], goal[1]) || self.sampler()(goal[0], goal[1]).is_none() {
+            return Err("Limite de la carte");
+        }
+        if !self.dest_ensure_graph() {
+            return Err("Sentiers en cours de chargement. Réessaie dans un instant.");
+        }
+        let clear = pyren3d_terrain::aventure::Journey::wall_filter(id).ok_or(BLOCKED)?;
+        let allowed = |line: &[[f64; 2]]| {
+            line.iter().all(|&[x, y]| self.bounds.contains(x, y)) && clear(line)
+        };
+        let path = self.dest.graph.as_ref().ok_or(BLOCKED)?.gps(
+            start,
+            goal,
+            p().destination.rayon_hors_sentier_m,
+            |line, _| allowed(line),
+        );
+        let mut line = match path {
+            Some(line) => line,
+            None if !bypass => vec![start, goal],
+            None => return Err(BLOCKED),
+        };
+        pyren3d_terrain::aventure_atlas::hospice::smooth_venasque(&mut line);
+        let line = self.refuge_state.walls.route(line);
+        if line.len() < 2 || !allowed(&line) {
+            return Err(BLOCKED);
+        }
+        Ok(line)
+    }
+
     /// Keep the route origin independent of the live walker for later stages.
     pub(super) fn discovery_path_from(
         &mut self,

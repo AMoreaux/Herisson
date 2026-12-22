@@ -1128,12 +1128,7 @@ impl App {
                         _ => return Err(UNKNOWN),
                     };
                     let dest = Journey::wall_target(id, bypass).ok_or(UNKNOWN)?;
-                    let (line, direct) = self.discovery_path_from(p, dest)?;
-                    if (direct && bypass) || !Journey::avoids_wall(id, &line) {
-                        return Err(
-                            "Aucun chemin connu pour rejoindre ce point sans traverser la paroi.",
-                        );
-                    }
+                    let line = self.wall_path(p, dest, id, bypass)?;
                     (
                         line,
                         if bypass {

@@ -277,9 +277,9 @@ async function exerciseClimbing(page) {
   assert.equal(await panel.locator('[data-id="rest"]').count(), 0);
   assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
   await page.setViewportSize({ width: 1100, height: 850 });
-  await panel.getByRole("button", { name: "Désescalader" }).click();
+  await panel.getByRole("button", { name: "Désescalader" }).tap();
   await panel.getByText("02:00").waitFor();
-  await panel.getByRole("button", { name: "Fermer l’essai" }).click();
+  await panel.getByRole("button", { name: "Fermer l’essai" }).tap();
   await page.locator("[data-trial-start]").waitFor();
 }
 

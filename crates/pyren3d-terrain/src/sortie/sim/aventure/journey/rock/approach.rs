@@ -72,34 +72,49 @@ impl Journey {
 
     // Reject graph connectors that cut across the inner wall even when both
     // endpoints are outside it. Leave room to walk up to either entrance.
-    pub fn avoids_wall(id: &str, line: &[[f64; 2]]) -> bool {
-        let Some(path) = pitches(id) else {
-            return false;
-        };
+    pub fn wall_filter(id: &str) -> Option<impl Fn(&[[f64; 2]]) -> bool> {
+        let path = pitches(id)?;
         let xy = |p: [f64; 3]| [p[0], p[1]];
-        let start = xy(path[0].start);
-        let end = xy(path.last().unwrap().end);
+        let start = xy(path.first()?.start);
+        let end = xy(path.last()?.end);
         let dist = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
-        line.len() > 1
-            && path.iter().all(|pitch| {
-                let a = xy(pitch.start);
-                let b = xy(pitch.end);
-                let n = dist(a, b).ceil().max(1.) as usize;
-                (0..=n).all(|i| {
-                    let t = i as f64 / n as f64;
-                    let p = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
-                    dist(p, start) < 4.
-                        || dist(p, end) < 4.
-                        || line.windows(2).all(|w| {
-                            let [x, y] = w[0];
-                            let (dx, dy) = (w[1][0] - x, w[1][1] - y);
-                            let u = (((p[0] - x) * dx + (p[1] - y) * dy)
-                                / (dx * dx + dy * dy).max(1e-9))
-                            .clamp(0., 1.);
-                            dist(p, [x + u * dx, y + u * dy]) > 2.
-                        })
+        let mut points = Vec::new();
+        let mut min = start;
+        let mut max = start;
+        for pitch in path {
+            let a = xy(pitch.start);
+            let b = xy(pitch.end);
+            for k in 0..2 {
+                min[k] = min[k].min(b[k]);
+                max[k] = max[k].max(b[k]);
+            }
+            let n = dist(a, b).ceil().max(1.) as usize;
+            for i in 0..n {
+                let t = i as f64 / n as f64;
+                let p = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+                if dist(p, start) >= 4. && dist(p, end) >= 4. {
+                    points.push(p);
+                }
+            }
+        }
+        // A* can visit many edges. Discard distant segments before checking
+        // the one-metre samples, which are computed once per route request.
+        Some(move |line: &[[f64; 2]]| {
+            line.windows(2).all(|w| {
+                if (0..2).any(|k| {
+                    w[0][k].max(w[1][k]) < min[k] - 2. || w[0][k].min(w[1][k]) > max[k] + 2.
+                }) {
+                    return true;
+                }
+                let [x, y] = w[0];
+                let (dx, dy) = (w[1][0] - x, w[1][1] - y);
+                points.iter().all(|p| {
+                    let u = (((p[0] - x) * dx + (p[1] - y) * dy) / (dx * dx + dy * dy).max(1e-9))
+                        .clamp(0., 1.);
+                    dist(*p, [x + u * dx, y + u * dy]) > 2.
                 })
             })
+        })
     }
 }
 
@@ -107,10 +122,12 @@ impl Journey {
 fn no_shortcut_through_the_wall() {
     let a = Journey::wall_target("dalles", false).unwrap();
     let b = Journey::wall_target("dalles", true).unwrap();
-    assert!(!Journey::avoids_wall("dalles", &[a, b]));
-    assert!(Journey::avoids_wall(
-        "dalles",
-        &[a, [a[0], a[1] + 25.], [b[0], b[1] + 25.], b]
-    ));
+    let clear = Journey::wall_filter("dalles").unwrap();
+    assert!(!clear(&[a, b]));
+    assert!(!clear(&[
+        [a[0] - 10., a[1] - 25.],
+        [a[0] - 10., a[1] + 25.]
+    ]));
+    assert!(clear(&[a, [a[0], a[1] + 25.], [b[0], b[1] + 25.], b]));
     assert!(Journey::wall_target("inconnu", true).is_none());
 }
