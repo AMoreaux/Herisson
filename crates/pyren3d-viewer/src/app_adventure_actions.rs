@@ -903,6 +903,14 @@ impl App {
                 if matches!(v["view"].as_str(), Some("advice" | "board")) {
                     info["daylightS"] = json!(a.clock.daylight_s(self.scene_unix_ms()));
                 }
+                if matches!(v["view"].as_str(), Some("advice" | "passages")) {
+                    info["terrain"] = json!(aventure::terrain_at(
+                        self,
+                        &a.physio.run,
+                        p,
+                        self.trail.free.heading
+                    ));
+                }
                 info["waterOrGlacier"] = json!(water_or_glacier);
                 if v["view"] == "pack" && a.pack.can_survey_camp() && !water_or_glacier && !at_hut {
                     if let Some(land) = a.camp_ground(p, areas, &height(), paths(), &incomplete) {

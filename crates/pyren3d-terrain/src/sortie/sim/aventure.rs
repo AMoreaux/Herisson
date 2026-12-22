@@ -33,8 +33,10 @@ pub use lodging::{HutEstimate, HutNight, HutService};
 pub mod pack;
 pub(crate) mod rewards;
 mod supplies;
+mod terrain;
 pub use journey::{Journey, Party};
 pub use supplies::{forecast_profile, ForecastTerrain, Itinerary, Supplies};
+pub use terrain::{terrain_at, TerrainReading};
 
 pub const SPEED: f64 = 3.25;
 const VERSION: u8 = 2;

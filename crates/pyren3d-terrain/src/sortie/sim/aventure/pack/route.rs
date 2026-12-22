@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 
 #[derive(Default)]
 pub struct RouteGear {
+    pub(crate) technical: super::super::terrain::TechnicalProfile,
     snow: Need,
     ice: Need,
     surface: Label,
