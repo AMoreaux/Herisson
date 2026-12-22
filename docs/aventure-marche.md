@@ -612,7 +612,7 @@ La [sauvegarde locale](../crates/pyren3d-viewer/src/app_adventure.rs) regroupe p
 
 Le [guide de compte](supabase-auth.md#8-sauvegarde-privée-daventure) explique la synchronisation, les conflits et le cache hors connexion. Un compte connecté peut croiser jusqu’à neuf autres joueurs si les services sont configurés. Les [records et fantômes](aventure-records.md) ont des autorisations de partage distinctes. Une trace locale seule ne donne aucun résultat public.
 
-Consulter la [recette](aventure-recette.md) pour les commandes, les essais de reprise et les limites de la branche. La [spécification V1](https://github.com/AMoreaux/pyrenees-3d/blob/codex/spec-aventure-v1/docs/aventure-v1.md) conserve les décisions de conception.
+Consulter la [recette](aventure-recette.md) pour les commandes, les essais de reprise et les limites de la branche. La [spécification V1](https://github.com/AMoreaux/Herisson/blob/codex/spec-aventure-v1/docs/aventure-v1.md) conserve les décisions de conception.
 
 ### Du carnet à la première boucle
 

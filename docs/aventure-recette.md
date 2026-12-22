@@ -1,6 +1,6 @@
 # Aventure · Recette de la branche
 
-Le [parcours de prise en main](aventure-marche.md) décrit les commandes. Le [plan de livraison](https://github.com/AMoreaux/pyrenees-3d/blob/codex/spec-aventure-v1/docs/aventure-livraison.md) fixe les scénarios A à I et distingue les mesures locales des critères d’ouverture. Les essais suivants utilisent uniquement des profils fictifs, des fichiers locaux et des bases jetables.
+Le [parcours de prise en main](aventure-marche.md) décrit les commandes. Le [plan de livraison](https://github.com/AMoreaux/Herisson/blob/codex/spec-aventure-v1/docs/aventure-livraison.md) fixe les scénarios A à I et distingue les mesures locales des critères d’ouverture. Les essais suivants utilisent uniquement des profils fictifs, des fichiers locaux et des bases jetables.
 
 ## Reproduire l’arrivée au refuge
 
@@ -59,7 +59,7 @@ Sur mobile et ordinateur, vérifier que l’arrivée affiche **Hospice de France
 2. En partie locale, provoquer une défaillance avec une flasque pleine. Mettre le jeu en pause au cours du décompte, quitter et reprendre. Vérifier que le temps restant est conservé. Appeler et contrôler le coût, le retour au dernier refuge et les 500 ml toujours présents.
 3. Rejouer une chute avec une trousse. Vérifier son utilisation facultative et le délai de récupération. Sur une autre sortie, laisser expirer le décompte. Vérifier le décès dans le bilan, le solde nul, les contenants vides, le matériel et les découvertes. Recharger la partie au refuge, remplir la flasque et repartir.
 
-Les temps ci-dessous datent d’avant l’ajout du dernier virage. Pour les reproduire sur la révision historique, sélectionner **Sentier de La Rencluse**. La référence utilise le moteur de `main` à la révision [c58bd09](https://github.com/AMoreaux/pyrenees-3d/commit/c58bd09e46874feac821250b14454acca0f61f7c), les règles Aventure 1, le catalogue du 17 décembre 2026 et le terrain Maladeta GLO-30 niveau 4 pour les contrôles de visite. L’activation des détails fins dépend du navigateur. Les deux témoins Chromium utilisent un écran de 1 240 × 780 et une émulation tactile de 390 × 844. Les graines d’imprévu sont respectivement `2412183166` et `1608172851`. Les marches utilisent le scénario de repli Beau froid. La date civile du second témoin est fixée au 14 juillet à 9 h UTC. Un contrôle complémentaire avec Safari 17.0 sur iPhone 15 simulé couvre la création de l’avatar, le départ GPS et l’ouverture des records et des voies. Un téléphone physique reste à tester.
+Les temps ci-dessous datent d’avant l’ajout du dernier virage. Pour les reproduire sur la révision historique, sélectionner **Sentier de La Rencluse**. La référence utilise le moteur de `main` à la révision [c58bd09](https://github.com/AMoreaux/Herisson/commit/c58bd09e46874feac821250b14454acca0f61f7c), les règles Aventure 1, le catalogue du 17 décembre 2026 et le terrain Maladeta GLO-30 niveau 4 pour les contrôles de visite. L’activation des détails fins dépend du navigateur. Les deux témoins Chromium utilisent un écran de 1 240 × 780 et une émulation tactile de 390 × 844. Les graines d’imprévu sont respectivement `2412183166` et `1608172851`. Les marches utilisent le scénario de repli Beau froid. La date civile du second témoin est fixée au 14 juillet à 9 h UTC. Un contrôle complémentaire avec Safari 17.0 sur iPhone 15 simulé couvre la création de l’avatar, le départ GPS et l’ouverture des records et des voies. Un téléphone physique reste à tester.
 
 | Témoin après mise à jour du modèle thermique | Distance relevée à l’entrée | D+ | Solde avant et après achat | Temps réel jusqu’à l’achat |
 | --- | ---: | ---: | --- | ---: |
@@ -422,7 +422,7 @@ Le D+ à chaque point du GPS vient de la [session de marche](../crates/pyren3d-t
 
 Pour comparer le D+ avant et après correction, additionner les valeurs de chaque étape arrondies au mètre. Les colonnes de prévision reprennent les plans calculés au départ sur les mêmes itinéraires. Les tests comparent aussi chaque prévision du matin au trajet correspondant.
 
-| Parcours | [Ancien calcul](https://github.com/AMoreaux/pyrenees-3d/pull/382) | Prévision avec le filtre de marche | Rejeu du serveur |
+| Parcours | [Ancien calcul](https://github.com/AMoreaux/Herisson/pull/382) | Prévision avec le filtre de marche | Rejeu du serveur |
 | --- | ---: | ---: | ---: |
 | 3 jours, tracé imposé | 859 m | 804 m | 804 m |
 | 7 jours, tracé imposé | 3 012 m | 2 933 m | 2 932 m |
@@ -441,7 +441,7 @@ Sur ces 22 étapes, le plus grand écart par étape passe de 34 m à 1 m. La lim
 
 Les durées suivent la vitesse du jeu et excluent les arrêts. Le test additionne les écarts absolus de chaque journée et divise par la durée totale de marche vérifiée. Les avances et les retards ne se compensent donc pas. Sur sept jours, le plan initial prévoit 73 secondes de marche de moins que le serveur. La somme des erreurs absolues atteint 83 secondes.
 
-À tracés, effort et météo de rejeu identiques, l’erreur du plan de départ passe de 3,36 % à 0,03 % sur trois jours et de 14,86 % à 0,83 % sur sept jours par rapport à la [référence initiale](https://github.com/AMoreaux/pyrenees-3d/pull/359). Le calendrier des prises suit chaque plan, ce qui change aussi les durées vérifiées. Sur sept jours, les écarts maximaux à l’arrivée passent de 63 à 13 g de glycogène, de 362 à 83 ml de bilan hydrique et de 14 à 6 points de fatigue des jambes.
+À tracés, effort et météo de rejeu identiques, l’erreur du plan de départ passe de 3,36 % à 0,03 % sur trois jours et de 14,86 % à 0,83 % sur sept jours par rapport à la [référence initiale](https://github.com/AMoreaux/Herisson/pull/359). Le calendrier des prises suit chaque plan, ce qui change aussi les durées vérifiées. Sur sept jours, les écarts maximaux à l’arrivée passent de 63 à 13 g de glycogène, de 362 à 83 ml de bilan hydrique et de 14 à 6 points de fatigue des jambes.
 
 Le plan conserve la météo connue au départ. Après la troisième nuit, la pluie et le froid du rejeu laissent 20 % de fatigue dans les jambes, contre 4 % prévus. La prévision du matin repart de l’état vérifié.
 
@@ -502,7 +502,7 @@ Le serveur enregistre 24 459 m et deux remplissages pour un total de 2 550 ml. L
 | Départ | 1 h 52 min 18 s | 1 h 51 min 17 s | 0,91 % | 6 g, 15 ml, 1 point |
 | Chaque matin | 1 h 52 min 15 s | 1 h 51 min 14 s | 0,91 % | 1 g, 20 ml, 1 point |
 
-Sur les deux descentes aux Ibonets, le [plan précédent](https://github.com/AMoreaux/pyrenees-3d/pull/379) sous-estimait la marche de 60 et 56 secondes. Avec la cadence des ordres, il la surestime de 9 et 8 secondes. La correction des fausses alertes de chaleur supprime des ralentissements et réduit la marche vérifiée de 47 secondes sur la semaine. L’erreur absolue cumulée du plan de départ passe de 26 à 61 secondes et reste sous le seuil de 1 %. La durée supplémentaire prévue décale aussi les prises et augmente le volume rempli de 300 ml.
+Sur les deux descentes aux Ibonets, le [plan précédent](https://github.com/AMoreaux/Herisson/pull/379) sous-estimait la marche de 60 et 56 secondes. Avec la cadence des ordres, il la surestime de 9 et 8 secondes. La correction des fausses alertes de chaleur supprime des ralentissements et réduit la marche vérifiée de 47 secondes sur la semaine. L’erreur absolue cumulée du plan de départ passe de 26 à 61 secondes et reste sous le seuil de 1 %. La durée supplémentaire prévue décale aussi les prises et augmente le volume rempli de 300 ml.
 
 Sur ces deux descentes, le GPS prévoit désormais 29 m de D+ à chaque passage, pour 29 puis 30 m vérifiés.
 
@@ -628,6 +628,6 @@ Les médianes et les 95es percentiles incluent les échanges avec le binaire et 
 
 ## Avant ouverture
 
-- Rejouer le [test de charge](https://github.com/AMoreaux/pyrenees-3d/blob/codex/spec-aventure-v1/docs/aventure-livraison.md#test-de-charge) pendant 30 minutes avec dix comptes autorisés sur une instance de test, un réseau réel et des téléphones physiques. Mesurer aussi la fluidité, les reconnexions, la consommation Realtime et le coût. Aucun essai local ne valide la capacité à 100 joueurs.
+- Rejouer le [test de charge](https://github.com/AMoreaux/Herisson/blob/codex/spec-aventure-v1/docs/aventure-livraison.md#test-de-charge) pendant 30 minutes avec dix comptes autorisés sur une instance de test, un réseau réel et des téléphones physiques. Mesurer aussi la fluidité, les reconnexions, la consommation Realtime et le coût. Aucun essai local ne valide la capacité à 100 joueurs.
 - Examiner les [262 approches de 101 sommets](aventure-conditions.md), notamment les sept variantes dont la pente demande une vérification manuelle. Pour les 327 autres sommets, le contrôle d’arrivée est local. Il ne garantit pas de liaison depuis le départ. Les contrôles utilisent 19 contours de glaciers archivés et cinq zones finales réservées aux cordées.
 - Appliquer les [sept migrations et la configuration du suivi](supabase-auth.md#10-suivi-vérifié-daventure) sur l’instance de test. Vérifier la reprise et le retrait des consentements entre deux appareils. Les essais locaux laissent toutes les instances distantes intactes.

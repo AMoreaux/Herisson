@@ -1,4 +1,4 @@
-"""Local FIT experiment for the Pyrénées 3D engine. See docs/calibration.md."""
+"""Local FIT experiment for the Hérisson engine. See docs/calibration.md."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json

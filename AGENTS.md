@@ -1,4 +1,4 @@
-# Reprendre Crêtes avec un assistant de développement
+# Reprendre Hérisson avec un assistant de développement
 
 Ce guide se lit aussi sans outil particulier. Si ton assistant ne charge pas automatiquement ce fichier, donne-lui cette consigne avec la tâche.
 

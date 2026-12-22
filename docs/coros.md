@@ -10,7 +10,7 @@ Pour une [compétition Réaliste](competition-aneto.md#reprendre-ses-entraîneme
 
 Après une connexion au jeu avec COROS, le jeu peut réutiliser l’autorisation une seule fois dans le même onglet pendant 15 minutes, pour le préremplissage ou pour **Importer mes sorties**. L’import permet de vérifier les valeurs avant d’enregistrer la fiche. Une fois ce délai passé ou après rechargement, l’import ponctuel redemande une autorisation.
 
-- Pour actualiser la fiche en un clic, connectez-vous à Hérisson, puis choisissez **Connecter et mémoriser**. Dans la fenêtre COROS, autorisez l’accès pour **Pyrénées 3D**, le nom utilisé par Hérisson auprès de ce service. Vérifiez le brouillon et enregistrez la fiche dans votre compte avec votre accord.
+- Pour actualiser la fiche en un clic, connectez-vous à Hérisson, puis choisissez **Connecter et mémoriser**. Dans la fenêtre COROS, autorisez l’accès pour **Hérisson** (ou **Pyrénées 3D** pour un client déjà enregistré). Vérifiez le brouillon et enregistrez la fiche dans votre compte avec votre accord.
 - Pour une lecture ponctuelle, choisissez **Importer une fois**. Cette option ne conserve aucun jeton COROS.
 
 Après chaque connexion via COROS ou Strava, le jeu préremplit automatiquement la première fiche **Athlète** si elle est vierge et que les accès sont déjà autorisés. COROS fournit en priorité les mesures et les aptitudes. Si la FC maximale manque, le jeu utilise l’âge importé pour en proposer une estimation. Si les activités Strava sont déjà autorisées, elles complètent les champs disponibles et le pic observé remplace cette estimation dans le brouillon. Une lecture partielle demande une vérification.

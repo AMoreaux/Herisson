@@ -785,7 +785,7 @@ impl App {
                 add(JobKind::Clasts, scree_r, &mut wanted);
             }
         }
-        // Crêtes already paints the snow line, glaciers and fresh snow
+        // Hérisson already paints the snow line, glaciers and fresh snow
         // directly on the DEM. Raised slabs can hide the runner and rocks.
         if state.rule != Some(PhotoRule::Cretes) && vis(HeightGroup::Neves) {
             add(JobKind::Neves, neves_r, &mut wanted);

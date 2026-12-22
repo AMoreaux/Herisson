@@ -1,7 +1,7 @@
 {
   "name": "modele-physio",
   "version": 1,
-  "description": "Paramètres du moteur physiologique de Pyrénées 3D (US-25). Les constantes publiées sont citées ; toute autre valeur est une hypothèse designer, nommée, recalibrable sans livrer de code (vraies traces GPX, sorties Coros).",
+  "description": "Paramètres du moteur physiologique d’Hérisson (US-25). Les constantes publiées sont citées ; toute autre valeur est une hypothèse designer, nommée, recalibrable sans livrer de code (vraies traces GPX, sorties Coros).",
   "minetti": {
     "run": [155.4, -30.4, -43.3, 46.3, 19.5, 3.6],
     "walk": [280.5, -58.7, -76.8, 51.9, 19.6, 2.5],

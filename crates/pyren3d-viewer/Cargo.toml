@@ -1,6 +1,6 @@
 [package]
 name = "pyren3d-viewer"
-description = "Browser viewer for the Pyrénées 3D Maladeta terrain"
+description = "Browser viewer for the Hérisson Maladeta terrain"
 version.workspace = true
 edition.workspace = true
 license-file.workspace = true

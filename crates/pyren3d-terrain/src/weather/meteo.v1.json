@@ -1,7 +1,7 @@
 {
   "name": "meteo",
   "version": 1,
-  "description": "Paramètres météo de Pyrénées 3D (US-30) lus par le moteur physiologique (US-25) : gradient d'altitude, refroidissement éolien, adhérence, thermorégulation. Fichier frère de modele-physio.v1.json ; les constantes publiées sont citées, le reste est une hypothèse nommée, recalibrable sans livrer de code.",
+  "description": "Paramètres météo d’Hérisson (US-30) lus par le moteur physiologique (US-25) : gradient d'altitude, refroidissement éolien, adhérence, thermorégulation. Fichier frère de modele-physio.v1.json ; les constantes publiées sont citées, le reste est une hypothèse nommée, recalibrable sans livrer de code.",
   "lapse_rate_c_per_km": 6.5,
   "wind_chill": {
     "max_t_c": 10.0,

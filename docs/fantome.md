@@ -83,7 +83,7 @@ vigilance lines (reserves, dehydration, cold / heat, sunset; green / amber /
 accent); Préparation (weather menu with the values at the start and the
 Open-Meteo credit, start, zone); the switch « Inclure la FC cible (extension
 GPX) », off at each opening, never remembered (6.3); the footer « Fichier
-marqué « [Fantôme Pyrénées 3D] » · type virtual_trail · 14 401 points ·
+marqué « [Fantôme Hérisson] » · type virtual_trail · 14 401 points ·
 3,4 Mo », « Téléchargé sur cet ordinateur · rien n'est enregistré dans votre
 compte », « Annuler », « Télécharger le GPX ».
 
@@ -104,13 +104,13 @@ UTC with `Z` after the Europe/Paris conversion (EU rule: summer time from the
 last Sunday of March to the last Sunday of October at 01:00 UTC; 11 déc. 2026
 9 h 30 → `2026-12-11T08:30:00Z`, 1er juil. 2027 9 h 30 →
 `2027-07-01T07:30:00Z`, a 4 h ghost from 28 mars 2027 1 h 00 has strictly
-increasing 1 s times). Exact marking: `creator` « Pyrénées 3D — fantôme
-simulé », both names « [Fantôme Pyrénées 3D] … » (« Sortie libre · 11 déc.
+increasing 1 s times). Exact marking: `creator` « Hérisson · fantôme
+simulé », both names « [Fantôme Hérisson] … » (« Sortie libre · 11 déc.
 2026 » without a route, « (partiel) »), the fixed sentences of the
 description in order (no profile value: `the_file_carries_no_profile_value`),
-keywords « fantôme, simulation, Pyrénées 3D », `<p3d:fantome>` in
+keywords « fantôme, simulation, Hérisson », `<p3d:fantome>` in
 `urn:pyrenees3d:gpx:fantome:1` (`mode`, `modele`, `zone`, `meteo`),
-`<src>` « Simulation Pyrénées 3D — aucune mesure GPS », `<type>virtual_trail</type>`.
+`<src>` « Simulation Hérisson · aucune mesure GPS », `<type>virtual_trail</type>`.
 The model revision « rév. » is the first 7 hex digits of FNV-1a 64 of
 `modele-physio.v1.json` (`Params::revision()`).
 
@@ -122,17 +122,17 @@ Sample (2 points, HR on):
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="Pyrénées 3D — fantôme simulé"
+<gpx version="1.1" creator="Hérisson · fantôme simulé"
   xmlns="http://www.topografix.com/GPX/1/1"
   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
   xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1"
   xmlns:p3d="urn:pyrenees3d:gpx:fantome:1"
   xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd http://www.garmin.com/xmlschemas/TrackPointExtension/v1 http://www.garmin.com/xmlschemas/TrackPointExtensionv1.xsd">
   <metadata>
-    <name>[Fantôme Pyrénées 3D] Boucle du Forau d'Aiguallut</name>
-    <desc>Trace simulée par Pyrénées 3D, pas une sortie réelle. Mode : simulation instantanée (sans rendu). Départ : 11 déc. 2026, 9 h 30 (Europe/Paris). Profil : profil du compte (modifié le 9 déc. 2026), valeurs non incluses. Météo : du jour, prévision Open-Meteo (Données météo : Open-Meteo.com, CC BY 4.0). Zone d'effort cible : Z2 (FC). Gestion : automatique ; 1 alerte non résolue (source sans tag de potabilité, non utilisée). Modèle : modele-physio.v1.json, rév. 7f3c2a1. FC : FC du modèle incluse (gpxtpx:hr), estimation, pas une mesure.</desc>
+    <name>[Fantôme Hérisson] Boucle du Forau d'Aiguallut</name>
+    <desc>Trace simulée par Hérisson, pas une sortie réelle. Mode : simulation instantanée (sans rendu). Départ : 11 déc. 2026, 9 h 30 (Europe/Paris). Profil : profil du compte (modifié le 9 déc. 2026), valeurs non incluses. Météo : du jour, prévision Open-Meteo (Données météo : Open-Meteo.com, CC BY 4.0). Zone d'effort cible : Z2 (FC). Gestion : automatique ; 1 alerte non résolue (source sans tag de potabilité, non utilisée). Modèle : modele-physio.v1.json, rév. 7f3c2a1. FC : FC du modèle incluse (gpxtpx:hr), estimation, pas une mesure.</desc>
     <time>2026-12-11T18:52:07Z</time>
-    <keywords>fantôme, simulation, Pyrénées 3D</keywords>
+    <keywords>fantôme, simulation, Hérisson</keywords>
     <extensions>
       <p3d:fantome>
         <p3d:mode>instantane</p3d:mode>
@@ -143,9 +143,9 @@ Sample (2 points, HR on):
     </extensions>
   </metadata>
   <trk>
-    <name>[Fantôme Pyrénées 3D] Boucle du Forau d'Aiguallut</name>
-    <desc>Trace simulée par Pyrénées 3D, pas une sortie réelle. Zone cible Z2, météo du jour, modèle physio v1 (rév. 7f3c2a1).</desc>
-    <src>Simulation Pyrénées 3D — aucune mesure GPS</src>
+    <name>[Fantôme Hérisson] Boucle du Forau d'Aiguallut</name>
+    <desc>Trace simulée par Hérisson, pas une sortie réelle. Zone cible Z2, météo du jour, modèle physio v1 (rév. 7f3c2a1).</desc>
+    <src>Simulation Hérisson · aucune mesure GPS</src>
     <type>virtual_trail</type>
     <trkseg>
       <trkpt lat="42.648500" lon="0.644100">
