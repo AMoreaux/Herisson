@@ -1532,7 +1532,9 @@ impl App {
         }
         let overview = self.nav.overview() || self.mode == CameraMode::Map;
         self.gpu.overview = overview;
-        let show_lakes = overview || self.walking_landscape();
+        let free_camera =
+            matches!(self.mode, CameraMode::Flight | CameraMode::Ground) && self.race.is_none();
+        let show_lakes = overview || self.walking_landscape() || free_camera;
         self.gpu.landscape_lakes = show_lakes && (!overview || aerial);
         if crate::ortho::illustrated() || show_lakes {
             if let Some(areas) = self.trail_state.areas.as_deref() {
@@ -1644,14 +1646,18 @@ impl App {
         });
         self.gpu.ground_mask(
             path,
-            if self.mode == CameraMode::Trail {
+            if self.mode == CameraMode::Trail || free_camera {
                 self.trail_state.areas.as_deref()
             } else {
                 None
             },
-            [east, north],
+            if free_camera {
+                [self.camera.position.x.into(), self.camera.position.z.into()]
+            } else {
+                [east, north]
+            },
             self.trail.heading,
-            self.trail.sub.keyboard() && self.trail.free.swimming,
+            !free_camera && self.trail.sub.keyboard() && self.trail.free.swimming,
             self.trail.speed,
         );
         self.update_nearby(&selected, ground);

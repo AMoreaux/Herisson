@@ -1138,6 +1138,7 @@ impl Gpu {
             layout.root_size_m / f64::from(side),
             side as usize,
         );
+        let mask = crate::lake_relief::shoreline_mips(mask, side as usize);
         self.map_lakes = Some(self.device.create_texture_with_data(
             &self.queue,
             &wgpu::TextureDescriptor {
@@ -1147,7 +1148,7 @@ impl Gpu {
                     height: side,
                     depth_or_array_layers: 1,
                 },
-                mip_level_count: 1,
+                mip_level_count: crate::lake_relief::LAKE_LEVELS,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: wgpu::TextureFormat::R8Unorm,

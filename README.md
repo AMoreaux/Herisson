@@ -339,7 +339,9 @@ In **Carte** or **Trail**, keep a nearby animal in view for three observation ti
 
 Snow in the shader is decorative and on by default. It is not a glacier map.
 
-## Rivières et cascades
+## Lacs, rivières et cascades
+
+Pour comparer les reflets en caméra libre, ouvrir `/?meteo=beau-froid&sun=midi#cam=0.638,42.6983,2261,155,-14`, puis essayer `sun=doree` ou `meteo=vent-fort`. Les reflets utilisent le relief du modèle numérique et les couleurs du ciel. Près des berges, le fond apparaît à travers l’eau selon l’angle de vue et la proximité de la rive. Cette profondeur est une estimation visuelle tirée des contours OpenStreetMap. Elle ne modifie ni la nage ni les traversées.
 
 Le courant suit les tracés OpenStreetMap. Les rivières et leur écume s’interrompent aux berges des lacs, de près comme à distance. Pour un aperçu, ouvrir le visualiseur avec le fragment `#cam=0.666795,42.66682,2045,172,-32` au Salto d’Aiguallut. Le son démarre après un clic ou une touche. Régler **Son des cours d’eau** dans les préférences, indépendamment de la faune.
 

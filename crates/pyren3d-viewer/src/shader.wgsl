@@ -1109,13 +1109,17 @@ fn lake_view(world: vec3<f32>, ray: vec3<f32>) -> vec3<f32> {
             let ridge = mix(rock,vec3<f32>(0.31,0.38,0.52)+0.63*direct,snow);
             let lit = ridge_tone(alpenglow(ridge,h,sun.y,incidence,1.,snow));
             let silver = lunar_power()*snow*max(0.,dot(n,frame.moon.xyz));
-            return ridge_haze(lit+silver*vec3<f32>(0.29,0.36,0.47),d);
+            let face = ridge_haze(lit+silver*vec3<f32>(0.29,0.36,0.47),d);
+            return face*vec3<f32>(0.72,0.87,1.04);
         }
         d *= 1.26;
     }
     let sky = select(sky_gradient(ray),ridge_sky(ray),cretes()) + milky_way(ray);
-    let shine = pow(max(dot(ray,sun),0.),420.)*frame.disc.w;
-    return ridge_clouds(lunar_sky(sky,ray),ray)+shine*frame.disc.rgb;
+    let alignment = clamp(dot(ray,sun),0.,1.);
+    let shine = (1.55*smoothstep(0.9983,0.9997,alignment)+0.29*pow(alignment,58.))
+        *frame.disc.w*(1.-smoothstep(0.58,0.95,frame.atmosphere.x));
+    let painted = high_clouds(sky+shine*frame.disc.rgb,ray);
+    return ridge_clouds(lunar_sky(painted,ray),ray);
 }
 
 // Blend coverage before shading so the two masks never double the reflection.
@@ -1130,11 +1134,24 @@ fn lake_coverage(world: vec3<f32>, radius: f32, local: f32) -> f32 {
     return mix(local,smoothstep(0.25,0.75,lake),smoothstep(55.,93.,radius));
 }
 
-fn lake_surface(world: vec3<f32>, base: vec3<f32>) -> vec3<f32> {
-    let range_m = distance(world,frame.camera_pos.xyz);
-    let reflection = 1.-smoothstep(500.,1200.,range_m);
-    if reflection <= 0. { return base; }
-    let eye_ray = normalize(world-frame.camera_pos.xyz);
+// Two filtered footprints estimate optical depth from the shoreline.
+// The terrain already shaded under the lake supplies submerged rock colour.
+fn lake_surface(world: vec3<f32>, base: vec3<f32>, ground: vec3<f32>, visibility: f32) -> vec3<f32> {
+    let delta = world-frame.camera_pos.xyz;
+    let range_m = max(length(delta),0.01);
+    let uv = (world.xz-frame.cover.xy)*frame.cover.z;
+    var interior = 1.;
+    if frame.camera_pos.w < 0. {
+        let cove = textureSampleLevel(map_lakes,ortho_sampler,uv,1.5).r;
+        let basin = textureSampleLevel(map_lakes,ortho_sampler,uv,3.).r;
+        interior = smoothstep(0.39,0.99,0.55*cove+0.45*basin);
+    }
+    let lagoon = mix(vec3<f32>(0.055,0.21,0.27),vec3<f32>(0.046,0.51,0.46),daylight());
+    let depth = mix(lagoon,vec3<f32>(0.008,0.085,0.177),interior);
+    let body = mix(base,ridge_tone(depth),0.88)*(0.65+0.35*visibility);
+    let reflection = 1.-smoothstep(550.,1250.,range_m);
+    if reflection <= 0. { return body; }
+    let eye_ray = delta/range_m;
     let wind = frame.wind.xy;
     let speed = length(wind);
     let axis = select(vec2<f32>(1.,0.),wind/max(speed,0.001),speed>0.01);
@@ -1143,15 +1160,24 @@ fn lake_surface(world: vec3<f32>, base: vec3<f32>) -> vec3<f32> {
     let t = frame.cover.w;
     let rain = select(0.,frame.weather.w*(2.-frame.weather.y),frame.weather.y>=1.);
     let rough = min(1.,smoothstep(0.6,10.,speed)+0.55*rain);
-    let travel = t*(0.12+0.18*min(speed,12.));
-    let swell = ridge_noise(vec2<f32>(p.x-travel,p.y)*vec2<f32>(1.6,0.48));
-    let chop = ridge_noise(p*vec2<f32>(3.7,1.55)-vec2<f32>(travel*2.,t*0.21));
-    let detail = 1.-smoothstep(80.,450.,range_m);
-    let slope = detail*(axis*(swell+0.55*chop)+crosswind*chop*0.54)*(0.003+0.075*rough);
+    let travel = t*(0.14+0.16*min(speed,12.));
+    let detail = 1.-smoothstep(40.,260.,range_m);
+    let swell = ridge_noise(vec2<f32>(p.x-travel,p.y)*vec2<f32>(0.57,0.14));
+    let chop = ridge_noise(p*vec2<f32>(2.8,0.63)-vec2<f32>(travel*1.7,t*0.19));
+    let wave = sin(3.4*p.x+0.43*p.y-travel*3.4+2.6*swell);
+    let slope = (axis*(swell+detail*(0.52*chop+0.35*wave))+crosswind*chop*detail*0.49)
+        *(0.009+0.057*rough)*(1.-smoothstep(140.,680.,range_m));
     let ray = reflect(eye_ray,normalize(vec3<f32>(slope.x,1.,slope.y)));
-    let fresnel = 1.-smoothstep(0.02,0.92,abs(eye_ray.y));
-    let weight = (0.12+0.76*fresnel)*(1.-0.45*rough);
-    return mix(base*(1.+0.14*rough*chop*detail),lake_view(world,ray),weight*reflection);
+    let facing = abs(eye_ray.y);
+    let fresnel = 1.-smoothstep(0.025,0.83,facing);
+    let weight = (0.13+0.79*fresnel)*(1.-0.33*rough)*(0.78+0.22*interior);
+    let shallow = (1.-interior)*smoothstep(0.04,0.69,facing);
+    let bed = ground*vec3<f32>(0.55,0.87,0.84);
+    let pool = mix(body,bed,0.64*shallow)*(1.+detail*(0.09*chop+0.12*wave*shallow));
+    let mirror = lake_view(world,ray);
+    let glint = smoothstep(0.89,1.35,chop+0.48*wave)*detail*frame.disc.w*visibility
+        *smoothstep(0.77,0.99,dot(ray,frame.sun_dir.xyz))*(1.-frame.atmosphere.x);
+    return mix(pool,mirror,weight*reflection)+glint*mix(vec3<f32>(1.,0.96,0.82),vec3<f32>(1.,0.48,0.15),frame.ridge_rim.w);
 }
 
 // Two nearest fracture centres define a straight joint. Vary its
@@ -1496,7 +1522,7 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     let coverage = lake_coverage(world,r,local_lake);
     if coverage > 0. {
         let water = mix(vec3<f32>(0.17,0.11,0.24),vec3<f32>(0.012,0.29,0.35),day);
-        let surface = lake_surface(world,ridge_tone(water));
+        let surface = lake_surface(world,ridge_tone(water),ground,visibility);
         ground = mix(ground,ridge_haze(surface,dist),coverage);
     }
     return ground;
@@ -1536,16 +1562,19 @@ fn flowing_water(base:vec3<f32>, world:vec3<f32>, n:vec3<f32>) -> vec3<f32> {
         ripples=flow_noise(p*1.55,dir*2.7*speed,time);
         let chop=flow_noise(p*4.6,dir*5.2*speed,time*1.7);
         let shoal=1.-smoothstep(0.48,1.,current.r);
-        foam=smoothstep(0.54,1.,0.32+0.35*ripples+0.27*chop+0.39*rapids+0.14*shoal);
+        // Carry broken foam along the local OSM flow direction.
+        let cross_flow=vec2<f32>(-dir.y,dir.x);
+        let ribbon=flow_noise(p*2.7+cross_flow*0.34*ripples,dir*3.2*speed,time);
+        foam=smoothstep(0.38,0.9,0.17+0.33*ripples+0.24*chop+0.45*rapids+0.22*shoal+0.39*ribbon);
     }
     let from_eye=normalize(world-frame.camera_pos.xyz);
     let reflection=reflect(from_eye,normalize(n+vec3<f32>(ripples*0.08,0.,grain*0.06)));
     let fresnel=0.07+0.32*pow(1.-clamp(abs(dot(n,from_eye)),0.,1.),3.);
     let shallows=0.18+0.34*(1.-coverage)+0.24*rapids+0.15*ripples+0.12*grain;
     let bed=mix(vec3<f32>(0.008,0.105,0.145),vec3<f32>(0.06,0.54,0.52),shallows);
-    let water=mix(bed,vec3<f32>(0.88,0.98,1.),foam);
+    let water=mix(bed*(0.89+0.25*ripples),vec3<f32>(0.91,0.99,1.),foam);
     let photo=water*(frame.ambient.rgb+0.55*frame.sun_light.rgb);
-    let surface=mix(select(photo,ridge_tone(water),cretes()),haze_color(reflection),fresnel);
+    let surface=mix(select(photo,ridge_tone(water),cretes()),ridge_sky(reflection),fresnel*(1.-foam));
     let wet=smoothstep(0.02,0.38,coverage+0.13*bank);
     // On wide OSM outlines, reduce the current on steep banks. Do not
     // suppress the core of a stream, even on a very steep downstream face.
@@ -1761,7 +1790,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     }
     let coverage = lake_coverage(in.world,radius,local_lake);
     if coverage > 0. {
-        var water = lake_surface(in.world,vec3<f32>(0.016,0.165,0.21)*light);
+        var water = lake_surface(in.world,vec3<f32>(0.016,0.165,0.21)*light,lit,visibility);
         if frame.swimmer.w >= 0.0 && radius < 5.0 {
             let time = frame.params.x;
             let p = in.world.xz;
