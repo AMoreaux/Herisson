@@ -1,3 +1,4 @@
+import { climbingTrial } from "./adventure-inventory.js";
 import { inventoryDrag } from "./adventure-drag.js";
 import { exploration } from "./adventure-exploration.js";
 import { mountFeed, nextGoals, trailEvents } from "./adventure-feed.js";
@@ -345,7 +346,13 @@ export function adventureDesk() {
   compactShop.addEventListener("change", () => {
     if (dialog.open && page === "shop") paint(true);
   });
+  function closeTrial() {
+    if (at("[data-trial-result]:not([hidden])")) {
+      try { command("climb-trial", { id: "close" }); } catch { /* Session already closed. */ }
+    }
+  }
   function paint(keep, focus, change) {
+    closeTrial();
     resetInventoryDrag();
     const y = keep ? content.scrollTop : 0;
     const questScroll = keep && questPage() ? [...content.querySelectorAll(".av-quests > div")].map(panel => panel.scrollTop) : [];
@@ -653,6 +660,19 @@ export function adventureDesk() {
     const { av, id = "", slot, name, mode } = el.dataset;
     notice("");
     try {
+      if (av === "climb-trial" || av === "climb-choose") {
+        if (e.detail > 1) return;
+        const panel = el.closest("[data-trial]");
+        const start = panel.querySelector("[data-trial-start]");
+        const result = panel.querySelector("[data-trial-result]");
+        const trial = command("climb-trial", av === "climb-choose"
+          ? { id: "choose", choice: id, clock: Number(el.dataset.clock) } : { id });
+        start.hidden = !trial.left;
+        result.hidden = !!trial.left;
+        result.innerHTML = trial.left ? "" : climbingTrial(trial);
+        (trial.left ? start.querySelector("button") : result).focus();
+        return;
+      }
       if (av === "first-loop") return load("board", "", false, "board", "hospice-loop");
       if (av === "resume" || av === "sos-pause") return document.getElementById("rh-pause").click();
       if (av === "show-map") return dialog.close();
@@ -1197,6 +1217,7 @@ export function adventureDesk() {
     ++serial;
     thumbnails?.disconnect();
     thumbnails = null;
+    closeTrial();
     if (dialog.hasAttribute("data-gear")) content.replaceChildren();
     notice("");
   });

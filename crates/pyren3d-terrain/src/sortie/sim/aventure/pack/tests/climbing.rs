@@ -250,3 +250,86 @@ fn technical_walking_keeps_its_own_recruitment() {
     assert!(b.arms > a.arms * 3.);
     assert!(b.legs > a.legs);
 }
+
+#[test]
+fn reverse_from_saved_position_and_reject_stale_or_unsafe_choices() {
+    use crate::aventure::climbing::{Choice::*, Outcome};
+    let mut p = equipped();
+    let mut j = Journey::new_adventure();
+    let pitch = rock();
+    let start = pitch.decision(&p.run, &p.pack, &j).unwrap();
+    assert_eq!(start.choices, [Climb, Rest, Leave]);
+    let choose = |p: &mut Player, j: &mut Journey, at, choice| {
+        pitch.choose(&mut p.run, &mut p.pack, j, true, at, choice)
+    };
+    assert!(matches!(
+        choose(&mut p, &mut j, start.clock, Leave),
+        Ok(Outcome::Left)
+    ));
+    assert_eq!(p.run.clock_s, start.clock);
+    for now in 0..60 {
+        choose(&mut p, &mut j, now, Climb).unwrap();
+    }
+    let here = p.run.samples.last().unwrap().h;
+    p.resume();
+    assert_eq!(
+        pitch.decision(&p.run, &p.pack, &j).unwrap().choices,
+        [Climb, Downclimb]
+    );
+    assert_eq!(
+        choose(&mut p, &mut j, start.clock, Climb).unwrap_err(),
+        Block::Unavailable
+    );
+    for choice in [Rest, Leave] {
+        assert_eq!(
+            choose(&mut p, &mut j, 60, choice).unwrap_err(),
+            Block::OffPitch
+        );
+    }
+    assert_eq!(p.run.clock_s, 60);
+    choose(&mut p, &mut j, 60, Downclimb).unwrap();
+    let lower = p.run.samples.last().unwrap().h;
+    assert!(lower < here && lower > 1800.);
+    for now in 61..300 {
+        if let Outcome::Moved { remaining_m: 0. } = choose(&mut p, &mut j, now, Downclimb).unwrap()
+        {
+            break;
+        }
+    }
+    assert_eq!(p.run.samples.last().unwrap().h, 1800.);
+    assert_eq!(
+        pitch.decision(&p.run, &p.pack, &j).unwrap().choices,
+        start.choices
+    );
+}
+
+#[test]
+fn rehearsal_recovers_at_the_anchor_and_keeps_real_state_untouched() {
+    use crate::aventure::climbing::{Choice::*, Trial};
+    let p = equipped();
+    let j = Journey::new_adventure();
+    let snapshot =
+        || serde_json::to_value((&p.pack, &j, save(&p.run, &Accumulator::default()))).unwrap();
+    let before = snapshot();
+    let mut trial = Trial::new(&p.run, &p.pack, &j, Technique::EquippedRock).unwrap();
+    let mut view = trial.view().unwrap();
+    let clock = |v: &Value| v["decision"]["clock"].as_u64().unwrap() as u32;
+    for _ in 0..15 {
+        let at = clock(&view);
+        view = trial.play(at, Climb).unwrap();
+        assert!(trial.play(at, Climb).is_err());
+        if view["decision"]["toUpperM"] == 0. {
+            break;
+        }
+    }
+    assert_eq!(
+        view["decision"]["choices"],
+        json!(["downclimb", "rest", "leave"])
+    );
+    let after = trial.play(clock(&view), Rest).unwrap();
+    assert!(after["arms"].as_f64().unwrap() > view["arms"].as_f64().unwrap());
+    assert_eq!(clock(&after), clock(&view) + 60);
+    let back = trial.play(clock(&after), Downclimb).unwrap();
+    assert!(back["decision"]["toUpperM"].as_f64().unwrap() > 0.);
+    assert_eq!(before, snapshot());
+}
