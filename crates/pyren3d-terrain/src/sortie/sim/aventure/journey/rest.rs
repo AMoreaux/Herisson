@@ -625,6 +625,10 @@ impl Journey {
             self.longest_m = self.longest_m.max(s.distance_m);
         }
         let interrupted = reason.is_some() || died;
+        self.activity.close(
+            if interrupted { "Secours" } else { "Nuit" },
+            run.scene_unix_s(),
+        );
         let progress = rt.profile.as_ref().filter(|_| !interrupted).map(|profile| {
             let mut next = profile.clone();
             self.experience.apply(&mut next, self.active_s);

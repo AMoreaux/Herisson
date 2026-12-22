@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { journalMission } from "./adventure-carnet.js";
+import { activityProfile, journalMission, renderBook } from "./adventure-carnet.js";
 import { preparation } from "./adventure-expeditions.js";
 
 test("Le carnet suit la marche puis propose la porte même si le guidage finit", () => {
@@ -21,4 +21,20 @@ test("Les besoins ciblent le remplissage avant la boutique et disparaissent une 
   assert.match(preparation(plan, pack).water, /Remplir mes flasques/);
   assert.match(preparation(plan, pack).food, /data-id="food"/);
   assert.deepEqual(preparation({ ...plan, waterMl: 500, carbsG: 60 }, pack), {});
+});
+
+test("Historique manuel, anciennes sorties et traces de navigation restent distincts", () => {
+  const state = {
+    places: [], history: [], status: {}, recordings: [],
+    track: { points: [[0,0],[1,1]] },
+    tracks: [{ distance_m: 450, points: [] }, { internal: true, distance_m: 900, points: [] }],
+  };
+  const show = () => renderBook("outings", state);
+  assert.match(show(), /450 m/);
+  assert.doesNotMatch(show(), /900 m|En cours/);
+  const profile = [[0, 1000], [30, 1040], [100, 1020]];
+  assert.equal(activityProfile(profile), "0,32 60,2 200,17");
+  assert.equal(activityProfile([]), "");
+  state.recordings.push({ at: 100, end: "Nuit", meters: 100, up: 40, down: 20, seconds: 62, profile });
+  assert.match(show(), /Nuit.*01:02 · 100 m · D\+ 40 m · D− 20 m/s);
 });

@@ -122,7 +122,7 @@ impl Adventure {
         "meal":matches!(times,Some(Etat::Ouvert{..})),
         "hours":times.zip(site.hut.as_ref()).map(|(e,h)|e.pill(h.kind))})
     }
-    pub(in crate::app) fn status(&self, p: [f64; 2]) -> Value {
+    pub(in crate::app) fn status(&self, p: [f64; 2], guidance: Option<(&str, [f64; 2])>) -> Value {
         let here = self.shelter(p);
         let door = self
             .nearby_door(p)
@@ -132,10 +132,17 @@ impl Adventure {
         } else {
             None
         };
-        let objective = self
-            .atlas
-            .get(self.journey.objective())
-            .or_else(|| self.nearby_door(p).filter(|site| !site.at_door(p)));
+        let quest = self.atlas.get(self.journey.objective());
+        let objective = quest.or_else(|| self.nearby_door(p).filter(|site| !site.at_door(p)));
+        // A resumed path keeps its endpoint. Check it as well as the name to
+        // distinguish namesakes, including lakes with several possible arrivals.
+        let matches_quest = |(name, end): (&str, [f64; 2])| {
+            quest.is_some_and(|site| site.name == name && distance(end, site.target(end)) < 1.)
+        };
+        let suspended = self
+            .suspended
+            .as_ref()
+            .and_then(|(path, name)| path.last().map(|&end| (name.as_str(), end)));
         let mut status = json!({"watch":self.pack.tracks_enabled(),"gps":self.pack.gps(),
             "lifetime":self.journey.lifetime_metres(),
             "planStep":self.book.plan.completed(),
@@ -167,6 +174,11 @@ impl Adventure {
             status["sacs"] = sacs;
         }
         status["packAccess"] = json!(self.pack.access_action().is_some());
+        status["recording"] = self.journey.recording();
+        status["quest"] = json!(self.journey.objective());
+        status["guidedQuest"] = json!(guidance.is_some_and(matches_quest));
+        status["suspendedQuest"] = json!(suspended.is_some_and(matches_quest));
+        status["climbed"] = json!(self.physio.run.rt.session.ascent_m);
         status["following"] = json!(self.follow.as_ref().map(|f| &f.id));
         status
     }
@@ -237,6 +249,13 @@ impl Adventure {
             }
         }
         offers.extend(nearby.values().map(|(site, _)| self.site_view(site, p)));
+        if let Some(active) = self
+            .atlas
+            .get(self.journey.objective())
+            .filter(|active| !offers.iter().any(|offer| offer["id"] == active.id))
+        {
+            offers.push(self.site_view(active, p));
+        }
         offers
     }
     fn info(&self, p: [f64; 2], view: &str, id: &str) -> Reply {
@@ -264,7 +283,7 @@ impl Adventure {
             _ => PackView::Summary,
         };
         let mut state = json!({"avatar":self.avatar,"here":local,"journey":self.journey.ui(run),
-            "status":self.status(p),
+            "status":self.status(p, None),
             "time":run.clock_s,"distance":run.rt.session.distance_m,"ascent":run.rt.session.ascent_m,
             "heart":run.last_readout.map(|x|x.hr),"trip":self.trip_id,"p":p,"fatigue":run.rt.visible_fatigue()});
         let seller = remote.or(guarded).map(|site| site.id.as_str());
@@ -343,6 +362,7 @@ impl Adventure {
                 "origin":self.atlas.origin(),"sectors":self.book.sectors});
             state["tracks"] = json!(self.book.history);
             state["track"] = json!(self.book.current);
+            state["recordings"] = self.journey.recordings();
             state["history"] = self.journey.history();
         }
         if let Some(remote) = remote {
@@ -356,6 +376,15 @@ impl Adventure {
                     .map(|(id, name)| json!({"id":id,"name":name,"kind":"loop","prize":0})),
             );
             state["offers"] = Value::Array(offers);
+        } else if view == "board" {
+            // On the trail the board only provides details for the active quest.
+            let active = self.atlas.get(self.journey.objective());
+            state["offers"] = Value::Array(
+                active
+                    .into_iter()
+                    .map(|site| self.site_view(site, p))
+                    .collect(),
+            );
         }
         Ok(state)
     }
@@ -940,6 +969,7 @@ impl App {
                     .min_by(|s, t| distance(s.xy, p).total_cmp(&distance(t.xy, p)));
                 return Ok(
                     json!({"x":p[0],"y":p[1],"id":a.avatar.id,"summit":summit.map(|s|&s.id),"seq":a.pack.transfer_seq(),"retreat":a.journey.retreat(),"stuck":a.physio.run.gear_block.is_some(),
+                "room":guarded,"quest":a.journey.objective(),"success":a.journey.last_success(),
                 "gate":a.journey.route_info(&a.physio.run,&[p]),
                 "harness":a.pack.harness_on(),
                 "rope":u8::from(a.pack.has_rope()),"speed":self.trail.free.speed}),
@@ -1356,10 +1386,13 @@ impl App {
                 }
                 journey.ambition = (!id.is_empty()).then(|| id.to_owned());
             }
-            "pin" => {
-                if !journey.pin(id) {
-                    return Err("Cet objectif a déjà été validé.");
+            "record" => {
+                if !journey.record(id, run.scene_unix_s()) {
+                    return Err("La sortie a changé.");
                 }
+            }
+            "pin" => {
+                journey.set_expedition(id, guarded.is_some())?;
                 if a.atlas.get(id).is_some() {
                     book.known.insert(id.to_owned());
                 }

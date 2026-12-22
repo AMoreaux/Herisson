@@ -151,7 +151,7 @@ const massifTime = new Intl.DateTimeFormat("fr-FR", {
   minute: "2-digit",
 });
 
-export function adventureClock(scene, daylightS) {
+export function adventureClock(scene, daylightS, compact = false) {
   const hour = massifTime.format(scene * 1000);
   if (!Number.isFinite(daylightS)) return { hour, light: "Soleil indisponible" };
   if (daylightS <= 0) return { hour, light: "Il fait nuit" };
@@ -159,7 +159,7 @@ export function adventureClock(scene, daylightS) {
   const remaining = minutes >= 60
     ? Math.floor(minutes / 60) + " h " + String(minutes % 60).padStart(2, "0")
     : (minutes || "< 1") + " min";
-  return { hour, light: "Coucher dans " + remaining };
+  return { hour, light: (compact ? "Jour " : "Coucher dans ") + remaining };
 }
 
 export { fatigueLevel } from "./race-vitals.js";
@@ -176,7 +176,9 @@ export function slopePercent(s) {
 
 export function paintAdventure(s, { set, read, num, mobile }) {
   if (mobile) {
-    set("rh-mini-distance", read("rh-distance"));
+    const recording = s.journal?.recording;
+    set("rh-mini-recording", recording ? recording.paused ? "Sortie en pause" : "Sortie en cours" : "");
+    set("rh-mini-distance", read(recording === null ? "rh-alt" : "rh-distance"));
     set("rh-mini-hr", num(s.hr) + " bpm");
   }
   const speed = s.paused ? "En pause" : read("rh-velocity");
@@ -216,6 +218,8 @@ export function adventurePanorama(viewport) {
   return (state, blocked) => {
     if (!panoramaReady(state) || blocked || document.hidden || document.querySelector(
       "dialog[open], :is(:popover-open), #credits-box[open], #race-hud :focus-visible, #av-quick :focus-visible, " +
+      "#rh-navigation > .rh-fold[aria-expanded=true] ~ #rh-stats-info :is(#av-expedition, #party-actions):not([hidden]), " +
+      "#rh-sheet-body:not([hidden]) #rh-field:not([data-inactive]) :is(#av-expedition, #party-actions):not([hidden]), " +
       "#viewport:active, #help:not([hidden]), #fiche:not([hidden]), #trail-card:not([hidden]), " +
       "#reglages-drawer:not([hidden]), #rh-readings:not([hidden]) .is-strained, " +
       "#refuge-card:not([hidden]), #track-card:not([hidden]), #rh-view-list:not([hidden]), #rh-limit:not([hidden])"
@@ -263,10 +267,13 @@ export function adventureStep(step, dy, restoreDrawer) {
 export function adventureSheet(sheet, content, viewport, icon, drawer, panel) {
   const grip = document.createElement("button");
   grip.id = "rh-grip";
+  // Pointerup already moves the sheet. A synthetic click at the old position
+  // could activate the history button underneath, especially with reduced motion.
+  grip.ontouchend = event => event.preventDefault();
   grip.type = "button";
   grip.setAttribute("aria-controls", content.id);
   grip.title = "Glisser pour ajuster le panneau ou toucher pour le replier et le rouvrir";
-  grip.innerHTML = `<span>${icon("trail")}<b id="rh-mini-distance"></b></span>
+  grip.innerHTML = `<span><i id="rh-mini-recording" hidden></i>${icon("trail")}<b id="rh-mini-distance"></b></span>
     <span>${icon("heart")}<b id="rh-mini-hr"></b></span>
     <span id="rh-map-state">État</span>
     <b id="rh-mini-speed" title="Vitesse et pente"></b>${icon("arrow")}`;
@@ -275,7 +282,7 @@ export function adventureSheet(sheet, content, viewport, icon, drawer, panel) {
   function fold(closed) {
     content.hidden = closed;
     grip.setAttribute("aria-expanded", String(!closed));
-    if (closed) grip.setAttribute("aria-describedby", "rh-mini-distance rh-mini-hr rh-mini-speed");
+    if (closed) grip.setAttribute("aria-describedby", "rh-mini-recording rh-mini-distance rh-mini-hr rh-mini-speed");
     else grip.removeAttribute("aria-describedby");
     grip.setAttribute("aria-label", closed ? "Afficher les jauges et les actions" : "Replier les jauges et les actions");
     viewport.toggleAttribute("data-sheet", !closed);

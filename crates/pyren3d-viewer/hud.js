@@ -185,7 +185,7 @@ function desktopPanels(root) {
   const groups = [
     ["rh-character", "Personnage", "pulse", ["#rh-readings", ".rh-effort"]],
     ["rh-hotbar", "Actions et équipement", "bag", ["#rh-hands", "#rh-quick"]],
-    ["rh-navigation", "Navigation", "pin", ["#rh-field", "#rh-stats-info"]],
+    ["rh-navigation", "Activité et guidage", "pin", ["#rh-field", "#rh-stats-info"]],
   ];
   const placements = [];
   for (const [id, label, symbol, selectors] of groups) {
@@ -457,12 +457,10 @@ const markup = () => `
     <div id="rh-readings" hidden></div>
     ${press("stats",'<span class="rh-course">'+icon("heart")+'<b id="rh-pulse"></b> bpm</span><span class="rh-discovery">'+icon("ridge")+'<b id="rh-elevation"></b></span><span id="rh-covered"></span><span id="rh-stats-label">Mesures</span>'+icon("arrow"),'id="rh-stats" aria-controls="rh-stats-info" aria-expanded="false"')}
     <section id="rh-stats-info" hidden aria-label="Mesures en direct">
-    <strong class="rh-outing" title="La sortie se termine après un sommeil complet ou en cas de secours ou de décès.">Sortie en cours</strong>
     <div class="rh-health rh-discovery" aria-label="Mesures du parcours">
     <div>${icon("ridge")}<span>Altitude</span><b id="rh-alt"></b></div>
     <div>${icon("up")}<span>Dénivelé +</span><b id="rh-climb"></b></div>
     <div>${icon("trail")}<span>Distance</span><b id="rh-distance"></b></div>
-    <div id="rh-adv-duration">${icon("watch")}<span>Durée</span><b id="rh-adv-elapsed"></b></div>
   </div>
   <div class="rh-discovery rh-travel">
     <div class="rh-between"><b id="rh-terrain"></b>${press("snap","Sentiers · I",'id="rh-snap" aria-label="Accrochage aux sentiers"')}</div>
@@ -753,7 +751,7 @@ export function walkBanner(s) {
     active,
     resume: !!saved,
     name: saved || s.walkName || "Destination",
-    detail: saved ? (active ? "Détour · " + dist(s.walkRemaining) : "Itinéraire en pause") : gpsSummary(s),
+    detail: saved ? (active ? "Détour · " + dist(s.walkRemaining) : "Guidage en pause") : gpsSummary(s),
   };
 }
 
@@ -864,11 +862,11 @@ function init() {
       ${press("views",icon("camera")+'<span id="rh-view-label"></span>'+icon("arrow"),'id="rh-view-toggle" aria-expanded="false" aria-controls="rh-view-list" title="Changer de caméra · C"')}
       <div id="rh-view-list" hidden role="group" aria-label="Caméras"></div>
     </div>
-    <div id="rh-stop-walk" class="rh-discovery" hidden role="group" aria-label="Navigation GPS">
+    <div id="rh-stop-walk" class="rh-discovery" hidden role="group" aria-label="Guidage">
       ${icon("pin")}
       <div><b id="rh-walk-name"></b><small id="rh-walk-left"></small><progress hidden id="rh-journey" aria-label="Progression du trajet"></progress></div>
       ${press("pause-walk",icon("pause"),'id="rh-walk-pause" aria-keyshortcuts="Space"')}
-      ${press("resume-route","Reprendre",'id="rh-resume-route" hidden')}
+      ${press("resume-route","<span>Reprendre le guidage</span>",'id="rh-resume-route" hidden')}
       ${press("cancel-route",icon("close"),'id="rh-cancel-route" aria-label="Annuler l’itinéraire" title="Annuler l’itinéraire" hidden')}
       ${press("stop-walk",icon("close")+'<span>Arrêter</span>','aria-label="Arrêter le trajet" title="Arrêter · Échap" aria-keyshortcuts="Escape"')}
     </div>
@@ -1018,9 +1016,11 @@ function init() {
     expandControls(scenery.getAttribute("aria-expanded") !== "true");
     if (event.detail) scenery.blur();
   };
+  const narrowScreen = matchMedia("(max-width: 640px)");
   const touchView = body.hasAttribute("data-mobile") ? mobileView(key => activate("view:" + key)) : null;
   let mobileSheet;
   if (touchView) {
+    root.querySelector("#rh-snap").textContent = "Sentiers";
     touchView.id = "rh-mobile-view";
     root.querySelector("#rh-views").append(touchView);
     const toggle = document.createElement("button");
@@ -1056,7 +1056,7 @@ function init() {
   }, () => activate("gear"));
   const pages = mobileSheet && mobileActions(root, hands.cancel);
   const layout = hudLayout(root, hands.cancel, setExpanded);
-  const adventure = adventureDesk();
+  const adventure = adventureDesk(() => control("stop-walk"));
   const mapTools = touchView && mobileMapTools(touchView);
   const dream = mountCampDream(
     departing => { adventureCommand(departing ? "camp-departure-skip" : "camp-view"); tick(); },
@@ -1665,6 +1665,14 @@ function init() {
       let action = e.key === "Tab" && !live.discovery && !live.ready && terrain && !e.shiftKey && !menu ? "plan" : null;
       if (e.key === "Escape" && !by("rh-options").hidden) {
         action = "more";
+      } else if (e.key === "Escape" && live.adventure && !menu && !document.querySelector("dialog[open]")) {
+        const back = root.querySelector('#party-actions:not([hidden]) .party-back, #av-expedition [data-action="back"]');
+        if (back?.getClientRects().length) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (!e.repeat) back.click();
+          return;
+        }
       } else if (e.key === "Escape" && menu) {
         if (menu === "state" && live.walkRemaining != null) return;
         action = menu;
@@ -1779,13 +1787,14 @@ function init() {
     bag.setAttribute("aria-controls", preparing ? "rh-kit" : "rh-pack");
     if (preparing) bag.setAttribute("aria-haspopup", "dialog");
     else bag.removeAttribute("aria-haspopup");
+    const compactClock = s.adventure && touchView && narrowScreen.matches;
     by("rh-adv-clock").hidden = !s.adventure;
     if (s.adventure) {
-      const { hour, light } = adventureClock(s.scene, s.daylightS);
-      set("rh-adv-hour", s.season ? hour + " · " + s.season : hour);
+      const { hour, light } = adventureClock(s.scene, s.daylightS, compactClock);
+      set("rh-adv-hour", s.season && !compactClock ? hour + " · " + s.season : hour);
       set("rh-daylight", s.daylightS > 0 ? light : "");
     }
-    set(s.adventure ? "rh-adv-elapsed" : "rh-timer", elapsed(Math.floor(s.time)));
+    if (!s.adventure) set("rh-timer", elapsed(Math.floor(s.time)));
     by("rh-plan").hidden = preparing;
     by("rh-pause").hidden = discovery && !s.adventure;
     if (!by("rh-pause").hidden) paintPause(s);
@@ -1800,7 +1809,7 @@ function init() {
     by("rh-timer").hidden = !!s.ready || !!s.adventure;
     if (!s.adventure)
       set("rh-route-label", discovery ? "Exploration" : s.length ? dist(Math.max(0, s.length - s.cursor)) + " restants" : "Parcours");
-    set("rh-covered", dist(s.distance));
+    if (!s.adventure) set("rh-covered", dist(s.distance));
     set("rh-elevation", num(s.alt) + " m");
     if (discovery && !s.adventure) by("rh-quick").hidden = true;
     const { snapped: on, snapAvailable, report } = s.metrics;
@@ -1820,7 +1829,7 @@ function init() {
     const detail = s.adventure
       ? document.getElementById("meteo-source")?.textContent
       : document.querySelector("#meteo-pill .mp-note")?.textContent;
-    set("rh-condition", [w?.label, detail].filter(Boolean).join(" · "));
+    set("rh-condition", [compactClock && s.season, w?.label, detail].filter(Boolean).join(" · "));
   }
   function paintDiscovery(s) {
     by("rh-sit").hidden = s.adventure || !s.canSit;
@@ -1870,10 +1879,11 @@ function init() {
       set("rh-up", "");
     }
     set("rh-alt", num(s.alt) + " m");
-    set("rh-climb", num(s.ascent) + " m");
-    set("rh-distance", dist(s.distance));
+    const recording = s.journal?.recording;
+    set("rh-climb", s.adventure && !recording ? "·" : num(recording?.up ?? s.ascent) + " m");
+    set("rh-distance", s.adventure && !recording ? "·" : dist(recording?.meters ?? s.distance));
     set("rh-terrain", s.metrics.terrain || "Terrain libre");
-    const points = s.metrics.history || "";
+    const points = s.adventure ? "" : s.metrics.history || "";
     const history = by("rh-history");
     history.style.display = points.trim().includes(" ") ? "block" : "none";
     history.firstElementChild.setAttribute("points", points);
@@ -2013,11 +2023,13 @@ function init() {
       explore(false);
       root.hidden = !next;
       root.dataset.view = trailView(next);
+      by("rh-stop-walk").querySelector("svg path").setAttribute("d",
+        next?.adventure ? "m3 10 18-7-7 18-3-8z" : paths.pin);
       const names = next?.adventure ? adventureViews : cameraNames;
       by("rh-view-list").innerHTML = Object.entries(names).map(([key, label]) => press("view:" + key, label)).join("");
       if (touchView) setMobileViews(touchView, next?.adventure);
       root.querySelector('[data-h="layout"]').textContent = next?.adventure ? "Réinitialiser la disposition" : "Déplacer les commandes";
-      set("rh-stats-label", next?.adventure ? "Trajet" : "Mesures");
+      set("rh-stats-label", next?.adventure ? "Activité" : "Mesures");
       set("rh-target-label", next?.adventure ? "Consigne" : "Intensité");
       by("rh-power").setAttribute("aria-label", next?.adventure ? "Consigne d’intensité" : "Intensité");
       mobileSheet?.reset(!!next?.adventure);

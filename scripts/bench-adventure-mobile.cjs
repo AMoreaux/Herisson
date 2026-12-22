@@ -110,7 +110,15 @@ async function exercise(samples) {
   }
   const moving = observer.takeRecords().length;
   for (let i = 0; i < 500; i++) tick(live);
-  const idle = observer.takeRecords().length;
+  let idle = observer.takeRecords().length;
+  journal.recording = { seconds: 62, meters: 100, up: 20, down: 0, paused: true, profile: [[0, 1000], [100, 1020]] };
+  tick(live);
+  if (at('#rh-stats-info [data-action="resume"]').hidden) throw Error("Missing resume action");
+  observer.takeRecords();
+  for (let i = 0; i < 500; i++) tick(live);
+  idle += observer.takeRecords().length;
+  delete journal.recording;
+  tick(live);
   observer.disconnect();
   const metrics = { medianMs, initial, repeated, kept, hidden, comparisons, moving, idle, retained };
   const mapSwitch = at("#av-map-switch");
@@ -233,7 +241,7 @@ async function run(engine, device) {
       const file = url.pathname.slice(1);
       if (!file) return route.fulfill({ contentType: "text/html", body:
         '<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="adventure.css">' +
-        '<body data-adventure><section id="course" hidden></section><dialog id="profil-dialog" hidden></dialog>' });
+        '<body data-adventure><section id="course" hidden></section><div id="rh-stats-info"></div><dialog id="profil-dialog" hidden></dialog>' });
       if (/^supabase\/functions\/_shared\/coros\/[\w.-]+\.js$/.test(file)) return route.fulfill({ path: file });
       if (/^(?:(?:donnees|assets)\/)?[\w.-]+\.(?:js|css|json|svg)$/.test(file))
         return route.fulfill({ path: join("crates/pyren3d-viewer", file) });
@@ -246,7 +254,7 @@ async function run(engine, device) {
     assert.equal(result.repeated, 0);
     assert.equal(result.hidden, 0);
     assert.equal(result.comparisons, 0);
-    assert.equal(result.idle, 0, device + ": DOM mutations during 500 identical updates");
+    assert.equal(result.idle, 0, device + ": DOM mutations during 500 identical updates per state");
     assert.equal(result.retained, 0);
     const search = page.locator('[data-field="query"]');
     await search.fill("pansement");

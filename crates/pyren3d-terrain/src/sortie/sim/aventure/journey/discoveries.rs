@@ -91,6 +91,17 @@ pub(super) fn game_day(at: f64) -> i64 {
 }
 
 impl Journey {
+    pub fn last_success(&self) -> &(u64, String) {
+        &self.last_success
+    }
+
+    pub(super) fn complete_objective(&mut self) {
+        self.last_success = (
+            self.last_success.0.saturating_add(1),
+            std::mem::take(&mut self.pin),
+        );
+    }
+
     pub fn objective(&self) -> &str {
         &self.pin
     }
@@ -100,7 +111,7 @@ impl Journey {
     }
 
     /// A site can be tracked again. Animal and ascent challenges stay unique.
-    pub fn pin(&mut self, id: &str) -> bool {
+    pub(crate) fn pin(&mut self, id: &str) -> bool {
         if self.animals.contains_key(id) || (id == "dplus1500" && self.ascent_paid) {
             return false;
         }
@@ -262,7 +273,7 @@ impl Journey {
         let mut premium = 0;
         if tracked {
             premium = self.expedition_bonus(id, 0., 0., legendary).1;
-            self.pin.clear();
+            self.complete_objective();
             self.expedition_start = None;
         }
         let paid = self.paid_today(id, run.scene_unix_s());
@@ -339,7 +350,7 @@ impl Journey {
             if id.eq_ignore_ascii_case("isard") || name.eq_ignore_ascii_case("isard") {
                 reward = rewards::ISARD_GOAL;
             }
-            self.pin.clear();
+            self.complete_objective();
         }
         self.credit(reward * DROP);
         self.animals.insert(
