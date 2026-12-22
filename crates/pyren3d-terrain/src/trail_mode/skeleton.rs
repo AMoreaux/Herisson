@@ -489,6 +489,23 @@ impl Rig {
         );
     }
 
+    /// Choose a clear spot for each boot before the usual terrain IK.
+    /// The hips stay on the route and the foot keeps its original pitch.
+    pub fn ford(&self, pose: &mut Pose, weight: f32, clearance: impl Fn(Vec3) -> Vec3) {
+        let before = self.globals(pose);
+        self.apply_posture(pose, -0.035 * weight, -7. * weight);
+        for leg in &self.legs {
+            let ankle = before[leg.foot].w_axis.truncate();
+            let offset = clearance(ankle + Vec3::Z * 0.075).clamp_length_max(0.14);
+            let g = self.globals(pose);
+            self.two_bone(pose, &g, *leg, ankle + offset * weight);
+            let g = self.globals(pose);
+            let restore = self.parent_rotation(&before, leg.foot)
+                * self.parent_rotation(&g, leg.foot).inverse();
+            self.rotate_global(pose, &g, leg.foot, restore);
+        }
+    }
+
     /// Drive the wrists above each tip, pushing back uphill and reaching
     /// ahead downhill. Fatigue shortens the forward sweep.
     pub fn plant_poles(
@@ -1095,6 +1112,22 @@ mod tests {
         let pelvis = rig.names.iter().position(|n| n == "pelvis").unwrap();
         let dy = rig.globals(&low)[pelvis].w_axis.y - rig.globals(&idle)[pelvis].w_axis.y;
         assert!((dy + 0.03).abs() < 1e-4, "{dy}");
+    }
+
+    #[test]
+    fn ford_keeps_the_free_boot_and_bounds_the_detour_around_a_stone() {
+        let (_, rig) = rig();
+        let mut pose = rig.sample(0, 0.);
+        let before = rig.ankles(&pose);
+        rig.ford(
+            &mut pose,
+            1.,
+            |p| if p.x > 0. { Vec3::X } else { Vec3::ZERO },
+        );
+        let after = rig.ankles(&pose);
+        assert!((0.08..0.17).contains(&(after[0].x - before[0].x)));
+        assert!(after[1].distance(before[1]) < 0.03);
+        assert!(rig.globals(&pose).iter().all(|m| m.is_finite()));
     }
 
     #[test]

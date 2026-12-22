@@ -2898,6 +2898,19 @@ impl App {
             .map(|areas| areas.flags_at(st.feet[0], st.feet[2]))
             .unwrap_or_default();
         let cover = self.weather.snowpack.cover(st.feet[1] as f32);
+        let crossing = if standing && !surface.water && !surface.glacier {
+            self.waterways.crossing(
+                glam::Vec2::new(st.feet[0] as f32, st.feet[2] as f32),
+                st.heading as f32,
+            )
+        } else {
+            Default::default()
+        };
+        let ford = if moving && !self.weather.reduced {
+            crossing.caution
+        } else {
+            0.
+        };
         // One contact drives the recovery, sole imprint and powder kick.
         let mut contact = None;
         if let (Some(a), Some(walk)) = (&mut st.adventure, walking) {
@@ -2952,7 +2965,12 @@ impl App {
             }
             if let Some(a) = &st.adventure {
                 let angles = a.gestures.gaze.angles;
-                rig.glance(&mut pose, angles.x, angles.y);
+                let scan = 0.15 * (st.phases[1] * std::f32::consts::TAU).cos();
+                rig.glance(
+                    &mut pose,
+                    angles.x * (1. - ford) + scan * ford,
+                    angles.y * (1. - ford) - 0.47 * ford,
+                );
                 a.gestures.balance.apply(rig, &mut pose);
             }
             (anchor, st.heading as f32, pose)
@@ -3003,6 +3021,20 @@ impl App {
             let w = model.transform_point3(Vec3::new(mx, 0.0, mz));
             (height(w.x, w.z) - feet.y).clamp(-0.5, 0.5)
         };
+        if ford > 0. {
+            rig.ford(&mut pose, ford, |sole| {
+                let p = model.transform_point3(sole);
+                let mut shift = glam::Vec2::ZERO;
+                for &(centre, size) in &self.vegetation.river_stones {
+                    let delta = glam::Vec2::new(p.x, p.z) - centre;
+                    let radius = 0.12 + 0.46 * size;
+                    if delta.length_squared() < radius * radius {
+                        shift += delta.normalize_or_zero() * (radius - delta.length());
+                    }
+                }
+                inverse.transform_vector3(Vec3::new(shift.x, 0., shift.y))
+            });
+        }
         let ik = if staging { 1. } else { st.ik as f32 };
         if ik > 0.0
             && bedding.is_none()
@@ -3018,7 +3050,7 @@ impl App {
                 inverse.transform_vector3(normal_at(w.x, w.z)).normalize()
             };
             let lift = if walking == Some(true) {
-                weights.climb_lift(tempo)
+                weights.climb_lift(tempo) + 0.115 * ford
             } else {
                 0.
             };
@@ -3041,6 +3073,7 @@ impl App {
                     rough: surface.scree || surface.bare_rock,
                     powder: crate::footprints::loose(cover),
                     reverse: st.free.reversing,
+                    ford,
                 };
                 let tips = a.poles.swing(model, contact, stride, ground);
                 rig.plant_poles(&mut pose, tips, length, st.slope as f32, fatigue);
@@ -3055,7 +3088,11 @@ impl App {
                         .unwrap_or_default();
                     let altitude = height(tip.x, tip.z);
                     let depth = self.weather.snowpack.cover(altitude);
-                    a.poles.stone = (!flags.water
+                    a.poles.stone = (!self
+                        .waterways
+                        .crossing(glam::Vec2::new(tip.x, tip.z), heading)
+                        .inside
+                        && !flags.water
                         && !flags.glacier
                         && (flags.scree || flags.bare_rock)
                         && crate::footprints::winter_footing(depth, altitude, false, None)
@@ -3070,6 +3107,9 @@ impl App {
             }
         }
         let n = normal_at(feet.x, feet.z);
+        if let Some(a) = st.adventure.as_mut().filter(|_| crossing.inside) {
+            a.footprints.soak(glam::Vec2::new(feet.x, feet.z));
+        }
         if let (Some(a), Some(foot)) = (&mut st.adventure, contact) {
             // In the runner mesh the middle of the sole is just
             // ahead of the ankle. Use the actual post-IK placement.
@@ -3081,7 +3121,10 @@ impl App {
                 .as_ref()
                 .map(|areas| areas.flags_at(sole.x.into(), sole.z.into()))
                 .unwrap_or_default();
-            if !surface.water {
+            let point = glam::Vec2::new(sole.x, sole.z);
+            if !surface.water && self.waterways.crossing(point, heading).inside {
+                a.footprints.soak(point);
+            } else if !surface.water {
                 if !self.weather.reduced {
                     a.powder.kick(
                         sole,
