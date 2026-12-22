@@ -2586,6 +2586,14 @@ impl Sortie {
 
     /// One manual serving from a specific flask, including a partial last sip.
     pub fn drink_unit(&mut self, index: usize) -> Result<f64, &'static str> {
+        self.drink_unit_with_mix(index, None)
+    }
+
+    fn drink_unit_with_mix(
+        &mut self,
+        index: usize,
+        bottle: Option<&str>,
+    ) -> Result<f64, &'static str> {
         if self.rt.sleep.sleeping() {
             return Err(crate::ravitaillement::ERR_BUSY);
         }
@@ -2598,7 +2606,13 @@ impl Sortie {
             .as_mut()
             .ok_or(crate::physio::hydratation::ERR_NO_CONTAINER)?;
         let drunk = h.drink_from(index, self.params.hydratation.gorgee_ml / 1_000.)?;
-        self.rt.fuel.sip_mix(drunk);
+        if let Some(id) = bottle {
+            self.rt
+                .fuel
+                .sip_bottle(id, drunk, h.stock[index].units[0] + drunk);
+        } else {
+            self.rt.fuel.sip_mix(drunk);
+        }
         self.note_drink(drunk);
         Ok(drunk)
     }

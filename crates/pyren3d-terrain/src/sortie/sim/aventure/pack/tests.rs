@@ -79,7 +79,7 @@ impl Player {
         let (checkpoint, pack) = serde_json::from_str(&serialized).unwrap();
         self.pack = pack;
         self.run = restore(checkpoint, unix_s, SimWeather::None).unwrap();
-        self.pack.attach(&mut self.run).unwrap();
+        self.pack.resume_inventory(&mut self.run).unwrap();
         self.mass();
     }
 }
@@ -403,6 +403,136 @@ fn active_technique_requires_free_hands_and_the_actual_glacier_kit() {
 }
 
 #[test]
+fn two_drinks_keep_independent_doses_through_saves_and_refills() {
+    let mut p = Player::new();
+    let other = "hydrapak-softflask-speed-500";
+    let orange = "decathlon-iso-plus-orange";
+    let powder = "maurten-drink-mix-160";
+    for id in [BAG, FLASK, other, orange, powder] {
+        p.buy(id);
+    }
+    p.ok(json!({"op":"fill"}));
+    p.ok(json!({"op":"eat","id":orange,"bottle":FLASK}));
+    assert!(p
+        .at(None, json!({"op":"eat","id":powder,"bottle":BAG}))
+        .is_err());
+    p.ok(json!({"op":"eat","id":powder,"bottle":other}));
+    p.resume();
+    assert_eq!(p.run.rt.fuel.mixed_carbs_g(), 73.);
+    p.ok(json!({"op":"drink","id":FLASK}));
+    p.ok(json!({"op":"fill"}));
+    p.resume();
+    p.ok(json!({"op":"drink","id":other}));
+    let view = p.pack.view(&p.run, None, false);
+    for (id, g) in [(FLASK, 23.1), (other, 28.)] {
+        let row = view["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .unwrap();
+        assert!((row["drinkCarbsG"].as_f64().unwrap() - g).abs() < 1e-6);
+    }
+    for _ in 0..3 {
+        p.ok(json!({"op":"drink","id":other}));
+    }
+    assert_eq!(p.pack.mix_bottle.as_deref(), Some(FLASK));
+    for _ in 0..4 {
+        p.ok(json!({"op":"drink"}));
+    }
+    assert_eq!(p.pack.dissolved_g, 0);
+    assert!((p.run.rt.fuel.eaten_g - 73.).abs() < 1e-8);
+}
+
+#[test]
+fn empty_bottle_holds_powder_and_one_tablet_until_refill() {
+    let mut p = Player::new();
+    p.buy(BAG);
+    p.buy(FLASK);
+    p.buy("pastille-eau");
+    p.buy("pastille-eau");
+    let powder = "maurten-drink-mix-160";
+    p.buy(powder);
+    p.ok(json!({"op":"eat","id":powder,"bottle":FLASK}));
+    let tablet = json!({"op":"eat","id":"pastille-eau","bottle":FLASK});
+    p.ok(tablet.clone());
+    p.resume();
+    assert!(p.at(None, tablet).is_err());
+    assert_eq!(p.pack.tablets(), 1);
+    assert!(p.pack.mix_bottle.is_none());
+    assert!(p.at(None, json!({"op":"drink","id":FLASK})).is_err());
+    assert_eq!(p.run.rt.fuel.eaten_g, 0.);
+    p.pack.fill_at_source(&mut p.run, true).unwrap();
+    p.wait();
+    assert_eq!(p.pack.tablets(), 1);
+    assert!(!p.pack.stock[FLASK].pending_tablet);
+    assert!(!p.pack.stock[FLASK].untreated);
+    p.ok(json!({"op":"drink"}));
+    assert!((p.run.rt.fuel.eaten_g - 12.).abs() < 1e-8);
+}
+
+#[test]
+fn additives_target_only_the_selected_water_and_fail_without_spending_stock() {
+    let mut p = Player::new();
+    p.buy(BAG);
+    p.buy(FLASK);
+    let other = "hydrapak-softflask-speed-500";
+    p.buy(other);
+    p.pack.fill_at_source(&mut p.run, true).unwrap();
+    p.wait();
+    p.buy("pastille-eau");
+    let tablet = json!({"op":"eat","id":"pastille-eau","bottle":other});
+    p.ok(tablet.clone());
+    assert!(p.pack.stock[FLASK].untreated);
+    assert!(!p.pack.stock[other].untreated);
+    assert_eq!(p.pack.tablets(), 0);
+    p.buy("pastille-eau");
+    assert!(p.at(None, tablet).is_err());
+    assert_eq!(p.pack.tablets(), 1);
+    let powder = "maurten-drink-mix-160";
+    p.buy(powder);
+    p.ok(json!({"op":"drink","id":FLASK}));
+    assert!(p
+        .at(None, json!({"op":"eat","id":powder,"bottle":BAG}))
+        .is_err());
+    assert_eq!(p.pack.count(powder), 1);
+    p.ok(json!({"op":"eat","id":powder,"bottle":other}));
+    p.resume();
+    assert_eq!(p.pack.mix_bottle.as_deref(), Some(other));
+    p.ok(json!({"op":"drink"}));
+    assert_eq!(p.pack.stock[other].water_ml, 350);
+    assert!((p.run.rt.fuel.mixed_carbs_g() - 28.).abs() < 1e-8);
+}
+
+#[test]
+fn refilling_a_legacy_drink_dilutes_only_the_remaining_carbs() {
+    let mut p = Player::new();
+    p.buy(BAG);
+    p.buy(FLASK);
+    p.ok(json!({"op":"fill"}));
+    let powder = "maurten-drink-mix-160";
+    p.buy(powder);
+    p.ok(json!({"op":"eat","id":powder}));
+    // Previous checkpoints stored the dissolved dose in Fuel.mix alone.
+    let mut legacy = json!(&p.run.rt.fuel);
+    legacy["mix"] = legacy["drinks"][FLASK].take();
+    legacy.as_object_mut().unwrap().remove("drinks");
+    p.run.rt.fuel = serde_json::from_value(legacy).unwrap();
+    p.pack.mix_bottle = None;
+    p.resume();
+    assert_eq!(p.pack.mix_bottle.as_deref(), Some(FLASK));
+    p.ok(json!({"op":"drink"}));
+    p.ok(json!({"op":"fill"}));
+    p.ok(json!({"op":"drink"}));
+    assert!((p.run.rt.fuel.mixed_carbs_g() - 19.6).abs() < 1e-8);
+    for _ in 0..3 {
+        p.ok(json!({"op":"drink"}));
+    }
+    assert!(p.pack.mix_bottle.is_none());
+    assert!((p.run.rt.fuel.eaten_g - 40.).abs() < 1e-8);
+}
+
+#[test]
 fn selected_container_and_dissolved_calories_survive_pack_edits() {
     let mut p = Player::new();
     p.buy(BAG);
@@ -420,6 +550,17 @@ fn selected_container_and_dissolved_calories_survive_pack_edits() {
     p.ok(json!({"op":"drink","id":FLASK}));
     assert_eq!(p.pack.stock[FLASK].water_ml, 350);
     assert_eq!(p.pack.stock[other].water_ml, 500);
+    p.ok(json!({"op":"drink","id":other}));
+    assert!((p.run.rt.fuel.eaten_g - 12.).abs() < 1e-8);
+    let view = p.pack.view(&p.run, None, false);
+    let flask = view["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["id"] == FLASK)
+        .unwrap();
+    assert_eq!(flask["drinkCarbsG"], 28.);
+    assert!(flask["drinkName"].is_string());
     p.buy(BAR);
     p.resume();
     assert!((p.run.rt.fuel.mix_left_l() - 0.35).abs() < 1e-8);
@@ -629,9 +770,58 @@ fn shared_terrain_effect_is_applied_once_after_equipping() {
 }
 
 #[test]
-fn untreated_sip_risk_is_five_percent() {
-    let rolls = (0..100).map(|i| (i * u64::from(u32::MAX) / 100) as u32);
-    assert_eq!(rolls.filter(|&roll| water_causes_nausea(roll)).count(), 5);
+fn untreated_sip_risk_decreases_linearly_with_altitude_and_stays_bounded() {
+    // Use the midpoint of each of 10,000 equally spaced probability bins.
+    for (altitude, expected) in [
+        (0., 500),
+        (1000., 500),
+        (1500., 425),
+        (2000., 350),
+        (2500., 275),
+        (3000., 200),
+        (3404., 200),
+    ] {
+        let rolls = (0..10000u64).map(|i| (((2 * i + 1) << 32) / 20000) as u32);
+        assert_eq!(
+            rolls
+                .filter(|&roll| water_causes_nausea(roll, altitude))
+                .count(),
+            expected,
+            "{altitude} m"
+        );
+    }
+}
+
+#[test]
+fn untreated_water_uses_altitude_at_the_sip_after_resume() {
+    let mut p = Player::new();
+    p.buy(FLASK);
+    p.pack.fill_at_source(&mut p.run, true).unwrap();
+    p.wait();
+    p.second();
+    // Use the same roll between 2% and 5% for both altitudes.
+    let elapsed = p.run.rt.state.elapsed_s as u32;
+    p.pack.exposures = (0..1000u32)
+        .find(|n| {
+            let roll = ((n + 1).wrapping_mul(2654435761) ^ elapsed).wrapping_mul(2246822519);
+            water_causes_nausea(roll, 1000.) && !water_causes_nausea(roll, 3000.)
+        })
+        .unwrap();
+    for (altitude, sick) in [(3000., false), (1000., true)] {
+        p.run.samples.last_mut().unwrap().h = altitude;
+        p.resume();
+        let mut pack = p.pack.clone();
+        let mut run = p.run.clone();
+        pack.apply(
+            &mut run,
+            &mut p.drops,
+            None,
+            false,
+            &json!({"op":"drink","id":FLASK}),
+        )
+        .unwrap();
+        assert_eq!(run.rt.nutrition.gut_load >= 0.8, sick);
+    }
 }
 
 #[test]

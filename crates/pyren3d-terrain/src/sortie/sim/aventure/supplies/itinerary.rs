@@ -4,6 +4,7 @@ use crate::{aventure::pack::Pack, physio::points_eau::WaterPoint};
 
 #[derive(Default)]
 pub(super) struct Water {
+    bottles: Vec<&'static str>,
     capacity: u32,
     water: u32,
     // Reserved against demand, still in the bottle until the next sip.
@@ -23,6 +24,7 @@ impl Water {
     pub(super) fn new(run: &Sortie, pack: &Pack) -> Self {
         let h = run.rt.hydration.as_ref().expect("Aventure hydration");
         Self {
+            bottles: pack.bottle_ids().collect(),
             capacity: pack.water_capacity_ml(),
             water: (1000. * h.water_left_l()).round() as u32,
             deficit: (1000. * (-h.balance_l() - h.gastric_l).max(0.)).round() as u32,
@@ -50,6 +52,22 @@ impl Water {
         while self.pending_ml > 0
             && (self.water == 0 || f64::from(self.pending_ml) >= params.gorgee_ml)
         {
+            if let Some((index, id)) = self
+                .bottles
+                .iter()
+                .enumerate()
+                .find(|(i, id)| h.stock[*i].units[0] > 0. && rt.fuel.drinks.contains_key(**id))
+            {
+                let before = h.stock[index].units[0];
+                let Ok(taken) = h.drink_from(index, params.gorgee_ml / 1000.) else {
+                    break;
+                };
+                rt.fuel.sip_bottle(id, taken, before);
+                self.pending_ml = self
+                    .pending_ml
+                    .saturating_sub((taken * 1000.).round() as u32);
+                continue;
+            }
             let Ok(taken) = h.drink(params) else { break };
             rt.fuel.sip_mix(taken);
             self.pending_ml = self

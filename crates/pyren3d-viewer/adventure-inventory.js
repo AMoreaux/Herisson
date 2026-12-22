@@ -11,7 +11,7 @@ export const slotNames = {
   pocket: "Poche",
 };
 const departments = {
-  water: ["bottle"],
+  water: ["bottle", "tablet"],
   food: ["food", "meal"],
   bags: ["bag"],
   layers: ["top"],
@@ -683,7 +683,11 @@ function fullName(i) {
 const matches = (i, key) => !key || departments[key]?.includes(i.kind);
 function inventoryRows(s, section) {
   const { items = [], shop = [] } = s.pack;
-  if (section === "pack") return items.filter(i => i.qty);
+  if (section === "pack") {
+    const carried = items.filter(i => i.qty);
+    if (s.pack.tablets) carried.push({ id: "pastille-eau", kind: "tablet", name: "Pastille de purification", slot: "bag", qty: s.pack.tablets });
+    return carried;
+  }
   const balance = s.journey?.drops ?? Infinity;
   const forSale = i => (i.price > 0 || i.sponsored) && i.available && !i.owned && !i.seller && i.unlocked !== false && i.price <= balance;
   if (section === "shop") return shop.filter(forSale);
@@ -719,6 +723,13 @@ function groups(ui, stock) {
 
 function tile(group, selected, section, sort) {
   const i = group.find(x => x.id === selected) || group[0];
+  if (i.kind === "tablet") return `<button class="av-item" data-av="tablet-pick" data-id="pastille-eau">
+    <svg class="av-art" viewBox="0 0 64 64" aria-hidden="true">
+      <ellipse cx="32" cy="38" rx="23" ry="17" fill="#709fb7"/>
+      <ellipse cx="32" cy="32" rx="23" ry="17" fill="#e1f4fc"/>
+      <path d="M17 44L47 20" stroke="#90bace" stroke-width="3"/>
+    </svg><strong>${i.name}</strong><span class="av-meta">Glisser sur un contenant</span><b>×${num(i.qty)}</b>
+  </button>`;
   const shop = section === "shop" || i.offer;
   const qty = section === "reserve" ? i.reserve : i.qty;
   const carbs = i.kind === "food" && (i.carbsG ?? product(i.id)?.alimentation?.glucides_g);
@@ -727,13 +738,13 @@ function tile(group, selected, section, sort) {
     : shop && i.kind === "bottle" ? num(i.capacityMl) + " ml"
     : carbs ? num(carbs, 1) + " g de glucides"
     : i.kind === "meal" ? "Sur place"
-    : i.kind === "bottle" && !shop ? num(i.waterMl) + " ml" + (i.untreated ? " · non traitée" : "")
+    : i.kind === "bottle" && !shop ? esc(contentsLabel(i)) + (i.untreated ? " · non traitée" : "")
     : i.kind === "lamp" && !shop ? num(i.chargePct) + " %" : num(i.massG) + " g";
   const locked = i.reason;
   const slot = section === "reserve" ? "reserve" : i.slot;
   const price = locked ? (i.unlocked === false ? "Verrouillé" : "Indisponible") : i.offer ? "À retirer" : i.sponsored ? "Offert"
     : `<span class="av-price" aria-label="${drops(i.price)}">${drop}${num(i.price)}</span>`;
-  return `<button class="av-item" ${locked ? 'data-locked="true" disabled' : ""} data-av="pick" data-id="${esc(i.id)}" aria-pressed="${selected === i.id}">
+  return `<button class="av-item" ${i.drinkName ? "data-mixed" : ""} ${locked ? 'data-locked="true" disabled' : ""} data-av="pick" data-id="${esc(i.id)}" aria-pressed="${selected === i.id}">
     ${art(i)}<strong>${esc(i.name)}</strong>
     <span class="av-meta">${shop ? price : `<span data-slot="${esc(slot)}">${esc(slotNames[slot])}</span>`}
       <span>${unit}</span></span>
@@ -748,17 +759,38 @@ const verbs = {
   strap: "Fixer au sac", pocket: "Mettre en poche", reserve: "Déposer dans le coffre",
 };
 
+function addToWater(id, bottle, label) {
+  return button("eat", label, id, `data-bottle="${esc(bottle.id)}"`);
+}
+
+function additions(item, pack) {
+  const carried = pack.items.filter(i => i.qty);
+  const dilution = i => product(i.id)?.alimentation?.dilution_ml;
+  const ops = [];
+  if (item.kind === "food") {
+    const ml = dilution(item);
+    if (!ml) return [main("eat", "Manger", item.id)];
+    for (const b of carried.filter(b => b.kind === "bottle" && !b.drinkName && b.capacityMl >= ml))
+      ops.push(addToWater(item.id, b, "Ajouter à " + b.name + " · " + (b.waterMl ? num(b.waterMl) + " ml" : "vide")));
+    if (!ops.length) ops.push(note("Il faut un contenant de " + num(ml) + " ml minimum sans boisson préparée."));
+  }
+  if (item.kind === "bottle") {
+    if ((item.untreated || !item.waterMl) && !item.pendingTablet && pack.tablets)
+      ops.push(addToWater("pastille-eau", item, "Ajouter une pastille de purification"));
+    if (!item.drinkName) for (const powder of carried.filter(i => i.kind === "food" && dilution(i) > 0 && dilution(i) <= item.capacityMl))
+      ops.push(addToWater(powder.id, item, "Ajouter " + powder.name));
+  }
+  return ops;
+}
+
 function useItem(i, s, reserve) {
   if (reserve && !s.here?.guarded) return "";
   const ops = [];
   if (!reserve) {
     if (i.id === "couverture" && !s.status?.cold?.blanket)
       ops.push(main("blanket", "Déplier la couverture · 15 min de jeu", i.id));
-    if (i.kind === "food") {
-      const ml = product(i.id)?.alimentation?.dilution_ml;
-      ops.push(ml ? button("eat", "Préparer · " + num(ml) + " ml", i.id, 'class="av-primary" data-mix="1"') : main("eat", "Manger", i.id));
-    }
-    if (i.kind === "bottle" && i.waterMl) ops.push(main("drink", i.untreated ? "Boire · risque de nausée" : "Boire", i.id));
+    if (i.kind === "food" || i.kind === "bottle") ops.push(...additions(i, s.pack));
+    if (i.kind === "bottle" && i.waterMl) ops.push(main("drink", i.untreated ? "Boire · risque de nausée" : "Boire une gorgée", i.id));
     if (i.lanternS && i.remainingS < i.lanternS && s.here?.guarded)
       ops.push(main("lantern-charge", "Recharger gratuitement", i.id));
     if (i.kind === "battery") ops.push(main("battery", "Changer la batterie", i.id));
@@ -864,7 +896,7 @@ function describe(i, s, ui, group) {
       ${shop && i.requirement && !i.owned ? `<p class="av-unlock">${i.verified ? (i.unlocked ? "Succès vérifié" : "À valider en suivi vérifié") : (i.unlocked ? "Succès obtenu" : "Succès à obtenir")} · <strong>${esc(i.requirement)}</strong></p>` : ""}
       ${shop && i.seller ? note("Exclusivité · " + i.seller) : ""}
       ${owned ? `<strong class="av-stock">${esc(owned)}</strong>` : ""}
-      ${!shop && i.kind === "bottle" ? row("Contenu", num(i.waterMl) + " ml") : ""}${lamp}
+      ${!shop && i.kind === "bottle" ? row("Contenu", contentsLabel(i)) : ""}${lamp}
       ${!shop && i.lanternS ? lanternRow("Autonomie", i, s.status?.camp?.lantern?.id === i.id ? s.status.camp.lantern : null) : ""}
       ${!shop && i.unit ? row(reserve ? "Restant dans le coffre" : "Restant dans le sac",
         num(reserve ? i.unitsReserve : i.unitsLeft) + " " + i.unit) : ""}
@@ -951,6 +983,12 @@ function kitPanel(s, plan) {
   </section>`;
 }
 
+function contentsLabel(i) {
+  const volume = i.waterMl ? num(i.waterMl) + " ml" : "Vide";
+  const label = i.drinkName ? i.drinkName + " · " + (i.waterMl ? volume : "À remplir") + " · " + num(i.drinkCarbsG, 1) + " g de glucides" : volume;
+  return label + (i.pendingTablet ? " · Pastille en attente" : "");
+}
+
 function fieldTools(s, kitsOpen) {
   const cold = s.status?.cold;
   const tools = [];
@@ -961,7 +999,7 @@ function fieldTools(s, kitsOpen) {
         <path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/>
       </svg>Mes kits</button>`);
   const tablets = s.pack.tablets || 0;
-  let warning = tablets ? note("Pastilles de purification · " + num(tablets)) : "";
+  let warning = "";
   if (s.here?.guarded) tools.push(button("tablet", "Acheter une pastille · 1 goutte"));
   if (s.here?.guarded && s.pack.items.some(i => i.kind === "bottle" && i.qty && (i.waterMl || 0) < i.capacityMl)) tools.push(button("fill", "Remplir d’eau"));
   else if (!s.here?.guarded && s.water) {
@@ -1035,17 +1073,19 @@ function fieldCharacter(stock, handsFree) {
   const worn = stock.filter(i => i.slot === "worn").sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
   const hands = stock.filter(i => i.slot === "hand");
   const slot = (i, label) => {
-    const name = esc(fullName(i));
-    return `<button data-av="pick" data-id="${esc(i.id)}" title="${name}" aria-label="${esc(label)} · ${name}">
-      ${art(i)}<span>${esc(label)}</span></button>`;
+    const details = label.includes(fullName(i)) ? [label] : [label, fullName(i)];
+    if (i.kind === "bottle") details.push(contentsLabel(i), i.untreated ? "Eau non traitée" : "");
+    const hint = esc(details.filter(Boolean).join(" · "));
+    return `<button ${i.drinkName ? "data-mixed" : ""} data-av="pick" data-id="${esc(i.id)}" title="${hint}" aria-label="${hint}">${art(i)}<span>${esc(label)}</span></button>`;
   };
+  const free = label => `<span>${label}</span>`;
   const split = Math.ceil(worn.length / 2);
   const clothes = worn.map(i => slot(i, wornLabels[i.kind] || i.name));
   const held = hands.some(i => i.side) ? ["left", "right"].map(side => {
     const item = hands.find(i => i.side === side || i.kind === "poles" || i.qty === 2);
     const label = side === "left" ? "Gauche" : "Droite";
-    return item ? slot(item, label + " · " + item.name) : `<span>${label} · Libre</span>`;
-  }).join("") : '<span>Main libre</span>'.repeat(handsFree) + hands.map(i => slot(i, i.kind === "poles" ? "Bâtons · 2 mains" : i.name)).join("");
+    return item ? slot(item, label + " · " + fullName(item)) : free(label + " · Libre");
+  }).join("") : free("Main libre").repeat(handsFree) + hands.map(i => slot(i, i.kind === "poles" ? "Bâtons · 2 mains" : fullName(i))).join("");
 
   return `<section class="av-walker" aria-label="Personnage équipé">
     <h3>Sur moi</h3>
@@ -1075,7 +1115,7 @@ function fieldPack(s, ui, wait) {
   }).join("");
   const filtered = ui.query || ui.category;
   const tools = fieldTools(s, false);
-  return wait + loadout(s.pack, s.autonomy?.capacityMl) + `<div class="av-workbench av-field-pack" ${item ? "data-selected" : ""}>
+  return wait + loadout(s.pack, s.autonomy?.capacityMl) + `<div class="av-workbench av-field-pack" data-inventory ${item ? "data-selected" : ""}>
     <div class="av-browse">
       ${filtered || cargo.length > 6 ? filters(options, cargo) : ""}
       <div class="av-list" tabindex="0" aria-label="Sac et équipement">
@@ -1123,7 +1163,7 @@ export function inventory(s, view, ui = {}) {
   const heading = shop ? `<div class="av-shop-name">${outside ? "Achat en refuge uniquement." : esc(hut.name) + (s.store ? " · Achat sur place uniquement" : "")}</div>` : "";
   const showFilters = ui.query || ui.category || (shop ? list.length > 0 : list.length > 6);
   const doll = section === "pack" && !item && !kitsOpen;
-  return top + `<div class="av-workbench" ${shop ? "data-shop" : ""} ${doll ? "data-outfit" : ""} ${selected || kitsOpen ? "data-selected" : ""}>
+  return top + `<div class="av-workbench" ${section === "pack" && !kitsOpen ? "data-inventory" : ""} ${shop ? "data-shop" : ""} ${doll ? "data-outfit" : ""} ${selected || kitsOpen ? "data-selected" : ""}>
     <div class="av-browse">${heading}${showFilters ? filters({ ...ui, section }, stock) : ""}
       <div class="av-list" tabindex="0" aria-label="${tabs[section]}">
       ${section === "pack" ? (kitsOpen || ui.query || ui.category ? "" : provisions(s)) + fieldTools(s, kitsOpen) : ""}
