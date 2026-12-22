@@ -2809,11 +2809,12 @@ impl App {
             (self.trail.speed > 0.
                 && !self.weather.reduced
                 && !self.trail.free.reversing
-                && self
-                    .trail_state
-                    .areas
-                    .as_ref()
-                    .is_some_and(|areas| areas.flags_at(x, z).bare_rock))
+                && (a.scramble.approaching_lip()
+                    || self
+                        .trail_state
+                        .areas
+                        .as_ref()
+                        .is_some_and(|areas| areas.flags_at(x, z).bare_rock)))
             .then(|| {
                 pyren3d_terrain::aventure::terrain_at(
                     self,
@@ -3010,6 +3011,7 @@ impl App {
         if let (Some(a), Some(look)) = (&mut st.adventure, adventure_look) {
             let poles = look.pole_length().is_some();
             if !standing
+                || fall.is_some()
                 || self.weather.reduced
                 || a.gestures.balance.recovering()
                 || (!poles && look.gesture_gear().occupied)
@@ -3028,7 +3030,11 @@ impl App {
                 let down = active && descending;
                 a.scramble.face_wall(dt as f32, course, down);
                 let up = active && !descending && rock.is_some_and(|r| r.uphill_rock());
-                a.scramble.advance(dt as f32, up || down, poles);
+                let lip =
+                    moving && !descending && cover < 0.3 && rock.is_some_and(|r| r.walkable_lip());
+                a.scramble.climb(dt as f32, course, up, lip, reach_phase);
+                a.scramble
+                    .advance(dt as f32, up || down || a.scramble.pull().is_some(), poles);
             }
             descent = a.scramble.descent(course);
             if poles {
@@ -3067,7 +3073,9 @@ impl App {
         let gesture = st
             .adventure
             .as_ref()
-            .filter(|_| folded == 0. && support == 0. && storage.is_none())
+            .filter(|a| {
+                folded == 0. && support == 0. && storage.is_none() && !a.scramble.approaching_lip()
+            })
             .and_then(|a| a.gestures.motion);
         let (pelvis, torso) = descent_posture(st.slope, moving);
         let k = (dt / ANIM_BLEND_S).min(1.0);
@@ -3225,6 +3233,10 @@ impl App {
         let mut pole_hole = None;
         let mut pole_pose = None;
         if let Some(a) = st.adventure.as_mut().filter(|_| fall.is_none()) {
+            let chest = a.scramble.chest();
+            if chest > 0. {
+                rig.apply_posture(&mut pose, 0., 4.5 * chest);
+            }
             if folded > 0. || support > 0. {
                 let targets = if support > 0. {
                     a.scramble.targets(model, reach_phase, ground)
@@ -3232,12 +3244,11 @@ impl App {
                     [Vec3::ZERO; 2]
                 };
                 let stow = (std::f32::consts::PI * folded).sin().max(0.);
-                // Raise the chest before solving the wrists so grips stay put.
-                let chest = a.scramble.chest();
-                if chest > 0. {
-                    rig.apply_posture(&mut pose, 0., 4.5 * chest);
+                if let Some((side, t)) = a.scramble.pull() {
+                    rig.mantle(&mut pose, targets, support, side, t, ground);
+                } else {
+                    rig.scramble(&mut pose, targets, support, stow);
                 }
-                rig.scramble(&mut pose, targets, support, stow);
                 if descent * support > 0. {
                     rig.downclimb(&mut pose, reach_phase, support * descent, ground);
                 }
