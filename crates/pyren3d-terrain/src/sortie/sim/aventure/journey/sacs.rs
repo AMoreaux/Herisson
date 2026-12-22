@@ -150,12 +150,12 @@ impl Journey {
             return Err("Arrêt en paroi.");
         }
         pack.tick(run);
-        return Ok(Progress {
+        Ok(Progress {
             position,
             step,
             travelled_3d_m: 0.,
             remaining_3d_m: super::super::climbing::distance(position, end),
-        });
+        })
     }
     pub const SACS_START: [f64; 2] = [LINE[0][0], LINE[0][1]];
 
