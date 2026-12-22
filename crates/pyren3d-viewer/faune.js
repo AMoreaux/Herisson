@@ -143,6 +143,13 @@ function ambience() {
   const landscapeVolume = volumeControl("landscape-volume", keys.landscape,
     volume || waterVolume() ? 0.45 : 0, () => landscape?.(null, 0));
   const haltVolume = volumeControl("halt-volume", null, .3);
+  const levels = {};
+  for (const slider of document.querySelectorAll("input[data-track]")) {
+    const track = slider.dataset.track;
+    const value = volumeControl(slider.id, "pyren3d.landscape." + track, 1);
+    levels[track] = value();
+    slider.addEventListener("input", () => { levels[track] = value(); });
+  }
   const samples = new Map(),
     voices = new Set(),
     cooldowns = new Map();
@@ -151,7 +158,7 @@ function ambience() {
     if (!ctx) {
       ctx = new AudioContext();
       water = waterAmbience(ctx);
-      landscape = landscapeAmbience(ctx);
+      landscape = landscapeAmbience(ctx, levels);
       master = ctx.createGain();
       master.gain.value = volume;
       master.connect(ctx.destination);
@@ -417,9 +424,16 @@ function mount() {
   document.body.append(panel);
   const el = (q) => panel.querySelector(q);
   const volume = el("input");
+  const fauna = document.getElementById("fauna-volume");
   function paintVolume() {
+    fauna.value = volume.value;
+    fauna.parentElement.querySelector("output").value = volume.value === "0" ? "Coupé" : volume.value + " %";
     el("output").textContent = volume.value === "0" ? "Coupé" : volume.value + " %";
   }
+  fauna.oninput = () => {
+    volume.value = fauna.value;
+    volume.oninput();
+  };
   volume.oninput = () => {
     audio.volume = +volume.value / 100;
     paintVolume();

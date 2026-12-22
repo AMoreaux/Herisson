@@ -67,7 +67,7 @@ function owl(ctx, output, t, level) {
   }
 }
 
-export function shelterAmbience(ctx) {
+export function shelterAmbience(ctx, volumes = {}) {
   let taps, patter, bed;
   function start(noise, t) {
     const output = ctx.createGain(), direction = ctx.createStereoPanner();
@@ -101,6 +101,11 @@ export function shelterAmbience(ctx) {
     return {
       update(camp, volume, time) {
         const mix = shelterMix(camp, time);
+        mix.air *= volumes.wind ?? 1;
+        mix.flutter *= volumes.wind ?? 1;
+        mix.taps *= volumes.rain ?? 1;
+        mix.patter *= volumes.rain ?? 1;
+        mix.call *= volumes.chorus ?? 1;
         // Unequal loop lengths keep individual impacts moving through the wash.
         if (mix.taps && !levels.taps)
           levels.taps = channel(loop(taps ??= rainOnCanvas(ctx, 6.17, 37)), output);

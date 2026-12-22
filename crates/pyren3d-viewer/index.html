@@ -495,6 +495,38 @@
           <output for="halt-volume"></output>
           <input id="halt-volume" type="range" min="0" max="100" step="1" value="30">
         </label>
+        <label class="water-volume" for="steps-volume">Pas
+          <output for="steps-volume"></output>
+          <input id="steps-volume" data-track="steps" type="range" min="0" max="100" value="100">
+        </label>
+        <label class="water-volume" for="breath-volume">Respiration
+          <output for="breath-volume"></output>
+          <input id="breath-volume" data-track="breath" type="range" min="0" max="100" value="100">
+        </label>
+        <label class="water-volume" for="wind-volume">Vent et feuillages
+          <output for="wind-volume"></output>
+          <input id="wind-volume" data-track="wind" type="range" min="0" max="100" value="100">
+        </label>
+        <label class="water-volume" for="rain-volume">Pluie et tonnerre
+          <output for="rain-volume"></output>
+          <input id="rain-volume" data-track="rain" type="range" min="0" max="100" value="100">
+        </label>
+        <label class="water-volume" for="lake-volume">Clapotis des lacs
+          <output for="lake-volume"></output>
+          <input id="lake-volume" data-track="lake" type="range" min="0" max="100" value="100">
+        </label>
+        <label class="water-volume" for="fire-volume">Feu
+          <output for="fire-volume"></output>
+          <input id="fire-volume" data-track="fire" type="range" min="0" max="100" value="100">
+        </label>
+        <label class="water-volume" for="chorus-volume">Oiseaux et insectes
+          <output for="chorus-volume"></output>
+          <input id="chorus-volume" data-track="chorus" type="range" min="0" max="100" value="100">
+        </label>
+        <label class="water-volume" for="fauna-volume">Son de la faune
+          <output for="fauna-volume"></output>
+          <input id="fauna-volume" type="range" min="0" max="100" value="55">
+        </label>
         <label class="water-volume" for="water-volume">Son des cours d’eau
           <output for="water-volume"></output>
           <input id="water-volume" type="range" min="0" max="100" step="1" value="45">
@@ -505,6 +537,7 @@
       <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 20a5 5 0 1 1 1-10 6 6 0 0 1 11 3 3.5 3.5 0 0 1-1 7Z"/><path d="M3 6a4 4 0 0 1 7-2M15 3l1-2M2 2l1 1"/></svg>
       Météo
     </button>
+    <button type="button" class="sound-toggle" aria-label="Régler les sons" title="Régler les sons" aria-controls="reglages-drawer" aria-expanded="false"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/></svg></button>
     <section id="explore-weather" popover="auto" lang="fr" aria-labelledby="meteo-title">
       <button type="button" class="rg-close" popovertarget="explore-weather" popovertargetaction="hide" aria-label="Fermer la météo">×</button>
       <div class="hb-head">

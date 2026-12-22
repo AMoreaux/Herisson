@@ -100,3 +100,33 @@ test("the indoor mix keeps the hearth and muffles only the outdoor weather", () 
   assert.ok(inside.fire > 0 && inside.rain > 0 && inside.wind > 0);
   assert.ok(inside.wind < mix({ wind: 40 }).wind && inside.rain < mix({ rain: 6 }).rain);
 });
+
+test("live rain and wind controls leave the lake level intact", () => {
+  const bands = new Map();
+  const param = () => ({ setTargetAtTime(value) { this.target = value; } });
+  const node = () => ({
+    gain: param(), pan: param(), frequency: param(), Q: {}, start() {}, stop() {},
+    connect(target) {
+      if (this.type === "bandpass") bands.set(this.frequency.value, target.gain);
+      return target;
+    },
+  });
+  const destination = {};
+  const ctx = {
+    destination, sampleRate: 16, currentTime: 0,
+    createBuffer: () => ({ getChannelData: () => new Float32Array(64) }),
+    createBufferSource: node, createGain: node, createStereoPanner: node, createBiquadFilter: node,
+  };
+  const levels = {};
+  const play = landscapeAmbience(ctx, levels);
+  const scene = { ...valley, rain: 2, shore: 1, forest: true };
+  play(scene, .45);
+  const wind = bands.get(185), leaves = bands.get(1850), rain = bands.get(3900), lake = bands.get(620);
+  const before = [wind.target, leaves.target, rain.target, lake.target];
+  assert.ok(before.every(value => value > 0));
+  levels.wind = 0;
+  levels.rain = .5;
+  play(scene, .45);
+  assert.deepEqual([wind.target, leaves.target, rain.target, lake.target], [0, 0, before[2] / 2, before[3]]);
+  play(null, 0);
+});
