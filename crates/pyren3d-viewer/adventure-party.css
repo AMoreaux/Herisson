@@ -23,15 +23,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-@media (orientation: landscape) and (max-height: 540px) {
-  #av-compass #adventure-party {
-    position: absolute;
-    top: 0;
-    right: calc(100% + 44px);
-    margin: 0;
-  }
-  #av-compass #adventure-party button { max-width: min(170px, 26vw); }
-}
 #adventure-party > button::before {
   content: "";
   flex: 0 0 18px;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { departureImpact, partnerGap, departureAllowed, disconnectedParty, encounters, escapeOptions, tripSummary } from "./adventure-party.js";
+import { groupRow, departureImpact, partnerGap, departureAllowed, disconnectedParty, encounters, escapeOptions, tripSummary } from "./adventure-party.js";
 
 test("the 180 seconds are real and a stale receipt grants no visit", () => {
   const ready = { confirmed: true, approved: "peak", receipt: "permit", members: [{ id: "1" }, { id: "2" }] };
@@ -256,4 +256,22 @@ test("l’écart reste neutre sans axe de marche fiable", () => {
   assert.equal(partnerGap(3, 0, 0), "3 m d’écart");
   assert.equal(partnerGap(0, 5), "5 m d’écart");
   assert.equal(partnerGap(0, 1), "À tes côtés");
+});
+
+test("le volet donne accès au groupe avant, pendant et après une expédition", () => {
+  const members = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  const s = { self: "a", members };
+  const title = "Groupe · 3";
+  const row = () => groupRow(s, "pic", title, false);
+  assert.equal(row().label, title);
+  assert.equal(row().status, "");
+  s.expedition = { phase: "live", goal: "pic", states: { a: "walking", b: "walking", c: "walking" } };
+  assert.equal(row().status, "En route");
+  assert.equal(groupRow(s, "pic", "Proposition", true).status, "Proposition");
+  s.expedition.states.c = "withdrawn";
+  assert.equal(row().partner.id, "b");
+  assert.equal(groupRow(s, "lac", title, false).team.length, 3);
+  s.expedition.phase = "interrupted";
+  assert.equal(row().status, "Poursuite en solo");
+  assert.equal(groupRow({ members: [] }, null, "Invitation · Léa", true).label, "Invitation · Léa");
 });

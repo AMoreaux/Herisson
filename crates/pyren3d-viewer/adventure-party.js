@@ -379,24 +379,44 @@ function renderTrip(parent, s, name, rows) {
   }
 }
 
-function renderGroupStatus(s, name) {
+// The room has its own controls. Outdoors the activity sheet is the only
+// entry point, including before a goal is chosen and after leaving a quest.
+export function groupRow(s, quest, title, attention) {
+  const trip = s.expedition;
+  const related = trip && (!quest || quest === trip.goal);
+  const shared = related && trip.phase === "live" && trip.states[s.self] !== "withdrawn";
+  const team = shared ? participants(s) : s.members;
+  if (!team.length) return { team, label: title, status: "" };
+  const partner = shared && team.length === 2 && team.find(m => m.id !== s.self);
+  const label = team.length === 1 ? "Mon groupe" : (s.confirmed ? "Cordée" : "Groupe") + " · " + team.length;
+  const status = attention || !related ? title : tripSummary(s);
+  return { team, label, partner, status: status === label ? "" : status };
+}
+
+function renderGroupStatus(s, name, title, attention) {
   const hud = document.getElementById("av-group-status");
   if (!hud) return;
-  hud.hidden = !live || !s.expedition || s.expedition.phase === "preparing" ||
-    (!!journal?.quest && journal.quest !== s.expedition.goal);
+  hud.hidden = section.hidden || !!journal?.room;
   hud.replaceChildren();
-  if (hud.hidden) return;
-  const list = element(hud, "span");
-  const shared = s.expedition.phase === "live" && s.expedition.states[s.self] !== "withdrawn";
-  const team = shared ? participants(s) : s.members;
-  for (const m of team) {
-    const badge = element(list, "i", m.id === s.self ? "Moi" : [...name(m.id)][0]?.toUpperCase());
-    badge.dataset.state = m.absent ? "away" : s.expedition.states[m.id];
-    badge.title = name(m.id) + " · " + (stageNames[badge.dataset.state] || "En attente");
+  if (hud.hidden) {
+    hud.removeAttribute("data-need");
+    return;
   }
-  const others = team.filter(m => m.id !== s.self);
-  element(hud, "b", shared && others.length === 1 ? name(others[0].id) : "Groupe · " + team.length);
-  element(hud, "span", s.paused ? "Reconnexion" : tripSummary(s));
+  const row = groupRow(s, journal?.quest, title, attention);
+  if (row.team.length) {
+    const list = element(hud, "span");
+    list.setAttribute("aria-hidden", "true");
+    for (const m of row.team) {
+      const badge = element(list, "i", m.id === s.self ? "Moi" : [...name(m.id)][0]?.toUpperCase());
+      badge.dataset.state = m.absent ? "away" : s.expedition?.states[m.id] || "present";
+      badge.title = name(m.id) + " · " + (stageNames[badge.dataset.state] || (m.tied ? "Encordé" : "Présent"));
+    }
+  }
+  element(hud, "b", row.partner ? name(row.partner.id) : row.label);
+  element(hud, "span", row.status);
+  if (attention && !hud.hasAttribute("data-need") && !panel.open && !hud.getClientRects().length)
+    actions.alert(title);
+  hud.toggleAttribute("data-need", attention);
   hud.onclick = showGroup;
   hud.setAttribute("aria-haspopup", "dialog");
   updateDistance(s);
@@ -421,7 +441,7 @@ function updateDistance(s) {
       s.expedition.states[self.id] !== "walking") return;
   const target = document.querySelector("#av-group-status > span:last-child");
   const label = partnerGap(partner.x - self.x, partner.y - self.y, walkingHeading);
-  if (target && label && target.textContent !== label) target.textContent = label;
+  if (target && !target.parentElement.hasAttribute("data-need") && label && target.textContent !== label) target.textContent = label;
 }
 
 async function request(action) {
@@ -669,7 +689,7 @@ function draw() {
   const name = (id) => (id === s.self ? "Toi" : names.get(id) || "Partenaire");
   const urgent = s.paused || s.retry || s.incomplete || s.retreat || s.freeRescue;
   const offer = s.offers.some((o) => !declined.has(o.nonce));
-  let title = rows.length > 1 ? rows.length + " à proximité" : rows[0]?.name || "Cordée";
+  let title = "Cordée";
   if (incoming) title = "Invitation · " + name(incoming.id);
   else if (s.paused) title = "Reconnexion · " + s.remaining + " s";
   else if (urgent) title = "Cordée à vérifier";
@@ -679,11 +699,13 @@ function draw() {
   else if (tracked) title = "Suivi · " + tracked.name + " · " + Math.round(tracked.distance) + " m";
   else if (s.members.length > 1) title = (s.confirmed ? "Cordée" : "Groupe") + " · " + s.members.length;
   else if (s.members.length) title = pending.size ? "Invitation envoyée" : "Mon groupe";
+  else if (rows.length) title = (rows.length === 1 ? rows[0].name : rows.length) + " à proximité";
   if (caption.textContent !== title) {
     caption.textContent = title;
     launcher.title = title + " · Voir les actions";
   }
-  launcher.classList.toggle("attention", !!(incoming || urgent || offer));
+  const attention = !!(incoming || urgent || offer);
+  launcher.classList.toggle("attention", attention);
   if (notice && notice !== panel.dataset.notice) {
     clearTimeout(noticeTimer);
     noticeTimer = setTimeout(() => { notice = ""; draw(); }, 5000);
@@ -696,7 +718,7 @@ function draw() {
     notice,
     memberText,
     s.expedition,
-    tripName, briefing, journal?.quest, journal?.recording?.paused,
+    tripName, briefing, journal?.room, journal?.quest, journal?.recording?.paused,
     journal?.guidedQuest,
     s.leader,
     s.paused,
@@ -713,11 +735,17 @@ function draw() {
     [...pending.keys()],
     [...declined],
   ]);
-  if (key === lastDraw) return updateDistance(s);
+  if (key === lastDraw) {
+    if (tracked && !s.expedition && !attention) {
+      const current = document.querySelector(s.members.length ? "#av-group-status > span:last-child" : "#av-group-status b");
+      if (current && current.textContent !== title) current.textContent = title;
+    }
+    return updateDistance(s);
+  }
   section.dataset.members = s.members.length;
   lastDraw = key;
-  renderGroupStatus(s, name);
   section.hidden = !live || !(incoming || s.members.length || urgent || notice || rows.length);
+  renderGroupStatus(s, name, title, attention);
   if (section.hidden) {
     panel.close();
     return;
@@ -959,7 +987,7 @@ export function installParty(dispatch, navigation, controls) {
 }
 
 export function updateParty(s) {
-  const changedGuide = journal?.guidedQuest !== s?.journal?.guidedQuest ||
+  const changedGuide = journal?.room !== s?.journal?.room || journal?.guidedQuest !== s?.journal?.guidedQuest ||
     journal?.quest !== s?.journal?.quest || journal?.recording?.paused !== s?.journal?.recording?.paused;
   journal = s?.journal;
   const next = !!journal;

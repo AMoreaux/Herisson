@@ -334,12 +334,13 @@ export function adventureDesk() {
   placement.id = "av-placement";
   placement.hidden = true;
   placement.setAttribute("aria-label", "Aperçu de l’emplacement du bivouac");
-  document.body.append(controls, dialog, party, optics, marker, placement);
+  document.body.append(controls, dialog, optics, marker, placement);
   let group, syncParty;
   function enableGroup() {
     group = import("./adventure-party.js")
       .then((m) => {
         m.installParty(command, compass, {
+          alert: title => feed.announce({ kind: "context", name: title + " · Volet Activité" }),
           briefing: id => groupBriefing(command("info", { view: "board" }), id, command),
           pack: (id, detailed) => {
             if (detailed) {
@@ -1264,7 +1265,6 @@ export function adventureDesk() {
     }
   }
   const compass = navigation(command, toggleMap);
-  compass.host.append(party);
   dialog.addEventListener("change", ({target}) => {
     if (target.matches("[data-quest-sort]")) {
       questOrder = gear.order = target.value;

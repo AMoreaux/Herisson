@@ -50,6 +50,7 @@ export function refugeRoom(action, party) {
       <div class="hut-visitors"></div>
       <button data-av="people">Rencontres</button>
     </footer>`;
+  room.append(party);
   document.body.append(room);
   const el = selector => room.querySelector(selector);
   const pan = el(".hut-pan");
@@ -140,7 +141,6 @@ export function refugeRoom(action, party) {
       rest(null);
       if (room.open) {
         room.close();
-        document.getElementById("av-compass").append(party);
         cleanup?.();
         cleanup = lastRoom = lastWeather = lastGuests = null;
         visitors.replaceChildren();
@@ -152,7 +152,6 @@ export function refugeRoom(action, party) {
       show(el("h2"), j.at);
       room.toggleAttribute("data-starter", starter);
       el(".hut-gift").hidden = !starter;
-      room.append(party);
       if (!room.open) room.showModal();
       for (const station of room.querySelectorAll("nav button"))
         station.toggleAttribute("data-new", starter && ["advice", "board", "pack"].includes(station.dataset.av));

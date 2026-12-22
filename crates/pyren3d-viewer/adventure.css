@@ -2093,7 +2093,10 @@ body[data-mobile] #race-hud[data-view="adventure"] {
   & i[data-state="arrived"] { color: #133831; background: #98e3cf; }
   & i[data-state="away"] { opacity: .6; }
   & b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  & span:last-child { margin-left: auto; color: #9adace; flex: none; }
+  & span:last-child { margin-left: auto; color: #9adace; max-width: 58%; overflow-wrap: anywhere; }
+  & [aria-hidden] { flex: none; }
+  &[data-need] { background: #ffad631a; }
+  &[data-need], &[data-need] span:last-child { color: #ffd2a3; }
   &::after { content: "›"; font-size: 17px; }
 }
 
@@ -2124,5 +2127,11 @@ body[data-mobile] #race-hud[data-view="adventure"] {
       & .av-reading[hidden], & .rh-chart { display: none; }
       & output { margin-left: auto; }
     }
+  }
+}
+
+body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile:has(#av-group-status[data-need]) {
+  & #rh-dots button:last-child::after, & #rh-grip[aria-expanded=false] {
+    box-shadow: inset 0 0 0 2px #ffad63;
   }
 }
