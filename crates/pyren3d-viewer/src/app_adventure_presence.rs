@@ -145,17 +145,26 @@ impl App {
                 Ok(sample)
             }
             Some("board") => {
+                let here = a.book.shelter_access(&a.atlas, p).filter(|s| s.guarded());
+                let offers = here.map_or_else(Vec::new, |_| a.table(p));
                 let sites = |huts: bool| {
                     a.atlas
                         .sites
                         .iter()
-                        .filter(|site| (!huts || site.guarded()) && a.visible(&site.id))
+                        .filter(|site| {
+                            if huts {
+                                site.guarded()
+                                    && (a.visible(&site.id)
+                                        || here.is_some_and(|s| s.id == site.id))
+                            } else {
+                                a.visible(&site.id)
+                                    || offers.iter().any(|offer| offer["id"] == site.id)
+                            }
+                        })
                         .map(|s| json!({"id":s.id,"name":s.name}))
                         .collect::<Vec<_>>()
                 };
-                Ok(
-                    json!({"huts":sites(true),"sites":sites(false),"here":a.book.shelter_access(&a.atlas,p).map(|s| &s.id)}),
-                )
+                Ok(json!({"huts":sites(true),"sites":sites(false),"here":here.map(|s| &s.id)}))
             }
             Some("site") => {
                 let id = v["id"].as_str().unwrap_or("");

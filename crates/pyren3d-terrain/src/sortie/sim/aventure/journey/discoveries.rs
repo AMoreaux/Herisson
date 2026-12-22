@@ -376,18 +376,30 @@ impl Journey {
             .collect()
     }
 
+    const DISTANCE_AWARDS: &'static [(f64, &'static str)] = &[
+        (1000., KM_1),
+        (3000., KM_3),
+        (5000., KM_5),
+        (10000., KM_10),
+        (50000., KM_50),
+        (100000., KM_100),
+        (250000., KM_250),
+        (500000., KM_500),
+        (1000000., KM_1000),
+    ];
+
+    pub(super) fn next_badges(&self) -> Value {
+        let next = |tiers: &[(f64, &str)]| {
+            tiers
+                .iter()
+                .find(|(_, title)| !self.achievements.contains(*title))
+                .map(|(limit, title)| json!({"limit":limit,"title":title}))
+        };
+        json!({"distance":next(Self::DISTANCE_AWARDS),"ascent":next(Self::ASCENT_AWARDS)})
+    }
+
     pub(super) fn distance_awards(&mut self) {
-        for (limit, title) in [
-            (1000., KM_1),
-            (3000., KM_3),
-            (5000., KM_5),
-            (10000., KM_10),
-            (50000., KM_50),
-            (100000., KM_100),
-            (250000., KM_250),
-            (500000., KM_500),
-            (1000000., KM_1000),
-        ] {
+        for &(limit, title) in Self::DISTANCE_AWARDS {
             self.award(self.distance_m >= limit, title);
         }
     }
@@ -400,15 +412,17 @@ impl Journey {
         self.award(count >= 20, PEAKS_20);
     }
 
+    const ASCENT_AWARDS: &'static [(f64, &'static str)] = &[
+        (500., GAIN_500),
+        (1000., GAIN_1000),
+        (5000., GAIN_5000),
+        (10000., GAIN_10000),
+        (25000., GAIN_25000),
+        (50000., GAIN_50000),
+    ];
+
     pub(super) fn ascent_awards(&mut self) {
-        for (limit, title) in [
-            (500., GAIN_500),
-            (1000., GAIN_1000),
-            (5000., GAIN_5000),
-            (10000., GAIN_10000),
-            (25000., GAIN_25000),
-            (50000., GAIN_50000),
-        ] {
+        for &(limit, title) in Self::ASCENT_AWARDS {
             self.award(self.ascent_m >= limit, title);
         }
     }

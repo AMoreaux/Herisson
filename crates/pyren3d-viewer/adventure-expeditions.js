@@ -1,5 +1,6 @@
 import { esc } from "./course.js";
 import { accessText, actions, button, clock, conditionsSource, drop, drops, main, metres, note, num } from "./adventure-ui.js";
+import { nextGoals } from "./adventure-feed.js";
 import { art as productArt, routeKit, supplies, slotNames } from "./adventure-inventory.js";
 
 const specialties = {
@@ -194,10 +195,10 @@ function pin(s, site) {
     active ? "" : site.id, held(s) ? "disabled" : style);
 }
 
-function partners() {
+function partners(destination = "") {
   return globalThis.navigator?.onLine === false
     ? note("Annonces indisponibles hors ligne.")
-    : button("notices", "Trouver une cordée");
+    : button("notices", "Trouver une cordée", destination);
 }
 
 function questTitle(s, site, label, route) {
@@ -460,7 +461,7 @@ function departure(s, item, editing, short) {
   if (editing) {
     primary = main("quest-ready", "Retour à l’expédition", site.id);
   } else if (party || short || blocked) {
-    primary = party ? partners() : main("quest-pack", "Préparer mon sac", site.id);
+    primary = party ? partners(site.id) : main("quest-pack", "Préparer mon sac", site.id);
     secondary = button("gps", partial ? "GPS jusqu’au passage" : "Partir quand même", site.id);
   } else if (activate) {
     primary = main("quest-start", other ? "Remplacer et partir" : "Activer et partir", site.id);
@@ -509,6 +510,7 @@ function routeDetail(s, item, advice, alternative, stock) {
   else if (approach && s.status.gps !== false)
     footer = button("gps", gate.firstBlock ? "GPS jusqu’au passage" : "Partir quand même", site.id);
   const scope = route?.forecast?.round ? "Provisions aller-retour" : loop ? "Provisions pour la boucle" : undefined;
+  const milestones = nextGoals(s.journey).filter(g => g.badge && g.remaining <= (g.axis ? route?.up : route?.metres));
   const heading = `<div class="av-quest-detail" tabindex="-1" data-target="${esc(site.id)}">
     ${questTitle(s, site, label, route)}
     ${route ? `<p class="av-path-stats"><span>${tripLabel(site, route)}</span> <b>${stats(route)}</b></p>` : ""}
@@ -525,11 +527,12 @@ function routeDetail(s, item, advice, alternative, stock) {
     ${forecast(s, site, route.forecast)}
     ${gearLinks}${footer}</div>`;
   return `${heading}
+    ${atHut && !loop && group <= s.status.size && !advice ? actions(partners(site.id)) : ""}
     ${atHut && !packInFooter ? button("quest-pack", "Préparer mon sac", site.id) : ""}
     ${markers(s, site)}
     ${route ? routeSketch(route) : ""}
     ${fallback}
-    ${group > s.status.size && !held(s) && (!atHut || !approach) ? actions(partners()) : ""}
+    ${group > s.status.size && !held(s) && (!atHut || !approach) ? actions(partners(site.id)) : ""}
     ${site.kind === "sommet" && trackedTotal(s, site, route) >= 5
       ? note("Retour autonome · +" + drops(Math.floor(trackedTotal(s, site, route) / 5)) + " estimées en entrant dans un refuge sans secours après ce sommet.") : ""}
     ${site.paidToday ? note("Récompense déjà reçue aujourd’hui. Nouvelle prime demain dans le jeu.")
@@ -537,6 +540,7 @@ function routeDetail(s, item, advice, alternative, stock) {
       : !site.visited && site.prize < trackedTotal(s, site, route) && !active
       ? note(`${drops(site.prize)} à l’arrivée, ${num(trackedTotal(s, site, route))} au total si tu en fais ton objectif.`) : ""}
     ${site.id === "hospice-loop" ? firstLoopAdvice(s.pack) : ""}
+    ${milestones.length ? `<div class="av-loot"><b>Paliers sur le trajet</b>${milestones.map(g => `<span>${esc(g.title)}</span>`).join("")}</div>` : ""}
     ${route?.forecast?.badges.length ? `<div class="av-loot"><b>Succès possibles</b>${route.forecast.badges.map(b => `<span>${esc(b)}</span>`).join("")}</div>` : ""}
     ${forecast(s, site, route?.forecast)}
     ${!s.status.room && s.status.gps === false && !site.visited && !site.goal ? note("La boussole indique le cap vers ton objectif. Équipe un GPS pour lancer le guidage.") : ""}
@@ -575,7 +579,7 @@ function guardian(s, trips, choice, easy, detail) {
     : `Je te propose ${choice.site.name}.`);
   const last = s.journey.last;
   const needParty = choice && minParty(choice) > s.status.size;
-  const localLinks = needParty ? [] : [partners()];
+  const localLinks = needParty ? [] : [partners(choice?.site.id)];
   return `<div class="av-keeper">
     <div class="av-greeting">${art("gardien")}<div>
       <h3>${esc((s.here.meal ? "Bienvenue " : "Notes du gardien ") + where)}</h3>

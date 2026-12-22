@@ -358,8 +358,11 @@ impl Journey {
             .count() as u8
     }
 
-    /// Read-only presentation. Durations are seconds, heights and distances
-    /// metres, and dates Unix seconds. Rest timers use real active seconds.
+    /// Exact counters for intermediate milestones, without rounding near a threshold.
+    pub fn lifetime_metres(&self) -> [f64; 2] {
+        [self.distance_m, self.ascent_m]
+    }
+
     pub fn walk_totals(&self) -> crate::aventure_atlas::WalkTotals {
         crate::aventure_atlas::WalkTotals {
             metres: self.distance_m.round() as u64,
@@ -386,7 +389,7 @@ impl Journey {
             "collective":self.collective_visits,
             "stamps":self.stamps.values().collect::<Vec<_>>(),
             "animals":self.animals.values().collect::<Vec<_>>(),
-            "badgeGroups":discoveries::BADGES,
+            "nextBadges":self.next_badges(), "badgeGroups":discoveries::BADGES,
             "achievements":self.achievements,"cap":self.cap,"pin":self.pin,"ascentPaid":self.ascent_paid,
             "solidarity":self.can_request_meal(run), "rest":self.rest_info(), "rescueCost":self.rescue_cost(run),
             "destination":destination,

@@ -856,3 +856,25 @@ fn summit_bonus_requires_a_door_once_and_survives_rest_but_not_rescue() {
     assert!(j.rest_frame(&mut run, 120.));
     assert_eq!(j.history()[1]["returnPaid"], 40);
 }
+
+#[test]
+fn intermediate_markers_do_not_unlock_a_title_or_pay_an_extra_badge() {
+    let run = new();
+    let mut journey = Journey::new_adventure();
+    journey.distance_m = 10000.;
+    journey.ascent_m = 1000.;
+    journey.effort_awards(&run);
+    let known = journey.achievements.clone();
+    journey.distance_m = 42195.;
+    journey.ascent_m = 4000.;
+    journey.effort_awards(&run);
+    assert_eq!(journey.lifetime_metres(), [42195., 4000.]);
+    assert_eq!(journey.achievements, known);
+    assert_eq!(journey.drops, 300);
+    let next = journey.ui(&run)["nextBadges"].clone();
+    assert_eq!(next["distance"]["title"], "50 km");
+    assert_eq!(next["ascent"]["title"], "5 000 m D+");
+    journey.distance_m = 50000.;
+    journey.distance_awards();
+    assert_eq!(journey.next_badges()["distance"]["title"], "100 km");
+}
