@@ -360,6 +360,7 @@ struct SnowPrint {
 struct SnowTracks {
     cells: array<vec4<u32>,576>,
     marks: array<SnowPrint,192>,
+    poles: array<vec4<u32>,48>,
 }
 @group(0) @binding(9) var<uniform> tracks: SnowTracks;
 
@@ -390,6 +391,16 @@ fn track_relief(world: vec3<f32>, n: vec3<f32>, pixel: f32, snow: f32,
             let width = 0.086+0.068*fresh;
             shade = max(shade,0.52*trench*(1.-smoothstep(0.04,width,d)));
             rim = max(rim,0.76*trench*(1.-smoothstep(0.,0.05,abs(d-width))));
+        }
+        let packed_tip = tracks.poles[(id-1u)/4u][(id-1u)%4u];
+        if packed_tip != 0u {
+            let mm = vec2<i32>(bitcast<i32>(packed_tip << 16u) >> 16u,bitcast<i32>(packed_tip) >> 16u);
+            let d = length(offset-vec2<f32>(mm)*0.001);
+            let fresh = smoothstep(0.48,0.95,min(m.y,snow_cover(world.y)));
+            let hole = fresh*m.z*smoothstep(0.18,0.75,snow);
+            let blur = clamp(pixel*0.55,0.006,0.028);
+            shade = max(shade,hole*(1.-smoothstep(0.029-blur,0.029+blur,d)));
+            rim = max(rim,hole*(1.-smoothstep(0.,0.012+blur,abs(d-0.042))));
         }
         if dot(offset,offset) > 0.0484 { continue; }
         let initial = max(permanent,smoothstep(0.26,0.74,m.y+pocket));

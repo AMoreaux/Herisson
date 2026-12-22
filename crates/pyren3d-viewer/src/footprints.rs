@@ -11,7 +11,8 @@ const SIDE: usize = 48;
 const CELL: f32 = 2.;
 const LIMIT: usize = 192;
 pub const GRID_BYTES: usize = SIDE * SIDE * 4;
-pub const BUFFER_BYTES: usize = GRID_BYTES + LIMIT * 32;
+pub const POLE_OFFSET: usize = GRID_BYTES + LIMIT * 32;
+pub const BUFFER_BYTES: usize = POLE_OFFSET + LIMIT * 4;
 const _: () = assert!(BUFFER_BYTES <= 16384 && LIMIT < 256);
 
 pub fn loose(cover: f32) -> f32 {
@@ -43,6 +44,7 @@ pub fn winter_footing(
 }
 
 struct Print {
+    pole: Option<Vec2>,
     previous: Option<Vec2>,
     center: Vec2,
     altitude: f32,
@@ -55,6 +57,7 @@ struct Print {
 #[derive(Default)]
 pub struct Grid {
     pub cells: Vec<u32>,
+    pub poles: Vec<u32>,
     pub marks: Vec<[[f32; 4]; 2]>,
     pub origin: Vec2,
     nearby: Vec<(usize, f32)>,
@@ -63,6 +66,7 @@ pub struct Grid {
 impl Grid {
     fn rebuild(&mut self, here: Vec2, prints: &VecDeque<Print>, hooves: &VecDeque<Print>) {
         self.marks.clear();
+        self.poles.clear();
         if prints.is_empty() && hooves.is_empty() {
             return;
         }
@@ -103,8 +107,15 @@ impl Grid {
                     })
             });
             let start = link.unwrap_or(p.center) - self.origin;
-            let lo = ((at.min(start) - 0.22) / CELL).floor().as_ivec2();
-            let hi = ((at.max(start) + 0.22) / CELL).floor().as_ivec2();
+            // One packed pair of millimetre offsets per boot keeps the
+            // lookup under WebGL's 16 KiB limit. Zero means no pole.
+            let tip = p.pole.unwrap_or(p.center) - self.origin;
+            self.poles.push(p.pole.map_or(0, |pos| {
+                let v = ((pos - p.center) * 1000.).round().as_ivec2();
+                u32::from(v.x as u16) | (u32::from(v.y as u16) << 16)
+            }));
+            let lo = ((at.min(start).min(tip) - 0.22) / CELL).floor().as_ivec2();
+            let hi = ((at.max(start).max(tip) + 0.22) / CELL).floor().as_ivec2();
             self.marks.push([
                 [p.center.x, p.center.y, p.forward.x, p.forward.y],
                 [
@@ -162,7 +173,15 @@ impl Footprints {
         (self.contact.replace(foot) != Some(foot)).then_some(foot)
     }
 
-    pub fn stamp(&mut self, sole: Vec3, heading: f32, foot: usize, pack: &Snowpack, glacier: bool) {
+    pub fn stamp(
+        &mut self,
+        sole: Vec3,
+        heading: f32,
+        foot: usize,
+        pack: &Snowpack,
+        glacier: bool,
+        pole: Option<Vec2>,
+    ) {
         let cover = pack.cover(sole.y);
         // Higher slopes may carry permanent snow, even in summer. The
         // terrain shader checks the exact exposure and patch at each pixel.
@@ -187,6 +206,7 @@ impl Footprints {
             .map(|last| last.center);
         self.continuous = true;
         self.prints.push_back(Print {
+            pole: pole.filter(|_| loose(cover) > 0.),
             previous,
             center: sole.xz(),
             altitude: sole.y,
@@ -296,7 +316,7 @@ mod tests {
             if i == 2 {
                 steps.contact(0., false);
             }
-            steps.stamp(Vec3::new(0., 3000., z), 0., i % 2, &pack, true);
+            steps.stamp(Vec3::new(0., 3000., z), 0., i % 2, &pack, true, None);
         }
         steps.update(0., Vec2::ZERO, &pack);
         let links = |grid: &Grid| grid.marks.iter().map(|m| m[1][3]).collect::<Vec<_>>();
@@ -313,10 +333,10 @@ mod tests {
         let mut steps = Footprints::default();
         let mut pack = Snowpack::default();
         let sole = Vec3::new(0., 1800., 0.);
-        steps.stamp(sole, 0., 0, &pack, false);
+        steps.stamp(sole, 0., 0, &pack, false, None);
         assert!(!steps.update(1., Vec2::ZERO, &pack));
         pack.bands = [[1.; 4]; 4];
-        steps.stamp(sole, 0., 0, &pack, false);
+        steps.stamp(sole, 0., 0, &pack, false, None);
         assert!(steps.update(0., Vec2::ZERO, &pack));
         assert_eq!(steps.grid.marks[0][1][1], 1.);
         pack.bands = [[0.; 4]; 4];
@@ -332,7 +352,7 @@ mod tests {
             let mut steps = Footprints::default();
             let mut pack = Snowpack::default();
             pack.bands = [[1.; 4]; 4];
-            steps.stamp(Vec3::Y * 3000., 0., 0, &pack, false);
+            steps.stamp(Vec3::Y * 3000., 0., 0, &pack, false, None);
             for _ in 0..ticks {
                 weather(&mut pack, 12. / ticks as f32, wind, snow);
                 steps.update(2. / ticks as f32, Vec2::ZERO, &pack);
@@ -347,7 +367,7 @@ mod tests {
         assert!((storm - after(14., 4., 120)).abs() < 1e-5);
         let mut pack = Snowpack::default();
         let mut steps = Footprints::default();
-        steps.stamp(Vec3::Y * 3200., 0., 0, &pack, false);
+        steps.stamp(Vec3::Y * 3200., 0., 0, &pack, false, None);
         weather(&mut pack, 40., 14., 4.);
         assert!(steps.update(1., Vec2::ZERO, &pack));
         assert!(steps.prints.is_empty());
@@ -392,11 +412,28 @@ mod tests {
     }
 
     #[test]
+    fn pole_crosses_cells_with_the_boot_and_disappears_on_bare_ground() {
+        let mut steps = Footprints::default();
+        let mut pack = Snowpack::default();
+        pack.bands = [[1.; 4]; 4];
+        let tip = Some(Vec2::new(-0.32, 1.08));
+        steps.stamp(Vec3::new(0.31, 3000., 1.), 0., 0, &pack, false, tip);
+        steps.update(0., Vec2::ZERO, &pack);
+        assert_eq!(steps.grid.poles[0] as i16, -630);
+        assert_eq!(steps.grid.poles[0] >> 16, 80);
+        assert_eq!(steps.grid.cells[24 * SIDE + 23], 1);
+        pack.bands = [[0.; 4]; 4];
+        steps.stamp(Vec3::new(0.31, 3000., 1.), 0., 1, &pack, false, tip);
+        steps.update(0., Vec2::ZERO, &pack);
+        assert_eq!(steps.grid.poles[1], 0);
+    }
+
+    #[test]
     fn the_grid_tracks_world_positions_and_limits_overlapping_prints() {
         let mut steps = Footprints::default();
         let pack = Snowpack::default();
         for i in 0..LIMIT + 10 {
-            steps.stamp(Vec3::new(-2., 3200., -4.), 90., i % 2, &pack, false);
+            steps.stamp(Vec3::new(-2., 3200., -4.), 90., i % 2, &pack, false, None);
         }
         let here = Vec2::new(-2., -4.);
         steps.update(0., here, &pack);
@@ -404,7 +441,7 @@ mod tests {
         assert_eq!(grid.marks.len(), LIMIT);
         assert_eq!(grid.cells.len() * 4, GRID_BYTES);
         assert_eq!(
-            GRID_BYTES + std::mem::size_of_val(grid.marks.as_slice()),
+            GRID_BYTES + std::mem::size_of_val(grid.marks.as_slice()) + grid.poles.len() * 4,
             BUFFER_BYTES
         );
         assert!(grid.marks[0][0][2] > 0.99);
