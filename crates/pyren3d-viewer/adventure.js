@@ -41,13 +41,15 @@ const book =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4a2 2 0 0 1 2-2h12v17H7a2 2 0 0 0 0 4h12M5 4v17m3-8 3-5 2 3 1-1 2 3H8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';
 
 export function mapPlace(place, route, enter = false) {
-  const kinds = { refuge: place.guarded ? "Refuge gardé" : "Refuge", sommet: "Sommet", lac: "Lac", col: "Col", eau: "Point d’eau", bivouac: "Bivouac" };
+  const kinds = { ferrata: "Via ferrata · Départ", refuge: place.guarded ? "Refuge gardé" : "Refuge", sommet: "Sommet", lac: "Lac", col: "Col", eau: "Point d’eau", bivouac: "Bivouac" };
   const details = [kinds[place.kind] || "Lieu visité"];
   if (place.alt != null) details.push((place.estimated ? "≈ " : "") + num(place.alt) + " m");
   const metrics = enter ? ["Sur place"] : route
     ? [metres(route.metres), "D+ " + num(route.up) + " m", "≈ " + clock(route.seconds)]
     : [metres(place.distance) + " à vol d’oiseau"];
-  const services = place.kind === "eau" ? (place.potable ? "Eau potable dans le jeu" : "Eau non garantie") : place.guarded ? ["Eau", place.meal && "Repas", "Repos"].filter(Boolean).join(" · ") : "";
+  const services = place.kind === "ferrata"
+    ? "Dans le jeu, équipe le casque et le baudrier, garde la longe de via ferrata dans le sac et libère tes mains. Rejoins le départ à pied pour grimper."
+    : place.kind === "eau" ? (place.potable ? "Eau potable dans le jeu" : "Eau non garantie") : place.guarded ? ["Eau", place.meal && "Repas", "Repos"].filter(Boolean).join(" · ") : "";
   const warning = route?.access?.firstBlock?.reason || route?.access?.reason;
   return '<button class="av-pin-close" aria-label="Fermer">×</button><small>' + esc(details.join(" · ")) +
     '</small><h2 id="av-place-title">' + esc(place.name) + '</h2><strong>' + esc(metrics.join(" · ")) +
@@ -660,6 +662,14 @@ export function adventureDesk() {
     const { av, id = "", slot, name, mode } = el.dataset;
     notice("");
     try {
+      if (av === "sacs") {
+        const route = live.journal.sacs;
+        if (route && e.detail <= 1) {
+          command("sacs", { forward: route.active ? !route.forward : route.forward });
+          compass.aim(null);
+        }
+        return;
+      }
       if (av === "climb-trial" || av === "climb-choose") {
         if (e.detail > 1) return;
         const panel = el.closest("[data-trial]");
@@ -1061,25 +1071,26 @@ export function adventureDesk() {
       playerPins.delete(id);
     }
   });
+  let sacsPin;
   placesLayer.addEventListener("click", e => {
     const id = e.target.closest("button")?.dataset.id;
     if (!id) return;
-    const known = explorer.known(id);
+    const known = id === "sacs" ? sacsPin : explorer.known(id);
     const place = known && !known.visited ? known : command("visited", { id }).place;
     if (!place) return;
     let route;
     const enter = live.journal.door?.id === id && goal.classList.contains("av-enter");
-    if (place.kind !== "eau" && !enter && (live.journal.gps || live.journal.door?.ready)) {
+    if (place.kind !== "eau" && place.kind !== "ferrata" && !enter && (live.journal.gps || live.journal.door?.ready)) {
       try { route = command("preview", { id }); } catch { /* Distance directe si le calcul est indisponible. */ }
     }
-    if (place.kind === "eau") {
+    if (place.kind === "eau" || place.kind === "ferrata") {
       const [x,y] = live.journal.position;
       place.distance = Math.hypot(place.xy[0]-x, place.xy[1]-y);
     }
     placeCard.innerHTML = mapPlace(place, route, enter);
     placeCard.querySelector(".av-pin-close").onclick = () => placeCard.close();
     const go = placeCard.querySelector(".av-pin-go");
-    const bearing = known && !known.visited && (!live.journal.gps || place.kind === "eau");
+    const bearing = known && !known.visited && (!live.journal.gps || place.kind === "eau" || place.kind === "ferrata");
     if (bearing) go.textContent = "Indiquer le cap";
     go.onclick = () => {
       placeCard.close();
@@ -1253,7 +1264,12 @@ export function adventureDesk() {
     const explored = explorer.sync(overview, s?.journal);
     if (!overview && placeCard.open) placeCard.close();
     if (overview && (pins.hidden || pins.dataset.rev !== String(s.journal.rev))) {
-      const places = explored || command("visited").places;
+      const places = [...(explored || command("visited").places)];
+      const { xy } = command("sacs-map");
+      if (xy) {
+        sacsPin = { id: "sacs", xy, kind: "ferrata", name: "Via ferrata de Sacs" };
+        places.push(sacsPin);
+      }
       pins.dataset.rev = String(s.journal.rev);
       placesLayer.replaceChildren(...places.map(place => {
         const pin = document.createElement("button");
@@ -1292,8 +1308,11 @@ export function adventureDesk() {
     setText(gap, j.ghost || "");
     if (j.sight) setText(optics.querySelector("button"), "Identifier ×" + j.sight);
     resume.toggleAttribute("hidden", !s.idlePaused);
-    const label = s.idlePaused ? resume.textContent : nextStep(j, s.walkRemaining ?? (s.suspendedWalk ? 0 : null));
-    const action = s.idlePaused ? "resume" : "suggest";
+    const cable = !j.incident && !j.distress && !j.busy && !j.rest && !j.camp && !j.room && j.sacs;
+    const label = s.idlePaused ? resume.textContent : cable
+      ? cable.active ? `Sacs ${cable.section}/${cable.total} · Demi-tour` : cable.forward ? "Sacs · Grimper" : "Sacs · Désescalader"
+      : nextStep(j, s.walkRemaining ?? (s.suspendedWalk ? 0 : null));
+    const action = s.idlePaused ? "resume" : cable ? "sacs" : "suggest";
     if (goal.dataset.av !== action) goal.dataset.av = action;
     goal.classList.toggle("av-enter", !!j.door?.ready && !s.idlePaused && !j.incident && !j.camp && !j.busy && !j.rest);
     goal.toggleAttribute("hidden", !label);
