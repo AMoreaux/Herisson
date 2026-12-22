@@ -671,6 +671,7 @@ impl Journey {
             glycogen_g: rt.state.glycogen_g,
         });
         self.sacs = None;
+        self.rock = None;
         self.outing = Outing::default();
         self.events = events::Events::default();
         self.approval = None;

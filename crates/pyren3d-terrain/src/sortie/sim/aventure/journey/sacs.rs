@@ -61,7 +61,7 @@ pub(super) struct Sacs {
     forward: bool,
 }
 
-fn here(run: &Sortie) -> Option<[f64; 3]> {
+pub(super) fn here(run: &Sortie) -> Option<[f64; 3]> {
     run.samples
         .last()
         .or(run.origin.as_ref())
@@ -125,6 +125,38 @@ impl Sacs {
 }
 
 impl Journey {
+    pub(super) fn hold(
+        &mut self,
+        run: &mut Sortie,
+        pack: &mut Pack,
+        following: bool,
+        end: [f64; 3],
+    ) -> Result<Progress, &'static str> {
+        let position = here(run).ok_or(AWAY)?;
+        let step = self.step_at_site(
+            run,
+            crate::sortie::sim::ManualInput {
+                pos: position,
+                moved_m: 0.,
+                slope: 0.,
+                difficulty: None,
+                surface: crate::physio::model::Surface::Rock,
+                boost: false,
+            },
+            following,
+            None,
+        );
+        if step.frame.is_none() {
+            return Err("Arrêt en paroi.");
+        }
+        pack.tick(run);
+        return Ok(Progress {
+            position,
+            step,
+            travelled_3d_m: 0.,
+            remaining_3d_m: super::super::climbing::distance(position, end),
+        });
+    }
     pub const SACS_START: [f64; 2] = [LINE[0][0], LINE[0][1]];
 
     pub fn on_sacs(&self) -> bool {
@@ -135,8 +167,8 @@ impl Journey {
         self.sacs.map(|s| s.forward)
     }
 
-    pub fn sacs_allows(&self, op: &str) -> bool {
-        !self.on_sacs()
+    pub fn climb_allows(&self, op: &str) -> bool {
+        !self.on_climb()
             || matches!(
                 op,
                 "decide" | "eat" | "drink" | "light" | "battery" | "blanket" | "pin" | "ghost"
@@ -154,6 +186,9 @@ impl Journey {
     }
 
     fn sacs_pitch(&self, run: &Sortie, forward: bool) -> Result<Sacs, &'static str> {
+        if self.rock.is_some() {
+            return Err(AWAY);
+        }
         let mut path = if let Some(active) = self.sacs {
             active
         } else {
@@ -200,30 +235,7 @@ impl Journey {
             && !self.waiting()
             && (self.stopped(run) || pack.busy_s() > 0 || run.rt.standing_still())
         {
-            let position = here(run).ok_or(AWAY)?;
-            let step = self.step_at_site(
-                run,
-                crate::sortie::sim::ManualInput {
-                    pos: position,
-                    moved_m: 0.,
-                    slope: 0.,
-                    difficulty: None,
-                    surface: crate::physio::model::Surface::Rock,
-                    boost: false,
-                },
-                following,
-                None,
-            );
-            if step.frame.is_none() {
-                return Err("Arrêt en paroi.");
-            }
-            pack.tick(run);
-            return Ok(Progress {
-                position,
-                step,
-                travelled_3d_m: 0.,
-                remaining_3d_m: super::super::climbing::distance(position, pitch.end),
-            });
+            return self.hold(run, pack, following, pitch.end);
         }
         let progress = pitch.advance(run, pack, self, following).map_err(reason)?;
         self.sacs = if progress.remaining_3d_m == 0. {
@@ -342,7 +354,7 @@ mod tests {
         for _ in 0..15 {
             j.step_sacs(&mut run, &mut pack, true, true).unwrap();
         }
-        assert!(!j.sacs_allows("move"));
+        assert!(!j.climb_allows("move"));
         resume(&mut j, &mut run, &mut pack);
         for _ in 0..100 {
             j.step_sacs(&mut run, &mut pack, false, true).unwrap();

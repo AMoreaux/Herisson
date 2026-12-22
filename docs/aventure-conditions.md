@@ -79,7 +79,7 @@ Le profil regroupe les portions contiguës par type et surface et sépare les mo
 
 Le moteur Rust `aventure::climbing::Pitch::advance` simule une seconde sur un segment droit défini par deux positions, une technique, une difficulté de jeu entre 0 et 1 et une exigence de corde. Le rocher équipé et le rappel demandent une longueur de corde explicite. Le rappel descend uniquement. La via ferrata et la glace raide utilisent leurs propres équipements. Ces réglages servent au jeu.
 
-L’appelant doit avoir validé le passage, la cordée et les conditions. L’entrée sur la via ferrata de Sacs est explicite. Le GPS ne déclenche aucune escalade. La limite de marche reste en vigueur. Un refus (équipement, pause, action en cours, position hors du segment ou longueur terminée) laisse la sortie et le sac intacts.
+L’appelant doit avoir validé le passage, la cordée et les conditions. L’entrée sur la via ferrata de Sacs et les voies équipées est explicite. Le GPS ne déclenche aucune escalade. La limite de marche reste en vigueur. Un refus (équipement, pause, action en cours, position hors du segment ou longueur terminée) laisse la sortie et le sac intacts.
 
 - Le dernier point enregistré dans la sortie suffit pour reprendre avec la même longueur. Le pas est borné au point final. L’appel consomme déjà la seconde de la sortie et du sac. L’horloge civile reste gérée par l’appelant comme en marche.
 - La progression suit la distance en trois dimensions. Le carnet garde la distance horizontale et son filtre de dénivelé habituel. Sur une verticale, le temps actif et le dénivelé continuent sans ajouter de mètres horizontaux.
@@ -177,3 +177,20 @@ python3 scripts/bench-adventure-party.py
 Le script crée une base temporaire privée, désactive l’écoute TCP et applique les cinq migrations de sauvegarde, d’admission, de cordée, de records et de passages. Il ouvre dix connexions SQL indépendantes, vérifie le refus d’une onzième place et contrôle les droits de lecture. Les cordées de quatre, quatre et deux joueurs transmettent chacune une position par membre toutes les 400 ms. La période initiale dure 8 secondes en mode court ou 60 secondes par défaut. Le premier joueur perd ensuite sa connexion pendant 6 secondes. Le test vérifie l’arrêt de sa seule cordée, la récupération de sa place et une nouvelle confirmation commune au sommet.
 
 Les percentiles et le maximum mesurent la durée des appels locaux à PostgreSQL via `libpq`, en millisecondes. Les comptes, positions et sauvegardes sont synthétiques. Le parcours court accélère les déplacements pour atteindre les zones de contrôle. Les mesures excluent le réseau, l’authentification distante, la diffusion Realtime et le rendu 3D. Une erreur de requête ou un contrôle non satisfait interrompt le test.
+
+### Voies équipées et rappel
+
+Les [deux voies](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/rock.rs) sont fictives. Les repères, relais et exigences de matériel sont inventés pour le jeu. Ils ne donnent aucune indication sur les possibilités d’escalade sur place.
+
+| Voie | Longueurs | Relais intermédiaires | Corde minimale dans le jeu |
+| --- | ---: | ---: | ---: |
+| Les Dalles claires | 2 | 1 | 40 m |
+| Le Pilier roux | 3 | 2 | 60 m |
+
+Sur la carte, sélectionne la voie puis **Indiquer le cap**. Vérifie le kit **Voie équipée** dans ton sac, libère tes mains et rejoins le pied à moins de 4 m avec au plus 7 m d’écart vertical. Deux cordes courtes ne se cumulent pas. L’orage et les fortes rafales ferment l’entrée.
+
+- **Grimper** engage une seule longueur. **Demi-tour** inverse la progression sur cette longueur.
+- Au relais, le personnage s’arrête et récupère tant que la simulation avance. Tu peux rester sur place, grimper, désescalader ou descendre en rappel.
+- Le rappel part du haut ou d’un relais et exige le kit **Rappel**. Une fois engagé, il va jusqu’au prochain relais ou au pied. Aux deux extrémités, la marche reprend.
+
+Le suivi vérifié transmet uniquement l’action et l’effort par seconde. Le serveur retrouve la voie depuis la position et contrôle le matériel. La sauvegarde conserve le point d’entrée, la longueur et l’action en cours, y compris au repos. Avec les tuiles générées, lancer `cargo test --locked -p pyren3d-terrain --bin adventure rock_replay -- --ignored`.

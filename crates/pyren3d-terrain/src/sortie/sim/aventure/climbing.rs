@@ -91,7 +91,7 @@ impl Pitch {
         (pace * if descending { 0.8 } else { 1. }, work)
     }
 
-    fn ready(
+    pub(super) fn ready(
         &self,
         run: &Sortie,
         pack: &Pack,

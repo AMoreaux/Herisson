@@ -11,7 +11,7 @@ const snapshots = JSON.parse(execFileSync("cargo", [
 
 async function exercise(samples) {
   const { adventureDesk } = await import("/adventure.js");
-  const cableOrders = [];
+  const cableOrders = [], wallOrders = [];
   let thumbnails = 0, hidden = 0, comparisons = 0, visits = 0, north = 0, toggles = 0;
   const clear = CanvasRenderingContext2D.prototype.clearRect;
   CanvasRenderingContext2D.prototype.clearRect = function (...args) {
@@ -21,7 +21,11 @@ async function exercise(samples) {
   };
   window.pyren3dCourse = raw => {
     const { op, view, id } = JSON.parse(raw);
-    if (op === "sacs-map") return JSON.stringify({ xy: [-6588.65, -4540.09] });
+    if (op === "sacs-map") return JSON.stringify({ xy: [-6588.65, -4540.09], routes: [{id:"dalles", name:"Les Dalles claires", xy:[2577,5590], rope:40,total:2}] });
+    if (op === "rock") {
+      wallOrders.push(JSON.parse(raw).rock);
+      return "{}";
+    }
     if (op === "sacs") {
       cableOrders.push(JSON.parse(raw).forward);
       return "{}";
@@ -130,6 +134,9 @@ async function exercise(samples) {
   if (visits !== 2) throw Error("Unexpected pin refresh count");
   at(".av-north").click();
   if (north !== 1) throw Error("Missing north command");
+  at("#av-visit-dalles").click();
+  if (!at("#av-place").textContent.includes("Voie fictive") || !at("#av-place").textContent.includes("40 m")) throw Error("Missing route detail");
+  at("#av-place .av-pin-go").click();
   at("#av-visit-sacs").click();
   if (!at("#av-place").open || at("#av-place .av-pin-go").textContent !== "Indiquer le cap") throw Error("Missing Sacs approach");
   at("#av-place .av-pin-go").click();
@@ -149,6 +156,19 @@ async function exercise(samples) {
   if (!at("#av-goal").textContent.includes("Demi-tour")) throw Error("Missing cable turn");
   at("#av-goal").click();
   delete journal.sacs;
+  journal.rock = {name:"Les Dalles claires", section:0, total:2, rope:40, action:"rest"};
+  tick(live);
+  at("#av-goal").click();
+  if (at("#av-wall [data-rock=rappel]")) throw Error("Rappel at base");
+  at("#av-wall [data-rock=climb]").click();
+  journal.rock.section = 1;
+  tick(live);
+  at("#av-goal").click();
+  at("#av-wall [data-rock=rappel]").click();
+  journal.rock.action = "rappel";
+  tick(live);
+  if (!at("#av-goal").disabled || wallOrders.join() !== "climb,rappel") throw Error("Wrong wall orders");
+  delete journal.rock;
   tick(live);
   if (cableOrders.join() !== "true,false" || at("#av-goal").dataset.av === "sacs") throw Error("Wrong cable orders");
   at("#av-quick [data-av=shop]").click();
