@@ -41,7 +41,7 @@ export function trackPanelDrag(start, begin, move, finish, target = window) {
   target.addEventListener("blur", end, { signal: gesture.signal });
 }
 
-export function hudLayout(root, onDragStart) {
+export function hudLayout(root, onDragStart, setExpanded) {
   const device = document.body.hasAttribute("data-mobile") ? "mobile" : "desktop";
   const key = "pyren3d.hud-layout.v1." + device;
   const offsets = loadOffsets(key);
@@ -91,8 +91,18 @@ export function hudLayout(root, onDragStart) {
     const drawers = element.querySelectorAll(
       "#rh-speeds,#rh-readings,#rh-stats-info,#rh-route-info,#rh-conditions,#rh-view-list",
     );
-    const { x, y } = offsets.get(selector) ?? { x: 0, y: 0 };
-    const zone = { selector, element, handle, drawers, separate, x, y, dx: 0, dy: 0 };
+    const { x = 0, y = 0, folded } = offsets.get(selector) ?? {};
+    const fold = element.querySelector(":scope > .rh-fold");
+    const zone = { selector, element, handle, drawers, separate, fold, x, y, dx: 0, dy: 0 };
+    if (fold) {
+      setExpanded(fold, folded !== true);
+      fold.onclick = event => {
+        if (event.detail) fold.blur();
+        setExpanded(fold, fold.getAttribute("aria-expanded") !== "true");
+        move(zone, zone.x, zone.y);
+        save();
+      };
+    }
     zones.push(zone);
     observer.observe(element);
     for (const drawer of drawers) observer.observe(drawer);
@@ -148,7 +158,8 @@ export function hudLayout(root, onDragStart) {
   function move(zone, x, y) {
     zone.x = x;
     zone.y = y;
-    if (x || y || zone.separate) offsets.set(zone.selector, { x, y });
+    const folded = zone.fold?.getAttribute("aria-expanded") === "false";
+    if (x || y || folded) offsets.set(zone.selector, { x, y, folded });
     else offsets.delete(zone.selector);
     place(zone);
   }
@@ -166,6 +177,7 @@ export function hudLayout(root, onDragStart) {
       if (handle.hidden) return;
     } else {
       const bounds = [rect];
+      if (zone.fold) bounds.push(zone.fold.getBoundingClientRect());
       for (const drawer of zone.drawers) bounds.push(...drawer.getClientRects());
       const left = Math.min(...bounds.map(r => r.left)) - dx;
       const right = Math.max(...bounds.map(r => r.right)) - dx;
@@ -189,7 +201,10 @@ export function hudLayout(root, onDragStart) {
   new MutationObserver(refresh).observe(root, { attributes: true, attributeFilter: ["data-view", "data-map"] });
   function reset() {
     offsets.clear();
-    for (const zone of zones) zone.x = zone.y = 0;
+    for (const zone of zones) {
+      zone.x = zone.y = 0;
+      if (zone.fold) setExpanded(zone.fold, true);
+    }
     refresh();
     save();
   }

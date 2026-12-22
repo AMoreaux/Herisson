@@ -15,9 +15,9 @@ test("an expanded panel or a smaller window limits the same requested offset", (
 });
 
 test("restore only valid positions, including negative offsets", () => {
-  const saved = { clock: { x: -40, y: 0 }, views: null, tools: { x: "3", y: 2 } };
+  const saved = { clock: { x: -40, y: 0 }, dock: { x: 0, y: 0, folded: true }, views: null, tools: { x: "3", y: 2 } };
   const localStorage = { getItem: key => key === "desktop" ? JSON.stringify(saved) : null };
-  assert.deepEqual([...loadOffsets("desktop", { localStorage })], [["clock", saved.clock]]);
+  assert.deepEqual([...loadOffsets("desktop", { localStorage })], [["clock", saved.clock], ["dock", saved.dock]]);
   assert.equal(loadOffsets("mobile", { localStorage }).size, 0);
 });
 

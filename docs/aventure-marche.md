@@ -150,7 +150,7 @@ Balaie vers la droite pour accéder aux actions et à l’équipement, puis enco
 
 Touche la frontale pour l’allumer ou l’éteindre. Un appui long ou un clic droit permet de régler sa puissance et de consulter son autonomie. Touche les crampons pour les chausser ou les retirer. Sur ordinateur, les raccourcis **Maj + 1** à **Maj + 4** activent respectivement la main gauche, la main droite, la frontale et les crampons quand ces commandes sont visibles.
 
-Sur ordinateur, les jauges et la consigne sont à gauche, les actions et l’équipement au centre, les mesures et le guidage à droite. Survole un panneau pour le réduire, puis clique sur son icône pour le rouvrir. Les réglages se trouvent près de la météo.
+Sur ordinateur, les jauges et la consigne sont à gauche, les actions et l’équipement au centre, les mesures et le guidage à droite. Survole un panneau pour le réduire, puis clique sur son icône pour le rouvrir. Un point orange sur une icône signale un besoin. Le jeu mémorise aussi les panneaux réduits sur cet appareil. Pour tout rouvrir aux positions initiales, choisis **Réinitialiser la disposition** dans les réglages près de la météo.
 
 Sur téléphone, touche la poignée pour replier le panneau ou retrouver la dernière vue. Un long glissement permet de passer directement d’une extrémité à l’autre. Le déplacement continue pendant la consultation. Utilise la pause pour prendre le temps de lire.
 

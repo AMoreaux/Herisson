@@ -962,15 +962,11 @@ function init() {
   };
   seat.onpointercancel = () => { drag = null; };
   const desktop = !body.hasAttribute("data-mobile") && desktopPanels(root);
-  for (const button of root.querySelectorAll(".rh-fold")) {
-    button.onclick = event => {
-      const open = button.getAttribute("aria-expanded") !== "true";
-      if (event.detail) button.blur();
-      button.setAttribute("aria-expanded", String(open));
-      button.querySelector("path").setAttribute("d", paths[open ? "arrow" : button.dataset.symbol]);
-      button.title = (open ? "Réduire" : "Afficher") + " · " + button.querySelector("span").textContent;
-      button.setAttribute("aria-label", button.title);
-    };
+  function setExpanded(button, open) {
+    button.setAttribute("aria-expanded", String(open));
+    button.querySelector("path").setAttribute("d", paths[open ? "arrow" : button.dataset.symbol]);
+    button.title = (open ? "Réduire" : "Afficher") + " · " + button.querySelector("span").textContent;
+    button.setAttribute("aria-label", button.title);
   }
   const scenery = root.querySelector("#rh-scenery");
   function expandControls(open) {
@@ -1019,7 +1015,7 @@ function init() {
     tick();
   });
   const pages = mobileSheet && mobileActions(root, () => { clearTimeout(hold); hands.cancel(); });
-  const layout = hudLayout(root, () => { clearTimeout(hold); hands.cancel(); });
+  const layout = hudLayout(root, () => { clearTimeout(hold); hands.cancel(); }, setExpanded);
   const adventure = adventureDesk();
   const mapTools = touchView && mobileMapTools(touchView);
   const dream = mountCampDream(
