@@ -35,6 +35,21 @@ pub(super) struct Appearance {
     strapped_axe: &'static str,
 }
 
+impl Article {
+    fn height(self) -> f32 {
+        0.181 + self.capacity as f32 / 1000. * 0.0028
+    }
+
+    fn top(self) -> f32 {
+        self.height()
+            + if self.capacity >= 20_000 {
+                1.26 + 0.082
+            } else {
+                1.292
+            }
+    }
+}
+
 impl Appearance {
     pub(super) fn holding(&self) -> bool {
         self.hands.iter().any(|a| !a.id.is_empty())
@@ -52,6 +67,37 @@ fn length(id: &str, fallback: f32) -> f32 {
 }
 
 impl Outfit {
+    pub fn headlamp(&self) -> u8 {
+        self.adventure
+            .filter(|a| !a.lamp.is_empty())
+            .map_or(0, |a| a.light)
+    }
+
+    pub fn snow_gear(&self) -> crate::adventure_powder::Gear {
+        let a = self.adventure.unwrap_or_default();
+        let gear = self.gesture_gear();
+        crate::adventure_powder::Gear {
+            shirt: if self.top.is_some() { a.shirt } else { "" },
+            hood: gear.jacket,
+            bag: if gear.straps { a.bag.id } else { "" },
+            bag_top: a.bag.top(),
+        }
+    }
+
+    pub fn gesture_gear(&self) -> crate::adventure_gestures::Gear {
+        use TypeCouche::{Veste, VesteIsolante};
+        crate::adventure_gestures::Gear {
+            // The two-litre belt has no shoulder straps.
+            straps: self
+                .adventure
+                .is_some_and(|a| !a.bag.id.is_empty() && a.bag.capacity != 2000),
+            jacket: matches!(self.top, Some(Veste | VesteIsolante)),
+            occupied: self.poles == Place::On
+                || self.axe == Place::On
+                || self.adventure.is_some_and(|a| a.holding()),
+        }
+    }
+
     /// Keep the inventory intact while both hands are folding the fly.
     pub fn free_hands(&mut self) {
         if let Some(a) = &mut self.adventure {
@@ -95,6 +141,7 @@ impl Outfit {
                 .map(|(id, kind, capacity)| Article { id, kind, capacity })
                 .unwrap_or_default()
         };
+        let lamp = model(2);
         let a = Appearance {
             style,
             shorts: value["shorts"]
@@ -104,7 +151,7 @@ impl Outfit {
                 .map_or("", |(id, _, _)| id),
             shirt: model(0).id,
             shoes: model(1).id,
-            lamp: model(2).id,
+            lamp: if lamp.kind == "lamp" { lamp.id } else { "" },
             bag: model(3),
             pockets: [model(4), model(5)],
             hands: [model(6), model(7)],
@@ -363,14 +410,23 @@ impl Wardrobe {
         if !a.lamp.is_empty() {
             kit.front_light(a);
         }
-        kit.joint = self.back;
-        if matches!(look.top, Some(Veste | VesteIsolante)) {
+        if look.gesture_gear().jacket {
+            kit.joint = COLLAR as u8;
             kit.pad(
                 Vec3::new(0., 1.488, -0.089),
                 Vec3::new(0.125, 0.07, 0.095),
                 fabric,
             );
+            for side in [-1., 1.] {
+                kit.rod(
+                    Vec3::new(side * 0.095, 1.494, -0.065),
+                    Vec3::new(side * 0.058, 1.47, 0.091),
+                    0.042,
+                    fabric,
+                );
+            }
         }
+        kit.joint = self.back;
         kit.equipment(a, self.feet);
     }
 }

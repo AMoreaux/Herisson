@@ -1,16 +1,30 @@
-//! Pyrénées 3D viewer.
+//! Hérisson viewer.
 //!
 //! The wasm entry point is compiled only for `wasm32-unknown-unknown`. A native
 //! `cargo test --workspace` therefore does not build the GPU stack.
 
 #[cfg(any(target_arch = "wasm32", test))]
+mod adventure_breath;
+#[cfg(any(target_arch = "wasm32", test))]
 mod adventure_camera;
 #[cfg(any(target_arch = "wasm32", test))]
 mod adventure_clock;
 #[cfg(any(target_arch = "wasm32", test))]
+mod adventure_encounter;
+#[cfg(any(target_arch = "wasm32", test))]
+mod adventure_gaze;
+#[cfg(any(target_arch = "wasm32", test))]
+mod adventure_gestures;
+#[cfg(any(target_arch = "wasm32", test))]
+mod adventure_headlamps;
+#[cfg(any(target_arch = "wasm32", test))]
 mod adventure_labels;
 #[cfg(any(target_arch = "wasm32", test))]
 mod adventure_playback;
+#[cfg(any(target_arch = "wasm32", test))]
+mod adventure_powder;
+#[cfg(any(target_arch = "wasm32", test))]
+mod adventure_spindrift;
 #[cfg(any(target_arch = "wasm32", test))]
 mod bivouac;
 #[cfg(any(target_arch = "wasm32", test))]
@@ -22,6 +36,8 @@ mod exploration_bench;
 #[cfg(any(target_arch = "wasm32", test))]
 mod exploration_perf;
 #[cfg(any(target_arch = "wasm32", test))]
+mod footprints;
+#[cfg(any(target_arch = "wasm32", test))]
 mod gps_ribbon;
 #[cfg(any(target_arch = "wasm32", test))]
 mod graphics;
@@ -32,6 +48,8 @@ mod lake_relief;
 #[cfg(any(target_arch = "wasm32", test))]
 mod meteors;
 #[cfg(any(target_arch = "wasm32", test))]
+mod near_relief;
+#[cfg(any(target_arch = "wasm32", test))]
 mod outfit;
 #[cfg(any(target_arch = "wasm32", test))]
 mod parenthese;
@@ -39,9 +57,13 @@ mod parenthese;
 mod personal_camp;
 mod project;
 #[cfg(any(target_arch = "wasm32", test))]
+mod proximity;
+#[cfg(any(target_arch = "wasm32", test))]
 mod race_camera;
 #[cfg(any(target_arch = "wasm32", test))]
 mod race_gate;
+#[cfg(any(target_arch = "wasm32", test))]
+mod ridge_palette;
 #[cfg(any(target_arch = "wasm32", test))]
 mod seasons;
 mod shadow_fit;

@@ -149,10 +149,11 @@ fn venasque_turn_is_walkable_in_both_directions_on_reference_terrain() {
 #[test]
 #[ignore = "requires generated data/tiles/maladeta"]
 fn hospice_loop_is_walkable_on_reference_terrain() {
-    assert_walkable(
-        &reference(),
-        &hospice::first_loop(*records::HOSPICE_ACCESS.last().unwrap()),
-    );
+    let terrain = reference();
+    let door = *records::HOSPICE_ACCESS.last().unwrap();
+    for (id, _) in hospice::LOOPS {
+        assert_walkable(&terrain, &hospice::circuit(id, door).unwrap());
+    }
 }
 
 fn assert_walkable(terrain: &Ground, line: &[Point]) {

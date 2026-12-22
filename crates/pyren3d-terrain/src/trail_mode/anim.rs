@@ -27,6 +27,11 @@ impl AnimWeights {
         run: 0.0,
     };
 
+    /// Up to 10 cm of extra toe clearance on slow, steep steps.
+    pub fn climb_lift(self, tempo: f64) -> f32 {
+        (self.climb * (1. - tempo) * 0.18) as f32
+    }
+
     pub fn as_array(self) -> [f64; 4] {
         [self.idle, self.walk, self.climb, self.run]
     }
@@ -57,6 +62,17 @@ pub fn target_weights(v: f64, slope_deg: f64) -> AnimWeights {
         climb: walking * climb,
         run,
     }
+}
+
+/// Adventure speed is simulated, not noisy GPS data. Only a stop is idle.
+/// Ease the accelerated cadence for short, slow steps without slowing the player.
+pub fn adventure_stride(speed: f64, slope_deg: f64) -> (AnimWeights, f64) {
+    if speed <= 0. {
+        return (AnimWeights::IDLE, 1.);
+    }
+    let weights = target_weights(speed.max(IDLE_BELOW_MPS), slope_deg);
+    let tempo = 0.45 + 0.55 * smoothstep(0., 0.55, speed);
+    (weights, tempo)
 }
 
 /// Moves the weights toward their target: a full switch takes 0.25 s.

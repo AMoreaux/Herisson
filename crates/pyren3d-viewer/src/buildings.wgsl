@@ -121,6 +121,11 @@ fn fs_building(in: BuildingOut) -> @location(0) vec4<f32> {
     let fine = 1.-smoothstep(0.035,0.16,length(footprint));
     let speckle = fract(52.982 * fract(dot(in.clip.xy,vec2<f32>(0.06711,0.00583))));
     if speckle > in.opacity { discard; }
+    // Race fabric never uses the building finishes. Keep it out of the
+    // material branches to avoid a Metal compiler failure on WebGPU.
+    if kind == 14 {
+        return race_shade(in.world,n,in.finish.rgb,true);
+    }
     var glow = vec3<f32>(0.);
     var color = in.finish.rgb;
     // From outside, the far end of the hairpin can poke through the cliff.
@@ -201,9 +206,6 @@ fn fs_building(in: BuildingOut) -> @location(0) vec4<f32> {
     if kind < 7 {
         color = mix(color*(1.-0.16*frame.pad1.w),vec3<f32>(0.9,0.94,1.),snow);
     }
-    if kind == 14 {
-        return race_shade(in.world,n,color,true);
-    }
     let light = max(0.,dot(n,sun))*ridge_visibility(in.world,n,sun);
     let direct = frame.sun_light.rgb*(0.06+light);
     let sky = frame.ambient.rgb*(0.78+0.22*n.y)+frame.bounce.rgb*0.34;
@@ -216,6 +218,7 @@ fn fs_building(in: BuildingOut) -> @location(0) vec4<f32> {
         color = mix(color, color*vec3<f32>(0.69,0.61,0.52), frame.film.z);
         color = mix(color, vec3<f32>(0.12,0.21,0.077), frame.film.z*moss*0.8);
     }
+    glow += headlamp_light(in.world,n)*(color+vec3<f32>(0.18));
     var lit = color*(sky+direct);
     if cretes() {
         let shade = vec3<f32>(0.34,0.32,0.42)+vec3<f32>(0.08)*n.y;

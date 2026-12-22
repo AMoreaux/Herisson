@@ -24,30 +24,29 @@ mod events;
 mod party;
 pub use party::Party;
 mod rest;
+pub(super) use rest::ProjectedNight;
 mod skills;
 #[cfg(test)]
 mod tests;
 use discoveries::Stamp;
 use rest::{Report, Rest};
-use skills::Experience;
+use skills::{Experience, Totals};
+pub(super) use skills::{Exposure, ProjectedProgress};
 
-// Exact integral units for each rate, including the sweat cap per simulated second.
+// Exact integral units for each rate.
 // Convert cumulative readings first: rounding a tiny step independently
 // at each tick would change the total when the same path is subdivided.
 const DROP: u64 = 6_000_000;
-const PER_M: u64 = 4 * DROP / 1000;
-const PER_UP_M: u64 = 6 * DROP / 100;
-const PER_L: u64 = 40 * DROP;
+const PER_M: u64 = 3 * DROP / 1000;
+const PER_UP_M: u64 = 5 * DROP / 100;
 
 fn delta(before: f64, after: f64, units: u64) -> u64 {
     let quantize = |x: f64| (x * units as f64).round() as u64;
     quantize(after).saturating_sub(quantize(before))
 }
 
-fn effort_units((d, up, lost): (f64, f64, f64), (distance, ascent, sweat): (f64, f64, f64)) -> u64 {
-    delta(d, distance, PER_M)
-        + delta(up, ascent, PER_UP_M)
-        + delta(lost, sweat, PER_L).min(PER_L / 600)
+fn effort_units((d, up): (f64, f64), (distance, ascent): (f64, f64)) -> u64 {
+    delta(d, distance, PER_M) + delta(up, ascent, PER_UP_M)
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -82,6 +81,8 @@ pub struct Journey {
     collective_visits: Vec<party::GroupVisit>,
     #[serde(skip)]
     approval: Option<(String, u32, String)>,
+    #[serde(default)]
+    solidarity_day: Option<i64>,
     fraction: u64,
     outing: Outing,
     active_s: u64,
@@ -92,6 +93,11 @@ pub struct Journey {
     stamps: BTreeMap<String, Stamp>,
     animals: BTreeMap<String, Stamp>,
     pin: String,
+    // Lifetime counters survive a night, unlike the current outing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    expedition_start: Option<(f64, f64)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ambition: Option<String>,
     achievements: BTreeSet<String>,
     // Missing only on saves predating the gradual equipment unlocks.
     #[serde(default)]
@@ -119,14 +125,21 @@ impl Journey {
     pub fn resume_progression(&mut self) {
         if self.previous_unlocks.is_none() {
             self.previous_unlocks = Some(self.achievements.clone());
-            self.distance_awards();
         }
+        self.distance_awards();
+        self.ascent_awards();
+        self.summit_awards(self.stamps.values().filter(|s| s.kind == "sommet").count());
     }
 
     pub(super) fn earned_before_rebalance(&self, goal: &str) -> bool {
         self.previous_unlocks
             .as_ref()
             .is_some_and(|old| old.contains(goal))
+    }
+
+    pub fn earned_ranks(&self) -> [(&'static str, u8); 9] {
+        let rows = Aptitudes::default().rows();
+        std::array::from_fn(|i| (rows[i].1, self.experience.rank(i)))
     }
 
     /// The starting allowance is neither an outing reward nor a refill.
@@ -253,11 +266,9 @@ impl Journey {
         {
             return StepOut::default();
         }
-        let old = &run.rt.session;
-        let (d, up, down) = (old.distance_m, old.ascent_m, old.descent_m);
-        let sweat = |r: &Sortie| r.rt.hydration.as_ref().map_or(0., |h| h.lost_l);
-        let lost = sweat(run);
-        let absorbed = run.rt.fuel.absorbed_g;
+        let before = Totals::read(run);
+        let (d, up, down) = (before.meters, before.up, before.down);
+
         run.rt.thermal_loads.sheltered = sheltered || self.events.blanket_until > run.clock_s;
         let output = run.step(Motion::Manual(input));
         if sheltered && output.frame.is_some() && !run.rt.last_load.moving {
@@ -293,30 +304,16 @@ impl Journey {
         self.distance_m += meters;
         self.ascent_m += rise;
         self.descent_m += fall;
-        self.credit(effort_units(
-            (d, up, lost),
-            (s.distance_m, s.ascent_m, sweat(run)),
-        ));
+        self.credit(effort_units((d, up), (s.distance_m, s.ascent_m)));
         let readout = f.readout;
-        let critical_heat = rt.resilience.retired.is_some() || rt.fatigue.thermal >= 1.;
-        let hot = !critical_heat
-            && rt
-                .thermal
-                .as_ref()
-                .is_some_and(|t| t.state() == ThermalState::Chaud);
-        let cycle = self.outing.low_breath && readout.souffle > 0.9;
-        self.outing.low_breath = !cycle && (self.outing.low_breath || readout.souffle < 0.5);
-        self.experience.add([
-            rise,
-            fall,
-            if readout.m_tech > 1. { meters } else { 0. },
-            if rt.last_load.using_poles { meters } else { 0. },
-            (rt.fuel.absorbed_g - absorbed).max(0.),
-            f64::from(hot),
-            f64::from(input.pos[2] > 2000.),
-            f64::from(self.outing.active_s > 900),
-            f64::from(cycle),
-        ]);
+        self.experience.walk(
+            run,
+            &mut self.outing.low_breath,
+            before,
+            Exposure::new(input.pos[2], &readout),
+            1.,
+            self.outing.active_s as f64,
+        );
         self.outing.peak_zone = self.outing.peak_zone.max(readout.zone);
         self.outing.z2_s = if readout.zone == 2 {
             self.outing.z2_s + 1
@@ -333,7 +330,11 @@ impl Journey {
     }
 
     fn vo2max(&self) -> u8 {
-        let hours = self.active_s / 3600;
+        Self::vo2max_at(self.active_s)
+    }
+
+    fn vo2max_at(active_s: u64) -> u8 {
+        let hours = active_s / 3600;
         40 + (1..=15_u64)
             .take_while(|n| n * (n + 1) / 2 <= hours)
             .count() as u8
@@ -341,6 +342,15 @@ impl Journey {
 
     /// Read-only presentation. Durations are seconds, heights and distances
     /// metres, and dates Unix seconds. Rest timers use real active seconds.
+    pub fn walk_totals(&self) -> crate::aventure_atlas::WalkTotals {
+        crate::aventure_atlas::WalkTotals {
+            metres: self.distance_m.round() as u64,
+            up: self.ascent_m.round() as u64,
+            active_s: self.active_s,
+            interruptions: self.rescues.saturating_add(self.deaths),
+        }
+    }
+
     pub fn ui(&self, run: &Sortie) -> Value {
         let active = run.rt.profile.as_ref().expect("Aventure profile");
         let hut = self.rescue_destination();
@@ -349,6 +359,7 @@ impl Journey {
             |stamp| json!(stamp),
         );
         json!({
+            "guide":self.sponsored(),"guideCount":self.guide_progress(),"guideTarget":Self::GUIDE_TARGET,
             "drops":self.drops, "earned":self.outing.earned_units/DROP, "rewards":rewards::ui(),
             "activeS":self.active_s, "distanceM":self.distance_m, "ascentM":self.ascent_m, "descentM":self.descent_m,
             "vo2max":active.vo2max, "nextVo2max":self.vo2max(),
@@ -356,8 +367,9 @@ impl Journey {
             "collective":self.collective_visits,
             "stamps":self.stamps.values().collect::<Vec<_>>(),
             "animals":self.animals.values().collect::<Vec<_>>(),
+            "badgeGroups":discoveries::BADGES,
             "achievements":self.achievements,"cap":self.cap,"pin":self.pin,"ascentPaid":self.ascent_paid,
-            "rest":self.rest_info(), "rescueCost":self.rescue_cost(),
+            "solidarity":self.can_request_meal(run), "rest":self.rest_info(), "rescueCost":self.rescue_cost(run),
             "destination":destination,
             "rescues":self.rescues,"deaths":self.deaths,"completed":self.completed,"longestM":self.longest_m,
             "incident":self.incident(),"effect":self.effect(run),

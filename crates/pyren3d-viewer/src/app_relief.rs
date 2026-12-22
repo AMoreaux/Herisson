@@ -14,8 +14,8 @@ use std::collections::{HashMap, HashSet};
 
 use pyren3d_terrain::{
     build_mesh_strided, classify_renderer, decode_u16_le, fine_credit_visible, relief_detail,
-    select_gated, step_down, DetailMeta, FrameGovernor, GpuClass, Selection, SplitPolicy,
-    TileChange, TileId, TileIndex, ATTRIBUTION_MDT05, RELIEF_LEVELS,
+    select_by_elevation, select_gated, step_down, DetailMeta, FrameGovernor, GpuClass, Selection,
+    SplitPolicy, TileChange, TileId, TileIndex, ATTRIBUTION_MDT05, RELIEF_LEVELS,
 };
 
 use super::{fetch_bytes, App};
@@ -34,6 +34,13 @@ thread_local! {
     static INBOX: RefCell<Vec<Arrival>> = const { RefCell::new(Vec::new()) };
 }
 
+struct NearTile {
+    eye: glam::Vec3,
+    ways: usize,
+    added: usize,
+    mesh: Option<super::GpuMesh>,
+}
+
 pub(super) struct ReliefState {
     pub level: u8,
     pub quality: Quality,
@@ -50,6 +57,7 @@ pub(super) struct ReliefState {
     last_used: HashMap<TileId, u64>,
     frame_no: u64,
     wanted: usize,
+    nearby: HashMap<TileId, NearTile>,
 }
 
 impl ReliefState {
@@ -86,7 +94,12 @@ impl ReliefState {
             last_used: HashMap::new(),
             frame_no: 0,
             wanted: 0,
+            nearby: HashMap::new(),
         }
+    }
+
+    pub(super) fn nearby_mesh(&self, id: &TileId) -> Option<&super::GpuMesh> {
+        self.nearby.get(id)?.mesh.as_ref()
     }
 
     pub fn base_max(&self) -> u32 {
@@ -99,6 +112,79 @@ impl ReliefState {
 }
 
 impl App {
+    /// At most one replacement upload per frame. Never rebuild the resident
+    /// DEM cache, including on a return to Photo or a quality downgrade.
+    pub(super) fn update_nearby(&mut self, selected: &[TileId], ground: f32) {
+        let eye = self.camera.position;
+        let level = self.relief_cap();
+        let span = self.layout.tile_size(level) as f32;
+        let step = span / self.layout.segments as f32;
+        if !crate::ortho::illustrated()
+            || self.relief.level < 2
+            || self.relief.stride != 1
+            || eye.y - ground > 85.
+            || !(4.0..=10.).contains(&step)
+            || span < 200.
+        {
+            self.relief.nearby.clear();
+            return;
+        }
+        let distance = |id: TileId| {
+            let (x, z) = self.layout.tile_origin(id);
+            let dx = eye.x - x as f32;
+            let dz = eye.z - z as f32;
+            (dx - dx.clamp(0., span)).powi(2) + (dz - dz.clamp(0., span)).powi(2)
+        };
+        let ways = self.trail_state.world.len();
+        self.relief.nearby.retain(|id, t| {
+            id.level == level
+                && selected.contains(id)
+                && distance(*id) < 95. * 95.
+                && t.ways == ways
+        });
+        let Some(id) = selected
+            .iter()
+            .copied()
+            .filter(|id| {
+                id.level == level
+                    && distance(*id) < 82. * 82.
+                    && self
+                        .relief
+                        .nearby
+                        .get(id)
+                        .is_none_or(|t| t.eye.distance_squared(eye) > 16. * 16.)
+            })
+            .min_by(|a, b| distance(*a).total_cmp(&distance(*b)))
+        else {
+            return;
+        };
+        self.trail_snap_index();
+        let Some(heights) = self.heights.get(&id) else {
+            return;
+        };
+        let Ok(mut cpu) = build_mesh_strided(&self.layout, id, heights, 1) else {
+            return;
+        };
+        let count =
+            crate::near_relief::refine(&mut cpu, (self.layout.segments + 1).pow(2), eye, |p| {
+                let (x, z) = (p.x as f64, p.z as f64);
+                self.trail_state.lakes.in_water(x, z)
+                    || self.trail.snap_index.as_ref().is_some_and(|(_, idx)| {
+                        idx.nearest([x, z], f64::from(step * 0.75 + 1.25)).is_some()
+                    })
+            });
+        let mesh = (count > 0).then(|| self.gpu.upload_mesh(&cpu));
+        self.relief.nearby.insert(
+            id,
+            NearTile {
+                eye,
+                ways,
+                added: count,
+                mesh,
+            },
+        );
+    }
+
     fn relief_cap(&self) -> u32 {
         relief_detail(self.relief.level)
             .effective_max_level(self.relief.base_max, self.layout.max_level)
@@ -190,6 +276,16 @@ impl App {
         if stride != self.relief.stride {
             self.relief.stride = stride;
             self.rebuild_meshes();
+            // The same leaves now use different triangles, including Eco.
+            self.redrape.trail_queued += pyren3d_terrain::mark_lines(
+                self.trail_state.lines.iter_mut(),
+                &self.layout,
+                TileChange::Unloaded(TileId {
+                    level: 0,
+                    x: 0,
+                    y: 0,
+                }),
+            );
         }
     }
 
@@ -240,6 +336,25 @@ impl App {
         }
     }
 
+    // Measure clearance to the height interval already computed at upload.
+    // While planning a missing tile, its resident parent is a conservative
+    // estimate. No extra DEM sampling or per-frame scan of vertices.
+    fn local_elevation(&self, mut id: TileId, eye: f64) -> f64 {
+        loop {
+            if let Some(mesh) = self.meshes.get(&id) {
+                return eye.clamp(f64::from(mesh.lo[1]), f64::from(mesh.hi[1]));
+            }
+            if id.level == 0 {
+                return self.reference_elevation;
+            }
+            id = TileId {
+                level: id.level - 1,
+                x: id.x / 2,
+                y: id.y / 2,
+            };
+        }
+    }
+
     /// Tiles to draw this frame, and the fetches and evictions that go with it.
     pub(super) fn select_for_draw(&mut self) -> Vec<TileId> {
         let step = relief_detail(self.relief.level);
@@ -257,10 +372,10 @@ impl App {
         ];
         let drawn = {
             let meshes = &self.meshes;
-            select_gated(
+            select_by_elevation(
                 &self.layout,
                 camera,
-                self.reference_elevation,
+                &|id| self.local_elevation(id, camera[1]),
                 policy,
                 &|id| meshes.contains_key(&id),
             )
@@ -287,10 +402,10 @@ impl App {
         let base_max = self.relief.base_max;
         let wanted: Selection = {
             let failed = &self.relief.failed;
-            select_gated(
+            select_by_elevation(
                 &self.layout,
                 camera,
-                self.reference_elevation,
+                &|id| self.local_elevation(id, camera[1]),
                 policy,
                 &|id| id.level <= base_max || (detail.has_tile(id) && !failed.contains(&id)),
             )
@@ -314,11 +429,7 @@ impl App {
             && self.relief.pending.is_empty()
             && self.relief.frame_no.is_multiple_of(8)
         {
-            if let Some(story) = self
-                .dawn
-                .as_ref()
-                .filter(|s| s.detached.is_none() && !s.paused)
-            {
+            if let Some(story) = self.dawn.as_ref().filter(|s| !s.paused) {
                 let next = story.ahead();
                 let distant = next.distance(story.position(0.)) > 300.;
                 let preview = select_gated(
@@ -363,7 +474,19 @@ impl App {
             }
         }
         // Shallow tiles first: a parent must be there before its children matter.
-        missing.sort_by_key(|id| id.level);
+        // Within a level, finish the sibling quartet nearest the camera
+        // first. A lone child cannot improve the visible surface.
+        missing.sort_by_cached_key(|id| {
+            let parent = TileId {
+                level: id.level - 1,
+                x: id.x / 2,
+                y: id.y / 2,
+            };
+            let (x, z) = self.layout.tile_origin(parent);
+            let half = self.layout.tile_size(parent.level) * 0.5;
+            let d2 = (x + half - camera[0]).powi(2) + (z + half - camera[2]).powi(2);
+            (id.level, d2 as u64, parent.x, parent.y)
+        });
         for id in missing {
             if self.relief.pending.len() >= MAX_PENDING {
                 break;
@@ -428,7 +551,7 @@ impl App {
             .count();
         if self.relief.frame_no & 15 == 0 {
             relief::publish_info(format!(
-                "{{\"level\":{},\"label\":\"{}\",\"chosen\":{},\"maxLevel\":{},\"stride\":{},\"fineLoaded\":{},\"fineDrawn\":{},\"fineWanted\":{},\"pending\":{},\"failed\":{},\"renderer\":{},\"gpuClass\":\"{:?}\"}}",
+                "{{\"level\":{},\"label\":\"{}\",\"chosen\":{},\"maxLevel\":{},\"stride\":{},\"fineLoaded\":{},\"fineDrawn\":{},\"nearTriangles\":{},\"fineWanted\":{},\"pending\":{},\"failed\":{},\"renderer\":{},\"gpuClass\":\"{:?}\"}}",
                 self.relief.level,
                 relief_detail(self.relief.level).label,
                 self.relief.quality != Quality::Auto,
@@ -436,6 +559,7 @@ impl App {
                 self.relief.stride,
                 loaded,
                 drawn_fine,
+                self.relief.nearby.values().map(|t|t.added).sum::<usize>(),
                 self.relief.wanted,
                 self.relief.pending.len(),
                 self.relief.failed.len(),

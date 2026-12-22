@@ -1,3 +1,5 @@
+import { setText } from "./adventure-ui.js";
+
 // The notebook and the wrist display share projection-independent layers.
 // Tiles are supplied by the simulation. An empty tile is always unknown.
 export function drawTerrain(ctx, terrain, at, cell) {
@@ -127,34 +129,67 @@ function dial(ctx, j, target, map) {
   ctx.restore();
 }
 
-export function navigation(command, openMap) {
+export function mapScale(mpp) {
+  if (!(mpp > 0) || !Number.isFinite(mpp)) return null;
+  const limit = 94 * mpp;
+  const unit = 10 ** Math.floor(Math.log10(limit));
+  const metres = [5, 2, 1].find(n => n * unit <= limit) * unit;
+  return { width: Math.round(metres / mpp), text: metres >= 1000 ? metres / 1000 + " km" : metres + " m" };
+}
+
+export function navigation(command, toggleMap) {
   const host = document.createElement("section");
   host.id = "av-compass";
   host.hidden = true;
-  host.innerHTML = '<button type="button" class="av-dial"><canvas width="240" height="240"></canvas></button><button type="button" class="av-fold"></button><button type="button" class="av-bearing"></button>';
+  host.innerHTML = '<button type="button" class="av-dial" aria-keyshortcuts="M"><canvas width="240" height="240"></canvas><span></span></button><button type="button" class="av-fold"></button><button type="button" class="av-bearing"></button>';
   document.body.append(host);
   const [face, fold, label] = host.querySelectorAll("button");
+  host.addEventListener("av-toggle-map", toggleMap);
+  face.onclick = toggleMap;
+  const caption = face.querySelector("span");
+  const tools = document.createElement("div");
+  tools.className = "av-map-tools";
+  tools.innerHTML = '<button type="button" aria-label="Zoom avant">+</button><button type="button" aria-label="Zoom arrière">−</button><button type="button" class="av-north" aria-label="Orienter au nord" title="Orienter au nord">N</button>';
+  const [zoomIn, zoomOut, north] = tools.children;
+  zoomIn.onclick = () => command("map-in");
+  zoomOut.onclick = () => command("map-out");
+  north.onclick = () => command("map-north");
+  const scale = document.createElement("span");
+  scale.className = "av-scale";
+  scale.title = "Échelle approximative au centre de la carte";
+  host.append(tools, scale);
   const ctx = face.querySelector("canvas").getContext("2d");
-  let local = null, expanded = true, radar, key;
+  let local = null, expanded = true, radar, key, lastDial;
+
   label.onclick = () => { local = null; };
   fold.onclick = () => { expanded = !expanded; };
   function update(s) {
     const j = s?.journal;
-    host.hidden = !s?.adventure || !j?.position || !!j.room || !!j.sight;
+    host.toggleAttribute("hidden", !s?.adventure || !j?.position || !!j.room || !!j.sight);
     if (host.hidden) {
-      radar = null;
+      radar = lastDial = null;
       if (!s?.adventure) local = null;
       return;
     }
-    const show = expanded && j.watch;
+    const show = expanded && !!j.watch;
     host.classList.toggle("expanded", show);
-    fold.hidden = !j.watch;
-    fold.textContent = show ? "−" : "+";
-    fold.setAttribute("aria-label", show ? "Réduire la mini-carte" : "Afficher la mini-carte");
-    fold.setAttribute("aria-expanded", String(!!show));
+    fold.toggleAttribute("hidden", !j.watch);
+    if (fold.getAttribute("aria-expanded") !== String(show)) {
+      fold.textContent = show ? "−" : "+";
+      fold.setAttribute("aria-label", show ? "Réduire la mini-carte" : "Afficher la mini-carte");
+      fold.setAttribute("aria-expanded", String(show));
+    }
     const overview = s.camera === "map";
     face.classList.toggle("overview", overview);
-    face.onclick = openMap;
+    setText(caption, overview ? "Trail" : "Carte");
+    tools.toggleAttribute("hidden", !overview);
+    const bar = overview && mapScale(j.mapScale);
+    scale.toggleAttribute("hidden", !bar);
+    if (bar) {
+      setText(scale, bar.text);
+      const width = bar.width + "px";
+      if (scale.style.width !== width) scale.style.width = width;
+    }
     const target = local || j.objective || j.goal;
     if (local) {
       const dx = local.xy[0] - j.position[0], dy = local.xy[1] - j.position[1];
@@ -163,10 +198,13 @@ export function navigation(command, openMap) {
       if (local.distance < 10) local = null;
     }
     const bearing = target ? target.name + " · " + Math.round(target.distance) + " m" : "";
-    face.setAttribute("aria-label", (overview ? "Retour au trail" : "Ouvrir la carte 3D") + (bearing ? " · " + bearing : ""));
-    label.hidden = !target || (!local && (target.id === j.goal?.id || target.id === j.door?.id));
-    label.disabled = !local;
-    label.textContent = bearing + (local ? " ×" : "");
+    const action = overview ? "Revenir à la vue trail" : "Ouvrir la carte 3D";
+    if (face.title !== action) face.title = action;
+    const title = action + (bearing ? " · " + bearing : "");
+    if (face.getAttribute("aria-label") !== title) face.setAttribute("aria-label", title);
+    label.toggleAttribute("hidden", !target || (!local && (target.id === j.goal?.id || target.id === j.door?.id)));
+    label.toggleAttribute("disabled", !local);
+    setText(label, bearing + (local ? " ×" : ""));
     const version = [j.rev, s.walkRemaining != null, j.objective?.id].join("/");
     if (!show) radar = null;
     else if (!radar || key !== version || Math.hypot(radar.position[0] - j.position[0], radar.position[1] - j.position[1]) >= 25) {
@@ -178,7 +216,11 @@ export function navigation(command, openMap) {
         radar = null;
       }
     }
+    // Without a map only the two angles affect the pixels. Always repaint
+    // the live radar, including partner moves with a stationary player.
+    if (!radar && lastDial && lastDial.heading === j.heading && lastDial.bearing === target?.bearing) return;
     dial(ctx, j, target, radar);
+    lastDial = radar ? null : { heading: j.heading, bearing: target?.bearing };
   }
   return { update, aim(site) { local = site && { ...site }; } };
 }

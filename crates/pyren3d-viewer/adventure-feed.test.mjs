@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advanceFeed, feedLabel } from "./adventure-feed.js";
+import { advanceFeed, feedLabel, highlight } from "./adventure-feed.js";
 
 const effort = { kind: "effort", name: "Effort", amount: 1 };
 
@@ -32,4 +32,14 @@ test("une arrivée groupée conserve les rencontres et succès sans dépasser tr
   assert.doesNotMatch(feedLabel(rows[0]), /goutte/);
   advanceFeed(rows, 12000);
   assert.equal(rows.length, 0);
+});
+
+test("celebrate each rank and announce sponsorship only at the threshold", () => {
+  const badge = count => highlight({ kind: "badge", name: "Premier lac", count, target: 30 });
+  assert.match(badge(29)[2], /29 \/ 30/);
+  assert.match(badge(30).join(" "), /Guide.*Premier lac.*Hérisson.*illimitées/);
+  assert.equal(badge(31)[0], "Succès débloqué");
+  assert.equal(highlight({ kind: "skill", name: "Montée · 3" })[1], "Montée · 3");
+  assert.match(highlight({ kind: "rank", name: "Montée · 3" })[2], /sommeil/);
+  assert.equal(highlight(effort), null);
 });

@@ -464,3 +464,28 @@ test("une ancienne sauvegarde restitue uniquement ses succès privés sans rejou
     revision: 3, display: { seconds: 600, achievements: ["Premier refuge"] }, accepted: 0,
   });
 });
+
+test("la demi-pension reste privée et le minuteur de repos doit correspondre", () => {
+  const batch = { protocol: 1, inputs: [], team: 1, trip: "test", roster: "" };
+  const reply = replyFor(batch);
+  const state = JSON.parse(reply.saved);
+  reply.display.rest = { kind: "sleep", remaining: 60 };
+  const verify = (extra) => {
+    state.journey.rest = { ...reply.display.rest, ...extra };
+    reply.saved = JSON.stringify(state);
+    checkReply(batch, reply);
+  };
+  verify({});
+  verify({ breakfast: false });
+  verify({ breakfast: true });
+  verify({ breakfast: true, hours: 4 });
+  for (const hours of [3, 5.5, 9]) assert.throws(() => verify({ breakfast: false, hours }));
+  reply.display.rest.remaining = 61;
+  assert.throws(() => verify({ breakfast: false, hours: 4 }));
+  reply.display.rest.remaining = 60;
+  assert.throws(() => verify({ breakfast: 1 }));
+  assert.throws(() => verify({ breakfast: true, remaining: 61 }));
+  reply.display.rest.kind = "nap";
+  assert.throws(() => verify({ breakfast: false, hours: 4 }));
+  assert.throws(() => verify({ breakfast: true }));
+});

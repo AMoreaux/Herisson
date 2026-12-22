@@ -134,7 +134,6 @@ impl Flight {
         ground: impl Fn(Vec2) -> f32,
         aspect: f32,
         reduced: bool,
-        framing: [f64; 3],
     ) -> (Vec3, f64, f64, f64) {
         let near = 1. - self.airborne;
         let n = self.stop.normal;
@@ -160,11 +159,9 @@ impl Flight {
         let orbit = -90.
             + pan.to_degrees() * (1. - near)
             + near * (11. + inspect * if aspect < 0.8 { 21. } else { 42. });
-        let yaw = self.forward.x.atan2(self.forward.z).to_degrees() + orbit + framing[0] as f32;
+        let yaw = self.forward.x.atan2(self.forward.z).to_degrees() + orbit;
         let a = yaw.to_radians();
-        let r = (10.8 + near * 1.8 - inspect * 8.0)
-            * (0.94 / aspect).clamp(1., 2.8)
-            * (framing[2] as f32).exp().clamp(0.45, 3.);
+        let r = (10.8 + near * 1.8 - inspect * 8.0) * (0.94 / aspect).clamp(1., 2.8);
         let offset = -Vec3::new(a.sin(), 0., a.cos()) * r;
         let mut lift = r * (0.1 + near * 0.27 + pan * 0.23);
         for i in 1..=12 {
@@ -197,7 +194,7 @@ fn landing_holds_on_the_drawn_slope_and_camera_clears_the_ground() {
             assert_eq!(f.base.y, ground(f.base.xz()));
             assert_eq!(f.airborne, 0.);
             for aspect in [0.46, 1.8] {
-                let (eye, yaw, pitch, _) = f.camera(ground, aspect, false, [0.; 3]);
+                let (eye, yaw, pitch, _) = f.camera(ground, aspect, false);
                 assert!(eye.y > ground(eye.xz()) && yaw.is_finite() && pitch.is_finite());
             }
         }

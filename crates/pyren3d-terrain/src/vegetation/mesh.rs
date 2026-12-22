@@ -212,7 +212,7 @@ fn rng_for(salt: u64) -> CandidateRng {
 /// on a slope never floats.
 pub const TRUNK_SINK: f32 = 0.06;
 
-/// Crêtes keeps a stepped silhouette even at the middle distance. Use
+/// Hérisson keeps a stepped silhouette even at the middle distance. Use
 /// fewer, wider whorls on hook pines and a slender spire on firs.
 pub fn ridge_conifer(fir: bool, variant: u8, lod: TreeLod) -> VegMesh {
     let mut rng = rng_for(0xC4E7 + u64::from(variant) + 3 * u64::from(fir));

@@ -11,6 +11,8 @@
 
 #[path = "app_multiplayer/duo.rs"]
 mod duo;
+#[path = "app_multiplayer/hiker.rs"]
+mod hiker;
 use pyren3d_terrain::multiplayer::duo::{proposal, Duo, Kind};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -109,6 +111,7 @@ pub(super) struct MpState {
     duo: Option<Duo>,
     next_invite: f64,
     bodies: HashMap<String, BodyAnim>,
+    pub(super) lamps: Vec<crate::adventure_headlamps::Lamp>,
     markers: Vec<(String, Element)>,
     flight: Option<PlayerFlight>,
     fly_after_mode: Option<String>,
@@ -151,6 +154,7 @@ impl MpState {
             duo: None,
             next_invite: 0.,
             bodies: HashMap::new(),
+            lamps: Vec::new(),
             markers: Vec::new(),
             flight: None,
             fly_after_mode: None,
@@ -401,6 +405,12 @@ impl App {
             }
         }
         self.mp.roster.expire(now);
+        // Adventure prunes its own bodies in mp_bodies. Its hikers, peers
+        // and ghosts are absent from this roster. Pruning them here would
+        // restart their walk cycle and mesh fade on every frame.
+        if self.trail.adventure.is_some() {
+            return;
+        }
         let ids: Vec<String> = self
             .mp
             .roster
@@ -754,13 +764,33 @@ impl App {
         let mut candidates = Vec::new();
         let mut inputs = Vec::new();
         if let Some(a) = self.trail.adventure.as_ref() {
-            let bodies = a.bodies(now / 1000.);
+            let mut bodies = a.bodies(now / 1000.);
+            let visitor = self.passing_hiker(dt_ms / 1000.);
+            if let Some(h) = visitor {
+                bodies.push(super::app_trail::adventure::presence::Body {
+                    id: hiker::HIKER.into(),
+                    point: h.point.to_array(),
+                    speed: h.speed,
+                    heading: h.heading,
+                    look: Some(crate::outfit::Outfit::ascent(h.coat)),
+                    partner: false,
+                    alpha: h.alpha,
+                });
+            }
             self.mp
                 .bodies
                 .retain(|id, _| bodies.iter().any(|b| b.id == *id));
             for body in bodies {
                 let [x, y] = body.point;
-                let feet = [x, self.mp_ground(x, y), y];
+                let height = if body.id == hiker::HIKER {
+                    let Some(height) = self.trail_surface(x, y) else {
+                        continue;
+                    };
+                    f64::from(height)
+                } else {
+                    self.mp_ground(x, y)
+                };
+                let feet = [x, height, y];
                 let previous = self
                     .mp
                     .bodies
@@ -889,7 +919,9 @@ impl App {
         let sun_up = ((light.elevation_deg - 2.0) / 6.0).clamp(0.0, 1.0);
         let dt = dt_ms / 1_000.0;
         let mut uniforms: Vec<(usize, RunnerUniform, bool, bool)> = Vec::new();
+        self.mp.lamps.clear();
         for (index, (c, lod)) in candidates.iter().zip(&lods).enumerate() {
+            let mut head = None;
             let anim = self.mp.bodies.entry(c.id.clone()).or_default();
             anim.lod = *lod;
             let fade = anim.fade.update(*lod, dt_ms);
@@ -916,15 +948,45 @@ impl App {
                     });
                 }
                 BodyLod::Mesh0 | BodyLod::Mesh1 if slot < OTHER_SLOTS => {
+                    let visitor = self
+                        .trail
+                        .adventure
+                        .as_ref()
+                        .filter(|_| c.id == hiker::HIKER);
+                    let dt = if visitor.is_some_and(|a| a.playback.paused() || a.party.paused()) {
+                        0.
+                    } else {
+                        dt
+                    };
                     let weights = anim.blender.update(target_weights(c.speed, 0.0), dt);
                     let mut phases = anim.phases;
                     let Some(rig) = rig.as_ref() else {
                         continue;
                     };
-                    rig.advance_phases(&mut phases, weights, c.speed, dt, 1.);
+                    let cadence = if visitor.is_some() {
+                        pyren3d_terrain::trail_mode::anim::cadence_factor(
+                            pyren3d_terrain::aventure::SPEED,
+                        )
+                    } else {
+                        1.
+                    };
+                    rig.advance_phases(&mut phases, weights, c.speed, dt, cadence);
                     anim.swim.update(c.swimming, c.speed, dt);
                     let mut pose = rig.blend(weights, phases);
                     rig.swim_pose(&mut pose, anim.swim);
+                    if let Some(h) = visitor.and_then(|a| a.encounter.hiker) {
+                        rig.greet(&mut pose, h.side, h.greeting, h.nod, true);
+                        let (sin, cos) = c.heading.to_radians().sin_cos();
+                        let ground = |x: f32, z: f32| {
+                            let (x, z) = (x as f64, z as f64);
+                            let at = self.trail_surface(
+                                c.feet[0] - x * cos + z * sin,
+                                c.feet[2] + x * sin + z * cos,
+                            );
+                            at.map_or(0., |y| (y - c.feet[1] as f32).clamp(-0.45, 0.45))
+                        };
+                        rig.foot_ik(&mut pose, &ground, &|_, _| Vec3::Y, 1.);
+                    }
                     let mut joints = [[0.0f32; 16]; MAX_JOINTS];
                     for (j, m) in joints.iter_mut().zip(rig.skin_matrices(&pose)) {
                         *j = m;
@@ -957,6 +1019,9 @@ impl App {
                         if let Some(wardrobe) = self.trail.wardrobe.as_mut() {
                             self.gpu
                                 .dress_other_runner(slot, wardrobe, c.outfit, &mut joints);
+                            head = Some(
+                                model * Mat4::from_cols_array(&joints[wardrobe.head as usize]),
+                            );
                         }
                     }
                     let uniform = RunnerUniform {
@@ -968,6 +1033,7 @@ impl App {
                         },
                         params: [alpha, shadow, desat, 0.0],
                         plane: [n.x, n.y, n.z, n.dot(feet)],
+                        snow: [0.; 4],
                         joints,
                     };
                     let anim = self.mp.bodies.get_mut(&c.id).expect("body");
@@ -982,6 +1048,18 @@ impl App {
                     slot += 1;
                 }
                 BodyLod::Mesh0 | BodyLod::Mesh1 => {}
+            }
+            // Use the very same interpolated position and pose as the avatar.
+            // A lamp can still be seen when its body is too far for skinning.
+            if let Some(lamp) = c.outfit.and_then(|look| {
+                crate::adventure_headlamps::Lamp::new(
+                    look.headlamp(),
+                    Vec3::from_array(c.feet.map(|x| x as f32)),
+                    c.heading as f32,
+                    head,
+                )
+            }) {
+                self.mp.lamps.push(lamp);
             }
         }
         for (i, other) in self.gpu.runner.others.iter_mut().enumerate() {

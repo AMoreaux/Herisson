@@ -54,7 +54,7 @@ struct SiteReport {
 pub(crate) struct Summary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     site: Option<SiteReport>,
-    shelter: String,
+    pub(crate) shelter: String,
     duvet: Option<String>,
     pad: Option<String>,
     pub(crate) quality_pct: u32,
@@ -129,6 +129,33 @@ impl Pack {
         })
     }
 
+    pub(super) fn forecast_night(
+        &self,
+        id: &str,
+        pitch: Option<Pitch>,
+        wx: Option<crate::weather::Conditions>,
+    ) -> Night {
+        let mut night = Night {
+            kit: self.bedding(id, pitch),
+            observed: Observations::default(),
+        };
+        night.observe_weather(wx);
+        night
+    }
+
+    // Reference projections without a terrain survey (native benchmark fixtures).
+    pub(in crate::sortie::sim::aventure) fn projected_night(
+        &self,
+        wx: Option<crate::weather::Conditions>,
+    ) -> Option<(Night, u32)> {
+        self.carried()
+            .filter_map(|(p, _)| {
+                let setup_s = self.setup_seconds(p.id)?;
+                Some((self.forecast_night(p.id, None, wx), setup_s))
+            })
+            .max_by_key(|(night, _)| night.observed.quality_sum)
+    }
+
     pub fn sleep_preview(&self, run: &Sortie) -> Value {
         let Some(mut night) = self.night() else {
             return Value::Null;
@@ -193,7 +220,13 @@ impl Night {
     }
 
     pub(crate) fn observe(&mut self, run: &Sortie) -> (f64, Option<ThermalWeather>) {
-        let wx = camp_weather(run);
+        self.observe_weather(camp_weather(run))
+    }
+
+    pub(in crate::sortie::sim::aventure) fn observe_weather(
+        &mut self,
+        wx: Option<crate::weather::Conditions>,
+    ) -> (f64, Option<ThermalWeather>) {
         let o = &mut self.observed;
         let (temp, wind, rain) = if let Some(c) = wx.as_ref() {
             let gust = c.gust_mps.max(c.wind_mps) * 3.6;

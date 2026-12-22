@@ -315,7 +315,7 @@ test("the private trial sends only live commands and follows its server result a
   });
   await desk.act("start");
   assert.equal(paused, 1);
-  assert.match(desk.html(), /Temps simulé/);
+  assert.match(desk.html(), /Temps écoulé/);
   assert.equal(await desk.act("race"), null);
   await desk.act("raise");
   blocked = Promise.withResolvers();

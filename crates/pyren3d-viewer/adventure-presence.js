@@ -294,7 +294,6 @@ function element(tag, parent, attrs = {}) {
 function overlay() {
   const svg = element("svg", document.body, { id: "av-people", "aria-hidden": true });
   element("path", svg, { id: "av-rope" });
-  for (let i = 0; i < 3; i++) element("path", svg, { id: "av-beam-" + i, opacity: 0.1 + i * 0.08 });
   element("path", svg, { id: "av-leader", d: "M-7 -4L0 3L7 -4", transform: "translate(-999 -999)" });
   return svg;
 }

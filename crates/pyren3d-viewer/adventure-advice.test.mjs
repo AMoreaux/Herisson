@@ -170,7 +170,7 @@ test("le tableau réutilise les trajets pendant la sélection, uniquement dans u
   assert.match(show("board", "hut"), /aria-label="90 gouttes"/);
   const selected = show("board", "peak");
   assert.match(selected, /data-chosen/);
-  assert.match(selected, /data-av="gps" data-id="peak"[^>]*>Sortir et partir/);
+  assert.match(selected, /data-av="gps" data-id="peak"[^>]*>Sortir et suivre l’itinéraire/);
   assert.doesNotMatch(selected, /<nord>|data-preview|data-av="gps" data-id="hut"/);
   assert.deepEqual(calls, s.offers.map(({ id }) => ["preview", id]));
 });
@@ -187,7 +187,7 @@ test("les défis utilisent le D+ de la sortie et disparaissent une fois récompe
   assert.match(board("dplus1500"), /max="1500" value="527"/);
   assert.doesNotMatch(board("dplus1500"), /data-av="gps"/);
   s.journey.pin = "dplus1500";
-  assert.match(board(), /Ne plus suivre/);
+  assert.match(board(), /Retirer l’objectif/);
   s.journey.animals = [{ id: "isard" }];
   s.journey.ascentPaid = true;
   s.journey.pin = "";
@@ -216,7 +216,7 @@ test("le gardien propose un départ automatique sans GPS pour chaque trajet ouve
   assert.match(lakeDetail, /data-keeper-destination/);
   assert.match(lakeDetail, /value="lake" selected/);
   assert.match(lakeDetail, /Prévois des crampons/);
-  assert.match(lakeDetail, /data-av="gps" data-id="lake"[^>]*>Sortir et partir/);
+  assert.match(lakeDetail, /data-av="gps" data-id="lake"[^>]*>Sortir et suivre l’itinéraire/);
   assert.doesNotMatch(lakeDetail, /Choisis « Suivre »/);
   assert.doesNotMatch(show("peak"), /data-av="gps" data-id="peak"/);
   s.status.waiting = true;
@@ -244,4 +244,138 @@ test("le gardien propose la boucle du premier kilomètre avant les longues sorti
   assert.doesNotMatch(page, /data-av="(pin|identify)" data-id="hospice-loop"/);
   s.status.rest = { kind: "nap" };
   assert.doesNotMatch(consult(s, routes), /data-av="gps"/);
+});
+
+test("le bilan distingue le retour simulé du guidage et détaille le kit avant confirmation", () => {
+  const s = fresh();
+  s.offers = [lake];
+  s.status.room = "hut";
+  const forecast = {
+    round: true, arrivalMs: Date.UTC(2026, 5, 1, 10, 15), fatigue: { legs: .34, cardio: .25 },
+    cold: true, badges: ["3 km", "Premier lac"],
+    plan: { changes: [{ name: "Polaire <test>", qty: 1, slot: "worn" }] },
+  };
+  const page = consult(s, { lake: { ...route(510), forecast } });
+  assert.match(page, /Aller-retour/);
+  assert.match(page, /12:15/);
+  assert.match(page, /34 %/);
+  assert.match(page, /Froid/);
+  assert.match(page, /Premier lac/);
+  assert.match(page, /Optimiser mon équipement/);
+  assert.match(page, /Polaire &lt;test&gt;/);
+  assert.match(page, /data-av="equip-plan" data-id="lake"/);
+});
+
+test("la boucle suivante remplace le conseil du premier kilomètre", () => {
+  const s = fresh();
+  s.offers = [{ kind: "loop", id: "hospice-2", name: "Prairies", prize: 0 }];
+  const page = consult(s, { "hospice-2": route(550) });
+  assert.doesNotMatch(page, /Premier kilomètre|data-av="pin"/);
+  assert.match(page, /Prairies/);
+});
+
+test("le sommet personnel reste indépendant du défi et s’adapte à la cordée", async () => {
+  const { summitGoal } = await import("./adventure-carnet.js");
+  const s = fresh();
+  s.journey.pin = lake.id;
+  s.summits = [summit];
+  s.ambition = { ...summit, alt: 3404, access: { minimum: 2 } };
+  s.journey.achievements = ["Premier refuge", "1 km", "3 km"];
+  s.pack.items.push({ kind: "crampons", reserve: 1 });
+  const html = summitGoal(s, true);
+  assert.match(html, /✓ Obtenir des crampons/);
+  assert.match(html, /Réunir une cordée de 2/);
+  assert.doesNotMatch(html, /<nord>|data-av="pin"/);
+  assert.match(summitGoal(s), /500 m de D/);
+  s.ambition.done = true;
+  assert.match(summitGoal(s), /Sommet atteint/);
+  assert.equal(s.journey.pin, "lake");
+});
+
+test("Vénasque propose Sauvegarde avant le premier sommet et respecte le choix du joueur", () => {
+  const s = fresh();
+  s.here.id = "refuge:way/1190012180";
+  const peak = "sommet:node/1060153622";
+  s.offers = [lake, { ...summit, id: peak, name: "Sauvegarde" }];
+  const routes = { lake: route(60), [peak]: route(600) };
+  const first = consult(s, routes);
+  assert.match(first, /corde, le baudrier et le piolet/);
+  assert.match(first, /value="sommet:node\/1060153622" selected/);
+  s.journey.pin = lake.id;
+  assert.match(consult(s, routes), /value="lake" selected/);
+  s.journey.achievements = ["Premier sommet"];
+  assert.match(consult(s, routes), /forme ta cordée/);
+  s.journey.achievements.push("Premier 3 000");
+  assert.doesNotMatch(consult(s, routes), /forme ta cordée/);
+});
+
+test("le repère reste sur la carte après retrait de l’objectif, indépendamment du départ", () => {
+  const s = fresh();
+  s.status.room = "hut";
+  const show = known => {
+    s.offers = [{ ...lake, known }];
+    return renderBook("board", s, { quest: lake.id }, () => route(300));
+  };
+  assert.match(show(false), /Définir comme objectif.*Ajouter à la carte/s);
+  s.journey.pin = lake.id;
+  assert.match(show(true), /Retirer l’objectif.*Sur la carte.*av-depart.*Sortir et suivre l’itinéraire/s);
+  s.journey.pin = null;
+  assert.match(show(true), /Définir comme objectif.*Sur la carte/s);
+  assert.doesNotMatch(show(true), /data-av="identify"/);
+  s.journey.pin = hut.id;
+  assert.match(show(true), /Remplacer l’objectif/);
+});
+
+test("chaque besoin précède son action au refuge", () => {
+  const s = fresh();
+  s.status.room = "hut";
+  s.offers = [lake];
+  s.pack.sipMl = 150;
+  const supplies = { waterMl: 0, needMl: 500, carbsG: 0, needG: 30, deficitMl: 170 };
+  const page = renderBook("board", s, { quest: lake.id }, () => ({ ...route(300), supplies }));
+  assert.match(page, /Manque 500 ml.*Trouver une flasque.*Manque 30 g.*Ajouter des glucides.*170 ml.*Boire 150 ml au refuge.*Partir quand même/s);
+});
+
+test("une nouvelle ascension affiche la prime et reste sélectionnable", () => {
+  const s = fresh();
+  const peak = { ...summit, visited: true, repeatPrize: 50, prize: 0 };
+  s.offers = [peak];
+  const show = () => renderBook("board", s, { quest: peak.id }, () => ({
+    ...route(300), forecast: { arrivalMs: 1780000000000, fatigue: { legs: 0.3 }, badges: [],
+      expedition: { level: "Expédition légendaire", bonus: 185 } },
+  }));
+  assert.match(show(), /235 gouttes/);
+  assert.match(show(), /Définir comme objectif/);
+  assert.match(show(), /Expédition légendaire.*185 gouttes/);
+  peak.paidToday = true;
+  assert.doesNotMatch(show(), /235 gouttes|185 gouttes/);
+  assert.match(show(), /déjà reçue/);
+});
+
+test("le journal épingle un seul objectif et montre le D+ de cette sortie", () => {
+  const s = fresh();
+  s.journey.pin = "dplus1500";
+  s.ascent = 680.4;
+  const page = renderBook("board", s, { quest: lake.id }, () => route(240));
+  assert.match(page, /Objectif actif.*680 \/ 1 500 m D\+.*Expéditions.*Défis/s);
+  assert.equal(page.match(/data-av="quest" data-id="dplus1500"/g).length, 1);
+  assert.match(page, /data-target="lake"/);
+});
+
+test("la fiche d’un sommet distingue le profil complet du tracé aller", () => {
+  const s = fresh();
+  s.offers = [{ ...summit, name: "Sommet sans nom · 11546609070", alt: 2281, trackedPrize: 320 }];
+  const forecast = {
+    round: true, arrivalMs: 1711111110000, fatigue: { legs: .3 }, badges: ["Col <test>"],
+    sketch: [[0, 0, 2100], [30, 50, 2281], [0, 0, 2100]],
+  };
+  const page = renderBook("board", s, { quest: "peak" }, () => ({ ...route(510), forecast }));
+  assert.doesNotMatch(page, /11546609070|NaN|Infinity|<test>/);
+  assert.match(page, /Sommet · 2 281 m/);
+  assert.match(page, /Aller-retour<\/span> <b>450 m/);
+  assert.match(page, /Tracé, nord en haut.*Profil altimétrique.*2 100 à 2 281 m/s);
+  assert.match(page, /Succès possibles.*Col &lt;test&gt;/s);
+  assert.match(page, /320 gouttes/);
+  const missing = renderBook("board", s, { quest: "peak" }, () => route(510));
+  assert.doesNotMatch(missing, /av-route-sketch/);
 });

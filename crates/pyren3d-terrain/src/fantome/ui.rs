@@ -243,7 +243,7 @@ pub fn popover_markup(v: &PopoverView<'_>) -> String {
     );
     let ready = v.state == PopState::Ready && v.summary.is_some();
     let foot = format!(
-        r#"<footer class="fg-foot"><p class="so-sub">Fichier marqué « [Fantôme Pyrénées 3D] » · type virtual_trail · {size}</p><p class="so-sub">Téléchargé sur cet ordinateur · rien n’est enregistré dans votre compte</p><div class="fg-btns"><button type="button" class="so-btn" data-fg="close">Annuler</button><button type="button" class="so-btn so-primary" data-fg="download"{dis}>Télécharger le GPX</button></div></footer>"#,
+        r#"<footer class="fg-foot"><p class="so-sub">Fichier marqué « [Fantôme Hérisson] » · type virtual_trail · {size}</p><p class="so-sub">Téléchargé sur cet ordinateur · rien n’est enregistré dans votre compte</p><div class="fg-btns"><button type="button" class="so-btn" data-fg="close">Annuler</button><button type="button" class="so-btn so-primary" data-fg="download"{dis}>Télécharger le GPX</button></div></footer>"#,
         size = if ready {
             size_text(v.points, v.bytes)
         } else {
@@ -391,7 +391,7 @@ mod tests {
             OPEN_METEO_CREDIT,
             "Inclure la FC cible (extension GPX)",
             r#"aria-checked="false""#,
-            "Fichier marqué « [Fantôme Pyrénées 3D] » · type virtual_trail",
+            "Fichier marqué « [Fantôme Hérisson] » · type virtual_trail",
             "14\u{202f}401 points · 3,4\u{a0}Mo",
             "rien n’est enregistré dans votre compte",
             "Télécharger le GPX",

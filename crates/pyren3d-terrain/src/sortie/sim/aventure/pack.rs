@@ -10,9 +10,14 @@ use std::collections::{BTreeMap, BTreeSet};
 mod camp;
 pub use camp::CampView;
 mod catalog;
+mod consumables;
+pub use consumables::{CampBudget, CampLight, CampMeals, CampOptions, CampUsage, Meal};
 mod cooking;
 mod lantern;
 pub(super) mod night;
+mod planning;
+pub use planning::{CampPlan, CampSurvey};
+mod proposal;
 mod route;
 pub use route::RouteGear;
 mod scenery;
@@ -557,6 +562,21 @@ impl Pack {
         changes(self, next, false) + changes(next, self, true)
     }
 
+    pub(super) fn serve_meal(run: &mut Sortie, carbs: u32) {
+        run.rt.fuel.eat_grams(
+            &run.rt.engine.params.alimentation,
+            f64::from(carbs),
+            CarbKind::GlucoseFructose,
+        );
+    }
+
+    pub(super) fn serve_menu(run: &mut Sortie, id: &str) {
+        Self::serve_meal(
+            run,
+            product(id).and_then(|p| p.carbs).expect("catalogue meal"),
+        );
+    }
+
     /// `refuge` must come from the viewer's live proximity check, never the
     /// command or the remotely consulted shop. The caller persists the new
     /// balance, pack and simulation checkpoint as one local transaction.
@@ -576,6 +596,11 @@ impl Pack {
                     return Err("Attends la validation du succès indiqué dans la boutique par le suivi vérifié.");
                 }
                 return Err("Remporte le succès indiqué sur la fiche pour retirer cet objet.");
+            }
+            if journey.sponsored() {
+                // Pay this order from the sponsor's budget through the normal checkout.
+                let mut budget = item.price();
+                return self.apply(run, &mut budget, refuge, hot_meal, cmd);
             }
         }
         self.apply(run, &mut journey.drops, refuge, hot_meal, cmd)
@@ -610,11 +635,7 @@ impl Pack {
                     if !p.served(hot_meal) {
                         return Err("Le service des repas chauds est fermé.");
                     }
-                    run.rt.fuel.eat_grams(
-                        &run.rt.engine.params.alimentation,
-                        f64::from(p.carbs.ok_or(INVALID)?),
-                        CarbKind::GlucoseFructose,
-                    );
+                    Self::serve_meal(run, p.carbs.ok_or(INVALID)?);
                     *drops = balance;
                     return Ok(());
                 }
@@ -643,6 +664,12 @@ impl Pack {
             Some("move") => {
                 next.relocate(product(id).ok_or(UNKNOWN)?, selected(cmd)?, hut.is_some())?
             }
+            Some("equip-plan") => {
+                hut.ok_or(HUT)?;
+                let layout: Layout =
+                    serde_json::from_value(cmd["layout"].clone()).map_err(|_| INVALID)?;
+                next.set_layout(&layout)?;
+            }
             Some("save" | "load") => {
                 hut.ok_or(HUT)?;
                 let name = cmd["name"].as_str().unwrap_or("").trim();
@@ -653,7 +680,20 @@ impl Pack {
                     return Err("Choisis un nom de 1 à 40 caractères.");
                 }
                 if cmd["op"] == "save" {
-                    self.configs.insert(name.into(), self.layout());
+                    // Older saves and recorded actions captured the current outfit.
+                    let layout = if let Some(value) = cmd.get("layout") {
+                        let layout: Layout =
+                            serde_json::from_value(value.clone()).map_err(|_| INVALID)?;
+                        if layout.is_empty() {
+                            return Err("Sélectionne au moins un objet.");
+                        }
+                        next.set_layout(&layout)?;
+                        next.check(run)?;
+                        layout
+                    } else {
+                        self.layout()
+                    };
+                    self.configs.insert(name.into(), layout);
                     return Ok(());
                 }
                 next.set_layout(self.configs.get(name).ok_or("Kit introuvable.")?)?;

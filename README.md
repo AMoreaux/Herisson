@@ -1,6 +1,6 @@
-# Pyrénées 3D
+# Hérisson
 
-A browser view of the Pyrenees. This repository is the Maladeta massif MVP: a native tool that turns one Copernicus DEM tile (and, near the camera, the IGN MDT05) into a static heightmap quadtree, and a WebGL2 viewer that renders it.
+A browser view of the Pyrenees. This repository is the Maladeta massif MVP: a native tool that turns one Copernicus DEM tile (and, near the camera, the IGN MDT05) into a static heightmap quadtree, and a WebGPU viewer with WebGL2 fallback that renders it.
 
 The viewer keeps the canvas, the flight controls, ground walking, summit labels, the summit card, desktop search, saved tracks, account sync, and the Copernicus credit.
 
@@ -12,14 +12,28 @@ For private multiplayer races on the Aneto loop, see [Compétitions entre amis](
 
 Copyright © 2026 Antoine Moreaux. All rights reserved.
 
-Pyrénées 3D is proprietary. Reusing the code, in whole or in part, requires
+Hérisson is proprietary. Reusing the code, in whole or in part, requires
 prior written permission from Antoine Moreaux, including for non-commercial
 projects. See [LICENSE](LICENSE) for the full terms and exceptions, and
 [asset credits](crates/pyren3d-viewer/assets/CREDITS.md) for third-party licenses.
 
 ## Illustré
 
-Illustré is the default on first visit. Press **Shift + M** to compare Illustré and Photo from the same viewpoint. The viewer remembers your choice. Links with `?style=cretes` or `?style=photo` override the selection for that visit only.
+Terrain detail uses camera clearance above the local elevation range of each available tile. Within a tile, neighbouring elevations guide the mesh diagonal across ridges and gullies. This keeps the same triangle count and uses the existing elevation data. The mobile detail caps still apply.
+
+The viewer always uses the illustrated landscape (Illustré).
+
+Illustré estimates terrain occlusion from eight horizon rays per cell, sampled once at startup from the continuous base elevation grid. The four filtered sectors fit in a 256 × 256 RGBA8 texture (256 KiB for Maladeta). One filtered lookup on the terrain estimates sky obstruction and the light returned by the opposite slopes. The reflected colour follows sunlight, cloud cover and snow. This is a landscape-scale approximation, so it does not resolve individual stones or trace light paths. The atlas view keeps its contour colours.
+
+The sun depth map uses only surface triangles, including locally refined ridges. Skirts do not cast shadows. When the graphics governor turns the depth map off, the stored horizon still gives soft directional terrain shadows. Compare `?style=cretes&sun=doree#cam=0.632,42.654,3030,22,-15` with the same view at `sun=matin` and `sun=midi`.
+
+In Illustré, compare `?style=cretes&sun=matin`, `?style=cretes&sun=midi` and `?style=cretes&sun=doree`. The solar direction blends lavender and peach at dawn, turquoise at noon and coral at sunset. Overcast skies mute the contrast between sunlit slopes and cool shadows. The first 85 m stay free of the illustrated haze. Weather fog remains independent. The Rust viewer computes the palette once per frame for both graphics backends, without another render pass.
+
+On mobile, the viewer targets 30 FPS. While moving, the 3D canvas uses at most 1.5 device pixels per CSS pixel. With a steady camera and healthy frame times it can step up to 1.75 after 2.5 seconds and 2 after 5 seconds. The extra resolution is limited to 1.5 million pixels and the screen density. Auto at detail level 1 stops at 1.75. Eco and race broadcasts skip the boost. Motion cancels it, and an overloaded still view waits 30 seconds before retrying.
+
+Trail edges, dashes and dots use fractional pixel coverage. A five-sample screen filter softens diagonal steps and sharpens local detail on both backends. It runs after the 3D overlays and leaves HTML labels alone. Level 0, render ratios below 1 and targets over 4.2 million pixels skip the extra pass. To check the resolution on a phone, compare the width of `#viewport` with its CSS width while panning and after holding still for five seconds.
+
+For a summit view, open `/?style=cretes&meteo=beau-froid&sun=doree#cam=0.6565,42.631,3440,305,-10`. Compare with `sun=midi` or add `&gpu=webgl2` before the hash. High streaks drift with the existing wind and fade at night or under thick cloud. Sunset warms exposed peaks while a distance and altitude gradient softens lower slopes. This veil is separate from the weather simulation and fades on the contour map. Both renderers use the existing sky and terrain passes.
 
 On desktop open the illustrated planner with `?style=cretes&sun=doree&depart=Moli%C3%A8res#course` on the running viewer. Above the terrain the illustration blends into a contour atlas. The sun follows the selected preset or the actual solar position in real-time mode. The same weather drives exposure, clouds, haze, wet surfaces and precipitation. Fresh snow cover is a visual approximation from moisture and the freezing level, layered over the permanent high-altitude snow pattern.
 
@@ -28,6 +42,22 @@ For a fixed comparison at La Renclusa, use `?style=cretes&sun=midi&meteo=pluie#c
 Select a route and choose **Explorer en 3D** for a free run from the planner in flight mode. Use ↑ / ↓ to move and ← / → to turn, Shift to run, left-drag to steer and R to return to flight. **Commandes** restores the full HUD. **Préparer** keeps the standard simulation workflow. Reduced motion skips the animated descent.
 
 Illustré uses the existing OpenStreetMap extract for forest, scree, rock and glacier masks. On first use it rasterizes the areas into a 1024 × 1024 RGBA texture (4 MiB). Material colours and snow vary over the unchanged DEM. Moving cloud shadows use the same wind and cloud pattern as the sky. Reduced motion stops cloud drift and grass sway.
+
+At the Pas de Mahomet, use `?style=cretes&sun=doree#cam=0.65644,42.63156,3415,159,-89` and enter Trail. The local visual mesh follows OpenStreetMap way 451568261. At levels 5 and 6 with grid spacing up to 10 m, it tapers the flanks below a narrow crest. This artistic shaping affects both terrain styles and the surface sampled underfoot. It does not replace the source elevations or provide navigation data. Illustré adds broken granite blocks with vegetation enabled. Coarse terrain keeps the original silhouette.
+
+Above 1,800 m, the third-person Trail camera samples both flanks at 7 and 18 m. A sustained drop on both sides raises the viewpoint by up to 4.4 m and pulls back by up to 5.2 m, with additional ground clearance as needed. The camera returns more slowly. The automatic lift preserves the saved zoom and eases away during manual input and is disabled with reduced motion.
+
+At the Port de Vénasque, try `?style=cretes&sun=doree#cam=0.64110,42.69276,2453,145,-80` with vegetation enabled. The illustrated pass adds fractured walls and scree within 180 m. The existing rock LOD can hide individual stones sooner. These are artistic additions to the visible surface. They do not change navigation, elevation profiles or collision geometry.
+
+To add another passage, define a `Pass` in `crates/pyren3d-viewer/src/proximity.rs` with a geographic anchor, a local centreline (east, north in metres), rock stations and a stable seed. Vénasque follows the local OpenStreetMap ways 1245189413 and 398733243. The viewer checks the loaded trail network before placing blocks, samples the visible triangles and shares the existing instance budget. Group consecutive stations by side. A shared mesh joins neighbours 0.5 to 9 m apart, skipping connections near trails. Vénasque adds at most 16 such spans of 48 triangles in one extra instanced draw. In Trail mode the illustrated path has a compact centre and broken gravel edges. Gravel fades by 15 m and the soil pattern by 24 m. The regulator retains the wall candidates and reduces loose stones from 144 to 80 or 32.
+
+Terrain normals use a weighted 3 by 3 height stencil and one-sided slopes at grid edges or missing samples. Illustré blends in the visible triangle normal on steep faces and filters inclined fractures by pixel footprint. Attached slabs share the existing rock instance budget and cliff mesh. They appear on exposed slopes from 50 to 78 degrees outside mapped water, ice, forest and path clearings. With Détaillé or higher, Illustré adds small rock shelves on steep faces of the selected 5 or 10 m terrain grid. The cache uses a 72 m radius around its last viewpoint, tapering from 42 m, refreshed after 16 m of movement with at most one tile upload per frame. Eligible neighbouring triangles share raised edge midpoints. Each becomes at most four triangles with unchanged patch boundaries. Mapped paths have clearance and the custom Mahomet mesh is left intact. The extra height (up to 45 cm) is artistic. Camera grounding, route elevations and collision queries still use the original surface, so off-path feet can intersect a shelf. Check `nearTriangles` in `pyren3dReliefInfo()` for the additional cached triangle count. Lower quality and distant views keep the standard mesh.
+
+Nearby illustrated rocks share a 256 × 256 two-channel contact mask (128 KiB). It follows the instance lists on a half-metre world grid. The core anchors each block, overlapping margins darken crevices, and a short offset follows the sun. The effect fades within the existing rock shadow budget (at most 58 m). It approximates contact on the ground, so stacked surfaces and overhangs are not resolved independently. Inspect `?style=cretes&sun=matin#cam=0.64110,42.69276,2462,65,-32` with rocks enabled.
+
+Snow collects in sheltered pockets beside rocks using the existing contact mask. Fresh snow follows the local weather line or adventure snowpack. High ledges retain alpine snow, and their outer vertices extend under the cap while buried vertices stay put. Blue ice and filtered fissures follow the mapped glacier mask. The fissures fade with distance and snowfall. These effects do not change navigation, collision geometry or actual glacier outlines. Compare `?meteo=beau-froid&sun=midi#cam=0.65644,42.63156,3390,159,-64` and `?meteo=neige&sun=midi#cam=0.65644,42.63156,3390,159,-64`.
+
+Slabs use five cross sections and a recessed face below a projecting lip (48 triangles per instance). On steep exposed rock, some anchors grow overlapping courses of up to five slabs along the contour. Generation stops at drainage cuts, abrupt turns, excluded zones and tile edges. A shared world-space fold aligns the open channels and shaded grooves. At Vénasque and Mahomet, additional authored courses use the same instanced mesh, contact mask and trail clearance checks. The secondary row drops out as the vegetation budget decreases. Broad drainage grooves interrupt the rock layers and darken with surface moisture. This stylized erosion leaves elevation, routes and collisions unchanged. Neither the fractures nor the slabs are surveyed geology. Compare the morning view at `?style=cretes&sun=matin#cam=0.64110,42.69276,2500,65,4` with the distant ridges at `?style=cretes&sun=doree#cam=0.632,42.654,3030,22,-15`.
 
 Illustré places groves and fractured granite procedurally. Their locations are illustrative. The terrain heights still come from the DEM and mapped water, glaciers and trail clearances constrain placement. Each granite cluster uses 44 or 60 triangles in the existing block draws. Conifers keep their stepped crowns at medium distance, then use the existing billboards. The terrain shader paints snow directly on the ground in this style so raised snow patches cannot bury the runner.
 
@@ -43,7 +73,7 @@ node tools/course-relief.mjs data/tiles/maladeta --atlas | magick ppm:- -resize 
 | --- | --- |
 | `pyren3d-terrain` | Projection, quadtree, encoding, LOD, mesh, and the pure logic of the viewer (labels, cards, ground mode, GPX tracks). Shared by the CLI and the viewer. |
 | `pyren3d-dem` | CLI. Reads a GLO-30 GeoTIFF and writes the quadtree (`tile`), adds the MDT05 levels 5 and 6 (`detail`), lists the WCS requests that fetch MDT05 (`wcs-plan`). |
-| `pyren3d-viewer` | Trunk + wasm-bindgen app. wgpu on WebGL2. |
+| `pyren3d-viewer` | Trunk + wasm-bindgen app. wgpu on WebGPU or WebGL2. |
 
 Rust 1.87 or newer. `rust-toolchain.toml` selects stable and the `wasm32-unknown-unknown` target.
 
@@ -131,7 +161,7 @@ Dev hooks for screenshots include `window.pyren3dSetReliefDetail(level)` (0 to 4
 
 ### Re-draping trails and tracks on fine tiles (US-23)
 
-Trails (US-19) and GPX tracks (US-11) are draped on the height tiles loaded at that moment, often only the GLO-30 base. When a finer tile arrives (or a tile leaves: eviction, a lower « Détail du relief »), the stretches it touches are draped again: each line is cut into spans of 16 segments that remember the coarsest and finest quadtree level behind their heights, the spans a tile makes stale are queued, and at most `REDRAPE_POINTS_PER_FRAME` (1 024) height samples are taken per frame (`pyren3d-terrain/src/redrape.rs`, unit-tested; frame side `app_redrape.rs`). Only the re-draped trails' segments are rewritten in the GPU buffer; the replay's metre samples follow without moving the playhead. A track's statistics and profile stay those of its first drape, so the figures do not jitter while tiles stream. `window.pyren3dTrailsInfo().redrape` exposes the counters: re-draped segments, pending spans, and the largest |line − ground| (`maxGapM`, without the 0.6 m ribbon lift) on up to 2 000 evenly spread points, for trails and tracks.
+OSM trails (US-19) follow the triangles on screen, including the active mesh stride. They update when visible tiles split or merge. GPX tracks (US-11) follow the loaded height tiles and update on arrival or eviction. For both, each line is cut into spans of 16 segments that remember the coarsest and finest quadtree level behind their heights, the spans a tile makes stale are queued, and at most `REDRAPE_POINTS_PER_FRAME` (1 024) height samples are taken per frame (`pyren3d-terrain/src/redrape.rs`, unit-tested; frame side `app_redrape.rs`). Only the re-draped trails' segments are rewritten in the GPU buffer; the replay's metre samples follow without moving the playhead. A track's statistics and profile stay those of its first drape, so the figures do not jitter while tiles stream. `window.pyren3dTrailsInfo().redrape` exposes the counters: re-draped segments, pending spans, and the largest |line − ground| (`maxGapM`, without the 0.6 m ribbon lift) on up to 2 000 evenly spread points, for trails and tracks.
 
 ## Orthophotos PNOA (US-17)
 
@@ -142,7 +172,6 @@ The terrain is draped with the IGN Spain PNOA orthophotos, fetched **at run time
 - Zoom per terrain tile: texels no larger than the tile's mesh spacing nor a screen pixel at its distance, capped at z18 (≈ 0.44 m/px) and at a 6 × 6 grid of WMTS tiles, with hysteresis; zooms drop globally if the visible set would not fit the cache. A loaded coarser parent is drawn while the wanted zoom loads.
 - French side: the olive/khaki placeholder (large flat olive blocks, black border line) is detected per tile and becomes zero coverage, feathered over 16 px; the IGN France photo fills it (below), and the stylised relief shows only where neither service has a photo. Failures retry with back-off (2 s, 8 s, 30 s, then 15 min) and a breaker pauses fetching after 8 failures in a row.
 - Cache: one texture array, 64 MiB (32 MiB on weak GPUs or narrow screens), at most 256 tiles, LRU, never evicting a tile drawn this frame; 6 requests in flight, stale ones aborted.
-- **Style visuel** offers Illustré and Photo. The choice is stored in `pyren3d.habillage`. Obsolete values fall back to Illustré. Switching styles animates the transition over 200 ms. Use `window.pyren3dSetHabillage(mode)` with `cretes` or `photo`, `window.pyren3dHabillage()` and `window.pyren3dOrthoInfo()` for diagnostics.
 
 ## Orthophotos IGN France (US-17b)
 
@@ -255,7 +284,9 @@ trunk build --release
 
 The athlete sheet and account controls can start with just the `athlete-profile` WebAssembly module. Opening the world from this session reloads the destination once to release the account listeners. An already running viewer serves the sheet itself. The planner uses a dedicated `route-times` worker for profile estimates and falls back to incremental work on the page if the worker fails. Deploy the three modules and their matching JavaScript loaders together.
 
-The default build uses WebGL2. To compare the experimental backend locally, run `trunk serve --release --features webgpu` in the viewer crate and open `/?gpu=webgpu#explorer`. Check `document.querySelector("#viewport").dataset.backend` in the console. The viewer tries WebGL2 if a WebGPU adapter or device is unavailable. Omit the query parameter to compare with WebGL2 on the same build.
+The viewer tries WebGPU first on desktop and mobile. It falls back to WebGL2 if the browser lacks WebGPU or cannot provide an adapter or device. The viewer waits for the device before taking the canvas context. It does not switch backends after rendering starts.
+
+To compare both paths on the same build, open `/#explorer` over HTTPS or localhost, then `/?gpu=webgl2#explorer` to force WebGL2. Check `document.querySelector("#viewport").dataset.backend` in the console after the terrain appears. A plain HTTP LAN address on a phone can leave WebGPU unavailable. For a WebGL2-only build, run `trunk build --release --no-default-features` in the viewer crate.
 
 The Copernicus credit is in the page from the start.
 
@@ -298,7 +329,7 @@ Snow in the shader is decorative and on by default. It is not a glacier map.
 
 ## Rivières et cascades
 
-En **Illustré** et en **Photo**, le courant suit les tracés OpenStreetMap. Les rivières et leur écume s’interrompent aux berges des lacs, de près comme à distance. Pour un aperçu, ouvrir le visualiseur avec le fragment `#cam=0.666795,42.66682,2045,172,-32` au Salto d’Aiguallut. **Maj + M** change le style. Le son démarre après un clic ou une touche. Régler **Son des cours d’eau** dans les préférences, indépendamment de la faune.
+Le courant suit les tracés OpenStreetMap. Les rivières et leur écume s’interrompent aux berges des lacs, de près comme à distance. Pour un aperçu, ouvrir le visualiseur avec le fragment `#cam=0.666795,42.66682,2045,172,-32` au Salto d’Aiguallut. Le son démarre après un clic ou une touche. Régler **Son des cours d’eau** dans les préférences, indépendamment de la faune.
 
 Les largeurs manquantes sont estimées par type de cours d’eau. Les chutes suivent la pente du relief disponible à proximité de chaque repère. Le débit est illustratif, y compris pour les torrents intermittents. Les tracés ajoutés ne déclenchent ni nage ni pénalité de traversée.
 
@@ -380,7 +411,7 @@ The final `check` requires successful selection and every selected job to pass. 
 
 Only a push to `main` can publish. The deploy job downloads the artifact from that same run, checks that the commit is still current, deploys it with `vercel deploy --prebuilt --prod`, then compares the live HTML, tile index and a level 6 tile against the build. If the post-deploy check fails, inspect the Vercel deployment before deciding whether to roll back. The workflow never runs Supabase migrations.
 
-The GitHub environment `vercel-production` is restricted to the `main` branch. Its variables are `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` and `VERCEL_POLICY_ID`. The [Vercel CLI OIDC policy](https://vercel.com/docs/cli/oidc-policies) named `pyrenees-3d-main` grants the deploy command on this project for the GitHub Actions issuer. It requires the GitHub owner URL as audience, the repository name and numeric ID, a push on `refs/heads/main`, the production environment and the exact workflow reference. Update that policy if renaming the workflow, environment or repository. No long-lived Vercel credential is stored in GitHub.
+The GitHub environment `vercel-production` is restricted to the `main` branch. Its variables are `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` and `VERCEL_POLICY_ID`. The [Vercel CLI OIDC policy](https://vercel.com/docs/cli/oidc-policies) named `herisson-main` grants the deploy command on this project for the GitHub Actions issuer. It requires the GitHub owner URL as audience, the repository name and numeric ID, a push on `refs/heads/main`, the production environment and the exact workflow reference. Update that policy if renaming the workflow, environment or repository. No long-lived Vercel credential is stored in GitHub.
 
 Keep native Vercel Git deployments disconnected while this workflow is in use. The standalone `scripts/vercel-build.sh` produces only the base terrain. To reproduce the full static package on Linux in a clean checkout with Rust, the WASM target, Node 24 and Trunk 0.22.2 installed, run
 

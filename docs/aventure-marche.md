@@ -4,7 +4,7 @@ L’aventure commence sur le parking de l’Hospice de France. Entre dans le ref
 
 ## Accès depuis l’accueil
 
-Le bandeau **Parcours du jour** ouvre Aventure. Sauf incident en cours, la carte **Mes explorations** du carnet s’ouvre et affiche la boucle en bleu clair pour cette session. Le personnage garde sa position et son GPS. Pour partir du début de la boucle en mode solo, choisis **Sortie solo**.
+Le bandeau **Parcours du jour** ouvre Aventure. Sauf incident en cours, la carte 3D affiche la boucle en bleu clair pour cette session. Au refuge, choisis **Sortir et voir la carte** pour l’afficher. Le personnage garde sa position et son GPS. Pour partir du début de la boucle en mode solo, choisis **Sortie solo**.
 
 La carte **Aventure** propose **Commencer** ou **Reprendre** selon la partie disponible. Revenir en arrière pendant la création du personnage ferme la fenêtre sans créer de partie.
 
@@ -26,6 +26,74 @@ Quand les commandes s’effacent pendant une halte, le vent s’adoucit et les s
 
 Dans **Options > Réglages**, mets **Musique des haltes** à zéro pour écouter uniquement le paysage. Ce réglage reste actif jusqu’au rechargement de la page et laisse les récits inchangés. **Ambiance de la vallée** règle le volume d’ensemble des haltes, des pas, du vent, des gouttes, des rives et du foyer du refuge. Les cours d’eau et la faune gardent leurs propres volumes. **Pause** ou le passage en arrière-plan coupe le son.
 
+### Marcher à la frontale
+
+À la tombée de la nuit, ouvre la fiche de la frontale que tu portes dans **Équipement**. Choisis **Éco**, **Standard** ou **Puissant**. Un cercle de lumière éclaire les premiers pas et le centre du faisceau porte plus loin quand tu augmentes la puissance.
+
+En vue **Poursuite**, la lumière suit la tête du personnage, même si tu tournes la caméra autour de lui. En vue **Immersive**, elle suit la direction de ton regard sur le plan horizontal. La pente change l’endroit où le faisceau touche le sol. La lumière s’estompe au lever du jour. Pense à choisir **Éteindre** pour préserver la batterie.
+
+Tu peux aussi repérer les frontales des autres joueurs. De loin, tu aperçois un point blanc qui disparaît derrière le relief. Plus près, tu vois ce que leur lumière éclaire. Les faisceaux restent visibles quand les commandes s’effacent.
+
+### Les petits gestes de la marche
+
+Quelques pas après le départ, ton personnage tire sur une bretelle du sac, puis sur l’autre. Quand il transpire, il passe la main sur son front. Si le vent forcit et qu’il porte une veste, il en relève le col. Le col reste relevé jusqu’à l’accalmie. Avec des bâtons ou un objet en main, il garde sa prise.
+
+Dans une montée soutenue, observe ses épaules se soulever et écoute les deux respirations qui accompagnent l’effort. Le volume **Ambiance de la vallée** règle aussi ce souffle. Ces gestes laissent la foulée, la direction et l’effort inchangés. Ils restent locaux et ne sont pas sauvegardés.
+
+### Voir son souffle dans le froid
+
+Par une matinée froide, rapproche la caméra de profil en vue **Poursuite**. À chaque expiration, un peu de buée se détache des lèvres. Plus l’air est froid, plus le nuage est visible. Par temps calme il monte doucement, sous une rafale il file de côté et se dissipe plus vite.
+
+Dans la montée, le souffle s’accélère et prend du volume. Arrête-toi quelques secondes pour le voir ralentir. À un col ou au sommet, la buée accompagne le mouvement des épaules. L’effet disparaît quand les animations sont réduites et dans les vues où ton personnage est masqué.
+
+### Retrouver ses pas dans la neige
+
+Quand la montagne blanchit, la terre et les graviers du sentier disparaissent sous la même couche que les versants. Une bande légèrement tassée laisse deviner le passage. Sur les glaciers cartographiés, la glace apparente prend une teinte bleutée. La neige fraîche recouvre peu à peu les fissures et ramène un blanc plus doux. Ces couleurs sont des indices visuels et ne déterminent pas l’adhérence.
+
+Après quelques mètres sur une pente enneigée, arrête-toi et tourne la caméra vers le chemin parcouru. Les empreintes alternent à chaque appui. Par temps calme, tu peux encore distinguer les crampons. Le vent adoucit les bords, les flocons comblent le creux et le dégel efface la trace avec la neige.
+
+Dans la poudreuse, les chaussures s’enfoncent progressivement jusqu’aux chevilles (11,5 cm au maximum). Chaque appui soulève un peu de neige et creuse un sillon entre les pas. La profondeur dépend de la couverture de neige récente estimée à cette altitude. La glace nue et la neige permanente seule restent fermes. Le sillon est un effet d’ombre et de lumière sur le relief. La réduction des animations désactive les projections.
+
+Ces marques restent autour de ton personnage pendant la sortie. Le jeu garde au plus 192 appuis récents du marcheur et autant de traces de sabots, uniquement en mémoire. Les empreintes ne changent ni l’adhérence ni l’effort et ne sont pas partagées avec la cordée.
+
+### Voir venir une rafale
+
+Par temps froid et venteux, regarde les crêtes enneigées du côté d’où vient le vent. Un panache se détache du relief. Quelques secondes plus tard, la poudreuse file au ras de la pente, le vent se fait entendre et la buée part de côté. Regarde derrière toi quand le calme revient. La neige a comblé les pas sur son passage, parfois jusqu’à les effacer. Les traces profondes des isards résistent plus longtemps.
+
+Il peut encore y avoir des panaches sur les sommets quand le sentier est déjà sec. Le jeu estime la poudreuse disponible à partir de la neige au sol, de l’altitude et de la température. Il raccourcit le trajet de la rafale au loin pour qu’on puisse la suivre du regard. L’effet reste local et disparaît avec la réduction des animations.
+
+### La neige sur les vêtements
+
+Sous les flocons, rapproche la caméra derrière ton personnage. La neige se pose peu à peu sur ses épaules, dans les plis de la capuche de sa veste et sur le haut du sac. Même après la fin de l’averse, une rafale de poudreuse peut encore blanchir la tenue.
+
+Reprends la marche les mains libres. Quand ton personnage resserre ses bretelles, quelques petits paquets de neige se détachent d’un côté puis de l’autre. Le vent les emporte et un peu de blanc reste sur le tissu. La pluie et le redoux accélèrent la fonte.
+
+La neige reste propre à chaque pièce portée. Elle disparaît en changeant cette pièce ou en quittant la sortie. Cet effet visuel respecte la réduction des animations et ne modifie ni le poids du sac ni la protection contre le froid.
+
+### Suivre son regard
+
+En marchant de jour, ton personnage peut tourner la tête vers un isard, lever le menton pour suivre un vautour fauve ou laisser son regard sur un coin de lac. En Poursuite, regarde du côté où il se tourne. Tu peux y découvrir un animal avant qu’il entre dans le cadre. Quand le relief ou les arbres lui cachent la vue, il regarde à nouveau le chemin.
+
+Le regard suit la tête et la nuque du personnage. Tu gardes la main sur la caméra, y compris en vue immersive. Pour inscrire une observation dans le carnet, c’est toujours à toi de repérer l’animal. Le regard du marcheur ne valide rien à lui seul.
+
+### Faire un bout de chemin ensemble
+
+De jour, en marchant seul, tu peux apercevoir un randonneur un peu plus loin sur le sentier. Quand tu le rattrapes, il tourne la tête et lève la main. Ton personnage lui répond d’un signe de tête. Pendant quelques pas, tu entends ses chaussures à côté des tiennes. Il se range ensuite pour te laisser passer. Si tu t’arrêtes ou fais demi-tour, il continue sa route.
+
+Ces passants sans nom sont des personnages du jeu. Ils apparaissent sur des portions assez longues et praticables, en marche libre près d’un sentier ou sur un parcours guidé. Leur présence reste locale et éphémère. Tu gardes la main sur la marche et la caméra. Le volume **Ambiance de la vallée** règle les pas des deux marcheurs.
+
+### Croiser la faune
+
+Quand la neige a recouvert les pâturages, regarde à tes pieds. Deux petites marques côte à côte, plus fines à l’avant, indiquent le passage d’un isard. Suis les pointes des sabots vers les traces les plus fraîches. Si la piste disparaît derrière une bosse, relève les yeux avant de franchir la crête.
+
+À l’approche d’un troupeau, le jeu reconstitue une piste jusqu’à l’un de ses membres si le terrain le permet. Ensuite, chaque isard imprime ses pas en se déplaçant. Le vent et la neige finissent par effacer ces marques. Il faut encore voir l’animal pour que le carnet compte la rencontre.
+
+Si un isard relève la tête, ralentis. Il te suit du regard quelques secondes, puis s’écarte. Si tu arrives tout près, il repart plus vite. En restant sur place, tu peux voir le troupeau s’arrêter à distance.
+
+Dans les prairies, une marmotte se dresse et siffle avant de regagner son terrier. Le son vient de sa position. Pour mieux la situer, tourne la caméra et écoute au casque. Le réglage **Son de la faune** contrôle les cris. La nuit, sous une pluie soutenue ou sur la neige fraîche, les marmottes restent à l’abri.
+
+Par beau temps, lève les yeux. Les vautours fauves prennent de la hauteur en resserrant leurs cercles, puis élargissent leur vol en planant. Le jeu simule ces ascendances à partir du soleil, des nuages, du vent et de la pluie. Les habitats sont fictifs. Tu gardes la main sur la marche et la caméra pendant toutes ces rencontres.
+
 ### S’asseoir en chemin
 
 Dehors, sur la terre ferme, choisis **S’asseoir**. La vue descend à hauteur d’assise, même loin des sentiers. Glisse sur le paysage pour regarder autour de toi. Les commandes s’effacent après quelques secondes. Un clic, un toucher ou la touche **Tab** les fait revenir. Choisis **Se relever** ou appuie sur **Échap** pour retrouver la caméra précédente. Si le GPS te guidait, il reprend le trajet depuis le même endroit.
@@ -42,6 +110,14 @@ Bouge la souris, touche l’écran ou utilise le clavier pour retrouver les comm
 
 Pendant cette halte, le temps passe et le personnage reste exposé au froid. Pour suspendre la simulation, utilise **Pause** ou **Espace**. La pause automatique après trois minutes d’inactivité reste active.
 
+### Franchir un col ou atteindre un sommet
+
+En vue **Poursuite**, **Orbitale** ou **Drone**, une rafale accompagne l’arrivée validée par le carnet. Si tu continues à marcher, tu gardes la main sur l’allure et la direction. Pour profiter du panorama, arrête-toi un instant près du lieu, une fois le guidage terminé. Le marcheur reprend son souffle et quelques notes des Parenthèses se font entendre.
+
+Au col, le regard passe au-dessus du marcheur et cherche la vallée de l’autre côté. Au sommet, la caméra s’élève davantage et décrit un arc autour de lui. Le cadrage dépend du relief chargé et de la direction d’arrivée. Pendant le mouvement, la boussole et le tracé s’effacent. Les gros rochers au premier plan s’estompent pour dégager la vue. La brume et les nuages peuvent masquer le paysage.
+
+La scène se propose pendant 45 secondes dans un rayon de 40 m après la validation. En cordée, elle attend l’accord nécessaire à la visite. Bouge la souris, touche l’écran ou reprends la marche pour retrouver ta vue. La scène ne se répète pas à chaque arrêt sur place. Les alertes restent prioritaires. Avec les animations réduites ou en vue immersive, la pause contemplative habituelle reste disponible.
+
 ## Actions sur le terrain
 
 **Rejoindre** lance le guidage vers le premier refuge. Au même endroit, tu vois ensuite le trajet restant puis **Entrer au refuge**. Les récompenses restent sous le carnet.
@@ -55,6 +131,8 @@ Les actions se trouvent près de l’intensité, à droite sur grand écran. **S
 Le [calendrier du jeu](aventure-conditions.md#calendrier-et-climat-du-jeu) avance six fois plus vite que le temps réel, même en pause. L’effort conserve son rythme de ×3,25. En dix minutes réelles de marche, l’horloge avance d’une heure et la durée simulée dans **Mesures** de 32 min 30 s.
 
 À côté de la vitesse, la pente indique le dénivelé pour 100 m horizontaux. Par exemple, +8 % correspond à 8 m de montée et -5 % à 5 m de descente. **Mesures** affiche aussi l’angle en degrés. La pente disparaît pendant la nage.
+
+Même à très faible vitesse, le personnage continue de marcher. Dans les fortes montées, il lève davantage les pieds. L’animation passe progressivement de la marche à la course entre 7,9 et 9,4 km/h. Ce changement visuel ne modifie ni l’effort ni la vitesse simulée.
 
 Pour dégager la vue, ouvre **Options** puis **Déplacer les commandes**. Fais glisser les blocs entourés en orange avec la souris ou le doigt, ou sélectionne un bloc avec Tab et déplace-le avec les flèches. Choisis **Terminé** pour reprendre les commandes. **Réinitialiser** rétablit la disposition d’origine. Le navigateur enregistre automatiquement les positions sur cet appareil, séparément pour les interfaces ordinateur et mobile. Si le stockage local est bloqué, les positions restent disponibles jusqu’au rechargement de la page. Sur téléphone, le volet du bas reste ancré pour conserver son geste de dépliage.
 
@@ -99,15 +177,15 @@ Avant de lancer le GPS depuis le carnet, consulte **Provisions pour l’aller**.
 
 - **Eau** compare le volume transporté à la sueur estimée. Le déficit de départ est indiqué séparément, après déduction de l’eau en cours d’absorption.
 - **Glucides** compare les portions et la boisson préparée aux besoins estimés à l’effort, limités au débit du plan de Course ou au plafond simple du moteur. Les apports encore en digestion et ceux déjà absorbés mais disponibles sont déduits. Une poudre nécessite le volume indiqué pour sa préparation.
-- Le calcul porte sur un aller à effort constant, sans arrêt, retour ni point d’eau intermédiaire. Un manque ne bloque jamais le départ. Ces estimations concernent uniquement le jeu.
+- Le GPS estime un aller à effort constant, sans arrêt ni point d’eau intermédiaire. Les expéditions du refuge incluent aussi le retour pour les lacs, cols et sommets. Un manque ne bloque jamais le départ. Ces estimations concernent uniquement le jeu.
 
 Sur téléphone et ordinateur, **Boire** (touche 3) prend jusqu’à 150 ml dans la première flasque non vide. **Manger** (touche 4) consomme une portion hors poudre. Les raccourcis affichent le volume total et le nombre de portions restantes. Pour choisir une autre portion ou préparer une boisson, passe par **Équipement**. **Remplir** apparaît quand un contenant peut recevoir de l’eau à l’intérieur d’un refuge gardé ou près d’une source. Sur une source non balisée, il faut porter le filtre.
 
-Dans les six refuges gardés, **Eau gratuite** permet de boire sans flasque, sans toucher à une boisson préparée. Le petit-déjeuner froid coûte 20 gouttes et apporte 45 g de glucides à toute heure. Les horaires du gardien restent applicables aux repas chauds.
+Dans les six refuges gardés, **Eau gratuite** permet de boire sans flasque, sans toucher à une boisson préparée. Le petit-déjeuner froid coûte 25 gouttes et apporte 45 g de glucides à toute heure. Les horaires du gardien restent applicables aux repas chauds. À zéro goutte, un repas solidaire de 25 g de glucides est disponible une fois par jour du jeu, tous refuges gardés confondus.
 
 En marche, les glucides digérés économisent le glycogène. Au repos dans un refuge et pendant une nuit au bivouac, les glucides absorbés encore disponibles reconstituent progressivement la réserve dans la limite de sa capacité.
 
-Dans le jeu, les deux minutes de sommeil représentent 45 minutes de digestion en bivouac et deux heures au refuge. La sieste en bivouac garde le rythme habituel. Seuls les aliments consommés et l’eau bue participent à cette récupération. Une gourde pleine dans le sac ne réduit pas la soif du marcheur. Avaler une barre et plusieurs gorgées d’un coup peut provoquer des troubles digestifs et des pertes d’eau et de glucides. Le carnet conserve les quantités en attente si tu interromps la partie.
+Dans le jeu, les deux minutes de sommeil représentent 45 minutes de digestion en bivouac et quatre heures au refuge. Le menu montagnard complet apporte deux portions de 90 g de glucides pour 70 gouttes pendant le service chaud. Le personnage boit aussi l’eau du refuge pendant la nuit pour compenser son déficit au réveil, sans remplir ses contenants. La sieste en bivouac garde le rythme habituel. Seuls les aliments consommés et l’eau bue participent à cette récupération. Une gourde pleine dans le sac ne réduit pas la soif du marcheur. Avaler une barre et plusieurs gorgées d’un coup peut provoquer des troubles digestifs et des pertes d’eau et de glucides. Le carnet conserve les quantités en attente si tu interromps la partie.
 
 ## Quand le personnage a froid
 
@@ -131,7 +209,7 @@ Dans le sac, ouvre **Couverture de survie** et choisis **Déplier une couverture
 
 Une chute, un épuisement prolongé, une hypothermie sévère ou une défaillance persistante liée à l’eau, aux réserves ou à la digestion interrompt la marche. Tu disposes de **60 secondes réelles de jeu actif** pour appeler. La pause et le passage en arrière-plan suspendent le décompte. Reprendre la sauvegarde conserve le temps restant.
 
-- **Appeler les secours** te ramène au dernier refuge gardé visité. Le coût affiché correspond à 20 % des gains de la sortie, arrondis à l’entier inférieur et limités au solde. Un repli impossible après interruption de cordée reste gratuit. Tu gardes ton eau et tu récupères pendant deux minutes. Après une chute, tu peux cocher **Utiliser une trousse** pour consommer celle que tu emportes et réduire la récupération à dix secondes.
+- **Appeler les secours** te ramène au dernier refuge gardé visité. Le retour volontaire coûte 100 gouttes et l’évacuation en détresse 250, dans la limite du solde. Un repli impossible après interruption de cordée reste gratuit. Tu gardes ton eau et tu récupères pendant deux minutes. Après une chute, tu peux cocher **Utiliser une trousse** pour consommer celle que tu emportes et réduire la récupération à dix secondes.
 - **Sans appel**, ton personnage meurt à la fin du décompte. Il réapparaît au refuge avec zéro goutte de monnaie et tous ses contenants vides, boissons préparées comprises. Tu gardes les objets restants, les kits, le coffre et les découvertes. Tu peux reprendre de l’eau au refuge avant de repartir.
 
 Avant ta première visite, le retour se fait à l’Hospice de France. Le trajet de retour ne rapporte aucune récompense. Le bilan conserve la cause et le montant perdu. Tu peux aussi demander les secours depuis le carnet avant une défaillance.
@@ -141,11 +219,15 @@ Avant ta première visite, le retour se fait à l’Hospice de France. Le trajet
 1. Se connecter puis choisir **Aventure** sur l’accueil. Saisir un pseudo visible en multijoueur. Un champ vide donne « Aventurier ». Pour le changer, ouvrir **Modifier mon pseudo** dans un refuge gardé. Le personnage a une apparence par défaut et les anciennes parties conservent la leur.
 2. Chaque nouveau personnage démarre à côté du van sur le parking de **l’Hospice de France**, sans tampon ni équipement, avec **300 gouttes**. Elles ne comptent pas dans les gains de la sortie. Une sauvegarde existante conserve sa position, ses objets, son solde et son départ.
 3. Pour une [tentative vérifiée](aventure-records.md#vérifier-et-partager-une-expédition), activer le suivi dans **Carnet > Records et fantômes** avant de marcher avec un compte synchronisé. Cette étape est facultative.
-4. Choisir **Rejoindre · Hospice de France** dans la barre d’actions. Une direction au clavier ou au joystick reprend la main. Échap annule la destination. Espace met en pause.
+4. Choisir **Rejoindre · Hospice de France** dans la barre d’actions. Une direction au clavier ou au joystick reprend la main. Échap interrompt le guidage sans perdre le tracé. Espace met en pause.
 5. À **l’Hospice de France**, poursuivre jusqu’à la porte puis toucher **Entrer au refuge**. Le premier tampon rapporte 30 gouttes. À la première entrée, le refuge offre un **kit de départ** avec haut en mérinos, coupe-vent, short léger, chaussures de sentier, frontale, ceinture, flasque pleine de 500 ml et barre. Le personnage s’équipe automatiquement et garde ses gouttes. Une ancienne partie reçoit les catégories manquantes à la prochaine entrée. Le matériel du coffre compte comme possédé.
 6. Dans **Équipement**, boire puis choisir **Remplir d’eau**. Dans un refuge gardé, le remplissage et les changements d’équipement sont immédiats. Dehors, le compte à rebours précise le geste en cours. Sélectionner la flasque pour boire 150 ml ou la déplacer. Au refuge, **Déposer dans le coffre** libère son emplacement. Dans **Coffre**, choisir où la reprendre.
 7. Ouvrir le tableau des expéditions ou demander conseil au gardien. Le gardien tient compte du trajet calculé et de la préparation du personnage. Suivre un objectif reste facultatif. Le panneau des voies indique les conditions estimées dans le jeu.
 8. Au refuge, une sieste dure 30 secondes réelles. Un sommeil complet prend deux minutes, clôture la sortie, sèche les vêtements et applique la progression. Consulter **Carnet > Bilan** avant de repartir. L’eau et la nourriture restent à compléter.
+
+En bas du carnet, touche le statut de sauvegarde pour gérer la synchronisation. La croix en haut à droite ferme le carnet.
+
+Dans **Carnet > Collection > Exploits**, les objectifs à accomplir sont regroupés par thème. Les défis difficiles apparaissent en tête. Déplie **Accomplis** pour retrouver tes succès. Les distances et dénivelés cumulés se conservent entre les sorties. Pour le défi de 30 km et 2 000 m D+, atteins les deux seuils pendant la même sortie. Pour les 21 km sans dépasser Z2, reste en Z1 ou Z2 dès le départ. Les sommets doivent être distincts.
 
 Le fil d’événements affiche jusqu’à trois lignes pendant la marche. Tu y retrouves les gains d’effort, les lieux visités, les animaux observés, les succès et les primes de cordée. Les gains d’effort rapprochés se regroupent sur une seule ligne. Chaque ligne reste environ cinq secondes. Les anciennes découvertes ne rapportent rien lors d’une nouvelle visite. Retrouve les observations datées dans **Carnet > Faune** et les lieux découverts dans **Passeport**.
 
@@ -153,11 +235,11 @@ Le fil d’événements affiche jusqu’à trois lignes pendant la marche. Tu y 
 
 À proximité du bâtiment, **Vers la porte** guide le personnage jusqu’aux marches en contournant les murs. Un tampon de visite ne donne pas accès aux services. À moins de 1,65 m du point d’entrée, **Entrer au refuge** interrompt la marche et ouvre la salle. Les anciennes sauvegardes à proximité reprennent dehors. Une partie sauvegardée dans la salle y reprend au même seuil.
 
-- Le **Gardien** conseille une sortie. La **Boutique** permet les retraits gratuits et les achats de consommables. La table **Équipement** donne accès au coffre et à **Mes kits**.
+- Le **Gardien** conseille une sortie. Le **Coffre** permet les retraits gratuits et la **Boutique** les achats de consommables. La table **Équipement** donne accès au coffre et à **Mes kits**.
 - La **Carte** reprend les explorations et le GPS. **Expéditions** rassemble les destinations, les annonces et les conditions de passage.
 - Dans la **Cuisine**, compare les plats par prix et apport en glucides. Seul **Manger sur place** dépense les gouttes. Choisis à nouveau un plat pour reprendre une portion. **Boire** utilise l’eau gratuite du refuge. **Remplir les flasques** apparaît si au moins une flasque emportée peut recevoir de l’eau.
 - **Se reposer** mène au coin du feu. La sieste de 30 secondes réduit de moitié la fatigue mentale au réveil sans interrompre la sortie.
-- Au **Dortoir**, vérifie la forme, les glucides et l’hydratation avant de terminer la sortie. Tu peux faire un détour par la cuisine et revenir avec la flèche. Seul **Terminer la sortie et dormir** lance le sommeil de deux minutes. Le bilan s’ouvre au réveil.
+- Au **Dortoir**, vérifie la forme, les glucides et l’hydratation avant de terminer la sortie. Tu peux faire un détour par la cuisine et revenir avec la flèche. La nuit de deux minutes coûte 50 gouttes en refuge gardé. Pendant le service chaud, la demi-pension à 100 gouttes inclut le menu montagnard, la nuit et le petit-déjeuner servi au réveil. En abri non gardé, passe par le carnet pour dormir gratuitement. Le bilan s’ouvre au réveil.
 - En multijoueur, toucher un visiteur présent dans la même salle pour l’inviter en cordée. Les tenues proviennent des apparences publiques. Le contenu du coffre reste privé.
 - **Sortir** ou Échap ramène sur les marches. Lancer un trajet GPS depuis la salle fait sortir et démarre la marche. Fermer un panneau ramène à la salle.
 
@@ -171,22 +253,26 @@ La boussole et la mini-carte s’effacent pendant la consultation d’une fiche 
 
 Depuis **Équipement**, le **Catalogue** montre aussi les objets verrouillés et ceux des autres refuges. Sélectionne une fiche pour consulter le succès nécessaire et, pour une exclusivité, le refuge qui la distribue. L’essayage et la comparaison sont possibles avant le déblocage.
 
-- Après un succès, utilise **Retirer gratuitement** dans la boutique. Un objet durable se retire en un exemplaire. Tu peux ensuite le porter, le ranger au coffre et le réutiliser. Le droit reste acquis après le sommeil et le retour au refuge.
+- Après un succès, utilise **Retirer gratuitement** dans le coffre. Un objet durable se retire en un exemplaire. Tu peux ensuite le porter, le ranger au coffre et le réutiliser. Le droit reste acquis après le sommeil et le retour au refuge.
 - Les gouttes paient les provisions, repas, soins, recharges et autres consommables. Les frais de secours restent indépendants de la boutique.
 
-À l’Hospice de France, avant le succès **1 km**, le gardien et le tableau des expéditions proposent la **Boucle de l’Hospice**. Choisis **Sortir et partir** pour parcourir environ 1,14 km avec le kit de départ, sans GPS. S’il fait chaud, range le coupe-vent dans la ceinture pour limiter la surchauffe du personnage. Le sentier passe par le parking et revient à la porte. Touche **Entrer au refuge** pour retirer ton matériel. Tout autre trajet compte aussi pour les succès de distance. La boucle ne donne pas de prime spéciale.
+À l’Hospice de France, avant le succès **1 km**, le gardien et le tableau des expéditions proposent la **Boucle de l’Hospice**. Choisis **Sortir et suivre l’itinéraire** pour parcourir environ 1,14 km avec le kit de départ, sans GPS. S’il fait chaud, range le coupe-vent dans la ceinture pour limiter la surchauffe du personnage. Le sentier passe par le parking et revient à la porte. Touche **Entrer au refuge** pour retirer ton matériel. Tout autre trajet compte aussi pour les succès de distance. La boucle ne donne pas de prime spéciale.
+
+Deux autres boucles restent disponibles à l’Hospice. La **Boucle des prairies** fait environ 2,05 km et la **Boucle du versant est** environ 4,03 km. Elles reviennent toutes deux à la porte. Après la première boucle, celle des prairies permet de franchir les 3 km cumulés. Le tableau propose aussi un sommet sous 3 000 m quand il en reste à découvrir.
+
+Le fil d’événements signale le matériel débloqué. Dans **Coffre**, les objets à retirer précèdent les objets grisés. Chaque fiche grisée précise ce qui manque. En partie vérifiée, le serveur doit d’abord confirmer le succès.
 
 | Succès | Exemples de matériel débloqué |
 | --- | --- |
 | Premier refuge | Kit de départ, montre GPS et jumelles 4× |
 | 1 km | Polaire, short thermique, sac 5 L et flasque supplémentaire |
-| 3 km | Bâtons en aluminium, veste de pluie et carte du secteur |
-| 5 km | Premiers crampons, doudoune et poche à eau 2 L |
+| 3 km | Premiers crampons, bâtons en aluminium, veste de pluie et carte du secteur |
+| 5 km | Doudoune et poche à eau 2 L |
 | 500 m D+ | Premier piolet et sac 12 L |
 | Premier lac | Flasque filtrante et short doublé |
 | 10 km | Tarp de randonnée, duvet d’été et matelas en mousse |
 | Premier col | GPS de randonnée et crampons techniques |
-| Premier sommet | Corde, baudrier et sac 20 L |
+| Premier sommet | Corde, baudrier, piolet Ride et sac 20 L |
 | 3 refuges | Lanterne de camp et réchaud compact |
 | 3 sommets | Sac 35 L, corde légère et duvet de montagne |
 | Premier 3 000 | Tente d’altitude et sac 50 L |
@@ -213,7 +299,7 @@ La règle vaut à pied et au GPS, dans les deux sens, à trois mètres au plus d
 
 ## Préparer son bivouac
 
-Dans un refuge gardé, choisir **Boutique** puis **Bivouac**. Le rayon propose des tentes, des tarps, des duvets, des matelas, des réchauds, du gaz, des allumettes, un briquet, des rations et des lanternes. On peut acheter plusieurs cartouches ou boîtes d’allumettes.
+Dans un refuge gardé, ouvrir **Bivouac** dans le **Coffre** pour le matériel et dans la **Boutique** pour les consommables. Ces rayons proposent des tentes, des tarps, des duvets, des matelas, des réchauds, du gaz, des allumettes, un briquet, des rations et des lanternes. On peut acheter plusieurs cartouches ou boîtes d’allumettes.
 
 La tente Trek pèse 1,9 kg et occupe 6,5 L. Avec un sac de 5 L, elle reste dans le coffre au refuge. Pour l’emporter, il faut un sac avec au moins 6,5 L de libre. Les objets du coffre ne pèsent rien pendant la marche.
 
@@ -232,15 +318,66 @@ Le dîner et le café du lendemain comptent pour deux cuissons. La durée totale
 
 Dans **Autonomie du sac > Mon itinéraire**, choisis une arrivée. Utilise **+ Étape** pour enchaîner jusqu’à sept trajets, puis **Estimer**. Le départ est ta position actuelle. Chaque trajet part ensuite de l’arrivée précédente. Tu peux revenir à un lieu déjà choisi après un détour. Au refuge gardé, le gardien propose aussi les lieux du tableau des expéditions. Ailleurs, il faut porter un GPS et choisir des lieux connus.
 
-Le bilan ouvre la première étape où il manquerait de l’eau, des glucides ou un repas chaud. Touche les autres étapes pour voir leur détail. Le jeu compte un repas du sac entre deux étapes, soit deux repas pour trois étapes. Il ne prévoit aucun achat. Le petit-déjeuner utilise une cuisson comme le dîner. Si tu veux les deux, vérifie les cuissons supplémentaires dans **Repas au bivouac**.
+Ajoute au moins deux étapes pour prévoir une nuit. À chaque refuge gardé intermédiaire, choisis **Bivouac**, **Dortoir** (50 gouttes) ou **Demi-pension** (100 gouttes). Pour les deux formules du refuge, règle le sommeil de 4 à 8 h. Tu peux faire un choix différent à chaque passage au même refuge. Ailleurs, le calcul suppose un bivouac. La dernière arrivée termine le plan sans nuit supplémentaire. Au recalcul, une ancienne nuit en refuge reprend le dortoir pour 8 h. Les étapes sans choix de nuit gardent le bivouac.
+
+Le budget compare toutes les nuits demandées à ton solde actuel. Il laisse de côté les gains et autres dépenses à venir. Par exemple, avec 149 gouttes, une demi-pension laisse 49 gouttes. Il manque alors une goutte pour le dortoir suivant. Tu peux enregistrer le plan et le recalculer si ton solde change.
+
+La demi-pension inclut le menu montagnard avant le sommeil et le petit-déjeuner au réveil. Le calcul vérifie les horaires et la saison du service chaud à l’arrivée estimée, en supposant un départ immédiat. Il tient compte de la marche, du montage du bivouac, des cuissons et du sommeil prévus. Les pauses libres peuvent décaler l’arrivée.
+
+Si le solde est insuffisant ou le service chaud fermé pour une demi-pension, le détail indique la difficulté. Le calcul conserve le solde et poursuit la marche sans cette nuit ni ses repas. Pour prévoir le dortoir à la place, change la formule et touche **Estimer**.
+
+Pour chaque bivouac, règle **Repas** et **Lanterne**. Sans réglage, même en reprenant un ancien itinéraire, le plan prévoit un dîner et laisse la lanterne éteinte.
+
+- **Repas** propose le dîner, le petit-déjeuner, les deux ou aucune cuisson. Au dîner, le calcul privilégie le risotto puis la soupe. La ration **Café et tartines** est réservée au petit-déjeuner, après une nuit de sommeil. Si tu ne peux pas dormir faute de marche, le dîner reste possible.
+- **Lanterne** permet de réserver 30 min, 1 h ou 2 h de batterie en temps de jeu, sans ajouter de pause à l’itinéraire. **Jusqu’au réveil** compte la durée de cuisson du dîner et du sommeil simulé. Le calcul choisit à chaque montage la lanterne du sac qui a le plus d’autonomie. Il ne prévoit ni changement en cours de nuit ni recharge au refuge.
+
+Le bilan ouvre la première étape où il manquerait des gouttes, de l’eau, des glucides, un repas ou de l’éclairage. Le détail donne le repas possible ou la raison du manque et le stock restant. Par exemple, avec le Compact, un dîner et un petit-déjeuner exigent 16 g de gaz et deux allumages. Avec 12 g de gaz, seul le dîner est préparé. Il reste 4 g et la ration du matin pour la suite. Un bivouac sans emplacement et une nuit en refuge ne consomment rien de ces réserves. Tu peux modifier tes choix et recalculer sans toucher au sac réel.
 
 - **Eau** part du volume réellement emporté et ajoute le déficit initial une seule fois aux besoins. Le calcul suppose que tu refais le plein aux points d’eau connus à portée du tracé et aux refuges gardés intermédiaires. Une source qui exige un filtre est écartée sans filtre. Si le besoin entre deux pleins dépasse la capacité du sac, le détail indique le volume supplémentaire nécessaire. Un plein après une pénurie ne l’efface pas.
 - **Glucides** suit les provisions de marche, boissons comprises. Le calcul déduit une seule fois les glucides en digestion ou déjà disponibles. Il ne compte pas les repas chauds comme des barres. Vérifie le volume nécessaire pour préparer les poudres.
-- **Couchage** signale un équipement incomplet et compare la température actuelle à l’altitude de l’arrivée au confort du duvet. Le jeu vérifie l’emplacement au moment du montage.
+- **Couchage** concerne les bivouacs. Le bilan signale un équipement incomplet et compare la température actuelle à l’altitude du camp au confort du duvet. Le jeu vérifie de nouveau l’emplacement au moment du montage.
 
-Chaque trajet utilise le calcul GPS avec la charge, l’effort, la fatigue de départ et la météo du moment. Seuls les stocks prévus passent d’une étape à la suivante. L’estimation ne prédit ni la récupération des nuits futures ni les imprévus. Un passage bloqué ou une liaison directe hors réseau demande de revoir le trajet.
+Le détail de chaque étape indique la charge au départ, puis le glycogène, le bilan hydrique et la fatigue des jambes à l’arrivée. Le bilan hydrique décrit le marcheur. Le volume restant décrit ses gourdes. Le calcul simule les mêmes gorgées que dans le jeu, y compris la dernière d’une flasque presque vide. Si le besoin reste inférieur à une gorgée, il est reporté jusqu’à la prochaine prise, même après un plein ou un changement d’étape, sauf si tu dors en refuge et y bois le complément. Les poudres nécessitent assez d’eau pour être préparées et leurs glucides comptent à mesure que tu bois.
 
-Les étapes restent disponibles pendant la sortie tant que tu gardes le carnet dans la même session de jeu. Modifie une arrivée ou retire-la avec **×**, puis relance **Estimer**. L’estimation ne lance aucun guidage et ne modifie ni le sac ni la sauvegarde.
+Pour chaque cuisson possible, le calcul décompte la ration, le gaz du réchaud et un allumage. Il intègre la digestion et la nouvelle charge du sac dès l’étape suivante. La récupération tient compte de l’abri, du couchage, de la pente, du couvert forestier et de l’exposition au vent à l’emplacement proposé. Le montage et la cuisson laissent du temps pour digérer. Les pertes d’eau au camp s’ajoutent aux besoins de l’étape suivante.
+
+En refuge gardé, le calcul applique le sommeil du dortoir, le séchage des vêtements et la compensation du déficit hydrique. Les réserves d’énergie dépendent encore de ce que tu as mangé. La nuit ne consomme ni ration ni gaz. Le plein des gourdes reste prévu au refuge gardé même si tu choisis de bivouaquer. Le plan ne réserve aucun lit et ne débite aucune goutte. Sur place, entre dans le refuge et choisis ta prestation. Le jeu vérifie alors le solde et la disponibilité du service.
+
+Au réveil, la prévision tient compte de la récupération, des provisions restantes et des progrès que la marche pourrait te faire gagner. Par exemple, si tu franchis un seuil de montée en chemin, le calcul applique ta nouvelle aptitude après la prochaine nuit complète. Estimer ou enregistrer un trajet ne te donne aucun point d’expérience.
+
+Au bivouac, sans abri ou si le temps de marche depuis la dernière nuit est insuffisant, la projection continue sans le bénéfice de la nuit. L’effort choisi et la météo du moment restent les mêmes, avec adaptation à l’altitude. Les durées indiquées couvrent la marche seule. Le GPS inclut le temps nécessaire pour changer de direction à chaque point du tracé. Cet effet se remarque surtout en descente, quand les virages se succèdent rapidement. La cadence réelle de ton appareil peut faire légèrement varier la durée. Le jeu ne dévoile aucun imprévu et ne garantit pas de pouvoir monter l’abri à l’arrivée. Un passage bloqué ou une liaison directe hors réseau demande de revoir le trajet.
+
+### Lire les propositions de bivouac
+
+**Estimer**, **Recalculer la suite** et **Enregistrer le plan** examinent chaque arrivée où tu prévois de bivouaquer. Le jeu essaie les huit orientations des abris du sac au repère GPS. Il applique les règles du montage, dont la pente, la nature du sol, les routes, les refuges, les arbres et les rochers.
+
+Si aucune orientation ne convient, le jeu cherche un endroit à 12, 24, 48 puis 72 m du repère, dans huit directions à chaque distance. Il retient le premier point compatible et y privilégie la meilleure récupération estimée. La recherche se limite aux accès directs. Elle écarte notamment les trajets qui traversent l’eau, un glacier ou un bâtiment, ainsi que les pentes d’accès de plus de 40 % sur les échantillons de terrain.
+
+Le **cap** indique où marcher depuis le repère. L’**orientation** indique ensuite de quel côté de ton personnage monter l’abri. Si le carnet propose 24 m au nord puis un montage à l’est, marche vers le nord avant de choisir Est dans **Bivouac**. Le calcul inclut les besoins pour rejoindre le camp dès le soir. Comme le passeport a déjà validé l’arrivée, les 48 m d’aller-retour comptent dans la marche de l’étape suivante. Le plan suppose un retour au repère avant de reprendre le GPS.
+
+**Bivouac à revoir** signale un abri absent, des données de terrain indisponibles ou une recherche infructueuse. Dans ces cas le calcul poursuit la marche sans cuisson ni récupération pour cette nuit. Tu peux conserver le plan, choisir un autre repère, dormir dans un refuge gardé ou recalculer une fois le terrain chargé. Un autre emplacement peut convenir entre les points testés. Sur place, vérifie les orientations dans **Aperçu 3D**. Le plan ne déplace jamais ton personnage.
+
+### Enregistrer et suivre le plan d’expédition
+
+**Estimer** laisse l’itinéraire en brouillon. Choisis **Enregistrer le plan** pour retrouver les arrivées, les nuits prévues et les étapes validées après une nuit ou une reprise de partie. Le carnet mémorise les repères sélectionnés parmi les propositions du gardien. Le plan fait partie de la sauvegarde de cette aventure. Pour changer d’appareil, attends la fin de sa synchronisation.
+
+Ouvre **Équipement > Mon itinéraire** pour retrouver ton avancée. Marche librement ou choisis **Guider vers l’étape** pour lancer le trajet avec les règles habituelles du GPS. Au camp, il faut d’abord replier l’abri pour repartir. Le prochain guidage reste à ton initiative.
+
+Le carnet valide une étape lors du passage reconnu par le passeport, dans l’ordre prévu. Visiter un lieu en avance, y avoir déjà obtenu un tampon ou y être ramené par les secours ne valide pas cette étape. Pour y retourner après un détour, sors du périmètre puis reviens. En cordée, les passages soumis à validation commune attendent la confirmation du groupe.
+
+**Recalculer la suite** reprend ta position, ta forme, ton solde et tes provisions du moment pour les étapes restantes. Les prestations, les durées, les repas et les choix d’éclairage restent les mêmes. Une étape validée est exclue du recalcul, même si tu dois encore payer la nuit sur place. Pour un bilan à jour, recalcule au réveil. Comme pour la préparation, porte un GPS ou consulte le gardien. **Modifier la suite** conserve les étapes déjà validées. Change les arrivées ou les nuits, puis choisis **Enregistrer la suite** ou **Annuler**. Le maximum de sept inclut les étapes validées.
+
+Un seul plan est enregistré à la fois. Une fois le plan terminé, ou pour repartir de zéro, choisis **Effacer le plan** et confirme. Les visites, les repères mémorisés et le guidage en cours sont conservés.
+
+### Comparer le plan et la marche réelle
+
+**Enregistrer le plan** calcule les prévisions avec ta position, ton sac, ton effort et la météo du moment, même si tu n’as pas utilisé **Estimer**. Dans **Mon itinéraire**, ouvre une étape pour retrouver ces chiffres. Dès que le passeport valide l’arrivée, le tableau affiche aussi les mesures réelles et l’écart (réel moins prévu). Un écart de +5 min indique que tu as marché cinq minutes de plus que prévu.
+
+- **Distance, D+ et durée** incluent les détours depuis l’enregistrement ou l’arrivée précédente. Les durées suivent la même vitesse de jeu que le GPS. Les pauses, les nuits et le transport par les secours ne comptent pas. Une arrivée est reconnue à l’entrée du périmètre du lieu, parfois quelques mètres avant la cible GPS.
+- **Glycogène, bilan hydrique et fatigue des jambes** sont relevés à l’arrivée, avant un éventuel repas ou une nuit sur place. Passer de 12 % prévus à 17 % de fatigue mesurée représente +5 points.
+- **Cumul** additionne la marche des étapes comparées dès la deuxième arrivée mesurée. Les états physiques se lisent séparément à chaque arrivée.
+
+**Recalculer la suite** laisse la référence intacte. Sur une longue expédition, recalcule au réveil pour tenir compte de tes progrès, de ta récupération et du contenu réel de ton sac. Tu pourras toujours comparer ton arrivée au plan enregistré. **Enregistrer la suite** conserve les bilans validés, remplace les prévisions restantes et redémarre la mesure de l’étape en cours à ta position actuelle. Si tu reprends un ancien plan sans prévisions, enregistre sa suite pour commencer à comparer. **Effacer le plan** supprime aussi ses bilans.
 
 ## Installer un abri
 
@@ -394,29 +531,57 @@ Le sommeil clôture la sortie et applique les progrès sur place. L’abri reste
 
 ## Choisir une expédition au refuge
 
-Le **gardien** examine en priorité l’objectif suivi s’il figure au tableau. Sinon, il privilégie un trajet court hors sommet. Si un passage bloque, il en explique la cause et propose un autre itinéraire quand il en trouve un. Les temps de marche sont estimés pour l’aller, à l’effort actuel.
+Le **gardien** examine en priorité l’objectif suivi s’il figure au tableau. À l’Hospice, il privilégie ensuite une boucle qui fait progresser vers les premiers succès. Après 3 km, il propose de préférence un autre trajet hors sommet. À Vénasque, il suggère le pic de Sauvegarde comme premier sommet si le trajet est ouvert. À la Rencluse, il rappelle la préparation de la cordée avant l’Aneto. Si un passage bloque, il en explique la cause et propose un autre itinéraire quand il en trouve un. Le temps de marche est affiché en minutes réelles et l’heure d’arrivée suit l’horloge du jeu.
 
-Le tableau **Expéditions** réunit les itinéraires et les défis disponibles. Sur téléphone, touche une ligne pour voir sa fiche. Sur ordinateur, elle apparaît à droite. **Repérer** ajoute le lieu à la carte. **Suivre** remplace l’objectif en cours sans démarrer la marche. **Lancer le GPS** démarre le guidage. Quand un passage bloque, le GPS peut guider jusqu’au passage sans permettre de le franchir.
+La fiche du gardien ou du tableau simule la sortie à effort et météo constants, avec ta tenue et ta fatigue actuelles. Comme pour les sorties par étapes, le simulateur utilise une copie de tes provisions, sans prévoir de remplissage en chemin. Vers un autre refuge, elle couvre l’aller. Pour un col, un sommet ou un lac, elle simule aussi le retour par le même chemin. Le GPS s’arrête à destination. À toi de lancer le retour. La fiche indique la fatigue la plus élevée à l’arrivée, les épisodes de froid ou de chaleur, les provisions et les succès possibles. La simulation ne valide aucun succès.
 
-Les gouttes affichées correspondent à la récompense totale si l’objectif est suivi. Une première visite de refuge rapporte 30 gouttes ou 90 avec suivi. La première observation d’un isard rapporte 20 gouttes ou 30 avec suivi. Pour les 120 gouttes du défi de montée, active le suivi avant de franchir 1 500 m de D+ sur une seule sortie.
+Ouvre **Optimiser mon équipement** pour examiner les changements proposés avec les affaires sur toi et dans ton coffre. **Appliquer et recalculer** valide le rangement au refuge, conserve tes kits et ne dépense aucune goutte. Vérifie les manques restants, le remplissage des flasques et le réglage de la lampe avant de partir.
+
+Dans **Carnet > Aventure > Choisir mon sommet**, recherche un nom et touche le sommet pour le sélectionner. Tu peux ensuite le modifier ou le retirer depuis le Carnet. Les étapes conseillées suivent ta progression, tes crampons et la cordée selon la destination. Cet objectif reste enregistré au fil des sorties. Il ne révèle pas la position du sommet et tu peux suivre une autre expédition en même temps.
+
+L’objectif actif reste en tête du journal. Le défi de montée suit le D+ de la sortie en cours. Les gains « Si activé » supposent que tu as choisi cet objectif avant de le réaliser. Les succès affichés sur la fiche sont des prévisions.
+
+Le GPS calcule le dénivelé positif (D+) avec le même filtre que le compteur de marche. Une remontée de 5 m ou moins après une descente reste en attente. Si elle atteint 6 m, les 6 m comptent. Une courte baisse de 2 m pendant la montée ne crée pas une nouvelle ascension. Quand tu recalcules en chemin, le GPS conserve la montée en attente et exclut le D+ déjà crédité.
+
+Le tracé est orienté au nord. Le point vert indique le départ, le point orange la destination. Le profil suit la distance parcourue. Pour un aller-retour, la distance, le D+, la durée et les provisions incluent le retour par le même chemin. Le guidage s’arrête à destination. Si le terrain est incomplet, l’aperçu peut manquer.
+
+Le tableau **Expéditions** réunit les itinéraires et les défis disponibles. Sur téléphone, touche une ligne pour voir sa fiche. Sur ordinateur, elle apparaît à droite. **Ajouter à la carte** mémorise le lieu sans changer de cap. **Définir comme objectif** l’ajoute aussi à la carte et indique son cap sur la boussole sans démarrer la marche. **Retirer l’objectif** conserve le repère. **Lancer le GPS** démarre le guidage. Quand un passage bloque, le GPS peut guider jusqu’au passage sans permettre de le franchir.
+
+Le tableau estime les gouttes à l’arrivée si tu définis la destination comme objectif. Une première visite de refuge rapporte 30 gouttes ou 90 avec suivi, avant la prime d’expédition. Les lieux déjà visités peuvent redevenir des objectifs depuis le tableau ou la recherche de lieux. Le GPS seul ne déclenche aucune prime.
+
+La prime dépend de l’effort réalisé entre la sélection et l’arrivée validée, même après une nuit. Additionne les kilomètres parcourus et 1 km pour 100 m de montée. La prévision s’arrête à la destination, même pour un aller-retour. Un changement d’objectif ou un secours annule l’effort accumulé. Les boucles d’entraînement et les défis ont leurs propres règles.
+
+| Effort minimum | Niveau | Prime |
+| --- | --- | ---: |
+| 0,5 km | Promenade | 15 |
+| 2 km | Randonnée | 40 |
+| 5 km | Randonnée sportive | 75 |
+| 10 km | Haute montagne | 120 |
+| 15 km et sommet légendaire | Expédition légendaire | 185 |
+
+Une destination ne rapporte qu’une fois par jour du jeu. Une nouvelle ascension de l’Aneto avec objectif et cordée validée peut rapporter 50 gouttes de revisite et 185 de prime. La prime de première cordée reste unique. La première observation d’un isard rapporte 25 gouttes ou 55 avec suivi. Pour les 100 gouttes du défi de montée, active le suivi avant de franchir 1 500 m de D+ sur une seule sortie.
 
 ## Gérer ses kits
 
-Dans **Équipement**, ouvrir **Mes kits**. Au refuge gardé, nommer le premier kit ou choisir **Nouveau** pour enregistrer les objets emportés, leurs quantités et leurs emplacements. **Équiper** reprend les objets nécessaires dans le coffre et y dépose le surplus. Le kit ne rétablit ni les consommables utilisés ni l’eau bue.
+Au refuge gardé, ouvre **Équipement > Mes kits** puis **Nouveau**. Nomme le kit, coche les objets portés ou stockés et choisis leur emplacement et leur quantité. **Créer le kit** laisse ta tenue et ton sac intacts.
 
-Pour changer un kit, ajuster son équipement, sélectionner le kit dans **Mes kits**, puis choisir **Mettre à jour** et vérifier le contenu avant de confirmer. En chemin, les kits enregistrés restent consultables. Seuls les refuges gardés permettent de les créer, de les modifier ou de les équiper.
+**Modifier** repart du kit enregistré. **Équiper** reprend les objets nécessaires dans le coffre et y dépose le surplus. Le kit ne rétablit ni les consommables utilisés ni l’eau bue.
 
 ## Comparer avant de s’équiper
 
 Dans **Équipement**, le personnage montre les objets portés. Sélectionner un emplacement occupé pour ouvrir sa fiche. Au refuge, un emplacement libre marqué d’un + ouvre le rayon correspondant. Les objets rangés dans le sac restent accessibles dans la grille.
 
-Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la flèche de retour ramène à la liste au même endroit. On peut consulter le coffre en chemin, mais il faut rejoindre un refuge gardé pour transférer des objets. La boutique ouverte depuis le passeport permet uniquement de consulter le catalogue.
+Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la flèche de retour ramène à la liste au même endroit. En chemin, **Mon sac** regroupe uniquement les affaires emportées selon leur emplacement. Le coffre et les kits restent au refuge.
 
-Dans la boutique, choisir une fiche puis une sortie. Depuis une fiche d’expédition, la boutique reprend le trajet consulté. Sinon, elle propose l’objectif suivi s’il est disponible. La comparaison part de la position actuelle. Elle simule le retrait ou l’achat sur une copie du sac et du personnage, même si le succès ou les gouttes manquent. Elle affiche la charge et les caractéristiques qui changent, dont le volume disponible, les mains libres, l’isolation à sec, les glucides et l’autonomie en mode standard.
+Le **Carnet** affiche ta progression vers le niveau **Guide**. Ouvre cette jauge pour consulter les exploits accomplis et ceux qui te restent. Chaque nouveau succès et chaque rang acquis apparaissent à l’écran, même si tu en obtiens plusieurs à la fois. Un second message confirme l’activation du rang après un sommeil complet.
+
+À **30 succès distincts** parmi les 42 du carnet, le Hérisson te sponsorise. Tes anciens succès comptent. Le symbole **∞** remplace ton solde en jeu. Le sponsor paie les consommables, les repas, les nuits et les secours. Tu gardes ce statut après un décès. Les horaires, la capacité du sac et les succès nécessaires au retrait du matériel restent les mêmes.
+
+La **Boutique** limite la liste aux achats disponibles avec tes gouttes. La fiche montre les changements de charge, de capacité et de caractéristiques, sans demander un itinéraire.
 
 Un article livré dans le coffre reste sans effet. Pour remplacer un modèle porté, cocher l’option de remplacement. L’ancien reste acquis dans le coffre. Le retrait gratuit et le changement de tenue sont validés ensemble. Les effets s’appliquent après le geste. Une frontale nouvellement équipée reste éteinte.
 
-Sur le même tracé GPS, le jeu compare le temps de déplacement à effort et fatigue constants, avec les conditions présentes. Le temps exclut les pauses, les gestes et l’attente des partenaires. Le premier obstacle détecté est indiqué séparément. Le contrôle des passages reste actif pendant la marche.
+Au **Dortoir**, règle la nuit de 4 à 8 h, soit 1 à 2 minutes réelles. Les prévisions d’étape supposent une nuit complète. La sieste au coin du feu dure 30 secondes. **Voir le refuge** ferme la scène sans interrompre le repos.
 
 Une flasque filtrante emportée permet de remplir les contenants à une source sans indication de potabilité dans le jeu. Le débit du filtre détermine le temps supplémentaire. Une flasque dans le coffre ne donne aucun accès. Ces règles concernent uniquement la simulation.
 
@@ -430,27 +595,37 @@ Après **3 minutes réelles sans déplacement ni interaction**, Aventure sauvega
 
 Sur mobile, si tu changes d’application pendant une marche au GPS, la partie se sauvegarde et le personnage s’arrête. Quand tu reviens dans la même session, il repart vers la même destination sans rattraper le temps écoulé. Une pause volontaire ou automatique, un imprévu à résoudre ou une erreur de sauvegarde restent bloquants. Sur ordinateur, relance la marche avec **Lecture**.
 
-Le [calcul des gains](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey.rs) cumule 4 gouttes par kilomètre parcouru, 6 par 100 m de montée et 40 par litre de sueur simulée. La sueur rapporte au maximum 4 gouttes par minute simulée. Une sortie de 10 km avec 800 m de montée et un litre de sueur sous ce plafond rapporte donc 128 gouttes avant les primes. Seuls les pas en mouvement rapportent. Le moteur conserve les fractions et paie une seule fois les primes de découverte. Une partie reprise conserve son solde et ses anciens tampons.
+Le [calcul des gains](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey.rs) cumule 3 gouttes par kilomètre et 5 par 100 m de montée. La transpiration ne rapporte rien. Une sortie de 10 km avec 800 m de montée rapporte 70 gouttes avant les primes. Le moteur conserve les fractions, les anciens tampons et le solde des sauvegardes.
 
-Le [barème des découvertes](../crates/pyren3d-terrain/src/sortie/sim/aventure/rewards.rs) accorde 20 gouttes pour une nouvelle espèce animale, 30 pour un refuge, une cabane, un gîte ou un lac, et 50 pour un col. Un sommet rapporte 100 gouttes, ou 250 à partir de 3 000 m. Un sommet légendaire rapporte 500 gouttes. La première ascension en cordée de chaque sommet ajoute 50 gouttes par joueur.
+Le [barème des découvertes](../crates/pyren3d-terrain/src/sortie/sim/aventure/rewards.rs) accorde 25 gouttes par nouvelle espèce, 20 par lac, 30 par refuge, cabane ou gîte et 40 par col. Un sommet rapporte 60 gouttes sous 2 500 m, 100 à partir de 2 500 m, 150 à partir de 3 000 m ou 250 pour un sommet légendaire. La première ascension en cordée de chaque sommet ajoute 30 gouttes par joueur. Suivre une destination avant sa découverte ajoute 30 à 100 gouttes. Revenir un autre jour du jeu rapporte 20 % du montant de base, une fois par jour et par lieu.
 
 ## Explorer et se retrouver
 
-Au départ, la **boussole** est gratuite. Le triangle blanc indique la direction de la caméra, la flèche orange le cap à suivre. Tu peux rejoindre la porte de l’Hospice de France sans appareil. Ailleurs, touche le sol pour avancer à vue par étapes de 80 m au plus ou dirige le personnage manuellement.
+Au départ, la **boussole** est gratuite. Le triangle blanc indique la direction de la caméra, la flèche orange le cap à suivre. Tu peux rejoindre la porte de l’Hospice de France sans appareil. En vue terrain, touche le sol pour avancer à vue par étapes de 80 m au plus ou dirige le personnage manuellement.
 
-Après tes premiers pas, ouvre **Carnet > Mes explorations** pour consulter tes traces sur la carte orientée au nord. Choisis les alentours, le secteur ou le massif entier. Seuls les secteurs parcourus comptent dans le pourcentage exploré. Le relief et les sentiers apparaissent au fil des sorties. La portée maximale est de 80 m en forêt, 300 m à découvert et 2 km au sommet. Les crêtes et le brouillard limitent la vue. La nuit, la portée tombe à 15 m, ou 80 m avec la frontale allumée.
+Sur la carte 3D, choisis **Explorer** pour afficher tes traces sans interrompre la marche. Le bouton des calques ouvre les réglages de la carte. Choisis une expédition pour la cadrer, recherche un lieu ou filtre les repères. La trace en cours est orange, les anciennes sont blanches. La fréquentation distingue les secteurs parcourus une fois de ceux revisités. Les zones de faune indiquent un secteur approximatif. La montre GPS reste nécessaire pour suivre une trace.
 
-Dans un refuge gardé, ouvre **Gardien**, choisis une **Destination** et consulte les besoins en matériel, en eau et en nourriture. **Sortir et partir** lance la marche automatique sans GPS, même pour une première visite. Les voies fermées et les passages exigeant une cordée restent soumis aux règles habituelles. Pour marcher librement, **Repérer** mémorise le lieu et **Suivre** indique son cap. Dans le passeport ou sur la carte, **Indiquer le cap** permet aussi de revenir à un lieu connu. Touche son nom sur la boussole pour annuler ce cap temporaire.
+**Navigation** masque les calques et recentre la vue sur le trajet en cours. Dans **Carnet > Mes expéditions**, retrouve tes sorties et sélectionne **Voir sur la carte** pour cadrer une trace. Au refuge, **Sortir et voir la carte** quitte le bâtiment sans démarrer la marche.
 
-Dans **Boutique > Orientation**, le succès **3 km** permet de retirer gratuitement la **carte topographique** de chaque secteur dans le refuge correspondant. Les noms appris restent dans le carnet. Emporte la carte pour voir le relief et les sentiers dans un rayon de 3 km autour du refuge. Les **jumelles** permettent d’identifier un point visible jusqu’à 3 km selon le modèle et les conditions.
+Le **Passeport** rassemble tes dernières découvertes, les lieux visités et les espèces observées. Seuls les secteurs parcourus comptent dans le pourcentage exploré. Le relief et les sentiers apparaissent au fil des sorties. La portée maximale est de 80 m en forêt, 300 m à découvert et 2 km au sommet. Les crêtes et le brouillard limitent la vue. La nuit, la portée tombe à 15 m, ou 80 m avec la frontale allumée.
 
-Appuie sur **M** ou touche la boussole pour ouvrir la **carte 3D**. Le brouillard se dissipe sur les cellules de 100 m parcourues. La carte reste éclairée de jour, même pendant une sortie nocturne. Touche le nom d’un lieu visité pour le rejoindre.
+Dans un refuge gardé, ouvre **Gardien**, choisis une **Destination** et consulte les besoins en matériel, en eau et en nourriture. **Sortir et suivre l’itinéraire** lance la marche automatique sans GPS, même pour une première visite. Les voies fermées et les passages exigeant une cordée restent soumis aux règles habituelles. Pour marcher librement, **Ajouter à la carte** mémorise le lieu et **Définir comme objectif** indique son cap. Au refuge, les actions pour compléter tes provisions apparaissent sous les besoins concernés. Dans le passeport ou sur la carte, **Indiquer le cap** permet aussi de revenir à un lieu connu. Touche son nom sur la boussole pour annuler ce cap temporaire.
 
-La carte cadre ta position et jusqu’à 180 m du trajet restant. Après un déplacement manuel ou un zoom, utilise la cible pour retrouver ce cadrage. Sur téléphone, le panneau se réduit à l’ouverture. Touche **État** pour retrouver les dix jauges. Le guidage et les actions du lieu restent accessibles, même panneau replié. Choisis **Retour au terrain**, touche la boussole ou appuie sur **M** pour revenir à la vue précédente.
+Dans **Coffre > Orientation**, le succès **3 km** permet de retirer gratuitement la **carte topographique** de chaque secteur dans le refuge correspondant. Les noms appris restent dans le carnet. Emporte la carte pour voir le relief et les sentiers dans un rayon de 3 km autour du refuge. Les **jumelles** permettent d’identifier un point visible jusqu’à 3 km selon le modèle et les conditions.
 
-Tu peux aussi toucher son **carré plein** sur la carte du carnet ou recherche son nom et choisis **Y aller**. La marche démarre depuis ta position, même sans GPS. Si tu es dans un refuge, tu en sors automatiquement. Le trajet prend du temps et consomme tes réserves. Les carrés vides désignent les lieux repérés que tu dois encore visiter.
+Appuie sur **M** ou touche la boussole pour ouvrir la **carte 3D**. Le brouillard se dissipe sur les cellules de 100 m parcourues. La carte reste éclairée de jour, même pendant une sortie nocturne. La brume bleue suggère le relief sans dévoiler les chemins ni les lieux inconnus. Touche un lieu visité pour consulter sa fiche avant de choisir **Rejoindre**. Sans calcul d’itinéraire, la distance est donnée à vol d’oiseau.
 
-La **montre GPS** portée au poignet (succès **Premier refuge**) affiche une mini-carte orientée comme la caméra. Le bouton de réduction laisse la boussole visible. Pour revenir sur tes pas, ouvre la carte du carnet, sélectionne ta trace et touche **Suivre la trace** à moins de 35 m de l’une de ses extrémités. Le **GPS de randonnée** (succès **Premier col**) permet aussi de calculer un nouvel itinéraire. Les deux appareils cessent de guider les nouvelles sorties lorsqu’ils restent au coffre.
+Sur la carte 3D, touche le sol dans une zone déjà parcourue pour y aller, même sans GPS et sans limite de distance. La marche reprend si le jeu était en pause. Toucher la brume laisse le trajet en cours intact.
+
+Un clic ailleurs pendant le guidage lance un détour. **Reprendre** te ramène au point où tu as quitté l’itinéraire puis suit le reste du tracé, même sur une boucle. Tu peux faire plusieurs détours ou recharger la partie. Le carré arrête le détour et la croix annule l’itinéraire en attente. L’arrivée termine le guidage.
+
+Les boutons **+** et **−** règlent le zoom. L’échelle est indicative au centre de la vue, car elle varie avec la pente et la perspective. Touche **N** près du zoom pour remettre le nord en haut.
+
+La carte cadre ta position et jusqu’à 180 m du trajet restant. Après un déplacement manuel ou un zoom, utilise la cible pour retrouver ce cadrage. Sur téléphone, le panneau se réduit à l’ouverture. Touche **État** pour retrouver les dix jauges. Le guidage et les actions du lieu restent accessibles, même panneau replié. Touche à nouveau la boussole ou appuie sur **M** pour revenir à la vue trail.
+
+Au refuge, ouvre **Carte** pour rechercher un lieu sans sortir. Pour un lieu déjà visité, **Sortir et y aller** lance la marche depuis ta position, même sans GPS. Le trajet prend du temps et consomme tes réserves.
+
+La **montre GPS** portée au poignet (succès **Premier refuge**) affiche une mini-carte orientée comme la caméra. Le bouton de réduction laisse la boussole visible. Pour revenir sur tes pas, ouvre **Mes expéditions** et touche **Refaire** à moins de 35 m de l’une de ses extrémités. Le **GPS de randonnée** (succès **Premier col**) permet aussi de calculer un nouvel itinéraire. Les deux appareils cessent de guider les nouvelles sorties lorsqu’ils restent au coffre.
 
 Le [passeport](../crates/pyren3d-terrain/src/aventure_atlas.rs) couvre 624 lieux de référence. Un repérage aux jumelles, par le gardien ou par un joueur révèle un lieu. Le tampon exige de le rejoindre. Les lacs se valident au bord. La carte distingue les cellules de 100 m explorées, la fréquence des visites et la trace de chaque sortie. Les exploits suivent aussi les rencontres animales, la distance, le dénivelé et les zones cardiaques du personnage.
 
@@ -462,4 +637,10 @@ La [sauvegarde locale](../crates/pyren3d-viewer/src/app_adventure.rs) regroupe p
 
 Le [guide de compte](supabase-auth.md#8-sauvegarde-privée-daventure) explique la synchronisation, les conflits et le cache hors connexion. Un compte connecté peut croiser jusqu’à neuf autres joueurs si les services sont configurés. Les [records et fantômes](aventure-records.md) ont des autorisations de partage distinctes. Une trace locale seule ne donne aucun résultat public.
 
-Consulter la [recette](aventure-recette.md) pour les commandes, les essais de reprise et les limites de la branche. La [spécification V1](https://github.com/AMoreaux/pyrenees-3d/blob/codex/spec-aventure-v1/docs/aventure-v1.md) conserve les décisions de conception.
+Consulter la [recette](aventure-recette.md) pour les commandes, les essais de reprise et les limites de la branche. La [spécification V1](https://github.com/AMoreaux/Herisson/blob/codex/spec-aventure-v1/docs/aventure-v1.md) conserve les décisions de conception.
+
+### Du carnet à la première boucle
+
+Le carnet suit la distance, le D+ et le guidage pendant la marche. À la porte, choisis **Entrer au refuge**. À la première arrivée, **Voir mon kit** ouvre ton équipement et **Première boucle** présente la sortie d’initiation sans lancer la marche.
+
+Au refuge, vérifie les provisions pour l’aller avant de partir. Si ta flasque est entamée, remplis-la gratuitement. Pour les autres manques, le raccourci indique les objets du coffre ou ouvre le rayon concerné. Le bandeau du matériel ramène au trajet et indique le manque estimé. **Partir quand même** reste possible si les règles de passage le permettent.

@@ -283,8 +283,8 @@ mod tests {
         run.clock_s = 8;
         assert!(p.update(&state(2)));
         assert!(j.approve_arrival(&run, &p, LOCKED[0]));
-        assert_eq!(visit(&mut j, &run), 500);
-        assert_eq!(j.collective(&run, LOCKED[0], p.partners()), 50);
+        assert_eq!(visit(&mut j, &run), 250);
+        assert_eq!(j.collective(&run, LOCKED[0], p.partners()), 30);
         assert!(!p.update(&state(2)));
         let mut j: Journey = serde_json::from_value(json!(j)).unwrap();
         assert!(!j.approve_arrival(&run, &p, LOCKED[0]));
@@ -302,8 +302,44 @@ mod tests {
         assert!(j.approve_arrival(&run, &p, LOCKED[0]));
         assert_eq!(visit(&mut j, &run), 0);
         assert_eq!(j.collective(&run, LOCKED[0], p.partners()), 0);
-        assert_eq!(j.drops, 550);
+        assert_eq!(j.drops, 280);
         assert_eq!(j.collective_visits.len(), 2);
         assert!(!j.social("summit"));
+    }
+
+    #[test]
+    fn ten_repeat_ascents_pay_the_tracked_premium_only_after_confirmation() {
+        let id = LOCKED[0];
+        let mut j = Journey::default();
+        for n in 0..=10 {
+            let mut run = start(
+                [3414.93, -3205.28, 3400.],
+                1780000000. + 86400. * f64::from(n),
+                SimWeather::None,
+            );
+            if n > 0 {
+                assert!(j.pin(id));
+            }
+            j.distance_m += 5077.98;
+            j.ascent_m += 1274.68;
+            run.clock_s = n + 1;
+            j.outing.last_move = Some(run.clock_s);
+            let visit = |j: &mut Journey| j.visit(&run, id, "Aneto", "sommet", 3404., true, false);
+            assert_eq!(visit(&mut j), 0);
+            let mut party = Party::default();
+            let mut receipt = state(3);
+            receipt["receipt"] = json!(format!("summit-{n}"));
+            assert!(party.update(&receipt));
+            assert!(j.approve_arrival(&run, &party, id));
+            assert_eq!(visit(&mut j), if n == 0 { 250 } else { 50 + 185 });
+            assert_eq!(
+                j.collective(&run, id, party.partners()),
+                if n == 0 { 30 } else { 0 }
+            );
+            assert!(!j.approve_arrival(&run, &party, id));
+            assert_eq!(j.objective(), "");
+            j = serde_json::from_value(json!(j)).unwrap();
+        }
+        assert_eq!(j.drops, 280 + 10 * 235);
     }
 }

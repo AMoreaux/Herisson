@@ -28,11 +28,13 @@ use serde::{Deserialize, Serialize};
 
 pub mod climate;
 mod journey;
+mod lodging;
+pub use lodging::{HutEstimate, HutNight, HutService};
 pub mod pack;
 pub(crate) mod rewards;
 mod supplies;
 pub use journey::{Journey, Party};
-pub use supplies::{Itinerary, Supplies};
+pub use supplies::{forecast_profile, ForecastTerrain, Itinerary, Supplies};
 
 pub const SPEED: f64 = 3.25;
 const VERSION: u8 = 2;

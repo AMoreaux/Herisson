@@ -23,13 +23,12 @@ test("the exploration weather picker is unavailable in a race", () => {
   assert.equal(canEditWeather("home"), false);
 });
 
-test("preferences offer two styles and five relief levels with automatic selection", () => {
+test("preferences offer five relief levels with automatic selection", () => {
   const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
   const drawer = html.match(/<aside id="reglages-drawer"[^>]*>([\s\S]*?)<\/aside>/)[1];
-  assert.deepEqual([...drawer.matchAll(/data-mode="([^"]+)"/g)].map(m => m[1]), ["cretes", "photo"]);
+  assert.doesNotMatch(html, /habillage-modes|Maj \+ M|data-mode="photo"/);
   assert.match(drawer, /id="quality-auto" type="checkbox" checked/);
   assert.match(drawer, /id="quality-level" type="range" min="0" max="4" step="1"/);
-  assert.deepEqual([...drawer.matchAll(/role="radio"[^>]*>([^<]+)<\/button>/g)].map(m => m[1]), ["Illustré", "Photo"]);
   assert.doesNotMatch(drawer, /meteo|Météo|veg-toggle|Graphismes avancés/);
 });
 

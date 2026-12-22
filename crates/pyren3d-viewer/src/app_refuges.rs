@@ -286,9 +286,11 @@ impl App {
             runner.filter(|_| self.dawn.is_none()),
             &self.refuge_state.world,
         );
-        if self.gpu.lighting.elevation_deg < 2.3 && self.race.is_none() && !self.nav.overview() {
+        self.gpu.headlamps = Default::default();
+        if self.gpu.lighting.elevation_deg < 2.3 && self.race.is_none() && !self.gpu.overview {
             let eye = self.camera.position;
             let mut lights = Vec::new();
+            self.headlamps(eye, &mut lights);
             if let Some(d) = self.dawn.as_ref().filter(|d| {
                 d.story == crate::parenthese::Story::Tale(crate::parenthese::Tale::Race)
             }) {
@@ -357,6 +359,31 @@ impl App {
                     }
                 }
             }
+            // A second sky, anchored to the relief so ridges hide distant fires.
+            if let Some(d) = self.dawn.as_ref().filter(|d| {
+                d.story == crate::parenthese::Story::Tale(crate::parenthese::Tale::Ember)
+            }) {
+                use crate::parenthese::ease;
+                let t = d.seconds();
+                if (107. ..166.).contains(&t) {
+                    let center = d.flight_view(crate::parenthese::Tale::Ember, 173.).point;
+                    for i in 1..=240 {
+                        let a = i as f64 * 2.399963 + 0.18 * (i as f64 * 13.7).sin();
+                        let r = 9. + (i as f64 / 240.).powf(1.6) * 1570.;
+                        let p = center + glam::DVec2::new(a.sin(), a.cos()) * r;
+                        let fade = ease(t, 107. + (i % 14) as f64, 127.) - ease(t, 149., 166.);
+                        let gain = fade * (1.65 + 0.31 * (a + t * 2.2).sin());
+                        if gain > 0.001 {
+                            lights.push([
+                                p.x as f32,
+                                self.trail_ground_at(p.x, p.y) as f32 + 1.2,
+                                p.y as f32,
+                                -gain as f32,
+                            ]);
+                        }
+                    }
+                }
+            }
             if self.discovery_active() {
                 let time = if self.gpu.cover[3] == 0. {
                     0.
@@ -381,6 +408,53 @@ impl App {
             self.gpu
                 .buildings
                 .night_lights(&self.gpu.queue, eye, &mut lights);
+        }
+    }
+
+    fn headlamps(&mut self, eye: Vec3, lights: &mut Vec<[f32; 4]>) {
+        if let Some(a) = self.trail.adventure.as_ref().filter(|a| {
+            self.walking_landscape()
+                && self.dawn.is_none()
+                && !a.book.indoors
+                && a.tent_seconds().is_none()
+        }) {
+            let eyes = self.trail.eye_pitch.is_some();
+            let local = if self.trail.free.swimming
+                || self.trail.swim.blend > 0.1
+                || a.journey.resting()
+                || a.evening.is_some()
+                || a.departure.is_some()
+                || a.wake.is_some()
+            {
+                None
+            } else {
+                crate::adventure_headlamps::Lamp::new(
+                    a.pack.light(),
+                    Vec3::from_array(self.trail.feet.map(|x| x as f32)),
+                    if eyes {
+                        self.camera.heading_deg
+                    } else {
+                        self.trail.heading as f32
+                    },
+                    if eyes { None } else { a.head },
+                )
+            };
+            self.gpu.headlamps = crate::adventure_headlamps::prepare(
+                local,
+                &mut self.mp.lamps,
+                eye,
+                |p| {
+                    drawn_ground(
+                        &self.layout,
+                        &self.heights,
+                        &self.trail.drawn,
+                        self.relief.stride(),
+                        p.x.into(),
+                        p.y.into(),
+                    )
+                },
+                lights,
+            );
         }
     }
 

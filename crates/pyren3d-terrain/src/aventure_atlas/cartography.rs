@@ -65,6 +65,15 @@ impl Atlas {
 }
 
 impl Book {
+    /// Cells uncovered on the 3D map, including the live position between samples.
+    pub fn explored_cells(&self, atlas: &Atlas, position: Point) -> impl Iterator<Item = u32> + '_ {
+        std::iter::once(atlas.cell(position)).chain(
+            std::iter::once(&self.current)
+                .chain(&self.history)
+                .flat_map(|t| t.cells.iter().copied()),
+        )
+    }
+
     pub fn survey(
         &mut self,
         atlas: &Atlas,
@@ -160,6 +169,15 @@ mod tests {
         assert!(book.charted.contains(&20));
         assert!(!book.charted.contains(&21));
         let old: Book = serde_json::from_str(r#"{"history":[{"cells":[32]}]}"#).unwrap();
+        assert_eq!(
+            old.explored_cells(&atlas, p).collect::<Vec<_>>(),
+            vec![0, 32]
+        );
+        book.current.cells.insert(12);
+        assert_eq!(
+            book.explored_cells(&atlas, p).collect::<Vec<_>>(),
+            vec![0, 12]
+        );
         assert_eq!(old.map_cells(&atlas, &[]), BTreeSet::from([32]));
     }
     #[test]

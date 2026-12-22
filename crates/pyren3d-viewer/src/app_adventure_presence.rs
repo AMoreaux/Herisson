@@ -44,7 +44,6 @@ struct Peer {
     duration: f64,
     heading: f64,
     look: Outfit,
-    lamp: u64,
     partner: bool,
 }
 impl Peer {
@@ -209,7 +208,6 @@ impl App {
                         heading,
                         look,
                         partner,
-                        lamp: record["look"]["light"].as_u64().unwrap_or(0).min(3),
                     });
                 }
                 let line = v["line"]
@@ -249,7 +247,6 @@ impl App {
                 |(x, y)| x.is_finite() && y.is_finite() && x.abs() < w * 3. && y.abs() < h * 3.,
             )
         };
-        let mut lights: [String; 3] = Default::default();
         for peer in &a.people.peers {
             let (xy, _) = peer.sample(now);
             if let Some(label) = doc.get_element_by_id(&format!("av-tag-{}", peer.id)) {
@@ -257,29 +254,6 @@ impl App {
                     .map(|(x, y)| format!("translate({x:.1} {y:.1})"))
                     .unwrap_or_else(|| "translate(-999 -999)".into());
                 let _ = label.set_attribute("transform", &transform);
-            }
-            if peer.lamp > 0 && self.gpu.lighting.elevation_deg < 0. {
-                let (s, c) = peer.heading.to_radians().sin_cos();
-                let range = 6. + 6. * peer.lamp as f64;
-                let end = |d: f64| {
-                    project(
-                        [xy[0] + range * (s + c * d), xy[1] + range * (c - s * d)],
-                        0.12,
-                    )
-                };
-                if let (Some((x, y)), Some((lx, ly)), Some((rx, ry))) =
-                    (project(xy, 1.7), end(-0.15), end(0.15))
-                {
-                    let _ = write!(
-                        lights[peer.lamp as usize - 1],
-                        "M{x:.1} {y:.1}L{lx:.1} {ly:.1}L{rx:.1} {ry:.1}Z"
-                    );
-                }
-            }
-        }
-        for (i, path) in lights.iter().enumerate() {
-            if let Some(light) = doc.get_element_by_id(&format!("av-beam-{i}")) {
-                let _ = light.set_attribute("d", path);
             }
         }
         let point = |id: &str| {

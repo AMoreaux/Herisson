@@ -127,7 +127,7 @@ impl Pack {
         current.properties = next.properties;
     }
 
-    pub(super) fn sync_consumables(&mut self, run: &Sortie) {
+    pub(in crate::sortie::sim::aventure) fn sync_consumables(&mut self, run: &Sortie) {
         let rt = &run.rt;
         let water = rt.hydration.as_ref().expect("Aventure hydration");
         let levels = self
@@ -151,7 +151,11 @@ impl Pack {
         foods().nth(index).map(|p| p.id)
     }
 
-    pub(super) fn eat(&mut self, run: &mut Sortie, id: &str) -> Result<()> {
+    pub(in crate::sortie::sim::aventure) fn eat(
+        &mut self,
+        run: &mut Sortie,
+        id: &str,
+    ) -> Result<()> {
         let index = foods().position(|p| p.id == id).ok_or(NOT_CARRIED)?;
         if self.count(id) == 0 {
             return Err(NOT_CARRIED);

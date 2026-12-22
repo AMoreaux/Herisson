@@ -3,12 +3,9 @@ import { dreamOverlay } from "./dream.js";
 // The viewer owns the clock. The controls only read it or request a change.
 export const stories = [
   { minutes: 4, id: "noel", title: "La tournée des étoiles", from: "24 décembre · Les grelots passent le col", to: "Sous chaque étoile, un cadeau attend le matin" },
-  { minutes: 4, id: "aube", title: "Le voleur d’aurore", from: "Au bivouac · Une étincelle emporte le matin", to: "Le dormeur respire encore" },
   { minutes: 4, id: "lac", title: "Le lac à l’envers", from: "Au bivouac · La pluie retourne aux étoiles", to: "Le dormeur respire encore" },
-  { minutes: 5, id: "retour", title: "Le fil des lanternes", from: "Au bivouac · Une cloche appelle au loin", to: "Le dormeur respire encore" },
   { minutes: 3, id: "luciole", title: "À la lueur d’une luciole", from: "La Besurta · La nuit prend son envol", to: "Vénasque · Une dernière lueur sur l’eau" },
   { minutes: 4, id: "orage", title: "L’Aneto sous les éclairs", from: "Col de Coronas · Trois frontales sous la pluie", to: "Sommet de l’Aneto · Le jour se lève" },
-  { minutes: 5, id: "etoiles", title: "La nuit en une poignée d’étoiles", from: "Port de Vénasque · Le jour s’efface", to: "La première lumière" },
   { minutes: 10, id: "traversee", title: "De l’autre côté du monde", from: "Vingt paysages · De la brume aux étoiles", to: "Un feu sous les Perséides" },
   { minutes: 5, id: "songe", title: "Là où dorment les étoiles", from: "Villamuerta · Une étoile tombe derrière la crête", to: "La braise veille encore" },
   { minutes: 5, id: "frontales", title: "La nuit des mille frontales", from: "La Renclusa · Un fleuve de lumière", to: "Aneto · Les derniers feux de la nuit" },
@@ -18,7 +15,6 @@ export const stories = [
   { minutes: 3, id: "loup", title: "Les yeux de la nuit", from: "La Besurta · Sur la piste de la meute", to: "On lui répond dans la vallée" },
   { minutes: 4, id: "automnes", title: "Mille automnes", from: "La Renclusa · La neige recule", to: "Les pierres gardent la chaleur de l’été" },
   { minutes: 3, id: "braise", title: "La dernière braise", from: "La Besurta · Une étincelle s’échappe", to: "Un autre feu, de l’autre côté du col" },
-  { minutes: 5, id: "souffle", title: "La montagne respire", from: "Vallée de Benasque · Le premier frisson", to: "Tout près du sommet, le silence" },
 ];
 
 // Keep the same fullscreen session when switching stories.
@@ -26,12 +22,8 @@ let storyFullscreen = false;
 // Shared with the audio renderer only while the dialog is mounted.
 export const storyMix = { nature: 1, music: .65, muted: false };
 
-export function storiesByDuration(filter) {
-  return stories.filter(s => filter === "all" || (filter === "short" ? s.minutes <= 5 : s.minutes > 5));
-}
-
-function choices(current, selection = stories) {
-  return selection.filter(s => s !== current).sort((a,b) => a.minutes-b.minutes).map(s =>
+function choices() {
+  return [...stories].sort((a,b) => a.minutes-b.minutes).map(s =>
     `<a href="#vallee/${s.id}"><span>${s.title}</span><span>${s.minutes} min</span></a>`).join("");
 }
 
@@ -42,7 +34,7 @@ function campScene() {
     <div class="ph-night" aria-hidden="true">
       <div class="ph-meteors"><i></i><i></i><i></i></div>
       <div class="ph-crest"></div><div class="ph-wood"></div>
-      <div class="ph-camp"><b></b><img src="/assets/parentheses/sleeper.svg" alt="">${sparks}</div>
+      <div class="ph-camp"><img src="/assets/parentheses/sleeper.svg" alt="">${sparks}</div>
     </div>
   `;
 }
@@ -65,23 +57,9 @@ export function storyMenu() {
       <button data-random><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h2c5 0 8 14 13 14h3m-3-3 3 3-3 3M3 19h2q2 0 5-4m4-6q2-4 4-4h3m-3-3 3 3-3 3"/></svg> Me surprendre</button>
     </div>
     <h1>Parenthèses</h1>
-    <div class="ph-duration" role="group" aria-label="Durée du récit">
-      <button data-duration="all" aria-pressed="true">Tous les récits</button>
-      <button data-duration="short" aria-pressed="false">3 à 5 min</button>
-      <button data-duration="long" aria-pressed="false">10 min</button>
-    </div>
     <nav aria-label="Récits">${choices()}</nav>`;
-  let selection = stories;
-  const list = menu.querySelector("nav");
-  const filters = menu.querySelectorAll("[data-duration]");
-  for (const button of filters) button.onclick = () => {
-    for (const option of filters) option.setAttribute("aria-pressed", String(option === button));
-    selection = storiesByDuration(button.dataset.duration);
-    list.innerHTML = choices(null, selection);
-    list.scrollTop = 0;
-  };
   menu.querySelector("[data-random]").onclick = () => {
-    const story = selection[Math.floor(Math.random() * selection.length)];
+    const story = stories[Math.floor(Math.random() * stories.length)];
     location.hash = "#vallee/" + story.id;
   };
   const leave = () => location.replace("#accueil");
@@ -123,15 +101,14 @@ export function parenthese(story) {
       </button>
       <div id="ph-quality" hidden></div>
       <button data-screen aria-keyshortcuts="F" hidden>Plein écran</button>
-      <button data-home>Accueil</button>
+      <button data-stories aria-label="Retour à la liste des récits">Récits</button>
     </div>`;
   document.body.append(film);
   const el = selector => film.querySelector(selector);
-  const dream = ["aube", "lac", "retour", "songe", "goutte", "braise", "souffle", "gypaete", "automnes"].includes(story.id)
+  const dream = ["lac", "songe", "goutte", "braise", "gypaete", "loup", "automnes"].includes(story.id)
     ? dreamOverlay(film, story.id) : null;
   const toggle = el("[data-toggle]"), slider = el("input");
   const send = (value, seconds) => {
-    dream?.move(value, seconds);
     return JSON.parse(window.pyren3dCourse(JSON.stringify({
       action: "hud-control", name: "parenthese", story: story.id, value, seconds,
     })));
@@ -197,7 +174,16 @@ export function parenthese(story) {
   const exit = document.exitFullscreen || document.webkitExitFullscreen;
   const active = () => document.fullscreenElement || document.webkitFullscreenElement;
   screen.hidden = !(enter && exit && (document.fullscreenEnabled ?? document.webkitFullscreenEnabled));
-  const chooseStory = () => location.replace("#vallee/recits");
+  let crossing = false, returningToMenu = false;
+  function chooseStory() {
+    if (returningToMenu) return;
+    if (!begun || crossing || film.querySelector('[role="alert"]')) {
+      location.replace("#vallee/recits");
+      return;
+    }
+    clearInterval(timer);
+    cross(true, true);
+  }
   function syncScreen() {
     // Browsers can consume Escape before the dialog sees it in fullscreen.
     if (!active() && storyFullscreen && !screen.disabled) chooseStory();
@@ -228,8 +214,8 @@ export function parenthese(story) {
     document.addEventListener(event, syncScreen, {signal: signal.signal});
   syncScreen();
 
-  let crossing = false;
-  function cross(returning) {
+  function cross(returning, quick = false) {
+    returningToMenu = returning;
     crossing = true;
     showMixer(false);
     showQuality(false);
@@ -240,9 +226,9 @@ export function parenthese(story) {
       update(send("play"));
     }, () => {
       crossing = false;
-      if (returning) chooseStory();
+      if (returning) location.replace("#vallee/recits");
       else wake();
-    });
+    }, quick);
   }
   function destroy() {
     clearInterval(timer);
@@ -303,7 +289,7 @@ export function parenthese(story) {
     wake();
   }
   toggle.onclick = play;
-  el("[data-home]").onclick = () => location.replace("#accueil");
+  el("[data-stories]").onclick = chooseStory;
   slider.oninput = () => { update(send("seek", +slider.value)); wake(); };
   film.oncancel = e => {
     e.preventDefault();
@@ -312,10 +298,6 @@ export function parenthese(story) {
   let lastX, lastY;
   film.onpointermove = e => {
     if (e.clientX === lastX && e.clientY === lastY) return;
-    if (film.hasPointerCapture(e.pointerId)) {
-      if (e.clientX !== lastX) send("orbit", (lastX-e.clientX)*0.28);
-      if (e.clientY !== lastY) send("tilt", (e.clientY-lastY)*0.2);
-    }
     lastX = e.clientX;
     lastY = e.clientY;
     wake();
@@ -325,34 +307,10 @@ export function parenthese(story) {
     if (e.target !== sound && !mixer.contains(e.target)) showMixer(false);
     if (!panel.hidden && !panel.contains(e.target) && !qualityButton.contains(e.target)) showQuality(false);
     wake();
-    if (crossing || !begun || done || e.target !== film || !e.isPrimary) return;
-    lastX = e.clientX;
-    lastY = e.clientY;
-    film.setPointerCapture(e.pointerId);
   };
   film.onwheel = e => {
-    if (crossing || !begun || done || e.target !== film || e.ctrlKey) return;
-    e.preventDefault();
-    send("zoom", Math.sign(e.deltaY)*0.12);
-    wake();
+    if (e.target === film && !e.ctrlKey) e.preventDefault();
   };
-  film.ondblclick = e => {
-    if (!crossing && begun && !done && e.target === film) send("reset");
-  };
-  const directions = new Map([
-    ["ArrowUp", 1], ["ArrowDown", 2], ["ArrowRight", 4], ["ArrowLeft", 8],
-    ["PageUp", 16], ["PageDown", 32],
-  ]);
-  let held = 0;
-  window.addEventListener("keyup", e => {
-    if (held & directions.get(e.code)) {
-      held &= ~directions.get(e.code);
-      send("fly", held);
-    }
-  }, {signal:signal.signal});
-  window.addEventListener("blur", () => {
-    if (held) send("fly", held = 0);
-  }, {signal:signal.signal});
   window.addEventListener("keydown", e => {
     if (e.key === "Escape") {
       e.preventDefault();
@@ -364,11 +322,7 @@ export function parenthese(story) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     wake();
     if (panel.contains(e.target) || mixer.contains(e.target)) return e.stopImmediatePropagation();
-    if (begun && !done && e.target !== slider && directions.has(e.code)) {
-      e.preventDefault();
-      held |= directions.get(e.code);
-      if (!e.repeat) send("fly", held);
-    }
+    if (e.target !== slider && /^(Arrow|Page)/.test(e.code)) e.preventDefault();
     if (e.key.toLowerCase() === "f" && !e.repeat) toggleScreen();
     if (e.code === "Space" && !e.target.closest("button")) {
       e.preventDefault();

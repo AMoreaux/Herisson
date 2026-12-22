@@ -12,6 +12,7 @@ use crate::{
 };
 use serde_json::json;
 
+mod itinerary;
 mod multi_day;
 
 const RENCLUSE: &str = "refuge:way/220270171";
@@ -131,13 +132,21 @@ fn panel_snapshots_keep_stock_and_only_build_the_requested_previews() {
         .iter()
         .any(|i| !i["moves"].as_array().unwrap().is_empty()));
 
+    let journey = crate::aventure::Journey::new_adventure();
+    let chest = snapshot(PackView::Chest {
+        journey: &journey,
+        confirmed: None,
+    });
+    assert_eq!(chest["items"], full["items"]);
+    assert_eq!(chest["plans"], full["plans"]);
+
     full["plans"] = json!([]);
     for item in full["items"].as_array_mut().unwrap() {
         item["moves"] = json!([]);
     }
     assert_eq!(snapshot(PackView::Summary), full);
-    let journey = crate::aventure::Journey::new_adventure();
     let mut shop = p.pack.catalogue(&p.run, hut, true, &journey, None);
+    assert_eq!(chest["shop"], shop["shop"]);
     assert_eq!(
         shop["shop"].as_array().unwrap().len(),
         catalog::products().len()
@@ -211,11 +220,11 @@ fn all_verified_references_and_six_restricted_shops() {
         }
         assert_eq!(unique, 2);
         assert_eq!(essentials[FLASK], 0);
-        assert_eq!(essentials[BAR], 10);
+        assert_eq!(essentials[BAR], 15);
         assert_eq!(essentials[BAG], 0);
         assert_eq!(essentials["frontale-compacte"], 0);
         assert_eq!(essentials["jumelles-12"], 0);
-        assert_eq!(essentials["ration-cafe"], 35);
+        assert_eq!(essentials["ration-cafe"], 40);
         assert_eq!(
             &essentials,
             common.get_or_insert_with(|| essentials.clone())
@@ -256,7 +265,7 @@ fn never_charge_or_change_equipment_for_a_failed_sale() {
     assert!(p.at(Some(RENCLUSE), json!({"op":"buy","id":BAR})).is_err());
     assert_eq!(p.drops, balance);
     assert_eq!(p.run.rt.fuel.eaten_g, 0.);
-    p.drops = 30;
+    p.drops = 45;
     p.pack
         .apply(
             &mut p.run,
@@ -471,6 +480,34 @@ fn lamps_consume_exact_simulated_seconds_and_only_the_correct_spare() {
     assert_eq!(p.pack.count("piles-aaa"), 0);
     assert_eq!(p.pack.count("batterie-endurance"), 1);
     p.mass();
+}
+
+#[test]
+fn kit_selection_saves_without_moving_stock_and_checks_before_replacing() {
+    let mut p = Player::new();
+    p.buy(BAG);
+    p.buy(FLASK);
+    p.ok(json!({"op":"move","id":FLASK,"slot":"reserve"}));
+    let before = p.pack.layout();
+    let save = json!({"op":"save","name":"Court","layout":{(FLASK):["hand",1]}});
+    assert_eq!(p.at(None, save.clone()), Err(HUT));
+    p.ok(save);
+    let saved = p.pack.configs["Court"].clone();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[FLASK], (Slot::Hand, 1));
+    for layout in [
+        json!({}),
+        json!({(FLASK):["hand",2]}),
+        json!({(BAG):["hand",1]}),
+        json!({"unknown":["bag",1]}),
+    ] {
+        let cmd = json!({"op":"save","name":"Court","layout":layout});
+        assert!(p.at(Some(RENCLUSE), cmd).is_err());
+    }
+    assert_eq!(p.pack.layout(), before);
+    assert_eq!(p.pack.configs["Court"], saved);
+    p.ok(json!({"op":"load","name":"Court"}));
+    assert_eq!(p.pack.layout(), saved);
 }
 
 #[test]
@@ -774,7 +811,7 @@ fn cold_breakfast_and_free_cup_require_a_real_hut_but_no_pack_or_open_kitchen() 
     assert!(p.at(None, cup.clone()).is_err());
     assert!(p.at(None, meal.clone()).is_err());
     assert_eq!(p.run.rt.hydration.as_ref().unwrap().drunk_l, 0.);
-    p.drops = 20;
+    p.drops = 25;
     p.ok(meal.clone());
     assert_eq!(p.drops, 0);
     assert!(p.at(Some(RENCLUSE), meal).is_err());
@@ -786,42 +823,6 @@ fn cold_breakfast_and_free_cup_require_a_real_hut_but_no_pack_or_open_kitchen() 
     assert_eq!(water.water_left_l(), 0.);
     assert_eq!(water.gastric_l, 0.15);
     assert_eq!(water.absorbed_l, 0.);
-}
-
-#[test]
-fn itinerary_spends_only_the_carried_stock_on_paper() {
-    use crate::{
-        aventure::{Itinerary, Supplies},
-        physio::model::Conditions,
-    };
-    let mut p = Player::new();
-    p.buy(FLASK);
-    p.buy(BAR);
-    p.ok(json!({"op":"fill"}));
-    p.wait();
-    let before = json!(p.pack);
-    let mut budget = Itinerary::new(&p.run, &p.pack);
-    let mut trial = p.run.clone();
-    let mut route = Supplies::new(&p.run);
-    let at = Conditions {
-        slope: 0.1,
-        altitude_m: 1800.,
-        moving: true,
-        m_tech: 1.,
-    };
-    for k in 1..=200 {
-        route.project_leg(&mut trial, at, [3. * k as f64, 0., 1800.], 3.);
-    }
-    let one_way = route.view(&p.run);
-    let first = budget.finish_stage(&route, None);
-    assert_eq!(first["needMl"], one_way["needMl"]);
-    assert_eq!(first["needG"], one_way["needG"]);
-    let second = budget.finish_stage(&route, None);
-    assert!(second["leftMl"].as_u64().unwrap() < first["leftMl"].as_u64().unwrap());
-    assert!(second["leftG"].as_f64().unwrap() < first["leftG"].as_f64().unwrap());
-    assert_eq!(json!(p.pack), before);
-    assert_eq!(p.run.rt.session.distance_m, 0.);
-    assert_eq!(p.run.rt.hydration.as_ref().unwrap().water_left_l(), 0.5);
 }
 
 #[test]
@@ -2265,7 +2266,7 @@ fn achievements_authorize_free_withdrawals_and_only_supplies_cost_drops() {
         assert_eq!(r["requirement"].is_string(), r["consumable"] == false);
     }
     let mut p = Player::new();
-    j.drops = 10;
+    j.drops = 15;
     p.pack
         .perform(
             &mut p.run,
@@ -2354,11 +2355,15 @@ fn hospice_progression_uses_the_same_badges_for_display_and_withdrawal() {
     for (goal, items) in [
         ("Premier refuge", &["montre-gps", "jumelles-4"][..]),
         ("1 km", &["short-thermique", "quechua-mh100-zip-h", BAG]),
-        ("3 km", &[JACKET, "kiprun-trail-aluminium-110"]),
         (
-            "5 km",
-            &["forclaz-mt100-synthetique-h", "simond-makalu-12-semi-auto"],
+            "3 km",
+            &[
+                JACKET,
+                "kiprun-trail-aluminium-110",
+                "simond-makalu-12-semi-auto",
+            ],
         ),
+        ("5 km", &["forclaz-mt100-synthetique-h"]),
         (
             "500 m D+",
             &["simond-ocelot-hyperlight-60", "salomon-adv-skin-12"],
@@ -2427,4 +2432,67 @@ fn hospice_progression_uses_the_same_badges_for_display_and_withdrawal() {
         }
         assert_eq!(j.drops, 0);
     }
+}
+
+#[test]
+fn outing_proposal_is_free_atomic_and_only_in_a_guarded_hut() {
+    let mut p = Player::new();
+    for id in [BAG, JACKET, BAR, BAR] {
+        p.buy(id);
+        p.ok(json!({"op":"move","id":id,"slot":"reserve"}));
+    }
+    let before = p.drops;
+    let plan = p
+        .pack
+        .proposal(&p.run, &json!({}), &json!({"needG":80}), true, false, false);
+    assert_eq!(p.pack.mass_g(), 0);
+    let apply = json!({"op":"equip-plan","layout":plan["layout"]});
+    assert!(p.at(None, apply.clone()).is_err());
+    let mut forged = apply.clone();
+    forged["layout"][BAR][1] = json!(3);
+    assert!(p.at(Some(RENCLUSE), forged).is_err());
+    assert_eq!(p.pack.mass_g(), 0);
+    p.ok(apply);
+    assert_eq!(p.pack.count(BAR), 2);
+    assert_eq!(p.pack.count(JACKET), 1);
+    assert_eq!(p.drops, before);
+    assert!(p.pack.configs.is_empty());
+}
+
+#[test]
+fn unlock_feed_respects_alternate_goals_and_items_already_owned() {
+    let mut p = Player::new();
+    let before = BTreeSet::from(["Premier refuge".to_owned()]);
+    let mut after = before.clone();
+    after.insert("1 km".into());
+    let bag = product(BAG).unwrap().name.as_str();
+    assert!(p
+        .pack
+        .newly_available(&before, &after, false)
+        .contains(&bag));
+    p.buy(BAG);
+    assert!(!p
+        .pack
+        .newly_available(&before, &after, false)
+        .contains(&bag));
+    after.insert("Première espèce".into());
+    let scope = product("jumelles-8").unwrap().name.as_str();
+    assert!(p
+        .pack
+        .newly_available(&before, &after, false)
+        .contains(&scope));
+    assert!(!p
+        .pack
+        .newly_available(&before, &after, true)
+        .contains(&scope));
+    let mut later = after.clone();
+    later.insert("Premier col".into());
+    assert!(!p
+        .pack
+        .newly_available(&after, &later, false)
+        .contains(&scope));
+    assert!(p
+        .pack
+        .newly_available(&after, &later, true)
+        .contains(&scope));
 }

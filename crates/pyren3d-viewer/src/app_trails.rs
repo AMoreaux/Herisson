@@ -5,9 +5,7 @@
 //! Parsing, styles and draping are `pyren3d_terrain::trails`; the pipeline is
 //! `trails_gpu`.
 //!
-//! The extract is draped on the height tiles loaded when it arrives (the
-//! whole GLO-30 base, and whatever fine tiles are already there), like a GPX
-//! track. Fine tiles come and go with the camera: the spans of ways they
+//! The extract is draped on the triangles visible when it arrives. Fine tiles come and go with the camera: the spans of ways they
 //! touch are then re-draped a few at a time (US-23, `app_redrape`), and only
 //! those ways' segments are rewritten in the instance buffer.
 
@@ -15,7 +13,7 @@ use std::rc::Rc;
 
 use glam::{Mat4, Vec3};
 use pyren3d_terrain::{
-    distance_to_projected, drape_trail_with_levels, ground_height_and_level, push_trail_segments,
+    distance_to_projected, drape_trail_with_levels, drawn_height_and_level, push_trail_segments,
     trail_card_markup, trail_tooltip, Difficulty, OsmAreas, RedrapeLine, Trail, TrailSegment,
     TrailsToggle, PICK_RADIUS_PX, RIBBON_LIFT_M, TRAIL_SELECTED_EXTRA_PX,
 };
@@ -126,7 +124,16 @@ impl App {
     fn drape_trails(&mut self, list: Vec<Trail>) {
         let layout = &self.layout;
         let heights = &self.heights;
-        let sample = |x: f64, y: f64| ground_height_and_level(layout, heights, x, y);
+        let sample = |x: f64, y: f64| {
+            drawn_height_and_level(
+                layout,
+                heights,
+                &self.trail.drawn,
+                self.relief.stride(),
+                x,
+                y,
+            )
+        };
         let mut world: Vec<Vec<[f32; 3]>> = Vec::with_capacity(list.len());
         let mut lines = Vec::with_capacity(list.len());
         for trail in &list {

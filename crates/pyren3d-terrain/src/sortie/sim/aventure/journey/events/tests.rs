@@ -78,30 +78,178 @@ fn reload_while_deciding_cannot_reroll_or_charge_twice() {
     assert_eq!(j.events.log.len(), 1);
 }
 
+// 14 July 2026 at 23:22 in the Pyrenees.
+const SUMMER_NIGHT: f64 = 1_784_064_120.;
+
+fn warm_jacket(time: f64) -> Sortie {
+    use crate::physio::thermique::{tests::veste, ThermalWeather};
+    let mut run = start([0., 0., 1800.], time, SimWeather::None);
+    let params = &run.rt.engine.params.vetements;
+    let t = run.rt.thermal.as_mut().unwrap();
+    t.load_adventure(params, &[veste()]);
+    t.layers[0].worn = true;
+    t.weather = Some(ThermalWeather {
+        t_c: 15.,
+        rh_pct: 70.,
+        wind_mps: 1.,
+        precip_mm_h: 0.,
+    });
+    for _ in 0..60 {
+        t.tick(params, 500., 1., 1.);
+    }
+    assert_eq!(t.state(), ThermalState::Chaud);
+    run
+}
+
+fn observe_heat(events: &mut Events, run: &mut Sortie, seconds: u32) {
+    for _ in 0..seconds {
+        run.clock_s += 1;
+        events.observe(run, Environment::default(), 0., 0., 0., 1800., 1.);
+        if events.pending.is_some() {
+            break;
+        }
+    }
+}
+
 #[test]
-fn heat_cold_rapid_ascent_and_gut_distress_are_observed() {
-    use crate::physio::thermique::ThermalWeather;
+fn warming_up_on_the_cold_side_is_not_overheating() {
+    let mut run = warm_jacket(SUMMER_NIGHT);
+    let mut events = Events::default();
+    // Net balance rises 0.9 points per minute, displayed as +1.1 °C/h.
+    run.rt.thermal_loads.reading.cold = 0.20;
+    for second in 1..=600 {
+        run.rt.thermal_loads.reading.heat = f64::from(second) * 0.009 / 60.;
+        observe_heat(&mut events, &mut run, 1);
+    }
+    assert!(events.pending.is_none());
+}
+
+#[test]
+fn ambient_weather_and_mixed_loads_cannot_bypass_the_gauge() {
     let mut run = runner();
-    let mut state = Events::default();
-    let env = super::super::conditions::Environment::default();
-    for (temp, kind) in [(42., Some(Incident::Heat)), (-12., None)] {
-        run.rt.thermal.as_mut().unwrap().weather = Some(ThermalWeather {
+    let mut events = Events::default();
+    for temp in [42., -12.] {
+        run.rt.thermal.as_mut().unwrap().weather = Some(crate::physio::thermique::ThermalWeather {
             t_c: temp,
             rh_pct: 70.,
             wind_mps: 5.,
             precip_mm_h: 0.,
         });
-        for t in 1..=1000 {
-            run.clock_s = t;
-            state.observe(&run, env, 0., 0., 0., 1800., 1.);
-            if state.pending.is_some() {
-                break;
-            }
-        }
-        assert_eq!(state.pending.map(|q| q.kind), kind);
-        state = Events::default();
+        observe_heat(&mut events, &mut run, 1000);
+        assert!(events.pending.is_none());
     }
-    run.rt.thermal.as_mut().unwrap().weather = None;
+    run.rt.thermal_loads.reading.heat = 0.65;
+    run.rt.thermal_loads.reading.cold = 0.60;
+    observe_heat(&mut events, &mut run, 600);
+    assert!(events.pending.is_none());
+}
+
+#[test]
+fn heat_requires_ten_consecutive_minutes_and_survives_reload() {
+    let mut run = warm_jacket(SUMMER_NIGHT);
+    let mut j = Journey::default();
+    run.rt.thermal_loads.reading.heat = NET_HEAT;
+    observe_heat(&mut j.events, &mut run, 599);
+    run.rt.thermal_loads.reading.heat = NET_HEAT - 0.001;
+    observe_heat(&mut j.events, &mut run, 1);
+    run.rt.thermal_loads.reading.heat = NET_HEAT;
+    observe_heat(&mut j.events, &mut run, 599);
+    assert!(!j.waiting());
+    let mut j: Journey = serde_json::from_value(serde_json::to_value(j).unwrap()).unwrap();
+    j.resume_events();
+    observe_heat(&mut j.events, &mut run, 1);
+    assert_eq!(j.incident()["kind"], "heat");
+    assert_eq!(j.incident()["choices"].as_array().unwrap().len(), 2);
+    let care = format!("{}-{}-care", j.events.seed.unwrap(), run.clock_s);
+    assert_eq!(
+        j.decide(&mut run, &mut Pack::default(), &care),
+        Err("Réponse inconnue ou expirée.")
+    );
+    let question = j.incident();
+    let mut resumed: Journey = serde_json::from_value(serde_json::to_value(j).unwrap()).unwrap();
+    resumed.resume_events();
+    assert_eq!(resumed.incident(), question);
+}
+
+#[test]
+fn extreme_daytime_weather_only_triggers_after_the_gauge_stays_hot() {
+    use crate::weather::{ScenarioId, Source};
+    let pos = [0., 0., 1800.];
+    let mut values = ScenarioId::Chaud.scenario().values;
+    values.t_c = 42.;
+    values.elevation_m = pos[2];
+    let weather = SimWeather::Fixed {
+        values,
+        source: Source::Scenario(ScenarioId::Chaud),
+    };
+    let mut run = start(pos, SUMMER_NIGHT - 10. * 3600., weather);
+    let mut j = Journey::default();
+    let mut hot_seconds = 0;
+    for _ in 0..7200 {
+        j.step(
+            &mut run,
+            ManualInput {
+                pos,
+                moved_m: 0.,
+                slope: 0.,
+                difficulty: None,
+                surface: Surface::Normal,
+                boost: false,
+            },
+        );
+        let reading = run.rt.thermal_reading().unwrap();
+        if reading.heat - reading.cold >= NET_HEAT {
+            hot_seconds += 1;
+        } else {
+            hot_seconds = 0;
+        }
+        if j.waiting() {
+            break;
+        }
+    }
+    assert!(run.clock_s > 600);
+    assert_eq!(hot_seconds, 600);
+    assert_eq!(j.incident()["choices"][2]["item"], "creme");
+}
+
+#[test]
+fn legacy_clothing_streaks_and_unobserved_seconds_do_not_count() {
+    let mut run = warm_jacket(SUMMER_NIGHT);
+    run.rt.thermal_loads.reading.heat = 0.55;
+    let mut j = Journey::default();
+    j.events.hot_s = 599;
+    observe_heat(&mut j.events, &mut run, 599);
+    assert!(!j.waiting());
+    run.clock_s += 1;
+    observe_heat(&mut j.events, &mut run, 1);
+    assert_eq!(j.events.hot_s, 1);
+    assert!(!j.waiting());
+}
+
+#[test]
+fn legacy_heat_prompts_are_dropped_only_for_local_play() {
+    let mut j = Journey::default();
+    j.events.open(Incident::Heat, 600);
+    let mut legacy = serde_json::to_value(j).unwrap();
+    legacy["events"]["pending"]
+        .as_object_mut()
+        .unwrap()
+        .remove("night");
+    let mut j: Journey = serde_json::from_value(legacy).unwrap();
+    let mut verified = j.clone();
+    verified.bind_incident("prior", &Pack::default());
+    j.resume_events();
+    verified.resume_events();
+    assert!(!j.waiting());
+    assert!(j.events.log.is_empty());
+    assert!(verified.waiting());
+}
+
+#[test]
+fn rapid_ascent_and_gut_distress_are_observed() {
+    let mut run = runner();
+    let mut state = Events::default();
+    let env = Environment::default();
     for t in 1..=1200 {
         run.clock_s = t;
         state.observe(&run, env, 1., 0.4, 0.4, 3100., 1.);
@@ -229,11 +377,12 @@ fn a_fall_freezes_progress_and_accepts_a_single_call_before_the_deadline() {
     j.drops = 230;
     j.events.open(Incident::Fall, run.clock_s);
     assert_eq!(j.distress_cause(&run), Some("chute"));
+    assert_eq!(j.rescue_cost(&run), 230);
     assert!(j.stopped(&run));
     assert!(!j.advance_distress(&run, 59.9));
     assert!(j.decide(&mut run, &mut pack, "continue").is_err());
     assert!(j.rescue(&mut run, pos, false));
-    assert_eq!(j.drops, 230);
+    assert_eq!(j.drops, 0);
     assert_eq!(j.history()[0]["cause"], "chute");
     assert_eq!(j.history()[0]["died"], false);
     assert!(!j.waiting());

@@ -69,7 +69,11 @@ Relief Copernicus DEM GLO-30. Produced using Copernicus WorldDEM-30 © DLR e.V. 
 
 Le [journal des imprévus](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/events.rs) utilise la graine du départ, la seconde simulée et le type d’incident. Le moteur Course fournit les probabilités de base. Aventure ne sélectionne pas son ancien multiplicateur de difficulté. Un arrêt ne produit ni chute, ni ampoule, ni crampe.
 
-La vitesse et la technicité modulent la chute. La visibilité intervient une fois. Le port de chaussures modifie le risque d’ampoule. La crampe utilise l’effort, les jambes, l’endurance et le dénivelé. Les troubles digestifs suivent le modèle nutritionnel. Le coup de chaleur nécessite 600 secondes d’exposition simulée. L’alerte d’altitude compare la montée récente et l’exposition prolongée, indépendamment de l’aptitude permanente.
+La vitesse et la technicité modulent la chute. La visibilité intervient une fois. Le port de chaussures modifie le risque d’ampoule. La crampe utilise l’effort, les jambes, l’endurance et le dénivelé. Les troubles digestifs suivent le modèle nutritionnel. L’alerte d’altitude compare la montée récente et l’exposition prolongée, indépendamment de l’aptitude permanente.
+
+Le coup de chaleur simulé demande 10 minutes consécutives avec au moins 40 points de chaleur de plus que de froid. Le curseur de la [jauge thermique](vetements.md#lire-la-jauge-thermique) se trouve alors à 70 % de la barre ou plus. Une tendance positive peut simplement indiquer que le personnage se réchauffe après avoir eu froid. Ni la tendance, ni la tenue, ni la température extérieure ne suffisent à déclencher cet incident. Une surcharge durable reste possible de nuit. Lorsque le soleil est sous l’horizon, seuls le ralentissement et l’arrêt sont proposés.
+
+Les durées enregistrées avec l’ancienne règle vestimentaire repartent de zéro. Les anciennes questions de chaleur locales encore ouvertes sont écartées à la reprise. En suivi vérifié, le serveur conserve ses décisions déjà ouvertes.
 
 Une chute ouvre le [décompte des secours](aventure-marche.md#appeler-les-secours-du-jeu). Pour les autres imprévus, une décision en attente suspend la progression. Sa réponse identifiée active une limite de vitesse ou un arrêt chronométré. Un objet emporté peut réduire cet arrêt à dix secondes. Les réponses sans achat restent disponibles. La sauvegarde inclut les compteurs d’exposition, la question, sa réponse, la durée et les consommations. Le bilan conserve les épisodes après le sommeil ou le secours.
 

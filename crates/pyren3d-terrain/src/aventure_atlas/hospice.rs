@@ -4,6 +4,33 @@ use super::{distance, records::HOSPICE_ACCESS, Point};
 pub const LOOP_ID: &str = "hospice-loop";
 pub const LOOP_NAME: &str = "Boucle de l’Hospice";
 
+mod trails;
+pub const LOOPS: [(&str, &str); 3] = [
+    (LOOP_ID, LOOP_NAME),
+    ("hospice-2", "Boucle des prairies"),
+    ("hospice-4", "Boucle du versant est"),
+];
+
+pub fn circuit(id: &str, start: Point) -> Option<Vec<Point>> {
+    let mut line = first_loop(start);
+    match id {
+        LOOP_ID => (),
+        "hospice-2" => {
+            // Detour from the meadow junction, then share the return via the van.
+            let fork = line.iter().position(|&p| p == [3251.7, 6722.9])?;
+            let join = line.iter().position(|&p| p == [3183.6, 6545.2])?;
+            line.splice(fork + 1..join, trails::MEADOW.iter().copied());
+        }
+        "hospice-4" => {
+            line.truncate(2);
+            line.extend_from_slice(trails::FOREST);
+            line.extend([line[1], *HOSPICE_ACCESS.last()?]);
+        }
+        _ => return None,
+    }
+    Some(line)
+}
+
 /// Simplified OSM paths around the meadow (35037754, 398306623,
 /// 1214146476, 743654890, 849702264). Return via the van and front steps.
 /// Keep it independent of the loaded trail graph, including offline.
@@ -73,6 +100,18 @@ pub fn smooth_venasque(line: &mut Vec<Point>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn longer_circuits_rejoin_the_door_at_the_advertised_distance() {
+        let door = *HOSPICE_ACCESS.last().unwrap();
+        for (id, km) in [("hospice-2", 2.), ("hospice-4", 4.)] {
+            let line = circuit(id, door).unwrap();
+            assert_eq!(line.last(), Some(&door));
+            assert_eq!(line.first(), Some(&door));
+            let m: f64 = line.windows(2).map(|w| distance(w[0], w[1])).sum();
+            assert!((m - km * 1000.).abs() < 100.);
+        }
+    }
+
     #[test]
     fn loop_rejoins_the_door_after_the_first_kilometre() {
         let door = *HOSPICE_ACCESS.last().unwrap();

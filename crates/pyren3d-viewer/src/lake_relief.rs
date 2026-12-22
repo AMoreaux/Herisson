@@ -28,6 +28,61 @@ pub fn atlas(tiles: &HashMap<TileId, Vec<u16>>, level: u32, samples: usize) -> (
     (side as u32, pixels)
 }
 
+/// Sine of the elevation of the visible horizon toward E, N, W and S.
+/// Use the continuous base DEM, independent of streamed tiles. One texel
+/// per four posts, bounded work even when the eye crosses a tile border.
+pub fn horizons(heights: &[[u8; 2]], side: usize, span: f32) -> (u32, Vec<[u8; 4]>) {
+    let pitch = side.div_ceil(256).max(1);
+    let width = side.div_ceil(pitch);
+    let mut field = vec![[0; 4]; width * width];
+    let metres = span / side as f32;
+    let at = |x: usize, y: usize| u16::from_be_bytes(heights[y * side + x]);
+    for (i, pixel) in field.iter_mut().enumerate() {
+        let x = (i % width * pitch + pitch / 2).min(side - 1);
+        let y = (i / width * pitch + pitch / 2).min(side - 1);
+        let h = at(x, y);
+        if h == 0 {
+            continue;
+        }
+        let mut sky = [0_f32; 8];
+        for (k, (dx, dy)) in [
+            (1, 0),
+            (1, 1),
+            (0, 1),
+            (-1, 1),
+            (-1, 0),
+            (-1, -1),
+            (0, -1),
+            (1, -1),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut slope = 0_f32;
+            for step in [2, 5, 12, 28, 64, 144, 320] {
+                let xx = x as i32 + dx * step;
+                let yy = y as i32 + dy * step;
+                if xx < 0 || yy < 0 || xx >= side as i32 || yy >= side as i32 {
+                    break;
+                }
+                let rise = at(xx as usize, yy as usize).saturating_sub(h);
+                slope = slope.max(rise as f32 / step as f32);
+            }
+            slope *= 0.1 / metres;
+            if k % 2 != 0 {
+                slope *= std::f32::consts::FRAC_1_SQRT_2;
+            }
+            sky[k] = slope / (1. + slope * slope).sqrt();
+        }
+        // Fold the diagonal rays into each sector to avoid striping.
+        for (k, out) in pixel.iter_mut().enumerate() {
+            let m = 2 * k;
+            *out = (255. * (0.5 * sky[m] + 0.25 * (sky[(m + 7) % 8] + sky[m + 1]))).round() as u8;
+        }
+    }
+    (width as u32, field)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -63,5 +118,28 @@ mod tests {
         assert_eq!(side, 4);
         let h: Vec<_> = pixels.into_iter().map(u16::from_be_bytes).collect();
         assert_eq!(h, [1, 2, 9, 2049, 3, 4, 8, 0, 5, 6, 0, 0, 10, 11, 0, 0]);
+    }
+
+    #[test]
+    fn horizon_faces_the_blocking_slope_and_ignores_voids() {
+        let mut dem = vec![1000_u16.to_be_bytes(); 32 * 32];
+        assert!(horizons(&dem, 32, 320.).1.iter().all(|p| *p == [0; 4]));
+        for y in 0..32 {
+            dem[y * 32 + 18] = 1200_u16.to_be_bytes();
+        }
+        let (_, atlas) = horizons(&dem, 32, 320.);
+        let east = atlas[16 * 32 + 16];
+        assert!(east[0] > 140 && east[2] == 0);
+        assert_eq!(atlas[16 * 32 + 20][2], east[0]);
+        assert_eq!(atlas[16 * 32 + 18], [0; 4]);
+        dem[16 * 32 + 16] = [0; 2];
+        assert_eq!(horizons(&dem, 32, 320.).1[16 * 32 + 16], [0; 4]);
+    }
+    #[test]
+    fn enclosed_floor_loses_more_skylight_than_a_single_slope() {
+        let mut dem = vec![1200_u16.to_be_bytes(); 32 * 32];
+        dem[16 * 32 + 16] = 1000_u16.to_be_bytes();
+        let (_, atlas) = horizons(&dem, 32, 320.);
+        assert!(atlas[16 * 32 + 16].iter().all(|h| *h > 150));
     }
 }

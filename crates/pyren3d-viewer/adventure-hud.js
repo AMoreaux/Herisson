@@ -275,7 +275,8 @@ export function adventurePanorama(viewport) {
     camera = state.camera;
     const now = performance.now();
     since ??= now;
-    viewport.toggleAttribute("data-panorama", now - since >= 6000);
+    const delay = state.ridge ? 900 : 6000;
+    viewport.toggleAttribute("data-panorama", now - since >= delay);
   };
 }
 
@@ -284,10 +285,11 @@ export const adventureHelp = `
     <dt>S’asseoir</dt><dd>Dehors, sur la terre ferme, assieds-toi et glisse pour regarder autour de toi. Touche le paysage pour retrouver les commandes. Se relever ou Échap rétablit la vue et reprend le trajet GPS.</dd>
     <dt>Regarder le paysage</dt><dd>En 3D, reste immobile six secondes. Bouge la souris, touche l’écran ou utilise le clavier pour retrouver les commandes. Le temps continue de passer.</dd>
     <dt>Heure du massif</dt><dd>Une journée dure 4 h réelles et une année environ 61 jours. Les saisons et la météo du jeu évoluent même en pause. Le délai avant la nuit est en temps réel.</dd>
+    <dt>Carte 3D</dt><dd>Touche une zone déjà parcourue pour y aller, sans limite de distance.</dd>
     <dt>Clic sur le terrain</dt><dd>Avancer à vue par étapes de 80 m. Avec le GPS de randonnée, le clic calcule un itinéraire.</dd>
     <dt>ZQSD ou flèches</dt><dd>Marcher en manuel et interrompre le guidage.</dd>
     <dt>Refuge gardé</dt><dd>Suis la flèche orange de la boussole jusqu’à la porte puis sélectionne Entrer au refuge pour accéder aux services.</dd>
-    <dt>Échap</dt><dd>Arrêter le trajet GPS ou sortir du refuge.</dd>
+    <dt>Échap</dt><dd>Interrompre le guidage ou sortir du refuge.</dd>
     <dt>Espace</dt><dd>Mettre l’aventure en pause ou reprendre.</dd>
     <dt>J / K</dt><dd>Baisser ou augmenter l’intensité d’un point.</dd>
     <dt>État</dt><dd>Suivre les jauges de course. Sélectionne une jauge pour voir son évolution et ses effets.</dd>
@@ -295,7 +297,7 @@ export const adventureHelp = `
     <dt>Effort réel</dt><dd>Voir comment le terrain et les six fatigues influencent ton effort.</dd>
     <dt>I</dt><dd>Activer ou couper le suivi des sentiers.</dd>
     <dt>C</dt><dd>Changer de caméra.</dd>
-    <dt>M · Boussole</dt><dd>Après tes premiers pas, ouvre la carte du carnet. La montre GPS permet de suivre tes traces et d’afficher une mini-carte.</dd>
+    <dt>M · Boussole</dt><dd>Passe de la vue trail à la carte 3D et inversement. La montre GPS permet de suivre tes traces et d’afficher une mini-carte.</dd>
     <dt>Maj + N</dt><dd>Ouvrir ou fermer le carnet naturaliste.</dd>
   </dl>`;
 

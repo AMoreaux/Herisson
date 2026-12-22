@@ -19,7 +19,7 @@ use pyren3d_terrain::{peaks_from_overpass, peaks_to_geojson, Wgs84Bounds};
 #[command(
     name = "pyren3d-dem",
     version,
-    about = "Tile a Copernicus GLO-30 DEM into a heightmap quadtree for Pyrénées 3D"
+    about = "Tile a Copernicus GLO-30 DEM into a heightmap quadtree for Hérisson"
 )]
 struct Cli {
     #[command(subcommand)]

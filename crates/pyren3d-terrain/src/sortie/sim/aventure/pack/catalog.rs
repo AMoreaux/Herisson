@@ -108,9 +108,9 @@ impl Product {
             "short-double" | "katadyn-befree-0-6l" | "katadyn-befree-1-0l" => "Premier lac",
             "jumelles-8" => "Première espèce",
             "jumelles-12" => "3 espèces",
+            "simond-makalu-12-semi-auto" => "3 km",
             "frontale-sprint"
             | "salomon-speedcross-6"
-            | "simond-makalu-12-semi-auto"
             | "forclaz-mt100-synthetique-h"
             | "patagonia-nano-puff-jacket-homme"
             | "patagonia-r1-air-crew-homme"
@@ -209,8 +209,8 @@ impl Product {
             "sac-expedition-50" => 2500,
             "frontale-compacte" => 75,
             "frontale-endurance" => 250,
-            "piles-aaa" => 20,
-            "batterie-endurance" => 50,
+            "piles-aaa" => 35,
+            "batterie-endurance" => 35,
             "montre-gps" => 100,
             "gps-randonnee" => 250,
             "jumelles-4" => 150,
@@ -219,20 +219,20 @@ impl Product {
             "baudrier" => 450,
             "corde-30" => 950,
             "pansement" => 10,
-            "trousse" => 40,
+            "trousse" => 50,
             "couverture" => 30,
             "creme" => 15,
             "electrolytes" => 20,
-            "petit-dejeuner" => 20,
-            "repas-chaud" => 30,
-            "soupe" => 15,
-            "menu-montagnard" => 40,
+            "petit-dejeuner" => 25,
+            "repas-chaud" => 45,
+            "soupe" => 20,
+            "menu-montagnard" => 70,
             "baudrier-club" => 250,
             "baudrier-leger" => 650,
             "corde-club" => 600,
             "corde-legere" => 1300,
             "frontale-sprint" => 125,
-            "batterie-sprint" => 25,
+            "batterie-sprint" => 35,
             "chaussures-sentier" => 65,
             "chaussures-roche" => 130,
             "tente-trek" => 650,
@@ -243,13 +243,13 @@ impl Product {
             "duvet-montagne" => 850,
             "matelas-mousse" => 160,
             "matelas-isolant" => 520,
-            "ration-soupe" => 25,
-            "ration-cafe" => 35,
-            "ration-risotto" => 45,
+            "ration-soupe" => 40,
+            "ration-cafe" => 40,
+            "ration-risotto" => 40,
             "rechaud-trek" => 180,
             "rechaud-compact" => 360,
-            "gaz-100" => 40,
-            "gaz-230" => 75,
+            "gaz-100" => 60,
+            "gaz-230" => 60,
             "allumettes" => 10,
             "briquet" => 30,
             "lanterne-poche" => 120,
@@ -274,8 +274,8 @@ impl Product {
             "kiprun-trail-aluminium-110"
             | "kiprun-trail-aluminium-120"
             | "kiprun-trail-aluminium-130" => 175,
-            "maurten-gel-100-caf-100" => 20,
-            "decathlon-pate-amande-nature" | "decathlon-pate-amande-banane" => 5,
+            "maurten-gel-100-caf-100" => 25,
+            "decathlon-pate-amande-nature" | "decathlon-pate-amande-banane" => 8,
             "forclaz-mt100-synthetique-h" => 350,
             "kiprun-run-100-vent-h" => 100,
             "kiprun-run-900-wind-h" | "kiprun-coupe-vent-trail-f" => 125,
@@ -283,8 +283,16 @@ impl Product {
             _ => {
                 let e = self.entry.expect("priced game accessory");
                 match self.kind {
-                    "food" if e.alimentation.as_ref().is_some_and(|a| a.forme == "barre") => 10,
-                    "food" => 15,
+                    "food" if e.alimentation.as_ref().is_some_and(|a| a.forme == "barre") => 15,
+                    "food" if self.id.starts_with("decathlon-pate-fruits") => 8,
+                    "food"
+                        if e.alimentation
+                            .as_ref()
+                            .is_some_and(|a| a.cafeine_mg.unwrap_or_default() > 0.) =>
+                    {
+                        25
+                    }
+                    "food" => 20,
                     "bottle" if e.hydratation.as_ref().is_some_and(|h| h.filtre()) => 175,
                     "bottle" if self.capacity > 500 => 100,
                     "bottle" => 50,
@@ -327,5 +335,28 @@ impl Product {
             "meal" => &[],
             _ => &[Worn, Bag, Reserve],
         }
+    }
+}
+
+impl super::Pack {
+    /// Only announce equipment still to collect, once the badge is usable.
+    pub fn newly_available(
+        &self,
+        before: &std::collections::BTreeSet<String>,
+        after: &std::collections::BTreeSet<String>,
+        verified: bool,
+    ) -> Vec<&'static str> {
+        let mut names: Vec<_> = products()
+            .iter()
+            .filter(|p| {
+                !p.consumable()
+                    && !self.stock.contains_key(p.id)
+                    && p.goals(verified).any(|g| after.contains(g))
+                    && !p.goals(verified).any(|g| before.contains(g))
+            })
+            .map(|p| p.name.as_str())
+            .collect();
+        names.sort_by_key(|s| s.len());
+        names
     }
 }

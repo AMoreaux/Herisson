@@ -1,8 +1,8 @@
+import { mountRest } from "./refuge-rest.js";
 import { adventureClock } from "./adventure-hud.js";
 import { clock, drop } from "./adventure-ui.js";
 
-// Each point is anchored in the fixed view. On small screens the same buttons
-// form a touch-sized list in front of the player, in the same reading order.
+// Both layouts share the same buttons and keyboard order.
 const stations = [
   ["advice", "Gardien", 30, 28],
   ["shop", "Boutique", 24, 57],
@@ -10,12 +10,13 @@ const stations = [
   ["map", "Carte", 81, 41],
   ["board", "Expéditions", 71, 22],
   ["kitchen", "Cuisine", 18, 38],
-  ["dorm", "Dortoir", 7, 26],
-  ["bench", "Se reposer", 38, 63],
+  ["dorm", "Dormir", 7, 26],
+  ["bench", "Sieste", 38, 63],
   ["exit", "Sortir", 93, 49],
 ];
 
 export function refugeRoom(action, party) {
+  const rest = mountRest(() => document.getElementById("rh-pause").click());
   const room = document.createElement("dialog");
   room.id = "av-room";
   room.setAttribute("aria-labelledby", "hut-name");
@@ -27,10 +28,22 @@ export function refugeRoom(action, party) {
       <button data-av="resume" hidden>Reprendre</button>
       <button data-av="book">Carnet</button>
     </header>
-    <div class="hut-stage">
+    <section class="hut-gift" hidden>
+      <div><b>Kit de départ équipé</b><small>Tenue, ceinture, flasque et encas</small></div>
+      <button data-av="pack">Voir mon kit</button>
+      <button data-av="first-loop">Première boucle ›</button>
+    </section>
+    <div class="hut-pan">
+      <div class="hut-stage" id="hut-interior">
       <canvas width="1280" height="720" aria-hidden="true"></canvas>
       <nav aria-label="Dans le refuge">${stations.map(([key,label,x,y]) =>
         `<button style="--x:${x}%;--y:${y}%" data-av="${key}">${label}</button>`).join("")}</nav>
+      </div>
+    </div>
+    <div class="hut-controls">
+      <button data-pan="-1" aria-label="Voir à gauche">‹</button>
+      <button data-list aria-controls="hut-interior" aria-pressed="false">Services</button>
+      <button data-pan="1" aria-label="Voir à droite">›</button>
     </div>
     <footer>
       <div class="hut-state"><span></span><small></small></div>
@@ -39,6 +52,35 @@ export function refugeRoom(action, party) {
     </footer>`;
   document.body.append(room);
   const el = selector => room.querySelector(selector);
+  const pan = el(".hut-pan");
+  const list = el("[data-list]");
+  const arrows = room.querySelectorAll("[data-pan]");
+  function edges() {
+    const overflow = pan.scrollWidth - pan.clientWidth;
+    for (const arrow of arrows) {
+      arrow.hidden = overflow < 2;
+      arrow.disabled = arrow.dataset.pan < 0 ? pan.scrollLeft <= 1 : pan.scrollLeft >= overflow - 1;
+    }
+  }
+  pan.addEventListener("scroll", edges, { passive: true });
+  const resize = new ResizeObserver(edges);
+  resize.observe(pan);
+  resize.observe(el(".hut-stage"));
+  for (const arrow of arrows) arrow.onclick = () => pan.scrollBy({
+    left: Number(arrow.dataset.pan) * pan.clientWidth * .76,
+    behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+  });
+  let offset = 0;
+  function layout(grid) {
+    if (grid) offset = pan.scrollLeft;
+    room.toggleAttribute("data-list", grid);
+    list.setAttribute("aria-pressed", String(grid));
+    list.textContent = grid ? "Intérieur" : "Services";
+    pan.scrollLeft = grid ? 0 : offset;
+    pan.scrollTop = 0;
+    edges();
+  }
+  list.onclick = () => layout(!room.hasAttribute("data-list"));
   const visitors = el(".hut-visitors");
   const exit = el('[data-av="exit"]');
   const label = el(".hut-state span");
@@ -46,7 +88,15 @@ export function refugeRoom(action, party) {
   function show(node, text) {
     if (node.textContent !== text) node.textContent = text;
   }
-  room.addEventListener("click", action);
+  room.addEventListener("click", event => {
+    const trigger = event.target.closest("[data-av]");
+    if (trigger && !trigger.disabled) {
+      const service = trigger.dataset.av === "first-loop" ? "board" : trigger.dataset.av;
+      for (const station of room.querySelectorAll("nav [data-new]"))
+        if (station.dataset.av === service) station.removeAttribute("data-new");
+    }
+    action(event);
+  });
   room.addEventListener("keydown", event => event.stopPropagation());
   room.addEventListener("cancel", event => {
     event.preventDefault();
@@ -81,6 +131,7 @@ export function refugeRoom(action, party) {
   return (s, starter = false) => {
     const j = s?.adventure && s.journal;
     if (!j?.room) {
+      rest(null);
       if (room.open) {
         room.close();
         document.body.append(party);
@@ -94,17 +145,24 @@ export function refugeRoom(action, party) {
       lastRoom = j.room;
       show(el("h2"), j.at);
       room.toggleAttribute("data-starter", starter);
-      show(el("header small span"), starter ? "Kit de départ offert" : "Refuge gardé");
+      el(".hut-gift").hidden = !starter;
+      show(el("header small span"), starter ? "Premier refuge" : "Refuge gardé");
       room.append(party);
       if (!room.open) room.showModal();
+      for (const station of room.querySelectorAll("nav button"))
+        station.toggleAttribute("data-new", starter && ["advice", "board", "pack"].includes(station.dataset.av));
+      room.removeAttribute("data-list");
+      offset = pan.scrollWidth * .30 - pan.clientWidth / 2;
+      layout(room.classList.contains("hut-offline"));
       // Keep every service usable even if an offline device lacks the scenery.
       if (!modules) Promise.all([import("./refuge-scene.js"), import("./adventure-presence.js")])
         .then(([scene, presence]) => {
           modules = { scene, presence };
           if (lastRoom === j.room) paint(s);
-        }).catch(() => room.classList.add("hut-offline"));
+        }).catch(() => { room.classList.add("hut-offline"); layout(true); });
     }
-    show(el("strong span"), String(j.drops));
+    rest(s);
+    show(el("strong span"), j.guide ? "∞" : String(j.drops));
     show(el("time"), Number.isFinite(s.scene) ? " · " + adventureClock(s.scene, s.daylightS).hour + (s.season ? " · " + s.season : "") : "");
     el('[data-av="incident"]').hidden = !j.incident;
     const timer = j.rest ? (j.rest.kind === "nap" ? "Sieste" : j.rest.kind === "sleep" ? "Sommeil" : "Récupération")

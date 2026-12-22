@@ -130,13 +130,7 @@ impl Gpu {
         let [x, y] = atlas.origin();
         m.grid = [x as f32, y as f32, CELL_M as f32, 0.];
         m.pixels.fill(0);
-        for id in book
-            .history
-            .iter()
-            .chain([&book.current])
-            .flat_map(|t| t.cells.iter().copied())
-            .chain([atlas.cell(position)])
-        {
+        for id in book.explored_cells(atlas, position) {
             if let Some(pixel) = m.pixels.get_mut(id as usize) {
                 *pixel = 255;
             }

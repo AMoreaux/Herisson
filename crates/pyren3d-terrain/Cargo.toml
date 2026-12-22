@@ -1,6 +1,6 @@
 [package]
 name = "pyren3d-terrain"
-description = "Heightmap quadtree, local projection, and terrain meshes for Pyrénées 3D"
+description = "Heightmap quadtree, local projection, and terrain meshes for Hérisson"
 version.workspace = true
 edition.workspace = true
 license-file.workspace = true

@@ -2,8 +2,8 @@
 
 | File | Source | Author | Licence |
 | --- | --- | --- | --- |
-| `app/` | The Hérisson mountain logo was adapted with OpenAI ImageGen from the supplied artwork. The compact mark and installed icons use the illustration above the wordmark. Run `sh tools/render-app.sh` from the repository root to regenerate the web assets, icons and launch screens from `tools/brand/herisson-logo.png` and `app/dawn.svg`. | Pyrénées 3D | Project assets |
-| `athlete-cretes.webp`, `athlete-sommet.webp`, `cretes-panorama.webp`, `route-*.webp` | Original illustrated portraits and landscapes for the game menus, generated with OpenAI ImageGen. Route charts and maps use the terrain data separately. | Pyrénées 3D | Project assets |
+| `app/` | The Hérisson mountain logo was adapted with OpenAI ImageGen from the supplied artwork. The compact mark and installed icons use the illustration above the wordmark. Run `sh tools/render-app.sh` from the repository root to regenerate the web assets, icons and launch screens from `tools/brand/herisson-logo.png` and `app/dawn.svg`. | Hérisson | Project assets |
+| `athlete-cretes.webp`, `athlete-sommet.webp`, `cretes-panorama.webp`, `route-*.webp` | Original illustrated portraits and landscapes for the game menus, generated with OpenAI ImageGen. Route charts and maps use the terrain data separately. | Hérisson | Project assets |
 | `runner.glb` | « Universal Animation Library » (Standard), `Unreal-Godot/UAL1_Standard.glb`, trimmed by `tools/build_runner_glb.mjs`, which also adds a cap and bakes the trail outfit's vertex colours (authored in the script, no other asset) — <https://quaternius.itch.io/universal-animation-library>, <https://quaternius.com/packs/universalanimationlibrary.html> | Quaternius | CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>) |
 | `waterways.json` (built by `tools/extract_waterways.py`), `trails.geojson`, `osm-areas.geojson`, `discover-places.geojson` (built by `tools/extract_discover_places.py`), `water-points.geojson` (US-29, built by `tools/extract_water_points.py`) | OpenStreetMap | © les contributeurs OpenStreetMap | ODbL 1.0 |
 | `relief.webp`, rendered by `tools/course-relief.mjs` | Obra derivada de MDT05 (1.ª cobertura PNOA-LiDAR) © Instituto Geográfico Nacional / CNIG. Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA, all rights reserved. | IGN / CNIG, Copernicus | See terrain tile credits in `tiles/index.json` |
@@ -27,6 +27,6 @@ Enregistrements de Wikimedia Commons, convertis en MP3 mono avec filtre passe-ha
 
 ## Accueil
 
-- `home-desktop.webp` et `home-mobile.webp` sont des illustrations générées pour Pyrénées 3D.
+- `home-desktop.webp` et `home-mobile.webp` sont des illustrations générées pour Hérisson.
 - `navigation.svg` reprend des icônes Tabler 3.35.0 © Paweł Kuna ([licence MIT](Tabler-LICENSE.txt)).
 - `home-routes.json`, `itineraries.json`, `race-trails.json` et `race-archive.json` sont calculés avec les sentiers OpenStreetMap et le relief IGN / CNIG et Copernicus crédités ci-dessus.

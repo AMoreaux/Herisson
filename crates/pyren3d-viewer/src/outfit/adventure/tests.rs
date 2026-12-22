@@ -103,6 +103,16 @@ fn starting_look_uses_chosen_skin_underwear_and_hair_without_course_cap_or_shoes
 }
 
 #[test]
+fn the_belt_has_no_shoulder_straps() {
+    let mut run = run();
+    let mut pack = Pack::default();
+    change(&mut pack, &mut run, "buy", "ceinture-trail-2", "worn");
+    let look = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
+    assert!(!look.gesture_gear().straps);
+    assert!(look.snow_gear().bag.is_empty());
+}
+
+#[test]
 fn bag_and_grips_are_independent_while_breaking_camp() {
     let mut run = run();
     let mut pack = Pack::default();
@@ -214,6 +224,12 @@ fn active_layers_and_external_tools_follow_the_equipment_slots() {
         change(&mut pack, &mut run, "buy", id, slot);
     }
     let look = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
+    let gear = look.gesture_gear();
+    assert!(gear.straps && gear.jacket && gear.occupied);
+    let snowy = look.snow_gear();
+    assert_eq!(snowy.shirt, shell);
+    assert_eq!(snowy.bag, "sac-alpinisme-35");
+    assert!(snowy.hood);
     assert_eq!(look.axe, Place::On);
     assert_eq!(look.spikes, Place::On);
     assert!(look.waterproof);
@@ -222,7 +238,11 @@ fn active_layers_and_external_tools_follow_the_equipment_slots() {
     change(&mut pack, &mut run, "move", axe, "strap");
     change(&mut pack, &mut run, "move", shell, "bag");
     let packed = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
+    let gear = packed.gesture_gear();
+    assert!(gear.straps && !gear.jacket && !gear.occupied);
     assert_eq!(packed.top, None);
+    assert!(!packed.snow_gear().hood && packed.snow_gear().shirt.is_empty());
+    assert_eq!(packed.snow_gear().bag, snowy.bag);
     let attached = redraw(&mut model, packed);
     assert!(attached.joints.iter().all(|j| usize::from(j[0]) < LEFT));
     change(
@@ -250,4 +270,27 @@ fn worn_shorts_change_the_mesh_and_are_visible_to_other_players() {
     assert_eq!(Outfit::remote_look(&look.public_look()), Some(look));
     let after = redraw(&mut model, look);
     assert_ne!(before.colors, after.colors);
+}
+
+#[test]
+fn public_lamp_tracks_the_switch_and_requires_a_real_headlamp() {
+    let mut run = run();
+    let mut pack = Pack::default();
+    let id = "frontale-compacte";
+    change(&mut pack, &mut run, "buy", id, "worn");
+    for mode in [1_u8, 2, 3, 0] {
+        let mut cmd = pack.view(&run, None, false);
+        cmd["op"] = "light".into();
+        cmd["mode"] = mode.into();
+        let mut drops = 0;
+        pack.apply(&mut run, &mut drops, None, false, &cmd).unwrap();
+        let local = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
+        assert_eq!(local.headlamp(), mode);
+        let mut wire = local.public_look();
+        assert_eq!(Outfit::remote_look(&wire).unwrap().headlamp(), mode);
+        for invalid in ["", "sac-rando-20"] {
+            wire["models"][2] = invalid.into();
+            assert_eq!(Outfit::remote_look(&wire).unwrap().headlamp(), 0);
+        }
+    }
 }

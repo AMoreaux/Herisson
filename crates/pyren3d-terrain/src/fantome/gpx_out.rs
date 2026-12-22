@@ -25,12 +25,12 @@ use std::fmt::Write as _;
 use unicode_normalization::char::is_combining_mark;
 use unicode_normalization::UnicodeNormalization;
 
-pub const CREATOR: &str = "Pyrénées 3D — fantôme simulé";
-pub const NAME_PREFIX: &str = "[Fantôme Pyrénées 3D]";
+pub const CREATOR: &str = "Hérisson · fantôme simulé";
+pub const NAME_PREFIX: &str = "[Fantôme Hérisson]";
 pub const NAMESPACE: &str = "urn:pyrenees3d:gpx:fantome:1";
 pub const TRK_TYPE: &str = "virtual_trail";
-pub const TRK_SRC: &str = "Simulation Pyrénées 3D — aucune mesure GPS";
-pub const KEYWORDS: &str = "fantôme, simulation, Pyrénées 3D";
+pub const TRK_SRC: &str = "Simulation Hérisson · aucune mesure GPS";
+pub const KEYWORDS: &str = "fantôme, simulation, Hérisson";
 pub const MIME: &str = "application/gpx+xml";
 
 const GPX_NS: &str = "http://www.topografix.com/GPX/1/1";
@@ -180,8 +180,8 @@ pub struct GhostMeta {
     pub generated_unix_s: i64,
 }
 
-/// `[Fantôme Pyrénées 3D] Boucle du Forau d'Aiguallut`,
-/// `[Fantôme Pyrénées 3D] Sortie libre · 11 déc. 2026`, plus « (partiel) ».
+/// `[Fantôme Hérisson] Boucle du Forau d'Aiguallut`,
+/// `[Fantôme Hérisson] Sortie libre · 11 déc. 2026`, plus « (partiel) ».
 pub fn ghost_name(meta: &GhostMeta) -> String {
     let route = meta
         .route_name
@@ -247,7 +247,7 @@ pub fn description(meta: &GhostMeta) -> String {
 /// cible » (the app always passes it; still no profile value).
 pub fn description_with(meta: &GhostMeta, gear: Option<&GhostGear>) -> String {
     let mut out = String::with_capacity(640);
-    out.push_str("Trace simulée par Pyrénées 3D, pas une sortie réelle. ");
+    out.push_str("Trace simulée par Hérisson, pas une sortie réelle. ");
     match &meta.mode {
         GhostMode::Instantane => out.push_str("Mode\u{a0}: simulation instantanée (sans rendu). "),
         GhostMode::Sortie(speeds) => {
@@ -333,7 +333,7 @@ pub fn description_with(meta: &GhostMeta, gear: Option<&GhostGear>) -> String {
     out
 }
 
-/// `<trk><desc>`: « Trace simulée par Pyrénées 3D, pas une sortie réelle.
+/// `<trk><desc>`: « Trace simulée par Hérisson, pas une sortie réelle.
 /// Zone cible Z2, météo du jour, modèle physio v1 (rév. 7f3c2a1). »
 pub fn short_description(meta: &GhostMeta) -> String {
     let weather = match &meta.weather {
@@ -346,7 +346,7 @@ pub fn short_description(meta: &GhostMeta) -> String {
         }
     };
     format!(
-        "Trace simulée par Pyrénées 3D, pas une sortie réelle. {}, {weather}, modèle physio v1 (rév. {}).",
+        "Trace simulée par Hérisson, pas une sortie réelle. {}, {weather}, modèle physio v1 (rév. {}).",
         meta.initial_intensity.map_or_else(||format!("Zone cible {}",zone_label(meta.zone)),|pct|format!("Intensité au départ {pct} %")),
         meta.model_rev
     )
@@ -651,17 +651,17 @@ mod tests {
 
     const SAMPLE: [&str; 45] = [
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
-        "<gpx version=\"1.1\" creator=\"Pyrénées 3D — fantôme simulé\"",
+        "<gpx version=\"1.1\" creator=\"Hérisson · fantôme simulé\"",
         "  xmlns=\"http://www.topografix.com/GPX/1/1\"",
         "  xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"",
         "  xmlns:gpxtpx=\"http://www.garmin.com/xmlschemas/TrackPointExtension/v1\"",
         "  xmlns:p3d=\"urn:pyrenees3d:gpx:fantome:1\"",
         "  xsi:schemaLocation=\"http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd http://www.garmin.com/xmlschemas/TrackPointExtension/v1 http://www.garmin.com/xmlschemas/TrackPointExtensionv1.xsd\">",
         "  <metadata>",
-        "    <name>[Fantôme Pyrénées 3D] Boucle du Forau d'Aiguallut</name>",
-        "    <desc>Trace simulée par Pyrénées 3D, pas une sortie réelle. Mode\u{a0}: simulation instantanée (sans rendu). Départ\u{a0}: 11 déc. 2026, 9 h 30 (Europe/Paris). Profil\u{a0}: profil du compte (modifié le 9 déc. 2026), valeurs non incluses. Météo\u{a0}: du jour, prévision Open-Meteo (Données météo\u{a0}: Open-Meteo.com, CC BY 4.0). Zone d'effort cible\u{a0}: Z2 (FC). Gestion\u{a0}: automatique\u{a0}; 1 alerte non résolue (source sans tag de potabilité, non utilisée). Modèle\u{a0}: modele-physio.v1.json, rév. 7f3c2a1. FC\u{a0}: FC du modèle incluse (gpxtpx:hr), estimation, pas une mesure.</desc>",
+        "    <name>[Fantôme Hérisson] Boucle du Forau d'Aiguallut</name>",
+        "    <desc>Trace simulée par Hérisson, pas une sortie réelle. Mode\u{a0}: simulation instantanée (sans rendu). Départ\u{a0}: 11 déc. 2026, 9 h 30 (Europe/Paris). Profil\u{a0}: profil du compte (modifié le 9 déc. 2026), valeurs non incluses. Météo\u{a0}: du jour, prévision Open-Meteo (Données météo\u{a0}: Open-Meteo.com, CC BY 4.0). Zone d'effort cible\u{a0}: Z2 (FC). Gestion\u{a0}: automatique\u{a0}; 1 alerte non résolue (source sans tag de potabilité, non utilisée). Modèle\u{a0}: modele-physio.v1.json, rév. 7f3c2a1. FC\u{a0}: FC du modèle incluse (gpxtpx:hr), estimation, pas une mesure.</desc>",
         "    <time>2026-12-11T18:52:07Z</time>",
-        "    <keywords>fantôme, simulation, Pyrénées 3D</keywords>",
+        "    <keywords>fantôme, simulation, Hérisson</keywords>",
         "    <extensions>",
         "      <p3d:fantome>",
         "        <p3d:mode>instantane</p3d:mode>",
@@ -672,9 +672,9 @@ mod tests {
         "    </extensions>",
         "  </metadata>",
         "  <trk>",
-        "    <name>[Fantôme Pyrénées 3D] Boucle du Forau d'Aiguallut</name>",
-        "    <desc>Trace simulée par Pyrénées 3D, pas une sortie réelle. Zone cible Z2, météo du jour, modèle physio v1 (rév. 7f3c2a1).</desc>",
-        "    <src>Simulation Pyrénées 3D — aucune mesure GPS</src>",
+        "    <name>[Fantôme Hérisson] Boucle du Forau d'Aiguallut</name>",
+        "    <desc>Trace simulée par Hérisson, pas une sortie réelle. Zone cible Z2, météo du jour, modèle physio v1 (rév. 7f3c2a1).</desc>",
+        "    <src>Simulation Hérisson · aucune mesure GPS</src>",
         "    <type>virtual_trail</type>",
         "    <trkseg>",
         "      <trkpt lat=\"42.648500\" lon=\"0.644100\">",
@@ -725,11 +725,11 @@ mod tests {
 
     #[test]
     fn exact_marking_values() {
-        assert_eq!(CREATOR, "Pyrénées 3D — fantôme simulé");
-        assert_eq!(NAME_PREFIX, "[Fantôme Pyrénées 3D]");
+        assert_eq!(CREATOR, "Hérisson · fantôme simulé");
+        assert_eq!(NAME_PREFIX, "[Fantôme Hérisson]");
         assert_eq!(TRK_TYPE, "virtual_trail");
-        assert_eq!(TRK_SRC, "Simulation Pyrénées 3D — aucune mesure GPS");
-        assert_eq!(KEYWORDS, "fantôme, simulation, Pyrénées 3D");
+        assert_eq!(TRK_SRC, "Simulation Hérisson · aucune mesure GPS");
+        assert_eq!(KEYWORDS, "fantôme, simulation, Hérisson");
         assert_eq!(MIME, "application/gpx+xml");
         let out = write_gpx(&sample_meta(), &sample_points());
         let d = doc(&out);
@@ -737,7 +737,7 @@ mod tests {
         assert_eq!(root.attribute("creator"), Some(CREATOR));
         let meta = child(root, "metadata");
         let trk = child(root, "trk");
-        let name = "[Fantôme Pyrénées 3D] Boucle du Forau d'Aiguallut";
+        let name = "[Fantôme Hérisson] Boucle du Forau d'Aiguallut";
         assert_eq!(child(meta, "name").text(), Some(name));
         assert_eq!(child(trk, "name").text(), Some(name));
         assert_eq!(child(trk, "src").text(), Some(TRK_SRC));
@@ -802,7 +802,7 @@ mod tests {
         assert!(d.contains("Météo\u{a0}: aucune. "));
         assert_eq!(
             short_description(&sample_meta()),
-            "Trace simulée par Pyrénées 3D, pas une sortie réelle. Zone cible Z2, météo du jour, modèle physio v1 (rév. 7f3c2a1)."
+            "Trace simulée par Hérisson, pas une sortie réelle. Zone cible Z2, météo du jour, modèle physio v1 (rév. 7f3c2a1)."
         );
         let mut m = sample_meta();
         m.weather = GhostWeather::Scenario("Beau froid".into());
@@ -815,7 +815,7 @@ mod tests {
         m.partial = true;
         assert_eq!(
             ghost_name(&m),
-            "[Fantôme Pyrénées 3D] Boucle du Forau d'Aiguallut (partiel)"
+            "[Fantôme Hérisson] Boucle du Forau d'Aiguallut (partiel)"
         );
         let out = write_gpx(&m, &sample_points());
         assert_eq!(out.matches("Aiguallut (partiel)</name>").count(), 2);
@@ -823,12 +823,12 @@ mod tests {
         m.route_name = None;
         assert_eq!(
             ghost_name(&m),
-            "[Fantôme Pyrénées 3D] Sortie libre · 11 déc. 2026"
+            "[Fantôme Hérisson] Sortie libre · 11 déc. 2026"
         );
         m.route_name = Some("   ".into());
         assert_eq!(
             ghost_name(&m),
-            "[Fantôme Pyrénées 3D] Sortie libre · 11 déc. 2026"
+            "[Fantôme Hérisson] Sortie libre · 11 déc. 2026"
         );
     }
 

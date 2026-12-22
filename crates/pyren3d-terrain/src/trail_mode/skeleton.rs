@@ -7,6 +7,8 @@
 
 use glam::{Mat4, Quat, Vec3};
 
+pub mod gesture;
+
 use super::anim::AnimWeights;
 use super::glb::{Glb, Track, Trs};
 use super::spec::FOOT_TILT_MAX_DEG;
@@ -510,6 +512,51 @@ impl Rig {
         }
     }
 
+    /// Turn the face without steering the pelvis or moving the shoulders.
+    /// The mesh has no separate eye joints. Split the turn between the
+    /// neck and head, with most of the upward movement at the skull.
+    pub fn glance(&self, pose: &mut Pose, yaw: f32, pitch: f32) {
+        if yaw == 0. && pitch == 0. {
+            return;
+        }
+        let g = self.globals(pose);
+        let turn = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-pitch);
+        let neck = Quat::from_rotation_y(yaw * 0.62) * Quat::from_rotation_x(-pitch * 0.36);
+        self.rotate_global(pose, &g, self.head, neck.inverse() * turn);
+        self.rotate_global(pose, &g, self.neck, neck);
+    }
+
+    /// Turn towards a passing walker, nod and optionally raise the near hand.
+    /// Positive side is anatomical left. The walking clip keeps both legs.
+    pub fn greet(&self, pose: &mut Pose, side: f32, look: f32, nod: f32, hand: bool) {
+        if look <= 0. && nod <= 0. {
+            return;
+        }
+        let g = self.globals(pose);
+        let turn = if hand { 0.97 } else { 0.43 };
+        self.rotate_global(
+            pose,
+            &g,
+            self.neck,
+            Quat::from_rotation_y(side * turn * look) * Quat::from_rotation_x(0.19 * nod),
+        );
+        if !hand {
+            return;
+        }
+        let wrist = if side > 0. { "hand_l" } else { "hand_r" };
+        if let Some(wrist) = self.names.iter().position(|name| name == wrist) {
+            let [upper, lower] = self.arms[usize::from(side < 0.)];
+            let shoulder = g[upper].w_axis.truncate();
+            self.reach_for(
+                pose,
+                [upper, lower, wrist],
+                shoulder + Vec3::new(side * (0.28 + 0.045 * nod), 0.21, 0.21),
+                Vec3::new(side * 0.5, -1., -0.3),
+                look,
+            );
+        }
+    }
+
     /// Symmetric breaststroke: pull, recover the heels, kick, glide.
     /// The local waterline is Y=0, forward is +Z. At rest the swimmer
     /// stays upright and sculls with both forearms.
@@ -628,6 +675,19 @@ impl Rig {
         normal: &impl Fn(f32, f32) -> Vec3,
         amount: f32,
     ) {
+        self.foot_ik_with_lift(pose, ground, normal, amount, 0.);
+    }
+
+    /// Increase clearance only on the swinging leg, before fitting both feet
+    /// to the slope. The ankle height difference comes from the walking clip.
+    pub fn foot_ik_with_lift(
+        &self,
+        pose: &mut Pose,
+        ground: &impl Fn(f32, f32) -> f32,
+        normal: &impl Fn(f32, f32) -> Vec3,
+        amount: f32,
+        lift: f32,
+    ) {
         if amount <= 0.0 {
             return;
         }
@@ -639,7 +699,8 @@ impl Rig {
         pose.t[self.pelvis] += pr.inverse() * Vec3::new(0.0, drop, 0.0);
         for (i, leg) in self.legs.iter().enumerate() {
             let g = self.globals(pose);
-            let target = ankles[i] + Vec3::new(0.0, offsets[i], 0.0);
+            let swing = ((ankles[i].y - ankles[1 - i].y) / 0.08).clamp(0., 1.);
+            let target = ankles[i] + Vec3::Y * (offsets[i] + lift * amount * swing);
             self.two_bone(pose, &g, *leg, target);
             let g = self.globals(pose);
             let n = normal(target.x, target.z).normalize_or(Vec3::Y);
@@ -713,6 +774,107 @@ mod tests {
     }
 
     #[test]
+    fn spontaneous_gestures_keep_the_stride_and_return_to_the_walking_clip() {
+        use gesture::{Gesture::*, Motion};
+        let (_, rig) = rig();
+        let walking = rig.sample(1, 0.35);
+        let sample = |gesture, seconds| {
+            let mut pose = walking.clone();
+            Motion { gesture, seconds }.apply(&rig, &mut pose);
+            assert_eq!(rig.ankles(&walking), rig.ankles(&pose));
+            assert!(rig.globals(&pose).iter().all(|m| m.is_finite()));
+            pose
+        };
+        for gesture in [Straps, Brow, Collar, Breath] {
+            assert_eq!(sample(gesture, 0.), walking);
+            assert_eq!(sample(gesture, gesture.duration()), walking);
+            assert_ne!(sample(gesture, 1.), walking);
+        }
+
+        let joint = |name| rig.names.iter().position(|n| n == name).unwrap();
+        let wrist = |gesture, t, hand, anchor: usize| {
+            let g = rig.globals(&sample(gesture, t));
+            let skin = g[anchor] * rig.inverse_bind[anchor];
+            skin.inverse()
+                .transform_point3(g[joint(hand)].w_axis.truncate())
+        };
+        let back = joint("spine_03");
+        for hand in ["hand_l", "hand_r"] {
+            let grip = wrist(Straps, 1.25, hand, back);
+            assert!((1.23..1.31).contains(&grip.y), "{grip:?}");
+            let g = rig.globals(&sample(Straps, 1.25));
+            let skin = g[joint(hand)] * rig.inverse_bind[joint(hand)];
+            let side = grip.x.signum();
+            let fingers = skin.transform_vector3(Vec3::X * side * 0.21);
+            let palm = grip
+                + (g[back] * rig.inverse_bind[back])
+                    .inverse()
+                    .transform_vector3(fingers);
+            assert!(palm.x * side > 0.04 && palm.y > grip.y, "{palm:?}");
+            let collar = wrist(Collar, 1.3, hand, back);
+            assert!(collar.y > 1.44 && collar.x.abs() < 0.12, "{collar:?}");
+        }
+        let start = wrist(Brow, 0.65, "hand_r", rig.head);
+        let end = wrist(Brow, 1.7, "hand_r", rig.head);
+        assert!(start.x - end.x > 0.2 && start.y > 1.68 && end.y > 1.68);
+        let flow = |seconds| {
+            Motion {
+                gesture: Breath,
+                seconds,
+            }
+            .airflow()
+        };
+        for start in [0., 2.6] {
+            assert!(flow(start + 0.5) > 0.9);
+            assert!(flow(start + 1.8) < -0.9);
+        }
+    }
+
+    #[test]
+    fn a_glance_turns_only_the_neck_and_head() {
+        let (_, rig) = rig();
+        let walk = rig.sample(1, 0.35);
+        let mut pose = walk.clone();
+        rig.glance(&mut pose, 0., 0.);
+        assert_eq!(pose, walk);
+        rig.glance(&mut pose, -0.78, 0.41);
+        let before = rig.globals(&walk);
+        let after = rig.globals(&pose);
+        for i in 0..rig.joint_count() {
+            if i != rig.neck && i != rig.head {
+                assert_eq!(before[i], after[i], "{}", rig.names[i]);
+            }
+        }
+        let turn = after[rig.head] * before[rig.head].inverse();
+        let forward = turn.transform_vector3(Vec3::Z);
+        assert!(forward.x < -0.6 && forward.y > 0.39 && forward.z > 0.6);
+    }
+
+    #[test]
+    fn greeting_lifts_only_the_near_hand_without_changing_the_stride() {
+        let (_, rig) = rig();
+        let walking = rig.sample(1, 0.35);
+        let before = rig.globals(&walking);
+        for side in [-1., 1.] {
+            let mut pose = walking.clone();
+            rig.greet(&mut pose, side, 0., 0., true);
+            assert_eq!(pose, walking);
+            rig.greet(&mut pose, side, 1., 1., true);
+            let after = rig.globals(&pose);
+            assert_eq!(rig.ankles(&walking), rig.ankles(&pose));
+            assert_ne!(before[rig.head], after[rig.head]);
+            for (name, left) in [("hand_l", true), ("hand_r", false)] {
+                let i = rig.names.iter().position(|n| n == name).unwrap();
+                if left == (side > 0.) {
+                    assert!(after[i].w_axis.y > after[rig.neck].w_axis.y);
+                } else {
+                    assert_eq!(before[i], after[i]);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn swimming_keeps_the_head_above_the_lake_and_blends_back_to_land() {
         let (_, rig) = rig();
         let mut swim = Swim::default();
@@ -782,6 +944,46 @@ mod tests {
         for m in rig.skin_matrices(&rig.rest) {
             let m = Mat4::from_cols_array(&m);
             assert!(m.abs_diff_eq(Mat4::IDENTITY, 1e-3), "{m:?}");
+        }
+    }
+
+    #[test]
+    fn adventure_steps_alternate_on_steep_ground_even_below_the_gps_cutoff() {
+        use super::super::anim::{adventure_stride, cadence_factor};
+        let (_, rig) = rig();
+        let slope = 0.48_f64.atan().to_degrees();
+        assert_eq!(adventure_stride(0., slope).0, AnimWeights::IDLE);
+        assert_eq!(adventure_stride(3., 0.).0.run, 1.);
+        for speed in [0.03, 0.15, 0.9 / 3.6] {
+            let (weights, tempo) = adventure_stride(speed, slope);
+            assert_eq!(weights.climb, 1.);
+            let mut phases = [0.; 4];
+            let mut clearance = [0_f32; 2];
+            for _ in 0..180 {
+                rig.advance_phases(
+                    &mut phases,
+                    weights,
+                    speed,
+                    1. / 60.,
+                    cadence_factor(crate::aventure::SPEED) * tempo,
+                );
+                let mut pose = rig.blend(weights, phases);
+                rig.foot_ik_with_lift(
+                    &mut pose,
+                    &|_, z| 0.48 * z,
+                    &|_, _| Vec3::new(0., 1., -0.48),
+                    1.,
+                    weights.climb_lift(tempo),
+                );
+                let feet = rig.ankles(&pose).map(|p| p.y - 0.48 * p.z);
+                for i in 0..2 {
+                    clearance[i] = clearance[i].max(feet[i] - feet[1 - i]);
+                }
+            }
+            assert!(
+                clearance.iter().all(|h| *h > 0.08),
+                "{speed}: {clearance:?}"
+            );
         }
     }
 

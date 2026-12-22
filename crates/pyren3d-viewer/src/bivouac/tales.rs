@@ -60,40 +60,154 @@ impl Mesh<'_> {
         }
     }
 
-    fn wolf(&mut self, p: Vec3, yaw: f32, call: f32, fur: u32) {
+    // The local forward axis follows each bone. Taper gives the ears,
+    // cheek ruffs and brush a pointed silhouette against the night sky.
+    fn wolf(
+        &mut self,
+        p: Vec3,
+        yaw: f32,
+        call: f32,
+        stride: Option<f32>,
+        fur: u32,
+        land: &impl Fn(Vec2) -> Option<f32>,
+    ) {
         let f = v(yaw.sin(), 0., yaw.cos());
-        let s = v(f.z, 0., -f.x);
-        let hip = p + Vec3::Y * 0.64 - f * 0.39;
-        let shoulder = p + Vec3::Y * 0.73 + f * 0.35;
-        self.rod(hip, shoulder, 0.202, fur);
-        let head = shoulder + f * (0.245 - 0.14 * call) + Vec3::Y * (0.24 + call * 0.19);
-        self.rod(shoulder - Vec3::Y * 0.07, head, 0.178, fur);
-        self.ball(head, Vec3::splat(0.159), fur, 0.);
-        let muzzle = head + f * (0.26 - 0.11 * call) + Vec3::Y * (-0.059 + call * 0.28);
-        self.rod(head, muzzle, 0.086, 0x959daa);
-        self.ball(muzzle, Vec3::splat(0.052), 0x181921, 0.);
-        self.rod(hip, hip - f * 0.48 - Vec3::Y * 0.38, 0.085, fur);
+        let y = Vec3::Y;
+        let s = y.cross(f);
+        let dark = 0x323346;
+        let pale = 0xddd4bd;
+        let nose = 0x171724;
+        let mut muscle = |a: Vec3, b: Vec3, w: f32, h: f32, color, taper: f32| {
+            let d = b - a;
+            let axis = d.normalize();
+            let up = axis.cross(s).normalize();
+            self.shape(
+                (a + b) * 0.5,
+                Mat3::from_cols(up.cross(axis) * w, up * h, d * 0.55),
+                color,
+                17. + taper,
+            );
+        };
+        let hip = p + y * 0.69 - f * 0.39;
+        let chest = p + y * 0.73 + f * 0.33;
+        muscle(hip - f * 0.17, chest + f * 0.14, 0.192, 0.219, fur, -0.12);
+        muscle(
+            hip + y * 0.132 - f * 0.08,
+            chest + y * 0.14,
+            0.16,
+            0.111,
+            dark,
+            -0.1,
+        );
+        muscle(
+            chest + y * 0.19,
+            chest + f * 0.1 - y * 0.26,
+            0.193,
+            0.18,
+            fur,
+            0.18,
+        );
+        let h = chest + f * (0.36 - 0.18 * call) + y * (0.237 + 0.174 * call);
+        muscle(chest - y * 0.055, h, 0.191, 0.202, fur, 0.29);
+        muscle(
+            chest + f * 0.17 - y * 0.164,
+            h + f * 0.055,
+            0.12,
+            0.117,
+            pale,
+            0.28,
+        );
+        let angle = call * 1.04 - 0.08;
+        let face = f * angle.cos() + y * angle.sin();
+        let brow = y * angle.cos() - f * angle.sin();
+        muscle(h - face * 0.161, h + face * 0.134, 0.147, 0.152, fur, 0.12);
+        let snout = h + face * 0.296 - brow * 0.039;
+        muscle(h + face * 0.05, snout, 0.085, 0.075, pale, 0.32);
+        muscle(
+            snout - face * 0.038,
+            snout + face * 0.034,
+            0.055,
+            0.042,
+            nose,
+            0.05,
+        );
+        let jaw = snout - brow * (0.065 + 0.072 * call) - face * 0.021;
+        muscle(h - brow * 0.082, jaw, 0.062, 0.032, pale, 0.33);
+        muscle(h - brow * 0.051, jaw + brow * 0.03, 0.054, 0.03, nose, 0.4);
+        let tail = hip - f * 0.47 - y * 0.27;
+        muscle(hip - f * 0.075, tail, 0.091, 0.11, fur, -0.12);
+        muscle(
+            tail + f * 0.105 + y * 0.08,
+            tail - f * 0.252 - y * 0.282,
+            0.105,
+            0.112,
+            dark,
+            0.49,
+        );
         for sign in [-1., 1.] {
-            let side = s * sign * 0.125;
-            self.rod(
-                head + side * 0.64,
-                head + side + Vec3::Y * 0.24 - f * 0.075,
-                0.063,
+            let side = s * sign;
+            let ear = h + side * 0.086 + brow * 0.073 - face * 0.058;
+            let tip = ear + side * 0.06 + brow * 0.202 - face * 0.051;
+            muscle(ear, tip, 0.059, 0.054, fur, 0.81);
+            muscle(
+                ear + face * 0.044,
+                tip + face * 0.007 - brow * 0.031,
+                0.035,
+                0.021,
+                dark,
+                0.73,
+            );
+            muscle(
+                h + side * 0.101,
+                h + side * 0.179 - face * 0.1 - brow * 0.142,
+                0.066,
+                0.094,
                 fur,
+                0.68,
             );
-            self.ball(
-                head + side * 0.69 + f * 0.13,
-                Vec3::splat(0.017),
-                0xffb040,
-                7.,
+            let eye = h + side * 0.088 + face * 0.105 + brow * 0.02;
+            muscle(
+                eye - face * 0.037,
+                eye + face * 0.035,
+                0.039,
+                0.023,
+                dark,
+                0.2,
             );
-            for (root, bend) in [(hip, 0.14), (shoulder, -0.05)] {
-                let knee = root + side + f * bend - Vec3::Y * 0.29;
-                let foot = root + side + f * (sign * 0.079);
-                let paw = v(foot.x, p.y + 0.048, foot.z);
-                self.rod(root + side, knee, 0.084, fur);
-                self.rod(knee, paw, 0.041, 0xa8aab0);
-                self.rod(paw, paw + f * 0.105, 0.042, fur);
+            muscle(
+                eye + face * 0.031,
+                eye + face * 0.043,
+                0.015,
+                0.009,
+                0xffbd51,
+                0.1,
+            );
+            for fore in [false, true] {
+                let root = if fore { chest } else { hip } + side * 0.113;
+                let q = root + f * (if fore { 0.066 } else { -0.134 } + sign * 0.069);
+                // Opposite diagonals advance together. Lift only the swinging paw.
+                let cycle = stride.unwrap_or_default();
+                let diagonal = if fore { sign } else { -sign };
+                let q = q + f * (0.31 * cycle.sin() * diagonal);
+                let lift = if stride.is_some() {
+                    (diagonal * cycle.cos()).max(0.) * 0.16
+                } else {
+                    0.
+                };
+                let paw = v(q.x, land(q.xz()).unwrap_or(p.y) + 0.043 + lift, q.z);
+                let knee = root.lerp(paw, 0.44) + f * if fore { -0.08 } else { 0.139 };
+                let hock = knee.lerp(paw, 0.57) - f * if fore { 0.016 } else { 0.122 };
+                muscle(
+                    root + y * 0.105,
+                    knee,
+                    0.089,
+                    if fore { 0.107 } else { 0.144 },
+                    fur,
+                    0.38,
+                );
+                muscle(knee, hock, 0.052, 0.065, fur, 0.29);
+                muscle(hock, paw, 0.037, 0.042, pale, 0.15);
+                muscle(paw - f * 0.05, paw + f * 0.104, 0.049, 0.043, dark, 0.05);
             }
         }
     }
@@ -140,6 +254,61 @@ pub fn scenery(
             }
         }
         Tale::Bird => {
+            // Follow the bird from behind as it leaves the thermal.
+            if !reduced && (132. ..207.).contains(&t) {
+                let shot = d.flight_view(k, t);
+                let a = shot.bearing.to_radians() as f32;
+                let b = shot.pitch.to_radians() as f32;
+                let f = v(a.sin(), 0., a.cos());
+                let side = Vec3::Y.cross(f);
+                let ahead = f * b.cos() + Vec3::Y * b.sin();
+                let u = (ease(t, 132., 155.) - ease(t, 178., 207.)) as f32;
+                let bank = (tick * 0.24).sin() * 0.32;
+                let center = eye
+                    + ahead * (7. + 34. * (1. - u))
+                    + side * (3. * bank + 55. * (1. - u).powi(3));
+                m.rod(center - f * 0.46, center + f * 0.33, 0.12, 0x372d31);
+                m.ball(center + f * 0.38, v(0.096, 0.103, 0.14), 0xd79453, 0.);
+                for sign in [-1., 1.] {
+                    let wing = side * sign + Vec3::Y * (sign * bank + 0.09 * (tick * 2.).sin());
+                    let elbow = center + wing * 0.74 + f * 0.09;
+                    let tip = center + wing * 1.35 - f * 0.09;
+                    // Broad overlapping coverts carry the silhouette when the
+                    // bird banks edge-on. Only the outer primaries separate.
+                    for (a, b, chord) in [(center, elbow, 0.25), (elbow, tip, 0.18)] {
+                        let span = b - a;
+                        let normal = span.cross(f).normalize();
+                        m.shape(
+                            (a + b) * 0.5 - f * 0.11,
+                            Mat3::from_cols(f * chord, normal * 0.058, span * 0.71),
+                            0x302937,
+                            0.12,
+                        );
+                    }
+                    for j in 0..6 {
+                        let x = j as f32 / 5.;
+                        let root = elbow.lerp(tip, 0.32 + 0.61 * x) - f * 0.06;
+                        let feather = wing * (0.14 + 0.21 * x) - f * (0.32 - 0.18 * x);
+                        let normal = feather.cross(f).normalize();
+                        m.shape(
+                            root + feather * 0.5,
+                            Mat3::from_cols(
+                                normal.cross(feather).normalize() * 0.066,
+                                normal * 0.024,
+                                feather * 0.62,
+                            ),
+                            0x211e2c,
+                            0.37,
+                        );
+                    }
+                    m.rod(
+                        center - f * 0.25 + side * sign * 0.09,
+                        center - f * 0.84,
+                        0.074,
+                        0x30293b,
+                    );
+                }
+            }
             let mut last = None;
             for i in 0..7 {
                 let q = d.flight_view(k, 218. + i as f64 * 0.22).point.as_vec2();
@@ -160,6 +329,30 @@ pub fn scenery(
             }
         }
         Tale::Wolf => {
+            // The two scouts overtake the camera and pull ahead on the climb.
+            if (100. ..152.).contains(&t) && !reduced {
+                for (i, side) in [-1., 1.].into_iter().enumerate() {
+                    let lead = -7.
+                        + 12. * ease(t, 101. + 5. * i as f64, 116. + 4. * i as f64)
+                        + 63. * ease(t, 130., 152.);
+                    let here = d.flight_view(k, t).point.as_vec2();
+                    let dir =
+                        (d.flight_view(k, t + 0.15).point.as_vec2() - here).normalize_or_zero();
+                    let q = here
+                        + dir * lead as f32
+                        + Vec2::new(dir.y, -dir.x) * side * (1.55 + 0.43 * (tick * 0.68).sin());
+                    if let Some(p) = at(q) {
+                        m.wolf(
+                            p,
+                            dir.x.atan2(dir.y),
+                            0.,
+                            Some(tick * 15. + side),
+                            [0x99979a, 0x737580][i],
+                            &land,
+                        );
+                    }
+                }
+            }
             let end = d.flight_view(k, 180.).point.as_vec2();
             for (i, offset) in [(-1.6, -4.), (-4., -5.), (1., -6.), (-2.6, -7.)]
                 .into_iter()
@@ -167,13 +360,16 @@ pub fn scenery(
             {
                 let q = end + Vec2::new(offset.0, offset.1);
                 if let Some(p) = at(q).filter(|p| p.distance(eye) < 95.) {
-                    let call =
-                        (ease(t, 164. + i as f64, 167. + i as f64) - ease(t, 174., 179.)) as f32;
+                    let start = [165., 167., 170., 171.8][i];
+                    let call = (ease(t, start - 0.6, start + 0.65)
+                        - ease(t, start + 3.1, start + 4.9)) as f32;
                     m.wolf(
                         p,
-                        0.41 + 0.35 * (tick * 0.71 + i as f32).sin(),
+                        [-0.55, 1.26, -0.83, 0.96][i] + 0.087 * (tick * 0.71 + i as f32).sin(),
                         call,
-                        [0xb6b8bf, 0x818794, 0xd8d7ce, 0x9293a1][i],
+                        None,
+                        [0x99979a, 0x737580, 0xb7afa2, 0x80828b][i],
+                        &land,
                     );
                 }
             }

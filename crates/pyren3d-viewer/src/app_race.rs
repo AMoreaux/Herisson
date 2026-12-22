@@ -266,7 +266,7 @@ impl App {
         self.refuge_terrain();
         self.buildings_frame(vp, Some(target));
         self.gpu.atlas = 0.;
-        self.ortho_frame(&selected, vp, dt);
+        self.ortho_frame(&selected, vp);
         self.lighting_frame(frame_ms);
         self.weather_frame();
         if let Some(areas) = self.trail_state.areas.as_deref() {

@@ -74,11 +74,14 @@ impl Avatar {
 // Publish confirmed actions only. Shop previews, restores and spending never
 // pass through this channel, even if they change the displayed balance.
 fn feed(kind: &str, name: &str, amount: u64) {
+    publish_feed(json!({"kind":kind,"name":name,"amount":amount}));
+}
+
+fn publish_feed(data: serde_json::Value) {
     let Some(window) = web_sys::window() else {
         return;
     };
     let init = web_sys::CustomEventInit::new();
-    let data = json!({"kind":kind,"name":name,"amount":amount});
     init.set_detail(&wasm_bindgen::JsValue::from_str(&data.to_string()));
     if let Ok(event) = web_sys::CustomEvent::new_with_event_init_dict("adventure-feed", &init) {
         let _ = window.dispatch_event(&event);
@@ -117,7 +120,10 @@ struct Verification {
     achievements: std::collections::BTreeSet<String>,
 }
 
+type SavedWalk = (Vec<[f64; 2]>, String);
+
 pub(in crate::app) struct Adventure {
+    pub(in crate::app) suspended: Option<SavedWalk>,
     under_canvas: bool,
     pub(in crate::app) dream: Option<crate::parenthese::Journey>,
     pub(in crate::app) wake: Option<crate::adventure_clock::CampWake>,
@@ -129,13 +135,24 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) clock: crate::adventure_clock::AdventureClock,
     pub(in crate::app) physio: Physio,
     pub(in crate::app) playback: Playback,
+    pub(in crate::app) ridge: Option<crate::adventure_camera::Ridge>,
     pub(in crate::app) panorama: crate::adventure_camera::Panorama,
+    pub(in crate::app) footprints: crate::footprints::Footprints,
+    pub(in crate::app) spindrift: crate::adventure_spindrift::Spindrift,
+    pub(in crate::app) powder: crate::adventure_powder::Powder,
+    /// Skinned head transform shared by the headlamp and cold breath.
+    pub(in crate::app) head: Option<glam::Mat4>,
+    pub(in crate::app) breath: crate::adventure_breath::Breath,
+    pub(in crate::app) gestures: crate::adventure_gestures::Gestures,
+    pub(in crate::app) encounter: crate::adventure_encounter::Encounter,
     pub(in crate::app) journey: Journey,
     pub(in crate::app) pack: Pack,
     pub(in crate::app) book: Book,
     pub(in crate::app) avatar: Avatar,
     pub(in crate::app) atlas: Atlas,
+    earned_ranks: [u8; 9],
     announced: std::collections::BTreeSet<String>,
+    unlocked: std::collections::BTreeSet<String>,
     last_survey: Option<[f64; 2]>,
     pub(in crate::app) approach: Option<FirstApproach>,
     pub(in crate::app) sight: Option<&'static str>,
@@ -211,7 +228,9 @@ struct LocalSave {
     stats: FreeStats,
     pending_m: f64,
     boost: bool,
-    gps: Option<(Vec<[f64; 2]>, String)>,
+    gps: Option<SavedWalk>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    suspended: Option<SavedWalk>,
     snap: bool,
 }
 
@@ -231,12 +250,16 @@ impl App {
     fn check_adventure(&self, s: &LocalSave) -> Result<(), &'static str> {
         if s.format > 2
             || s.rules > 1
+            || !s.book.plan.valid()
             || !self.bounds.contains(s.runner.x, s.runner.y)
             || s.pending_m < 0.
             || s.journey.as_ref().is_some_and(|j| !j.rest_matches(&s.pack))
             || (s.pack.camped() && s.book.indoors)
             || ((s.pack.camped() || s.book.indoors) && s.gps.is_some())
             || s.gps.is_some() != s.runner.target.is_some()
+            || s.suspended.as_ref().is_some_and(|(path, _)| {
+                path.len() < 2 || path.iter().any(|p| !self.bounds.contains(p[0], p[1]))
+            })
             || s.gps.as_ref().is_some_and(|(path, _)| {
                 path.len() < 2
                     || path.first() != Some(&[s.runner.x, s.runner.y])
@@ -278,6 +301,7 @@ impl App {
         let mut acc = Accumulator::default();
         let mut stats = FreeStats::default();
         let mut gps = None;
+        let mut suspended = None;
         let mut pending_m = 0.;
         let mut boost = false;
         let mut snap = true;
@@ -293,6 +317,7 @@ impl App {
             pending_m = s.pending_m;
             boost = s.boost;
             gps = s.gps;
+            suspended = s.suspended;
             snap = s.snap;
             if !s.trip_id.is_empty() {
                 trip_id = s.trip_id;
@@ -335,6 +360,7 @@ impl App {
             acc,
             playback: Default::default(),
             fire: Default::default(),
+            suspended,
             under_canvas: false,
             dream: None,
             wake: None,
@@ -342,8 +368,18 @@ impl App {
             evening: None,
             departure: None,
             preview: None,
+            ridge: None,
             panorama: Default::default(),
+            footprints: Default::default(),
+            spindrift: Default::default(),
+            powder: Default::default(),
+            head: None,
+            breath: Default::default(),
+            gestures: Default::default(),
+            encounter: Default::default(),
+            earned_ranks: journey.earned_ranks().map(|(_, rank)| rank),
             announced: journey.achievements().clone(),
+            unlocked: journey.achievements().clone(),
             journey,
             pack,
             party: presence::restore_party(&avatar.id),
@@ -411,6 +447,71 @@ impl App {
         }
     }
 
+    // Keep only the first interrupted path. Subsequent clicks are detours,
+    // not replacements for the remaining bends of a loop or recorded track.
+    pub(in crate::app) fn remember_walk(&mut self) -> bool {
+        let Some(a) = self.trail.adventure.as_mut() else {
+            return false;
+        };
+        if a.suspended.is_some() || self.nav.name == "À vue" {
+            return false;
+        }
+        let Some(line) = self.trail.walk.resume_line(&self.trail.free) else {
+            return false;
+        };
+        a.suspended = Some((line, self.nav.name.clone()));
+        true
+    }
+
+    pub(in crate::app) fn interrupt_walk(&mut self) {
+        let active = self.trail.free.target.is_some() && self.trail.adventure.is_some();
+        if active {
+            self.remember_walk();
+        }
+        self.stop_walk();
+        if active {
+            self.save_adventure();
+        }
+    }
+
+    pub(in crate::app) fn resume_walk(&mut self) -> Result<(), &'static str> {
+        let here = [self.trail.free.x, self.trail.free.y];
+        let (remaining, name) = self
+            .trail
+            .adventure
+            .as_ref()
+            .and_then(|a| a.suspended.clone())
+            .ok_or("Aucun itinéraire en attente.")?;
+        let join = remaining[0];
+        let mut path = if distance(here, join) <= 1. {
+            vec![here]
+        } else if distance(here, join) <= 80. {
+            self.refuge_state.walls.route(vec![here, join])
+        } else {
+            self.discovery_path_from(here, join)?.0
+        };
+        path.extend(remaining.into_iter().skip(1));
+        self.start_walk(self.refuge_state.walls.route(path), name)?;
+        let a = self.trail.adventure.as_mut().unwrap();
+        if a.playback.paused() {
+            a.playback.toggle();
+        }
+        Ok(())
+    }
+
+    pub(in crate::app) fn cancel_suspended_walk(&mut self) -> Result<(), &'static str> {
+        let old = self
+            .trail
+            .adventure
+            .as_mut()
+            .and_then(|a| a.suspended.take());
+        if let Err(message) = self.write_adventure() {
+            self.trail.adventure.as_mut().unwrap().suspended = old;
+            return Err(message);
+        }
+        Ok(())
+    }
+
     pub(in crate::app) fn save_adventure(&mut self) {
         if let Err(message) = self.write_adventure() {
             if let Some(a) = self.trail.adventure.as_mut() {
@@ -475,6 +576,7 @@ impl App {
             pending_m: a.physio.pending_m,
             boost: a.physio.boost,
             gps,
+            suspended: a.suspended.clone(),
             snap: trail.snapper.enabled,
         };
         let value = serde_json::to_string(&snapshot).map_err(|_| INVALID)?;
@@ -532,10 +634,24 @@ impl App {
     fn adventure_checkpoint(&mut self) {
         if let Some(a) = self.trail.adventure.as_mut() {
             a.revision = a.revision.wrapping_add(1);
+            a.announce_unlocks();
+            for (previous, (name, rank)) in a.earned_ranks.iter_mut().zip(a.journey.earned_ranks())
+            {
+                if rank > *previous {
+                    feed("rank", &format!("{name} · {rank}"), 0);
+                }
+                *previous = rank;
+            }
             let badges = a.journey.achievements();
             if badges.len() != a.announced.len() {
+                let mut count = a
+                    .journey
+                    .guide_progress()
+                    .saturating_sub(badges.difference(&a.announced).count());
                 for title in badges.difference(&a.announced) {
-                    feed("badge", title, 0);
+                    count += 1;
+                    publish_feed(json!({"kind":"badge","name":title,"amount":0,
+                        "count":count,"target":Journey::GUIDE_TARGET}));
                 }
                 a.announced.clone_from(badges);
             }
@@ -560,6 +676,7 @@ impl App {
         let height = |[x, y]: [f64; 2]| {
             pyren3d_terrain::ground_height(&layout, &self.heights, x, y).map(f64::from)
         };
+        let previous = a.book.plan.completed();
         let (places, dirty) = if receipt {
             // The final receipt can arrive while standing on a summit.
             // Never infer another movement, discovery or visit on this path.
@@ -625,8 +742,31 @@ impl App {
                 }
             }
         }
+        if a.book.plan.completed() > previous {
+            a.book.plan.record_arrival(
+                previous,
+                a.journey.walk_totals(),
+                pyren3d_terrain::aventure_atlas::StageForm::read(run),
+            );
+        }
+        let plan = &a.book.plan;
         for idx in places {
             let site = &a.atlas.sites[idx];
+            if let Some(ridge) = crate::adventure_camera::Ridge::arrive(
+                site.family,
+                site.xy,
+                self.trail.heading as f32,
+                height,
+            ) {
+                a.ridge = Some(ridge);
+            }
+            let reached = plan.completed() > previous && plan.ids()[previous] == site.id;
+            let tracked = a.journey.objective() == site.id;
+            let premium = if tracked {
+                a.journey.expedition_bonus(&site.id, 0., 0., site.iconic).1
+            } else {
+                0
+            };
             let prize = a.journey.visit(
                 run,
                 &site.id,
@@ -637,7 +777,35 @@ impl App {
                 site.guarded(),
             );
             let bonus = a.journey.collective(run, &site.id, a.party.partners());
-            feed(if prize > 0 { "place" } else { "visit" }, &site.name, prize);
+            let label = if reached {
+                let label = if plan.next_id().is_none() {
+                    format!("Plan terminé · {}", site.name)
+                } else {
+                    format!(
+                        "Étape {}/{} · {}",
+                        plan.completed(),
+                        plan.ids().len(),
+                        site.name
+                    )
+                };
+                ui::show_pill(&label, 5., false, now_s());
+                label
+            } else {
+                site.name.clone()
+            };
+            let paid_bonus = if prize > 0 { premium } else { 0 };
+            feed(
+                if prize > 0 { "place" } else { "visit" },
+                &label,
+                prize - paid_bonus,
+            );
+            if paid_bonus > 0 {
+                feed(
+                    "goal",
+                    &format!("Expédition réussie · {}", site.name),
+                    paid_bonus,
+                );
+            }
             if bonus > 0 {
                 feed("party", &site.name, bonus);
             }
@@ -1086,7 +1254,7 @@ impl App {
         let fee = if a.party.free_rescue() {
             0
         } else {
-            a.journey.rescue_cost()
+            a.journey.rescue_cost(&a.physio.run)
         };
         let mut pack = a.pack.clone();
         match outcome {

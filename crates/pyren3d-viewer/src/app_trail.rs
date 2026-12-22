@@ -19,8 +19,8 @@ use pyren3d_terrain::physio::thermique::ThermalWeather;
 use pyren3d_terrain::physio::thermique_ui::hud_thermal;
 use pyren3d_terrain::sortie::sim::{realiste_for_with, ManualInput, Motion, Setup, Sortie};
 use pyren3d_terrain::trail_mode::anim::{
-    animated_track_speed, cadence_factor, descent_posture, ik_enabled, target_weights, AnimWeights,
-    WeightBlender,
+    adventure_stride, animated_track_speed, cadence_factor, descent_posture, ik_enabled,
+    target_weights, AnimWeights, WeightBlender,
 };
 use pyren3d_terrain::trail_mode::camera::{ChaseCamera, Recentre};
 use pyren3d_terrain::trail_mode::daylight::daylight_clamp;
@@ -441,6 +441,25 @@ impl App {
         )
     }
 
+    fn ridge_camera(&self, shot: crate::adventure_camera::Shot) -> Camera {
+        let base = self.camera;
+        let target = Vec3::from_array(self.trail.feet.map(|p| p as f32)) + Vec3::Y * 1.15;
+        let offset = base.position - target;
+        let range = offset.x.hypot(offset.z).max(0.1);
+        let tilt = base.pitch_deg + offset.y.atan2(range).to_degrees();
+        let mix = |a: f32, b: f32| a + (b - a) * shot.weight;
+        // Interpolate around the walker, checking the line of sight against
+        // the drawn terrain even during the return to a moving chase camera.
+        self.follow_camera(
+            target,
+            base.heading_deg + shot.turn * shot.weight,
+            mix(range, shot.range),
+            mix(offset.y, shot.lift),
+            mix(tilt, shot.tilt),
+            mix(base.fov_y_deg, shot.fov),
+        )
+    }
+
     fn trail_camera_pose(
         &mut self,
         feet: [f64; 3],
@@ -463,6 +482,19 @@ impl App {
     pub(super) fn trail_note_drawn(&mut self, drawn: &[TileId]) {
         let mut keys: Vec<(u32, u32, u32)> = drawn.iter().map(|t| (t.level, t.x, t.y)).collect();
         keys.sort_unstable();
+        // OSM heights follow visible leaves, not individual network arrivals.
+        // A replaced leaf covers both splits and merges, even on a cache hit.
+        if self.trail.drawn != keys && !self.trail_state.lines.is_empty() {
+            for &(level, x, y) in &self.trail.drawn {
+                if keys.binary_search(&(level, x, y)).is_err() {
+                    self.redrape.trail_queued += pyren3d_terrain::mark_lines(
+                        self.trail_state.lines.iter_mut(),
+                        &self.layout,
+                        pyren3d_terrain::TileChange::Unloaded(TileId { level, x, y }),
+                    );
+                }
+            }
+        }
         self.trail.drawn = keys;
     }
 
@@ -1825,9 +1857,6 @@ impl App {
 
     /// Free walks use clicks as destinations. Rejeu keeps its seek gesture.
     pub(super) fn trail_click(&mut self, x: f32, y: f32) {
-        if self.nav.overview() && self.trail.adventure.is_some() {
-            return;
-        }
         if self.nav.detached() && self.trail.sub != SubMode::FreeRun {
             return;
         }
@@ -1890,13 +1919,25 @@ impl App {
         if self.mode != CameraMode::Trail || self.trail.sub != SubMode::FreeRun {
             return;
         }
-        if self.trail.adventure.as_ref().is_some_and(|a| !a.pack.gps()) {
+        let map = self.nav.overview() && self.trail.adventure.is_some();
+        if let Some(a) = self.trail.adventure.as_ref().filter(|_| map) {
+            let here = [self.trail.free.x, self.trail.free.y];
+            let target = a.atlas.cell(goal);
+            if !a
+                .book
+                .explored_cells(&a.atlas, here)
+                .any(|cell| cell == target)
+            {
+                ui::show_pill("Zone non explorée", 2., false, now_s());
+                return;
+            }
+        } else if self.trail.adventure.as_ref().is_some_and(|a| !a.pack.gps()) {
             let start = [self.trail.free.x, self.trail.free.y];
             let [dx, dy] = [goal[0] - start[0], goal[1] - start[1]];
             let scale = (80. / dx.hypot(dy)).min(1.);
             let end = [start[0] + scale * dx, start[1] + scale * dy];
             let line = self.refuge_state.walls.route(vec![start, end]);
-            if let Err(message) = self.start_walk(line, "À vue".into()) {
+            if let Err(message) = self.walk_to_point(line, "À vue".into()) {
                 ui::show_pill(message, 4., true, now_s());
             }
             return;
@@ -1908,8 +1949,12 @@ impl App {
                 return;
             }
         };
-        if let Err(message) = self.start_walk(line, name) {
+        if let Err(message) = self.walk_to_point(line, name) {
             ui::show_pill(message, 4., true, now_s());
+        } else if let Some(a) = self.trail.adventure.as_mut().filter(|_| map) {
+            if a.playback.paused() {
+                a.playback.toggle();
+            }
         }
     }
 
@@ -2243,8 +2288,29 @@ impl App {
                 && !a.playback.paused()
                 && self.trail.free.target.is_none()
                 && self.trail.speed == 0.;
-            let amount = a.panorama.advance(dt as f32, looking, enabled);
-            if amount > 0. {
+            let [x, _, z] = self.trail.feet;
+            if let Some(ridge) = &mut a.ridge {
+                if !enabled
+                    || self.seat.is_some()
+                    || a.playback.paused()
+                    || a.journey.resting()
+                    || !ridge.advance(
+                        dt as f32,
+                        [x as f32, z as f32],
+                        self.camera.heading_deg,
+                        looking,
+                    )
+                {
+                    a.ridge = None;
+                }
+            }
+            let shot = a.ridge.as_ref().and_then(|r| r.shot());
+            let amount = a
+                .panorama
+                .advance(dt as f32, looking, enabled && shot.is_none());
+            if let Some(shot) = shot {
+                self.camera = self.ridge_camera(shot);
+            } else if amount > 0. {
                 // Raise the eye without pulling it through the slope. Reveal
                 // the skyline and release the space reserved for the phone HUD.
                 let [x, _, z] = self.trail.feet;
@@ -2284,8 +2350,13 @@ impl App {
             x as f32,
             (y + AIM_HEIGHT_M) as f32,
             z as f32,
-            if self.trail.adventure.is_some() && !self.nav.overview() {
-                2.
+            if let Some(a) = self
+                .trail
+                .adventure
+                .as_ref()
+                .filter(|_| !self.nav.overview())
+            {
+                2. + a.ridge.as_ref().map_or(0., |r| r.clearance())
             } else {
                 f32::from(self.trail.fade > 0.)
             },
@@ -2357,7 +2428,7 @@ impl App {
         }
     }
 
-    fn trail_snap_index(&mut self) {
+    pub(super) fn trail_snap_index(&mut self) {
         let count = self.trail_state.world.len();
         if self
             .trail
@@ -2562,7 +2633,7 @@ impl App {
         );
         let manual_input = yaw != 0. || keys.forward || keys.back || keys.left || keys.right;
         if manual_input && self.trail.free.target.is_some() {
-            self.stop_walk();
+            self.interrupt_walk();
         }
 
         if yaw != 0. {
@@ -2679,7 +2750,81 @@ impl App {
             auto
         };
         let v = st.speed;
-        let weights = st.blender.update(target_weights(v, st.slope), dt);
+        let adventure_look = st.adventure.as_ref().map(|a| {
+            let v = &a.avatar;
+            crate::outfit::Outfit::adventure(
+                &a.physio.run.rt,
+                st.swim.blend > 0.1,
+                [
+                    v.female as u8,
+                    v.skin,
+                    v.hair,
+                    v.style,
+                    v.beard as u8,
+                    v.shorts,
+                    v.cap as u8,
+                ],
+                &a.pack,
+            )
+        });
+        let (target, tempo) = if st.adventure.is_some() && !st.free.swimming {
+            adventure_stride(v, st.slope)
+        } else {
+            (target_weights(v, st.slope), 1.)
+        };
+        let moving = target.idle == 0.;
+        let mut walking = None;
+        let mut on_foot = false;
+        if let (Some(a), Some(look)) = (&mut st.adventure, adventure_look) {
+            if self.dawn.is_some()
+                || a.book.indoors
+                || a.pack.camped()
+                || a.wake.is_some()
+                || a.departure.is_some()
+                || a.evening.is_some()
+                || a.journey.resting()
+                || a.journey.waiting()
+                || st.free.swimming
+                || st.swim.blend > 0.1
+                || self.seat.is_some()
+                || a.ridge.is_some()
+            {
+                a.gestures = Default::default();
+                walking = Some(false);
+            } else if !a.playback.paused() && !a.party.paused() {
+                on_foot = true;
+                walking = Some(moving);
+                let weather = self.weather.scene_conditions.as_ref();
+                let run = &a.physio.run;
+                a.gestures.advance(
+                    dt as f32,
+                    crate::adventure_gestures::Walk {
+                        gear: look.gesture_gear(),
+                        moving,
+                        slope_deg: st.slope as f32,
+                        effort: run.last_readout.map_or(0., |r| r.vo2r as f32),
+                        sweat_l_h: run
+                            .rt
+                            .hydration
+                            .as_ref()
+                            .map_or(0., |h| h.factors.rate_l_h as f32),
+                        wind: weather.map_or(0., |w| w.wind_mps as f32),
+                        gust: weather.map_or(0., |w| w.gust_mps as f32),
+                        greeting: a.encounter.hiker.is_some_and(|h| h.greeting > 0.),
+                    },
+                );
+            }
+        }
+        let gesture = st.adventure.as_ref().and_then(|a| a.gestures.motion);
+        let ridge = st.adventure.as_ref().and_then(|a| a.ridge.as_ref());
+        // Let the last stride settle for 0.6 s without changing the speed,
+        // effort or distance recorded by the expedition.
+        let blend_dt = if ridge.is_some() && v == 0. {
+            dt * ANIM_BLEND_S / 0.6
+        } else {
+            dt
+        };
+        let weights = st.blender.update(target, blend_dt);
         let cadence = if replay || auto > 1.0 {
             cadence_factor(multiplier)
         } else {
@@ -2690,8 +2835,8 @@ impl App {
         } else {
             cadence
         };
-        rig.advance_phases(&mut st.phases, weights, v, dt, cadence);
-        let (pelvis, torso) = descent_posture(st.slope, v >= IDLE_BELOW_MPS);
+        rig.advance_phases(&mut st.phases, weights, v, dt, cadence * tempo);
+        let (pelvis, torso) = descent_posture(st.slope, moving);
         let k = (dt / ANIM_BLEND_S).min(1.0);
         st.posture.0 += (pelvis - st.posture.0) * k;
         st.posture.1 += (torso - st.posture.1) * k;
@@ -2717,7 +2862,18 @@ impl App {
             (at, heading, shot.pose(rig, anchor))
         } else {
             let mut pose = rig.blend(weights, st.phases);
-            rig.apply_posture(&mut pose, st.posture.0 as f32, st.posture.1 as f32);
+            if let Some(h) = st.adventure.as_ref().and_then(|a| a.encounter.hiker) {
+                rig.greet(&mut pose, -h.side, h.greeting, h.nod, false);
+            }
+            let breath = ridge.map_or(0., |r| r.breath());
+            rig.apply_posture(&mut pose, st.posture.0 as f32, st.posture.1 as f32 + breath);
+            if let Some(motion) = gesture {
+                motion.apply(rig, &mut pose);
+            }
+            if let Some(a) = &st.adventure {
+                let angles = a.gestures.gaze.angles;
+                rig.glance(&mut pose, angles.x, angles.y);
+            }
             (anchor, st.heading as f32, pose)
         };
         let bedding = match evening {
@@ -2735,7 +2891,19 @@ impl App {
             )
             .unwrap_or(feet.y);
         }
-        let model = Mat4::from_translation(feet)
+        // Lower only the visual rig. IK, shadows and navigation keep the terrain datum.
+        let sink = if (on_foot || (walking.is_none() && adventure_look.is_some()))
+            && !self
+                .trail_state
+                .areas
+                .as_ref()
+                .is_some_and(|areas| areas.flags_at(feet.x.into(), feet.z.into()).water)
+        {
+            0.115 * crate::footprints::loose(self.weather.snowpack.cover(feet.y))
+        } else {
+            0.
+        };
+        let model = Mat4::from_translation(feet - Vec3::Y * sink)
             * Mat4::from_quat(bedding.unwrap_or_default())
             * Mat4::from_rotation_y(heading.to_radians())
             * Mat4::from_scale(Vec3::new(-1.0, 1.0, 1.0));
@@ -2774,14 +2942,50 @@ impl App {
                 let w = model.transform_point3(Vec3::new(mx, 0.0, mz));
                 inverse.transform_vector3(normal_at(w.x, w.z)).normalize()
             };
-            rig.foot_ik(&mut pose, &ground, &normal, ik);
+            let lift = if walking == Some(true) {
+                weights.climb_lift(tempo)
+            } else {
+                0.
+            };
+            rig.foot_ik_with_lift(&mut pose, &ground, &normal, ik, lift);
         }
         let n = normal_at(feet.x, feet.z);
+        if let (Some(a), Some(moving)) = (&mut st.adventure, walking) {
+            if let Some(foot) = a.footprints.contact(st.phases[1], moving) {
+                // In the runner mesh the middle of the sole is just
+                // ahead of the ankle. Use the actual post-IK placement.
+                let mut sole = model.transform_point3(rig.ankles(&pose)[foot] + Vec3::Z * 0.075);
+                sole.y = height(sole.x, sole.z);
+                let surface = self
+                    .trail_state
+                    .areas
+                    .as_ref()
+                    .map(|areas| areas.flags_at(sole.x.into(), sole.z.into()))
+                    .unwrap_or_default();
+                if !surface.water {
+                    if !self.weather.reduced {
+                        a.powder.kick(
+                            sole,
+                            heading,
+                            crate::footprints::loose(self.weather.snowpack.cover(sole.y)),
+                        );
+                    }
+                    a.footprints.stamp(
+                        sole,
+                        heading,
+                        foot,
+                        &self.weather.snowpack,
+                        surface.glacier,
+                    );
+                }
+            }
+        }
         rig.swim_pose(&mut pose, st.swim);
         let mut joints = [[0.0f32; 16]; MAX_JOINTS];
         for (slot, m) in joints.iter_mut().zip(rig.skin_matrices(&pose)) {
             *slot = m;
         }
+        let mut snow = [0.; 4];
         if let Some(wardrobe) = &mut st.wardrobe {
             let mut look = match st.sub {
                 SubMode::Replay | SubMode::FreeRun => crate::outfit::Outfit::default(),
@@ -2791,22 +2995,8 @@ impl App {
                     crate::outfit::Outfit::current(&run.rt, st.swim.blend > 0.1)
                 }),
             };
-            if let Some(a) = &st.adventure {
-                let v = &a.avatar;
-                look = crate::outfit::Outfit::adventure(
-                    &a.physio.run.rt,
-                    st.swim.blend > 0.1,
-                    [
-                        v.female as u8,
-                        v.skin,
-                        v.hair,
-                        v.style,
-                        v.beard as u8,
-                        v.shorts,
-                        v.cap as u8,
-                    ],
-                    &a.pack,
-                );
+            if let Some(outfit) = adventure_look {
+                look = outfit;
             } else {
                 look.female = crate::profil::female_runner();
             }
@@ -2815,6 +3005,36 @@ impl App {
             }
             if let Some(mesh) = wardrobe.update(look, &mut joints, ground) {
                 self.gpu.dress_runner(&mesh);
+            }
+            if let Some(a) = &mut st.adventure {
+                a.head = Some(model * Mat4::from_cols_array(&joints[wardrobe.head as usize]));
+                // Both accessories follow the final spine after foot IK.
+                let collar = &mut joints[crate::outfit::COLLAR];
+                *collar = (Mat4::from_cols_array(collar)
+                    * Mat4::from_translation(Vec3::Y * (0.058 * a.gestures.collar)))
+                .to_cols_array();
+                if let Some(motion) = gesture {
+                    let bag = &mut joints[crate::outfit::BAG];
+                    *bag = (Mat4::from_cols_array(bag)
+                        * Mat4::from_translation(Vec3::Y * motion.bag_lift()))
+                    .to_cols_array();
+                }
+                if self.dawn.is_some()
+                    || self.weather.reduced
+                    || a.book.indoors
+                    || a.pack.camped()
+                    || staging
+                    || st.free.swimming
+                    || st.swim.blend > 0.1
+                {
+                    a.powder = Default::default();
+                } else {
+                    snow = a.powder.dress(
+                        look.snow_gear(),
+                        model * Mat4::from_cols_array(&joints[crate::outfit::BAG]),
+                        model * Mat4::from_cols_array(&joints[crate::outfit::COLLAR]),
+                    );
+                }
             }
             if staging {
                 let bag = &mut joints[crate::outfit::BAG];
@@ -2845,6 +3065,7 @@ impl App {
             tee: hex_to_linear_rgba(&tee, 1.0),
             params: [st.fade as f32, shadow, 0.0, 0.0],
             plane: [n.x, n.y, n.z, n.dot(feet)],
+            snow,
             joints,
         };
         self.gpu.write_runner(&uniform);
@@ -3220,6 +3441,14 @@ impl App {
             _ => (false, None),
         };
         let w = st.blender.current;
+        let gaze = st.adventure.as_ref().and_then(|a| {
+            let g = &a.gestures.gaze;
+            g.subject.map(|s| {
+                serde_json::json!({
+                    "subject": format!("{s:?}"), "yaw": g.angles.x, "pitch": g.angles.y,
+                })
+            })
+        });
         let json = serde_json::json!({
             "active": active,
             "submode": if st.adventure.is_some() { "aventure" } else { st.sub.key() },
@@ -3227,7 +3456,7 @@ impl App {
             "multiplier": if self.discovery_active() { self.trail_time_multiplier() } else { st.playback.multiplier() },
             "playing": st.playback.playing,
             "ended": st.playback.ended,
-            "runner": { "lon": lon, "lat": lat, "alt": y, "x": x, "z": z, "heading": st.heading },
+            "runner": { "lon": lon, "lat": lat, "alt": y, "x": x, "z": z, "heading": st.heading, "gaze": gaze },
             "swimming": st.sub.keyboard() && st.free.swimming,
             "target": st.free.target,
             "view":self.nav_camera(),"gpsPaused":(self.seat.is_some() || st.adventure.as_ref().map_or(self.nav.exploration.paused, |a| a.playback.paused())) && st.free.target.is_some(),
@@ -3286,27 +3515,7 @@ pub(super) fn drawn_ground(
     x: f64,
     y: f64,
 ) -> Option<f32> {
-    let (ox, oy) = (layout.origin_x, layout.origin_y);
-    for level in (0..=layout.max_level).rev() {
-        let n = layout.tiles_per_side(level);
-        let size = layout.tile_size(level);
-        let tx = (((x - ox) / size).floor().max(0.0) as u32).min(n - 1);
-        let ty = (((y - oy) / size).floor().max(0.0) as u32).min(n - 1);
-        if drawn.binary_search(&(level, tx, ty)).is_ok() {
-            let id = TileId {
-                level,
-                x: tx,
-                y: ty,
-            };
-            if let Some(h) = heights
-                .get(&id)
-                .and_then(|tile| pyren3d_terrain::mesh_height(layout, id, tile, stride, x, y))
-            {
-                return Some(h);
-            }
-        }
-    }
-    ground_height(layout, heights, x, y)
+    pyren3d_terrain::drawn_height_and_level(layout, heights, drawn, stride, x, y).map(|p| p.0)
 }
 
 /// Running totals of the Réaliste session, for the hooks.

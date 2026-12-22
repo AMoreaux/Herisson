@@ -87,6 +87,7 @@ impl App {
                 ][i],
                 params: [1., shadow, 0., 0.],
                 plane: [n.x, n.y, n.z, n.dot(feet)],
+                snow: [0.; 4],
                 joints,
             };
             if let Some(slot) = secondary {

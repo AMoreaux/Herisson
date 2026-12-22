@@ -166,7 +166,10 @@ function verifierJeu(objets, ids, errs) {
     }
     if (a.aventure != null && typeof a.aventure !== "boolean") errs.push(p + " mode invalide");
     if (a.kind === "camp" ? !validCamp(a) : "bivouac" in a) errs.push(p + " profil de bivouac invalide");
-    if (a.kind === "meal" && (!entier(a.glucides_g, 1) || a.glucides_g > 100)) errs.push(p + " portion invalide");
+    if (a.kind === "meal") {
+      const portions = a.id === "menu-montagnard" ? 2 : 1;
+      if (!entier(a.glucides_g, 1) || a.glucides_g > 100 * portions) errs.push(p + " portion invalide");
+    }
     if (a.kind === "shorts" ? a.aventure !== true || !positif(a.clo) || a.clo > 1 || !a.volume_ml : "clo" in a)
       errs.push(p + " isolation du short invalide");
     if (a.kind === "shoes") {

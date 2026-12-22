@@ -142,7 +142,7 @@ pub enum PhotoRule {
     FollowPhoto,
     /// Relief: OSM, then the altitude / slope / aspect model.
     Relief,
-    /// Crêtes uses the same geographic constraints, with groves and outcrops.
+    /// Hérisson uses the same geographic constraints, with groves and outcrops.
     Cretes,
 }
 
@@ -314,6 +314,75 @@ fn mineral(rule: PhotoRule, photo: Option<&PhotoSample>, relief: f32) -> Option<
             }
         }
         _ => Some((relief, 1.0)),
+    }
+}
+
+// Attached slabs occupy the slope band above the loose talus.
+fn ledge_density(t: &TerrainSample, flags: AreaFlags) -> f32 {
+    if flags.water || flags.glacier || flags.forest {
+        return 0.;
+    }
+    let exposure = if flags.bare_rock {
+        1.
+    } else {
+        smoothstep(1950., 2450., t.h)
+    };
+    28. * exposure * smoothstep(46., 54., t.slope_deg) * (1. - smoothstep(68., 78., t.slope_deg))
+}
+
+// Same drainage axis as ridge_terrain. A shared phase keeps the gaps
+// aligned through different heights and across neighbouring tile jobs.
+fn gully(x: f64, z: f64) -> bool {
+    let (x, z) = (x as f32, z as f32);
+    let phase = x * 0.018 + z * 0.013 + 0.125 * (x * 0.048 - z * 0.059).sin();
+    (phase - phase.floor() - 0.5).abs() < 0.075
+}
+
+fn granite_bank(env: &dyn PlacementEnv, root: Placed, out: &mut Vec<Placed>) {
+    use glam::Vec2;
+    let uphill = Vec2::from(root.grad).normalize_or_zero();
+    for sign in [-1., 1.] {
+        let mut dir = uphill;
+        let mut prev = root;
+        for i in 1..=2 {
+            let width = root.size * (1.28 - 0.09 * i as f32);
+            let delta =
+                dir.perp() * sign * (prev.size + width) * 0.39 + dir * (root.shape - 0.5) * 1.3;
+            let (x, y) = (prev.x + delta.x as f64, prev.y + delta.y as f64);
+            let Some(t) = terrain_at(env, x, y) else {
+                break;
+            };
+            let next = Vec2::from(t.grad).normalize_or_zero();
+            if next.dot(dir) < 0.84
+                || (t.h - prev.z).abs() > width * 0.38
+                || ledge_density(&t, env.areas(x, y)) <= 0.
+            {
+                break;
+            }
+            // The job's exclusion field ends at the tile boundary. Check
+            // both ends and the centre of each overlap before extending.
+            if [-0.5, 0., 0.5].into_iter().any(|k| {
+                let q = next.perp() * width * k;
+                let (u, v) = (x + q.x as f64, y + q.y as f64);
+                tile_of(u, v) != tile_of(root.x, root.y)
+                    || env.exclusion(u, v) < 0.99
+                    || gully(u, v)
+                    || ledge_density(&t, env.areas(u, v)) <= 0.
+            }) {
+                break;
+            }
+            prev = Placed {
+                x,
+                y,
+                z: t.h,
+                grad: t.grad,
+                size: width,
+                shape: (root.shape + 0.17 * sign * i as f32).clamp(0., 1.),
+                ..root
+            };
+            out.push(prev);
+            dir = next;
+        }
     }
 }
 
@@ -974,6 +1043,14 @@ impl TileJob {
             seam = mineral * outcrop * pasture;
             per_ha = (per_ha * gain * (1. + 0.9 * seam)).min(BLOCKS_PER_HA_CLIFF_FOOT);
         }
+        let ledges = if self.rule == PhotoRule::Cretes && excl >= 0.99 {
+            ledge_density(&t, flags)
+        } else {
+            0.
+        };
+        if ledges > 0. {
+            per_ha = per_ha.max(ledges * (0.45 + 0.9 * grove(x, y)));
+        }
         let p = (per_ha * cell_ha).min(1.0) * excl;
         if p <= 0.0 || u >= p {
             return;
@@ -981,9 +1058,13 @@ impl TileJob {
         let mut size = 0.6 + 3.4 * r_size.powf(2.5) + 1.0 * cliff * r_size;
         if self.rule == PhotoRule::Cretes {
             // Keep the whole cluster clear where a corridor narrows.
-            size = (size + seam * (0.65 + r_size)).min(1.4 + 3.6 * excl);
+            size = if ledges > 0. && t.slope_deg >= 50. {
+                5.2 + 2. * r_size
+            } else {
+                (size + seam * (0.65 + r_size)).min(1.4 + 3.6 * excl)
+            };
         }
-        self.out.push(Placed {
+        let block = Placed {
             model: MODEL_BLOCK + (r_variant * 3.0) as u8 % 3,
             x,
             y,
@@ -1000,7 +1081,15 @@ impl TileJob {
             rand: (r_rand * 255.0) as u8,
             key: u / p,
             grid: [gi, gj],
-        });
+        };
+        if size > 5. && gully(x, y) {
+            return;
+        }
+        self.out.push(block);
+        // Keep density and thinning keys common to an entire outcrop.
+        if size > 5. && r_variant < 0.20 {
+            granite_bank(env, block, &mut self.out);
+        }
     }
 
     fn neve(&mut self, env: &dyn PlacementEnv, rng: &mut CandidateRng, gi: i64, gj: i64) {
@@ -1304,6 +1393,14 @@ mod tests {
         assert!(blocks(&world).is_empty());
         world.flags.glacier = false;
         world.ground = Box::new(|x, _| 2000. + 2. * x as f32);
+        // A 63 degree face supports attached slabs but no loose blocks.
+        let slabs = blocks(&world);
+        assert!(!slabs.is_empty());
+        assert_eq!(slabs, blocks(&world));
+        assert!(slabs
+            .iter()
+            .all(|p| p.size > 5. && world.exclusion(p.x, p.y) >= 0.99));
+        world.ground = Box::new(|x, _| 2000. + 6. * x as f32);
         assert!(blocks(&world).is_empty());
     }
 
@@ -1555,6 +1652,63 @@ mod tests {
             .filter(|p| p.key < 0.35)
             .filter(|p| p.model == MODEL_NEVE);
         assert_eq!(leger.count(), neves.len());
+    }
+
+    #[test]
+    fn banks_overlap_and_stop_at_channels() {
+        let mut world = flat(2600.);
+        world.ground = Box::new(|x, _| 2600. + 1.6 * x as f32);
+        let all = generate(
+            TileJob::of_kind(JobKind::Blocks, 0, 0, PhotoRule::Cretes),
+            &world,
+        );
+        assert!(all.iter().all(|p| !gully(p.x, p.y)));
+        let mut linked = 0;
+        for pair in all.windows(2).filter(|p| p[0].grid == p[1].grid) {
+            let root = all.iter().find(|r| r.grid == pair[0].grid).unwrap();
+            let b = pair[1];
+            assert_eq!(root.key, b.key);
+            assert_eq!(root.rand, b.rand);
+            assert!(all.iter().any(|a| a.grid == b.grid
+                && a.y != b.y
+                && (a.y - b.y).abs() < 0.5 * f64::from(a.size + b.size)));
+            linked += 1;
+        }
+        assert!(linked > 0);
+    }
+
+    #[test]
+    fn ledges_require_exposed_steep_rock() {
+        let density = |slope_deg, flags| {
+            ledge_density(
+                &TerrainSample {
+                    h: 2600.,
+                    slope_deg,
+                    north: 0.,
+                    grad: [0.; 2],
+                },
+                flags,
+            )
+        };
+        let open = AreaFlags::default();
+        assert_eq!(density(60., open), 28.);
+        assert_eq!(density(40., open) + density(80., open), 0.);
+        for flags in [
+            AreaFlags {
+                water: true,
+                ..open
+            },
+            AreaFlags {
+                forest: true,
+                ..open
+            },
+            AreaFlags {
+                glacier: true,
+                ..open
+            },
+        ] {
+            assert_eq!(density(60., flags), 0.);
+        }
     }
 
     #[test]

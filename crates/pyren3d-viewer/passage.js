@@ -1,12 +1,9 @@
 // Colour, path of the light, number of lights, first and last frequency (Hz).
 export const passages = {
   noel: ["#ffe1a0", "star", 40, 659, 988],
-  aube: ["#ffba61", "sunrise", 1, 330, 660],
   lac: ["#9be5ff", "upstream", 24, 288, 432],
-  retour: ["#ffce87", "lanterns", 7, 523, 520],
   luciole: ["#dafa77", "dance", 1, 880, 1320],
   orage: ["#d0deff", "flash", 3, 82, 33],
-  etoiles: ["#deefff", "scatter", 32, 740, 1480],
   traversee: ["#cddde8", "tunnel", 18, 185, 277],
   songe: ["#bbcaff", "meteor", 1, 1175, 587],
   frontales: ["#fff9dd", "trail", 16, 392, 494],
@@ -16,7 +13,6 @@ export const passages = {
   loup: ["#ffd16a", "eyes", 2, 293, 392],
   automnes: ["#ed924b", "leaves", 14, 415, 311],
   braise: ["#ff782e", "embers", 9, 165, 330],
-  souffle: ["#d1eade", "pulse", 28, 110, 165],
 };
 
 const clamp = x => Math.max(0, Math.min(1, x));
@@ -36,7 +32,6 @@ function path(shape, i, count, t) {
     case "lanterns": return [(u-.4)*62, 9*Math.sin(angle)-12*t, 2];
     case "dance": return [22*Math.sin(phase), 9*Math.sin(phase*2)-13*t, 2];
     case "flash": return [x*24, -20+y*8, 35*Math.max(0, 1-Math.abs(t-.34-i*.16)*10)];
-    case "scatter": return [x*49*t, y*45*t, 1];
     case "tunnel": return [58*t*t*Math.cos(angle), 58*t*t*Math.sin(angle), 2*t];
     case "meteor": return [48-95*t, -38+65*t, 2];
     case "trail": return [(u-.5)*68, 8*Math.sin(angle+phase)-13*u, .8];
@@ -53,12 +48,12 @@ function path(shape, i, count, t) {
   }
 }
 
-export function passage(film, story, returning, signal, reveal, finish) {
+export function passage(film, story, returning, signal, reveal, finish, quick = false) {
   const layer = film.querySelector(".ph-passage");
   const camp = layer.querySelector(".ph-camp");
   const [color, shape, count] = passages[story.id];
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const duration = reduced ? 900 : returning ? 4700 : 7400;
+  const duration = quick ? (reduced ? 350 : 1450) : reduced ? 900 : returning ? 4700 : 7400;
   layer.style.opacity = returning ? 0 : 1;
   layer.hidden = false;
   layer.style.setProperty("--glow", color);
@@ -69,7 +64,7 @@ export function passage(film, story, returning, signal, reveal, finish) {
   const title = document.createElement("div");
   title.className = "ph-caption";
   title.textContent = returning ? story.to : story.title;
-  film.append(title);
+  if (!quick) film.append(title);
   const sound = { signal, returning, id: story.id, progress: 0 };
   window.dispatchEvent(new CustomEvent("pyren3d-passage", {detail: sound}));
   let elapsed = 0, last = performance.now(), revealed = false;

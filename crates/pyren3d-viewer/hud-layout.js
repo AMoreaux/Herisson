@@ -39,12 +39,17 @@ export function hudLayout(root) {
   const observer = new ResizeObserver(refresh);
   const selectors = [
     [".rh-route", "Parcours"], [".rh-clock", "Temps"], [".rh-weather", "Météo"],
-    [".rh-stats", "Mesures"], [".rh-controls", "Effort"], [".rh-tools", "Actions"],
+    [".rh-stats", "Mesures"], [".rh-controls", "Effort"], [".rh-tools", "Options"],
+    [".rh-effort", "Consigne et effort"], ["#rh-quick", "Actions rapides"],
+    ["#rh-destination", "Destination"],
     ["#rh-views", "Caméra"], ["#rh-stop-walk", "Navigation GPS"],
   ];
   for (const [selector, label] of selectors) {
     const element = root.querySelector(selector);
-    if (!element || element.closest("#rh-mobile")) continue;
+    if (!element) continue;
+    const separate = element.matches(".rh-effort,#rh-quick,#rh-destination");
+    const floating = device === "mobile" && element.matches(".rh-effort,#rh-quick");
+    if (!floating && (element.closest("#rh-mobile") || (device === "mobile" && separate))) continue;
     const handle = document.createElement("button");
     handle.type = "button";
     handle.setAttribute("aria-label", "Déplacer " + label);
@@ -53,16 +58,19 @@ export function hudLayout(root) {
     const drawers = element.querySelectorAll(
       "#rh-speeds,#rh-readings,#rh-stats-info,#rh-route-info,#rh-conditions,#rh-view-list",
     );
-    const { x, y } = offsets.get(selector) ?? { x: 0, y: 0 };
-    const zone = { selector, element, handle, drawers, x, y, dx: 0, dy: 0 };
+    const { x, y } = offsets.get(selector) ?? (separate ? offsets.get(".rh-controls") : null) ?? { x: 0, y: 0 };
+    const zone = { selector, element, handle, drawers, separate, floating, x, y, dx: 0, dy: 0 };
     zones.push(zone);
     observer.observe(element);
     for (const drawer of drawers) observer.observe(drawer);
+    // Mobile panels start in the scrolling sheet. A drag detaches them to viewport coordinates.
+    const origin = () => floating ? element.getBoundingClientRect() : { left: zone.dx, top: zone.dy };
     let drag;
     handle.onpointerdown = e => {
       if (!e.isPrimary || e.button !== 0) return;
       handle.setPointerCapture(e.pointerId);
-      drag = { x: e.clientX - zone.dx, y: e.clientY - zone.dy };
+      const { left, top } = origin();
+      drag = { x: e.clientX - left, y: e.clientY - top };
     };
     handle.onpointermove = e => {
       if (!drag || !handle.hasPointerCapture(e.pointerId)) return;
@@ -76,7 +84,8 @@ export function hudLayout(root) {
       const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       if (!step) return;
       e.preventDefault();
-      move(zone, zone.dx + step[0] * 10, zone.dy + step[1] * 10);
+      const { left, top } = origin();
+      move(zone, left + step[0] * 10, top + step[1] * 10);
       save();
     };
   }
@@ -84,17 +93,21 @@ export function hudLayout(root) {
   function move(zone, x, y) {
     zone.x = x;
     zone.y = y;
-    place(zone);
-    if (x || y) offsets.set(zone.selector, { x, y });
+    if (x || y || zone.separate) offsets.set(zone.selector, { x, y });
     else offsets.delete(zone.selector);
+    place(zone);
   }
 
   function place(zone) {
     const { element, handle, dx, dy } = zone;
+    const split = root.dataset.view === "adventure";
+    const detached = split && zone.floating && offsets.has(zone.selector);
+    if (zone.floating) element.toggleAttribute("data-detached", detached);
     const rect = element.getBoundingClientRect();
-    handle.hidden = !rect.width || !rect.height || element.matches(".rh-controls #rh-stop-walk")
+    handle.hidden = !rect.width || !rect.height || (zone.separate && !split)
+      || (split && zone.selector === ".rh-controls")
       || getComputedStyle(element).visibility === "hidden";
-    if (handle.hidden || (!zone.x && !zone.y)) {
+    if (handle.hidden || (!detached && !zone.x && !zone.y)) {
       element.style.translate = "";
       zone.dx = zone.dy = 0;
       if (handle.hidden) return;
@@ -117,12 +130,14 @@ export function hudLayout(root) {
 
   function refresh() {
     if (root.hidden) editor.close();
-    for (const zone of zones) if (editor.open || zone.x || zone.y || zone.dx || zone.dy) place(zone);
+    for (const zone of zones) if (zone.floating || editor.open || zone.x || zone.y || zone.dx || zone.dy) place(zone);
   }
   window.addEventListener("resize", refresh);
+  new MutationObserver(refresh).observe(root, { attributes: true, attributeFilter: ["data-view", "data-map"] });
   editor.querySelector("form button").onclick = () => {
     offsets.clear();
-    for (const zone of zones) move(zone, 0, 0);
+    for (const zone of zones) zone.x = zone.y = 0;
+    refresh();
     save();
   };
   editor.onclose = () => root.querySelector("#rh-more").focus();

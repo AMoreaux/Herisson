@@ -207,7 +207,21 @@ impl App {
                         adventure.playback.toggle();
                         return Ok(json!({}));
                     }
-                    Some("home" | "sit" | "stand" | "gaze" | "stop-walk") => {}
+                    Some("resume-route" | "cancel-route" | "stop-walk") => {
+                        let result = match v["name"].as_str() {
+                            Some("resume-route") => self.resume_walk(),
+                            Some("cancel-route") => self.cancel_suspended_walk(),
+                            _ => {
+                                self.interrupt_walk();
+                                Ok(())
+                            }
+                        };
+                        if let Err(message) = result {
+                            crate::trail_mode::show_pill(message, 4., true, now_ms() / 1000.);
+                        }
+                        return Ok(json!({}));
+                    }
+                    Some("home" | "sit" | "stand" | "gaze") => {}
                     Some("camera" | "snap") if self.seat.is_none() => {}
                     _ => return Err("Commande indisponible en aventure."),
                 },
@@ -356,11 +370,19 @@ impl App {
                 let engine = &run.rt.engine;
                 let hr = run.last_readout.map_or(engine.athlete.hr_rest, |r| r.hr);
                 state["adventure"] = json!(true);
+                state["suspendedWalk"] = json!(adventure.suspended.as_ref().map(|(_, name)| name));
+                state["walkTotal"] = json!(self.nav.route_length());
+                if let Some(kind) = adventure.ridge.as_ref().and_then(|r| r.cue()) {
+                    state["ridge"] = json!(kind);
+                }
                 state["daylightS"] = json!(adventure.clock.daylight_s(scene_ms));
                 state["season"] =
                     json!(pyren3d_terrain::aventure::climate::season(scene_ms / 1000.));
                 add_readings(&mut state, &adventure.physio);
                 state["journal"] = adventure.status([self.trail.free.x, self.trail.free.y]);
+                if self.nav.overview() {
+                    state["journal"]["mapScale"] = json!(self.map_metres_per_pixel());
+                }
                 state["journal"]["heading"] = json!(self.camera.heading_deg);
                 if self.tent_exit().is_some() {
                     state["journal"]["wake"]["emerging"] = json!(true);

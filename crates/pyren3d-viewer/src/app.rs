@@ -52,6 +52,8 @@ mod app_destination;
 mod app_lighting;
 #[path = "app_map.rs"]
 mod app_map;
+#[path = "app_map_layers.rs"]
+mod app_map_layers;
 #[path = "app_mobile.rs"]
 mod app_mobile;
 #[path = "app_multiplayer.rs"]
@@ -132,7 +134,7 @@ const LOOK_DEG_PER_PX: f32 = 0.12;
 /// Flight ↔ map: a short glide when the pitch has to change.
 const MAP_SWITCH_S: f32 = 0.6;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Camera {
     position: Vec3,
     heading_deg: f32,
@@ -168,6 +170,7 @@ struct App {
     canvas: HtmlCanvasElement,
     render_ratio: f64,
     mobile_frames: crate::graphics::MobileFrames,
+    last_mobile_camera: Option<Camera>,
     gpu: Gpu,
     layout: QuadtreeLayout,
     camera: Camera,
@@ -282,11 +285,6 @@ pub async fn run() {
 }
 
 async fn boot() -> Result<(), String> {
-    if !gpu::webgpu_requested() && !webgl2_available() {
-        return Err(
-            "WebGL2 n’est pas disponible dans ce navigateur. Hérisson en a besoin. Mettez le navigateur à jour ou activez l’accélération matérielle.".into(),
-        );
-    }
     let canvas = canvas()?;
     let solo = adventure_only();
     // On a direct planner link the trail graph is on the critical path.
@@ -406,6 +404,7 @@ async fn boot() -> Result<(), String> {
         canvas,
         render_ratio: 1.,
         mobile_frames: Default::default(),
+        last_mobile_camera: None,
         gpu,
         layout,
         camera: home,
@@ -536,6 +535,19 @@ fn occlusion_matters(tier: Tier, distance: f32) -> bool {
 extern "C" {
     #[wasm_bindgen(js_namespace = window, js_name = pyren3dMobileFrameDue)]
     fn mobile_frame_due(timestamp: f64) -> bool;
+}
+
+// The phone benchmark polls this counter, never the animation scheduler.
+// Skipped mobile ticks and failed surface acquisitions submit no frame.
+thread_local! {
+    static ADVENTURE_FRAMES: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+}
+
+#[wasm_bindgen(js_name = adventureFrames)]
+pub fn adventure_frames(enabled: bool) -> u32 {
+    let count = ADVENTURE_FRAMES.get().unwrap_or_default();
+    ADVENTURE_FRAMES.set(enabled.then_some(count));
+    count
 }
 
 fn start_loop(app: App) {
@@ -678,14 +690,10 @@ fn listen(state: &Rc<RefCell<App>>) {
             return;
         }
         // Use the printed M on both AZERTY and QWERTY.
-        if plain && event.key().eq_ignore_ascii_case("m") {
+        if plain && !event.shift_key() && event.key().eq_ignore_ascii_case("m") {
             if !event.repeat() {
                 event.prevent_default();
-                if event.shift_key() {
-                    crate::ortho::compare();
-                } else {
-                    keys.borrow_mut().pending_mode = Some(ModeCommand::Cycle);
-                }
+                keys.borrow_mut().pending_mode = Some(ModeCommand::Cycle);
             }
             return;
         }
@@ -765,7 +773,7 @@ fn listen(state: &Rc<RefCell<App>>) {
                     // Even a tap between two frames cancels a Discovery GPS target.
                     let mut app = keys.borrow_mut();
                     if !matches!(code.as_str(), "ShiftLeft" | "ShiftRight") {
-                        app.stop_walk();
+                        app.interrupt_walk();
                     }
                     app.keys.insert(code);
                     return;
@@ -816,7 +824,7 @@ fn listen(state: &Rc<RefCell<App>>) {
         }
         if key_closes_card(&code) {
             event.prevent_default();
-            keys.borrow_mut().stop_walk();
+            keys.borrow_mut().interrupt_walk();
             if keys.borrow().label_layout.selected().is_some() {
                 overlay::request_select(None);
             }
@@ -1184,11 +1192,8 @@ impl App {
         let dt = (frame_ms / 1000.0).clamp(0.0, 0.1) as f32;
         self.last_time = time_ms;
         self.relief_frame_start(frame_ms);
-        if self.mobile.is_some() {
-            self.mobile_frames.observe(frame_ms, self.relief.level == 0);
-        }
         self.gpu.time_s = ((time_ms / 1000.0) % 3600.0) as f32;
-        self.resize_if_needed();
+        self.resize_if_needed(frame_ms);
         self.receive_areas();
         if self.presented && self.broadcast_frame(dt, frame_ms) {
             // A solo replay borrows the broadcast camera. Keep the report
@@ -1447,13 +1452,15 @@ impl App {
         } else {
             ((self.camera.position.y - ground - 40.) / 600.).clamp(0., 1.)
         };
-        // The sleigh remains a few metres away even above a deep valley.
-        let (view_proj, inv_view_proj) =
-            if self.dawn.as_ref().is_some_and(|d| d.christmas.is_some()) {
-                self.camera.matrices_near(aspect, 0.4)
-            } else {
-                self.camera.matrices(aspect, ground)
-            };
+        // The sleigh and the gliding bird stay close even above deep valleys.
+        let (view_proj, inv_view_proj) = if self.dawn.as_ref().is_some_and(|d| {
+            d.christmas.is_some()
+                || d.story == crate::parenthese::Story::Tale(crate::parenthese::Tale::Bird)
+        }) {
+            self.camera.matrices_near(aspect, 0.4)
+        } else {
+            self.camera.matrices(aspect, ground)
+        };
         let selected = self.select_for_draw();
         self.trail_note_drawn(&selected);
         if let Some(id) = overlay::take_selection() {
@@ -1508,7 +1515,7 @@ impl App {
         }
         self.discover_frame(view_proj);
         let ring = self.selection_ring();
-        self.ortho_frame(&selected, view_proj, dt);
+        self.ortho_frame(&selected, view_proj);
         self.lighting_frame(frame_ms);
         self.weather_frame();
         self.gear_frame();
@@ -1566,10 +1573,27 @@ impl App {
             && !self.discover.open
             && !self.dest_choosing();
         let trail_view = crate::illustration::TrailView::select(self.dawn.is_some(), exploring);
-        self.gpu.trails.view = trail_view;
+        // Omit both the cartographic lines and the painted tread while
+        // framing the ridge. Keep the network available to GPS and snapping.
+        let ridge_view = exploring
+            && self
+                .trail
+                .adventure
+                .as_ref()
+                .is_some_and(|a| a.ridge.is_some())
+            && self.canvas.has_attribute("data-panorama");
+        self.gpu.trails.view = if ridge_view {
+            crate::illustration::TrailView::Story
+        } else {
+            trail_view
+        };
         let local_paths = trail_view != crate::illustration::TrailView::Map;
         let illustrated = crate::ortho::illustrated();
-        let path = if self.mode == CameraMode::Trail
+        let path = if ridge_view {
+            // Keep the illustrated contact shadow on the actual terrain.
+            // A projected silhouette can float above the lip of a steep pass.
+            illustrated.then_some(crate::illustration::GroundPath::Unmarked)
+        } else if self.mode == CameraMode::Trail
             && self.trail.sub.keyboard()
             && (illustrated || local_paths)
             && !self.dest_active()
@@ -1630,9 +1654,15 @@ impl App {
             self.trail.sub.keyboard() && self.trail.free.swimming,
             self.trail.speed,
         );
+        self.update_nearby(&selected, ground);
         let meshes: Vec<(TileId, &GpuMesh)> = selected
             .iter()
-            .filter_map(|id| self.meshes.get(id).map(|mesh| (*id, mesh)))
+            .filter_map(|id| {
+                self.relief
+                    .nearby_mesh(id)
+                    .or_else(|| self.meshes.get(id))
+                    .map(|mesh| (*id, mesh))
+            })
             .collect();
         let exploration = self
             .trail
@@ -1646,11 +1676,28 @@ impl App {
                 let height = self.canvas.client_height() as f32;
                 let mut pins = Vec::new();
                 let mut used = crate::adventure_labels::obstacles(&doc);
-                for site in a.atlas.sites.iter().filter(|s| a.journey.visited(&s.id)) {
-                    let Some(pin) = doc.get_element_by_id(&format!("av-visit-{}", site.id)) else {
+                self.nav.layers.draw(view_proj, width, height);
+                let exploring = !self.nav.layers.is_empty();
+                let sites = a
+                    .atlas
+                    .sites
+                    .iter()
+                    .filter(|s| a.journey.visited(&s.id) || (exploring && a.visible(&s.id)))
+                    .map(|s| (format!("av-visit-{}", s.id), s.target(from)));
+                let sources = self
+                    .water
+                    .local
+                    .iter()
+                    .zip(&self.water.points)
+                    .take(if exploring { usize::MAX } else { 0 })
+                    .map(|(xy, s)| (format!("eau:{}", s.id), xy))
+                    .filter(|(id, _)| a.book.known.contains(id))
+                    .map(|(id, xy)| (format!("av-visit-{id}"), *xy));
+                for (id, point) in sites.chain(sources) {
+                    let Some(pin) = doc.get_element_by_id(&id) else {
                         continue;
                     };
-                    let [x, y] = site.target(from).map(|v| v as f32);
+                    let [x, y] = point.map(|v| v as f32);
                     let world = Vec3::new(x, self.ground_at(x, y) + 2., y);
                     let style = project_css(view_proj, world, width, height)
                         .filter(|&(x, y)| (0.0..width).contains(&x) && (0.0..height).contains(&y))
@@ -1684,6 +1731,11 @@ impl App {
             ring,
             self.render_ratio as f32,
         );
+        if rendered && self.trail.adventure.is_some() {
+            if let Some(count) = ADVENTURE_FRAMES.get() {
+                ADVENTURE_FRAMES.set(Some(count + 1));
+            }
+        }
         if rendered && !self.presented {
             self.presented = true;
             if let Some(window) = web_sys::window() {
@@ -1730,29 +1782,40 @@ impl App {
         self.discover.descent = (t < 1.).then_some((t + dt / 2.5).min(1.));
     }
 
-    fn resize_if_needed(&mut self) {
+    fn resize_if_needed(&mut self, frame_ms: f64) {
         let native = web_sys::window().map_or(1., |w| w.device_pixel_ratio());
-        let native = if self.mobile.is_some() {
-            self.mobile_frames.ratio(native)
+        let css_width = f64::from(self.canvas.client_width());
+        let css_height = f64::from(self.canvas.client_height());
+        let area = css_width * css_height;
+        let ceiling = self.relief.quality.render_ratio(native, self.relief.level);
+        self.render_ratio = if self.mobile.is_some() {
+            let stationary = self.last_mobile_camera.replace(self.camera) == Some(self.camera)
+                && self.race.is_none();
+            self.mobile_frames.update(
+                frame_ms,
+                stationary,
+                self.relief.quality,
+                self.relief.level,
+                native,
+                area,
+            )
         } else if let Some((_, frames)) = &self.relief.story {
-            let area =
-                f64::from(self.canvas.client_width()) * f64::from(self.canvas.client_height());
-            frames.ratio(native, area)
+            ceiling.min(frames.ratio(native, area))
         } else {
-            native
+            ceiling
         };
-        self.render_ratio = self.relief.quality.render_ratio(native, self.relief.level);
-        let width =
-            ((f64::from(self.canvas.client_width()) * self.render_ratio).round() as u32).max(1);
-        let height =
-            ((f64::from(self.canvas.client_height()) * self.render_ratio).round() as u32).max(1);
+        let width = ((css_width * self.render_ratio).round() as u32).max(1);
+        let height = ((css_height * self.render_ratio).round() as u32).max(1);
         if self.canvas.width() != width {
             self.canvas.set_width(width);
         }
         if self.canvas.height() != height {
             self.canvas.set_height(height);
         }
-        self.gpu.resize(width, height);
+        let filter = self.relief.level > 0
+            && self.render_ratio >= 1.
+            && u64::from(width) * u64::from(height) <= 4_200_000;
+        self.gpu.resize(width, height, filter);
     }
 
     fn gpu_aspect(&self) -> f32 {
@@ -2336,22 +2399,6 @@ async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
     .await
     .map_err(|err| format!("read {url}: {err:?}"))?;
     Ok(js_sys::Uint8Array::new(&buffer).to_vec())
-}
-
-fn webgl2_available() -> bool {
-    let Some(window) = web_sys::window() else {
-        return false;
-    };
-    let Some(document) = window.document() else {
-        return false;
-    };
-    let Ok(element) = document.create_element("canvas") else {
-        return false;
-    };
-    let Ok(canvas) = element.dyn_into::<HtmlCanvasElement>() else {
-        return false;
-    };
-    matches!(canvas.get_context("webgl2"), Ok(Some(_)))
 }
 
 fn canvas() -> Result<HtmlCanvasElement, String> {

@@ -15,8 +15,9 @@
 //! with the camera, and the replay's D+ still ends on the card's figure.
 
 use pyren3d_terrain::{
-    ground_height_and_level, mark_lines, max_line_gap, max_queued_gap, pending_spans, redrape_step,
-    RedrapeLine, REDRAPE_GAP_SAMPLES, REDRAPE_POINTS_PER_FRAME, RIBBON_LIFT_M,
+    drawn_height_and_level, ground_height_and_level, mark_lines, max_line_gap, max_queued_gap,
+    pending_spans, redrape_step, RedrapeLine, REDRAPE_GAP_SAMPLES, REDRAPE_POINTS_PER_FRAME,
+    RIBBON_LIFT_M,
 };
 
 use super::App;
@@ -27,6 +28,7 @@ const PUBLISH_EVERY_FRAMES: u64 = 15;
 /// Running totals, for `pyren3dTrailsInfo().redrape`.
 #[derive(Default)]
 pub(super) struct RedrapeCounters {
+    pub(super) trail_queued: usize,
     frame: u64,
     tile_changes: u64,
     trail_segments: u64,
@@ -52,9 +54,8 @@ impl App {
         if !changes.is_empty() {
             self.guide_heights_changed();
         }
-        let mut queued = 0;
+        let mut queued = std::mem::take(&mut self.redrape.trail_queued);
         for change in &changes {
-            queued += mark_lines(self.trail_state.lines.iter_mut(), &self.layout, *change);
             queued += mark_lines(
                 self.track_state
                     .tracks
@@ -187,7 +188,14 @@ impl App {
             let layout = &self.layout;
             let heights = &self.heights;
             redrape_step(self.trail_state.lines.iter_mut(), budget, |x, y| {
-                ground_height_and_level(layout, heights, x, y)
+                drawn_height_and_level(
+                    layout,
+                    heights,
+                    &self.trail.drawn,
+                    self.relief.stride(),
+                    x,
+                    y,
+                )
             })
         };
         let mut reupload = false;
@@ -206,7 +214,21 @@ impl App {
         let layout = &self.layout;
         let heights = &self.heights;
         let ground = |x: f64, y: f64| ground_height_and_level(layout, heights, x, y).map(|g| g.0);
-        self.redrape.trail_gap = max_line_gap(&self.trail_state.lines, ground, REDRAPE_GAP_SAMPLES);
+        self.redrape.trail_gap = max_line_gap(
+            &self.trail_state.lines,
+            |x, y| {
+                drawn_height_and_level(
+                    layout,
+                    heights,
+                    &self.trail.drawn,
+                    self.relief.stride(),
+                    x,
+                    y,
+                )
+                .map(|g| g.0)
+            },
+            REDRAPE_GAP_SAMPLES,
+        );
         let tracks: Vec<&RedrapeLine> = self
             .track_state
             .tracks
@@ -222,7 +244,17 @@ impl App {
         let heights = &self.heights;
         let ground = |x: f64, y: f64| ground_height_and_level(layout, heights, x, y).map(|g| g.0);
         let c = &mut self.redrape;
-        let trails = max_queued_gap(&self.trail_state.lines, ground);
+        let trails = max_queued_gap(&self.trail_state.lines, |x, y| {
+            drawn_height_and_level(
+                layout,
+                heights,
+                &self.trail.drawn,
+                self.relief.stride(),
+                x,
+                y,
+            )
+            .map(|g| g.0)
+        });
         let tracks = max_queued_gap(
             self.track_state.tracks.iter().flat_map(|t| t.lines.iter()),
             ground,

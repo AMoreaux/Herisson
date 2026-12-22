@@ -86,7 +86,14 @@ impl Mesh<'_> {
         let y = Vec3::Y;
         let side = y.cross(f);
         let body = p + y * (0.88 + 0.055 * phase.sin() * air);
-        self.rod(body - f * 0.61, body + f * 0.61, 0.306, 0xa86339);
+        self.rod(body - f * 0.62, body + f * 0.52, 0.262, 0xa86339);
+        self.ball(body + f * 0.31, v(0.26, 0.337, 0.26), 0xb47148, 0.);
+        self.rod(
+            body + f * 0.47 - y * 0.16,
+            body + f * 0.68 + y * 0.35,
+            0.147,
+            FUR,
+        );
         self.ball(body - f * 0.52 + y * 0.08, Vec3::splat(0.118), FUR, 0.);
         let head = body + f * 0.72 + y * (0.54 + 0.046 * phase.cos());
         self.rod(body + f * 0.31, head, 0.182, 0xc17b4b);
@@ -116,7 +123,7 @@ impl Mesh<'_> {
             );
             self.rod(head + s * 0.12, head + s * 0.36 + y * 0.18, 0.069, 0x985737);
             let root = head + s * 0.091 + y * 0.12;
-            let fork = root + s * 0.24 + y * 0.275 - f * 0.146;
+            let fork = root + s * 0.27 + y * 0.31 - f * 0.235;
             self.rod(root, fork, 0.038, 0xeabd82);
             self.rod(fork, fork + y * 0.317 + f * 0.083, 0.029, 0xeabd82);
             for j in [0., 0.14] {

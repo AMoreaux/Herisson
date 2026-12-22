@@ -25,6 +25,7 @@ pub(super) struct Navigation {
     back: Option<&'static str>,
     pub following: bool,
     pub manual_zoom: bool,
+    pub layers: super::app_map_layers::Layers,
     pub destination: Option<Camera>,
     transition: Option<ViewTransition>,
     pub perf: Option<Box<crate::exploration_perf::ExplorationPerf>>,
@@ -44,6 +45,10 @@ impl Navigation {
     pub fn overview(&self) -> bool {
         self.view == View::Map
     }
+    pub fn route_length(&self) -> Option<f64> {
+        self.profile.last().map(|point| point[0])
+    }
+
     pub fn remaining(&self, distance: f64) -> (f64, f64) {
         let i = self.profile.partition_point(|p| p[0] < distance);
         let Some(&[d, h, t]) = self.profile.get(i) else {
@@ -55,6 +60,41 @@ impl Navigation {
         let [last, up, time] = self.profile[i - 1];
         let f = (distance - last) / (d - last).max(1e-6);
         (up + (h - up) * f, time + (t - time) * f)
+    }
+}
+
+impl pyren3d_terrain::aventure::ForecastTerrain for App {
+    fn elevation(&self, x: f64, y: f64) -> f64 {
+        self.trail_ground_at(x, y)
+    }
+
+    fn surface_height(&self, x: f64, y: f64) -> Option<f32> {
+        self.trail_surface(x, y)
+    }
+
+    fn flags(&self, x: f64, y: f64) -> pyren3d_terrain::AreaFlags {
+        self.trail_state
+            .areas
+            .as_ref()
+            .map(|areas| areas.flags_at(x, y))
+            .unwrap_or_default()
+    }
+
+    fn difficulty(&self, point: [f64; 2]) -> Option<pyren3d_terrain::Difficulty> {
+        self.trail
+            .snap_index
+            .as_ref()
+            .and_then(|(_, index)| index.nearest(point, 3.))
+            .and_then(|c| self.trail_state.trails.get(c.way))
+            .map(|t| t.difficulty)
+    }
+
+    fn weather(&self, height: f64) -> Option<pyren3d_terrain::weather::Conditions> {
+        self.weather.at(height)
+    }
+
+    fn first_approach(&self) -> Option<&pyren3d_terrain::aventure_atlas::FirstApproach> {
+        self.trail.adventure.as_ref()?.approach.as_ref()
     }
 }
 
@@ -98,138 +138,21 @@ impl App {
         line: &[[f64; 2]],
         run: &pyren3d_terrain::sortie::sim::Sortie,
     ) -> (Vec<[f64; 3]>, pyren3d_terrain::aventure::Supplies) {
-        self.nav_profile_along(line, run, |_, _, _| {})
+        self.nav_profile_along(line, &mut run.clone(), |_, _, _, _| {})
     }
 
     pub(super) fn nav_profile_along(
         &self,
         line: &[[f64; 2]],
-        run: &pyren3d_terrain::sortie::sim::Sortie,
-        mut sample: impl FnMut([f64; 2], bool, &pyren3d_terrain::aventure::Supplies),
+        run: &mut pyren3d_terrain::sortie::sim::Sortie,
+        sample: impl FnMut(
+            [f64; 2],
+            bool,
+            &mut pyren3d_terrain::sortie::sim::Sortie,
+            &pyren3d_terrain::aventure::Supplies,
+        ),
     ) -> (Vec<[f64; 3]>, pyren3d_terrain::aventure::Supplies) {
-        let mut supplies = pyren3d_terrain::aventure::Supplies::new(run);
-        // Project cumulative fatigue on a copy, never on the live character.
-        let mut run = run.clone();
-        // A known spring can already be within reach before the first step.
-        if let Some(&[x, y]) = line.first() {
-            let swimming = self
-                .trail_state
-                .areas
-                .as_ref()
-                .is_some_and(|areas| areas.flags_at(x, y).water);
-            sample([x, y], swimming, &supplies);
-        }
-        let mut profile = vec![[0.; 3]];
-        let (mut length, mut climb, mut seconds) = (0., 0., 0.);
-        for pair in line.windows(2) {
-            let [x, y] = pair[0];
-            let [u, v] = pair[1];
-            let len = (x - u).hypot(y - v);
-            let heading = (u - x).atan2(v - y).to_degrees();
-            let steps = (len / 3.).ceil().max(1.) as usize;
-            let mut last = self.trail_ground_at(x, y);
-            for k in 1..=steps {
-                let f = k as f64 / steps as f64;
-                let (a, b) = (x + (u - x) * f, y + (v - y) * f);
-                let height = self.trail_ground_at(a, b);
-                let delta = height - last;
-                let ds = len / steps as f64;
-                let flags = self
-                    .trail_state
-                    .areas
-                    .as_ref()
-                    .map(|areas| areas.flags_at(a, b))
-                    .unwrap_or_default();
-                let slope = pyren3d_terrain::trail_mode::speed::slope_along(
-                    a - (u - x) / (2. * steps as f64),
-                    b - (v - y) / (2. * steps as f64),
-                    heading,
-                    &|x, y| self.trail_surface(x, y),
-                )
-                .unwrap_or(delta / ds.max(1e-6));
-                let wx = self.weather.at(height);
-                let at = {
-                    use pyren3d_terrain::{
-                        physio::{
-                            materiel::ground_at,
-                            model::{m_tech, Conditions, Surface},
-                            params::Params,
-                        },
-                        weather,
-                    };
-                    let surface = if flags.glacier {
-                        Surface::Glacier
-                    } else if flags.scree {
-                        Surface::Scree
-                    } else if flags.bare_rock {
-                        Surface::Rock
-                    } else {
-                        Surface::Normal
-                    };
-                    let difficulty = self
-                        .trail
-                        .snap_index
-                        .as_ref()
-                        .and_then(|(_, index)| index.nearest([a, b], 3.))
-                        .and_then(|c| self.trail_state.trails.get(c.way))
-                        .map(|t| t.difficulty);
-                    let base = weather::m_tech_with_grip(
-                        Params::v1(),
-                        weather::MeteoParams::v1(),
-                        difficulty,
-                        surface,
-                        wx.map(|w| w.grip()).unwrap_or_default(),
-                    );
-                    let ground =
-                        ground_at(a, b, &|x, y| Some(self.trail_ground_at(x, y)), flags, false);
-                    let impact = run.gear_eval(ground, height);
-                    let exempt = self
-                        .trail
-                        .adventure
-                        .as_ref()
-                        .and_then(|adventure| adventure.approach.as_ref())
-                        .is_some_and(|path| path.allows([a, b], &impact));
-                    supplies.gear.sample(impact, length + f * len, exempt);
-                    run.rt.mods = weather::physio_modifiers(Default::default(), wx.as_ref());
-                    run.rt.mods.trail = Some(
-                        m_tech(Params::v1(), difficulty, surface) > 1.
-                            || !matches!(difficulty, Some(pyren3d_terrain::Difficulty::Unrated)),
-                    );
-                    run.rt.mods.v_max_mps = impact.v_max;
-                    run.rt.mods.walk_only = impact.walk_only;
-                    run.apply_lighting();
-                    run.rt.mods.wind_alignment = wx.map(|w| w.wind_alignment(heading));
-                    if let Some(h) = run.rt.hydration.as_mut() {
-                        h.apparent_c = wx.map(|w| w.apparent_c);
-                    }
-                    if let Some(t) = run.rt.thermal.as_mut() {
-                        t.weather = wx
-                            .as_ref()
-                            .map(pyren3d_terrain::physio::thermique::ThermalWeather::of);
-                    }
-                    Conditions {
-                        slope,
-                        altitude_m: height,
-                        moving: true,
-                        m_tech: run.gear_tech(base, impact, surface, wx.is_some_and(|w| w.wet)),
-                    }
-                };
-                seconds += supplies.project_leg(&mut run, at, [a, b, height], ds);
-                sample([a, b], flags.water, &supplies);
-                climb += delta.max(0.);
-                last = height;
-            }
-            length += len;
-            profile.push([length, climb, seconds]);
-        }
-        // The GPS interpolates backwards from the destination.
-        profile.reverse();
-        for [d, h, t] in &mut profile {
-            *d = length - *d;
-            *h = climb - *h;
-            *t = seconds - *t;
-        }
-        (profile, supplies)
+        pyren3d_terrain::aventure::forecast_profile(self, line, run, sample)
     }
 
     pub(super) fn stop_walk(&mut self) {
@@ -370,6 +293,9 @@ impl App {
         self.flight = None;
         self.map = MapState::new();
         self.nav.manual_zoom = false;
+        if next != View::Map {
+            self.nav.layers = Default::default();
+        }
         self.nav.view = next;
         self.nav.following = matches!(next, View::Map | View::Drone);
         self.nav.destination = None;

@@ -116,8 +116,10 @@ assert.ok((await send("read")).display.achievements.includes("Premier refuge"));
 assert.equal((await buy("montre-gps")).display.drops, balance);
 assert.equal((await buy("pansement")).display.drops, balance - 10);
 console.log("Hospice, porte, équipement gratuit sur succès et consommables payants validés.");
-await send("walk", { inputs: [{ action: { op: "sleep" } }] });
-for (let i = 0; i < 10; i++) state = await send("walk", { inputs: [{ rest: 12 }] });
+state = await send("walk", { inputs: [{ action: { op: "sleep", hours: 6 } }] });
+assert.equal(state.display.drops, balance - 60);
+assert.deepEqual(state.display.rest, { kind: "sleep", remaining: 90 });
+for (let i = 0; i < 9; i++) state = await send("walk", { inputs: [{ rest: 10 }] });
 assert.equal(state.accepted, 1);
 assert.equal(state.display.seconds, 0);
 assert.deepEqual(savedState().simulation, simulation);
@@ -163,7 +165,10 @@ assert.equal(before.display.incident, null);
 // Seed an almost complete heat episode in the private fixture. Weather
 // now belongs to the game and is not supplied by an external service.
 const warm = savedState();
-warm.snapshot.thermal.state = "chaud";
+warm.snapshot.thermal_loads.ambient = 0.65;
+warm.snapshot.thermal_loads.reading.heat = 0.65;
+warm.snapshot.thermal_loads.reading.cold = 0;
+warm.journey.events.last_hot_at = 595;
 warm.journey.events.hot_s = 595;
 replaceState(warm);
 // Use the real database clock for both the interruption and its suffix.

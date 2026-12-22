@@ -1,4 +1,4 @@
-//! Provisions for a one-way GPS estimate. The caller supplies the same
+//! Provisions for a GPS estimate. The caller supplies the same
 //! terrain probes as the ETA, in walking order and in simulated seconds.
 use super::{Hydration, Journey, Readout, Sortie};
 use crate::physio::model::f_cho;
@@ -6,10 +6,16 @@ use crate::physio::{model::Conditions, session::StepInput};
 use serde_json::{json, Value};
 
 mod itinerary;
-pub use itinerary::Itinerary;
+mod profile;
+mod projection;
+pub use profile::{forecast_profile, ForecastTerrain};
+pub use projection::Itinerary;
 
 pub struct Supplies {
     pub gear: super::pack::RouteGear,
+    pub cold: bool,
+    pub hot: bool,
+    exposure: Option<super::journey::Exposure>,
     water: Hydration,
     start_l: f64,
     carbs_g: f64,
@@ -19,7 +25,10 @@ impl Supplies {
     pub fn new(run: &Sortie) -> Self {
         let water = run.rt.hydration.clone().expect("Aventure hydration");
         Self {
+            exposure: None,
             gear: Default::default(),
+            cold: false,
+            hot: false,
             start_l: water.lost_l,
             water,
             carbs_g: 0.,
@@ -35,6 +44,17 @@ impl Supplies {
         end: [f64; 3],
         distance: f64,
     ) -> f64 {
+        self.project_sample(run, at, end, distance, None)
+    }
+
+    fn project_sample(
+        &mut self,
+        run: &mut Sortie,
+        at: Conditions,
+        end: [f64; 3],
+        distance: f64,
+        bend: Option<(f64, f64)>,
+    ) -> f64 {
         let rt = &mut run.rt;
         rt.paused = false;
         rt.refuge = None;
@@ -48,16 +68,29 @@ impl Supplies {
             let rt = &mut run.rt;
             let probe = rt.movement_probe(rt.effort(false).0, at);
             let speed = probe.speed_mps.max(0.01);
-            let dt = (left / speed).min(5.);
+            let mut dt = (left / speed).min(5.);
             let moved_m = (speed * dt).min(left);
-            rt.step(StepInput {
+            if let Some((elapsed, interval)) = bend.filter(|_| left - moved_m <= 1e-6) {
+                // Charge the last partial tick to effort and provisions, never
+                // to distance. Ignore roundoff at an exact tick boundary.
+                let duration = elapsed + seconds + dt;
+                let ticks = ((duration - 1e-9) / interval).ceil();
+                dt += (ticks * interval - duration).max(0.);
+            }
+            let frame = rt.step(StepInput {
                 at,
                 boost: false,
                 pos: end,
                 moved_m,
                 dt,
             });
+            self.exposure = Some(super::journey::Exposure::new(end[2], &frame.readout));
             Journey::prepare_cold(run);
+            if let Some(t) = &run.rt.thermal {
+                use crate::physio::thermique::ThermalState;
+                self.cold |= t.state() == ThermalState::Froid;
+                self.hot |= t.state() == ThermalState::Chaud;
+            }
             self.add(run, &probe, dt);
             seconds += dt;
             left -= moved_m;

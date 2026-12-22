@@ -18,7 +18,9 @@ mod gpx;
 mod ground;
 mod labels;
 mod lod;
+mod mahomet;
 mod map_camera;
+pub use mahomet::{MAHOMET_AXIS, MAHOMET_START};
 mod mesh;
 pub mod multiplayer;
 mod occlusion;
@@ -78,19 +80,19 @@ pub use gpx::{
     parse_iso8601, GpxError, GpxFile, GpxPoint, GpxTrack, MAX_GPX_BYTES, MAX_GPX_POINTS,
 };
 pub use ground::{
-    apply_mode_command, choose_landing, clamp_ground_pitch, ground_height, ground_height_and_level,
-    ground_hud_lines, heading_towards, is_text_entry, is_walk_key, mode_command, mode_digit,
-    mode_digit_target, sample_tile_lenient, slope_at, slope_factor, walk_displacement, walk_speed,
-    walk_step, AreaBounds, CameraMode, EyeFollower, ModeCommand, SlopeReading, WalkKeys, WalkStep,
-    DEFAULT_FACING_LAT, DEFAULT_FACING_LON, DEFAULT_LANDING_LAT, DEFAULT_LANDING_LON, EYE_HEIGHT_M,
-    FLIGHT_LIFT_M, FLIGHT_RETURN_PITCH_DEG, GROUND_FOV_DEG, MODE_BAR, RUN_MULTIPLIER,
-    WALK_SPEED_MPS,
+    apply_mode_command, choose_landing, clamp_ground_pitch, drawn_height_and_level, ground_height,
+    ground_height_and_level, ground_hud_lines, heading_towards, is_text_entry, is_walk_key,
+    mode_command, mode_digit, mode_digit_target, sample_tile_lenient, slope_at, slope_factor,
+    walk_displacement, walk_speed, walk_step, AreaBounds, CameraMode, EyeFollower, ModeCommand,
+    SlopeReading, WalkKeys, WalkStep, DEFAULT_FACING_LAT, DEFAULT_FACING_LON, DEFAULT_LANDING_LAT,
+    DEFAULT_LANDING_LON, EYE_HEIGHT_M, FLIGHT_LIFT_M, FLIGHT_RETURN_PITCH_DEG, GROUND_FOV_DEG,
+    MODE_BAR, RUN_MULTIPLIER, WALK_SPEED_MPS,
 };
 pub use labels::{
     altitude_tooltip, format_distance_km, visibility, LabelInput, LabelLayout, LabelMember,
     LabelMode, LeaderStyle, PlacedLabel,
 };
-pub use lod::{select_gated, select_tiles, Selection, SplitPolicy};
+pub use lod::{select_by_elevation, select_gated, select_tiles, Selection, SplitPolicy};
 pub use map_camera::{
     aim, cancels_flight, cap_map_tilt, centred_on_terrain, clamp_map_pitch, clamp_map_pitch_to,
     clamp_to_extent, constrain, distance, ease_in_out, ease_out_cubic, eye_looking_at, forward,

@@ -8,10 +8,16 @@ use crate::{
         cramp_risk, injury_risks, Choice, Config, CrampRules, Engine, Exposure, InjuryRules, Kind,
         Mode, Point,
     },
+    sun::{solar_position, ANETO_LAT_DEG, ANETO_LON_DEG},
 };
 
 #[cfg(test)]
 mod tests;
+
+// Like shivering on the cold side, require a substantial load. The HUD
+// positions its cursor by heat minus cold, independently of the trend.
+const NET_HEAT: f64 = 0.40;
+const HEAT_SECONDS: u32 = 600;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -28,13 +34,34 @@ enum Incident {
 impl Incident {
     fn detail(self) -> (&'static str, &'static str) {
         match self {
-            Self::Fall => ("Chute", "Une descente exposée, l’allure et la fatigue augmentent le risque de chute."),
-            Self::Blister => ("Ampoule", "La distance et les frottements s’accumulent, surtout pieds nus ou sous la pluie."),
-            Self::Cramp => ("Crampe", "L’effort en pente et le dénivelé sollicitent les jambes."),
-            Self::Cold => ("Froid", "Le personnage a froid depuis plusieurs minutes. Vérifie ses couches et leur humidité."),
-            Self::Heat => ("Coup de chaleur simulé", "La chaleur s’accumule. Vérifie les couches et les réserves du personnage."),
-            Self::Gut => ("Troubles digestifs", "La digestion ne suit plus l’effort. Surveille les réserves et l’assimilation."),
-            Self::Altitude => ("Mal des montagnes simulé", "Le personnage a pris de l’altitude trop vite par rapport à son acclimatation récente."),
+            Self::Fall => (
+                "Chute",
+                "Une descente exposée, l’allure et la fatigue augmentent le risque de chute.",
+            ),
+            Self::Blister => (
+                "Ampoule",
+                "La distance et les frottements s’accumulent, surtout pieds nus ou sous la pluie.",
+            ),
+            Self::Cramp => (
+                "Crampe",
+                "L’effort en pente et le dénivelé sollicitent les jambes.",
+            ),
+            Self::Cold => (
+                "Froid",
+                "Tu as froid depuis plusieurs minutes. Vérifie si tes vêtements sont mouillés.",
+            ),
+            Self::Heat => (
+                "Coup de chaleur",
+                "Ta jauge thermique est restée côté chaud pendant 10 minutes. Vérifie ta tenue et tes réserves d’eau.",
+            ),
+            Self::Gut => (
+                "Troubles digestifs",
+                "La digestion ne suit plus l’effort. Surveille les réserves et l’assimilation.",
+            ),
+            Self::Altitude => (
+                "Mal des montagnes",
+                "Tu as pris de l’altitude trop vite pour t’acclimater.",
+            ),
         }
     }
 
@@ -55,6 +82,8 @@ impl Incident {
 struct Question {
     at: u32,
     kind: Incident,
+    #[serde(default)]
+    night: bool,
 }
 
 struct Response {
@@ -66,6 +95,13 @@ struct Response {
 }
 
 impl Question {
+    fn care(self) -> Option<(&'static str, &'static str)> {
+        if self.kind == Incident::Heat && self.night {
+            return None;
+        }
+        self.kind.care()
+    }
+
     fn choices(self, episode: &str) -> Vec<Response> {
         let response = |id: &str, label: String, item, duration, cap| Response {
             id: format!("{episode}-{id}"),
@@ -91,7 +127,7 @@ impl Question {
             ),
             response("rest", format!("S’arrêter {rest} s"), None, rest, 0.),
         ];
-        if let Some((id, verb)) = self.kind.care() {
+        if let Some((id, verb)) = self.care() {
             choices.push(response(
                 "care",
                 format!("{verb} · arrêt de 10 s"),
@@ -143,6 +179,10 @@ pub(super) struct Events {
     #[serde(default)]
     pub(super) blanket_until: u32,
     hot_s: u32,
+    // Older saves counted clothing discomfort alone. Never carry those
+    // seconds into the new streak, or bridge an unobserved rest interval.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_hot_at: Option<u32>,
     recent_up: f64,
     acclimation: f64,
     gut_alert: bool,
@@ -221,8 +261,12 @@ impl Events {
         }
     }
 
-    fn open(&mut self, kind: Incident, at: u32) {
-        self.pending = Some(Question { at, kind });
+    fn open(&mut self, kind: Incident, at: u32) -> &mut Question {
+        self.pending.insert(Question {
+            at,
+            kind,
+            night: false,
+        })
     }
 
     pub(super) fn cap(&self, at: u32) -> Option<f64> {
@@ -262,21 +306,20 @@ impl Events {
             self.gut_alert = false;
         }
 
-        // Thermal already models wind, wetness and clothing. An empty
-        // wardrobe has no garment balance, so use the sampled weather too.
-        let thermal = run.rt.thermal.as_ref().map_or(ThermalState::Confort, |t| {
-            if let Some(w) = t.weather.filter(|_| t.layers.is_empty()) {
-                if w.t_c >= 34. {
-                    return ThermalState::Chaud;
-                }
-            }
-            t.state()
-        });
-        self.hot_s = if thermal == ThermalState::Chaud && now.at >= self.sun_protection_until {
+        let hot = now.at >= self.sun_protection_until
+            && run.rt.thermal_loads.shelter_weather.is_none()
+            && run
+                .rt
+                .thermal_reading()
+                .is_some_and(|t| t.heat - t.cold >= NET_HEAT);
+        self.hot_s = if !hot {
+            0
+        } else if self.last_hot_at == now.at.checked_sub(1) {
             self.hot_s.saturating_add(1)
         } else {
-            0
+            1
         };
+        self.last_hot_at = hot.then_some(now.at);
         // Two separate fading memories: recent climb (20 min) and time
         // exposed at elevation (4 h). Never use the permanent skill here.
         self.recent_up = self.recent_up * (1. - 1. / 1200.) + rise;
@@ -287,7 +330,7 @@ impl Events {
         let episode = if gut && !self.gut_alert {
             self.gut_alert = true;
             Incident::Gut
-        } else if self.hot_s >= 600 {
+        } else if self.hot_s >= HEAT_SECONDS {
             Incident::Heat
         } else if z >= 2600. && self.recent_up >= 260. * (1. + self.acclimation) {
             Incident::Altitude
@@ -307,7 +350,14 @@ impl Events {
                 return;
             }
         };
-        self.open(episode, now.at);
+        let question = self.open(episode, now.at);
+        if episode == Incident::Heat {
+            // Freeze the choices at the incident, even if dawn passes while paused.
+            question.night =
+                solar_position(run.scene_unix_s() * 1000., ANETO_LAT_DEG, ANETO_LON_DEG)
+                    .elevation_deg
+                    <= 0.;
+        }
     }
 }
 
@@ -316,7 +366,11 @@ impl Journey {
     /// A verified decision must still be acknowledged by its original host.
     pub fn resume_events(&mut self) {
         let ev = &mut self.events;
-        if ev.verified.is_none() && ev.pending.is_some_and(|q| q.kind == Incident::Cold) {
+        if ev.verified.is_none()
+            && ev.pending.is_some_and(|q| {
+                q.kind == Incident::Cold || (q.kind == Incident::Heat && ev.last_hot_at.is_none())
+            })
+        {
             ev.pending = None;
         }
     }
@@ -350,8 +404,7 @@ impl Journey {
                 .verified
                 .get_or_insert_with(|| VerifiedQuestion {
                     episode: format!("{trip}-{}-{:?}", q.at, q.kind),
-                    care: pack.busy_s() == 0
-                        && q.kind.care().is_some_and(|(id, _)| pack.count(id) > 0),
+                    care: pack.busy_s() == 0 && q.care().is_some_and(|(id, _)| pack.count(id) > 0),
                 });
         }
     }

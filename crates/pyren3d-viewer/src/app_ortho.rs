@@ -12,7 +12,7 @@ use crate::ortho_gpu::OrthoFrame;
 
 impl App {
     /// Once per frame, after the selection and before drawing.
-    pub(super) fn ortho_frame(&mut self, drawn: &[TileId], view_proj: Mat4, dt: f32) {
+    pub(super) fn ortho_frame(&mut self, drawn: &[TileId], view_proj: Mat4) {
         let camera = [
             f64::from(self.camera.position.x),
             f64::from(self.camera.position.y),
@@ -70,7 +70,6 @@ impl App {
             fov_y_deg: f64::from(self.camera.fov_y_deg),
             now_s,
             now_ms: now_ms(),
-            dt_s: dt,
         });
     }
 }
