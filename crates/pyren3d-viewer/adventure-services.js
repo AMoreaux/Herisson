@@ -142,7 +142,7 @@ export function refuge(view, s, ui) {
   if (view === "bench" || view === "dorm") return rest(s, view, blocked(s));
   return `<h3>${esc(h.name)}</h3>${note(h.hours || "Présence non confirmée.")}
     ${actions(button("kitchen", "Cuisine"), button("dorm", "Dortoir"), button("bench", "Sieste"))}
-    ${actions(button("autonomy", "Autonomie du sac"), button("shop", "Boutique"), button("pack", "Coffre", "", 'data-section="reserve"'))}
+    ${actions(button("shop", "Boutique"), button("pack", "Coffre", "", 'data-section="reserve"'))}
     ${actions(button("advice", h.meal ? "Demander conseil" : "Conseils écrits"), button("board", "Expéditions"))}
     ${actions(button("rename", "Modifier mon pseudo"))}`;
 }

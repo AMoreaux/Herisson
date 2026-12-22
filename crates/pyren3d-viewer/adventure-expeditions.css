@@ -125,6 +125,9 @@
 .av-quests[data-guardian] .av-quest-detail { grid-area: 1 / 2 / 3 / 3; }
 .av-quests .av-local { border-top: 1px solid var(--av-line); padding-top: 0; }
 .av-local p { color: var(--av-muted); }
+@media (min-width: 761px) {
+  .av-quests:has(.av-gear-links [data-av="autonomy"]) .av-actions:has([data-plan-list]) { display: none; }
+}
 @media (max-width: 760px) {
   .av-dialog[data-quests][open] {
     width: 100vw;

@@ -313,20 +313,17 @@ Dans un refuge gardé, ouvrir **Bivouac** dans le **Coffre** pour le matériel e
 
 La tente Trek pèse 1,9 kg et occupe 6,5 L. Avec un sac de 5 L, elle reste dans le coffre au refuge. Pour l’emporter, il faut un sac avec au moins 6,5 L de libre. Les objets du coffre ne pèsent rien pendant la marche.
 
-### Vérifier l’autonomie du sac
+### Vérifier les provisions
 
-Avant de partir, ouvre **Équipement > Autonomie du sac**. Au refuge gardé, le bilan est aussi accessible depuis les services et le détail d’une expédition. Il est facultatif. Pour mettre à jour les chiffres après un achat, un remplissage ou un transfert, rouvre le bilan.
+Ouvre **Équipement** au refuge ou **Mon sac** en chemin. Tu vois l’eau restante et la capacité des contenants, les glucides hors repas chauds et, si tu emportes de quoi cuisiner, le nombre de repas réalisables sur les rations emportées. Seuls les objets emportés comptent.
 
-- **En marche** indique le poids porté, l’eau restante et la capacité des contenants, la filtration et les glucides disponibles hors repas chauds. Le déficit hydrique éventuel du marcheur est distinct de l’eau du sac. Consulte le trajet pour estimer ta consommation à l’effort prévu.
-- **Repas au bivouac** compte les rations que tu peux préparer avec le gaz et les allumages restants. Il faut emporter une tente ou un tarp et un réchaud. Avec le Compact, 100 g de gaz permettent 12 cuissons à 8 g. Avec sept rations et assez d’allumages, cela donne sept repas chauds. Pour cuisiner, il faudra encore trouver un emplacement et monter l’abri.
-- **Couchage et éclairage** indique les abris disponibles, le duvet et le matelas retenus par le jeu, ainsi que l’autonomie restante de chaque lanterne. La récupération dépendra aussi de la météo et du terrain.
-- **Au coffre** regroupe les provisions et le matériel de bivouac laissés au refuge. Ils ne comptent pas dans le bilan. Si tu es dans un refuge gardé, ouvre le coffre pour les reprendre.
+Les alertes signalent notamment le manque d’eau pour les poudres, de gaz ou d’allumages. Le déficit hydrique de ton personnage est distinct des réserves du sac. Avec un abri, un réchaud Compact, 100 g de gaz, sept rations et assez d’allumages, tu peux préparer sept repas chauds.
 
 Le dîner et le café du lendemain comptent pour deux cuissons. La durée totale de l’expédition dépend aussi des besoins en marche, du parcours et des points d’eau.
 
 ### Préparer une sortie en plusieurs étapes
 
-Dans **Autonomie du sac > Mon itinéraire**, choisis une arrivée. Utilise **+ Étape** pour enchaîner jusqu’à sept trajets, puis **Estimer**. Le départ est ta position actuelle. Chaque trajet part ensuite de l’arrivée précédente. Tu peux revenir à un lieu déjà choisi après un détour. Au refuge gardé, le gardien propose aussi les lieux du tableau des expéditions. Ailleurs, il faut porter un GPS et choisir des lieux connus.
+Au refuge, ouvre **Expéditions > Mon itinéraire**. Depuis la fiche d’une expédition, sa destination est proposée si elle est accessible et si aucun plan n’est déjà enregistré. En chemin, ouvre **Carnet > Mon itinéraire**. Utilise **+ Étape** pour enchaîner jusqu’à sept trajets, puis **Estimer**. Le départ est ta position actuelle. Chaque trajet part ensuite de l’arrivée précédente. Tu peux revenir à un lieu déjà choisi après un détour. Au refuge gardé, le gardien propose aussi les lieux du tableau des expéditions. Ailleurs, il faut porter un GPS et choisir des lieux connus.
 
 Ajoute au moins deux étapes pour prévoir une nuit. À chaque refuge gardé intermédiaire, choisis **Bivouac**, **Dortoir** (50 gouttes) ou **Demi-pension** (100 gouttes). Pour les deux formules du refuge, règle le sommeil de 4 à 8 h. Tu peux faire un choix différent à chaque passage au même refuge. Ailleurs, le calcul suppose un bivouac. La dernière arrivée termine le plan sans nuit supplémentaire. Au recalcul, une ancienne nuit en refuge reprend le dortoir pour 8 h. Les étapes sans choix de nuit gardent le bivouac.
 
@@ -371,7 +368,7 @@ Le **cap** indique où marcher depuis le repère. L’**orientation** indique en
 
 **Estimer** laisse l’itinéraire en brouillon. Choisis **Enregistrer le plan** pour retrouver les arrivées, les nuits prévues et les étapes validées après une nuit ou une reprise de partie. Le carnet mémorise les repères sélectionnés parmi les propositions du gardien. Le plan fait partie de la sauvegarde de cette aventure. Pour changer d’appareil, attends la fin de sa synchronisation.
 
-Ouvre **Équipement > Mon itinéraire** pour retrouver ton avancée. Marche librement ou choisis **Guider vers l’étape** pour lancer le trajet avec les règles habituelles du GPS. Au camp, il faut d’abord replier l’abri pour repartir. Le prochain guidage reste à ton initiative.
+Ouvre **Mon itinéraire** depuis les expéditions ou le Carnet en chemin pour retrouver ton avancée. Marche librement ou choisis **Guider vers l’étape** pour lancer le trajet avec les règles habituelles du GPS. Au camp, il faut d’abord replier l’abri pour repartir. Le prochain guidage reste à ton initiative.
 
 Le carnet valide une étape lors du passage reconnu par le passeport, dans l’ordre prévu. Visiter un lieu en avance, y avoir déjà obtenu un tampon ou y être ramené par les secours ne valide pas cette étape. Pour y retourner après un détour, sors du périmètre puis reviens. En cordée, les passages soumis à validation commune attendent la confirmation du groupe.
 

@@ -1715,6 +1715,18 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
 .av-kit-choice input[type=number] { width: 74px; }
 .av-kit-editor .av-kit-choice > div:has(select:disabled:only-child) { display: none; }
 
+.av-provisions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 16px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--av-line);
+  color: var(--av-muted);
+  font-size: 13px;
+}
+.av-provisions b { color: var(--av-fg); }
+.av-provisions small { flex-basis: 100%; color: #ffbf8a; font-size: inherit; }
 .av-field-pack:not([data-selected]) { grid-template-columns: minmax(0, 1fr); }
 .av-field-pack:not([data-selected]) .av-list {
   display: grid;

@@ -466,15 +466,14 @@ function nightPicker(plan, i, number) {
     (stay.service === "half-board" ? '<small class="av-night">Dîner et petit-déjeuner inclus si le service chaud est ouvert à l’arrivée.</small>' : "");
 }
 
-function itinerary(s) {
+export function itinerary(s) {
   const plan = s.stages;
   if (!plan) return "";
-  const title = "<h3>Mon itinéraire</h3>";
   const saved = plan.saved?.plan;
   const offset = saved?.completed ?? 0;
-  if (saved?.ids.length && !plan.editing) return title + savedItinerary(s);
+  if (saved?.ids.length && !plan.editing) return savedItinerary(s);
   if (!plan.places.some(p => !p.here && p.id !== saved?.ids[offset - 1]))
-    return title + note("Porte un GPS et découvre des lieux ou consulte le gardien d’un refuge pour préparer un itinéraire.") +
+    return note("Porte un GPS et découvre des lieux ou consulte le gardien d’un refuge pour préparer un itinéraire.") +
       (saved?.ids.length ? actions(button("plan-cancel", "Annuler")) : "");
   const ids = plan.ids || [""];
   const fields = ids.map((id, i) => {
@@ -491,7 +490,7 @@ function itinerary(s) {
   });
   const ready = ids.every(Boolean);
   const cost = plan.stays?.reduce((sum, stay) => sum + (stay ? plan.rates[stay.service] : 0), 0);
-  return title + (saved?.ids.length ? note("Enregistrer la suite remplace ses prévisions et redémarre la mesure ici. Les étapes validées et leurs bilans sont conservés.") : "") + note("Départ ici · Jusqu’à " + plan.limit + " étapes. Choisis où dormir à chaque refuge gardé intermédiaire. Au bivouac, chaque repas demande une cuisson. Pour le matin, emporte la ration « Café et tartines ». Plein d’eau aux sources connues accessibles et aux refuges gardés intermédiaires.") +
+  return (saved?.ids.length ? note("Enregistrer la suite remplace ses prévisions et redémarre la mesure ici. Les étapes validées et leurs bilans sont conservés.") : "") + note("Départ ici · " + plan.limit + " étapes maximum. Ravitaillement aux sources accessibles et aux refuges gardés intermédiaires.") +
     '<div class="av-stages">' + fields.join("") + (plan.result ? "" : hutBudget(cost, s.status.drops)) + actions(
       ids.length + offset < plan.limit ? button("stage-add", "+ Étape", "", ready ? "" : "disabled") : "",
       button("stage-estimate", "Estimer", "", 'class="av-primary"' + (ready ? "" : " disabled"))) +
@@ -500,65 +499,40 @@ function itinerary(s) {
     (plan.result ? stageReport(s, plan.result) : "") + "</div>";
 }
 
-export function autonomy(s) {
-  const { pack, hasFilter } = s;
+function provisions(s) {
+  if (!s.autonomy) return "";
   const { cooking: k, shelters, duvet, pad, capacityMl, supplies: food } = s.autonomy;
-  const carried = pack.items.filter(i => i.qty);
-  const item = id => carried.find(i => i.id === id);
-  const bedding = id => {
-    const gear = item(id);
-    return gear ? gear.name + " · " + gear.effect : "Absent";
-  };
-  const lamps = carried.filter(i => i.lanternS);
-  const reserve = pack.items.filter(i => i.reserve && ["camp", "bottle", "food"].includes(i.kind));
-  const short = missing => missing ? "av-short" : "";
-  const cooking = k.stove || k.portions || k.gasG || k.ignitions;
-  const missing = [];
-  const shortage = [];
-  if (k.stove && k.gasMeals < k.portions && k.gasMeals > 0)
-    shortage.push(num(k.costG * k.portions - k.gasG) + " g de gaz");
-  if (k.ignitions && k.ignitions < k.portions)
-    shortage.push(num(k.portions - k.ignitions) + " allumage" + (k.portions - k.ignitions > 1 ? "s" : ""));
-  if (!shelters.length && (cooking || duvet || pad || lamps.length)) missing.push("une tente ou un tarp");
+  const alerts = [];
+  if (!capacityMl) alerts.push("Aucun contenant pour l’eau");
+  else if (!food.waterMl) alerts.push("Réserve d’eau vide");
+  else if (food.mixMl > food.waterMl) alerts.push("Il manque " + num(food.mixMl - food.waterMl) + " ml pour les poudres");
+  if (food.deficitMl) alerts.push("Déficit hydrique · " + num(food.deficitMl) + " ml");
+  const cooking = k.portions || k.stove || k.gasG || k.ignitions;
   if (cooking) {
+    const missing = [];
+    if (!shelters.length) missing.push("un abri");
     if (!k.stove) missing.push("un réchaud");
-    if (!k.gasG || k.gasMeals === 0) missing.push("du gaz");
-    if (!k.ignitions) missing.push("un briquet ou des allumettes");
     if (!k.portions) missing.push("une ration");
+    const gas = k.costG * k.portions - k.gasG;
+    if (gas > 0) missing.push(num(gas) + " g de gaz");
+    else if (!k.gasG) missing.push("du gaz");
+    const lights = k.portions - k.ignitions;
+    if (lights > 0) missing.push(num(lights) + (lights > 1 ? " allumages" : " allumage"));
+    else if (!k.ignitions) missing.push("un briquet");
+    if (missing.length) alerts.push("Pour cuisiner, il manque " + new Intl.ListFormat("fr").format(missing));
   }
-  const beddingGap = !duvet && !pad ? "un duvet et un matelas" : !duvet ? "un duvet" : !pad ? "un matelas" : "";
-  return `<div class="av-kpis">${head("Charge", num(pack.massG / 1000, 3) + " kg")}
-      ${head("Eau", litres(food.waterMl))}${head("Repas chauds", num(k.meals))}</div>` +
-    itinerary(s) +
-    (k.meals ? note("De quoi cuisiner " + (k.meals === 1 ? "un repas" : num(k.meals) + " repas") + ". Le café du matin compte pour un repas.") : "") +
-    (shortage.length ? note("Pour préparer toutes les rations, il manque " + shortage.join(" et ") + ".") : "") +
-    (missing.length ? note("Pour " + (cooking ? "cuisiner au bivouac" : "monter le camp") + ", ajoute " + new Intl.ListFormat("fr").format(missing) + ".") : "") +
-    (shelters.length && beddingGap ? note("Pour mieux récupérer, ajoute " + beddingGap + ".") : "") +
-    (s.here?.guarded && reserve.length ? "<details><summary>Au coffre · hors calcul</summary>" +
-      reserve.map(i => row(i.name, "× " + num(i.reserve))).join("") +
-      (s.here?.guarded ? actions(button("pack", "Ouvrir le coffre", "", 'data-section="reserve"')) : "") + "</details>" : "") +
-    "<h3>En marche</h3>" +
-    row("Eau / capacité", capacityMl ? litres(food.waterMl) + " / " + litres(capacityMl) : "Aucun contenant", short(!food.waterMl)) +
-    (!capacityMl ? note("Emporte une flasque pour faire le plein avant de partir.") :
-      capacityMl > food.waterMl ? note("Tu peux ajouter " + num(capacityMl - food.waterMl) + " ml d’eau.") : "") +
-    (food.deficitMl ? note("Déficit hydrique au départ · " + num(food.deficitMl) + " ml en plus des besoins du trajet.") : "") +
-    row("Filtration", hasFilter ? "Disponible" : "Sans filtre") +
-    row("Glucides hors repas chauds", num(food.carbsG) + " g", short(!food.carbsG)) +
-    (food.mixMl ? note("Eau pour les poudres · " + num(food.mixMl) + " ml au total.") : "") +
-    "<h3>Repas au bivouac</h3>" +
-    (!cooking ? note("Pour un repas chaud, emporte un abri, un réchaud, du gaz, de quoi l’allumer et une ration.") : "") +
-    row("Rations à cuisiner", num(k.portions), short(!k.portions)) +
-    row("Réchaud", k.stove ? item(k.stove).name + " · " + num(k.costG) + " g par repas" : "Absent", short(!k.stove)) +
-    row("Gaz", num(k.gasG) + " g" + (k.gasMeals == null ? "" : " · " + num(k.gasMeals) + " repas"), short(k.gasMeals != null && k.gasMeals < k.portions)) +
-    row("Allumages", num(k.ignitions), short(k.ignitions < k.portions)) +
-    "<h3>Couchage et éclairage</h3>" +
-    row("Abri", shelters.map(id => item(id).name).join(", ") || "Aucun", short(!shelters.length)) +
-    row("Duvet", bedding(duvet), short(!duvet)) + row("Matelas", bedding(pad), short(!pad)) +
-    (lamps.length ? lamps.map(i => lanternRow(i.name, i)).join("") : row("Lanterne", "Aucune")) +
-    (lamps.some(i => !i.remainingS) ? note("Recharge ta lanterne dans un refuge gardé.") : "") +
-    (shelters.length ? note("Le vent, la pluie et l’emplacement modifient aussi la récupération.") : "") +
-    note("Ces indications ne bloquent pas le départ.") +
-    actions(button("pack", "Équipement"), s.here?.guarded ? button("shop", "Boutique") : "");
+  if (!shelters.length && !cooking && (duvet || pad)) alerts.push("Bivouac · abri manquant");
+  if (shelters.length && (!duvet || !pad))
+    alerts.push("Couchage · " + (!duvet && !pad ? "sans duvet ni matelas" : !duvet ? "sans duvet" : "sans matelas"));
+  if (s.pack.items.some(i => i.qty && i.lanternS && !i.remainingS)) alerts.push("Lanterne à recharger");
+  const value = (label, text) => `<span>${label} <b>${text}</b></span>`;
+  return `<div class="av-provisions" aria-label="Provisions emportées">
+    ${value("Glucides", num(food.carbsG || 0) + " g")}
+    ${s.hasFilter ? "<span>Filtration disponible</span>" : ""}
+    ${cooking ? value("Repas chauds", num(k.meals) + " / " + num(k.portions)) : ""}
+    ${k.stove ? value("Gaz", num(k.gasG) + " g") + value("Allumages", num(k.ignitions)) : ""}
+    ${alerts.map(text => `<small>${esc(text)}</small>`).join("")}
+  </div>`;
 }
 
 function lanternRow(label, item, active) {
@@ -922,10 +896,6 @@ function kitPanel(s, plan) {
 function fieldTools(s, kitsOpen) {
   const cold = s.status?.cold;
   const tools = [];
-  if (s.plan) {
-    const { ids, completed } = s.plan.plan;
-    tools.push(button("autonomy", "Mon itinéraire · " + completed + "/" + ids.length));
-  } else if (!s.status?.camp) tools.push(button("autonomy", "Autonomie du sac"));
   if (s.here?.guarded)
     tools.push(`<button data-av="kits" aria-pressed="${kitsOpen}">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -955,12 +925,12 @@ function filters(ui, stock) {
     </div>`;
 }
 
-function loadout(pack) {
+function loadout(pack, capacity) {
   return `<div class="av-load">
     <span>Charge <b>${num(pack.massG)} g</b></span>
     <span>Sac <b>${pack.capacityMl ? litres(pack.usedMl) + " / " + litres(pack.capacityMl) : "Aucun"}</b>
       ${pack.capacityMl ? `<progress aria-label="Volume utilisé" value="${pack.usedMl}" max="${pack.capacityMl}"></progress>` : ""}</span>
-    <span>Eau <b>${num(pack.waterMl)} ml</b></span>
+    <span>Eau <b>${capacity ? litres(pack.waterMl) + " / " + litres(capacity) : num(pack.waterMl) + " ml"}</b></span>
     <span>Mains libres <b>${pack.handsFree}/2</b></span>
   </div>`;
 }
@@ -1039,11 +1009,12 @@ function fieldPack(s, ui, wait) {
   }).join("");
   const filtered = ui.query || ui.category;
   const tools = fieldTools(s, false);
-  return wait + loadout(s.pack) + `<div class="av-workbench av-field-pack" ${item ? "data-selected" : ""}>
+  return wait + loadout(s.pack, s.autonomy?.capacityMl) + `<div class="av-workbench av-field-pack" ${item ? "data-selected" : ""}>
     <div class="av-browse">
       ${filtered || cargo.length > 6 ? filters(options, cargo) : ""}
       <div class="av-list" tabindex="0" aria-label="Sac et équipement">
         <div class="av-cargo">
+          ${!filtered ? provisions(s) : ""}
           ${contents || (filtered ? empty(s, options) : `<p class="av-empty">${stock.length ? "Sac vide" : "Aucun objet emporté."}</p>`)}
           ${!filtered && tools ? `<div class="av-field-tools">${tools}</div>` : ""}
         </div>
@@ -1081,7 +1052,7 @@ export function inventory(s, view, ui = {}) {
   const panel = plan ? kitPanel(s, plan) : item ? describe(item, s, { ...ui, section }, group)
     : shop ? "<div hidden></div>" : character(s);
   if (compact && ui.panelOnly) return panel;
-  const top = nav + wait + loadout(s.pack);
+  const top = nav + wait + loadout(s.pack, s.autonomy?.capacityMl);
   const tiles = list.map(g => tile(g, compact ? null : item?.id, section, ui.sort)).join("");
   const heading = shop ? `<div class="av-shop-name">${outside ? "Achat en refuge uniquement." : esc(hut.name) + (s.store ? " · Achat sur place uniquement" : "")}</div>` : "";
   const showFilters = ui.query || ui.category || (shop ? list.length > 0 : list.length > 6);
@@ -1089,7 +1060,7 @@ export function inventory(s, view, ui = {}) {
   return top + `<div class="av-workbench" ${shop ? "data-shop" : ""} ${doll ? "data-outfit" : ""} ${selected || kitsOpen ? "data-selected" : ""}>
     <div class="av-browse">${heading}${showFilters ? filters({ ...ui, section }, stock) : ""}
       <div class="av-list" tabindex="0" aria-label="${tabs[section]}">
-      ${section === "pack" ? fieldTools(s, kitsOpen) : ""}
+      ${section === "pack" ? (kitsOpen || ui.query || ui.category ? "" : provisions(s)) + fieldTools(s, kitsOpen) : ""}
       ${tiles ? `<div class="av-grid">${tiles}</div>` : empty(s, ui)}
       </div>
     </div>

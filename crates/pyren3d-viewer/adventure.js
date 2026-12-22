@@ -415,7 +415,7 @@ export function adventureDesk() {
           b.disabled = true;
     }
     const parent = trail.at(-1)?.page;
-    const backLabel = parent === "pack" || (page === "autonomy" && !parent) ? (state.here?.guarded ? "Retour à l’équipement" : "Retour au sac")
+    const backLabel = parent === "pack" ? (state.here?.guarded ? "Retour à l’équipement" : "Retour au sac")
       : parent === "board" ? "Retour aux expéditions" : parent === "advice" ? "Retour au gardien"
       : parent === "dorm" ? "Retour au dortoir" : parent === "bench" ? "Retour au coin du feu"
       : parent === "refuge" || state.status.room && (questPage() || serviceView(page)) ? "Retour au refuge" : "Retour au carnet";
@@ -473,11 +473,11 @@ export function adventureDesk() {
     const previous = trail.pop();
     if (previous && state.here?.guarded) {
       load(previous.page, "", false, previous.page, previous.quest);
-      const origin = at('[data-av="' + previous.action + '"]');
+      const origin = previous.target && previous.action === "autonomy"
+        ? at('.av-gear-links [data-av="autonomy"]') : at('[data-av="' + previous.action + '"]');
       origin?.focus();
       return;
     }
-    if (page === "autonomy") return load("pack", "");
     if (state.status.room && (questPage() || serviceView(page))) return dialog.close();
     load("book", "");
   }
@@ -956,11 +956,10 @@ export function adventureDesk() {
         );
       }
       if (Object.hasOwn(names, av)) {
-        const target = at(".av-quest-detail")?.dataset.target;
+        const target = el.hasAttribute("data-plan-list") ? "" : at(".av-quest-detail")?.dataset.target;
         if (dialog.open && (serviceView(page) || page === "autonomy") && trail.at(-1)?.page === av) return goBack();
         if (dialog.open && (questPage() || serviceView(page) ||
-          page === "pack" && av === "autonomy" ||
-          page === "refuge" && (serviceView(av) || ["board", "advice", "autonomy"].includes(av)))) {
+          page === "refuge" && (serviceView(av) || ["board", "advice"].includes(av)))) {
           trail.push({ page, action: av, quest: gear.quest, target });
         }
         load(av, id, false, av, av === "board" && !singleColumn() ? target : "");
@@ -1306,8 +1305,8 @@ export function adventureDesk() {
         !!state.status.busy !== !!j.busy || state.status.guarded !== j.guarded ||
         state.journey.guide !== j.guide || state.journey.drops !== j.drops || page === "kitchen" && gear.minute !== Math.floor((s.scene || 0) / 60));
       // The passport can be restored before lake and pass labels finish loading.
-      const planChanged = (page === "autonomy" || page === "pack") && state.status.planStep !== j.planStep ||
-        page === "autonomy" && state.status.rev !== j.rev && state.stages.saved.names.includes(null);
+      const planChanged = page === "autonomy" && (state.status.planStep !== j.planStep ||
+        state.status.rev !== j.rev && state.stages.saved.names.includes(null));
       if (planChanged || serviceChanged || questChanged || campChanged || coldChanged || state?.status?.at !== j.at || (state?.status?.busy && !j.busy)) load(page, remote, true);
     }
   };
