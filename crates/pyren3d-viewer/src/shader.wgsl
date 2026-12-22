@@ -322,7 +322,7 @@ fn settling_snow(height: f32, north: f32, fleck: f32) -> f32 {
 // a slope or fight the depth buffer when a more detailed tile arrives.
 struct SnowPrint {
     position_axis: vec4<f32>,
-    // left/right, least snow cover since contact, remaining depth, cloven hoof
+    // left/right, least snow cover since contact, remaining depth, hoof (1) or negative previous boot index
     imprint: vec4<f32>,
 }
 struct SnowTracks {
@@ -347,8 +347,19 @@ fn track_relief(world: vec3<f32>, n: vec3<f32>, pixel: f32, snow: f32,
         ids = ids >> 8u;
         let mark = tracks.marks[id-1u];
         let offset = world.xz-mark.position_axis.xy;
-        if dot(offset,offset) > 0.0484 { continue; }
         let m = mark.imprint;
+        if m.w < 0. {
+            let prev = tracks.marks[u32(-m.w)-1u];
+            let line = prev.position_axis.xy-mark.position_axis.xy;
+            let t = clamp(dot(offset,line)/max(dot(line,line),0.0001),0.,1.);
+            let d = length(offset-line*t);
+            let fresh = smoothstep(0.48,0.95,min(m.y,prev.imprint.y));
+            let trench = fresh*min(m.z,prev.imprint.z)*smoothstep(0.2,0.8,snow);
+            let width = 0.086+0.068*fresh;
+            shade = max(shade,0.52*trench*(1.-smoothstep(0.04,width,d)));
+            rim = max(rim,0.76*trench*(1.-smoothstep(0.,0.05,abs(d-width))));
+        }
+        if dot(offset,offset) > 0.0484 { continue; }
         let initial = max(permanent,smoothstep(0.26,0.74,m.y+pocket));
         let cover = mix(min(snow,initial),min(snow_cover(world.y),m.y),path);
         if cover < 0.15 { continue; }
