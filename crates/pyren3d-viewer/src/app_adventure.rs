@@ -157,6 +157,9 @@ pub(in crate::app) struct Adventure {
     last_survey: Option<[f64; 2]>,
     pub(in crate::app) approach: Option<FirstApproach>,
     pub(in crate::app) sight: Option<&'static str>,
+    // A meeting point is transient, never a resumable destination.
+    pub(in crate::app) rendezvous: Option<String>,
+    pub(in crate::app) follow: Option<crate::adventure_follow::Follow>,
     pub(in crate::app) people: presence::People,
     pub(in crate::app) party: aventure::Party,
     trip_id: String,
@@ -392,6 +395,8 @@ impl App {
             atlas: Atlas::default(),
             last_survey: None,
             approach: None,
+            rendezvous: None,
+            follow: None,
             people: presence::People::default(),
             sight: None,
             revision: 0,
@@ -455,7 +460,7 @@ impl App {
         let Some(a) = self.trail.adventure.as_mut() else {
             return false;
         };
-        if a.suspended.is_some() || self.nav.name == "À vue" {
+        if a.rendezvous.is_some() || a.suspended.is_some() || self.nav.name == "À vue" {
             return false;
         }
         let Some(line) = self.trail.walk.resume_line(&self.trail.free) else {
@@ -557,6 +562,9 @@ impl App {
             let mut walk = pyren3d_terrain::trail_mode::speed::WalkPath::default();
             walk.start(&mut runner, line.to_vec());
             walk.resume_line(&runner).map(|p| (p, name.to_owned()))
+        } else if a.rendezvous.is_some() {
+            runner.target = None;
+            None
         } else {
             trail
                 .walk
@@ -894,6 +902,10 @@ impl App {
             a.journey.prepare(run, a.pack.light(), a.party.size());
         }
         if a.journey.distress_cause(run).is_some() {
+            a.follow = None;
+            if a.rendezvous.take().is_some() {
+                self.trail.free.target = None;
+            }
             a.under_canvas = false;
             a.dream = None;
             a.wake = None;

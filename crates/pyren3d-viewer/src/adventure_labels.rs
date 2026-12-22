@@ -62,6 +62,7 @@ pub(crate) fn obstacles(doc: &web_sys::Document) -> Vec<Rect> {
         "#rh-views",
         "#av-quick",
         "#av-compass",
+        "#adventure-party",
         "#av-map-switch",
         "#navigation-runner",
         "#rh-mobile",
