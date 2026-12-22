@@ -623,7 +623,7 @@ Un article livré dans le coffre reste sans effet. Pour remplacer un modèle por
 
 Au **Dortoir**, règle la nuit de 4 à 8 h, soit 1 à 2 minutes réelles. Les prévisions d’étape supposent une nuit complète. La sieste au coin du feu dure 30 secondes. **Voir le refuge** ferme la scène sans interrompre le repos.
 
-Une flasque filtrante emportée permet de remplir les contenants à une source sans indication de potabilité dans le jeu. Le débit du filtre détermine le temps supplémentaire. Une flasque dans le coffre ne donne aucun accès. Ces règles concernent uniquement la simulation.
+Depuis la berge d’un cours d’eau accessible ou près d’une source non balisée, utilise **Remplir** dans le sac ou les raccourcis. Le jeu utilise en priorité la flasque filtrante emportée, puis une pastille par plein. Achète les pastilles dans le sac au refuge gardé pour une goutte chacune. Sans traitement, seule la consommation expose aux nausées (5 % par gorgée dans le jeu). Le remplissage et le transport ne déclenchent rien. La qualité est sauvegardée par flasque. Ajouter de l’eau potable à un reste non traité ne le purifie pas. Les ruisseaux restent hors du calcul automatique des réserves pour ne pas dépendre d’un accès incertain à la berge.
 
 ## Ce que calcule le jeu
 

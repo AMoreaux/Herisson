@@ -665,6 +665,7 @@ export function adventureDesk() {
       if (av === "quest" || av === "quest-ready") return selectQuest(id);
       if (av === "quest-start") return travel(id, "gps", true);
       if (av === "quest-pack") return selectQuest(id, command("info", { view: "reserve" }).pack);
+      if (av === "tablet") return change("buy", { id: "pastille-eau" }, "Pastille de purification · −1 goutte");
       if (av === "quest-buy") {
         const offer = gear.stock?.shop.find(i => i.id === id);
         if (!offer?.available || !state.here?.guarded) return;

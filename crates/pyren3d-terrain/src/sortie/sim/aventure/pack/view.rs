@@ -233,6 +233,7 @@ impl Pack {
                 row["qty"] = json!(h.carried);
                 row["reserve"] = json!(h.total - h.carried);
                 row["waterMl"] = json!(h.water_ml);
+                row["untreated"] = json!(h.untreated);
                 row["moves"] = Value::Array(if previews {
                     self.moves(p, run, hut.is_some())
                 } else {
@@ -257,7 +258,7 @@ impl Pack {
             .collect();
         let mut result = json!({
             "massG":load.grams, "usedMl":load.used, "capacityMl":load.carrier.ml,
-            "sipMl": run.rt.engine.params.hydratation.gorgee_ml, "handsFree":2-load.hands, "waterMl":load.water, "busyS":self.busy_s(),"busyLabel":self.busy_label(run),
+            "tablets": self.tablets, "sipMl": run.rt.engine.params.hydratation.gorgee_ml, "handsFree":2-load.hands, "waterMl":load.water, "busyS":self.busy_s(),"busyLabel":self.busy_label(run),
             "kitchen":self.kitchen_info(),
             "light":self.light(), "zoom":self.zoom(),
             "configs":self.configs.keys().collect::<Vec<_>>(),
