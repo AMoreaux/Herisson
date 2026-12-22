@@ -200,9 +200,16 @@ pub fn paint_help_layout() {
     }
 }
 
-/// `document.hidden`: tab in the background or window minimised.
+/// The viewer keeps the same canvas when it moves into Picture in Picture.
+/// Cache the element before the move, but look up its current owner each time.
 pub fn page_hidden() -> bool {
-    document().is_some_and(|d| d.hidden())
+    thread_local! {
+        static VIEWPORT: Option<Element> = element("viewport");
+    }
+    VIEWPORT
+        .with(|canvas| canvas.as_ref().and_then(|c| c.owner_document()))
+        .or_else(document)
+        .is_some_and(|doc| doc.hidden())
 }
 
 /// Search open: the field focused or its results shown.

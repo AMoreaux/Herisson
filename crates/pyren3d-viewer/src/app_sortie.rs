@@ -1280,7 +1280,7 @@ impl App {
         }
     }
 
-    /// Desktop visibility changes require explicit resume. Mobile already
+    /// Only the window presenting the canvas must remain visible. Mobile already
     /// suspends frames while hidden. Help / search resume after 0.5 s, the Sac
     /// beyond ×1 in solo play.
     fn sortie_auto_pause(&mut self, _dt: f64) {

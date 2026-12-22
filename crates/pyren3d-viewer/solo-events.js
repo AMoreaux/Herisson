@@ -202,6 +202,7 @@ export function soloPanel(root, call, tick) {
         notified = id;
         open(s, undefined, state.prompt);
       }
+      return !notice.hidden && next && !acknowledged ? incidentTitle(next) : "";
     },
   };
 }
