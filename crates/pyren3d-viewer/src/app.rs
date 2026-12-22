@@ -773,7 +773,7 @@ fn listen(state: &Rc<RefCell<App>>) {
                     // Even a tap between two frames cancels a Discovery GPS target.
                     let mut app = keys.borrow_mut();
                     if !matches!(code.as_str(), "ShiftLeft" | "ShiftRight") {
-                        app.stop_walk();
+                        app.interrupt_walk();
                     }
                     app.keys.insert(code);
                     return;
@@ -824,7 +824,7 @@ fn listen(state: &Rc<RefCell<App>>) {
         }
         if key_closes_card(&code) {
             event.prevent_default();
-            keys.borrow_mut().stop_walk();
+            keys.borrow_mut().interrupt_walk();
             if keys.borrow().label_layout.selected().is_some() {
                 overlay::request_select(None);
             }

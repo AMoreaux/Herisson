@@ -656,6 +656,18 @@ export function trailView(s) {
 
 const cameraNames = { orbit: "Orbitale", chase: "Poursuite", free: "Libre", eyes: "Immersive" };
 
+export function walkBanner(s) {
+  const active = s.walkRemaining != null;
+  const saved = s.adventure && s.suspendedWalk;
+  if (!active && !saved) return null;
+  return {
+    active,
+    resume: !!saved,
+    name: saved || s.walkName || "Destination",
+    detail: saved ? (active ? "Détour · " + dist(s.walkRemaining) : "Itinéraire en pause") : gpsSummary(s),
+  };
+}
+
 export function gpsSummary({ walkRemaining, walkProfile, walkPaused, adventure, adventureEtaS, speed = 0 }) {
   if (walkRemaining == null) return "";
   const [up, seconds] = walkProfile;
@@ -695,6 +707,8 @@ function init() {
       ${icon("pin")}
       <div><b id="rh-walk-name"></b><small id="rh-walk-left"></small><progress hidden id="rh-journey" aria-label="Progression du trajet"></progress></div>
       ${press("pause-walk",icon("pause"),'id="rh-walk-pause" aria-keyshortcuts="Space"')}
+      ${press("resume-route","Reprendre",'id="rh-resume-route" hidden')}
+      ${press("cancel-route",icon("close"),'id="rh-cancel-route" aria-label="Annuler l’itinéraire" title="Annuler l’itinéraire" hidden')}
       ${press("stop-walk",icon("close")+'<span>Arrêter</span>','aria-label="Arrêter le trajet" title="Arrêter · Échap" aria-keyshortcuts="Escape"')}
     </div>
     <div id="rh-fork" hidden>Bifurcation · Garde ↑ et choisis avec ← ou →</div>
@@ -1361,6 +1375,8 @@ function init() {
         control("gestion", action === "ask" ? "demander" : "auto");
         return;
       case "pause-walk":
+      case "resume-route":
+      case "cancel-route":
       case "stop-walk":
       case "snap":
       case "reset":
@@ -1665,12 +1681,23 @@ function init() {
       paintCamp(s.camp);
     }
     const stop = by("rh-stop-walk");
-    stop.hidden = s.walkRemaining == null;
-    if (!stop.hidden) {
-      set("rh-walk-name", s.walkName || "Destination");
-      set("rh-walk-left", gpsSummary(s));
+    const banner = walkBanner(s);
+    stop.hidden = !banner;
+    if (banner) {
+      set("rh-walk-name", banner.name);
+      set("rh-walk-left", banner.detail);
+      stop.toggleAttribute("data-detour", banner.resume);
+      by("rh-resume-route").hidden = !banner.resume;
+      by("rh-cancel-route").hidden = !banner.resume;
+      const halt = stop.querySelector('[data-h="stop-walk"]');
+      halt.hidden = !banner.active;
+      const label = banner.resume ? "Arrêter le détour" : "Arrêter le trajet";
+      if (halt.getAttribute("aria-label") !== label) {
+        halt.setAttribute("aria-label", label);
+        halt.title = label + " · Échap";
+      }
       const progress = by("rh-journey");
-      progress.hidden = !s.adventure || !(s.walkTotal > 0);
+      progress.hidden = banner.resume || !s.adventure || !(s.walkTotal > 0);
       if (!progress.hidden) {
         progress.max = s.walkTotal;
         progress.value = Math.max(0, s.walkTotal - s.walkRemaining);

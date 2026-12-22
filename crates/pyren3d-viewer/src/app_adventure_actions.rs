@@ -410,6 +410,7 @@ impl App {
             pending_m: 0.,
             boost: false,
             gps: None,
+            suspended: None,
             snap: true,
         };
         Ok(json!({"payload":serde_json::to_string(&s).map_err(|_|INVALID)?}))
@@ -429,12 +430,34 @@ impl App {
         Ok(json!({"valid":true}))
     }
 
+    pub(in crate::app) fn walk_to_point(
+        &mut self,
+        line: Vec<[f64; 2]>,
+        name: String,
+    ) -> Result<(), &'static str> {
+        let remembered = self.remember_walk();
+        let result = self.begin_walk(line, name, true);
+        if remembered && result.is_err() {
+            self.trail.adventure.as_mut().unwrap().suspended = None;
+        }
+        result
+    }
+
     /// Apply identical guards to map clicks, touches and notebook routes.
     /// Keep the old GPS and snap state until the new route has been saved.
     pub(in crate::app) fn start_walk(
         &mut self,
         line: Vec<[f64; 2]>,
         name: String,
+    ) -> Result<(), &'static str> {
+        self.begin_walk(line, name, false)
+    }
+
+    fn begin_walk(
+        &mut self,
+        line: Vec<[f64; 2]>,
+        name: String,
+        detour: bool,
     ) -> Result<(), &'static str> {
         if let Some(a) = &mut self.trail.adventure {
             if a.journey.resting()
@@ -453,8 +476,13 @@ impl App {
                 }
                 a.book.indoors = false;
             }
+            let previous = if detour { None } else { a.suspended.take() };
             if let Err(e) = self.persist_adventure(Some((&line, &name))) {
-                self.trail.adventure.as_mut().unwrap().book.indoors = inside;
+                let a = self.trail.adventure.as_mut().unwrap();
+                a.book.indoors = inside;
+                if !detour {
+                    a.suspended = previous;
+                }
                 return Err(e);
             }
             if inside {
@@ -962,7 +990,12 @@ impl App {
                             "Porte une montre GPS ou un GPS de randonnée pour suivre une trace.",
                         ),
                     };
-                self.start_walk(self.refuge_state.walls.route(line), name.into())?;
+                let line = self.refuge_state.walls.route(line);
+                if op == "door" {
+                    self.walk_to_point(line, name.into())?;
+                } else {
+                    self.start_walk(line, name.into())?;
+                }
                 return Ok(json!({"ok":true}));
             }
             "preview" | "gps" => {
@@ -1242,7 +1275,9 @@ impl App {
         std::mem::swap(&mut a.avatar, &mut avatar);
         std::mem::swap(&mut a.book, &mut book);
         let target = self.trail.free.target;
-        if resting || matches!(op, "pitch" | "enter") {
+        let interrupted = resting || matches!(op, "pitch" | "enter");
+        let remembered = interrupted && self.remember_walk();
+        if interrupted {
             self.trail.free.target = None;
         }
         if let Err(message) = self.write_adventure() {
@@ -1253,6 +1288,9 @@ impl App {
             a.avatar = avatar;
             a.book = book;
             self.trail.free.target = target;
+            if remembered {
+                a.suspended = None;
+            }
             a.playback = crate::adventure_playback::Playback::Paused;
             return Err(message);
         }
