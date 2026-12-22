@@ -745,7 +745,12 @@ impl App {
                     .or_else(|| departure?.contact(self.trail.rig.as_ref()?, person));
                 let breath = self.trail.adventure.as_ref()
                     .filter(|_| adventure && playing && !self.nav.overview())
-                    .and_then(|a| a.gestures.motion).map_or(0., |m| m.airflow());
+                    .map_or(0., |a| {
+                        let hunger = a.physio.run.rt.hunger() as f32;
+                        let t = (super::now_ms() * 0.001) as f32;
+                        let pant = hunger * 0.72 * (4.8 * t + 0.45 * (2.1 * t).sin()).sin();
+                        a.gestures.motion.map_or(pant, |m| m.airflow())
+                    });
                 let winter = if adventure && !ground.water {
                     use pyren3d_terrain::weather::{atmo::temperature_at, MeteoParams};
                     let temp = weather.map(|w| temperature_at(MeteoParams::v1(), w.t_c, w.altitude_m, feet[1]));

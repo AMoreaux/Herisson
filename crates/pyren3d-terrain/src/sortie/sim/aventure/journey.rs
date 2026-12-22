@@ -21,6 +21,7 @@ mod cold;
 mod conditions;
 mod discoveries;
 mod events;
+pub use events::Fall;
 mod party;
 pub use party::Party;
 mod rest;
@@ -310,6 +311,7 @@ impl Journey {
         let Some(f) = output.frame else { return output };
         let rise = (s.ascent_m - up).max(0.);
         if !following {
+            self.events.surface = input.surface;
             self.events.observe(
                 run,
                 self.environment,

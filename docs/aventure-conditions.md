@@ -110,13 +110,28 @@ Le [moteur des décisions](../crates/pyren3d-terrain/src/sortie/sim/aventure/cli
 
 Le [journal des imprévus](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/events.rs) utilise la graine du départ, la seconde simulée et le type d’incident. Le moteur Course fournit les probabilités de base. Aventure ne sélectionne pas son ancien multiplicateur de difficulté. Un arrêt ne produit ni chute, ni ampoule, ni crampe.
 
-La vitesse et la technicité modulent la chute. La visibilité intervient une fois. Le port de chaussures modifie le risque d’ampoule. La crampe utilise l’effort, les jambes, l’endurance et le dénivelé. Les troubles digestifs suivent le modèle nutritionnel. L’alerte d’altitude compare la montée récente et l’exposition prolongée, indépendamment de l’aptitude permanente.
+Une chute exige **deux conditions simultanées**. Le personnage doit se trouver sur un terrain exposé et dépasser l’allure adaptée à ses appuis. Si une condition manque, le risque de chute est nul. Le moteur ne tire rien à l’arrêt.
+
+| Terrain | Pente minimale dans le jeu |
+| --- | --- |
+| Descente sèche ordinaire | 35 % |
+| Montée ou pente locale du versant, même en traversée | 50 % |
+| Pierrier, neige, pluie, visibilité sous 40 % ou rafales dès 60 km/h | 25 % |
+| Glacier sans crampons | 15 % |
+
+Le moteur retient la pente la plus forte entre le trajet et le relief local disponible. Il mesure la vitesse horizontale sur la dernière seconde simulée. La limite de base en m/s vaut 1,95 moins 1,6 fois la pente exprimée en fraction, bornée entre 0,75 et 1,55 m/s. La perte de capacité des jambes la réduit progressivement, jusqu’à 55 %. Le sol, la visibilité et les rafales peuvent encore la réduire. Une consigne élevée sans vitesse excessive ne suffit jamais.
+
+Au-delà de la limite, l’excès de vitesse et la fatigue augmentent la probabilité et la gravité. Un même tirage détermine le niveau. Sauf sur glacier sans crampons, un dévissage demande au moins 45 % de pente. Le délai de protection après un incident empêche les incidents en chaîne, mais laisse les alertes d’allure actives. Le jeu conserve les circonstances et le conseil au moment du faux pas. Ces seuils sont des réglages de jeu.
+
+En solo local, la glissade suit le gradient du relief avec friction, sans créditer de distance. Elle respecte les murs, l’eau et les limites des passages. En cordée ou sous contrôle du serveur, la position reste celle de la simulation partagée.
+
+Le port de chaussures modifie le risque d’ampoule. La crampe utilise l’effort, les jambes, l’endurance et le dénivelé. Les troubles digestifs suivent le modèle nutritionnel. L’alerte d’altitude compare la montée récente et l’exposition prolongée, indépendamment de l’aptitude permanente.
 
 Le coup de chaleur simulé demande 10 minutes consécutives avec au moins 40 points de chaleur de plus que de froid. Le curseur de la [jauge thermique](vetements.md#lire-la-jauge-thermique) se trouve alors à 70 % de la barre ou plus. Une tendance positive peut simplement indiquer que le personnage se réchauffe après avoir eu froid. Ni la tendance, ni la tenue, ni la température extérieure ne suffisent à déclencher cet incident. Une surcharge durable reste possible de nuit. Lorsque le soleil est sous l’horizon, seuls le ralentissement et l’arrêt sont proposés.
 
 Les durées enregistrées avec l’ancienne règle vestimentaire repartent de zéro. Les anciennes questions de chaleur locales encore ouvertes sont écartées à la reprise. En suivi vérifié, le serveur conserve ses décisions déjà ouvertes.
 
-Une chute ouvre le [décompte des secours](aventure-marche.md#appeler-les-secours-du-jeu). Pour les autres imprévus, une décision en attente suspend la progression. Sa réponse identifiée active une limite de vitesse ou un arrêt chronométré. Un objet emporté peut réduire cet arrêt à dix secondes. Les réponses sans achat restent disponibles. La sauvegarde inclut les compteurs d’exposition, la question, sa réponse, la durée et les consommations. Le bilan conserve les épisodes après le sommeil ou le secours.
+Un dévissage ouvre le [décompte des secours](aventure-marche.md#appeler-les-secours-du-jeu). Pour les autres imprévus, une décision en attente suspend la progression. Sa réponse identifiée active une limite de vitesse ou un arrêt chronométré. Un objet emporté peut réduire cet arrêt à dix secondes. Les réponses sans achat restent disponibles. La sauvegarde inclut les compteurs d’exposition, la question, sa réponse, la durée et les consommations. Le bilan conserve les épisodes après le sommeil ou le secours.
 
 ## Exposition au froid
 

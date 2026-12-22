@@ -2350,7 +2350,20 @@ impl App {
             let amount = a
                 .panorama
                 .advance(dt as f32, looking, enabled && shot.is_none());
-            if let Some(shot) = shot {
+            let tumble = a
+                .fall
+                .filter(|_| enabled && self.nav.view == super::app_navigation::View::Chase);
+            if let Some(m) = tumble {
+                let trip = m.kind == pyren3d_terrain::aventure::Fall::Stumble;
+                self.camera = self.ridge_camera(crate::adventure_camera::Shot {
+                    weight: m.weight(),
+                    turn: m.side * if trip { 3. } else { 24. },
+                    range: if trip { 4.5 } else { 3.6 },
+                    lift: if trip { 2.1 } else { 3.4 },
+                    tilt: if trip { -2. } else { -8. },
+                    fov: 52.,
+                });
+            } else if let Some(shot) = shot {
                 self.camera = self.ridge_camera(shot);
             } else if amount > 0. {
                 // Raise the eye without pulling it through the slope. Reveal
@@ -2906,7 +2919,39 @@ impl App {
         } else {
             cadence
         };
-        rig.advance_phases(&mut st.phases, weights, v, dt, cadence * tempo);
+        let hunger = if on_foot && !self.weather.reduced && moving {
+            st.adventure
+                .as_ref()
+                .map_or(0., |a| a.physio.run.rt.hunger())
+        } else {
+            0.
+        };
+        let fall = st
+            .adventure
+            .as_ref()
+            .and_then(|a| a.fall)
+            .filter(|_| !self.weather.reduced);
+        let limp = if on_foot
+            && moving
+            && !self.weather.reduced
+            && st
+                .adventure
+                .as_ref()
+                .is_some_and(|a| a.journey.limping(a.physio.run.clock_s))
+        {
+            (st.phases[1] * std::f32::consts::TAU).sin().max(0.)
+        } else {
+            0.
+        };
+        let cycle = now_s();
+        let falter = hunger * (0.5 + 0.5 * (cycle * 3.7 + (cycle * 1.3).sin()).sin());
+        rig.advance_phases(
+            &mut st.phases,
+            weights,
+            v,
+            dt,
+            cadence * tempo * (1. - 0.18 * falter + 0.28 * f64::from(limp)),
+        );
         let standing = on_foot || (walking.is_none() && adventure_look.is_some());
         let surface = self
             .trail_state
@@ -3001,7 +3046,11 @@ impl App {
                 rig.greet(&mut pose, -h.side, h.greeting, h.nod, false);
             }
             let breath = ridge.unwrap_or(0.);
-            rig.apply_posture(&mut pose, st.posture.0 as f32, st.posture.1 as f32 + breath);
+            rig.apply_posture(
+                &mut pose,
+                st.posture.0 as f32 - 0.035 * falter as f32,
+                st.posture.1 as f32 + breath + (hunger * 9. + 4. * falter) as f32,
+            );
             if let Some(motion) = gesture {
                 motion.apply(rig, &mut pose);
             }
@@ -3017,6 +3066,18 @@ impl App {
             }
             (anchor, st.heading as f32, pose)
         };
+        if limp > 0. {
+            rig.catch_balance(&mut pose, limp * 0.32, 1.);
+        }
+        if let Some(m) = fall {
+            let w = m.weight();
+            if m.kind == pyren3d_terrain::aventure::Fall::Stumble {
+                rig.catch_balance(&mut pose, w, m.side);
+            } else {
+                rig.settle_in(&mut pose, w, 0.06 * m.side, m.prone());
+                rig.apply_posture(&mut pose, 0.035 * m.impact(), m.impact() * 8.);
+            }
+        }
         let bedding = match evening {
             Some(crate::bivouac::Evening::Bedtime(s)) if s.time >= 6.5 => Some(s.alignment()),
             _ => exit.and_then(|s| s.alignment()),
@@ -3039,7 +3100,7 @@ impl App {
             0.
         };
         let model = Mat4::from_translation(feet - Vec3::Y * sink)
-            * Mat4::from_quat(bedding.unwrap_or_default())
+            * Mat4::from_quat(fall.map(|m| m.alignment()).or(bedding).unwrap_or_default())
             * Mat4::from_rotation_y(heading.to_radians())
             * Mat4::from_scale(Vec3::new(-1.0, 1.0, 1.0));
         let inverse = model.inverse();
@@ -3078,7 +3139,8 @@ impl App {
             });
         }
         let ik = if staging { 1. } else { st.ik as f32 };
-        if ik > 0.0
+        if fall.is_none_or(|m| m.kind == pyren3d_terrain::aventure::Fall::Stumble)
+            && ik > 0.0
             && bedding.is_none()
             && st.swim.blend < 1.0
             && !self
@@ -3100,7 +3162,7 @@ impl App {
         }
         let mut pole_hole = None;
         let mut pole_pose = None;
-        if let Some(a) = &mut st.adventure {
+        if let Some(a) = st.adventure.as_mut().filter(|_| fall.is_none()) {
             if folded > 0. || support > 0. {
                 let targets = if support > 0. {
                     a.scramble.targets(model, st.phases[1], ground)
