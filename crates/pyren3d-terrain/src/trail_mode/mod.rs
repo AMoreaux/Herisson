@@ -19,6 +19,7 @@ pub mod daylight;
 pub mod exploration;
 pub mod glb;
 pub mod gps;
+pub(crate) mod grade;
 pub mod hud;
 pub mod keys;
 pub mod movement;
