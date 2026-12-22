@@ -33,6 +33,7 @@ fn hoof(
         return None;
     }
     Some(Print {
+        wet: false,
         pole: None,
         previous: None,
         center,

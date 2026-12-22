@@ -394,7 +394,7 @@ fn settling_snow(height: f32, north: f32, fleck: f32) -> f32 {
 // a slope or fight the depth buffer when a more detailed tile arrives.
 struct SnowPrint {
     position_axis: vec4<f32>,
-    // left/right, least snow cover since contact, remaining depth, hoof (1) or negative previous boot index
+    // left/right, least snow cover since contact, remaining depth, hoof (1), wet sole (2) or negative previous boot index
     imprint: vec4<f32>,
 }
 struct SnowTracks {
@@ -405,15 +405,16 @@ struct SnowTracks {
 @group(0) @binding(9) var<uniform> tracks: SnowTracks;
 
 fn track_relief(world: vec3<f32>, n: vec3<f32>, pixel: f32, snow: f32,
-               permanent: f32, pocket: f32, path: f32) -> vec3<f32> {
+               permanent: f32, pocket: f32, path: f32, stone: f32) -> vec3<f32> {
     let area = frame.print_region;
     let cell = (world.xz-area.xy)*area.z;
-    if pixel > 0.32 || (snow < 0.15 && path == 0.) || any(cell < vec2<f32>(0.)) || any(cell >= vec2<f32>(48.)) {
+    if pixel > 0.32 || (snow < 0.15 && path == 0. && stone < 0.1) || any(cell < vec2<f32>(0.)) || any(cell >= vec2<f32>(48.)) {
         return vec3<f32>(1.);
     }
     let i = u32(cell.y)*48u + u32(cell.x);
     var ids = tracks.cells[i/4u][i%4u];
     var shade = 0.;
+    var damp = 0.;
     var rim = 0.;
     for (var k = 0; k < 4 && ids != 0u; k++) {
         let id = ids & 255u;
@@ -445,7 +446,8 @@ fn track_relief(world: vec3<f32>, n: vec3<f32>, pixel: f32, snow: f32,
         if dot(offset,offset) > 0.0484 { continue; }
         let initial = max(permanent,smoothstep(0.26,0.74,m.y+pocket));
         let cover = mix(min(snow,initial),min(snow_cover(world.y),m.y),path);
-        if cover < 0.15 { continue; }
+        let wet = m.w > 1.5;
+        if !wet && cover < 0.15 { continue; }
         // Measure the sole along the slope. Mirror its arch and outer
         // edge between feet, retaining a narrower heel and a broad toe.
         let axis = mark.position_axis.zw;
@@ -459,7 +461,7 @@ fn track_relief(world: vec3<f32>, n: vec3<f32>, pixel: f32, snow: f32,
         var edge: f32;
         var aa: f32;
         var relief: f32;
-        if m.w > 0.5 {
+        if !wet && m.w > 0.5 {
             // Two tapered toes pointing along the trail. Keep the split
             // legible at the low viewing angle of the chase camera.
             let scale = 1. + 0.62*smoothstep(0.009,0.065,pixel);
@@ -480,12 +482,16 @@ fn track_relief(world: vec3<f32>, n: vec3<f32>, pixel: f32, snow: f32,
         }
         edge += (1.-m.z)*(0.18+drift);
         let hollow = (1.-smoothstep(1.-aa,1.+aa,edge))*relief;
+        if wet {
+            damp = max(damp,m.z*hollow*smoothstep(0.1,0.65,stone)*(1.-smoothstep(0.04,0.3,snow)));
+            continue;
+        }
         shade = max(shade,depth*hollow);
         let sun = clamp(0.63+5.*dot(delta,frame.sun_dir.xyz),0.15,1.);
         rim = max(rim,sun*depth*(1.-smoothstep(0.,0.23+aa,abs(edge-1.08))));
     }
     let fade = 1.-smoothstep(0.065,0.32,pixel);
-    return vec3<f32>(1.+0.19*rim*fade)-vec3<f32>(0.59,0.49,0.36)*shade*fade;
+    return vec3<f32>(1.+0.19*rim*fade)-vec3<f32>(0.59,0.49,0.36)*shade*fade-vec3<f32>(0.52,0.47,0.4)*damp*fade;
 }
 
 // Shared by the nearby drape and distant ribbon, including packed snow.
@@ -1409,7 +1415,7 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
         ground *= mix(vec3<f32>(1.),chips,chip_weight);
     }
     if frame.print_region.w > 0. && atlas < 0.5 {
-        ground *= track_relief(world,n,pixel,snow,permanent,clamp(0.25*fleck+0.12*n.z,-0.26,0.26),path_cover);
+        ground *= track_relief(world,n,pixel,snow,permanent,clamp(0.25*fleck+0.12*n.z,-0.26,0.26),path_cover,rock);
     }
     let coverage = lake_coverage(world,r,local_lake);
     if coverage > 0. {
@@ -1675,7 +1681,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     }
     if frame.print_region.w > 0. {
         lit *= track_relief(in.world,geo_n,footprint,mix(snow,photo_snow,k),permanent,
-            clamp(0.25*fleck+0.12*geo_n.z,-0.26,0.26),path_cover);
+            clamp(0.25*fleck+0.12*geo_n.z,-0.26,0.26),path_cover,mineral);
     }
     let coverage = lake_coverage(in.world,radius,local_lake);
     if coverage > 0. {

@@ -44,6 +44,7 @@ pub fn winter_footing(
 }
 
 struct Print {
+    wet: bool,
     pole: Option<Vec2>,
     previous: Option<Vec2>,
     center: Vec2,
@@ -122,7 +123,9 @@ impl Grid {
                     p.side,
                     p.cover,
                     p.depth,
-                    if link.is_some() {
+                    if p.wet {
+                        2.
+                    } else if link.is_some() {
                         -(self.marks.len() as f32)
                     } else {
                         f32::from(index < hooves.len())
@@ -155,6 +158,7 @@ pub struct Footprints {
     herd: isards::Tracking,
     pub grid: Grid,
     contact: Option<usize>,
+    soaked: Option<(Vec2, f32)>,
     continuous: bool,
     elapsed: f32,
     dirty: bool,
@@ -173,6 +177,11 @@ impl Footprints {
         (self.contact.replace(foot) != Some(foot)).then_some(foot)
     }
 
+    pub fn soak(&mut self, here: Vec2) {
+        self.soaked = Some((here, 1.));
+        self.continuous = false;
+    }
+
     pub fn stamp(
         &mut self,
         sole: Vec3,
@@ -183,9 +192,14 @@ impl Footprints {
         pole: Option<Vec2>,
     ) {
         let cover = pack.cover(sole.y);
+        let moisture = self.soaked.map_or(0., |(_, amount)| amount);
+        if let Some((_, amount)) = &mut self.soaked {
+            *amount = (*amount - 0.125).max(0.);
+        }
+        let wet = moisture > 0. && cover < 0.25 && !glacier;
         // Higher slopes may carry permanent snow, even in summer. The
         // terrain shader checks the exact exposure and patch at each pixel.
-        if cover <= 0. && sole.y < 2350. && !glacier {
+        if cover <= 0. && sole.y < 2350. && !glacier && !wet {
             return;
         }
         let side = if foot == 0 { -1. } else { 1. };
@@ -206,6 +220,7 @@ impl Footprints {
             .map(|last| last.center);
         self.continuous = true;
         self.prints.push_back(Print {
+            wet,
             pole: pole.filter(|_| loose(cover) > 0.),
             previous,
             center: sole.xz(),
@@ -213,7 +228,7 @@ impl Footprints {
             forward: Vec2::new(x, z),
             side,
             cover,
-            depth: 1.,
+            depth: if wet { moisture } else { 1. },
         });
         self.dirty = true;
     }
@@ -232,10 +247,18 @@ impl Footprints {
     /// The weather advances at the altitude of each step. A dusting
     /// after a thaw must never bring back a print made on bare ground.
     pub fn update(&mut self, dt: f32, here: Vec2, pack: &Snowpack) -> bool {
+        self.soaked = self.soaked.take().and_then(|(origin, amount)| {
+            let left = amount - dt / 18.;
+            (left > 0. && here.distance_squared(origin) < 144.).then_some((origin, left))
+        });
         if self.prints.is_empty() && self.hooves.is_empty() {
             return false;
         }
         self.prints.retain_mut(|p| {
+            if p.wet {
+                p.depth -= dt / 24.;
+                return p.depth > 0. && pack.cover(p.altitude) < 0.25;
+            }
             p.depth -= pack.erosion(p.altitude);
             p.cover = p.cover.min(pack.cover(p.altitude));
             p.depth > 0.
@@ -409,6 +432,38 @@ mod tests {
         let flakes = after(0., 4.);
         let storm = after(14., 4.);
         assert!(calm > wind && calm > flakes && wind > storm && flakes > storm);
+    }
+
+    #[test]
+    fn damp_soles_fade_without_snow_and_do_not_survive_transfers() {
+        let mut steps = Footprints::default();
+        let pack = Snowpack::default();
+        let here = Vec2::ZERO;
+        steps.soak(here);
+        let stamp = |steps: &mut Footprints, i: usize| {
+            steps.stamp(
+                Vec3::new(0., 1700., i as f32),
+                0.,
+                i % 2,
+                &pack,
+                false,
+                None,
+            )
+        };
+        for i in 0..10 {
+            stamp(&mut steps, i);
+        }
+        assert!(steps.update(0., here, &pack));
+        let marks = &steps.grid.marks;
+        assert_eq!(marks.len(), 8);
+        assert!(marks.iter().all(|m| m[1][3] == 2.));
+        assert!(marks[0][1][2] > marks[1][1][2]);
+        steps.update(25., here, &pack);
+        assert!(steps.grid.marks.is_empty());
+        steps.soak(here);
+        steps.update(0., Vec2::splat(500.), &pack);
+        stamp(&mut steps, 0);
+        assert!(steps.prints.is_empty());
     }
 
     #[test]

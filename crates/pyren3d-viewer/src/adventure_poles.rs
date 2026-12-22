@@ -16,6 +16,7 @@ pub struct Stride {
     pub rough: bool,
     pub powder: f32,
     pub reverse: bool,
+    pub ford: f32,
 }
 
 impl Poles {
@@ -41,6 +42,9 @@ impl Poles {
                 0.,
                 (0.13 - 0.21 * hill) * reach,
             );
+            // Reach into the channel ahead of the boot, test the bed
+            // under load, then lift clear of the current.
+            plant.z += 0.34 * stride.ford * reach;
             if stride.reverse {
                 plant.z = -plant.z;
             }
@@ -58,6 +62,8 @@ impl Poles {
             let lift = (std::f32::consts::PI * swing).sin().max(0.);
             tip.y =
                 ground(tip.x, tip.z) + lift * (0.10 + 0.09 * rough + 0.13 * stride.powder) * reach;
+            let probe = smoothstep(0., 0.12, phase) - smoothstep(0.19, 0.36, phase);
+            tip.y += stride.ford * (0.12 * lift - 0.085 * probe);
             tip
         })
     }
@@ -75,7 +81,24 @@ mod tests {
             rough: false,
             powder: 0.,
             reverse: false,
+            ford: 0.,
         }
+    }
+
+    #[test]
+    fn pole_tests_the_bed_ahead_and_lifts_out_before_the_next_step() {
+        let mut poles = Poles::default();
+        let ford = |phase| Stride {
+            ford: 1.,
+            ..walk(phase)
+        };
+        let flat = |_: f32, _: f32| 0.;
+        let first = poles.swing(Mat4::IDENTITY, Some(0), ford(0.), flat);
+        assert!(first[1].z > 0.4);
+        let dip = poles.swing(Mat4::IDENTITY, None, ford(0.15), flat);
+        assert!(dip[1].y < -0.07);
+        let lift = poles.swing(Mat4::IDENTITY, None, ford(0.65), flat);
+        assert!(lift[1].y > 0.16);
     }
 
     #[test]
