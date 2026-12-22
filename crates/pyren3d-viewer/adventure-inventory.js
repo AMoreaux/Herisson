@@ -117,6 +117,22 @@ export function routeKit(gate, seconds, daylightS, fallback, title = "Matériel 
   return "<h4>" + esc(title) + "</h4>" + (context.length ? note(context.join(" ")) : "") + rows.join("");
 }
 
+export function returnBudget(plan) {
+  if (!plan?.outbound) return "";
+  const leg = (name, stock, out, total, unit) => {
+    const left = Math.max(0, stock - out);
+    const back = Math.max(0, total - out);
+    const balance = stock - total;
+    const status = balance < 0 ? "Manque " + num(-balance) : "Reste " + num(balance);
+    return row(name + " · " + num(left) + unit + " au demi-tour · " + num(back) + unit + " pour rentrer",
+      status + unit, balance < 0 ? "av-short" : "av-enough");
+  };
+  return "<h4>Réserves au retour</h4>" +
+    leg("Eau", plan.waterMl, plan.outbound.needMl, plan.needMl, " ml") +
+    leg("Glucides", plan.carbsG, plan.outbound.needG, plan.needG, " g") +
+    note("Estimation sans ravitaillement. Le manque inclut tout déficit sur l’aller.");
+}
+
 export function supplies(plan, title = "Provisions pour l’aller", controls = {}) {
   if (!plan) return "";
   const { waterMl, needMl, carbsG, needG, deficitMl, mixMl } = plan;
@@ -129,6 +145,7 @@ export function supplies(plan, title = "Provisions pour l’aller", controls = {
   return "<h4>" + title + "</h4>" + note("Emporté / besoin estimé sans ravitaillement.") +
     line("Eau", waterMl, needMl, " ml") + (controls.water || "") +
     line("Glucides", carbsG, needG, " g", mixMl > waterMl && needG > 0) + (controls.food || "") +
+    returnBudget(plan) +
     (deficitMl ? note("Déficit au départ, hors trajet · " + num(deficitMl) + " ml") : "") + (controls.drink || "") +
     (mixMl > waterMl ? note("Prévoir " + num(mixMl) + " ml d’eau au total pour utiliser toutes les poudres.") : "");
 }
