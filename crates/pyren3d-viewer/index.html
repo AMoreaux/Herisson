@@ -191,6 +191,7 @@
     <link data-trunk rel="css" href="race-journal.css" />
     <link data-trunk rel="copy-file" href="run-analysis.js" />
     <link data-trunk rel="copy-file" href="bilan.js" />
+    <link data-trunk rel="copy-file" href="master-audio.js" />
     <link data-trunk rel="copy-file" href="faune.js" />
     <link data-trunk rel="copy-file" href="water-audio.js" />
     <link data-trunk rel="copy-file" href="camp-audio.js" />
@@ -487,6 +488,10 @@
             <div id="quality-hint"></div>
           </fieldset>
         </div>
+        <label class="water-volume" for="master-volume">Volume global
+          <output for="master-volume"></output>
+          <input id="master-volume" type="range" min="0" max="100" value="100">
+        </label>
         <label class="water-volume" for="landscape-volume">Ambiance de la vallée
           <output for="landscape-volume"></output>
           <input id="landscape-volume" type="range" min="0" max="100" step="1" value="45">
