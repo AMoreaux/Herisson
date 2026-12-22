@@ -670,6 +670,7 @@ impl Journey {
                 .map_or(0., |h| (-h.balance_l()).max(0.)),
             glycogen_g: rt.state.glycogen_g,
         });
+        self.sacs = None;
         self.outing = Outing::default();
         self.events = events::Events::default();
         self.approval = None;

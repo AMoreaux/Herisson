@@ -37,7 +37,7 @@ pub(super) struct Environment {
     clouds: f64,
     freezing_m: Option<f64>,
     snow_cm: f64,
-    storm: bool,
+    pub(super) storm: bool,
     month: u32,
     estimated: bool,
     #[serde(default)]

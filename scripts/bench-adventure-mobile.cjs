@@ -11,6 +11,7 @@ const snapshots = JSON.parse(execFileSync("cargo", [
 
 async function exercise(samples) {
   const { adventureDesk } = await import("/adventure.js");
+  const cableOrders = [];
   let thumbnails = 0, hidden = 0, comparisons = 0, visits = 0, north = 0, toggles = 0;
   const clear = CanvasRenderingContext2D.prototype.clearRect;
   CanvasRenderingContext2D.prototype.clearRect = function (...args) {
@@ -20,6 +21,11 @@ async function exercise(samples) {
   };
   window.pyren3dCourse = raw => {
     const { op, view, id } = JSON.parse(raw);
+    if (op === "sacs-map") return JSON.stringify({ xy: [-6588.65, -4540.09] });
+    if (op === "sacs") {
+      cableOrders.push(JSON.parse(raw).forward);
+      return "{}";
+    }
     if (op === "compare") {
       comparisons++;
       return JSON.stringify({ before: {}, after: {}, wait: 0 });
@@ -124,6 +130,9 @@ async function exercise(samples) {
   if (visits !== 2) throw Error("Unexpected pin refresh count");
   at(".av-north").click();
   if (north !== 1) throw Error("Missing north command");
+  at("#av-visit-sacs").click();
+  if (!at("#av-place").open || at("#av-place .av-pin-go").textContent !== "Indiquer le cap") throw Error("Missing Sacs approach");
+  at("#av-place .av-pin-go").click();
   at("#av-visit-hut").click();
   if (!at("#av-place").open || at("#av-place-title").textContent !== "Hospice") throw Error("Missing visited place");
   at(".av-dial").click();
@@ -132,6 +141,16 @@ async function exercise(samples) {
   tick(live);
   if (!mapSwitch.hidden) throw Error("Explorer still visible after leaving the map");
   if (at("#av-place").open) throw Error("Place card still open");
+  journal.sacs = { active: false, forward: true, section: 1, total: 34 };
+  tick(live);
+  at("#av-goal").click();
+  journal.sacs.active = true;
+  tick(live);
+  if (!at("#av-goal").textContent.includes("Demi-tour")) throw Error("Missing cable turn");
+  at("#av-goal").click();
+  delete journal.sacs;
+  tick(live);
+  if (cableOrders.join() !== "true,false" || at("#av-goal").dataset.av === "sacs") throw Error("Wrong cable orders");
   at("#av-quick [data-av=shop]").click();
   return metrics;
 }

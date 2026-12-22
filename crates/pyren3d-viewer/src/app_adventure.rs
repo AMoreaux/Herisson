@@ -125,6 +125,7 @@ struct Verification {
 type SavedWalk = (Vec<[f64; 2]>, String);
 
 pub(in crate::app) struct Adventure {
+    sacs_order: Option<bool>,
     climbing_trial: Option<Box<aventure::climbing::Trial>>,
     pub(in crate::app) suspended: Option<SavedWalk>,
     under_canvas: bool,
@@ -338,6 +339,17 @@ impl App {
             }
             let mut run = aventure::restore(s.simulation, now, weather).ok_or(INVALID)?;
             journey = s.journey.unwrap_or_else(|| Journey::from_run(&run));
+            if journey.on_sacs()
+                && (pending_m != 0.
+                    || gps.is_some()
+                    || s.book.indoors
+                    || run
+                        .samples
+                        .last()
+                        .is_none_or(|last| [last.x, last.y] != [s.runner.x, s.runner.y]))
+            {
+                return Err(INVALID);
+            }
             if !journey.valid(&run) {
                 return Err(INVALID);
             }
@@ -363,6 +375,7 @@ impl App {
         physio.boost = boost;
         let projection = &self.layout.projection;
         self.trail.adventure = Some(Adventure {
+            sacs_order: None,
             climbing_trial: None,
             clock: crate::adventure_clock::AdventureClock::new(
                 projection.center_lat_deg,
@@ -1068,44 +1081,100 @@ impl App {
         }
         let frame = aventure::frame(&mut a.acc, dt);
         for (elapsed, tick) in frame.manual_intervals() {
-            let count = (elapsed / Params::v1().sortie.image_max_s).ceil().max(1.) as u32;
-            let interval = elapsed / f64::from(count);
-            for _ in 0..count {
-                let step = self.trail_physio_substep(keys, interval);
-                self.record_trail_step(step, interval);
+            let cable = self
+                .trail
+                .adventure
+                .as_ref()
+                .and_then(|a| a.sacs_order.or(a.journey.sacs_direction()));
+            if cable.is_none() {
+                let count = (elapsed / Params::v1().sortie.image_max_s).ceil().max(1.) as u32;
+                let interval = elapsed / f64::from(count);
+                for _ in 0..count {
+                    let step = self.trail_physio_substep(keys, interval);
+                    self.record_trail_step(step, interval);
+                }
             }
             if tick {
-                let [x, h, y] = self.trail.feet;
+                let [mut x, h, mut y] = self.trail.feet;
                 let a = self.trail.adventure.as_mut().expect("active adventure");
                 let p = &mut a.physio;
-                let moved_m = std::mem::take(&mut p.pending_m);
-                if let Some(Verification { inputs: orders, .. }) = a.orders.as_mut() {
-                    if orders.len() < 96 {
-                        orders.push(
-                            json!({"aim":[x,y],"effort":p.run.rt.control.intensity.unwrap_or(65),
-                            "boost":p.boost}),
-                        );
-                    } else {
-                        a.orders = None;
-                    }
-                }
+                let mut moved_m = std::mem::take(&mut p.pending_m);
+                // Commit any unfinished approach before the first cable order.
+                let cable = cable.filter(|_| moved_m == 0.);
+                let effort = p.run.rt.control.intensity.unwrap_or(65);
+                let before = a.pack.light();
+                let serving = a.pack.cooking_s() == 1;
                 let milestones = a.journey.milestones();
                 let balance = a.journey.drops;
                 let ascent = a.journey.ascent_reward();
                 p.readings.record(&p.run);
-                let out = a.journey.step_at_site(
-                    &mut p.run,
-                    ManualInput {
-                        pos: [x, y, h],
-                        moved_m,
-                        slope: p.slope,
-                        difficulty: p.difficulty,
-                        surface: p.surface,
-                        boost: std::mem::take(&mut p.boost),
-                    },
-                    a.orders.is_some(),
-                    a.book.shelter_access(&a.atlas, [x, y]),
-                );
+                let boost = p.boost;
+                let out = if let Some(forward) = cable {
+                    a.sacs_order = None;
+                    let result = match a.journey.step_sacs(
+                        &mut p.run,
+                        &mut a.pack,
+                        forward,
+                        a.orders.is_some(),
+                    ) {
+                        Ok(s) => s,
+                        Err(reason) => {
+                            a.notice = reason.into();
+                            ui::show_pill(reason, 5., false, now_s());
+                            if a.journey.on_sacs() {
+                                a.playback = Playback::Paused;
+                            }
+                            return;
+                        }
+                    };
+                    let r = &mut self.trail.free;
+                    let [nx, ny, _] = result.position;
+                    let dx = nx - r.x;
+                    let dy = ny - r.y;
+                    moved_m = dx.hypot(dy);
+                    if moved_m > 0. {
+                        r.heading = dx.atan2(dy).to_degrees().rem_euclid(360.);
+                        r.course_deg = r.heading;
+                        r.look_deg = r.heading;
+                    }
+                    x = nx;
+                    y = ny;
+                    r.x = x;
+                    r.y = y;
+                    r.speed = moved_m;
+                    r.slope.reset();
+                    r.blocked = None;
+                    self.trail.speed = moved_m;
+                    p.boost = false;
+                    result.step
+                } else {
+                    let step = a.journey.step_at_site(
+                        &mut p.run,
+                        ManualInput {
+                            pos: [x, y, h],
+                            moved_m,
+                            slope: p.slope,
+                            difficulty: p.difficulty,
+                            surface: p.surface,
+                            boost: std::mem::take(&mut p.boost),
+                        },
+                        a.orders.is_some(),
+                        a.book.shelter_access(&a.atlas, [x, y]),
+                    );
+
+                    a.pack.tick(&mut p.run);
+                    step
+                };
+                if let Some(Verification { inputs: orders, .. }) = a.orders.as_mut() {
+                    if orders.len() < 96 {
+                        orders.push(match cable {
+                            Some(forward) => json!({"sacs":forward,"effort":effort}),
+                            None => json!({"aim":[x,y],"effort":effort,"boost":boost}),
+                        });
+                    } else {
+                        a.orders = None;
+                    }
+                }
                 let bonus = a.journey.ascent_reward() - ascent;
                 let effort = a
                     .journey
@@ -1118,9 +1187,6 @@ impl App {
                 if bonus > 0 {
                     feed("goal", "Défi · 1 500 m D+", bonus);
                 }
-                let before = a.pack.light();
-                let serving = a.pack.cooking_s() == 1;
-                a.pack.tick(&mut p.run);
                 if serving {
                     a.wake = None;
                     ui::show_pill(
@@ -1157,12 +1223,27 @@ impl App {
                 let reward = a.journey.milestones() != milestones;
                 let revision = a.revision;
                 a.record_tick([x, y], now, a.party.size() as u8);
+                let arrived = cable.is_some() && !a.journey.on_sacs();
                 if moved_m > 0. {
                     a.playback.activity();
+                }
+                if cable.is_some() {
+                    self.trail_place_free();
+                    self.record_trail_step(moved_m, 1.);
+                    if arrived {
+                        ui::show_pill(
+                            "Via ferrata de Sacs · Retour à la marche",
+                            4.,
+                            false,
+                            now_s(),
+                        );
+                    }
+                }
+                if moved_m > 0. {
                     self.adventure_visits(false);
                 }
                 // A simultaneous arrival may already have saved the reward.
-                if (reward || pending || serving)
+                if (reward || pending || serving || arrived)
                     && self
                         .trail
                         .adventure

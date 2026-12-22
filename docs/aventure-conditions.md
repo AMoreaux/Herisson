@@ -79,7 +79,7 @@ Le profil regroupe les portions contiguës par type et surface et sépare les mo
 
 Le moteur Rust `aventure::climbing::Pitch::advance` simule une seconde sur un segment droit défini par deux positions, une technique, une difficulté de jeu entre 0 et 1 et une exigence de corde. Le rocher équipé et le rappel demandent une longueur de corde explicite. Le rappel descend uniquement. La via ferrata et la glace raide utilisent leurs propres équipements. Ces réglages servent au jeu.
 
-L’appelant doit avoir validé le passage, la cordée et les conditions. La carte et le GPS ne déclenchent encore aucune escalade. La limite de marche reste en vigueur. Un refus (équipement, pause, action en cours, position hors du segment ou longueur terminée) laisse la sortie et le sac intacts.
+L’appelant doit avoir validé le passage, la cordée et les conditions. L’entrée sur la via ferrata de Sacs est explicite. Le GPS ne déclenche aucune escalade. La limite de marche reste en vigueur. Un refus (équipement, pause, action en cours, position hors du segment ou longueur terminée) laisse la sortie et le sac intacts.
 
 - Le dernier point enregistré dans la sortie suffit pour reprendre avec la même longueur. Le pas est borné au point final. L’appel consomme déjà la seconde de la sortie et du sac. L’horloge civile reste gérée par l’appelant comme en marche.
 - La progression suit la distance en trois dimensions. Le carnet garde la distance horizontale et son filtre de dénivelé habituel. Sur une verticale, le temps actif et le dénivelé continuent sans ajouter de mètres horizontaux.
@@ -96,7 +96,17 @@ Depuis **Mon sac**, ouvre par exemple le casque puis **Matériel emporté pour l
 
 L’essai repart de tes jauges et du matériel porté. Il se ferme après 30 minutes simulées ou lorsque tu quittes la fiche. Il n’écrit ni position, ni fatigue, ni récompense dans ta partie. Fermer l’essai en paroi abandonne cette copie. Aucune action de cet essai ne part au serveur.
 
-Le [moteur des décisions](../crates/pyren3d-terrain/src/sortie/sim/aventure/climbing/decisions.rs) déduit les choix des deux extrémités et du dernier point enregistré, même en cas de reprise depuis le haut. Il vérifie l’horloge, l’équipement et les interruptions à chaque seconde. Le futur raccordement à la carte devra fournir la longueur autorisée, vérifier les conditions et la cordée, puis rejouer les commandes côté serveur.
+Le [moteur des décisions](../crates/pyren3d-terrain/src/sortie/sim/aventure/climbing/decisions.rs) déduit les choix des deux extrémités et du dernier point enregistré, même en cas de reprise depuis le haut. Il vérifie l’horloge, l’équipement et les interruptions à chaque seconde.
+
+### Via ferrata de Sacs
+
+Sur la carte 3D d’Aventure, sélectionne **Via ferrata de Sacs** puis **Indiquer le cap**. La boussole indique le départ à vol d’oiseau. Rejoins-le à pied. Le GPS de marche ne calcule aucun trajet sur le câble.
+
+Dans le jeu, porte le casque et le baudrier, garde la longe de via ferrata dans le sac et range les bâtons et le piolet. À moins de 6 m de l’une des extrémités, avec au plus 15 m d’écart vertical, choisis **Sacs · Grimper** en bas ou **Sacs · Désescalader** en haut. Un orage ou de fortes rafales ferment l’entrée. La progression suit ensuite le tracé à l’effort choisi. **Demi-tour** inverse le sens à la prochaine seconde de simulation. La marche reprend à la sortie. Les commandes de déplacement libre, de changement de tenue et de bivouac sont indisponibles sur la voie.
+
+Le [tracé de jeu](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/sacs.rs) reprend les 35 points du chemin 379620529 de [trails.geojson](../crates/pyren3d-viewer/assets/trails.geojson), © contributeurs OpenStreetMap, ODbL. Positions locales et altitudes sont arrondies au centimètre après projection avec les fonctions `xy` et `height` de [l’extracteur](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/conditions/extract.py) au niveau 4 de Maladeta. Le premier segment part de la position réelle du personnage. Entre les points de référence, le moteur mesure environ 351 m horizontaux, 311 m de D+ et 9 m de D−. Ce modèle simplifié sert uniquement au jeu.
+
+La sauvegarde conserve le segment, le sens et le point d’entrée. En suivi vérifié, chaque ordre indique le sens et l’effort pour une seconde. Le serveur recalcule la position, les charges et les récompenses. Une reprise retrouve le même segment. Un secours termine le parcours. Pour vérifier le rejeu avec les tuiles générées, lancer `cargo test --locked -p pyren3d-terrain --bin adventure sacs -- --ignored`.
 
 ### Règles des passages
 
