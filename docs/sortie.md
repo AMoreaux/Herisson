@@ -41,7 +41,27 @@ sunset, keep threshold 1 min / 100 m, `beforeunload` beyond 1 min moving,
 
 Launching a solo route starts the runner and clock immediately. Switching
 tabs during preparation has no effect on the start. On desktop, hiding
-the tab pauses the run until the player resumes. On mobile, switching apps
+the tab pauses the run until the player resumes, unless the solo route is
+visible in **Fenêtre flottante**. On desktop browsers with Document Picture
+in Picture, use the button next to the timer to move the 3D view into a
+floating window. Its footer shows elapsed time, distance, ascent and heart
+rate. The marker tracks actual effort against the athlete’s cardiac zone
+thresholds. Adjust the target intensity from 0 to 100% with **Cible**.
+The slider stays available during a manual pause and locks while a
+blocking decision is open. Playback speed remains in the main tab. A banner names a pending incident or alert without hiding the stats.
+Blocking alerts show their response buttons directly. For an optional
+incident, **Décider** opens the same paused choice as in the main tab.
+Choose a response in the floating window or use **Retour** to dismiss the
+incident panel. The next pending choice appears first if several coincide.
+Lamp settings stay open for multiple changes until **Retour**. The window
+keeps its size, and **Onglet** remains available for full details and
+additional controls such as playback speed. Both views use the same
+decision handlers and preserve manual pauses. Closing the window returns
+the view to the tab. If that tab is hidden, the usual pause applies. The
+window uses the same canvas and drives the existing simulation clock so
+the two windows never advance the runner independently.
+
+On mobile, switching apps
 suspends the simulation clock. Returning to the same session preserves the
 playback speed, manual pauses and pending decisions. If the light is already
 frozen at departure, « Fin de journée » stays in the forecast and journal

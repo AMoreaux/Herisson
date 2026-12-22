@@ -124,6 +124,37 @@ Dans les prairies, une marmotte se dresse et siffle avant de regagner son terrie
 
 Par beau temps, lève les yeux. Les vautours fauves prennent de la hauteur en resserrant leurs cercles, puis élargissent leur vol en planant. Le jeu simule ces ascendances à partir du soleil, des nuages, du vent et de la pluie. Les habitats sont fictifs. Tu gardes la main sur la marche et la caméra pendant toutes ces rencontres.
 
+### Suivre la marche en fenêtre flottante
+
+Sur ordinateur, si le navigateur prend en charge Document Picture in Picture,
+utilise **Fenêtre flottante** près de l’heure du massif. La vue 3D suit la
+marche guidée même quand tu changes d’onglet. La jauge colorée indique
+l’effort réel et la zone cardiaque. Le curseur **Cible** règle l’intensité
+demandée de 0 à 100 % sans changer la vitesse de simulation. Ses couleurs
+reprennent les seuils de la jauge cardiaque.
+
+Pendant le guidage, la distance restante et l’heure d’arrivée estimée dans
+le massif apparaissent en haut à gauche. En pause, seule la distance reste
+affichée. À droite, la goutte indique le bilan hydrique en millilitres
+(équilibre au centre) et l’éclair le pourcentage de glycogène restant.
+Le rouge et un point d’exclamation signalent le seuil de déshydratation,
+un risque de dilution ou une réserve de glycogène à 25 % ou moins.
+
+Survole la goutte ou l’éclair pour connaître l’objet utilisé et le stock
+restant. Un clic gauche boit une gorgée ou mange une portion. Un clic droit
+ouvre le choix de la flasque ou de l’aliment sans rien consommer. La sélection
+vaut pour cette fenêtre. Si l’objet choisi est épuisé, un clic propose les
+autres objets disponibles. L’eau non traitée demande confirmation.
+
+Par défaut, le jeu privilégie l’eau traitée et les objets à accès rapide.
+Les poudres à diluer se préparent dans le sac. Les arrêts nécessaires pour
+ouvrir le sac, les délais de digestion et l’absorption restent les mêmes.
+La consommation est bloquée en pause ou pendant une action incompatible.
+
+**Pause** et **Reprendre** agissent sur la même partie. La pause de sécurité
+après trois minutes d’inactivité reste active. Si tu fermes la fenêtre alors
+que l’onglet du jeu est masqué, l’aventure se met en pause.
+
 ### Faire une pause contemplative
 
 En vue **Poursuite** ou **Drone**, arrête-toi six secondes sans toucher aux commandes. Les commandes et les noms de sommets s’effacent. La caméra s’élève un peu et élargit le cadre pendant huit secondes, puis se pose. En vue **Immersive** ou si tu as activé la réduction des animations, le cadrage reste fixe.

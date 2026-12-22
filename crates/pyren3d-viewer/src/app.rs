@@ -535,6 +535,9 @@ fn occlusion_matters(tier: Tier, distance: f32) -> bool {
 extern "C" {
     #[wasm_bindgen(js_namespace = window, js_name = pyren3dMobileFrameDue)]
     fn mobile_frame_due(timestamp: f64) -> bool;
+
+    #[wasm_bindgen(js_namespace = window, js_name = pyren3dStartFrames)]
+    fn start_frames(callback: &js_sys::Function);
 }
 
 // The phone benchmark polls this counter, never the animation scheduler.
@@ -559,30 +562,9 @@ fn start_loop(app: App) {
         app_multiplayer::install_background(&state);
     }
 
-    let frame = Rc::new(RefCell::new(None::<Closure<dyn FnMut(f64)>>));
-    let frame_slot = frame.clone();
-    let state_loop = state.clone();
-    *frame_slot.borrow_mut() = Some(Closure::wrap(Box::new(move |time: f64| {
-        state_loop.borrow_mut().frame(time);
-        let window = web_sys::window().expect("window");
-        let _ = window.request_animation_frame(
-            frame
-                .borrow()
-                .as_ref()
-                .expect("frame closure")
-                .as_ref()
-                .unchecked_ref(),
-        );
-    }) as Box<dyn FnMut(f64)>));
-    let window = web_sys::window().expect("window");
-    let _ = window.request_animation_frame(
-        frame_slot
-            .borrow()
-            .as_ref()
-            .expect("frame closure")
-            .as_ref()
-            .unchecked_ref(),
-    );
+    let frame = Closure::<dyn FnMut(f64)>::new(move |time| state.borrow_mut().frame(time));
+    start_frames(frame.as_ref().unchecked_ref());
+    frame.forget();
 }
 
 fn listen(state: &Rc<RefCell<App>>) {
@@ -929,7 +911,9 @@ fn listen(state: &Rc<RefCell<App>>) {
         let _ = window.add_event_listener_with_callback(event, callback);
     }
     if let Some(document) = window.document() {
-        let _ = document.add_event_listener_with_callback("visibilitychange", callback);
+        for event in ["visibilitychange", "course-pip-change"] {
+            let _ = document.add_event_listener_with_callback(event, callback);
+        }
     }
     visibility.forget();
 

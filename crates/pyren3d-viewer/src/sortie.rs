@@ -576,17 +576,18 @@ pub fn wire(document: &web_sys::Document) {
     // Hidden tab or window minimised: no more frames, so the provisional
     // « Interrompue » bilan is written here. Desktop also pauses the run
     // at the next frame. Closing or reloading writes the report too.
-    let doc = document.clone();
-    listen(
-        document.unchecked_ref::<web_sys::EventTarget>(),
-        "visibilitychange",
-        move |_e: Event| {
-            if doc.hidden() {
-                write_provisional();
-                HIDDEN.with(|h| h.set(true));
-            }
-        },
-    );
+    for event in ["visibilitychange", "course-pip-change"] {
+        listen(
+            document.unchecked_ref::<web_sys::EventTarget>(),
+            event,
+            move |_e: Event| {
+                if crate::trail_mode::page_hidden() {
+                    write_provisional();
+                    HIDDEN.with(|h| h.set(true));
+                }
+            },
+        );
+    }
     let Some(window) = web_sys::window() else {
         return;
     };
