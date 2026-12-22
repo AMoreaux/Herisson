@@ -22,8 +22,12 @@ test("La carte du refuge annonce la sortie et conserve la recherche sans carte 2
 });
 
 test("Les sorties récentes passent en tête sans inverser les identifiants de trace", () => {
-  const html = renderBook("outings", {...state, tracks:[track, {...track, distance_m: 300}]});
-  assert.ok(html.indexOf('data-id="1"') < html.indexOf('data-id="0"'));
+  const data = {...state, tracks:[track, {...track, distance_m: 300}],
+    history:[...state.history, { distanceM: 300, ascentM: 5, earned: 15 }]};
+  const html = renderBook("outings", data, {entry:1});
+  assert.ok(html.indexOf("300 m") < html.indexOf("100 m"));
+  assert.match(html, /data-av="follow" data-id="0"/);
+  assert.match(renderBook("outings", data), /data-av="follow" data-id="1"/);
   assert.match(html, /Refuge → Col/);
   assert.match(html, /01:30/);
   assert.equal(html.match(/12 gouttes/g).length, 1);
@@ -41,4 +45,40 @@ test("Le passeport rassemble les secteurs parcourus et les observations", () => 
   const html = renderBook("passport", state);
   assert.match(html, /Territoire.*1 %/s);
   assert.match(html, /Faune.*1 \/ 7.*Isard/s);
+});
+
+test("Le journal conserve les bilans sans trace et ne confond pas deux trajets identiques", () => {
+  const data = {...state, tracks:[track, track], history:[...state.history, {distanceM:0, ascentM:0, cause:"Repos"}]};
+  const html = renderBook("outings", data);
+  assert.match(html, /Repos/);
+  assert.equal(html.match(/data-av="entry"/g).length, 4);
+  assert.doesNotMatch(html, /data-av="follow"/);
+  assert.match(renderBook("outings", data, {entry:2}), /data-av="follow" data-id="1"/);
+});
+
+test("Le carnet sépare le personnage, les objectifs et les collections", () => {
+  const data = {...state, avatar:{name:"Anne"}, pack:{}, status:{objective:{name:"Aneto",kind:"sommet"}}, journey:{...state.journey,pin:"sommet:1"}};
+  const book = renderBook("book",data);
+  assert.match(book, /Aneto/);
+  assert.match(book, /Objectifs.*Journal.*Collections/s);
+  assert.doesNotMatch(book, /data-av="(pack|athlete|shop|passages|passport|rescue)"/);
+  assert.match(renderBook("character",data), /Anne.*Mon sac.*Mes aptitudes/s);
+  assert.match(renderBook("collections",data), /Passeport.*Faune/s);
+});
+
+test("Le Journal distingue la sortie, le bilan avec incident et les traces internes", () => {
+  const recording = { at: 100, end: "Nuit", meters: 80, up: 20, down: 5, seconds: 62, profile: [[0, 1000], [80, 1020]] };
+  const incidents = [{ at: 30, title: "Chute", reason: "Terrain humide", choice: "Soigner", duration: 12 }];
+  const data = {
+    ...state, recordings: [recording], tracks: [{ ...track, internal: true }, track],
+    history: [{ ...state.history[0], incidents }],
+  };
+  const first = renderBook("outings", data);
+  assert.equal(first.match(/data-av="entry"/g).length, 2);
+  assert.match(first, /Aucune sortie en cours.*Nuit.*aria-label="Profil"/s);
+  assert.doesNotMatch(first, /Terrain humide|data-av="follow"/);
+  const report = renderBook("outings", data, { entry: 1 });
+  assert.match(report, /data-av="follow" data-id="1"/);
+  assert.match(report, /Soigner · 00:12.*Terrain humide/s);
+  assert.doesNotMatch(report, /aria-label="Profil"/);
 });

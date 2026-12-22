@@ -1,7 +1,7 @@
 import { nextGoals } from "./adventure-feed.js";
 import { refuge } from "./adventure-services.js";
 import { esc } from "./course.js";
-import { expeditions } from "./adventure-expeditions.js";
+import { challenges, expeditions } from "./adventure-expeditions.js";
 import { accessText, actions, button, clock, conditionsSource, date, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
 import { itinerary, inventory, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
 
@@ -27,7 +27,9 @@ export const names = {
   board: "Expéditions",
   advice: "Conseils du gardien",
   map: "Carte 3D",
-  outings: "Mes sorties",
+  outings: "Journal",
+  character: "Personnage",
+  collections: "Collections",
   feats: "Exploits",
   rewards: "Récompenses",
   report: "Bilan",
@@ -317,7 +319,11 @@ export function replay(s, track, id) {
   return button("follow", id === "live" ? "Revenir sur mes pas" : s.status.room ? "Sortir et refaire" : "Refaire", id);
 }
 
-function activitySummary(r) {
+export function activityLabel(r) {
+  return r ? (r.paused ? "Sortie en pause" : "Sortie en cours") : "Aucune sortie en cours";
+}
+
+export function activitySummary(r) {
   return clock(r.seconds) + " · " + activityStats(r);
 }
 
@@ -333,46 +339,73 @@ export function activityProfile(profile) {
   return profile.map(([m,h]) => Math.round(200*m/length) + "," + Math.round(32-30*(h-low)/span)).join(" ");
 }
 
-function outings(s) {
-  const names = new Map(s.places.filter(p => p.name).map(p => [p.id, p.name]));
-  // Reports use game time, tracks use wall time. Empty outings may lack a track.
-  const key = (distance, ascent, assisted, died) => JSON.stringify([distance, ascent, !!assisted, !!died]);
-  const reports = new Map();
-  for (const r of s.history || []) {
-    const k = key(r.distanceM, r.ascentM, r.assisted, r.died);
-    reports.set(k, reports.has(k) ? null : r);
+function outings(s, selection) {
+  const names = new Map((s.places || []).filter(p => p.name).map(p => [p.id, p.name]));
+  // The clocks differ. Only link one-to-one matches. Keep original GPS indices.
+  const key = (d, up, r) => JSON.stringify([d, up, !!r.assisted, !!r.died]);
+  const history = s.history || [];
+  const entries = history.map(report => ({ report }));
+  const matches = new Map();
+  for (const entry of entries) {
+    const r = entry.report;
+    const k = key(r.distanceM, r.ascentM, r);
+    matches.set(k, matches.has(k) ? null : entry);
   }
-  const keys = s.tracks.map(t => key(t.distance_m, t.ascent_m, t.assisted, t.died));
-  const seen = new Set();
-  for (const k of keys) {
-    if (seen.has(k)) reports.delete(k);
-    seen.add(k);
-  }
-  let hint = "";
-  const cards = s.tracks.map((t, i) => {
-    if (t.internal) return "";
-    const report = reports.get(keys[i]);
-    const reason = replayHint(s, t);
-    if (reason) hint = reason;
-    const stops = Object.entries(t.arrivals || {}).sort((a,b) => a[1] - b[1])
-      .map(([id]) => names.get(id)).filter(Boolean);
-    const route = [names.get(t.start), ...stops].filter((v,i,a) => v && v !== a[i-1]);
-    const title = route.length > 3 ? [route[0], "…", route.at(-1)] : route;
-    const duration = report?.elapsedS ?? t.points.at(-1)?.[2];
-    return '<article class="av-outing">' +
-      row(date(t.end_s), t.died ? "Décès" : t.assisted ? "Secours" : report ? drops(report.earned) : "") +
-      (title.length ? "<h3>" + esc(title.join(" → ")) + "</h3>" : "") +
-      note(metres(t.distance_m) + " · D+ " + num(t.ascent_m) + " m" + (duration ? " · " + clock(duration) : "")) +
-      actions(mapLink(s, String(i)), reason ? "" : replay(s, t, String(i))) + "</article>";
+  const tracks = s.tracks || [];
+  const keys = tracks.map(t => key(t.distance_m, t.ascent_m, t));
+  const unique = new Map();
+  keys.forEach((key, index) => {
+    if (!tracks[index].internal) unique.set(key, unique.has(key) ? null : index);
   });
-  const manual = (s.recordings || []).slice().reverse().map(r =>
-    '<article class="av-outing">' + row(date(r.at), esc(r.end)) + note(activitySummary(r)) +
-    `<svg viewBox="0 0 200 34" aria-label="Profil"><polyline fill="none" stroke="currentColor" points="${activityProfile(r.profile)}"/></svg></article>`);
-  const current = s.recordings ? (s.status.recording ? note(activitySummary(s.status.recording)) : "") : s.track.points?.length > 1
-    ? row("En cours", metres(s.distance)) + actions(mapLink(s, "live")) : "";
-  return '<section class="av-outings">' + current + (hint ? note(hint) : "") +
-    (manual.join("") + cards.reverse().join("") || note("Tes sorties terminées apparaîtront ici.")) +
-    actions(button("report", s.recordings ? "Bilan de récupération" : "Bilan")) + "</section>";
+  const unmatched = [];
+  tracks.forEach((track, i) => {
+    if (track.internal) return;
+    const k = keys[i];
+    const entry = matches.get(k);
+    if (entry && unique.get(k) === i) Object.assign(entry, { track, i });
+    else unmatched.push({ track, i });
+  });
+  const manual = (s.recordings || []).slice().reverse().map(recording => ({ recording }));
+  const list = [...manual, ...entries.reverse(), ...unmatched.reverse()];
+  const legacyStart = manual.length + history.length;
+  const selected = list[selection] ? Number(selection) : 0;
+  const cards = list.map(({ report: r, track: t, recording }, index) => {
+    if (recording) return `<button data-av="entry" data-id="${index}" aria-pressed="${index === selected}">
+      <small>${date(recording.at)}</small><b>Sortie · ${esc(recording.end)}</b>
+      <span>${activitySummary(recording)}</span></button>`;
+    const stops = Object.entries(t?.arrivals || {}).sort((a,b) => a[1] - b[1])
+      .map(([id]) => names.get(id)).filter(Boolean);
+    const route = [names.get(t?.start), ...stops].filter((v,i,a) => v && v !== a[i-1]);
+    const title = route.length > 3 ? [route[0], "…", route.at(-1)] : route;
+    const duration = r?.elapsedS ?? t?.points?.at(-1)?.[2];
+    const label = title.join(" → ") || r?.cause || (r ? "Bilan" : "Trace GPS");
+    const result = r || t;
+    return `<button data-av="entry" data-id="${index}" aria-pressed="${index === selected}">
+      <small>${date(r?.at ?? t?.end_s ?? 0)}${result.died ? " · Décès" : result.assisted ? " · Secours" : ""}</small>
+      <b>${esc(label)}</b><span>${metres(r?.distanceM ?? t?.distance_m)} · D+ ${num(r?.ascentM ?? t?.ascent_m)} m${duration ? " · " + clock(duration) : ""}</span></button>`;
+  });
+  const { report: r, track: t, i, recording } = list[selected] || {};
+  const j = s.journey || {};
+  const current = s.status?.recording;
+  return `<section class="av-outings">
+    <div class="av-current"><small data-trip-label>${activityLabel(current)}</small>
+    <b data-trip>${current ? activitySummary(current) : ""}</b>
+    <span data-earned>${drops(j.earned || 0)}</span>
+    ${s.track?.points?.length > 1 ? mapLink(s, "live") : ""}</div>
+    ${list.length ? `<div class="av-history"><div class="av-entries">
+      ${cards.slice(0, manual.length).join("")}
+      ${manual.length && history.length ? "<h3>Bilans de récupération</h3>" : ""}
+      ${cards.slice(manual.length, legacyStart).join("")}
+      ${unmatched.length ? "<h3>Traces GPS</h3>" + cards.slice(legacyStart).join("") : ""}
+    </div><article class="av-log-detail" tabindex="-1">
+      ${recording ? `<small>Profil · ${date(recording.at)}</small>
+        <svg viewBox="0 0 200 34" aria-label="Profil"><polyline fill="none" stroke="currentColor" points="${activityProfile(recording.profile)}"/></svg>`
+        : `<small>${r ? "Bilan" : "Trace GPS"} · ${date(r?.at ?? t?.end_s ?? 0)}</small>`}
+      ${t ? actions(mapLink(s, String(i)), replay(s, t, String(i))) : ""}
+      ${r ? reportDetails(r, j, selected === manual.length) : ""}
+    </article></div>` : note("Tes sorties terminées apparaîtront ici.")}
+    ${history.length ? metric(head("Secours", j.rescues), head("Sans secours", j.completed), head("Record", metres(j.longestM))) : ""}
+    </section>`;
 }
 
 export function searchPlaces(s, value) {
@@ -446,48 +479,38 @@ function returnWarning(j) {
   return j.pendingReturn ? note("Secours ou décès · prime de retour annulée (" + drops(j.pendingReturn) + ").") : "";
 }
 
+function reportDetails(t, j, latest) {
+  return training(t, j.skills) +
+    (latest ? nextRank(j.skills) : "") +
+    (t.returnPaid ? row("Retour autonome · inclus dans les gains", "+" + drops(t.returnPaid)) : "") +
+    (t.returnLost ? row("Prime de retour annulée", drops(t.returnLost)) : "") +
+    row("Effort", clock(t.elapsedS || 0) + " · D+ " + num(t.ascentM) + " m") +
+    row("Gagné", drops(t.earned)) +
+    row(t.died ? "Gouttes perdues" : "Secours", drops(t.fee)) +
+    row("Charge portée", num(t.carriedKg, 2) + " kg") +
+    row("Déficit hydrique", num(t.waterDeficitL, 2) + " L") +
+    row("Glycogène", num(t.glycogenG) + " g") +
+    fatigueRows(t.fatigue) +
+    (t.camp ? sleepDetails(t.camp, false) : "") +
+    (t.incidents || [])
+      .map((ev) => row(clock(ev.at) + " · " + ev.title, ev.choice + (ev.duration ? " · " + clock(ev.duration) : "")) + (ev.reason ? note(ev.reason) : ""))
+      .join("");
+}
+
 function report(s) {
   const j = s.journey;
+  const last = s.history.at(-1);
   return (
     (j.last?.died ? note("Décès · retour au refuge. Solde remis à zéro et contenants vidés. Matériel et découvertes conservés.") : "") +
-    metric(head("Secours", j.rescues), head("Autonomes", j.completed), head("Record", metres(j.longestM))) +
-    (s.history.length
-      ? [...s.history]
-          .reverse()
-          .map(
-            (t, i) =>
-              "<details " +
-              (!i ? "open" : "") +
-              "><summary>" +
-              date(t.at) +
-              " · " +
-              (t.died ? "Décès · " : "") + esc(t.cause) +
-              " · " +
-              metres(t.distanceM) +
-              "</summary>" +
-              training(t, j.skills) +
-              (!i ? nextRank(j.skills) : "") +
-              (t.returnPaid ? row("Retour autonome · inclus dans les gains", "+" + drops(t.returnPaid)) : "") +
-              (t.returnLost ? row("Prime de retour annulée", drops(t.returnLost)) : "") +
-              row("Effort", clock(t.elapsedS) + " · D+ " + num(t.ascentM) + " m") +
-              row("Gagné", drops(t.earned)) +
-              row(t.died ? "Gouttes perdues" : "Secours", drops(t.fee)) +
-              row("Charge portée", num(t.carriedKg, 2) + " kg") +
-              row("Déficit hydrique", num(t.waterDeficitL, 2) + " L") +
-              row("Glycogène", num(t.glycogenG) + " g") +
-              fatigueRows(t.fatigue) +
-              (t.camp ? sleepDetails(t.camp, false) : "") +
-              (t.incidents || [])
-                .map((ev) => row(clock(ev.at) + " · " + ev.title, ev.choice + (ev.duration ? " · " + clock(ev.duration) : "")) + (ev.reason ? note(ev.reason) : ""))
-                .join("") +
-              "</details>",
-          )
-          .join("")
+    metric(head("Secours", j.rescues), head("Sans secours", j.completed), head("Record", metres(j.longestM))) +
+    (last
+      ? "<h3>" + date(last.at) + " · " + esc(last.cause || "Sortie") + " · " + metres(last.distanceM) + "</h3>" +
+        reportDetails(last, j, true)
       : note("Ton premier bilan apparaîtra après une nuit complète ou un secours.")) +
     actions(button("outings", names.outings), button("athlete", "Ma progression"))
   );
 }
-function milestones(j) {
+export function milestones(j) {
   const goals = nextGoals(j);
   if (!goals.length) return "";
   return `<section class="av-skill"><h3>Prochains objectifs</h3>${goals.map(g =>
@@ -567,11 +590,13 @@ export function renderBook(view, s, gear = {}, command) {
     case "report":
       return report(s);
     case "map":
-      return '<section class="av-map-entry">' + actions(mapLink(s), button("outings", names.outings)) +
+      return '<section class="av-map-entry">' + actions(mapLink(s), button("autonomy", names.autonomy), button("passages", names.passages)) +
         '<input type="search" class="av-search" placeholder="Rechercher un lieu" aria-label="Rechercher un lieu"><div class="av-results"></div>' +
         "</section>";
     case "outings":
-      return outings(s);
+      return chapter("outings", outings(s, gear.entry));
+    case "collections":
+      return chapter("collections", menu(["passport", "feats", "animals", "records", "rewards"]));
     case "refuge":
     case "kitchen":
     case "bench":
@@ -684,42 +709,66 @@ export function renderBook(view, s, gear = {}, command) {
         )
       );
     }
-    default: {
-      const labels = { ...names, summit: "Choisir mon sommet", pack: s.here?.guarded ? "Équipement" : "Mon sac" };
-      const group = (title, items) => '<section><h3>' + title + '</h3>' + menu(items, labels) + '</section>';
-      return `<div class="av-journal">
-        <div class="av-hero"><canvas width="276" height="350" data-model aria-label="Mon personnage"></canvas>
-          <div><small>MON AVENTURE</small><h3>${esc(s.avatar.name)}</h3>
-          <span data-trip>${metres(s.distance ?? j.distanceM)} · D+ ${num(s.ascent ?? j.ascentM)} m</span></div>
-          ${button("rescue", "Secours")}
-        </div>
+    case "character":
+      return `<div class="av-journal"><div class="av-hero">
+        <canvas width="276" height="350" data-model tabindex="0" aria-label="Mon personnage"></canvas>
+        <div><small>PERSONNAGE</small><h3>${esc(s.avatar.name)}</h3></div></div>
         ${guideCard(j, true)}
-        ${metric(head("Gains", drops(j.earned)), head("Eau", num(s.pack.waterMl) + " ml"), head("Charge", num(s.pack.massG) + " g"))}
-        <div class="av-mission">${journalMission(s.status)}</div>
-        ${summitGoal(s)}
-        ${s.here && !s.here.guarded ? button("dorm", "Dormir gratuitement dans l’abri") : ""}
-        <div class="av-chapters">
-          ${group("Personnage", ["pack", "athlete"])}
-          ${group("Aventure", [...(s.ambition ? [] : ["summit"]), ...(s.status.mapped === false && !s.dailyRoute ? [] : ["outings"]), "report", s.status.room ? "board" : "autonomy"])}
-          ${group("Collection", ["passport", "feats", "animals", "records", "rewards"])}
-          ${group("Monde", ["passages", "people"])}
-        </div>
-        ${j.pin ? actions(button("pin", "Abandonner l’expédition"), s.status.gps !== false && j.pin.includes(":") ? button("route", "Trajet vers l’objectif", j.pin) : "") : ""}
+        ${metric(head("Eau", num(s.pack.waterMl) + " ml"), head("Charge", num(s.pack.massG) + " g"))}
+        ${menu(["pack", "athlete", "people"], { ...names, pack: s.here?.guarded ? "Équipement" : "Mon sac" })}
         ${s.pack.zoom ? actions(button("sight", "Jumelles ×" + s.pack.zoom)) : ""}
-      </div>`;
-    }
+        </div>`;
+    default:
+      return chapter("book", objectives(s));
   }
 }
 
-export function journalMission(status, live = {}) {
+export const chapters = { book: "Objectifs", outings: "Journal", collections: "Collections" };
+
+function chapter(current, body) {
+  return `<nav class="av-pages" aria-label="Carnet">${Object.entries(chapters).map(([id, title]) =>
+    button(id, title, "", current === id ? 'aria-current="page"' : "")).join("")}</nav>
+    <div class="av-page">${body}</div>`;
+}
+
+function objectives(s) {
+  const { journey: j, status } = s;
+  const quests = challenges(s);
+  const target = quests.find(q => q.id === j.pin) || status.objective;
+  const ascent = `<progress data-ascent aria-label="Dénivelé avant la nuit" max="1500" value="${status.climbed ?? s.ascent ?? 0}"></progress>`;
+  const art = kind => `<svg aria-hidden="true" viewBox="0 0 80 68"><use href="assets/refuge-quests.svg#${["refuge", "col", "lac", "isard", "dplus1500"].includes(kind) ? kind : "sommet"}"/></svg>`;
+  const objective = target && j.pin ? `<div class="av-target">${art(target.kind || target.id)}
+    <div><small>Objectif suivi</small><h3>${esc(target.name)}</h3>
+    ${target.distance != null ? `<span data-target-distance>${metres(target.distance)} à vol d’oiseau</span>` : esc(target.goal || "")}
+    ${target.prize && target.goal ? " · " + drops(target.prize) : ""}
+    ${target.id === "dplus1500" ? ascent : ""}</div></div>` : "";
+  return `<div class="av-log-grid"><section>
+    ${objective}
+    ${j.pendingReturn ? note("Retour au refuge sans secours · +" + drops(j.pendingReturn)) : ""}
+    <div class="av-mission">${journalMission(status, {}, j.pin)}</div>
+    ${j.pin ? actions(status.gps !== false && j.pin.includes(":") ? main("route", "Calculer le trajet", j.pin) : "", button("pin", "Abandonner l’expédition")) : ""}
+    ${status.room && s.here?.guarded ? actions(main("board", "Tableau des expéditions")) : ""}
+    ${s.here && !s.here.guarded ? button("dorm", "Dormir gratuitement dans l’abri") : ""}
+    <div class="av-target">${art("sommet")}<div><small>Mon sommet</small>
+    ${summitGoal(s) || button("summit", "Choisir mon sommet")}</div></div>
+    </section><section><h3>Défis</h3>
+    ${quests.filter(q => q.id !== j.pin).map(q => `<div class="av-challenge">${art(q.id)}<div>
+      <b>${esc(q.name)}</b><span>${esc(q.goal)}${q.prize ? " · " + drops(q.prize) : ""}</span>
+      ${q.id === "dplus1500" ? ascent : ""}
+      </div>${status.room ? button("pin", "Démarrer", q.id) : ""}</div>`).join("") || note(j.pin ? "Aucun autre défi" : "Défis terminés")}
+    <div data-goals>${milestones(j)}</div></section></div>`;
+}
+
+export function journalMission(status, live = {}, pin = "") {
   if (status.incident) return main("incident", "Décision en attente");
   if (status.rest) return note("Repos · " + clock(Math.ceil(status.rest.remaining)));
-  if (status.room) return actions(main("refuge", status.at || "Refuge"), button("shop", "Boutique"));
+  if (status.room) return "";
   if (status.door?.ready && !status.busy) return main("journal-door", "Entrer au refuge");
   if (live.walkRemaining != null)
     return '<small>' + (live.walkPaused || live.paused ? "En pause" : "En route") + '</small><b>' +
-      esc(live.walkName || "Destination") + " · " + metres(live.walkRemaining) + "</b>";
+      esc(live.walkName || "Destination") + " · " + metres(live.walkRemaining) + "</b>" +
+      (live.walkTotal > 0 && !live.suspendedWalk ? `<progress aria-label="Trajet en cours" value="${Math.max(0, live.walkTotal - live.walkRemaining)}" max="${live.walkTotal}"></progress>` : "");
   if (status.door) return main("journal-door", "Rejoindre la porte");
   if (status.goal) return main("start", "Rejoindre " + (status.goal.name || "le premier refuge"));
-  return status.objective ? note("Objectif · " + status.objective.name) : "";
+  return status.objective || pin ? "" : note("Exploration libre");
 }
