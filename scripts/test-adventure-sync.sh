@@ -32,6 +32,7 @@ insert into auth.identities values
 \i supabase/migrations/20261219120000_adventure_saves.sql
 \i supabase/migrations/20261219121000_adventure_presence.sql
 
+\i supabase/migrations/20261222120000_adventure_sessions.sql
 set role anon;
 do $$
 begin
@@ -81,6 +82,34 @@ begin
   assert public.adventure_sync(a, 2, new_id, gen_random_uuid(), data, true)->>'revision' = '3';
   assert public.adventure_sync(a, 3, first_id, gen_random_uuid(), next_data)->>'conflict' = 'true';
   assert public.adventure_sync(a)->>'id' = new_id::text;
+  assert public.adventure_sync(a,p_session=>first_id,p_action=>'claim')->>'revision'='3';
+  assert public.adventure_sync(a,p_session=>new_id,p_action=>'claim')->>'busy'='true';
+  assert public.adventure_sync(a,p_session=>first_id,p_action=>'history')->>'payload'=next_data;
+  assert public.adventure_sync(a,p_session=>new_id,p_action=>'takeover')->>'revision'='3';
+  assert public.adventure_sync(a,3,new_id,gen_random_uuid(),data,false,first_id)->>'busy'='true';
+  assert public.adventure_sync(a,p_session=>first_id,p_action=>'release')->>'busy'='true';
+  assert public.adventure_sync(a,3,new_id,gen_random_uuid(),data)->>'conflict'='true';
+  assert public.adventure_sync(a,p_session=>new_id,p_action=>'renew')->>'revision'='0';
+  for i in 1..6 loop
+    perform public.adventure_sync(a,3,p_payload=>replace(next_data,'42',i::text),p_session=>new_id,p_action=>'archive');
+  end loop;
+  assert public.adventure_sync(a,p_session=>new_id,p_action=>'history',p_index=>4)->>'payload'=replace(next_data,'42','2');
+  assert public.adventure_sync(a,p_session=>new_id,p_action=>'history')->>'payload'=replace(next_data,'42','6');
+  assert public.adventure_sync(a,3,gen_random_uuid(),gen_random_uuid(),replace(next_data,'42','6'),
+    true,new_id,'restore')->>'revision'='4';
+  assert public.adventure_sync(a,p_session=>new_id,p_action=>'history')->>'payload'=data;
+  perform public.adventure_sync(a,4,p_payload=>'{"simulation":{},"runner":{},"pack":{"transfer_seq":1}}',
+    p_session=>new_id,p_action=>'archive');
+  begin
+    perform public.adventure_sync(a,4,gen_random_uuid(),gen_random_uuid(),
+      '{"simulation":{},"runner":{},"pack":{"transfer_seq":1}}',true,new_id,'restore');
+    raise exception 'stale transfer restored';
+  exception when raise_exception then
+    assert sqlerrm='history unavailable after transfer';
+  end;
+  assert public.adventure_sync(a,p_session=>first_id,p_action=>'claim',p_previous=>new_id)->>'revision'='4';
+  perform public.adventure_sync(a,p_session=>first_id,p_action=>'release');
+  assert public.adventure_sync(a,p_session=>new_id,p_action=>'claim')->>'revision'='4';
   perform set_config('request.jwt.claim.sub', b::text, true);
   assert public.adventure_sync(b)->>'revision' = '0';
   begin
@@ -93,6 +122,17 @@ begin
     raise exception 'cross-account read';
   exception when insufficient_privilege then null;
   end;
+end $$;
+reset role;
+update public.adventure_sessions set expires_at=now()-interval '1 second';
+set role authenticated;
+do $$
+declare uid uuid := '00000000-0000-0000-0000-000000000001';
+begin
+  perform set_config('request.jwt.claim.sub',uid::text,true);
+  assert public.adventure_sync(uid,p_session=>gen_random_uuid(),p_action=>'claim')->>'revision'='4';
+  assert not has_function_privilege('authenticated','public.adventure_checkpoint(uuid,bigint,uuid,uuid,text,boolean)','execute');
+  assert not has_table_privilege('authenticated','public.adventure_history','select');
 end $$;
 reset role;
 insert into auth.users select ('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid

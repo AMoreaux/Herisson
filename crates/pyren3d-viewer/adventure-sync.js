@@ -125,9 +125,9 @@ export class SaveReplica {
     this.remember({ id: row.id, revision: row.revision, hash: hash ?? (await digest(row.payload)) });
     return this.read() === row.payload;
   }
-  async inspect() {
+  async inspect(snapshot) {
     this.guard();
-    const row = await this.request({});
+    const row = snapshot ?? await this.request({});
     const raw = this.read();
     const meta = this.receipt;
     if (!row.revision) return { kind: meta.revision ? "missing" : raw ? "local" : "empty", row };
@@ -190,7 +190,7 @@ export class SaveReplica {
   }
   // Start a new lineage only with the server's acknowledgement. A stale
   // offline device has no implicit path to publish the previous character.
-  async replace(raw, base) {
+  async replace(raw, base, restoring = false) {
     this.guard();
     const write = random(),
       id = random();
@@ -200,6 +200,7 @@ export class SaveReplica {
       p_write: write,
       p_payload: raw,
       p_replace: !!base.revision,
+      ...(restoring && { p_action: "restore" }),
     });
     this.guard();
     if (row.conflict || row.write !== write || row.id !== id || row.payload !== raw)
@@ -288,10 +289,10 @@ export async function confirmReplacement(character, ask, attaching = false) {
   return (
     (await ask(
       "Confirmer le remplacement",
-      [character, "Le remplacement sera définitif. Tes autres modes de jeu resteront inchangés."],
+      [character, "La sauvegarde du compte rejoindra l’historique limité aux cinq versions précédentes."],
       [
         ["", "Conserver mon personnage"],
-        ["replace", "Remplacer définitivement", "danger"],
+        ["replace", "Remplacer le personnage", "danger"],
       ],
     )) === "replace"
   );
@@ -370,7 +371,8 @@ export async function startAdventure(createAvatar, valid = () => true) {
     status = local,
     warning = "",
     unsaved = false;
-  const visibleStatus = () => (unsaved ? "Sauvegarde impossible · Réessayer" : status);
+  const visibleStatus = () =>
+    unsaved ? "Sauvegarde impossible · Réessayer" : displaced ? occupied : status;
   const check = () => {
     if (!active() || (!joined && !valid()) || closing) throw new Error(inactive);
   };
@@ -381,14 +383,59 @@ export async function startAdventure(createAvatar, valid = () => true) {
     const label = document.getElementById("adventure-status");
     if (label) label.textContent = visibleStatus();
   }
+  const token = random();
+  const sessionKey = keyOf(owner, "session");
+  const occupied = "Session active sur un autre appareil";
+  let held = false, heartbeat, displaced = false;
+
+  async function sessionRequest(fields) {
+    const row = await exchange(owner, { ...fields, p_session: token }, signal);
+    if (row.busy) {
+      held = false;
+      displaced = true;
+      if (joined && active() && !closing) {
+        update(local, occupied);
+        if (!command("hud-now").paused) command("hud-control", { name: "pause" });
+      }
+      throw new Error(occupied);
+    }
+    return row;
+  }
+
+  async function acquire(interactive) {
+    let row;
+    try {
+      // The Web Lock proves that this browser no longer has a live writer.
+      row = await sessionRequest({ p_action: "claim", p_previous: localStorage.getItem(sessionKey) });
+    } catch (error) {
+      if (error.message !== occupied || !interactive) throw error;
+      if (await ask(occupied, [
+        "Reprendre ici suspendra la synchronisation sur l’autre appareil. Ses derniers pas peuvent encore être hors ligne.",
+      ], [["", "Annuler"], ["take", "Reprendre ici", "primary"]]) !== "take") return null;
+      check();
+      row = await sessionRequest({ p_action: "takeover" });
+    }
+    check();
+    held = true;
+    localStorage.setItem(sessionKey, token);
+    displaced = false;
+    return replica.inspect(row);
+  }
+
   function stop() {
+    clearInterval(heartbeat);
+    if (held && navigator.onLine && active()) {
+      held = false;
+      void exchange(owner, { p_session: token, p_action: "release" }, new AbortController().signal)
+        .catch(() => {}); // The lease expires independently of the browser.
+    }
     clearTimeout(timer);
     lifetime.abort();
     if (current?.close === close) current = null;
     release();
   }
   function schedule(delay) {
-    if (unsaved || operating || closing || !active() || !remote || !navigator.onLine || status === conflict)
+    if (displaced || unsaved || operating || closing || !active() || !remote || !navigator.onLine || status === conflict)
       return;
     if (timer != null && delay >= 60000) return;
     clearTimeout(timer);
@@ -405,23 +452,23 @@ export async function startAdventure(createAvatar, valid = () => true) {
     } catch {
       /* The engine already committed the checkpoint atomically. */
     }
-    update(status === conflict ? conflict : local);
+    update(status === conflict ? conflict : local, displaced ? occupied : "");
     schedule(e.type === "adventure-checkpoint" ? 350 : 60000);
   }
   function upload() {
-    if (unsaved || !remote || !navigator.onLine || !active() || status === conflict) return;
+    if (displaced || unsaved || !remote || !navigator.onLine || !active() || status === conflict) return;
     if (pending) return pending;
     pending = (async () => {
       try {
         // After a timeout, the previous write might already be committed.
-        if (replica.receipt.pending) {
-          const result = await replica.inspect();
+        if (!held || replica.receipt.pending) {
+          const result = held ? await replica.inspect() : await acquire(false);
           if (result.kind === "same") return update(synced);
           if (result.kind !== "local") return update(conflict);
         }
         update(await replica.push());
       } catch {
-        update(local, retryMessage);
+        update(local, displaced ? occupied : retryMessage);
         schedule(60000);
       } finally {
         pending = null;
@@ -517,8 +564,9 @@ export async function startAdventure(createAvatar, valid = () => true) {
       throw new Error("La sauvegarde distante est introuvable. La partie locale est conservée.");
     if (!usable(row.payload))
       throw new Error("Version du compte incompatible. Les deux copies sont conservées.");
-    if (entering && kind === "remote") {
+    if (kind === "remote" && (entering || command("hud-now").paused)) {
       await replica.useRemote(row);
+      relaunch();
       update(synced);
       return true;
     }
@@ -534,7 +582,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
       [
         kind === "replaced"
           ? "Ce personnage a été remplacé sur un autre appareil. L’ancienne partie ne peut plus être publiée."
-          : "Les progressions sont différentes. Seule la version choisie sera conservée.",
+          : "Les progressions sont différentes. L’autre version sera conservée dans les cinq sauvegardes précédentes.",
         "Compte · " + summary(row.payload, row.updated),
         "Cet appareil · " + localSummary(),
       ],
@@ -562,6 +610,9 @@ export async function startAdventure(createAvatar, valid = () => true) {
       const status = await replica.push(row);
       if (status !== synced) throw new Error("Le compte a progressé. Compare de nouveau les deux versions.");
     } else {
+      if (kind !== "replaced" && usable(replica.read())) {
+        await sessionRequest({ p_action: "archive", p_revision: row.revision, p_payload: replica.read() });
+      }
       await replica.useRemote(row);
       relaunch();
     }
@@ -620,6 +671,45 @@ export async function startAdventure(createAvatar, valid = () => true) {
     }
   }
 
+  async function history() {
+    const base = replica.receipt;
+    let index = 0;
+    while (true) {
+      const row = await sessionRequest({ p_action: "history", p_index: index });
+      check();
+      const actions = [];
+      const currentPack = JSON.parse(replica.read())?.pack;
+      const validSave = row.payload && usable(row.payload);
+      const previousPack = validSave ? JSON.parse(row.payload)?.pack : null;
+      const blocked = currentPack?.loan || previousPack?.loan ||
+        (currentPack?.transfer_seq ?? 0) !== (previousPack?.transfer_seq ?? 0);
+      if (validSave && !blocked)
+        actions.push(["restore", "Restaurer cette sauvegarde", "primary"]);
+      if (row.payload && index < 4) actions.push(["older", "Plus ancienne"]);
+      if (index) actions.push(["newer", "Plus récente"]);
+      actions.push(["", "Fermer"]);
+      const choice = await ask("Historique des sauvegardes",
+        [row.payload ? summary(row.payload, row.updated) : "Aucune sauvegarde plus ancienne.",
+          row.payload && blocked && "Restauration indisponible en raison d’un prêt ou d’un transfert de matériel."],
+        actions);
+      check();
+      if (!choice) return;
+      if (choice === "restore") {
+        if (await ask("Restaurer cette aventure ?", [
+          summary(row.payload, row.updated),
+          "Ta partie actuelle rejoindra l’historique. Les autres appareils devront reprendre la version restaurée.",
+        ], [["", "Annuler"], ["yes", "Restaurer", "primary"]]) !== "yes") return;
+        check();
+        await replica.replace(row.payload, base, true);
+        check();
+        relaunch();
+        update(synced);
+        return;
+      }
+      index += choice === "older" ? 1 : -1;
+    }
+  }
+
   async function manage() {
     if (!joined || operating || closing || !active()) return;
     operating = true;
@@ -634,12 +724,14 @@ export async function startAdventure(createAvatar, valid = () => true) {
       if (remote && navigator.onLine)
         actions.push([
           "sync",
-          status === conflict ? "Comparer les versions" : "Synchroniser maintenant",
+          displaced ? "Reprendre ici" : status === conflict ? "Comparer les versions" : "Synchroniser maintenant",
           "primary",
         ]);
       if (offline && navigator.onLine) actions.push(["online", "Revenir en ligne", "primary"]);
-      if (remote && navigator.onLine && status !== conflict)
+      if (held && navigator.onLine && status !== conflict && !unsaved) {
+        actions.push(["history", "Historique des sauvegardes"]);
         actions.push(["restart", "Recommencer l’aventure", "danger"]);
+      }
       actions.push(["", "Fermer"]);
       const selected = await ask(
         "Mon aventure",
@@ -662,9 +754,11 @@ export async function startAdventure(createAvatar, valid = () => true) {
         location.replace("/#aventure");
         return;
       }
-      if (selected === "sync") {
-        const result = await replica.inspect();
-        if ((await resolve(result, false)) && result.kind === "local") update(await replica.push());
+      if (selected === "sync" || selected === "history") {
+        const result = held ? await replica.inspect() : await acquire(true);
+        if (!result || !(await resolve(result, false))) return;
+        if (result.kind === "local") update(await replica.push());
+        if (selected === "history" && status === synced) await history();
         return;
       }
       if (selected === "restart") {
@@ -690,7 +784,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
   }
 
   async function reconcile(after) {
-    if (!remote || !navigator.onLine || operating || !joined || closing || !active())
+    if (!remote || !held || !navigator.onLine || operating || !joined || closing || !active())
       throw new Error(retryMessage);
     if (!after && status === conflict) throw new Error(conflict);
     operating = true;
@@ -723,7 +817,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
 
   try {
     check();
-    replica = new SaveReplica(owner, localStorage, (fields) => exchange(owner, fields, signal), active);
+    replica = new SaveReplica(owner, localStorage, sessionRequest, active);
     window.addEventListener("adventure-locked", stop, { signal });
     // Back can be pressed before the router has received a session to close.
     window.addEventListener("hashchange", () => {
@@ -732,9 +826,11 @@ export async function startAdventure(createAvatar, valid = () => true) {
     let result;
     while (remote && navigator.onLine) {
       try {
-        result = await replica.inspect();
+        result = await acquire(true);
+        if (!result) return null;
         break;
-      } catch {
+      } catch (error) {
+        if (displaced) throw error;
         check();
         if (replica.read() !== null) {
           update(local, retryMessage);
@@ -754,7 +850,17 @@ export async function startAdventure(createAvatar, valid = () => true) {
     if (!(await recover(result))) return null;
     if (result) {
       if (!(await resolve(result, true))) return null;
-      await attach(replica.receipt);
+      if (result.kind === "local") {
+        try {
+          const state = await replica.push();
+          if (state === conflict) throw new Error(conflict);
+          update(state);
+        } catch (error) {
+          if (displaced || error.message === conflict) throw error;
+          update(local, retryMessage);
+        }
+      }
+      if (!replica.receipt.pending) await attach(replica.receipt);
     }
     check();
     const raw = replica.read();
@@ -792,6 +898,28 @@ export async function startAdventure(createAvatar, valid = () => true) {
     command("join-adventure", { avatar });
     joined = true;
     document.body.dataset.adventure = "";
+    if (remote) {
+      window.addEventListener("visibilitychange", () => {
+        if (document.hidden && !operating && !closing && active() && !displaced) {
+          try {
+            command("save-adventure");
+            void upload();
+          } catch {
+            update(local, retryMessage);
+          }
+        }
+      }, { signal });
+      const renew = async () => {
+        if (!active() || closing || !held || !navigator.onLine || operating || pending) return;
+        try {
+          await sessionRequest({ p_action: "renew" });
+        } catch {
+          if (active() && !displaced) update(local, retryMessage);
+        }
+      };
+      heartbeat = setInterval(renew, 30000);
+      window.addEventListener("focus", renew, { signal });
+    }
     current = { close, manage, reconcile, status: visibleStatus };
     update(status, warning);
     startCache((value) => {
@@ -804,7 +932,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
             connectPeople(
               owner,
               signal,
-              () => active() && !closing && status !== conflict && replica.receipt.revision > 0,
+              () => held && active() && !closing && status !== conflict && replica.receipt.revision > 0,
             );
         })
         .catch(() => {

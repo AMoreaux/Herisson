@@ -242,6 +242,26 @@ deux versions dans le carnet. Recommencer exige deux confirmations et un
 nouvel identifiant d’aventure confirmé par le serveur pour un compte connecté.
 Une ancienne copie ne peut plus publier le personnage précédent.
 
+Appliquer la [migration des sessions](../supabase/migrations/20261222120000_adventure_sessions.sql)
+avant de servir le nouveau client. À l’ouverture en ligne, le jeu réserve la session
+et lit la sauvegarde dans la même requête. Une progression locale seule est envoyée
+avant la reprise. La session se renouvelle toutes les 30 secondes et un autre
+appareil peut la reprendre sans confirmation après 90 secondes sans renouvellement.
+Un retour dans le même navigateur réutilise la preuve locale sous verrou Web Locks.
+Un changement d’appareil explicite invalide immédiatement les écritures de
+l’ancienne session. Celle-ci se met en pause au prochain contrôle. Une panne réseau
+n’empêche pas de jouer sur la copie locale. Deux appareils hors ligne peuvent
+encore diverger et le joueur doit alors choisir la progression à reprendre.
+
+Dans le carnet, toucher le statut puis **Historique des sauvegardes**.
+Le compte garde les cinq versions précédentes, y compris une copie locale
+écartée lors d’un conflit ordinaire. Chaque nouvelle sauvegarde synchronisée
+peut évincer la plus ancienne. Restaurer demande confirmation, conserve la
+version courante et crée un nouvel identifiant d’aventure. Une corde prêtée
+ou une différence de compteur de transferts empêche la restauration.
+Les tests locaux sont `bash scripts/test-adventure-sync.sh` (PostgreSQL)
+et `node scripts/test-adventure-session.mjs` (Chromium, services simulés).
+
 Seule une partie Aventure existante peut être reprise hors ligne.
 Les anciennes versions du cache qui autorisaient le jeu sans compte sont
 ignorées. Les sauvegardes locales sont conservées.
