@@ -317,8 +317,12 @@ export function replay(s, track, id) {
   return button("follow", id === "live" ? "Revenir sur mes pas" : s.status.room ? "Sortir et refaire" : "Refaire", id);
 }
 
-export function activitySummary(r) {
-  return clock(r.seconds) + " · " + metres(r.meters) + " · D+ " + num(r.up) + " m · D− " + num(r.down) + " m";
+function activitySummary(r) {
+  return clock(r.seconds) + " · " + activityStats(r);
+}
+
+export function activityStats(r) {
+  return metres(r.meters) + " · D+ " + num(r.up) + " m · D− " + num(r.down) + " m";
 }
 
 export function activityProfile(profile) {

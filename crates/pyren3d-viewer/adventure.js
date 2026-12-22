@@ -10,7 +10,7 @@ import { button, gearTime, drop, lanternTime, setText } from "./adventure-ui.js"
 import { esc } from "./course.js";
 import { expeditionCard, expeditionProgress, groupBriefing, previewOffers } from "./adventure-expeditions.js";
 import {
-  activityProfile, activitySummary, renderBook, journalMission, summitChoices,
+  activityProfile, activityStats, renderBook, journalMission, summitChoices,
   routePreview,
   metres,
   num,
@@ -170,7 +170,7 @@ export function mountActivity(load, command, notice, warning = () => "") {
   const icon = path => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
   panel.innerHTML = `
     <div class="av-quest-panel" hidden>
-      <button data-action="details" aria-expanded="false" aria-controls="av-expedition">
+      <button data-action="details" aria-controls="av-expedition">
         ${icon("M5 21V4q3-2 7 0t7 0v10q-3 2-7 0t-7 0")}<b>Expédition</b><span></span>${icon("m9 6 6 6-6 6")}
       </button>
       <button id="av-group-status" type="button" hidden></button>
@@ -178,7 +178,7 @@ export function mountActivity(load, command, notice, warning = () => "") {
     </div>
     <section class="av-recording" aria-label="Sortie">
       <div class="av-reading" hidden>
-        <b></b>
+        <b></b><time></time>
         <svg class="rh-chart" viewBox="0 0 200 34" preserveAspectRatio="none" role="img" aria-label="Profil de la sortie"><polyline fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
         <output></output>
       </div>
@@ -186,7 +186,7 @@ export function mountActivity(load, command, notice, warning = () => "") {
         <button data-action="start">${icon("M7 4l12 8-12 8Z")}Démarrer une sortie</button>
         <button data-action="pause" aria-label="Mettre la sortie en pause">${icon("M8 5v14M16 5v14")}Pause</button>
         <button data-action="resume" aria-label="Reprendre la sortie">${icon("M7 4l12 8-12 8Z")}Reprendre</button>
-        <button data-action="finish">${icon("M6 6h12v12H6z")}Terminer la sortie</button>
+        <button data-action="finish" aria-label="Terminer la sortie">${icon("M6 6h12v12H6z")}Terminer</button>
         <button data-action="outings" title="Historique des sorties" aria-label="Historique des sorties">${icon("M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v5l3 2")}</button>
       </div>
     </section>
@@ -200,12 +200,14 @@ export function mountActivity(load, command, notice, warning = () => "") {
   const card = panel.querySelector("#av-expedition");
   const partners = panel.querySelector("#av-group-status");
   let quest, meter, abandonButtons;
-  function expand(html = "") {
-    card.innerHTML = html;
+  function showExpedition(html = "") {
+    card.innerHTML = html ? `
+      <button data-action="back" aria-label="Retour à l’activité">${icon("m15 6-6 6 6 6")}Activité</button>
+      <strong></strong>${html}` : "";
     card.hidden = !html;
     meter = card.querySelector("progress");
     abandonButtons = card.querySelectorAll('[data-action="abandon"], [data-action="confirm"]');
-    buttons.details.setAttribute("aria-expanded", String(!card.hidden));
+    if (html) card.querySelector("button").focus({ preventScroll: true });
   }
   function confirmAbandon(ask) {
     const [actions, confirmation] = card.querySelectorAll(".av-quest-actions");
@@ -222,10 +224,14 @@ export function mountActivity(load, command, notice, warning = () => "") {
     event.stopPropagation();
     error.textContent = "";
     try {
+      if (action === "back") {
+        showExpedition();
+        buttons.details.focus({ preventScroll: true });
+        return;
+      }
       if (action === "details") {
-        if (!card.hidden) return expand();
         const state = command("info", { view: "board" });
-        if (state.journey.pin === quest) expand(expeditionCard(state, command));
+        if (state.journey.pin === quest) showExpedition(expeditionCard(state, command));
         return;
       }
       if (action === "more") {
@@ -237,7 +243,7 @@ export function mountActivity(load, command, notice, warning = () => "") {
       if (action === "confirm") {
         if (card.querySelector(".av-group-warning").textContent !== warning()) return confirmAbandon(true);
         command("pin", { id: "" });
-        return expand();
+        return showExpedition();
       }
       if (action === "outings") return load(action, "");
       command("record", { id: action });
@@ -251,13 +257,15 @@ export function mountActivity(load, command, notice, warning = () => "") {
   };
   return function updateActivity(j) {
     if (quest !== j.quest) {
-      if (!card.hidden) expand();
+      if (!card.hidden) showExpedition();
       error.textContent = "";
     }
     quest = j.quest;
     const r = j.recording;
     const goal = expeditionProgress(j);
     if (!card.hidden) {
+      setText(card.querySelector("strong"), j.objective?.id === quest
+        ? j.objective.name + " · " + metres(j.objective.distance) + " à vol d’oiseau" : goal);
       if (meter && meter.value !== Math.floor(j.climbed)) meter.value = Math.floor(j.climbed);
       const blocked = !!(j.rest || j.busy || j.incident);
       for (const button of abandonButtons) {
@@ -267,7 +275,6 @@ export function mountActivity(load, command, notice, warning = () => "") {
     buttons.details.hidden = !goal;
     objective.hidden = !goal && partners.hidden;
     objective.toggleAttribute("data-site", !!quest && j.objective?.id === quest);
-    objective.toggleAttribute("data-guided", !!j.guidedQuest);
     setText(buttons.details.querySelector("span"), goal);
     buttons.start.hidden = !!r;
     buttons.pause.hidden = !r || r.paused;
@@ -276,14 +283,15 @@ export function mountActivity(load, command, notice, warning = () => "") {
     reading.hidden = !r;
     if (!r) return;
     reading.classList.toggle("av-paused", r.paused);
-    setText(reading.querySelector("b"), r.paused ? "Sortie en pause" : "Sortie en cours");
-    setText(reading.querySelector("output"), activitySummary(r));
+    setText(reading.querySelector("b"), r.paused ? "Sortie en pause" : "Sortie");
+    setText(reading.querySelector("time"), clock(r.seconds));
+    setText(reading.querySelector("output"), activityStats(r));
     const line = activityProfile(r.profile);
     if (profile.getAttribute("points") !== line) profile.setAttribute("points", line);
   };
 }
 
-export function adventureDesk() {
+export function adventureDesk(stopWalk) {
   const controls = document.createElement("section");
   controls.id = "av-quick";
   controls.hidden = true;
@@ -340,6 +348,7 @@ export function adventureDesk() {
     group = import("./adventure-party.js")
       .then((m) => {
         m.installParty(command, compass, {
+          stopWalk,
           alert: title => feed.announce({ kind: "context", name: title + " · Volet Activité" }),
           briefing: id => groupBriefing(command("info", { view: "board" }), id, command),
           pack: (id, detailed) => {

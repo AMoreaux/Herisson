@@ -17,7 +17,7 @@ const label = {
   rope: "le portage de la corde",
   leader: "la tête de cordée",
 };
-let launcher, caption, panel, compass, following, noticeTimer, selectedMember;
+let launcher, caption, panel, modal, walking, compass, following, noticeTimer, selectedMember;
 let command,
   section,
   lastDraw = "",
@@ -178,7 +178,7 @@ export function canPropose() {
 
 export async function proposeQuest(goal) {
   await submit("propose", { goal });
-  if (live && panel && !panel.open) panel.showModal();
+  showGroup();
 }
 
 function resolveGoal(id) {
@@ -256,11 +256,24 @@ export function abandonWarning() {
   return impact + (unchanged.length ? " Aucun changement pour " + unchanged.join(" et ") + "." : "");
 }
 
+function closeGroup() {
+  if (!panel || panel.hidden) return;
+  panel.hidden = true;
+  selectedMember = undefined;
+  if (modal.open) modal.close();
+  else if (!journal?.room) document.getElementById("av-group-status")?.focus({ preventScroll: true });
+}
+
 export function showGroup() {
   if (!live || !panel || section.hidden) return;
   if (preparingGoal()) refreshBriefing(preparingGoal());
+  const parent = journal?.room ? modal : document.getElementById("rh-stats-info");
+  parent.append(panel);
+  panel.hidden = false;
+  lastDraw = "";
   draw();
-  if (!panel.open) panel.showModal();
+  if (journal?.room && !modal.open) modal.showModal();
+  else panel.querySelector("button")?.focus({ preventScroll: true });
 }
 
 export function tripSummary(s) {
@@ -272,7 +285,7 @@ export function tripSummary(s) {
   if (phase === "preparing") {
     const ready = total("ready");
     if (team.length === 1) return "Inviter des partenaires";
-    if (ready === team.length) return "Tous prêts";
+    if (ready === team.length) return ready + " accords sur " + team.length;
     return ready ? ready + "/" + team.length + (ready > 1 ? " prêts" : " prêt") : "Préparation";
   }
   if (states[s.self] === "withdrawn") return "Objectif abandonné";
@@ -300,9 +313,11 @@ function renderTrip(parent, s, name, rows) {
   const box = element(parent, "div");
   box.className = "party-expedition";
   const status = tripSummary(s);
-  element(box, "small", trip.phase === "interrupted" ? "Fin de la tentative collective" :
-    trip.phase === "live" && status === "Au refuge" ? "Expédition lancée" : status).setAttribute("role", "status");
-  brief(box, preparing && briefing ? briefing : { name: tripName || "Objectif du groupe" });
+  if (journal?.room || trip.phase !== "live") {
+    element(box, "small", trip.phase === "interrupted" ? "Fin de la tentative collective" :
+      trip.phase === "live" && status === "Au refuge" ? "Expédition lancée" : status).setAttribute("role", "status");
+    brief(box, preparing && briefing ? briefing : { name: tripName || "Objectif du groupe" });
+  }
   if (preparing && lead) {
     for (const row of rows.filter(r => r.propose)) {
       const guest = element(box, "div");
@@ -330,7 +345,7 @@ function renderTrip(parent, s, name, rows) {
       const { need, warning, pack } = briefing;
       if (need || warning) element(box, "span", [need, warning].filter(Boolean).join(" · ")).className = "party-needs";
       if (!ready) {
-        const prepare = button(box, "Préparer mon sac", () => { panel.close(); actions.pack(trip.goal, pack); });
+        const prepare = button(box, "Préparer mon sac", () => { closeGroup(); actions.pack(trip.goal, pack); });
         if (need) prepare.className = "party-primary";
       }
       if (s.members.length > 1 || ready) {
@@ -349,12 +364,14 @@ function renderTrip(parent, s, name, rows) {
       element(box, "small", "Attends les autres pour valider l’expédition.");
       return;
     }
-    const recording = journal?.recording;
-    const details = [recording ? recording.paused ? "Sortie en pause" : "Sortie en cours" : "Aucune sortie en cours",
-      journal?.guidedQuest && "GPS actif"].filter(Boolean);
-    element(box, "small", details.join(" · "));
+    if (journal?.room) {
+      const recording = journal.recording;
+      const details = [recording ? recording.paused ? "Sortie en pause" : "Sortie en cours" : "Aucune sortie en cours",
+        journal.guidedQuest && "GPS actif"].filter(Boolean);
+      element(box, "small", details.join(" · "));
+    }
     if (!journal?.guidedQuest && trip.goal.includes(":") && ["walking", "hut"].includes(mine))
-      button(box, "Suivre le GPS", () => { panel.close(); actions.guide(trip.goal); }).className = "party-primary";
+      button(box, "Suivre le GPS", () => { closeGroup(); actions.guide(trip.goal); }).className = "party-primary";
   } else {
     const left = s.members.find(m => trip.states[m.id] === "withdrawn");
     const cause = !left ? "Un partenaire a quitté le groupe." :
@@ -368,45 +385,33 @@ function renderTrip(parent, s, name, rows) {
 
 // The room has its own controls. Outdoors the activity sheet is the only
 // entry point, including before a goal is chosen and after leaving a quest.
-export function groupRow(s, quest, title, attention) {
-  const trip = s.expedition;
-  const related = trip && (!quest || quest === trip.goal);
-  const shared = related && trip.phase === "live" && trip.states[s.self] !== "withdrawn";
-  const team = shared ? participants(s) : s.members;
-  if (!team.length) return { team, label: title, status: "" };
-  const partner = shared && team.length === 2 && team.find(m => m.id !== s.self);
-  const label = team.length === 1 ? "Mon groupe" : (s.confirmed ? "Cordée" : "Groupe") + " · " + team.length;
-  const status = attention || !related ? title : tripSummary(s);
-  return { team, label, partner, status: status === label ? "" : status };
+export function groupRow(s, title, attention) {
+  const count = s.members.length;
+  if (!count) return { label: title, status: "" };
+  const trip = s.expedition && tripSummary(s);
+  const status = attention ? title : trip && trip !== "En route" ? trip :
+    count + (count > 1 ? " joueurs" : " joueur");
+  return { label: s.confirmed ? "Voir la cordée" : "Voir le groupe", status };
 }
 
-function renderGroupStatus(s, name, title, attention) {
+function renderGroupStatus(s, title, attention) {
   const hud = document.getElementById("av-group-status");
   if (!hud) return;
   hud.hidden = section.hidden || !!journal?.room;
   hud.replaceChildren();
+  hud.toggleAttribute("data-group", !!s.members.length);
   if (hud.hidden) {
     hud.removeAttribute("data-need");
     return;
   }
-  const row = groupRow(s, journal?.quest, title, attention);
-  if (row.team.length) {
-    const list = element(hud, "span");
-    list.setAttribute("aria-hidden", "true");
-    for (const m of row.team) {
-      const badge = element(list, "i", m.id === s.self ? "Moi" : [...name(m.id)][0]?.toUpperCase());
-      badge.dataset.state = m.absent ? "away" : s.expedition?.states[m.id] || "present";
-      badge.title = name(m.id) + " · " + (stageNames[badge.dataset.state] || (m.tied ? "Encordé" : "Présent"));
-    }
-  }
-  element(hud, "b", row.partner ? name(row.partner.id) : row.label);
+  const row = groupRow(s, title, attention);
+  element(hud, "b", row.label);
   element(hud, "span", row.status);
-  if (attention && !hud.hasAttribute("data-need") && !panel.open && !hud.getClientRects().length)
+  if (attention && !hud.hasAttribute("data-need") && panel.hidden && !hud.getClientRects().length)
     actions.alert(title);
   hud.toggleAttribute("data-need", attention);
   hud.onclick = showGroup;
-  hud.setAttribute("aria-haspopup", "dialog");
-  updateDistance(s);
+  hud.setAttribute("aria-controls", "party-actions");
 }
 
 // Private positions arrive much more often than roster changes. Updating
@@ -420,15 +425,32 @@ export function partnerGap(dx, dy, heading) {
   return Math.round(gap) + " m" + (ahead > .8 ? " devant" : ahead < -.8 ? " derrière" : " d’écart");
 }
 
-function updateDistance(s) {
-  if (s.expedition?.phase !== "live" || participants(s).length !== 2 || s.paused) return;
+export function partnerInfo(s, member, heading, moving) {
   const self = s.members.find(m => m.id === s.self);
-  const partner = participants(s).find(m => m.id !== s.self);
-  if (!self || !partner || s.expedition.states[partner.id] !== "walking" ||
-      s.expedition.states[self.id] !== "walking") return;
-  const target = document.querySelector("#av-group-status > span:last-child");
-  const label = partnerGap(partner.x - self.x, partner.y - self.y, walkingHeading);
-  if (target && !target.parentElement.hasAttribute("data-need") && label && target.textContent !== label) target.textContent = label;
+  const states = s.expedition?.states;
+  const fallback = { gap: "", exchange: "À confirmer à l’arrêt, à 5 m maximum." };
+  if (!self || !member || member.id === self.id || member.absent || s.paused ||
+      (states && (states[self.id] !== "walking" || states[member.id] !== "walking"))) return fallback;
+  const dx = member.x - self.x, dy = member.y - self.y;
+  const gap = partnerGap(dx, dy, heading);
+  if (!gap) return fallback;
+  const exchange = Math.hypot(dx, dy) > 5 ? "Rapprochez-vous à 5 m ou moins, puis arrêtez-vous." :
+    moving ? "À portée · Arrête-toi pour échanger." : "À portée · Vous devez être tous les deux à l’arrêt.";
+  return { gap, exchange };
+}
+
+function updateDistance(s) {
+  if (panel.hidden || journal?.room) return;
+  const hint = panel.querySelector(".party-range");
+  for (const target of panel.querySelectorAll("[data-gap]")) {
+    const member = s.members.find(m => m.id === target.dataset.gap);
+    const { gap, exchange } = partnerInfo(s, member, walkingHeading, walking);
+    const profileGear = selectedMember && !s.expedition && !member.absent;
+    const label = gap || (profileGear ? "" : memberStatus(s, member));
+    if (target.hidden !== !label) target.hidden = !label;
+    if (target.textContent !== label) target.textContent = label;
+    if (hint && hint.textContent !== exchange) hint.textContent = exchange;
+  }
 }
 
 async function request(action) {
@@ -583,7 +605,7 @@ async function submit(op, fields = {}) {
     if (op === "accept") incoming = null;
     if (op === "leave") {
       leaving = false;
-      panel?.close();
+      closeGroup();
     }
     if (op === "leader") notice = "Proposition envoyée. Le groupe doit être à l’arrêt pour changer de chef.";
     if (supplies.has(op)) notice = "Proposition envoyée. Reste à l’arrêt jusqu’à la réponse.";
@@ -622,10 +644,14 @@ function button(parent, text, action) {
   return b;
 }
 
+function equipment(m) {
+  return m.tied ? "Encordé" : m.harness ? "Baudrier équipé" : "Sans baudrier";
+}
+
 function memberStatus(s, m) {
   if (m.absent) return "Absent";
   const trip = s.expedition;
-  if (!trip) return m.tied ? "Encordé" : m.harness ? "Baudrier équipé" : "Sans baudrier";
+  if (!trip) return equipment(m);
   const state = trip.states[m.id];
   if (trip.phase === "interrupted" && state !== "withdrawn" && state !== "arrived") return "En solo";
   return stageNames[state] || "En attente";
@@ -638,6 +664,8 @@ function selectMember(id) {
   const focus = id ? panel.querySelector(".party-back") :
     [...panel.querySelectorAll("[data-member]")].find(row => row.dataset.member === previous);
   panel.scrollTop = 0;
+  const container = journal?.room ? modal : panel.closest("#rh-sheet-body");
+  if (container) container.scrollTop = 0;
   focus?.focus({ preventScroll: !!id });
 }
 
@@ -651,12 +679,15 @@ function renderMembers(parent, s, name) {
   const list = element(parent, "div");
   list.className = "party-roster";
   for (const m of s.members) {
-    const row = button(list, "", () => selectMember(m.id));
+    const own = m.id === s.self && !journal?.room;
+    const row = own ? element(list, "div") : button(list, "", () => selectMember(m.id));
     row.dataset.member = m.id;
-    row.disabled = s.paused;
-    initials(row, name(m.id));
-    element(row, "b", name(m.id) + (m.id === s.leader ? " · chef" : ""));
-    const state = element(row, "em", memberStatus(s, m));
+    const label = own ? "Moi" : name(m.id);
+    initials(row, label);
+    element(row, "b", label + (m.id === s.leader ? " · chef" : ""));
+    const gear = own && (!s.expedition || s.expedition.states[m.id] === "walking");
+    const state = element(row, "em", gear ? equipment(m) : memberStatus(s, m));
+    if (!own) state.dataset.gap = m.id;
     if (s.expedition && !m.absent) state.dataset.state = s.expedition.states[m.id];
   }
 }
@@ -665,15 +696,16 @@ export function exchangeChoices(items) {
   const choices = [];
   for (const item of items) {
     if (!(item.qty > 0)) continue;
-    if (item.kind === "food") choices.push({ op: "food", item: item.id, title: "Donner une ration", detail: item.name });
+    if (item.kind === "food") choices.push({ op: "food", item: item.id, title: "Proposer une ration", detail: item.name });
     if (item.kind === "bottle" && !item.untreated && item.waterMl >= 150)
-      choices.push({ op: "water", item: item.id, title: "Donner 150 ml d’eau", detail: item.name });
+      choices.push({ op: "water", item: item.id, title: "Proposer 150 ml d’eau", detail: item.name });
     if (item.id === "corde-30") choices.push({ op: "rope", item: item.id, title: "Confier la corde", detail: "Portage · 30 m" });
   }
   return choices;
 }
 
 const actionPaths = {
+  stop: "M8 5v14M16 5v14",
   food: "m3 16 13-13 5 5-13 13z M6 13l5 5m2-12 5 5",
   water: "M12 2C10 6 5 10 5 14a7 7 0 0 0 14 0c0-4-5-8-7-12ZM9 14q0 3 3 3",
   rope: "M12 20a8 8 0 1 1 8-8 5 5 0 0 1-10 0 2 2 0 0 1 4 0M12 20h9",
@@ -694,7 +726,7 @@ function memberAction(parent, op, title, detail, action) {
   control.append(svg);
   const text = element(control, "span");
   element(text, "b", title);
-  element(text, "small", detail);
+  if (detail) element(text, "small", detail);
   return control;
 }
 
@@ -708,28 +740,37 @@ function renderMember(s, member, name, rows) {
   initials(identity, name(id));
   const person = element(identity, "span");
   element(person, "strong", name(id));
-  const status = [id === s.leader && "Chef du groupe", s.expedition && memberStatus(s, member),
-    !s.expedition && member.absent && "Absent", member.tied && "Encordé"].filter(Boolean);
-  if (status.length) element(person, "small", status.join(" · "));
-  element(person, "small", (member.harness ? "Baudrier équipé" : "Sans baudrier") + (member.rope ? " · Corde 30 m" : ""));
-  if (self || member.absent) return;
+  const status = element(person, "small");
+  const gear = equipment(member) + (member.rope ? " · Corde 30 m" : "");
+  if (id === s.leader) element(status, "span", "Chef du groupe");
+  if (s.expedition || member.absent || !journal?.room)
+    element(status, "span", memberStatus(s, member)).dataset.gap = id;
+  element(status, "span", gear);
+  // A brief reconnection must not send the player back to the roster.
+  // Keep the profile readable while exchanges and movement are unavailable.
+  if (self || member.absent || s.paused) return;
   const guide = rows.find(row => row.id === id && row.guide);
   if (guide && (guide.watching || !s.expedition ||
       (s.expedition.phase === "live" && s.expedition.states[id] !== "withdrawn"))) {
-    memberAction(box, "follow", guide.watching ? "Ne plus suivre" : "Suivre",
-      guide.watching ? "Reprendre la main" : "Marche automatique derrière ce joueur",
+    memberAction(box, "follow", guide.watching ? "Ne plus suivre" : "Suivre " + name(id),
+      !guide.watching && walking && !following && "Met le GPS en pause",
       () => followPlayer(guide.watching ? null : id));
   }
+  const exchanges = element(box, "div");
+  exchanges.className = "party-exchanges";
   const choices = exchangeChoices(command("info").pack.items);
   if (choices.length) {
-    element(box, "small", "Échanges").className = "party-subtitle";
-    for (const { op, item, title, detail } of choices)
-      memberAction(box, op, title, detail, () => submit(op, { item, target: id, nonce: uuid() }));
-    element(box, "small", "À confirmer à l’arrêt, à moins de 5 m.");
-  } else element(box, "small", "Aucune provision ni corde à proposer.");
+    element(exchanges, "b", "Échanges").className = "party-subtitle";
+    element(exchanges, "small", "À confirmer à l’arrêt, à 5 m maximum.").className = "party-range";
+    for (const { op, item, title, detail } of choices) {
+      const multiple = choices.filter(c => c.op === op).length > 1;
+      memberAction(exchanges, op, title, multiple && detail, () => submit(op, { item, target: id, nonce: uuid() }));
+    }
+  } else element(exchanges, "small", "Aucune provision ni corde à proposer.");
   if (s.leader === s.self)
-    memberAction(box, "leader", "Proposer la tête du groupe", "Tout le groupe doit être à l’arrêt",
+    memberAction(box, "leader", "Passer la tête du groupe", "Tout le groupe doit être à l’arrêt",
       () => submit("leader", { target: id, nonce: uuid() }));
+  if (walking && !journal?.room) memberAction(box, "stop", "Arrêter ma marche", "", actions.stopWalk);
 }
 
 // Tracking only uses positions already shared in the massif. The 30 m
@@ -757,7 +798,7 @@ export function followPlayer(id) {
     return;
   }
   following = id;
-  panel.close();
+  closeGroup();
   draw();
 }
 
@@ -796,10 +837,10 @@ function draw() {
   }
   panel.dataset.notice = notice;
   const memberText = s.members.map((m) => [name(m.id), m.id, m.absent, m.tied, m.harness, m.rope]);
-  const selected = panel.open && !s.paused && s.members.find(m => m.id === selectedMember);
+  const selected = !panel.hidden && s.members.find(m => m.id === selectedMember);
   if (!selected) selectedMember = undefined;
   const key = JSON.stringify([
-    live, selectedMember,
+    live, selectedMember, walking,
     incoming,
     notice,
     memberText,
@@ -822,8 +863,8 @@ function draw() {
     [...declined],
   ]);
   if (key === lastDraw) {
-    if (tracked && !s.expedition && !attention) {
-      const current = document.querySelector(s.members.length ? "#av-group-status > span:last-child" : "#av-group-status b");
+    if (tracked && !s.members.length && !attention) {
+      const current = document.querySelector("#av-group-status b");
       if (current && current.textContent !== title) current.textContent = title;
     }
     return updateDistance(s);
@@ -831,15 +872,16 @@ function draw() {
   section.dataset.members = s.members.length;
   lastDraw = key;
   section.hidden = !live || !(incoming || s.members.length || urgent || notice || rows.length);
-  renderGroupStatus(s, name, title, attention);
+  renderGroupStatus(s, title, attention);
   if (section.hidden) {
-    panel.close();
+    closeGroup();
     return;
   }
-  const prior = panel.open && panel.contains(document.activeElement) ? document.activeElement : null;
+  if (panel.hidden) return;
+  const prior = panel.contains(document.activeElement) ? document.activeElement : null;
   panel.replaceChildren();
-  if (panel.open) queueMicrotask(() => {
-    if (!panel.open) return;
+  queueMicrotask(() => {
+    if (panel.hidden) return;
     if (!prior || prior.isConnected || panel.contains(document.activeElement) && document.activeElement !== panel) return;
     const match = [...panel.querySelectorAll("button")].find(el => prior.dataset.member
       ? el.dataset.member === prior.dataset.member
@@ -856,12 +898,16 @@ function draw() {
         ? "Groupe · " + s.members.length + " joueurs"
         : incoming ? "Invitation de groupe" : s.expedition ? "Mon groupe" : "Rencontres";
   panel.setAttribute("aria-label", selected ? "Fiche de " + name(selected.id) : "Groupe et cordée");
-  if (selected) {
-    const back = button(summary, "Groupe", () => selectMember());
+  if (selected || !journal?.room) {
+    const back = button(summary, selected ? "Groupe" : "Activité", selected ? () => selectMember() : closeGroup);
     back.className = "party-back";
-    back.setAttribute("aria-label", "Retour au groupe");
-  } else element(summary, "strong", heading);
-  button(summary, "×", () => panel.close()).setAttribute("aria-label", "Fermer");
+    back.setAttribute("aria-label", selected ? "Retour au groupe" : "Retour à l’activité");
+  }
+  if (!selected && !journal?.room && !s.confirmed && !s.paused && s.members.length > 1) {
+    element(summary, "strong", "Groupe");
+    element(summary, "small", s.members.length + " joueurs").className = "party-count";
+  } else if (!selected || s.paused) element(summary, "strong", heading);
+  if (journal?.room) button(summary, "×", closeGroup).setAttribute("aria-label", "Fermer");
   if (notice) element(summary, "span", notice).setAttribute("role", "status");
   if (s.retry)
     element(
@@ -903,17 +949,23 @@ function draw() {
       draw();
     });
   }
-  if (selected) return renderMember(s, selected, name, rows);
+  if (selected) {
+    renderMember(s, selected, name, rows);
+    return updateDistance(s);
+  }
   if (s.expedition) renderTrip(panel, s, name, rows);
   else if (s.members.length) renderMembers(panel, s, name);
+  updateDistance(s);
   if (s.paused) return;
   if (s.members.length > 1) {
     const self = s.members.find(m => m.id === s.self);
     const line = element(panel, "div");
     line.className = "party-rope";
-    button(line, self?.tied ? "Se désencorder" : "S’encorder", () => submit(self?.tied ? "untie" : "tie"));
-    element(line, "small", s.confirmed ? "Restez à portée de corde." : self?.tied
-      ? "En attente des partenaires" : "Un baudrier chacun, une corde pour le groupe.");
+    const hint = s.confirmed ? "Restez à portée de corde." : self?.tied
+      ? "En attente des partenaires" : "Un baudrier chacun, une corde pour le groupe.";
+    const tie = memberAction(line, "rope", self?.tied ? "Se désencorder" : "S’encorder", hint,
+      () => submit(self?.tied ? "untie" : "tie"));
+    tie.setAttribute("aria-label", self?.tied ? "Se désencorder" : "S’encorder");
   }
   for (const { id, name, watching, propose, guide } of rows) {
     if (s.ids.includes(id) || (s.expedition?.phase === "preparing" && propose)) continue;
@@ -948,28 +1000,29 @@ export function installParty(dispatch, navigation, controls) {
   section = document.getElementById("adventure-party");
   if (section) {
     section.replaceChildren();
-    panel = element(document.body, "dialog");
+    modal = element(document.body, "dialog");
+    modal.id = "party-modal";
+    modal.setAttribute("aria-label", "Groupe et cordée");
+    modal.setAttribute("closedby", "any");
+    panel = element(modal, "section");
     panel.id = "party-actions";
-    panel.setAttribute("aria-label", "Groupe et cordée");
-    panel.onkeydown = (event) => event.stopPropagation();
-    panel.oncancel = event => {
+    panel.hidden = true;
+    modal.onkeydown = event => event.stopPropagation();
+    modal.oncancel = event => {
       if (!selectedMember) return;
       event.preventDefault();
       selectMember();
     };
-    panel.onclose = () => {
-      if (selectedMember && !panel.open) {
-        selectedMember = undefined;
-        lastDraw = "";
-      }
+    modal.onclose = () => {
+      if (!modal.open && modal.contains(panel)) closeGroup();
     };
-    panel.setAttribute("closedby", "any");
     launcher = button(section, "", showGroup);
     caption = element(launcher, "span");
     launcher.setAttribute("aria-haspopup", "dialog");
     signal.addEventListener("abort", () => {
       clearTimeout(noticeTimer);
       panel.remove();
+      modal.remove();
     }, { once: true });
     lastDraw = "";
   }
@@ -1061,8 +1114,11 @@ export function installParty(dispatch, navigation, controls) {
 }
 
 export function updateParty(s) {
-  const changedGuide = journal?.room !== s?.journal?.room || journal?.guidedQuest !== s?.journal?.guidedQuest ||
+  const moving = s?.walkRemaining != null || !!s?.journal?.following;
+  if (journal?.room !== s?.journal?.room || !s?.journal) closeGroup();
+  const changedGuide = moving !== walking || journal?.room !== s?.journal?.room || journal?.guidedQuest !== s?.journal?.guidedQuest ||
     journal?.quest !== s?.journal?.quest || journal?.recording?.paused !== s?.journal?.recording?.paused;
+  walking = moving;
   journal = s?.journal;
   const next = !!journal;
   if (next === live) {

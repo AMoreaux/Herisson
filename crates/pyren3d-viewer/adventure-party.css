@@ -23,15 +23,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-#adventure-party > button::before {
+#adventure-party > button::before,
+#av-group-status::before,
+#rh-mobile:has(#av-group-status[data-group]:not([hidden])) #rh-dots button:last-child:not([aria-current=true])::before {
   content: "";
   flex: 0 0 18px;
   height: 18px;
-  background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2373d4f4' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='9' cy='8' r='3.5'/%3E%3Cpath d='M2 20v-1a7 5 0 0 1 14 0v1M16 5a3 3 0 0 1 0 6m2 4q4 1 4 5'/%3E%3C/svg%3E");
+  background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2390e9d2' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='9' cy='8' r='3.5'/%3E%3Cpath d='M2 20v-1a7 5 0 0 1 14 0v1M16 5a3 3 0 0 1 0 6m2 4q4 1 4 5'/%3E%3C/svg%3E");
 }
 #adventure-party > button.attention { background: #174868; color: white; }
 #adventure-party > button:hover { background: #214156; }
-#party-actions {
+#party-modal {
   box-sizing: border-box;
   width: min(352px, calc(100vw - 28px));
   max-height: 84dvh;
@@ -45,8 +47,8 @@
   font: 500 14px/1.4 Inter, system-ui, sans-serif;
   overflow-wrap: anywhere;
 }
-#party-actions::backdrop { background: #030d1866; }
-#party-actions[open], #party-actions div {
+#party-modal::backdrop { background: #030d1866; }
+#party-actions:not([hidden]), #party-actions div {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -118,7 +120,7 @@
 
 #party-actions {
   & .party-roster { gap: 0; }
-  & .party-roster button {
+  & .party-roster [data-member] {
     display: flex;
     flex: 1 0 100%;
     align-items: center;
@@ -128,12 +130,12 @@
     padding: 5px 0;
     text-align: left;
     font-size: 14px;
-    & + button { border-top: 1px solid #ffffff10; }
+    & + [data-member] { border-top: 1px solid #ffffff10; }
     & b { flex: 1; font-weight: 550; }
     & em { color: #bbccdc; font: 500 13px/1.35 Inter, system-ui, sans-serif; text-align: right; max-width: 46%; }
     & em:is([data-state="ready"], [data-state="arrived"]) { color: #98e3cf; }
-    &::after { content: "›"; color: #9db8ce; font-size: 19px; }
-    &:hover { background: #ffffff08; }
+    &:is(button)::after { content: "›"; color: #9db8ce; font-size: 19px; }
+    &:is(button):hover { background: #ffffff08; }
   }
   & .party-initial {
     display: grid;
@@ -173,32 +175,95 @@
       & strong + small:not(:last-child) { color: #98e3cf; }
     }
     & .party-subtitle { margin-top: 10px; font-weight: 650; color: #f3f8fd; }
-    & .party-action {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      background: #1a3043;
-      padding: 9px 12px;
-      text-align: left;
-      & b { font-weight: 600; }
-      & small { font-size: 12px; }
-      & svg {
-        width: 19px;
-        height: 19px;
-        flex: none;
-        fill: none;
-        stroke: #91d6f9;
-        stroke-width: 1.8;
-        stroke-linecap: round;
-        stroke-linejoin: round;
-      }
-      &[data-op="follow"] {
-        color: #a0efde;
-        background: #1a3e40;
-        & svg { stroke: currentColor; }
-        & small { color: #c1e3df; }
-      }
-      &[data-op="leader"] { margin-top: 10px; }
+    & .party-exchanges { display: grid; gap: inherit; }
+    & .party-identity small span:not([hidden]) ~ span::before { content: " · "; }
+  }
+  & .party-action {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: #1a3043;
+    padding: 9px 12px;
+    text-align: left;
+    & b { font-weight: 600; }
+    & small { font-size: 12px; }
+    & svg {
+      width: 19px;
+      height: 19px;
+      flex: none;
+      fill: none;
+      stroke: #91d6f9;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    &[data-op="follow"] {
+      color: #a0efde;
+      background: #1a3e40;
+      & svg { stroke: currentColor; }
+      & small { color: #c1e3df; }
+    }
+    &[data-op="leader"] { margin-top: 10px; }
+  }
+}
+
+#race-hud #party-actions:not([hidden]) {
+  grid-column: 1 / -1;
+  width: 100%;
+  max-height: 64dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  gap: 4px;
+  padding: 0 4px;
+  font: 500 13px/1.35 Inter, system-ui, sans-serif;
+  text-align: left;
+  overflow-wrap: anywhere;
+  & button { min-height: 36px; border: 0; font: inherit; color: inherit; }
+  & .party-heading .party-back { flex-basis: 100%; justify-content: start; color: #90e9d2; background: transparent; }
+  & .party-heading strong { color: inherit; font-size: 16px; }
+  & .party-heading .party-count { flex-basis: auto; }
+  & .party-expedition { border: none; padding-block: 0; }
+  & .party-roster [data-member] {
+    flex-wrap: nowrap;
+    min-height: 40px;
+    background: transparent;
+    & + [data-member] { border-top: 1px solid var(--rh-line); }
+  }
+  & .party-initial { background: #224850; color: #c6f4ea; }
+  & .party-profile { gap: 3px; }
+  & .party-identity { padding-bottom: 5px; }
+  & .party-identity .party-initial { flex-basis: 36px; height: 36px; font-size: 16px; }
+  & .party-identity strong { font-size: 17px; }
+  & .party-action {
+    background: transparent;
+    border-radius: 0;
+    border-top: 1px solid var(--rh-line);
+    width: 100%;
+    padding: 6px 2px;
+    & svg { stroke: currentColor; }
+    &[data-op="follow"] { background: #204844; color: #9bf0d8; border: 0; border-radius: 8px; padding-inline: 10px; }
+    &[data-op="stop"] { color: #ffae79; }
+    &[data-op="leader"] { margin-top: 0; }
+  }
+  & .party-leave { color: #ffbcac; padding-inline: 0; background: transparent; }
+  & button:hover { background-color: #ffffff10; }
+}
+body[data-mobile] #race-hud #party-actions:not([hidden]) {
+  overflow: visible;
+  max-height: none;
+  & button, & .party-roster [data-member] { min-height: 44px; }
+  @media (orientation: landscape) and (min-width: 600px) and (max-height: 540px) {
+    & .party-profile {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start;
+      column-gap: 18px;
+    }
+    & .party-exchanges {
+      grid-column: 2;
+      grid-row: 1 / 5;
+      padding-left: 14px;
+      border-left: 1px solid var(--rh-line);
+      & .party-subtitle { margin-top: 0; }
     }
   }
 }

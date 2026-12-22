@@ -1031,7 +1031,7 @@ function init() {
   });
   const pages = mobileSheet && mobileActions(root, () => { clearTimeout(hold); hands.cancel(); });
   const layout = hudLayout(root, () => { clearTimeout(hold); hands.cancel(); }, setExpanded);
-  const adventure = adventureDesk();
+  const adventure = adventureDesk(() => control("stop-walk"));
   const mapTools = touchView && mobileMapTools(touchView);
   const dream = mountCampDream(
     departing => { adventureCommand(departing ? "camp-departure-skip" : "camp-view"); tick(); },
@@ -1678,6 +1678,14 @@ function init() {
       let action = e.key === "Tab" && !live.discovery && !live.ready && terrain && !e.shiftKey && !menu ? "plan" : null;
       if (e.key === "Escape" && !by("rh-options").hidden) {
         action = "more";
+      } else if (e.key === "Escape" && live.adventure && !menu && !document.querySelector("dialog[open]")) {
+        const back = root.querySelector('#party-actions:not([hidden]) .party-back, #av-expedition [data-action="back"]');
+        if (back?.getClientRects().length) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (!e.repeat) back.click();
+          return;
+        }
       } else if (e.key === "Escape" && menu) {
         if (menu === "state" && live.walkRemaining != null) return;
         action = menu;
@@ -2029,6 +2037,8 @@ function init() {
       explore(false);
       root.hidden = !next;
       root.dataset.view = trailView(next);
+      by("rh-stop-walk").querySelector("svg path").setAttribute("d",
+        next?.adventure ? "m3 10 18-7-7 18-3-8z" : paths.pin);
       const names = next?.adventure ? adventureViews : cameraNames;
       by("rh-view-list").innerHTML = Object.entries(names).map(([key, label]) => press("view:" + key, label)).join("");
       if (touchView) setMobileViews(touchView, next?.adventure);

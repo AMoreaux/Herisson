@@ -1766,10 +1766,13 @@ body[data-mobile][data-adventure] #trail-pill {
   max-width: 100%;
   padding: 0 0 0 10px;
   gap: 0;
-  border-radius: 12px;
-  border-color: var(--rh-line);
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--rh-line);
+  border-radius: 0;
+  box-shadow: none;
   & > div { flex: 1; text-align: left; padding: 4px 8px 4px 2px; }
-  & > svg { margin: 0 6px 0 0; }
+  & > svg { margin: 0 9px 0 0; color: #90e9d2; }
   & #rh-walk-name { font-size: 13px; }
   & #rh-walk-left { white-space: normal; }
   /* Keep the tap targets at full height around the smaller controls. */
@@ -2478,6 +2481,13 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile:ha
     padding: 8px;
     max-height: none;
   }
+  & #rh-sheet-body #rh-stats-info {
+    background: none;
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+    padding: 0 6px 4px;
+  }
   & #rh-sheet-body .tv-gauge-list { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 4px 14px; }
   & #rh-sheet-body[data-compact] .tv-gauge:nth-child(n+5):not(.is-strained) { display:none; }
   & #rh-sheet-body .rh-effort > .rh-between { min-height: 36px; }
@@ -2493,6 +2503,12 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile:ha
       &::after { content: ""; width: 7px; height: 7px; background: #849bae; border-radius: 6px; }
       &[aria-current=true]::after { background: #ff9955; width: 20px; }
     }
+  }
+  &:has(#av-group-status[data-group]:not([hidden])) #rh-dots button:last-child:not([aria-current=true]) {
+    flex-direction: row-reverse;
+    gap: 3px;
+    &::before { flex-basis: 15px; }
+    &::after { background: #90e9d2; }
   }
   &:has(#rh-grip[aria-expanded=false]) #rh-dots { display: none; }
   @media (orientation: landscape) and (max-height: 540px) {
@@ -2514,29 +2530,15 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile:ha
         row-gap: 2px;
         & :is(#rh-destination, #rh-stop-walk) { margin-top: 0; }
       }
-      &:has(#av-expedition:not([hidden])) {
-        row-gap: 0;
-        @media (max-height: 370px) {
-          /* Keep GPS and both sets of controls above the scroll edge. */
-          &:has(:is(#av-goal, #rh-stop-walk):not([hidden])) :is(.rh-health, .rh-travel > .rh-between, .rh-data) { order: 2; }
-          & .av-quest-panel { align-self: start; }
-        }
-      }
       & #av-activity {
         grid-area: 1 / 3 / 4;
         margin: 0;
         padding: 0 0 0 8px;
         border: 0;
         border-left: 1px solid var(--rh-line);
-        /* When the briefing opens, move the recording below the terrain. */
         &:has(#av-expedition:not([hidden])) {
-          display: contents;
-          & .av-quest-panel { grid-area: 1 / 3 / 5; container-type: inline-size; }
-          & :is(.av-recording, small) { grid-column: 1 / 3; order: 1; container-type: inline-size; }
-          @media (max-height: 370px) {
-            & .av-illustration { display: none; }
-            & .av-brief { font-size: 12px; line-height: 1.2; padding-block: 0; }
-          }
+          grid-column: 1 / -1;
+          border: 0;
         }
       }
     }

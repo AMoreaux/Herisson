@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { exchangeChoices, groupRow, departureImpact, partnerGap, departureAllowed, disconnectedParty, encounters, escapeOptions, tripSummary } from "./adventure-party.js";
+import { exchangeChoices, groupRow, partnerInfo, departureImpact, partnerGap, departureAllowed, disconnectedParty, encounters, escapeOptions, tripSummary } from "./adventure-party.js";
 
 test("the 180 seconds are real and a stale receipt grants no visit", () => {
   const ready = { confirmed: true, approved: "peak", receipt: "permit", members: [{ id: "1" }, { id: "2" }] };
@@ -219,6 +219,8 @@ test("group departure requires personal consent and the original refuge on recei
   const step = { room: "hut", quest: "" };
   assert.equal(tripSummary(party), "1/2 prêt");
   assert.equal(departureAllowed(party, step), false);
+  const ready = { ...expedition, states: { alice: "ready", bob: "ready" } };
+  assert.equal(tripSummary({ ...party, expedition: ready }), "2 accords sur 2");
   expedition.phase = "live";
   assert.equal(departureAllowed({ ...party, self: "bob" }, step), false);
   assert.equal(departureAllowed({ ...party, paused: true }, step), false);
@@ -261,19 +263,35 @@ test("l’écart reste neutre sans axe de marche fiable", () => {
 test("le volet donne accès au groupe avant, pendant et après une expédition", () => {
   const members = [{ id: "a" }, { id: "b" }, { id: "c" }];
   const s = { self: "a", members };
-  const title = "Groupe · 3";
-  const row = () => groupRow(s, "pic", title, false);
-  assert.equal(row().label, title);
-  assert.equal(row().status, "");
+  const row = () => groupRow(s, "Groupe · 3", false);
+  assert.deepEqual(row(), { label: "Voir le groupe", status: "3 joueurs" });
   s.expedition = { phase: "live", goal: "pic", states: { a: "walking", b: "walking", c: "walking" } };
-  assert.equal(row().status, "En route");
-  assert.equal(groupRow(s, "pic", "Proposition", true).status, "Proposition");
+  assert.equal(row().status, "3 joueurs");
+  assert.equal(groupRow(s, "Proposition", true).status, "Proposition");
   s.expedition.states.c = "withdrawn";
-  assert.equal(row().partner.id, "b");
-  assert.equal(groupRow(s, "lac", title, false).team.length, 3);
+  assert.equal(row().status, "3 joueurs");
+  s.expedition.states.b = "arrived";
+  assert.equal(row().status, "1/2 arrivé");
   s.expedition.phase = "interrupted";
   assert.equal(row().status, "Poursuite en solo");
-  assert.equal(groupRow({ members: [] }, null, "Invitation · Léa", true).label, "Invitation · Léa");
+  assert.equal(groupRow({ members: [] }, "Invitation · Léa", true).label, "Invitation · Léa");
+});
+
+test("les écarts de chaque partenaire cèdent la place aux états du groupe", () => {
+  const members = [{ id: "a", x: 0, y: 1 }, { id: "b", x: 0, y: 13 }, { id: "c", x: 0, y: -3 }];
+  const states = { a: "walking", b: "walking", c: "walking" };
+  const s = { self: "a", members, expedition: { states } };
+  assert.deepEqual(members.map(m => partnerInfo(s, m, 0).gap), ["", "12 m devant", "4 m derrière"]);
+  assert.match(partnerInfo(s, members[1], 0, true).exchange, /Rapprochez/);
+  assert.match(partnerInfo(s, members[2], 0, true).exchange, /Arrête-toi/);
+  members[2].y = -4;
+  assert.match(partnerInfo(s, members[2], 0, false).exchange, /À portée/);
+  states.b = "hut";
+  members[2].absent = true;
+  assert.deepEqual(members.map(m => partnerInfo(s, m, 0).gap), ["", "", ""]);
+  states.b = "walking";
+  s.paused = true;
+  assert.equal(partnerInfo(s, members[1], 0).gap, "");
 });
 
 test("la fiche du partenaire propose uniquement les dons disponibles dans le sac", () => {
