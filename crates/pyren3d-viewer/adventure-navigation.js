@@ -145,7 +145,13 @@ export function navigation(command, toggleMap) {
   document.body.append(host);
   const [face, fold, label] = host.querySelectorAll("button");
   host.addEventListener("av-toggle-map", toggleMap);
-  face.onclick = toggleMap;
+  face.onclick = event => {
+    if (event.shiftKey && face.classList.contains("overview") && !document.body.hasAttribute("data-mobile")) {
+      command("map-north");
+      return;
+    }
+    toggleMap(event);
+  };
   const caption = face.querySelector("span");
   const tools = document.createElement("div");
   tools.className = "av-map-tools";
@@ -171,18 +177,20 @@ export function navigation(command, toggleMap) {
       if (!s?.adventure) local = null;
       return;
     }
-    const show = expanded && !!j.watch;
+    const overview = s.camera === "map";
+    const mobile = document.body.hasAttribute("data-mobile");
+    const watch = j.watch && !(overview && mobile);
+    const show = expanded && !!watch;
     host.classList.toggle("expanded", show);
-    fold.toggleAttribute("hidden", !j.watch);
+    fold.toggleAttribute("hidden", !watch);
     if (fold.getAttribute("aria-expanded") !== String(show)) {
       fold.textContent = show ? "−" : "+";
       fold.setAttribute("aria-label", show ? "Réduire la mini-carte" : "Afficher la mini-carte");
       fold.setAttribute("aria-expanded", String(show));
     }
-    const overview = s.camera === "map";
     face.classList.toggle("overview", overview);
     setText(caption, overview ? "Trail" : "Carte");
-    tools.toggleAttribute("hidden", !overview);
+    tools.toggleAttribute("hidden", !overview || !mobile);
     const bar = overview && mapScale(j.mapScale);
     scale.toggleAttribute("hidden", !bar);
     if (bar) {
@@ -202,7 +210,9 @@ export function navigation(command, toggleMap) {
       if (local.distance < 10) local = null;
     }
     const bearing = target ? target.name + " · " + Math.round(target.distance) + " m" : "";
-    const action = overview ? "Revenir à la vue trail" : "Ouvrir la carte 3D";
+    const action = !overview ? "Ouvrir la carte 3D" : mobile
+      ? "Revenir à la vue trail"
+      : "Revenir à la vue trail · Maj + clic pour orienter au nord";
     if (face.title !== action) face.title = action;
     const title = action + (bearing ? " · " + bearing : "");
     if (face.getAttribute("aria-label") !== title) face.setAttribute("aria-label", title);

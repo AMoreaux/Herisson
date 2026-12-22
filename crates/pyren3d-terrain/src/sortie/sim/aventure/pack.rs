@@ -25,6 +25,7 @@ mod simulation;
 pub use scenery::CampFootprint;
 mod site;
 pub use site::{shelter_size, CampGround, CAMP_DISTANCE};
+mod hands;
 #[cfg(test)]
 mod tests;
 mod view;
@@ -97,6 +98,8 @@ type Layout = BTreeMap<String, (Slot, u32)>;
 pub struct Pack {
     stock: BTreeMap<String, Holding>,
     configs: BTreeMap<String, Layout>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    grip: Option<[String; 2]>,
     light: u8,
     busy: u32,
     target: Option<Layout>,
@@ -679,8 +682,19 @@ impl Pack {
                     next.relocate(p, dest, true)?;
                 }
             }
+            Some("move") if cmd["slot"] == "hand" && cmd.get("side").is_some() => {
+                next.take_in_hand(run, id, cmd["side"].as_str().ok_or(INVALID)?)?;
+            }
             Some("move") => {
-                next.relocate(product(id).ok_or(UNKNOWN)?, selected(cmd)?, hut.is_some())?
+                let p = product(id).ok_or(UNKNOWN)?;
+                let slot = selected(cmd)?;
+                next.relocate(p, slot, hut.is_some())?;
+                if p.kind == "lamp" && slot == Slot::Worn && cmd["switchOn"] == true {
+                    if next.stock[id].charge == 0 {
+                        return Err("Remplace la batterie.");
+                    }
+                    next.light = 2;
+                }
             }
             Some("equip-plan") => {
                 hut.ok_or(HUT)?;

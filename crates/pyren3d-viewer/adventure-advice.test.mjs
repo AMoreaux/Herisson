@@ -359,6 +359,8 @@ test("le journal épingle un seul objectif et montre le D+ de cette sortie", () 
   s.journey.pin = "dplus1500";
   s.ascent = 680.4;
   const page = renderBook("board", s, { quest: lake.id }, () => route(240));
+  assert.match(page, /data-target="lake"[^]*data-av="autonomy"[^>]*>Mon itinéraire/);
+  assert.doesNotMatch(page, /Autonomie du sac/);
   assert.match(page, /Objectif actif.*680 \/ 1 500 m D\+.*Expéditions.*Défis/s);
   assert.equal(page.match(/data-av="quest" data-id="dplus1500"/g).length, 1);
   assert.match(page, /data-target="lake"/);

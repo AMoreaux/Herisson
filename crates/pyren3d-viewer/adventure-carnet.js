@@ -3,7 +3,7 @@ import { refuge } from "./adventure-services.js";
 import { esc } from "./course.js";
 import { expeditions } from "./adventure-expeditions.js";
 import { accessText, actions, button, clock, conditionsSource, date, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
-import { autonomy, inventory, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
+import { itinerary, inventory, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
 
 export { clock, drops, metres, num } from "./adventure-ui.js";
 export { comparison, fact, slotNames } from "./adventure-inventory.js";
@@ -16,7 +16,7 @@ export const names = {
   start: "Première sortie",
   athlete: "Mes aptitudes",
   pack: "Équipement",
-  autonomy: "Autonomie du sac",
+  autonomy: "Mon itinéraire",
   shop: "Boutique",
   refuge: "Refuge",
   kitchen: "Cuisine",
@@ -558,7 +558,7 @@ export function renderBook(view, s, gear = {}, command) {
     case "dorm":
       return refuge(view, s, gear);
     case "autonomy":
-      return autonomy(s);
+      return itinerary(s);
     case "pack":
     case "shop":
       return inventory(s, view, gear);
@@ -678,7 +678,7 @@ export function renderBook(view, s, gear = {}, command) {
         ${s.here && !s.here.guarded ? button("dorm", "Dormir gratuitement dans l’abri") : ""}
         <div class="av-chapters">
           ${group("Personnage", ["pack", "athlete"])}
-          ${group("Aventure", [...(s.ambition ? [] : ["summit"]), ...(s.status.mapped === false && !s.dailyRoute ? [] : ["outings"]), "report", ...(s.status.room ? ["board"] : [])])}
+          ${group("Aventure", [...(s.ambition ? [] : ["summit"]), ...(s.status.mapped === false && !s.dailyRoute ? [] : ["outings"]), "report", s.status.room ? "board" : "autonomy"])}
           ${group("Collection", ["passport", "feats", "animals", "records", "rewards"])}
           ${group("Monde", ["passages", "people"])}
         </div>

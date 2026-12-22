@@ -10,7 +10,7 @@ La carte **Aventure** propose **Commencer** ou **Reprendre** selon la partie dis
 
 Sur ordinateur et sur téléphone, tu commences ou reprends ton aventure en **Poursuite**, derrière ton personnage. Le sélecteur propose **Immersive**, **Poursuite**, **Drone** et **Carte**. Au clavier, **C** passe à la vue suivante. La boussole ouvre la carte et revient à la vue précédente.
 
-En Poursuite et en Drone, glisse pour tourner la caméra. Pince l’écran ou utilise la molette pour zoomer.
+En Poursuite et en Drone, glisse pour tourner la caméra. Pince l’écran ou utilise la molette pour zoomer. Sur la carte, utilise la molette pour zoomer et **Maj + clic** sur la boussole pour orienter la carte au nord. Un clic simple te ramène en vue Trail.
 
 Un compte Strava ou COROS est nécessaire. Si la synchronisation est indisponible, tu peux reprendre la copie locale de ton compte. Sans copie locale, choisis **Réessayer** ou **Retour à l’accueil**.
 
@@ -108,14 +108,6 @@ Dans les prairies, une marmotte se dresse et siffle avant de regagner son terrie
 
 Par beau temps, lève les yeux. Les vautours fauves prennent de la hauteur en resserrant leurs cercles, puis élargissent leur vol en planant. Le jeu simule ces ascendances à partir du soleil, des nuages, du vent et de la pluie. Les habitats sont fictifs. Tu gardes la main sur la marche et la caméra pendant toutes ces rencontres.
 
-### S’asseoir en chemin
-
-Dehors, sur la terre ferme, choisis **S’asseoir**. La vue descend à hauteur d’assise, même loin des sentiers. Glisse sur le paysage pour regarder autour de toi. Les commandes s’effacent après quelques secondes. Un clic, un toucher ou la touche **Tab** les fait revenir. Choisis **Se relever** ou appuie sur **Échap** pour retrouver la caméra précédente. Si le GPS te guidait, il reprend le trajet depuis le même endroit.
-
-La musique des Parenthèses accompagne la halte si le son est activé. L’horloge du jeu avance et la simulation continue. Le froid, la soif et la fatigue comptent toujours. Les alertes restent visibles et un imprévu qui demande une décision interrompt l’assise. **Espace** suspend l’aventure. La pause de sécurité après trois minutes d’inactivité reste active.
-
-Le bouton est indisponible pendant la nage, dans un refuge, en pause ou pendant une action qui t’immobilise. Pour dormir ou installer un bivouac, utilise le carnet.
-
 ### Faire une pause contemplative
 
 En vue **Poursuite** ou **Drone**, arrête-toi six secondes sans toucher aux commandes. Les commandes et les noms de sommets s’effacent. La caméra s’élève un peu et élargit le cadre pendant huit secondes, puis se pose. En vue **Immersive** ou si tu as activé la réduction des animations, le cadrage reste fixe.
@@ -136,7 +128,7 @@ La scène se propose pendant 45 secondes dans un rayon de 40 m après la validat
 
 **Rejoindre** lance le guidage vers le premier refuge. Au même endroit, tu vois ensuite le trajet restant puis **Entrer au refuge**. Les récompenses restent sous le carnet.
 
-Les actions se trouvent près de l’intensité, à droite sur grand écran. **Sac** (B ou O) ouvre l’équipement. **S’asseoir** apparaît quand le terrain le permet. Avec un abri dans le sac, **Bivouac** donne accès aux emplacements. **Boire** (3) et **Manger** (4) utilisent les provisions emportées. Si tu as plusieurs aliments, maintiens **Manger** ou touche la flèche pour choisir la prochaine portion sans la consommer. Les poudres à diluer se préparent dans le sac.
+Les actions se trouvent près de l’intensité, à droite sur grand écran. **Sac** (B ou O) ouvre l’équipement. Avec un abri dans le sac, **Bivouac** donne accès aux emplacements. **Boire** (3) et **Manger** (4) utilisent les provisions emportées. Si tu as plusieurs aliments, maintiens **Manger** ou touche la flèche pour choisir la prochaine portion sans la consommer. Les poudres à diluer se préparent dans le sac.
 
 ## Suivre son état pendant la marche
 
@@ -152,23 +144,27 @@ Au départ ou après la nage, le jeu utilise la pente locale sur le premier mèt
 
 Même à très faible vitesse, le personnage continue de marcher. Dans les fortes montées, il lève davantage les pieds. L’animation passe progressivement de la marche à la course entre 7,9 et 9,4 km/h. Ce changement visuel ne modifie ni l’effort ni la vitesse simulée.
 
-Pour dégager la vue, ouvre **Options** puis **Déplacer les commandes**. Fais glisser les blocs entourés en orange avec la souris ou le doigt, ou sélectionne un bloc avec Tab et déplace-le avec les flèches. Choisis **Terminé** pour reprendre les commandes. **Réinitialiser** rétablit la disposition d’origine. Le navigateur enregistre automatiquement les positions sur cet appareil, séparément pour les interfaces ordinateur et mobile. Si le stockage local est bloqué, les positions restent disponibles jusqu’au rechargement de la page. Sur téléphone, le volet du bas reste ancré pour conserver son geste de dépliage.
+Fais glisser directement un panneau avec la souris ou le doigt. Au clavier, place le focus sur un bouton du panneau et utilise Alt + les flèches. **Options** puis **Réinitialiser la disposition** rétablit les positions d’origine. Le navigateur enregistre automatiquement les positions sur cet appareil, séparément pour les interfaces ordinateur et mobile. Si le stockage local est bloqué, les positions restent disponibles jusqu’au rechargement de la page. Sur téléphone, le volet du bas reste ancré pour conserver son geste de dépliage.
+
+Sur téléphone, balaie les jauges vers le bas pour garder les besoins essentiels, les alertes, la consigne et l’effort réel. Balaie vers le haut pour retrouver les dix jauges. Le curseur de consigne garde son propre geste.
 
 Au clavier, la touche Tab met en évidence le libellé de la jauge sur un fond plus clair, sans cadre ni soulignement.
 
-Le bouton **État**, à côté de **Mesures**, affiche les mêmes jauges qu’en course solo. Sur grand écran, le panneau est ouvert au départ. Sur téléphone, fais glisser la poignée située en haut du panneau pour choisir sa hauteur.
+Balaie vers la droite pour accéder aux actions et à l’équipement, puis encore à droite pour voir ta destination et les mesures de la sortie. Balaie vers la gauche pour revenir. Les trois repères en haut du volet permettent aussi de changer de vue.
 
-- **En bas**, seule une ligne indique la distance, la fréquence cardiaque et la vitesse.
-- **Au milieu**, tu retrouves le GPS actif, le réglage de l’intensité et les actions.
-- **En haut**, tu vois les jauges. Touche **Mesures** pour consulter le profil du terrain et **État** pour revenir aux jauges.
+**Gauche** et **Droite** ouvrent les objets emportés que tu peux prendre en main. Fais glisser un objet tenu vers l’autre main pour échanger les prises. Les bâtons occupent les deux mains. Si le matériel remplacé ne peut pas être rangé, tu gardes ton équipement actuel.
 
-Touche la poignée pour replier le panneau ou retrouver la dernière vue. Un long glissement permet de passer directement d’une extrémité à l’autre. Le déplacement continue pendant la consultation. Utilise la pause pour prendre le temps de lire.
+Touche la frontale pour l’allumer ou l’éteindre. Un appui long ou un clic droit permet de régler sa puissance et de consulter son autonomie. Touche les crampons pour les chausser ou les retirer. Sur ordinateur, les raccourcis **Maj + 1** à **Maj + 4** activent respectivement la main gauche, la main droite, la frontale et les crampons quand ces commandes sont visibles.
+
+Sur ordinateur, les jauges et la consigne sont à gauche, les actions et l’équipement au centre, les mesures et le guidage à droite. Le chevron au-dessus des jauges alterne entre dix jauges et quatre. **Forme** reprend la réserve la plus basse entre cardio, jambes, bras et mental. Survole un panneau pour le réduire, puis clique sur son icône pour le rouvrir. Un point orange sur une icône signale un besoin. Le jeu mémorise aussi les panneaux réduits sur cet appareil. Pour tout rouvrir aux positions initiales, choisis **Réinitialiser la disposition** dans les réglages près de la météo.
+
+Sur téléphone, touche la poignée pour replier le panneau ou retrouver la dernière vue. Un long glissement permet de passer directement d’une extrémité à l’autre. Le déplacement continue pendant la consultation. Utilise la pause pour prendre le temps de lire.
 
 - **Hydratation**, **Glucides** et **Digestion** distinguent le bilan hydrique, les réserves et les apports en attente. Touche une jauge pour voir les quantités à absorber ou à digérer.
 - **Thermique** distingue la chaleur et le froid. **Fraîcheur** suit la plus basse des quatre réserves **Cardio**, **Jambes**, **Bras** et **Mental**.
 - **Jambes** montre la réserve restante. Touche la jauge pour distinguer la fatigue aiguë, la fatigue profonde et les dommages musculaires. Plus la barre est pleine, plus tes jambes sont disponibles.
 - **Bras** montre la réserve restante. Touche la jauge pour voir la fatigue aiguë, la fatigue profonde et les dommages musculaires. Les bâtons soulagent moins les jambes quand les bras fatiguent. Le piolet, les passages où il faut les mains et la nage sollicitent aussi les bras.
-- **Forme** reprend la fraîcheur dans une barre colorée. Pleine et verte, tu es en forme. Vide et rouge, tu es à bout. La flèche indique la tendance sur une minute. Touche la jauge pour voir quelle réserve est la plus basse et comment récupérer. **Effort réel** détaille les six fatigues, digestion et contrainte thermique comprises. Les pourcentages à droite indiquent le surcoût du déplacement à puissance égale.
+- **Effort réel** détaille les six fatigues, digestion et contrainte thermique comprises. Les pourcentages à droite indiquent le surcoût du déplacement à puissance égale.
 - **Relance** indique la réserve d’effort intense. Le cœur affiche la fréquence mesurée, la zone atteinte et la dérive cardiaque. À l’arrêt, « Au repos » remplace la dérive. Elle réapparaît dès que tu repars, après récupération.
 
 La charge qui produit la dérive décroît pendant les haltes. Dans le jeu, sans chaleur ni déficit hydrique, elle diminue de moitié en 60 minutes simulées à l’arrêt, en 15 minutes au refuge gardé ou en 10 minutes pendant une sieste ou le sommeil. La chaleur et le manque d’eau ralentissent cette récupération. Le pourcentage affiché dépend aussi du seuil de déclenchement de la dérive et des conditions à la reprise. Un sommeil complet ouvre toujours une nouvelle sortie. Mettre le jeu en pause fige la simulation.
@@ -199,7 +195,7 @@ Avant de lancer le GPS depuis le carnet, consulte **Provisions pour l’aller**.
 - **Glucides** compare les portions et la boisson préparée aux besoins estimés à l’effort, limités au débit du plan de Course ou au plafond simple du moteur. Les apports encore en digestion et ceux déjà absorbés mais disponibles sont déduits. Une poudre nécessite le volume indiqué pour sa préparation.
 - Le GPS estime un aller à effort constant, sans arrêt ni point d’eau intermédiaire. Les expéditions du refuge incluent aussi le retour pour les lacs, cols et sommets. Un manque ne bloque jamais le départ. Ces estimations concernent uniquement le jeu.
 
-Sur téléphone et ordinateur, **Boire** (touche 3) prend jusqu’à 150 ml dans la première flasque non vide. **Manger** (touche 4) consomme une portion hors poudre. Les raccourcis affichent le volume total et le nombre de portions restantes. Pour choisir une autre portion ou préparer une boisson, passe par **Équipement**. **Remplir** apparaît quand un contenant peut recevoir de l’eau à l’intérieur d’un refuge gardé ou près d’une source. Sur une source non balisée, il faut porter le filtre.
+Sur téléphone et ordinateur, **Boire** (touche 3) prend jusqu’à 150 ml dans la première flasque non vide. **Manger** (touche 4) consomme une portion hors poudre. Les raccourcis affichent le volume total et le nombre de portions restantes. Maintiens **Boire** ou **Manger** pour choisir le contenant ou la portion. Prépare les boissons dans le sac. **Remplir** apparaît quand un contenant peut recevoir de l’eau à l’intérieur d’un refuge gardé ou près d’une source. Sur une source non balisée, il faut porter le filtre.
 
 Dans les six refuges gardés, **Eau gratuite** permet de boire sans flasque, sans toucher à une boisson préparée. Le petit-déjeuner froid coûte 25 gouttes et apporte 45 g de glucides à toute heure. Les horaires du gardien restent applicables aux repas chauds. À zéro goutte, un repas solidaire de 25 g de glucides est disponible une fois par jour du jeu, tous refuges gardés confondus.
 
@@ -327,20 +323,17 @@ Dans un refuge gardé, ouvrir **Bivouac** dans le **Coffre** pour le matériel e
 
 La tente Trek pèse 1,9 kg et occupe 6,5 L. Avec un sac de 5 L, elle reste dans le coffre au refuge. Pour l’emporter, il faut un sac avec au moins 6,5 L de libre. Les objets du coffre ne pèsent rien pendant la marche.
 
-### Vérifier l’autonomie du sac
+### Vérifier les provisions
 
-Avant de partir, ouvre **Équipement > Autonomie du sac**. Au refuge gardé, le bilan est aussi accessible depuis les services et le détail d’une expédition. Il est facultatif. Pour mettre à jour les chiffres après un achat, un remplissage ou un transfert, rouvre le bilan.
+Ouvre **Équipement** au refuge ou **Mon sac** en chemin. Tu vois l’eau restante et la capacité des contenants, les glucides hors repas chauds et, si tu emportes de quoi cuisiner, le nombre de repas réalisables sur les rations emportées. Seuls les objets emportés comptent.
 
-- **En marche** indique le poids porté, l’eau restante et la capacité des contenants, la filtration et les glucides disponibles hors repas chauds. Le déficit hydrique éventuel du marcheur est distinct de l’eau du sac. Consulte le trajet pour estimer ta consommation à l’effort prévu.
-- **Repas au bivouac** compte les rations que tu peux préparer avec le gaz et les allumages restants. Il faut emporter une tente ou un tarp et un réchaud. Avec le Compact, 100 g de gaz permettent 12 cuissons à 8 g. Avec sept rations et assez d’allumages, cela donne sept repas chauds. Pour cuisiner, il faudra encore trouver un emplacement et monter l’abri.
-- **Couchage et éclairage** indique les abris disponibles, le duvet et le matelas retenus par le jeu, ainsi que l’autonomie restante de chaque lanterne. La récupération dépendra aussi de la météo et du terrain.
-- **Au coffre** regroupe les provisions et le matériel de bivouac laissés au refuge. Ils ne comptent pas dans le bilan. Si tu es dans un refuge gardé, ouvre le coffre pour les reprendre.
+Les alertes signalent notamment le manque d’eau pour les poudres, de gaz ou d’allumages. Le déficit hydrique de ton personnage est distinct des réserves du sac. Avec un abri, un réchaud Compact, 100 g de gaz, sept rations et assez d’allumages, tu peux préparer sept repas chauds.
 
 Le dîner et le café du lendemain comptent pour deux cuissons. La durée totale de l’expédition dépend aussi des besoins en marche, du parcours et des points d’eau.
 
 ### Préparer une sortie en plusieurs étapes
 
-Dans **Autonomie du sac > Mon itinéraire**, choisis une arrivée. Utilise **+ Étape** pour enchaîner jusqu’à sept trajets, puis **Estimer**. Le départ est ta position actuelle. Chaque trajet part ensuite de l’arrivée précédente. Tu peux revenir à un lieu déjà choisi après un détour. Au refuge gardé, le gardien propose aussi les lieux du tableau des expéditions. Ailleurs, il faut porter un GPS et choisir des lieux connus.
+Au refuge, ouvre **Expéditions > Mon itinéraire**. Depuis la fiche d’une expédition, sa destination est proposée si elle est accessible et si aucun plan n’est déjà enregistré. En chemin, ouvre **Carnet > Mon itinéraire**. Utilise **+ Étape** pour enchaîner jusqu’à sept trajets, puis **Estimer**. Le départ est ta position actuelle. Chaque trajet part ensuite de l’arrivée précédente. Tu peux revenir à un lieu déjà choisi après un détour. Au refuge gardé, le gardien propose aussi les lieux du tableau des expéditions. Ailleurs, il faut porter un GPS et choisir des lieux connus.
 
 Ajoute au moins deux étapes pour prévoir une nuit. À chaque refuge gardé intermédiaire, choisis **Bivouac**, **Dortoir** (50 gouttes) ou **Demi-pension** (100 gouttes). Pour les deux formules du refuge, règle le sommeil de 4 à 8 h. Tu peux faire un choix différent à chaque passage au même refuge. Ailleurs, le calcul suppose un bivouac. La dernière arrivée termine le plan sans nuit supplémentaire. Au recalcul, une ancienne nuit en refuge reprend le dortoir pour 8 h. Les étapes sans choix de nuit gardent le bivouac.
 
@@ -385,7 +378,7 @@ Le **cap** indique où marcher depuis le repère. L’**orientation** indique en
 
 **Estimer** laisse l’itinéraire en brouillon. Choisis **Enregistrer le plan** pour retrouver les arrivées, les nuits prévues et les étapes validées après une nuit ou une reprise de partie. Le carnet mémorise les repères sélectionnés parmi les propositions du gardien. Le plan fait partie de la sauvegarde de cette aventure. Pour changer d’appareil, attends la fin de sa synchronisation.
 
-Ouvre **Équipement > Mon itinéraire** pour retrouver ton avancée. Marche librement ou choisis **Guider vers l’étape** pour lancer le trajet avec les règles habituelles du GPS. Au camp, il faut d’abord replier l’abri pour repartir. Le prochain guidage reste à ton initiative.
+Ouvre **Mon itinéraire** depuis les expéditions ou le Carnet en chemin pour retrouver ton avancée. Marche librement ou choisis **Guider vers l’étape** pour lancer le trajet avec les règles habituelles du GPS. Au camp, il faut d’abord replier l’abri pour repartir. Le prochain guidage reste à ton initiative.
 
 Le carnet valide une étape lors du passage reconnu par le passeport, dans l’ordre prévu. Visiter un lieu en avance, y avoir déjà obtenu un tampon ou y être ramené par les secours ne valide pas cette étape. Pour y retourner après un détour, sors du périmètre puis reviens. En cordée, les passages soumis à validation commune attendent la confirmation du groupe.
 
@@ -450,9 +443,9 @@ La toile roulée apparaît d’abord au sol. Les arceaux de la tente ou les mât
 
 Le décor est local au joueur. La 3D garde la direction choisie même après une reprise et suit le relief affiché. Si le terrain manque, le décompte et les actions du carnet restent disponibles pendant le chargement. Pour les anciens bivouacs sans direction, le jeu cherche encore un emplacement automatiquement.
 
-## S’asseoir près du feu
+## Feu de bivouac
 
-Quand le montage se termine, un feu s’allume près de l’entrée de la tente ou du tarp si le sol est assez plat et la météo favorable. Choisis **S’asseoir** pour regarder les flammes et les étincelles à hauteur du foyer. Le vent les incline. Avec le son du paysage, le crépitement vient du côté du feu quand tu tournes la tête.
+Quand le montage se termine, un feu s’allume près de l’entrée de la tente ou du tarp si le sol est assez plat et la météo favorable. Le vent les incline. Avec le son du paysage, le crépitement vient du côté du feu quand tu tournes la tête.
 
 Dans **Bivouac**, touche **Éteindre le feu** ou **Allumer le feu**. La pluie, la neige fraîche ou un vent d’au moins 6 m/s éteignent le foyer. Quand le temps s’améliore, tu peux le rallumer. Le feu s’éteint aussi au coucher, au repli et quand tu quittes l’aventure.
 
@@ -613,7 +606,7 @@ Au refuge gardé, ouvre **Équipement > Mes kits** puis **Nouveau**. Nomme le ki
 
 Dans **Équipement**, le personnage montre les objets portés. Sélectionner un emplacement occupé pour ouvrir sa fiche. Au refuge, un emplacement libre marqué d’un + ouvre le rayon correspondant. Les objets rangés dans le sac restent accessibles dans la grille.
 
-Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la flèche de retour ramène à la liste au même endroit. En chemin, **Mon sac** regroupe uniquement les affaires emportées selon leur emplacement. Le coffre et les kits restent au refuge.
+Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la flèche de retour ramène à la liste au même endroit. En chemin, **Mon sac** affiche le contenu du sac et des poches à gauche, le personnage équipé à droite. Sur téléphone, le personnage apparaît au-dessus du sac. Fais-le pivoter en glissant ou avec les flèches du clavier. Sélectionne une pièce de ta tenue ou un objet en main pour accéder à ses actions. Le coffre et les kits restent au refuge.
 
 Ton statut dépend du nombre de succès distincts déjà obtenus. Tu commences **Promeneur**, puis tu deviens **Randonneur** à 3 succès, **Trailer** à 6, **Montagnard** à 10, **Alpiniste** à 15, **Expert** à 21, **Élite** à 26 et **Guide du Hérisson** à 30. Dans Rencontres, le partage facultatif de ton rang et de tes sommets inclut ton statut. Les neuf aptitudes évoluent indépendamment de ce titre.
 
@@ -665,9 +658,11 @@ Sur la carte 3D, touche le sol dans une zone déjà parcourue pour y aller, mêm
 
 Un clic ailleurs pendant le guidage lance un détour. **Reprendre** te ramène au point où tu as quitté l’itinéraire puis suit le reste du tracé, même sur une boucle. Tu peux faire plusieurs détours ou recharger la partie. Le carré arrête le détour et la croix annule l’itinéraire en attente. L’arrivée termine le guidage.
 
-Les boutons **+** et **−** règlent le zoom. L’échelle est indicative au centre de la vue, car elle varie avec la pente et la perspective. Touche **N** près du zoom pour remettre le nord en haut.
+Sur téléphone, touche les curseurs à côté de la météo pour ouvrir **Outils de la carte**. Tu y retrouves le choix de caméra, **Explorer**, le zoom, le nord, le son et le plein écran si ton navigateur le permet. La boussole te ramène directement à la vue Trail.
 
-La carte cadre ta position et jusqu’à 180 m du trajet restant. Après un déplacement manuel ou un zoom, utilise la cible pour retrouver ce cadrage. Sur téléphone, le panneau se réduit à l’ouverture. Touche **État** pour retrouver les dix jauges. Le guidage et les actions du lieu restent accessibles, même panneau replié. Touche à nouveau la boussole ou appuie sur **M** pour revenir à la vue trail.
+Les boutons **+** et **−** règlent le zoom. L’échelle est indicative au centre de la vue, car elle varie avec la pente et la perspective. Touche **Nord** (**N** sur ordinateur) près du zoom pour remettre le nord en haut.
+
+La carte cadre ta position et jusqu’à 180 m du trajet restant. Après un déplacement manuel ou un zoom, utilise la cible pour retrouver ce cadrage. Sur téléphone, les jauges restent ouvertes si tu les consultais déjà. Le guidage et les actions du lieu restent accessibles, même panneau replié. Touche à nouveau la boussole ou appuie sur **M** pour revenir à la vue trail.
 
 Au refuge, ouvre **Carte** pour rechercher un lieu sans sortir. Pour un lieu déjà visité, **Sortir et y aller** lance la marche depuis ta position, même sans GPS. Le trajet prend du temps et consomme tes réserves.
 
