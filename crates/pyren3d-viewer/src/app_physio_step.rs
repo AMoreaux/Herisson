@@ -348,7 +348,31 @@ impl App {
             self.trail.stats.low = None;
             show_shore(free.swimming);
         }
+        // A blocked passage stops steering but is not an arrival. Capture
+        // the unconsumed bends before losing the runner's target.
+        let ended = gps.is_some() && before.target.is_some() && free.target.is_none();
+        if ended
+            && before
+                .target
+                .is_some_and(|[x, y]| (x - free.x).hypot(y - free.y) > 1e-6)
+        {
+            self.remember_walk();
+        }
+        let mut reached = false;
+        if let Some(a) = self.trail.adventure.as_mut() {
+            if let Some(goal) = a.suspended.as_ref().and_then(|(path, _)| path.last()) {
+                let gap = |x: f64, y: f64| (goal[0] - x).hypot(goal[1] - y);
+                // A loop may start beside its finish. Only count a new arrival.
+                if gap(before.x, before.y) > 1. && gap(free.x, free.y) <= 1. {
+                    a.suspended = None;
+                    reached = true;
+                }
+            }
+        }
         self.trail.free = free;
+        if ended || reached {
+            self.save_adventure();
+        }
         self.trail_place_free();
         step
     }

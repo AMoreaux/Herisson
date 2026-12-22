@@ -120,7 +120,10 @@ struct Verification {
     achievements: std::collections::BTreeSet<String>,
 }
 
+type SavedWalk = (Vec<[f64; 2]>, String);
+
 pub(in crate::app) struct Adventure {
+    pub(in crate::app) suspended: Option<SavedWalk>,
     under_canvas: bool,
     pub(in crate::app) dream: Option<crate::parenthese::Journey>,
     pub(in crate::app) wake: Option<crate::adventure_clock::CampWake>,
@@ -223,7 +226,9 @@ struct LocalSave {
     stats: FreeStats,
     pending_m: f64,
     boost: bool,
-    gps: Option<(Vec<[f64; 2]>, String)>,
+    gps: Option<SavedWalk>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    suspended: Option<SavedWalk>,
     snap: bool,
 }
 
@@ -250,6 +255,9 @@ impl App {
             || (s.pack.camped() && s.book.indoors)
             || ((s.pack.camped() || s.book.indoors) && s.gps.is_some())
             || s.gps.is_some() != s.runner.target.is_some()
+            || s.suspended.as_ref().is_some_and(|(path, _)| {
+                path.len() < 2 || path.iter().any(|p| !self.bounds.contains(p[0], p[1]))
+            })
             || s.gps.as_ref().is_some_and(|(path, _)| {
                 path.len() < 2
                     || path.first() != Some(&[s.runner.x, s.runner.y])
@@ -291,6 +299,7 @@ impl App {
         let mut acc = Accumulator::default();
         let mut stats = FreeStats::default();
         let mut gps = None;
+        let mut suspended = None;
         let mut pending_m = 0.;
         let mut boost = false;
         let mut snap = true;
@@ -306,6 +315,7 @@ impl App {
             pending_m = s.pending_m;
             boost = s.boost;
             gps = s.gps;
+            suspended = s.suspended;
             snap = s.snap;
             if !s.trip_id.is_empty() {
                 trip_id = s.trip_id;
@@ -348,6 +358,7 @@ impl App {
             acc,
             playback: Default::default(),
             fire: Default::default(),
+            suspended,
             under_canvas: false,
             dream: None,
             wake: None,
@@ -433,6 +444,71 @@ impl App {
         }
     }
 
+    // Keep only the first interrupted path. Subsequent clicks are detours,
+    // not replacements for the remaining bends of a loop or recorded track.
+    pub(in crate::app) fn remember_walk(&mut self) -> bool {
+        let Some(a) = self.trail.adventure.as_mut() else {
+            return false;
+        };
+        if a.suspended.is_some() || self.nav.name == "À vue" {
+            return false;
+        }
+        let Some(line) = self.trail.walk.resume_line(&self.trail.free) else {
+            return false;
+        };
+        a.suspended = Some((line, self.nav.name.clone()));
+        true
+    }
+
+    pub(in crate::app) fn interrupt_walk(&mut self) {
+        let active = self.trail.free.target.is_some() && self.trail.adventure.is_some();
+        if active {
+            self.remember_walk();
+        }
+        self.stop_walk();
+        if active {
+            self.save_adventure();
+        }
+    }
+
+    pub(in crate::app) fn resume_walk(&mut self) -> Result<(), &'static str> {
+        let here = [self.trail.free.x, self.trail.free.y];
+        let (remaining, name) = self
+            .trail
+            .adventure
+            .as_ref()
+            .and_then(|a| a.suspended.clone())
+            .ok_or("Aucun itinéraire en attente.")?;
+        let join = remaining[0];
+        let mut path = if distance(here, join) <= 1. {
+            vec![here]
+        } else if distance(here, join) <= 80. {
+            self.refuge_state.walls.route(vec![here, join])
+        } else {
+            self.discovery_path_from(here, join)?.0
+        };
+        path.extend(remaining.into_iter().skip(1));
+        self.start_walk(self.refuge_state.walls.route(path), name)?;
+        let a = self.trail.adventure.as_mut().unwrap();
+        if a.playback.paused() {
+            a.playback.toggle();
+        }
+        Ok(())
+    }
+
+    pub(in crate::app) fn cancel_suspended_walk(&mut self) -> Result<(), &'static str> {
+        let old = self
+            .trail
+            .adventure
+            .as_mut()
+            .and_then(|a| a.suspended.take());
+        if let Err(message) = self.write_adventure() {
+            self.trail.adventure.as_mut().unwrap().suspended = old;
+            return Err(message);
+        }
+        Ok(())
+    }
+
     pub(in crate::app) fn save_adventure(&mut self) {
         if let Err(message) = self.write_adventure() {
             if let Some(a) = self.trail.adventure.as_mut() {
@@ -497,6 +573,7 @@ impl App {
             pending_m: a.physio.pending_m,
             boost: a.physio.boost,
             gps,
+            suspended: a.suspended.clone(),
             snap: trail.snapper.enabled,
         };
         let value = serde_json::to_string(&snapshot).map_err(|_| INVALID)?;

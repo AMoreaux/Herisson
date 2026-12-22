@@ -583,6 +583,8 @@ export function adventureDesk() {
     if (!list && singleColumn()) at(".av-quest-detail").scrollIntoView({ block: "nearest" });
   }
   function travel(id, op = "gps") {
+    const current = live.suspendedWalk || (live.walkRemaining != null && live.walkName !== "À vue" && live.walkName);
+    if (current && !window.confirm("Remplacer l’itinéraire « " + current + " » par ce trajet ?")) return;
     try {
       command(op, op === "plan-guide" ? { id, trip: state.trip, expected: state.stages.saved.plan } : { id });
       compass.aim(null);
@@ -1156,7 +1158,7 @@ export function adventureDesk() {
     setText(gap, j.ghost || "");
     if (j.sight) setText(optics.querySelector("button"), "Identifier ×" + j.sight);
     resume.toggleAttribute("hidden", !s.idlePaused);
-    const label = s.idlePaused ? resume.textContent : nextStep(j, s.walkRemaining);
+    const label = s.idlePaused ? resume.textContent : nextStep(j, s.walkRemaining ?? (s.suspendedWalk ? 0 : null));
     const action = s.idlePaused ? "resume" : "suggest";
     if (goal.dataset.av !== action) goal.dataset.av = action;
     goal.classList.toggle("av-enter", !!j.door?.ready && !s.idlePaused && !j.incident && !j.camp && !j.busy && !j.rest);

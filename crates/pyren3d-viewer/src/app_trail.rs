@@ -19,8 +19,8 @@ use pyren3d_terrain::physio::thermique::ThermalWeather;
 use pyren3d_terrain::physio::thermique_ui::hud_thermal;
 use pyren3d_terrain::sortie::sim::{realiste_for_with, ManualInput, Motion, Setup, Sortie};
 use pyren3d_terrain::trail_mode::anim::{
-    animated_track_speed, cadence_factor, descent_posture, ik_enabled, target_weights, AnimWeights,
-    WeightBlender,
+    adventure_stride, animated_track_speed, cadence_factor, descent_posture, ik_enabled,
+    target_weights, AnimWeights, WeightBlender,
 };
 use pyren3d_terrain::trail_mode::camera::{ChaseCamera, Recentre};
 use pyren3d_terrain::trail_mode::daylight::daylight_clamp;
@@ -1857,9 +1857,6 @@ impl App {
 
     /// Free walks use clicks as destinations. Rejeu keeps its seek gesture.
     pub(super) fn trail_click(&mut self, x: f32, y: f32) {
-        if self.nav.overview() && self.trail.adventure.is_some() {
-            return;
-        }
         if self.nav.detached() && self.trail.sub != SubMode::FreeRun {
             return;
         }
@@ -1922,13 +1919,25 @@ impl App {
         if self.mode != CameraMode::Trail || self.trail.sub != SubMode::FreeRun {
             return;
         }
-        if self.trail.adventure.as_ref().is_some_and(|a| !a.pack.gps()) {
+        let map = self.nav.overview() && self.trail.adventure.is_some();
+        if let Some(a) = self.trail.adventure.as_ref().filter(|_| map) {
+            let here = [self.trail.free.x, self.trail.free.y];
+            let target = a.atlas.cell(goal);
+            if !a
+                .book
+                .explored_cells(&a.atlas, here)
+                .any(|cell| cell == target)
+            {
+                ui::show_pill("Zone non explorée", 2., false, now_s());
+                return;
+            }
+        } else if self.trail.adventure.as_ref().is_some_and(|a| !a.pack.gps()) {
             let start = [self.trail.free.x, self.trail.free.y];
             let [dx, dy] = [goal[0] - start[0], goal[1] - start[1]];
             let scale = (80. / dx.hypot(dy)).min(1.);
             let end = [start[0] + scale * dx, start[1] + scale * dy];
             let line = self.refuge_state.walls.route(vec![start, end]);
-            if let Err(message) = self.start_walk(line, "À vue".into()) {
+            if let Err(message) = self.walk_to_point(line, "À vue".into()) {
                 ui::show_pill(message, 4., true, now_s());
             }
             return;
@@ -1940,8 +1949,12 @@ impl App {
                 return;
             }
         };
-        if let Err(message) = self.start_walk(line, name) {
+        if let Err(message) = self.walk_to_point(line, name) {
             ui::show_pill(message, 4., true, now_s());
+        } else if let Some(a) = self.trail.adventure.as_mut().filter(|_| map) {
+            if a.playback.paused() {
+                a.playback.toggle();
+            }
         }
     }
 
@@ -2620,7 +2633,7 @@ impl App {
         );
         let manual_input = yaw != 0. || keys.forward || keys.back || keys.left || keys.right;
         if manual_input && self.trail.free.target.is_some() {
-            self.stop_walk();
+            self.interrupt_walk();
         }
 
         if yaw != 0. {
@@ -2753,6 +2766,12 @@ impl App {
                 &a.pack,
             )
         });
+        let (target, tempo) = if st.adventure.is_some() && !st.free.swimming {
+            adventure_stride(v, st.slope)
+        } else {
+            (target_weights(v, st.slope), 1.)
+        };
+        let moving = target.idle == 0.;
         let mut walking = None;
         if let (Some(a), Some(look)) = (&mut st.adventure, adventure_look) {
             if self.dawn.is_some()
@@ -2771,14 +2790,14 @@ impl App {
                 a.gestures = Default::default();
                 walking = Some(false);
             } else if !a.playback.paused() && !a.party.paused() {
-                walking = Some(v >= IDLE_BELOW_MPS);
+                walking = Some(moving);
                 let weather = self.weather.scene_conditions.as_ref();
                 let run = &a.physio.run;
                 a.gestures.advance(
                     dt as f32,
                     crate::adventure_gestures::Walk {
                         gear: look.gesture_gear(),
-                        moving: v >= IDLE_BELOW_MPS,
+                        moving,
                         slope_deg: st.slope as f32,
                         effort: run.last_readout.map_or(0., |r| r.vo2r as f32),
                         sweat_l_h: run
@@ -2802,7 +2821,7 @@ impl App {
         } else {
             dt
         };
-        let weights = st.blender.update(target_weights(v, st.slope), blend_dt);
+        let weights = st.blender.update(target, blend_dt);
         let cadence = if replay || auto > 1.0 {
             cadence_factor(multiplier)
         } else {
@@ -2813,8 +2832,8 @@ impl App {
         } else {
             cadence
         };
-        rig.advance_phases(&mut st.phases, weights, v, dt, cadence);
-        let (pelvis, torso) = descent_posture(st.slope, v >= IDLE_BELOW_MPS);
+        rig.advance_phases(&mut st.phases, weights, v, dt, cadence * tempo);
+        let (pelvis, torso) = descent_posture(st.slope, moving);
         let k = (dt / ANIM_BLEND_S).min(1.0);
         st.posture.0 += (pelvis - st.posture.0) * k;
         st.posture.1 += (torso - st.posture.1) * k;
@@ -2905,7 +2924,12 @@ impl App {
                 let w = model.transform_point3(Vec3::new(mx, 0.0, mz));
                 inverse.transform_vector3(normal_at(w.x, w.z)).normalize()
             };
-            rig.foot_ik(&mut pose, &ground, &normal, ik);
+            let lift = if walking == Some(true) {
+                weights.climb_lift(tempo)
+            } else {
+                0.
+            };
+            rig.foot_ik_with_lift(&mut pose, &ground, &normal, ik, lift);
         }
         let n = normal_at(feet.x, feet.z);
         if let (Some(a), Some(moving)) = (&mut st.adventure, walking) {

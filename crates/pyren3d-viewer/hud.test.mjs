@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { adventureClock, adventureSheet, adventureStep, fatigueLevel, paintAdventure, panoramaReady, slopePercent } from "./adventure-hud.js";
-import { gpsSummary, gaugeReadings, quickActions, riverAction, followAction, elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, resourceWarning, seatWarning, trailView } from "./hud.js";
+import { walkBanner, gpsSummary, gaugeReadings, quickActions, riverAction, followAction, elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, resourceWarning, seatWarning, trailView } from "./hud.js";
 
 test("panorama only opens when a walker is still in an outdoor adventure view", () => {
   const still = { adventure: true, camera: "chase", velocity: 0, journal: {} };
@@ -479,4 +479,17 @@ test("la carte réduit les mesures une seule fois et restaure le panneau du terr
   controls.map(true);
   controls.map(false);
   assert.equal(content.hidden, true);
+});
+
+test("un détour conserve le nom du trajet et distingue arrêt et annulation", () => {
+  const walk = { adventure: true, suspendedWalk: "Boucle des prairies", walkName: "À vue" };
+  assert.deepEqual(walkBanner({ ...walk, walkRemaining: 42 }), {
+    active: true, resume: true, name: "Boucle des prairies", detail: "Détour · 42 m",
+  });
+  assert.deepEqual(walkBanner(walk), {
+    active: false, resume: true, name: "Boucle des prairies", detail: "Itinéraire en pause",
+  });
+  assert.equal(walkBanner({ ...walk, adventure: false }), null);
+  assert.equal(walkBanner({ adventure: true, walkRemaining: null }), null);
+  assert.equal(walkBanner({ ...walk, suspendedWalk: null, walkRemaining: 80, walkProfile: [12, 9] }).resume, false);
 });

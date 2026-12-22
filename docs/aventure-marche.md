@@ -122,6 +122,8 @@ Le [calendrier du jeu](aventure-conditions.md#calendrier-et-climat-du-jeu) avanc
 
 À côté de la vitesse, la pente indique le dénivelé pour 100 m horizontaux. Par exemple, +8 % correspond à 8 m de montée et -5 % à 5 m de descente. **Mesures** affiche aussi l’angle en degrés. La pente disparaît pendant la nage.
 
+Même à très faible vitesse, le personnage continue de marcher. Dans les fortes montées, il lève davantage les pieds. L’animation passe progressivement de la marche à la course entre 7,9 et 9,4 km/h. Ce changement visuel ne modifie ni l’effort ni la vitesse simulée.
+
 Pour dégager la vue, ouvre **Options** puis **Déplacer les commandes**. Fais glisser les blocs entourés en orange avec la souris ou le doigt, ou sélectionne un bloc avec Tab et déplace-le avec les flèches. Choisis **Terminé** pour reprendre les commandes. **Réinitialiser** rétablit la disposition d’origine. Le navigateur enregistre automatiquement les positions sur cet appareil, séparément pour les interfaces ordinateur et mobile. Si le stockage local est bloqué, les positions restent disponibles jusqu’au rechargement de la page. Sur téléphone, le volet du bas reste ancré pour conserver son geste de dépliage.
 
 Le bouton **État**, à côté de **Mesures**, affiche les mêmes jauges qu’en course solo. Sur grand écran, le panneau est ouvert au départ. Sur téléphone, fais glisser la poignée située en haut du panneau pour choisir sa hauteur.
@@ -207,7 +209,7 @@ Avant ta première visite, le retour se fait à l’Hospice de France. Le trajet
 1. Se connecter puis choisir **Aventure** sur l’accueil. Saisir un pseudo visible en multijoueur. Un champ vide donne « Aventurier ». Pour le changer, ouvrir **Modifier mon pseudo** dans un refuge gardé. Le personnage a une apparence par défaut et les anciennes parties conservent la leur.
 2. Chaque nouveau personnage démarre à côté du van sur le parking de **l’Hospice de France**, sans tampon ni équipement, avec **300 gouttes**. Elles ne comptent pas dans les gains de la sortie. Une sauvegarde existante conserve sa position, ses objets, son solde et son départ.
 3. Pour une [tentative vérifiée](aventure-records.md#vérifier-et-partager-une-expédition), activer le suivi dans **Carnet > Records et fantômes** avant de marcher avec un compte synchronisé. Cette étape est facultative.
-4. Choisir **Rejoindre · Hospice de France** dans la barre d’actions. Une direction au clavier ou au joystick reprend la main. Échap annule la destination. Espace met en pause.
+4. Choisir **Rejoindre · Hospice de France** dans la barre d’actions. Une direction au clavier ou au joystick reprend la main. Échap interrompt le guidage sans perdre le tracé. Espace met en pause.
 5. À **l’Hospice de France**, poursuivre jusqu’à la porte puis toucher **Entrer au refuge**. Le premier tampon rapporte 30 gouttes. À la première entrée, le refuge offre un **kit de départ** avec haut en mérinos, coupe-vent, short léger, chaussures de sentier, frontale, ceinture, flasque pleine de 500 ml et barre. Le personnage s’équipe automatiquement et garde ses gouttes. Une ancienne partie reçoit les catégories manquantes à la prochaine entrée. Le matériel du coffre compte comme possédé.
 6. Dans **Équipement**, boire puis choisir **Remplir d’eau**. Dans un refuge gardé, le remplissage et les changements d’équipement sont immédiats. Dehors, le compte à rebours précise le geste en cours. Sélectionner la flasque pour boire 150 ml ou la déplacer. Au refuge, **Déposer dans le coffre** libère son emplacement. Dans **Coffre**, choisir où la reprendre.
 7. Ouvrir le tableau des expéditions ou demander conseil au gardien. Le gardien tient compte du trajet calculé et de la préparation du personnage. Suivre un objectif reste facultatif. Le panneau des voies indique les conditions estimées dans le jeu.
@@ -580,7 +582,7 @@ Le [barème des découvertes](../crates/pyren3d-terrain/src/sortie/sim/aventure/
 
 ## Explorer et se retrouver
 
-Au départ, la **boussole** est gratuite. Le triangle blanc indique la direction de la caméra, la flèche orange le cap à suivre. Tu peux rejoindre la porte de l’Hospice de France sans appareil. Ailleurs, touche le sol pour avancer à vue par étapes de 80 m au plus ou dirige le personnage manuellement.
+Au départ, la **boussole** est gratuite. Le triangle blanc indique la direction de la caméra, la flèche orange le cap à suivre. Tu peux rejoindre la porte de l’Hospice de France sans appareil. En vue terrain, touche le sol pour avancer à vue par étapes de 80 m au plus ou dirige le personnage manuellement.
 
 Sur la carte 3D, choisis **Explorer** pour afficher tes traces sans interrompre la marche. Le bouton des calques ouvre les réglages de la carte. Choisis une expédition pour la cadrer, recherche un lieu ou filtre les repères. La trace en cours est orange, les anciennes sont blanches. La fréquentation distingue les secteurs parcourus une fois de ceux revisités. Les zones de faune indiquent un secteur approximatif. La montre GPS reste nécessaire pour suivre une trace.
 
@@ -593,6 +595,10 @@ Dans un refuge gardé, ouvre **Gardien**, choisis une **Destination** et consult
 Dans **Coffre > Orientation**, le succès **3 km** permet de retirer gratuitement la **carte topographique** de chaque secteur dans le refuge correspondant. Les noms appris restent dans le carnet. Emporte la carte pour voir le relief et les sentiers dans un rayon de 3 km autour du refuge. Les **jumelles** permettent d’identifier un point visible jusqu’à 3 km selon le modèle et les conditions.
 
 Appuie sur **M** ou touche la boussole pour ouvrir la **carte 3D**. Le brouillard se dissipe sur les cellules de 100 m parcourues. La carte reste éclairée de jour, même pendant une sortie nocturne. La brume bleue suggère le relief sans dévoiler les chemins ni les lieux inconnus. Touche un lieu visité pour consulter sa fiche avant de choisir **Rejoindre**. Sans calcul d’itinéraire, la distance est donnée à vol d’oiseau.
+
+Sur la carte 3D, touche le sol dans une zone déjà parcourue pour y aller, même sans GPS et sans limite de distance. La marche reprend si le jeu était en pause. Toucher la brume laisse le trajet en cours intact.
+
+Un clic ailleurs pendant le guidage lance un détour. **Reprendre** te ramène au point où tu as quitté l’itinéraire puis suit le reste du tracé, même sur une boucle. Tu peux faire plusieurs détours ou recharger la partie. Le carré arrête le détour et la croix annule l’itinéraire en attente. L’arrivée termine le guidage.
 
 Les boutons **+** et **−** règlent le zoom. L’échelle est indicative au centre de la vue, car elle varie avec la pente et la perspective. Touche **N** près du zoom pour remettre le nord en haut.
 

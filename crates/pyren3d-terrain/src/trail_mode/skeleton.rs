@@ -650,6 +650,19 @@ impl Rig {
         normal: &impl Fn(f32, f32) -> Vec3,
         amount: f32,
     ) {
+        self.foot_ik_with_lift(pose, ground, normal, amount, 0.);
+    }
+
+    /// Increase clearance only on the swinging leg, before fitting both feet
+    /// to the slope. The ankle height difference comes from the walking clip.
+    pub fn foot_ik_with_lift(
+        &self,
+        pose: &mut Pose,
+        ground: &impl Fn(f32, f32) -> f32,
+        normal: &impl Fn(f32, f32) -> Vec3,
+        amount: f32,
+        lift: f32,
+    ) {
         if amount <= 0.0 {
             return;
         }
@@ -661,7 +674,8 @@ impl Rig {
         pose.t[self.pelvis] += pr.inverse() * Vec3::new(0.0, drop, 0.0);
         for (i, leg) in self.legs.iter().enumerate() {
             let g = self.globals(pose);
-            let target = ankles[i] + Vec3::new(0.0, offsets[i], 0.0);
+            let swing = ((ankles[i].y - ankles[1 - i].y) / 0.08).clamp(0., 1.);
+            let target = ankles[i] + Vec3::Y * (offsets[i] + lift * amount * swing);
             self.two_bone(pose, &g, *leg, target);
             let g = self.globals(pose);
             let n = normal(target.x, target.z).normalize_or(Vec3::Y);
@@ -905,6 +919,46 @@ mod tests {
         for m in rig.skin_matrices(&rig.rest) {
             let m = Mat4::from_cols_array(&m);
             assert!(m.abs_diff_eq(Mat4::IDENTITY, 1e-3), "{m:?}");
+        }
+    }
+
+    #[test]
+    fn adventure_steps_alternate_on_steep_ground_even_below_the_gps_cutoff() {
+        use super::super::anim::{adventure_stride, cadence_factor};
+        let (_, rig) = rig();
+        let slope = 0.48_f64.atan().to_degrees();
+        assert_eq!(adventure_stride(0., slope).0, AnimWeights::IDLE);
+        assert_eq!(adventure_stride(3., 0.).0.run, 1.);
+        for speed in [0.03, 0.15, 0.9 / 3.6] {
+            let (weights, tempo) = adventure_stride(speed, slope);
+            assert_eq!(weights.climb, 1.);
+            let mut phases = [0.; 4];
+            let mut clearance = [0_f32; 2];
+            for _ in 0..180 {
+                rig.advance_phases(
+                    &mut phases,
+                    weights,
+                    speed,
+                    1. / 60.,
+                    cadence_factor(crate::aventure::SPEED) * tempo,
+                );
+                let mut pose = rig.blend(weights, phases);
+                rig.foot_ik_with_lift(
+                    &mut pose,
+                    &|_, z| 0.48 * z,
+                    &|_, _| Vec3::new(0., 1., -0.48),
+                    1.,
+                    weights.climb_lift(tempo),
+                );
+                let feet = rig.ankles(&pose).map(|p| p.y - 0.48 * p.z);
+                for i in 0..2 {
+                    clearance[i] = clearance[i].max(feet[i] - feet[1 - i]);
+                }
+            }
+            assert!(
+                clearance.iter().all(|h| *h > 0.08),
+                "{speed}: {clearance:?}"
+            );
         }
     }
 

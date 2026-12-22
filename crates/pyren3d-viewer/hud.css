@@ -2462,3 +2462,31 @@ body[data-mobile] #race-hud[data-view="adventure"]:has([data-detached]) {
   & #rh-mobile { z-index: 25; }
   & :is(#rh-options, #rh-explain, #rh-runner, #rh-pack, #rh-conditions) { z-index: 26; }
 }
+
+#race-hud[data-view="adventure"] #rh-stop-walk[data-detour] {
+  & > svg { display: none; }
+  & #rh-resume-route {
+    width: auto;
+    min-height: 44px;
+    padding-inline: 10px;
+    border-radius: 12px;
+    background: var(--rh-orange);
+    color: #17212c;
+    font-size: 13px;
+  }
+  & #rh-cancel-route { height: 44px; width: 44px; }
+  & [data-h="stop-walk"] { order: -1; width: 44px; padding: 0; }
+  & [data-h="stop-walk"] span { display: none; }
+  & [data-h="stop-walk"] svg { display: none; }
+  & [data-h="stop-walk"]::before { content: ""; display: block; width: 12px; height: 12px; border-radius: 2px; background: currentColor; }
+}
+
+body[data-mobile][data-adventure]:has(#race-hud[data-map]) #trail-pill {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 160px);
+  @media (orientation: portrait), (min-height: 541px) {
+    top: calc(var(--top) + 166px) !important;
+  }
+}
