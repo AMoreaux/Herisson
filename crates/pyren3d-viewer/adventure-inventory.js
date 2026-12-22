@@ -872,7 +872,7 @@ function climbingDetails(kind, checks = []) {
     (check.missing.length ? note("À emporter · " + names(check.missing)) : "") +
     (check.equip.length ? note("À équiper · " + names(check.equip)) : "") +
     (check.incompatible.length ? note("Modèle incompatible · " + names(check.incompatible)) : "")
-  ).join("")}${note("Simulation uniquement. La via ferrata de Sacs est repérée sur la carte. Les autres techniques restent en essai.")}${trial}</details>`;
+  ).join("")}${note("Simulation uniquement. La via ferrata de Sacs est repérée sur la carte. Deux voies fictives permettent aussi de grimper et de descendre en rappel. La glace reste en essai.")}${trial}</details>`;
 }
 
 export function climbingTrial({ technique, seconds, arms, legs, decision, ended }) {

@@ -50,10 +50,25 @@ struct Batch {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, untagged)]
 enum Input {
-    Walk { aim: Point, effort: u8, boost: bool },
-    Ferrata { sacs: bool, effort: u8 },
-    Rest { rest: f64 },
-    Action { action: Value },
+    Walk {
+        aim: Point,
+        effort: u8,
+        boost: bool,
+    },
+    Ferrata {
+        sacs: bool,
+        effort: u8,
+    },
+    Rock {
+        rock: aventure::RockAction,
+        effort: u8,
+    },
+    Rest {
+        rest: f64,
+    },
+    Action {
+        action: Value,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -155,7 +170,7 @@ fn simulate_with(
     }
     let mut time = b.now as f64;
     let cost = |c: &Input| match c {
-        Input::Walk { .. } | Input::Ferrata { .. } => 1000. / aventure::SPEED,
+        Input::Walk { .. } | Input::Ferrata { .. } | Input::Rock { .. } => 1000. / aventure::SPEED,
         Input::Rest { rest } => rest * 1000.,
         _ => 0.,
     };
@@ -189,18 +204,27 @@ fn simulate_with(
         s.journey
             .prepare(&mut run, s.pack.light(), usize::from(b.team));
         match input {
-            Input::Walk { .. } | Input::Ferrata { .. } => {
-                if let Input::Ferrata { sacs, effort } = input {
+            Input::Walk { .. } | Input::Ferrata { .. } | Input::Rock { .. } => {
+                let climb = match input {
+                    Input::Ferrata { sacs, effort } => {
+                        Some((aventure::ClimbOrder::Sacs(sacs), effort))
+                    }
+                    Input::Rock { rock, effort } => {
+                        Some((aventure::ClimbOrder::Rock(rock), effort))
+                    }
+                    _ => None,
+                };
+                if let Some((order, effort)) = climb {
                     if effort > 100 || s.book.indoors {
-                        return Err("Accès à Sacs invalide.".into());
+                        return Err("Accès à la voie invalide.".into());
                     }
                     run.rt.control.set_intensity(effort);
-                    let result = s.journey.step_sacs(&mut run, &mut s.pack, sacs, false)?;
+                    let result = s.journey.step_climb(&mut run, &mut s.pack, order, false)?;
                     s.at = [result.position[0], result.position[1]];
                     s.slope.reset();
                 } else if let Input::Walk { aim, effort, boost } = input {
-                    if s.journey.on_sacs() {
-                        return Err("Termine la via ferrata de Sacs.".into());
+                    if s.journey.on_climb() {
+                        return Err("Termine le passage technique.".into());
                     }
                     s.walk(w, &mut run, aim, effort, boost)?;
                 }
@@ -338,7 +362,7 @@ impl State {
         let hot = hut.and_then(|s| s.hut.as_ref()).is_some_and(|h| {
             matches!(climate::service(h, run.scene_unix_s()), Etat::Ouvert { .. })
         });
-        if !self.journey.sacs_allows(op)
+        if !self.journey.climb_allows(op)
             || self.journey.resting()
             || (op != "decide" && (self.journey.waiting() || self.pack.busy_s() > 0))
         {
