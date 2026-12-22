@@ -17,7 +17,7 @@ const label = {
   rope: "le portage de la corde",
   leader: "la tête de cordée",
 };
-let launcher, caption, panel, compass, following, noticeTimer;
+let launcher, caption, panel, compass, following, noticeTimer, selectedMember;
 let command,
   section,
   lastDraw = "",
@@ -321,18 +321,7 @@ function renderTrip(parent, s, name, rows) {
   const team = participants(s);
   if (trip.phase === "live" && team.length !== s.members.length)
     element(box, "small", team.length + " joueurs poursuivent l’expédition.");
-  for (const m of s.members) {
-    const row = element(box, "div");
-    row.className = "party-member";
-    element(row, "b", name(m.id) + (m.id === s.leader ? " · chef" : ""));
-    const state = trip.states[m.id];
-    const solo = trip.phase === "interrupted" && state !== "withdrawn" && state !== "arrived";
-    const label = m.absent ? "Absent" : solo ? "En solo" : stageNames[state] || "En attente";
-    element(row, "em", label).dataset.state = state;
-    const guide = rows.find(row => row.id === m.id && row.guide);
-    if (guide && trip.phase === "live" && !s.paused && state !== "withdrawn")
-      button(row, guide.watching ? "Ne plus suivre" : "Suivre", () => followPlayer(guide.watching ? null : m.id));
-  }
+  renderMembers(box, s, name);
   if (s.paused) return;
   if (preparing) {
     if (!briefing || mine === "away" || journal?.quest) {
@@ -366,8 +355,6 @@ function renderTrip(parent, s, name, rows) {
     element(box, "small", details.join(" · "));
     if (!journal?.guidedQuest && trip.goal.includes(":") && ["walking", "hut"].includes(mine))
       button(box, "Suivre le GPS", () => { panel.close(); actions.guide(trip.goal); }).className = "party-primary";
-    if (rows.some(row => row.guide && s.ids.includes(row.id)))
-      element(box, "small", "« Suivre » active la marche automatique derrière un partenaire.");
   } else {
     const left = s.members.find(m => trip.states[m.id] === "withdrawn");
     const cause = !left ? "Un partenaire a quitté le groupe." :
@@ -598,6 +585,7 @@ async function submit(op, fields = {}) {
       leaving = false;
       panel?.close();
     }
+    if (op === "leader") notice = "Proposition envoyée. Le groupe doit être à l’arrêt pour changer de chef.";
     if (supplies.has(op)) notice = "Proposition envoyée. Reste à l’arrêt jusqu’à la réponse.";
   } catch (error) {
     report(error);
@@ -634,18 +622,114 @@ function button(parent, text, action) {
   return b;
 }
 
-function suppliesMenu(parent, member) {
-  const items = command("info").pack.items.filter((item) => item.qty > 0);
+function memberStatus(s, m) {
+  if (m.absent) return "Absent";
+  const trip = s.expedition;
+  if (!trip) return m.tied ? "Encordé" : m.harness ? "Baudrier équipé" : "Sans baudrier";
+  const state = trip.states[m.id];
+  if (trip.phase === "interrupted" && state !== "withdrawn" && state !== "arrived") return "En solo";
+  return stageNames[state] || "En attente";
+}
+
+function selectMember(id) {
+  const previous = selectedMember;
+  selectedMember = id;
+  draw();
+  const focus = id ? panel.querySelector(".party-back") :
+    [...panel.querySelectorAll("[data-member]")].find(row => row.dataset.member === previous);
+  panel.scrollTop = 0;
+  focus?.focus({ preventScroll: !!id });
+}
+
+function initials(parent, name) {
+  const badge = element(parent, "i", [...name][0]?.toUpperCase());
+  badge.className = "party-initial";
+  badge.setAttribute("aria-hidden", "true");
+}
+
+function renderMembers(parent, s, name) {
+  const list = element(parent, "div");
+  list.className = "party-roster";
+  for (const m of s.members) {
+    const row = button(list, "", () => selectMember(m.id));
+    row.dataset.member = m.id;
+    row.disabled = s.paused;
+    initials(row, name(m.id));
+    element(row, "b", name(m.id) + (m.id === s.leader ? " · chef" : ""));
+    const state = element(row, "em", memberStatus(s, m));
+    if (s.expedition && !m.absent) state.dataset.state = s.expedition.states[m.id];
+  }
+}
+
+export function exchangeChoices(items) {
   const choices = [];
   for (const item of items) {
-    if (item.kind === "food") choices.push(["food", item.id, "Donner " + item.name]);
+    if (!(item.qty > 0)) continue;
+    if (item.kind === "food") choices.push({ op: "food", item: item.id, title: "Donner une ration", detail: item.name });
     if (item.kind === "bottle" && !item.untreated && item.waterMl >= 150)
-      choices.push(["water", item.id, "Donner 150 ml · " + item.name]);
-    if (item.id === "corde-30") choices.push(["rope", item.id, "Faire porter la corde"]);
+      choices.push({ op: "water", item: item.id, title: "Donner 150 ml d’eau", detail: item.name });
+    if (item.id === "corde-30") choices.push({ op: "rope", item: item.id, title: "Confier la corde", detail: "Portage · 30 m" });
   }
-  for (const [op, item, name] of choices)
-    button(parent, name, () => submit(op, { item, target: member.id, nonce: uuid() }));
-  if (!choices.length) element(parent, "small", "Aucune provision ni corde à proposer.");
+  return choices;
+}
+
+const actionPaths = {
+  food: "m3 16 13-13 5 5-13 13z M6 13l5 5m2-12 5 5",
+  water: "M12 2C10 6 5 10 5 14a7 7 0 0 0 14 0c0-4-5-8-7-12ZM9 14q0 3 3 3",
+  rope: "M12 20a8 8 0 1 1 8-8 5 5 0 0 1-10 0 2 2 0 0 1 4 0M12 20h9",
+  leader: "M5 22V4q3-2 7 0t7 0v10q-3 2-7 0t-7 0",
+  follow: "m3 10 18-7-7 18-3-8z",
+};
+
+function memberAction(parent, op, title, detail, action) {
+  const control = button(parent, "", action);
+  control.className = "party-action";
+  control.dataset.op = op;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(svg.namespaceURI, "path");
+  path.setAttribute("d", actionPaths[op]);
+  svg.append(path);
+  control.append(svg);
+  const text = element(control, "span");
+  element(text, "b", title);
+  element(text, "small", detail);
+  return control;
+}
+
+function renderMember(s, member, name, rows) {
+  const id = member.id;
+  const self = id === s.self;
+  const box = element(panel, "div");
+  box.className = "party-profile";
+  const identity = element(box, "div");
+  identity.className = "party-identity";
+  initials(identity, name(id));
+  const person = element(identity, "span");
+  element(person, "strong", name(id));
+  const status = [id === s.leader && "Chef du groupe", s.expedition && memberStatus(s, member),
+    !s.expedition && member.absent && "Absent", member.tied && "Encordé"].filter(Boolean);
+  if (status.length) element(person, "small", status.join(" · "));
+  element(person, "small", (member.harness ? "Baudrier équipé" : "Sans baudrier") + (member.rope ? " · Corde 30 m" : ""));
+  if (self || member.absent) return;
+  const guide = rows.find(row => row.id === id && row.guide);
+  if (guide && (guide.watching || !s.expedition ||
+      (s.expedition.phase === "live" && s.expedition.states[id] !== "withdrawn"))) {
+    memberAction(box, "follow", guide.watching ? "Ne plus suivre" : "Suivre",
+      guide.watching ? "Reprendre la main" : "Marche automatique derrière ce joueur",
+      () => followPlayer(guide.watching ? null : id));
+  }
+  const choices = exchangeChoices(command("info").pack.items);
+  if (choices.length) {
+    element(box, "small", "Échanges").className = "party-subtitle";
+    for (const { op, item, title, detail } of choices)
+      memberAction(box, op, title, detail, () => submit(op, { item, target: id, nonce: uuid() }));
+    element(box, "small", "À confirmer à l’arrêt, à moins de 5 m.");
+  } else element(box, "small", "Aucune provision ni corde à proposer.");
+  if (s.leader === s.self)
+    memberAction(box, "leader", "Proposer la tête du groupe", "Tout le groupe doit être à l’arrêt",
+      () => submit("leader", { target: id, nonce: uuid() }));
 }
 
 // Tracking only uses positions already shared in the massif. The 30 m
@@ -712,8 +796,10 @@ function draw() {
   }
   panel.dataset.notice = notice;
   const memberText = s.members.map((m) => [name(m.id), m.id, m.absent, m.tied, m.harness, m.rope]);
+  const selected = panel.open && !s.paused && s.members.find(m => m.id === selectedMember);
+  if (!selected) selectedMember = undefined;
   const key = JSON.stringify([
-    live,
+    live, selectedMember,
     incoming,
     notice,
     memberText,
@@ -751,16 +837,13 @@ function draw() {
     return;
   }
   const prior = panel.open && panel.contains(document.activeElement) ? document.activeElement : null;
-  const expanded = [...panel.querySelectorAll("details[open]")].map(el => el.querySelector("summary").textContent);
   panel.replaceChildren();
   if (panel.open) queueMicrotask(() => {
     if (!panel.open) return;
-    for (const item of panel.querySelectorAll("details")) {
-      if (expanded.includes(item.querySelector("summary").textContent)) item.open = true;
-    }
-    if (!prior || prior.isConnected) return;
-    const match = [...panel.querySelectorAll("button,summary")].find(el =>
-      el.textContent === prior.textContent && el.ariaLabel === prior.ariaLabel);
+    if (!prior || prior.isConnected || panel.contains(document.activeElement) && document.activeElement !== panel) return;
+    const match = [...panel.querySelectorAll("button")].find(el => prior.dataset.member
+      ? el.dataset.member === prior.dataset.member
+      : el.textContent === prior.textContent && el.ariaLabel === prior.ariaLabel);
     (match || panel.querySelector(".party-goal") || panel.querySelector("button"))?.focus({ preventScroll: true });
   });
   const summary = element(panel, "div");
@@ -772,7 +855,12 @@ function draw() {
       : s.members.length > 1
         ? "Groupe · " + s.members.length + " joueurs"
         : incoming ? "Invitation de groupe" : s.expedition ? "Mon groupe" : "Rencontres";
-  element(summary, "strong", heading);
+  panel.setAttribute("aria-label", selected ? "Fiche de " + name(selected.id) : "Groupe et cordée");
+  if (selected) {
+    const back = button(summary, "Groupe", () => selectMember());
+    back.className = "party-back";
+    back.setAttribute("aria-label", "Retour au groupe");
+  } else element(summary, "strong", heading);
   button(summary, "×", () => panel.close()).setAttribute("aria-label", "Fermer");
   if (notice) element(summary, "span", notice).setAttribute("role", "status");
   if (s.retry)
@@ -815,45 +903,20 @@ function draw() {
       draw();
     });
   }
+  if (selected) return renderMember(s, selected, name, rows);
   if (s.expedition) renderTrip(panel, s, name, rows);
+  else if (s.members.length) renderMembers(panel, s, name);
   if (s.paused) return;
-  const gear = s.expedition ? element(panel, "details") : panel;
-  if (s.expedition) element(gear, "summary", "Cordée et échanges");
   if (s.members.length > 1) {
-    const self = s.members.find((m) => m.id === s.self);
-    element(
-      gear,
-      "small",
-      s.confirmed
-        ? "Restez à portée de corde."
-        : "Un baudrier par personne et au moins une corde. Chacun confirme sur place.",
-    );
-    button(s.expedition ? gear : summary, self?.tied ? "Se désencorder" : "S’encorder", () => submit(self?.tied ? "untie" : "tie"));
-  }
-  for (const m of s.members) {
-    const part = element(gear, "details");
-    element(
-      part,
-      "summary",
-      name(m.id) + (m.id === s.leader ? " · premier" : "") + (m.tied ? " · encordé" : ""),
-    );
-    element(
-      part,
-      "small",
-      (m.harness ? "Baudrier équipé" : "Sans baudrier") + (m.rope ? " · Corde 30 m" : ""),
-    );
-    if (m.id === s.self) continue;
-    if (s.leader === s.self)
-      button(part, "Proposer la tête", () => submit("leader", { target: m.id, nonce: uuid() }));
-    part.ontoggle = () => {
-      if (part.open && !part.dataset.items) {
-        part.dataset.items = "1";
-        suppliesMenu(part, m);
-      }
-    };
+    const self = s.members.find(m => m.id === s.self);
+    const line = element(panel, "div");
+    line.className = "party-rope";
+    button(line, self?.tied ? "Se désencorder" : "S’encorder", () => submit(self?.tied ? "untie" : "tie"));
+    element(line, "small", s.confirmed ? "Restez à portée de corde." : self?.tied
+      ? "En attente des partenaires" : "Un baudrier chacun, une corde pour le groupe.");
   }
   for (const { id, name, watching, propose, guide } of rows) {
-    if (s.expedition && (s.ids.includes(id) || (s.expedition.phase === "preparing" && propose))) continue;
+    if (s.ids.includes(id) || (s.expedition?.phase === "preparing" && propose)) continue;
     const row = element(panel, "div");
     row.className = "party-peer";
     element(row, "strong", name);
@@ -863,7 +926,7 @@ function draw() {
       button(row, watching ? "Ne plus suivre" : "Suivre", () => followPlayer(watching ? null : id));
     }
   }
-  if (rows.some((row) => row.guide && (!s.expedition || !s.ids.includes(row.id))))
+  if (rows.some((row) => row.guide && !s.ids.includes(row.id)))
     element(panel, "small", "Marche automatique. Déplace-toi pour reprendre la main.");
   for (const u of s.updates) {
     if (u.kind === "rope" && !u.returned)
@@ -889,6 +952,17 @@ export function installParty(dispatch, navigation, controls) {
     panel.id = "party-actions";
     panel.setAttribute("aria-label", "Groupe et cordée");
     panel.onkeydown = (event) => event.stopPropagation();
+    panel.oncancel = event => {
+      if (!selectedMember) return;
+      event.preventDefault();
+      selectMember();
+    };
+    panel.onclose = () => {
+      if (selectedMember && !panel.open) {
+        selectedMember = undefined;
+        lastDraw = "";
+      }
+    };
     panel.setAttribute("closedby", "any");
     launcher = button(section, "", showGroup);
     caption = element(launcher, "span");

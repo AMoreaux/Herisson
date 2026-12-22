@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { groupRow, departureImpact, partnerGap, departureAllowed, disconnectedParty, encounters, escapeOptions, tripSummary } from "./adventure-party.js";
+import { exchangeChoices, groupRow, departureImpact, partnerGap, departureAllowed, disconnectedParty, encounters, escapeOptions, tripSummary } from "./adventure-party.js";
 
 test("the 180 seconds are real and a stale receipt grants no visit", () => {
   const ready = { confirmed: true, approved: "peak", receipt: "permit", members: [{ id: "1" }, { id: "2" }] };
@@ -274,4 +274,19 @@ test("le volet donne accès au groupe avant, pendant et après une expédition",
   s.expedition.phase = "interrupted";
   assert.equal(row().status, "Poursuite en solo");
   assert.equal(groupRow({ members: [] }, null, "Invitation · Léa", true).label, "Invitation · Léa");
+});
+
+test("la fiche du partenaire propose uniquement les dons disponibles dans le sac", () => {
+  const bottle = { id: "flasque", kind: "bottle", qty: 1, waterMl: 150, name: "Flasque" };
+  const food = { id: "barre", kind: "food", qty: 1, name: "Barre" };
+  const choices = exchangeChoices([
+    bottle, { ...bottle, untreated: true }, { ...bottle, waterMl: 149 }, { ...bottle, qty: 0 },
+    food, { ...food, qty: 0 }, { id: "corde-30", qty: 1 }, { id: "baudrier", qty: 1 },
+  ]);
+  assert.deepEqual(choices.map(({ op, item }) => [op, item]), [
+    ["water", "flasque"], ["food", "barre"], ["rope", "corde-30"],
+  ]);
+  assert.equal(choices[0].detail, "Flasque");
+  assert.equal(choices[1].detail, "Barre");
+  assert.deepEqual(exchangeChoices([]), []);
 });

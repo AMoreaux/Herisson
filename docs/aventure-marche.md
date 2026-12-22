@@ -605,7 +605,9 @@ Chacun garde son enregistrement et son sac. Finir une sortie, passer la nuit au 
 
 **Abandonner** retire ton objectif personnel et te laisse dans le groupe. **Quitter le groupe** te retire aussi de la cordée et conserve ton éventuel objectif personnel. Les autres poursuivent ensemble s’il reste au moins deux participants, y compris ceux déjà arrivés. Un partenaire seul garde son objectif individuel. Un abandon ne suspend ni le GPS ni la sortie. Un joueur qui abandonne ne peut pas se réinscrire à la même tentative en reprenant le même objectif. Les secours ou une déconnexion de plus de 180 secondes réelles retirent le membre du groupe et appliquent la même règle d’effectif.
 
-Déplie **Cordée et échanges** pour vérifier les baudriers et les cordes ou t’encorder. Ouvre le nom d’un partenaire pour lui proposer de l’eau, une ration ou le portage de la corde. Le chef peut aussi lui proposer de prendre la tête. Tu peux marcher en groupe sans corde sur les sentiers ordinaires. Les [passages techniques](aventure-conditions.md#fonctionnement-dune-cordée) conservent leurs exigences de matériel, d’effectif et de proximité.
+Touche le nom d’un joueur pour ouvrir sa fiche. Elle remplace la liste et indique son état, son baudrier et la corde qu’il porte. Sur la fiche d’un partenaire proche en extérieur, **Suivre** active la marche automatique. Les dons proposés dépendent du contenu de ton sac. Ton partenaire peut accepter une ration, 150 ml d’eau potable ou le portage de ta corde lorsque vous êtes à l’arrêt à moins de 5 m. Le chef peut aussi proposer de passer la tête à un partenaire. Pour accepter, tout le groupe doit être à l’arrêt.
+
+**‹ Groupe** ou la touche Échap ramène à la liste. **×** ferme la fenêtre. La commande **S’encorder** reste dans la liste et chacun doit la confirmer. Tu peux marcher en groupe sans corde sur les sentiers ordinaires. Les [passages techniques](aventure-conditions.md#fonctionnement-dune-cordée) conservent leurs exigences de matériel, d’effectif et de proximité.
 
 ## Choisir une expédition au refuge
 
