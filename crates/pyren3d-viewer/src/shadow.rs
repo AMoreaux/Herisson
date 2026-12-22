@@ -3,7 +3,7 @@
 //! again when the sun direction or the drawn tiles change.
 //!
 //! `Depth24Plus` is renderable and, with a comparison sampler, sampleable
-//! with hardware 2×2 filtering on WebGL2. The terrain shader adds a
+//! with hardware 2×2 filtering. The terrain shader adds a
 //! slope-scaled bias and a normal offset, and filters with 9 (or 4) taps.
 
 use glam::Vec3;

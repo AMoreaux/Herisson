@@ -406,7 +406,7 @@ function mountResults(dialog, report, showAnalysis) {
       initialCamera: "map",
     });
     if (mobile) {
-      // The WebGL viewer projects the marker even when the map is panned.
+      // The 3D viewer projects the marker even when the map is panned.
       const marker = document.createElement("div");
       marker.id = "aneto-labels";
       marker.setAttribute("aria-hidden", "true");

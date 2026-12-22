@@ -159,8 +159,7 @@ tiles, nearest first, the old elements staying until replaced.
 ## Rendering
 
 * One instanced pipeline; per draw a 256-byte uniform (dynamic offset); all
-  instance lists in one vertex buffer bound with a byte offset (WebGL2: no
-  storage buffers, no base instance). One draw per model × LOD: 12 tree
+  instance lists in one vertex buffer bound with a byte offset. One draw per model × LOD: 12 tree
   models × 2 meshes + 1 impostor draw + 2 snag + 3 block + 1 clast + 1 névé
   = **32 draw calls at most** (≤ 40). At most 45 000 instances, nearest
   tiles first.

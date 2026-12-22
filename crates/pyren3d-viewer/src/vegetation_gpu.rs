@@ -2,7 +2,7 @@
 //! one instanced pipeline, one instance vertex buffer holding every draw
 //! list back to back, and a small uniform per draw (dynamic offset).
 //!
-//! WebGL2: instance data lives in a vertex buffer (no storage buffers), the
+//! Instance data lives in a vertex buffer (no storage buffers), the
 //! per-draw parameters in a 256-byte-aligned uniform buffer, each list is
 //! bound with a byte offset into the instance buffer (no base instance). One
 //! draw call per model × LOD: at most 36 (≤ 40 in the spec).
@@ -21,7 +21,7 @@ use pyren3d_terrain::vegetation::spec::{
 use wgpu::util::DeviceExt;
 
 const VEGETATION_WGSL: &str = include_str!("vegetation.wgsl");
-/// Uniform slot stride (WebGL2's `min_uniform_buffer_offset_alignment`).
+/// Uniform slot stride (256-byte alignment).
 const SLOT: u64 = 256;
 pub const MAX_DRAWS: usize = 40;
 

@@ -13,9 +13,9 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use pyren3d_terrain::{
-    build_mesh_strided, classify_renderer, decode_u16_le, fine_credit_visible, relief_detail,
-    select_by_elevation, select_gated, step_down, DetailMeta, FrameGovernor, GpuClass, Selection,
-    SplitPolicy, TileChange, TileId, TileIndex, ATTRIBUTION_MDT05, RELIEF_LEVELS,
+    build_mesh_strided, decode_u16_le, fine_credit_visible, relief_detail, select_by_elevation,
+    select_gated, step_down, DetailMeta, FrameGovernor, GpuClass, Selection, SplitPolicy,
+    TileChange, TileId, TileIndex, ATTRIBUTION_MDT05, RELIEF_LEVELS,
 };
 
 use super::{fetch_bytes, App};
@@ -61,9 +61,7 @@ pub(super) struct ReliefState {
 }
 
 impl ReliefState {
-    pub fn new(index: &TileIndex) -> Self {
-        let renderer = relief::probe_renderer();
-        let class = classify_renderer(&renderer);
+    pub fn new(index: &TileIndex, renderer: String, class: GpuClass) -> Self {
         let quality = relief::quality();
         let level = quality.level(class);
         let (base_max, fine_min) = match &index.detail {

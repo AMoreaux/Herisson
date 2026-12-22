@@ -1,5 +1,5 @@
 // Orthographic turntable for small, occasional previews. A depth buffer keeps
-// straps and laces visible where they cross long faces, without a WebGL context
+// straps and laces visible where they cross long faces, without a GPU context
 // per thumbnail. Coordinates are in metres, Y up, Z towards the viewer.
 export function renderMesh(canvas, triangles, yaw, pitch, quality = 1) {
   const ctx = canvas.getContext("2d");
