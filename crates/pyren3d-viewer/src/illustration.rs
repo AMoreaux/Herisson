@@ -135,7 +135,7 @@ pub fn outcrop_mesh(variant: u8) -> VegMesh {
     mesh
 }
 
-/// A split slab and its chip share the twenty triangles of a single clast.
+/// A split slab and two chips share the twenty triangles of a single clast.
 /// The buried skirts meet the slope after the instance shear.
 pub fn talus_mesh() -> VegMesh {
     use glam::Vec3;
@@ -151,26 +151,41 @@ pub fn talus_mesh() -> VegMesh {
             });
         }
     };
-    for (center, scale, turn) in [
-        (Vec3::new(-0.09, 0., 0.), 1., 0.),
-        (Vec3::new(0.35, 0., 0.21), 0.46, 1.9_f32),
+    let center = Vec3::new(-0.09, 0., 0.);
+    let rim = [
+        [-0.37, 0.025, -0.09],
+        [0.09, 0.29, -0.19],
+        [0.29, 0.08, 0.04],
+        [-0.08, 0.15, 0.21],
+    ]
+    .map(|p| center + Vec3::from(p));
+    let foot = rim.map(|v| (center + (v - center) * 1.68).with_y(-0.22));
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        face(foot[i], rim[i], foot[j]);
+        face(foot[j], rim[i], rim[j]);
+    }
+    face(rim[1], rim[0], rim[3]);
+    face(rim[1], rim[3], rim[2]);
+
+    // Five sloping faces per chip. Offset the peaks to catch light on
+    // different sides. Instance rotation turns the whole cluster together.
+    for (origin, scale, lean) in [
+        (Vec3::new(0.30, 0., 0.18), 1., -0.08),
+        (Vec3::new(0.28, 0., -0.23), 0.72, 0.065),
     ] {
-        let (s, c) = turn.sin_cos();
-        let rim = [
-            [-0.37, 0.025, -0.09],
-            [0.09, 0.29, -0.19],
-            [0.29, 0.08, 0.04],
-            [-0.08, 0.15, 0.21],
+        let top = origin + Vec3::new(lean, 0.15, 0.025) * scale;
+        let skirt = [
+            [-0.22, -0.058, -0.06],
+            [0.04, -0.058, -0.16],
+            [0.21, -0.058, -0.02],
+            [0.13, -0.058, 0.11],
+            [-0.15, -0.058, 0.16],
         ]
-        .map(|[x, y, z]| center + Vec3::new(c * x - s * z, y, s * x + c * z) * scale);
-        let foot = rim.map(|v| (center + (v - center) * 1.68).with_y(-0.22));
-        for i in 0..4 {
-            let j = (i + 1) % 4;
-            face(foot[i], rim[i], foot[j]);
-            face(foot[j], rim[i], rim[j]);
+        .map(|p| origin + Vec3::from(p) * scale);
+        for i in 0..5 {
+            face(skirt[i], top, skirt[(i + 1) % 5]);
         }
-        face(rim[1], rim[0], rim[3]);
-        face(rim[1], rim[3], rim[2]);
     }
     mesh
 }
@@ -459,7 +474,9 @@ mod tests {
     fn split_clast_keeps_its_budget_and_buried_sides() {
         let m = talus_mesh();
         assert_eq!(m.triangles(), 20);
-        for shard in m.vertices.chunks_exact(30) {
+        let (slab, chips) = m.vertices.split_at(30);
+        assert_eq!(chips.len(), 30);
+        for shard in [slab, &chips[..15], &chips[15..]] {
             assert!(shard.iter().any(|v| v.position[1] < 0.));
             assert!(shard.iter().any(|v| v.position[1] > 0.));
             assert!(shard

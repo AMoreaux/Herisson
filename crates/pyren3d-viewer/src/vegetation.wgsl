@@ -395,6 +395,7 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     let wrap = clamp((ndl + 0.3) / 1.3, 0.0, 1.0);
     let ambient = frame.ambient.rgb + frame.bounce.rgb * clamp(n.y, 0.0, 1.0);
     let dist = distance(in.world, frame.camera_pos.xyz);
+    let pixel = length(fwidth(in.world));
     if cretes() {
         let day = daylight();
         let sunlight = ridge_visibility(in.world,n,sun);
@@ -437,12 +438,7 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
                 painted *= 1.-vec3<f32>(0.32,0.27,0.18)*foot*pocket;
             }
             if kind == 2 && dist < 75. {
-                // Quartz seams cross adjacent faces in world space.
-                let q = in.world.xz + in.world.y*vec2<f32>(0.53,-1.34);
-                let grit = ridge_noise(q*5.7);
-                let band = dot(in.world,vec3<f32>(0.41,1.7,-0.26))+0.08*grit;
-                let quartz = 1.-smoothstep(0.012,0.055,abs(fract(band)-0.5));
-                painted *= 1.+(0.19*grit+0.31*quartz)*(1.-smoothstep(12.,75.,dist));
+                painted *= mix(vec3<f32>(1.),mineral_tint(in.world,pixel),1.-smoothstep(12.,75.,dist));
             }
         } else if (kind == 0 || kind == 5) && (crown || !beech || frame.cloud_sheet.w < 0.5) {
             // Alternating whorls on the simpler pine meshes give way to the
