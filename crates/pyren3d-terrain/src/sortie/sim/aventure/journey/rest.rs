@@ -4,7 +4,7 @@ use crate::aventure::{
         night::{Night, Summary},
         Pack,
     },
-    start_with_profile, SPEED,
+    start_with_profile, HutNight, HutService, SPEED,
 };
 use crate::physio::{model::Surface, performance::Fatigue, session::Session};
 
@@ -22,6 +22,11 @@ enum Departure {
     Camp(u32),
     Sleep(u8),
     Recovery,
+}
+
+pub(in crate::sortie::sim::aventure) enum ProjectedNight {
+    Camp(u32, f64, Option<crate::physio::thermique::ThermalWeather>),
+    Hut(HutNight),
 }
 
 impl Kind {
@@ -56,8 +61,7 @@ impl Rest {
         }
     }
     fn duration(&self) -> f64 {
-        self.hours
-            .map_or(self.kind.duration(), |h| f64::from(h) * 15.)
+        self.hours.map_or(self.kind.duration(), HutNight::duration)
     }
 
     pub(super) fn valid(&self) -> bool {
@@ -354,8 +358,8 @@ impl Journey {
         let cost = match op {
             "nap" => 0,
             "sleep" if !staffed => 0,
-            "sleep" => 50,
-            "half-board" if staffed && hot => 100,
+            "sleep" => HutService::Sleep.cost(),
+            "half-board" if staffed && hot => HutService::HalfBoard.cost(),
             _ => return Err("Demi-pension disponible pendant le service chaud."),
         };
         let balance = self
@@ -673,28 +677,49 @@ impl Journey {
     pub(in crate::sortie::sim::aventure) fn project_sleep(
         run: &mut Sortie,
         pos: [f64; 3],
-        camp: Option<(u32, f64, Option<crate::physio::thermique::ThermalWeather>)>,
+        night: ProjectedNight,
         progress: &mut ProjectedProgress,
-    ) {
+    ) -> f64 {
         let input = Self::stationary(pos);
-        let (departure, cold, weather) = match camp {
-            Some((quality, cold, weather)) => (Departure::Camp(quality), cold, weather),
-            None => {
+        let camp = matches!(night, ProjectedNight::Camp(..));
+        let board = matches!(
+            night,
+            ProjectedNight::Hut(HutNight {
+                service: HutService::HalfBoard,
+                ..
+            })
+        );
+        let (departure, cold, weather, duration) = match night {
+            ProjectedNight::Camp(quality, cold, weather) => (
+                Departure::Camp(quality),
+                cold,
+                weather,
+                Kind::Sleep.duration(),
+            ),
+            ProjectedNight::Hut(stay) => {
                 Self::balance_in_hut(run);
-                (Departure::Sleep(8), 0., Some(HUT_AIR))
+                if board {
+                    Pack::serve_menu(run, "menu-montagnard");
+                }
+                (
+                    Departure::Sleep(stay.hours),
+                    0.,
+                    Some(HUT_AIR),
+                    HutNight::duration(stay.hours),
+                )
             }
         };
         run.rt.drift_rest = crate::physio::model::DriftRest::Sleep;
-        for _ in 0..(Kind::Sleep.duration() * SPEED) as u32 {
+        for _ in 0..(duration * SPEED) as u32 {
             let loads = &mut run.rt.thermal_loads;
             loads.sheltered = true;
             loads.shelter_cold = cold;
             loads.shelter_weather = weather;
             run.rt.step(input);
-            if camp.is_none() {
+            if !camp {
                 Self::balance_in_hut(run);
             }
-            Self::digest_sleep_tick(run, camp.is_some());
+            Self::digest_sleep_tick(run, camp);
             Self::replenish(run, 1.);
         }
         run.rt.thermal_loads.shelter_cold = 0.;
@@ -706,6 +731,10 @@ impl Journey {
         progress.wake(run);
         run.unlit = unlit;
         run.light_cap_mps = cap;
+        if board {
+            Pack::serve_menu(run, "petit-dejeuner");
+        }
+        duration
     }
 
     fn new_outing(&mut self, run: &mut Sortie, pos: [f64; 3], kind: Departure) {

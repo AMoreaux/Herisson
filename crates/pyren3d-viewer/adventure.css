@@ -1398,7 +1398,7 @@ body:has(#av-placement:not([hidden])) :is(
 }
 .av-leg-picker button { width: 44px; }
 .av-leg-picker .av-night {
-  grid-column: 1;
+  grid-column: 1 / -1;
   margin-left: 32px;
   grid-template-columns: auto minmax(0, 1fr);
   color: var(--av-muted);

@@ -79,6 +79,8 @@ fn mixed_plan<'a>(t: &Trek<'a>) -> Vec<Leg<'a>> {
             budget.finish_stage_with_arrival(&mut run, &supplies, s, None, None)
         };
         let stay = if hut {
+            assert_eq!(report["stay"]["cost"], 50);
+            assert_eq!(report["stay"]["missing"], 0);
             Stay::Hut
         } else if overnight {
             let height = |p| t.world.height(p);

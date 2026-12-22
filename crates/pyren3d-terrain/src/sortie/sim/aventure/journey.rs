@@ -24,6 +24,7 @@ mod events;
 mod party;
 pub use party::Party;
 mod rest;
+pub(super) use rest::ProjectedNight;
 mod skills;
 #[cfg(test)]
 mod tests;

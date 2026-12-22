@@ -28,6 +28,8 @@ use serde::{Deserialize, Serialize};
 
 pub mod climate;
 mod journey;
+mod lodging;
+pub use lodging::{HutEstimate, HutNight, HutService};
 pub mod pack;
 pub(crate) mod rewards;
 mod supplies;

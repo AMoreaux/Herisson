@@ -1,7 +1,7 @@
 //! Same three-metre samples as the viewer on a deterministic climb.
 use super::*;
 use crate::{
-    aventure::{refresh, Itinerary, Journey, Supplies},
+    aventure::{refresh, HutNight, HutService, Itinerary, Journey, Supplies},
     physio::model::Conditions,
 };
 
@@ -223,7 +223,7 @@ fn guarded_night_matches_sleep_without_camp_gear_or_meals() {
     trial.rt.fatigue.legs = 0.6;
     trial.rt.hydration.as_mut().unwrap().lost_l += 0.45;
     let mut actual = trial.clone();
-    let mut journey = Journey::default();
+    let mut journey = Journey::new_adventure();
     let mut plan = Itinerary::new(&trial, &p.pack, &journey);
     let route = Supplies::new(&trial);
     let pos = [0., 0., 1800.];
@@ -244,10 +244,74 @@ fn guarded_night_matches_sleep_without_camp_gear_or_meals() {
 }
 
 #[test]
+fn forecast_charges_only_available_nights_and_never_touches_the_wallet() {
+    let p = loaded(1);
+    let mut trial = p.run.clone();
+    let mut journey = Journey::new_adventure();
+    journey.drops = 99;
+    let mut plan = Itinerary::new(&trial, &p.pack, &journey);
+    let pos = [0., 0., 1800.];
+    for (day, missing) in [0, 1].into_iter().enumerate() {
+        trial.rt.fatigue.legs = 0.6;
+        let route = Supplies::new(&trial);
+        let mut report = plan.finish_stage(&mut trial, &route, 32.5, Some("Refuge"), None);
+        let stay = plan.project_refuge(&mut trial, &mut report, pos, HutNight::default(), false);
+        assert_eq!((stay.cost, stay.remaining, stay.missing), (50, 49, missing));
+        assert_eq!(report["morning"].is_object(), day == 0);
+        assert_eq!(report["fills"], json!(["Refuge"]));
+    }
+    assert_eq!(trial.rt.fatigue.legs, 0.6);
+    assert_eq!(plan.elapsed_s(), 140.);
+    assert_eq!(journey.drops, 99);
+}
+
+#[test]
+fn half_board_uses_both_meals_and_the_chosen_duration_only_during_service() {
+    let p = Player::new();
+    for hours in 4..=8 {
+        let mut trial = p.run.clone();
+        trial.rt.state.glycogen_g = 140.;
+        trial.rt.fatigue.legs = 0.6;
+        let mut actual = trial.clone();
+        let mut journey = Journey::new_adventure();
+        journey.drops = 100;
+        let mut plan = Itinerary::new(&trial, &p.pack, &journey);
+        let pos = [0., 0., 1800.];
+        let night = HutNight {
+            service: HutService::HalfBoard,
+            hours,
+        };
+        let route = Supplies::new(&trial);
+        let mut report = plan.finish_stage(&mut trial, &route, 0., Some("Refuge"), None);
+        let closed = plan.project_refuge(&mut trial, &mut report, pos, night, false);
+        assert!(closed.closed && !closed.available());
+        assert_eq!(closed.remaining, 100);
+        assert!(report["morning"].is_null());
+        assert_eq!(trial.rt.fuel.eaten_g, actual.rt.fuel.eaten_g);
+        let stay = plan.project_refuge(&mut trial, &mut report, pos, night, true);
+        assert_eq!((stay.cost, stay.remaining, stay.missing), (100, 0, 0));
+        assert_eq!(journey.drops, 100);
+        Journey::balance_in_hut(&mut actual);
+        journey
+            .hut_service(&mut actual, "half-board", Some(true), true, &json!(hours))
+            .unwrap();
+        assert_eq!(plan.elapsed_s(), f64::from(hours) * 15.);
+        assert!(journey.rest_frame(&mut actual, plan.elapsed_s()));
+        assert_eq!(journey.drops, stay.remaining);
+        assert_eq!(
+            crate::aventure_atlas::StageForm::read(&trial),
+            crate::aventure_atlas::StageForm::read(&actual)
+        );
+        assert_eq!(trial.rt.fuel.eaten_g, actual.rt.fuel.eaten_g);
+        assert_eq!(trial.rt.fuel.pending_g(), actual.rt.fuel.pending_g());
+    }
+}
+
+#[test]
 fn hut_leaves_the_only_dinner_for_camp_and_resets_the_walk_gate() {
     let p = loaded(1);
     let mut trial = p.run.clone();
-    let mut plan = Itinerary::new(&trial, &p.pack, &Journey::default());
+    let mut plan = Itinerary::new(&trial, &p.pack, &Journey::new_adventure());
     let route = Supplies::new(&trial);
     let (hut, _) = plan.finish_at_refuge(&mut trial, &route, 60., "Refuge", [0., 0., 1800.]);
     assert_eq!(hut["fills"], json!(["Refuge"]));
