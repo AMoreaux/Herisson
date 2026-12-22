@@ -65,11 +65,23 @@ pub fn select_gated(
     policy: SplitPolicy,
     has_tile: &dyn Fn(TileId) -> bool,
 ) -> Selection {
+    select_by_elevation(layout, camera, &|_| reference_elevation_m, policy, has_tile)
+}
+
+/// Like [`select_gated`], with a local reference height for each candidate
+/// parent. Use the same height function for streaming and drawing.
+pub fn select_by_elevation(
+    layout: &QuadtreeLayout,
+    camera: [f64; 3],
+    elevation: &dyn Fn(TileId) -> f64,
+    policy: SplitPolicy,
+    has_tile: &dyn Fn(TileId) -> bool,
+) -> Selection {
     let view = Viewpoint {
         x: camera[0],
         y: camera[1],
         z: camera[2],
-        reference_elevation_m,
+        elevation,
         policy: SplitPolicy {
             split_factor: policy.split_factor.max(0.1),
             fine_split_factor: policy.fine_split_factor.max(0.1),
@@ -92,11 +104,11 @@ pub fn select_gated(
     out
 }
 
-struct Viewpoint {
+struct Viewpoint<'a> {
     x: f64,
     y: f64,
     z: f64,
-    reference_elevation_m: f64,
+    elevation: &'a dyn Fn(TileId) -> f64,
     policy: SplitPolicy,
 }
 
@@ -109,7 +121,6 @@ fn select_node(
 ) {
     out.visited.push(id);
     let size = layout.tile_size(id.level);
-    let distance = distance_to_tile(layout, id, view);
     let policy = &view.policy;
     let factor = if id.level + 1 >= policy.fine_min_level {
         policy.fine_split_factor
@@ -118,7 +129,7 @@ fn select_node(
     };
     let kids = children(id);
     if id.level < policy.max_level
-        && distance < size * factor
+        && distance_to_tile(layout, id, view) < size * factor
         && kids.iter().all(|child| has_tile(*child))
     {
         for child in kids {
@@ -161,7 +172,7 @@ fn distance_to_tile(layout: &QuadtreeLayout, id: TileId, view: &Viewpoint) -> f6
     let closest_z = view.z.clamp(oy, oy + size);
     let dx = view.x - closest_x;
     let dz = view.z - closest_z;
-    let vertical = view.y - view.reference_elevation_m;
+    let vertical = view.y - (view.elevation)(id);
     (dx * dx + dz * dz + vertical * vertical).sqrt()
 }
 
@@ -263,6 +274,29 @@ mod tests {
     }
 
     #[test]
+    fn ultra_extends_fine_coverage_within_the_viewer_cache() {
+        let layout = fine_layout();
+        let ultra = crate::relief_detail(4);
+        let extended = SplitPolicy {
+            split_factor: ultra.split_factor,
+            fine_split_factor: ultra.fine_split_factor,
+            ..policy(6)
+        };
+        for x in 0..=16 {
+            for z in 0..=16 {
+                let dx = layout.tile_size(4) / 16.;
+                let camera = [x as f64 * dx, 2200., z as f64 * dx];
+                let high = select_gated(&layout, camera, 2200., policy(6), &|_| true);
+                let detailed = select_gated(&layout, camera, 2200., extended, &|_| true);
+                let finest = |s: &Selection| s.leaves.iter().filter(|t| t.level == 6).count();
+                assert!(finest(&detailed) > finest(&high));
+                let count = detailed.visited.iter().filter(|t| t.level >= 5).count();
+                assert!(count <= 420, "{count} fine tiles");
+            }
+        }
+    }
+
+    #[test]
     fn the_cap_stops_the_split() {
         let layout = fine_layout();
         let near = [0.0, 2_300.0, 0.0];
@@ -326,5 +360,16 @@ mod tests {
         let (ox, oy) = layout.tile_origin(id);
         let size = layout.tile_size(id.level);
         x >= ox && z >= oy && x < ox + size && z < oy + size
+    }
+
+    #[test]
+    fn near_summit_uses_local_clearance() {
+        let layout = fine_layout();
+        let camera = [0., 3400., 0.];
+        let distant = select_gated(&layout, camera, 1000., policy(6), &|_| true);
+        let local = select_by_elevation(&layout, camera, &|_| 3400., policy(6), &|_| true);
+        assert!(distant.leaves.iter().all(|t| t.level < 6));
+        assert!(local.leaves.iter().any(|t| t.level == 6));
+        assert!(local.visited.iter().filter(|t| t.level >= 5).count() <= 420);
     }
 }

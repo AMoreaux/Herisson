@@ -1,0 +1,79 @@
+#credits {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  width: min(430px, 43vw);
+}
+#credits details { min-width: 0; flex: 1; }
+#feedback-open {
+  display: flex;
+  align-items: center;
+  pointer-events: auto;
+  gap: 5px;
+  border-radius: 12px;
+  color: #eef4fa;
+  background: #101923e8;
+  border: 1px solid #ffffff36;
+  font: 600 12px/1 Inter, sans-serif;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+#feedback-open svg { color: #ff9054; }
+#feedback-open:hover { border-color: #ff9054; }
+.rc-feedback-actions { display: flex; gap: 6px; }
+.so-foot { flex-wrap: wrap; }
+.so-foot [data-feedback] { margin-right: auto; }
+#feedback {
+  color-scheme: dark;
+  color: #f3f6f9;
+  width: min(448px, 85vw);
+  max-height: 85vh;
+  border: 1px solid #ffffff26;
+  border-radius: 21px;
+  padding: 26px;
+  background: #131d28;
+  box-shadow: 0 24px 96px #0008;
+  font: 14px/1.5 Inter, "Segoe UI", sans-serif;
+}
+#feedback::backdrop { background: #070e17ad; backdrop-filter: blur(5px); }
+#feedback [hidden], #feedback [role=alert]:empty { display: none; }
+#feedback h2 { margin: 4px 0 18px; font-size: 24px; letter-spacing: -.5px; }
+.fb-place { color: #ff965d; text-transform: uppercase; font-weight: 650; font-size: 11px; letter-spacing: 1px; }
+#feedback button, #feedback fieldset label {
+  background: #ffffff09;
+  border: 1px solid #ffffff29;
+  padding: 10px 14px;
+  font: 600 13px/1.4 Inter, sans-serif;
+  border-radius: 11px;
+  cursor: pointer;
+  color: inherit;
+}
+#feedback button:hover:not(:disabled) { border-color: #ff9054; }
+#feedback .fb-close { position: absolute; right: 18px; top: 18px; padding: 0; font-size: 21px; width: 32px; height: 32px; }
+#feedback fieldset { display: flex; gap: 8px; border: 0; margin: 0 0 20px; padding: 0; }
+#feedback fieldset label { display: flex; flex: 1; align-items: center; gap: 7px; justify-content: center; position: relative; }
+#feedback fieldset input { position: absolute; opacity: 0; }
+#feedback fieldset svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+#feedback fieldset label:has(:checked) { color: #ffad7b; background: #ff874818; border-color: #ff9054; }
+#feedback fieldset label:has(:focus-visible) { outline: 2px solid white; }
+.fb-label { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 7px; }
+#feedback output, .fb-hint { color: #b2becb; font-size: 12px; font-weight: 400; }
+#feedback textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  background: #0c141e;
+  color: inherit;
+  font: inherit;
+  border-radius: 12px;
+  border: 1px solid #ffffff30;
+  padding: 13px;
+  resize: vertical;
+}
+#feedback textarea:focus { outline: 1px solid #ff9054; }
+.fb-run { display: flex; gap: 7px; margin-top: 14px; font-size: 13px; align-items: center; cursor: pointer; }
+.fb-run input { accent-color: #ff8748; margin: 0; }
+.fb-buttons { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+#feedback button[type=submit], #feedback .fb-success button { color: #14191f; background: #ff8748; border-color: transparent; padding-inline: 23px; }
+#feedback button:disabled { opacity: .5; cursor: default; }
+#feedback [role=alert] { color: #ffb79b; }

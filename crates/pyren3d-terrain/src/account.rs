@@ -1,10 +1,4 @@
-//! Pure logic of the account and the sync (US-13): the e-mail check, the
-//! magic-link request and how its failures are read, the view saved while
-//! the mail is on its way, sync-status transitions, last-write-wins, the
-//! sign-out plan, and the mapping of Supabase rows back to stored records.
-//!
-//! No network and no DOM here: the viewer drives supabase-js through a small
-//! JavaScript bridge (`auth.js`) and feeds the results to these functions.
+//! Account sync, camera restoration, sign-out and stored records.
 //!
 //! **Conflicts.** A record exists on the server and in the browser with the
 //! same UUID. The copy with the larger `updated_at` wins
@@ -21,7 +15,6 @@ use serde::{Deserialize, Serialize};
 use crate::ground::CameraMode;
 use serde_json::Value;
 
-use crate::photo_store::{PhotoSource, PlacementSource, StoredPhoto, STORED_PHOTO_VERSION};
 use crate::tileindex::Wgs84Bounds;
 use crate::track::TrackStats;
 use crate::track_store::{
@@ -88,23 +81,6 @@ impl SyncStatus {
 /// signed in. Local, pending and failed ones can always be edited here.
 pub fn can_modify(sync: SyncStatus, signed_in: bool) -> bool {
     signed_in || sync != SyncStatus::Synced
-}
-
-/// Family photos are readable by everyone, but only the owner (when signed
-/// in) may change or delete a photo that already lives on the server. A
-/// photo without an `owner` is a local import of this browser.
-pub fn can_modify_photo(
-    sync: SyncStatus,
-    signed_in: bool,
-    photo_owner: Option<&str>,
-    current_uid: Option<&str>,
-) -> bool {
-    if let Some(owner) = photo_owner {
-        if current_uid != Some(owner) {
-            return false;
-        }
-    }
-    can_modify(sync, signed_in)
 }
 
 /// What sign-out does to the records of this browser.
@@ -196,7 +172,6 @@ pub fn removed_on_server<'a>(
 pub const SYNC_LATER_MS: f64 = 24.0 * 3_600_000.0;
 pub const SYNC_LATER_KEY: &str = "pyren3d.syncLater";
 pub const LAST_SYNC_KEY: &str = "pyren3d.lastSync";
-pub const AUTH_EMAIL_KEY: &str = "pyren3d.authEmail";
 
 /// Show the « N imports locaux » banner: there are local imports and
 /// « Plus tard » was not pressed in the last 24 hours.
@@ -211,63 +186,6 @@ pub fn should_offer_sync(local_imports: usize, dismissed_at_ms: Option<f64>, now
 }
 
 // ---------------------------------------------------------------------------
-// Magic link request
-
-/// Smallest address check that is worth doing before a network call.
-pub fn validate_email(input: &str) -> Result<String, &'static str> {
-    const MESSAGE: &str = "Saisissez une adresse e-mail complète";
-    let email = input.trim();
-    if email.is_empty() || email.len() > 254 || email.chars().any(|c| c.is_whitespace()) {
-        return Err(MESSAGE);
-    }
-    let (local, domain) = email.split_once('@').ok_or(MESSAGE)?;
-    if local.is_empty() || local.len() > 64 || domain.contains('@') {
-        return Err(MESSAGE);
-    }
-    let labels: Vec<&str> = domain.split('.').collect();
-    let tld_ok = labels.last().is_some_and(|tld| tld.len() >= 2);
-    if labels.len() < 2 || labels.iter().any(|l| l.is_empty()) || !tld_ok {
-        return Err(MESSAGE);
-    }
-    Ok(email.to_string())
-}
-
-/// Where the link brings the user back: the page itself.
-pub fn redirect_url(origin: &str) -> String {
-    format!("{}/", origin.trim_end_matches('/'))
-}
-
-/// The arguments of supabase-js `signInWithOtp`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OtpRequest {
-    pub email: String,
-    /// Always `false`: sign-ups are closed, no account is made on the fly.
-    pub should_create_user: bool,
-    pub email_redirect_to: String,
-}
-
-impl OtpRequest {
-    pub fn new(email: &str, origin: &str) -> Self {
-        Self {
-            email: email.trim().to_string(),
-            should_create_user: false,
-            email_redirect_to: redirect_url(origin),
-        }
-    }
-
-    /// `{ email, options: { shouldCreateUser, emailRedirectTo } }`.
-    pub fn to_json(&self) -> String {
-        serde_json::json!({
-            "email": self.email,
-            "options": {
-                "shouldCreateUser": self.should_create_user,
-                "emailRedirectTo": self.email_redirect_to,
-            }
-        })
-        .to_string()
-    }
-}
-
 /// An error from the bridge: what supabase-js or the network reported.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct AuthFailure {
@@ -282,191 +200,17 @@ pub struct AuthFailure {
     pub network: bool,
 }
 
-/// What the dialog shows after a request.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OtpOutcome {
-    /// « Vérifiez vos e-mails ». Also the answer for an unknown address.
-    Sent,
-    /// The same user asked less than a minute ago.
-    WaitSeconds(u32),
-    /// The e-mail quota (about 2 per hour on the built-in SMTP) is used up.
-    HourlyLimit,
-    /// The service does not answer: paused project, offline.
-    Unreachable,
-    /// Anything else.
-    Failed,
-}
-
-/// Reads a failed `signInWithOtp`. An address without an account (sign-ups
-/// closed) and an address the built-in SMTP refuses (not a member of the
-/// organisation) both read as [`OtpOutcome::Sent`]: nothing on screen says
-/// which addresses have access.
-pub fn classify_otp_failure(failure: &AuthFailure) -> OtpOutcome {
-    let code = failure.code.as_deref().unwrap_or("");
-    let message = failure.message.to_lowercase();
-    if failure.network {
-        return OtpOutcome::Unreachable;
-    }
-    let unknown_address = matches!(
-        code,
-        "otp_disabled" | "user_not_found" | "signup_disabled" | "email_address_not_authorized"
-    ) || message.contains("signups not allowed")
-        || message.contains("signup is disabled")
-        || message.contains("user not found")
-        || message.contains("not authorized");
-    if unknown_address {
-        return OtpOutcome::Sent;
-    }
-    if failure.status == Some(429)
-        || code == "over_email_send_rate_limit"
-        || code == "over_request_rate_limit"
-        || message.contains("rate limit")
-    {
-        return match seconds_in(&message) {
-            Some(s) if !message.contains("rate limit exceeded") => OtpOutcome::WaitSeconds(s),
-            _ => OtpOutcome::HourlyLimit,
-        };
-    }
-    if matches!(failure.status, Some(502 | 503 | 504 | 520..=540)) {
-        return OtpOutcome::Unreachable;
-    }
-    OtpOutcome::Failed
-}
-
-/// `… you can only request this after 43 seconds.`
-fn seconds_in(message: &str) -> Option<u32> {
-    let words: Vec<&str> = message.split_whitespace().collect();
-    words
-        .windows(2)
-        .find(|w| w[1].starts_with("second"))
-        .and_then(|w| w[0].parse().ok())
-}
-
-/// Resend and « Trop de demandes » wait one minute by default.
-pub const RESEND_SECONDS: u32 = 60;
-
-/// `Renvoyer (0:42)`, or `Renvoyer` once the wait is over.
-pub fn resend_label(remaining_s: u32) -> String {
-    if remaining_s == 0 {
-        "Renvoyer".to_string()
-    } else {
-        format!("Renvoyer ({}:{:02})", remaining_s / 60, remaining_s % 60)
-    }
-}
-
-// ---------------------------------------------------------------------------
-// The link that comes back
-
-/// What the page address says about a returning magic link.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum LinkReturn {
-    /// Nothing to do.
-    None,
-    /// `?token_hash=…&type=…`: verify it with `verifyOtp`.
-    TokenHash { token_hash: String, kind: String },
-    /// `#access_token=…&refresh_token=…` left by the default template.
-    Session {
-        access_token: String,
-        refresh_token: String,
-    },
-    /// `#error=…&error_code=otp_expired`: the link is no longer valid.
-    Expired,
-    /// A callback that is cut or altered.
-    Invalid,
-}
-
-/// Reads `location.search` and `location.hash`.
-pub fn read_link_return(search: &str, hash: &str) -> LinkReturn {
-    let query = parse_params(search.trim_start_matches('?'));
-    let fragment = parse_params(hash.trim_start_matches('#'));
-    let get = |params: &[(String, String)], key: &str| {
-        params
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| v.clone())
-    };
-    if let Some(code) = get(&fragment, "error_code").or_else(|| get(&query, "error_code")) {
-        return match code.as_str() {
-            "otp_expired" | "otp_already_used" => LinkReturn::Expired,
-            _ => LinkReturn::Invalid,
-        };
-    }
-    if get(&fragment, "error").is_some() || get(&query, "error").is_some() {
-        return LinkReturn::Invalid;
-    }
-    if query.iter().any(|(k, _)| k == "token_hash") {
-        return match (get(&query, "token_hash"), get(&query, "type")) {
-            (Some(token_hash), Some(kind))
-                if !token_hash.is_empty()
-                    && matches!(kind.as_str(), "email" | "magiclink" | "signup") =>
-            {
-                LinkReturn::TokenHash { token_hash, kind }
-            }
-            _ => LinkReturn::Invalid,
-        };
-    }
-    match (
-        get(&fragment, "access_token"),
-        get(&fragment, "refresh_token"),
-    ) {
-        (Some(access_token), Some(refresh_token)) => LinkReturn::Session {
-            access_token,
-            refresh_token,
-        },
-        (Some(_), None) | (None, Some(_)) => LinkReturn::Invalid,
-        (None, None) => LinkReturn::None,
-    }
-}
-
-fn parse_params(text: &str) -> Vec<(String, String)> {
-    text.split('&')
-        .filter(|pair| !pair.is_empty())
-        .map(|pair| {
-            let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
-            (percent_decode(k), percent_decode(v))
-        })
-        .collect()
-}
-
-fn percent_decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'+' => out.push(b' '),
-            b'%' if i + 2 < bytes.len() => {
-                let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).ok();
-                match hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
-                    Some(b) => {
-                        out.push(b);
-                        i += 2;
-                    }
-                    None => out.push(b'%'),
-                }
-            }
-            b => out.push(b),
-        }
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-// ---------------------------------------------------------------------------
-// View saved while the mail is on its way
-
+// Camera view saved while signing in.
 pub const VIEW_KEY: &str = "pyren3d.authView";
-/// Same lifetime as the link.
 pub const VIEW_TTL_MS: f64 = 3_600_000.0;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedCard {
-    /// `summit`, `track` or `photo`.
     pub kind: String,
     pub id: String,
 }
 
-/// Camera, mode, panel and open card, restored after the link.
+/// Camera, mode, panel and open card, restored after sign-in.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedView {
     pub saved_at_ms: f64,
@@ -483,7 +227,6 @@ pub struct SavedView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
     pub panel_open: bool,
-    /// `tracks` or `photos`.
     pub panel_tab: String,
     pub card: Option<SavedCard>,
 }
@@ -519,43 +262,6 @@ pub fn restore_view(json: &str, now_ms: f64) -> Option<SavedView> {
         && view.fov_deg.is_finite();
     // A clock that went back a little is tolerated; a view from the future is not.
     (finite && (-60_000.0..=VIEW_TTL_MS).contains(&age)).then_some(view)
-}
-
-// ---------------------------------------------------------------------------
-// Storage paths
-
-/// True when `path` is a Storage object key we may request: a relative
-/// `<folder>/…` path, without `..` or other traversal.
-pub fn safe_storage_path(path: &str) -> bool {
-    if path.is_empty() || path.starts_with('/') || path.ends_with('/') || path.contains('\\') {
-        return false;
-    }
-    let mut parts = path.split('/');
-    let Some(first) = parts.next() else {
-        return false;
-    };
-    if first.is_empty() || first == "." || first == ".." {
-        return false;
-    }
-    let mut rest = 0;
-    for part in parts {
-        if part.is_empty() || part == "." || part == ".." {
-            return false;
-        }
-        rest += 1;
-    }
-    rest >= 1
-}
-
-/// True when `path` is inside the folder `<owner>/`, the rule write
-/// policies and the check constraint on `public.photos` enforce.
-pub fn path_in_owner_folder(owner: &str, path: &str) -> bool {
-    !owner.is_empty()
-        && !owner.contains('/')
-        && path
-            .strip_prefix(owner)
-            .is_some_and(|rest| rest.starts_with('/'))
-        && safe_storage_path(path)
 }
 
 // ---------------------------------------------------------------------------
@@ -710,233 +416,11 @@ impl StoredTrack {
     }
 }
 
-impl StoredPhoto {
-    /// A `public.photos` row as a browser record, `Synced`. The time of the
-    /// shot comes back in UTC (`timestamptz`), so a photo pulled from another
-    /// computer shows UTC where the camera's local time was sent.
-    pub fn from_server_row(row: &Value) -> Option<StoredPhoto> {
-        let id = text(row, "id")?;
-        let created = text(row, "created_at").and_then(|t| parse_timestamp_ms(&t))?;
-        let updated = text(row, "updated_at")
-            .and_then(|t| parse_timestamp_ms(&t))
-            .unwrap_or(created);
-        let (taken_at, taken_offset) = match text(row, "taken_at") {
-            Some(t) if t.len() >= 19 => {
-                let local = t[..19].replace(' ', "T");
-                let rest = &t[19..];
-                let offset = rest
-                    .find(['Z', '+', '-'])
-                    .map(|at| rest[at..].to_string())
-                    .filter(|o| !o.is_empty());
-                (Some(local), offset)
-            }
-            _ => (None, None),
-        };
-        let placement = text(row, "placement_source").and_then(|s| match s.as_str() {
-            "exif" => Some(PlacementSource::Exif),
-            "manual" => Some(PlacementSource::Manual),
-            "google_photos" => Some(PlacementSource::GooglePhotos),
-            _ => None,
-        });
-        Some(StoredPhoto {
-            version: STORED_PHOTO_VERSION,
-            id,
-            owner: text(row, "owner"),
-            file_name: text(row, "file_name").unwrap_or_default(),
-            mime_type: text(row, "mime_type").unwrap_or_else(|| "image/jpeg".into()),
-            size_bytes: row.get("size_bytes").and_then(Value::as_u64).unwrap_or(0),
-            width: count(row, "width"),
-            height: count(row, "height"),
-            taken_at,
-            taken_offset,
-            lon: number(row, "lon"),
-            lat: number(row, "lat"),
-            alt_m: number(row, "alt"),
-            placement_source: placement,
-            near_summit_osm_id: row.get("near_summit_osm_id").and_then(Value::as_u64),
-            source: if text(row, "source").as_deref() == Some("google_photos") {
-                PhotoSource::GooglePhotos
-            } else {
-                PhotoSource::Upload
-            },
-            sync: SyncStatus::Synced,
-            created_at_ms: created,
-            updated_at_ms: updated,
-        })
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const UID: &str = "0b6f9a52-1c2d-4e3f-8a4b-5c6d7e8f9a0b";
-
-    fn failure(status: u16, code: &str, message: &str) -> AuthFailure {
-        AuthFailure {
-            status: Some(status),
-            code: Some(code.into()),
-            message: message.into(),
-            network: false,
-        }
-    }
-
-    #[test]
-    fn otp_request_never_creates_users_and_redirects_to_the_app() {
-        let request = OtpRequest::new("  antoine@exemple.fr ", "https://pyrenees-3d.vercel.app");
-        assert!(!request.should_create_user);
-        assert_eq!(request.email, "antoine@exemple.fr");
-        assert_eq!(request.email_redirect_to, "https://pyrenees-3d.vercel.app/");
-        let json: Value = serde_json::from_str(&request.to_json()).unwrap();
-        assert_eq!(json["email"], "antoine@exemple.fr");
-        assert_eq!(json["options"]["shouldCreateUser"], false);
-        assert_eq!(
-            json["options"]["emailRedirectTo"],
-            "https://pyrenees-3d.vercel.app/"
-        );
-        assert_eq!(
-            redirect_url("http://localhost:8080/"),
-            "http://localhost:8080/"
-        );
-    }
-
-    #[test]
-    fn malformed_addresses_are_refused_before_any_request() {
-        for bad in [
-            "",
-            "   ",
-            "antoine",
-            "a@b",
-            "@exemple.fr",
-            "a@@exemple.fr",
-            "a b@exemple.fr",
-            "a@exemple.",
-            "a@.fr",
-            "a@exemple.f",
-        ] {
-            assert_eq!(
-                validate_email(bad),
-                Err("Saisissez une adresse e-mail complète"),
-                "{bad:?}"
-            );
-        }
-        assert_eq!(
-            validate_email(" a.b+c@mail.exemple.fr "),
-            Ok("a.b+c@mail.exemple.fr".into())
-        );
-    }
-
-    #[test]
-    fn a_user_not_found_failure_reads_as_sent() {
-        let sent = OtpOutcome::Sent;
-        assert_eq!(
-            classify_otp_failure(&failure(422, "otp_disabled", "Signups not allowed for otp")),
-            sent
-        );
-        assert_eq!(
-            classify_otp_failure(&failure(400, "", "Signups not allowed for otp")),
-            sent
-        );
-        assert_eq!(
-            classify_otp_failure(&failure(400, "user_not_found", "User not found")),
-            sent
-        );
-        // The built-in SMTP refusing a non-member address says nothing either.
-        assert_eq!(
-            classify_otp_failure(&failure(
-                400,
-                "email_address_not_authorized",
-                "Email address not authorized"
-            )),
-            sent
-        );
-    }
-
-    #[test]
-    fn rate_limits_and_outages_are_told_apart() {
-        assert_eq!(
-            classify_otp_failure(&failure(
-                429,
-                "over_email_send_rate_limit",
-                "For security purposes, you can only request this after 43 seconds."
-            )),
-            OtpOutcome::WaitSeconds(43)
-        );
-        assert_eq!(
-            classify_otp_failure(&failure(
-                429,
-                "over_email_send_rate_limit",
-                "email rate limit exceeded"
-            )),
-            OtpOutcome::HourlyLimit
-        );
-        assert_eq!(
-            classify_otp_failure(&AuthFailure {
-                network: true,
-                ..Default::default()
-            }),
-            OtpOutcome::Unreachable
-        );
-        assert_eq!(
-            classify_otp_failure(&failure(540, "", "project paused")),
-            OtpOutcome::Unreachable
-        );
-        assert_eq!(
-            classify_otp_failure(&failure(500, "unexpected_failure", "boom")),
-            OtpOutcome::Failed
-        );
-    }
-
-    #[test]
-    fn resend_countdown_label() {
-        assert_eq!(resend_label(60), "Renvoyer (1:00)");
-        assert_eq!(resend_label(42), "Renvoyer (0:42)");
-        assert_eq!(resend_label(0), "Renvoyer");
-    }
-
-    #[test]
-    fn link_return_is_read_from_the_address() {
-        assert_eq!(read_link_return("", ""), LinkReturn::None);
-        assert_eq!(
-            read_link_return("?foo=1", "#cam=0.6,42.7,4100,185,-10"),
-            LinkReturn::None
-        );
-        assert_eq!(
-            read_link_return("?token_hash=abc123&type=email", ""),
-            LinkReturn::TokenHash {
-                token_hash: "abc123".into(),
-                kind: "email".into()
-            }
-        );
-        assert_eq!(
-            read_link_return("?token_hash=abc123", ""),
-            LinkReturn::Invalid
-        );
-        assert_eq!(
-            read_link_return("?token_hash=&type=email", ""),
-            LinkReturn::Invalid
-        );
-        assert_eq!(
-            read_link_return("?token_hash=x&type=recovery", ""),
-            LinkReturn::Invalid
-        );
-        assert_eq!(
-            read_link_return("", "#access_token=a%2Eb&refresh_token=r&type=magiclink"),
-            LinkReturn::Session {
-                access_token: "a.b".into(),
-                refresh_token: "r".into()
-            }
-        );
-        assert_eq!(read_link_return("", "#access_token=a"), LinkReturn::Invalid);
-        assert_eq!(
-            read_link_return("", "#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired"),
-            LinkReturn::Expired
-        );
-        assert_eq!(
-            read_link_return("?error=server_error", ""),
-            LinkReturn::Invalid
-        );
-    }
 
     fn view(saved_at_ms: f64) -> SavedView {
         SavedView {
@@ -948,7 +432,7 @@ mod tests {
             ground: false,
             mode: Some("carte".into()),
             panel_open: true,
-            panel_tab: "photos".into(),
+            panel_tab: "tracks".into(),
             card: Some(SavedCard {
                 kind: "summit".into(),
                 id: "4002741".into(),
@@ -1028,47 +512,6 @@ mod tests {
         ];
         let gone = removed_on_server(local, &["d".to_string()]);
         assert_eq!(gone, vec!["a".to_string()]);
-    }
-
-    #[test]
-    fn storage_paths_stay_in_the_owner_folder() {
-        assert!(path_in_owner_folder(UID, &format!("{UID}/p1.jpg")));
-        assert!(path_in_owner_folder(UID, &format!("{UID}/p1_thumb.jpg")));
-        assert!(!path_in_owner_folder(UID, "other/p1.jpg"));
-        assert!(!path_in_owner_folder(UID, &format!("{UID}x/p1.jpg")));
-        assert!(!path_in_owner_folder(UID, &format!("{UID}/../x.jpg")));
-        assert!(!path_in_owner_folder("", "/p1.jpg"));
-        assert!(safe_storage_path(&format!("{UID}/p1.jpg")));
-        assert!(safe_storage_path(&format!("{UID}/p1_thumb.jpg")));
-        assert!(!safe_storage_path("p1.jpg"));
-        assert!(!safe_storage_path("/abs/p1.jpg"));
-        assert!(!safe_storage_path("uid/../p1.jpg"));
-        assert!(!safe_storage_path("uid//p1.jpg"));
-        assert!(!safe_storage_path(""));
-    }
-
-    #[test]
-    fn only_the_owner_can_change_a_family_photo() {
-        assert!(!can_modify_photo(
-            SyncStatus::Synced,
-            true,
-            Some(UID),
-            Some("someone-else")
-        ));
-        assert!(can_modify_photo(
-            SyncStatus::Synced,
-            true,
-            Some(UID),
-            Some(UID)
-        ));
-        assert!(!can_modify_photo(
-            SyncStatus::Synced,
-            false,
-            Some(UID),
-            None
-        ));
-        // A local import has no owner yet: the existing sync rule applies.
-        assert!(can_modify_photo(SyncStatus::Local, false, None, None));
     }
 
     #[test]
@@ -1197,38 +640,5 @@ mod tests {
         let mut empty = track_row();
         empty["geometry"]["coordinates"] = serde_json::json!([]);
         assert!(StoredTrack::from_server_row(&empty).is_none());
-    }
-
-    #[test]
-    fn a_server_photo_row_becomes_a_synced_record() {
-        let row = serde_json::json!({
-            "id": "9d1f0c1e-0c47-4a2f-9a8b-3f6f6f0a1b22",
-            "owner": UID,
-            "storage_path": format!("{UID}/9d1f0c1e-0c47-4a2f-9a8b-3f6f6f0a1b22.jpg"),
-            "thumb_path": format!("{UID}/9d1f0c1e-0c47-4a2f-9a8b-3f6f6f0a1b22_thumb.jpg"),
-            "file_name": "IMG_0042.jpg", "mime_type": "image/jpeg", "size_bytes": 2_400_000,
-            "width": 4000, "height": 3000,
-            "taken_at": "2026-07-14T08:12:09+00:00",
-            "lon": 0.6402, "lat": 42.6551, "alt": 2410.0,
-            "placement_source": "exif", "near_summit_osm_id": 4_002_741_u64,
-            "source": "upload",
-            "created_at": "2026-12-01T10:00:00+00:00",
-            "updated_at": "2026-12-01T10:00:00+00:00"
-        });
-        let p = StoredPhoto::from_server_row(&row).unwrap();
-        assert_eq!(p.owner.as_deref(), Some(UID));
-        assert_eq!(p.sync, SyncStatus::Synced);
-        assert_eq!(p.taken_at.as_deref(), Some("2026-07-14T08:12:09"));
-        assert_eq!(p.taken_offset.as_deref(), Some("+00:00"));
-        assert_eq!(p.placement_source, Some(PlacementSource::Exif));
-        assert!(p.is_placed());
-        // Files stay under the owner's folder when the row is rebuilt.
-        let back = p.to_supabase_row(UID);
-        assert!(path_in_owner_folder(UID, &back.storage_path));
-        assert!(path_in_owner_folder(
-            UID,
-            back.thumb_path.as_deref().unwrap()
-        ));
-        assert_eq!(back.taken_at.as_deref(), Some("2026-07-14T08:12:09+00:00"));
     }
 }

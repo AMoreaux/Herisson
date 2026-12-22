@@ -23,10 +23,10 @@ use wasm_bindgen::JsCast;
 use web_sys::{Document, Element, HtmlElement, MouseEvent, PointerEvent, WheelEvent};
 
 use super::{App, Camera, FlightKind, SummitFlight};
-use crate::photos;
 
 /// Flight look, degrees per pixel (unchanged from US-04, PR #13 sign).
 const LOOK_YAW_DEG_PER_PX: f32 = 0.12;
+const TRAIL_YAW_DEG_PER_PX: f32 = 0.26;
 const LOOK_PITCH_DEG_PER_PX: f32 = 0.10;
 /// Fastest pan throw, as a share of the eye–grab distance per second.
 const MAX_PAN_THROW: f64 = 4.0;
@@ -37,16 +37,21 @@ const MAX_ORBIT_THROW_DEG_S: f64 = 360.0;
 const MAP_ENTRY_PITCH_DEG: f32 = -20.0;
 
 thread_local! {
+    static POINTER: Cell<Option<(f32, f32)>> = const { Cell::new(None) };
+
     static COMPASS_REQUEST: Cell<bool> = const { Cell::new(false) };
 }
 
 /// What the current drag does.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) enum Gesture {
+    FreeLook,
     #[default]
     None,
     /// Map, left-drag: the grabbed point follows the cursor.
-    Pan { grab: Vec3d },
+    Pan {
+        grab: Vec3d,
+    },
     /// Map, right-drag or Shift + left-drag. `fixed_px` is set when the press
     /// hit the sky and the pivot fell back to the centre of the screen, or
     /// when the cursor went above the horizon: the pivot then keeps that
@@ -146,8 +151,16 @@ impl App {
     pub(super) fn terrain_under(&self, x: f64, y: f64) -> Option<Vec3d> {
         let pose = pose_of(&self.camera);
         let r = ray_through(pose.heading_deg, pose.pitch_deg, &self.lens(), x, y);
-        intersect_terrain(pose.eye, r, self.sampler(), MAX_RAY_M)
-            .map(|hit| [hit.x, f64::from(hit.ground_m), hit.y])
+        // In Découverte, aim at the actual triangles visible at this quality
+        // level. A small elevation error can move a shallow ray far away.
+        let hit = if self.mode == CameraMode::Trail
+            && self.trail.sub == pyren3d_terrain::trail_mode::keys::SubMode::FreeRun
+        {
+            intersect_terrain(pose.eye, r, |a, b| self.trail_surface(a, b), MAX_RAY_M)
+        } else {
+            intersect_terrain(pose.eye, r, self.sampler(), MAX_RAY_M)
+        }?;
+        Some([hit.x, f64::from(hit.ground_m), hit.y])
     }
 
     /// Terrain point at the centre of the screen: the map target, kept
@@ -159,7 +172,7 @@ impl App {
     }
 
     /// A pivot, zoom focus or target brought within the margin of the tiles.
-    fn in_extent(&self, point: Vec3d) -> Vec3d {
+    pub(super) fn in_extent(&self, point: Vec3d) -> Vec3d {
         clamp_to_extent(point, &self.bounds, map_extent_margin_m(&self.bounds))
     }
 
@@ -173,7 +186,15 @@ impl App {
     /// The pitch limits and the grazing cap at the eye of `pose`.
     fn capped(&self, pose: &MapPose) -> MapPose {
         let ground = self.ground_at(pose.eye[0] as f32, pose.eye[2] as f32);
-        cap_map_tilt(pose, &self.bounds, f64::from(ground))
+        let mut limited = cap_map_tilt(pose, &self.bounds, f64::from(ground));
+        // Stay just shy of the look-at singularity at the zenith.
+        if self.nav.overview() && self.trail.adventure.is_some() {
+            limited.pitch_deg = pose.pitch_deg.clamp(
+                -f64::from(crate::adventure_camera::MAX_TILT),
+                limited.pitch_deg,
+            );
+        }
+        limited
     }
 
     /// The map limits on any pose: eye within the margin of the tiles,
@@ -211,7 +232,7 @@ impl App {
     /// The gestures in force: the Map's in the US-37 choice view of the
     /// Trail · Réaliste.
     pub(super) fn gesture_mode(&self) -> CameraMode {
-        if self.mode == CameraMode::Trail && self.dest_choosing() {
+        if self.mode == CameraMode::Trail && (self.nav.detached() || self.dest_choosing()) {
             CameraMode::Map
         } else {
             self.mode
@@ -234,11 +255,11 @@ impl App {
         let Some(flight) = self.flight.as_mut() else {
             return;
         };
-        if !matches!(flight.kind, FlightKind::Summit | FlightKind::Goto) {
+        if !matches!(flight.kind, FlightKind::Search { .. } | FlightKind::Goto) {
             return;
         }
         flight.clock.cancel();
-        if flight.kind == FlightKind::Summit {
+        if matches!(flight.kind, FlightKind::Search { .. }) {
             super::set_fly_state("idle");
         }
         self.flight = None;
@@ -247,14 +268,52 @@ impl App {
     /// `+` / `−` in Map mode: zoom toward the terrain under the cursor, or
     /// the centre of the screen.
     pub(super) fn key_zoom(&mut self, amount: f64) {
+        self.nav.manual_zoom = true;
         self.stop_motion();
-        let focus = photos::pointer()
+        let focus = pointer()
             .and_then(|(x, y)| self.terrain_under(f64::from(x), f64::from(y)))
             .or_else(|| self.centre_target());
         if let Some(focus) = focus {
             self.map.zoom_focus = Some(self.in_extent(focus));
             self.map.zoom.add(amount);
         }
+    }
+
+    pub(super) fn adventure_map_control(&mut self, op: &str) {
+        let scale = if op == "map-in" { 1.5_f64 } else { 1. / 1.5 };
+        if let Some(view) = &mut self.mobile {
+            if op == "map-north" {
+                view.heading = 0.;
+            } else {
+                self.touch_map(&serde_json::json!({"scale":scale}));
+            }
+            return;
+        }
+        let Some(target) = self.centre_target() else {
+            return;
+        };
+        self.stop_motion();
+        let start = pose_of(&self.camera);
+        if op == "map-north" {
+            let pose = constrain(
+                &north_pose(&start, target, 1.),
+                Some(target),
+                self.sampler(),
+            );
+            self.set_pose(&pose);
+        } else {
+            self.nav.manual_zoom = true;
+            self.map.zoom_focus = Some(target);
+            self.map.zoom.add(-scale.ln());
+        }
+    }
+
+    pub(super) fn map_metres_per_pixel(&self) -> Option<f64> {
+        let d = distance(pose_of(&self.camera).eye, self.centre_target()?);
+        Some(
+            2. * d * f64::from(self.camera.fov_y_deg * 0.5).to_radians().tan()
+                / f64::from(self.canvas.client_height().max(1)),
+        )
     }
 
     /// Pointer down on the canvas: choose the gesture.
@@ -278,10 +337,13 @@ impl App {
                     None => Gesture::Look,
                 }
             }
-            CameraMode::Map | CameraMode::Flight if button == 0 => match self.anchor_under(x, y) {
-                Some(grab) => Gesture::Pan { grab },
-                None => Gesture::Look,
-            },
+            CameraMode::Map | CameraMode::Flight if button == 0 || button == 1 => {
+                match self.anchor_under(x, y) {
+                    Some(grab) => Gesture::Pan { grab },
+                    None => Gesture::Look,
+                }
+            }
+            CameraMode::Trail if button == 2 => Gesture::FreeLook,
             CameraMode::Ground | CameraMode::Trail if button == 0 => Gesture::Look,
             _ => Gesture::None,
         };
@@ -297,8 +359,32 @@ impl App {
         {
             return;
         }
+        if self.nav.detached() && self.pointer_moved {
+            self.nav.following = false;
+        }
         match self.map.gesture {
             Gesture::None => {}
+            Gesture::FreeLook => self.trail_orbit(
+                dx as f32 * TRAIL_YAW_DEG_PER_PX,
+                dy as f32 * LOOK_PITCH_DEG_PER_PX,
+            ),
+            Gesture::Look if self.nav.detached() => {
+                self.camera.heading_deg += dx as f32 * LOOK_YAW_DEG_PER_PX;
+                self.camera.pitch_deg = (self.camera.pitch_deg - dy as f32 * LOOK_PITCH_DEG_PER_PX)
+                    .clamp(
+                        if self.nav.overview() && self.trail.adventure.is_some() {
+                            -crate::adventure_camera::MAX_TILT
+                        } else {
+                            -85.
+                        },
+                        -5.,
+                    );
+            }
+            Gesture::Look if self.mode == CameraMode::Trail && self.trail_manual() => self
+                .trail_look(
+                    dx as f32 * TRAIL_YAW_DEG_PER_PX,
+                    dy as f32 * LOOK_PITCH_DEG_PER_PX,
+                ),
             Gesture::Look => self.look(
                 dx as f32 * LOOK_YAW_DEG_PER_PX,
                 dy as f32 * LOOK_PITCH_DEG_PER_PX,
@@ -431,7 +517,12 @@ impl App {
                 if amount == 0.0 {
                     return;
                 }
-                let focus = cursor.or_else(|| self.centre_target());
+                self.nav.manual_zoom = true;
+                let focus = if self.nav.following {
+                    Some(self.trail.feet)
+                } else {
+                    cursor.or_else(|| self.centre_target())
+                };
                 if let Some(focus) = focus {
                     self.map.zoom_focus = Some(self.in_extent(focus));
                     self.map.zoom.add(amount);
@@ -456,6 +547,10 @@ impl App {
 
     /// Double-click: fly to the terrain point (Map and Flight).
     pub(super) fn double_click(&mut self, x: f64, y: f64) {
+        if self.mode == CameraMode::Trail && self.nav_hit_runner(x as f32, y as f32) {
+            self.nav_select("chase");
+            return;
+        }
         // US-37: the choice view keeps the Trail's rule (no flight).
         if self.mode == CameraMode::Trail && self.dest_choosing() {
             crate::trail_mode::show_pill(
@@ -466,7 +561,7 @@ impl App {
             );
             return;
         }
-        if self.is_placing() || matches!(self.mode, CameraMode::Ground | CameraMode::Trail) {
+        if matches!(self.mode, CameraMode::Ground | CameraMode::Trail) {
             return;
         }
         let Some(point) = self.terrain_under(x, y) else {
@@ -574,13 +669,19 @@ impl App {
     /// One frame of Map mode: keys, inertia, wheel glide, compass, limits.
     pub(super) fn map_frame(&mut self, dt: f32) {
         let dt = f64::from(dt);
-        if self.keys.contains("KeyH") {
+        if self.keys.contains("KeyH") && !self.nav.detached() {
             self.stop_motion();
             self.camera = self.home;
             self.camera.pitch_deg = map_entry_pitch(self.camera.pitch_deg);
         }
         // Shift + arrows turn and tilt around the centre target; without
         // Shift the arrows pan like ZQSD.
+        if self.nav.detached() {
+            self.glide(dt);
+            let pose = self.map_limits(&pose_of(&self.camera));
+            self.set_pose(&pose);
+            return;
+        }
         let shift = self.keys.contains("ShiftLeft") || self.keys.contains("ShiftRight");
         let pan_codes = self.keys.iter().map(String::as_str).filter(|code| {
             !(shift && matches!(*code, "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight"))
@@ -692,7 +793,7 @@ impl App {
     /// not moved sideways mid-flight: the flight's end is already in range).
     pub(super) fn constrain_map_step(&mut self, focus: Option<Vec3d>, map_pitch: bool) {
         let mut pose = pose_of(&self.camera);
-        if map_pitch {
+        if map_pitch && !(self.trail.adventure.is_some() && self.nav.overview()) {
             pose.pitch_deg = clamp_map_pitch(pose.pitch_deg);
         }
         let mut pose = constrain(&pose, focus, self.sampler());
@@ -844,4 +945,45 @@ pub(super) fn pointer_on_nav_ui(event: &PointerEvent) -> bool {
         .target()
         .and_then(|target| target.dyn_into::<Element>().ok())
         .is_some_and(|el| el.closest("#nav-tools, #help").ok().flatten().is_some())
+}
+
+pub(super) fn set_pointer(at: Option<(f32, f32)>) {
+    POINTER.with(|cell| cell.set(at));
+}
+
+pub(super) fn pointer() -> Option<(f32, f32)> {
+    POINTER.with(Cell::get)
+}
+/// Rectangles `(x, y, w, h)` of every open panel and control, CSS pixels,
+/// for the summit label layout. Hidden elements have no box and are skipped.
+pub(super) fn blocked_rects() -> Vec<[f32; 4]> {
+    const IDS: [&str; 13] = [
+        "traces-panel",
+        "traces-toggle",
+        "trails-toggle",
+        "track-card",
+        "trail-card",
+        "refuge-card",
+        "fiche",
+        "summit-search",
+        "mode-switch",
+        "ground-hud",
+        "nav-tools",
+        "mp-toggle",
+        "mp-panel",
+    ];
+    IDS.iter()
+        .filter_map(|id| element(id))
+        .filter(|el| !el.has_attribute("hidden"))
+        .map(|el| {
+            let rect = el.get_bounding_client_rect();
+            [
+                rect.left() as f32,
+                rect.top() as f32,
+                rect.width() as f32,
+                rect.height() as f32,
+            ]
+        })
+        .filter(|rect| rect[2] > 1.0 && rect[3] > 1.0)
+        .collect()
 }

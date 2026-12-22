@@ -123,7 +123,9 @@ async function dispatch({ uid, db }, key, origin, input, provider) {
     const sealed = await (await vault(key, uid, link_id, name)).seal(tokens);
     return status(await db("POST", { user_id: uid, link_id, sealed }));
   }
-  if (action !== "read") throw new Failure("invalid_request", 400);
+  const calibrate = action === "calibrate";
+  if (calibrate ? input.consent !== true : action !== "read")
+    throw new Failure("invalid_request", 400);
   if (!row || row.link_id !== input.link) throw new Failure("reconnect", 409);
   if (Date.parse(row.busy_until) > Date.now()) throw new Failure("busy", 409);
 
@@ -153,7 +155,9 @@ async function dispatch({ uid, db }, key, origin, input, provider) {
     const expired = grant.expires <= Date.now() + 120000;
     if (expired) await renew();
     const signal = AbortSignal.timeout(65000);
-    const read = () => provider.read(grant, signal);
+    const detailed = calibrate && input.extended === true && input.training === true;
+    const read = () => provider.read(grant, signal, calibrate, calibrate && input.extended === true,
+      calibrate && input.timings === true, detailed, calibrate && input.wellnessConsent === true);
     let data;
     try {
       data = await read();

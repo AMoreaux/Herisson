@@ -25,6 +25,8 @@ pub mod sim;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_aventure;
+#[cfg(test)]
 mod tests_catalogue;
 #[cfg(test)]
 mod tests_materiel;
@@ -34,3 +36,5 @@ mod tests_meteo;
 mod tests_refuges;
 pub mod text;
 pub mod ui;
+pub mod validation;
+pub mod vitals;

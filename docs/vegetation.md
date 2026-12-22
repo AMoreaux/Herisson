@@ -1,5 +1,9 @@
 # Végétation et rochers (US-21)
 
+The viewer uses Illustré exclusively. Photo rules below describe the
+terrain library only.
+
+
 Procedural 3D elements near the ground: trees (pin à crochets, sapin
 pectiné, hêtre, pin sylvestre, three variants each, and snags), blocks,
 scree clasts and névés. They serve the views close to the terrain and fade
@@ -18,7 +22,7 @@ already on the orthophoto is not drawn twice.
 | OSM areas (water, glacier, scree, rock, forest, roads) | `crates/pyren3d-terrain/src/osm_areas.rs` |
 | Frame loop: plan, generation, snapping, LOD lists, draws, info hook | `crates/pyren3d-viewer/src/app_vegetation.rs` |
 | Pipeline, instance buffer | `vegetation_gpu.rs`, `vegetation.wgsl` |
-| Switch, density, announcement, `window` hooks | `vegetation.rs`, `vegetation.css`, `index.html` |
+| Quality presets, density, `window` hooks | `graphics.rs`, `vegetation.rs`, `relief.css`, `index.html` |
 | Classification hook on the composited photo | `ortho_gpu.rs` (`place`, `classify_pending`) |
 | Understory tint | `shader.wgsl` (`canopy_weight`, `frame.veg`) |
 
@@ -42,7 +46,7 @@ pyren3d-terrain vegetation osm_areas mesh_height`).
   All transitions are smoothsteps.
 * Trees: dense forest fades like the Relief palette (2 100 m ± 75 m, slope
   35° ± 4°); isolated pines to z_eff 2 230 m ± 60 m (≈ 2 350 m on the south,
-  ≈ 2 110 m on the north). With the photo (Photo and Mélange): `p = canopy
+  ≈ 2 110 m on the north). With Photo: `p = canopy
   cover × model envelope × 0.7`; zero on photographed grass, snow or water,
   even inside an OSM forest polygon; half the Relief rule in an undetermined
   cell (confidence < 0.6) or a shadow. Relief, or no photo yet: OSM
@@ -56,7 +60,14 @@ pyren3d-terrain vegetation osm_areas mesh_height`).
   25 m), none above 40–50° of slope.
 * Scree: slope 22–42° (smooth edges), 0.8 clast / m² on sure scree, generated
   in 64 m sub-tiles within 120 m of the camera.
-* Névés (decision 17): in Photo **and Mélange** only on sure snow (class snow
+* In the illustrated style, high mineral slopes have clusters of larger
+  blocks aligned roughly along the contours, with scattered chips in between.
+  Each scree instance draws a split slab and a chip in 20 triangles. Nearby
+  fragments vary in size together. The trail exclusion still limits block
+  size. These are visual features shared by the illustrated views and do
+  not change collision, GPS routes or the elevation model. The granite
+  shading fades under snow and as the facets become smaller than a pixel.
+* Névés (decision 17): in Photo only on sure snow (class snow
   ≥ 0.7 confidence, patch ≥ 50 m²); in Relief, and on any tile without photo
   (Relief fallback), from z_eff (Δ = 250 m, limit 2 800 m ± 100 m), slope
   (35–50°) and concavity (ground below the mean of its neighbours at 15 m);
@@ -115,7 +126,7 @@ Void, then a smoothstep ramp of the keep probability:
 | GPX track, while loaded | 1.5 m | 4 m |
 
 A change of the exclusions (trails or areas loaded, a photo or a track added
-or removed) or of the habillage rule (Photo/Mélange ↔ Relief) regenerates the
+or removed) regenerates the
 tiles, nearest first, the old elements staying until replaced.
 
 ## LOD, fades and visibility
@@ -163,7 +174,7 @@ tiles, nearest first, the old elements staying until replaced.
   analytic silhouette per species and a rounded, lit normal, not an 8-view
   lit billboard atlas (no texture baking at run time).
 * Crowns sway slightly, off with `prefers-reduced-motion`.
-* Photo and Mélange: an element's tint is 60 % the photo under it (16 m mean)
+* Photo: an element's tint is 60 % the photo under it (16 m mean)
   and 40 % its base colour. Under the 3D trees the photographed canopy is
   darkened × 0.55 and desaturated × 0.6, weighted by the trees' opacity
   (height visibility × density), out to the drawn tree range, and nothing
@@ -186,23 +197,15 @@ tiles, nearest first, the old elements staying until replaced.
   leaves step 0 or the p90 exceeds 16.7 ms for 2 s; after a fall, 20 s under
   the rise conditions before a new rise. Vol × 0.8, Carte × 0.7.
 
-## Switch, keys, storage
+## Graphics quality
 
-* « Végétation et rochers » (« Arbres, blocs, éboulis, névés ») in the
-  « Habillage » panel under Photo / Mélange / Relief, with Densité Léger
-  (35 %) / Moyen (65 %) / Complet (100 %, default). On by default. Stored in
-  `localStorage`: `pyrenees3d.vegetation` (`1` / `0`) and
-  `pyrenees3d.vegetation.densite` (`leger`, `moyen`, `complet`). No account.
-* **V** (`KeyboardEvent.code` `KeyV`, the same key on AZERTY and QWERTY), in
-  every camera mode; ignored with Ctrl, Alt or Meta (Ctrl+V pastes) and in a
-  text field. Listed in « Commandes » (?). The panel is desktop only; when
-  it is not on screen, V shows a 2 s announcement where it would be. No key
-  for the density.
-* Off: drawing stops at once; the GPU buffers and the generated elements are
-  freed after 20 s. The photo classification stays (CPU, a few MB) so a
-  return is immediate.
-* The OSM credit (`#credit-osm`) shows while the layer is on, as for the
-  trails.
+**Qualité graphique** sets vegetation density together with terrain detail.
+Économe uses Léger (35 %), Équilibré uses Moyen (65 %) and Détaillé,
+Haute and Ultra use Complet (100 %). Automatique
+selects Léger, Moyen (65 %) or Complet as the effective terrain level
+changes. Only the preset is stored, under `pyren3d.graphicsQuality`.
+A diagnostic override lasts until the next level update or reload.
+The OSM credit (`#credit-osm`) shows while the layer is on.
 
 ## Debug hooks
 

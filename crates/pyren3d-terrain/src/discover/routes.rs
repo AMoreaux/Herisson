@@ -6,6 +6,8 @@
 
 use std::collections::HashMap;
 
+pub mod preview;
+
 use super::graph::{Graph, Leg};
 use super::places::PlaceKind;
 use crate::physio::estimate::{estimate, estimate_with_intake, Segment};
@@ -83,6 +85,8 @@ pub struct Destination {
 /// Bounds of the search (designer choices, `docs/decouverte.md`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Limits {
+    /// Minimum length of a complete suggested route, including the return.
+    pub min_total_m: f64,
     /// Longest aller simple, and longest way out of a loop, metres.
     pub max_one_way_m: f64,
     /// Longest route (aller-retour, boucle), metres.
@@ -100,6 +104,7 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
+            min_total_m: 5_000.0,
             max_one_way_m: 25_000.0,
             max_total_m: 40_000.0,
             per_kind: 20,
@@ -111,7 +116,7 @@ impl Default for Limits {
 }
 
 /// Where the time comes from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TimeSource {
     /// US-25 engine, the visitor's or the account's profile, Z2.
     Profile,
@@ -129,7 +134,7 @@ impl TimeSource {
 }
 
 /// The estimated moving time of a route.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RouteTime {
     pub seconds: f64,
     pub source: TimeSource,
@@ -161,6 +166,8 @@ pub struct Route {
     pub kind: RouteKind,
     /// Index in the destination list given to [`generate`].
     pub dest: usize,
+    /// A named long circuit has an identity independent of its first stop.
+    pub circuit: Option<&'static str>,
     pub dest_kind: PlaceKind,
     pub dest_name: String,
     pub name: String,
@@ -249,29 +256,81 @@ pub fn race_times(
     weather: Option<(CellValues, crate::weather::Source)>,
     intensity: u8,
 ) {
+    let estimate = race_estimator(graph, profile, bag, gear, weather, intensity);
+    routes.iter_mut().for_each(estimate);
+}
+
+/// A catalogue slice shares one graph, runner and forecast. Keep only the
+/// last one-way simulation so matching returns and loops can resume it.
+pub fn race_estimator<'a>(
+    graph: &'a Graph,
+    profile: &crate::physio::profile::Profile,
+    bag: &crate::physio::sac::Sac,
+    gear: &crate::physio::materiel::MaterielSac,
+    weather: Option<(CellValues, crate::weather::Source)>,
+    intensity: u8,
+) -> impl FnMut(&mut Route) + 'a {
+    let mut estimate = segment_estimator(
+        move |legs: &[Leg]| route_segments_with(graph, legs, weather.as_ref().map(|(v, _)| v)),
+        profile,
+        bag,
+        gear,
+        weather,
+        intensity,
+    );
+    move |route| {
+        route.time = estimate(
+            &route.legs,
+            route.kind == RouteKind::OneWay,
+            route.time.seconds,
+        );
+    }
+}
+
+// Both the in-page and worker paths use the same simulation. K identifies
+// a directed leg in the graph or in the compact table sent to the worker.
+fn segment_estimator<'a, K: Clone + Eq + 'a>(
+    segments: impl Fn(&[K]) -> Vec<Segment> + 'a,
+    profile: &crate::physio::profile::Profile,
+    bag: &crate::physio::sac::Sac,
+    gear: &crate::physio::materiel::MaterielSac,
+    weather: Option<(CellValues, crate::weather::Source)>,
+    intensity: u8,
+) -> impl FnMut(&[K], bool, f64) -> RouteTime + 'a {
     use crate::physio::{model::Conditions, session::StepInput, thermique::ThermalWeather};
     use crate::sortie::sim::{realiste_for_with, Setup, Sortie};
     let mut runner = realiste_for_with(profile, bag, gear);
     runner.control.set_intensity(intensity);
-    for route in routes {
-        let pieces = route_segments_with(graph, &route.legs, weather.as_ref().map(|(v, _)| v));
-        let hours = route.time.seconds / 3600.;
-        let setup = Setup {
-            plan_g_h: crate::physio::sac::autoplay_plan_g_h(
-                &runner.engine.params.alimentation,
-                bag.carbs_g(),
-                Some(hours),
-                bag.has_multi(),
-            ),
-            ..Setup::default()
+    let carbs = bag.carbs_g();
+    let multi = bag.has_multi();
+    let mut outbound: Option<(Vec<K>, Sortie, RouteTime, f64)> = None;
+    move |legs, one_way, seconds| {
+        let plan_g_h = crate::physio::sac::autoplay_plan_g_h(
+            &runner.engine.params.alimentation,
+            carbs,
+            Some(seconds / 3600.),
+            multi,
+        );
+        // A different total duration can change refuelling from the first
+        // kilometre. Only reuse an identical plan and directed prefix.
+        let prior = outbound.as_ref().filter(|(prefix, sim, _, _)| {
+            sim.setup.plan_g_h == plan_g_h && legs.starts_with(prefix)
+        });
+        let (mut sim, mut time, mut distance, start) = match prior {
+            Some((legs, sim, time, distance)) => (sim.clone(), *time, *distance, legs.len()),
+            None => {
+                let setup = Setup {
+                    plan_g_h,
+                    ..Setup::default()
+                };
+                let time = RouteTime {
+                    source: TimeSource::Profile,
+                    ..RouteTime::default()
+                };
+                (Sortie::new(runner.clone(), None, setup), time, 0., 0)
+            }
         };
-        let mut sim = Sortie::new(runner.clone(), None, setup);
-        let mut time = RouteTime {
-            source: TimeSource::Profile,
-            ..RouteTime::default()
-        };
-        let mut distance = 0.;
-        for seg in pieces {
+        for seg in segments(&legs[start..]) {
             let at = Conditions {
                 slope: seg.slope,
                 altitude_m: seg.altitude_m,
@@ -288,6 +347,25 @@ pub fn race_times(
             }
             if let Some(t) = rt.thermal.as_mut() {
                 t.weather = c.as_ref().map(ThermalWeather::of);
+            }
+            // This list shows moving time only. Let an imposed recovery
+            // elapse without crediting distance or pricing it at 0.05 m/s.
+            if rt.resilience.recovery_s > 0. {
+                rt.step(StepInput {
+                    at: Conditions {
+                        moving: false,
+                        ..at
+                    },
+                    boost: false,
+                    pos: [distance, 0., seg.altitude_m],
+                    moved_m: 0.,
+                    dt: rt.resilience.recovery_s,
+                });
+            }
+            if rt.resilience.retired.is_some() {
+                // A coarse ranking estimate has no stop status. Fall back
+                // to the profile baseline; the full projection reports DNF.
+                return route_time(Some(&runner.engine), &segments(legs));
             }
             let dt = seg.length_m / rt.speed(rt.effort(false).0, at).max(0.05);
             distance += seg.length_m;
@@ -309,7 +387,10 @@ pub fn race_times(
             }
             sim.forecast_supplies();
         }
-        route.time = time;
+        if one_way {
+            outbound = Some((legs.to_vec(), sim, time, distance));
+        }
+        time
     }
 }
 
@@ -350,7 +431,7 @@ fn legs_length(graph: &Graph, legs: &[Leg]) -> f64 {
     legs.iter().map(|l| graph.edges[l.edge].length_m).sum()
 }
 
-fn make_route(
+pub(super) fn make_route(
     graph: &Graph,
     kind: RouteKind,
     dest: usize,
@@ -390,6 +471,7 @@ fn make_route(
         id: 0,
         kind,
         dest,
+        circuit: None,
         dest_kind: d.kind,
         dest_name: d.name.clone(),
         name,
@@ -425,8 +507,7 @@ pub fn via(
         if next == node || next >= graph.nodes.len() {
             return None;
         }
-        let tree = graph.shortest(node, limits.max_total_m, |_| 1.);
-        legs.extend(graph.path(&tree, next)?);
+        legs.extend(graph.shortest_path(node, next, limits.max_total_m, |_| 1.)?);
         node = next;
     }
     let out = legs.len();
@@ -487,6 +568,7 @@ pub fn generate(graph: &Graph, start: usize, dests: &[Destination], limits: &Lim
         *n <= limits.per_kind
     });
     let mut routes = Vec::new();
+    let mut outbound = vec![false; graph.edges.len()];
     for i in chosen {
         let d = &dests[i];
         let Some(out) = graph.path(&tree, d.node) else {
@@ -514,16 +596,18 @@ pub fn generate(graph: &Graph, start: usize, dests: &[Destination], limits: &Lim
             ));
         }
         // The way back, avoiding the way out.
-        let used: Vec<usize> = out.iter().map(|l| l.edge).collect();
+        outbound.fill(false);
+        for leg in &out {
+            outbound[leg.edge] = true;
+        }
         let budget = (limits.max_total_m - out_len).max(0.0);
-        let back_tree = graph.shortest(d.node, budget * limits.loop_penalty, |e| {
-            if used.contains(&e) {
+        let Some(back) = graph.shortest_path(d.node, start, budget * limits.loop_penalty, |e| {
+            if outbound[e] {
                 limits.loop_penalty
             } else {
                 1.0
             }
-        });
-        let Some(back) = graph.path(&back_tree, start) else {
+        }) else {
             continue;
         };
         let back_len = legs_length(graph, &back);
@@ -532,7 +616,7 @@ pub fn generate(graph: &Graph, start: usize, dests: &[Destination], limits: &Lim
         }
         let shared: f64 = back
             .iter()
-            .filter(|l| used.contains(&l.edge))
+            .filter(|l| outbound[l.edge])
             .map(|l| graph.edges[l.edge].length_m)
             .sum();
         if shared / back_len > limits.loop_max_overlap {
@@ -542,6 +626,7 @@ pub fn generate(graph: &Graph, start: usize, dests: &[Destination], limits: &Lim
         legs.extend(back);
         routes.push(make_route(graph, RouteKind::Loop, i, d, legs, out.len()));
     }
+    routes.retain(|r| r.distance_m >= limits.min_total_m);
     for (id, r) in routes.iter_mut().enumerate() {
         r.id = id;
     }
@@ -805,6 +890,14 @@ mod tests {
         }
     }
 
+    // The test network spans just over one kilometre.
+    fn short_network_limits() -> Limits {
+        Limits {
+            min_total_m: 0.0,
+            ..Limits::default()
+        }
+    }
+
     fn node(g: &Graph, x: f64, y: f64) -> usize {
         g.nodes.iter().position(|n| n.x == x && n.y == y).unwrap()
     }
@@ -832,6 +925,7 @@ mod tests {
             id: 0,
             kind,
             dest: 0,
+            circuit: None,
             dest_kind: PlaceKind::Peak,
             dest_name: name.to_string(),
             name: name.to_string(),
@@ -959,13 +1053,16 @@ mod tests {
             dest(&g, 0, PlaceKind::Peak, "Pic D", 0.0, 1_000.0),
             dest(&g, 1, PlaceKind::Lake, "Lac E", 600.0, 500.0),
         ];
-        // A tiny stock so the 19 min loop needs refuelling near its end
-        // (≈ 33 g used at Z2); food helps only after the 15 min delay.
+        // Repeat the short loop to cross the refuelling threshold after
+        // the absorption delay, before the lipid ceiling takes over.
         let engine = Engine::new(Athlete {
-            glycogen0_g: 42.0,
+            glycogen0_g: 126.0,
             ..athlete()
         });
-        let mut routes = generate(&g, a, &dests, &Limits::default());
+        let mut routes = generate(&g, a, &dests, &short_network_limits());
+        for route in &mut routes {
+            route.legs = route.legs.repeat(3);
+        }
         estimate_all(&g, &mut routes, Some(&engine));
         assert!(routes.iter().any(|r| r.time.refuel_needed));
         let plain = routes.clone();
@@ -1019,7 +1116,7 @@ mod tests {
             // A parking is never a destination.
             dest(&g, 3, PlaceKind::Parking, "Parking F", 600.0, 0.0),
         ];
-        let routes = generate(&g, a, &dests, &Limits::default());
+        let routes = generate(&g, a, &dests, &short_network_limits());
         let find = |kind: RouteKind, name: &str| {
             routes
                 .iter()
@@ -1044,7 +1141,7 @@ mod tests {
         assert!((racket.distance_m - 3_200.0).abs() < 1e-6);
         let strict = Limits {
             loop_max_overlap: 0.2,
-            ..Limits::default()
+            ..short_network_limits()
         };
         let strict_routes = generate(&g, a, &dests, &strict);
         assert!(!strict_routes
@@ -1075,6 +1172,31 @@ mod tests {
     }
 
     #[test]
+    fn minimum_applies_to_the_complete_route_before_rounding() {
+        for x in [2_499.9, 2_500.0] {
+            let g = Graph::build(
+                &[WayInput {
+                    way: 0,
+                    points: &[[0.0, 0.0], [x, 0.0]],
+                    difficulty: Difficulty::T1,
+                }],
+                |_, _| Some(1_000.0),
+                |_, _| Surface::Normal,
+                Params::v1(),
+            );
+            let lake = dest(&g, 0, PlaceKind::Lake, "Lac", x, 0.0);
+            let routes = generate(&g, node(&g, 0.0, 0.0), &[lake], &Limits::default());
+            if x < 2_500.0 {
+                assert!(routes.is_empty());
+            } else {
+                assert_eq!(routes.len(), 1);
+                assert_eq!(routes[0].kind, RouteKind::OutAndBack);
+                assert_eq!(routes[0].id, 0);
+            }
+        }
+    }
+
+    #[test]
     fn generation_respects_the_limits() {
         let g = build_network();
         let a = node(&g, 0.0, 0.0);
@@ -1086,7 +1208,7 @@ mod tests {
         let limits = Limits {
             max_one_way_m: 1_050.0,
             max_total_m: 2_000.0,
-            ..Limits::default()
+            ..short_network_limits()
         };
         let routes = generate(&g, a, &dests, &limits);
         // E (1 100 m) is beyond the one-way bound; D's aller-retour (2 000 m)
@@ -1098,7 +1220,7 @@ mod tests {
         // min_destination_m drops a destination too close.
         let near = Limits {
             min_destination_m: 600.0,
-            ..Limits::default()
+            ..short_network_limits()
         };
         let routes = generate(&g, a, &dests, &near);
         assert!(routes.iter().all(|r| r.dest_name != "Col C"));
@@ -1109,7 +1231,7 @@ mod tests {
         ];
         let one = Limits {
             per_kind: 1,
-            ..Limits::default()
+            ..short_network_limits()
         };
         let routes = generate(&g, a, &dests, &one);
         assert!(routes.iter().all(|r| r.dest_name == "Pic C"));
@@ -1381,6 +1503,82 @@ mod tests {
         assert!(gap(&segments).abs() < 0.05);
         let twice: Vec<Segment> = segments.iter().chain(&segments).copied().collect();
         assert!(gap(&twice).abs() < 0.05);
+    }
+
+    #[test]
+    fn shared_outbound_matches_independent_previews() {
+        let (graph, legs) = synthetic_route();
+        let profile = crate::physio::profile::tests::draft()
+            .validate(true)
+            .unwrap();
+        use crate::physio::sac::{Article, CarbKind, Sac};
+        let mut packed = Sac::default();
+        packed.articles.push(Article {
+            nom: "Gel".into(),
+            glucides_g_par_portion: 25.,
+            kind: CarbKind::GlucoseFructose,
+            masse_g_par_portion: 32.,
+            quantite: 4,
+            copie: Default::default(),
+        });
+        let gear = Default::default();
+        let mut one = route(
+            RouteKind::OneWay,
+            "Test",
+            3600.,
+            5000.,
+            400.,
+            2000.,
+            Difficulty::T3,
+        );
+        one.legs = legs[..1].to_vec();
+        let mut both = one.clone();
+        both.kind = RouteKind::OutAndBack;
+        both.legs = legs;
+        both.time.seconds = 10800.;
+        let mut reverse = both.clone();
+        reverse.legs.reverse();
+        let routes = [one, both, reverse];
+        for bag in [Sac::default(), packed] {
+            let mut together = routes.clone();
+            let mut separate = together.clone();
+            race_times(&graph, &mut together, &profile, &bag, &gear, None, 65);
+            for r in &mut separate {
+                race_times(
+                    &graph,
+                    std::slice::from_mut(r),
+                    &profile,
+                    &bag,
+                    &gear,
+                    None,
+                    65,
+                );
+            }
+            assert_eq!(together, separate);
+
+            use crate::weather::{ScenarioId, Source};
+            let rain = ScenarioId::Pluie;
+            let engine = Engine::new(profile.athlete(Params::v1()));
+            for weather in [None, Some((rain.scenario().values, Source::Scenario(rain)))] {
+                let mut expected = routes.clone();
+                estimate_all_with(
+                    &graph,
+                    &mut expected,
+                    Some(&engine),
+                    weather.as_ref().map(|(v, _)| v),
+                );
+                race_times(&graph, &mut expected, &profile, &bag, &gear, weather, 65);
+                let job = preview::Preview::new(
+                    &graph,
+                    &routes,
+                    profile.clone(),
+                    bag.clone(),
+                    gear.clone(),
+                    weather,
+                );
+                assert_eq!(job.run(), expected.map(|r| r.time));
+            }
+        }
     }
 
     #[test]

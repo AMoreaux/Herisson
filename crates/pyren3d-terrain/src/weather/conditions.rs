@@ -56,7 +56,7 @@ impl Grip {
 }
 
 /// The weather at one altitude. `Copy`: computed every frame.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Conditions {
     pub altitude_m: f64,
     /// Air temperature at the altitude, °C.
@@ -96,6 +96,11 @@ pub struct Conditions {
 }
 
 impl Conditions {
+    /// North is +Y, east is +X. Wind direction is where it comes from.
+    pub fn wind_alignment(&self, heading_deg: f64) -> f64 {
+        (heading_deg - self.wind_dir_deg).to_radians().cos()
+    }
+
     pub fn grip(&self) -> Grip {
         Grip {
             wet: self.wet,

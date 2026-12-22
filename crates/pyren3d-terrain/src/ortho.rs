@@ -1184,10 +1184,12 @@ pub enum Habillage {
     Mix(u8),
     /// Stylised relief shading only.
     Relief,
+    /// Illustrated trail and topographic atlas.
+    Cretes,
 }
 
-/// Default dressing. The design spec leaves it open; maximum realism asked.
-pub const DEFAULT_HABILLAGE: Habillage = Habillage::Photo;
+/// Illustrated first visit. A saved choice always takes precedence.
+pub const DEFAULT_HABILLAGE: Habillage = Habillage::Cretes;
 /// Slider position when « Mélange » is picked without a stored share.
 pub const DEFAULT_MIX_PERCENT: u8 = 50;
 
@@ -1197,25 +1199,27 @@ impl Habillage {
         match self {
             Habillage::Photo => 1.0,
             Habillage::Mix(p) => f32::from(p.min(100)) / 100.0,
-            Habillage::Relief => 0.0,
+            Habillage::Relief | Habillage::Cretes => 0.0,
         }
     }
 
-    /// `photo`, `relief` or `mix:NN` for `localStorage`.
+    /// `cretes`, `photo`, `relief` or `mix:NN` for `localStorage`.
     pub fn stored_value(self) -> String {
         match self {
             Habillage::Photo => "photo".into(),
             Habillage::Relief => "relief".into(),
+            Habillage::Cretes => "cretes".into(),
             Habillage::Mix(p) => format!("mix:{}", p.min(100)),
         }
     }
 
-    /// Mode name: `photo`, `mix` or `relief`.
+    /// Mode name: `cretes`, `photo`, `mix` or `relief`.
     pub fn mode(self) -> &'static str {
         match self {
             Habillage::Photo => "photo",
             Habillage::Mix(_) => "mix",
             Habillage::Relief => "relief",
+            Habillage::Cretes => "cretes",
         }
     }
 
@@ -1226,6 +1230,7 @@ impl Habillage {
         match value.as_str() {
             "photo" => Some(Habillage::Photo),
             "relief" => Some(Habillage::Relief),
+            "cretes" => Some(Habillage::Cretes),
             "mix" | "melange" | "mélange" => Some(Habillage::Mix(DEFAULT_MIX_PERCENT)),
             _ => {
                 let share = value.strip_prefix("mix:")?.trim().parse::<f64>().ok()?;
@@ -1872,11 +1877,17 @@ mod tests {
     }
 
     #[test]
-    fn habillage_parses_stores_and_defaults_to_photo() {
-        assert_eq!(initial_habillage(None), Habillage::Photo);
+    fn habillage_defaults_to_cretes_and_preserves_every_saved_choice() {
+        assert_eq!(initial_habillage(None), Habillage::Cretes);
         assert_eq!(initial_habillage(Some("garbage")), DEFAULT_HABILLAGE);
-        for h in [Habillage::Photo, Habillage::Relief, Habillage::Mix(35)] {
+        for h in [
+            Habillage::Photo,
+            Habillage::Relief,
+            Habillage::Cretes,
+            Habillage::Mix(35),
+        ] {
             assert_eq!(Habillage::parse(&h.stored_value()), Some(h));
+            assert_eq!(initial_habillage(Some(&h.stored_value())), h);
         }
         assert_eq!(Habillage::parse("mix:140"), Some(Habillage::Mix(100)));
         assert_eq!(Habillage::parse("mix"), Some(Habillage::Mix(50)));
@@ -1891,6 +1902,7 @@ mod tests {
         );
         assert_eq!(Habillage::Mix(25).factor(), 0.25);
         assert_eq!(Habillage::Relief.factor(), 0.0);
+        assert_eq!(Habillage::Cretes.factor(), 0.0);
         assert_eq!(animate_factor(0.0, 1.0, 0.05, 0.2), 0.25);
         assert_eq!(animate_factor(0.9, 1.0, 0.05, 0.2), 1.0);
         assert_eq!(animate_factor(1.0, 0.0, 0.1, 0.2), 0.5);

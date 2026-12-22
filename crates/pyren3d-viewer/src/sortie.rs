@@ -24,7 +24,7 @@ pub enum SortieAction {
     Bar(String, String),
     /// The guard: continue (`false`) or end and show the bilan (`true`).
     Guard(bool),
-    /// The pause on alert: `apply`, `continue`, `hand`.
+    /// The pause on alert: `apply` or `continue`.
     Alert(String),
     ShowBilan,
     CloseBilan,
@@ -61,7 +61,7 @@ pub fn set_provisional(json: Option<String>) {
     PROVISIONAL.with(|p| *p.borrow_mut() = json);
 }
 
-/// The tab was hidden since the last frame (the run pauses, no resume).
+/// Desktop consumes this flag to pause even if no hidden frame was drawn.
 pub fn take_hidden() -> bool {
     HIDDEN.with(|h| h.replace(false))
 }
@@ -69,7 +69,7 @@ pub fn take_hidden() -> bool {
 fn write_provisional() {
     if let Some(json) = PROVISIONAL.with(|p| p.borrow().clone()) {
         if let Some(s) = storage() {
-            let _ = s.set_item(STORAGE_KEY, &json);
+            let _ = s.set_item(&crate::store::account_key(STORAGE_KEY), &json);
         }
     }
 }
@@ -113,23 +113,33 @@ fn storage() -> Option<web_sys::Storage> {
 
 /// The last bilan (single slot).
 pub fn load_bilan() -> Option<StoredBilan> {
-    storage()?
-        .get_item(STORAGE_KEY)
-        .ok()
-        .flatten()
-        .and_then(|t| StoredBilan::from_json(&t))
+    let store = storage()?;
+    let key = crate::store::account_key(STORAGE_KEY);
+    let text = store.get_item(&key).ok()??;
+    let mut b = StoredBilan::from_json(&text)?;
+    // Give legacy saves a reference once, retaining unknown JSON fields.
+    if b.run_id.is_none() {
+        if let Ok(mut raw) = serde_json::from_str::<serde_json::Value>(&text) {
+            let id = crate::tracks::new_uuid();
+            raw["run_id"] = id.clone().into();
+            if store.set_item(&key, &raw.to_string()).is_ok() {
+                b.run_id = Some(id);
+            }
+        }
+    }
+    Some(b)
 }
 
 pub fn save_bilan(b: &StoredBilan) {
     if let Some(s) = storage() {
-        let _ = s.set_item(STORAGE_KEY, &b.to_json());
+        let _ = s.set_item(&crate::store::account_key(STORAGE_KEY), &b.to_json());
     }
 }
 
 /// « Supprimer ce bilan », sign-out, profile deleted (6.3).
 pub fn delete_bilan() {
     if let Some(s) = storage() {
-        let _ = s.remove_item(STORAGE_KEY);
+        let _ = s.remove_item(&crate::store::account_key(STORAGE_KEY));
     }
 }
 
@@ -224,43 +234,6 @@ fn paint(slot: usize, id: &str, markup: Option<&str>) -> bool {
             }
         }
     })
-}
-
-/// The control bar, just above the Trail dock; `fields` are `(id, text)`.
-pub fn paint_bar(markup: Option<&str>, fields: &[(&str, String)], done: Option<f64>) {
-    paint(0, "sortie-bar", markup);
-    if markup.is_none() {
-        return;
-    }
-    for (id, text) in fields {
-        if let Some(el) = element(id) {
-            if el.text_content().as_deref() != Some(text.as_str()) {
-                el.set_text_content(Some(text));
-            }
-        }
-    }
-    if let (Some(el), Some(f)) = (element("so-done"), done) {
-        let _ = el.set_attribute("style", &format!("width:{:.2}%", f.clamp(0.0, 1.0) * 100.0));
-    }
-    // Above the dock, whatever its height.
-    if let (Some(bar), Some(dock), Some(win)) = (
-        element("sortie-bar"),
-        element("trail-dock"),
-        web_sys::window(),
-    ) {
-        let h = win
-            .inner_height()
-            .ok()
-            .and_then(|v| v.as_f64())
-            .unwrap_or(0.0);
-        let top = dock.get_bounding_client_rect().top();
-        if top > 0.0 && h > 0.0 {
-            let style = format!("bottom:{:.0}px", h - top + 8.0);
-            if bar.get_attribute("style").as_deref() != Some(style.as_str()) {
-                let _ = bar.set_attribute("style", &style);
-            }
-        }
-    }
 }
 
 /// The guard dialog or the pause on alert; the first button takes the
@@ -453,7 +426,7 @@ pub fn ghost_button(event: &Event) -> bool {
 
 /// Hooks the elements and the `window` functions.
 pub fn wire(document: &web_sys::Document) {
-    for id in ["sortie-bar", "sortie-overlay", "sortie-bilan"] {
+    for id in ["sortie-overlay", "sortie-bilan"] {
         let Some(el) = document.get_element_by_id(id) else {
             continue;
         };
@@ -486,7 +459,6 @@ pub fn wire(document: &web_sys::Document) {
                 "guard-end" => SortieAction::Guard(true),
                 "alert-apply" => SortieAction::Alert("apply".into()),
                 "alert-continue" => SortieAction::Alert("continue".into()),
-                "alert-hand" => SortieAction::Alert("hand".into()),
                 "show-bilan" => SortieAction::ShowBilan,
                 "close-bilan" => SortieAction::CloseBilan,
                 "delete-bilan" => SortieAction::DeleteBilan,
@@ -602,8 +574,8 @@ pub fn wire(document: &web_sys::Document) {
         },
     );
     // Hidden tab or window minimised: no more frames, so the provisional
-    // « Interrompue » bilan is written here, and the run pauses at the next
-    // frame (no automatic resume). Closing or reloading writes it too.
+    // « Interrompue » bilan is written here. Desktop also pauses the run
+    // at the next frame. Closing or reloading writes the report too.
     let doc = document.clone();
     listen(
         document.unchecked_ref::<web_sys::EventTarget>(),
@@ -664,9 +636,5 @@ pub fn wire(document: &web_sys::Document) {
 
 /// Whether a pointer event is on the run's UI (not a terrain click).
 pub fn pointer_on_ui(event: &web_sys::PointerEvent) -> bool {
-    closest(
-        event,
-        "#sortie-bar, #sortie-overlay, #sortie-bilan, #fantome-pop",
-    )
-    .is_some()
+    closest(event, "#sortie-overlay, #sortie-bilan, #fantome-pop").is_some()
 }

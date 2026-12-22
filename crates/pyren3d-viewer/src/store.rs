@@ -20,8 +20,7 @@ use std::rc::Rc;
 
 use js_sys::{Array, Promise};
 use pyren3d_terrain::{
-    is_missing_point_times_column, parse_timestamp_ms, stores_to_create, AuthFailure, StoredTrack,
-    DB_VERSION, POINT_TIMES_COLUMN, STORE_TRACKS,
+    is_missing_point_times_column, parse_timestamp_ms, AuthFailure, StoredTrack, POINT_TIMES_COLUMN,
 };
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
@@ -55,13 +54,19 @@ pub trait TrackStore {
     }
 }
 
-const DB_NAME: &str = "pyren3d";
+const STORE_TRACKS: &str = "tracks";
+const DB_VERSION: u32 = 2;
+/// The entry page checks the session before boot. Keep offline data from
+/// separate accounts isolated even when they share a browser.
+pub fn account_key(name: &str) -> String {
+    let owner = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.body())
+        .and_then(|body| body.get_attribute("data-account"))
+        .expect("verified account before opening the viewer");
+    format!("{name}.{owner}")
+}
 
-/// The IndexedDB handle shared by the track and photo stores.
-///
-/// Version 2 adds the photo object stores. The upgrade handler only creates
-/// the stores that are missing (`stores_to_create`), so a version 1 database
-/// keeps its `tracks` records untouched.
 pub async fn open_db() -> Result<IdbDatabase, String> {
     let window = web_sys::window().ok_or("no window")?;
     let factory = window
@@ -69,7 +74,7 @@ pub async fn open_db() -> Result<IdbDatabase, String> {
         .map_err(|err| format!("IndexedDB: {err:?}"))?
         .ok_or("IndexedDB indisponible")?;
     let request: IdbOpenDbRequest = factory
-        .open_with_u32(DB_NAME, DB_VERSION)
+        .open_with_u32(&account_key("pyren3d"), DB_VERSION)
         .map_err(|err| format!("IndexedDB open: {err:?}"))?;
     let upgrade = Closure::once_into_js(move |event: web_sys::Event| {
         let Some(db) = event
@@ -80,10 +85,8 @@ pub async fn open_db() -> Result<IdbDatabase, String> {
         else {
             return;
         };
-        let names = db.object_store_names();
-        let existing: Vec<String> = (0..names.length()).filter_map(|i| names.item(i)).collect();
-        for name in stores_to_create(&existing) {
-            let _ = db.create_object_store(name);
+        if !db.object_store_names().contains(STORE_TRACKS) {
+            let _ = db.create_object_store(STORE_TRACKS);
         }
     });
     request.set_onupgradeneeded(Some(upgrade.unchecked_ref()));
@@ -118,7 +121,7 @@ async fn open_request_done(request: &IdbOpenDbRequest) -> Result<JsValue, String
                 let _ = reject.call1(
                     &JsValue::NULL,
                     &JsValue::from_str(
-                        "un autre onglet Pyrénées 3D garde l’ancienne version ouverte : fermez-le puis rechargez",
+                        "un autre onglet Hérisson garde l’ancienne version ouverte. Fermez-le puis rechargez",
                     ),
                 );
             });
@@ -379,32 +382,19 @@ thread_local! {
     static STORE: RefCell<Option<Rc<dyn TrackStore>>> = const { RefCell::new(None) };
 }
 
-/// Opens IndexedDB for tracks and photos, or the memory fallbacks. `Ok`
+/// Opens IndexedDB for tracks, or the memory fallbacks. `Ok`
 /// means storage persists; `Err` carries the reason it does not.
 pub async fn open() -> Result<(), String> {
-    let (tracks, photos, result): (
-        Rc<dyn TrackStore>,
-        Rc<dyn crate::photo_store::PhotoStore>,
-        _,
-    ) = match open_db().await {
-        Ok(db) => (
-            Rc::new(IndexedDbStore::new(db.clone())),
-            Rc::new(crate::photo_store::IndexedDbPhotoStore::new(db)),
-            Ok(()),
-        ),
+    let (tracks, result): (Rc<dyn TrackStore>, _) = match open_db().await {
+        Ok(db) => (Rc::new(IndexedDbStore::new(db)), Ok(())),
         Err(err) => {
             web_sys::console::warn_1(&JsValue::from_str(&format!(
                 "IndexedDB unavailable, data is kept for this session only: {err}"
             )));
-            (
-                Rc::new(MemoryStore::default()),
-                Rc::new(crate::photo_store::MemoryPhotoStore::default()),
-                Err(err),
-            )
+            (Rc::new(MemoryStore::default()), Err(err))
         }
     };
     STORE.with(|slot| *slot.borrow_mut() = Some(tracks));
-    crate::photo_store::set_store(photos);
     result
 }
 

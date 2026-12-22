@@ -1,0 +1,411 @@
+/* The sky and camp are two stills from the viewer. Keep the sleeper and
+   the embers anchored to the same 8:5 frame as the hearth. */
+.ph-night {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: none;
+  background:
+    linear-gradient(#01091e33, #0d132225 54%, #121929 88%),
+    url(/assets/parentheses/sky.webp) center 45% / cover;
+}
+.ph-camp {
+  height: 83%;
+  width: clamp(54vw, 132.8vh, 105vw);
+  top: 31%;
+  left: 74%;
+  position: absolute;
+  transform: translateX(-50%);
+  --camp-mask: linear-gradient(90deg, transparent 11%, black 36%);
+}
+.ph-camp img {
+  position: absolute;
+  width: 24%;
+  left: 48%;
+  top: 58%;
+  filter: brightness(0.86);
+}
+.ph-night::before,
+.ph-night::after,
+.ph-crest,
+.ph-wood {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+.ph-night::before {
+  background: linear-gradient(180deg, #434974, #1e2844 65%, #0b1725);
+  clip-path: polygon(
+    0 26%,
+    5% 37%,
+    8% 30%,
+    9% 31%,
+    11% 27%,
+    15% 34%,
+    18% 44%,
+    24% 40%,
+    26% 43%,
+    30% 34%,
+    33% 37%,
+    37% 30%,
+    39% 32%,
+    42% 27%,
+    44% 31%,
+    48% 28%,
+    52% 38%,
+    55% 37%,
+    60% 41%,
+    64% 36%,
+    68% 48%,
+    73% 44%,
+    77% 40%,
+    84% 31%,
+    87% 35%,
+    92% 21%,
+    100% 34%,
+    100% 100%,
+    0 100%
+  );
+}
+.ph-crest {
+  background: #172236;
+  clip-path: polygon(
+    0 40%,
+    9% 48%,
+    13% 57%,
+    18% 55%,
+    23% 60%,
+    28% 52%,
+    34% 56%,
+    42% 48%,
+    47% 54%,
+    57% 68%,
+    68% 79%,
+    100% 59%,
+    100% 100%,
+    0 100%
+  );
+}
+.ph-wood {
+  background: linear-gradient(177deg, #101d31, #0c131e);
+  clip-path: polygon(
+    0 42%,
+    15% 69%,
+    27% 62%,
+    32% 71%,
+    49% 62%,
+    69% 86%,
+    100% 73%,
+    100% 100%,
+    0 100%
+  );
+}
+.ph-camp::before {
+  mask-image: var(--camp-mask);
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url(/assets/parentheses/camp.svg) center/100% 100%;
+}
+.ph-camp::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 17% 12% at 50% 53%,
+    #ff8b3099,
+    #ff882833 30%,
+    transparent 100%
+  );
+  mix-blend-mode: screen;
+  animation: ph-light 2.8s ease-in-out infinite alternate;
+}
+.ph-camp i {
+  background: #ffd082;
+  position: absolute;
+  left: 49.9%;
+  top: 47.5%;
+  width: 2px;
+  height: 4px;
+  border-radius: 90%;
+  animation: ph-rise 3.3s infinite ease-out;
+  animation-delay: var(--delay);
+}
+@keyframes ph-rise {
+  0% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate(var(--x), -22px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--x) * 0.3), -48px) scale(0.5);
+  }
+}
+@keyframes ph-light {
+  0%,
+  40%,
+  100% {
+    opacity: 0.52;
+  }
+  20%,
+  62% {
+    opacity: 0.98;
+  }
+  75% {
+    opacity: 0.71;
+  }
+}
+.ph-night::before,
+.ph-wood,
+.ph-crest {
+  top: 26%;
+}
+.ph-night::after {
+  z-index: 0;
+  background:
+    linear-gradient(90deg, #050d1efa, #071124df 31%, transparent 68%),
+    linear-gradient(0deg, #070e1bcc, transparent 30%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ph-camp::after {
+    animation: none;
+  }
+  .ph-camp i {
+    display: none;
+  }
+}
+#parenthese.ph-library[open] {
+  --side: max(5vw, env(safe-area-inset-left));
+  --column: min(570px, max(43vw, 345px));
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: max(1.5vh, env(safe-area-inset-top)) var(--side)
+    max(1vh, env(safe-area-inset-bottom));
+  background: #0c141c;
+  font:
+    500 14px/1.45 Inter,
+    system-ui,
+    sans-serif;
+}
+.ph-library > :not(.ph-night) {
+  position: relative;
+  flex: none;
+}
+.ph-library-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#parenthese.ph-library button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  text-shadow: 0 1px 5px #000;
+}
+#parenthese.ph-library h1 {
+  font-size: clamp(38px, 6.6vh, 76px);
+  margin: 1vh 0 1.5vh;
+}
+#parenthese.ph-library
+  :is(button:hover, button[aria-pressed="true"], a:hover, svg) {
+  color: #ffb384;
+}
+#parenthese.ph-library :focus {
+  outline: none;
+}
+#parenthese.ph-library :focus-visible {
+  color: #ffb384;
+  background: linear-gradient(90deg, #ffb3841c, transparent);
+}
+#parenthese.ph-library nav {
+  flex: 1;
+  display: block;
+  min-height: 0;
+  width: var(--column);
+  margin: 8px 0 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #586471 transparent;
+}
+#parenthese.ph-library nav a {
+  font:
+    400 clamp(17px, 2.1vh, 24px)/1.2 Georgia,
+    serif;
+  min-height: clamp(37px, 4.6vh, 60px);
+  box-sizing: border-box;
+  padding: 5px 6px 5px 2px;
+  border-top: 0;
+  border-bottom: 1px solid #ffffff20;
+}
+#parenthese.ph-library nav a span:last-child {
+  font:
+    500 12px Inter,
+    system-ui,
+    sans-serif;
+}
+@media (max-width: 740px) and (min-height: 481px), (max-width: 680px) {
+  #parenthese.ph-library[open] {
+    --column: 100%;
+    --scene: clamp(280px, 80vw, 365px);
+    overflow: auto;
+    padding-bottom: max(24px, env(safe-area-inset-bottom));
+  }
+  .ph-night {
+    height: var(--scene);
+  }
+  .ph-night::after {
+    background:
+      linear-gradient(0deg, #0c141c, transparent 23%),
+      linear-gradient(#060c2177, transparent 50%);
+  }
+  .ph-camp {
+    height: 96%;
+    width: max(102vw, 490px);
+    top: 26%;
+    left: 52%;
+    --camp-mask: none;
+  }
+  .ph-camp img {
+    left: 44%;
+    width: 29%;
+    top: 57%;
+  }
+  #parenthese.ph-library h1 {
+    font-size: 44px;
+    margin: 12px 0 0;
+  }
+  #parenthese.ph-library nav {
+    margin-top: calc(
+      var(--scene) - 109px - max(1.5vh, env(safe-area-inset-top))
+    );
+
+    flex: none;
+    overflow: visible;
+  }
+  #parenthese.ph-library nav a {
+    min-height: 46px;
+  }
+}
+@media (max-height: 440px) and (min-width: 681px) {
+  #parenthese.ph-library h1 {
+    font-size: 32px;
+    margin: 0;
+  }
+}
+
+#parenthese.ph-library [data-night-sound] {
+  margin-left: auto;
+  margin-right: clamp(4px, 1.3vw, 22px);
+  width: 44px;
+  justify-content: center;
+}
+#parenthese.ph-library [data-night-sound][hidden],
+[data-night-sound][aria-pressed="true"] .ph-off,
+[data-night-sound][aria-pressed="false"] .ph-on { display: none; }
+
+/* Behind the ridges. Three staggered trails, each visible for under a second. */
+.ph-meteors { position: absolute; inset: 0; z-index: -2; }
+@media (prefers-reduced-motion: no-preference) {
+  .ph-meteors i {
+    position: absolute;
+    top: 10%;
+    left: 67%;
+    width: clamp(65px, 10vw, 160px);
+    height: 2px;
+    background: linear-gradient(90deg, transparent, #badbff80 75%, #fff);
+    border-radius: 100%;
+    opacity: 0;
+    --angle: 151deg;
+    animation: ph-shoot 32s linear 1.4s infinite;
+  }
+  .ph-meteors i:nth-child(2) {
+    left: 45%; top: 17%; --angle: 24deg;
+    animation-delay: 12s;
+  }
+  .ph-meteors i:nth-child(3) {
+    left: 76%; top: 20%; --angle: 162deg;
+    animation-delay: 25s;
+  }
+}
+@keyframes ph-shoot {
+  0% { opacity: 0; transform: rotate(var(--angle)) translateX(-45%) scaleX(.1); }
+  .6% { opacity: 1; }
+  2.6%, 100% { opacity: 0; transform: rotate(var(--angle)) translateX(120%) scaleX(1.2); }
+}
+
+/* The launch panel, the approach and the return share one camp. */
+.ph-passage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: #0c141c;
+  z-index: -1;
+}
+.ph-passage .ph-night { height: 100%; }
+.ph-passage .ph-camp { transform-origin: 50% 48%; }
+.ph-passage .ph-night::after { opacity: 0; }
+#parenthese.ph-crossing { overflow: hidden; cursor: none; }
+#parenthese.ph-crossing .ph-passage { z-index: 20; }
+#parenthese.ph-crossing :is(header,.ph-tools,.ph-controls) {
+  pointer-events: none;
+  visibility: hidden;
+}
+.ph-passage > i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: .56vmin;
+  height: .56vmin;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0 .4vmin .16vmin var(--glow), 0 0 2vmin .52vmin var(--glow);
+}
+.ph-caption {
+  position: fixed;
+  z-index: 21;
+  inset: 63% 8% auto;
+  text-align: center;
+  font: 400 clamp(24px, 4vw, 58px)/1.15 Georgia, serif;
+  text-shadow: 0 2px 15px #030918, 0 0 36px #030918;
+  pointer-events: none;
+  opacity: 0;
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .ph-passage .ph-camp { height: 64%; top: 45%; width: max(115vw, 600px); }
+}
+.ph-last-sky {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: #070f24 url(/assets/parentheses/sky.webp) center 45% / cover;
+  opacity: var(--sky, 0);
+  transition: opacity .2s linear;
+}
+#parenthese:not(.ph-begun) > canvas { visibility: hidden; }
+#parenthese:not(.ph-begun) .ph-tools { visibility: hidden; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ph-library[open] > :not(.ph-night) {
+    animation: ph-list-in 360ms ease-out;
+  }
+}
+@keyframes ph-list-in {
+  from { opacity: 0; }
+}

@@ -330,7 +330,7 @@
 #trail-pill {
   position: fixed;
   left: 50%;
-  top: 16px;
+  top: 72px;
   z-index: 8;
   transform: translateX(-50%);
   box-sizing: border-box;
@@ -644,7 +644,9 @@ body[data-mode="trail"] #viewport {
 }
 
 .rc-card {
-  width: 460px;
+  width: min(520px, 94vw);
+  max-height: 84vh;
+  overflow: auto;
 }
 
 .rb-head {
@@ -1193,6 +1195,7 @@ body[data-mode="trail"] #viewport {
 
 .rv-btns {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 10px;
 }

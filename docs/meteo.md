@@ -8,15 +8,102 @@ Code: `crates/pyren3d-terrain/src/weather/` (pure, tested natively) and, in
 the viewer, `weather.rs` (page, fetch, storage, hooks), `app_weather.rs`
 (frame loop), `precip_gpu.rs` / `precip.wgsl` (particles).
 
+## Orages lointains
+
+En Découverte, regarde vers le sud depuis La Besurta et choisis **Averse orageuse d’après-midi**. Les nuages s’éclairent derrière les crêtes. Le tonnerre arrive environ 3 à 7 secondes plus tard, suivi de deux échos. Tourne la tête pour entendre la provenance du grondement. Le volume du paysage règle son niveau. La réduction des animations désactive ces éclairs et leur tonnerre.
+
+Le même effet accompagne les orages signalés par la météo en direct. Chaque impact a une direction et une distance fictives. La valeur `render.simulatedStrikeM` de `pyren3dMeteoInfo()` sert à vérifier le délai du son. Ce rendu ne localise aucun impact réel et ne modifie ni les données météo ni les alertes des courses.
+
+## Vent, animaux et bivouacs
+
+En Découverte, à La Besurta, regarde vers le sud au crépuscule avec **Beau froid**. Les tentes s’éclairent et le feu crépite à proximité. Tourne la tête pour entendre le foyer changer de côté. La direction du vent se lit dans les rafales sur les arbres et les herbes, les flammes et les étincelles. Avec **Vent fort**, le foyer s’éteint. La pluie et la neige empêchent aussi son allumage.
+
+Par temps calme, des oiseaux tournent au-dessus des bivouacs le jour. Des chauves-souris volent plus bas à la tombée de la nuit. Ces silhouettes ne comptent pas dans le carnet de faune. La réduction des animations fige les mouvements. Le réglage sonore du paysage contrôle le vent et les feux.
+
+Les quatre bivouacs du paysage sont des décors fictifs, sans interaction ni marqueur. Ils ne signalent aucun emplacement réel où camper ou faire du feu. La carte, les courses et le mode Aventure restent sans bivouac.
+
+## Saisons des prairies et des forêts
+
+En Découverte, la végétation suit la date locale de la scène, y compris lorsque le temps accélère pendant une pause assise. Le jeu interpole les couleurs entre 1 000, 1 500, 2 000 et 2 500 m. Il garde la palette de la tranche la plus proche au-delà de ces bornes.
+
+Au printemps, les prairies du fond de vallée verdissent avant les pelouses d’altitude. L’herbe pousse et les hêtres se couvrent de jeunes feuilles. Une chaleur sèche donne des tons de paille aux prairies d’été. La pluie et l’humidité atténuent cet effet. En automne, les hauteurs roussissent en premier. Les hêtres prennent des tons de cuivre et d’or puis laissent voir leurs branches. Les pins et les sapins restent verts. En hiver, l’herbe est courte et pâle. La neige peut la recouvrir indépendamment de la date.
+
+Le calendrier est visuel. La température avance ou retarde les transitions de quelques jours. Les scénarios météo agissent sur les couleurs sans changer la date de la scène. Aucune saison ni observation n’est enregistrée.
+
+## Premières neiges
+
+En Découverte, choisis **Neige** depuis un point de vue qui embrasse plusieurs altitudes. Les premières plaques apparaissent sur les hauteurs froides puis gagnent les pentes où la neige tient. Les faces nord blanchissent plus tôt et les parois raides retiennent peu de neige. Les chemins, les toits, la végétation et les reflets des lacs suivent la couverture.
+
+Passe à **Beau froid** pour observer la neige après la chute, puis à **Chaud** pour voir le dégel. Le jeu interpole la couverture entre seize altitudes de 600 à 3 600 m, selon la température et les précipitations à chaque niveau. Le rythme est volontairement accéléré. En position assise, l’accélération de l’horloge accélère aussi la neige, dans la limite de douze fois le rythme visuel normal.
+
+Cette couche temporaire complète les glaciers et la neige de fond. Elle disparaît en quittant le paysage et ne modifie ni les sauvegardes ni les conditions de progression dans les autres modes.
+
+## Lucioles
+
+En Découverte, assieds-toi près des herbes de La Besurta lors d’une douce soirée de juin, juillet ou août. Le jeu suit la date et l’heure de la scène, y compris quand tu accélères le temps. Les lueurs apparaissent avec le crépuscule, puis s’atténuent entre 23 h et 1 h, heure locale. Elles ne reviennent pas à l’aube.
+
+Les prairies sont estimées à partir des mêmes critères de pente et de végétation que les touffes d’herbe, sous 2 200 m. Les bois cartographiés, les éboulis, la roche nue, les glaciers et l’eau sont exclus. Les seuils sont des choix de rendu. La lumière gagne en intensité de 11 à 18 °C et faiblit quand le vent passe de 2 à 6 m/s. La pluie et la neige la font disparaître.
+
+Chaque luciole suit son propre rythme. La réduction des animations fige leur vol et leur lumière. Aucun signalement ni enregistrement dans le journal.
+
+## Reflets des lacs
+
+En Découverte, assieds-toi sur la rive nord de l’Ibón de Villamuerta ou de l’Ibón de Coll de Toro et regarde vers le sud. Compare le même point de vue par beau temps, par vent fort et sous la pluie. Les rides suivent le vent et brouillent les crêtes. À l’aube ou au crépuscule, la surface prend les teintes du ciel. La nuit, elle reflète la Lune si sa direction est dégagée.
+
+Les reflets utilisent le modèle d’altitude de base déjà chargé. Les versants et la neige sont simplifiés. Les arbres, les bâtiments et les personnages ne sont pas projetés sur l’eau. Les petites rides s’atténuent avec la distance. Les reflets du ciel et du relief s’estompent entre 500 et 1 200 m de la caméra. Au-delà, la couleur de l’eau reste visible à travers la brume. Les petites mares peuvent disparaître dans le masque distant, dont chaque pixel couvre environ 10 m de côté.
+
+## Spectre de Brocken
+
+En Découverte, cherche une crête ensoleillée au-dessus de la brume matinale. Tourne le dos au soleil et regarde vers le bas. Si le soleil est à 15° au-dessus de l’horizon, le centre du halo se trouve à 15° sous l’horizon, dans la direction opposée.
+
+Le jeu projette une silhouette stylisée, debout ou assise, sur la brume de vallée. Sa taille apparente diminue avec la distance à la couche. Les anneaux colorés autour de la tête, appelés gloire, gardent leur taille angulaire. Le relief au premier plan masque la brume. La couverture nuageuse atténue le phénomène et les précipitations le masquent.
+
+## Arcs-en-ciel
+
+En Découverte, laisse passer une averse puis tourne le dos au soleil lors de l’éclaircie. L’arc principal se dessine autour du point opposé au soleil, entre 40° et 42° environ. Plus le soleil monte, plus l’arc descend derrière les crêtes. Un second arc plus pâle, aux couleurs inversées, peut apparaître quand la lumière traverse assez de gouttelettes.
+
+La simulation utilise la pluie locale et la couverture nuageuse. Elle ne localise pas les averses lointaines. Après une forte pluie, les gouttelettes se dissipent en deux minutes de temps réel au maximum. La neige ne produit aucun arc et rien n’est sauvegardé.
+
+Pour vérifier le rendu, regarde vers l’est en fin d’après-midi avec le soleil dans le dos. Passe du scénario de pluie au beau temps après quelques secondes. Compare avec le même point de vue avant la pluie et deux minutes plus tard.
+
+## Embrasement des sommets
+
+En Découverte, regarde les faces est au lever du soleil et les faces ouest au coucher. Entre environ 0,5° et 8° de hauteur solaire, le rose des cimes évolue vers l’or à mesure que le soleil monte. La limite de la lumière descend vers 2 180 m. Le soir, le mouvement s’inverse.
+
+La lumière suit les versants exposés et les ombres du relief quand elles sont activées. La neige renvoie davantage de lumière. La couverture nuageuse atténue les couleurs, la pluie et les chutes de neige les effacent. L’effet est calculé à chaque image, sans sauvegarde.
+
+## Ombres des nuages
+
+En Découverte, choisis **Vent fort** en journée et regarde un versant ensoleillé pendant une trentaine de secondes, avec les ombres activées. Les trouées de lumière se déplacent aussi sur les arbres et les refuges. Sous un ciel dégagé ou complètement couvert, le contraste des ombres disparaît.
+
+Le ciel et le relief utilisent une même couche simulée à 4 300 m. Le déplacement cumule le vent de la scène en temps réel, même quand sa direction change. La réduction des animations fige cette dérive. La position du soleil détermine la projection sur les pentes et la douceur des contours. Le temps accéléré modifie cette projection sans accélérer le vent.
+
+## Brume de vallée et mer de nuages
+
+En Découverte, regarde la vallée depuis un point haut au lever du soleil. Pour une couche épaisse, choisis **Éclaircie matinale et dégel**. Avec **Beau froid**, compare le matin et le milieu de journée, ou assieds-toi et accélère le soleil. La brume se forme au fil de la nuit, puis se dissipe à mesure que le soleil monte. L’humidité et la couverture nuageuse favorisent sa persistance. Le vent déplace les bancs et, lorsqu’il souffle fort, les disperse. La préférence de réduction des animations arrête leur déplacement.
+
+Le rendu utilise une couche de hauteur variable en coordonnées du massif. L’épaisseur traversée entre la caméra et chaque point masque progressivement les versants, les arbres et les lumières. Les sommets au-dessus de la couche restent dégagés. La brume ne modifie ni les données météo, ni le calcul des courses, ni la visibilité utilisée par le moteur de simulation. Elle est absente de la vue Carte de Découverte, des courses et du mode Aventure.
+
+Les valeurs de `pyren3dMeteoInfo().valleyMist` décrivent le rendu. `topM` est l’altitude moyenne du sommet de la couche, `extinctionPerM` son coefficient d’atténuation. Ce modèle visuel ne prédit pas la présence réelle de brouillard.
+
 ## Source and credit
 
 - Open-Meteo, data under CC BY 4.0, free tier for non-commercial use
   (choice 6.9 A: the site has no subscription and no advertising). Limits
   read on 5 Dec. 2026: 600 calls/min, 5 000/h, 10 000/day, 300 000/month.
-- « Données météo : Open-Meteo.com (CC BY 4.0) », linked, wherever a value
-  shows: the Météo block of Habillage, under the Réaliste pill, and in the
-  credits line while weather values are in use. Also in
+- Race preparation and free exploration link to « Données météo : Open-Meteo.com (CC BY 4.0) ».
+  The attribution also appears in the viewer credits and in
   `crates/pyren3d-viewer/assets/CREDITS.md`.
+
+## Daily route on the home screen
+
+The [daily route](preparation-course.md#accueil-et-navigation) uses a separate
+forecast in `daily-route.js`. A single request covers the coordinates and
+elevations of all catalogue peaks for the current Paris day. It uses no
+player location. The browser stores the selected ID, date and daily values
+in `pyrenees3d.parcours-du-jour.v1`. A timeout after two seconds, missing
+values or a date mismatch triggers seasonal selection without weather.
+The simulation retains its own current conditions and cache.
 
 ## Request, cache, throttle
 
@@ -39,7 +126,7 @@ the viewer, `weather.rs` (page, fetch, storage, hooks), `app_weather.rs`
 - Reference point: the runner in the Trail, the walker on foot, else the
   ground at the centre of the view (looked up every 0.5 s).
 - Cache: `localStorage` `pyren3d.meteo.cache.v1`, one entry per cell (12 at
-  most), valid 1 h, the same for visitors and accounts. Nothing goes through
+  most), valid 1 h. Nothing goes through
   Supabase; nothing is broadcast to other players (US-24).
 - Throttle: a cell is fetched only after the reference point has stayed in it
   1.5 s, and only when its cache is missing or older than 1 h; one request at
@@ -126,9 +213,9 @@ daytime mean over the two years (gusts are much stronger).
 - US-31 (done, [`vetements.md`](vetements.md)): IREQ inputs
   `Conditions::t_c`, `rh_pct`, `wind_mps` (10 m, × 2/3 at body height) and
   `precip_mm_h` (wetting of a non-waterproof layer) via
-  `thermique::ThermalWeather::of`; the cold effect is
-  `Modifiers::souffle_refill_scale`, set by `Realiste::mods_now` on top of
-  `physio_modifiers` (which stays unchanged). The Sac's isolation bar reads
+  `thermique::ThermalWeather::of`. The progressive cold load affects recovery,
+  sustained effort and the pace. The wetting time depends on the fraction
+  of snow. The Sac's isolation bar reads
   the forecast hours at the banner's altitude (most demanding hour).
 
 ## Hooks
@@ -243,7 +330,7 @@ Outside a run, a scenario still shows its single source hour (US-30).
 - Wet ground: `pad1.w` = H; mineral ground darker (× 1 − 0,35 H) and glossy.
 - Wind sway: the interpolated wind (off at tier 2 and with
   `prefers-reduced-motion`, as before).
-- Lightning: live codes 95 / 96 / 99 only, a 120 ms ambient flash, at most
+- During runs, lightning uses live codes 95 / 96 / 99 only, a 120 ms ambient flash, at most
   one every 8 s (plus 0–6 s of irregularity), none with
   `prefers-reduced-motion`, no sound.
 
@@ -283,3 +370,12 @@ Outside a run, a scenario still shows its single source hour (US-30).
 - `pyren3dSacSet({ bandOpen, depart: <Unix s>, meteo: 'pluie-regel' })`;
   `pyren3dSacInfo().meteoBand` (columns, freeze line, vigilance, crampons,
   horizon, cursor, credit).
+
+
+## Bivouac personnel
+
+En Découverte, assieds-toi et ouvre **Bivouac**. Choisis une toile (ocre, sapin ou framboise) et sélectionne **Installer ici**. Le jeu cherche un replat autour de toi, hors de l’eau et des glaciers. Le feu s’allume si la météo le permet. Tu peux l’éteindre ou le rallumer près du camp.
+
+**Dormir jusqu’à l’aube** éteint le feu et avance l’horloge au prochain lever du soleil calculé à ta position. Les sommets peuvent encore masquer le soleil. Tu peux repartir à cette heure ou choisir **Heure réelle** dans le panneau.
+
+Le camp reste en place pendant la session de Découverte. À plus de 10 m du foyer, **Déplacer ici** permet de le réinstaller. **Replier** le retire. Le jeu ne vérifie aucune autorisation de camping ou de feu sur le terrain réel.

@@ -4,17 +4,18 @@
 //! regulator and the tree range, and `pyren3dVegetationInfo`.
 //!
 //! Child module of `app`: it reads the camera, the heights, the drawn tiles,
-//! the trails, refuges, photos and tracks (exclusions) and the OSM areas
+//! the trails, refuges and tracks (exclusions) and the OSM areas
 //! loaded with the trails. It never moves the camera and is invisible to
 //! picking and to « Voler jusqu'ici » (both read the heightmap only).
 //!
 //! The placement rules are `pyren3d_terrain::vegetation`; the pipeline is
-//! `vegetation_gpu`; the switch and the hooks are `vegetation`.
+//! `vegetation_gpu`; the density and the hooks are `vegetation`.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
+use crate::bivouac::CampClearance;
 use glam::Mat4;
 use pyren3d_terrain::vegetation::lod::{
     fade_width, height_visibility, initial_state, layer_visible, lod_distances, update_state,
@@ -36,8 +37,9 @@ use pyren3d_terrain::{
 use super::{now_ms, App};
 use crate::vegetation as page;
 use crate::vegetation_gpu::{
-    DrawCall, DrawKind, DrawUniform, VegInstance, MESH_BLOCK, MESH_CLAST, MESH_IMPOSTOR, MESH_NEVE,
-    MESH_SNAG_FULL, MESH_SNAG_SIMPLE, MESH_TREE_FULL, MESH_TREE_SIMPLE,
+    DrawCall, DrawKind, DrawUniform, VegInstance, MESH_BLOCK, MESH_CLAST, MESH_CLIFF, MESH_CONIFER,
+    MESH_IMPOSTOR, MESH_NEVE, MESH_OUTCROP, MESH_SNAG_FULL, MESH_SNAG_SIMPLE, MESH_TALUS,
+    MESH_TREE_FULL, MESH_TREE_SIMPLE, MESH_TUFT,
 };
 
 /// Lists are rebuilt when the camera moved this far or turned this much.
@@ -59,7 +61,10 @@ const PLAN_FRAMES: u64 = 20;
 const PLAN_MOVE_M: f32 = 32.0;
 /// Draw slots: trees full (12), simplified (12), impostors, snags (2),
 /// blocks (3), clasts, névés.
-const SLOTS: usize = 32;
+const TUFT_RANGE_M: f32 = 16.0;
+const TUFT_SLOT: usize = 32;
+const CLIFF_SLOT: usize = TUFT_SLOT + 1;
+const SLOTS: usize = CLIFF_SLOT + 1;
 
 type RecKey = (JobKind, i32, i32);
 
@@ -193,6 +198,7 @@ struct BinView {
 }
 
 pub(super) struct VegetationState {
+    camp: Option<CampClearance>,
     records: HashMap<RecKey, Record>,
     job: Option<ActiveJob>,
     queue: Vec<RecKey>,
@@ -244,6 +250,12 @@ impl VegetationState {
                     if foot.x < lo.x || foot.z < lo.z || foot.x > hi.x || foot.z > hi.z {
                         continue;
                     }
+                    if self
+                        .camp
+                        .is_some_and(|c| c.hides(item.b[3] as u8, item.pos, item.a[0]))
+                    {
+                        continue;
+                    }
                     let t = (foot - eye).xz().dot(delta.xz()) / len;
                     if !(0.0..1.0).contains(&t) {
                         continue;
@@ -269,6 +281,7 @@ impl VegetationState {
 
     pub fn new() -> Self {
         Self {
+            camp: None,
             records: HashMap::new(),
             job: None,
             queue: Vec::new(),
@@ -415,15 +428,21 @@ fn slot_of(model: u8, band: u8) -> Option<usize> {
 }
 
 /// Mesh, kind and band of a slot.
-fn slot_info(slot: usize) -> (usize, DrawKind, u8) {
+fn slot_info(slot: usize, illustrated: bool) -> (usize, DrawKind, u8) {
     match slot {
+        0..=5 if illustrated => (MESH_CONIFER + slot, DrawKind::Tree, 0),
+        12..=17 if illustrated => (MESH_CONIFER + 6 + slot - 12, DrawKind::Tree, 1),
+        27..=29 if illustrated => (MESH_OUTCROP + slot - 27, DrawKind::Block, 0),
         0..=11 => (MESH_TREE_FULL + slot, DrawKind::Tree, 0),
         12..=23 => (MESH_TREE_SIMPLE + slot - 12, DrawKind::Tree, 1),
         24 => (MESH_IMPOSTOR, DrawKind::Impostor, 2),
         25 => (MESH_SNAG_FULL, DrawKind::Snag, 0),
         26 => (MESH_SNAG_SIMPLE, DrawKind::Snag, 1),
         27..=29 => (MESH_BLOCK + slot - 27, DrawKind::Block, 0),
+        30 if illustrated => (MESH_TALUS, DrawKind::Clast, 0),
         30 => (MESH_CLAST, DrawKind::Clast, 0),
+        CLIFF_SLOT => (MESH_CLIFF, DrawKind::Block, 0),
+        TUFT_SLOT => (MESH_TUFT, DrawKind::Tuft, 0),
         _ => (MESH_NEVE, DrawKind::Neve, 0),
     }
 }
@@ -484,7 +503,7 @@ impl App {
         } else {
             (cam.y - ground).max(0.0)
         };
-        crate::trails::set_vegetation_credit(settings.enabled);
+        crate::trails::set_vegetation_credit(settings.enabled || crate::ortho::illustrated());
 
         // Classification of the photos the terrain shows (one tile per
         // frame at most).
@@ -513,7 +532,6 @@ impl App {
                 self.vegetation.released = true;
             }
             self.vegetation.regulator.reset();
-            page::paint_note(false);
             self.publish_vegetation(settings, height, false);
             return;
         }
@@ -522,7 +540,12 @@ impl App {
 
         // Regulator and tree range (decisions 18 and 19).
         let state = &mut self.vegetation;
-        if state.regulator.push(frame_ms) {
+        let sample = if self.mobile.is_some() {
+            self.mobile_frames.foliage_sample()
+        } else {
+            frame_ms
+        };
+        if state.regulator.push(sample) {
             web_sys::console::info_1(
                 &format!(
                     "Végétation : palier {} du régulateur{}",
@@ -542,10 +565,24 @@ impl App {
             state.regulator.step(),
             state.regulator.p90(),
         );
-        page::paint_note(state.regulator.simplified());
         let deg = state.regulator.degradation();
-        let lod = lod_distances(self.mode, state.range.range_m(), &deg);
+        let immersive = self.mobile.is_some()
+            && self.race.as_ref().map_or(
+                self.mode == CameraMode::Trail && self.trail.eye_pitch.is_some(),
+                |s| s.eyes,
+            );
+        let mut lod = lod_distances(self.mode, state.range.range_m(), &deg);
+        if immersive {
+            // Keep the immediate trail intact and use fading impostors sooner.
+            lod.trees[0] = lod.trees[0].min(48.);
+            lod.trees[1] = lod.trees[1].min(150.);
+            lod.trees[2] = lod.trees[2].min(600.);
+            lod.snags = [lod.trees[0], lod.trees[1]];
+        }
         let lod_changed = state.lod != Some(lod);
+        if lod_changed {
+            state.planned_at = None;
+        }
         state.lod = Some(lod);
 
         // Habillage rule and exclusions: regenerate everything on a change.
@@ -555,6 +592,7 @@ impl App {
         let mut force = Vec::new();
         if state.rule != Some(rule) {
             state.rule = Some(rule);
+            state.planned_at = None;
             force.extend(state.records.keys().copied());
             state.job = None;
         }
@@ -615,11 +653,55 @@ impl App {
                 heading: self.camera.heading_deg,
                 pitch: self.camera.pitch_deg,
             };
+            // Leave room for the arch, the crowd and the camera orbit.
+            // Filter draw lists only, so the terrain returns unchanged.
+            let clearing = self
+                .race
+                .as_ref()
+                .and_then(|race| race.gate)
+                .map(|p| [p.x, p.z])
+                .or_else(|| {
+                    self.sortie.finishing_run().map(|_| {
+                        let [x, _, z] = self.trail.feet;
+                        [x as f32, z as f32]
+                    })
+                });
+            let pass = self.nearby_pass();
             let key = hash_of(&(
+                pass.map(|(_, center)| {
+                    (
+                        center.to_array().map(f32::to_bits),
+                        self.vegetation.drawn_sig,
+                        self.relief.stride(),
+                        self.trail_state.world.len(),
+                        self.vegetation_tier(),
+                    )
+                }),
+                clearing.map(|at| at.map(f32::to_bits)),
                 density.to_bits(),
+                self.gpu
+                    .buildings
+                    .station
+                    .as_ref()
+                    .map(|(a, _)| [a.center.x.to_bits(), a.center.z.to_bits()]),
+                self.tufts_enabled(height),
+                self.gpu.vegetation.runner_fade[3] > 2.,
                 self.mode as u8,
                 ((height / 50.0) as i32).min(40),
             ));
+            // The approved sector stays fixed when photos, density or LOD
+            // change. Clear only the drawing lists, never the source tiles.
+            let camp = self
+                .trail
+                .adventure
+                .as_ref()
+                .and(self.fauna.shelter)
+                .filter(|s| s.preview.is_none())
+                .map(|s| s.clearance);
+            if camp != self.vegetation.camp {
+                self.vegetation.camp = camp;
+                self.vegetation.binned = None;
+            }
             let stale = match self.vegetation.binned {
                 None => true,
                 Some((last, gen, k)) => {
@@ -632,7 +714,7 @@ impl App {
                 }
             };
             if stale {
-                self.rebin_vegetation(&lod, density, height, view_proj);
+                self.rebin_vegetation(&lod, density, height, view_proj, clearing);
                 self.vegetation.binned = Some((view, self.vegetation.generation, key));
             }
             self.vegetation_draws(&lod, height, density);
@@ -641,15 +723,8 @@ impl App {
     }
 
     /// Exclusions in force: trails (also hidden), roads, refuges, lakes,
-    /// photo points, loaded GPX tracks. A change regenerates the tiles.
+    /// loaded GPX tracks. A change regenerates the tiles.
     fn exclusion_signature(&self) -> u64 {
-        let photos: Vec<(i32, i32)> = self
-            .photo_state
-            .photos
-            .iter()
-            .filter_map(|p| p.world)
-            .map(|w| (w[0] as i32, w[2] as i32))
-            .collect();
         let tracks: Vec<&str> = self
             .track_state
             .tracks
@@ -660,7 +735,6 @@ impl App {
             self.trail_state.world.len(),
             self.trail_state.areas.is_some(),
             self.refuge_state.refuges.len(),
-            photos,
             tracks,
         ))
     }
@@ -711,7 +785,9 @@ impl App {
                 add(JobKind::Clasts, scree_r, &mut wanted);
             }
         }
-        if vis(HeightGroup::Neves) {
+        // Hérisson already paints the snow line, glaciers and fresh snow
+        // directly on the DEM. Raised slabs can hide the runner and rocks.
+        if state.rule != Some(PhotoRule::Cretes) && vis(HeightGroup::Neves) {
             add(JobKind::Neves, neves_r, &mut wanted);
         }
         wanted.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
@@ -1017,11 +1093,6 @@ impl App {
             let (x, y) = self.layout.projection.to_local(refuge.lon, refuge.lat);
             field.add_point(ExclusionKind::Refuge, [x, y]);
         }
-        for photo in &self.photo_state.photos {
-            if let Some(w) = photo.world {
-                field.add_point(ExclusionKind::Photo, [f64::from(w[0]), f64::from(w[2])]);
-            }
-        }
         for track in &self.track_state.tracks {
             for part in &track.world {
                 let line: Vec<[f64; 2]> = part
@@ -1038,11 +1109,32 @@ impl App {
         }
     }
 
+    fn nearby_pass(&self) -> Option<(&'static crate::proximity::Pass, glam::Vec2)> {
+        if !crate::ortho::illustrated() {
+            return None;
+        }
+        let cam = self.camera.position;
+        crate::proximity::PASSES.iter().find_map(|pass| {
+            let (x, z) = self.layout.projection.to_local(pass.lon, pass.lat);
+            let center = glam::Vec2::new(x as f32, z as f32);
+            (center.distance_squared(glam::Vec2::new(cam.x, cam.z)) < 180. * 180.)
+                .then_some((pass, center))
+        })
+    }
+
     /// Builds the instance lists: tiles in view, nearest first; per
     /// instance its LOD band (hysteresis) and the neighbouring band while it
     /// is in a fade window.
-    fn rebin_vegetation(&mut self, lod: &LodDistances, density: f32, height: f32, view_proj: Mat4) {
+    fn rebin_vegetation(
+        &mut self,
+        lod: &LodDistances,
+        density: f32,
+        height: f32,
+        view_proj: Mat4,
+        clearing: Option<[f32; 2]>,
+    ) {
         let cam = self.camera.position;
+        let stand = self.gpu.buildings.station.as_ref().map(|(a, _)| a.center);
         let matrix = view_proj.to_cols_array_2d();
         let mode = self.mode;
         let vis = [
@@ -1050,6 +1142,85 @@ impl App {
             height_visibility(HeightGroup::Rocks, mode, height),
             height_visibility(HeightGroup::Neves, mode, height),
         ];
+        let mut lists: Vec<Vec<VegInstance>> = vec![Vec::new(); SLOTS];
+        let mut total = 0usize;
+        if vis[1] > 0. && !self.trail_state.world.is_empty() {
+            if let Some((pass, center)) = self.nearby_pass() {
+                self.trail_snap_index();
+                let stride = self.relief.stride();
+                let ground = |x, z| {
+                    super::app_trail::drawn_ground(
+                        &self.layout,
+                        &self.heights,
+                        &self.trail.drawn,
+                        stride,
+                        x,
+                        z,
+                    )
+                };
+                let tier = self.vegetation_tier();
+                let mut place = |stone: crate::proximity::Stone| {
+                    let p = center + stone.at;
+                    let (x, z) = (p.x as f64, p.y as f64);
+                    let size = stone.width;
+                    if total >= MAX_INSTANCES
+                        || clearing.is_some_and(|c| p.distance(glam::Vec2::from(c)) < 12. + size)
+                        || self
+                            .vegetation
+                            .camp
+                            .is_some_and(|c| c.footprint.intersects(VegKind::Block, [x, z], size))
+                        || self.trail_state.lakes.in_water(x, z)
+                        || self.trail.snap_index.as_ref().is_some_and(|(_, idx)| {
+                            if stone.variant.is_some() {
+                                let clearance = if pass.ridge { 0.64 } else { 0.92 };
+                                return idx
+                                    .nearest([x, z], clearance + 0.69 * f64::from(size))
+                                    .is_some();
+                            }
+                            // Cover the complete slab with overlapping clearance discs.
+                            let axis = glam::Vec2::from_angle(stone.yaw) * size;
+                            (-2..=2).any(|i| {
+                                let q = p + axis * (i as f32 * 0.25);
+                                idx.nearest([q.x as f64, q.y as f64], 0.92 + 0.40 * f64::from(size))
+                                    .is_some()
+                            })
+                        })
+                    {
+                        return;
+                    }
+                    let Some(y) = ground(x, z) else {
+                        return;
+                    };
+                    let r = f64::from(size) * 0.4;
+                    let slope = |dx, dz| {
+                        ((ground(x + dx, z + dz).unwrap_or(y)
+                            - ground(x - dx, z - dz).unwrap_or(y))
+                            / (2. * r as f32))
+                            .clamp(-1., 1.)
+                    };
+                    let large = stone.variant.is_none() && size >= 7.;
+                    let shear = if large { 0.52 } else { 1. };
+                    let burial = if large { 0.12 } else { 0.045 };
+                    let shade = stone.shade;
+                    let grey = 105 + (shade * 36.) as u8;
+                    lists[stone.variant.map_or(CLIFF_SLOT, |v| 27 + v)].push(VegInstance {
+                        pos: [p.x, y - size * burial, p.y],
+                        a: [size, stone.yaw, shade, 0.],
+                        // Negative model IDs encode the vertical scale for these blocks only.
+                        b: [
+                            shear * slope(r, 0.),
+                            shear * slope(0., r),
+                            shade,
+                            -stone.stretch,
+                        ],
+                        tint: [grey + 5, grey, grey + 12, 255],
+                    });
+                    total += 1;
+                };
+                pass.visit(tier, &mut place);
+                pass.cornices(tier, place);
+            }
+        }
         let state = &mut self.vegetation;
         let mut order: Vec<(f64, RecKey)> = state
             .records
@@ -1071,8 +1242,6 @@ impl App {
             })
             .collect();
         order.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        let mut lists: Vec<Vec<VegInstance>> = vec![Vec::new(); SLOTS];
-        let mut total = 0usize;
         let mut reach = lod.trees[2];
         let h = HYSTERESIS;
         'tiles: for (_, key) in order {
@@ -1090,8 +1259,40 @@ impl App {
                     HeightGroup::Rocks => 1,
                     HeightGroup::Neves => 2,
                 };
-                if inst.b[2] >= vis[group] {
+                let inside = |x, z, radius: f32| {
+                    let dx = inst.pos[0] - x;
+                    let dz = inst.pos[2] - z;
+                    dx * dx + dz * dz < radius * radius
+                };
+                if inst.b[2] >= vis[group]
+                    || state
+                        .camp
+                        .is_some_and(|c| c.hides(inst.b[3] as u8, inst.pos, inst.a[0]))
+                    || (group != 2
+                        && (crate::buildings::parking::clearing(inst.pos[0], inst.pos[2])
+                            || clearing.is_some_and(|[x, z]| inside(x, z, 9.))
+                            || stand.is_some_and(|p| inside(p.x, p.z, 8.))))
+                {
                     continue;
+                }
+                // A rapid descent from the phone's drone can bring the lens
+                // right up to a rock before the background tile has snapped.
+                // Fit only the foreground draw instances to the live mesh.
+                if group == 1
+                    && self.gpu.vegetation.runner_fade[3] > 2.
+                    && inside(cam.x, cam.z, 32.)
+                {
+                    let Some(h) = super::app_trail::drawn_ground(
+                        &self.layout,
+                        &self.heights,
+                        &self.trail.drawn,
+                        self.relief.stride(),
+                        f64::from(inst.pos[0]),
+                        f64::from(inst.pos[2]),
+                    ) else {
+                        continue;
+                    };
+                    inst.pos[1] = h;
                 }
                 let d = glam::Vec3::from(inst.pos).distance(cam);
                 let (t, n) = thresholds(lod, model, inst.a[0]);
@@ -1117,10 +1318,29 @@ impl App {
                         bands[1] = bands[1].or(Some(s - 1));
                     }
                 }
-                for band in bands.into_iter().flatten() {
-                    if let Some(slot) = slot_of(model, band) {
-                        lists[slot].push(inst);
-                        total += 1;
+                // Align attached rock to the visible triangle after LOD snapping.
+                if rec.rule == PhotoRule::Cretes
+                    && kind_of_model(model) == VegKind::Block
+                    && inst.a[0] > 5.
+                {
+                    if bands[0].is_none() || inst.b[0] * inst.b[0] + inst.b[1] * inst.b[1] < 0.81 {
+                        continue;
+                    }
+                    inst.a[1] = inst.b[1].atan2(inst.b[0])
+                        + std::f32::consts::FRAC_PI_2
+                        + (inst.a[2] - 0.5) * 0.22;
+                    inst.b[3] = -(0.82 + 0.56 * inst.a[2]);
+                    inst.pos[1] -= 0.1 * inst.a[0];
+                    inst.b[0] *= 0.48;
+                    inst.b[1] *= 0.48;
+                    lists[CLIFF_SLOT].push(inst);
+                    total += 1;
+                } else {
+                    for band in bands.into_iter().flatten() {
+                        if let Some(slot) = slot_of(model, band) {
+                            lists[slot].push(inst);
+                            total += 1;
+                        }
                     }
                 }
                 if total >= MAX_INSTANCES {
@@ -1131,6 +1351,55 @@ impl App {
                 }
             }
         }
+        // Reuse the three rock meshes and their LOD and instance budget.
+        if vis[1] > 0. && total < MAX_INSTANCES {
+            let stride = self.relief.stride();
+            for (p, size, seed) in self.waterways.rocks(glam::Vec2::new(cam.x, cam.z)) {
+                if total >= MAX_INSTANCES {
+                    break;
+                }
+                let (x, z) = (p.x as f64, p.y as f64);
+                if state
+                    .camp
+                    .is_some_and(|c| c.footprint.intersects(VegKind::Block, [x, z], size))
+                    || self.trail_state.lakes.in_water(x, z)
+                {
+                    continue;
+                }
+                if self
+                    .trail
+                    .snap_index
+                    .as_ref()
+                    .is_some_and(|(_, idx)| idx.nearest([x, z], 1. + 0.5 * size as f64).is_some())
+                {
+                    continue;
+                }
+                let Some(y) = super::app_trail::drawn_ground(
+                    &self.layout,
+                    &self.heights,
+                    &self.trail.drawn,
+                    stride,
+                    x,
+                    z,
+                ) else {
+                    continue;
+                };
+                let variant = (seed * 3.) as usize % 3;
+                lists[27 + variant].push(VegInstance {
+                    pos: [p.x, y, p.y],
+                    a: [size, seed * 25., seed, 0.],
+                    b: [0., 0., seed, (MODEL_BLOCK + variant as u8) as f32],
+                    tint: [113, 118, 123, 255],
+                });
+                total += 1;
+            }
+        }
+        // Fill only the remaining instance budget, after all existing layers.
+        if self.tufts_enabled(height) && total < MAX_INSTANCES {
+            self.add_tufts(&mut lists[TUFT_SLOT], density, MAX_INSTANCES - total);
+            total += lists[TUFT_SLOT].len();
+        }
+        let state = &mut self.vegetation;
         let mut flat: Vec<VegInstance> = Vec::with_capacity(total);
         for (slot, list) in lists.iter().enumerate() {
             state.slots[slot] = Slot {
@@ -1142,6 +1411,108 @@ impl App {
         state.instances = total;
         state.tree_reach_m = reach;
         self.gpu.set_vegetation_instances(&flat);
+        let center = [cam.x, cam.z].map(|v| (v * 2.).round() * 0.5);
+        let range = lod.block_shadow.min(58.);
+        if crate::ortho::illustrated() && vis[1] > 0. && range > 0. {
+            let mut pixels = vec![0; 2 * crate::illustration::CONTACT_SIDE.pow(2)];
+            let mut active = false;
+            for slot in [27, 28, 29, CLIFF_SLOT] {
+                for stone in &lists[slot] {
+                    if stone.b[2] >= vis[1]
+                        || stone.a[0] < 0.65
+                        || glam::Vec3::from(stone.pos).distance_squared(cam) > (range + 12.).powi(2)
+                    {
+                        continue;
+                    }
+                    crate::illustration::stamp_contact(
+                        &mut pixels,
+                        [stone.pos[0] - center[0], stone.pos[2] - center[1]],
+                        stone.a[0],
+                        stone.a[1],
+                        slot == CLIFF_SLOT,
+                    );
+                    active = true;
+                }
+            }
+            self.gpu
+                .set_contacts(center, if active { range } else { 0. }, &pixels);
+        } else {
+            self.gpu.set_contacts(center, 0., &[]);
+        }
+    }
+
+    fn tufts_enabled(&self, height: f32) -> bool {
+        crate::ortho::illustrated()
+            && self.mode == CameraMode::Trail
+            && height < 14.
+            && self.vegetation_tier() < 2
+            && self.relief.level > 0
+    }
+
+    /// World-anchored clumps clipped at 16 m in the shader. Include a margin
+    /// for movement until the next rebin. Sample the *drawn* DEM triangles.
+    fn add_tufts(&self, out: &mut Vec<VegInstance>, density: f32, budget: usize) {
+        let cam = self.camera.position;
+        if cam.y > 2650. {
+            return;
+        }
+        let drawn = self.drawn_set();
+        let stride = self.relief.stride();
+        let height = |x: f32, z: f32| {
+            drawn_height(
+                &self.layout,
+                &self.heights,
+                &drawn,
+                stride,
+                x as f64,
+                z as f64,
+            )
+        };
+        let edge = (TUFT_RANGE_M + REBIN_MOVE_M).ceil() as i32;
+        let (cx, cz) = (cam.x.floor() as i32, cam.z.floor() as i32);
+        for z in cz - edge..=cz + edge {
+            for x in cx - edge..=cx + edge {
+                let Some([x, z, size, yaw, rank]) = crate::illustration::tuft_at(x, z, density)
+                else {
+                    continue;
+                };
+                if (x - cam.x).powi(2) + (z - cam.z).powi(2) > (edge * edge) as f32
+                    || crate::buildings::parking::clearing(x, z)
+                {
+                    continue;
+                }
+                if self
+                    .vegetation
+                    .camp
+                    .is_some_and(|c| c.footprint.overlaps([x as f64, z as f64], size as f64))
+                {
+                    continue;
+                }
+                let Some(y) = height(x, z) else {
+                    continue;
+                };
+                if y > 2600. {
+                    continue;
+                }
+                let (Some(hx), Some(hz)) = (height(x + 1., z), height(x, z + 1.)) else {
+                    continue;
+                };
+                let (dx, dz) = (hx - y, hz - y);
+                let growth = crate::illustration::grass_growth(y, dx, dz, rank);
+                if growth <= 0. {
+                    continue;
+                }
+                out.push(VegInstance {
+                    pos: [x, y, z],
+                    a: [size * growth, yaw, 0., 0.],
+                    b: [dx, dz, 0., 0.],
+                    tint: [171, 183, 83, 255],
+                });
+                if out.len() == budget {
+                    return;
+                }
+            }
+        }
     }
 
     /// The regulator's degradation tier (US-30 turns the wind off from 2).
@@ -1160,13 +1531,15 @@ impl App {
         } else {
             self.weather_sway(self.vegetation.regulator.step())
         };
+        let illustrated = crate::ortho::illustrated();
         let mut draws = Vec::with_capacity(SLOTS);
         for (slot, s) in self.vegetation.slots.iter().enumerate() {
-            let (mesh, kind, band) = slot_info(slot);
+            let (mesh, kind, band) = slot_info(slot, illustrated);
             let (thresholds, count, group, shadow, flatten) = match kind {
                 DrawKind::Tree | DrawKind::Impostor => {
                     (lod.trees, 3.0, HeightGroup::Trees, lod.tree_shadow, 0.0)
                 }
+                DrawKind::Tuft => ([TUFT_RANGE_M, 0., 0.], 1.0, HeightGroup::Trees, 0.0, 0.0),
                 DrawKind::Snag => (
                     [lod.snags[0], lod.snags[1], 0.0],
                     2.0,
@@ -1269,7 +1642,7 @@ impl App {
             "density": settings.density.key(),
             "densityFactor": settings.density.factor(),
             "habillage": crate::ortho::current().stored_value(),
-            "rule": match state.rule { Some(PhotoRule::Relief) => "relief", _ => "photo" },
+            "rule": match state.rule { Some(PhotoRule::Relief) => "relief", Some(PhotoRule::Cretes) => "cretes", _ => "photo" },
             "mode": self.mode.as_str(),
             "heightAboveGroundM": height,
             "visible": visible && active,
@@ -1280,9 +1653,10 @@ impl App {
                     "impostor": if active { count(24..25) } else { 0 },
                 },
                 "snags": if active { count(25..27) } else { 0 },
-                "blocks": if active { count(27..30) } else { 0 },
+                "blocks": if active { count(27..30) + state.slots[CLIFF_SLOT].count } else { 0 },
                 "clasts": if active { count(30..31) } else { 0 },
                 "neves": if active { count(31..32) } else { 0 },
+                "grass": if active { state.slots[TUFT_SLOT].count } else { 0 },
                 "total": if active { state.instances } else { 0 },
                 "stored": stored,
                 "snagsStored": snags_stored,
@@ -1345,6 +1719,17 @@ fn snap_record(
         let (x, z) = (f64::from(inst.pos[0]), f64::from(inst.pos[2]));
         if let Some(h) = drawn_height(layout, heights, drawn, stride, x, z) {
             inst.pos[1] = h;
+            // The coarse placement gradient can leave a satellite stone
+            // hanging above the finer DEM. Tilt the entire cluster to the
+            // drawn triangles at its footprint, only when tiles change.
+            if rec.rule == PhotoRule::Cretes && kind_of_model(inst.b[3] as u8) == VegKind::Block {
+                let r = f64::from(inst.a[0]) * 0.5;
+                let sample = |dx, dz| {
+                    drawn_height(layout, heights, drawn, stride, x + dx, z + dz).unwrap_or(h)
+                };
+                inst.b[0] = (sample(r, 0.) - sample(-r, 0.)) / inst.a[0];
+                inst.b[1] = (sample(0., r) - sample(0., -r)) / inst.a[0];
+            }
         }
         rec.lo = rec.lo.min(inst.pos[1]);
         rec.hi = rec.hi.max(inst.pos[1] + inst.a[0]);

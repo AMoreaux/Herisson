@@ -80,7 +80,11 @@ function setup(t) {
       return new Response(null, { status: 401 });
     const { id, params } = JSON.parse(init.body);
     if (mock.onRead) await mock.onRead();
-    const text = params.name === "queryUserInfo" ? "Weight: 70 kg\nprivate-record" : "";
+    const text = {
+      queryUserInfo: "Weight: 70 kg\nprivate-record",
+      queryEvoLab: "VO2max: 51\nThreshold Pace: 4:12 /km",
+      queryDailyHealthData: "--- 20261216 ---\nHeart Rate: Avg 80 bpm | Min 44 bpm | Max 168 bpm\nTest RHR: 52 bpm",
+    }[params.name] ?? "";
     return Response.json({ id, result: { content: [{ type: "text", text }] } });
   });
   return mock;
@@ -108,7 +112,10 @@ test("the server keeps tokens encrypted, binds them to the owner, and returns de
   db.set(other, { ...db.get(uid), user_id: other });
   assert.equal((await call({ action: "read", link }, other)).error, "unavailable");
   const data = await call({ action: "read", link });
-  assert.equal(data.rows[0].value, 70);
+  assert.deepEqual(data.rows.map(({ key, value }) => [key, value]), [
+    ["mass", 70], ["vo2max", 51], ["hrrest", 52], ["threshold", "4:12"],
+  ]);
+  assert.doesNotMatch(JSON.stringify(data), /private-record|Test RHR|Heart Rate:/);
   assert.ok(data.lastRead);
   assert.equal(oauth.length, 1);
   await call({ action: "disconnect", link, user_id: other });
@@ -187,4 +194,14 @@ test("one-click refresh cannot overwrite a newer profile or recreate a deleted o
     ["user_id", uid],
     ["updated_at", "stamp"],
   ]);
+});
+
+test("detailed history requires a distinct consent and the current link", async t => {
+  const { call }=setup(t);
+  const { link }=await call(linkRequest);
+  assert.equal((await call({action:"calibrate",link})).error,"invalid_request");
+  assert.equal((await call({action:"calibrate",link,consent:"true"})).error,"invalid_request");
+  assert.equal((await call({action:"calibrate",link:"other",consent:true})).error,"reconnect");
+  assert.deepEqual((await call({action:"calibrate",link,consent:true})).outings,[]);
+  assert.equal((await call({action:"read",link})).outings,undefined);
 });

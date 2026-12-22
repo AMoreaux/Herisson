@@ -1,18 +1,24 @@
 # Mode Trail (US-22)
 
-Trail has two activities and a shared HUD. The selector stays in the upper
-left, with the timer in the middle and weather on the right.
+Choose an activity from the main menu on desktop or mobile. Switching
+between Carte and Trail only changes the camera.
 
-- **Découverte** (internal key `libre`, formerly Course libre) follows the
-  terrain without a profile or fatigue. The HUD shows movement, elevation
-  and distance. Nearby routes and race preparation are available here.
-- **Course** (internal key `realiste`, formerly Réaliste) uses the athlete
-  profile. Start on foot, press Space or prepare a route. Switching to
-  Découverte during a run asks for confirmation before ending it.
-- **Rejeu** remains a tool for playing a visible track from Traces or the
-  options menu. It does not take over when entering Trail normally.
+- [**Aventure**](aventure-marche.md) (`#aventure`) offers a short approach to La Rencluse
+  or a start at La Besurta. Returning players resume their own expedition.
+  Steer manually or follow GPS directions. The pace and fatigue come from the
+  simulated runner at ×3.25. Sun and weather follow civil time in the massif.
+  The notebook holds supplies, equipment, discoveries and expedition history.
+- **Itinéraire** (internal key `realiste`) starts automatically after
+  preparation. The athlete follows the route while the player manages
+  effort, supplies, equipment and decisions.
+- **Compétition** follows the shared course and live clock.
+- **Rejeu** plays a recorded track separately from these sessions.
 
-Desktop only (decision 27): no touch, no mobile layout.
+Leave the current activity through the menu before choosing another one.
+Returning home stores the adventure on this browser.
+
+The standalone Contemplatif mode has been retired. Its old link returns to the menu. References below describe the internal free movement engine still used to load Parenthèses.
+
 
 ## Code map
 
@@ -20,6 +26,8 @@ Desktop only (decision 27): no touch, no mobile layout.
 | --- | --- |
 | Every number of the spec | `crates/pyren3d-terrain/src/trail_mode/spec.rs` |
 | Tobler × 2, slope, refusals, one free-run step | `trail_mode/speed.rs` |
+| Contemplatif clock, GPS and manual movement | `trail_mode/exploration.rs` |
+| Shared guidance and outing counters | `trail_mode/movement.rs` |
 | Snapping to the trails | `trail_mode/snap.rs` |
 | Replay timeline, stops, gaps, Catmull-Rom, heading, playback | `trail_mode/replay.rs` |
 | Animation weights, clip rate, posture rules | `trail_mode/anim.rs` |
@@ -27,6 +35,8 @@ Desktop only (decision 27): no touch, no mobile layout.
 | Chase camera | `trail_mode/camera.rs` |
 | Keys, layout, texts, settings, replay sun | `trail_mode/keys.rs`, `hud.rs`, `daylight.rs` |
 | Frame loop: enter / leave, sub-modes, dock, info | `crates/pyren3d-viewer/src/app_trail.rs` |
+| Contemplatif visibility, controls and placement | `crates/pyren3d-viewer/src/app_exploration.rs` |
+| Manual physiological step for Aventure and Course | `crates/pyren3d-viewer/src/app_physio_step.rs` |
 | Page: dock, pill, hooks, `localStorage` | `crates/pyren3d-viewer/src/trail_mode.rs`, `trail.css` |
 | GPU: skinned runner and its shadow | `crates/pyren3d-viewer/src/runner_gpu.rs`, `runner.wgsl` |
 | Vegetation fades around the runner | `vegetation.wgsl` (`veg.runner`), `vegetation_gpu.rs` |
@@ -35,44 +45,47 @@ Desktop only (decision 27): no touch, no mobile layout.
 
 ## Entering, leaving, switching
 
-- Press 1 for Vol or 2 for Trail. R and G toggle the view.
+- On desktop, the same Carte / Trail switch stays at the top right in
+  both views, including Contemplatif with its controls collapsed. Press 1
+  for Carte or 2 for Trail. M, R and G toggle the view. While a runner is
+  active, Carte is an overhead view of the same session. Leaving a running
+  course still requires confirmation.
 - « Rejouer » ▶ on every row of the Traces panel and in the track card opens
   the Rejeu of that track, shows it if it was hidden and starts playing at
   the end of the transition, from the profile cursor if it was being hovered.
-- Trail restores Course when selected with a complete profile. Otherwise
-  it opens Découverte. Mapped lakes allow swimming.
-- Découverte starts at the current position or the point in the centre
-  of the view. A forbidden point (slope
-  over 50°, outside the data) moves to the nearest valid point within 50 m,
-  else to the nearest trail point.
-- Transition: the camera reaches the chase position in 1.2 s (0.4 s with
-  `prefers-reduced-motion`); the runner fades in over 0.3 s (dithered).
-- B and O open the same pack for the current phase. Before departure
+- Entering Trail without a configured route opens Contemplatif. Mapped lakes allow swimming.
+- Contemplatif starts at the current position or the point in the centre
+  of the view. Only missing terrain data requires a fallback start.
+- Entering Trail takes 1.2 s (0.4 s with `prefers-reduced-motion`). Subsequent
+  camera changes take 0.55 s or are immediate with reduced motion.
+- B and O open the pack in Course only. Before departure
   they open preparation, during a race they open the live inventory.
 
 ## Keys (`KeyboardEvent.code`)
 
 | Action | Code | Context |
 | --- | --- | --- |
-| Enter / leave the Trail | KeyR | every mode |
-| Pack | KeyB / KeyO | Trail · Découverte or Course |
+| Switch between Carte and Trail | M, KeyR or KeyG | Contemplatif, Aventure or Course |
+| Select Carte / Trail | Digit1 / Digit2 | Contemplatif, Aventure or Course |
+| Cycle runner cameras | KeyC | Contemplatif, Aventure or Course |
+| Pause / resume GPS | Space | Contemplatif with an active destination |
+| Pack | KeyB / KeyO | Trail · Course |
 | Play / pause | Space | Trail · Rejeu |
 | Multiplier −1 / +1 step | KeyJ / KeyK | Trail · Rejeu |
-| −1 % / +1 % of the duration | ArrowLeft / ArrowRight | Trail · Rejeu (a photo card keeps ← → for browsing) |
+| −1 % / +1 % of the duration | ArrowLeft / ArrowRight | Trail · Rejeu |
 | Back to the start | Home | Trail · Rejeu |
-| Run | KeyW/A/S/D (ZQSD in AZERTY), arrows, Shift | Trail · Découverte |
-| Snapping to trails | KeyI | Trail · Découverte |
-| Intensity −1 / +1 point | KeyJ / KeyK | Trail · Course (US-26) |
-| Boost (+10 points, breath permitting) | Shift held | Trail · Course |
-| Pause (physiological time frozen) | Space | Trail · Course |
+| Go to a point | Left-click terrain | Trail · Contemplatif or Aventure |
+| Stop the approach | Escape, movement keys or Arrêter | Trail · Contemplatif or Aventure |
+| Steer | KeyW/A/S/D (ZQSD in AZERTY), arrows | Trail · Contemplatif or Aventure |
+| Run faster | Shift | Trail · Contemplatif |
+| Snapping to trails | KeyI | Trail · Contemplatif or Aventure |
+| Intensity −1 / +1 point | KeyJ / KeyK | Trail · Aventure or Course (US-26) |
+| Pause (physiological time frozen) | Space | Trail · Aventure or Course |
 | Hide / show the gauges and the dock | KeyU | Trail · Course |
-| Autoplay / take the hand back (US-32) | KeyY | Trail · Course |
 | End the run: confirmation, X twice ends (US-32) | KeyX | Trail · Course |
-| Autoplay multiplier −1 / +1 (US-32) | KeyJ / KeyK | Trail · Course, autoplay only |
 | Camera distance | Equal / Minus, wheel | Trail |
-| Next mode | KeyG | every mode |
 | Unchanged | KeyT, KeyL, KeyV, KeyN, Slash, Escape | Trail |
-| « Indisponible en mode Trail » (2 s) | KeyF, KeyH, KeyE, KeyQ, KeyC, Digit1, brackets | Trail |
+| « Indisponible en mode Trail » (2 s) | KeyF, KeyH, KeyE, KeyQ, brackets | Trail |
 
 The Commandes help (`?`) has a Trail section, shown in the Trail; the
 movement keys read « ZQSD » or « WASD » after the layout is detected (from
@@ -95,23 +108,31 @@ constant, then × 2 for a runner (`TRAIL_TOBLER_FACTOR = 2`):
 
 Shift × 1.5 (`TRAIL_SHIFT_FACTOR`): 4.2 m/s on the flat, never above 5.0 m/s
 (reached only on a gentle descent), 1.26 m/s at the floor. Backward: 50 %.
-The runner turns toward the asked direction (relative to the camera) in
-0.25 s for a half turn. No jump; Space, E, Q and C do nothing.
+The body turns in 0.25 s for a half turn. Holding a diagonal or a side
+key on ZQSD / WASD keeps a straight line. Backward movement on land reverses the gait.
+The forward axis stays independent of body rotation and camera lag.
+Press **C** to toggle first person.
 
 Au sol (US-05) is unchanged: 1.4 m/s on the flat, 1.09 m/s at +10°, Shift × 3.
 
-## Limits (Course libre)
+## Contemplatif simulation
 
-- Steeper than 50° along the movement, up or down: the step is refused, the
-  runner stands and can turn; pill « Pente trop raide (58°) » or « Pente trop
-  raide (58°, descente) » with the accent border, speed 0,0 km/h and the
-  slope in orange in the dock.
-- In manual Trail, mapped lake polygons switch the runner to breaststroke
-  (0.85 m/s in Course libre, 1.25 with Shift). Islands and the far shore
+The viewer chooses the driver once per frame. Contemplatif takes real-time
+steering and scaled elapsed time into `WalkFrame`. The native engine advances
+the route and counters, reports shore changes and signals when to clear a
+finished route. The viewer places the runner on the drawn mesh once per frame.
+Aventure and Course keep their physiological steps, equipment checks and
+session clocks. All three use the same path guidance and view direction rules.
+
+## Terrain in Contemplatif
+
+- Both manual steering and GPS can cross steep grades and ice without gear.
+- In Contemplatif, mapped lake polygons switch the runner to breaststroke
+  (0.85 m/s, 1.25 with Shift). Islands and the far shore
   return the runner to land. Trail snapping is suspended in water.
   Réaliste uses a cubic power law, no pole benefit, increased arm load
   and a low effort while treading. Streams mapped as lines remain passable.
-- Glaciers (`natural=glacier`): pace × 0.7, pill « Glacier · allure × 0,7 ».
+- Glaciers (`natural=glacier`) slow the runner to 70% of normal pace.
   The US-21 névés are visual only.
 - Edge of the data: « Limite de la carte ».
 - Trees and blocks: no collision (decision 16); they fade around the runner.
@@ -120,16 +141,93 @@ Au sol (US-05) is unchanged: 1.4 m/s on the flat, 1.09 m/s at +10°, Shift × 3.
 
 ## Snapping to the trails (US-19 ways)
 
-On by default when the Sentiers layer is shown; **I** or the dock switch
-toggles it (remembered); greyed with « Sentiers masqués (L) » when L hides
-the layer. A way within 8 m attracts the runner (95 % of the offset closed in
-0.6 s) and the movement is projected on its tangent. At a fork the branch
-closest to the asked heading wins (distance and staying on the same way
-weigh in, a segment ending in the direction of travel gives way to the next
-one, so chained OSM ways are followed). Pushing more than 35° off the
-tangent for 0.5 s detaches; no new attachment for 2 s after that. Dock:
-« Sur sentier · T2 » (dot in the US-19 sac_scale colour), « Hors sentier »,
-« Accrochage désactivé ».
+In Contemplatif, the visible Sentiers layer paints the local trail network
+directly on the ground. Illustré uses the same dirt and packed snow as Course.
+Photo blends the tread with the aerial imagery. Distant paths continue beyond
+the local terrain mask. The GPS progress line appears only in Carte.
+
+On desktop, Contemplatif and Aventure start in Poursuite, facing the direction of travel.
+This also applies when resuming an adventure. In Contemplatif, the
+left and right arrows turn the runner even when standing still. In Orbitale
+the camera follows the runner’s position but holds its bearing through turns.
+Drag to rotate around the runner and scroll to zoom. Libre detaches the camera
+and Immersive uses eye level. Mobile starts in Carte.
+Carte keeps the simulation running and follows the runner until you pan.
+The crosshair resumes tracking. Returning to Trail restores the previous
+camera. The map shows completed travel in grey and the remaining route in
+orange.
+
+In Contemplatif and Aventure, the map samples the GPS line at most 10 m
+apart for display. It keeps one GPU buffer while the route is visible.
+Every 2 m of progress, only the crossed segments and the moving split
+between grey and orange are updated. Terrain tile arrivals and evictions
+refresh affected spans, including while paused. Leaving the map, cancelling
+or replacing the route releases the buffer. This display sampling does not
+change the path, the movement steps or the finer forecast samples.
+
+In Contemplatif, left-clicking the terrain in either view sets or replaces the
+GPS destination. A* compares estimated travel times by direction, grade and
+technical difficulty. Access legs connect to the projected points on the
+nearest ways. Short local moves up to 40 m can go off trail. If the network
+is missing or disconnected, the runner heads directly to the chosen point.
+Rivers, lakes and steep slopes are passable. The HUD estimates remaining distance, ascent and time. Steering or
+Escape cancels navigation. Shift makes the runner sprint.
+
+Contemplatif estimates time at normal effort, including swimming (0.85 m/s)
+and the glacier slowdown. The GPS samples the terrain at most one metre
+apart, including between bends. The forecast and the live ascent counter
+use terrain heights instead of the visible camera mesh. Both confirm a climb
+after a rise above 5 m, follow it to its peak and reset after water. Estimates
+can still change in accuracy as finer terrain loads or when sprinting.
+Aventure keeps its separate physiological forecast.
+
+Returning to the menu (including browser Back), hiding the tab or leaving
+the page suspends movement and the outing clock. In the same loaded viewer,
+returning to Contemplatif keeps the position, speed setting and GPS route.
+Resume with Space or the GPS control, or pick a new destination. Without a
+destination, manual movement requires fresh input. Switching cameras or
+opening the map keeps the trip running. Starting another outing clears the
+old controls and route. Contemplatif does not save a trip across reloads.
+
+The speed selector starts at ×1 for each new exploration. It accelerates
+both manual movement and GPS navigation up to ×50. The timer shows simulated
+time, while the GPS estimates how long the trip will take at the selected
+rate. Camera controls stay in real time. Changing the view or choosing a new
+destination preserves the rate. The setting is independent of solo race
+preferences and unavailable in live competitions.
+
+GPS movement splits each frame into intervals of at most 100 ms of
+simulated time. When the runner reaches a bend, the next leg uses the
+remaining time at its own pace. Duplicate points cost no time. A blocked
+leg stops the trip immediately. In Contemplatif, the viewer receives the
+reason (refuge wall or map edge) once, even if the remaining intervals
+in the frame are spent at rest. The alert is also visible on narrow
+screens where the old Trail dock is hidden. The outing clock still counts
+the whole frame. On uniform terrain the arrival time is accurate to one
+simulation interval, even on densely sampled paths.
+
+In Course, terrain clicks never pin or change a destination, including
+before starting. Closing the end-of-run report returns to the main menu.
+Reopening a saved report does not change modes.
+
+In Contemplatif, **I** or the dock switch toggles trail
+guidance. It is enabled by default and remembered locally. Hiding Sentiers
+with **L** suspends it.
+
+Within 0.9 m of an OSM trail, movement follows its tangent when the requested
+heading is within 35° of either direction. The runner keeps the lateral
+offset and moves only by the distance covered at the current pace. Hold
+forward to follow bends through shared vertices. Within 4 m of a fork,
+tap left or right while holding forward to select that branch. Without
+a choice, the gentlest turn wins with a 15° preference for the same way.
+A nearby unconnected switchback cannot take over an active segment.
+
+Crossing at a steeper angle leaves the controls free from the first frame.
+Steering away releases guidance immediately and prevents reattachment for
+2 s. The separate 8 m tolerance for routing to a pin still applies.
+
+The dock shows « Sur sentier · T2 » (dot in the US-19 sac_scale colour),
+« Hors sentier », « Accrochage désactivé » or « Sentiers masqués (L) ».
 
 ## Rejeu
 
@@ -163,11 +261,11 @@ tangent for 0.5 s detaches; no new attachment for 2 s after that. Dock:
   (« 9′45″/km »), signed slope.
 - **Rendering.** The active track's part already run keeps the US-11
   opacity, the rest is drawn at 50 %. The tee-shirt takes the track colour.
-- **Auto-pauses.** Photo card, Commandes help or search open: pause, resumed
-  0.5 s after they close if it was playing. Hidden tab or minimised window:
-  pause without resume. The Traces panel (T) does not pause.
-- **Photos.** Photos within 30 m of the track get a cyan mark on the dock's
-  profile; passing within 30 m shows « Photo · 10 h 42 » for 4 s.
+- **Auto-pauses.** Commandes help or search open: pause, resumed
+  0.5 s after they close if it was playing. Hiding a desktop tab or minimising
+  its window pauses playback until the player resumes. Mobile playback
+  automatically continues on return if it was playing before the switch.
+  The Traces panel (T) does not pause.
 - **Sun (decision 25).** With timestamps, the US-18 sun is set to the
   track's date and time (in 5-minute steps of track time, so the shadow map
   is not redrawn every frame), clamped between one hour after sunrise and
@@ -182,14 +280,25 @@ tangent for 0.5 s detaches; no new attachment for 2 s after that. Dock:
 | Behind / above the feet | 7 m / 2.2 m | 5.5 m / 2.0 m |
 | Aim | torso, 1.3 m | same |
 | Vertical field | 55° | same |
-| Damping (critical) | 0.35 s position, 0.6 s heading | same |
-| Recentring | after 3 s without mouse, never in pause | progressive (1.5 s) while running forward |
+| Damping | 0.35 s position, 0.6 s heading | 0.30 s orbit, 0.18 s heading |
+| Recentring | after 3 s without mouse, never in pause | after 2 s without dragging, while moving |
 
-Dragging (left button) orbits around the runner, yaw free, pitch −10° to
-60°; wheel, + and − set the distance from 3 to 15 m. No pointer lock. N (or
-the compass) points north, then the recentring resumes. The camera stays
-1.2 m above the DEM and rises on its arc until the torso is in sight.
-`prefers-reduced-motion` doubles the dampings and shortens the transitions to
+In manual mode, left-drag steers immediately, both at rest and in motion.
+Right-drag looks around without steering. The horizontal arrows turn at
+110°/s, except when choosing a branch while moving forward at a fork.
+The lateral letter keys still strafe. The chase
+camera looks up to 4 m into a bend and adapts to speed and grade.
+Reduced motion disables these adjustments.
+
+In Rejeu and autoplay, left-drag orbits around the runner. Pitch ranges
+from −10° to 60°. The wheel, + and − set the distance from 3 to 15 m. No pointer lock. N (or
+the compass) points north, then the recentring resumes. The chase camera
+keeps at least 1.2 m above the same terrain mesh that supports the runner.
+It refines the clearance angle between 2° samples so small changes in slope
+do not make the view bounce. The orbit stops at 60° even if a ridge still
+hides the torso. During a view change, the camera tracks successive bearings
+so a bend across the opposite heading cannot reverse the transition.
+`prefers-reduced-motion` doubles heading damping and shortens the transitions to
 0.4 s. The position damping applies to the camera's offset from the runner,
 so even at 64× the runner stays at the chosen distance.
 
@@ -223,6 +332,9 @@ so even at 64× the runner stays at the chosen distance.
   straighter. Transitions 0.25 s. Clip rate `v / v_clip` within 0.6–1.8; in
   an accelerated replay the cadence is × min(multiplier, 2) and the feet
   slide beyond (accepted). Above 25 km/h recorded the animation stays a run.
+- Walking, climbing and running share one stride phase. Opposite limbs are
+  averaged half a cycle apart before terrain adaptation. Uneven ground can
+  still place the feet at different heights.
 - **Foot IK:** one DEM height read per foot, the pelvis lowered by the lower
   foot's offset, analytic two-bone IK (thigh, calf), the foot tilted onto the
   DEM normal within ±30°. Off from 4× and at rest seen from more than 10 m
@@ -250,8 +362,7 @@ above the mode pill, the bottom status line hidden in the Trail.
 - Rejeu: colour dot and track menu (a `<select>` of the visible tracks),
   state (« En pause », « Lecture », « Arrivée »), « Allure estimée » when
   relevant, Rejeu | Course libre, ×; ▶ / ❚❚, elapsed time, playhead on the
-  profile silhouette (played part at 80 %, rest at 30 %, grey stops, cyan
-  photos), total duration, ‹ multiplier ›; distance, altitude, D+, pace,
+  profile silhouette (played part at 80 %, rest at 30 %, grey stops), total duration, ‹ multiplier ›; distance, altitude, D+, pace,
   slope.
 - Course libre: snapping state and switch, « Maj : courir (× 1,5) », the same
   control and ×; altitude of the last kilometre; speed (« Tobler × 2 »),
@@ -272,7 +383,7 @@ visible.
 - `window.pyren3dTrailInfo()` → JSON: `active`, `submode`, `previous`,
   `multiplier`, `playing`, `ended`, `runner` (`lon`, `lat`, `alt`, `x`, `z`,
   `heading`), `speedMps`, `slopeDeg`, `snapEnabled`, `snapStatus`, `snapped`,
-  `sacScale`, `blocked` (`slope-up`, `slope-down`, `lake`, `edge`),
+  `sacScale`, `blocked` (`slope-up`, `slope-down`, `wall`, `edge`),
   `glacier`, `anim` (idle / walk / climb / run weights), `ik`,
   `cameraDistance`, `cameraYawOffset`, `fade`, `modelLoaded`, `joints`,
   `track` (`id`, `name`, `timed`, `t`, `duration`, `progress`, `distanceM`,
@@ -282,13 +393,108 @@ visible.
   `glycogenFrac`, `vo2maxRatio`, `mTech`, `grade`, `surface`, flags; US-26:
   `targetZone`, `askedZone`, `boost`, `paused`, `session`; never
   broadcast).
-- `window.pyren3dTrailSubmode()` → `"rejeu"`, `"libre"` or `"realiste"`;
-  with an argument, asks for that sub-mode (US-25).
+- `window.pyren3dTrailSubmode()` is read-only. In Aventure the
+  `submode` field of the JSON returned by `window.pyren3dTrailInfo()`
+  identifies the activity as `"aventure"`.
 - `window.pyren3dTrailSet({...})`: any of `enter: true`, `exit: true`,
-  `submode: "rejeu" | "libre" | "realiste"`, `track: id`, `multiplier: 8`, `play: bool`,
+  `track: id`, `multiplier: 8` (Replay) or `multiplier: 5` (Contemplatif), `play: bool`,
   `seek: 0..1`, `snap: bool`, `distance: m`, `lon` / `lat` (+ `heading`) to
   place the free runner, and `keys: ["KeyW", "ShiftLeft"], seconds: 5` to hold
   keys for a while (a headless test can make the runner run on a trail).
+
+### Local Contemplatif diagnostics
+
+With the valley open, run these commands in the browser console. Starting
+a capture resets the counters. Set the rate first and let one frame run
+before measuring a single speed.
+
+```js
+const trailPerf = enabled => JSON.parse(window.pyren3dCourse(
+  JSON.stringify({ action: "exploration-perf", enabled })
+))
+window.pyren3dTrailSet({ multiplier: 50 })
+```
+
+```js
+trailPerf(true)
+// Choose a GPS target, open Carte, pause and resume.
+console.log(trailPerf())
+trailPerf(false)
+```
+
+The counters are off by default. Reading leaves them intact. They live in
+the current navigation session in memory, without route coordinates, player
+identifiers, storage or network calls. Switching to another activity clears
+the capture. Outside Contemplatif the command returns `{ enabled: false }`.
+
+- `multiplier` is the current selection, also reported by `pyren3dTrailInfo()`.
+  The Contemplatif test control accepts 1, 2, 5, 10, 20 and 50. Other values
+  are ignored. Replay keeps its own rates.
+- `clock.meanActiveMultiplier` divides simulated seconds by the sum of active
+  frame deltas after the viewer's 100 ms cap. It is null before the first
+  active frame. Standing still advances the outing clock. GPS pause, sitting
+  and suspension each have a separate frame counter. A background tab may
+  receive no frames at all.
+- `movement` times the local walk. `gps.graph` times graph construction
+  (zero builds if already cached), `gps.route` the path query before refuge
+  detours, and `gps.profile` the forecast. `lastRoutePoints` and
+  `lastProfileSamples` describe the latest route prepared during capture.
+- `ribbon.map` measures map updates, including checks with no write.
+  `ribbon.redrape` measures terrain updates. `builds`, `progress` and
+  `relief` count nonempty writes, segments, largest write in segments and
+  payload bytes requested for the GPS ribbon.
+- Each timing reports count, last, mean, maximum and total milliseconds on
+  the browser thread. Timer resolution may yield zeros. GPU execution and
+  overall frame rate require a graphics profiler.
+
+### Automated exploration workloads
+
+The workspace tests run a synthetic flat 10 km route over ten linked ways
+with vertices every 2 m. They bound the elevation queries for the graph,
+forecast and movement, and the ribbon updates for 100 simulated seconds.
+The scenarios compare ×1 at 60 fps with ×50 at 30, 60 and 120 fps, then
+hold the GPS paused for 120 frames with stable terrain. The tests check
+distance, clock and final geometry. Timing is informational to keep the
+same checks reliable across CI machines.
+
+For local timings run the following command twice on the same machine and
+compare warm runs with the same build settings. This exercises the native
+engine and ribbon calculations without a browser or GPU.
+
+```sh
+cargo test --release -p pyren3d-viewer --lib exploration_bench -- --nocapture --test-threads=1
+```
+
+## Simulation assumptions and validation
+
+- [Minetti et al.](https://runscribe.com/wp-content/uploads/power/Minetti2002.pdf#page=2)
+  report net locomotion cost per metre. Subtract resting oxygen consumption
+  before computing speed and project distance onto the horizontal map.
+  Keep total metabolic power for heat and fuel. Invert the net equation
+  for the threshold pace in the athlete profile, including a synced pace.
+- [Uphill gait transitions](https://pubmed.ncbi.nlm.nih.gov/33408254/)
+  motivate a lower preferred transition speed uphill. The linear ramp to
+  1.3 m/s at 30% grade is a gameplay assumption. The
+  [pole walking experiment](https://nicolagiovanelli.com/wp-content/uploads/2022/01/52f25-giovanelli-et-al-ejap-2019.pdf)
+  informs the small economy adjustment on steep ascents. Pole unloading,
+  braking stress and the effect of arm fatigue need field validation.
+- When terrain limits speed, invert the gait curve for that speed before
+  computing HR, fuel and high-intensity reserve. Braking still loads the
+  legs. Use the athlete's vertical skills from their profile, including
+  estimates accepted from COROS or Strava. The
+  [altitude study](https://pubmed.ncbi.nlm.nih.gov/16311764/) informs the
+  VO₂max adjustment. Do not apply a time-to-exhaustion result as a second
+  scaling of high-intensity reserve.
+- [Carbohydrate ingestion during exercise](https://pubmed.ncbi.nlm.nih.gov/11641353/)
+  does not establish gram-for-gram muscle glycogen sparing. The simulated
+  post-absorption pool uses a 480 s time constant and a 70% limit on
+  dietary contribution. Both are provisional. The model still combines
+  muscle and liver stores, and does not model storage of excess intake.
+- Regression tests check model consistency. To measure prediction error,
+  freeze the athlete profile before the target run and reserve entire
+  activities for evaluation. Report signed and absolute timing errors,
+  altitude, surface, weather and initial load. A synthetic GPX round trip
+  only validates alignment and arithmetic.
 
 ## Réaliste: mode jeu réaliste (US-26)
 
@@ -332,22 +538,26 @@ is in `app_trail.rs`.
   transition to avoid a speed drop when the running cost is higher.
 - **Speed calibration.** After the walk/run interpolation, skills change
   distance per stride at equal power. Grade, leg load, technical footing,
-  use of poles, elevation and elapsed moving time weight the contributions.
+  use of poles and elapsed moving time weight the contributions.
   A heavy stomach, heat strain and depleted breath impose penalties that
   better skills can mitigate. The combined stride change saturates at ±24%.
   The limit applies to this term alone. The engine still models altered
   metabolic cost, VO₂max and fatigue. Braking on descents can reduce the
   terrain ceiling. Equipment limits and walking caps still apply last.
   The 12 km climb at 12% and 65% intensity targets a 12–20% time reduction
-  between climbing levels 1 and 5, a game balance choice.
+  between climbing scores 0 and 100, a game balance choice.
 - **Effet des aptitudes sur la vitesse** compares the current step with a
-  second calculation at level 3 for all nine skills. Both use the same
+  second calculation at score 50 for all nine skills. Both use the same
   starting fatigue, reserves, intensity, terrain, weather and equipment.
   This isolates instantaneous impact. The comparison never advances time
   and excludes cumulative differences from earlier in the run.
 - **Profile storage** includes `aptitudes` in the local profile and the
   consented account row. Migration `20261215190000_aptitudes_trail.sql`
-  adds the optional extension with neutral defaults. If the account table
+  adds the optional extension with neutral defaults.
+  Apply `20261216190000_aptitudes_precision.sql` before publishing the
+  0 to 100 sliders. Stored levels 1 to 5 map to scores 0, 25, 50, 75 and
+  100. Intermediate scores use increments of 0.04 in storage. Each point
+  changes the signed ability coefficient by 0.02. If the account table
   lacks that column, a per-account browser copy preserves the settings
   until the next successful save with the migration installed.
 - **Effort réel** opens the breakdown of the latest simulated second. The
@@ -383,30 +593,24 @@ is in `app_trail.rs`.
   Memory only, last bilan only (PO 6.6 A). A session with less than 1 s of
   movement and 1 m gives no bilan. The next session starts rested.
 - **Breadcrumb**: a point every 10 m (position, ground height, distance,
-  moving time), at most 16 384 points (beyond, every other point is dropped
+  elapsed time including simulated stops), at most 16 384 points (beyond, every other point is dropped
   and the step doubles).
 - **Comparer à cette trace**: offered for every visible track whose
   polyline the run's first and last points are within 50 m of, with at
   least 80 % of the run's length within a 25 m corridor, and a common
   section of at least 50 m (either direction). Crumbs are projected on the
   track (continuity along it when it passes twice); the view shows altitude
-  and pace profiles against the distance along the run, the time gap (run
-  moving time − track elapsed time), D+ and average pace of each. Without
-  timestamps: altitude only, « Trace sans horodatage ». No score, ranking or
-  calibration.
+  and pace profiles against distance, elapsed time on both sides, D+ and
+  average pace. Time gaps require timestamps and the same direction.
 - **Multiplayer**: unchanged by hand; the Réaliste broadcasts like the
   Course libre (paused: speed 0). No HR, zone, energy, effort or pause state
   is sent. US-32: beyond ×1 the autoplay sends one packet of mode
   « autoplay » and then no position.
 
-**US-32** ([`sortie.md`](sortie.md)): the session became a run (Prête / En
-cours / En pause / Terminée) whose single 1 s step advances the model by
-hand (position every frame, model at 1 Hz) and in the autoplay (Y, ×1 to
-×50 along the US-27 route or the active track, chase camera, IK off from ×4,
-cadence ×2 at most). The 8 s bilan card is replaced by the bilan screen
-(kept until closed, « Dernière sortie » in the dock, one `localStorage`
-slot); « Comparer à cette trace » is offered from it (ghost tracks
-excluded). Leaving the Réaliste during a run asks first (guard).
+**US-32** ([`sortie.md`](sortie.md)). A configured route advances in
+one-second simulation steps at ×1 to ×50. A runner follows the route at
+all times. Confirming an early exit or crossing the finish opens the report.
+Closing it returns to the menu.
 
 Hooks (never broadcast): `pyren3dRealisteInfo()` → JSON `active`,
 `paused`, `hudHidden`, `physio` (readout plus `targetZone`, `askedZone`,
@@ -492,9 +696,8 @@ deterministic: the same source gives the same bytes. The native tests
 - **U (hide the HUD)** does not exist in the app; nothing to extend.
 - **G inside the Trail** goes to Carte (the four-mode cycle of decision 22),
   where R and × go back to the previous mode.
-- **Entry sub-mode.** A remembered « Course libre » is kept on entry even
-  with a visible track (persistence of the sub-mode); otherwise the entry
-  rule (Rejeu with a visible track) applies.
+- **Entry sub-mode.** A saved profile or a visible track cannot override
+  the activity chosen on the home screen.
 - **Track menu** is a native `<select>` (keyboard accessible) rather than a
   custom « ▾ » menu, and the card's « ▶ Rejouer » sits on its own row above
   « Cadrer la trace », « Masquer » and « Supprimer ».
@@ -505,11 +708,9 @@ deterministic: the same source gives the same bytes. The native tests
 
 ## US-37: destination by click and action panel
 
-In Trail · Réaliste a click (≤ 5 px) poses a provisional pin with its
-route and arrival time; « Aller ici » starts the guidance (a US-32
-autoplay). The dock's Zone block is the effort slider (Z1–Z5 + Relance), a
-rail of actions sits right of the dock. Rejeu and Course libre keep the
-US-22 clicks. See [`destination.md`](destination.md).
+Terrain clicks set a GPS destination in Contemplatif and Aventure. During a solo race
+or a competition, the action bar controls effort, food, drinks and equipment
+while the runner follows the configured route.
 
 ## US-34: gear in the Réaliste
 
@@ -518,6 +719,6 @@ cell (cached) and applies the gear matrix (malus, 0,6 / 1,2 m/s caps,
 walking in crampons); a step into a point whose gear is missing is refused
 after the US-22 checks (the 50° rule stays first), with the persistent
 pill « Crampons requis · glacier 14° » and the HUD line « glacier · 31° ·
-crampons aux pieds · piolet au sac » (θ and speed in accent). Course libre
-arcade (glacier × 0,7, 50°, névés without effect) and Rejeu are unchanged.
+crampons aux pieds · piolet au sac » (θ and speed in accent). Contemplatif
+and Rejeu skip these equipment checks.
 See [`materiel.md`](materiel.md).

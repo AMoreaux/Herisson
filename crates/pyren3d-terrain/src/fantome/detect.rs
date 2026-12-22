@@ -1,9 +1,9 @@
 //! Ghost detection at re-import (US-32, « Réimport : détection et
 //! étiquetage »). A track is a ghost when at least one marker is present:
 //!
-//! * M1: the root `creator` starts with « Pyrénées 3D » and contains « fantôme »;
+//! * M1: the root `creator` starts with « Hérisson » or « Pyrénées 3D » and contains « fantôme »;
 //! * M2: `<trk><type>` is `virtual_trail`;
-//! * M3: `<metadata><name>` or `<trk><name>` starts with « [Fantôme Pyrénées 3D] »;
+//! * M3: `<metadata><name>` or `<trk><name>` starts with « [Fantôme Hérisson] » or « [Fantôme Pyrénées 3D] »;
 //! * M4: the text contains the namespace `urn:pyrenees3d:gpx:fantome:1`.
 //!
 //! M1, M4 and M3 on `<metadata>` hold for every track of the file; M2 and M3
@@ -55,12 +55,15 @@ pub fn ghost_marks(text: &str) -> Vec<Marks> {
         .unwrap_or_default()
 }
 
-const CREATOR_START: &str = "pyrenees 3d";
+const LEGACY_CREATOR_START: &str = "pyrenees 3d";
 const CREATOR_WORD: &str = "fantome";
-const NAME_START: &str = "[fantome pyrenees 3d]";
+const LEGACY_NAME_START: &str = "[fantome pyrenees 3d]";
 
 fn name_marked(name: Option<&str>) -> bool {
-    name.is_some_and(|name| normalise(name).starts_with(NAME_START))
+    name.is_some_and(|name| {
+        let name = normalise(name);
+        name.starts_with("[fantome herisson]") || name.starts_with(LEGACY_NAME_START)
+    })
 }
 
 fn contains_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
@@ -75,7 +78,8 @@ fn contains_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
 pub(crate) fn file_marks(creator: Option<&str>, metadata_name: Option<&str>, text: &str) -> Marks {
     let m1 = creator.is_some_and(|creator| {
         let creator = normalise(creator);
-        creator.starts_with(CREATOR_START) && creator.contains(CREATOR_WORD)
+        (creator.starts_with("herisson") || creator.starts_with(LEGACY_CREATOR_START))
+            && creator.contains(CREATOR_WORD)
     });
     Marks {
         m1,

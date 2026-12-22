@@ -24,8 +24,8 @@ const TYPES_ISO9920 = [
   "polaire", "veste", "veste_isolante", "autre",
 ];
 const COUCHES = ["base", "intermediaire", "isolante", "externe"];
-const TYPES_ALPINISME = ["crampons", "piolet", "batons"];
-const USAGES = ["neve", "glacier", "pente_raide"];
+const TYPES_ALPINISME = ["crampons", "piolet", "batons", "chaussures", "sac"];
+const USAGES = ["neve", "glacier", "pente_raide", "trail"];
 
 function estNombre(v) {
   return typeof v === "number" && Number.isFinite(v);
@@ -75,6 +75,7 @@ function verifierBloc(article, prefixe, errs) {
       }
     }
   } else if (article.categorie === "vetement") {
+    if (bloc.textile != null) req("textile", ["merinos", "membrane", "deperlant"].includes(bloc.textile), "textile");
     req("couche", COUCHES.includes(bloc.couche), "couche (base, intermediaire, isolante ou externe)");
     req("zone", estTexte(bloc.zone) && bloc.zone.length > 0, "texte");
     req("type_iso9920", TYPES_ISO9920.includes(bloc.type_iso9920), "type ISO 9920 de l'appli");
@@ -90,6 +91,12 @@ function verifierBloc(article, prefixe, errs) {
       && bloc.usages.every((u) => USAGES.includes(u))
       && new Set(bloc.usages).size === bloc.usages.length,
     "liste non vide de usages ⊂ neve, glacier, pente_raide");
+    if (bloc.type === "chaussures") {
+      req("relief_mm", positif(bloc.relief_mm), "relief de la semelle");
+      req("avant_pied_mm", positif(bloc.avant_pied_mm), "hauteur de semelle");
+      req("protection", ["legere", "elevee"].includes(bloc.protection), "protection");
+    }
+    if (bloc.type === "sac") req("volume_l", positif(bloc.volume_l), "volume du sac");
     if (bloc.materiau !== undefined) req("materiau", estTexte(bloc.materiau) && bloc.materiau.length > 0, "texte");
     if (bloc.longueur_cm !== undefined) req("longueur_cm", positif(bloc.longueur_cm), "nombre > 0");
     if (bloc.fixation !== undefined) req("fixation", estTexte(bloc.fixation) && bloc.fixation.length > 0, "texte");
@@ -101,11 +108,90 @@ function verifierBloc(article, prefixe, errs) {
       const connus = {
         alimentation: ["forme", "glucides_g", "type_glucides", "ratio_glucose_fructose", "dilution_ml", "sodium_mg", "cafeine_mg"],
         hydratation: ["type", "volume_ml", "filtration"],
-        vetement: ["couche", "zone", "type_iso9920", "clo", "clo_origine", "impermeable", "coupe_vent"],
-        alpinisme: ["type", "usages", "materiau", "longueur_cm", "fixation"],
+        vetement: ["textile", "couche", "zone", "type_iso9920", "clo", "clo_origine", "impermeable", "coupe_vent"],
+        alpinisme: ["type", "usages", "materiau", "longueur_cm", "fixation", "relief_mm", "avant_pied_mm", "protection", "volume_l"],
       }[article.categorie];
       if (!connus.includes(k)) errs.push(`${p}.${k} : champ inconnu (les champs libres x_… vivent au niveau de l'article)`);
     }
+  }
+}
+
+const campFields = new Map([
+  ["tente", ["montage_min", "vent_kmh", "pluie_mm"]],
+  ["tarp", ["montage_min", "pluie_mm"]],
+  ["duvet", ["confort_c"]],
+  ["matelas", ["isolation_r"]],
+  ["ration", ["glucides_g", "cuisson_min"]],
+  ["rechaud", ["gaz_g_par_repas"]],
+  ["gaz", ["gaz_g"]],
+  ["allumettes", ["allumages"]],
+  ["briquet", ["allumages"]],
+  ["lanterne", ["autonomie_h"]],
+]);
+
+function validCamp(item) {
+  const b = item.bivouac;
+  const fields = campFields.get(b?.type);
+  // Camp goods only carry the five common fields, aventure and bivouac.
+  if (!fields || Object.keys(item).length !== 7 || item.aventure !== true || !item.volume_ml || Object.keys(b).length !== fields.length + 1)
+    return false;
+  return fields.every(key => {
+    const n = b[key];
+    if (!Number.isInteger(n)) return false;
+    if (key === "confort_c") return n >= -128 && n <= 127;
+    const max = ["montage_min", "vent_kmh", "isolation_r", "glucides_g", "cuisson_min", "gaz_g_par_repas"].includes(key) ? 255 : 65535;
+    return n >= 1 && n <= max && (key !== "gaz_g" || n < item.masse_g);
+  });
+}
+
+// These references are simulation assumptions. Keep them out of the verified
+// products and their ID registry, including for previously retired products.
+function verifierJeu(objets, ids, errs) {
+  if (!Array.isArray(objets)) {
+    errs.push("x_jeu doit être une liste");
+    return;
+  }
+  const categories = ["bag", "lamp", "battery", "binoculars", "chart", "watch", "gps", "harness", "rope", "care", "meal", "shoes", "shorts", "camp"];
+  const entier = (x, min = 0) => Number.isSafeInteger(x) && x >= min && x <= 0xffffffff;
+  for (const [i, a] of objets.entries()) {
+    const p = "x_jeu[" + i + "]";
+    if (!a || !estTexte(a.id) || !ID.test(a.id) || ids.has(a.id)) {
+      errs.push(p + " identifiant absent, invalide ou déjà utilisé");
+      continue;
+    }
+    ids.add(a.id);
+    if (!categories.includes(a.kind) || !estTexte(a.produit) || !a.produit.trim() ||
+        !entier(a.masse_g, a.kind === "meal" ? 0 : 1) || !entier(a.volume_ml)) {
+      errs.push(p + " type, nom, masse ou volume invalide");
+    }
+    if (a.aventure != null && typeof a.aventure !== "boolean") errs.push(p + " mode invalide");
+    if (a.kind === "camp" ? !validCamp(a) : "bivouac" in a) errs.push(p + " profil de bivouac invalide");
+    if (a.kind === "meal") {
+      const portions = a.id === "menu-montagnard" ? 2 : 1;
+      if (!entier(a.glucides_g, 1) || a.glucides_g > 100 * portions) errs.push(p + " portion invalide");
+    }
+    if (a.kind === "shorts" ? a.aventure !== true || !positif(a.clo) || a.clo > 1 || !a.volume_ml : "clo" in a)
+      errs.push(p + " isolation du short invalide");
+    if (a.kind === "shoes") {
+      const s = a.semelle;
+      if (!s || !estNombre(s.relief_mm) || s.relief_mm < 0 || s.relief_mm > 10 ||
+          !positif(s.avant_pied_mm) || s.avant_pied_mm > 50 || typeof s.protegee !== "boolean")
+        errs.push(p + " semelle invalide");
+    }
+    if (a.kind === "lamp") {
+      const h = a.hours;
+      if (!Array.isArray(h) || h.length !== 3 ||
+          !h.every(n => entier(n, 1) && n <= 1000 && h[0] % n === 0) || !(h[0] > h[1] && h[1] > h[2])) {
+        errs.push(p + " autonomies incompatibles");
+      }
+      if (!objets.some(other => other?.id === a.spare && other?.kind === "battery" && !!other.aventure === !!a.aventure)) {
+        errs.push(p + " recharge incompatible");
+      }
+    } else if (a.spare != null || a.hours != null) {
+      errs.push(p + " éclairage réservé aux frontales");
+    }
+    if (a.kind === "bag" && !entier(a.capacite_ml, 1)) errs.push(p + " capacité invalide");
+    if (a.kind === "binoculars" && (!entier(a.zoom, 1) || a.zoom > 255)) errs.push(p + " zoom invalide");
   }
 }
 
@@ -190,6 +276,10 @@ export function verify(catalogue, idsList) {
     if (CATEGORIES.includes(a.categorie)) verifierBloc(a, prefixe, errs);
   });
 
+  if ("x_jeu" in catalogue) {
+    verifierJeu(catalogue.x_jeu, new Set([...vus.keys(), ...idsRegistre]), errs);
+  }
+
   // Le registre : aucun id ne disparaît jamais du catalogue.
   for (const id of idsRegistre) {
     if (!vus.has(id)) errs.push(`id « ${id} » : présent dans le registre mais absent des articles (un id ne disparaît jamais ; utilisez « retire »)`);
@@ -228,7 +318,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       : [];
     const errs = verify(catalogue, idsList);
     if (errs.length === 0) {
-      console.log(`OK — ${catalogue.articles.length} articles, révision ${catalogue.revision} (${path.basename(fichier)})`);
+      console.log(`OK · ${catalogue.articles.length} articles et ${catalogue.x_jeu?.length ?? 0} objets de jeu, révision ${catalogue.revision} (${path.basename(fichier)})`);
     } else {
       for (const e of errs) console.error(`ERREUR — ${e}`);
       console.error(`\n${errs.length} erreur(s) dans ${path.basename(fichier)}`);

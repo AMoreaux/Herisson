@@ -1,0 +1,188 @@
+// The public catalogue and the optional, versioned Aventure bundle are
+// independent. Never cache requests from player sessions or API responses.
+const files = [
+  "/offline.html", "/offline.css", "/offline.js", "/itineraries.js",
+  "/assets/itineraries.json", "/assets/cretes-panorama.webp", "/assets/app/mark.png",
+];
+const prefix = "pyrenees3d-trails-";
+const version = prefix + "catalogue-v1";
+
+const adventurePrefix = "pyrenees3d-adventure-";
+const manifest = "/adventure-cache.json";
+const release = /^[a-f0-9]{24}$/;
+const installing = new Map();
+const publicFile = path => typeof path === "string" && (
+  /^\/(?:index\.html|(?!race-worker\.js$)[\w.-]+\.(?:js|css)|pyren3d-viewer(?:-[\da-f]+)?_bg\.wasm)$/.test(path)
+  || /^\/(?:terrain-v2\.bin|tiles\/index\.json)\?v=\d+$/.test(path)
+  || /^\/assets\/(?:[\w-]+\.geojson|waterways\.json|runner\.glb|(?:atlas|relief)\.webp|(?:navigation|race-pack)\.svg|app\/(?:mark\.png|dawn\.svg|logo\.webp)|fonts\/[\w-]+\.woff2|faune\/[\w-]+\.mp3)$/.test(path)
+  || /^\/supabase\/functions\/_shared\/coros\/[\w-]+\.js$/.test(path)
+  || path === "/donnees/catalogue-equipements.v1.json"
+);
+const staticFetch = path => fetch(path, { credentials: "omit", cache: "reload", redirect: "error" });
+async function completeAdventure(cache, expected) {
+  const marker = await cache.match(manifest);
+  if (!marker) return false;
+  const data = await marker.json();
+  if (data.accountRequired !== true || data.version !== expected) return false;
+  const keys = new Set((await cache.keys()).map(key => key.url));
+  return data.files.every(({ path }) => keys.has(self.location.origin + path));
+}
+
+async function prepareAdventure(expected) {
+  const name = adventurePrefix + expected;
+  const cache = await caches.open(name);
+  if (await completeAdventure(cache, expected)) return;
+  // Only a fully verified release gets a marker. A deployment halfway
+  // through a download must leave the preceding complete release available.
+  await cache.delete(manifest);
+  const response = await staticFetch(manifest);
+  if (!response.ok) throw Error("manifest");
+  const data = await response.json();
+  const assets = data.files;
+  if (data.accountRequired !== true || data.version !== expected || !Array.isArray(assets) ||
+      !assets.every(({ path, sha }) => publicFile(path) && /^[a-f0-9]{64}$/.test(sha)) ||
+      !["/index.html", "/startup.js", "/adventure-sync.js", "/terrain-v2.bin?v=", "/tiles/index.json?v="]
+        .every(file => assets.some(({ path }) => path.startsWith(file))) ||
+      !assets.some(({ path }) => path.endsWith("_bg.wasm"))) throw Error("incompatible bundle");
+  let next = 0;
+  const load = async () => {
+    while (next < assets.length) {
+      const { path, sha } = assets[next++];
+      const resource = await staticFetch(path);
+      if (!resource.ok) throw Error("missing resource");
+      const digest = await crypto.subtle.digest("SHA-256", await resource.clone().arrayBuffer());
+      const hash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+      if (hash !== sha) throw Error("incompatible resource");
+      await cache.put(path, resource);
+    }
+  };
+  await Promise.all(Array.from({ length: 4 }, load));
+  await cache.put(manifest, Response.json(data));
+  const open = await self.clients.matchAll();
+  for (const key of await caches.keys()) {
+    if (!key.startsWith(adventurePrefix) || key === name) continue;
+    const old = key.slice(adventurePrefix.length);
+    if (!installing.has(old) && !open.some(client => releaseOf(client.url) === old)) await caches.delete(key);
+  }
+}
+
+function releaseOf(url) {
+  if (!url) return;
+  const page = new URL(url);
+  if (page.origin === self.location.origin && page.pathname === "/index.html")
+    return /^\?aventure=([a-f0-9]{24})$/.exec(page.search)?.[1];
+}
+
+async function resumeAdventure(id) {
+  const cache = await caches.open(adventurePrefix + id);
+  if (await completeAdventure(cache, id)) return cache.match("/index.html");
+  return await caches.match("/offline.html", { cacheName: version }) ||
+    new Response("Terrain incomplet. Reconnecte-toi pour reprendre Aventure.", { status: 503 });
+}
+
+async function prepare() {
+  const cache = await caches.open(version);
+  await cache.addAll(files.map(path => new Request(path, { credentials: "omit", cache: "reload", redirect: "error" })));
+}
+
+// Retry after an interrupted install or eviction by the OS.
+self.addEventListener("message", event => {
+  const data = event.data;
+  if (data?.type === "prepare-adventure" && release.test(data.version)) {
+    const id = data.version;
+    if (!installing.has(id)) installing.set(id, prepareAdventure(id).finally(() => installing.delete(id)));
+    event.waitUntil(installing.get(id).then(() => true, () => false).then(ready =>
+      event.source?.postMessage({ type: "adventure-cache", version: id, ready })));
+    return;
+  }
+  // The reader can open while the previous window is still filling its
+  // cache. Wait only for ongoing writes, never start a download offline.
+  if (data?.type === "check-adventure") {
+    event.waitUntil(Promise.allSettled([...installing.values()]).then(() =>
+      event.source?.postMessage({ type: "adventure-checked" })));
+    return;
+  }
+  if (event.data !== "check-catalogue") return;
+  event.waitUntil(caches.match("/offline.html", { cacheName: version })
+    .then(hit => hit || prepare()).catch(() => {}));
+});
+
+self.addEventListener("install", event => {
+  // A full device should not prevent race alerts from being activated.
+  event.waitUntil(prepare().catch(() => {}).then(() => self.skipWaiting()));
+});
+
+self.addEventListener("activate", event => {
+  event.waitUntil((async () => {
+    await self.clients.claim();
+    if (!await caches.match("/offline.html", { cacheName: version })) return;
+    const old = (await caches.keys()).filter(key => key.startsWith(prefix) && key !== version);
+    await Promise.all(old.map(key => caches.delete(key)));
+  })());
+});
+
+self.addEventListener("fetch", event => {
+  const request = event.request;
+  if (request.method !== "GET" || request.headers.has("authorization")) return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  const navigation = request.mode === "navigate" && ["/", "/index.html"].includes(url.pathname);
+  if (navigation && releaseOf(request.url)) {
+    event.respondWith(resumeAdventure(releaseOf(request.url)));
+    return;
+  }
+  const path = url.pathname + url.search;
+  if (!navigation && event.clientId && publicFile(path)) {
+    event.respondWith((async () => {
+      const client = await self.clients.get(event.clientId);
+      const id = releaseOf(client?.url);
+      if (id) return await caches.match(path, { cacheName: adventurePrefix + id }) || Response.error();
+      if (files.includes(path)) return fetch(request).catch(() => caches.match(path, { cacheName: version }));
+      return fetch(request);
+    })());
+    return;
+  }
+  if (!navigation && (url.search || !files.includes(url.pathname))) return;
+  const fallback = navigation ? "/offline.html" : url.pathname;
+  if (self.navigator?.onLine === false) {
+    event.respondWith(caches.match(fallback, { cacheName: version }).then(hit => hit || fetch(request)));
+    return;
+  }
+  event.respondWith(fetch(request).catch(async error => {
+    const cached = await caches.match(fallback, { cacheName: version });
+    if (!cached) throw error;
+    return cached;
+  }));
+});
+
+self.addEventListener("push", (event) => {
+  if (!event.data) return;
+  const { id, text, key, mobile } = event.data.json();
+  if (!/^[a-f0-9]{32}$/.test(id) || typeof text !== "string") return;
+  event.waitUntil(
+    self.registration.showNotification("Compétition · Hérisson", {
+      body: text,
+      icon: "/assets/app/icon-192.png",
+      tag: "aneto-" + id + (key === "test" ? "-test" : ""),
+      data: { id, key, mobile },
+    }),
+  );
+});
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const { id, key, mobile } = event.notification.data;
+  if (!/^[a-f0-9]{32}$/.test(id)) return;
+  const url = new URL(mobile ? "/#dossard/" + id : "/#competition/" + id, self.location.origin);
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (list) => {
+      const page = list.find((c) => c.url === url.href);
+      if (page) {
+        await page.focus();
+        page.postMessage({ type: "race-alert", id, key });
+        return;
+      }
+      if (key) url.searchParams.set("decision", key);
+      return self.clients.openWindow(url.href);
+    }),
+  );
+});

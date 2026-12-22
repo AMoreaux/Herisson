@@ -5,7 +5,6 @@
 use crate::account_ui::{foot_markup, retry_button, AccountPanel};
 use crate::gpx::group_digits;
 use crate::peaks::format_metres;
-use crate::photo_ui::{tabs_markup, PanelTabs};
 use crate::track::{ProfileSample, TrackStats};
 use crate::track_store::{format_storage, SyncStatus};
 
@@ -68,7 +67,6 @@ pub fn row_summary(distance_m: f64, ascent_m: f64) -> String {
 }
 
 pub fn panel_markup(
-    tabs: &PanelTabs,
     rows: &[TrackRow],
     active: Option<(&str, RowMode)>,
     storage_bytes: usize,
@@ -85,16 +83,16 @@ pub fn panel_markup(
         r#"<button type="button" class="tp-link" data-action="show-all">Tout afficher</button>"#
             .to_string()
     };
-    html.push_str(&tabs_markup(tabs));
+    html.push_str(&format!(
+        "<div class=\"tp-head\"><h2 class=\"tp-title\">Traces ({})</h2><button type=\"button\" class=\"tp-close\" data-action=\"close-panel\" aria-label=\"Fermer le panneau (T)\">×</button></div>",
+        rows.len()
+    ));
     html.push_str(&account.top_html);
-    html.push_str(
-        r#"<button type="button" class="tp-import" data-action="import">+ Importer un GPX</button>"#,
-    );
     if !toggle.is_empty() {
         html.push_str(&format!(r#"<div class="tp-sub">{toggle}</div>"#));
     }
     if rows.is_empty() {
-        html.push_str(r#"<p class="tp-empty">Aucune trace. Glissez un fichier .gpx sur la vue, ou importez-le avec le bouton ci-dessus.</p>"#);
+        html.push_str(r#"<p class="tp-empty">Aucune trace enregistrée. Retrouvez les parcours du massif dans Découvrir.</p>"#);
     } else {
         html.push_str(r#"<ul class="tp-list">"#);
         for row in rows {
@@ -456,16 +454,6 @@ pub fn toast_markup(ok: bool, file_name: &str, detail: &str, message: Option<&st
     )
 }
 
-/// `1 trace · 8,9 km`.
-pub fn import_summary(tracks: usize, distance_m: f64, clipped: bool) -> String {
-    let noun = if tracks == 1 { "trace" } else { "traces" };
-    let mut text = format!("{tracks} {noun} · {}", format_km(distance_m));
-    if clipped {
-        text.push_str(" · rognée à la zone");
-    }
-    text
-}
-
 fn esc(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -511,28 +499,18 @@ mod tests {
         );
     }
 
-    fn tabs(tracks: usize) -> PanelTabs {
-        use crate::photo_ui::PanelTab;
-        PanelTabs {
-            active: PanelTab::Tracks,
-            tracks,
-            photos: 0,
-            unplaced: 0,
-        }
-    }
-
     #[test]
     fn panel_lists_tracks_with_badge_and_escapes_names() {
         let html = panel_markup(
-            &tabs(2),
             &[row("a", true), row("b", false)],
             None,
             943_718,
             &AccountPanel::none(),
         );
-        assert!(html.contains(r#"data-action="tab-tracks""#) && html.contains("(2)"));
+        assert!(html.contains("Traces (2)"));
         assert!(html.contains("Tout masquer"));
-        assert!(html.contains("+ Importer un GPX"));
+        assert!(html.contains(r#"data-action="close-panel""#));
+        assert!(!html.contains(r#"data-action="import""#));
         assert!(html.contains("Aneto &lt;par&gt; la Renclusa"));
         assert!(!html.contains("<par>"));
         assert!(html.contains(
@@ -540,15 +518,9 @@ mod tests {
         ));
         assert!(html.contains("masquée"));
         assert!(html.contains("2 traces locales · 0,9\u{a0}Mo dans ce navigateur"));
-        let hidden = panel_markup(
-            &tabs(1),
-            &[row("b", false)],
-            None,
-            10,
-            &AccountPanel::none(),
-        );
+        let hidden = panel_markup(&[row("b", false)], None, 10, &AccountPanel::none());
         assert!(hidden.contains("Tout afficher"));
-        let empty = panel_markup(&tabs(0), &[], None, 0, &AccountPanel::none());
+        let empty = panel_markup(&[], None, 0, &AccountPanel::none());
         assert!(empty.contains("Aucune trace"));
         assert!(!empty.contains("Tout masquer"));
     }
@@ -556,16 +528,11 @@ mod tests {
     #[test]
     fn row_modes() {
         let rows = [row("a", true)];
-        assert!(panel_markup(
-            &tabs(1),
-            &rows,
-            Some(("a", RowMode::Menu)),
-            0,
-            &AccountPanel::none()
-        )
-        .contains(r#"data-action="rename""#));
+        assert!(
+            panel_markup(&rows, Some(("a", RowMode::Menu)), 0, &AccountPanel::none())
+                .contains(r#"data-action="rename""#)
+        );
         let rename = panel_markup(
-            &tabs(1),
             &rows,
             Some(("a", RowMode::Rename)),
             0,
@@ -574,7 +541,6 @@ mod tests {
         assert!(rename.contains(r#"class="tp-rename""#));
         assert!(rename.contains(r#"value="Aneto &lt;par&gt; la Renclusa""#));
         let confirm = panel_markup(
-            &tabs(1),
             &rows,
             Some(("a", RowMode::ConfirmDelete)),
             0,
@@ -582,7 +548,6 @@ mod tests {
         );
         assert!(confirm.contains("Supprimer définitivement « Aneto &lt;par&gt; la Renclusa » ? Elle n’existe que dans ce navigateur."));
         assert!(!panel_markup(
-            &tabs(1),
             &rows,
             Some(("other", RowMode::Menu)),
             0,
@@ -676,7 +641,7 @@ mod tests {
 
     #[test]
     fn toasts() {
-        let ok = toast_markup(true, "aneto.gpx", &import_summary(1, 8_900.0, false), None);
+        let ok = toast_markup(true, "aneto.gpx", "1 trace · 8,9\u{a0}km", None);
         assert!(ok.contains("<b>aneto.gpx</b> · 1 trace · 8,9\u{a0}km"));
         assert!(!ok.contains("toast-close"));
         let err = toast_markup(

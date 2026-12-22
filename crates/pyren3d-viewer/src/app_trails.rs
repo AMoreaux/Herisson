@@ -5,9 +5,7 @@
 //! Parsing, styles and draping are `pyren3d_terrain::trails`; the pipeline is
 //! `trails_gpu`.
 //!
-//! The extract is draped on the height tiles loaded when it arrives (the
-//! whole GLO-30 base, and whatever fine tiles are already there), like a GPX
-//! track. Fine tiles come and go with the camera: the spans of ways they
+//! The extract is draped on the triangles visible when it arrives. Fine tiles come and go with the camera: the spans of ways they
 //! touch are then re-draped a few at a time (US-23, `app_redrape`), and only
 //! those ways' segments are rewritten in the instance buffer.
 
@@ -15,7 +13,7 @@ use std::rc::Rc;
 
 use glam::{Mat4, Vec3};
 use pyren3d_terrain::{
-    distance_to_projected, drape_trail_with_levels, ground_height_and_level, push_trail_segments,
+    distance_to_projected, drape_trail_with_levels, drawn_height_and_level, push_trail_segments,
     trail_card_markup, trail_tooltip, Difficulty, OsmAreas, RedrapeLine, Trail, TrailSegment,
     TrailsToggle, PICK_RADIUS_PX, RIBBON_LIFT_M, TRAIL_SELECTED_EXTRA_PX,
 };
@@ -27,6 +25,8 @@ use crate::trails::{self, TrailAction};
 pub(super) struct TrailState {
     pub toggle: TrailsToggle,
     pub trails: Vec<Trail>,
+    pub camp_paths: std::cell::OnceCell<pyren3d_terrain::trail_mode::snap::SnapIndex>,
+    pub parties: Vec<crate::buildings::night::Party>,
     /// Draped ways, viewer frame, lifted like the GPX ribbons.
     pub world: Vec<Vec<[f32; 3]>>,
     /// Per way, its draped heights and spans for the re-drape (US-23).
@@ -45,6 +45,9 @@ pub(super) struct TrailState {
     /// with the trails (US-21, decision 29). Shared: US-21 reads them for
     /// its exclusions and névés, US-22 for the shore and the glaciers.
     pub areas: Option<Rc<OsmAreas>>,
+    pub channels: OsmAreas,
+    pub lakes: OsmAreas,
+    pub areas_resolved: bool,
 }
 
 impl TrailState {
@@ -52,6 +55,8 @@ impl TrailState {
         Self {
             toggle: TrailsToggle::default(),
             trails: Vec::new(),
+            camp_paths: std::cell::OnceCell::new(),
+            parties: Vec::new(),
             world: Vec::new(),
             lines: Vec::new(),
             slots: Vec::new(),
@@ -64,6 +69,9 @@ impl TrailState {
             hover_view: Mat4::IDENTITY,
             ui_dirty: true,
             areas: None,
+            channels: OsmAreas::default(),
+            lakes: OsmAreas::default(),
+            areas_resolved: false,
         }
     }
 
@@ -73,6 +81,26 @@ impl TrailState {
 }
 
 impl App {
+    /// Replays and live races can skip the trail UI for the entire session.
+    pub(super) fn receive_areas(&mut self) {
+        let areas = trails::take_areas();
+        self.trail_state.areas_resolved |= areas.is_some();
+        if let Some(Ok(mut extract)) = areas {
+            self.trail_state.areas = Some(Rc::new(extract.project(&self.layout.projection)));
+            // Only standing water hides the current. Keep mapped river banks
+            // and sinks (Aiguallut) separate, and gameplay on the full extract.
+            extract.roads.clear();
+            extract
+                .polygons
+                .retain(|p| p.kind == pyren3d_terrain::AreaKind::Water);
+            let mut channels = pyren3d_terrain::OsmAreasExtract::default();
+            (channels.polygons, extract.polygons) =
+                extract.polygons.into_iter().partition(|p| p.flowing);
+            self.trail_state.channels = channels.project(&self.layout.projection);
+            self.trail_state.lakes = extract.project(&self.layout.projection);
+        }
+    }
+
     /// Once per frame, after the track markers (same view).
     pub(super) fn trails_frame(&mut self, view_proj: Mat4) {
         self.trail_state.view_proj = view_proj;
@@ -82,9 +110,6 @@ impl App {
                 Err(_) => self.trail_state.failed = true,
             }
             self.trail_state.ui_dirty = true;
-        }
-        if let Some(Ok(extract)) = trails::take_areas() {
-            self.trail_state.areas = Some(Rc::new(extract.project(&self.layout.projection)));
         }
         for action in trails::take_actions() {
             self.apply_trail_action(action);
@@ -99,7 +124,16 @@ impl App {
     fn drape_trails(&mut self, list: Vec<Trail>) {
         let layout = &self.layout;
         let heights = &self.heights;
-        let sample = |x: f64, y: f64| ground_height_and_level(layout, heights, x, y);
+        let sample = |x: f64, y: f64| {
+            drawn_height_and_level(
+                layout,
+                heights,
+                &self.trail.drawn,
+                self.relief.stride(),
+                x,
+                y,
+            )
+        };
         let mut world: Vec<Vec<[f32; 3]>> = Vec::with_capacity(list.len());
         let mut lines = Vec::with_capacity(list.len());
         for trail in &list {
@@ -113,6 +147,13 @@ impl App {
             lines.push(RedrapeLine::new(&points, &levels));
         }
         let state = &mut self.trail_state;
+        state.parties = list
+            .iter()
+            .zip(&world)
+            .filter(|(trail, _)| matches!(trail.highway.as_str(), "path" | "footway"))
+            .filter_map(|(trail, path)| crate::buildings::night::Party::on_path(trail.osm_id, path))
+            .collect();
+        state.camp_paths.take();
         state.trails = list;
         state.world = world;
         state.lines = lines;
@@ -227,7 +268,7 @@ impl App {
     pub(super) fn open_trail(&mut self, index: Option<usize>) {
         if index.is_some() {
             crate::overlay::request_select(None);
-            self.open_photo(None);
+
             self.open_track(None);
             self.open_refuge(None);
         }
@@ -290,7 +331,9 @@ impl App {
             return;
         }
         self.trail_state.hover_view = view_proj;
-        let at = trails::pointer().filter(|_| !self.dragging && self.trail_state.shown());
+        let at = trails::pointer().filter(|_| {
+            !self.dragging && self.trail.free.target.is_none() && self.trail_state.shown()
+        });
         let hover = at.and_then(|(x, y)| {
             if self.pick_track(x, y).is_some() {
                 return None;

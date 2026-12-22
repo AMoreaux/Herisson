@@ -24,14 +24,10 @@
 //! Planned evolution: the required sweat rate of the PHS model (ISO 7933)
 //! within its domain.
 //!
-//! **Balance.** 1 L = 1 kg. `déficit = max(0, perdu − bu) / masse`: drinking
-//! more than the loss creates no surplus (hyponatraemia and electrolytes are
-//! out of scope, said in the help). Passe réalisme: a gorgée first fills a
-//! gastric reservoir ([`Hydration::gastric_l`]) emptied at most at
-//! `vidange_gastrique_max_l_h` (0,9 L/h); the deficit and the replaced share
-//! count what was absorbed ([`Hydration::absorbed_l`]), « bu » what was
-//! drunk. Paused time is never counted (the Réaliste does not tick while
-//! paused).
+//! **Balance.** Signed litres absorbed minus sweat and excess clearance.
+//! A sip enters the stomach before absorption. Performance still uses a
+//! non-negative deficit. See [`super::nutrition`] for the surplus, gut,
+//! mineral balances and automatic intake. Pauses freeze both clocks.
 //!
 //! **Drift (Hamilton et al. 1991).** `d_ref` is interpolated linearly
 //! between +5 % / 100 min (full replacement, `bu ≥ perdu`) and +10 % (nothing
@@ -54,7 +50,7 @@
 //!
 //! Extension points (not implemented here):
 //! * US-32 « Sortie, autoplay » (implemented in `crate::sortie::sim`): the « Boire » (every 15 min, at most the
-//!   loss since the last gorgée) and « Remplir » (potable, 15 m) automatic
+//!   thirst and gastric budget) and « Remplir » (potable, 15 m) automatic
 //!   policies call [`Hydration::drink`] and [`Hydration::refill`]; the
 //!   bilan's « temps au-delà de −2 % » is [`Hydration::beyond_s`].
 //!
@@ -321,7 +317,7 @@ pub fn sanitise_contenants(value: Option<&serde_json::Value>) -> Vec<Contenant> 
 
 /// The profile's sweat rate and its measurement conditions, as the model
 /// uses them.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SweatProfile {
     pub rate_l_h: f64,
     /// Typed in the profile (false: 1,0 L/h « à mesurer »).
@@ -394,7 +390,7 @@ pub fn g_i(h: &HParams, vo2r: f64, ref_vo2r: f64) -> f64 {
 }
 
 /// The sweat rate of an instant and its factors.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct SweatFactors {
     pub g_t: f64,
     pub g_i: f64,
@@ -424,6 +420,13 @@ pub fn sweat_factors_with(
     clothing: f64,
 ) -> SweatFactors {
     let gt = g_t(h, apparent_c.unwrap_or(s.ref_temp_c), s.ref_temp_c);
+    // Humidity increases apparent temperature even when sweat output
+    // levels off. The same curve applies around any measured anchor (gt = 1).
+    let gt = if gt > 1.2 {
+        1.2 + 0.2 * ((gt - 1.2) / 0.2).tanh()
+    } else {
+        gt
+    };
     let gi = g_i(h, vo2r, s.ref_vo2r);
     let gv = h.g_v * clothing;
     SweatFactors {
@@ -473,8 +476,9 @@ pub fn combined_drift_scale(weather: Option<f64>, fluid: f64) -> Option<f64> {
 // The run's water
 
 /// One container line of the run (the run's stock, not the preparation).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StockContenant {
+    flow_l_min: Option<f64>,
     pub nom: String,
     pub contenance_l: f64,
     pub masse_vide_g: f64,
@@ -488,6 +492,14 @@ pub struct StockContenant {
 impl StockContenant {
     fn of(c: &Contenant) -> Self {
         Self {
+            flow_l_min: c
+                .copie
+                .reference
+                .as_ref()
+                .filter(|_| c.filtre && !c.copie.modifie)
+                .and_then(|r| crate::catalogue::bundled().get(&r.id))
+                .and_then(|a| a.hydratation.as_ref()?.filtration.as_ref()?.debit_l_min)
+                .filter(|flow| *flow > 0.),
             nom: c.nom.clone(),
             contenance_l: c.contenance_l,
             masse_vide_g: c.masse_vide_g.unwrap_or(0.0),
@@ -521,7 +533,7 @@ pub struct HydrationBilan {
 
 /// The run's fluid balance, its water and its clock. Ticks with the
 /// session (pauses excluded).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Hydration {
     pub sweat: SweatProfile,
     pub mass_kg: f64,
@@ -535,6 +547,10 @@ pub struct Hydration {
     pub gastric_l: f64,
     /// Passe réalisme: drunk and absorbed (counts in the balance), L.
     pub absorbed_l: f64,
+    pub urine_l: f64,
+    pub expelled_l: f64,
+    /// Smoothed heat production during sustained effort, normalized.
+    sustained: f64,
     pub max_deficit: f64,
     pub beyond_s: f64,
     pub refills: u32,
@@ -565,6 +581,9 @@ impl Hydration {
             drunk_l: 0.0,
             gastric_l: 0.0,
             absorbed_l: 0.0,
+            urine_l: 0.,
+            expelled_l: 0.,
+            sustained: 0.,
             max_deficit: 0.0,
             beyond_s: 0.0,
             refills: 0,
@@ -623,6 +642,16 @@ impl Hydration {
         self.stock.iter().any(|s| s.filtre)
     }
 
+    /// Each container ends with its own partial sip, just as in drink_from.
+    pub fn remaining_sips(&self, h: &HParams) -> u32 {
+        let sip = h.gorgee_ml / 1_000.;
+        self.stock
+            .iter()
+            .flat_map(|s| &s.units)
+            .map(|litres| ((litres - 1e-9) / sip).ceil() as u32)
+            .sum()
+    }
+
     pub fn water_left_l(&self) -> f64 {
         // A floating-point sum over an empty stock can display as −0 L.
         self.stock.iter().fold(0., |total, c| total + c.left_l())
@@ -660,18 +689,26 @@ impl Hydration {
 
     /// The balance counts the water absorbed (passe réalisme), not the
     /// water still in the stomach.
+    pub fn balance_l(&self) -> f64 {
+        self.absorbed_l - self.lost_l - self.urine_l
+    }
+
     pub fn deficit(&self) -> f64 {
-        deficit_share(self.lost_l, self.absorbed_l, self.mass_kg)
+        (-self.balance_l()).max(0.) / self.mass_kg.max(1.)
     }
 
     pub fn replacement(&self) -> f64 {
-        replacement_fraction(self.lost_l, self.absorbed_l)
+        replacement_fraction(self.lost_l + self.urine_l, self.absorbed_l)
     }
 
     /// The deficit if the stomach were emptied now (what drinking already
     /// covers), share of body mass.
     pub fn deficit_after_stomach(&self) -> f64 {
-        deficit_share(self.lost_l, self.absorbed_l + self.gastric_l, self.mass_kg)
+        deficit_share(
+            self.lost_l + self.urine_l,
+            self.absorbed_l + self.gastric_l,
+            self.mass_kg,
+        )
     }
 
     pub fn fluid_factor(&self, h: &HParams) -> f64 {
@@ -689,26 +726,48 @@ impl Hydration {
 
     /// One unpaused tick of `dt` s at intensity `vo2r`. No allocation.
     pub fn tick(&mut self, h: &HParams, vo2r: f64, dt: f64) {
+        self.tick_transit(h, vo2r, dt, 1.);
+    }
+
+    pub(super) fn tick_transit(&mut self, h: &HParams, vo2r: f64, dt: f64, transit: f64) {
         if !(dt > 0.0 && dt.is_finite()) {
             return;
         }
         self.factors = sweat_factors_with(h, &self.sweat, self.apparent_c, vo2r, self.g_v_clothing);
+        // A single measured rate changes the anchor, not the response
+        // to sustained work in the cold. The lift vanishes at the anchor.
+        let work = ((vo2r - 0.3) / 0.25).clamp(0., 1.);
+        self.sustained += (work - self.sustained) * (1. - (-dt / 1200.).exp());
+        let f = &mut self.factors;
+        let lift = 0.6 * self.sustained * (0.7 - f.g_t).max(0.);
+        f.g_t += lift;
+        f.rate_l_h += self.sweat.rate_l_h * lift * f.g_i * f.g_v;
         self.lost_l += self.factors.rate_l_h * dt / 3_600.0;
-        // Passe réalisme: the stomach empties at most at 0,9 L/h (linear,
-        // exact whatever dt).
-        let pass = self
-            .gastric_l
-            .min(h.vidange_gastrique_max_l_h.max(0.0) * dt / 3_600.0);
-        self.gastric_l -= pass;
-        self.absorbed_l += pass;
-        if self.gastric_l < 1e-12 {
-            self.gastric_l = 0.0;
-        }
+        self.absorb(h, vo2r, dt, transit);
         self.refill_left_s = (self.refill_left_s - dt).max(0.0);
         let d = self.deficit();
         self.max_deficit = self.max_deficit.max(d);
         if d > h.seuil_deshydratation {
             self.beyond_s += dt;
+        }
+    }
+
+    /// Advance only digestion and surplus clearance during a compressed night.
+    pub(crate) fn absorb(&mut self, h: &HParams, vo2r: f64, dt: f64, transit: f64) {
+        // Passe réalisme: the stomach empties at most at 0,9 L/h (linear,
+        // exact whatever dt).
+        let pass = self
+            .gastric_l
+            .min(h.vidange_gastrique_max_l_h.max(0.0) * transit * dt / 3_600.0);
+        self.gastric_l -= pass;
+        self.absorbed_l += pass;
+        // Only model clearance of excess fluid. Never manufacture a deficit
+        // or assume immediate excretion of all overdrinking.
+        let surplus = self.balance_l().max(0.);
+        let clearance = (0.55 - 0.4 * vo2r.clamp(0., 1.)) * dt / 3600.;
+        self.urine_l += (surplus * (1. - (-dt / 3600.).exp())).min(clearance);
+        if self.gastric_l < 1e-12 {
+            self.gastric_l = 0.0;
         }
     }
 
@@ -775,7 +834,19 @@ impl Hydration {
         if !self.has_filter() {
             return Err(ERR_NO_FILTER);
         }
-        let wait = self.refill(h)?;
+        let volume = (self.capacity_l() - self.water_left_l()).max(0.);
+        let flow = self
+            .stock
+            .iter()
+            .filter_map(|s| s.flow_l_min)
+            .reduce(f64::max);
+        let mut wait = self.refill(h)?;
+        if let Some(rate) = flow {
+            // One filter at a time, in addition to handling the bottles.
+            let seconds = 60. * volume / rate;
+            wait += seconds;
+            self.refill_left_s += seconds;
+        }
         self.filtree = true;
         self.filtered_refills += 1;
         Ok(wait)
@@ -1071,6 +1142,7 @@ pub(crate) mod tests {
         assert_eq!(hy.drink(h()), Err(ERR_NO_CONTAINER));
         hy.load(&[flasques()]);
         assert_eq!(hy.water_left_l(), 1.0);
+        assert_eq!(hy.remaining_sips(h()), 8);
         assert!((hy.carried_g() - 1_060.0).abs() < 1e-9);
         assert_eq!(hy.drink(h()), Ok(0.15));
         assert!((hy.stock[0].units[0] - 0.35).abs() < 1e-12);
@@ -1080,11 +1152,13 @@ pub(crate) mod tests {
         }
         // The fourth gorgée took the last 0,05 L of the first flask.
         assert_eq!(hy.stock[0].units[0], 0.0);
+        assert_eq!(hy.remaining_sips(h()), 4);
         assert!((hy.drunk_l - 0.5).abs() < 1e-12);
         for _ in 0..4 {
             hy.drink(h()).unwrap();
         }
         assert!(hy.all_empty());
+        assert_eq!(hy.remaining_sips(h()), 0);
         assert_eq!(hy.drink(h()), Err(ERR_EMPTY));
         assert!((hy.drunk_l - 1.0).abs() < 1e-9);
         assert!((hy.carried_g() - 60.0).abs() < 1e-6, "empty flasks only");

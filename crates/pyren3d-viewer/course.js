@@ -1,83 +1,51 @@
+import { icons, icon, esc, fmt, km, duration, fold, button, option, toggle, choice, credit, count, note } from "./course-ui.js";
+import { equipment, steepMismatch, totals, packRows, completePack, openPack } from "./course-pack.js";
+export { icons, esc } from "./course-ui.js";
+export { equipment, gearLabel, steepMismatch, totals, packRows, completePack, reserveControl } from "./course-pack.js";
+import { mountTimeline, sectorInfo } from "./race-timeline.js";
+import { circuitNote, isCircuit } from "./itineraries.js";
+import { showPreview, soloPreview } from "./race-preparation.js";
+import { routeWorker } from "./route-worker.js";
+import { soloForm, soloSettings, setSoloShell } from "./solo-events.js";
+import { finishHistory, predictFinish, setFinishHistory } from "./chrono.js";
 import { courseMap, distances } from "./course-map.js";
+import { shareURL } from "./home.js";
 
-const steps = ["Tracé", "Météo", "Équipement", "Hydratation", "Alimentation", "Départ"];
-const titles = [
-  "Choisir le tracé",
-  "Conditions météo",
-  "S’équiper",
-  "Prévoir l’eau",
-  "Prévoir les vivres",
-  "Stratégie de course",
-];
-const equipment = { batons: "Bâtons", crampons: "Crampons", piolet: "Piolet" };
-// A route requiring a piolet also checks the crampons for steep terrain.
-// Legacy and manually entered items have no usage restrictions.
-export function steepMismatch(needs, key, item) {
-  return (
-    !!needs?.includes("piolet") &&
-    (key === "crampons" || key === "piolet") &&
-    !!item?.emporte &&
-    item.usages?.pente_raide === false
-  );
-}
+const steps = ["Parcours", "Mon sac", "Départ"];
+const [PARCOURS, SAC, DEPART] = [0, 1, 2];
 
-function gearLabel(item, name) {
-  return [item.nom || name, fmt(item.masse_kg * 1000) + " g", item.usages?.pente_raide && "pente raide"]
-    .filter(Boolean)
-    .join(" · ");
-}
-
-export const icons = {
-  logo: "M1 20 9 5l4 7 3-5 7 13h-6l-4-8-5 8z",
-  trail:
-    "M8 5h8a4 4 0 0 1 0 8H8a3 3 0 0 0 0 6h8 M8 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M22 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
-  user: "M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0",
-  back: "M20 12H4m7-7-7 7 7 7",
-  next: "M4 12h16m-7-7 7 7-7 7",
-  check: "m4 12 5 5L20 6",
-  fit: "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6 M10 12h4m-2-2v4",
-  layers: "m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5",
-  bag: "M5 10a7 7 0 0 1 14 0v9q0 2-2 2H7q-2 0-2-2zM9 4V2h6v2M8 21v-8h8v8m-8-5h8",
-  play: "M6 4v16l14-8z",
-  plus: "M5 12h14M12 5v14",
-  minus: "M5 12h14",
-  search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6",
-  sun: "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2",
-  rain: "M5 14a4 4 0 0 1 0-8A6 6 0 0 1 16 7a4 4 0 1 1 2 7H5M7 17l-1 3m6-3-1 3m6-3-1 3",
-  snow: "M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3M4 11l3-2-1-4m14 8-3 2 1 4M6 19l1-4-3-2M18 5l-1 4 3 2",
-  wind: "M3 8h10a3 3 0 1 0-3-3M1 12h18a3 3 0 1 0-3-3M4 16h10a3 3 0 1 1-3 3",
-  drop: "M12 2Q5 11 5 15a7 7 0 0 0 14 0q0-4-7-13Z",
-  flag: "M5 22V3q4-2 8 0t7 0v10q-3 2-7 0t-8 0",
-  watch: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2",
-  up: "m3 17 6-7 4 4 8-9m-6 0h6v6",
-  down: "m3 7 6 7 4-4 8 9m-6 0h6v-6",
-  close: "M6 6l12 12M18 6 6 18",
-  pin: "M12 22S4 14 4 10a8 8 0 1 1 16 0c0 4-8 12-8 12ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+const corrections = {
+  gear: "Revoir le matériel", layer: "Revoir les vêtements", food: "Revoir les vivres",
+  water: "Revoir l’eau", effort: "Ajuster l’effort", weather: "Modifier la météo", route: "Modifier le tracé",
 };
-const icon = (k) => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[k]}"/></svg>`;
-export const esc = (v) =>
-  String(v ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-const fmt = (n, d = 0) =>
-  n == null ? "?" : n.toLocaleString("fr-FR", { maximumFractionDigits: d });
-const km = (m) => fmt(m / 1000, 1) + " km";
-const duration = (s) =>
-  `${Math.floor(Math.round(s / 60) / 60)} h ${String(Math.round(s / 60) % 60).padStart(2, "0")}`;
-const button = (action, body, attrs = "") =>
-  `<button type="button" data-do="${action}" ${attrs}>${body}</button>`;
-const option = (id, label, picked) =>
-  `<option value="${esc(id)}" ${picked ? "selected" : ""}>${esc(label)}</option>`;
-const toggle = (field, label, value) =>
-  `<label class="rc-check"><input type="checkbox" data-field="${field}" ${value ? "checked" : ""}>${label}</label>`;
-const choice = (action, label, on) => button(action, label, `aria-pressed="${on}"`);
-const credit =
-  '<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com (CC BY 4.0)</a>';
-const count = (n, label) => fmt(n) + " " + label + (n > 1 ? "s" : "");
-const note = (s, warn = false) => `<p class="rc-note ${warn ? "warn" : ""}">${s}</p>`;
-const fold = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+
+export function correctionFor(code, result = {}) {
+  switch (code) {
+    case "withdrawal":
+      return { water: "water", energy: "food", gut: "food", exhaustion: "effort" }[result.withdrawal] ?? null;
+    case "materiel-requis":
+      return result.missing?.length ? "gear:" + result.missing[0] : "gear";
+    case "sol-gele": return "gear:crampons";
+    case "froid-sans-couche": return "layer";
+    case "sac-vide": case "sans-plan": case "reserves-basses": return "food";
+    case "flasques-vides": case "deshydratation": case "source-non-garantie": return "water";
+    case "orage": return "weather";
+    case "hors-mnt": return "route";
+    default: return null;
+  }
+}
+
+// Only terminal events explain a stop. A time limit can leave unrelated warnings.
+export function forecastStop(result) {
+  if (result.arrived !== false) return null;
+  const event = result.events.findLast(e => e.kind === "warning" &&
+    ["materiel-requis", "withdrawal", "hors-mnt"].includes(e.code));
+  return {
+    text: event?.text || "La simulation se termine avant l’arrivée, sans cause précisée.",
+    fix: correctionFor(event?.code, result),
+  };
+}
+
 const ask = (action, args = {}) =>
   JSON.parse(window.pyren3dCourse(JSON.stringify({ action, ...args })));
 const weather = () => JSON.parse(window.pyren3dMeteoInfo() || "{}");
@@ -97,43 +65,33 @@ const scenarios = [
 ];
 const symbols = ["watch", "sun", "sun", "wind", "rain", "snow", "rain", "snow", "sun", "rain"];
 
-export function totals({ bag, gear }) {
-  let g = 0,
-    litres = 0,
-    capacity = 0,
-    carbs = 0,
-    portions = 0;
-  for (const item of Object.values(gear)) if (item.emporte) g += item.masse_kg * 1000;
-  for (const layer of bag.vetements) g += layer.masse_g;
-  for (const w of bag.contenants) {
-    const l = w.contenance_l * w.quantite;
-    g += (w.masse_vide_g || 0) * w.quantite;
-    capacity += l;
-    if (w.plein_au_depart) litres += l;
-  }
-  for (const f of bag.articles) {
-    g += f.quantite * f.masse_g_par_portion;
-    carbs += f.quantite * f.glucides_g_par_portion;
-    portions += f.quantite;
-  }
-  return { kg: g / 1000 + litres, litres, capacity, carbs, portions };
+export function departureWeather(estimate, max, symbol, source) {
+  const { temp, label, alt, wind, precip, top, startHour, day } = estimate;
+  return `<div class="rc-meteo"><div>${icon(symbol)}<b>${fmt(temp, 1)} °C</b>${esc(label)}</div>
+    <p>Départ à ${esc(startHour)} · ${fmt(alt)} m · Vent ${fmt(wind, 1)} km/h · ${fmt(precip, 1)} mm/h</p>
+    ${top != null ? `<p>Point haut à ${fmt(max)} m · ${fmt(top, 1)} °C à l’heure du départ</p>` : ""}
+    <small>${esc(day ? "Archive du " + day : source)} · ${credit}</small></div>`;
 }
 
 export function matches(routes, type, query) {
   const needle = fold(query);
   return routes.filter(
-    (r) => !r.custom && (!type || r.kind === type) && fold(r.name).includes(needle),
+    (r) =>
+      !r.custom &&
+      (!type || r.kind === type) &&
+      (fold(r.name).includes(needle) || (r.catalogueName && fold(r.catalogueName).includes(needle))),
   );
 }
 function frame() {
   return `<header class="rc-head">
-    <div class="rc-brand">${icon("logo")}<div>PYRÉNÉES <b>3D</b><small>Nouvelle course</small></div></div>
+    <div class="rc-brand"><img src="/assets/app/mark.png" alt="" width="38" height="38"><div>Hérisson<small>${document.body.dataset.habillage === "cretes" ? "Atlas illustré" : "Nouvelle course"}</small></div></div>
     <nav aria-label="Étapes de préparation"></nav>
-    ${button("exit", icon("back") + "Monde ouvert", 'class="rc-world"')}
+    <div class="rc-feedback-actions"><button type="button" class="rc-world" data-feedback="preparation" aria-haspopup="dialog">Avis</button>
+    ${button("exit", icon("back") + "Monde ouvert", 'class="rc-world"')}</div>
   </header>
   <div class="rc-space"><aside>
     <div class="rc-form"></div>
-    <div class="rc-footer"><div role="alert"></div><div class="rc-summary"></div><div class="rc-actions"></div></div>
+    <div class="rc-footer"><div role="alert"></div><div class="rc-verdict" role="status"></div><div class="rc-summary"></div><div class="rc-actions"></div></div>
   </aside>
   <section class="rc-preview" aria-label="Aperçu de la course">
     <div class="rc-terrain">
@@ -155,14 +113,139 @@ function frame() {
     <section class="rc-roadbook" aria-label="Déroulé simulé" hidden></section><div class="rc-bottom"><div class="rc-stats"></div>
       <canvas class="race-chart" aria-label="Profil altimétrique de la course"></canvas>
     </div>
-  </section></div>`;
+  </section></div><dialog class="rc-picker"></dialog>`;
 }
 
-function planner(root, inventory, exit) {
+const adjustments = {
+  climb: ["Montée", 0.2], descent: ["Descente", 0.32],
+  late: ["Après 1 h", 0.1], hr: ["FC", 15],
+};
+
+export function courseAdjustments(values) {
+  const valid = {};
+  for (const [key, [, cap]] of Object.entries(adjustments)) {
+    const n = values?.[key];
+    if (Number.isFinite(n) && Math.abs(n) <= cap && Math.abs(n) >= (key === "hr" ? 0.5 : 0.005))
+      valid[key] = n;
+  }
+  return valid;
+}
+
+const targets = { sommet: "Sommets", lac: "Lacs", col: "Cols", refuge: "Refuges" };
+export function filterPanel(f, open) {
+  const select = (field, label, options) =>
+    `<label>${label}<select data-field="filter:${field}">${Object.entries(options)
+      .map(([value, name]) => option(value, name, value === (f[field] || ""))).join("")}</select></label>`;
+  const number = (field, label) =>
+    `<label>${label}<input type="number" min="0" placeholder="Libre" data-field="filter:${field}" value="${f[field] ?? ""}"></label>`;
+  const active = Object.keys(f).length;
+  return `<details class="rc-refine" ${open ? "open" : ""}>
+    <summary>Filtres et tri${active ? " · " + active : ""}</summary>
+    <div class="rc-grid">
+      ${number("min","Durée min. (min)")}${number("max","Durée max. (min)")}
+      ${number("up","D+ max. (m)")}${number("alt","Altitude max. (m)")}
+      ${select("grade","Difficulté max.",{"":"Toutes", ...Object.fromEntries([1,2,3,4,5,6].map(n => ["T"+n,"T"+n]))})}
+      ${select("gear","Matériel accepté",{"":"Tous",aucun:"Aucun",crampons:"Crampons","crampons-piolet":"Crampons et piolet"})}
+      ${Object.entries(targets).map(([key,label]) => toggle("target:"+key,label,!f.targets || f.targets.includes(key))).join("")}
+    </div>
+    ${toggle("filter:water", "Point d’eau ou refuge ouvert", f.water)}
+    ${select("sort","Trier par",{"":"Durée",distance:"Distance",dplus:"Dénivelé",altitude:"Altitude décroissante",technicite:"Difficulté"})}
+    ${button("resetFilters", "Réinitialiser les filtres")}
+  </details>`;
+}
+
+export function compareForecast(current, saved) {
+  if (!saved) return "";
+  const change = (a, b, unit, decimals = 0) => {
+    const delta = Number((a - b).toFixed(decimals));
+    return (delta > 0 ? "+" : "") + fmt(delta, decimals) + " " + unit;
+  };
+  return [
+    change(current.seconds / 60, saved.seconds / 60, "min"),
+    change(current.water, saved.water, "L", 2),
+    change(current.energy, saved.energy, "pts de réserve"),
+  ].join(" · ");
+}
+
+export function departureControls(result) {
+  const stop = result && forecastStop(result);
+  if (!stop) return {
+    verdict: esc(result?.error),
+    actions: button("launch", (result ? "Démarrer" : "Calcul en cours…") + icon("play"),
+      `class="rc-primary" ${result ? "" : "disabled"}`),
+  };
+  const fix = stop.fix && button("fix:" + stop.fix, corrections[stop.fix.split(":")[0]], 'class="rc-primary"');
+  return {
+    verdict: `<b>Arrêt prévu à ${km(result.distance)}</b><span>${esc(stop.text)}</span>`,
+    actions: (fix || "") + button("launch", "Simuler quand même", 'class="rc-anyway"'),
+  };
+}
+
+// A catalogue link selects one path, independently of filter and estimate order.
+export function selectedRoute(data, selection) {
+  if (!selection || data.start !== selection.start) return;
+  return data.routes.find((r) => !r.custom && r.kind === selection.kind &&
+    (selection.destId ? r.destId === selection.destId : r.dest === selection.dest));
+}
+
+function setPreview(root, open) {
+  const toggle = root.querySelector(".rc-map-toggle");
+  if (!toggle) return;
+  root.toggleAttribute("data-preview", open);
+  toggle.textContent = open ? "Préparation" : "Carte";
+  toggle.setAttribute("aria-expanded", String(open));
+  window.dispatchEvent(new Event("resize"));
+}
+
+function planner(root, inventory, exit, featured, worker) {
   const find = (s) => root.querySelector(s);
   const fields = find(".rc-form");
-  let decathlonOnly = false;
-  const visibleProduct = (entry) => !decathlonOnly || entry.decathlon;
+  const dialog = find(".rc-picker");
+  let baseline;
+  let observed = window.pyren3dCourseSamples?.();
+  let timings = finishHistory(profile().scope);
+  let intent = "auto", extendedStops = false;
+  const enabled = new Set();
+  const identity = (p) => JSON.stringify([p.scope, p.profile, p.form, p.downhill]);
+  let filters = {}, refined = false, sorted = [], packMessage = "";
+  let awaitingProfile = false;
+  const mobile = document.body.hasAttribute("data-mobile");
+  let changingRoute = false, profilePoints = [], effortKey, effortHost;
+  let view = "overview", editor;
+  let efforts = [];
+  const sections = () => efforts.slice(1).map(({m, pace}) => [m, pace]);
+  function mountSections() {
+    const target = find("[data-section-host]");
+    if (!target) return;
+    if (!effortHost) {
+      effortHost = document.createElement("div");
+      effortHost.className = "rc-sections";
+      effortHost.innerHTML = '<div data-timeline></div>';
+      target.append(effortHost);
+      const points = profilePoints;
+      const dist = distances(points);
+      const peak = points.reduce((best, pt, i) => pt[2] > points[best][2] ? i : best, 0);
+      const summit = Math.round(route.m * dist[peak] / dist.at(-1));
+      const course = { id: route.key, points, m: route.m, summit };
+      const starts = [{m:0}];
+      if (summit > 100 && summit < route.m - 100) starts.push({m:summit});
+      const sectors = sectorInfo(starts, course, [], [], m =>
+        points[m === 0 ? 0 : m === route.m ? points.length-1 : peak][2]);
+      editor = mountTimeline(effortHost, { sectors }, course, null, map, next => {
+        efforts = next;
+        intensity = efforts[0].pace;
+        if (hasProfile) forecast();
+      });
+      efforts = editor.plan.efforts;
+      intensity = efforts[0].pace;
+    } else target.append(effortHost);
+    editor.focusMap(view === "effort");
+  }
+  function filterData() {
+    const result = ask("filter", { filters });
+    sorted = result.indices?.map((i) => data.routes[i]) || [];
+    if (result.error) error(result.error);
+  }
   const modes = [...document.querySelectorAll("#meteo-choices [data-meteo]")].map(
     (b) => b.dataset.meteo,
   );
@@ -171,53 +254,136 @@ function planner(root, inventory, exit) {
     document.querySelector("#meteo-choices [aria-checked=true]")?.dataset.meteo ||
     "live";
   let mode = original,
-    step = 0,
+    step = PARCOURS,
     tab = "",
     via = [],
     back = true,
-    custom = false,
+    custom = location.hash === "#course/custom",
     query = "",
     data,
     route,
-    preferred = null;
+    preferred = null,
+    featuredLoop;
   let refills = [],
     loaded = false;
+  const incidents = soloForm(true);
+  const extraKg = () => (soloSettings(incidents)?.light?.grams ?? 0) / 1000;
   let estimate = {},
     speed = 10,
     intensity = 65,
+    reserve,
     askStops = false,
     hasProfile = !!profile().profile,
     previousWeather = "";
-  const map = courseMap(root, addStop);
-  function refresh(start) {
-    const result = ask("routes", { start, via: custom ? via : [], back: custom && back });
+  const atlas = document.body.dataset.habillage === "cretes";
+  const map = courseMap(root, addStop, { atlas });
+  let revision = 0;
+  async function refresh(start) {
+    const request = ++revision;
+    cancelAnimationFrame(nextFrame);
+    const space = find(".rc-space");
+    const nav = find("nav");
+    space.inert = nav.inert = true;
+    if (!data) fields.innerHTML = '<p role="status">Calcul des itinéraires…</p>';
+    // Yield to input and paint without accumulating nested timer delays.
+    let action = "routes";
+    let times;
+    const offload = hasProfile && worker.available();
+    const yieldToPage = () => globalThis.scheduler?.yield?.() ??
+      new Promise((resolve) => setTimeout(resolve, 0));
+    while (true) {
+      await yieldToPage();
+      if (revision !== request) return;
+      const result = ask(action, {
+        start, via: custom ? via : [], back: custom && back, incremental: true,
+        worker: offload && action === "routes", times,
+      });
+      times = undefined;
+      if (result.job) {
+        const reply = worker.estimate(result.job);
+        // Only refuge stop times depend on the ETA. Keep preparing the
+        // route geometry in short slices while the worker is busy.
+        do {
+          await yieldToPage();
+          if (revision !== request) return;
+        } while (ask("routes-geometry").waiting);
+        times = await reply;
+        if (revision !== request) return;
+      }
+      if (!result.waiting) {
+        space.inert = nav.inert = false;
+        applyRoutes(result, start);
+        return;
+      }
+      action = "routes-next";
+    }
+  }
+  function applyRoutes(result, start) {
     if (result.error) {
       error(result.error);
       return;
     }
+    const opening = !data && featured;
+    if (!data) changingRoute = !featured || custom;
     data = result;
-    const valid = matches(data.routes, tab, query);
-    route = custom
-      ? data.routes.find((r) => r.custom)
-      : valid.find((r) => r.key === preferred) ||
-        valid.find((r) => r.kind === "boucle" && r.dest === "Pico de Paderna") ||
-        valid.find((r) => r.kind === "boucle" && r.m > 5000) ||
-        valid[0];
+    featuredLoop = featured?.name ? selectedRoute(data, featured) : undefined;
+    if (featuredLoop) featuredLoop.catalogueName = featured.name;
+    filterData();
+    const valid = matches(sorted, tab, query);
+    // Profile and weather changes update estimates. Never silently replace a chosen course.
+    const retained = !custom && !start && data.routes.find((r) => !r.custom && r.key === preferred);
+    if (retained && !valid.includes(retained)) {
+      filters = {};
+      filterData();
+    }
+    if (opening || (featured && !custom && !start && !preferred && !route)) {
+      route = featuredLoop ?? selectedRoute(data, featured);
+      if (route) {
+        step = PARCOURS;
+        const scenario = location.hash.split("/")[2];
+        if (modes.includes(scenario) && scenario !== mode) {
+          mode = scenario;
+          setWeather(mode);
+        }
+      } else {
+        error("Ce parcours n’est plus disponible. Choisis un autre tracé.");
+      }
+    } else {
+      route = custom
+        ? data.routes.find((r) => r.custom)
+        : retained || valid.find((r) => r.key === preferred) ||
+          valid.find((r) => r.kind === "boucle" && r.dest === "Pico de Paderna") ||
+          valid.find((r) => r.kind === "boucle") ||
+          valid[0];
+    }
     if (!custom) preferred = route?.key;
     preview();
     render();
   }
   function preview() {
+    if (baseline?.key !== route?.key) baseline = undefined;
     const line = route ? ask("line", { index: route.index, key: route.key }) : {};
     const points = line.points || [];
-    loaded = !!line.waterLoaded;
+    profilePoints = points;
+    if (effortKey !== route?.key) {
+      effortKey = route?.key;
+      editor = null;
+      effortHost = null;
+      efforts = [];
+      intensity = 65;
+    }
+    loaded = !!data.waterLoaded;
     const dist = distances(points);
     // Label the first visit on routes that pass a refill point twice.
     refills = (line.water || [])
       .map((w) => {
         const [x, y] = w.pos;
-        const d = points.map(([a, b]) => Math.hypot(a - x, b - y));
-        return { ...w, m: dist[d.indexOf(Math.min(...d))] };
+        let best = Infinity, m;
+        points.forEach(([a, b], i) => {
+          const d = (a - x) ** 2 + (b - y) ** 2;
+          if (d < best) { best = d; m = dist[i]; }
+        });
+        return { ...w, m };
       })
       .sort((a, b) => a.m - b.m);
     const origin = data.starts.find((p) => p.id === data.start);
@@ -226,20 +392,23 @@ function planner(root, inventory, exit) {
     const stat = (i, label, value) =>
       `<div><small>${icon(i)}${label}</small><strong>${value}</strong></div>`;
     find(".rc-stats").innerHTML = route
-      ? `<div class="rc-route-name"><small>${esc(route.type)} · ${route.grade}</small><strong title="${esc(route.name)}">${esc(custom ? route.name : route.dest)}</strong></div>
+      ? `<div class="rc-route-name"><small>${esc(route.type)} · ${route.grade}</small><strong title="${esc(route.name)}">${esc(custom ? route.name : route.catalogueName ?? route.dest)}</strong></div>
      ${stat("trail", "Distance", km(route.m))}${stat("up", "Dénivelé +", fmt(route.up) + " m")}${stat("down", "Dénivelé −", fmt(route.down) + " m")}${stat("logo", "Alt. max", fmt(route.max) + " m")}${stat("watch", route.source === "profile" ? "Estim. 65 %" : "Estim. marche", duration(route.seconds))}`
       : "Sélectionnez un parcours pour afficher son profil.";
   }
   function results() {
-    const routes = matches(data.routes, tab, query);
+    const routes = matches(sorted, tab, query);
     const index = routes.indexOf(route);
-    if (index > 0) routes.unshift(...routes.splice(index, 1));
-    return `<div class="rc-count">${routes.length} parcours</div>${
+    if (index > 0 && !filters.sort) routes.unshift(...routes.splice(index, 1));
+    return `<div class="rc-count">${routes.length} parcours${
+      hasProfile && route ? button("ghost", "Fantôme GPX", 'title="Générer le fantôme du parcours sélectionné avec le sac enregistré"') : ""
+    }</div>${
       routes
         .map((r) =>
           button(
             "route:" + r.index,
-            `<span class="rc-line"><b>${esc(r.dest)}</b><span class="rc-grade g${r.grade}">${r.grade}</span></span>
+            `${r === featuredLoop && featured.daily ? '<span class="rc-daily">Parcours du jour</span>' : ""}
+       <span class="rc-line"><b>${esc(r.catalogueName ?? r.dest)}</b><span class="rc-grade g${r.grade}">${r.grade}</span></span>
        <small>${esc(r.type)} <i>·</i> ${km(r.m)} <i>·</i> +${fmt(r.up)} m <i>·</i> ${duration(r.seconds)}</small>`,
             `class="rc-route" aria-pressed="${r === route}"`,
           ),
@@ -248,7 +417,8 @@ function planner(root, inventory, exit) {
     }`;
   }
   function trace() {
-    const start = `<label class="rc-control">Point de départ<select data-field="start">${data.starts.map((p) => option(p.id, p.name, p.id === data.start)).join("")}</select></label>`;
+    const starts = data.starts.filter((p) => custom || p.catalogue !== false || p.id === data.start);
+    const start = `<label class="rc-control">Point de départ<select data-field="start">${starts.map((p) => option(p.id, p.name, p.id === data.start)).join("")}</select></label>`;
     const tabs = `<div class="rc-tabs">${choice("preset", "Itinéraires", !custom)}${choice("custom", "Sur mesure", custom)}</div>`;
     if (!custom)
       return (
@@ -263,7 +433,7 @@ function planner(root, inventory, exit) {
      ]
        .map(([k, v]) => choice("filter:" + k, v, k === tab))
        .join("")}</div>
-     <div class="rc-results">${results()}</div>`
+     ${filterPanel(filters, refined)}<div class="rc-results">${results()}</div>`
       );
     return (
       tabs +
@@ -295,118 +465,77 @@ function planner(root, inventory, exit) {
     );
   }
   function currentWeather() {
-    const w = weather(),
-      c = w.conditions;
-    if ((w.scenario || "live") !== mode || !c)
+    const w = weather();
+    if ((w.scenario || "live") !== mode || estimate.temp == null)
       return note(
         w.offline
           ? "Météo indisponible. Choisissez un scénario enregistré."
           : "Chargement des conditions…",
       );
-    return `<div class="rc-meteo"><div>${icon(symbols[modes.indexOf(mode)])}<b>${fmt(estimate.temp ?? c.tC)} °C</b>${esc(estimate.label ?? c.label)}</div>
-      <p>Départ à ${fmt(estimate.alt ?? c.altitudeM)} m · Vent ${fmt(c.windKmh)} km/h · ${fmt(w.raw?.precipMmH ?? 0, 1)} mm/h</p>
-      ${estimate.top != null ? `<p>Point haut à ${fmt(route.max)} m · ${fmt(estimate.top, 1)} °C</p>` : ""}
-      <small>${esc(w.sourceLine)} · ${credit}</small></div>`;
+    return departureWeather(estimate, route.max, symbols[modes.indexOf(mode)], w.sourceLine);
   }
-  function meteo() {
-    return `<div class="rc-condition">${currentWeather()}</div>${modes.map((k, i) => `${i === 0 ? '<h3>Conditions de départ</h3><div class="rc-choices">' : i === 6 ? '</div><h3>Scénarios évolutifs · 48 h</h3><div class="rc-choices">' : ""}${choice("weather:" + k, icon(symbols[i]) + scenarios[i], mode === k)}`).join("")}</div><p>Le moteur ajuste la température selon l’altitude et l’adhérence selon les conditions du terrain.</p>`;
+  function routeView() {
+    if (changingRoute) return trace();
+    const name = route.catalogueName ?? route.name;
+    return `<div class="rc-selected">
+      <small>${esc(data.starts.find(p => p.id === data.start)?.name)} · ${esc(route.type)}</small>
+      <h1>${esc(name)}</h1>
+      <div><b>${km(route.m)} · D+ ${fmt(route.up)} m · ${esc(route.grade)}</b>${button("routes", "Modifier", 'aria-label="Modifier le parcours"')}</div>
+    </div>
+    <label class="rc-control">Météo de la course<select data-field="weather">
+      ${option("live", scenarios[0], mode === "live")}
+      <optgroup label="Scénarios évolutifs sur 48 h">
+        ${modes.slice(1).map((k, i) => option(k, scenarios[i + 1], mode === k)).join("")}
+      </optgroup>
+    </select></label>
+    <div class="rc-condition">${currentWeather()}</div>
+    ${button("profile", icon("user") + (hasProfile ? "Fiche athlète" : "Créer mon profil"), 'class="rc-link"')}
+    ${!hasProfile ? "<p>Pour simuler la course, renseigne ton poids, ta VO₂max et tes fréquences cardiaques au repos et maximale.</p>" : ""}
+    ${selectedRoute(data, featured) === route ? button("share", "Copier le lien", 'class="rc-link"') : ""}`;
   }
-  function gearPanel() {
+  function inventoryView(t) {
     const { gear } = inventory;
-    const b = estimate.isolation;
-    const message = b?.valid
-      ? note(
-          `Isolation à ${fmt(route.max)} m en Z2 · ${fmt(b.effective, 2)} clo portés, minimum simulé de ${fmt(b.minimum, 2)} clo.<br>${credit}`,
-          b.effective < b.minimum,
-        )
-      : "";
-    return `${message}<h3>Matériel technique</h3>${Object.entries(equipment)
-      .map(([k, name]) => {
-        const g = gear[k],
-          required = route?.needs?.includes(k);
-        const opts = inventory.catalog.filter((e) => e.gear?.[0] === k && visibleProduct(e));
-        return `<label class="rc-control">${name} ${required ? "<em>Signalé sur ce tracé</em>" : ""}<select data-field="gear:${k}">
-       ${option("", "Ne pas emporter", !g.emporte)}
-       ${g.emporte && !opts.some((e) => e.id === g.reference?.id) ? option("original", gearLabel(g, name), true) : ""}
-       ${opts.map((e) => option(e.id, gearLabel(e.gear[1], name), g.emporte && e.id === g.reference?.id)).join("")}
-      </select></label>${steepMismatch(route?.needs, k, g) ? note(`${name} · Choisis un modèle marqué « pente raide » pour ce tracé.`, true) : ""}`;
-      })
-      .join(
-        "",
-      )}<h3>Vêtements</h3><p>Les couches portées agissent dès le départ. Celles du sac restent disponibles en course.</p>${items("vetements", "layer")}`;
+    const cold = estimate.isolation;
+    const missing = (route.needs || []).filter(key => !gear[key]?.emporte || steepMismatch(route.needs, key, gear[key])).map(key => equipment[key]);
+    const issues = [missing.length && "À vérifier · " + missing.join(", "), cold?.valid && cold.effective < cold.minimum && "Risque de froid au sommet",
+      !refills.length && loaded && "Aucun point d’eau", fuelAlert()].filter(Boolean);
+    return `<h1>Composer mon sac</h1>
+      ${button("pick::all",`${icon("search")}Parcourir le catalogue<small>${count(inventory.catalog.length, "article")}</small>`,
+        'class="rc-fill" aria-haspopup="dialog"')}
+      ${packRows(inventory, t)}
+      ${issues.length ? note(esc(issues.join(" · ")), true) : ""}
+      <h3>Ajout rapide · facultatif</h3>
+      <div class="rc-kits">${button("kit:light", "<b>Kit léger</b><small>Coupe-vent · 3 gels</small>")}${button("kit:mountain", "<b>Kit montagne</b><small>Veste de pluie · 6 gels</small>")}</div>
+      <small role="status">${esc(packMessage || "Chaque kit inclut deux flasques de 500 ml.")}</small>
+      ${route.refuges?.length ? note("Refuges ouverts sur le parcours · " + esc(route.refuges.join(", "))) : ""}`;
   }
-  function items(field, key) {
-    const list = inventory.bag[field];
-
-    // Keep each product in place as quantities change.
-    const all = inventory.catalog.filter((e) => e[key] && visibleProduct(e));
-    const rows = [
-      ...list.filter((v) => !all.some((e) => v.reference?.id === e.id)),
-      ...all.map((e) => list.find((v) => v.reference?.id === e.id) || e[key]),
-    ];
-    return rows
-      .map((v) => {
-        const i = list.indexOf(v),
-          added = i !== -1;
-        const label =
-          key === "layer"
-            ? [
-                v.masse_g + " g",
-                v.impermeable ? "Imperméable" : v.coupe_vent ? "Coupe-vent" : v.type,
-              ].join(" · ")
-            : key === "water"
-              ? `${fmt(v.contenance_l, 2)} L · ${fmt(v.masse_vide_g ?? 0)} g à vide${v.filtre ? " · Filtre" : ""}`
-              : `${fmt(v.glucides_g_par_portion, 1)} g glucides · ${fmt(v.masse_g_par_portion, 1)} g`;
-        const ref = field + ":" + i;
-        return `<div class="rc-item ${added ? "packed" : ""}"><div><b>${esc(v.nom)}</b><small>${esc(label)}</small>
-        ${added && key === "layer" ? toggle("wear:" + i, "Porté au départ", v.portee_au_depart) : ""}
-        ${added && key === "water" ? toggle("fill:" + i, "Plein au départ", v.plein_au_depart) : ""}</div>
-        ${
-          !added
-            ? button(
-                `add:${field}:${v.reference.id}`,
-                icon("plus"),
-                `aria-label="Ajouter ${esc(v.nom)}"`,
-              )
-            : button(
-                "less:" + ref,
-                icon(key === "layer" ? "close" : "minus"),
-                `aria-label="Retirer ${esc(v.nom)}"`,
-              ) +
-              (key !== "layer"
-                ? `<strong>${v.quantite}</strong>` +
-                  button(
-                    "more:" + ref,
-                    icon("plus"),
-                    `aria-label="Ajouter ${esc(v.nom)}" ${v.quantite >= (key === "water" ? 9 : 99) ? "disabled" : ""}`,
-                  )
-                : "")
-        }
-       </div>`;
-      })
-      .join("");
+  function estimatePack({bag,gear},level) {
+    return ask("estimate",{ reserve:level, intensity, index:route.index, key:route.key, bag, gear });
   }
   function waterInfo() {
     if (!loaded) return "Données sur les points d’eau indisponibles.";
     return `${count(refills.length, "point")} d’eau sur le tracé${route.uncertain ? `, dont ${route.uncertain} sans garantie de potabilité` : ""}.`;
   }
-  function waterPanel(t) {
-    return `<div class="rc-total"><b>${fmt(t.litres, 2)} L</b> au départ · ${fmt(t.capacity, 2)} L de capacité</div>
-     ${note(waterInfo())}
-     ${refills.map((w, i) => `<div class="rc-item"><span class="rc-index rc-water">${i + 1}</span><div><b>${esc(w.title)}</b><small>${km(w.m)} · ${w.potable ? "Eau indiquée potable" : "Potabilité non garantie"}</small></div></div>`).join("")}
-     ${estimate.sweat ? `<p>${esc(estimate.sweat)} · ${credit}</p>` : ""}<h3>Flasques et réservoirs</h3>${items("contenants", "water")}`;
-  }
-  function fuelAlert() {
-    if (!estimate.refuel) return "";
-    return estimate.refuelAt
-      ? `Réserves basses vers le km ${fmt(estimate.refuelAt / 1000, 1)} selon le modèle.`
+  function fuelAlert(data = estimate) {
+    if (isCircuit(route) || !data.refuel) return "";
+    return data.refuelAt
+      ? `Réserves basses vers le km ${fmt(data.refuelAt / 1000, 1)} selon le modèle.`
       : "Ravitaillement nécessaire selon le modèle.";
   }
-  function foodPanel(t) {
-    return `<div class="rc-total"><b>${fmt(t.carbs)} g</b> de glucides · ${count(t.portions, "portion")}</div>${fuelAlert() ? note(fuelAlert(), true) : ""}
-      <p>${fmt((t.carbs * 3600) / Math.max(1, estimate.seconds ?? route.seconds))} g/h en répartissant les vivres sur la durée estimée de ${duration(estimate.seconds ?? route.seconds)}.</p>
-      ${toggle("remind", "Activer les rappels de ravitaillement", inventory.bag.rappel_actif)}
-      <h3>Gels, barres et boissons</h3>${items("articles", "food")}`;
+  function packHints(draft,level,t) {
+    const data = estimatePack(draft,level);
+    const cold = data.isolation;
+    const time = data.seconds ?? route.seconds;
+    const circuit = isCircuit(route) ? note(circuitNote) : "";
+    return {
+      layer: cold?.valid ? note(`Isolation à ${fmt(route.max)} m en Z2 · ${fmt(cold.effective,2)} clo portés, minimum simulé de ${fmt(cold.minimum,2)} clo.<br>${credit}`,
+        cold.effective < cold.minimum) : "",
+      water: `${circuit}${note(waterInfo())}
+        ${refills.map((w, i) => `<div class="rc-item"><span class="rc-index rc-water">${i + 1}</span><div><b>${esc(w.title)}</b><small>${km(w.m)} · ${w.potable ? "Eau indiquée potable" : "Potabilité non garantie"}</small></div></div>`).join("")}
+        ${data.sweat ? `<p>${esc(data.sweat)} · ${credit}</p>` : ""}`,
+      food: (circuit || (fuelAlert(data) ? note(fuelAlert(data),true) : "")) +
+        (t.portions ? `<p>${fmt(t.carbs * 3600 / Math.max(1,time))} g/h sur ${duration(time)}, sans découpage par secteur.</p>` : ""),
+    };
   }
   const road = find(".rc-roadbook");
   let nextFrame,
@@ -433,61 +562,87 @@ function planner(root, inventory, exit) {
     road.querySelector("[data-do=laterEvent]").disabled = i === cards.length - 1;
     road.querySelector(".rc-position").textContent = `${i + 1} / ${cards.length}`;
     const event = projection.events[i];
-    const fix = {
-      "sac-vide": 4,
-      "sans-plan": 4,
-      "reserves-basses": 4,
-      "flasques-vides": 3,
-      deshydratation: 3,
-      "source-non-garantie": 3,
-      "froid-sans-couche": 2,
-      "materiel-requis": 2,
-      "sol-gele": 2,
-      orage: 1,
-    }[event.code];
+    const fix = correctionFor(event.code, projection);
     const detail = road.querySelector(".rc-warning");
     detail.hidden = event.kind !== "warning";
-    detail.innerHTML = detail.hidden
-      ? ""
-      : esc(event.text) +
-        (fix
-          ? button(
-              "step:" + fix,
-              [
-                "",
-                "Modifier la météo",
-                "Revoir l’équipement",
-                "Revoir l’hydratation",
-                "Revoir l’alimentation",
-              ][fix],
-            )
-          : "");
+    detail.innerHTML = detail.hidden ? "" : esc(event.text) +
+      (fix ? button("fix:" + fix, corrections[fix.split(":")[0]]) : "");
     map.events(
       projection.events.map((e) => ({ m: e.m, color: tags[e.kind][2] })),
       i,
     );
   }
 
+  function showChrono(result) {
+    const target = find(".rc-chrono");
+    const rows = finishHistory(profile().scope);
+    if (!result?.arrived) {
+      target.replaceChildren();
+      return;
+    }
+    if (!rows) {
+      target.innerHTML = button("chrono-profile", "Estimer avec mes sorties");
+      return;
+    }
+    const race = intent === "auto" ? intensity >= 85 : intent === "race";
+    const estimate = predictFinish(rows,
+      { m: route.m, up: route.up, trail: !!route.grade && route.grade !== "NC", race, breaks: extendedStops },
+      { moving: result.moving, elapsed: result.seconds });
+    const label = race ? "Compétition" : "Entraînement";
+    const time = estimate ? duration(estimate.elapsed) : "Simulation seule";
+    // Round the split consistently with the displayed finish time.
+    const pauseMinutes = estimate && !estimate.references && Math.round(estimate.elapsed / 60) - Math.round(estimate.moving / 60);
+    const summary = estimate?.references
+      ? `Repère sur ${estimate.references} compétition(s) de distance et de dénivelé proches. Temps total, arrêts compris. Confiance limitée.`
+      : estimate
+      ? `En mouvement ${duration(estimate.moving)} · Pauses ${duration(pauseMinutes * 60)}.
+        <br>Sur trois sorties, ${estimate.similarIntent} avec le même objectif et ${estimate.similarStops} avec des pauses similaires.
+        ${estimate.support < 0.5 || estimate.similarIntent < 2 ? "Peu de références proches." : ""}
+        ${!estimate.similarStops && extendedStops ? "Aucune pause longue comparable, pauses habituelles conservées." : ""}
+        Les arrêts simulés sont inclus.`
+      : "Il faut trois sorties comparables ou une compétition très proche pour un objectif course. La durée simulée reste la référence.";
+    target.innerHTML = `<h3>Chrono personnalisé</h3><b>${time} · ${label}</b>
+      <label>Objectif <select id="rc-intent">
+        ${option("auto", "Auto selon l’intensité", intent === "auto")}
+        ${option("training", "Entraînement", intent === "training")}
+        ${option("race", "Compétition", intent === "race")}</select></label>
+      ${toggle("extendedStops", "Prévoir de longues pauses", extendedStops)}
+      ${intent === "auto" ? "Compétition à partir de 85 % d’intensité. " : ""}${summary}
+      <br>${button("chrono-clear", "Retirer les chronos")}`;
+  }
+
+  function updatePreparation() {
+    const node = find("[data-preparation]");
+    if (!node) return;
+    showPreview(node, projection && soloPreview(projection, soloSettings(incidents),
+      inventory.bag.vetements, intensity, totals(inventory).litres));
+  }
+
   function showPlan(result) {
+    showChrono(result);
+    actions(result);
     const summary = find(".rc-projection");
     if (result.error) {
       road.innerHTML = note(esc(result.error), true);
       summary.textContent = "Projection indisponible";
+      find(".rc-stats > div:last-child strong").textContent = "Indisponible";
+      find(".rc-bounds").textContent = "";
       return;
     }
     projection = result;
+    updatePreparation();
     const { events, seconds, arrived, distance, energy, water, mean, zone, plan } = result;
-    const time = arrived ? duration(seconds) : "Incomplet";
+    const time = duration(seconds);
     find(".rc-stats > div:last-child").innerHTML =
       `<small>${icon("watch")}${arrived ? "Simul." : "Arrêt"} ${intensity} %</small><strong>${arrived ? time : km(distance)}</strong>`;
-    summary.innerHTML = `<div><span>${arrived ? "Durée prévue" : "Arrêt prévu"}</span><b>${arrived ? time : km(distance)}</b></div>
+    summary.innerHTML = `<div><span>${arrived ? "Durée prévue" : "Avant l’arrêt"}</span><b>${time}</b></div>
       <div><span>Eau restante</span><b>${fmt(water, 2)} L</b></div><div><span>Réserves</span><b>${fmt(energy)} %</b></div>`;
     find(".rc-bounds").textContent =
       `Effort moyen ${fmt(mean * 100)} % · ${zone ? "Z" + zone : "Sous Z1"}`;
-    find(".rc-meter").value = mean * 100;
     find(".rc-plan").textContent = plan
-      ? `Apports planifiés · ${fmt(plan, 1)} g/h, sur la durée de référence à 65 %.`
+      ? isCircuit(route) ? `Objectif du jeu · ${fmt(plan, 1)} g/h selon les portions disponibles.` : `Apports planifiés · ${fmt(plan, 1)} g/h, sur la durée de référence à 65 %.`
       : "Aucune prise alimentaire automatique prévue.";
+    updateComparison();
     const warnings = events.filter((e) => e.kind === "warning").length;
     road.innerHTML = `<div class="rc-events-head"><b>Déroulé simulé</b> ${warnings ? button("warning", count(warnings, "alerte") + " " + icon("next"), 'title="Voir la prochaine alerte"') : ""}
       <small>Projection en mode automatique</small>
@@ -506,19 +661,41 @@ function planner(root, inventory, exit) {
     if (events.length) focusEvent(0);
   }
 
+  function updateComparison() {
+    const target = find(".rc-compare");
+    if (!target) return;
+    if (!projection?.arrived) {
+      target.replaceChildren();
+      return;
+    }
+    target.innerHTML = baseline
+      ? `<span>Écart avec l’essai à ${baseline.intensity} %</span>
+         <strong>${compareForecast(projection, baseline)}</strong>
+         ${button("clearBaseline", "Retirer la référence")}`
+      : button("baseline", "Garder cette prévision pour comparer");
+  }
   function forecast() {
     cancelAnimationFrame(nextFrame);
-    const active = step === 5 && hasProfile;
+    const active = step === DEPART;
+    actions();
     root.classList.toggle("rc-planning", active);
     road.hidden = !active;
     map.events([], -1);
     projection = null;
+    updatePreparation();
+    updateComparison();
     if (!active) {
       if (route)
         find(".rc-stats > div:last-child").innerHTML =
           `<small>${icon("watch")}${route.source === "profile" ? `Estim. ${step ? intensity : 65} %` : "Estim. marche"}</small><strong>${duration(step ? estimate.seconds ?? route.seconds : route.seconds)}</strong>`;
       return;
     }
+    find(".rc-stats > div:last-child").innerHTML = `<small>${icon("watch")}Simulation</small><strong>…</strong>`;
+    find(".rc-plan").textContent = "";
+    find(".rc-bounds").textContent = "Simulation de l’effort…";
+    showChrono(null);
+    find(".rc-projection").textContent = "Calcul en cours…";
+    find(".rc-target").textContent = `${efforts.length ? count(efforts.length, "secteur") + " · " : ""}Départ à ${intensity} %`;
     road.innerHTML =
       '<div class="rc-computing">Simulation du parcours avec ton profil et ton sac…</div>';
     const batch = (first) => {
@@ -528,6 +705,10 @@ function planner(root, inventory, exit) {
             key: route.key,
             bag: inventory.bag,
             gear: inventory.gear,
+            incidents: soloSettings(incidents),
+            personal: selectedAdjustments(),
+            reserve,
+            sections: sections(),
             intensity,
           })
         : ask("forecast-next");
@@ -537,82 +718,139 @@ function planner(root, inventory, exit) {
     nextFrame = requestAnimationFrame(() => batch(true));
   }
 
-  function review(t) {
-    const { gear, bag } = inventory;
-    const missing = (route.needs || []).filter((k) => !gear[k]?.emporte).map((k) => equipment[k]);
-    const issues = [
-      missing.length ? "Matériel à vérifier · " + missing.join(", ") : "",
-      ...Object.keys(equipment)
-        .filter((k) => steepMismatch(route.needs, k, gear[k]))
-        .map((k) => equipment[k] + " · usage « pente raide » manquant"),
-      !t.litres ? "Départ sans eau" : "",
-      !t.carbs ? "Aucun glucide emporté" : "",
-    ].filter(Boolean);
-    const item = (i, value) =>
-      button(
-        "step:" + i,
-        `<span>${steps[i]}</span><b>${esc(value)}</b>${icon("next")}`,
-        'class="rc-review"',
-      );
-    const modeCard = (ask, title, copy) =>
-      choice(
-        "manage:" + (ask ? "ask" : "auto"),
-        `<b>${title}</b><span>${copy}</span>`,
-        ask === askStops,
-      );
-    return `${!hasProfile ? button("profile", icon("user") + "Créer mon profil pour simuler", 'class="rc-profile"') : ""}
-      <div class="rc-effort-title"><label for="rc-intensity">Intensité au départ</label><output for="rc-intensity">${intensity} %</output></div>
-      <input id="rc-intensity" type="range" min="0" max="100" step="1" value="${intensity}">
-      <div class="rc-scale"><span>Marche douce</span><span>Maximum</span></div>
-      ${hasProfile ? '<span class="rc-bounds">Simulation de l’effort…</span><progress class="rc-meter" aria-label="Effort moyen simulé" max="100" value="0"></progress>' : ""}
-      ${hasProfile ? '<div class="rc-projection" aria-live="polite">Calcul en cours…</div><small class="rc-plan"></small>' : ""}
-      <h3>Décisions en course</h3>
-      <div class="rc-modes">${modeCard(false, "Automatique", "Le coureur gère son sac. Pause en cas d’alerte.")}${modeCard(true, "Me demander", "Tu valides chaque action et ajustes l’effort en pause.")}</div>
-      <h3>Vitesse de simulation</h3>
-      <div class="rc-tabs">${[1, 2, 5, 10, 20, 50].map((n) => choice("speed:" + n, "×" + n, n === speed)).join("")}</div>
-      ${issues.length ? note(issues.join(" · "), true) : ""}
-      <details class="rc-review-pack"><summary>Vérifier la préparation · ${esc(scenarios[modes.indexOf(mode)])}</summary>
-       ${item(0, data.starts.find((p) => p.id === data.start)?.name + " · " + km(route.m))}
-       ${item(1, scenarios[modes.indexOf(mode)])}
-       ${item(2, `${count(Object.values(gear).filter((g) => g.emporte).length, "outil")} · ${count(bag.vetements.length, "couche")}`)}
-       ${item(3, fmt(t.litres, 2) + " L au départ")}${item(4, fmt(t.carbs) + " g de glucides")}
-       ${route.refuges?.length ? note("Refuges ouverts sur le parcours · " + esc(route.refuges.join(", "))) : ""}
-      </details>
-      <p>Le lancement enregistre le sac. ${estimate.extrapolated ? "Certains passages dépassent la plage de référence du modèle." : ""} Les prévisions restent indicatives.</p>`;
+  function personalOptions() {
+    if (observed) return courseAdjustments(ask("calibrate", { observations: observed }));
+    return {};
   }
+  function selectedAdjustments() {
+    if (!enabled.size || prev !== identity(profile()) ||
+        observed !== window.pyren3dCourseSamples?.()) return {};
+    return Object.fromEntries(Object.entries(personalOptions()).filter(([k]) => enabled.has(k)));
+  }
+  function personalPanel() {
+    const values = Object.entries(personalOptions());
+    if (!values.length) return observed
+      ? '<p class="rc-calibration">COROS · Pas assez de tours comparables pour proposer un réglage.</p>' : "";
+    const options = values.map(([key, n]) => {
+      const delta = Math.round(n * (key === "hr" ? 1 : 100));
+      return `<label><input type="checkbox" data-adjust="${key}" ${enabled.has(key) ? "checked" : ""}>
+        ${adjustments[key][0]} <b>${delta > 0 ? "+" : ""}${delta} ${key === "hr" ? "bpm" : "%"}</b></label>`;
+    }).join("");
+    return `<div class="rc-personal rc-calibration"><b>Mes réglages · COROS</b>
+      <div class="rc-factors">${options}</div>
+      Vitesse et FC estimées. Coche les effets à tester pour cette course uniquement.</div>`;
+  }
+  function review(t) {
+    const issues = [!t.litres && "Départ sans eau", !t.carbs && "Aucun glucide emporté"].filter(Boolean);
+    return `<div class="rc-review-title">
+        <h1>Stratégie de course</h1>
+        <small>${esc(route.catalogueName ?? route.name)} · ${esc(scenarios[modes.indexOf(mode)])}</small>
+      </div>
+      <div class="rc-projection" aria-live="polite"></div>
+      <section data-view="overview">
+        <div class="rc-strategy">
+          ${button("view:effort", `<span>Effort par secteur<small class="rc-target"></small></span>${icon("next")}`)}
+        </div>
+        <div class="rc-controls">
+          <label>Décisions en course<select data-field="manage">
+            ${option("auto", "Automatique", !askStops)}${option("ask", "Me demander", askStops)}
+          </select></label>
+          <label>Vitesse<select data-field="speed">
+            ${[1, 2, 5, 10, 20, 50].map(n => option(n, "×" + n, n === speed)).join("")}
+          </select></label>
+        </div>
+        <p class="rc-decision"></p>
+        ${button("view:options", `<span>Options de simulation<small>Imprévus, éclairage et chrono</small></span>${icon("next")}`, 'class="rc-options"')}
+        ${issues.length ? note(issues.join(" · "), true) : ""}
+        <small class="rc-plan"></small>
+        <div data-preparation aria-live="polite" hidden></div>
+        <p>Le départ enregistre ton sac. ${estimate.extrapolated ? "Certains passages dépassent la plage de référence du modèle." : ""} Les prévisions restent indicatives.</p>
+      </section>
+      <section data-view="effort">
+        ${button("view:overview", icon("back") + "Stratégie", 'class="rc-link"')}
+        ${profilePoints.length > 1 && route.m > 0 ? '<div data-section-host></div>' : `<div class="rc-effort-title"><label for="rc-intensity">Intensité au départ</label><output for="rc-intensity">${intensity} %</output></div>
+        <input id="rc-intensity" type="range" min="0" max="100" step="1" value="${intensity}">
+        <div class="rc-scale"><span>Marche douce</span><span>Maximum</span></div>`}
+        <small class="rc-bounds"></small>
+        <div class="rc-compare" aria-live="polite"></div>
+      </section>
+      <section data-view="options">
+        ${button("view:overview", icon("back") + "Stratégie", 'class="rc-link"')}
+        <div data-incidents></div>
+        ${personalPanel()}
+        <div class="rc-chrono rc-calibration" aria-live="polite"></div>
+      </section>`;
+  }
+
+  function showView(name, focus = false) {
+    const previous = view;
+    view = name;
+    for (const section of fields.querySelectorAll("[data-view]")) section.hidden = section.dataset.view !== view;
+    find(".rc-review-title").hidden = view !== "overview";
+    editor?.focusMap(view === "effort");
+    if (focus) {
+      fields.parentElement.scrollTop = fields.scrollTop = 0;
+      const action = view === "overview" ? previous : "overview";
+      find(`[data-view="${view}"] [data-do="view:${action}"]`)?.focus({ preventScroll: true });
+    }
+  }
+
+  function decisionLabel() {
+    find(".rc-decision").textContent = askStops
+      ? "La course se met en pause pour te laisser décider."
+      : "Le coureur gère son sac et s’arrête en cas d’alerte.";
+  }
+
+  function actions(result) {
+    const back = step > PARCOURS ? button("step:" + (step - 1), icon("back"), 'aria-label="Étape précédente"') : "";
+    const verdict = find(".rc-verdict");
+    const controls = find(".rc-actions");
+    if (step === DEPART) {
+      const departure = departureControls(result);
+      verdict.innerHTML = departure.verdict;
+      controls.innerHTML = back + departure.actions;
+      return;
+    }
+    const choosing = step === PARCOURS && changingRoute;
+    const needsProfile = step === SAC && !hasProfile;
+    const action = choosing ? "routes" : "step:" + (step + 1);
+    const label = choosing ? "Valider le parcours" : needsProfile ? "Compléter mon profil" : steps[step + 1];
+    verdict.replaceChildren();
+    controls.innerHTML = back + button(action, label + icon(needsProfile ? "user" : "next"),
+      `class="rc-primary" ${route ? "" : "disabled"}`);
+  }
+
   function render(reset = false) {
+    if (dialog.open) return;
+    if (reset) fields.parentElement.scrollTop = 0;
     const scroll = reset ? 0 : fields.scrollTop;
     const active = fields.contains(document.activeElement) ? document.activeElement : null;
     const position = active?.type === "search" ? active.selectionStart : null;
-    map.hydration(step === 3 ? refills : []);
+    if (!route) {
+      step = PARCOURS;
+      changingRoute = true;
+    }
+    if (!hasProfile && step === DEPART) step = SAC;
+    map.hydration(step === SAC ? refills : []);
+    if (step !== DEPART) map.section(null);
     const t = totals(inventory);
-    if (step && route)
-      estimate = ask("estimate", {
-        intensity,
-        index: route.index,
-        key: route.key,
-        bag: inventory.bag,
-        gear: inventory.gear,
-      });
-    if (!route) step = 0;
-    find("nav").innerHTML = steps
-      .map((label, i) =>
-        button(
-          "step:" + i,
-          `<span>${i < step ? icon("check") : i + 1}</span>${label}`,
-          `${step === i ? 'aria-current="step"' : ""} ${!route && i ? "disabled" : ""}`,
-        ),
-      )
-      .join("");
-    fields.innerHTML =
-      `<div class="rc-heading"><small>Étape 0${step + 1} / 06</small>${button("profile", icon("user") + (hasProfile ? "Fiche athlète" : "Créer mon profil"))}</div><h1>${titles[step]}</h1>` +
-      (step >= 2 && step <= 4
-        ? `<div class="rc-tabs" role="group" aria-label="Filtrer le catalogue">${choice("catalog:all", "Toutes les marques", !decathlonOnly)}${choice("catalog:decathlon", "Decathlon", decathlonOnly)}</div>`
-        : "") +
-      [trace, meteo, gearPanel, waterPanel, foodPanel, review][step](t);
+    if (route) estimate = estimatePack(inventory,reserve);
+    const nav = find("nav");
+    nav.innerHTML = steps.map((label, i) => button("step:" + i,
+      `<span>${i < step ? icon("check") : i + 1}</span>${label}`,
+      `${step === i ? 'aria-current="step"' : ""} ${!route && i ? "disabled" : ""}`)).join("");
+    fields.innerHTML = [routeView, inventoryView, review][step](t);
+    if (mobile) fields.prepend(nav);
+    if (step === DEPART) {
+      showView(view);
+      decisionLabel();
+      mountSections();
+      setSoloShell(incidents, inventory.bag.vetements.some(v => v.impermeable));
+      find("[data-incidents]").append(incidents);
+    }
     forecast();
     fields.scrollTop = scroll;
-    if (active?.type === "search" && step === 0 && !custom) {
+    if (active?.type === "search" && step === PARCOURS && !custom && (changingRoute || !route)) {
       const search = find('input[type="search"]');
       search.focus({ preventScroll: true });
       search.setSelectionRange(position, position);
@@ -620,50 +858,109 @@ function planner(root, inventory, exit) {
       find(`[data-field="${active.dataset.field}"]`)?.focus({ preventScroll: true });
     }
     find(".rc-summary").innerHTML =
-      `${icon("bag")} Charge totale <b>${fmt(t.kg, 2)} kg</b>${icon("drop")} ${fmt(t.litres, 2)} L <i>·</i> ${fmt(t.carbs)} g glucides`;
-    const last = step === 5;
-    find(".rc-actions").innerHTML =
-      (step ? button("step:" + (step - 1), icon("back"), 'aria-label="Étape précédente"') : "") +
-      button(
-        last ? (hasProfile ? "launch" : "profile") : "step:" + (step + 1),
-        last
-          ? hasProfile
-            ? "Lancer la simulation " + icon("play")
-            : "Compléter mon profil " + icon("user")
-          : "Continuer vers " +
-              ["", "la météo", "l’équipement", "l’hydratation", "l’alimentation", "le départ"][
-                step + 1
-              ] +
-              icon("next"),
-        `class="rc-primary" ${route ? "" : "disabled"}`,
-      );
+      `${icon("bag")} ${mobile ? "" : "Charge totale"} <b>${fmt(t.kg + extraKg(), 2)} kg</b>${icon("drop")} ${fmt(t.litres, 2)} L <i>·</i> ${fmt(t.carbs)} g glucides`;
+    find(".rc-summary").hidden = step === PARCOURS;
   }
   function error(message) {
-    find("[role=alert]").textContent = message;
+    (dialog.open ? dialog : find(".rc-footer")).querySelector("[role=alert]").textContent = message;
   }
   function addStop(id) {
-    if (step !== 0 || !custom) return;
+    if (step !== PARCOURS || !custom || !changingRoute) return;
     if (via.length >= 8) return error("Limite de 8 étapes atteinte.");
     via.push(id);
     refresh();
   }
   function click(action) {
     const [key, val, id] = action.split(":");
-    const { bag, catalog } = inventory;
+    const { bag } = inventory;
     error("");
     switch (key) {
+      case "baseline":
+        if (projection?.arrived) {
+          const { seconds, water, energy } = projection;
+          baseline = { key: route.key, intensity, seconds, water, energy };
+        }
+        return updateComparison();
+      case "clearBaseline":
+        baseline = undefined;
+        return updateComparison();
       case "exit":
         return exit(false);
+      case "chrono-profile":
+        window.pyren3dProfilOpen();
+        document.getElementById("pf-tab-skills")?.click();
+        document.querySelector("#pf-calibration details")?.setAttribute("open", "");
+        return;
+      case "chrono-clear":
+        setFinishHistory();
+        intent = "auto";
+        extendedStops = false;
+        timings = undefined;
+        return showChrono(projection);
       case "profile":
-        return window.pyren3dProfilOpen();
-      case "catalog":
-        decathlonOnly = val === "decathlon";
-        render(true);
-        return find(`[data-do="${action}"]`).focus({ preventScroll: true });
+        return window.pyren3dProfilOpen("course");
+      case "kit": {
+        const added = completePack(inventory, val === "mountain");
+        if (!added) return error("Vérifie la capacité du sac et les articles disponibles.");
+        packMessage = added.length ? "Kit ajouté. Les quantités déjà choisies sont conservées." : "Ces articles figurent déjà dans ton sac.";
+        return render();
+      }
+      case "ghost": {
+        const reply = ask("ghost", { index: route.index, key: route.key });
+        if (reply.opened) return exit(false, "explorer");
+        return error(reply.error);
+      }
+      case "resetFilters":
+        filters = {};
+        tab = query = "";
+        filterData();
+        return filterRoutes();
+      case "view":
+        return showView(val, true);
+      case "fix":
+      case "pick": {
+        const fixing = key === "fix";
+        setPreview(root, false);
+        if (val === "weather" || val === "route") {
+          step = PARCOURS;
+          changingRoute = val === "route";
+          render(true);
+          return find(val === "weather" ? '[data-field="weather"]' : '[data-field="start"]')?.focus();
+        }
+        if (val === "effort") return showView(val, true);
+        const needs = [...new Set([...(route.needs || []), ...(projection?.missing || [])])];
+        const type = fixing && val === "gear" ? projection?.missing?.find(k =>
+          !inventory.gear[k]?.emporte || steepMismatch(needs,k,inventory.gear[k])) ?? id : "";
+        return openPack(dialog, inventory, {
+          group:val, type, needs, showBag:id === "packed",
+          reserve, athlete:profile().profile, extraKg:extraKg(), hints:packHints,
+          done:(draft,level) => {
+            if (draft) {
+              inventory = draft;
+              reserve = level;
+              packMessage = "";
+            }
+            render();
+            (find(`[data-do="${action}"]`) || find(`[data-do^="pick:${val}:"]`) ||
+              find('[aria-current="step"]'))?.focus({preventScroll:true});
+          },
+        });
+      }
+      case "routes":
+        changingRoute = !changingRoute;
+        return render(true);
       case "step":
+        setPreview(root, false);
+        if (+val === DEPART && !hasProfile) {
+          awaitingProfile = true;
+          return window.pyren3dProfilOpen("course");
+        }
         step = +val;
+        view = "overview";
+        changingRoute = false;
         return render(true);
       case "route":
+        changingRoute = false;
         route = data.routes[+val];
         preferred = route.key;
         preview();
@@ -682,11 +979,16 @@ function planner(root, inventory, exit) {
       case "earlier":
         via.splice(+val - 1, 0, ...via.splice(+val, 1));
         return refresh();
-      case "weather":
-        mode = val;
-        previousWeather = "";
-        setWeather(mode);
-        break;
+      case "share": {
+        const id = featured.id || location.hash.split("/")[1];
+        const link = shareURL(location, { id }, mode);
+        const copy = find('[data-do="share"]');
+        navigator.clipboard?.writeText(link).then(() => {
+          copy.textContent = "Lien copié";
+        }).catch(() => error(link));
+        if (!navigator.clipboard) error(link);
+        return;
+      }
       case "event":
         return focusEvent(+val);
       case "warning": {
@@ -699,29 +1001,12 @@ function planner(root, inventory, exit) {
         return focusEvent(selected - 1);
       case "laterEvent":
         return focusEvent(selected + 1);
-      case "manage":
-        askStops = val === "ask";
-        break;
-      case "speed":
-        speed = +val;
-        break;
-      case "add": {
-        const type = { vetements: "layer", contenants: "water", articles: "food" }[val];
-        if (bag[val].length >= { vetements: 12, contenants: 10, articles: 30 }[val])
-          return error("Limite atteinte pour cette catégorie.");
-        bag[val].push({ ...catalog.find((e) => e.id === id)[type] });
+      case "reload": {
+        const reply = ask("bag");
+        if (reply.error) return error(reply.error);
+        inventory = reply;
         break;
       }
-      case "less":
-        if (bag[val][id].quantite > 1) bag[val][id].quantite--;
-        else bag[val].splice(+id, 1);
-        break;
-      case "more":
-        bag[val][id].quantite++;
-        break;
-      case "reload":
-        inventory = ask("bag");
-        break;
       case "launch": {
         if ((weather().scenario || "live") !== mode)
           return error("Attendez la mise à jour des conditions météo.");
@@ -732,8 +1017,13 @@ function planner(root, inventory, exit) {
           gear: inventory.gear,
           version: inventory.version,
           speed,
+          personal: selectedAdjustments(),
+          reserve,
+          sections: sections(),
           intensity,
           ask: askStops,
+          incidents: soloSettings(incidents),
+          forecastMetrics: projection?.arrived ? projection.metrics : null,
           forecastSeconds: projection?.arrived ? projection.seconds : null,
           forecastEnergy: projection?.arrived ? projection.energy : null,
         });
@@ -758,7 +1048,7 @@ function planner(root, inventory, exit) {
     } else if (b.dataset.do) {
       const keyboard = e.detail === 0;
       click(b.dataset.do);
-      if (keyboard && root.isConnected && !root.hidden && b.dataset.do !== "profile") {
+      if (keyboard && root.isConnected && !root.hidden && !awaitingProfile && !/^(?:profile|view:|fix:|pick:)/.test(b.dataset.do)) {
         (find(`[data-do="${b.dataset.do}"]`) || find("[aria-current]"))?.focus({
           preventScroll: true,
         });
@@ -766,23 +1056,22 @@ function planner(root, inventory, exit) {
     }
   };
   function filterRoutes() {
-    const choices = matches(data.routes, tab, query);
+    const choices = matches(sorted, tab, query);
     if (!choices.includes(route)) {
       route = choices.find((r) => r.key === preferred) || choices[0];
+      if (route) preferred = route.key;
       preview();
     }
     render();
   }
+  fields.addEventListener("toggle", (event) => {
+    if (event.target.matches(".rc-refine") && fields.contains(event.target)) refined = event.target.open;
+  }, true);
   root.oninput = (e) => {
     if (e.target.id === "rc-intensity") {
       intensity = e.target.valueAsNumber;
       find(".rc-effort-title output").textContent = intensity + " %";
-      if (hasProfile) {
-        find(".rc-bounds").textContent = "Simulation de l’effort…";
-        find(".rc-projection").textContent = "Calcul en cours…";
-        find(".rc-meter").value = 0;
-        forecast();
-      }
+      if (hasProfile) forecast();
       return;
     }
     if (e.target.type === "search") {
@@ -792,10 +1081,51 @@ function planner(root, inventory, exit) {
   };
   root.onchange = (e) => {
     const el = e.target;
+    if (incidents.contains(el)) {
+      if (hasProfile) forecast();
+      find(".rc-summary b").textContent = fmt(totals(inventory).kg + extraKg(), 2) + " kg";
+      return;
+    }
+    if (el.id === "rc-intent" || el.dataset.field === "extendedStops") {
+      if (el.id === "rc-intent") intent = el.value;
+      else extendedStops = el.checked;
+      showChrono(projection);
+      find(el.id === "rc-intent" ? "#rc-intent" : '[data-field="extendedStops"]')?.focus();
+      return;
+    }
+    if (el.dataset.adjust) {
+      if (el.checked) enabled.add(el.dataset.adjust);
+      else enabled.delete(el.dataset.adjust);
+      return forecast();
+    }
     if (!el.dataset.field) return;
     const [field, i] = el.dataset.field.split(":");
-    const { bag, gear, catalog } = inventory;
     switch (field) {
+      case "weather":
+        mode = el.value;
+        previousWeather = "";
+        setWeather(mode);
+        return render();
+      case "manage":
+        askStops = el.value === "ask";
+        return decisionLabel();
+      case "speed":
+        speed = +el.value;
+        return;
+      case "target":
+      case "filter":
+        if (field === "target") {
+          const selected = [...fields.querySelectorAll('[data-field^="target:"]:checked')].map((e) => e.dataset.field.slice(7));
+          if (selected.length === Object.keys(targets).length) delete filters.targets;
+          else filters.targets = selected;
+        } else {
+          const value = el.type === "checkbox" ? el.checked : el.type === "number" && el.value ? Math.max(0,el.valueAsNumber) : el.value;
+          if (value === "" || value === false) delete filters[i];
+          else filters[i] = value;
+        }
+        refined = true;
+        filterData();
+        return filterRoutes();
       case "start":
         via = [];
         preferred = null;
@@ -806,54 +1136,69 @@ function planner(root, inventory, exit) {
       case "back":
         back = el.checked;
         return refresh();
-      case "gear":
-        gear[i] = el.value
-          ? { ...catalog.find((r) => r.id === el.value).gear[1] }
-          : { ...gear[i], emporte: false };
-        break;
-      case "wear":
-        bag.vetements[i].portee_au_depart = el.checked;
-        break;
-      case "fill":
-        bag.contenants[i].plein_au_depart = el.checked;
-        break;
-      case "remind":
-        bag.rappel_actif = el.checked;
-        break;
-      case "ask":
-        askStops = el.checked;
-        break;
     }
-    render();
   };
-  refresh(new URLSearchParams(location.search).get("depart") || "Renclusa");
-  const weatherStamp = (w) => JSON.stringify([w.mode, w.scenario, w.raw?.time, w.offline]);
-  previousWeather = weatherStamp(weather());
-  let prev = JSON.stringify(profile().profile);
+  let prev = identity(profile());
+  const from = location.hash.startsWith("#course/from/") ? location.hash.slice(13) : "";
+  let start;
+  try { start = decodeURIComponent(from); } catch { /* malformed link */ }
+  refresh(featured?.start || start || new URLSearchParams(location.search).get("depart") || "Renclusa");
+  const weatherStamp = (w) => JSON.stringify([w.mode, w.scenario, w.raw?.time, w.fetchedAtMs, w.offline]);
+  const initialWeather = weather();
+  let sceneMinute = initialWeather.sceneMinute;
+  previousWeather = weatherStamp(initialWeather);
   const poll = setInterval(() => {
+    if (find(".rc-space").inert || dialog.open) return;
     const p = profile();
     if (p.open) return;
-    const signature = JSON.stringify(p.profile);
+    // Cancelling setup leaves the draft and scroll position intact.
+    if (awaitingProfile && p.profile) {
+      step = DEPART;
+      view = "overview";
+      changingRoute = false;
+      fields.parentElement.scrollTop = fields.scrollTop = 0;
+    }
+    awaitingProfile = false;
+    const signature = identity(p);
+    const latest = finishHistory(p.scope);
+    const samples = window.pyren3dCourseSamples?.();
     const w = weather();
     const weatherKey = weatherStamp(w);
+    const timeChanged = sceneMinute !== w.sceneMinute;
+    sceneMinute = w.sceneMinute;
     if (
-      signature !== prev ||
+      latest !== timings || signature !== prev || samples !== observed ||
       weatherKey !== previousWeather ||
       (!loaded &&
         window.pyren3dWaterInfo &&
-        JSON.parse(window.pyren3dWaterInfo() || "{}").loaded &&
-        route)
+        JSON.parse(window.pyren3dWaterInfo() || "{}").loaded)
     ) {
+      if (prev !== signature) {
+        baseline = undefined;
+        reserve = undefined;
+      }
+      if (prev !== signature || samples !== observed) enabled.clear();
+      timings = latest;
+      observed = samples;
       prev = signature;
       previousWeather = weatherKey;
       hasProfile = !!p.profile;
       refresh();
+    } else if (timeChanged) {
+      // Only update the departure card. Keep the selector and any separate
+      // strategy projection intact when the scene clock advances.
+      const card = find(".rc-condition");
+      if (card) {
+        estimate = estimatePack(inventory, reserve);
+        card.innerHTML = currentWeather();
+      }
     }
   }, 400);
   return (launched) => {
+    revision++;
     cancelAnimationFrame(nextFrame);
     clearInterval(poll);
-    map.destroy();
+    map.destroy(launched);
     if (!launched) {
       if (mode !== original) setWeather(original);
       ask("close");
@@ -864,29 +1209,38 @@ function planner(root, inventory, exit) {
 
 function wire() {
   const root = document.getElementById("course");
-  const open = document.getElementById("course-open");
   const dialog = document.getElementById("profil-dialog");
-  open.innerHTML = icon("trail") + "Créer une course";
-  open.hidden = false;
-  open.onclick = () => {
-    location.hash = "course";
-  };
-  let stop, timer, opened;
-  function exit(launched) {
-    clearTimeout(timer);
+  let stop, timer, opened, featured, activeHash, terrainDeadline, worker;
+  function exit(launched, target) {
+    cancelAnimationFrame(timer);
+    worker?.cancel();
+    worker = undefined;
     if (stop) stop(launched);
     else if (window.pyren3dCourse) ask("close");
     stop = null;
     root.replaceChildren();
     root.hidden = true;
     document.body.classList.remove("course-mode");
-    if (location.hash === "#course")
-      history.replaceState(null, "", location.pathname + location.search);
-    if (!launched) open.focus();
+    if (location.hash === activeHash) {
+      location.replace("#" + (target || (launched ? "explorer" : "courses")));
+    }
+    featured = null;
+    activeHash = null;
+  }
+  function backLabel() {
+    return "Itinéraires";
   }
   function init() {
     if (root.hidden) return;
-    const inv = window.pyren3dCourse && ask("open");
+    // Let the first fine tiles settle before sampling the graph. Keep the
+    // base terrain fallback when a detail request is slow or stalled.
+    if (window.pyren3dCourse) terrainDeadline ??= performance.now() + 250;
+    // Fetch and compile the worker during the existing terrain wait.
+    if (!worker && window.pyren3dProfilInfo && profile().profile) {
+      worker = routeWorker();
+      worker.available();
+    }
+    const inv = window.pyren3dCourse && ask("open", { waitForTerrain: performance.now() < terrainDeadline });
     if (!inv || inv.waiting) {
       if (performance.now() - opened > 45000) {
         root.querySelector("p").textContent =
@@ -894,36 +1248,56 @@ function wire() {
         return;
       }
       if (!document.getElementById("fatal").hidden) return exit(false);
-      timer = setTimeout(init, 160);
+      // The viewer consumes the trail and place extracts on animation frames.
+      timer = requestAnimationFrame(init);
       return;
     }
     if (inv.error) {
       root.querySelector("p").textContent = inv.error;
       return;
     }
-    window.pyren3dWelcome?.(false);
     root.innerHTML = frame();
-    stop = planner(root, inv, exit);
+    if (document.body.hasAttribute("data-mobile")) {
+      const preview = document.createElement("button");
+      preview.className = "rc-map-toggle";
+      preview.onclick = () => setPreview(root, !root.hasAttribute("data-preview"));
+      root.querySelector(".rc-head").append(preview);
+      setPreview(root, false);
+    }
+    root.querySelector('[data-do="exit"]').innerHTML = icon("back") + backLabel();
+    worker ??= routeWorker();
+    stop = planner(root, inv, exit, featured, worker);
   }
   function sync() {
-    if (location.hash !== "#course") {
+    if (location.hash !== "#course" && !location.hash.startsWith("#course/")) {
       if (!root.hidden) exit(false);
       return;
     }
-    if (!root.hidden) return;
+    if (location.hash === activeHash) return;
+    if (!root.hidden) exit(false);
+    activeHash = location.hash;
+    featured = document.getElementById("home")?.courseForHash?.(activeHash);
     document.body.classList.add("course-mode");
     opened = performance.now();
+    terrainDeadline = undefined;
     root.hidden = false;
-    root.innerHTML = `<div class="rc-loading">${icon("logo")}<p>Chargement du relief et des sentiers…</p><button>Monde ouvert</button></div>`;
+    root.innerHTML = `<div class="rc-loading"><h2>Sortie solo</h2><p role="status">Chargement du relief et des sentiers…</p><button>Monde ouvert</button></div>`;
+    root.querySelector("button").textContent = backLabel();
     root.querySelector("button").onclick = () => exit(false);
     init();
   }
   window.addEventListener(
     "keydown",
     (e) => {
-      if (root.hidden || !dialog.hidden) return;
+      if (root.hidden || !dialog.hidden || e.target.closest?.("#feedback")) return;
+      if (e.key !== "Escape" && e.target.closest?.("[data-timeline]")) return;
       e.stopImmediatePropagation();
-      if (e.key === "Escape" && !["INPUT", "SELECT"].includes(e.target.tagName)) exit(false);
+      if (e.key !== "Escape" || root.querySelector("dialog[open]")) return;
+      if (root.hasAttribute("data-preview")) return setPreview(root, false);
+      if (["INPUT", "SELECT"].includes(e.target.tagName)) return;
+      const back = root.querySelector('[data-view]:not([hidden]) [data-do="view:overview"]');
+      if (back) back.click();
+      else exit(false);
     },
     true,
   );

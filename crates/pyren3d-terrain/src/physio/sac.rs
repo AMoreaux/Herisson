@@ -13,21 +13,16 @@
 //! (hypothesis built on the published landmarks, Jeukendrup 2014; Thomas,
 //! Erdman and Burke 2016, ACSM); the rest waits in the gut (« Digestion
 //! chargée » above `seuil_digestion_g`, [`Fuel::digestion_loaded`]):
-//! * 60 g/h (`plafond_glucose_g_h`) in total for glucose-only portions, and
-//!   for every portion before the threshold;
-//! * 90 g/h (`plafond_multi_g_h`) in total once the session lasted 2,5 h
-//!   (`seuil_multi_h`), the extra 30 g/h only from glucose + fructose.
+//! * 60 g/h for glucose-only portions, 90 g/h total with glucose + fructose.
+//!   The planning threshold does not delay absorption of mixed portions.
 //!
-//! The rate absorbed this frame is [`super::model::Modifiers::carb_intake_g_per_h`],
-//! spared 1 for 1 by the US-25 step, **at most up to the carbohydrate use of
-//! the moment** (`(used − spared).max(0)` in `Engine::advance`): the
-//! glycogen never rises and never exceeds G₀, standing still included.
-//! Documented limit: a single reservoir, 1 for 1, whereas exogenous intake
-//! mostly spares liver glycogen in reality. Without intake the step is the
-//! US-25 one, bit for bit; a deficit empties the stock faster (the only
-//! « bonk » mechanism here).
+//! Absorption feeds the engine's post-absorption pool. Only the share
+//! oxidized on this step offsets carbohydrate demand. Glycogen never rises.
+//! The simulation does not distinguish muscle from liver glycogen.
 //!
-//! Conservation: `eaten = absorbed + pending` (grams in the pool).
+//! Conservation: `eaten = absorbed + pending + expelled` (grams).
+//! The curve uses effective transit time, adjusted for product form,
+//! effort, heat and digestive load by [`super::nutrition`].
 //!
 //! US-29 « Hydratation »: the water containers join the Sac
 //! ([`Sac::contenants`], [`super::hydratation::Contenant`]); water (1 kg/L)
@@ -621,10 +616,12 @@ pub fn estimate_intake_g_per_h(a: &Alimentation, carbs_g: f64, duration_s: f64) 
 }
 
 /// One portion in the gut.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 struct Pending {
-    /// Session time when it was eaten, s.
-    eaten_at_s: f64,
+    /// Effective transit time, distinct from the race clock.
+    progress_s: f64,
+    portion: super::nutrition::Portion,
+    original_g: f64,
     /// Its carbohydrates, g.
     g: f64,
     /// Passed so far (available to absorb, or absorbed), g.
@@ -643,8 +640,9 @@ impl Pending {
 
 /// What the run carries of one article (the run's stock, not the saved
 /// preparation).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StockItem {
+    pub portion: super::nutrition::Portion,
     pub nom: String,
     pub glucides_g: f64,
     pub kind: CarbKind,
@@ -655,8 +653,15 @@ pub struct StockItem {
 
 /// The run's food: stock, gut pool, intake clock and reminder. Ticks with
 /// the session (pauses excluded).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Fuel {
+    // All containers form one reserve. A prepared dose is consumed on
+    // subsequent sips only. Station cups are independent of this reserve.
+    mix: Option<(usize, f64)>,
+    pub caffeine_mg: f64,
+    pub caffeine_ingested_mg: f64,
+    pub minerals_absorbed: super::nutrition::Minerals,
+    pub expelled_g: f64,
     pub stock: Vec<StockItem>,
     pool: Vec<Pending>,
     /// Session time, pauses excluded, s.
@@ -679,6 +684,11 @@ pub struct Fuel {
 impl Default for Fuel {
     fn default() -> Self {
         Self {
+            mix: None,
+            caffeine_mg: 0.,
+            caffeine_ingested_mg: 0.,
+            minerals_absorbed: Default::default(),
+            expelled_g: 0.,
             stock: Vec::new(),
             pool: Vec::new(),
             clock_s: 0.0,
@@ -702,6 +712,7 @@ impl Fuel {
             .articles
             .iter()
             .map(|a| StockItem {
+                portion: super::nutrition::Portion::of(a),
                 nom: a.nom.clone(),
                 glucides_g: a.glucides_g_par_portion,
                 kind: a.kind,
@@ -747,12 +758,61 @@ impl Fuel {
         };
     }
 
-    /// US-29: the food still carried, g (portions left × their mass).
+    /// Dissolved carbohydrate still carried, excluding previous sips.
+    pub fn mixed_carbs_g(&self) -> f64 {
+        self.mix.map_or(0., |(i, litres)| {
+            let item = &self.stock[i];
+            item.glucides_g * litres / item.portion.dilution_l
+        })
+    }
+
+    pub fn mix_left_l(&self) -> f64 {
+        self.mix.map_or(0., |(_, l)| l)
+    }
+    pub fn prepare(&mut self, i: usize, water_l: f64) -> Result<(), &'static str> {
+        if self.mix.is_some() {
+            return Err("Termine la boisson préparée avant la suivante.");
+        }
+        let s = self
+            .stock
+            .get_mut(i)
+            .filter(|s| s.left > 0 && s.portion.dilution_l > 0.)
+            .ok_or("Dose indisponible.")?;
+        if water_l + 1e-9 < s.portion.dilution_l {
+            return Err("Eau insuffisante pour diluer cette dose.");
+        }
+        s.left -= 1;
+        self.mix = Some((i, s.portion.dilution_l));
+        self.portions += 1;
+        Ok(())
+    }
+    pub fn sip_mix(&mut self, litres: f64) {
+        let Some((i, left)) = self.mix else {
+            return;
+        };
+        let s = &self.stock[i];
+        let mut portion = s.portion;
+        let fraction = litres.clamp(0., left) / portion.dilution_l;
+        if fraction <= 0. {
+            return;
+        }
+        portion.minerals.sodium_mg *= fraction;
+        portion.minerals.potassium_mg *= fraction;
+        portion.caffeine_mg *= fraction;
+        self.ingest(s.glucides_g * fraction, s.kind, portion);
+        self.portions -= 1;
+        self.mix = (left - litres > 1e-9).then_some((i, left - litres));
+    }
     pub fn carried_g(&self) -> f64 {
-        self.stock
-            .iter()
-            .map(|s| s.masse_g * f64::from(s.left))
-            .sum()
+        let dissolved = self.mix.map_or(0., |(i, l)| {
+            self.stock[i].masse_g * l / self.stock[i].portion.dilution_l
+        });
+        dissolved
+            + self
+                .stock
+                .iter()
+                .map(|s| s.masse_g * f64::from(s.left))
+                .sum::<f64>()
     }
 
     /// Grams eaten, not yet absorbed (the hatched zone).
@@ -774,12 +834,33 @@ impl Fuel {
     /// Eats one portion of `g` grams now.
     /// (`_a`: the absorption curve is read at each tick, passe réalisme.)
     pub fn eat_grams(&mut self, _a: &Alimentation, g: f64, kind: CarbKind) {
+        self.ingest(g, kind, Default::default());
+    }
+
+    /// Remove only material still in the stomach. Already passed grams,
+    /// including material queued at the absorption cap, stay available.
+    pub(super) fn expel_unpassed(&mut self, share: f64) -> f64 {
+        let mut expelled = 0.;
+        for p in &mut self.pool {
+            let removed = (p.g - p.passed_g).max(0.) * share.clamp(0., 1.);
+            p.g -= removed;
+            p.left_g -= removed;
+            expelled += removed;
+        }
+        self.expelled_g += expelled;
+        expelled
+    }
+
+    pub fn ingest(&mut self, g: f64, kind: CarbKind, portion: super::nutrition::Portion) {
         self.portions += 1;
         if !(g > 0.0 && g.is_finite()) {
             return;
         }
+        self.caffeine_ingested_mg += portion.caffeine_mg;
         self.pool.push(Pending {
-            eaten_at_s: self.clock_s,
+            progress_s: 0.,
+            original_g: g,
+            portion,
             g,
             passed_g: 0.0,
             left_g: g,
@@ -792,14 +873,17 @@ impl Fuel {
     }
 
     /// « Manger » on stock item `i`: one portion. `Err` when none is left.
-    pub fn eat(&mut self, a: &Alimentation, i: usize) -> Result<f64, &'static str> {
+    pub fn eat(&mut self, _a: &Alimentation, i: usize) -> Result<f64, &'static str> {
         let item = self.stock.get_mut(i).ok_or("Article inconnu.")?;
         if item.left == 0 {
             return Err("Plus de portion de cet article.");
         }
+        if item.portion.dilution_l > 0. {
+            return Err("Dilue cette dose dans l’eau du sac.");
+        }
         item.left -= 1;
-        let (g, kind) = (item.glucides_g, item.kind);
-        self.eat_grams(a, g, kind);
+        let (g, kind, portion) = (item.glucides_g, item.kind, item.portion);
+        self.ingest(g, kind, portion);
         Ok(g)
     }
 
@@ -815,6 +899,10 @@ impl Fuel {
     /// One unpaused frame of `dt` s: the absorbed rate, g/h (0 exactly when
     /// the pool is empty). No allocation.
     pub fn tick(&mut self, a: &Alimentation, dt: f64) -> f64 {
+        self.tick_transit(a, dt, 1.)
+    }
+
+    pub(crate) fn tick_transit(&mut self, a: &Alimentation, dt: f64, transit: f64) -> f64 {
         if !(dt > 0.0 && dt.is_finite()) {
             return 0.0;
         }
@@ -831,43 +919,63 @@ impl Fuel {
                 }
             }
         }
+        // Effective mass, not plasma concentration. Elimination continues
+        // at rest and after the last carbohydrate has been absorbed.
+        self.caffeine_mg *= (-std::f64::consts::LN_2 * dt / 18000.).exp();
         self.cap_g_h = a.plafond_glucose_g_h;
         if self.pool.is_empty() {
             self.rate_g_h = 0.0;
             return 0.0;
         }
-        let multi_ok = t0 >= a.seuil_multi_h * 3_600.0;
         // Passe réalisme: what each portion has passed by the end of the
         // step (closed form).
         for p in &mut self.pool {
-            let share = passed_share(a, p.g, t1 - p.eaten_at_s);
-            p.passed_g = p.passed_g.max(p.g * share).min(p.g);
+            p.progress_s += dt * transit * p.portion.form.transit();
+            let share = passed_share(a, p.original_g, p.progress_s);
+            p.passed_g = p.passed_g.max(p.original_g * share).min(p.g);
         }
         let any_multi = self.pool.iter().any(|p| p.multi && p.ready_g() > 0.0);
-        let cap = if multi_ok && any_multi {
+        let cap = if any_multi {
             a.plafond_multi_g_h
         } else {
             a.plafond_glucose_g_h
         };
         let mut total = cap * dt / 3_600.0;
         let mut glucose = a.plafond_glucose_g_h * dt / 3_600.0;
+        let mut fructose = a.plafond_multi_g_h * 0.45 * dt / 3600.;
         let mut absorbed = 0.0;
         for p in &mut self.pool {
             let ready = p.ready_g();
             if ready <= 0.0 || total <= 0.0 {
                 continue;
             }
-            let fast = p.multi && multi_ok;
+            let fast = p.multi;
             let own = if fast {
                 a.plafond_multi_g_h
             } else {
                 a.plafond_glucose_g_h
             };
             let mut take = ready.min(total).min(own * dt / 3_600.0);
-            if !fast {
-                take = take.min(glucose);
-                glucose -= take;
+            // Share the two transport budgets across all known ratios.
+            // For an undeclared mixture retain the previous combined cap.
+            let fraction = if fast {
+                p.portion.glucose_fraction
+            } else {
+                Some(1.)
+            };
+            if let Some(g) = fraction {
+                if g > 0. {
+                    take = take.min(glucose / g);
+                }
+                if g < 1. {
+                    take = take.min(fructose / (1. - g));
+                }
+                glucose = (glucose - take * g).max(0.);
+                fructose = (fructose - take * (1. - g)).max(0.);
             }
+            self.caffeine_mg += p.portion.caffeine_mg * take / p.original_g;
+            self.minerals_absorbed
+                .credit(p.portion.minerals, take / p.original_g);
             p.left_g -= take;
             total -= take;
             absorbed += take;
@@ -1246,14 +1354,14 @@ mod tests {
     }
 
     #[test]
-    fn ninety_only_glucose_fructose_after_2_5_h() {
-        // Before the threshold, glucose + fructose stays at 60.
+    fn mixed_portions_can_exceed_glucose_cap_before_two_hours() {
+        // Stomach transit still limits early availability.
         let mut f = Fuel::default();
         for _ in 0..8 {
             f.eat_grams(a(), 25.0, CarbKind::GlucoseFructose);
         }
         let early = run(&mut f, 1_800);
-        assert!((early - 60.0).abs() < 1e-9);
+        assert!((early - 90.0).abs() < 1e-9);
         // After 2,5 h: 90 g/h with glucose + fructose, 60 with glucose.
         let mut multi = Fuel {
             clock_s: 2.5 * 3_600.0,

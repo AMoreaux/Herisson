@@ -11,6 +11,8 @@
 
 #[path = "app_multiplayer/duo.rs"]
 mod duo;
+#[path = "app_multiplayer/hiker.rs"]
+mod hiker;
 use pyren3d_terrain::multiplayer::duo::{proposal, Duo, Kind};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -35,7 +37,7 @@ use pyren3d_terrain::multiplayer::view::{
     stack_labels, BodyInput, BodyLod, LabelBox, LocalView, LodFade, Stacked, TRAIL_UNAVAILABLE,
 };
 use pyren3d_terrain::multiplayer::{connection, first_name, PlayMode, Role};
-use pyren3d_terrain::trail_mode::anim::{clip_rate, target_weights, WeightBlender};
+use pyren3d_terrain::trail_mode::anim::{target_weights, WeightBlender};
 use pyren3d_terrain::{
     centred_on_terrain, constrain, distance, ground_height, hex_to_linear_rgba, occluded_by_ridge,
     CameraMode, GotoFlight, MapPose, Vec3d,
@@ -109,6 +111,7 @@ pub(super) struct MpState {
     duo: Option<Duo>,
     next_invite: f64,
     bodies: HashMap<String, BodyAnim>,
+    pub(super) lamps: Vec<crate::adventure_headlamps::Lamp>,
     markers: Vec<(String, Element)>,
     flight: Option<PlayerFlight>,
     fly_after_mode: Option<String>,
@@ -151,6 +154,7 @@ impl MpState {
             duo: None,
             next_invite: 0.,
             bodies: HashMap::new(),
+            lamps: Vec::new(),
             markers: Vec::new(),
             flight: None,
             fly_after_mode: None,
@@ -263,7 +267,7 @@ impl App {
                     Some(step) => (x, y, h, PlayMode::TrailReplay, step),
                     // US-32: beyond ×1 one last packet « autoplay », then
                     // none (the emitter), Presence kept (PO 32.2).
-                    None if self.trail_autoplay_fast() => (x, y, h, PlayMode::TrailAutoplay, 0),
+                    None if self.trail_simulation_fast() => (x, y, h, PlayMode::TrailAutoplay, 0),
                     None => (x, y, h, PlayMode::TrailFree, 0),
                 }
             }
@@ -278,7 +282,10 @@ impl App {
     }
 
     fn mp_desired(&self) -> Option<Request> {
-        if !page::available() {
+        if self.trail.adventure.is_some()
+            || self.canvas.has_attribute("data-home")
+            || !page::available()
+        {
             return None;
         }
         let local = self.mp.dev_local.clone();
@@ -286,7 +293,7 @@ impl App {
             Some(name) => name.is_some(),
             None => crate::account::signed_in(),
         };
-        let role = connection(self.mp.touch, signed_in, page::visitor_joined())?;
+        let role = connection(self.mp.touch, signed_in)?;
         Some(Request { role, local })
     }
 
@@ -387,7 +394,7 @@ impl App {
                 now_ms: now,
                 period_ms: 1_000.0 / mp.hz,
                 hidden,
-                role: mp.roster.me.as_ref().map_or(Role::Visitor, |m| m.role),
+                role: Role::Account,
             };
             let id = mp.me_id().unwrap_or_default();
             if let Some(packet) = mp.emitter.decide(&id, &sample, &ctx) {
@@ -398,6 +405,12 @@ impl App {
             }
         }
         self.mp.roster.expire(now);
+        // Adventure prunes its own bodies in mp_bodies. Its hikers, peers
+        // and ghosts are absent from this roster. Pruning them here would
+        // restart their walk cycle and mesh fade on every frame.
+        if self.trail.adventure.is_some() {
+            return;
+        }
         let ids: Vec<String> = self
             .mp
             .roster
@@ -405,7 +418,13 @@ impl App {
             .iter()
             .map(|p| p.id.clone())
             .collect();
-        self.mp.bodies.retain(|id, _| ids.contains(id));
+        // The background heartbeat also runs during a broadcast. Its roster
+        // does not contain race bibs. Dropping those resets their pose and
+        // starts the 300 ms mesh fade again every second.
+        let broadcasting = self.race.is_some();
+        self.mp
+            .bodies
+            .retain(|id, _| (broadcasting && id.starts_with("race-")) || ids.contains(id));
     }
 
     fn mp_event(&mut self, json: &str, now: f64) {
@@ -415,15 +434,15 @@ impl App {
         let mp = &mut self.mp;
         match value.get("type").and_then(|t| t.as_str()).unwrap_or("") {
             "identity" => {
-                let requested = mp.request.as_ref().map_or(Role::Visitor, |r| r.role);
+                let requested = mp.request.as_ref().map(|r| r.role);
                 match value.get("sub").and_then(|s| s.as_str()) {
-                    Some(sub) if requested == Role::Account && packet::valid_id(sub) => {
+                    Some(sub) if requested == Some(Role::Account) && packet::valid_id(sub) => {
                         let email = value.get("email").and_then(|e| e.as_str()).unwrap_or("");
                         let meta = value.get("meta").cloned().unwrap_or_default();
                         let prenom = first_name(&meta, email).or_else(|| Some("Compte".into()));
                         mp.roster.set_me(sub, Role::Account, prenom);
                     }
-                    _ => mp.roster.set_me(&page::visitor_id(), Role::Visitor, None),
+                    _ => return,
                 }
                 mp.identity_known = true;
             }
@@ -529,7 +548,6 @@ impl App {
             match action {
                 MpAction::TogglePanel => self.mp_open(!self.mp.open),
                 MpAction::ClosePanel => self.mp_open(false),
-                MpAction::Join => page::set_visitor_joined(),
                 MpAction::ToggleInvisible => {
                     let on = !self.mp.invisible;
                     self.mp_set_invisible(on, now);
@@ -551,7 +569,7 @@ impl App {
 
     fn mp_open(&mut self, open: bool) {
         if open {
-            // Opening « En ligne » closes « Traces · Photos ».
+            // Opening « En ligne » closes « Traces ».
             crate::tracks::push(crate::tracks::TrackAction::ClosePanel);
         }
         self.mp.open = open;
@@ -566,9 +584,6 @@ impl App {
         }
         if let Some(on) = v.get("invisible").and_then(|o| o.as_bool()) {
             self.mp_set_invisible(on, now);
-        }
-        if v.get("join").and_then(|o| o.as_bool()) == Some(true) {
-            page::set_visitor_joined();
         }
         if let Some(id) = v.get("select") {
             self.mp.selected = id.as_str().map(str::to_string);
@@ -715,7 +730,7 @@ impl App {
         self.mp_actions(now);
         self.mp_tick(now);
         crate::trail_mode::tick_pill(now / 1_000.0);
-        // « Traces · Photos » opened: « En ligne » closes.
+        // « Traces » opened: « En ligne » closes.
         let traces = self.track_state.panel_open;
         if traces && !self.mp.traces_open && self.mp.open {
             self.mp.open = false;
@@ -727,14 +742,16 @@ impl App {
         }
         self.duo_frame(now);
         self.mp_bodies(dt_ms, now);
+        self.adventure_overlays(view_proj, now / 1000.);
         self.mp_markers(view_proj, now);
         self.mp_paint(now);
     }
 
-    fn mp_bodies(&mut self, dt_ms: f64, now: f64) {
+    pub(super) fn mp_bodies(&mut self, dt_ms: f64, now: f64) {
         let eye = v3(self.camera.position);
         let offline = self.mp.roster.offline_since.is_some();
         struct Candidate {
+            outfit: Option<crate::outfit::Outfit>,
             id: String,
             feet: Vec3d,
             swimming: bool,
@@ -746,34 +763,141 @@ impl App {
         }
         let mut candidates = Vec::new();
         let mut inputs = Vec::new();
-        for p in &self.mp.roster.players {
-            let Some(s) = p.shown().filter(|_| p.has_position()) else {
-                continue;
-            };
-            let feet = [s.x, self.mp_ground(s.x, s.y), s.y];
-            let previous = self.mp.bodies.get(&p.id).map_or(BodyLod::None, |b| b.lod);
-            inputs.push(BodyInput {
-                distance: distance(eye, feet),
-                on_ground: s.mode.on_ground(),
-                fast: s.speed > FAST_REPLAY_MPS,
-                previous,
-            });
-            candidates.push(Candidate {
-                id: p.id.clone(),
-                feet,
-                swimming: self.mp_swimming(s.mode, s.x, s.y),
-                heading: s.heading_deg,
-                speed: if s.frozen || p.paused_since.is_some() {
-                    0.0
+        if let Some(a) = self.trail.adventure.as_ref() {
+            let mut bodies = a.bodies(now / 1000.);
+            let visitor = self.passing_hiker(dt_ms / 1000.);
+            if let Some(h) = visitor {
+                bodies.push(super::app_trail::adventure::presence::Body {
+                    id: hiker::HIKER.into(),
+                    point: h.point.to_array(),
+                    speed: h.speed,
+                    heading: h.heading,
+                    look: Some(crate::outfit::Outfit::ascent(h.coat)),
+                    partner: false,
+                    alpha: h.alpha,
+                });
+            }
+            self.mp
+                .bodies
+                .retain(|id, _| bodies.iter().any(|b| b.id == *id));
+            for body in bodies {
+                let [x, y] = body.point;
+                let height = if body.id == hiker::HIKER {
+                    let Some(height) = self.trail_surface(x, y) else {
+                        continue;
+                    };
+                    f64::from(height)
                 } else {
-                    s.speed
-                },
-                alpha: p.fade(now) * s.alpha,
-                colour: p.colour,
-                desat: p.desaturated(now, offline),
-            });
+                    self.mp_ground(x, y)
+                };
+                let feet = [x, height, y];
+                let previous = self
+                    .mp
+                    .bodies
+                    .get(&body.id)
+                    .map_or(BodyLod::None, |b| b.lod);
+                let d = distance(eye, feet);
+                inputs.push(BodyInput {
+                    distance: if body.partner && d < 70. { d * 0.28 } else { d },
+                    on_ground: true,
+                    fast: false,
+                    previous,
+                });
+                candidates.push(Candidate {
+                    id: body.id,
+                    feet,
+                    heading: body.heading,
+                    speed: body.speed,
+                    alpha: body.alpha,
+                    colour: if body.partner { 0 } else { 1 },
+                    swimming: false,
+                    desat: body.look.is_none(),
+                    outfit: body.look,
+                });
+            }
+        } else if let Some(race) = &self.race {
+            for rider in &race.riders {
+                let x = f64::from(rider.x);
+                let z = f64::from(rider.z);
+                let feet = [
+                    x,
+                    f64::from(
+                        super::app_trail::drawn_ground(
+                            &self.layout,
+                            &self.heights,
+                            &self.trail.drawn,
+                            self.relief.stride(),
+                            x,
+                            z,
+                        )
+                        .unwrap_or_else(|| self.ground_at(rider.x, rider.z)),
+                    ),
+                    z,
+                ];
+                let id = format!("race-{}", rider.bib);
+                let previous = self.mp.bodies.get(&id).map_or(BodyLod::None, |b| b.lod);
+                inputs.push(BodyInput {
+                    distance: distance(eye, feet),
+                    on_ground: true,
+                    fast: false,
+                    previous,
+                });
+                candidates.push(Candidate {
+                    outfit: None,
+                    id,
+                    feet,
+                    swimming: false,
+                    heading: rider.heading.into(),
+                    speed: rider.speed.into(),
+                    alpha: 1.,
+                    colour: rider.bib % PALETTE.len(),
+                    desat: false,
+                });
+            }
+        } else {
+            for p in &self.mp.roster.players {
+                let Some(s) = p.shown().filter(|_| p.has_position()) else {
+                    continue;
+                };
+                let feet = [s.x, self.mp_ground(s.x, s.y), s.y];
+                let previous = self.mp.bodies.get(&p.id).map_or(BodyLod::None, |b| b.lod);
+                inputs.push(BodyInput {
+                    distance: distance(eye, feet),
+                    on_ground: s.mode.on_ground(),
+                    fast: s.speed > FAST_REPLAY_MPS,
+                    previous,
+                });
+                candidates.push(Candidate {
+                    outfit: None,
+                    id: p.id.clone(),
+                    feet,
+                    swimming: self.mp_swimming(s.mode, s.x, s.y),
+                    heading: s.heading_deg,
+                    speed: if s.frozen || p.paused_since.is_some() {
+                        0.0
+                    } else {
+                        s.speed
+                    },
+                    alpha: p.fade(now) * s.alpha,
+                    colour: p.colour,
+                    desat: p.desaturated(now, offline),
+                });
+            }
         }
-        let mut lods = select_bodies(&inputs);
+        // The followed runner has a dedicated mesh. Keep both multiplayer
+        // slots available for nearby competitors, including the full podium.
+        let mut lods = if self.race.is_some() && !inputs.is_empty() {
+            let mut others = select_bodies(&inputs[1..]);
+            if self.race.as_ref().is_some_and(|race| race.eyes) {
+                self.gpu.runner.visible = false;
+                others.insert(0, BodyLod::None);
+            } else {
+                others.insert(0, BodyLod::Mesh0);
+            }
+            others
+        } else {
+            select_bodies(&inputs)
+        };
         let wants_mesh = lods
             .iter()
             .any(|l| matches!(l, BodyLod::Mesh0 | BodyLod::Mesh1));
@@ -795,7 +919,9 @@ impl App {
         let sun_up = ((light.elevation_deg - 2.0) / 6.0).clamp(0.0, 1.0);
         let dt = dt_ms / 1_000.0;
         let mut uniforms: Vec<(usize, RunnerUniform, bool, bool)> = Vec::new();
-        for (c, lod) in candidates.iter().zip(&lods) {
+        self.mp.lamps.clear();
+        for (index, (c, lod)) in candidates.iter().zip(&lods).enumerate() {
+            let mut head = None;
             let anim = self.mp.bodies.entry(c.id.clone()).or_default();
             anim.lod = *lod;
             let fade = anim.fade.update(*lod, dt_ms);
@@ -822,23 +948,45 @@ impl App {
                     });
                 }
                 BodyLod::Mesh0 | BodyLod::Mesh1 if slot < OTHER_SLOTS => {
+                    let visitor = self
+                        .trail
+                        .adventure
+                        .as_ref()
+                        .filter(|_| c.id == hiker::HIKER);
+                    let dt = if visitor.is_some_and(|a| a.playback.paused() || a.party.paused()) {
+                        0.
+                    } else {
+                        dt
+                    };
                     let weights = anim.blender.update(target_weights(c.speed, 0.0), dt);
                     let mut phases = anim.phases;
                     let Some(rig) = rig.as_ref() else {
                         continue;
                     };
-                    for (k, clip) in rig.clips.iter().enumerate().take(4) {
-                        let rate = if k == 0 {
-                            1.0
-                        } else {
-                            clip_rate(c.speed.max(0.01), f64::from(clip.speed_mps))
-                        };
-                        phases[k] = (phases[k] + (dt * rate) as f32 / clip.duration).fract();
-                    }
-                    phases[2] = phases[1];
+                    let cadence = if visitor.is_some() {
+                        pyren3d_terrain::trail_mode::anim::cadence_factor(
+                            pyren3d_terrain::aventure::SPEED,
+                        )
+                    } else {
+                        1.
+                    };
+                    rig.advance_phases(&mut phases, weights, c.speed, dt, cadence);
                     anim.swim.update(c.swimming, c.speed, dt);
                     let mut pose = rig.blend(weights, phases);
                     rig.swim_pose(&mut pose, anim.swim);
+                    if let Some(h) = visitor.and_then(|a| a.encounter.hiker) {
+                        rig.greet(&mut pose, h.side, h.greeting, h.nod, true);
+                        let (sin, cos) = c.heading.to_radians().sin_cos();
+                        let ground = |x: f32, z: f32| {
+                            let (x, z) = (x as f64, z as f64);
+                            let at = self.trail_surface(
+                                c.feet[0] - x * cos + z * sin,
+                                c.feet[2] + x * sin + z * cos,
+                            );
+                            at.map_or(0., |y| (y - c.feet[1] as f32).clamp(-0.45, 0.45))
+                        };
+                        rig.foot_ik(&mut pose, &ground, &|_, _| Vec3::Y, 1.);
+                    }
                     let mut joints = [[0.0f32; 16]; MAX_JOINTS];
                     for (j, m) in joints.iter_mut().zip(rig.skin_matrices(&pose)) {
                         *j = m;
@@ -850,19 +998,68 @@ impl App {
                     let shadow_on = *lod == BodyLod::Mesh0 && light.casts_shadows && !c.swimming;
                     let shadow = SHADOW_OPACITY * sun_up * alpha;
                     let n = Vec3::Y;
+                    let focus = self
+                        .race
+                        .as_ref()
+                        .filter(|_| index == 0)
+                        .map(|r| &r.riders[0]);
+                    if let Some(rider) = focus {
+                        if let Some(wardrobe) = self.trail.wardrobe.as_mut() {
+                            let look = crate::outfit::Outfit::race(
+                                rider.jacket,
+                                rider.poles,
+                                rider.flasks,
+                            );
+                            if let Some(mesh) = wardrobe.update(look, &mut joints, |_, _| 0.) {
+                                self.gpu.dress_runner(&mesh);
+                            }
+                        }
+                    }
+                    if focus.is_none() {
+                        if let Some(wardrobe) = self.trail.wardrobe.as_mut() {
+                            self.gpu
+                                .dress_other_runner(slot, wardrobe, c.outfit, &mut joints);
+                            head = Some(
+                                model * Mat4::from_cols_array(&joints[wardrobe.head as usize]),
+                            );
+                        }
+                    }
                     let uniform = RunnerUniform {
                         model: model.to_cols_array(),
-                        tee: colour,
+                        tee: if focus.is_some() {
+                            [1., 0.19, 0.025, 1.]
+                        } else {
+                            colour
+                        },
                         params: [alpha, shadow, desat, 0.0],
                         plane: [n.x, n.y, n.z, n.dot(feet)],
+                        snow: [0.; 4],
                         joints,
                     };
                     let anim = self.mp.bodies.get_mut(&c.id).expect("body");
                     anim.phases = phases;
+                    if focus.is_some() {
+                        self.gpu.write_runner(&uniform);
+                        self.gpu.runner.visible = true;
+                        self.gpu.runner.shadow_on = shadow_on;
+                        continue;
+                    }
                     uniforms.push((slot, uniform, *lod == BodyLod::Mesh0, shadow_on));
                     slot += 1;
                 }
                 BodyLod::Mesh0 | BodyLod::Mesh1 => {}
+            }
+            // Use the very same interpolated position and pose as the avatar.
+            // A lamp can still be seen when its body is too far for skinning.
+            if let Some(lamp) = c.outfit.and_then(|look| {
+                crate::adventure_headlamps::Lamp::new(
+                    look.headlamp(),
+                    Vec3::from_array(c.feet.map(|x| x as f32)),
+                    c.heading as f32,
+                    head,
+                )
+            }) {
+                self.mp.lamps.push(lamp);
             }
         }
         for (i, other) in self.gpu.runner.others.iter_mut().enumerate() {
@@ -1128,7 +1325,6 @@ impl App {
         let replaying = self.mode == CameraMode::Trail && local.mode == PlayMode::TrailReplay;
         let view = PanelView {
             rows,
-            join_offer: mp.request.is_none() && !mp.touch,
             invisible: mp.invisible,
             net,
             replay_note: replaying && mp.broadcasting(),

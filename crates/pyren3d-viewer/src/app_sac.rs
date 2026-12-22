@@ -9,8 +9,7 @@
 //!
 //! US-31: « Mettre / Retirer » a layer (30 s standing), the run's layers
 //! and thermal state in the Sac, the isolation bar at the planned effort
-//! (forecast's most demanding hour), the pills « Vous avez froid » and
-//! « Changement de couche ».
+//! (forecast's most demanding hour) and the « Vous avez froid » pill.
 //!
 //! Child module of `app`. The logic is `pyren3d_terrain::physio::{sac,
 //! sac_ui}`; the page side is `crate::sac`. Nothing here is broadcast (US-24).
@@ -95,7 +94,6 @@ impl App {
         for action in crate::sac::take_actions() {
             match action {
                 SacAction::Eat(i) => self.sac_eat(i),
-                SacAction::Go => self.sac_go(),
                 SacAction::Drink => self.sac_drink(),
                 SacAction::Refill => self.sac_refill(),
                 SacAction::Layer(i) => self.sac_layer(i),
@@ -201,6 +199,16 @@ impl App {
         let (near, in_reach) = self.water_near();
         // US-38 (38.1 A): a source without a potability tag with a filter
         // in the Sac: « Remplir et filtrer » (the source keeps its label).
+        if self.water.river_m.is_some()
+            && self.trail_run().is_none_or(|run| {
+                run.phase != pyren3d_terrain::sortie::sim::Phase::Running
+                    || run.arrived
+                    || run.pending.is_some()
+                    || run.rt.standing_still()
+            })
+        {
+            return;
+        }
         let unsure = near.as_ref().is_some_and(|n| !n.potable);
         let Some(rt) = self.trail_realiste_mut() else {
             return;
@@ -241,7 +249,6 @@ impl App {
     /// « Manger »: one portion of the run's stock (not of the preparation).
     /// Not in pause.
     fn sac_eat(&mut self, i: usize) {
-        let a = &Params::v1().alimentation;
         let Some(rt) = self.trail_realiste_mut() else {
             return;
         };
@@ -254,7 +261,7 @@ impl App {
             .get(i)
             .map(|s| s.nom.clone())
             .unwrap_or_default();
-        match rt.fuel.eat(a, i) {
+        match rt.take_portion(i) {
             Err(e) => ui::show_pill(e, 3.0, false, now_s()),
             Ok(g) => {
                 if let Some(run) = self.trail_run_mut() {
@@ -266,29 +273,6 @@ impl App {
                     });
                 }
             }
-        }
-    }
-
-    /// « Partir en Réaliste », the existing ways: the route in focus in
-    /// Découvrir (US-27), else the Réaliste sub-mode of the Trail (B), else
-    /// the Trail at the centre of the view (R). Without a profile, the US-25
-    /// form opens first.
-    fn sac_go(&mut self) {
-        if self.trail_realiste_active() {
-            return;
-        }
-        crate::sac::close();
-        if let Some(rank) = self.discover_focus().map(|f| f.0) {
-            self.discover_realiste_from_sac(rank);
-        } else if self.mode == CameraMode::Trail {
-            self.trail_go_realiste();
-        } else {
-            let (x, y) = self.centre_target().map(|p| (p[0], p[2])).unwrap_or((
-                f64::from(self.camera.position.x),
-                f64::from(self.camera.position.z),
-            ));
-            let heading = f64::from(self.camera.heading_deg);
-            self.trail_start_realiste_at(x, y, heading);
         }
     }
 
@@ -338,9 +322,7 @@ impl App {
         self.sac_water_pill(visible);
     }
 
-    /// US-31: « Changement de couche · 25 s » and « Vous avez froid » (before
-    /// the water pill: they outrank « Point d'eau » and « Flasques vides »,
-    /// never low reserves, the reminder, dehydration or a refill).
+    /// The action rail owns the countdown. Defer cold reminders until the change ends.
     fn sac_thermal_pill(&mut self, visible: bool) {
         let active = self.trail_realiste_active();
         let Some(t) = self
@@ -354,8 +336,8 @@ impl App {
             return;
         };
         let state = PillState {
-            change_left_s: t.changing().then_some(t.change_left_s),
-            cold_due: t.cold_message_due(),
+            change_left_s: None,
+            cold_due: !t.changing() && t.cold_message_due(),
         };
         let (pill, consumed) = thermal_pill(&state, ui::pill_text().as_deref());
         if consumed {
@@ -380,12 +362,16 @@ impl App {
             .filter(|_| visible && self.trail_realiste_active())
             .and_then(|rt| {
                 let h = rt.hydration.as_ref()?;
+                // The live HUD already shows the refill. Keep dehydration alerts available.
                 let d = h.deficit();
                 Some(WaterState {
-                    refill_left_s: h.refilling().then_some(h.refill_left_s),
+                    refill_left_s: None,
                     dehydrated: (d > p.hydratation.seuil_deshydratation).then(|| (d, h.cap(p))),
-                    near: near.as_ref().filter(|_| in_reach).map(|n| n.potable),
-                    empty: h.all_empty(),
+                    near: near
+                        .as_ref()
+                        .filter(|_| in_reach && !h.refilling() && self.water.river_m.is_none())
+                        .map(|n| n.potable),
+                    empty: !h.refilling() && h.all_empty() && self.water.river_m.is_none(),
                     filter: h.has_filter(),
                 })
             });
@@ -476,7 +462,7 @@ impl App {
             .water
             .nearest
             .map(|(i, _)| i)
-            .filter(|_| near.is_some());
+            .filter(|_| near.is_some() && self.water.river_m.is_none());
         let water = self.trail_realiste_ref().and_then(|rt| {
             let h = rt.hydration.as_ref()?;
             let hp = &rt.engine.params.hydratation;

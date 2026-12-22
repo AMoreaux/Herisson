@@ -1,0 +1,191 @@
+{
+  "races": {
+    "pm": {
+      "n": 132,
+      "baseline": 26921.0,
+      "groups": [
+        [
+          16651,
+          16994
+        ],
+        [
+          18022,
+          18448
+        ],
+        [
+          19162,
+          19249
+        ],
+        [
+          19856,
+          20498
+        ],
+        [
+          20557,
+          19783
+        ],
+        [
+          21555,
+          21287
+        ],
+        [
+          22276,
+          23004
+        ],
+        [
+          22621,
+          21355
+        ],
+        [
+          23216,
+          21134
+        ],
+        [
+          23662,
+          23945
+        ],
+        [
+          24097,
+          23681
+        ],
+        [
+          24678,
+          24632
+        ],
+        [
+          25373.0,
+          23651.0
+        ],
+        [
+          25685,
+          25095
+        ],
+        [
+          25960,
+          24871
+        ],
+        [
+          26594,
+          26691
+        ],
+        [
+          27397,
+          26780
+        ],
+        [
+          28163,
+          29399
+        ],
+        [
+          28486,
+          28192
+        ],
+        [
+          29233,
+          31090
+        ],
+        [
+          30264,
+          32096
+        ],
+        [
+          31008,
+          30939
+        ],
+        [
+          32180,
+          30275
+        ],
+        [
+          33379,
+          33857
+        ],
+        [
+          33864,
+          33954
+        ],
+        [
+          34192.0,
+          33034.0
+        ]
+      ]
+    },
+    "ws24": {
+      "n": 17,
+      "baseline": 97628.5,
+      "groups": [
+        [
+          55335,
+          54589
+        ],
+        [
+          60731.5,
+          58477.0
+        ],
+        [
+          73341.5,
+          78451.0
+        ]
+      ]
+    },
+    "ws23": {
+      "n": 20,
+      "baseline": 96132,
+      "groups": [
+        [
+          59314,
+          60048
+        ],
+        [
+          65762,
+          62782
+        ],
+        [
+          81538,
+          62466
+        ],
+        [
+          95457,
+          101427
+        ]
+      ]
+    },
+    "ws25": {
+      "n": 10,
+      "baseline": 95291.0,
+      "groups": [
+        [
+          55105,
+          52577
+        ],
+        [
+          77562,
+          75150
+        ]
+      ]
+    },
+    "ws26": {
+      "n": 14,
+      "baseline": 96762,
+      "groups": [
+        [
+          60658,
+          59159
+        ],
+        [
+          83369,
+          65459
+        ]
+      ]
+    }
+  },
+  "sources": {
+    "https://results.pikespeakmarathon.org/2022/PPM/": "fbbfe5f63795daea1ac46afa81b6fd7f40133cc0de658df633375e86346ddf09",
+    "https://results.pikespeakmarathon.org/2023/PPM/": "ec9e65b87048aefab9f8f594186e578669530751c987d16c355faad0323633b8",
+    "https://www.wser.org/wp-content/uploads/stats/wser2023.xlsx": "73ba15f69047b30dceb0e9f206cc9161c733d050e443d82533054d72db40a22d",
+    "https://www.wser.org/wp-content/uploads/stats/wser2024.xlsx": "8e237d5ffa4d2679a3567a5fe012bbc8c431424fcc54edde4c240be6a0b137e1",
+    "https://www.wser.org/wp-content/uploads/stats/wser2022.xlsx": "6811e53b2cf8f50031ff0580381056d3dff380c8777a8bd3bd372dbc3fafb8b4",
+    "https://www.wser.org/wp-content/uploads/stats/wser2025.xlsx": "168dd322f5081c1b2195da834f3ed7de33b4ce5ee9a997945f3d78f9c0cd531d",
+    "https://www.wser.org/wp-content/uploads/stats/wser2026.xlsx": "357e01cd2355a0d976ada10ecae8d03d470d7ee1caf2d120a7af5f2da41b273b"
+  }
+}

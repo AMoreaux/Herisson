@@ -23,55 +23,27 @@ test("an HTTP error keeps its status and code", () => {
   });
 });
 
-test("requestOtp passes the options through unchanged", async () => {
-  let seen = null;
-  useClientForTests({
-    auth: {
-      signInWithOtp: async (args) => {
-        seen = args;
-        return { error: null };
-      },
-    },
-  });
-  const options = {
-    email: "a@exemple.fr",
-    options: { shouldCreateUser: false, emailRedirectTo: "http://localhost:8080/" },
-  };
-  const reply = JSON.parse(await backend.requestOtp(JSON.stringify(options)));
-  assert.equal(reply.ok, true);
-  assert.deepEqual(seen, options);
-  assert.equal(seen.options.shouldCreateUser, false);
-});
-
-test("a refused request comes back as a failure object, never a throw", async () => {
-  useClientForTests({
-    auth: {
-      signInWithOtp: async () => ({
-        error: { status: 422, code: "otp_disabled", message: "Signups not allowed for otp" },
-      }),
-    },
-  });
-  const reply = JSON.parse(await backend.requestOtp('{"email":"x@y.fr"}'));
-  assert.equal(reply.ok, false);
-  assert.equal(reply.code, "otp_disabled");
-});
-
-test("verifyOtp is used for token_hash links, setSession for fragments", async () => {
+test("the bridge rejects legacy email payloads and never creates an email session", async () => {
+  assert.equal(backend.requestOtp, undefined);
   const calls = [];
-  const session = { user: { id: "u1", email: "a@exemple.fr" }, expires_at: 1 };
-  useClientForTests({
-    auth: {
-      verifyOtp: async (a) => (calls.push(["verify", a]), { data: { session }, error: null }),
-      setSession: async (a) => (calls.push(["set", a]), { data: { session }, error: null }),
-    },
-  });
-  const one = JSON.parse(await backend.completeLink('{"token_hash":"h","type":"email"}'));
-  assert.deepEqual(one.data, { uid: "u1", email: "a@exemple.fr", expires_at: 1 });
-  await backend.completeLink('{"access_token":"a","refresh_token":"r"}');
-  assert.deepEqual(calls, [
-    ["verify", { token_hash: "h", type: "email" }],
-    ["set", { access_token: "a", refresh_token: "r" }],
-  ]);
+  useClientForTests({ auth: {
+    verifyOtp: () => calls.push("email"),
+    setSession: () => calls.push("session"),
+    exchangeCodeForSession: () => calls.push("pkce"),
+  } });
+  for (const payload of [{ token_hash: "h", type: "email" }, { access_token: "a", refresh_token: "r" }]) {
+    assert.equal(JSON.parse(await backend.completeLink(JSON.stringify(payload))).ok, false);
+  }
+  assert.deepEqual(calls, []);
+});
+
+test("a rejected OAuth code returns a failure without a session", async () => {
+  useClientForTests({ auth: {
+    exchangeCodeForSession: async () => ({ error: { status: 400, code: "invalid_grant" } }),
+  } });
+  const result = JSON.parse(await backend.completeLink('{"code":"expired"}'));
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "invalid_grant");
 });
 
 test("sign-out removes the stored session even when the API fails", async () => {
@@ -116,4 +88,37 @@ test("an upsert refused for an unknown column keeps PGRST204 and the message", a
   assert.equal(reply.network, false);
   assert.match(reply.message, /point_times/);
   assert.deepEqual(sent[0].row.point_times, [[1, null]]);
+});
+test("password signup redirects confirmation to the viewer and accepts a pending session", async (t) => {
+  const previous = globalThis.location;
+  globalThis.location = { origin: "https://viewer.example" };
+  t.after(() => {
+    if (previous === undefined) delete globalThis.location;
+    else globalThis.location = previous;
+  });
+  let options;
+  let session = null;
+  useClientForTests({ auth: { signUp(input) {
+    options = input;
+    return { data: { session } };
+  } } });
+  const result = await backend.passwordAuth("a@example.org", " pass phrase ", true);
+  assert.deepEqual(options, {
+    email: "a@example.org", password: " pass phrase ",
+    options: { emailRedirectTo: "https://viewer.example/" },
+  });
+  assert.deepEqual(JSON.parse(result), { ok: true, data: null });
+  session = { user: { id: "123", email: options.email } };
+  const immediate = await backend.passwordAuth(options.email, " pass phrase ", true);
+  assert.equal(JSON.parse(immediate).data.uid, "123");
+});
+
+test("password login returns only session metadata and propagates errors", async () => {
+  useClientForTests({ auth: { signInWithPassword({ email, password }) {
+    if (password !== "correct") return { error: { code: "invalid_credentials", status: 400 } };
+    return { data: { session: { user: { id: "123", email }, access_token: "private" } } };
+  } } });
+  const login = async password => JSON.parse(await backend.passwordAuth("a@example.org", password, false));
+  assert.deepEqual((await login("correct")).data, { uid: "123", email: "a@example.org", expires_at: null });
+  assert.equal((await login("wrong")).code, "invalid_credentials");
 });

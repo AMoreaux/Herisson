@@ -28,6 +28,12 @@ pub fn runner_speed(s: f64, run: bool, glacier: bool, back: bool) -> f64 {
     v
 }
 
+/// Water overrides both slope and glacier speed in Contemplatif.
+pub(super) fn swim_speed(run: bool, back: bool) -> f64 {
+    let v = if run { 1.25 } else { 0.85 };
+    v * if back { BACK_FACTOR } else { 1.0 }
+}
+
 /// Replay of a track without timestamps (decision 24): Tobler × 2 along the
 /// track slope, no Shift, with the same floor.
 pub fn estimated_track_speed(s: f64) -> f64 {
@@ -49,7 +55,7 @@ pub fn slope_along(
 }
 
 /// Exponential smoothing of the slope (time constant 0.5 s).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct SlopeSmoother {
     value: Option<f64>,
 }
@@ -78,8 +84,9 @@ impl SlopeSmoother {
 }
 
 /// Why a step is refused.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Blocked {
+    Wall,
     /// Steeper than 50° along the movement; degrees, negative downhill.
     Slope(f64),
     Edge,
@@ -93,6 +100,7 @@ impl Blocked {
                 format!("Pente trop raide ({:.0}°, descente)", deg.abs())
             }
             Blocked::Slope(deg) => format!("Pente trop raide ({deg:.0}°)"),
+            Blocked::Wall => "Mur du refuge".to_string(),
             Blocked::Edge => "Limite de la carte".to_string(),
         }
     }
@@ -102,20 +110,34 @@ impl Blocked {
         match self {
             Blocked::Slope(deg) if deg < 0.0 => "slope-down",
             Blocked::Slope(_) => "slope-up",
+            Blocked::Wall => "wall",
             Blocked::Edge => "edge",
         }
     }
 }
 
-/// Glacier pill.
-pub const GLACIER_MESSAGE: &str = "Glacier · allure × 0,7";
-
 /// What the free run can ask the world.
 pub trait Terrain {
+    /// Recover a position inside a building from a save or a late terrain load.
+    fn outside_walls(&self, position: [f64; 2]) -> [f64; 2] {
+        position
+    }
+    /// First wall contact as a fraction of this movement segment.
+    fn wall_hit(&self, _from: [f64; 2], _to: [f64; 2]) -> Option<f64> {
+        None
+    }
     fn height(&self, x: f64, y: f64) -> Option<f32>;
     fn in_bounds(&self, x: f64, y: f64) -> bool;
     fn in_water(&self, x: f64, y: f64) -> bool;
     fn in_glacier(&self, x: f64, y: f64) -> bool;
+}
+
+fn check_coverage(terrain: &impl Terrain, x: f64, y: f64) -> Result<(), Blocked> {
+    if terrain.in_bounds(x, y) && terrain.height(x, y).is_some() {
+        Ok(())
+    } else {
+        Err(Blocked::Edge)
+    }
 }
 
 /// Checks a step from `(x, y)` to `(tx, ty)` along `dir_deg`.
@@ -127,9 +149,7 @@ pub fn check_step(
     ty: f64,
     dir_deg: f64,
 ) -> Result<(), Blocked> {
-    if !terrain.in_bounds(tx, ty) || terrain.height(tx, ty).is_none() {
-        return Err(Blocked::Edge);
-    }
+    check_coverage(terrain, tx, ty)?;
     // Do not treat noise in the lake DEM as a cliff. The bank is
     // checked in both directions, including the first step onto land.
     if terrain.in_water(tx, ty) && terrain.in_water(x, y) {
@@ -208,15 +228,13 @@ impl RunKeys {
         (axis(self.right, self.left), axis(self.forward, self.back))
     }
 
-    /// Direction asked, degrees, relative to the camera heading; `None` at rest.
-    pub fn direction(self, camera_heading_deg: f64) -> Option<f64> {
+    /// Direction asked, degrees, relative to the forward axis; `None` at rest.
+    pub fn direction(self, course_deg: f64) -> Option<f64> {
         let (side, ahead) = self.axes();
         if side == 0.0 && ahead == 0.0 {
             return None;
         }
-        Some(wrap_deg(
-            camera_heading_deg + side.atan2(ahead).to_degrees(),
-        ))
+        Some(wrap_deg(course_deg + side.atan2(ahead).to_degrees()))
     }
 
     /// Going backward (toward the camera): half speed.
@@ -249,10 +267,17 @@ pub fn turn_toward(heading: f64, target: f64, dt: f64) -> f64 {
 }
 
 /// State of the free runner.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct FreeRunner {
     pub x: f64,
     pub y: f64,
+    /// Forward axis for manual input, independent of body and camera lag.
+    pub course_deg: f64,
+    /// Ground point selected in Découverte, in local east/north metres.
+    pub target: Option<[f64; 2]>,
+    /// Course with a short preview of the next bend.
+    pub look_deg: f64,
+    pub reversing: bool,
     /// Body heading, degrees.
     pub heading: f64,
     /// Speed of the last frame, m/s (0 when refused).
@@ -270,6 +295,10 @@ impl FreeRunner {
             x,
             y,
             heading: wrap_deg(heading),
+            course_deg: wrap_deg(heading),
+            target: None,
+            look_deg: wrap_deg(heading),
+            reversing: false,
             speed: 0.0,
             slope: SlopeSmoother::default(),
             blocked: None,
@@ -284,48 +313,208 @@ impl FreeRunner {
     }
 }
 
+/// Intermediate bends live outside the copyable runner. The HUD and the
+/// ground marker always see the final destination, even around a hairpin.
+#[derive(Default)]
+pub struct WalkPath {
+    bends: Vec<[f64; 2]>,
+    remaining: f64,
+}
+
+impl WalkPath {
+    pub fn start(&mut self, runner: &mut FreeRunner, mut line: Vec<[f64; 2]>) {
+        self.remaining = line
+            .windows(2)
+            .map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]))
+            .sum();
+        runner.target = line.pop().filter(|_| self.remaining > 1e-6);
+        line.reverse();
+        line.pop(); // The first point was the runner's current position.
+        self.bends = line;
+    }
+
+    pub fn remaining(&self, runner: &FreeRunner) -> Option<f64> {
+        runner.target.map(|_| self.remaining)
+    }
+
+    /// Remaining GPS polyline, starting exactly at the current position.
+    pub fn resume_line(&self, runner: &FreeRunner) -> Option<Vec<[f64; 2]>> {
+        let goal = runner.target?;
+        Some(
+            std::iter::once([runner.x, runner.y])
+                .chain(self.bends.iter().rev().copied())
+                .chain(std::iter::once(goal))
+                .collect(),
+        )
+    }
+
+    /// The path supplies a direction and a distance cap, never a pace.
+    /// Apply the step only after the physical and equipment checks succeed.
+    pub fn steering(&self, runner: &FreeRunner) -> Option<(f64, f64)> {
+        let goal = runner.target?;
+        let [x, y] = self.bends.last().copied().unwrap_or(goal);
+        let (dx, dy) = (x - runner.x, y - runner.y);
+        Some((wrap_deg(dx.atan2(dy).to_degrees()), dx.hypot(dy)))
+    }
+
+    pub fn commit_step(&mut self, runner: &mut FreeRunner, moved: f64) {
+        let Some((_, distance)) = self.steering(runner) else {
+            return;
+        };
+        self.remaining = (self.remaining - moved).max(0.);
+        if runner.blocked.is_some() || (distance <= 1e-6 && self.bends.pop().is_none()) {
+            runner.target = None;
+            runner.speed = 0.;
+        }
+    }
+
+    pub fn advance(
+        &mut self,
+        runner: &mut FreeRunner,
+        keys: RunKeys,
+        dt: f64,
+        terrain: &impl Terrain,
+    ) -> f64 {
+        let goal = runner.target;
+        if goal.is_none() || keys.forward || keys.back || keys.left || keys.right {
+            return free_step(runner, keys, runner.course_deg, None, dt, terrain);
+        }
+        if !dt.is_finite() || dt <= 0. {
+            return 0.;
+        }
+        let mut left = dt;
+        let mut distance = 0.;
+        // Each iteration either ends this step or removes one bend. Even
+        // repeated points at the same coordinates cannot stall the loop.
+        while left > 0. {
+            runner.target = self.bends.last().copied().or(goal);
+            let step = timed_step(runner, keys, runner.course_deg, None, left, terrain);
+            distance += step.distance;
+            if runner.blocked.is_some() {
+                break;
+            }
+            if runner.target.is_some() {
+                runner.target = goal;
+                break;
+            }
+            if self.bends.pop().is_none() {
+                break;
+            }
+            runner.target = goal;
+            left -= step.seconds;
+            if left <= 0. {
+                runner.speed = distance / dt;
+            }
+        }
+        self.remaining = (self.remaining - distance).max(0.);
+        distance
+    }
+}
+
+#[derive(Default)]
+struct Step {
+    distance: f64,
+    seconds: f64,
+}
+
 /// One frame of the free run. `guide` replaces the asked direction when the
-/// runner is snapped to a trail (movement projected on its tangent) and adds
-/// a pull toward the way, metres this frame.
+/// runner follows a trail. Only the automated test drive supplies a nonzero
+/// position correction. Manual movement always covers the computed step.
 pub fn free_step(
     runner: &mut FreeRunner,
     keys: RunKeys,
-    camera_heading_deg: f64,
+    course_deg: f64,
     guide: Option<(f64, [f64; 2])>,
     dt: f64,
     terrain: &impl Terrain,
 ) -> f64 {
+    timed_step(runner, keys, course_deg, guide, dt, terrain).distance
+}
+
+fn timed_step(
+    runner: &mut FreeRunner,
+    keys: RunKeys,
+    course_deg: f64,
+    guide: Option<(f64, [f64; 2])>,
+    dt: f64,
+    terrain: &impl Terrain,
+) -> Step {
     let swimming = terrain.in_water(runner.x, runner.y);
-    free_step_with(
+    let mut keys = keys;
+    let mut course = course_deg;
+    let mut limit = f64::INFINITY;
+    if keys.forward || keys.back || keys.left || keys.right {
+        runner.target = None;
+    }
+    if let Some([x, y]) = runner.target {
+        let (dx, dy) = (x - runner.x, y - runner.y);
+        let distance = dx.hypot(dy);
+        if distance <= 1e-6 {
+            runner.target = None;
+        } else {
+            course = wrap_deg(dx.atan2(dy).to_degrees());
+            runner.course_deg = course;
+            keys.forward = true;
+            limit = distance;
+        }
+    }
+    let step = move_runner::<true>(
         runner,
         keys,
-        camera_heading_deg,
-        guide,
+        course,
+        if runner.target.is_some() { None } else { guide },
         dt,
         terrain,
         |s, sprint, ice, back| {
-            if swimming {
-                let v = if sprint { 1.25 } else { 0.85 };
-                v * if back { BACK_FACTOR } else { 1.0 }
+            let speed = if swimming {
+                swim_speed(sprint, back)
             } else {
                 runner_speed(s, sprint, ice, back)
-            }
+            };
+            (speed, limit)
         },
-    )
+    );
+    if let Some([x, y]) = runner.target {
+        if runner.blocked.is_some() || (x - runner.x).hypot(y - runner.y) <= 1e-6 {
+            runner.target = None;
+            runner.speed = 0.;
+        }
+    }
+    step
 }
 
-/// [`free_step`] with another speed law `speed(slope, shift, glacier,
-/// backward)`, m/s: the Réaliste sub-mode (US-25) moves with the same keys,
-/// guide and refusals, at the speed of the physiological model.
+/// Physiological movement keeps the slope limit and its own speed law.
 pub fn free_step_with(
     runner: &mut FreeRunner,
     keys: RunKeys,
-    camera_heading_deg: f64,
+    course_deg: f64,
     guide: Option<(f64, [f64; 2])>,
     dt: f64,
     terrain: &impl Terrain,
     mut speed: impl FnMut(f64, bool, bool, bool) -> f64,
 ) -> f64 {
+    move_runner::<false>(
+        runner,
+        keys,
+        course_deg,
+        guide,
+        dt,
+        terrain,
+        |s, run, ice, back| (speed(s, run, ice, back), f64::INFINITY),
+    )
+    .distance
+}
+
+fn move_runner<const DISCOVERY: bool>(
+    runner: &mut FreeRunner,
+    keys: RunKeys,
+    course_deg: f64,
+    guide: Option<(f64, [f64; 2])>,
+    dt: f64,
+    terrain: &impl Terrain,
+    // Requested speed and the distance available on this leg.
+    mut pace: impl FnMut(f64, bool, bool, bool) -> (f64, f64),
+) -> Step {
     runner.swimming = terrain.in_water(runner.x, runner.y);
     runner.on_glacier = !runner.swimming && terrain.in_glacier(runner.x, runner.y);
     let guide = if runner.swimming {
@@ -334,31 +523,56 @@ pub fn free_step_with(
     } else {
         guide
     };
-    let Some(asked) = keys.direction(camera_heading_deg) else {
+    runner.reversing = false;
+    let Some(asked) = keys.direction(course_deg) else {
         runner.speed = 0.0;
         runner.blocked = None;
-        return 0.0;
+        return Step::default();
     };
     if dt <= 0.0 || !dt.is_finite() {
-        return 0.0;
+        return Step::default();
     }
     let dir = guide.map_or(asked, |(tangent, _)| tangent);
-    runner.heading = turn_toward(runner.heading, dir, dt);
+    let back = keys.backward() && guide.is_none();
+    runner.reversing = back && !runner.swimming;
+    let facing = if runner.reversing {
+        wrap_deg(dir + 180.)
+    } else {
+        dir
+    };
     let sample = |sx: f64, sy: f64| terrain.height(sx, sy);
     let raw = if runner.swimming {
         0.0
     } else {
         slope_along(runner.x, runner.y, dir, &sample).unwrap_or(0.0)
     };
-    let s = runner.slope.push(raw, dt);
-    let back = keys.backward() && guide.is_none();
-    let v = speed(s, keys.run, runner.on_glacier, back);
+    let mut slope = runner.slope;
+    let (v, limit) = pace(slope.push(raw, dt), keys.run, runner.on_glacier, back);
+    let step = (v * dt).min(limit);
+    // Turning and slope smoothing share the same time budget as movement.
+    let seconds = if v * dt > limit { step / v } else { dt };
+    if seconds < dt {
+        runner.slope.push(raw, seconds);
+    } else {
+        runner.slope = slope;
+    }
+    runner.heading = turn_toward(runner.heading, facing, seconds);
     let h = dir.to_radians();
-    let step = v * dt;
     let pull = guide.map_or([0.0, 0.0], |(_, pull)| pull);
     let tx = runner.x + h.sin() * step + pull[0];
     let ty = runner.y + h.cos() * step + pull[1];
-    match check_step(terrain, runner.x, runner.y, tx, ty, dir) {
+    let hit = terrain.wall_hit([runner.x, runner.y], [tx, ty]);
+    let fraction = hit.map_or(1., |t| (t - 1e-7).max(0.));
+    let (tx, ty) = (
+        runner.x + (tx - runner.x) * fraction,
+        runner.y + (ty - runner.y) * fraction,
+    );
+    let allowed = if DISCOVERY {
+        check_coverage(terrain, tx, ty)
+    } else {
+        check_step(terrain, runner.x, runner.y, tx, ty, dir)
+    };
+    match allowed {
         Ok(()) => {
             let water = terrain.in_water(tx, ty);
             if water != runner.swimming {
@@ -366,16 +580,22 @@ pub fn free_step_with(
                 runner.swimming = water;
                 runner.on_glacier = !water && terrain.in_glacier(tx, ty);
             }
+            if guide.is_some() {
+                runner.course_deg = dir;
+            }
             runner.x = tx;
             runner.y = ty;
-            runner.speed = v;
-            runner.blocked = None;
-            step
+            runner.speed = if hit.is_some() { 0. } else { v };
+            runner.blocked = hit.map(|_| Blocked::Wall);
+            Step {
+                distance: step * fraction,
+                seconds: seconds * fraction,
+            }
         }
         Err(blocked) => {
             runner.speed = 0.0;
             runner.blocked = Some(blocked);
-            0.0
+            Step::default()
         }
     }
 }
@@ -403,6 +623,293 @@ pub(crate) mod tests {
         }
         fn in_glacier(&self, _x: f64, y: f64) -> bool {
             y < -100.0
+        }
+    }
+
+    #[test]
+    fn gps_with_physiological_speed_respects_bends_and_stops_at_obstacles() {
+        let mut runner = FreeRunner::new(0., 0., 0.);
+        let mut path = WalkPath::default();
+        path.start(&mut runner, vec![[0., 0.], [0., 2.], [3., 2.]]);
+        assert_eq!(path.steering(&runner), Some((0., 2.)));
+        runner.y = 2.;
+        path.commit_step(&mut runner, 2.);
+        assert_eq!(path.remaining(&runner), Some(3.));
+        assert_eq!(path.steering(&runner), Some((90., 3.)));
+        let line = path.resume_line(&runner).unwrap();
+        assert_eq!(line, vec![[0., 2.], [3., 2.]]);
+        runner.blocked = Some(Blocked::Edge);
+        path.commit_step(&mut runner, 0.);
+        assert_eq!(runner.target, None);
+        assert!(path.resume_line(&runner).is_none());
+        path.start(&mut runner, line);
+        runner.blocked = None;
+        runner.x = 3.;
+        path.commit_step(&mut runner, 3.);
+        assert_eq!(runner.target, None);
+    }
+
+    #[test]
+    fn gps_duration_is_independent_of_point_density_and_frame_rate() {
+        let plane = Plane { deg: 0. };
+        for (start, speed) in [(0., runner_speed(0., false, false, false)), (110., 0.85)] {
+            for (fps, scale) in [
+                (30., 1.),
+                (60., 1.),
+                (120., 1.),
+                (30., 50.),
+                (60., 50.),
+                (120., 50.),
+            ] {
+                let frame = f64::from(1.0_f32 / fps) * scale;
+                let dt = frame / (frame * 10.).ceil();
+                for n in [1, 10, 100, 500, 1000] {
+                    let mut runner = FreeRunner::new(start, 0., 90.);
+                    let mut path = WalkPath::default();
+                    path.start(
+                        &mut runner,
+                        (0..=n)
+                            .map(|k| [start + 100. * k as f64 / n as f64, 0.])
+                            .collect(),
+                    );
+                    let (mut t, mut distance) = (0., 0.);
+                    while runner.target.is_some() && t < 180. {
+                        distance += path.advance(&mut runner, RunKeys::default(), dt, &plane);
+                        t += dt;
+                    }
+                    assert!(
+                        (t - 100. / speed).abs() <= dt + 1e-8,
+                        "{fps} fps x{scale}, {n} segments: {t}"
+                    );
+                    assert!((distance - 100.).abs() < 1e-6);
+                    assert_eq!(runner.speed, 0.);
+                    assert!(runner.target.is_none());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn gps_spends_time_on_each_leg_and_skips_duplicate_points() {
+        let mut runner = FreeRunner::new(0., 0., 0.);
+        let mut path = WalkPath::default();
+        path.start(
+            &mut runner,
+            vec![
+                [0., 0.],
+                [0., 0.],
+                [0., 0.05],
+                [0., 0.05],
+                [0.05, 0.05],
+                [0.05, 1.],
+            ],
+        );
+        let plane = Plane { deg: 0. };
+        let keys = RunKeys {
+            run: true,
+            ..Default::default()
+        };
+        let speed = runner_speed(0., true, false, false);
+        let distance = path.advance(&mut runner, keys, 0.1, &plane);
+        assert!((distance - speed * 0.1).abs() < 1e-8);
+        assert!((runner.x - 0.05).abs() < 1e-8 && (runner.y - distance + 0.05).abs() < 1e-8);
+        assert!((path.remaining(&runner).unwrap() + distance - 1.05).abs() < 1e-8);
+        assert_eq!(runner.target, Some([0.05, 1.]));
+        assert!(runner.heading.abs() < 1e-8);
+        assert!((runner.speed - speed).abs() < 1e-8);
+    }
+
+    #[test]
+    fn gps_uses_the_new_terrain_for_the_remaining_time() {
+        let mut runner = FreeRunner::new(99.95, 0., 90.);
+        let mut path = WalkPath::default();
+        path.start(&mut runner, vec![[99.95, 0.], [100.05, 0.], [120., 0.]]);
+        let plane = Plane { deg: 0. };
+        let before = runner;
+        for dt in [0., -1., f64::NAN] {
+            assert_eq!(
+                path.advance(&mut runner, RunKeys::default(), dt, &plane),
+                0.
+            );
+            assert_eq!(runner, before);
+        }
+        let step = path.advance(&mut runner, RunKeys::default(), 0.1, &plane);
+        let water_time = 0.1 - 0.1 / runner_speed(0., false, false, false);
+        assert!(runner.swimming && (step - 0.1 - 0.85 * water_time).abs() < 1e-8);
+        assert_eq!(runner.speed, 0.85);
+    }
+
+    #[test]
+    fn gps_stops_on_a_blocked_second_leg_without_consuming_the_rest() {
+        let mut runner = FreeRunner::new(0., 999.9, 0.);
+        let mut path = WalkPath::default();
+        path.start(
+            &mut runner,
+            vec![[0., 999.9], [0., 999.95], [0., 1001.], [0., 999.]],
+        );
+        let step = path.advance(&mut runner, RunKeys::default(), 0.1, &Plane { deg: 0. });
+        assert!((step - 0.05).abs() < 1e-8);
+        assert_eq!(runner.blocked, Some(Blocked::Edge));
+        assert_eq!(runner.target, None);
+        assert_eq!(runner.speed, 0.);
+    }
+
+    #[test]
+    fn discovery_visits_each_bend_and_tracks_the_full_distance() {
+        let plane = Plane { deg: 0. };
+        let mut runner = FreeRunner::new(0., 0., 0.);
+        let mut path = WalkPath::default();
+        path.start(&mut runner, vec![[0., 0.], [0., 3.], [4., 3.]]);
+        assert_eq!(path.remaining(&runner), Some(7.));
+        let mut total = 0.;
+        for _ in 0..100 {
+            if runner.target.is_none() {
+                break;
+            }
+            assert_eq!(runner.target, Some([4., 3.]));
+            total += path.advance(&mut runner, RunKeys::default(), 0.1, &plane);
+            assert!(runner.x.abs() < 1e-6 || (runner.y - 3.).abs() < 1e-6);
+        }
+        assert!((total - 7.).abs() < 1e-6);
+        assert!(path.remaining(&runner).is_none());
+        assert_eq!(runner.speed, 0.);
+    }
+
+    #[test]
+    fn discovery_drops_bends_on_retarget_input_or_blockage() {
+        let mut runner = FreeRunner::new(0., 0., 0.);
+        let mut path = WalkPath::default();
+        path.start(&mut runner, vec![[0., 0.], [0., 3.], [4., 3.]]);
+        path.start(&mut runner, vec![[0., 0.], [4., 0.]]);
+        path.advance(&mut runner, RunKeys::default(), 0.1, &Plane { deg: 0. });
+        assert!(runner.x > 0. && runner.y.abs() < 1e-6);
+        path.advance(
+            &mut runner,
+            RunKeys {
+                back: true,
+                ..Default::default()
+            },
+            0.1,
+            &Plane { deg: 0. },
+        );
+        assert_eq!(runner.target, None);
+        runner.y = 999.99;
+        let here = [runner.x, runner.y];
+        path.start(&mut runner, vec![here, [0., 1002.], [4., 1002.]]);
+        path.advance(&mut runner, RunKeys::default(), 0.1, &Plane { deg: 60. });
+        assert!(runner.blocked.is_some() && runner.target.is_none());
+    }
+
+    #[test]
+    fn click_walks_to_exact_point_and_stops_even_with_a_trail_guide() {
+        for hz in [10, 30, 60, 120] {
+            let plane = Plane { deg: 0. };
+            let mut runner = FreeRunner::new(0., 0., 180.);
+            runner.target = Some([3., 4.]);
+            let mut total = 0.;
+            for _ in 0..3 * hz {
+                let course = runner.course_deg;
+                total += free_step(
+                    &mut runner,
+                    RunKeys::default(),
+                    course,
+                    Some((180., [0., 0.])),
+                    1. / f64::from(hz),
+                    &plane,
+                );
+            }
+            assert_eq!(runner.target, None);
+            assert_eq!(runner.speed, 0.);
+            assert!((runner.x - 3.).hypot(runner.y - 4.) < 1e-6);
+            assert!((total - 5.).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn a_new_target_redirects_the_runner_and_manual_input_cancels() {
+        let plane = Plane { deg: 0. };
+        let mut runner = FreeRunner::new(0., 0., 0.);
+        runner.target = Some([10., 0.]);
+        let sprint = RunKeys {
+            run: true,
+            ..Default::default()
+        };
+        free_step(&mut runner, sprint, 0., None, 0.1, &plane);
+        assert!(runner.x > runner_speed(0., false, false, false) * 0.1);
+        let x = runner.x;
+        runner.target = Some([x, -10.]);
+        free_step(&mut runner, sprint, 90., None, 0.1, &plane);
+        assert!(runner.y < 0.);
+        assert!((runner.x - x).abs() < 1e-6);
+        let keys = RunKeys::from_codes(["ArrowUp"]);
+        free_step(&mut runner, keys, 90., None, 0.1, &plane);
+        assert_eq!(runner.target, None);
+        assert!(runner.x > x);
+    }
+
+    #[test]
+    fn a_click_crosses_the_bank_and_respects_the_map_edge() {
+        let mut swimmer = FreeRunner::new(99.9, 0., 0.);
+        swimmer.target = Some([100.4, 0.]);
+        for _ in 0..10 {
+            free_step(
+                &mut swimmer,
+                RunKeys::default(),
+                0.,
+                None,
+                0.1,
+                &Plane { deg: 0. },
+            );
+        }
+        assert!(swimmer.swimming && swimmer.target.is_none());
+        assert!((swimmer.x - 100.4).abs() < 1e-6);
+        let mut runner = FreeRunner::new(0., 999.99, 0.);
+        runner.target = Some([0., 1002.]);
+        free_step(
+            &mut runner,
+            RunKeys::default(),
+            0.,
+            None,
+            0.1,
+            &Plane { deg: 0. },
+        );
+        assert_eq!(runner.blocked, Some(Blocked::Edge));
+        assert_eq!(runner.target, None);
+        assert_eq!(runner.y, 999.99);
+    }
+
+    #[test]
+    fn held_keys_do_not_rotate_the_input_axis() {
+        for hz in [30, 60, 120] {
+            for (codes, angle) in [
+                (vec!["ArrowLeft"], -90.),
+                (vec!["ArrowRight"], 90.),
+                (vec!["ArrowUp", "ArrowRight"], 45.),
+                (vec!["ArrowDown"], 180.),
+                (vec!["ArrowDown", "ArrowLeft"], -135.),
+            ] {
+                let mut runner = FreeRunner::new(0., 0., 12.);
+                let keys = RunKeys::from_codes(codes);
+                let mut travelled = 0.;
+                for _ in 0..2 * hz {
+                    let course = runner.course_deg;
+                    travelled += free_step(
+                        &mut runner,
+                        keys,
+                        course,
+                        None,
+                        1. / f64::from(hz),
+                        &Plane { deg: 0. },
+                    );
+                }
+                let dir = (12_f64 + angle).to_radians();
+                assert!((runner.x - travelled * dir.sin()).abs() < 1e-8);
+                assert!((runner.y - travelled * dir.cos()).abs() < 1e-8);
+                assert_eq!(runner.reversing, keys.backward());
+                if keys.back && !keys.left {
+                    assert_eq!(runner.heading, 12.);
+                }
+            }
         }
     }
 
@@ -471,6 +978,29 @@ pub(crate) mod tests {
             t += 0.01;
         }
         assert!((v - (1.0 - (-1.0f64).exp())).abs() < 0.01, "{v}");
+    }
+
+    #[test]
+    fn discovery_crosses_steep_ice_by_keyboard_and_gps_without_changing_race_limits() {
+        let steep = Plane { deg: 65. };
+        let mut runner = FreeRunner::new(0., -150., 0.);
+        let keys = RunKeys::from_codes(["ArrowUp"]);
+        free_step_with(&mut runner, keys, 0., None, 0.1, &steep, runner_speed);
+        assert!(matches!(runner.blocked, Some(Blocked::Slope(_))));
+        assert_eq!(runner.y, -150.);
+        free_step(&mut runner, keys, 0., None, 0.1, &steep);
+        assert!(runner.y > -150. && runner.on_glacier && runner.blocked.is_none());
+        let mut path = WalkPath::default();
+        let start = [runner.x, runner.y];
+        path.start(&mut runner, vec![start, [0., -149.], [0., -151.]]);
+        for _ in 0..100 {
+            path.advance(&mut runner, RunKeys::default(), 0.1, &steep);
+            if runner.target.is_none() {
+                break;
+            }
+        }
+        assert!(runner.target.is_none() && runner.blocked.is_none());
+        assert!((runner.y + 151.).abs() < 1e-6);
     }
 
     #[test]

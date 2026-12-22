@@ -225,6 +225,98 @@ fn manual(pos: [f64; 3], moved: f64) -> Motion {
 // --- lifecycle ---------------------------------------------------------
 
 #[test]
+fn slow_climb_requires_effort_below_the_moving_time_threshold() {
+    let mut route = profile_of(
+        &[vec![[0., 0.], [100., 0.]]],
+        &|x, _| Some(2300. + 0.75 * x),
+        false,
+    );
+    for point in std::sync::Arc::make_mut(&mut route.pts) {
+        point.difficulty = Some(Difficulty::T3);
+    }
+    let bag = sac(vec![], vec![flasks(1)], vec![]);
+    let mut run = Sortie::new(rt(&bag), Some(route), Setup::default());
+    run.rt.control.set_intensity(30);
+    run.start(true, [0., 0., 2300.]);
+    let mut resting = run.clone();
+    for _ in 0..180 {
+        run.step(Motion::Route);
+        resting.step(manual([0., 0., 2300.], 0.));
+    }
+    assert_eq!(run.clock_s, 180);
+    assert!(run.samples.iter().all(|q| q.speed_mps > 0. && !q.moving));
+    assert!(run.rt.session.ascent_m > 10.);
+    assert_eq!(run.rt.state.moving_s, 180.);
+    assert!(run.rt.state.stopped.is_none());
+    assert!(run.rt.state.glycogen_g < resting.rt.state.glycogen_g);
+    assert!(run.rt.fatigue.legs > resting.rt.fatigue.legs);
+    assert!(run.samples.last().unwrap().hr > resting.samples.last().unwrap().hr + 20.);
+    assert_eq!(run.rt.session.moving_s, 0.);
+    assert_eq!(totals(&run.samples, 0., 0.).moving_s, 0);
+    assert_eq!(run.trace.stopped_s(), 0);
+    assert_eq!(resting.trace.stopped_s(), 180);
+
+    run.rt.drink().unwrap();
+    assert_eq!(run.rt.refill(), Ok(20.));
+    let before = run.cursor_d;
+    for _ in 0..20 {
+        run.step(Motion::Route);
+    }
+    assert_eq!(run.cursor_d, before);
+    assert_eq!(run.rt.state.moving_s, 180.);
+    assert!(run.rt.state.stopped.is_some());
+    autoplay(&mut run, 1., 60., false, 2000);
+    assert!(run.arrived);
+    let report = build(
+        &run,
+        &BilanContext {
+            estimated_s: Some(600.),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let causes = report.estimate.unwrap().causes;
+    assert!(causes.contains(&("Arrêts".into(), super::text::hms(20))));
+    let slow = super::text::hms(run.clock_s - 20);
+    assert!(causes.contains(&("Progression lente".into(), slow)));
+    assert_eq!(report.analysis.unwrap().stops, [0, 0, 20, 0, 0, 0]);
+}
+
+#[test]
+fn moving_time_threshold_only_filters_land_statistics() {
+    let mut run = Sortie::new(rt(&Sac::default()), None, Setup::default());
+    run.start(false, [0., 0., 1500.]);
+    let mut x = 0.;
+    for (metres, counted) in [(0.199, false), (0.2, true), (0.201, true), (0., false)] {
+        x += metres;
+        run.step(manual([x, 0., 1500.], metres));
+        assert_eq!(run.samples.last().unwrap().moving, counted);
+        assert_eq!(run.rt.state.stopped.is_some(), metres == 0.);
+    }
+    assert_eq!(run.rt.state.moving_s, 3.);
+    assert_eq!(run.rt.session.moving_s, 2.);
+    assert_eq!(run.trace.stopped_s(), 1);
+    for metres in [0.1, 0.] {
+        x += metres;
+        let frame = run
+            .step(Motion::Manual(ManualInput {
+                pos: [x, 0., 1500.],
+                moved_m: metres,
+                slope: 0.,
+                difficulty: None,
+                surface: Surface::Water,
+                boost: false,
+            }))
+            .frame
+            .unwrap();
+        assert!(frame.readout.vo2r > 0.);
+        assert_eq!(run.samples.last().unwrap().moving, metres > 0.);
+    }
+    assert_eq!(run.rt.session.moving_s, 3.);
+    assert_eq!(run.trace.stopped_s(), 2);
+}
+
+#[test]
 fn ready_without_moving_gives_no_bilan() {
     let s = Sortie::new(rt(&Sac::default()), None, setup(Gestion::Auto, None));
     assert_eq!(s.phase, Phase::Ready);
@@ -234,6 +326,79 @@ fn ready_without_moving_gives_no_bilan() {
     assert!(s.step(manual([0.0, 0.0, 0.0], 0.0)).frame.is_none());
     assert_eq!(s.clock_s, 0);
     assert!(s.samples.is_empty());
+}
+
+#[test]
+fn late_start_does_not_pause_for_an_already_frozen_sky() {
+    for until_sunset in [3600., 1800., -600.] {
+        let mut settings = setup(Gestion::Auto, None);
+        settings.sunset_unix_s = Some(settings.start_unix_s + until_sunset);
+        let mut run = Sortie::new(rt(&Sac::default()), Some(line(500., 0.)), settings);
+        run.start(true, [0., 0., 1500.]);
+        for _ in 0..5 {
+            run.step(Motion::Route);
+        }
+        assert_eq!(run.phase, Phase::Running);
+        assert_eq!(run.clock_s, 5);
+        assert!(run.cursor_d > 0.);
+        assert!(run.pending.is_none());
+    }
+}
+
+#[test]
+fn late_start_keeps_the_sunset_warning_in_the_forecast_and_log() {
+    let mut settings = setup(Gestion::Auto, None);
+    settings.sunset_unix_s = Some(settings.start_unix_s - 600.);
+    let route = line(100., 0.);
+    let runner = rt(&Sac::default());
+    let mut ghost = GhostRun::new(runner.clone(), route.clone(), settings.clone());
+    ghost.run_all();
+    assert_eq!(
+        summary(&ghost).vigilance[3].0,
+        crate::fantome::generate::Status::Alert
+    );
+
+    let mut run = Sortie::new(runner, Some(route), settings);
+    run.start(true, [0., 0., 1500.]);
+    assert!(run.step(Motion::Route).alert.is_none());
+    assert_eq!(run.alerts, ghost.sortie.alerts);
+}
+
+#[test]
+fn crossing_the_light_threshold_during_a_run_still_pauses_once() {
+    let mut settings = setup(Gestion::Auto, None);
+    settings.sunset_unix_s = Some(settings.start_unix_s + 3602.);
+    let mut run = Sortie::new(rt(&Sac::default()), Some(line(500., 0.)), settings);
+    run.start(true, [0., 0., 1500.]);
+    run.step(Motion::Route);
+    assert_eq!(run.phase, Phase::Running);
+    run.step(Motion::Route);
+    assert_eq!(run.phase, Phase::Paused);
+    assert_eq!(run.pending.unwrap().kind, AlertKind::Sunset);
+    run.resume(false);
+    run.step(Motion::Route);
+    assert_eq!(run.phase, Phase::Running);
+}
+
+#[test]
+fn manual_takeover_starts_at_normal_speed_and_pause_keeps_the_selected_speed() {
+    let mut run = Sortie::new(
+        rt(&Sac::default()),
+        Some(line(500., 0.)),
+        setup(Gestion::Auto, None),
+    );
+    run.start(true, [0., 0., 1500.]);
+    run.mult_index = 5;
+    run.set_auto(false, 1.);
+    assert!(!run.auto);
+    assert_eq!(run.mult_index, 0);
+    run.mult_index = 3;
+    run.pause();
+    run.resume(false);
+    assert_eq!(run.mult_index, 3);
+    run.step(manual([2., 0., 1500.], 2.));
+    assert_eq!(run.mode_s[0], 1);
+    assert!(!run.samples[0].auto);
 }
 
 #[test]
@@ -606,6 +771,28 @@ fn distance_and_ascent_match_the_track_within_1_pct() {
 // --- bilan -----------------------------------------------------------------
 
 #[test]
+fn only_a_complete_arrival_counts_as_a_finish() {
+    let mut run = Sortie::new(
+        rt(&full_sac()),
+        Some(water_route()),
+        setup(Gestion::Auto, Some(40.0)),
+    );
+    autoplay(&mut run, 50.0, 60.0, false, 3 * 3_600);
+    let ctx = BilanContext::default();
+    let mut report = build(&run, &ctx).unwrap();
+    // Autoplay switches off at the line. The final report determines success.
+    assert!(!run.auto);
+    assert!(report.completed());
+    report.interrupted = true;
+    assert!(!report.completed());
+    report.interrupted = false;
+    report.partial = true;
+    assert!(!report.completed());
+    run.arrived = false;
+    assert!(!build(&run, &ctx).unwrap().completed());
+}
+
+#[test]
 fn bilan_single_slot_500_points_keep_threshold() {
     let mut s = Sortie::new(
         rt(&full_sac()),
@@ -927,7 +1114,134 @@ fn four_hour_run_eats_at_most_the_absorption_caps() {
         .any(|e| matches!(e.kind, EventKind::Digestion { .. })));
 }
 
-/// Eating 4 gels at once by hand: « Digestion chargée » (an event, no
+#[test]
+fn food_plan_keeps_accrued_grams_after_the_last_mixed_gel() {
+    let mixed = Article {
+        glucides_g_par_portion: 15.,
+        ..gels(19)
+    };
+    let plain = Article {
+        kind: CarbKind::Glucose,
+        quantite: 16,
+        ..mixed.clone()
+    };
+    let mut runner = rt(&sac(vec![mixed, plain], vec![flasks(6)], vec![]));
+    runner.control.set_intensity(50);
+    let mut run = GhostRun::new(runner, line(60_000., 0.), setup(Gestion::Auto, Some(90.)));
+    run.run(14_400);
+    // 2.5 h at 60 g/h, then 1.5 h at 90 g/h. All 19 mixed gels are gone.
+    assert_eq!(run.sortie.rt.fuel.eaten_g, 285.);
+    assert_eq!(run.sortie.rt.fuel.stock[0].left, 0);
+    assert_eq!(run.sortie.plan_target_g_h(), Some(60.));
+    run.sortie.pause();
+    let mut resumed = GhostRun::from_pause(&run.sortie, 2).unwrap();
+    run.sortie.resume(false);
+    for projection in [&mut run, &mut resumed] {
+        projection.run(899);
+        assert_eq!(projection.sortie.rt.fuel.eaten_g, 285.);
+        projection.run(1);
+        assert_eq!(projection.sortie.rt.fuel.eaten_g, 300.);
+        assert_eq!(projection.sortie.rt.fuel.stock[1].left, 15);
+    }
+}
+
+#[test]
+fn food_plan_ignores_mixed_portions_that_cannot_be_taken_automatically() {
+    let plain = Article {
+        kind: CarbKind::Glucose,
+        ..gels(20)
+    };
+    let kit = sac(vec![plain, gels(1)], vec![], vec![]);
+    let mut run = Sortie::new(rt(&kit), None, setup(Gestion::Auto, Some(90.)));
+    run.clock_s = 10_000;
+    run.rt.fuel.stock[1].portion.caffeine_mg = 1.;
+    assert_eq!(run.plan_target_g_h(), Some(60.));
+    run.rt.fuel.stock[1].portion.caffeine_mg = 0.;
+    run.rt.fuel.stock[1].portion.dilution_l = 0.5;
+    assert_eq!(run.plan_target_g_h(), Some(60.));
+    run.rt.fuel.stock[1].portion.dilution_l = 0.;
+    assert_eq!(run.plan_target_g_h(), Some(90.));
+    run.rt.fuel.stock[1].glucides_g = 0.;
+    assert_eq!(run.plan_target_g_h(), Some(60.));
+}
+
+#[test]
+fn food_plan_forecast_charges_only_future_time_at_a_new_rate() {
+    let kit = sac(vec![gels(20)], vec![], vec![]);
+    let mut run = Sortie::new(rt(&kit), None, setup(Gestion::Auto, Some(90.)));
+    // A coarse forecast spans the 2.5 h boundary. Change the plan at 3 h.
+    run.rt.state.elapsed_s = 10_800.;
+    run.rt.fuel.eaten_g = 195.;
+    run.rt.fuel.since_intake_s = 900.;
+    run.forecast_supplies();
+    run.setup.plan_g_h = Some(50.);
+    run.rt.state.elapsed_s += 1799.;
+    run.forecast_supplies();
+    assert_eq!(run.rt.fuel.eaten_g, 195.);
+    run.rt.state.elapsed_s += 1.;
+    run.forecast_supplies();
+    assert_eq!(run.rt.fuel.eaten_g, 220.);
+    run.forecast_supplies();
+    assert_eq!(run.rt.fuel.eaten_g, 220.);
+}
+
+#[test]
+fn food_plan_books_the_interval_before_a_drink_uses_the_mixing_water() {
+    let plain = Article {
+        kind: CarbKind::Glucose,
+        ..gels(1)
+    };
+    let kit = sac(vec![plain, gels(1)], vec![flasks(1)], vec![]);
+    let mut run = Sortie::new(rt(&kit), None, setup(Gestion::Auto, Some(90.)));
+    run.rt.fuel.stock[1].portion.dilution_l = 0.5;
+    run.rt.hydration.as_mut().unwrap().lost_l = 0.5;
+    run.rt.fuel.eaten_g = 170.;
+    run.rt.fuel.since_intake_s = 1200.;
+    run.rt.state.elapsed_s = 10_800.;
+    run.forecast_supplies();
+    // 195 g already due. The sip prevents mixing another dose from now on.
+    assert!(run.rt.hydration.as_ref().unwrap().drunk_l > 0.);
+    assert_eq!(run.plan_target_g_h(), Some(60.));
+    assert_eq!(run.rt.fuel.eaten_g, 195.);
+}
+
+#[test]
+fn food_plan_keeps_a_whole_portion_due_after_a_day_of_one_second_steps() {
+    let kit = sac(vec![gels(60)], vec![], vec![]);
+    let mut run = Sortie::new(rt(&kit), None, setup(Gestion::Auto, Some(60.)));
+    run.drink_interval_s = Some(0);
+    run.rt.fuel.eaten_g = 1450.;
+    run.rt.fuel.since_intake_s = 1500.;
+    for second in 1..88_500 {
+        run.rt.state.elapsed_s = f64::from(second);
+        run.forecast_supplies();
+    }
+    assert_eq!(run.rt.fuel.eaten_g, 1450.);
+    run.rt.state.elapsed_s += 1.;
+    run.forecast_supplies();
+    assert_eq!(run.rt.fuel.eaten_g, 1475.);
+}
+
+#[test]
+fn food_plan_preserves_the_original_intake_second_on_legacy_circuits() {
+    let mut route = line(500., 0.);
+    route.circuit = true;
+    let kit = sac(vec![gels(1)], vec![], vec![]);
+    let mut run = Sortie::new(rt(&kit), Some(route), Setup::default());
+    run.legacy_slow_walk = true;
+    run.rt.nutrition.gut_load = 0.3;
+    run.rt.fuel.eaten_g = 475.;
+    run.rt.fuel.since_intake_s = 1800.;
+    // In the old worker this heavy portion cleared the 5 min delay at 8:25:01.
+    run.rt.state.elapsed_s = 30_300.;
+    run.forecast_supplies();
+    assert_eq!(run.rt.fuel.eaten_g, 475.);
+    run.rt.state.elapsed_s += 1.;
+    run.forecast_supplies();
+    assert_eq!(run.rt.fuel.eaten_g, 500.);
+}
+
+/// Eating 4 gels at once by hand: « Glucides en attente » (an event, no
 /// pause), the carbohydrates wait in the gut, nothing is lost.
 #[test]
 fn digestion_loaded_is_a_light_event() {
@@ -957,14 +1271,15 @@ fn digestion_loaded_is_a_light_event() {
     let f = &s.rt.fuel;
     assert!((f.eaten_g - (f.absorbed_g + f.pending_g())).abs() < 1e-6);
     assert!(
-        f.absorbed_g > 45.0 && f.absorbed_g < 60.0,
+        f.absorbed_g > 75.0 && f.absorbed_g < a.plafond_multi_g_h,
         "{}",
         f.absorbed_g
     );
     let b = build(&s, &BilanContext::default()).unwrap();
     let ph = b.physio.unwrap();
     assert!(ph.digestion_s > 600, "{}", ph.digestion_s);
-    assert!(b.events.iter().any(|e| e.key == "digestion"));
+    let event = b.events.iter().find(|e| e.key == "digestion").unwrap();
+    assert_eq!(event.label, "Glucides en attente · 100\u{a0}g à digérer");
 }
 
 /// The « Physiologie » section never prints « −0 » for an empty gut.
@@ -983,6 +1298,57 @@ fn physio_section_has_no_negative_zero() {
     let html = super::ui::physio_section(&s.physio);
     assert!(!html.contains("−0"), "{html}");
     assert!(html.contains("0&#8239;g de glucides"), "{html}");
+    assert!(html.contains("Glucides en attente au maximum"));
+    assert!(html.contains("Temps au-dessus de 80&#8239;g en attente"));
+}
+
+#[test]
+fn cold_decision_reports_the_actual_recovery_penalty_and_duration() {
+    let bag = sac(
+        vec![],
+        vec![],
+        vec![couche("Maillot", TypeCouche::MaillotCourt, true, false)],
+    );
+    let mut settings = setup(Gestion::Auto, None);
+    settings.weather = scenario(ScenarioId::Neige);
+    settings.zone = 1;
+    let mut s = Sortie::new(rt(&bag), Some(line(10_000., 0.)), settings);
+    s.start(true, [0., 0., 1500.]);
+    let alert = (0..900)
+        .find_map(|_| s.step(Motion::Route).alert)
+        .expect("cold pause");
+    assert_eq!(alert.kind, AlertKind::ColdNoLayer);
+    assert_eq!(s.phase, Phase::Paused);
+    let factor = s.rt.mods_now().souffle_refill_scale.unwrap();
+    let panel = super::ui::decision_markup(alert.kind, alert.t_s, Some(&s));
+    assert!(panel.contains(&format!("{:.0} % moins vite", 100. * (1. - factor))));
+    assert!(panel.contains("5\u{202f}min") && panel.contains("dès que tu n’as plus froid"));
+    assert!(panel.contains(r#"aria-describedby="so-detail so-impact""#));
+    assert!(panel.contains("Reprendre la course") && !panel.contains("alert-apply"));
+}
+
+#[test]
+fn refill_impact_counts_only_partially_empty_containers_and_does_not_change_them() {
+    let mut s = Sortie::new(
+        rt(&full_sac()),
+        Some(water_route()),
+        setup(Gestion::Ask, None),
+    );
+    for n in 1..=2 {
+        s.rt.hydration
+            .as_mut()
+            .unwrap()
+            .drink_from(n - 1, 0.1)
+            .unwrap();
+        let kind = AlertKind::AskRefill { water: 1 };
+        let panel = super::ui::decision_markup(kind, 120, Some(&s));
+        assert!(
+            panel.contains(&format!("+{}\u{202f}s au chrono", n * 20)),
+            "{panel}"
+        );
+        assert!(panel.contains("avec 1,00 L"));
+        assert_eq!(s.rt.hydration.as_ref().unwrap().units_to_fill(), n);
+    }
 }
 
 #[test]
@@ -997,6 +1363,7 @@ fn rain_offers_the_packed_shell_once_and_respects_the_decision() {
         assert_eq!(alert.kind, AlertKind::AskShell { index: 2 });
         let panel = super::ui::decision_markup(alert.kind, alert.t_s, Some(&s));
         assert!(panel.contains("Veste") && panel.contains("Enfiler"));
+        assert!(panel.contains("+30\u{202f}s au chrono si tu acceptes"));
         assert_eq!(panel.matches("data-so=\"zone\"").count(), 5);
         let clock = s.clock_s;
         s.rt.control.set(3);
@@ -1025,6 +1392,7 @@ fn decision_shows_escaped_food_name_and_real_stock() {
     let panel = super::ui::decision_markup(AlertKind::AskEat { item: 0 }, 120, Some(&s));
     assert!(panel.contains("&lt;gel&gt;") && !panel.contains("<gel>"));
     assert!(panel.contains("200 g") && panel.contains("1,00 L"));
+    assert!(panel.contains("25,0 g de glucides à digérer"));
     assert!(panel.contains("bpm"));
     assert!(super::ui::effort_bounds(&s, 4).contains("bpm"));
 }
@@ -1111,7 +1479,7 @@ fn mid_run_forecast_keeps_history_and_leaves_the_live_pack_untouched() {
 
 /// An uninterrupted climb, separate from the gear-capped glacier scenario.
 #[test]
-fn same_runner_on_a_sustained_climb_at_three_levels() {
+fn same_runner_on_a_sustained_climb_at_adjacent_scores() {
     let course = profile_of(
         &[vec![[0., 0.], [12000., 0.]]],
         &|x: f64, _| Some(900. + 0.12 * x),
@@ -1134,17 +1502,49 @@ fn same_runner_on_a_sustained_climb_at_three_levels() {
         assert!(run.samples.iter().all(|s| s.moving || s.d >= 11999.));
         (run.clock_s, run.rt.fatigue.legs)
     };
-    let weak = race(1);
-    let neutral = race(3);
-    let strong = race(5);
-    println!("12 km +1440 m at 65%: 1/5 {weak:?}, 3/5 {neutral:?}, 5/5 {strong:?}");
-    let times = [weak, race(2), neutral, race(4), strong];
+    let weak = race(0);
+    let neutral = race(50);
+    let strong = race(100);
+    println!("12 km +1440 m at 65%: 0/100 {weak:?}, 50/100 {neutral:?}, 100/100 {strong:?}");
+    let times = [
+        weak,
+        race(25),
+        race(49),
+        neutral,
+        race(51),
+        race(75),
+        strong,
+    ];
     println!("climb times and leg loads: {times:?}");
     assert!(times.windows(2).all(|t| t[0].0 > t[1].0 && t[0].1 > t[1].1));
     // Keep an appreciable difference without turning this into a shortcut.
     let spread = f64::from(weak.0 - strong.0) / f64::from(weak.0);
     assert!((0.12..=0.20).contains(&spread), "{spread}");
     assert!(weak.1 > neutral.1 && neutral.1 > strong.1);
+}
+
+#[test]
+fn long_run_curves_keep_the_same_time_axis_and_load_older_saves() {
+    let mut runner = rt(&full_sac());
+    runner.control.set_intensity(55);
+    let mut s = Sortie::new(runner, None, setup(Gestion::Auto, Some(40.)));
+    s.start(false, [0., 0., 1500.]);
+    for t in 1..=7200 {
+        s.step(manual([f64::from(t), 0., 1500.], 1.));
+    }
+    let b = build(&s, &BilanContext::default()).unwrap();
+    let a = b.analysis.as_ref().unwrap();
+    assert_eq!(a.endurance.len(), b.series.len());
+    assert_eq!(a.endurance[0], [0; 3]);
+    assert!(a.endurance.last().unwrap().iter().any(|v| *v > 0));
+    let mut raw = serde_json::from_str::<serde_json::Value>(&b.to_json()).unwrap();
+    raw["analysis"].as_object_mut().unwrap().remove("endurance");
+    let old = StoredBilan::from_json(&raw.to_string())
+        .unwrap()
+        .analysis
+        .unwrap();
+    assert!(old.endurance.is_empty());
+    assert_eq!(old.curves, a.curves);
 }
 
 #[test]
@@ -1171,6 +1571,7 @@ fn debrief_uses_every_second_and_keeps_stops_out_of_climb_speed() {
         a.stops.iter().sum::<u32>(),
         b.totals.total_s - b.totals.moving_s
     );
+    assert!(a.endurance.is_empty());
     assert_eq!(a.curves.len(), b.series.len());
     assert_eq!(a.curves.last().unwrap()[0], 50);
     assert_eq!(a.climbs.len(), 1);
@@ -1189,4 +1590,947 @@ fn debrief_uses_every_second_and_keeps_stops_out_of_climb_speed() {
         .unwrap()
         .analysis
         .is_none());
+}
+
+fn solo_run() -> Sortie {
+    let mut setup = setup(Gestion::Auto, None);
+    setup.weather = scenario(ScenarioId::Pluie);
+    let mut run = Sortie::new(rt(&Sac::default()), Some(line(35000., 0.)), setup);
+    run.rt.control.set_intensity(75);
+    run.start(true, [0., 0., 1500.]);
+    run
+}
+
+#[test]
+fn solo_decisions_use_the_simulated_clock_and_survive_the_report() {
+    use serde_json::json;
+    let mut s = solo_run();
+    assert!(s.solo_snapshot(false).is_none());
+    let settings = json!({"mode":"realiste"});
+    s.enable_solo(settings.clone().try_into().unwrap(), 42, [42.6, 0.6])
+        .unwrap();
+    s.step(Motion::Route);
+    let state = s.solo_snapshot(false).unwrap();
+    assert_eq!(state["raceEvents"][0]["kind"], "precipitation");
+    assert!(s
+        .enable_solo(settings.try_into().unwrap(), 42, [42.6, 0.6])
+        .is_err());
+    let choice = json!({"kind":"weather","episode":1,"choice":"slow"});
+    assert!(s
+        .solo_decide(json!({"kind":"weather","episode":1,"choice":"jacket"}))
+        .is_err());
+    s.pause();
+    for _ in 0..150 {
+        s.step(Motion::Route);
+    }
+    assert_eq!(s.solo_snapshot(false).unwrap(), state);
+    s.solo_decide(choice.clone()).unwrap();
+    assert!(s.solo_decide(choice).is_err());
+    s.resume(false);
+    s.step(Motion::Route);
+    assert_eq!(s.rt.control.intensity, Some(75));
+    let state = s.solo_snapshot(true).unwrap();
+    assert_eq!(state["impact"]["cappedS"], 1);
+    assert_eq!(state["raceEvents"][0]["truncated"], true);
+    assert!(s.solo_snapshot(false).unwrap()["raceEvents"][0]["end"].is_null());
+    let b = build(&s, &BilanContext::default()).unwrap();
+    let saved = serde_json::to_string(&b).unwrap();
+    assert_eq!(
+        serde_json::from_str::<StoredBilan>(&saved)
+            .unwrap()
+            .incidents,
+        Some(state)
+    );
+}
+
+#[test]
+fn solo_battery_and_fallback_are_independent_of_polling() {
+    use serde_json::json;
+    let mut s = solo_run();
+    s.setup.start_unix_s -= 9. * 3600.;
+    let config = json!({"mode":"aventure","light":{"hours":[12,4,1],"mode":2,"auto":true,"spares":1,"grams":126}});
+    s.enable_solo(config.try_into().unwrap(), 42, [42.6, 0.6])
+        .unwrap();
+    let mut other = s.clone();
+    for i in 1..=3630 {
+        for run in [&mut s, &mut other] {
+            if run.phase == Phase::Paused {
+                run.resume(false);
+            }
+            run.step(Motion::Route);
+        }
+        if i % 23 == 0 {
+            s.solo_snapshot(false);
+        }
+    }
+    let report = s.solo_snapshot(true).unwrap();
+    assert_eq!(report, other.solo_snapshot(true).unwrap());
+    assert_eq!(
+        report["raceEvents"][0]["weather"]["decision"]["automatic"],
+        true
+    );
+    assert_eq!(report["headlamp"]["spares"], 0);
+    assert_eq!(report["headlamp"]["percent"], 100);
+    let lamp = report["raceEvents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["kind"] == "headlamp")
+        .unwrap();
+    assert_eq!(lamp["headlamp"]["swapAt"], 3600);
+    assert_eq!(lamp["end"]["at"], 3630);
+    assert_eq!(
+        report["impact"]["episodes"][lamp["id"].to_string()]["stoppedS"],
+        30
+    );
+}
+
+#[test]
+fn solo_manual_fall_uses_distance_not_route_cursor_and_honours_the_latest_target() {
+    use serde_json::json;
+    let mut run = solo_run();
+    run.set_auto(false, 1.);
+    run.clock_s = 3999;
+    run.enable_solo(
+        json!({"mode":"realiste"}).try_into().unwrap(),
+        614323,
+        [42.6, 0.6],
+    )
+    .unwrap();
+    let motion = || {
+        Motion::Manual(ManualInput {
+            pos: [1., 0., 1500.],
+            moved_m: 2.,
+            slope: -0.15,
+            difficulty: Some(Difficulty::T1),
+            surface: Surface::Normal,
+            boost: false,
+        })
+    };
+    run.step(motion());
+    let state = run.solo_snapshot(false).unwrap();
+    assert_eq!(state["raceEvents"][0]["kind"], "fall");
+    assert_eq!(state["raceEvents"][0]["start"]["m"], 2);
+    assert_eq!(state["paceCap"], 60);
+    run.step(motion());
+    run.solo_decide(json!({"kind":"injury","episode":1,"choice":"slow"}))
+        .unwrap();
+    assert_eq!(run.solo_snapshot(false).unwrap()["paceCap"], 42);
+    run.rt.control.set_intensity(38);
+    run.step(motion());
+    let state = run.solo_snapshot(false).unwrap();
+    assert_eq!(state["impact"]["episodes"]["1"]["pendingS"], 1);
+    assert_eq!(state["impact"]["episodes"]["1"]["cappedS"], 0);
+    assert_eq!(run.rt.control.intensity, Some(38));
+}
+
+#[test]
+fn solo_digestive_hold_advances_the_plan_without_consuming_or_catching_up() {
+    use serde_json::json;
+    let kit = sac(vec![gels(4)], vec![flasks(1)], vec![]);
+    let mut run = Sortie::new(
+        rt(&kit),
+        Some(line(5000., 0.)),
+        setup(Gestion::Auto, Some(50.)),
+    );
+    run.start(true, [0., 0., 1500.]);
+    run.enable_solo(
+        json!({"mode":"realiste"}).try_into().unwrap(),
+        42,
+        [42.6, 0.6],
+    )
+    .unwrap();
+    run.clock_s = 1800;
+    run.rt.nutrition.gut_load = 0.8;
+    run.rt.fuel.since_intake_s = 1800.;
+    run.step(Motion::Route);
+    let id = run.solo_snapshot(false).unwrap()["raceEvents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["kind"] == "digestion")
+        .unwrap()["id"]
+        .clone();
+    run.solo_decide(json!({"kind":"digestion","episode":id,"choice":"hold"}))
+        .unwrap();
+    for _ in 0..5 {
+        run.step(Motion::Route);
+    }
+    run.rt.nutrition.gut_load = 0.;
+    for _ in 0..5 {
+        run.step(Motion::Route);
+    }
+    let report = run.solo_snapshot(true).unwrap();
+    assert_eq!(
+        report["feed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["kind"] == "skipped")
+            .count(),
+        1
+    );
+    assert_eq!(run.rt.fuel.stock[0].left, 4);
+}
+
+#[test]
+fn solo_jacket_decision_waits_for_resume_and_does_not_duplicate_the_shell_alert() {
+    use serde_json::json;
+    let kit = sac(
+        vec![],
+        vec![],
+        vec![couche("Veste", TypeCouche::Veste, false, true)],
+    );
+    let mut setup = setup(Gestion::Ask, None);
+    setup.weather = scenario(ScenarioId::Pluie);
+    let mut run = Sortie::new(rt(&kit), Some(line(5000., 0.)), setup);
+    run.enable_solo(
+        json!({"mode":"realiste"}).try_into().unwrap(),
+        42,
+        [42.6, 0.6],
+    )
+    .unwrap();
+    run.start(true, [0., 0., 1500.]);
+    run.step(Motion::Route);
+    assert!(run.pending.is_none());
+    assert_eq!(run.phase, Phase::Paused);
+    assert_eq!(run.solo_snapshot(false).unwrap()["prompt"], true);
+    for _ in 0..150 {
+        run.step(Motion::Route);
+    }
+    assert_eq!(run.clock_s, 1);
+    run.solo_decide(json!({"kind":"weather","episode":1,"choice":"jacket"}))
+        .unwrap();
+    assert!(!run.rt.standing_still());
+    run.resume(false);
+    assert_eq!(run.solo_snapshot(false).unwrap()["prompt"], false);
+    assert_eq!(run.incident_stop(), Some(30));
+    assert!(run.cancel_stop().is_none());
+    for _ in 0..10 {
+        run.step(Motion::Route);
+    }
+    assert_eq!(
+        run.solo_snapshot(true).unwrap()["impact"]["episodes"]["1"]["stoppedS"],
+        10
+    );
+    for _ in 0..25 {
+        run.step(Motion::Route);
+    }
+    run.setup.weather = scenario(ScenarioId::BeauFroid);
+    run.step(Motion::Route);
+    let snapshot = run.solo_snapshot(false).unwrap();
+    let clearing = snapshot["raceEvents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["kind"] == "clearing")
+        .unwrap();
+    assert_eq!(run.phase, Phase::Paused);
+    run.solo_decide(json!({"kind":"weather","episode":clearing["id"],"choice":"remove"}))
+        .unwrap();
+    run.resume(false);
+    assert_eq!(run.incident_stop(), Some(30));
+    assert!(!run.rt.thermal.as_ref().unwrap().layers[0].worn);
+}
+
+#[test]
+fn solo_invalid_light_and_impossible_fallback_are_rejected_before_launch() {
+    use crate::race_events::solo::Settings;
+    use serde_json::json;
+    for value in [
+        json!({"mode":"realiste","light":{"hours":[12,0,1],"mode":1,"spares":1,"auto":true,"grams":126}}),
+        json!({"mode":"aventure","rain":"rest"}),
+        json!({"mode":"realiste","clearing":"jacket"}),
+        json!({"mode":"aventure","gust":"jacket"}),
+        json!({"mode":"aventure","light":{"hours":[12,4,1],"mode":3,"spares":1,"auto":true,"grams":126}}),
+    ] {
+        assert!(Settings::try_from(value).is_err());
+    }
+}
+
+#[test]
+fn solo_shell_relief_only_reduces_overheating_under_cool_rain() {
+    use crate::physio::thermique::ThermalWeather;
+    let kit = sac(
+        vec![],
+        vec![],
+        vec![
+            couche("Maillot", TypeCouche::MaillotLong, true, false),
+            couche("Veste", TypeCouche::Veste, true, true),
+        ],
+    );
+    let mut run = Sortie::new(rt(&kit), Some(line(5000., 0.)), setup(Gestion::Auto, None));
+    let before = run.rt.thermal.clone().unwrap();
+    run.enable_solo(
+        serde_json::json!({"mode":"realiste"}).try_into().unwrap(),
+        42,
+        [42.6, 0.6],
+    )
+    .unwrap();
+    let after = run.rt.thermal.as_ref().unwrap();
+    let measure = |mut t: crate::physio::thermique::Thermal, temp, rain| {
+        t.weather = Some(ThermalWeather {
+            t_c: temp,
+            precip_mm_h: rain,
+            wind_mps: 5.,
+            rh_pct: 85.,
+        });
+        t.tick(&run.rt.engine.params.vetements, 900., 2., 60.);
+        t.last.unwrap()
+    };
+    let wet = measure(after.clone(), 8., 3.);
+    let legacy = measure(before.clone(), 8., 3.);
+    assert!(wet.excess_clo < legacy.excess_clo);
+    assert_eq!(wet.effective_clo, legacy.effective_clo);
+    assert!(!wet.wetted);
+    for (temp, rain) in [(25., 0.), (25., 3.), (8., 0.)] {
+        assert_eq!(
+            measure(before.clone(), temp, rain),
+            measure(after.clone(), temp, rain)
+        );
+    }
+}
+
+#[test]
+fn solo_layer_automation_can_adjust_a_fleece_without_overriding_the_rain_choice() {
+    for (weather, worn, zone) in [(ScenarioId::Neige, false, 1), (ScenarioId::Pluie, true, 3)] {
+        let kit = sac(
+            vec![],
+            vec![],
+            vec![
+                couche("Maillot", TypeCouche::MaillotCourt, true, false),
+                couche("Polaire", TypeCouche::Polaire, worn, false),
+                couche("Veste", TypeCouche::Veste, worn, true),
+            ],
+        );
+        let mut settings = setup(Gestion::Auto, None);
+        settings.weather = scenario(weather);
+        settings.zone = zone;
+        let mut run = Sortie::new(rt(&kit), Some(line(5000., 0.)), settings);
+        run.enable_solo(
+            serde_json::json!({"mode":"realiste","rain":"continue"})
+                .try_into()
+                .unwrap(),
+            42,
+            [42.6, 0.6],
+        )
+        .unwrap();
+        run.start(true, [0., 0., 1500.]);
+        for _ in 0..600 {
+            run.step(Motion::Route);
+            if run.rt.thermal.as_ref().unwrap().changing() {
+                break;
+            }
+        }
+        let t = run.rt.thermal.as_ref().unwrap();
+        assert!(t.state_s >= p().sortie.couches_maintien_s, "{weather:?}");
+        assert_eq!(t.layers[2].worn, worn, "keep the rain decision");
+        assert_eq!(t.layers[1].worn, !worn, "{weather:?}, {:?}", t.state());
+        assert_eq!(t.change_left_s, p().vetements.changement_s);
+        assert!(t.layers[0].worn);
+    }
+}
+
+#[test]
+fn solo_layer_automation_respects_rain_and_clearing_decisions() {
+    let kit = sac(
+        vec![],
+        vec![],
+        vec![
+            couche("Maillot", TypeCouche::MaillotLong, true, false),
+            couche("Veste", TypeCouche::Veste, false, true),
+        ],
+    );
+    let mut setup = setup(Gestion::Auto, None);
+    setup.weather = scenario(ScenarioId::Pluie);
+    let mut run = Sortie::new(rt(&kit), Some(line(5000., 0.)), setup);
+    run.enable_solo(
+        serde_json::json!({"mode":"realiste","rain":"jacket","clearing":"remove"})
+            .try_into()
+            .unwrap(),
+        42,
+        [42.6, 0.6],
+    )
+    .unwrap();
+    run.start(true, [0., 0., 1500.]);
+    for _ in 0..800 {
+        run.step(Motion::Route);
+    }
+    let layers = &run.rt.thermal.as_ref().unwrap().layers;
+    assert!(layers[1].worn);
+    assert!(layers[0].worn, "keep the base layer under the rain shell");
+    run.setup.weather = scenario(ScenarioId::Chaud);
+    for _ in 0..120 {
+        run.step(Motion::Route);
+    }
+    assert!(run.rt.thermal.as_ref().unwrap().layers[1].worn);
+    run.step(Motion::Route);
+    assert!(!run.rt.thermal.as_ref().unwrap().layers[1].worn);
+    assert_eq!(run.incident_stop(), Some(30));
+}
+
+#[test]
+fn solo_forecast_matches_autoplay_by_day_at_dawn_and_at_night() {
+    use serde_json::json;
+    let route = line(14000., 0.);
+    let mut runner = rt(&Sac::default());
+    runner.control.set_intensity(75);
+    for rain in [false, true] {
+        for hours_before_ten in [0., 3.5, 9.] {
+            let mut setup = setup(Gestion::Auto, None);
+            setup.start_unix_s -= hours_before_ten * 3600.;
+            if rain {
+                setup.weather = scenario(ScenarioId::Pluie);
+            }
+            // No lamp, then the three beams of the same pack.
+            for beam in [None, Some(0), Some(1), Some(2)] {
+                let light = beam.map(|mode| {
+                    json!({"hours":[12,4,1],"mode":mode,
+                    "auto":true,"spares":1,"grams":126})
+                });
+                let cfg = json!({"mode":"realiste","rain":"slow","light":light});
+                let mut live = Sortie::new(runner.clone(), Some(route.clone()), setup.clone());
+                live.enable_solo(cfg.clone().try_into().unwrap(), 42, [42.6, 0.6])
+                    .unwrap();
+                let mut plan = GhostRun::new(runner.clone(), route.clone(), setup.clone());
+                plan.sortie
+                    .enable_solo(cfg.try_into().unwrap(), 0, [42.6, 0.6])
+                    .unwrap();
+                while !plan.run(128) {}
+                assert_eq!(live.clock_s, 0);
+                if beam.is_some() {
+                    assert_eq!(live.solo_snapshot(false).unwrap()["headlamp"]["spares"], 1);
+                }
+                autoplay(&mut live, 50., 60., false, 20000);
+                assert!(live.arrived && plan.sortie.arrived);
+                assert_eq!(plan.sortie.clock_s, live.clock_s);
+                assert_eq!(
+                    plan.sortie.samples.last().unwrap().glycogen_frac,
+                    live.samples.last().unwrap().glycogen_frac
+                );
+                assert_eq!(plan.sortie.solo_snapshot(true), live.solo_snapshot(true));
+                let forecast = plan.sortie.solo_forecast().unwrap();
+                let night = forecast["night"].as_u64().unwrap() as u32;
+                match hours_before_ten {
+                    0. => assert_eq!(night, 0),
+                    3.5 => assert!(night > 0 && night < live.clock_s),
+                    _ => assert_eq!(night, live.clock_s),
+                }
+                assert!(forecast.get("raceEvents").is_none());
+                if rain {
+                    let actual = live.solo_snapshot(true).unwrap();
+                    let decision = &actual["raceEvents"][0]["weather"]["decision"];
+                    assert_eq!(decision["choice"], "slow");
+                    assert_eq!(decision["at"], 121);
+                }
+                if beam == Some(2) && hours_before_ten == 9. {
+                    assert_eq!(forecast["swapNightS"], 30);
+                    assert_eq!(forecast["unlitS"], 0);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn solo_forecast_applies_digestive_and_shell_instructions() {
+    use serde_json::json;
+    let kit = sac(
+        vec![gels(4)],
+        vec![flasks(1)],
+        vec![couche("Veste", TypeCouche::Veste, false, true)],
+    );
+    let mut setup = setup(Gestion::Ask, Some(50.));
+    setup.weather = scenario(ScenarioId::Pluie);
+    let mut plan = GhostRun::new(rt(&kit), line(5000., 0.), setup);
+    plan.sortie
+        .enable_solo(
+            json!({"mode":"realiste","rain":"jacket","digest":"rest"})
+                .try_into()
+                .unwrap(),
+            0,
+            [42.6, 0.6],
+        )
+        .unwrap();
+    plan.sortie.rt.nutrition.gut_load = 0.8;
+    plan.run(500);
+    let report = plan.sortie.solo_snapshot(true).unwrap();
+    let events = report["raceEvents"].as_array().unwrap();
+    assert!(events
+        .iter()
+        .any(|e| e["weather"]["decision"]["choice"] == "jacket"));
+    assert!(events
+        .iter()
+        .any(|e| e["digestion"]["decision"]["choice"] == "rest"));
+    assert!(report["impact"]["stoppedS"].as_u64().unwrap() >= 330);
+}
+
+#[test]
+fn solo_forecast_does_not_spend_manual_spares_or_assume_a_missing_lamp() {
+    use serde_json::json;
+    let mut setup = setup(Gestion::Auto, None);
+    setup.start_unix_s -= 9. * 3600.;
+    let mut runner = rt(&Sac::default());
+    runner.control.set_intensity(85);
+    let project = |light| {
+        let mut plan = GhostRun::new(runner.clone(), line(20000., 0.), setup.clone());
+        plan.sortie
+            .enable_solo(
+                json!({"mode":"aventure","light":light}).try_into().unwrap(),
+                0,
+                [42.6, 0.6],
+            )
+            .unwrap();
+        plan.run(3900);
+        plan.sortie
+    };
+    let manual = project(json!({"hours":[12,4,1],"mode":2,"auto":false,"spares":1,"grams":126}));
+    let dark = project(json!(null));
+    assert_eq!(manual.solo_forecast().unwrap()["unlitS"], 300);
+    assert_eq!(manual.solo_snapshot(true).unwrap()["headlamp"]["spares"], 1);
+    assert_eq!(dark.solo_forecast().unwrap()["unlitS"], 3900);
+    assert!(dark.cursor_d < manual.cursor_d);
+    assert!(manual.samples[3600..]
+        .iter()
+        .all(|q| q.speed_mps <= 1.500001));
+}
+
+#[test]
+fn solo_forecast_from_pause_excludes_future_falls_but_keeps_an_existing_injury() {
+    use serde_json::json;
+    let mut run = solo_run();
+    run.clock_s = 3999;
+    run.enable_solo(
+        json!({"mode":"realiste"}).try_into().unwrap(),
+        614323,
+        [42.6, 0.6],
+    )
+    .unwrap();
+    run.pause();
+    let mut future = GhostRun::from_pause(&run, 2).unwrap().sortie;
+    run.resume(false);
+    for s in [&mut run, &mut future] {
+        s.set_auto(false, 1.);
+        s.step(Motion::Manual(ManualInput {
+            pos: [1., 0., 1500.],
+            moved_m: 2.,
+            slope: -0.15,
+            difficulty: Some(Difficulty::T1),
+            surface: Surface::Normal,
+            boost: false,
+        }));
+    }
+    assert!(future.solo_limit().is_none());
+    assert_eq!(run.solo_limit().unwrap().0, 60);
+    run.set_auto(true, 1.);
+    run.pause();
+    let mut after = GhostRun::from_pause(&run, 2).unwrap();
+    after.run(125);
+    assert_eq!(after.sortie.solo_limit().unwrap().0, 42);
+    assert_eq!(run.solo_limit().unwrap().0, 60);
+}
+
+#[test]
+fn solo_comparison_is_frozen_at_launch_and_only_compares_finished_runs() {
+    use serde_json::json;
+    let route = line(5000., 0.);
+    let setup = setup(Gestion::Auto, Some(40.));
+    let mut runner = rt(&full_sac());
+    runner.control.set_intensity(65);
+    let mut ghost = GhostRun::new(runner.clone(), route.clone(), setup.clone());
+    ghost.run_all();
+    let planned = ghost.sortie.solo_metrics();
+    let mut run = Sortie::new(runner, Some(route), setup);
+    run.trace.planned = Some(planned);
+    run.start(true, [0., 0., 1500.]);
+    run.step(Motion::Route);
+    let save = || build(&run, &BilanContext::default()).unwrap();
+    assert!(json!(save())["analysis"]["comparison"].is_null());
+    run.rt.control.set_intensity(45);
+    autoplay(&mut run, 50., 60., false, 20000);
+    let saved = build(&run, &BilanContext::default()).unwrap();
+    let restored = StoredBilan::from_json(&saved.to_json()).unwrap();
+    let mut old = json!(restored);
+    let comparison = old["analysis"]["comparison"].clone();
+    assert_eq!(comparison["planned"]["seconds"], ghost.sortie.clock_s);
+    assert_eq!(comparison["actual"]["seconds"], run.clock_s);
+    assert_ne!(
+        comparison["actual"]["seconds"],
+        comparison["planned"]["seconds"]
+    );
+    for side in ["planned", "actual"] {
+        let splits = comparison[side]["splits"].as_array().unwrap();
+        assert_eq!(splits.len(), 5);
+        assert_eq!(splits[4]["at"], comparison[side]["seconds"]);
+        old["analysis"]["comparison"][side]
+            .as_object_mut()
+            .unwrap()
+            .remove("splits");
+    }
+    assert!(StoredBilan::from_json(&old.to_string()).is_some());
+    assert_eq!(comparison["actual"]["portions"], run.rt.fuel.portions);
+    assert!(comparison["actual"]["chargePct"].is_null());
+    old["analysis"]
+        .as_object_mut()
+        .unwrap()
+        .remove("comparison");
+    assert!(StoredBilan::from_json(&old.to_string()).is_some());
+}
+
+#[test]
+fn solo_splits_use_first_crossings_and_the_exact_finish() {
+    use serde_json::json;
+    let route = line(2350.3, 0.);
+    let mut run = Sortie::new(rt(&full_sac()), Some(route), setup(Gestion::Auto, None));
+    run.start(true, [0., 0., 1500.]);
+    let mut first = None;
+    for _ in 0..10000 {
+        if run.arrived {
+            break;
+        }
+        run.step(Motion::Route);
+        if run.cursor_d >= 1000. && first.is_none() {
+            first = Some(run.clock_s);
+            assert!(json!(run.solo_metrics()).get("splits").is_none());
+        }
+    }
+    assert!(run.arrived);
+    let metrics = json!(run.solo_metrics());
+    let splits = metrics["splits"].as_array().unwrap();
+    assert_eq!(splits.len(), 3);
+    assert_eq!(splits[0], json!({"m":1000, "at":first.unwrap()}));
+    assert_eq!(splits[1]["m"], 2000);
+    assert_eq!(splits[2], json!({"m":2350, "at":run.clock_s}));
+}
+
+#[test]
+fn solo_splits_do_not_guess_a_passage_after_a_detour_or_route_change() {
+    for rerouted in [false, true] {
+        let route = line(2250., 0.);
+        let mut run = Sortie::new(rt(&full_sac()), Some(route), setup(Gestion::Auto, None));
+        run.start(true, [0., 0., 1500.]);
+        run.step(Motion::Route);
+        if rerouted {
+            run.follow_route(Some(line(2320., 0.)));
+        } else {
+            run.cursor_d = 1100.;
+        }
+        autoplay(&mut run, 50., 60., false, 10000);
+        assert!(run.arrived);
+        assert!(serde_json::json!(run.solo_metrics())
+            .get("splits")
+            .is_none());
+    }
+}
+
+#[test]
+fn solo_cramp_is_a_surprise_and_ask_pauses_before_the_fallback() {
+    use serde_json::json;
+    let mut cfg = setup(Gestion::Auto, Some(30.));
+    cfg.weather = scenario(ScenarioId::Chaud);
+    let mut run = Sortie::new(rt(&full_sac()), Some(line(22000., 0.)), cfg);
+    run.rt.control.set_intensity(75);
+    run.start(true, [0., 0., 1500.]);
+    for _ in 0..4495 {
+        run.step(Motion::Route);
+    }
+    assert!(run.cursor_d > 3000.);
+    run.enable_solo(
+        json!({"mode":"realiste", "cramp":"rest"})
+            .try_into()
+            .unwrap(),
+        844,
+        [42.6, 0.6],
+    )
+    .unwrap();
+    run.pause();
+    let mut future = GhostRun::from_pause(&run, 2).unwrap();
+    future.run(5);
+    assert!(future.sortie.solo_limit().is_none());
+    assert!(future
+        .sortie
+        .solo_forecast()
+        .unwrap()
+        .get("raceEvents")
+        .is_none());
+    run.setup.gestion = Gestion::Ask;
+    run.resume(false);
+    run.step(Motion::Route);
+    assert_eq!(run.phase, Phase::Paused);
+    let state = run.solo_snapshot(false).unwrap();
+    assert_eq!(state["prompt"], true);
+    assert_eq!(state["raceEvents"][0]["kind"], "cramp");
+    assert_eq!(state["raceEvents"][0]["cramp"]["deadline"], 4616);
+    assert_eq!(state["paceCapEpisode"], 1);
+    assert_eq!(state["paceCap"], 40);
+    let mut after = GhostRun::from_pause(&run, 2).unwrap();
+    after.run(125);
+    assert_eq!(after.sortie.incident_stop(), Some(40));
+    assert_eq!(after.sortie.solo_snapshot(false).unwrap()["stopEpisode"], 1);
+    assert_eq!(run.incident_stop(), None);
+    let answer = json!({"kind":"cramp","episode":1,"choice":"walk"});
+    run.solo_decide(answer.clone()).unwrap();
+    assert!(run.solo_decide(answer).is_err());
+    run.rt.control.set_intensity(10);
+    assert!(run.apply_solo_limit(false).is_none());
+    assert_eq!(run.rt.control.intensity, Some(10));
+    run.rt.control.set_intensity(75);
+    run.resume(false);
+    for _ in 0..90 {
+        if run.pending.is_some() {
+            run.resume(true);
+        }
+        run.step(Motion::Route);
+        assert!(run.samples.last().unwrap().speed_mps <= 2.01);
+    }
+    assert_eq!(run.clock_s, 4586, "{:?}", run.pending);
+    assert!(run.solo_limit().is_none(), "{:?}", run.solo_limit());
+    assert_eq!(run.rt.control.intensity, Some(75));
+    let state = run.solo_snapshot(true).unwrap();
+    assert_eq!(state["impact"]["episodes"]["1"]["cappedS"], 90);
+    assert_eq!(state["raceEvents"][0]["end"]["at"], 4586);
+}
+
+#[test]
+fn forecast_keeps_stock_and_terrain_alerts_without_timing_incidents() {
+    for alert in [
+        AlertKind::Storm { in_min: 5 },
+        AlertKind::ColdNoLayer,
+        AlertKind::Dehydrated,
+    ] {
+        assert!(EventKind::Alert(alert).reveals_incident());
+    }
+    assert!(EventKind::Layer {
+        index: 0,
+        name: "Veste".into(),
+        worn: true,
+        auto: true
+    }
+    .reveals_incident());
+    for alert in [
+        AlertKind::FlasksEmpty,
+        AlertKind::SacEmpty,
+        AlertKind::OffDem,
+    ] {
+        assert!(!EventKind::Alert(alert).reveals_incident());
+    }
+}
+
+#[test]
+fn persistent_unreplaced_water_loss_closes_run_after_recovery_and_keeps_reason() {
+    let mut s = Sortie::new(
+        rt(&sac(vec![], vec![], vec![])),
+        Some(line(50_000., 0.)),
+        setup(Gestion::Auto, None),
+    );
+    s.rt.control.set_intensity(55);
+    s.rt.hydration.as_mut().unwrap().lost_l = 7.;
+    s.start(true, [0., 0., 1500.]);
+    for _ in 0..5000 {
+        if s.phase == Phase::Paused {
+            s.resume(true);
+        }
+        let recovering = s.rt.resilience.recovery_s > 0.;
+        let before = s.cursor_d;
+        let out = s.step(Motion::Route);
+        if recovering {
+            assert_eq!(s.cursor_d, before);
+        }
+        if out.stopped && s.partial {
+            break;
+        }
+    }
+    assert!(s.partial && !s.arrived && !s.auto);
+    assert_eq!(s.phase, Phase::Ended);
+    let elapsed = s.clock_s;
+    s.resume(true);
+    assert!(s.step(Motion::Route).frame.is_none());
+    assert_eq!(s.clock_s, elapsed);
+    let report = build(
+        &s,
+        &BilanContext {
+            name: None,
+            source: "itineraire",
+            estimated_s: None,
+            weather: None,
+            interrupted: false,
+        },
+    )
+    .unwrap();
+    let a = StoredBilan::from_json(&report.to_json())
+        .unwrap()
+        .analysis
+        .unwrap();
+    assert_eq!(a.withdrawal.as_deref(), Some("déficit hydrique persistant"));
+    assert_eq!(a.forced_rest_s, 300);
+    assert!(a.forced_walk_s > 0);
+}
+
+#[test]
+fn live_thermal_readings_require_weather() {
+    let mut settings = setup(Gestion::Auto, None);
+    settings.weather = SimWeather::None;
+    let mut run = Sortie::new(rt(&Sac::default()), Some(line(500., 0.)), settings);
+    run.start(true, [0., 0., 1500.]);
+    run.step(Motion::Route);
+    let snapshot = super::vitals::Readings::default().snapshot(&run);
+    assert!(snapshot["current"]["thermal"].is_null());
+    assert!(snapshot["thermalHistory"].is_null());
+}
+
+#[test]
+fn live_thermal_readings_and_bilan_preserve_exposure_without_extra_layers() {
+    let mut settings = setup(Gestion::Auto, None);
+    let mut air = ScenarioId::Chaud.scenario().values;
+    air.t_c = 34.;
+    air.elevation_m = 1500.;
+    air.rh_pct = 50.;
+    air.wind_kmh = 3.6;
+    settings.weather = SimWeather::Fixed {
+        values: air,
+        source: Source::Scenario(ScenarioId::Chaud),
+    };
+    let mut run = Sortie::new(rt(&Sac::default()), Some(line(5000., 0.)), settings);
+    run.rt.control.set_intensity(65);
+    run.start(true, [0., 0., 1500.]);
+    run.trace.set_sector_ends(vec![100, 200, 5000]);
+    let mut values = super::vitals::Readings::default();
+    let mut first = None;
+    for i in 0..180 {
+        values.record(&run);
+        run.step(Motion::Route);
+        if i == 119 {
+            first = Some(values.snapshot(&run)["current"].clone());
+        }
+    }
+    let snapshot = values.snapshot(&run);
+    assert_eq!(snapshot["previous"], first.unwrap());
+    let reading = &snapshot["current"]["thermal"];
+    assert_eq!(reading["cause"], "ambient");
+    assert_eq!(reading["cold"], 0);
+    assert!(
+        reading["heat"].as_i64().unwrap()
+            > snapshot["previous"]["thermal"]["heat"].as_i64().unwrap()
+    );
+    let recap = &snapshot["thermalHistory"];
+    assert_eq!(recap["heatS"], 180);
+    assert_eq!(recap["coldS"], 0);
+    run.pause();
+    run.step(Motion::Route);
+    assert_eq!(&values.snapshot(&run)["thermalHistory"], recap);
+    run.resume(false);
+    assert!(
+        (recap["heatPeak"].as_f64().unwrap() * 1000. - reading["heat"].as_f64().unwrap()).abs()
+            <= 0.5
+    );
+    // Both loads survive the switch, but recovery must not count as exposure.
+    for (temp, cause) in [(-15., "insulation"), (10.4, "recovery")] {
+        air.t_c = temp;
+        run.setup.weather = SimWeather::Fixed {
+            values: air,
+            source: Source::Scenario(ScenarioId::BeauFroid),
+        };
+        for _ in 0..60 {
+            values.record(&run);
+            run.step(Motion::Route);
+        }
+        let snapshot = values.snapshot(&run);
+        let current = &snapshot["current"]["thermal"];
+        assert_eq!(current["cause"], cause);
+        assert!(current["cold"].as_i64().unwrap() > 0);
+        assert!(current["heat"].as_i64().unwrap() > 0);
+        assert_eq!(snapshot["thermalHistory"]["heatS"], 180);
+        assert_eq!(snapshot["thermalHistory"]["coldS"], 60);
+    }
+    let saved = build(&run, &BilanContext::default()).unwrap().to_json();
+    let restored = StoredBilan::from_json(&saved).unwrap();
+    let sectors = &values.snapshot(&run)["thermalSectors"];
+    assert_eq!(sectors.as_array().unwrap().len(), 2);
+    assert_eq!(sectors[0]["m"], 100);
+    assert_eq!(sectors[1]["m"], 200);
+    assert_eq!(sectors[1]["cold"], 0);
+    assert!(sectors[0]["heat"].as_u64() < sectors[1]["heat"].as_u64());
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&saved).unwrap()["analysis"]["thermal_sectors"],
+        *sectors
+    );
+    let html = super::ui::bilan_markup(
+        &restored,
+        &[],
+        super::ui::Export::Ready,
+        super::ui::Axis::Time,
+    );
+    assert!(html.contains("Exposition à la chaleur") && html.contains("0:03:00"));
+    assert!(html.contains("Exposition au froid") && html.contains("0:01:00"));
+    assert!(html.contains("Pic de fatigue liée à la chaleur"));
+    assert!(html.contains("Pic de fatigue liée au froid"));
+    let mut legacy: serde_json::Value = serde_json::from_str(&saved).unwrap();
+    legacy["physio"]
+        .as_object_mut()
+        .unwrap()
+        .remove("thermal_history");
+    let old = StoredBilan::from_json(&legacy.to_string()).unwrap();
+    assert!(
+        !super::ui::bilan_markup(&old, &[], super::ui::Export::Ready, super::ui::Axis::Time)
+            .contains("Pic de fatigue liée au froid")
+    );
+}
+
+#[test]
+fn live_readings_use_a_minute_of_simulation_even_at_high_speed() {
+    let mut run = Sortie::new(
+        rt(&Sac::default()),
+        Some(line(500., 0.)),
+        setup(Gestion::Auto, None),
+    );
+    run.start(true, [0., 0., 1500.]);
+    let mut values = super::vitals::Readings::default();
+    let first = values.snapshot(&run);
+    for _ in 0..60 {
+        assert!(values.snapshot(&run)["previous"].is_null());
+        values.record(&run);
+        run.step(Motion::Route);
+    }
+    assert_eq!(values.snapshot(&run)["previous"], first["current"]);
+    let second = run.clock_s;
+    run.pause();
+    assert_eq!(values.snapshot(&run)["previous"], first["current"]);
+    assert_eq!(second, 60);
+}
+
+#[test]
+fn solo_station_is_optional_and_applies_choices_once() {
+    let kit = sac(vec![], vec![flasks(2)], vec![]);
+    let mut run = Sortie::new(rt(&kit), Some(line(200., 0.)), setup(Gestion::Auto, None));
+    run.start(true, [0., 0., 1500.]);
+    assert!(run.station.is_none());
+    assert_eq!(run.station_site(), Some((100., false)));
+    assert!(run.plan_station("banana").is_err());
+    run.plan_station("cup").unwrap();
+    run.plan_station("rest").unwrap();
+    run.plan_station("refill").unwrap();
+    run.plan_station("refill").unwrap();
+    assert!(!run.station.as_ref().unwrap().refill);
+    let initial = run.rt.hydration.as_ref().unwrap().drunk_l;
+    for _ in 0..100 {
+        run.step(Motion::Route);
+        if run.station.is_none() {
+            break;
+        }
+    }
+    assert!(run.cursor_d >= 100. && run.station.is_none());
+    let h = run.rt.hydration.as_ref().unwrap();
+    assert_eq!(h.drunk_l, initial + 0.2);
+    assert_eq!(h.refill_left_s, 130.);
+    assert!(run.plan_station("cup").is_err());
+    let at = run.cursor_d;
+    run.step(Motion::Route);
+    assert_eq!(at, run.cursor_d);
+    assert_eq!(run.rt.hydration.as_ref().unwrap().drunk_l, initial + 0.2);
+    let mut featured = line(10702., 0.);
+    featured.name = Some("Boucle de l’Aneto".into());
+    run.route = Some(featured);
+    assert_eq!(run.station_site(), Some((3500., true)));
+    run.route.as_mut().unwrap().circuit = true;
+    assert_eq!(run.station_site(), None);
 }

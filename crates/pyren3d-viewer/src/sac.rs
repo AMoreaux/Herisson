@@ -95,8 +95,6 @@ extern "C" {
 pub enum SacAction {
     /// « Manger » on the run's stock item.
     Eat(usize),
-    /// « Partir en Réaliste ».
-    Go,
     /// US-29 « Boire » (one gorgée).
     Drink,
     /// US-29 « Remplir » (within 15 m of a water point).
@@ -386,24 +384,33 @@ fn storage() -> Option<web_sys::Storage> {
 }
 
 fn read_local() -> Option<Sac> {
-    let text = storage()?.get_item(LOCAL_KEY).ok().flatten()?;
+    let text = storage()?
+        .get_item(&crate::store::account_key(LOCAL_KEY))
+        .ok()
+        .flatten()?;
     Sac::from_local_json(&text)
 }
 
 fn write_local(sac: &Sac) {
     if let Some(s) = storage() {
-        let _ = s.set_item(LOCAL_KEY, &sac.to_local_json());
+        let _ = s.set_item(&crate::store::account_key(LOCAL_KEY), &sac.to_local_json());
     }
 }
 
 fn read_local_materiel() -> Option<MaterielSac> {
-    let text = storage()?.get_item(mat::LOCAL_KEY).ok().flatten()?;
+    let text = storage()?
+        .get_item(&crate::store::account_key(mat::LOCAL_KEY))
+        .ok()
+        .flatten()?;
     MaterielSac::from_local_json(&text)
 }
 
 fn write_local_materiel(m: &MaterielSac) {
     if let Some(s) = storage() {
-        let _ = s.set_item(mat::LOCAL_KEY, &m.to_local_json());
+        let _ = s.set_item(
+            &crate::store::account_key(mat::LOCAL_KEY),
+            &m.to_local_json(),
+        );
     }
 }
 
@@ -413,13 +420,19 @@ pub fn materiel() -> MaterielSac {
 }
 
 fn read_local_au_refuge() -> Option<AuRefugeSac> {
-    let text = storage()?.get_item(rv::LOCAL_KEY).ok().flatten()?;
+    let text = storage()?
+        .get_item(&crate::store::account_key(rv::LOCAL_KEY))
+        .ok()
+        .flatten()?;
     AuRefugeSac::from_local_json(&text)
 }
 
 fn write_local_au_refuge(a: &AuRefugeSac) {
     if let Some(s) = storage() {
-        let _ = s.set_item(rv::LOCAL_KEY, &a.to_local_json());
+        let _ = s.set_item(
+            &crate::store::account_key(rv::LOCAL_KEY),
+            &a.to_local_json(),
+        );
     }
 }
 
@@ -437,6 +450,10 @@ fn alimentation() -> &'static pyren3d_terrain::physio::params::Alimentation {
 
 /// Commit a verified course draft using the normal local and account sync path.
 pub fn pack_course(sac: Sac, gear: MaterielSac) {
+    // An unchanged draft needs neither another sync nor a new route estimate.
+    if st(|s| s.sac == sac && s.materiel == gear) {
+        return;
+    }
     st(|s| {
         s.sac = sac;
         s.materiel = gear;
@@ -476,6 +493,19 @@ pub fn toggle() {
 }
 
 pub fn open() {
+    if crate::trail_mode::in_discovery() {
+        return;
+    }
+    // All Trail entry points (including equipment prompts) use the HUD.
+    // The old desktop panel is only available outside Trail on desktop.
+    let trail = element("race-hud").is_some_and(|hud| !hud.has_attribute("hidden"));
+    let mobile = element("viewport").is_some_and(|c| c.has_attribute("data-mobile-map"));
+    if trail || mobile {
+        if let (Some(win), Ok(event)) = (window(), web_sys::Event::new("trail-pack-open")) {
+            let _ = win.dispatch_event(&event);
+        }
+        return;
+    }
     st(|s| {
         s.open = true;
         s.form = None;
@@ -499,6 +529,11 @@ pub fn open() {
 }
 
 pub fn close() {
+    if element("rh-kit").is_some_and(|kit| kit.has_attribute("open")) {
+        if let (Some(win), Ok(event)) = (window(), web_sys::Event::new("trail-pack-close")) {
+            let _ = win.dispatch_event(&event);
+        }
+    }
     let was = st(|s| std::mem::replace(&mut s.open, false));
     if was {
         st(|s| {
@@ -1367,9 +1402,6 @@ fn action(name: &str, index: Option<usize>, value: Option<String>) {
             if let Some(i) = index {
                 st(|s| s.actions.push(SacAction::Eat(i)));
             }
-        }
-        "go" => {
-            st(|s| s.actions.push(SacAction::Go));
         }
         // US-34: « Emporté » and the gestures.
         "mat-toggle" => {

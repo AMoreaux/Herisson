@@ -18,10 +18,6 @@ use web_sys::{Element, Event, HtmlElement, HtmlInputElement, HtmlSelectElement, 
 /// A request from the page, handled by the next frame.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DiscoverAction {
-    Toggle,
-    /// Opens the panel, from this start when given (a place id or name,
-    /// or `position`).
-    Open(Option<String>),
     Close,
     SetStart(String),
     /// US-33: « Réinitialiser » (every filter and the sort back to default).
@@ -46,7 +42,6 @@ pub enum DiscoverAction {
     /// Click on a row.
     Select(usize),
     Voir(usize),
-    Realiste(usize),
     /// « Créer mon profil » (no profile: Tobler estimate).
     Profil,
     /// `pyren3dDecouvrirSet` / `pyren3dDecouvrirOpen` (JSON text).
@@ -140,14 +135,6 @@ fn rank_of(el: &Element) -> Option<usize> {
 }
 
 pub fn wire(document: &web_sys::Document) {
-    if let Some(pill) = document.get_element_by_id("discover-toggle") {
-        listen(&pill, "click", |event: MouseEvent| {
-            event.prevent_default();
-            event.stop_propagation();
-            push(DiscoverAction::Toggle);
-            blur_after_click(&event);
-        });
-    }
     let Some(panel) = document.get_element_by_id("discover-panel") else {
         expose_hooks();
         return;
@@ -160,7 +147,6 @@ pub fn wire(document: &web_sys::Document) {
                 (Some("close"), _) => Some(DiscoverAction::Close),
                 (Some("reset"), _) => Some(DiscoverAction::Reset),
                 (Some("voir"), Some(i)) => Some(DiscoverAction::Voir(i)),
-                (Some("realiste"), Some(i)) => Some(DiscoverAction::Realiste(i)),
                 (Some("profil"), _) => Some(DiscoverAction::Profil),
                 _ => None,
             };
@@ -567,12 +553,8 @@ fn set_text(id: &str, text: &str) {
     }
 }
 
-/// The pill (lit while the panel is open, placed under « En ligne » when
-/// that pill shows) and the panel itself.
+/// Kept for the discovery diagnostics API.
 pub fn paint_open(open: bool) {
-    if let Some(pill) = element("discover-toggle") {
-        set_attr(&pill, "aria-expanded", if open { "true" } else { "false" });
-    }
     if let Some(panel) = element("discover-panel") {
         set_hidden(&panel, !open);
     }
@@ -743,22 +725,6 @@ pub fn paint_markers(start: Option<(f32, f32)>, dest: Option<(f32, f32, &str)>) 
     if let Some(el) = element("discover-dest") {
         set_hidden(&el, dest.is_none());
         set_attr(&el, "style", &dest_style);
-    }
-}
-
-/// Places the pill under « En ligne » when that pill shows.
-pub fn paint_pill_slot() {
-    let online_pill_shown = element("mp-toggle").is_some_and(|p| !p.has_attribute("hidden"));
-    if let Some(pill) = element("discover-toggle") {
-        set_attr(
-            &pill,
-            "class",
-            if online_pill_shown {
-                "is-under-online"
-            } else {
-                ""
-            },
-        );
     }
 }
 

@@ -44,13 +44,18 @@
 
 pub mod aptitudes;
 pub mod athlete_ui;
+pub mod calibration;
 pub mod compare;
+pub mod downhill;
+pub mod endurance;
 pub mod estimate;
 pub mod hydratation;
 pub mod hydratation_ui;
 pub mod materiel;
 pub mod materiel_ui;
 pub mod model;
+pub mod nutrition;
+pub mod pacing;
 pub mod params;
 pub mod performance;
 pub mod points_eau;
@@ -58,10 +63,13 @@ pub mod profile;
 #[cfg(test)]
 mod realisme_tests;
 pub mod realiste_ui;
+pub mod resilience;
 pub mod sac;
 pub mod sac_ui;
 pub mod session;
+pub mod sleep;
 pub mod storage;
+mod thermal_load;
 pub mod thermique;
 pub mod thermique_ui;
 pub mod ui;

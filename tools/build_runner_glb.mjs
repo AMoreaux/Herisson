@@ -440,7 +440,7 @@ for (const m of [mesh, lodMesh]) {
   console.log(`${m.getName()}: cap ${P.getCount() - bodyCount} vertices, ${prim.getIndices().getCount() / 3} triangles`);
 }
 
-root.getAsset().generator = 'tools/build_runner_glb.mjs (Pyrénées 3D) from Quaternius UAL1_Standard.glb, CC0 1.0';
+root.getAsset().generator = 'tools/build_runner_glb.mjs (Hérisson) from Quaternius UAL1_Standard.glb, CC0 1.0';
 root.getAsset().extras = { license: 'CC0 1.0', author: 'Quaternius', source: 'https://quaternius.itch.io/universal-animation-library' };
 await io.write(dst, doc);
 console.log(`LOD0 ${triangles(mesh.listPrimitives()[0])} triangles, ${mesh.listPrimitives()[0].getAttribute('POSITION').getCount()} vertices`);

@@ -11,18 +11,75 @@ validation, search, copies, markup), `crates/pyren3d-viewer/src/sac/catalogue.rs
 Data: `crates/pyren3d-viewer/donnees/` (copied as `donnees/` into the site by
 Trunk, `copy-dir` in `index.html`).
 
+In [solo preparation](preparation-course.md#composer-le-sac), `course-pack.js`
+filters the articles returned by the viewer and shows the pack alongside the
+catalogue on desktop. The phone layout switches between the two views.
+Both use the same draft. The game saves it when the simulation starts.
+
+## Objets partagés entre les modes
+
+Les fiches viennent du même [fichier](../crates/pyren3d-viewer/donnees/catalogue-equipements.v1.json).
+Chaque référence possède un identifiant stable. Une masse en grammes désigne une portion,
+un contenant vide, un vêtement ou une paire complète pour les chaussures, bâtons et crampons.
+Le volume rangé en millilitres mesure la place prise dans le sac. La capacité utile en
+millilitres indique ce qu’un contenant ou un sac peut accueillir.
+
+| Références | Solo | Compétition | Aventure |
+| --- | --- | --- | --- |
+| 69 articles vérifiés | Sac | Sac | Boutique |
+| 2 frontales et 2 recharges | Réglage des imprévus | Courses avec éclairage | Boutique |
+| 19 articles de bivouac | Indisponibles | Indisponibles | Boutique |
+| 37 autres objets du jeu | Indisponibles | Indisponibles | Boutique ou service du refuge |
+
+Les objets fictifs sont déclarés dans
+`x_jeu` pour séparer les hypothèses du jeu des relevés des fabricants. Les
+[profils du moteur](../crates/pyren3d-terrain/src/catalogue/game.rs) traduisent les
+deux listes. Les [règles du refuge](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/catalog.rs)
+déterminent prix, exclusivités et emplacements. Le [catalogue client](../crates/pyren3d-viewer/race-catalog.js)
+partage les caractéristiques affichées, les kits et le calcul des recharges.
+Les anciennes copies et les objets personnalisés gardent leurs propres valeurs.
+
+À terrain, météo et équipement actif identiques, `Sortie::gear_tech` applique une seule fois
+les effets des chaussures et des crampons au déplacement et au calcul physiologique.
+Le résultat dépend aussi de l’état du joueur et du placement de l’objet. En Aventure,
+les contenants s’achètent vides et le remplissage reste limité aux points d’eau du jeu.
+Le sac y mesure son volume réellement occupé. La course estime l’encombrement à partir
+de la charge. Les règles de passage et de cordée restent propres au parcours.
+
+Sur les 129 références d’Aventure, 117 sont communes aux six refuges gardés. Chaque refuge dispose aussi de deux exclusivités, dont une carte. La ration Café et tartines est commune à tous. Les profils fictifs d’Aventure complètent les familles peu fournies. Le marqueur `aventure` sur la frontale Sprint et sa recharge les exclut des profils de course enregistrés. Pour les autres familles fictives, la disponibilité dépend du type.
+
+La [grille de la boutique](../crates/pyren3d-viewer/adventure-inventory.js) présente d’abord un choix de familles différentes pour éviter que les aliments les moins chers occupent tout le premier écran. Le tri par prix ou poids remplace cet ordre. **Mon budget** limite la liste aux offres disponibles dont le prix ne dépasse pas le solde. Les goûts équivalents partagent une fiche. Le choix du goût détermine la référence achetée et chaque référence conserve son stock.
+
+| Ajout en boutique | Modèles | Effet dans le jeu |
+| --- | --- | --- |
+| Chaussures | Sentier, Roche | Masse de la paire, relief, épaisseur de l’avant-pied et protection |
+| Éclairage | Frontale Sprint, batterie Sprint | Autonomie selon le mode, recharge compatible |
+| Baudriers | Club, léger | Encordement quand le baudrier est porté |
+| Cordes personnelles | Club, légère | 30 m par porteur, encombrement différent, sans prêt |
+| Repas | Soupe du refuge, menu montagnard | 25 ou 90 g de glucides à digérer sur place |
+
+Les articles de bivouac portent les champs `kind: "camp"`, `aventure: true` et un profil `bivouac`. Celui-ci décrit les caractéristiques affichées selon le type d’objet, comme le temps de montage ou la température de confort. Les tentes et les tarps utilisent aussi leur durée de montage dans le [bivouac](aventure-marche.md#installer-un-abri). Pendant le [sommeil en bivouac](aventure-marche.md#dormir-en-bivouac), la résistance au vent et à la pluie de l’abri, la température de confort du duvet et l’isolation R du matelas modulent la récupération. La [cuisine](aventure-marche.md#cuisiner-au-bivouac) utilise les réchauds, le gaz, les allumages et les rations. La masse d’une cartouche inclut le gaz restant. Le jeu retire les consommables épuisés du sac. La durée `autonomie_h` des [lanternes](aventure-marche.md#éclairer-le-bivouac) est exprimée en heures simulées. Leur charge est indépendante des batteries de frontale.
+
+Le prix en gouttes est propre au jeu. À capacité et usage comparables, on paie généralement davantage pour gagner du poids. Le modèle de corde intermédiaire conserve le prêt. Les parfums de même recette, masse, encombrement, livraison, disponibilité et prix partagent une ligne de boutique. Leurs identifiants, stocks et achats restent distincts.
+
+Pour ajouter une référence, contrôler `npm run catalogue:verifier` et les tests de
+`shared-gear.test.mjs` ainsi que les tests Rust du catalogue. Conserver la projection
+des quatre accessoires d’éclairage et son ordre pour les compétitions existantes.
+Le [test de compatibilité](../server/simulation.test.mjs) contrôle séparément
+l’empreinte persistée des courses et celle des fichiers embarqués.
+
 ## Files
 
 | File | Role |
 | --- | --- |
-| `donnees/catalogue-equipements.v1.json` | The catalogue (64 entries, all `verifie`, revision `2026-12-15`). |
+| `donnees/catalogue-equipements.v1.json` | 69 verified entries (revision `2026-12-17`) and 60 game objects. |
 | `donnees/catalogue-equipements.v1.schema.json` | JSON Schema 2020-12 (the `$schema` key lets an editor complete and validate). |
-| `donnees/catalogue-equipements.ids.txt` | Registry of every id ever published: an id never disappears. |
+| `donnees/catalogue-equipements.ids.txt` | Registry of published manufacturer references. |
 | `tools/catalogue-verifier.mjs` | `npm run catalogue:verifier` (Node, no dependency, no network). |
 | `crates/pyren3d-viewer/catalogue.test.mjs` | `node --test` of the verifier against the shipped file and broken copies. |
 
 The Sac drawer fetches `donnees/catalogue-equipements.v1.json` on first use.
-The race planner embeds the same file via `include_str!` in `app_discover/course.rs`.
+The race planner and the simulations use the same embedded `catalogue::bundled()`.
 Rebuild the viewer after catalogue changes. The catalogue itself is never
 stored in Supabase. Both the verifier and the Rust tests validate the file.
 
@@ -36,8 +93,8 @@ different masses have separate IDs.
 ## Schema (v1)
 
 Root: `version_schema` (constant 1), `revision` (AAAA-MM-JJ, copied into the
-Sac), `avertissement` (shown at the foot of the drawer), `articles`, free
-`x_…` fields (ignored).
+Sac), `avertissement` (shown at the foot of the drawer), `articles`, `x_jeu` and other
+optional `x_…` fields (ignored).
 
 Common fields of an article: `id` (lower-case ASCII and dashes,
 `marque-produit-variante`, stable forever), `categorie` (`alimentation`,
@@ -51,7 +108,7 @@ never deleted), free `x_…` fields.
 
 | Block | Fields | Read by |
 | --- | --- | --- |
-| `alimentation` | `forme`, `glucides_g` per portion, `type_glucides` (`glucose_seul`, `glucose_fructose`, `non_precise`), `ratio_glucose_fructose`, `dilution_ml`, `sodium_mg`, `cafeine_mg` | US-28 article: carbohydrates, mass; `glucose_fructose` → glucose + fructose, `glucose_seul` and `non_precise` → glucose only (60 g/h cap, D38-11). Ratio, sodium, caffeine and dilution are shown only. |
+| `alimentation` | `forme`, `glucides_g` per portion, `type_glucides` (`glucose_seul`, `glucose_fructose`, `non_precise`), `ratio_glucose_fructose`, `dilution_ml`, `sodium_mg`, `cafeine_mg` | US-28 article: carbohydrates, mass; `glucose_fructose` → glucose + fructose, `glucose_seul` and `non_precise` → glucose only (60 g/h cap, D38-11). Known sodium and form are used for matching unmodified copies. Ratio, caffeine and dilution are shown only. |
 | `hydratation` | `type` (`flasque`, `poche`, `bouteille`, `flasque_filtrante`, `filtre`), `volume_ml`, `filtration` | US-29 container: capacity `volume_ml / 1000`, empty mass `masse_g`, `filtre` for a filtering flask or a filter. |
 | `vetement` | `couche`, `zone`, `type_iso9920`, `clo` (`null` = clo of the type) with `clo_origine` when numeric, `impermeable`, `coupe_vent` | US-31 layer: ISO 9920 type, mass, waterproof; windproof stored and shown; clo of the type (D38-10). |
 | `alpinisme` | `type` (`crampons`, `piolet`, `batons`), `usages` ⊂ `neve` / `glacier` / `pente_raide`, `materiau`, `longueur_cm`, `fixation` | US-34 row of its type: carried, mass, name, usages. |
@@ -87,7 +144,7 @@ the Sac, prefiltered on its category, the focus in the search; the left half
 becomes the compact « Dans le Sac » list. During a run every « + Ajouter » is
 hidden and the drawer closes (D38-13).
 
-* Header « Catalogue · rév. 2026-12-15 · 64 articles · marques sans logo »,
+* Header « Catalogue · rév. 2026-12-17 · 69 articles · marques sans logo »,
   search field with the exact result count and ×.
 * Search: case and accents ignored (US-08 folding), apostrophes and dots too
   (« naak » → Näak, « arcteryx » → Arc'teryx, « overstims » → Overstim.s);
@@ -142,7 +199,7 @@ loads unchanged and writes the same JSON. The engine reads the copy only.
 * A retired entry stays in the Sac with « retiré du catalogue ».
 
 Storage is the existing one: `localStorage` `pyren3d.sac.v1` /
-`pyren3d.materiel.v1` for a visitor, the `public.sac` row for an account.
+`pyren3d.materiel.v1` for the local copy, the `public.sac` row for sync.
 Migration `supabase/migrations/20261212150000_catalogue.sql` widens only the
 size bound of the `materiel` column (1 KiB → 4 KiB: three copies with name,
 usages and reference can exceed 1 KiB in `jsonb`), same keys, same RLS, no
@@ -182,7 +239,7 @@ Quantities: food 1–99 (was 50), containers 1–9 (was 6), to match the caps.
 Production offers only `verifie` entries (none retired). A preview build —
 the URL carries `?catalogue=apercu`, or the site is served from `localhost`
 / `127.0.0.1` — also offers the `a_verifier` ones, with the amber « à
-vérifier » pill. All 64 shipped entries are verified today.
+vérifier » pill. All 69 shipped entries are verified today.
 
 ## Performance
 

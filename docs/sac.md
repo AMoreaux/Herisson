@@ -39,11 +39,11 @@ of the existing JSON: old Sacs load unchanged); typed lines carry the cyan
 | `delai_absorption_s` | 900 s | Hypothesis |
 | `rappel_s` | 2 700 s | Hypothesis |
 
-- Eating a portion puts its grams in a gut pool; each portion is available
-  15 min later; available grams leave the pool at most at the caps (60 g/h
-  in total for glucose and for every portion before 2,5 h; 90 g/h in total
-  after, the extra 30 g/h only from glucose + fructose). `eaten = absorbed +
-  pending`.
+- Eating a portion adds grams to the digestive pool. Effective transit
+  depends on food form, intensity, heat and symptoms. The absorption caps
+  are 60 g/h for glucose and 90 g/h total with mixed sources. The 2.5 h
+  threshold applies to planning. See [adaptive nutrition](ravitaillement-adaptatif.md).
+  The balance is `eaten = absorbed + pending + expelled`.
 - The absorbed rate is `Modifiers::carb_intake_g_per_h`; the US-25 step
   spares it 1 for 1 and at most up to the carbohydrate use of the moment
   (`(used − spared).max(0)`): the glycogen never rises, never exceeds G₀,
@@ -97,7 +97,7 @@ estimated time)` from 15 min on; the times are those of the plain estimate
 
 ## Storage
 
-- Visitor: `localStorage` `pyren3d.sac.v1`, never sent.
+- Local copy in account-scoped browser storage.
 - Account: `public.sac`, one row per user (`user_id` primary key, default
   `auth.uid()`, cascade; `articles jsonb` array ≤ 30 items ≤ 16 KB;
   `rappel_actif`; `duree_prevue_h` 0,25–48 h; `updated_at` by trigger), RLS
@@ -123,8 +123,8 @@ estimated time)` from 15 min on; the times are those of the plain estimate
   without it keeps the layers on this device (`CLOTHING_COLUMN`, one
   discreet message, no retry loop).
 - US-32 (done, [`sortie.md`](sortie.md)): in the autoplay, « Automatique »
-  eats along the Sac's plan (carbs / planned duration, g/h; articles in the
-  Sac's order, a portion once due in full); without a plan nothing is eaten
+  uses the [cumulative intake plan](ravitaillement-adaptatif.md) and selects
+  an eligible portion when due in full. Without a plan nothing is eaten
   and the 45 min reminder becomes a pause on alert; « Sac vide » too. The
   bilan lists carbs eaten, mean rate and portions per article. The Sac gets
   « Générer un fantôme (GPX) » left of « Partir en Réaliste »

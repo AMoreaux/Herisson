@@ -64,7 +64,7 @@ fn setup(weather: SimWeather) -> Setup {
 fn aneto() -> RouteProfile {
     let parts = vec![vec![[0.0, 0.0], [3_000.0, 0.0]]];
     let mut r = profile_of(&parts, &|x: f64, _| Some(2_200.0 + 0.12 * x), false);
-    for q in &mut r.pts {
+    for q in std::sync::Arc::make_mut(&mut r.pts) {
         q.difficulty = Some(Difficulty::T3);
         q.ground = match q.d {
             d if (1_000.0..2_200.0).contains(&d) => Ground {
@@ -308,7 +308,25 @@ fn autoplay_with_crampons_and_piolet_reaches_the_top() {
 }
 
 #[test]
-fn autoplay_without_crampons_pauses_at_the_glacier_and_space_gives_the_hand() {
+fn rejected_step_at_the_glacier_is_a_real_stop() {
+    let mut s = Sortie::new(
+        rt(&MaterielSac::default()),
+        Some(aneto()),
+        setup(SimWeather::None),
+    );
+    s.rt.control.set_intensity(90);
+    s.start(true, [999., 0., 2319.88]);
+    s.cursor_d = 999.;
+    s.step(Motion::Route);
+    assert!(s.gear_block.is_some());
+    assert_eq!(s.cursor_d, 999.);
+    assert_eq!(s.rt.state.moving_s, 0.);
+    assert!(s.rt.state.stopped.is_some());
+    assert_eq!(s.trace.stops[4], 1);
+}
+
+#[test]
+fn missing_gear_keeps_the_route_paused_until_equipped_or_ended() {
     let mut s = Sortie::new(
         rt(&gear(&[Item::Batons])),
         Some(aneto()),
@@ -338,11 +356,14 @@ fn autoplay_without_crampons_pauses_at_the_glacier_and_space_gives_the_hand() {
     assert!(d < 1_000.0 && d > 990.0, "{d}");
     let b = s.gear_block.unwrap();
     assert_eq!(b.cause(), "crampons requis (glacier 14°)");
-    // Space: the hand back at ×1, on the spot, running.
+    let html = super::ui::alert_markup(a.kind, 20);
+    assert!(!html.contains("alert-hand") && !html.contains("alert-continue"));
+    assert!(html.contains("data-so=\"end\""));
     s.toggle_pause();
-    assert_eq!(s.phase, Phase::Running);
-    assert!(!s.auto);
-    assert!(s.events.iter().any(|e| e.kind == EventKind::TakeBack));
+    s.resume(true);
+    assert_eq!(s.phase, Phase::Paused);
+    assert!(s.auto && s.pending.is_some());
+    assert!(!s.events.iter().any(|e| e.kind == EventKind::TakeBack));
     assert!((s.samples.last().unwrap().d - d).abs() < 1e-9);
     // With the crampons in the Sac but « Me demander »: the alert proposes
     // the gesture; applying it puts them on.
@@ -360,6 +381,8 @@ fn autoplay_without_crampons_pauses_at_the_glacier_and_space_gives_the_hand() {
         AlertKind::GearMissing { in_sac: true, .. }
     ));
     assert_eq!(super::text::alert_action(a.kind), Some("Chausser (2 min)"));
+    s.toggle_pause();
+    assert!(s.auto && s.pending.is_some());
     s.resume(true);
     assert!(s.rt.gesturing() && s.auto);
 }
@@ -536,7 +559,7 @@ fn regel() -> SimWeather {
 fn trail() -> RouteProfile {
     let parts = vec![vec![[0.0, 0.0], [20_000.0, 0.0]]];
     let mut r = profile_of(&parts, &|_, _| Some(2_200.0), false);
-    for q in &mut r.pts {
+    for q in std::sync::Arc::make_mut(&mut r.pts) {
         q.difficulty = Some(Difficulty::T2);
         q.surface = Surface::Rock;
         q.ground = Ground {
@@ -567,9 +590,17 @@ fn freeze_during_the_run_precarious_and_same_instant_at_x1_and_x50() {
     // Not frozen in place: « continuer » goes on in précarious progression.
     a.resume(false);
     let t0 = a.clock_s;
+    let mut cold_alerts = 0;
     for _ in 0..600 {
-        a.step(Motion::Route);
+        if let Some(alert) = a.step(Motion::Route).alert {
+            // Moving cautiously after the freeze reduces metabolic heat.
+            // Even an implicit base outfit now sees the cold.
+            assert_eq!(alert.kind, AlertKind::ColdNoLayer);
+            cold_alerts += 1;
+            a.resume(false);
+        }
     }
+    assert_eq!(cold_alerts, 1);
     assert!(a.auto && a.phase == Phase::Running);
     let after = &a.samples[t0 as usize..];
     assert!(after.iter().all(|q| q.speed_mps <= 0.6 + 1e-9));
@@ -596,7 +627,7 @@ fn hysteresis_150_m_without_need_300_m_without_requirement() {
     // then rock to 4 000 m.
     let parts = vec![vec![[0.0, 0.0], [4_000.0, 0.0]]];
     let mut r = profile_of(&parts, &|x: f64, _| Some(2_500.0 + 0.05 * x), false);
-    for q in &mut r.pts {
+    for q in std::sync::Arc::make_mut(&mut r.pts) {
         let glacier = (800.0..1_200.0).contains(&q.d) || (1_300.0..1_600.0).contains(&q.d);
         q.ground = Ground {
             winter: if glacier {
@@ -682,7 +713,9 @@ fn continuous_loads_match_at_x1_x50_and_in_forecasts() {
     assert_eq!(a.samples, b.samples);
     assert_eq!(a.samples, g.sortie.samples);
     assert!(a.rt.fatigue.arms > 0.);
-    assert_eq!(a.physio.fatigue, Some(a.rt.fatigue));
+    assert_eq!(a.physio.fatigue, Some(a.rt.visible_fatigue()));
+    assert_eq!(a.physio.fatigue, b.physio.fatigue);
+    assert_eq!(a.physio.fatigue, g.sortie.physio.fatigue);
     assert_eq!(a.rt.fatigue, b.rt.fatigue);
     assert_eq!(a.rt.fatigue, g.sortie.rt.fatigue);
 }
@@ -692,7 +725,7 @@ fn poles_stow_once_before_hands_required_and_resume_after() {
     let mut runner = rt(&gear(&[Item::Batons]));
     runner.control.set_intensity(65);
     let mut route = aneto();
-    for q in &mut route.pts {
+    for q in std::sync::Arc::make_mut(&mut route.pts) {
         q.difficulty = Some(if q.d >= 80. && q.d < 140. {
             Difficulty::T5
         } else {
@@ -754,8 +787,8 @@ fn same_vo2_different_climbing_endurance_changes_time_and_matches_forecast() {
         assert_eq!(run.rt.profile.as_ref(), Some(&profile));
         (run.clock_s, run.rt.fatigue.legs)
     };
-    let weak = race(1);
-    let strong = race(5);
-    println!("3 km +360 m, climb 1/5 {weak:?}, climb 5/5 {strong:?}");
+    let weak = race(0);
+    let strong = race(100);
+    println!("3 km +360 m, climb 0/100 {weak:?}, climb 100/100 {strong:?}");
     assert!(weak.0 > strong.0 && weak.1 > strong.1);
 }

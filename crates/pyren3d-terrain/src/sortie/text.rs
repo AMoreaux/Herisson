@@ -92,7 +92,7 @@ pub fn alert_label(k: AlertKind, t: u32, s: &Sortie) -> String {
                     format!("{}:{:02}", c.h, c.mi)
                 })
                 .unwrap_or_default();
-            format!("Arrivée prévue après la lumière du jour (coucher {set})")
+            format!("Fin de journée · coucher du soleil à {set}")
         }
         AlertKind::AskEat { .. } => format!("{at} · Manger ?"),
         AlertKind::AskShell { .. } => format!("{at} · Mettre la veste imperméable ?"),
@@ -192,7 +192,7 @@ pub fn alert_question(k: AlertKind) -> &'static str {
         AlertKind::ColdNoLayer => "Froid persistant · aucune couche disponible",
         AlertKind::SlopeOutOfModel { .. } => "Pente au-delà de 50° · terrain hors modèle",
         AlertKind::OffDem => "Portion hors MNT · l’itinéraire s’arrête ici",
-        AlertKind::Sunset => "Fin de journée · la nuit n’est pas simulée",
+        AlertKind::Sunset => "Fin de journée · la luminosité de la vue 3D reste fixe",
         AlertKind::AskEat { .. } => "Manger la portion suivante du Sac ?",
         AlertKind::AskShell { .. } => "Précipitations · mettre une couche imperméable ?",
         AlertKind::AskDrink => "Boire ?",
@@ -263,6 +263,8 @@ pub fn alert_action(k: AlertKind) -> Option<&'static str> {
 /// pauses).
 pub fn event_label(k: &EventKind) -> Option<String> {
     Some(match k {
+        EventKind::TargetIntensity(value) => format!("Effort demandé · {value} %"),
+        EventKind::Station(label) => label.clone(),
         EventKind::Eat { name, g, auto, .. } => format!(
             "{} · {}\u{202f}g{}",
             name,
@@ -307,7 +309,7 @@ pub fn event_label(k: &EventKind) -> Option<String> {
         EventKind::LowReserves => "Réserves basses".to_string(),
         EventKind::Dehydrated => "Déshydratation au-delà de −2\u{202f}%".to_string(),
         EventKind::Digestion { g } => {
-            format!("Digestion chargée · {}\u{a0}g en attente", comma(*g, 0))
+            format!("Glucides en attente · {}\u{a0}g à digérer", comma(*g, 0))
         }
         EventKind::Cold => "Vous avez froid".to_string(),
         EventKind::SouffleEmptied => "Souffle vidé".to_string(),
@@ -337,6 +339,16 @@ pub fn event_label(k: &EventKind) -> Option<String> {
         EventKind::Blocked(b) => format!("Bloqué · {}", b.cause()),
         EventKind::Freeze => "Sol gelé sans crampons".to_string(),
         EventKind::Meteo(m) => m.label(),
+        EventKind::Nap {
+            refuge,
+            slept_s,
+            auto,
+        } => format!(
+            "Micro-sieste · {} · {}{}",
+            refuge,
+            crate::ravitaillement::arret::duration_text(*slept_s),
+            if *auto { " (auto)" } else { "" }
+        ),
         EventKind::RefugeWater {
             refuge,
             stand_s,

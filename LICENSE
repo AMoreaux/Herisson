@@ -1,0 +1,21 @@
+Hérisson · Licence propriétaire
+
+Copyright © 2026 Antoine Moreaux. Tous droits réservés.
+
+La présente licence couvre le code source et compilé, la documentation
+et les autres créations d’Hérisson dont Antoine Moreaux détient les
+droits.
+
+Toute réutilisation de ces éléments, en tout ou en partie, à des fins
+commerciales ou non, nécessite l'autorisation écrite préalable d'Antoine
+Moreaux. Cette règle s'applique notamment à la copie, à la modification,
+à l'intégration dans un autre projet, à la publication, à la distribution
+et à la vente.
+
+Ces restrictions ne limitent ni les droits reconnus par la loi ni les
+autorisations déjà accordées pour les versions antérieures, qui restent
+valables selon leurs conditions.
+
+Les dépendances, données et ressources de tiers restent soumises à leurs
+propres conditions. Voir notamment crates/pyren3d-viewer/assets/CREDITS.md
+et les mentions de source dans la documentation.

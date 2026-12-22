@@ -160,7 +160,14 @@ pub fn route_passages(p: &RParams, pts: &[[f64; 3]], sites: &[RefugeSite]) -> Ve
         // (nearest d, nearest distance, entered at the first point)
         let mut inside: Option<(f64, f64, bool)> = None;
         for (k, q) in pts.iter().enumerate() {
-            let dist = (q[0] - sx).hypot(q[1] - sy);
+            let dx = q[0] - sx;
+            let dy = q[1] - sy;
+            // Most samples are far away. Preserve exact distances near both
+            // thresholds and while tracking the closest point of a passage.
+            if inside.is_none() && (dx.abs() > r || dy.abs() > r) {
+                continue;
+            }
+            let dist = dx.hypot(dy);
             match inside.as_mut() {
                 None => {
                     if dist <= r {

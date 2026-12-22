@@ -7,7 +7,7 @@
 //! ([`super::eta::piece_speed`]). A* with the heuristic `horizontal
 //! distance / 5 m/s` (the US-25 descent cap), admissible.
 //!
-//! **Anchoring.** A runner or a pin within 8 m of a trail (US-22 snap)
+//! **Anchoring.** A runner or a pin within 8 m of a trail
 //! starts or ends at the nearest profile point of the graph (25 m pieces).
 //! Otherwise a straight line draped on the DEM, resampled every 1 m like
 //! the route profile (D32-16), reaches the nearest point of each of the 8
@@ -39,7 +39,10 @@ use crate::physio::params::Params;
 use crate::sortie::meteo::WxAt;
 use crate::sortie::route::GraphTech;
 use crate::sortie::text::{duration, km};
-use crate::trail_mode::spec::{SNAP_RADIUS_M, START_SEARCH_M};
+use crate::trail_mode::spec::START_SEARCH_M;
+
+/// The routing tolerance is independent of manual steering on a trail.
+const ANCHOR_RADIUS_M: f64 = 8.0;
 
 /// Approach pieces (same as the graph's profile step).
 const PIECE_M: f64 = 25.0;
@@ -515,7 +518,7 @@ fn ends(
 ) -> (Vec<End>, f64, Option<Bad>) {
     let g = ctx.graph;
     let usable = |e: usize| !check_gear || ctx.gear.allows((ctx.edge_need)(e));
-    if let Some(a) = g.nearest(at, SNAP_RADIUS_M).filter(|a| usable(a.edge)) {
+    if let Some(a) = g.nearest(at, ANCHOR_RADIUS_M).filter(|a| usable(a.edge)) {
         let d = a.distance_m;
         return (
             vec![End {

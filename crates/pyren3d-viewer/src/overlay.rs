@@ -5,6 +5,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::fmt::Write;
 
 use pyren3d_terrain::{
     altitude_tooltip, card_markup, distance_direction, is_text_entry, no_results_markup, peak_card,
@@ -25,7 +26,14 @@ struct Ui {
     fly_to: Option<u64>,
 }
 
+pub enum Marker {
+    Peak(u64),
+    Refuge(String),
+}
+
+// Only direct hits on the map, never search or programmatic selections.
 thread_local! {
+    pub static MARKER_HIT: Cell<Option<Marker>> = const { Cell::new(None) };
     static UI: RefCell<Ui> = const { RefCell::new(Ui { hover: None, select: None, select_dirty: false, fly_to: None }) };
     static SELECTED_JSON: RefCell<String> = RefCell::new(String::from("{\"id\":null}"));
     static SEARCH_PEAKS: RefCell<Vec<Peak>> = const { RefCell::new(Vec::new()) };
@@ -87,7 +95,7 @@ pub fn wire(document: &Document) {
     let click = Closure::<dyn FnMut(MouseEvent)>::new(|ev: MouseEvent| {
         ev.stop_propagation();
         if let Some(id) = id_from_event(&ev) {
-            request_select(Some(id));
+            MARKER_HIT.set(Some(Marker::Peak(id)));
         }
     });
     let _ = host.add_event_listener_with_callback("click", click.as_ref().unchecked_ref());
@@ -175,21 +183,12 @@ pub fn wire_search(document: &Document, peaks: &[Peak]) {
         let click = Closure::<dyn FnMut(MouseEvent)>::new(|event: MouseEvent| {
             event.prevent_default();
             event.stop_propagation();
-            let discover = event
-                .target()
-                .and_then(|target| target.dyn_into::<Element>().ok())
-                .and_then(|el| el.closest("[data-discover]").ok().flatten())
-                .and_then(|el| el.get_attribute("data-discover"));
             let refuge = event
                 .target()
                 .and_then(|target| target.dyn_into::<Element>().ok())
                 .and_then(|el| el.closest("[data-refuge]").ok().flatten())
                 .and_then(|el| el.get_attribute("data-refuge"));
-            if let Some(start) = discover {
-                // US-27: the list closes, « Découvrir » opens from there.
-                clear_or_blur_search();
-                crate::discover::push(crate::discover::DiscoverAction::Open(Some(start)));
-            } else if let Some(id) = refuge {
+            if let Some(id) = refuge {
                 choose_refuge(&id);
             } else if let Some(id) = id_from_event(&event) {
                 choose_peak(id);
@@ -281,7 +280,8 @@ pub fn pointer_on_mode_ui(event: &web_sys::PointerEvent) -> bool {
         .is_some_and(|el| {
             ancestor_id(&el, "mode-switch")
                 || ancestor_id(&el, "ground-hud")
-                || ancestor_id(&el, "relief-detail")
+                || ancestor_id(&el, "reglages-drawer")
+                || ancestor_id(&el, "explore-weather")
         })
 }
 
@@ -331,6 +331,21 @@ pub fn sync_mode(mode: CameraMode) {
     if let Some(body) = document.body() {
         let _ = body.set_attribute("data-mode", mode.as_str());
     }
+    sync_view_buttons(mode);
+    if let Some(hud) = document.get_element_by_id("ground-hud") {
+        if mode == CameraMode::Ground {
+            let _ = hud.remove_attribute("hidden");
+        } else {
+            let _ = hud.set_attribute("hidden", "");
+            HUD_TEXT.with(|slot| slot.borrow_mut().clear());
+        }
+    }
+}
+
+pub fn sync_view_buttons(mode: CameraMode) {
+    let Some(document) = web_sys::window().and_then(|window| window.document()) else {
+        return;
+    };
     if let Ok(buttons) = document.query_selector_all("#mode-switch [data-mode]") {
         for index in 0..buttons.length() {
             let Some(button) = buttons
@@ -341,14 +356,6 @@ pub fn sync_mode(mode: CameraMode) {
             };
             let on = button.get_attribute("data-mode").as_deref() == Some(mode.as_str());
             let _ = button.set_attribute("aria-pressed", if on { "true" } else { "false" });
-        }
-    }
-    if let Some(hud) = document.get_element_by_id("ground-hud") {
-        if mode == CameraMode::Ground {
-            let _ = hud.remove_attribute("hidden");
-        } else {
-            let _ = hud.set_attribute("hidden", "");
-            HUD_TEXT.with(|slot| slot.borrow_mut().clear());
         }
     }
 }
@@ -417,7 +424,6 @@ pub fn pointer_on_card(event: &web_sys::PointerEvent) -> bool {
 }
 
 /// Mirrors the selected summit into the glass panel. `None` closes it.
-/// The photos slot in the markup stays empty until a later story fills it.
 pub fn sync_card(peaks: &[Peak], id: Option<u64>) {
     let Some(document) = web_sys::window().and_then(|window| window.document()) else {
         return;
@@ -441,7 +447,12 @@ pub fn sync_card(peaks: &[Peak], id: Option<u64>) {
     let _ = host.remove_attribute("hidden");
 }
 
-pub fn sync(placed: &[PlacedLabel], selected: Option<u64>, nodes: &mut HashMap<u64, Element>) {
+pub fn sync(
+    placed: &[PlacedLabel],
+    selected: Option<u64>,
+    nodes: &mut HashMap<u64, Element>,
+    (width, height): (i32, i32),
+) {
     let Some(document) = web_sys::window().and_then(|window| window.document()) else {
         return;
     };
@@ -449,7 +460,8 @@ pub fn sync(placed: &[PlacedLabel], selected: Option<u64>, nodes: &mut HashMap<u
         return;
     };
     let mut live = Vec::new();
-    let mut svg = String::new();
+    let mut solid = String::new();
+    let mut dashed = String::new();
     for label in placed {
         live.push(label.anchor_id);
         let el = nodes.entry(label.anchor_id).or_insert_with(|| {
@@ -461,8 +473,10 @@ pub fn sync(placed: &[PlacedLabel], selected: Option<u64>, nodes: &mut HashMap<u
             el
         });
         paint_label(el, label, selected);
-        if matches!(label.mode, LabelMode::Label | LabelMode::Ghost) {
-            svg.push_str(&leader_path(label));
+        match label.mode {
+            LabelMode::Label => append_leader(&mut solid, label),
+            LabelMode::Ghost => append_leader(&mut dashed, label),
+            _ => {}
         }
     }
     nodes.retain(|id, el| {
@@ -474,18 +488,22 @@ pub fn sync(placed: &[PlacedLabel], selected: Option<u64>, nodes: &mut HashMap<u
         }
     });
     if let Some(leaders) = document.get_element_by_id("leaders") {
-        let (width, height) = css_size(&document);
-        let _ = leaders.set_attribute("width", &width.to_string());
-        let _ = leaders.set_attribute("height", &height.to_string());
-        let _ = leaders.set_attribute("viewBox", &format!("0 0 {width} {height}"));
-        leaders.set_inner_html(&svg);
+        set_changed(&leaders, "width", &width.to_string());
+        set_changed(&leaders, "height", &height.to_string());
+        set_changed(&leaders, "viewBox", &format!("0 0 {width} {height}"));
+        // Each segment starts its own subpath, preserving the dash phase.
+        for (id, path) in [("leaders-solid", solid), ("leaders-dashed", dashed)] {
+            if let Some(el) = document.get_element_by_id(id) {
+                set_changed(&el, "d", &path);
+            }
+        }
     }
     let ready = placed
         .iter()
         .any(|label| matches!(label.mode, LabelMode::Label | LabelMode::Ghost));
     if ready {
         if let Some(body) = document.body() {
-            let _ = body.set_attribute("data-labels", "ready");
+            set_changed(&body, "data-labels", "ready");
         }
     }
 }
@@ -501,6 +519,12 @@ pub fn publish(peaks: &[Peak], id: Option<u64>) {
     init.set_detail(&JsValue::from_str(&json));
     if let Ok(event) = CustomEvent::new_with_event_init_dict("pyren3d-peak-selected", &init) {
         let _ = window.dispatch_event(&event);
+    }
+}
+
+fn set_changed(el: &Element, key: &str, value: &str) {
+    if el.get_attribute(key).as_deref() != Some(value) {
+        let _ = el.set_attribute(key, value);
     }
 }
 
@@ -530,11 +554,11 @@ fn paint_label(el: &Element, label: &PlacedLabel, selected: Option<u64>) {
     if label.members.len() > 1 {
         class.push_str(" stack");
     }
-    let _ = el.set_attribute("class", &class);
-    let _ = el.set_attribute(
+    set_changed(el, "class", &class);
+    set_changed(el,
         "style",
         &format!(
-            "opacity:{:.3};--x:{:.1}px;--y:{:.1}px;--d:{:.1}px;--name:{:.1}px;--alt:{:.1}px;--local:{:.1}px",
+            "opacity:{:.3};transform:translate({:.1}px,{:.1}px);--d:{:.1}px;--name:{:.1}px;--alt:{:.1}px;--local:{:.1}px",
             label.opacity,
             label.x,
             label.y,
@@ -545,7 +569,7 @@ fn paint_label(el: &Element, label: &PlacedLabel, selected: Option<u64>) {
         ),
     );
     if let Some(dot) = el.query_selector(".dot").ok().flatten() {
-        let _ = dot.set_attribute("data-id", &label.anchor_id.to_string());
+        set_changed(&dot, "data-id", &label.anchor_id.to_string());
     }
     let sig = signature(label, selected);
     let prev = el.get_attribute("data-sig").unwrap_or_default();
@@ -553,28 +577,27 @@ fn paint_label(el: &Element, label: &PlacedLabel, selected: Option<u64>) {
         if let Some(card) = el.query_selector(".card").ok().flatten() {
             card.set_inner_html(&card_html(label, selected));
         }
-        let _ = el.set_attribute("data-sig", &sig);
+        set_changed(el, "data-sig", &sig);
     }
     if let Some(card) = el.query_selector(".card").ok().flatten() {
         let style = if matches!(label.mode, LabelMode::Label | LabelMode::Ghost) {
             format!(
-                "left:{:.1}px;top:{:.1}px;width:{:.1}px",
-                label.box_x,
-                label.box_y,
+                "transform:translate({:.1}px,{:.1}px);width:{:.1}px",
+                label.box_x - label.x,
+                label.box_y - label.y,
                 label.box_w.max(1.0)
             )
         } else {
-            format!(
-                "left:{:.1}px;top:{:.1}px;transform:translate(-50%, calc(-100% - 14px));width:max-content",
-                label.x, label.y
-            )
+            "transform:translate(-50%, calc(-100% - 14px));width:max-content".into()
         };
-        let _ = card.set_attribute("style", &style);
+        set_changed(&card, "style", &style);
     }
 }
 
 fn signature(label: &PlacedLabel, selected: Option<u64>) -> String {
-    let mut text = format!("{:?} {} {}", label.mode, label.show_local, label.font_px);
+    // The camera changes font size continuously. Only the displayed
+    // distance, members and selection affect the markup of the buttons.
+    let mut text = pyren3d_terrain::format_distance_km(label.distance_m);
     for member in &label.members {
         let on = selected == Some(member.id);
         text.push_str(&format!("|{}:{}:{on}", member.id, member.altitude_text));
@@ -610,7 +633,7 @@ fn card_html(label: &PlacedLabel, selected: Option<u64>) -> String {
     html
 }
 
-fn leader_path(label: &PlacedLabel) -> String {
+fn append_leader(path: &mut String, label: &PlacedLabel) {
     let (x2, y2) = match label.leader {
         LeaderStyle::Vertical { below: false, .. } => (label.x, label.box_y + label.box_h),
         LeaderStyle::Vertical { below: true, .. } => (label.x, label.box_y),
@@ -618,7 +641,7 @@ fn leader_path(label: &PlacedLabel) -> String {
             (label.box_x + label.box_w, label.box_y + label.box_h)
         }
         LeaderStyle::Bent { .. } => (label.box_x, label.box_y + label.box_h),
-        LeaderStyle::None => return String::new(),
+        LeaderStyle::None => return,
     };
     let (x1, y1) = match label.leader {
         LeaderStyle::Vertical { below: false, .. } => (label.x, label.y - label.dot_radius),
@@ -630,16 +653,9 @@ fn leader_path(label: &PlacedLabel) -> String {
                 label.y - label.dot_radius * 0.7,
             )
         }
-        LeaderStyle::None => return String::new(),
+        LeaderStyle::None => return,
     };
-    let dash = if label.mode == LabelMode::Ghost {
-        r#" stroke-dasharray="3 3""#
-    } else {
-        ""
-    };
-    format!(
-        r##"<line x1="{x1:.1}" y1="{y1:.1}" x2="{x2:.1}" y2="{y2:.1}" stroke="#F3F5F7" stroke-width="1.2" stroke-linecap="round"{dash}/>"##
-    )
+    let _ = write!(path, "M{x1:.1} {y1:.1}L{x2:.1} {y2:.1}");
 }
 
 fn summit_input(document: &Document) -> Option<HtmlInputElement> {
@@ -697,22 +713,7 @@ fn hits_html(hits: &[PlaceHit<'_>], highlight: usize) -> String {
             PlaceHit::Refuge(refuge) => {
                 let place = place_text(refuge.lon, refuge.lat);
                 let row = refuge_hit_markup(refuge, index == highlight, &place);
-                // US-27: « Découvrir » from this refuge, next to its row.
-                let discover = format!(
-                    r#"<button type="button" class="hit-discover" data-discover="refuge:{id}" title="Itinéraires depuis ce refuge">Découvrir</button></li>"#,
-                    id = esc(&refuge.id)
-                );
-                match row.strip_suffix("</li>") {
-                    Some(head) => {
-                        html.push_str(r#"<li role="presentation" class="hit-row">"#);
-                        html.push_str(
-                            head.strip_prefix(r#"<li role="presentation">"#)
-                                .unwrap_or(head),
-                        );
-                        html.push_str(&discover);
-                    }
-                    None => html.push_str(&row),
-                }
+                html.push_str(&row);
                 continue;
             }
         };
@@ -919,19 +920,6 @@ fn selection_json(peak: Option<&Peak>) -> String {
         js_string(&peak.name_es),
         peak.tier.as_str()
     )
-}
-
-fn css_size(document: &Document) -> (u32, u32) {
-    document
-        .get_element_by_id("viewport")
-        .and_then(|el| el.dyn_into::<web_sys::HtmlCanvasElement>().ok())
-        .map(|canvas| {
-            (
-                canvas.client_width().max(1) as u32,
-                canvas.client_height().max(1) as u32,
-            )
-        })
-        .unwrap_or((1280, 720))
 }
 
 fn esc(text: &str) -> String {

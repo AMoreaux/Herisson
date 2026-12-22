@@ -1,0 +1,98 @@
+import { esc } from "./course.js";
+
+const numbers = new Map();
+export function num(n, d = 0) {
+  if (!numbers.has(d)) numbers.set(d, new Intl.NumberFormat("fr-FR", { maximumFractionDigits: d }));
+  return numbers.get(d).format(Number(n || 0));
+}
+
+export function setText(element, value) {
+  if (element.textContent !== value) element.textContent = value;
+}
+export const drops = (n) => num(n) + " goutte" + (n === 1 ? "" : "s");
+export const metres = (n) => (n >= 1000 ? num(n / 1000, 2) + " km" : num(n) + " m");
+export const clock = (s) =>
+  [Math.floor(s / 3600), Math.floor(s / 60) % 60, Math.floor(s) % 60]
+    .slice(s >= 3600 ? 0 : 1)
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
+export const gearTime = (label, seconds) => (label || "Équipement") + " · " + clock(Math.ceil(seconds / 3.25));
+export function lanternTime(seconds) {
+  if (!seconds) return "Déchargée";
+  if (seconds < 60) return seconds + " s de jeu";
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  return [hours && hours + " h", minutes && minutes + " min"].filter(Boolean).join(" ") + " de jeu";
+}
+export const litres = (ml) => num(ml / 1000, 2) + " L";
+export const button = (key, label, id = "", extra = "") =>
+  `<button type="button" data-av="` +
+  key +
+  `" data-id="` +
+  esc(id) +
+  `" ` +
+  extra +
+  `>` +
+  esc(label) +
+  `</button>`;
+export const main = (key, label, id) => button(key, label, id, 'class="av-primary"');
+export const actions = (...a) => '<div class="av-actions">' + a.join("") + "</div>";
+export const head = (k, v) => "<div><small>" + esc(k) + "</small><b>" + esc(v) + "</b></div>";
+export const row = (k, v, tone = "") =>
+  '<div class="av-line"><span>' + esc(k) + "</span><b" + (tone ? ' class="' + esc(tone) + '"' : "") + ">" + esc(v) + "</b></div>";
+export const note = (t) => '<p class="av-note">' + esc(t) + "</p>";
+
+export const drop =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C11 4 5 11 5 15a7 7 0 0 0 14 0c0-4-6-11-7-13Z" fill="#6bd3fc"/><path d="M8 15q0 3 3 3" fill="none" stroke="white" stroke-width="1.5" stroke-linecap="round"/></svg>';
+
+export const date = (t) =>
+  new Date(t * 1000).toLocaleDateString("fr-FR", {
+    timeZone: "Europe/Madrid",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+
+export function accessText(p) {
+  if (!p) return "";
+  const rule = p.closed
+    ? "Fermé dans le jeu · orage ou fortes rafales"
+    : p.minimum > 1
+      ? "Cordée obligatoire · " + p.minimum + " pers. minimum"
+      : p.approaches === 0
+        ? "Approche non étudiée"
+        : p.level;
+  return [rule, p.passage, p.surface].filter(Boolean).join(" · ");
+}
+
+export function conditionsSource(p, compact = false) {
+  if (!p?.reference) return "";
+  const when = p.weatherAt
+    ? " · " +
+      new Date(p.weatherAt * 1000).toLocaleString("fr-FR", {
+        timeZone: "Europe/Madrid",
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "";
+  const state =
+    {
+      live: "Météo du massif",
+      adventure: "Climat du jeu",
+      cached: "Ancienne météo · estimation",
+      missing: p.weatherAt
+        ? "Météo indisponible · dernière estimation conservée"
+        : "Météo indisponible · estimation saisonnière",
+      scenario: "Météo du secteur",
+    }[p.weatherState] || "Conditions estimées";
+  if (compact) return note(state + when);
+  return note(
+    state +
+      when +
+      ". Contours OSM archivés le " +
+      date(Date.parse(p.reference) / 1000) +
+      ". Date de relevé inconnue.",
+  );
+}

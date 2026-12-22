@@ -88,6 +88,9 @@ impl EtaStop {
 /// its « 0:52 · » prefix, else the longest run, else the phase.
 fn stop_cause(s: &Sortie, alert: Option<crate::sortie::sim::Alert>, too_long: bool) -> String {
     use crate::sortie::text::{alert_label, duration, hm};
+    if let Some(reason) = s.rt.resilience.retired {
+        return format!("abandon simulé · {}", reason.label());
+    }
     if too_long {
         let max = crate::physio::params::Params::v1().fantome.duree_max_s;
         return format!("durée maximale du fantôme atteinte ({})", duration(max));
@@ -120,6 +123,7 @@ impl EtaRun {
     ) -> Self {
         let mut s = run.clone();
         s.setup.ghost = true;
+        s.solo = None;
         s.setup.gestion = Gestion::Auto;
         s.pending = None;
         if let Some(p) = profile {
@@ -167,7 +171,10 @@ impl EtaRun {
                 self.done = true;
                 if !(out.arrived && !self.sortie.partial) {
                     let s = &self.sortie;
-                    let alert = out.alert.or_else(|| s.alerts.last().copied());
+                    let alert = out
+                        .alert
+                        .or_else(|| s.alerts.last().copied())
+                        .filter(|_| s.rt.resilience.retired.is_none());
                     let too_long = s.setup.ghost
                         && f64::from(s.clock_s)
                             >= crate::physio::params::Params::v1().fantome.duree_max_s;

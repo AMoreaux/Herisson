@@ -452,7 +452,7 @@ pub fn run_line(r: &RunView<'_>) -> String {
     parts.join(" · ")
 }
 
-/// Where « Partir en mode Course » starts.
+/// Where « Préparer ma course » starts.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum StartFrom<'a> {
     /// The route in focus in « Découvrir ».
@@ -468,10 +468,8 @@ pub enum StartFrom<'a> {
 pub fn start_hint(s: StartFrom<'_>) -> String {
     match s {
         StartFrom::Route(name) => format!("Départ de l’itinéraire « {name} »"),
-        StartFrom::Trail => "Départ là où se trouve le coureur".into(),
-        StartFrom::View => {
-            "Départ au centre de la vue (ou choisissez un itinéraire dans Découvrir)".into()
-        }
+        StartFrom::Trail => "Parcours depuis ta position actuelle".into(),
+        StartFrom::View => "Choisis ton itinéraire puis ajuste ton sac avant le départ.".into(),
         StartFrom::Running => "Sortie en cours : « Manger » prend une portion".into(),
     }
 }
@@ -479,7 +477,7 @@ pub fn start_hint(s: StartFrom<'_>) -> String {
 /// Where the planned duration comes from.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DurationView<'a> {
-    /// The US-27 estimate of the route of « Partir en mode Course ».
+    /// The US-27 estimate of the route of « Préparer ma course ».
     Route { seconds: f64 },
     /// « Durée prévue (h) », as typed, and its error.
     Field {
@@ -764,13 +762,7 @@ pub fn panel_markup_full(
             esc(error.unwrap_or(""))
         ),
     };
-    let start = match v.start {
-        StartFrom::Running => format!(r#"<p class="sac-hint">{}</p>"#, esc(&start_hint(v.start))),
-        s => format!(
-            r#"<p class="sac-hint">{}</p><button type="button" class="sac-btn sac-primary sac-go" data-sac="go">Partir en mode Course</button>"#,
-            esc(&start_hint(s))
-        ),
-    };
+    let start = format!(r#"<p class="sac-hint">{}</p>"#, esc(&start_hint(v.start)));
     let message = v
         .message
         .map(|m| format!(r#"<p class="sac-msg" role="status">{}</p>"#, esc(m)))
@@ -1060,8 +1052,6 @@ mod tests {
             "238\u{202f}g",
             "≈\u{a0}45\u{202f}g/h sur 4\u{202f}h",
             "repère publié",
-            "Partir en mode Course",
-            r#"data-sac="go""#,
             r#"data-sac="close""#,
             r#"data-sac="del" data-i="1""#,
             r#"aria-checked="true""#,
@@ -1132,7 +1122,7 @@ mod tests {
         assert!(html.contains(r#"data-sac="eat" data-i="0""#));
         assert!(html.contains("estimation de l’itinéraire"));
         assert!(html.contains("en absorption\u{a0}: 25\u{202f}g"));
-        assert!(!html.contains("Partir en mode Course"));
+        assert!(!html.contains("Préparer ma course"));
         assert!(html.contains("Scénario Pluie"));
         assert!(!html.contains(" disabled"));
         let paused = RunView {
@@ -1147,7 +1137,7 @@ mod tests {
     #[test]
     fn start_hints() {
         assert!(start_hint(StartFrom::Route("Lacs")).contains("« Lacs »"));
-        assert!(start_hint(StartFrom::View).contains("centre de la vue"));
+        assert!(start_hint(StartFrom::View).contains("itinéraire"));
     }
 
     /// US-29 fix-up: a run with nothing eaten never shows « -0 ».

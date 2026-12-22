@@ -2,7 +2,7 @@
 //! `weather_code`) → a French label and the kind of sky.
 
 /// What the code says about the sky.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Sky {
     Clear,
     Cloudy,

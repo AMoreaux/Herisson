@@ -1,7 +1,9 @@
-// Build Output API v3. Only the tested static tree crosses into the deploy job.
+// Build Output API v3. The native worker and its server modules stay outside static/.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   cpSync,
+  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -15,15 +17,129 @@ const dist = process.argv[2] ?? "crates/pyren3d-viewer/dist";
 const output = process.argv[3] ?? ".vercel/output";
 assert(!existsSync(output), "Use a fresh output directory to avoid publishing stale files");
 const html = readFileSync(join(dist, "index.html"), "utf8");
-const wasm = readdirSync(dist).filter((file) => file.endsWith("_bg.wasm"));
-assert.equal(wasm.length, 1);
-assert(html.includes(wasm[0]), "HTML does not reference the current WASM");
+const { version } = JSON.parse(readFileSync(join(dist, "version.json"), "utf8"));
+assert(/^[a-f0-9]{24}$/.test(version) && html.includes(`<meta name="app-version" content="${version}">`),
+  "Mobile version does not match the viewer");
+const wasm = readdirSync(dist).filter((file) => file.endsWith("_bg.wasm") && html.includes(file));
+assert.equal(wasm.length, 1, "Expected one main WebAssembly entry point");
 for (const file of [
   wasm[0],
+  "route-thread.js",
+  "route-worker.js",
+  "athlete-profile.js",
+  "athlete-profile_bg.wasm",
+  "route-times.js",
+  "route-times_bg.wasm",
   "startup.js",
+  "mobile.js",
+  "access.js",
+  "auth.js",
+  "project.js",
+  "feedback.js",
+  "home.js",
+  "parentheses.js",
+  "adventure.js",
+  "adventure-avatar.js",
+  "gear-models.js",
+  "gear-render.js",
+  "adventure-hud.js",
+  "adventure-feed.js",
+  "adventure-carnet.js",
+  "adventure-navigation.js",
+  "adventure-exploration.js",
+  "adventure-measures.js",
+  "adventure-ui.js",
+  "adventure-inventory.js",
+  "adventure-expeditions.js",
+  "assets/refuge-quests.svg",
+  "adventure-services.js",
+  "assets/refuge-services.svg",
+  "adventure-sync.js",
+  "adventure-cache.json",
+  "adventure-party.js",
+  "adventure-presence.js",
+  "adventure-records.js",
+  "adventure-records-board.js",
+  "adventure-verified.js",
+  "itineraries.js",
+  "assets/itineraries.json",
+  "athlete.js",
+  "heart-zones.js",
+  "assets/athlete-cretes.webp",
+  "assets/athlete-sommet.webp",
+  "assets/strava.svg",
+  "assets/coros.png",
+  "assets/cretes-panorama.webp",
+  ...JSON.parse(readFileSync(join(dist, "assets/home-routes.json"), "utf8")).routes.map(
+    ({ id }) => `assets/route-${id}.webp`,
+  ),
+  "daily-route.js",
+  "competition.js",
+  "race-catalog.js",
+  "race-routes.js",
+  "assets/race-trails.json",
+  "assets/race-archive.json",
+  "bib-account.js",
+  "race-avatar.js",
+  "race-pack.js",
+  "race-light.js",
+  "race-weather.js",
+  "donnees/catalogue-equipements.v1.json",
+  "race-timeline.js",
+  "race-preparation.js",
+  "race-stream.js",
+  "race-comparison.js",
+  "race-journal.js",
+  "race-phone.js",
+  "race-vitals.js",
+  "race-results.js",
+  "run-analysis.js",
+  "race-live.js",
+  "solo-live.js",
+  "race-decisions.js",
+  "broadcast.js",
+  "race-shot.js",
+  "race-alerts.js",
+  "race-worker.js",
+  "pwa.js",
+  "assets/app/mark.png",
+  "assets/app/logo.webp",
+  "assets/app/dawn.svg",
+  "assets/app/icon-180.png",
+  "assets/app/icon-192.png",
+  "assets/app/icon-512.png",
+  "race.webmanifest",
+  "sport-import.js",
+  "coros.js",
+  "calibration.js",
+  "calibration-panel.js",
+  "supabase/functions/_shared/coros/fit.js",
+  "supabase/functions/_shared/coros/segments.js",
+  "coros-client.js",
+  "coros-return.html",
+  "strava-return.html",
+  "strava-login.html",
+  "supabase/functions/_shared/coros/data.js",
+  "supabase/functions/_shared/coros/ratings.js",
+  "supabase/functions/_shared/coros/population.js",
+  "assets/home-routes.json",
+  "assets/home-mobile.webp",
+  "assets/home-desktop.webp",
+  "assets/maladeta.webp",
+  "assets/tempestades.webp",
+  "assets/navigation.svg",
+  "assets/race-avatars.svg",
+  "assets/race-choices.svg",
+  "assets/race-pack.svg",
+  "chrono.js",
   "course.js",
+  "course-ui.js",
+  "course-pack.js",
   "assets/trails.geojson",
+  "assets/waterways.json",
+  "water-audio.js",
   "assets/relief.webp",
+  "assets/atlas.webp",
 ]) {
   assert(statSync(join(dist, file)).size > 0, file);
 }
@@ -38,6 +154,30 @@ assert.deepEqual(
   index.detail.levels.map((entry) => entry.level),
   [5, 6],
 );
+const base = readFileSync(join(dist, "terrain-v2.bin"));
+assert.equal(base.toString("ascii", 0, 4), "PYR2");
+let offset = 4;
+for (let level = 0; level < index.detail.min_level; level++) {
+  for (let y = 0; y < 2 ** level; y++) {
+    for (let x = 0; x < 2 ** level; x++) {
+      const tile = readFileSync(join(tiles, String(level), String(x), y + ".u16"));
+      const decoded = Buffer.alloc(tile.length);
+      const n = index.samples;
+      for (let i = 0; i < n * n; i++) {
+        const code = base[offset + i] | (base[offset + n * n + i] << 8);
+        const delta = (code >>> 1) ^ -(code & 1);
+        const at = (j) => decoded.readUInt16LE(j * 2);
+        const left = i % n !== 0;
+        const height = delta + (left ? at(i - 1) : 0) + (i >= n ? at(i - n) : 0)
+          - (left && i >= n ? at(i - n - 1) : 0);
+        decoded.writeUInt16LE(height & 65535, i * 2);
+      }
+      assert(decoded.equals(tile), "Mismatched base terrain");
+      offset += tile.length;
+    }
+  }
+}
+assert.equal(base.length, offset);
 let count = 0;
 for (let level = 0; level <= index.max_level; level++) {
   const edge = 2 ** level - 1;
@@ -60,8 +200,7 @@ assert(count >= 4501, "Reduced terrain coverage");
 const config = JSON.parse(readFileSync("vercel.json", "utf8"));
 // Convert the current named path patterns to Build Output regular expressions.
 const routes = config.headers.map(({ source, headers }) => {
-  const pattern =
-    source === "/tiles/index.json" ? "/tiles/index\\.json" : source.replace(/:\w+\(/g, "(");
+  const pattern = source.replace(/\.(json|bin)$/, "\\.$1").replace(/:\w+\(/g, "(");
   assert(!pattern.includes(":"), "Unsupported Vercel route: " + source);
   const src = "^" + pattern + "$";
   new RegExp(src);
@@ -77,5 +216,130 @@ cpSync(dist, join(output, "static"), {
   recursive: true,
   filter: (file) => !file.split("/").pop().startsWith("."),
 });
+// Change the worker revision when its public offline resources change.
+const worker = join(output, "static", "race-worker.js");
+const source = readFileSync(worker, "utf8");
+const revision = createHash("sha256");
+for (const file of [
+  "offline.html", "offline.css", "offline.js", "itineraries.js",
+  "assets/itineraries.json", "assets/cretes-panorama.webp", "assets/app/mark.png",
+]) {
+  revision.update(readFileSync(join(dist, file)));
+}
+writeFileSync(worker, source.replace("catalogue-v1", revision.digest("hex").slice(0, 16)));
+
+const competition = process.env.ANETO_CLOUD === "1";
+if (competition || process.env.AVENTURE_CLOUD === "1") {
+  for (const file of ["qrcode.js", "qr-scanner.min.js", "qr-scanner-worker.min.js", "qr-scanner-license.txt"]) {
+    assert(existsSync(join(dist, file)), `Missing ${file}. Run npm ci before building the race service`);
+  }
+  const fn = join(output, "functions/api/aneto.func");
+  for (const name of competition ? ["aneto", "aneto-140", "aneto-171", "adventure"] : ["adventure"]) {
+    const binary = join("target/aarch64-unknown-linux-musl/release", name);
+    const elf = readFileSync(binary);
+    assert(elf.readUInt32BE(0) === 0x7f454c46 && elf.readUInt16LE(18) === 183, "Expected a Linux ARM64 worker " + name);
+    const executable = join(fn, "target/release", name);
+    cpSync(binary, executable);
+    chmodSync(executable, 0o755);
+  }
+  // Package the reference DEM used by the headless Aventure simulation.
+  const dem = "data/tiles/maladeta";
+  cpSync(join(dem, "index.json"), join(fn, dem, "index.json"));
+  for (let level = 0; level <= 4; level++) {
+    for (let x = 0; x < 2 ** level; x++) {
+      for (let y = 0; y < 2 ** level; y++) {
+        const file = join(dem, String(level), String(x), y + ".u16");
+        cpSync(file, join(fn, file));
+      }
+    }
+  }
+  const handler = competition ? "server/cloud.mjs" : "server/adventure.mjs";
+  writeFileSync(
+    join(fn, ".vc-config.json"),
+    JSON.stringify({
+      handler,
+      runtime: "nodejs24.x",
+      architecture: "arm64",
+      launcherType: "Nodejs",
+      shouldAddHelpers: false,
+      maxDuration: 120,
+    }),
+  );
+  for (const path of [
+    "server/adventure.mjs",
+    "server/adventure-protocol.mjs",
+    "server/adventure-worker.mjs",
+    "server/session.mjs",
+    "crates/pyren3d-viewer/project.js",
+    "package.json",
+  ])
+    cpSync(path, join(fn, path));
+  if (competition) packageCompetition(fn);
+}
+
+function packageCompetition(fn) {
+  for (const name of [
+    "api",
+    "alerts",
+    "cloud",
+    "commentary",
+    "diagnostics",
+    "qualification",
+    "live-reads",
+    "local-journal",
+    "race-access",
+    "race-commands",
+    "race-engine",
+    "race-plan",
+    "race-rules",
+    "race-views",
+    "races",
+    "sectors",
+    "simulation",
+    "aneto-worker",
+    "worker-contract",
+    "simulation-queue",
+  ]) {
+    cpSync("server/" + name + ".mjs", join(fn, "server/" + name + ".mjs"));
+  }
+  for (const file of ["aneto.json", "paderna.json"]) {
+    cpSync("server/" + file, join(fn, "server/" + file));
+  }
+  for (const file of [
+    "race-avatar.js", "race-catalog.js", "donnees/catalogue-equipements.v1.json",
+    "race-routes.js", "itineraries.js", "course-map.js",
+    "assets/race-trails.json", "assets/race-archive.json", "assets/itineraries.json", "assets/home-routes.json",
+  ]) {
+    const path = "crates/pyren3d-viewer/" + file;
+    cpSync(path, join(fn, path));
+  }
+  // Only dependencies in the locked production graph. Never include a local .env.
+  const packages = JSON.parse(readFileSync("package-lock.json", "utf8")).packages;
+  for (const [path, meta] of Object.entries(packages)) {
+    if (path.startsWith("node_modules/") && !meta.dev)
+      cpSync(path, join(fn, path), {
+        recursive: true,
+        filter: (file) => !file.split("/").pop().startsWith(".") && !file.endsWith("/node_modules"),
+      });
+  }
+  assert(html.includes("<head>"));
+  const page = html.replace("<head>", '<head><meta name="aneto-server" content="1">');
+  writeFileSync(join(output, "static/index.html"), page);
+  // Trunk stamps the offline manifest before we add the competition flag.
+  const path = join(output, "static/adventure-cache.json");
+  const manifest = JSON.parse(readFileSync(path, "utf8"));
+  const entry = manifest.files.find(file => file.path === "/index.html");
+  assert(entry, "Missing Aventure entry point");
+  entry.sha = createHash("sha256").update(page).digest("hex");
+  writeFileSync(path, JSON.stringify(manifest));
+}
+
+// Validate the bytes the service worker will actually receive, including query-versioned terrain.
+const bundle = JSON.parse(readFileSync(join(output, "static/adventure-cache.json"), "utf8"));
+assert.equal(bundle.version, version);
+for (const { path, sha } of bundle.files) {
+  const bytes = readFileSync(join(output, "static", path.split("?")[0]));
+  assert.equal(createHash("sha256").update(bytes).digest("hex"), sha, "Stale Aventure asset: " + path);
+}
 writeFileSync(join(output, "config.json"), JSON.stringify({ version: 3, routes }));
 console.log("Verified " + wasm[0] + " and " + count + " terrain tiles");

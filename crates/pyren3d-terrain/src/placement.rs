@@ -1,51 +1,4 @@
-//! Placing a point of interest on the terrain from a screen click (US-10).
-//!
-//! The pure half of the placement mode: a click becomes a ray, the ray is
-//! marched against the heightmap, and the hit becomes longitude, latitude and
-//! ground altitude, or a refusal. The viewer only supplies the matrices and
-//! the heightmap sampler.
-//!
-//! **Reused by US-14** (Google Photos): those photos arrive without a
-//! position and go through the same [`PlacementRequest`], [`place_from_ray`]
-//! and banner; only the [`PoiKind`] and the record that receives the result
-//! differ. The viewer entry point is `App::place_poi(id, kind)`.
-
-use crate::ground::AreaBounds;
-use crate::projection::LocalProjection;
-
-/// What is being placed. The viewer routes the result by kind.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PoiKind {
-    /// A photo imported from a local file (US-10).
-    Photo,
-    /// A Google Photos item (US-14). Same placement, other record.
-    GooglePhoto,
-}
-
-impl PoiKind {
-    /// The instruction shown in the top banner.
-    pub fn banner(self) -> &'static str {
-        match self {
-            PoiKind::Photo | PoiKind::GooglePhoto => {
-                "Placement · cliquez sur le relief pour poser la photo"
-            }
-        }
-    }
-}
-
-/// The banner's second line.
-pub const BANNER_HINT: &str = "Échap : annuler";
-
-/// A placement in progress: which item, of which kind.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PlacementRequest {
-    pub id: String,
-    pub kind: PoiKind,
-}
-
-/// Height of a pin above the ground it is anchored to, metres (Designer:
-/// « hauteur = MNT + 2 m »).
-pub const PIN_LIFT_M: f32 = 2.0;
+//! Terrain ray casting for navigation and map zoom.
 
 /// Longest ray marched, metres. The camera ceiling is 7 km and the box is
 /// about 20 km wide.
@@ -62,34 +15,6 @@ pub struct TerrainHit {
     pub ground_m: f32,
     /// Distance from the ray origin, metres.
     pub distance_m: f64,
-}
-
-/// A point placed on the terrain, in WGS 84.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PlacedPoint {
-    pub lon: f64,
-    pub lat: f64,
-    /// Ground altitude from the heightmap, metres.
-    pub ground_m: f32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PlaceError {
-    /// The click met no terrain (sky, or a ray starting underground).
-    NoTerrain,
-    /// The terrain under the click is outside the Maladeta box.
-    OutsideArea,
-}
-
-impl PlaceError {
-    pub fn message(self) -> &'static str {
-        match self {
-            PlaceError::NoTerrain => "Ce clic ne touche pas le relief : visez le terrain.",
-            PlaceError::OutsideArea => {
-                "Hors de la zone Maladeta (0,50–0,73° E, 42,57–42,75° N) : cliquez dans la zone."
-            }
-        }
-    }
 }
 
 /// World point under normalised device coordinates `(x, y)` at depth `z`
@@ -213,39 +138,6 @@ fn refine(
     }
 }
 
-/// Click to point: ray, terrain hit, then the box check. A hit outside the
-/// box is refused rather than clamped, so the pin never lands somewhere the
-/// user did not click.
-pub fn place_from_ray(
-    projection: &LocalProjection,
-    bounds: &AreaBounds,
-    origin: [f64; 3],
-    dir: [f64; 3],
-    sample: impl Fn(f64, f64) -> Option<f32>,
-) -> Result<PlacedPoint, PlaceError> {
-    let hit = intersect_terrain(origin, dir, sample, MAX_RAY_M).ok_or(PlaceError::NoTerrain)?;
-    if !bounds.contains(hit.x, hit.y) {
-        return Err(PlaceError::OutsideArea);
-    }
-    let (lon, lat) = projection.to_wgs84(hit.x, hit.y);
-    Ok(PlacedPoint {
-        lon,
-        lat,
-        ground_m: hit.ground_m,
-    })
-}
-
-/// `2 410 m (MNT)` and `42,6551° N 0,6402° E`, for the placement preview.
-pub fn preview_lines(point: &PlacedPoint) -> (String, String) {
-    (
-        format!(
-            "{} (MNT)",
-            crate::peaks::format_metres(f64::from(point.ground_m).round())
-        ),
-        crate::photo_ui::format_coordinates(point.lon, point.lat),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -254,19 +146,6 @@ mod tests {
     fn slope(x: f64, y: f64) -> Option<f32> {
         ((0.0..=10_000.0).contains(&x) && (0.0..=10_000.0).contains(&y))
             .then_some((1_000.0 + 0.1 * y) as f32)
-    }
-
-    fn bounds() -> AreaBounds {
-        AreaBounds {
-            min_x: 1_000.0,
-            max_x: 9_000.0,
-            min_y: 1_000.0,
-            max_y: 9_000.0,
-        }
-    }
-
-    fn projection() -> LocalProjection {
-        LocalProjection::local_equirectangular(0.615, 42.64)
     }
 
     #[test]
@@ -349,45 +228,6 @@ mod tests {
     }
 
     #[test]
-    fn placing_inside_the_box_returns_wgs84_and_ground_altitude() {
-        let p = projection();
-        let placed = place_from_ray(
-            &p,
-            &bounds(),
-            [5_000.0, 3_000.0, 5_000.0],
-            [0.0, -1.0, 0.0],
-            slope,
-        )
-        .expect("placed");
-        let (lon, lat) = p.to_wgs84(5_000.0, 5_000.0);
-        assert!((placed.lon - lon).abs() < 1e-7 && (placed.lat - lat).abs() < 1e-7);
-        assert!((f64::from(placed.ground_m) - 1_500.0).abs() < 0.01);
-    }
-
-    #[test]
-    fn a_hit_outside_the_box_is_refused_not_clamped() {
-        let result = place_from_ray(
-            &projection(),
-            &bounds(),
-            [9_500.0, 3_000.0, 5_000.0],
-            [0.0, -1.0, 0.0],
-            slope,
-        );
-        assert_eq!(result, Err(PlaceError::OutsideArea));
-        let sky = place_from_ray(
-            &projection(),
-            &bounds(),
-            [5_000.0, 3_000.0, 5_000.0],
-            [0.0, 1.0, 0.0],
-            slope,
-        );
-        assert_eq!(sky, Err(PlaceError::NoTerrain));
-        assert!(PlaceError::OutsideArea
-            .message()
-            .starts_with("Hors de la zone"));
-    }
-
-    #[test]
     fn a_screen_ray_through_the_centre_follows_the_camera() {
         // Identity view-projection: unprojecting returns the NDC point.
         let identity = [
@@ -405,13 +245,5 @@ mod tests {
         let (_, d) = screen_ray(&identity, [0.0, 0.0, -5.0], 800.0, 600.0, 800.0, 600.0).unwrap();
         assert!(d[0] > 0.0 && d[1] < 0.0);
         assert!(screen_ray(&identity, [0.0; 3], 1.0, 1.0, 0.0, 600.0).is_none());
-    }
-
-    #[test]
-    fn the_banner_is_the_designer_text() {
-        assert_eq!(
-            PoiKind::Photo.banner(),
-            "Placement · cliquez sur le relief pour poser la photo"
-        );
     }
 }

@@ -8,6 +8,7 @@ use pyren3d_terrain::{
     },
     physio::model::Surface,
     sortie::sim::Phase,
+    trail_mode::spec::IDLE_BELOW_MPS,
     CameraMode, LocalProjection,
 };
 use wasm_bindgen::prelude::*;
@@ -23,8 +24,10 @@ extern "C" {
 }
 pub(super) struct Fauna {
     pub pop: Population,
-    batches: [Vec<Part>; 2],
-    next: f64,
+    camps: [Vec2; 4],
+    pub(super) shelter: Option<crate::bivouac::Shelter>,
+    batches: [Vec<Part>; 3],
+    pub(super) next: f64,
     saved_at: f64,
     run: Option<(u64, f64)>,
     pub seen: [u32; 7],
@@ -43,6 +46,8 @@ impl Fauna {
         }
         Self {
             pop,
+            camps: crate::bivouac::sites(proj),
+            shelter: None,
             batches: Default::default(),
             next: 0.,
             saved_at: -1e5,
@@ -56,11 +61,36 @@ impl Fauna {
     }
 }
 impl App {
+    pub(super) fn camp_fire_allowed(&self) -> bool {
+        self.weather
+            .conditions
+            .is_none_or(|c| c.wind_mps < 6. && c.precip_mm_h <= 0. && !c.snowing && !c.fresh_snow)
+    }
+
     pub(super) fn fauna_frame(&mut self, view: Mat4, dt: f32) {
+        let calm = self.camp_fire_allowed();
+        if let Some(a) = self.trail.adventure.as_mut() {
+            use crate::bivouac::CampFire;
+            a.fire = if !a.pack.camped() || a.journey.resting() {
+                CampFire::Off
+            } else if a.pack.pitched_shelter().is_none() {
+                CampFire::Building
+            } else {
+                a.fire.update(self.fauna.shelter.as_ref(), calm)
+            };
+        }
+        if !calm {
+            if let Some(camp) = &mut self.personal_camp {
+                camp.lit = false;
+            }
+        }
         let now = self.last_time;
         let eye = self.camera.position;
         let eye2 = eye.xz();
+        let inside_tent = self.tent_view().is_some();
+        let exit = self.tent_exit();
         let trail = self.mode == CameraMode::Trail;
+        let discovery = self.walking_landscape();
         let walker = self.mode == CameraMode::Ground;
         let feet = self.trail.feet;
         let runner = if trail {
@@ -78,7 +108,15 @@ impl App {
         self.fauna.last_eye = Some(eye);
         let run = self.trail_run();
         let replay = trail && !self.trail.sub.keyboard();
-        let playing = !reading()
+        let playing = !self.dawn.as_ref().is_some_and(|d| d.paused)
+            && !reading()
+            && self.trail.adventure.as_ref().is_none_or(|a| {
+                !a.playback.paused()
+                    && !a.journey.resting()
+                    && !a.journey.waiting()
+                    && a.wake.is_none()
+                    && a.departure.is_none()
+            })
             && (!replay || self.trail.playback.playing)
             && run.is_none_or(|r| r.phase == Phase::Running);
         let session = run.map(|r| {
@@ -91,7 +129,7 @@ impl App {
         let rate = if replay {
             self.trail.playback.multiplier()
         } else {
-            self.sortie_anim_multiplier()
+            self.trail_time_multiplier()
         };
         if speed > 0.1 && run.is_some_and(|r| r.equip().batons) {
             speed += if self.trail.physio.as_ref().is_some_and(|p| {
@@ -103,8 +141,11 @@ impl App {
             };
         }
         let sun = self.gpu.lighting.elevation_deg;
-        let weather = self.weather.conditions.as_ref();
+        let weather = self.weather.scene_conditions.as_ref();
+        let adventure = discovery && self.trail.adventure.is_some();
         let scene = Scene {
+            adventure,
+            cloud: weather.map_or(0., |w| w.cloud as f32),
             runner,
             speed,
             wind: Vec2::new(self.gpu.wind[0], self.gpu.wind[1]),
@@ -117,6 +158,8 @@ impl App {
             |r| r.scene_unix_s() * 1000.,
         );
         let visibility = weather.map_or(20000., |w| w.visibility_m as f32);
+        let insect = self.firefly();
+        let passing = self.hiker_contact();
         let f = &mut self.fauna;
         if session != f.run || sim_clock + 1. < f.last_clock {
             f.last_clock = sim_clock;
@@ -165,7 +208,96 @@ impl App {
         for b in &mut f.batches {
             b.clear();
         }
+        let mut drift = 0.;
+        if let Some(a) = &mut self.trail.adventure {
+            use pyren3d_terrain::trail_mode::skeleton::gesture::Gesture;
+            let outdoors = adventure
+                && playing
+                && !self.weather.reduced
+                && !self.nav.overview()
+                && self.dawn.is_none()
+                && !inside_tent
+                && !a.book.indoors
+                && !a.party.paused();
+            if let Some(w) = weather.filter(|_| outdoors) {
+                let snow = crate::adventure_spindrift::Snow {
+                    pack: &self.weather.snowpack,
+                    weather: w,
+                };
+                let here = Vec2::new(feet[0] as f32, feet[2] as f32);
+                a.spindrift.advance(dt, here, scene.wind, &snow, &height);
+                let solid = |p: Vec2| {
+                    if self
+                        .trail_state
+                        .areas
+                        .as_ref()
+                        .is_some_and(|areas| areas.in_water(p.x as f64, p.y as f64))
+                    {
+                        None
+                    } else {
+                        height(p)
+                    }
+                };
+                a.spindrift.draw(here, &snow, &solid, &mut f.batches[2]);
+                a.footprints
+                    .bury(dt, |p, h| a.spindrift.intensity(p, h, &snow));
+                drift = a.spindrift.intensity(here, feet[1] as f32, &snow);
+            }
+            let visible = outdoors
+                && self.gpu.runner.visible
+                && self.seat.is_none()
+                && !self.trail.free.swimming
+                && self.trail.swim.blend < 0.1
+                && eye.distance_squared(Vec3::from_array(feet.map(|p| p as f32))) < 45. * 45.;
+            if let Some(w) = weather.filter(|_| outdoors && !a.pack.camped()) {
+                a.powder.advance(dt, w, drift, a.gestures.motion);
+                if visible {
+                    a.powder.draw(scene.wind, &mut f.batches[2]);
+                }
+            }
+            let air = weather
+                .filter(|_| visible)
+                .map(|w| crate::adventure_breath::Air {
+                    temperature: w.t_c as f32,
+                    wind: scene.wind * (1. + 0.5 * drift),
+                    effort: if self.trail.speed >= IDLE_BELOW_MPS {
+                        a.physio.run.last_readout.map_or(0., |r| r.vo2r as f32)
+                    } else {
+                        0.
+                    },
+                    gesture: a
+                        .gestures
+                        .motion
+                        .filter(|m| m.gesture == Gesture::Breath)
+                        .map(|m| m.airflow())
+                        .or_else(|| a.ridge.as_ref()?.airflow()),
+                });
+            a.breath.frame(dt, a.head.take(), air, &mut f.batches[2]);
+        }
         let poll = now >= f.next;
+        if poll && adventure && playing && trail {
+            if let Some(a) = &mut self.trail.adventure {
+                if self.dawn.is_none() && !a.book.indoors && !inside_tent {
+                    a.footprints.observe_isards(
+                        Vec2::new(feet[0] as f32, feet[2] as f32),
+                        &f.pop.animals,
+                        &self.weather.snowpack,
+                        &land,
+                    );
+                }
+                let view = crate::adventure_gaze::View {
+                    eye: Vec3::from_array(feet.map(|p| p as f32)) + Vec3::Y * 1.65,
+                    heading: self.trail.heading as f32,
+                    range: if sun > -5. { visibility * 0.6 } else { 0. },
+                    terrain: &height,
+                    land: &land,
+                    trees: &|eye, to| self.vegetation.tree_on_ray(eye, to),
+                };
+                a.gestures
+                    .gaze
+                    .observe(view, &f.pop.animals, &self.trail_state.lakes);
+            }
+        }
         let mut visible = [false; 64];
         let mut sources = Vec::new();
         let mut records = Vec::new();
@@ -181,7 +313,11 @@ impl App {
             if a.activity == Activity::Shelter
                 || eye2.distance_squared(a.point) > (range * 2.7).powi(2)
             {
-                a.alarm = false;
+                // The camera can take a few frames to reach a resumed walk.
+                // Keep a pending whistle only while the sentry is upright.
+                if !(adventure && species == Species::Marmot && a.activity == Activity::Alert) {
+                    a.alarm = false;
+                }
                 continue;
             }
             let y = if bird {
@@ -229,7 +365,7 @@ impl App {
                     a,
                     root,
                     normal,
-                    (f.pop.time % 3600.) as f32,
+                    (a.animation_time(f.pop.time, scene) % 3600.) as f32,
                     detail,
                     &mut f.batches[usize::from(!detail)],
                 );
@@ -239,6 +375,11 @@ impl App {
             }
             let alarm = std::mem::take(&mut a.alarm);
             let may_see = playing
+                && !self
+                    .trail
+                    .adventure
+                    .as_ref()
+                    .is_some_and(|a| a.book.indoors)
                 && in_frame
                 && draw
                 && (walker || trail || self.mode == CameraMode::Flight)
@@ -301,6 +442,170 @@ impl App {
                 }
             }
         }
+        self.gpu.camp = if let Some(a) = self.trail.adventure.as_ref() {
+            if let Some(shelter) = f
+                .shelter
+                .filter(|_| trail && !self.nav.overview() && !inside_tent)
+            {
+                let coffee = a
+                    .pack
+                    .coffee_progress()
+                    .map(|progress| crate::bivouac::Coffee {
+                        progress,
+                        wind: scene.wind,
+                        temperature: weather.map_or(8., |w| w.t_c as f32),
+                        seconds: if super::app_map::reduced_motion() {
+                            0.
+                        } else {
+                            a.wake
+                                .map_or(f.last_clock as f32 / 3.25, |w| w.elapsed as f32)
+                        },
+                    });
+                use crate::bivouac::Evening;
+                if let Some(Evening::Dinner(shot)) = a.evening {
+                    shot.draw(&mut f.batches[0]);
+                    shot.steam(
+                        scene.wind,
+                        weather.map_or(8., |w| w.t_c as f32),
+                        &mut f.batches[2],
+                    );
+                } else if let Some(Evening::Bedtime(shot)) = a.evening {
+                    shot.draw(&mut f.batches[0]);
+                    shot.steam(&mut f.batches[2], scene.wind);
+                } else if let Some(Evening::Pitch(shot)) = a.evening {
+                    shot.draw(&mut f.batches[0]);
+                } else if let Some(shot) = exit {
+                    shot.draw(&mut f.batches[0]);
+                } else if let Some(shot) = a.departure {
+                    shot.draw(&mut f.batches[0]);
+                } else {
+                    shelter.draw(&mut f.batches[0], coffee.is_some());
+                }
+                if let Some(coffee) = coffee {
+                    coffee.steam(shelter, &mut f.batches[2]);
+                }
+                self.gpu.lantern = shelter.light();
+                if let Some(Evening::Bedtime(shot)) = a.evening {
+                    shot.draw_hearth(&mut f.batches[0], scene.wind)
+                } else {
+                    shelter.draw_hearth(
+                        &mut f.batches[0],
+                        a.fire,
+                        scene,
+                        self.gpu.cover[3],
+                        match a.evening {
+                            Some(Evening::Pitch(shot)) => shot.glow(),
+                            _ => 1.,
+                        },
+                    )
+                }
+            } else {
+                [0.; 4]
+            }
+        } else if discovery && self.trail.adventure.is_none() && !self.nav.overview() {
+            crate::bivouac::draw(
+                &f.camps,
+                self.personal_camp,
+                eye,
+                land,
+                scene,
+                self.gpu.cover[3],
+                &mut f.batches[0],
+            )
+        } else {
+            [0.; 4]
+        };
+        if let Some(d) = self
+            .dawn
+            .as_ref()
+            .filter(|d| d.story == crate::parenthese::Story::Dream)
+        {
+            crate::bivouac::dreamer(
+                &mut f.batches[0],
+                Vec3::from_array(feet.map(|p| p as f32)),
+                d.seconds(),
+            );
+        }
+        if let Some(d) = &self.dawn {
+            if let crate::parenthese::Story::Tale(k) = d.story {
+                if d.christmas.is_some() {
+                    for (anchor, site) in self
+                        .refuge_state
+                        .world
+                        .iter()
+                        .zip(&self.gpu.buildings.sites)
+                    {
+                        if eye.distance(*anchor) > 160. {
+                            continue;
+                        }
+                        if let Some(site) = site {
+                            let base = *anchor
+                                - Vec3::Y * (site.model.top + pyren3d_terrain::MARKER_LIFT_M);
+                            crate::bivouac::christmas::garlands(
+                                &mut f.batches[0],
+                                base,
+                                &site.model,
+                            );
+                        }
+                    }
+                }
+                crate::bivouac::tales::scenery(
+                    &mut f.batches[0],
+                    d,
+                    k,
+                    eye,
+                    |p| {
+                        height(p).map(|h| {
+                            if k == crate::parenthese::Tale::Christmas {
+                                self.refuge_state
+                                    .surface(&self.gpu.buildings.sites, p.x, p.y, h)
+                            } else {
+                                h
+                            }
+                        })
+                    },
+                    self.gpu.cover[3] == 0.,
+                );
+            }
+        }
+        if let Some(insect) = insect {
+            insect.draw(&mut f.batches[0]);
+            if self.gpu.camp[3] == 0. {
+                self.gpu.lantern = insect.light();
+            }
+        }
+        if let Some(d) = self
+            .dawn
+            .as_ref()
+            .filter(|d| d.story == crate::parenthese::Story::Firefly)
+        {
+            let t = if self.gpu.cover[3] == 0. {
+                0.
+            } else {
+                d.seconds() as f32
+            };
+            for at in [5., 9., 173.] {
+                let shot = d.firefly_shot(at);
+                let p = shot.point.as_vec2();
+                if p.distance(eye2) < 60. {
+                    let ground = height(p).unwrap_or(shot.altitude as f32);
+                    crate::bivouac::bats(&mut f.batches[0], Vec3::new(p.x, ground, p.y), t);
+                }
+            }
+            for at in [6., 172.] {
+                let elapsed = t - at;
+                if elapsed.abs() < 4. {
+                    let shot = d.firefly_shot(at.into());
+                    let origin = Vec3::new(
+                        shot.point.x as f32,
+                        shot.altitude as f32,
+                        shot.point.y as f32,
+                    );
+                    let dir = crate::project::camera_forward(shot.bearing as f32, 0.);
+                    crate::bivouac::swoop(&mut f.batches[0], origin, dir, elapsed);
+                }
+            }
+        }
         if poll {
             f.next = now + 100.;
             for (g, seen) in visible.iter().enumerate() {
@@ -309,19 +614,170 @@ impl App {
                 }
             }
             let bear = f.pop.animals[0].point;
-            let save = now - f.saved_at >= 3000.;
+            let save = self.dawn.is_none() && now - f.saved_at >= 3000.;
             if save {
                 f.saved_at = now;
             }
+            // In Aventure the drone can be over the next hillside. Keep the
+            // habitat and streams on the path, oriented like the camera.
+            let active = self
+                .trail
+                .adventure
+                .as_ref()
+                .filter(|a| !a.playback.paused());
+            let areas = self.trail_state.areas.as_ref();
+            let ground = areas
+                .map(|a| a.flags_at(feet[0], feet[2]))
+                .unwrap_or_default();
+            // The sleeper stays at camp even while the dream camera travels.
+            // Keep the real weather separate from the story's scene_conditions.
+            let night = active
+                .filter(|_| !self.dawn.as_ref().is_some_and(|d| d.paused))
+                .and_then(|a| {
+                    a.journey.camp_sleep()?;
+                    let kit = a.pack.camp_view()?;
+                    let depth = match a.evening {
+                        Some(crate::bivouac::Evening::Bedtime(s)) => s.inside(),
+                        _ => 1.,
+                    };
+                    let wx = self.weather.conditions.as_ref();
+                    let facing = kit.site.map(|site| f64::from(site) * 45. + 180.);
+                    let angle = facing
+                        .zip(wx)
+                        .map(|(door, w)| (w.wind_dir_deg - door).to_radians());
+                    Some(serde_json::json!({
+                        "depth":depth, "tarp":kit.shelter.starts_with("tarp-"),
+                        "dreamRemaining":a.dream_remaining(),
+                        "altitude":feet[1], "forest":ground.forest,
+                        "wind":wx.map_or(0.,|w|w.wind_kmh()),
+                        "gust":wx.map_or(0.,|w|w.gust_mps*3.6),
+                        "headwind":angle.map_or(0.,f64::cos),
+                        "pan":angle.map_or(0.,f64::sin),
+                        "rain":wx.filter(|w| !w.snowing).map_or(0.,|w|w.precip_mm_h),
+                        "snow":wx.is_some_and(|w|w.snowing || w.fresh_snow),
+                    }))
+                });
+            let ridge = active.and_then(|a| a.ridge.as_ref());
+            let departure = active.and_then(|a| a.departure);
+            let wake_seconds = active.and_then(|a| {
+                a.wake
+                    .map(|w| w.elapsed)
+                    .or_else(|| a.morning.and(a.departure).map(|d| d.elapsed))
+            });
+            let on_path = adventure
+                && self.dawn.is_none()
+                && self.nav.view != super::app_navigation::View::Free;
+            let person = Vec3::from_array(feet.map(|p| p as f32));
+            let ear = if on_path || night.is_some() {
+                person + Vec3::Y * 1.6
+            } else {
+                eye
+            };
+            let water = self.waterways.sounds(ear, height).map(|pos| {
+                pos.map(|p| {
+                    let rel = p - ear;
+                    [rel.dot(right), rel.dot(up), -rel.dot(forward)]
+                })
+            });
+            // In the atlas the listener stays on the path, not hundreds of
+            // metres above it. Detached ground views follow the camera.
+            let landscape = discovery.then(|| {
+                let [x, altitude, z] = if self.nav.overview() || on_path || night.is_some() {
+                    feet
+                } else {
+                    [
+                        eye.x as f64,
+                        height(eye2).unwrap_or(eye.y) as f64,
+                        eye.z as f64,
+                    ]
+                };
+                let flags = areas.map(|a| a.flags_at(x, z)).unwrap_or_default();
+                let shore = areas.and_then(|a| a.shore_distance_m(x, z, 55.));
+                let [cx,cy,cz,fire] = self.gpu.camp;
+                let delta = Vec3::new(cx,cy,cz)-ear;
+                let walker = if adventure && self.nav.overview() { Vec3::ZERO } else {
+                    departure.map_or(person, |d| d.actor(person).0) - eye
+                };
+                // All moving clips share one cycle. Sample the contact side
+                // rather than synthesizing a cadence from simulation time.
+                let stride = (adventure && playing && !self.nav.overview()
+                    && !self.trail.free.swimming && self.trail.speed >= IDLE_BELOW_MPS
+                    && self.trail.rig.is_some())
+                    .then(|| u8::from(self.trail.phases[1] >= 0.5))
+                    .or_else(|| departure?.contact(self.trail.rig.as_ref()?, person));
+                let breath = self.trail.adventure.as_ref()
+                    .filter(|_| adventure && playing && !self.nav.overview())
+                    .and_then(|a| a.gestures.motion).map_or(0., |m| m.airflow());
+                let winter = if adventure && !ground.water {
+                    use pyren3d_terrain::weather::{atmo::temperature_at, MeteoParams};
+                    let temp = weather.map(|w| temperature_at(MeteoParams::v1(), w.t_c, w.altitude_m, feet[1]));
+                    crate::footprints::winter_footing(self.weather.snowpack.cover(person.y), person.y, ground.glacier, temp)
+                } else if !adventure && (scene.snow || ground.glacier) {
+                    Some("snow")
+                } else { None };
+                let footing = winter.unwrap_or(if ground.scree || ground.bare_rock {"stone"} else if ground.forest {"leaves"} else {"grass"});
+                let companion = passing.filter(|_| adventure && playing && !self.nav.overview())
+                    .map(|(feet, stride)| {
+                        let delta = feet - eye;
+                        serde_json::json!({"stride":stride,"moving":true,"adventure":true,
+                            "walkerPan":delta.normalize_or_zero().dot(right),"walkerDistance":delta.length()})
+                    });
+                let team=self.dawn.as_ref().filter(|d| d.story==crate::parenthese::Story::Storm).map(|d|{
+                    d.team().map(|runner|{
+                        let p=runner.point.as_vec2();
+                        let delta=Vec3::new(p.x,height(p).unwrap_or(feet[1] as f32),p.y)-eye;
+                        serde_json::json!({"stride":(runner.phase*2.).floor(),"moving":runner.moving,
+                            "walkerPan":delta.normalize_or_zero().dot(right),"walkerDistance":delta.length()})
+                    })
+                });
+                serde_json::json!({
+                    "adventure":adventure, "stride":stride, "campNight":night, "breath":breath,
+                    "ridge":ridge.and_then(|r| r.cue()),
+                    "ridgeGust":ridge.map_or(0., |r| r.gust()).max(drift),
+                    "panorama":adventure && (self.seat.is_some() || self.canvas.has_attribute("data-panorama")),
+                    "story":self.dawn.as_ref().map(|d|d.story.id()),
+                    "team":team, "companion":companion,
+                    "walkerDistance":walker.length(),
+                    "walkerPan":walker.normalize_or_zero().dot(right),
+                    "footing":footing,
+                    "crampons":adventure && footing=="ice" && active.is_some_and(|a| a.physio.run.equip().crampons),
+                    "meteor":self.gpu.meteor[0][3]>0.,
+                    "dawn":self.dawn.as_ref().map(|d|d.time),
+                    "storySeconds":self.dawn.as_ref().map(|d|d.seconds()),
+                    "sleepRemaining":self.trail.adventure.as_ref().and_then(|a|a.journey.rest_remaining()),
+                    "wakeSeconds":wake_seconds, "zip":exit.and_then(|s|s.opening()),
+                    "tunnel":self.dawn.as_ref().map(|d|d.tunnel()),
+                    "walking":self.dawn.as_ref().map(|d|d.walking()),
+                    "morning":self.dawn.as_ref().is_some_and(|d|d.story==crate::parenthese::Story::Dawn),
+                    "thunder":self.weather.strike.and_then(|s|s.thunder(now,right.xz())),
+                    "fire":fire.max(0.), "fireDistance":delta.length(), "firePan":delta.normalize_or_zero().dot(right),
+                    "windPan":scene.wind.normalize_or_zero().dot(right.xz()),
+                    "altitude": altitude, "forest": flags.forest,
+                    "rock": flags.bare_rock || flags.scree || flags.glacier,
+                    "shore": shore, "sun": sun, "azimuth": self.gpu.lighting.azimuth_deg,
+                    "wind": weather.map_or(0., |w| w.wind_kmh()),
+                    "rain": if weather.is_some_and(|w| w.snowing) { 0. } else { scene.rain },
+                    "snow": scene.snow,
+                })
+            });
             publish(
                 &serde_json::json!({
-                    "sources":sources, "records":records,
+                    "water":water, "landscape":landscape,
+                    "sources":sources, "records":if self.dawn.is_some() { &records[..0] } else { &records[..] },
                     "save":save.then_some([f.pop.time,bear.x as f64,bear.y as f64]),
-                    "active":playing
+                    // Hear the night without advancing sightings or the field guide.
+                    "active":playing || (adventure && night.is_some()) || wake_seconds.is_some() || departure.is_some() || (adventure && self.dawn.as_ref().is_some_and(|d| !d.paused))
                 })
                 .to_string(),
             );
         }
         self.gpu.set_fauna(&f.batches);
+        if self.trail.adventure.is_some() {
+            for event in records {
+                if let Some(idx) = event["kind"].as_u64() {
+                    self.adventure_observe(idx as usize);
+                }
+            }
+        }
     }
 }

@@ -1,0 +1,341 @@
+import { passage } from "./passage.js";
+import { dreamOverlay } from "./dream.js";
+// The viewer owns the clock. The controls only read it or request a change.
+export const stories = [
+  { minutes: 4, id: "noel", title: "La tournée des étoiles", from: "24 décembre · Les grelots passent le col", to: "Sous chaque étoile, un cadeau attend le matin" },
+  { minutes: 4, id: "lac", title: "Le lac à l’envers", from: "Au bivouac · La pluie retourne aux étoiles", to: "Le dormeur respire encore" },
+  { minutes: 3, id: "luciole", title: "À la lueur d’une luciole", from: "La Besurta · La nuit prend son envol", to: "Vénasque · Une dernière lueur sur l’eau" },
+  { minutes: 4, id: "orage", title: "L’Aneto sous les éclairs", from: "Col de Coronas · Trois frontales sous la pluie", to: "Sommet de l’Aneto · Le jour se lève" },
+  { minutes: 10, id: "traversee", title: "De l’autre côté du monde", from: "Vingt paysages · De la brume aux étoiles", to: "Un feu sous les Perséides" },
+  { minutes: 5, id: "songe", title: "Là où dorment les étoiles", from: "Villamuerta · Une étoile tombe derrière la crête", to: "La braise veille encore" },
+  { minutes: 5, id: "frontales", title: "La nuit des mille frontales", from: "La Renclusa · Un fleuve de lumière", to: "Aneto · Les derniers feux de la nuit" },
+  { minutes: 4, id: "gypaete", title: "Le souffle du gypaète", from: "Maladeta · Le vide sous les ailes", to: "Le ciel pour seule terre" },
+  { minutes: 5, id: "goutte", title: "La mémoire de l’eau", from: "Au cœur du nuage · Une goutte se détache", to: "Villamuerta · Le ciel à la surface" },
+  { minutes: 4, id: "eclipse", title: "L’éclipse", from: "Col de Coronas · Il fait encore jour", to: "Le premier rayon sur la neige" },
+  { minutes: 3, id: "loup", title: "Les yeux de la nuit", from: "La Besurta · Sur la piste de la meute", to: "On lui répond dans la vallée" },
+  { minutes: 4, id: "automnes", title: "Mille automnes", from: "La Renclusa · La neige recule", to: "Les pierres gardent la chaleur de l’été" },
+  { minutes: 3, id: "braise", title: "La dernière braise", from: "La Besurta · Une étincelle s’échappe", to: "Un autre feu, de l’autre côté du col" },
+];
+
+// Keep the same fullscreen session when switching stories.
+let storyFullscreen = false;
+// Shared with the audio renderer only while the dialog is mounted.
+export const storyMix = { nature: 1, music: .65, muted: false };
+
+function choices() {
+  return [...stories].sort((a,b) => a.minutes-b.minutes).map(s =>
+    `<a href="#vallee/${s.id}"><span>${s.title}</span><span>${s.minutes} min</span></a>`).join("");
+}
+
+function campScene() {
+  const sparks = Array.from({length: 8}, (_, i) =>
+    `<i style="--delay:${-i*.41}s;--x:${Math.round(Math.cos(i*3.6)*11)}px"></i>`).join("");
+  return `
+    <div class="ph-night" aria-hidden="true">
+      <div class="ph-meteors"><i></i><i></i><i></i></div>
+      <div class="ph-crest"></div><div class="ph-wood"></div>
+      <div class="ph-camp"><img src="/assets/parentheses/sleeper.svg" alt="">${sparks}</div>
+    </div>
+  `;
+}
+
+export function storyMenu() {
+  const menu = document.createElement("dialog");
+  menu.id = "parenthese";
+  menu.setAttribute("aria-label", "Choisir un récit");
+  menu.className = "ph-library";
+  menu.innerHTML = `${campScene()}
+    <div class="ph-library-tools">
+      <button data-home>←&nbsp; Accueil</button>
+      <button data-night-sound hidden aria-label="Ambiance du bivouac" aria-pressed="false">
+        <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 9h4l5-4v14l-5-4H3z"/>
+          <path class="ph-on" d="M15.5 9q3 3 0 6M18 5.5q6 6.5 0 13"/>
+          <path class="ph-off" d="m16 10 5 5m0-5-5 5"/>
+        </svg>
+      </button>
+      <button data-random><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h2c5 0 8 14 13 14h3m-3-3 3 3-3 3M3 19h2q2 0 5-4m4-6q2-4 4-4h3m-3-3 3 3-3 3"/></svg> Me surprendre</button>
+    </div>
+    <h1>Parenthèses</h1>
+    <nav aria-label="Récits">${choices()}</nav>`;
+  menu.querySelector("[data-random]").onclick = () => {
+    const story = stories[Math.floor(Math.random() * stories.length)];
+    location.hash = "#vallee/" + story.id;
+  };
+  const leave = () => location.replace("#accueil");
+  menu.querySelector("[data-home]").onclick = leave;
+  menu.oncancel = e => { e.preventDefault(); leave(); };
+  menu.onkeydown = e => e.stopPropagation();
+  document.body.append(menu);
+  menu.showModal();
+  const life = new AbortController();
+  window.dispatchEvent(new CustomEvent("pyren3d-night-menu", {
+    detail: { button: menu.querySelector("[data-night-sound]"), signal: life.signal },
+  }));
+  return () => { life.abort(); menu.close(); menu.remove(); };
+}
+
+export function parenthese(story) {
+  const film = document.createElement("dialog");
+  film.id = "parenthese";
+  film.setAttribute("aria-label", story.title);
+  film.innerHTML = `
+    <div class="ph-last-sky" aria-hidden="true"></div>
+    <div class="ph-passage" aria-hidden="true">${campScene()}</div>
+    <div class="ph-controls">
+      <button data-toggle aria-keyshortcuts="Space">Pause</button>
+      <input type="range" min="0" max="${story.minutes*60}" step="1" value="0" aria-label="Position dans le récit">
+      <time></time>
+    </div>
+    <div class="ph-tools">
+      <button data-sound aria-expanded="false" aria-controls="ph-mix">Son</button>
+      <div id="ph-mix" hidden>
+        <label>Paysage <input data-mix="nature" type="range" min="0" max="100"><output></output></label>
+        <label>Musique <input data-mix="music" type="range" min="0" max="100"><output></output></label>
+        <button data-mute></button>
+      </div>
+      <button data-quality aria-label="Qualité graphique" aria-controls="ph-quality" aria-expanded="false" title="Qualité graphique">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M3 7h4m6 0h8M3 17h8m6 0h4"/><circle cx="10" cy="7" r="3"/><circle cx="14" cy="17" r="3"/>
+        </svg>
+      </button>
+      <div id="ph-quality" hidden></div>
+      <button data-screen aria-keyshortcuts="F" hidden>Plein écran</button>
+      <button data-stories aria-label="Retour à la liste des récits">Récits</button>
+    </div>`;
+  document.body.append(film);
+  const el = selector => film.querySelector(selector);
+  const dream = ["lac", "songe", "goutte", "braise", "gypaete", "loup", "automnes"].includes(story.id)
+    ? dreamOverlay(film, story.id) : null;
+  const toggle = el("[data-toggle]"), slider = el("input");
+  const send = (value, seconds) => {
+    return JSON.parse(window.pyren3dCourse(JSON.stringify({
+      action: "hud-control", name: "parenthese", story: story.id, value, seconds,
+    })));
+  };
+  const clock = seconds => Math.floor(seconds/60) + ":" + String(Math.floor(seconds%60)).padStart(2,"0");
+  let ready = false, begun = false, paused = true, done = false, timer, hide;
+  const signal = new AbortController();
+  const mixer = el("#ph-mix"), sound = el("[data-sound]"), mute = el("[data-mute]");
+  function showMixer(open) {
+    mixer.hidden = !open;
+    sound.setAttribute("aria-expanded", String(open));
+  }
+  function paintMix() {
+    sound.textContent = storyMix.muted ? "Son coupé" : "Son";
+    mute.textContent = storyMix.muted ? "Rétablir le son" : "Couper le son";
+    for (const range of mixer.querySelectorAll("input")) {
+      range.value = Math.round(100 * storyMix[range.dataset.mix]);
+      range.nextElementSibling.value = range.value + " %";
+    }
+  }
+  paintMix();
+  sound.onclick = () => {
+    if (!panel.hidden) showQuality(false);
+    showMixer(mixer.hidden);
+    wake();
+  };
+  mute.onclick = () => { storyMix.muted = !storyMix.muted; paintMix(); wake(); };
+  mixer.oninput = e => {
+    storyMix[e.target.dataset.mix] = e.target.valueAsNumber / 100;
+    storyMix.muted = false;
+    paintMix();
+    wake();
+  };
+  // Move the wired control into the modal so it remains accessible in fullscreen.
+  const panel = el("#ph-quality"), qualityButton = el("[data-quality]");
+  const quality = document.getElementById("graphics-quality");
+  const marker = document.createComment("graphics-quality");
+  qualityButton.hidden = !quality;
+  function showQuality(open) {
+    panel.hidden = !open;
+    qualityButton.setAttribute("aria-expanded", String(open));
+    if (open) {
+      quality.before(marker);
+      panel.append(quality);
+    } else if (marker.isConnected) marker.replaceWith(quality);
+    wake();
+  }
+  qualityButton.onclick = () => {
+    showMixer(false);
+    showQuality(panel.hidden);
+  };
+  const wake = () => {
+    clearTimeout(hide);
+    film.classList.remove("ph-quiet");
+    if (begun && !done && panel.hidden) hide = setTimeout(() => {
+      showMixer(false);
+      film.classList.add("ph-quiet");
+    }, mixer.hidden ? 2000 : 6500);
+  };
+  const screen = el("[data-screen]");
+  const root = document.documentElement;
+  const enter = root.requestFullscreen || root.webkitRequestFullscreen;
+  const exit = document.exitFullscreen || document.webkitExitFullscreen;
+  const active = () => document.fullscreenElement || document.webkitFullscreenElement;
+  screen.hidden = !(enter && exit && (document.fullscreenEnabled ?? document.webkitFullscreenEnabled));
+  let crossing = false, returningToMenu = false;
+  function chooseStory() {
+    if (returningToMenu) return;
+    if (!begun || crossing || film.querySelector('[role="alert"]')) {
+      location.replace("#vallee/recits");
+      return;
+    }
+    clearInterval(timer);
+    cross(true, true);
+  }
+  function syncScreen() {
+    // Browsers can consume Escape before the dialog sees it in fullscreen.
+    if (!active() && storyFullscreen && !screen.disabled) chooseStory();
+    if (!active()) storyFullscreen = false;
+    screen.textContent = active() ? "Quitter le plein écran" : "Plein écran";
+    wake();
+  }
+  async function toggleScreen() {
+    if (screen.hidden || screen.disabled) return;
+    screen.disabled = true;
+    try {
+      if (active()) {
+        storyFullscreen = false;
+        await exit.call(document);
+      } else {
+        await enter.call(root);
+        storyFullscreen = true;
+      }
+      syncScreen();
+    } catch {
+      screen.textContent = "Plein écran indisponible";
+    } finally {
+      screen.disabled = false;
+    }
+  }
+  screen.onclick = toggleScreen;
+  for (const event of ["fullscreenchange", "webkitfullscreenchange"])
+    document.addEventListener(event, syncScreen, {signal: signal.signal});
+  syncScreen();
+
+  function cross(returning, quick = false) {
+    returningToMenu = returning;
+    crossing = true;
+    showMixer(false);
+    showQuality(false);
+    film.focus();
+    passage(film, story, returning, signal.signal, () => {
+      begun = true;
+      film.classList.add("ph-begun");
+      update(send("play"));
+    }, () => {
+      crossing = false;
+      if (returning) location.replace("#vallee/recits");
+      else wake();
+    }, quick);
+  }
+  function destroy() {
+    clearInterval(timer);
+    clearTimeout(hide);
+    dream?.stop();
+    signal.abort();
+    const switching = stories.some(s => location.hash === `#vallee/${s.id}`);
+    if (!switching) Object.assign(storyMix, { nature: 1, music: .65, muted: false });
+    if (storyFullscreen && !switching) {
+      storyFullscreen = false;
+      if (active() === root) Promise.resolve(exit.call(document)).catch(() => {});
+    }
+    if (ready) send("leave");
+    if (marker.isConnected) marker.replaceWith(quality);
+    film.close();
+    film.remove();
+  }
+  function update(state) {
+    if (state.error) {
+      clearInterval(timer);
+      const error = document.createElement("header");
+      error.innerHTML = '<p role="alert"></p><button>Retour aux récits</button>';
+      error.querySelector("p").textContent = state.error;
+      error.querySelector("button").onclick = chooseStory;
+      film.append(error);
+      error.querySelector("button").focus();
+      clearTimeout(hide);
+      film.className = "";
+      return;
+    }
+    if (state.loading) return;
+    if (!ready) {
+      ready = true;
+      cross(false);
+    }
+    const wasDone = done;
+    done = state.time >= state.duration;
+    paused = state.paused;
+    dream?.sync(state);
+    film.classList.toggle("ph-ended", done);
+    film.classList.toggle("ph-paused", paused);
+    film.style.setProperty("--sky", String(Math.max(0, (state.time - state.duration+5)/5)));
+    toggle.textContent = paused ? "Reprendre" : "Pause";
+    slider.max = state.duration;
+    if (!slider.matches(":active")) slider.value = Math.floor(state.time);
+    slider.setAttribute("aria-valuetext", clock(state.time));
+    el("time").textContent = clock(state.time);
+    if (done && !wasDone && !crossing) {
+      clearInterval(timer);
+      cross(true);
+    }
+  }
+  function play() {
+    if (!begun || crossing) return;
+    showMixer(false);
+    update(send(paused ? "play" : "pause"));
+    film.focus();
+    wake();
+  }
+  toggle.onclick = play;
+  el("[data-stories]").onclick = chooseStory;
+  slider.oninput = () => { update(send("seek", +slider.value)); wake(); };
+  film.oncancel = e => {
+    e.preventDefault();
+    chooseStory();
+  };
+  let lastX, lastY;
+  film.onpointermove = e => {
+    if (e.clientX === lastX && e.clientY === lastY) return;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    wake();
+  };
+  film.onfocusin = wake;
+  film.onpointerdown = e => {
+    if (e.target !== sound && !mixer.contains(e.target)) showMixer(false);
+    if (!panel.hidden && !panel.contains(e.target) && !qualityButton.contains(e.target)) showQuality(false);
+    wake();
+  };
+  film.onwheel = e => {
+    if (e.target === film && !e.ctrlKey) e.preventDefault();
+  };
+  window.addEventListener("keydown", e => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) chooseStory();
+      return;
+    }
+    if (crossing) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    wake();
+    if (panel.contains(e.target) || mixer.contains(e.target)) return e.stopImmediatePropagation();
+    if (e.target !== slider && /^(Arrow|Page)/.test(e.code)) e.preventDefault();
+    if (e.key.toLowerCase() === "f" && !e.repeat) toggleScreen();
+    if (e.code === "Space" && !e.target.closest("button")) {
+      e.preventDefault();
+      if (!e.repeat) play();
+    }
+    e.stopImmediatePropagation();
+  }, {capture:true, signal:signal.signal});
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && ready && !paused && !crossing) update(send("pause"));
+  }, {signal:signal.signal});
+  film.showModal();
+  const poll = () => update(send(ready ? "status" : "prepare"));
+  timer = setInterval(poll, 200);
+  poll();
+  return destroy;
+}

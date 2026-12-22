@@ -1,3 +1,9 @@
+import { bibRoute, openBib, scanBib } from "./race-phone.js";
+import { offlineOwner, requireAccount } from "./access.js";
+export { accountReturn } from "./access.js";
+import { setupApp, appAction } from "./pwa.js";
+import { mountHome, mountLocalAdventure } from "./home.js";
+
 // Device signals stay stable across window resizing and landscape rotation.
 export function isMobileDevice({ userAgent, userAgentData, maxTouchPoints }, touchOnly) {
   if (userAgentData?.mobile || userAgentData?.platform === "Android") return true;
@@ -7,49 +13,150 @@ export function isMobileDevice({ userAgent, userAgentData, maxTouchPoints }, tou
   return touchOnly && maxTouchPoints > 0 && !/Windows|CrOS/i.test(userAgent);
 }
 
-function showMobileScreen() {
-  document.body.replaceChildren(document.getElementById("mobile-screen").content);
-  // Never copy login fragments, query parameters or local debug flags.
-  const link = document.getElementById("site-link");
-  link.value = location.origin + location.pathname;
-  const status = document.getElementById("copy-status");
-  document.getElementById("copy-link").addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(link.value);
-      link.hidden = true;
-      status.textContent = "Lien copié";
-    } catch {
-      status.textContent = "Sélectionnez le lien pour le copier.";
-      link.hidden = false;
-      link.focus();
-      link.select();
-    }
-  });
+export async function start(jsUrl, wasmUrl) {
+  try {
+    await boot(jsUrl, wasmUrl);
+  } finally {
+    delete document.documentElement.dataset.launch;
+  }
 }
 
-export async function start(jsUrl, wasmUrl) {
+async function boot(jsUrl, wasmUrl) {
   const mobile = isMobileDevice(navigator, matchMedia("(pointer: coarse) and (hover: none)").matches);
-  if (mobile) showMobileScreen();
-  document.body.hidden = false;
-  if (mobile) return;
-
+  const installed = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+  if (location.search === "?visiteur=aventure") return location.replace("/#accueil");
+  if (/^\?aventure=[a-f0-9]{24}$/.test(location.search)) {
+    const owner = offlineOwner();
+    if (!owner || location.hash !== "#aventure") return location.replace("/#accueil");
+    const body = document.body;
+    body.dataset.adventureOnly = "";
+    body.dataset.account = owner;
+    const check = () => {
+      if (offlineOwner() === owner) return;
+      body.hidden = true;
+      window.dispatchEvent(new Event("adventure-locked"));
+      location.replace("/#accueil");
+    };
+    window.addEventListener("storage", check);
+    window.addEventListener("pageshow", check);
+    try {
+      if (mobile) (await import("./mobile.js")).installMobile();
+      await mountLocalAdventure(() => loadViewer(jsUrl, wasmUrl, false, true));
+    } catch {
+      const fatal = document.getElementById("fatal");
+      fatal.querySelector("p").textContent = "Reprise impossible. Reconnecte-toi pour retrouver ta partie.";
+      const back = document.createElement("a");
+      back.href = "/#accueil";
+      back.textContent = "Retour à l’accueil";
+      fatal.querySelector("p").append(" ", back);
+      body.hidden = false;
+      fatal.hidden = false;
+    }
+    return;
+  }
+  if (mobile || installed) setupApp();
+  const bib = bibRoute(location.hash);
+  if (bib) {
+    const { competition } = await import("./competition.js");
+    return openBib(bib, competition);
+  }
+  if (!(await requireAccount())) {
+    if (mobile) appAction(document.querySelector(".entry .hm-brand"));
+    const scan = document.querySelector("[data-scan-bib]");
+    if (scan) {
+      scan.disabled = false;
+      scan.onclick = scanBib;
+    }
+    return;
+  }
   try {
+    // Fetch the profile binary alongside the home catalogue, only after
+    // account verification. Instantiate it only if the route still needs it.
+    if (location.hash === "#athlete") preload(profileWasm);
+    const { world, profile } = loaders(
+      () => loadViewer(jsUrl, wasmUrl, false),
+      () => loadViewer("./athlete-profile.js", profileWasm, true),
+      () => location.reload(),
+    );
+    if (mobile) {
+      const { installMobile } = await import("./mobile.js");
+      installMobile();
+    }
+    await mountHome(mobile, world, profile);
+  } catch (error) {
+    document.body.classList.remove("home-mode");
+    document.getElementById("home").hidden = true;
+    document.getElementById("fatal").hidden = false;
+    document.querySelector("#fatal p").textContent =
+      "Chargement impossible. Recharge la page pour réessayer.";
+    throw error;
+  }
+}
+
+// Both entry points own account listeners and profile state. Start just
+// one per document. When leaving a lightweight session for the 3D world,
+// the destination is already in the URL. A fresh document releases the
+// smaller instance and restores the saved profile without duplicate hooks.
+export function loaders(startWorld, startProfile, restart) {
+  let world, profile;
+  return {
+    profile: () => (world ?? (profile ??= startProfile())),
+    world() {
+      if (profile) {
+        restart();
+        return Promise.resolve(false);
+      }
+      return (world ??= startWorld());
+    },
+  };
+}
+
+const profileWasm = "./athlete-profile_bg.wasm";
+
+function preload(href) {
+  const link = document.createElement("link");
+  link.rel = "preload";
+  link.as = "fetch";
+  link.crossOrigin = "anonymous";
+  link.href = href;
+  document.head.append(link);
+}
+
+async function loadViewer(jsUrl, wasmUrl, profileOnly, adventureOnly = false) {
+  try {
+    // Only the world consumes these resources. Match the URLs and fetch
+    // credentials used by app.rs so the browser can reuse in-flight loads.
+    if (!profileOnly) {
+      preload("tiles/index.json?v=4275");
+      preload("terrain-v2.bin?v=4275");
+    }
     const [bindings, response] = await Promise.all([
       import(jsUrl),
       fetch(wasmUrl),
-      import("./auth.js"),
-      import("./multiplayer.js"),
-      import("./profil.js"),
-      import("./sac.js"),
-      import("./ux.js"),
-      import("./course.js"),
-      import("./hud.js"),
-      import("./bilan.js"),
-      import("./faune.js"),
+      ...(adventureOnly ? [import("./hud.js"), import("./faune.js")] : [
+        import("./auth.js"), import("./feedback.js"), import("./profil.js"),
+      ]),
+      ...(profileOnly || adventureOnly
+        ? []
+        : [
+            import("./multiplayer.js"),
+            import("./sac.js"),
+            import("./ux.js"),
+            import("./course.js"),
+            import("./hud.js"),
+            import("./bilan.js"),
+            import("./faune.js"),
+          ]),
     ]);
+    if (profileOnly) document.body.setAttribute("data-athlete-only", "");
     const wasm = await bindings.default({ module_or_path: response });
     window.wasmBindings = bindings;
-    dispatchEvent(new CustomEvent("TrunkApplicationStarted", { detail: { wasm } }));
+    if (!profileOnly && new URLSearchParams(location.search).get("mesures") === "aventure") {
+      import("./adventure-measures.js")
+        .then(({ installMeasures }) => installMeasures(bindings.adventureFrames, wasm.memory))
+        .catch(error => console.warn("Mesures Aventure indisponibles", error));
+    }
+    if (!profileOnly) dispatchEvent(new CustomEvent("TrunkApplicationStarted", { detail: { wasm } }));
   } catch (error) {
     const fatal = document.getElementById("fatal");
     fatal.querySelector("p").textContent = "Chargement impossible. Rechargez la page pour réessayer.";

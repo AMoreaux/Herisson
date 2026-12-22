@@ -141,10 +141,18 @@ impl HrZones {
 /// A complete, valid profile.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Profile {
+    /// Session-only training snapshot. Never store it with the profile.
+    #[serde(skip)]
+    pub downhill: super::downhill::Downhill,
+    /// Optional pre-start fatigue (0..100). Never write it into a saved athlete.
+    #[serde(skip)]
+    pub initial_fatigue: u8,
     #[serde(default)]
     pub hr_zones: HrZones,
     #[serde(default)]
     pub aptitudes: super::aptitudes::Aptitudes,
+    #[serde(default)]
+    pub efficiency: super::calibration::Efficiency,
     pub mass_kg: f64,
     /// Measured on the plain (0 m).
     pub vo2max: f64,
@@ -290,12 +298,17 @@ pub enum ThresholdKind {
 pub struct ActivitySync {
     pub link: String,
     pub fields: Vec<String>,
+    /// Synced fields that already used the population model. Never infer
+    /// ownership from the numeric value of a slider.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub population_v2: Vec<String>,
 }
 
 impl ActivitySync {
     /// Each metric has a single source, even if both providers report the same value.
     pub fn exclude(&mut self, taken: &[String]) {
         self.fields.retain(|key| !taken.contains(key));
+        self.population_v2.retain(|key| self.fields.contains(key));
     }
 
     pub fn unchanged(&self, before: &Draft, after: &Draft) -> Self {
@@ -314,6 +327,9 @@ impl ActivitySync {
             _ => false,
         });
         result
+            .population_v2
+            .retain(|key| result.fields.contains(key));
+        result
     }
 }
 
@@ -323,6 +339,7 @@ impl ActivitySync {
 pub struct Draft {
     pub hr_zones: HrZones,
     pub aptitudes: super::aptitudes::Aptitudes,
+    pub efficiency: super::calibration::Efficiency,
     pub mass: String,
     pub vo2max: String,
     pub hr_max: String,
@@ -434,6 +451,7 @@ impl Draft {
         Self {
             hr_zones: p.hr_zones,
             aptitudes: p.aptitudes.checked(),
+            efficiency: p.efficiency.checked(),
             mass: format_number(p.mass_kg),
             vo2max: format_number(p.vo2max),
             hr_max: format_number(p.hr_max),
@@ -754,7 +772,12 @@ impl Draft {
                 None
             }
         };
-        let sweat_temp = match parse_number(&self.sweat_temp) {
+        // Without a rate there are no reference conditions to validate or save.
+        let sweat_temp = match parse_number(if self.sweat_rate.trim().is_empty() {
+            ""
+        } else {
+            &self.sweat_temp
+        }) {
             Ok(None) => None,
             Ok(Some(t)) if in_range(t, SWEAT_TEMP_C) => Some(t),
             _ => {
@@ -772,8 +795,11 @@ impl Draft {
         }
         match (mass, vo2max, hr_max, hr_rest) {
             (Some(mass_kg), Some(vo2max), Some(hr_max), Some(hr_rest)) => Ok(Profile {
+                downhill: Default::default(),
+                initial_fatigue: 0,
                 hr_zones: self.hr_zones,
                 aptitudes: self.aptitudes.checked(),
+                efficiency: self.efficiency.checked(),
                 mass_kg,
                 vo2max,
                 hr_max,
@@ -806,8 +832,13 @@ pub const SWEAT_COLUMNS: [&str; 3] = ["sweat_rate_l_h", "sweat_ref_temp_c", "swe
 /// consent (`consent_at`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ProfilPhysioRow {
+    // NULL on accounts created before sync. An explicit reset is "reserve".
+    #[serde(default)]
+    pub hr_zones: Option<HrZones>,
     #[serde(default)]
     pub aptitudes: super::aptitudes::Aptitudes,
+    #[serde(default)]
+    pub efficiency: super::calibration::Efficiency,
     pub user_id: String,
     pub mass_kg: f64,
     pub vo2max: f64,
@@ -851,7 +882,9 @@ pub fn iso_utc(ms: f64) -> String {
 impl ProfilPhysioRow {
     pub fn new(user_id: &str, p: &Profile, consent_at_ms: f64) -> Self {
         Self {
+            hr_zones: Some(p.hr_zones),
             aptitudes: p.aptitudes,
+            efficiency: p.efficiency.checked(),
             user_id: user_id.to_string(),
             mass_kg: p.mass_kg,
             vo2max: p.vo2max,
@@ -893,8 +926,11 @@ impl ProfilPhysioRow {
         let row: ProfilPhysioRow = serde_json::from_value(value.clone()).ok()?;
         let consent = crate::account::parse_timestamp_ms(&row.consent_at)?;
         let profile = Profile {
-            hr_zones: HrZones::default(),
+            downhill: Default::default(),
+            initial_fatigue: 0,
+            hr_zones: row.hr_zones.unwrap_or_default(),
             aptitudes: row.aptitudes,
+            efficiency: row.efficiency.checked(),
             mass_kg: row.mass_kg,
             vo2max: row.vo2max,
             hr_max: row.hr_max,
@@ -923,16 +959,19 @@ pub(crate) mod tests {
     fn assigning_a_metric_to_strava_removes_it_from_coros() {
         let mut coros = ActivitySync {
             link: "watch".into(),
+            population_v2: vec!["climb".into()],
             fields: vec!["climb".into(), "mass".into()],
         };
         coros.exclude(&["climb".into(), "endurance".into()]);
         assert_eq!(coros.fields, vec!["mass"]);
+        assert!(coros.population_v2.is_empty());
     }
 
     #[test]
     fn imports_exclude_manual_changes_and_unknown_fields() {
         let sync = ActivitySync {
             link: "one".into(),
+            population_v2: vec!["climb".into()],
             fields: ["age", "hrmax", "mass", "climb", "threshold", "unknown"]
                 .map(String::from)
                 .to_vec(),
@@ -940,7 +979,7 @@ pub(crate) mod tests {
         let before = Draft::default();
         let mut after = before.clone();
         after.mass = "79".into();
-        after.aptitudes.climb = 5;
+        after.aptitudes.climb = 51;
         after.threshold_kind = ThresholdKind::Pace;
         assert_eq!(sync.unchanged(&before, &after).fields, ["age", "hrmax"]);
     }
@@ -1004,14 +1043,16 @@ pub(crate) mod tests {
     #[test]
     fn skills_round_trip_and_old_profiles_are_neutral() {
         let mut p = draft().validate(true).unwrap();
-        p.aptitudes.climb = 5;
-        p.aptitudes.heat = 1;
+        p.aptitudes.climb = 73;
+        p.aptitudes.heat = 0;
         assert_eq!(
             Profile::from_local_json(&p.to_local_json()),
             Some(p.clone())
         );
         let mut row = ProfilPhysioRow::new("runner", &p, 1_796_479_380_000.).to_json(true);
         assert_eq!(ProfilPhysioRow::from_json(&row).unwrap().0, p);
+        assert_eq!(row["aptitudes"]["climb"], serde_json::json!(3.92));
+        assert_eq!(row["aptitudes"]["heat"], serde_json::json!(1));
         row.as_object_mut().unwrap().remove("aptitudes");
         assert_eq!(
             ProfilPhysioRow::from_json(&row).unwrap().0.aptitudes,
@@ -1031,7 +1072,7 @@ pub(crate) mod tests {
             .aptitudes;
         assert_eq!(
             (restored.heat, restored.poles, restored.recovery),
-            (3, 3, 4)
+            (50, 50, 75)
         );
     }
 
@@ -1296,6 +1337,7 @@ pub(crate) mod tests {
         assert_eq!(d.validate(true).unwrap().sweat_ref_temp_c, Some(-5.0));
         // No rate: the conditions are not kept.
         d.set(Field::SweatRate, "");
+        d.set(Field::SweatTemp, "99");
         let p = d.validate(true).unwrap();
         assert_eq!((p.sweat_ref_temp_c, p.sweat_ref_zone), (None, None));
     }
@@ -1329,6 +1371,63 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn efficiency_survives_local_and_server_round_trips() {
+        let mut p = draft().validate(true).unwrap();
+        p.efficiency.road = 0.92;
+        p.efficiency.trail = 0.77;
+        assert_eq!(
+            Profile::from_local_json(&p.to_local_json()),
+            Some(p.clone())
+        );
+        let mut row = ProfilPhysioRow::new("u1", &p, 1_796_479_380_000.0).to_json(true);
+        assert_eq!(ProfilPhysioRow::from_json(&row).unwrap().0, p);
+        row["efficiency"] = serde_json::json!({"road": 5, "trail": 0.1});
+        assert_eq!(
+            ProfilPhysioRow::from_json(&row).unwrap().0.efficiency,
+            Default::default()
+        );
+        row.as_object_mut().unwrap().remove("efficiency");
+        assert_eq!(
+            ProfilPhysioRow::from_json(&row).unwrap().0.efficiency,
+            Default::default()
+        );
+    }
+
+    #[test]
+    fn account_zones_round_trip_and_reject_invalid_limits() {
+        let mut p = draft().validate(true).unwrap();
+        for mode in [
+            HrZones::Reserve,
+            HrZones::Max,
+            HrZones::Custom([90, 110, 125, 150, 186]),
+        ] {
+            p.hr_zones = mode;
+            let value = ProfilPhysioRow::new("runner", &p, 1_796_479_380_000.0).to_json(true);
+            assert_eq!(value["hr_zones"], serde_json::json!(mode));
+            assert_eq!(ProfilPhysioRow::from_json(&value).unwrap().0.hr_zones, mode);
+        }
+        let mut v = ProfilPhysioRow::new("runner", &p, 1_796_479_380_000.0).to_json(true);
+        for bad in [
+            [29, 90, 130, 140, 180],
+            [85, 110, 110, 150, 180],
+            [85, 110, 130, 150, 187],
+        ] {
+            v["hr_zones"] = serde_json::json!({"custom": bad});
+            assert!(ProfilPhysioRow::from_json(&v).is_none());
+        }
+        v["hr_zones"] = serde_json::Value::Null;
+        assert_eq!(
+            ProfilPhysioRow::from_json(&v).unwrap().0.hr_zones,
+            HrZones::Reserve
+        );
+        v.as_object_mut().unwrap().remove("hr_zones");
+        assert_eq!(
+            ProfilPhysioRow::from_json(&v).unwrap().0.hr_zones,
+            HrZones::Reserve
+        );
+    }
+
+    #[test]
     fn row_matches_the_migration_columns() {
         let prof = draft().validate(true).unwrap();
         let row = ProfilPhysioRow::new("u1", &prof, 1_796_479_380_000.0);
@@ -1337,7 +1436,9 @@ pub(crate) mod tests {
         let migration = concat!(
             include_str!("../../../../supabase/migrations/20261205110000_profil_physio.sql"),
             include_str!("../../../../supabase/migrations/20261211200000_hydratation.sql"),
-            include_str!("../../../../supabase/migrations/20261215190000_aptitudes_trail.sql")
+            include_str!("../../../../supabase/migrations/20261215190000_aptitudes_trail.sql"),
+            include_str!("../../../../supabase/migrations/20261216200000_efficiency.sql"),
+            include_str!("../../../../supabase/migrations/20261217150000_heart_rate_zones.sql")
         );
         for key in value.as_object().unwrap().keys() {
             assert!(

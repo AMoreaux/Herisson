@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { activityValues } from "./coros.js";
 import { stravaAuthorization } from "./coros-client.js";
 import { collectStrava, handler, vertical } from "../../supabase/functions/strava/service.js";
 
@@ -11,7 +12,8 @@ function run(id, overrides = {}) {
     id,
     sport_type: id === 1 ? "Run" : "TrailRun",
     moving_time: 7200,
-    start_date: new Date(Date.now() - day).toISOString(),
+    start_date: new Date(Date.now() - (1 + ((id - 1) % 12) * 7) * day).toISOString(),
+    distance: 15000,
     total_elevation_gain: 500,
     has_heartrate: true,
     max_heartrate: 180 + id,
@@ -70,7 +72,13 @@ test("only qualifying runs contribute once, with a robust HR peak and no raw dat
     hrmax: 182,
     endurance: 3,
     climb: 4,
-    descent: 4,
+    descent: 3,
+  });
+  assert.deepEqual(Object.fromEntries(activityValues(result, "strava").rows.map((r) => [r.key, r.value])), {
+    hrmax: 182,
+    endurance: 49,
+    climb: 65,
+    descent: 59,
   });
   assert.ok(result.rows.every((r) => r.estimate));
   assert.doesNotMatch(JSON.stringify(result), /private-name|start_date|latitude|polyline/);
@@ -181,6 +189,8 @@ test("Strava protects grants, rotates on expiry, retains them on quota errors an
   assert.equal((await call({ action: "read", link })).error, "rate_limit");
   assert.equal(grants[1].refresh_token, "private-refresh1");
   limited = false;
+  assert.equal((await call({action:"calibrate",link})).error, "invalid_request");
+  assert.deepEqual((await call({action:"calibrate",link,consent:true})).outings, []);
   assert.equal((await call({ action: "read", link })).count, 0);
   assert.equal(grants.length, 2);
   assert.equal((await call({ action: "disconnect", link: "other" })).error, "busy");

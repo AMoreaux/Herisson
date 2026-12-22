@@ -39,6 +39,13 @@ test("listener-relative position changes sides and terrain filters the same voic
   assert.equal(v.pan.positionX.value, 12);
   assert.equal(v.pan.positionZ.value, -7);
   const open = v.filter.frequency.value;
+  positionVoice(v, [1, 5, 12, 2, -7, true], 4, true);
+  assert.equal(v.level.gain.value, 1);
+  v.recorded = true;
+  positionVoice(v, [1, 5, 12, 2, -7, true], 4, true);
+  assert.ok(v.level.gain.value > 0 && v.level.gain.value < .2);
+  positionVoice(v, [1, 5, 12, 2, -7, true], 4);
+  assert.equal(v.level.gain.value, 1);
   positionVoice(v, [1, 5, -12, 2, 7, false], 4);
   assert.equal(v.pan.positionX.value, -12);
   assert.equal(v.pan.positionZ.value, 7);

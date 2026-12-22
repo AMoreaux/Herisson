@@ -1,5 +1,4 @@
-/* « Multijoueur simple » (US-24): the « En ligne » pill under « Traces ·
-   Photos », its panel on the left edge (exclusive with Traces), and the
+/* « Multijoueur simple » (US-24): the « En ligne » pill under « Traces », its panel on the left edge (exclusive with Traces), and the
    player markers in the HUD. Desktop only, like Traces. */
 
 #mp-toggle {
@@ -400,7 +399,7 @@
 
 /* Keep the social drawer clear of the discovery and profile shortcuts.
    In flight it takes the place of the expanded tools, not the search box. */
-body:has(#mp-panel:not([hidden])) :is(#discover-toggle, #traces-toggle, #trails-toggle, #profil-pill) {
+body:has(#mp-panel:not([hidden])) :is(#traces-toggle, #trails-toggle, #profil-pill) {
   visibility: hidden;
   pointer-events: none;
 }
@@ -507,9 +506,10 @@ body.rh-live #mp-panel {
 body.rh-live #mp-duo:not([hidden]) { top: 96px; }
 body.rh-live:has(#mp-duo:not([hidden])) #trail-pill { top: 165px !important; }
 @media (max-width: 1200px) {
+  body.rh-live #mp-duo:not([hidden]) { top: 128px; }
+  body.rh-live:has(#mp-duo:not([hidden])) #trail-pill { top: 197px !important; }
   body:has(#mp-panel:not([hidden])) #mp-duo:not([hidden]) { left: 390px; transform: none; }
 }
-body:has(#mp-panel:not([hidden])) #welcome-card { visibility: hidden; }
 body[data-mode="vol"] #trail-pill { top: 122px; max-width: min(460px, 42vw); }
 body[data-mode="vol"]:has(#mp-duo:not([hidden])) #trail-pill { top: 176px; }
 @media (max-width: 1200px) {

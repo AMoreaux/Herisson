@@ -1,3 +1,10 @@
+/* Keep keyboard focus visible without a ring, including on native controls. */
+:focus { outline: none !important; }
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  filter: brightness(1.25);
+}
+a, abbr[title] { text-decoration: none; }
+
 @font-face {
   font-family: "Barlow Condensed";
   src: url("assets/fonts/barlow-condensed-400.woff2") format("woff2");
@@ -34,6 +41,11 @@
 #status, #credits, #fatal { z-index: 4; }
 
 .peak {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
   pointer-events: none;
   font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
 }
@@ -47,8 +59,8 @@
 
 .dot {
   position: absolute;
-  left: var(--x);
-  top: var(--y);
+  left: 0;
+  top: 0;
   width: 32px;
   height: 32px;
   transform: translate(-50%, -50%);
@@ -99,6 +111,8 @@
 
 .card {
   position: absolute;
+  left: 0;
+  top: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-start;

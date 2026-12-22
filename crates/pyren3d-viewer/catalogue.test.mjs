@@ -57,6 +57,36 @@ test("a bad categorie fails", () => {
 test("all categories have their expected entries", () => {
   const per = { alimentation: 0, hydratation: 0, vetement: 0, alpinisme: 0 };
   for (const a of catalogue.articles) per[a.categorie] += 1;
-  assert.deepEqual(per, { alimentation: 17, hydratation: 11, vetement: 18, alpinisme: 18 });
+  assert.deepEqual(per, { alimentation: 18, hydratation: 11, vetement: 18, alpinisme: 22 });
   assert.deepEqual(idsList.length, catalogue.articles.length);
+});
+
+test("game profiles reject ID collisions, wrong spare types and invalid beam hours", () => {
+  for (const patch of [
+    {id:catalogue.articles[0].id}, {spare:"corde-30"}, {hours:[12,5,1]}, {hours:[0,0,0]},
+    {masse_g:-1}, {volume_ml:0.1}, {kind:"other"}, {id:"batterie-endurance"},
+  ]) {
+    const data = clone();
+    Object.assign(data.x_jeu.find(a=>a.kind==="lamp"),patch);
+    assert.ok(verify(data,idsList).some(e=>e.includes("x_jeu")),JSON.stringify(patch));
+  }
+});
+
+test("bivouac profiles require Adventure, positive packed volume and a valid specification", () => {
+  for (const change of [{aventure:false}, {volume_ml:0}, {glucides_g:5}, {hours:[2,3,4]}, {bivouac:null},
+    {bivouac:{type:"tente",montage_min:-1}}, {bivouac:{type:"inconnu"}}]) {
+    const data = clone();
+    const tent = data.x_jeu.find(a=>a.id==="tente-trek");
+    assert.ok(tent);
+    Object.assign(tent,change);
+    assert.ok(verify(data,idsList).some(e=>e.includes("bivouac")));
+  }
+});
+
+test("les rations de bivouac exigent une durée et des glucides positifs", () => {
+  for (const change of [{cuisson_min:0}, {glucides_g:-1}, {cuisson_min:256}, {glucides_g:1.5}]) {
+    const data = structuredClone(catalogue);
+    Object.assign(data.x_jeu.find(a=>a.id==="ration-soupe").bivouac, change);
+    assert.ok(verify(data,idsList).some(e=>e.includes("bivouac")));
+  }
 });

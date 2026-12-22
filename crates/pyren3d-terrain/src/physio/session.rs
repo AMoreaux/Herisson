@@ -45,12 +45,12 @@
 //! **US-31 « Vêtements ».** [`Realiste::thermal`] (`None` in the US-26 tests,
 //! always set in the app) carries the run's layers and the thermal balance
 //! ([`super::thermique`]). `mods_now` adds every layer's mass (worn or
-//! packed) to `carried_kg` and, in « Froid », `souffle_refill_scale = 0,70`
-//! (HR and cap unchanged); each step ticks the balance at the step's
+//! packed) to `carried_kg` and scales Souffle recovery down to 70%
+//! depending on cold strain. Each step ticks the balance at the step's
 //! metabolic power and speed, then hands its `g_V` to the sweat before the
 //! hydration tick (« Chaud » → more sweat → the US-29 drift). « Mettre /
 //! Retirer » ([`Realiste::toggle_layer`]) stands the runner 30 s, like
-//! « Remplir ». No layer: the US-29 step bit for bit.
+//! « Remplir ». An undeclared outfit gets an implicit base when loaded.
 //!
 //! **US-34 « Matériel ».** [`Realiste::gear`] (`None` in the earlier tests)
 //! carries the run's crampons, piolet and bâtons: every carried item joins
@@ -62,9 +62,7 @@
 
 use super::hydratation::{combined_drift_scale, Hydration, HydrationBilan};
 use super::materiel::GearRun;
-use super::model::{
-    drift, thermal_hr_bpm, Conditions, Effort, Engine, Modifiers, PhysioState, Readout,
-};
+use super::model::{drift, Conditions, Effort, Engine, Modifiers, PhysioState, Readout};
 use super::sac::Fuel;
 use super::thermique::{Thermal, ThermalBilan};
 use crate::track::ELEVATION_THRESHOLD_M;
@@ -82,7 +80,7 @@ pub const MAX_CRUMBS: usize = 16_384;
 /// comparison agree.
 pub const ELEVATION_NOISE_M: f64 = ELEVATION_THRESHOLD_M;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum Trend {
     Flat,
     Up,
@@ -90,7 +88,7 @@ enum Trend {
 }
 
 /// [`crate::elevation_gain`] fed one height at a time.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Elevation {
     up: f64,
     down: f64,
@@ -160,7 +158,7 @@ pub const MIN_SESSION_S: f64 = 1.0;
 pub const MIN_SESSION_M: f64 = 1.0;
 
 /// Target HR zone, J / K.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ZoneControl {
     /// 1 … 5.
     pub target: u8,
@@ -232,13 +230,13 @@ pub fn effort_for_zone(engine: &Engine, zone: u8, drift_s: f64, mods: &Modifiers
     let vo2r = engine.zones.middle(usize::from(zone));
     let target_hr = a.hr_rest + vo2r * hrr;
     let d = drift(engine.params, drift_s) * mods.drift_scale.unwrap_or(1.0);
-    let heat = thermal_hr_bpm(engine.params, mods.apparent_c, mods.chaud);
+    let heat = mods.thermal_bpm(engine.params);
     let f = (((target_hr - heat) / (1.0 + d) - a.hr_rest) / hrr).clamp(0.0, 1.0);
     Effort { vo2r: f }
 }
 
 /// One breadcrumb point of the run.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Crumb {
     /// Local metres (east, north).
     pub x: f64,
@@ -247,12 +245,12 @@ pub struct Crumb {
     pub h: f64,
     /// Horizontal distance since the start of the session, m.
     pub d: f64,
-    /// Moving time since the start of the session, s.
+    /// Elapsed simulation time, including in-world stops, excluding game pauses.
     pub t: f64,
 }
 
 /// Running totals of a session (pause excluded).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Session {
     /// Session time, stops included, pauses excluded, s.
     pub total_s: f64,
@@ -267,6 +265,8 @@ pub struct Session {
     pub zone_s: [f64; 6],
     pub glycogen_start_g: f64,
     pub glycogen_end_g: f64,
+    // The race worker keeps its own distance trace and never exports a solo map.
+    #[serde(skip)]
     pub crumbs: Vec<Crumb>,
     crumb_step_m: f64,
     /// Last position seen (for the final crumb).
@@ -325,7 +325,7 @@ impl Session {
             y,
             h,
             d: self.distance_m,
-            t: self.moving_s,
+            t: self.total_s,
         };
         self.last = Some(crumb);
         let due = self
@@ -426,13 +426,22 @@ pub struct Frame {
     pub boost_active: bool,
 }
 
+pub(crate) use super::thermal_load::ThermalLoads;
+pub use super::thermal_load::{ThermalCause, ThermalReading};
+
 /// The Réaliste: engine, physiological state, effort control, pause and
 /// the session since it started.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Realiste {
+    pub resilience: super::resilience::Resilience,
+    pub sleep: super::sleep::Sleep,
+    pub nutrition: super::nutrition::Nutrition,
+    pub strategy: super::nutrition::Strategy,
     /// Immutable snapshot for the simulation and its read-only athlete panel.
     pub profile: Option<super::profile::Profile>,
     pub fatigue: super::performance::Fatigue,
+    pub(crate) thermal_loads: ThermalLoads,
+    pub endurance: super::endurance::Endurance,
     pub last_load: super::performance::Load,
     pub hands_required: bool,
     pub engine: Engine,
@@ -440,9 +449,22 @@ pub struct Realiste {
     /// US-28 to US-31 extension points, neutral in US-26. Each unpaused
     /// step sets `carb_intake_g_per_h` from [`Realiste::fuel`] (0 without
     /// food: the US-25 step, bit for bit).
+    pub personal: super::calibration::Personal,
     pub mods: Modifiers,
     pub control: ZoneControl,
     pub paused: bool,
+    /// Derived from the replay contract or the current rest action.
+    #[serde(skip)]
+    pub drift_rest: super::model::DriftRest,
+    /// Reconstructed from the competition pin, including on cold resume.
+    #[serde(skip)]
+    pub legacy_legs: bool,
+    #[serde(skip)]
+    pub legacy_arms: bool,
+    #[serde(skip)]
+    pub legacy_poles: bool,
+    #[serde(default)]
+    pub arms: super::performance::ArmLoads,
     pub session: Session,
     /// US-28: the run's food, gut pool and reminder (ticks with the session).
     pub fuel: Fuel,
@@ -456,6 +478,8 @@ pub struct Realiste {
     pub gear: Option<GearRun>,
     /// US-36: the stop at a refuge in progress (water, resupply); the
     /// runner stands. Started and ended by the run (`sortie::sim`).
+    // Competition aid stops use the hydration timer, not solo refuge services.
+    #[serde(skip)]
     pub refuge: Option<crate::ravitaillement::arret::RefugeStop>,
 }
 
@@ -464,17 +488,29 @@ impl Realiste {
         let state = engine.start();
         Self {
             engine,
+            resilience: Default::default(),
+            sleep: Default::default(),
+            nutrition: Default::default(),
+            strategy: Default::default(),
             session: Session::new(state.glycogen_g),
             state,
+            personal: Default::default(),
             mods: Modifiers::default(),
             control: ZoneControl::default(),
             paused: false,
+            drift_rest: Default::default(),
+            legacy_legs: false,
+            legacy_arms: false,
+            legacy_poles: false,
+            arms: Default::default(),
             fuel: Fuel::default(),
             hydration: None,
             thermal: None,
             profile: None,
             gear: None,
             fatigue: Default::default(),
+            thermal_loads: Default::default(),
+            endurance: Default::default(),
             last_load: Default::default(),
             hands_required: false,
             refuge: None,
@@ -485,7 +521,17 @@ impl Realiste {
     /// live carried mass and, with the hydration model, the fluid deficit
     /// and the fluid drift factor. Neutral inputs give `mods` unchanged.
     pub fn mods_now(&self) -> Modifiers {
+        use super::model::DriftRest;
         let mut m = self.mods;
+        m.drift_rest = match self.drift_rest {
+            DriftRest::Standing if self.sleep.sleeping() => DriftRest::Sleep,
+            DriftRest::Standing
+                if self.at_refuge() || self.thermal_loads.shelter_weather.is_some() =>
+            {
+                DriftRest::Shelter
+            }
+            rest => rest,
+        };
         // The walking end of the slider also constrains downhill speed.
         // Tighter equipment limits always win.
         if let Some(i) = self.control.intensity.filter(|i| *i <= 20) {
@@ -493,10 +539,17 @@ impl Realiste {
             m.walk_only = true;
             m.v_max_mps = Some(m.v_max_mps.map_or(walk, |v| v.min(walk)));
         }
+        if self.control.intensity.is_some() && !m.swimming {
+            self.resilience.constrain(&mut m);
+        }
         let carried_g = self.fuel.carried_g()
             + self.hydration.as_ref().map_or(0.0, Hydration::carried_g)
             + self.thermal.as_ref().map_or(0.0, Thermal::carried_g)
             + self.gear.as_ref().map_or(0.0, GearRun::carried_g);
+        m.shoe_pair_kg = self.gear.as_ref().and_then(|g| {
+            let pair = &g.sac.chaussures;
+            pair.emporte.then_some(pair.masse_kg)
+        });
         if carried_g > 0.0 {
             m.carried_kg += carried_g / 1_000.0;
         }
@@ -507,7 +560,7 @@ impl Realiste {
                 h.fluid_factor(&self.engine.params.hydratation),
             );
         }
-        // US-31: the Souffle recharges 30 % slower in « Froid ».
+        // Cold can slow Souffle recovery by up to 30%.
         if let Some(k) = self
             .thermal
             .as_ref()
@@ -516,12 +569,9 @@ impl Realiste {
             m.souffle_refill_scale = Some(k);
         }
         // Passe réalisme: « Chaud » adds to the direct heat effect on the HR.
-        if self
-            .thermal
-            .as_ref()
-            .is_some_and(|t| t.state() == super::thermique::ThermalState::Chaud)
-        {
+        if self.thermal.as_ref().is_some_and(|t| t.overheat() > 0.) {
             m.chaud = true;
+            m.clothing_heat = self.thermal.as_ref().map(Thermal::overheat);
         }
         m
     }
@@ -570,7 +620,11 @@ impl Realiste {
     /// The runner stands for « Remplir », a layer change, a gesture or a
     /// stop at a refuge.
     pub fn standing_still(&self) -> bool {
-        self.refilling() || self.changing_layer() || self.gesturing() || self.at_refuge()
+        self.resilience.stopped()
+            || self.refilling()
+            || self.changing_layer()
+            || self.gesturing()
+            || self.at_refuge()
     }
 
     /// US-34 « Chausser », « Sortir le piolet »… (a Sac or pill button, or
@@ -610,23 +664,53 @@ impl Realiste {
         if self.standing_still() {
             return 0.0;
         }
+        self.movement_probe(effort, at).speed_mps
+    }
+
+    /// Instantaneous cost and speed at a requested effort, without advancing
+    /// the clock. As in speed(), callers handle stationary actions separately.
+    pub fn movement_probe(&self, effort: Effort, at: Conditions) -> Readout {
         let mut mods = self.mods_now();
         let load = self.performance(effort, at, &mut mods);
-        self.engine
-            .instant(&self.state, load.demand(), at, &mods)
-            .speed_mps
+        self.engine.instant(&self.state, load.demand(), at, &mods)
     }
 
     /// US-29 « Boire » (a Sac button): one gorgée. Not in pause.
+    pub fn take_portion(&mut self, i: usize) -> Result<f64, &'static str> {
+        if self.sleep.sleeping() {
+            return Err(crate::ravitaillement::ERR_BUSY);
+        }
+        if self.paused {
+            return Err(super::hydratation::ERR_PAUSED);
+        }
+        if self
+            .fuel
+            .stock
+            .get(i)
+            .is_some_and(|s| s.portion.dilution_l > 0.)
+        {
+            self.fuel
+                .prepare(i, self.hydration.as_ref().map_or(0., |h| h.water_left_l()))?;
+            return Ok(0.);
+        }
+        self.fuel.eat(&self.engine.params.alimentation, i)
+    }
+
     pub fn drink(&mut self) -> Result<f64, &'static str> {
+        if self.sleep.sleeping() {
+            return Err(crate::ravitaillement::ERR_BUSY);
+        }
         if self.paused {
             return Err(super::hydratation::ERR_PAUSED);
         }
         let h = &self.engine.params.hydratation;
-        self.hydration
+        let l = self
+            .hydration
             .as_mut()
             .ok_or(super::hydratation::ERR_NO_CONTAINER)?
-            .drink(h)
+            .drink(h)?;
+        self.fuel.sip_mix(l);
+        Ok(l)
     }
 
     /// US-29 « Remplir » (a Sac button), the viewer having checked the
@@ -674,7 +758,13 @@ impl Realiste {
         if self.paused {
             return Err(super::hydratation::ERR_PAUSED);
         }
-        if self.refilling() || self.gesturing() || self.at_refuge() {
+        if self.gesturing() {
+            return Err(super::materiel::ERR_BUSY);
+        }
+        if self.at_refuge() {
+            return Err(crate::ravitaillement::ERR_BUSY);
+        }
+        if self.refilling() {
             return Err(super::thermique::ERR_BUSY);
         }
         let v = &self.engine.params.vetements;
@@ -686,8 +776,14 @@ impl Realiste {
 
     /// One frame. Paused: the instant only, nothing advances.
     pub fn step(&mut self, input: StepInput) -> Frame {
+        self.step_with_moving_time(input, input.at.moving)
+    }
+
+    /// The activity can filter very slow steps out of its moving time.
+    /// Physiology still uses the actual movement in `input.at`.
+    pub(crate) fn step_with_moving_time(&mut self, input: StepInput, count_moving: bool) -> Frame {
         let (effort, zone, boost_active) = self.effort(input.boost);
-        if self.paused {
+        if self.paused || self.resilience.retired.is_some() {
             let at = Conditions {
                 moving: false,
                 ..input.at
@@ -700,9 +796,32 @@ impl Realiste {
                 boost_active: false,
             };
         }
-        // US-28: what the gut absorbs this frame, spared 1 for 1 (capped at
-        // the use of the moment by the engine, so the glycogen never rises).
-        self.mods.carb_intake_g_per_h = self.fuel.tick(&self.engine.params.alimentation, input.dt);
+        // Gut absorption feeds the separate oxidation pool.
+        let heat = ((self
+            .mods
+            .apparent_c
+            .or_else(|| self.hydration.as_ref().and_then(|h| h.apparent_c))
+            .unwrap_or(20.)
+            - 25.)
+            / 15.)
+            .clamp(0., 1.);
+        let demand = if input.at.moving && !self.standing_still() {
+            effort.vo2r
+        } else {
+            0.
+        };
+        // The last realised work rate includes terrain and resource limits.
+        // Use it as a causal estimate before the current absorption step.
+        let transit = if self.control.intensity.is_some() && !self.mods.swimming {
+            let recent = if demand > 0. { self.state.vo2r } else { 0. };
+            let stress = self.gastric_restriction(recent, input.dt);
+            (self.nutrition.transit(recent, heat) * (1. - stress)).max(0.30)
+        } else {
+            self.nutrition.transit(demand, heat)
+        };
+        self.mods.carb_intake_g_per_h =
+            self.fuel
+                .tick_transit(&self.engine.params.alimentation, input.dt, transit);
         let mut at = input.at;
         if self.standing_still() {
             at.moving = false;
@@ -721,6 +840,11 @@ impl Realiste {
         let reference = self.reference_speed(effort, at, mods);
         self.last_load = self.performance(effort, at, &mut mods);
         let effort = self.last_load.demand();
+        let fuel_before = (
+            self.state.glycogen_g,
+            self.state.carb_demand_g - self.state.carbs_used_g,
+            self.state.fat_used_g,
+        );
         let mut readout = self
             .engine
             .step(&mut self.state, effort, at, &mods, input.dt);
@@ -740,22 +864,73 @@ impl Realiste {
         let vp = &self.engine.params.vetements;
         let mut g_v = 1.0;
         if let Some(t) = self.thermal.as_mut() {
-            t.tick(vp, readout.power_w, readout.speed_mps, input.dt);
+            t.tick_directional(
+                vp,
+                readout.power_w,
+                readout.speed_mps,
+                input.dt,
+                mods.wind_alignment,
+            );
             g_v = t.g_v(vp);
         }
         // US-29: sweat at the intensity of the step (pauses excluded).
         let hp = &self.engine.params.hydratation;
         if let Some(h) = self.hydration.as_mut() {
             h.g_v_clothing = g_v;
-            h.tick(hp, readout.vo2r, input.dt);
+            h.tick_transit(hp, readout.vo2r, input.dt, transit);
         }
+        let tolerance = self.profile.as_ref().map_or(0., |p| {
+            super::aptitudes::Aptitudes::bias(p.aptitudes.digestion)
+        });
+        self.nutrition.tick(
+            &mut self.fuel,
+            self.hydration.as_mut(),
+            &self.strategy,
+            super::nutrition::Stress {
+                intensity: readout.vo2r,
+                heat,
+                tolerance,
+            },
+            input.dt,
+        );
         if self.control.intensity.is_some() {
-            self.accumulate(at, &readout, input.dt);
+            // Equivalent strain, never booked as carbohydrate use. Substitution
+            // remains taxing near the lipid ceiling, but eases at walking pace.
+            let (stores, gap, fat) = fuel_before;
+            let substituted = (self.state.carb_demand_g - self.state.carbs_used_g - gap).max(0.);
+            let lipid_work = (self.state.fat_used_g - fat)
+                * self.engine.params.glycogen.fat_energy_kj_per_g
+                * 1000.;
+            let utilization =
+                (lipid_work / (input.dt * self.engine.fat_capacity_w()).max(1e-9)).clamp(0., 1.);
+            let net_g = stores - self.state.glycogen_g + substituted * utilization;
+            self.accumulate(at, &readout, input.dt, mods.additional_kg(), net_g);
+            if !at.moving && !self.legacy_legs && input.dt > 0. && input.dt.is_finite() {
+                let stopped = self.state.stopped.map_or(0., |(_, t)| t);
+                let sleeping = mods.drift_rest == super::model::DriftRest::Sleep;
+                // Only the part of the step beyond the half-hour counts.
+                let seconds = if sleeping {
+                    input.dt
+                } else {
+                    (stopped - 1800.).clamp(0., input.dt)
+                };
+                self.recover_leg_damage(seconds, sleeping);
+            }
+            if !mods.swimming {
+                self.sustain(&readout, travelling, input.dt);
+            }
+        } else {
+            // Fixed HR zones expose the same reading without changing the
+            // control loop's energy costs.
+            let intensity = if at.moving { readout.vo2r } else { 0. };
+            let exposure = self.exposure(intensity, self.skills());
+            self.thermal_loads.advance(exposure, input.dt, 1.);
         }
         // US-34: the gesture in progress, the time in crampons.
         if let Some(g) = self.gear.as_mut() {
             g.tick(input.dt);
         }
+        self.sleep.tick(self.state.elapsed_s, input.dt, travelling);
         // US-36: the stop at a refuge (containers filled one by one).
         if let Some(stop) = self.refuge.as_mut() {
             stop.tick(self.hydration.as_mut(), input.dt);
@@ -764,7 +939,7 @@ impl Realiste {
             input.dt,
             input.moved_m,
             input.pos,
-            travelling,
+            travelling && count_moving,
             readout.zone,
             self.state.glycogen_g,
         );
@@ -784,6 +959,7 @@ impl Realiste {
         let mods = self.mods_now();
         let h = self.hydration.as_ref();
         let mut out = serde_json::json!({
+            "nutrition": self.nutrition,
             "hrBpm": r.hr,
             "hrTargetBpm": r.hr_target,
             "hrModelBpm": r.hr_model,
@@ -809,12 +985,13 @@ impl Realiste {
             "digestionAlert": self.fuel.digestion_loaded(&p.alimentation),
             "glycogenG": r.glycogen_g,
         });
+        let vigilance = self.sleep.vigilance(self.state.elapsed_s);
         let more = serde_json::json!({
             "gastricWaterL": h.map(|h| h.gastric_l),
             "waterDrunkL": h.map(|h| h.drunk_l),
             "waterAbsorbedL": h.map(|h| h.absorbed_l),
             "sweatLostL": h.map(|h| h.lost_l),
-            "waterDeficitL": h.map(|h| (h.lost_l - h.absorbed_l).max(0.0)),
+            "waterDeficitL": h.map(|h| (-h.balance_l()).max(0.0)),
             "waterDeficitPct": h.map(|h| h.deficit() * 100.0),
             "sweatLH": h.map(|h| h.factors.rate_l_h),
             "gT": h.map(|h| h.factors.g_t),
@@ -827,6 +1004,10 @@ impl Realiste {
             "descentCapMps": r.descent_cap_mps,
             "elapsedS": self.state.elapsed_s,
             "movingS": self.state.moving_s,
+            "sleepiness": vigilance.sleepiness,
+            "vigilanceLoss": vigilance.impairment,
+            "sleepS": self.sleep.slept_s,
+            "naps": self.sleep.naps,
             "paused": self.paused,
         });
         if let (Some(o), serde_json::Value::Object(m)) = (out.as_object_mut(), more) {
@@ -845,7 +1026,12 @@ impl Realiste {
         let fresh = self.engine.start();
         let session = std::mem::replace(&mut self.session, Session::new(fresh.glycogen_g));
         self.state = fresh;
+        self.sleep = Default::default();
+        self.resilience = Default::default();
         self.fatigue = Default::default();
+        self.arms = Default::default();
+        self.thermal_loads = Default::default();
+        self.endurance = Default::default();
         self.last_load = Default::default();
         self.hands_required = false;
         self.paused = false;
@@ -853,6 +1039,8 @@ impl Realiste {
         let eaten = self.fuel.eaten_g;
         let packed = !self.fuel.stock.is_empty();
         self.fuel.reset();
+        self.nutrition = Default::default();
+        self.personal = Default::default();
         self.mods.carb_intake_g_per_h = 0.0;
         // US-29: the hydration of the session, then a fresh one.
         let water = self.hydration.as_ref().map(Hydration::bilan);
@@ -894,6 +1082,74 @@ mod tests {
             m_tech: 1.0,
             moving,
         }
+    }
+
+    #[test]
+    fn efficiency_scales_real_speed_respects_gear_and_skips_water_and_legacy_pace() {
+        let mut r = Realiste::new(Engine::new(athlete()));
+        r.control.set_intensity(60);
+        let mut p = super::super::profile::tests::draft()
+            .validate(true)
+            .unwrap();
+        p.efficiency = super::super::calibration::Efficiency {
+            road: 0.9,
+            trail: 0.7,
+        };
+        let speed = |run: &Realiste| run.speed(run.effort(false).0, flat(true));
+        let base = speed(&r);
+        r.profile = Some(p);
+        assert!((speed(&r) / base - 0.9).abs() < 1e-8);
+        r.mods.trail = Some(true);
+        assert!((speed(&r) / base - 0.7).abs() < 1e-8);
+        r.mods.v_max_mps = Some(0.5);
+        assert_eq!(speed(&r), 0.5);
+        r.mods.v_max_mps = None;
+        r.personal.climb = 0.1;
+        assert_eq!(speed(&r), base);
+        r.personal = Default::default();
+        r.mods.swimming = true;
+        let water = speed(&r);
+        r.profile = None;
+        assert_eq!(speed(&r), water);
+    }
+
+    #[test]
+    fn personal_adjustments_stay_with_one_run_and_respect_limits() {
+        let runner = || {
+            let mut r = Realiste::new(Engine::new(athlete()));
+            r.control.set_intensity(60);
+            r
+        };
+        let mut r = runner();
+        let other = runner();
+        let speed = |run: &Realiste, slope| {
+            run.speed(
+                run.effort(false).0,
+                Conditions {
+                    slope,
+                    ..flat(true)
+                },
+            )
+        };
+        r.personal = super::super::calibration::Personal {
+            climb: 0.15,
+            descent: -0.2,
+            hr: 8.,
+            late: -0.1,
+        };
+        assert!(speed(&r, 0.12) > speed(&other, 0.12));
+        assert!(speed(&r, -0.12) < speed(&other, -0.12));
+        assert_eq!(speed(&r, 0.), speed(&other, 0.));
+        r.state.moving_s = 10800.;
+        assert!(speed(&r, 0.) < speed(&other, 0.));
+        r.mods.v_max_mps = Some(0.7);
+        assert!(speed(&r, 0.12) <= 0.7);
+        r.mods = Modifiers::default();
+        assert!(r.step(input(true, false, 1.)).readout.personal_hr_bpm > 0.);
+        assert_eq!(r.step(input(false, false, 1.)).readout.personal_hr_bpm, 0.);
+        r.finish();
+        assert_eq!(r.personal, Default::default());
+        assert_eq!(speed(&r, 0.12), speed(&other, 0.12));
     }
 
     fn input(moving: bool, boost: bool, dt: f64) -> StepInput {
@@ -1393,7 +1649,16 @@ mod tests {
             last = fed.state.glycogen_g;
         }
         let gain = fed.state.glycogen_g - plain.state.glycogen_g;
-        assert!(gain > 100.0, "2 h at Z2 with 125 g eaten: {gain}");
+        assert!(
+            (80.0..95.0).contains(&gain),
+            "2 h at Z2 with 125 g eaten: {gain}"
+        );
+        assert!(fed.state.dietary.available_g > 25.);
+        assert!(
+            (fed.state.dietary.available_g + fed.state.dietary.oxidized_g - fed.fuel.absorbed_g)
+                .abs()
+                < 1e-6
+        );
         assert!(
             gain <= fed.fuel.absorbed_g + 1e-6,
             "spared at most absorbed"
@@ -1633,14 +1898,176 @@ mod tests {
         })
     }
 
-    /// No layer (or no weather): the US-29 step bit for bit.
+    fn thermal_trial(
+        layers: &[Couche],
+        intensity: u8,
+        air: f64,
+        apparent: f64,
+        measured: bool,
+    ) -> [(f64, f64, f64); 3] {
+        let mut r = Realiste::new(Engine::new(athlete()));
+        hydrated(&mut r);
+        let h = r.hydration.as_mut().unwrap();
+        h.sweat.measured = measured;
+        h.apparent_c = Some(apparent);
+        r.mods.apparent_c = Some(apparent);
+        r.mods.carried_kg = if layers.is_empty() { 0.32 } else { 0. };
+        dressed(&mut r, layers, weather(air, 0.));
+        r.control.set_intensity(intensity);
+        let mut distance = 0.;
+        let mut results = [(0., 0., 0.); 3];
+        let mut prev = 0;
+        for (i, end) in [900, 1800, 3600].into_iter().enumerate() {
+            for _ in prev..end {
+                let mut step = input(true, false, 1.);
+                step.moved_m = r.speed(r.effort(false).0, step.at);
+                distance += step.moved_m;
+                r.step(step);
+            }
+            results[i] = (
+                distance,
+                r.fatigue.thermal,
+                r.hydration.as_ref().unwrap().lost_l,
+            );
+            prev = end;
+        }
+        results
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     #[test]
-    fn empty_clothing_is_bit_for_bit() {
+    fn race_checkpoint_preserves_the_next_frames() {
+        let mut live = Realiste::new(Engine::new(athlete()));
+        hydrated(&mut live);
+        let cat = crate::catalogue::bundled();
+        let mut bag = flasks();
+        bag.articles.push(
+            cat.get("maurten-gel-100")
+                .unwrap()
+                .to_article(&cat.revision)
+                .unwrap(),
+        );
+        live.hydration.as_mut().unwrap().load(&bag.contenants);
+        live.fuel.load(&bag);
+        live.gear = Some(GearRun::default());
+        let jacket = cat
+            .get("arcteryx-beta-sl-jacket-homme")
+            .unwrap()
+            .to_couche(&cat.revision)
+            .unwrap();
+        dressed(&mut live, &[maillot(), jacket], weather(3., 1.));
+        live.control.set_intensity(82);
+        z2_run(&mut live, 240, true);
+        live.take_portion(0).unwrap();
+        live.drink().unwrap();
+        live.toggle_layer(1).unwrap();
+
+        let bytes = rmp_serde::to_vec_named(&live).unwrap();
+        let mut resumed: Realiste = rmp_serde::from_slice(&bytes).unwrap();
+        assert!(std::ptr::eq(live.engine.params, resumed.engine.params));
+        assert!(resumed.session.crumbs.is_empty());
+        for _ in 0..180 {
+            let frame = input(true, false, 1.);
+            assert_eq!(live.step(frame), resumed.step(frame));
+        }
+        assert_eq!(live.state, resumed.state);
+        assert_eq!(live.fuel, resumed.fuel);
+        assert_eq!(live.hydration, resumed.hydration);
+        assert_eq!(live.thermal, resumed.thermal);
+    }
+
+    #[test]
+    fn thermal_load_is_continuous_across_heat_and_cold_boundaries() {
+        for layers in [
+            vec![maillot()],
+            vec![Couche {
+                clo: Some(1.4),
+                ..maillot()
+            }],
+        ] {
+            let below = thermal_trial(&layers, 60, 22., 20.99, false);
+            let above = thermal_trial(&layers, 60, 22., 21.01, false);
+            for (a, b) in below.into_iter().zip(above) {
+                assert!(
+                    (a.0 - b.0).abs() < 2. && (a.1 - b.1).abs() < 0.003,
+                    "{a:?} {b:?}"
+                );
+            }
+        }
+        let a = thermal_trial(&[maillot()], 35, 10., 7., false)[2];
+        let b = thermal_trial(&[maillot()], 35, 10.01, 7., false)[2];
+        assert!(
+            (a.0 - b.0).abs() < 1. && (a.1 - b.1).abs() < 0.001,
+            "{a:?} {b:?}"
+        );
+    }
+
+    #[test]
+    fn thermal_load_distinguishes_moderate_and_extreme_heat() {
+        let run = |t| thermal_trial(&[maillot()], 60, t, t, false)[2];
+        for (a, b) in [(run(15.), run(20.)), (run(37.), run(45.))] {
+            assert!(a.1 < b.1 && a.0 > b.0, "{a:?} {b:?}");
+        }
+    }
+
+    #[test]
+    fn thermal_load_still_responds_to_heat_under_insulating_layers() {
+        let kit = [Couche {
+            clo: Some(1.4),
+            ..maillot()
+        }];
+        let a = thermal_trial(&kit, 60, 22., 21., false);
+        let b = thermal_trial(&kit, 60, 30., 31., false);
+        for (mild, hot) in a.into_iter().zip(b) {
+            assert!(hot.0 < mild.0 && hot.1 > mild.1, "{mild:?} {hot:?}");
+        }
+    }
+
+    #[test]
+    fn thermal_load_identifies_heat_even_at_one_displayed_thousandth() {
+        let mut r = Realiste::new(Engine::new(athlete()));
+        r.mods.apparent_c = Some(12.5);
+        let faint = r.exposure(0.6, r.skills());
+        r.thermal_loads.advance(faint, 3600., 1.);
+        let tiny = r.thermal_reading().unwrap().heat;
+        assert!(tiny > 0. && tiny < 0.0005);
+        r.mods.apparent_c = Some(12.9);
+        let warm = r.exposure(0.6, r.skills());
+        r.thermal_loads.advance(warm, 3600., 1.);
+        let reading = r.thermal_reading().unwrap();
+        assert_eq!((reading.heat * 1000.).round(), 1.);
+        assert_eq!(reading.cause, ThermalCause::Ambient);
+        r.mods.apparent_c = Some(10.);
+        let neutral = r.exposure(0.6, r.skills());
+        r.thermal_loads.advance(neutral, 1., 1.);
+        assert_eq!(r.thermal_reading().unwrap().cause, ThermalCause::Recovery);
+    }
+
+    #[test]
+    fn thermal_load_does_not_depend_on_an_unworn_jacket_at_equal_mass() {
+        let a = thermal_trial(&[], 60, -10., -15., false);
+        assert!(a[2].1 > 0.);
+        assert_eq!(a, thermal_trial(&[veste()], 60, -10., -15., false));
+    }
+
+    #[test]
+    fn thermal_load_preserves_sweat_response_at_identical_reference() {
+        for t in [-10., 30.] {
+            assert_eq!(
+                thermal_trial(&[maillot()], 60, t, t, true),
+                thermal_trial(&[maillot()], 60, t, t, false)
+            );
+        }
+    }
+
+    /// Without weather, no thermal effects, with or without clothes.
+    #[test]
+    fn missing_weather_is_bit_for_bit() {
         let mut a = Realiste::new(Engine::new(athlete()));
         let mut b = Realiste::new(Engine::new(athlete()));
         hydrated(&mut a);
         hydrated(&mut b);
-        dressed(&mut a, &[], weather(-15.0, 3.0));
+        dressed(&mut a, &[], None);
         let mut c = Realiste::new(Engine::new(athlete()));
         hydrated(&mut c);
         dressed(&mut c, &[maillot()], None);
@@ -1843,6 +2270,14 @@ mod tests {
         busy.hydration.as_mut().unwrap().refill_left_s = 10.0;
         dressed(&mut busy, &[veste()], weather(0.0, 0.0));
         assert_eq!(busy.toggle_layer(0), Err(super::super::thermique::ERR_BUSY));
+        busy.hydration.as_mut().unwrap().refill_left_s = 0.;
+        let mut gear = GearRun::new(Default::default());
+        gear.current = Some((super::super::materiel::Gesture::Chausser, 5.));
+        busy.gear = Some(gear);
+        assert_eq!(busy.toggle_layer(0), Err(super::super::materiel::ERR_BUSY));
+        assert_eq!(busy.thermal.as_ref().unwrap().changes, 0);
+        busy.gear.as_mut().unwrap().tick(5.);
+        assert!(busy.toggle_layer(0).is_ok());
         let mut bare = Realiste::new(Engine::new(athlete()));
         assert_eq!(
             bare.toggle_layer(0),

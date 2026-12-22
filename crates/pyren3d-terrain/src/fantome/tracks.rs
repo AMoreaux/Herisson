@@ -236,19 +236,7 @@ mod tests {
                 sync: SyncStatus::Local,
             },
         ];
-        let tabs = crate::photo_ui::PanelTabs {
-            active: crate::photo_ui::PanelTab::Tracks,
-            tracks: 2,
-            photos: 0,
-            unplaced: 0,
-        };
-        let html = panel_markup(
-            &tabs,
-            &rows,
-            None,
-            0,
-            &crate::account_ui::AccountPanel::none(),
-        );
+        let html = panel_markup(&rows, None, 0, &crate::account_ui::AccountPanel::none());
         let tip = tooltip("Boucle", 7_400.0, 390.0);
         assert_eq!(tip, "Fantôme · Boucle · 7,4\u{202f}km · D+ 390\u{202f}m");
         let marked = mark_rows(&html, &[("g1".into(), tip.clone())]);

@@ -22,11 +22,13 @@ export function distances(points) {
   });
 }
 
-export function courseMap(root, onAdd) {
+export function courseMap(root, onAdd, { preview = false, atlas = false } = {}) {
   const canvas = root.querySelector(".race-map");
   const chart = root.querySelector(".race-chart");
   const scaleBar = root.querySelector(".race-scale");
+  const loading = root.querySelector(".hm-relief .hm-loading");
   const img = new Image();
+  let section = null;
   let water = [],
     events = [],
     selected = -1;
@@ -34,6 +36,7 @@ export function courseMap(root, onAdd) {
     const index = dist.findIndex((d) => d >= m);
     return index < 0 ? dist.length - 1 : index;
   };
+  let closed = false;
   let half = 0,
     origin = null,
     trails = null,
@@ -49,20 +52,40 @@ export function courseMap(root, onAdd) {
     drag = null,
     hover = -1,
     frame = 0;
-  const project = ([x, y]) => [
-    canvas.clientWidth / 2 + (x - cx) * s,
-    canvas.clientHeight / 2 + (cy - y) * s,
-  ];
+  const project = ([x, y]) => [canvas.clientWidth / 2 + (x - cx) * s, canvas.clientHeight / 2 + (cy - y) * s];
   const draw = () => {
-    if (!frame)
+    if (!closed && !frame)
       frame = requestAnimationFrame(() => {
         frame = 0;
         map();
         profile();
+        // Keep the route usable even when the background image fails.
+        if (loading?.isConnected && half && img.complete) loading.remove();
       });
   };
-  img.onload = draw;
-  img.src = "assets/relief.webp";
+  img.onload = img.onerror = draw;
+  img.src = atlas ? "assets/atlas.webp" : "assets/relief.webp";
+  let lakes;
+  async function loadLakes(grid) {
+    try {
+      const response = await fetch("assets/osm-areas.geojson");
+      const data = await response.json();
+      const path = new Path2D();
+      for (const { geometry, properties } of data.features) {
+        if (properties.kind !== "water" || geometry.type !== "Polygon") continue;
+        for (const ring of geometry.coordinates) {
+          ring.forEach(([lon, lat], i) => {
+            path[i ? "lineTo" : "moveTo"]((lon - grid.lon) * grid.east, (lat - grid.lat) * grid.north);
+          });
+          path.closePath();
+        }
+      }
+      lakes = path;
+      draw();
+    } catch {
+      // The base relief and the interactive markers remain available offline.
+    }
+  }
   async function loadTrails(grid) {
     try {
       const response = await fetch("assets/trails.geojson");
@@ -91,10 +114,22 @@ export function courseMap(root, onAdd) {
         : [-4300, 4300, -3500, 3500];
     cx = (l + r) / 2;
     cy = (b + t) / 2;
+    // In a live race the profile is centred on the map area to the right
+    // of the gauges. Leave room above and below for the cameras and bib.
+    const readings = preview && root.querySelector(".tv-stage > .tv-readings");
+    const left = readings ? 2 * chart.offsetLeft + chart.clientWidth - canvas.clientWidth : 0;
+    const top = readings ? 120 : 0;
+    const replay = preview && root.querySelector(".tv-replay");
+    const bottom = preview ? chart.clientHeight + (readings || replay ? 108 : 26) : 0;
+    const padding = readings || (preview && canvas.clientHeight < 400) ? 72 : 120;
     s = Math.min(
-      (canvas.clientWidth - 180) / Math.max(900, r - l),
-      (canvas.clientHeight - 120) / Math.max(900, t - b),
+      (canvas.clientWidth - left - (preview ? 110 : 180)) / Math.max(900, r - l),
+      Math.max(1, canvas.clientHeight - padding - top - bottom) / Math.max(900, t - b),
     );
+    if (s > 0) {
+      cx -= left / (2 * s);
+      cy += (top - bottom) / (2 * s);
+    }
     draw();
   }
   function zoom(f, x = 0, y = 0) {
@@ -111,6 +146,17 @@ export function courseMap(root, onAdd) {
     cx = clamp(cx, -half + w / 2 / s, half - w / 2 / s);
     cy = clamp(cy, -half + h / 2 / s, half - h / 2 / s);
     if (img.naturalWidth) c.drawImage(img, ...project([-half, half]), 2 * half * s, 2 * half * s);
+    if (lakes) {
+      c.save();
+      c.translate(...project([0, 0]));
+      c.scale(s, -s);
+      c.fillStyle = "#128e99";
+      c.strokeStyle = "#f3e7be";
+      c.lineWidth = 2 / s;
+      c.stroke(lakes);
+      c.fill(lakes, "evenodd");
+      c.restore();
+    }
     if (trails && showTrails) {
       c.save();
       c.translate(...project([0, 0]));
@@ -153,15 +199,31 @@ export function courseMap(root, onAdd) {
       });
       c.shadowColor = "#46250880";
       c.shadowBlur = 5;
-      c.strokeStyle = "#fffaf4";
+      c.strokeStyle = atlas ? "#fff0cd" : "#fffaf4";
       c.lineWidth = 8;
       c.stroke();
       c.shadowBlur = 0;
-      c.strokeStyle = orange;
+      c.strokeStyle = atlas ? "#eb481f" : orange;
       c.lineWidth = 4.8;
+      if (atlas) c.setLineDash([0.1, 9]);
       c.stroke();
+      c.setLineDash([]);
+      if (section) {
+        const idx = (m) => pointFor((m * dist.at(-1)) / section.length);
+        const first = idx(section.start),
+          last = idx(section.end);
+        c.beginPath();
+        for (let i = first; i <= last; i++) c.lineTo(...path[i]);
+        c.strokeStyle = "#092a42";
+        c.lineWidth = 7;
+        c.stroke();
+        c.strokeStyle = "#66e5dd";
+        c.lineWidth = 3.5;
+        c.stroke();
+        disc(...path[idx(section.cursor)], 8, "#ff641e");
+      }
       let next = 68;
-      for (let i = 1; i < path.length; i++) {
+      for (let i = 1; !atlas && i < path.length; i++) {
         if (
           dist[i] > dist.at(-1) * 0.52 &&
           Math.hypot(path[0][0] - path.at(-1)[0], path[0][1] - path.at(-1)[1]) < 2
@@ -198,9 +260,9 @@ export function courseMap(root, onAdd) {
       if (path.length && Math.hypot(x - path.at(-1)[0], y - path.at(-1)[1]) > 25)
         disc(...path.at(-1), 8, orange);
     }
-    water.forEach(({ pos }, i) => {
+    water.forEach(({ pos, label }, i) => {
       const [x, y] = project(pos);
-      disc(x, y, 11, "#135e96", String(i + 1));
+      disc(x, y, 11, "#135e96", label || String(i + 1));
     });
     marks = [];
     for (const p of places) {
@@ -252,6 +314,9 @@ export function courseMap(root, onAdd) {
     if (selected >= 0 && path[events[selected]?.index]) {
       const e = events[selected];
       disc(...path[e.index], 14, "#192534", String(selected + 1));
+    }
+    for (const e of events) {
+      if ((e.bib || e.me) && path[e.index]) disc(...path[e.index], e.me ? 14 : 10, e.color, e.bib ? String(e.bib) : "");
     }
     if (hover >= 0 && path[hover]) disc(...path[hover], 7, "#192534");
   }
@@ -323,13 +388,15 @@ export function courseMap(root, onAdd) {
       c.arc(a, b, 4, 0, Math.PI * 2);
       c.fillStyle = "white";
       c.fill();
-      const left = clamp(a - 62, 48, w - 128);
+      const label = `${(dist[hover] / 1000).toFixed(2).replace(".", ",")} km · ${Math.round(heights[hover])} m`;
+      const width = Math.min(w - 8, Math.ceil(c.measureText(label).width) + 18);
+      const left = clamp(a - width / 2, 4, w - width - 4);
       c.fillStyle = "#fff";
       c.beginPath();
-      c.roundRect(left, 0, 124, 23, 5);
+      c.roundRect(left, 0, width, 23, 5);
       c.fill();
       c.fillStyle = "#101922";
-      c.fillText(`${(dist[hover] / 1000).toFixed(2)} km · ${heights[hover]} m`, left + 62, 12);
+      c.fillText(label, left + width / 2, 12, width - 8);
     }
   }
   chart.onpointermove = (e) => {
@@ -365,7 +432,7 @@ export function courseMap(root, onAdd) {
   };
   canvas.onpointerup = (e) => {
     const target = mark(e);
-    if (target && drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) onAdd(target.id);
+    if (onAdd && target && drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) onAdd(target.id);
     drag = null;
   };
   canvas.onlostpointercapture = () => {
@@ -375,6 +442,10 @@ export function courseMap(root, onAdd) {
   resize.observe(canvas);
   resize.observe(chart);
   return {
+    section(value) {
+      section = value;
+      draw();
+    },
     events(list, i) {
       events = list.map((e) => ({ ...e, index: pointFor(e.m) }));
       selected = i;
@@ -396,7 +467,8 @@ export function courseMap(root, onAdd) {
       origin = start;
       if (!half) {
         half = grid.size / 2;
-        loadTrails(grid);
+        if (!preview) loadTrails(grid);
+        if (atlas) loadLakes(grid);
       }
       line = points;
       dist = distances(line);
@@ -406,9 +478,31 @@ export function courseMap(root, onAdd) {
       places = [...poi].sort((a, b) => priority(b) - priority(a));
       fit();
     },
-    destroy() {
+    destroy(launched) {
+      closed = true;
+      img.onload = img.onerror = null;
       resize.disconnect();
       cancelAnimationFrame(frame);
+      if (!atlas || !launched || !line.length || matchMedia("(prefers-reduced-motion: reduce)").matches)
+        return;
+
+      // Preserve the painted grid's aspect ratio and zoom about the start.
+      const [x, y] = project(line[0]);
+      const { left, top, width, height } = canvas.getBoundingClientRect();
+      if (x < 0 || x > width || y < 0 || y > height) return;
+      canvas.className = "atlas-departure";
+      canvas.setAttribute("aria-hidden", "true");
+      Object.assign(canvas.style, {
+        left: left + "px",
+        top: top + "px",
+        width: width + "px",
+        height: height + "px",
+        transformOrigin: x + "px " + y + "px",
+      });
+      canvas.style.setProperty("--dx", innerWidth / 2 - left - x + "px");
+      canvas.style.setProperty("--dy", innerHeight / 2 - top - y + "px");
+      document.body.append(canvas);
+      setTimeout(() => canvas.remove(), 650);
     },
   };
 }

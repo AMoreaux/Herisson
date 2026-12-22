@@ -1,0 +1,144 @@
+#av-people {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 4;
+  fill: #fff3bd;
+}
+#av-people text {
+  font:
+    600 13px Inter,
+    sans-serif;
+  text-anchor: middle;
+  fill: white;
+  stroke: #08182cbb;
+  stroke-width: 3px;
+  paint-order: stroke fill;
+}
+#av-rope,
+#av-leader {
+  fill: none;
+  stroke: #ff6d20;
+  stroke-width: 3px;
+  stroke-linecap: round;
+}
+#av-message {
+  position: fixed;
+  z-index: 200;
+  top: max(86px, 14vh);
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fffaf4;
+  background: #0a2139ea;
+  padding: 12px 18px;
+  max-width: 92vw;
+  border: none;
+  border-radius: 20px;
+  font:
+    500 15px/1.35 Inter,
+    sans-serif;
+}
+button#av-message {
+  cursor: pointer;
+}
+#av-social {
+  box-sizing: border-box;
+  width: min(390px, calc(100vw - 20px));
+  max-height: 92dvh;
+  overflow: auto;
+  padding: 18px;
+  border: 1px solid #ffffff36;
+  border-radius: 20px;
+  font:
+    500 14px/1.4 Inter,
+    system-ui,
+    sans-serif;
+  color: #fffaf4;
+  background: #10253b;
+}
+#av-social::backdrop {
+  background: #00122277;
+}
+#av-social h2 {
+  margin: 0 0 12px;
+  font-size: 22px;
+}
+#av-social :is(button, select) {
+  min-height: 44px;
+  padding: 7px;
+  border-radius: 13px;
+  border: 1px solid #ffffff3d;
+  background: #193550;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+#av-social > button,
+#av-social select {
+  width: 100%;
+  margin-top: 6px;
+}
+#av-social button:hover {
+  filter: brightness(1.2);
+}
+#av-social button:is(.av-send, [aria-pressed="true"]) {
+  background: #ff883e;
+  border-color: transparent;
+  color: #091a2b;
+}
+#av-social label {
+  display: block;
+  margin: 10px 0;
+}
+#av-social p {
+  color: #d3e2ef;
+}
+#av-social p:empty {
+  display: none;
+}
+#av-social .av-wheel,
+#av-social .av-neighbour {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  margin: 9px 0;
+}
+#av-social .av-wheel > *,
+#av-social .av-neighbour span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+#av-social .av-phrases {
+  position: relative;
+  height: 300px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #44627b 10%, transparent 11% 52%, #91b6d636 53% 54%, transparent 55%);
+}
+#av-social .av-phrases button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 30%;
+  line-height: 1.15;
+  padding: 7px 4px;
+  font-size: 13px;
+}
+#av-social .av-phrases .av-cancel {
+  left: 50%;
+  top: 50%;
+  background: #10253b;
+  border-radius: 24px;
+}
+
+#av-social .av-departures h3 {
+  color: #ffba82;
+  font-size: 15px;
+  margin: 14px 0 4px;
+  overflow-wrap: anywhere;
+}
+#av-social .av-departures p { margin: 4px 0 8px; }
+#av-social .av-departures small { color: #bdd9ee; }
+#av-social .av-departures button { width: 100%; }
+#av-social button:disabled { opacity: .6; cursor: default; }

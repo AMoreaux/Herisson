@@ -97,18 +97,13 @@ pub fn gap_message(metres: f64) -> String {
 
 pub const OUTSIDE_MESSAGE: &str = "Hors de la zone couverte";
 pub const ESTIMATED_LABEL: &str = "Allure estimée (sans horodatage)";
-pub const NO_TRACK_MESSAGE: &str = "Affichez ou importez une trace (T) pour la rejouer.";
+pub const NO_TRACK_MESSAGE: &str = "Affichez une trace enregistrée (T) pour la rejouer.";
 pub const SUN_MESSAGE: &str = "Soleil : heure de la trace";
 pub const RUNNER_CREDIT: &str = "Coureur : Quaternius (CC0)";
 
 /// « Arrivée · 4:05:12 ».
 pub fn arrival_message(seconds: f64, estimated: bool) -> String {
     format!("Arrivée · {}", format_time(seconds, estimated))
-}
-
-/// « Photo · 10 h 42 ».
-pub fn photo_message(hour: u32, minute: u32) -> String {
-    format!("Photo · {}", crate::sun::format_hour_minute(hour, minute))
 }
 
 /// Remembered locally, like the Habillage: sub-mode, multiplier, snapping
@@ -205,7 +200,6 @@ mod tests {
         assert_eq!(stop_message(18.0 * 60.0), "Arrêt de 18 min · accéléré");
         assert_eq!(gap_message(340.0), "Signal GPS interrompu (340\u{202f}m)");
         assert_eq!(arrival_message(14_712.0, false), "Arrivée · 4:05:12");
-        assert_eq!(photo_message(10, 42), "Photo · 10 h 42");
     }
 
     #[test]

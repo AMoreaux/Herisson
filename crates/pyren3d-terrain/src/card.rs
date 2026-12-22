@@ -2,9 +2,7 @@
 //!
 //! The large figure is the UIAA altitude. The OSM `ele` and the gap between
 //! the two stay on the card with the source of each figure. When the two
-//! altitudes are equal, that gap reads « concordante avec UIAA ». Photos, the
-//! fly button and the coordinates are later stories; the markup only reserves
-//! a slot for the photos.
+//! altitudes are equal, that gap reads « concordante avec UIAA ».
 
 use crate::peaks::{format_metres, Peak};
 
@@ -130,8 +128,6 @@ pub fn card_markup(card: &PeakCard) -> String {
         id = card.osm_node,
         src = esc(card.osm_node_source),
     ));
-    // US-10 fills this slot. It stays empty until a summit has photos.
-    html.push_str(r#"<section class="fiche-photos" data-slot="photos" hidden></section>"#);
     html
 }
 
@@ -325,7 +321,6 @@ mod tests {
             "{html}"
         );
         assert!(html.contains(OSM_NODE_SOURCE), "{html}");
-        assert!(html.contains("data-slot=\"photos\""), "{html}");
         assert!(!html.contains("<img"), "{html}");
         assert!(!html.to_lowercase().contains("voler"), "{html}");
         assert!(!html.to_lowercase().contains("coordonn"), "{html}");

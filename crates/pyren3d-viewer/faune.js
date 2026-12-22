@@ -1,3 +1,10 @@
+import { audioOutput } from "./master-audio.js";
+import { passageVoice } from "./passage.js";
+import { outdoorLevel } from "./story-acoustics.js";
+import { storyMix } from "./parentheses.js";
+import { landscapeAmbience, nightCamp, storyFade } from "./landscape-audio.js";
+import { waterAmbience } from "./water-audio.js";
+
 // The journal lives on this device. No wildlife coordinates go to multiplayer.
 export const species = [
   [
@@ -47,6 +54,8 @@ const keys = {
   book: "pyren3d.carnet.v1",
   world: "pyren3d.habitat.v1",
   sound: "pyren3d.faune.volume",
+  water: "pyren3d.water.volume",
+  landscape: "pyren3d.landscape.volume",
 };
 function read(key, fallback) {
   try {
@@ -97,32 +106,64 @@ export function note(book, r) {
 
 // Coordinates already use the camera's right/up/front axes, in metres.
 // One voice per cue, recomputed as the listener turns, with terrain filtering.
-export function positionVoice(voice, s, now) {
+export function positionVoice(voice, s, now, spatial = false) {
   const [, , x, y, z, clear] = s;
+  // Close recorded calls can otherwise drown out the campfire. Leave
+  // the much softer bells, wingbeats and exploration mix unchanged.
+  const trim = spatial && voice.recorded ? .15 : 1;
   for (const [param, value] of [
     [voice.pan.positionX, x],
     [voice.pan.positionY, y],
     [voice.pan.positionZ, z],
     [voice.filter.frequency, clear ? 14500 : 720],
-    [voice.level.gain, clear ? 1 : 0.22],
+    [voice.level.gain, trim * (clear ? 1 : 0.22)],
   ]) {
     param.setTargetAtTime(value, now, 0.038);
   }
 }
 function ambience() {
-  let ctx, master;
+  let ctx, master, water, landscape;
   const muted = read(keys.sound, "0.55");
   let volume = Number.isFinite(+muted) ? Math.max(0, Math.min(1, +muted)) : 0.55;
+  function volumeControl(id, key, fallback, mute) {
+    const slider = document.getElementById(id);
+    const label = slider.parentElement.querySelector("output");
+    const saved = key ? Number(read(key, String(fallback))) : fallback;
+    slider.value = Math.round(100 * (Number.isFinite(saved) ? saved : fallback));
+    const paint = () => { label.value = slider.valueAsNumber ? slider.value + " %" : "Coupé"; };
+    paint();
+    slider.oninput = () => {
+      if (key) store(key, String(slider.valueAsNumber / 100));
+      paint();
+      unlock();
+      if (!slider.valueAsNumber) mute?.();
+    };
+    return () => slider.valueAsNumber / 100;
+  }
+  volumeControl("master-volume", "pyren3d.master.volume", 1);
+  const waterVolume = volumeControl("water-volume", keys.water, volume ? 0.45 : 0, () => water?.([], 0));
+  const landscapeVolume = volumeControl("landscape-volume", keys.landscape,
+    volume || waterVolume() ? 0.45 : 0, () => landscape?.(null, 0));
+  const haltVolume = volumeControl("halt-volume", null, .3);
+  const levels = {};
+  for (const slider of document.querySelectorAll("input[data-track]")) {
+    const track = slider.dataset.track;
+    const value = volumeControl(slider.id, "pyren3d.landscape." + track, 1);
+    levels[track] = value();
+    slider.addEventListener("input", () => { levels[track] = value(); });
+  }
   const samples = new Map(),
     voices = new Set(),
     cooldowns = new Map();
   function unlock() {
-    if (!volume || !window.AudioContext) return;
+    if ((!volume && !waterVolume() && !landscapeVolume()) || !window.AudioContext) return;
     if (!ctx) {
       ctx = new AudioContext();
+      water = waterAmbience(ctx);
+      landscape = landscapeAmbience(ctx, levels);
       master = ctx.createGain();
       master.gain.value = volume;
-      master.connect(ctx.destination);
+      master.connect(audioOutput(ctx));
       for (const [k, name] of [
         [1, "marmotte"],
         [5, "mouton"],
@@ -139,7 +180,7 @@ function ambience() {
   }
   for (const event of ["pointerdown", "keydown"])
     window.addEventListener(event, unlock, { capture: true });
-  function sound(s, bell) {
+  function sound(s, bell, spatial) {
     const [, k, , , , , , motion, seed] = s;
     const t = ctx.currentTime;
     const pan = new PannerNode(ctx, {
@@ -152,7 +193,7 @@ function ambience() {
       level = ctx.createGain(),
       mix = ctx.createGain();
     mix.connect(filter).connect(level).connect(pan).connect(master);
-    const voice = { pan, filter, level, id: s[0] };
+    const voice = { pan, filter, level, id: s[0], recorded: !bell && samples.has(k) };
     for (const [param, n] of [
       [pan.positionX, s[2]],
       [pan.positionY, s[3]],
@@ -160,7 +201,7 @@ function ambience() {
       [level.gain, 0],
     ])
       param.value = n;
-    positionVoice(voice, s, t);
+    positionVoice(voice, s, t, spatial);
     voices.add(voice);
     let source;
     if (k === 0 || k === 2 || k === 3 || k === 4) {
@@ -211,14 +252,89 @@ function ambience() {
       pan.disconnect();
     };
   }
-  function update(sources, active) {
+  // The valley continues to render behind the selection. Only one scene
+  // owns the landscape bus, including while the menu is muted.
+  let inMenu = false, quiet = false;
+  window.addEventListener("pyren3d-night-menu", ({ detail: { button, signal } }) => {
+    inMenu = true;
+    water?.([], 0);
+    landscape?.(null, 0);
+    master?.gain.setTargetAtTime(0, ctx.currentTime, .04);
+    button.hidden = !window.AudioContext || !landscapeVolume();
+    function play() {
+      const audible = !quiet && !document.hidden && ctx?.state === "running";
+      button.setAttribute("aria-pressed", String(audible));
+      button.title = audible ? "Couper le son du bivouac" : "Écouter le bivouac";
+      landscape?.(nightCamp, audible ? landscapeVolume() : 0);
+    }
+    button.onclick = () => {
+      quiet = button.getAttribute("aria-pressed") === "true";
+      if (!quiet) unlock();
+      play();
+    };
+    if (!quiet && !button.hidden) unlock();
+    play();
+    const timer = setInterval(play, 115);
+    document.addEventListener("visibilitychange", play, { signal });
+    signal.addEventListener("abort", () => {
+      clearInterval(timer);
+      landscape?.(null, 0);
+      inMenu = false;
+    }, { once: true });
+  });
+  window.addEventListener("pyren3d-passage", ({detail}) => {
+    if (!ctx || storyMix.muted || !landscapeVolume()) return;
+    const { signal, returning, id } = detail;
+    const voice = returning ? null : passageVoice(ctx, id);
+    inMenu = true;
+    water([], 0);
+    master.gain.setTargetAtTime(0, ctx.currentTime, .04);
+    let timer;
+    function finish() {
+      clearInterval(timer);
+      signal.removeEventListener("abort", finish);
+      voice?.(1, 0);
+      if (inMenu) landscape(null, 0);
+      inMenu = false;
+    }
+    function tick() {
+      const t = detail.progress;
+      if (t >= 1) return finish();
+      const level = document.hidden ? 0 : landscapeVolume()*storyMix.nature;
+      if (voice) voice(t, level);
+      if (inMenu && !returning && t >= .65) {
+        landscape(null, 0);
+        inMenu = false;
+      }
+      if (inMenu) {
+        const gain = returning ? Math.min(1, t*2) : Math.min(1+t, (.65-t)*4);
+        landscape(nightCamp, quiet ? 0 : gain*level);
+      }
+    }
+    signal.addEventListener("abort", finish, {once:true});
+    timer = setInterval(tick, 65);
+    tick();
+  });
+  function update(sources, active, flow, habitat) {
+    if (inMenu) return;
     if (!ctx) return;
+    const scene = active && !document.hidden && !document.body.matches(".course-mode,.home-mode");
+    const running = scene && ctx.state === "running";
+    const inside = document.getElementById("av-room")?.open;
+    const film = habitat?.story;
+    const spatial = film || habitat?.adventure;
+    const enabled = running && !(film && storyMix.muted);
+    const nature = film ? storyMix.nature : 1;
+    const outside = inside ? 0 : nature * storyFade(habitat) * outdoorLevel(habitat);
+    water(flow, enabled ? waterVolume() * outside : 0);
+    const ambient = inside ? { ...habitat, indoor: true, firePan: -0.15 } : habitat;
+    landscape(ambient, enabled ? landscapeVolume() : 0, film ? storyMix.music : haltVolume(), nature);
     const t = ctx.currentTime;
-    const audible =
-      active && volume > 0 && !document.hidden && !document.body.classList.contains("course-mode");
+    master.gain.setTargetAtTime(enabled ? volume * outside : 0, t, .04);
+    const audible = enabled && volume * outside > 0;
     for (const v of voices) {
       const s = audible && sources.find((p) => p[0] === v.id);
-      if (s) positionVoice(v, s, t);
+      if (s) positionVoice(v, s, t, spatial);
       else v.level.gain.setTargetAtTime(0, t, 0.03);
     }
     if (!audible || ctx.state !== "running") return;
@@ -228,7 +344,7 @@ function ambience() {
       if (voices.size >= 5) break;
       if (k === 0 || k === 2 || k === 3 || k === 4) {
         if (motion > 0.42 && dist(s) < (k === 0 ? 36 : 24) && t >= (cooldowns.get(k) ?? 0)) {
-          sound(s, false);
+          sound(s, false, spatial);
           cooldowns.set(k, t + (k === 0 ? 0.47 : k === 2 ? 0.28 : 0.62));
         }
         continue;
@@ -237,7 +353,7 @@ function ambience() {
       const bell = k !== 1 && seed < 0.28 && (motion > 0.1 || alarm);
       const key = k + (bell ? 10 : 0);
       if ((cooldowns.get(key) ?? 0) > t || (!bell && !samples.has(k))) continue;
-      sound(s, bell);
+      sound(s, bell, spatial);
       cooldowns.set(
         key,
         t + (bell ? 1.2 + Math.random() * 3 : k === 1 ? 6 : 15 + Math.random() * 16),
@@ -293,27 +409,6 @@ const date = new Intl.DateTimeFormat("fr-FR", {
   minute: "2-digit",
 });
 const num = (n) => Math.round(Number(n)).toLocaleString("fr-FR");
-// One small souvenir per species. Only the terrain canvas is sampled, after
-// the renderer has finished this frame. Keep the notes if readback is blocked.
-function photograph(r) {
-  try {
-    const src = document.getElementById("viewport");
-    const canvas = document.createElement("canvas");
-    canvas.width = 320;
-    canvas.height = 180;
-    const context = canvas.getContext("2d");
-    const width = Math.min(src.width, (src.height * 16) / 9, Math.max(300, src.width * 0.28));
-    const height = (width * 9) / 16;
-    const x = Math.min(src.width - width, Math.max(0, src.width * r.frame[0] - width / 2));
-    const y = Math.min(src.height - height, Math.max(0, src.height * r.frame[1] - height / 2));
-    context.drawImage(src, x, y, width, height, 0, 0, 320, 180);
-    if (!context.getImageData(160, 90, 1, 1).data[3]) return;
-    store("pyren3d.faune.photo." + r.kind, canvas.toDataURL("image/jpeg", 0.82));
-  } catch {
-    /* Optional souvenir. */
-  }
-}
-
 function mount() {
   const book = loadBook(read(keys.book, "[]"));
   let selection = book.findIndex(Boolean);
@@ -331,9 +426,16 @@ function mount() {
   document.body.append(panel);
   const el = (q) => panel.querySelector(q);
   const volume = el("input");
+  const fauna = document.getElementById("fauna-volume");
   function paintVolume() {
+    fauna.value = volume.value;
+    fauna.parentElement.querySelector("output").value = volume.value === "0" ? "Coupé" : volume.value + " %";
     el("output").textContent = volume.value === "0" ? "Coupé" : volume.value + " %";
   }
+  fauna.oninput = () => {
+    volume.value = fauna.value;
+    volume.oninput();
+  };
   volume.oninput = () => {
     audio.volume = +volume.value / 100;
     paintVolume();
@@ -380,16 +482,9 @@ function mount() {
       <span>${v.snow ? "Neige" : v.rain > 0 ? "Pluie" : v.sun < 6 ? "Lumière rasante" : "Temps sec"}${v.temp != null ? " · " + num(v.temp) + " °C" : ""} · vent ${num(v.wind * 3.6)} km/h</span></div>`,
       )
       .join("")}`
-        : `<h4>À observer</h4><p>En Vol ou en Trail, garde l’animal en vue un instant. Le carnet note automatiquement chaque rencontre, une fois par groupe.</p>`
+        : `<h4>À observer</h4><p>En vue Carte ou Trail, garde l’animal en vue un instant. Le carnet note automatiquement chaque rencontre, une fois par groupe.</p>`
     }
     </div>`;
-    const photo = read("pyren3d.faune.photo." + i, "");
-    if (r && photo.startsWith("data:image/jpeg;base64,")) {
-      const img = new Image();
-      img.src = photo;
-      img.alt = "Dernière rencontre dans la simulation";
-      el(".fn-log").prepend(img);
-    }
     el("article").scrollTop = 0;
   }
   window.openNaturalist = () => {
@@ -405,15 +500,10 @@ function mount() {
     panel.showModal();
   };
   document.getElementById("fauna-open").onclick = window.openNaturalist;
-  const tools = document.createElement("button");
-  tools.id = "fn-tools";
-  tools.textContent = "Carnet";
-  tools.title = "Carnet naturaliste (Maj + N)";
-  tools.onclick = window.openNaturalist;
-  document.body.append(tools);
   window.addEventListener(
     "keydown",
     (e) => {
+      if (document.body.hasAttribute("data-race-shot")) return;
       if (panel.open) {
         e.stopImmediatePropagation();
         if (e.key === "Escape" || (e.shiftKey && e.code === "KeyN")) {
@@ -441,17 +531,16 @@ function mount() {
   window.pyrenFieldGuideOpen = () => panel.open;
   window.pyrenHabitat = () => read(keys.world, "[]");
   window.pyrenWildlife = (data) => {
-    const { sources, records, active, save } = JSON.parse(data);
+    const { sources, records, active, save, water, landscape } = JSON.parse(data);
     if (save) durable = store(keys.world, JSON.stringify(save));
     if (records.length) {
       for (const r of records) {
         note(book, r);
-        queueMicrotask(() => photograph(r));
       }
       durable = store(keys.book, JSON.stringify(book));
       if (panel.open) paint();
     }
-    audio.update(sources, active);
+    audio.update(sources, active, water, landscape);
   };
 }
 if (typeof window !== "undefined") mount();

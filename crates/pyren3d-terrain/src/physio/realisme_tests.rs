@@ -222,7 +222,8 @@ fn slope_break_moves_the_hr_transiently() {
     let r = e.instant(&s, Effort { vo2r: 0.65 }, at(0.5, true), &m);
     assert!((r.hr_target - 149.0).abs() < 1e-9, "capped at +8");
     let r = e.instant(&s, Effort { vo2r: 0.65 }, at(-0.15, true), &m);
-    assert!((r.hr_target - 133.5).abs() < 1e-9);
+    assert!(r.descent_capped && r.hr_model < 141.);
+    assert!((r.hr_target - (r.hr_model - 7.5)).abs() < 1e-9);
     // The displayed HR rises a few bpm, then comes back.
     let mut peak = 0.0f64;
     for _ in 0..600 {
@@ -312,7 +313,22 @@ fn sweat_at_0_c_is_small() {
         );
     }
     let hot = sweat_factors(h, &sp, Some(30.0), 0.65);
-    assert!((hot.rate_l_h - 1.45).abs() < 1e-12);
+    assert!((1.35..1.40).contains(&hot.rate_l_h));
+    let measured = SweatProfile {
+        measured: true,
+        ..sp
+    };
+    let hot_measured = sweat_factors(h, &measured, Some(30.), 0.65);
+    assert_eq!(hot_measured, hot);
+    // A personal anchor, even at a temperature where the default
+    // response saturates, remains exact at the measured effort.
+    let personal = SweatProfile {
+        rate_l_h: 1.65,
+        ref_temp_c: 34.,
+        ..measured
+    };
+    let anchor = sweat_factors(h, &personal, Some(34.), personal.ref_vo2r);
+    assert_eq!(anchor.rate_l_h, 1.65);
 }
 
 fn one_litre() -> Contenant {
@@ -515,4 +531,56 @@ fn realiste_exposes_the_new_figures_and_resets() {
         (r.state.ecc_m, r.state.hr_fast_bpm, r.state.drift_load_s),
         (0.0, 0.0, 0.0)
     );
+}
+
+#[test]
+fn resting_drift_is_progressive_step_independent_and_limited_by_stress() {
+    use super::model::DriftRest;
+    let e = Engine::new(athlete());
+    let rest = |seconds: u32, dt: u32, mods: Modifiers| {
+        let mut s = e.start();
+        s.drift_load_s = 7200.;
+        let effort = Effort { vo2r: 0.65 };
+        for _ in 0..seconds / dt {
+            e.step(&mut s, effort, at(0., false), &mods, dt.into());
+        }
+        let remaining = s.drift_load_s;
+        let resumed = e.step(&mut s, effort, at(0., true), &mods, 1.);
+        assert!(s.drift_load_s > remaining);
+        (remaining, resumed.drift)
+    };
+    let normal = Modifiers::default();
+    let (load, drift) = rest(3600, 1, normal);
+    assert!((load - 3600.).abs() < 1e-8);
+    assert!((load - rest(3600, 60, normal).0).abs() < 1e-8);
+    assert!(drift > 0. && drift < rest(60, 1, normal).1);
+    assert_eq!(rest(14400, 60, normal).1, 0.);
+    let legacy = Modifiers {
+        drift_rest: DriftRest::Legacy,
+        ..normal
+    };
+    assert_eq!(rest(3600, 60, legacy).0, 7200.);
+    let shelter = Modifiers {
+        drift_rest: DriftRest::Shelter,
+        ..normal
+    };
+    let sleep = Modifiers {
+        drift_rest: DriftRest::Sleep,
+        ..normal
+    };
+    assert!(rest(3600, 60, sleep).0 < rest(3600, 60, shelter).0);
+    assert!(rest(3600, 60, shelter).0 < load);
+    for stress in [
+        Modifiers {
+            fluid_deficit: Some(0.02),
+            ..normal
+        },
+        Modifiers {
+            apparent_c: Some(40.),
+            ..normal
+        },
+    ] {
+        let residual = rest(3600, 60, stress).0;
+        assert!(residual > load && residual < 7200.);
+    }
 }

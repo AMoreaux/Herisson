@@ -1,0 +1,276 @@
+// A verification belongs to the active avatar and outlives the records
+// dialog. Never upload an offline backlog or an untrusted local checkpoint.
+import { accountId } from "./access.js";
+import { currentClient } from "./auth.js";
+import { member } from "./project.js";
+import { duration, number } from "./adventure-records-board.js";
+
+async function order(body) {
+  const auth = currentClient()?.auth;
+  const session = (await auth?.getSession())?.data?.session;
+  if (accountId() !== body.owner || session?.user?.id !== body.owner || !member(session.user))
+    throw Error("Session fermée.");
+  const answer = await fetch("/api/aneto", {
+    method: "POST",
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
+    signal: AbortSignal.timeout(10000),
+    headers: {
+      "Content-Type": "application/json",
+      "x-aventure": "1",
+      Authorization: "Bearer " + session.access_token,
+    },
+    body: JSON.stringify(body),
+  });
+  const result = await answer
+    .json()
+    .catch(() => ({ error: "Le suivi en ligne est indisponible sur ce serveur." }));
+  if (!answer.ok || result.error || !Number.isSafeInteger(result.revision))
+    throw Error(result.error || "Vérification indisponible.");
+  return result;
+}
+
+const gap = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+export function tracking({
+  owner,
+  avatar,
+  command,
+  notify,
+  request = order,
+  identity = accountId,
+  changed = () => {},
+}) {
+  let row,
+    busy = false,
+    active = false,
+    error = "",
+    pending = [];
+  const generation = () => identity() === owner;
+  function local(action, incident) {
+    if (!generation()) throw Error("Session fermée.");
+    const achievements = action === "begin" || action === "progress" ? row.display.achievements ?? [] : undefined;
+    const status = command("verification", { avatar, command: action, incident, achievements });
+    if (status.avatar !== avatar) throw Error("Personnage différent.");
+    return status;
+  }
+  async function send(op, extra = {}) {
+    const body = { op, owner, avatar, ...extra };
+    if (op !== "read") Object.assign(body, { revision: row.revision, nonce: crypto.randomUUID() });
+    // If the commit was accepted but the reply lost, repeat the same nonce.
+    try {
+      return await request(body);
+    } catch (e) {
+      if ((e instanceof TypeError || e.name === "TimeoutError") && generation()) return request(body);
+      throw e;
+    }
+  }
+  function refreshShop() {
+    globalThis.dispatchEvent?.(new Event("adventure-shop-progress"));
+  }
+  function stop(message = "") {
+    if (active) {
+      try {
+        local("end");
+        refreshShop();
+      } catch {}
+    }
+    active = false;
+    pending = [];
+    error = message;
+    changed();
+  }
+  async function perform(task) {
+    if (busy) return;
+    busy = true;
+    error = "";
+    changed();
+    try {
+      await task();
+    } catch (e) {
+      const was = active;
+      stop(e.message);
+      if (was && generation())
+        notify("Vérification interrompue. La sortie continue dans le carnet personnel.");
+    } finally {
+      busy = false;
+      changed();
+    }
+  }
+  // The host may stop in the middle of a batch. Keep its tail in order
+  // until the answer arrives, including inputs produced during the request.
+  let waiting = false;
+  function follow(incident) {
+    waiting = !!incident;
+    if (!waiting) return;
+    const { answer } = local("incident", incident);
+    if (answer) {
+      // The local save succeeded before an interruption. Only resend the
+      // command to the server, never consume the remedy locally again.
+      pending.unshift({ action: { op: "decide", choice: answer } });
+      waiting = false;
+    }
+  }
+  const pull = async () => {
+    if (!active) return;
+    const frame = local("pull");
+    if (!frame.active || !frame.inputs) throw Error("Suivi interrompu.");
+    pending.push(...frame.inputs);
+    if (waiting) {
+      const index = pending.findIndex((input) => input.action?.op === "decide");
+      if (index < 0) return;
+      pending.unshift(...pending.splice(index, 1));
+      waiting = false;
+    }
+    if (!pending.length) return;
+    const reply = await send("walk", { inputs: pending });
+    if (!generation() || !active) return;
+    const { incident, consumed } = reply.display;
+    if (incident && (!Number.isInteger(consumed) || consumed < 1 || consumed > pending.length))
+      throw Error("Progression vérifiée invalide.");
+    pending = incident ? pending.slice(consumed) : [];
+    const changedGoals = JSON.stringify(row.display.achievements) !== JSON.stringify(reply.display.achievements);
+    row = reply;
+    if (changedGoals) {
+      local("progress");
+      refreshShop();
+    }
+    follow(incident);
+    if (reply.accepted) notify("Résultat vérifié et privé. Retrouve-le dans le carnet.");
+  };
+  return {
+    owner,
+    avatar,
+    status: () => ({ active, row, busy, error }),
+    read: () =>
+      perform(async () => {
+        if (!active) row = await send("read");
+      }),
+    begin: (fresh) =>
+      perform(async () => {
+        if (active || !row) return;
+        const frame = local("check");
+        if (fresh) {
+          if (!frame.line) throw Error("Rejoins un point de départ de l’aventure pour lancer la vérification.");
+          row = await send("begin", { line: frame.line });
+        }
+        if (!row.display || gap(local("check").position, row.display.position) > 35)
+          throw Error("Rejoins la dernière position vérifiée.");
+        local("begin", row.display.incident);
+        active = true;
+        refreshShop();
+        follow(row.display.incident);
+      }),
+    flush: () => perform(pull),
+    end: () =>
+      perform(async () => {
+        await pull();
+        stop();
+      }),
+    stop,
+  };
+}
+
+let live, interval, render;
+function redraw() {
+  const box = document.querySelector("#av-quick");
+  if (box) {
+    const status = live?.status();
+    let shortcut = box.querySelector(".av-tracking");
+    if (status?.active && !shortcut) {
+      shortcut = document.createElement("button");
+      shortcut.type = "button";
+      shortcut.dataset.av = "records";
+      shortcut.className = "av-tracking";
+      shortcut.title = "Voir le suivi vérifié";
+      box.append(shortcut);
+    }
+    if (!status?.active) shortcut?.remove();
+    else shortcut.textContent = "Suivi · " + duration(status.row.display.seconds);
+  }
+  if (!live?.status().active && interval) {
+    clearInterval(interval);
+    interval = undefined;
+  }
+  if (live?.status().active && !interval) interval = setInterval(() => live.flush(), 3500);
+  render?.();
+}
+
+export async function installVerified(host, { owner, command, notice, visible, refresh }) {
+  const { avatar } = command("verification");
+  if (!live || live.owner !== owner || live.avatar !== avatar) {
+    live?.stop();
+    live = tracking({ owner, avatar, command, notify: notice, changed: redraw });
+  }
+  const controller = live;
+  const title = document.createElement("summary");
+  const section = document.createElement("details");
+  section.open = controller.status().active;
+  section.append(title);
+  const info = document.createElement("p");
+  const detail = document.createElement("small");
+  const actions = document.createElement("div");
+  actions.className = "av-actions";
+  section.append(info, detail, actions);
+  host.replaceChildren(section);
+  let last;
+  const draw = () => {
+    if (!visible() || controller !== live) return;
+    const { row, active, busy, error } = controller.status();
+    const d = row?.display;
+    const here = command("verification");
+    title.textContent = active ? "Suivi en ligne · " + duration(d.seconds) : "Vérifier cette expédition";
+    info.textContent =
+      error ||
+      (d
+        ? number(d.distance) +
+          " m vérifiés · " +
+          number(d.drops) +
+          " gouttes · " +
+          (d.team > 1 ? "Cordée de " + d.team : "Solo") +
+          " · " +
+          (d.live ? "Climat du jeu" : "Météo partielle") +
+          " · Écart " +
+          number(gap(here.position, d.position)) +
+          " m"
+        : busy
+          ? "Connexion au serveur…"
+          : "Au point de départ, active le suivi avant de marcher.");
+    detail.textContent = active
+      ? "Le serveur rejoue la marche, les arrêts et le sac. En cas d’imprévu, le suivi attend ta décision. Les secours arrêtent le suivi."
+      : "Le serveur reçoit tes commandes et recalcule la sortie depuis un départ sans matériel. Les primes d’observation restent personnelles. Tout partage demande ton accord.";
+    actions.replaceChildren();
+    function add(label, fn) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.disabled = busy;
+      b.onclick = fn;
+      actions.append(b);
+    }
+    if (active) add("Arrêter le suivi", controller.end);
+    else if (!row || error) add("Actualiser", controller.read);
+    else {
+      if (d && gap(here.position, d.position) <= 35) add("Reprendre le suivi", () => controller.begin(false));
+      else if (d) detail.textContent += " Rejoins la dernière position vérifiée pour reprendre.";
+      if (here.line)
+        add(d ? "Repartir sans matériel" : "Activer le suivi", () => {
+          if (
+            !d ||
+            window.confirm(
+              "Recommencer le suivi vérifié sans matériel ? Le carnet personnel et les résultats acquis sont conservés.",
+            )
+          )
+            controller.begin(true);
+        });
+    }
+    if (row?.revision !== last && active && row?.accepted) void refresh();
+    last = row?.revision;
+  };
+  render = draw;
+  draw();
+  if (!live.status().active) void live.read();
+  return () => {
+    if (render === draw) render = undefined;
+  };
+}

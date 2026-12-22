@@ -1,3 +1,4 @@
+import { rate, ratingModel, trainingVolume, verticalSignal } from "./ratings.js";
 // COROS uses regional issuers and a stateless MCP tools/call endpoint.
 export const issuers = new Set([
   "https://mcp.coros.com",
@@ -7,15 +8,17 @@ export const issuers = new Set([
 ]);
 const readTools = new Set([
   "queryUserInfo",
-  "queryFitnessAssessmentOverview",
-  "queryRestingHeartRate",
+  "queryEvoLab",
+  "queryDailyHealthData",
   "querySportRecords",
   "queryActivityLapData",
+  "downloadActivityFitFiles",
 ]);
 
 export class CorosError extends Error {
   constructor(message, status) {
     super(message);
+    this.name = "CorosError";
     this.status = status;
   }
 }
@@ -28,12 +31,12 @@ export async function request(url, signal, options) {
     referrerPolicy: "no-referrer",
     redirect: "error",
   });
-  if (res.status === 429) throw new CorosError("Trop de demandes. Réessayez dans quelques minutes.");
+  if (res.status === 429) throw new CorosError("Trop de demandes. Réessayez dans quelques minutes.", 429);
   if (!res.ok) throw new CorosError("COROS n’a pas pu répondre. Relancez la connexion.", res.status);
   return res;
 }
 
-export function parseResponse(raw, id) {
+export function parseResponse(raw, id, fit = false) {
   const messages = raw.trim().startsWith("{")
     ? [raw]
     : raw.split(/\r?\n\r?\n/).map((group) =>
@@ -48,6 +51,14 @@ export function parseResponse(raw, id) {
     const rpc = JSON.parse(msg);
     if (rpc.id !== id) continue;
     if (rpc.error || !rpc.result || rpc.result.isError) break;
+    if (fit) {
+      const blob = rpc.result.content?.find((c) => c.type === "resource" && c.resource?.blob)?.resource.blob;
+      if (typeof blob !== "string" || blob.length > 14_000_000) break;
+      const rawBytes = atob(blob);
+      const bytes = new Uint8Array(rawBytes.length);
+      for (let i=0; i<bytes.length; i++) bytes[i] = rawBytes.charCodeAt(i);
+      return bytes;
+    }
     let value =
       rpc.result.content
         ?.filter((c) => c.type === "text")
@@ -85,7 +96,7 @@ export function reader(issuer, token, signal) {
         params: { name, arguments: args },
       }),
     });
-    return parseResponse(await response.text(), id);
+    return parseResponse(await response.text(), id, name === "downloadActivityFitFiles");
   };
 }
 
@@ -95,7 +106,20 @@ const median = (values) => {
   const mid = Math.floor(sorted.length / 2);
   return sorted.length % 2 ? sorted[mid] : (sorted[mid] + sorted[mid - 1]) / 2;
 };
-const level = (n, cuts) => 1 + cuts.filter((c) => n >= c).length;
+// Keep the coarse field for clients still open during deployment.
+function skill(key, label, estimate, why) {
+  const { score } = estimate;
+  return {
+    key,
+    label,
+    value: 1 + Math.round(score / 25),
+    unit: "/5",
+    score,
+    ratingModel,
+    why,
+    estimate: true,
+  };
+}
 const fmt = (n) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
 
 export function records(text) {
@@ -107,7 +131,15 @@ export function records(text) {
     const duration = block.match(/Duration:\s*(?:(\d+):)?(\d{1,2}):([0-5]\d)\s*\|/i);
     if (!id || ![100, 102].includes(+id[2]) || !duration || +duration[2] > 59) continue;
     const minutes = Number(duration[1] || 0) * 60 + Number(duration[2]) + duration[3] / 60;
-    if (between(minutes, 10, 2880)) unique.set(id[1], { labelId: id[1], sportType: +id[2], minutes });
+    if (!between(minutes, 10, 2880)) continue;
+    const run = { labelId: id[1], sportType: +id[2], minutes };
+    const date = block.split("\n", 1)[0].match(/\b(\d{4}-\d\d-\d\d)\b/)?.[1];
+    const km = Number(block.match(/Distance:\s*([\d.]+)\s*km\b/i)?.[1]);
+    if (date && Number.isFinite(Date.parse(date)) && between(km, 0.5, 350)) {
+      run.start = Date.parse(date) / 1000;
+      run.km = km;
+    }
+    unique.set(id[1], run);
   }
   return [...unique.values()];
 }
@@ -134,17 +166,64 @@ export function lapSummary(data) {
   return summary;
 }
 
-export function suggestions({ user, fitness, rest, runs = [], laps = [] }) {
+// One representative lap per grade and outing. Only rounded measurements
+// leave this function, never the source identifiers, dates or coordinates.
+export function observation(data) {
+  const laps = data?.lapGroups?.find((g) => Array.isArray(g.laps) && g.laps.length)?.laps || [];
+  const bins = { climb: [], descent: [], flat: [] };
+  let elapsed = 0;
+  for (const lap of laps) {
+    if (!between(lap.time, 1, 7200)) continue;
+    elapsed += lap.time;
+    if (lap.time < 180 || !between(lap.distance, 20000, 1000000) ||
+        !between(lap.avgHr, 70, 220) || !between(lap.elevGain, 0, 3000) ||
+        !between(lap.totalDescent, 0, 3000)) continue;
+    const metres = lap.distance / 100;
+    const speed = metres / lap.time;
+    const grade = (lap.elevGain - lap.totalDescent) / metres;
+    if (!between(speed, 0.4, 7) || Math.abs(grade) > 0.4 ||
+        (lap.avgPace > 0 && Math.abs(lap.avgPace * speed / 1000 - 1) > 0.1) ||
+        Math.min(lap.elevGain, lap.totalDescent) / metres > 0.015) continue;
+    const key = grade >= 0.05 ? "climb" : grade <= -0.05 ? "descent" : Math.abs(grade) <= 0.01 ? "flat" : null;
+    if (key) bins[key].push({ grade: +grade.toFixed(3), speed: +speed.toFixed(2), hr: Math.round(lap.avgHr), elapsed });
+  }
+  const result = {};
+  const sample = (key, values) => {
+    if (!values.length) return;
+    const middle = median(values.map((v) => v.speed));
+    const { grade, speed, hr } = values.reduce((a, b) =>
+      Math.abs(a.speed - middle) <= Math.abs(b.speed - middle) ? a : b);
+    result[key] = { grade, speed, hr };
+  };
+  for (const [key, values] of Object.entries(bins)) sample(key, values);
+  if (elapsed >= 5400) {
+    sample("early", bins.flat.filter((v) => v.elapsed <= elapsed / 3));
+    sample("late", bins.flat.filter((v) => v.elapsed >= elapsed * 2 / 3));
+  }
+  return result;
+}
+
+export function suggestions({ user, fitness, rest, runs = [], laps = [], now = Date.now()/1000 }) {
   const rows = [];
   const add = (key, label, value, unit, why, estimate = false) =>
     rows.push({ key, label, value, unit, why, estimate });
   const mass = Number(String(user).match(/Weight:\s*(\d+(?:\.\d+)?)\s*kg/i)?.[1]);
   const age = Number(String(user).match(/\bAge:\s*(\d+)\b/i)?.[1]);
   const vo2 = Number(String(fitness).match(/VO[2₂]max:\s*(\d+(?:\.\d+)?)/i)?.[1]);
+  const threshold = Number(String(fitness).match(/(?:Lactate )?Threshold (?:Heart Rate|HR):\s*(\d{2,3})\s*bpm/i)?.[1]);
   const pace = String(fitness).match(/Threshold Pace:\s*(\d{1,2}):([0-5]\d)\s*\/km/i);
+  // The daily summary also contains min/avg/max HR. Only Test RHR is
+  // a resting measurement. Keep the dated legacy format for older responses.
   const readings = new Map();
-  for (const [, day, v] of String(rest).matchAll(/^(\d{4}-\d\d-\d\d):\s*(\d+)\s*bpm/gim))
-    if (between(+v, 30, 110)) readings.set(day, +v);
+  let day;
+  for (const line of String(rest).split(/\r?\n/)) {
+    const header = line.match(/^--- (\d{8}) ---$/);
+    if (header) day = header[1];
+    const legacy = line.match(/^(\d{4}-\d\d-\d\d):\s*(\d+)\s*bpm$/i);
+    const date = legacy ? legacy[1].replaceAll("-", "") : day;
+    const value = Number(legacy?.[2] ?? line.match(/^Test RHR:\s*(\d+)\s*bpm$/i)?.[1]);
+    if (date && between(value, 30, 110)) readings.set(date, value);
+  }
   if (between(mass, 30, 200)) add("mass", "Poids", mass, "kg", "Profil COROS");
   if (between(age, 10, 100)) add("age", "Âge", age, "ans", "Profil COROS");
   if (between(vo2, 20, 90)) add("vo2max", "VO₂max", vo2, "ml/kg/min", "Estimation COROS");
@@ -156,7 +235,9 @@ export function suggestions({ user, fitness, rest, runs = [], laps = [] }) {
       "bpm",
       "Médiane sur " + readings.size + (readings.size === 1 ? " jour" : " jours"),
     );
-  if (pace && between(+pace[1] * 60 + Number(pace[2]), 150, 900))
+  if (between(threshold, 100, 220))
+    add("threshold", "FC au seuil", threshold, "bpm", "Seuil cardiaque estimé par COROS");
+  else if (pace && between(+pace[1] * 60 + Number(pace[2]), 150, 900))
     add(
       "threshold",
       "Allure au seuil",
@@ -177,39 +258,55 @@ export function suggestions({ user, fitness, rest, runs = [], laps = [] }) {
       "Pic atteint sur au moins 2 sorties. Peut sous-estimer votre maximum.",
       true,
     );
-  const longest = runs
-    .map((r) => r.minutes)
-    .sort((a, b) => b - a)
-    .slice(0, 3);
-  if (longest.length === 3)
-    add(
-      "endurance",
-      "Endurance longue durée",
-      level(longest[1], [45, 90, 150, 240]),
-      "/5",
-      "Deux sorties d’au moins " + Math.floor(longest[1]) + " min",
-      true,
+  const volume = trainingVolume(runs, now);
+  if (volume)
+    rows.push(
+      skill(
+        "endurance",
+        "Endurance longue durée",
+        rate("endurance", [], true, volume),
+        fmt(volume.km) +
+          " km/semaine retenus sur 12 semaines · " +
+          volume.active +
+          " semaines actives. Indice de volume, confiance faible. Affiner avec la calibration.",
+      ),
     );
-  for (const [key, label, cuts] of [
-    ["climb", "Endurance en montée", [400, 600, 800, 1050]],
-    ["descent", "Endurance en descente", [550, 850, 1200, 1550]],
+  for (const [key, label] of [
+    ["climb", "Endurance en montée"],
+    ["descent", "Endurance en descente"],
   ]) {
-    const speeds = laps.map((l) => l[key]).filter((n) => n > 0);
-    if (speeds.length < 3) continue;
-    const speed = median(speeds);
-    add(
+    const days = new Map();
+    for (const lap of laps) {
+      if (!between(lap[key], 1, 3000)) continue;
+      const day = Number.isFinite(lap.start) ? Math.floor(lap.start / 86400) : Symbol();
+      if (!days.has(day)) days.set(day, []);
+      days.get(day).push(lap[key]);
+    }
+    const speeds = [...days.values()].map(median);
+    // Best short laps are not full mountain races. Treat them as partial.
+    const estimate = rate(
       key,
-      label,
-      level(speed, cuts),
-      "/5",
-      fmt(speed) + " m/h · médiane des meilleurs tours de " + speeds.length + " sorties",
+      speeds.map((v) => verticalSignal(key, v)),
       true,
     );
+    if (estimate)
+      rows.push(
+        skill(
+          key,
+          label,
+          estimate,
+          fmt(median(speeds)) +
+            " m/h · médiane des meilleurs tours de " +
+            speeds.length +
+            " jours · confiance faible",
+        ),
+      );
   }
+
   return rows;
 }
 
-function dateKey(date) {
+export function dateKey(date) {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
     .map((x) => String(x).padStart(2, "0"))
     .join("");
@@ -234,8 +331,8 @@ export async function collect(read, signal, status, now = new Date()) {
   }
   const [user, fitness, rest, sports] = await Promise.all([
     optional("queryUserInfo"),
-    optional("queryFitnessAssessmentOverview"),
-    optional("queryRestingHeartRate", { days: 14 }),
+    optional("queryEvoLab", { section: "overview" }),
+    optional("queryDailyHealthData", { metrics: "heartRate", days: 14 }),
     optional("querySportRecords", {
       startDate: dateKey(start),
       endDate: dateKey(now),
@@ -249,7 +346,7 @@ export async function collect(read, signal, status, now = new Date()) {
     ...runs.filter((r) => r.sportType === 102),
     ...runs.filter((r) => r.sportType === 100),
   ].slice(0, 6);
-  const laps = [];
+  const laps = [], observations = [];
   for (let i = 0; i < sample.length; i += 2) {
     status("Analyse des tours · " + (i + 1) + " sur " + sample.length);
     const batch = await Promise.all(
@@ -257,12 +354,17 @@ export async function collect(read, signal, status, now = new Date()) {
         .slice(i, i + 2)
         .map(({ labelId, sportType }) => optional("queryActivityLapData", { labelId, sportType })),
     );
-    for (const entry of batch) if (entry) laps.push(lapSummary(entry));
+    for (const [j, entry] of batch.entries()) {
+      if (!entry) continue;
+      laps.push({ ...lapSummary(entry), start: sample[i + j].start });
+      const obs = observation(entry);
+      if (Object.keys(obs).length) observations.push(obs);
+    }
   }
-  const rows = suggestions({ user, fitness, rest, runs, laps });
+  const rows = suggestions({ user, fitness, rest, runs, laps, now: now.getTime()/1000 });
   if (!rows.length)
     throw new CorosError(
       "Aucune valeur compatible avec la fiche. Vérifiez la synchronisation de votre montre dans COROS.",
     );
-  return { rows, failed, count: runs.length };
+  return { rows, failed, count: runs.length, observations: failed ? [] : observations };
 }

@@ -18,6 +18,47 @@ Code: `crates/pyren3d-terrain/src/ravitaillement/` (pure, native tests),
 the run's step `sortie/sim/refuges.rs`, the viewer
 `crates/pyren3d-viewer/src/app_ravitaillement.rs`.
 
+## Bâtiments dans la scène 3D
+
+La recherche d’un refuge cadre le bâtiment du côté de sa façade. À l’Hospice de France, elle regarde la terrasse et la façade en bois. Le repère et la fiche restent accessibles au-dessus du toit. En course, le ravitaillement garde les coordonnées et les distances décrites plus bas. Les murs s’effacent quand ils cachent le coureur à la caméra de suivi. Dans les Parenthèses, la caméra peut passer derrière un refuge sans rendre ses murs transparents. Le rendu calcule la différence de profondeur avant la projection pour éviter que les fenêtres et les panneaux du toit ne clignotent à distance. En déplacement libre et en Aventure, ils bloquent le coureur même en accéléré. Le GPS contourne les ailes des bâtiments et place une destination intérieure à l’extérieur, au pied de la façade. Le personnage prend appui sur les marches et les terrasses. En Aventure, devant un refuge gardé, le bouton **Entrer au refuge** se place sur la porte visible en vue Trail. Il reste près du Carnet sur la carte ou si la porte sort du champ.
+
+### Hospice de France
+
+La géométrie des six volumes est une restitution simplifiée des relevés © IGN, [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/). La [dalle LiDAR HD 0507-6184](https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_HR_2025-04-18/LHD_FXX_0507_6184_PTS_LAMB93_IGN69.copc.laz) du 20 août 2021 donne les profils des toits. L’emprise vient de la BD TOPO, bâtiment `BATIMENT0000000347507074`. Le repère du jeu correspond au point OSM, à 507 717,66 m est et 6 183 028,10 m nord en Lambert 93. L’axe de façade tourne de 29,4° vers le sud depuis l’est dans la scène. Les trois faîtages principaux culminent à environ 7,6, 10,1 et 11,1 m au-dessus de la terrasse.
+
+Le parking et sa voie d’accès suivent [l’orthophoto IGN](https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&FORMAT=image/jpeg&STYLES=&CRS=EPSG:2154&BBOX=507540,6182940,507780,6183180&WIDTH=1080&HEIGHT=1080). Le sol suit le relief simplifié du jeu. Les ouvertures et les volets sont modélisés d’après les [photos de la façade](https://onvqf.over-blog.com/2015/12/balade-hospice-de-france-a-la-cabane-du-pesson-a.html). Les véhicules sont fictifs. Le fourgon orange et crème avec une galerie en bois sert de repère au départ de l’aventure. Le jeu ne charge ni photos ni nuage de points.
+
+### Ensemble des refuges
+
+Les 16 bâtiments reprennent les points de [refuges.geojson](../crates/pyren3d-viewer/assets/refuges.geojson). Les emprises simplifiées et orientées viennent des contours [OpenStreetMap](https://www.openstreetmap.org/copyright) (© les contributeurs OpenStreetMap, ODbL). Chaque point de type `way` porte l’identifiant du contour. Pour le Maupas, le point `node/11190742937` reste la référence du jeu et le [bâtiment voisin](https://www.openstreetmap.org/way/267028254) donne les dimensions. Les orthophotos [PNOA](pnoa.md) et [IGN](ign-france.md) ont servi à vérifier l’orientation des toits.
+
+Les hauteurs, ouvertures et couleurs sont estimées à partir de vues extérieures. Les photos servent de références visuelles. Les matériaux sont calculés dans le [shader](../crates/pyren3d-viewer/src/buildings.wgsl) sans télécharger de texture supplémentaire.
+
+En mode Illustré, de larges nuances de teinte remplacent le dessin de chaque pierre ou nervure. Les angles des façades et les bords des toits sont adoucis, les capteurs solaires regroupés en bandes. Les volets, pignons, porches et formes de toit restent propres à chaque refuge. Le mode Photo garde un relief visuel plus fin sur les matériaux à courte distance.
+
+Au crépuscule, les vitres prennent une teinte ambrée. Quand la distance simplifie la façade, une ou deux lueurs restent visibles à la place des fenêtres, jusqu’à 3,2 km par temps clair. Ces lumières décoratives ne renseignent ni sur la présence d’un gardien ni sur la disponibilité du ravitaillement.
+
+En Découverte, des groupes de frontales apparaissent sur certains sentiers longs entre 90 m et 2,25 km, hors vue Carte. Ces marcheurs fictifs avancent à allure normale même quand le soleil accélère. Le relief masque les points lumineux et le brouillard atténue leur éclat. La préférence de réduction des animations immobilise les frontales.
+
+| Référence visuelle | Repères retenus |
+| --- | --- |
+| [Renclusa](https://commons.wikimedia.org/wiki/File:Benasque_-_Refugio_de_la_Renclusa_01.jpg) | Ailes en pierre, pignons à redents, porche, volets verts |
+| [Cap de Llauset](https://aragondocumenta.com/inauguracion-de-cap-de-llauset/) | Deux volumes en V, tôle argentée et vitrages verticaux |
+| [Vénasque](https://www.panoramabois.fr/projets/7679) | Long toit métallique, pignons en schiste et capteurs solaires |
+| [Portillon](https://www.komandokroketa.org/Spijeoles/Spijeoles-Portillon.html) | Lucarnes rampantes et escalier extérieur |
+| [Artiga de Lin](https://commons.wikimedia.org/wiki/File:Refugi_Artiga_de_Lin.jpg) | Bardage bois, grandes baies et terrasse |
+| [Hospice de France](https://commons.wikimedia.org/wiki/File:Hospice_de_France_2011.jpg) | Corps étagés, croupes et volets bleus |
+| [Maupas](https://destination-commingespyrenees.com/hebergement/refuge-du-maupas-HLOMID031V501VQF/) | Toit peu pentu, volets bordeaux et terrasse sur muret |
+| [Besurta](https://www.refuges.info/point/5853/) et [Ardonés](https://www.refuges.info/point/5851/) | Voûtes métalliques et pignons maçonnés |
+| [Coronas](https://www.xiruca.com/blog/travesia-circular-benasque-senarta-coronas-araguells-y-creguena) | Auvent à pente douce et trois piliers de pierre |
+| [Molières](https://www.refuges.info/point/5393/) | Parois blanches à bande rouge, angles coupés et balcon |
+| [Lliterola](https://www.refuges.info/point/5847/), [Santa Ana](https://www.refuges.info/point/5874/) et [Pomero](https://www.refuges.info/point/4965/) | Cabanes en pierre, toitures et menuiseries propres à chaque site |
+| [Angliós](https://www.refuges.info/point/5878/) et [Cap de la Vall](https://www.pyrenees-refuges.com/cabane/xalet-particular-de-salenques-cap-de-la-vall-1475) | Chalet en bois et chalet en A |
+
+Les [modèles](../crates/pyren3d-viewer/src/buildings/sites.rs) sont définis en mètres autour du point du jeu. Les angles des ailes se mesurent de l’est vers le nord. L’altitude suit le maillage effectivement affiché. Le soubassement descend dans le terrain, qui peut masquer une partie de la façade ou laisser apparaître davantage de fondations sur les fortes pentes. Les détails sont visibles à moins de 380 m, les volumes principaux jusqu’à 3,2 km. Un point sans modèle conserve son pictogramme.
+
+Pour vérifier la scène en exploration, ouvrir la recherche avec `/`, choisir un refuge et fermer sa fiche pour observer les façades. La console permet aussi de lancer le survol avec `pyren3dFlyToRefuge("way/220270171")` ou de consulter les identifiants avec `JSON.parse(pyren3dRefugesInfo()).markers`.
+
 ## Rules per US-20 type (D36-1)
 
 | Type | Water | Food | Conditions |

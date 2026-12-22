@@ -13,14 +13,13 @@
 
 use std::cell::RefCell;
 
-use glam::{Mat4, Vec3};
+use glam::Mat4;
 use pyren3d_terrain::physio::params::Params;
 use pyren3d_terrain::ravitaillement::arret::{supply_s, water_s};
 use pyren3d_terrain::ravitaillement::proximite::{source_near, RefugeSite};
 use pyren3d_terrain::ravitaillement::saisons::{Etat, Saisons, SAISONS_FILE};
 use pyren3d_terrain::ravitaillement::ui::{card_kind, card_markup, progress_markup, CardView};
 use pyren3d_terrain::sortie::sim::Phase;
-use pyren3d_terrain::{ground_height, MARKER_LIFT_M};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
@@ -131,11 +130,13 @@ impl App {
 
     fn ravit_action(&mut self, kind: &str, value: &str) {
         match kind {
-            "water" | "supply" => {
+            "water" | "supply" | "nap" => {
                 let Some(run) = self.trail_run_mut() else {
                     return;
                 };
-                let r = if kind == "water" {
+                let r = if kind == "nap" {
+                    run.refuge_nap()
+                } else if kind == "water" {
                     run.refuge_water()
                 } else {
                     run.refuge_supply()
@@ -180,17 +181,7 @@ impl App {
         for (i, node) in self.ravit.markers.iter().enumerate() {
             let s = &self.ravit.sites[i];
             let at = (active && s.dist(runner) <= p.visible_m)
-                .then(|| {
-                    let [x, y] = s.xy;
-                    let g =
-                        ground_height(&self.layout, &self.heights, x, y).unwrap_or(feet[1] as f32);
-                    project_css(
-                        view_proj,
-                        Vec3::new(x as f32, g + MARKER_LIFT_M + 6.0, y as f32),
-                        css_w,
-                        css_h,
-                    )
-                })
+                .then(|| project_css(view_proj, self.refuge_state.world[i], css_w, css_h))
                 .flatten();
             if at.is_some() {
                 shown.push(i);
@@ -261,6 +252,7 @@ impl App {
                     source,
                     water_s: water_s(p, units as u32),
                     supply_s: supply_s(p, units as u32),
+                    nap_s: run.manual_nap_s(),
                     paused: run.phase == Phase::Paused,
                 });
                 kind = card_kind(site, &v.etat);
@@ -332,11 +324,7 @@ impl App {
             {
                 let (x, y) = (s.xy[0] + d, s.xy[1]);
                 if self.trail_realiste_active() {
-                    self.trail.free = pyren3d_terrain::trail_mode::speed::FreeRunner::new(
-                        x,
-                        y,
-                        self.trail.heading,
-                    );
+                    self.trail.reset_runner(x, y, self.trail.heading);
                     self.trail_place_free();
                     self.trail.camera.snap();
                 } else {

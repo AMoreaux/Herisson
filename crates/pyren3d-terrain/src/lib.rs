@@ -5,12 +5,12 @@
 
 mod account;
 mod account_ui;
+pub mod aventure_atlas;
 mod card;
 pub mod catalogue;
 pub mod destination;
 pub mod discover;
 mod encoding;
-mod exif;
 pub mod fantome;
 pub mod fauna;
 mod fine;
@@ -18,7 +18,9 @@ mod gpx;
 mod ground;
 mod labels;
 mod lod;
+mod mahomet;
 mod map_camera;
+pub use mahomet::{MAHOMET_AXIS, MAHOMET_START};
 mod mesh;
 pub mod multiplayer;
 mod occlusion;
@@ -26,12 +28,11 @@ mod ortho;
 mod ortho_fr;
 mod osm_areas;
 mod peaks;
-mod photo_store;
-mod photo_ui;
 pub mod physio;
 mod placement;
 mod projection;
 mod quadtree;
+pub mod race_events;
 mod raster;
 pub mod ravitaillement;
 mod redrape;
@@ -39,6 +40,7 @@ mod refuges;
 mod relief;
 mod search;
 pub mod sortie;
+pub use sortie::sim::aventure;
 mod sun;
 mod sync_plan;
 mod tileindex;
@@ -49,15 +51,14 @@ pub mod trail_mode;
 mod trails;
 pub mod ux;
 pub mod vegetation;
+pub mod waterways;
 pub mod weather;
 
 pub use account::{
-    can_modify, can_modify_photo, classify_otp_failure, last_write_wins, parse_timestamp_ms,
-    path_in_owner_folder, plan_sign_out, pull_decision, read_link_return, redirect_url,
-    removed_on_server, resend_label, restore_view, safe_storage_path, should_offer_sync,
-    validate_email, AuthFailure, LinkReturn, OtpOutcome, OtpRequest, PullAction, SavedCard,
-    SavedView, SignOutPlan, Winner, AUTH_EMAIL_KEY, LAST_SYNC_KEY, RESEND_SECONDS, SYNC_LATER_KEY,
-    SYNC_LATER_MS, VIEW_KEY, VIEW_TTL_MS,
+    can_modify, last_write_wins, parse_timestamp_ms, plan_sign_out, pull_decision,
+    removed_on_server, restore_view, should_offer_sync, AuthFailure, PullAction, SavedCard,
+    SavedView, SignOutPlan, Winner, LAST_SYNC_KEY, SYNC_LATER_KEY, SYNC_LATER_MS, VIEW_KEY,
+    VIEW_TTL_MS,
 };
 pub use account_ui::{
     account_row_markup, ago, dialog_markup, foot_markup, import_counts, initials,
@@ -69,7 +70,6 @@ pub use card::{
     OSM_NODE_SOURCE, PANEL_MARGIN_PX, PANEL_WIDTH_PX, UIAA_SOURCE,
 };
 pub use encoding::{decode_u16_le, encode_u16_le, meters_to_u16, u16_to_meters, NODATA_U16};
-pub use exif::{parse_exif_date, read_exif, sniff_image, ExifInfo, ImageKind};
 pub use fine::{
     blend_toward_parent, encode_fine_tile, feather_weight, inside_distance_m, level_ranges,
     tiles_in, DEFAULT_FEATHER_M, FINE_MAX_LEVEL, FINE_MIN_LEVEL,
@@ -80,19 +80,19 @@ pub use gpx::{
     parse_iso8601, GpxError, GpxFile, GpxPoint, GpxTrack, MAX_GPX_BYTES, MAX_GPX_POINTS,
 };
 pub use ground::{
-    apply_mode_command, choose_landing, clamp_ground_pitch, ground_height, ground_height_and_level,
-    ground_hud_lines, heading_towards, is_text_entry, is_walk_key, mode_command, mode_digit,
-    mode_digit_target, sample_tile_lenient, slope_at, slope_factor, walk_displacement, walk_speed,
-    walk_step, AreaBounds, CameraMode, EyeFollower, ModeCommand, SlopeReading, WalkKeys, WalkStep,
-    DEFAULT_FACING_LAT, DEFAULT_FACING_LON, DEFAULT_LANDING_LAT, DEFAULT_LANDING_LON, EYE_HEIGHT_M,
-    FLIGHT_LIFT_M, FLIGHT_RETURN_PITCH_DEG, GROUND_FOV_DEG, MODE_BAR, RUN_MULTIPLIER,
-    WALK_SPEED_MPS,
+    apply_mode_command, choose_landing, clamp_ground_pitch, drawn_height_and_level, ground_height,
+    ground_height_and_level, ground_hud_lines, heading_towards, is_text_entry, is_walk_key,
+    mode_command, mode_digit, mode_digit_target, sample_tile_lenient, slope_at, slope_factor,
+    walk_displacement, walk_speed, walk_step, AreaBounds, CameraMode, EyeFollower, ModeCommand,
+    SlopeReading, WalkKeys, WalkStep, DEFAULT_FACING_LAT, DEFAULT_FACING_LON, DEFAULT_LANDING_LAT,
+    DEFAULT_LANDING_LON, EYE_HEIGHT_M, FLIGHT_LIFT_M, FLIGHT_RETURN_PITCH_DEG, GROUND_FOV_DEG,
+    MODE_BAR, RUN_MULTIPLIER, WALK_SPEED_MPS,
 };
 pub use labels::{
     altitude_tooltip, format_distance_km, visibility, LabelInput, LabelLayout, LabelMember,
     LabelMode, LeaderStyle, PlacedLabel,
 };
-pub use lod::{select_gated, select_tiles, Selection, SplitPolicy};
+pub use lod::{select_by_elevation, select_gated, select_tiles, Selection, SplitPolicy};
 pub use map_camera::{
     aim, cancels_flight, cap_map_tilt, centred_on_terrain, clamp_map_pitch, clamp_map_pitch_to,
     clamp_to_extent, constrain, distance, ease_in_out, ease_out_cubic, eye_looking_at, forward,
@@ -136,22 +136,7 @@ pub use osm_areas::{
 pub use peaks::{
     format_metres, peaks_from_geojson, peaks_from_overpass, peaks_to_geojson, tier_of, Peak, Tier,
 };
-pub use photo_store::{
-    check_image_kind, check_photo_size, initial_placement, nearest_summit, photos_near, route_file,
-    stores_to_create, FileRoute, InitialPlacement, PhotoError, PhotoSource, PlacementSource,
-    StoredPhoto, SupabasePhotoRow, DB_VERSION, MAX_PHOTOS, MAX_PHOTO_BYTES, NEAR_SUMMIT_M,
-    STORED_PHOTO_VERSION, STORE_PHOTOS, STORE_PHOTO_FILES, STORE_PHOTO_THUMBS, STORE_TRACKS,
-};
-pub use photo_ui::{
-    cluster_pins, count_text, format_coordinates, format_taken, photo_card_markup, photo_meta,
-    photos_panel_markup, summit_photos_markup, tabs_markup, NearSummit, PanelTab, PanelTabs,
-    PhotoCardView, PhotoRow, PinCluster, PinInput, CLUSTER_RADIUS_PX, PHOTO_CARD_WIDTH_PX,
-    PIN_ICON,
-};
-pub use placement::{
-    intersect_terrain, place_from_ray, preview_lines, screen_ray, unproject, PlaceError,
-    PlacedPoint, PlacementRequest, PoiKind, TerrainHit, BANNER_HINT, MAX_RAY_M, PIN_LIFT_M,
-};
+pub use placement::{intersect_terrain, screen_ray, unproject, TerrainHit, MAX_RAY_M};
 pub use projection::LocalProjection;
 pub use quadtree::{LayoutError, QuadtreeLayout, TileId, DEFAULT_SEGMENTS, TARGET_SPACING_M};
 pub use raster::{DemRaster, RasterError};
@@ -201,9 +186,9 @@ pub use track_store::{
     SupabaseTrackRow, SyncStatus, TrackSource, POINT_TIMES_COLUMN, STORED_TRACK_VERSION,
 };
 pub use track_ui::{
-    cursor_label, format_duration, format_km, import_summary, panel_markup, profile_svg,
-    row_summary, toast_markup, track_card_markup, ProfileScale, RowMode, TrackCardView, TrackRow,
-    DEM_SOURCE, PROFILE_H, PROFILE_W,
+    cursor_label, format_duration, format_km, panel_markup, profile_svg, row_summary, toast_markup,
+    track_card_markup, ProfileScale, RowMode, TrackCardView, TrackRow, DEM_SOURCE, PROFILE_H,
+    PROFILE_W,
 };
 pub use trails::{
     drape_trail, drape_trail_with_levels, key_toggles_trails, parse_trails, push_trail_segments,

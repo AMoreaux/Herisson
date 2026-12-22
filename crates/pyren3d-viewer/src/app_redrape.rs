@@ -15,8 +15,9 @@
 //! with the camera, and the replay's D+ still ends on the card's figure.
 
 use pyren3d_terrain::{
-    ground_height_and_level, mark_lines, max_line_gap, max_queued_gap, pending_spans, redrape_step,
-    RedrapeLine, REDRAPE_GAP_SAMPLES, REDRAPE_POINTS_PER_FRAME, RIBBON_LIFT_M,
+    drawn_height_and_level, ground_height_and_level, mark_lines, max_line_gap, max_queued_gap,
+    pending_spans, redrape_step, RedrapeLine, REDRAPE_GAP_SAMPLES, REDRAPE_POINTS_PER_FRAME,
+    RIBBON_LIFT_M,
 };
 
 use super::App;
@@ -27,6 +28,7 @@ const PUBLISH_EVERY_FRAMES: u64 = 15;
 /// Running totals, for `pyren3dTrailsInfo().redrape`.
 #[derive(Default)]
 pub(super) struct RedrapeCounters {
+    pub(super) trail_queued: usize,
     frame: u64,
     tile_changes: u64,
     trail_segments: u64,
@@ -49,9 +51,11 @@ impl App {
     pub(super) fn redrape_frame(&mut self) {
         self.redrape.frame += 1;
         let changes = std::mem::take(&mut self.tile_changes);
-        let mut queued = 0;
+        if !changes.is_empty() {
+            self.guide_heights_changed();
+        }
+        let mut queued = std::mem::take(&mut self.redrape.trail_queued);
         for change in &changes {
-            queued += mark_lines(self.trail_state.lines.iter_mut(), &self.layout, *change);
             queued += mark_lines(
                 self.track_state
                     .tracks
@@ -61,6 +65,7 @@ impl App {
                 *change,
             );
         }
+        let gps_points = self.redrape_gps(&changes);
         self.redrape.tile_changes += changes.len() as u64;
         if queued > 0 {
             self.measure_queued_gaps();
@@ -74,12 +79,48 @@ impl App {
             return;
         }
         // GPX tracks first: few, and the replay follows one of them.
-        let used = self.redrape_tracks(REDRAPE_POINTS_PER_FRAME);
-        self.redrape_trails(REDRAPE_POINTS_PER_FRAME.saturating_sub(used));
+        let budget = REDRAPE_POINTS_PER_FRAME.saturating_sub(gps_points);
+        let used = self.redrape_tracks(budget);
+        self.redrape_trails(budget.saturating_sub(used));
         let drained = self.pending_redrape() == 0;
         if drained || self.redrape.frame - self.redrape.last_publish >= PUBLISH_EVERY_FRAMES {
             self.publish_redrape();
         }
+    }
+
+    // Refresh only spans affected by terrain streaming, even while paused.
+    // Keep most of the shared sampling budget for the tracks and the network.
+    fn redrape_gps(&mut self, changes: &[pyren3d_terrain::TileChange]) -> usize {
+        let Some(gps) = &mut self.dest.gps else {
+            return 0;
+        };
+        if changes.is_empty() && gps.line.pending() == 0 {
+            return 0;
+        }
+        let start = self.nav.perf.as_ref().map(|_| super::now_ms());
+        for &change in changes {
+            gps.line.mark(&self.layout, change);
+        }
+        let mut used = 0;
+        while gps.line.pending() > 0 && used < REDRAPE_POINTS_PER_FRAME / 4 {
+            let Some(points) = gps
+                .line
+                .redrape_next(&|x, y| ground_height_and_level(&self.layout, &self.heights, x, y))
+            else {
+                break;
+            };
+            used += points.clone().count();
+            let range = gps.refresh(points);
+            if let Some(perf) = &mut self.nav.perf {
+                perf.relief.record(range.len());
+            }
+            self.gpu
+                .write_destination_route(range.start, &gps.segments[range]);
+        }
+        if let (Some(perf), Some(t)) = (&mut self.nav.perf, start) {
+            perf.redrape.record(super::now_ms() - t);
+        }
+        used
     }
 
     fn pending_redrape(&self) -> usize {
@@ -147,7 +188,14 @@ impl App {
             let layout = &self.layout;
             let heights = &self.heights;
             redrape_step(self.trail_state.lines.iter_mut(), budget, |x, y| {
-                ground_height_and_level(layout, heights, x, y)
+                drawn_height_and_level(
+                    layout,
+                    heights,
+                    &self.trail.drawn,
+                    self.relief.stride(),
+                    x,
+                    y,
+                )
             })
         };
         let mut reupload = false;
@@ -166,7 +214,21 @@ impl App {
         let layout = &self.layout;
         let heights = &self.heights;
         let ground = |x: f64, y: f64| ground_height_and_level(layout, heights, x, y).map(|g| g.0);
-        self.redrape.trail_gap = max_line_gap(&self.trail_state.lines, ground, REDRAPE_GAP_SAMPLES);
+        self.redrape.trail_gap = max_line_gap(
+            &self.trail_state.lines,
+            |x, y| {
+                drawn_height_and_level(
+                    layout,
+                    heights,
+                    &self.trail.drawn,
+                    self.relief.stride(),
+                    x,
+                    y,
+                )
+                .map(|g| g.0)
+            },
+            REDRAPE_GAP_SAMPLES,
+        );
         let tracks: Vec<&RedrapeLine> = self
             .track_state
             .tracks
@@ -182,7 +244,17 @@ impl App {
         let heights = &self.heights;
         let ground = |x: f64, y: f64| ground_height_and_level(layout, heights, x, y).map(|g| g.0);
         let c = &mut self.redrape;
-        let trails = max_queued_gap(&self.trail_state.lines, ground);
+        let trails = max_queued_gap(&self.trail_state.lines, |x, y| {
+            drawn_height_and_level(
+                layout,
+                heights,
+                &self.trail.drawn,
+                self.relief.stride(),
+                x,
+                y,
+            )
+            .map(|g| g.0)
+        });
         let tracks = max_queued_gap(
             self.track_state.tracks.iter().flat_map(|t| t.lines.iter()),
             ground,

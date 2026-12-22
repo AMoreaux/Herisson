@@ -1,0 +1,251 @@
+//! Game controls on a shared reference grid, independent of the visible LOD.
+use crate::osm_areas::{AreaKind, LocalPolygon};
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
+pub(super) type XY = [f64; 2];
+type Vertex = [f64; 4];
+pub(super) const RADII: [f64; 5] = [80., 105., 35., 35., 35.];
+pub(super) const COL: XY = [3119.69, -2879.35];
+
+#[derive(Deserialize)]
+struct Data {
+    glaciers: BTreeMap<u64, Vec<Vec<XY>>>,
+    ice_names: BTreeMap<u64, String>,
+    profiles: BTreeMap<u64, Profile>,
+    peaks: BTreeMap<u64, XY>,
+    names: BTreeMap<u64, Option<String>>,
+    routes: BTreeMap<String, Vec<Vertex>>,
+    targets: BTreeMap<String, u64>,
+    steep_m: BTreeMap<String, u32>,
+    unresolved_m: BTreeMap<String, u32>,
+}
+
+#[derive(Deserialize, Clone, Copy)]
+pub(super) struct Profile {
+    pub span: f64,
+    pub mapped: bool,
+    pub slope: f64,
+    pub alt: f64,
+    pub north: bool,
+}
+
+pub(super) struct Glacier {
+    pub shape: LocalPolygon,
+    pub name: String,
+    pub profile: Profile,
+}
+
+pub(super) struct Route {
+    pub name: String,
+    pub summit: u64,
+    #[cfg(test)]
+    pub points: Vec<XY>,
+    pub controls: Vec<Control>,
+    pub crossing_m: f64,
+    pub length_m: f64,
+    pub max_slope: f64,
+    pub steep_m: u32,
+    pub unresolved_m: u32,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct Control {
+    pub ridge: Option<usize>,
+    pub glacier: Option<usize>,
+    pub col: bool,
+    pub altitude: u8,
+    pub terrain: u8,
+    pub arrival: Option<u64>,
+}
+
+pub(super) struct Map {
+    pub contours: Vec<Glacier>,
+    pub summits: [XY; 5],
+    pub routes: Vec<Route>,
+    pub peaks: BTreeMap<u64, XY>,
+    pub names: BTreeMap<u64, Option<String>>,
+    arrivals: BTreeMap<(i32, i32), Vec<u64>>,
+}
+pub(super) fn distance(a: XY, b: XY) -> f64 {
+    (a[0] - b[0]).hypot(a[1] - b[1])
+}
+
+/// Include the endpoint even on a short final steering interval.
+pub(super) fn samples(a: XY, b: XY) -> impl Iterator<Item = XY> {
+    let n = distance(a, b).ceil().clamp(1., 30000.) as u32;
+    (1..=n).map(move |i| {
+        let t = f64::from(i) / f64::from(n);
+        [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+    })
+}
+
+fn polygon(id: u64, rings: Vec<Vec<XY>>) -> LocalPolygon {
+    let mut min = [f64::INFINITY; 2];
+    let mut max = [f64::NEG_INFINITY; 2];
+    for point in rings.iter().flatten() {
+        for i in 0..2 {
+            min[i] = min[i].min(point[i]);
+            max[i] = max[i].max(point[i]);
+        }
+    }
+    LocalPolygon {
+        osm_id: id,
+        kind: AreaKind::Glacier,
+        rings,
+        min,
+        max,
+    }
+}
+
+impl Map {
+    pub fn control(&self, p: XY) -> Control {
+        let x = ((p[0] + 10000.) / 50.).floor() as i32;
+        let y = ((p[1] + 10000.) / 50.).floor() as i32;
+        let (altitude, terrain) = if (0..400).contains(&x) && (0..400).contains(&y) {
+            let index = 2 * (y * 400 + x) as usize;
+            const GRID: &[u8; 320000] = include_bytes!("relief.bin");
+            (GRID[index], GRID[index + 1])
+        } else {
+            (0, 0)
+        };
+        let ridge = self
+            .summits
+            .iter()
+            .enumerate()
+            .position(|(i, &q)| (p[0] - q[0]).abs() <= RADII[i] && distance(p, q) <= RADII[i]);
+        let glacier = self
+            .contours
+            .iter()
+            .position(|ice| ice.shape.contains(p[0], p[1]));
+        let arrival = self.arrivals.get(&(x, y)).and_then(|nodes| {
+            nodes
+                .iter()
+                .copied()
+                .find(|id| distance(self.peaks[id], p) <= 25.)
+        });
+        Control {
+            arrival,
+            ridge,
+            glacier,
+            col: distance(p, COL) <= 52.,
+            altitude,
+            terrain,
+        }
+    }
+
+    fn build(data: Data) -> Self {
+        let contours = data
+            .glaciers
+            .into_iter()
+            .map(|(id, rings)| Glacier {
+                shape: polygon(id, rings),
+                name: data.ice_names[&id].clone(),
+                profile: data.profiles[&id],
+            })
+            .collect();
+        let mut map = Self {
+            summits: super::super::party::LOCKED.map(|id| {
+                let node = id
+                    .strip_prefix("sommet:node/")
+                    .unwrap()
+                    .parse::<u64>()
+                    .unwrap();
+                data.peaks[&node]
+            }),
+            contours,
+            routes: Vec::new(),
+            peaks: data.peaks,
+            names: data.names,
+            arrivals: BTreeMap::new(),
+        };
+        // Include all cells touched by a 25 m stamp circle. The raw route
+        // controls stay independent of this final storm check.
+        for &id in data
+            .targets
+            .values()
+            .collect::<std::collections::BTreeSet<_>>()
+        {
+            let [x, y] = map.peaks[&id].map(|v| ((v + 10000. - 25.) / 50.).floor() as i32);
+            for i in [x, x + 1] {
+                for j in [y, y + 1] {
+                    map.arrivals.entry((i, j)).or_default().push(id);
+                }
+            }
+        }
+        for (name, path) in data.routes {
+            let points: Vec<_> = path.iter().map(|p| [p[0], p[1]]).collect();
+            // The one-metre walk is performed once. Adjacent samples in the
+            // same terrain and passage can be evaluated together thereafter.
+            let mut controls = vec![map.control(points[0])];
+            let mut crossing_m = 0.;
+            let mut length_m = 0.;
+            for pair in points.windows(2) {
+                let segment = distance(pair[0], pair[1]);
+                length_m += segment;
+                let stride = segment / segment.ceil().max(1.);
+                for p in samples(pair[0], pair[1]) {
+                    let c = map.control(p);
+                    if c.glacier.is_some() {
+                        crossing_m += stride;
+                    }
+                    if controls.last() != Some(&c) {
+                        controls.push(c);
+                    }
+                }
+            }
+            map.routes.push(Route {
+                summit: data.targets[&name],
+                steep_m: data.steep_m[&name],
+                unresolved_m: data.unresolved_m[&name],
+                name,
+                #[cfg(test)]
+                points,
+                controls,
+                crossing_m,
+                length_m,
+                max_slope: path.iter().map(|p| p[3]).fold(0., f64::max),
+            });
+        }
+        map.routes.sort_by_key(|r| (r.name.contains('/'), r.summit));
+        map
+    }
+}
+
+pub(super) fn reference() -> &'static Map {
+    static REF: OnceLock<Map> = OnceLock::new();
+    REF.get_or_init(|| {
+        Map::build(serde_json::from_str(include_str!("massif.json")).expect("alpine reference"))
+    })
+}
+
+#[test]
+fn the_same_surface_loss_can_remove_a_crossing_or_leave_it_in_place() {
+    let mut data: Data = serde_json::from_str(include_str!("massif.json")).unwrap();
+    // Two synthetic surveys retain equally sized patches at different
+    // positions. Only one still spans a mapped approach.
+    let patch = |x: f64, y: f64| {
+        vec![vec![
+            [x - 65., y - 65.],
+            [x + 65., y - 65.],
+            [x + 65., y + 65.],
+            [x - 65., y + 65.],
+        ]]
+    };
+    let port = |map: &Map| {
+        map.routes
+            .iter()
+            .find(|r| r.name == "Portillón Superior")
+            .unwrap()
+            .crossing_m
+    };
+    let full = port(reference());
+    assert!(full > 600.);
+    data.glaciers.insert(49571192, patch(3015., -2328.));
+    let reduced = port(&Map::build(data));
+    assert!(reduced > 0. && reduced < full);
+    let mut data: Data = serde_json::from_str(include_str!("massif.json")).unwrap();
+    data.glaciers.insert(49571192, patch(2730., -2200.));
+    assert_eq!(port(&Map::build(data)), 0.);
+}

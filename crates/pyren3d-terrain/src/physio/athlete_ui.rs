@@ -9,6 +9,50 @@ use super::{
 };
 use std::fmt::Write;
 
+/// Optional declaration for local rendering only. Never used by the physiology model or packets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Style {
+    Female,
+    Male,
+}
+
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Appearance {
+    pub sex: Option<Style>,
+}
+
+impl Appearance {
+    pub fn female_runner(self) -> bool {
+        self.sex == Some(Style::Female)
+    }
+}
+
+#[derive(Default, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Avatar {
+    // Only these two values are shared between the account and a race bib.
+    pub alias: String,
+    pub badge: String,
+    pub appearance: Appearance,
+}
+
+impl Avatar {
+    pub fn from_local(text: &str) -> Option<Self> {
+        let mut result: Self = serde_json::from_str(text).ok()?;
+        result.alias = result.alias.chars().take(24).collect();
+        Some(result)
+    }
+}
+
+/// First whole bpm of each zone, shared by the readout and profile editor.
+pub fn zone_starts(mode: super::profile::HrZones, max: f64, rest: f64, zones: Zones) -> [u16; 5] {
+    mode.starts(max).unwrap_or_else(|| {
+        std::array::from_fn(|i| (rest + (max - rest) * zones.bounds[i]).ceil() as u16)
+    })
+}
+
 pub(super) fn heart_bands(
     mode: super::profile::HrZones,
     max: f64,
@@ -16,9 +60,7 @@ pub(super) fn heart_bands(
     zones: Zones,
 ) -> [(&'static str, String); 6] {
     let labels = mode.labels();
-    let starts = mode.starts(max).unwrap_or_else(|| {
-        std::array::from_fn(|i| (rest + (max - rest) * zones.bounds[i]).ceil() as u16)
-    });
+    let starts = zone_starts(mode, max, rest, zones);
     std::array::from_fn(|i| {
         let range = match i {
             0 => format!("&lt; {}", starts[0]),
@@ -115,12 +157,16 @@ pub fn card(p: &Profile) -> String {
             r#"<div class="ath-line ath-zone" data-zone="{i}"><span>{label}</span><b>{range}</b></div>"#
         );
     }
-    html.push_str(r#"</section><section><h3>Aptitudes trail <small>sur 5</small></h3>"#);
+    html.push_str(r#"</section><section><h3>Aptitudes trail <small>sur 100</small></h3>"#);
     for (_, label, hint, level) in p.aptitudes.rows() {
+        let band = match level {
+            0..=39 => "low",
+            40..=60 => "standard",
+            _ => "high",
+        };
         let _ = write!(
             html,
-            r#"<div class="ath-line ath-rating" title="{hint}" data-rating="{level}"><span>{label}</span><i><i style="width:{}%"></i></i><b>{level}</b></div>"#,
-            level * 20
+            r#"<div class="ath-line ath-rating" title="{hint}" data-rating="{band}"><span>{label}</span><i><i style="width:{level}%"></i></i><b>{level}</b></div>"#
         );
     }
     html.push_str(r#"<div class="ath-legend"><span>Point fort</span><span>Standard</span><span>À travailler</span></div></section></div></div>"#);
@@ -129,12 +175,18 @@ pub fn card(p: &Profile) -> String {
 
 pub fn controls(a: Aptitudes) -> String {
     let mut html = String::from(
-        r#"<div class="ath-intro"><span>Estime ton niveau actuel. Chaque réglage agit sur la simulation.</span><button type="button" class="pf-link" data-pf="neutral">Tout remettre à 3</button></div><div class="ath-scale"><span>1 · À travailler</span><span>3 · Standard</span><span>5 · Point fort</span></div>"#,
+        r#"<div class="ath-intro"><span>Ajuste chaque aptitude avec le curseur ou les flèches du clavier, point par point.</span><button type="button" class="pf-link" data-pf="neutral">Aptitudes à 50</button></div><div class="ath-scale"><span>0 · À travailler</span><span>50 · Standard</span><span>100 · Point fort</span></div>"#,
     );
+    html.push_str(&sliders(a));
+    html
+}
+
+pub(super) fn sliders(a: Aptitudes) -> String {
+    let mut html = String::new();
     for (key, label, hint, level) in a.rows() {
         let _ = write!(
             html,
-            r#"<div class="ath-adjust"><div><label for="pf-skill-{key}">{label}</label><small id="pf-hint-{key}">{hint}</small></div><input type="range" min="1" max="5" step="1" value="{level}" id="pf-skill-{key}" data-apt="{key}" aria-describedby="pf-hint-{key}"><output id="pf-level-{key}" for="pf-skill-{key}">{level}/5</output></div>"#
+            r#"<div class="ath-adjust"><div><label for="pf-skill-{key}">{label}</label><small id="pf-hint-{key}">{hint}</small></div><input type="range" min="0" max="100" step="1" value="{level}" id="pf-skill-{key}" data-apt="{key}" aria-describedby="pf-hint-{key}"><output id="pf-level-{key}" for="pf-skill-{key}">{level}/100</output></div>"#
         );
     }
     html
@@ -144,16 +196,50 @@ pub fn controls(a: Aptitudes) -> String {
 mod tests {
     use super::*;
     #[test]
+    fn bib_identity_survives_edits_without_becoming_a_health_field() {
+        let mut avatar =
+            Avatar::from_local(r#"{"alias":"Ana","appearance":{"sex":"male"}}"#).unwrap();
+        assert!(avatar.badge.is_empty());
+        avatar.badge = "isard".into();
+        avatar.alias = "Ana42".into();
+        let value = serde_json::to_value(&avatar).unwrap();
+        assert_eq!(value["appearance"], serde_json::json!({"sex":"male"}));
+        assert_eq!(Avatar::from_local(&value.to_string()), Some(avatar));
+    }
+
+    #[test]
+    fn legacy_avatar_choices_are_ignored_and_never_saved_again() {
+        let avatar = Avatar::from_local(r#"{"alias":"Camille","summit":true}"#).unwrap();
+        assert_eq!(avatar.alias, "Camille");
+        assert_eq!(avatar.appearance.sex, None);
+        assert!(!avatar.appearance.female_runner());
+        let local = Avatar::from_local(
+            r#"{"appearance":{"sex":"female","runner":"male","portrait":"male"}}"#,
+        )
+        .unwrap();
+        assert!(local.appearance.female_runner());
+        let saved = serde_json::to_value(&local).unwrap();
+        assert_eq!(saved["appearance"], serde_json::json!({"sex":"female"}));
+        let account: Appearance =
+            serde_json::from_str(r#"{"sex":"male","runner":"female","portrait":"female"}"#)
+                .unwrap();
+        assert!(!account.female_runner());
+        assert!(Avatar::from_local(r#"{"appearance":{"sex":"other"}}"#).is_none());
+    }
+
+    #[test]
     fn athlete_card_read_only_and_all_adjustments_are_labeled() {
         let mut p = crate::physio::profile::tests::draft()
             .validate(true)
             .unwrap();
-        p.aptitudes.poles = 5;
+        p.aptitudes.poles = 73;
         let html = card(&p);
         assert!(!html.contains("<input") && !html.contains("<button"));
         assert_eq!(html.matches("ath-line ath-zone").count(), 5);
-        assert!(html.contains("Maîtrise des bâtons") && html.contains("data-rating=\"5\""));
+        assert!(html.contains("Maîtrise des bâtons") && html.contains("width:73%"));
         let fields = controls(p.aptitudes);
+        assert!(fields.contains("73/100"));
+        assert_eq!(fields.matches(r#"min="0" max="100" step="1""#).count(), 9);
         for (key, label, hint, _) in p.aptitudes.rows() {
             assert!(html.contains(label));
             assert!(fields.contains(hint));

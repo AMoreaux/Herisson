@@ -53,8 +53,12 @@ sac » (`Sac::mass_g`) and in the live carried mass of the Réaliste
 (`Modifiers::carried_kg`, Minetti's cost per kg of body + load —
 approximation known to be imperfect depending on where the load sits).
 
-No layer typed: the thermal balance is inactive — no state, `g_V = 1`, no
-Souffle change; the Réaliste is the US-29 one bit for bit.
+En solo, sans vêtement porté au départ, le moteur suppose un maillot long et
+un short (0,26 clo, comme en compétition). Cette tenue implicite reste en
+place sous une veste ajoutée. Elle ne modifie ni la masse du sac ni les
+indices des commandes. Elle se mouille et sèche comme une couche ordinaire.
+Retirer la dernière couche d’une tenue déclarée laisse le coureur sans
+isolation. Sans météo, le bilan reste inactif.
 
 ## IREQ (ISO 11079)
 
@@ -92,16 +96,21 @@ the same rule on the extrapolated IREQ_neutral (with the floor below).
     banner's altitude (the US-25 / US-27 reference effort) and its speed.
 - Air: `t_a = Conditions::t_c` at the runner, `RH = rh_pct`.
 - Wind at body height = 10 m wind × 2/3 (factor of the JAG/TI 2001 wind
-  chill, hypothesis). Relative air velocity `v_ar = √(v_wind² + v_run²)`
-  (mean wind direction, hypothesis), clamped to [0,4 ; 10] m/s (the I_a,r
-  fit degenerates at high speed). Walking-speed term `min(v_run, 1,2)`.
+  chill, hypothesis). The relative velocity combines travel
+  and wind vectors, with crosswind as fallback, clamped to 0.4 to 10 m/s.
+  The walking term is limited to 1.2 m/s.
 
 ## Effective insulation
 
-1. **Wetting (hypothesis):** under rain or snow (`precip_mm_h ≥ 0,1`), each
-   worn non-waterproof layer loses 50 % of its clo, unless a waterproof layer
-   is worn — it is supposed on top and protects those under it. No
-   accumulation nor drying; sweat wetting is out of scope.
+1. **Mouillage.** À partir de 0,1 mm/h, les couches exposées perdent
+   progressivement jusqu’à la moitié de leur isolation, moins pour le
+   mérinos. À intensité égale, le mouillage sous la neige prend jusqu’à
+   quatre fois plus de temps que sous la pluie. La fraction de neige suit
+   celle du moteur météo. Un imperméable bloque les nouveaux apports. Le
+   séchage est plus lent sous la veste ou dans le sac. La barre statique
+   de préparation suppose la saturation. L’aperçu en course simule les
+   30 s d’arrêt et la première seconde de reprise à effort, allure et vent
+   inchangés, sur une copie de la tenue déjà humide.
 2. **Wind and movement:** resultant insulation of the ISO 7933:2004 PHS
    program (Malchaire et al. 2001; the ISO 9920 dynamic correction):
    `I_T = I_cl + 0,111 / f_cl`;
@@ -114,31 +123,67 @@ the same rule on the extrapolated IREQ_neutral (with the floor below).
 
 Air permeability of the fabrics (ISO 11079's `p`) is not modelled.
 
-## Thermal state and effects
+## Jauge et effets en course
 
-- Raw: **Froid** when `I_cl,r < IREQ_min` (domain only); **Chaud** when
-  `I_cl,r > max(IREQ_neutral, 0,2 clo)` — the 0,2 clo floor (hypothesis)
-  means a light running kit never counts as over-dressed; **Confort**
-  otherwise.
-- A change must last **30 s** (`maintien_s`) to be retained (no flicker).
-  The session starts in Confort.
-- **Froid** (page US-31, « volontairement doux »): HR and the intensity cap
-  unchanged; the Souffle recharges 30 % slower
-  (`Modifiers::souffle_refill_scale = 0,70`, `souffle_recharge_froid = 0,30`);
-  pill « Vous avez froid · Sac : O » for 6 s on entering, again every 10 min
-  in Froid. It never replaces low reserves, the 45 min reminder,
-  « Déshydratation » or « Remplissage »; it may replace « Point d'eau » or
-  « Flasques vides ».
-- **Chaud:** `g_V = min(1,5 ; 1 + 0,5 × excess)` (excess in clo above
-  `max(IREQ_neutral, 0,2)`), times the US-29 sweat. More sweat → a lower
-  replaced share and a larger deficit → the US-29 drift factor (Hamilton) and,
-  beyond −2 %, the cap. No second drift path. `g_V = 1` in Confort and Froid.
+Le libellé de tenue se stabilise au bout de 30 s. Le froid vestimentaire
+signale une isolation sous le minimum IREQ dans son domaine. Le chaud
+vestimentaire signale un excès au-dessus du maximum entre IREQ neutre et
+un plancher de 0,15 à 0,20 clo. Le multiplicateur de sueur augmente dès
+l’excès brut, jusqu’à 1,5. Une tenue confortable peut donc coexister avec
+une forte fatigue due à la chaleur ambiante.
+
+### Lire la jauge thermique
+
+Le curseur représente la différence entre les charges de chaleur et de froid.
+À gauche, le froid domine. À droite, la chaleur domine. Le vert indique
+la zone d’équilibre, jusqu’à 8 points d’écart entre les charges. Les deux charges peuvent encore être présentes au
+centre. Les effets de la fatigue et les alertes de froid restent indépendants
+de la position du curseur.
+
+L’échelle de jeu attribue 2 °C simulés à chaque demi-jauge. La tendance
+compare les positions à 60 secondes de jeu d’intervalle et ramène la
+variation à une heure. Elle décrit le mouvement récent du curseur et
+ne prédit ni la température corporelle ni celle de l’air. Par exemple,
+une charge de froid qui passe de 63,7 % à 61,2 % en une minute, sans
+chaleur, donne **→ +3 °C/h**. Une variation inférieure à 0,3 point
+affiche **Stable**. Sans minute de référence, seul l’état est affiché.
+
+Le bilan garde les durées d’exposition et les pics privés, y compris les
+charges résiduelles en récupération. Seuls les maxima par secteur repartent
+de zéro au passage suivant. Les anciennes sauvegardes sans mesures gardent
+les informations disponibles.
+
+Les coefficients de [thermal_load.rs](../crates/pyren3d-terrain/src/physio/thermal_load.rs)
+sont des choix de jeu. Le modèle à intensité continue utilise la plus
+élevée des deux charges pour le coût métabolique. Les zones de FC fixes
+conservent leur logique de commande.
+
+- La contrainte de chaleur commence doucement dès 11 °C apparents, croît
+  plus vite entre 21 et 33 °C puis tend progressivement vers une limite.
+  Elle varie avec l’effort et l’aptitude chaleur. Le plafond de 12 bpm
+  concerne toujours la composante cardiaque directe.
+- La chaleur de l’air s’accumule avec une constante de 35 min, l’excès de
+  couches avec 15 min. On prend le maximum, puis 20 % de la composante la
+  plus faible pondérés par la marge restante jusqu’à 100 %. Aucune
+  constante ne bascule au passage du seuil cardiaque.
+- Le froid dépend de la marge d’isolation autour du minimum (±0,08 clo).
+  Le terme sec décroît entre 6 et 10 °C dans l’air. La tenue humide perd
+  déjà de son isolation. Le refroidissement supplémentaire peut subsister
+  jusqu’à 15 °C, dans la limite de 5 % de charge cible. Il alimente aussi
+  la récupération et la mémoire du froid. Le terme le plus élevé des deux
+  commande la recharge du souffle (jusqu’à 30 % plus lente), la charge
+  aiguë (15 min) et la mémoire du froid (12 h).
+- La récupération aiguë a une constante de 9 min modulée par l’état du
+  coureur. Un arrêt laisse évoluer les charges, une pause du jeu les fige.
+  Le bilan distingue temps de tenue froide ou chaude, plages IREQ et
+  exposition. Chaque seconde de contrainte active est affectée à sa
+  cause principale. Une seconde de récupération ne compte dans aucune
+  durée d’exposition.
+
+Voir [le protocole de comparaison](validation-trail.md#comparaison-thermique).
 
 ## Réaliste
 
-- HUD: « Thermique » cell next to Eau (with layers): `confort`, `froid`
-  (cyan), `chaud` (amber), « · couche 25 s » during a change; « — » without
-  weather.
 - Sac (no new key; O; opening it does not pause): the run's layers with
   « Mettre » / « Retirer ». Each change counts at once and stands the runner
   **30 s** (like « Remplir »); one at a time, not in pause, not during a
@@ -186,13 +231,14 @@ IREQ indicative.
 `g_v_pente_par_clo` 0,5, `g_v_max` 1,5, `maintien_s` 30, `changement_s` 30,
 `rappel_froid_s` 600. Each has its note (`vetements_*`).
 
-## Limits
+## Limites
 
-ISO texts not accessed (formulas from the published programs, to verify);
-clo defaults approximate; no permeability, no sweat wetting, no drying; the
-waterproof layer is supposed outermost whatever the Sac's order; `t_r = t_a`
-(no sun, no radiation from snow); the effect on the pace is deliberately
-limited to the Souffle (no simple published law).
+Les équations issues des programmes publiés restent à vérifier dans les
+normes ISO. Les valeurs d’isolation par défaut sont approximatives.
+Le modèle ignore le mouillage par la sueur et place la couche imperméable
+à l’extérieur, quel que soit l’ordre du sac. La température radiante est
+prise égale à la température de l’air, sans apport solaire ni rayonnement
+de la neige. Les effets sur l’allure restent des hypothèses de jeu.
 
 ## Hooks (dev, headless tests)
 
@@ -216,11 +262,13 @@ limited to the Souffle (no simple published law).
   layer (`most_insulating_packed`), or the waterproof one under rain
   (`waterproof_packed`, `Balance::wetted`), or remove the outer layer when
   hot (`outer_worn`), through `Realiste::toggle_layer` (30 s each).
+  During a rain decision, a reserved shell does not prevent selection
+  of an available fleece. The base layer stays under the shell.
 - Alert « Froid persistant sans couche disponible »: `state() == Froid` and
   `most_insulating_packed() == None`.
 - Bilan rows « Part du temps sous / dans / au-dessus de la plage IREQ »
   (`ThermalBilan::band_s`), « temps Vous avez froid » (`froid_s`),
-  « changements de couche » (`changes`).
+  « temps trop couvert » (`chaud_s`), « changements de couche » (`changes`).
 - Timestamped events: `Thermal::events` (`t_s` session time, index, worn);
   the GPX immobile points of a change are the 30 s of `change_left_s`.
 

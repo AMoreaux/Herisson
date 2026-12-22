@@ -63,6 +63,37 @@ fn scenario(id: ScenarioId) -> SimWeather {
     )))
 }
 
+#[test]
+fn departure_weather_uses_the_scene_hour_and_route_coordinates() {
+    use crate::weather::series::LocalGeo;
+    use crate::weather::CellKey;
+
+    let wx = scenario(ScenarioId::Chaud);
+    let morning = wx.at_position(at(7), [0., 0., 2_138.]).unwrap();
+    assert!((morning.t_c - 16.768).abs() < 1e-6);
+    assert!((morning.wind_kmh() - 2.2).abs() < 1e-6);
+    let noon = wx.at_position(at(12), [0., 0., 2_138.]).unwrap();
+    assert!((noon.t_c - 24.868).abs() < 1e-6);
+
+    // Two cached cells at the same elevation. The route starts in the
+    // eastern cell, while the camera last requested the western one.
+    let mut ws = wx.series().unwrap().clone();
+    let mut east = ws.cells[0].clone();
+    east.cell = CellKey::of(42.65, 0.75);
+    for hour in &mut east.rows {
+        hour.t_c -= 10.;
+        hour.wind_kmh += 20.;
+    }
+    ws.cells.push(east);
+    ws.geo = Some(LocalGeo::around(0., 0., &|x, y| {
+        (0.65 + x * 1e-5, 42.65 + y * 1e-5)
+    }));
+    let weather = SimWeather::Series(Arc::new(ws));
+    let local = weather.at_position(at(7), [10_000., 0., 2_138.]).unwrap();
+    assert!((local.t_c - 6.768).abs() < 1e-6);
+    assert!((local.wind_kmh() - 22.2).abs() < 1e-6);
+}
+
 fn setup(weather: SimWeather, start_h: u32) -> Setup {
     Setup {
         start_unix_s: at(start_h),
@@ -79,7 +110,7 @@ fn setup(weather: SimWeather, start_h: u32) -> Setup {
 fn rock(z: f64, len: f64) -> RouteProfile {
     let parts = vec![vec![[0.0, 0.0], [len, 0.0]]];
     let mut r = profile_of(&parts, &|_, _| Some(z), false);
-    for q in &mut r.pts {
+    for q in std::sync::Arc::make_mut(&mut r.pts) {
         q.difficulty = Some(Difficulty::T3);
         q.surface = Surface::Rock;
         q.ground = Ground {
@@ -142,6 +173,60 @@ fn meteo_events(s: &Sortie) -> Vec<(u32, MeteoEvent)> {
 /// AC6: same preparation, same scenario: ×1, ×50 and the ghost give the
 /// same samples, aggregates and events, soil humidity and gear gestures
 /// included.
+#[test]
+fn wind_follows_the_route_and_actual_manual_displacement() {
+    let run = |direction, manual: bool, fixed_zone: bool| {
+        let id = ScenarioId::Chaud;
+        let mut v = id.scenario().values;
+        v.t_c = 12.;
+        v.wind_kmh = 32.;
+        v.wind_dir_deg = direction;
+        let mut r = rt(&gear(&[]));
+        if !fixed_zone {
+            r.control.set_intensity(60);
+        }
+        let mut s = Sortie::new(
+            r,
+            Some(rock(1000., 500.)),
+            setup(
+                SimWeather::Fixed {
+                    values: v,
+                    source: crate::weather::Source::Scenario(id),
+                },
+                10,
+            ),
+        );
+        s.start(!manual, [0., 0., 1000.]);
+        let motion = if manual {
+            Motion::Manual(ManualInput {
+                pos: [1., 0., 1000.],
+                moved_m: 1.,
+                slope: 0.,
+                difficulty: Some(Difficulty::T3),
+                surface: Surface::Rock,
+                boost: false,
+            })
+        } else {
+            Motion::Route
+        };
+        s.step(motion);
+        (
+            s.rt.mods.wind_alignment.unwrap(),
+            s.samples[0].speed_mps,
+            s.rt.last_load.wind,
+        )
+    };
+    for manual in [false, true] {
+        let head = run(90., manual, false);
+        let tail = run(270., manual, false);
+        assert!(head.0 > 0.99 && tail.0 < -0.99);
+        assert!(head.2 > 0. && tail.2 < 0.);
+    }
+    for fixed in [false, true] {
+        assert!(run(90., false, fixed).1 < run(270., false, fixed).1);
+    }
+}
+
 #[test]
 fn ac6_determinism_x1_x50_and_ghost_with_the_evolving_weather() {
     let kit = gear(&[Item::Crampons, Item::Batons]);

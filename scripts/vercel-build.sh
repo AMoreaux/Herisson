@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the static Pyrénées 3D site that Vercel publishes from Git.
+# Build the static Hérisson site that Vercel publishes from Git.
 #
 # Hobby builds are cancelled at 45 minutes. Vercel restores everything under
 # .vercel/cache after a successful build, so the toolchain, Cargo artifacts,
@@ -266,7 +266,7 @@ verify_dist() {
   local max_level samples expected level side actual_bytes expected_bytes
   local wasm_files js_files tile_files
   shopt -s nullglob
-  wasm_files=("${DIST}"/*_bg.wasm)
+  wasm_files=("${DIST}"/pyren3d-viewer-*_bg.wasm)
   js_files=("${DIST}"/*.js)
   shopt -u nullglob
 
@@ -324,7 +324,7 @@ verify_dist() {
 }
 
 main() {
-  step "Pyrénées 3D static build (${ROOT})"
+  step "Hérisson static build (${ROOT})"
   ensure_build_tools
   isolate_path
   mkdir -p "$CACHE"

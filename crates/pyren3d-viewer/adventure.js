@@ -1,0 +1,1372 @@
+import { exploration } from "./adventure-exploration.js";
+import { mountFeed, nextGoals, trailEvents } from "./adventure-feed.js";
+import { adventureRoute } from "./home.js";
+import { orderButton, refreshReadings, serviceView, sleepLabel } from "./adventure-services.js";
+import { navigation } from "./adventure-navigation.js";
+import { refugeRoom } from "./adventure-room.js";
+import { button, gearTime, drop, lanternTime, setText } from "./adventure-ui.js";
+import { esc } from "./course.js";
+import { previewOffers } from "./adventure-expeditions.js";
+import {
+  renderBook, journalMission, summitChoices,
+  routePreview,
+  metres,
+  num,
+  drops,
+  names,
+  clock,
+  slotNames,
+  comparison,
+  searchPlaces,
+} from "./adventure-carnet.js";
+
+const command = (op, extra = {}) => {
+  const response = JSON.parse(window.pyren3dCourse(JSON.stringify({ action: "adventure", op, ...extra })));
+  if (response.error) throw new Error(response.error);
+  if (response.journey?.guide) {
+    for (const item of response.pack?.shop ?? []) {
+      if (item.price > 0) {
+        item.sponsored = true;
+        item.price = 0;
+      }
+    }
+  }
+  return response;
+};
+export { command as adventureCommand };
+const heading = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
+const book =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4a2 2 0 0 1 2-2h12v17H7a2 2 0 0 0 0 4h12M5 4v17m3-8 3-5 2 3 1-1 2 3H8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';
+
+export function mapPlace(place, route, enter = false) {
+  const kinds = { refuge: place.guarded ? "Refuge gardé" : "Refuge", sommet: "Sommet", lac: "Lac", col: "Col", eau: "Point d’eau", bivouac: "Bivouac" };
+  const details = [kinds[place.kind] || "Lieu visité"];
+  if (place.alt != null) details.push((place.estimated ? "≈ " : "") + num(place.alt) + " m");
+  const metrics = enter ? ["Sur place"] : route
+    ? [metres(route.metres), "D+ " + num(route.up) + " m", "≈ " + clock(route.seconds)]
+    : [metres(place.distance) + " à vol d’oiseau"];
+  const services = place.kind === "eau" ? (place.potable ? "Eau potable dans le jeu" : "Eau non garantie") : place.guarded ? ["Eau", place.meal && "Repas", "Repos"].filter(Boolean).join(" · ") : "";
+  const warning = route?.access?.firstBlock?.reason || route?.access?.reason;
+  return '<button class="av-pin-close" aria-label="Fermer">×</button><small>' + esc(details.join(" · ")) +
+    '</small><h2 id="av-place-title">' + esc(place.name) + '</h2><strong>' + esc(metrics.join(" · ")) +
+    '</strong>' + (services ? "<p>" + services + "</p>" : "") +
+    (warning ? '<p role="status">' + esc(warning) + '</p>' : "") +
+    '<button class="av-pin-go">' + (enter ? "Entrer au refuge" : warning ? "Approcher" : "Rejoindre") + '</button>';
+}
+
+export function mapPlayer(peer) {
+  return '<button class="av-pin-close" aria-label="Fermer">×</button><small>Joueur · ' +
+    esc(metres(peer.distance)) + ' à vol d’oiseau</small><h2 id="av-place-title">' +
+    esc(peer.name) + '</h2><p role="status">Le trajet s’adapte à ses déplacements. À moins de 30 m, tu le suis automatiquement.</p>' +
+    '<button class="av-pin-go">Rejoindre</button>';
+}
+
+function placeIcon(kind) {
+  const shape = {
+    player: "M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a8 5 0 0 1 16 0v2",
+    refuge: "M3 11 12 3 21 11M5 10V21H19V10M10 21V14H14V21",
+    sommet: "M2 20 12 3 22 20ZM8 10 11 12 14 10 16 11",
+    lac: "M2 10 8 4 14 10 18 6 22 10M2 14Q5 12 9 14T16 14T22 14M2 19Q5 17 9 19T16 19T22 19",
+    col: "M2 5 10 14H14L22 5M12 14V3M12 3H18L16 6H12",
+  }[kind] || "M12 22S4 14 4 10A8 8 0 1 1 20 10Q20 14 12 22ZM15 10A3 3 0 1 1 9 10A3 3 0 1 1 15 10";
+  const ns = "http://www.w3.org/2000/svg";
+  const icon = document.createElementNS(ns, "svg");
+  const path = document.createElementNS(ns, "path");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  path.setAttribute("d", shape);
+  icon.append(path);
+  return icon;
+}
+
+export function lampStatus(j) {
+  if (j.lampPct == null) return "";
+  if (!j.lampPct) return "Frontale vide";
+  if (j.lampPct <= 20) return "Frontale faible · " + j.lampPct + " %";
+  return j.lamp ? "Frontale · " + j.lampPct + " %" : "";
+}
+
+export function packStatus(j) {
+  if (j.rest?.kind === "recovery") return "";
+  const c = j.cold;
+  const protection = c?.blanket ? "Couverture " + clock(Math.ceil(c.blanket / 3.25)) : "";
+  const lantern = j.camp?.lantern;
+  const lighting = lantern && "Lanterne · " + lanternTime(lantern.remaining);
+  return [c?.alert && c.label, protection, lampStatus(j), lighting].filter(Boolean).join(" · ");
+}
+
+export function nextStep(j, gps) {
+  if (j.distress) return "Secours · " + clock(Math.ceil(j.distress.remaining));
+  if (j.incident) return "Imprévu · " + j.incident.title;
+  if (j.camp && j.rest?.kind === "nap") return "Sieste · " + clock(Math.ceil(j.rest.remaining));
+  if (j.camp && j.rest?.kind === "sleep") return "Sommeil · " + clock(Math.ceil(j.rest.remaining));
+  if (j.camp?.cooking) return "Cuisson · " + clock(Math.ceil(j.camp.cooking.remaining / 3.25));
+  if (j.busy > 0) return gearTime(j.busyLabel, j.busy);
+  if (j.camp) return j.camp.remaining > 0
+    ? "Montage · " + clock(Math.ceil(j.camp.remaining / 3.25))
+    : "Bivouac · " + j.camp.name;
+  if (j.door && !j.busy && !j.rest) {
+    if (j.door.ready) return "Entrer au refuge";
+    if (gps == null) return "Vers la porte · " + metres(j.door.distance);
+  }
+  if (j.waiting) return "Cordée en attente";
+  if (j.effect) return j.effect.title + " · " + clock(j.effect.remaining / 3.25);
+  if (j.rest?.kind === "recovery" && j.rescueCause)
+    return j.rescueCause[0].toUpperCase() + j.rescueCause.slice(1) + " · Récupération " + clock(Math.ceil(j.rest.remaining));
+  if (j.rest)
+    return (
+      (j.rest.kind === "nap" ? "Sieste" : j.rest.kind === "sleep" ? "Sommeil" : "Récupération") +
+      " · " +
+      clock(Math.ceil(j.rest.remaining))
+    );
+  if (j.guarded) return "Refuge · Boutique";
+  if (j.goal && gps == null)
+    return "Rejoindre · " + (j.goal.name || "Hospice de France") + " · " + metres(j.goal.distance) + " " + heading[Math.round(j.goal.bearing / 45) % 8];
+  return "";
+}
+
+// Blocked sectors can be inspected. Only the engine can authorise setup.
+export function campPreviewPanel(row, sites) {
+  const sectors = heading.map((label, index) => {
+    const site = index === row.site ? row : sites.find(s => s.site === index);
+    if (!site) return "";
+    const title = esc(site.direction + (site.error ? " · " + site.error : ""));
+    return button("camp-turn", label, String(index),
+      'aria-label="' + title + '" title="' + title + '" aria-pressed="' + (index === row.site) +
+      '" class="' + (site.error ? "blocked" : "open") + '"');
+  }).join("");
+  const wind = row.windKmh == null ? "Météo indisponible" :
+    row.windKmh ? "Vent " + esc(row.windFrom) + " · " + num(row.windKmh) + " km/h" : "Vent calme";
+  const detail = row.error ? esc(row.error) : "Pente " + num(row.slope) + " % · " + esc(row.ground);
+  const verdict = row.error ? "Bloqué" : "Disponible";
+  return '<header><span>Aperçu 3D · ' + esc(row.name) + '</span><strong>' + verdict + '</strong></header>' +
+    '<div class="av-bearings" role="group" aria-label="Direction de l’abri">' + sectors + '</div>' +
+    '<div class="av-survey" role="status"><div><b>' + esc(row.direction) + '</b> · ' + detail + '</div>' +
+    '<div>Entrée ' + esc(row.entrance) + ' · ' + wind + '</div>' +
+    (row.error ? "" : '<div>' + (row.wind ? esc(row.wind) + ' · ' : '') +
+      'Récupération estimée <b>' + num(row.qualityPct) + ' %</b></div>') + '</div>' +
+    '<footer>' + button("camp-cancel", "Annuler") +
+    button("camp-confirm", "Monter · " + num(row.minutes) + " min de jeu", "", row.error ? "disabled" : "") +
+    '</footer>';
+}
+
+export function consumablePreview(pack, item) {
+  const before = { g: pack.massG, room: pack.capacityMl - pack.usedMl };
+  const after = { ...before };
+  if (item.kind !== "meal" && item.defaultSlot !== "reserve") {
+    after.g += item.deltaG;
+    if (item.defaultSlot === "bag") after.room -= item.volumeMl;
+  }
+  return { before, after };
+}
+
+export function adventureDesk() {
+  const controls = document.createElement("section");
+  controls.id = "av-quick";
+  controls.hidden = true;
+  controls.setAttribute("aria-label", "Aventure");
+  controls.innerHTML =
+    `<button data-av="book" type="button">` +
+    book +
+    "Carnet <span>" +
+    drop +
+    '<b>0</b></span></button><button type="button" id="av-goal" class="av-goal" data-av="suggest" hidden></button>';
+  const dialog = document.createElement("dialog");
+  dialog.id = "av-dialog";
+  dialog.className = "av-dialog";
+  dialog.setAttribute("aria-labelledby", "av-heading");
+  dialog.innerHTML =
+    `<header><button type="button" data-av="back" aria-label="Retour au carnet">‹</button><h2 id="av-heading"></h2><strong>` +
+    drop +
+    `<b id="av-balance"></b></strong><button type="button" aria-label="Fermer" data-av="close">×</button></header>
+    <div class="av-scroll" tabindex="-1"></div>
+    <button data-av="resume" class="av-primary" hidden>Pause automatique · Reprendre</button>
+    <p class="av-notice" role="status" hidden></p>
+    <footer><button type="button" data-av="sync" id="adventure-sync"><span id="adventure-status">Enregistré sur cet appareil</span> ›</button></footer>`;
+  const party = document.createElement("section");
+  party.id = "adventure-party";
+  party.hidden = true;
+  const optics = document.createElement("div");
+  optics.id = "av-optics";
+  optics.hidden = true;
+  optics.innerHTML =
+    '<button data-av="observe">Identifier</button><button data-av="sight">Ranger</button><span role="status"></span>';
+  const marker = document.createElement("div");
+  marker.id = "av-reticle";
+  marker.hidden = true;
+  const gap = document.createElement("span");
+  gap.className = "av-gap";
+  const pack = document.createElement("button");
+  pack.type = "button";
+  pack.dataset.av = "pack";
+  pack.hidden = true;
+  controls.append(pack, gap);
+  const feed = mountFeed(controls);
+  const onTrail = trailEvents(feed.announce);
+  let sleepingSkills;
+  const placement = document.createElement("section");
+  placement.id = "av-placement";
+  placement.hidden = true;
+  placement.setAttribute("aria-label", "Aperçu de l’emplacement du bivouac");
+  document.body.append(controls, dialog, party, optics, marker, placement);
+  let group, syncParty;
+  function enableGroup() {
+    group = import("./adventure-party.js")
+      .then((m) => {
+        m.installParty(command, compass);
+        syncParty = m.updateParty;
+        syncParty(live);
+        return m;
+      })
+      .catch(() => {
+        group = null;
+        notice("Cordées momentanément indisponibles.");
+      });
+  }
+  const at = (s) => dialog.querySelector(s),
+    content = at(".av-scroll"),
+    resume = at('[data-av="resume"]'),
+    goal = controls.querySelector(".av-goal");
+  let live = null,
+    state,
+    page = "book",
+    remote = "",
+    questOrder = "ready",
+    gear = {},
+    sections = {},
+    serial = 0,
+    timer,
+    lastIncident,
+    lastReport;
+  function notice(text) {
+    clearTimeout(timer);
+    at(".av-notice").textContent = text;
+    at(".av-notice").hidden = !text;
+    if (text) timer = setTimeout(() => notice(""), 4700);
+  }
+  let thumbnails;
+  function showProducts() {
+    thumbnails?.disconnect();
+    const canvases = content.querySelectorAll("canvas[data-product]");
+    if (!canvases.length) return;
+    const pack = gear.stock || state.pack;
+    const catalogue = gear.stock || page === "shop" || page === "kitchen" || gear.section === "reserve";
+    const rows = catalogue ? [...pack.items, ...pack.shop] : pack.items;
+    const items = new Map(rows.map(item => [item.id, item]));
+    import("./adventure-avatar.js").then(({ thumbnail }) => {
+      if (!dialog.open || !canvases[0].isConnected) return;
+      // Only draw nearby cards, once each, including after a filter change.
+      thumbnails = new IntersectionObserver((entries, observer) => {
+        for (const { target, isIntersecting } of entries) {
+          if (!isIntersecting || !target.isConnected) continue;
+          observer.unobserve(target);
+          thumbnail(target, items.get(target.dataset.product));
+        }
+      }, { root: content, rootMargin: "200px" });
+      for (const canvas of canvases) thumbnails.observe(canvas);
+    });
+  }
+  const trail = [];
+  let itineraryTrip, draftStages = [];
+  const stageRequest = () => draftStages.map(({ id, stay, options }) => {
+    if (stay) return { id, night: "refuge", stay };
+    return options ? { id, night: "camp", options } : id;
+  });
+  function stageDraft(info, suggested, editing = false) {
+    const plan = info.stages;
+    const { ids, completed, comparisons } = plan.saved.plan;
+    const nights = comparisons?.map(c => c?.refuge ? c.stay?.night ?? { service: "sleep", hours: 8 } : null);
+    const camps = comparisons?.map(c => c?.campBudget?.options);
+    const key = JSON.stringify([info.trip, ids, completed, nights, camps]);
+    if (itineraryTrip !== key) {
+      draftStages = [];
+      itineraryTrip = key;
+      editing = false;
+    }
+    plan.editing = editing;
+    if (ids.length && !editing) {
+      draftStages = ids.slice(completed).map((id, i) => ({ id, stay: nights?.[completed + i], options: camps?.[completed + i] }));
+    } else {
+      const available = (id, index) => plan.places.find(p => p.id === id && (index || !p.here && id !== ids[completed - 1]));
+      if (!ids.length && suggested && available(suggested, 0) && suggested !== draftStages[0]?.id) draftStages = [{ id: suggested }];
+      if (!draftStages.length) draftStages = [{ id: info.journey.pin || "" }];
+      draftStages = draftStages.map(({ id, stay, options }, i) => {
+        const site = available(id, i);
+        if (!site || draftStages[i - 1]?.id === id) return { id: "" };
+        if (i + 1 === draftStages.length) return { id };
+        return { id, stay: site.guarded ? stay : null, options };
+      });
+    }
+    plan.ids = draftStages.map(stage => stage.id);
+    plan.stays = draftStages.map(stage => stage.stay);
+    plan.camps = draftStages.map(stage => stage.options);
+  }
+  function editStages(index, field = "stage") {
+    stageDraft(state, null, true);
+    delete state.stages.result;
+    const selector = '[data-' + field + '="' + index + '"]';
+    paint(true, selector);
+    at(selector)?.scrollIntoView({ block: "nearest" });
+  }
+  const questPage = () => page === "advice" || page === "board";
+  const singleColumn = () => window.matchMedia("(max-width: 760px)").matches;
+  const hasList = () => page === "board" && gear.quest && singleColumn();
+  function load(view = page, id = remote, keep = false, section = view, quest = "") {
+    const editing = keep && state?.stages?.editing;
+    const chest = view === "pack" && (keep ? gear.section : section) === "reserve";
+    state = command("info", { view: chest ? "reserve" : view === "outings" ? "passport" : view, id });
+    state.dailyRoute = adventureRoute;
+    if (state.status.distress) {
+      view = "rescue";
+      trail.length = 0;
+    }
+    if (["incident", "book", "report"].includes(view) || !state.here?.guarded) trail.length = 0;
+    if (!keep) {
+      sections = {};
+      gear = { section, quest };
+    }
+    if (view === "autonomy" && state.stages) stageDraft(state, !keep && trail.at(-1)?.target, editing);
+    page = view;
+    remote = id;
+    if (page === "kitchen") gear.minute = Math.floor((live?.scene || 0) / 60);
+    if (questPage()) {
+      gear.order = questOrder;
+      gear.trips = previewOffers(state, command);
+      if (gear.stock) gear.stock = state.status.room && state.here?.guarded &&
+        gear.trips.some(t => t.site.id === gear.quest) ? command("info", { view: "reserve" }).pack : null;
+      if (gear.quest && !gear.trips.some(item => item.site.id === gear.quest) &&
+          !["isard", "dplus1500"].includes(gear.quest)) gear.quest = "";
+    }
+    paint(keep);
+  }
+  // Keep this breakpoint in sync with .av-workbench in adventure.css.
+  const compactShop = window.matchMedia("(max-width: 800px), (max-height: 510px)");
+  compactShop.addEventListener("change", () => {
+    if (dialog.open && page === "shop") paint(true);
+  });
+  function paint(keep, focus, change) {
+    const y = keep ? content.scrollTop : 0;
+    const questScroll = keep && questPage() ? [...content.querySelectorAll(".av-quests > div")].map(panel => panel.scrollTop) : [];
+    if (keep && at(".av-list")?.clientHeight) gear.scroll = at(".av-list").scrollTop;
+    const detailTop = keep && !focus && change !== "filter" ? at(".av-info")?.scrollTop : 0;
+    const active = keep ? document.activeElement : null;
+    const field = active?.dataset?.field;
+    const caret = active?.selectionStart;
+    const draft = keep && at("#av-config")?.value;
+    const isGear = page === "pack" || page === "shop";
+    dialog.toggleAttribute("data-gear", isGear);
+    dialog.toggleAttribute("data-quests", questPage());
+    dialog.toggleAttribute("data-service", serviceView(page));
+    const token = ++serial;
+    const fieldPack = page === "pack" && !state.here?.guarded;
+    at("#av-balance").parentElement.hidden = fieldPack;
+    at("#av-heading").textContent = fieldPack ? "Mon sac" : isGear && !state.store ? "Matériel" : names[page] || "Carnet";
+    dialog.toggleAttribute("data-book", page === "book");
+    const emergency = !!state.status.distress;
+    at("[data-av=back]").hidden = emergency || page === "book" || page === "incident";
+    at("[data-av=close]").hidden = emergency;
+    dialog.toggleAttribute("data-emergency", emergency);
+    at("#av-balance").textContent = state.journey.guide ? "∞" : state.journey.drops;
+    if (fieldPack) {
+      gear.kit = null;
+      gear.section = "pack";
+    }
+    const compact = page === "shop" && compactShop.matches;
+    const panelOnly = compact && change === "selection";
+    const layers = page === "map" && !state.status.room && !state.status.distress && !live?.journal?.campPreview;
+    if (layers) {
+      if (live?.camera !== "map") command("explore-view");
+      explorer.start(state);
+    }
+    dialog.toggleAttribute("data-layers", layers);
+    const markup = layers ? explorer.panel(state) : renderBook(page, state, compact ? { ...gear, compact, panelOnly } : gear, command);
+    if (panelOnly) {
+      // Only a local selection changed. The grid and its drawn canvases remain valid.
+      const workbench = at(".av-workbench");
+      workbench.lastElementChild.outerHTML = markup;
+      workbench.toggleAttribute("data-selected", !!at(".av-detail[data-item]"));
+    } else if (change === "filter") {
+      // Keep the search field mounted while typing, including mobile IME composition.
+      const fragment = document.createElement("template");
+      fragment.innerHTML = markup;
+      const next = fragment.content.querySelector(".av-workbench");
+      at(".av-list").replaceWith(next.querySelector(".av-list"));
+      const workbench = at(".av-workbench");
+      workbench.lastElementChild.replaceWith(next.lastElementChild);
+      workbench.removeAttribute("data-selected");
+      workbench.toggleAttribute("data-outfit", next.hasAttribute("data-outfit"));
+    } else content.innerHTML = markup;
+    const expedition = trail.at(-1);
+    if (isGear && expedition?.need && !panelOnly && change !== "filter") {
+      const strip = document.createElement("button");
+      strip.className = "av-return-trip";
+      strip.dataset.av = "back-trip";
+      strip.textContent = "Retour à l’expédition";
+      try {
+        const { name, supplies: plan } = command("preview", { id: expedition.target, outing: true });
+        const water = expedition.need === "water";
+        const missing = water ? plan.needMl - plan.waterMl : plan.needG - plan.carbsG;
+        strip.textContent = "‹ " + name + " · " + (missing > 0 ? "Manque " + num(missing) + (water ? " ml" : " g de glucides") : water ? "Eau suffisante" : "Glucides suffisants");
+      } catch { /* The route may have become unavailable. */ }
+      at(".av-workbench").before(strip);
+    }
+    if (serviceView(page)) refreshReadings(content, live?.vitals, page);
+    const card = at(".av-detail[data-item]");
+    if (card) {
+      const item = (card.hasAttribute("data-offer") ? state.pack.shop : state.pack.items).find(i => i.id === card.dataset.item);
+      card.item = item;
+      if (card.querySelector(".av-compare")) compare(card, item);
+      if (card.querySelector("canvas")) inspect(card, false);
+    }
+    if (isGear && !at("[data-selected]")) gear.origin = gear.selected = "";
+    if (isGear && state.pack.busyS) {
+      for (const b of content.querySelectorAll("button[data-av]"))
+        if (["pitch", "lantern-on", "lantern-off", "lantern-charge", "cook", "fold", "camp-sleep", "camp-nap", "fill", "drink", "move", "eat", "light", "battery", "blanket", "load", "save", "kit-new", "kit-update", "pay"].includes(b.dataset.av))
+          b.disabled = true;
+    }
+    const parent = trail.at(-1)?.page;
+    const backLabel = parent === "pack" || (page === "autonomy" && !parent) ? (state.here?.guarded ? "Retour à l’équipement" : "Retour au sac")
+      : parent === "board" ? "Retour aux expéditions" : parent === "advice" ? "Retour au gardien"
+      : parent === "dorm" ? "Retour au dortoir" : parent === "bench" ? "Retour au coin du feu"
+      : parent === "refuge" || state.status.room && (questPage() || serviceView(page)) ? "Retour au refuge" : "Retour au carnet";
+    at("[data-av=back]").setAttribute("aria-label", gear.kit ? "Retour à l’équipement"
+      : gear.stock ? "Retour à l’expédition" : gear.selected || hasList() ? "Retour à la liste" : backLabel);
+    if (!dialog.open) dialog.showModal();
+    if (page === "report") feed.move(dialog);
+    if (at(".av-list")) at(".av-list").scrollTop = gear.scroll || 0;
+    if (at(".av-info")) at(".av-info").scrollTop = detailTop || 0;
+    if (draft && at("#av-config")) at("#av-config").value = draft;
+    const restore = field ? at('[data-field="' + field + '"]') : active?.id === "av-config" ? at("#av-config") : null;
+    const questButton = keep && questPage() && ["pin", "identify"].includes(active?.dataset.av)
+      ? at('[data-av="' + active.dataset.av + '"]') : null;
+    const serviceFocus = keep && serviceView(page) && active?.closest(".av-service")
+      ? active.name === "meal" ? at('input[name="meal"]:checked') : at('[data-av="' + active.dataset.av + '"]')
+      : null;
+    const target = restore || questButton || serviceFocus || (focus && at(focus));
+    (target?.getClientRects().length ? target : content).focus({ preventScroll: true });
+    if (restore && caret != null) restore.setSelectionRange(caret, caret);
+    content.scrollTop = y;
+    if (questScroll.length) content.querySelectorAll(".av-quests > div").forEach((panel, i) => {
+      panel.scrollTop = questScroll[i] || 0;
+    });
+    if (!panelOnly) showProducts();
+    if (page === "records")
+      import("./adventure-records.js")
+        .then((m) => {
+          if (token === serial) m.records(content, state.records, command, notice);
+        })
+        .catch(() => notice("Chronos momentanément indisponibles."));
+    for (const slot of content.querySelectorAll("[data-preview]")) {
+      try {
+        slot.innerHTML = routePreview(command("preview", { id: slot.dataset.preview }));
+      } catch (e) {
+        slot.textContent = e.message;
+      }
+    }
+    const canvas = content.querySelector("canvas[data-model]");
+    if (canvas)
+      import("./adventure-avatar.js").then((m) => {
+        if (token === serial) m.inspect(canvas, state.avatar, state.pack.items);
+      });
+  }
+  function goBack() {
+    if (gear.kit || gear.selected) return toList();
+    if (questPage() && gear.stock) return selectQuest(gear.quest);
+    if (hasList()) {
+      const id = gear.quest;
+      gear.quest = "";
+      paint(false);
+      const entry = at('.av-quest-row[data-id="' + CSS.escape(id) + '"]');
+      entry?.focus();
+      return;
+    }
+    const previous = trail.pop();
+    if (previous && state.here?.guarded) {
+      load(previous.page, "", false, previous.page, previous.quest);
+      const origin = at('[data-av="' + previous.action + '"]');
+      origin?.focus();
+      return;
+    }
+    if (page === "autonomy") return load("pack", "");
+    if (state.status.room && (questPage() || serviceView(page))) return dialog.close();
+    load("book", "");
+  }
+  function change(op, data, message) {
+    command(op, data);
+    load(page, remote, true);
+    notice(message);
+  }
+  function switchSection(section, options) {
+    if (at(".av-list")?.clientHeight) gear.scroll = at(".av-list").scrollTop;
+    sections[gear.section] = { ...gear, selected: "", kit: null };
+    const view = section === "shop" ? "shop" : "pack";
+    state = command("info", { view: section, id: "" });
+    page = view;
+    remote = "";
+    gear = options ? { section, ...options } : sections[section] || { section };
+    paint(false, gear.selected ? ".av-info" : '[data-av=section][aria-pressed=true]');
+  }
+  function showKit(name, updating = false) {
+    gear.selected = "";
+    gear.kit = { name, updating };
+    paint(true, name ? ".av-info" : "#av-config");
+  }
+  function toList() {
+    if (gear.kit) {
+      gear.kit = null;
+      return paint(true, "[data-av=kits]");
+    }
+    const id = gear.origin || gear.selected;
+    gear.origin = gear.selected = "";
+    paint(true, '[data-av=pick][data-id="' + CSS.escape(id) + '"]', "selection");
+  }
+  function compare(card, item) {
+    const pane = card.querySelector(".av-compare");
+    const pay = card.querySelector("[data-av=pay]");
+    const swap = item.replace
+      ? `<label><input type="checkbox"> Équiper et ranger l’ancien au coffre</label>` : "";
+    pane.innerHTML = `${swap}<div aria-live="polite"></div>`;
+    const result = pane.querySelector("[aria-live]");
+    const balance = state.journey.drops - item.price;
+    const update = () => {
+      const replace = pane.querySelector("input")?.checked ? item.replace.id : undefined;
+      const destination = card.querySelector("[data-destination]");
+      if (destination) destination.textContent = item.kind === "meal" ? "Sur place" : slotNames[replace ? "worn" : item.defaultSlot];
+      if (pay) {
+        pay.disabled = true;
+        if (balance < 0) destination.textContent += " · Il manque " + drops(-balance);
+      }
+      try {
+        // Consumables already carry their delivery slot and mass delta in the offer.
+        const trial = item.consumable
+          ? consumablePreview(state.pack, item)
+          : command("compare", { id: item.id, replace, hut: remote });
+        const reserve = !replace && item.defaultSlot === "reserve" && item.kind !== "meal";
+        result.innerHTML = (reserve && !pay ? "<p>Cet objet restera dans le coffre.</p>" : "") +
+          comparison(trial, state.journey.guide || item.requirement || (pay && balance < 0) ? null : balance) +
+          (!item.available && !item.requirement ? "<p>Indisponible pour le moment.</p>" : "");
+        if (pay) {
+          card.replaceId = replace;
+          pay.disabled = !item.available || balance < 0 || !!state.pack.busyS;
+        }
+      } catch (e) {
+        result.textContent = e.message;
+      }
+    };
+    pane.addEventListener("change", update);
+    update();
+  }
+  async function inspect(card, tryOn) {
+    const { inspect } = await import("./adventure-avatar.js");
+    if (!card.isConnected) return;
+    const item = card.item;
+    const visible = ["worn", "hand", "pocket", "strap"];
+    const slot = [item.slot, item.defaultSlot, ...(item.slots || [])].find(s => visible.includes(s)) || "worn";
+    const outfit = tryOn ? state.pack.items.filter(i => i.qty && i.id !== item.id &&
+      !(slot === "worn" && i.slot === "worn" && i.kind === item.kind)) : [];
+    const canvas = card.querySelector("canvas");
+    const fresh = canvas.cloneNode();
+    canvas.replaceWith(fresh);
+    inspect(fresh, tryOn ? state.avatar : null, [...outfit, { ...item, slot }]);
+  }
+  let candidate;
+  function showPlacement(id, site) {
+    const { candidate: row } = command("camp-preview", { id, site });
+    candidate = { id, site };
+    placement.innerHTML = campPreviewPanel(row, state.campSites[id]);
+    placement.classList.toggle("blocked", !!row.error);
+    placement.hidden = false;
+    if (dialog.open) dialog.close();
+    placement.querySelector('[aria-pressed="true"]').focus({ preventScroll:true });
+  }
+  function hidePlacement() {
+    placement.hidden = true;
+    placement.replaceChildren();
+    candidate = null;
+  }
+  function cancelPlacement() {
+    const {id, site} = candidate;
+    command("camp-preview-close");
+    hidePlacement();
+    load("pack", "", true);
+    const origin = at('[data-av="camp-preview"][data-id="' + CSS.escape(id) + '"]');
+    const select = origin?.closest(".av-camp-sites")?.querySelector("select");
+    if (select?.querySelector('option[value="' + site + '"]:enabled')) {
+      select.value = String(site);
+      select.dispatchEvent(new Event("change", { bubbles:true }));
+    }
+    origin?.focus();
+  }
+  function selectQuest(id, stock = null) {
+    gear.stock = stock;
+    const list = at(".av-quest-list");
+    const scroll = list?.scrollTop;
+    gear.quest = id;
+    paint(false, ".av-quest-detail");
+    if (list && !singleColumn()) at(".av-quest-list").scrollTop = scroll;
+    if (!list && singleColumn()) at(".av-quest-detail").scrollIntoView({ block: "start" });
+  }
+  function confirmObjective(id) {
+    return !id || !state.journey.pin || state.journey.pin === id ||
+      window.confirm("Remplacer l’objectif actuel ? La progression de sa prime sera réinitialisée.");
+  }
+  function travel(id, op = "gps", activate = false) {
+    const current = live.suspendedWalk || (live.walkRemaining != null && live.walkName !== "À vue" && live.walkName);
+    if (current && !window.confirm("Remplacer l’itinéraire « " + current + " » par ce trajet ?")) return;
+    let activated = false;
+    try {
+      if (activate) {
+        if (!confirmObjective(id)) return;
+        command("pin", { id });
+        activated = true;
+      }
+      command(op, op === "plan-guide" ? { id, trip: state.trip, expected: state.stages.saved.plan } : { id });
+      compass.aim(null);
+      if (live.paused) document.getElementById("rh-pause").click();
+      dialog.close();
+    } catch (error) {
+      if (activated) {
+        gear.quest = id;
+        load(page, remote, true);
+        return notice("Objectif activé. Départ impossible. " + error.message);
+      }
+      if (!dialog.open) load("map", "");
+      notice(error.message);
+    }
+  }
+  // Paint before sampling routes. A canceled or edited draft must not be saved.
+  async function beginProjection(el) {
+    const token = serial;
+    el.disabled = true;
+    el.textContent = "Calcul en cours…";
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return dialog.open && token === serial;
+  }
+
+  async function action(e) {
+    const el = e.target.closest("[data-av]");
+    if (!el || el.disabled) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const { av, id = "", slot, name, mode } = el.dataset;
+    notice("");
+    try {
+      if (av === "first-loop") return load("board", "", false, "board", "hospice-loop");
+      if (av === "resume" || av === "sos-pause") return document.getElementById("rh-pause").click();
+      if (av === "show-map") return dialog.close();
+      if (av === "explore-view") return toggleMap();
+      if (av === "exit") return command("exit");
+      if (av === "close") return dialog.close();
+      if (av === "back-trip") {
+        gear.selected = gear.kit = null;
+        return goBack();
+      }
+      if (av === "back" || av === "item-close") return goBack();
+      if (av === "quest" || av === "quest-ready") return selectQuest(id);
+      if (av === "quest-start") return travel(id, "gps", true);
+      if (av === "quest-pack") return selectQuest(id, command("info", { view: "reserve" }).pack);
+      if (av === "quest-buy") {
+        const offer = gear.stock?.shop.find(i => i.id === id);
+        if (!offer?.available || !state.here?.guarded) return;
+        return change("buy", { id }, offer.name + (offer.price ? " · −" + drops(offer.price) : " · Offert"));
+      }
+      if (av === "plan-guide") return travel(id, av);
+      if (av === "plan-edit") return editStages(0);
+      if (av === "plan-cancel") {
+        if (state.stages.editing) delete state.stages.result;
+        stageDraft(state);
+        delete state.stages.confirm;
+        return paint(true, '[data-av="plan-edit"]');
+      }
+      if (av === "plan-forget") {
+        state.stages.confirm = true;
+        return paint(true, '[data-av="plan-cancel"]');
+      }
+      if (av === "plan-save" || av === "plan-clear") {
+        const clear = av === "plan-clear";
+        const request = { trip: state.trip, expected: state.stages.saved.plan, stages: stageRequest() };
+        if (!clear && !await beginProjection(el)) return;
+        try {
+          command(av, request);
+        } catch (error) {
+          paint(true, '[data-av="' + av + '"]');
+          throw error;
+        }
+        itineraryTrip = null;
+        load("autonomy", "");
+        notice(clear ? "Plan effacé. Tes visites restent dans le carnet." : "Plan et prévisions enregistrés dans le carnet.");
+        return;
+      }
+      if (av === "equip-plan") {
+        const plan = gear.trips.find(t => t.site.id === id)?.route?.forecast?.plan;
+        if (!plan) return;
+        gear.quest = id;
+        return change("equip-plan", { layout: plan.layout }, "Équipement ajusté. Estimation mise à jour.");
+      }
+      if (av === "ambition") {
+        command("ambition", { id: id === "clear" ? "" : id });
+        load(page, remote);
+        notice(id === "clear" ? "Sommet retiré." : "Sommet enregistré.");
+      }
+      if (av === "stage-add") {
+        if (draftStages.length + state.stages.saved.plan.completed < state.stages.limit) draftStages.push({ id: "" });
+        return editStages(draftStages.length - 1);
+      }
+      if (av === "stage-remove") {
+        draftStages.splice(Number(id), 1);
+        return editStages(Math.min(Number(id), draftStages.length - 1));
+      }
+      if (av === "stage-estimate") {
+        if (!await beginProjection(el)) return;
+        try {
+          const info = command("info", { view: "autonomy" });
+          stageDraft(info, null, state.stages.editing);
+          state = info;
+          state.stages.result = command("itinerary", { stages: stageRequest() }).stages;
+        } catch (error) {
+          delete state.stages.result;
+          paint(true, '[data-av="stage-estimate"]');
+          throw error;
+        }
+        paint(true, ".av-stages-result");
+        at(".av-stages-result").scrollIntoView({ block: "start" });
+        return;
+      }
+      if (el.dataset.section) return load(av, id, false, el.dataset.section);
+      if (av === "section") {
+        const need = trail.at(-1)?.need;
+        return switchSection(id, need && !sections[id] ? { category: need } : undefined);
+      }
+      if (av === "prepare" && questPage()) {
+        const target = at(".av-quest-detail").dataset.target;
+        const stock = state.pack.items.some(i => i.reserve && i.kind === (id === "water" ? "bottle" : "food"));
+        trail.push({ page, action: av, quest: target, target, need: id });
+        return switchSection(stock || id === "water" ? "reserve" : "shop", { category: id });
+      }
+      if (av === "browse") return switchSection("reserve", { category: id });
+      if (av === "manage") return switchSection(el.dataset.stock, { selected: id });
+      if (av === "clear") {
+        gear = { section: gear.section };
+        return paint(false, ".av-list");
+      }
+      if (av === "sync") return (await import("./adventure-sync.js")).openAdventureSync();
+      if (av === "people" || av === "notices" || av === "share") {
+        const m = await import("./adventure-presence.js");
+        if (av === "share") return m.shareSite(id);
+        return av === "notices" ? m.openPeople("board", id || gear.quest) : m.openPeople();
+      }
+      if (av === "sight") {
+        command("sight");
+        optics.querySelector("span").textContent = "";
+        return dialog.close();
+      }
+      if (av === "observe") {
+        let result;
+        try {
+          const target = command("observe");
+          result = target.name + " · " + (target.access.reason || target.access.level);
+        } catch (e) {
+          result = e.message;
+        }
+        optics.querySelector("span").textContent = result;
+        return;
+      }
+      if (av === "identify") return change("identify", { id }, "Repère ajouté à ta carte.");
+      if (av === "journal-door") {
+        dialog.close();
+        return goal.click();
+      }
+      if (av === "suggest") {
+        if (live.journal.distress) return load("rescue", "");
+        if (live.journal.incident) return load("incident", "");
+        if (live.journal.camp) return load("pack", "");
+        const door = live.journal.door;
+        if (door && !live.journal.busy && !live.journal.rest) {
+          const result = command(door.ready ? "enter" : "door", { id: door.id });
+          if (result.starter) starter = true;
+          if (live.paused) document.getElementById("rh-pause").click();
+          return;
+        }
+        if (live.journal.effect || live.journal.waiting) return load("book", "");
+        if (live.journal.rest?.kind === "recovery") return load("report", "");
+        if (live.journal.rest || live.journal.busy) return load("book", "");
+        if (live.journal.guarded) return load("refuge", "");
+        if (live.journal.goal) return travel("", "approach");
+        return load("start", "");
+      }
+      if (av === "pick") {
+        if (el.matches(".av-anchor")) return switchSection("pack", { selected: id });
+        gear.kit = null;
+        gear.origin = id;
+        gear.selected = id;
+        return paint(true, ".av-info", "selection");
+      }
+      if (av === "try") {
+        const on = el.dataset.trying !== "true";
+        el.dataset.trying = String(on);
+        el.textContent = on ? "Voir l’objet" : "Essayer";
+        return inspect(el.closest(".av-detail"), on);
+      }
+      if (av === "cancel") return el.closest(".av-preview").remove();
+      if (av === "pay") {
+        const item = state.pack.shop.find(row => row.id === id);
+        const replace = el.closest(".av-detail").replaceId;
+        const place = item.kind === "meal" ? "Consommé sur place" : slotNames[replace ? "worn" : item.defaultSlot];
+        return change("buy", { id, replace }, item.name + " · " + place + (item.sponsored ? " · Offert par le Hérisson" : item.requirement ? " · Retrait gratuit" : " · −" + drops(item.price)));
+      }
+      if (av === "bearing") {
+        compass.aim(state.places.find(x => x.id === id));
+        return dialog.close();
+      }
+      if (av === "route") {
+        const route = command("preview", { id });
+        content.querySelector(".av-preview")?.remove();
+        const card = document.createElement("section");
+        card.className = "av-preview";
+        card.innerHTML =
+          "<h3>" +
+          esc(route.name) +
+          "</h3>" +
+          routePreview(route) +
+          '<div class="av-actions"><button data-av="cancel">Retour</button>' +
+          '<button class="av-primary" data-av="gps" data-id="' +
+          esc(id) +
+          '">' +
+          (live.journal.room ? "Sortir et lancer le GPS" : route.access?.reason ? "Approcher au GPS" : "Lancer le GPS") +
+          "</button></div>";
+        content.prepend(card);
+        content.scrollTop = 0;
+        return;
+      }
+      if (["gps", "approach", "follow"].includes(av)) {
+        return travel(id, av);
+      }
+      if (av === "stop") {
+        document.querySelector('[data-h="stop-walk"]').click();
+        return dialog.close();
+      }
+      if (av === "camp-refresh") return load("pack", "", true);
+      if (av === "camp-cancel") return cancelPlacement();
+      if (av === "camp-turn") return showPlacement(candidate.id, Number(id));
+      if (av === "camp-confirm") {
+        command("camp-confirm");
+        return hidePlacement();
+      }
+      if (av === "pitch" || av === "camp-preview") {
+        const site = el.closest(".av-camp-sites")?.querySelector("[data-camp-site]")?.value ?? state.campSites[id][0].site;
+        const now = command("info");
+        if (Math.hypot(now.p[0] - state.p[0], now.p[1] - state.p[1]) > 0.5) {
+          load("pack", "", true);
+          return notice("Tu as bougé. Arrête-toi et choisis à nouveau ton emplacement.");
+        }
+        if (av === "camp-preview") return showPlacement(id, Number(site));
+        command("pitch", {id, site:Number(site)});
+        return dialog.close();
+      }
+      if (av === "camp-view" || av === "camp-inside" || av === "camp-dream" || av === "camp-fire" || av === "cook") {
+        command(av, { id });
+        return dialog.close();
+      }
+      if (av === "fold") {
+        const message = state.status.camp?.remaining ? "Montage annulé." : "Abri replié.";
+        if (command(av, { id }).departure) return dialog.close();
+        load(page, remote, true);
+        return notice(message);
+      }
+      if (av === "half-board" || av === "sleep" || av === "nap" || av === "camp-sleep" || av === "camp-nap") {
+        command(av, (av === "sleep" || av === "half-board") ? { hours: at("#sleep-hours").valueAsNumber } : av.startsWith("camp-") ? { id } : {});
+        return dialog.close();
+      }
+      if (av === "call") {
+        command("rescue", {
+          trip: state.trip, fee: state.journey.rescueCost, destination: state.journey.destination.id,
+          kit: !!at("[data-first-aid]")?.checked,
+        });
+        return dialog.close();
+      }
+      if (av === "rename") {
+        const { createAvatar } = await import("./adventure-avatar.js");
+        const avatar = await createAvatar(state.avatar);
+        if (avatar) change("avatar", { avatar }, "Pseudo enregistré.");
+        return;
+      }
+      if (av === "pin") {
+        if (!confirmObjective(id)) return;
+        compass.aim(null);
+        if (questPage()) gear.quest = id || state.journey.pin;
+        return change("pin", { id }, id ? "Objectif suivi." : "Objectif retiré.");
+      }
+      if (av === "decide") {
+        command("decide", { choice: id });
+        return dialog.close();
+      }
+      if (av === "serve") {
+        const meal = state.pack.shop.find(i => i.id === id && i.kind === "meal");
+        if (!meal?.available || id !== at('input[name="meal"]:checked')?.value) return;
+        command("buy", { id });
+        // A second serving always requires a new selection.
+        gear.meal = "";
+        load(page, remote, true);
+        return notice(meal.name + (meal.sponsored ? " · Offert par le Hérisson" : " · −" + drops(meal.price)));
+      }
+      if (av === "solidarity") return change(av, {}, "Repas solidaire servi");
+      if (av === "cup") return change("cup", {}, "Eau du refuge · " + num(state.pack.sipMl) + " ml");
+      if (av === "kits") return gear.kit ? toList() : showKit(state.pack.plans[0]?.name || "");
+      if (av === "kit-close") return toList();
+      if (av === "kit-cancel") {
+        const previous = gear.kit.name || state.pack.plans[0]?.name;
+        return previous ? showKit(previous) : toList();
+      }
+      if (["kit-new", "kit-update", "save", "load"].includes(av) && !state.here?.guarded)
+        return notice("Rejoins un refuge gardé pour modifier ou équiper tes kits.");
+      if (av === "kit-new") return showKit("");
+      if (av === "kit-update") return showKit(gear.kit.name, true);
+      if (av === "save") {
+        const { updating } = gear.kit;
+        const kitName = updating ? gear.kit.name : at("#av-config").value.trim();
+        if (!updating && state.pack.plans.some(p => p.name === kitName))
+          return notice("Ce nom de kit existe déjà.");
+        const invalid = at(".av-kit-choice:has(input:checked) input:invalid");
+        if (invalid) return invalid.reportValidity();
+        const layout = readKit();
+        if (!Object.keys(layout).length) return notice("Sélectionne au moins un objet.");
+        command("save", { name: kitName, layout });
+        gear.kit = { name: kitName };
+        load(page, remote, true);
+        return notice(updating ? "Kit mis à jour." : "Kit créé.");
+      }
+      if (av === "load") {
+        command("load", { name });
+        gear.kit = null;
+        load(page, remote, true);
+        return notice(state.pack.busyS ? "Changement d’équipement en cours." : "Kit équipé.");
+      }
+      if (av === "view-track") {
+        if (state.status.room) command("exit");
+        if (live?.camera !== "map") command("explore-view");
+        explorer.start(command("info", { view: "map" }), id);
+        return dialog.close();
+      }
+      if (["lantern-on", "lantern-off", "lantern-charge", "fill", "drink", "move", "eat", "light", "battery", "blanket"].includes(av)) {
+        return change(
+          av,
+          { id, slot, name, mode: mode == null ? undefined : Number(mode) },
+          {
+            fill: "Contenants remplis.",
+            drink: "Gorgée prise.",
+            eat: el.dataset.mix ? "Boisson préparée. Bois pour absorber les glucides." : "Apport enregistré.",
+            "lantern-charge": "Lanterne rechargée.",
+            "lantern-on": "Lanterne allumée.",
+            "lantern-off": "Lanterne éteinte.",
+            battery: "Batterie remplacée.",
+            blanket: "Couverture dépliée. Tu te réchauffes progressivement.",
+            light: "Éclairage réglé.",
+            move: "Emplacement modifié.",
+          }[av],
+        );
+      }
+      if (Object.hasOwn(names, av)) {
+        const target = at(".av-quest-detail")?.dataset.target;
+        if (dialog.open && (serviceView(page) || page === "autonomy") && trail.at(-1)?.page === av) return goBack();
+        if (dialog.open && (questPage() || serviceView(page) ||
+          page === "pack" && av === "autonomy" ||
+          page === "refuge" && (serviceView(av) || ["board", "advice", "autonomy"].includes(av)))) {
+          trail.push({ page, action: av, quest: gear.quest, target });
+        }
+        load(av, id, false, av, av === "board" && !singleColumn() ? target : "");
+      }
+    } catch (error) {
+      if (candidate) cancelPlacement();
+      else if (!dialog.open) load("book", "");
+      notice(error.message);
+    }
+  }
+  let starter = false;
+  const room = refugeRoom(action, party);
+  const pins = document.createElement("section");
+  pins.id = "av-visited";
+  pins.hidden = true;
+  pins.setAttribute("aria-label", "Joueurs et lieux sur la carte");
+  const players = document.createElement("div");
+  const placesLayer = document.createElement("div");
+  pins.append(players, placesLayer);
+  document.body.append(pins);
+  const explorer = exploration(command, () => load("map", ""), () => { delete pins.dataset.rev; });
+  const placeCard = document.createElement("dialog");
+  placeCard.id = "av-place";
+  placeCard.setAttribute("aria-labelledby", "av-place-title");
+  document.body.append(placeCard);
+  placeCard.onclick = e => {
+    if (e.target !== placeCard) return;
+    const r = placeCard.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) placeCard.close();
+  };
+  const playerPins = new Map();
+  window.addEventListener("adventure-people", ({ detail }) => {
+    const visible = new Set();
+    for (const peer of detail?.peers || []) {
+      if (!peer.outdoors) continue;
+      visible.add(peer.id);
+      let pin = playerPins.get(peer.id);
+      if (!pin) {
+        pin = document.createElement("button");
+        pin.id = "av-peer-" + peer.id;
+        pin.className = "av-player";
+        pin.type = "button";
+        pin.setAttribute("aria-haspopup", "dialog");
+        pin.append(placeIcon("player"), document.createElement("span"));
+        players.append(pin);
+        playerPins.set(peer.id, pin);
+      }
+      setText(pin.lastChild, peer.name);
+      pin.onclick = () => {
+        placeCard.innerHTML = mapPlayer(peer);
+        placeCard.querySelector(".av-pin-close").onclick = () => placeCard.close();
+        placeCard.querySelector(".av-pin-go").onclick = () => {
+          try {
+            command("presence", { event: "rendezvous", id: peer.id });
+            placeCard.close();
+          } catch (error) {
+            placeCard.querySelector('[role="status"]').textContent = error.message;
+          }
+        };
+        placeCard.showModal();
+      };
+    }
+    for (const [id, pin] of playerPins) {
+      if (visible.has(id)) continue;
+      pin.remove();
+      playerPins.delete(id);
+    }
+  });
+  placesLayer.addEventListener("click", e => {
+    const id = e.target.closest("button")?.dataset.id;
+    if (!id) return;
+    const known = explorer.known(id);
+    const place = known && !known.visited ? known : command("visited", { id }).place;
+    if (!place) return;
+    let route;
+    const enter = live.journal.door?.id === id && goal.classList.contains("av-enter");
+    if (place.kind !== "eau" && !enter && (live.journal.gps || live.journal.door?.ready)) {
+      try { route = command("preview", { id }); } catch { /* Distance directe si le calcul est indisponible. */ }
+    }
+    if (place.kind === "eau") {
+      const [x,y] = live.journal.position;
+      place.distance = Math.hypot(place.xy[0]-x, place.xy[1]-y);
+    }
+    placeCard.innerHTML = mapPlace(place, route, enter);
+    placeCard.querySelector(".av-pin-close").onclick = () => placeCard.close();
+    const go = placeCard.querySelector(".av-pin-go");
+    const bearing = known && !known.visited && (!live.journal.gps || place.kind === "eau");
+    if (bearing) go.textContent = "Indiquer le cap";
+    go.onclick = () => {
+      placeCard.close();
+      if (bearing) return compass.aim(place);
+      if (!enter) travel(id);
+      else if (live.journal.door?.id === id && goal.classList.contains("av-enter")) goal.click();
+    };
+    placeCard.showModal();
+  });
+  function toggleMap() {
+    try {
+      command("explore-view");
+      if (dialog.open) dialog.close();
+    } catch (error) {
+      if (dialog.open) notice(error.message);
+      else load("map", "");
+    }
+  }
+  const compass = navigation(command, toggleMap);
+  compass.host.append(party);
+  dialog.addEventListener("change", ({target}) => {
+    if (target.matches("[data-quest-sort]")) {
+      questOrder = gear.order = target.value;
+      paint(true, "[data-quest-sort]");
+      return;
+    }
+    if (target.matches(".av-family")) {
+      for (const section of content.querySelectorAll("[data-family]"))
+        section.hidden = section.dataset.family !== target.value;
+      return;
+    }
+    if (target.matches("[data-stage]")) {
+      const index = Number(target.dataset.stage);
+      draftStages[index] = { id: target.value };
+      return editStages(index);
+    }
+    if (target.matches("[data-night]")) {
+      const index = Number(target.dataset.night);
+      const stage = draftStages[index];
+      stage.stay = target.value === "camp" ? null : { service: target.value, hours: stage.stay?.hours ?? 8 };
+      return editStages(index, "night");
+    }
+    if (target.matches("[data-meals], [data-light]")) {
+      const field = target.hasAttribute("data-meals") ? "meals" : "light";
+      const index = Number(target.dataset[field]);
+      const stage = draftStages[index];
+      stage.options = { meals: "dinner", light: "off", ...stage.options, [field]: target.value };
+      return editStages(index, field);
+    }
+    if (target.matches("[data-hours]")) {
+      const index = Number(target.dataset.hours);
+      const stage = draftStages[index];
+      stage.stay = { ...stage.stay, hours: Number(target.value) };
+      return editStages(index, "hours");
+    }
+    if (target.matches("[data-keeper-destination]")) return selectQuest(target.value);
+    if (target.matches("[data-camp-site]")) {
+      target.closest(".av-camp-sites").querySelector("[data-site-estimate]").textContent =
+        target.selectedOptions[0]?.dataset.estimate || "";
+    }
+  });
+  placement.addEventListener("click", action);
+  window.addEventListener("adventure-shop-progress", () => {
+    if (dialog.open && (page === "shop" || gear.section === "reserve")) load(page, remote, true);
+  });
+  window.addEventListener("keydown", event => {
+    if (!candidate || event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    placement.querySelector('[data-av="camp-cancel"]').click();
+  }, true);
+  dialog.addEventListener("click", action);
+  controls.addEventListener("click", action);
+  goal.addEventListener("click", action);
+  optics.addEventListener("click", action);
+  function readKit() {
+    return Object.fromEntries([...dialog.querySelectorAll(".av-kit-choice input:checked")].map(box => {
+      const row = box.closest("[data-kit-id]");
+      return [row.dataset.kitId, [row.querySelector("select").value, row.querySelector("input[type=number]")?.valueAsNumber ?? 1]];
+    }));
+  }
+
+  dialog.addEventListener("input", (e) => {
+    if (e.target.matches(".av-summit-search")) {
+      at(".av-summits").innerHTML = summitChoices(state, e.target.value);
+      return;
+    }
+    const choice = e.target.closest(".av-kit-choice");
+    if (choice) {
+      choice.querySelector("div").hidden = !choice.querySelector("input").checked;
+      gear.kit.layout = readKit();
+      at(".av-kit-title output").value = Object.keys(gear.kit.layout).length + " / " + state.pack.items.length;
+      return;
+    }
+    if (e.target.id === "sleep-hours") {
+      const label = sleepLabel(e.target.valueAsNumber);
+      at(".av-sleep output").value = label;
+      e.target.setAttribute("aria-valuetext", label);
+      return;
+    }
+    const field = e.target.dataset.field;
+    if (field && e.target.closest(".av-filters")) {
+      gear.kit = null;
+      gear[field] = e.target.type === "checkbox" ? e.target.checked : e.target.value;
+      gear.selected = "";
+      paint(true, null, "filter");
+      at(".av-list").scrollTop = 0;
+    }
+    if (e.target.matches(".av-search")) at(".av-results").innerHTML = !e.target.value && page === "map" && dialog.hasAttribute("data-layers") ? "" : searchPlaces(state, e.target.value);
+  });
+  dialog.addEventListener("keydown", (event) => {
+    event.stopPropagation();
+    if (event.key === "Enter" && event.target.id === "av-config" && !event.isComposing) {
+      event.preventDefault();
+      at("[data-av=save]")?.click();
+    }
+  });
+  dialog.addEventListener("cancel", (e) => {
+    if (state?.status.distress) return e.preventDefault();
+    if (!gear.selected && !gear.kit && !hasList() && !trail.length) return;
+    e.preventDefault();
+    goBack();
+  });
+  dialog.addEventListener("close", () => {
+    // close is queued. A new panel may have opened in the meantime.
+    if (dialog.open) return;
+    trail.length = 0;
+    ++serial;
+    thumbnails?.disconnect();
+    thumbnails = null;
+    if (dialog.hasAttribute("data-gear")) content.replaceChildren();
+    notice("");
+  });
+  dialog.addEventListener("change", (e) => {
+    if (e.target.matches('input[name="meal"]')) {
+      gear.meal = e.target.value;
+      const item = state.pack.shop.find(i => i.id === gear.meal && i.kind === "meal" && i.available);
+      at(".av-order").innerHTML = orderButton(item);
+      notice("");
+      return;
+    }
+    if (e.target.matches("[data-kit-picker]")) return showKit(e.target.value);
+    if (e.target.matches("[data-variant]")) {
+      gear.selected = e.target.value;
+      paint(true, "[data-variant]", "selection");
+    }
+    // Search results update on input. Redrawing on blur would replace the
+    // selected button between pointerdown and click.
+    if (e.target.matches('.av-layer-panel select, .av-layer-panel [type="checkbox"]')) return explorer.change(e.target, state);
+  });
+  return (s) => {
+    const changeSession = !!live?.journal !== !!s?.journal;
+    live = s;
+    if (candidate && (!s?.adventure || !s.journal?.campPreview)) hidePlacement();
+    room(s, starter);
+    feed.move(dialog.open && page === "report" ? dialog :
+      s?.journal?.room ? document.getElementById("av-room") : null, dialog.open ? dialog : null);
+    onTrail(s);
+    if (changeSession) sleepingSkills = null;
+    if (!s?.adventure || s.journal?.room) starter = false;
+    compass.update(s);
+    const overview = s?.adventure && s.camera === "map" && !s.journal?.room;
+    const explored = explorer.sync(overview, s?.journal);
+    if (!overview && placeCard.open) placeCard.close();
+    if (overview && (pins.hidden || pins.dataset.rev !== String(s.journal.rev))) {
+      const places = explored || command("visited").places;
+      pins.dataset.rev = String(s.journal.rev);
+      placesLayer.replaceChildren(...places.map(place => {
+        const pin = document.createElement("button");
+        pin.id = "av-visit-" + place.id;
+        pin.setAttribute("aria-haspopup", "dialog");
+        pin.dataset.id = place.id;
+        if (explored && !place.visited) pin.classList.add("av-identified");
+        pin.append(placeIcon(place.kind), place.name);
+        pin.title = "Voir la fiche de " + place.name;
+        return pin;
+      }));
+    }
+    pins.toggleAttribute("hidden", !overview);
+    if (changeSession && group) group.then((m) => m?.updateParty(s));
+    else syncParty?.(s);
+    if (!s?.journal || !s.adventure) {
+      if (changeSession) feed.clear();
+      marker.hidden = optics.hidden = true;
+      controls.hidden = true;
+      if (dialog.open) dialog.close();
+      lastIncident = lastReport = null;
+      return;
+    }
+    const j = s.journal;
+    if (!group) enableGroup();
+    controls.toggleAttribute("hidden", false);
+    marker.toggleAttribute("hidden", !j.sight);
+    optics.toggleAttribute("hidden", !j.sight);
+    const labelPack = packStatus(j);
+    pack.toggleAttribute("hidden", !labelPack);
+    setText(pack, labelPack);
+    const title = j.cold?.alert ? j.cold.effect + " " + j.cold.advice : "Équipement";
+    if (pack.title !== title) pack.title = title;
+    pack.classList.toggle("av-low", !!j.cold?.danger || (j.lampPct != null && j.lampPct <= 20));
+    gap.toggleAttribute("hidden", !j.ghost);
+    setText(gap, j.ghost || "");
+    if (j.sight) setText(optics.querySelector("button"), "Identifier ×" + j.sight);
+    resume.toggleAttribute("hidden", !s.idlePaused);
+    const label = s.idlePaused ? resume.textContent : nextStep(j, s.walkRemaining ?? (s.suspendedWalk ? 0 : null));
+    const action = s.idlePaused ? "resume" : "suggest";
+    if (goal.dataset.av !== action) goal.dataset.av = action;
+    goal.classList.toggle("av-enter", !!j.door?.ready && !s.idlePaused && !j.incident && !j.camp && !j.busy && !j.rest);
+    goal.toggleAttribute("hidden", !label);
+    setText(goal, label);
+    setText(controls.querySelector("b"), j.guide ? "∞" : String(j.drops));
+    if (j.distress) {
+      if (!dialog.open || !at(".av-distress")) load("rescue", "");
+      const timer = at(".av-distress");
+      if (timer) {
+        timer.textContent = clock(Math.ceil(j.distress.remaining));
+        at("[data-av=sos-pause]").textContent = s.paused ? "Reprendre" : "Pause";
+        at("[data-av=call]").disabled = j.distress.remaining <= 0;
+      }
+      lastReport = null;
+      lastIncident = null;
+      return;
+    }
+    if (dialog.open && at(".av-distress")) {
+      // The room opens above the distress prompt. Put the result on top.
+      dialog.close();
+      if (j.room && !j.rest) load("report", "");
+      return;
+    }
+    if (j.incident && !lastIncident) load("incident", "");
+    else if (changeSession && adventureRoute && !j.incident && !dialog.open)
+      load("map", "");
+    lastIncident = j.incident;
+    if (j.rest?.kind === "sleep" && !sleepingSkills)
+      sleepingSkills = command("info", { view: "athlete" }).journey.skills;
+    if (j.wake) {
+      lastReport = "sleep";
+      if (dialog.open) dialog.close();
+      return;
+    }
+    if (lastReport === "sleep" && !j.rest && !j.incident) {
+      load("report", "");
+      for (const skill of state.journey.skills) {
+        const previous = sleepingSkills?.find(old => old.name === skill.name);
+        if (previous && skill.active > previous.active)
+          feed.announce({ kind: "skill", name: skill.name + " · " + skill.active, amount: 0 });
+      }
+      sleepingSkills = null;
+    }
+    lastReport = j.rest?.kind;
+    if (dialog.open) {
+      if (page === "book") {
+        if (state.status.rev !== j.rev || state.status.mapped !== j.mapped || state.status.room !== j.room) {
+          if (state.status.mapped !== j.mapped || state.status.room !== j.room) load("book", "", true);
+          else {
+            const fresh = command("info", { view: "book" });
+            const changed = state.journey.guideCount !== fresh.journey.guideCount ||
+              state.journey.pendingReturn !== fresh.journey.pendingReturn;
+            state = fresh;
+            if (changed) paint(true);
+            else for (const g of nextGoals(fresh.journey)) {
+              const line = content.querySelector('[data-milestone="' + g.axis + '"]');
+              if (line) setText(line, g.title + " · encore " + (g.axis ? num(g.remaining) + " m D+" : metres(g.remaining)));
+            }
+            const metrics = content.querySelectorAll(".av-kpis b");
+            [drops(fresh.journey.earned), num(fresh.pack.waterMl) + " ml", num(fresh.pack.massG) + " g"]
+              .forEach((value,i) => { if (metrics[i]) setText(metrics[i],value); });
+          }
+        }
+        const trip = at("[data-trip]");
+        if (trip) setText(trip, metres(s.distance) + " · D+ " + num(s.ascent) + " m");
+        const mission = at(".av-mission");
+        const html = journalMission(j, s);
+        if (mission && mission.dataset.last !== html) {
+          mission.innerHTML = html;
+          mission.dataset.last = html;
+        }
+      }
+      at("#av-balance").textContent = j.guide ? "∞" : j.drops;
+      if (serviceView(page)) refreshReadings(content, s.vitals, page);
+      if (at(".av-remain")) at(".av-remain").textContent = j.rest ? clock(j.rest.remaining) : "Terminé";
+      const busy = at("[data-gear-time]");
+      if (busy) busy.textContent = gearTime(j.busyLabel, j.busy);
+      if (j.camp?.lantern) {
+        const time = lanternTime(j.camp.lantern.remaining);
+        for (const label of dialog.querySelectorAll(".av-lantern-time"))
+          if (label.textContent !== time) label.textContent = time;
+      }
+      const cooking = at("[data-cook-time]");
+      if (cooking && j.camp?.cooking) cooking.textContent = clock(Math.ceil(j.camp.cooking.remaining / 3.25));
+      const countdown = at("[data-camp-time]");
+      if (countdown && j.camp?.remaining) countdown.textContent = clock(Math.ceil(j.camp.remaining / 3.25));
+      const campChanged = page === "pack" && (state.status.camp?.id !== j.camp?.id ||
+        state.status.campFire !== j.campFire ||
+        state.status.camp?.lantern?.id !== j.camp?.lantern?.id ||
+        state.status.rest?.kind !== j.rest?.kind ||
+        !!state.status.camp?.cooking !== !!j.camp?.cooking ||
+        !!state.status.camp?.remaining !== !!j.camp?.remaining);
+      const coldChanged = page === "pack" && (state.status.cold?.label !== j.cold?.label ||
+        !!state.status.cold?.blanket !== !!j.cold?.blanket);
+      const questChanged = questPage() && (!!state.status.busy !== !!j.busy || state.status.size !== j.size || state.status.waiting !== j.waiting ||
+        !!state.status.rest !== !!j.rest || state.status.guarded !== j.guarded);
+      const serviceChanged = serviceView(page) && (!!state.status.rest !== !!j.rest ||
+        !!state.status.busy !== !!j.busy || state.status.guarded !== j.guarded ||
+        state.journey.guide !== j.guide || state.journey.drops !== j.drops || page === "kitchen" && gear.minute !== Math.floor((s.scene || 0) / 60));
+      // The passport can be restored before lake and pass labels finish loading.
+      const planChanged = (page === "autonomy" || page === "pack") && state.status.planStep !== j.planStep ||
+        page === "autonomy" && state.status.rev !== j.rev && state.stages.saved.names.includes(null);
+      if (planChanged || serviceChanged || questChanged || campChanged || coldChanged || state?.status?.at !== j.at || (state?.status?.busy && !j.busy)) load(page, remote, true);
+    }
+  };
+}

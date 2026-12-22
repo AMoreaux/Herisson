@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import {
   records,
   lapSummary,
+  observation,
   suggestions,
   collect,
   reader,
   parseResponse,
 } from "../../supabase/functions/_shared/coros/data.js";
 import { register } from "./coros-client.js";
-import { activityValues, selectActivityRow } from "./coros.js";
+import { activityValues, importPlan, selectActivityRow } from "./coros.js";
 
 const sport = (id, type = 102, duration = "2:35:10") =>
   "1. Trail Run\n   Duration: " +
@@ -68,12 +69,12 @@ test("optional skills require repeated evidence and never infer unrelated traits
   assert.equal(suggestions({ laps: [sample] }).length, 0);
   const rows = suggestions({
     laps: [sample, sample, { ...sample, peak: 223 }],
-    runs: [{ minutes: 200 }, { minutes: 90 }, { minutes: 40 }],
+    runs: [1, 8, 15].map(d => ({ start: Date.now()/1000 - d*86400, km: 15, minutes: 120 })),
   });
   assert.equal(get(rows, "hrmax"), 177);
   assert.equal(get(rows, "endurance"), 3);
   assert.equal(get(rows, "climb"), 4);
-  assert.equal(get(rows, "descent"), 4);
+  assert.equal(get(rows, "descent"), 3);
   assert.equal(rows.length, 4);
   assert.ok(rows.every((r) => r.estimate));
 });
@@ -84,7 +85,7 @@ test("90 day scan prioritizes trail outings and bounds requests even with partia
       assert.deepEqual([args.startDate, args.endDate], ["20260917", "20261215"]);
       return Array.from({ length: 10 }, (_, i) => sport(String(i), i === 8 ? 102 : 100)).join("");
     }
-    if (name === "queryFitnessAssessmentOverview") throw Error("offline");
+    if (name === "queryEvoLab") throw Error("offline");
     if (name === "queryActivityLapData") {
       ids.push(args.labelId);
       return lapData;
@@ -121,13 +122,16 @@ test("COROS imports eight values and keeps observed peaks out of the profile", a
     fitness: "VO2max: 51\nThreshold Pace: 4:12 /km",
     rest: "2026-10-12: 55 bpm",
     laps: [sample, sample, sample],
-    runs: [{ minutes: 200 }, { minutes: 90 }, { minutes: 40 }],
+    runs: [1, 8, 15].map(d => ({ start: Date.now()/1000 - d*86400, km: 15, minutes: 120 })),
   });
   assert.equal(rows.length, 9);
   const result = activityValues({ rows }, "coros");
   assert.equal(result.peak, 177);
   assert.equal(result.rows.length, 8);
   assert.equal(get(result.rows, "hrmax"), undefined);
+  assert.equal(get(result.rows, "climb"), 66);
+  assert.equal(get(result.rows, "descent"), 60);
+  assert.equal(get(result.rows, "endurance"), 49);
   assert.equal(get(activityValues({ rows }, "strava").rows, "hrmax"), 177);
   for (const row of result.rows) {
     for (const old of ["", "3"]) {
@@ -156,4 +160,109 @@ test("saved choices, unchecked values and edits take precedence over COROS defau
   const strava = { key: "climb", estimate: true };
   selectActivityRow(strava, "3", "strava", null);
   assert.equal(strava.selected, false);
+});
+
+test("one rounded observation per grade, no location or identifier", () => {
+  const l = { ...lap, time: 400, distance: 100000, avgPace: 400, labelId: id, lat: 1 };
+  const entry = { lapGroups: [{ laps: [l, l, { ...l, distance: 1000 },
+    { ...l, time: 800, avgPace: 800, totalDescent: 156 },
+    { ...l, elevGain: 0, totalDescent: 110 }] }] };
+  assert.deepEqual(observation(entry), {
+    climb: { grade: 0.15, speed: 2.5, hr: 151 },
+    descent: { grade: -0.11, speed: 2.5, hr: 151 },
+  });
+  assert.deepEqual(observation(lapData), {});
+});
+
+test("short samples vary smoothly and cannot establish extreme ratings", () => {
+  for (const key of ["climb", "descent"]) {
+    const seen = new Set();
+    for (let n = 100; n <= 2000; n++)
+      seen.add(suggestions({ laps: Array(3).fill({ [key]: n }) })[0].score);
+    assert.deepEqual([...seen], Array.from({ length: 33 }, (_, i) => i + 34));
+  }
+  assert.deepEqual(suggestions({ runs: [600, 720, 900].map(minutes => ({ minutes })) }), []);
+});
+
+test("old imports, valid zero and incomplete or invalid evidence stay distinct", () => {
+  const rows = [
+    { key: "climb", value: 1, score: 0 },
+    { key: "descent", value: 4 },
+    { key: "endurance", value: 4, score: 101 },
+  ];
+  for (const service of ["coros", "strava"]) {
+    const result = activityValues({ rows }, service);
+    assert.deepEqual(result.rows.map((r) => [r.value, r.unit]), [[0, "/100"], [75, "/100"]]);
+  }
+  assert.deepEqual(suggestions({
+    runs: [{ minutes: 45 }, { minutes: 120 }, { minutes: NaN }],
+    laps: [{ climb: 700 }, { climb: 900 }, { climb: Infinity }],
+  }), []);
+});
+
+test("the current COROS tools provide VO2max, threshold and measured resting HR", async (t) => {
+  const calls = [];
+  const replies = {
+    queryUserInfo: "Weight: 68 kg\nBirthday: 1996-02-01 (Age: 30)",
+    queryEvoLab: "Fitness Assessment Overview\nVO2max: 51\nThreshold Pace: 4:12 /km",
+    queryDailyHealthData: [
+      "--- 20261215 ---", "Heart Rate: Avg 83 bpm | Min 41 bpm | Max 153 bpm", "Test RHR: No data",
+      "--- 20261214 ---", "Test RHR: 52 bpm",
+      "--- 20261213 ---", "Test RHR: 48 bpm",
+      "--- 20261213 ---", "Test RHR: 48 bpm",
+      "--- 20261212 ---", "Test RHR: 0 bpm",
+    ].join("\r\n"),
+    querySportRecords: "",
+  };
+  t.mock.method(globalThis, "fetch", async (_url, init) => {
+    const { id, params } = JSON.parse(init.body);
+    calls.push(params);
+    const text = replies[params.name];
+    return Response.json({ id, result: { isError: text === undefined, content: [{ type: "text", text: JSON.stringify(text) }] } });
+  });
+  const signal = new AbortController().signal;
+  const data = await collect(reader("https://mcpeu.coros.com", "test", signal), signal, () => {});
+  assert.equal(data.failed, 0);
+  assert.deepEqual(calls.find(p => p.name === "queryEvoLab").arguments, { section: "overview" });
+  assert.deepEqual(calls.find(p => p.name === "queryDailyHealthData").arguments, { metrics: "heartRate", days: 14 });
+  assert.deepEqual(data.rows.map(row => row.value), [68, 30, 51, 50, "4:12"]);
+});
+
+test("COROS never substitutes a daily minimum or average for an absent resting test", () => {
+  const rest = "--- 20261217 ---\nHeart Rate: Avg 63 bpm | Min 39 bpm | Max 185 bpm\nTest RHR: No data";
+  assert.deepEqual(suggestions({ rest }), []);
+});
+
+test("the first import fills blanks, preserves manual values and distinguishes neutral scores", () => {
+  const info = { active: "none", draft: {}, sheet: { sources: {} } };
+  const climb = { key: "climb", unit: "/100", value: 62 };
+  const max = { key: "hrmax", value: 191 };
+  assert.equal(importPlan(climb, "50", info), "fill");
+  assert.equal(importPlan(climb, "45", info), "review");
+  assert.equal(importPlan(max, "", info), "fill");
+  assert.equal(importPlan(max, "184", info), "review");
+  info.draft.hr_max_estimated = true;
+  assert.equal(importPlan(max, "184", info), "fill");
+  info.sheet.sources = { climb: "coros", hrmax: "strava" };
+  assert.equal(importPlan(climb, "50", info), "review");
+  assert.equal(importPlan(max, "184", info), "review");
+  info.sheet.sources = {};
+  info.active = "server";
+  assert.equal(importPlan(climb, "50", info), "review");
+  assert.equal(importPlan(max, "184", info), "review");
+});
+
+test("compact comparisons distinguish formatting, small gaps and different threshold modes", () => {
+  const plan = (key, old, value) => importPlan({ key, value }, old, { active: "server" });
+  assert.equal(plan("mass", "68,2", 68.2), "same");
+  assert.equal(plan("threshold", "4:02", "4:02"), "same");
+  assert.equal(plan("threshold", "3:59", "4:02"), "minor");
+  assert.equal(plan("threshold", "3:59", "4:04"), "review");
+  assert.equal(plan("threshold", "165", "2:45"), "review");
+  assert.equal(plan("threshold", "2:45", 165), "review");
+  assert.equal(plan("threshold", "165", 165), "same");
+  assert.equal(plan("descent", "77", 73), "minor");
+  assert.equal(plan("descent", "77", 72), "review");
+  assert.equal(plan("hrrest", "49", 52), "review");
+  assert.equal(plan("age", "unknown", 30), "review");
 });

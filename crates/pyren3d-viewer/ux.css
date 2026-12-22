@@ -98,11 +98,13 @@
    S-1 — « Réglages · Couches »: one drawer on the right edge, above its
    pill, the pill above the attributions. Its width (plus a 12 px gap) is
    --ux-drawer-w on <html> while open, 0 closed: the right-anchored HUD
-   (cards, weather pill, sun pill, compass, Trail dock and action rail)
+   (cards, weather pill, sun pill, compass, replay dock)
    moves by it, so nothing sits under the drawer. */
 
 :root {
   --ux-drawer-w: 0px;
+  /* Clear the compass row (48 px) and up to 97 px of weather text. */
+  --map-card-top: calc(var(--view-switch-below) + 48px + 97px + 9px);
   --ux-drawer-gap: 12px;
 }
 
@@ -110,7 +112,7 @@ html[data-reglages="open"] {
   --ux-drawer-w: 284px;
 }
 
-#reglages-toggle {
+#reglages-toggle, :where(#weather-toggle, #weather-toggle + .sound-toggle) {
   position: fixed;
   right: 16px;
   bottom: calc(var(--credits-h, 36px) + 16px);
@@ -131,15 +133,16 @@ html[data-reglages="open"] {
   cursor: pointer;
 }
 
-#reglages-toggle:hover {
+#reglages-toggle:hover, #weather-toggle:hover {
   background: rgba(14, 20, 30, 0.78);
 }
 
-#reglages-toggle[aria-expanded="true"] {
+#reglages-toggle[aria-expanded="true"], body:has(#explore-weather:popover-open) #weather-toggle {
   border-color: rgba(255, 122, 61, 0.6);
 }
 
 #reglages-toggle:focus-visible,
+#weather-toggle:focus-visible,
 #reglages-drawer button:focus-visible,
 #reglages-drawer input:focus-visible {
   outline: 2px solid #ff7a3d;
@@ -161,10 +164,7 @@ html[data-reglages="open"] {
   display: flex;
   flex-direction: column;
   width: 272px;
-  /* Anchored at its pill at the bottom; at the top it stops 170 px from
-     the top edge — below the météo pill's worst case (64 px of top plus
-     ~97 px of lines) — and scrolls internally beyond. */
-  max-height: calc(100vh - 170px - var(--credits-h, 36px) - 56px);
+  max-height: calc(100dvh - var(--map-card-top) - var(--credits-h, 36px) - 56px);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 14px;
   background: rgba(14, 20, 30, 0.62);
@@ -209,6 +209,20 @@ html[data-reglages="open"] {
   background: rgba(255, 255, 255, 0.08);
 }
 
+body:not([data-adventure]) label[for="halt-volume"] { display: none; }
+#reglages-drawer.sound-only #habillage,
+body:not([data-adventure]) label[for="breath-volume"] { display: none; }
+.water-volume {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid #ffffff20;
+  font: 600 14px Inter, sans-serif;
+}
+.water-volume input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: #ff894d; }
+.water-volume output { color: #ffab7b; font-variant-numeric: tabular-nums; }
+
 .rg-body {
   flex: 1 1 auto;
   min-height: 0;
@@ -216,85 +230,34 @@ html[data-reglages="open"] {
   overscroll-behavior: contain;
 }
 
-/* The former bottom-right stack, flat sections of the drawer. */
-#reglages-drawer #habillage,
-#reglages-drawer #relief-detail {
-  position: static;
-  width: auto;
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-
-#reglages-drawer #relief-detail {
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-/* « Végétation affichée / masquée » (V), above the pill. */
-#veg-announce {
-  right: calc(16px + var(--ux-drawer-w));
-  bottom: calc(var(--credits-h, 36px) + 56px);
-}
-
-/* The right-anchored cards follow the drawer; the weather pill stays in
-   the top-right column, under the sun pill: the drawer begins below it
-   (its max-height stops 170 px from the top, over the pill's own worst
-   case of 161 px), so nothing shifts and nothing intersects. */
+/* Keep cards beside the open drawer and below the view controls. */
 #fiche,
 #track-card,
 #trail-card,
-#photo-card,
 #refuge-card {
   right: calc(16px + var(--ux-drawer-w));
+  top: var(--map-card-top);
+  max-height: calc(100dvh - var(--map-card-top) - var(--credits-h, 36px) - 56px);
 }
 
-body:has(#fiche:not([hidden])) #nav-tools,
-body:has(#track-card:not([hidden])) #nav-tools,
-body:has(#trail-card:not([hidden])) #nav-tools,
-body:has(#refuge-card:not([hidden])) #nav-tools {
-  right: calc(384px + var(--ux-drawer-w));
+body[data-mode="trail"] :is(#fiche, #track-card, #trail-card, #refuge-card) {
+  /* Leave room for the second row of race controls on narrow screens. */
+  top: 128px;
+  max-height: calc(100dvh - 358px);
 }
 
-body:has(#photo-card:not([hidden])) #nav-tools {
-  right: calc(412px + var(--ux-drawer-w));
+/* Keep the selected refuge in view above its scrollable card. */
+@media (max-width: 959px) {
+  body[data-mode="vol"] #refuge-card {
+    width: min(356px, 100vw - 32px);
+    top: auto;
+    bottom: calc(var(--credits-h, 36px) + 56px);
+    max-height: max(96px, 34dvh - var(--credits-h, 36px) - 56px);
+  }
 }
 
-body:has(#fiche:not([hidden])) #sun-time,
-body:has(#track-card:not([hidden])) #sun-time,
-body:has(#trail-card:not([hidden])) #sun-time,
-body:has(#refuge-card:not([hidden])) #sun-time,
-body:has(#fiche:not([hidden])) #meteo-pill,
-body:has(#track-card:not([hidden])) #meteo-pill,
-body:has(#trail-card:not([hidden])) #meteo-pill,
-body:has(#refuge-card:not([hidden])) #meteo-pill {
-  right: calc(440px + var(--ux-drawer-w));
-}
-
-body:has(#photo-card:not([hidden])) #sun-time,
-body:has(#photo-card:not([hidden])) #meteo-pill {
-  right: calc(468px + var(--ux-drawer-w));
-}
-
-/* P0-3 — the refuge card at the right edge again (the stack is gone), in
-   the Trail above the action rail and the dock. */
-#refuge-card {
-  top: 16px;
-  max-height: calc(100vh - 32px - var(--credits-h, 36px) - 56px);
-}
-
-/* In the Trail, the card ends 12 px above the action rail (its top is
-   published by app_destination.rs as --ux-rail-top) or the dock. */
-body[data-mode="trail"] #refuge-card {
-  max-height: calc(var(--ux-rail-top, calc(100vh - 330px)) - 16px - 12px);
-}
-
-/* The Trail's bottom block (dock, run bar) centred in the room left by the
-   drawer; the action rail follows the dock (app_destination.rs). */
-#trail-dock,
-#sortie-bar {
+/* Track replay stays clear of the drawer. */
+#trail-dock {
   left: calc((100vw - var(--ux-drawer-w)) / 2);
 }
 
@@ -385,10 +348,6 @@ body[data-mode="trail"] #refuge-card {
   cursor: pointer;
 }
 
-#discover-toggle.is-under-online ~ #profil-pill {
-  top: 146px;
-}
-
 body:has(#discover-panel:not([hidden])) #profil-pill,
 body:has(#traces-panel:not([hidden])) #profil-pill,
 body:has(#mp-panel:not([hidden])) #profil-pill {
@@ -420,41 +379,6 @@ body[data-hud="off"] #profil-pill {
   #reglages-toggle {
     display: none;
   }
-}
-
-/* ------------------------------------------------------------------------
-   S-5 (a) — « Découvrir », the call to action of the top-left HUD. */
-
-#discover-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 32px;
-  padding: 0 15px 0 11px;
-  border-color: rgba(255, 122, 61, 0.9);
-  border-radius: 16px;
-  background: #ff7a3d;
-  color: #0e141e;
-  font: 700 13px/1 Inter, "Segoe UI", sans-serif;
-  box-shadow: 0 2px 10px rgba(255, 122, 61, 0.28);
-}
-
-#discover-toggle:hover {
-  background: #ff8c55;
-}
-
-#discover-toggle[aria-expanded="true"] {
-  border-color: #f3f5f7;
-  background: #ff8c55;
-}
-
-#discover-toggle:focus-visible {
-  outline-color: #f3f5f7;
-}
-
-.dt-icon {
-  display: block;
-  flex: none;
 }
 
 /* ------------------------------------------------------------------------
@@ -510,127 +434,6 @@ body[data-hud="off"] #profil-pill {
     transition: none;
     animation: none;
   }
-}
-
-/* ------------------------------------------------------------------------
-   S-3 (b) — « Bienvenue », once, non-modal, bottom left above the status
-   line: never on the search field, the mode bar nor Découvrir. */
-
-#welcome-card {
-  position: fixed;
-  left: 16px;
-  bottom: 44px;
-  z-index: 6;
-  box-sizing: border-box;
-  width: 318px;
-  padding: 14px 16px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 14px;
-  background: rgba(14, 20, 30, 0.72);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  color: #f3f5f7;
-  font: 13px/1.35 Inter, "Segoe UI", sans-serif;
-}
-
-#welcome-card[hidden] {
-  display: none;
-}
-
-.wc-title {
-  margin: 0;
-  font: 700 16px/20px Inter, "Segoe UI", sans-serif;
-}
-
-.wc-sub {
-  margin: 2px 0 8px;
-  color: var(--ink);
-  font-size: 12px;
-}
-
-.wc-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.wc-list li {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 5px 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.wc-k {
-  font-weight: 600;
-}
-
-.wc-alt {
-  color: var(--ink-dim);
-  font-weight: 400;
-  font-size: 11px;
-}
-
-.wc-d {
-  color: var(--ink);
-  text-align: right;
-}
-
-.wc-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 10px;
-}
-
-.wc-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ink);
-  font: 500 12px/1 Inter, "Segoe UI", sans-serif;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.wc-link kbd {
-  padding: 0 4px;
-  border: 1px solid var(--ink-dim);
-  border-radius: 4px;
-  font: 500 10px/14px ui-monospace, "SFMono-Regular", Menlo, monospace;
-  text-decoration: none;
-}
-
-.wc-go {
-  height: 30px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 15px;
-  background: #ff7a3d;
-  color: #0e141e;
-  font: 700 13px/30px Inter, "Segoe UI", sans-serif;
-  cursor: pointer;
-}
-
-.wc-close {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: 13px;
-  background: transparent;
-  color: var(--ink);
-  font: 400 18px/26px Inter, "Segoe UI", sans-serif;
-  cursor: pointer;
-}
-
-#welcome-card button:focus-visible {
-  outline: 2px solid #ff7a3d;
-  outline-offset: 2px;
 }
 
 /* ------------------------------------------------------------------------
@@ -697,55 +500,3 @@ body[data-hud="off"] #profil-pill {
 .so-dest {
   flex-wrap: wrap;
 }
-
-/* Desktop tour. Only the bubble receives clicks. */
-#tour, #tour-ring {
-  position: fixed;
-  box-sizing: border-box;
-  z-index: 40;
-  border-radius: 16px;
-}
-#tour-ring {
-  pointer-events: none;
-  border: 2px solid rgba(255,122,61,.95);
-  box-shadow: 0 0 0 5px rgba(255,122,61,.25), 0 0 0 9px rgba(255,122,61,.10);
-}
-#tour {
-  width: min(320px, 100vw - 32px);
-  padding: 14px 18px 18px;
-  color: #f3f5f7;
-  background: rgba(12,16,22,.92);
-  border: 1px solid #ffffff36;
-  box-shadow: 0 12px 36px #0005;
-  font: 14px/1.45 Inter, "Segoe UI", sans-serif;
-}
-#tour[hidden], #tour-ring[hidden], #tour button[hidden] { display: none; }
-#tour header, #tour footer { display: flex; align-items: center; justify-content: space-between; }
-#tour-count { font-size: 12px; font-weight: 700; color: #ff955d; }
-#tour h2 { font-size: 20px; margin: 8px 0 6px; }
-#tour p { margin: 0 0 16px; }
-#tour button, .tour-replay {
-  border-radius: 18px;
-  border: 1px solid #ffffff52;
-  background: transparent;
-  color: #f3f5f7;
-  padding: 7px 12px;
-  font: 600 13px/1.3 Inter, "Segoe UI", sans-serif;
-  cursor: pointer;
-}
-#tour #tour-skip { color: #b7c0cc; border: 0; padding: 4px; }
-#tour #tour-next { color: #0c1016; background: #ff7a3d; border-color: transparent; margin-left: auto; }
-#tour button:focus-visible, .tour-replay:focus-visible { outline: 2px solid white; outline-offset: 3px; }
-#tour button:hover, .tour-replay:hover { text-decoration: underline; }
-#tour::before { position: absolute; width: 12px; height: 12px; transform: rotate(45deg); background: #181c21; }
-#tour[data-side="top"]::before { content: ""; left: calc(var(--tip) - 6px); top: -6px; }
-#tour[data-side="bottom"]::before { content: ""; left: calc(var(--tip) - 6px); bottom: -6px; }
-#tour[data-side="left"]::before { content: ""; top: calc(var(--tip) - 6px); left: -6px; }
-#tour[data-side="right"]::before { content: ""; top: calc(var(--tip) - 6px); right: -6px; }
-@media (prefers-reduced-motion: no-preference) {
-  #tour-ring { animation: tour-pulse 2s ease-in-out infinite; }
-  #tour { transition: top 160ms ease-out, left 160ms ease-out; }
-}
-@keyframes tour-pulse { 50% { opacity: .65; } }
-.tour-replay { margin: 10px 0; }
-@media (max-width: 759px) { #discover-toggle { display: none; } }

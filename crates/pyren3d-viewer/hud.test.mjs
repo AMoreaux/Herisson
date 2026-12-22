@@ -1,6 +1,199 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, resourceWarning, trailView } from "./hud.js";
+import { adventureClock, adventureSheet, adventureStep, fatigueLevel, paintAdventure, panoramaReady, slopePercent } from "./adventure-hud.js";
+import { walkBanner, gpsSummary, gaugeReadings, quickActions, riverAction, followAction, elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, resourceWarning, seatWarning, trailView } from "./hud.js";
+
+test("panorama only opens when a walker is still in an outdoor adventure view", () => {
+  const still = { adventure: true, camera: "chase", velocity: 0, journal: {} };
+  for (const camera of ["chase", "orbit", "drone", "eyes"]) {
+    assert.equal(panoramaReady({ ...still, camera }), true);
+  }
+  for (const change of [
+    { camera: "map" }, { camera: "free" }, { velocity: 0.1 }, { walkRemaining: 0 },
+    { walkRemaining: 500 }, { swimming: true }, { paused: true }, { fork: true },
+    { adventure: false }, { seated: true }, { journal: null }, { quick: { busy: true } },
+  ]) assert.equal(panoramaReady({ ...still, ...change }), false, JSON.stringify(change));
+  assert.equal(panoramaReady(null), false);
+  assert.equal(panoramaReady({ ...still, journal: { wake: { progress: .5 } } }), false);
+});
+
+test("alerts and active tasks keep the adventure controls on screen", () => {
+  const ready = journal => panoramaReady({ adventure: true, velocity: 0, camera: "drone", journal });
+  assert.equal(ready({ camp: { remaining: 0 }, lampPct: 90 }), true);
+  for (const journal of [
+    { campPreview: true }, { busy: 1 }, { rest: {} }, { sight: 3 }, { room: "hut" }, { waiting: true },
+    { distress: {} }, { incident: {} }, { effect: {} }, { cold: { alert: true } }, { cold: { danger: true } },
+    { cold: { blanket: 20 } }, { lampPct: 0 }, { lampPct: 20 },
+    { camp: { cooking: {} } }, { camp: { remaining: 1 } },
+  ]) assert.equal(ready(journal), false, JSON.stringify(journal));
+});
+
+test("l’assise garde les alertes visibles sans afficher les mesures ordinaires", () => {
+  const trip = { adventure: true, capacity: 2, water: 1, journal: { lamp: true, lampPct: 90 } };
+  assert.equal(seatWarning(trip), "");
+  const journal = { cold: { alert: true, label: "Froid" }, lampPct: 0, effect: { title: "Entorse" } };
+  assert.equal(seatWarning({ ...trip, water: 0, journal }), "Froid · Frontale vide · Plus d’eau · Entorse");
+  assert.equal(seatWarning({ ...trip, adventure: false, water: 0, journal }), "");
+});
+
+test("l’heure du massif suit les saisons et le jour restant suit le soleil", () => {
+  const winter = Date.parse("2026-01-15T12:42:00Z") / 1000;
+  const summer = Date.parse("2026-07-15T12:42:00Z") / 1000;
+  assert.deepEqual(adventureClock(winter, 7500), { hour: "13:42", light: "Coucher dans 2 h 05" });
+  assert.deepEqual(adventureClock(summer, 600), { hour: "14:42", light: "Coucher dans 10 min" });
+  assert.equal(adventureClock(summer, 59).light, "Coucher dans < 1 min");
+  assert.equal(adventureClock(summer, 0).light, "Il fait nuit");
+  assert.equal(adventureClock(summer, null).light, "Soleil indisponible");
+});
+
+const runner = {
+  energy: 0.7, deficit: 0.005, hydrationLimit: 0.02,
+  fatigue: { cardio: 0.2, legs: 0.4, arms: 0, mental: 0.1, gut: 0, thermal: 0.6 },
+  comfort: "froid", weather: { temp: -2.5 },
+};
+
+test("gauges separate the body, digestion and the stock in the pack", () => {
+  const before = gaugeReadings({ ...runner, water: 1, food: 25 });
+  const after = gaugeReadings({ ...runner, water: 0.85, food: 0, absorbing: 0.15, digesting: 25 });
+  assert.equal(before.hydration.level, 0.75);
+  assert.equal(before.hydration.level, after.hydration.level);
+  assert.equal(after.hydration.note, "150 ml à absorber");
+  assert.equal(after.carbs.level, 0.7);
+  assert.equal(after.carbs.note, "25 g à digérer");
+  assert.equal(gaugeReadings({ ...runner, deficit: 0 }).hydration.level, 1);
+  assert.equal(gaugeReadings({ ...runner, deficit: 0.024 }).hydration.level, 0);
+});
+
+test("thermal strain and the strongest other fatigue change independently", () => {
+  const { thermal, freshness } = gaugeReadings(runner);
+  assert.equal(thermal.note, "Froid · -2,5 °C");
+  assert.equal(thermal.level, 0.4);
+  assert.deepEqual(freshness, { level: 0.6, note: "Jambes" });
+  const recovered = gaugeReadings({
+    ...runner, comfort: "confort", fatigue: { ...runner.fatigue, legs: 0.1, thermal: 0.3 },
+  });
+  assert.equal(recovered.thermal.level, 0.7);
+  assert.deepEqual(recovered.freshness, { level: 0.8, note: "Cardio" });
+});
+
+test("missing hydration and weather data are not displayed as full reserves", () => {
+  const missing = gaugeReadings({ ...runner, hydrationLimit: null, weather: null, comfort: null });
+  assert.equal(missing.hydration.level, null);
+  assert.equal(missing.thermal.level, null);
+  assert.equal(missing.thermal.note, "");
+});
+
+test("Auto launches only with a route, pauses playback and resumes without changing decision mode", () => {
+  const race = { free: true, canFollow: true, asking: true };
+  for (const blocked of [{ free: false }, { discovery: true }, { canFollow: false }, { finished: true }])
+    assert.equal(followAction({ ...race, ...blocked }), null);
+  assert.equal(followAction({ ...race, ready: true }).control, "autoplay");
+  assert.equal(followAction(race).control, "autoplay");
+  const auto = { ...race, auto: true };
+  assert.equal(followAction(auto).icon, "pause");
+  assert.equal(followAction(auto).control, "pause");
+  const resume = followAction({ ...auto, paused: true });
+  assert.equal(resume.control, "pause");
+  assert.equal(resume.icon, "play");
+});
+
+const running = {
+  free: true, water: 0.05, capacity: 1,
+  quick: {
+    water: { index: 1, sip: 50 },
+    food: { index: 3, name: "Gel", g: 25, count: 2 },
+    layers: [{ index: 2, type: "veste", name: "Veste", worn: true }],
+    change: 30,
+    gear: [{ key: "crampons", worn: false }],
+  },
+};
+const spikes = { key: "crampons", enabled: true, label: "Crampons · chausser", state: "arrêt 2 min" };
+
+test("river refill is optional and shows the actual stop and filter only in a live solo run", () => {
+  const refill = { key: "ravitailler", enabled: true, river: { seconds: 40, filter: false } };
+  assert.equal(riverAction(running, [refill]), "Remplir les flasques · arrêt 40 s");
+  assert.equal(riverAction({ ...running, auto: true }, [{ ...refill, river: { seconds: 20, filter: true } }]),
+    "Remplir et filtrer · arrêt 20 s");
+  for (const state of [{ paused: true }, { ready: true }, { free: false }, { finished: true },
+    { discovery: true }, { quick: { busy: true } }]) {
+    assert.equal(riverAction({ ...running, ...state }, [refill]), "");
+  }
+  for (const buttons of [[], [{ ...refill, enabled: false }], [{ ...refill, river: null }],
+    [refill, { key: "vetement", progress: 0 }]]) {
+    assert.equal(riverAction(running, buttons), "");
+  }
+});
+
+test("shortcuts target the live pack and show remaining water, portions and equipment", () => {
+  const slots = quickActions(running, [spikes]);
+  assert.equal(slots.water.index, 1);
+  assert.equal(slots.water.label, "Boire 50 ml");
+  assert.equal(slots.food.index, 3);
+  assert.equal(slots.food.badge, "×2");
+  assert.equal(slots["layer-2"].index, 2);
+  assert.match(slots["layer-2"].label, /Retirer · Veste · arrêt 30 s/);
+  assert.equal(slots.crampons.enabled, true);
+  assert.equal(slots.crampons.badge, "Crampons");
+  assert.equal(quickActions(running, [{ ...spikes, enabled: false }]).crampons.enabled, false);
+});
+
+test("missing supplies, pauses and pending decisions cannot spend inventory", () => {
+  for (const state of [{ paused: true }, { quick: { ...running.quick, busy: true } }]) {
+    const slots = quickActions({ ...running, ...state }, [spikes]);
+    assert.equal(Object.keys(slots).length, 4);
+    assert.ok(Object.values(slots).every(a => !a.enabled));
+  }
+  for (const state of [{ ready: true }, { free: false }, { finished: true }])
+    assert.deepEqual(quickActions({ ...running, ...state }, [spikes]), {});
+});
+
+test("only carried items occupy slots, with fixed keys and a click target for every layer", () => {
+  const layers = ["veste", "polaire", "short", "pantalon", "veste"].map((type, index) =>
+    ({ type, index, name: "Article " + index, worn: false }));
+  const gear = ["batons", "piolet", "crampons"].map(key => ({ key, worn: false }));
+  const buttons = gear.map(g => ({ ...g, enabled: true }));
+  const slots = quickActions({ ...running, quick: { ...running.quick, layers, gear } }, buttons);
+  assert.deepEqual(Object.values(slots).map(a => a.key), ["3", "4", "5", "6", "7", "8", "9", "0", undefined, undefined]);
+  assert.deepEqual([slots.crampons.key, slots.batons.key, slots.piolet.key], ["6", "7", "8"]);
+  for (const { index, name } of layers) {
+    const slot = slots["layer-" + index];
+    assert.equal(slot.kind, "layer");
+    assert.equal(slot.enabled, true);
+    assert.equal(slot.index, index);
+    assert.ok(slot.label.includes(name));
+  }
+  assert.notEqual(slots["layer-0"].art, slots["layer-1"].art);
+  assert.deepEqual(quickActions({ free: true, quick: {} }, buttons), {});
+  const empty = quickActions({ ...running, quick: { hasFood: true } }, buttons);
+  assert.deepEqual(Object.keys(empty), ["water", "food"]);
+  assert.ok(Object.values(empty).every(a => a.badge === "Vide" && !a.enabled));
+});
+
+test("poles need free hands and remain stowable", () => {
+  const batons = { key: "batons", enabled: true };
+  const slot = gear => quickActions({ free: true, quick: { gear } }, [batons]).batons;
+  assert.equal(slot([batons]).enabled, true);
+  assert.equal(slot([{ ...batons, hands: true }]).enabled, false);
+  assert.equal(slot([{ ...batons, hands: true, worn: true }]).enabled, true);
+  const blocked = slot([batons, { key: "piolet", worn: true }]);
+  assert.equal(blocked.enabled, false);
+  assert.match(blocked.label, /piolet/);
+});
+
+test("only the specific item being changed shows progress, even with multiple layers", () => {
+  const quick = { ...running.quick, layers: [
+    { type: "veste", index: 0, name: "Coupe-vent", worn: true },
+    { type: "polaire", index: 1, name: "Polaire", worn: true, changing: true },
+  ] };
+  for (const [key, id] of [["vetement", "layer-1"], ["crampons", "crampons"]]) {
+    const slots = quickActions({ ...running, quick }, [{ key, enabled: true, progress: 0.25, state: "Changement de couche · 15 s" }]);
+    assert.ok(Object.values(slots).every(a => !a.enabled));
+    assert.equal(slots[id].badge, "25 %");
+    assert.match(slots[id].label, /Action en cours/);
+    assert.ok(Object.values(slots).every(a => !a.label.includes("15 s")));
+    assert.equal(Object.values(slots).filter(a => a.progress != null).length, 1);
+  }
+});
 
 test("the simulation timer keeps hours past midnight", () => {
   assert.equal(elapsed(65), "00:01:05");
@@ -54,6 +247,7 @@ test("worn and packed items retain their original indices and individual water l
   const rows = packRows(pack, { crampons: { enabled: true, detail: "2 min" } });
   assert.ok(rows.indexOf("use:layer:1") < rows.indexOf("use:layer:0"));
   assert.match(rows, /Retirer · 30 s/);
+  assert.doesNotMatch(packRows({ ...pack, busy: true }, {}), /Retirer · 30 s/);
   assert.match(rows, /effort accru/);
   assert.match(rows, /Chausser/);
   assert.match(rows, /use:water:0"[^>]+disabled/);
@@ -72,11 +266,30 @@ test("effort distinguishes cardiac points from cost and hides exertion while sto
     fatigue,energy:.93,pending:20,deficit:.009,comfort:"confort",
   };
   const html = effortMarkup(d);
+  const adventure = effortMarkup(d, true);
+  assert.match(adventure, /Fatigue · Bras/);
+  assert.match(adventure, /Jambes<\/span>.*Faible.*\+2 %/);
+  assert.doesNotMatch(adventure, /<b>20 %<\/b>/);
+  assert.match(html, /Jambes<\/span>.*<b>20 %<\/b>/);
+  assert.doesNotMatch(effortMarkup({ ...d, fatigue: { ...fatigue, mental: 0.3 } }, true), /Fatigue · Bras/);
+  assert.doesNotMatch(html, /Fatigue de longue durée|Fatigue des efforts intenses/);
+  assert.match(effortMarkup({...d, overload: .24}), /Fatigue des efforts intenses · 24 %/);
+  assert.doesNotMatch(effortMarkup({...d, overload: .24, swimming: true}), /Fatigue des efforts intenses/);
+  const extended = {...d, endurance: {central: .3, peripheral: .6, metabolic: .5}, powerLoss: .15, strideLoss: .06};
+  assert.match(effortMarkup(extended), /Centrale.*30 %.*Périphérique.*60 %.*Métabolique.*50 %.*réduit de 15 %.*Foulée raccourcie de 6 %/s);
+  assert.doesNotMatch(effortMarkup({...extended, swimming: true}), /Foulée raccourcie/);
   assert.match(html,/−1 pt/);
   assert.match(html,/Coût \+6 %/);
   assert.match(html,/18 % de charge en moins/);
   assert.match(html,/Range les bâtons/);
   assert.doesNotMatch(html,/NaN|undefined/);
+  const downhill = {...d, load: {...d.load, grade: -0.04}, ecc: .25, penalty: 0};
+  const crisis = {...d, debt: .32, walking: true, strainReason: "déficit hydrique persistant"};
+  assert.match(effortMarkup(crisis), /Dette d’effort prolongé · 32 %.*Marche imposée · déficit hydrique/s);
+  assert.match(effortMarkup({...crisis, recoveryS: 42.5}), /Récupération imposée · 43 s/);
+  assert.match(effortMarkup(downhill), /freinage fatigue tes jambes/);
+  assert.match(effortMarkup({...d, ecc: .25, penalty: .03}), /Usure musculaire 25 %.*\+3 %.*Ralentir soulage/s);
+  assert.doesNotMatch(effortMarkup({...downhill, swimming: true}), /freinage fatigue/);
   d.load.skill_speed_delta=.085;
   assert.match(effortMarkup(d),/rh-good">\+8,5 %/);
   d.load.skill_speed_delta=-.042;
@@ -104,7 +317,7 @@ test("an open refuge, its destination preview and the player list do not dismiss
   const lookup = (id) => ({ hidden: !visible.has(id) });
   assert.equal(raceMenuBlocked(true, lookup), false);
   assert.equal(raceMenuBlocked(false, lookup), true);
-  for (const id of ["sortie-overlay", "sortie-bilan", "help", "sac-dialog", "auth-dialog", "profil-dialog", "tour"]) {
+  for (const id of ["sortie-overlay", "sortie-bilan", "help", "sac-dialog", "auth-dialog", "profil-dialog"]) {
     visible.add(id);
     assert.equal(raceMenuBlocked(true, lookup), true, id);
     visible.delete(id);
@@ -129,4 +342,154 @@ test("Trail only surfaces urgent reserves and clears them after recovery", () =>
   assert.match(resourceWarning({ ...fine, water: 0.3 }), /Eau/);
   assert.equal(resourceWarning({ ...fine, water: 0 }), "Plus d’eau");
   assert.equal(resourceWarning(fine), "");
+});
+
+test("Aventure uses only the model's real-time GPS estimate and shares the pause state", () => {
+  const trip = { discovery: true, adventure: true, walkRemaining: 1500, walkProfile: [48.3, 184] };
+  assert.equal(trailView(trip), "adventure");
+  assert.equal(gpsSummary(trip), "1,5 km · D+ 48 m");
+  assert.equal(gpsSummary({ ...trip, adventureEtaS: null }), "1,5 km · D+ 48 m");
+  assert.equal(gpsSummary({ ...trip, adventureEtaS: 381.2, speed: 5 }), "1,5 km · D+ 48 m · ≈ 6 min 22 s");
+  assert.equal(gpsSummary({ ...trip, adventureEtaS: 381.2, walkPaused: true }), "1,5 km · D+ 48 m · En pause");
+  assert.equal(gpsSummary({ ...trip, walkRemaining: null }), "");
+});
+
+test("Aventure fatigue levels follow the rest advice and fall back after recovery", () => {
+  for (const [value, label] of [
+    [0, "Nulle"], [0.004, "Nulle"], [0.04, "Faible"], [0.35, "Faible"],
+    [0.351, "Modérée"], [0.6, "Modérée"], [0.601, "Forte"], [0.85, "Forte"],
+    [0.851, "Extrême"], [1, "Extrême"],
+  ]) assert.equal(fatigueLevel(value).label, label);
+});
+
+test("walking grade uses the unrounded rise over run and disappears when swimming", () => {
+  assert.equal(slopePercent({ slope: Math.tan(Math.PI / 4) }), "+100 %");
+  assert.equal(slopePercent({ slope: -0.125 }), "-13 %");
+  assert.equal(slopePercent({ slope: -0.001 }), "0 %");
+  assert.equal(slopePercent({ slope: 0.1, swimming: true }), "");
+  assert.equal(slopePercent({}), "");
+});
+
+test("the Aventure strip shows distance, ascent, pulse and pause status", () => {
+  const fields = { "rh-distance": "265 m", "rh-climb": "20 m", "rh-velocity": "4 km/h" };
+  const hud = {
+    set(key, value) {
+      fields[key] = value;
+    },
+    read: key => fields[key],
+    num: Math.round,
+  };
+  paintAdventure({ ...runner, hr: 123.4, slope: 0.084 }, hud);
+  assert.equal(fields["rh-adv-distance"], "265 m");
+  assert.equal(fields["rh-adv-ascent"], "20 m");
+  assert.equal(fields["rh-adv-hr"], "123 bpm");
+  assert.equal(fields["rh-current-pace"], "4 km/h · +8 %");
+  paintAdventure({ ...runner, hr: 131, fatigue: { ...runner.fatigue, legs: 0.8 }, paused: true }, hud);
+  assert.equal(fields["rh-current-pace"], "En pause");
+});
+
+test("GPS keeps distance and ascent while paused and hides after arrival", () => {
+  const trip = { walkRemaining: 1500, walkProfile: [48.3, 184] };
+  assert.equal(gpsSummary(trip), "1,5 km · D+ 48 m · ≈ 3 min 4 s");
+  assert.equal(gpsSummary({ ...trip, speed: 3 }), "1,5 km · D+ 48 m · ≈ 19 s");
+  assert.equal(gpsSummary({ ...trip, speed: 5 }), "1,5 km · D+ 48 m · ≈ 4 s");
+  assert.equal(gpsSummary({ ...trip, speed: 3, walkPaused: true }), "1,5 km · D+ 48 m · En pause");
+  assert.equal(gpsSummary({ walkRemaining: 15, walkProfile: [0, 7.6] }), "15 m · D+ 0 m · ≈ 8 s");
+  assert.equal(gpsSummary({ walkRemaining: null }), "");
+});
+
+test("the adventure grip has compact, actions and readings stops", () => {
+  assert.equal(adventureStep(0, 45), 1);
+  assert.equal(adventureStep(1, 45), 2);
+  assert.equal(adventureStep(2, -45), 1);
+  assert.equal(adventureStep(1, -45), 0);
+  assert.equal(adventureStep(2, -160), 0);
+  assert.equal(adventureStep(0, 160), 2);
+  assert.equal(adventureStep(1, 0), 0);
+  assert.equal(adventureStep(2, 0), 0);
+  assert.equal(adventureStep(0, 0, ""), 1);
+  for (const drawer of ["stats", "state"]) assert.equal(adventureStep(0, 0, drawer), 2);
+});
+
+test("Aventure partage les raccourcis de Course et vérifie le filtre et la pause", () => {
+  const s = { adventure: true, discovery: true, free: true, capacity: 0.5, water: 0.05,
+    quick: { water: { sip: 50 }, food: { name: "Barre", g: 38, count: 2 },
+      fill: { filter: true, allowed: false } } };
+  const actions = quickActions(s, []);
+  assert.equal(actions.water.label, "Boire 50 ml");
+  assert.match(actions.water.badge, /50 ml/);
+  assert.match(actions.food.badge, /×2/);
+  assert.equal(actions.fill.enabled, false);
+  assert.equal(actions.cup, undefined);
+  s.quick = { cup: 150, fill: { filter: false, allowed: true } };
+  const hut = quickActions(s, []);
+  assert.ok(hut.cup.enabled && hut.fill.enabled && !hut.water.enabled);
+  for (const blocked of [{ ...s, paused: true }, { ...s, quick: { ...s.quick, busy: true } }])
+    assert.ok(Object.values(quickActions(blocked, [])).every(item => !item.enabled));
+});
+
+test("Aventure affiche la portion choisie et passe à la suivante quand elle est épuisée", () => {
+  const bar = { id: "bar", name: "Barre", g: 25, count: 2 };
+  const fruit = { id: "fruit", name: "Fruit", g: 15, count: 1 };
+  const s = { adventure: true, free: true, quick: { food: bar, portions: [bar, fruit] } };
+  const chosen = quickActions(s, [], "fruit").food;
+  assert.match(chosen.label, /Fruit · 15 g/);
+  assert.match(chosen.badge, /×1/);
+  assert.equal(quickActions({ ...s, paused: true }, [], "fruit").food.enabled, false);
+  s.quick.portions.pop();
+  assert.match(quickActions(s, [], "fruit").food.badge, /×2/);
+});
+
+test("la carte réduit les mesures une seule fois et restaure le panneau du terrain", t => {
+  const grip = { setAttribute() {}, removeAttribute() {} };
+  const sheet = { style: {}, prepend() {}, offsetTop: 700 };
+  const viewport = { clientHeight: 800, dataset: {}, toggleAttribute() {}, getBoundingClientRect: () => ({ top: 0 }) };
+  const content = { id: "body", hidden: false, scrollTop: 32 };
+  let menu = "state", resize;
+  globalThis.document = { createElement: () => grip };
+  globalThis.ResizeObserver = class {
+    constructor(callback) { resize = callback; }
+    observe() {}
+    disconnect() {}
+  };
+  t.after(() => {
+    delete globalThis.document;
+    delete globalThis.ResizeObserver;
+  });
+  const controls = adventureSheet(sheet, content, viewport, () => "", () => menu, name => { menu = name || ""; });
+  controls.reset(true);
+  controls.map(true);
+  assert.equal(content.hidden, true);
+  assert.equal(menu, "");
+  assert.equal(viewport.dataset.mapWindow, "0.15,0.86");
+  content.hidden = false;
+  content.scrollTop = 0;
+  menu = "stats";
+  sheet.offsetTop = 212;
+  resize();
+  controls.map(true);
+  assert.equal(viewport.dataset.mapWindow, "0.15,0.25");
+  assert.equal(content.hidden, false);
+  controls.map(false);
+  assert.equal(menu, "state");
+  assert.equal(content.scrollTop, 32);
+  assert.equal(viewport.dataset.mapWindow, undefined);
+  content.hidden = true;
+  menu = "";
+  controls.map(true);
+  controls.map(false);
+  assert.equal(content.hidden, true);
+});
+
+test("un détour conserve le nom du trajet et distingue arrêt et annulation", () => {
+  const walk = { adventure: true, suspendedWalk: "Boucle des prairies", walkName: "À vue" };
+  assert.deepEqual(walkBanner({ ...walk, walkRemaining: 42 }), {
+    active: true, resume: true, name: "Boucle des prairies", detail: "Détour · 42 m",
+  });
+  assert.deepEqual(walkBanner(walk), {
+    active: false, resume: true, name: "Boucle des prairies", detail: "Itinéraire en pause",
+  });
+  assert.equal(walkBanner({ ...walk, adventure: false }), null);
+  assert.equal(walkBanner({ adventure: true, walkRemaining: null }), null);
+  assert.equal(walkBanner({ ...walk, suspendedWalk: null, walkRemaining: 80, walkProfile: [12, 9] }).resume, false);
 });

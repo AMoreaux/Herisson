@@ -154,6 +154,7 @@ fn card(s: &Sortie) -> Option<String> {
         deficit: None,
         source: None,
         water_s: crate::ravitaillement::arret::water_s(p(), h.units_to_fill() as u32),
+        nap_s: s.manual_nap_s(),
         supply_s: crate::ravitaillement::arret::supply_s(p(), h.units_to_fill() as u32),
         paused: false,
     }))
@@ -628,6 +629,26 @@ fn ac3_unverified_pauses_the_autoplay_and_the_ghost_lists_it_unused() {
 }
 
 #[test]
+fn refuge_decision_counts_planned_purchases_and_water_separately() {
+    for (articles, minutes) in [(vec![], 2), (vec![sandwich(RENCLUSA)], 10)] {
+        let s = auto_run(paris(2026, 12, 12, 10, 0), Gestion::Ask, false, articles);
+        let at = s
+            .route
+            .as_ref()
+            .unwrap()
+            .refuges
+            .iter()
+            .position(|r| r.id == RENCLUSA)
+            .unwrap();
+        let panel = super::ui::decision_markup(AlertKind::AskRefuge { at }, 120, Some(&s));
+        assert!(
+            panel.contains(&format!("+{minutes}\u{202f}min\u{202f}40 au chrono")),
+            "{panel}"
+        );
+    }
+}
+
+#[test]
 fn me_demander_turns_each_opportunity_into_an_alert() {
     let mut s = auto_run(paris(2026, 12, 12, 10, 0), Gestion::Ask, false, vec![]);
     let paused = play(&mut s, 1.0, 6 * 3_600);
@@ -827,4 +848,124 @@ fn ac9_gpx_has_the_stop_as_immobile_timestamped_points_and_no_profile_data() {
     assert!(times.len() >= pts.len());
     let desc = description(&meta);
     assert!(!desc.contains("Refug") && !desc.contains("refuge"));
+}
+
+#[test]
+fn long_route_auto_preserves_slider_and_does_not_override_race_scripts() {
+    fn first_step(gestion: Gestion, scripted: bool) -> f64 {
+        let mut s = auto_run(paris(2026, 12, 12, 10, 0), gestion, true, vec![]);
+        std::sync::Arc::make_mut(&mut s.route.as_mut().unwrap().pts)
+            .last_mut()
+            .unwrap()
+            .d = 100000.;
+        s.rt.control.set_intensity(55);
+        s.scripted_pace = scripted;
+        s.start(true, [0., 0., 2000.]);
+        s.step(Motion::Route);
+        assert_eq!(s.rt.control.intensity, Some(55));
+        s.cursor_d
+    }
+    let scripted = first_step(Gestion::Auto, true);
+    assert_eq!(scripted, first_step(Gestion::Ask, false));
+    assert!(first_step(Gestion::Auto, false) > scripted);
+}
+
+#[test]
+fn long_route_supply_budget_includes_service_and_is_interruptible() {
+    let mut s = auto_run(
+        paris(2026, 12, 12, 10, 0),
+        Gestion::Auto,
+        true,
+        vec![sandwich(RENCLUSA)],
+    );
+    let route = s.route.as_mut().unwrap();
+    std::sync::Arc::make_mut(&mut route.pts)
+        .last_mut()
+        .unwrap()
+        .d = 100000.;
+    route.refuges.truncate(1);
+    route.refuges[0].d = 4500.;
+    s.rt.control.set_intensity(55);
+    s.start(true, [0., 0., 2000.]);
+    s.cursor_d = 4500.;
+    s.rt.state.moving_s = 6000.;
+    s.step(Motion::Route);
+    let planned =
+        s.rt.planned_stop_s(100000., s.cursor_d, s.cursor_d, 0., true);
+    let stop = s.rt.refuge.as_ref().unwrap();
+    assert!(planned > crate::ravitaillement::arret::supply_s(p(), stop.units));
+    assert_eq!(stop.total_s(), planned);
+    assert!(s.refuges.taken[0]);
+    assert!(s.refuge_interrupt());
+    assert!(!s.refuges.taken[0]);
+}
+
+#[test]
+fn manual_nap_counts_only_unpaused_seconds_and_leaves_refill_available() {
+    let mut s = by_hand(
+        RENCLUSA,
+        RefugeKind::Garde,
+        false,
+        paris(2026, 12, 12, 10, 0),
+    );
+    s.rt.control.set_intensity(50);
+    s.step(manual(80., 80.));
+    assert!(s.refuge_nap().is_err());
+    assert!(!card(&s).unwrap().contains("data-rv=\"nap\""));
+    s.clock_s = 86400;
+    s.rt.state.elapsed_s = 86400.;
+    assert!(card(&s).unwrap().contains("data-rv=\"nap\""));
+    assert_eq!(s.refuge_nap(), Ok(600.));
+    assert!(s.drink_unit(0).is_err());
+    assert!(s.drink_sip().is_err());
+    assert!(s.eat_by_hand(0).is_err());
+    let before = s.rt.state.moving_s;
+    for _ in 0..123 {
+        s.step(manual(80., 0.));
+    }
+    s.toggle_pause();
+    s.step(manual(80., 0.));
+    s.toggle_pause();
+    assert!(s.refuge_interrupt());
+    assert_eq!(s.rt.sleep.slept_s, 123.);
+    assert_eq!(s.rt.state.moving_s, before);
+    assert_eq!(s.clock_s, 86523);
+    assert!(s.events.iter().any(|e| matches!(
+        e.kind,
+        EventKind::Nap {
+            slept_s: 123.,
+            auto: false,
+            ..
+        }
+    )));
+    assert!(s.refuge_nap().is_err());
+    assert!(s.refuge_water().is_ok());
+}
+
+#[test]
+fn automatic_nap_needs_an_open_stop_and_no_purchase() {
+    let mut s = auto_run(paris(2026, 12, 12, 10, 0), Gestion::Auto, true, vec![]);
+    let route = s.route.as_mut().unwrap();
+    std::sync::Arc::make_mut(&mut route.pts)
+        .last_mut()
+        .unwrap()
+        .d = 100000.;
+    route.refuges.truncate(1);
+    route.refuges[0].d = 4500.;
+    s.rt.control.set_intensity(55);
+    s.start(true, [0., 0., 2000.]);
+    s.cursor_d = 4500.;
+    s.clock_s = 48 * 3600;
+    s.rt.state.elapsed_s = f64::from(s.clock_s);
+    s.step(Motion::Route);
+    let nap = s.rt.refuge.as_ref().unwrap();
+    assert_eq!(nap.total_s(), nap.nap_s);
+    assert_eq!(nap.nap_s, 600.);
+    let at = s.cursor_d;
+    for _ in 0..600 {
+        s.step(Motion::Route);
+    }
+    assert_eq!(s.cursor_d, at);
+    assert_eq!(s.rt.sleep.slept_s, 600.);
+    assert!(s.rt.refuge.is_none());
 }

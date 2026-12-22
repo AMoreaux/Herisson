@@ -2,38 +2,159 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  check:
+  changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
+    outputs:
+      jobs: ${{ steps.select.outputs.jobs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+          fetch-depth: 2
+      - name: Test selection rules
+        run: python3 -B scripts/test_ci_jobs.py
+      - name: Select jobs
+        id: select
+        shell: bash
+        run: python3 -B scripts/ci_jobs.py | tee -a "$GITHUB_OUTPUT"
+
+  tests:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'tests')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Validate the equipment catalogue
+        run: npm run catalogue:verifier
       - name: JavaScript tests
         run: node --test crates/pyren3d-viewer/*.test.mjs
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+      - &rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
         with:
           toolchain: stable
           components: rustfmt, clippy
           targets: wasm32-unknown-unknown
+      - &rust-cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-bin: false
       - name: Format
         run: cargo fmt --all -- --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test
         run: cargo test --workspace
+      - name: Check adventure mobile interactions on Chromium and WebKit
+        run: |
+          npm ci --ignore-scripts
+          npx --no-install playwright install --with-deps chromium webkit
+          node scripts/bench-adventure-mobile.cjs
       - name: Clippy (wasm32)
         run: cargo clippy --target wasm32-unknown-unknown -p pyren3d-viewer -- -D warnings
+
+  benchmarks:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'benchmarks')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *rust
+      - *rust-cache
+      - name: Public trail benchmarks
+        run: |
+          python3 -B scripts/validation/test_score.py
+          python3 -B scripts/validation/score.py
+
+  competition:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'competition')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *node
+      - *rust
+      - *rust-cache
+      - &checkout-aneto-140
+        name: Get pinned Aneto 140 replay sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: cdf1d1d038199c7750b6b1b51d3156ecd2d35f9e
+          path: target/aneto-140-source
+          persist-credentials: false
+      - &checkout-aneto-171
+        name: Get pinned Aneto 171 replay sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 94be0b1a4dc076a505360effa769354a8acc1b96
+          path: target/aneto-171-source
+          persist-credentials: false
+      - name: Private competition tests
+        env:
+          ANETO_140_REPO: target/aneto-140-source
+          ANETO_171_REPO: target/aneto-171-source
+        run: |
+          npm ci --ignore-scripts
+          cargo build --release --bin aneto --bin adventure
+          bash scripts/build-aneto-140.sh
+          bash scripts/build-aneto-171.sh
+          node --test server/*.test.mjs scripts/aneto-load/*.test.mjs
+      - name: Measure live commands during an ultra forecast
+        run: node scripts/bench-aneto-latency.mjs
+      - name: Compare cold checkpoints with full race replays
+        run: node scripts/bench-aneto-resume.mjs
+      - name: Check terrain transfers, journal reuse and accelerated reads
+        run: node scripts/bench-aneto-reuse.mjs
+
+  site:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.jobs), 'site')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *node
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown, aarch64-unknown-linux-musl
+      - *rust-cache
+      - run: npm ci --ignore-scripts
+      - *checkout-aneto-140
+      - *checkout-aneto-171
+      - name: Build standalone Aneto workers for Vercel
+        env:
+          ANETO_140_REPO: target/aneto-140-source
+          ANETO_171_REPO: target/aneto-171-source
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+        run: |
+          cargo build --locked --release --target aarch64-unknown-linux-musl --bin aneto --bin adventure
+          bash scripts/build-aneto-140.sh aarch64-unknown-linux-musl
+          bash scripts/build-aneto-171.sh aarch64-unknown-linux-musl
       - name: Install Trunk 0.22.2
         run: |
           curl -fsSL --retry 3 -o /tmp/trunk.tar.gz \
@@ -49,12 +170,30 @@ jobs:
       - name: Generate Copernicus and MDT05 tiles
         if: steps.terrain.outputs.cache-hit != 'true'
         run: bash scripts/ci-terrain.sh
+      - name: Replay bivouacs on the Maladeta terrain
+        run: |
+          cargo test --locked -p pyren3d-terrain --bin adventure camp_tests:: -- --ignored
+      - name: Check adventure calendar and party reconnects
+        run: |
+          # Use a complete server installation, not a standalone libpq client.
+          pg_bin=$(find /usr/lib/postgresql -name postgres -type f -path '*/bin/postgres' | sort -V | tail -1)
+          test -x "$pg_bin"
+          echo "${pg_bin%/*}" >> "$GITHUB_PATH"
+          export PATH="${pg_bin%/*}:$PATH"
+          postgres --version
+          bash scripts/test-adventure-party.sh
+          python3 -B scripts/bench-adventure-party.py --short
+      - name: Replay verified expeditions against isolated PostgreSQL
+        run: bash scripts/test-adventure-verified.sh
+      - name: Check adventure inventory budgets
+        run: cargo run --locked --release -p pyren3d-terrain --example adventure_inventory -- --check
       - name: Build the viewer
         working-directory: crates/pyren3d-viewer
         run: trunk build --release
-      - name: Validate and package the static site
+      - name: Validate and package the site and competition API
         run: |
-          node scripts/pack-vercel.mjs
+          ANETO_CLOUD=1 node scripts/pack-vercel.mjs
+          node -e "import('./.vercel/output/functions/api/aneto.func/server/cloud.mjs')"
           tar -czf site.tar.gz .vercel/output
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -65,9 +204,34 @@ jobs:
           retention-days: 3
           compression-level: 0
 
+  check:
+    needs: [changes, tests, benchmarks, competition, site]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify selected jobs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          needs = json.loads(os.environ["NEEDS"])
+          changes = needs.pop("changes")
+          if changes["result"] != "success":
+              raise SystemExit("Job selection failed")
+          selected = json.loads(changes["outputs"]["jobs"])
+          if not isinstance(selected, list) or not set(selected) <= needs.keys():
+              raise SystemExit("Invalid job selection")
+          for job, result in needs.items():
+              expected = "success" if job in selected else "skipped"
+              if result["result"] != expected:
+                  raise SystemExit(f"{job}: expected {expected}, got {result['result']}")
+          PY
+
   deploy:
     needs: check
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'AMoreaux/pyrenees-3d'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'AMoreaux/Herisson'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     environment:
@@ -138,3 +302,7 @@ jobs:
               sleep 3
             done
           done
+          code=$(curl -sS --max-time 25 -o /tmp/aneto-response -w '%{http_code}' \
+            -H 'Content-Type: application/json' --data '{"op":"read"}' "$base/api/aneto")
+          test "$code" = 401
+          grep -q 'Connecte-toi' /tmp/aneto-response

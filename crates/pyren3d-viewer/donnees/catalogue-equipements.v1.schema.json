@@ -11,12 +11,115 @@
     "version_schema": { "const": 1 },
     "revision": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
     "avertissement": { "type": "string" },
+    "x_jeu": {
+      "description": "Objets fictifs du jeu, hors des références fabricant",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "allOf": [{
+          "if": { "properties": { "kind": { "const": "shorts" } } },
+          "then": {
+            "required": ["aventure", "clo"],
+            "properties": { "aventure": { "const": true }, "masse_g": { "minimum": 1 }, "volume_ml": { "minimum": 1 } }
+          },
+          "else": { "not": { "required": ["clo"] } }
+        }],
+        "required": ["id", "produit", "kind", "masse_g", "volume_ml"],
+        "if": { "properties": { "kind": { "const": "camp" } } },
+        "then": {
+          "required": ["aventure", "bivouac"],
+          "maxProperties": 7,
+          "properties": { "aventure": { "const": true }, "masse_g": { "minimum": 1 }, "volume_ml": { "minimum": 1 } }
+        },
+        "else": { "not": { "required": ["bivouac"] } },
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "produit": { "type": "string", "minLength": 1 },
+          "kind": { "enum": ["bag", "lamp", "battery", "binoculars", "chart", "watch", "gps", "harness", "rope", "care", "meal", "shoes", "shorts", "camp"] },
+          "clo": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+          "masse_g": { "type": "integer", "minimum": 0 },
+          "volume_ml": { "type": "integer", "minimum": 0 },
+          "capacite_ml": { "type": "integer", "minimum": 1 },
+          "variante": { "type": "string" },
+          "zoom": { "type": "integer", "minimum": 1 },
+          "hours": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "integer", "minimum": 1 } },
+          "aventure": { "type": "boolean" },
+          "glucides_g": { "type": "integer", "minimum": 1, "maximum": 100 },
+          "bivouac": { "$ref": "#/$defs/bivouac" },
+          "semelle": {
+            "type": "object", "additionalProperties": false,
+            "required": ["relief_mm", "avant_pied_mm", "protegee"],
+            "properties": {
+              "relief_mm": { "type": "number", "minimum": 0, "maximum": 10 },
+              "avant_pied_mm": { "type": "number", "minimum": 1, "maximum": 50 },
+              "protegee": { "type": "boolean" }
+            }
+          },
+          "spare": { "$ref": "#/$defs/id" }
+        }
+      }
+    },
     "articles": {
       "type": "array",
       "items": { "$ref": "#/$defs/article" }
     }
   },
   "$defs": {
+    "bivouac": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["type", "montage_min", "vent_kmh", "pluie_mm"],
+          "properties": {"type": {"const": "tente"}, "montage_min": {"type": "integer", "minimum": 1, "maximum": 255}, "vent_kmh": {"type": "integer", "minimum": 1, "maximum": 255}, "pluie_mm": {"type": "integer", "minimum": 1, "maximum": 65535}}
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["type", "montage_min", "pluie_mm"],
+          "properties": {"type": {"const": "tarp"}, "montage_min": {"type": "integer", "minimum": 1, "maximum": 255}, "pluie_mm": {"type": "integer", "minimum": 1, "maximum": 65535}}
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["type", "confort_c"],
+          "properties": {"type": {"const": "duvet"}, "confort_c": {"type": "integer", "minimum": -128, "maximum": 127}}
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["type", "isolation_r"],
+          "properties": {"type": {"const": "matelas"}, "isolation_r": {"type": "integer", "minimum": 1, "maximum": 255}}
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["type", "glucides_g", "cuisson_min"],
+          "properties": {"type": {"const": "ration"}, "glucides_g": {"type": "integer", "minimum": 1, "maximum": 255}, "cuisson_min": {"type": "integer", "minimum": 1, "maximum": 255}}
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["type", "gaz_g_par_repas"],
+          "properties": {"type": {"const": "rechaud"}, "gaz_g_par_repas": {"type": "integer", "minimum": 1, "maximum": 255}}
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["type", "gaz_g"],
+          "properties": {"type": {"const": "gaz"}, "gaz_g": {"type": "integer", "minimum": 1, "maximum": 65535}}
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["type", "allumages"],
+          "properties": {"type": {"const": "allumettes"}, "allumages": {"type": "integer", "minimum": 1, "maximum": 65535}}
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["type", "allumages"],
+          "properties": {"type": {"const": "briquet"}, "allumages": {"type": "integer", "minimum": 1, "maximum": 65535}}
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["type", "autonomie_h"],
+          "properties": {"type": {"const": "lanterne"}, "autonomie_h": {"type": "integer", "minimum": 1, "maximum": 65535}}
+        }
+      ]
+    },
     "id": {
       "type": "string",
       "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
@@ -137,6 +240,7 @@
           "required": ["retient", "ne_traite_pas"],
           "additionalProperties": false,
           "properties": {
+            "debit_l_min": { "type": "number", "exclusiveMinimum": 0 },
             "retient": { "type": "array", "items": { "type": "string" } },
             "ne_traite_pas": { "type": "array", "items": { "type": "string" } }
           }
@@ -148,6 +252,7 @@
       "required": ["couche", "zone", "type_iso9920", "clo", "impermeable", "coupe_vent"],
       "additionalProperties": false,
       "properties": {
+        "textile": { "enum": ["merinos", "membrane", "deperlant"] },
         "couche": { "enum": ["base", "intermediaire", "isolante", "externe"] },
         "zone": { "type": "string", "minLength": 1 },
         "type_iso9920": {
@@ -181,15 +286,19 @@
       "required": ["type", "usages"],
       "additionalProperties": false,
       "properties": {
-        "type": { "enum": ["crampons", "piolet", "batons"] },
+        "type": { "enum": ["crampons", "piolet", "batons", "chaussures", "sac"] },
         "usages": {
           "type": "array",
-          "items": { "enum": ["neve", "glacier", "pente_raide"] },
+          "items": { "enum": ["neve", "glacier", "pente_raide", "trail"] },
           "minItems": 1,
           "uniqueItems": true
         },
         "materiau": { "type": "string", "minLength": 1 },
         "longueur_cm": { "type": "number", "exclusiveMinimum": 0 },
+        "volume_l": { "type": "number", "exclusiveMinimum": 0 },
+        "relief_mm": { "type": "number", "exclusiveMinimum": 0 },
+        "avant_pied_mm": { "type": "number", "exclusiveMinimum": 0 },
+        "protection": { "enum": ["legere", "elevee"] },
         "fixation": { "type": "string", "minLength": 1 }
       }
     }

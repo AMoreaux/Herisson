@@ -15,6 +15,44 @@ pub fn key_toggles_trail(
     code == "KeyR" && !repeat && !ctrl && !meta && !alt && !in_text
 }
 
+/// Horizontal arrows turn the view at a fixed angular speed. The letter
+/// keys remain available for sideways movement relative to that view.
+#[derive(Default)]
+pub struct Steering {
+    // Don't start turning mid-press when the runner passes a junction.
+    branch_arrow: i8,
+}
+
+impl Steering {
+    pub fn read<'a>(
+        &mut self,
+        codes: impl Iterator<Item = &'a str>,
+        fork: bool,
+        dt: f64,
+    ) -> (super::speed::RunKeys, f64) {
+        let (mut left, mut right) = (false, false);
+        let mut keys = super::speed::RunKeys::from_codes(codes.filter(|code| {
+            match *code {
+                "ArrowLeft" => left = true,
+                "ArrowRight" => right = true,
+                _ => return true,
+            }
+            false
+        }));
+        let turn = i8::from(right) - i8::from(left);
+        if turn != 0 && keys.axes().1 > 0. && (fork || self.branch_arrow == turn) {
+            if self.branch_arrow != turn {
+                keys.left = left;
+                keys.right = right;
+            }
+            self.branch_arrow = turn;
+            return (keys, 0.);
+        }
+        self.branch_arrow = 0;
+        (keys, f64::from(turn) * 110. * dt)
+    }
+}
+
 /// Sub-mode of the Trail.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SubMode {
@@ -33,18 +71,7 @@ impl SubMode {
         }
     }
 
-    /// B: Rejeu → Course libre → Réaliste → Rejeu. Without a track the
-    /// Rejeu is skipped (Réaliste → Course libre).
-    pub fn next(self, has_track: bool) -> Self {
-        match self {
-            SubMode::Replay => SubMode::FreeRun,
-            SubMode::FreeRun => SubMode::Realistic,
-            SubMode::Realistic if has_track => SubMode::Replay,
-            SubMode::Realistic => SubMode::FreeRun,
-        }
-    }
-
-    /// Driven with the keyboard (Course libre and Réaliste).
+    /// Live runner views share camera commands. Only FreeRun accepts steering.
     pub fn keyboard(self) -> bool {
         self != SubMode::Replay
     }
@@ -62,8 +89,6 @@ impl SubMode {
 /// What a key does in the Trail.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrailKey {
-    /// B: Rejeu → Course libre → Réaliste.
-    ToggleSubMode,
     /// Space (Rejeu).
     PlayPause,
     /// J / K (Rejeu).
@@ -83,7 +108,7 @@ pub enum TrailKey {
     Pause,
     /// U (Réaliste): hide or show the gauges and the dock.
     ToggleHud,
-    /// Y (Réaliste, US-32): launch the autoplay, or take the hand back.
+    /// Start a configured itinerary. There is no keyboard toggle.
     Autoplay,
     /// X (Réaliste, US-32): end the run (confirmation; X twice ends).
     EndRun,
@@ -98,10 +123,9 @@ pub enum TrailKey {
     Move,
 }
 
-/// Y and X (US-32) outside the Trail Réaliste: « Disponible en Trail
-/// Réaliste ». Not in a text field, not with Ctrl, Alt or Meta.
+/// End a race only while it is active and the focus is outside text fields.
 pub fn key_needs_realistic(code: &str, ctrl: bool, meta: bool, alt: bool, in_text: bool) -> bool {
-    matches!(code, "KeyY" | "KeyX") && !ctrl && !meta && !alt && !in_text
+    code == "KeyX" && !ctrl && !meta && !alt && !in_text
 }
 
 /// Pill of the neutralised keys.
@@ -114,7 +138,6 @@ pub fn trail_key(code: &str, sub: SubMode) -> Option<TrailKey> {
     let replay = sub == SubMode::Replay;
     let realistic = sub == SubMode::Realistic;
     Some(match code {
-        "KeyB" => TrailKey::ToggleSubMode,
         "KeyC" => TrailKey::ToggleCamera,
         "Equal" | "NumpadAdd" => TrailKey::ZoomIn,
         "Minus" | "NumpadSubtract" => TrailKey::ZoomOut,
@@ -125,15 +148,14 @@ pub fn trail_key(code: &str, sub: SubMode) -> Option<TrailKey> {
         "KeyK" if realistic => TrailKey::ZoneUp,
         "Space" if realistic => TrailKey::Pause,
         "KeyU" if realistic => TrailKey::ToggleHud,
-        "KeyY" if realistic => TrailKey::Autoplay,
         "KeyX" if realistic => TrailKey::EndRun,
         "ArrowLeft" if replay => TrailKey::Back,
         "ArrowRight" if replay => TrailKey::Forward,
         "Home" if replay => TrailKey::Start,
-        "KeyI" if !replay => TrailKey::ToggleSnap,
+        "KeyI" if sub == SubMode::FreeRun => TrailKey::ToggleSnap,
         "KeyW" | "KeyA" | "KeyS" | "KeyD" | "ArrowUp" | "ArrowDown" | "ArrowLeft"
         | "ArrowRight" | "ShiftLeft" | "ShiftRight"
-            if !replay =>
+            if sub == SubMode::FreeRun =>
         {
             TrailKey::Move
         }
@@ -194,6 +216,42 @@ mod tests {
     use super::*;
 
     #[test]
+    fn arrows_turn_in_place_without_drift_and_letters_strafe() {
+        let mut steering = Steering::default();
+        for hz in [30, 60, 120] {
+            let dt = 1. / f64::from(hz);
+            let mut rotation = 0.;
+            for _ in 0..4 * hz {
+                let (keys, yaw) = steering.read(["ArrowRight"].into_iter(), false, dt);
+                assert_eq!(keys.axes(), (0., 0.));
+                rotation += yaw;
+            }
+            assert!((rotation - 440.).abs() < 1e-8);
+            let (keys, yaw) = steering.read(["KeyW", "KeyD"].into_iter(), false, dt);
+            assert_eq!(keys.axes(), (1., 1.));
+            assert_eq!(yaw, 0.);
+            let (_, yaw) = steering.read(["ArrowLeft", "ArrowRight"].into_iter(), false, dt);
+            assert_eq!(yaw, 0.);
+        }
+    }
+
+    #[test]
+    fn holding_an_arrow_past_a_fork_does_not_start_a_turn() {
+        let mut steering = Steering::default();
+        let held = ["ArrowUp", "ArrowLeft"];
+        let (keys, yaw) = steering.read(held.into_iter(), true, 0.01);
+        assert!(keys.forward && keys.left);
+        assert_eq!(yaw, 0.);
+        let (keys, yaw) = steering.read(held.into_iter(), false, 0.01);
+        assert!(keys.forward && !keys.left);
+        assert_eq!(yaw, 0.);
+        steering.read(["ArrowUp"].into_iter(), false, 0.01);
+        let (keys, yaw) = steering.read(held.into_iter(), false, 0.01);
+        assert!(keys.forward && !keys.left);
+        assert!(yaw < 0.);
+    }
+
+    #[test]
     fn r_toggles_only_plain_and_outside_inputs() {
         assert!(key_toggles_trail("KeyR", false, false, false, false, false));
         assert!(!key_toggles_trail("KeyR", true, false, false, false, false));
@@ -209,8 +267,6 @@ mod tests {
     #[test]
     fn trail_keys_by_sub_mode() {
         use SubMode::*;
-        assert_eq!(trail_key("KeyB", Replay), Some(TrailKey::ToggleSubMode));
-        assert_eq!(trail_key("KeyB", FreeRun), Some(TrailKey::ToggleSubMode));
         assert_eq!(trail_key("Space", Replay), Some(TrailKey::PlayPause));
         assert_eq!(trail_key("Space", FreeRun), None);
         assert_eq!(trail_key("KeyJ", Replay), Some(TrailKey::Slower));
@@ -244,23 +300,20 @@ mod tests {
             SubMode::parse(SubMode::FreeRun.key()),
             Some(SubMode::FreeRun)
         );
-        // Réaliste has the keys of the Course libre, plus J / K, Space and
-        // U (US-26).
         for code in [
-            "KeyB",
             "KeyW",
+            "KeyA",
+            "KeyS",
+            "KeyD",
             "ArrowLeft",
+            "ArrowRight",
+            "ArrowUp",
+            "ArrowDown",
             "ShiftLeft",
             "KeyI",
-            "KeyF",
-            "KeyT",
-            "Home",
         ] {
-            assert_eq!(
-                trail_key(code, Realistic),
-                trail_key(code, FreeRun),
-                "{code}"
-            );
+            assert_eq!(trail_key(code, Realistic), None, "{code}");
+            assert!(trail_key(code, FreeRun).is_some(), "{code}");
         }
     }
 
@@ -271,7 +324,7 @@ mod tests {
         assert_eq!(trail_key("KeyK", Realistic), Some(TrailKey::ZoneUp));
         assert_eq!(trail_key("Space", Realistic), Some(TrailKey::Pause));
         assert_eq!(trail_key("KeyU", Realistic), Some(TrailKey::ToggleHud));
-        assert_eq!(trail_key("ShiftRight", Realistic), Some(TrailKey::Move));
+        assert_eq!(trail_key("ShiftRight", Realistic), None);
         // Rejeu and Course libre unchanged.
         assert_eq!(trail_key("KeyJ", Replay), Some(TrailKey::Slower));
         assert_eq!(trail_key("KeyK", Replay), Some(TrailKey::Faster));
@@ -283,13 +336,12 @@ mod tests {
     }
 
     #[test]
-    fn b_cycles_three_sub_modes() {
+    fn modes_cannot_be_cycled_by_keyboard() {
         use SubMode::*;
-        assert_eq!(Replay.next(true), FreeRun);
-        assert_eq!(FreeRun.next(true), Realistic);
-        assert_eq!(Realistic.next(true), Replay);
-        assert_eq!(FreeRun.next(false), Realistic);
-        assert_eq!(Realistic.next(false), FreeRun);
+        for mode in [Replay, FreeRun, Realistic] {
+            assert_eq!(trail_key("KeyB", mode), None);
+            assert_eq!(trail_key("KeyY", mode), None);
+        }
         assert_eq!(SubMode::parse("realiste"), Some(Realistic));
         assert_eq!(Realistic.key(), "realiste");
         assert!(Realistic.keyboard() && FreeRun.keyboard() && !Replay.keyboard());
@@ -306,22 +358,19 @@ mod tests {
         assert_eq!(Layout::Qwerty.movement(), "WASD (ZQSD)");
     }
 
-    /// US-32: Y and X only in the Réaliste; the other bindings unchanged.
     #[test]
-    fn y_and_x_in_the_realistic_only() {
+    fn end_shortcut_only_in_races() {
         use SubMode::*;
-        assert_eq!(trail_key("KeyY", Realistic), Some(TrailKey::Autoplay));
         assert_eq!(trail_key("KeyX", Realistic), Some(TrailKey::EndRun));
         for sub in [Replay, FreeRun] {
             assert_eq!(trail_key("KeyY", sub), None);
             assert_eq!(trail_key("KeyX", sub), None);
         }
-        assert!(key_needs_realistic("KeyY", false, false, false, false));
         assert!(key_needs_realistic("KeyX", false, false, false, false));
         assert!(!key_needs_realistic("KeyX", true, false, false, false));
-        assert!(!key_needs_realistic("KeyY", false, true, false, false));
-        assert!(!key_needs_realistic("KeyY", false, false, true, false));
-        assert!(!key_needs_realistic("KeyY", false, false, false, true));
+        assert!(!key_needs_realistic("KeyX", false, true, false, false));
+        assert!(!key_needs_realistic("KeyX", false, false, true, false));
+        assert!(!key_needs_realistic("KeyX", false, false, false, true));
         assert!(!key_needs_realistic("KeyZ", false, false, false, false));
         // Space, J, K unchanged in the Réaliste (US-26).
         assert_eq!(trail_key("Space", Realistic), Some(TrailKey::Pause));

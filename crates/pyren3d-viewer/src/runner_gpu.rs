@@ -36,6 +36,7 @@ pub struct RunnerUniform {
     pub tee: [f32; 4],
     pub params: [f32; 4],
     pub plane: [f32; 4],
+    pub snow: [f32; 4],
     pub joints: [[f32; 16]; MAX_JOINTS],
 }
 
@@ -47,6 +48,8 @@ struct MeshBuffers {
 
 /// One other player drawn with the runner meshes (US-24).
 pub struct OtherSlot {
+    look: crate::outfit::Outfit,
+    dressed: Option<MeshBuffers>,
     uniform: wgpu::Buffer,
     bind: wgpu::BindGroup,
     pub visible: bool,
@@ -148,6 +151,8 @@ impl RunnerGpu {
                     }],
                 });
                 OtherSlot {
+                    look: crate::outfit::Outfit::default(),
+                    dressed: None,
                     uniform,
                     bind,
                     visible: false,
@@ -277,6 +282,25 @@ impl RunnerGpu {
         self.local = Some(Self::buffers(device, (&vertices(mesh), &mesh.indices)));
     }
 
+    pub fn dress_other(
+        &mut self,
+        device: &wgpu::Device,
+        slot: usize,
+        wardrobe: &mut crate::outfit::Wardrobe,
+        look: Option<crate::outfit::Outfit>,
+        joints: &mut [[f32; 16]; MAX_JOINTS],
+    ) {
+        let other = &mut self.others[slot];
+        if let Some(look) = look {
+            if let Some(mesh) = wardrobe.for_slot(&mut other.look, look, joints) {
+                other.dressed = Some(Self::buffers(device, (&vertices(&mesh), &mesh.indices)));
+            }
+        } else {
+            other.dressed = None;
+            other.look = crate::outfit::Outfit::default();
+        }
+    }
+
     fn buffers(device: &wgpu::Device, (v, i): (&[RunnerVertex], &[u32])) -> MeshBuffers {
         MeshBuffers {
             vertex: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -341,7 +365,10 @@ impl RunnerGpu {
             );
         }
         for other in self.others.iter().filter(|o| o.visible) {
-            let mesh = if other.lod0 { lod0 } else { lod1 };
+            let mesh = other
+                .dressed
+                .as_ref()
+                .unwrap_or(if other.lod0 { lod0 } else { lod1 });
             self.draw_mesh(pass, &other.bind, mesh, other.lod0 && other.shadow_on);
         }
     }

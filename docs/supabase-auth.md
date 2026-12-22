@@ -21,58 +21,102 @@ Pour associer Strava au même compte, suivre la [procédure Strava](strava.md).
   - `https://pyrenees-3d.vercel.app/**`
   - `http://localhost:8080/**` (`trunk serve`)
   - `http://127.0.0.1:8080/**`
-  - si le tableau de bord accepte le joker de port : `http://localhost:*` et
-    `http://127.0.0.1:*`
+  - `http://127.0.0.1:4823/` (serveur de course local)
 
-L’application envoie `emailRedirectTo = <origine de la page>/` (par exemple
+L’application envoie `redirectTo = <origine de la page>/` (par exemple
 `https://pyrenees-3d.vercel.app/` ou `http://localhost:8080/`). Une adresse
 absente de cette liste fait revenir le lien sur la Site URL.
 
-## 2. Authentication → Sign In / Providers → Email
+## 2. Avant d’ouvrir les inscriptions
 
-- **Email** : activé (connexion par lien magique / OTP).
-- **Allow new users to sign up** : **désactivé**. L’application demande le
-  lien avec `shouldCreateUser: false` : aucun compte n’est créé à la volée, et
-  l’écran « Vérifiez vos e-mails » est le même qu’une adresse ait un compte ou
-  non.
+Appliquer les migrations dans l’ordre jusqu’à `20261216110000_members_only.sql` incluse.
+Contrôler les droits de stockage et les canaux privés décrits plus bas.
 
-## 3. Authentication → Users : créer l’utilisateur
+## 3. Authentication → Sign In / Providers
 
-Les inscriptions étant fermées, le compte doit exister avant la première
-connexion : **Add user → Create new user**, avec l’adresse du propriétaire,
-cocher **Auto Confirm User** (e-mail confirmé). Le mot de passe demandé par le
-formulaire n’est jamais utilisé par l’application (connexion par lien
-uniquement).
+Activer **Email**, **Confirm email** et **Allow new users to sign up**.
+Garder les connexions anonymes désactivées. Utiliser le lien Supabase par
+défaut `{{ .ConfirmationURL }}` dans **Confirm signup** pour le retour PKCE.
+Le joueur peut aussi se connecter par mot de passe après confirmation dans
+un autre navigateur. Strava et COROS restent facultatifs.
 
-## 4. Authentication → Email Templates → Magic Link
+Ces boutons utilisent les [fournisseurs personnalisés de Supabase Auth](https://supabase.com/docs/guides/auth/custom-oauth-providers).
+Les deux identités sportives doivent appartenir au même utilisateur Supabase
+pour partager la fiche et les dossards. Strava fournit uniquement un identifiant
+`sub`. Une adresse commune vérifiée n’est donc pas disponible pour les rapprocher.
+Activer [l’association manuelle des identités](https://supabase.com/docs/guides/auth/auth-identity-linking)
+dans Supabase Auth.
 
-L’application lit au retour `?token_hash=…&type=…` dans l’adresse
-(`read_link_return`, `crates/pyren3d-terrain/src/account.rs` : `type` doit
-valoir `email`, `magiclink` ou `signup`) et appelle `verifyOtp`, puis retire
-ces paramètres de la barre d’adresse. Modèle conseillé :
+- Depuis **Athlète → Mes services**, choisir **Associer à mon compte** sous le
+  second service. L’autorisation de lire les activités reste indépendante.
+- Pour se déconnecter, sélectionner l’icône de porte avec une flèche en haut
+  à droite de l’en-tête commun, puis confirmer.
+- **Continuer avec Strava** et **Continuer avec COROS** ouvrent directement
+  le service choisi. Sur un nouvel appareil, utiliser le service habituel
+  pour retrouver sa progression. Un service non associé peut créer un autre
+  profil. Pour ajouter un service, passer par **Athlète → Mes services**.
+- Si le navigateur reconnaît un seul service et que le joueur sélectionne
+  l’autre, **Associer** demande de confirmer le compte habituel avant de
+  lier le second service. **Utiliser un autre compte** permet une connexion
+  séparée sur un appareil partagé. Deux profils existants restent distincts.
+- Le navigateur garde les noms des services et une empreinte de l’identifiant
+  du dernier joueur. Ces indications ne donnent aucun accès au compte.
+  Les identités associées dans Supabase fonctionnent sur les autres appareils.
 
-```html
-<h2>Votre lien de connexion Pyrénées 3D</h2>
-<p><a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email">Se connecter</a></p>
-<p>Ce lien est valable 1 heure et ne sert qu’une fois. Si vous n’êtes pas à l’origine de cette demande, ignorez ce message.</p>
-```
+La connexion COROS autorise un import ponctuel dans la fiche Athlète.
+Après chaque connexion réussie via Strava ou COROS, le jeu préremplit
+automatiquement la fiche **Athlète** à sa première ouverture si elle est
+vierge. Seuls les accès déjà autorisés sont utilisés. Le joueur vérifie
+le brouillon et décide de l’enregistrer. Le jeton COROS reste utilisable une
+fois dans le même onglet pendant 15 minutes au maximum. Le jeu filtre les
+jetons des fournisseurs avant d’enregistrer la session Supabase dans le
+navigateur. La mémorisation des accès aux activités nécessite toujours un
+accord distinct. La connexion Strava demande uniquement `read`.
 
-`{{ .RedirectTo }}` est l’`emailRedirectTo` envoyé par la page (déjà terminé
-par `/`). Un lien laissé au modèle par défaut (fragment
-`#access_token=…&refresh_token=…`) est aussi accepté (`setSession`), mais le
-modèle ci-dessus résiste mieux aux scanners de messagerie qui ouvrent les
-liens : rien n’est consommé tant que la page n’a pas appelé `verifyOtp`.
+### Configuration des deux fournisseurs
 
-## 5. SMTP intégré : limites
+Dans ces réglages, `AUTH` désigne `https://<référence>.supabase.co/auth/v1`
+et `FN` désigne `https://<référence>.supabase.co/functions/v1`.
+Activer PKCE et `email_optional` pour chaque fournisseur OAuth2.
+Conserver uniquement les identités attestées par Supabase.
 
-Le SMTP fourni par Supabase n’envoie qu’environ **2 e-mails par heure**, et
-**uniquement aux adresses membres de l’organisation Supabase**. L’adresse du
-propriétaire doit donc être membre de l’organisation. Au-delà (autre adresse,
-plus d’envois), configurer un SMTP personnalisé (Authentication → Emails →
-SMTP Settings, par exemple Resend). L’application affiche « Trop de liens
-demandés. Réessayez dans une heure. » quand le quota est atteint.
+- **Strava** (`custom:strava`). Utiliser l’identifiant interne
+  `pyrenees-strava`, le scope `read`, l’autorisation `FN/sport-login/authorize`,
+  les jetons `FN/sport-login/strava` et UserInfo `FN/strava-identity`.
+  [L’application Strava](https://developers.strava.com/docs/authentication/)
+  conserve son domaine de rappel `pyrenees-3d.vercel.app`. La page
+  `strava-login.html` renvoie le code ou le refus et le paramètre `state` vers
+  `AUTH/callback`. La page `strava-return.html` reste réservée aux imports.
+- **COROS** (`custom:coros`). Enregistrer un client public PKCE distinct
+  auprès de [COROS Europe](https://mcpeu.coros.com/.well-known/openid-configuration)
+  pour `AUTH/callback` avec le flux `authorization_code`. Utiliser son
+  identifiant, les scopes `openid` et `mcp.tools`, l’autorisation
+  `https://mcpeu.coros.com/oauth2/authorize` avec le paramètre
+  `resource=https://mcpeu.coros.com/mcp`, les jetons `FN/sport-login/coros`
+  et UserInfo `https://mcpeu.coros.com/userinfo`.
 
-## 6. Migration à appliquer : heures des points des traces
+Définir deux secrets internes distincts de 32 octets aléatoires en
+hexadécimal minuscule. Enregistrer chacun comme secret client du fournisseur
+dans Supabase Auth et comme secret de fonction correspondant
+(`STRAVA_LOGIN_KEY` ou `COROS_LOGIN_KEY`). Renseigner `COROS_LOGIN_ID` avec
+l’identifiant du client COROS et configurer les secrets de [Strava](strava.md).
+Ne jamais placer de secret dans Git ou dans le navigateur.
+
+Déployer `sport-login` et `strava-identity` avec
+`supabase functions deploy <nom> --project-ref <référence> --no-verify-jwt`.
+Ces deux fonctions interviennent avant la création de la session.
+`sport-login` vérifie le secret interne avant tout échange et transmet le
+code et le vérificateur PKCE au fournisseur. `strava-identity` interroge
+[l’athlète authentifié](https://developers.strava.com/docs/reference/#api-Athletes-getLoggedInAthlete)
+avec le jeton Strava et renvoie uniquement son identifiant sous forme de
+`sub`. Les fonctions d’import `strava` et `coros` gardent leur vérification JWT.
+
+Tester la création, la reconnexion, le refus, la reprise d’une invitation et
+l’association du second service avec des comptes de test. Vérifier que le
+compte reste le même après association et que la lecture des activités
+commence uniquement après une action du joueur.
+
+## 4. Migration à appliquer : heures des points des traces
 
 Fichier : `supabase/migrations/20261201020000_track_point_times.sql`, à
 exécuter dans **SQL Editor** (ou `supabase db push`), après les deux
@@ -89,102 +133,66 @@ synchronisation fonctionne donc avant comme après la migration ; les heures
 des points ne sont simplement pas conservées côté serveur tant qu’elle n’est
 pas appliquée (elles restent dans la copie IndexedDB).
 
-## 7. Ce qui reste tel quel
+## 5. Droits sur les données
 
-- La migration `20261201000000_tracks.sql` et ses politiques RLS
-  (`owner = auth.uid()` pour le rôle `authenticated`) restent inchangées :
-  les traces restent privées.
-- Les photos sont un album de famille. `20261201010000_photos.sql` crée la
-  table et le bucket ; `20261204162000_photos_public_read.sql` ouvre la
-  lecture : `SELECT` pour `anon` et `authenticated` sur `public.photos` et
-  `storage.objects`, bucket `photos` public. Les écritures (upload, mise à
-  jour, suppression) restent limitées au propriétaire connecté, dans le
-  dossier `<uid>/…`. L’application charge l’album au démarrage, même sans
-  session, via le client supabase-js et la clé publishable (téléchargement
-  Storage ou URL publique `/storage/v1/object/public/photos/…`).
-- Aucune autre table, fonction ni tâche planifiée n’est à créer pour cette
-  story. Realtime n’est utilisé que par le multijoueur (US-24, section 8).
+La table `public.tracks` reste réservée au propriétaire de chaque trace.
+La migration `20261216110000_members_only.sql` rend le bucket `photos` privé,
+révoque les droits sur l’ancien album et retire ses politiques de stockage.
+Elle conserve les fichiers et les lignes existants. Vérifier que les anciennes URL
+publiques ne donnent plus accès aux objets.
 
-## 8. Multijoueur (US-24) : Realtime, canal privé `monde-maladeta`
+## 6. Realtime
 
-Le multijoueur n’écrit rien en base : un seul canal Realtime privé,
-`monde-maladeta`. Presence porte la connexion et le prénom des comptes
-(`{ v: 1, prenom, t0 }`, clé = `sub` du JWT) ; Broadcast, événement `p`, porte
-les positions (paquet compact, sans nom, sans couleur, sans hauteur). Le client
-réutilise le client supabase-js de `auth.js` : le socket porte le JWT de la
-session (rôle `authenticated`), ou, pour un visiteur, la **clé publishable,
-qui correspond au rôle `anon`**.
+Désactiver **Allow public access** dans Realtime. La migration retire les deux
+politiques anonymes du canal `monde-maladeta`. Tester avec deux comptes sportifs distincts
+et vérifier qu’une connexion sans session est refusée.
 
-Prénom affiché pour un compte : `user_metadata.first_name` (ou `prenom`,
-`given_name`), sinon le premier mot de `name` / `full_name`, sinon la première
-partie de l’adresse e-mail avant `@` (coupée à `.`, `_`, `-`, `+` ou un
-chiffre), avec une majuscule : `antoine.moreaux@…` donne « Antoine ».
-Renseigner `first_name` dans les métadonnées de l’utilisateur (Authentication →
-Users) pour un autre prénom. Un visiteur s’affiche toujours « Visiteur ».
+### Pseudo et avatar de compétition
 
-À faire une fois, par le propriétaire :
+La fiche Athlète enregistre le pseudo et l’identifiant d’avatar dans
+`user_metadata.pyrenees3d_bib` du compte Supabase Auth. Ces deux valeurs
+servent uniquement à l’affichage. Elles ne donnent aucun droit d’accès.
+Le serveur vérifie le pseudo du compte à chaque nouvelle inscription.
+Les dossards déjà attribués conservent le nom choisi à l’inscription.
 
-1. **Appliquer la migration**
-   `supabase/migrations/20261205100000_realtime_multiplayer.sql`, dans
-   **SQL Editor** (coller le fichier, Run) ou avec `supabase db push`. Elle ne
-   crée que quatre politiques RLS sur `realtime.messages`, limitées au sujet
-   `monde-maladeta` (`realtime.topic()`) :
-   - `authenticated` : recevoir (`select`) et émettre (`insert`) Broadcast et
-     Presence ;
-   - `anon` : recevoir Broadcast et Presence, émettre **Broadcast seulement**
-     (un visiteur ne peut pas écrire dans Presence, donc pas de prénom).
+Appliquer `20261218150000_unique_bib_names.sql` avant de publier le serveur.
+La migration réserve les pseudos existants, puis attribue aux comptes sans
+pseudo un nom disponible à partir de leur identifiant. En cas de doublon
+entre deux pseudos existants, la transaction échoue sans renommer de joueur.
 
-   RLS est déjà active sur `realtime.messages` : la migration ne l’active pas
-   (cette commande échouerait, `42501 must be owner`). Elle peut être rejouée
-   (`drop policy if exists` avant chaque `create policy`).
-2. **Realtime → Settings : désactiver « Allow public access »**, pour que seuls
-   les canaux privés soient acceptés et que les politiques ci-dessus
-   s’appliquent à tout le monde.
+Un déclencheur sur `auth.users` maintient la clé unique dans `bib_private.names`.
+La comparaison ignore la casse et les espaces superflus, avec normalisation
+Unicode NFC. Les accents restent distinctifs. Effacer son pseudo attribue
+un nouveau nom automatique disponible. Changer de pseudo ou supprimer le
+compte libère le nom précédent. Après un refus d’écriture, la fonction
+`bib_name_taken` indique si un autre compte a réservé ce nom.
 
-Les politiques sont évaluées **à la connexion au canal et au renouvellement du
-JWT**, pas à chaque message : après un changement de politique, recharger les
-onglets ouverts. Tant que la migration n’est pas appliquée (ou si l’accès
-public reste activé avec un canal privé refusé), le panneau « En ligne »
-affiche « Canal indisponible » et le reste de l’application fonctionne.
-
-Plan Free (décision PO) : le client régule lui-même son débit
-(`f × n × (n + 1) ≤ 80` événements/s, 5 Hz jusqu’à 3 joueurs, 1 Hz à 7 et 8,
-8 émetteurs au plus, repli d’un cran pendant 60 s après une déconnexion
-`tenant_events`). Les positions ne partent que pendant le
-mouvement : après 1 s d’immobilité, une dernière position, puis plus rien
-(aucun battement de position). Un compte immobile reste présent par un
-battement Presence (`track` du même `{ v: 1, prenom, t0 }`) toutes les 20 s,
-2 au plus par 30 s ; un visiteur, qui ne peut pas écrire dans Presence, envoie
-un petit paquet de présence sans position toutes les 20 s, et n’est affiché
-« Signal perdu » qu’après 45 s sans aucun paquet (retiré à 60 s). Suivre le quota mensuel (2 millions de messages) dans
-Usage.
-
-**Développement uniquement** : `?mp=local` dans l’adresse remplace Supabase
-par un `BroadcastChannel` entre les onglets du même navigateur (Presence et
-Broadcast émulés ; `&mp_as=Julien` simule un compte, sinon un visiteur). Ce
-mode n’est jamais actif sans ce paramètre et ne contacte pas Supabase.
-
-## 9. Profil coureur (US-25) : table `profil_physio`, consentement santé
+## 7. Profil coureur (US-25) : table `profil_physio`, consentement santé
 
 Le profil physiologique (masse, VO2max, FC max, FC de repos, âge, seuil,
 glucides) sert au sous-mode Trail **Réaliste** et, plus tard, aux temps
 estimés. La FC et le VO2max peuvent être des **données de santé** (RGPD,
 art. 9) : rien n’est envoyé sans consentement explicite.
 
-- **Visiteur** : profil gardé dans ce navigateur (`localStorage`, clé
-  `pyren3d.profil.v1`), jamais envoyé.
-- **Compte sans consentement** : même chose, aucun appel réseau avec le
-  profil. Le pied du formulaire « Mon profil » montre le texte de
-  consentement et une case **non cochée** « J’accepte d’enregistrer ces
-  données de santé dans mon compte ».
-- **Compte avec consentement** : une ligne dans `public.profil_physio`
-  (`consent_at` = date de l’accord). À la connexion, si le compte a déjà une
-  ligne, elle est utilisée (la copie locale reste sur l’appareil) ; sinon, si
-  un profil local existe, l’application propose de l’enregistrer dans le
-  compte — cette proposition est la demande de consentement (« Plus tard » :
-  plus reproposé sur cet appareil).
-- **Retrait** (« Retirer mon accord », puis confirmation) : la ligne est
-  **supprimée** ; une copie reste dans ce navigateur.
+- À la création de la fiche **Athlète**, une case décochée sous l’identité
+  demande l’accord pour enregistrer les données de santé dans le compte.
+  Sans accord, **Enregistrer** conserve les mesures sur l’appareil. L’utilisateur peut
+  cocher la case plus tard et enregistrer sans ressaisir ses mesures.
+- Les migrations `20261216210000_athlete_appearance.sql` et
+  `20261217150000_heart_rate_zones.sql` ajoutent les champs privés `appearance`
+  et `hr_zones` à la fiche. Une colonne NULL permet de reprendre le réglage
+  local du même compte à la lecture de la fiche existante. Cette reprise
+  vérifie la version `updated_at` et ne recrée jamais une fiche supprimée.
+- Après accord, le jeu écrit une ligne privée dans `public.profil_physio`.
+  **Synchronisé avec ton compte** apparaît après confirmation de la ligne
+  du compte actif avec sa date de consentement et sa date de mise à jour.
+  Le message disparaît dès que la fiche est modifiée. Une réponse vide ou
+  une erreur laisse le brouillon disponible sans confirmer la sauvegarde.
+- À la connexion, la fiche du compte est prioritaire. Si seule une fiche
+  locale existe, le jeu propose de la synchroniser. « Plus tard » masque
+  cette invitation sur l’appareil.
+- **Retirer mon accord** demande confirmation avant de supprimer la ligne
+  du compte. Une copie reste dans le navigateur.
 - Rien de ce profil ne passe par Realtime (US-24).
 
 À faire une fois, par le propriétaire : **appliquer la migration**
@@ -213,3 +221,147 @@ compte connecté (identifiant `dev-compte`) dont la « ligne serveur » vit en
 mémoire dans l’onglet (`profil.js`), pour capturer le parcours de
 consentement sans vraie connexion. Jamais actif sans ce paramètre ; ne
 contacte pas Supabase.
+
+## 8. Sauvegarde privée d’Aventure
+
+La [migration Aventure](../supabase/migrations/20261219120000_adventure_saves.sql)
+ajoute une ligne privée par compte et la fonction `adventure_sync`. La fonction
+vérifie l’identité sportive ou l’adresse e-mail confirmée et compare l’identifiant du compte demandé à
+`auth.uid()`. Les rôles du navigateur n’ont aucun droit direct sur la table.
+Aucune diffusion Realtime n’est nécessaire. Le jeu exige un compte.
+Après connexion, le joueur peut encore rattacher une ancienne sauvegarde
+visiteur à son compte.
+
+Le navigateur conserve la chaîne JSON produite par Rust, sans convertir les
+graines numériques, sous `pyren3d.aventure.v1.<identifiant>`. Un reçu local
+mémorise la dernière révision confirmée et l’envoi en cours. Un verrou Web
+Locks empêche deux onglets de piloter la même copie. La révision serveur
+détermine si une écriture est acceptée. Une réponse perdue peut être vérifiée
+par son identifiant d’envoi. En cas de divergence, le joueur compare les
+deux versions dans le carnet. Recommencer exige deux confirmations et un
+nouvel identifiant d’aventure confirmé par le serveur pour un compte connecté.
+Une ancienne copie ne peut plus publier le personnage précédent.
+
+Appliquer la [migration des sessions](../supabase/migrations/20261222120000_adventure_sessions.sql)
+avant de servir le nouveau client. À l’ouverture en ligne, le jeu réserve la session
+et lit la sauvegarde dans la même requête. Une progression locale seule est envoyée
+avant la reprise. La session se renouvelle toutes les 30 secondes et un autre
+appareil peut la reprendre sans confirmation après 90 secondes sans renouvellement.
+Un retour dans le même navigateur réutilise la preuve locale sous verrou Web Locks.
+Un changement d’appareil explicite invalide immédiatement les écritures de
+l’ancienne session. Celle-ci se met en pause au prochain contrôle. Une panne réseau
+n’empêche pas de jouer sur la copie locale. Deux appareils hors ligne peuvent
+encore diverger et le joueur doit alors choisir la progression à reprendre.
+
+Dans le carnet, toucher le statut puis **Historique des sauvegardes**.
+Le compte garde les cinq versions précédentes, y compris une copie locale
+écartée lors d’un conflit ordinaire. Chaque nouvelle sauvegarde synchronisée
+peut évincer la plus ancienne. Restaurer demande confirmation, conserve la
+version courante et crée un nouvel identifiant d’aventure. Une corde prêtée
+ou une différence de compteur de transferts empêche la restauration.
+Les tests locaux sont `bash scripts/test-adventure-sync.sh` (PostgreSQL)
+et `node scripts/test-adventure-session.mjs` (Chromium, services simulés).
+
+Seule une partie Aventure existante peut être reprise hors ligne.
+Les anciennes versions du cache qui autorisaient le jeu sans compte sont
+ignorées. Les sauvegardes locales sont conservées.
+Pour reprendre la copie locale d’un compte, la session sportive enregistrée
+doit toujours correspondre au dernier compte vérifié sur l’appareil.
+La déconnexion retire cette possibilité et interrompt les envois. Au retour
+du réseau après réouverture, le jeu vérifie à nouveau la session avant de
+synchroniser. Sans accès au serveur, une copie connue reste jouable. Si
+aucune partie locale n’existe, le jeu attend de pouvoir vérifier le compte.
+
+Les versions de distribution contenant le terrain produisent
+`adventure-cache.json`. Le carnet indique si le service worker a pu conserver
+les fichiers publics vérifiés, dont le moteur et le terrain de base. Le
+catalogue hors connexion propose la reprise si un compte a été vérifié sur
+cet appareil et si tous ces fichiers sont encore présents. Le navigateur peut les évincer. Les détails fins du relief,
+les réponses d’API et les identifiants de connexion sont exclus de ce cache.
+
+La sauvegarde solo reste modifiable en local. Elle ne sert pas de preuve
+pour les classements ou les échanges entre joueurs. Pour tester la migration
+sans compte ni service externe, exécuter `bash scripts/test-adventure-sync.sh`
+avec `initdb`, `pg_ctl`, `postgres` et `psql` disponibles. Le script crée un
+cluster temporaire, utilise uniquement un socket local et le supprime à la fin.
+
+## 9. Rencontres dans Aventure
+
+La [migration de présence](../supabase/migrations/20261219121000_adventure_presence.sql)
+s’applique après celle des sauvegardes. Elle autorise le canal privé
+`aventure-maladeta` pour les comptes ayant une place active. Dix places sont
+disponibles. Un compte occupe une seule place, renouvelée toutes les 12 secondes
+et libérée après 32 secondes sans renouvellement. Le mode invisible ferme
+l’abonnement. Un autre appareil du même joueur ou un onzième compte peut
+continuer en solo. Les autres modes gardent leur canal et leurs réglages.
+
+Chaque joueur visible en mouvement envoie au plus une position toutes les
+deux secondes en régime normal. Les phases d’envoi sont décalées entre joueurs.
+Les positions stables ne sont renvoyées qu’en cas de changement, par exemple
+l’arrivée d’un autre joueur. La présence diffuse le personnage et sa tenue
+extérieure. Le rang de montée et le nombre de sommets sont facultatifs.
+La touche **G** ouvre les gestes prédéfinis. Une annonce au tableau ou une
+proposition de repère est distincte du suivi de position. Une invitation ou
+un geste ne valide aucun transfert.
+
+Le test `node --test crates/pyren3d-viewer/adventure-presence.test.mjs`
+simule le trafic de dix joueurs, les croisements et le regroupement. Le script
+PostgreSQL de la section précédente vérifie aussi les politiques d’admission
+sur un schéma Realtime minimal. Pour dimensionner un déploiement, mesurer
+séparément les messages facturés, les délais de transit et le rendu sur
+les appareils visés, y compris les échanges privés des cordées.
+
+Pour reproduire une mesure avec dix connexions TCP sur la boucle locale,
+lancer `node scripts/bench-adventure-presence.mjs 72`. L’argument indique
+la durée en secondes. Le banc connecte ensemble les deux derniers clients,
+interrompt puis rétablit une connexion, rapproche les dix marcheurs et
+simule la diffusion privée de trois cordées de quatre, quatre et deux joueurs.
+Il vérifie le nombre de contacts et la réception des invitations. Les mesures
+de délai utilisent l’horloge d’un seul processus. Cet essai ne valide ni le
+réseau entre appareils, ni les coûts du fournisseur, ni le serveur de cordées.
+
+## 10. Suivi vérifié d’Aventure
+
+Le suivi est facultatif. Pour un essai isolé, le [test HTTP](../scripts/test-adventure-online.mjs) crée ses propres services sur la boucle locale. Il demande Docker, Node 24, le terrain Maladeta et le binaire `cargo build --release --bin adventure`. Le [banc réseau](aventure-reseau.md) vérifie séparément les rencontres et les cordées.
+
+### Préparer une instance de test
+
+Utiliser le même projet de test pour [la configuration publique](../crates/pyren3d-viewer/project.js), Auth, PostgREST et Realtime. Après les prérequis d’authentification ci-dessus, appliquer dans cet ordre les migrations du dossier [supabase/migrations](../supabase/migrations).
+
+1. [Sauvegardes](../supabase/migrations/20261219120000_adventure_saves.sql)
+2. [Présence](../supabase/migrations/20261219121000_adventure_presence.sql)
+3. [Cordées](../supabase/migrations/20261219122000_adventure_party.sql)
+4. [Records et consentements](../supabase/migrations/20261219123000_adventure_records.sql)
+5. [Passages](../supabase/migrations/20261219125500_adventure_passages.sql)
+6. [Journal vérifié](../supabase/migrations/20261219130000_adventure_verified.sql)
+7. [Variantes de matériel en cordée](../supabase/migrations/20261219140000_adventure_equipment.sql)
+
+8. [Comptes par e-mail](../supabase/migrations/20261220120000_email_members.sql)
+9. [Calendrier des passages en cordée](../supabase/migrations/20261221123000_adventure_calendar.sql)
+
+La septième migration utilise PostgreSQL 17 ou plus récent et recalcule les indicateurs de cordée des sauvegardes existantes. Prévoir le verrouillage de la table pendant ce recalcul. Les objets possédés et les soldes restent inchangés.
+
+Générer 32 octets aléatoires propres à cette installation et conserver leur représentation hexadécimale minuscule dans le gestionnaire de secrets du serveur, sous le nom `AVENTURE_SECRET`. Ne jamais l’inclure dans le site, le dépôt ou les journaux. Calculer localement l’empreinte des 64 caractères sans saut de ligne.
+
+```sh
+printf '%s' "$AVENTURE_SECRET" | openssl dgst -sha256 -r | cut -d' ' -f1
+```
+
+Dans une session `psql` administrateur de test, affecter à la variable `digest` cette seule empreinte. La table privée contient une ligne. Pour faire tourner la clé, remplacer l’empreinte et la valeur serveur ensemble.
+
+```sql
+insert into adventure_private.config(digest) values (:'digest')
+on conflict (singleton) do update set digest = excluded.digest;
+```
+
+### Relier le moteur
+
+Le serveur de test local utilise `npm run aneto` après compilation du moteur Aventure et du [site](aventure-recette.md). Le paquet Linux ARM construit avec `ANETO_CLOUD=1` ajoute le binaire et les tuiles d’altitude de niveaux 0 à 4 à la fonction existante. Il conserve la configuration `ANETO_CONFIG` du [serveur de compétition](competition-aneto.md). `AVENTURE_SECRET` est une variable distincte.
+
+Pour un déploiement de test sans compétition, construire le même site avec `AVENTURE_CLOUD=1 node scripts/pack-vercel.mjs` et laisser `ANETO_CLOUD` désactivé. Ce paquet requiert uniquement le moteur Linux ARM `adventure` et le secret `AVENTURE_SECRET`. Utiliser un déploiement Preview dédié, vérifier que l’adresse appartient au projet et autoriser son URL de retour exacte avec le `/` final dans la configuration Auth. Conserver l’URL principale et les retours existants. Éviter les domaines génériques. La progression suit le même compte Supabase sur les deux origines. Le cache hors ligne reste propre à chaque origine.
+
+Pour vérifier cette variante sur les services locaux, lancer `node scripts/test-adventure-online.mjs --standalone --ten`. L’appel sans session au point d’entrée Aventure doit retourner 401. Lorsque le secret manque, le serveur autonome renvoie 503.
+
+Le [service Aventure](../server/adventure.mjs) reçoit `POST /api/aneto` avec `x-aventure: 1` et le jeton du joueur. Lui seul ajoute `x-adventure-secret` lors de l’appel à PostgREST. Vérifier la transmission de cet en-tête sans en enregistrer la valeur. Le serveur vérifie l’identité sportive ou l’adresse e-mail confirmée et la base contrôle le propriétaire et l’avatar de la dernière sauvegarde. L’identifiant de la partie peut différer de celui du personnage. Un échec laisse la progression personnelle disponible.
+
+Avec un compte de test connecté, synchroniser le personnage puis ouvrir **Carnet > Records et fantômes > Vérifier cette expédition** au départ. Vérifier la marche, l’arrêt, la reprise et la confidentialité par défaut des [résultats](aventure-records.md). En cordée, retirer l’accord d’un seul membre doit masquer le résultat pour tous les lecteurs.

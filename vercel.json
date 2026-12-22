@@ -5,7 +5,26 @@
   "outputDirectory": "crates/pyren3d-viewer/dist",
   "headers": [
     {
-      "source": "/(.*)\\.wasm",
+      "source": "/version.json",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store" }
+      ]
+    },
+    {
+      "source": "/:file(athlete-profile_bg\\.wasm|route-times_bg\\.wasm)",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/wasm"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/:file(pyren3d-viewer-[0-9a-f]+_bg\\.wasm)",
       "headers": [
         {
           "key": "Content-Type",
@@ -42,6 +61,15 @@
           "key": "Content-Type",
           "value": "application/octet-stream"
         },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
+      "source": "/terrain-v2.bin",
+      "headers": [
         {
           "key": "Cache-Control",
           "value": "public, max-age=86400, stale-while-revalidate=604800"

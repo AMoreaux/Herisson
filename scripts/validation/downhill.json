@@ -1,0 +1,45 @@
+{
+  "races": {
+    "pm": [
+      {
+        "n": 616,
+        "median_s": 10411.5,
+        "q1_s": 8644.75,
+        "q3_s": 12320.0
+      }
+    ],
+    "ws23": [
+      {
+        "n": 329,
+        "median_s": 4336,
+        "q1_s": 3663.0,
+        "q3_s": 4839.0
+      },
+      {
+        "n": 327,
+        "median_s": 15676,
+        "q1_s": 12825.0,
+        "q3_s": 17228.0
+      }
+    ],
+    "ws24": [
+      {
+        "n": 290,
+        "median_s": 4418.5,
+        "q1_s": 3677.5,
+        "q3_s": 4956.0
+      },
+      {
+        "n": 285,
+        "median_s": 15558,
+        "q1_s": 12853.0,
+        "q3_s": 17860.0
+      }
+    ]
+  },
+  "sources": {
+    "https://results.pikespeakmarathon.org/2023/PPM/": "ba5e22a8e62afc5f7e56136921167401803378d85c8530cd699635e504d5aed9",
+    "https://www.wser.org/wp-content/uploads/stats/wser2023.xlsx": "73ba15f69047b30dceb0e9f206cc9161c733d050e443d82533054d72db40a22d",
+    "https://www.wser.org/wp-content/uploads/stats/wser2024.xlsx": "8e237d5ffa4d2679a3567a5fe012bbc8c431424fcc54edde4c240be6a0b137e1"
+  }
+}

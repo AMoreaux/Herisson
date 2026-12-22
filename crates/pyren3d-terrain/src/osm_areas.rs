@@ -54,6 +54,8 @@ impl AreaKind {
 /// One polygon (a multipolygon gives one per outer ring), lon/lat degrees.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AreaPolygon {
+    /// A mapped channel can also have explicit banks. Keep its original water flag.
+    pub flowing: bool,
     pub osm_id: u64,
     pub kind: AreaKind,
     pub name: Option<String>,
@@ -90,6 +92,7 @@ struct RawFeature {
 
 #[derive(Default, Deserialize)]
 struct RawProperties {
+    water: Option<String>,
     #[serde(default)]
     osm_id: u64,
     #[serde(default)]
@@ -170,6 +173,7 @@ pub fn parse_osm_areas(text: &str) -> Result<OsmAreasExtract, String> {
         };
         for rings in polygons {
             out.polygons.push(AreaPolygon {
+                flowing: matches!(props.water.as_deref(), Some("river" | "sink")),
                 osm_id: props.osm_id,
                 kind,
                 name: props.name.clone().filter(|n| !n.trim().is_empty()),
@@ -190,6 +194,56 @@ pub struct LocalPolygon {
     pub max: [f64; 2],
 }
 
+fn crosses(a: [f64; 2], b: [f64; 2], x: f64, y: f64) -> bool {
+    (a[1] > y) != (b[1] > y) && x < a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1])
+}
+
+/// A horizontal ray only crosses edges spanning its row. Large glacier and
+/// forest outlines otherwise cost thousands of edge tests per route sample.
+#[derive(Clone, Debug, Default)]
+struct EdgeBands {
+    rows: Vec<Vec<[[f64; 2]; 2]>>,
+}
+
+impl EdgeBands {
+    fn new(polygon: &LocalPolygon) -> Self {
+        let edges: usize = polygon.rings.iter().map(Vec::len).sum();
+        if edges < 64 || polygon.max[1] <= polygon.min[1] {
+            return Self::default();
+        }
+        let mut bands = Self {
+            rows: vec![Vec::new(); (edges / 8).min(128)],
+        };
+        for ring in &polygon.rings {
+            for (&a, &b) in ring.iter().zip(ring.iter().cycle().skip(ring.len() - 1)) {
+                let lo = bands.row(polygon, a[1].min(b[1]));
+                let hi = bands.row(polygon, a[1].max(b[1]));
+                for row in &mut bands.rows[lo..=hi] {
+                    row.push([a, b]);
+                }
+            }
+        }
+        bands
+    }
+
+    fn row(&self, p: &LocalPolygon, y: f64) -> usize {
+        let fraction = (y - p.min[1]) / (p.max[1] - p.min[1]);
+        ((fraction * self.rows.len() as f64) as usize).min(self.rows.len() - 1)
+    }
+
+    fn contains(&self, p: &LocalPolygon, x: f64, y: f64) -> bool {
+        if self.rows.is_empty() {
+            return p.contains(x, y);
+        }
+        if x < p.min[0] || y < p.min[1] || x > p.max[0] || y > p.max[1] {
+            return false;
+        }
+        self.rows[self.row(p, y)]
+            .iter()
+            .fold(false, |inside, &[a, b]| inside ^ crosses(a, b, x, y))
+    }
+}
+
 impl LocalPolygon {
     /// Even-odd over every ring: holes are outside.
     pub fn contains(&self, x: f64, y: f64) -> bool {
@@ -202,8 +256,7 @@ impl LocalPolygon {
             let mut j = n - 1;
             for i in 0..n {
                 let (a, b) = (ring[i], ring[j]);
-                if (a[1] > y) != (b[1] > y) && x < a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1])
-                {
+                if crosses(a, b, x, y) {
                     inside = !inside;
                 }
                 j = i;
@@ -263,6 +316,7 @@ pub struct OsmAreas {
     /// Road and track centre lines (`highway` value, points).
     pub roads: Vec<(String, Vec<[f64; 2]>)>,
     buckets: HashMap<(i32, i32), Vec<u32>>,
+    bands: Vec<EdgeBands>,
 }
 
 fn bucket_of(x: f64, y: f64) -> (i32, i32) {
@@ -312,6 +366,7 @@ impl OsmAreasExtract {
             });
         }
         for (index, polygon) in areas.polygons.iter().enumerate() {
+            areas.bands.push(EdgeBands::new(polygon));
             let (b0, b1) = (
                 bucket_of(polygon.min[0], polygon.min[1]),
                 bucket_of(polygon.max[0], polygon.max[1]),
@@ -346,19 +401,19 @@ impl OsmAreasExtract {
 }
 
 impl OsmAreas {
-    fn candidates(&self, x: f64, y: f64) -> impl Iterator<Item = &LocalPolygon> {
+    fn candidates(&self, x: f64, y: f64) -> impl Iterator<Item = (&LocalPolygon, &EdgeBands)> {
         self.buckets
             .get(&bucket_of(x, y))
             .into_iter()
             .flatten()
-            .map(|&i| &self.polygons[i as usize])
+            .map(|&i| (&self.polygons[i as usize], &self.bands[i as usize]))
     }
 
     /// Every kind of area holding the point.
     pub fn flags_at(&self, x: f64, y: f64) -> AreaFlags {
         let mut flags = AreaFlags::default();
-        for polygon in self.candidates(x, y) {
-            if polygon.contains(x, y) {
+        for (polygon, bands) in self.candidates(x, y) {
+            if bands.contains(polygon, x, y) {
                 match polygon.kind {
                     AreaKind::Water => flags.water = true,
                     AreaKind::Glacier => flags.glacier = true,
@@ -373,7 +428,7 @@ impl OsmAreas {
 
     pub fn contains(&self, kind: AreaKind, x: f64, y: f64) -> bool {
         self.candidates(x, y)
-            .any(|p| p.kind == kind && p.contains(x, y))
+            .any(|(p, bands)| p.kind == kind && bands.contains(p, x, y))
     }
 
     /// In a mapped lake, reservoir or pond.
@@ -688,6 +743,32 @@ mod tests {
         let (x, y) = at(0.6480, 42.6390);
         assert!(areas.in_glacier(x, y), "Aneto glacier");
         assert!(text.len() < 1024 * 1024);
+    }
+
+    #[test]
+    fn indexed_crossings_match_full_rings_at_boundaries_and_vertices() {
+        let areas = parse_osm_areas(include_str!(
+            "../../pyren3d-viewer/assets/osm-areas.geojson"
+        ))
+        .unwrap()
+        .project(&projection());
+        let mut checked = 0;
+        for (p, bands) in areas.polygons.iter().zip(&areas.bands) {
+            if bands.rows.is_empty() {
+                continue;
+            }
+            for &x in &[p.min[0], (p.min[0] + p.max[0]) / 2., p.max[0]] {
+                for i in 0..=bands.rows.len() {
+                    let y = p.min[1] + (p.max[1] - p.min[1]) * i as f64 / bands.rows.len() as f64;
+                    assert_eq!(bands.contains(p, x, y), p.contains(x, y));
+                }
+            }
+            for &[x, y] in p.rings.iter().flatten().step_by(13) {
+                assert_eq!(bands.contains(p, x, y), p.contains(x, y));
+            }
+            checked += 1;
+        }
+        assert!(checked > 0);
     }
 
     #[test]

@@ -11,8 +11,8 @@
 //! never bleed between tiles and no gutter is needed. What to fetch, which
 //! zoom, and what to evict are decided in `pyren3d_terrain::ortho`.
 //!
-//! IGN France (`pyren3d_terrain::ortho_fr`): for keys reaching the French
-//! strip (`needs_french`) a second request goes to `data.geopf.fr`, with its
+//! IGN France (`pyren3d_terrain::ortho_fr`): only gaps in decoded PNOA tiles
+//! reaching the French strip trigger a request to `data.geopf.fr`, with its
 //! own pending map and `FetchHealth`, so its 404s and failures never pause
 //! PNOA. A PNOA tile with no-data waits in `staged` for the French answer
 //! (up to `FRENCH_WAIT_MS`, then it is shown alone and recomposited when the
@@ -25,11 +25,11 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use pyren3d_terrain::vegetation::photo::{PhotoGridBuilder, PhotoGrids};
 use pyren3d_terrain::vegetation::spec::{PLACEMENT_MAX_ZOOM, PLACEMENT_MIN_ZOOM};
 use pyren3d_terrain::{
-    animate_factor, classify_renderer, composite_sources, detect_coverage, detect_french_coverage,
-    downsample_rgba, french_credit_visible, french_url, mip_count, needs_french, ortho_label_halo,
-    plan_frame, pnoa_credit_visible, resolve_cell, tile_uniform, FetchHealth, FrenchResponse,
-    GpuClass, LocalProjection, OrthoTileUniform, PlanParams, SlotCache, TerrainTileView, TileId,
-    WmtsKey, WmtsRange, TILE_PX,
+    classify_renderer, composite_sources, detect_coverage, detect_french_coverage, downsample_rgba,
+    french_credit_visible, french_url, mip_count, needs_french, ortho_label_halo, plan_frame,
+    pnoa_credit_visible, resolve_cell, tile_uniform, FetchHealth, FrenchResponse, GpuClass,
+    LocalProjection, OrthoTileUniform, PlanParams, SlotCache, TerrainTileView, TileId, WmtsKey,
+    WmtsRange, TILE_PX,
 };
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
@@ -47,8 +47,6 @@ const BUDGET_SMALL_BYTES: usize = 32 * 1024 * 1024;
 const MAX_ENTRIES: usize = 256;
 /// A terrain tile's uniform is dropped after this many frames unseen.
 const BINDING_TTL_FRAMES: u64 = 300;
-/// « Habillage » transitions, seconds.
-const HABILLAGE_FADE_S: f32 = 0.2;
 /// A PNOA tile with no data waits this long for its French tile before it
 /// is shown alone (and recomposited when the French tile comes).
 const FRENCH_WAIT_MS: f64 = 1_500.0;
@@ -93,26 +91,15 @@ struct PnoaPart {
     has_photo: bool,
 }
 
-/// The two halves of a composite while one is missing.
+/// A decoded PNOA tile with gaps that IGN France may fill.
 struct Staged {
-    pnoa: Option<PnoaPart>,
+    pnoa: PnoaPart,
     /// `None`: no French answer yet. `Some(None)`: no French photo.
     french: Option<Option<Vec<u8>>>,
     /// When the PNOA part arrived (`performance.now()`).
     pnoa_at_ms: f64,
     /// The PNOA part is already in its layer, alone.
     uploaded: bool,
-}
-
-impl Staged {
-    fn empty() -> Self {
-        Self {
-            pnoa: None,
-            french: None,
-            pnoa_at_ms: 0.0,
-            uploaded: false,
-        }
-    }
 }
 
 thread_local! {
@@ -165,7 +152,6 @@ pub struct OrthoFrame<'a> {
     pub now_s: f32,
     /// `performance.now()`, for retries.
     pub now_ms: f64,
-    pub dt_s: f32,
 }
 
 struct TileBinding {
@@ -196,7 +182,6 @@ pub struct OrthoGpu {
     elevations: HashMap<TileId, (f32, f32)>,
     frame_no: u64,
     factor: f32,
-    target: f32,
     loaded_total: u64,
     nodata_tiles: u64,
     aborted: u64,
@@ -284,8 +269,7 @@ impl OrthoGpu {
         let disabled = OrthoTileUniform::disabled();
         let buffer = uniform_buffer(device, &disabled);
         let fallback = bind_group(device, &layout, &buffer, &view, &sampler);
-        let stored = ortho::read_stored();
-        let habillage = pyren3d_terrain::initial_habillage(stored.as_deref());
+        let habillage = ortho::current();
         web_sys::console::log_1(
             &format!(
                 "Orthophotos PNOA : {layers} couches 256 px ({} Mo), habillage « {} »",
@@ -311,7 +295,6 @@ impl OrthoGpu {
             elevations: HashMap::new(),
             frame_no: 0,
             factor: habillage.factor(),
-            target: habillage.factor(),
             loaded_total: 0,
             nodata_tiles: 0,
             aborted: 0,
@@ -399,11 +382,6 @@ impl OrthoGpu {
 
     pub fn update(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, input: OrthoFrame<'_>) {
         self.frame_no += 1;
-        if let Some(h) = ortho::take_request() {
-            self.target = h.factor();
-        }
-        self.factor = animate_factor(self.factor, self.target, input.dt_s, HABILLAGE_FADE_S);
-
         let plan = plan_frame(
             input.projection,
             input.tiles,
@@ -520,29 +498,34 @@ impl OrthoGpu {
 
         // New fetches, most urgent first. None in « Relief »: nothing shows.
         // Both services share the in-flight limit.
-        if self.target > 0.0 && !self.health.paused(input.now_ms) {
+        if self.factor > 0.0 {
             for key in &plan.wanted {
                 if self.pending.len() + self.fr_pending.len() >= MAX_IN_FLIGHT {
                     break;
                 }
-                let staged_pnoa = self.staged.get(key).is_some_and(|s| s.pnoa.is_some());
-                let want_pnoa = !self.cache.contains(*key)
-                    && !self.pending.contains_key(key)
-                    && !staged_pnoa
-                    && self.health.can_fetch(*key, input.now_ms);
-                let want_french = self.french_wanted(*key, input.now_ms);
-                if !want_pnoa && !want_french {
-                    continue;
-                }
+                // Only receive_pnoa can stage a tile. A pending Spanish
+                // request tells us nothing yet about gaps in its coverage.
+                let source = if let Some(staged) = self.staged.get(key) {
+                    if staged.french.is_some()
+                        || self.fr_pending.contains_key(key)
+                        || !self.fr_health.can_fetch(*key, input.now_ms)
+                    {
+                        continue;
+                    }
+                    Source::French
+                } else {
+                    if self.cache.contains(*key)
+                        || self.pending.contains_key(key)
+                        || !self.health.can_fetch(*key, input.now_ms)
+                    {
+                        continue;
+                    }
+                    Source::Pnoa
+                };
                 if !self.cache.contains(*key) && !self.cache.has_room(&|k| pinned.contains(&k)) {
                     break;
                 }
-                if want_pnoa {
-                    self.start_fetch(Source::Pnoa, *key);
-                }
-                if want_french && self.pending.len() + self.fr_pending.len() < MAX_IN_FLIGHT {
-                    self.start_fetch(Source::French, *key);
-                }
+                self.start_fetch(source, *key);
             }
         }
 
@@ -562,7 +545,6 @@ impl OrthoGpu {
             self.photo_on_screen || self.french_on_screen,
         ));
         if self.frame_no.is_multiple_of(15) {
-            ortho::sync_stack();
             self.publish(input.now_ms);
         }
     }
@@ -644,10 +626,15 @@ impl OrthoGpu {
             } => {
                 self.health.record_success(key);
                 if nodata_blocks > 0 && needs_french(key) {
-                    let staged = self.staged.entry(key).or_insert_with(Staged::empty);
-                    staged.pnoa = Some(PnoaPart { rgba, has_photo });
-                    staged.pnoa_at_ms = now_ms;
-                    staged.uploaded = false;
+                    self.staged.insert(
+                        key,
+                        Staged {
+                            pnoa: PnoaPart { rgba, has_photo },
+                            french: None,
+                            pnoa_at_ms: now_ms,
+                            uploaded: false,
+                        },
+                    );
                     self.count_loaded(nodata_blocks);
                     return false;
                 }
@@ -705,11 +692,10 @@ impl OrthoGpu {
             }
             Outcome::Aborted => return,
         };
-        // A layer with no staging is final (full PNOA photo, or dropped).
-        if self.cache.contains(key) && !self.staged.contains_key(&key) {
-            return;
+        // A late response must not recreate a tile that was dropped.
+        if let Some(staged) = self.staged.get_mut(&key) {
+            staged.french = Some(french);
         }
-        self.staged.entry(key).or_insert_with(Staged::empty).french = Some(french);
     }
 
     /// Writes the composites whose halves are both known, and shows alone a
@@ -722,12 +708,7 @@ impl OrthoGpu {
         pinned: &HashSet<WmtsKey>,
         mut budget: usize,
     ) {
-        let mut keys: Vec<WmtsKey> = self
-            .staged
-            .iter()
-            .filter(|(_, s)| s.pnoa.is_some())
-            .map(|(k, _)| *k)
-            .collect();
+        let mut keys: Vec<WmtsKey> = self.staged.keys().copied().collect();
         keys.sort_by(|a, b| {
             let at = |k: &WmtsKey| self.staged.get(k).map_or(0.0, |s| s.pnoa_at_ms);
             at(a).total_cmp(&at(b))
@@ -740,10 +721,12 @@ impl OrthoGpu {
                 continue;
             };
             if staged.french.is_some() {
-                let Some(mut staged) = self.staged.remove(&key) else {
-                    continue;
-                };
-                let (Some(pnoa), Some(french)) = (staged.pnoa.take(), staged.french.take()) else {
+                let Some(Staged {
+                    pnoa,
+                    french: Some(french),
+                    ..
+                }) = self.staged.remove(&key)
+                else {
                     continue;
                 };
                 let mut rgba = pnoa.rgba;
@@ -772,12 +755,17 @@ impl OrthoGpu {
             if staged.uploaded || (!late && can_come) {
                 continue;
             }
-            let Some((rgba, has_photo)) =
-                staged.pnoa.as_ref().map(|p| (p.rgba.clone(), p.has_photo))
-            else {
-                continue;
-            };
-            if self.place(queue, key, rgba, None, has_photo, false, now_s, pinned) {
+            let pnoa = &staged.pnoa;
+            if self.place(
+                queue,
+                key,
+                pnoa.rgba.clone(),
+                None,
+                pnoa.has_photo,
+                false,
+                now_s,
+                pinned,
+            ) {
                 if let Some(staged) = self.staged.get_mut(&key) {
                     staged.uploaded = true;
                 }
@@ -803,29 +791,6 @@ impl OrthoGpu {
         let excess = self.staged.len() - MAX_STAGED;
         for (_, _, key) in order.into_iter().take(excess) {
             self.staged.remove(&key);
-        }
-    }
-
-    /// The key may take French photo and has no French answer yet. Asked
-    /// only alongside a PNOA tile that is loaded, coming, or fetchable.
-    fn french_wanted(&self, key: WmtsKey, now_ms: f64) -> bool {
-        if !needs_french(key)
-            || self.fr_pending.contains_key(&key)
-            || !self.fr_health.can_fetch(key, now_ms)
-        {
-            return false;
-        }
-        match self.staged.get(&key) {
-            Some(s) => {
-                s.french.is_none()
-                    && (s.pnoa.is_some()
-                        || self.pending.contains_key(&key)
-                        || self.health.can_fetch(key, now_ms))
-            }
-            None => {
-                !self.cache.contains(key)
-                    && (self.pending.contains_key(&key) || self.health.can_fetch(key, now_ms))
-            }
         }
     }
 

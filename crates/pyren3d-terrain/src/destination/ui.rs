@@ -287,22 +287,6 @@ pub fn line_text(name: Option<&str>, left: &str, arrival: &str, kept: bool) -> S
     }
 }
 
-/// The « Manuel | Autoplay » toggle replacing the US-32 badge; in the
-/// autoplay the Autoplay segment reads « AUTOPLAY ×20 » on the accent.
-pub fn toggle_markup(auto: bool, mult_text: &str) -> String {
-    format!(
-        r#"<span class="so-toggle" role="group" aria-label="Pilotage"><button type="button" class="so-seg{m}" data-so="manuel" aria-pressed="{pm}" title="Reprendre la main · Y ou direction">Manuel</button><button type="button" class="so-seg{a}" data-so="autoplay" aria-pressed="{auto}" title="Autoplay · Y" id="so-auto">{t}</button></span>"#,
-        m = if auto { "" } else { " is-on" },
-        pm = !auto,
-        a = if auto { " is-on is-auto" } else { "" },
-        t = if auto {
-            format!("AUTOPLAY {}", esc(mult_text))
-        } else {
-            "Autoplay".to_string()
-        },
-    )
-}
-
 /// The effort block of the dock (§ 2.2): label, − / six notches / +, the
 /// J / K keys next to it by hand, the triangle on the actual zone.
 pub struct SliderView<'a> {

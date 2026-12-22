@@ -38,11 +38,54 @@ thread_local! {
 impl App {
     /// Once per frame, before drawing.
     pub(super) fn lighting_frame(&mut self, frame_ms: f64) {
-        let now = js_sys::Date::now();
+        let real_now = js_sys::Date::now();
+        let request = ui::take_request().filter(|_| self.trail.adventure.is_none());
+        if request.is_some() {
+            self.dawn_offset_ms = None;
+        }
+        let now = if self.trail.adventure.is_some() {
+            pyren3d_terrain::aventure::climate::game_time(real_now / 1000.) * 1000.
+        } else {
+            real_now + self.dawn_offset_ms.unwrap_or_default()
+        };
         let minute = (now / 60_000.0).floor() as i64;
+        let adventure = self.trail.adventure.as_ref();
+        let wake = adventure.and_then(|a| a.wake.or(a.departure.and(a.morning)));
+        let camp_ms = adventure
+            .and_then(|a| a.evening)
+            .map(|s| s.scene_ms())
+            .or_else(|| wake.map(|w| w.scene_ms()))
+            .or_else(|| {
+                let (_, seconds) = self.tent_view()?;
+                let [x, _, z] = self.trail.feet;
+                let (lon, lat) = self.layout.projection.to_wgs84(x, z);
+                let rise = crate::personal_camp::sunrise(now, lat, lon)?;
+                Some(crate::adventure_clock::CampWake::tent_ms(rise, seconds))
+            });
         let lat = self.layout.projection.center_lat_deg;
         let lon = self.layout.projection.center_lon_deg;
-        let trail_sun = self.trail.sun;
+        let trail_sun = self
+            .race
+            .as_ref()
+            .map(|race| (race.at / 60000.).floor() * 60000.)
+            .or_else(|| camp_ms.map(|ms| (ms / 10000.).floor() * 10000.))
+            .or_else(|| {
+                self.dawn
+                    .as_ref()
+                    .map(|d| (d.scene_ms() / 5000.).floor() * 5000.)
+            })
+            .or_else(|| {
+                self.trail
+                    .adventure
+                    .as_ref()
+                    .map(|_| minute as f64 * 60_000.)
+            })
+            .or(self.trail.sun)
+            .or_else(|| {
+                self.seat
+                    .as_ref()
+                    .map(|s| (s.time_ms / 10000.).floor() * 10000.)
+            });
         let (changed, mode, slow) = STATE.with(|state| {
             let mut state = state.borrow_mut();
             state.frame_no += 1;
@@ -53,7 +96,7 @@ impl App {
                 state.trail_sun = trail_sun;
                 changed = true;
             }
-            if let Some(mode) = ui::take_request() {
+            if let Some(mode) = request {
                 state.mode = mode;
                 changed = true;
             }
@@ -68,8 +111,66 @@ impl App {
                 state.governor.reset();
                 false
             };
-            (changed, state.mode, slow)
+            let mode = if self.trail.adventure.is_some() || self.dawn_offset_ms.is_some() {
+                SunMode::RealTime
+            } else {
+                state.mode
+            };
+            (changed, mode, slow)
         });
+        // Preserve the full scene clock for smooth sidereal motion between
+        // the quantized updates of the terrain shadow map.
+        let sky_ms = if let Some(race) = &self.race {
+            race.at
+        } else if let Some(ms) = camp_ms {
+            ms
+        } else if let Some(d) = &self.dawn {
+            d.scene_ms()
+        } else if self.trail.adventure.is_some() {
+            now
+        } else {
+            self.trail
+                .sun
+                .or_else(|| self.seat.as_ref().map(|s| s.time_ms))
+                .unwrap_or_else(|| self.scene_unix_ms())
+        };
+        let eye = self.camera.position;
+        let (sky_lon, sky_lat) = self.layout.projection.to_wgs84(eye.x.into(), eye.z.into());
+        self.gpu.sky_rotation = crate::celestial::sky_rotation(sky_ms, sky_lat, sky_lon);
+        let meteor_time = self.dawn.as_ref().and_then(|d| match d.story {
+            crate::parenthese::Story::Tale(crate::parenthese::Tale::Ember)
+                if (55. ..129.).contains(&d.seconds()) =>
+            {
+                Some(d.seconds() + 98.)
+            }
+            crate::parenthese::Story::Stars => Some(d.seconds()),
+            crate::parenthese::Story::Crossing => d.crossing_meteors(),
+            crate::parenthese::Story::Firefly if (110. ..132.).contains(&d.seconds()) => {
+                Some(d.seconds() + 52.)
+            }
+            _ => None,
+        });
+        self.gpu.meteor = if let Some(seconds) = meteor_time {
+            if super::app_map::reduced_motion() {
+                [[0.; 4]; 2]
+            } else {
+                crate::meteors::story(seconds, self.camera.heading_deg, self.camera.pitch_deg)
+            }
+        } else if self.trail.adventure.is_some() && super::app_map::reduced_motion() {
+            [[0.; 4]; 2]
+        } else if self.trail.adventure.is_some()
+            && self.dawn.is_none()
+            && pyren3d_terrain::aventure::climate::meteor_shower(sky_ms / 1000.)
+        {
+            crate::meteors::shower(real_now, sky_ms, self.gpu.sky_rotation)
+        } else {
+            crate::meteors::meteor(real_now, sky_ms, self.gpu.sky_rotation)
+        };
+        self.gpu.moon = crate::celestial::moon(sky_ms, sky_lat, sky_lon, eye.y.into());
+        if changed {
+            // Preserve the shadow cache between lighting updates.
+            self.gpu.moon_shadow = self.gpu.moon.disc[..3].try_into().unwrap();
+        }
         if slow {
             let lower = self.gpu.shadow.quality.lower();
             web_sys::console::warn_1(
@@ -78,11 +179,33 @@ impl App {
             self.gpu.set_shadow_quality(lower);
         }
         if changed {
-            let base = match trail_sun {
+            let mut base = match trail_sun {
                 Some(at) => lighting(SunMode::RealTime, at, lat, lon),
                 None => lighting(mode, now, lat, lon),
             };
+            // Keep the first light warm until it clears the local ridge.
+            // Only the palette is relative to the skyline, never the sun vector.
+            if let Some(wake) = wake {
+                let el = base.elevation_deg;
+                let palette = pyren3d_terrain::realtime_palette(
+                    (el - wake.elevation).max(el.min(0.)),
+                    base.azimuth_deg,
+                );
+                base = pyren3d_terrain::light_for(base.azimuth_deg, el, palette);
+            }
             // US-30: the weather dims and greys it; the hour stays master.
+            if let Some(a) = self
+                .trail
+                .adventure
+                .as_ref()
+                .filter(|_| self.dawn.is_none() && base.elevation_deg < 0.)
+            {
+                let fill =
+                    (a.journey.ambient() as f32 * 0.11 + 0.07) * (-base.elevation_deg / 6.).min(1.);
+                for (channel, tint) in base.ambient.iter_mut().zip([0.72, 0.84, 1.0]) {
+                    *channel += fill * tint;
+                }
+            }
             self.weather.base_light = Some(base);
             self.gpu.lighting =
                 pyren3d_terrain::weather::apply_to_lighting(&base, &self.weather.render);
@@ -105,7 +228,16 @@ impl App {
     /// at the slider's hour (Europe/Paris = Europe/Madrid rules) with the
     /// hour slider or a preset.
     pub(super) fn scene_unix_ms(&self) -> f64 {
+        if let Some(d) = &self.dawn {
+            return d.scene_ms();
+        }
         let now = js_sys::Date::now();
+        if self.trail.adventure.is_some() {
+            return pyren3d_terrain::aventure::climate::game_time(now / 1000.) * 1000.;
+        }
+        if let Some(offset) = self.dawn_offset_ms {
+            return now + offset;
+        }
         match STATE.with(|s| s.borrow().mode) {
             mode @ (SunMode::Hour(_) | SunMode::Preset(_)) => {
                 let h = mode.slider_hour(now);
@@ -128,8 +260,14 @@ impl App {
         let local = utc_to_madrid(now);
         let light = &self.gpu.lighting;
         let shadow = &self.gpu.shadow;
+        let [x, y, z, _] = self.gpu.moon.disc;
+        let moon = serde_json::json!({
+            "azimuth": x.atan2(z).to_degrees().rem_euclid(360.),
+            "elevation": y.asin().to_degrees(),
+            "illuminated": self.gpu.moon.light[3],
+        });
         ui::publish_info(format!(
-            "{{\"mode\":\"{}\",\"label\":{},\"localTime\":\"{:04}-{:02}-{:02} {:02}:{:02}\",\"azimuth\":{:.2},\"elevation\":{:.2},\"shadowMap\":{{\"enabled\":{},\"active\":{},\"size\":{}}},\"shadowRecomputes\":{},\"detail\":{},\"gpuClass\":\"{:?}\"}}",
+            "{{\"moon\":{moon},\"mode\":\"{}\",\"label\":{},\"localTime\":\"{:04}-{:02}-{:02} {:02}:{:02}\",\"azimuth\":{:.2},\"elevation\":{:.2},\"shadowMap\":{{\"enabled\":{},\"active\":{},\"size\":{}}},\"shadowRecomputes\":{},\"detail\":{},\"gpuClass\":\"{:?}\"}}",
             mode.key(),
             serde_json::Value::String(sun_label(mode, now)),
             local.year,

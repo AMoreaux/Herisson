@@ -9,6 +9,7 @@ use super::route::Partial;
 use super::sim::{AlertKind, EventKind, Phase, Sample, Sortie};
 use super::text::{alert_label, event_label};
 use crate::physio::params::Params;
+use crate::physio::session::ThermalCause;
 
 /// The figures of a run.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -159,13 +160,42 @@ pub struct Thermal {
     pub changes: u32,
 }
 
+/// Time under the prevailing heat or cold source, separate from the
+/// clothing status. Residual fatigue does not extend an exposure.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThermalHistory {
+    pub heat_s: u32,
+    pub cold_s: u32,
+    /// Peak accumulated loads as fractions of the game scale.
+    pub heat_peak: f64,
+    pub cold_peak: f64,
+}
+
+impl ThermalHistory {
+    fn track(&mut self, heat: f64, cold: f64, cause: ThermalCause) {
+        self.heat_peak = self.heat_peak.max(heat);
+        self.cold_peak = self.cold_peak.max(cold);
+        match cause {
+            ThermalCause::Ambient | ThermalCause::Layers => self.heat_s += 1,
+            ThermalCause::Insulation | ThermalCause::Wet => self.cold_s += 1,
+            _ => {}
+        }
+    }
+}
+
 /// Passe réalisme: the physiology of the run (heat on the HR, drift,
 /// digestion, stomach, muscular fatigue), maxima over the run and values at
 /// the end. Tracked by the run at each step ([`Sortie::physio`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PhysioBilan {
+    #[serde(default)]
+    pub nutrition: crate::physio::nutrition::Nutrition,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fatigue: Option<crate::physio::performance::Fatigue>,
+    /// Unavailable in earlier saves or without any thermal reading.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thermal_history: Option<ThermalHistory>,
     /// Direct heat effect on the HR at its highest, bpm.
     pub thermal_hr_max_bpm: f64,
     /// Highest apparent temperature at the runner, °C (`None`: no weather).
@@ -201,6 +231,12 @@ impl PhysioBilan {
         plan_g_h: Option<f64>,
     ) {
         let p = rt.engine.params;
+        self.nutrition = rt.nutrition;
+        if let Some(t) = rt.thermal_reading() {
+            self.thermal_history
+                .get_or_insert_default()
+                .track(t.heat, t.cold, t.cause);
+        }
         self.thermal_hr_max_bpm = self.thermal_hr_max_bpm.max(r.thermal_hr_bpm);
         self.drift_end = r.drift;
         if let Some(h) = rt.hydration.as_ref() {
@@ -221,7 +257,7 @@ impl PhysioBilan {
         }
         self.plan_g_h = plan_g_h;
         let f = crate::physio::model::muscle_fatigue(p, rt.state.ecc_m);
-        self.fatigue = rt.control.intensity.map(|_| rt.fatigue);
+        self.fatigue = rt.control.intensity.map(|_| rt.visible_fatigue());
         self.muscle_fatigue = f;
         self.eccentric_m = rt.state.ecc_m;
         self.economy_penalty = crate::physio::model::economy_penalty(p, f, 0.0);
@@ -244,6 +280,11 @@ pub struct VsEstimate {
 /// The stored bilan (one `localStorage` slot).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StoredBilan {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub incidents: Option<serde_json::Value>,
+    /// Opaque ID of this local run, shared by provisional and final saves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub analysis: Option<super::analysis::Analysis>,
     #[serde(default)]
@@ -471,9 +512,13 @@ pub fn build(s: &Sortie, ctx: &BilanContext) -> Option<StoredBilan> {
     let estimate = planned.filter(|_| complete).map(|est| {
         let moving = f64::from(totals.moving_s);
         let mut causes = Vec::new();
-        let stops = totals.total_s.saturating_sub(totals.moving_s);
+        let stops = s.trace.stopped_s();
         if stops > 0 {
             causes.push(("Arrêts".to_string(), super::text::hms(stops)));
+        }
+        let slow = totals.total_s.saturating_sub(totals.moving_s + stops);
+        if slow > 0 {
+            causes.push(("Progression lente".to_string(), super::text::hms(slow)));
         }
         // Passe réalisme: the drift at the end (intensity-weighted clock,
         // heat and fluid factors), as the HR showed it.
@@ -504,6 +549,8 @@ pub fn build(s: &Sortie, ctx: &BilanContext) -> Option<StoredBilan> {
         }
     });
     Some(StoredBilan {
+        incidents: s.solo_snapshot(true),
+        run_id: None,
         analysis: Some(super::analysis::summarize(s, max)),
         wildlife: [0; 7],
         version: STORED_VERSION,
@@ -541,6 +588,17 @@ pub fn build(s: &Sortie, ctx: &BilanContext) -> Option<StoredBilan> {
 }
 
 impl StoredBilan {
+    /// Only a complete course counts for the finish camera and personal records.
+    pub fn completed(&self) -> bool {
+        !self.interrupted
+            && !self.partial
+            && self.shortened_m.is_none()
+            && self
+                .analysis
+                .as_ref()
+                .is_some_and(|a| a.completed && a.withdrawal.is_none())
+    }
+
     /// US-37: the destination part — the header « Vers A → B » when a
     /// destination was reached, its timestamped events among the key
     /// events (in time order).
@@ -659,6 +717,8 @@ pub fn materiel(s: &Sortie) -> Option<crate::physio::materiel_ui::MaterielBilan>
 /// Key of an event (chart marks, debug hook).
 pub fn event_key(k: &EventKind) -> &'static str {
     match k {
+        EventKind::TargetIntensity(_) => "effort",
+        EventKind::Station(_) => "ravito",
         EventKind::Eat { .. } => "manger",
         EventKind::Drink { .. } => "boire",
         EventKind::Refill { .. } => "remplir",
@@ -675,6 +735,7 @@ pub fn event_key(k: &EventKind) -> &'static str {
         EventKind::Blocked(_) => "blocage",
         EventKind::Freeze => "gel",
         EventKind::Meteo(m) => m.key(),
+        EventKind::Nap { .. } => "sieste",
         EventKind::RefugeWater { .. } => "refuge-eau",
         EventKind::RefugeSupply { .. } => "refuge-ravitaillement",
         EventKind::RefugeClosed { .. } => "refuge-ferme",

@@ -142,6 +142,8 @@ pub enum PhotoRule {
     FollowPhoto,
     /// Relief: OSM, then the altitude / slope / aspect model.
     Relief,
+    /// Hérisson uses the same geographic constraints, with groves and outcrops.
+    Cretes,
 }
 
 /// Photo and Mélange follow the photo (Mélange: the ortho is still visible,
@@ -150,6 +152,7 @@ pub fn photo_rule(habillage: Habillage) -> PhotoRule {
     match habillage {
         Habillage::Photo | Habillage::Mix(_) => PhotoRule::FollowPhoto,
         Habillage::Relief => PhotoRule::Relief,
+        Habillage::Cretes => PhotoRule::Cretes,
     }
 }
 
@@ -314,6 +317,75 @@ fn mineral(rule: PhotoRule, photo: Option<&PhotoSample>, relief: f32) -> Option<
     }
 }
 
+// Attached slabs occupy the slope band above the loose talus.
+fn ledge_density(t: &TerrainSample, flags: AreaFlags) -> f32 {
+    if flags.water || flags.glacier || flags.forest {
+        return 0.;
+    }
+    let exposure = if flags.bare_rock {
+        1.
+    } else {
+        smoothstep(1950., 2450., t.h)
+    };
+    28. * exposure * smoothstep(46., 54., t.slope_deg) * (1. - smoothstep(68., 78., t.slope_deg))
+}
+
+// Same drainage axis as ridge_terrain. A shared phase keeps the gaps
+// aligned through different heights and across neighbouring tile jobs.
+fn gully(x: f64, z: f64) -> bool {
+    let (x, z) = (x as f32, z as f32);
+    let phase = x * 0.018 + z * 0.013 + 0.125 * (x * 0.048 - z * 0.059).sin();
+    (phase - phase.floor() - 0.5).abs() < 0.075
+}
+
+fn granite_bank(env: &dyn PlacementEnv, root: Placed, out: &mut Vec<Placed>) {
+    use glam::Vec2;
+    let uphill = Vec2::from(root.grad).normalize_or_zero();
+    for sign in [-1., 1.] {
+        let mut dir = uphill;
+        let mut prev = root;
+        for i in 1..=2 {
+            let width = root.size * (1.28 - 0.09 * i as f32);
+            let delta =
+                dir.perp() * sign * (prev.size + width) * 0.39 + dir * (root.shape - 0.5) * 1.3;
+            let (x, y) = (prev.x + delta.x as f64, prev.y + delta.y as f64);
+            let Some(t) = terrain_at(env, x, y) else {
+                break;
+            };
+            let next = Vec2::from(t.grad).normalize_or_zero();
+            if next.dot(dir) < 0.84
+                || (t.h - prev.z).abs() > width * 0.38
+                || ledge_density(&t, env.areas(x, y)) <= 0.
+            {
+                break;
+            }
+            // The job's exclusion field ends at the tile boundary. Check
+            // both ends and the centre of each overlap before extending.
+            if [-0.5, 0., 0.5].into_iter().any(|k| {
+                let q = next.perp() * width * k;
+                let (u, v) = (x + q.x as f64, y + q.y as f64);
+                tile_of(u, v) != tile_of(root.x, root.y)
+                    || env.exclusion(u, v) < 0.99
+                    || gully(u, v)
+                    || ledge_density(&t, env.areas(u, v)) <= 0.
+            }) {
+                break;
+            }
+            prev = Placed {
+                x,
+                y,
+                z: t.h,
+                grad: t.grad,
+                size: width,
+                shape: (root.shape + 0.17 * sign * i as f32).clamp(0., 1.),
+                ..root
+            };
+            out.push(prev);
+            dir = next;
+        }
+    }
+}
+
 /// Blocks per hectare: 4 in the background, 60 in a mineral zone, 120 at
 /// the foot of a cliff, none above 40–50°.
 pub fn block_density_per_ha(
@@ -447,19 +519,16 @@ pub enum ExclusionKind {
     /// US-20 refuge.
     Refuge,
     Lake,
-    /// Photo point.
-    Photo,
     /// GPX track, while it is loaded.
     Gpx,
 }
 
 impl ExclusionKind {
-    pub const ALL: [ExclusionKind; 6] = [
+    pub const ALL: [ExclusionKind; 5] = [
         ExclusionKind::Trail,
         ExclusionKind::Road,
         ExclusionKind::Refuge,
         ExclusionKind::Lake,
-        ExclusionKind::Photo,
         ExclusionKind::Gpx,
     ];
 
@@ -470,7 +539,6 @@ impl ExclusionKind {
             ExclusionKind::Road => ROAD_VOID_RAMP_M,
             ExclusionKind::Refuge => REFUGE_VOID_RAMP_M,
             ExclusionKind::Lake => LAKE_VOID_RAMP_M,
-            ExclusionKind::Photo => PHOTO_VOID_RAMP_M,
             ExclusionKind::Gpx => GPX_VOID_RAMP_M,
         }
     }
@@ -672,6 +740,23 @@ enum Stage {
     Done,
 }
 
+/// Continuous patches in local metres. The lattice is independent of tile
+/// boundaries, the camera, and the density setting. Low values leave glades
+/// and favour rock outcrops, high values give denser, taller stands.
+fn grove(x: f64, y: f64) -> f32 {
+    let (u, v) = ((x + 0.37 * y) / 36., (y - 0.37 * x) / 29.);
+    let (i, j) = (u.floor() as i32, v.floor() as i32);
+    let at = |a: i32, b: i32| CandidateRng::new(0xc4e7_e502, a as u32, b as u32).next_f32();
+    let mix = |a: f32, b: f32, t: f32| a + (b - a) * smoothstep(0., 1., t);
+    let tx = (u - u.floor()) as f32;
+    let ty = (v - v.floor()) as f32;
+    mix(
+        mix(at(i, j), at(i + 1, j), tx),
+        mix(at(i, j + 1), at(i + 1, j + 1), tx),
+        ty,
+    )
+}
+
 /// Generation of one 256 m tile (trees, blocks, névés) or of one 64 m scree
 /// sub-tile (clasts), row by row.
 #[derive(Clone, Debug)]
@@ -855,15 +940,35 @@ impl TileJob {
         };
         let flags = env.areas(x, y);
         let photo = self.photo(env, x, y);
-        let p = tree_probability(self.rule, photo.as_ref(), flags, &t) * excl;
-        if p <= 0.0 || u >= p {
+        let mut p = tree_probability(self.rule, photo.as_ref(), flags, &t) * excl;
+        if p <= 0.0 {
             return;
         }
-        let zeff = effective_altitude(t.h, t.north, t.slope_deg, DELTA_TREES_M);
+        let mut zeff = effective_altitude(t.h, t.north, t.slope_deg, DELTA_TREES_M);
+        let mut growth = 1.;
+        let mut crown = r_shape;
+        if self.rule == PhotoRule::Cretes {
+            let stand = grove(x, y);
+            let density = smoothstep(0.24, 0.73, stand);
+            // Keep the mapped woods more continuous than the open slopes.
+            let factor = if flags.forest {
+                0.60 + 0.55 * density
+            } else {
+                0.08 + 1.53 * density
+            };
+            p = (p * factor).min(TREE_MAX_P);
+            zeff += 130. * (0.5 - stand);
+            let edge = smoothstep(1880., 2290., zeff);
+            growth = (0.78 + 0.29 * stand) * (1. - edge * (0.46 - 0.26 * r_size));
+            crown = (0.65 * r_shape + 0.35 * stand + 0.19 * edge).min(1.);
+        }
+        if u >= p {
+            return;
+        }
         let species = pick_species(zeff, r_species);
         let (lo, hi) = species.height_m();
         let shrink = 1.0 - 0.45 * smoothstep(2_000.0, 2_350.0, zeff);
-        let size = (lo + (hi - lo) * r_size) * shrink;
+        let size = (lo + (hi - lo) * r_size) * shrink * growth;
         let snag = species.is_pine() && r_snag < snag_share(t.h);
         let (model, base) = if snag {
             (MODEL_SNAG, SNAG_COLOR)
@@ -880,7 +985,7 @@ impl TileJob {
             z: t.h,
             size,
             yaw: r_yaw * std::f32::consts::TAU,
-            shape: r_shape,
+            shape: crown,
             grad: t.grad,
             tint: photo_tint(self.rule, photo.as_ref(), base),
             rand: (r_rand * 255.0) as u8,
@@ -923,26 +1028,68 @@ impl TileJob {
             CLIFF_TO_DEG.to_radians().tan(),
             rise,
         );
-        let per_ha = block_density_per_ha(self.rule, photo.as_ref(), flags, &t, cliff);
+        let mut per_ha = block_density_per_ha(self.rule, photo.as_ref(), flags, &t, cliff);
+        let mut seam = 0.;
+        if self.rule == PhotoRule::Cretes && per_ha > 0. {
+            // Fields of fractured granite break up high pastures. Multiplying
+            // the geographic envelope preserves its water, ice and slope cuts.
+            let exposure = smoothstep(1650., 2320., t.h);
+            let outcrop = 1. - smoothstep(0.17, 0.62, grove(x, y));
+            let pasture = if flags.forest { 0. } else { exposure };
+            let mineral = smoothstep(8., BLOCKS_PER_HA_MINERAL, per_ha);
+            let gain = 1. + (0.6 + 2.4 * outcrop - mineral * (0.92 + 1.26 * outcrop)) * pasture;
+            // Broken ledges share a direction within a stand. Leave gaps
+            // between them, even on continuous mapped scree.
+            seam = mineral * outcrop * pasture;
+            per_ha = (per_ha * gain * (1. + 0.9 * seam)).min(BLOCKS_PER_HA_CLIFF_FOOT);
+        }
+        let ledges = if self.rule == PhotoRule::Cretes && excl >= 0.99 {
+            ledge_density(&t, flags)
+        } else {
+            0.
+        };
+        if ledges > 0. {
+            per_ha = per_ha.max(ledges * (0.45 + 0.9 * grove(x, y)));
+        }
         let p = (per_ha * cell_ha).min(1.0) * excl;
         if p <= 0.0 || u >= p {
             return;
         }
-        let size = 0.6 + 3.4 * r_size.powf(2.5) + 1.0 * cliff * r_size;
-        self.out.push(Placed {
+        let mut size = 0.6 + 3.4 * r_size.powf(2.5) + 1.0 * cliff * r_size;
+        if self.rule == PhotoRule::Cretes {
+            // Keep the whole cluster clear where a corridor narrows.
+            size = if ledges > 0. && t.slope_deg >= 50. {
+                5.2 + 2. * r_size
+            } else {
+                (size + seam * (0.65 + r_size)).min(1.4 + 3.6 * excl)
+            };
+        }
+        let block = Placed {
             model: MODEL_BLOCK + (r_variant * 3.0) as u8 % 3,
             x,
             y,
             z: t.h,
             size,
-            yaw: r_yaw * std::f32::consts::TAU,
+            yaw: if seam > 0.5 {
+                t.grad[1].atan2(t.grad[0]) + std::f32::consts::FRAC_PI_2 + (r_yaw - 0.5) * 0.85
+            } else {
+                r_yaw * std::f32::consts::TAU
+            },
             shape: r_shape,
             grad: t.grad,
             tint: photo_tint(self.rule, photo.as_ref(), BLOCK_COLOR),
             rand: (r_rand * 255.0) as u8,
             key: u / p,
             grid: [gi, gj],
-        });
+        };
+        if size > 5. && gully(x, y) {
+            return;
+        }
+        self.out.push(block);
+        // Keep density and thinning keys common to an entire outcrop.
+        if size > 5. && r_variant < 0.20 {
+            granite_bank(env, block, &mut self.out);
+        }
     }
 
     fn neve(&mut self, env: &dyn PlacementEnv, rng: &mut CandidateRng, gi: i64, gj: i64) {
@@ -1025,12 +1172,19 @@ impl TileJob {
             if p <= 0.0 || u >= p {
                 continue;
             }
+            // Keep the same candidates and density ranks. Nearby fragments
+            // share a size envelope, with finer debris between outcrops.
+            let mut size = 0.2 + 0.4 * r_size * r_size;
+            if self.rule == PhotoRule::Cretes {
+                let debris = 1. - smoothstep(0.18, 0.65, grove(x, y));
+                size *= 0.85 + 0.75 * debris * excl;
+            }
             self.out.push(Placed {
                 model: MODEL_CLAST,
                 x,
                 y,
                 z: t.h,
-                size: 0.2 + 0.4 * r_size * r_size,
+                size,
                 yaw: r_yaw * std::f32::consts::TAU,
                 shape: r_size,
                 grad: t.grad,
@@ -1041,6 +1195,39 @@ impl TileJob {
             });
         }
     }
+}
+
+/// Only evaluate tree and block candidates whose jittered positions can
+/// reach the requested window. The tile owns the *grid origin*, which may
+/// lie across a 256 m boundary from the final position.
+pub(crate) fn solids_near(env: &dyn PlacementEnv, [x, y]: [f64; 2], radius: f64) -> Vec<Placed> {
+    let mut out = Vec::new();
+    for kind in [JobKind::Trees, JobKind::Blocks] {
+        let mut job = TileJob::of_kind(kind, 0, 0, PhotoRule::Cretes);
+        let step = job.step_m();
+        let indices =
+            |v: f64| ((v - radius) / step).floor() as i64..=((v + radius) / step).floor() as i64;
+        for gj in indices(y) {
+            for gi in indices(x) {
+                let (col, row) = tile_of(gi as f64 * step, gj as f64 * step);
+                let seed = tile_seed(col, row, job.seed_kind(), GENERATOR_VERSION);
+                let offset =
+                    |g: i64, t: i32| (g - (f64::from(t) * TILE_M / step).ceil() as i64) as u32;
+                let mut rng = CandidateRng::new(seed, offset(gi, col), offset(gj, row));
+                if kind == JobKind::Trees {
+                    job.tree(env, &mut rng, gi, gj)
+                } else {
+                    job.block(env, &mut rng, gi, gj)
+                }
+            }
+        }
+        out.extend(
+            job.out
+                .into_iter()
+                .filter(|p| (p.x - x).abs() <= radius && (p.y - y).abs() <= radius),
+        );
+    }
+    out
 }
 
 /// Runs a whole job (tests, small tiles).
@@ -1103,6 +1290,118 @@ mod tests {
         let mut w = flat(1_600.0);
         w.photo = Some(sample(PhotoClass::Canopy, 0.9, 1.0));
         w
+    }
+
+    #[test]
+    fn nearby_solids_match_full_jobs_on_both_sides_of_a_tile_seam() {
+        let world = flat(1800.);
+        let center = [-TILE_M, TILE_M];
+        let mut nearby = solids_near(&world, center, 40.);
+        let mut full = Vec::new();
+        for col in [-2, -1] {
+            for row in [0, 1] {
+                for kind in [JobKind::Trees, JobKind::Blocks] {
+                    let job = TileJob::of_kind(kind, col, row, PhotoRule::Cretes);
+                    full.extend(generate(job, &world).into_iter().filter(|p| {
+                        (p.x - center[0]).abs() <= 40. && (p.y - center[1]).abs() <= 40.
+                    }));
+                }
+            }
+        }
+        assert!(!full.is_empty());
+        for items in [&mut full, &mut nearby] {
+            items.sort_by_key(|p| (p.model, p.grid));
+        }
+        assert_eq!(nearby, full);
+    }
+
+    #[test]
+    fn cretes_stands_follow_altitude_and_terrain() {
+        let trees = |h| {
+            generate(
+                TileJob::of_kind(JobKind::Trees, -2, 1, PhotoRule::Cretes),
+                &flat(h),
+            )
+        };
+        let low = trees(1450.);
+        let mid = trees(1900.);
+        let high = trees(2200.);
+        assert_eq!(low, trees(1450.));
+        assert!(low.iter().any(|p| p.model / 3 == Species::Beech as u8));
+        assert!(low.iter().any(|p| p.model / 3 == Species::Fir as u8));
+        assert!(high.iter().all(|p| p.model < 3 || p.model == MODEL_SNAG));
+        assert!(!high.is_empty() && high.len() < mid.len());
+        let mean = |v: &[Placed]| v.iter().map(|p| p.size).sum::<f32>() / v.len() as f32;
+        assert!(mean(&high) < mean(&mid));
+        assert!(trees(2420.).is_empty());
+        // Glades cross tile boundaries and remain at the same locations.
+        assert!((grove(-256.001, 48.) - grove(-255.999, 48.)).abs() < 0.001);
+        assert!(
+            mid.iter().filter(|p| grove(p.x, p.y) > 0.6).count()
+                > mid.iter().filter(|p| grove(p.x, p.y) < 0.4).count()
+        );
+    }
+
+    #[test]
+    fn illustrated_talus_sorts_fragments_without_extra_instances() {
+        let mut world = flat(2400.);
+        world.ground = Box::new(|x, _| 2400. + 0.6 * x as f32);
+        world.flags.scree = true;
+        let stones = |rule| generate(TileJob::of_kind(JobKind::Clasts, 0, 0, rule), &world);
+        let talus = stones(PhotoRule::Cretes);
+        let plain = stones(PhotoRule::Relief);
+        assert_eq!(talus, stones(PhotoRule::Cretes));
+        assert_eq!(talus.len(), plain.len());
+        assert!(talus.iter().any(|p| p.size > 0.65));
+        assert!(talus.iter().any(|p| p.size < 0.2));
+        for (p, q) in talus.iter().zip(plain) {
+            assert_eq!((p.grid, p.key), (q.grid, q.key));
+            assert!(p.size < 1.);
+        }
+    }
+
+    #[test]
+    fn cretes_outcrops_respect_the_terrain_and_exclusions() {
+        let mut world = flat(2180.);
+        let blocks = |w: &World| {
+            generate(
+                TileJob::of_kind(JobKind::Blocks, 0, 0, PhotoRule::Cretes),
+                w,
+            )
+        };
+        let pasture = blocks(&world);
+        let relief = generate(
+            TileJob::of_kind(JobKind::Blocks, 0, 0, PhotoRule::Relief),
+            &world,
+        );
+        assert!(pasture.len() > relief.len());
+        world.flags.scree = true;
+        let talus = blocks(&world);
+        assert!(talus.len() > pasture.len());
+        assert_eq!(talus, blocks(&world));
+        assert!(talus.windows(2).all(|pair| pair[0].key <= pair[1].key));
+        let mut field = ExclusionField::new([0., 0.], [256., 256.]);
+        field.add_polyline(ExclusionKind::Trail, &[[0., 80.], [256., 80.]]);
+        world.field = Some(field);
+        let trail = blocks(&world);
+        assert!(trail.len() < talus.len());
+        assert!(trail.iter().all(|p| (p.y - 80.).abs() >= 2.));
+        world.flags.water = true;
+        assert!(blocks(&world).is_empty());
+        world.flags.water = false;
+        world.flags.glacier = true;
+        assert!(blocks(&world).is_empty());
+        world.flags.glacier = false;
+        world.ground = Box::new(|x, _| 2000. + 2. * x as f32);
+        // A 63 degree face supports attached slabs but no loose blocks.
+        let slabs = blocks(&world);
+        assert!(!slabs.is_empty());
+        assert_eq!(slabs, blocks(&world));
+        assert!(slabs
+            .iter()
+            .all(|p| p.size > 5. && world.exclusion(p.x, p.y) >= 0.99));
+        world.ground = Box::new(|x, _| 2000. + 6. * x as f32);
+        assert!(blocks(&world).is_empty());
     }
 
     #[test]
@@ -1280,6 +1579,7 @@ mod tests {
         assert_eq!(photo_rule(Habillage::Photo), PhotoRule::FollowPhoto);
         assert_eq!(photo_rule(Habillage::Mix(40)), PhotoRule::FollowPhoto);
         assert_eq!(photo_rule(Habillage::Relief), PhotoRule::Relief);
+        assert_eq!(photo_rule(Habillage::Cretes), PhotoRule::Cretes);
         assert_eq!(
             neve_probability(PhotoRule::FollowPhoto, Some(&snow), none, &t, 0.0),
             0.0
@@ -1352,6 +1652,63 @@ mod tests {
             .filter(|p| p.key < 0.35)
             .filter(|p| p.model == MODEL_NEVE);
         assert_eq!(leger.count(), neves.len());
+    }
+
+    #[test]
+    fn banks_overlap_and_stop_at_channels() {
+        let mut world = flat(2600.);
+        world.ground = Box::new(|x, _| 2600. + 1.6 * x as f32);
+        let all = generate(
+            TileJob::of_kind(JobKind::Blocks, 0, 0, PhotoRule::Cretes),
+            &world,
+        );
+        assert!(all.iter().all(|p| !gully(p.x, p.y)));
+        let mut linked = 0;
+        for pair in all.windows(2).filter(|p| p[0].grid == p[1].grid) {
+            let root = all.iter().find(|r| r.grid == pair[0].grid).unwrap();
+            let b = pair[1];
+            assert_eq!(root.key, b.key);
+            assert_eq!(root.rand, b.rand);
+            assert!(all.iter().any(|a| a.grid == b.grid
+                && a.y != b.y
+                && (a.y - b.y).abs() < 0.5 * f64::from(a.size + b.size)));
+            linked += 1;
+        }
+        assert!(linked > 0);
+    }
+
+    #[test]
+    fn ledges_require_exposed_steep_rock() {
+        let density = |slope_deg, flags| {
+            ledge_density(
+                &TerrainSample {
+                    h: 2600.,
+                    slope_deg,
+                    north: 0.,
+                    grad: [0.; 2],
+                },
+                flags,
+            )
+        };
+        let open = AreaFlags::default();
+        assert_eq!(density(60., open), 28.);
+        assert_eq!(density(40., open) + density(80., open), 0.);
+        for flags in [
+            AreaFlags {
+                water: true,
+                ..open
+            },
+            AreaFlags {
+                forest: true,
+                ..open
+            },
+            AreaFlags {
+                glacier: true,
+                ..open
+            },
+        ] {
+            assert_eq!(density(60., flags), 0.);
+        }
     }
 
     #[test]
@@ -1431,7 +1788,6 @@ mod tests {
         assert_eq!(ExclusionKind::Road.void_ramp(), (5.0, 9.0));
         assert_eq!(ExclusionKind::Refuge.void_ramp(), (25.0, 40.0));
         assert_eq!(ExclusionKind::Lake.void_ramp(), (4.0, 10.0));
-        assert_eq!(ExclusionKind::Photo.void_ramp(), (6.0, 12.0));
         assert_eq!(ExclusionKind::Gpx.void_ramp(), (1.5, 4.0));
         assert!(is_path_like("path") && is_path_like("steps"));
         assert!(!is_path_like("track") && !is_path_like("service"));
@@ -1444,7 +1800,6 @@ mod tests {
         field.add_polyline(ExclusionKind::Trail, &[[-10.0, 100.0], [300.0, 100.0]]);
         field.add_point(ExclusionKind::Refuge, [50.0, 200.0]);
         field.add_polyline(ExclusionKind::Gpx, &[[200.0, -5.0], [200.0, 260.0]]);
-        field.add_point(ExclusionKind::Photo, [150.0, 30.0]);
         field.add_polyline(ExclusionKind::Road, &[[0.0, 20.0], [256.0, 20.0]]);
         let lake = crate::osm_areas::LocalPolygon {
             osm_id: 1,
@@ -1473,7 +1828,6 @@ mod tests {
             assert!((p.y - 100.0).abs() >= 2.0, "trail void {p:?}");
             assert!((p.x - 50.0).hypot(p.y - 200.0) >= 25.0, "refuge void");
             assert!((p.x - 200.0).abs() >= 1.5, "GPX void");
-            assert!((p.x - 150.0).hypot(p.y - 30.0) >= 6.0, "photo void");
             assert!((p.y - 20.0).abs() >= 5.0, "road void {p:?}");
             assert!(!lake.contains(p.x, p.y) && lake.edge_distance(p.x, p.y) >= 4.0);
         }

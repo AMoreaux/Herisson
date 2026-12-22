@@ -1,0 +1,525 @@
+//! Compact journal for an open-ended outing. Reuse Course's keyed draws and
+//! base probabilities. One committed second has one opportunity to trigger,
+//! irrespective of the number of frames, UI refreshes or save attempts.
+use super::{conditions::Environment, *};
+use crate::{
+    aventure::pack::Pack,
+    race_events::{
+        cramp_risk, injury_risks, Choice, Config, CrampRules, Engine, Exposure, InjuryRules, Kind,
+        Mode, Point,
+    },
+    sun::{solar_position, ANETO_LAT_DEG, ANETO_LON_DEG},
+};
+
+#[cfg(test)]
+mod tests;
+
+// Like shivering on the cold side, require a substantial load. The HUD
+// positions its cursor by heat minus cold, independently of the trend.
+const NET_HEAT: f64 = 0.40;
+const HEAT_SECONDS: u32 = 600;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Incident {
+    Fall,
+    Blister,
+    Cramp,
+    Cold, // Only for decisions already bound to an older verified session.
+    Heat,
+    Gut,
+    Altitude,
+}
+
+impl Incident {
+    fn detail(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Fall => (
+                "Chute",
+                "Une descente exposée, l’allure et la fatigue augmentent le risque de chute.",
+            ),
+            Self::Blister => (
+                "Ampoule",
+                "La distance et les frottements s’accumulent, surtout pieds nus ou sous la pluie.",
+            ),
+            Self::Cramp => (
+                "Crampe",
+                "L’effort en pente et le dénivelé sollicitent les jambes.",
+            ),
+            Self::Cold => (
+                "Froid",
+                "Tu as froid depuis plusieurs minutes. Vérifie si tes vêtements sont mouillés.",
+            ),
+            Self::Heat => (
+                "Coup de chaleur",
+                "Ta jauge thermique est restée côté chaud pendant 10 minutes. Vérifie ta tenue et tes réserves d’eau.",
+            ),
+            Self::Gut => (
+                "Troubles digestifs",
+                "La digestion ne suit plus l’effort. Surveille les réserves et l’assimilation.",
+            ),
+            Self::Altitude => (
+                "Mal des montagnes",
+                "Tu as pris de l’altitude trop vite pour t’acclimater.",
+            ),
+        }
+    }
+
+    fn care(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Self::Blister => Some(("pansement", "Poser un pansement")),
+            Self::Cramp => Some(("electrolytes", "Utiliser une boisson électrolytique")),
+            Self::Cold => Some(("couverture", "Déplier une couverture")),
+            Self::Fall => Some(("trousse", "Utiliser une trousse")),
+            // A game bonus limiting subsequent exposure, never a cure.
+            Self::Heat => Some(("creme", "Pause et protection solaire pour la suite")),
+            Self::Gut | Self::Altitude => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+struct Question {
+    at: u32,
+    kind: Incident,
+    #[serde(default)]
+    night: bool,
+}
+
+struct Response {
+    id: String,
+    label: String,
+    item: Option<&'static str>,
+    duration: u32,
+    cap: f64,
+}
+
+impl Question {
+    fn care(self) -> Option<(&'static str, &'static str)> {
+        if self.kind == Incident::Heat && self.night {
+            return None;
+        }
+        self.kind.care()
+    }
+
+    fn choices(self, episode: &str) -> Vec<Response> {
+        let response = |id: &str, label: String, item, duration, cap| Response {
+            id: format!("{episode}-{id}"),
+            label,
+            item,
+            duration,
+            cap,
+        };
+        let (slow, rest) = match self.kind {
+            Incident::Fall => return Vec::new(),
+            Incident::Blister => (240, 30),
+            Incident::Cramp => (150, 45),
+            Incident::Altitude => (600, 120),
+            _ => (300, 60),
+        };
+        let mut choices = vec![
+            response(
+                "slow",
+                format!("Ralentir à 1 m/s maximum pendant {slow} s"),
+                None,
+                slow,
+                1.,
+            ),
+            response("rest", format!("S’arrêter {rest} s"), None, rest, 0.),
+        ];
+        if let Some((id, verb)) = self.care() {
+            choices.push(response(
+                "care",
+                format!("{verb} · arrêt de 10 s"),
+                Some(id),
+                10,
+                0.,
+            ));
+        }
+        choices
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Effect {
+    until: u32,
+    cap: f64,
+    kind: Incident,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct Record {
+    at: u32,
+    title: String,
+    reason: String,
+    choice: String,
+    duration: u32,
+    cap: f64,
+    item: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct VerifiedQuestion {
+    episode: String,
+    care: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub(super) struct Events {
+    seed: Option<u32>,
+    pending: Option<Question>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    verified: Option<VerifiedQuestion>,
+    // A browser save can precede the server acknowledgement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_answer: Option<(String, String)>,
+    effect: Option<Effect>,
+    pub(super) log: Vec<Record>,
+    cooldown: u32,
+    #[serde(default)]
+    pub(super) blanket_until: u32,
+    hot_s: u32,
+    // Older saves counted clothing discomfort alone. Never carry those
+    // seconds into the new streak, or bridge an unobserved rest interval.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_hot_at: Option<u32>,
+    recent_up: f64,
+    acclimation: f64,
+    gut_alert: bool,
+    sun_protection_until: u32,
+}
+
+struct Risks {
+    fall: f64,
+    blister: f64,
+    cramp: f64,
+}
+
+fn point(run: &Sortie) -> Point {
+    Point {
+        at: run.clock_s,
+        m: run.rt.session.distance_m as u32,
+    }
+}
+
+fn risks(run: &Sortie, env: Environment, meters: f64, slope: f64, tech: f64) -> Risks {
+    let rt = &run.rt;
+    let now = point(run);
+    let step = Exposure {
+        metres: meters,
+        slope,
+        legs: rt.visible_fatigue().legs,
+        effort: rt.control.intensity,
+        endurance: rt.profile.as_ref().map(|p| p.aptitudes.endurance),
+        rain: env.rain,
+        // Interpolate visibility once below, instead of using the binary
+        // unlit penalty as well.
+        unlit: false,
+    };
+    let (fall, blister) = injury_risks(now, step, Some(InjuryRules::solo()));
+    let footwear = rt
+        .gear
+        .as_ref()
+        .filter(|g| g.sac.chaussures.emporte)
+        .map_or(1.6, |g| 1. - 4. * g.cushioning(1.));
+    let cramp = if now.m >= 3000 && now.at >= 1200 {
+        cramp_risk(step) * (1. + (rt.session.ascent_m / 3000.).min(0.5))
+    } else {
+        0.
+    };
+    Risks {
+        fall: fall
+            * cold::fall_factor(run)
+            * (2. - env.visibility)
+            * tech.clamp(1., 2.)
+            * (meters / 3.).clamp(1., 1.5),
+        blister: blister * footwear,
+        cramp,
+    }
+}
+
+impl Events {
+    pub(super) fn valid(&self, at: u32) -> bool {
+        self.blanket_until.saturating_sub(at) <= cold::BLANKET_S
+            && self.pending.is_none_or(|q| q.at == at)
+            && self
+                .effect
+                .as_ref()
+                .is_none_or(|e| (0. ..=1.).contains(&e.cap))
+            && self.recent_up >= 0.
+            && (0. ..=1.).contains(&self.acclimation)
+    }
+
+    fn choices(&self, q: Question) -> Vec<Response> {
+        match &self.verified {
+            Some(v) => q
+                .choices(&v.episode)
+                .into_iter()
+                .filter(|c| v.care || c.item.is_none())
+                .collect(),
+            None => q.choices(&format!("{}-{}", self.seed.unwrap_or_default(), q.at)),
+        }
+    }
+
+    fn open(&mut self, kind: Incident, at: u32) -> &mut Question {
+        self.pending.insert(Question {
+            at,
+            kind,
+            night: false,
+        })
+    }
+
+    pub(super) fn cap(&self, at: u32) -> Option<f64> {
+        self.effect.as_ref().filter(|e| e.until > at).map(|e| e.cap)
+    }
+
+    // t is the committed clock, not the timestamp of a save or a reload.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn observe(
+        &mut self,
+        run: &Sortie,
+        env: Environment,
+        meters: f64,
+        slope: f64,
+        rise: f64,
+        z: f64,
+        tech: f64,
+    ) {
+        let now = point(run);
+        if run.phase != Phase::Running || self.pending.is_some() {
+            return;
+        }
+        let seed = *self
+            .seed
+            .get_or_insert((run.setup.start_unix_s * 1000.) as u64 as u32);
+        let mut engine = Engine::new(Config {
+            mode: Mode::Realiste,
+            seed,
+            bib: 0,
+            injury_rules: Some(InjuryRules::solo()),
+            cramp_rules: Some(CrampRules::SOLO),
+        })
+        .with_manual_decisions(true);
+        engine.digest(now, &run.rt.nutrition, Choice::Slow);
+        let gut = engine.active_id(Kind::Digestion).is_some();
+        if !gut && !run.rt.nutrition.hold_food() {
+            self.gut_alert = false;
+        }
+
+        let hot = now.at >= self.sun_protection_until
+            && run.rt.thermal_loads.shelter_weather.is_none()
+            && run
+                .rt
+                .thermal_reading()
+                .is_some_and(|t| t.heat - t.cold >= NET_HEAT);
+        self.hot_s = if !hot {
+            0
+        } else if self.last_hot_at == now.at.checked_sub(1) {
+            self.hot_s.saturating_add(1)
+        } else {
+            1
+        };
+        self.last_hot_at = hot.then_some(now.at);
+        // Two separate fading memories: recent climb (20 min) and time
+        // exposed at elevation (4 h). Never use the permanent skill here.
+        self.recent_up = self.recent_up * (1. - 1. / 1200.) + rise;
+        self.acclimation += (f64::from(z >= 2300.) - self.acclimation) / 14400.;
+        if now.at < self.cooldown {
+            return;
+        }
+        let episode = if gut && !self.gut_alert {
+            self.gut_alert = true;
+            Incident::Gut
+        } else if self.hot_s >= HEAT_SECONDS {
+            Incident::Heat
+        } else if z >= 2600. && self.recent_up >= 260. * (1. + self.acclimation) {
+            Incident::Altitude
+        } else {
+            if meters <= 0. {
+                return;
+            }
+            let r = risks(run, env, meters, slope, tech);
+            let hit = |kind, p| p > 0. && engine.check_risk(kind, now.at, p, p);
+            if hit(Kind::Fall, r.fall) {
+                Incident::Fall
+            } else if hit(Kind::Blister, r.blister) {
+                Incident::Blister
+            } else if hit(Kind::Cramp, r.cramp) {
+                Incident::Cramp
+            } else {
+                return;
+            }
+        };
+        let question = self.open(episode, now.at);
+        if episode == Incident::Heat {
+            // Freeze the choices at the incident, even if dawn passes while paused.
+            question.night =
+                solar_position(run.scene_unix_s() * 1000., ANETO_LAT_DEG, ANETO_LON_DEG)
+                    .elevation_deg
+                    <= 0.;
+        }
+    }
+}
+
+impl Journey {
+    /// Drop obsolete local prompts without answering on the player's behalf.
+    /// A verified decision must still be acknowledged by its original host.
+    pub fn resume_events(&mut self) {
+        let ev = &mut self.events;
+        if ev.verified.is_none()
+            && ev.pending.is_some_and(|q| {
+                q.kind == Incident::Cold || (q.kind == Incident::Heat && ev.last_hot_at.is_none())
+            })
+        {
+            ev.pending = None;
+        }
+    }
+
+    pub(super) fn fallen(&self) -> bool {
+        self.events
+            .pending
+            .is_some_and(|q| q.kind == Incident::Fall)
+    }
+
+    pub fn distress_cause(&self, run: &Sortie) -> Option<&'static str> {
+        run.rt
+            .resilience
+            .retired
+            .map(|cause| cause.label())
+            .or_else(|| self.fallen().then_some("chute"))
+    }
+
+    pub fn waiting(&self) -> bool {
+        self.events.pending.is_some()
+    }
+
+    pub fn stopped(&self, run: &Sortie) -> bool {
+        self.waiting() || self.events.cap(run.clock_s) == Some(0.)
+    }
+
+    /// Only the host binds a newly opened question. Never publish its draw seed.
+    pub fn bind_incident(&mut self, trip: &str, pack: &Pack) {
+        if let Some(q) = self.events.pending {
+            self.events
+                .verified
+                .get_or_insert_with(|| VerifiedQuestion {
+                    episode: format!("{trip}-{}-{:?}", q.at, q.kind),
+                    care: pack.busy_s() == 0 && q.care().is_some_and(|(id, _)| pack.count(id) > 0),
+                });
+        }
+    }
+
+    /// Mirror an already open question at the local clock. Rebuild effects
+    /// from the rules and return an unsent answer without applying it twice.
+    pub fn follow_incident(
+        &mut self,
+        run: &Sortie,
+        incident: &Value,
+    ) -> Result<Option<String>, &'static str> {
+        let invalid = "Imprévu vérifié invalide.";
+        let episode = incident["episode"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or(invalid)?;
+        let kind: Incident =
+            serde_json::from_value(incident["kind"].clone()).map_err(|_| invalid)?;
+        if let Some((id, answer)) = &self.events.last_answer {
+            if id == episode {
+                return Ok(Some(answer.clone()));
+            }
+        }
+        if self.resting() || (self.waiting() && self.incident()["episode"] != episode) {
+            return Err("Termine d’abord l’action en cours.");
+        }
+        let care = incident["choices"]
+            .as_array()
+            .ok_or(invalid)?
+            .iter()
+            .any(|c| c["item"].is_string());
+        self.events.open(kind, run.clock_s);
+        self.events.verified = Some(VerifiedQuestion {
+            episode: episode.to_owned(),
+            care,
+        });
+        Ok(None)
+    }
+
+    pub fn incident(&self) -> Value {
+        let Some(q) = self.events.pending else {
+            return Value::Null;
+        };
+        let (title, reason) = q.kind.detail();
+        let choices=self.events.choices(q).iter()
+            .map(|c|json!({"id":c.id,"label":c.label,"item":c.item,"duration":c.duration,"cap":c.cap}))
+            .collect::<Vec<_>>();
+        let mut view = json!({"kind":q.kind,"title":title,"reason":reason,"choices":choices});
+        if let Some(v) = &self.events.verified {
+            view["episode"] = json!(v.episode);
+        }
+        view
+    }
+
+    pub fn effect(&self, run: &Sortie) -> Value {
+        let Some(e) = self
+            .events
+            .effect
+            .as_ref()
+            .filter(|e| e.until > run.clock_s)
+        else {
+            return Value::Null;
+        };
+        json!({"title":e.kind.detail().0,"remaining":e.until-run.clock_s,"cap":e.cap})
+    }
+
+    pub fn decide(
+        &mut self,
+        run: &mut Sortie,
+        pack: &mut Pack,
+        action: &str,
+    ) -> Result<(), &'static str> {
+        if self.distress_cause(run).is_some() {
+            return Err("Appelle les secours.");
+        }
+        let ev = &mut self.events;
+        let q = ev
+            .pending
+            .filter(|q| q.at == run.clock_s)
+            .ok_or("Décision déjà prise.")?;
+        let choice = ev
+            .choices(q)
+            .into_iter()
+            .find(|c| c.id == action)
+            .ok_or("Réponse inconnue ou expirée.")?;
+        if let Some(item) = choice.item {
+            pack.consume(run, item)?;
+        }
+        let until = q.at.saturating_add(choice.duration);
+        ev.cooldown = until.saturating_add(600);
+        ev.pending = None;
+        if let Some(v) = ev.verified.take() {
+            ev.last_answer = Some((v.episode, choice.id));
+        }
+        ev.effect = Some(Effect {
+            until,
+            cap: choice.cap,
+            kind: q.kind,
+        });
+        if choice.item == Some("couverture") {
+            ev.blanket_until = q.at.saturating_add(cold::BLANKET_S);
+        }
+        if choice.item == Some("creme") {
+            ev.sun_protection_until = until.saturating_add(1200);
+        }
+        let (title, reason) = q.kind.detail();
+        ev.log.push(Record {
+            at: q.at,
+            title: title.into(),
+            reason: reason.into(),
+            choice: choice.label,
+            duration: choice.duration,
+            cap: choice.cap,
+            item: choice.item.map(str::to_owned),
+        });
+        Ok(())
+    }
+}

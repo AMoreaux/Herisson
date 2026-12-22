@@ -5,14 +5,14 @@
 //! WebGL2: instance data lives in a vertex buffer (no storage buffers), the
 //! per-draw parameters in a 256-byte-aligned uniform buffer, each list is
 //! bound with a byte offset into the instance buffer (no base instance). One
-//! draw call per model × LOD: at most 32 (≤ 40 in the spec).
+//! draw call per model × LOD: at most 34 (≤ 40 in the spec).
 
 use std::borrow::Cow;
 
 use pyren3d_terrain::trail_mode::spec as trail;
 use pyren3d_terrain::vegetation::mesh::{
-    block_mesh, clast_mesh, impostor_mesh, neve_mesh, snag_mesh, tree_mesh, TreeLod, VegMesh,
-    VegVertex,
+    block_mesh, clast_mesh, impostor_mesh, neve_mesh, ridge_conifer, snag_mesh, tree_mesh, TreeLod,
+    VegMesh, VegVertex,
 };
 use pyren3d_terrain::vegetation::place::{Species, VARIANTS};
 use pyren3d_terrain::vegetation::spec::{
@@ -34,7 +34,12 @@ pub const MESH_BLOCK: usize = 26; // + variant
 pub const MESH_CLAST: usize = 29;
 pub const MESH_NEVE: usize = 30;
 pub const MESH_IMPOSTOR: usize = 31;
-const MESH_COUNT: usize = 32;
+pub const MESH_TUFT: usize = 32;
+pub const MESH_OUTCROP: usize = 33;
+pub const MESH_CONIFER: usize = MESH_OUTCROP + 3;
+pub const MESH_TALUS: usize = MESH_CONIFER + 12;
+pub const MESH_CLIFF: usize = MESH_TALUS + 1;
+const MESH_COUNT: usize = MESH_CLIFF + 1;
 
 /// What the shader does with a draw (`info.x`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,6 +50,7 @@ pub enum DrawKind {
     Clast = 3,
     Neve = 4,
     Impostor = 5,
+    Tuft = 6,
 }
 
 /// One element, 48 bytes.
@@ -100,8 +106,8 @@ pub struct VegetationGpu {
     draws: Vec<DrawCall>,
     /// Draw anything this frame.
     pub active: bool,
-    /// Trail runner (US-22): torso position and 1 while the runner is
-    /// shown; written into every draw's `pad` for the fades around it.
+    /// Torso position and fade mode. Stories and 3D adventure views use
+    /// mode 2 to clear nearby crowns and shade individual boughs.
     pub runner_fade: [f32; 4],
 }
 
@@ -110,7 +116,11 @@ pub fn all_meshes() -> Vec<VegMesh> {
     for lod in [TreeLod::Full, TreeLod::Simplified] {
         for species in Species::ALL {
             for variant in 0..VARIANTS {
-                out.push(tree_mesh(species, variant, lod));
+                let mut tree = tree_mesh(species, variant, lod);
+                if species == Species::Beech {
+                    crate::seasons::add_limbs(&mut tree, variant, lod == TreeLod::Full);
+                }
+                out.push(tree);
             }
         }
     }
@@ -122,6 +132,16 @@ pub fn all_meshes() -> Vec<VegMesh> {
     out.push(clast_mesh());
     out.push(neve_mesh());
     out.push(impostor_mesh());
+    out.push(crate::illustration::tuft_mesh());
+    out.extend((0..VARIANTS).map(crate::illustration::outcrop_mesh));
+    for lod in [TreeLod::Full, TreeLod::Simplified] {
+        for fir in [false, true] {
+            out.extend((0..VARIANTS).map(|v| ridge_conifer(fir, v, lod)));
+        }
+    }
+    out.push(crate::illustration::talus_mesh());
+    out.push(crate::illustration::cliff_mesh());
+    debug_assert_eq!(out.len(), MESH_COUNT);
     out
 }
 

@@ -32,7 +32,6 @@ use web_sys::{HtmlCanvasElement, KeyboardEvent, PointerEvent, WheelEvent};
 use crate::account;
 use crate::gpu::{self, Gpu, GpuMesh};
 use crate::overlay;
-use crate::photos::{self, PhotoAction};
 use crate::project::project_css;
 use crate::refuges::{self, RefugeAction};
 use crate::relief;
@@ -42,6 +41,8 @@ use crate::trails::{self, TrailAction};
 #[path = "app_account.rs"]
 mod app_account;
 // « Découvrir » (US-27): routes on the trail graph, the left panel.
+#[path = "app_ascent.rs"]
+mod app_ascent;
 #[path = "app_discover.rs"]
 mod app_discover;
 // « Destination au clic et panneau d'actions » (US-37).
@@ -51,12 +52,20 @@ mod app_destination;
 mod app_lighting;
 #[path = "app_map.rs"]
 mod app_map;
+#[path = "app_map_layers.rs"]
+mod app_map_layers;
+#[path = "app_mobile.rs"]
+mod app_mobile;
 #[path = "app_multiplayer.rs"]
 mod app_multiplayer;
+#[path = "app_navigation.rs"]
+mod app_navigation;
 #[path = "app_ortho.rs"]
 mod app_ortho;
-#[path = "app_photos.rs"]
-mod app_photos;
+#[path = "app_parenthese.rs"]
+mod app_parenthese;
+#[path = "app_race.rs"]
+mod app_race;
 #[path = "app_redrape.rs"]
 mod app_redrape;
 #[path = "app_refuges.rs"]
@@ -100,7 +109,6 @@ mod app_ux;
 use app_discover::DiscoverState;
 use app_map::MapState;
 use app_multiplayer::MpState;
-use app_photos::PhotoState;
 use app_redrape::RedrapeCounters;
 use app_refuges::RefugeState;
 use app_relief::ReliefState;
@@ -126,7 +134,7 @@ const LOOK_DEG_PER_PX: f32 = 0.12;
 /// Flight ↔ map: a short glide when the pitch has to change.
 const MAP_SWITCH_S: f32 = 0.6;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Camera {
     position: Vec3,
     heading_deg: f32,
@@ -134,8 +142,35 @@ struct Camera {
     fov_y_deg: f32,
 }
 
+#[derive(PartialEq)]
+struct LabelView {
+    matrix: Mat4,
+    size: (i32, i32),
+    hover: Option<u64>,
+    selected: Option<u64>,
+    blocked: Vec<[f32; 4]>,
+}
+
+struct Seat {
+    previous: &'static str,
+    heading: f32,
+    pitch: f32,
+    time_ms: f64,
+    rate: f64,
+}
+
 struct App {
+    dawn: Option<crate::parenthese::Journey>,
+    seat: Option<Seat>,
+    personal_camp: Option<crate::personal_camp::Camp>,
+    dawn_offset_ms: Option<f64>,
+    nav: app_navigation::Navigation,
+    mobile: Option<app_mobile::MobileMap>,
+    race: Option<app_race::Broadcast>,
     canvas: HtmlCanvasElement,
+    render_ratio: f64,
+    mobile_frames: crate::graphics::MobileFrames,
+    last_mobile_camera: Option<Camera>,
     gpu: Gpu,
     layout: QuadtreeLayout,
     camera: Camera,
@@ -149,11 +184,13 @@ struct App {
     last_y: f32,
     wheel: f32,
     last_time: f64,
+    backgrounded: bool,
     presented: bool,
     elevation_min: f32,
     peaks: Vec<Peak>,
     anchors: Vec<f32>,
     label_layout: LabelLayout,
+    label_view: Option<LabelView>,
     label_nodes: HashMap<u64, web_sys::Element>,
     pointer_moved: bool,
     press_x: f32,
@@ -169,15 +206,13 @@ struct App {
     refused_deg: Option<f32>,
     /// Imported tracks, the open one, and the Traces panel (US-11).
     track_state: TrackState,
-    /// Personal photos, their pins and the placement mode (US-10).
-    photo_state: PhotoState,
     /// « Détail du relief » and the fine MDT05 tiles (US-15).
     relief: ReliefState,
     /// Height tiles loaded or dropped since the last re-drape pass (US-23).
     tile_changes: Vec<TileChange>,
     /// Counters of the incremental re-drape, for the debug hook (US-23).
     redrape: RedrapeCounters,
-    /// Card of the view restored after a magic link, waiting for its item.
+    /// Card of the view restored after sign-in, waiting for its item.
     restore: Option<app_account::PendingRestore>,
     /// Map gestures, inertia, compass (US-16).
     map: MapState,
@@ -187,6 +222,7 @@ struct App {
     refuge_state: RefugeState,
     /// Trees, blocks, scree and névés (US-21).
     fauna: app_fauna::Fauna,
+    waterways: pyren3d_terrain::waterways::Waterways,
     vegetation: VegetationState,
     /// The Trail mode: runner, replay, free run, chase camera (US-22).
     trail: TrailModeState,
@@ -225,13 +261,20 @@ struct SummitFlight {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum FlightKind {
-    /// Flight to a summit. Any flight input interrupts it.
-    Summit,
+    /// A refuge keeps its index so the camera can track finer tiles on approach.
+    Search { refuge: Option<usize> },
     /// Landing or take-off between modes. Not interruptible; the camera is
     /// kept above the terrain throughout.
     Mode,
     /// Double-click flight to a terrain point (US-16). Interruptible.
     Goto,
+}
+
+fn adventure_only() -> bool {
+    web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.body())
+        .is_some_and(|b| b.has_attribute("data-adventure-only"))
 }
 
 pub async fn run() {
@@ -242,16 +285,28 @@ pub async fn run() {
 }
 
 async fn boot() -> Result<(), String> {
-    if !webgl2_available() {
-        return Err(
-            "WebGL2 n’est pas disponible dans ce navigateur. Pyrénées 3D en a besoin : mettez le navigateur à jour ou activez l’accélération matérielle.".into(),
-        );
-    }
     let canvas = canvas()?;
-    set_status("Démarrage de WebGL2…");
-    let gpu = gpu::init(canvas.clone()).await?;
+    let solo = adventure_only();
+    // On a direct planner link the trail graph is on the critical path.
+    // Start its inputs alongside the terrain, leaving exploration unchanged.
+    let planning = web_sys::window()
+        .and_then(|w| w.location().hash().ok())
+        .is_some_and(|h| h == "#course" || h.starts_with("#course/"));
+    if planning {
+        crate::discover::load();
+        trails::load();
+        refuges::load();
+    }
+    set_status("Démarrage du moteur 3D…");
+    let pack_url = format!("terrain-v2.bin?v={TERRAIN_REVISION}");
+    let (index, packed, gpu) = futures_util::join!(
+        load_index(),
+        fetch_bytes(&pack_url),
+        gpu::init(canvas.clone())
+    );
+    let mut gpu = gpu?;
+    let index = index?;
     set_status("Chargement de la Maladeta…");
-    let index = load_index().await?;
     if index.format != FORMAT_NAME || index.format_version != FORMAT_VERSION {
         return Err(format!(
             "unsupported tile index {} v{}",
@@ -270,8 +325,10 @@ async fn boot() -> Result<(), String> {
         index.samples,
         relief_state.base_max(),
         relief_state.stride(),
+        packed.ok(),
     )
     .await?;
+    gpu.set_lake_relief(&layout, &heights, relief_state.base_max().min(4));
     let mut home = initial_camera(&layout);
     if let Some(posed) = camera_from_hash(&layout) {
         home = posed;
@@ -286,7 +343,11 @@ async fn boot() -> Result<(), String> {
         .collect();
     let reference = f64::from((index.elevation_min_m + index.elevation_max_m) * 0.5);
     // Tracks are kept in IndexedDB (memory only if the browser refuses it).
-    let storage = crate::store::open().await;
+    let storage = if solo {
+        Ok(())
+    } else {
+        crate::store::open().await
+    };
     set_status(&format!(
         "Maladeta · {:.0}–{:.0} m · glisser : déplacer · clic droit ou Maj : tourner · molette : zoomer · ? : commandes",
         index.elevation_min_m, index.elevation_max_m
@@ -294,39 +355,56 @@ async fn boot() -> Result<(), String> {
     let mut meteo_choice = pyren3d_terrain::weather::Choice::Live;
     if let Some(document) = web_sys::window().and_then(|window| window.document()) {
         overlay::wire(&document);
-        overlay::wire_search(&document, &peaks);
+        if !solo {
+            overlay::wire_search(&document, &peaks);
+        }
         overlay::wire_mode_switch(&document);
         overlay::sync_mode(CameraMode::Flight);
         app_map::wire(&document);
-        relief::wire(&document, relief_state.level);
+        relief::wire(&document, relief_state.quality, relief_state.level);
         crate::ortho::wire(&document);
         crate::lighting::wire(&document);
-        tracks::wire(&document);
+        if !solo {
+            tracks::wire(&document);
+        }
         trails::wire(&document);
         refuges::wire(&document);
-        crate::vegetation::wire(&document);
+        crate::vegetation::wire();
         meteo_choice = crate::weather::wire(&document);
         crate::trail_mode::wire(&document);
-        crate::multiplayer::wire(&document);
-        crate::discover::wire(&document);
-        account::wire(&document);
-        crate::profil::wire(&document);
+        if !solo {
+            crate::multiplayer::wire(&document);
+            crate::discover::wire(&document);
+            account::wire(&document);
+            crate::profil::wire(&document);
+            crate::sac::wire(&document);
+        }
         if let Some(window) = web_sys::window() {
             app_ux::expose_hooks(&window);
         }
-        crate::sac::wire(&document);
-        crate::sortie::wire(&document);
+        if !solo {
+            crate::sortie::wire(&document);
+        }
         if let Err(err) = storage {
             tracks::toast_error(
                 "Stockage local",
                 "indisponible",
-                Some(&format!("Le navigateur n’ouvre pas IndexedDB ({err}) : les traces et les photos importées seront perdues à la fermeture de l’onglet.")),
+                Some(&format!("Le navigateur n’ouvre pas IndexedDB ({err}) : les modifications locales seront perdues à la fermeture de l’onglet.")),
             );
         }
     }
     let app = App {
+        nav: Default::default(),
+        mobile: canvas
+            .has_attribute("data-mobile-map")
+            .then(Default::default),
+        race: None,
+        waterways: Default::default(),
         fauna: app_fauna::Fauna::new(&layout.projection),
         canvas,
+        render_ratio: 1.,
+        mobile_frames: Default::default(),
+        last_mobile_camera: None,
         gpu,
         layout,
         camera: home,
@@ -340,16 +418,22 @@ async fn boot() -> Result<(), String> {
         last_y: 0.0,
         wheel: 0.0,
         last_time: now_ms(),
+        backgrounded: crate::trail_mode::page_hidden(),
         presented: false,
         elevation_min: index.elevation_min_m,
         peaks,
         anchors,
         label_layout: LabelLayout::new(),
+        label_view: None,
         label_nodes: HashMap::new(),
         pointer_moved: false,
         press_x: 0.0,
         press_y: 0.0,
         flight: None,
+        dawn: None,
+        seat: None,
+        personal_camp: None,
+        dawn_offset_ms: None,
         mode: CameraMode::Flight,
         pending_mode: None,
         bounds,
@@ -357,7 +441,6 @@ async fn boot() -> Result<(), String> {
         walker: None,
         refused_deg: None,
         track_state: TrackState::new(),
-        photo_state: PhotoState::new(),
         relief: relief_state,
         tile_changes: Vec::new(),
         redrape: RedrapeCounters::default(),
@@ -382,14 +465,17 @@ async fn boot() -> Result<(), String> {
     // US-33 (S-3b): the first visit shows the « Bienvenue » card of
     // `ux.js` (four gestures, non-modal) instead of opening the Commandes;
     // they stay one « ? » away.
-    app_tracks::load_stored();
-    app_photos::load_stored();
-    // The trails extract comes once the terrain is up (US-19).
-    trails::load();
-    // And the refuges (US-20).
-    refuges::load();
-    // Session, returning magic link, pull of the account's data.
-    wasm_bindgen_futures::spawn_local(account::boot());
+    if !solo {
+        app_tracks::load_stored();
+    }
+    if !planning {
+        trails::load();
+        refuges::load();
+    }
+    // Restore the verified session and pull the account's data.
+    if !solo {
+        wasm_bindgen_futures::spawn_local(account::boot());
+    }
     Ok(())
 }
 
@@ -445,11 +531,33 @@ fn occlusion_matters(tier: Tier, distance: f32) -> bool {
     }
 }
 
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = window, js_name = pyren3dMobileFrameDue)]
+    fn mobile_frame_due(timestamp: f64) -> bool;
+}
+
+// The phone benchmark polls this counter, never the animation scheduler.
+// Skipped mobile ticks and failed surface acquisitions submit no frame.
+thread_local! {
+    static ADVENTURE_FRAMES: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+}
+
+#[wasm_bindgen(js_name = adventureFrames)]
+pub fn adventure_frames(enabled: bool) -> u32 {
+    let count = ADVENTURE_FRAMES.get().unwrap_or_default();
+    ADVENTURE_FRAMES.set(enabled.then_some(count));
+    count
+}
+
 fn start_loop(app: App) {
     let state = Rc::new(RefCell::new(app));
     app_discover::wire_course(&state);
+    app_materiel::wire(&state);
     listen(&state);
-    app_multiplayer::install_background(&state);
+    if !adventure_only() {
+        app_multiplayer::install_background(&state);
+    }
 
     let frame = Rc::new(RefCell::new(None::<Closure<dyn FnMut(f64)>>));
     let frame_slot = frame.clone();
@@ -488,7 +596,16 @@ fn listen(state: &Rc<RefCell<App>>) {
         if overlay::keyboard_in_text_field(&event) {
             return;
         }
+        if keys.borrow().seat.is_some() || keys.borrow().dawn.is_some() {
+            return;
+        }
         let code = event.code();
+        if (adventure_only() && keys.borrow().trail.adventure.is_none())
+            || (keys.borrow().trail.adventure.is_some()
+                && matches!(code.as_str(), "KeyP" | "KeyT" | "KeyO" | "KeyR" | "Slash"))
+        {
+            return;
+        }
         let plain = !event.ctrl_key() && !event.meta_key() && !event.alt_key();
         // US-16: a navigation key stops an animated flight where the camera
         // is, including the keys handled early below (N, modes, Escape).
@@ -519,9 +636,7 @@ fn listen(state: &Rc<RefCell<App>>) {
                 }
             }
         }
-        // US-32: Y and X outside the Trail Réaliste: « Disponible en Trail
-        // Réaliste ».
-        if matches!(code.as_str(), "KeyY" | "KeyX") {
+        if code == "KeyX" {
             let in_text = overlay::keyboard_in_text_field(&event);
             let (ctrl, meta, alt) = (event.ctrl_key(), event.meta_key(), event.alt_key());
             let realistic = {
@@ -574,18 +689,27 @@ fn listen(state: &Rc<RefCell<App>>) {
             }
             return;
         }
+        // Use the printed M on both AZERTY and QWERTY.
+        if plain && !event.shift_key() && event.key().eq_ignore_ascii_case("m") {
+            if !event.repeat() {
+                event.prevent_default();
+                keys.borrow_mut().pending_mode = Some(ModeCommand::Cycle);
+            }
+            return;
+        }
         // US-24: P opens or closes « En ligne », in every mode (Trail too);
         // Ctrl+P stays Imprimer.
         if code == "KeyP" {
-            if !event.repeat() && plain {
+            if !event.repeat() && plain && keys.borrow().trail.adventure.is_none() {
                 event.prevent_default();
                 crate::multiplayer::push(crate::multiplayer::MpAction::TogglePanel);
             }
             return;
         }
-        // US-28: O opens or closes the Sac, in every mode (Trail too); the
-        // « Commandes » overlay gives way.
         if code == "KeyO" {
+            if crate::trail_mode::in_discovery() {
+                return;
+            }
             let in_text = overlay::keyboard_in_text_field(&event);
             let (ctrl, meta, alt) = (event.ctrl_key(), event.meta_key(), event.alt_key());
             if pyren3d_terrain::physio::sac::key_toggles_sac(
@@ -622,20 +746,36 @@ fn listen(state: &Rc<RefCell<App>>) {
             }
             return;
         }
-        // In the Trail: B, Space, J, K, ←, →, Home, I, + and −, and the
-        // keys neutralised there. A photo card keeps ← → for browsing.
+        // In the Trail: Space, J, K, ←, →, Home, I, + and −, and the
+        // keys neutralised there.
         let trail_sub = {
             let app = keys.borrow();
             (app.mode == CameraMode::Trail).then_some(app.trail.sub)
         };
         if let Some(sub) = trail_sub.filter(|_| plain) {
-            let browsing =
-                photos::card_open() && matches!(code.as_str(), "ArrowLeft" | "ArrowRight");
+            if code == "Space" && sub == pyren3d_terrain::trail_mode::keys::SubMode::FreeRun {
+                let mut app = keys.borrow_mut();
+                if let Some(a) = app.trail.adventure.as_mut() {
+                    event.prevent_default();
+                    if !event.repeat() {
+                        a.playback.toggle();
+                    }
+                } else if app.trail.free.target.is_some() && !event.repeat() {
+                    event.prevent_default();
+                    app.nav.exploration.paused = !app.nav.exploration.paused;
+                }
+                return;
+            }
             use pyren3d_terrain::trail_mode::keys::{trail_key, TrailKey};
-            match trail_key(&code, sub).filter(|_| !browsing) {
+            match trail_key(&code, sub) {
                 Some(TrailKey::Move) => {
                     event.prevent_default();
-                    keys.borrow_mut().keys.insert(code);
+                    // Even a tap between two frames cancels a Discovery GPS target.
+                    let mut app = keys.borrow_mut();
+                    if !matches!(code.as_str(), "ShiftLeft" | "ShiftRight") {
+                        app.interrupt_walk();
+                    }
+                    app.keys.insert(code);
                     return;
                 }
                 Some(key) => {
@@ -684,33 +824,15 @@ fn listen(state: &Rc<RefCell<App>>) {
         }
         if key_closes_card(&code) {
             event.prevent_default();
-            // In placement mode Escape only leaves it.
-            if photos::placing() {
-                photos::push(PhotoAction::CancelPlacement);
-                return;
-            }
+            keys.borrow_mut().interrupt_walk();
             if keys.borrow().label_layout.selected().is_some() {
                 overlay::request_select(None);
             }
             tracks::push(TrackAction::Escape);
-            photos::push(PhotoAction::Escape);
             trails::push(TrailAction::CloseCard);
             refuges::push(RefugeAction::CloseCard);
             crate::multiplayer::push(crate::multiplayer::MpAction::ClosePanel);
             crate::discover::push(crate::discover::DiscoverAction::Close);
-            return;
-        }
-        // With a photo open, left and right browse the photos instead of
-        // strafing (up and down still fly).
-        if photos::card_open() && matches!(code.as_str(), "ArrowLeft" | "ArrowRight") {
-            event.prevent_default();
-            if !event.repeat() {
-                photos::push(if code == "ArrowLeft" {
-                    PhotoAction::Prev
-                } else {
-                    PhotoAction::Next
-                });
-            }
             return;
         }
         // T opens or closes the Traces panel (physical key, AZERTY too).
@@ -730,23 +852,6 @@ fn listen(state: &Rc<RefCell<App>>) {
             }
             return;
         }
-        // V shows or hides « Végétation et rochers » (US-21), in every mode.
-        if code == "KeyV" {
-            let (ctrl, meta, alt) = (event.ctrl_key(), event.meta_key(), event.alt_key());
-            let in_text = overlay::keyboard_in_text_field(&event);
-            if pyren3d_terrain::vegetation::key_toggles_vegetation(
-                &code,
-                event.repeat(),
-                ctrl,
-                meta,
-                alt,
-                in_text,
-            ) {
-                event.prevent_default();
-                crate::vegetation::toggle_from_key();
-            }
-            return;
-        }
         if is_flight_key(&code) {
             event.prevent_default();
         }
@@ -761,6 +866,72 @@ fn listen(state: &Rc<RefCell<App>>) {
     }) as Box<dyn FnMut(_)>);
     let _ = window.add_event_listener_with_callback("keyup", keyup.as_ref().unchecked_ref());
     keyup.forget();
+
+    // Capture input inside the journal and hut as well, even when they stop
+    // propagation. Synthetic HUD clicks and held keys are not activity.
+    let player = state.clone();
+    let activity = Closure::<dyn FnMut(web_sys::Event)>::new(move |event: web_sys::Event| {
+        if !event.is_trusted()
+            || event
+                .dyn_ref::<KeyboardEvent>()
+                .is_some_and(|key| key.repeat())
+        {
+            return;
+        }
+        if let Ok(mut app) = player.try_borrow_mut() {
+            if let Some(a) = app.trail.adventure.as_mut() {
+                a.playback.activity();
+            }
+        }
+    });
+    for name in ["pointerdown", "keydown", "wheel", "input"] {
+        let _ = window.add_event_listener_with_callback_and_bool(
+            name,
+            activity.as_ref().unchecked_ref(),
+            true,
+        );
+    }
+    activity.forget();
+
+    // A mobile background transition suspends frames, not the player's
+    // controls. Never toggle Play here: a decision or a manual pause can
+    // still be active, including after a page-cache restore.
+    let playback = state.clone();
+    let visibility = Closure::<dyn FnMut(web_sys::Event)>::new(move |event: web_sys::Event| {
+        let Ok(mut app) = playback.try_borrow_mut() else {
+            return;
+        };
+        let hidden = event.type_() == "pagehide" || crate::trail_mode::page_hidden();
+        if app.backgrounded == hidden {
+            return;
+        }
+        app.backgrounded = hidden;
+        let mobile = app.mobile.is_some();
+        if hidden {
+            app.keys.clear();
+            if let Some(adventure) = app.trail.adventure.as_mut() {
+                if mobile {
+                    adventure.playback.activity();
+                } else if !adventure.playback.paused() {
+                    adventure.playback = crate::adventure_playback::Playback::Paused;
+                }
+                app.save_adventure();
+            } else {
+                // A hidden page may not get another frame before it returns.
+                app.suspend_exploration();
+            }
+        } else if mobile {
+            app.last_time = now_ms();
+        }
+    });
+    let callback = visibility.as_ref().unchecked_ref();
+    for event in ["pagehide", "pageshow"] {
+        let _ = window.add_event_listener_with_callback(event, callback);
+    }
+    if let Some(document) = window.document() {
+        let _ = document.add_event_listener_with_callback("visibilitychange", callback);
+    }
+    visibility.forget();
 
     // A key released while the tab is in the background never sends keyup.
     let keys = state.clone();
@@ -792,9 +963,14 @@ fn listen(state: &Rc<RefCell<App>>) {
         // Middle button: no autoscroll on the canvas.
         if button == 1 {
             event.prevent_default();
-            return;
+            let mut app = pointer.borrow_mut();
+            if app.mode == CameraMode::Trail && app.trail.sub.keyboard() && !app.nav.detached() {
+                app.nav_select("free");
+            } else if !app.nav.detached() {
+                return;
+            }
         }
-        if button != 0 && button != 2 {
+        if !matches!(button, 0..=2) {
             return;
         }
         if button == 2 {
@@ -820,7 +996,7 @@ fn listen(state: &Rc<RefCell<App>>) {
     let pointer = state.clone();
     let move_cb = Closure::wrap(Box::new(move |event: PointerEvent| {
         let mut app = pointer.borrow_mut();
-        photos::set_pointer(Some((event.client_x() as f32, event.client_y() as f32)));
+        app_map::set_pointer(Some((event.client_x() as f32, event.client_y() as f32)));
         if overlay::pointer_locked_to(&app.canvas) {
             let dx = event.movement_x() as f32;
             let dy = event.movement_y() as f32;
@@ -828,7 +1004,7 @@ fn listen(state: &Rc<RefCell<App>>) {
             return;
         }
         if !app.dragging {
-            // US-37: the cursor of the Trail · Réaliste.
+            // Only Découverte shows a terrain destination cursor.
             if app.mode == CameraMode::Trail {
                 app.dest_cursor(event.client_x() as f32, event.client_y() as f32, false);
             }
@@ -862,7 +1038,7 @@ fn listen(state: &Rc<RefCell<App>>) {
     move_cb.forget();
 
     let leave = Closure::wrap(Box::new(move |_event: PointerEvent| {
-        photos::set_pointer(None);
+        app_map::set_pointer(None);
     }) as Box<dyn FnMut(_)>);
     let _ = canvas.add_event_listener_with_callback("pointerleave", leave.as_ref().unchecked_ref());
     leave.forget();
@@ -871,7 +1047,9 @@ fn listen(state: &Rc<RefCell<App>>) {
     let up = Closure::wrap(Box::new(move |event: PointerEvent| {
         let mut app = pointer.borrow_mut();
         let moved = app.pointer_moved;
-        let press_max = app.press_max_px;
+        let release_distance =
+            (event.client_x() as f32 - app.press_x).hypot(event.client_y() as f32 - app.press_y);
+        let press_max = app.press_max_px.max(release_distance);
         let stopped_inertia = std::mem::take(&mut app.map.press_inertia);
         let walking = app.mode == CameraMode::Ground;
         let pressed_on_canvas = app.dragging;
@@ -889,32 +1067,14 @@ fn listen(state: &Rc<RefCell<App>>) {
         if !pressed_on_canvas || event.button() != 0 {
             return;
         }
-        // Placement mode: a click on the terrain places, nothing else.
-        if app.is_placing() {
-            if !moved
-                && !overlay::pointer_on_mode_ui(&event)
-                && !app_map::pointer_on_nav_ui(&event)
-                && !overlay::pointer_on_label(&event)
-                && !overlay::pointer_on_card(&event)
-                && !overlay::pointer_on_search(&event)
-                && !tracks::pointer_on_track_ui(&event)
-                && !photos::pointer_on_photo_ui(&event)
-            {
-                app.placement_click(event.client_x() as f32, event.client_y() as f32);
-            }
-            return;
-        }
-        // Trail (US-22): a click on the active track jumps the replay there,
-        // elsewhere it recentres the camera. US-37: in the Réaliste (and its
-        // choice view) a click poses a provisional pin; a drag never does.
-        if app.mode == CameraMode::Trail && app.trail_realiste_active() {
+        // The three Trail modes share the same canvas click exclusions.
+        if app.mode == CameraMode::Trail {
             if !overlay::pointer_on_mode_ui(&event)
                 && !app_map::pointer_on_nav_ui(&event)
                 && !overlay::pointer_on_label(&event)
                 && !overlay::pointer_on_card(&event)
                 && !overlay::pointer_on_search(&event)
                 && !tracks::pointer_on_track_ui(&event)
-                && !photos::pointer_on_photo_ui(&event)
                 && !trails::pointer_on_trail_ui(&event)
                 && !refuges::pointer_on_refuge_ui(&event)
                 && !crate::trail_mode::pointer_on_trail_ui(&event)
@@ -929,29 +1089,24 @@ fn listen(state: &Rc<RefCell<App>>) {
                     meta: event.meta_key(),
                     other_buttons: event.buttons() != 0,
                     stopped_inertia,
-                    hud_hidden: app.trail_realiste_hidden(),
+                    hud_hidden: app.trail_realiste_active() && app.trail_realiste_hidden(),
                 };
-                app.dest_click(event.client_x() as f32, event.client_y() as f32, release);
+                let (x, y) = (event.client_x() as f32, event.client_y() as f32);
+                if app.trail_realiste_active() {
+                    app.course_click(release);
+                } else if app.trail.sub == pyren3d_terrain::trail_mode::keys::SubMode::Replay {
+                    if !moved {
+                        app.trail_click(x, y);
+                    }
+                } else {
+                    use pyren3d_terrain::destination::click::{classify, Gesture};
+                    let params = pyren3d_terrain::physio::params::Params::v1();
+                    if classify(&params.destination, &release) == Gesture::Click {
+                        app.trail_click(x, y);
+                    }
+                }
             }
             app.dest_cursor(event.client_x() as f32, event.client_y() as f32, false);
-            return;
-        }
-        if app.mode == CameraMode::Trail {
-            if !moved
-                && !overlay::pointer_on_mode_ui(&event)
-                && !app_map::pointer_on_nav_ui(&event)
-                && !overlay::pointer_on_label(&event)
-                && !overlay::pointer_on_card(&event)
-                && !overlay::pointer_on_search(&event)
-                && !tracks::pointer_on_track_ui(&event)
-                && !photos::pointer_on_photo_ui(&event)
-                && !trails::pointer_on_trail_ui(&event)
-                && !refuges::pointer_on_refuge_ui(&event)
-                && !crate::trail_mode::pointer_on_trail_ui(&event)
-                && !crate::sortie::pointer_on_ui(&event)
-            {
-                app.trail_click(event.client_x() as f32, event.client_y() as f32);
-            }
             return;
         }
         // On foot a click on the terrain does not close the card (it used to
@@ -964,11 +1119,10 @@ fn listen(state: &Rc<RefCell<App>>) {
             && !overlay::pointer_on_card(&event)
             && !overlay::pointer_on_search(&event)
             && !tracks::pointer_on_track_ui(&event)
-            && !photos::pointer_on_photo_ui(&event)
             && !trails::pointer_on_trail_ui(&event)
             && !refuges::pointer_on_refuge_ui(&event)
         {
-            // Summit labels and photo pins are DOM and were handled above;
+            // Summit labels are DOM and were handled above;
             // then a track within 8 px, then a trail (US-19); otherwise the
             // click closes the cards.
             let (x, y) = (event.client_x() as f32, event.client_y() as f32);
@@ -981,7 +1135,6 @@ fn listen(state: &Rc<RefCell<App>>) {
                         if app.track_is_open() {
                             tracks::push(TrackAction::CloseCard);
                         }
-                        photos::push(PhotoAction::Close);
                         trails::push(TrailAction::CloseCard);
                         refuges::push(RefugeAction::CloseCard);
                     }
@@ -1032,33 +1185,72 @@ fn listen(state: &Rc<RefCell<App>>) {
 
 impl App {
     fn frame(&mut self, time_ms: f64) {
+        if self.mobile.is_some() && (self.backgrounded || !mobile_frame_due(time_ms)) {
+            return;
+        }
         let frame_ms = time_ms - self.last_time;
         let dt = (frame_ms / 1000.0).clamp(0.0, 0.1) as f32;
         self.last_time = time_ms;
         self.relief_frame_start(frame_ms);
         self.gpu.time_s = ((time_ms / 1000.0) % 3600.0) as f32;
-        self.resize_if_needed();
+        self.resize_if_needed(frame_ms);
+        self.receive_areas();
+        if self.presented && self.broadcast_frame(dt, frame_ms) {
+            // A solo replay borrows the broadcast camera. Keep the report
+            // responsive without advancing the simulation behind it.
+            if crate::sortie::bilan_open() {
+                self.trail_actions();
+                self.sortie_actions();
+                self.sortie_paint();
+            }
+            return;
+        }
         // US-32: during a run, leaving asks first (after the bilan).
         if let Some(command) = self.pending_mode.take() {
-            let target = apply_mode_command(self.mode, command);
-            if target == self.mode || !self.sortie_guard(app_sortie::Deferred::Mode(target)) {
-                self.switch_mode(target);
-            }
+            let view = if self.nav.overview() {
+                CameraMode::Flight
+            } else {
+                self.mode
+            };
+            self.request_view(apply_mode_command(view, command));
         }
         if let Some(mode) = overlay::take_mode_request() {
-            if mode == self.mode || !self.sortie_guard(app_sortie::Deferred::Mode(mode)) {
-                self.switch_mode(mode);
-            }
+            self.request_view(mode);
         }
         // US-28: the Sac's changes reach the run before anything ticks it.
         self.sac_follow_changes();
         self.trail_actions();
         self.sortie_actions();
         self.sac_actions();
-        if let Some(id) = overlay::take_fly().filter(|_| !self.trail_realiste_active()) {
-            if !self.sortie_guard(app_sortie::Deferred::Fly(id)) {
+        if let Some(marker) = overlay::MARKER_HIT.take() {
+            if self.contemplative_active() && self.nav.overview() {
+                self.teleport_to_marker(marker);
+            } else {
+                match marker {
+                    overlay::Marker::Peak(id) => overlay::request_select(Some(id)),
+                    overlay::Marker::Refuge(id) => refuges::push(refuges::RefugeAction::Select(id)),
+                }
+            }
+        }
+        if let Some(id) = overlay::take_fly()
+            .filter(|_| !self.trail_realiste_active() && self.trail.adventure.is_none())
+        {
+            if !self.sortie_guard() {
                 self.start_summit_flight(id);
             }
+        }
+        if let Some(to) = self.nav.destination.take() {
+            self.camera = to;
+        }
+        if !self.contemplative_active() {
+            self.dawn = None;
+            if self.trail.adventure.is_none() {
+                self.seat = None;
+            }
+            self.personal_camp = None;
+            self.dawn_offset_ms = None;
+        } else if self.discover.open {
+            self.seat = None;
         }
         self.nav_frame();
         self.mp_flight_frame();
@@ -1075,73 +1267,383 @@ impl App {
                 }
                 CameraMode::Ground => self.walk(dt),
                 // US-37: « Choisir sur la carte » uses the US-16 gestures.
-                CameraMode::Trail if self.dest_choosing() && self.flight.is_none() => {
+                CameraMode::Trail
+                    if (self.nav.detached() || self.dest_choosing()) && self.flight.is_none() =>
+                {
                     self.map_frame(dt)
                 }
                 CameraMode::Trail => {}
             }
         }
+        let previous = self.trail.feet;
+        if self.dawn.is_some() {
+            self.dawn_frame(frame_ms / 1000.);
+        }
         self.trail_frame(dt, changing_mode);
+        if self.mode == CameraMode::Trail {
+            if self.nav.following && self.nav.overview() {
+                let [x, y, z] = self.trail.feet;
+                self.camera.position += Vec3::new(
+                    (x - previous[0]) as f32,
+                    (y - previous[1]) as f32,
+                    (z - previous[2]) as f32,
+                );
+            }
+            if self.mobile.is_none()
+                && self.nav.overview()
+                && self.nav.following
+                && !self.nav.manual_zoom
+                && self.trail.adventure.is_some()
+            {
+                self.frame_adventure_map();
+            }
+            if self.mobile.is_some() && self.nav.overview() {
+                let [x, _, z] = self.trail.feet;
+                self.camera = self.mobile_camera(x as f32, z as f32);
+            }
+            self.blend_view(dt);
+        }
+        self.descend_to_runner(dt);
+        self.solo_finish_camera();
+        if let Some((shelter, _)) = self.tent_view() {
+            let previous = self.camera;
+            let (mut position, heading_deg, _, _) = shelter.interior();
+            let floor = self.trail_ground_at(position.x.into(), position.z.into()) as f32;
+            position.y = position.y.max(floor + 0.40);
+            self.camera = Camera {
+                position,
+                heading_deg,
+                pitch_deg: 7.,
+                fov_y_deg: 56.,
+            };
+            self.gpu.runner.visible = false;
+            self.gpu.runner.shadow_on = false;
+            self.draw_scene(frame_ms, dt);
+            self.camera = previous;
+            return;
+        }
+        // Borrow the Parenthèses renderer only after simulation and navigation.
+        // A dream must never drive dawn_frame, which moves the actual walker.
+        if let Some(dream) = self
+            .trail
+            .adventure
+            .as_mut()
+            .and_then(|a| a.take_camp_dream())
+        {
+            let camp = self.camera;
+            self.dawn = Some(dream);
+            self.draw_scene(frame_ms, dt);
+            self.camera = camp;
+            let dream = self.dawn.take();
+            if let Some(a) = self.trail.adventure.as_mut() {
+                a.dream = dream;
+            }
+        } else if let Some((mut focus, heading, range, lift, pitch)) =
+            self.trail.adventure.as_ref().and_then(|a| {
+                let aspect = self.gpu_aspect();
+                use crate::bivouac::Evening;
+                let (focus, heading, range) = match a.evening {
+                    Some(Evening::Dinner(s)) => return Some(s.shot(aspect)),
+                    Some(Evening::Bedtime(s)) => return Some(s.shot(aspect)),
+                    Some(Evening::Pitch(s)) => s.shot(aspect),
+                    None => {
+                        let feet = Vec3::from_array(self.trail.feet.map(|p| p as f32));
+                        a.departure?.shot(feet, aspect)
+                    }
+                };
+                Some((focus, heading, range, range * 0.23, -2.))
+            })
+        {
+            let previous = self.camera;
+            // follow_camera needs its aim above the ground clearance.
+            let floor = self.trail_ground_at(focus.x.into(), focus.z.into()) as f32;
+            focus.y = focus.y.max(floor + 0.72);
+            self.camera = self.follow_camera(focus, heading, range, lift, pitch, 49.);
+            self.draw_scene(frame_ms, dt);
+            self.camera = previous;
+        } else if let Some(wake) = self.trail.adventure.as_ref().and_then(|a| a.wake) {
+            let previous = self.camera;
+            let feet = Vec3::from_array(self.trail.feet.map(|p| p as f32));
+            let camp = self.fauna.shelter.map_or(feet, |s| s.base.lerp(feet, 0.37));
+            let t = if app_map::reduced_motion() {
+                0.5
+            } else {
+                wake.progress() as f32
+            };
+            // Frame both the standing walker and the outer guy lines in portrait.
+            let range = 6.5_f32.max(6.1 / self.gpu_aspect().max(0.32));
+            self.camera = if let Some(shelter) = self.fauna.shelter.filter(|_| {
+                self.trail
+                    .adventure
+                    .as_ref()
+                    .is_some_and(|a| a.pack.coffee_progress().is_some())
+            }) {
+                let (focus, heading) = shelter.breakfast_view();
+                let distance = 0.93_f32.max(0.84 / self.gpu_aspect().max(0.32));
+                let mut eye = focus - crate::project::camera_forward(heading, 0.) * distance;
+                let floor = self.trail_ground_at(eye.x.into(), eye.z.into()) as f32;
+                eye.y = (focus.y + distance * 0.37).max(floor + 0.48);
+                Camera {
+                    position: eye,
+                    heading_deg: heading,
+                    pitch_deg: (focus.y - eye.y).atan2(distance).to_degrees(),
+                    fov_y_deg: 48.,
+                }
+            } else if let Some(exit) = self.tent_exit() {
+                let (focus, heading, distance, lift, pitch) = exit.shot(self.gpu_aspect());
+                // Keep the lens above the grass without raising the point of
+                // interest. The zipper is below normal follow-camera clearance.
+                let mut eye = focus - crate::project::camera_forward(heading, 0.) * distance;
+                let floor = self.trail_ground_at(eye.x.into(), eye.z.into()) as f32;
+                eye.y = (focus.y + lift).max(floor + 0.56);
+                Camera {
+                    position: eye,
+                    heading_deg: heading,
+                    pitch_deg: (focus.y - eye.y).atan2(distance).to_degrees() + pitch,
+                    fov_y_deg: 51.,
+                }
+            } else {
+                self.follow_camera(
+                    camp + Vec3::Y * 0.75,
+                    wake.heading - 3. + 4. * t,
+                    range + t,
+                    range * (0.14 + 0.06 * t),
+                    11. + t * 4. + wake.elevation * 0.20,
+                    58.,
+                )
+            };
+            self.draw_scene(frame_ms, dt);
+            self.camera = previous;
+        } else {
+            self.draw_scene(frame_ms, dt);
+        }
+    }
+
+    fn tent_exit(&self) -> Option<crate::bivouac::Emergence> {
+        let wake = self.trail.adventure.as_ref()?.wake?;
+        if app_map::reduced_motion() {
+            return None;
+        }
+        crate::bivouac::Emergence::new(self.fauna.shelter?, wake)
+    }
+
+    fn tent_view(&self) -> Option<(crate::bivouac::Shelter, f64)> {
+        let time = self.trail.adventure.as_ref()?.tent_seconds()?;
+        Some((self.fauna.shelter?, time))
+    }
+
+    fn draw_scene(&mut self, frame_ms: f64, dt: f32) {
+        self.dawn_camera();
         if self.mode == CameraMode::Ground {
             self.update_ground_hud();
         }
         let aspect = self.gpu_aspect();
         let ground = self.ground_at(self.camera.position.x, self.camera.position.z);
-        let (view_proj, inv_view_proj) = self.camera.matrices(aspect, ground);
+        // Keep landscape materials at altitude in Adventure and night stories.
+        let aerial = self.nav.overview() && self.trail.adventure.is_some();
+        self.gpu.atlas = if aerial
+            || self.dawn.as_ref().is_some_and(|d| {
+                matches!(
+                    d.story,
+                    crate::parenthese::Story::Firefly | crate::parenthese::Story::Tale(_)
+                )
+            }) {
+            0.
+        } else {
+            ((self.camera.position.y - ground - 40.) / 600.).clamp(0., 1.)
+        };
+        // The sleigh and the gliding bird stay close even above deep valleys.
+        let (view_proj, inv_view_proj) = if self.dawn.as_ref().is_some_and(|d| {
+            d.christmas.is_some()
+                || d.story == crate::parenthese::Story::Tale(crate::parenthese::Tale::Bird)
+        }) {
+            self.camera.matrices_near(aspect, 0.4)
+        } else {
+            self.camera.matrices(aspect, ground)
+        };
         let selected = self.select_for_draw();
         self.trail_note_drawn(&selected);
         if let Some(id) = overlay::take_selection() {
             if id.is_some() {
-                // A summit card replaces the track, photo and trail cards.
+                // A summit card replaces the track and trail cards.
                 self.open_track(None);
-                self.open_photo(None);
                 self.open_trail(None);
                 self.open_refuge(None);
             }
-            // The card body is rebuilt: its photo thumbnails with it.
-            self.photo_state.summit_sig = None;
             self.label_layout.select(id);
             overlay::publish(&self.peaks, id);
             overlay::sync_card(&self.peaks, id);
         }
-        self.photos_frame(inv_view_proj);
+        if !self.tile_changes.is_empty() {
+            self.label_view = None;
+        }
         self.redrape_frame();
-        self.tracks_frame();
-        self.account_frame();
-        self.profil_frame();
-        let hover = overlay::hover();
-        self.place_labels(view_proj, hover);
+        let solo = adventure_only();
+        if !solo {
+            self.tracks_frame();
+            self.account_frame();
+            self.profil_frame();
+        }
+        let hidden = self.discover.planning || self.canvas.has_attribute("data-home");
+        self.track_state.view_proj = view_proj;
+        if hidden {
+            self.label_view = None;
+        } else {
+            self.place_labels(view_proj, overlay::hover());
+            self.place_track_markers(view_proj);
+        }
         overlay::sync_search_eye(
             self.camera.position.x,
             self.camera.position.z,
             &self.layout.projection,
         );
-        self.place_track_markers(view_proj);
         self.trails_frame(view_proj);
         self.refuges_frame(view_proj);
         self.water_frame(view_proj);
         self.ravit_frame(view_proj);
-        self.multiplayer_frame(view_proj);
+        if !solo {
+            self.multiplayer_frame(view_proj);
+        } else if self.trail.adventure.is_some() {
+            self.mp_bodies(f64::from(dt) * 1000., now_ms());
+        }
+        if let Some(d) = self
+            .dawn
+            .as_ref()
+            .filter(|d| d.story == crate::parenthese::Story::Storm)
+        {
+            self.ascent_team(d.team());
+        }
         self.discover_frame(view_proj);
-        self.place_photo_pins(view_proj);
         let ring = self.selection_ring();
-        self.ortho_frame(&selected, view_proj, dt);
+        self.ortho_frame(&selected, view_proj);
         self.lighting_frame(frame_ms);
         self.weather_frame();
         self.gear_frame();
-        self.sac_frame();
+        if !solo {
+            self.sac_frame();
+        }
         self.dest_frame(view_proj);
         self.sortie_paint();
         self.ux_frame();
         // The full-screen planner still needs the terrain data, profile
         // and weather. Skip the hidden 3D draw once the world is ready.
-        if self.presented && self.discover.planning {
+        if self.presented && hidden {
             return;
         }
+        let overview = self.nav.overview() || self.mode == CameraMode::Map;
+        self.gpu.overview = overview;
+        let show_lakes = overview || self.walking_landscape();
+        self.gpu.landscape_lakes = show_lakes && (!overview || aerial);
+        if crate::ortho::illustrated() || show_lakes {
+            if let Some(areas) = self.trail_state.areas.as_deref() {
+                self.gpu.ensure_land_cover(&self.layout, areas);
+                if show_lakes {
+                    self.gpu.ensure_map_lakes(&self.layout, areas);
+                }
+            }
+        }
+        self.flow_frame();
+        let runner = (self.mode == CameraMode::Trail).then(|| {
+            let [x, y, z] = self.trail_feet();
+            Vec3::new(x as f32, y as f32 + 1., z as f32)
+        });
+        self.buildings_frame(view_proj, runner);
         self.vegetation_frame(&selected, view_proj, frame_ms, dt);
         self.fauna_frame(view_proj, dt);
-        let [east, _, north] = self.trail.feet;
-        self.gpu.lakes(
+        // The illustrated terrain paints its own contact shadow. Follow
+        // the rendered body during sleep and the walk from the tent.
+        let [east, _, north] =
+            if let Some(shot) = self.trail.adventure.as_ref().and_then(|a| a.evening) {
+                shot.actor().0.as_dvec3().to_array()
+            } else if let Some(shot) = self.trail.adventure.as_ref().and_then(|a| a.departure) {
+                shot.actor(Vec3::from_array(self.trail.feet.map(|p| p as f32)))
+                    .0
+                    .as_dvec3()
+                    .to_array()
+            } else {
+                self.fauna
+                    .shelter
+                    .filter(|s| self.mode == CameraMode::Trail && s.sleeping)
+                    .map_or(self.trail.feet, |s| s.base.as_dvec3().to_array())
+            };
+        // On foot, paint all local ways even when an itinerary is selected.
+        let exploring = self.mode == CameraMode::Trail
+            && !self.nav.overview()
+            && self.trail.sub == pyren3d_terrain::trail_mode::keys::SubMode::FreeRun
+            && !self.discover.open
+            && !self.dest_choosing();
+        let trail_view = crate::illustration::TrailView::select(self.dawn.is_some(), exploring);
+        // Omit both the cartographic lines and the painted tread while
+        // framing the ridge. Keep the network available to GPS and snapping.
+        let ridge_view = exploring
+            && self
+                .trail
+                .adventure
+                .as_ref()
+                .is_some_and(|a| a.ridge.is_some())
+            && self.canvas.has_attribute("data-panorama");
+        self.gpu.trails.view = if ridge_view {
+            crate::illustration::TrailView::Story
+        } else {
+            trail_view
+        };
+        let local_paths = trail_view != crate::illustration::TrailView::Map;
+        let illustrated = crate::ortho::illustrated();
+        let path = if ridge_view {
+            // Keep the illustrated contact shadow on the actual terrain.
+            // A projected silhouette can float above the lip of a steep pass.
+            illustrated.then_some(crate::illustration::GroundPath::Unmarked)
+        } else if self.mode == CameraMode::Trail
+            && self.trail.sub.keyboard()
+            && (illustrated || local_paths)
+            && !self.dest_active()
+            && !self.dest_choosing()
+        {
+            let network = self
+                .trail
+                .snap_index
+                .as_ref()
+                .filter(|_| trail_view.ground(self.trail_state.toggle.visible))
+                .map(|(_, index)| index);
+            let guide = if local_paths {
+                &[][..]
+            } else {
+                self.discover.guide.as_slice()
+            };
+            crate::illustration::GroundPath::select(guide, network)
+        } else {
+            None
+        };
+        // The illustrated ground shader already paints the runner's shadow.
+        self.gpu.runner.shadow_on &= !illustrated || path.is_none();
+        if self.seat.is_some()
+            || self.dawn.as_ref().is_some_and(|d| {
+                use crate::parenthese::{dream, Story};
+                match d.story {
+                    Story::Dream => !(dream::RISE..dream::TAKEOFF).contains(&d.seconds()),
+                    Story::Crossing | Story::Storm => false,
+                    Story::Firefly => true,
+                    Story::Tale(k) => k != crate::parenthese::Tale::Eclipse,
+                    _ => d.time >= crate::parenthese::ARRIVAL + 8.,
+                }
+            })
+        {
+            self.gpu.runner.visible = false;
+            self.gpu.runner.shadow_on = false;
+        }
+        self.gpu.dawn_lamp = self.dawn.as_ref().is_some_and(|d| {
+            if d.story == crate::parenthese::Story::Dream {
+                (crate::parenthese::dream::RISE..crate::parenthese::dream::TAKEOFF)
+                    .contains(&d.seconds())
+            } else {
+                !matches!(
+                    d.story,
+                    crate::parenthese::Story::Firefly | crate::parenthese::Story::Tale(_)
+                ) && !d.in_firefly_meadow()
+            }
+        });
+        self.gpu.ground_mask(
+            path,
             if self.mode == CameraMode::Trail {
                 self.trail_state.areas.as_deref()
             } else {
@@ -1152,22 +1654,100 @@ impl App {
             self.trail.sub.keyboard() && self.trail.free.swimming,
             self.trail.speed,
         );
+        self.update_nearby(&selected, ground);
         let meshes: Vec<(TileId, &GpuMesh)> = selected
             .iter()
-            .filter_map(|id| self.meshes.get(id).map(|mesh| (*id, mesh)))
+            .filter_map(|id| {
+                self.relief
+                    .nearby_mesh(id)
+                    .or_else(|| self.meshes.get(id))
+                    .map(|mesh| (*id, mesh))
+            })
             .collect();
-        if self.gpu.render(
+        let exploration = self
+            .trail
+            .adventure
+            .as_ref()
+            .filter(|_| self.nav.overview());
+        if let Some(a) = exploration {
+            if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+                let from = [self.trail.free.x, self.trail.free.y];
+                let width = self.canvas.client_width() as f32;
+                let height = self.canvas.client_height() as f32;
+                let mut pins = Vec::new();
+                let mut used = crate::adventure_labels::obstacles(&doc);
+                self.nav.layers.draw(view_proj, width, height);
+                let exploring = !self.nav.layers.is_empty();
+                let sites = a
+                    .atlas
+                    .sites
+                    .iter()
+                    .filter(|s| a.journey.visited(&s.id) || (exploring && a.visible(&s.id)))
+                    .map(|s| (format!("av-visit-{}", s.id), s.target(from)));
+                let sources = self
+                    .water
+                    .local
+                    .iter()
+                    .zip(&self.water.points)
+                    .take(if exploring { usize::MAX } else { 0 })
+                    .map(|(xy, s)| (format!("eau:{}", s.id), xy))
+                    .filter(|(id, _)| a.book.known.contains(id))
+                    .map(|(id, xy)| (format!("av-visit-{id}"), *xy));
+                for (id, point) in a.people.map_pins().chain(sites).chain(sources) {
+                    let Some(pin) = doc.get_element_by_id(&id) else {
+                        continue;
+                    };
+                    let [x, y] = point.map(|v| v as f32);
+                    let world = Vec3::new(x, self.ground_at(x, y) + 2., y);
+                    let style = project_css(view_proj, world, width, height)
+                        .filter(|&(x, y)| (0.0..width).contains(&x) && (0.0..height).contains(&y))
+                        .and_then(|(x,y)| {
+                            let rect=pin.get_bounding_client_rect();
+                            let r=crate::adventure_labels::place([x,y],[rect.width() as f32,rect.height() as f32],[width,height],&used)?;
+                            used.push(r);
+                            let start=if y<r.y {0.} else {r.h};
+                            let dx=x-r.x-r.w/2.;
+                            let dy=y-r.y-start;
+                            Some(format!("--pin-x:{:.1}px;--pin-y:{:.1}px;--start:{start}px;--length:{:.1}px;--angle:{:.4}rad;visibility:visible",r.x,r.y,dx.hypot(dy),dy.atan2(dx)))
+                        }).unwrap_or_default();
+                    pins.push((pin, style));
+                }
+                // Batch DOM writes after all measurements.
+                for (pin, style) in pins {
+                    if pin.get_attribute("style").as_deref() != Some(style.as_str()) {
+                        let _ = pin.set_attribute("style", &style);
+                    }
+                }
+            }
+        }
+        self.gpu.exploration(
+            exploration.map(|a| (&a.atlas, &a.book, [self.trail.free.x, self.trail.free.y])),
+        );
+        let rendered = self.gpu.render(
             view_proj,
             inv_view_proj,
             self.camera.position,
             &meshes,
             ring,
-            device_pixel_ratio(),
-        ) && !self.presented
-        {
+            self.render_ratio as f32,
+        );
+        if rendered && self.trail.adventure.is_some() {
+            if let Some(count) = ADVENTURE_FRAMES.get() {
+                ADVENTURE_FRAMES.set(Some(count + 1));
+            }
+        }
+        if rendered && !self.presented {
             self.presented = true;
             if let Some(window) = web_sys::window() {
                 let _ = js_sys::Reflect::set(&window, &"__pyren3dReady".into(), &JsValue::TRUE);
+                // The home screen can now enter the valley. Dispatch after the
+                // frame releases its mutable borrow of the game.
+                let ready_window = window.clone();
+                wasm_bindgen_futures::spawn_local(async move {
+                    if let Ok(event) = web_sys::Event::new("pyren3d-world-ready") {
+                        let _ = ready_window.dispatch_event(&event);
+                    }
+                });
                 // Optional swim start at the Boums du Port, facing the refuge.
                 if window.location().hash().as_deref() == Ok("#nage")
                     && self.mode == CameraMode::Flight
@@ -1181,25 +1761,65 @@ impl App {
         }
     }
 
-    fn resize_if_needed(&mut self) {
-        let (width, height) = pixel_size(&self.canvas);
-        self.canvas.set_width(width);
-        self.canvas.set_height(height);
-        // Gpu stores the configured size. Reconfigure when the canvas changes.
-        // Reading it back would need a getter; compare against the canvas and
-        // always configure when the attribute we just wrote differs from the
-        // last size kept on the canvas dataset.
-        let key = format!("{width}x{height}");
-        let previous = self.canvas.dataset().get("px").unwrap_or_default();
-        if previous != key {
-            self.gpu.resize(width, height);
-            let _ = self.canvas.dataset().set("px", &key);
+    /// Follow the live chase pose as finer tiles arrive and the runner moves.
+    fn start_descent(&mut self) {
+        self.flight = None;
+        self.discover.descent = (!app_map::reduced_motion()).then_some(0.0);
+    }
+
+    fn descend_to_runner(&mut self, dt: f32) {
+        let Some(t) = self.discover.descent else {
+            return;
+        };
+        if self.mode != CameraMode::Trail || self.dest_choosing() || !crate::ortho::illustrated() {
+            self.discover.descent = None;
+            return;
         }
+        // Exponential zoom spends most of the transition near the ground.
+        let (lift, pitch) = crate::illustration::descent(t, self.camera.pitch_deg);
+        self.camera.position.y += lift;
+        self.camera.pitch_deg = pitch;
+        self.discover.descent = (t < 1.).then_some((t + dt / 2.5).min(1.));
+    }
+
+    fn resize_if_needed(&mut self, frame_ms: f64) {
+        let native = web_sys::window().map_or(1., |w| w.device_pixel_ratio());
+        let css_width = f64::from(self.canvas.client_width());
+        let css_height = f64::from(self.canvas.client_height());
+        let area = css_width * css_height;
+        let ceiling = self.relief.quality.render_ratio(native, self.relief.level);
+        self.render_ratio = if self.mobile.is_some() {
+            let stationary = self.last_mobile_camera.replace(self.camera) == Some(self.camera)
+                && self.race.is_none();
+            self.mobile_frames.update(
+                frame_ms,
+                stationary,
+                self.relief.quality,
+                self.relief.level,
+                native,
+                area,
+            )
+        } else if let Some((_, frames)) = &self.relief.story {
+            ceiling.min(frames.ratio(native, area))
+        } else {
+            ceiling
+        };
+        let width = ((css_width * self.render_ratio).round() as u32).max(1);
+        let height = ((css_height * self.render_ratio).round() as u32).max(1);
+        if self.canvas.width() != width {
+            self.canvas.set_width(width);
+        }
+        if self.canvas.height() != height {
+            self.canvas.set_height(height);
+        }
+        let filter = self.relief.level > 0
+            && self.render_ratio >= 1.
+            && u64::from(width) * u64::from(height) <= 4_200_000;
+        self.gpu.resize(width, height, filter);
     }
 
     fn gpu_aspect(&self) -> f32 {
-        let (w, h) = pixel_size(&self.canvas);
-        w as f32 / h.max(1) as f32
+        self.canvas.width() as f32 / self.canvas.height().max(1) as f32
     }
 
     fn start_summit_flight(&mut self, id: u64) {
@@ -1219,17 +1839,18 @@ impl App {
     /// Animated flight to the viewpoint of a summit or a refuge (US-20),
     /// interrupted by any flight input.
     fn fly_to_point(&mut self, summit: Vec3) {
-        let to = viewpoint_for(summit);
-        let distance = self.camera.position.distance(to.position);
-        // A summit chosen on foot is flown to: the viewpoint is in the air,
-        // seen from the map (the default mode).
         self.leave_ground();
+        self.fly_to_view(viewpoint_for(summit), None);
+    }
+
+    fn fly_to_view(&mut self, to: Camera, refuge: Option<usize>) {
+        let distance = self.camera.position.distance(to.position);
         self.map.compass_stop();
         self.flight = Some(SummitFlight {
             from: self.camera,
             to,
             clock: GotoFlight::new(f64::from((distance / 1_200.0).clamp(1.15, 3.4))),
-            kind: FlightKind::Summit,
+            kind: FlightKind::Search { refuge },
             focus: None,
         });
         set_fly_state("going");
@@ -1256,6 +1877,12 @@ impl App {
                 flight.focus,
             )
         };
+        let to = match kind {
+            FlightKind::Search {
+                refuge: Some(index),
+            } => self.refuge_view(index),
+            _ => to,
+        };
         self.camera.position = from.position.lerp(to.position, eased);
         self.camera.heading_deg = lerp_deg(from.heading_deg, to.heading_deg, eased);
         self.camera.pitch_deg = from.pitch_deg + (to.pitch_deg - from.pitch_deg) * eased;
@@ -1265,8 +1892,8 @@ impl App {
             self.flight = None;
         }
         match kind {
-            FlightKind::Summit if done => set_fly_state("done"),
-            FlightKind::Summit | FlightKind::Goto => {}
+            FlightKind::Search { .. } if done => set_fly_state("done"),
+            FlightKind::Search { .. } | FlightKind::Goto => {}
             FlightKind::Mode => {}
         }
         match kind {
@@ -1275,7 +1902,7 @@ impl App {
             _ if self.mode == CameraMode::Map => self.constrain_map_step(focus, true),
             // Double-click in flight: same 5 m clearance and ridge check.
             FlightKind::Goto => self.constrain_map_step(focus, false),
-            FlightKind::Summit => {}
+            FlightKind::Search { .. } => {}
             FlightKind::Mode => {
                 // The straight line may graze a slope: never below the eye.
                 let floor =
@@ -1286,9 +1913,9 @@ impl App {
     }
 
     fn flight_interrupted(&self) -> bool {
-        let summit = self
-            .flight
-            .is_some_and(|flight| matches!(flight.kind, FlightKind::Summit | FlightKind::Goto));
+        let summit = self.flight.is_some_and(|flight| {
+            matches!(flight.kind, FlightKind::Search { .. } | FlightKind::Goto)
+        });
         summit
             && (self.dragging
                 || self.wheel.abs() > 0.0
@@ -1298,9 +1925,9 @@ impl App {
     /// Yaw and pitch from a mouse delta, in degrees. Pitch limits depend on
     /// the mode: flight keeps its −85…80°, on foot ±85°.
     fn look(&mut self, yaw_deg: f32, pitch_deg: f32) {
-        // Trail: the drag orbits around the runner (US-22).
+        // A captured pointer steers like a left drag in manual Trail.
         if self.mode == CameraMode::Trail {
-            self.trail_orbit(yaw_deg, pitch_deg);
+            self.trail_look(yaw_deg, pitch_deg);
             return;
         }
         // Mouse right turns right: clockwise seen from above, heading grows.
@@ -1332,7 +1959,7 @@ impl App {
         overlay::sync_mode(mode);
     }
 
-    /// A flight to a point (summit, track, photo) starts in the air: on foot,
+    /// A flight to a point (summit, track) starts in the air: on foot,
     /// switch to the map first.
     fn leave_ground(&mut self) {
         // A search result leaves the Trail for the previous mode first.
@@ -1357,7 +1984,7 @@ impl App {
         }
         if self
             .flight
-            .is_some_and(|flight| flight.kind == FlightKind::Summit)
+            .is_some_and(|flight| matches!(flight.kind, FlightKind::Search { .. }))
         {
             set_fly_state("idle");
         }
@@ -1577,11 +2204,28 @@ impl App {
     }
 
     fn place_labels(&mut self, view_proj: Mat4, hover: Option<u64>) {
-        let css_w = self.canvas.client_width().max(1) as f32;
-        let css_h = self.canvas.client_height().max(1) as f32;
+        let view = LabelView {
+            matrix: view_proj,
+            size: (
+                self.canvas.client_width().max(1),
+                self.canvas.client_height().max(1),
+            ),
+            hover,
+            selected: self.label_layout.selected(),
+            blocked: app_map::blocked_rects(),
+        };
+        if !self.label_layout.waiting_for_text() && self.label_view.as_ref() == Some(&view) {
+            return;
+        }
+        let (css_w, css_h) = (view.size.0 as f32, view.size.1 as f32);
         let eye = self.camera.position;
         let mut inputs = Vec::with_capacity(self.peaks.len());
         for (peak, &anchor) in self.peaks.iter().zip(self.anchors.iter()) {
+            if self.trail.adventure.as_ref().is_some_and(|a| {
+                self.nav.overview() || !a.book.known.contains(&format!("sommet:node/{}", peak.id))
+            }) {
+                continue;
+            }
             let (east, north) = self.layout.projection.to_local(peak.lon, peak.lat);
             let world = Vec3::new(east as f32, anchor, north as f32);
             let distance = eye.distance(world);
@@ -1603,15 +2247,19 @@ impl App {
             ));
         }
         // Keep clear of every open panel, card, banner and control.
-        self.label_layout.set_blocked(&photos::blocked_rects());
+        self.label_layout.set_blocked(&view.blocked);
         let placed = self
             .label_layout
             .place(&inputs, (css_w, css_h), now_ms() as f32, hover);
         let selected = self.label_layout.selected();
-        overlay::sync(&placed, selected, &mut self.label_nodes);
+        overlay::sync(&placed, selected, &mut self.label_nodes, view.size);
+        self.label_view = Some(view);
     }
 
     fn selection_ring(&self) -> [f32; 4] {
+        if let Some([east, north]) = self.trail.free.target {
+            return [east as f32, north as f32, 0.85, 1.0];
+        }
         let Some(id) = self.label_layout.selected() else {
             return [0.0, 0.0, 150.0, 0.0];
         };
@@ -1626,7 +2274,10 @@ impl App {
 impl Camera {
     fn matrices(&self, aspect: f32, ground: f32) -> (Mat4, Mat4) {
         let clearance = (self.position.y - ground).max(1.0);
-        let near = (clearance * 0.04).clamp(0.4, 50.0);
+        self.matrices_near(aspect, (clearance * 0.04).clamp(0.4, 50.0))
+    }
+
+    fn matrices_near(&self, aspect: f32, near: f32) -> (Mat4, Mat4) {
         let view_proj = crate::project::camera_view_proj(
             self.position,
             self.heading_deg,
@@ -1664,6 +2315,7 @@ async fn load_tiles(
     samples: u32,
     base_max: u32,
     stride: u32,
+    packed: Option<Vec<u8>>,
 ) -> Result<(HashMap<TileId, Vec<u16>>, HashMap<TileId, GpuMesh>), String> {
     // Only the GLO-30 base is loaded up front; the fine levels come on demand.
     let ids: Vec<TileId> = layout
@@ -1673,26 +2325,51 @@ async fn load_tiles(
         .collect();
     let total = ids.len();
     let mut heights = HashMap::with_capacity(total);
-    let mut done = 0usize;
-    for chunk in ids.chunks(24) {
-        let sample_count = (samples * samples) as usize;
-        let futs = chunk.iter().copied().map(|id| async move {
-            let url = tile_url(id);
-            let bytes = fetch_bytes(&url).await?;
-            let decoded =
-                decode_u16_le(&bytes, sample_count).map_err(|err| format!("{url}: {err}"))?;
-            Ok::<_, String>((id, decoded))
-        });
-        for item in join_all(futs).await {
-            let (id, decoded) = item?;
-            heights.insert(id, decoded);
+    let sample_count = (samples * samples) as usize;
+    if let Some(tiles) = packed
+        .as_deref()
+        .and_then(|bytes| crate::terrain_pack::tiles(bytes, total, samples as usize))
+    {
+        heights.extend(ids.iter().copied().zip(tiles));
+    } else {
+        // Support a missing or truncated pack and old, unpacked sites.
+        let mut done = 0usize;
+        for chunk in ids.chunks(24) {
+            let futs = chunk.iter().copied().map(|id| async move {
+                let url = tile_url(id);
+                let bytes = fetch_bytes(&url).await?;
+                let decoded =
+                    decode_u16_le(&bytes, sample_count).map_err(|err| format!("{url}: {err}"))?;
+                Ok::<_, String>((id, decoded))
+            });
+            for item in join_all(futs).await {
+                let (id, decoded) = item?;
+                heights.insert(id, decoded);
+            }
+            done += chunk.len();
+            set_status(&format!("Chargement du relief {done}/{total}"));
         }
-        done += chunk.len();
-        set_status(&format!("Chargement du relief {done}/{total}"));
     }
     set_status("Construction du relief…");
     let mut meshes = HashMap::with_capacity(total);
+    let mut slice_start = now_ms();
     for id in &ids {
+        if now_ms() - slice_start > 10. {
+            // Give the browser a chance to paint progress and handle input.
+            let next_task = js_sys::Promise::new(&mut |resolve, _| {
+                if let Some(window) = web_sys::window() {
+                    if window
+                        .set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, 0)
+                        .is_ok()
+                    {
+                        return;
+                    }
+                }
+                let _ = resolve.call0(&JsValue::UNDEFINED);
+            });
+            let _ = wasm_bindgen_futures::JsFuture::from(next_task).await;
+            slice_start = now_ms();
+        }
         let tile = heights
             .get(id)
             .ok_or_else(|| format!("missing tile {id}"))?;
@@ -1724,22 +2401,6 @@ async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
     Ok(js_sys::Uint8Array::new(&buffer).to_vec())
 }
 
-fn webgl2_available() -> bool {
-    let Some(window) = web_sys::window() else {
-        return false;
-    };
-    let Some(document) = window.document() else {
-        return false;
-    };
-    let Ok(element) = document.create_element("canvas") else {
-        return false;
-    };
-    let Ok(canvas) = element.dyn_into::<HtmlCanvasElement>() else {
-        return false;
-    };
-    matches!(canvas.get_context("webgl2"), Ok(Some(_)))
-}
-
 fn canvas() -> Result<HtmlCanvasElement, String> {
     let document = web_sys::window()
         .and_then(|window| window.document())
@@ -1750,21 +2411,6 @@ fn canvas() -> Result<HtmlCanvasElement, String> {
     element
         .dyn_into::<HtmlCanvasElement>()
         .map_err(|_| "#viewport is not a canvas".to_string())
-}
-
-fn device_pixel_ratio() -> f32 {
-    web_sys::window()
-        .map(|window| window.device_pixel_ratio() as f32)
-        .unwrap_or(1.0)
-}
-
-fn pixel_size(canvas: &HtmlCanvasElement) -> (u32, u32) {
-    let dpr = web_sys::window()
-        .map(|window| window.device_pixel_ratio())
-        .unwrap_or(1.0);
-    let width = (canvas.client_width() as f64 * dpr).round() as u32;
-    let height = (canvas.client_height() as f64 * dpr).round() as u32;
-    (width.max(1), height.max(1))
 }
 
 fn now_ms() -> f64 {

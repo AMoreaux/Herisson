@@ -17,10 +17,12 @@
 //! nothing in the multiplayer (US-24); the visitor's profile never leaves
 //! the device (the estimate runs in the page).
 
+mod circuits;
 pub mod graph;
 pub mod network;
 pub mod places;
 pub mod routes;
+mod selection;
 pub mod ui;
 
 pub use graph::{Anchor, Edge, Graph, Leg, Node, WayInput, STEP_M};

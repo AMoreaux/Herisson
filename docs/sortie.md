@@ -34,36 +34,36 @@ sunset, keep threshold 1 min / 100 m, `beforeunload` beyond 1 min moving,
 
 | State | Entry | What runs | Exit |
 | --- | --- | --- | --- |
-| Prête | entering the Réaliste (B, dock, « Partir en Réaliste ») | timers at 0, nothing recorded | first step, Space, Y |
-| En cours · manuel | start, resume, take-back | real time ×1, model at 1 Hz | Space, Y, X, auto-pause |
-| En cours · autoplay ×m | Y with a route or a track | m × real time, same 1 s steps | Space, direction key (×1 by hand), X, alert, arrival |
-| En pause | Space, auto-pause, alert | clock and physiology frozen (US-26 rule) | Space (mode before), X |
-| Terminée | X confirmed, or the guard | frozen | bilan screen, then Prête |
+| Prête | configured itinerary | timers at 0 | automatic start |
+| En cours | launch or resume | route progression and physiology at 1 Hz | Space, X, alert, arrival |
+| En pause | Space, auto-pause, alert | clock and physiology frozen | resume, decision, X |
+| Terminée | arrival or confirmed end | frozen | report, then main menu |
 
-- Entering then leaving the Réaliste without moving gives no bilan and does
-  not touch the last one. Pill « Prêt · bougez, Espace ou Y (autoplay) pour
-  partir » (6 s); « Dernière sortie interrompue » instead at the next entry
-  after a hidden-tab interruption.
-- Space pauses / resumes in both modes; a direction key during a pause does
-  not resume (pill « En pause · Espace pour reprendre »).
-- Auto-pauses (US-22 rules): hidden tab (no resume; the provisional bilan is
-  written as « Interrompue »); help « Commandes », search or photo card
-  (resume 0,5 s after they close); the Sac (O) pauses the autoplay beyond ×1
-  only. T, P and Découvrir do not pause.
-- Guard (D32-10): during a run, G, R, B, the dock's ×, another dock segment
-  or mode-pill segment, choosing a search result and hiding the followed
-  track open « Sortie en cours — 1:32:40. Quitter termine la sortie. » with
-  « Continuer la sortie » (focus, Entrée, Échap) and « Terminer et voir le
-  bilan » (X). X opens the same dialog; X twice ends. The requested action
-  runs once the bilan is closed. `beforeunload` asks the browser to confirm
-  beyond 1 min moving.
+Launching a solo route starts the runner and clock immediately. Switching
+tabs during preparation has no effect on the start. On desktop, hiding
+the tab pauses the run until the player resumes. On mobile, switching apps
+suspends the simulation clock. Returning to the same session preserves the
+playback speed, manual pauses and pending decisions. If the light is already
+frozen at departure, « Fin de journée » stays in the forecast and journal
+without opening a dialog. Crossing the threshold one hour before sunset
+during the run still triggers a pause.
+
+Camera changes preserve the run. Movement keys have no effect on the route.
+X or a request to return home prompts the player to continue or end the run.
+Closing a historical report leaves the current session unchanged.
 
 **Grandeurs.** Total time = simulated seconds from start to end, game pauses
 excluded, stops (rest, refills, layer changes) included. Moving time =
-simulated seconds at ≥ 0,2 m/s. Distance and D+ / D− with the US-11 rule
-(the session's streaming hysteresis). Mean HR over the moving seconds (drift
-included), max over the run. Time per zone over the total time (« sous Z1 »
-for rest): the zones always sum to the total. Pace = moving time / distance.
+simulated seconds at ≥ 0,2 m/s on land, or any forward motion in water.
+The threshold filters statistics only. Even below it, a runner gaining ground
+uses energy, maintains cardiac effort and accumulates fatigue. The report
+separates « Progression lente » from time spent stationary, including stops
+for supplies or a blocked passage. A swimmer treading water still expends
+energy. Pausing the game freezes all these clocks.
+
+Distance and D+ / D− follow the US-11 streaming hysteresis rule. Mean and
+maximum HR cover the whole run, including stops. Zone durations sum to the
+total. Pace = moving time / distance.
 
 ## The single step (D32-3, D32-15)
 
@@ -77,8 +77,12 @@ fallback, arrival…) are stamped with the step. Events are split into
 *simulation* events (identical at ×1 and ×50) and *game* events (how it was
 played: start, pause / resume, decisions, multiplier changes, fallbacks).
 
-By hand, the position integrates every frame (ZQSD stays reactive) and the
-model runs at 1 Hz through the accumulator at ×1. US-35 (PO 35.1 A): by
+Solo runners follow the configured route. The player can set the clock
+from ×1 to ×50 beside the timer, including during a pause. The viewer
+reserves manual simulation steps for its internal test drive.
+Private competitions use server time and have no speed selector.
+
+US-35 (PO 35.1 A): by
 hand as in the autoplay, the weather is frozen at the run's start
 (`Sortie::freeze_weather` → `SimWeather::Series`: the cached forecast of the
 cells, 12 past + 48 hours, or a scenario's 48 h series replayed from the
@@ -105,37 +109,70 @@ changes how many steps a frame plays — `one_sample_per_second_and_x1_equals_x5
 checks identical samples, aggregates, simulation events and alerts with a
 fallback at ×50.
 
-## Autoplay (Y)
+## Following a configured itinerary
 
-- Route: US-37 destination clicked on the terrain first, then the US-27
-  route of « Partir en Réaliste », else the active track of the Traces
-  panel (the open card, else the Rejeu's track), in its recording
-  direction. Nothing: pill « Cliquez sur le terrain pour une destination, ou
-  choisissez un itinéraire (Découvrir) ou une trace (T) »; since the US-37
-  Découvrir no longer opens (D32-6). See [`destination.md`](destination.md).
-- Raccrochage: within 30 m the runner joins the nearest metre downstream;
-  beyond, « Itinéraire à 420 m · rejoignez-le », with « Placer au départ »
-  before the start. No teleport during a run. The speed is always the US-25
-  engine's, never the track's timestamps.
-- A loop ends after the whole loop (the cursor runs along the profile, not
-  by proximity). Arrival: the autoplay stops, the run pauses, « Arrivée · X
-  pour terminer, Espace pour continuer à la main ». No automatic end.
-- Multipliers ×1 … ×50, J down, K up (no wrap), clickable notches; ×10 the
-  first time, then the last one is remembered (`localStorage`
-  `pyren3d.sortie.multiplicateur`). By hand J / K stay the effort notches.
-  Any direction key during the autoplay takes the hand back at ×1 within the
-  frame.
-- Scene: chase camera of the Rejeu; IK off from ×4 and clip cadence ×2 at
-  most (US-22 rules). Scene time = start + simulated time in 5 min steps
-  (« Heure simulée 11:02 » in the bar), clamped to 1 h before sunset
-  (decision 25); leaving the Réaliste restores the US-18 time.
+- The planner selects the route. The runner starts at its first point.
+- Loops finish when the runner reaches the last metre of the route.
+- The solo clock supports ×1 to ×50. Competition uses the live clock.
+
+### Live solo view
+
+Once the run starts, solo uses the same tactical map, course profile, camera
+choices, journal and runner gauges as a competition. The local simulation owns
+the clock, actions and position. It needs no room, bib, ranking or public
+broadcast. The mobile panel has three tabs for the runner, map and journal.
+Solo alerts use the local decision policy. Pausing and changing speed stay
+available in the header.
+
+On desktop, **Auto** alternates 75 seconds of **Immersion** with 15 seconds
+of **Drone**. It uses active play time (`realPlayedS`) so even at ×50 the
+camera can finish each transition. A pause holds the shot timer. Selecting
+a specific view stops the alternation. The camera selector shows the current
+mode. The adjacent speaker switch toggles footsteps and breathing independently
+of the view, with sound off by default.
+
+The gauges compare current readings with one minute earlier in simulated time.
+The runner keeps the history locally, so the refresh rate and acceleration do
+not affect the comparison. The effort slider updates the target immediately
+and writes a single journal entry when released.
+
+The optional aid station lets a runner plan a refill, a drink on site, a
+two-minute rest and, on the Aneto loop, a banana. No service is selected by
+default. The checkpoint follows the race atlas for the Aneto and Paderna loops
+and sits halfway along other routes. It operates independently of springs
+and refuges. Circuits retain their existing resupply every 5 km.
+
+### Mobile controls
+
+Solo and competition share Course, Carte and Journal. Only competitions
+show Classement. Tap the distance and heart rate strip or swipe it vertically
+to move between a compact strip, effort with quick actions and essential
+gauges, and the complete controls. The kit strip fits five actions. Swipe
+sideways for more if the runner has additional supplies or equipment.
+All ten gauges share two columns above the station block. The mobile
+journal shows the whole feed without category controls. The station uses
+five columns and only shows services available on that route. Supply
+quantities live on the action tiles. The flask badge counts remaining
+sips, including the last partial sip of each container. Its label shows
+the total volume left in millilitres. Tap an equipped headlamp to change
+its beam, switch it on or off, or replace a low battery. The solo dialog
+preserves a manual pause. Competition time continues while it is open.
+Notification settings stay out of the mobile race panel. Wind, temperature
+and simulated daylight share one row. Competition uses the room’s night
+flag, solo uses the incident engine or the simulated sun when incidents
+are disabled. Missing readings display N/D.
+Tap a gauge for its current value, explanation and available one-minute
+comparison. These details do not pause the run. Solo keeps pause and
+speed beside the clock. Open Stratégie from the options menu to pause
+and preview a different effort. Ending the outing from the
+options menu still requires confirmation.
 
 ### Policies (PO 32.1) and alerts (D32-7, D32-8)
 
 | Domain | « Automatique » (default) | Pause on alert |
 | --- | --- | --- |
 | Effort | Z1 to Z5, adjustable in the dock or at a decision | Souffle emptied twice in 10 min |
-| Manger | the Sac's plan (g/h = carbs / planned duration), articles in the Sac's order, a portion once due in full | no plan: the US-28 45 min reminder; Sac empty; low reserves |
+| Manger | [cumulative plan](ravitaillement-adaptatif.md), one eligible portion when fully due | no plan: the US-28 45 min reminder; Sac empty; low reserves |
 | Boire | every 15 min, whole gorgées of at most the loss since the last drink | flasks empty; beyond −2 % |
 | Remplir | potable point ≤ 15 m of the route: full refill, 20 s per container | source without potability tag (« Remplir ? ») |
 | Vêtements | same thermal state for 5 min: the most insulating packed layer (the waterproof one in the rain), or the outer layer off when hot (30 s) | cold for 5 min with no packed layer |
@@ -143,28 +180,27 @@ fallback at ×50.
 
 The « Décisions » controls switch between « Auto » and « Me demander ».
 In the latter mode, the runner also offers a packed waterproof layer once
-per wet spell. Enter activates the focused choice. Space resumes without
-the proposal, returning manual control when required gear is missing.
+per wet spell. Enter activates the focused choice. Space skips optional actions. Required equipment must be worn before continuing.
 Adjusting the target zone keeps the clock paused until a choice is made.
 Automatic actions give a 3 s pill, grouped from ×20. Alerts are never grouped.
 
+## L’arrivée en solo
+
+Au terme du parcours, le chrono s’arrête et le jeu calcule le bilan avant de lancer le plan d’arrivée. La caméra tourne autour du coureur puis recule en prenant de la hauteur. Le temps, la distance et le dénivelé positif reprennent les valeurs du bilan. Le plan dure quatre secondes réelles à toutes les vitesses de simulation, y compris à ×50.
+
+Un clic, un toucher, Entrée, Espace ou Échap passe directement au bilan. Une sortie écourtée, un abandon ou la préférence de réduction des animations donnent accès au bilan immédiatement. Consulter le dernier bilan ne relance pas le plan. Le public et les arches sont réservés aux [compétitions](competition-aneto.md).
+
 ## Bilan (D32-12)
 
-Opens at the end, centred, dark glass, until ×, Échap or « Fermer »; then
-summarised in the dock « Dernière sortie (durée, distance, D+) », which
-reopens it, also after a reload. Content: header (route or « Sortie libre »,
-date, scene start, Terminée / Interrompue, modes with their simulated time,
-real time played), six figures, time per zone (duration and %), altitude /
-HR / energy chart by distance or time with event marks, Alimentation
-(glycogen start / lowest / end, carbs eaten, rate, per article, time under
-low reserves), Hydratation (drunk, sweat loss, balance lowest / end, refills,
-points nearby not used, time beyond −2 %), Thermique (below / within / above
-the IREQ band, « Vous avez froid », layer changes), Souffle emptyings and
-target zone, key events, the Open-Meteo credit when a weather value shows,
-the comparison with the Découvrir estimate (estimated vs moving, gap %,
-computable causes) and « Comparer à cette trace » (US-26 rule; ghosts
-excluded). The US-26 8 s card is replaced by this screen (its content is in
-it; the US-26 crumbs still drive the comparison).
+**Bilan** affiche le résultat, le chrono, la distance et les deux dénivelés en mètres. L’écart au plan et le record personnel concernent uniquement les parcours terminés. Le record reste lié au compte, au tracé et à l’appareil, séparément des compétitions.
+
+**Analyse** regroupe les courbes par temps ou distance, la stratégie, les secteurs, l’état physique et le parcours. La stratégie compare le prévu et le réalisé et détaille les arrêts et les montées. Les secteurs restent consultables sans prévision si les temps de passage ont été mesurés. Chaque secteur donne accès à ses événements.
+
+L’état physique détaille les zones cardiaques, les réserves, les apports, l’hydratation, la fatigue thermique et le souffle. Parcours réunit la date, l’heure de départ, le temps de jeu, le matériel, la météo et sa source, les rencontres et les comparaisons avec l’estimation de Découvrir ou une trace compatible.
+
+**Journal** permet de filtrer les événements et de revoir un moment précis. Le replay reste à côté du bilan sur ordinateur et dans **Replay** sur mobile. Il utilise un point toutes les 15 secondes simulées et la distance finale. Après rechargement, les événements renvoient aux courbes enregistrées. Le replay et l’export GPX nécessitent la sortie en mémoire.
+
+**Itinéraire** donne accès au **Dernier bilan** du compte sur cet appareil, même après rechargement. Le menu **Options du bilan** rassemble l’avis, l’export si disponible et la suppression. Échap revient d’abord au bilan depuis une autre vue. La flèche de retour ferme le bilan.
 
 Storage (6.6): one `localStorage` slot `pyren3d.sortie.bilan.v1`
 (aggregates, events, ≤ 500-point series), replaced by each kept run; a run
@@ -177,13 +213,13 @@ la sortie complète n'est gardée que jusqu'au rechargement ».
 
 ## Multiplayer (US-24, PO 32.2)
 
-`PlayMode::TrailAutoplay` (code 5) is the only addition to the packet: beyond
+`PlayMode::TrailAutoplay` (code 5) covers both solo control modes. Beyond
 ×1 the emitter sends one last position with this mode, then no position at
-all (a visitor keeps its `alive` packet; an account its Presence). Others
+all. The account stays in Presence. Others
 see the runner frozen with « Nom · Autoplay » and « Trail · Autoplay » in
-the list P. Back to ×1, take-back or end: the next tick broadcasts again; a
+the list P. Back to ×1 or end: the next tick broadcasts again; a
 gap beyond 15 m re-syncs with the existing 150 ms fade. No HR, zone, energy
-or ghost data is ever sent. A newcomer during an accelerated autoplay gets
+or ghost data is ever sent. A newcomer during an accelerated solo run gets
 no position until ×1 (strict reading of « aucun paquet de position »).
 
 ## Keys
@@ -191,15 +227,11 @@ no position until ×1 (strict reading of « aucun paquet de position »).
 | Action | Code | Context |
 | --- | --- | --- |
 | Pause / resume | Space | Trail · Réaliste |
-| Autoplay / take the hand back | KeyY (new) | Trail · Réaliste |
-| Take the hand back | KeyW/A/S/D, arrows | during the autoplay (×1 by hand) |
-| Multiplier −1 / +1 | KeyJ / KeyK | autoplay only (zone notches by hand) |
+| Intensity −1 / +1 | KeyJ / KeyK | Solo race HUD |
 | End the run | KeyX (new) | run in progress or paused: confirmation, X twice ends |
 | Close the bilan | Escape | bilan screen |
 
-Y and X are ignored in a text field and with Ctrl, Alt or Meta; elsewhere
-than Trail · Réaliste: pill « Disponible en Trail Réaliste ». The help
-« Commandes » has a « Trail · Réaliste » subsection.
+X is ignored in a text field and with Ctrl, Alt or Meta.
 
 ## Hooks (dev, headless tests; never broadcast)
 
@@ -209,14 +241,13 @@ than Trail · Réaliste: pill « Disponible en Trail Réaliste ». The help
   `realPlayedS`, `sceneUnixS`, `sunFrozen`, `weatherHeld`, `guardOpen`,
   `bilanOpen`, `exportReady`, `mpMode` (`trail-autoplay` beyond ×1),
   `routeChoice`, `activeTrack`, `lastFile`, `bilan`, `ghost`.
-- `pyren3dSortieSet({...})`: `autoplay`, `takeBack`, `multiplier`,
+- `pyren3dSortieSet({...})`: `autoplay`, `multiplier`,
   `advance` (N simulated seconds now; `space: true` resolves alerts by
   Space), `pause`, `end`, `confirm`, `guard` (`continue` / `end`),
   `openBilan`, `closeBilan`, `deleteBilan`, `gestion`, `hideTab`,
   `ghost: { source: "discover:<rank>" | "sac" | "bilan", weather, start,
   zone, hr }`, `ghostRunAll`, `ghostDownload: { dry }`, `closeGhost`.
 - `pyren3dFantomeFile()` → `{ name, text }` of the last GPX prepared.
-- `pyren3dImportGpxText(name, text)` (US-11) imports a GPX text.
 - `pyren3dRealisteSet({ advance_s })` now goes through the run's step.
 
 ## Deviations and limits
@@ -237,11 +268,9 @@ each metre the second would enter and stops at the last practicable one
 when gear is missing. Policy « Matériel » (Automatique): chausser / sortir
 le piolet there when the Sac holds them, bâtons out at the start, piolet
 stowed and crampons off after 150 m without need and nothing required in
-the next 300 m. Pause on alert: gear absent from the Sac (« Reprendre la
-main » / « Terminer la sortie »; Space gives the hand back at ×1 on the
-spot), « Me demander » with the gear in the Sac (the alert proposes the
-gesture), a freeze under the feet without crampons (« Le sol gèle ·
-chausser les crampons ? »). Events: `geste`, `blocage`, `gel`. Bilan
+the next 300 m. Players can equip required items or finish the run.
+If the pack lacks a required item, the only option is to finish the run.
+Events: `geste`, `blocage`, `gel`. Bilan
 grandeur « Matériel (US-34) » (`StoredBilan::materiel`, absent in bilans
 stored before). Details in [`materiel.md`](materiel.md).
 
@@ -262,3 +291,43 @@ immobile, counted in the total time. Bilan: Hydratation refills by place,
 « Ravitaillement au refuge », the refuge events, unused refuges
 (`StoredBilan::refuges`, read as `None` from older bilans). See
 [`refuges.md`](refuges.md).
+
+### Parcours sur téléphone
+
+La préparation comporte trois étapes pour éviter les allers-retours entre
+plusieurs écrans du sac. **Parcours** rassemble le tracé et la météo, fixés
+par l’organisateur en compétition. **Mon sac** regroupe matériel, vêtements,
+hydratation et alimentation. Les kits complètent les articles manquants et
+conservent les quantités personnalisées. Les anciens plans de compétition
+gardent leur éditeur jusqu’à la conversion volontaire du sac.
+
+Dans **Stratégie**, le même éditeur permet de tracer, scinder, fusionner et
+déplacer jusqu’à 30 secteurs. Chaque secteur a une intensité de 30 à 95 %.
+En solo, le découpage initial utilise le point haut quand il est à plus de
+100 m des deux extrémités. Changer de tracé réinitialise les secteurs.
+La simulation et la course suivent les mêmes consignes. Un ajustement en
+course reste actif jusqu’à la limite suivante. La programmation des actions
+au ravito de l’organisateur reste propre aux compétitions.
+
+Sur téléphone, le bilan et le journal utilisent toute la hauteur disponible
+entre le titre et la navigation. Le replay conserve sa vue carte.
+
+### Analyse détaillée à l’arrivée
+
+Dans le bilan solo ou celui de son dossard, ouvrir **Analyse détaillée**.
+Les onglets affichent la fréquence cardiaque, l’intensité demandée et
+l’effort simulé, l’énergie et les fatigues. Les autres courbes sont dans le
+sélecteur sous le graphique. Un déplacement sur la courbe ou le curseur
+donne les valeurs à cet instant. Choisir le temps pour examiner un arrêt
+pendant lequel la distance reste constante.
+
+Les courbes décrivent la simulation. Les moyennes affichées sur le graphique
+sont estimées en pondérant les échantillons par le temps écoulé, arrêts
+compris. Les statistiques calculées par le moteur sur toute la course ou
+uniquement en mouvement peuvent donc différer.
+
+En compétition, le moteur conserve la première mesure, un relevé toutes
+les 15 secondes et la dernière mesure. Il limite la série finale à 500 points
+pour borner la taille du bilan. Seul le dossard concerné reçoit cette série
+privée. Le replay public ne contient que les distances. Les courses terminées
+avant cet ajout gardent leur bilan sans reconstitution de courbes manquantes.

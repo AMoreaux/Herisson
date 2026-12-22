@@ -143,34 +143,15 @@ PYREN3D_ORTHO_SAMPLES=/path/to/dir cargo test -p pyren3d-terrain probe_samples_r
   for 15 min. Eight failures in a row pause every fetch for 60 s, so a dead
   WMTS costs a bounded number of requests and the site stays usable.
 
-## « Habillage »
+## « Style visuel »
 
-A glass panel at the bottom right, just above « Détail du relief », same
-width (236 px), desktop only (hidden under 760 px):
-
-- title « Habillage », segmented « Photo » / « Mélange » / « Relief », and for
-  « Mélange » only a 0–100 % slider (share of the photo);
-- **default: Photo**;
-- the choice is kept in `localStorage` under `pyren3d.habillage`
-  (`photo`, `relief`, or `mix:NN`);
-- changing it never reloads tiles: only the photo weight in the shader moves,
-  animated over 200 ms;
-- no keyboard shortcut (arrows inside the control move between modes).
-
-In the shader `k = habillage × coverage × fade-in`; the lit relief is mixed
-toward the photo (with a light hillshade relative to flat ground so the shape
-stays readable), then the selection ring and the existing fog apply.
-
-Summit labels get a 4 px `#0B1018` halo over the photo (`#labels.is-ortho`,
-from 25 % photo with a photo on screen) and keep the 3 px halo over the relief;
-hover and selected labels still drop it. Leader lines get a thin dark edge.
+The viewer always uses **Illustré**. Old style links and saved preferences
+are ignored so returning players see the same illustrated terrain.
 
 Dev hooks:
 
-- `window.pyren3dSetHabillage(mode, mix?)`: `"photo"`, `"relief"`, `"mix"`
-  (optional share 0–100) or `"mix:NN"`; returns `false` for an unknown mode;
-  remembered like a click.
-- `window.pyren3dHabillage()`: the stored value, e.g. `"photo"` or `"mix:40"`.
+- `window.pyren3dSetHabillage(mode)` returns `true` only for `"cretes"`.
+- `window.pyren3dHabillage()` returns the current style key.
 - `window.pyren3dOrthoInfo()`: JSON counters (`loaded`, `pending`, `failed`,
   `givenUp`, `paused`, `aborted`, `evictions`, `atlasBytes`, `capacity`,
   `wanted`, `bias`, `noDataTiles`, `photoOnScreen`, `factor`, `zooms` histogram

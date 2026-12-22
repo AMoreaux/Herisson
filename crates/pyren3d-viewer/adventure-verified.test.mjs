@@ -1,0 +1,156 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { tracking } from "./adventure-verified.js";
+
+function fixture(resume) {
+  let owner = "account",
+    active = false;
+  const frame = { avatar: "runner", position: [0, 0], line: "parking:way/1530149422" };
+  const messages = [],
+    calls = [],
+    orders = [];
+  let lose = false,
+    incident;
+  const questions = [], progress = [];
+  const request = async (body) => {
+    calls.push(body);
+    if (lose) {
+      lose = false;
+      throw new TypeError("lost reply");
+    }
+    assert.equal(body.owner, "account");
+    const current = incident;
+    incident = undefined;
+    return {
+      revision: body.op === "read" ? 0 : body.revision + 1,
+      display:
+        body.op === "read"
+          ? (resume ?? null)
+          : { position: [0, 0], seconds: 1, incident: current, consumed: 1, achievements: ["Premier col"] },
+    };
+  };
+  const command = (op, { command, avatar, incident, achievements }) => {
+    if (achievements) progress.push(achievements);
+    assert.equal(op, "verification");
+    assert.equal(avatar, "runner");
+    if (command === "incident") questions.push(incident);
+    if (command === "begin") active = true;
+    if (command === "end") active = false;
+    return { ...frame, active, inputs: command === "pull" ? orders.splice(0) : undefined };
+  };
+  const t = tracking({
+    owner,
+    avatar: frame.avatar,
+    command,
+    notify: (m) => messages.push(m),
+    request,
+    identity: () => owner,
+  });
+  return {
+    t,
+    frame,
+    calls,
+    orders,
+    messages,
+    questions,
+    progress,
+    interrupt: (value) => (incident = value),
+    switchAccount: () => (owner = "other"),
+    lost: () => (lose = true),
+    rescue: () => (active = false),
+  };
+}
+test("suivi volontaire, un seul lot à la fois, pause sans trafic et réponse perdue", async () => {
+  const f = fixture();
+  await f.t.read();
+  assert.equal(f.t.status().active, false);
+  await f.t.begin(true);
+  await f.t.flush();
+  assert.equal(f.calls.length, 2);
+  f.orders.push({ aim: [1, 0], effort: 60, boost: false }, { action: { op: "sleep" } }, { rest: 1 });
+  f.lost();
+  await Promise.all([f.t.flush(), f.t.flush()]);
+  assert.deepEqual(f.calls[2], f.calls[3]);
+  assert.equal(f.calls[2].inputs.length, 3);
+  f.orders.push({ rest: 2 });
+  await f.t.end();
+  assert.equal(f.calls[4].revision, 2);
+  assert.equal(f.t.status().active, false);
+});
+test("un changement de compte, un secours ou un personnage distant arrête la vérification", async () => {
+  for (const action of ["switchAccount", "rescue"]) {
+    const f = fixture();
+    await f.t.read();
+    await f.t.begin(true);
+    f[action]();
+    f.orders.push({ aim: [20, 20], effort: 100, boost: true });
+    await f.t.flush();
+    assert.equal(f.calls.length, 2);
+    assert.equal(f.t.status().active, false);
+  }
+  const f = fixture();
+  await f.t.read();
+  await f.t.begin(true);
+  await f.t.end();
+  f.frame.position = [900, 3200];
+  await f.t.begin(false);
+  assert.match(f.t.status().error, /position/);
+});
+
+test("un seul départ commun à toutes les nouvelles aventures", async () => {
+  const { avatarForm } = await import("./adventure-avatar.js");
+  assert.match(avatarForm(), /Hospice de France/);
+  assert.doesNotMatch(avatarForm(), /name="approach"|Besurta|Rencluse/);
+});
+
+test("un imprévu suspend le lot, la réponse précède les pas restants même après une réponse perdue", async () => {
+  const f = fixture();
+  await f.t.read();
+  await f.t.begin(true);
+  const step = (x) => ({ aim: [x, 0], effort: 60, boost: false });
+  const incident = { episode: "a", kind: "cold", choices: [{ id: "a-rest" }] };
+  f.interrupt(incident);
+  f.orders.push(step(1), step(2));
+  await f.t.flush();
+  assert.deepEqual(f.questions, [incident]);
+  await f.t.flush();
+  assert.equal(f.calls.length, 3);
+  const decision = { action: { op: "decide", choice: "a-rest" } };
+  f.orders.push(decision, step(3));
+  f.lost();
+  await f.t.flush();
+  assert.deepEqual(f.calls[3].inputs, [decision, step(2), step(3)]);
+  assert.deepEqual(f.calls[3], f.calls[4]);
+  assert.equal(f.t.status().active, true);
+});
+
+test("reconnexion sur un incident ouvert, avec ou sans décision déjà enregistrée", async () => {
+  const incident = { episode: "a", kind: "cold", choices: [{ id: "a-rest" }] };
+  for (const answered of [false, true]) {
+    const f = fixture({ position: [0, 0], seconds: 600, incident });
+    await f.t.read();
+    assert.equal(f.questions.length, 0);
+    if (answered) f.frame.answer = "a-rest";
+    await f.t.begin(false);
+    assert.deepEqual(f.questions, [incident]);
+    await f.t.flush();
+    if (answered) assert.deepEqual(f.calls[1].inputs, [{ action: { op: "decide", choice: "a-rest" } }]);
+    else assert.equal(f.calls.length, 1);
+    await f.t.flush();
+    assert.equal(f.calls.length, answered ? 2 : 1);
+  }
+});
+
+test("le suivi transmet les succès à la reprise puis seulement quand ils changent", async () => {
+  const f = fixture({ position: [0, 0], achievements: [] });
+  await f.t.read();
+  await f.t.begin(false);
+  assert.deepEqual(f.progress, [[]]);
+  for (let i = 0; i < 2; i++) {
+    f.orders.push({ aim: [1, 0] });
+    await f.t.flush();
+  }
+  assert.deepEqual(f.progress, [[], ["Premier col"]]);
+  assert.ok(f.t.status().active);
+  assert.ok(f.calls.every(body => !("achievements" in body)));
+});

@@ -129,9 +129,6 @@
   text-decoration: none;
 }
 
-a.fiche-v:hover {
-  text-decoration: underline;
-}
 
 .fiche-source {
   display: block;
@@ -144,12 +141,4 @@ a.fiche-v:hover {
 
 .fiche-altitude + .fiche-source {
   margin-top: 4px;
-}
-
-/* US-10 drops photos into this slot. Empty until then. */
-.fiche-photos:not([hidden]) {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
 }

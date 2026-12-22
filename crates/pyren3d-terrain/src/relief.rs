@@ -1,4 +1,4 @@
-//! « Détail du relief » (US-15): the four slider steps, the GPU-based default,
+//! « Détail du relief » (US-15): the five slider steps, the GPU-based default,
 //! what is remembered between visits, and a guard against a slow GPU.
 //!
 //! Everything here is pure so it runs in the native tests. The viewer only
@@ -23,7 +23,7 @@ pub struct ReliefDetail {
     pub mesh_stride: u32,
 }
 
-pub const RELIEF_LEVELS: [ReliefDetail; 4] = [
+pub const RELIEF_LEVELS: [ReliefDetail; 5] = [
     ReliefDetail {
         index: 0,
         label: "Économe",
@@ -50,10 +50,18 @@ pub const RELIEF_LEVELS: [ReliefDetail; 4] = [
     },
     ReliefDetail {
         index: 3,
-        label: "Maximal",
+        label: "Haute",
         max_level: 6,
         split_factor: 4.0,
         fine_split_factor: 2.5,
+        mesh_stride: 1,
+    },
+    ReliefDetail {
+        index: 4,
+        label: "Ultra",
+        max_level: 6,
+        split_factor: 5.5,
+        fine_split_factor: 3.2,
         mesh_stride: 1,
     },
 ];
@@ -228,6 +236,11 @@ impl FrameGovernor {
     /// Feed one frame. `true` once a window of frames averaged above
     /// [`SLOW_FRAME_MS`]: lower the step now. The window then restarts.
     pub fn push(&mut self, frame_ms: f64) -> bool {
+        self.push_with_budget(frame_ms, SLOW_FRAME_MS)
+    }
+
+    /// Use the same sampling window for devices with a different frame budget.
+    pub fn push_with_budget(&mut self, frame_ms: f64, budget_ms: f64) -> bool {
         if !frame_ms.is_finite() || frame_ms <= 0.0 || frame_ms > IGNORED_FRAME_MS {
             return false;
         }
@@ -237,7 +250,7 @@ impl FrameGovernor {
         if self.elapsed_ms < WINDOW_MS || self.frames < MIN_FRAMES {
             return false;
         }
-        let slow = self.sum_ms / f64::from(self.frames) > SLOW_FRAME_MS;
+        let slow = self.sum_ms / f64::from(self.frames) > budget_ms;
         self.reset();
         slow
     }
@@ -253,8 +266,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn four_steps_scale_the_split_and_the_mesh() {
-        assert_eq!(RELIEF_LEVELS.len(), 4);
+    fn five_steps_scale_the_split_and_the_mesh() {
+        assert_eq!(RELIEF_LEVELS.len(), 5);
         for pair in RELIEF_LEVELS.windows(2) {
             assert!(pair[0].max_level <= pair[1].max_level);
             assert!(pair[0].split_factor <= pair[1].split_factor);
@@ -307,17 +320,17 @@ mod tests {
 
     #[test]
     fn the_slider_survives_a_reload() {
-        for step in 0..4u8 {
+        for step in 0..5u8 {
             let saved = stored_value(step);
             assert_eq!(parse_stored(Some(&saved)), Some(step));
         }
         assert_eq!(parse_stored(None), None);
         assert_eq!(parse_stored(Some("")), None);
-        assert_eq!(parse_stored(Some("4")), None);
+        assert_eq!(parse_stored(Some("5")), None);
         assert_eq!(parse_stored(Some("-1")), None);
         assert_eq!(parse_stored(Some("très")), None);
         assert_eq!(parse_stored(Some(" 2 ")), Some(2));
-        assert_eq!(stored_value(9), "3");
+        assert_eq!(stored_value(9), "4");
     }
 
     #[test]
@@ -396,6 +409,8 @@ mod tests {
 
     #[test]
     fn a_slow_gpu_steps_down_but_a_fast_one_stays() {
+        let mut mobile = FrameGovernor::new();
+        assert!((0..180).any(|_| mobile.push_with_budget(38., 1000. / 30.)));
         let mut governor = FrameGovernor::new();
         let mut fired = false;
         for _ in 0..80 {

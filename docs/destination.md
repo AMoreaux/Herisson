@@ -1,10 +1,8 @@
 # Destination au clic et panneau d'actions de sortie (US-37)
 
-Trail · Réaliste only: a click on the terrain poses a provisional pin, the
-preview card shows the route and the arrival time, « Aller ici » makes the
-runner go there by itself; a rail of buttons and an effort slider give a
-mouse to the existing gestures. No new key, no physiological constant.
-Rejeu and Course libre keep the US-22 clicks.
+The original click-to-preview workflow below is historical. Today only
+Découverte moves the runner on a click, following the trails immediately.
+Course keeps its prepared route. See [Trail](trail.md) for current controls.
 
 PO decisions: **37.1 A** (off trail = straight line draped on the DEM from
 the nearest graph points, ≤ 1 km, with slope / water / glacier / DEM
@@ -30,12 +28,12 @@ manual or « Prête » runs at ×1, during an autoplay it keeps ×m).
 
 - **Click** (D37-1/2): ≤ `destination.seuil_clic_px` (5) between press and
   release, left button only; Maj allowed. HUD, open card (first click only
-  closes it), player (selection), summit / refuge / photo (their card, with
+  closes it), player (selection), summit / refuge (their card, with
   « Aller ici » and the time), water point within 500 m, active pin (its
   card: « Annuler la destination », « Retirer cette étape »), track, trail
   (the pin is hooked onto the way), terrain, sky (« Hors de la zone
   couverte »).
-- **Route**: a runner or pin within 8 m of a trail (US-22) is snapped to the
+- **Route**: a runner or pin within 8 m of a trail is snapped to the
   nearest graph point (25 m pieces). Off trail: draped line every 1 m to the
   nearest point of the 8 nearest edges within 1 km (`candidats`,
   `rayon_hors_sentier_m`) plus the direct line when both ends are off trail

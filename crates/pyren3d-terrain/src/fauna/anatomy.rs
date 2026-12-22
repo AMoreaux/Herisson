@@ -94,11 +94,27 @@ impl Body<'_> {
             dark,
             0.7,
         );
-        let span = if beard { 1.37 } else { 1.31 };
+        // Hooked bill, pale griffon collar and a swept, forked primary fan.
+        self.link(
+            v(0., 0.018, 0.489),
+            v(0., -0.037, 0.512),
+            0.023,
+            0.026,
+            dark,
+            0.64,
+        );
+        if !beard {
+            self.ball(v(0., 0.039, 0.255), v(0.126, 0.117, 0.073), 0xebe0cb);
+        }
+        let span = if beard { 1.43 } else { 1.34 };
         let stroke = a.gait.sin() * a.moving * 0.36;
         for side in [-1., 1.] {
             let wrist = v(side * 0.69, 0.09 + stroke * 0.56, 0.18);
-            let tip = v(side * span, 0.175 + stroke, -0.028);
+            let tip = v(
+                side * span,
+                0.195 + stroke,
+                if beard { -0.148 } else { 0.034 },
+            );
             let width = if beard { 0.204 } else { 0.282 };
             self.link(
                 v(0., 0., 0.026),
@@ -127,9 +143,9 @@ impl Body<'_> {
                 let spread = ((t - 0.58) * 2.35).max(0.);
                 let end = base
                     + v(
-                        side * (0.07 + 0.13 * spread),
+                        side * (0.07 + 0.17 * spread),
                         -0.04 - 0.07 * spread,
-                        -width * (1.9 - spread * 1.72),
+                        -width * (1.9 - spread * 1.72 + 0.24 * (t * std::f32::consts::PI).sin()),
                     );
                 self.link(base, end, 1.08 / count as f32, 0.016, dark, 0.30);
             }
@@ -234,9 +250,50 @@ impl Body<'_> {
             ),
             coat,
         );
+        // Species landmarks stay legible even when the small details drop out.
+        if bear {
+            self.link(
+                back + Vec3::Y * 0.17,
+                front + Vec3::Y * 0.31,
+                0.34,
+                0.288,
+                coat,
+                -0.23,
+            );
+            self.ball(front - Vec3::Y * 0.15, v(0.37, 0.35, 0.31), legs);
+        } else if marmot {
+            self.link(
+                back - Vec3::Y * 0.19,
+                front + Vec3::Z * stand * 0.34,
+                0.49,
+                0.46,
+                0xb18b63,
+                0.21,
+            );
+        } else if isard {
+            self.link(
+                back + Vec3::Y * 0.19,
+                front + Vec3::Y * 0.24,
+                0.063,
+                0.052,
+                legs,
+                0.19,
+            );
+            self.ball(back - Vec3::Z * 0.19, v(0.184, 0.174, 0.133), 0xedd3a8);
+        } else if sheep {
+            self.ball(front + Vec3::Y * 0.09, v(0.384, 0.341, 0.349), 0xf4ebd6);
+        }
         if cow {
             // Fill the ribcage behind the shoulder and taper the dewlap.
-            self.ball(v(0., hip - 0.026 + bob, 0.), v(0.324, 0.334, 0.68), coat);
+            self.ball(v(0., hip - 0.058 + bob, 0.), v(0.356, 0.367, 0.69), coat);
+            self.link(
+                front + Vec3::Z * 0.15,
+                front + v(0., -0.39, 0.23),
+                0.116,
+                0.089,
+                0xb57b52,
+                0.56,
+            );
             self.ball(back - v(0., 0.314, 0.), v(0.14, 0.115, 0.15), 0xc69379);
         }
         if self.detail && sheep {
@@ -348,9 +405,9 @@ impl Body<'_> {
             }
             if isard {
                 let base = head + v(side * 0.055, 0.093, 0.);
-                let peak = base + v(side * 0.029, 0.212, 0.025);
+                let peak = base + v(side * 0.049, 0.257, 0.031);
                 self.link(base, peak, 0.019, 0.019, dark, 0.36);
-                self.link(peak, peak - v(0., 0.02, 0.054), 0.013, 0.013, dark, 0.45);
+                self.link(peak, peak - v(0., 0.046, 0.067), 0.013, 0.013, dark, 0.45);
                 self.link(
                     peak - v(0., 0.015, 0.054),
                     peak - v(0., 0.075, 0.063),
@@ -429,7 +486,18 @@ impl Body<'_> {
                 }
                 self.link(joint, ankle, thigh * 0.46, thigh * 0.53, legs, 0.23);
                 self.link(ankle, foot, thigh * 0.415, thigh * 0.43, legs, 0.);
-                self.ball(foot, v(thigh * 0.48, 0.055, thigh * 0.65), dark);
+                if self.detail && (bear || marmot) {
+                    self.ball(foot, v(thigh * 0.58, 0.06, thigh * 0.75), legs);
+                    for toe in [-1., 0., 1.] {
+                        self.ball(
+                            foot + v(toe * thigh * 0.26, 0., thigh * 0.56),
+                            v(thigh * 0.17, 0.045, thigh * 0.29),
+                            dark,
+                        );
+                    }
+                } else {
+                    self.ball(foot, v(thigh * 0.48, 0.055, thigh * 0.65), dark);
+                }
             }
         }
         if (sheep || cow) && a.seed < 0.28 && self.detail {
@@ -456,7 +524,7 @@ pub fn pose(a: &Animal, root: Vec3, normal: Vec3, t: f32, detail: bool, parts: &
         }
     };
     if bird {
-        frame *= Mat3::from_rotation_z(-0.2 + a.gait.sin() * 0.025);
+        frame *= Mat3::from_rotation_z(-a.bank + a.gait.sin() * 0.025);
     }
     let mut body = Body {
         parts,

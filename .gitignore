@@ -6,3 +6,5 @@ crates/pyren3d-viewer/dist
 .vercel/
 supabase/.temp/
 supabase/functions/.env*
+
+/node_modules/

@@ -34,7 +34,7 @@ export async function register(signal, redirect, persistent = false) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        client_name: "Pyrénées 3D",
+        client_name: "Hérisson",
         redirect_uris: [redirect],
         grant_types: persistent ? ["authorization_code", "refresh_token"] : ["authorization_code"],
         response_types: ["code"],
@@ -110,7 +110,7 @@ export async function connect(signal, status, link) {
       code_challenge_method: "S256",
       state,
     });
-    status("Autorisez Pyrénées 3D dans la fenêtre COROS.");
+    status("Confirmez l’autorisation dans la fenêtre COROS.");
     const code = await waitForCode(
       popup,
       issuer + "/oauth2/authorize?" + query,

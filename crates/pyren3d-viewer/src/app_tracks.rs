@@ -1,4 +1,4 @@
-//! Imported tracks inside the app (US-11): import, draping, ribbons, picking,
+//! Saved tracks inside the app (US-11): draping, ribbons, picking,
 //! the Traces panel and the track card state, framing, and storage writes.
 //!
 //! Child module of `app`, so it reads the camera and the heightmap directly.
@@ -9,10 +9,9 @@ use std::cell::RefCell;
 use glam::{Mat4, Vec3};
 use pyren3d_terrain::{
     cursor_label, distance_to_projected, drape_track_with_levels, frame_box, grade_at,
-    ground_height_and_level, hex_to_linear_rgba, import_summary, name_from_file, occluded_by_ridge,
-    panel_markup, prepare_track, profile_at, push_ribbon, track_card_markup, DrapedTrack, GpxError,
-    ProfileScale, RedrapeLine, RibbonVertex, RowMode, StoredTrack, SyncStatus, TrackCardView,
-    TrackRow, TrackStats, PICK_RADIUS_PX, RIBBON_LIFT_M, TRACK_PALETTE,
+    ground_height_and_level, hex_to_linear_rgba, occluded_by_ridge, panel_markup, profile_at,
+    push_ribbon, track_card_markup, DrapedTrack, ProfileScale, RedrapeLine, RibbonVertex, RowMode,
+    StoredTrack, SyncStatus, TrackCardView, TrackRow, PICK_RADIUS_PX, RIBBON_LIFT_M,
 };
 use wasm_bindgen::JsValue;
 
@@ -22,7 +21,7 @@ use super::{
 };
 use crate::project::project_css;
 use crate::sync::{self, TrackEvent};
-use crate::tracks::{self, PendingImport, TrackAction};
+use crate::tracks::{self, TrackAction};
 use crate::{account, store};
 
 /// Ribbon widths in CSS pixels. At rest 3 px with a 1 px dark edge. The open
@@ -106,14 +105,6 @@ impl TrackState {
         self.selected.as_deref().and_then(|id| self.get(id))
     }
 
-    fn next_color(&self) -> String {
-        TRACK_PALETTE
-            .iter()
-            .find(|color| !self.tracks.iter().any(|t| t.stored.color == **color))
-            .unwrap_or(&TRACK_PALETTE[self.tracks.len() % TRACK_PALETTE.len()])
-            .to_string()
-    }
-
     fn dirty(&mut self) {
         self.ribbons_dirty = true;
         self.ui_dirty = true;
@@ -136,14 +127,6 @@ impl App {
         self.apply_track_events();
         if account::take_dirty() {
             self.track_state.ui_dirty = true;
-        }
-        let imports = tracks::take_imports();
-        if !imports.is_empty() {
-            let mut added = Vec::new();
-            for import in imports {
-                added.extend(self.import(import));
-            }
-            self.after_import(&added);
         }
         for action in tracks::take_actions() {
             self.apply_track_action(action);
@@ -203,160 +186,10 @@ impl App {
         }
     }
 
-    /// Parses one file and adds its tracks. Returns the new ids.
-    fn import(&mut self, import: PendingImport) -> Vec<String> {
-        let PendingImport { file_name, text } = import;
-        // US-32: the ghost markers (M1–M4) per track, read from the text.
-        let (file, marks) = match pyren3d_terrain::parse_gpx_with_marks(&text) {
-            Ok(file) => file,
-            Err(err) => {
-                tracks::toast_gpx_error(&file_name, &err);
-                return Vec::new();
-            }
-        };
-        let fingerprint = pyren3d_terrain::fantome::tracks::fingerprint(&text);
-        let mut duplicates: Vec<String> = Vec::new();
-        let single = file.tracks.len() == 1;
-        let fallback = name_from_file(&file_name);
-        let mut added = Vec::new();
-        let mut outside = 0usize;
-        let mut distance = 0.0;
-        let mut clipped = false;
-        for (index, gpx_track) in file.tracks.iter().enumerate() {
-            let geometry =
-                match prepare_track(&self.layout.projection, &self.bounds, &gpx_track.segments) {
-                    Ok(geometry) => geometry,
-                    Err(_) => {
-                        outside += 1;
-                        continue;
-                    }
-                };
-            let name = gpx_track
-                .name
-                .clone()
-                .or_else(|| single.then(|| file.name.clone()).flatten())
-                .unwrap_or_else(|| {
-                    if single {
-                        fallback.clone()
-                    } else {
-                        format!("{fallback} ({})", index + 1)
-                    }
-                });
-            let mut stored = StoredTrack::from_geometry(
-                tracks::new_uuid(),
-                name,
-                file_name.clone(),
-                self.track_state.next_color(),
-                js_sys::Date::now(),
-                &self.layout.projection,
-                &geometry,
-                TrackStats::default(),
-            );
-            // Signed in and online: uploaded right after it is cached.
-            stored.sync = account::status_for_new_import();
-            // US-32: a ghost stays local (IndexedDB, « Local »): never in
-            // `tracks`, never offered to the sync (6.6).
-            stored.ghost = marks.get(index).is_some_and(|m| m.any());
-            if stored.ghost {
-                stored.sync = pyren3d_terrain::SyncStatus::Local;
-            }
-            stored.fingerprint = Some(format!("{fingerprint}:{index}"));
-            // Statistics come from the draped heights.
-            let mut track = self.drape(stored);
-            track.stored.stats = track.draped.stats;
-            // US-32: the same file again is refused; a probable duplicate
-            // (start within 2 min, distance within 5 %) only within a class.
-            let existing: Vec<pyren3d_terrain::StoredTrack> = self
-                .track_state
-                .tracks
-                .iter()
-                .map(|t| t.stored.clone())
-                .collect();
-            match pyren3d_terrain::fantome::tracks::duplicate_of(&track.stored, &existing) {
-                Some(pyren3d_terrain::fantome::tracks::Duplicate::SameFile(_)) => {
-                    duplicates.push(pyren3d_terrain::fantome::tracks::SAME_FILE.to_string());
-                    continue;
-                }
-                Some(pyren3d_terrain::fantome::tracks::Duplicate::Probable(name)) => {
-                    duplicates.push(format!("Doublon probable de « {name} »."));
-                }
-                None => {}
-            }
-            track.json_len = track.stored.to_json().len();
-            distance += track.draped.stats.distance_m;
-            clipped |= geometry.clipped;
-            store::persist(track.stored.clone());
-            added.push(track.stored.id.clone());
-            self.track_state.tracks.push(track);
-        }
-        if added.is_empty() {
-            if duplicates
-                .iter()
-                .any(|d| d == pyren3d_terrain::fantome::tracks::SAME_FILE)
-            {
-                tracks::toast_error(
-                    &file_name,
-                    pyren3d_terrain::fantome::tracks::SAME_FILE,
-                    None,
-                );
-            } else {
-                tracks::toast_gpx_error(&file_name, &GpxError::OutsideArea);
-            }
-            return added;
-        }
-        let mut notes = Vec::new();
-        if outside > 0 {
-            notes.push(format!(
-                "{outside} trace(s) du fichier hors de la zone Maladeta, non importée(s)."
-            ));
-        }
-        if clipped {
-            notes.push("Partie hors de la zone Maladeta rognée.".to_string());
-        }
-        if file.skipped_points > 0 {
-            notes.push(format!(
-                "{} point(s) aux coordonnées illisibles ignoré(s).",
-                file.skipped_points
-            ));
-        }
-        notes.extend(
-            duplicates
-                .into_iter()
-                .filter(|d| d != pyren3d_terrain::fantome::tracks::SAME_FILE),
-        );
-        let note = notes.join(" ");
-        tracks::toast_ok(
-            &file_name,
-            &import_summary(added.len(), distance, clipped),
-            (!note.is_empty()).then_some(note.as_str()),
-        );
-        added
-    }
-
-    /// One new track: its card opens. Several: the panel opens. Then the
-    /// camera frames them.
-    fn after_import(&mut self, added: &[String]) {
-        if added.is_empty() {
-            return;
-        }
-        self.sort_tracks();
-        if added.len() == 1 {
-            self.open_track(Some(added[0].clone()));
-        } else {
-            self.track_state.panel_open = true;
-        }
-        // The Trail keeps its camera on the runner (US-22).
-        if self.mode != pyren3d_terrain::CameraMode::Trail {
-            self.frame_tracks(added);
-        }
-        self.track_state.dirty();
-    }
-
     pub(super) fn open_track(&mut self, id: Option<String>) {
         if id.is_some() {
             // One panel per edge: the track card replaces the summit card.
             crate::overlay::request_select(None);
-            self.open_photo(None);
             self.open_trail(None);
             self.open_refuge(None);
             if let Some(track) = id.as_deref().and_then(|id| self.track_state.get_mut(id)) {
@@ -431,7 +264,7 @@ impl App {
                 TrackAction::HideAll => true,
                 _ => false,
             });
-        if hides_followed && self.sortie_guard(super::app_sortie::Deferred::Track(action.clone())) {
+        if hides_followed && self.sortie_guard() {
             return;
         }
         let state = &mut self.track_state;
@@ -495,7 +328,9 @@ impl App {
             }
             TrackAction::Frame(id) => {
                 state.row_mode = None;
-                self.frame_tracks(&[id]);
+                if self.trail.adventure.is_none() {
+                    self.frame_tracks(&[id]);
+                }
             }
             TrackAction::Menu(id) => {
                 state.row_mode = match &state.row_mode {
@@ -686,19 +521,12 @@ impl App {
                 .iter()
                 .filter(|t| t.stored.sync == status)
                 .count()
-                + self
-                    .photo_state
-                    .photos
-                    .iter()
-                    .filter(|p| p.stored.sync == status)
-                    .count()
         };
         let local_tracks = state
             .tracks
             .iter()
             .filter(|t| t.stored.sync == SyncStatus::Local)
             .count();
-        let local_photos = count(SyncStatus::Local) - local_tracks;
         // US-32: ghosts are never offered to the sync (6.6).
         let local_tracks = local_tracks
             - state
@@ -706,37 +534,33 @@ impl App {
                 .iter()
                 .filter(|t| t.stored.ghost && t.stored.sync == SyncStatus::Local)
                 .count();
-        let account = account::panel(local_photos, local_tracks, count(SyncStatus::SyncError));
+        let account = account::panel(local_tracks, count(SyncStatus::SyncError));
         let bytes = state.tracks.iter().map(|t| t.json_len).sum();
         let active = state
             .row_mode
             .as_ref()
             .map(|(id, mode)| (id.as_str(), *mode));
-        let tabs = self.panel_tabs();
-        let html = match tabs.active {
-            pyren3d_terrain::PanelTab::Tracks => {
-                // US-32: « Fantôme » after the name of a re-imported ghost.
-                let ghosts: Vec<(String, String)> = state
-                    .tracks
-                    .iter()
-                    .filter(|t| t.stored.ghost)
-                    .map(|t| {
-                        (
-                            t.stored.id.clone(),
-                            pyren3d_terrain::fantome::tracks::tooltip(
-                                &t.stored.name,
-                                t.draped.stats.distance_m,
-                                t.draped.stats.ascent_m,
-                            ),
-                        )
-                    })
-                    .collect();
-                pyren3d_terrain::fantome::tracks::mark_rows(
-                    &panel_markup(&tabs, &rows, active, bytes, &account),
-                    &ghosts,
-                )
-            }
-            pyren3d_terrain::PanelTab::Photos => self.photos_panel_html(&tabs, &account),
+        let html = {
+            // US-32: « Fantôme » after the name of a re-imported ghost.
+            let ghosts: Vec<(String, String)> = state
+                .tracks
+                .iter()
+                .filter(|t| t.stored.ghost)
+                .map(|t| {
+                    (
+                        t.stored.id.clone(),
+                        pyren3d_terrain::fantome::tracks::tooltip(
+                            &t.stored.name,
+                            t.draped.stats.distance_m,
+                            t.draped.stats.ascent_m,
+                        ),
+                    )
+                })
+                .collect();
+            pyren3d_terrain::fantome::tracks::mark_rows(
+                &panel_markup(&rows, active, bytes, &account),
+                &ghosts,
+            )
         };
         tracks::paint_panel(state.panel_open, &html);
         match state.selected_track() {
@@ -834,9 +658,6 @@ impl App {
 
     /// Start, end and profile-cursor markers of the open track, each frame.
     pub(super) fn place_track_markers(&mut self, view_proj: Mat4) {
-        self.track_state.view_proj = view_proj;
-        let css_w = self.canvas.client_width().max(1) as f32;
-        let css_h = self.canvas.client_height().max(1) as f32;
         let Some(track) = self
             .track_state
             .selected_track()
@@ -847,6 +668,8 @@ impl App {
             }
             return;
         };
+        let css_w = self.canvas.client_width().max(1) as f32;
+        let css_h = self.canvas.client_height().max(1) as f32;
         let color = track.stored.color.clone();
         let first = track.world.first().and_then(|part| part.first()).copied();
         let last = track.world.last().and_then(|part| part.last()).copied();
@@ -970,7 +793,7 @@ impl App {
             clock: pyren3d_terrain::GotoFlight::new(f64::from(
                 (distance / 1_200.0).clamp(1.15, 3.4),
             )),
-            kind: FlightKind::Summit,
+            kind: FlightKind::Search { refuge: None },
             focus: None,
         });
         set_fly_state("going");

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { totals, matches, steepMismatch } from "./course.js";
+import { departureControls, packRows, forecastStop, correctionFor, reserveControl, compareForecast, completePack, filterPanel, totals, matches, steepMismatch, courseAdjustments } from "./course.js";
 import { distances } from "./course-map.js";
 
 test("steep routes check both tools and preserve unrestricted personal gear", () => {
@@ -29,6 +29,13 @@ test("pack counts worn and spare layers, empty flasks, food and packed tools", (
     },
     gear: { batons: { emporte: true, masse_kg: 0.4 }, piolet: { emporte: false, masse_kg: 0.5 } },
   };
+  const summary = packRows(input, totals(input));
+  assert.match(summary, /Bâtons/);
+  assert.doesNotMatch(summary, /Piolet/);
+  assert.match(summary, /1 L sur 3 L/);
+  assert.match(summary, /3 portions · 75 g/);
+  assert.match(summary, /1 au départ · 1 dans le sac/);
+  assert.equal((summary.match(/aria-haspopup="dialog"/g) || []).length, 4);
   assert.deepEqual(totals(input), { kg: 2, litres: 1, capacity: 3, carbs: 75, portions: 3 });
 });
 test("search tolerates accents, respects type and excludes custom routes", () => {
@@ -51,4 +58,100 @@ test("profile cursor follows ground distance on irregular samples and on the way
     ]),
     [0, 5, 7, 9, 14],
   );
+});
+
+test("old profiles are neutral and adjustments are limited to known numeric values", () => {
+  assert.deepEqual(courseAdjustments(), {});
+  assert.deepEqual(courseAdjustments({ hr: 18, late: -0.02, climb: "0.1", other: 2, descent: -0.25 }),
+    { late: -0.02, descent: -0.25 });
+});
+
+test("pack presets add only missing items and preserve quantities", () => {
+  const item = (id, type) => ({ id, [type]: { reference:{ id }, nom:id } });
+  const inventory = {
+    catalog:[item("salomon-soft-flask-500-42","water"),item("arcteryx-beta-sl-jacket-homme","layer"),item("maurten-gel-100","food")],
+    bag:{ contenants:[], vetements:[{nom:"Mon pull"}], articles:[{reference:{id:"maurten-gel-100"},quantite:1}] },
+  };
+  const draft = structuredClone(inventory);
+  assert.equal(completePack(draft,true).length, 2);
+  assert.equal(draft.bag.contenants[0].quantite, 2);
+  assert.equal(draft.bag.contenants[0].plein_au_depart, true);
+  assert.equal(draft.bag.articles[0].quantite, 1);
+  assert.equal(draft.bag.vetements[0].nom, "Mon pull");
+  assert.deepEqual(completePack(draft,true), []);
+  assert.equal(inventory.bag.contenants.length, 0);
+  inventory.catalog.pop();
+  inventory.bag.articles = [];
+  assert.equal(completePack(inventory,true), null);
+  assert.equal(inventory.bag.contenants.length, 0);
+});
+
+test("the route filter panel restores combined criteria after a redraw", () => {
+  const html = filterPanel({ grade:"T3", min:30, water:true, targets:["col"] },true);
+  assert.match(html,/value="T3" selected/);
+  assert.match(html,/filter:min" value="30"/);
+  assert.match(html,/filter:water" checked/);
+  assert.match(html,/target:col" checked/);
+  assert.doesNotMatch(html,/target:lac" checked/);
+});
+
+test("comparing forecasts keeps the signs of time, water and reserve differences", () => {
+  const saved = {seconds:3600, water:1, energy:70};
+  assert.equal(compareForecast(saved), "");
+  assert.match(compareForecast({seconds:3480,water:1.25,energy:64},saved), /-2 min.*[+]0,25 L.*-6 pts/);
+});
+
+test("starting reserves are selected for one race and leave the profile unchanged", () => {
+  const athlete = { carbs: "low", carb_stock_g: 610 };
+  const selected = (runner, choice) =>
+    reserveControl(runner, choice).match(/data-do="reserve:([a-z]*)" aria-pressed="true"/)?.[1];
+  assert.equal(reserveControl(null), "");
+  assert.equal(selected({}), "normal");
+  assert.equal(selected({ carbs: "low" }), "low");
+  assert.equal(selected(athlete), "");
+  assert.equal(selected(athlete, "high"), "high");
+  assert.equal(selected(athlete), "");
+  assert.deepEqual(athlete, { carbs: "low", carb_stock_g: 610 });
+});
+
+test("the departure warning identifies the actual stop, never an unrelated supply alert", () => {
+  const events = [
+    { kind: "warning", code: "sac-vide", text: "Sac vide" },
+    { kind: "warning", code: "materiel-requis", text: "Piolet requis." },
+    { kind: "warning", code: "deshydratation", text: "Soif" },
+  ];
+  const result = { arrived: false, distance: 6850, missing: ["piolet"], events };
+  assert.deepEqual(forecastStop(result), { text: "Piolet requis.", fix: "gear:piolet" });
+  assert.equal(forecastStop({ ...result, arrived: true }), null);
+  assert.equal(forecastStop({ error: "Indisponible" }), null);
+  assert.equal(forecastStop({ ...result, events: events.slice(0, 1) }).fix, null);
+  assert.equal(forecastStop({ arrived: false, events: [] }).fix, null);
+});
+
+test("corrections lead to the relevant control and leave unknown reasons alone", () => {
+  assert.equal(correctionFor("withdrawal", { withdrawal: "water" }), "water");
+  assert.equal(correctionFor("withdrawal", { withdrawal: "energy" }), "food");
+  assert.equal(correctionFor("withdrawal", { withdrawal: "exhaustion" }), "effort");
+  assert.equal(correctionFor("withdrawal", {}), null);
+  assert.equal(correctionFor("orage"), "weather");
+  assert.equal(correctionFor("froid-sans-couche"), "layer");
+  assert.equal(correctionFor("materiel-requis", { missing: ["crampons","piolet"] }), "gear:crampons");
+  assert.equal(correctionFor("hors-mnt"), "route");
+});
+
+test("departure waits for the forecast, then prioritises a correction but keeps launch available", () => {
+  const waiting = departureControls();
+  assert.match(waiting.actions, /disabled/);
+  const ready = departureControls({ arrived: true, events: [] });
+  assert.match(ready.actions, /Démarrer/);
+  assert.doesNotMatch(ready.actions, /disabled|quand même/);
+  const stopped = departureControls({
+    arrived: false, distance: 6400, missing: ["piolet"],
+    events: [{ kind: "warning", code: "materiel-requis", text: "Piolet requis" }],
+  });
+  assert.match(stopped.verdict, /6,4 km.*Piolet requis/);
+  assert.match(stopped.actions, /fix:gear:piolet.*rc-primary.*launch.*Simuler quand même/);
+  const failed = departureControls({ error: "Tracé <invalide>" });
+  assert.match(failed.verdict, /Tracé &lt;invalide&gt;/);
+  assert.doesNotMatch(failed.actions, /disabled|fix:/);
 });

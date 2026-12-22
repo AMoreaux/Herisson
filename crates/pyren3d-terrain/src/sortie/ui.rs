@@ -6,7 +6,7 @@
 use super::bilan::{SlopeClass, StoredBilan};
 use super::clock::multiplier_text;
 use super::sim::{AlertKind, Gestion};
-use super::text::{alert_action, alert_question, comma, duration, hms, km, pace};
+use super::text::{alert_action, comma, duration, hms, km, pace};
 use crate::fantome::tz::{date_fr, paris_civil};
 use crate::physio::realiste_ui::{zone_color, Candidate};
 
@@ -15,7 +15,7 @@ pub const READY_PILL: &str = "Prêt · bougez, Espace ou Y (autoplay) pour parti
 pub const NO_ROUTE_PILL: &str =
     "Choisissez un itinéraire (Découvrir) ou une trace (T) pour l’autoplay";
 pub const PAUSED_PILL: &str = "En pause · Espace pour reprendre";
-pub const ARRIVAL_PILL: &str = "Arrivée · X pour terminer, Espace pour continuer à la main";
+pub const ARRIVAL_PILL: &str = "Fin du parcours automatique";
 pub const UNAVAILABLE_PILL: &str = "Disponible en mode Course";
 pub const INTERRUPTED_PILL: &str = "Dernière sortie interrompue";
 pub const SUNSET_PILL: &str = "Lumière figée, la nuit n’est pas rendue";
@@ -42,12 +42,9 @@ pub fn scene_time_text(unix_s: f64) -> String {
     format!("Heure simulée {}:{:02}", c.h, c.mi)
 }
 
-/// « Sortie en cours — 1:32:40. Quitter termine la sortie. »
+/// Confirm the end of the current run.
 pub fn guard_text(total_s: u32) -> String {
-    format!(
-        "Sortie en cours — {}. Quitter termine la sortie.",
-        hms(total_s)
-    )
+    format!("Terminer la sortie après {} ?", hms(total_s))
 }
 
 /// What the control bar shows.
@@ -96,14 +93,9 @@ pub fn bar_markup(v: &BarView<'_>) -> String {
         .enumerate()
         .map(|(i, m)| {
             format!(
-                r#"<button type="button" class="so-notch{on}" data-so="mult" data-i="{i}" aria-pressed="{p}" title="{title}">{t}</button>"#,
-                title = if v.auto {
-                    format!("Multiplicateur {}", multiplier_text(*m))
-                } else {
-                    "Autoplay seulement (6.5)".to_string()
-                },
-                on = if v.auto && i == v.mult_index { " is-on" } else { "" },
-                p = v.auto && i == v.mult_index,
+                r#"<button type="button" class="so-notch{on}" data-so="mult" data-i="{i}" aria-pressed="{p}" title="Multiplicateur {t}">{t}</button>"#,
+                on = if i == v.mult_index { " is-on" } else { "" },
+                p = i == v.mult_index,
                 t = multiplier_text(*m),
             )
         })
@@ -146,22 +138,12 @@ pub fn bar_markup(v: &BarView<'_>) -> String {
         ""
     };
     let jk_title = if v.auto {
-        "J / K : multiplicateur · Y : reprendre la main"
+        "J / K : multiplicateur"
     } else {
-        "Autoplay seulement (6.5) · Y : autoplay"
+        "Vitesse de simulation · J / K pour ajuster l’effort"
     };
-    let time_k = if v.auto {
-        "TEMPS"
-    } else {
-        "TEMPS · autoplay seulement"
-    };
-    let toggle = crate::destination::ui::toggle_markup(
-        v.auto && v.phase != "prete",
-        &multiplier_text(v.multipliers.get(v.mult_index).copied().unwrap_or(1.0)),
-    );
     format!(
-        r#"<div class="so-bar" role="group" aria-label="Sortie" data-phase="{phase}" data-auto="{auto}"><div class="so-row">{toggle}<span class="so-badge so-sr" id="so-badge">{badge}</span><span class="so-timer"><span class="so-k">Total</span><span class="so-v" id="so-total">{total}</span></span><span class="so-timer"><span class="so-k">En mouvement</span><span class="so-v" id="so-moving">{moving}</span></span><button type="button" class="so-btn" data-so="pause" id="so-pause" title="Pause · Espace">{pause}</button><span class="so-time" id="so-time"><span class="so-k">{time_k}</span>{jk}<span class="so-notches{dim}" role="group" aria-label="Multiplicateur" title="{jk_title}">{notches}</span></span><button type="button" class="so-btn so-end" data-so="end" title="Terminer · X">Terminer</button></div><div class="so-row so-row2">{route}{progress}<span class="so-scene" id="so-scene">{scene}</span><div class="so-gestion" role="group" aria-label="Gestion en autoplay">Décisions<button type="button" data-so="gestion" data-v="auto" aria-pressed="{ga}" title="Le coureur gère son sac et s’arrête en cas d’alerte">Auto</button><button type="button" data-so="gestion" data-v="demander" aria-pressed="{gd}" title="Valider chaque action du coureur">Me demander</button></div></div>{DEST_SLOT}</div>"#,
-        dim = if v.auto { "" } else { " is-dim" },
+        r#"<div class="so-bar" role="group" aria-label="Sortie" data-phase="{phase}" data-auto="{auto}"><div class="so-row"><span class="so-badge" id="so-badge">{badge}</span><span class="so-timer"><span class="so-k">Total</span><span class="so-v" id="so-total">{total}</span></span><span class="so-timer"><span class="so-k">En mouvement</span><span class="so-v" id="so-moving">{moving}</span></span><button type="button" class="so-btn" data-so="pause" id="so-pause" title="Pause · Espace">{pause}</button><span class="so-time" id="so-time"><span class="so-k">TEMPS</span>{jk}<span class="so-notches" role="group" aria-label="Multiplicateur" title="{jk_title}">{notches}</span></span><button type="button" class="so-btn so-end" data-so="end" title="Terminer · X">Terminer</button></div><div class="so-row so-row2">{route}{progress}<span class="so-scene" id="so-scene">{scene}</span><div class="so-gestion" role="group" aria-label="Gestion en autoplay">Décisions<button type="button" data-so="gestion" data-v="auto" aria-pressed="{ga}" title="Le coureur gère son sac et s’arrête en cas d’alerte">Auto</button><button type="button" data-so="gestion" data-v="demander" aria-pressed="{gd}" title="Valider chaque action du coureur">Me demander</button></div></div>{DEST_SLOT}</div>"#,
         phase = v.phase,
         auto = v.auto,
         badge = badge(v),
@@ -196,6 +178,8 @@ pub fn effort_bounds(s: &super::sim::Sortie, zone: u8) -> String {
     format!("{:.0}–{:.0} bpm", hr(b[z - 1]), hr(b[z]))
 }
 
+mod decision;
+
 pub fn alert_markup(kind: AlertKind, at_s: u32) -> String {
     decision_markup(kind, at_s, None)
 }
@@ -203,58 +187,24 @@ pub fn alert_markup(kind: AlertKind, at_s: u32) -> String {
 pub fn decision_markup(kind: AlertKind, at_s: u32, run: Option<&super::sim::Sortie>) -> String {
     use crate::physio::realiste_ui::zone_label;
     use AlertKind::*;
-    let blocked = matches!(kind, GearMissing { in_sac: false, .. });
-    let layer = |index: usize| run.and_then(|r| r.rt.thermal.as_ref()?.layers.get(index));
-    let (category, title, detail) = match kind {
-        AskEat { item } => {
-            let food = run.and_then(|r| r.rt.fuel.stock.get(item));
-            let detail = food.map(|f| format!("{} · {} g de glucides. L’absorption est progressive.",
-                f.nom, comma(f.glucides_g,1))).unwrap_or_default();
-            ("Alimentation", "Prendre une portion ?", detail)
-        }
-        AskDrink => {
-            let ml = run.map_or(0.,|r|{
-                let sip = r.rt.engine.params.hydratation.gorgee_ml;
-                let left = r.rt.hydration.as_ref().map_or(0.,|h| h.water_left_l()*1000.);
-                (((r.loss_since_drink_l()*1000.+1e-8)/sip).floor()*sip).min(left)
-            });
-            ("Hydratation","Boire maintenant ?",format!("Prendre {ml:.0} ml en fonction des pertes estimées depuis la dernière prise."))
-        }
-        AskShell { index } => {
-            let text=layer(index).map(|l|format!("Les précipitations commencent. {} protège les autres couches, mais peut te donner chaud.", l.nom)).unwrap_or_default();
-            ("Météo","Enfiler une couche imperméable ?",text)
-        }
-        AskLayer { index,worn } => {
-            let (question,state)=if worn { ("Ajouter une couche ?","Froid") } else { ("Retirer une couche ?","Chaleur") };
-            let text=layer(index).map(|l| format!("{} · 30 s à l’arrêt. {state} depuis 5 min.",l.nom)).unwrap_or_default();
-            ("Confort thermique",question,text)
-        }
-        Sunset => ("Luminosité","Fin de journée","À partir d’une heure avant le coucher du soleil, l’éclairage reste fixe dans la simulation.".into()),
-        AskRefill{..} => ("Point d’eau","Remplir les flasques ?", "Le temps de remplissage compte dans le chrono.".into()),
-        NonPotable{..} => ("Point d’eau","Potabilité non confirmée","Le modèle ne garantit pas la qualité de cette eau.".into()),
-        FlasksEmpty => ("Hydratation","Flasques vides","Aucune eau à boire avant le prochain remplissage. Tu peux réduire l’effort.".into()),
-        Dehydrated => ("Hydratation","Déficit hydrique au-delà de 2 %","Dans la simulation, l’intensité maximale diminue. Ajuste ta cible ou reprends la main.".into()),
-        LowReserves => ("Énergie","Réserves à 25 % ou moins","Le plafond d’intensité diminue. Ajuste ta cible ou reprends la main pour gérer le sac.".into()),
-        SacEmpty => ("Alimentation","Plus de vivres dans le sac","Le moteur continue à puiser dans tes réserves. Tu peux adapter ton effort.".into()),
-        NoPlan => ("Alimentation","45 min sans apport","Aucun plan actif. Reprends la main pour gérer tes portions.".into()),
-        SouffleTwice => ("Effort","Souffle épuisé deux fois","Deux épuisements en 10 min. Baisse l’intensité ou conserve ta cible.".into()),
-        ColdNoLayer => ("Température","Froid persistant","Aucune couche supplémentaire dans le sac. La récupération du souffle ralentit.".into()),
-        GearMissing{in_sac,..} => {
-            let cause = run.and_then(|r| r.gear_block.map(|b| b.detail(r.rt.gear.as_ref())))
-                .unwrap_or_else(|| alert_question(kind).into());
-            if in_sac {
-                ("Terrain","Équiper le matériel ?",format!("{cause} · Le chrono avance pendant l’arrêt."))
-            } else {
-                ("Terrain","Passage bloqué",format!("{cause}. Choisis un autre passage en manuel ou termine la sortie."))
-            }
-        }
-        GroundFreezes{in_sac} => {
-            let text = if in_sac {"Les crampons sont dans le sac. Les mettre prend 2 min."} else {"Pas de crampons dans le sac. Certains passages peuvent devenir impraticables."};
-            ("Météo","Le sol gèle",text.into())
-        }
-        Storm{in_min} => ("Météo","Orage annoncé",format!("Dans {in_min} min selon la prévision. La simulation ne modélise pas la foudre.")),
-        AskRefuge{..}|RefugeClosed{..}|RefugeUnverified{..} => ("Refuge",alert_question(kind),"Les arrêts sont inclus dans le temps de course.".into()),
-        _ => ("Parcours",alert_question(kind),"Vérifie la suite de ton parcours avant de reprendre.".into()),
+    let blocked = matches!(kind, GearMissing { in_sac: false, .. } | OffDem);
+    let decision::Decision {
+        category,
+        title,
+        cause,
+        impact,
+        action,
+    } = decision::describe(kind, run);
+    let (description, effect) = if impact.is_empty() {
+        ("so-detail", String::new())
+    } else {
+        (
+            "so-detail so-impact",
+            format!(
+                r#"<div id="so-impact"><span>Impact</span><strong>{}</strong></div>"#,
+                esc(&impact)
+            ),
+        )
     };
     let mut stats = String::new();
     let mut intensity = String::new();
@@ -262,25 +212,49 @@ pub fn decision_markup(kind: AlertKind, at_s: u32, run: Option<&super::sim::Sort
     let mut meteo = String::new();
     if let Some(s) = run {
         distance = format!(" · {}", km(s.cursor_d));
-        if let Some(c) = s.meteo.conditions {
+        let show_weather = matches!(
+            kind,
+            ColdNoLayer | AskLayer { .. } | AskShell { .. } | Storm { .. }
+        );
+        if let Some(c) = s.meteo.conditions.filter(|_| show_weather) {
             meteo = format!(
                 r#"<div class="so-conditions"><span>{} · {} °C · vent {} km/h</span><a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo (CC BY 4.0)</a></div>"#,
                 esc(c.label()),
-                comma(c.t_c, 1),
+                comma(if c.t_c.abs() < 0.05 { 0. } else { c.t_c }, 1),
                 comma(c.wind_kmh(), 0)
             );
         }
-        let water = s.rt.hydration.as_ref().map_or(0., |h| h.water_left_l());
-        let carbs: f64 =
-            s.rt.fuel
-                .stock
-                .iter()
-                .fold(0., |total, f| total + f.glucides_g * f64::from(f.left));
-        let energy = 100. * s.rt.state.glycogen_g / s.rt.engine.athlete.glycogen0_g.max(1.);
-        stats = format!(
-            r#"<div class="so-metrics"><span>Réserves<b>{energy:.0} %</b></span><span>Eau restante<b>{} L</b></span><span>Glucides en sac<b>{carbs:.0} g</b></span></div>"#,
-            comma(water, 2)
+        let stocks = matches!(
+            kind,
+            AskEat { .. } | NoPlan | AskRefuge { .. } | RefugeUnverified { .. }
         );
+        if matches!(kind, LowReserves | SacEmpty) {
+            let energy = 100. * s.rt.state.glycogen_g / s.rt.engine.athlete.glycogen0_g.max(1.);
+            stats.push_str(&format!("<span>Glycogène<b>{energy:.0} %</b></span>"));
+        }
+        if stocks
+            || matches!(
+                kind,
+                AskDrink | Dehydrated | AskRefill { .. } | NonPotable { .. }
+            )
+        {
+            let water = s.rt.hydration.as_ref().map_or(0., |h| h.water_left_l());
+            stats.push_str(&format!(
+                "<span>Eau restante<b>{} L</b></span>",
+                comma(water, 2)
+            ));
+        }
+        if stocks || matches!(kind, LowReserves | RefugeClosed { .. }) {
+            let carbs =
+                s.rt.fuel
+                    .stock
+                    .iter()
+                    .fold(0., |total, f| total + f.glucides_g * f64::from(f.left));
+            stats.push_str(&format!("<span>Glucides en sac<b>{carbs:.0} g</b></span>"));
+        }
+        if !stats.is_empty() {
+            stats = format!(r#"<div class="so-metrics">{stats}</div>"#);
+        }
         if let Some(i) = s.rt.control.intensity.filter(|_| !blocked) {
             intensity = format!(
                 r#"<div class="so-effort"><div><b>Intensité à la reprise</b><output>{i} %</output></div><input type="range" min="0" max="100" step="1" value="{i}" data-intensity="alert" aria-label="Intensité à la reprise"></div>"#
@@ -295,33 +269,28 @@ pub fn decision_markup(kind: AlertKind, at_s: u32, run: Option<&super::sim::Sort
             );
         }
     }
-    let primary=alert_action(kind).map(|label|format!(r#"<button type="button" class="so-btn so-primary" data-so="alert-apply">{}</button>"#,esc(label))).unwrap_or_default();
-    let options = if blocked {
-        r#"<button type="button" class="so-btn so-primary" data-so="alert-hand">Reprendre la main</button><button type="button" class="so-btn" data-so="end">Terminer la sortie</button>"#.to_string()
-    } else {
-        let skip = if matches!(kind, GearMissing { .. }) {
-            "Passer en manuel"
-        } else if primary.is_empty() {
-            "Reprendre la course"
-        } else {
-            "Passer cette fois"
-        };
-        let hand = if matches!(kind, GearMissing { .. }) {
-            ""
-        } else {
-            r#"<button type="button" class="so-btn so-hand" data-so="alert-hand">Reprendre la main</button>"#
-        };
+    let primary=action.as_deref().map(|label|format!(r#"<button type="button" class="so-btn so-primary" data-so="alert-apply">{}</button>"#,esc(label))).unwrap_or_default();
+    let options = if matches!(kind, GearMissing { .. } | OffDem) {
         let main = if primary.is_empty() { "so-primary" } else { "" };
         format!(
-            r#"{primary}<button type="button" class="so-btn {main}" data-so="alert-continue">{skip}</button>{hand}"#
+            r#"{primary}<button type="button" class="so-btn {main}" data-so="end">Terminer la sortie</button>"#
+        )
+    } else {
+        let (skip, main) = if primary.is_empty() {
+            ("Reprendre la course", "so-primary")
+        } else {
+            ("Passer cette fois", "")
+        };
+        format!(
+            r#"{primary}<button type="button" class="so-btn {main}" data-so="alert-continue">{skip}</button>"#
         )
     };
     format!(
-        r#"<div class="so-alert" role="alertdialog" aria-modal="true" aria-labelledby="so-alert-t" aria-describedby="so-detail" data-kind="{}"><div class="so-alert-k"><b>{category}</b><span>En pause · {}{distance}</span></div><h2 class="so-alert-t" id="so-alert-t">{}</h2><p id="so-detail">{}</p>{meteo}{stats}{intensity}<div class="so-guard-b">{options}</div></div>"#,
+        r#"<div class="so-alert" role="alertdialog" aria-modal="true" aria-labelledby="so-alert-t" aria-describedby="{description}" data-kind="{}"><h2 class="so-alert-t" id="so-alert-t">{}</h2><div class="so-alert-k"><b>{category}</b><span>En pause · {}{distance}</span></div><p id="so-detail">{}</p>{effect}{meteo}{stats}{intensity}<div class="so-guard-b">{options}</div></div>"#,
         kind.key(),
-        hms(at_s),
         esc(title),
-        esc(&detail)
+        hms(at_s),
+        esc(&cause),
     )
 }
 
@@ -404,11 +373,15 @@ fn chart(b: &StoredBilan, axis: Axis) -> String {
         Axis::Time => hms(x_max as u32),
     };
     format!(
-        r#"<div class="so-chart" data-series="{series}" data-curves="{curves}" data-events="{events}"><div class="so-chart-h"><span class="so-k">Altitude, FC et énergie</span><span class="so-legend"><i class="l-alt"></i>Altitude {lo:.0}–{hi:.0}&#8239;m <i class="l-hr"></i>FC {rlo:.0}–{rhi:.0} <i class="l-en"></i>Énergie</span><span class="so-axis" role="group" aria-label="Axe"><button type="button" data-so="axis" data-v="distance" aria-pressed="{d}">Distance</button><button type="button" data-so="axis" data-v="temps" aria-pressed="{t}">Temps</button></span></div><svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" class="so-svg" role="img" aria-label="Altitude, FC et énergie selon la {ax}"><path class="so-alt" d="{alt}"/>{marks}<path class="so-hr" d="{hr}"/><path class="so-en" d="{en}"/></svg><div class="so-chart-f"><span>0</span><span>{end}</span></div></div>"#,
+        r#"<div class="so-chart" data-series="{series}" data-curves="{curves}" data-endurance="{endurance}" data-events="{events}" data-incidents="{incidents}"><div class="so-chart-h"><span class="so-k">Altitude, FC et énergie</span><span class="so-legend"><i class="l-alt"></i>Altitude {lo:.0}–{hi:.0}&#8239;m <i class="l-hr"></i>FC {rlo:.0}–{rhi:.0} <i class="l-en"></i>Énergie</span><span class="so-axis" role="group" aria-label="Axe"><button type="button" data-so="axis" data-v="distance" aria-pressed="{d}">Distance</button><button type="button" data-so="axis" data-v="temps" aria-pressed="{t}">Temps</button></span></div><svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" class="so-svg" role="img" aria-label="Altitude, FC et énergie selon la {ax}"><path class="so-alt" d="{alt}"/>{marks}<path class="so-hr" d="{hr}"/><path class="so-en" d="{en}"/></svg><div class="so-chart-f"><span>0</span><span>{end}</span></div></div>"#,
         series = esc(&serde_json::to_string(s).unwrap_or_default()),
+        endurance = esc(
+            &serde_json::to_string(&b.analysis.as_ref().map(|a| &a.endurance)).unwrap_or_default()
+        ),
         curves = esc(
             &serde_json::to_string(&b.analysis.as_ref().map(|a| &a.curves)).unwrap_or_default()
         ),
+        incidents = esc(&serde_json::to_string(&b.incidents).unwrap_or_default()),
         events = esc(&serde_json::to_string(&b.events).unwrap_or_default()),
         lo = h_lo,
         hi = h_hi,
@@ -449,7 +422,7 @@ pub fn physio_section(p: &super::bilan::PhysioBilan) -> String {
             ("Jambes", q.legs),
             ("Bras", q.arms),
             ("Mental", q.mental),
-            ("Digestion", q.gut),
+            ("Fatigue digestive", q.gut),
             ("Stress thermique", q.thermal),
         ]
         .into_iter()
@@ -474,12 +447,18 @@ pub fn physio_section(p: &super::bilan::PhysioBilan) -> String {
         |g| format!("{}&#8239;g/h", comma(nonneg(g), 0)),
     );
     format!(
-        r#"<section class="so-sec" data-so-physio><h3>Physiologie</h3><dl><dt>Chaleur sur la FC</dt><dd>{heat}</dd><dt>Dérive cardiaque à la fin</dt><dd>+{}&#8239;%</dd><dt>Sueur au plus fort</dt><dd>{}&#8239;L/h (g<sub>T</sub> {})</dd><dt>Estomac au plus plein</dt><dd>{}&#8239;L d’eau · {}&#8239;g de glucides</dd><dt>Digestion chargée</dt><dd>{}</dd><dt>Apport visé</dt><dd>{plan}</dd>{loads}<dt>Fatigue musculaire durable</dt><dd>{}&#8239;% · D− excentrique {}&#8239;m</dd><dt>Surcoût · plafond de descente</dt><dd>+{}&#8239;% · {}&#8239;m/s</dd></dl></section>"#,
+        r#"<section class="so-sec" data-so-physio><h3>Physiologie</h3><dl><dt>Chaleur sur la FC</dt><dd>{heat}</dd><dt>Dérive cardiaque à la fin</dt><dd>+{}&#8239;%</dd><dt>Sueur au plus fort</dt><dd>{}&#8239;L/h (g<sub>T</sub> {})</dd><dt>Eau dans l’estomac au maximum</dt><dd>{}&#8239;L</dd><dt>Glucides en attente au maximum</dt><dd>{}&#8239;g de glucides</dd><dt>Temps au-dessus de {}&#8239;g en attente</dt><dd>{}</dd><dt>Apport visé</dt><dd>{plan}</dd>{loads}<dt>Fatigue musculaire durable</dt><dd>{}&#8239;% · D− excentrique {}&#8239;m</dd><dt>Surcoût · plafond de descente</dt><dd>+{}&#8239;% · {}&#8239;m/s</dd></dl></section>"#,
         comma(nonneg(p.drift_end * 100.0), 1),
         comma(nonneg(p.sweat_max_l_h), 2),
         comma(nonneg(p.g_t_at_max), 2),
         comma(nonneg(p.gastric_water_max_l), 2),
         comma(nonneg(p.gastric_carbs_max_g), 0),
+        comma(
+            crate::physio::params::Params::v1()
+                .alimentation
+                .seuil_digestion_g,
+            0
+        ),
         if p.digestion_s > 0 {
             hms(p.digestion_s)
         } else {
@@ -500,6 +479,42 @@ fn brief_time(seconds: u32) -> String {
     }
 }
 
+fn thermal_section(b: &StoredBilan) -> String {
+    let mut rows = String::new();
+    if let Some(history) = b.physio.and_then(|p| p.thermal_history) {
+        for (source, seconds, peak) in [
+            ("à la chaleur", history.heat_s, history.heat_peak),
+            ("au froid", history.cold_s, history.cold_peak),
+        ] {
+            rows.push_str(&format!(
+                "<dt>Exposition {source}</dt><dd>{}</dd><dt>Pic de fatigue liée {source}</dt><dd>{}&#8239;%</dd>",
+                hms(seconds),
+                comma(100. * peak, 1)
+            ));
+        }
+    }
+    if let Some(th) = b.thermal {
+        let sum: f64 = th.band_s.iter().sum();
+        if sum > 0. {
+            rows.push_str(&format!(
+                "<dt>Isolation sous / dans / au-dessus de la plage (IREQ)</dt><dd>{:.0} / {:.0} / {:.0}&#8239;%</dd><dt>Tenue trop légère</dt><dd>{}</dd>",
+                th.band_s[0] / sum * 100.,
+                th.band_s[1] / sum * 100.,
+                th.band_s[2] / sum * 100.,
+                hms(th.froid_s.round() as u32),
+            ));
+        }
+        rows.push_str(&format!(
+            "<dt>Changements de couche</dt><dd>{}</dd>",
+            th.changes
+        ));
+    }
+    if rows.is_empty() {
+        return rows;
+    }
+    format!(r#"<section class="so-sec"><h3>Thermique</h3><dl>{rows}</dl></section>"#)
+}
+
 fn debrief(b: &StoredBilan) -> String {
     let Some(a) = &b.analysis else {
         return String::new();
@@ -509,6 +524,20 @@ fn debrief(b: &StoredBilan) -> String {
     let energy = 100. * n.glycogen_end_g / n.glycogen_start_g.max(1.);
     let z5 = 100. * f64::from(t.zone_s[5]) / f64::from(t.total_s.max(1));
     let mut highlights = Vec::new();
+    if let Some(cause) = &a.withdrawal {
+        highlights.push(format!(
+            "<span class='db-stop'>Abandon simulé · {}</span>",
+            esc(cause)
+        ));
+    }
+    for (label, seconds) in [
+        ("Marche imposée", a.forced_walk_s),
+        ("Récupération imposée", a.forced_rest_s),
+    ] {
+        if seconds > 0 {
+            highlights.push(format!("<span>{label} · {}</span>", brief_time(seconds)));
+        }
+    }
     if let Some(reason) = &a.blocked {
         highlights.push(format!(
             "<span class='db-stop'>Passage bloqué · {}</span>",
@@ -518,7 +547,13 @@ fn debrief(b: &StoredBilan) -> String {
     if z5 >= 1. {
         highlights.push(format!("<span>{z5:.0} % du temps en Z5</span>"));
     }
-    if let Some(th) = b.thermal.filter(|v| v.froid_s >= 1.) {
+    if let Some(history) = b.physio.and_then(|p| p.thermal_history) {
+        for (label, seconds) in [("Chaleur", history.heat_s), ("Froid", history.cold_s)] {
+            if seconds > 0 {
+                highlights.push(format!("<span>{label} · {}</span>", brief_time(seconds)));
+            }
+        }
+    } else if let Some(th) = b.thermal.filter(|v| v.froid_s >= 1.) {
         highlights.push(format!(
             "<span>{} de froid</span>",
             brief_time(th.froid_s.round() as u32)
@@ -531,10 +566,12 @@ fn debrief(b: &StoredBilan) -> String {
         ));
     }
     highlights.push(format!(
-        "<span class='{}'>{energy:.0} % de glycogène restant</span>",
+        "<span class='{}'>{energy:.0} % de glycogène restant (estimé)</span>",
         if energy > 25. { "db-ok" } else { "db-stop" }
     ));
-    let advice = if a.blocked.is_some() {
+    let advice = if a.withdrawal.is_some() {
+        "La récupération n’a pas suffi pour poursuivre. Revois le départ et les ravitaillements du parcours."
+    } else if a.blocked.is_some() {
         "Vérifie le matériel requis sur ce passage avant de repartir."
     } else if b.souffle_empties > 0 {
         "Pour retrouver de la réserve, baisse l’intensité après les passages exigeants."
@@ -578,7 +615,7 @@ fn strategy(b: &StoredBilan) -> String {
             .map_or("Sans objectif".into(), |g| format!("{g:.0} g/h")),
         format!("{:.0} g/h ingérés", n.rate_g_h),
     );
-    if let Some(time) = a.forecast_s {
+    if let Some(time) = a.forecast_s.filter(|_| a.comparison.is_none()) {
         row(
             "Temps total",
             hms(time),
@@ -626,11 +663,23 @@ fn strategy(b: &StoredBilan) -> String {
     if climbs.is_empty() {
         climbs.push_str("<li>Aucune montée de 30 m ou plus</li>");
     }
+    let detail = a
+        .dietary_used_g
+        .map(|g| format!(" dont {g:.0} g issus des apports"))
+        .unwrap_or_default();
+    let comparison = a
+        .comparison
+        .as_ref()
+        .map(|metrics| {
+            let data = esc(&serde_json::to_string(metrics).unwrap_or_default());
+            format!(r#"<div data-plan-comparison="{data}"></div>"#)
+        })
+        .unwrap_or_default();
     format!(
-        r#"<section class="db-plan"><table><thead><tr><th>Stratégie</th><th>Prévu</th><th>Réalisé</th></tr></thead><tbody>{rows}</tbody></table>
+        r#"{comparison}<section class="db-plan"><table><thead><tr><th>Stratégie</th><th>Prévu</th><th>Réalisé</th></tr></thead><tbody>{rows}</tbody></table>
         <p>Intensité et effort moyens en mouvement · Effort mesuré en % de réserve cardiaque</p>
-        <div class="db-carbs">Glucides <b>{:.0} g ingérés</b> <b>{:.0} g absorbés</b> <b>{:.0} g consommés</b></div>
-        </section><details class="db-more"><summary>Arrêts et montées · {} d’arrêt</summary>
+        <div class="db-carbs">Glucides <b>{:.0} g ingérés</b> <b>{:.0} g absorbés</b> <b>{:.0} g consommés</b>{detail}</div>
+        </section><details class="db-more" data-report="stops"><summary>Arrêts et montées · {} d’arrêt</summary>
         <div class="so-cols"><div>Temps par cause, hors pauses du jeu<ul>{stops}</ul></div>
         <div>Vitesse ascensionnelle en mouvement<ul>{climbs}</ul></div></div></details>"#,
         n.eaten_g,
@@ -647,6 +696,7 @@ pub fn bilan_markup(
     axis: Axis,
 ) -> String {
     let t = &b.totals;
+    let run_id = esc(b.run_id.as_deref().unwrap_or_default());
     let name = b.name.clone().unwrap_or_else(|| "Sortie libre".to_string());
     let start = b.start_unix_s as i64;
     let c = paris_civil(start);
@@ -658,7 +708,13 @@ pub fn bilan_markup(
         .collect();
     let state = if b.interrupted {
         "Interrompue"
-    } else if b.shortened_m.is_some() || b.analysis.as_ref().is_some_and(|a| a.blocked.is_some()) {
+    } else if b.analysis.as_ref().is_some_and(|a| a.withdrawal.is_some()) {
+        "Abandon simulé"
+    } else if b.shortened_m.is_some()
+        || b.analysis
+            .as_ref()
+            .is_some_and(|a| a.blocked.is_some() || !a.completed)
+    {
         "Sortie écourtée"
     } else {
         "Terminée"
@@ -667,7 +723,7 @@ pub fn bilan_markup(
     let debrief = debrief(b);
     let strategy = strategy(b);
     let head = format!(
-        r#"<header class="so-bh"><div><p class="so-bt" id="so-bt">{name}</p><p class="so-bsub">{date} · départ de la scène {h}:{mi:02} · <span class="so-state" data-state="{sk}">{state}</span>{partial}</p></div><button type="button" class="so-close" data-so="close-bilan" aria-label="Fermer le bilan">×</button></header>"#,
+        r#"<header class="so-bh"><div><p class="so-bt" id="so-bt">{name}</p><p class="so-bsub">{date} · départ à {h}:{mi:02} · <span class="so-state" data-state="{sk}">{state}</span>{partial}</p></div><button type="button" class="so-close" data-so="close-bilan" aria-label="Fermer le bilan">×</button></header>"#,
         name = esc(&name),
         date = date_fr(start),
         h = c.h,
@@ -811,20 +867,7 @@ pub fn bilan_markup(
         ),
         None => nutrition,
     };
-    let thermal = match &b.thermal {
-        Some(th) => {
-            let sum: f64 = th.band_s.iter().sum::<f64>().max(1e-9);
-            format!(
-                r#"<section class="so-sec"><h3>Thermique</h3><dl><dt>Sous / dans / au-dessus de la plage (IREQ)</dt><dd>{:.0} / {:.0} / {:.0}&#8239;%</dd><dt>« Vous avez froid »</dt><dd>{}</dd><dt>Changements de couche</dt><dd>{}</dd></dl></section>"#,
-                th.band_s[0] / sum * 100.0,
-                th.band_s[1] / sum * 100.0,
-                th.band_s[2] / sum * 100.0,
-                duration(th.froid_s),
-                th.changes
-            )
-        }
-        None => String::new(),
-    };
+    let thermal = thermal_section(b);
     let souffle = format!(
         r#"<section class="so-sec"><h3>Souffle et mode de jeu</h3><dl><dt>Vidanges du Souffle</dt><dd>{}</dd><dt>{}</dt><dd>{}</dd></dl></section>"#,
         b.souffle_empties,
@@ -861,7 +904,7 @@ pub fn bilan_markup(
                 .map(|(k, v)| format!("<li>{} · {}</li>", esc(k), esc(v)))
                 .collect();
             format!(
-                r#"<div class="so-est"><p class="so-k">Comparaison à l’estimation Découvrir</p><p>Estimé {} · réalisé en mouvement {} · écart {}{}&#8239;%</p><ul class="so-causes">{}</ul></div>"#,
+                r#"<div class="so-est"><p class="so-k">Comparaison au temps de référence du parcours</p><p>Estimé {} · réalisé en mouvement {} · écart {}{}&#8239;%</p><ul class="so-causes">{}</ul></div>"#,
                 hms(e.estimated_s.round() as u32),
                 hms(e.moving_s.round() as u32),
                 if e.gap_pct >= 0.0 { "+" } else { "−" },
@@ -874,7 +917,7 @@ pub fn bilan_markup(
             b.totals.distance_m,total)).unwrap_or_default(),
     };
     let compare = if candidates.is_empty() {
-        r#"<p class="so-note">Aucune trace affichée ne suit ce parcours (même départ, même arrivée, 80 % du tracé ; fantômes exclus).</p>"#.to_string()
+        r#"<p class="so-note">Aucune trace comparable sur ce parcours.</p>"#.to_string()
     } else {
         candidates
             .iter()
@@ -904,7 +947,7 @@ pub fn bilan_markup(
         Export::Gone => format!(r#"<button type="button" class="so-btn" data-so="export" disabled aria-disabled="true" title="{EXPORT_GONE}">Exporter le fantôme (GPX)</button>"#),
     };
     format!(
-        r#"<div class="so-bilan" role="dialog" aria-modal="true" aria-labelledby="so-bt">{head}<div class="so-body">{debrief}<div class="so-figs">{figures}</div>{chart}{strategy}{wildlife}<details class="db-more"><summary>Physiologie, équipement et météo</summary><p>{play}</p><div class="so-cols"><section class="so-sec"><h3>Temps par zone de FC</h3>{basis}{zones}</section>{nutrition}{water}{thermal}{materiel}{meteo}{souffle}{physio}</div></details><details class="db-more"><summary>Événements et comparaison des traces</summary><section class="so-sec so-events"><h3>Événements clés</h3><ol>{events}</ol></section><section class="so-sec">{estimate}{destination}<div class="rb-compare">{compare}</div></section></details>{credit}</div><footer class="so-foot">{export_btn}<button type="button" class="so-btn" data-so="delete-bilan">Supprimer ce bilan</button><button type="button" class="so-btn so-primary" data-so="close-bilan">Fermer</button></footer></div>"#,
+        r#"<div class="so-bilan" role="dialog" aria-modal="true" aria-labelledby="so-bt">{head}<div class="so-body">{debrief}<div class="so-figs">{figures}</div>{chart}{strategy}{wildlife}<details class="db-more" data-report="body"><summary>Physiologie, équipement et météo</summary><p class="so-sub" data-report="play">{play}</p><div class="so-cols"><section class="so-sec"><h3>Zones cardiaques</h3>{basis}{zones}</section>{nutrition}{water}{thermal}{souffle}{physio}</div><div class="so-cols" data-report="conditions">{materiel}{meteo}</div></details><details class="db-more" data-report="route"><summary>Événements et comparaison des traces</summary><section class="so-sec so-events"><h3>Événements clés</h3><ol>{events}</ol></section><section class="so-sec">{estimate}{destination}<div class="rb-compare">{compare}</div></section></details>{credit}</div><footer class="so-foot"><button type="button" class="so-btn" data-feedback="bilan" data-run-id="{run_id}" aria-haspopup="dialog">Donner un avis</button>{export_btn}<button type="button" class="so-btn" data-so="delete-bilan">Supprimer ce bilan</button><button type="button" class="so-btn so-primary" data-so="close-bilan">Fermer</button></footer></div>"#,
         wildlife = if b.wildlife.iter().all(|n| *n == 0) {
             String::new()
         } else {
@@ -928,13 +971,13 @@ pub fn bilan_markup(
             )
         },
         basis = if b.analysis.is_some() {
-            "<p class=so-sub>FC moyenne et zones sur le temps total, arrêts compris</p>"
+            "<p class=so-sub>Arrêts compris</p>"
         } else {
             "<p class=so-sub>Ancien bilan · FC moyenne en mouvement, zones sur le temps total</p>"
         },
         chart = chart(b, axis),
         play = format_args!(
-            "{} · Durée réelle jouée {}",
+            "{} · Temps de jeu {}",
             modes.join(", "),
             brief_time(b.real_played_s.round() as u32)
         ),
@@ -1015,10 +1058,113 @@ pub fn slope_rows(classes: &[SlopeClass; 3]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::physio::materiel::{Class, Label, Missing};
+    use crate::physio::model::{tests::athlete, Engine};
+    use crate::physio::session::Realiste;
     use crate::sortie::bilan::{KeyEvent, Nutrition, Totals, VsEstimate};
+    use crate::sortie::sim::{SimWeather, Sortie};
+    use crate::weather::{ScenarioId, Source};
+
+    fn rainy_run() -> Sortie {
+        let mut s = Sortie::new(
+            Realiste::new(Engine::new(athlete())),
+            None,
+            Default::default(),
+        );
+        s.rt.control.set_intensity(65);
+        s.meteo.conditions = SimWeather::Fixed {
+            values: ScenarioId::Pluie.scenario().values,
+            source: Source::Scenario(ScenarioId::Pluie),
+        }
+        .at(0., 1500.);
+        s
+    }
+
+    #[test]
+    fn decision_keeps_only_relevant_conditions_and_stocks() {
+        use AlertKind::*;
+        let s = rainy_run();
+        let panel = |kind| decision_markup(kind, 3600, Some(&s));
+        for kind in [
+            AskEat { item: 0 },
+            NoPlan,
+            AskDrink,
+            Dehydrated,
+            LowReserves,
+        ] {
+            let html = panel(kind);
+            assert!(!html.contains("so-conditions") && !html.contains("Open-Meteo"));
+            assert!(html.contains(r#"data-intensity="alert""#));
+        }
+        assert!(!panel(AskDrink).contains("Glucides en sac"));
+        assert!(!panel(LowReserves).contains("Eau restante"));
+        for kind in [AskShell { index: 0 }, ColdNoLayer, Storm { in_min: 5 }] {
+            let html = panel(kind);
+            assert!(html.contains("so-conditions") && html.contains("Open-Meteo"));
+            assert!(!html.contains("so-metrics"));
+        }
+        let frost = panel(GroundFreezes { in_sac: true });
+        assert!(frost.contains("Sans crampons") && frost.contains("2,2 km/h"));
+        assert!(frost.contains("Chausser (2 min)") && !frost.contains("so-metrics"));
+        let mut near_zero = rainy_run();
+        near_zero.meteo.conditions.as_mut().unwrap().t_c = -0.02;
+        let cold = decision_markup(ColdNoLayer, 3600, Some(&near_zero));
+        assert!(cold.contains("0,0 °C") && !cold.contains("−0,0 °C"));
+        let sunset = panel(Sunset);
+        assert!(!sunset.contains("so-metrics") && !sunset.contains("so-conditions"));
+        assert!(!sunset.contains("chrono") && !sunset.contains("so-impact"));
+        assert!(sunset.contains(r#"aria-describedby="so-detail""#));
+        assert!(sunset.contains("alert-continue") && sunset.contains("data-intensity"));
+    }
+
+    #[test]
+    fn gear_decision_preserves_required_choices_without_pack_summary() {
+        let s = rainy_run();
+        for in_sac in [true, false] {
+            let kind = AlertKind::GearMissing {
+                missing: Missing::Crampons,
+                class: Class::Glacier,
+                label: Label::Glacier,
+                deg: 14,
+                at_m: 6100,
+                in_sac,
+            };
+            let html = decision_markup(kind, 60, Some(&s));
+            assert!(!html.contains("so-metrics") && !html.contains("so-conditions"));
+            assert!(html.contains(r#"data-so="end""#) && !html.contains("alert-continue"));
+            assert_eq!(html.contains("alert-apply"), in_sac);
+            assert_eq!(html.contains("data-intensity"), in_sac);
+        }
+    }
+
+    #[test]
+    fn drink_decision_respects_thirst_and_does_not_spend_stock() {
+        use crate::physio::hydratation::{Contenant, Hydration, SweatProfile};
+        let mut s = rainy_run();
+        let engine = &s.rt.engine;
+        let sweat = SweatProfile::of(engine.params, None, &engine.zones);
+        let mut water = Hydration::new(sweat, engine.athlete.mass_kg);
+        water.load(&[Contenant {
+            nom: "Flasque".into(),
+            contenance_l: 0.5,
+            quantite: 1,
+            masse_vide_g: None,
+            plein_au_depart: true,
+            filtre: false,
+            copie: Default::default(),
+        }]);
+        water.lost_l = 0.5;
+        s.rt.hydration = Some(water);
+        s.rt.nutrition.thirst = 0.;
+        let html = decision_markup(AlertKind::AskDrink, 1800, Some(&s));
+        assert!(html.contains("150 ml") && html.contains("0,50 L"), "{html}");
+        assert_eq!(s.rt.hydration.as_ref().unwrap().water_left_l(), 0.5);
+    }
 
     fn bilan() -> StoredBilan {
         StoredBilan {
+            incidents: None,
+            run_id: None,
             analysis: None,
             wildlife: [0; 7],
             version: 1,
@@ -1103,6 +1249,18 @@ mod tests {
     }
 
     #[test]
+    fn feedback_references_the_displayed_run_and_supports_old_saves() {
+        let mut b = StoredBilan::from_json(&bilan().to_json()).unwrap();
+        assert_eq!(b.run_id, None);
+        b.run_id = Some("6ccd5e2e-8a64-465e-985d-9949b9949c1b".into());
+        let loaded = StoredBilan::from_json(&b.to_json()).unwrap();
+        let html = bilan_markup(&loaded, &[], Export::Ready, Axis::Distance);
+        assert!(html.contains(
+            r#"data-feedback="bilan" data-run-id="6ccd5e2e-8a64-465e-985d-9949b9949c1b""#
+        ));
+    }
+
+    #[test]
     fn bilan_screen_has_every_quantity_and_the_credit() {
         let html = bilan_markup(&bilan(), &[], Export::Ready, Axis::Distance);
         for s in [
@@ -1163,19 +1321,18 @@ mod tests {
         assert!(
             html.contains("AUTOPLAY ×20") && html.contains("1:32:40") && html.contains("is-unsure")
         );
+        assert!(!html.contains("data-so=\"manuel\""));
         assert!(html.contains("Heure simulée 13:42"));
         assert!(html.contains("J / K : multiplicateur"));
-        assert_eq!(
-            badge(&BarView {
-                auto: false,
-                ..v.clone()
-            }),
-            "MANUEL"
-        );
-        assert_eq!(
-            guard_text(5_560),
-            "Sortie en cours — 1:32:40. Quitter termine la sortie."
-        );
+        let manual = BarView {
+            auto: false,
+            ..v.clone()
+        };
+        assert_eq!(badge(&manual), "MANUEL");
+        let manual_html = bar_markup(&manual);
+        assert!(manual_html.contains(r#"aria-pressed="true" title="Multiplicateur ×20""#));
+        assert!(!manual_html.contains("autoplay seulement"));
+        assert_eq!(guard_text(5_560), "Terminer la sortie après 1:32:40 ?");
         assert!(
             guard_markup(5_560).contains("Continuer la sortie")
                 && guard_markup(1).contains("Terminer et voir le bilan")

@@ -42,7 +42,7 @@ fn row(item: Item, sac: &MaterielSac, run: Option<&GearRun>, paused: bool) -> St
             Item::Piolet if g.equip.piolet => (Gesture::RangerPiolet { batons: false }, "Ranger"),
             Item::Piolet => (Gesture::SortirPiolet, "Sortir"),
             Item::Batons if g.equip.batons => (Gesture::RangerBatons, "Ranger"),
-            Item::Batons => (Gesture::SortirBatons, "Sortir"),
+            Item::Batons => (Gesture::SortirBatons, "Sortir"),Item::Sac|Item::Chaussures=>return String::new(),
         };
         let off = paused || g.busy() || g.check(gs).is_err();
         let title = if paused {
@@ -297,7 +297,7 @@ pub fn bilan_markup(b: &MaterielBilan) -> String {
         .iter()
         .map(|(k, v)| format!("<dt>{}</dt><dd>{}</dd>", esc(k), esc(v)))
         .collect();
-    format!(r#"<section class="so-sec so-mat"><h3>Matériel (US-34)</h3><dl>{rows}</dl></section>"#)
+    format!(r#"<section class="so-sec so-mat"><h3>Matériel</h3><dl>{rows}</dl></section>"#)
 }
 
 /// « à 6,1 km · 3 120 m ».
@@ -558,7 +558,7 @@ mod tests {
             in_sac: false,
         };
         let html = alert_markup(absent, 9_660);
-        assert!(html.contains("Reprendre la main"));
+        assert!(!html.contains("Reprendre la main"));
         assert!(html.contains("Terminer la sortie"));
         assert!(!html.contains("alert-continue"));
         let html = alert_markup(
@@ -572,7 +572,8 @@ mod tests {
             },
             9_660,
         );
-        assert!(html.contains("Chausser (2 min)") && html.contains("alert-continue"));
+        assert!(html.contains("Chausser (2 min)") && html.contains("Terminer la sortie"));
+        assert!(!html.contains("alert-continue") && !html.contains("alert-hand"));
         // Every gesture is a button: pills and Sac rows carry no shortcut.
         let g = gear(&[Item::Crampons, Item::Piolet]);
         for h in [
@@ -599,7 +600,7 @@ mod tests {
             )],
         };
         let html = bilan_markup(&b);
-        assert!(html.contains("Matériel (US-34)"));
+        assert!(html.contains("Matériel"));
         assert!(html.contains("crampons, piolet, bâtons (1,8\u{202f}kg)"));
         assert!(html.contains("1:00:00"));
         assert!(html.contains("1:30:00 Chausser (2\u{a0}min)"));

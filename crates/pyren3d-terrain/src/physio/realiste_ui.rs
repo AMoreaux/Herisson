@@ -120,7 +120,10 @@ pub fn gauges(r: &Readout, target: u8, asked: u8, boost: bool, paused: bool) -> 
         sub.push(format!("relance Z{asked}"));
     }
     match r.limit {
-        Some(super::model::Limit::Souffle) => sub.push("souffle vide : seuil".to_string()),
+        Some(super::model::Limit::Endurance) => {
+            sub.push("puissance réduite sur la durée".to_string())
+        }
+        Some(super::model::Limit::Souffle) => sub.push("réserve d’effort basse".to_string()),
         Some(super::model::Limit::LowReserve) => sub.push("réserves basses".to_string()),
         Some(super::model::Limit::Dehydration) => sub.push("déshydratation".to_string()),
         None => {}
@@ -345,27 +348,56 @@ pub fn compare_markup(c: &Comparison, name: &str, color: &str) -> String {
         }
         None => String::new(),
     };
-    let gap = match c.gap_s {
-        Some(g) if g.round() > 0.0 => format!("{} (sortie plus lente)", format_gap(g)),
-        Some(g) if g.round() < 0.0 => format!("{} (sortie plus rapide)", format_gap(g)),
-        Some(_) => "0:00:00".to_string(),
-        None => "—".to_string(),
+    let comparable = c.timed && !c.reversed && c.track_time_s.is_some_and(|t| t > 0.);
+    let gap = if comparable {
+        let g = c.gap_s.unwrap_or_default();
+        let pct = 100. * g / c.track_time_s.unwrap_or(1.);
+        if g.round() == 0. {
+            "0:00:00".to_string()
+        } else {
+            let label = if g > 0. {
+                "sortie plus lente"
+            } else {
+                "sortie plus rapide"
+            };
+            format!("{} · {pct:+.1} % ({label})", format_gap(g))
+        }
+    } else {
+        "Non comparable".to_string()
     };
-    let track_time = c.track_time_s.map_or("—".to_string(), format_chrono);
+    let track_time = c
+        .track_time_s
+        .map_or_else(|| "Indisponible".to_string(), format_chrono);
     let mut notes = Vec::new();
     if !c.timed {
-        notes.push("Trace sans horodatage : profil d’altitude seulement.".to_string());
+        notes.push("Trace sans horodatage. Pas de score de temps.".to_string());
+    } else if c.reversed {
+        notes.push(
+            "Sens inverse. Les pentes diffèrent, le calcul des écarts est désactivé.".to_string(),
+        );
+    } else {
+        let mut rows = String::new();
+        for (label, split) in ["Montée", "Vallonné", "Descente"].into_iter().zip(c.splits) {
+            if let Some(pct) = split.bias_label() {
+                rows.push_str(&format!(
+                    "<tr><th>{label} · {}</th><td>{}</td><td>{}</td><td>{pct}</td></tr>",
+                    format_km(split.metres),
+                    format_chrono(split.simulated_s),
+                    format_chrono(split.recorded_s)
+                ));
+            }
+        }
+        if !rows.is_empty() {
+            notes.push(format!(r#"<table class="rc-stats"><thead><tr><th>Pente</th><th>Simulé</th><th>Réel</th><th>Écart</th></tr></thead><tbody>{rows}</tbody></table><small>Sections alignées d’au moins 100 m · Seuils ±5 % · Un écart positif indique une simulation plus lente.</small>"#));
+        }
+        notes.push(
+            "Temps écoulés, arrêts compris. Compare des efforts et des conditions similaires."
+                .to_string(),
+        );
     }
-    if c.reversed {
-        notes.push("Trace parcourue dans l’autre sens.".to_string());
-    }
-    notes.push(
-        "Sortie : temps de mouvement · trace : temps écoulé (arrêts compris). Pas de score ni de classement."
-            .to_string(),
-    );
     let notes: String = notes
         .iter()
-        .map(|n| format!(r#"<p class="rc-note">{n}</p>"#))
+        .map(|n| format!(r#"<div class="rc-note">{n}</div>"#))
         .collect();
     format!(
         r#"<div class="rc-card" role="dialog" aria-label="Comparaison"><div class="rb-head"><p class="rb-title">Comparer à « {name} »</p><button type="button" class="rb-close" data-ra="close-compare" aria-label="Fermer">×</button></div><p class="rc-legend"><span class="rc-sw" style="background:{run}"></span>Sortie (modèle) <span class="rc-sw" style="background:{col}"></span>Trace réelle · section commune {common}</p><p class="rc-k">Altitude · {lo} → {hi}</p>{altitude}{pace}<table class="rc-stats"><thead><tr><th></th><th>Sortie</th><th>Trace</th></tr></thead><tbody><tr><th>Temps</th><td>{rt}</td><td>{tt}</td></tr><tr><th>Écart</th><td colspan="2">{gap}</td></tr><tr><th>D+</th><td>{rd}</td><td>{td}</td></tr><tr><th>Allure moyenne</th><td>{rp}</td><td>{tp}</td></tr></tbody></table>{notes}<button type="button" class="rb-btn" data-ra="back">Retour au bilan</button></div>"#,

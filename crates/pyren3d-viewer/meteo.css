@@ -1,12 +1,39 @@
-/* « Météo » (US-30): the « Du jour / Scénario » block at the foot of
-   Habillage, and the Réaliste pill under the sun pill (MockJauges: top
-   right, values over the Open-Meteo credit). Same glass and type. */
-
-.hb-meteo {
-  margin: 10px 0 0;
-  padding: 8px 0 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+/* The weather selector belongs to free exploration, outside preferences. */
+#weather-toggle { display: none; right: 180px; }
+#weather-toggle + .sound-toggle { display: none; right: 140px; padding: 0; width: 32px; justify-content: center; }
+@media (min-width: 760px) {
+  body:is([data-mode="vol"], [data-mode="sol"]):not(.home-mode,.course-mode,[data-hud="off"]) :is(#weather-toggle, #weather-toggle + .sound-toggle) {
+    display: inline-flex;
+  }
 }
+#explore-weather {
+  position: fixed;
+  inset: auto 16px calc(var(--credits-h, 36px) + 56px) auto;
+  margin: 0;
+  width: min(320px, 94vw);
+  box-sizing: border-box;
+  max-height: calc(100dvh - var(--credits-h, 36px) - 74px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid #ffffff26;
+  background: #101b26;
+  color: #f3f5f7;
+  box-shadow: 0 12px 40px #0004;
+}
+#explore-weather:not(:popover-open) { display: none; }
+body.rh-live #explore-weather {
+  inset: 84px max(16px, 1.8vw) auto auto;
+  max-height: calc(100dvh - 106px);
+}
+#explore-weather .rg-close { position: absolute; top: 10px; right: 10px; }
+#explore-weather .hb-head { padding-right: 27px; }
+#explore-weather .hb-value { white-space: normal; text-align: right; }
+#explore-weather .hb-opt { min-height: 32px; font-size: 12px; }
+#explore-weather .hb-meteo-grid { gap: 4px; padding: 4px; margin-block: 14px; }
+#explore-weather p { font-size: 11px; line-height: 1.45; }
+#explore-weather .hb-meteo-credit { margin-top: 8px; }
 
 .hb-meteo-grid {
   display: grid;
@@ -74,14 +101,11 @@
 }
 
 .hb-meteo-credit a:hover,
-#meteo-pill .mp-credit:hover {
-  text-decoration: underline;
-}
 
 #meteo-pill {
   position: fixed;
-  /* Under the sun pill (top 24 px, 32 px high), right-aligned with it. */
-  top: 64px;
+  /* Directly below the sun pill. */
+  top: calc(var(--view-switch-below) + 48px);
   right: 72px;
   z-index: 5;
   display: flex;
@@ -97,27 +121,10 @@
   -webkit-backdrop-filter: blur(14px);
   color: #f3f5f7;
   font: 500 12px/16px Inter, "Segoe UI", sans-serif;
-  transition: right 160ms ease;
 }
 
 #meteo-pill[hidden] {
   display: none;
-}
-
-/* Out of the way of a card on the right, like the sun pill. */
-body:has(#fiche:not([hidden])) #meteo-pill,
-body:has(#track-card:not([hidden])) #meteo-pill,
-body:has(#trail-card:not([hidden])) #meteo-pill {
-  right: 440px;
-}
-
-body:has(#photo-card:not([hidden])) #meteo-pill {
-  right: 468px;
-}
-
-/* La fiche refuge vit à gauche de la pile droite (US-33, P0-3). */
-body:has(#refuge-card:not([hidden])) #meteo-pill {
-  right: 644px;
 }
 
 #meteo-pill .mp-line {

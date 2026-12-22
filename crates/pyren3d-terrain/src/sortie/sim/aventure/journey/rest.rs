@@ -1,0 +1,873 @@
+use super::*;
+use crate::aventure::{
+    pack::{
+        night::{Night, Summary},
+        Pack,
+    },
+    start_with_profile, HutNight, HutService, SPEED,
+};
+use crate::physio::{model::Surface, performance::Fatigue, session::Session};
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+enum Kind {
+    Nap,
+    Sleep,
+    Recovery,
+}
+
+#[derive(PartialEq, Eq)]
+enum Departure {
+    Transfer,
+    Camp(u32),
+    Sleep(u8),
+    Recovery,
+}
+
+pub(in crate::sortie::sim::aventure) enum ProjectedNight {
+    Camp(u32, f64, Option<crate::physio::thermique::ThermalWeather>),
+    Hut(HutNight),
+}
+
+impl Kind {
+    fn duration(self) -> f64 {
+        match self {
+            Self::Nap => 30.,
+            Self::Sleep | Self::Recovery => 120.,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct Rest {
+    #[serde(default)]
+    breakfast: bool,
+    kind: Kind,
+    remaining: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    hours: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    camp: Option<Night>,
+}
+
+impl Rest {
+    fn new(kind: Kind) -> Self {
+        Self {
+            kind,
+            breakfast: false,
+            remaining: kind.duration(),
+            hours: None,
+            camp: None,
+        }
+    }
+    fn duration(&self) -> f64 {
+        self.hours.map_or(self.kind.duration(), HutNight::duration)
+    }
+
+    pub(super) fn valid(&self) -> bool {
+        self.remaining > 0.
+            && self.remaining <= self.duration()
+            && self.hours.is_none_or(|h| {
+                self.kind == Kind::Sleep && self.camp.is_none() && (4..=8).contains(&h)
+            })
+            && self.camp.as_ref().is_none_or(|night| {
+                matches!(self.kind, Kind::Sleep | Kind::Nap)
+                    && night.valid((self.kind.duration() - self.remaining) * SPEED)
+            })
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Report {
+    at: f64,
+    distance_m: f64,
+    ascent_m: f64,
+    descent_m: f64,
+    elapsed_s: u32,
+    active_s: u64,
+    earned: u64,
+    #[serde(default)]
+    return_paid: u64,
+    #[serde(default)]
+    return_lost: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    progress: Option<Progress>,
+    fee: u64,
+    cause: String,
+    assisted: bool,
+    #[serde(default)]
+    died: bool,
+    fatigue: Fatigue,
+    water_deficit_l: f64,
+    glycogen_g: f64,
+    carried_kg: f64,
+    #[serde(default)]
+    incidents: Vec<events::Record>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    camp: Option<Summary>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Progress {
+    before: Aptitudes,
+    after: Aptitudes,
+    vo2_before: f64,
+    vo2_after: f64,
+}
+
+fn position(run: &Sortie) -> [f64; 3] {
+    let point = run
+        .samples
+        .last()
+        .or(run.origin.as_ref())
+        .expect("started adventure");
+    [point.x, point.y, point.h]
+}
+
+pub(super) const SOS_SECONDS: f64 = 60.;
+
+impl Journey {
+    pub fn distress(&self, run: &Sortie) -> Value {
+        self.distress_cause(run).map_or(
+            Value::Null,
+            |cause| json!({"cause":cause,"remaining":self.distress_s.unwrap_or(SOS_SECONDS)}),
+        )
+    }
+
+    /// Only foreground, unpaused seconds count. Never catch up on reload.
+    pub fn advance_distress(&mut self, run: &Sortie, dt: f64) -> bool {
+        if self.distress_cause(run).is_none() {
+            return false;
+        }
+        let left = self.distress_s.get_or_insert(SOS_SECONDS);
+        if dt.is_finite() && dt > 0. {
+            *left = (*left - dt).max(0.);
+        }
+        *left == 0.
+    }
+
+    pub fn respawn(
+        &mut self,
+        run: &mut Sortie,
+        pos: [f64; 3],
+        pack: &mut Pack,
+    ) -> Result<(), &'static str> {
+        let cause = self
+            .distress_cause(run)
+            .filter(|_| self.distress_s == Some(0.))
+            .ok_or("Délai des secours non écoulé.")?;
+        let mut next = start_with_profile(
+            pos,
+            run.scene_unix_s(),
+            run.setup.weather.clone(),
+            run.rt.profile.as_ref().expect("Aventure profile"),
+        );
+        let mut saved = pack.clone();
+        saved.after_death(&mut next)?;
+        let lost = std::mem::take(&mut self.drops);
+        self.fraction = 0;
+        self.finish(run, Some(cause), lost, None);
+        self.rest_fraction = 0.;
+        self.rest = None;
+        *run = next;
+        *pack = saved;
+        Ok(())
+    }
+
+    // Aventure alone spans successive outings. Transfer only absorbed,
+    // unspent carbohydrate, never a second credit for the same portion.
+    pub(super) fn replenish(run: &mut Sortie, seconds: f64) {
+        let rt = &mut run.rt;
+        let space = (rt.engine.athlete.glycogen0_g - rt.state.glycogen_g).max(0.);
+        let rate = rt.engine.params.alimentation.plafond_glucose_g_h;
+        let stored = rt
+            .state
+            .dietary
+            .available_g
+            .min(space)
+            .min(rate * seconds / 3600.);
+        rt.state.dietary.available_g -= stored;
+        rt.state.glycogen_g += stored;
+    }
+
+    // Give a camp dinner 45 minutes of transit, allow four hours in a hut.
+    // The ordinary step already covered one second. Only digestion and storage
+    // get the extra time, so interruptions never grant the rest of the night.
+    fn digest_sleep_tick(run: &mut Sortie, camp: bool) {
+        use crate::physio::{aptitudes::Aptitudes, nutrition::Stress};
+        let seconds = if camp { 45. * 60. } else { 4. * 3600. };
+        let extra = seconds / (Kind::Sleep.duration() * SPEED) - 1.;
+        let rt = &mut run.rt;
+        let before = rt.fuel.absorbed_g;
+        let transit = rt.nutrition.transit(0., 0.);
+        rt.fuel
+            .tick_transit(&rt.engine.params.alimentation, extra, transit);
+        rt.state.dietary.available_g += rt.fuel.absorbed_g - before;
+        if let Some(h) = rt.hydration.as_mut() {
+            h.absorb(&rt.engine.params.hydratation, 0., extra, transit);
+            rt.nutrition.balance_l = h.balance_l();
+        }
+        if camp {
+            // Carry the actual residual gut load into tomorrow's first meal.
+            let tolerance = rt
+                .profile
+                .as_ref()
+                .map_or(0., |p| Aptitudes::bias(p.aptitudes.digestion));
+            rt.nutrition.tick(
+                &mut rt.fuel,
+                rt.hydration.as_mut(),
+                &rt.strategy,
+                Stress {
+                    intensity: 0.,
+                    heat: 0.,
+                    tolerance,
+                },
+                extra,
+            );
+        }
+        Self::replenish(run, extra);
+    }
+
+    /// Full bivouac nights only. The viewer can sample the current stage
+    /// and elapsed rest seconds without running a second clock.
+    pub fn camp_sleep(&self) -> Option<(u32, f64)> {
+        let r = self.rest.as_ref()?;
+        (r.kind == Kind::Sleep && r.camp.is_some())
+            .then(|| (self.completed, r.kind.duration() - r.remaining))
+    }
+
+    pub fn rest_remaining(&self) -> Option<f64> {
+        self.rest.as_ref().map(|r| r.remaining)
+    }
+
+    pub fn rest_duration(&self) -> Option<f64> {
+        self.rest.as_ref().map(Rest::duration)
+    }
+
+    pub fn rest_info(&self) -> Value {
+        // The verification protocol only exposes the timer.
+        self.rest.as_ref().map_or(
+            Value::Null,
+            |r| json!({"kind":r.kind,"remaining":r.remaining}),
+        )
+    }
+
+    pub fn recovery_cause(&self) -> Option<&str> {
+        self.rest.as_ref().filter(|r| r.kind == Kind::Recovery)?;
+        self.history.last().map(|r| r.cause.as_str())
+    }
+
+    pub fn resting(&self) -> bool {
+        self.rest.is_some()
+    }
+
+    pub(in crate::sortie::sim::aventure) const CAMP_WALK_S: u64 = 30 * 60;
+
+    // Count only movement recorded by the simulation. The civil clock is
+    // shared, and advancing it (or rebuilding the camp) cannot earn a night.
+    pub(in crate::sortie::sim::aventure) fn walk_before_camp_sleep(&self) -> u64 {
+        if self.completed == 0 {
+            return 0;
+        }
+        Self::CAMP_WALK_S.saturating_sub(self.outing.active_s)
+    }
+
+    fn walk_before_camp_nap(&self) -> Option<u64> {
+        (!self.outing.camp_nap_taken).then(|| (5_u64 * 60).saturating_sub(self.outing.active_s))
+    }
+
+    pub fn camp_rest_options(&self) -> Value {
+        json!({
+            "stage": u64::from(self.completed) + 1,
+            "sleepWalkS": self.walk_before_camp_sleep(),
+            "napWalkS": self.walk_before_camp_nap(),
+        })
+    }
+
+    pub fn begin_camp_sleep(&mut self, pack: &Pack, id: &str) -> Result<(), &'static str> {
+        if self.walk_before_camp_sleep() > 0 {
+            return Err("Marche 30 minutes entre deux nuits au bivouac.");
+        }
+        self.begin_camp_rest(pack, id, Kind::Sleep)
+    }
+
+    pub fn begin_camp_nap(&mut self, pack: &Pack, id: &str) -> Result<(), &'static str> {
+        match self.walk_before_camp_nap() {
+            None => Err("Tu as déjà fait une sieste au bivouac pendant cette étape."),
+            Some(0) => self.begin_camp_rest(pack, id, Kind::Nap),
+            Some(_) => Err("Marche 5 minutes avant la sieste au bivouac."),
+        }
+    }
+
+    fn begin_camp_rest(&mut self, pack: &Pack, id: &str, kind: Kind) -> Result<(), &'static str> {
+        if pack.pitched_shelter() != Some(id) || pack.busy_s() != 0 {
+            return Err("Termine le montage de ton abri avant de dormir.");
+        }
+        let mut rest = Rest::new(kind);
+        rest.camp = Some(pack.night().ok_or("Abri indisponible.")?);
+        self.start_rest(rest)
+    }
+
+    pub fn rest_matches(&self, pack: &Pack) -> bool {
+        self.rest.as_ref().is_none_or(|r| match &r.camp {
+            Some(night) => {
+                // Older saves can have a full night already in progress.
+                // Naps were added with the movement requirement.
+                (r.kind != Kind::Nap || self.walk_before_camp_nap() == Some(0))
+                    && pack.busy_s() == 0
+                    && night.matches(pack)
+            }
+            None => !pack.camped(),
+        })
+    }
+
+    pub(super) fn sleeping_outside(&self) -> bool {
+        self.rest.as_ref().is_some_and(|r| r.camp.is_some())
+    }
+
+    fn start_rest(&mut self, rest: Rest) -> Result<(), &'static str> {
+        if self.waiting() {
+            return Err("Choisissez une réaction avant le repos.");
+        }
+        if self.resting() {
+            return Err("Repos déjà en cours.");
+        }
+        self.rest = Some(rest);
+        self.outing.z2_s = 0;
+        self.outing.low_breath = false;
+        self.outing.last_move = None;
+        Ok(())
+    }
+
+    pub(super) fn can_request_meal(&self, run: &Sortie) -> bool {
+        self.drops == 0
+            && !self.sponsored()
+            && self
+                .solidarity_day
+                .is_none_or(|day| day < super::discoveries::game_day(run.scene_unix_s()))
+    }
+
+    /// The local player and the verified replay use the same service transaction.
+    pub fn hut_service(
+        &mut self,
+        run: &mut Sortie,
+        op: &str,
+        guarded: Option<bool>,
+        hot: bool,
+        hours: &Value,
+    ) -> Result<(), &'static str> {
+        let staffed = guarded.ok_or("Rejoins un refuge.")?;
+        if self.resting() || self.waiting() {
+            return Err("Action en cours.");
+        }
+        if op == "solidarity" {
+            if !staffed || !self.can_request_meal(run) {
+                return Err("Repas solidaire indisponible.");
+            }
+            self.solidarity_day = Some(super::discoveries::game_day(run.scene_unix_s()));
+            Pack::serve_meal(run, 25);
+            return Ok(());
+        }
+        let cost = match op {
+            "nap" => 0,
+            "sleep" if !staffed => 0,
+            "sleep" => HutService::Sleep.cost(),
+            "half-board" if staffed && hot => HutService::HalfBoard.cost(),
+            _ => return Err("Demi-pension disponible pendant le service chaud."),
+        };
+        let balance = self
+            .drops
+            .checked_sub(if self.sponsored() { 0 } else { cost })
+            .ok_or("Gouttes insuffisantes.")?;
+        let mut rest = Rest::new(if op == "nap" { Kind::Nap } else { Kind::Sleep });
+        if rest.kind == Kind::Sleep && !hours.is_null() {
+            let h = hours
+                .as_u64()
+                .filter(|h| (4..=8).contains(h))
+                .ok_or("Choisis entre 4 et 8 h de sommeil.")?;
+            rest.hours = Some(h as u8);
+            rest.remaining = rest.duration();
+        }
+        rest.breakfast = op == "half-board";
+        self.start_rest(rest)?;
+        self.drops = balance;
+        if op == "half-board" {
+            Pack::serve_menu(run, "menu-montagnard");
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub fn begin_rest(&mut self, kind: &str, guarded: bool) -> Result<(), &'static str> {
+        if !guarded {
+            return Err("Rejoignez un refuge gardé pour vous reposer.");
+        }
+        let kind = match kind {
+            "nap" => Kind::Nap,
+            "sleep" => Kind::Sleep,
+            _ => return Err("Repos inconnu."),
+        };
+        self.start_rest(Rest::new(kind))
+    }
+
+    /// Includes the final seconds of sleep even when a fresh outing
+    /// resets the simulation clock to zero in the same frame.
+    pub fn rest_ticks(&self) -> u32 {
+        self.rest_ticks
+    }
+
+    /// The caller supplies active real seconds only. Posture and digestion
+    /// follow simulated time. Neither idle sweat nor recovery earns drops.
+    pub fn rest_frame(&mut self, run: &mut Sortie, dt: f64) -> bool {
+        self.rest_frame_observed(run, dt, |_| {})
+    }
+
+    /// A frame may cover several simulated seconds. Sample each before its step.
+    pub fn rest_frame_observed(
+        &mut self,
+        run: &mut Sortie,
+        dt: f64,
+        mut observe: impl FnMut(&Sortie),
+    ) -> bool {
+        self.rest_ticks = 0;
+        let Some(rest) = &mut self.rest else {
+            return false;
+        };
+        if !dt.is_finite() || dt <= 0. || run.phase != Phase::Running {
+            return false;
+        }
+        let dt = dt.min(rest.remaining);
+        rest.remaining -= dt;
+        run.real_played_s += dt;
+        self.rest_fraction += dt * SPEED;
+        let pos = position(run);
+        while self.rest_fraction >= 1. - 1e-9 {
+            self.rest_fraction = (self.rest_fraction - 1.).max(0.);
+            self.rest_ticks += 1;
+            run.rt.thermal_loads.sheltered = true;
+            if let Some(night) = &mut rest.camp {
+                let (cold, weather) = night.observe(run);
+                run.rt.thermal_loads.shelter_cold = cold;
+                run.rt.thermal_loads.shelter_weather = weather;
+            } else {
+                run.rt.thermal_loads.shelter_weather = Some(HUT_AIR);
+            }
+            observe(run);
+            use crate::physio::model::DriftRest;
+            let previous = run.rt.drift_rest;
+            run.rt.drift_rest = match rest.kind {
+                Kind::Sleep | Kind::Nap => DriftRest::Sleep,
+                Kind::Recovery => DriftRest::Shelter,
+            };
+            run.step(Motion::Manual(ManualInput {
+                pos,
+                moved_m: 0.,
+                slope: 0.,
+                surface: Surface::Normal,
+                difficulty: None,
+                boost: false,
+            }));
+            run.rt.drift_rest = previous;
+            run.rt.thermal_loads.shelter_cold = 0.;
+            run.rt.thermal_loads.shelter_weather = None;
+            if rest.camp.is_some() {
+                Self::check_cold(run);
+            } else {
+                Self::balance_in_hut(run);
+            }
+            if run.phase == Phase::Ended {
+                self.rest = None;
+                self.rest_fraction = 0.;
+                return true;
+            }
+            if rest.kind == Kind::Sleep {
+                Self::digest_sleep_tick(run, rest.camp.is_some());
+            }
+            if rest.camp.is_none() || rest.kind == Kind::Sleep {
+                Self::replenish(run, 1.);
+            }
+            if rest.camp.is_none() {
+                Self::prepare_cold(run);
+            }
+        }
+        if rest.remaining > 1e-9 {
+            return false;
+        }
+        let hours = rest.hours.unwrap_or(8);
+        let kind = rest.kind;
+        let breakfast = rest.breakfast;
+        let camp = rest.camp.take();
+        self.rest = None;
+        match kind {
+            Kind::Nap => {
+                let quality = if let Some(night) = camp {
+                    self.outing.camp_nap_taken = true;
+                    f64::from(night.summary().quality_pct) / 100.
+                } else {
+                    1.
+                };
+                run.rt.fatigue.mental *= 1. - 0.5 * quality;
+                run.rt
+                    .sleep
+                    .complete_nap(f64::from(run.clock_s), kind.duration() * SPEED);
+            }
+            Kind::Sleep => {
+                let camp = camp.as_ref().map(Night::summary);
+                let recovery = camp.as_ref().map(|n| n.quality_pct);
+                self.finish(run, None, 0, camp);
+                self.new_outing(
+                    run,
+                    pos,
+                    recovery.map_or(Departure::Sleep(hours), Departure::Camp),
+                );
+                if breakfast {
+                    Pack::serve_menu(run, "petit-dejeuner");
+                }
+            }
+            Kind::Recovery => self.new_outing(run, pos, Departure::Recovery),
+        }
+        true
+    }
+
+    pub fn rescue_cost(&self, run: &Sortie) -> u64 {
+        if self.sponsored() {
+            return 0;
+        }
+        self.drops.min(if self.distress_cause(run).is_some() {
+            250
+        } else {
+            100
+        })
+    }
+
+    pub fn destination(&self) -> Option<&str> {
+        self.last_hut.as_deref()
+    }
+
+    /// A rescue can reach the first hut before the player has earned a visit.
+    pub fn rescue_destination(&self) -> &str {
+        self.destination()
+            .unwrap_or(crate::aventure_atlas::FIRST_HUT)
+    }
+
+    /// Keep the optional ten-second treatment after a fall, now at the hut.
+    pub fn rescue_with_kit(
+        &mut self,
+        run: &mut Sortie,
+        pos: [f64; 3],
+        pack: &mut Pack,
+        free: bool,
+    ) -> Result<(), &'static str> {
+        if !self.fallen() || self.resting() || self.distress_s == Some(0.) {
+            return Err("Soins après chute indisponibles.");
+        }
+        pack.consume(run, "trousse")?;
+        self.return_to_base(run, pos, false, free);
+        if let Some(recovery) = &mut self.rest {
+            recovery.remaining = 10.;
+        }
+        Ok(())
+    }
+
+    /// The caller has confirmed the quote.
+    /// Always commit fee, summary, position and mandatory recovery together.
+    pub fn rescue(&mut self, run: &mut Sortie, pos: [f64; 3], forced: bool) -> bool {
+        self.return_to_base(run, pos, forced, false)
+    }
+
+    pub fn rescue_free(&mut self, run: &mut Sortie, pos: [f64; 3]) -> bool {
+        self.return_to_base(run, pos, false, true)
+    }
+
+    fn return_to_base(
+        &mut self,
+        run: &mut Sortie,
+        pos: [f64; 3],
+        forced: bool,
+        free: bool,
+    ) -> bool {
+        if self.distress_s == Some(0.)
+            || self.resting()
+            || (forced && run.rt.resilience.retired.is_none())
+        {
+            return false;
+        }
+        let cause = self.distress_cause(run).unwrap_or(if free {
+            "Cordée interrompue · repli impossible"
+        } else {
+            "Secours demandé"
+        });
+        let fee = if free { 0 } else { self.rescue_cost(run) };
+        self.drops -= fee;
+        self.finish(run, Some(cause), fee, None);
+        // Keep the athlete's fatigue until the mandatory recovery ends.
+        // Transfer no distance and do not infer a visit from the arrival.
+        self.new_outing(run, pos, Departure::Transfer);
+        self.rest = Some(Rest::new(Kind::Recovery));
+        true
+    }
+
+    fn finish(&mut self, run: &Sortie, reason: Option<&str>, fee: u64, camp: Option<Summary>) {
+        let rt = &run.rt;
+        let s = &rt.session;
+        let died = self.distress_s.take() == Some(0.);
+        if (reason.is_some() || died) && self.expedition_start.take().is_some() {
+            self.pin.clear();
+        }
+        if died {
+            self.deaths += 1;
+        } else if reason.is_some() {
+            self.rescues += 1;
+        } else {
+            self.completed += 1;
+            self.longest_m = self.longest_m.max(s.distance_m);
+        }
+        let interrupted = reason.is_some() || died;
+        let progress = rt.profile.as_ref().filter(|_| !interrupted).map(|profile| {
+            let mut next = profile.clone();
+            self.experience.apply(&mut next, self.active_s);
+            Progress {
+                before: profile.aptitudes,
+                after: next.aptitudes,
+                vo2_before: profile.vo2max,
+                vo2_after: next.vo2max,
+            }
+        });
+        self.history.push(Report {
+            progress,
+            return_paid: self.outing.return_paid,
+            return_lost: if interrupted {
+                std::mem::take(&mut self.pending_return)
+            } else {
+                0
+            },
+            at: run.scene_unix_s(),
+            distance_m: s.distance_m,
+            ascent_m: s.ascent_m,
+            descent_m: s.descent_m,
+            elapsed_s: run.clock_s,
+            active_s: self.outing.active_s,
+            earned: self.outing.earned_units / DROP,
+            fee,
+            cause: reason
+                .unwrap_or(if camp.is_some() {
+                    "Sommeil en bivouac"
+                } else {
+                    "Sommeil au refuge"
+                })
+                .into(),
+            camp,
+            assisted: reason.is_some() && !died,
+            died,
+            fatigue: rt.visible_fatigue(),
+            carried_kg: rt.mods_now().carried_kg,
+            incidents: std::mem::take(&mut self.events.log),
+            water_deficit_l: rt
+                .hydration
+                .as_ref()
+                .map_or(0., |h| (-h.balance_l()).max(0.)),
+            glycogen_g: rt.state.glycogen_g,
+        });
+        self.outing = Outing::default();
+        self.events = events::Events::default();
+        self.approval = None;
+        self.backtrack.clear();
+    }
+
+    fn stationary(pos: [f64; 3]) -> crate::physio::session::StepInput {
+        crate::physio::session::StepInput {
+            at: crate::physio::model::Conditions {
+                altitude_m: pos[2],
+                slope: 0.,
+                moving: false,
+                m_tech: 1.,
+            },
+            boost: false,
+            pos,
+            moved_m: 0.,
+            dt: 1.,
+        }
+    }
+
+    // Setup and cooking take time before the meal enters the stomach.
+    // These ticks never contribute to GPS walking times or experience.
+    pub(in crate::sortie::sim::aventure) fn project_stop(
+        run: &mut Sortie,
+        pos: [f64; 3],
+        seconds: u32,
+    ) {
+        run.rt.drift_rest = crate::physio::model::DriftRest::Standing;
+        let input = Self::stationary(pos);
+        for _ in 0..seconds {
+            run.rt.step(input);
+        }
+    }
+
+    // A forecast has no world clock, journal, progress awards or race events.
+    // Use the ordinary rest metabolism and departure rules on its private runner.
+    pub(in crate::sortie::sim::aventure) fn project_sleep(
+        run: &mut Sortie,
+        pos: [f64; 3],
+        night: ProjectedNight,
+        progress: &mut ProjectedProgress,
+    ) -> f64 {
+        let input = Self::stationary(pos);
+        let camp = matches!(night, ProjectedNight::Camp(..));
+        let board = matches!(
+            night,
+            ProjectedNight::Hut(HutNight {
+                service: HutService::HalfBoard,
+                ..
+            })
+        );
+        let (departure, cold, weather, duration) = match night {
+            ProjectedNight::Camp(quality, cold, weather) => (
+                Departure::Camp(quality),
+                cold,
+                weather,
+                Kind::Sleep.duration(),
+            ),
+            ProjectedNight::Hut(stay) => {
+                Self::balance_in_hut(run);
+                if board {
+                    Pack::serve_menu(run, "menu-montagnard");
+                }
+                (
+                    Departure::Sleep(stay.hours),
+                    0.,
+                    Some(HUT_AIR),
+                    HutNight::duration(stay.hours),
+                )
+            }
+        };
+        run.rt.drift_rest = crate::physio::model::DriftRest::Sleep;
+        for _ in 0..(duration * SPEED) as u32 {
+            let loads = &mut run.rt.thermal_loads;
+            loads.sheltered = true;
+            loads.shelter_cold = cold;
+            loads.shelter_weather = weather;
+            run.rt.step(input);
+            if !camp {
+                Self::balance_in_hut(run);
+            }
+            Self::digest_sleep_tick(run, camp);
+            Self::replenish(run, 1.);
+        }
+        run.rt.thermal_loads.shelter_cold = 0.;
+        run.rt.thermal_loads.shelter_weather = None;
+        let mut profile = run.rt.profile.clone().expect("Aventure profile");
+        progress.apply(&mut profile);
+        let (unlit, cap) = (run.unlit, run.light_cap_mps);
+        Self::depart(run, pos, departure, &profile);
+        progress.wake(run);
+        run.unlit = unlit;
+        run.light_cap_mps = cap;
+        if board {
+            Pack::serve_menu(run, "petit-dejeuner");
+        }
+        duration
+    }
+
+    fn new_outing(&mut self, run: &mut Sortie, pos: [f64; 3], kind: Departure) {
+        let mut profile = run.rt.profile.clone().expect("Aventure profile");
+        if matches!(kind, Departure::Sleep(_) | Departure::Camp(_)) {
+            self.experience.apply(&mut profile, self.active_s);
+        }
+        Self::depart(run, pos, kind, &profile);
+        self.rest_fraction = 0.;
+    }
+
+    fn depart(
+        run: &mut Sortie,
+        pos: [f64; 3],
+        kind: Departure,
+        profile: &crate::physio::profile::Profile,
+    ) {
+        let mut next =
+            start_with_profile(pos, run.scene_unix_s(), run.setup.weather.clone(), profile);
+        let rt = &mut next.rt;
+        rt.control = run.rt.control;
+        rt.state.glycogen_g = run.rt.state.glycogen_g;
+        rt.state.dietary = run.rt.state.dietary;
+        rt.nutrition = run.rt.nutrition;
+        rt.fuel = std::mem::take(&mut run.rt.fuel);
+        rt.hydration = run.rt.hydration.take();
+        rt.gear = run.rt.gear.take();
+        rt.thermal = run.rt.thermal.take();
+        next.lamp_kg = run.lamp_kg;
+        if let Some(g) = rt.gear.as_mut() {
+            g.clock_s = 0.;
+            g.log.clear();
+            g.crampons_s = 0.;
+            g.precarious_s = 0.;
+        }
+        match kind {
+            Departure::Transfer => {
+                rt.fatigue = run.rt.fatigue;
+                rt.thermal_loads = run.rt.thermal_loads;
+                rt.sleep = run.rt.sleep;
+            }
+            Departure::Camp(quality) => {
+                // A sleep bonus on top of ordinary idle recovery. Heat, cold,
+                // wet clothes and digestion carry over without a refuge reset.
+                let left = 1. - f64::from(quality) / 100.;
+                let f = run.rt.fatigue;
+                rt.fatigue = Fatigue {
+                    legs: f.legs * left,
+                    arms: f.arms * left,
+                    cardio: f.cardio * left,
+                    mental: f.mental * left,
+                    ..f
+                };
+                rt.thermal_loads = run.rt.thermal_loads;
+                rt.thermal_loads.sheltered = false;
+            }
+            Departure::Sleep(_) => {
+                if let Some(t) = &mut rt.thermal {
+                    t.dry_for_departure();
+                }
+            }
+            Departure::Recovery => {
+                // Personal emergency aid, not inventory. Restore a reserve
+                // floor and offset the water deficit without filling bottles.
+                rt.state.glycogen_g = rt.state.glycogen_g.max(rt.engine.athlete.glycogen0_g * 0.5);
+            }
+        }
+        // Hut water is drunk during the night. Count pending sips before
+        // topping up and leave the player's containers untouched.
+        if matches!(kind, Departure::Sleep(_) | Departure::Recovery) {
+            if let Some(h) = &mut rt.hydration {
+                let pending = if matches!(kind, Departure::Sleep(_)) {
+                    h.gastric_l
+                } else {
+                    0.
+                };
+                let aid = (-h.balance_l() - pending).max(0.);
+                h.absorbed_l += aid;
+                h.drunk_l += aid;
+                rt.nutrition.balance_l = h.balance_l();
+            }
+        }
+        // Preserve the long-lived loads through a change of outing. A night
+        // represents up to eight additional hours of effective sleep.
+        let hours = match kind {
+            Departure::Sleep(h) => f64::from(h),
+            Departure::Camp(quality) => 8. * f64::from(quality) / 100.,
+            Departure::Transfer | Departure::Recovery => 0.,
+        };
+        rt.endurance.peripheral = run.rt.endurance.peripheral * (-hours / 4.).exp2();
+        rt.state.ecc_m = run.rt.state.ecc_m;
+        rt.resilience.damage = run.rt.resilience.damage;
+        rt.recover_leg_damage(hours * 3600., true);
+        rt.arms = run.rt.arms;
+        rt.arms.recover(2. * hours);
+        rt.session = Session::new(rt.state.glycogen_g);
+        if let Some(origin) = &mut next.origin {
+            origin.glycogen_frac = rt.state.glycogen_g / rt.engine.athlete.glycogen0_g;
+        }
+        next.watch.drink_mark_l = rt.hydration.as_ref().map_or(0., |h| h.lost_l);
+        *run = next;
+    }
+}

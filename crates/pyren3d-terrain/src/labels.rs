@@ -118,6 +118,7 @@ impl LabelInput {
 pub struct LabelLayout {
     pub selected: Option<u64>,
     visible_since: HashMap<u64, f32>,
+    waiting_for_text: bool,
     /// CSS rectangles `(x, y, width, height)` covered by open UI: the left
     /// panel, the right card, the placement banner, the search field.
     blocked: Vec<[f32; 4]>,
@@ -143,6 +144,11 @@ impl LabelLayout {
         self.blocked = rects.to_vec();
     }
 
+    /// A stationary camera still needs a layout pass when the text delay expires.
+    pub fn waiting_for_text(&self) -> bool {
+        self.waiting_for_text
+    }
+
     pub fn place(
         &mut self,
         inputs: &[LabelInput],
@@ -150,6 +156,7 @@ impl LabelLayout {
         now_ms: f32,
         hovered: Option<u64>,
     ) -> Vec<PlacedLabel> {
+        self.waiting_for_text = false;
         let mut items: Vec<Item> = inputs
             .iter()
             .filter(|p| p.on_screen)
@@ -227,6 +234,7 @@ impl LabelLayout {
                         .unwrap_or(now_ms);
                     next_since.insert(anchor.input.id, since);
                     if now_ms - since < 150.0 {
+                        self.waiting_for_text = true;
                         // The slot is already reserved. The text waits out the
                         // hysteresis, then appears on the leader chosen here.
                         placed.mode = if text_mode == LabelMode::Ghost {
@@ -860,8 +868,10 @@ mod tests {
         let inputs = vec![peak(1, 400.0, 300.0, Tier::A, 3404.0, 5000.0)];
         let first = layout.place(&inputs, (800.0, 600.0), 0.0, None);
         assert_eq!(first[0].mode, LabelMode::Dot);
+        assert!(layout.waiting_for_text());
         let later = layout.place(&inputs, (800.0, 600.0), 160.0, None);
         assert_eq!(later[0].mode, LabelMode::Label);
+        assert!(!layout.waiting_for_text());
         assert!(matches!(
             later[0].leader,
             LeaderStyle::Vertical { below: false, .. }

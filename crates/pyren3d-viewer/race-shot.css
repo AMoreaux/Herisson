@@ -1,0 +1,90 @@
+/* The shot temporarily borrows the entire window, including on the lobby
+   screen where the canvas normally stays warm behind the menu. */
+body[data-race-shot] > :not(#viewport, #race-shot) {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+body[data-race-shot] > #viewport {
+  visibility: visible !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+body[data-race-shot] dialog::backdrop {
+  background: transparent !important;
+  backdrop-filter: none !important;
+}
+body[data-race-shot] > #race-shot {
+  outline: none;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  visibility: visible !important;
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 0 0 max(6vh, calc(20px + env(safe-area-inset-bottom)));
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  border: none;
+  border-radius: 0;
+  background: linear-gradient(transparent 55%, rgb(6 17 26 / 72%));
+  color: white;
+  font: 600 clamp(15px, 2.3vh, 23px)/1.2 Inter, sans-serif;
+  text-shadow: 0 2px 8px #08161f88;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  touch-action: manipulation;
+  animation: shot-in .4s ease-out both;
+}
+#race-shot strong {
+  display: block;
+  font: 600 min(11vh, 17vw)/1.05 "Barlow Condensed", sans-serif;
+}
+body[data-race-shot="finish"] #race-shot { cursor: pointer; }
+#race-shot .shot-result {
+  animation: shot-in .5s ease-out 2.55s both;
+}
+#race-shot .shot-result b {
+  display: inline-flex;
+  align-items: center;
+  gap: .75em;
+  font-size: .85em;
+  letter-spacing: .2em;
+  text-indent: .2em;
+  text-transform: uppercase;
+}
+#race-shot .shot-result b::before,
+#race-shot .shot-result b::after {
+  content: "";
+  width: 2em;
+  height: 3px;
+  background: #ff803f;
+}
+#race-shot .shot-result strong {
+  margin-bottom: .12em;
+  font-size: min(9vh, 15vw);
+}
+#race-shot .shot-skip {
+  position: absolute;
+  top: calc(16px + env(safe-area-inset-top));
+  right: calc(16px + env(safe-area-inset-right));
+  padding: 10px 16px;
+  border: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 24px;
+  background: #071624a8;
+  font-size: 14px;
+}
+#race-shot .shot-skip:focus-visible { outline: 2px solid white; }
+@keyframes shot-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  body[data-race-shot] > #race-shot, #race-shot .shot-result { animation: none; }
+}

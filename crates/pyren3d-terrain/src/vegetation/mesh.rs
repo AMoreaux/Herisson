@@ -212,6 +212,55 @@ fn rng_for(salt: u64) -> CandidateRng {
 /// on a slope never floats.
 pub const TRUNK_SINK: f32 = 0.06;
 
+/// Hérisson keeps a stepped silhouette even at the middle distance. Use
+/// fewer, wider whorls on hook pines and a slender spire on firs.
+pub fn ridge_conifer(fir: bool, variant: u8, lod: TreeLod) -> VegMesh {
+    let mut rng = rng_for(0xC4E7 + u64::from(variant) + 3 * u64::from(fir));
+    let full = lod == TreeLod::Full;
+    let v = f32::from(variant);
+    let mut m = VegMesh::default();
+    let (base, radius) = if fir {
+        (0.10 + 0.035 * v, 0.18 - 0.012 * v)
+    } else {
+        (0.14 + 0.065 * v, 0.215 + 0.018 * v)
+    };
+    m.frustum(
+        [0.; 2],
+        -TRUNK_SINK,
+        0.021,
+        0.59,
+        0.008,
+        if full { 6 } else { 3 },
+        0.,
+        0.,
+        &mut rng,
+    );
+    let tiers = if full { 5 + u32::from(fir) } else { 3 };
+    for i in 0..tiers {
+        let t = i as f32 / tiers as f32;
+        let y = base + (1. - base) * t * 0.86;
+        let r = radius * (1. - 0.9 * t) * (0.90 + 0.18 * rng.next_f32());
+        let top = if i + 1 == tiers {
+            1.
+        } else {
+            y + (1. - base) * 1.61 / tiers as f32
+        };
+        let lean = if fir { 0.016 } else { 0.07 } * (v - 1.) * t;
+        m.frustum(
+            [lean, 0.],
+            y,
+            r,
+            top,
+            0.,
+            if full { 10 } else { 5 },
+            1.,
+            if full { 0.28 } else { 0.12 },
+            &mut rng,
+        );
+    }
+    m.finish(Some(([0., 0.55, 0.], 0.23)))
+}
+
 /// One tree model.
 pub fn tree_mesh(species: Species, variant: u8, lod: TreeLod) -> VegMesh {
     let mut rng = rng_for(0x7EE0 + species as u64 * 16 + u64::from(variant));
@@ -535,6 +584,24 @@ mod tests {
             assert!(v.position.iter().all(|c| c.is_finite()));
             let n = v.normal;
             assert!(((n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt() - 1.0).abs() < 1e-3);
+        }
+    }
+
+    #[test]
+    fn ridge_conifers_keep_tiers_at_both_distances() {
+        for fir in [false, true] {
+            for variant in 0..3 {
+                let full = ridge_conifer(fir, variant, TreeLod::Full);
+                let simple = ridge_conifer(fir, variant, TreeLod::Simplified);
+                check(&full);
+                check(&simple);
+                assert!(full.triangles() <= 132);
+                assert!(simple.triangles() <= 36);
+                for mesh in [&full, &simple] {
+                    assert!(mesh.vertices.iter().any(|v| v.position[1] < 0.));
+                    assert!(mesh.vertices.iter().any(|v| v.position[1] == 1.));
+                }
+            }
         }
     }
 

@@ -1,8 +1,70 @@
 {
   "$schema": "./catalogue-equipements.v1.schema.json",
   "version_schema": 1,
-  "revision": "2026-12-15",
+  "revision": "2026-12-17",
   "avertissement": "Marques citées à titre descriptif · ni prix, ni lien, ni classement · valeurs relevées sur les fiches fabricant",
+  "x_jeu": [
+    {"id": "short-trail", "produit": "Short de trail léger", "kind": "shorts", "masse_g": 90, "volume_ml": 200, "clo": 0.10, "aventure": true},
+    {"id": "short-double", "produit": "Short de trail doublé", "kind": "shorts", "masse_g": 145, "volume_ml": 330, "clo": 0.16, "aventure": true},
+    {"id": "short-thermique", "produit": "Short thermique matelassé", "kind": "shorts", "masse_g": 210, "volume_ml": 500, "clo": 0.23, "aventure": true},
+    {"id": "ceinture-trail-2", "produit": "Ceinture de trail", "kind": "bag", "masse_g": 110, "volume_ml": 0, "capacite_ml": 2000},
+    {"id": "sac-rando-20", "produit": "Sac de randonnée", "kind": "bag", "masse_g": 650, "volume_ml": 0, "capacite_ml": 20000},
+    {"id": "sac-alpinisme-35", "produit": "Sac d’alpinisme", "kind": "bag", "masse_g": 1050, "volume_ml": 0, "capacite_ml": 35000},
+    {"id": "sac-expedition-50", "produit": "Sac d’expédition", "kind": "bag", "masse_g": 1600, "volume_ml": 0, "capacite_ml": 50000},
+    {"id": "frontale-compacte", "produit": "Frontale compacte", "kind": "lamp", "masse_g": 90, "volume_ml": 150, "hours": [12, 4, 1], "spare": "piles-aaa", "variante": "3 piles AAA incluses"},
+    {"id": "frontale-endurance", "produit": "Frontale endurance", "kind": "lamp", "masse_g": 125, "volume_ml": 200, "hours": [24, 8, 2], "spare": "batterie-endurance", "variante": "Batterie rechargeable incluse"},
+    {"id": "piles-aaa", "produit": "Jeu de 3 piles AAA", "kind": "battery", "masse_g": 36, "volume_ml": 40, "variante": "Pour la frontale compacte"},
+    {"id": "batterie-endurance", "produit": "Batterie endurance", "kind": "battery", "masse_g": 55, "volume_ml": 60, "variante": "Pour la frontale endurance"},
+    {"id": "carte-1", "produit": "Carte topographique · Rencluse", "kind": "chart", "masse_g": 30, "volume_ml": 60, "aventure": true, "variante": "Relief et sentiers à 3 km du refuge · à emporter"},
+    {"id": "carte-2", "produit": "Carte topographique · Portillon", "kind": "chart", "masse_g": 30, "volume_ml": 60, "aventure": true, "variante": "Relief et sentiers à 3 km du refuge · à emporter"},
+    {"id": "carte-3", "produit": "Carte topographique · Cap de Llauset", "kind": "chart", "masse_g": 30, "volume_ml": 60, "aventure": true, "variante": "Relief et sentiers à 3 km du refuge · à emporter"},
+    {"id": "carte-4", "produit": "Carte topographique · Vénasque", "kind": "chart", "masse_g": 30, "volume_ml": 60, "aventure": true, "variante": "Relief et sentiers à 3 km du refuge · à emporter"},
+    {"id": "carte-5", "produit": "Carte topographique · Maupas", "kind": "chart", "masse_g": 30, "volume_ml": 60, "aventure": true, "variante": "Relief et sentiers à 3 km du refuge · à emporter"},
+    {"id": "carte-6", "produit": "Carte topographique · Hospice de France", "kind": "chart", "masse_g": 30, "volume_ml": 60, "aventure": true, "variante": "Relief et sentiers à 3 km du refuge · à emporter"},
+    {"id": "montre-gps", "produit": "Montre GPS", "kind": "watch", "masse_g": 52, "volume_ml": 45, "aventure": true, "variante": "Au poignet · mini-carte et suivi des traces parcourues"},
+    {"id": "gps-randonnee", "produit": "GPS de randonnée", "kind": "gps", "masse_g": 170, "volume_ml": 190, "aventure": true, "variante": "Sur moi · calcul d’itinéraires, mini-carte et suivi des traces"},
+    {"id": "jumelles-4", "produit": "Jumelles compactes", "kind": "binoculars", "masse_g": 150, "volume_ml": 300, "zoom": 4},
+    {"id": "jumelles-8", "produit": "Jumelles randonnée", "kind": "binoculars", "masse_g": 350, "volume_ml": 600, "zoom": 8},
+    {"id": "jumelles-12", "produit": "Jumelles observation", "kind": "binoculars", "masse_g": 650, "volume_ml": 1000, "zoom": 12},
+    {"id": "baudrier", "produit": "Baudrier individuel", "kind": "harness", "masse_g": 350, "volume_ml": 1000, "variante": "Encordement individuel"},
+    {"id": "corde-30", "produit": "Corde collective", "kind": "rope", "masse_g": 1500, "volume_ml": 5000, "variante": "30 m pour la cordée · portage transférable"},
+    {"id": "pansement", "produit": "Pansement anti-ampoules", "kind": "care", "masse_g": 5, "volume_ml": 10, "variante": "Soin d’une ampoule"},
+    {"id": "trousse", "produit": "Trousse de soins", "kind": "care", "masse_g": 150, "volume_ml": 300, "variante": "Soin après une chute"},
+    {"id": "couverture", "produit": "Couverture de survie", "kind": "care", "masse_g": 60, "volume_ml": 100, "variante": "Protection temporaire contre le froid"},
+    {"id": "creme", "produit": "Crème solaire", "kind": "care", "masse_g": 25, "volume_ml": 30, "variante": "Protection contre le soleil"},
+    {"id": "electrolytes", "produit": "Boisson électrolytique", "kind": "care", "masse_g": 250, "volume_ml": 250, "variante": "Récupération après une crampe"},
+    {"id": "petit-dejeuner", "produit": "Petit-déjeuner froid", "kind": "meal", "masse_g": 0, "volume_ml": 0, "aventure": true, "glucides_g": 45},
+    {"id": "repas-chaud", "produit": "Repas chaud", "kind": "meal", "masse_g": 0, "volume_ml": 0, "glucides_g": 60},
+    {"id": "soupe", "produit": "Soupe du refuge", "kind": "meal", "masse_g": 0, "volume_ml": 0, "aventure": true, "glucides_g": 25},
+    {"id": "menu-montagnard", "produit": "Menu montagnard complet", "kind": "meal", "masse_g": 0, "volume_ml": 0, "aventure": true, "glucides_g": 180},
+    {"id": "baudrier-club", "produit": "Baudrier club", "kind": "harness", "masse_g": 520, "volume_ml": 1450, "aventure": true, "variante": "Encordement individuel"},
+    {"id": "baudrier-leger", "produit": "Baudrier léger", "kind": "harness", "masse_g": 235, "volume_ml": 650, "aventure": true, "variante": "Encordement individuel"},
+    {"id": "corde-club", "produit": "Corde club", "kind": "rope", "masse_g": 1960, "volume_ml": 6200, "aventure": true, "variante": "30 m pour la cordée · portage personnel"},
+    {"id": "corde-legere", "produit": "Corde légère", "kind": "rope", "masse_g": 1120, "volume_ml": 3600, "aventure": true, "variante": "30 m pour la cordée · portage personnel"},
+    {"id": "frontale-sprint", "produit": "Frontale Sprint", "kind": "lamp", "masse_g": 58, "volume_ml": 100, "aventure": true, "hours": [6, 3, 1], "spare": "batterie-sprint", "variante": "Batterie Sprint incluse"},
+    {"id": "batterie-sprint", "produit": "Batterie Sprint", "kind": "battery", "masse_g": 22, "volume_ml": 28, "aventure": true, "variante": "Pour la frontale Sprint"},
+    {"id": "chaussures-sentier", "produit": "Chaussures Sentier", "kind": "shoes", "masse_g": 540, "volume_ml": 1800, "aventure": true, "semelle": {"relief_mm": 3, "avant_pied_mm": 20, "protegee": false}},
+    {"id": "chaussures-roche", "produit": "Chaussures Roche", "kind": "shoes", "masse_g": 650, "volume_ml": 2200, "aventure": true, "semelle": {"relief_mm": 4, "avant_pied_mm": 30, "protegee": true}},
+    {"id": "tente-trek", "produit": "Tente Trek", "kind": "camp", "masse_g": 1900, "volume_ml": 6500, "aventure": true, "bivouac": {"type": "tente", "montage_min": 5, "vent_kmh": 50, "pluie_mm": 2000}},
+    {"id": "tente-altitude", "produit": "Tente Altitude", "kind": "camp", "masse_g": 1450, "volume_ml": 5100, "aventure": true, "bivouac": {"type": "tente", "montage_min": 7, "vent_kmh": 75, "pluie_mm": 3000}},
+    {"id": "tarp-rando", "produit": "Tarp Rando", "kind": "camp", "masse_g": 580, "volume_ml": 1800, "aventure": true, "bivouac": {"type": "tarp", "montage_min": 6, "pluie_mm": 1500}},
+    {"id": "tarp-leger", "produit": "Tarp léger", "kind": "camp", "masse_g": 330, "volume_ml": 1050, "aventure": true, "bivouac": {"type": "tarp", "montage_min": 4, "pluie_mm": 2000}},
+    {"id": "duvet-ete", "produit": "Duvet Été", "kind": "camp", "masse_g": 650, "volume_ml": 3500, "aventure": true, "bivouac": {"type": "duvet", "confort_c": 8}},
+    {"id": "duvet-montagne", "produit": "Duvet Montagne", "kind": "camp", "masse_g": 1100, "volume_ml": 6200, "aventure": true, "bivouac": {"type": "duvet", "confort_c": -5}},
+    {"id": "matelas-mousse", "produit": "Matelas mousse", "kind": "camp", "masse_g": 380, "volume_ml": 4500, "aventure": true, "bivouac": {"type": "matelas", "isolation_r": 2}},
+    {"id": "matelas-isolant", "produit": "Matelas gonflable isolant", "kind": "camp", "masse_g": 490, "volume_ml": 1450, "aventure": true, "bivouac": {"type": "matelas", "isolation_r": 5}},
+    {"id": "ration-soupe", "produit": "Soupe de lentilles", "kind": "camp", "masse_g": 250, "volume_ml": 300, "aventure": true, "bivouac": {"type": "ration", "glucides_g": 30, "cuisson_min": 2}},
+    {"id": "ration-cafe", "produit": "Café et tartines", "kind": "camp", "masse_g": 300, "volume_ml": 360, "aventure": true, "bivouac": {"type": "ration", "glucides_g": 45, "cuisson_min": 1}},
+    {"id": "ration-risotto", "produit": "Risotto aux champignons", "kind": "camp", "masse_g": 350, "volume_ml": 420, "aventure": true, "bivouac": {"type": "ration", "glucides_g": 65, "cuisson_min": 4}},
+    {"id": "rechaud-trek", "produit": "Réchaud Trek", "kind": "camp", "masse_g": 165, "volume_ml": 450, "aventure": true, "bivouac": {"type": "rechaud", "gaz_g_par_repas": 12}},
+    {"id": "rechaud-compact", "produit": "Réchaud compact", "kind": "camp", "masse_g": 95, "volume_ml": 280, "aventure": true, "bivouac": {"type": "rechaud", "gaz_g_par_repas": 8}},
+    {"id": "gaz-100", "produit": "Cartouche de gaz 100 g", "kind": "camp", "masse_g": 200, "volume_ml": 400, "aventure": true, "bivouac": {"type": "gaz", "gaz_g": 100}},
+    {"id": "gaz-230", "produit": "Cartouche de gaz 230 g", "kind": "camp", "masse_g": 380, "volume_ml": 750, "aventure": true, "bivouac": {"type": "gaz", "gaz_g": 230}},
+    {"id": "allumettes", "produit": "Boîte d’allumettes", "kind": "camp", "masse_g": 20, "volume_ml": 50, "aventure": true, "bivouac": {"type": "allumettes", "allumages": 20}},
+    {"id": "briquet", "produit": "Briquet", "kind": "camp", "masse_g": 25, "volume_ml": 40, "aventure": true, "bivouac": {"type": "briquet", "allumages": 100}},
+    {"id": "lanterne-poche", "produit": "Lanterne de poche", "kind": "camp", "masse_g": 85, "volume_ml": 180, "aventure": true, "bivouac": {"type": "lanterne", "autonomie_h": 8}},
+    {"id": "lanterne-camp", "produit": "Lanterne de camp", "kind": "camp", "masse_g": 175, "volume_ml": 350, "aventure": true, "bivouac": {"type": "lanterne", "autonomie_h": 24}}
+  ],
   "articles": [
     {
       "id": "maurten-gel-100",
@@ -76,6 +138,7 @@
       "notes": "Masse dérivée : 86 kcal ÷ 144 kcal/100 g ≈ 60 g (portion fabricant 60 ml) ; maltodextrine → glucose seul. Deux pages fabricant consultées (page produit Italie et page gamme UE).",
       "x_energie_kcal": 86,
       "alimentation": {
+        "sodium_mg": 4,
         "forme": "gel",
         "glucides_g": 22,
         "type_glucides": "glucose_seul",
@@ -133,6 +196,7 @@
       "notes": "Par barre de 68 g : 1 085 kJ / 258 kcal, 38 g de glucides, sel 0,31 g (UE) ; type de glucides non précisé.",
       "x_energie_kcal": 258,
       "alimentation": {
+        "sodium_mg": 124,
         "forme": "barre",
         "glucides_g": 38,
         "type_glucides": "non_precise"
@@ -215,6 +279,7 @@
         "type": "flasque_filtrante",
         "volume_ml": 600,
         "filtration": {
+          "debit_l_min": 2,
           "retient": ["bactéries", "kystes (protozoaires)", "sédiments"],
           "ne_traite_pas": ["virus", "produits chimiques"]
         }
@@ -236,6 +301,7 @@
         "type": "flasque_filtrante",
         "volume_ml": 1000,
         "filtration": {
+          "debit_l_min": 2,
           "retient": ["bactéries", "kystes (protozoaires)", "sédiments"],
           "ne_traite_pas": ["virus", "produits chimiques"]
         }
@@ -252,6 +318,7 @@
       "source": { "type": "fiche_fabricant", "url": "https://www.patagonia.com/product/mens-houdini-windbreaker-jacket/24142.html", "consulte_le": "2026-12-12" },
       "notes": "Masse 105 g ; nylon ripstop déperlant (DWR), pas imperméable ; windbreaker.",
       "vetement": {
+        "textile": "deperlant",
         "couche": "externe",
         "zone": "haut",
         "type_iso9920": "veste",
@@ -271,6 +338,7 @@
       "source": { "type": "fiche_fabricant", "url": "https://www.patagonia.com/product/mens-nano-puff-insulated-jacket/84213.html", "consulte_le": "2026-12-12" },
       "notes": "Masse 369 g ; isolation PrimaLoft Gold Insulation Eco, enveloppe déperlante (DWR).",
       "vetement": {
+        "textile": "deperlant",
         "couche": "isolante",
         "zone": "haut",
         "type_iso9920": "veste_isolante",
@@ -310,6 +378,7 @@
       "source": { "type": "fiche_fabricant", "url": "https://arcteryx.com/us/en/shop/mens/beta-sl-jacket-0553", "consulte_le": "2026-12-12" },
       "notes": "Masse 340 g ; GORE-TEX ePE : imperméable, coupe-vent, respirant.",
       "vetement": {
+        "textile": "membrane",
         "couche": "externe",
         "zone": "haut",
         "type_iso9920": "veste",
@@ -349,6 +418,7 @@
       "source": { "type": "fiche_fabricant", "url": "https://ap.icebreaker.com/en-nz/products/men-merino-200-oasis-long-sleeve-crew-thermal-top-ib104365401", "consulte_le": "2026-12-12" },
       "notes": "Masse en taille M : 217 g ; 100 % mérinos, sous-couche (base layers).",
       "vetement": {
+        "textile": "merinos",
         "couche": "base",
         "zone": "haut",
         "type_iso9920": "maillot_long",
@@ -958,14 +1028,15 @@
       "variante": "paire avec anti-neige",
       "masse_g": 975,
       "alias": ["decathlon", "8523071", "crampons", "semi-automatique"],
-      "verification": {"statut": "verifie", "le": "2026-12-15"},
-      "source": {"type": "fiche_fabricant", "url": "https://www.decathlon.fr/p/crampons-d-alpinisme-12-pointes-makalu-semi-automatiques-automatiques/304774/c1c5m8523071", "consulte_le": "2026-12-15"},
-      "notes": "Même paire Makalu à fixation interchangeable. Usages indicatifs du simulateur.",
+      "verification": {"statut": "verifie", "le": "2026-12-17"},
+      "source": {"type": "fiche_fabricant", "url": "https://www.decathlon.fr/p/crampons-d-alpinisme-12-pointes-makalu-semi-automatiques-automatiques/304774/c1c5m8523071", "consulte_le": "2026-12-17"},
+      "notes": "Même paire Makalu à fixation interchangeable. Usage technique selon https://support.decathlon.fr/crampons-makalu-semi-automatiques-automatiques, traduit par pente raide dans le simulateur.",
       "alpinisme": {
         "type": "crampons",
         "usages": [
           "neve",
-          "glacier"
+          "glacier",
+          "pente_raide"
         ],
         "materiau": "acier",
         "fixation": "semi-automatique"
@@ -979,14 +1050,15 @@
       "variante": "paire avec anti-neige",
       "masse_g": 935,
       "alias": ["decathlon", "8523071", "crampons", "automatique"],
-      "verification": {"statut": "verifie", "le": "2026-12-15"},
-      "source": {"type": "fiche_fabricant", "url": "https://www.decathlon.fr/p/crampons-d-alpinisme-12-pointes-makalu-semi-automatiques-automatiques/304774/c1c5m8523071", "consulte_le": "2026-12-15"},
-      "notes": "Même paire Makalu à fixation interchangeable. Usages indicatifs du simulateur.",
+      "verification": {"statut": "verifie", "le": "2026-12-17"},
+      "source": {"type": "fiche_fabricant", "url": "https://www.decathlon.fr/p/crampons-d-alpinisme-12-pointes-makalu-semi-automatiques-automatiques/304774/c1c5m8523071", "consulte_le": "2026-12-17"},
+      "notes": "Même paire Makalu à fixation interchangeable. Usage technique selon https://support.decathlon.fr/crampons-makalu-semi-automatiques-automatiques, traduit par pente raide dans le simulateur.",
       "alpinisme": {
         "type": "crampons",
         "usages": [
           "neve",
-          "glacier"
+          "glacier",
+          "pente_raide"
         ],
         "materiau": "acier",
         "fixation": "automatique"
@@ -1167,6 +1239,158 @@
         ],
         "materiau": "aluminium",
         "longueur_cm": 130
+      }
+    },
+    {
+      "id": "maurten-gel-100-caf-100",
+      "categorie": "alimentation",
+      "marque": "Maurten",
+      "produit": "Gel 100 Caf 100",
+      "variante": "40 g · 100 mg de caféine",
+      "masse_g": 40,
+      "alias": [
+        "gel",
+        "caféine"
+      ],
+      "verification": {
+        "statut": "verifie",
+        "le": "2026-12-17"
+      },
+      "source": {
+        "type": "fiche_fabricant",
+        "url": "https://www.maurten.com/products/ca/gel-100-caf-100-box",
+        "consulte_le": "2026-12-17"
+      },
+      "notes": "Une portion apporte 25 g de glucides et 100 mg de caféine.",
+      "alimentation": {
+        "forme": "gel",
+        "glucides_g": 25,
+        "type_glucides": "glucose_fructose",
+        "ratio_glucose_fructose": {
+          "glucose": 1,
+          "fructose": 0.8
+        },
+        "cafeine_mg": 100
+      }
+    },
+    {
+      "id": "salomon-s-lab-pulsar-4",
+      "categorie": "alpinisme",
+      "marque": "Salomon",
+      "produit": "S/LAB Pulsar 4",
+      "variante": "Paire · 3,5 mm · 250 g par pied",
+      "masse_g": 500,
+      "alias": [
+        "chaussures",
+        "trail"
+      ],
+      "verification": {
+        "statut": "verifie",
+        "le": "2026-12-17"
+      },
+      "source": {
+        "type": "fiche_fabricant",
+        "url": "https://www.salomon.com/fr-fr/product/s-lab-pulsar-4-li8091",
+        "consulte_le": "2026-12-17"
+      },
+      "notes": "Masse des deux chaussures. Hauteur sous l’avant-pied et protection selon Salomon.",
+      "alpinisme": {
+        "type": "chaussures",
+        "usages": [
+          "trail"
+        ],
+        "relief_mm": 3.5,
+        "avant_pied_mm": 28,
+        "protection": "legere"
+      }
+    },
+    {
+      "id": "salomon-speedcross-6",
+      "categorie": "alpinisme",
+      "marque": "Salomon",
+      "produit": "Speedcross 6",
+      "variante": "Paire · 5 mm · 298 g par pied",
+      "masse_g": 596,
+      "alias": [
+        "chaussures",
+        "trail"
+      ],
+      "verification": {
+        "statut": "verifie",
+        "le": "2026-12-17"
+      },
+      "source": {
+        "type": "fiche_fabricant",
+        "url": "https://www.salomon.com/fr-fr/product/speedcross-6-lg9212/L49225100",
+        "consulte_le": "2026-12-17"
+      },
+      "notes": "Masse des deux chaussures. Hauteur sous l’avant-pied et protection selon Salomon.",
+      "alpinisme": {
+        "type": "chaussures",
+        "usages": [
+          "trail"
+        ],
+        "relief_mm": 5,
+        "avant_pied_mm": 22,
+        "protection": "elevee"
+      }
+    },
+    {
+      "id": "salomon-adv-skin-5",
+      "categorie": "alpinisme",
+      "marque": "Salomon",
+      "produit": "ADV Skin 5",
+      "variante": "5 L · sans accessoires",
+      "masse_g": 203,
+      "alias": [
+        "sac",
+        "gilet"
+      ],
+      "verification": {
+        "statut": "verifie",
+        "le": "2026-12-17"
+      },
+      "source": {
+        "type": "fiche_fabricant",
+        "url": "https://www.salomon.com/fr-fr/product/adv-skin-5-lc13270/LC2464900",
+        "consulte_le": "2026-12-17"
+      },
+      "notes": "Poids hors accessoires. Ajouter les flasques séparément.",
+      "alpinisme": {
+        "type": "sac",
+        "usages": [
+          "trail"
+        ],
+        "volume_l": 5
+      }
+    },
+    {
+      "id": "salomon-adv-skin-12",
+      "categorie": "alpinisme",
+      "marque": "Salomon",
+      "produit": "ADV Skin 12",
+      "variante": "12 L · sans accessoires",
+      "masse_g": 247,
+      "alias": [
+        "sac",
+        "gilet"
+      ],
+      "verification": {
+        "statut": "verifie",
+        "le": "2026-12-17"
+      },
+      "source": {
+        "type": "fiche_fabricant",
+        "url": "https://www.salomon.com/fr-fr/product/adv-skin-12-lc13267/LC2854400",
+        "consulte_le": "2026-12-17"
+      },
+      "notes": "Poids hors accessoires. Ajouter les flasques séparément.",
+      "alpinisme": {
+        "type": "sac",
+        "usages": [
+          "trail"
+        ],
+        "volume_l": 12
       }
     }
   ]

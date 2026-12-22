@@ -13,6 +13,9 @@
 //!   profile step) and the edge is split there, so a start or a destination
 //!   is always a node.
 
+mod gps;
+pub use gps::trail_surface;
+
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
@@ -393,9 +396,9 @@ impl Graph {
         self.adj.get(node).map_or(&[], Vec::as_slice)
     }
 
-    /// Nearest profile point of any edge within `radius` of `p`.
-    pub fn nearest(&self, p: [f64; 2], radius: f64) -> Option<Anchor> {
-        let mut best: Option<(f64, usize, f64)> = None;
+    /// Distance to the nearest way, edge id and exact distance along its polyline.
+    fn project(&self, p: [f64; 2], radius: f64) -> Option<(f64, usize, f64)> {
+        let mut best: Option<(f64, usize, usize, f64)> = None;
         for cx in cell(p[0] - radius)..=cell(p[0] + radius) {
             for cy in cell(p[1] - radius)..=cell(p[1] + radius) {
                 let Some(list) = self.cells.get(&(cx, cy)) else {
@@ -406,14 +409,24 @@ impl Graph {
                     let line = &self.edges[e as usize].line;
                     let (a, b) = (line[s as usize], line[s as usize + 1]);
                     let (t, d) = nearest_on(p, a, b);
-                    if d <= radius && best.is_none_or(|(bd, be, _)| (d, e as usize) < (bd, be)) {
-                        let before: f64 = polyline_length(&line[..=s as usize]);
-                        best = Some((d, e as usize, before + t * dist(a, b)));
+                    if d <= radius && best.is_none_or(|(bd, be, ..)| (d, e as usize) < (bd, be)) {
+                        best = Some((d, e as usize, s as usize, t));
                     }
                 }
             }
         }
-        best.map(|(d, e, s)| {
+        // The offset is only needed for the winning segment. Computing a
+        // prefix at every improvement is quadratic on a densely sampled way.
+        best.map(|(d, e, s, t)| {
+            let line = &self.edges[e].line;
+            let offset = polyline_length(&line[..=s]) + t * dist(line[s], line[s + 1]);
+            (d, e, offset)
+        })
+    }
+
+    /// Nearest profile point of any edge within `radius` of `p`.
+    pub fn nearest(&self, p: [f64; 2], radius: f64) -> Option<Anchor> {
+        self.project(p, radius).map(|(d, e, s)| {
             let edge = &self.edges[e];
             let k = ((s / edge.step_m).round() as usize).min(edge.pieces());
             Anchor {
@@ -422,6 +435,16 @@ impl Graph {
                 distance_m: d,
             }
         })
+    }
+
+    /// Time-weighted discovery path when no local obstacle checks are needed.
+    pub fn discovery_path(
+        &self,
+        from: [f64; 2],
+        to: [f64; 2],
+        radius: f64,
+    ) -> Option<Vec<[f64; 2]>> {
+        self.gps(from, to, radius, |_, _| true)
     }
 
     /// US-37: the nearest profile point of each edge within `radius` of
@@ -611,6 +634,28 @@ impl Graph {
     /// Dijkstra on the path length, up to `max_m`. `penalty(edge)` scales
     /// the cost of an edge (1 for none).
     pub fn shortest(&self, source: usize, max_m: f64, penalty: impl Fn(usize) -> f64) -> Tree {
+        self.search(source, None, max_m, penalty)
+    }
+
+    /// The return leg has a single target. Stop once its cost is final,
+    /// without exposing tentative distances for any other node.
+    pub(super) fn shortest_path(
+        &self,
+        source: usize,
+        target: usize,
+        max_m: f64,
+        penalty: impl Fn(usize) -> f64,
+    ) -> Option<Vec<Leg>> {
+        self.path(&self.search(source, Some(target), max_m, penalty), target)
+    }
+
+    fn search(
+        &self,
+        source: usize,
+        target: Option<usize>,
+        max_m: f64,
+        penalty: impl Fn(usize) -> f64,
+    ) -> Tree {
         let mut cost = vec![f64::INFINITY; self.nodes.len()];
         let mut via: Vec<Option<Leg>> = vec![None; self.nodes.len()];
         let mut heap = BinaryHeap::new();
@@ -621,6 +666,9 @@ impl Graph {
         while let Some(Item(c, u)) = heap.pop() {
             if c > cost[u] {
                 continue;
+            }
+            if Some(u) == target {
+                break;
             }
             for &e in self.edges_of(u) {
                 let Some((v, leg)) = self.across(e, u) else {
@@ -721,6 +769,59 @@ pub(crate) mod tests {
             })
             .collect();
         Graph::build(&inputs, plane, |_, _| Surface::Normal, Params::v1())
+    }
+
+    #[test]
+    fn projection_keeps_exact_offset_and_tie_breaks() {
+        let g = build_network();
+        // The second segment of way 0, including the first 250 metres.
+        assert_eq!(g.project([12., 390.], 12.), Some((12., 0, 390.)));
+        assert_eq!(g.project([12., 390.], 11.), None);
+        // Equal distances to two ways near the junction select the lower id.
+        assert_eq!(g.project([10., 490.], 20.), Some((10., 0, 490.)));
+    }
+
+    #[test]
+    fn discovery_uses_junctions_and_keeps_both_off_trail_ends() {
+        let g = build_network();
+        let here = [12., 390.];
+        assert_eq!(g.discovery_path(here, here, 30.).unwrap(), [here]);
+        let route = g.discovery_path([12., 390.], [53., 506.], 30.).unwrap();
+        assert_eq!(
+            route,
+            [
+                [12., 390.],
+                [0., 390.],
+                [0., 500.],
+                [53., 500.],
+                [53., 506.]
+            ]
+        );
+        let back = g.discovery_path([53., 506.], [12., 390.], 30.).unwrap();
+        assert!(route.iter().rev().eq(&back));
+        assert!(g.discovery_path([0., 0.], [300., 200.], 30.).is_none());
+        let across = g.discovery_path([10., 0.], [590., 500.], 10.).unwrap();
+        assert!((polyline_length(&across) - 1100.).abs() < 1e-6);
+    }
+
+    #[test]
+    fn discovery_keeps_short_bends_and_rejects_disconnected_ways() {
+        let ways = [
+            WayInput {
+                way: 0,
+                points: &[[0., 0.], [40., 0.], [40., 40.]],
+                difficulty: Difficulty::T1,
+            },
+            WayInput {
+                way: 1,
+                points: &[[70., 0.], [70., 40.]],
+                difficulty: Difficulty::T1,
+            },
+        ];
+        let g = Graph::build(&ways, plane, |_, _| Surface::Normal, Params::v1());
+        let p = g.discovery_path([40., 4.], [38., 0.], 20.).unwrap();
+        assert_eq!(p, [[40., 4.], [40., 0.], [38., 0.]]);
+        assert!(g.discovery_path([40., 4.], [70., 6.], 50.).is_none());
     }
 
     #[test]
@@ -843,6 +944,19 @@ pub(crate) mod tests {
                 1.0
             }
         });
+        assert_eq!(g.shortest_path(a, d, 900.0, |_| 1.0), None);
+        for target in 0..g.nodes.len() {
+            assert_eq!(
+                g.shortest_path(a, target, f64::INFINITY, |edge| {
+                    if g.edges[edge].way == 0 {
+                        10.0
+                    } else {
+                        1.0
+                    }
+                }),
+                g.path(&penalised, target)
+            );
+        }
         let legs = g.path(&penalised, e).unwrap();
         assert!(legs.iter().all(|l| g.edges[l.edge].way != 0));
     }

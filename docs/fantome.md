@@ -2,7 +2,7 @@
 
 A ghost is the run the engine predicts for a preparation (profile, Sac,
 weather, target zone, start time). It is loaded on a GPS watch as a virtual
-partner, shared, or re-imported as a track to follow. It is never treated as
+partner or shared as a file. It is never treated as
 a real run. Nothing is stored in the account (6.6): the export is a
 downloaded file.
 
@@ -17,7 +17,6 @@ Two sources, one format: the instant simulation before leaving
 | Time-sliceable run, trkpts, summary (four figures, slope classes, alerts, vigilance) | `crates/pyren3d-terrain/src/fantome/generate.rs` |
 | GPX 1.1 writer (dedicated, not the `gpx` crate) | `fantome/gpx_out.rs` |
 | Europe/Paris civil time without a tz database (EU rule) | `fantome/tz.rs` |
-| Re-import detection M1–M4 | `fantome/detect.rs`, `gpx.rs` (`parse_gpx_with_marks`) |
 | Ghost tracks: badge, duplicates by class, fingerprint, sync exclusion | `fantome/tracks.rs` |
 | Popover markup, entry points (Découvrir card, Sac) | `fantome/ui.rs` |
 | Frame loop (popover state, debounce, time slicing, download) | `crates/pyren3d-viewer/src/app_sortie.rs` |
@@ -84,7 +83,7 @@ vigilance lines (reserves, dehydration, cold / heat, sunset; green / amber /
 accent); Préparation (weather menu with the values at the start and the
 Open-Meteo credit, start, zone); the switch « Inclure la FC cible (extension
 GPX) », off at each opening, never remembered (6.3); the footer « Fichier
-marqué « [Fantôme Pyrénées 3D] » · type virtual_trail · 14 401 points ·
+marqué « [Fantôme Hérisson] » · type virtual_trail · 14 401 points ·
 3,4 Mo », « Téléchargé sur cet ordinateur · rien n'est enregistré dans votre
 compte », « Annuler », « Télécharger le GPX ».
 
@@ -105,13 +104,13 @@ UTC with `Z` after the Europe/Paris conversion (EU rule: summer time from the
 last Sunday of March to the last Sunday of October at 01:00 UTC; 11 déc. 2026
 9 h 30 → `2026-12-11T08:30:00Z`, 1er juil. 2027 9 h 30 →
 `2027-07-01T07:30:00Z`, a 4 h ghost from 28 mars 2027 1 h 00 has strictly
-increasing 1 s times). Exact marking: `creator` « Pyrénées 3D — fantôme
-simulé », both names « [Fantôme Pyrénées 3D] … » (« Sortie libre · 11 déc.
+increasing 1 s times). Exact marking: `creator` « Hérisson · fantôme
+simulé », both names « [Fantôme Hérisson] … » (« Sortie libre · 11 déc.
 2026 » without a route, « (partiel) »), the fixed sentences of the
 description in order (no profile value: `the_file_carries_no_profile_value`),
-keywords « fantôme, simulation, Pyrénées 3D », `<p3d:fantome>` in
+keywords « fantôme, simulation, Hérisson », `<p3d:fantome>` in
 `urn:pyrenees3d:gpx:fantome:1` (`mode`, `modele`, `zone`, `meteo`),
-`<src>` « Simulation Pyrénées 3D — aucune mesure GPS », `<type>virtual_trail</type>`.
+`<src>` « Simulation Hérisson · aucune mesure GPS », `<type>virtual_trail</type>`.
 The model revision « rév. » is the first 7 hex digits of FNV-1a 64 of
 `modele-physio.v1.json` (`Params::revision()`).
 
@@ -123,17 +122,17 @@ Sample (2 points, HR on):
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="Pyrénées 3D — fantôme simulé"
+<gpx version="1.1" creator="Hérisson · fantôme simulé"
   xmlns="http://www.topografix.com/GPX/1/1"
   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
   xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1"
   xmlns:p3d="urn:pyrenees3d:gpx:fantome:1"
   xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd http://www.garmin.com/xmlschemas/TrackPointExtension/v1 http://www.garmin.com/xmlschemas/TrackPointExtensionv1.xsd">
   <metadata>
-    <name>[Fantôme Pyrénées 3D] Boucle du Forau d'Aiguallut</name>
-    <desc>Trace simulée par Pyrénées 3D, pas une sortie réelle. Mode : simulation instantanée (sans rendu). Départ : 11 déc. 2026, 9 h 30 (Europe/Paris). Profil : profil du compte (modifié le 9 déc. 2026), valeurs non incluses. Météo : du jour, prévision Open-Meteo (Données météo : Open-Meteo.com, CC BY 4.0). Zone d'effort cible : Z2 (FC). Gestion : automatique ; 1 alerte non résolue (source sans tag de potabilité, non utilisée). Modèle : modele-physio.v1.json, rév. 7f3c2a1. FC : FC du modèle incluse (gpxtpx:hr), estimation, pas une mesure.</desc>
+    <name>[Fantôme Hérisson] Boucle du Forau d'Aiguallut</name>
+    <desc>Trace simulée par Hérisson, pas une sortie réelle. Mode : simulation instantanée (sans rendu). Départ : 11 déc. 2026, 9 h 30 (Europe/Paris). Profil : profil du compte (modifié le 9 déc. 2026), valeurs non incluses. Météo : du jour, prévision Open-Meteo (Données météo : Open-Meteo.com, CC BY 4.0). Zone d'effort cible : Z2 (FC). Gestion : automatique ; 1 alerte non résolue (source sans tag de potabilité, non utilisée). Modèle : modele-physio.v1.json, rév. 7f3c2a1. FC : FC du modèle incluse (gpxtpx:hr), estimation, pas une mesure.</desc>
     <time>2026-12-11T18:52:07Z</time>
-    <keywords>fantôme, simulation, Pyrénées 3D</keywords>
+    <keywords>fantôme, simulation, Hérisson</keywords>
     <extensions>
       <p3d:fantome>
         <p3d:mode>instantane</p3d:mode>
@@ -144,9 +143,9 @@ Sample (2 points, HR on):
     </extensions>
   </metadata>
   <trk>
-    <name>[Fantôme Pyrénées 3D] Boucle du Forau d'Aiguallut</name>
-    <desc>Trace simulée par Pyrénées 3D, pas une sortie réelle. Zone cible Z2, météo du jour, modèle physio v1 (rév. 7f3c2a1).</desc>
-    <src>Simulation Pyrénées 3D — aucune mesure GPS</src>
+    <name>[Fantôme Hérisson] Boucle du Forau d'Aiguallut</name>
+    <desc>Trace simulée par Hérisson, pas une sortie réelle. Zone cible Z2, météo du jour, modèle physio v1 (rév. 7f3c2a1).</desc>
+    <src>Simulation Hérisson · aucune mesure GPS</src>
     <type>virtual_trail</type>
     <trkseg>
       <trkpt lat="42.648500" lon="0.644100">
@@ -170,7 +169,7 @@ installed and the XSDs (`gpx.xsd`, `TrackPointExtensionv1.xsd`) cannot be
 downloaded offline, so the automatic test is structural
 (`well_formed_gpx_1_1_in_xsd_order`): roxmltree parse, GPX 1.1 namespace and
 version, the XSD order of `metadata`, `trk` and `trkpt` children, `hr` in the
-Garmin namespace, 1 ≤ hr ≤ 255, and a re-parse by the US-11 importer.
+Garmin namespace, 1 ≤ hr ≤ 255, and a round-trip test with the GPX parser.
 
 Escaping: names and texts escape `&`, `<`, `>`; attribute values all five
 (`&`, `<`, `>`, `"`, `'`). Text keeps `'` and `"` literal so the sample's
@@ -203,47 +202,12 @@ download. Measured by `sizes_of_long_ghosts`:
 | 24 h, HR on (one-line points) | 86 401 | 18 232 520 bytes (17,4 Mo) |
 
 So a 24 h ghost stays under `MAX_GPX_POINTS` (100 000) and `MAX_GPX_BYTES`
-(20 MB): it re-imports in US-11; every size is far below COROS's 100 MB.
+(20 MB). Every size is far below COROS's 100 MB.
 The page's « de l'ordre de 1,5 Mo » for 4 h with HR does not hold for the
 sample layout (≈ 247 bytes per point with HR); the brief's « 4 h with HR
 < 2 MB » target is therefore not met (3,4 Mo). When the indented layout could
 exceed 20 MB, each `<trkpt>` is written on one line (same elements, same
 order).
-
-## Re-import: detection and labelling (D32-24, D32-25)
-
-A track is a ghost when one marker is present, compared after NFC
-normalisation, case and accents ignored: M1 `creator` starts with
-« Pyrénées 3D » and contains « fantôme »; M2 `<trk><type>` is
-`virtual_trail`; M3 `<metadata><name>` or `<trk><name>` starts with
-« [Fantôme Pyrénées 3D] »; M4 the text contains
-`urn:pyrenees3d:gpx:fantome:1` (string search on the original text: the
-`gpx` reader exposes no extensions). M1, M4 and M3 on the metadata apply to
-every `<trk>`; M2 and M3 on a `<trk>` only to it. Each marker alone is
-tested, with accents stripped and case changed.
-
-- `StoredTrack::ghost` (serde default false) and `fingerprint`.
-- Badge « Fantôme » (neutral pill, dashed border) after the name in the
-  Traces list (tooltip « Fantôme · nom · 7,4 km · D+ 390 m »), in the card
-  where it replaces the altitude-source pill, with « Durée simulée »; in the
-  Trail dock (Rejeu track menu and a badge). **Not done:** the dashed ribbon
-  12 / 6 (occlusion 2 / 6) and the dashed D / A rings — the track ribbon
-  shader has no dash support (only the trails pipeline has); adding it is a
-  renderer refactor. The 3D hover tooltip on tracks does not exist yet
-  (README: « come later »).
-- Excluded from « Comparer à cette trace » (candidates and the comparison
-  itself) and from any calibration.
-- Duplicates: the same file (fingerprint) is refused with « Cette trace est
-  déjà dans la liste »; « départ à moins de 2 min, distance à 5 % près »
-  only within a class (a note « Doublon probable de « … » »). This rule did
-  not exist in the app before US-32; it is added minimally for these
-  criteria.
-- Local only: a ghost is imported `Local` even when signed in, is never
-  pushed to `tracks`, and is excluded from the « Synchroniser (N) » offer and
-  from every sync plan. `gpxtpx:hr` is never read or shown.
-- A re-imported ghost can be the autoplay's track (its geometry only) and
-  plays in the US-22 Rejeu (timed track: its pace is the planned one, the
-  sun at its start).
 
 ## Determinism (criteria 4, 5, 6)
 
@@ -251,10 +215,14 @@ Same profile, Sac, route, zone, start, « Automatique » and the same forecast
 entry or scenario: the ghost and an autoplay ×1 whose alerts are resumed by
 Space give the same trkpts (positions, heights, times, HR), aggregates,
 simulation events and alerts; two generations give byte-identical
-`<trkseg>`; the alerts listed equal the pauses on alert
-(`ghost_equals_autoplay_x1_and_is_byte_identical_twice`). Conditions: same
-wasm binary, no clock or random number in the engine (the generation time
-only enters `<metadata><time>`), f64 only.
+`<trkseg>`. The listed alerts correspond to pauses in autoplay
+(`ghost_equals_autoplay_x1_and_is_byte_identical_twice`), except for
+« Fin de journée » when the light is already frozen at departure. The
+forecast and journal keep that warning without pausing the runner.
+
+The comparison uses the same wasm binary and f64 arithmetic. The engine
+reads neither the clock nor a random number. Only `<metadata><time>`
+contains the generation time.
 
 ## US-34: gear
 

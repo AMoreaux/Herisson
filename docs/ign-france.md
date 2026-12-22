@@ -48,9 +48,9 @@ cache serves revisits. Requests go without credentials, as for PNOA.
   (every pixel exactly 255, 255, 255), from z16 row 24160 (≈ 42.682° N)
   southward, with straight edges along the coverage polygon (horizontal, and
   vertical steps such as at z16 col 32863).
-- Outside its coverage (south of about 42.618° N here): **HTTP 404** with an
-  XML `ExceptionReport` « No data found ». That is "no French photo", not a
-  failure.
+- Outside its coverage: **HTTP 404** with an XML `ExceptionReport` « No data
+  found ». The boundary varies by column. Even z16 tiles reaching the overlap
+  margin can return 404, for example (32876, 24163) and (32879, 24160).
 - z11 and z12 have imagery everywhere (no white).
 
 ## White placeholder detection
@@ -125,10 +125,11 @@ composited the same way, so they show the French photo too.
   the root and IGN France only white south of ≈ 42.682° N; 42.66° N leaves a
   margin below the overlap band. Coarse tiles straddling the border qualify.
   On the Spanish side no French request is made.
-- **In parallel.** For such a key the PNOA and IGN France requests start
-  together, sharing the existing limit of 6 in flight. A PNOA tile with no
-  no-data at all is uploaded at once and the French request, useless, is
-  aborted. A PNOA tile with no-data waits for the French answer (photo, white,
+- **PNOA first.** The viewer decodes the Spanish tile before requesting the
+  same key from IGN France. A fully covered tile is uploaded immediately.
+  Only tiles with missing blocks inside the geographic filter enter the
+  French request queue. Both services share the limit of 6 requests in flight.
+  A staged tile waits for the French answer (photo, white,
   or 404), at most **1.5 s**; the ancestor stays drawn meanwhile. If the French
   tile is later than that, or cannot come now (back-off, breaker), the PNOA
   tile is shown alone and recomposited when the French tile arrives, fading in
@@ -143,6 +144,11 @@ composited the same way, so they show the French photo too.
   only while wanted or drawn, at most 64 tiles (16 MiB); tiles already shown
   alone go first.
 - Nothing is fetched in « Relief ».
+
+## Viewer behavior
+
+Illustré submits an empty tile plan. Camera links no longer trigger
+orthophoto requests on either side of the border.
 
 ## Licence and credit
 

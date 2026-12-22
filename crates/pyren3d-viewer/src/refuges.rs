@@ -155,7 +155,7 @@ pub fn wire(document: &web_sys::Document) {
                 event.prevent_default();
                 event.stop_propagation();
                 if let Some(id) = marker.get_attribute("data-refuge") {
-                    push(RefugeAction::Select(id));
+                    crate::overlay::MARKER_HIT.set(Some(crate::overlay::Marker::Refuge(id)));
                 }
                 blur_after_click(&event);
             }
@@ -293,6 +293,19 @@ pub fn paint_marker(el: &Element, at: Option<(f32, f32)>, selected: bool) {
     set_attr(el, "style", &format!("--x:{x:.1}px;--y:{y:.1}px"));
     let _ = el.class_list().toggle_with_force("is-selected", selected);
     set_hidden(el, false);
+}
+
+pub fn paint_entrance(at: Option<(f32, f32)>) {
+    let Some(el) = element("av-goal") else { return };
+    if let Some((x, y)) = at {
+        set_attr(
+            &el,
+            "style",
+            &format!("--door-x:{x:.1}px;--door-y:{y:.1}px"),
+        );
+    } else if el.has_attribute("style") {
+        let _ = el.remove_attribute("style");
+    }
 }
 
 /// Shows the refuge card with `html`, or hides it.

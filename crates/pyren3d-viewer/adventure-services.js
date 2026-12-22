@@ -1,0 +1,148 @@
+import { esc } from "./course.js";
+import { actions, button, gearTime, clock, drop, drops, main, metres, note, num } from "./adventure-ui.js";
+import { art } from "./adventure-inventory.js";
+import { formReading } from "./race-vitals.js";
+
+export function serviceView(view) {
+  return view === "kitchen" || view === "dorm" || view === "bench";
+}
+
+const scene = view => `<svg class="av-hut-scene" viewBox="0 0 360 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <use href="assets/refuge-services.svg#${view}"/></svg>`;
+
+function blocked(s) {
+  if (s.status?.incident) return note("Règle l’imprévu pour continuer.");
+  if (s.status?.rest) return `<p>Repos en cours · <b class="av-remain">${clock(Math.ceil(s.status.rest.remaining))}</b></p>`;
+  const busy = s.pack.busyS || s.status?.busy;
+  return busy ? `<p data-gear-time>${esc(gearTime(s.pack.busyLabel, busy))}</p>` : "";
+}
+
+// Use the HUD's readings so absorption never interrupts keyboard focus or a meal selection.
+export function serviceReadings(vitals, view) {
+  const c = vitals?.current;
+  if (!c) return {};
+  const balance = vitals.balanceMl;
+  const water = balance == null ? "Indisponible" :
+    (balance > 0 ? "+" : balance < 0 ? "−" : "") + num(Math.abs(balance)) + " ml";
+  const values = {
+    water,
+    carbs: num(c.carbs / 10) + " %",
+    pending: vitals.digestingG ? num(vitals.digestingG) + " g à digérer" : "",
+    absorbing: vitals.absorbingMl ? num(vitals.absorbingMl) + " ml à absorber" : "",
+  };
+  if (view === "bench") values.condition = num((1000 - c.mental) / 10) + " %";
+  if (view === "dorm") values.condition = num(formReading(vitals).value / 10) + " %";
+  return values;
+}
+
+export function refreshReadings(root, vitals, view) {
+  const values = serviceReadings(vitals, view);
+  for (const field of root.querySelectorAll("[data-hut-value]")) {
+    const value = values[field.dataset.hutValue] ?? "…";
+    if (field.textContent !== value) field.textContent = value;
+  }
+}
+
+function readings(view) {
+  const condition = view === "bench" ? "Fatigue mentale" : "Forme";
+  return `<dl class="av-hut-readings">
+    ${view === "kitchen" ? "" : `<div><dt>${condition}</dt><dd data-hut-value="condition"></dd></div>`}
+    <div><dt>Glucides</dt><dd data-hut-value="carbs"></dd><dd data-hut-value="pending"></dd></div>
+    <div><dt>Hydratation</dt><dd data-hut-value="water"></dd><dd data-hut-value="absorbing"></dd></div>
+  </dl>`;
+}
+
+function fountain(pack, lock) {
+  const bottles = pack.items.filter(i => i.kind === "bottle" && i.qty);
+  const fill = bottles.some(i => i.waterMl < i.capacityMl);
+  const stock = bottles.length ? `<small>Flasques · ${num(pack.waterMl)} ml</small>` : "";
+  return `<div class="av-fountain">
+    <div class="av-hut-heading"><h3>Eau gratuite</h3>${stock}</div>
+    ${actions(button("cup", "Boire · " + num(pack.sipMl) + " ml", "", lock),
+      fill ? button("fill", "Remplir les flasques", "", lock) : "")}
+  </div>`;
+}
+
+export function orderButton(item) {
+  return item ? main("serve", "Manger sur place · " + (item.sponsored ? "Offert" : drops(item.price)), item.id)
+    : button("serve", "Choisis un plat", "", "disabled");
+}
+
+function kitchen(s, ui, wait) {
+  const balance = s.journey?.drops ?? 0;
+  const menu = s.pack.shop.filter(i => i.kind === "meal" && i.available);
+  const affordable = menu.filter(i => i.price <= balance);
+  const selected = ui.meal === undefined ? affordable[0] : affordable.find(i => i.id === ui.meal);
+  const hours = !s.here.meal ? "Service chaud fermé" : s.here.hours?.replace(/^Gardé · /, "");
+  const rows = menu.map(i => {
+    const missing = i.price - balance;
+    const hint = missing > 0 ? `<small class="av-short">Manque ${drops(missing)}</small>` : "";
+    return `<label class="av-dish">
+      ${art(i)}
+      <span><b>${esc(i.name)}</b><small>${i.id === "menu-montagnard" ? "Deux portions · " : ""}${num(i.carbsG)} g de glucides</small>${hint}</span>
+      ${i.sponsored ? "<strong>Offert</strong>" : `<span class="av-prize" aria-label="${drops(i.price)}">${drop}${num(i.price)}</span>`}
+      <input type="radio" name="meal" value="${esc(i.id)}" ${selected === i ? "checked" : ""} ${missing > 0 || wait ? "disabled" : ""}>
+    </label>`;
+  }).join("");
+  return `<div class="av-service">
+    <div class="av-hut-side">${scene("kitchen")}${readings("kitchen")}${fountain(s.pack, wait ? "disabled" : "")}</div>
+    <div class="av-hut-main">
+      <div class="av-hut-heading"><h3 id="av-menu-title">Au menu</h3>${hours ? `<small>${esc(hours)}</small>` : ""}</div>
+      <div role="radiogroup" aria-labelledby="av-menu-title">${rows || note("Aucun repas disponible.")}</div>
+      ${!wait && s.journey?.solidarity ? button("solidarity", "Repas solidaire gratuit · 25 g de glucides · une fois par jour") : ""}
+      ${wait || (affordable.length ? `<div class="av-order">${orderButton(selected)}</div>` : "")}
+    </div>
+  </div>`;
+}
+
+export function sleepLabel(hours) {
+  const seconds = hours * 15;
+  return hours + " h · " + Math.floor(seconds / 60) + " min" + (seconds % 60 ? " " + seconds % 60 + " s" : "") + " en temps réel";
+}
+
+function sleepPicker() {
+  const label = sleepLabel(8);
+  return `<div class="av-sleep">
+    <label for="sleep-hours">Durée du sommeil</label>
+    <output for="sleep-hours">${label}</output>
+    <input id="sleep-hours" type="range" min="4" max="8" step="1" value="8" aria-valuetext="${label}">
+    <div aria-hidden="true"><span>4 h</span><span>6 h</span><span>8 h</span></div>
+  </div>`;
+}
+
+function rest(s, view, wait) {
+  const nap = view === "bench";
+  const paid = !nap && s.here.guarded && !s.journey?.guide;
+  const balance = s.journey?.drops ?? 0;
+  const effects = nap
+    ? "Au réveil, ta fatigue mentale est réduite de moitié. Ta sortie continue."
+    : "Plus tu dors, mieux tes muscles récupèrent. Tes progrès s’appliquent au réveil.";
+  const outing = nap ? "" : `<p class="av-hut-trip">Cette sortie · ${metres(s.distance)} · D+ ${num(s.ascent)} m</p>`;
+  return `<div class="av-service">
+    <div class="av-hut-side">${scene(view)}${readings(view)}
+      ${nap ? button("kitchen", "Aller en cuisine") : ""}
+    </div>
+    <div class="av-hut-main">
+      <div class="av-hut-heading"><h3>${nap ? "Sieste" : "Nuit au refuge"}</h3><small>${paid ? drops(50) : "Gratuit"}</small></div>
+      ${outing}
+      <p>${effects}</p>
+      ${nap || wait ? "" : sleepPicker()}
+      ${wait || (nap ? main("nap", "Faire une sieste · 30 s") : paid && balance < 50 ? note("Manque " + drops(50 - balance)) : main("sleep", "Terminer la sortie et dormir"))}
+      ${!nap && s.here.guarded && !wait ? note("Demi-pension · " + (paid ? drops(100) : "Offerte") + " · dîner, nuit et petit-déjeuner au réveil") +
+        (!s.here.meal ? note("Service chaud fermé") : paid && balance < 100 ? note("Manque " + drops(100 - balance)) : button("half-board", "Terminer la sortie en demi-pension")) : ""}
+      ${nap ? button("dorm", "Voir le dortoir") : ""}
+    </div>
+  </div>`;
+}
+
+export function refuge(view, s, ui) {
+  const h = s.here;
+  if (!h?.guarded && !(h && view === "dorm")) return note("Rejoins un refuge gardé pour accéder aux services.");
+  if (view === "kitchen") return kitchen(s, ui, blocked(s));
+  if (view === "bench" || view === "dorm") return rest(s, view, blocked(s));
+  return `<h3>${esc(h.name)}</h3>${note(h.hours || "Présence non confirmée.")}
+    ${actions(button("kitchen", "Cuisine"), button("dorm", "Dortoir"), button("bench", "Sieste"))}
+    ${actions(button("autonomy", "Autonomie du sac"), button("shop", "Boutique"), button("pack", "Coffre", "", 'data-section="reserve"'))}
+    ${actions(button("advice", h.meal ? "Demander conseil" : "Conseils écrits"), button("board", "Expéditions"))}
+    ${actions(button("rename", "Modifier mon pseudo"))}`;
+}

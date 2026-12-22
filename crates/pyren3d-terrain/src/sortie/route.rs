@@ -71,7 +71,13 @@ pub struct Link {
 pub struct RouteProfile {
     /// Name of the route or track (`None`: « Sortie libre »).
     pub name: Option<String>,
-    pub pts: Vec<ProfilePoint>,
+    /// Shared by the participants and forecasts of a race, up to 330k samples.
+    pub pts: std::sync::Arc<[ProfilePoint]>,
+    /// Multi-day circuits in the curated catalogue.
+    pub circuit: bool,
+    /// Original vertices [east, north, arc metres] for display only. A
+    /// metre of the simulation profile can straddle a complete hairpin.
+    pub vertices: Vec<[f64; 3]>,
     pub water: Vec<RouteWaterPoint>,
     /// US-36: the refuges within 30 m of the route, one entry per passage
     /// in their radius, with their type ([`RouteProfile::enrich_refuges`]);
@@ -136,7 +142,8 @@ impl GraphTech {
 
     /// Grade and ground at distance `d` along the legs.
     pub fn at(&self, d: f64) -> (Option<Difficulty>, Surface) {
-        let span = self.spans.iter().find(|s| d < s.1).or(self.spans.last());
+        let index = self.spans.partition_point(|s| s.1 <= d);
+        let span = self.spans.get(index).or(self.spans.last());
         match span {
             Some((from, _, diff, surf, step)) => {
                 let k = (((d - from) / step).floor().max(0.0) as usize)
@@ -176,6 +183,7 @@ impl RouteProfile {
         let mut xy: Vec<[f64; 2]> = Vec::new();
         // Arc length of each resampled point (corners are not cut).
         let mut arc: Vec<f64> = Vec::new();
+        let mut vertices = Vec::new();
         let mut links = Vec::new();
         let mut partial = None;
         // 1 m positions along the parts; short gaps become straight links.
@@ -212,9 +220,13 @@ impl RouteProfile {
                 }
                 carry = gap - (s - step);
                 length += gap;
+                if gap > 0.0 {
+                    vertices.push([part[0][0], part[0][1], length]);
+                }
             }
             let mut prev = part[0];
             if xy.is_empty() {
+                vertices.push([prev[0], prev[1], 0.0]);
                 xy.push(prev);
                 arc.push(0.0);
             }
@@ -235,6 +247,7 @@ impl RouteProfile {
                 }
                 carry = seg - (s - step);
                 length += seg;
+                vertices.push([q[0], q[1], length]);
                 prev = q;
             }
             end = Some(prev);
@@ -310,7 +323,9 @@ impl RouteProfile {
         water.sort_by(|a, b| a.d.total_cmp(&b.d));
         Self {
             name: input.name.clone(),
-            pts,
+            pts: pts.into(),
+            circuit: false,
+            vertices,
             water,
             refuges: Vec::new(),
             links,
@@ -326,7 +341,7 @@ impl RouteProfile {
     /// see `physio::materiel::ground_at`). The autoplay and the ghost read
     /// only these values.
     pub fn enrich_ground(&mut self, sample: &dyn Fn(f64, f64, Surface) -> Ground) {
-        for q in &mut self.pts {
+        for q in std::sync::Arc::make_mut(&mut self.pts) {
             q.ground = sample(q.x, q.y, q.surface);
         }
     }
@@ -386,22 +401,91 @@ impl RouteProfile {
         (b.x - a.x).atan2(b.y - a.y).to_degrees().rem_euclid(360.0)
     }
 
+    /// Render on the source polyline, leaving the sampled physics untouched.
+    /// The two headings look ahead over different distances so the chase
+    /// camera absorbs small bends while the runner follows the trail.
+    pub fn render_pose(&self, d: f64) -> ([f64; 2], f64, f64) {
+        let d = d.clamp(0.0, self.total_m());
+        let points = &self.vertices;
+        if points.len() < 2 {
+            let p = self.at(d);
+            let heading = self.heading_at(d);
+            return ([p.x, p.y], heading, heading);
+        }
+        let segment = |s| {
+            points
+                .partition_point(|p| p[2] <= s)
+                .saturating_sub(1)
+                .min(points.len() - 2)
+        };
+        let i = segment(d);
+        let [x, y, start] = points[i];
+        let [ex, ey, end] = points[i + 1];
+        let t = (d - start) / (end - start);
+        let at = [x + (ex - x) * t, y + (ey - y) * t];
+
+        // Average unwrapped angles by covered length. Averaging direction
+        // vectors instead would cancel opposite legs at a U-turn.
+        let heading = |behind: f64, ahead: f64| {
+            let lo = (d - behind).max(0.0);
+            let hi = (d + ahead).min(self.total_m());
+            let mut angle = 0.0;
+            let mut sum = 0.0;
+            for pair in points[segment(lo)..].windows(2) {
+                let [ax, ay, a] = pair[0];
+                let [bx, by, b] = pair[1];
+                if a >= hi {
+                    break;
+                }
+                let next = (bx - ax).atan2(by - ay).to_degrees();
+                angle += crate::trail_mode::speed::delta_deg(angle, next);
+                sum += angle * (b.min(hi) - a.max(lo));
+            }
+            (sum / (hi - lo).max(1e-9)).rem_euclid(360.0)
+        };
+        (at, heading(1.2, 1.8), heading(4.0, 6.0))
+    }
+
     /// The nearest metre at or after `from_d` to `p`: `(d, distance)`.
     pub fn nearest_downstream(&self, p: [f64; 2], from_d: f64) -> Option<(f64, f64)> {
-        let start = self.index_at(from_d);
-        self.pts[start.min(self.pts.len())..]
-            .iter()
+        self.nearest_between(p, from_d, self.total_m())
+    }
+
+    fn nearest_between(&self, p: [f64; 2], from_d: f64, to_d: f64) -> Option<(f64, f64)> {
+        if self.pts.is_empty() {
+            return None;
+        }
+        let start = self.at(from_d);
+        std::iter::once(&start)
+            .chain(&self.pts[self.index_at(from_d) + 1..])
+            .take_while(|q| q.d <= to_d)
             .map(|q| (q.d, dist([q.x, q.y], p)))
-            .fold(None, |best: Option<(f64, f64)>, c| match best {
-                Some(b) if b.1 <= c.1 => Some(b),
-                _ => Some(c),
-            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
     /// The route as a polyline (local metres), for drawing.
     pub fn line(&self) -> Vec<[f64; 2]> {
         self.pts.iter().map(|q| [q.x, q.y]).collect()
     }
+}
+
+/// On a loop the return leg may be centimetres from the outward leg.
+/// Prefer the section reachable since takeover before trying a distant
+/// part of the itinerary (e.g. after manually cutting a switchback).
+pub fn snap_after_manual(
+    p: &SParams,
+    profile: &RouteProfile,
+    pos: [f64; 2],
+    from_d: f64,
+    manual_m: f64,
+) -> Result<f64, f64> {
+    let end = from_d + manual_m + p.raccrochage_m;
+    if let Some((d, off)) = profile.nearest_between(pos, from_d, end) {
+        if off <= p.raccrochage_m {
+            return Ok(d);
+        }
+    }
+    snap(p, profile, pos, from_d)
 }
 
 /// Raccrochage (D32-6): within 30 m of the route, the nearest metre
@@ -464,6 +548,29 @@ pub(crate) mod tests {
         assert!((q.x - 300.5).abs() < 1e-9 && (q.y - 100.0).abs() < 1e-9);
         assert!((p.heading_at(10.0) - 90.0).abs() < 1e-6);
         assert!(p.heading_at(400.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn render_pose_preserves_the_tip_between_metres_and_turns_gradually() {
+        let parts = vec![vec![[0., 0.], [0., 10.5], [0., 10.5], [0., 0.]]];
+        let p = profile_of(&parts, &|_, _| Some(0.), false);
+        assert_eq!(p.at(10.5).y, 10.0);
+        let (tip, runner, camera) = p.render_pose(10.5);
+        assert_eq!(tip, [0., 10.5]);
+        assert!((runner - 108.).abs() < 1e-6);
+        assert!((camera - 108.).abs() < 1e-6);
+        let (_, runner, camera) = p.render_pose(9.);
+        assert!(runner > 0. && runner < camera && camera < 90.);
+        assert_eq!(p.render_pose(22.).0, [0., 0.]);
+        assert_eq!(p.render_pose(-1.).0, [0., 0.]);
+    }
+
+    #[test]
+    fn render_pose_takes_the_short_turn_across_north() {
+        let parts = vec![vec![[1., 0.], [0., 10.]], vec![[0., 10.], [1., 20.]]];
+        let p = profile_of(&parts, &|_, _| Some(0.), false);
+        let (_, runner, camera) = p.render_pose(p.total_m() / 2.);
+        assert!(runner < 2. && camera < 2.);
     }
 
     #[test]
@@ -532,6 +639,21 @@ pub(crate) mod tests {
         assert_eq!((p.water[0].index, p.water[0].potable), (1, false));
         assert!((p.water[0].d - 200.0).abs() < 1e-9);
         assert_eq!((p.water[1].index, p.water[1].potable), (0, true));
+    }
+
+    #[test]
+    fn resuming_near_the_outward_leg_never_skips_to_the_finish() {
+        let parts = vec![vec![[0., 0.], [500., 0.], [500., 1.], [0., 1.], [0., 0.]]];
+        let route = profile_of(&parts, &|_, _| Some(0.), true);
+        assert_eq!(
+            snap_after_manual(sp(), &route, [1.57, 0.], 1.57, 0.),
+            Ok(1.57)
+        );
+        assert_eq!(
+            snap_after_manual(sp(), &route, [95., 1.], 1.57, 94.),
+            Ok(95.)
+        );
+        assert!(snap_after_manual(sp(), &route, [95., 1.], 800., 110.).unwrap() > 900.);
     }
 
     #[test]

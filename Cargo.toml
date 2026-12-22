@@ -8,7 +8,8 @@ members = [
 
 [workspace.package]
 edition = "2021"
-license = "MIT OR Apache-2.0"
+license-file = "LICENSE"
+publish = false
 rust-version = "1.87"
 version = "0.1.0"
 
@@ -16,3 +17,7 @@ version = "0.1.0"
 opt-level = "z"
 lto = true
 codegen-units = 1
+
+# Keep the viewer compact while optimizing simulation and terrain calculations.
+[profile.release.package.pyren3d-terrain]
+opt-level = 2

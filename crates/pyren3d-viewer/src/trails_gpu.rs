@@ -3,6 +3,7 @@
 //! the open trail). Separate from the GPX ribbon pipeline, which is left as
 //! it is; same frame uniforms, same depth test, no depth write.
 
+use crate::illustration::TrailView;
 use std::borrow::Cow;
 
 use pyren3d_terrain::{
@@ -30,6 +31,7 @@ pub struct TrailsGpu {
     destination: Option<(wgpu::Buffer, u32)>,
     /// « Sentiers » on or off.
     pub visible: bool,
+    pub view: TrailView,
 }
 
 impl TrailsGpu {
@@ -114,6 +116,7 @@ impl TrailsGpu {
             discover_focus: None,
             destination: None,
             visible: true,
+            view: TrailView::Map,
         }
     }
 
@@ -126,12 +129,11 @@ impl TrailsGpu {
     /// Rewrites the segments from instance `first` on, in place: a re-draped
     /// way keeps its segment count, so only its bytes change (US-23).
     pub fn write_all(&self, queue: &wgpu::Queue, first: usize, segments: &[TrailSegment]) {
-        if let Some((buffer, count)) = &self.all {
-            if first + segments.len() <= *count as usize && !segments.is_empty() {
-                let offset = (first * std::mem::size_of::<TrailSegment>()) as u64;
-                queue.write_buffer(buffer, offset, bytemuck::cast_slice(segments));
-            }
-        }
+        write_segments(&self.all, queue, first, segments);
+    }
+
+    pub fn write_destination(&self, queue: &wgpu::Queue, first: usize, segments: &[TrailSegment]) {
+        write_segments(&self.destination, queue, first, segments);
     }
 
     /// The open trail, drawn again on top (wider, with a halo).
@@ -154,8 +156,7 @@ impl TrailsGpu {
         self.destination = upload(device, "destination-route", segments);
     }
 
-    /// After the terrain, before the GPX ribbons (frame bind group set).
-    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
+    fn draw_map(&self, pass: &mut wgpu::RenderPass<'_>) {
         if self.visible {
             if let Some((buffer, count)) = &self.all {
                 pass.set_vertex_buffer(0, buffer.slice(..));
@@ -164,6 +165,11 @@ impl TrailsGpu {
                     pass.draw(0..6, 0..*count);
                 }
             }
+        }
+        if self.view == TrailView::Exploration {
+            return;
+        }
+        if self.visible {
             if let Some((buffer, count)) = &self.selected {
                 pass.set_vertex_buffer(0, buffer.slice(..));
                 for pipeline in [&self.halo, &self.casing, &self.line] {
@@ -187,6 +193,20 @@ impl TrailsGpu {
                 pass.draw(0..6, 0..*count);
             }
         }
+    }
+
+    /// After the terrain, before the GPX ribbons (frame bind group set).
+    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, defer_route: bool) {
+        if !self.view.lines() {
+            return;
+        }
+        self.draw_map(pass);
+        if !defer_route {
+            self.draw_route(pass);
+        }
+    }
+
+    pub fn draw_route(&self, pass: &mut wgpu::RenderPass<'_>) {
         // US-37: casing #0B1018 and the accent line (2 draw calls).
         if let Some((buffer, count)) = &self.destination {
             pass.set_vertex_buffer(0, buffer.slice(..));
@@ -203,6 +223,20 @@ fn attribute(format: wgpu::VertexFormat, offset: u64, location: u32) -> wgpu::Ve
         format,
         offset,
         shader_location: location,
+    }
+}
+
+fn write_segments(
+    target: &Option<(wgpu::Buffer, u32)>,
+    queue: &wgpu::Queue,
+    first: usize,
+    segments: &[TrailSegment],
+) {
+    if let Some((buffer, count)) = target {
+        if first + segments.len() <= *count as usize && !segments.is_empty() {
+            let offset = (first * std::mem::size_of::<TrailSegment>()) as u64;
+            queue.write_buffer(buffer, offset, bytemuck::cast_slice(segments));
+        }
     }
 }
 
