@@ -108,7 +108,7 @@ fn simulate_with(
             }
             s.pack = inventory;
         }
-        s.pack.attach(&mut run)?;
+        s.pack.resume_inventory(&mut run)?;
         if !s.journey.rest_matches(&s.pack) {
             return Err("Le couchage ne correspond plus au repos en cours.".into());
         }
@@ -223,7 +223,7 @@ fn simulate_with(
                         totals.1,
                     );
                     s.trip = b.trip.clone();
-                    s.pack.attach(&mut run)?;
+                    s.pack.resume_inventory(&mut run)?;
                     s.departure = 0;
                     s.changed_at = 0;
                     s.slope.reset();

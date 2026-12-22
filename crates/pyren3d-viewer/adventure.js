@@ -1,3 +1,5 @@
+import { climbingTrial } from "./adventure-inventory.js";
+import { inventoryDrag } from "./adventure-drag.js";
 import { exploration } from "./adventure-exploration.js";
 import { mountFeed, nextGoals, trailEvents } from "./adventure-feed.js";
 import { adventureRoute } from "./home.js";
@@ -344,7 +346,14 @@ export function adventureDesk() {
   compactShop.addEventListener("change", () => {
     if (dialog.open && page === "shop") paint(true);
   });
+  function closeTrial() {
+    if (at("[data-trial-result]:not([hidden])")) {
+      try { command("climb-trial", { id: "close" }); } catch { /* Session already closed. */ }
+    }
+  }
   function paint(keep, focus, change) {
+    closeTrial();
+    resetInventoryDrag();
     const y = keep ? content.scrollTop : 0;
     const questScroll = keep && questPage() ? [...content.querySelectorAll(".av-quests > div")].map(panel => panel.scrollTop) : [];
     if (keep && at(".av-list")?.clientHeight) gear.scroll = at(".av-list").scrollTop;
@@ -651,6 +660,19 @@ export function adventureDesk() {
     const { av, id = "", slot, name, mode } = el.dataset;
     notice("");
     try {
+      if (av === "climb-trial" || av === "climb-choose") {
+        if (e.detail > 1) return;
+        const panel = el.closest("[data-trial]");
+        const start = panel.querySelector("[data-trial-start]");
+        const result = panel.querySelector("[data-trial-result]");
+        const trial = command("climb-trial", av === "climb-choose"
+          ? { id: "choose", choice: id, clock: Number(el.dataset.clock) } : { id });
+        start.hidden = !trial.left;
+        result.hidden = !!trial.left;
+        result.innerHTML = trial.left ? "" : climbingTrial(trial);
+        (trial.left ? start.querySelector("button") : result).focus();
+        return;
+      }
       if (av === "first-loop") return load("board", "", false, "board", "hospice-loop");
       if (av === "resume" || av === "sos-pause") return document.getElementById("rh-pause").click();
       if (av === "show-map") return dialog.close();
@@ -951,11 +973,11 @@ export function adventureDesk() {
       if (["lantern-on", "lantern-off", "lantern-charge", "fill", "drink", "move", "eat", "light", "battery", "blanket"].includes(av)) {
         return change(
           av,
-          { id, slot, name, mode: mode == null ? undefined : Number(mode) },
+          { id, slot, name, bottle: el.dataset.bottle, mode: mode == null ? undefined : Number(mode) },
           {
             fill: "Contenants remplis.",
             drink: "Gorgée prise.",
-            eat: el.dataset.mix ? "Boisson préparée. Bois pour absorber les glucides." : "Apport enregistré.",
+            eat: el.dataset.bottle && !state.pack.items.find(i => i.id === el.dataset.bottle)?.waterMl ? "Produit ajouté. Remplis le contenant." : id === "pastille-eau" ? "Eau traitée dans le contenant choisi." : el.dataset.bottle ? "Boisson préparée. Bois pour absorber les glucides." : "Apport enregistré.",
             "lantern-charge": "Lanterne rechargée.",
             "lantern-on": "Lanterne allumée.",
             "lantern-off": "Lanterne éteinte.",
@@ -1129,6 +1151,13 @@ export function adventureDesk() {
     event.stopImmediatePropagation();
     placement.querySelector('[data-av="camp-cancel"]').click();
   }, true);
+  const resetInventoryDrag = inventoryDrag(dialog, () => state?.pack, (op, data, message) => {
+    try {
+      change(op, data, message);
+    } catch (error) {
+      notice(error.message);
+    }
+  }, notice);
   dialog.addEventListener("click", action);
   controls.addEventListener("click", action);
   goal.addEventListener("click", action);
@@ -1188,6 +1217,7 @@ export function adventureDesk() {
     ++serial;
     thumbnails?.disconnect();
     thumbnails = null;
+    closeTrial();
     if (dialog.hasAttribute("data-gear")) content.replaceChildren();
     notice("");
   });

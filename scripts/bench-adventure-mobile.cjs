@@ -165,6 +165,42 @@ async function exerciseRecorder() {
   to.value = "76";
 }
 
+// Use Rust responses, not a second implementation of pitch decisions.
+async function exerciseClimbing(page) {
+  await page.evaluate(async ({ inventory, initial, up, down }) => {
+    const { adventureDesk } = await import("/adventure.js");
+    window.pyren3dCourse = raw => {
+      const { op, id, clock, choice } = JSON.parse(raw);
+      if (op === "climb-trial") {
+        if (id === "viaFerrata") return JSON.stringify(initial);
+        if (id === "choose" && choice === "climb" && clock === initial.decision.clock) return JSON.stringify(up);
+        if (id === "choose" && choice === "downclimb" && clock === up.decision.clock) return JSON.stringify(down);
+        if (id === "close") return '{"left":true}';
+        throw Error(raw);
+      }
+      return JSON.stringify({ avatar: { skin: 0, hair: 0, shorts: 0 }, status: {}, journey: { drops: 300 }, pack: inventory });
+    };
+    adventureDesk();
+    const controls = document.querySelector("#av-quick");
+    controls.insertAdjacentHTML("beforeend", '<button data-av="pack">Sac</button>');
+    controls.querySelector("[data-av=pack]").click();
+  }, snapshots.climbing);
+  await page.locator('#av-dialog button[data-id="casque-escalade"]').tap();
+  await page.locator("details:has([data-trial]) summary").tap();
+  await page.locator('[data-av="climb-trial"][data-id="viaFerrata"]').tap();
+  const panel = page.locator("[data-trial-result]");
+  await panel.getByText("Pied de voie").waitFor();
+  await panel.getByRole("button", { name: "Grimper" }).tap();
+  await panel.getByText("En paroi").waitFor();
+  assert.equal(await panel.locator('[data-id="rest"]').count(), 0);
+  assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  await page.setViewportSize({ width: 1100, height: 850 });
+  await panel.getByRole("button", { name: "Désescalader" }).click();
+  await panel.getByText("02:00").waitFor();
+  await panel.getByRole("button", { name: "Fermer l’essai" }).click();
+  await page.locator("[data-trial-start]").waitFor();
+}
+
 async function run(engine, device) {
   const browser = await engine.launch();
   try {
@@ -206,6 +242,9 @@ async function run(engine, device) {
     await page.locator('.av-detail[data-item="pansement"]').waitFor();
     await page.setViewportSize(viewport);
     await page.locator(".av-detail").waitFor({ state: "detached" });
+    await page.reload();
+    await exerciseClimbing(page);
+    await page.setViewportSize(viewport);
     await page.reload();
     await page.evaluate(exerciseRecorder);
     const [download] = await Promise.all([

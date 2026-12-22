@@ -69,7 +69,7 @@ impl Itinerary {
         if let Some(id) = choice.and_then(|(i, _)| Pack::food_id(i)) {
             // The real action can reject a portion (for instance during sleep).
             // Only successful intake will be reflected in the totals.
-            let _ = self.pack.eat(run, id);
+            let _ = self.pack.eat(run, id, None);
         }
     }
 

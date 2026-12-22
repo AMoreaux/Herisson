@@ -50,6 +50,7 @@ for (const file of [
   "adventure-measures.js",
   "adventure-ui.js",
   "adventure-inventory.js",
+  "adventure-drag.js",
   "adventure-expeditions.js",
   "assets/refuge-quests.svg",
   "adventure-services.js",

@@ -86,6 +86,18 @@ L’appelant doit avoir validé le passage, la cordée et les conditions. La car
 - L’effort choisi, le poids, la difficulté et les fatigues modulent la vitesse. Le moteur utilise le terrain technique pour le coût énergétique et remplace la charge musculaire de marche par celle de la technique. La fatigue immédiate des bras monte plus vite en prise. Les charges profondes et les dommages persistent avec les mêmes règles de récupération et de sauvegarde.
 - Au relais, une seconde immobile ordinaire permet de récupérer. La pause du jeu fige la simulation.
 
+### Essayer les décisions d’escalade
+
+Depuis **Mon sac**, ouvre par exemple le casque puis **Matériel emporté pour l’escalade**. Un bouton **Essayer** apparaît pour chaque kit complet correspondant à la fiche, hors rappel. Range les bâtons et, sauf sur glace, le piolet. L’essai utilise une verticale fictive de 12 m. La voie équipée demande une corde de 40 m dans cet exercice.
+
+- Au pied, choisis de grimper, de récupérer une minute ou de quitter la voie.
+- En paroi, poursuis la montée ou désescalade depuis ta position. Les bras et les jambes continuent de travailler dans les deux sens.
+- Au relais, récupère, désescalade ou termine la voie. Chaque déplacement dure au maximum une minute simulée et s’arrête à l’extrémité atteinte.
+
+L’essai repart de tes jauges et du matériel porté. Il se ferme après 30 minutes simulées ou lorsque tu quittes la fiche. Il n’écrit ni position, ni fatigue, ni récompense dans ta partie. Fermer l’essai en paroi abandonne cette copie. Aucune action de cet essai ne part au serveur.
+
+Le [moteur des décisions](../crates/pyren3d-terrain/src/sortie/sim/aventure/climbing/decisions.rs) déduit les choix des deux extrémités et du dernier point enregistré, même en cas de reprise depuis le haut. Il vérifie l’horloge, l’équipement et les interruptions à chaque seconde. Le futur raccordement à la carte devra fournir la longueur autorisée, vérifier les conditions et la cordée, puis rejouer les commandes côté serveur.
+
 ### Règles des passages
 
 - La [matrice de matériel](../crates/pyren3d-terrain/src/physio/materiel.rs) détermine le besoin de crampons et de piolet. Le conseil tient compte de la compatibilité du modèle porté avec le terrain, même en solo sur un névé. Les contrôles saisonniers du jeu hors glacier commencent à 2 500 m sur les versants d’au moins 20°. Les pas réels conservent aussi les contrôles physiques du simulateur.

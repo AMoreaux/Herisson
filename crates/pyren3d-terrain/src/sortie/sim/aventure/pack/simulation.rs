@@ -12,6 +12,55 @@ fn foods() -> impl Iterator<Item = &'static super::Product> {
 }
 
 impl Pack {
+    // Prefer the least excess water, with stable catalogue IDs breaking ties.
+    fn best_bottle(&self, run: &Sortie, required: f64) -> Option<String> {
+        self.carried()
+            .filter(|(p, h)| {
+                p.kind == "bottle"
+                    && !run.rt.fuel.drinks.contains_key(p.id)
+                    && f64::from(h.water_ml) + 1e-6 >= required
+            })
+            .max_by_key(|(_, h)| std::cmp::Reverse(h.water_ml))
+            .map(|(p, _)| p.id.to_owned())
+    }
+
+    /// Older saves pooled the drink across containers. Preserve that behaviour
+    /// until the dose ends if no single bottle can hold the remaining drink.
+    pub fn resume_inventory(&mut self, run: &mut Sortie) -> Result<()> {
+        let left = run.rt.fuel.mix_left_l();
+        if run.rt.fuel.drinks.is_empty() && left > 0. {
+            if let Some(id) = self
+                .mix_bottle
+                .clone()
+                .or_else(|| self.best_bottle(run, left * 1000.))
+            {
+                run.rt.fuel.bind_drink(&id);
+            }
+        }
+        self.select_drink(run);
+        self.attach(run)
+    }
+
+    fn select_drink(&mut self, run: &Sortie) {
+        let drinks = &run.rt.fuel.drinks;
+        let ready = |id: &String| self.stock.get(id).is_some_and(|h| h.water_ml > 0);
+        if !self
+            .mix_bottle
+            .as_ref()
+            .is_some_and(|id| drinks.contains_key(id) && ready(id))
+        {
+            self.mix_bottle = drinks.keys().find(|id| ready(id)).cloned();
+        }
+    }
+
+    pub(in crate::sortie::sim::aventure) fn bottle_ids(
+        &self,
+    ) -> impl Iterator<Item = &'static str> + '_ {
+        self.carried()
+            .filter(|(p, _)| p.kind == "bottle")
+            .map(|(p, _)| p.id)
+    }
+
     /// Restore the simulator's derived properties from a checked inventory.
     /// Must be called after loading the saved run, before its first step.
     pub fn attach(&self, run: &mut Sortie) -> Result<()> {
@@ -136,6 +185,10 @@ impl Pack {
             .filter(|(id, h)| h.carried > 0 && product(id).is_some_and(|p| p.kind == "bottle"));
         for ((_, h), container) in levels.zip(&water.stock) {
             h.water_ml = (container.units[0] * 1000.).round() as u32;
+            if h.pending_tablet && h.water_ml > 0 {
+                h.pending_tablet = false;
+                h.untreated = false;
+            }
             if h.water_ml == 0 {
                 h.untreated = false;
             }
@@ -146,6 +199,7 @@ impl Pack {
             .iter()
             .map(|s| f64::from(s.left) * s.masse_g)
             .sum();
+        self.select_drink(run);
         self.dissolved_g = (rt.fuel.carried_g() - dry).round() as u32;
     }
 
@@ -158,12 +212,56 @@ impl Pack {
         &mut self,
         run: &mut Sortie,
         id: &str,
+        target: Option<&str>,
     ) -> Result<()> {
         let index = foods().position(|p| p.id == id).ok_or(NOT_CARRIED)?;
         if self.count(id) == 0 {
             return Err(NOT_CARRIED);
         }
-        run.rt.take_portion(index)?;
+        let required = run
+            .rt
+            .fuel
+            .stock
+            .get(index)
+            .ok_or(NOT_CARRIED)?
+            .portion
+            .dilution_l
+            * 1000.;
+        let bottle =
+            if let Some(b) = target {
+                if run.rt.fuel.drinks.contains_key(b) {
+                    return Err("Ce contenant contient déjà une boisson.");
+                }
+                if required <= 0. {
+                    return Err(INVALID);
+                }
+                if !self.carried().any(|(p, _)| {
+                    p.id == b && p.kind == "bottle" && f64::from(p.capacity) + 1e-6 >= required
+                }) {
+                    return Err("Contenant trop petit pour cette dose.");
+                }
+                Some(b.to_owned())
+            } else if required > 0. {
+                Some(self.best_bottle(run, required).ok_or(
+                    "Il faut assez d’eau dans un seul contenant pour préparer cette dose.",
+                )?)
+            } else {
+                None
+            };
+        if let Some(id) = bottle {
+            // Reserve the dose immediately, even before the first refill.
+            if run.rt.sleep.sleeping() || run.rt.paused {
+                return Err(BUSY);
+            }
+            run.rt.fuel.prepare(
+                index,
+                f64::from(product(&id).ok_or(INVALID)?.capacity) / 1000.,
+            )?;
+            run.rt.fuel.bind_drink(&id);
+            self.mix_bottle = Some(id);
+        } else {
+            run.rt.take_portion(index)?;
+        }
         self.remove_one(id);
         self.sync_consumables(run);
         self.install(run);
