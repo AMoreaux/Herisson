@@ -125,6 +125,8 @@ for (const file of [
   "assets/home-routes.json",
   "assets/home-mobile.webp",
   "assets/home-desktop.webp",
+  "assets/maladeta.webp",
+  "assets/tempestades.webp",
   "assets/navigation.svg",
   "assets/race-avatars.svg",
   "assets/race-choices.svg",

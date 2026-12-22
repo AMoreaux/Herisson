@@ -53,7 +53,6 @@
   border: none;
   font-weight: 700;
 }
-#home [data-race-alerts] [data-test-alert]:hover { text-decoration: underline; }
 [data-race-alerts] [data-settings] {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -606,8 +605,7 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
   position:absolute; inset:-1px 0; min-height:0; width:100%; height:auto; padding:0;
   background:transparent; border:0; border-radius:5px; cursor:pointer; pointer-events:auto;
 }
-.gauge-hit:focus-visible { outline:2px solid #ff9046; }
-.tv-gauge:is(:hover, :focus-within) .tv-caption { text-decoration:underline; text-underline-offset:3px; }
+.tv-gauge:has(.gauge-hit:focus-visible) .tv-caption { background-color: #ffffff24; }
 .tv-gauge:is([data-gauge="carbs"], [data-gauge="gut"]) .tv-caption::after {
   content:"?"; color:var(--ice); border:1px solid currentColor; border-radius:50%;
   font-size:10px; line-height:12px; width:12px; text-align:center;
@@ -1442,7 +1440,6 @@ body.race-tv #aneto-labels {
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-.plan-sectors .sector-log summary:hover { text-decoration: underline; }
 .plan-sectors .sector-log .jr { max-height: min(320px, 45dvh); margin-bottom: 5px; }
 .plan-sectors .sector-log .jr ol { padding-inline: 9px; }
 .plan-sectors > small + small { margin-top: 6px; }

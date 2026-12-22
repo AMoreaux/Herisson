@@ -643,7 +643,7 @@ body[data-mobile][data-adventure] #rh-limit {
 #race-hud #rh-quick button.rh-changing {
   background: linear-gradient(to right, #275547 var(--done), #1b2835 var(--done));
 }
-#race-hud #rh-quick button:enabled:is(:hover, :focus-visible) {
+#race-hud #rh-quick button:enabled:hover {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 30%, #101b28);
 }
@@ -2126,7 +2126,7 @@ body[data-mobile] #race-hud[data-view=discovery] #rh-sit {
   cursor: grab;
 }
 #hud-layout > button:active { cursor: grabbing; }
-#hud-layout > button:is(:hover, :focus-visible) { border-style: solid; background: #ff904f40; }
+#hud-layout > button:hover { border-style: solid; background: #ff904f40; }
 #hud-layout form {
   position: fixed;
   top: 50%;

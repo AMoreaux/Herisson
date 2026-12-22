@@ -159,7 +159,7 @@ export function navigation(command, toggleMap) {
   scale.title = "Échelle approximative au centre de la carte";
   host.append(tools, scale);
   const ctx = face.querySelector("canvas").getContext("2d");
-  let local = null, expanded = true, radar, key, lastDial;
+  let partner, local = null, expanded = true, radar, key, lastDial;
 
   label.onclick = () => { local = null; };
   fold.onclick = () => { expanded = !expanded; };
@@ -191,8 +191,12 @@ export function navigation(command, toggleMap) {
       const width = bar.width + "px";
       if (scale.style.width !== width) scale.style.width = width;
     }
-    const target = local || j.objective || j.goal;
-    if (local) {
+    const target = partner || local || j.objective || j.goal;
+    if (partner) {
+      const dx = partner.x - j.position[0], dy = partner.y - j.position[1];
+      partner.bearing = Math.atan2(dx, dy) / radians;
+      partner.distance = Math.hypot(dx, dy);
+    } else if (local) {
       const dx = local.xy[0] - j.position[0], dy = local.xy[1] - j.position[1];
       local.bearing = Math.atan2(dx, dy) / radians;
       local.distance = Math.hypot(dx, dy);
@@ -203,7 +207,7 @@ export function navigation(command, toggleMap) {
     if (face.title !== action) face.title = action;
     const title = action + (bearing ? " · " + bearing : "");
     if (face.getAttribute("aria-label") !== title) face.setAttribute("aria-label", title);
-    label.toggleAttribute("hidden", !target || (!local && (target.id === j.goal?.id || target.id === j.door?.id)));
+    label.toggleAttribute("hidden", !!partner || !target || (!local && (target.id === j.goal?.id || target.id === j.door?.id)));
     label.toggleAttribute("disabled", !local);
     setText(label, bearing + (local ? " ×" : ""));
     const version = [j.rev, s.walkRemaining != null, j.objective?.id].join("/");
@@ -223,5 +227,5 @@ export function navigation(command, toggleMap) {
     dial(ctx, j, target, radar);
     lastDial = radar ? null : { heading: j.heading, bearing: target?.bearing };
   }
-  return { update, aim(site) { local = site && { ...site }; } };
+  return { host, update, follow(peer) { partner = peer; }, aim(site) { local = site && { ...site }; } };
 }

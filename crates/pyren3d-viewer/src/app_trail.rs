@@ -1813,6 +1813,9 @@ impl App {
             && self.nav.view == super::app_navigation::View::Chase
         {
             if yaw_deg != 0. {
+                if let Some(a) = &mut self.trail.adventure {
+                    a.follow = None;
+                }
                 self.trail_turn(f64::from(yaw_deg));
             }
             self.trail_orbit(0., pitch_deg);
@@ -2671,7 +2674,14 @@ impl App {
             dt,
         );
         let manual_input = yaw != 0. || keys.forward || keys.back || keys.left || keys.right;
-        if manual_input && self.trail.free.target.is_some() {
+        if manual_input
+            && (self.trail.free.target.is_some()
+                || self
+                    .trail
+                    .adventure
+                    .as_ref()
+                    .is_some_and(|a| a.follow.is_some()))
+        {
             self.interrupt_walk();
         }
 

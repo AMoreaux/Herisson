@@ -141,6 +141,7 @@ Même à très faible vitesse, le personnage continue de marcher. Dans les forte
 Fais glisser directement un panneau avec la souris ou le doigt. Au clavier, place le focus sur un bouton du panneau et utilise Alt + les flèches. **Options** puis **Réinitialiser la disposition** rétablit les positions d’origine. Le navigateur enregistre automatiquement les positions sur cet appareil, séparément pour les interfaces ordinateur et mobile. Si le stockage local est bloqué, les positions restent disponibles jusqu’au rechargement de la page. Sur téléphone, le volet du bas reste ancré pour conserver son geste de dépliage.
 
 Sur téléphone, balaie les jauges vers le bas pour garder les besoins essentiels, les alertes, la consigne et l’effort réel. Balaie vers le haut pour retrouver les dix jauges. Le curseur de consigne garde son propre geste.
+Au clavier, la touche Tab met en évidence le libellé de la jauge sur un fond plus clair, sans cadre ni soulignement.
 
 Balaie vers la droite pour accéder aux actions et à l’équipement, puis encore à droite pour voir ta destination et les mesures de la sortie. Balaie vers la gauche pour revenir. Les trois repères en haut du volet permettent aussi de changer de vue.
 

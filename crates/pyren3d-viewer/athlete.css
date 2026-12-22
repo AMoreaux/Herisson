@@ -69,7 +69,6 @@
   margin-bottom: 8px;
   color: #ffaf7a;
   font-weight: 600;
-  text-decoration: underline;
 }
 .runner-edit { position: relative; display: block; }
 #home .runner-edit svg {
@@ -109,7 +108,7 @@
 #home .runner-avatars .bib-avatar { width: 80%; height: auto; }
 .runner-avatars label:hover svg { box-shadow: 0 0 0 2px #c9e6ff99; }
 .runner-avatars input:checked + svg { box-shadow: 0 0 0 2px #071727, 0 0 0 4px var(--orange); }
-.runner-avatars input:focus-visible + svg { outline: 2px solid white; outline-offset: 5px; }
+.runner-avatars input:focus-visible + svg { filter: brightness(1.25); }
 .runner-avatars label:has(:checked)::after {
   content: "✓";
   position: absolute;

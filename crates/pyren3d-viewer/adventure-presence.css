@@ -42,7 +42,6 @@
 }
 button#av-message {
   cursor: pointer;
-  text-decoration: underline;
 }
 #av-social {
   box-sizing: border-box;
@@ -81,9 +80,8 @@ button#av-message {
   width: 100%;
   margin-top: 6px;
 }
-#av-social button:hover,
-#av-social :focus-visible {
-  outline: 2px solid #ffa370;
+#av-social button:hover {
+  filter: brightness(1.2);
 }
 #av-social button:is(.av-send, [aria-pressed="true"]) {
   background: #ff883e;

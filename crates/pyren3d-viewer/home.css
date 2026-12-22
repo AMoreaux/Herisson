@@ -184,8 +184,8 @@ main > .hm-loading {
   grid-auto-flow: column;
   gap: var(--gap);
 }
-.hm-adventure { --art: url("assets/route-paderna.webp"); }
-.hm-prepare { --art: url("assets/route-venasque.webp"); }
+.hm-adventure { --art: url("assets/maladeta.webp"); }
+.hm-prepare { --art: url("assets/tempestades.webp"); }
 .hm-actions [href="#competitions"] { --art: url("assets/route-aneto.webp"); }
 .hm-story { --art: url("assets/cretes-panorama.webp"); }
 #home .hm-actions a {
@@ -206,7 +206,7 @@ main > .hm-loading {
   background-repeat: no-repeat;
   background-clip: padding-box;
 }
-#home .hm-actions a:is(:hover, :focus-visible), .hm-daily:has(h1 a:hover) { border-color: var(--orange); }
+#home .hm-actions a:hover, .hm-daily:has(h1 a:hover) { border-color: var(--orange); }
 .hm-actions small { display: block; margin-top: 5px; font-size: clamp(13px, 1.16vw, 21px); font-weight: 500; }
 .hm-daily .hm-kicker { gap: 5px; }
 #home .hm-daily h1 a { display: block; }
@@ -228,8 +228,6 @@ main > .hm-loading {
 #home .hm-forecast a {
   font-size: 12px;
   color: var(--mist);
-  text-decoration: underline;
-  text-underline-offset: 3px;
   text-decoration-color: #c9e6f977;
 }
 .hm-stats { gap: 1em; margin-top: 1.2vh; }
@@ -462,7 +460,7 @@ main > .hm-loading {
   #home.hm-access::before {
     background:
       linear-gradient(#07152899, transparent 18%, #061328d9 47%, #08182c 85%),
-      url("assets/route-paderna.webp") center center / cover no-repeat;
+      url("assets/maladeta.webp") center center / cover no-repeat;
   }
   .entry { padding: max(20px, env(safe-area-inset-top)) 6vw max(24px, env(safe-area-inset-bottom)); }
   .entry-main { margin: auto auto 0; }
@@ -517,7 +515,7 @@ main > .hm-loading {
   background: #0a1c30;
   font-size: clamp(13px, 1.07vw, 18px);
 }
-#home .hm-card:is(:hover, :focus-visible) { color: white; border-color: var(--orange); }
+#home .hm-card:hover { color: white; border-color: var(--orange); }
 .hm-card img, .hm-card::before { position: absolute; inset: 0; width: 100%; height: 100%; }
 .hm-card img { object-fit: cover; object-position: center 26%; z-index: -2; }
 .hm-card::before {
@@ -761,7 +759,7 @@ body:has(#parenthese[open]) > :not(#viewport, #parenthese) { visibility: hidden 
   border-radius: 24px; min-height: 44px; color: #e1e9f2;
   font: 500 13px Inter, system-ui, sans-serif; cursor: pointer;
 }
-#world-loading button:is(:hover,:focus-visible), #course .rc-loading button:hover {
+#world-loading button:hover, #course .rc-loading button:hover {
   border-color: #ffcb9c; color: #ffcb9c;
 }
 @media (max-height: 425px) {
