@@ -12,6 +12,9 @@ pub use profile::{forecast_profile, ForecastTerrain};
 pub use projection::Itinerary;
 
 pub struct Supplies {
+    /// Current GPS sample, before route-wide equipment requirements are combined.
+    pub sample_grade: Option<crate::Difficulty>,
+    pub sample_need: crate::physio::materiel::Need,
     pub gear: super::pack::RouteGear,
     pub cold: bool,
     pub hot: bool,
@@ -25,6 +28,8 @@ impl Supplies {
     pub fn new(run: &Sortie) -> Self {
         let water = run.rt.hydration.clone().expect("Aventure hydration");
         Self {
+            sample_grade: None,
+            sample_need: Default::default(),
             exposure: None,
             gear: Default::default(),
             cold: false,

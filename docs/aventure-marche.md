@@ -547,7 +547,13 @@ Ouvre **Optimiser mon équipement** pour examiner les changements proposés avec
 
 Dans **Carnet > Aventure > Choisir mon sommet**, recherche un nom et touche le sommet pour le sélectionner. Tu peux ensuite le modifier ou le retirer depuis le Carnet. Les étapes conseillées suivent ta progression, tes crampons et la cordée selon la destination. Cet objectif reste enregistré au fil des sorties. Il ne révèle pas la position du sommet et tu peux suivre une autre expédition en même temps.
 
-L’objectif actif reste en tête du journal. Le défi de montée suit le D+ de la sortie en cours. Les gains « Avec quête » supposent que tu as choisi cet objectif avant de le réaliser. Les succès affichés sur la fiche sont des prévisions.
+Le tableau affiche les expéditions avec **Sac prêt d’abord**. Tu peux aussi les trier par durée, difficulté ou gouttes. Les défis restent à part. La difficulté est indicative. Elle combine la distance prévue et 10 m par mètre de D+ (paliers à 5, 10 et 15 km). Le terrain technique ou le matériel requis peuvent relever le niveau.
+
+Sur le profil, suis l’aller en bleu et le retour prévu en pointillés orange. Les bandes signalent les passages techniques et le matériel requis. Le repère de nuit indique le premier passage dans l’obscurité. Les points d’eau connus ne réduisent pas les provisions recommandées.
+
+Au refuge, au-delà de 60 % de fatigue sur une jauge, le tableau peut proposer **Se reposer**. Si la voie est fermée, choisir une autre expédition ouvre sa fiche sans lancer le départ.
+
+L’objectif actif reste en tête du journal. Le défi de montée suit le D+ de la sortie en cours. Les gains « Avec objectif » supposent que tu as choisi cet objectif avant de le réaliser. Les succès affichés sur la fiche sont des prévisions.
 
 Le GPS calcule le dénivelé positif (D+) avec le même filtre que le compteur de marche. Une remontée de 5 m ou moins après une descente reste en attente. Si elle atteint 6 m, les 6 m comptent. Une courte baisse de 2 m pendant la montée ne crée pas une nouvelle ascension. Quand tu recalcules en chemin, le GPS conserve la montée en attente et exclut le D+ déjà crédité.
 

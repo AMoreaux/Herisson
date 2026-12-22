@@ -3,6 +3,9 @@
 use super::*;
 use aventure::pack::PackView;
 use pyren3d_terrain::aventure_atlas::hospice;
+use pyren3d_terrain::physio::materiel::Need;
+use pyren3d_terrain::physio::points_eau::adventure_source;
+use pyren3d_terrain::Difficulty;
 
 const CLOSED: &str = "Aucune aventure en cours.";
 const NOT_HERE: &str = "Rejoins un refuge gardé pour cette action.";
@@ -1040,9 +1043,52 @@ impl App {
                 let mut runner = a.physio.run.clone();
                 let mut budget =
                     outing.then(|| aventure::Itinerary::new(&runner, &a.pack, &a.journey));
+                let daylight = a.clock.daylight_s(self.scene_unix_ms());
+                let (coords, points) = if outing {
+                    self.known_water(a)
+                } else {
+                    Default::default()
+                };
+                let mut springs = Vec::new();
+                let mut last_source = None;
+                let mut night_at = None;
+                let mut grade = Difficulty::Unrated;
+                // One entry per profile interval, retaining short technical sections.
+                let mut terrain = [0_u8; 128];
+                let mut previous_m = 0.;
                 let (profile, supplies) =
-                    self.nav_profile_along(&line, &mut runner, |_, _, trial, forecast| {
+                    self.nav_profile_along(&line, &mut runner, |xy, swimming, trial, forecast| {
                         if let Some(budget) = &mut budget {
+                            let at = trial.rt.session.distance_m - a.physio.run.rt.session.distance_m;
+                            let elapsed = (trial.rt.state.elapsed_s - a.physio.run.rt.state.elapsed_s) / aventure::SPEED;
+                            if night_at.is_none() && daylight.is_some_and(|d| elapsed >= d) {
+                                night_at = Some(at.round());
+                            }
+                            let local = forecast.sample_grade.unwrap_or(Difficulty::Unrated);
+                            grade = grade.max(local);
+                            let section = match forecast.sample_need {
+                                Need::Piolet => 3,
+                                Need::Crampons => 2,
+                                _ if local >= Difficulty::T3 => 1,
+                                _ => 0,
+                            };
+                            if section > 0 && length > 0. {
+                                let bin = |m: f64| (m / length * 128.).clamp(0., 128.);
+                                let first = (bin(previous_m).floor() as usize).min(127);
+                                let end = (bin(at).ceil() as usize).max(first + 1);
+                                for cell in &mut terrain[first..end] {
+                                    *cell = (*cell).max(section);
+                                }
+                            }
+                            previous_m = at;
+                            let source = adventure_source(&coords, &points, xy, swimming);
+                            if let Some(w) = source {
+                                if last_source != Some(&w.id) {
+                                    springs.push(json!({"atM":at.round(),"name":w.title(),"potable":w.potable}));
+                                }
+                            }
+                            last_source = source.map(|w| &w.id);
+                            // A marker is not a refill. Budget only what the player carries.
                             budget.sample(trial, forecast, None);
                         }
                     });
@@ -1053,7 +1099,6 @@ impl App {
                 let (up, secs) = profile
                     .last()
                     .map_or((0., 0.), |v| (v[1], v[2] / aventure::SPEED));
-                let daylight = a.clock.daylight_s(self.scene_unix_ms());
                 let forecast = if outing {
                     let dark = daylight.is_some_and(|d| secs > d);
                     let plan = a.pack.proposal(
@@ -1100,7 +1145,8 @@ impl App {
                         json!({"level":level,"bonus":bonus})
                     });
                     let sketch = self.expedition_sketch(&line, &profile, length);
-                    json!({"sketch":sketch,"expedition":expedition,"round":round,"arrivalMs":self.scene_unix_ms()+secs*climate::RATE*1000.,
+                    json!({"sketch":sketch, "terrain":terrain.as_slice(), "grade":grade.grade(), "springs":springs, "nightAtM":night_at,
+                        "expedition":expedition,"round":round,"arrivalMs":self.scene_unix_ms()+secs*climate::RATE*1000.,
                         "fatigue":runner.rt.visible_fatigue(),"hot":supplies.hot,"cold":supplies.cold,"badges":badges,"plan":plan})
                 } else {
                     Value::Null
