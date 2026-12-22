@@ -103,7 +103,7 @@ export function exploration(command, openSettings, invalidate) {
       '<label>Expédition<select aria-label="Expédition">' + options.map(([key,label]) =>
         '<option value="' + key + '"' + (selection === key ? " selected" : "") + '>' + esc(label) + '</option>').join("") +
       '</select></label><div class="av-track-info">' + follow(state) + '</div>' +
-      '<fieldset><legend>Calques</legend>' + Object.entries(filters).map(([key,title]) =>
+      '<div class="av-actions"><button data-av="autonomy">Mon itinéraire</button><button data-av="passages">État des voies</button></div><fieldset><legend>Calques</legend>' + Object.entries(filters).map(([key,title]) =>
         '<label style="--ink:' + colours[key] + '"><input type="checkbox" name="' + key + '"' +
         (enabled.has(key) ? " checked" : "") + '>' + title + '</label>').join("") + '</fieldset>' +
       (daily ? '<p>Parcours du jour · ' + esc(daily.name) + '</p>' : '') +

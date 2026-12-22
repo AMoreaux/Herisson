@@ -1,7 +1,7 @@
 import { climbingTrial } from "./adventure-inventory.js";
 import { inventoryDrag } from "./adventure-drag.js";
 import { exploration } from "./adventure-exploration.js";
-import { mountFeed, nextGoals, trailEvents } from "./adventure-feed.js";
+import { mountFeed, trailEvents } from "./adventure-feed.js";
 import { adventureRoute } from "./home.js";
 import { orderButton, refreshReadings, serviceView, sleepLabel } from "./adventure-services.js";
 import { navigation } from "./adventure-navigation.js";
@@ -10,7 +10,7 @@ import { button, gearTime, drop, lanternTime, setText } from "./adventure-ui.js"
 import { esc } from "./course.js";
 import { previewOffers } from "./adventure-expeditions.js";
 import {
-  renderBook, journalMission, summitChoices,
+  renderBook, journalMission, summitChoices, chapters, milestones,
   routePreview,
   metres,
   num,
@@ -172,11 +172,14 @@ export function adventureDesk() {
   controls.hidden = true;
   controls.setAttribute("aria-label", "Aventure");
   controls.innerHTML =
-    `<button data-av="book" type="button">` +
+    `<div class="av-shortcuts">
+      <button data-av="character" type="button" aria-label="Personnage" title="Personnage">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="7" r="5"/><path d="M2 22v-2q0-6 10-6t10 6v2Z"/></svg>
+      </button><button data-av="book" type="button">` +
     book +
     "Carnet <span>" +
     drop +
-    '<b>0</b></span></button><button type="button" id="av-goal" class="av-goal" data-av="suggest" hidden></button>';
+    '<b>0</b></span></button><button type="button" data-av="rescue" title="Secours" aria-label="Secours">SOS</button></div><button type="button" id="av-goal" class="av-goal" data-av="suggest" hidden></button>';
   const dialog = document.createElement("dialog");
   dialog.id = "av-dialog";
   dialog.className = "av-dialog";
@@ -317,10 +320,27 @@ export function adventureDesk() {
   const questPage = () => page === "advice" || page === "board";
   const singleColumn = () => window.matchMedia("(max-width: 760px)").matches;
   const hasList = () => page === "board" && gear.quest && singleColumn();
+  let originPage = "";
+  let swipe;
+  content.addEventListener("touchstart", e => {
+    swipe = Object.hasOwn(chapters, page) && !e.target.closest(".av-entries") && e.touches.length === 1 ? e.touches[0] : null;
+  }, { passive: true });
+  content.addEventListener("touchend", e => {
+    const start = swipe;
+    swipe = null;
+    if (!start || !dialog.open) return;
+    const dx = e.changedTouches[0].clientX - start.clientX;
+    const dy = e.changedTouches[0].clientY - start.clientY;
+    if (Math.abs(dx) < Math.max(55, 1.6 * Math.abs(dy))) return;
+    const pages = Object.keys(chapters);
+    const next = pages[pages.indexOf(page) - Math.sign(dx)];
+    if (next) load(next, "");
+  }, { passive: true });
   function load(view = page, id = remote, keep = false, section = view, quest = "") {
+    if (!dialog.open || Object.hasOwn(chapters, view) || view === "character") originPage = "";
     const editing = keep && state?.stages?.editing;
     const chest = view === "pack" && (keep ? gear.section : section) === "reserve";
-    state = command("info", { view: chest ? "reserve" : view === "outings" ? "passport" : view, id });
+    state = command("info", { view: chest ? "reserve" : view === "outings" ? "passport" : ["collections", "character"].includes(view) ? "book" : view, id });
     state.dailyRoute = adventureRoute;
     if (state.status.distress) {
       view = "rescue";
@@ -373,10 +393,11 @@ export function adventureDesk() {
     const token = ++serial;
     const fieldPack = page === "pack" && !state.here?.guarded;
     at("#av-balance").parentElement.hidden = fieldPack;
-    at("#av-heading").textContent = fieldPack ? "Mon sac" : isGear && !state.store ? "Matériel" : names[page] || "Carnet";
-    dialog.toggleAttribute("data-book", page === "book");
+    const inBook = Object.hasOwn(chapters, page);
+    at("#av-heading").textContent = inBook ? "Carnet" : fieldPack ? "Mon sac" : isGear && !state.store ? "Matériel" : names[page] || "Carnet";
+    dialog.toggleAttribute("data-book", inBook);
     const emergency = !!state.status.distress;
-    at("[data-av=back]").hidden = emergency || page === "book" || page === "incident";
+    at("[data-av=back]").hidden = emergency || inBook || page === "character" || page === "incident";
     at("[data-av=close]").hidden = emergency;
     dialog.toggleAttribute("data-emergency", emergency);
     at("#av-balance").textContent = state.journey.guide ? "∞" : state.journey.drops;
@@ -438,7 +459,7 @@ export function adventureDesk() {
           b.disabled = true;
     }
     const parent = trail.at(-1)?.page;
-    const backLabel = parent === "pack" ? (state.here?.guarded ? "Retour à l’équipement" : "Retour au sac")
+    const backLabel = !parent && originPage ? "Retour · " + (chapters[originPage] || names[originPage]) : parent === "pack" ? (state.here?.guarded ? "Retour à l’équipement" : "Retour au sac")
       : parent === "board" ? "Retour aux expéditions" : parent === "advice" ? "Retour au gardien"
       : parent === "dorm" ? "Retour au dortoir" : parent === "bench" ? "Retour au coin du feu"
       : parent === "refuge" || state.status.room && (questPage() || serviceView(page)) ? "Retour au refuge" : "Retour au carnet";
@@ -502,7 +523,7 @@ export function adventureDesk() {
       return;
     }
     if (state.status.room && (questPage() || serviceView(page))) return dialog.close();
-    load("book", "");
+    load(originPage || "book", "");
   }
   function change(op, data, message) {
     command(op, data);
@@ -690,6 +711,13 @@ export function adventureDesk() {
         result.hidden = !!trial.left;
         result.innerHTML = trial.left ? "" : climbingTrial(trial);
         (trial.left ? start.querySelector("button") : result).focus();
+        return;
+      }
+      if (av === "entry") {
+        gear.entry = Number(id);
+        paint(true, ".av-log-detail");
+        at('.av-entries [aria-pressed=true]').scrollIntoView({ block: "nearest", inline: "nearest" });
+        at(".av-log-detail").scrollIntoView({ block: "nearest" });
         return;
       }
       if (av === "first-loop") return load("board", "", false, "board", "hospice-loop");
@@ -1008,6 +1036,12 @@ export function adventureDesk() {
         );
       }
       if (Object.hasOwn(names, av)) {
+        if (dialog.open && (page === "collections" || page === "character" || page === "map")) originPage = page;
+        if (Object.hasOwn(chapters, av)) {
+          load(av, "");
+          at(".av-pages [aria-current]")?.focus({ preventScroll: true });
+          return;
+        }
         const target = el.hasAttribute("data-plan-list") ? "" : at(".av-quest-detail")?.dataset.target;
         if (dialog.open && (serviceView(page) || page === "autonomy") && trail.at(-1)?.page === av) return goBack();
         if (dialog.open && (questPage() || serviceView(page) ||
@@ -1411,28 +1445,36 @@ export function adventureDesk() {
     }
     lastReport = j.rest?.kind;
     if (dialog.open) {
+      if (page === "outings") {
+        if (state.status.rev !== j.rev) {
+          const fresh = command("info", { view: "book" });
+          state.status = fresh.status;
+          state.journey = fresh.journey;
+          setText(at("[data-earned]"), drops(fresh.journey.earned));
+        }
+        setText(at("[data-trip]"), metres(s.distance) + " · D+ " + num(s.ascent) + " m");
+      }
       if (page === "book") {
         if (state.status.rev !== j.rev || state.status.mapped !== j.mapped || state.status.room !== j.room) {
           if (state.status.mapped !== j.mapped || state.status.room !== j.room) load("book", "", true);
           else {
             const fresh = command("info", { view: "book" });
-            const changed = state.journey.guideCount !== fresh.journey.guideCount ||
-              state.journey.pendingReturn !== fresh.journey.pendingReturn;
+            const changed = ["guideCount", "pendingReturn", "pin", "ascentPaid"].some(key =>
+              state.journey[key] !== fresh.journey[key]) || state.journey.animals?.length !== fresh.journey.animals?.length;
             state = fresh;
             if (changed) paint(true);
-            else for (const g of nextGoals(fresh.journey)) {
-              const line = content.querySelector('[data-milestone="' + g.axis + '"]');
-              if (line) setText(line, g.title + " · encore " + (g.axis ? num(g.remaining) + " m D+" : metres(g.remaining)));
+            else {
+              const goals = at("[data-goals]");
+              if (goals) goals.innerHTML = milestones(fresh.journey);
             }
-            const metrics = content.querySelectorAll(".av-kpis b");
-            [drops(fresh.journey.earned), num(fresh.pack.waterMl) + " ml", num(fresh.pack.massG) + " g"]
-              .forEach((value,i) => { if (metrics[i]) setText(metrics[i],value); });
           }
         }
-        const trip = at("[data-trip]");
-        if (trip) setText(trip, metres(s.distance) + " · D+ " + num(s.ascent) + " m");
+        const distance = at("[data-target-distance]");
+        if (distance && j.objective) setText(distance, metres(j.objective.distance) + " à vol d’oiseau");
+        const ascent = at("[data-ascent]");
+        if (ascent) ascent.value = s.ascent;
         const mission = at(".av-mission");
-        const html = journalMission(j, s);
+        const html = journalMission(j, s, state.journey.pin);
         if (mission && mission.dataset.last !== html) {
           mission.innerHTML = html;
           mission.dataset.last = html;
