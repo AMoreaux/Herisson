@@ -489,6 +489,52 @@ impl Rig {
         );
     }
 
+    /// Drive the wrists above each tip, pushing back uphill and reaching
+    /// ahead downhill. Fatigue shortens the forward sweep.
+    pub fn plant_poles(
+        &self,
+        pose: &mut Pose,
+        tips: [Vec3; 2],
+        length: f32,
+        slope: f32,
+        fatigue: f32,
+    ) {
+        let hill = (slope / 22.).clamp(-1., 1.);
+        let strength = 1. - 0.44 * fatigue.clamp(0., 1.);
+        for (i, tip) in tips.into_iter().enumerate() {
+            let side = if i == 0 { 1. } else { -1. };
+            let [upper, lower] = self.arms[i];
+            let Some(hand) = self
+                .names
+                .iter()
+                .position(|name| name == ["hand_l", "hand_r"][i])
+            else {
+                continue;
+            };
+            let z = ((0.29 + 0.52 * tip.z - 0.06 * hill) * strength).clamp(-0.24, 0.46);
+            let x = side * 0.29;
+            let dy = (length * length - (tip.x - x).powi(2) - (tip.z - z).powi(2))
+                .max(0.36)
+                .sqrt();
+            let wrist = Vec3::new(x, (tip.y + dy + 0.045).clamp(0.89, 1.37), z - 0.045);
+            self.reach_for(
+                pose,
+                [upper, lower, hand],
+                wrist,
+                Vec3::new(side * 0.42, -1., -0.8),
+                1.,
+            );
+            // In bind space the thumb points along +Z. Align it with the
+            // shaft so the palm stays on the grip throughout the swing.
+            let g = self.globals(pose);
+            let current = Quat::from_mat4(&(g[hand] * self.inverse_bind[hand])).normalize();
+            let up = (wrist - tip).normalize_or(Vec3::Y);
+            let fingers = (side * Vec3::X).cross(up).normalize_or(side * Vec3::Z);
+            let grip = Quat::from_mat3(&glam::Mat3::from_cols(fingers, up.cross(fingers), up));
+            self.rotate_global(pose, &g, hand, grip * current.inverse());
+        }
+    }
+
     /// The pole points towards the outside of a bent elbow or knee. Solve
     /// the triangle explicitly for the deep flexion needed near the ground.
     fn reach_for(&self, pose: &mut Pose, chain: [usize; 3], target: Vec3, pole: Vec3, blend: f32) {
@@ -1049,6 +1095,29 @@ mod tests {
         let pelvis = rig.names.iter().position(|n| n == "pelvis").unwrap();
         let dy = rig.globals(&low)[pelvis].w_axis.y - rig.globals(&idle)[pelvis].w_axis.y;
         assert!((dy + 0.03).abs() < 1e-4, "{dy}");
+    }
+
+    #[test]
+    fn hiking_pole_grips_follow_the_shaft_without_changing_the_stride() {
+        let (_, rig) = rig();
+        let walking = rig.sample(1, 0.28);
+        let tips = [Vec3::new(0.44, 0.08, -0.5), Vec3::new(-0.4, -0.13, 0.32)];
+        let wrists = |fatigue| {
+            let mut pose = walking.clone();
+            rig.plant_poles(&mut pose, tips, 1.15, -14., fatigue);
+            assert_eq!(rig.ankles(&pose), rig.ankles(&walking));
+            let g = rig.globals(&pose);
+            let mut forward = 0.;
+            for (i, name) in ["hand_l", "hand_r"].into_iter().enumerate() {
+                let j = rig.names.iter().position(|n| n == name).unwrap();
+                let wrist = g[j].w_axis.truncate();
+                let thumb = (g[j] * rig.inverse_bind[j]).transform_vector3(Vec3::Z);
+                assert!(thumb.dot((wrist - tips[i]).normalize()) > 0.97);
+                forward += wrist.z;
+            }
+            forward
+        };
+        assert!(wrists(0.) > wrists(1.));
     }
 
     #[test]

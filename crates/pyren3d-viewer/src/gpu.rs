@@ -1196,6 +1196,11 @@ impl Gpu {
                 crate::footprints::GRID_BYTES as u64,
                 bytemuck::cast_slice(&grid.marks),
             );
+            self.queue.write_buffer(
+                &self.footprints,
+                crate::footprints::POLE_OFFSET as u64,
+                bytemuck::cast_slice(&grid.poles),
+            );
         }
     }
 

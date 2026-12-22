@@ -740,6 +740,7 @@ impl App {
                     "walkerDistance":walker.length(),
                     "walkerPan":walker.normalize_or_zero().dot(right),
                     "footing":footing,
+                    "poleStone":stride.is_some_and(|foot|active.is_some_and(|a| a.poles.stone==Some(usize::from(foot)))) ,
                     "crampons":adventure && footing=="ice" && active.is_some_and(|a| a.physio.run.equip().crampons),
                     "meteor":self.gpu.meteor[0][3]>0.,
                     "dawn":self.dawn.as_ref().map(|d|d.time),

@@ -33,6 +33,7 @@ fn hoof(
         return None;
     }
     Some(Print {
+        pole: None,
         previous: None,
         center,
         altitude,
@@ -274,6 +275,7 @@ mod tests {
                 i % 2,
                 &pack,
                 false,
+                None,
             );
         }
         tracks.update(0., here, &pack);
