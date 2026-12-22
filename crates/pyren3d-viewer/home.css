@@ -184,8 +184,8 @@ main > .hm-loading {
   grid-auto-flow: column;
   gap: var(--gap);
 }
-.hm-adventure { --art: url("assets/route-paderna.webp"); }
-.hm-prepare { --art: url("assets/route-venasque.webp"); }
+.hm-adventure { --art: url("assets/maladeta.webp"); }
+.hm-prepare { --art: url("assets/tempestades.webp"); }
 .hm-actions [href="#competitions"] { --art: url("assets/route-aneto.webp"); }
 .hm-story { --art: url("assets/cretes-panorama.webp"); }
 #home .hm-actions a {
@@ -462,7 +462,7 @@ main > .hm-loading {
   #home.hm-access::before {
     background:
       linear-gradient(#07152899, transparent 18%, #061328d9 47%, #08182c 85%),
-      url("assets/route-paderna.webp") center center / cover no-repeat;
+      url("assets/maladeta.webp") center center / cover no-repeat;
   }
   .entry { padding: max(20px, env(safe-area-inset-top)) 6vw max(24px, env(safe-area-inset-bottom)); }
   .entry-main { margin: auto auto 0; }
