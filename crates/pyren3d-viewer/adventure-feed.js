@@ -1,6 +1,8 @@
 import { drop, drops, num } from "./adventure-ui.js";
 
 const kinds = {
+  milestone: ["Palier", "M5 22V3h14l-3 5 3 5H5"],
+  context: ["Sur le parcours", "M12 3 2 21h20ZM12 10v4m0 3v1"],
   place: ["Lieu découvert", "M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"],
   visit: ["Étape", "M5 22V3h14l-3 5 3 5H5"],
   animal: ["Faune", "M4 17q8-14 16 0c2 8-5 3-8 3s-10 5-8-3ZM4 8v2M9 4v2M15 4v2M20 8v2"],
@@ -15,6 +17,99 @@ const kinds = {
   view: ["Panorama", "M2 19 9 6l4 7 3-5 6 11Z"],
   effort: ["Effort", "M2 12h5l4-9 3 18 3-9h5"],
 };
+
+// These intermediate markers are derived from lifetime totals. Only the
+// engine's permanent badges count toward titles and unlock equipment.
+const markers = [[15000, 20000, 25000, 30000, 42195, 75000], [1500, 2000, 2500, 3000, 4000, 7500]];
+function markerLabel(value, axis) {
+  return axis ? num(value) + " m D+" : value === 42195 ? "Marathon · 42,195 km" : num(value / 1000) + " km";
+}
+
+export function nextGoals(j) {
+  return [j?.distanceM, j?.ascentM].flatMap((value, axis) => {
+    const badge = j?.nextBadges?.[axis ? "ascent" : "distance"];
+    if (!badge || !Number.isFinite(value)) return [];
+    const marker = markers[axis].find(m => m > value && m < badge.limit);
+    const limit = marker ?? badge.limit;
+    return [{ axis, value, limit, title: marker ? markerLabel(marker, axis) : badge.title,
+      badge: marker ? badge.title : null, remaining: Math.max(0, Math.ceil(limit - value)) }];
+  });
+}
+
+export function trailEvents(announce) {
+  let previous, start, elapsed = 0, lastCue = -Infinity;
+  const reset = totals => {
+    start = totals;
+    elapsed = 0;
+    lastCue = -Infinity;
+  };
+  const seen = new Set();
+  return (s, now = performance.now()) => {
+    const j = s?.journal;
+    const totals = j?.lifetime;
+    if (!totals || !s.adventure) {
+      previous = null;
+      seen.clear();
+      reset(null);
+      return;
+    }
+    const before = previous;
+    previous = { totals, now, trip: s.walkName, weather: before?.weather || s.weather?.label };
+    if (!before || totals[0] < before.totals[0]) {
+      seen.clear();
+      reset(totals);
+      return;
+    }
+    for (const [axis, steps] of markers.entries()) {
+      for (const m of steps) {
+        if (before.totals[axis] < m && totals[axis] >= m)
+          announce({ kind: "milestone", name: markerLabel(m, axis) });
+      }
+    }
+    if (s.paused || s.idlePaused) return;
+    if (j.room || j.rest || j.camp || j.distress || j.incident) {
+      reset(totals);
+      seen.clear();
+      previous.weather = s.weather?.label;
+      return;
+    }
+    if (s.walkName !== before.trip) seen.delete("dark");
+    // Lifetime counters update at committed simulation ticks, not every HUD frame.
+    if (totals[0] === before.totals[0]) {
+      previous.now = before.now;
+      return;
+    }
+    elapsed += Math.min(2000, Math.max(0, now - before.now));
+    const eta = s.adventureEtaS, day = s.daylightS;
+    const late = !s.walkPaused && s.walkRemaining > 0 && Number.isFinite(eta) &&
+      Number.isFinite(day) && day > 0 && eta > day;
+    const cues = [
+      ["dark", late, () => "Arrivée après le coucher · " + Math.ceil(day / 60) + " min de jour, " + Math.ceil(eta / 60) + " min de trajet"],
+      ["spring", s.quick?.fill?.allowed && !j.guarded, () => "Point d’eau accessible · remplis tes contenants"],
+      ["wind", s.weather?.wind >= 50, () => "Vent fort · " + Math.round(s.weather.wind) + " km/h"],
+      ["light", day > 0 && day <= 300 && !late, () => "Dernières minutes de jour · vérifie ta frontale"],
+    ];
+    for (const [key, active, label] of cues) {
+      if (!active) seen.delete(key);
+      else if (!seen.has(key) && elapsed - lastCue >= 90000) {
+        seen.add(key);
+        lastCue = elapsed;
+        announce({ kind: "context", name: label() });
+      }
+    }
+    previous.weather = s.weather?.label;
+    if (previous.weather && before.weather && previous.weather !== before.weather && elapsed - lastCue >= 90000) {
+      lastCue = elapsed;
+      announce({ kind: "context", name: "Changement de temps · " + previous.weather });
+    }
+    if (elapsed - Math.max(0, lastCue) >= 240000) {
+      lastCue = elapsed;
+      const walked = num(totals[0] - start[0]) + " m · D+ " + num(totals[1] - start[1]) + " m";
+      const ahead = s.walkRemaining > 0 && !s.walkPaused ? " · encore " + num(s.walkRemaining) + " m" : "";
+      announce({ kind: "context", name: "Depuis la dernière étape · " + walked + ahead });
+    }
+  };
+}
 
 const visible = 3;
 const lifetime = 5500;
@@ -56,6 +151,7 @@ function line(row) {
 export function highlight({ kind, name, count, target, promotion, amount }) {
   if (kind === "descent") return ["Sommet atteint", name, "+" + drops(amount) + " en rentrant au refuge sans secours"];
   if (kind === "homecoming") return ["Expédition accomplie", name, "+" + drops(amount) + " de prime de retour"];
+  if (kind === "milestone") return ["Palier franchi", name, "Total cumulé · Voir les prochains exploits dans le carnet"];
   if (kind === "rank") return ["Rang acquis", name, "Actif après un sommeil complet"];
   if (kind === "skill") return ["Nouveau rang actif", name, "Tes aptitudes ont progressé"];
   if (kind !== "badge") return null;

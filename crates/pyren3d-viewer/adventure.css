@@ -1333,6 +1333,7 @@ body:has(#av-placement:not([hidden])) :is(
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+#av-feed > div[data-kind=context] > span,
 #av-feed > div[data-kind=unlock] > span {
   white-space: normal;
   overflow-wrap: anywhere;

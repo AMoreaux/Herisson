@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advanceFeed, feedLabel, highlight } from "./adventure-feed.js";
+import { advanceFeed, feedLabel, highlight, nextGoals, trailEvents } from "./adventure-feed.js";
 
 const effort = { kind: "effort", name: "Effort", amount: 1 };
 
@@ -49,4 +49,55 @@ test("promotions and returns distinguish promised and received rewards", () => {
   assert.deepEqual(title, ["Nouveau statut · 3 succès", "Randonneur", "3 km"]);
   assert.match(highlight({ kind: "descent", amount: 47 })[2], /47 gouttes.*sans secours/);
   assert.match(highlight({ kind: "homecoming", amount: 47 })[2], /47 gouttes de prime/);
+});
+
+test("milestones fill long gaps without replacing permanent achievements", () => {
+  const j = { distanceM: 14950, ascentM: 1400, nextBadges: {
+    distance: { title: "50 km", limit: 50000 }, ascent: { title: "5 000 m D+", limit: 5000 },
+  } };
+  assert.deepEqual(nextGoals(j).map(g => g.remaining), [50, 100]);
+  j.distanceM = 42195;
+  assert.equal(nextGoals(j)[0].title, "50 km");
+  assert.equal(nextGoals(j)[0].badge, null);
+  const events = [];
+  const step = trailEvents(event => events.push(event));
+  const move = (m, up) => step({ adventure: true, journal: { lifetime: [m, up] } });
+  move(42194, 1499);
+  move(42195, 1500);
+  move(42196, 1501);
+  step(null);
+  move(42196, 1501);
+  assert.equal(events.length, 2);
+  assert.match(events[0].name, /Marathon/);
+  assert.match(events[1].name, /D\+/);
+});
+
+test("context reacts to the GPS and supplies only while walking, with a cooldown", () => {
+  const events = [];
+  const step = trailEvents(e => events.push(e.name));
+  const move = (m, overrides = {}) => step({ adventure: true, journal: { lifetime: [m, 0] },
+    adventureEtaS: 1200, daylightS: 600, walkRemaining: 1500, ...overrides }, m * 1000);
+  move(0);
+  move(1, { paused: true });
+  move(1);
+  assert.equal(events.length, 0);
+  move(2);
+  assert.match(events[0], /coucher/);
+  for (let m = 3; m <= 95; m++) move(m, { quick: { fill: { allowed: true } } });
+  assert.equal(events.length, 2);
+  assert.match(events[1], /eau/);
+  move(96, { weather: { label: "Pluie" } });
+  assert.equal(events.length, 2);
+});
+
+test("quiet stretches get a progress update after four minutes of movement, excluding pauses", () => {
+  const events = [];
+  const step = trailEvents(e => events.push(e.name));
+  for (let second = 0; second <= 300; second++) {
+    const paused = second > 90 && second <= 150;
+    const metres = second <= 90 ? second : paused ? 90 : second - 60;
+    step({ adventure:true, paused, journal:{lifetime:[metres,0]} }, second * 1000);
+    if (second < 300) assert.equal(events.length, 0);
+  }
+  assert.match(events[0], /240 m/);
 });
