@@ -2286,7 +2286,7 @@ body[data-mobile][data-adventure] #race-hud #rh-mobile {
   }
   & #rh-field > :is(#rh-destination, #rh-stop-walk) {
     grid-column: 1;
-    margin-top: 6px;
+    &:not([data-detached]) { margin-top: 6px; }
   }
 }
 body[data-mobile] #race-hud[data-view="adventure"][data-map] #rh-mobile {
@@ -2446,7 +2446,7 @@ body[data-mobile][data-adventure] #race-hud #rh-mobile {
     }
   }
 }
-body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile :is(.rh-effort, #rh-quick)[data-detached] {
+body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile :is(.rh-effort, #rh-quick, #rh-destination, #rh-stop-walk)[data-detached] {
   position: fixed;
   inset: 0 auto auto 0;
   z-index: 3;
@@ -2488,5 +2488,17 @@ body[data-mobile][data-adventure]:has(#race-hud[data-map]) #trail-pill {
   max-width: calc(100vw - 160px);
   @media (orientation: portrait), (min-height: 541px) {
     top: calc(var(--top) + 166px) !important;
+  }
+}
+
+#race-hud[data-view="adventure"] [data-hud-movable] {
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  &[data-hud-dragging] {
+    outline: 2px solid #ff9955;
+    outline-offset: 2px;
+    z-index: 30;
+    &, & * { cursor: grabbing; }
   }
 }

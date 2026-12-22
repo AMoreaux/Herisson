@@ -14,7 +14,34 @@ export function loadOffsets(key, storage = window) {
   }
 }
 
-export function hudLayout(root) {
+// Leave taps and long presses untouched until the pointer clearly moves.
+export function trackPanelDrag(start, begin, move, finish, target = window) {
+  const gesture = new AbortController();
+  const options = { capture: true, signal: gesture.signal };
+  let active = false;
+  function end(event) {
+    if (event.pointerId != null && event.pointerId !== start.pointerId) return;
+    gesture.abort();
+    if (active) finish();
+  }
+  target.addEventListener("pointermove", event => {
+    if (event.pointerId !== start.pointerId) return;
+    const dx = event.clientX - start.clientX;
+    const dy = event.clientY - start.clientY;
+    if (!active) {
+      if (Math.hypot(dx, dy) < 6) return;
+      begin();
+      active = true;
+    }
+    event.preventDefault();
+    move(dx, dy);
+  }, options);
+  target.addEventListener("pointerup", end, options);
+  target.addEventListener("pointercancel", end, options);
+  target.addEventListener("blur", end, { signal: gesture.signal });
+}
+
+export function hudLayout(root, onDragStart) {
   const device = document.body.hasAttribute("data-mobile") ? "mobile" : "desktop";
   const key = "pyren3d.hud-layout.v1." + device;
   const offsets = loadOffsets(key);
@@ -36,6 +63,15 @@ export function hudLayout(root) {
   </form>`;
   document.body.append(editor);
   const zones = [];
+  let dragged;
+  // A release over an action can still produce a click after pointer capture.
+  root.addEventListener("pointerdown", () => { dragged = null; }, true);
+  root.addEventListener("click", e => {
+    if (!e.detail || !dragged?.contains(e.target)) return;
+    dragged = null;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
   const observer = new ResizeObserver(refresh);
   const selectors = [
     [".rh-route", "Parcours"], [".rh-clock", "Temps"], [".rh-weather", "Météo"],
@@ -48,7 +84,7 @@ export function hudLayout(root) {
     const element = root.querySelector(selector);
     if (!element) continue;
     const separate = element.matches(".rh-effort,#rh-quick,#rh-destination");
-    const floating = device === "mobile" && element.matches(".rh-effort,#rh-quick");
+    const floating = device === "mobile" && element.matches(".rh-effort,#rh-quick,#rh-destination,#rh-stop-walk");
     if (!floating && (element.closest("#rh-mobile") || (device === "mobile" && separate))) continue;
     const handle = document.createElement("button");
     handle.type = "button";
@@ -65,6 +101,27 @@ export function hudLayout(root) {
     for (const drawer of drawers) observer.observe(drawer);
     // Mobile panels start in the scrolling sheet. A drag detaches them to viewport coordinates.
     const origin = () => floating ? element.getBoundingClientRect() : { left: zone.dx, top: zone.dy };
+    if (selector !== ".rh-controls") {
+      element.setAttribute("data-hud-movable", "");
+      element.addEventListener("pointerdown", e => {
+        if (root.dataset.view !== "adventure" || !e.isPrimary || e.button !== 0 ||
+            e.target.closest("input,select,textarea,a,#rh-speeds,#rh-stats-info,#rh-route-info,#rh-conditions,#rh-view-list")) return;
+        const { left, top } = origin();
+        trackPanelDrag(e, () => {
+          element.setPointerCapture(e.pointerId);
+          element.setAttribute("data-hud-dragging", "");
+          dragged = element;
+          onDragStart();
+        }, (dx, dy) => move(zone, left + dx, top + dy), () => {
+          element.removeAttribute("data-hud-dragging");
+          save();
+        });
+      });
+      element.addEventListener("keydown", e => {
+        if (root.dataset.view === "adventure" && e.altKey && !e.target.matches("input,select,textarea"))
+          handle.onkeydown(e);
+      });
+    }
     let drag;
     handle.onpointerdown = e => {
       if (!e.isPrimary || e.button !== 0) return;
@@ -134,16 +191,22 @@ export function hudLayout(root) {
   }
   window.addEventListener("resize", refresh);
   new MutationObserver(refresh).observe(root, { attributes: true, attributeFilter: ["data-view", "data-map"] });
-  editor.querySelector("form button").onclick = () => {
+  function reset() {
     offsets.clear();
     for (const zone of zones) zone.x = zone.y = 0;
     refresh();
     save();
-  };
+  }
+  editor.querySelector("form button").onclick = reset;
   editor.onclose = () => root.querySelector("#rh-more").focus();
   return {
     get open() { return editor.open; },
     start() {
+      if (root.dataset.view === "adventure") {
+        reset();
+        root.querySelector("#rh-more").focus();
+        return;
+      }
       editor.showModal();
       refresh();
     },

@@ -886,7 +886,7 @@ function init() {
     root.append(sheet);
   }
   body.append(root);
-  const layout = hudLayout(root);
+  const layout = hudLayout(root, () => clearTimeout(hold));
   const adventure = adventureDesk();
   const dream = mountCampDream(
     departing => { adventureCommand(departing ? "camp-departure-skip" : "camp-view"); tick(); },
@@ -1864,6 +1864,7 @@ function init() {
       const names = next?.adventure ? adventureViews : cameraNames;
       by("rh-view-list").innerHTML = Object.entries(names).map(([key, label]) => press("view:" + key, label)).join("");
       if (touchView) setMobileViews(touchView, next?.adventure);
+      root.querySelector('[data-h="layout"]').textContent = next?.adventure ? "Réinitialiser la disposition" : "Déplacer les commandes";
       set("rh-stats-label", next?.adventure ? "Trajet" : "Mesures");
       set("rh-target-label", next?.adventure ? "Consigne" : "Intensité");
       by("rh-power").setAttribute("aria-label", next?.adventure ? "Consigne d’intensité" : "Intensité");
