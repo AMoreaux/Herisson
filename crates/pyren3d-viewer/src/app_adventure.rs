@@ -144,6 +144,7 @@ pub(in crate::app) struct Adventure {
     /// Skinned head transform shared by the headlamp and cold breath.
     pub(in crate::app) head: Option<glam::Mat4>,
     pub(in crate::app) breath: crate::adventure_breath::Breath,
+    pub(in crate::app) poles: crate::adventure_poles::Poles,
     pub(in crate::app) gestures: crate::adventure_gestures::Gestures,
     pub(in crate::app) encounter: crate::adventure_encounter::Encounter,
     pub(in crate::app) journey: Journey,
@@ -380,6 +381,7 @@ impl App {
             powder: Default::default(),
             head: None,
             breath: Default::default(),
+            poles: Default::default(),
             gestures: Default::default(),
             encounter: Default::default(),
             earned_ranks: journey.earned_ranks().map(|(_, rank)| rank),

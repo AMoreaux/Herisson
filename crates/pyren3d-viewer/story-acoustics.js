@@ -89,6 +89,13 @@ function step(ctx, noise, output, scene, view, index, at) {
     level.gain.exponentialRampToValueAtTime(.00001, when + length);
     source.connect(band).connect(level).connect(pan);
   }
+  if (scene.poleStone) {
+    // The opposite pole strikes just before the heel. Its short, bright
+    // click shares the steps bus and the same distance attenuation.
+    const tip = 2850 + 520 * Math.random();
+    impact(tip, 4, at, .34, .029, .001);
+    impact(tip * 1.65, 16, at + .002, .26, .084, .0015);
+  }
   const soft = surface === "powder";
   impact(105 + Math.random() * 43, 1.4, t, soft ? .46 : .74, .22, soft ? .033 : .009);
   if (soft) {
@@ -111,7 +118,7 @@ function step(ctx, noise, output, scene, view, index, at) {
     impact(grit * (.55 + Math.random() * .82), 2.2, t + Math.random() * release * .74,
       .025 + .065 * Math.random(), .024 + .07 * Math.random());
   }
-  source.start(t, Math.random() * 3);
+  source.start(scene.poleStone ? at : t, Math.random() * 3);
   source.stop(t + .36);
 }
 

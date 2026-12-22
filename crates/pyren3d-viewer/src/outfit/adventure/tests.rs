@@ -256,7 +256,17 @@ fn active_layers_and_external_tools_follow_the_equipment_slots() {
     let mesh = redraw(&mut model, poles);
     assert!(mesh.joints.iter().any(|j| usize::from(j[0]) == LEFT));
     assert!(mesh.joints.iter().any(|j| usize::from(j[0]) == RIGHT));
-    assert!(poles.adventure.unwrap().pole_drop() > 1.2);
+    let length = poles.pole_length().unwrap();
+    assert!(length > 1.2);
+    assert_eq!(packed.pole_length(), None);
+    let mut joints = [Mat4::from_translation(Vec3::Y).to_cols_array(); JOINTS];
+    let tips = [Vec3::new(0.42, 0.12, 0.24), Vec3::new(-0.41, -0.05, -0.32)];
+    Wardrobe::aim_poles(&mut joints, tips, length);
+    for (i, tip) in tips.into_iter().enumerate() {
+        let pole = Mat4::from_cols_array(&joints[LEFT + i]);
+        assert!(pole.transform_point3(-Vec3::Y * length).distance(tip) < 0.001);
+        assert_eq!(pole.w_axis.truncate(), Vec3::Y);
+    }
 }
 
 #[test]

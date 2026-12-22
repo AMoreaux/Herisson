@@ -3024,6 +3024,51 @@ impl App {
             };
             rig.foot_ik_with_lift(&mut pose, &ground, &normal, ik, lift);
         }
+        let mut pole_hole = None;
+        let mut pole_pose = None;
+        if let Some(a) = &mut st.adventure {
+            let length = adventure_look
+                .and_then(|look| look.pole_length())
+                .filter(|_| {
+                    standing && moving && !surface.water && !a.gestures.balance.recovering()
+                });
+            if let Some(length) = length {
+                let fatigue = a.physio.run.rt.visible_fatigue().arms as f32;
+                let stride = crate::adventure_poles::Stride {
+                    phase: st.phases[1],
+                    slope: st.slope as f32,
+                    fatigue,
+                    rough: surface.scree || surface.bare_rock,
+                    powder: crate::footprints::loose(cover),
+                    reverse: st.free.reversing,
+                };
+                let tips = a.poles.swing(model, contact, stride, ground);
+                rig.plant_poles(&mut pose, tips, length, st.slope as f32, fatigue);
+                pole_pose = Some((tips, length));
+                if let Some(foot) = contact {
+                    let tip = model.transform_point3(tips[1 - foot]);
+                    let flags = self
+                        .trail_state
+                        .areas
+                        .as_ref()
+                        .map(|areas| areas.flags_at(tip.x.into(), tip.z.into()))
+                        .unwrap_or_default();
+                    let altitude = height(tip.x, tip.z);
+                    let depth = self.weather.snowpack.cover(altitude);
+                    a.poles.stone = (!flags.water
+                        && !flags.glacier
+                        && (flags.scree || flags.bare_rock)
+                        && crate::footprints::winter_footing(depth, altitude, false, None)
+                            .is_none())
+                    .then_some(foot);
+                    if !flags.water && crate::footprints::loose(depth) > 0. {
+                        pole_hole = Some(glam::Vec2::new(tip.x, tip.z));
+                    }
+                }
+            } else {
+                a.poles = Default::default();
+            }
+        }
         let n = normal_at(feet.x, feet.z);
         if let (Some(a), Some(foot)) = (&mut st.adventure, contact) {
             // In the runner mesh the middle of the sole is just
@@ -3044,8 +3089,14 @@ impl App {
                         crate::footprints::loose(self.weather.snowpack.cover(sole.y)),
                     );
                 }
-                a.footprints
-                    .stamp(sole, heading, foot, &self.weather.snowpack, surface.glacier);
+                a.footprints.stamp(
+                    sole,
+                    heading,
+                    foot,
+                    &self.weather.snowpack,
+                    surface.glacier,
+                    pole_hole,
+                );
             }
         }
         rig.swim_pose(&mut pose, st.swim);
@@ -3073,6 +3124,9 @@ impl App {
             }
             if let Some(mesh) = wardrobe.update(look, &mut joints, ground) {
                 self.gpu.dress_runner(&mesh);
+            }
+            if let Some((tips, length)) = pole_pose {
+                crate::outfit::Wardrobe::aim_poles(&mut joints, tips, length);
             }
             if let Some(a) = &mut st.adventure {
                 a.head = Some(model * Mat4::from_cols_array(&joints[wardrobe.head as usize]));
