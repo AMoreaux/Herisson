@@ -112,12 +112,12 @@ function questReward(s, site, route) {
   return `<span class="av-prize-if">Avec objectif${prize}</span>`;
 }
 
-function challenges(s) {
+export function challenges(s) {
   const list = [];
   if (!s.journey.animals?.some(a => a.id === "isard"))
-    list.push({ id: "isard", name: "Observer un isard", prize: s.journey.rewards.isard, goal: "Première observation" });
+    list.push({ id: "isard", name: "Observer un isard", prize: s.journey.rewards?.isard, goal: "Première observation" });
   if (!s.journey.ascentPaid)
-    list.push({ id: "dplus1500", name: "Cumuler 1 500 m de D+", prize: s.journey.rewards.ascent, goal: "En une seule sortie" });
+    list.push({ id: "dplus1500", name: "Cumuler 1 500 m de D+", prize: s.journey.rewards?.ascent, goal: "En une seule sortie" });
   return list;
 }
 
