@@ -239,6 +239,18 @@ impl App {
             let clipped = physio.run.apply_solo_limit(boost);
             let rt = &physio.run.rt;
             let (effort, _, _) = rt.effort(boost && clipped.is_none());
+            let ford = if adventure && !swimming {
+                let heading = guide
+                    .map(|g| g.0)
+                    .or_else(|| keys.direction(course))
+                    .unwrap_or(course);
+                self.waterways.crossing(
+                    glam::Vec2::new(free.x as f32, free.y as f32),
+                    heading as f32,
+                )
+            } else {
+                Default::default()
+            };
             let distance = free_step_with(
                 &mut free,
                 keys,
@@ -253,7 +265,7 @@ impl App {
                         m_tech: tech,
                         moving: true,
                     };
-                    let v = rt.speed(effort, at);
+                    let v = ford.speed(rt.speed(effort, at));
                     if let Some((_, remaining)) = steering {
                         return v.min(remaining / dt);
                     }

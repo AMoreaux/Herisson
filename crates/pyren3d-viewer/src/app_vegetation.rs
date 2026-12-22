@@ -200,6 +200,7 @@ struct BinView {
 }
 
 pub(super) struct VegetationState {
+    pub(super) river_stones: Vec<(glam::Vec2, f32)>,
     camp: Option<CampClearance>,
     records: HashMap<RecKey, Record>,
     job: Option<ActiveJob>,
@@ -283,6 +284,7 @@ impl VegetationState {
 
     pub fn new() -> Self {
         Self {
+            river_stones: Vec::new(),
             camp: None,
             records: HashMap::new(),
             job: None,
@@ -1167,6 +1169,9 @@ impl App {
                     let p = center + stone.at;
                     let (x, z) = (p.x as f64, p.y as f64);
                     let size = stone.width;
+                    if self.trail.adventure.is_some() && self.waterways.obstructs_ford(p, size) {
+                        return;
+                    }
                     if total >= MAX_INSTANCES
                         || clearing.is_some_and(|c| p.distance(glam::Vec2::from(c)) < 12. + size)
                         || self
@@ -1322,6 +1327,14 @@ impl App {
                         bands[1] = bands[1].or(Some(s - 1));
                     }
                 }
+                if self.trail.adventure.is_some()
+                    && kind_of_model(model) == VegKind::Block
+                    && self
+                        .waterways
+                        .obstructs_ford(glam::Vec2::new(inst.pos[0], inst.pos[2]), inst.a[0])
+                {
+                    continue;
+                }
                 // Align attached rock to the visible triangle after LOD snapping.
                 if rec.rule == PhotoRule::Cretes
                     && kind_of_model(model) == VegKind::Block
@@ -1355,6 +1368,7 @@ impl App {
                 }
             }
         }
+        state.river_stones.clear();
         // Reuse the three rock meshes and their LOD and instance budget.
         if vis[1] > 0. && total < MAX_INSTANCES {
             let stride = self.relief.stride();
@@ -1388,6 +1402,14 @@ impl App {
                 ) else {
                     continue;
                 };
+                // Keep the mesh and the foot placement on the same small cobbles.
+                let size =
+                    if self.trail.adventure.is_some() && self.waterways.obstructs_ford(p, size) {
+                        0.14 + 0.10 * seed
+                    } else {
+                        size
+                    };
+                state.river_stones.push((p, size));
                 let variant = (seed * 3.) as usize % 3;
                 lists[27 + variant].push(VegInstance {
                     pos: [p.x, y, p.y],
