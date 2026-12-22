@@ -111,6 +111,7 @@ pub(super) struct MpState {
     duo: Option<Duo>,
     next_invite: f64,
     bodies: HashMap<String, BodyAnim>,
+    pub(super) lamps: Vec<crate::adventure_headlamps::Lamp>,
     markers: Vec<(String, Element)>,
     flight: Option<PlayerFlight>,
     fly_after_mode: Option<String>,
@@ -153,6 +154,7 @@ impl MpState {
             duo: None,
             next_invite: 0.,
             bodies: HashMap::new(),
+            lamps: Vec::new(),
             markers: Vec::new(),
             flight: None,
             fly_after_mode: None,
@@ -917,7 +919,9 @@ impl App {
         let sun_up = ((light.elevation_deg - 2.0) / 6.0).clamp(0.0, 1.0);
         let dt = dt_ms / 1_000.0;
         let mut uniforms: Vec<(usize, RunnerUniform, bool, bool)> = Vec::new();
+        self.mp.lamps.clear();
         for (index, (c, lod)) in candidates.iter().zip(&lods).enumerate() {
+            let mut head = None;
             let anim = self.mp.bodies.entry(c.id.clone()).or_default();
             anim.lod = *lod;
             let fade = anim.fade.update(*lod, dt_ms);
@@ -1015,6 +1019,9 @@ impl App {
                         if let Some(wardrobe) = self.trail.wardrobe.as_mut() {
                             self.gpu
                                 .dress_other_runner(slot, wardrobe, c.outfit, &mut joints);
+                            head = Some(
+                                model * Mat4::from_cols_array(&joints[wardrobe.head as usize]),
+                            );
                         }
                     }
                     let uniform = RunnerUniform {
@@ -1041,6 +1048,18 @@ impl App {
                     slot += 1;
                 }
                 BodyLod::Mesh0 | BodyLod::Mesh1 => {}
+            }
+            // Use the very same interpolated position and pose as the avatar.
+            // A lamp can still be seen when its body is too far for skinning.
+            if let Some(lamp) = c.outfit.and_then(|look| {
+                crate::adventure_headlamps::Lamp::new(
+                    look.headlamp(),
+                    Vec3::from_array(c.feet.map(|x| x as f32)),
+                    c.heading as f32,
+                    head,
+                )
+            }) {
+                self.mp.lamps.push(lamp);
             }
         }
         for (i, other) in self.gpu.runner.others.iter_mut().enumerate() {

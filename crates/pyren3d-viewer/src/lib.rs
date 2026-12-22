@@ -16,6 +16,8 @@ mod adventure_gaze;
 #[cfg(any(target_arch = "wasm32", test))]
 mod adventure_gestures;
 #[cfg(any(target_arch = "wasm32", test))]
+mod adventure_headlamps;
+#[cfg(any(target_arch = "wasm32", test))]
 mod adventure_labels;
 #[cfg(any(target_arch = "wasm32", test))]
 mod adventure_playback;

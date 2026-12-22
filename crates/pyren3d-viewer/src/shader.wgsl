@@ -74,6 +74,7 @@ struct Frame {
     ridge_sun: vec4<f32>,
     contact: vec4<f32>,
     print_region: vec4<f32>, // southwest origin, reciprocal cell size, number of prints
+    headlamps: array<vec4<f32>,8>, // pairs of lens/range and aim/intensity
 }
 
 // US-35 wet ground at H = 1 (meteo.v1.json `evolution.scene`): darkening
@@ -853,6 +854,28 @@ fn canopy_weight(linear: vec3<f32>) -> f32 {
         * smoothstep(CANOPY_MIN_LUMA - 8.0, CANOPY_MIN_LUMA + 8.0, luma);
 }
 
+// A bright centre and a wider pool of light outside it. Both stay on
+// the surfaces receiving the light, including on steep climbs.
+fn headlamp_light(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+    if frame.headlamps[0].w <= 0. { return vec3<f32>(0.); }
+    var light = 0.;
+    for (var i = 0u; i < 8u; i += 2u) {
+        let lamp = frame.headlamps[i];
+        if lamp.w <= 0. { break; }
+        let delta = world-lamp.xyz;
+        let d2 = dot(delta,delta);
+        if d2 >= lamp.w*lamp.w || d2 < 0.04 { continue; }
+        let aim = frame.headlamps[i+1u];
+        let ray = delta * inverseSqrt(d2);
+        let alignment = dot(ray,aim.xyz);
+        let cone = 0.74*smoothstep(0.944,0.996,alignment) + 0.26*smoothstep(0.72,0.98,alignment);
+        let falloff = (1.-smoothstep(0.20,1.,d2/(lamp.w*lamp.w))) / (1. + 0.017*d2);
+        let facing = smoothstep(-0.15,0.42,-dot(n,ray));
+        light += aim.w * cone * falloff * (0.25 + 0.75*facing);
+    }
+    return vec3<f32>(1.,0.96,0.84) * night() * min(light,0.84);
+}
+
 fn lantern_light(world: vec3<f32>) -> vec3<f32> {
     if frame.lantern.w == 0. {return vec3<f32>(0.);}
     let delta = world-frame.lantern.xyz;
@@ -1183,7 +1206,8 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     ground += bounce_tint*bounce*(0.034+0.125*shade_weight);
     ground = alpenglow(ground,world.y,sun.y,facing,visibility,snow);
     ground *= 1.-vec3<f32>(1.,0.92,0.78)*shelter*(1.-0.42*snow);
-    ground = ridge_haze(ridge_tone(ground)+moonlight(world,n,snow)+camp_light(world),dist);
+    let beam = headlamp_light(world,n) * (vec3<f32>(0.43) + min(ground,vec3<f32>(0.72)));
+    ground = ridge_haze(ridge_tone(ground)+moonlight(world,n,snow)+camp_light(world)+beam,dist);
 
     let band = abs(fract(world.y/50.0 + 0.5)-0.5)*50.0;
     let width = max(fwidth(world.y),0.1);
@@ -1475,7 +1499,8 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     let photo_lit = mix(exposed,blue_ice*light,ice);
     let k = clamp(frame.pad1.x * photo.a, 0.0, 1.0);
     lit = alpenglow(mix(lit, mix(photo_lit,snow_lit*light,fresh), k),in.world.y,sun.y,dot(geo_n,sun),visibility,snow)
-        + moonlight(in.world,geo_n,snow)+camp_light(in.world);
+        + moonlight(in.world,geo_n,snow)+camp_light(in.world)
+        + headlamp_light(in.world,geo_n)*(vec3<f32>(0.40)+mix(color,photo_rgb,k));
 
     // US-35: wet ground ∝ H, darker and glossy where mineral (not under the
     // decorative snow, not on meadows and forests).

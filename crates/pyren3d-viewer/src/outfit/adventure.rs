@@ -67,6 +67,12 @@ fn length(id: &str, fallback: f32) -> f32 {
 }
 
 impl Outfit {
+    pub fn headlamp(&self) -> u8 {
+        self.adventure
+            .filter(|a| !a.lamp.is_empty())
+            .map_or(0, |a| a.light)
+    }
+
     pub fn snow_gear(&self) -> crate::adventure_powder::Gear {
         let a = self.adventure.unwrap_or_default();
         let gear = self.gesture_gear();
@@ -135,6 +141,7 @@ impl Outfit {
                 .map(|(id, kind, capacity)| Article { id, kind, capacity })
                 .unwrap_or_default()
         };
+        let lamp = model(2);
         let a = Appearance {
             style,
             shorts: value["shorts"]
@@ -144,7 +151,7 @@ impl Outfit {
                 .map_or("", |(id, _, _)| id),
             shirt: model(0).id,
             shoes: model(1).id,
-            lamp: model(2).id,
+            lamp: if lamp.kind == "lamp" { lamp.id } else { "" },
             bag: model(3),
             pockets: [model(4), model(5)],
             hands: [model(6), model(7)],

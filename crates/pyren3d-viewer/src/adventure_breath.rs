@@ -51,8 +51,6 @@ impl Wisp {
 
 #[derive(Default)]
 pub struct Breath {
-    /// Final skinned head transform, supplied once per visible pose.
-    pub head: Option<Mat4>,
     previous: Option<Vec3>,
     phase: f32,
     effort: f32,
@@ -76,8 +74,8 @@ impl Breath {
         (release * std::f32::consts::PI).sin().max(0.)
     }
 
-    pub fn frame(&mut self, dt: f32, air: Option<Air>, parts: &mut Vec<Part>) {
-        let Some((head, air)) = self.head.take().zip(air) else {
+    pub fn frame(&mut self, dt: f32, head: Option<Mat4>, air: Option<Air>, parts: &mut Vec<Part>) {
+        let Some((head, air)) = head.zip(air) else {
             *self = Self::default();
             return;
         };
@@ -146,9 +144,8 @@ mod tests {
         let mut b = Breath::default();
         let mut parts = Vec::new();
         for _ in 0..hz {
-            b.head = Some(head);
             parts.clear();
-            b.frame(1. / hz as f32, Some(Air { ..air }), &mut parts);
+            b.frame(1. / hz as f32, Some(head), Some(Air { ..air }), &mut parts);
         }
         parts
     }
@@ -169,10 +166,10 @@ mod tests {
                 seconds: i as f32 / 60.,
             }
             .airflow();
-            b.head = Some(Mat4::IDENTITY);
             parts.clear();
             b.frame(
                 1. / 60.,
+                Some(Mat4::IDENTITY),
                 Some(Air {
                     gesture: Some(flow),
                     ..cold()
@@ -189,7 +186,7 @@ mod tests {
             assert!(b.wisps.len() <= 34);
         }
         assert_eq!(starts, 2);
-        b.frame(0.1, None, &mut Vec::new());
+        b.frame(0.1, None, None, &mut Vec::new());
         assert!(b.wisps.is_empty());
     }
 
@@ -265,17 +262,23 @@ mod tests {
     fn a_turn_does_not_drag_old_wisps_and_a_transfer_clears_them() {
         let mut b = Breath::default();
         let mut parts = Vec::new();
-        b.head = Some(Mat4::IDENTITY);
-        b.frame(0.1, Some(cold()), &mut parts);
+        b.frame(0.1, Some(Mat4::IDENTITY), Some(cold()), &mut parts);
         let original = b.wisps[0].origin;
-        b.head = Some(Mat4::from_translation(Vec3::X));
-        b.frame(0.1, Some(cold()), &mut parts);
+        b.frame(
+            0.1,
+            Some(Mat4::from_translation(Vec3::X)),
+            Some(cold()),
+            &mut parts,
+        );
         assert_eq!(b.wisps[0].origin, original);
-        b.head = Some(Mat4::from_translation(Vec3::Z * 300.));
-        b.frame(0.1, Some(cold()), &mut parts);
+        b.frame(
+            0.1,
+            Some(Mat4::from_translation(Vec3::Z * 300.)),
+            Some(cold()),
+            &mut parts,
+        );
         assert!(b.wisps.is_empty());
-        b.head = Some(Mat4::IDENTITY);
-        b.frame(0.1, None, &mut parts);
+        b.frame(0.1, Some(Mat4::IDENTITY), None, &mut parts);
         assert!(b.previous.is_none());
     }
 }

@@ -202,6 +202,14 @@ Porter une veste par vent soutenu (au moins 5,5 m/s ou rafales à 9,5 m/s). Vér
 
 Remonter une pente de plus de 6° pendant plusieurs secondes. Vérifier deux inspirations brèves suivies chacune d’une expiration plus longue, y compris avec les bâtons. Tester la pause, la reprise et **Ambiance de la vallée** à zéro. Vérifier que les gestes ne se superposent ni à la nage, ni aux haltes assises, ni aux scènes de bivouac.
 
+### Vérifier les frontales de nuit
+
+Sur ordinateur et téléphone, en vue **Poursuite**, équiper une frontale chargée et passer de **Éteindre** à **Éco**, **Standard** puis **Puissant**. En local, placer le marcheur en (4510, −4540), cap 175°, avec l’horloge de test à 1800806400000 ms. Le faisceau doit éclairer la neige et les rochers. Tourner la caméra autour du personnage, puis passer en vue **Immersive** pour vérifier le changement de direction.
+
+Placer un deuxième avatar en (4512, −4546), cap 356°, avec une frontale allumée. Masquer les commandes puis éteindre chaque lampe séparément. Vérifier la lentille sur le front du deuxième marcheur, le déplacement de sa tache de lumière quand il tourne et leur disparition quand il quitte la scène. Refaire le test sur la carte et en plein jour, sans faisceau.
+
+Le [rendu des frontales](../crates/pyren3d-viewer/src/adventure_headlamps.rs) limite les faisceaux à quatre dans les 110 m autour de la caméra, avec priorité au joueur. Les portées visuelles maximales sont de 12, 18 et 24 m. La lumière tient compte de la pente et des normales des surfaces, sans calculer d’ombre portée par lampe. Les points lumineux plus lointains utilisent le même test de profondeur que les fenêtres des refuges. Ces choix ne changent ni la consommation de la batterie ni le calcul des conditions de marche.
+
 ### Vérifier le souffle dans le froid
 
 Sur ordinateur et téléphone, cadrer le marcheur de profil en Poursuite en hiver. Comparer une halte, une montée soutenue et le retour au repos. Pendant les deux grandes respirations audibles, vérifier que les nuages apparaissent à l’expiration et continuent de dériver si le marcheur tourne la tête. Au col et au sommet, observer le souffle quand le personnage se penche puis se redresse.
