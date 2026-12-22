@@ -306,3 +306,39 @@
 }
 .av-path-stats span { color: var(--av-muted); font-size: 13px; }
 .av-path-stats b { text-wrap: balance; }
+
+/* Quest requirements and the departure choice stay in the same column. */
+.av-ready {
+  display: grid;
+  gap: 3px;
+  margin-block: 10px;
+  padding: 10px 12px;
+  border-inline-start: 3px solid currentColor;
+  background: #143338;
+  color: #89e0cc;
+  border-radius: 0 10px 10px 0;
+}
+.av-ready.av-attention { background: #342c2b; color: #ffba82; }
+.av-ready span { font-size: 14px; color: #f3f8fc; }
+.av-launch { display: flex; align-items: stretch; gap: 8px; }
+.av-launch > button { flex: 1; min-height: 46px; padding: 7px; line-height: 1.25; }
+.av-launch > button:first-child { flex-grow: 1.15; }
+.av-launch [data-av="notices"] { color: #0c1925; background: var(--av-gold); }
+.av-loadout { display: flex; justify-content: space-between; gap: 8px; color: var(--av-gold); }
+.av-provisioning { display: grid; gap: 6px; margin-block: 12px; }
+.av-provisioning button { min-height: 44px; text-align: left; }
+.av-provisioning [data-av="quest-buy"] { color: var(--av-gold); }
+.av-provisioning h4 { margin: 8px 0 0; }
+.av-provisioning .av-note { margin: 0; }
+.av-provisioning .av-quick-item {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) minmax(70px, 32%);
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  color: #f3f8fc;
+}
+.av-provisioning .av-quick-item .av-art { width: 44px; height: 44px; }
+.av-quick-item small { display: block; color: var(--av-muted); margin-top: 3px; }
+.av-quick-item b { color: #89e0cc; text-align: right; }
+.av-quick-item[data-av="quest-buy"] b { color: var(--av-gold); }

@@ -238,7 +238,9 @@ export function adventureDesk() {
     thumbnails?.disconnect();
     const canvases = content.querySelectorAll("canvas[data-product]");
     if (!canvases.length) return;
-    const rows = page === "shop" || page === "kitchen" || gear.section === "reserve" ? [...state.pack.items, ...state.pack.shop] : state.pack.items;
+    const pack = gear.stock || state.pack;
+    const catalogue = gear.stock || page === "shop" || page === "kitchen" || gear.section === "reserve";
+    const rows = catalogue ? [...pack.items, ...pack.shop] : pack.items;
     const items = new Map(rows.map(item => [item.id, item]));
     import("./adventure-avatar.js").then(({ thumbnail }) => {
       if (!dialog.open || !canvases[0].isConnected) return;
@@ -318,6 +320,8 @@ export function adventureDesk() {
     if (page === "kitchen") gear.minute = Math.floor((live?.scene || 0) / 60);
     if (questPage()) {
       gear.trips = previewOffers(state, command);
+      if (gear.stock) gear.stock = state.status.room && state.here?.guarded &&
+        gear.trips.some(t => t.site.id === gear.quest) ? command("info", { view: "reserve" }).pack : null;
       if (gear.quest && !gear.trips.some(item => item.site.id === gear.quest) &&
           !["isard", "dplus1500"].includes(gear.quest)) gear.quest = "";
     }
@@ -414,7 +418,7 @@ export function adventureDesk() {
       : parent === "dorm" ? "Retour au dortoir" : parent === "bench" ? "Retour au coin du feu"
       : parent === "refuge" || state.status.room && (questPage() || serviceView(page)) ? "Retour au refuge" : "Retour au carnet";
     at("[data-av=back]").setAttribute("aria-label", gear.kit ? "Retour à l’équipement"
-      : gear.selected || hasList() ? "Retour à la liste" : backLabel);
+      : gear.stock ? "Retour à l’expédition" : gear.selected || hasList() ? "Retour à la liste" : backLabel);
     if (!dialog.open) dialog.showModal();
     if (page === "report") feed.move(dialog);
     if (at(".av-list")) at(".av-list").scrollTop = gear.scroll || 0;
@@ -455,6 +459,7 @@ export function adventureDesk() {
   }
   function goBack() {
     if (gear.kit || gear.selected) return toList();
+    if (questPage() && gear.stock) return selectQuest(gear.quest);
     if (hasList()) {
       const id = gear.quest;
       gear.quest = "";
@@ -580,23 +585,39 @@ export function adventureDesk() {
     }
     origin?.focus();
   }
-  function selectQuest(id) {
+  function selectQuest(id, stock = null) {
+    gear.stock = stock;
     const list = at(".av-quest-list");
     const scroll = list?.scrollTop;
     gear.quest = id;
     paint(false, ".av-quest-detail");
     if (list && !singleColumn()) at(".av-quest-list").scrollTop = scroll;
-    if (!list && singleColumn()) at(".av-quest-detail").scrollIntoView({ block: "nearest" });
+    if (!list && singleColumn()) at(".av-quest-detail").scrollIntoView({ block: "start" });
   }
-  function travel(id, op = "gps") {
+  function confirmObjective(id) {
+    return !id || !state.journey.pin || state.journey.pin === id ||
+      window.confirm("Remplacer l’objectif actuel ? La progression de sa prime sera réinitialisée.");
+  }
+  function travel(id, op = "gps", activate = false) {
     const current = live.suspendedWalk || (live.walkRemaining != null && live.walkName !== "À vue" && live.walkName);
     if (current && !window.confirm("Remplacer l’itinéraire « " + current + " » par ce trajet ?")) return;
+    let activated = false;
     try {
+      if (activate) {
+        if (!confirmObjective(id)) return;
+        command("pin", { id });
+        activated = true;
+      }
       command(op, op === "plan-guide" ? { id, trip: state.trip, expected: state.stages.saved.plan } : { id });
       compass.aim(null);
       if (live.paused) document.getElementById("rh-pause").click();
       dialog.close();
     } catch (error) {
+      if (activated) {
+        gear.quest = id;
+        load(page, remote, true);
+        return notice("Objectif activé. Départ impossible. " + error.message);
+      }
       if (!dialog.open) load("map", "");
       notice(error.message);
     }
@@ -629,7 +650,14 @@ export function adventureDesk() {
         return goBack();
       }
       if (av === "back" || av === "item-close") return goBack();
-      if (av === "quest") return selectQuest(id);
+      if (av === "quest" || av === "quest-ready") return selectQuest(id);
+      if (av === "quest-start") return travel(id, "gps", true);
+      if (av === "quest-pack") return selectQuest(id, command("info", { view: "reserve" }).pack);
+      if (av === "quest-buy") {
+        const offer = gear.stock?.shop.find(i => i.id === id);
+        if (!offer?.available || !state.here?.guarded) return;
+        return change("buy", { id }, offer.name + (offer.price ? " · −" + drops(offer.price) : " · Offert"));
+      }
       if (av === "plan-guide") return travel(id, av);
       if (av === "plan-edit") return editStages(0);
       if (av === "plan-cancel") {
@@ -851,6 +879,7 @@ export function adventureDesk() {
         return;
       }
       if (av === "pin") {
+        if (!confirmObjective(id)) return;
         compass.aim(null);
         if (questPage()) gear.quest = id || state.journey.pin;
         return change("pin", { id }, id ? "Objectif suivi." : "Objectif retiré.");
@@ -1261,7 +1290,7 @@ export function adventureDesk() {
         !!state.status.camp?.remaining !== !!j.camp?.remaining);
       const coldChanged = page === "pack" && (state.status.cold?.label !== j.cold?.label ||
         !!state.status.cold?.blanket !== !!j.cold?.blanket);
-      const questChanged = questPage() && (state.status.size !== j.size || state.status.waiting !== j.waiting ||
+      const questChanged = questPage() && (!!state.status.busy !== !!j.busy || state.status.size !== j.size || state.status.waiting !== j.waiting ||
         !!state.status.rest !== !!j.rest || state.status.guarded !== j.guarded);
       const serviceChanged = serviceView(page) && (!!state.status.rest !== !!j.rest ||
         !!state.status.busy !== !!j.busy || state.status.guarded !== j.guarded ||
