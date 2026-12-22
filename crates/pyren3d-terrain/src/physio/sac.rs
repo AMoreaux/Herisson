@@ -655,9 +655,11 @@ pub struct StockItem {
 /// the session (pauses excluded).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Fuel {
-    // All containers form one reserve. A prepared dose is consumed on
-    // subsequent sips only. Station cups are independent of this reserve.
+    // Race mode pools water. Adventure assigns each prepared dose to a
+    // stable inventory ID, independent of the order of hydration rows.
     mix: Option<(usize, f64)>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub(crate) drinks: std::collections::BTreeMap<String, (usize, f64)>,
     pub caffeine_mg: f64,
     pub caffeine_ingested_mg: f64,
     pub minerals_absorbed: super::nutrition::Minerals,
@@ -685,6 +687,7 @@ impl Default for Fuel {
     fn default() -> Self {
         Self {
             mix: None,
+            drinks: Default::default(),
             caffeine_mg: 0.,
             caffeine_ingested_mg: 0.,
             minerals_absorbed: Default::default(),
@@ -759,16 +762,46 @@ impl Fuel {
     }
 
     /// Dissolved carbohydrate still carried, excluding previous sips.
+    fn doses(&self) -> impl Iterator<Item = (usize, f64)> + '_ {
+        self.mix.into_iter().chain(self.drinks.values().copied())
+    }
+
+    pub(crate) fn dose_carbs_g(&self, (index, litres): (usize, f64)) -> f64 {
+        let item = &self.stock[index];
+        item.glucides_g * litres / item.portion.dilution_l
+    }
+
     pub fn mixed_carbs_g(&self) -> f64 {
-        self.mix.map_or(0., |(i, litres)| {
-            let item = &self.stock[i];
-            item.glucides_g * litres / item.portion.dilution_l
-        })
+        self.doses()
+            .fold(0., |total, dose| total + self.dose_carbs_g(dose))
     }
 
     pub fn mix_left_l(&self) -> f64 {
-        self.mix.map_or(0., |(_, l)| l)
+        // An empty f64 sum produces -0.0, unlike a JSON round trip in the race client.
+        self.doses().fold(0., |total, (_, litres)| total + litres)
     }
+
+    pub(crate) fn bind_drink(&mut self, id: &str) {
+        if let Some(dose) = self.mix.take() {
+            self.drinks.insert(id.to_owned(), dose);
+        }
+    }
+
+    // Equivalent litres at the original dilution stay constant on refill.
+    pub(crate) fn sip_bottle(&mut self, id: &str, litres: f64, before: f64) {
+        if let Some(&(i, left)) = self.drinks.get(id) {
+            let taken = left * (litres / before).min(1.);
+            self.ingest_dose(i, taken);
+            if left - taken <= 1e-9 {
+                self.drinks.remove(id);
+            } else {
+                self.drinks.get_mut(id).unwrap().1 = left - taken;
+            }
+        } else {
+            self.sip_mix(litres);
+        }
+    }
+
     pub fn prepare(&mut self, i: usize, water_l: f64) -> Result<(), &'static str> {
         if self.mix.is_some() {
             return Err("Termine la boisson préparée avant la suivante.");
@@ -790,9 +823,13 @@ impl Fuel {
         let Some((i, left)) = self.mix else {
             return;
         };
+        self.ingest_dose(i, litres.clamp(0., left));
+        self.mix = (left - litres > 1e-9).then_some((i, left - litres));
+    }
+    fn ingest_dose(&mut self, i: usize, litres: f64) {
         let s = &self.stock[i];
         let mut portion = s.portion;
-        let fraction = litres.clamp(0., left) / portion.dilution_l;
+        let fraction = litres / portion.dilution_l;
         if fraction <= 0. {
             return;
         }
@@ -801,12 +838,12 @@ impl Fuel {
         portion.caffeine_mg *= fraction;
         self.ingest(s.glucides_g * fraction, s.kind, portion);
         self.portions -= 1;
-        self.mix = (left - litres > 1e-9).then_some((i, left - litres));
     }
     pub fn carried_g(&self) -> f64 {
-        let dissolved = self.mix.map_or(0., |(i, l)| {
-            self.stock[i].masse_g * l / self.stock[i].portion.dilution_l
-        });
+        let dissolved = self
+            .doses()
+            .map(|(i, l)| self.stock[i].masse_g * l / self.stock[i].portion.dilution_l)
+            .sum::<f64>();
         dissolved
             + self
                 .stock
@@ -1351,6 +1388,13 @@ mod tests {
         assert_eq!(autoplay_plan_g_h(a(), 400.0, Some(2.0), true), Some(60.0));
         assert_eq!(autoplay_plan_g_h(a(), 0.0, Some(4.0), false), None);
         assert_eq!(autoplay_plan_g_h(a(), 100.0, None, false), None);
+    }
+
+    #[test]
+    fn empty_drink_totals_keep_positive_zero_across_replays() {
+        let fuel = Fuel::default();
+        assert_eq!(fuel.mix_left_l().to_bits(), 0_f64.to_bits());
+        assert_eq!(fuel.mixed_carbs_g().to_bits(), 0_f64.to_bits());
     }
 
     #[test]

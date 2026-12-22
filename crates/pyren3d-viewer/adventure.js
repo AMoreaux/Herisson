@@ -1,3 +1,4 @@
+import { inventoryDrag } from "./adventure-drag.js";
 import { exploration } from "./adventure-exploration.js";
 import { mountFeed, nextGoals, trailEvents } from "./adventure-feed.js";
 import { adventureRoute } from "./home.js";
@@ -345,6 +346,7 @@ export function adventureDesk() {
     if (dialog.open && page === "shop") paint(true);
   });
   function paint(keep, focus, change) {
+    resetInventoryDrag();
     const y = keep ? content.scrollTop : 0;
     const questScroll = keep && questPage() ? [...content.querySelectorAll(".av-quests > div")].map(panel => panel.scrollTop) : [];
     if (keep && at(".av-list")?.clientHeight) gear.scroll = at(".av-list").scrollTop;
@@ -951,11 +953,11 @@ export function adventureDesk() {
       if (["lantern-on", "lantern-off", "lantern-charge", "fill", "drink", "move", "eat", "light", "battery", "blanket"].includes(av)) {
         return change(
           av,
-          { id, slot, name, mode: mode == null ? undefined : Number(mode) },
+          { id, slot, name, bottle: el.dataset.bottle, mode: mode == null ? undefined : Number(mode) },
           {
             fill: "Contenants remplis.",
             drink: "Gorgée prise.",
-            eat: el.dataset.mix ? "Boisson préparée. Bois pour absorber les glucides." : "Apport enregistré.",
+            eat: el.dataset.bottle && !state.pack.items.find(i => i.id === el.dataset.bottle)?.waterMl ? "Produit ajouté. Remplis le contenant." : id === "pastille-eau" ? "Eau traitée dans le contenant choisi." : el.dataset.bottle ? "Boisson préparée. Bois pour absorber les glucides." : "Apport enregistré.",
             "lantern-charge": "Lanterne rechargée.",
             "lantern-on": "Lanterne allumée.",
             "lantern-off": "Lanterne éteinte.",
@@ -1129,6 +1131,13 @@ export function adventureDesk() {
     event.stopImmediatePropagation();
     placement.querySelector('[data-av="camp-cancel"]').click();
   }, true);
+  const resetInventoryDrag = inventoryDrag(dialog, () => state?.pack, (op, data, message) => {
+    try {
+      change(op, data, message);
+    } catch (error) {
+      notice(error.message);
+    }
+  }, notice);
   dialog.addEventListener("click", action);
   controls.addEventListener("click", action);
   goal.addEventListener("click", action);

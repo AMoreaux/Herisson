@@ -77,6 +77,8 @@ struct Holding {
     water_ml: u32,
     #[serde(default)]
     untreated: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pending_tablet: bool,
     // Integer seconds at the eco setting. The profile determines the drain per mode.
     charge: u32,
     // Gas grams, ignitions, or seconds of lantern use. Legacy lamps were
@@ -85,9 +87,11 @@ struct Holding {
     spent: u32,
 }
 
-// One in twenty equally likely rolls, only after an untreated sip.
-fn water_causes_nausea(roll: u32) -> bool {
-    roll < u32::MAX / 20
+// Game balance per untreated sip. Interpolate probabilities, not denominators.
+fn water_causes_nausea(roll: u32, altitude_m: f64) -> bool {
+    let fraction = ((altitude_m - 1000.) / 2000.).clamp(0., 1.);
+    let risk = 0.05 - 0.03 * fraction;
+    f64::from(roll) < risk * (f64::from(u32::MAX) + 1.)
 }
 
 fn is_zero(v: &u32) -> bool {
@@ -106,6 +110,8 @@ pub struct Pack {
     busy: u32,
     target: Option<Layout>,
     dissolved_g: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mix_bottle: Option<String>,
     #[serde(default)]
     tablets: u32,
     #[serde(default)]
@@ -149,9 +155,11 @@ impl Pack {
         self.busy = 0;
         self.target = None;
         self.dissolved_g = 0;
+        self.mix_bottle = None;
         for item in self.stock.values_mut() {
             item.water_ml = 0;
             item.untreated = false;
+            item.pending_tablet = false;
         }
         self.attach(fresh)
     }
@@ -324,6 +332,7 @@ impl Pack {
                 || (!p.consumable() && h.total != 1)
                 || (h.carried == 0) != (h.slot == Slot::Reserve)
                 || h.water_ml > if p.kind == "bottle" { p.capacity } else { 0 }
+                || (h.pending_tablet && (p.kind != "bottle" || h.water_ml != 0))
                 || !h.valid_spent(p)
                 || h.charge > p.charge()
                 || h.carried > 50_000
@@ -352,7 +361,30 @@ impl Pack {
         if load.pockets > load.carrier.pockets {
             return Err("Aucune poche à flasque disponible. Utilise une main ou le sac.");
         }
-        if f64::from(load.water) + 1e-6 < run.rt.fuel.mix_left_l() * 1000. {
+        for (id, &(i, l)) in &run.rt.fuel.drinks {
+            if !l.is_finite()
+                || l <= 0.
+                || !run
+                    .rt
+                    .fuel
+                    .stock
+                    .get(i)
+                    .is_some_and(|s| s.portion.dilution_l + 1e-9 >= l)
+            {
+                return Err(INVALID);
+            }
+            if !self.stock.get(id).is_some_and(|h| {
+                h.carried > 0
+                    && product(id).is_some_and(|p| {
+                        p.kind == "bottle" && f64::from(p.capacity) + 1e-6 >= l * 1000.
+                    })
+            }) {
+                return Err("Termine la boisson préparée avant de déposer ce contenant.");
+            }
+        }
+        if run.rt.fuel.drinks.is_empty()
+            && f64::from(load.water) + 1e-6 < run.rt.fuel.mix_left_l() * 1000.
+        {
             return Err("Termine la boisson préparée avant de déposer ce contenant.");
         }
         let mut worn = BTreeSet::new();
@@ -749,13 +781,44 @@ impl Pack {
                 return self.lantern_action(op, id, hut.is_some());
             }
             Some("cook") => return self.begin_cooking(id),
-            Some("eat") => return self.eat(run, id),
+            Some("eat") => {
+                let target = cmd
+                    .get("bottle")
+                    .map(|v| v.as_str().ok_or(INVALID))
+                    .transpose()?;
+                if id == "pastille-eau" {
+                    let bottle = target.ok_or(INVALID)?;
+                    let h = self
+                        .stock
+                        .get_mut(bottle)
+                        .filter(|h| {
+                            h.carried > 0
+                                && !h.pending_tablet
+                                && (h.water_ml == 0 || h.untreated)
+                                && product(bottle).is_some_and(|p| p.kind == "bottle")
+                        })
+                        .ok_or("Choisis un contenant d’eau non traitée.")?;
+                    self.tablets = self
+                        .tablets
+                        .checked_sub(1)
+                        .ok_or("Aucune pastille de purification.")?;
+                    h.pending_tablet = h.water_ml == 0;
+                    h.untreated = false;
+                    return Ok(());
+                }
+                return self.eat(run, id, target);
+            }
             Some("cup") => {
                 hut.ok_or(HUT)?;
                 run.drink_at_station(run.rt.engine.params.hydratation.gorgee_ml / 1000.);
                 return Ok(());
             }
             Some("drink") => {
+                let id = if id.is_empty() {
+                    self.mix_bottle.as_deref().unwrap_or(id)
+                } else {
+                    id
+                };
                 let untreated = self
                     .carried()
                     .find(|(p, h)| {
@@ -775,14 +838,22 @@ impl Pack {
                         .filter(|(p, _)| p.kind == "bottle")
                         .position(|(p, _)| p.id == id)
                         .ok_or(NOT_CARRIED)?;
-                    run.drink_unit(i)?;
+                    run.drink_unit_with_mix(i, Some(id))?;
+                    if run.rt.fuel.drinks.contains_key(id) {
+                        self.mix_bottle = Some(id.to_owned());
+                    }
                 }
                 if untreated {
                     self.exposures = self.exposures.wrapping_add(1);
                     // Reproducible across saves, WASM and server replay.
                     let seed =
                         self.exposures.wrapping_mul(2654435761) ^ run.rt.state.elapsed_s as u32;
-                    if water_causes_nausea(seed.wrapping_mul(2246822519)) {
+                    let altitude = run
+                        .samples
+                        .last()
+                        .or(run.origin.as_ref())
+                        .map_or(0., |p| p.h);
+                    if water_causes_nausea(seed.wrapping_mul(2246822519), altitude) {
                         let gut = &mut run.rt.nutrition;
                         gut.gut_load = gut.gut_load.max(0.8);
                         gut.gut_state = crate::physio::nutrition::GutState::Nausea;
@@ -829,6 +900,9 @@ impl Pack {
     }
 
     pub fn next_sip_untreated(&self) -> bool {
+        if let Some(id) = &self.mix_bottle {
+            return self.stock.get(id).is_some_and(|h| h.untreated);
+        }
         self.carried()
             .find(|(p, h)| p.kind == "bottle" && h.water_ml > 0)
             .is_some_and(|(_, h)| h.untreated)
@@ -845,7 +919,12 @@ impl Pack {
         } else {
             run.rt.refill()?
         };
-        let tablet = untrusted && !filtered && self.tablets > 0;
+        let tablet = untrusted
+            && !filtered
+            && self.tablets > 0
+            && self
+                .carried()
+                .any(|(p, h)| p.kind == "bottle" && !h.pending_tablet && h.water_ml < p.capacity);
         if tablet {
             self.tablets -= 1;
         }

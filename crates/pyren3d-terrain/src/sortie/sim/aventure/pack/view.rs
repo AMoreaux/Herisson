@@ -258,6 +258,15 @@ impl Pack {
                 row["qty"] = json!(h.carried);
                 row["reserve"] = json!(h.total - h.carried);
                 row["waterMl"] = json!(h.water_ml);
+                if let Some(&dose) = run.rt.fuel.drinks.get(id) {
+                    if let Some(powder) = Self::food_id(dose.0).and_then(product) {
+                        row["drinkName"] = json!(powder.name);
+                        row["drinkCarbsG"] = json!(run.rt.fuel.dose_carbs_g(dose));
+                    }
+                }
+                if h.pending_tablet {
+                    row["pendingTablet"] = json!(true);
+                }
                 row["untreated"] = json!(h.untreated);
                 row["moves"] = Value::Array(if previews {
                     self.moves(p, run, hut.is_some())
