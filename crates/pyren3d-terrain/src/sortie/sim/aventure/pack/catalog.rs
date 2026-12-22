@@ -119,6 +119,11 @@ impl Product {
             | "arcteryx-atom-hoody-homme"
             | "forclaz-mt500-3l"
             | "arcteryx-beta-sl-jacket-homme" => "500 m D+",
+            "casque-escalade" => "Premier col",
+            "longe-ferrata" | "mousquetons-vis" | "assureur-descendeur" | "corde-escalade-40" => {
+                "Premier sommet"
+            }
+            "degaines-6" | "chaussons-escalade" | "corde-escalade-60" => "3 sommets",
             "gps-randonnee" | "chaussures-roche" | "salomon-s-lab-pulsar-4" => "Premier col",
             "sac-rando-20" | "baudrier" | "baudrier-club" | "corde-club" | "corde-30"
             | "petzl-ride-45" => "Premier sommet",
@@ -148,6 +153,10 @@ impl Product {
     // Only consult the former rules against the frozen pre-upgrade badges.
     fn previous_requirement(&self) -> Option<&'static str> {
         if self.consumable() {
+            return None;
+        }
+        // New climbing products have no pre-rebalance unlock to preserve.
+        if self.is_climbing() {
             return None;
         }
         let tier = self.rating();
@@ -216,6 +225,14 @@ impl Product {
             "jumelles-4" => 150,
             "jumelles-8" => 400,
             "jumelles-12" => 900,
+            "casque-escalade" => 250,
+            "longe-ferrata" => 450,
+            "mousquetons-vis" => 100,
+            "degaines-6" => 500,
+            "assureur-descendeur" => 175,
+            "chaussons-escalade" => 350,
+            "corde-escalade-40" => 950,
+            "corde-escalade-60" => 1300,
             "baudrier" => 450,
             "corde-30" => 950,
             "pansement" => 10,
@@ -321,6 +338,19 @@ impl Product {
             || self.camp.is_some_and(|gear| gear.consumable())
     }
 
+    fn is_climbing(&self) -> bool {
+        matches!(
+            self.kind,
+            "helmet"
+                | "lanyard"
+                | "carabiners"
+                | "quickdraws"
+                | "descender"
+                | "climbingShoes"
+                | "climbingRope"
+        )
+    }
+
     pub(super) fn slots(&self) -> &'static [Slot] {
         use Slot::*;
         match self.kind {
@@ -332,6 +362,8 @@ impl Product {
             "bottle" => &[Hand, Bag, Reserve],
             "food" | "battery" | "care" | "rope" => &[Bag, Hand, Reserve],
             "camp" => &[Bag, Reserve],
+            "helmet" => &[Worn, Bag, Reserve],
+            _ if self.is_climbing() => &[Bag, Reserve],
             "meal" => &[],
             _ => &[Worn, Bag, Reserve],
         }

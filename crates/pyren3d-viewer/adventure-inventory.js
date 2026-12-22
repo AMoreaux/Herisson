@@ -19,7 +19,7 @@ const departments = {
   shorts: ["shorts"],
   jackets: ["jacket"],
   shoes: ["shoes"],
-  gear: ["poles", "axe", "crampons", "harness", "rope"],
+  gear: ["poles", "axe", "crampons", "harness", "rope", "helmet", "lanyard", "carabiners", "quickdraws", "descender", "climbingShoes", "climbingRope"],
   light: ["lamp", "battery"],
   tools: ["care"],
   navigation: ["chart", "watch", "gps", "binoculars"],
@@ -795,6 +795,25 @@ function replacement(item) {
   </div>`;
 }
 
+const techniques = { equippedRock: "Voie équipée", rappel: "Rappel", viaFerrata: "Via ferrata", steepIce: "Glace raide" };
+const climbingLabels = {
+  helmet: "casque", harness: "baudrier", climbingRope: "corde d’escalade", lanyard: "longe",
+  quickdraws: "dégaines", carabiners: "mousquetons", descender: "assureur-descendeur",
+  climbingShoes: "chaussons", axe: "piolet", crampons: "crampons",
+};
+
+function climbingDetails(kind, checks = []) {
+  const relevant = checks.filter(check => check.requires.includes(kind));
+  if (!relevant.length) return "";
+  const names = kinds => kinds.map(k => climbingLabels[k]).join(", ");
+  return `<details><summary>Matériel emporté pour l’escalade</summary>${relevant.map(check =>
+    row(techniques[check.technique], check.ready ? "Kit de base complet" : "Incomplet") +
+    (check.missing.length ? note("À emporter · " + names(check.missing)) : "") +
+    (check.equip.length ? note("À équiper · " + names(check.equip)) : "") +
+    (check.incompatible.length ? note("Modèle incompatible · " + names(check.incompatible)) : "")
+  ).join("")}${note("Simulation uniquement. La longueur requise dépendra de la voie. Ces passages ne sont pas encore jouables.")}</details>`;
+}
+
 function describe(i, s, ui, group) {
   const shop = ui.section === "shop" || i.offer;
   const reserve = ui.section === "reserve";
@@ -830,6 +849,7 @@ function describe(i, s, ui, group) {
         num(reserve ? i.unitsReserve : i.unitsLeft) + " " + i.unit) : ""}
       ${!shop ? useItem(i, s, reserve) : ""}
       ${note(fact({ ...i, defaultSlot: null }))}
+      ${climbingDetails(i.kind, s.pack.climbing)}
       ${manage}
       ${shop && !i.owned && !i.seller && (s.store || s.here?.guarded) ? '<div class="av-compare"></div>' : ""}
     </div>
@@ -985,7 +1005,7 @@ function empty(s, ui) {
 
 const wornLabels = {
   lamp: "Frontale", top: "Haut", middle: "Isolation", jacket: "Veste", bag: "Sac",
-  shorts: "Bas", shoes: "Pieds", crampons: "Crampons", harness: "Baudrier",
+  shorts: "Bas", shoes: "Pieds", crampons: "Crampons", harness: "Baudrier", helmet: "Casque",
   watch: "Montre", gps: "GPS", binoculars: "Jumelles", chart: "Carte",
 };
 

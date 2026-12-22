@@ -93,3 +93,17 @@ test("un lacet devant la tige reste visible quel que soit l’ordre des triangle
     assert.ok(pixels[(52 * 100 + 50) * 4 + 2] > 100);
   }
 });
+
+test("la fiche d’escalade distingue l’équipement du sac, du coffre et les incompatibilités", () => {
+  const item = { ...items.find(i => i.id === "casque-escalade"), qty: 1, slot: "bag" };
+  const state = { pack: { items: [item], handsFree: 2, climbing: [
+    { technique: "steepIce", requires: ["helmet"], missing: ["harness"], equip: ["helmet"], incompatible: ["axe"], ready: false },
+    { technique: "rappel", requires: ["descender"], missing: [], equip: [], incompatible: [], ready: true },
+  ] } };
+  const html = renderBook("pack", state, { section: "pack", selected: item.id, category: "gear" });
+  assert.match(html, /Glace raide/);
+  assert.match(html, /À emporter · baudrier/);
+  assert.match(html, /À équiper · casque/);
+  assert.match(html, /Modèle incompatible · piolet/);
+  assert.doesNotMatch(html, /Kit de base complet/);
+});
