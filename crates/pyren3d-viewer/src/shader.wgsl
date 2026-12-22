@@ -143,6 +143,17 @@ fn ridge_noise(p: vec2<f32>) -> f32 {
     return mix(mix(a,b,uv.x),mix(c,d,uv.x),uv.y);
 }
 
+// Two intersecting fronts advected by the integrated weather displacement.
+// Sampling in world space keeps the same gust on the turf and plant roots
+// through camera changes, mesh regeneration and wind direction changes.
+fn meadow_gust(root: vec2<f32>) -> f32 {
+    let q = root-frame.cloud_sheet.xy*0.68;
+    let fold = sin(dot(q,vec2<f32>(0.087,-0.047)));
+    let front = sin(dot(q,vec2<f32>(0.115,0.158))+1.48*fold);
+    let wake = sin(dot(q,vec2<f32>(-0.31,0.21))+2.1*front);
+    return smoothstep(-0.37,0.98,0.78*front+0.38*wake+0.23*fold);
+}
+
 // Both rays toward the sky and rays from a slope toward the sun intersect
 // the same moving cloud sheet. Absolute coordinates keep the shadows anchored.
 fn cloud_bank(origin: vec3<f32>, dir: vec3<f32>) -> f32 {
@@ -1357,6 +1368,16 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     let growth = smoothstep(-0.26,0.37,grain+0.31*mottle+0.27*frame.pad1.w);
     let tussock = mix(vec3<f32>(1.24,1.09,0.76),vec3<f32>(0.60,0.91,0.86),growth);
     ground *= mix(meadow*mix(vec3<f32>(1.),tussock,close),vec3<f32>(granite),mineral);
+    // Grazing light catches the bent blades. Fade the wave before it
+    // becomes thinner than the terrain footprint, leaving the atlas still.
+    let breeze = smoothstep(0.35,11.,length(frame.wind.xy));
+    let pasture_mask = (1.-mineral)*(1.-snow)*(1.-forest)*(1.-atlas)*(1.-0.45*season.w);
+    if frame.cover.w > 0. && pasture_mask > 0.02 && pixel < 3. && breeze > 0. {
+        let gust = meadow_gust(world.xz);
+        let glint = smoothstep(0.25,0.88,gust+0.17*mottle+0.08*grain);
+        let sheen = mix(vec3<f32>(0.77,0.84,0.96),vec3<f32>(1.64,1.42,1.03),glint);
+        ground *= mix(vec3<f32>(1.),sheen,pasture_mask*sqrt(breeze)*(1.-smoothstep(0.6,3.,pixel)));
+    }
     // Inclined sheets cut by transverse joints. Fade before subpixel aliasing.
     let exposure = cliff*rock*(1.-snow)*(1.-atlas)*(1.-smoothstep(1.5,6.,pixel));
     if exposure > 0.01 {
@@ -1409,6 +1430,18 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
         let drift = (0.09*mottle+0.045*field)*(1.-smoothstep(0.8,5.,pixel));
         var mantle = snow_palette(day,warm,light+drift+0.14*apron);
         mantle = mix(mantle,mantle*vec3<f32>(1.22,1.15,1.05),fresh*(1.-atlas)*day);
+        // Shallow streamers travel across the windward shoulder below
+        // the airborne snow. Bare ice and sheltered gullies stay quiet.
+        let scour = smoothstep(5.,13.,length(frame.wind.xy))*(1.-shelter)
+            *smoothstep(2550.,3100.,world.y)*(1.-ice*(1.-fresh))*(1.-atlas);
+        if scour > 0.01 && frame.cover.w > 0. && pixel < 1.2 {
+            let axis = normalize(frame.wind.xy);
+            let q = world.xz-frame.cloud_sheet.xy*0.68;
+            let lane = vec2<f32>(dot(q,axis)*0.14,dot(q,vec2<f32>(-axis.y,axis.x))*1.65);
+            let stream = ridge_noise(lane+0.43*mottle);
+            let streak = smoothstep(0.12,0.79,stream)*meadow_gust(world.xz);
+            mantle *= 1.+scour*(1.-smoothstep(0.21,1.2,pixel))*(0.62*streak-0.065);
+        }
         // Blue compressed ice and broken transverse fissures, softened
         // with pixel footprint and buried by new weather-driven snowfall.
         if ice > 0.01 {

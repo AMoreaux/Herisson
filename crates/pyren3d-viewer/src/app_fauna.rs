@@ -27,6 +27,7 @@ pub(super) struct Fauna {
     camps: [Vec2; 4],
     pub(super) shelter: Option<crate::bivouac::Shelter>,
     batches: [Vec<Part>; 3],
+    banners: crate::adventure_spindrift::Banners,
     pub(super) next: f64,
     saved_at: f64,
     run: Option<(u64, f64)>,
@@ -49,6 +50,7 @@ impl Fauna {
             camps: crate::bivouac::sites(proj),
             shelter: None,
             batches: Default::default(),
+            banners: Default::default(),
             next: 0.,
             saved_at: -1e5,
             run: None,
@@ -207,6 +209,24 @@ impl App {
         f.pop.advance(elapsed, eye, scene, &land);
         for b in &mut f.batches {
             b.clear();
+        }
+        if let Some(w) = weather.filter(|_| {
+            playing
+                && !self.weather.reduced
+                && !self.nav.overview()
+                && !inside_tent
+                && self.race.is_none()
+                && self.dawn.is_none()
+                && (walker || self.mode == CameraMode::Flight || discovery)
+                && eye.y > 1950.
+                && eye.y < 3950.
+        }) {
+            let snow = crate::adventure_spindrift::Snow {
+                pack: &self.weather.snowpack,
+                weather: w,
+            };
+            f.banners
+                .draw(dt, eye2, scene.wind, &snow, &height, &mut f.batches[2]);
         }
         let mut drift = 0.;
         if let Some(a) = &mut self.trail.adventure {
