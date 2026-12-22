@@ -283,7 +283,9 @@ fn vs_veg(in: VegIn) -> VegOut {
         out.color *= select(vec3<f32>(1.0),leaf,foliage);
     }
     if kind == 6 {
-        out.local = vec4<f32>(base.xz,in.position.y,size);
+        // Preserve the root position for trail and water masks. The last
+        // component holds blade height or the flower / shrub material ID.
+        out.local = vec4<f32>(base.xz,in.position.y,select(size,in.part,in.part>1.5));
     }
     return out;
 }
@@ -419,8 +421,18 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             let buried = snow_cover(in.world.y) > 0.2+0.7*clamp(in.local.z,0.,1.);
             if select(in.world.y > frame.atmosphere.z-30.,buried,frame.cloud_sheet.w>0.5) { discard; }
             let top = smoothstep(0.0,0.75,in.local.z);
-            let tint = mix(vec3<f32>(0.18,0.32,0.067),vec3<f32>(0.53,0.57,0.14),smoothstep(0.17,0.34,in.local.w));
-            painted = mix(vec3<f32>(0.041,0.095,0.05),tint,0.27+0.73*top)*pasture(season_at(in.world.y))*warm*(0.43+0.74*beam);
+            let season = season_at(in.world.y);
+            let tint = mix(vec3<f32>(0.16,0.42,0.093),vec3<f32>(0.62,0.68,0.17),smoothstep(0.21,0.62,in.local.w));
+            let sunlit = warm*(0.62+0.69*beam);
+            painted = mix(vec3<f32>(0.026,0.067,0.045),tint,0.12+0.88*top)*pasture(season)*sunlit;
+            if in.local.w > 2.5 {
+                let crown_light = 0.53+0.52*top+0.35*plane;
+                let leaves = mix(vec3<f32>(0.012,0.053,0.053),vec3<f32>(0.17,0.37,0.13),top);
+                painted = leaves*pasture(season)*sunlit*crown_light;
+            } else if in.local.w > 1.5 {
+                let bloom = 1.-smoothstep(0.14,0.68,season.z+season.w);
+                painted = mix(painted,color*(0.84+0.69*beam)*warm,bloom);
+            }
         } else if kind == 2 || kind == 3 {
             // Blue-grey cut faces, warmer cap, darker contact with the soil.
             let cap = smoothstep(0.30,0.88,n.y);

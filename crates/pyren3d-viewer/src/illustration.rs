@@ -203,20 +203,30 @@ pub fn grass_growth(y: f32, dx: f32, dz: f32, rank: f32) -> f32 {
     (1. - 0.58 * smoothstep(1840., 2500., exposed)) * (0.65 + 0.35 * shelter)
 }
 
-/// Six tapered blades per clump. The buried base keeps small slope changes
-/// from revealing gaps, and the tips bend independently of the roots.
+/// A central fan and two shorter side shoots share a terrain sample.
+/// The vertex shader shears all roots against the same local slope.
 pub fn tuft_mesh() -> VegMesh {
     let mut mesh = VegMesh::default();
-    for i in 0..6u16 {
+    for i in 0..20u16 {
         let (s, c) = (f32::from(i) * 2.4).sin_cos();
-        let height = 1.0 - 0.1 * f32::from(i);
+        let ring = f32::from(i % 3);
+        let (x, z, scale) = match i {
+            0..=9 => (0., 0., 1.),
+            10..=14 => (-0.81, 0.32, 0.64),
+            _ => (0.53, -0.73, 0.73),
+        };
+        let height = 1.08 - 0.19 * ring - 0.05 * f32::from(i % 4);
         for (u, y, lean) in [
-            (-0.12, -0.22, 0.24),
-            (0.12, -0.22, 0.24),
-            (0., height, 0.35 + 0.06 * f32::from(i)),
+            (-0.15, -0.19, 0.11 + 0.07 * ring),
+            (0.15, -0.19, 0.11 + 0.07 * ring),
+            (0.09, height, 0.34 + 0.28 * ring),
         ] {
             mesh.vertices.push(VegVertex {
-                position: [u * c + lean * s, y, lean * c - u * s],
+                position: [
+                    x + scale * (u * c + lean * s),
+                    y * scale,
+                    z + scale * (lean * c - u * s),
+                ],
                 normal: [s, 0.7, c],
                 part: 1.,
             });
@@ -226,17 +236,116 @@ pub fn tuft_mesh() -> VegMesh {
     mesh
 }
 
+fn plant_face(mesh: &mut VegMesh, points: [glam::Vec3; 3], part: f32) {
+    let [a, b, c] = points;
+    let n = (b - a).cross(c - a).normalize();
+    for p in points {
+        mesh.indices.push(mesh.vertices.len() as u16);
+        mesh.vertices.push(VegVertex {
+            position: p.to_array(),
+            normal: n.to_array(),
+            part,
+        });
+    }
+}
+
+/// Three flowers share the roots of a tuft. The two crossed stems meet
+/// the centres of open cups. Part 2 is the petal surface.
+pub fn flower_mesh() -> VegMesh {
+    use glam::Vec3;
+    let mut mesh = tuft_mesh();
+    for (x, y, z) in [(0.12, 1.26, 0.18), (-0.39, 0.99, 0.11), (0.26, 0.86, -0.38)] {
+        let tip = Vec3::new(x, y, z);
+        let root = Vec3::new(0.55 * x, -0.12, 0.55 * z);
+        for axis in [Vec3::X, Vec3::Z] {
+            plant_face(
+                &mut mesh,
+                [root - axis * 0.044, root + axis * 0.044, tip],
+                1.,
+            );
+        }
+        for i in 0..5 {
+            let (s, c) = (i as f32 * std::f32::consts::TAU / 5.).sin_cos();
+            let rim = tip + Vec3::new(0.194 * c, 0.12 + 0.04 * s, 0.194 * s);
+            let side = Vec3::new(-s, 0., c) * 0.135;
+            plant_face(&mut mesh, [tip, rim + side, rim - side], 2.);
+        }
+    }
+    mesh
+}
+
+/// Overlapping low crowns, each with a buried base and a tilted apex.
+pub fn shrub_mesh() -> VegMesh {
+    use glam::Vec3;
+    let mut mesh = VegMesh::default();
+    for (x, z, h) in [
+        (0., 0., 1.),
+        (-0.46, 0.18, 0.68),
+        (0.4, 0.23, 0.74),
+        (0.08, -0.45, 0.57),
+    ] {
+        let base = Vec3::new(x, -0.24, z);
+        let tip = Vec3::new(x * 1.22 + 0.08, h, z * 1.24);
+        let ring: [Vec3; 5] = std::array::from_fn(|i| {
+            let (s, c) = (i as f32 * std::f32::consts::TAU / 5. + h * 3.).sin_cos();
+            Vec3::new(x + 0.52 * c, h * (0.39 + 0.13 * c), z + 0.45 * s)
+        });
+        for i in 0..5 {
+            let (a, b) = (ring[i], ring[(i + 1) % 5]);
+            plant_face(&mut mesh, [a, tip, b], 3.);
+            plant_face(&mut mesh, [a, b, base], 3.);
+        }
+    }
+    mesh
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Plant {
+    Grass,
+    Flower([u8; 4]),
+    Shrub,
+}
+
+/// Use the same small patch of colour across neighbouring metre cells.
+/// Independent thinning keeps the species fixed as quality changes.
+pub fn meadow_plant(x: f32, z: f32, y: f32, slope_sq: f32) -> Plant {
+    let mut rng = CandidateRng::new(
+        0x61ea_32cc,
+        x.floor() as i32 as u32,
+        z.floor() as i32 as u32,
+    );
+    let pick = rng.next_f32();
+    if y < 2220. && slope_sq < 0.31 && pick < 0.125 {
+        return Plant::Shrub;
+    }
+    let cx = (x / 4.).floor();
+    let cz = (z / 4.).floor();
+    let mut patch = CandidateRng::new(0x1862_5bae, cx as i32 as u32, cz as i32 as u32);
+    let dx = x - 4. * cx - 1.6 - 0.8 * patch.next_f32();
+    let dz = z - 4. * cz - 1.6 - 0.8 * patch.next_f32();
+    if pick > 0.34 && dx * dx + dz * dz < 2.8 && y < 2400. {
+        let palette = [
+            [255, 191, 55, 255],
+            [178, 145, 255, 255],
+            [255, 245, 206, 255],
+            [247, 115, 137, 255],
+        ];
+        return Plant::Flower(palette[(patch.next_f32() * 4.) as usize % 4]);
+    }
+    Plant::Grass
+}
+
 /// A stable, jittered metre grid. No per-frame randomness when the camera
 /// crosses a bin boundary. Thin tufts rather than changing the survivors.
 pub fn tuft_at(x: i32, z: i32, density: f32) -> Option<[f32; 5]> {
     let mut rng = CandidateRng::new(0xc4e7_e501, x as u32, z as u32);
-    if rng.next_f32() >= density * 0.72 {
+    if rng.next_f32() >= density * 0.96 {
         return None;
     }
     Some([
         x as f32 + rng.next_f32(),
         z as f32 + rng.next_f32(),
-        0.14 + 0.19 * rng.next_f32(),
+        0.27 + 0.24 * rng.next_f32(),
         std::f32::consts::TAU * rng.next_f32(),
         rng.next_f32(),
     ])
@@ -573,9 +682,50 @@ mod tests {
     }
 
     #[test]
+    fn flower_and_shrub_meshes_have_roots_and_finite_faces() {
+        for (mesh, triangles, part) in [(flower_mesh(), 41, 2.), (shrub_mesh(), 40, 3.)] {
+            assert_eq!(mesh.triangles(), triangles);
+            assert!(mesh.vertices.iter().any(|v| v.position[1] < 0.));
+            assert!(mesh
+                .vertices
+                .iter()
+                .any(|v| v.part == part && v.position[1] > 0.75));
+            assert!(mesh
+                .vertices
+                .iter()
+                .all(|v| glam::Vec3::from(v.normal).is_finite()));
+            assert!(mesh
+                .indices
+                .iter()
+                .all(|&i| (i as usize) < mesh.vertices.len()));
+        }
+    }
+
+    #[test]
+    fn colonies_repeat_and_keep_shrubs_off_steep_high_slopes() {
+        let mut counts = [0; 3];
+        for i in -32..32 {
+            for j in -32..32 {
+                let (x, z) = (i as f32 + 0.5, j as f32 + 0.5);
+                let plant = meadow_plant(x, z, 1900., 0.04);
+                assert_eq!(plant, meadow_plant(x, z, 1900., 0.04));
+                assert_ne!(meadow_plant(x, z, 1900., 0.35), Plant::Shrub);
+                assert_ne!(meadow_plant(x, z, 2250., 0.04), Plant::Shrub);
+                assert_eq!(meadow_plant(x, z, 2420., 0.04), Plant::Grass);
+                counts[match plant {
+                    Plant::Grass => 0,
+                    Plant::Flower(_) => 1,
+                    Plant::Shrub => 2,
+                }] += 1;
+            }
+        }
+        assert!(counts[0] > counts[1] && counts[1] > counts[2] && counts[2] > 0);
+    }
+
+    #[test]
     fn grass_is_bounded_and_stable_across_density_changes() {
         let mesh = tuft_mesh();
-        assert_eq!(mesh.triangles(), 6);
+        assert_eq!(mesh.triangles(), 20);
         assert!(mesh
             .indices
             .iter()
@@ -586,7 +736,7 @@ mod tests {
             if let Some(t) = tuft_at(i, 2, 0.5) {
                 assert_eq!(Some(t), tuft_at(i, 2, 1.));
                 assert!((0.0..1.0).contains(&(t[0] - i as f32)));
-                assert!((0.14..=0.33).contains(&t[2]));
+                assert!((0.27..=0.51).contains(&t[2]));
                 kept += 1;
             }
         }
