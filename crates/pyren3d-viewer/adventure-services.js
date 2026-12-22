@@ -114,10 +114,11 @@ function rest(s, view, wait) {
   const nap = view === "bench";
   const paid = !nap && s.here.guarded && !s.journey?.guide;
   const balance = s.journey?.drops ?? 0;
+  const recording = s.status?.recording;
   const effects = nap
-    ? "Au réveil, ta fatigue mentale est réduite de moitié. Ta sortie continue."
+    ? "Au réveil, ta fatigue mentale est réduite de moitié." + (recording ? " Ta sortie continue." : "")
     : "Plus tu dors, mieux tes muscles récupèrent. Tes progrès s’appliquent au réveil.";
-  const outing = nap ? "" : `<p class="av-hut-trip">Cette sortie · ${metres(s.distance)} · D+ ${num(s.ascent)} m</p>`;
+  const outing = nap ? "" : `<p class="av-hut-trip">Étape · ${metres(s.distance)} · D+ ${num(s.ascent)} m</p>`;
   return `<div class="av-service">
     <div class="av-hut-side">${scene(view)}${readings(view)}
       ${nap ? button("kitchen", "Aller en cuisine") : ""}
@@ -127,9 +128,9 @@ function rest(s, view, wait) {
       ${outing}
       <p>${effects}</p>
       ${nap || wait ? "" : sleepPicker()}
-      ${wait || (nap ? main("nap", "Faire une sieste · 30 s") : paid && balance < 50 ? note("Manque " + drops(50 - balance)) : main("sleep", "Terminer la sortie et dormir"))}
+      ${wait || (nap ? main("nap", "Faire une sieste · 30 s") : paid && balance < 50 ? note("Manque " + drops(50 - balance)) : main("sleep", recording ? "Terminer la sortie et dormir" : "Dormir"))}
       ${!nap && s.here.guarded && !wait ? note("Demi-pension · " + (paid ? drops(100) : "Offerte") + " · dîner, nuit et petit-déjeuner au réveil") +
-        (!s.here.meal ? note("Service chaud fermé") : paid && balance < 100 ? note("Manque " + drops(100 - balance)) : button("half-board", "Terminer la sortie en demi-pension")) : ""}
+        (!s.here.meal ? note("Service chaud fermé") : paid && balance < 100 ? note("Manque " + drops(100 - balance)) : button("half-board", recording ? "Terminer la sortie en demi-pension" : "Choisir la demi-pension")) : ""}
       ${nap ? button("dorm", "Voir le dortoir") : ""}
     </div>
   </div>`;

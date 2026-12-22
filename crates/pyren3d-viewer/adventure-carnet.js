@@ -319,6 +319,26 @@ export function replay(s, track, id) {
   return button("follow", id === "live" ? "Revenir sur mes pas" : s.status.room ? "Sortir et refaire" : "Refaire", id);
 }
 
+export function activityLabel(r) {
+  return r ? (r.paused ? "Sortie en pause" : "Sortie en cours") : "Aucune sortie en cours";
+}
+
+export function activitySummary(r) {
+  return clock(r.seconds) + " · " + activityStats(r);
+}
+
+export function activityStats(r) {
+  return metres(r.meters) + " · D+ " + num(r.up) + " m · D− " + num(r.down) + " m";
+}
+
+export function activityProfile(profile) {
+  const heights = profile.map(point => point[1]);
+  const low = Math.min(...heights);
+  const span = Math.max(1, Math.max(...heights) - low);
+  const length = Math.max(1, profile.at(-1)?.[0] || 0);
+  return profile.map(([m,h]) => Math.round(200*m/length) + "," + Math.round(32-30*(h-low)/span)).join(" ");
+}
+
 function outings(s, selection) {
   const names = new Map((s.places || []).filter(p => p.name).map(p => [p.id, p.name]));
   // The clocks differ. Only link one-to-one matches. Keep original GPS indices.
@@ -334,42 +354,55 @@ function outings(s, selection) {
   const tracks = s.tracks || [];
   const keys = tracks.map(t => key(t.distance_m, t.ascent_m, t));
   const unique = new Map();
-  keys.forEach((key, index) => unique.set(key, unique.has(key) ? null : index));
+  keys.forEach((key, index) => {
+    if (!tracks[index].internal) unique.set(key, unique.has(key) ? null : index);
+  });
   const unmatched = [];
   tracks.forEach((track, i) => {
+    if (track.internal) return;
     const k = keys[i];
     const entry = matches.get(k);
     if (entry && unique.get(k) === i) Object.assign(entry, { track, i });
     else unmatched.push({ track, i });
   });
-  const list = [...entries.reverse(), ...unmatched.reverse()];
+  const manual = (s.recordings || []).slice().reverse().map(recording => ({ recording }));
+  const list = [...manual, ...entries.reverse(), ...unmatched.reverse()];
+  const legacyStart = manual.length + history.length;
   const selected = list[selection] ? Number(selection) : 0;
-  const cards = list.map(({ report: r, track: t }, index) => {
+  const cards = list.map(({ report: r, track: t, recording }, index) => {
+    if (recording) return `<button data-av="entry" data-id="${index}" aria-pressed="${index === selected}">
+      <small>${date(recording.at)}</small><b>Sortie · ${esc(recording.end)}</b>
+      <span>${activitySummary(recording)}</span></button>`;
     const stops = Object.entries(t?.arrivals || {}).sort((a,b) => a[1] - b[1])
       .map(([id]) => names.get(id)).filter(Boolean);
     const route = [names.get(t?.start), ...stops].filter((v,i,a) => v && v !== a[i-1]);
     const title = route.length > 3 ? [route[0], "…", route.at(-1)] : route;
     const duration = r?.elapsedS ?? t?.points?.at(-1)?.[2];
-    const label = title.join(" → ") || r?.cause || (r ? "Sortie" : "Trace GPS");
+    const label = title.join(" → ") || r?.cause || (r ? "Bilan" : "Trace GPS");
     const result = r || t;
     return `<button data-av="entry" data-id="${index}" aria-pressed="${index === selected}">
       <small>${date(r?.at ?? t?.end_s ?? 0)}${result.died ? " · Décès" : result.assisted ? " · Secours" : ""}</small>
       <b>${esc(label)}</b><span>${metres(r?.distanceM ?? t?.distance_m)} · D+ ${num(r?.ascentM ?? t?.ascent_m)} m${duration ? " · " + clock(duration) : ""}</span></button>`;
   });
-  const { report: r, track: t, i } = list[selected] || {};
-  const j = s.journey;
+  const { report: r, track: t, i, recording } = list[selected] || {};
+  const j = s.journey || {};
+  const current = s.status?.recording;
   return `<section class="av-outings">
-    <div class="av-current"><small>Sortie en cours</small>
-    <b data-trip>${metres(s.distance ?? j.distanceM ?? 0)} · D+ ${num(s.ascent ?? j.ascentM ?? 0)} m</b>
+    <div class="av-current"><small data-trip-label>${activityLabel(current)}</small>
+    <b data-trip>${current ? activitySummary(current) : ""}</b>
     <span data-earned>${drops(j.earned || 0)}</span>
     ${s.track?.points?.length > 1 ? mapLink(s, "live") : ""}</div>
     ${list.length ? `<div class="av-history"><div class="av-entries">
-      ${cards.slice(0, history.length).join("")}
-      ${unmatched.length ? "<h3>Traces GPS</h3>" + cards.slice(history.length).join("") : ""}
+      ${cards.slice(0, manual.length).join("")}
+      ${manual.length && history.length ? "<h3>Bilans de récupération</h3>" : ""}
+      ${cards.slice(manual.length, legacyStart).join("")}
+      ${unmatched.length ? "<h3>Traces GPS</h3>" + cards.slice(legacyStart).join("") : ""}
     </div><article class="av-log-detail" tabindex="-1">
-      <small>${r ? "Bilan" : "Trace GPS"} · ${date(r?.at ?? t?.end_s ?? 0)}</small>
+      ${recording ? `<small>Profil · ${date(recording.at)}</small>
+        <svg viewBox="0 0 200 34" aria-label="Profil"><polyline fill="none" stroke="currentColor" points="${activityProfile(recording.profile)}"/></svg>`
+        : `<small>${r ? "Bilan" : "Trace GPS"} · ${date(r?.at ?? t?.end_s ?? 0)}</small>`}
       ${t ? actions(mapLink(s, String(i)), replay(s, t, String(i))) : ""}
-      ${r ? reportDetails(r, j, selected === 0) : ""}
+      ${r ? reportDetails(r, j, selected === manual.length) : ""}
     </article></div>` : note("Tes sorties terminées apparaîtront ici.")}
     ${history.length ? metric(head("Secours", j.rescues), head("Sans secours", j.completed), head("Record", metres(j.longestM))) : ""}
     </section>`;
@@ -401,7 +434,7 @@ export function searchPlaces(s, value) {
           (x.access ? note(accessText(x.access)) : "") +
           (x.kind === "eau"
             ? ""
-            : actions(x.visited && s.journey?.pin !== x.id ? button("pin", s.journey?.pin ? "Remplacer l’objectif" : "Définir comme objectif", x.id) : "",
+            : actions(s.status?.room && x.visited && s.journey?.pin !== x.id ? button("pin", s.journey?.pin ? "Remplacer l’objectif" : "Démarrer l’expédition", x.id) : "",
                 x.visited ? button("gps", s.status?.room ? "Sortir et y aller" : "Y aller", x.id) : "", directions(s, x.id), button("share", "Montrer ce lieu", x.id))) +
           "</article>",
       )
@@ -473,7 +506,7 @@ function report(s) {
     (last
       ? "<h3>" + date(last.at) + " · " + esc(last.cause || "Sortie") + " · " + metres(last.distanceM) + "</h3>" +
         reportDetails(last, j, true)
-      : note("Un sommeil complet ou un secours clôture ta première sortie.")) +
+      : note("Ton premier bilan apparaîtra après une nuit complète ou un secours.")) +
     actions(button("outings", names.outings), button("athlete", "Ma progression"))
   );
 }
@@ -595,7 +628,7 @@ export function renderBook(view, s, gear = {}, command) {
       const finds = [...j.stamps, ...j.animals.map(a => ({ ...a, rarity: "Faune" }))]
         .sort((a, b) => b.at - a.at);
       const pending = j.skills.filter(skill => skill.rank > skill.active);
-      return row("Gains de la sortie", drops(j.earned)) +
+      return row("Gains de l’étape", drops(j.earned)) +
         note("3 gouttes par km et 5 par 100 m de montée. Revenir un autre jour rapporte 20 % de la prime de base, une fois par lieu et par jour.") +
         nextRank(j.skills) +
         (j.pendingReturn ? row("Prime en attente · retour sans secours", drops(j.pendingReturn)) : "") +
@@ -647,11 +680,11 @@ export function renderBook(view, s, gear = {}, command) {
       return (
         "<h3>Appeler les secours du jeu ?</h3>" +
         row("Retour", j.destination.name) +
-        row("Gains de cette sortie", drops(j.earned)) +
+        row("Gains de cette étape", drops(j.earned)) +
         returnWarning(j) +
         row("Retour volontaire", drops(j.rescueCost)) +
         note(
-          "La sortie se termine. Tu conserves tes affaires et tes découvertes. Deux minutes de récupération seront nécessaires avant de repartir.",
+          (s.status?.recording ? "Les secours interrompent ta sortie. " : "") + "Tu conserves tes affaires et tes découvertes. Deux minutes de récupération seront nécessaires avant de repartir.",
         ) +
         actions(button("back", "Annuler"), main("call", "Confirmer · " + drops(j.rescueCost)))
       );
@@ -702,7 +735,7 @@ function objectives(s) {
   const { journey: j, status } = s;
   const quests = challenges(s);
   const target = quests.find(q => q.id === j.pin) || status.objective;
-  const ascent = `<progress data-ascent aria-label="Dénivelé de la sortie" max="1500" value="${s.ascent || 0}"></progress>`;
+  const ascent = `<progress data-ascent aria-label="Dénivelé avant la nuit" max="1500" value="${status.climbed ?? s.ascent ?? 0}"></progress>`;
   const art = kind => `<svg aria-hidden="true" viewBox="0 0 80 68"><use href="assets/refuge-quests.svg#${["refuge", "col", "lac", "isard", "dplus1500"].includes(kind) ? kind : "sommet"}"/></svg>`;
   const objective = target && j.pin ? `<div class="av-target">${art(target.kind || target.id)}
     <div><small>Objectif suivi</small><h3>${esc(target.name)}</h3>
@@ -713,7 +746,7 @@ function objectives(s) {
     ${objective}
     ${j.pendingReturn ? note("Retour au refuge sans secours · +" + drops(j.pendingReturn)) : ""}
     <div class="av-mission">${journalMission(status, {}, j.pin)}</div>
-    ${j.pin ? actions(status.gps !== false && j.pin.includes(":") ? main("route", "Calculer le trajet", j.pin) : "", button("pin", "Ne plus suivre")) : ""}
+    ${j.pin ? actions(status.gps !== false && j.pin.includes(":") ? main("route", "Calculer le trajet", j.pin) : "", button("pin", "Abandonner l’expédition")) : ""}
     ${status.room && s.here?.guarded ? actions(main("board", "Tableau des expéditions")) : ""}
     ${s.here && !s.here.guarded ? button("dorm", "Dormir gratuitement dans l’abri") : ""}
     <div class="av-target">${art("sommet")}<div><small>Mon sommet</small>
@@ -722,7 +755,7 @@ function objectives(s) {
     ${quests.filter(q => q.id !== j.pin).map(q => `<div class="av-challenge">${art(q.id)}<div>
       <b>${esc(q.name)}</b><span>${esc(q.goal)}${q.prize ? " · " + drops(q.prize) : ""}</span>
       ${q.id === "dplus1500" ? ascent : ""}
-      </div>${button("pin", "Suivre", q.id)}</div>`).join("") || note(j.pin ? "Aucun autre défi" : "Défis terminés")}
+      </div>${status.room ? button("pin", "Démarrer", q.id) : ""}</div>`).join("") || note(j.pin ? "Aucun autre défi" : "Défis terminés")}
     <div data-goals>${milestones(j)}</div></section></div>`;
 }
 

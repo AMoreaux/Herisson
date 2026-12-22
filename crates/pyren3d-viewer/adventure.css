@@ -1117,6 +1117,12 @@ body[data-adventure] #refuge-card .tc-close {
   cursor: pointer;
 }
 #av-compass button:disabled { pointer-events: none; opacity: 1; }
+/* Keep the bearing when the panel folds or the mobile slider changes pages.
+   A manually pinned bearing has its own dismiss button and stays accessible. */
+body:has(
+  #rh-navigation > .rh-fold[aria-expanded=true] ~ #rh-stats-info .av-quest-panel[data-site],
+  #rh-sheet-body:not([hidden]) #rh-field:not([data-inactive]) .av-quest-panel[data-site]
+) #av-compass .av-bearing:disabled { display: none; }
 #av-compass .av-dial { width: 76px; border-radius: 50%; }
 #av-compass .av-dial span {
   display: block;
@@ -1157,8 +1163,19 @@ body[data-mobile] #av-compass {
 }
 body[data-mobile] #av-compass.expanded .av-dial { width: min(32vw, 130px); }
 body[data-mobile] #av-compass.expanded .av-fold { right: min(27vw, 106px); }
-@media (orientation: landscape) and (max-height: 540px) and (min-width: 720px) {
-  body[data-mobile] #av-compass { top: calc(var(--top) + 64px); right: 174px; }
+@media (orientation: portrait) and (max-height: 600px), (orientation: landscape) and (max-height: 420px) {
+  body[data-mobile]:has(#rh-grip[aria-expanded=true]) #av-compass:not(.expanded) .av-dial {
+    width: 52px;
+    & span { display: none; }
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  body[data-mobile] #av-compass { top: calc(var(--top) + 60px); right: 174px; }
+  body[data-mobile] #av-compass:not(.expanded) .av-dial { width: 54px; }
+  @media (max-height: 350px) {
+    body[data-mobile] #av-compass:not(.expanded) .av-dial span { display: none; }
+    body[data-mobile] #av-compass:not(.expanded) .av-dial { width: 44px; }
+  }
 }
 
 /* Keep the terrain available for orbiting, without the walking controls
@@ -1968,6 +1985,7 @@ body[data-mobile] #av-quick .av-shortcuts [data-av=book] :is(span,svg) { display
 .av-entries b { display:block; margin-top:4px; }
 .av-dialog .av-entries [aria-pressed=true] { border-color:var(--av-gold); background:#243c4d; color:var(--av-fg); }
 .av-log-detail { scroll-margin-top:54px; }
+.av-log-detail svg[aria-label="Profil"] { display:block; width:100%; color:var(--av-blue); }
 @media (max-width:680px) {
   .av-log-grid, .av-history { grid-template-columns:1fr; gap:14px; }
   .av-page { padding:12px; }
@@ -1983,4 +2001,155 @@ body[data-mobile] #av-quick .av-shortcuts [data-av=book] :is(span,svg) { display
 .av-dialog .av-page > .av-menu { margin:0; }
 @media (max-width:350px) {
   #av-quick .av-shortcuts button { padding-inline:4px; }
+}
+
+/* The expedition stays visible across recordings, independently of the GPS. */
+#race-hud:not([data-view="adventure"]) #av-activity { display: none; }
+#race-hud[data-view="adventure"] #rh-stats-info {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  padding: 5px 10px;
+  & :is(.rh-health > div:not(:first-child), .rh-health span, #rh-history, #rh-move-help) { display: none; }
+  & .rh-health > div:first-child { display: flex; gap: 5px; }
+  & .rh-health svg { color: var(--rh-soft); width: 15px; }
+  & .rh-travel.rh-discovery { display: contents; }
+  & .rh-between { min-width: 0; gap: 5px; }
+  & #rh-terrain { color: var(--rh-soft); font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
+  & #rh-snap { flex: none; font-size: 12px; background: transparent; padding: 5px; }
+  & .rh-data { grid-column: 1 / -1; }
+}
+#race-hud #av-activity {
+  --hit: 34px;
+  container-type: inline-size;
+  grid-column: 1 / -1;
+  order: 1;
+  border-top: 1px solid var(--rh-line);
+  margin-top: 3px;
+  padding-top: 3px;
+  font-size: 13px;
+  & .av-actions-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  & .av-reading {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    align-items: center;
+    gap: 4px 12px;
+    padding: 8px 6px;
+    border-bottom: 1px solid var(--rh-line);
+    & time { font-weight: 650; }
+    & b { display: flex; align-items: center; gap: 7px; color: #ffae79; }
+    & b::before { content: ""; background: #ff955d; width: 6px; height: 6px; border-radius: 50%; }
+    & output { grid-column: 1 / -1; }
+  }
+  & .av-paused b::before { background: transparent; border-inline: 2px solid #ffc781; height: 9px; width: 3px; border-radius: 0; }
+  & .rh-chart { max-width: 112px; height: 18px; margin: 0 0 0 auto; color: #ffab7b; }
+  & button {
+    min-height: var(--hit);
+    min-width: var(--hit);
+    padding: 3px 6px;
+    gap: 6px;
+    background: transparent;
+    border-radius: 7px;
+    font-weight: 500;
+  }
+  & button svg { width: 16px; height: 16px; }
+  & [data-action="outings"] { color: var(--rh-soft); }
+  & :is([data-action="details"], #av-group-status) {
+    width: 100%;
+    border: 0;
+    border-radius: 0;
+    text-align: left;
+    gap: 9px;
+    & svg { flex: none; }
+    & span { flex: 1; text-align: right; font-size: 12px; color: #e1efef; overflow-wrap: anywhere; }
+  }
+  & [data-action="details"] { color: #90e9d2; }
+  & [data-action="details"]:not([hidden]) + #av-group-status { border-top: 1px solid var(--rh-line); }
+  & #av-group-status::after { content: "›"; width: 16px; text-align: center; font-size: 19px; }
+  & #av-expedition {
+    padding: 0 4px;
+    & > strong { display: block; font-size: 15px; margin: 4px 0 12px; }
+    & > strong:has(+ .av-shared:not(:empty)) { margin-bottom: 5px; }
+    & .av-shared:not(:empty) { color: #90e9d2; margin-bottom: 10px; }
+    & button[data-action="back"] { padding-left: 0; color: #90e9d2; }
+    & .av-brief { display: flex; align-items: center; gap: 10px; padding: 2px 3px 4px; line-height: 1.35; }
+    & .av-brief > div { flex: 1; }
+    & .av-illustration { width: 52px; height: auto; stroke: none; }
+    & .av-gain { display: flex; align-items: center; gap: 6px; color: var(--rh-soft); font-size: 12px; margin-bottom: 2px; }
+    & .av-prize { color: #80dcff; font-size: 13px; margin: 0; }
+    & .av-prize svg { stroke: none; width: 15px; height: 15px; }
+    & progress { display: block; width: 100%; height: 7px; margin-top: 5px; accent-color: #9adace; }
+    & .av-quest-actions:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    & button { color: var(--rh-soft); }
+    & [data-action="more"] { color: #9adace; }
+    & [data-action="confirm"] { color: #ffab97; }
+  }
+  & .av-quest-panel:not([hidden]) + .av-recording {
+    border-top: 1px solid var(--rh-line);
+  }
+  & :is([data-action="start"], [data-action="resume"], [data-action="pause"]) { color: #ffae79; }
+  & button:hover { background: #ffffff10; }
+  & small:empty { display: none; }
+  @container (max-width: 308px) {
+    & .av-actions-row { gap: 0; }
+    & [data-action="finish"] svg { display: none; }
+    & button { font-size: 12px; padding-inline: 4px; gap: 4px; }
+    & .av-reading { padding-inline: 4px; font-size: 12px; }
+  }
+}
+#race-hud[data-view="adventure"] #rh-destination #av-goal:has(small:not([hidden])) {
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.25;
+  padding-block: 5px;
+  & small { color: inherit; font-size: 12px; font-weight: 500; }
+  &:not(.av-enter) small { color: var(--rh-soft); }
+}
+#race-hud[data-view="adventure"] #rh-destination #av-goal:not(.av-enter)[data-av="suggest"] {
+  background: var(--rh-bg);
+  border-color: var(--rh-line);
+  color: #ffb785;
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 36px;
+  padding: 4px 8px;
+}
+body[data-mobile] #race-hud[data-view="adventure"] {
+  & #av-activity { --hit: 44px; }
+  & #rh-stats-info #rh-snap, & #rh-destination #av-goal[data-av="suggest"] { min-height: 44px; }
+}
+.av-dialog[data-quests][open]:has(.av-quest-detail:only-child) {
+  height: auto;
+  width: min(520px, 96vw);
+  & .av-quests { grid-template-columns: 1fr; }
+  & .av-quest-detail { max-height: 68dvh; }
+}
+
+/* A selected destination or partner takes the place of the summary. */
+#race-hud[data-view="adventure"] {
+  &:has(#av-expedition:not([hidden]), #party-actions:not([hidden])) {
+    & #rh-field > :is(#rh-stop-walk, #rh-destination),
+    & #rh-navigation > #rh-field,
+    & #rh-stats-info > :not(#av-activity, #party-actions) { display: none; }
+  }
+  & #rh-stats-info:has(#party-actions:not([hidden])) #av-activity,
+  & #av-activity:has(#av-expedition:not([hidden])) :is(.av-recording, [data-action="details"], #av-group-status) {
+    display: none;
+  }
+  & #av-activity:has(#av-expedition:not([hidden])) { border: 0; padding-top: 0; margin-top: 0; }
+}
+#race-hud #av-activity {
+  & .av-group-warning { margin: 0; padding: 6px 3px; line-height: 1.4; color: #ffd4be; }
+  & #av-group-status[data-need] { color: #ffd2a3; }
+  & #av-group-status[data-need] span { color: inherit; }
+}
+body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
+  & #rh-field { gap: 4px; }
+  & #av-activity { margin-top: 0; padding-top: 0; }
+  &:has(#av-group-status[data-need]) {
+    & #rh-dots button:last-child::after, & #rh-grip[aria-expanded=false] {
+      box-shadow: inset 0 0 0 2px #ffad63;
+    }
+  }
 }
