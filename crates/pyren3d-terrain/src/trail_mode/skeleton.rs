@@ -534,6 +534,17 @@ impl Rig {
     /// Lower the hips without displacing either boot. The wrists then
     /// take the load from opposite sides, within the rig's arm span.
     pub fn scramble(&self, pose: &mut Pose, wrists: [Vec3; 2], support: f32, stow: f32) {
+        self.scramble_with_knee(pose, wrists, support, stow, None);
+    }
+
+    fn scramble_with_knee(
+        &self,
+        pose: &mut Pose,
+        wrists: [Vec3; 2],
+        support: f32,
+        stow: f32,
+        knee: Option<(usize, Vec3, f32)>,
+    ) {
         if support > 0. {
             let before = self.globals(pose);
             let bend = (1. - (wrists[0].y + wrists[1].y) * 0.5).clamp(0., 0.6);
@@ -544,6 +555,19 @@ impl Rig {
             );
             let shift = Vec3::Z * (0.12 * support);
             pose.t[self.pelvis] += self.parent_rotation(&before, self.pelvis).inverse() * shift;
+            // Bring the shelf within thigh length before solving the other
+            // three contacts. Limit corrections on discontinuous terrain.
+            if let Some((i, shelf, weight)) = knee {
+                let leg = self.legs[i];
+                let g = self.globals(pose);
+                let hip = g[leg.thigh].w_axis.truncate();
+                let length = hip.distance(g[leg.calf].w_axis.truncate());
+                let delta = shelf - hip;
+                let shift = (delta - delta.normalize_or(-Vec3::Y) * length).clamp_length_max(0.26);
+                self.apply_posture(pose, 0., -7. * weight);
+                pose.t[self.pelvis] +=
+                    self.parent_rotation(&g, self.pelvis).inverse() * shift * weight;
+            }
             for (i, leg) in self.legs.iter().enumerate() {
                 let side = if i == 0 { 1. } else { -1. };
                 self.reach_for(
@@ -588,6 +612,70 @@ impl Rig {
                 self.reach_for(pose, chain, wrist, Vec3::new(side, 0.2, -0.8), support);
             }
         }
+    }
+
+    /// Bring the lead knee onto the shelf, then tuck the boot under the hips.
+    /// The hands and trailing leg have already been solved by scramble.
+    pub fn mantle(
+        &self,
+        pose: &mut Pose,
+        wrists: [Vec3; 2],
+        support: f32,
+        side: usize,
+        t: f32,
+        ground: impl Fn(f32, f32) -> f32,
+    ) {
+        use crate::vegetation::smoothstep;
+        let weight = smoothstep(0.14, 0.54, t) - smoothstep(0.93, 1.34, t);
+        let leg = self.legs[side];
+        let sign = if side == 0 { 1. } else { -1. };
+        let stand = smoothstep(0.67, 1.08, t);
+        let x = sign * 0.19;
+        let z = 0.48 - 0.24 * stand;
+        let shelf = Vec3::new(x, ground(x, z) + 0.085, z);
+        self.scramble_with_knee(
+            pose,
+            wrists,
+            support,
+            0.,
+            Some((side, shelf, weight * (1. - stand))),
+        );
+        if weight <= 0. {
+            return;
+        }
+        let g = self.globals(pose);
+        let hip = g[leg.thigh].w_axis.truncate();
+        let knee = g[leg.calf].w_axis.truncate();
+        let aim = (shelf - hip).normalize_or(-Vec3::Y);
+        self.rotate_global(
+            pose,
+            &g,
+            leg.thigh,
+            Quat::IDENTITY.slerp(
+                Quat::from_rotation_arc((knee - hip).normalize(), aim),
+                weight,
+            ),
+        );
+        let g = self.globals(pose);
+        let behind = Vec3::new(x, ground(x, z - 0.4) + 0.13, z - 0.4);
+        let boot = behind.lerp(shelf, stand);
+        let shin = g[leg.calf].w_axis.truncate();
+        let dir = g[leg.foot].w_axis.truncate() - shin;
+        let target = (boot - shin).normalize_or(-Vec3::Y);
+        self.rotate_global(
+            pose,
+            &g,
+            leg.calf,
+            Quat::IDENTITY.slerp(Quat::from_rotation_arc(dir.normalize(), target), weight),
+        );
+        self.reach_for(
+            pose,
+            [leg.thigh, leg.calf, leg.foot],
+            shelf,
+            Vec3::new(sign * 0.25, 0., 1.),
+            stand * weight,
+        );
+        self.glance(pose, sign * 0.16 * weight, -0.28 * weight);
     }
 
     /// Follow the free boot with the eyes, then feel for a lower ledge.
@@ -962,6 +1050,32 @@ mod tests {
         let glb = parse_glb(RUNNER).expect("runner.glb parses");
         let rig = Rig::from_glb(&glb).expect("rig");
         (glb, rig)
+    }
+
+    #[test]
+    fn mantle_moves_one_knee_forward_and_keeps_both_grips() {
+        let (_, rig) = rig();
+        let mut pose = rig.sample(1, 0.35);
+        let wrists = [Vec3::new(0.28, 0.31, 0.64), Vec3::new(-0.28, 0.31, 0.64)];
+        let initial = pose.clone();
+        rig.scramble(&mut pose, wrists, 1., 0.);
+        let before = rig.globals(&pose);
+        for i in 0..2 {
+            let mut probe = initial.clone();
+            rig.mantle(&mut probe, wrists, 1., i, 0.6, |_, z| z * 0.4);
+            let g = rig.globals(&probe);
+            assert!(g.iter().all(|m| m.is_finite()));
+            let leg = rig.legs[i];
+            assert!((g[leg.calf].w_axis.y - 0.277).abs() < 0.015);
+            assert!(g[leg.calf].w_axis.z > g[leg.foot].w_axis.z);
+            let foot = rig.legs[1 - i].foot;
+            assert!(before[foot].w_axis.distance(g[foot].w_axis) < 0.035);
+            for name in ["hand_l", "hand_r"] {
+                let j = rig.names.iter().position(|n| n == name).unwrap();
+                let target = wrists[usize::from(name == "hand_r")];
+                assert!(target.distance(g[j].w_axis.truncate()) < 0.06);
+            }
+        }
     }
 
     #[test]
