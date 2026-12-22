@@ -772,11 +772,13 @@ impl Fuel {
     }
 
     pub fn mixed_carbs_g(&self) -> f64 {
-        self.doses().map(|dose| self.dose_carbs_g(dose)).sum()
+        self.doses()
+            .fold(0., |total, dose| total + self.dose_carbs_g(dose))
     }
 
     pub fn mix_left_l(&self) -> f64 {
-        self.doses().map(|(_, l)| l).sum()
+        // An empty f64 sum produces -0.0, unlike a JSON round trip in the race client.
+        self.doses().fold(0., |total, (_, litres)| total + litres)
     }
 
     pub(crate) fn bind_drink(&mut self, id: &str) {
@@ -1386,6 +1388,13 @@ mod tests {
         assert_eq!(autoplay_plan_g_h(a(), 400.0, Some(2.0), true), Some(60.0));
         assert_eq!(autoplay_plan_g_h(a(), 0.0, Some(4.0), false), None);
         assert_eq!(autoplay_plan_g_h(a(), 100.0, None, false), None);
+    }
+
+    #[test]
+    fn empty_drink_totals_keep_positive_zero_across_replays() {
+        let fuel = Fuel::default();
+        assert_eq!(fuel.mix_left_l().to_bits(), 0_f64.to_bits());
+        assert_eq!(fuel.mixed_carbs_g().to_bits(), 0_f64.to_bits());
     }
 
     #[test]
