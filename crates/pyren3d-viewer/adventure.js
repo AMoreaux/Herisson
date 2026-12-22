@@ -8,7 +8,7 @@ import { navigation } from "./adventure-navigation.js";
 import { refugeRoom } from "./adventure-room.js";
 import { button, gearTime, drop, lanternTime, setText } from "./adventure-ui.js";
 import { esc } from "./course.js";
-import { previewOffers } from "./adventure-expeditions.js";
+import { expeditionCard, expeditionProgress, previewOffers } from "./adventure-expeditions.js";
 import {
   activityProfile, activitySummary, renderBook, journalMission, summitChoices,
   routePreview,
@@ -169,9 +169,12 @@ export function mountActivity(load, command, notice) {
   panel.id = "av-activity";
   const icon = path => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
   panel.innerHTML = `
-    <button data-action="details" hidden>
-      ${icon("M5 21V4q3-2 7 0t7 0v10q-3 2-7 0t-7 0")}<b>Expédition</b><span></span>${icon("m9 6 6 6-6 6")}
-    </button>
+    <div class="av-quest-panel" hidden>
+      <button data-action="details" aria-expanded="false" aria-controls="av-expedition">
+        ${icon("M5 21V4q3-2 7 0t7 0v10q-3 2-7 0t-7 0")}<b>Expédition</b><span></span>${icon("m9 6 6 6-6 6")}
+      </button>
+      <div id="av-expedition" hidden></div>
+    </div>
     <section class="av-recording" aria-label="Sortie">
       <div class="av-reading" hidden>
         <b></b>
@@ -192,13 +195,44 @@ export function mountActivity(load, command, notice) {
   const reading = panel.querySelector(".av-reading");
   const profile = reading.querySelector("polyline");
   const error = panel.querySelector("small");
+  const objective = panel.querySelector(".av-quest-panel");
+  const card = panel.querySelector("#av-expedition");
+  let quest, meter, abandonButtons;
+  function expand(html = "") {
+    card.innerHTML = html;
+    card.hidden = !html;
+    meter = card.querySelector("progress");
+    abandonButtons = card.querySelectorAll('[data-action="abandon"], [data-action="confirm"]');
+    buttons.details.setAttribute("aria-expanded", String(!card.hidden));
+  }
+  function confirmAbandon(ask) {
+    const [actions, confirmation] = card.querySelectorAll(".av-quest-actions");
+    actions.hidden = ask;
+    confirmation.hidden = !ask;
+    (ask ? confirmation : actions).querySelector("button").focus({ preventScroll: true });
+  }
   panel.onclick = event => {
     const action = event.target.closest("button")?.dataset.action;
     if (!action) return;
     event.stopPropagation();
     error.textContent = "";
     try {
-      if (action === "details") return load("board", "", false, "board", quest);
+      if (action === "details") {
+        if (!card.hidden) return expand();
+        const state = command("info", { view: "board" });
+        if (state.journey.pin === quest) expand(expeditionCard(state, command));
+        return;
+      }
+      if (action === "more") {
+        if (quest === "isard") return load("animals", "");
+        if (quest === "dplus1500") return load("athlete", "");
+        return load("board", "", false, "board", quest);
+      }
+      if (action === "abandon" || action === "cancel") return confirmAbandon(action === "abandon");
+      if (action === "confirm") {
+        command("pin", { id: "" });
+        return expand();
+      }
       if (action === "outings") return load(action, "");
       command("record", { id: action });
       if (action === "finish") {
@@ -209,14 +243,22 @@ export function mountActivity(load, command, notice) {
       error.textContent = e.message;
     }
   };
-  let quest;
   return function updateActivity(j) {
+    if (quest !== j.quest) {
+      if (!card.hidden) expand();
+      error.textContent = "";
+    }
     quest = j.quest;
     const r = j.recording;
-    const goal = j.quest === "isard" ? "Observer un isard" : j.quest === "dplus1500"
-      ? "D+ " + num(j.climbed) + " / 1 500 m"
-      : j.quest && j.objective ? j.objective.name + " · " + metres(j.objective.distance) + " à vol d’oiseau" : "";
-    buttons.details.hidden = !goal;
+    const goal = expeditionProgress(j);
+    if (!card.hidden) {
+      if (meter && meter.value !== Math.floor(j.climbed)) meter.value = Math.floor(j.climbed);
+      const blocked = !!(j.rest || j.busy || j.incident);
+      for (const button of abandonButtons) {
+        if (button.disabled !== blocked) button.disabled = blocked;
+      }
+    }
+    objective.hidden = !goal;
     setText(buttons.details.querySelector("span"), goal);
     buttons.start.hidden = !!r;
     buttons.pause.hidden = !r || r.paused;

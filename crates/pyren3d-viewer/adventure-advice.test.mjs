@@ -1,4 +1,4 @@
-import { previewOffers } from "./adventure-expeditions.js";
+import { expeditionCard, expeditionProgress, previewOffers } from "./adventure-expeditions.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { renderBook, searchPlaces } from "./adventure-carnet.js";
@@ -201,6 +201,41 @@ test("les défis utilisent le D+ de la sortie et disparaissent une fois récompe
   s.journey.pin = "";
   assert.doesNotMatch(board(), /data-av="pin"|Observer un isard|Cumuler/);
   assert.match(board(), /Tous les objectifs sont terminés/);
+});
+
+test("la fiche du volet suit le défi même si la sortie est en pause près du refuge", () => {
+  const s = fresh();
+  s.status = { ...s.status, objective: hut, recording: { paused: true } };
+  s.journey.pin = "isard";
+  assert.equal(expeditionProgress({ ...s.status, quest: "isard" }), "Observer un isard");
+  const isard = expeditionCard(s);
+  assert.match(isard, /30 gouttes/);
+  assert.match(isard, /Voir la faune/);
+  assert.match(isard, /Confirmer l’abandon/);
+  assert.doesNotMatch(isard, /<progress|Voir le trajet/);
+  s.journey.pin = "dplus1500";
+  const ascent = expeditionCard(s);
+  assert.match(ascent, /120 gouttes/);
+  assert.match(ascent, /<progress .*max="1500"/);
+  assert.match(ascent, /Mes aptitudes/);
+  assert.equal(expeditionProgress({ ...s.status, quest: "dplus1500", climbed: 1499.9 }), "D+ 1 499 / 1 500 m");
+});
+
+test("la fiche du volet estime la prime du lieu suivi et distingue la distance à vol d’oiseau", () => {
+  const s = fresh();
+  s.journey.pin = "lake";
+  s.status.objective = { ...lake, distance: 620, alt: 2150 };
+  const brief = expeditionCard(s, () => ({ ...route(100), forecast: { expedition: { bonus: 15 } } }));
+  assert.match(brief, /Gain estimé/);
+  assert.match(brief, /45 gouttes/);
+  assert.match(brief, /Voir le trajet/);
+  assert.match(expeditionProgress({ ...s.status, quest: "lake" }), /620 m à vol d’oiseau/);
+  assert.match(expeditionCard(s), /Hors prime/);
+  s.status.objective.paidToday = true;
+  assert.match(expeditionCard(s), /déjà reçue/);
+  s.journey.pin = "";
+  assert.equal(expeditionCard(s), "");
+  assert.equal(expeditionProgress({ ...s.status, quest: "" }), "");
 });
 
 test("les fiches distinguent l’objectif du suivi de la sortie", () => {

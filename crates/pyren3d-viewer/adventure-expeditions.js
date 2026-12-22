@@ -221,12 +221,51 @@ function questTitle(s, site, label, route) {
     <h3>${esc(site.name)}</h3><span>${esc(label)}</span></div>${questReward(s, site, route)}</div>`;
 }
 
+const isardHint = "Cherche l’isard dans les éboulis et garde-le en vue depuis le sol.";
+
+export function expeditionProgress(j) {
+  if (j.quest === "isard") return "Observer un isard";
+  if (j.quest === "dplus1500") return "D+ " + num(Math.floor(j.climbed)) + " / 1 500 m";
+  return j.quest && j.objective?.id === j.quest
+    ? j.objective.name + " · " + metres(j.objective.distance) + " à vol d’oiseau" : "";
+}
+
+// Fetch the briefing only on opening. Distance and ascent come from the live HUD.
+export function expeditionCard(s, command) {
+  const id = s.journey.pin;
+  const challenge = challenges(s).find(site => site.id === id);
+  const target = s.status.objective;
+  if (!challenge && (!id || target?.id !== id)) return "";
+  const { site, route } = challenge ? { site: challenge } : assessTrip(s, target, command);
+  const ascent = id === "dplus1500";
+  const hint = id === "isard" ? isardHint : ascent ? "Cumule 1 500 m de D+ avant la nuit."
+    : [kinds[site.kind], site.alt && (site.estimated ? "≈ " : "") + num(site.alt) + " m"].filter(Boolean).join(" · ");
+  const prize = reward(s, site, route);
+  const label = challenge ? "Récompense" : route?.forecast?.expedition ? "Gain estimé" : "Hors prime";
+  return `<div class="av-brief">
+    ${art(site.kind || id)}
+    <div>
+      <div class="av-gain">${prize ? label + prize : "Récompense déjà reçue"}</div>
+      ${esc(hint)}
+      ${ascent ? '<progress aria-label="Dénivelé cumulé" max="1500"></progress>' : ""}
+    </div>
+  </div>
+  <div class="av-quest-actions">
+    <button data-action="more">${id === "isard" ? "Voir la faune" : ascent ? "Mes aptitudes" : "Voir le trajet"}</button>
+    <button data-action="abandon" aria-label="Abandonner l’expédition">Abandonner</button>
+  </div>
+  <div class="av-quest-actions" hidden>
+    <button data-action="cancel">Annuler</button>
+    <button data-action="confirm">Confirmer l’abandon</button>
+  </div>`;
+}
+
 function challengeDetail(s, site) {
   const isard = site.id === "isard";
   const up = Math.floor(s.ascent || 0);
   const active = s.journey.pin === site.id;
   const message = isard
-    ? "Cherche l’isard dans les éboulis et garde-le en vue depuis le sol."
+    ? isardHint
     : up >= 1500 ? "Seuil déjà franchi. Relève ce défi après une nuit complète."
     : "Atteins 1 500 m de montée avant de dormir.";
   return `<div class="av-quest-detail" tabindex="-1">
