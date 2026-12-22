@@ -46,6 +46,13 @@ impl TerrainReading {
         self.passage == Some(Passage::SteepRock) && self.slope_deg.is_some_and(|s| s < 0.)
     }
 
+    pub fn walkable_lip(self) -> bool {
+        matches!(self.surface, Surface::Rock | Surface::Ground)
+            && self
+                .slope_deg
+                .is_some_and(|s| (-5.0..STEEP_DEG).contains(&s))
+    }
+
     pub fn uphill_rock(self) -> bool {
         self.passage == Some(Passage::SteepRock) && self.slope_deg.is_some_and(|s| s > 0.)
     }
