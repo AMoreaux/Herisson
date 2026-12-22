@@ -140,9 +140,6 @@
   cursor: pointer;
 }
 
-.cat-link:hover {
-  text-decoration: underline;
-}
 
 /* The drawer */
 .cat-drawer {

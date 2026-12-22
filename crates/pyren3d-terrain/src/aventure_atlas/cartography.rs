@@ -37,6 +37,46 @@ pub fn visible(from: Point, to: Point, height: &impl Fn(Point) -> Option<f64>) -
 }
 
 impl Atlas {
+    /// Test each crossed cell, including narrow corners between GPS vertices.
+    pub fn known_line(&self, cells: &BTreeSet<u32>, line: &[Point]) -> bool {
+        let known = |p| cells.contains(&self.cell(p));
+        line.iter().copied().all(known)
+            && line.windows(2).all(|pair| {
+                let [a, b] = [pair[0], pair[1]];
+                if self.cell(a) == self.cell(b) {
+                    return true;
+                }
+                let delta = [b[0] - a[0], b[1] - a[1]];
+                let mut next = [f64::INFINITY; 2];
+                for i in 0..2 {
+                    let x = (a[i] - self.origin[i]) / CELL_M;
+                    if delta[i] != 0. {
+                        let boundary = if delta[i] > 0. {
+                            x.floor() + 1.
+                        } else {
+                            x.ceil() - 1.
+                        };
+                        next[i] = (boundary - x) * CELL_M / delta[i];
+                    }
+                }
+                let mut t = 0.;
+                while t < 1. {
+                    let end = next[0].min(next[1]).min(1.);
+                    let mid = (t + end) / 2.;
+                    if !known([a[0] + mid * delta[0], a[1] + mid * delta[1]]) {
+                        return false;
+                    }
+                    for i in 0..2 {
+                        if next[i] <= end {
+                            next[i] += CELL_M / delta[i].abs();
+                        }
+                    }
+                    t = end;
+                }
+                true
+            })
+    }
+
     pub fn center(&self, cell: u32) -> Point {
         let w = self.cells_wide.max(1);
         [
@@ -148,6 +188,21 @@ impl Track {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn known_route_checks_the_interior_and_short_corner_crossings() {
+        let atlas = Atlas {
+            cells_wide: 3,
+            cells_high: 3,
+            ..Default::default()
+        };
+        let known = BTreeSet::from([0, 2, 4]);
+        assert!(!atlas.known_line(&known, &[[1., 1.], [201., 1.]]));
+        assert!(!atlas.known_line(&known, &[[50., 50.], [150., 150.01]]));
+        assert!(atlas.known_line(&known, &[[150., 150.], [50., 50.]]));
+        assert!(!atlas.known_line(&known, &[[200., 20.], [80., 20.]]));
+        assert!(atlas.known_line(&known, &[[50., 50.], [60., 80.]]));
+    }
+
     #[test]
     fn ridge_hides_cells_but_a_sheet_does_not_count_as_walking() {
         let atlas = Atlas {
