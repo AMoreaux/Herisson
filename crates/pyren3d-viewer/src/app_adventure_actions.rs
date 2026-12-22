@@ -564,6 +564,40 @@ impl App {
         let op = v["op"].as_str().unwrap_or("");
         let p = [self.trail.free.x, self.trail.free.y];
         let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
+        if op == "climb-trial" {
+            use aventure::{climbing::Trial, pack::Technique};
+            let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
+            if id == "close" {
+                a.climbing_trial = None;
+                return Ok(json!({"left":true}));
+            }
+            if id == "choose" {
+                let clock = v["clock"]
+                    .as_u64()
+                    .and_then(|n| u32::try_from(n).ok())
+                    .ok_or(INVALID)?;
+                let choice = serde_json::from_value(v["choice"].clone()).map_err(|_| INVALID)?;
+                let result = a
+                    .climbing_trial
+                    .as_mut()
+                    .ok_or(CLOSED)?
+                    .play(clock, choice)?;
+                if result["left"] == true {
+                    a.climbing_trial = None;
+                }
+                return Ok(result);
+            }
+            let technique = match id {
+                "equippedRock" => Technique::EquippedRock,
+                "viaFerrata" => Technique::ViaFerrata,
+                "steepIce" => Technique::SteepIce,
+                _ => return Err(INVALID),
+            };
+            let trial = Box::new(Trial::new(&a.physio.run, &a.pack, &a.journey, technique)?);
+            let result = trial.view()?;
+            a.climbing_trial = Some(trial);
+            return Ok(result);
+        }
         // The 3D overview projects pins itself. Avoid computing the notebook's
         // terrain, tracks, summit access and inventory for a list of labels.
         if op == "map-layers" && self.nav.overview() {

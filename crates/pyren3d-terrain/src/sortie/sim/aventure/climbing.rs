@@ -4,6 +4,12 @@ use super::super::{ManualInput, Phase, Sortie, StepOut};
 use super::pack::{Pack, Technique};
 use crate::physio::{model::Surface, performance::ClimbingWork};
 
+mod decisions;
+pub use decisions::{Choice, Decision, Outcome};
+mod trial;
+pub use trial::Trial;
+
+#[derive(Clone, Copy)]
 pub struct Pitch {
     pub start: [f64; 3],
     pub end: [f64; 3],
@@ -82,17 +88,15 @@ impl Pitch {
         (pace * if descending { 0.8 } else { 1. }, work)
     }
 
-    /// Consumes both the activity and inventory tick. A refusal consumes neither.
-    pub fn advance(
+    fn ready(
         &self,
-        run: &mut Sortie,
-        pack: &mut Pack,
-        journey: &mut super::Journey,
-        following: bool,
-    ) -> Result<Progress, Block> {
+        run: &Sortie,
+        pack: &Pack,
+        journey: &super::Journey,
+    ) -> Result<([f64; 3], f64), Block> {
         let rt = &run.rt;
         if journey.resting()
-            || journey.waiting()
+            || journey.stopped(run)
             || run.civil.is_none()
             || run.phase != Phase::Running
             || rt.paused
@@ -101,7 +105,7 @@ impl Pitch {
             || rt.sleep.sleeping()
             || run.relance
             || pack.busy_s() != 0
-            || pack.pitched_shelter().is_some()
+            || pack.camped()
         {
             return Err(Block::Unavailable);
         }
@@ -120,6 +124,19 @@ impl Pitch {
         {
             return Err(Block::Equipment);
         }
+        Ok((here, left))
+    }
+
+    /// Consumes both the activity and inventory tick. A refusal consumes neither.
+    pub fn advance(
+        &self,
+        run: &mut Sortie,
+        pack: &mut Pack,
+        journey: &mut super::Journey,
+        following: bool,
+    ) -> Result<Progress, Block> {
+        let (here, left) = self.ready(run, pack, journey)?;
+        let rt = &run.rt;
         let (pace, work) = self.profile();
         let fatigue = rt.visible_fatigue();
         let capacity = 1.

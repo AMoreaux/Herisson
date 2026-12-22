@@ -123,6 +123,7 @@ struct Verification {
 type SavedWalk = (Vec<[f64; 2]>, String);
 
 pub(in crate::app) struct Adventure {
+    climbing_trial: Option<Box<aventure::climbing::Trial>>,
     pub(in crate::app) suspended: Option<SavedWalk>,
     under_canvas: bool,
     pub(in crate::app) dream: Option<crate::parenthese::Journey>,
@@ -358,6 +359,7 @@ impl App {
         physio.boost = boost;
         let projection = &self.layout.projection;
         self.trail.adventure = Some(Adventure {
+            climbing_trial: None,
             clock: crate::adventure_clock::AdventureClock::new(
                 projection.center_lat_deg,
                 projection.center_lon_deg,

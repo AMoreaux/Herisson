@@ -806,12 +806,33 @@ function climbingDetails(kind, checks = []) {
   const relevant = checks.filter(check => check.requires.includes(kind));
   if (!relevant.length) return "";
   const names = kinds => kinds.map(k => climbingLabels[k]).join(", ");
+  const options = relevant.filter(c => c.ready && c.technique !== "rappel");
+  const trial = options.length ? `<div data-trial>
+    <div data-trial-start>${note("Essai sur 12 m avec une copie de ton sac et de tes jauges. Ta sortie reste inchangée.")}
+      ${actions(...options.map(c => button("climb-trial", "Essayer · " + techniques[c.technique], c.technique)))}
+    </div>
+    <div data-trial-result tabindex="-1" aria-live="polite" hidden></div>
+  </div>` : "";
   return `<details><summary>Matériel emporté pour l’escalade</summary>${relevant.map(check =>
     row(techniques[check.technique], check.ready ? "Kit de base complet" : "Incomplet") +
     (check.missing.length ? note("À emporter · " + names(check.missing)) : "") +
     (check.equip.length ? note("À équiper · " + names(check.equip)) : "") +
     (check.incompatible.length ? note("Modèle incompatible · " + names(check.incompatible)) : "")
-  ).join("")}${note("Simulation uniquement. La longueur requise dépendra de la voie. Ces passages ne sont pas encore jouables.")}</details>`;
+  ).join("")}${note("Simulation uniquement. La longueur de corde dépend de la voie. Les passages sur la carte restent fermés.")}${trial}</details>`;
+}
+
+export function climbingTrial({ technique, seconds, arms, legs, decision, ended }) {
+  const { aboveLowerM, toUpperM, choices } = decision;
+  if (ended) return note("Essai terminé après 30 minutes simulées.") + actions(button("climb-trial", "Fermer l’essai", "close"));
+  const position = !aboveLowerM ? "Pied de voie" : !toUpperM ? "Relais atteint" : "En paroi";
+  const labels = { climb: aboveLowerM ? "Continuer à monter" : "Grimper", downclimb: "Désescalader",
+    rest: "Récupérer 1 min", leave: "Quitter la voie" };
+  return row("Essai · " + techniques[technique], clock(seconds)) +
+    row(position, num(aboveLowerM, 1) + " m sur " + num(aboveLowerM + toUpperM, 1) + " m") +
+    row("Forme des bras", num(arms * 100) + " %") + row("Forme des jambes", num(legs * 100) + " %") +
+    note("Chaque mouvement simule une minute au maximum et s’arrête au relais ou au pied de la voie.") +
+    actions(...choices.map(choice => button("climb-choose", labels[choice], choice, `data-clock="${Number(decision.clock)}"`)),
+      ...(choices.includes("leave") ? [] : [button("climb-trial", "Fermer l’essai", "close")]));
 }
 
 function describe(i, s, ui, group) {
