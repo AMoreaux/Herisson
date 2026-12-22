@@ -170,7 +170,8 @@ test("le tableau réutilise les trajets pendant la sélection, uniquement dans u
   assert.match(show("board", "hut"), /aria-label="90 gouttes"/);
   const selected = show("board", "peak");
   assert.match(selected, /data-chosen/);
-  assert.match(selected, /data-av="gps" data-id="peak"[^>]*>Sortir et suivre l’itinéraire/);
+  assert.match(selected, /data-av="quest-start" data-id="peak"[^>]*>Activer et partir/);
+  assert.match(selected, /data-av="gps" data-id="peak"[^>]*>Partir sans objectif/);
   assert.doesNotMatch(selected, /<nord>|data-preview|data-av="gps" data-id="hut"/);
   assert.deepEqual(calls, s.offers.map(({ id }) => ["preview", id]));
 });
@@ -216,7 +217,8 @@ test("le gardien propose un départ automatique sans GPS pour chaque trajet ouve
   assert.match(lakeDetail, /data-keeper-destination/);
   assert.match(lakeDetail, /value="lake" selected/);
   assert.match(lakeDetail, /Prévois des crampons/);
-  assert.match(lakeDetail, /data-av="gps" data-id="lake"[^>]*>Sortir et suivre l’itinéraire/);
+  assert.match(lakeDetail, /data-av="quest-start" data-id="lake"[^>]*>Activer et partir/);
+  assert.match(lakeDetail, /data-av="gps" data-id="lake"[^>]*>Partir sans objectif/);
   assert.doesNotMatch(lakeDetail, /Choisis « Suivre »/);
   assert.doesNotMatch(show("peak"), /data-av="gps" data-id="peak"/);
   s.status.waiting = true;
@@ -378,4 +380,60 @@ test("la fiche d’un sommet distingue le profil complet du tracé aller", () =>
   assert.match(page, /320 gouttes/);
   const missing = renderBook("board", s, { quest: "peak" }, () => route(510));
   assert.doesNotMatch(missing, /av-route-sketch/);
+});
+
+test("le tableau présente les prérequis avant le profil et conserve le départ libre", () => {
+  const s = fresh();
+  s.status.room = "hut";
+  s.offers = [lake];
+  const supplies = { waterMl: 150, needMl: 500, carbsG: 10, needG: 30 };
+  const page = () => renderBook("board", s, { quest: lake.id }, () => ({
+    ...route(300), supplies, forecast: { round: true, arrivalMs: 1780000000000, fatigue: { legs: .3 },
+      badges: [], sketch: [[0, 0, 100], [10, 10, 200], [0, 0, 100]] },
+  }));
+  assert.match(page(), /Sac incomplet.*350 ml d’eau et 20 g de glucides.*av-route-sketch.*Préparer mon sac.*Partir quand même/s);
+  assert.doesNotMatch(page(), /data-av="quest-start"/);
+  supplies.waterMl = 500;
+  supplies.carbsG = 30;
+  assert.match(page(), /Provisions suffisantes.*Activer et partir.*Partir sans objectif/s);
+  s.journey.pin = "isard";
+  assert.match(page(), /Remplacer et partir.*Partir sans changer/s);
+  s.journey.pin = lake.id;
+  assert.doesNotMatch(page(), /quest-start|Partir sans objectif/);
+  assert.match(page(), /Sortir et suivre l’itinéraire/);
+  s.status.busy = true;
+  assert.doesNotMatch(page(), /data-av="(quest-start|quest-pack|gps)"/);
+});
+
+test("préparer sur place privilégie le coffre et exclut les achats inutiles ou impossibles", () => {
+  const s = fresh();
+  s.status.room = "hut";
+  s.journey.drops = 20;
+  const bottle = { id: "flask", kind: "bottle", name: "Flasque", reserve: 1, moves: [{ slot: "pocket" }] };
+  const bar = { id: "bar", name: "Barre", price: 10, kind: "food", available: true, defaultSlot: "bag" };
+  const stock = { items: [bottle], massG: 150, usedMl: 0, capacityMl: 2000, plans: [{ name: "Alpin", massG: 300 }],
+    shop: [bar, { ...bar, id: "cher", price: 50 }, { ...bar, id: "stockage", defaultSlot: "reserve" },
+      { ...bar, id: "verrou", available: false }, { ...bar, id: "bidon", kind: "bottle" }] };
+  const supplies = { waterMl: 0, needMl: 500, carbsG: 0, needG: 30 };
+  const page = () => renderBook("board", s, { quest: lake.id, stock }, () => ({ ...route(300), supplies }));
+  assert.match(page(), /data-av="move" data-id="flask" data-slot="pocket"/);
+  assert.match(page(), /data-av="quest-buy" data-id="bar".*Acheter · 10 gouttes/s);
+  assert.match(page(), /data-name="Alpin".*Retour à l’expédition/s);
+  assert.doesNotMatch(page(), /data-id="(cher|stockage|verrou|bidon)"|data-av="gps"/);
+  supplies.carbsG = 30;
+  assert.doesNotMatch(page(), /quest-buy/);
+  s.status.room = false;
+  assert.doesNotMatch(page(), /av-provisioning|data-av="load"/);
+});
+
+test("la cordée passe avant le départ et les crampons peuvent être chaussés depuis le coffre", () => {
+  const s = fresh();
+  s.status.room = "hut";
+  const stock = { items: [{ id: "ice", name: "Crampons", kind: "crampons", reserve: 1, moves: [{ slot: "worn" }] }] };
+  const show = data => renderBook("board", s, { quest: summit.id, stock: data }, () => route(300, {
+    minimum: 2, crampons: true, firstBlock: { atM: 500, passage: "Glacier", reason: "Cordée requise" },
+  }));
+  assert.match(show(), /Cordée incomplète.*Trouver une cordée.*GPS jusqu’au passage/s);
+  assert.doesNotMatch(show(), /quest-start/);
+  assert.match(show(stock), /data-av="move" data-id="ice" data-slot="worn"/);
 });

@@ -68,7 +68,7 @@ function variants(list) {
 
 // The guardian, GPS and purchase preview share one reading of the loadout.
 // Only the local inventory is known. A teammate can carry the common rope.
-export function routeKit(gate, seconds, daylightS, fallback, title = "Matériel conseillé") {
+export function routeKit(gate, seconds, daylightS, fallback, title = "Matériel conseillé", checks) {
   if (!gate) return "";
   const gear = gate.gear;
   const pack = gear || fallback;
@@ -90,6 +90,7 @@ export function routeKit(gate, seconds, daylightS, fallback, title = "Matériel 
       else if (usable.some(i => i.reserve)) status = "À reprendre dans le coffre";
       else status = owned.length ? "Modèle incompatible" : "À chercher en boutique";
     }
+    if (status !== ready && !(kind === "crampons" && gear?.optional)) checks?.push(label);
     rows.push(row(label, status, status === ready ? "av-enough" : "av-short"));
   }
   if (gate.crampons || gear?.crampons) item("crampons", "Crampons", "worn", "À chausser", "Chaussés");
