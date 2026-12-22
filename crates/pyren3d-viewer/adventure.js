@@ -273,17 +273,17 @@ export function mountActivity(load, command, notice, warning = () => "", shared 
         if (button.disabled !== blocked) button.disabled = blocked;
       }
     }
-    buttons.details.hidden = !goal;
-    objective.hidden = !goal && partners.hidden;
+    buttons.details.toggleAttribute("hidden", !goal);
+    objective.toggleAttribute("hidden", !goal && partners.hidden);
     objective.toggleAttribute("data-site", !!quest && j.objective?.id === quest);
     setText(buttons.details.querySelector("span"), goal);
     const focus = document.activeElement;
     const recordingControl = focus === buttons.start || focus === buttons.pause || focus === buttons.resume;
-    buttons.start.hidden = !!r;
-    buttons.pause.hidden = !r || r.paused;
-    buttons.resume.hidden = !r?.paused;
-    buttons.finish.hidden = !r;
-    reading.hidden = !r;
+    buttons.start.toggleAttribute("hidden", !!r);
+    buttons.pause.toggleAttribute("hidden", !r || r.paused);
+    buttons.resume.toggleAttribute("hidden", !r?.paused);
+    buttons.finish.toggleAttribute("hidden", !r);
+    reading.toggleAttribute("hidden", !r);
     if (recordingControl && focus.hidden) {
       const next = !r ? buttons.start : r.paused ? buttons.resume : buttons.pause;
       next.focus({ preventScroll: true });
