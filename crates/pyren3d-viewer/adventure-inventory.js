@@ -1052,18 +1052,19 @@ function fieldCharacter(stock, handsFree) {
   const worn = stock.filter(i => i.slot === "worn").sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
   const hands = stock.filter(i => i.slot === "hand");
   const slot = (i, label) => {
-    const name = esc(fullName(i));
-    const contents = i.kind === "bottle" ? `<small>${esc(contentsLabel(i))}${i.untreated ? " · non traitée" : ""}</small>` : "";
-    return `<button ${i.drinkName ? "data-mixed" : ""} data-av="pick" data-id="${esc(i.id)}" title="${name}" aria-label="${esc(label)} · ${name}">
-      ${art(i)}<span>${esc(label)}${contents}</span></button>`;
+    const details = [label, fullName(i)];
+    if (i.kind === "bottle") details.push(contentsLabel(i), i.untreated ? "Eau non traitée" : "");
+    const hint = esc(details.filter(Boolean).join(" · "));
+    return `<button ${i.drinkName ? "data-mixed" : ""} data-av="pick" data-id="${esc(i.id)}" title="${hint}" aria-label="${hint}">${art(i)}</button>`;
   };
+  const free = label => `<span role="img" aria-label="${label}" title="${label}"></span>`;
   const split = Math.ceil(worn.length / 2);
   const clothes = worn.map(i => slot(i, wornLabels[i.kind] || i.name));
   const held = hands.some(i => i.side) ? ["left", "right"].map(side => {
     const item = hands.find(i => i.side === side || i.kind === "poles" || i.qty === 2);
     const label = side === "left" ? "Gauche" : "Droite";
-    return item ? slot(item, label + " · " + item.name) : `<span>${label} · Libre</span>`;
-  }).join("") : '<span>Main libre</span>'.repeat(handsFree) + hands.map(i => slot(i, i.kind === "poles" ? "Bâtons · 2 mains" : i.name)).join("");
+    return item ? slot(item, label) : free(label + " · Libre");
+  }).join("") : free("Main libre").repeat(handsFree) + hands.map(i => slot(i, i.kind === "poles" ? "Bâtons · 2 mains" : "En main")).join("");
 
   return `<section class="av-walker" aria-label="Personnage équipé">
     <h3>Sur moi</h3>

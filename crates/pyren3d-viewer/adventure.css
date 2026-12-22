@@ -1892,13 +1892,8 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
 .av-dialog .av-training .av-line { border: 0; padding: 9px 0 3px; flex-wrap: wrap; }
 .av-dialog .av-training b { color: #90efd0; }
 
-[data-inventory] .av-walker button small {
-  display: block;
-  color: var(--av-blue);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-[data-inventory] [data-mixed] :is(.av-meta, span small) { color: #ffb36b; }
+[data-inventory] [data-mixed] .av-meta { color: #ffb36b; }
+.av-walker button[data-mixed] { border-color: #ffb36b; }
 [data-inventory] :is([data-av=pick], [data-av=tablet-pick]) {
   cursor: grab;
   user-select: none;

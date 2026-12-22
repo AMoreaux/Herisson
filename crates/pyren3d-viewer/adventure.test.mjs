@@ -1424,6 +1424,10 @@ test("le sac de terrain ne montre que les objets emportés et leurs actions", ()
   const render = selected => renderBook("pack", state, { section: "reserve", selected });
   assert.doesNotMatch(render(), /Mains libres/);
   assert.match(render(), /Dans le sac[\s\S]*Barre[\s\S]*Sur moi[\s\S]*T-shirt[\s\S]*data-model[\s\S]*En main[\s\S]*Main libre[\s\S]*Flasque/);
+  const walker = render().match(/<section class="av-walker"[^>]*>([\s\S]*?)<\/section>/)[1];
+  assert.match(walker, /data-model/);
+  assert.match(walker, /aria-label="Haut · T-shirt"[^>]*><canvas/);
+  assert.equal(walker.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim(), "Sur moi En main");
   assert.match(render(food.id), /Manger/);
   assert.match(render(flask.id), /Boire/);
   Object.assign(items[2], { drinkName: "ISO+ orange", drinkCarbsG: 26.4 });
