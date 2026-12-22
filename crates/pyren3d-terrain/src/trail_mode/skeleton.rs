@@ -678,6 +678,79 @@ impl Rig {
         self.glance(pose, sign * 0.16 * weight, -0.28 * weight);
     }
 
+    /// Face outwards. The mirrored model's +X points along the path when
+    /// the drop is on the right. Plant, bring the trailing foot in, repeat.
+    pub fn traverse(
+        &self,
+        pose: &mut Pose,
+        turn: f32,
+        phase: f32,
+        ground: impl Fn(f32, f32) -> f32,
+    ) {
+        let w = turn.abs();
+        let direction = turn.signum();
+        let wave = std::f32::consts::TAU * phase;
+        let width = 0.17 + 0.083 * direction * wave.cos();
+        let idle = self.sample(0, 0.);
+        for (t, rest) in pose.t.iter_mut().zip(idle.t) {
+            *t = t.lerp(rest, w);
+        }
+        for (r, rest) in pose.r.iter_mut().zip(idle.r) {
+            *r = r.slerp(rest, w);
+        }
+        // Shift over the supporting boot and counterbalance with the shoulders.
+        let load = wave.sin() * w;
+        self.apply_posture(pose, -w * (0.095 + 0.025 * wave.sin().abs()), 6. * w);
+        let g = self.globals(pose);
+        pose.t[self.pelvis] +=
+            self.parent_rotation(&g, self.pelvis).inverse() * Vec3::X * (0.063 * load);
+        self.rotate_global(
+            pose,
+            &g,
+            self.spine,
+            Quat::from_rotation_z(0.085 * load - 0.06 * turn),
+        );
+        self.glance(pose, turn * 0.88, -w * (0.28 + 0.14 * wave.sin().abs()));
+        for (i, leg) in self.legs.iter().enumerate() {
+            let side = if i == 0 { 1. } else { -1. };
+            let lift = (-side * wave.sin()).max(0.);
+            let x = side * width;
+            let z = 0.035 + 0.035 * lift;
+            let ankle = Vec3::new(x, ground(x, z) + 0.115 + 0.085 * lift, z);
+            let before = self.globals(pose);
+            self.reach_for(
+                pose,
+                [leg.thigh, leg.calf, leg.foot],
+                ankle,
+                Vec3::new(side * 0.32, 0., 1.),
+                w,
+            );
+            let g = self.globals(pose);
+            let restore = self.parent_rotation(&before, leg.foot)
+                * self.parent_rotation(&g, leg.foot).inverse();
+            self.rotate_global(pose, &g, leg.foot, restore);
+            if let Some(hand) = self
+                .names
+                .iter()
+                .position(|name| name == ["hand_l", "hand_r"][i])
+            {
+                let [upper, lower] = self.arms[i];
+                let reach = Vec3::new(
+                    side * (0.70 - 0.062 * lift),
+                    1.10 + 0.10 * side * direction + 0.075 * side * wave.sin(),
+                    -0.205 + 0.045 * lift,
+                );
+                self.reach_for(
+                    pose,
+                    [upper, lower, hand],
+                    reach,
+                    Vec3::new(side, -1., 0.15),
+                    w,
+                );
+            }
+        }
+    }
+
     /// Follow the free boot with the eyes, then feel for a lower ledge.
     /// The other leg and both loaded hands keep their solved positions.
     pub fn downclimb(
@@ -1078,6 +1151,34 @@ mod tests {
         let glb = parse_glb(RUNNER).expect("runner.glb parses");
         let rig = Rig::from_glb(&glb).expect("rig");
         (glb, rig)
+    }
+
+    #[test]
+    fn traverse_keeps_the_feet_apart_and_alternates_support() {
+        let (_, rig) = rig();
+        for turn in [-1., 1.] {
+            for phase in [0., 0.25, 0.5, 0.75] {
+                let mut pose = rig.sample(1, phase);
+                rig.traverse(&mut pose, turn, phase, |_, _| 0.);
+                let g = rig.globals(&pose);
+                assert!(g.iter().all(|m| m.is_finite()));
+                let [left, right] = rig.ankles(&pose);
+                assert!(left.x - right.x > 0.14);
+                if phase == 0.25 {
+                    assert!(right.y - left.y > 0.06);
+                }
+                if phase == 0.75 {
+                    assert!(left.y - right.y > 0.06);
+                }
+                // Measure the reach from the moving shoulder, not the trail centre.
+                for (i, name) in ["hand_l", "hand_r"].into_iter().enumerate() {
+                    let hand = rig.names.iter().position(|n| n == name).unwrap();
+                    let shoulder = g[rig.arms[i][0]].w_axis.x;
+                    let side = if i == 0 { 1. } else { -1. };
+                    assert!((g[hand].w_axis.x - shoulder) * side > 0.34);
+                }
+            }
+        }
     }
 
     #[test]
