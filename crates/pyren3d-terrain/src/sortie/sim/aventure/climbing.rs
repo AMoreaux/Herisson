@@ -37,7 +37,7 @@ pub struct Progress {
     pub remaining_3d_m: f64,
 }
 
-fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
+pub(super) fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     (a[0] - b[0]).hypot(a[1] - b[1]).hypot(a[2] - b[2])
 }
 
@@ -46,6 +46,9 @@ fn interpolate(a: [f64; 3], b: [f64; 3], fraction: f64) -> [f64; 3] {
 }
 
 impl Pitch {
+    pub(super) fn contains(&self, position: [f64; 3]) -> bool {
+        matches!(self.remaining(position), Ok(_) | Err(Block::Finished))
+    }
     /// Position is already checkpointed by Aventure. Project it back onto
     /// the same segment instead of persisting a second progress counter.
     fn remaining(&self, here: [f64; 3]) -> Result<f64, Block> {

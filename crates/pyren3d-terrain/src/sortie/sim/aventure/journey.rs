@@ -25,6 +25,7 @@ mod party;
 pub use party::Party;
 mod rest;
 pub(super) use rest::ProjectedNight;
+mod sacs;
 mod skills;
 #[cfg(test)]
 mod tests;
@@ -84,6 +85,8 @@ pub struct Journey {
     backtrack: Vec<[f64; 2]>,
     #[serde(default)]
     events: events::Events,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sacs: Option<sacs::Sacs>,
     #[serde(default)]
     collective_visits: Vec<party::GroupVisit>,
     #[serde(skip)]
@@ -230,6 +233,7 @@ impl Journey {
             && self.descent_m >= 0.
             && self.experience.valid()
             && self.events.valid(run.clock_s)
+            && self.sacs.is_none_or(|s| s.valid(run) && !self.resting())
             && self.backtrack.len() <= 4096
             && !(self.resting() && self.waiting())
             && self

@@ -1699,7 +1699,17 @@ impl App {
                     .map(|(xy, s)| (format!("eau:{}", s.id), xy))
                     .filter(|(id, _)| a.book.known.contains(id))
                     .map(|(id, xy)| (format!("av-visit-{id}"), *xy));
-                for (id, point) in a.people.map_pins().chain(sites).chain(sources) {
+                let sacs = (
+                    "av-visit-sacs".to_owned(),
+                    pyren3d_terrain::aventure::Journey::SACS_START,
+                );
+                for (id, point) in a
+                    .people
+                    .map_pins()
+                    .chain([sacs])
+                    .chain(sites)
+                    .chain(sources)
+                {
                     let Some(pin) = doc.get_element_by_id(&id) else {
                         continue;
                     };
