@@ -170,6 +170,9 @@ impl Adventure {
             "ghost":self.book.records.gap(),"sight":self.sight.map(|_|self.pack.zoom()),"size":self.party.size(),"waiting":self.party.paused(),
             "incident":self.journey.incident(),"effect":self.journey.effect(&self.physio.run),
             "campFire":self.fire,"campPreview":self.preview.is_some(), "camp":self.pack.camp_status(),"rev":self.revision,"busy":self.pack.busy_s(),"busyLabel":self.pack.busy_label(&self.physio.run),"lamp":self.pack.light(),"lampPct":self.pack.lamp_charge()});
+        if let Some(rock) = self.journey.rock_status(&self.physio.run) {
+            status["rock"] = rock;
+        }
         if let Some(sacs) = self.journey.sacs_status(&self.physio.run) {
             status["sacs"] = sacs;
         }
@@ -498,8 +501,8 @@ impl App {
         detour: bool,
     ) -> Result<(), &'static str> {
         if let Some(a) = &mut self.trail.adventure {
-            if a.journey.on_sacs()
-                || a.sacs_order.is_some()
+            if a.journey.on_climb()
+                || a.climb_order.is_some()
                 || a.journey.resting()
                 || a.journey.waiting()
                 || a.journey.distress_cause(&a.physio.run).is_some()
@@ -600,28 +603,34 @@ impl App {
         let p = [self.trail.free.x, self.trail.free.y];
         let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
         if op == "sacs-map" {
-            return Ok(json!({"xy":Journey::SACS_START}));
+            return Ok(json!({"xy":Journey::SACS_START,"routes":Journey::rock_routes()}));
         }
-        if op == "sacs" {
-            let forward = v["forward"].as_bool().ok_or(INVALID)?;
+        if matches!(op, "sacs" | "rock") {
+            let order = if op == "sacs" {
+                aventure::ClimbOrder::Sacs(v["forward"].as_bool().ok_or(INVALID)?)
+            } else {
+                aventure::ClimbOrder::Rock(
+                    serde_json::from_value(v["rock"].clone()).map_err(|_| INVALID)?,
+                )
+            };
             if a.playback.paused() || a.party.paused() || a.book.indoors || a.save_error.is_some() {
                 return Err(BUSY);
             }
-            a.journey.check_sacs(&a.physio.run, &a.pack, forward)?;
+            a.journey.check_climb(&a.physio.run, &a.pack, order)?;
             self.stop_walk();
             self.release_trail_input();
             let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
             a.suspended = None;
-            a.sacs_order = Some(forward);
+            a.climb_order = Some(order);
             return Ok(json!({"ok":true}));
         }
-        if a.journey.on_sacs()
+        if a.journey.on_climb()
             && matches!(
                 op,
                 "gps" | "door" | "camp-preview" | "camp-confirm" | "plan-guide"
             )
         {
-            return Err("Termine la via ferrata de Sacs.");
+            return Err("Termine le passage technique.");
         }
         if op == "climb-trial" {
             use aventure::{climbing::Trial, pack::Technique};
@@ -1272,8 +1281,8 @@ impl App {
             }
             _ => {}
         }
-        if op != "rescue" && !a.journey.sacs_allows(op) {
-            return Err("Termine la via ferrata de Sacs.");
+        if op != "rescue" && !a.journey.climb_allows(op) {
+            return Err("Termine le passage technique.");
         }
         let hide_ghost = op == "ghost" && id.is_empty();
         if a.journey.resting() && !hide_ghost {

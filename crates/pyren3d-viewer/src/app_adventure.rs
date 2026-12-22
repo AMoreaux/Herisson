@@ -125,7 +125,7 @@ struct Verification {
 type SavedWalk = (Vec<[f64; 2]>, String);
 
 pub(in crate::app) struct Adventure {
-    sacs_order: Option<bool>,
+    climb_order: Option<aventure::ClimbOrder>,
     climbing_trial: Option<Box<aventure::climbing::Trial>>,
     pub(in crate::app) suspended: Option<SavedWalk>,
     under_canvas: bool,
@@ -340,7 +340,7 @@ impl App {
             }
             let mut run = aventure::restore(s.simulation, now, weather).ok_or(INVALID)?;
             journey = s.journey.unwrap_or_else(|| Journey::from_run(&run));
-            if journey.on_sacs()
+            if journey.on_climb()
                 && (pending_m != 0.
                     || gps.is_some()
                     || s.book.indoors
@@ -376,7 +376,7 @@ impl App {
         physio.boost = boost;
         let projection = &self.layout.projection;
         self.trail.adventure = Some(Adventure {
-            sacs_order: None,
+            climb_order: None,
             climbing_trial: None,
             clock: crate::adventure_clock::AdventureClock::new(
                 projection.center_lat_deg,
@@ -1084,12 +1084,12 @@ impl App {
         let frame = aventure::frame(&mut a.acc, dt);
         a.storage.advance(frame);
         for (elapsed, tick) in frame.manual_intervals() {
-            let cable = self
+            let climb = self
                 .trail
                 .adventure
                 .as_ref()
-                .and_then(|a| a.sacs_order.or(a.journey.sacs_direction()));
-            if cable.is_none() {
+                .and_then(|a| a.climb_order.or(a.journey.climb_order()));
+            if climb.is_none() {
                 let count = (elapsed / Params::v1().sortie.image_max_s).ceil().max(1.) as u32;
                 let interval = elapsed / f64::from(count);
                 for _ in 0..count {
@@ -1102,8 +1102,8 @@ impl App {
                 let a = self.trail.adventure.as_mut().expect("active adventure");
                 let p = &mut a.physio;
                 let mut moved_m = std::mem::take(&mut p.pending_m);
-                // Commit any unfinished approach before the first cable order.
-                let cable = cable.filter(|_| moved_m == 0.);
+                // Commit any unfinished approach before the first climb order.
+                let climb = climb.filter(|_| moved_m == 0.);
                 let effort = p.run.rt.control.intensity.unwrap_or(65);
                 let before = a.pack.light();
                 let serving = a.pack.cooking_s() == 1;
@@ -1112,19 +1112,19 @@ impl App {
                 let ascent = a.journey.ascent_reward();
                 p.readings.record(&p.run);
                 let boost = p.boost;
-                let out = if let Some(forward) = cable {
-                    a.sacs_order = None;
-                    let result = match a.journey.step_sacs(
+                let out = if let Some(order) = climb {
+                    a.climb_order = None;
+                    let result = match a.journey.step_climb(
                         &mut p.run,
                         &mut a.pack,
-                        forward,
+                        order,
                         a.orders.is_some(),
                     ) {
                         Ok(s) => s,
                         Err(reason) => {
                             a.notice = reason.into();
                             ui::show_pill(reason, 5., false, now_s());
-                            if a.journey.on_sacs() {
+                            if a.journey.on_climb() {
                                 a.playback = Playback::Paused;
                             }
                             return;
@@ -1170,8 +1170,13 @@ impl App {
                 };
                 if let Some(Verification { inputs: orders, .. }) = a.orders.as_mut() {
                     if orders.len() < 96 {
-                        orders.push(match cable {
-                            Some(forward) => json!({"sacs":forward,"effort":effort}),
+                        orders.push(match climb {
+                            Some(aventure::ClimbOrder::Rock(action)) => {
+                                json!({"rock":action,"effort":effort})
+                            }
+                            Some(aventure::ClimbOrder::Sacs(forward)) => {
+                                json!({"sacs":forward,"effort":effort})
+                            }
                             None => json!({"aim":[x,y],"effort":effort,"boost":boost}),
                         });
                     } else {
@@ -1226,27 +1231,30 @@ impl App {
                 let reward = a.journey.milestones() != milestones;
                 let revision = a.revision;
                 a.record_tick([x, y], now, a.party.size() as u8);
-                let arrived = cable.is_some() && !a.journey.on_sacs();
+                let relay = moved_m > 0.
+                    && matches!(
+                        a.journey.climb_order(),
+                        Some(aventure::ClimbOrder::Rock(aventure::RockAction::Rest))
+                    );
+                if relay {
+                    ui::show_pill("Relais · Repos en cours", 4., false, now_s());
+                }
+                let arrived = climb.is_some() && !a.journey.on_climb();
                 if moved_m > 0. {
                     a.playback.activity();
                 }
-                if cable.is_some() {
+                if climb.is_some() {
                     self.trail_place_free();
                     self.record_trail_step(moved_m, 1.);
                     if arrived {
-                        ui::show_pill(
-                            "Via ferrata de Sacs · Retour à la marche",
-                            4.,
-                            false,
-                            now_s(),
-                        );
+                        ui::show_pill("Fin de voie · Retour à la marche", 4., false, now_s());
                     }
                 }
                 if moved_m > 0. {
                     self.adventure_visits(false);
                 }
                 // A simultaneous arrival may already have saved the reward.
-                if (reward || pending || serving || arrived)
+                if (reward || pending || serving || relay || arrived)
                     && self
                         .trail
                         .adventure

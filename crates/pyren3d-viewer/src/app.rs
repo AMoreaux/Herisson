@@ -1722,6 +1722,7 @@ impl App {
                     .people
                     .map_pins()
                     .chain([sacs])
+                    .chain(pyren3d_terrain::aventure::Journey::rock_pins())
                     .chain(sites)
                     .chain(sources)
                 {

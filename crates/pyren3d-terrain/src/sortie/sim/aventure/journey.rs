@@ -27,7 +27,9 @@ mod party;
 pub use party::Party;
 mod rest;
 pub(super) use rest::ProjectedNight;
+mod rock;
 mod sacs;
+pub use rock::{ClimbOrder, RockAction};
 mod skills;
 #[cfg(test)]
 mod tests;
@@ -95,6 +97,8 @@ pub struct Journey {
     events: events::Events,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sacs: Option<sacs::Sacs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rock: Option<rock::Wall>,
     #[serde(default)]
     collective_visits: Vec<party::GroupVisit>,
     #[serde(skip)]
@@ -241,6 +245,9 @@ impl Journey {
             && self.descent_m >= 0.
             && self.experience.valid()
             && self.events.valid(run.clock_s)
+            && self
+                .rock
+                .is_none_or(|w| !self.on_sacs() && !self.resting() && w.valid(run))
             && self.sacs.is_none_or(|s| s.valid(run) && !self.resting())
             && self.backtrack.len() <= 4096
             && !(self.resting() && self.waiting())
