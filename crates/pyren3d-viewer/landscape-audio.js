@@ -48,11 +48,14 @@ function stereoNoise(ctx) {
   return noise;
 }
 
-function background(ctx, master, noise, impulse, story) {
+function background(ctx, master, noise, impulse, story, levels) {
   const source = ctx.createBufferSource();
   source.buffer = noise;
-  const stage = impulse && storyStage(ctx, master, source, impulse, story);
+  const stage = impulse && storyStage(ctx, master, source, impulse, story, levels);
   const output = stage ? stage.outside : master;
+  const chorus = ctx.createGain(), storm = ctx.createGain();
+  chorus.connect(output);
+  storm.connect(output);
   source.loop = true;
   const bands = [
     ["fire", 440, 0.9, 0.19],
@@ -86,7 +89,8 @@ function background(ctx, master, noise, impulse, story) {
   source.connect(sparks).connect(crackle).connect(bands.find(b => b.name === "fire").pan);
   source.start();
   return {
-    thunder: (level, side, t) => thunder(ctx, output, noise, level, side, t),
+    thunder: (level, side, t) => thunder(ctx, storm, noise, level, side, t),
+    chorus,
     output,
     stop() {
       stage?.stop();
@@ -113,6 +117,13 @@ function background(ctx, master, noise, impulse, story) {
           }
         }
       }
+      chorus.gain.setTargetAtTime(levels.chorus ?? 1, t, .04);
+      storm.gain.setTargetAtTime(levels.rain ?? 1, t, .04);
+      mix.wind *= levels.wind ?? 1;
+      mix.leaves *= levels.wind ?? 1;
+      mix.fire *= levels.fire ?? 1;
+      mix.rain *= levels.rain ?? 1;
+      mix.lake *= levels.lake ?? 1;
       if (mix.fire > 0 && Math.random() < 0.32) {
         const at = t + Math.random() * 0.045;
         crackle.gain.setValueAtTime(mix.fire * (stage ? .11 : .066) * (.2 + .8 * Math.random()), at);
@@ -245,12 +256,12 @@ function zipSound(ctx, bus, noise, t, opening) {
   source.stop(t + .12);
 }
 
-export function landscapeAmbience(ctx) {
+export function landscapeAmbience(ctx, levels = {}) {
   let inside = false;
   let bed, output, expiry, next = 0, insect, lastThunder;
   let noise, impulse, story, adventure, lastSeconds, lastPoll;
   let lastWake = -1;
-  const shelter = shelterAmbience(ctx);
+  const shelter = shelterAmbience(ctx, levels);
   function stop() {
     shelter(null, 0);
     stopBed();
@@ -283,7 +294,7 @@ export function landscapeAmbience(ctx) {
       noise ??= stereoNoise(ctx);
       const spatial = story || adventure;
       if (spatial) impulse ??= reflections(ctx);
-      bed = background(ctx, output, noise, spatial ? impulse : null, story);
+      bed = background(ctx, output, noise, spatial ? impulse : null, story, levels);
       next = t + (scene.campMenu ? .85 : 2);
     }
     const fade = storyFade(scene);
@@ -310,7 +321,7 @@ export function landscapeAmbience(ctx) {
       const habitat = scene.forest ? 1 : scene.snow || scene.altitude > 2500 ? .4 : .75;
       for (const [at, side, pitch] of dawnCalls) {
         if (lastWake < at && seconds >= at && seconds - at < .45)
-          phrase(ctx, bed.output, false, (.46 + .4 * clamp(seconds / 10)) * weather * habitat, t, side, pitch);
+          phrase(ctx, bed.chorus, false, (.46 + .4 * clamp(seconds / 10)) * weather * habitat, t, side, pitch);
       }
       lastWake = seconds;
     } else {
@@ -328,7 +339,7 @@ export function landscapeAmbience(ctx) {
     if (scene.wakeSeconds == null && t >= next) {
       const strength = Math.max(mix.birds, mix.insects);
       if (strength > 0.065) {
-        phrase(ctx, bed.output, insect, Math.sqrt(strength), t);
+        phrase(ctx, bed.chorus, insect, Math.sqrt(strength), t);
         next = scene.campMenu ? t + 1.6 + Math.random() * 3.2
           : t + (insect ? 2 : 4) + (1 - strength) * 7 + Math.random() * 6;
       }

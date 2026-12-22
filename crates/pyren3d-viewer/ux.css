@@ -112,7 +112,7 @@ html[data-reglages="open"] {
   --ux-drawer-w: 284px;
 }
 
-#reglages-toggle, :where(#weather-toggle) {
+#reglages-toggle, :where(#weather-toggle, #weather-toggle + .sound-toggle) {
   position: fixed;
   right: 16px;
   bottom: calc(var(--credits-h, 36px) + 16px);
@@ -210,11 +210,13 @@ html[data-reglages="open"] {
 }
 
 body:not([data-adventure]) label[for="halt-volume"] { display: none; }
+#reglages-drawer.sound-only #habillage,
+body:not([data-adventure]) label[for="breath-volume"] { display: none; }
 .water-volume {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 8px;
-  padding: 14px;
+  padding: 10px 14px;
   border-top: 1px solid #ffffff20;
   font: 600 14px Inter, sans-serif;
 }

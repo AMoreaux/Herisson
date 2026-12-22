@@ -118,11 +118,19 @@ function followDrawer() {
   }
 }
 
-function setDrawer(open, { remember = true, focus = false } = {}) {
+let soundButton;
+function setDrawer(open, { remember = true, focus = false, sound = null } = {}) {
   const d = document.getElementById("reglages-drawer");
   const t = document.getElementById("reglages-toggle");
   if (!d) return;
+  const previous = soundButton;
+  previous?.setAttribute("aria-expanded", "false");
+  soundButton = open ? sound : null;
+  soundButton?.setAttribute("aria-expanded", "true");
+  d.classList.toggle("sound-only", !!soundButton);
+  d.querySelector(".rg-title").textContent = soundButton ? "Sons" : "Préférences";
   d.hidden = !open;
+  if (open) d.querySelector(".rg-body").scrollTop = 0;
   document.documentElement.dataset.reglages = open ? "open" : "closed";
   if (t) t.setAttribute("aria-expanded", open ? "true" : "false");
   if (remember) {
@@ -134,7 +142,7 @@ function setDrawer(open, { remember = true, focus = false } = {}) {
   requestAnimationFrame(followDrawer);
   if (focus) {
     if (open) d.querySelector(".rg-close")?.focus();
-    else t?.focus();
+    else (previous || t)?.focus();
   }
 }
 
@@ -211,9 +219,13 @@ function wire() {
   // the end of any transition, and on resize.
   document.addEventListener("transitionend", followDrawer);
   window.addEventListener("resize", followDrawer);
+  document.addEventListener("click", (e) => {
+    const sound = e.target.closest(".sound-toggle");
+    if (sound) setDrawer(soundButton !== sound, { sound, focus: true, remember: false });
+  }, true);
   t?.addEventListener("click", (e) => {
     e.preventDefault();
-    setDrawer(!drawerOpen(), { focus: e.detail === 0 });
+    setDrawer(!!soundButton || !drawerOpen(), { focus: e.detail === 0 });
     if (e.detail > 0) t.blur();
   });
   d?.addEventListener("click", (e) => {

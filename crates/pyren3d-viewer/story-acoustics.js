@@ -154,8 +154,10 @@ function soundtrack(ctx, story, noise, near, room, compressor) {
   };
 }
 
-export function storyStage(ctx, output, noise, impulse, story) {
+export function storyStage(ctx, output, noise, impulse, story, levels = {}) {
   const outside = ctx.createGain(), near = ctx.createGain();
+  const steps = ctx.createGain();
+  steps.connect(near);
   const wet = ctx.createGain(), room = ctx.createConvolver(), stone = ctx.createBiquadFilter();
   const compressor = ctx.createDynamicsCompressor();
   for (const bus of [outside, near]) bus.gain.value = 0;
@@ -191,6 +193,7 @@ export function storyStage(ctx, output, noise, impulse, story) {
         track ??= soundtrack(ctx, story, noise, near, room, compressor);
       track?.update(scene, depth, water, musicLevel, t);
       accents?.(scene, mix, t);
+      steps.gain.setTargetAtTime(levels.steps ?? 1, t, .035);
       near.gain.setTargetAtTime(nature, t, .035);
       outside.gain.setTargetAtTime(view.outside * nature, t, .09);
       stone.frequency.setTargetAtTime(16500 * view.outside + 480, t, .09);
@@ -208,17 +211,17 @@ export function storyStage(ctx, output, noise, impulse, story) {
       if (breath) {
         const inhale = flow > 0;
         breath.filter.frequency.setTargetAtTime(inhale ? 1280 : 640, t, .08);
-        breath.level.gain.setTargetAtTime(Math.abs(flow) * view.foot * (inhale ? .066 : .1), t, .055);
+        breath.level.gain.setTargetAtTime(Math.abs(flow) * (levels.breath ?? 1) * view.foot * (inhale ? .066 : .1), t, .055);
       }
       if (scene.adventure) {
         if (scene.stride != null && scene.stride !== stride)
-          step(ctx, noise.buffer, near, scene, view, scene.stride, t);
+          step(ctx, noise.buffer, steps, scene, view, scene.stride, t);
         stride = scene.stride;
         const other = scene.companion;
         if (other && other.stride !== strides[0]) {
           const ear = perspective(other);
           ear.foot *= .55;
-          step(ctx, noise.buffer, near, { ...other, footing: scene.footing }, ear, other.stride, t);
+          step(ctx, noise.buffer, steps, { ...other, footing: scene.footing }, ear, other.stride, t);
         }
         strides[0] = other?.stride;
       } else if (scene.team) {
@@ -227,7 +230,7 @@ export function storyStage(ctx, output, noise, impulse, story) {
           if (runner.moving && runner.stride !== strides[i]) {
             const ear = perspective(runner);
             ear.foot *= .62;
-            step(ctx, noise.buffer, near, { ...runner, footing: scene.footing }, ear, runner.stride, t);
+            step(ctx, noise.buffer, steps, { ...runner, footing: scene.footing }, ear, runner.stride, t);
           }
           strides[i] = runner.stride;
         });
@@ -235,11 +238,11 @@ export function storyStage(ctx, output, noise, impulse, story) {
         const cadence = story === "traversee" ? 2.84 : 2.32;
         const n = Math.floor(scene.storySeconds * cadence + .22 * Math.sin(scene.storySeconds * 1.1));
         if (n !== stride && (scene.walking || depth > .32))
-          step(ctx, noise.buffer, near, scene, view, n, t);
+          step(ctx, noise.buffer, steps, scene, view, n, t);
         stride = n;
       }
       if (t >= nextDrop) {
-        const rain = Math.max(mix.rain, mix.lake);
+        const rain = Math.max(mix.rain * (levels.rain ?? 1), mix.lake * (levels.lake ?? 1));
         if (water > .15) {
           drop(ctx, near, .038 * water, true, t);
           nextDrop = t + .12 + Math.random()**2*.7;
