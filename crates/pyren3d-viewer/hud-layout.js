@@ -76,16 +76,13 @@ export function hudLayout(root, onDragStart) {
   const selectors = [
     [".rh-route", "Parcours"], [".rh-clock", "Temps"], [".rh-weather", "Météo"],
     [".rh-stats", "Mesures"], [".rh-controls", "Effort"], [".rh-tools", "Options"],
-    [".rh-effort", "Consigne et effort"], ["#rh-quick", "Actions rapides"],
-    ["#rh-destination", "Destination"], ["#rh-hands", "Équipement rapide"],
-    ["#rh-views", "Caméra"], ["#rh-stop-walk", "Navigation GPS"],
+    ["#rh-character", "Personnage"], ["#rh-hotbar", "Actions et équipement"],
+    ["#rh-navigation", "Navigation"], ["#rh-views", "Caméra"],
   ];
   for (const [selector, label] of selectors) {
     const element = root.querySelector(selector);
-    if (!element) continue;
-    const separate = element.matches(".rh-effort,#rh-quick,#rh-hands,#rh-destination");
-    const floating = device === "mobile" && element.matches(".rh-effort,#rh-quick,#rh-hands,#rh-destination,#rh-stop-walk");
-    if (floating || element.closest("#rh-mobile")) continue;
+    if (!element || element.closest("#rh-mobile")) continue;
+    const separate = element.classList.contains("rh-dock");
     const handle = document.createElement("button");
     handle.type = "button";
     handle.setAttribute("aria-label", "Déplacer " + label);
@@ -94,7 +91,7 @@ export function hudLayout(root, onDragStart) {
     const drawers = element.querySelectorAll(
       "#rh-speeds,#rh-readings,#rh-stats-info,#rh-route-info,#rh-conditions,#rh-view-list",
     );
-    const { x, y } = offsets.get(selector) ?? (separate ? offsets.get(".rh-controls") : null) ?? { x: 0, y: 0 };
+    const { x, y } = offsets.get(selector) ?? { x: 0, y: 0 };
     const zone = { selector, element, handle, drawers, separate, x, y, dx: 0, dy: 0 };
     zones.push(zone);
     observer.observe(element);
@@ -104,7 +101,7 @@ export function hudLayout(root, onDragStart) {
       element.setAttribute("data-hud-movable", "");
       element.addEventListener("pointerdown", e => {
         if (root.dataset.view !== "adventure" || !e.isPrimary || e.button !== 0 ||
-            e.target.closest("input,select,textarea,a,#rh-speeds,#rh-stats-info,#rh-route-info,#rh-conditions,#rh-view-list")) return;
+            e.target.closest("input,select,textarea,a,#rh-speeds,#rh-route-info,#rh-conditions,#rh-view-list")) return;
         const { left, top } = origin();
         trackPanelDrag(e, () => {
           element.setPointerCapture(e.pointerId);

@@ -1073,7 +1073,7 @@ body:not([data-adventure]) #av-compass,
 #av-compass[hidden], #av-compass [hidden] { display: none; }
 body[data-adventure]:not([data-mobile]) { --view-switch-side: 22px; }
 body[data-adventure]:has(:is(
-  #rh-conditions, #rh-view-list, #refuge-card, #trail-card, #track-card, #fiche
+  #rh-options, #rh-conditions, #rh-view-list, #refuge-card, #trail-card, #track-card, #fiche
 ):not([hidden])) #av-compass { visibility: hidden; }
 body[data-adventure] #refuge-card {
   z-index: 27;

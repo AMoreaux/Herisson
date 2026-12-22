@@ -271,7 +271,6 @@ export function mobileActions(root, cancelHold) {
     });
   }
   return {
-    get mounted() { return dots.isConnected; },
     mount() {
       stats.append(effort);
       trip.append(details);

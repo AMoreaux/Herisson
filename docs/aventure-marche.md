@@ -141,6 +141,7 @@ Même à très faible vitesse, le personnage continue de marcher. Dans les forte
 Fais glisser directement un panneau avec la souris ou le doigt. Au clavier, place le focus sur un bouton du panneau et utilise Alt + les flèches. **Options** puis **Réinitialiser la disposition** rétablit les positions d’origine. Le navigateur enregistre automatiquement les positions sur cet appareil, séparément pour les interfaces ordinateur et mobile. Si le stockage local est bloqué, les positions restent disponibles jusqu’au rechargement de la page. Sur téléphone, le volet du bas reste ancré pour conserver son geste de dépliage.
 
 Sur téléphone, balaie les jauges vers le bas pour garder les besoins essentiels, les alertes, la consigne et l’effort réel. Balaie vers le haut pour retrouver les dix jauges. Le curseur de consigne garde son propre geste.
+
 Au clavier, la touche Tab met en évidence le libellé de la jauge sur un fond plus clair, sans cadre ni soulignement.
 
 Balaie vers la droite pour accéder aux actions et à l’équipement, puis encore à droite pour voir ta destination et les mesures de la sortie. Balaie vers la gauche pour revenir. Les trois repères en haut du volet permettent aussi de changer de vue.
@@ -149,7 +150,7 @@ Balaie vers la droite pour accéder aux actions et à l’équipement, puis enco
 
 Touche la frontale pour l’allumer ou l’éteindre. Un appui long ou un clic droit permet de régler sa puissance et de consulter son autonomie. Touche les crampons pour les chausser ou les retirer. Sur ordinateur, les raccourcis **Maj + 1** à **Maj + 4** activent respectivement la main gauche, la main droite, la frontale et les crampons quand ces commandes sont visibles.
 
-Sur ordinateur, **Jauges** affiche ton état et **Trajet** le profil du terrain.
+Sur ordinateur, les jauges et la consigne sont à gauche, les actions et l’équipement au centre, les mesures et le guidage à droite. Survole un panneau pour le réduire, puis clique sur son icône pour le rouvrir. Les réglages se trouvent près de la météo.
 
 Sur téléphone, touche la poignée pour replier le panneau ou retrouver la dernière vue. Un long glissement permet de passer directement d’une extrémité à l’autre. Le déplacement continue pendant la consultation. Utilise la pause pour prendre le temps de lire.
 
