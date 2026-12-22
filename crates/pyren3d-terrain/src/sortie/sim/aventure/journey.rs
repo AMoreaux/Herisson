@@ -18,12 +18,12 @@ const HUT_AIR: crate::physio::thermique::ThermalWeather =
     };
 
 mod activity;
-mod alpinism;
 mod cold;
 mod conditions;
 mod discoveries;
 mod events;
 pub use events::Fall;
+mod alpinism;
 mod party;
 pub use party::Party;
 mod rest;

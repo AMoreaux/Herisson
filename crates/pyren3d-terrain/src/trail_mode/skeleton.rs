@@ -678,25 +678,6 @@ impl Rig {
         self.glance(pose, sign * 0.16 * weight, -0.28 * weight);
     }
 
-    /// Lean away from the face. Keep the brake hand low while paying out
-    /// rope with the upper hand, preserving both foot contacts.
-    pub fn rappel(&self, pose: &mut Pose, phase: f32, weight: f32) {
-        let feed = (std::f32::consts::TAU * phase).sin();
-        self.apply_posture(pose, 0., -16. * weight);
-        self.reach_pocket(
-            pose,
-            true,
-            Vec3::new(0.10, 1.38 + 0.09 * feed, 0.28),
-            weight,
-        );
-        self.reach_pocket(
-            pose,
-            false,
-            Vec3::new(-0.25, 0.91 - 0.04 * feed, 0.12),
-            weight,
-        );
-    }
-
     /// Follow the free boot with the eyes, then feel for a lower ledge.
     /// The other leg and both loaded hands keep their solved positions.
     pub fn downclimb(
@@ -785,6 +766,25 @@ impl Rig {
             let grip = Quat::from_mat3(&glam::Mat3::from_cols(fingers, up.cross(fingers), up));
             self.rotate_global(pose, &g, hand, grip * current.inverse());
         }
+    }
+
+    /// Lean away from the face. Keep the brake hand low while paying out
+    /// rope with the upper hand, preserving both foot contacts.
+    pub fn rappel(&self, pose: &mut Pose, phase: f32, weight: f32) {
+        let feed = (std::f32::consts::TAU * phase).sin();
+        self.apply_posture(pose, 0., -16. * weight);
+        self.reach_pocket(
+            pose,
+            true,
+            Vec3::new(0.10, 1.38 + 0.09 * feed, 0.28),
+            weight,
+        );
+        self.reach_pocket(
+            pose,
+            false,
+            Vec3::new(-0.25, 0.91 - 0.04 * feed, 0.12),
+            weight,
+        );
     }
 
     /// Reach with one hand while retaining the current stride and the other arm.
