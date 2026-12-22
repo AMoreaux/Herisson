@@ -231,6 +231,21 @@ test("the passing hiker has independent contacts and can walk away alone", () =>
   mix(null, 0);
 });
 
+test("pole tips click once per rocky contact on the steps bus", () => {
+  const ctx = context(), mix = landscapeAmbience(ctx);
+  const play = (stride, poleStone) => mix({ ...adventure, stride, footing: "stone", poleStone }, .45);
+  const clicks = () => ctx.filters.filter(b => b.Q.value === 16).length;
+  play(0, false);
+  const before = clicks();
+  play(1, true);
+  play(1, true);
+  play(null, true);
+  assert.equal(clicks(), before + 1);
+  play(0, true);
+  assert.equal(clicks(), before + 2);
+  mix(null, 0);
+});
+
 test("winter steps separate muffled snow, breaking crust and steel on bare ice", () => {
   function bands(footing, crampons, companion = false) {
     const ctx = context(), mix = landscapeAmbience(ctx);

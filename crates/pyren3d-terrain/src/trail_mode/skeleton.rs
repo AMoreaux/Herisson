@@ -489,6 +489,44 @@ impl Rig {
         );
     }
 
+    /// Drive the wrists above each tip, pushing back uphill and reaching
+    /// ahead downhill. Fatigue shortens the forward sweep.
+    pub fn plant_poles(
+        &self,
+        pose: &mut Pose,
+        tips: [Vec3; 2],
+        length: f32,
+        slope: f32,
+        fatigue: f32,
+    ) {
+        let hill = (slope / 22.).clamp(-1., 1.);
+        let strength = 1. - 0.44 * fatigue.clamp(0., 1.);
+        for (i, tip) in tips.into_iter().enumerate() {
+            let side = if i == 0 { 1. } else { -1. };
+            let [upper, lower] = self.arms[i];
+            let Some(hand) = self
+                .names
+                .iter()
+                .position(|name| name == ["hand_l", "hand_r"][i])
+            else {
+                continue;
+            };
+            let z = ((0.29 + 0.52 * tip.z - 0.06 * hill) * strength).clamp(-0.24, 0.46);
+            let x = side * 0.29;
+            let dy = (length * length - (tip.x - x).powi(2) - (tip.z - z).powi(2))
+                .max(0.36)
+                .sqrt();
+            let wrist = Vec3::new(x, (tip.y + dy + 0.045).clamp(0.89, 1.37), z - 0.045);
+            self.reach_for(
+                pose,
+                [upper, lower, hand],
+                wrist,
+                Vec3::new(side * 0.42, -1., -0.8),
+                1.,
+            );
+        }
+    }
+
     /// The pole points towards the outside of a bent elbow or knee. Solve
     /// the triangle explicitly for the deep flexion needed near the ground.
     fn reach_for(&self, pose: &mut Pose, chain: [usize; 3], target: Vec3, pole: Vec3, blend: f32) {

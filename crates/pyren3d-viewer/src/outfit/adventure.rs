@@ -67,6 +67,12 @@ fn length(id: &str, fallback: f32) -> f32 {
 }
 
 impl Outfit {
+    pub fn pole_length(&self) -> Option<f32> {
+        self.adventure
+            .filter(|a| !a.poles.is_empty())
+            .map(|a| a.pole_drop())
+    }
+
     pub fn headlamp(&self) -> u8 {
         self.adventure
             .filter(|a| !a.lamp.is_empty())
