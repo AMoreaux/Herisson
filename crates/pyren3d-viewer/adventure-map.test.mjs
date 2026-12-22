@@ -65,3 +65,20 @@ test("Le carnet sépare le personnage, les objectifs et les collections", () => 
   assert.match(renderBook("character",data), /Anne.*Mon sac.*Mes aptitudes/s);
   assert.match(renderBook("collections",data), /Passeport.*Faune/s);
 });
+
+test("Le Journal distingue la sortie, le bilan avec incident et les traces internes", () => {
+  const recording = { at: 100, end: "Nuit", meters: 80, up: 20, down: 5, seconds: 62, profile: [[0, 1000], [80, 1020]] };
+  const incidents = [{ at: 30, title: "Chute", reason: "Terrain humide", choice: "Soigner", duration: 12 }];
+  const data = {
+    ...state, recordings: [recording], tracks: [{ ...track, internal: true }, track],
+    history: [{ ...state.history[0], incidents }],
+  };
+  const first = renderBook("outings", data);
+  assert.equal(first.match(/data-av="entry"/g).length, 2);
+  assert.match(first, /Aucune sortie en cours.*Nuit.*aria-label="Profil"/s);
+  assert.doesNotMatch(first, /Terrain humide|data-av="follow"/);
+  const report = renderBook("outings", data, { entry: 1 });
+  assert.match(report, /data-av="follow" data-id="1"/);
+  assert.match(report, /Soigner · 00:12.*Terrain humide/s);
+  assert.doesNotMatch(report, /aria-label="Profil"/);
+});

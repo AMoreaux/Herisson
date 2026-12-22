@@ -389,3 +389,10 @@
   border-radius: 2px;
   background: var(--key);
 }
+.av-markers:has([data-av="group-quest"]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  & [data-av="group-quest"] { background: #204441; color: #a7f1df; }
+  & :is([data-av="identify"], span) { grid-column: 1 / -1; color: #bbccdc; background: transparent; font-size: 13px; }
+}
+.av-find-party summary { padding: 12px 0; cursor: pointer; color: #bbccdc; }

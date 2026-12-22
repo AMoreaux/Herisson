@@ -27,6 +27,7 @@ impl Pack {
     /// Older saves pooled the drink across containers. Preserve that behaviour
     /// until the dose ends if no single bottle can hold the remaining drink.
     pub fn resume_inventory(&mut self, run: &mut Sortie) -> Result<()> {
+        self.split_legacy_flasks();
         let left = run.rt.fuel.mix_left_l();
         if run.rt.fuel.drinks.is_empty() && left > 0. {
             if let Some(id) = self
@@ -70,6 +71,16 @@ impl Pack {
             end.set_layout(target)?;
             end.check(run)?;
             if self.busy == 0 || self.busy > self.duration(&end, run) {
+                return Err(INVALID);
+            }
+        } else if let Some(access) = &self.access {
+            if self.busy == 0
+                || self.busy > self.access_seconds()
+                || !access
+                    .command
+                    .as_ref()
+                    .is_some_and(super::storage::valid_action)
+            {
                 return Err(INVALID);
             }
         } else if self.busy > 0 && !run.rt.refilling() {

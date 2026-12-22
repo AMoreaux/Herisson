@@ -352,14 +352,15 @@ impl App {
                 .weather
                 .at(alt)
                 .map(|c| json!({"label":c.label(),"temp":c.t_c,"wind":c.wind_kmh()}));
+            let remaining = self.trail.walk.remaining(&self.trail.free);
             let mut state = json!({
                 "metrics":self.trail_metrics(),"discovery":true, "free":true, "time":time, "distance":distance, "ascent":ascent,
                 "alt":alt, "velocity":self.trail.speed,
                 "slope":self.trail.slope.to_radians().tan(),
                 "camera":self.nav_camera(), "following":self.nav.following,
-                "walkRemaining":self.trail.walk.remaining(&self.trail.free),
+                "walkRemaining":remaining,
                 "walkName":self.nav.name,"walkPaused":self.nav.exploration.paused,
-                "walkProfile":self.trail.walk.remaining(&self.trail.free).map(|d|self.nav.remaining(d)),
+                "walkProfile":remaining.map(|d|self.nav.remaining(d)),
                 "canSit":self.seat_available(),
                 "camp":self.seat.as_ref().filter(|_|self.contemplative_active()).map(|_|self.camp_state()),
                 "weather":weather, "seated":self.seat.is_some(), "scene":scene_ms/1000., "fork":self.trail.snapper.fork,"swimming":self.trail.free.swimming
@@ -379,7 +380,14 @@ impl App {
                 state["season"] =
                     json!(pyren3d_terrain::aventure::climate::season(scene_ms / 1000.));
                 add_readings(&mut state, &adventure.physio);
-                state["journal"] = adventure.status([self.trail.free.x, self.trail.free.y]);
+                let guidance = self
+                    .nav
+                    .route
+                    .last()
+                    .filter(|_| remaining.is_some() && adventure.suspended.is_none())
+                    .map(|&end| (self.nav.name.as_str(), end));
+                state["journal"] =
+                    adventure.status([self.trail.free.x, self.trail.free.y], guidance);
                 if self.trail.speed > 0. && !self.trail.free.swimming {
                     state["footing"] = json!(adventure.journey.footing_warning());
                 }
@@ -465,11 +473,9 @@ impl App {
                     }
                 }
                 state["quick"] = quick;
-                state["adventureEtaS"] = json!(self
-                    .trail
-                    .walk
-                    .remaining(&self.trail.free)
-                    .map(|d| self.nav.remaining(d).1 / pyren3d_terrain::aventure::SPEED));
+                state["adventureEtaS"] =
+                    json!(remaining
+                        .map(|d| self.nav.remaining(d).1 / pyren3d_terrain::aventure::SPEED));
                 state["paused"] = json!(adventure.playback.paused());
                 state["idlePaused"] =
                     json!(adventure.playback == crate::adventure_playback::Playback::Idle);

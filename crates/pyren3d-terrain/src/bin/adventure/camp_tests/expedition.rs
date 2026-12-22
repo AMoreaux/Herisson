@@ -273,10 +273,15 @@ impl<'a> Trek<'a> {
         self.refilled_ml += self.water() - before;
         assert_eq!(self.water(), 2600);
     }
+    fn consume(&mut self, action: Value) {
+        self.action(action);
+        // Replay the stop for a buried item. Accessible supplies cost no ticks.
+        self.wait(self.state().pack.busy_s());
+    }
     fn drink(&mut self, sips: u32) {
         let before = self.water();
         for _ in 0..sips {
-            self.action(json!({"op":"drink"}));
+            self.consume(json!({"op":"drink"}));
         }
         // The last sip from a container may be partial.
         assert!(self.water() < before);
@@ -289,7 +294,7 @@ impl<'a> Trek<'a> {
         let half = route.len() / 2 + 1;
         for (i, &goal) in route.iter().enumerate() {
             if i == 0 || i == half {
-                self.action(json!({"op":"eat","id":BAR}));
+                self.consume(json!({"op":"eat","id":BAR}));
                 self.drink(if split { 2 } else { 4 });
             }
             // Keep the same quantities on each side of the five water stops.

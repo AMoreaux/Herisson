@@ -35,6 +35,7 @@ create table realtime.messages(extension text);
 \i supabase/migrations/20261219130000_adventure_verified.sql
 \i supabase/migrations/20261219140000_adventure_equipment.sql
 \i supabase/migrations/20261221123000_adventure_calendar.sql
+\i supabase/migrations/20261222130000_adventure_expeditions.sql
 alter table auth.users add column email text, add column email_confirmed_at timestamptz,
     add column is_anonymous boolean default false;
 \i supabase/migrations/20261220120000_email_members.sql

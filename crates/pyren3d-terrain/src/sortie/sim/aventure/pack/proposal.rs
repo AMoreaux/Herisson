@@ -118,9 +118,15 @@ impl Pack {
             if p.kind == "bottle"
                 && water > 0.
                 && self.count(p.id) == 0
-                && [Slot::Pocket, Slot::Bag, Slot::Hand]
-                    .iter()
-                    .any(|&slot| next.try_slot(run, p, slot))
+                && [
+                    Slot::Hose,
+                    Slot::Pocket,
+                    Slot::FlaskRight,
+                    Slot::Bag,
+                    Slot::Hand,
+                ]
+                .iter()
+                .any(|&slot| next.try_slot(run, p, slot))
             {
                 // Refilling is a separate, explicit action at the fountain.
                 water -= f64::from(p.capacity);

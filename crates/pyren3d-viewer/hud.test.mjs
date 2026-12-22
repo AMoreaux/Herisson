@@ -42,6 +42,7 @@ test("l’heure du massif suit les saisons et le jour restant suit le soleil", (
   const summer = Date.parse("2026-07-15T12:42:00Z") / 1000;
   assert.deepEqual(adventureClock(winter, 7500), { hour: "13:42", light: "Coucher dans 2 h 05" });
   assert.deepEqual(adventureClock(summer, 600), { hour: "14:42", light: "Coucher dans 10 min" });
+  assert.equal(adventureClock(summer, 600, true).light, "Jour 10 min");
   assert.equal(adventureClock(summer, 59).light, "Coucher dans < 1 min");
   assert.equal(adventureClock(summer, 0).light, "Il fait nuit");
   assert.equal(adventureClock(summer, null).light, "Soleil indisponible");
@@ -385,10 +386,18 @@ test("the mobile summary keeps distance and pulse alongside the intensity readou
   };
   paintAdventure({ ...runner, hr: 123.4, slope: 0.084 }, hud);
   assert.equal(fields["rh-mini-distance"], "265 m");
+  fields["rh-alt"] = "1 280 m";
+  paintAdventure({ ...runner, hr: 123.4, slope: 0.084, journal: { recording: null } }, hud);
+  assert.equal(fields["rh-mini-distance"], "1 280 m");
+  assert.equal(fields["rh-mini-recording"], "");
   assert.equal(fields["rh-mini-hr"], "123 bpm");
   assert.equal(fields["rh-current-pace"], "4 km/h · +8 %");
   paintAdventure({ ...runner, hr: 131, fatigue: { ...runner.fatigue, legs: 0.8 }, paused: true }, hud);
   assert.equal(fields["rh-current-pace"], "En pause");
+  paintAdventure({ ...runner, paused: true, journal: { recording: { paused: false } } }, hud);
+  assert.equal(fields["rh-mini-recording"], "Sortie en cours");
+  paintAdventure({ ...runner, journal: { recording: { paused: true } } }, hud);
+  assert.equal(fields["rh-mini-recording"], "Sortie en pause");
 });
 
 test("GPS keeps distance and ascent while paused and hides after arrival", () => {
@@ -414,33 +423,21 @@ test("the adventure grip has compact, actions and readings stops", () => {
   for (const drawer of ["stats", "state"]) assert.equal(adventureStep(0, 0, drawer), 2);
 });
 
-test("Aventure partage les raccourcis de Course et vérifie le filtre et la pause", () => {
+test("Aventure réserve les consommables aux mains et vérifie le filtre et la pause", () => {
   const s = { adventure: true, discovery: true, free: true, capacity: 0.5, water: 0.05,
     quick: { water: { sip: 50 }, food: { name: "Barre", g: 38, count: 2 },
       fill: { filter: true, allowed: false } } };
+  s.quick.portions = [s.quick.food, { id: "fruit", count: 1 }];
   const actions = quickActions(s, []);
-  assert.equal(actions.water.label, "Boire 50 ml");
-  assert.match(actions.water.badge, /50 ml/);
-  assert.match(actions.food.badge, /×2/);
+  assert.equal(actions.water, undefined);
+  assert.equal(actions.food, undefined);
   assert.equal(actions.fill.enabled, false);
   assert.equal(actions.cup, undefined);
   s.quick = { cup: 150, fill: { filter: false, allowed: true } };
   const hut = quickActions(s, []);
-  assert.ok(hut.cup.enabled && hut.fill.enabled && !hut.water.enabled);
+  assert.ok(hut.cup.enabled && hut.fill.enabled && !hut.water);
   for (const blocked of [{ ...s, paused: true }, { ...s, quick: { ...s.quick, busy: true } }])
     assert.ok(Object.values(quickActions(blocked, [])).every(item => !item.enabled));
-});
-
-test("Aventure affiche la portion choisie et passe à la suivante quand elle est épuisée", () => {
-  const bar = { id: "bar", name: "Barre", g: 25, count: 2 };
-  const fruit = { id: "fruit", name: "Fruit", g: 15, count: 1 };
-  const s = { adventure: true, free: true, quick: { food: bar, portions: [bar, fruit] } };
-  const chosen = quickActions(s, [], "fruit").food;
-  assert.match(chosen.label, /Fruit · 15 g/);
-  assert.match(chosen.badge, /×1/);
-  assert.equal(quickActions({ ...s, paused: true }, [], "fruit").food.enabled, false);
-  s.quick.portions.pop();
-  assert.match(quickActions(s, [], "fruit").food.badge, /×2/);
 });
 
 test("mobile action swipes leave short gestures alone and stop at either end", () => {
@@ -458,7 +455,7 @@ test("equipment slots reflect the selected side, two-handed tools and worn equip
   const lamp = { id: "lamp", kind: "lamp", slot: "worn" };
   const crampons = { id: "spikes", kind: "crampons", slot: "bag" };
   const slots = equipmentSlots({ items: [axe, lamp, crampons], hands: [null, "axe"], light: 1 });
-  assert.deepEqual(slots.map(s => s.text), ["Libre", "Piolet", "Éco", "Rangés"]);
+  assert.deepEqual(slots.map(s => s.text), ["Équiper", "Piolet", "Éco", "Rangés"]);
   assert.deepEqual(slots.map(s => s.active), [false, true, true, false]);
   assert.deepEqual(equipmentSlots({ items: [poles], hands: ["pair", "pair"] }).map(s => s.item), [poles, poles]);
 });
@@ -480,6 +477,9 @@ test("la carte garde les jauges ouvertes et restaure le panneau du terrain", t =
     delete globalThis.ResizeObserver;
   });
   const controls = adventureSheet(sheet, content, viewport, () => "", () => menu, name => { menu = name || ""; });
+  const release = new Event("touchend", { cancelable: true });
+  grip.ontouchend(release);
+  assert.equal(release.defaultPrevented, true);
   controls.reset(true);
   controls.map(true);
   assert.equal(content.hidden, false);
@@ -510,18 +510,38 @@ test("un détour conserve le nom du trajet et distingue arrêt et annulation", (
     active: true, resume: true, name: "Boucle des prairies", detail: "Détour · 42 m",
   });
   assert.deepEqual(walkBanner(walk), {
-    active: false, resume: true, name: "Boucle des prairies", detail: "Itinéraire en pause",
+    active: false, resume: true, name: "Boucle des prairies", detail: "Guidage en pause",
   });
   assert.equal(walkBanner({ ...walk, adventure: false }), null);
   assert.equal(walkBanner({ adventure: true, walkRemaining: null }), null);
   assert.equal(walkBanner({ ...walk, suspendedWalk: null, walkRemaining: 80, walkProfile: [12, 9] }).resume, false);
 });
 
-test("Aventure signale une gorgée non traitée même loin du cours d’eau", () => {
-  const s = { adventure: true, free: true, water: 0.5, quick: { water: { sip: 150 }, untreated: true } };
-  const actions = quickActions(s, []);
-  assert.match(actions.water.label, /risque de nausée/);
-  assert.ok(actions.water.enabled);
+test("Chaque main utilise sa propre gourde et signale uniquement son eau non traitée", () => {
+  const clean = { id: "a", kind: "bottle", waterMl: 500 };
+  const raw = { id: "b", kind: "bottle", waterMl: 120, untreated: true };
+  const gear = { items: [clean, raw], hands: ["b", "a"] };
+  const [left, right] = equipmentSlots(gear);
+  assert.equal(left.op, "drink");
+  assert.equal(left.text, "Boire 120 ml");
+  assert.match(left.warning, /nausée/);
+  assert.equal(right.text, "Boire 500 ml");
+  assert.equal(right.warning, "");
+  raw.waterMl = 0;
+  assert.equal(equipmentSlots(gear)[0].op, "pack");
+});
+
+test("Une main libre ou une poudre ouvre le sac, une ration se mange directement", () => {
+  const gear = { items: [{ id: "bar", kind: "food" }], hands: [null, "bar"] };
+  const [left, right] = equipmentSlots(gear, [{ id: "bar", count: 2 }]);
+  assert.equal(left.op, "pack");
+  assert.equal(right.op, "eat");
+  assert.equal(right.text, "Manger ×2");
+  assert.equal(equipmentSlots(gear, [])[1].op, "pack");
+});
+
+test("Aventure conserve les options de remplissage", () => {
+  const s = { adventure: true, free: true };
   s.quick = { fill: { raw: true, allowed: true } };
   assert.match(quickActions(s, []).fill.badge, /sans traiter/);
   s.quick.fill = { tablet: true, allowed: true };
@@ -540,4 +560,41 @@ test("fringale warns through digestion, forced rest and imminent withdrawal", ()
   assert.match(hungerWarning(state), /90 s/);
   delete state.vitals.hunger;
   assert.equal(hungerWarning(state), "");
+});
+
+test("accès directs avec bâtons, poche, tuyau et deux flasques distinctes", () => {
+  const items = [
+    { id: "gel", name: "Gel", slot: "jacket", kind: "food", qty: 2 },
+    { id: "tank", name: "Poche", slot: "bag", hose: true, kind: "bottle", waterMl: 1800 },
+    { id: "blue", slot: "pocket", kind: "bottle", waterMl: 500, untreated: true },
+    { id: "green", slot: "pocket", kind: "bottle", waterMl: 0 },
+    { id: "stored", slot: "bag", kind: "bottle", waterMl: 900 },
+  ];
+  const equipment = { items, hands: ["poles", "poles"], snackCapacity: 2 };
+  const s = { adventure: true, free: true, quick: { equipment } };
+  const slots = quickActions(s, []);
+  assert.deepEqual(Object.values(slots).map(a => [a.key, a.kind, a.itemId]), [
+    ["3", "eat", "gel"], ["4", "drink", "tank"], ["5", "drink", "blue"], ["6", "drink", "green"],
+  ]);
+  assert.match(slots["flask-1"].badge, /nausée/);
+  assert.doesNotMatch(slots.hose.badge, /nausée/);
+  assert.equal(slots["flask-2"].enabled, false);
+  assert.ok(Object.values(quickActions({ ...s, paused: true }, [])).every(a => !a.enabled));
+  items.shift();
+  assert.equal(quickActions(s, []).jacket.kind, "pack");
+  equipment.snackCapacity = 0;
+  assert.equal(quickActions(s, []).jacket, undefined);
+});
+
+test("seuls les rangements accessibles donnent un raccourci pendant la marche", () => {
+  const items = [
+    {id:"bar",slot:"shortleft",qty:1,kind:"food",quick:true},
+    {id:"gel",slot:"rear",qty:1,kind:"food",quick:false},
+    {id:"blue",slot:"sideleft",kind:"bottle",waterMl:300,quick:false},
+    {id:"red",slot:"flaskright",kind:"bottle",waterMl:400,quick:true},
+  ];
+  const state = {free:true,adventure:true,quick:{equipment:{items}}};
+  assert.deepEqual(Object.keys(quickActions(state,[])),["shortleft","flask-2"]);
+  items[2].quick = true;
+  assert.equal(quickActions(state,[]).sideleft.itemId,"blue");
 });

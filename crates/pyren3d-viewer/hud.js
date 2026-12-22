@@ -177,7 +177,7 @@ export function riverAction(s, buttons) {
 }
 
 function foldButton(label, symbol) {
-  return `<button type="button" class="rh-fold" data-symbol="${symbol}" aria-expanded="true" aria-label="Réduire · ${label}" title="Réduire · ${label}"><span>${label}</span>${icon("arrow")}</button>`;
+  return `<button type="button" class="rh-fold" data-symbol="${symbol}" aria-expanded="true" aria-label="Réduire · ${label}" title="Réduire · ${label}"><span>${label}</span>${icon("minus")}</button>`;
 }
 
 // Keep live controls and their listeners when switching between Adventure and Race.
@@ -185,7 +185,7 @@ function desktopPanels(root) {
   const groups = [
     ["rh-character", "Personnage", "pulse", ["#rh-readings", ".rh-effort"]],
     ["rh-hotbar", "Actions et équipement", "bag", ["#rh-hands", "#rh-quick"]],
-    ["rh-navigation", "Navigation", "pin", ["#rh-field", "#rh-stats-info"]],
+    ["rh-navigation", "Activité et guidage", "pin", ["#rh-field", "#rh-stats-info"]],
   ];
   const placements = [];
   for (const [id, label, symbol, selectors] of groups) {
@@ -229,7 +229,6 @@ function quickBar() {
   return `<div id="rh-quick" role="group" aria-label="Actions rapides" hidden>
     ${press("follow", '<span></span>Auto', 'id="rh-follow" hidden')}
     <div id="rh-slots"></div>
-    ${press("portions", "▾", 'id="rh-portions" aria-label="Choisir la portion" aria-haspopup="dialog" hidden')}
     ${press("camp-kit", icon("tent") + "Bivouac", 'id="rh-camp-kit" hidden')}
     ${press("gear", '<kbd>B</kbd>' + icon("bag") + "Sac", 'id="rh-gear" aria-label="Équipement" aria-keyshortcuts="B O" hidden')}
     ${press("river", icon("drop") + '<span><b id="rh-river-action"></b><small>Rivière · potabilité non garantie</small></span>', 'id="rh-river" hidden')}
@@ -253,14 +252,9 @@ export function followAction(s) {
     : { control: "pause", label: "Mettre la course en pause", icon: "pause" };
 }
 
-function selectedPortion(quick, selected) {
-  return quick?.portions?.find(item => item.id === selected) || quick?.portions?.[0] || quick?.food;
-}
-
-export function quickActions(s, buttons, selected) {
+export function quickActions(s, buttons) {
   if (!s.free || s.finished || s.ready || !s.quick) return {};
-  const food = s.adventure ? selectedPortion(s.quick, selected) : s.quick.food;
-  const { water, layers = [], gear = [], busy } = s.quick;
+  const { food, water, layers = [], gear = [], busy } = s.quick;
   const stop = buttons.find(b => b.progress != null);
   const blocked = s.paused ? "Reprends la partie pour agir" : busy || stop ? "Action en cours" : "";
   const actions = {};
@@ -274,21 +268,55 @@ export function quickActions(s, buttons, selected) {
       enabled: !!item && !blocked && !reason,
     };
   }
-  if (water || s.capacity) {
+  if (!s.adventure && (water || s.capacity)) {
     const volume = s.water < 0.1 ? num(s.water * 1000) + " ml" : num(s.water, 2) + " L";
     add("water", water, {
       key: "3", badge: water ? volume : "Vide",
       label: water ? "Boire " + num(water.sip) + " ml" : "Flasques vides",
     });
   }
-  if (food || s.quick.hasFood) {
+  if (!s.adventure && (food || s.quick.hasFood)) {
     add("food", food, {
       key: "4", badge: food ? "×" + food.count : "Vide",
       label: food ? `Manger · ${food.name} · ${num(food.g)} g de glucides` : "Aucune portion dans le sac",
     });
   }
   if (s.adventure) {
-    const { fill, cup } = s.quick;
+    const { fill, cup, equipment } = s.quick;
+    const items = equipment?.items || [];
+    if (equipment?.snackCapacity) {
+      const snack = items.find(i => i.slot === "jacket");
+      add("jacket", snack || {}, {
+        kind: snack ? "eat" : "pack", art: "food", key: "3",
+        badge: snack ? "Poche ×" + snack.qty : "Poche vide",
+        label: snack ? "Manger · " + snack.name + " ×" + snack.qty : "Remplir la poche de veste",
+      });
+      actions.jacket.itemId = snack?.id;
+    }
+    const pocketNames = { waist: "Ceinture", coatleft: "Veste G", coatright: "Veste D", shortleft: "Short G", shortright: "Short D", shortback: "Short dos", sideleft: "Côté G", sideright: "Côté D" };
+    let flask = 0;
+    for (const item of items) {
+      const pocket = item.quick && pocketNames[item.slot];
+      if (pocket && item.kind === "food") {
+        add(item.slot, item, { kind:"eat", art:"food", badge:pocket + " ×" + item.qty,
+          label:"Manger · " + pocket + " · " + item.name });
+        actions[item.slot].itemId = item.id;
+        continue;
+      }
+      if (item.kind !== "bottle" || !(item.hose || pocket || ["pocket", "flaskright"].includes(item.slot))) continue;
+      const number = item.slot === "flaskright" ? 2 : item.slot === "pocket" ? ++flask : null;
+      const title = item.hose ? "Tuyau" : pocket || "Flasque " + number;
+      const id = item.hose ? "hose" : pocket ? item.slot : "flask-" + number;
+      const amount = item.waterMl ? num(item.waterMl) + " ml" : "Vide";
+      const risk = item.waterMl && item.untreated ? " · Risque de nausée" : "";
+      add(id, item, {
+        kind: "drink", art: "water", key: item.hose ? "4" : number ? String(4 + number) : undefined,
+        badge: title + " · " + amount + risk,
+        label: "Boire · " + title + " · " + item.name + " · " + amount + risk,
+        reason: !item.waterMl && title + " vide",
+      });
+      actions[id].itemId = item.id;
+    }
     if (cup) add("cup", {}, {
       badge: "Eau gratuite", label: "Boire gratuitement au refuge · " + num(cup) + " ml",
     });
@@ -297,11 +325,6 @@ export function quickActions(s, buttons, selected) {
       label: fill.raw ? "Remplir sans traiter · risque en buvant" : fill.tablet ? "Remplir avec une pastille" : fill.filter ? "Filtrer et remplir les flasques" : "Remplir les flasques",
       reason: !fill.allowed && "Emporte une flasque filtrante pour utiliser cette source",
     });
-    if (water) {
-      actions.water.badge = s.quick.untreated ? "Boire · risque de nausée" : "Boire · " + actions.water.badge;
-      if (s.quick.untreated) actions.water.label += " · eau non traitée, risque de nausée";
-    }
-    if (food) actions.food.badge = "Manger " + actions.food.badge;
     return actions;
   }
   function garment(item, key) {
@@ -434,12 +457,10 @@ const markup = () => `
     <div id="rh-readings" hidden></div>
     ${press("stats",'<span class="rh-course">'+icon("heart")+'<b id="rh-pulse"></b> bpm</span><span class="rh-discovery">'+icon("ridge")+'<b id="rh-elevation"></b></span><span id="rh-covered"></span><span id="rh-stats-label">Mesures</span>'+icon("arrow"),'id="rh-stats" aria-controls="rh-stats-info" aria-expanded="false"')}
     <section id="rh-stats-info" hidden aria-label="Mesures en direct">
-    <strong class="rh-outing" title="La sortie se termine après un sommeil complet ou en cas de secours ou de décès.">Sortie en cours</strong>
     <div class="rh-health rh-discovery" aria-label="Mesures du parcours">
     <div>${icon("ridge")}<span>Altitude</span><b id="rh-alt"></b></div>
     <div>${icon("up")}<span>Dénivelé +</span><b id="rh-climb"></b></div>
     <div>${icon("trail")}<span>Distance</span><b id="rh-distance"></b></div>
-    <div id="rh-adv-duration">${icon("watch")}<span>Durée</span><b id="rh-adv-elapsed"></b></div>
   </div>
   <div class="rh-discovery rh-travel">
     <div class="rh-between"><b id="rh-terrain"></b>${press("snap","Sentiers · I",'id="rh-snap" aria-label="Accrochage aux sentiers"')}</div>
@@ -730,7 +751,7 @@ export function walkBanner(s) {
     active,
     resume: !!saved,
     name: saved || s.walkName || "Destination",
-    detail: saved ? (active ? "Détour · " + dist(s.walkRemaining) : "Itinéraire en pause") : gpsSummary(s),
+    detail: saved ? (active ? "Détour · " + dist(s.walkRemaining) : "Guidage en pause") : gpsSummary(s),
   };
 }
 
@@ -832,6 +853,7 @@ function init() {
   root.lang = "fr";
   root.hidden = true;
   root.innerHTML = markup() + `
+    <div id="rh-access" class="rh-glass" role="status" hidden></div>
     <div id="rh-ridge">${icon("ridge")}<b id="rh-ridge-alt"></b><span id="rh-ridge-distance"></span></div>
     <button id="rh-scenery" type="button" aria-expanded="false">${icon("layers")}<span>Commandes</span></button>
     <div id="rh-views">
@@ -840,11 +862,11 @@ function init() {
       ${press("views",icon("camera")+'<span id="rh-view-label"></span>'+icon("arrow"),'id="rh-view-toggle" aria-expanded="false" aria-controls="rh-view-list" title="Changer de caméra · C"')}
       <div id="rh-view-list" hidden role="group" aria-label="Caméras"></div>
     </div>
-    <div id="rh-stop-walk" class="rh-discovery" hidden role="group" aria-label="Navigation GPS">
+    <div id="rh-stop-walk" class="rh-discovery" hidden role="group" aria-label="Guidage">
       ${icon("pin")}
       <div><b id="rh-walk-name"></b><small id="rh-walk-left"></small><progress hidden id="rh-journey" aria-label="Progression du trajet"></progress></div>
       ${press("pause-walk",icon("pause"),'id="rh-walk-pause" aria-keyshortcuts="Space"')}
-      ${press("resume-route","Reprendre",'id="rh-resume-route" hidden')}
+      ${press("resume-route","<span>Reprendre le guidage</span>",'id="rh-resume-route" hidden')}
       ${press("cancel-route",icon("close"),'id="rh-cancel-route" aria-label="Annuler l’itinéraire" title="Annuler l’itinéraire" hidden')}
       ${press("stop-walk",icon("close")+'<span>Arrêter</span>','aria-label="Arrêter le trajet" title="Arrêter · Échap" aria-keyshortcuts="Escape"')}
     </div>
@@ -980,7 +1002,7 @@ function init() {
   const desktop = !body.hasAttribute("data-mobile") && desktopPanels(root);
   function setExpanded(button, open) {
     button.setAttribute("aria-expanded", String(open));
-    button.querySelector("path").setAttribute("d", paths[open ? "arrow" : button.dataset.symbol]);
+    button.querySelector("path").setAttribute("d", paths[open ? "minus" : button.dataset.symbol]);
     button.title = (open ? "Réduire" : "Afficher") + " · " + button.querySelector("span").textContent;
     button.setAttribute("aria-label", button.title);
   }
@@ -994,9 +1016,11 @@ function init() {
     expandControls(scenery.getAttribute("aria-expanded") !== "true");
     if (event.detail) scenery.blur();
   };
+  const narrowScreen = matchMedia("(max-width: 640px)");
   const touchView = body.hasAttribute("data-mobile") ? mobileView(key => activate("view:" + key)) : null;
   let mobileSheet;
   if (touchView) {
+    root.querySelector("#rh-snap").textContent = "Sentiers";
     touchView.id = "rh-mobile-view";
     root.querySelector("#rh-views").append(touchView);
     const toggle = document.createElement("button");
@@ -1029,10 +1053,10 @@ function init() {
       supplyUntil = performance.now() + 3200;
     }
     tick();
-  });
-  const pages = mobileSheet && mobileActions(root, () => { clearTimeout(hold); hands.cancel(); });
-  const layout = hudLayout(root, () => { clearTimeout(hold); hands.cancel(); }, setExpanded);
-  const adventure = adventureDesk();
+  }, () => activate("gear"));
+  const pages = mobileSheet && mobileActions(root, hands.cancel);
+  const layout = hudLayout(root, hands.cancel, setExpanded);
+  const adventure = adventureDesk(() => control("stop-walk"));
   const mapTools = touchView && mobileMapTools(touchView);
   const dream = mountCampDream(
     departing => { adventureCommand(departing ? "camp-departure-skip" : "camp-view"); tick(); },
@@ -1040,43 +1064,6 @@ function init() {
     () => { adventureCommand("cook", { id: "ration-cafe" }); tick(); },
     inside => { adventureCommand(inside ? "camp-inside" : "camp-dream"); tick(); },
   );
-  const portions = document.createElement("dialog");
-  portions.id = "rh-food-choice";
-  portions.setAttribute("aria-label", "Choisir la portion");
-  body.append(portions);
-  let selected, hold;
-  function chooseFood() {
-    if (!live?.adventure || !(live.quick?.portions?.length > 1) || document.querySelector("dialog[open]")) return;
-    portions.replaceChildren();
-    for (const food of live.quick.portions) {
-      const button = document.createElement("button");
-      button.textContent = food.name + " ×" + food.count + " · " + num(food.g) + " g de glucides";
-      button.setAttribute("aria-pressed", String(food === selectedPortion(live.quick, selected)));
-      button.onclick = () => {
-        selected = food.id;
-        supplyNotice = food.name + " · " + num(food.g) + " g de glucides";
-        supplyUntil = performance.now() + 3200;
-        portions.close();
-        tick();
-      };
-      portions.append(button);
-    }
-    const cancel = document.createElement("button");
-    cancel.textContent = "Annuler";
-    cancel.onclick = () => portions.close();
-    portions.append(cancel);
-    portions.showModal();
-  }
-  const slots = by("rh-slots");
-  slots.addEventListener("pointerdown", e => {
-    const drink = e.target.closest("#rh-quick-water:enabled");
-    if (e.isPrimary && e.button === 0 && drink && live?.quick?.equipment?.items.some(i => i.kind === "bottle"))
-      hold = setTimeout(() => hands.choose(drink, "water"), 500);
-    if (e.isPrimary && e.button === 0 && e.target.closest("#rh-quick-food:enabled") && live?.adventure && live.quick?.portions?.length > 1)
-      hold = setTimeout(chooseFood, 500);
-  });
-  for (const event of ["pointerup", "pointercancel", "pointerleave"])
-    slots.addEventListener(event, () => clearTimeout(hold));
   const panorama = adventurePanorama(by("viewport"));
   const renderReadings = mountReadings(by("rh-readings"), true);
   const summary = root.querySelector("#rh-summary");
@@ -1162,7 +1149,6 @@ function init() {
     const follow = followAction(s);
     const slots = Object.entries(actions);
     by("rh-gear").hidden = !s.adventure;
-    by("rh-portions").hidden = !s.adventure || !(s.quick?.portions?.length > 1);
     by("rh-camp-kit").hidden = !s.adventure || !s.quick?.shelter;
     bar.hidden = !s.adventure && !follow && !slots.length;
     if (bar.hidden) return;
@@ -1173,7 +1159,7 @@ function init() {
       auto.firstElementChild.innerHTML = icon(follow.icon);
     }
     // Keep focus and pointer capture through the frequent state refreshes.
-    const layout = slots.map(([id, slot]) => id + slot.art).join("/");
+    const layout = slots.map(([id, slot]) => id + slot.art + slot.kind + (slot.itemId || "")).join("/");
     if (layout !== slotLayout) {
       by("rh-slots").innerHTML = slots.map(([id, slot]) => quickButton(id, slot)).join("");
       slotLayout = layout;
@@ -1181,10 +1167,11 @@ function init() {
     for (const [id, slot] of slots) {
       const button = by("rh-quick-" + id);
       if (button.getAttribute("aria-label") !== slot.label) button.setAttribute("aria-label", slot.label);
+      if (slot.itemId && button.title !== slot.label) button.title = slot.label;
       const current = s.vitals?.current;
       button.toggleAttribute("data-need", !!s.adventure && slot.enabled &&
-        ((id === "food" && current?.carbs <= 250) ||
-         (id === "water" && current?.water <= -1000 && !s.vitals.dilution)));
+        ((slot.kind === "eat" && current?.carbs <= 250) ||
+         (slot.kind === "drink" && current?.water <= -1000 && !s.vitals.dilution)));
       if (button.lastElementChild.textContent !== slot.badge) button.lastElementChild.textContent = slot.badge;
       button.toggleAttribute("disabled", !slot.enabled);
       if (!s.adventure && slot.kind !== "water" && slot.kind !== "food" && button.ariaPressed !== String(slot.worn)) {
@@ -1202,20 +1189,19 @@ function init() {
       if (follow) control(follow.control);
       return;
     }
-    const slot = quickActions(live, live.adventure ? [] : packActions(), selected)[action.slice("quick:".length)];
+    const slot = quickActions(live, live.adventure ? [] : packActions())[action.slice("quick:".length)];
     if (!slot?.enabled) return;
     if (live.adventure) {
-      if (portions.open || hands.menu.open) return;
-      const food = selectedPortion(live.quick, selected);
-      const op = { water: "drink", food: "eat", fill: "fill", cup: "cup" }[slot.kind];
+      if (hands.menu.open) return;
       try {
-        adventureCommand(op, op === "eat" ? { id: food.id } : {});
+        if (slot.kind === "pack") return activate("gear");
+        adventureCommand(slot.kind, { id: slot.itemId });
         supplyNotice = {
           drink: "Gorgée prise · absorption en cours",
+          eat: "Portion consommée · digestion en cours",
           cup: "Eau du refuge · absorption en cours",
-          eat: food && num(food.g) + " g de glucides à digérer",
           fill: "Remplissage en cours",
-        }[op];
+        }[slot.kind];
       } catch (error) {
         supplyNotice = error.message;
       }
@@ -1447,7 +1433,6 @@ function init() {
       panel();
       return by("feedback-open").click();
     }
-    if (action === "portions") return chooseFood();
     if (action === "gear" || action === "camp-kit") {
       if (!live.adventure || document.querySelector("dialog[open]")) return;
       by("av-quick").querySelector('[data-av="pack"]').click();
@@ -1609,7 +1594,7 @@ function init() {
       if (!live || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
       const bagKey = e.code === "KeyB" || e.code === "KeyO";
       if (root.hidden) return;
-      if (dialog.open || portions.open || hands.menu.open || incidents.dialog.open || e.target.closest?.(".gauge-detail")) {
+      if (dialog.open || hands.menu.open || incidents.dialog.open || e.target.closest?.(".gauge-detail")) {
         e.stopImmediatePropagation();
         return;
       }
@@ -1651,8 +1636,9 @@ function init() {
         if (!e.repeat && !live.journal?.sight && !live.journal?.room) document.getElementById("av-compass")?.dispatchEvent(new Event("av-toggle-map"));
         return;
       }
-      if (live.adventure && e.shiftKey && !e.repeat && /^Digit[1-4]$/.test(e.code) &&
-          hands.shortcut(Number(e.code.at(-1)) - 1)) {
+      const handKey = /^(?:Digit|Numpad)([12])$/.test(e.code);
+      if (live.adventure && (handKey || (e.shiftKey && /^Digit[34]$/.test(e.code))) &&
+          hands.shortcut(Number(e.code.at(-1)) - 1, e.repeat)) {
         e.preventDefault();
         e.stopImmediatePropagation();
         return;
@@ -1679,6 +1665,14 @@ function init() {
       let action = e.key === "Tab" && !live.discovery && !live.ready && terrain && !e.shiftKey && !menu ? "plan" : null;
       if (e.key === "Escape" && !by("rh-options").hidden) {
         action = "more";
+      } else if (e.key === "Escape" && live.adventure && !menu && !document.querySelector("dialog[open]")) {
+        const back = root.querySelector('#party-actions:not([hidden]) .party-back, #av-expedition [data-action="back"]');
+        if (back?.getClientRects().length) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (!e.repeat) back.click();
+          return;
+        }
       } else if (e.key === "Escape" && menu) {
         if (menu === "state" && live.walkRemaining != null) return;
         action = menu;
@@ -1793,13 +1787,14 @@ function init() {
     bag.setAttribute("aria-controls", preparing ? "rh-kit" : "rh-pack");
     if (preparing) bag.setAttribute("aria-haspopup", "dialog");
     else bag.removeAttribute("aria-haspopup");
+    const compactClock = s.adventure && touchView && narrowScreen.matches;
     by("rh-adv-clock").hidden = !s.adventure;
     if (s.adventure) {
-      const { hour, light } = adventureClock(s.scene, s.daylightS);
-      set("rh-adv-hour", s.season ? hour + " · " + s.season : hour);
+      const { hour, light } = adventureClock(s.scene, s.daylightS, compactClock);
+      set("rh-adv-hour", s.season && !compactClock ? hour + " · " + s.season : hour);
       set("rh-daylight", s.daylightS > 0 ? light : "");
     }
-    set(s.adventure ? "rh-adv-elapsed" : "rh-timer", elapsed(Math.floor(s.time)));
+    if (!s.adventure) set("rh-timer", elapsed(Math.floor(s.time)));
     by("rh-plan").hidden = preparing;
     by("rh-pause").hidden = discovery && !s.adventure;
     if (!by("rh-pause").hidden) paintPause(s);
@@ -1814,7 +1809,7 @@ function init() {
     by("rh-timer").hidden = !!s.ready || !!s.adventure;
     if (!s.adventure)
       set("rh-route-label", discovery ? "Exploration" : s.length ? dist(Math.max(0, s.length - s.cursor)) + " restants" : "Parcours");
-    set("rh-covered", dist(s.distance));
+    if (!s.adventure) set("rh-covered", dist(s.distance));
     set("rh-elevation", num(s.alt) + " m");
     if (discovery && !s.adventure) by("rh-quick").hidden = true;
     const { snapped: on, snapAvailable, report } = s.metrics;
@@ -1834,7 +1829,7 @@ function init() {
     const detail = s.adventure
       ? document.getElementById("meteo-source")?.textContent
       : document.querySelector("#meteo-pill .mp-note")?.textContent;
-    set("rh-condition", [w?.label, detail].filter(Boolean).join(" · "));
+    set("rh-condition", [compactClock && s.season, w?.label, detail].filter(Boolean).join(" · "));
   }
   function paintDiscovery(s) {
     by("rh-sit").hidden = s.adventure || !s.canSit;
@@ -1884,10 +1879,11 @@ function init() {
       set("rh-up", "");
     }
     set("rh-alt", num(s.alt) + " m");
-    set("rh-climb", num(s.ascent) + " m");
-    set("rh-distance", dist(s.distance));
+    const recording = s.journal?.recording;
+    set("rh-climb", s.adventure && !recording ? "·" : num(recording?.up ?? s.ascent) + " m");
+    set("rh-distance", s.adventure && !recording ? "·" : dist(recording?.meters ?? s.distance));
     set("rh-terrain", s.metrics.terrain || "Terrain libre");
-    const points = s.metrics.history || "";
+    const points = s.adventure ? "" : s.metrics.history || "";
     const history = by("rh-history");
     history.style.display = points.trim().includes(" ") ? "block" : "none";
     history.firstElementChild.setAttribute("points", points);
@@ -1900,8 +1896,7 @@ function init() {
       : s.adventure ? "Clic pour avancer, ZQSD ou flèches pour marcher. J et K règlent l’intensité."
       : "Clic pour avancer, ZQSD ou flèches · Maj pour " + (s.swimming ? "accélérer" : "courir"));
     if (s.adventure) {
-      if (selected && !s.quick?.portions?.some(item => item.id === selected)) selected = undefined;
-      paintQuick(s, [], quickActions(s, [], selected));
+      paintQuick(s, [], quickActions(s, []));
       const feedback = s.fall || (performance.now() < supplyUntil ? supplyNotice : s.stumbleReason || hungerWarning(s) || s.footing || "");
       by("rh-limit").hidden = !feedback;
       set("rh-limit", feedback);
@@ -2028,11 +2023,13 @@ function init() {
       explore(false);
       root.hidden = !next;
       root.dataset.view = trailView(next);
+      by("rh-stop-walk").querySelector("svg path").setAttribute("d",
+        next?.adventure ? "m3 10 18-7-7 18-3-8z" : paths.pin);
       const names = next?.adventure ? adventureViews : cameraNames;
       by("rh-view-list").innerHTML = Object.entries(names).map(([key, label]) => press("view:" + key, label)).join("");
       if (touchView) setMobileViews(touchView, next?.adventure);
       root.querySelector('[data-h="layout"]').textContent = next?.adventure ? "Réinitialiser la disposition" : "Déplacer les commandes";
-      set("rh-stats-label", next?.adventure ? "Trajet" : "Mesures");
+      set("rh-stats-label", next?.adventure ? "Activité" : "Mesures");
       set("rh-target-label", next?.adventure ? "Consigne" : "Intensité");
       by("rh-power").setAttribute("aria-label", next?.adventure ? "Consigne d’intensité" : "Intensité");
       mobileSheet?.reset(!!next?.adventure);
@@ -2064,8 +2061,6 @@ function init() {
         if (mobileSheet) root.querySelector(".rh-effort").append(by("rh-limit"));
         by("rh-hands").hidden = true;
         root.querySelector(".rh-controls").append(by("rh-hands"), by("rh-quick"));
-        portions.close();
-        selected = undefined;
       }
       if (next && body.hasAttribute("data-mobile")) {
         // Keep a single speed selector and leave the map clear on small screens.
@@ -2087,6 +2082,11 @@ function init() {
     live = next;
     dream.update(live?.journal);
     adventure(live);
+    const access = live?.journal?.packAccess && !live.journal.incident && !live.journal.distress &&
+      !live.journal.camp && live.camera !== "map" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    root.toggleAttribute("data-pack-access", !!access);
+    by("rh-access").hidden = !access;
+    if (access) set("rh-access", by("av-goal").textContent);
     snapshot = live?.incidents ? call("incidents") : null;
     incidents.update(live, snapshot);
     if (!live) return panorama(null);

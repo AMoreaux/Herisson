@@ -117,7 +117,7 @@ export function challenges(s) {
   if (!s.journey.animals?.some(a => a.id === "isard"))
     list.push({ id: "isard", name: "Observer un isard", prize: s.journey.rewards?.isard, goal: "Première observation" });
   if (!s.journey.ascentPaid)
-    list.push({ id: "dplus1500", name: "Cumuler 1 500 m de D+", prize: s.journey.rewards?.ascent, goal: "En une seule sortie" });
+    list.push({ id: "dplus1500", name: "Cumuler 1 500 m de D+", prize: s.journey.rewards?.ascent, goal: "Avant la nuit" });
   return list;
 }
 
@@ -148,9 +148,34 @@ function requirements(s, item) {
   return { checks, kit, short, hint, priority: blocked ? 2 : short || reason || !plan ? 1 : 0 };
 }
 
+// Compute each player's own estimate at the refuge. Only the goal id is
+// exchanged. The contents of the pack stay local.
+export function groupBriefing(s, id, command) {
+  const challenge = challenges(s).find(site => site.id === id);
+  if (challenge) return { name: challenge.name, summary: challenge.goal };
+  const site = s.offers?.find(site => site.id === id && site.kind !== "loop");
+  if (!site) return null;
+  const item = assessTrip(s, site, command);
+  const { route } = item;
+  const { checks, hint } = requirements(s, item);
+  const plan = route?.supplies;
+  const needs = [];
+  if (plan?.needMl > plan?.waterMl) needs.push(num(plan.needMl - plan.waterMl) + " ml d’eau");
+  if (plan?.needG > plan?.carbsG) needs.push(num(plan.needG - plan.carbsG) + " g de glucides");
+  if (plan?.mixMl > plan?.waterMl) needs.push("eau pour la dilution");
+  if (checks.length) needs.push(...checks);
+  return {
+    name: item.site.name,
+    summary: route ? tripLabel(site, route) + " · " + stats(route) : hint,
+    difficulty: route && [difficulty(route).label, route.forecast?.grade].filter(Boolean).join(" · "),
+    need: needs.length ? "Il te manque " + needs.join(", ") : "",
+    warning: item.reason || (hint !== "Sac prêt" && !needs.length ? hint : ""),
+    pack: !!route && !route.access.closed && !site.access?.closed,
+  };
+}
+
 // Reuse the same checks for the list, the briefing and the departure action.
 export function previewOffers(s, command) {
-  if (!s.here?.guarded) return [];
   return (s.offers || []).map(site => {
     const item = assessTrip(s, site, command);
     return { ...item, readiness: requirements(s, item), difficulty: item.route && difficulty(item.route) };
@@ -177,7 +202,7 @@ function questRow(s, item, selected) {
   </span>` : "";
   const up = Math.floor(s.ascent || 0);
   const summary = site.id === "dplus1500"
-    ? `<progress aria-label="Dénivelé de la sortie" max="1500" value="${up}"></progress>${num(up)} / 1 500 m D+`
+    ? `<progress aria-label="Dénivelé de l’étape" max="1500" value="${up}"></progress>${num(up)} / 1 500 m D+`
     : site.goal || (route?.forecast?.round ? "A/R · " : "") + stats(route);
 
   return `<button class="av-quest-row" data-av="quest" data-id="${esc(site.id)}" ${selected ? 'aria-current="true"' : ""}>
@@ -190,9 +215,31 @@ function questRow(s, item, selected) {
 
 function pin(s, site) {
   const active = s.journey.pin === site.id;
+  if (!active && !s.here?.guarded) return "";
+  if (s.preparingGoal === site.id) return button("group-return", "Voir le groupe");
+  if (s.canPropose && !s.journey.pin && !held(s) && site.kind !== "loop")
+    return button("pin", "En solo", site.id) + button("group-quest", "En groupe", site.id);
   const style = site.goal && !active ? 'class="av-primary"' : "";
-  return button("pin", active ? "Retirer l’objectif" : s.journey.pin ? "Remplacer l’objectif" : "Définir comme objectif",
+  return button("pin", active ? "Abandonner l’expédition" : s.journey.pin ? "Remplacer l’objectif" : "Démarrer l’expédition",
     active ? "" : site.id, held(s) ? "disabled" : style);
+}
+
+function expeditionHint(s, site) {
+  if (site.kind === "loop") return "";
+  const recording = s.status.recording;
+  if (s.journey.pin === site.id) {
+    return note(recording
+      ? "L’expédition continue si tu termines la sortie."
+      : "Expédition en cours. Aucune sortie active.");
+  }
+  if (!s.here?.guarded) return "";
+  if (s.preparingGoal === site.id) return note("Le groupe prépare cette expédition au refuge.");
+  if (s.canPropose && !s.journey.pin && !held(s))
+    return note("Démarrer en solo ou préparer le départ en groupe.");
+  if (!recording) return note("Le départ lancera aussi une sortie. L’expédition peut durer plusieurs sorties.");
+  return note(recording.paused
+    ? "Au départ de l’expédition, ta sortie restera en pause."
+    : "Ta sortie continuera sans remise à zéro des compteurs.");
 }
 
 function partners(destination = "") {
@@ -206,14 +253,60 @@ function questTitle(s, site, label, route) {
     <h3>${esc(site.name)}</h3><span>${esc(label)}</span></div>${questReward(s, site, route)}</div>`;
 }
 
+const isardHint = "Cherche l’isard dans les éboulis et garde-le en vue depuis le sol.";
+
+function siteSummary(site) {
+  const alt = site.alt && (site.estimated ? "≈ " : "") + num(site.alt) + " m";
+  return [kinds[site.kind] || "Objectif", alt].filter(Boolean).join(" · ");
+}
+
+export function expeditionProgress(j) {
+  if (j.quest === "isard") return "Observer un isard";
+  if (j.quest === "dplus1500") return "D+ " + num(Math.floor(j.climbed)) + " / 1 500 m";
+  if (!j.quest || j.objective?.id !== j.quest) return "";
+  return j.guidedQuest || j.suspendedQuest ? siteSummary(j.objective)
+    : j.objective.name + " · " + metres(j.objective.distance) + " à vol d’oiseau";
+}
+
+// Fetch the briefing only on opening. Distance and ascent come from the live HUD.
+export function expeditionCard(s, command) {
+  const id = s.journey.pin;
+  const challenge = challenges(s).find(site => site.id === id);
+  const target = s.status.objective;
+  if (!challenge && (!id || target?.id !== id)) return "";
+  const { site, route } = challenge ? { site: challenge } : assessTrip(s, target, command);
+  const ascent = id === "dplus1500";
+  const hint = id === "isard" ? isardHint : ascent ? "Cumule 1 500 m de D+ avant la nuit."
+    : siteSummary(site);
+  const prize = reward(s, site, route);
+  const label = challenge ? "Récompense" : route?.forecast?.expedition ? "Gain estimé" : "Hors prime";
+  return `<div class="av-brief">
+    ${art(site.kind || id)}
+    <div>
+      <div class="av-gain">${prize ? label + prize : "Récompense déjà reçue"}</div>
+      <span class="av-brief-hint">${esc(hint)}</span>
+      ${ascent ? '<progress aria-label="Dénivelé cumulé" max="1500"></progress>' : ""}
+    </div>
+  </div>
+  <div class="av-quest-actions">
+    <button data-action="more">${id === "isard" ? "Voir la faune" : ascent ? "Mes aptitudes" : "Voir le trajet"}</button>
+    <button data-action="abandon" aria-label="Abandonner l’expédition">Abandonner</button>
+  </div>
+  <p class="av-group-warning" role="status" hidden></p>
+  <div class="av-quest-actions" hidden>
+    <button data-action="cancel">Annuler</button>
+    <button data-action="confirm">Confirmer l’abandon</button>
+  </div>`;
+}
+
 function challengeDetail(s, site) {
   const isard = site.id === "isard";
   const up = Math.floor(s.ascent || 0);
   const active = s.journey.pin === site.id;
   const message = isard
-    ? "Cherche l’isard dans les éboulis et garde-le en vue depuis le sol."
-    : up >= 1500 ? "Seuil déjà franchi. Relève ce défi lors de ta prochaine sortie."
-    : "Atteins 1 500 m de montée en une sortie, avant de dormir.";
+    ? isardHint
+    : up >= 1500 ? "Seuil déjà franchi. Relève ce défi après une nuit complète."
+    : "Atteins 1 500 m de montée avant de dormir.";
   return `<div class="av-quest-detail" tabindex="-1">
     ${questTitle(s, site, active ? "Défi suivi" : "Défi")}
     <p>${message}</p>
@@ -221,6 +314,7 @@ function challengeDetail(s, site) {
     ${active ? "" : note(isard
       ? `${drops(s.journey.rewards.animal)} pour l’observation, ${num(site.prize)} si tu suis ce défi.`
       : `Suis ce défi avant de franchir le seuil pour gagner ${drops(site.prize)}.`)}
+    ${expeditionHint(s, site)}
     ${actions(pin(s, site), button(isard ? "animals" : "athlete", isard ? "Voir la faune" : "Mes aptitudes"))}
   </div>`;
 }
@@ -450,21 +544,31 @@ function checklist(item, s, missing, group, checks) {
   </section>`;
 }
 
+function gpsLabel(s, site, partial) {
+  if (partial) return "GPS jusqu’au passage";
+  return site.kind !== "loop" && !s.journey.pin ? "GPS seul" : "Partir quand même";
+}
+
 function departure(s, item, editing, short) {
   const { site, route, reason, advisory } = item;
   const blocked = reason && !advisory;
   const partial = blocked && route.access.firstBlock;
   const party = minParty(item) > s.status.size;
   const other = s.journey.pin && s.journey.pin !== site.id;
-  const activate = !blocked && site.kind !== "loop" && s.journey.pin !== site.id && !site.paidToday;
+  const activate = s.here?.guarded && !blocked && site.kind !== "loop" && s.journey.pin !== site.id && !site.paidToday;
   let primary, secondary = "";
   if (editing) {
-    primary = main("quest-ready", "Retour à l’expédition", site.id);
+    primary = s.preparingGoal === site.id ? main("group-return", "Retour au groupe", site.id)
+      : main("quest-ready", "Retour à l’expédition", site.id);
+  } else if (s.preparingGoal === site.id) {
+    primary = main("quest-pack", "Préparer mon sac", site.id);
   } else if (party || short || blocked) {
     primary = party ? partners(site.id) : main("quest-pack", "Préparer mon sac", site.id);
-    secondary = button("gps", partial ? "GPS jusqu’au passage" : "Partir quand même", site.id);
+    secondary = button("gps", gpsLabel(s, site, partial), site.id);
+  } else if (activate && s.canPropose) {
+    primary = button("gps", "GPS seul", site.id);
   } else if (activate) {
-    primary = main("quest-start", other ? "Remplacer et partir" : "Activer et partir", site.id);
+    primary = main("quest-start", other ? "Remplacer et partir" : "Démarrer et suivre le GPS", site.id);
     secondary = button("gps", other ? "Partir sans changer" : "Partir sans objectif", site.id);
   } else primary = gps(s, item);
   const hint = editing || partial ? "" :
@@ -503,12 +607,12 @@ function routeDetail(s, item, advice, alternative, stock) {
   if (suggest || (resting && !editing && group <= s.status.size)) {
     const primary = suggest ? (alternative ? main("quest", "Voir " + alternative.site.name, alternative.site.id)
       : main("passages", "Comparer les voies")) : main("dorm", "Se reposer");
-    const secondary = canStart && !advice ? button("gps", gate.firstBlock ? "GPS jusqu’au passage" : "Partir quand même", site.id) : "";
+    const secondary = canStart && !advice ? button("gps", gpsLabel(s, site, gate.firstBlock), site.id) : "";
     footer = `<div class="av-depart"><div class="av-launch">${primary}${secondary}</div></div>`;
   } else if (atHut && (free || approach || editing)) footer = departure(s, item, editing, short);
   else if (free) footer = gps(s, item);
   else if (approach && s.status.gps !== false)
-    footer = button("gps", gate.firstBlock ? "GPS jusqu’au passage" : "Partir quand même", site.id);
+    footer = button("gps", gpsLabel(s, site, gate.firstBlock), site.id);
   const scope = route?.forecast?.round ? "Provisions aller-retour" : loop ? "Provisions pour la boucle" : undefined;
   const milestones = nextGoals(s.journey).filter(g => g.badge && g.remaining <= (g.axis ? route?.up : route?.metres));
   const heading = `<div class="av-quest-detail" tabindex="-1" data-target="${esc(site.id)}">
@@ -527,10 +631,12 @@ function routeDetail(s, item, advice, alternative, stock) {
     ${forecast(s, site, route.forecast)}
     ${gearLinks}${footer}</div>`;
   return `${heading}
-    ${atHut && !loop && group <= s.status.size && !advice ? actions(partners(site.id)) : ""}
-    ${atHut && !packInFooter ? button("quest-pack", "Préparer mon sac", site.id) : ""}
+    ${atHut && !packInFooter && s.preparingGoal !== site.id ? button("quest-pack", "Préparer mon sac", site.id) : ""}
+    ${expeditionHint(s, site)}
     ${markers(s, site)}
     ${route ? routeSketch(route) : ""}
+    ${atHut && !loop && group <= s.status.size && !advice && !s.preparingGoal
+      ? '<details class="av-find-party"><summary>Rencontres au refuge</summary>' + actions(partners(site.id)) + '</details>' : ""}
     ${fallback}
     ${group > s.status.size && !held(s) && (!atHut || !approach) ? actions(partners(site.id)) : ""}
     ${site.kind === "sommet" && trackedTotal(s, site, route) >= 5
@@ -600,19 +706,26 @@ function guardian(s, trips, choice, easy, detail) {
     <p>${esc(tip)}</p>
     ${localLinks.length ? actions(...localLinks) : ""}
     <h4>Progression</h4>
-    ${note((last ? "Dernière sortie · " + num(last.ascentM) + " m de D+. " : "") + "Le D+ améliore ton aptitude en montée. Tes progrès s’appliquent après une nuit.")}
+    ${note((last ? "Dernière étape · " + num(last.ascentM) + " m de D+. " : "") + "Le D+ améliore ton aptitude en montée. Tes progrès s’appliquent après une nuit.")}
     ${actions(button("athlete", "Mes rangs"), button("animals", "Faune"))}
   </div>`;
 }
 
 export function expeditions(view, s, ui, command) {
   const advice = view === "advice";
-  if (!s.here?.guarded || !s.offers)
+  if ((advice && !s.here?.guarded) || !s.offers)
     return note(advice ? "Rejoins un gardien pour en savoir plus." : "Ouvre le tableau dans un refuge gardé.");
+  if (!s.here?.guarded && !s.journey.pin) return note("Entre dans un refuge pour démarrer une expédition.");
   const trips = ui.trips || previewOffers(s, command);
   const open = trips.filter(item => !item.reason).sort((a, b) => a.route.seconds - b.route.seconds);
   const easy = open.find(item => item.site.kind !== "sommet") || open[0];
   const goals = challenges(s).map(site => ({ site }));
+  if (!s.here?.guarded) {
+    const current = [...trips, ...goals].find(item => item.site.id === s.journey.pin);
+    if (!current) return note("Objectif indisponible.");
+    const detail = current.site.goal ? challengeDetail(s, current.site) : routeDetail(s, current, false, null);
+    return `<div class="av-quests" data-chosen>${detail}</div>`;
+  }
   const all = advice ? trips : [...trips, ...goals];
   const find = id => all.find(item => item.site.id === id);
   const selected = find(ui.quest);

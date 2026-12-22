@@ -12,6 +12,7 @@ use pyren3d_terrain::{
     trail_mode::{glb::GlbMesh, skeleton::Rig},
 };
 mod adventure;
+pub(crate) use adventure::storage::StorageClock;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
 enum Place {
@@ -163,6 +164,11 @@ impl Outfit {
 // Two virtual joints after the asset's skeleton let the poles swing with
 // each palm while keeping their tips towards the ground, not the wrist axis.
 pub const JOINTS: usize = 32;
+// runner.glb uses 25 joints. The local pack shot uses the three spare
+// matrices only while its dynamic equipment is present.
+const ITEM: usize = JOINTS - 7;
+const FLAP: usize = JOINTS - 6;
+const STRAPS: usize = JOINTS - 5;
 pub(crate) const COLLAR: usize = JOINTS - 4;
 pub(crate) const BAG: usize = JOINTS - 3;
 const LEFT: usize = JOINTS - 2;
@@ -193,7 +199,7 @@ impl Wardrobe {
     }
 
     pub fn new(rig: &Rig, original: &GlbMesh) -> Option<Self> {
-        if rig.joint_count() > COLLAR {
+        if rig.joint_count() > ITEM {
             return None;
         }
         let joint = |n: &str| rig.names.iter().position(|name| name == n);

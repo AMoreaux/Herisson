@@ -8,6 +8,40 @@ use pyren3d_terrain::{
 const OUTFIT: [u8; 7] = [1, 3, 2, 2, 0, 1, 0];
 const HUT: &str = "way/220270171";
 
+// Exercise the real JS model producer in native tests, without a WebGPU device.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn grip_mesh(item: Article) -> Vec<f32> {
+    let output = std::process::Command::new("node")
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args([
+            "--input-type=module",
+            "-e",
+            r#"
+            import { gripMesh } from "./gear-models.js";
+            const [id,kind,capacity] = process.argv.slice(1);
+            const mesh=gripMesh(id,kind,Number(capacity));
+            process.stdout.write(Buffer.from(mesh.buffer,0,mesh.byteLength));
+        "#,
+            "--",
+            item.id,
+            item.kind,
+            &item.capacity.to_string(),
+        ])
+        .output()
+        .expect("Node is required for catalogue model tests");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(!output.stdout.is_empty() && output.stdout.len().is_multiple_of(40));
+    output
+        .stdout
+        .chunks_exact(4)
+        .map(|p| f32::from_ne_bytes(p.try_into().unwrap()))
+        .collect()
+}
+
 fn model() -> Wardrobe {
     let glb = parse_glb(include_bytes!("../../../assets/runner.glb")).unwrap();
     let rig = Rig::from_glb(&glb).unwrap();
@@ -332,4 +366,146 @@ fn axe_switches_hands_in_both_local_and_shared_looks() {
     assert_eq!(public["models"][6], axe);
     assert_eq!(public["models"][7], "salomon-soft-flask-500-42");
     assert_eq!(Outfit::remote_look(&public).unwrap(), look);
+}
+
+#[test]
+fn storage_pose_uses_the_real_pack_and_resumes_at_the_saved_tick() {
+    let glb = parse_glb(include_bytes!("../../../assets/runner.glb")).unwrap();
+    let rig = Rig::from_glb(&glb).unwrap();
+    let mut wardrobe = model();
+    let mut run = run();
+    let mut pack = Pack::default();
+    let bar = "clif-bar-chocolate-chip";
+    change(&mut pack, &mut run, "buy", "sac-rando-20", "worn");
+    change(&mut pack, &mut run, "buy", bar, "bag");
+    change(
+        &mut pack,
+        &mut run,
+        "buy",
+        "kiprun-trail-carbone-120",
+        "hand",
+    );
+    let cmd = serde_json::json!({"op":"move","id":bar,"slot":"shortleft"});
+    change(&mut pack, &mut run, "buy", "short-trail", "worn");
+    pack.apply(&mut run, &mut 0, None, false, &cmd).unwrap();
+    let mut clock = StorageClock::default();
+    let mut acc = Default::default();
+    let mut previous: Option<Vec3> = None;
+    let mut zipper = false;
+    let mut rummage = false;
+    for frame in 0..400 {
+        let Some(motion) = clock.sample(&pack) else {
+            break;
+        };
+        let cue = motion.sound();
+        zipper |= cue["zip"].as_f64().is_some_and(|x| x > 0. && x < 1.);
+        let mut look = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
+        let mut pose = rig.sample(0, 0.);
+        motion.pose(&rig, &mut pose, look, 0.06);
+        let mut joints = [[0.; 16]; JOINTS];
+        for (slot, m) in joints.iter_mut().zip(rig.skin_matrices(&pose)) {
+            *slot = m;
+        }
+        motion.prepare(&mut look);
+        wardrobe.update(look, &mut joints, |_, _| 0.06);
+        motion.equipment(&wardrobe, look, &mut joints, |_, _| 0.06);
+        assert!(joints.iter().flatten().all(|n| n.is_finite()));
+        let bag = Mat4::from_cols_array(&joints[BAG]);
+        let pos = bag.transform_point3(Vec3::new(0., 1.292, -0.147));
+        if let Some(last) = previous {
+            assert!(pos.distance(last) < 0.12, "{frame}: {last:?} {pos:?}");
+        }
+        previous = Some(pos);
+        if frame == 0 {
+            assert_eq!(joints[BAG], joints[wardrobe.back as usize]);
+        }
+        if cue["zip"] == 1. {
+            assert!((pos.y - 0.06 - 0.237).abs() < 0.001);
+            assert_ne!(joints[FLAP], joints[BAG]);
+            assert_ne!(joints[STRAPS], joints[BAG]);
+            assert!(joints[LEFT][12] > 0.4 && joints[RIGHT][12] < -0.4);
+            let face = Mat4::from_cols_array(&joints[wardrobe.head as usize])
+                .transform_point3(Vec3::new(0., 1.61, 0.11));
+            let lid =
+                Mat4::from_cols_array(&joints[FLAP]).transform_point3(Vec3::new(0., 1.497, -0.175));
+            assert!(face.distance(lid) > 0.21, "{face:?} {lid:?}");
+            assert!(motion.camera(Vec3::ZERO, 0., 0.46).unwrap().2 > 3.);
+            rummage |= Mat4::from_cols_array(&joints[ITEM]).x_axis.length() > 0.9;
+        }
+        let step = pyren3d_terrain::aventure::frame(&mut acc, 1. / 60.);
+        clock.advance(step);
+        for _ in 0..step.steps {
+            pack.tick(&mut run);
+        }
+        if frame == 160 {
+            let before = clock.sample(&pack).unwrap().sound();
+            pack = serde_json::from_value(serde_json::to_value(&pack).unwrap()).unwrap();
+            assert_eq!(clock.sample(&pack).unwrap().sound(), before);
+        }
+    }
+    assert!(zipper && rummage);
+    assert_eq!(pack.busy_s(), 0);
+    assert!(clock.sample(&pack).is_none());
+    let eat = serde_json::json!({"op":"eat","id":bar});
+    clock.start(pack.quick_action(&eat));
+    pack.apply(&mut run, &mut 0, None, false, &eat).unwrap();
+    let mut moved = false;
+    for _ in 0..110 {
+        let Some(motion) = clock.sample(&pack) else {
+            break;
+        };
+        assert!(motion.quick() && motion.camera(Vec3::ZERO, 0., 1.).is_none());
+        let mut pose = rig.sample(1, 0.24);
+        let g = rig.globals(&pose);
+        motion.pose(
+            &rig,
+            &mut pose,
+            Outfit::adventure(&run.rt, false, OUTFIT, &pack),
+            0.,
+        );
+        let after = rig.globals(&pose);
+        for name in ["foot_l", "foot_r", "hand_r"] {
+            let i = rig.names.iter().position(|n| n == name).unwrap();
+            assert_eq!(g[i], after[i]);
+        }
+        let i = rig.names.iter().position(|n| n == "hand_l").unwrap();
+        moved |= g[i] != after[i];
+        clock.advance(pyren3d_terrain::aventure::frame(&mut acc, 1. / 60.));
+    }
+    assert!(moved && clock.sample(&pack).is_none());
+}
+
+#[test]
+fn the_last_snack_keeps_its_catalogue_mesh_from_pocket_to_palm() {
+    let mut run = run();
+    let mut pack = Pack::default();
+    let mut model = model();
+    change(&mut pack, &mut run, "buy", "short-trail", "worn");
+    let faces = |m: &GlbMesh, joint: usize| {
+        m.joints
+            .iter()
+            .enumerate()
+            .filter(|(_, j)| j[0] as usize == joint)
+            .map(|(i, _)| (m.positions[i], m.colors[i]))
+            .collect::<Vec<_>>()
+    };
+    for id in ["clif-bar-chocolate-chip", "maurten-gel-100"] {
+        change(&mut pack, &mut run, "buy", id, "hand");
+        let held = redraw(&mut model, Outfit::adventure(&run.rt, false, OUTFIT, &pack));
+        let expected = faces(&held, LEFT);
+        assert!(expected.len() > 100);
+        change(&mut pack, &mut run, "move", id, "shortleft");
+        let eat = serde_json::json!({"op":"eat","id":id});
+        let mut clock = StorageClock::default();
+        clock.start(pack.quick_action(&eat));
+        pack.apply(&mut run, &mut 0, None, false, &eat).unwrap();
+        assert_eq!(pack.count(id), 0);
+        let mut look = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
+        let public = look.public_look();
+        clock.sample(&pack).unwrap().prepare(&mut look);
+        assert_eq!(look.public_look(), public);
+        let lifted = redraw(&mut model, look);
+        assert_eq!(faces(&lifted, ITEM), expected);
+        assert!(faces(&lifted, LEFT).is_empty());
+    }
 }
