@@ -238,6 +238,16 @@ test("la fiche du volet estime la prime du lieu suivi et distingue la distance �
   assert.equal(expeditionProgress({ ...s.status, quest: "" }), "");
 });
 
+test("le GPS vers l’objectif porte seul le nom du sommet et la distance restante", () => {
+  const objective = { ...summit, name: "Pic Penjat", alt: 2113, distance: 1320 };
+  const j = { quest: objective.id, objective, guidedQuest: true };
+  assert.equal(expeditionProgress(j), "Sommet · 2 113 m");
+  assert.equal(expeditionProgress({ ...j, recording: { paused: true } }), "Sommet · 2 113 m");
+  assert.equal(expeditionProgress({ ...j, guidedQuest: false }), "Pic Penjat · 1,32 km à vol d’oiseau");
+  assert.equal(expeditionProgress({ ...j, objective: hut }), "");
+  assert.equal(expeditionProgress({ ...j, quest: lake.id, objective: { ...lake, alt: null } }), "Lac");
+});
+
 test("les fiches distinguent l’objectif du suivi de la sortie", () => {
   for (const quest of ["isard", "lake"]) {
     const s = fresh();

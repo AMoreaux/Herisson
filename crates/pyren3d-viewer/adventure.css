@@ -1117,6 +1117,12 @@ body[data-adventure] #refuge-card .tc-close {
   cursor: pointer;
 }
 #av-compass button:disabled { pointer-events: none; opacity: 1; }
+/* Keep the bearing when the panel folds or the mobile slider changes pages.
+   A manually pinned bearing has its own dismiss button and stays accessible. */
+body:has(
+  #rh-navigation > .rh-fold[aria-expanded=true] ~ #rh-stats-info .av-quest-panel[data-site],
+  #rh-sheet-body:not([hidden]) #rh-field:not([data-inactive]) .av-quest-panel[data-site]
+) #av-compass .av-bearing:disabled { display: none; }
 #av-compass .av-dial { width: 76px; border-radius: 50%; }
 #av-compass .av-dial span {
   display: block;
@@ -2023,6 +2029,11 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
     & button { color: var(--rh-soft); }
     & [data-action="more"] { color: #9adace; }
     & [data-action="confirm"] { color: #ffab97; }
+  }
+  & .av-quest-panel[data-guided] #av-expedition {
+    & .av-brief-hint { display: none; }
+    & .av-illustration { width: 36px; }
+    & .av-gain { margin: 0; }
   }
   & .av-quest-panel:not([hidden]) + .av-recording {
     margin-top: 3px;

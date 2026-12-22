@@ -122,7 +122,7 @@ impl Adventure {
         "meal":matches!(times,Some(Etat::Ouvert{..})),
         "hours":times.zip(site.hut.as_ref()).map(|(e,h)|e.pill(h.kind))})
     }
-    pub(in crate::app) fn status(&self, p: [f64; 2]) -> Value {
+    pub(in crate::app) fn status(&self, p: [f64; 2], guidance: Option<(&str, [f64; 2])>) -> Value {
         let here = self.shelter(p);
         let door = self
             .nearby_door(p)
@@ -132,10 +132,13 @@ impl Adventure {
         } else {
             None
         };
-        let objective = self
-            .atlas
-            .get(self.journey.objective())
-            .or_else(|| self.nearby_door(p).filter(|site| !site.at_door(p)));
+        let quest = self.atlas.get(self.journey.objective());
+        let objective = quest.or_else(|| self.nearby_door(p).filter(|site| !site.at_door(p)));
+        // A resumed path keeps its endpoint. Check it as well as the name to
+        // distinguish namesakes, including lakes with several possible arrivals.
+        let guided = quest.zip(guidance).is_some_and(|(site, (name, end))| {
+            site.name == name && distance(end, site.target(end)) < 1.
+        });
         let mut status = json!({"watch":self.pack.tracks_enabled(),"gps":self.pack.gps(),
             "lifetime":self.journey.lifetime_metres(),
             "planStep":self.book.plan.completed(),
@@ -168,6 +171,7 @@ impl Adventure {
         }
         status["recording"] = self.journey.recording();
         status["quest"] = json!(self.journey.objective());
+        status["guidedQuest"] = json!(guided);
         status["climbed"] = json!(self.physio.run.rt.session.ascent_m);
         status["following"] = json!(self.follow.as_ref().map(|f| &f.id));
         status
@@ -273,7 +277,7 @@ impl Adventure {
             _ => PackView::Summary,
         };
         let mut state = json!({"avatar":self.avatar,"here":local,"journey":self.journey.ui(run),
-            "status":self.status(p),
+            "status":self.status(p, None),
             "time":run.clock_s,"distance":run.rt.session.distance_m,"ascent":run.rt.session.ascent_m,
             "heart":run.last_readout.map(|x|x.hr),"trip":self.trip_id,"p":p,"fatigue":run.rt.visible_fatigue()});
         let seller = remote.or(guarded).map(|site| site.id.as_str());

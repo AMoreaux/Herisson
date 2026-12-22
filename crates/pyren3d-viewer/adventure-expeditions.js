@@ -223,11 +223,17 @@ function questTitle(s, site, label, route) {
 
 const isardHint = "Cherche l’isard dans les éboulis et garde-le en vue depuis le sol.";
 
+function siteSummary(site) {
+  const alt = site.alt && (site.estimated ? "≈ " : "") + num(site.alt) + " m";
+  return [kinds[site.kind] || "Objectif", alt].filter(Boolean).join(" · ");
+}
+
 export function expeditionProgress(j) {
   if (j.quest === "isard") return "Observer un isard";
   if (j.quest === "dplus1500") return "D+ " + num(Math.floor(j.climbed)) + " / 1 500 m";
-  return j.quest && j.objective?.id === j.quest
-    ? j.objective.name + " · " + metres(j.objective.distance) + " à vol d’oiseau" : "";
+  if (!j.quest || j.objective?.id !== j.quest) return "";
+  return j.guidedQuest ? siteSummary(j.objective)
+    : j.objective.name + " · " + metres(j.objective.distance) + " à vol d’oiseau";
 }
 
 // Fetch the briefing only on opening. Distance and ascent come from the live HUD.
@@ -239,14 +245,14 @@ export function expeditionCard(s, command) {
   const { site, route } = challenge ? { site: challenge } : assessTrip(s, target, command);
   const ascent = id === "dplus1500";
   const hint = id === "isard" ? isardHint : ascent ? "Cumule 1 500 m de D+ avant la nuit."
-    : [kinds[site.kind], site.alt && (site.estimated ? "≈ " : "") + num(site.alt) + " m"].filter(Boolean).join(" · ");
+    : siteSummary(site);
   const prize = reward(s, site, route);
   const label = challenge ? "Récompense" : route?.forecast?.expedition ? "Gain estimé" : "Hors prime";
   return `<div class="av-brief">
     ${art(site.kind || id)}
     <div>
       <div class="av-gain">${prize ? label + prize : "Récompense déjà reçue"}</div>
-      ${esc(hint)}
+      <span class="av-brief-hint">${esc(hint)}</span>
       ${ascent ? '<progress aria-label="Dénivelé cumulé" max="1500"></progress>' : ""}
     </div>
   </div>

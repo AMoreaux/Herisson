@@ -259,6 +259,8 @@ export function mountActivity(load, command, notice) {
       }
     }
     objective.hidden = !goal;
+    objective.toggleAttribute("data-site", !!quest && j.objective?.id === quest);
+    objective.toggleAttribute("data-guided", !!j.guidedQuest);
     setText(buttons.details.querySelector("span"), goal);
     buttons.start.hidden = !!r;
     buttons.pause.hidden = !r || r.paused;
