@@ -369,6 +369,8 @@ test("walking grade uses the unrounded rise over run and disappears when swimmin
   assert.equal(slopePercent({ slope: -0.001 }), "0 %");
   assert.equal(slopePercent({ slope: 0.1, swimming: true }), "");
   assert.equal(slopePercent({}), "");
+  assert.equal(slopePercent({ metrics: { paceOrSlope: "6 %" } }), "6 %");
+  assert.equal(slopePercent({ metrics: { paceOrSlope: "8°" } }), "");
 });
 
 test("the Aventure strip shows distance, ascent, pulse and pause status", () => {

@@ -428,6 +428,7 @@ const markup = () => `
     <div id="rh-readings" hidden></div>
     ${press("stats",'<span class="rh-course">'+icon("heart")+'<b id="rh-pulse"></b> bpm</span><span class="rh-discovery">'+icon("ridge")+'<b id="rh-elevation"></b></span><span id="rh-covered"></span><span id="rh-stats-label">Mesures</span>'+icon("arrow"),'id="rh-stats" aria-controls="rh-stats-info" aria-expanded="false"')}
     <section id="rh-stats-info" hidden aria-label="Mesures en direct">
+    <strong class="rh-outing" title="La sortie se termine après un sommeil complet ou en cas de secours ou de décès.">Sortie en cours</strong>
     <div class="rh-health rh-discovery" aria-label="Mesures du parcours">
     <div>${icon("ridge")}<span>Altitude</span><b id="rh-alt"></b></div>
     <div>${icon("up")}<span>Dénivelé +</span><b id="rh-climb"></b></div>
@@ -1865,6 +1866,7 @@ function init() {
     const history = by("rh-history");
     history.style.display = points.trim().includes(" ") ? "block" : "none";
     history.firstElementChild.setAttribute("points", points);
+    by("rh-walk").parentElement.hidden = !!s.adventure && !s.swimming;
     set("rh-walk", s.swimming ? "Brasse" : s.velocity ? "En mouvement" : "À l’arrêt");
     set("rh-slope", s.swimming ? (s.velocity ? s.metrics.paceOrSlope + " /100 m" : "Sur place") : [s.metrics.paceOrSlope, slopePercent(s)].filter(Boolean).join(" · "));
     set("rh-velocity", num(s.velocity * 3.6, 1) + " km/h");

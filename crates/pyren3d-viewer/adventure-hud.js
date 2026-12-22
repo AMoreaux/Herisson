@@ -218,7 +218,11 @@ export function mountForm(root) {
 export { fatigueLevel } from "./race-vitals.js";
 
 export function slopePercent(s) {
-  if (s.swimming || !Number.isFinite(s.slope)) return "";
+  if (s.swimming) return "";
+  if (!Number.isFinite(s.slope)) {
+    const grade = String(s.metrics?.paceOrSlope ?? "").trim();
+    return /^[+-]?\d+(?:[.,]\d+)?\s*%$/.test(grade) ? grade : "";
+  }
   const percent = Math.sign(s.slope) * Math.round(Math.abs(s.slope) * 100);
   return (percent > 0 ? "+" : "") + percent + " %";
 }

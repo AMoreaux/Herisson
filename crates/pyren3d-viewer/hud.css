@@ -2605,6 +2605,16 @@ body[data-mobile]:has(#rh-map-toggle:not([hidden])) #av-feed { margin-top: 24px;
   & .rh-display button::after { content: attr(aria-label); font-size: 12px; }
 }
 
+#race-hud:not([data-view="adventure"]) .rh-outing { display: none; }
+#race-hud[data-view="adventure"] {
+  & .rh-outing { display: block; font-size: 13px; margin-bottom: 6px; color: #ffb078; }
+  & #rh-stats-info .rh-data[hidden] { display: none; }
+  & .rh-effort > .rh-between { flex-wrap: wrap; column-gap: 6px; }
+  & #rh-target { min-width: 0; }
+  & #rh-current-pace { font-size: 12px; color: #e4eff8; white-space: nowrap; }
+  & #rh-readings .is-strained { border-radius: 3px; }
+}
+
 /* Desktop Adventure uses one draggable surface per task. */
 #race-hud:not([data-view="adventure"]) .rh-dock { display: none; }
 body:not([data-mobile]) #race-hud[data-view="adventure"] {
@@ -2638,7 +2648,22 @@ body:not([data-mobile]) #race-hud[data-view="adventure"] {
     & #rh-field { display: flex; flex-direction: column; }
     & :is(#rh-move-help, #rh-adventure > div:not(#rh-form)) { display: none; }
     & #rh-adventure { float: right; width: 62px; padding: 0; margin: 0 0 0 12px; border: 0; }
-    & .rh-effort { border-top: 1px solid var(--rh-line); padding-top: 8px; }
+    & :is(#rh-readings, #rh-stats-info, .rh-effort) {
+      border-radius: 0;
+      overflow: visible;
+      backdrop-filter: none;
+    }
+    & #rh-readings { padding-inline: 4px; }
+    @media (max-width: 1120px) {
+      & #rh-readings :is(.tv-caption, .tv-caption b) { font-size: 12px; }
+      & #rh-adventure:has(#rh-form) { width: 52px; margin-left: 6px; }
+    }
+    & .rh-effort {
+      background: transparent;
+      border-radius: 0;
+      border-top: 1px solid var(--rh-line);
+      padding: 8px 4px 2px;
+    }
     & .rh-effort > .rh-between { min-height: 34px; }
     & #rh-readings .tv-gauge-list { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 1px 16px; }
     & #rh-stop-walk { border-radius: 10px; padding: 4px; }
@@ -2718,7 +2743,7 @@ body:not([data-mobile]) #race-hud[data-view="adventure"] {
   & #rh-hotbar #rh-quick {
     gap: 6px;
     & button:not(#rh-portions) {
-      flex: 1 1 76px;
+      flex: 1 1 68px;
       min-height: 62px;
       height: auto;
       padding: 5px 3px;
@@ -2750,9 +2775,10 @@ body:not([data-mobile]) #race-hud[data-view="adventure"] {
     background: #ffad63;
     box-shadow: 0 0 0 2px #142434;
   }
+  & #rh-hotbar [data-need] { outline-offset: -1px; }
+  & #rh-character .is-strained { outline-offset: 3px; }
   & #rh-hotbar [data-need], & #rh-character .is-strained {
     outline: 1px solid #ffad6399;
-    outline-offset: -1px;
     @media (prefers-reduced-motion: no-preference) {
       animation: rh-attention 1.15s ease-in-out 2;
     }
