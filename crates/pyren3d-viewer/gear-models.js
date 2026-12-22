@@ -1067,6 +1067,12 @@ export function addGear(g, item, worn) {
       }
       break;
     case "rope":
+      if (worn && item.slot === "hand") {
+        for (let i = 0; i < 6; i++)
+          loop(0.295, 0.675, 0.115 + i * 0.014, 0.094, 0.164, 0.01, i % 2 ? color : accent);
+        box(0.295, 0.675, 0.15, 0.21, 0.045, 0.096, color);
+        break;
+      }
       for (let i = 0; i < 6; i++)
         loop(0, 1.16, -0.28 - i * 0.016, 0.123 + i * 0.005, 0.188, 0.012, i % 2 ? color : accent);
       for (let i = -2; i <= 2; i++) box(0, 1.16 + i * 0.017, -0.32, 0.169, 0.009, 0.058, i % 2 ? color : accent);

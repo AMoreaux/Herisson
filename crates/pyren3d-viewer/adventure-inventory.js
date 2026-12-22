@@ -992,15 +992,46 @@ function empty(s, ui) {
       ? main("shop", "Ouvrir la boutique") : note("Rejoins un refuge gardé pour t’équiper.")}</div>`;
 }
 
+const wornLabels = {
+  lamp: "Frontale", top: "Haut", middle: "Isolation", jacket: "Veste", bag: "Sac",
+  shorts: "Bas", shoes: "Pieds", crampons: "Crampons", harness: "Baudrier",
+  watch: "Montre", gps: "GPS", binoculars: "Jumelles", chart: "Carte",
+};
+
+function fieldCharacter(stock, handsFree) {
+  const order = Object.keys(wornLabels);
+  const worn = stock.filter(i => i.slot === "worn").sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+  const hands = stock.filter(i => i.slot === "hand");
+  const slot = (i, label) => {
+    const name = esc(fullName(i));
+    return `<button data-av="pick" data-id="${esc(i.id)}" title="${name}" aria-label="${esc(label)} · ${name}">
+      ${art(i)}<span>${esc(label)}</span></button>`;
+  };
+  const split = Math.ceil(worn.length / 2);
+  const clothes = worn.map(i => slot(i, wornLabels[i.kind] || i.name));
+  const held = hands.map(i => slot(i, i.kind === "poles" ? "Bâtons · 2 mains" : i.name + (i.qty > 1 ? " ×" + i.qty : "")));
+
+  return `<section class="av-walker" aria-label="Personnage équipé">
+    <h3>Sur moi</h3>
+    <div class="av-wear">
+      <div>${clothes.slice(0, split).join("")}</div>
+      <canvas data-model width="380" height="520" tabindex="0" aria-label="Tourner le personnage avec le doigt, la souris ou les flèches"></canvas>
+      <div>${clothes.slice(split).join("")}</div>
+    </div>
+    <h3>En main</h3>
+    <div class="av-hands">${'<span>Main libre</span>'.repeat(handsFree)}${held.reverse().join("")}</div>
+  </section>`;
+}
+
 function fieldPack(s, ui, wait) {
   const stock = inventoryRows(s, "pack");
+  const cargo = stock.filter(i => ["bag", "strap", "pocket"].includes(i.slot));
   const options = { section: "pack", query: ui.query, category: ui.category };
-  const rows = groups(options, stock);
-  const item = rows.find(([i]) => i.id === ui.selected)?.[0];
+  const rows = groups(options, cargo);
+  const item = stock.find(i => i.id === ui.selected);
   const sections = [
     ["Dans le sac", ["bag", "strap"]],
-    ["À portée de main", ["pocket", "hand"]],
-    ["Sur moi", ["worn"]],
+    ["Poches", ["pocket"]],
   ];
   const contents = sections.map(([title, slots]) => {
     const cards = rows.filter(([i]) => slots.includes(i.slot)).map(group => tile(group, item?.id, "pack")).join("");
@@ -1010,10 +1041,13 @@ function fieldPack(s, ui, wait) {
   const tools = fieldTools(s, false);
   return wait + loadout(s.pack) + `<div class="av-workbench av-field-pack" ${item ? "data-selected" : ""}>
     <div class="av-browse">
-      ${filtered || stock.length > 6 ? filters(options, stock) : ""}
-      <div class="av-list" tabindex="0" aria-label="Contenu du sac">
-        ${contents || (filtered ? empty(s, options) : '<p class="av-empty">Aucun objet emporté.</p>')}
-        ${!filtered && tools ? `<div class="av-field-tools">${tools}</div>` : ""}
+      ${filtered || cargo.length > 6 ? filters(options, cargo) : ""}
+      <div class="av-list" tabindex="0" aria-label="Sac et équipement">
+        <div class="av-cargo">
+          ${contents || (filtered ? empty(s, options) : `<p class="av-empty">${stock.length ? "Sac vide" : "Aucun objet emporté."}</p>`)}
+          ${!filtered && tools ? `<div class="av-field-tools">${tools}</div>` : ""}
+        </div>
+        ${item ? "" : fieldCharacter(stock, s.pack.handsFree)}
       </div>
     </div>
     ${item ? describe(item, s, options, [item]) : "<div hidden></div>"}

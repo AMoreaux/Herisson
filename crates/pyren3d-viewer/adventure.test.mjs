@@ -502,7 +502,8 @@ test("gear slots open a specific department and never sell from the trail", () =
   assert.match(renderBook("refuge", { ...state, status: {}, journey: {} }), /data-section="reserve"/);
   const trail = renderBook("pack", { ...state, here: null });
   assert.doesNotMatch(trail, /data-av="browse"/);
-  assert.doesNotMatch(trail, /Catalogue|Boutique|Coffre|data-av="section"|data-model/);
+  assert.doesNotMatch(trail, /Catalogue|Boutique|Coffre|data-av="section"/);
+  assert.match(trail, /data-model/);
   const catalogue=renderBook("shop",{...state,here:null,pack:{...state.pack,shop:[flask]}});
   assert.match(catalogue,/Flasque/);
   assert.doesNotMatch(catalogue,/data-av="pay"/);
@@ -678,7 +679,7 @@ test("field pack ignores stale kit edits on the trail and at unguarded huts", ()
   const pack = { items: [{ ...flask, slot: "pocket" }], plans: [plan], handsFree: 2 };
   for (const here of [null, { guarded: false }]) {
     const html = renderBook("pack", { here, pack }, { kit: { name: plan.name, updating: true } });
-    assert.match(html, /À portée de main[\s\S]*Flasque/);
+    assert.match(html, /Poches[\s\S]*Flasque/);
     assert.doesNotMatch(html, /Mes kits|Rando|coffre|catalogue|boutique/i);
     assert.doesNotMatch(html, /data-av="(kit-update|save|load|kit-new)"|av-config/);
   }
@@ -1391,7 +1392,7 @@ test("le sac de terrain ne montre que les objets emportés et leurs actions", ()
   const items = [hidden, food, { ...flask, waterMl: 400 }, { ...food, id: "shirt", name: "T-shirt", kind: "top", slot: "worn", qty: 1 }];
   const state = { pack: { items, shop: vendor.pack.shop, handsFree: 1, massG: 510, waterMl: 400 } };
   const render = selected => renderBook("pack", state, { section: "reserve", selected });
-  assert.match(render(), /Dans le sac[\s\S]*Barre[\s\S]*À portée de main[\s\S]*Flasque[\s\S]*Sur moi[\s\S]*T-shirt/);
+  assert.match(render(), /Dans le sac[\s\S]*Barre[\s\S]*Sur moi[\s\S]*T-shirt[\s\S]*data-model[\s\S]*En main[\s\S]*Main libre[\s\S]*Flasque/);
   assert.match(render(food.id), /Manger/);
   assert.match(render(flask.id), /Boire/);
   for (const id of [food.id, hidden.id, flask.id])
@@ -1472,4 +1473,22 @@ test("the report retains activated ranks and separates paid and cancelled return
   assert.match(html, /Retour autonome.*47 gouttes/s);
   assert.match(html, /Prime de retour annulée.*12 gouttes/s);
   assert.doesNotMatch(renderBook("report", { journey, history: [{ at: 1700000000, cause: "Ancien" }] }), /Progrès au réveil/);
+});
+
+test("le personnage distingue les deux mains et les poches", () => {
+  const count = previewMesh(person).length;
+  for (const slot of ["hand", "pocket"]) {
+    const bottle = { ...flask, slot };
+    const one = previewMesh(person, [bottle]).length;
+    const two = previewMesh(person, [bottle, { ...bottle, id: "seconde" }]);
+    assert.equal(two.length, count + 2 * (one - count));
+    assert.ok(two.slice(count, one).every(([a]) => a[0] > 0));
+    assert.ok(two.slice(one).every(([a]) => a[0] < 0));
+  }
+  const pair = previewMesh(person, [{ kind: "crampons", slot: "strap" }]).slice(count);
+  assert.ok(pair.length && pair.every(([a]) => a[1] > 0.9 && a[2] < -0.2));
+  const poles = { ...flask, id: "poles", kind: "poles", name: "Bâtons" };
+  const page = renderBook("pack", { pack: { items: [poles], handsFree: 0 } });
+  assert.match(page, /Bâtons · 2 mains/);
+  assert.doesNotMatch(page, /Main libre/);
 });
