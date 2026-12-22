@@ -1,3 +1,4 @@
+import { audioOutput } from "./master-audio.js";
 import { mobileFrameDue } from "./mobile.js";
 import { courses } from "./race-catalog.js";
 import { isCircuit } from "./itineraries.js";
@@ -177,7 +178,7 @@ export function footsteps() {
         filter = context.createBiquadFilter();
       source.buffer = buffer;
       filter.frequency.value = 1050;
-      source.connect(filter).connect(context.destination);
+      source.connect(filter).connect(audioOutput(context));
       source.start();
     },
     destroy() {
