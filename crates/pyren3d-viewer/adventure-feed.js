@@ -7,6 +7,8 @@ const kinds = {
   unlock: ["Débloqué", "M6 10V7a6 6 0 0 1 12 0M4 10h16v11H4zM12 14v3"],
   rank: ["Rang acquis", "M3 19 10 5l4 8 2-4 5 10H3Z"],
   skill: ["Rang actif", "M4 17l8-8 8 8M4 10l8-8 8 8"],
+  descent: ["Sommet atteint", "M2 19 9 6l4 7 3-5 6 11ZM5 13h8"],
+  homecoming: ["Retour autonome", "M2 11 12 3l10 8M5 9v12h14V9M10 21v-7h4v7"],
   badge: ["Succès", "M6 3h12v5a6 6 0 0 1-12 0ZM6 5H2q0 7 6 7m10-7h4q0 7-6 7M12 14v6m-4 1h8"],
   party: ["Cordée", "M2 19 9 6l4 7 3-5 6 11ZM5 13h8"],
   goal: ["Défi", "M5 22V3h14l-3 5 3 5H5"],
@@ -51,12 +53,15 @@ function line(row) {
   return el;
 }
 
-export function highlight({ kind, name, count, target }) {
+export function highlight({ kind, name, count, target, promotion, amount }) {
+  if (kind === "descent") return ["Sommet atteint", name, "+" + drops(amount) + " en rentrant au refuge sans secours"];
+  if (kind === "homecoming") return ["Expédition accomplie", name, "+" + drops(amount) + " de prime de retour"];
   if (kind === "rank") return ["Rang acquis", name, "Actif après un sommeil complet"];
   if (kind === "skill") return ["Nouveau rang actif", name, "Tes aptitudes ont progressé"];
   if (kind !== "badge") return null;
   if (target && count === target)
     return ["Niveau Guide atteint · " + name, "Sponsorisé par le Hérisson", "∞ Gouttes illimitées"];
+  if (promotion) return ["Nouveau statut · " + count + " succès", promotion, name];
   const progress = count < target ? count + " / " + target + " succès vers le niveau Guide" : "";
   return ["Succès débloqué", name, progress];
 }

@@ -1260,7 +1260,10 @@ export function adventureDesk() {
           if (state.status.mapped !== j.mapped || state.status.room !== j.room) load("book", "", true);
           else {
             const fresh = command("info", { view: "book" });
+            const changed = state.journey.guideCount !== fresh.journey.guideCount ||
+              state.journey.pendingReturn !== fresh.journey.pendingReturn;
             state = fresh;
+            if (changed) paint(true);
             const metrics = content.querySelectorAll(".av-kpis b");
             [drops(fresh.journey.earned), num(fresh.pack.waterMl) + " ml", num(fresh.pack.massG) + " g"]
               .forEach((value,i) => { if (metrics[i]) setText(metrics[i],value); });

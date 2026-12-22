@@ -43,3 +43,10 @@ test("celebrate each rank and announce sponsorship only at the threshold", () =>
   assert.match(highlight({ kind: "rank", name: "Montée · 3" })[2], /sommeil/);
   assert.equal(highlight(effort), null);
 });
+
+test("promotions and returns distinguish promised and received rewards", () => {
+  const title = highlight({ kind: "badge", name: "3 km", count: 3, target: 30, promotion: "Randonneur" });
+  assert.deepEqual(title, ["Nouveau statut · 3 succès", "Randonneur", "3 km"]);
+  assert.match(highlight({ kind: "descent", amount: 47 })[2], /47 gouttes.*sans secours/);
+  assert.match(highlight({ kind: "homecoming", amount: 47 })[2], /47 gouttes de prime/);
+});

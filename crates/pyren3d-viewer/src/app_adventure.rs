@@ -651,7 +651,7 @@ impl App {
                 for title in badges.difference(&a.announced) {
                     count += 1;
                     publish_feed(json!({"kind":"badge","name":title,"amount":0,
-                        "count":count,"target":Journey::GUIDE_TARGET}));
+                        "count":count,"target":Journey::GUIDE_TARGET,"promotion":Journey::promotion(count)}));
                 }
                 a.announced.clone_from(badges);
             }
@@ -776,6 +776,9 @@ impl App {
                 site.iconic,
                 site.guarded(),
             );
+            if site.family == "sommet" && prize > 0 {
+                feed("descent", &site.name, a.journey.pending_return());
+            }
             let bonus = a.journey.collective(run, &site.id, a.party.partners());
             let label = if reached {
                 let label = if plan.next_id().is_none() {

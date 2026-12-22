@@ -53,6 +53,8 @@ fn effort_units((d, up): (f64, f64), (distance, ascent): (f64, f64)) -> u64 {
 struct Outing {
     #[serde(default)]
     camp_nap_taken: bool,
+    #[serde(default)]
+    return_paid: u64,
     earned_units: u64,
     active_s: u64,
     z2_s: u32,
@@ -65,6 +67,11 @@ struct Outing {
 pub struct Journey {
     /// Spendable balance. Shop transactions affect only this field.
     pub drops: u64,
+    // Pending summit bonuses span overnight camps, but never a rescue.
+    #[serde(default)]
+    pending_return: u64,
+    #[serde(default)]
+    autonomous_returns: u32,
     #[serde(default)]
     starter_received: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -151,6 +158,10 @@ impl Journey {
         }
     }
 
+    pub fn pending_return(&self) -> u64 {
+        self.pending_return
+    }
+
     /// Called only after crossing the door. The stamp is earned earlier, outside.
     pub fn enter_hut(
         &mut self,
@@ -166,6 +177,12 @@ impl Journey {
         {
             granted = pack.starter_kit(run)?;
             self.starter_received = true;
+        }
+        let bonus = std::mem::take(&mut self.pending_return);
+        if bonus > 0 {
+            self.autonomous_returns += 1;
+            self.outing.return_paid += bonus;
+            self.credit(bonus * DROP);
         }
         Self::balance_in_hut(run);
         Ok(granted)
@@ -200,6 +217,7 @@ impl Journey {
 
     pub fn valid(&self, run: &Sortie) -> bool {
         self.fraction < DROP
+            && self.pending_return <= u64::MAX / DROP
             && self.distress_s.is_none_or(|left| {
                 (0. ..=rest::SOS_SECONDS).contains(&left) && self.distress_cause(run).is_some()
             })
@@ -359,6 +377,7 @@ impl Journey {
             |stamp| json!(stamp),
         );
         json!({
+            "level":self.level(),"pendingReturn":self.pending_return,"autonomousReturns":self.autonomous_returns,
             "guide":self.sponsored(),"guideCount":self.guide_progress(),"guideTarget":Self::GUIDE_TARGET,
             "drops":self.drops, "earned":self.outing.earned_units/DROP, "rewards":rewards::ui(),
             "activeS":self.active_s, "distanceM":self.distance_m, "ascentM":self.ascent_m, "descentM":self.descent_m,

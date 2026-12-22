@@ -83,8 +83,11 @@ function publicPosition(me, profile) {
     stats.rank <= 5 &&
     Number.isInteger(stats.summits) &&
     stats.summits >= 0
-  )
+  ) {
     point.profile = { rank: stats.rank, summits: stats.summits };
+    if (typeof stats.title === "string" && /^(Promeneur|Randonneur|Trailer|Montagnard|Alpiniste|Expert|Élite|Guide du Hérisson)$/.test(stats.title))
+      point.profile.title = stats.title;
+  }
   return point;
 }
 
@@ -251,7 +254,7 @@ export function guests(world, room) {
   if (!world?.me || !room) return [];
   return [...world.peers.values()]
     .filter(p => !world.muted.has(p.id) && p.room === room && near(world.me, p))
-    .map(({ id, name, look }) => ({ id, name, look }));
+    .map(({ id, name, look, profile }) => ({ id, name, look, ...(profile?.title ? { title: profile.title } : {}) }));
 }
 
 export const roomGuests = room => guests(current?.world, room);
@@ -839,6 +842,7 @@ export function openPeople(view = "people", site) {
               " · " +
               Math.round(peer.distance) +
               " m" +
+              (stats?.title ? " · " + stats.title : "") +
               (stats ? " · Montée " + stats.rank + " · " + stats.summits + " sommets" : ""),
           );
           if (peer.nearby && !state.party.has(peer.id)) {
@@ -861,7 +865,7 @@ export function openPeople(view = "people", site) {
         }
         button(
           dialog,
-          state.profile ? "Masquer mon rang et mes sommets" : "Partager mon rang et mon nombre de sommets",
+          state.profile ? "Masquer mon statut, mon rang et mes sommets" : "Partager mon statut, mon rang et mon nombre de sommets",
           () => {
             state.profile = !state.profile;
             state.store();
