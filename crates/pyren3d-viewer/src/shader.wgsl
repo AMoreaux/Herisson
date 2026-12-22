@@ -98,6 +98,7 @@ var land_cover: texture_2d<f32>;
 
 @group(0) @binding(8) var map_lakes: texture_2d<f32>;
 @group(0) @binding(10) var contact_map: texture_2d<f32>;
+@group(0) @binding(12) var horizon_sampler: sampler;
 @group(0) @binding(11) var terrain_horizons: texture_2d<f32>;
 @group(0) @binding(7) var lake_relief: texture_2d<f32>;
 
@@ -141,6 +142,17 @@ fn ridge_noise(p: vec2<f32>) -> f32 {
     let c = hash33(vec3<f32>(i+vec2<f32>(0.0,1.0),0.7)).x;
     let d = hash33(vec3<f32>(i+vec2<f32>(1.0,1.0),0.7)).x;
     return mix(mix(a,b,uv.x),mix(c,d,uv.x),uv.y);
+}
+
+// Two intersecting fronts advected by the integrated weather displacement.
+// Sampling in world space keeps the same gust on the turf and plant roots
+// through camera changes, mesh regeneration and wind direction changes.
+fn meadow_gust(root: vec2<f32>) -> f32 {
+    let q = root-frame.cloud_sheet.xy*0.68;
+    let fold = sin(dot(q,vec2<f32>(0.087,-0.047)));
+    let front = sin(dot(q,vec2<f32>(0.115,0.158))+1.48*fold);
+    let wake = sin(dot(q,vec2<f32>(-0.31,0.21))+2.1*front);
+    return smoothstep(-0.37,0.98,0.78*front+0.38*wake+0.23*fold);
 }
 
 // Both rays toward the sky and rays from a slope toward the sun intersect
@@ -1251,6 +1263,48 @@ fn ground_chips(world: vec3<f32>, pixel: f32, mineral: f32, scatter_bias: f32,
 
 // A few planes of colour, defined in linear RGB. Height contours are
 // filtered in screen space and disappear before they alias at distance.
+// Two stacked RGBA8 fields, filtered independently at the atlas edges.
+// The first contains directional skylines, the second the height of the
+// terrain returning light. Both are baked once from the same elevation rays.
+fn horizon_uv(world: vec3<f32>) -> vec2<f32> {
+    let edge = 0.5/f32(textureDimensions(terrain_horizons).x);
+    let uv = (world.xz-frame.lake_grid.xy)*frame.lake_grid.z;
+    return clamp(uv,vec2<f32>(edge),vec2<f32>(1.-edge))*vec2<f32>(1.,0.5);
+}
+
+// Paired horizons distinguish a narrow ravine from an equally steep open
+// hillside. Only diffuse light is trapped, preserving sunlit ridgelines.
+fn basin_light(color: vec3<f32>, world: vec3<f32>, n: vec3<f32>, h: vec4<f32>,
+               uv: vec2<f32>, exposure: f32, cavity: f32) -> vec3<f32> {
+    let amount = (1.-night())*(1.-smoothstep(1.,2.,frame.sun_dir.w));
+    if amount <= 0. { return color; }
+    let sun = frame.sun_dir.xyz;
+    let shade = 1.-smoothstep(0.03,0.72,exposure);
+    let valley = dot(h.xy,h.zw);
+    let blocked = min(0.76,0.29*dot(h,h)+0.50*valley+0.48*cavity);
+    let ambient = color*(1.-blocked*(0.24+0.69*shade));
+    let clear = 1.-0.86*frame.atmosphere.x;
+    let walls = textureSampleLevel(terrain_horizons,horizon_sampler,uv+vec2<f32>(0.,0.5),0.);
+    let height = world.y+walls*2040.;
+    let normal = vec4<f32>(n.xz,-n.xz);
+    let toward = max(vec4<f32>(-sun.xz,sun.xz),vec4<f32>(0.));
+    let view = max(vec4<f32>(0.),0.38+normal*0.68);
+    let flux = view*h*(toward+0.37*max(0.,sun.y));
+    let snowline = min(2870.,frame.atmosphere.z);
+    let snow = smoothstep(vec4<f32>(snowline-135.),vec4<f32>(snowline+120.),height);
+    let stone = smoothstep(vec4<f32>(1910.),vec4<f32>(2430.),height);
+    let gold = frame.ridge_rim.w;
+    let granite = mix(vec3<f32>(1.,0.61,0.38),vec3<f32>(1.,0.30,0.115),gold);
+    let ice = mix(vec3<f32>(0.38,0.72,1.24),vec3<f32>(0.59,0.48,1.14),gold);
+    let green = vec3<f32>(0.21,0.48,0.24);
+    let mineral = dot(flux*(1.-snow),stone);
+    let grass = dot(flux*(1.-snow),1.-stone);
+    let returned = granite*mineral+green*grass+ice*dot(flux,snow)*1.32;
+    let gain = clear*frame.disc.w*(0.05+0.36*shade)*(1.-blocked*0.77);
+    let fill = returned*gain;
+    return mix(color,ambient+fill/(1.+2.4*fill),amount);
+}
+
 fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     let atlas = smoothstep(1.0, 2.0, frame.sun_dir.w);
     let day = daylight();
@@ -1263,12 +1317,12 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
         + 0.26*smoothstep(0.35,0.41,key);
     // Horizon elevation stored as sine in the four cardinal sectors.
     // The projected solid angle blocked by a sector scales with sine².
-    let h = textureSampleLevel(terrain_horizons,ortho_sampler,(world.xz-frame.lake_grid.xy)*frame.lake_grid.z,0.);
+    let basin_uv = horizon_uv(world);
+    let h = textureSampleLevel(terrain_horizons,horizon_sampler,basin_uv,0.);
     let occlusion = min(0.65,dot(h,h)*0.31);
     let sectors = max(vec4<f32>(sun.xz,-sun.xz),vec4<f32>(0.));
     let weights = sectors/max(dot(sectors,vec4<f32>(1.)),0.001);
     let skyline = dot(h,weights);
-    let opposite = dot(h,weights.zwxy);
     // Keep the precise depth comparison wherever the shadow map is live.
     // When the performance governor disables it, retain soft valley shadows.
     var visibility = ridge_visibility(world,n,sun);
@@ -1357,6 +1411,16 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     let growth = smoothstep(-0.26,0.37,grain+0.31*mottle+0.27*frame.pad1.w);
     let tussock = mix(vec3<f32>(1.24,1.09,0.76),vec3<f32>(0.60,0.91,0.86),growth);
     ground *= mix(meadow*mix(vec3<f32>(1.),tussock,close),vec3<f32>(granite),mineral);
+    // Grazing light catches the bent blades. Fade the wave before it
+    // becomes thinner than the terrain footprint, leaving the atlas still.
+    let breeze = smoothstep(0.35,11.,length(frame.wind.xy));
+    let pasture_mask = (1.-mineral)*(1.-snow)*(1.-forest)*(1.-atlas)*(1.-0.45*season.w);
+    if frame.cover.w > 0. && pasture_mask > 0.02 && pixel < 3. && breeze > 0. {
+        let gust = meadow_gust(world.xz);
+        let glint = smoothstep(0.25,0.88,gust+0.17*mottle+0.08*grain);
+        let sheen = mix(vec3<f32>(0.77,0.84,0.96),vec3<f32>(1.64,1.42,1.03),glint);
+        ground *= mix(vec3<f32>(1.),sheen,pasture_mask*sqrt(breeze)*(1.-smoothstep(0.6,3.,pixel)));
+    }
     // Inclined sheets cut by transverse joints. Fade before subpixel aliasing.
     let exposure = cliff*rock*(1.-snow)*(1.-atlas)*(1.-smoothstep(1.5,6.,pixel));
     if exposure > 0.01 {
@@ -1409,6 +1473,18 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
         let drift = (0.09*mottle+0.045*field)*(1.-smoothstep(0.8,5.,pixel));
         var mantle = snow_palette(day,warm,light+drift+0.14*apron);
         mantle = mix(mantle,mantle*vec3<f32>(1.22,1.15,1.05),fresh*(1.-atlas)*day);
+        // Shallow streamers travel across the windward shoulder below
+        // the airborne snow. Bare ice and sheltered gullies stay quiet.
+        let scour = smoothstep(5.,13.,length(frame.wind.xy))*(1.-shelter)
+            *smoothstep(2550.,3100.,world.y)*(1.-ice*(1.-fresh))*(1.-atlas);
+        if scour > 0.01 && frame.cover.w > 0. && pixel < 1.2 {
+            let axis = normalize(frame.wind.xy);
+            let q = world.xz-frame.cloud_sheet.xy*0.68;
+            let lane = vec2<f32>(dot(q,axis)*0.14,dot(q,vec2<f32>(-axis.y,axis.x))*1.65);
+            let stream = ridge_noise(lane+0.43*mottle);
+            let streak = smoothstep(0.12,0.79,stream)*meadow_gust(world.xz);
+            mantle *= 1.+scour*(1.-smoothstep(0.21,1.2,pixel))*(0.62*streak-0.065);
+        }
         // Blue compressed ice and broken transverse fissures, softened
         // with pixel footprint and buried by new weather-driven snowfall.
         if ice > 0.01 {
@@ -1443,21 +1519,16 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
         let texture_light = micro.x*0.32 - grazing*mix(0.14,0.23,rock);
         ground *= 1. + strength*clamp(texture_light,-0.36,0.36);
     }
-    // Keep sky fill lavender on exposed faces, denser in enclosed ravines.
-    // A wall opposite the sun returns ochre light at dusk, paler over snow.
-    // Apply this before haze so distant silhouettes keep the sky colour.
+    // Cool the open shadows, then let adjacent slopes colour them.
     let shade_weight = 1.-clamp(direct*plane,0.,1.);
     let clear_sky = 1.-0.78*frame.atmosphere.x;
-    let cast_weight = (1.-visibility)*frame.sun_light.r*clear_sky;
-    let fill = mix(vec3<f32>(0.78,0.74,1.08),vec3<f32>(0.74,0.90,1.12),day);
-    ground *= mix(vec3<f32>(1.),fill,shade_weight*clear_sky*0.68);
-    ground *= 1.-occlusion*(0.34+0.76*shade_weight)-0.14*cast_weight;
-    let reflected = mix(vec3<f32>(1.,0.36,0.16),vec3<f32>(1.,0.78,0.50),day);
-    let bounce_tint = mix(reflected,vec3<f32>(0.80,0.87,1.),snow*0.65);
-    let receiver = clamp(0.56-0.44*dot(n.xz,sun.xz),0.,1.);
-    let bounce = opposite*receiver*clear_sky*frame.sun_light.r*(1.-occlusion);
-    ground += bounce_tint*bounce*(0.034+0.125*shade_weight);
-    ground = face_light(ground,visibility*max(facing,0.));
+    let fill = mix(vec3<f32>(0.68,0.64,1.13),vec3<f32>(0.62,0.83,1.15),day);
+    ground *= mix(vec3<f32>(1.),fill,shade_weight*clear_sky*0.76);
+    ground *= 1.-0.14*(1.-visibility)*frame.sun_light.r*clear_sky;
+    let incidence = visibility*max(facing,0.);
+    ground = face_light(ground,incidence);
+    let cavity = clamp(0.42*apron+0.46*foot.g+0.25*scree*max(0.,-mottle),0.,1.);
+    ground = basin_light(ground,world,n,h,basin_uv,incidence,cavity);
     ground = alpenglow(ground,world.y,sun.y,facing,visibility,snow);
     ground *= 1.-vec3<f32>(1.,0.92,0.78)*shelter*(1.-0.42*snow);
     let beam = headlamp_light(world,n) * (vec3<f32>(0.43) + min(ground,vec3<f32>(0.72)));

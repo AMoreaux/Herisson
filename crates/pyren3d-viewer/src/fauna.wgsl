@@ -88,8 +88,9 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
         // the volume as it moves. Distant banners fade into the same mist.
         let q = in.local.xy * vec2<f32>(2., 4.) + in.local.z * 2.;
         let edge = pow(max(0.,dot(normalize(in.local),n)), 2.);
-        let dust = 0.30 + 0.68 * ridge_noise(q) + 0.26 * speckle;
-        let tint = in.dye.rgb * (0.98 - 0.78 * night());
+        let dust = clamp(0.49 + 0.51 * ridge_noise(q) + 0.16 * speckle,0.,1.);
+        let glow = frame.ridge_rim.w*smoothstep(-0.2,0.8,dot(-view,sun));
+        let tint = in.dye.rgb * (0.98 - 0.78 * night())*mix(vec3<f32>(0.87,0.94,1.),vec3<f32>(1.32,0.81,0.57),glow);
         let alpha = (in.dye.w - 14.) * edge * dust * (1. - fog_amount(in.world));
         return vec4<f32>(through_valley(tint,in.world),alpha * 0.78);
     }
