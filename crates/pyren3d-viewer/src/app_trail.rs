@@ -2773,6 +2773,7 @@ impl App {
         };
         let moving = target.idle == 0.;
         let mut walking = None;
+        let mut on_foot = false;
         if let (Some(a), Some(look)) = (&mut st.adventure, adventure_look) {
             if self.dawn.is_some()
                 || a.book.indoors
@@ -2790,6 +2791,7 @@ impl App {
                 a.gestures = Default::default();
                 walking = Some(false);
             } else if !a.playback.paused() && !a.party.paused() {
+                on_foot = true;
                 walking = Some(moving);
                 let weather = self.weather.scene_conditions.as_ref();
                 let run = &a.physio.run;
@@ -2885,7 +2887,19 @@ impl App {
             )
             .unwrap_or(feet.y);
         }
-        let model = Mat4::from_translation(feet)
+        // Lower only the visual rig. IK, shadows and navigation keep the terrain datum.
+        let sink = if (on_foot || (walking.is_none() && adventure_look.is_some()))
+            && !self
+                .trail_state
+                .areas
+                .as_ref()
+                .is_some_and(|areas| areas.flags_at(feet.x.into(), feet.z.into()).water)
+        {
+            0.115 * crate::footprints::loose(self.weather.snowpack.cover(feet.y))
+        } else {
+            0.
+        };
+        let model = Mat4::from_translation(feet - Vec3::Y * sink)
             * Mat4::from_quat(bedding.unwrap_or_default())
             * Mat4::from_rotation_y(heading.to_radians())
             * Mat4::from_scale(Vec3::new(-1.0, 1.0, 1.0));
@@ -2945,6 +2959,13 @@ impl App {
                     .map(|areas| areas.flags_at(sole.x.into(), sole.z.into()))
                     .unwrap_or_default();
                 if !surface.water {
+                    if !self.weather.reduced {
+                        a.powder.kick(
+                            sole,
+                            heading,
+                            crate::footprints::loose(self.weather.snowpack.cover(sole.y)),
+                        );
+                    }
                     a.footprints.stamp(
                         sole,
                         heading,

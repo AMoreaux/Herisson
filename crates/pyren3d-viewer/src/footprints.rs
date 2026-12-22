@@ -14,7 +14,12 @@ pub const GRID_BYTES: usize = SIDE * SIDE * 4;
 pub const BUFFER_BYTES: usize = GRID_BYTES + LIMIT * 32;
 const _: () = assert!(BUFFER_BYTES <= 16384 && LIMIT < 256);
 
+pub fn loose(cover: f32) -> f32 {
+    pyren3d_terrain::vegetation::smoothstep(0.48, 0.95, cover)
+}
+
 struct Print {
+    previous: Option<Vec2>,
     center: Vec2,
     altitude: f32,
     forward: Vec2,
@@ -63,11 +68,31 @@ impl Grid {
             };
             let at = p.center - self.origin;
             // Put a print crossing a cell boundary in both cells.
-            let lo = ((at - 0.22) / CELL).floor().as_ivec2();
-            let hi = ((at + 0.22) / CELL).floor().as_ivec2();
+            // Negative one-based index links adjacent boot prints without
+            // expanding the uniform block. Never bridge culled or melted steps.
+            let link = p.previous.filter(|prev| {
+                loose(p.cover) > 0.
+                    && self.marks.last().is_some_and(|m| {
+                        m[1][3] <= 0.
+                            && loose(m[1][1]) > 0.
+                            && [m[0][0], m[0][1]] == prev.to_array()
+                    })
+            });
+            let start = link.unwrap_or(p.center) - self.origin;
+            let lo = ((at.min(start) - 0.22) / CELL).floor().as_ivec2();
+            let hi = ((at.max(start) + 0.22) / CELL).floor().as_ivec2();
             self.marks.push([
                 [p.center.x, p.center.y, p.forward.x, p.forward.y],
-                [p.side, p.cover, p.depth, f32::from(index < hooves.len())],
+                [
+                    p.side,
+                    p.cover,
+                    p.depth,
+                    if link.is_some() {
+                        -(self.marks.len() as f32)
+                    } else {
+                        f32::from(index < hooves.len())
+                    },
+                ],
             ]);
             for y in lo.y.max(0)..=hi.y.min(SIDE as i32 - 1) {
                 for x in lo.x.max(0)..=hi.x.min(SIDE as i32 - 1) {
@@ -95,6 +120,7 @@ pub struct Footprints {
     herd: isards::Tracking,
     pub grid: Grid,
     contact: Option<usize>,
+    continuous: bool,
     elapsed: f32,
     dirty: bool,
 }
@@ -105,6 +131,7 @@ impl Footprints {
     pub fn contact(&mut self, phase: f32, moving: bool) -> Option<usize> {
         if !moving {
             self.contact = None;
+            self.continuous = false;
             return None;
         }
         let foot = usize::from(phase >= 0.5);
@@ -123,7 +150,20 @@ impl Footprints {
         if self.prints.len() == LIMIT {
             self.prints.pop_front();
         }
+        let previous = self
+            .prints
+            .back()
+            .filter(|last| {
+                self.continuous
+                    && last.side != side
+                    && last.center.distance_squared(sole.xz()) < 2.25
+                    && loose(last.cover) > 0.
+                    && loose(cover) > 0.
+            })
+            .map(|last| last.center);
+        self.continuous = true;
         self.prints.push_back(Print {
+            previous,
             center: sole.xz(),
             altitude: sole.y,
             forward: Vec2::new(x, z),
@@ -208,6 +248,29 @@ mod tests {
         assert_eq!(steps.contact(0.99, true), None);
         assert_eq!(steps.contact(0.01, true), Some(0));
         assert_eq!(steps.contact(0.01, false), None);
+    }
+
+    #[test]
+    fn furrows_join_only_adjacent_powder_steps_and_thaw_with_them() {
+        assert_eq!(loose(0.4), 0.);
+        assert_eq!(loose(1.), 1.);
+        let mut steps = Footprints::default();
+        let mut pack = Snowpack::default();
+        pack.bands = [[1.; 4]; 4];
+        for (i, z) in [1.6, 2.4, 3.2, 12.].into_iter().enumerate() {
+            if i == 2 {
+                steps.contact(0., false);
+            }
+            steps.stamp(Vec3::new(0., 3000., z), 0., i % 2, &pack, true);
+        }
+        steps.update(0., Vec2::ZERO, &pack);
+        let links = |grid: &Grid| grid.marks.iter().map(|m| m[1][3]).collect::<Vec<_>>();
+        assert_eq!(links(&steps.grid), [0., -1., 0., 0.]);
+        // The second step reaches back across the two-metre cell boundary.
+        assert_eq!(steps.grid.cells[24 * SIDE + 24] & 255, 2);
+        pack.bands = [[0.; 4]; 4];
+        steps.update(1., Vec2::ZERO, &pack);
+        assert_eq!(links(&steps.grid), [0.; 4]);
     }
 
     #[test]
