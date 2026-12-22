@@ -287,11 +287,14 @@ export function quickActions(s, buttons, selected) {
       badge: "Eau gratuite", label: "Boire gratuitement au refuge · " + num(cup) + " ml",
     });
     if (fill) add("fill", fill, {
-      badge: !fill.allowed ? "Filtre requis" : fill.filter ? "Filtrer" : "Remplir",
-      label: fill.filter ? "Filtrer et remplir les flasques" : "Remplir les flasques",
+      badge: fill.raw ? "Remplir sans traiter" : fill.tablet ? "Purifier" : !fill.allowed ? "Filtre requis" : fill.filter ? "Filtrer" : "Remplir",
+      label: fill.raw ? "Remplir sans traiter · risque en buvant" : fill.tablet ? "Remplir avec une pastille" : fill.filter ? "Filtrer et remplir les flasques" : "Remplir les flasques",
       reason: !fill.allowed && "Emporte une flasque filtrante pour utiliser cette source",
     });
-    if (water) actions.water.badge = "Boire · " + actions.water.badge;
+    if (water) {
+      actions.water.badge = s.quick.untreated ? "Boire · risque de nausée" : "Boire · " + actions.water.badge;
+      if (s.quick.untreated) actions.water.label += " · eau non traitée, risque de nausée";
+    }
     if (food) actions.food.badge = "Manger " + actions.food.badge;
     return actions;
   }

@@ -73,12 +73,19 @@ struct Holding {
     carried: u32,
     slot: Slot,
     water_ml: u32,
+    #[serde(default)]
+    untreated: bool,
     // Integer seconds at the eco setting. The profile determines the drain per mode.
     charge: u32,
     // Gas grams, ignitions, or seconds of lantern use. Legacy lamps were
     // never usable, so an absent counter correctly means a full charge.
     #[serde(default, skip_serializing_if = "is_zero")]
     spent: u32,
+}
+
+// One in twenty equally likely rolls, only after an untreated sip.
+fn water_causes_nausea(roll: u32) -> bool {
+    roll < u32::MAX / 20
 }
 
 fn is_zero(v: &u32) -> bool {
@@ -97,6 +104,10 @@ pub struct Pack {
     busy: u32,
     target: Option<Layout>,
     dissolved_g: u32,
+    #[serde(default)]
+    tablets: u32,
+    #[serde(default)]
+    exposures: u32,
     // These receipts are written by the party transaction. Keep them when
     // changing loadouts so a stale device cannot overwrite a completed gift.
     #[serde(default)]
@@ -138,6 +149,7 @@ impl Pack {
         self.dissolved_g = 0;
         for item in self.stock.values_mut() {
             item.water_ml = 0;
+            item.untreated = false;
         }
         self.attach(fresh)
     }
@@ -592,7 +604,7 @@ impl Pack {
         hot_meal: bool,
         cmd: &Value,
     ) -> Result<()> {
-        if cmd["op"] == "buy" {
+        if cmd["op"] == "buy" && cmd["id"] != "pastille-eau" {
             let item = cmd["id"].as_str().and_then(product).ok_or(UNKNOWN)?;
             if !item.unlocked(journey, confirmed) {
                 if confirmed.is_some() {
@@ -626,6 +638,12 @@ impl Pack {
         let mut next = self.clone();
         let mut balance = *drops;
         match cmd["op"].as_str() {
+            Some("buy") if id == "pastille-eau" => {
+                hut.ok_or(HUT)?;
+                *drops = drops.checked_sub(1).ok_or("Gouttes insuffisantes.")?;
+                self.tablets += 1;
+                return Ok(());
+            }
             Some("buy") => {
                 let hut = hut.ok_or(HUT)?;
                 let p = product(id)
@@ -736,6 +754,17 @@ impl Pack {
                 return Ok(());
             }
             Some("drink") => {
+                let untreated = self
+                    .carried()
+                    .find(|(p, h)| {
+                        p.kind == "bottle"
+                            && if id.is_empty() {
+                                h.water_ml > 0
+                            } else {
+                                p.id == id
+                            }
+                    })
+                    .is_some_and(|(_, h)| h.untreated);
                 if id.is_empty() {
                     run.drink_sip()?;
                 } else {
@@ -745,6 +774,17 @@ impl Pack {
                         .position(|(p, _)| p.id == id)
                         .ok_or(NOT_CARRIED)?;
                     run.drink_unit(i)?;
+                }
+                if untreated {
+                    self.exposures = self.exposures.wrapping_add(1);
+                    // Reproducible across saves, WASM and server replay.
+                    let seed =
+                        self.exposures.wrapping_mul(2654435761) ^ run.rt.state.elapsed_s as u32;
+                    if water_causes_nausea(seed.wrapping_mul(2246822519)) {
+                        let gut = &mut run.rt.nutrition;
+                        gut.gut_load = gut.gut_load.max(0.8);
+                        gut.gut_state = crate::physio::nutrition::GutState::Nausea;
+                    }
                 }
                 self.sync_consumables(run);
                 return Ok(());
@@ -782,16 +822,42 @@ impl Pack {
         Ok(())
     }
 
-    /// Only the live client/verifier proximity check determines filtration.
-    pub fn fill_at_source(&mut self, run: &mut Sortie, filtered: bool) -> Result<()> {
+    pub fn tablets(&self) -> u32 {
+        self.tablets
+    }
+
+    pub fn next_sip_untreated(&self) -> bool {
+        self.carried()
+            .find(|(p, h)| p.kind == "bottle" && h.water_ml > 0)
+            .is_some_and(|(_, h)| h.untreated)
+    }
+
+    /// The caller checks proximity. Only a successful refill spends a tablet.
+    pub fn fill_at_source(&mut self, run: &mut Sortie, untrusted: bool) -> Result<()> {
         if self.busy_s() != 0 || run.rt.sleep.sleeping() || run.rt.paused {
             return Err(BUSY);
         }
+        let filtered = untrusted && run.rt.has_filter();
         let seconds = if filtered {
             run.rt.refill_filtered()?
         } else {
             run.rt.refill()?
         };
+        let tablet = untrusted && !filtered && self.tablets > 0;
+        if tablet {
+            self.tablets -= 1;
+        }
+        for (id, h) in &mut self.stock {
+            if h.carried > 0
+                && product(id).is_some_and(|p| p.kind == "bottle" && h.water_ml < p.capacity)
+            {
+                if tablet {
+                    h.untreated = false;
+                } else if untrusted && !filtered {
+                    h.untreated = true;
+                }
+            }
+        }
         self.busy = seconds.ceil() as u32;
         self.sync_consumables(run);
         Ok(())

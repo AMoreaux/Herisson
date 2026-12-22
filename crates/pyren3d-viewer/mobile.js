@@ -194,9 +194,9 @@ export function stationTiles(root, names = { refill: "Plein", cup: "Boire", bana
   }
 }
 
-export function drinkStock(button, ml, sips) {
+export function drinkStock(button, ml, sips, untreated = false) {
   const volume = Math.round(ml) + " ml";
-  const label = "Boire · " + sips + (sips === 1 ? " gorgée" : " gorgées") + " · " + volume;
+  const label = "Boire · " + sips + (sips === 1 ? " gorgée" : " gorgées") + " · " + volume + (untreated ? " · risque de nausée" : "");
   if (button.dataset.short !== volume) button.dataset.short = volume;
   if (button.dataset.count !== String(sips)) button.dataset.count = sips;
   if (button.title !== label) {

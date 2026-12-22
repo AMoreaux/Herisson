@@ -433,6 +433,7 @@ impl App {
                     quick["cup"] = json!(engine.params.hydratation.gorgee_ml);
                 }
                 if let Some(h) = &run.rt.hydration {
+                    quick["untreated"] = json!(adventure.pack.next_sip_untreated());
                     state["water"] = json!(h.water_left_l());
                     state["capacity"] = json!(h.capacity_l());
                     if h.units_to_fill() > 0 {
@@ -443,8 +444,9 @@ impl App {
                                 .map(|s| s.1)
                         };
                         if let Some(filter) = source {
-                            quick["fill"] =
-                                json!({"filter":filter, "allowed":!filter || h.has_filter()});
+                            quick["fill"] = json!({"filter":filter && h.has_filter(), "allowed":true,
+                                "tablet":filter && !h.has_filter() && adventure.pack.tablets()>0,
+                                "raw":filter && !h.has_filter() && adventure.pack.tablets()==0});
                         }
                     }
                 }

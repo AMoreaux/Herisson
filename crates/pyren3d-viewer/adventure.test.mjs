@@ -243,8 +243,9 @@ test("comparison explains both cost and the remaining barrier without promising 
 
 test("the fill action reflects the actual carried filter and the type of point", () => {
   const state = { pack: { items: [], handsFree: 2 }, filteredSource: true, water: "Source" };
-  assert.match(renderBook("pack", state), /Flasque filtrante requise/);
-  assert.doesNotMatch(renderBook("pack", state), /data-av="fill"/);
+  assert.match(renderBook("pack", state), /risque de nausée/);
+  assert.match(renderBook("pack", state), /data-av="fill"/);
+  assert.match(renderBook("pack", { ...state, pack: { ...state.pack, tablets: 1 } }), /Remplir avec une pastille/);
   assert.match(renderBook("pack", { ...state, hasFilter: true }), /Filtrer et remplir/);
   assert.match(renderBook("pack", { ...state, filteredSource: false }), /Remplir · Source/);
   const hut = { ...state, here: { guarded: true } };
