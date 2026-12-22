@@ -62,6 +62,10 @@ export function inventoryDrag(dialog, getPack, commit, notice) {
     } else {
       const body = item.slots?.includes("worn") ? "worn" : item.side === "left" ? "right" : "left";
       for (const el of root.querySelectorAll(".av-wear, .av-doll")) add(el, dropAction(item, body));
+      const bag = pack.items.find(i => i.kind === "bag" && i.slot === "worn" && i.qty);
+      if (bag && item.slot !== "bag") {
+        add(root.querySelector(`.av-wear [data-id="${CSS.escape(bag.id)}"]`), dropAction(item, "bag"));
+      }
       root.querySelectorAll(".av-hands > *").forEach((el, i) => add(el, dropAction(item, i ? "right" : "left")));
       const tray = document.createElement("div");
       tray.className = "av-drop-tray";

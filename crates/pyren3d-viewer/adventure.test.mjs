@@ -1427,7 +1427,10 @@ test("le sac de terrain ne montre que les objets emportés et leurs actions", ()
   const walker = render().match(/<section class="av-walker"[^>]*>([\s\S]*?)<\/section>/)[1];
   assert.match(walker, /data-model/);
   assert.match(walker, /aria-label="Haut · T-shirt"[^>]*><canvas/);
-  assert.equal(walker.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim(), "Sur moi En main");
+  assert.match(walker, /data-product="shirt"[^>]*><\/canvas><span>Haut<\/span>/);
+  items[2].side = "right";
+  assert.match(render(), /<span>Droite · Flasque<\/span>/);
+  assert.doesNotMatch(render(), /<span>Droite · Flasque<small>/);
   assert.match(render(food.id), /Manger/);
   assert.match(render(flask.id), /Boire/);
   Object.assign(items[2], { drinkName: "ISO+ orange", drinkCarbsG: 26.4 });
