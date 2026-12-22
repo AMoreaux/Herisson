@@ -70,8 +70,8 @@ struct Frame {
     ridge_top: vec4<f32>, // zenith, day weight
     ridge_rim: vec4<f32>, // horizon, grazing light weight
     ridge_mist: vec4<f32>, // middle distance, extinction per metre
-    ridge_shade: vec4<f32>,
-    ridge_sun: vec4<f32>,
+    ridge_shade: vec4<f32>, // shadow tint, daylight contrast
+    ridge_sun: vec4<f32>, // sunlight tint, amber weight
     contact: vec4<f32>,
     print_region: vec4<f32>, // southwest origin, reciprocal cell size, number of prints
     headlamps: array<vec4<f32>,8>, // pairs of lens/range and aim/intensity
@@ -121,11 +121,13 @@ fn ridge_sky(dir: vec3<f32>) -> vec3<f32> {
     let warmth = frame.ridge_rim.w;
     // Keep the horizon colour shared with terrain fog. Between the peach
     // horizon and the zenith, a cooler band appears opposite the sun.
-    let t = smoothstep(0.,mix(0.39,0.52,frame.ridge_top.w),height);
+    let t = smoothstep(0.,mix(0.29,0.43,frame.ridge_top.w),height);
     let rose = mix(vec3<f32>(0.42,0.18,0.43),vec3<f32>(0.94,0.32,0.29),toward);
-    let sky = mix(frame.ridge_rim.rgb,frame.ridge_top.rgb,t);
+    let glow = toward*toward*toward*toward;
+    let horizon = mix(frame.ridge_rim.rgb,vec3<f32>(1.,0.74,0.32),glow*frame.ridge_sun.w);
+    let sky = mix(horizon,frame.ridge_top.rgb,t);
     let belt = 4.*t*(1.-t)*warmth;
-    return mix(sky,rose,0.68*belt)
+    return mix(sky,rose,0.78*belt)
         + vec3<f32>(0.25,0.16,0.062)*toward*toward*warmth*(1.-t) + 0.30*frame.atmosphere.w;
 }
 
@@ -144,21 +146,25 @@ fn ridge_noise(p: vec2<f32>) -> f32 {
 // the same moving cloud sheet. Absolute coordinates keep the shadows anchored.
 fn cloud_bank(origin: vec3<f32>, dir: vec3<f32>) -> f32 {
     let hit = origin.xz + dir.xz * (max(4300.0-origin.y,0.0)/max(dir.y,0.035));
-    let p = (hit - frame.cloud_sheet.xy) * 0.00115;
-    return 0.70*ridge_noise(p) + 0.30*ridge_noise(p*3.1) + 1.35*(frame.atmosphere.x-0.5);
+    // Long broken ribbons cut across the slopes. Keep the same projection
+    // in the sky and on the ground even when fine shadows are disabled.
+    let q = hit-frame.cloud_sheet.xy;
+    let p = vec2<f32>(q.x+0.38*q.y,q.y-0.38*q.x)*vec2<f32>(0.0012,0.0025);
+    var bank = 0.78*ridge_noise(p);
+    if frame.pad1.y > 0.5 { bank += 0.22*ridge_noise(p*3.1); }
+    return bank + 1.35*(frame.atmosphere.x-0.5);
 }
 
 fn ridge_visibility(world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>) -> f32 {
     let beam = sun_visibility(world,n,sun);
-    let landscape = frame.cloud_sheet.w > 0.5;
-    let strength = frame.cloud_sheet.z * smoothstep(0.02,0.20,sun.y);
-    if strength <= 0.0 || beam < 0.01 || frame.pad1.y < 0.5 || (!landscape && !cretes()) {
+    let strength = frame.cloud_sheet.z * smoothstep(0.015,0.12,sun.y);
+    if strength <= 0.0 || beam < 0.01 || frame.sun_dir.w >= 2.0 {
         return beam;
     }
     // A longer, softer penumbra as the sun approaches the horizon.
-    let width = mix(0.24,0.10,smoothstep(0.05,0.70,sun.y));
+    let width = mix(0.16,0.067,smoothstep(0.05,0.70,sun.y));
     let shadow = smoothstep(-width,width,cloud_bank(world,sun));
-    return beam * (1.0-0.82*shadow*strength);
+    return beam * (1.0-0.94*shadow*strength);
 }
 
 // The lower edge of the light climbs at dusk and descends at dawn.
@@ -242,16 +248,41 @@ fn ridge_clouds(sky: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
     if cover <= 0.0 || dir.y <= 0.0 { return sky; }
     let field = cloud_bank(frame.camera_pos.xyz,dir);
     let bank = field - 1.35*(cover-0.5);
-    let mask = smoothstep(-0.09,0.09,field);
+    // A grazing ray spans many cloud cells in a single pixel. Merge them
+    // into the horizon instead of drawing thin, flickering stripes.
+    let resolved = smoothstep(0.08,0.36,dir.y);
+    let width = mix(0.46,0.09,resolved);
+    let mask = smoothstep(-width,width,field);
     let edge = 1.0-0.55*smoothstep(-0.24,-0.15,bank)-0.45*smoothstep(0.06,0.18,bank);
     let tone = mix(frame.fog.rgb,frame.horizon.rgb,edge) * vec3<f32>(0.82,0.9,1.0);
     let sunset = mix(vec3<f32>(0.76,0.61,0.69),vec3<f32>(1.0),daylight());
     let cloud = tone*sunset*(0.76+0.37*edge)*(1.0-night()*0.72) + 0.3*frame.atmosphere.w;
-    return mix(sky,cloud,mask*smoothstep(0.0,0.20,dir.y)*smoothstep(0.0,0.14,cover));
+    let lining = (1.-smoothstep(0.,0.16,abs(field)))*max(dot(dir,frame.sun_dir.xyz),0.);
+    let backlit = cloud + vec3<f32>(0.60,0.32,0.105)*lining*frame.ridge_sun.w;
+    return mix(sky,backlit,mask*resolved*smoothstep(0.0,0.14,cover));
 }
 
 // Preserve colour separation in shade, but let overcast conditions cool
 // and desaturate every material together. Exposure comes from global light.
+// Split the light on the surfaces themselves, before fog and lamps.
+// Compress only bright channels so shaded snow keeps its blue detail.
+fn face_light(color: vec3<f32>, exposure: f32) -> vec3<f32> {
+    let gold = frame.ridge_sun.w;
+    let shade = mix(vec3<f32>(0.54,0.76,1.12),vec3<f32>(0.80,0.51,1.18),gold);
+    let key = mix(vec3<f32>(1.23,1.075,0.82),vec3<f32>(1.55,0.90,0.50),gold);
+    let lit = smoothstep(0.06,0.70,exposure);
+    let tint = mix(shade,key,lit);
+    let fill = mix(vec3<f32>(0.009,0.014,0.047),vec3<f32>(0.033,0.009,0.060),gold);
+    // The global weather exposure already dims the whole scene. Return
+    // some warm light only where the projected sheet leaves an opening.
+    let opening = frame.cloud_sheet.z*frame.atmosphere.x*lit;
+    let shaft = vec3<f32>(1.,0.68,0.28)*opening;
+    let graded = color*(tint+shaft) + 0.13*shaft + fill*(1.-lit);
+    let excess = max(graded-vec3<f32>(0.74),vec3<f32>(0.));
+    let rolled = graded-excess+excess/(1.+3.85*excess);
+    return mix(color,rolled,frame.ridge_shade.w*(1.-smoothstep(1.,2.,frame.sun_dir.w)));
+}
+
 fn ridge_tone(color: vec3<f32>) -> vec3<f32> {
     let value = dot(color,vec3<f32>(0.213,0.715,0.072));
     let cool = mix(color,value*vec3<f32>(0.70,0.87,1.06),0.40*frame.atmosphere.x);
@@ -1028,6 +1059,49 @@ fn granite_faces(p: vec2<f32>, sun: vec2<f32>, beam: f32, weathering: f32) -> f3
     return 0.12*facet.z+0.17*beam*dot(facet.xy,sun)-0.25*crack*split;
 }
 
+// One mineral field crosses the DEM and instanced blocks. Project the
+// bedding in three dimensions so steep walls retain their quartz seams.
+fn mineral_tint(world: vec3<f32>, pixel: f32) -> vec3<f32> {
+    let q = world.xz + world.y*vec2<f32>(0.53,-1.34);
+    let grit = ridge_noise(q*4.3);
+    let fold = ridge_noise(q*0.68);
+    let band = dot(world,vec3<f32>(0.41,1.7,-0.26))+0.084*grit+0.38*fold;
+    let gap = abs(fract(band)-0.5);
+    let seam = (1.-smoothstep(0.014,0.062+pixel,gap))*(1.-smoothstep(0.012,0.085,pixel));
+    let oxide = smoothstep(0.08,0.71,fold+0.32*grit);
+    let matrix = mix(vec3<f32>(0.92,0.97,1.06),vec3<f32>(1.23,0.94,0.68),oxide);
+    return matrix*(1.+0.26*grit)+vec3<f32>(0.65,0.61,0.54)*seam;
+}
+
+// One jittered cell yields both the dark contact and the sun-facing chip.
+// The same patches become short brush strokes in turf and buried fragments
+// on a packed trail. All dimensions are local metres, independent of tiles.
+fn ground_chips(world: vec3<f32>, pixel: f32, mineral: f32, scatter_bias: f32,
+                beam: f32, sun: vec2<f32>) -> vec3<f32> {
+    var p = vec2<f32>(world.x+0.54*world.z,world.z-0.54*world.x)*2.65;
+    p += vec2<f32>(0.35,-0.22)*scatter_bias;
+    p.x += floor(p.y)*0.382;
+    let seed = hash33(vec3<f32>(floor(p),1.0));
+    let q = fract(p)-0.5-0.145*seed.xy;
+    // Rotate each fragment independently and shear a single corner.
+    // The clipping circle keeps the rim inside its jittered cell.
+    let axis_chip = normalize(vec2<f32>(0.54,seed.x+0.42*seed.z));
+    let local = vec2<f32>(dot(q,axis_chip),dot(q,vec2<f32>(-axis_chip.y,axis_chip.x)));
+    let edge = abs(local.y)*mix(2.75,1.16+0.30*seed.z,mineral);
+    let bevel = abs(local.x+0.32*seed.y*local.y);
+    let facet = max(length(q),max(bevel,edge)+0.34*min(bevel,edge)+0.15*local.x);
+    let radius = clamp(0.214+0.092*seed.y+0.078*scatter_bias,0.08,0.31);
+    let scatter = smoothstep(-0.88,-0.16,seed.z+0.68*scatter_bias);
+    let aa = clamp(1.65*pixel,0.025,0.14);
+    let chip = 1.-smoothstep(radius-aa,radius+aa,facet);
+    let base = 1.-smoothstep(radius,radius+0.09+aa,facet);
+    let axis = vec2<f32>(sun.x+0.54*sun.y,sun.y-0.54*sun.x);
+    let rim = smoothstep(-aa,aa,dot(q,axis)+0.06*seed.x);
+    let chip_tint = mix(vec3<f32>(1.10,1.28,0.77),vec3<f32>(1.10,1.04,0.98),mineral);
+    let value = 0.68+0.26*seed.y+rim*(0.34+0.48*beam);
+    return mix(vec3<f32>(1.),mix(vec3<f32>(1.-mix(0.19,0.49,mineral)*base),chip_tint*value,chip),scatter);
+}
+
 // A few planes of colour, defined in linear RGB. Height contours are
 // filtered in screen space and disappear before they alias at distance.
 fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
@@ -1102,16 +1176,24 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     }
     let apron = clamp(foot.g*1.35+0.22*occlusion,0.,1.);
     let broken_edge = (0.095*mottle+0.065*field)*(1.-smoothstep(0.6,4.,pixel));
-    let retention = smoothstep(0.54,0.82,n.y+broken_edge+0.23*apron);
+    let close = (1.-smoothstep(12.,44.,dist))*(1.-smoothstep(0.035,0.14,pixel))*(1.-atlas);
+    var grain = 0.;
+    if max(detail,close) > 0. {
+        grain = ridge_noise(world.xz*0.79 + world.y*0.35)*max(detail,close);
+    }
+    let retention = smoothstep(0.54,0.82,n.y+broken_edge+0.23*apron+0.11*grain*close);
     let ice = smoothstep(0.12,0.88,mapped.a+broken_edge);
     let permanent = max(ice,smoothstep(2780.,2890.,snowline+40.*apron)*retention);
     let snow = max(permanent,min(1.,fresh*(1.+apron*0.7))*retention);
 
     let grass = mix(vec3<f32>(0.026,0.039,0.068),vec3<f32>(0.041,0.126,0.095),day);
     let stone = mix(vec3<f32>(0.053,0.045,0.088),vec3<f32>(0.074,0.098,0.155),day);
-    let shade = mix(grass,stone,rock)*frame.ridge_shade.rgb;
+    // A fan of broken stone grades into turf around outcrops.
+    let debris = smoothstep(0.12,0.83,apron+0.38*grain+0.29*scree)*close;
+    let mineral = mix(rock,1.,debris);
+    let shade = mix(grass,stone,mineral)*frame.ridge_shade.rgb;
     let grass_sun = mix(vec3<f32>(0.29,0.13,0.073),vec3<f32>(0.35,0.49,0.117),day);
-    let lit = mix(grass_sun,mix(vec3<f32>(0.40,0.19,0.15),vec3<f32>(0.51,0.46,0.40),day),rock);
+    let lit = mix(grass_sun,mix(vec3<f32>(0.40,0.19,0.15),vec3<f32>(0.51,0.46,0.40),day),mineral);
     let warm = mix(vec3<f32>(1.0),frame.disc.rgb,0.32*direct);
     var ground = mix(shade,lit*warm*frame.ridge_sun.rgb,light) * (1.0-WET_DARKEN*frame.pad1.w);
     // Ochre dry grass, cooler turf and dark woods; striations follow the
@@ -1123,7 +1205,11 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     let beech = (1.-smoothstep(1450.,1820.,world.y))*smoothstep(-0.45,0.36,field);
     let meadow = pasture(season) * turf * mix(vec3<f32>(0.77,0.98,0.92),vec3<f32>(1.32,0.91,0.79),heath);
     let granite = 0.98+0.17*mottle+0.16*field;
-    ground *= mix(meadow,vec3<f32>(granite),rock);
+    // Islands of new growth give the strokes a shared colour, with
+    // straw around the dry edges and cooler moss in damp hollows.
+    let growth = smoothstep(-0.26,0.37,grain+0.31*mottle+0.27*frame.pad1.w);
+    let tussock = mix(vec3<f32>(1.24,1.09,0.76),vec3<f32>(0.60,0.91,0.86),growth);
+    ground *= mix(meadow*mix(vec3<f32>(1.),tussock,close),vec3<f32>(granite),mineral);
     // Inclined sheets cut by transverse joints. Fade before subpixel aliasing.
     let exposure = cliff*rock*(1.-snow)*(1.-atlas)*(1.-smoothstep(1.5,6.,pixel));
     if exposure > 0.01 {
@@ -1163,7 +1249,14 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
         let facets = granite_faces(q+0.075*grit,sun.xz,direct,mottle+grit);
         ground *= 1.+relief*(facets+0.18*grit);
     }
-    ground *= mix(vec3<f32>(1.0),vec3<f32>(0.24,0.47,0.68)*canopy(season,beech,0.45),forest);
+    // Broken undergrowth merges into the canopy at the scale of a stand.
+    // Reuse the terrain fields so the tree line costs no new texture reads.
+    let thicket = smoothstep(-0.35,0.43,field+0.56*mottle);
+    let understory = mix(vec3<f32>(0.15,0.34,0.56),vec3<f32>(0.48,0.69,0.52),thicket);
+    ground *= mix(vec3<f32>(1.),understory*canopy(season,beech,0.45),forest);
+    if close*mineral*(1.-snow) > 0.01 {
+        ground *= mix(vec3<f32>(1.),mineral_tint(world,pixel),close*mineral);
+    }
     if snow > 0. {
         let margin = 4.*snow*(1.-snow);
         let drift = (0.09*mottle+0.045*field)*(1.-smoothstep(0.8,5.,pixel));
@@ -1182,15 +1275,17 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
             mantle = mix(mantle,crystal,bare_ice*(0.80+0.20*cliff));
             mantle *= 1.+bare_ice*(0.10*rim*direct-0.54*fracture);
         }
+        if close > 0. {
+            // Wind-packed ribs fragment into soft hollows across the slope.
+            let rib = ridge_noise(vec2<f32>(world.x+world.z*0.48,world.z-world.x*0.48)*vec2<f32>(0.58,3.8)+0.66*grain);
+            let crust = smoothstep(0.24,0.65,rib+0.42*grain);
+            mantle *= 1.+close*(0.10*grain+0.21*crust-vec3<f32>(0.19,0.14,0.075)*smoothstep(0.12,0.74,-rib));
+        }
         let edge_shade = vec3<f32>(0.20,0.13,0.065)*margin;
         ground = mix(ground,mantle,snow)*(1.-edge_shade);
     }
     ground *= 0.72+0.31*max(0.0,sky_view);
-    var grain = 0.0;
-    if detail > 0.0 {
-        grain = ridge_noise(world.xz*0.79 + world.y*0.35)*detail;
-        ground *= 1.0 + grain*mix(0.14,0.31,rock)*(1.0-snow);
-    }
+    ground *= 1.0 + grain*mix(0.14,0.31,mineral)*(1.0-snow);
     // Alpine turf and broken rock catch grazing light. Keep the pattern
     // fixed on the slope and fade it before the detail falls below a pixel.
     if frame.swimmer.w < -1.5 && detail > 0. && pixel < 0.09 {
@@ -1215,6 +1310,7 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     let receiver = clamp(0.56-0.44*dot(n.xz,sun.xz),0.,1.);
     let bounce = opposite*receiver*clear_sky*frame.sun_light.r*(1.-occlusion);
     ground += bounce_tint*bounce*(0.034+0.125*shade_weight);
+    ground = face_light(ground,visibility*max(facing,0.));
     ground = alpenglow(ground,world.y,sun.y,facing,visibility,snow);
     ground *= 1.-vec3<f32>(1.,0.92,0.78)*shelter*(1.-0.42*snow);
     let beam = headlamp_light(world,n) * (vec3<f32>(0.43) + min(ground,vec3<f32>(0.72)));
@@ -1255,20 +1351,8 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
             let broken = wear+0.105*soil;
             let packed = smoothstep(0.45,0.95,broken);
             let dust = path*(0.78+0.39*packed+0.19*soil+0.09*grain);
-            // Stagger the rows and discard some cells so the stones never
-            // read as a regular dotted line in the chase camera.
-            var p = vec2<f32>(world.x+0.54*world.z,world.z-0.54*world.x)*3.9;
-            p.x += floor(p.y)*0.382;
-            let seed = hash33(vec3<f32>(floor(p),1.0));
-            let q = fract(p)-vec2<f32>(0.5)-0.29*seed.xy;
-            let facet = max(abs(q.x+q.y*seed.x*0.68),abs(q.y)*1.32)+0.31*abs(q.x-q.y);
-            let size = (0.17+0.066*seed.y)*(1.-0.45*packed);
-            let scatter = smoothstep(-0.45,0.12,seed.z+0.46*soil-0.82*packed);
-            let chip = scatter*(1.-smoothstep(size-0.04,size+0.04,facet))*(1.-smoothstep(5.,15.,dist));
-            let rim = smoothstep(-0.08,0.06,dot(q,sun.xz)+0.05*seed.x);
-            let stone = mix(path,ground,0.48)*(0.59+0.99*rim+0.16*seed.y);
-            path = mix(path,mix(dust,stone,chip),near_path);
-            cover = mix(cover,smoothstep(0.20,0.55,broken+0.18*chip),near_path);
+            path = mix(path,dust,near_path);
+            cover = mix(cover,smoothstep(0.20,0.55,broken),near_path);
         }
         path_cover = cover*(1.-smoothstep(58.,90.,r));
         ground = mix(ground,snow_tread(ground,path,snow,fresh),path_cover);
@@ -1277,6 +1361,13 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
             ground *= 1.0-(0.18+0.30*direct)*(1.0-smoothstep(0.05,0.40,dot(shadow,shadow)));
         }
         local_lake = mask.r;
+    }
+    let chip_weight = close*(1.-smoothstep(0.015,0.069,pixel))*(1.-snow)
+        *smoothstep(0.52,0.84,n.y)*(1.-0.76*path_cover);
+    if chip_weight > 0.01 {
+        let scatter_bias = 0.84*grain+0.32*mottle+0.62*apron+0.29*scree-0.55*path_cover;
+        let chips = ground_chips(world,pixel,max(mineral,path_cover),scatter_bias,direct,sun.xz);
+        ground *= mix(vec3<f32>(1.),chips,chip_weight);
     }
     if frame.print_region.w > 0. && atlas < 0.5 {
         ground *= track_relief(world,n,pixel,snow,permanent,clamp(0.25*fleck+0.12*n.z,-0.26,0.26),path_cover);

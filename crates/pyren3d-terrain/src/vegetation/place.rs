@@ -960,7 +960,11 @@ impl TileJob {
             zeff += 130. * (0.5 - stand);
             let edge = smoothstep(1880., 2290., zeff);
             growth = (0.78 + 0.29 * stand) * (1. - edge * (0.46 - 0.26 * r_size));
-            crown = (0.65 * r_shape + 0.35 * stand + 0.19 * edge).min(1.);
+            // Young stands form a lower layer at the edge of clearings.
+            // Reuse existing candidates so the tree and draw counts stay fixed.
+            let young = smoothstep(0.30, 0.66, 1. - stand) * (1. - smoothstep(0.22, 0.65, r_size));
+            growth *= 1. - 0.48 * young;
+            crown = (0.77 * r_shape + 0.23 * stand + 0.19 * edge + 0.18 * young).min(1.);
         }
         if u >= p {
             return;
