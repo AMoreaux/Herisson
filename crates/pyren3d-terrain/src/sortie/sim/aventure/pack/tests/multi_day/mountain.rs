@@ -181,9 +181,16 @@ fn expedition(plan: Plan) -> Vec<Reading> {
             return mornings;
         }
         let seconds = result.unwrap();
+        if day == 1 {
+            assert_eq!(
+                j.visit(&p.run, "pic", "Pic", "sommet", 2900., false, false),
+                100
+            );
+        }
         let before = read(&p);
         refresh(&mut p.run, start + 43200., night_weather(12., 3., 0.));
         camp(&mut p, &mut j);
+        assert_eq!(j.pending_return(), 20);
         let after = read(&p);
         assert!(
             after.glycogen > before.glycogen

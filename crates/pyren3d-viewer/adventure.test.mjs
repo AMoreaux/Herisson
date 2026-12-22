@@ -1460,3 +1460,16 @@ test("Guide can use the shop and staffed services with an empty wallet", t => {
   assert.match(renderBook("dorm", state), /Demi-pension · Offerte/);
   assert.deepEqual(state.pack.shop[2], shop[2]);
 });
+
+test("the report retains activated ranks and separates paid and cancelled return bonuses", () => {
+  const journey = { skills: [{ key: "climb", name: "Montée", detail: "À effort égal.", rank: 3, value: 2600, next: 10000, unit: "m" }] };
+  const progress = { before: { climb: 1 }, after: { climb: 2 }, vo2Before: 40, vo2After: 41 };
+  const history = [{ at: 1700000000, cause: "Sommeil", progress, returnPaid: 47 }, { at: 1700000001, cause: "Secours", returnLost: 12 }];
+  const html = renderBook("report", { journey, history });
+  assert.match(html, /Rang 1 → 2/);
+  assert.match(html, /À effort égal/);
+  assert.match(html, /VO₂ max/);
+  assert.match(html, /Retour autonome.*47 gouttes/s);
+  assert.match(html, /Prime de retour annulée.*12 gouttes/s);
+  assert.doesNotMatch(renderBook("report", { journey, history: [{ at: 1700000000, cause: "Ancien" }] }), /Progrès au réveil/);
+});

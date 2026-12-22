@@ -263,3 +263,13 @@ test("Rencontres distingue une place déjà réservée, réessaie et suit le ret
   assert.equal(attempts, 3);
   assert.match(message(), /invisible/);
 });
+
+test("status sharing follows profile opt-in and only accepts known titles", () => {
+  const [a] = group(2);
+  const player = sample(0);
+  player.profile.title = "Montagnard";
+  assert.equal(a.move(player, 0).point.profile, undefined);
+  assert.equal(a.move(player, 2000, true).point.profile.title, "Montagnard");
+  player.profile.title = "private";
+  assert.equal(a.move(player, 4000, true).point.profile.title, undefined);
+});
