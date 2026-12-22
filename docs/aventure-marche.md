@@ -592,6 +592,19 @@ Pour démarrer ou remplacer une expédition, entre dans un refuge gardé et ouvr
 
 Changer de trajet GPS, entrer au refuge ou faire une sieste conserve la sortie et l’expédition. Une nuit complète clôt la sortie et garde la quête. Les secours interrompent la sortie et annulent une expédition vers un lieu. Les défis conservent leurs propres conditions. Les 1 500 m de montée doivent être cumulés avant la nuit ou les secours, indépendamment de l’enregistrement. Terminer et recommencer une sortie ne donne ni récupération ni nouvelle prime. La sauvegarde conserve aussi une pause d’enregistrement. Les anciennes parties reprennent en exploration avec leur éventuel objectif.
 
+## Partir en groupe
+
+1. Rendez-vous dans le même refuge gardé avec la présence en ligne activée. Sur la fiche d’un lieu ou d’un défi, le chef choisit **Partir en groupe**. Il peut aussi former le groupe avant de choisir l’objectif. La boucle d’initiation reste individuelle.
+2. Le chef touche **Inviter** près du nom de chaque partenaire. Chacun accepte avec **Rejoindre**. Le groupe compte deux à quatre personnes, chef compris.
+3. Chaque joueur peut ouvrir **Préparer mon sac**, revenir au groupe puis toucher **Je suis prêt**. Il faut avoir accès à l’objectif et avoir terminé ou abandonné toute autre expédition. **Modifier ma préparation** retire l’accord. Sortir du refuge avant le départ le retire aussi.
+4. Quand tous sont prêts, le chef touche **Lancer l’expédition**. Le jeu active le même objectif pour chacun. Il conserve toute sortie déjà commencée, même en pause, et en ouvre une pour les autres. Chaque joueur choisit ensuite son GPS et son allure.
+
+Sur le terrain, touche la ligne des partenaires sous **Expédition** pour consulter les états du groupe. À deux, la distance indique l’écart à vol d’oiseau entre les personnages. Le compteur d’arrivées apparaît dès la première validation. Chacun reste maître de son enregistrement et de son sac. Finir une sortie, passer la nuit au refuge ou bivouaquer conserve l’objectif commun tant que le groupe reste connecté et que le défi le permet.
+
+La dernière arrivée valide la réussite collective. Chacun gagne les récompenses liées à sa propre progression. Le chef peut alors **Clore le bilan**. En cas d’abandon, de départ du groupe ou de secours, les autres peuvent poursuivre leur objectif individuellement. La reconnexion suit le délai du groupe de 180 secondes réelles. Au-delà, le suivi collectif est interrompu. Les sauvegardes individuelles conservent leurs propres objectifs et sorties.
+
+Le bouton **Cordée et échanges** donne accès aux dons, au portage et à l’encordement. Tu peux marcher en groupe sans corde sur les sentiers ordinaires. Les [passages techniques](aventure-conditions.md#fonctionnement-dune-cordée) conservent leurs exigences de matériel, d’effectif et de proximité.
+
 ## Choisir une expédition au refuge
 
 Le **gardien** examine en priorité l’objectif suivi s’il figure au tableau. À l’Hospice, il privilégie ensuite une boucle qui fait progresser vers les premiers succès. Après 3 km, il propose de préférence un autre trajet hors sommet. À Vénasque, il suggère le pic de Sauvegarde comme premier sommet si le trajet est ouvert. À la Rencluse, il rappelle la préparation de la cordée avant l’Aneto. Si un passage bloque, il en explique la cause et propose un autre itinéraire quand il en trouve un. Le temps de marche est affiché en minutes réelles et l’heure d’arrivée suit l’horloge du jeu.

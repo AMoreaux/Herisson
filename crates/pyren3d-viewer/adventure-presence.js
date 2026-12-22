@@ -724,11 +724,11 @@ function board(dialog, state, selected) {
       }
       add(list, "h3", destination + " · " + when);
       add(list, "p", name + " · Rendez-vous à " + place + " · " + listing.spaces + " place(s)");
-      if (invite) button(list, "Inviter " + name + " en cordée", async () => {
+      if (invite) button(list, "Inviter " + name + " dans le groupe", async () => {
         dialog.close();
         await (await import("./adventure-party.js")).invite(id);
       });
-      else if (!state.party.has(id)) add(list, "small", "Rapprochez-vous pour former la cordée.");
+      else if (!state.party.has(id)) add(list, "small", "Rapprochez-vous pour former le groupe.");
     }
   }
   refreshBoard();
@@ -784,7 +784,7 @@ function wheel(dialog, state, site) {
   }
   const options = [];
   if (peers.length) options.push(["all", "À proximité · " + peers.length]);
-  if (partners.length && !site) options.push(["party", "Ma cordée uniquement"]);
+  if (partners.length && !site) options.push(["party", "Mon groupe uniquement"]);
   for (const peer of peers) options.push([peer.id, peer.name + " · " + Math.round(peer.distance) + " m"]);
   const to = select(dialog, "Destinataire", options);
   const targets = () => (to.value === "all" ? peers.map((p) => p.id) : [to.value]);

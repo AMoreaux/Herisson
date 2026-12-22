@@ -49,6 +49,7 @@ insert into public.adventure_saves(owner_id,adventure_id,revision,write_id,paylo
 
 \i supabase/migrations/20261219140000_adventure_equipment.sql
 \i supabase/migrations/20261221123000_adventure_calendar.sql
+\i supabase/migrations/20261222130000_adventure_expeditions.sql
 
 -- Upgrade an existing save, then check personal equipment without changing the fixtures.
 begin;
@@ -88,6 +89,98 @@ begin
        jsonb_build_object('x',x+i,'y',y,'summit','sommet:node/4252339778','harness',true,'rope',1,'gate',jsonb_build_object('minimum',minimum)),
        jsonb_build_object('op',op,'target',avatar(target),'nonce',nonce,'revision',revision,'item',item,'container',item));
 end $$;
+
+-- Expedition consent and completion do not need a technical rope.
+begin;
+create function public.trip_step(i integer, op text, trip text default null,
+    room text default 'refuge:way/1', quest text default '', successes int default 7)
+returns jsonb language plpgsql as $$
+begin
+    perform set_config('request.jwt.claim.sub',avatar(i)::text,true);
+    return public.adventure_party(avatar(i),avatar(i),
+       jsonb_build_object('x',3300+i,'y',-3205,'room',room,'quest',quest,'available',true,
+           'success',jsonb_build_array(successes,'sommet:node/42'),'gate','{"minimum":1}'::jsonb),
+       jsonb_build_object('op',op,'goal','sommet:node/42','trip',trip));
+end $$;
+set local role authenticated;
+do $$
+declare
+    invitation uuid:=gen_random_uuid();
+    trip text;
+    next_trip text;
+    r jsonb;
+begin
+    assert not has_function_privilege('authenticated','public.adventure_party_step(uuid,uuid,jsonb,jsonb)','execute');
+    assert not has_table_privilege('authenticated','public.adventure_expeditions','select');
+    begin
+        perform trip_step(1,'propose',null,null);
+        assert false;
+    exception when raise_exception then assert sqlerrm like 'Choisis%'; end;
+    trip := trip_step(1,'propose')#>>'{expedition,id}';
+    perform step(1,'invite',2,invitation);
+    perform step(2,'accept',null,invitation);
+    perform trip_step(1,'ready',trip);
+    begin
+        perform trip_step(2,'cancel',trip);
+        assert false;
+    exception when raise_exception then assert sqlerrm like 'Action réservée%'; end;
+    begin
+        perform trip_step(2,'ready',trip,'refuge:way/2');
+        assert false;
+    exception when raise_exception then assert sqlerrm like 'Rejoins%'; end;
+    begin
+        perform trip_step(2,'ready',trip,'refuge:way/1','autre');
+        assert false;
+    exception when raise_exception then assert sqlerrm like 'Rejoins%'; end;
+    perform trip_step(2,'ready',trip);
+    perform trip_step(2,'ping',null,null);
+    begin
+        perform trip_step(1,'launch',trip);
+        assert false;
+    exception when raise_exception then assert sqlerrm like 'Attends%'; end;
+    perform trip_step(2,'ready',trip);
+    begin
+        perform trip_step(2,'launch',trip);
+        assert false;
+    exception when raise_exception then assert sqlerrm like 'Seul%'; end;
+    r := trip_step(1,'launch',trip);
+    assert r#>>'{expedition,phase}'='live' and r->>'confirmed'='false';
+    perform trip_step(1,'ping',null,null,'sommet:node/42');
+    perform trip_step(2,'ping',null,null,'sommet:node/42');
+    r := trip_step(2,'ping',null,null,'',8);
+    assert r#>>'{expedition,phase}'='live' and r#>>array['expedition','states',avatar(2)::text]='arrived';
+    r := trip_step(1,'ping',null,null,'',8);
+    assert r#>>'{expedition,phase}'='done' and r->>'receipt' is null;
+    perform trip_step(1,'cancel',trip);
+    next_trip := trip_step(1,'propose')#>>'{expedition,id}';
+    begin
+        perform trip_step(2,'ready',trip);
+        assert false;
+    exception when raise_exception then assert sqlerrm like 'Cette%'; end;
+    perform trip_step(1,'ready',next_trip);
+    perform trip_step(2,'ready',next_trip);
+    perform trip_step(1,'launch',next_trip);
+    perform trip_step(1,'ping',null,null,'sommet:node/42');
+    r := trip_step(1,'ping',null,null);
+    assert r#>>'{expedition,phase}'='interrupted';
+    perform trip_step(1,'cancel',next_trip);
+    trip := trip_step(1,'propose')#>>'{expedition,id}';
+    perform trip_step(1,'ready',trip);
+    perform trip_step(2,'ready',trip);
+    perform trip_step(1,'launch',trip);
+    begin
+        perform step(1,'invite',3,gen_random_uuid());
+        assert false;
+    exception when raise_exception then assert sqlerrm like 'Le groupe est déjà parti%'; end;
+    perform step(1,'leave');
+    r := trip_step(2,'ping');
+    assert r#>>'{expedition,phase}'='interrupted' and r->>'leader'=avatar(2)::text;
+    perform step(2,'leave');
+end $$;
+reset role;
+do $$ begin assert not exists(select from public.adventure_expeditions); end $$;
+rollback;
+
 set role authenticated;
 do $$
 declare

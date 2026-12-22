@@ -102,6 +102,7 @@ fn rewards_apply_to_new_earnings_only_and_match_the_passport() {
     assert_eq!(j.observe(&run, "isard", "Isard"), 55);
     let (mut j, run) = reload(&j, &run);
     assert_eq!(j.observe(&run, "isard", "Isard"), 0);
+    assert_eq!(j.last_success(), &(2, "isard".into()));
     assert_eq!(j.drops, 831);
     let ui = j.ui(&run);
     assert_eq!(ui["earned"], 531);
@@ -752,6 +753,15 @@ fn expedition_tracks_only_the_selected_destination_across_saves_and_rescue() {
     assert!(j.pin("peak"));
     assert!(j.rescue(&mut run, START, false));
     assert_eq!(j.objective(), "");
+    let (mut j, _) = reload(&j, &run);
+    assert_eq!(j.last_success(), &(2, "peak".into()));
+    j.set_expedition("lake", true).unwrap();
+    j.set_expedition("", false).unwrap();
+    assert_eq!(j.last_success(), &(2, "peak".into()));
+    let mut legacy = serde_json::to_value(j).unwrap();
+    legacy.as_object_mut().unwrap().remove("last_success");
+    let restored: Journey = serde_json::from_value(legacy).unwrap();
+    assert_eq!(restored.last_success(), &(0, String::new()));
 }
 
 #[test]

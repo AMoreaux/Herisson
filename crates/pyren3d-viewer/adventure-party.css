@@ -92,3 +92,24 @@
 #party-actions .party-peer button { flex: 1 0 auto; }
 #party-actions .party-peer button:first-of-type { background: #194561; color: #b8edff; }
 #party-actions button:hover { filter: brightness(1.2); }
+
+#party-actions .party-expedition {
+  border-block: 1px solid #ffffff20;
+  padding-block: 12px;
+  margin-bottom: 4px;
+  & > strong { flex-basis: 100%; font-size: 19px; line-height: 1.15; }
+  & > small:first-child { color: #98e3cf; font-size: 13px; }
+  & .party-member { justify-content: space-between; padding-block: 3px; }
+  & b { font-weight: 550; }
+  & em { color: #bbccdc; font-size: 13px; font-style: normal; }
+  & em:is([data-state="ready"], [data-state="arrived"]) { color: #98e3cf; }
+  & em:is([data-state="ready"], [data-state="arrived"])::before { content: "✓ "; }
+  & button { font-size: 13px; flex-grow: 1; padding-inline: 9px; }
+  & .party-primary { background: #98e3cf; color: #102b2b; font-weight: 650; }
+  & button:disabled { opacity: .48; cursor: default; }
+  & .party-link { background: transparent; color: #bbccdc; }
+}
+#party-actions .party-member {
+  & b { flex: 1; }
+  & button { flex: none; }
+}

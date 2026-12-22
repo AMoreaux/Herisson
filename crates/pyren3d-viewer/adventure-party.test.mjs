@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { disconnectedParty, encounters, escapeOptions } from "./adventure-party.js";
+import { departureAllowed, disconnectedParty, encounters, escapeOptions, tripSummary } from "./adventure-party.js";
 
 test("the 180 seconds are real and a stale receipt grants no visit", () => {
   const ready = { confirmed: true, approved: "peak", receipt: "permit", members: [{ id: "1" }, { id: "2" }] };
@@ -210,4 +210,29 @@ test("only the leader can invite outside the group, with a free place", () => {
   assert.ok(rows.every((r) => r.guide));
   assert.ok(encounters(peers, { ...group, leader: "b" }).every((r) => !r.propose));
   assert.ok(encounters(peers, { ...group, members: [{}, {}, {}, {}] }).every((r) => !r.propose));
+});
+
+test("group departure requires personal consent and the original refuge on receipt", () => {
+  const members = [{ id: "alice" }, { id: "bob" }];
+  const expedition = { phase: "preparing", origin: "hut", states: { alice: "ready", bob: "packing" } };
+  const party = { members, ids: members.map(m => m.id), self: "alice", leader: "alice", expedition };
+  const step = { room: "hut", quest: "" };
+  assert.equal(tripSummary(party), "1/2 prêt");
+  assert.equal(departureAllowed(party, step), false);
+  expedition.phase = "live";
+  assert.equal(departureAllowed({ ...party, self: "bob" }, step), false);
+  assert.equal(departureAllowed({ ...party, paused: true }, step), false);
+  assert.equal(departureAllowed(party, { room: null }), false);
+  assert.equal(departureAllowed(party, { room: "other" }), false);
+  assert.equal(departureAllowed(party, { ...step, quest: "personal" }), false);
+  assert.equal(departureAllowed(party, step), true);
+  expedition.states.alice = "walking";
+  assert.equal(departureAllowed(party, step), false);
+  assert.deepEqual(encounters([{ id: "third", nearby: true }], party), []);
+  expedition.states.alice = "arrived";
+  assert.equal(tripSummary(party), "1/2 arrivé");
+  expedition.phase = "done";
+  assert.equal(tripSummary(party), "Expédition réussie");
+  expedition.phase = "interrupted";
+  assert.equal(tripSummary(party), "Expédition interrompue");
 });

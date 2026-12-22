@@ -70,6 +70,10 @@ struct Outing {
 pub struct Journey {
     #[serde(default)]
     activity: activity::Activity,
+    // A cleared objective can also mean abandonment or rescue. Only a
+    // successful visit or challenge advances this persistent marker.
+    #[serde(default)]
+    last_success: (u64, String),
     /// Spendable balance. Shop transactions affect only this field.
     pub drops: u64,
     // Pending summit bonuses span overnight camps, but never a rescue.
@@ -368,7 +372,7 @@ impl Journey {
         if self.pin == "dplus1500" && !self.ascent_paid && up < 1500. && s.ascent_m >= 1500. {
             self.credit(rewards::ASCENT_GOAL * DROP);
             self.ascent_paid = true;
-            self.pin.clear();
+            self.complete_objective();
         }
         output
     }

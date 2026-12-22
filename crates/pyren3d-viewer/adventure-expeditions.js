@@ -192,7 +192,9 @@ function pin(s, site) {
   if (!active && !s.here?.guarded) return "";
   const style = site.goal && !active ? 'class="av-primary"' : "";
   return button("pin", active ? "Abandonner l’expédition" : s.journey.pin ? "Remplacer l’objectif" : "Démarrer l’expédition",
-    active ? "" : site.id, held(s) ? "disabled" : style);
+    active ? "" : site.id, held(s) ? "disabled" : style) +
+    (s.canPropose && !s.journey.pin && !held(s) && site.kind !== "loop"
+      ? button("group-quest", "Partir en groupe", site.id) : "");
 }
 
 function expeditionHint(s, site) {

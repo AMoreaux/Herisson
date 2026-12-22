@@ -173,6 +173,7 @@ export function mountActivity(load, command, notice) {
       <button data-action="details" aria-expanded="false" aria-controls="av-expedition">
         ${icon("M5 21V4q3-2 7 0t7 0v10q-3 2-7 0t-7 0")}<b>Expédition</b><span></span>${icon("m9 6 6 6-6 6")}
       </button>
+      <button id="av-group-status" type="button" hidden></button>
       <div id="av-expedition" hidden></div>
     </div>
     <section class="av-recording" aria-label="Sortie">
@@ -258,7 +259,8 @@ export function mountActivity(load, command, notice) {
         if (button.disabled !== blocked) button.disabled = blocked;
       }
     }
-    objective.hidden = !goal;
+    buttons.details.hidden = !goal;
+    objective.hidden = !goal && panel.querySelector("#av-group-status").hidden;
     objective.toggleAttribute("data-site", !!quest && j.objective?.id === quest);
     objective.toggleAttribute("data-guided", !!j.guidedQuest);
     setText(buttons.details.querySelector("span"), goal);
@@ -326,11 +328,15 @@ export function adventureDesk() {
   placement.hidden = true;
   placement.setAttribute("aria-label", "Aperçu de l’emplacement du bivouac");
   document.body.append(controls, dialog, party, optics, marker, placement);
-  let group, syncParty;
+  let group, syncParty, canPropose;
   function enableGroup() {
     group = import("./adventure-party.js")
       .then((m) => {
-        m.installParty(command, compass);
+        m.installParty(command, compass, {
+          pack: () => load("pack", ""),
+          guide: id => travel(id),
+        });
+        canPropose = m.canPropose;
         syncParty = m.updateParty;
         syncParty(live);
         return m;
@@ -447,6 +453,7 @@ export function adventureDesk() {
     remote = id;
     if (page === "kitchen") gear.minute = Math.floor((live?.scene || 0) / 60);
     if (questPage()) {
+      state.canPropose = canPropose?.();
       gear.order = questOrder;
       gear.trips = previewOffers(state, command);
       if (gear.stock) gear.stock = state.status.room && state.here?.guarded &&
@@ -808,6 +815,12 @@ export function adventureDesk() {
       }
       if (av === "back" || av === "item-close") return goBack();
       if (av === "quest" || av === "quest-ready") return selectQuest(id);
+      if (av === "group-quest") {
+        const party = await group;
+        if (!party?.canPropose()) return notice("Vérifie ton groupe et ta connexion.");
+        dialog.close();
+        return party.proposeQuest(id);
+      }
       if (av === "quest-start") return travel(id, "gps", true);
       if (av === "quest-pack") return selectQuest(id, command("info", { view: "reserve" }).pack);
       if (av === "tablet") return change("buy", { id: "pastille-eau" }, "Pastille de purification · −1 goutte");
