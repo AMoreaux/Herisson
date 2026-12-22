@@ -7,6 +7,10 @@ use std::f32::consts::TAU;
 #[derive(Default)]
 pub struct Scramble {
     progress: f32,
+    ascent: f32,
+    mantle: Option<f32>,
+    knee: usize,
+    last_course: Option<f32>,
     facing: Option<f32>,
     effort: Effort,
     holds: [Option<Vec3>; 2],
@@ -77,12 +81,58 @@ impl Effort {
 }
 
 impl Scramble {
+    pub fn approaching_lip(&self) -> bool {
+        self.ascent > 0. || self.mantle.is_some()
+    }
+
+    // One pull over the lip, then one breath. Never delay simulation or inputs.
+    pub fn climb(&mut self, dt: f32, course: f32, up: bool, lip: bool, phase: f32) {
+        let turned = self
+            .last_course
+            .is_some_and(|old| ((course - old + 180.).rem_euclid(360.) - 180.).abs() > 50.);
+        self.last_course = Some(course);
+        if turned || (!up && !lip) {
+            self.ascent = 0.;
+            self.mantle = None;
+        } else if up {
+            self.ascent += dt;
+            self.mantle = None;
+        } else {
+            if self.ascent >= 1.1 && self.progress >= 0.99 {
+                self.knee = usize::from(phase >= 0.5);
+                self.mantle = Some(0.);
+                self.effort = Effort::default();
+            }
+            self.ascent = 0.;
+            self.mantle = self.mantle.map(|t| t + dt).filter(|&t| t < 4.);
+        }
+    }
+
+    pub fn pull(&self) -> Option<(usize, f32)> {
+        self.mantle.filter(|&t| t < 1.4).map(|t| (self.knee, t))
+    }
+
+    fn breath(&self) -> Option<f32> {
+        self.mantle.map(|t| (t - 1.4).max(0.))
+    }
+
     pub fn strain(&mut self, dt: f32, fatigue: f32, phase: f32, support: f32) {
-        self.effort.advance(dt, fatigue, phase, support);
+        if self.mantle.is_none() {
+            self.effort.advance(dt, fatigue, phase, support);
+        }
     }
 
     pub fn airflow(&self) -> Option<f32> {
         let e = &self.effort;
+        if let Some(seconds) = self.breath() {
+            return Some(
+                Motion {
+                    gesture: Gesture::Breath,
+                    seconds,
+                }
+                .airflow(),
+            );
+        }
         (e.load > 0.).then(|| {
             Motion {
                 gesture: Gesture::Breath,
@@ -95,8 +145,8 @@ impl Scramble {
 
     pub fn chest(&self) -> f32 {
         let e = &self.effort;
-        let t = e.seconds % 2.6;
-        e.load * (smoothstep(0., 1., t) - smoothstep(1., 2.6, t))
+        let (t, load) = self.breath().map_or((e.seconds % 2.6, e.load), |t| (t, 1.));
+        load * (smoothstep(0., 1., t) - smoothstep(1., 2.6, t))
     }
 
     /// Only turn the visual rig. A change of cable direction reverses the
@@ -139,6 +189,9 @@ impl Scramble {
     }
 
     pub fn support(&self, poles: bool) -> f32 {
+        if let Some(t) = self.mantle {
+            return 1. - smoothstep(0.82, 1.4, t);
+        }
         smoothstep(if poles { 0.52 } else { 0. }, 1., self.progress)
     }
 
@@ -190,6 +243,12 @@ impl Scramble {
             let mut wrist = if valid { plant.lerp(next, swing) } else { next };
             wrist.y += 0.16 * lift;
             wrist.x += side * 0.075 * lift;
+            if let Some((_, t)) = self.pull() {
+                let x = 0.28 * side;
+                let z = 0.75 - 0.31 * smoothstep(0.28, 1.12, t);
+                let rim = Vec3::new(x, ground(x, z) + 0.085, z);
+                return wrist.lerp(rim, smoothstep(0., 0.34, t));
+            }
             self.effort.wrist(i, wrist, lift)
         })
     }
@@ -198,6 +257,38 @@ impl Scramble {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mantle_only_after_sustained_ascent_then_one_breath() {
+        for (duration, lip, course, expected) in [
+            (15, false, 0., false),
+            (5, true, 0., false),
+            (15, true, 180., false),
+            (15, true, 0., true),
+        ] {
+            let mut s = Scramble::default();
+            for _ in 0..duration {
+                s.climb(0.1, 0., true, false, 0.);
+                s.advance(0.1, true, true);
+            }
+            s.climb(0.1, course, false, lip, 0.7);
+            assert_eq!(s.pull().is_some(), expected);
+            assert_eq!(s.approaching_lip(), expected);
+            if expected {
+                assert_eq!(s.pull().unwrap().0, 1);
+                for i in 1..=42 {
+                    s.climb(0.1, course, false, true, 0.);
+                    if i == 18 {
+                        assert!(s.pull().is_none() && s.chest() > 0. && s.airflow().unwrap() > 0.);
+                    }
+                    if i == 30 {
+                        assert!(s.airflow().unwrap() < 0.);
+                    }
+                }
+                assert!(s.airflow().is_none());
+            }
+        }
+    }
+
     #[test]
     fn fatigue_drives_breath_and_shakes_one_arm_at_a_time() {
         for fps in [15, 60] {
