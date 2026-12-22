@@ -164,6 +164,24 @@ test("visible models exclude the reserve and equipment inside the bag", () => {
   }
 });
 
+test("le personnage distingue les deux mains et les poches", () => {
+  const count = previewMesh(person).length;
+  for (const slot of ["hand", "pocket"]) {
+    const bottle = { ...flask, slot };
+    const one = previewMesh(person, [bottle]).length;
+    const two = previewMesh(person, [bottle, { ...bottle, id: "seconde" }]);
+    assert.equal(two.length, count + 2 * (one - count));
+    assert.ok(two.slice(count, one).every(([a]) => a[0] > 0));
+    assert.ok(two.slice(one).every(([a]) => a[0] < 0));
+  }
+  const pair = previewMesh(person, [{ kind: "crampons", slot: "strap" }]).slice(count);
+  assert.ok(pair.length && pair.every(([a]) => a[1] > 0.9 && a[2] < -0.2));
+  const poles = { ...flask, id: "poles", kind: "poles", name: "Bâtons" };
+  const page = renderBook("pack", { pack: { items: [poles], handsFree: 0 } });
+  assert.match(page, /Bâtons · 2 mains/);
+  assert.doesNotMatch(page, /Main libre/);
+});
+
 test("an incident shows its choices and keeps free text inert", () => {
   const incident = {
     title: "Froid",
@@ -1469,22 +1487,4 @@ test("the report retains activated ranks and separates paid and cancelled return
   assert.match(html, /Retour autonome.*47 gouttes/s);
   assert.match(html, /Prime de retour annulée.*12 gouttes/s);
   assert.doesNotMatch(renderBook("report", { journey, history: [{ at: 1700000000, cause: "Ancien" }] }), /Progrès au réveil/);
-});
-
-test("le personnage distingue les deux mains et les poches", () => {
-  const count = previewMesh(person).length;
-  for (const slot of ["hand", "pocket"]) {
-    const bottle = { ...flask, slot };
-    const one = previewMesh(person, [bottle]).length;
-    const two = previewMesh(person, [bottle, { ...bottle, id: "seconde" }]);
-    assert.equal(two.length, count + 2 * (one - count));
-    assert.ok(two.slice(count, one).every(([a]) => a[0] > 0));
-    assert.ok(two.slice(one).every(([a]) => a[0] < 0));
-  }
-  const pair = previewMesh(person, [{ kind: "crampons", slot: "strap" }]).slice(count);
-  assert.ok(pair.length && pair.every(([a]) => a[1] > 0.9 && a[2] < -0.2));
-  const poles = { ...flask, id: "poles", kind: "poles", name: "Bâtons" };
-  const page = renderBook("pack", { pack: { items: [poles], handsFree: 0 } });
-  assert.match(page, /Bâtons · 2 mains/);
-  assert.doesNotMatch(page, /Main libre/);
 });
