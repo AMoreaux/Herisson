@@ -38,37 +38,114 @@ pub struct Spindrift {
     crests: Vec<Vec2>,
 }
 
-impl Spindrift {
-    // Look for convex breaks along the wind, never a camera-relative
-    // skyline. Sample once per gust, keeping at most one crest per lane.
-    fn find_crests(&mut self, height: &impl Fn(Vec2) -> Option<f32>) {
-        self.crests.clear();
-        for lane in -6..=6 {
-            let from = self.origin + self.direction.perp() * (lane as f32 * 85.);
-            let mut best = 0.;
-            let mut crest = None;
-            let mut previous = None;
-            let mut current = None;
-            for step in 1..=34 {
-                let p = from - self.direction * (step as f32 * 50.);
-                let next = height(p);
-                if let (Some(a), Some(h), Some(b)) = (previous, current, next) {
-                    let prominence = h - (a + b) * 0.5;
-                    if h > 2000. && h >= a && h >= b && prominence > 2. {
-                        let score = prominence + (h - 2000.) * 0.035;
-                        if score > best {
-                            best = score;
-                            crest = Some(p + self.direction * 50.);
-                        }
+// Look for convex breaks along the wind, never a camera-relative
+// skyline. Sample once per gust, keeping at most one crest per lane.
+fn find_crests(
+    crests: &mut Vec<Vec2>,
+    origin: Vec2,
+    direction: Vec2,
+    height: &impl Fn(Vec2) -> Option<f32>,
+) {
+    crests.clear();
+    for lane in -6..=6 {
+        let from = origin + direction.perp() * (lane as f32 * 85.);
+        let mut best = 0.;
+        let mut crest = None;
+        let mut previous = None;
+        let mut current = None;
+        for step in 1..=34 {
+            let p = from - direction * (step as f32 * 50.);
+            let next = height(p);
+            if let (Some(a), Some(h), Some(b)) = (previous, current, next) {
+                let prominence = h - (a + b) * 0.5;
+                if h > 2000. && h >= a && h >= b && prominence > 2. {
+                    let score = prominence + (h - 2000.) * 0.035;
+                    if score > best {
+                        best = score;
+                        crest = Some(p + direction * 50.);
                     }
                 }
-                previous = current;
-                current = next;
             }
-            self.crests.extend(crest);
+            previous = current;
+            current = next;
+        }
+        crests.extend(crest);
+    }
+}
+
+#[derive(Default)]
+pub struct Banners {
+    origin: Vec2,
+    direction: Vec2,
+    refresh: f32,
+    age: f32,
+    travel: f32,
+    crests: Vec<Vec2>,
+}
+
+impl Banners {
+    /// Background plumes have their own clock and crest cache. They never
+    /// feed the walker's gust intensity, exposure or footprint simulation.
+    pub fn draw(
+        &mut self,
+        dt: f32,
+        eye: Vec2,
+        wind: Vec2,
+        snow: &Snow,
+        height: &impl Fn(Vec2) -> Option<f32>,
+        parts: &mut Vec<Part>,
+    ) {
+        let speed = wind.length();
+        let gust_speed = (snow.weather.gust_mps as f32).clamp(0., 25.).max(speed);
+        let lift = smoothstep(1.5, 5., speed) * smoothstep(5., 14., gust_speed);
+        if lift <= 0. || snow.loose(3400.) <= 0. {
+            self.refresh = 0.;
+            return;
+        }
+        let dir = wind / speed;
+        // Centre the existing thirteen search lanes around the camera.
+        let origin = eye + dir * 875.;
+        self.age += dt;
+        self.travel = (self.travel + dt * (speed + 0.52 * (gust_speed - speed)) / 82.).fract();
+        self.refresh -= dt;
+        if self.refresh <= 0.
+            || self.origin.distance(origin) > 160.
+            || self.direction.dot(dir) < 0.97
+        {
+            self.direction = dir;
+            self.origin = origin;
+            find_crests(&mut self.crests, self.origin, self.direction, height);
+            self.refresh = if self.crests.is_empty() { 1. } else { 6. };
+        }
+        for &base in &self.crests {
+            let Some(h) = height(base) else { continue };
+            let range = base.distance(eye);
+            let seed = base.dot(Vec2::new(0.021, 0.037));
+            let gust = 0.65 + 0.35 * (self.age * 1.35 - seed).sin();
+            let strength = lift * snow.loose(h) * smoothstep(20., 90., range) * gust;
+            if strength < 0.01 {
+                continue;
+            }
+            for i in 0..6 {
+                let t = (self.travel + (seed + i as f32 / 6.)).rem_euclid(1.);
+                let curl = (seed + i as f32 * 2.4 + t * 5.).sin();
+                let p = base + dir * (82. * t) + dir.perp() * (curl * 7. * t);
+                let rise = 1.5 + (22. + 12. * curl) * t.sqrt();
+                let size = Vec3::new(14. + 22. * t, 4. + 12. * t, 8. + 9. * t);
+                puff(
+                    parts,
+                    p,
+                    h + rise,
+                    dir,
+                    size,
+                    strength * smoothstep(0., 0.13, t) * (1. - t * t),
+                );
+            }
         }
     }
+}
 
+impl Spindrift {
     fn phase(&self, p: Vec2) -> f32 {
         let along = (p - self.origin).dot(self.direction);
         self.age - along.signum() * 2. * (along.abs() / (2. * self.speed)).ln_1p()
@@ -113,7 +190,7 @@ impl Spindrift {
             self.speed = speed;
             self.age = -2. * (1650. / (2. * speed)).ln_1p();
             self.cycle = (self.cycle + 0.618).fract();
-            self.find_crests(height);
+            find_crests(&mut self.crests, self.origin, self.direction, height);
         }
         self.strength = strength;
         self.age += dt;
@@ -233,6 +310,31 @@ mod tests {
 
     fn ridge(p: Vec2) -> Option<f32> {
         Some(3200. - (p.x + 800.).abs() * 0.4)
+    }
+
+    #[test]
+    fn background_snow_is_bounded_and_stays_on_cold_crests() {
+        let mut drift = Banners::default();
+        let snow = Snow {
+            pack: &Snowpack::default(),
+            weather: &cold(),
+        };
+        let mut parts = Vec::new();
+        let peak = |p: Vec2| Some(3270. - (p.x - 200.).abs() * 0.5);
+        drift.draw(0.1, Vec2::ZERO, Vec2::X * 6.8, &snow, &peak, &mut parts);
+        assert!(!parts.is_empty() && parts.len() <= 13 * 6);
+        assert!(parts.iter().all(|p| p.origin[1] > 3250.));
+        parts.clear();
+        drift.draw(0.1, Vec2::ZERO, Vec2::X, &snow, &peak, &mut parts);
+        drift.draw(
+            0.1,
+            Vec2::ZERO,
+            Vec2::X * 6.8,
+            &snow,
+            &|_| Some(3200.),
+            &mut parts,
+        );
+        assert!(parts.is_empty());
     }
 
     #[test]
