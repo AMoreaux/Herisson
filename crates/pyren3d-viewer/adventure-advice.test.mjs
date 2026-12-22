@@ -243,6 +243,7 @@ test("le GPS vers l’objectif porte seul le nom du sommet et la distance restan
   const j = { quest: objective.id, objective, guidedQuest: true };
   assert.equal(expeditionProgress(j), "Sommet · 2 113 m");
   assert.equal(expeditionProgress({ ...j, recording: { paused: true } }), "Sommet · 2 113 m");
+  assert.equal(expeditionProgress({ ...j, guidedQuest: false, suspendedQuest: true }), "Sommet · 2 113 m");
   assert.equal(expeditionProgress({ ...j, guidedQuest: false }), "Pic Penjat · 1,32 km à vol d’oiseau");
   assert.equal(expeditionProgress({ ...j, objective: hut }), "");
   assert.equal(expeditionProgress({ ...j, quest: lake.id, objective: { ...lake, alt: null } }), "Lac");

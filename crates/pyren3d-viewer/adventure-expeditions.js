@@ -264,7 +264,7 @@ export function expeditionProgress(j) {
   if (j.quest === "isard") return "Observer un isard";
   if (j.quest === "dplus1500") return "D+ " + num(Math.floor(j.climbed)) + " / 1 500 m";
   if (!j.quest || j.objective?.id !== j.quest) return "";
-  return j.guidedQuest ? siteSummary(j.objective)
+  return j.guidedQuest || j.suspendedQuest ? siteSummary(j.objective)
     : j.objective.name + " · " + metres(j.objective.distance) + " à vol d’oiseau";
 }
 

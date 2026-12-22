@@ -240,6 +240,14 @@ export function preparingGoal() {
   return trip?.phase === "preparing" ? trip.goal : null;
 }
 
+export function sharedObjective(goal, s = snapshot) {
+  const trip = s.expedition;
+  if (!goal || trip?.goal !== goal || trip.phase !== "live" ||
+      !trip.states[s.self] || trip.states[s.self] === "withdrawn") return "";
+  const count = participants(s).filter(m => trip.states[m.id]).length;
+  return count > 1 ? "Objectif commun · " + count + " participants" : "";
+}
+
 export function departureImpact(s) {
   const trip = s.expedition;
   if (trip?.phase !== "live" || trip.states[s.self] === "withdrawn") return "";
@@ -435,7 +443,7 @@ export function partnerInfo(s, member, heading, moving) {
   const gap = partnerGap(dx, dy, heading);
   if (!gap) return fallback;
   const exchange = Math.hypot(dx, dy) > 5 ? "Rapprochez-vous à 5 m ou moins, puis arrêtez-vous." :
-    moving ? "À portée · Arrête-toi pour échanger." : "À portée · Vous devez être tous les deux à l’arrêt.";
+    moving ? "À portée · Arrêt requis pour accepter." : "À portée · Vous devez être tous les deux à l’arrêt.";
   return { gap, exchange };
 }
 

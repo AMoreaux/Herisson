@@ -1163,6 +1163,12 @@ body[data-mobile] #av-compass {
 }
 body[data-mobile] #av-compass.expanded .av-dial { width: min(32vw, 130px); }
 body[data-mobile] #av-compass.expanded .av-fold { right: min(27vw, 106px); }
+@media (orientation: portrait) and (max-height: 600px), (orientation: landscape) and (max-height: 420px) {
+  body[data-mobile]:has(#rh-grip[aria-expanded=true]) #av-compass:not(.expanded) .av-dial {
+    width: 52px;
+    & span { display: none; }
+  }
+}
 @media (orientation: landscape) and (max-height: 540px) {
   body[data-mobile] #av-compass { top: calc(var(--top) + 60px); right: 174px; }
   body[data-mobile] #av-compass:not(.expanded) .av-dial { width: 54px; }
@@ -2018,6 +2024,8 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
   & #av-expedition {
     padding: 0 4px;
     & > strong { display: block; font-size: 15px; margin: 4px 0 12px; }
+    & > strong:has(+ .av-shared:not(:empty)) { margin-bottom: 5px; }
+    & .av-shared:not(:empty) { color: #90e9d2; margin-bottom: 10px; }
     & button[data-action="back"] { padding-left: 0; color: #90e9d2; }
     & .av-brief { display: flex; align-items: center; gap: 10px; padding: 2px 3px 4px; line-height: 1.35; }
     & .av-brief > div { flex: 1; }
@@ -2043,6 +2051,14 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
     & button { font-size: 12px; padding-inline: 4px; gap: 4px; }
     & .av-reading { padding-inline: 4px; font-size: 12px; }
   }
+}
+#race-hud[data-view="adventure"] #rh-destination #av-goal:has(small:not([hidden])) {
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.25;
+  padding-block: 5px;
+  & small { color: inherit; font-size: 12px; font-weight: 500; }
+  &:not(.av-enter) small { color: var(--rh-soft); }
 }
 #race-hud[data-view="adventure"] #rh-destination #av-goal:not(.av-enter)[data-av="suggest"] {
   background: var(--rh-bg);

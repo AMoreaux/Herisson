@@ -389,10 +389,15 @@ test("the mobile summary keeps distance and pulse alongside the intensity readou
   fields["rh-alt"] = "1 280 m";
   paintAdventure({ ...runner, hr: 123.4, slope: 0.084, journal: { recording: null } }, hud);
   assert.equal(fields["rh-mini-distance"], "1 280 m");
+  assert.equal(fields["rh-mini-recording"], "");
   assert.equal(fields["rh-mini-hr"], "123 bpm");
   assert.equal(fields["rh-current-pace"], "4 km/h · +8 %");
   paintAdventure({ ...runner, hr: 131, fatigue: { ...runner.fatigue, legs: 0.8 }, paused: true }, hud);
   assert.equal(fields["rh-current-pace"], "En pause");
+  paintAdventure({ ...runner, paused: true, journal: { recording: { paused: false } } }, hud);
+  assert.equal(fields["rh-mini-recording"], "Sortie en cours");
+  paintAdventure({ ...runner, journal: { recording: { paused: true } } }, hud);
+  assert.equal(fields["rh-mini-recording"], "Sortie en pause");
 });
 
 test("GPS keeps distance and ascent while paused and hides after arrival", () => {
@@ -484,6 +489,9 @@ test("la carte garde les jauges ouvertes et restaure le panneau du terrain", t =
     delete globalThis.ResizeObserver;
   });
   const controls = adventureSheet(sheet, content, viewport, () => "", () => menu, name => { menu = name || ""; });
+  const release = new Event("touchend", { cancelable: true });
+  grip.ontouchend(release);
+  assert.equal(release.defaultPrevented, true);
   controls.reset(true);
   controls.map(true);
   assert.equal(content.hidden, false);

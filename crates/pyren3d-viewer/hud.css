@@ -1775,6 +1775,11 @@ body[data-mobile][data-adventure] #trail-pill {
   & > svg { margin: 0 9px 0 0; color: #90e9d2; }
   & #rh-walk-name { font-size: 13px; }
   & #rh-walk-left { white-space: normal; }
+  @media (max-width: 360px) {
+    &[data-detour] { padding-left: 2px; }
+    &[data-detour] #rh-walk-name { white-space: normal; overflow-wrap: anywhere; }
+    & #rh-resume-route span { padding-inline: 5px; }
+  }
   /* Keep the tap targets at full height around the smaller controls. */
   & button {
     width: auto;
@@ -1801,8 +1806,8 @@ body[data-mobile][data-adventure] #trail-pill {
     background: #ffffff10;
   }
   & button:is(:hover, :focus-visible) :is(span, svg) { background: #ffffff24; }
-  & #rh-resume-route span { background: var(--rh-orange); color: #17212c; }
-  & #rh-resume-route:is(:hover, :focus-visible) span { background: #ffad7c; }
+  & #rh-resume-route span { background: #204844; color: #9af4db; }
+  & #rh-resume-route:is(:hover, :focus-visible) span { background: #30615a; }
   &:not([data-detour]) [data-h="stop-walk"] { padding-right: 8px; }
 }
 #race-hud[data-view="adventure"] #rh-fork { bottom: calc(var(--bottom) + 175px); }
@@ -2456,9 +2461,13 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile:ha
   display: flex;
   flex-direction: column;
   max-width: 760px;
+  /* The compass is at 24. Its map button must not capture the sheet grip. */
+  z-index: 25;
   max-height: calc(100dvh - var(--bottom) - var(--top) - 96px);
   & #rh-sheet-body:not([hidden]) {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    & > :is(.rh-stats, .rh-controls, #rh-field) { flex-shrink: 0; margin-top: auto; }
     overflow-x: hidden;
     touch-action: pan-y;
     pointer-events: auto;
@@ -2492,6 +2501,17 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile:ha
   & #rh-sheet-body[data-compact] .tv-gauge:nth-child(n+5):not(.is-strained) { display:none; }
   & #rh-sheet-body .rh-effort > .rh-between { min-height: 36px; }
   & #rh-grip { height: 32px; }
+  &:has(.av-reading:not([hidden])) #rh-grip > span:first-child {
+    & svg { display: none; }
+    &::before { content: ""; background: #ff955d; width: 7px; height: 7px; border-radius: 50%; }
+  }
+  &:has(.av-reading.av-paused:not([hidden])) #rh-grip > span:first-child::before {
+    background: transparent;
+    border-inline: 2px solid #ffc781;
+    height: 10px;
+    width: 3px;
+    border-radius: 0;
+  }
   & #rh-dots {
     position: absolute;
     top: 0;

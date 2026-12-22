@@ -136,9 +136,13 @@ impl Adventure {
         let objective = quest.or_else(|| self.nearby_door(p).filter(|site| !site.at_door(p)));
         // A resumed path keeps its endpoint. Check it as well as the name to
         // distinguish namesakes, including lakes with several possible arrivals.
-        let guided = quest.zip(guidance).is_some_and(|(site, (name, end))| {
-            site.name == name && distance(end, site.target(end)) < 1.
-        });
+        let matches_quest = |(name, end): (&str, [f64; 2])| {
+            quest.is_some_and(|site| site.name == name && distance(end, site.target(end)) < 1.)
+        };
+        let suspended = self
+            .suspended
+            .as_ref()
+            .and_then(|(path, name)| path.last().map(|&end| (name.as_str(), end)));
         let mut status = json!({"watch":self.pack.tracks_enabled(),"gps":self.pack.gps(),
             "lifetime":self.journey.lifetime_metres(),
             "planStep":self.book.plan.completed(),
@@ -171,7 +175,8 @@ impl Adventure {
         }
         status["recording"] = self.journey.recording();
         status["quest"] = json!(self.journey.objective());
-        status["guidedQuest"] = json!(guided);
+        status["guidedQuest"] = json!(guidance.is_some_and(matches_quest));
+        status["suspendedQuest"] = json!(suspended.is_some_and(matches_quest));
         status["climbed"] = json!(self.physio.run.rt.session.ascent_m);
         status["following"] = json!(self.follow.as_ref().map(|f| &f.id));
         status

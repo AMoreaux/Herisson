@@ -176,7 +176,9 @@ export function slopePercent(s) {
 
 export function paintAdventure(s, { set, read, num, mobile }) {
   if (mobile) {
-    set("rh-mini-distance", read(s.journal?.recording === null ? "rh-alt" : "rh-distance"));
+    const recording = s.journal?.recording;
+    set("rh-mini-recording", recording ? recording.paused ? "Sortie en pause" : "Sortie en cours" : "");
+    set("rh-mini-distance", read(recording === null ? "rh-alt" : "rh-distance"));
     set("rh-mini-hr", num(s.hr) + " bpm");
   }
   const speed = s.paused ? "En pause" : read("rh-velocity");
@@ -265,10 +267,13 @@ export function adventureStep(step, dy, restoreDrawer) {
 export function adventureSheet(sheet, content, viewport, icon, drawer, panel) {
   const grip = document.createElement("button");
   grip.id = "rh-grip";
+  // Pointerup already moves the sheet. A synthetic click at the old position
+  // could activate the history button underneath, especially with reduced motion.
+  grip.ontouchend = event => event.preventDefault();
   grip.type = "button";
   grip.setAttribute("aria-controls", content.id);
   grip.title = "Glisser pour ajuster le panneau ou toucher pour le replier et le rouvrir";
-  grip.innerHTML = `<span>${icon("trail")}<b id="rh-mini-distance"></b></span>
+  grip.innerHTML = `<span><i id="rh-mini-recording" hidden></i>${icon("trail")}<b id="rh-mini-distance"></b></span>
     <span>${icon("heart")}<b id="rh-mini-hr"></b></span>
     <span id="rh-map-state">État</span>
     <b id="rh-mini-speed" title="Vitesse et pente"></b>${icon("arrow")}`;
@@ -277,7 +282,7 @@ export function adventureSheet(sheet, content, viewport, icon, drawer, panel) {
   function fold(closed) {
     content.hidden = closed;
     grip.setAttribute("aria-expanded", String(!closed));
-    if (closed) grip.setAttribute("aria-describedby", "rh-mini-distance rh-mini-hr rh-mini-speed");
+    if (closed) grip.setAttribute("aria-describedby", "rh-mini-recording rh-mini-distance rh-mini-hr rh-mini-speed");
     else grip.removeAttribute("aria-describedby");
     grip.setAttribute("aria-label", closed ? "Afficher les jauges et les actions" : "Replier les jauges et les actions");
     viewport.toggleAttribute("data-sheet", !closed);

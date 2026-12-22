@@ -164,7 +164,7 @@ export function consumablePreview(pack, item) {
   return { before, after };
 }
 
-export function mountActivity(load, command, notice, warning = () => "") {
+export function mountActivity(load, command, notice, warning = () => "", shared = () => "") {
   const panel = document.createElement("section");
   panel.id = "av-activity";
   const icon = path => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
@@ -185,7 +185,7 @@ export function mountActivity(load, command, notice, warning = () => "") {
       <div class="av-actions-row">
         <button data-action="start">${icon("M7 4l12 8-12 8Z")}Démarrer une sortie</button>
         <button data-action="pause" aria-label="Mettre la sortie en pause">${icon("M8 5v14M16 5v14")}Pause</button>
-        <button data-action="resume" aria-label="Reprendre la sortie">${icon("M7 4l12 8-12 8Z")}Reprendre</button>
+        <button data-action="resume" aria-label="Reprendre la sortie">${icon("M7 4l12 8-12 8Z")}<span>Reprendre</span></button>
         <button data-action="finish" aria-label="Terminer la sortie">${icon("M6 6h12v12H6z")}Terminer</button>
         <button data-action="outings" title="Historique des sorties" aria-label="Historique des sorties">${icon("M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v5l3 2")}</button>
       </div>
@@ -203,7 +203,7 @@ export function mountActivity(load, command, notice, warning = () => "") {
   function showExpedition(html = "") {
     card.innerHTML = html ? `
       <button data-action="back" aria-label="Retour à l’activité">${icon("m15 6-6 6 6 6")}Activité</button>
-      <strong></strong>${html}` : "";
+      <strong></strong><div class="av-shared"></div>${html}` : "";
     card.hidden = !html;
     meter = card.querySelector("progress");
     abandonButtons = card.querySelectorAll('[data-action="abandon"], [data-action="confirm"]');
@@ -255,7 +255,7 @@ export function mountActivity(load, command, notice, warning = () => "") {
       error.textContent = e.message;
     }
   };
-  return function updateActivity(j) {
+  return function updateActivity(j, gpsSuspended) {
     if (quest !== j.quest) {
       if (!card.hidden) showExpedition();
       error.textContent = "";
@@ -266,6 +266,7 @@ export function mountActivity(load, command, notice, warning = () => "") {
     if (!card.hidden) {
       setText(card.querySelector("strong"), j.objective?.id === quest
         ? j.objective.name + " · " + metres(j.objective.distance) + " à vol d’oiseau" : goal);
+      setText(card.querySelector(".av-shared"), shared(quest));
       if (meter && meter.value !== Math.floor(j.climbed)) meter.value = Math.floor(j.climbed);
       const blocked = !!(j.rest || j.busy || j.incident);
       for (const button of abandonButtons) {
@@ -276,11 +277,18 @@ export function mountActivity(load, command, notice, warning = () => "") {
     objective.hidden = !goal && partners.hidden;
     objective.toggleAttribute("data-site", !!quest && j.objective?.id === quest);
     setText(buttons.details.querySelector("span"), goal);
+    const focus = document.activeElement;
+    const recordingControl = focus === buttons.start || focus === buttons.pause || focus === buttons.resume;
+    setText(buttons.resume.querySelector("span"), gpsSuspended ? "Reprendre la sortie" : "Reprendre");
     buttons.start.hidden = !!r;
     buttons.pause.hidden = !r || r.paused;
     buttons.resume.hidden = !r?.paused;
     buttons.finish.hidden = !r;
     reading.hidden = !r;
+    if (recordingControl && focus.hidden) {
+      const next = !r ? buttons.start : r.paused ? buttons.resume : buttons.pause;
+      next.focus({ preventScroll: true });
+    }
     if (!r) return;
     reading.classList.toggle("av-paused", r.paused);
     setText(reading.querySelector("b"), r.paused ? "Sortie en pause" : "Sortie");
@@ -301,7 +309,7 @@ export function adventureDesk(stopWalk) {
     book +
     "Carnet <span>" +
     drop +
-    '<b>0</b></span></button><button type="button" id="av-goal" class="av-goal" data-av="suggest" hidden></button>';
+    '<b>0</b></span></button><button type="button" id="av-goal" class="av-goal" data-av="suggest" hidden><span></span><small hidden>Expéditions au refuge</small></button>';
   const dialog = document.createElement("dialog");
   dialog.id = "av-dialog";
   dialog.className = "av-dialog";
@@ -336,7 +344,7 @@ export function adventureDesk(stopWalk) {
   const onTrail = trailEvents(feed.announce);
   let partyUI;
   const warning = () => partyUI?.abandonWarning() || "";
-  const updateActivity = mountActivity(load, command, notice, warning);
+  const updateActivity = mountActivity(load, command, notice, warning, id => partyUI?.sharedObjective(id) || "");
   let sleepingSkills;
   const placement = document.createElement("section");
   placement.id = "av-placement";
@@ -1457,7 +1465,7 @@ export function adventureDesk(stopWalk) {
       return;
     }
     const j = s.journal;
-    updateActivity(j);
+    updateActivity(j, !!s.suspendedWalk);
     if (!group) enableGroup();
     controls.toggleAttribute("hidden", false);
     marker.toggleAttribute("hidden", !j.sight);
@@ -1480,7 +1488,10 @@ export function adventureDesk(stopWalk) {
     if (goal.dataset.av !== action) goal.dataset.av = action;
     goal.classList.toggle("av-enter", !!j.door?.ready && !s.idlePaused && !j.incident && !j.camp && !j.busy && !j.rest);
     goal.toggleAttribute("hidden", !label);
-    setText(goal, label);
+    setText(goal.firstElementChild, label);
+    const refuge = label === "Entrer au refuge" || label.startsWith("Vers la porte ·") ||
+      (j.goal?.guarded && label.startsWith("Rejoindre ·"));
+    goal.lastElementChild.toggleAttribute("hidden", !!j.quest || !refuge);
     setText(controls.querySelector("b"), j.guide ? "∞" : String(j.drops));
     if (j.distress) {
       if (!dialog.open || !at(".av-distress")) load("rescue", "");

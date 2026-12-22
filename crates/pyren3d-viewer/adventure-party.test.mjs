@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { exchangeChoices, groupRow, partnerInfo, departureImpact, partnerGap, departureAllowed, disconnectedParty, encounters, escapeOptions, tripSummary } from "./adventure-party.js";
+import { exchangeChoices, groupRow, partnerInfo, sharedObjective, departureImpact, partnerGap, departureAllowed, disconnectedParty, encounters, escapeOptions, tripSummary } from "./adventure-party.js";
 
 test("the 180 seconds are real and a stale receipt grants no visit", () => {
   const ready = { confirmed: true, approved: "peak", receipt: "permit", members: [{ id: "1" }, { id: "2" }] };
@@ -239,6 +239,19 @@ test("group departure requires personal consent and the original refuge on recei
   assert.equal(tripSummary(party), "Poursuite en solo");
 });
 
+test("la fiche compte uniquement les participants de mon objectif commun en cours", () => {
+  const party = { members: ["a","b","c","d"].map(id => ({ id })), self: "a",
+    expedition: { phase: "live", goal: "pic", states: { a: "walking", b: "arrived", c: "hut" } } };
+  assert.equal(sharedObjective("pic", party), "Objectif commun · 3 participants");
+  assert.equal(sharedObjective("lac", party), "");
+  party.expedition.states.c = "withdrawn";
+  assert.equal(sharedObjective("pic", party), "Objectif commun · 2 participants");
+  assert.equal(sharedObjective("pic", { ...party, self: "c" }), "");
+  party.expedition.phase = "preparing";
+  assert.equal(sharedObjective("pic", party), "");
+  assert.equal(sharedObjective("pic", { ...party, expedition: null }), "");
+});
+
 test("abandonner à trois conserve la tentative des deux partenaires", () => {
   const party = { members: ["a","b","c"].map(id => ({ id })), self: "a",
     expedition: { phase: "live", states: { a: "walking", b: "walking", c: "walking" } } };
@@ -283,7 +296,7 @@ test("les écarts de chaque partenaire cèdent la place aux états du groupe", (
   const s = { self: "a", members, expedition: { states } };
   assert.deepEqual(members.map(m => partnerInfo(s, m, 0).gap), ["", "12 m devant", "4 m derrière"]);
   assert.match(partnerInfo(s, members[1], 0, true).exchange, /Rapprochez/);
-  assert.match(partnerInfo(s, members[2], 0, true).exchange, /Arrête-toi/);
+  assert.match(partnerInfo(s, members[2], 0, true).exchange, /Arrêt requis pour accepter/);
   members[2].y = -4;
   assert.match(partnerInfo(s, members[2], 0, false).exchange, /À portée/);
   states.b = "hut";
