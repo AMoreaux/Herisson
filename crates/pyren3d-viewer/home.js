@@ -525,7 +525,6 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
     }
     let contents;
     if (page === "accueil") {
-      root.style.setProperty("--daily-art", `url("assets/route-${route.id}.webp")`);
       root.className = "hm-landing";
       const resume = hasAdventure(accountId());
       contents = hero(selection, resume);

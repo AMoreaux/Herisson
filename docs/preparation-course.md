@@ -21,7 +21,7 @@ Dans **Réglages**, **Ambiance de la vallée** règle le vent, les feuillages, l
 
 En Découverte, la caméra sert de point d’écoute. Sur la carte, l’ambiance reste celle du marcheur. L’altitude, les bois, les rochers et la proximité des rives modulent le son selon les données disponibles. Les oiseaux chantent surtout à l’aube et les insectes prennent le relais au crépuscule. Accélérer le soleil laisse le rythme des sons naturel.
 
-Le **parcours du jour** change à minuit, heure de Paris. Le navigateur conserve la sélection de la journée et évite de proposer deux jours de suite la même boucle quand il connaît le choix de la veille.
+Le **parcours du jour** change à minuit, heure de Paris. Le navigateur conserve la sélection de la journée et évite de proposer deux jours de suite la même boucle quand il connaît le choix de la veille. Pour garder une identité visuelle cohérente, la carte d’accueil conserve la même illustration quel que soit le parcours, avec un cadrage adapté au mobile. Le titre et le profil correspondent au parcours sélectionné.
 
 La sélection privilégie les parcours dont le point haut ne dépasse pas 2 500 m en hiver et 3 000 m au printemps et en automne. En été, toutes les altitudes sont à égalité. Les prévisions [Open-Meteo](https://open-meteo.com/) au point haut de chaque boucle modulent ce choix. La neige, le gel et le vent fort défavorisent les parcours en altitude. La pluie et la chaleur favorisent les parcours courts. Les orages réduisent la priorité du parcours concerné.
 
