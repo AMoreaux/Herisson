@@ -60,6 +60,12 @@ pub struct StageForecast {
     pub stay: Option<crate::aventure::HutEstimate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub camp: Option<crate::aventure::pack::CampPlan>,
+    #[serde(
+        default,
+        rename = "campBudget",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub camp_budget: Option<crate::aventure::pack::CampBudget>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,6 +89,12 @@ pub struct ExpeditionPlan {
 impl StageForecast {
     fn valid_lodging(&self) -> bool {
         (!self.refuge || self.camp.is_none())
+            && self.camp_budget.as_ref().is_none_or(|b| {
+                self.camp.as_ref().is_some_and(|plan| {
+                    b.usage.is_some()
+                        == matches!(plan, crate::aventure::pack::CampPlan::Site { .. })
+                })
+            })
             && self
                 .stay
                 .is_none_or(|stay| self.refuge && stay.night.valid())
@@ -166,6 +178,7 @@ impl ExpeditionPlan {
                     refuge: false,
                     stay: None,
                     camp: None,
+                    camp_budget: None,
                 })
                 .collect(),
         )
@@ -276,6 +289,7 @@ mod tests {
                             .estimate(&mut 120, true),
                         ),
                         camp: None,
+                        camp_budget: None,
                     },
                     StageForecast {
                         planned: forecast,
@@ -283,6 +297,7 @@ mod tests {
                         refuge: false,
                         stay: None,
                         camp: None,
+                        camp_budget: None,
                     },
                 ],
             )
@@ -385,6 +400,7 @@ mod tests {
             refuge: true,
             stay: None,
             camp: None,
+            camp_budget: None,
         };
         assert!(draft
             .clone()

@@ -385,6 +385,13 @@ La [recherche de bivouac](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack
 3. Vérifier les cas sans abri, sans terrain disponible et sans place accessible. Aucun de ces cas ne doit donner de repas ou de réveil simulé. La ration reste disponible pour le prochain emplacement compatible. Modifier le sac et recalculer sans remplacer la référence enregistrée.
 4. Dans le test GPS automatique des Basetas, vérifier le refus au repère. Le marcheur doit ensuite rejoindre la proposition à 12 m, y monter son tarp puis le retrouver après reconnexion.
 
+### Prévoir les consommables du bivouac
+
+1. Préparer un bivouac suivi d’une nuit en dortoir et d’une dernière arrivée. Les réglages de repas et de lanterne doivent apparaître uniquement pour le bivouac. Avec un réchaud Compact, un risotto et une ration Café et tartines, choisir les deux repas. Vérifier deux cuissons, 16 g de gaz et deux allumages si le sommeil et les stocks le permettent.
+2. Refaire le calcul avec 12 g de gaz. Vérifier que le petit-déjeuner manque, que sa ration est conservée et que le bilan demande 4 g supplémentaires. Avec un seul allumage et 16 g, vérifier le manque d’un allumage. Passer à **Sans cuisson** pour conserver les deux rations.
+3. Demander une heure d’éclairage avec seulement 30 min de charge dans le sac. Vérifier le manque de 30 min et la décharge de la lanterne prévue. Refaire le calcul avec une deuxième lanterne pleine au coffre. Elle ne doit pas compter.
+4. Enregistrer et recharger. Vérifier les choix et les stocks estimés dans le plan, puis modifier la suite. Passer au dortoir ou supprimer la dernière étape. Aucun repas ou éclairage de bivouac ne doit être imputé à une nuit supprimée. Estimer le nouveau menu puis annuler. Vérifier que le bilan du brouillon disparaît et que le recalcul reprend les choix enregistrés. Le sac réel reste intact.
+
 ### Alterner dortoir et bivouac
 
 1. Sur ordinateur et téléphone, préparer trois étapes avec un refuge gardé, un lac et le même refuge à l’arrivée. Seule la première étape propose le choix de la nuit. Choisir **Dortoir** avec au moins 50 gouttes. Avec une ration et une cuisson, vérifier que le repas reste disponible si le bivouac est possible au lac.
@@ -491,7 +498,7 @@ cargo test --locked -p pyren3d-terrain --bin adventure mixed_week_against_server
 Depuis La Besurta, le GPS rejoint les Basetas, la Rencluse, les Ibonets, la Rencluse, les Ibonets, les Basetas puis la Basa del Onso. Le marcheur emporte le tarp léger et de quoi cuisiner. La météo reste identique pendant toute l’expédition. Le serveur reçoit les ordres de marche et les actions prévues au départ. Chaque matin, une seconde estimation repart de la sauvegarde et suit la même ligne GPS sans modifier les ordres.
 
 - Aux deux passages à la Rencluse, le marcheur entre, remplit ses contenants à 2,6 l, dort et ressort. Le test vérifie que le sommeil rétablit le bilan hydrique et laisse le sac intact.
-- Aux quatre bivouacs, le serveur valide l’orientation proposée, le montage, la cuisson et le sommeil. Le test compare la qualité de récupération et suit les rations, le gaz, le briquet et la lanterne. Chaque nuit comprend une reconnexion à mi-sommeil.
+- Aux quatre bivouacs, le serveur valide l’orientation proposée, le montage, la cuisson et le sommeil. Le test compare la qualité de récupération et les réserves prévues au stock du serveur. À chaque camp, le risotto coûte 8 g de gaz et un allumage. La lanterne consomme 240 s de cuisson et 390 s de sommeil, soit 630 s de batterie. Chaque nuit comprend une reconnexion à mi-sommeil.
 - Le sixième soir, le marcheur parcourt 12 m supplémentaires pour monter le tarp. Le plan du départ attribue l’aller et le retour à la dernière étape. La prévision du matin tient compte du seul retour. Le test compare chaque estimation à la durée mesurée sur le trajet correspondant.
 - À la septième arrivée, les contrôles portent sur la marche et les réserves. L’historique doit toujours compter six nuits.
 

@@ -255,12 +255,16 @@ export function adventureDesk() {
   }
   const trail = [];
   let itineraryTrip, draftStages = [];
-  const stageRequest = () => draftStages.map(({ id, stay }) => stay ? { id, night: "refuge", stay } : id);
+  const stageRequest = () => draftStages.map(({ id, stay, options }) => {
+    if (stay) return { id, night: "refuge", stay };
+    return options ? { id, night: "camp", options } : id;
+  });
   function stageDraft(info, suggested, editing = false) {
     const plan = info.stages;
     const { ids, completed, comparisons } = plan.saved.plan;
     const nights = comparisons?.map(c => c?.refuge ? c.stay?.night ?? { service: "sleep", hours: 8 } : null);
-    const key = JSON.stringify([info.trip, ids, completed, nights]);
+    const camps = comparisons?.map(c => c?.campBudget?.options);
+    const key = JSON.stringify([info.trip, ids, completed, nights, camps]);
     if (itineraryTrip !== key) {
       draftStages = [];
       itineraryTrip = key;
@@ -268,19 +272,21 @@ export function adventureDesk() {
     }
     plan.editing = editing;
     if (ids.length && !editing) {
-      draftStages = ids.slice(completed).map((id, i) => ({ id, stay: nights?.[completed + i] }));
+      draftStages = ids.slice(completed).map((id, i) => ({ id, stay: nights?.[completed + i], options: camps?.[completed + i] }));
     } else {
       const available = (id, index) => plan.places.find(p => p.id === id && (index || !p.here && id !== ids[completed - 1]));
       if (!ids.length && suggested && available(suggested, 0) && suggested !== draftStages[0]?.id) draftStages = [{ id: suggested }];
       if (!draftStages.length) draftStages = [{ id: info.journey.pin || "" }];
-      draftStages = draftStages.map(({ id, stay }, i) => {
+      draftStages = draftStages.map(({ id, stay, options }, i) => {
         const site = available(id, i);
         if (!site || draftStages[i - 1]?.id === id) return { id: "" };
-        return { id, stay: site.guarded && i + 1 < draftStages.length ? stay : null };
+        if (i + 1 === draftStages.length) return { id };
+        return { id, stay: site.guarded ? stay : null, options };
       });
     }
     plan.ids = draftStages.map(stage => stage.id);
     plan.stays = draftStages.map(stage => stage.stay);
+    plan.camps = draftStages.map(stage => stage.options);
   }
   function editStages(index, field = "stage") {
     stageDraft(state, null, true);
@@ -625,6 +631,7 @@ export function adventureDesk() {
       if (av === "plan-guide") return travel(id, av);
       if (av === "plan-edit") return editStages(0);
       if (av === "plan-cancel") {
+        if (state.stages.editing) delete state.stages.result;
         stageDraft(state);
         delete state.stages.confirm;
         return paint(true, '[data-av="plan-edit"]');
@@ -1002,6 +1009,13 @@ export function adventureDesk() {
       const stage = draftStages[index];
       stage.stay = target.value === "camp" ? null : { service: target.value, hours: stage.stay?.hours ?? 8 };
       return editStages(index, "night");
+    }
+    if (target.matches("[data-meals], [data-light]")) {
+      const field = target.hasAttribute("data-meals") ? "meals" : "light";
+      const index = Number(target.dataset[field]);
+      const stage = draftStages[index];
+      stage.options = { meals: "dinner", light: "off", ...stage.options, [field]: target.value };
+      return editStages(index, field);
     }
     if (target.matches("[data-hours]")) {
       const index = Number(target.dataset.hours);

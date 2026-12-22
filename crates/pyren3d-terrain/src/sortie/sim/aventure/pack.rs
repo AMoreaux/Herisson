@@ -10,6 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 mod camp;
 pub use camp::CampView;
 mod catalog;
+mod consumables;
+pub use consumables::{CampBudget, CampLight, CampMeals, CampOptions, CampUsage, Meal};
 mod cooking;
 mod lantern;
 pub(super) mod night;

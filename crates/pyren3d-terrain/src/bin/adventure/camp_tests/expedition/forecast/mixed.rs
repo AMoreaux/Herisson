@@ -1,6 +1,6 @@
 //! Freeze a mixed itinerary before the first order, including the walk to each pitch.
 use super::*;
-use aventure::pack::CampPlan;
+use aventure::pack::{CampLight, CampOptions, CampPlan};
 use pyren3d_terrain::aventure_atlas::{WalkTotals, RENCLUSE};
 
 // These hut approaches have up to 504 GPS vertices, each targeted by whole-second orders.
@@ -106,7 +106,15 @@ fn mixed_plan<'a>(t: &Trek<'a>) -> Vec<Leg<'a>> {
                 detour = Some((survey.point, metrics));
                 approach = path;
             }
-            budget.project_surveyed_camp(&mut run, &mut report, survey);
+            budget.project_camp(
+                &mut run,
+                &mut report,
+                survey,
+                CampOptions {
+                    light: CampLight::Overnight,
+                    ..Default::default()
+                },
+            );
             Stay::Camp { approach, sector }
         } else {
             Stay::Finish
@@ -181,6 +189,24 @@ fn check_wake(t: &Trek, day: usize, camps: u32, report: &Value, label: &str) {
     assert_eq!(stock["gaz-100"]["spent"], 8 * camps);
     assert_eq!(stock["briquet"]["spent"], camps);
     assert_eq!(stock[LAMP]["spent"], 630 * camps);
+    if hut {
+        assert!(report["campBudget"].is_null());
+    } else {
+        let usage = &report["campBudget"]["usage"];
+        assert_eq!(usage["dinnersLeft"], state.pack.count(FOOD));
+        assert_eq!(
+            usage["gasLeftG"],
+            100 - stock["gaz-100"]["spent"].as_u64().unwrap()
+        );
+        assert_eq!(
+            usage["ignitionsLeft"],
+            100 - stock["briquet"]["spent"].as_u64().unwrap()
+        );
+        assert_eq!(
+            usage["lantern"]["leftS"],
+            8 * 3600 - stock[LAMP]["spent"].as_u64().unwrap()
+        );
+    }
 }
 
 #[test]
