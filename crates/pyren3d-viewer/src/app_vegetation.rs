@@ -638,7 +638,10 @@ impl App {
             }
         }
 
-        let visible = layer_visible(self.mode, height);
+        // Wait for the same shoreline result as the river atlas. Otherwise
+        // trees seeded in a lake remain visible until their tile regenerates.
+        // A failed download also resolves the request and permits placement.
+        let visible = self.trail_state.areas_resolved && layer_visible(self.mode, height);
         if visible {
             self.plan_vegetation(&lod, height);
             self.track_drawn(drawn);

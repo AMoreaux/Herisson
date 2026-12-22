@@ -83,9 +83,48 @@ pub fn horizons(heights: &[[u8; 2]], side: usize, span: f32) -> (u32, Vec<[u8; 4
     (width as u32, field)
 }
 
+/// Keep the original shoreline in level zero. Filtered coverage over
+/// progressively wider footprints estimates how sheltered a pixel is
+/// from the banks without a depth texture or per-frame CPU work.
+pub const LAKE_LEVELS: u32 = 4;
+
+pub fn shoreline_mips(mut pixels: Vec<u8>, mut side: usize) -> Vec<u8> {
+    debug_assert_eq!(pixels.len(), side * side);
+    let mut start = 0;
+    pixels.reserve(pixels.len() / 3);
+    for _ in 1..LAKE_LEVELS {
+        let next = pixels.len();
+        for y in 0..side / 2 {
+            for x in 0..side / 2 {
+                let i = start + 2 * (y * side + x);
+                let sum = u16::from(pixels[i])
+                    + u16::from(pixels[i + 1])
+                    + u16::from(pixels[i + side])
+                    + u16::from(pixels[i + side + 1]);
+                pixels.push(((sum + 2) / 4) as u8);
+            }
+        }
+        start = next;
+        side /= 2;
+    }
+    pixels
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shoreline_keeps_the_mask_and_averages_each_level() {
+        let mut mask = vec![0; 64];
+        for row in mask.chunks_exact_mut(8) {
+            row[..4].fill(255);
+        }
+        let levels = shoreline_mips(mask.clone(), 8);
+        assert_eq!(&levels[..64], &mask);
+        assert_eq!(&levels[64..80], &[255, 255, 0, 0].repeat(4));
+        assert_eq!(&levels[80..], &[255, 0, 255, 0, 128]);
+    }
+
     #[test]
     fn joins_tiles_north_up_without_duplicate_edges_or_nodata_peaks() {
         let tiles = HashMap::from([

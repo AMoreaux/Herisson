@@ -93,6 +93,7 @@ struct FrameUniforms {
     refuge_shadows: [[f32; 4]; 12],
     station_shadows: [[f32; 4]; 6],
     valley: [f32; 4],
+    summit_deck: [f32; 4],
     cloud_sheet: [f32; 4],
     sky_rotation: [[f32; 4]; 4],
     moon: [f32; 4],
@@ -1137,6 +1138,7 @@ impl Gpu {
             layout.root_size_m / f64::from(side),
             side as usize,
         );
+        let mask = crate::lake_relief::shoreline_mips(mask, side as usize);
         self.map_lakes = Some(self.device.create_texture_with_data(
             &self.queue,
             &wgpu::TextureDescriptor {
@@ -1146,7 +1148,7 @@ impl Gpu {
                     height: side,
                     depth_or_array_layers: 1,
                 },
-                mip_level_count: 1,
+                mip_level_count: crate::lake_relief::LAKE_LEVELS,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: wgpu::TextureFormat::R8Unorm,
@@ -1479,6 +1481,11 @@ impl Gpu {
             },
             weather: self.weather,
             valley: self.valley,
+            summit_deck: crate::illustration::summit_deck(
+                self.atmosphere[0],
+                light.elevation_deg,
+                quality == ShadowQuality::Full && device_pixel_ratio <= 1.5,
+            ),
             cloud_sheet: self.cloud_sheet,
             sky_rotation: self.sky_rotation.to_cols_array_2d(),
             moon: self.moon.disc,
