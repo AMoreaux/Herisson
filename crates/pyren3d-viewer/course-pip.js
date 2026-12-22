@@ -1,3 +1,5 @@
+import { mountSupplies } from "./pip-supplies.js";
+
 // One frame loop, even when both windows are visible. A pending callback in
 // a hidden window can remain suspended indefinitely. Transfer it on each move.
 let present;
@@ -144,11 +146,12 @@ function instruments(doc, { colors, changeIntensity }) {
 export function coursePip(button, pause, controls) {
   if (!window.documentPictureInPicture || document.body.hasAttribute("data-mobile")) return () => {};
   const canvas = document.getElementById("viewport");
-  let current, pip, timer, stats, toggle, notice, choices, detail, updateInstruments;
+  let current, pip, timer, stats, toggle, notice, choices, detail, updateInstruments, updateSupplies;
   const changed = () => document.dispatchEvent(new Event("course-pip-change"));
 
   function paint() {
     updateInstruments(current);
+    updateSupplies(current);
     timer.textContent = current.timer;
     stats.textContent = current.stats;
     const panel = current.reason || current.blocked ? currentPanel(current.adventure) : null;
@@ -182,7 +185,7 @@ export function coursePip(button, pause, controls) {
       win.addEventListener("pagehide", () => {
         marker.replaceWith(canvas);
         pip = null;
-        timer = stats = toggle = notice = choices = detail = updateInstruments = null;
+        timer = stats = toggle = notice = choices = detail = updateInstruments = updateSupplies = null;
         button.setAttribute("aria-pressed", "false");
         present(window);
         changed();
@@ -209,8 +212,11 @@ export function coursePip(button, pause, controls) {
           padding:6px 9px; font:600 11px/1.3 system-ui; font-variant-numeric:tabular-nums }
         .progress { text-wrap:balance }
         .resources { flex:none; margin-left:auto; display:grid; gap:4px; pointer-events:auto }
-        .resources:not(:has(div:not([hidden]))) { display:none }
-        .resources div:not([hidden]) { display:flex; align-items:center; gap:5px; justify-content:space-between }
+        .resources:not(:has(button:not([hidden]))) { display:none }
+        .resources button:not([hidden]) { display:flex; align-items:center; gap:5px; justify-content:space-between }
+        .resources { padding:3px; gap:0 }
+        .resources button { padding:4px 6px; background:none; color:inherit; font:inherit; cursor:pointer }
+        .resources button:hover, .resources button:focus-visible { background:#ffffff26 }
         .resources svg { width:13px; height:13px; fill:var(--ink) }
         .resources u { position:relative; width:40px; height:4px; border-radius:4px; background:#ffffff38 }
         .resources u::before { content:""; display:block; height:100%; width:var(--level); background:var(--ink); border-radius:4px }
@@ -237,6 +243,19 @@ export function coursePip(button, pause, controls) {
         @media(max-width:335px) { span { display:none } }
         button { border:0; border-radius:8px; background:#ffad70; color:#15212c; padding:8px; font-weight:650 }
         button:disabled { display:none }
+        .supply-menu { position:fixed; inset:8px 8px auto auto; margin:0; max-height:calc(100vh - 82px);
+          width:min(270px,calc(100vw - 40px)); padding:8px; border:1px solid #ffffff26; border-radius:12px;
+          color:white; background:#101923f7; color-scheme:dark }
+        .supply-menu::backdrop { background:#0002 }
+        .supply-menu h2 { margin:0 6px; font-size:14px }
+        .supply-menu button { cursor:pointer; font:600 13px system-ui; color:white; background:#28394c }
+        .supply-menu div button { display:block; width:100%; text-align:left; margin-top:5px }
+        .supply-menu button:disabled { opacity:.5; cursor:default }
+        .supply-menu button[aria-pressed=true] { color:#ffb780 }
+        .supply-menu button:hover:not(:disabled) { background:#405269 }
+        .supply-note:not(:empty) { position:fixed; bottom:54px; left:50%; transform:translateX(-50%);
+          width:max-content; max-width:85vw; padding:6px 10px; border-radius:9px; font-size:12px;
+          background:#101923ed; text-align:center; pointer-events:none }
         aside { position:fixed; bottom:56px; left:8px; right:8px; padding:9px; border-radius:12px;
           background:#101923f5; max-height:calc(100vh - 84px); overflow:auto; color-scheme:dark }
         aside:has(b[hidden]) { display:none }
@@ -259,26 +278,32 @@ export function coursePip(button, pause, controls) {
       <section class="summary" aria-label="Suivi de la marche">
       <div hidden class="progress"></div>
       <div class="resources">
-        <div hidden class="water" title="Bilan hydrique · équilibre à 0 ml">
+        <button hidden class="water" aria-haspopup="dialog" title="Bilan hydrique · équilibre à 0 ml">
           <svg viewBox="0 0 24 24" aria-label="Hydratation"><path d="M12 2Q5 11 5 15a7 7 0 0 0 14 0q0-4-7-13Z"/></svg>
           <u></u><strong></strong>
-        </div>
-        <div hidden class="energy" title="Énergie · glycogène restant">
+        </button>
+        <button hidden class="energy" aria-haspopup="dialog" title="Énergie · glycogène restant">
           <svg viewBox="0 0 24 24" aria-label="Énergie"><path d="M14 2 4 14h7l-1 8 10-13h-7z"/></svg>
           <u></u><strong></strong>
-        </div>
+        </button>
       </div>
       </section>
+      <dialog class="supply-menu" aria-labelledby="supply-title">
+        <header><h2 id="supply-title"></h2><button aria-label="Fermer">×</button></header>
+        <div></div>
+      </dialog>
+      <div role="status" class="supply-note"></div>
       <aside><header><b hidden role="status"></b><button>Onglet ↗</button></header>
       <p></p><nav aria-label="Décisions de course"></nav></aside>`;
       updateInstruments = instruments(doc, controls);
+      updateSupplies = mountSupplies(doc, controls);
       timer = doc.querySelector("time");
       stats = doc.querySelector("span");
       toggle = doc.querySelector("button");
       notice = doc.querySelector("b");
       choices = doc.querySelector("nav");
       detail = doc.querySelector("p");
-      doc.querySelector("header button").onclick = () => window.focus();
+      doc.querySelector("aside header button").onclick = () => window.focus();
       doc.body.prepend(canvas);
       doc.addEventListener("visibilitychange", changed);
       button.setAttribute("aria-pressed", "true");

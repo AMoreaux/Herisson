@@ -15,15 +15,15 @@ function host() {
 
 test("solo and adventure PiP transfer the single clock, preserves decisions and restores the canvas", async () => {
   const win = host(), pip = host(), canvas = {}, button = { setAttribute() {} };
-  const nodes = { time: {}, span: {}, button: {}, b: {}, "header button": {}, nav: { children: [] }, p: {} };
+  const nodes = { time: {}, span: {}, button: {}, b: {}, "aside header button": {}, ".supply-menu": { querySelector: () => ({}) }, nav: { children: [] }, p: {} };
   const changes = [];
   const controls = {
     colors: ["gray", "blue", "green", "yellow", "orange", "red"],
     changeIntensity: (value, commit) => changes.push([value, commit]),
   };
   nodes[".progress"] = {};
-  nodes[".water"] = {};
-  nodes[".energy"] = {};
+  nodes[".water"] = { setAttribute() {} };
+  nodes[".energy"] = { setAttribute() {} };
   nodes.input = { style: { setProperty(key, value) { this[key] = value; } }, matches: () => false, setAttribute() {} };
   nodes.em = {};
   nodes.output = { style: {} };

@@ -1077,6 +1077,13 @@ function init() {
   body.append(root);
   const pip = coursePip(by("rh-pip"), () => control("pause"), {
     colors, changeIntensity,
+    readAdventure: () => call("now"),
+    consume(kind, id) {
+      const result = adventureCommand(kind, { id });
+      tick();
+      if (result.access && live?.quick?.busy) return "Accès au sac en cours";
+      return kind === "drink" ? "Gorgée prise · absorption en cours" : "Portion consommée · digestion en cours";
+    },
   });
   mountFullscreen(by("rh-fullscreen"));
   const hands = mountHands(by("rh-hands"), adventureCommand, message => {
@@ -2135,6 +2142,7 @@ function init() {
         timer: adventure ? adventureClock(live.scene, live.daylightS, true).hour : elapsed(Math.floor(live.time)),
         intensity: live.intensity,
         indicators: pipIndicators(live),
+        quick: live.quick,
         zone: live.actual || 0,
         band: pulseBand(live),
         bpm: Math.round(live.hr),
