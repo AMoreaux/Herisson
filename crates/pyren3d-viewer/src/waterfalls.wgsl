@@ -57,17 +57,20 @@ fn fs_fall(in:FallOut)->@location(0) vec4<f32> {
     var whiteness:f32;
     if in.spray>0. {
         let cloud = ridge_noise(in.world.xz*1.6+vec2<f32>(0.,-t));
-        alpha = (1.-smoothstep(0.05,1.,length(uv)))*in.spray*(0.34+0.17*cloud);
+        alpha = (1.-smoothstep(0.05,1.,length(uv)))*in.spray*(0.49+0.22*cloud);
         whiteness=1.;
     } else {
         let streaks = ridge_noise(uv*vec2<f32>(9.,3.4)-vec2<f32>(0.,3.6*t));
         let spray = ridge_noise(uv*vec2<f32>(24.,8.)-vec2<f32>(0.,8.*t));
         alpha = (1.-smoothstep(0.62,1.,abs(uv.x)+0.13*streaks))*(0.84+0.14*spray);
-        whiteness=clamp(0.47+0.32*streaks+0.22*spray+0.32*uv.y,0.,1.);
+        // Broken silver threads widen into foam where the sheet lands.
+        let thread = 1.-smoothstep(0.025,0.19,abs(streaks+0.19*spray));
+        let impact = smoothstep(0.62,1.,uv.y+0.12*spray);
+        whiteness=clamp(0.28+0.38*streaks+0.22*spray+0.42*thread+0.63*impact,0.,1.);
     }
-    let froth = mix(vec3<f32>(0.045,0.39,0.46),vec3<f32>(0.90,0.98,1.),whiteness);
+    let froth = mix(vec3<f32>(0.018,0.32,0.43),vec3<f32>(0.90,0.98,1.),whiteness);
     let light = select(frame.ambient.rgb+0.62*frame.sun_light.rgb, vec3<f32>(1.), cretes());
     let color = select(froth*light,ridge_tone(froth),cretes());
-    let haze = haze_color(normalize(in.world-frame.camera_pos.xyz));
+    let haze = ridge_sky(normalize(in.world-frame.camera_pos.xyz));
     return vec4<f32>(through_valley(mix(color,haze,fog_amount(in.world)),in.world),alpha*in.fade);
 }

@@ -35,6 +35,8 @@ Trail edges, dashes and dots use fractional pixel coverage. A five-sample screen
 
 For a summit view, open `/?style=cretes&meteo=beau-froid&sun=doree#cam=0.6565,42.631,3440,305,-10`. Compare with `sun=midi`. Rounded cloud banks drift with the wind and fade at night or under thick cloud. For backlit edges and shafts of light, try `/?meteo=vent-fort&sun=doree#cam=0.6565,42.631,3440,305,-2`. The sky and distant slopes share directional scattering and highlight compression in their existing passes. The nearest 60 metres stay clear. Sunset warms exposed peaks while a distance and altitude gradient softens lower slopes. This veil is separate from the weather simulation and fades on the contour map. Both renderers use the existing sky and terrain passes.
 
+For a cloud crossing, compare `/?meteo=vent-fort&sun=doree#cam=0.6565,42.631,3440,305,-16` from above with `/?meteo=vent-fort&sun=doree#cam=0.64110,42.69276,2476,145,-9` at Vénasque. A wind-driven upper layer wraps the ridges above the valley inversion. Its altitude stays fixed as the camera climbs. The shader integrates up to four slices on lighter profiles or seven at full shadow quality and low pixel ratios. A single terrain shadow probe lights the upper layer. Clear midday skies skip this layer. The effect is illustrative and does not predict actual visibility.
+
 On desktop open the illustrated planner with `?style=cretes&sun=doree&depart=Moli%C3%A8res#course` on the running viewer. Above the terrain the illustration blends into a contour atlas. The sun follows the selected preset or the actual solar position in real-time mode. The same weather drives exposure, clouds, haze, wet surfaces and precipitation. Fresh snow cover is a visual approximation from moisture and the freezing level, layered over the permanent high-altitude snow pattern.
 
 For a fixed comparison at La Renclusa, use `?style=cretes&sun=midi&meteo=pluie#course`. Replace `pluie` with `beau-froid`, `neige` or `live`. The query does not save a weather preference.
@@ -337,7 +339,9 @@ In **Carte** or **Trail**, keep a nearby animal in view for three observation ti
 
 Snow in the shader is decorative and on by default. It is not a glacier map.
 
-## Rivières et cascades
+## Lacs, rivières et cascades
+
+Pour comparer les reflets en caméra libre, ouvrir `/?meteo=beau-froid&sun=midi#cam=0.638,42.6983,2261,155,-14`, puis essayer `sun=doree` ou `meteo=vent-fort`. Les reflets utilisent le relief du modèle numérique et les couleurs du ciel. Près des berges, le fond apparaît à travers l’eau selon l’angle de vue et la proximité de la rive. Cette profondeur est une estimation visuelle tirée des contours OpenStreetMap. Elle ne modifie ni la nage ni les traversées.
 
 Le courant suit les tracés OpenStreetMap. Les rivières et leur écume s’interrompent aux berges des lacs, de près comme à distance. Pour un aperçu, ouvrir le visualiseur avec le fragment `#cam=0.666795,42.66682,2045,172,-32` au Salto d’Aiguallut. Le son démarre après un clic ou une touche. Régler **Son des cours d’eau** dans les préférences, indépendamment de la faune.
 
