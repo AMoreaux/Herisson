@@ -557,6 +557,8 @@ fn interrupted_stage() {
     assert_eq!(state.journey.history().as_array().unwrap().len(), 2);
     assert_eq!(state.pack.count(FOOD), 5);
     let incident = t.reply["display"]["incident"].clone();
+    let reason = incident["fallReason"].as_str().unwrap();
+    assert!(reason.contains("km/h") && reason.contains("jambes") && reason.contains("Vise moins"));
     let position = t.pos();
     t.now += 600_000;
     assert_eq!(t.try_send(vec![], None).unwrap_err(), "fall");

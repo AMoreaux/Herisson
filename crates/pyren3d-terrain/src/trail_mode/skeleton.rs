@@ -365,6 +365,31 @@ impl Rig {
         }
     }
 
+    /// Catch a missed footfall. Bend the loaded knee and counterbalance with
+    /// the opposite arm. The ground pass plants the support foot afterwards.
+    pub fn catch_balance(&self, pose: &mut Pose, weight: f32, side: f32) {
+        self.apply_posture(pose, -0.19 * weight, -32. * weight);
+        let g = self.globals(pose);
+        self.rotate_global(
+            pose,
+            &g,
+            self.spine,
+            Quat::from_rotation_z(side * weight * 0.26),
+        );
+        for (i, [upper, lower]) in self.arms.iter().copied().enumerate() {
+            let sign = if i == 0 { 1. } else { -1. };
+            let arm = Quat::from_rotation_z(sign * weight * 0.98)
+                * Quat::from_rotation_x(-weight * (0.62 + 0.38 * side * sign));
+            self.rotate_global(pose, &self.globals(pose), upper, arm);
+            self.rotate_global(
+                pose,
+                &self.globals(pose),
+                lower,
+                Quat::from_rotation_x(-weight * 0.34),
+            );
+        }
+    }
+
     /// Squat with planted feet and reach for equipment in model space.
     /// The normal ground correction still runs afterwards on slopes.
     pub fn pack_shelter(

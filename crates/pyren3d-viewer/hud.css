@@ -2765,3 +2765,28 @@ body:not([data-mobile]) #race-hud[data-view="adventure"] {
   &[aria-expanded=false] svg { transform: rotate(180deg); }
   &:hover, &:focus-visible { background: #29455e; color: white; }
 }
+
+#race-hud::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse, transparent 48%, #31101c99);
+  opacity: var(--hunger, 0);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #race-hud::before { transition: opacity 1.5s; }
+}
+
+/* Keep the ground and the runner's hands visible through impact. */
+#race-hud[data-falling] :is(#rh-hotbar, #rh-quick, #rh-hands) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+#race-hud[data-stumble] #rh-limit {
+  white-space: normal;
+  box-sizing: border-box;
+  width: min(100%, 85vw);
+  line-height: 1.4;
+}
