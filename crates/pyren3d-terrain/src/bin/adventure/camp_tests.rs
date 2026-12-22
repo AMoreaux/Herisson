@@ -234,6 +234,43 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
 #[test]
 #[ignore = "requires generated data/tiles/maladeta"]
 fn sacs_replay_only_accepts_direction_and_effort_from_the_cable() {
+    replay_pitch(
+        Journey::SACS_START,
+        1240.37,
+        || Input::Ferrata {
+            sacs: true,
+            effort: 65,
+        },
+        &["longe-ferrata"],
+    );
+}
+
+#[test]
+#[ignore = "requires generated data/tiles/maladeta"]
+fn rock_replay_uses_the_mapped_entry_and_server_gear() {
+    assert!(
+        serde_json::from_value::<Input>(json!({"rock":"rappel","effort":65,"edge":2})).is_err()
+    );
+    for (route, z) in Journey::rock_routes().iter().zip([1727.25, 1856.99]) {
+        replay_pitch(
+            serde_json::from_value(route["xy"].clone()).unwrap(),
+            z,
+            || Input::Rock {
+                rock: aventure::RockAction::Climb,
+                effort: 65,
+            },
+            &[
+                "assureur-descendeur",
+                "mousquetons-vis",
+                "degaines-6",
+                "chaussons-escalade",
+                "corde-escalade-60",
+            ],
+        );
+    }
+}
+
+fn replay_pitch(entry: Point, altitude: f64, advance: impl Fn() -> Input, kit: &[&str]) {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/tiles/maladeta");
     let world = World::load(&dir).unwrap();
     let replay = |previous, inputs| {
@@ -257,29 +294,23 @@ fn sacs_replay_only_accepts_direction_and_effort_from_the_cable() {
     };
     let state = |result: &Value| result["saved"].as_str().unwrap().to_owned();
     let fresh = state(&replay(None, vec![]).unwrap());
-    let advance = || Input::Ferrata {
-        sacs: true,
-        effort: 65,
-    };
     assert!(replay(Some(fresh.clone()), vec![advance()]).is_err());
     assert!(serde_json::from_value::<Input>(json!({"sacs":true,"effort":65,"aim":[0,0]})).is_err());
 
     let mut start: State = serde_json::from_str(&fresh).unwrap();
-    start.at = Journey::SACS_START;
+    start.at = entry;
     let [x, y] = start.at;
     let z = world.z(start.at).unwrap();
-    assert!((z - 1240.37).abs() < 2.);
+    assert!((z - altitude).abs() < 2.);
     let mut run = aventure::start([x, y, z], 1_798_675_200., SimWeather::None);
     start.snapshot = aventure::save(&run, &Default::default());
     let previous = || serde_json::to_string(&start).unwrap();
     assert!(replay(Some(previous()), vec![advance()]).is_err());
     let mut drops = 50_000;
-    for id in [
-        "sac-expedition-50",
-        "casque-escalade",
-        "baudrier-club",
-        "longe-ferrata",
-    ] {
+    for id in ["sac-expedition-50", "casque-escalade", "baudrier-club"]
+        .into_iter()
+        .chain(kit.iter().copied())
+    {
         start
             .pack
             .apply(
