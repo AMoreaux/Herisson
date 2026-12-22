@@ -63,6 +63,11 @@ export function hudLayout(root, onDragStart, setExpanded) {
   </form>`;
   document.body.append(editor);
   const zones = [];
+  function setSummary(button, compact) {
+    button.setAttribute("aria-expanded", String(!compact));
+    button.title = compact ? "Afficher les dix jauges" : "Afficher les quatre jauges essentielles";
+    button.setAttribute("aria-label", button.title);
+  }
   let dragged;
   // A release over an action can still produce a click after pointer capture.
   root.addEventListener("pointerdown", () => { dragged = null; }, true);
@@ -91,9 +96,18 @@ export function hudLayout(root, onDragStart, setExpanded) {
     const drawers = element.querySelectorAll(
       "#rh-speeds,#rh-readings,#rh-stats-info,#rh-route-info,#rh-conditions,#rh-view-list",
     );
-    const { x = 0, y = 0, folded } = offsets.get(selector) ?? {};
+    const { x = 0, y = 0, folded, compact } = offsets.get(selector) ?? {};
     const fold = element.querySelector(":scope > .rh-fold");
-    const zone = { selector, element, handle, drawers, separate, fold, x, y, dx: 0, dy: 0 };
+    const summary = element.querySelector(":scope > #rh-summary");
+    const zone = { selector, element, handle, drawers, separate, fold, summary, x, y, dx: 0, dy: 0 };
+    if (summary) {
+      setSummary(summary, compact === true);
+      summary.onclick = () => {
+        setSummary(summary, summary.getAttribute("aria-expanded") === "true");
+        move(zone, zone.x, zone.y);
+        save();
+      };
+    }
     if (fold) {
       setExpanded(fold, folded !== true);
       fold.onclick = event => {
@@ -159,7 +173,8 @@ export function hudLayout(root, onDragStart, setExpanded) {
     zone.x = x;
     zone.y = y;
     const folded = zone.fold?.getAttribute("aria-expanded") === "false";
-    if (x || y || folded) offsets.set(zone.selector, { x, y, folded });
+    const compact = zone.summary?.getAttribute("aria-expanded") === "false";
+    if (x || y || folded || compact) offsets.set(zone.selector, { x, y, folded, compact });
     else offsets.delete(zone.selector);
     place(zone);
   }
@@ -204,6 +219,7 @@ export function hudLayout(root, onDragStart, setExpanded) {
     for (const zone of zones) {
       zone.x = zone.y = 0;
       if (zone.fold) setExpanded(zone.fold, true);
+      if (zone.summary) setSummary(zone.summary, false);
     }
     refresh();
     save();

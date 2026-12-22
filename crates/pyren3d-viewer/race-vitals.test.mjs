@@ -17,6 +17,13 @@ function render(changes = {}, compact = false) {
   }, compact);
 }
 
+test("the desktop summary keeps four gauges and uses the weakest reserve for Forme", () => {
+  const panel = runnerGauges({ vitals: { current }, bpm: 121 }, true, true);
+  assert.deepEqual([...panel.matchAll(/data-gauge="(\w+)"/g)].map(m => m[1]), ["water", "carbs", "comfort", "fresh"]);
+  assert.match(panel, /Forme<b>68 %/);
+  assert.match(panel, /121 bpm/);
+});
+
 test("all gauges and freshness components are open, separate from stocks and heart rate drift", () => {
   const panel = render();
   const rows = panel.split('class="tv-gauge"').slice(1);

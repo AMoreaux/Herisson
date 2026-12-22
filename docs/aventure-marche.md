@@ -10,7 +10,7 @@ La carte **Aventure** propose **Commencer** ou **Reprendre** selon la partie dis
 
 Sur ordinateur et sur téléphone, tu commences ou reprends ton aventure en **Poursuite**, derrière ton personnage. Le sélecteur propose **Immersive**, **Poursuite**, **Drone** et **Carte**. Au clavier, **C** passe à la vue suivante. La boussole ouvre la carte et revient à la vue précédente.
 
-En Poursuite et en Drone, glisse pour tourner la caméra. Pince l’écran ou utilise la molette pour zoomer.
+En Poursuite et en Drone, glisse pour tourner la caméra. Pince l’écran ou utilise la molette pour zoomer. Sur la carte, utilise la molette pour zoomer et **Maj + clic** sur la boussole pour orienter la carte au nord. Un clic simple te ramène en vue Trail.
 
 Un compte Strava ou COROS est nécessaire. Si la synchronisation est indisponible, tu peux reprendre la copie locale de ton compte. Sans copie locale, choisis **Réessayer** ou **Retour à l’accueil**.
 
@@ -150,7 +150,7 @@ Balaie vers la droite pour accéder aux actions et à l’équipement, puis enco
 
 Touche la frontale pour l’allumer ou l’éteindre. Un appui long ou un clic droit permet de régler sa puissance et de consulter son autonomie. Touche les crampons pour les chausser ou les retirer. Sur ordinateur, les raccourcis **Maj + 1** à **Maj + 4** activent respectivement la main gauche, la main droite, la frontale et les crampons quand ces commandes sont visibles.
 
-Sur ordinateur, les jauges et la consigne sont à gauche, les actions et l’équipement au centre, les mesures et le guidage à droite. Survole un panneau pour le réduire, puis clique sur son icône pour le rouvrir. Un point orange sur une icône signale un besoin. Le jeu mémorise aussi les panneaux réduits sur cet appareil. Pour tout rouvrir aux positions initiales, choisis **Réinitialiser la disposition** dans les réglages près de la météo.
+Sur ordinateur, les jauges et la consigne sont à gauche, les actions et l’équipement au centre, les mesures et le guidage à droite. Le chevron au-dessus des jauges alterne entre dix jauges et quatre. **Forme** reprend la réserve la plus basse entre cardio, jambes, bras et mental. Survole un panneau pour le réduire, puis clique sur son icône pour le rouvrir. Un point orange sur une icône signale un besoin. Le jeu mémorise aussi les panneaux réduits sur cet appareil. Pour tout rouvrir aux positions initiales, choisis **Réinitialiser la disposition** dans les réglages près de la météo.
 
 Sur téléphone, touche la poignée pour replier le panneau ou retrouver la dernière vue. Un long glissement permet de passer directement d’une extrémité à l’autre. Le déplacement continue pendant la consultation. Utilise la pause pour prendre le temps de lire.
 
@@ -158,7 +158,7 @@ Sur téléphone, touche la poignée pour replier le panneau ou retrouver la dern
 - **Thermique** distingue la chaleur et le froid. **Fraîcheur** suit la plus basse des quatre réserves **Cardio**, **Jambes**, **Bras** et **Mental**.
 - **Jambes** montre la réserve restante. Touche la jauge pour distinguer la fatigue aiguë, la fatigue profonde et les dommages musculaires. Plus la barre est pleine, plus tes jambes sont disponibles.
 - **Bras** montre la réserve restante. Touche la jauge pour voir la fatigue aiguë, la fatigue profonde et les dommages musculaires. Les bâtons soulagent moins les jambes quand les bras fatiguent. Le piolet, les passages où il faut les mains et la nage sollicitent aussi les bras.
-- **Forme** reprend la fraîcheur dans une barre colorée. Pleine et verte, tu es en forme. Vide et rouge, tu es à bout. La flèche indique la tendance sur une minute. Touche la jauge pour voir quelle réserve est la plus basse et comment récupérer. **Effort réel** détaille les six fatigues, digestion et contrainte thermique comprises. Les pourcentages à droite indiquent le surcoût du déplacement à puissance égale.
+- **Effort réel** détaille les six fatigues, digestion et contrainte thermique comprises. Les pourcentages à droite indiquent le surcoût du déplacement à puissance égale.
 - **Relance** indique la réserve d’effort intense. Le cœur affiche la fréquence mesurée, la zone atteinte et la dérive cardiaque. À l’arrêt, « Au repos » remplace la dérive. Elle réapparaît dès que tu repars, après récupération.
 
 La charge qui produit la dérive décroît pendant les haltes. Dans le jeu, sans chaleur ni déficit hydrique, elle diminue de moitié en 60 minutes simulées à l’arrêt, en 15 minutes au refuge gardé ou en 10 minutes pendant une sieste ou le sommeil. La chaleur et le manque d’eau ralentissent cette récupération. Le pourcentage affiché dépend aussi du seuil de déclenchement de la dérive et des conditions à la reprise. Un sommeil complet ouvre toujours une nouvelle sortie. Mettre le jeu en pause fige la simulation.

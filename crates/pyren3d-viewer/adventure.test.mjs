@@ -1158,14 +1158,15 @@ test("compass skips unchanged angles but always renders the live party radar", (
     querySelector: () => ({ getContext: () => ctx }),
   });
   const face = button(), fold = button(), label = button();
-  const host = { ...button(), append() {}, addEventListener() {}, querySelectorAll: () => [face, fold, label] };
+  let tools;
+  const host = { ...button(), append(group) { tools = group; }, addEventListener() {}, querySelectorAll: () => [face, fold, label] };
   const previous = globalThis.document;
   t.after(() => {
     if (previous === undefined) delete globalThis.document;
     else globalThis.document = previous;
   });
   globalThis.document = {
-    body: { append() {} },
+    body: { append() {}, hasAttribute: () => false },
     createElement: tag => tag === "canvas" ? { getContext: () => ctx } :
       tag === "section" ? host : { ...button(), children: [{}, {}, {}], style: {} },
   };
@@ -1197,11 +1198,15 @@ test("compass skips unchanged angles but always renders the live party radar", (
   compass.update(null);
   update();
   assert.equal(draws, 8);
+  compass.update({ adventure: true, camera: "map", journal });
+  assert.equal(tools.hidden, true);
+  assert.match(face.title, /Maj/);
   document.body.hasAttribute = name => name === "data-mobile";
   fold.onclick();
   update();
   assert.equal(fold["aria-expanded"], "true");
   compass.update({ adventure: true, camera: "map", journal });
+  assert.equal(tools.hidden, false);
   assert.equal(fold.hidden, true);
   assert.equal(fold["aria-expanded"], "false");
   update();

@@ -373,9 +373,10 @@ test("walking grade uses the unrounded rise over run and disappears when swimmin
   assert.equal(slopePercent({ metrics: { paceOrSlope: "8°" } }), "");
 });
 
-test("the Aventure strip shows distance, ascent, pulse and pause status", () => {
+test("the mobile summary keeps distance and pulse alongside the intensity readout", () => {
   const fields = { "rh-distance": "265 m", "rh-climb": "20 m", "rh-velocity": "4 km/h" };
   const hud = {
+    mobile: true,
     set(key, value) {
       fields[key] = value;
     },
@@ -383,9 +384,8 @@ test("the Aventure strip shows distance, ascent, pulse and pause status", () => 
     num: Math.round,
   };
   paintAdventure({ ...runner, hr: 123.4, slope: 0.084 }, hud);
-  assert.equal(fields["rh-adv-distance"], "265 m");
-  assert.equal(fields["rh-adv-ascent"], "20 m");
-  assert.equal(fields["rh-adv-hr"], "123 bpm");
+  assert.equal(fields["rh-mini-distance"], "265 m");
+  assert.equal(fields["rh-mini-hr"], "123 bpm");
   assert.equal(fields["rh-current-pace"], "4 km/h · +8 %");
   paintAdventure({ ...runner, hr: 131, fatigue: { ...runner.fatigue, legs: 0.8 }, paused: true }, hud);
   assert.equal(fields["rh-current-pace"], "En pause");

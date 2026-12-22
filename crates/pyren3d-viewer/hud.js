@@ -2,7 +2,7 @@ import { mountHands, mobileActions } from "./hud-hands.js";
 import { hudLayout } from "./hud-layout.js";
 import { localReadings, mountReadings } from "./race-vitals.js";
 import { adventureCommand, adventureDesk, packStatus } from "./adventure.js";
-import { adventureClock, adventureHelp, adventurePanorama, adventureSheet, adventureVitals, fatigueLevel, mountCampDream, mountForm, paintAdventure, slopePercent } from "./adventure-hud.js";
+import { adventureClock, adventureHelp, adventurePanorama, adventureSheet, fatigueLevel, mountCampDream, paintAdventure, slopePercent } from "./adventure-hud.js";
 import { courseLimit, mountSoloLive, routeProgress, runnerNotice } from "./solo-live.js";
 import { packEditor } from "./pack-editor.js";
 import { adventureViews, mobileView, setMobileViews } from "./mobile.js";
@@ -197,16 +197,22 @@ function desktopPanels(root) {
     root.append(section);
     for (const selector of selectors) placements.push([root.querySelector(selector), section]);
   }
-  placements.push([root.querySelector("#rh-more"), root.querySelector(".rh-weather")]);
+  root.querySelector("#rh-character").insertAdjacentHTML("beforeend",
+    `<button id="rh-summary" type="button" aria-controls="rh-readings">${icon("arrow")}</button>`);
+  const weather = root.querySelector(".rh-weather");
+  const sound = weather.querySelector(".sound-toggle");
+  for (const selector of ["#rh-view-toggle", "#rh-view-list"])
+    placements.push([root.querySelector(selector), weather, sound]);
+  placements.push([root.querySelector("#rh-more"), weather]);
   const anchors = new Map();
   return active => {
     if (active === !!anchors.size) return;
-    for (const [node, destination] of placements) {
+    for (const [node, destination, before = null] of placements) {
       if (active) {
         const anchor = document.createComment(node.id || node.className);
         node.before(anchor);
         anchors.set(node, anchor);
-        destination.append(node);
+        destination.insertBefore(node, before);
       } else {
         anchors.get(node).replaceWith(node);
         anchors.delete(node);
@@ -461,7 +467,6 @@ const markup = () => `
   <div class="rh-controls rh-course">
   <div id="rh-field" hidden><div id="rh-destination"></div></div>
   <section class="rh-effort rh-glass">
-  ${adventureVitals}
   <div class="rh-between"><label id="rh-target-label" for="rh-power" title="J et K pour ajuster par pas de 1 %">Intensité</label><small id="rh-current-pace" title="Allure ou vitesse et pente"></small><strong id="rh-target"></strong></div>
   ${slider("rh-power", "Intensité")}
   <button type="button" id="rh-effort" data-h="effort" aria-controls="rh-explain" aria-expanded="false" aria-label="Comprendre mon effort réel">
@@ -1063,8 +1068,9 @@ function init() {
   for (const event of ["pointerup", "pointercancel", "pointerleave"])
     slots.addEventListener(event, () => clearTimeout(hold));
   const panorama = adventurePanorama(by("viewport"));
-  const updateForm = mountForm(root);
-  const updateReadings = mountReadings(by("rh-readings"), true);
+  const renderReadings = mountReadings(by("rh-readings"), true);
+  const summary = root.querySelector("#rh-summary");
+  const updateReadings = state => renderReadings(state, summary?.getAttribute("aria-expanded") === "false");
   by("help").querySelector(".help-card").insertAdjacentHTML("beforeend", adventureHelp);
   const dialog = by("rh-strategy");
   const kit = packEditor();
@@ -1452,7 +1458,10 @@ function init() {
       revealSeat();
       return tick();
     }
-    if (action === "views") return showViews(by("rh-view-list").hidden);
+    if (action === "views") {
+      if (live?.adventure && !touchView && menu === "weather") panel();
+      return showViews(by("rh-view-list").hidden);
+    }
     if (action.startsWith("view:")) {
       showViews(false);
       control("camera", action.slice(5));
@@ -1542,7 +1551,7 @@ function init() {
       if (layout.open) return;
       if (menu !== "more" && !by("rh-options").hidden && !e.target.closest("#rh-more,#rh-options"))
         showOptions(false);
-      if (!by("rh-view-list").hidden && !by("rh-views").contains(e.target)) showViews(false);
+      if (!by("rh-view-list").hidden && !e.target.closest("#rh-view-toggle, #rh-view-list")) showViews(false);
       if (menu && menu !== "state" && !root.contains(e.target) && !e.target.closest?.("#av-compass .av-dial")) panel();
       if (
         ![tools, by("traces-toggle"), by("trails-toggle"), by("mp-toggle"), by("profil-pill")].some(
@@ -1753,6 +1762,12 @@ function init() {
       ? "Sommet ou refuge pour se téléporter · Terrain pour marcher · M Retour"
       : "Clic pour avancer · Glisser pour regarder · C Caméra · M Carte");
     set("rh-view-label", s.adventure ? adventureViews[s.camera] : s.camera === "map" ? "Caméra" : cameraNames[s.camera]);
+    const cameraToggle = by("rh-view-toggle");
+    const cameraTitle = s.adventure ? "Changer de caméra · " + adventureViews[s.camera] + " · C" : "Changer de caméra · C";
+    if (cameraToggle.title !== cameraTitle) {
+      cameraToggle.title = cameraTitle;
+      cameraToggle.setAttribute("aria-label", cameraTitle);
+    }
     for (const b of by("rh-view-list").children)
       b.setAttribute("aria-pressed", b.dataset.h === "view:" + s.camera);
     if (touchView) {
@@ -1880,13 +1895,8 @@ function init() {
       const feedback = performance.now() < supplyUntil ? supplyNotice : "";
       by("rh-limit").hidden = !feedback;
       set("rh-limit", feedback);
-      updateForm(s.vitals);
-      paintAdventure(s, { set, read, num });
-      if (touchView) {
-        set("rh-mini-distance", read("rh-adv-distance"));
-        set("rh-mini-hr", read("rh-adv-hr"));
-        set("rh-mini-speed", read("rh-current-pace"));
-      }
+      paintAdventure(s, { set, read, num, mobile: !!touchView });
+      if (touchView) set("rh-mini-speed", read("rh-current-pace"));
       updateReadings(localReadings(s));
     }
   }
