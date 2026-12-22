@@ -339,6 +339,30 @@ export function activityProfile(profile) {
   return profile.map(([m,h]) => Math.round(200*m/length) + "," + Math.round(32-30*(h-low)/span)).join(" ");
 }
 
+function climbingHistory(climbs) {
+  if (!climbs?.length) return "";
+  const results = { ascent: "Montée terminée", descent: "Descente terminée", returned: "Demi-tour", interrupted: "Passage interrompu" };
+  const distance = m => (m < 0.1 ? "< 0,1" : num(m, 1)) + " m";
+  const entries = climbs.map(p => {
+    const moving = p.seconds - p.relayS - p.stoppedS;
+    return `<details><summary>${esc(p.route)} · ${clock(p.seconds)}
+      <small>${date(p.at)} · ${esc(results[p.outcome] || "Passage")}</small></summary>
+      ${p.partial ? note("Mesures partielles depuis la reprise de la partie.") : ""}
+      ${row("En mouvement", clock(moving))}
+      ${p.climbM ? row("Grimpe", distance(p.climbM)) : ""}
+      ${p.downclimbM ? row("Désescalade", distance(p.downclimbM)) : ""}
+      ${p.rappelM ? row("Rappel", distance(p.rappelM)) : ""}
+      ${p.relays ? row("Passages au relais", num(p.relays)) : ""}
+      ${p.relayS ? row("Temps au relais", clock(p.relayS)) : ""}
+      ${p.stoppedS ? row("Autres arrêts", clock(p.stoppedS)) : ""}
+    </details>`;
+  });
+  return `<details class="av-climb-log"><summary>Escalade · ${climbs.length} passage${climbs.length > 1 ? "s" : ""}
+    <small>${esc(climbs[0].route)} · ${esc(results[climbs[0].outcome] || "Passage")}</small></summary>
+    ${note("Les distances suivent la paroi. Le journal garde les 20 derniers passages, même en exploration libre.")}
+    ${entries.join("")}</details>`;
+}
+
 function outings(s, selection) {
   const names = new Map((s.places || []).filter(p => p.name).map(p => [p.id, p.name]));
   // The clocks differ. Only link one-to-one matches. Keep original GPS indices.
@@ -392,6 +416,7 @@ function outings(s, selection) {
     <b data-trip>${current ? activitySummary(current) : ""}</b>
     <span data-earned>${drops(j.earned || 0)}</span>
     ${s.track?.points?.length > 1 ? mapLink(s, "live") : ""}</div>
+    ${climbingHistory(s.climbs)}
     ${list.length ? `<div class="av-history"><div class="av-entries">
       ${cards.slice(0, manual.length).join("")}
       ${manual.length && history.length ? "<h3>Bilans de récupération</h3>" : ""}

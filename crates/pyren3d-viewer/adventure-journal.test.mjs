@@ -38,3 +38,21 @@ test("Historique manuel, anciennes sorties et traces de navigation restent disti
   state.recordings.push({ at: 100, end: "Nuit", meters: 100, up: 40, down: 20, seconds: 62, profile });
   assert.match(show(), /Nuit.*01:02 · 100 m · D\+ 40 m · D− 20 m/s);
 });
+
+test("Les passages en paroi restent distincts des sorties et des traces GPS", () => {
+  const state = { status: {}, journey: {}, recordings: [], history: [], tracks: [], places: [] };
+  const show = () => renderBook("outings", state);
+  assert.doesNotMatch(show(), /av-climb-log/);
+  const passage = { route: "Le Pilier roux", at: 100, seconds: 123, relays: 1, relayS: 15,
+    stoppedS: 3, climbM: 16.2, downclimbM: 0, rappelM: 16.2, outcome: "returned" };
+  state.climbs = [passage, { ...passage, route: "<script>", partial: true, outcome: "interrupted" }];
+  const html = show();
+  assert.match(html, /Escalade · 2 passages/);
+  assert.match(html, /Le Pilier roux · Demi-tour/);
+  assert.match(html, /En mouvement.*01:45/);
+  assert.match(html, /Temps au relais.*00:15/);
+  assert.match(html, /Rappel.*16,2 m/);
+  assert.match(html, /Passage interrompu/);
+  assert.match(html, /Mesures partielles/);
+  assert.doesNotMatch(html, /Désescalade|<script>|data-av="entry"/);
+});

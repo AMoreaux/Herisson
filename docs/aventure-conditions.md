@@ -221,3 +221,13 @@ Sur la carte, choisis **Le Rideau bleu** puis **Indiquer le cap**. Dans le sac, 
 L’entrée aux deux extrémités est possible de décembre à février dans le calendrier du jeu. Le moteur vérifie la météo à jour, l’absence d’orage et de fortes rafales, ainsi que l’altitude du gel au niveau du pied de la cascade ou plus bas. Sur place, **Glace fermée** permet de consulter le motif.
 
 Si les conditions changent en paroi, tu peux terminer la longueur ou faire demi-tour. Au relais, tu peux toujours récupérer ou redescendre. Avant de repartir vers le haut, le moteur vérifie à nouveau les conditions. La reprise et le suivi vérifié utilisent les mêmes règles. Le test `cargo test --locked -p pyren3d-terrain --bin adventure ice_replay -- --ignored` utilise le relief de Maladeta et la météo hivernale du jeu.
+
+### Journal des passages en paroi
+
+Dans **Carnet > Journal > Escalade**, ouvre un passage pour voir la date de départ dans le jeu, la durée totale et les distances parcourues en grimpe, en désescalade et en rappel. Le [journal](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/climb_log.rs) mesure les distances le long de la paroi. Le profil de sortie conserve sa distance horizontale habituelle. Sur la via ferrata, le sens du câble détermine la technique, même quand un segment redescend brièvement.
+
+Le jeu conserve les 20 derniers passages terminés, du plus récent au plus ancien. L’historique est privé et fonctionne aussi en exploration libre, indépendamment du chronomètre de sortie. Les essais du sac et les tentatives d’entrée refusées ne créent aucune fiche.
+
+- Atteindre l’autre extrémité termine une montée ou une descente. Revenir au point d’entrée indique un demi-tour. Un secours interrompt le passage.
+- Les passages au relais comptent chaque arrivée, y compris au retour. Le temps passé au relais et les autres arrêts sont séparés du temps en mouvement. Une pause du jeu fige tous ces compteurs.
+- Reprendre une partie en paroi poursuit la même fiche. Pour une sauvegarde antérieure au journal, seules les mesures depuis la reprise sont disponibles. La fiche signale ces données partielles.

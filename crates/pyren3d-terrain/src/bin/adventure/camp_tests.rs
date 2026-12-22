@@ -380,6 +380,33 @@ fn replay_pitch(
         vec![advance(), advance()],
     )
     .unwrap();
+    // Turn back after two ticks, checkpointing every step. A refused
+    // walk and the extra save boundaries must not create another passage.
+    let mut reversed = next.clone();
+    for seconds in 3..=12 {
+        let back = match advance() {
+            Input::Ferrata { effort, .. } => Input::Ferrata {
+                sacs: false,
+                effort,
+            },
+            Input::Rock { effort, .. } => Input::Rock {
+                rock: aventure::RockAction::Downclimb,
+                effort,
+            },
+            _ => unreachable!(),
+        };
+        reversed = replay(Some(state(&reversed)), vec![back]).unwrap();
+        let saved: State = serde_json::from_str(&state(&reversed)).unwrap();
+        if !saved.journey.on_climb() {
+            let history = saved.journey.climb_history();
+            assert_eq!(history.as_array().unwrap().len(), 1);
+            assert_eq!(history[0]["outcome"], "returned");
+            assert_eq!(history[0]["seconds"], seconds);
+            assert_eq!(history[0]["partial"], false);
+            break;
+        }
+        assert!(seconds < 12);
+    }
     // Batch timestamps are integral milliseconds but a step is 1000/3.25 ms.
     // Compare the replay to sub-millimetre precision.
     let point =

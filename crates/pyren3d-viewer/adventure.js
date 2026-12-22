@@ -1643,6 +1643,7 @@ export function adventureDesk(stopWalk) {
     lastReport = j.rest?.kind;
     if (dialog.open) {
       if (page === "outings") {
+        if (state.status.climbRev !== j.climbRev) return load("outings", "", true);
         if (state.status.rev !== j.rev) {
           const fresh = command("info", { view: "book" });
           state.status = fresh.status;
