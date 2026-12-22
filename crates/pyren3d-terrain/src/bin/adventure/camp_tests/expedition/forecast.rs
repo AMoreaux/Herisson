@@ -538,7 +538,8 @@ fn interrupted_stage() {
     for (day, route) in DAYS.iter().take(2).enumerate() {
         t.now = START + DAY * day as i64;
         t.hike(day, route, Drinks::FourStops);
-        t.now += 12 * 3600 * 1000;
+        // The second overnight departure seeds the live downhill fall on day three.
+        t.now += (12 * 60 + 5 * day as i64) * 60_000;
         t.pitch(day, LIGHT[0]);
         t.cook(7 - day as u32);
         t.sleep(LIGHT[0]);
