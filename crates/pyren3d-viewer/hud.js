@@ -10,6 +10,8 @@ import { mountJournal, recentAlerts, soloJournal, soloShortcut } from "./race-jo
 import { icons, esc } from "./course.js";
 const paths = {
   ...icons,
+  expandScreen: "M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5",
+  shrinkScreen: "M4 9h5V4M20 9h-5V4M9 20v-5H4M15 20v-5h5",
   camera: "M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
   center: "M12 2v3m0 14v3M2 12h3m14 0h3 M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
   pause: "M8 5v14M16 5v14",
@@ -366,6 +368,7 @@ const markup = () => `
   <section class="rh-weather rh-glass">
     ${press("weather",'<span id="rh-sky"></span><b id="rh-temp"></b><time id="rh-hour"></time>'+icon("arrow"),'id="rh-weather" title="Météo et heure" aria-controls="rh-conditions" aria-expanded="false"')}
     <button type="button" class="sound-toggle" aria-label="Régler les sons" title="Régler les sons" aria-controls="reglages-drawer" aria-expanded="false"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/></svg></button>
+    <button type="button" id="rh-fullscreen" hidden></button>
     <div id="rh-conditions" hidden>
       <span>${icon("wind")} Vent <b id="rh-wind"></b></span>
       <small id="rh-condition"></small>
@@ -687,6 +690,36 @@ export function gpsSummary({ walkRemaining, walkProfile, walkPaused, adventure, 
 
 const drawers = { route: "rh-route-info", weather: "rh-conditions", stats: "rh-stats-info", state: "rh-readings" };
 
+function mountFullscreen(button) {
+  const page = document.documentElement;
+  const enter = page.requestFullscreen || page.webkitRequestFullscreen;
+  const exit = document.exitFullscreen || document.webkitExitFullscreen;
+  if (!enter || !exit || !(document.fullscreenEnabled ?? document.webkitFullscreenEnabled)) return;
+  const active = () => document.fullscreenElement || document.webkitFullscreenElement;
+  function sync() {
+    button.title = active() ? "Quitter le plein écran" : "Plein écran";
+    button.setAttribute("aria-label", button.title);
+    button.innerHTML = icon(active() ? "shrinkScreen" : "expandScreen");
+  }
+  button.onclick = async () => {
+    button.disabled = true;
+    try {
+      if (active()) await exit.call(document);
+      else await enter.call(page);
+      sync();
+    } catch {
+      button.title = "Plein écran indisponible";
+      button.setAttribute("aria-label", button.title);
+    } finally {
+      button.disabled = false;
+    }
+  };
+  document.addEventListener("fullscreenchange", sync);
+  document.addEventListener("webkitfullscreenchange", sync);
+  sync();
+  button.hidden = false;
+}
+
 function init() {
   const body = document.body,
     root = document.createElement("div");
@@ -886,6 +919,7 @@ function init() {
     root.append(sheet);
   }
   body.append(root);
+  mountFullscreen(by("rh-fullscreen"));
   const layout = hudLayout(root);
   const adventure = adventureDesk();
   const dream = mountCampDream(
