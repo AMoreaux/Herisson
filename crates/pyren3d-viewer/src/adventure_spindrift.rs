@@ -267,7 +267,7 @@ mod tests {
         let mut tracks = Footprints::default();
         let mut parts = Vec::new();
         for x in [-20., 20.] {
-            tracks.stamp(Vec3::new(x, 2400., 0.), 90., 0, &pack, false);
+            tracks.stamp(Vec3::new(x, 2400., 0.), 90., 0, &pack, false, None);
         }
         let dt = 1. / 30.;
         let mut crossed = false;
@@ -287,7 +287,7 @@ mod tests {
         assert!(crossed);
         assert!(!parts.is_empty() && parts.len() <= 136);
         assert!(tracks.grid.marks.is_empty());
-        tracks.stamp(Vec3::Y * 2400., 0., 1, &pack, false);
+        tracks.stamp(Vec3::Y * 2400., 0., 1, &pack, false, None);
         tracks.bury(dt, |p, h| g.intensity(p, h, &snow));
         tracks.update(dt, Vec2::ZERO, &pack);
         assert_eq!(tracks.grid.marks[0][1][2], 1.);
