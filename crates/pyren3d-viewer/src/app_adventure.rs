@@ -339,7 +339,7 @@ impl App {
             journey.resume_progression();
             journey.resume_events();
             pack = s.pack;
-            pack.attach(&mut run)?;
+            pack.resume_inventory(&mut run)?;
             book = s.book;
             let mut runner = s.runner;
             [runner.x, runner.y] = book.resume_position([runner.x, runner.y]);

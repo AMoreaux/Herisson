@@ -1426,6 +1426,9 @@ test("le sac de terrain ne montre que les objets emportés et leurs actions", ()
   assert.match(render(), /Dans le sac[\s\S]*Barre[\s\S]*Sur moi[\s\S]*T-shirt[\s\S]*data-model[\s\S]*En main[\s\S]*Main libre[\s\S]*Flasque/);
   assert.match(render(food.id), /Manger/);
   assert.match(render(flask.id), /Boire/);
+  Object.assign(items[2], { drinkName: "ISO+ orange", drinkCarbsG: 26.4 });
+  assert.match(render(), /ISO\+ orange · 400 ml · 26,4 g de glucides/);
+  assert.match(render(flask.id), /Boire une gorgée/);
   for (const id of [food.id, hidden.id, flask.id])
     assert.doesNotMatch(render(id), /coffre|catalogue|boutique|tente|éclairage léger|data-av="pay"|data-av="section"/i);
   state.pack.items = [hidden];
@@ -1516,4 +1519,64 @@ test("turnaround reserves include outbound shortages and keep one-way plans unch
   assert.match(html, /Manque 300 ml/);
   assert.match(html, /35 g au demi-tour · 20 g pour rentrer/);
   assert.match(html, /Reste 15 g/);
+});
+
+test("la poudre et la pastille ciblent le contenant choisi dans le sac", () => {
+  const powder = { id: "decathlon-iso-plus-orange", kind: "food", name: "ISO+ orange", qty: 1, slot: "bag" };
+  const full = { ...flask, waterMl: 500, untreated: true };
+  const small = { ...flask, id: "other", capacityMl: 350, waterMl: 350, slot: "pocket" };
+  const state = { pack: { items: [full, small, powder], tablets: 1, massG: 1000, waterMl: 850 } };
+  const render = selected => renderBook("pack", state, { selected });
+  assert.match(render(powder.id), /Ajouter à Flasque · 500 ml/);
+  assert.doesNotMatch(render(powder.id), /data-bottle="other"/);
+  assert.match(render(full.id), /Ajouter ISO\+ orange/);
+  assert.match(render(full.id), /Ajouter une pastille de purification/);
+  assert.match(render(), /Dans le sac[\s\S]*data-av="tablet-pick"/);
+  assert.doesNotMatch(render(), /Mes contenants|av-flasks/);
+  full.waterMl = 0;
+  assert.match(render(powder.id), /Ajouter à Flasque · vide/);
+  assert.match(render(full.id), /Ajouter une pastille/);
+  assert.doesNotMatch(render(full.id), /data-av="drink"/);
+  full.pendingTablet = true;
+  assert.match(render(), /Pastille en attente/);
+  assert.doesNotMatch(render(full.id), /Ajouter une pastille/);
+});
+
+test("une deuxième poudre ne cible que les contenants encore disponibles", async () => {
+  const { dropAction } = await import("./adventure-drag.js");
+  const powder = { id: "decathlon-iso-plus-orange", kind: "food", name: "ISO+ orange", qty: 1, slot: "bag" };
+  const full = { ...flask, waterMl: 500, drinkName: "Maurten", drinkCarbsG: 40 };
+  const other = { ...flask, id: "other", slot: "bag", name: "Seconde flasque", waterMl: 500, untreated: true };
+  const state = { pack: { items: [full, other, powder], massG: 1200, waterMl: 1000 } };
+  const html = renderBook("pack", state, { selected: powder.id });
+  assert.match(html, /Ajouter à Seconde flasque/);
+  assert.doesNotMatch(html, /Ajouter à Flasque/);
+  assert.ok(dropAction(powder, null, full).error);
+  assert.deepEqual(dropAction(powder, null, other).data, { id: powder.id, bottle: other.id });
+  assert.ok(dropAction(powder, null, { ...other, capacityMl: 350, waterMl: 0 }).error);
+  for (const waterMl of [0, 350]) {
+    const bottle = { ...other, waterMl };
+    assert.equal(dropAction(powder, null, bottle).data.bottle, other.id);
+    assert.equal(dropAction({ id: "pastille-eau" }, null, bottle).data.bottle, other.id);
+  }
+  assert.ok(dropAction({ id: "pastille-eau" }, null, full).error);
+  assert.equal(dropAction({ id: "pastille-eau" }, null, other).data.bottle, other.id);
+  Object.assign(other, { drinkName: "ISO+ orange", drinkCarbsG: 33 });
+  const rack = renderBook("pack", state, {});
+  assert.equal((rack.match(/data-mixed/g) || []).length, 2);
+  assert.match(rack, /Maurten · 500 ml · 40 g de glucides/);
+  assert.match(rack, /ISO\+ orange · 500 ml · 33 g de glucides/);
+});
+
+test("les dépôts respectent les emplacements et le côté de la main", async () => {
+  const { dropAction } = await import("./adventure-drag.js");
+  const coat = { id: "coat", slot: "bag", slots: ["worn", "bag"] };
+  assert.deepEqual(dropAction(coat, "worn").data, { id: coat.id, slot: "worn" });
+  assert.equal(dropAction(coat, "right"), undefined);
+  assert.equal(dropAction(coat, "bag"), undefined);
+  assert.equal(dropAction({ ...coat, moves: [{ slot: "worn", error: "Occupé" }] }, "worn").error, "Occupé");
+  const held = { ...flask, slots: ["hand", "pocket", "bag"], side: "left" };
+  assert.deepEqual(dropAction(held, "right").data, { id: held.id, slot: "hand", side: "right" });
+  assert.equal(dropAction(held, "pocket").data.slot, "pocket");
+  assert.equal(dropAction(held, "left"), undefined);
 });
