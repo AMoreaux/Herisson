@@ -1406,6 +1406,7 @@ test("le sac de terrain ne montre que les objets emportés et leurs actions", ()
   const items = [hidden, food, { ...flask, waterMl: 400 }, { ...food, id: "shirt", name: "T-shirt", kind: "top", slot: "worn", qty: 1 }];
   const state = { pack: { items, shop: vendor.pack.shop, handsFree: 1, massG: 510, waterMl: 400 } };
   const render = selected => renderBook("pack", state, { section: "reserve", selected });
+  assert.doesNotMatch(render(), /Mains libres/);
   assert.match(render(), /Dans le sac[\s\S]*Barre[\s\S]*Sur moi[\s\S]*T-shirt[\s\S]*data-model[\s\S]*En main[\s\S]*Main libre[\s\S]*Flasque/);
   assert.match(render(food.id), /Manger/);
   assert.match(render(flask.id), /Boire/);

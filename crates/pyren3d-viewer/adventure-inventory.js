@@ -931,7 +931,6 @@ function loadout(pack, capacity) {
     <span>Sac <b>${pack.capacityMl ? litres(pack.usedMl) + " / " + litres(pack.capacityMl) : "Aucun"}</b>
       ${pack.capacityMl ? `<progress aria-label="Volume utilisé" value="${pack.usedMl}" max="${pack.capacityMl}"></progress>` : ""}</span>
     <span>Eau <b>${capacity ? litres(pack.waterMl) + " / " + litres(capacity) : num(pack.waterMl) + " ml"}</b></span>
-    <span>Mains libres <b>${pack.handsFree}/2</b></span>
   </div>`;
 }
 
