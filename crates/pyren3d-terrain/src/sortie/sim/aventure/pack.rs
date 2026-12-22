@@ -937,19 +937,19 @@ impl Pack {
                 } else {
                     id
                 };
-                let bottle = self
-                    .carried()
-                    .find(|(p, h)| {
-                        p.kind == "bottle"
-                            && if id.is_empty() {
-                                h.water_ml > 0
-                            } else {
-                                p.id == id
-                            }
-                    })
-                    .ok_or(NOT_CARRIED)?;
-                self.check_access(bottle.0.id)?;
-                let untreated = bottle.1.untreated;
+                let bottle = self.carried().find(|(p, h)| {
+                    p.kind == "bottle"
+                        && if id.is_empty() {
+                            h.water_ml > 0
+                        } else {
+                            p.id == id
+                        }
+                });
+                // An untargeted sip delegates empty or missing containers to hydration.
+                if let Some((p, _)) = bottle {
+                    self.check_access(p.id)?;
+                }
+                let untreated = bottle.is_some_and(|(_, h)| h.untreated);
                 if id.is_empty() {
                     run.drink_sip()?;
                 } else {

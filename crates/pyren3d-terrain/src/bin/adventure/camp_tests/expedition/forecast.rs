@@ -170,7 +170,7 @@ impl Trek<'_> {
                 self.drink(1);
             }
             if stop.eat {
-                self.action(json!({"op":"eat","id":BAR}));
+                self.consume(json!({"op":"eat","id":BAR}));
             }
             if stop.fill && self.water() < 2600 {
                 self.refill();
@@ -538,8 +538,9 @@ fn interrupted_stage() {
     for (day, route) in DAYS.iter().take(2).enumerate() {
         t.now = START + DAY * day as i64;
         t.hike(day, route, Drinks::FourStops);
-        // The second overnight departure seeds the live downhill fall on day three.
-        t.now += (12 * 60 + 5 * day as i64) * 60_000;
+        // With the pack stops, a 6 min 50 s offset on the second night
+        // reproduces the downhill fall on day three through the live simulation.
+        t.now += (12 * 3600 + 410 * day as i64) * 1000;
         t.pitch(day, LIGHT[0]);
         t.cook(7 - day as u32);
         t.sleep(LIGHT[0]);

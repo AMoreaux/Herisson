@@ -2976,6 +2976,18 @@ fn axe_blocks_only_its_hand_and_a_stowed_bottle_requires_a_free_hand() {
 }
 
 #[test]
+fn automatic_sip_distinguishes_empty_from_missing_containers() {
+    use crate::physio::hydratation::{ERR_EMPTY, ERR_NO_CONTAINER};
+    let mut p = Player::new();
+    let sip = json!({"op":"drink"});
+    assert_eq!(p.at(None, sip.clone()), Err(ERR_NO_CONTAINER));
+    p.buy(BAG);
+    p.buy(FLASK);
+    assert_eq!(p.at(None, sip), Err(ERR_EMPTY));
+    assert_eq!(p.pack.busy_s(), 0);
+}
+
+#[test]
 fn pockets_are_model_specific_and_retrieval_survives_reload() {
     let mut p = Player::new();
     for id in ["sac-rando-20", JACKET, "short-trail", BAR, FLASK] {
