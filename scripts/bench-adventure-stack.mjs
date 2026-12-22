@@ -197,6 +197,7 @@ export async function withStack(run) {
       "20261219130000_adventure_verified",
       "20261219140000_adventure_equipment",
       "20261221123000_adventure_calendar",
+      "20261222120000_adventure_sessions",
     ]) {
       sql(readFileSync(new URL("../supabase/migrations/" + file + ".sql", import.meta.url), "utf8"));
     }

@@ -44,10 +44,15 @@ await withStack(async ({ ports, sql, key }) => {
       avatar = randomUUID(),
       lineage = randomUUID();
     const token = credentials.access_token;
+    const session = randomUUID();
+    const claim = await request(ports.rest + "/rpc/adventure_sync",
+      { p_owner: owner, p_session: session, p_action: "claim" }, token);
+    assert.equal(claim.revision, 0);
     const seed = await request(
       ports.rest + "/rpc/adventure_sync",
       {
         p_owner: owner,
+        p_session: session,
         p_adventure: lineage,
         p_write: randomUUID(),
         p_revision: 0,
@@ -128,7 +133,7 @@ await withStack(async ({ ports, sql, key }) => {
     await send({ ...batch, nonce: randomUUID() }, 400);
     await send({ ...batch, nonce: randomUUID(), revision: 2, proofs: [] }, 400);
     assert.equal((await send({ op: "read" })).revision, 2);
-    console.log("HTTP, GoTrue, huit migrations, PostgREST et simulation native validés.");
+    console.log("HTTP, GoTrue, neuf migrations, PostgREST et simulation native validés.");
     if (ten) {
       // Synchronized traffic deliberately queues more players than available workers.
       // Keep origin, identity and per-player state checks on every request.
