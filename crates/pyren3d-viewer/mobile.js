@@ -78,10 +78,12 @@ export function installMobile() {
 
 export const adventureViews = { eyes: "Immersive", chase: "Poursuite", drone: "Drone", map: "Carte" };
 
+export const initialMobileCamera = adventure => adventure ? "drone" : "map";
+
 export function setMobileViews(view, adventure) {
   const names = adventure ? adventureViews : { map: "Carte", drone: "Drone", eyes: "Immersive" };
   view.replaceChildren(...Object.entries(names).map(([key, label]) => new Option(label, key)));
-  view.value = adventure ? "chase" : "map";
+  view.value = initialMobileCamera(adventure);
 }
 
 export function mobileView(onChange) {

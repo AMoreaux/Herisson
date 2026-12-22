@@ -8,7 +8,7 @@ Le bandeau **Parcours du jour** ouvre Aventure. Sauf incident en cours, la carte
 
 La carte **Aventure** propose **Commencer** ou **Reprendre** selon la partie disponible. Revenir en arrière pendant la création du personnage ferme la fenêtre sans créer de partie.
 
-Sur ordinateur et sur téléphone, tu commences ou reprends ton aventure en **Poursuite**, derrière ton personnage. Le sélecteur propose **Immersive**, **Poursuite**, **Drone** et **Carte**. Au clavier, **C** passe à la vue suivante. La boussole ouvre la carte et revient à la vue précédente.
+Sur ordinateur et sur téléphone, tu commences ou reprends ton aventure en vue **Drone** pour voir ton personnage et le chemin qui l’entoure. Le sélecteur propose **Immersive**, **Poursuite**, **Drone** et **Carte**. Au clavier, **C** passe à la vue suivante. La boussole ouvre la carte et revient à la vue précédente.
 
 En Poursuite et en Drone, glisse pour tourner la caméra. Pince l’écran ou utilise la molette pour zoomer. Sur la carte, utilise la molette pour zoomer et **Maj + clic** sur la boussole pour orienter la carte au nord. Un clic simple te ramène en vue Trail.
 
