@@ -4,6 +4,37 @@
 mod ridge;
 pub(crate) use ridge::{Ridge, Shot};
 
+pub(crate) fn next_view(current: &str) -> &'static str {
+    match current {
+        "eyes" => "chase",
+        "chase" => "drone",
+        "drone" => "map",
+        _ => "eyes",
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct DroneOrbit {
+    yaw: f32,
+    pitch: f32,
+    zoom_steps: f32,
+}
+
+impl DroneOrbit {
+    pub fn rotate(&mut self, yaw: f32, pitch: f32) {
+        self.yaw = (self.yaw + yaw).rem_euclid(360.);
+        self.pitch = (self.pitch - pitch).clamp(-40., 22.);
+    }
+
+    pub fn zoom(&mut self, steps: f32) {
+        self.zoom_steps = (self.zoom_steps + steps).clamp(-6., 5.);
+    }
+
+    pub fn pose(&self) -> (f32, f32, f32) {
+        (self.yaw, self.pitch, 1.2_f32.powf(-self.zoom_steps))
+    }
+}
+
 /// Height above the focus, independent of screen size.
 pub(crate) const AERIAL_HEIGHT: f32 = 240.;
 pub(crate) const AERIAL_TILT: f32 = 75.;
@@ -110,6 +141,21 @@ impl Panorama {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adventure_cycle_and_drone_controls() {
+        let views = ["eyes", "chase", "drone", "map", "eyes"];
+        for pair in views.windows(2) {
+            assert_eq!(next_view(pair[0]), pair[1]);
+        }
+        let mut orbit = DroneOrbit::default();
+        assert_eq!(orbit.pose(), (0., 0., 1.));
+        orbit.rotate(-20., -50.);
+        orbit.zoom(20.);
+        let (yaw, pitch, scale) = orbit.pose();
+        assert_eq!((yaw, pitch), (340., 22.));
+        assert!((0.4..1.).contains(&scale));
+    }
 
     #[test]
     fn slope_framing_is_gentle_symmetric_and_frame_rate_independent() {

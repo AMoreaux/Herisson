@@ -120,7 +120,7 @@ impl App {
         let (yaw, pitch, zoom) = self
             .mobile
             .as_ref()
-            .map_or((0., 0., 1.), |v| v.drone_orbit());
+            .map_or_else(|| self.nav.drone.pose(), |v| v.drone_orbit());
         let courtyard = if self.trail.adventure.is_some() && self.mobile.is_some() {
             crate::adventure_camera::courtyard(target.x, target.z)
         } else {

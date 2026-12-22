@@ -2277,9 +2277,6 @@ body[data-mobile][data-adventure] #rh-form-button::after { inset: -6px -4px; }
 
 /* Map controls share a single navigation action with the terrain view. */
 #race-hud #rh-mobile #rh-grip #rh-map-state { display: none; }
-#race-hud[data-view="adventure"][data-map] {
-  & #rh-views :is(#rh-view-toggle, #rh-mobile-view) { display: none; }
-}
 body[data-mobile][data-adventure] #race-hud #rh-mobile {
   & #rh-field:not([hidden]) {
     display: grid;
