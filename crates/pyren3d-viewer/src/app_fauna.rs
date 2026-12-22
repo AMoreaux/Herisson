@@ -705,6 +705,14 @@ impl App {
                 let breath = self.trail.adventure.as_ref()
                     .filter(|_| adventure && playing && !self.nav.overview())
                     .and_then(|a| a.gestures.motion).map_or(0., |m| m.airflow());
+                let winter = if adventure && !ground.water {
+                    use pyren3d_terrain::weather::{atmo::temperature_at, MeteoParams};
+                    let temp = weather.map(|w| temperature_at(MeteoParams::v1(), w.t_c, w.altitude_m, feet[1]));
+                    crate::footprints::winter_footing(self.weather.snowpack.cover(person.y), person.y, ground.glacier, temp)
+                } else if !adventure && (scene.snow || ground.glacier) {
+                    Some("snow")
+                } else { None };
+                let footing = winter.unwrap_or(if ground.scree || ground.bare_rock {"stone"} else if ground.forest {"leaves"} else {"grass"});
                 let companion = passing.filter(|_| adventure && playing && !self.nav.overview())
                     .map(|(feet, stride)| {
                         let delta = feet - eye;
@@ -728,7 +736,8 @@ impl App {
                     "team":team, "companion":companion,
                     "walkerDistance":walker.length(),
                     "walkerPan":walker.normalize_or_zero().dot(right),
-                    "footing":if scene.snow || ground.glacier {"snow"} else if ground.scree || ground.bare_rock {"stone"} else if ground.forest {"leaves"} else {"grass"},
+                    "footing":footing,
+                    "crampons":adventure && footing=="ice" && active.is_some_and(|a| a.physio.run.equip().crampons),
                     "meteor":self.gpu.meteor[0][3]>0.,
                     "dawn":self.dawn.as_ref().map(|d|d.time),
                     "storySeconds":self.dawn.as_ref().map(|d|d.seconds()),

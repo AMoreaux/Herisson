@@ -56,6 +56,9 @@ const surfaces = {
   leaves: [365, 3450, 7, .23],
   stone: [580, 2480, 5, .15],
   snow: [260, 1210, 9, .28],
+  powder: [205, 630, 3, .31],
+  crust: [420, 2260, 5, .15],
+  ice: [680, 3150, 2, .11],
 };
 
 function step(ctx, noise, output, scene, view, index, at) {
@@ -71,18 +74,38 @@ function step(ctx, noise, output, scene, view, index, at) {
   const source = ctx.createBufferSource();
   source.buffer = noise;
   source.playbackRate.value = .87 + Math.random() * .21;
-  function impact(freq, q, when, strength, length) {
+  function impact(freq, q, when, strength, length, attack = .009, endFreq) {
     const band = ctx.createBiquadFilter(), level = ctx.createGain();
     band.type = "bandpass";
     band.frequency.value = freq;
+    if (endFreq) {
+      band.frequency.setValueAtTime(freq, when);
+      band.frequency.exponentialRampToValueAtTime(endFreq, when + length);
+    }
     band.Q.value = q;
     level.gain.value = 0;
     level.gain.setValueAtTime(0, when);
-    level.gain.linearRampToValueAtTime(strength * weight, when + .009);
+    level.gain.linearRampToValueAtTime(strength * weight, when + attack);
     level.gain.exponentialRampToValueAtTime(.00001, when + length);
     source.connect(band).connect(level).connect(pan);
   }
-  impact(105 + Math.random() * 43, 1.4, t, .74, .22);
+  const soft = surface === "powder";
+  impact(105 + Math.random() * 43, 1.4, t, soft ? .46 : .74, .22, soft ? .033 : .009);
+  if (soft) {
+    // Compression, then a soft release of grains around the ankle.
+    impact(490, .72, t + .017, .32, .32, .068, 220);
+  } else if (surface === "crust") {
+    // Brittle shell gives way just after the heel takes the load.
+    const crack = t + .024 + .035 * Math.random();
+    impact(1750, 1.6, crack, .42, .048, .002);
+    impact(3650, 2.4, crack + .014, .21, .033, .001);
+  } else if (surface === "ice" && scene.crampons) {
+    // Steel points bite separately, then scrape as weight shifts forward.
+    const bite = 3100 + 420 * Math.random();
+    impact(bite, 14, t, .39, .071, .002);
+    impact(bite * 1.57, 19, t + .013, .33, .082, .002);
+    impact(4400, 6, t + .048, .24, .21, .036, 1680);
+  }
   impact(sole, .85, t + .035, .21, release);
   for (let i = 0; i < grains; i++) {
     impact(grit * (.55 + Math.random() * .82), 2.2, t + Math.random() * release * .74,
