@@ -164,23 +164,28 @@ export function consumablePreview(pack, item) {
   return { before, after };
 }
 
-export function mountActivity(load, command) {
+export function mountActivity(load, command, notice) {
   const panel = document.createElement("section");
   panel.id = "av-activity";
   const icon = path => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
   panel.innerHTML = `
-    <button data-action="details">${icon("M5 21V4q3-2 7 0t7 0v10q-3 2-7 0t-7 0")}<span></span>›</button>
-    <div class="av-reading">
-      <output></output>
-      <svg class="rh-chart" viewBox="0 0 200 34" preserveAspectRatio="none" role="img" aria-label="Profil de la sortie"><polyline fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
-    </div>
-    <div class="av-actions-row">
-      <button data-action="start">${icon("M7 4l12 8-12 8Z")}Démarrer une sortie</button>
-      <button data-action="pause" aria-label="Mettre la sortie en pause">${icon("M8 5v14M16 5v14")}Pause</button>
-      <button data-action="resume" aria-label="Reprendre la sortie">${icon("M7 4l12 8-12 8Z")}Reprendre</button>
-      <button data-action="finish">${icon("M6 6h12v12H6z")}Terminer</button>
-      <button data-action="outings" title="Historique des sorties" aria-label="Historique des sorties">${icon("M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v5l3 2")}</button>
-    </div>
+    <button data-action="details" hidden>
+      ${icon("M5 21V4q3-2 7 0t7 0v10q-3 2-7 0t-7 0")}<b>Expédition</b><span></span>${icon("m9 6 6 6-6 6")}
+    </button>
+    <section class="av-recording" aria-label="Sortie">
+      <div class="av-reading" hidden>
+        <b></b>
+        <svg class="rh-chart" viewBox="0 0 200 34" preserveAspectRatio="none" role="img" aria-label="Profil de la sortie"><polyline fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
+        <output></output>
+      </div>
+      <div class="av-actions-row">
+        <button data-action="start">${icon("M7 4l12 8-12 8Z")}Démarrer une sortie</button>
+        <button data-action="pause" aria-label="Mettre la sortie en pause">${icon("M8 5v14M16 5v14")}Pause</button>
+        <button data-action="resume" aria-label="Reprendre la sortie">${icon("M7 4l12 8-12 8Z")}Reprendre</button>
+        <button data-action="finish">${icon("M6 6h12v12H6z")}Terminer la sortie</button>
+        <button data-action="outings" title="Historique des sorties" aria-label="Historique des sorties">${icon("M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v5l3 2")}</button>
+      </div>
+    </section>
     <small role="alert"></small>`;
   document.getElementById("rh-stats-info").prepend(panel);
   const buttons = Object.fromEntries([...panel.querySelectorAll("button")].map(b => [b.dataset.action, b]));
@@ -196,7 +201,10 @@ export function mountActivity(load, command) {
       if (action === "details") return load("board", "", false, "board", quest);
       if (action === "outings") return load(action, "");
       command("record", { id: action });
-      if (action === "finish") load("outings", "");
+      if (action === "finish") {
+        load("outings", "");
+        notice(quest ? "Sortie enregistrée. L’expédition continue." : "Sortie enregistrée.");
+      }
     } catch (e) {
       error.textContent = e.message;
     }
@@ -205,7 +213,7 @@ export function mountActivity(load, command) {
   return function updateActivity(j) {
     quest = j.quest;
     const r = j.recording;
-    const goal = j.quest === "isard" ? "Isard · à observer" : j.quest === "dplus1500"
+    const goal = j.quest === "isard" ? "Observer un isard" : j.quest === "dplus1500"
       ? "D+ " + num(j.climbed) + " / 1 500 m"
       : j.quest && j.objective ? j.objective.name + " · " + metres(j.objective.distance) + " à vol d’oiseau" : "";
     buttons.details.hidden = !goal;
@@ -217,6 +225,7 @@ export function mountActivity(load, command) {
     reading.hidden = !r;
     if (!r) return;
     reading.classList.toggle("av-paused", r.paused);
+    setText(reading.querySelector("b"), r.paused ? "Sortie en pause" : "Sortie en cours");
     setText(reading.querySelector("output"), activitySummary(r));
     const line = activityProfile(r.profile);
     if (profile.getAttribute("points") !== line) profile.setAttribute("points", line);
@@ -266,7 +275,7 @@ export function adventureDesk() {
   controls.append(pack, gap);
   const feed = mountFeed(controls);
   const onTrail = trailEvents(feed.announce);
-  const updateActivity = mountActivity(load, command);
+  const updateActivity = mountActivity(load, command, notice);
   let sleepingSkills;
   const placement = document.createElement("section");
   placement.id = "av-placement";

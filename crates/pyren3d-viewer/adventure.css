@@ -1945,7 +1945,7 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
   .av-drop-tray span { font-size: 12px; padding: 7px; }
 }
 
-/* One terrain line and one action row. Keep the original gauges for other modes. */
+/* The expedition stays visible across recordings, independently of the GPS. */
 #race-hud:not([data-view="adventure"]) #av-activity { display: none; }
 #race-hud[data-view="adventure"] #rh-stats-info {
   display: grid;
@@ -1964,17 +1964,26 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
 }
 #race-hud #av-activity {
   --hit: 34px;
+  container-type: inline-size;
   grid-column: 1 / -1;
   order: 1;
   border-top: 1px solid var(--rh-line);
   margin-top: 3px;
   padding-top: 3px;
   font-size: 13px;
-  & .av-actions-row, & .av-reading { display: flex; align-items: center; gap: 6px; }
-  & .av-reading { padding: 6px 4px; line-height: 1.4; }
-  & .av-reading::before { content: ""; flex: none; background: #ff955d; width: 6px; height: 6px; border-radius: 50%; }
-  & .av-paused::before { background: transparent; border-inline: 2px solid #ffc781; height: 9px; width: 3px; border-radius: 0; }
-  & .rh-chart { flex: 1; min-width: 42px; max-width: 112px; height: 20px; margin: 0 0 0 auto; color: #ffab7b; }
+  & .av-actions-row { display: flex; align-items: center; gap: 6px; }
+  & .av-reading {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 3px 12px;
+    padding: 5px 6px 2px;
+    & b { display: flex; align-items: center; gap: 7px; color: #ffae79; }
+    & b::before { content: ""; background: #ff955d; width: 6px; height: 6px; border-radius: 50%; }
+    & output { grid-column: 1 / -1; }
+  }
+  & .av-paused b::before { background: transparent; border-inline: 2px solid #ffc781; height: 9px; width: 3px; border-radius: 0; }
+  & .rh-chart { max-width: 112px; height: 18px; margin: 0 0 0 auto; color: #ffab7b; }
   & button {
     min-height: var(--hit);
     min-width: var(--hit);
@@ -1986,10 +1995,27 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
   }
   & button svg { width: 16px; height: 16px; }
   & [data-action="outings"] { margin-left: auto; color: var(--rh-soft); }
-  & [data-action="details"] { max-width: 100%; color: #9adace; text-align: left; }
+  & [data-action="details"] {
+    width: 100%;
+    text-align: left;
+    color: #9adace;
+    background: #76ddca0e;
+    & svg { flex: none; }
+    & span { flex: 1; margin-left: 4px; color: #e1f4f1; overflow-wrap: anywhere; }
+  }
+  & [data-action="details"]:not([hidden]) + .av-recording {
+    margin-top: 3px;
+    border-top: 1px solid var(--rh-line);
+  }
   & :is([data-action="start"], [data-action="resume"], [data-action="pause"]) { color: #ffae79; }
   & button:hover { background: #ffffff10; }
   & small:empty { display: none; }
+  @container (max-width: 308px) {
+    & .av-actions-row { gap: 0; }
+    & [data-action="finish"] svg { display: none; }
+    & button { font-size: 12px; padding-inline: 4px; gap: 4px; }
+    & .av-reading { padding-inline: 4px; font-size: 12px; }
+  }
 }
 #race-hud[data-view="adventure"] #rh-destination #av-goal:not(.av-enter)[data-av="suggest"] {
   background: var(--rh-bg);

@@ -195,6 +195,21 @@ function pin(s, site) {
     active ? "" : site.id, held(s) ? "disabled" : style);
 }
 
+function expeditionHint(s, site) {
+  if (site.kind === "loop") return "";
+  const recording = s.status.recording;
+  if (s.journey.pin === site.id) {
+    return note(recording
+      ? "L’expédition continue si tu termines la sortie."
+      : "Expédition en cours. Aucune sortie active.");
+  }
+  if (!s.here?.guarded) return "";
+  if (!recording) return note("Le départ lancera aussi une sortie. L’expédition peut durer plusieurs sorties.");
+  return note(recording.paused
+    ? "Au départ de l’expédition, ta sortie restera en pause."
+    : "Ta sortie continuera sans remise à zéro des compteurs.");
+}
+
 function partners(destination = "") {
   return globalThis.navigator?.onLine === false
     ? note("Annonces indisponibles hors ligne.")
@@ -221,6 +236,7 @@ function challengeDetail(s, site) {
     ${active ? "" : note(isard
       ? `${drops(s.journey.rewards.animal)} pour l’observation, ${num(site.prize)} si tu suis ce défi.`
       : `Suis ce défi avant de franchir le seuil pour gagner ${drops(site.prize)}.`)}
+    ${expeditionHint(s, site)}
     ${actions(pin(s, site), button(isard ? "animals" : "athlete", isard ? "Voir la faune" : "Mes aptitudes"))}
   </div>`;
 }
@@ -529,6 +545,7 @@ function routeDetail(s, item, advice, alternative, stock) {
   return `${heading}
     ${atHut && !loop && group <= s.status.size && !advice ? actions(partners(site.id)) : ""}
     ${atHut && !packInFooter ? button("quest-pack", "Préparer mon sac", site.id) : ""}
+    ${expeditionHint(s, site)}
     ${markers(s, site)}
     ${route ? routeSketch(route) : ""}
     ${fallback}

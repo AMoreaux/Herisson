@@ -203,6 +203,23 @@ test("les défis utilisent le D+ de la sortie et disparaissent une fois récompe
   assert.match(board(), /Tous les objectifs sont terminés/);
 });
 
+test("les fiches distinguent l’objectif du suivi de la sortie", () => {
+  for (const quest of ["isard", "lake"]) {
+    const s = fresh();
+    const board = () => renderBook("board", s, { quest }, () => route(30));
+    assert.match(board(), /Le départ lancera aussi une sortie/);
+    s.status.recording = { paused: true };
+    assert.match(board(), /ta sortie restera en pause/);
+    s.status.recording.paused = false;
+    assert.match(board(), /sans remise à zéro des compteurs/);
+    s.journey.pin = quest;
+    s.here = null;
+    assert.match(board(), /L’expédition continue si tu termines la sortie/);
+    s.status.recording = null;
+    assert.match(board(), /Expédition en cours\. Aucune sortie active/);
+  }
+});
+
 test("un passage bloqué autorise seulement l’approche et aucun départ pendant le repos", () => {
   const s = fresh();
   const show = () => renderBook("board", s, { quest: "peak" }, () => route(30, {
