@@ -211,3 +211,13 @@ Sur la carte, sélectionne la voie puis **Indiquer le cap**. Vérifie le kit **V
 - Le rappel part du haut ou d’un relais et exige le kit **Rappel**. Une fois engagé, il va jusqu’au prochain relais ou au pied. Aux deux extrémités, la marche reprend.
 
 Le suivi vérifié transmet uniquement l’action et l’effort par seconde. Le serveur retrouve la voie depuis la position et contrôle le matériel. La sauvegarde conserve le point d’entrée, la longueur et l’action en cours, y compris au repos. Avec les tuiles générées, lancer `cargo test --locked -p pyren3d-terrain --bin adventure rock_replay -- --ignored`.
+
+### Cascade de glace en Aventure
+
+**Le Rideau bleu** est une cascade fictive de deux longueurs avec un relais. Son tracé et les conditions ci-dessous sont des règles de jeu. Ils ne décrivent ni un itinéraire ni la qualité de la glace sur le terrain.
+
+Sur la carte, choisis **Le Rideau bleu** puis **Indiquer le cap**. Dans le sac, vérifie le kit **Glace raide**. Le jeu exige le casque, le baudrier et les crampons compatibles équipés, le piolet compatible en main et les bâtons rangés. La descente se fait en désescalade. Le rappel reste réservé aux deux voies de rocher.
+
+L’entrée aux deux extrémités est possible de décembre à février dans le calendrier du jeu. Le moteur vérifie la météo à jour, l’absence d’orage et de fortes rafales, ainsi que l’altitude du gel au niveau du pied de la cascade ou plus bas. Sur place, **Glace fermée** permet de consulter le motif.
+
+Si les conditions changent en paroi, tu peux terminer la longueur ou faire demi-tour. Au relais, tu peux toujours récupérer ou redescendre. Avant de repartir vers le haut, le moteur vérifie à nouveau les conditions. La reprise et le suivi vérifié utilisent les mêmes règles. Le test `cargo test --locked -p pyren3d-terrain --bin adventure ice_replay -- --ignored` utilise le relief de Maladeta et la météo hivernale du jeu.

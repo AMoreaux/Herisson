@@ -79,9 +79,9 @@ Dans le coffre d’un refuge gardé, le filtre **Technique** regroupe les nouvea
 | Premier sommet | Longe de via ferrata, paire de mousquetons à vis, assureur-descendeur et corde d’escalade de 40 m |
 | 3 sommets | Jeu de six dégaines, chaussons d’escalade et corde d’escalade de 60 m |
 
-La rubrique **Matériel emporté pour l’escalade** des fiches compare le contenu actuel du sac aux [règles de simulation](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/climbing.rs). Elle distingue les objets absents, ceux à équiper et les modèles incompatibles. Un article resté dans le coffre ne compte pas. Les chaussons restent dans le sac sans modifier la chaussure de marche. Les tests de glace raide utilisent les usages glacier et pente raide des piolets et crampons existants.
+La rubrique **Matériel emporté pour l’escalade** des fiches compare le contenu actuel du sac aux [règles de simulation](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/climbing.rs). Elle distingue les objets absents, ceux à équiper et les modèles incompatibles. Un article resté dans le coffre ne compte pas. Les chaussons restent dans le sac sans modifier la chaussure de marche. La [cascade fictive du Rideau bleu](aventure-conditions.md#cascade-de-glace-en-aventure) et les essais de glace raide utilisent les usages glacier et pente raide des piolets et crampons existants.
 
-Les cordes d’escalade de 40 et 60 m ne remplacent pas les cordes de marche de 30 m. Seule la corde collective de 30 m est transférable. Pour une longueur minimale donnée par le jeu, une seule corde doit suffire. Le bilan du kit de base vérifie seulement sa catégorie tant que les voies ne sont pas modélisées. Le profil de pente ne détermine aucune longueur de corde.
+Les cordes d’escalade de 40 et 60 m ne remplacent pas les cordes de marche de 30 m. Seule la corde collective de 30 m est transférable. Pour une longueur minimale donnée par le jeu, une seule corde doit suffire. Le bilan du kit de base vérifie la catégorie de corde. Les voies de rocher exigent ensuite une longueur minimale propre à chaque voie. Le profil de pente ne détermine aucune longueur de corde.
 
 Ces diagnostics ne permettent pas de franchir une paroi. Ils ne constituent pas une liste de matériel pour une sortie réelle.
 
