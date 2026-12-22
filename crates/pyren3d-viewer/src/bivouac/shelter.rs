@@ -54,6 +54,10 @@ pub struct Shelter {
 }
 
 impl Shelter {
+    pub fn has_duvet(self) -> bool {
+        self.kit.duvet.is_some()
+    }
+
     pub fn place(
         kit: CampView,
         sleeping: bool,

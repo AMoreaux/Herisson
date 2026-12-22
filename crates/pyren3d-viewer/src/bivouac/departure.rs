@@ -138,12 +138,17 @@ impl Departure {
     }
 
     pub(super) fn bag_at_door(self, (at, yaw): (Vec3, f32), back: Mat4) -> Mat4 {
-        let model = |p, angle: f32| {
-            Mat4::from_translation(p)
-                * Mat4::from_rotation_y(angle.to_radians())
-                * Mat4::from_scale(v(-1., 1., 1.))
-        };
-        model(at, yaw).inverse() * model(self.door(), self.bearing()) * self.bag(back)
+        let model = Mat4::from_translation(at)
+            * Mat4::from_rotation_y(yaw.to_radians())
+            * Mat4::from_scale(v(-1., 1., 1.));
+        model.inverse() * self.bag_world(back)
+    }
+
+    pub(super) fn bag_world(self, back: Mat4) -> Mat4 {
+        Mat4::from_translation(self.door())
+            * Mat4::from_rotation_y(self.bearing().to_radians())
+            * Mat4::from_scale(v(-1., 1., 1.))
+            * self.bag(back)
     }
 
     fn phase(self, rig: &Rig, feet: Vec3) -> f32 {

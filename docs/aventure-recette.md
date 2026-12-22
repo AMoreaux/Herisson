@@ -192,6 +192,8 @@ Sur ordinateur et téléphone, passer du rêve à **Sous la toile** puis revenir
 
 Laisser le rêve se terminer. Vérifier le retour sous la toile huit secondes avant la fin du sommeil, la continuité de la lumière au réveil, les premiers oiseaux et le retour à la vue extérieure après sept secondes. Vérifier aussi **Voir le bilan** depuis le duvet et l’accès au café depuis la vue extérieure.
 
+Sur les deux tentes, suivre le mouvement de la main sur la tirette puis le passage à quatre pattes. Suspendre la scène pendant l’ouverture, reprendre et vérifier que le son suit le geste. Contrôler que le sac reste au sol, que le marcheur se redresse une fois le seuil franchi et que la dernière vue montre le relief au-dessus de son épaule. Essayer aussi le tarp sans duvet, sans bruit de fermeture et avec un passage à côté du mât. Avec les animations réduites, vérifier le retour direct à la vue extérieure fixe. Essayer **Voir le bilan** et le petit déjeuner pendant la sortie. La position et le décompte de marche ne doivent pas changer.
+
 Après une nuit, rouvrir le carnet à la même position. Vérifier le passage à l’étape suivante, le refus d’une deuxième nuit et le maintien du repli. Recharger la partie et remonter l’abri au même endroit. La marche restante doit être inchangée. Après 5 minutes de marche simulée, lancer une sieste, suspendre puis reprendre. Au réveil, la sortie et la distance sont conservées. Aucune deuxième sieste ne doit être proposée. Après 30 minutes de marche cumulées dans la sortie, le sommeil complet redevient disponible.
 
 ### Vérifier les gestes spontanés

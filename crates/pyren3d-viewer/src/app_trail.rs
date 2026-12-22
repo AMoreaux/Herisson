@@ -2741,6 +2741,7 @@ impl App {
         // US-32: the autoplay takes the Rejeu's rules (IK off from ×4,
         // cadence ×2 at most).
         let auto = self.trail_time_multiplier();
+        let exit = self.tent_exit();
         let st = &mut self.trail;
         let replay = st.sub == SubMode::Replay;
         let multiplier = if replay {
@@ -2849,8 +2850,11 @@ impl App {
         let evening = st.adventure.as_ref().and_then(|a| a.evening);
         let departure = st.adventure.as_ref().and_then(|a| a.departure);
         let anchor = Vec3::from_array(st.feet.map(|p| p as f32));
-        let staging = evening.is_some() || departure.is_some();
+        let staging = evening.is_some() || departure.is_some() || exit.is_some();
         let (mut feet, heading, mut pose) = if let Some(shot) = evening {
+            let (at, heading) = shot.actor();
+            (at, heading, shot.pose(rig))
+        } else if let Some(shot) = exit {
             let (at, heading) = shot.actor();
             (at, heading, shot.pose(rig))
         } else if let Some(shot) = departure {
@@ -2874,7 +2878,7 @@ impl App {
         };
         let bedding = match evening {
             Some(crate::bivouac::Evening::Bedtime(s)) if s.time >= 6.5 => Some(s.alignment()),
-            _ => None,
+            _ => exit.and_then(|s| s.alignment()),
         };
         if staging && bedding.is_none() {
             feet.y = drawn_ground(
@@ -2996,7 +3000,7 @@ impl App {
             } else {
                 look.female = crate::profil::female_runner();
             }
-            if evening.is_some() || departure.is_some_and(|d| d.elapsed < 8.5) {
+            if evening.is_some() || exit.is_some() || departure.is_some_and(|d| d.elapsed < 8.5) {
                 look.free_hands();
             }
             if let Some(mesh) = wardrobe.update(look, &mut joints, ground) {
@@ -3037,6 +3041,7 @@ impl App {
                 let back = Mat4::from_cols_array(bag);
                 if let Some(m) = evening
                     .map(|s| s.bag(back))
+                    .or_else(|| exit.map(|s| s.bag(inverse, back)))
                     .or_else(|| departure.map(|s| s.bag(back)))
                 {
                     *bag = m.to_cols_array();

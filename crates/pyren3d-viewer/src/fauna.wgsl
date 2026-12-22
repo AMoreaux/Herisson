@@ -137,14 +137,30 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
         var color = vec3<f32>(2.,0.38,0.035);
         if in.dye.w < 3.5 {
             color = mix(vec3<f32>(2.1,1.18,0.31),vec3<f32>(1.25,0.074,0.006),smoothstep(-0.65,0.92,in.local.z));
-        } else if in.dye.w < 4.5 {
+        } else if in.dye.w < 4.5 || (in.dye.w >= 17. && in.dye.w <= 18.) {
             let p = in.local;
             let sunlit = max(0.,dot(n,sun));
             let seam = min(abs(p.x-p.z),abs(p.x+p.z));
-            let adventure = in.dye.w == 4.25;
+            let unzipping = in.dye.w >= 17.;
+            let adventure = in.dye.w == 4.25 || unzipping;
             let entry = length(vec2<f32>(p.x*select(2.35,1.72,adventure),p.y*1.35));
             // An open fly reveals the actual bedding. Shade the inside wall.
-            if adventure && (p.y < -0.07 || (p.z>0. && entry<1.)) { discard; }
+            if adventure && p.y < -0.07 { discard; }
+            if adventure && p.z > 0. && entry < 1. {
+                if !unzipping { discard; }
+                // A fine inner mesh parts behind the descending slider.
+                let opening = in.dye.w - 17.;
+                let slider = 0.56 - 0.38 * opening;
+                let gap = min(0.61, opening * max(0., p.y - slider) * 1.72 + smoothstep(.7,1.,opening)*.61);
+                let seam_distance = abs(p.x) - gap;
+                if seam_distance < 0. { discard; }
+                if seam_distance < .019 {
+                    let teeth = select(0.035, 0.36, seam_distance < .007 && fract(p.y * 68.) < .54);
+                    return vec4<f32>(vec3<f32>(teeth), 1.);
+                }
+                if speckle > 0.23 { discard; }
+                return vec4<f32>(0.055, 0.065, 0.076, 1.);
+            }
             let canvas = in.dye.rgb*(0.43+0.6*sunlit+0.24*n.y);
             let lantern = vec3<f32>(0.46,0.16,0.024)*(1.-0.5*abs(p.x))*(1.15-0.65*p.y);
             // Only decorative tents have a permanent glow.

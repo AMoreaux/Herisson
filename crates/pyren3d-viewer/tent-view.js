@@ -118,7 +118,7 @@ function wall(ctx, scene, time, side, w, h, weave) {
   ctx.restore();
 }
 
-function bedding(ctx, w, h, light) {
+function bedding(ctx, w, h, light, rise) {
   const unit = Math.min(2*w, h) / 720;
   const floor = new Path2D();
   floor.moveTo(-w, h * .77);
@@ -129,12 +129,14 @@ function bedding(ctx, w, h, light) {
   ctx.fill(floor);
   stroke(ctx, floor, "#151b23", 15 * unit);
   stroke(ctx, floor, "#93816b", 1.6 * unit);
+  if (rise == null) return;
   const loft = rgb(mix([42, 63, 76], [101, 114, 110], light.dawn));
   for (let i = 0; i < 5; i++) {
-    const y = (.758 + i * .052) * h;
+    // Push the baffles down and off the knees as the sleeper sits up.
+    const y = (.758 + i * .052 + rise * (.09 + .014 * i)) * h;
     ctx.save();
-    ctx.translate(.024 * w * Math.sin(i * 1.8), y);
-    ctx.rotate(.033 * Math.sin(2.4 * i - .7));
+    ctx.translate(w * (.024 * Math.sin(i * 1.8) - .21 * rise), y);
+    ctx.rotate(.033 * Math.sin(2.4 * i - .7) - .16 * rise);
     ctx.translate(0, -y);
     const r = Math.min(w * .94, h * (.21 + i * .056));
     const quilt = new Path2D();
@@ -173,6 +175,12 @@ function zip(ctx, w, h, tarp) {
   ctx.fillStyle = "#81766a";
   ctx.fillRect(-5, -h / scale, 1, h / scale);
   if (!tarp) {
+    // The fly is open to the landscape, the inner mesh is still zipped.
+    const teeth = new Path2D();
+    teeth.moveTo(0, 0);
+    teeth.lineTo(0, h * .67 / scale);
+    stroke(ctx, teeth, "#0b111c83", 4);
+    stroke(ctx, teeth, "#c8ada587", .95, [1.5, 2.5]);
     ctx.rotate(.13);
     ctx.fillStyle = "#59616a";
     ctx.fillRect(-6, -6, 12, 19);
@@ -204,7 +212,7 @@ export function tentOverlay(parent) {
   const weave = ctx.createPattern(tile, "repeat");
   let frame, sampled, state, last;
   function paint(now) {
-    if (!state.paused && !state.still && state.rain > 0) frame = requestAnimationFrame(paint);
+    if (!state.paused && !state.still && (state.rain > 0 || state.seconds > 0)) frame = requestAnimationFrame(paint);
     if (now - last < 33) return;
     last = now;
     const scale = Math.min(devicePixelRatio, 1720 / Math.max(parent.clientWidth, parent.clientHeight));
@@ -221,7 +229,8 @@ export function tentOverlay(parent) {
     const light = tentLight(state, 1);
     for (const side of [-1, 1]) wall(ctx, state, t, side, w, h, weave);
     zip(ctx, w, h, state.tarp);
-    bedding(ctx, w, h, light);
+    const rise = clamp((t - 3.8) / 2.65);
+    bedding(ctx, w, h, light, state.duvet ? rise * rise * (3 - 2 * rise) : null);
     ctx.fillStyle = gradient(ctx.createRadialGradient(0, h * .5, w * .32, 0, h * .5, Math.hypot(w, h * .5)),
       ["#040b1800", "#040b1820", "#030812bb"]);
     ctx.fillRect(-w, 0, width, h);

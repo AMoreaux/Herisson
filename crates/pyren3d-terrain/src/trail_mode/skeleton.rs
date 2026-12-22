@@ -412,18 +412,28 @@ impl Rig {
     /// Kneel, crawl head first, then rest with the head turned to the side.
     /// The caller aligns this pose with the bedding instead of planting feet.
     pub fn settle_in(&self, pose: &mut Pose, lower: f32, crawl: f32, settle: f32) {
+        self.ground_pose(pose, lower, crawl, settle, false);
+    }
+
+    /// The outward crawl bears weight on the knees and looks through the door.
+    pub fn crawl_out(&self, pose: &mut Pose, lower: f32, crawl: f32, settle: f32) {
+        self.ground_pose(pose, lower, crawl, settle, true);
+    }
+
+    fn ground_pose(&self, pose: &mut Pose, lower: f32, crawl: f32, settle: f32, leaving: bool) {
+        let lift = if leaving { 1. - settle } else { 0. };
         let g = self.globals(pose);
         let hips = g[self.pelvis].w_axis.truncate();
-        let delta = Vec3::Y * ((0.405 - hips.y - 0.155 * settle) * lower);
+        let delta = Vec3::Y * ((0.405 - hips.y - 0.155 * settle + 0.092 * lift) * lower);
         pose.t[self.pelvis] += self.parent_rotation(&g, self.pelvis).inverse() * delta;
         self.rotate_global(
             pose,
             &g,
             self.pelvis,
-            Quat::from_rotation_x(lower * (1.49 + 0.08 * settle)),
+            Quat::from_rotation_x(lower * (1.49 + 0.08 * settle - 0.14 * lift)),
         );
         let head = Quat::from_rotation_y(0.65 * settle)
-            * Quat::from_rotation_x(-0.4 * lower * (1. - settle));
+            * Quat::from_rotation_x(-lower * (0.4 * (1. - settle) + 0.57 * lift));
         self.rotate_global(pose, &self.globals(pose), self.neck, head);
         let stride = (crawl * std::f32::consts::TAU * 2.).sin() * (1. - settle);
         for (i, leg) in self.legs.iter().enumerate() {
@@ -431,7 +441,7 @@ impl Rig {
             let swing = side * stride;
             let foot = Vec3::new(
                 side * 0.15,
-                0.15 + 0.09 * swing.max(0.),
+                0.15 + 0.09 * swing.max(0.) + 0.05 * lift,
                 -0.69 - 0.20 * settle - 0.14 * swing,
             );
             self.reach_for(
@@ -462,6 +472,21 @@ impl Rig {
                 lower,
             );
         }
+    }
+
+    /// Keep the supporting arm planted while the other follows the zip.
+    pub fn pull_zip(&self, pose: &mut Pose, wrist: Vec3, weight: f32) {
+        let Some(hand) = self.names.iter().position(|name| name == "hand_l") else {
+            return;
+        };
+        let [upper, forearm] = self.arms[0];
+        self.reach_for(
+            pose,
+            [upper, forearm, hand],
+            wrist,
+            Vec3::new(1., -0.45, -0.35),
+            weight,
+        );
     }
 
     /// The pole points towards the outside of a bent elbow or knee. Solve
