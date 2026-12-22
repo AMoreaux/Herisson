@@ -56,6 +56,8 @@ Après quelques mètres sur une pente enneigée, arrête-toi et tourne la camér
 
 Dans la poudreuse, les chaussures s’enfoncent progressivement jusqu’aux chevilles (11,5 cm au maximum). Chaque appui soulève un peu de neige et creuse un sillon entre les pas. La profondeur dépend de la couverture de neige récente estimée à cette altitude. La glace nue et la neige permanente seule restent fermes. Le sillon est un effet d’ombre et de lumière sur le relief. La réduction des animations désactive les projections.
 
+Sur un glacier découvert, après quelques appuis sans crampons, un pied peut glisser vers l’extérieur. Le personnage fléchit les genoux et ouvre les bras le temps de reprendre son équilibre. Avec les crampons aux pieds, il écarte légèrement ses appuis et garde une posture stable. La neige fraîche qui masque la glace et la réduction des animations désactivent ces gestes. Cette animation ne change ni la trajectoire, ni la fatigue, ni les conditions de passage.
+
 En caméra de poursuite, écoute les pas. La poudreuse froide amortit le talon. Une couche plus mince sous le gel craque sous le poids du corps. Sur un glacier découvert, les pointes des crampons crissent seulement si tu les portes aux pieds. Une couche épaisse de neige fraîche étouffe le métal. Le jeu estime le gel avec la température locale et la neige au sol, avec une approximation de la neige permanente dès 3 000 m. Il ne simule pas la dureté de chaque plaque.
 
 Ces marques restent autour de ton personnage pendant la sortie. Le jeu garde au plus 192 appuis récents du marcheur et autant de traces de sabots, uniquement en mémoire. Les empreintes ne changent ni l’adhérence ni l’effort et ne sont pas partagées avec la cordée.
