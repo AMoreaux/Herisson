@@ -1,3 +1,10 @@
+/* Keep keyboard focus visible without a ring, including on native controls. */
+:focus { outline: none !important; }
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  filter: brightness(1.25);
+}
+a, abbr[title] { text-decoration: none; }
+
 @font-face {
   font-family: "Barlow Condensed";
   src: url("assets/fonts/barlow-condensed-400.woff2") format("woff2");

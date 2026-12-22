@@ -129,9 +129,6 @@
   text-decoration: none;
 }
 
-a.fiche-v:hover {
-  text-decoration: underline;
-}
 
 .fiche-source {
   display: block;

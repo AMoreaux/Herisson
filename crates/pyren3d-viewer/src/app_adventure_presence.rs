@@ -28,6 +28,12 @@ pub(in crate::app) struct People {
     leader: String,
 }
 impl People {
+    pub(in crate::app) fn map_pins(&self) -> impl Iterator<Item = (String, [f64; 2])> + '_ {
+        self.peers
+            .iter()
+            .map(|peer| (format!("av-peer-{}", peer.id), peer.to))
+    }
+
     pub(super) fn partners(&self) -> Vec<[f64; 2]> {
         self.peers
             .iter()
@@ -104,6 +110,93 @@ impl Adventure {
 }
 
 impl App {
+    fn meet_player(
+        &mut self,
+        id: String,
+        goal: [f64; 2],
+        initial: bool,
+    ) -> Result<(), &'static str> {
+        let here = [self.trail.free.x, self.trail.free.y];
+        // At the same spot the GPS has no segment to walk. Stay ready for
+        // the next sample instead of treating it as an unreachable player.
+        let line = if distance(here, goal) < 1e-6 {
+            vec![here, goal]
+        } else {
+            self.rendezvous_path(goal)?
+        };
+        if initial {
+            self.interrupt_walk();
+            self.trail.snapper.release();
+        }
+        if distance(here, goal) < crate::adventure_follow::NEAR {
+            self.begin_following(id, line);
+        } else if initial {
+            self.nav_start(line, "Point de rencontre".into());
+            self.trail.adventure.as_mut().unwrap().rendezvous = Some(id);
+        } else {
+            self.replace_walk_line(line);
+        }
+        Ok(())
+    }
+
+    // Only a new position from the selected player warrants a graph search.
+    fn update_rendezvous(&mut self) {
+        let Some(a) = &self.trail.adventure else {
+            return;
+        };
+        let Some(id) = &a.rendezvous else { return };
+        let Some(target) = self.trail.free.target else {
+            self.stop_walk();
+            return;
+        };
+        let goal = a
+            .people
+            .peers
+            .iter()
+            .find(|peer| &peer.id == id)
+            .map(|peer| peer.to);
+        if goal == Some(target) {
+            return;
+        }
+        let id = id.clone();
+        let result = goal
+            .ok_or("Ce joueur n’est plus visible.")
+            .and_then(|goal| self.meet_player(id, goal, false));
+        if let Err(reason) = result {
+            self.stop_walk();
+            ui::show_pill(reason, 4., true, now_s());
+        }
+    }
+
+    fn begin_following(&mut self, id: String, line: Vec<[f64; 2]>) {
+        self.stop_walk();
+        self.trail.snapper.release();
+        self.trail.adventure.as_mut().unwrap().follow =
+            Some(crate::adventure_follow::Follow::from_route(id, line));
+    }
+
+    // The local walker can catch up even without a new position packet.
+    pub(in crate::app) fn handoff_rendezvous(&mut self) {
+        let Some(id) = self
+            .trail
+            .adventure
+            .as_ref()
+            .and_then(|a| a.rendezvous.as_ref())
+        else {
+            return;
+        };
+        let Some(goal) = self.trail.free.target else {
+            self.stop_walk();
+            return;
+        };
+        let here = [self.trail.free.x, self.trail.free.y];
+        if distance(here, goal) < crate::adventure_follow::NEAR {
+            if let Some(line) = self.trail.walk.resume_line(&self.trail.free) {
+                self.begin_following(id.clone(), line);
+            }
+        }
+    }
+
     pub(in crate::app) fn adventure_presence(&mut self, v: &Value) -> Reply {
         let a = self
             .trail
@@ -113,6 +206,54 @@ impl App {
         let p = [self.trail.free.x, self.trail.free.y];
         let now = now_s();
         match v["event"].as_str() {
+            Some("rendezvous") => {
+                let peer = a
+                    .people
+                    .peers
+                    .iter()
+                    .find(|peer| Some(peer.id.as_str()) == v["id"].as_str())
+                    .ok_or("Ce joueur n’est plus visible.")?;
+                let id = peer.id.clone();
+                let goal = peer.to;
+                if a.book.indoors
+                    || a.party.paused()
+                    || self.seat.is_some()
+                    || a.pack.camped()
+                    || a.journey.resting()
+                    || a.journey.waiting()
+                    || a.journey.distress_cause(&a.physio.run).is_some()
+                {
+                    return Err("Reprends la marche avant de rejoindre ce joueur.");
+                }
+                self.meet_player(id, goal, true)?;
+                Ok(json!({"ok":true}))
+            }
+            Some("follow") => {
+                let Some(id) = v["id"].as_str() else {
+                    a.follow = None;
+                    return Ok(json!({}));
+                };
+                if a.book.indoors
+                    || a.pack.camped()
+                    || a.journey.resting()
+                    || a.journey.waiting()
+                    || a.journey.distress_cause(&a.physio.run).is_some()
+                    || self.seat.is_some()
+                {
+                    return Err("Reprends la marche avant de suivre ce joueur.");
+                }
+                let follow = a
+                    .people
+                    .peers
+                    .iter()
+                    .find(|peer| peer.id == id)
+                    .and_then(|peer| crate::adventure_follow::Follow::start(id, p, peer.to))
+                    .ok_or("Ce joueur n’est plus à proximité.")?;
+                self.interrupt_walk();
+                self.trail.snapper.release();
+                self.trail.adventure.as_mut().unwrap().follow = Some(follow);
+                Ok(json!({}))
+            }
             Some("self") => {
                 let x = &a.avatar;
                 let look = Outfit::adventure(
@@ -227,11 +368,21 @@ impl App {
                     .filter_map(Value::as_str)
                     .map(str::to_owned)
                     .collect();
+                if let Some(follow) = &mut a.follow {
+                    let point = peers
+                        .iter()
+                        .find(|peer| peer.id == follow.id)
+                        .map(|peer| peer.to);
+                    if !follow.observe(point) {
+                        a.follow = None;
+                    }
+                }
                 a.people = People {
                     peers,
                     line,
                     leader: v["leader"].as_str().unwrap_or("").into(),
                 };
+                self.update_rendezvous();
                 Ok(json!({}))
             }
             _ => Err("Commande de rencontre inconnue."),
