@@ -2240,6 +2240,26 @@ impl App {
                 reduced,
                 dt,
             );
+            let slope_frame = self.trail.adventure.as_mut().map_or(0., |a| {
+                let enabled = !reduced
+                    && a.preview.is_none()
+                    && self.trail.eye_pitch.is_none()
+                    && self.seat.is_none()
+                    && self.fauna.shelter.is_none()
+                    && matches!(
+                        self.nav.view,
+                        super::app_navigation::View::Chase | super::app_navigation::View::Drone
+                    );
+                a.slope_framing.advance(
+                    dt as f32,
+                    self.trail.slope as f32,
+                    self.trail.speed > 0.1
+                        && !self.trail.free.swimming
+                        && !self.trail.free.reversing
+                        && !a.playback.paused(),
+                    enabled,
+                )
+            });
             self.camera = if let Some(pitch_deg) = self.trail.eye_pitch {
                 self.gpu.runner.visible = false;
                 let [x, y, z] = self.trail.feet;
@@ -2269,12 +2289,15 @@ impl App {
                 self.drone_camera(
                     Vec3::new(x as f32, y as f32 + 1.15, z as f32),
                     heading as f32,
+                    slope_frame,
                 )
             } else {
                 Camera {
                     position: Vec3::new(eye[0] as f32, eye[1] as f32, eye[2] as f32),
                     heading_deg: heading as f32,
-                    pitch_deg: self.chase_pitch(pitch),
+                    // The chase orbit already follows the grade. Just open the skyline.
+                    pitch_deg: self.chase_pitch(pitch)
+                        + 2. * slope_frame * self.trail.camera.yaw_offset.to_radians().cos() as f32,
                     fov_y_deg: TRAIL_FOV_DEG as f32,
                 }
             };
