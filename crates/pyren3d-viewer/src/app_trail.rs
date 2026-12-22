@@ -2804,23 +2804,24 @@ impl App {
         // cadence ×2 at most).
         let auto = self.trail_time_multiplier();
         let exit = self.tent_exit();
-        let uphill_rock = self.trail.adventure.as_ref().is_some_and(|a| {
+        let rock = self.trail.adventure.as_ref().and_then(|a| {
             let [x, _, z] = self.trail.feet;
-            self.trail.speed > 0.
+            (self.trail.speed > 0.
                 && !self.weather.reduced
                 && !self.trail.free.reversing
                 && self
                     .trail_state
                     .areas
                     .as_ref()
-                    .is_some_and(|areas| areas.flags_at(x, z).bare_rock)
-                && pyren3d_terrain::aventure::terrain_at(
+                    .is_some_and(|areas| areas.flags_at(x, z).bare_rock))
+            .then(|| {
+                pyren3d_terrain::aventure::terrain_at(
                     self,
                     &a.physio.run,
                     [x, z],
                     self.trail.heading,
                 )
-                .uphill_rock()
+            })
         });
         let st = &mut self.trail;
         let replay = st.sub == SubMode::Replay;
@@ -2914,7 +2915,12 @@ impl App {
         } else {
             1.0
         };
-        let cadence = if !replay && st.free.reversing {
+        let course = st.heading as f32;
+        let backing = st
+            .adventure
+            .as_ref()
+            .is_some_and(|a| a.scramble.descent(course) > 0.5);
+        let cadence = if !replay && (st.free.reversing || backing) {
             -cadence
         } else {
             cadence
@@ -2991,6 +2997,14 @@ impl App {
                 );
             }
         }
+        // The leg clip runs backwards, but each reach must still start
+        // with a planted hand and end by releasing it.
+        let reach_phase = if backing {
+            (1. - st.phases[1]).fract()
+        } else {
+            st.phases[1]
+        };
+        let mut descent = 0.;
         let mut folded = 0.;
         let mut support = 0.;
         if let (Some(a), Some(look)) = (&mut st.adventure, adventure_look) {
@@ -3003,18 +3017,32 @@ impl App {
             {
                 a.scramble = Default::default();
             } else if on_foot {
-                a.scramble
-                    .advance(dt as f32, uphill_rock && moving && cover < 0.3, poles);
+                // Sacs includes short counter-slopes. Follow the committed
+                // order, not the instantaneous sign of its elevation change.
+                let cable = a.journey.sacs_direction();
+                let descending = cable.map_or_else(
+                    || rock.is_some_and(|r| r.downhill_rock()),
+                    |forward| !forward,
+                );
+                let active = moving && (cable.is_some() || cover < 0.3);
+                let down = active && descending;
+                a.scramble.face_wall(dt as f32, course, down);
+                let up = active && !descending && rock.is_some_and(|r| r.uphill_rock());
+                a.scramble.advance(dt as f32, up || down, poles);
             }
+            descent = a.scramble.descent(course);
             if poles {
                 folded = a.scramble.folded();
             }
             support = a.scramble.support(poles);
+            if a.scramble.bearing(course) != course {
+                support *= descent;
+            }
             if on_foot {
                 a.scramble.strain(
                     dt as f32,
                     a.physio.run.rt.visible_fatigue().arms as f32,
-                    st.phases[1],
+                    reach_phase,
                     support,
                 );
             }
@@ -3089,7 +3117,11 @@ impl App {
                 );
                 a.gestures.balance.apply(rig, &mut pose);
             }
-            (anchor, st.heading as f32, pose)
+            let bearing = st
+                .adventure
+                .as_ref()
+                .map_or(course, |a| a.scramble.bearing(course));
+            (anchor, bearing, pose)
         };
         if limp > 0. {
             rig.catch_balance(&mut pose, limp * 0.32, 1.);
@@ -3195,7 +3227,7 @@ impl App {
         if let Some(a) = st.adventure.as_mut().filter(|_| fall.is_none()) {
             if folded > 0. || support > 0. {
                 let targets = if support > 0. {
-                    a.scramble.targets(model, st.phases[1], ground)
+                    a.scramble.targets(model, reach_phase, ground)
                 } else {
                     [Vec3::ZERO; 2]
                 };
@@ -3206,6 +3238,9 @@ impl App {
                     rig.apply_posture(&mut pose, 0., 4.5 * chest);
                 }
                 rig.scramble(&mut pose, targets, support, stow);
+                if descent * support > 0. {
+                    rig.downclimb(&mut pose, reach_phase, support * descent, ground);
+                }
             }
             let length = adventure_look
                 .and_then(|look| look.pole_length())

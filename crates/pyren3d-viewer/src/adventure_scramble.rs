@@ -7,6 +7,7 @@ use std::f32::consts::TAU;
 #[derive(Default)]
 pub struct Scramble {
     progress: f32,
+    facing: Option<f32>,
     effort: Effort,
     holds: [Option<Vec3>; 2],
     cycles: [f32; 2],
@@ -98,8 +99,34 @@ impl Scramble {
         e.load * (smoothstep(0., 1., t) - smoothstep(1., 2.6, t))
     }
 
-    pub fn advance(&mut self, dt: f32, uphill: bool, poles: bool) {
-        let target = if uphill { 1. } else { 0. };
+    /// Only turn the visual rig. A change of cable direction reverses the
+    /// course instantly, so store a world bearing rather than a yaw offset.
+    pub fn face_wall(&mut self, dt: f32, course: f32, descending: bool) {
+        if !descending && self.facing.is_none() {
+            return;
+        }
+        let desired = course + if descending { 180. } else { 0. };
+        let facing = self.facing.unwrap_or(course);
+        let delta = (desired - facing + 180.).rem_euclid(360.) - 180.;
+        let step = 240. * dt;
+        self.facing = if !descending && delta.abs() <= step {
+            None
+        } else {
+            Some((facing + delta.clamp(-step, step)).rem_euclid(360.))
+        };
+    }
+
+    pub fn bearing(&self, course: f32) -> f32 {
+        self.facing.unwrap_or(course)
+    }
+
+    pub fn descent(&self, course: f32) -> f32 {
+        let angle = (self.bearing(course) - course + 180.).rem_euclid(360.) - 180.;
+        smoothstep(112., 176., angle.abs())
+    }
+
+    pub fn advance(&mut self, dt: f32, active: bool, poles: bool) {
+        let target = if active { 1. } else { 0. };
         let step = dt / if poles { 0.92 } else { 0.42 };
         self.progress += (target - self.progress).clamp(-step, step);
         if self.progress == 0. {
@@ -208,6 +235,23 @@ mod tests {
         assert_eq!(s.effort.wrist(0, p, 0.), p);
         let d = p.distance(s.effort.wrist(0, p, 1.));
         assert!(d > 0. && d < 0.018);
+    }
+
+    #[test]
+    fn wall_turn_is_visual_and_survives_a_cable_reversal() {
+        let mut s = Scramble::default();
+        s.face_wall(0.25, 350., true);
+        assert_eq!(s.bearing(350.), 290.);
+        assert_eq!(s.descent(350.), 0.);
+        s.face_wall(0.5, 350., true);
+        assert_eq!(s.bearing(350.), 170.);
+        assert_eq!(s.descent(350.), 1.);
+        s.face_wall(0.1, 170., false);
+        assert_eq!(s.bearing(170.), 170.);
+        assert_eq!(s.descent(170.), 0.);
+        s.face_wall(1., 15., true);
+        s.face_wall(1., 15., false);
+        assert_eq!(s.bearing(15.), 15.);
     }
 
     #[test]
