@@ -33,6 +33,7 @@ fn hoof(
         return None;
     }
     Some(Print {
+        previous: None,
         center,
         altitude,
         forward,

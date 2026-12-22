@@ -35,6 +35,27 @@ pub struct Powder {
 }
 
 impl Powder {
+    /// Scatter loose snow backwards and to either side of the planted shoe.
+    pub fn kick(&mut self, sole: Vec3, heading: f32, depth: f32) {
+        if depth <= 0. || self.falling.len() >= 96 {
+            return;
+        }
+        let (x, z) = heading.to_radians().sin_cos();
+        let ahead = Vec3::new(x, 0., z);
+        let across = ahead.cross(Vec3::Y);
+        for i in 0..12 {
+            let (a, b) = (i as f32 * 2.4 + sole.x + sole.z).sin_cos();
+            self.falling.push(Clump {
+                origin: sole + Vec3::Y * 0.035 + across * (a * 0.07) + ahead * (b * 0.1),
+                velocity: (across * a * 0.85 - ahead * (0.6 + 0.5 * b)
+                    + Vec3::Y * (1.15 + 0.95 * (a * b + 0.5)))
+                    * depth.sqrt(),
+                radius: (0.036 + 0.016 * b) * depth,
+                age: 0.,
+            });
+        }
+    }
+
     /// Called after the collar and bag have followed the animated spine.
     pub fn dress(&mut self, gear: Gear, bag: Mat4, hood: Mat4) -> [f32; 4] {
         if self.gear.shirt != gear.shirt {
@@ -169,6 +190,21 @@ impl Powder {
 mod tests {
     use super::*;
     use pyren3d_terrain::weather::{conditions_at, MeteoParams, ScenarioId, Source};
+
+    #[test]
+    fn loose_snow_leaves_the_sole_then_settles() {
+        let mut powder = Powder::default();
+        powder.kick(Vec3::ZERO, 0., 0.);
+        assert!(powder.falling.is_empty());
+        powder.kick(Vec3::ZERO, 0., 1.);
+        assert_eq!(powder.falling.len(), 12);
+        assert!(powder
+            .falling
+            .iter()
+            .all(|c| c.velocity.y > 0. && c.velocity.z < 0.));
+        powder.advance(0.6, &cold(), 0., None);
+        assert!(powder.falling.is_empty());
+    }
 
     fn cold() -> Conditions {
         let id = ScenarioId::BeauFroid;

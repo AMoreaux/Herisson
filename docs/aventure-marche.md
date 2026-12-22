@@ -44,6 +44,8 @@ Quand la montagne blanchit, la terre et les graviers du sentier disparaissent so
 
 Après quelques mètres sur une pente enneigée, arrête-toi et tourne la caméra vers le chemin parcouru. Les empreintes alternent à chaque appui. Par temps calme, tu peux encore distinguer les crampons. Le vent adoucit les bords, les flocons comblent le creux et le dégel efface la trace avec la neige.
 
+Dans la poudreuse, les chaussures s’enfoncent progressivement jusqu’aux chevilles (11,5 cm au maximum). Chaque appui soulève un peu de neige et creuse un sillon entre les pas. La profondeur dépend de la couverture de neige récente estimée à cette altitude. La glace nue et la neige permanente seule restent fermes. Le sillon est un effet d’ombre et de lumière sur le relief. La réduction des animations désactive les projections.
+
 Ces marques restent autour de ton personnage pendant la sortie. Le jeu garde au plus 192 appuis récents du marcheur et autant de traces de sabots, uniquement en mémoire. Les empreintes ne changent ni l’adhérence ni l’effort et ne sont pas partagées avec la cordée.
 
 ### Voir venir une rafale
