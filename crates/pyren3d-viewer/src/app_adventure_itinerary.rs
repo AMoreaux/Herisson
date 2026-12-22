@@ -197,20 +197,23 @@ impl App {
         )
     }
 
-    fn project_itinerary(&mut self, legs: Vec<Leg>) -> Result<Projection, &'static str> {
-        let a = self.trail.adventure.as_ref().ok_or(INVALID)?;
-        let count = legs.len();
-        let mut forecasts = Vec::with_capacity(count);
+    pub(super) fn known_water(&self, a: &Adventure) -> (Vec<[f64; 2]>, Vec<WaterPoint>) {
         // Revealing the position or name of a hidden spring would spoil exploration.
-        let (coords, points): (Vec<_>, Vec<WaterPoint>) = self
-            .water
+        self.water
             .local
             .iter()
             .copied()
             .zip(self.water.points.iter())
             .filter(|(_, w)| a.book.knows(&format!("eau:{}", w.id)))
             .map(|(xy, w)| (xy, w.clone()))
-            .unzip();
+            .unzip()
+    }
+
+    fn project_itinerary(&mut self, legs: Vec<Leg>) -> Result<Projection, &'static str> {
+        let a = self.trail.adventure.as_ref().ok_or(INVALID)?;
+        let count = legs.len();
+        let mut forecasts = Vec::with_capacity(count);
+        let (coords, points) = self.known_water(a);
         let mut run = a.physio.run.clone();
         let departure_s = js_sys::Date::now() / 1000.;
         let mut budget = aventure::Itinerary::new(&run, &a.pack, &a.journey);

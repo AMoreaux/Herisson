@@ -437,3 +437,69 @@ test("la cordée passe avant le départ et les crampons peuvent être chaussés 
   assert.doesNotMatch(show(), /quest-start/);
   assert.match(show(stock), /data-av="move" data-id="ice" data-slot="worn"/);
 });
+
+test("le tri du tableau réutilise les prévisions sans déplacer la quête active ni les défis", () => {
+  const s = fresh();
+  s.status.room = "hut";
+  s.journey.pin = "isard";
+  const supplies = { waterMl: 300, needMl: 200, carbsG: 30, needG: 10 };
+  let previews = 0;
+  const trips = previewOffers(s, (_, { id }) => {
+    previews++;
+    return {
+      ...route({ lake: 120, hut: 200, peak: 100 }[id]),
+      metres: { lake: 7000, hut: 1200, peak: 3000 }[id],
+      supplies: id === "peak" ? { ...supplies, needMl: 450 } : supplies,
+      forecast: { grade: id === "peak" ? "T4" : null, arrivalMs: 1711111110000, fatigue: { legs: .3 }, badges: [] },
+    };
+  });
+  const ids = order => {
+    const html = renderBook("board", s, { trips, order, quest: "lake" });
+    assert.match(html, /data-target="lake"/);
+    assert.match(html, /Sac incomplet/);
+    assert.match(html, /Sac prêt/);
+    return [...html.matchAll(/class="av-quest-row" data-av="quest" data-id="(.*?)"/g)].map(m => m[1]);
+  };
+  assert.deepEqual(ids("ready"), ["isard", "lake", "hut", "peak", "dplus1500"]);
+  assert.deepEqual(ids("duration"), ["isard", "peak", "lake", "hut", "dplus1500"]);
+  assert.deepEqual(ids("difficulty"), ["isard", "hut", "lake", "peak", "dplus1500"]);
+  assert.deepEqual(ids("reward"), ["isard", "peak", "hut", "lake", "dplus1500"]);
+  assert.equal(previews, 3);
+});
+
+test("les repères du profil distinguent les sens, le matériel, la nuit et les sources connues", () => {
+  const s = fresh();
+  s.offers = [lake];
+  const forecast = {
+    round: true, arrivalMs: 1711111110000, fatigue: { legs: .3 }, badges: [],
+    sketch: [[0, 0, 2100], [30, 50, 2281], [0, 0, 2100]],
+    springs: [{ name: "Source <test>", atM: 120, potable: false }, { name: "Eau", atM: 300, potable: true }],
+    terrain: [0, 1, 2, 3], grade: "T3", nightAtM: 225,
+  };
+  const page = () => renderBook("board", s, { quest: lake.id }, () => ({ ...route(510), forecast }));
+  assert.match(page(), /Aller<.*Retour<.*Technique dès.*Crampons dès.*Crampons \+ piolet dès.*Nuit vers 225 m/s);
+  assert.match(page(), /Eau · 300 m.*Eau à filtrer · 120 m/);
+  assert.doesNotMatch(page(), /<test>|NaN|Infinity/);
+  forecast.nightAtM = 0;
+  assert.match(page(), /Départ de nuit/);
+  forecast.nightAtM = null;
+  forecast.round = false;
+  forecast.springs = [];
+  assert.doesNotMatch(page(), /av-return-leg|Départ de nuit|Nuit vers|Eau à filtrer/);
+});
+
+test("la fatigue mène au dortoir et une voie fermée propose une autre fiche sans lancer le GPS", () => {
+  const s = fresh();
+  s.status.room = "hut";
+  s.fatigue.legs = .75;
+  const show = quest => renderBook("board", s, { quest }, (_, { id }) =>
+    route(id === "hut" ? 300 : 500, id === "peak" ? { closed: true } : {}));
+  assert.match(show("lake"), /data-av="dorm".*Se reposer.*Partir quand même/s);
+  s.fatigue.legs = .1;
+  assert.match(show("peak"), /av-depart.*data-av="quest" data-id="hut".*>Voir Refuge/s);
+  assert.doesNotMatch(show("peak"), /data-av="(gps|quest-start)"/);
+  s.offers = [summit];
+  assert.match(show("peak"), /av-depart.*Comparer les voies/s);
+  s.status.rest = { kind: "sleep" };
+  assert.doesNotMatch(show("lake"), /av-depart/);
+});

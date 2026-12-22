@@ -342,3 +342,47 @@
 .av-quick-item small { display: block; color: var(--av-muted); margin-top: 3px; }
 .av-quick-item b { color: #89e0cc; text-align: right; }
 .av-quick-item[data-av="quest-buy"] b { color: var(--av-gold); }
+
+.av-sort, .av-route-rank, .av-profile-key, .av-legs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+}
+.av-sort { justify-content: space-between; margin-block: 4px; }
+.av-sort h3 { margin: 0; }
+.av-dialog .av-sort select {
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 14px center, right 9px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+  min-height: 44px;
+  max-width: 100%;
+  width: auto;
+  padding: 6px 26px 6px 8px;
+  font-size: 14px;
+}
+.av-route-rank { margin-top: 5px; font-size: 13px; font-weight: 650; color: var(--av-muted); }
+.av-route-rank > span::before { content: "◆ "; color: var(--av-gold); }
+.av-route-rank > span { color: var(--av-muted); }
+.av-quests .av-quest-row[aria-current] .av-route-rank > span { color: #d7e6f4; }
+.av-quest-row .av-route-rank strong { margin: 0; }
+.av-route-rank strong[data-priority="0"] { color: #89e0cc; }
+.av-route-rank strong[data-priority="2"] { color: #ffaaa0; }
+.av-challenges:not(:empty) { margin-top: 18px; border-top: 2px solid #53677c; }
+.av-quest-list .av-challenges h3:first-child { margin: 13px 0 4px; color: #f6c783; }
+.av-route-sketch .av-return-leg { stroke: #ffa968; stroke-dasharray: 5 3; }
+.av-legs { justify-content: space-around; color: var(--av-blue); }
+.av-legs b + b { color: #ffa968; }
+.av-profile-key { grid-column: 1 / -1; gap: 6px 14px; font-size: 13px; }
+.av-profile-key span::before {
+  content: "";
+  display: inline-block;
+  margin-right: 5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--key);
+}

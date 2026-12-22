@@ -221,6 +221,7 @@ export function adventureDesk() {
     state,
     page = "book",
     remote = "",
+    questOrder = "ready",
     gear = {},
     sections = {},
     serial = 0,
@@ -319,6 +320,7 @@ export function adventureDesk() {
     remote = id;
     if (page === "kitchen") gear.minute = Math.floor((live?.scene || 0) / 60);
     if (questPage()) {
+      gear.order = questOrder;
       gear.trips = previewOffers(state, command);
       if (gear.stock) gear.stock = state.status.room && state.here?.guarded &&
         gear.trips.some(t => t.site.id === gear.quest) ? command("info", { view: "reserve" }).pack : null;
@@ -1025,6 +1027,11 @@ export function adventureDesk() {
   }
   const compass = navigation(command, toggleMap);
   dialog.addEventListener("change", ({target}) => {
+    if (target.matches("[data-quest-sort]")) {
+      questOrder = gear.order = target.value;
+      paint(true, "[data-quest-sort]");
+      return;
+    }
     if (target.matches(".av-family")) {
       for (const section of content.querySelectorAll("[data-family]"))
         section.hidden = section.dataset.family !== target.value;

@@ -108,7 +108,7 @@ function questReward(s, site, route) {
   const prize = reward(s, site, route);
   const optionalBonus = trackedTotal(s, site, route);
   if (!prize || s.journey.pin === site.id || (!site.goal && optionalBonus <= (site.visited ? site.repeatPrize : site.prize))) return prize;
-  return `<span class="av-prize-if">Avec quête${prize}</span>`;
+  return `<span class="av-prize-if">Avec objectif${prize}</span>`;
 }
 
 function challenges(s) {
@@ -120,15 +120,60 @@ function challenges(s) {
   return list;
 }
 
-// Calculate each route once per snapshot, never on a list selection.
+// Rank the entire outing, including the return. The bonus only covers the outward leg.
+function difficulty(route) {
+  const effort = route.metres + 10 * route.up;
+  const grade = Number(route.forecast?.grade?.slice(1)) || 0;
+  const rank = Math.max(effort >= 15000 ? 3 : effort >= 10000 ? 2 : effort >= 5000 ? 1 : 0,
+    grade >= 4 ? 3 : grade >= 3 || route.access.gear?.axe || route.access.axe ? 2 :
+    route.access.crampons || (route.access.gear?.crampons && !route.access.gear.optional) ? 1 : 0);
+  return { rank, effort, label: ["Facile", "Modéré", "Sportif", "Exigeant"][rank] };
+}
+
+function requirements(s, item) {
+  const { route, site, reason, afterDark } = item;
+  const gate = route?.access || site.access;
+  const group = minParty(item);
+  const checks = [];
+  const closed = gate?.closed || site.access?.closed;
+  const kit = gate && !closed
+    ? routeKit({ ...gate, minimum: group }, route?.seconds, afterDark ? 0 : s.daylightS, s.pack, "Matériel conseillé", checks) : "";
+  const plan = route?.supplies;
+  const short = !!(checks.length || plan?.needMl > plan?.waterMl || plan?.needG > plan?.carbsG || plan?.mixMl > plan?.waterMl);
+  const blocked = !route || closed || (reason && !item.advisory);
+  const hint = !route ? "Non vérifié" : closed ? "Voie fermée" : group > s.status.size ? "Cordée requise"
+    : gate.firstBlock ? "Passage bloqué" : checks.length ? "Matériel à compléter"
+    : short ? "Sac incomplet" : reason || !plan ? "À vérifier" : "Sac prêt";
+  return { checks, kit, short, hint, priority: blocked ? 2 : short || reason || !plan ? 1 : 0 };
+}
+
+// Reuse the same checks for the list, the briefing and the departure action.
 export function previewOffers(s, command) {
-  return s.here?.guarded ? (s.offers || []).map(site => assessTrip(s, site, command)) : [];
+  if (!s.here?.guarded) return [];
+  return (s.offers || []).map(site => {
+    const item = assessTrip(s, site, command);
+    return { ...item, readiness: requirements(s, item), difficulty: item.route && difficulty(item.route) };
+  });
+}
+
+function sortedTrips(s, trips, order) {
+  const score = item => {
+    if (!item.route) return Infinity;
+    if (order === "duration") return item.route.seconds;
+    if (order === "reward") return -trackedTotal(s, item.site, item.route);
+    if (order === "difficulty") return item.difficulty.rank;
+    return item.readiness.priority;
+  };
+  return [...trips].sort((a, b) => score(a) - score(b) ||
+    (order === "difficulty" ? a.difficulty?.effort - b.difficulty?.effort : 0) ||
+    a.route?.seconds - b.route?.seconds);
 }
 
 function questRow(s, item, selected) {
-  const { site, route, reason } = item;
-  const hint = !reason || !route ? "" : route.access.closed || site.access?.closed ? "Voie fermée"
-    : minParty(item) > s.status.size ? "Cordée requise" : route.access.firstBlock ? "Passage bloqué" : "À vérifier";
+  const { site, route, readiness } = item;
+  const hint = route && readiness ? `<span class="av-route-rank">
+    <span>${item.difficulty.label}</span><strong data-priority="${readiness.priority}">${readiness.hint}</strong>
+  </span>` : "";
   const up = Math.floor(s.ascent || 0);
   const summary = site.id === "dplus1500"
     ? `<progress aria-label="Dénivelé de la sortie" max="1500" value="${up}"></progress>${num(up)} / 1 500 m D+`
@@ -137,7 +182,7 @@ function questRow(s, item, selected) {
   return `<button class="av-quest-row" data-av="quest" data-id="${esc(site.id)}" ${selected ? 'aria-current="true"' : ""}>
     ${art(site.kind || site.id)}
     <span><b>${esc(site.name)}</b><small>${summary}</small>
-      ${hint ? `<strong>${hint}</strong>` : ""}</span>
+      ${hint}</span>
     ${questReward(s, site, route)}<span aria-hidden="true">›</span>
   </button>`;
 }
@@ -184,12 +229,14 @@ function daylight(s) {
   return s.daylightS > 0 ? "Temps de jour restant · " + clock(s.daylightS) : "Il fait nuit.";
 }
 
+const tired = s => Math.max(...Object.values(s.fatigue || {})) > 0.6;
+
 function pause(s) {
   if (s.status.waiting) return "Attends que la cordée soit de nouveau réunie avant de partir.";
   if (s.status.rest) return "Repos en cours. Tu pourras repartir au réveil.";
   if (s.status.busy) return "Action en cours. Attends la fin pour repartir.";
   if (s.status.incident) return "Règle l’imprévu avant de repartir.";
-  return Math.max(...Object.values(s.fatigue || {})) > 0.6 ? "Repose-toi avant de repartir." : "";
+  return tired(s) ? "Repose-toi avant de repartir." : "";
 }
 
 function water(s) {
@@ -236,7 +283,8 @@ function markers(s, site) {
 const localArrival = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Madrid", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 // The forecast samples equal distances. Keep the map north-up and the profile linear.
-function routeSketch(f) {
+function routeSketch(route) {
+  const f = route.forecast;
   const points = f?.sketch;
   if (!points || points.length < 2) return "";
   const extent = axis => {
@@ -252,6 +300,45 @@ function routeSketch(f) {
   const line = path => path.map(([x, y]) => x.toFixed(1) + "," + y.toFixed(1)).join(" ");
   const target = f.round ? Math.floor(points.length / 2) : points.length - 1;
   const dot = ([x, y], color) => `<circle cx="${x}" cy="${y}" r="4" fill="${color}" stroke="#102434"/>`;
+  const x = m => 5 + 230 * Math.min(1, Math.max(0, m / route.metres));
+  const labels = [];
+  const legend = (color, text) => labels.push(`<span style="--key:${color}">${esc(text)}</span>`);
+  let marks = "";
+  const areas = f.terrain || [];
+  const sections = [null, ["#ffcb71", "Technique"], ["#f69472", "Crampons"], ["#ea90ca", "Crampons + piolet"]];
+  const seen = new Set();
+  for (let i = 0; i < areas.length; i++) {
+    const code = areas[i];
+    if (!sections[code]) continue;
+    const start = i;
+    while (areas[i + 1] === code) i++;
+    const [color, label] = sections[code];
+    const from = start / areas.length;
+    marks += `<rect x="${5 + 230 * from}" y="69" width="${Math.max(2, 230 * (i + 1 - start) / areas.length)}" height="5" fill="${color}"/>`;
+    if (!seen.has(code)) legend(color, label + " dès " + metres(route.metres * from));
+    seen.add(code);
+  }
+  if (Number.isFinite(f.nightAtM)) {
+    const at = x(f.nightAtM);
+    marks += `<path d="M${at} 3V67" stroke="#c6a9ff" stroke-width="2" stroke-dasharray="4 3"/>`;
+    legend("#c6a9ff", f.nightAtM ? "Nuit vers " + metres(f.nightAtM) : "Départ de nuit");
+  }
+  const springs = f.springs || [];
+  for (const w of springs) {
+    const at = x(w.atM);
+    marks += `<path d="M${at} 6l4 6-4 4-4-4Z" fill="#6ef3e1" stroke="#102434"><title>${esc(w.name)} · ${metres(w.atM)}</title></path>`;
+  }
+  for (const filtered of [false, true]) {
+    const group = springs.filter(w => !w.potable === filtered);
+    if (!group.length) continue;
+    const distances = group.slice(0, 3).map(w => metres(w.atM)).join(", ");
+    legend("#6ef3e1", (filtered ? "Eau à filtrer" : "Eau") + " · " + distances + (group.length > 3 ? "…" : ""));
+  }
+  const block = route.access.firstBlock;
+  if (block && Number.isFinite(block.atM)) {
+    marks += `<path d="M${x(block.atM)} 3V67" stroke="#ff827c" stroke-width="2"/>`;
+    legend("#ff827c", "Passage bloqué");
+  }
   return `<div class="av-route-sketch">
     <figure><svg role="img" aria-label="Tracé, nord en haut" viewBox="0 0 108 80">
       <polyline points="${line(map.slice(0, target + 1))}"/>
@@ -259,9 +346,12 @@ function routeSketch(f) {
     </svg><figcaption>Tracé · N ↑</figcaption></figure>
     <figure><svg role="img" aria-label="Profil altimétrique" viewBox="0 0 240 80" preserveAspectRatio="none">
       <polygon fill="#73d4f42b" points="5,74 ${line(profile)} 235,74"/>
-      <polyline points="${line(profile)}"/>
+      <polyline points="${line(profile.slice(0, target + 1))}"/>
+      ${f.round ? `<polyline class="av-return-leg" points="${line(profile.slice(target))}"/>` : ""}
+      ${marks}
       ${dot(profile[0], "#89e0cc")}${dot(profile[target], "#ff9957")}
-    </svg><figcaption>Altitude · ${num(low)} à ${num(high)} m</figcaption></figure>
+    </svg><figcaption>${f.round ? '<span class="av-legs"><b>Aller</b><b>Retour</b></span>' : ""}Altitude · ${num(low)} à ${num(high)} m</figcaption></figure>
+    ${labels.length ? `<div class="av-profile-key">${labels.join("")}</div>` : ""}
   </div>`;
 }
 
@@ -348,13 +438,13 @@ function checklist(item, s, missing, group, checks) {
   const thermal = item.route.forecast;
   const exposure = [thermal?.cold && "Froid", thermal?.hot && "Chaleur"].filter(Boolean).join(" et ");
   return `<section class="av-ready${warn ? " av-attention" : ""}" role="status">
-    <strong>${party ? "Cordée incomplète" : item.reason && !item.advisory ? "Passage à vérifier" :
+    <strong>${party ? "Cordée incomplète · " + s.status.size + " / " + group : item.reason && !item.advisory ? "Passage à vérifier" :
       needs.length ? "Sac incomplet" : dilute || item.reason || checks.length ? "À vérifier" : plan ? "Provisions suffisantes" : "Préparation"}</strong>
     ${needs.length ? "<span>Manque " + needs.join(" et ") + "</span>" : ""}
     ${dilute ? "<span>Dilution · prévoir " + num(plan.mixMl) + " ml d’eau</span>" : ""}
     ${checks.length ? "<span>Matériel · " + esc(checks.join(", ")) + "</span>" : ""}
     ${exposure ? "<span>Exposition · " + exposure + "</span>" : ""}
-    ${group > 1 ? "<span>Cordée · " + s.status.size + " sur " + group + " minimum</span>" : ""}
+    ${group > 1 && !party ? "<span>Cordée · " + s.status.size + " sur " + group + " minimum</span>" : ""}
     ${item.reason ? "<span>" + esc(item.reason) + "</span>" : ""}
   </section>`;
 }
@@ -376,7 +466,7 @@ function departure(s, item, editing, short) {
     primary = main("quest-start", other ? "Remplacer et partir" : "Activer et partir", site.id);
     secondary = button("gps", other ? "Partir sans changer" : "Partir sans objectif", site.id);
   } else primary = gps(s, item);
-  const hint = editing ? "" : partial ? "Arrêt à " + metres(route.access.firstBlock.atM) :
+  const hint = editing || partial ? "" :
     short && activate ? (other ? "Départ avec l’objectif actuel" : "Départ sans objectif") :
     other && activate ? "Une autre quête est active" : "";
   return `<div class="av-depart">${hint ? note(hint) : ""}<div class="av-launch">${primary}${secondary}</div></div>`;
@@ -390,12 +480,10 @@ function routeDetail(s, item, advice, alternative, stock) {
   const active = s.journey.pin === site.id;
   const stop = pause(s);
   const canStart = !held(s) && !s.status.waiting && route && !gate.closed && !site.access?.closed;
-  const checks = [];
-  const kit = gate && !gate.closed && !site.access?.closed
-    ? routeKit({ ...gate, minimum: group }, route?.seconds, afterDark ? 0 : s.daylightS, s.pack, "Matériel conseillé", checks) : "";
+  const { checks, kit, short } = item.readiness;
   const altitude = site.alt && (site.estimated ? "≈ " : "") + num(site.alt) + " m";
-  const label = [kinds[site.kind], altitude, active && "Objectif actif"].filter(Boolean).join(" · ");
-  const fallback = alternative && !stop ? `<section class="av-fallback">
+  const label = [kinds[site.kind], altitude, item.difficulty?.label, route?.forecast?.grade, active && "Objectif actif"].filter(Boolean).join(" · ");
+  const fallback = advice && alternative && !stop ? `<section class="av-fallback">
     <strong>Autre trajet possible maintenant</strong>
     <p>${esc(alternative.site.name)} · ${stats(alternative.route)}</p>
     ${alternative.route.access.gear?.optional ? note("Crampons facultatifs sur ce trajet.") : ""}
@@ -406,10 +494,17 @@ function routeDetail(s, item, advice, alternative, stock) {
   const editing = atHut && stock;
   const free = canStart && (!reason || item.advisory) && !(advice && stop);
   const approach = canStart && reason && !item.advisory && !advice;
-  const short = !!(prepare.water || prepare.food || checks.length || route?.supplies?.mixMl > route?.supplies?.waterMl);
-  const packInFooter = (free || approach) && group <= s.status.size && (short || approach);
+  const resting = s.status.room && tired(s) && !held(s) && !s.status.waiting;
+  const suggest = s.status.room && !advice && !held(s) && !s.status.waiting && !editing &&
+    (!canStart || (approach && !short && group <= s.status.size));
+  const packInFooter = !resting && !suggest && (free || approach) && group <= s.status.size && (short || approach);
   let footer = "";
-  if (atHut && (free || approach || editing)) footer = departure(s, item, editing, short);
+  if (suggest || (resting && !editing && group <= s.status.size)) {
+    const primary = suggest ? (alternative ? main("quest", "Voir " + alternative.site.name, alternative.site.id)
+      : main("passages", "Comparer les voies")) : main("dorm", "Se reposer");
+    const secondary = canStart && !advice ? button("gps", gate.firstBlock ? "GPS jusqu’au passage" : "Partir quand même", site.id) : "";
+    footer = `<div class="av-depart"><div class="av-launch">${primary}${secondary}</div></div>`;
+  } else if (atHut && (free || approach || editing)) footer = departure(s, item, editing, short);
   else if (free) footer = gps(s, item);
   else if (approach && s.status.gps !== false)
     footer = button("gps", gate.firstBlock ? "GPS jusqu’au passage" : "Partir quand même", site.id);
@@ -432,7 +527,7 @@ function routeDetail(s, item, advice, alternative, stock) {
   return `${heading}
     ${atHut && !packInFooter ? button("quest-pack", "Préparer mon sac", site.id) : ""}
     ${markers(s, site)}
-    ${route ? routeSketch(route.forecast) : ""}
+    ${route ? routeSketch(route) : ""}
     ${fallback}
     ${group > s.status.size && !held(s) && (!atHut || !approach) ? actions(partners()) : ""}
     ${site.paidToday ? note("Récompense déjà reçue aujourd’hui. Nouvelle prime demain dans le jeu.")
@@ -528,15 +623,22 @@ export function expeditions(view, s, ui, command) {
   const objective = s.status.objective;
   const active = pinned ? section("Objectif actif", [pinned])
     : objective && objective.id === s.journey.pin ? `<h3>Objectif actif</h3><b>${esc(displaySite(objective).name)}</b>${note("Hors des itinéraires de ce refuge.")}` : "";
+  const routes = sortedTrips(s, trips.filter(item => item !== pinned), ui.order);
+  const orders = [["ready","Sac prêt d’abord"], ["duration","Durée ↑"], ["difficulty","Difficulté ↑"], ["reward","Gouttes ↓"]];
+  const sort = routes.length > 1 ? `<select data-quest-sort aria-label="Trier les expéditions">
+    ${orders.map(([value, name]) => `<option value="${value}"${ui.order === value ? " selected" : ""}>${name}</option>`).join("")}
+  </select>` : "";
   const list = !advice && `<div class="av-quest-list" aria-label="Objectifs">
     ${active ? `<div class="av-pinned">${active}</div>` : ""}
-    ${section("Expéditions", trips.filter(item => item !== pinned))}
-    ${section("Défis", goals.filter(item => item !== pinned))}
+    ${routes.length ? `<div class="av-sort"><h3>Expéditions</h3>${sort}</div>
+      ${routes.map(item => questRow(s, item, choice === item)).join("")}` : ""}
+    <div class="av-challenges">${section("Défis", goals.filter(item => item !== pinned))}</div>
     ${actions(button("passages", "Comparer les voies"), button("notices", "Annonces du refuge"))}
   </div>`;
+  const alternative = advice ? easy : open.find(item => item !== choice && !item.readiness.short) || open.find(item => item !== choice);
   const detail = !choice ? `<div class="av-quest-detail">${note(advice ? "Aucune suggestion de trajet." : "Tous les objectifs sont terminés.")}</div>`
     : choice.site.goal ? challengeDetail(s, choice.site)
-    : routeDetail(s, choice, advice, advice && choice.reason ? easy : null, ui.stock);
+    : routeDetail(s, choice, advice, choice.reason ? alternative : null, ui.stock);
   return `<div class="av-quests" ${advice ? "data-guardian" : selected ? "data-chosen" : ""}>
     ${advice ? guardian(s, trips, choice, easy, detail) : list + detail}
   </div>`;

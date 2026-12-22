@@ -94,6 +94,12 @@ pub fn forecast_profile(
                 let exempt = map
                     .first_approach()
                     .is_some_and(|path| path.allows([a, b], &impact));
+                supplies.sample_grade = difficulty;
+                supplies.sample_need = if exempt {
+                    Default::default()
+                } else {
+                    impact.need
+                };
                 supplies.gear.sample(impact, length + f * len, exempt);
                 run.rt.mods = weather::physio_modifiers(Default::default(), wx.as_ref());
                 run.rt.mods.trail = Some(
@@ -156,12 +162,39 @@ mod tests {
         fn flags(&self, _: f64, _: f64) -> AreaFlags {
             AreaFlags::default()
         }
-        fn difficulty(&self, _: [f64; 2]) -> Option<Difficulty> {
-            None
+        fn difficulty(&self, [_, y]: [f64; 2]) -> Option<Difficulty> {
+            (y >= 3.).then_some(Difficulty::T3)
         }
         fn weather(&self, _: f64) -> Option<weather::Conditions> {
             None
         }
+    }
+
+    #[test]
+    fn technical_sample_is_local_and_tracks_the_return_leg() {
+        let mut run = aventure::start([0., 0., 1800.], 1_783_843_200., SimWeather::None);
+        let mut marks = Vec::new();
+        forecast_profile(
+            &Ridge,
+            &[[0., 0.], [0., 6.], [0., 0.]],
+            &mut run,
+            |_, _, trial, forecast| {
+                marks.push((
+                    trial.rt.session.distance_m.round() as u32,
+                    forecast.sample_grade,
+                ));
+            },
+        );
+        assert_eq!(
+            marks,
+            [
+                (0, None),
+                (3, Some(Difficulty::T3)),
+                (6, Some(Difficulty::T3)),
+                (9, Some(Difficulty::T3)),
+                (12, None)
+            ]
+        );
     }
 
     #[test]
