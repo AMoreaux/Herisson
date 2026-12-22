@@ -32,6 +32,7 @@ pub(crate) struct Extra {
     variante: String,
     #[serde(default)]
     zoom: u8,
+    longueur_m: Option<u8>,
     hours: Option<[u32; 3]>,
     spare: Option<String>,
 }
@@ -76,6 +77,7 @@ pub(crate) struct Product {
     pub hours: Option<[u32; 3]>,
     pub spare: Option<&'static str>,
     pub zoom: u8,
+    pub rope_m: Option<u8>,
     pub effect: String,
     pub adventure_only: bool,
     pub carbs: Option<u32>,
@@ -139,6 +141,7 @@ impl Product {
             hours: None,
             spare: None,
             zoom: 0,
+            rope_m: None,
         })
     }
 
@@ -185,6 +188,7 @@ impl Product {
             hours: a.hours,
             spare: a.spare.as_deref(),
             zoom: a.zoom,
+            rope_m: a.longueur_m,
         }
     }
 
@@ -239,7 +243,7 @@ mod tests {
     #[test]
     fn one_profile_per_reference_and_valid_accessories() {
         let c = bundled();
-        assert_eq!(c.game.len(), 60);
+        assert_eq!(c.game.len(), 68);
         let mut ids = std::collections::BTreeSet::new();
         assert!(product("unknown").is_none());
         for p in products() {

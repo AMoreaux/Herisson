@@ -84,6 +84,11 @@ for (const key of Object.keys(simulation)) {
 }
 replaceState({ ...legacy, simulation: null });
 await assert.rejects(send("walk", { inputs: [walk(p)] }));
+// A save made before climbing keeps its exact original catalogue pin.
+const beforeClimbing = { ...simulation, catalogueCrc: 2_339_274_905 };
+replaceState({ ...legacy, simulation: beforeClimbing });
+await send("walk", { inputs: [walk(p)] });
+assert.deepEqual(savedState().simulation, beforeClimbing);
 replaceState(legacy);
 await send("walk", { inputs: [walk(p)] });
 assert.deepEqual(savedState().simulation, simulation);

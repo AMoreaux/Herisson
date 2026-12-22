@@ -18,6 +18,23 @@
         "type": "object",
         "additionalProperties": false,
         "allOf": [{
+          "if": { "properties": { "id": { "const": "menu-montagnard" }, "kind": { "const": "meal" } } },
+          "then": { "properties": { "glucides_g": { "maximum": 200 } } },
+          "else": { "properties": { "glucides_g": { "maximum": 100 } } }
+        }, {
+          "if": { "properties": { "kind": { "enum": ["helmet", "lanyard", "carabiners", "quickdraws", "descender", "climbingShoes", "climbingRope"] } } },
+          "then": {
+            "required": ["aventure", "variante"],
+            "properties": { "aventure": { "const": true }, "masse_g": { "minimum": 1 }, "volume_ml": { "minimum": 1 }, "variante": { "minLength": 1 } }
+          }
+        }, {
+          "if": { "properties": { "kind": { "enum": ["rope", "climbingRope"] } } },
+          "then": { "required": ["longueur_m"] },
+          "else": { "not": { "required": ["longueur_m"] } }
+        }, {
+          "if": { "properties": { "kind": { "const": "rope" } } },
+          "then": { "properties": { "longueur_m": { "const": 30 } } }
+        }, {
           "if": { "properties": { "kind": { "const": "shorts" } } },
           "then": {
             "required": ["aventure", "clo"],
@@ -36,16 +53,17 @@
         "properties": {
           "id": { "$ref": "#/$defs/id" },
           "produit": { "type": "string", "minLength": 1 },
-          "kind": { "enum": ["bag", "lamp", "battery", "binoculars", "chart", "watch", "gps", "harness", "rope", "care", "meal", "shoes", "shorts", "camp"] },
+          "kind": { "enum": ["bag", "lamp", "battery", "binoculars", "chart", "watch", "gps", "harness", "rope", "care", "meal", "shoes", "shorts", "camp", "helmet", "lanyard", "carabiners", "quickdraws", "descender", "climbingShoes", "climbingRope"] },
           "clo": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
           "masse_g": { "type": "integer", "minimum": 0 },
           "volume_ml": { "type": "integer", "minimum": 0 },
           "capacite_ml": { "type": "integer", "minimum": 1 },
           "variante": { "type": "string" },
+          "longueur_m": { "type": "integer", "minimum": 1, "maximum": 255 },
           "zoom": { "type": "integer", "minimum": 1 },
           "hours": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "integer", "minimum": 1 } },
           "aventure": { "type": "boolean" },
-          "glucides_g": { "type": "integer", "minimum": 1, "maximum": 100 },
+          "glucides_g": { "type": "integer", "minimum": 1 },
           "bivouac": { "$ref": "#/$defs/bivouac" },
           "semelle": {
             "type": "object", "additionalProperties": false,

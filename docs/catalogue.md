@@ -29,6 +29,7 @@ millilitres indique ce qu’un contenant ou un sac peut accueillir.
 | 69 articles vérifiés | Sac | Sac | Boutique |
 | 2 frontales et 2 recharges | Réglage des imprévus | Courses avec éclairage | Boutique |
 | 19 articles de bivouac | Indisponibles | Indisponibles | Boutique |
+| 8 objets d’escalade | Indisponibles | Indisponibles | Coffre du refuge |
 | 37 autres objets du jeu | Indisponibles | Indisponibles | Boutique ou service du refuge |
 
 Les objets fictifs sont déclarés dans
@@ -46,7 +47,7 @@ les contenants s’achètent vides et le remplissage reste limité aux points d�
 Le sac y mesure son volume réellement occupé. La course estime l’encombrement à partir
 de la charge. Les règles de passage et de cordée restent propres au parcours.
 
-Sur les 129 références d’Aventure, 117 sont communes aux six refuges gardés. Chaque refuge dispose aussi de deux exclusivités, dont une carte. La ration Café et tartines est commune à tous. Les profils fictifs d’Aventure complètent les familles peu fournies. Le marqueur `aventure` sur la frontale Sprint et sa recharge les exclut des profils de course enregistrés. Pour les autres familles fictives, la disponibilité dépend du type.
+Sur les 137 références d’Aventure, 125 sont communes aux six refuges gardés. Chaque refuge dispose aussi de deux exclusivités, dont une carte. La ration Café et tartines est commune à tous. Les profils fictifs d’Aventure complètent les familles peu fournies. Le marqueur `aventure` sur la frontale Sprint et sa recharge les exclut des profils de course enregistrés. Pour les autres familles fictives, la disponibilité dépend du type.
 
 La [grille de la boutique](../crates/pyren3d-viewer/adventure-inventory.js) présente d’abord un choix de familles différentes pour éviter que les aliments les moins chers occupent tout le premier écran. Le tri par prix ou poids remplace cet ordre. **Mon budget** limite la liste aux offres disponibles dont le prix ne dépasse pas le solde. Les goûts équivalents partagent une fiche. Le choix du goût détermine la référence achetée et chaque référence conserve son stock.
 
@@ -68,11 +69,27 @@ des quatre accessoires d’éclairage et son ordre pour les compétitions exista
 Le [test de compatibilité](../server/simulation.test.mjs) contrôle séparément
 l’empreinte persistée des courses et celle des fichiers embarqués.
 
+## Matériel d’escalade en Aventure
+
+Dans le coffre d’un refuge gardé, le filtre **Technique** regroupe les nouveaux objets. Le retrait est gratuit après le succès indiqué. En suivi vérifié, le serveur doit avoir confirmé le succès. Les masses et volumes sont des hypothèses du jeu.
+
+| Succès | Matériel débloqué |
+| --- | --- |
+| Premier col | Casque de montagne |
+| Premier sommet | Longe de via ferrata, paire de mousquetons à vis, assureur-descendeur et corde d’escalade de 40 m |
+| 3 sommets | Jeu de six dégaines, chaussons d’escalade et corde d’escalade de 60 m |
+
+La rubrique **Matériel emporté pour l’escalade** des fiches compare le contenu actuel du sac aux [règles de simulation](../crates/pyren3d-terrain/src/sortie/sim/aventure/pack/climbing.rs). Elle distingue les objets absents, ceux à équiper et les modèles incompatibles. Un article resté dans le coffre ne compte pas. Les chaussons restent dans le sac sans modifier la chaussure de marche. Les tests de glace raide utilisent les usages glacier et pente raide des piolets et crampons existants.
+
+Les cordes d’escalade de 40 et 60 m ne remplacent pas les cordes de marche de 30 m. Seule la corde collective de 30 m est transférable. Pour une longueur minimale donnée par le jeu, une seule corde doit suffire. Le bilan du kit de base vérifie seulement sa catégorie tant que les voies ne sont pas modélisées. Le profil de pente ne détermine aucune longueur de corde.
+
+Ces diagnostics ne permettent pas de franchir une paroi. Ils ne constituent pas une liste de matériel pour une sortie réelle.
+
 ## Files
 
 | File | Role |
 | --- | --- |
-| `donnees/catalogue-equipements.v1.json` | 69 verified entries (revision `2026-12-17`) and 60 game objects. |
+| `donnees/catalogue-equipements.v1.json` | 69 verified entries (revision `2026-12-17`) and 68 game objects. |
 | `donnees/catalogue-equipements.v1.schema.json` | JSON Schema 2020-12 (the `$schema` key lets an editor complete and validate). |
 | `donnees/catalogue-equipements.ids.txt` | Registry of published manufacturer references. |
 | `tools/catalogue-verifier.mjs` | `npm run catalogue:verifier` (Node, no dependency, no network). |
