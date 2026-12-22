@@ -753,7 +753,7 @@ function tile(group, selected, section, sort) {
     : shop && i.kind === "bottle" ? num(i.capacityMl) + " ml"
     : carbs ? num(carbs, 1) + " g de glucides"
     : i.kind === "meal" ? "Sur place"
-    : i.kind === "bottle" && !shop ? num(i.waterMl) + " ml"
+    : i.kind === "bottle" && !shop ? num(i.waterMl) + " ml" + (i.untreated ? " · non traitée" : "")
     : i.kind === "lamp" && !shop ? num(i.chargePct) + " %" : num(i.massG) + " g";
   const locked = i.reason;
   const slot = section === "reserve" ? "reserve" : i.slot;
@@ -784,7 +784,7 @@ function useItem(i, s, reserve) {
       const ml = product(i.id)?.alimentation?.dilution_ml;
       ops.push(ml ? button("eat", "Préparer · " + num(ml) + " ml", i.id, 'class="av-primary" data-mix="1"') : main("eat", "Manger", i.id));
     }
-    if (i.kind === "bottle" && i.waterMl) ops.push(main("drink", "Boire", i.id));
+    if (i.kind === "bottle" && i.waterMl) ops.push(main("drink", i.untreated ? "Boire · risque de nausée" : "Boire", i.id));
     if (i.lanternS && i.remainingS < i.lanternS && s.here?.guarded)
       ops.push(main("lantern-charge", "Recharger gratuitement", i.id));
     if (i.kind === "battery") ops.push(main("battery", "Changer la batterie", i.id));
@@ -949,11 +949,16 @@ function fieldTools(s, kitsOpen) {
         stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
         <path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/>
       </svg>Mes kits</button>`);
-  let warning = "";
+  const tablets = s.pack.tablets || 0;
+  let warning = tablets ? note("Pastilles de purification · " + num(tablets)) : "";
+  if (s.here?.guarded) tools.push(button("tablet", "Acheter une pastille · 1 goutte"));
   if (s.here?.guarded && s.pack.items.some(i => i.kind === "bottle" && i.qty && (i.waterMl || 0) < i.capacityMl)) tools.push(button("fill", "Remplir d’eau"));
   else if (!s.here?.guarded && s.water) {
-    if (s.filteredSource && !s.hasFilter) warning = note("Flasque filtrante requise pour cette source.");
-    else tools.push(button("fill", (s.filteredSource ? "Filtrer et remplir · " : "Remplir · ") + s.water));
+    const treat = s.filteredSource && !s.hasFilter;
+    if (treat && !tablets) warning += note("Eau non traitée · risque de nausée uniquement si tu la bois.");
+    const label = !s.filteredSource ? "Remplir" : s.hasFilter ? "Filtrer et remplir"
+      : tablets ? "Remplir avec une pastille" : "Remplir sans traiter";
+    tools.push(button("fill", label + " · " + s.water));
   }
   if (s.pack.zoom) tools.push(button("sight", "Jumelles ×" + s.pack.zoom));
   return (cold?.alert || cold?.blanket ? row("Thermique", cold.label) + note(cold.advice) : "")

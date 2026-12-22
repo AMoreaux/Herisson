@@ -136,6 +136,9 @@ impl Pack {
             .filter(|(id, h)| h.carried > 0 && product(id).is_some_and(|p| p.kind == "bottle"));
         for ((_, h), container) in levels.zip(&water.stock) {
             h.water_ml = (container.units[0] * 1000.).round() as u32;
+            if h.water_ml == 0 {
+                h.untreated = false;
+            }
         }
         let dry: f64 = rt
             .fuel

@@ -23,6 +23,21 @@ impl App {
             self.trail.free.swimming,
         )
         .map(|site| (site.title(), !site.potable))
+        .or_else(|| {
+            if self.trail.free.swimming {
+                return None;
+            }
+            self.waterways
+                .refill_distance(
+                    glam::Vec2::new(p[0] as f32, p[1] as f32),
+                    pyren3d_terrain::physio::params::Params::v1()
+                        .hydratation
+                        .remplir_m as f32,
+                    &self.trail_state.channels,
+                    |q| ground_height(&self.layout, &self.heights, q.x as f64, q.y as f64),
+                )
+                .map(|_| ("Cours d’eau".into(), true))
+        })
     }
 
     pub(super) fn adventure_points(&self, a: &Adventure) -> Value {
