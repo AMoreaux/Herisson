@@ -7,6 +7,7 @@ use std::collections::VecDeque;
 
 type Point = [f64; 2];
 const GAP: f64 = 2.0;
+const WAYPOINT_EPSILON: f64 = 1e-6;
 pub(crate) const NEAR: f64 = 30.;
 
 const MAX_POINTS: usize = 128;
@@ -82,7 +83,7 @@ impl Follow {
     }
 
     pub fn steering(&mut self, here: Point) -> Option<(f64, f64)> {
-        while self.path.len() > 1 && distance(here, self.path[0]) <= 0.01 {
+        while self.path.len() > 1 && distance(here, self.path[0]) <= WAYPOINT_EPSILON {
             self.path.pop_front();
         }
         let &[x, y] = self.path.front()?;
@@ -96,7 +97,10 @@ impl Follow {
             }
         }
         let remaining = distance(here, [x, y]) - gap;
-        (remaining > 0.01).then(|| {
+        // Filter jitter at the following distance only. Cutting even a few
+        // millimetres off a bend can point the next step straight uphill.
+        let tolerance = if gap > 0. { 0.01 } else { WAYPOINT_EPSILON };
+        (remaining > tolerance).then(|| {
             (
                 (x - here[0])
                     .atan2(y - here[1])
@@ -150,6 +154,8 @@ mod tests {
         let mut f = Follow::start("a", [0., 0.], [0., 2.]).unwrap();
         assert!(f.observe(Some([0., 2.5])));
         assert_eq!(f.steering([0., 0.]), Some((0., 0.5)));
+        assert_eq!(f.steering([0., 0.5]), None);
+        assert!(f.observe(Some([0., 2.508])));
         assert_eq!(f.steering([0., 0.5]), None);
     }
 
