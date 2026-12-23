@@ -42,6 +42,8 @@ Le suivi garde son propre inventaire, ses gouttes et sa progression depuis un d�
 
 Pendant le suivi vérifié, seul le serveur déclenche les imprévus. Il suspend la marche à la seconde de l’incident et transmet la question en cours au carnet, sans révéler les prochains tirages. Le navigateur conserve les commandes suivantes tant que la session reste ouverte. Ta décision passe avant elles. Une réponse liée à un autre épisode est refusée. Le soin doit être disponible dans les deux inventaires.
 
+En cas de chute ou de blessure, le carnet affiche aussi la cause quand le moteur a pu la déterminer. Le suivi accepte les anciens incidents sans cette précision. Une fois la décision prise, la même tentative peut continuer.
+
 En cas de coupure, la reprise retrouve la question encore ouverte sur le serveur. Si la réponse est déjà enregistrée dans le carnet de ce personnage, le client la retransmet sans appliquer deux fois le soin local. Les pas hors ligne et les commandes en mémoire perdues à la fermeture de l’onglet ne sont pas rejoués. Sans suivi vérifié, le carnet gère lui-même les imprévus.
 
 Dans **Mes partages**, chaque résultat accepté est privé à l’origine. **Publier le chrono** rend visibles le pseudonyme et la fiche. Pour une ascension en cordée, chaque membre choisit **Donner mon accord**. Le compteur indique combien de partenaires ont accepté. Un seul retrait masque le résultat collectif et ses contributions publiques.

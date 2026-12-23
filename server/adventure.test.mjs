@@ -404,6 +404,18 @@ test("un nouveau départ ne peut pas écraser un transfert survenu pendant sa cr
   assert.equal(f.writes.length, 1);
 });
 
+test("le suivi conserve la raison facultative des chutes et blessures", async () => {
+  for (const kind of ["fall", "injury"]) {
+    for (const extra of [{}, { fallReason: null }, { fallReason: "Pente mouillée à 99 %." }]) {
+      const question = { ...incident, kind, ...extra };
+      const f = server(false, (r) => { r.display.incident = question; });
+      const result = await f.send("valid", f.body);
+      assert.deepEqual(result.display.incident, question);
+      assert.equal(f.count(), 1);
+    }
+  }
+});
+
 test("une réponse incomplète ou incompatible ne peut pas remplacer la sauvegarde", async () => {
   for (const corrupt of [
     (r) => delete r.protocol,
@@ -411,6 +423,9 @@ test("une réponse incomplète ou incompatible ne peut pas remplacer la sauvegar
     (r) => delete r.inventory,
     (r) => (r.inventory.stock.gel = 3),
     (r) => (r.display.incident = { ...incident, seed: 42 }),
+    (r) => (r.display.incident = { ...incident, fallReason: "Pente mouillée" }),
+    (r) => (r.display.incident = { ...incident, kind: "fall", fallReason: 42 }),
+    (r) => (r.display.incident = { ...incident, kind: "injury", fallReason: null, seed: 42 }),
     (r) => (r.display.incident = { ...incident, choices: [] }),
     (r) => (r.deferredMs = 10),
     (r) => (r.duration = NaN),
