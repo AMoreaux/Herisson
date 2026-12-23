@@ -1145,11 +1145,12 @@ impl App {
                 let boost = p.boost;
                 let out = if let Some(order) = climb {
                     a.climb_order = None;
-                    let result = match a.journey.step_climb(
+                    let result = match a.journey.step_with_belay(
                         &mut p.run,
                         &mut a.pack,
                         order,
                         a.orders.is_some(),
+                        a.party.belay(),
                     ) {
                         Ok(s) => s,
                         Err(reason) => {

@@ -1332,7 +1332,9 @@ export function adventureDesk(stopWalk) {
   wall.id = "av-wall";
   wall.setAttribute("aria-labelledby", "av-wall-title");
   document.body.append(wall);
-  function wallLabel({ action, section, total, closure, name, ice }) {
+  function wallLabel({ action, section, total, closure, name, ice, belayed, relay }) {
+    if (belayed) return `Longueur ${section}/${total} · Assuré · Demi-tour`;
+    if (relay && partyUI?.relayPartners().some(p => p.active)) return `Relais ${section} · Assurage en cours`;
     if (action === "rappel") return `Rappel ${section}/${total}`;
     if (action !== "rest") return `Longueur ${section}/${total} · Demi-tour`;
     if (section > 0 && section < total) return `Relais ${section} · Choisir`;
@@ -1344,15 +1346,20 @@ export function adventureDesk(stopWalk) {
     const relay = r.section > 0 && !top;
     const kit = r.ice ? "Glace raide · Casque, baudrier et crampons équipés, piolet en main" : `Corde de ${r.rope} m minimum`;
     const closed = r.closure;
+    const partners = relay && r.relay && live.journal.size > 1 ? partyUI?.relayPartners() || [] : [];
+    const active = partners.find(p => p.active);
     wall.innerHTML = `<header><h2 id="av-wall-title">${esc(r.name)}</h2></header>
       <div class="av-scroll"><p>Voie fictive · ${r.total} longueurs · ${esc(kit)}</p>
       ${closed ? "<p>" + esc(r.closure) + "</p>" : ""}
       ${relay ? "<p>Repos au relais " + r.section + ". Tu récupères tant que le temps avance.</p>" : ""}
+      ${partners.length ? `<p>${active ? "Tu assures " + esc(active.name) + ". Quitter le relais met fin à l’assurage." : "Reste ici pour retenir une glissade sur une longueur voisine."}</p>
+      ${active ? '<button data-assure="">Arrêter d’assurer</button>' :
+        partners.map(p => `<button data-assure="${esc(p.id)}">Assurer ${esc(p.name)}</button>`).join("")}` : ""}
       <p class="av-notice" role="status" hidden></p></div>
       ${top || closed ? "" : '<button class="av-primary" data-rock="climb">Grimper la longueur ' + (r.section + 1) + '</button>'}
       ${r.section && !r.ice && (relay || !closed) ? '<button class="av-primary" data-rock="rappel">Descendre en rappel</button>' : ""}
       ${relay || (top && !closed) ? '<button data-rock="downclimb">Désescalader</button>' : ""}
-      ${relay && live.journal.size > 1 ? '<button data-belay>Assurer au relais · Signaler « Suis-moi »</button>' : ""}
+      ${relay && live.journal.size > 1 ? '<button data-belay>Signaler « Suis-moi »</button>' : ""}
       <button value="close">${relay ? "Rester au relais" : "Fermer"}</button>`;
     wall.dataset.closure = r.closure || "";
     wall.showModal();
@@ -1364,8 +1371,12 @@ export function adventureDesk(stopWalk) {
       if (button.hasAttribute("data-belay") && live.journal.size > 1) {
         window.dispatchEvent(new CustomEvent("adventure-party-gesture", { detail: { gesture: "follow" } }));
       }
+      if (button.hasAttribute("data-assure")) {
+        partyUI.assure(button.dataset.assure, live.journal.rock?.relay);
+      }
       if (button.dataset.rock) {
         command("rock", { rock: button.dataset.rock });
+        partyUI?.assure(null);
         compass.aim(null);
       }
       wall.close();
@@ -1587,11 +1598,11 @@ export function adventureDesk(stopWalk) {
     if (!overview && placeCard.open) placeCard.close();
     if (overview && (pins.hidden || pins.dataset.rev !== String(s.journal.rev))) {
       const places = [...(explored || command("visited").places)];
-      const { xy, routes = [] } = command("sacs-map");
+      const { xy, name, routes = [] } = command("sacs-map");
       rockPins = routes.map(r => ({ ...r, kind: "rock" }));
       places.push(...rockPins);
       if (xy) {
-        sacsPin = { id: "sacs", xy, kind: "ferrata", name: "Via ferrata de Sacs" };
+        sacsPin = { id: "sacs", xy, kind: "ferrata", name: name || "Via ferrata de Sacs" };
         places.push(sacsPin);
       }
       pins.dataset.rev = String(s.journal.rev);

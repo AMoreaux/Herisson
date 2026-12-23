@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { exchangeChoices, groupRow, partnerInfo, sharedObjective, departureImpact, partnerGap, departureAllowed, disconnectedParty, encounters, escapeOptions, tripSummary } from "./adventure-party.js";
+import { belayNeighbors, exchangeChoices, groupRow, partnerInfo, sharedObjective, departureImpact, partnerGap, departureAllowed, disconnectedParty, encounters, escapeOptions, tripSummary } from "./adventure-party.js";
 
 test("the 180 seconds are real and a stale receipt grants no visit", () => {
   const ready = { confirmed: true, approved: "peak", receipt: "permit", members: [{ id: "1" }, { id: "2" }] };
@@ -320,4 +320,19 @@ test("la fiche du partenaire propose uniquement les dons disponibles dans le sac
   assert.equal(choices[0].detail, "Flasque");
   assert.equal(choices[1].detail, "Barre");
   assert.deepEqual(exchangeChoices([]), []);
+});
+
+test("seuls les voisins de corde présents peuvent être assurés au relais", () => {
+  const group = { self:"b", confirmed:true, members:["a","b","c","d"].map(id => ({id})) };
+  assert.deepEqual(belayNeighbors(group), []); // old RPC
+  group.assuring = null;
+  assert.deepEqual(belayNeighbors(group).map(m => m.id), ["a","c"]);
+  assert.deepEqual(belayNeighbors({ ...group, paused:true }), []);
+  assert.deepEqual(belayNeighbors({ ...group, confirmed:false }), []);
+  assert.deepEqual(belayNeighbors({ ...group, self:"x" }), []);
+  group.members[0].absent = true;
+  assert.deepEqual(belayNeighbors(group).map(m => m.id), ["c"]);
+  const lost = disconnectedParty({...group, assuring:"c", belay:"dalles:1"}, 0, 1000);
+  assert.equal(lost.assuring,null);
+  assert.equal(lost.belay,null);
 });

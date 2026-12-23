@@ -20,6 +20,7 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
                 inventory,
                 inputs,
                 line: Some(records::PARKING.into()),
+                belay: None,
                 team: 1,
                 roster: String::new(),
                 award: None,
@@ -231,12 +232,18 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
     assert!(reply["display"]["distance"].as_f64().unwrap() > 0.);
 }
 
+fn route_catalogue() -> Value {
+    serde_json::from_str(include_str!("../../../voies.v1.json")).unwrap()
+}
+
 #[test]
 #[ignore = "requires generated data/tiles/maladeta"]
 fn sacs_replay_only_accepts_direction_and_effort_from_the_cable() {
     replay_pitch(
         Journey::SACS_START,
-        1240.37,
+        route_catalogue()["cable"]["anchors"][0][2]
+            .as_f64()
+            .unwrap(),
         || Input::Ferrata {
             sacs: true,
             effort: 65,
@@ -252,13 +259,15 @@ fn rock_replay_uses_the_mapped_entry_and_server_gear() {
     assert!(
         serde_json::from_value::<Input>(json!({"rock":"rappel","effort":65,"edge":2})).is_err()
     );
-    for (route, z) in Journey::rock_routes()
+    for route in route_catalogue()["walls"]
+        .as_array()
+        .unwrap()
         .iter()
-        .filter(|r| r["ice"] == false)
-        .zip([1727.25, 1856.99])
+        .filter(|r| r["kind"] == "rock")
     {
+        let [x, y, z]: [f64; 3] = serde_json::from_value(route["anchors"][0].clone()).unwrap();
         replay_pitch(
-            serde_json::from_value(route["xy"].clone()).unwrap(),
+            [x, y],
             z,
             || Input::Rock {
                 rock: aventure::RockAction::Climb,
@@ -279,24 +288,28 @@ fn rock_replay_uses_the_mapped_entry_and_server_gear() {
 #[test]
 #[ignore = "requires generated data/tiles/maladeta"]
 fn ice_replay_uses_the_winter_scene_and_ice_gear() {
-    let route = Journey::rock_routes()
-        .into_iter()
-        .find(|r| r["ice"] == true)
-        .unwrap();
-    replay_pitch(
-        serde_json::from_value(route["xy"].clone()).unwrap(),
-        2277.03,
-        || Input::Rock {
-            rock: aventure::RockAction::Climb,
-            effort: 65,
-        },
-        &["petzl-summit-evo-52", "simond-makalu-12-auto"],
-        |_| {
-            // January 1, 2026 at 04:00 UTC in the game's seasonal calendar.
-            let scene = 1_767_240_000.;
-            (scene, aventure::climate::simulation(scene))
-        },
-    );
+    for route in route_catalogue()["walls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["kind"] == "ice")
+    {
+        let [x, y, z]: [f64; 3] = serde_json::from_value(route["anchors"][0].clone()).unwrap();
+        replay_pitch(
+            [x, y],
+            z,
+            || Input::Rock {
+                rock: aventure::RockAction::Climb,
+                effort: 65,
+            },
+            &["petzl-summit-evo-52", "simond-makalu-12-auto"],
+            |_| {
+                // January 1, 2026 at 04:00 UTC in the game's seasonal calendar.
+                let scene = 1_767_240_000.;
+                (scene, aventure::climate::simulation(scene))
+            },
+        );
+    }
 }
 
 fn replay_pitch(
@@ -319,6 +332,7 @@ fn replay_pitch(
                 inventory: None,
                 inputs,
                 line: Some(records::PARKING.into()),
+                belay: None,
                 team: 1,
                 roster: String::new(),
                 award: None,

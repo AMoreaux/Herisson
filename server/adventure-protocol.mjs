@@ -74,6 +74,7 @@ function checkDisplay(d, batch) {
       "seconds",
       "distance",
       "team",
+      ...(Object.hasOwn(d, "relay") ? ["relay"] : []),
       "drops",
       "achievements",
       "consumed",
@@ -100,6 +101,7 @@ function checkDisplay(d, batch) {
       typeof d.equipment.harness === "boolean" &&
       [0, 1].includes(d.equipment.rope),
   );
+  if (d.relay != null) check(typeof d.relay === "string" && /^[a-z-]+:[1-9]\d*$/.test(d.relay));
   check(d.at === null || typeof d.at === "string");
   if (d.rest !== null)
     check(

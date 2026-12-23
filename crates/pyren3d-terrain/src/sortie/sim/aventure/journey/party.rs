@@ -18,6 +18,7 @@ pub struct Party {
     own: String,
     members: Vec<Member>,
     confirmed: bool,
+    belay: Option<String>,
     paused: bool,
     free_rescue: bool,
     approved: Option<String>,
@@ -65,6 +66,9 @@ impl Party {
         } else {
             1
         }
+    }
+    pub fn belay(&self) -> Option<&str> {
+        self.belay.as_deref().filter(|_| self.size() > 1)
     }
     pub fn paused(&self) -> bool {
         self.paused
@@ -234,6 +238,20 @@ mod tests {
             .collect::<Vec<_>>();
         json!({"self":"1","members":members,"rope":30.,"confirmed":true,"approved":LOCKED[0],"receipt":"stamp1"})
     }
+    #[test]
+    fn belay_is_not_restored_after_disconnect() {
+        let mut p = Party::default();
+        let mut group = state(2);
+        group["belay"] = json!("dalles:1");
+        p.update(&group);
+        assert_eq!(p.belay(), Some("dalles:1"));
+        group["paused"] = json!(true);
+        p.update(&group);
+        assert_eq!(p.belay(), None);
+        p.update(&state(2));
+        assert_eq!(p.belay(), None);
+    }
+
     #[test]
     fn spacing_and_reconnection() {
         let mut p = Party::default();

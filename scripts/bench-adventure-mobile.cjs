@@ -25,7 +25,7 @@ async function exercise(samples) {
     if (op === "preview" && JSON.parse(raw).wall === "bypass") return JSON.stringify({access:{reason:"Détour fermé"}});
     if (op === "wall-plan") return JSON.stringify({ length: 31, gain: 23, seconds: 650, equipped: true });
     if (op === "sacs-map") return JSON.stringify({
-      xy: [-6588.65, -4540.09],
+      xy: [-6588.65, -4540.09], name: "Sacs · Catalogue",
       routes: [
         { id: "dalles", name: "Les Dalles claires", xy: [2577, 5590], rope: 40, total: 2 },
         { id: "rideau-bleu", name: "Le Rideau bleu", ice: true, total: 2, xy: [-3691, 5583] },
@@ -168,6 +168,7 @@ async function exercise(samples) {
   if (!at("#av-place").textContent.includes("Matériel prêt")) throw Error("Missing wall forecast");
   if (!at("#av-place").textContent.includes("Voie fictive") || !at("#av-place").textContent.includes("40 m")) throw Error("Missing route detail");
   at("#av-place .av-pin-go").click();
+  if (!at("#av-visit-sacs").textContent.includes("Sacs · Catalogue")) throw Error("Missing cable name");
   at("#av-visit-sacs").click();
   if (!at("#av-place").open || at("#av-place .av-pin-go").textContent !== "Indiquer le cap") throw Error("Missing Sacs approach");
   at("#av-place .av-pin-go").click();
@@ -307,6 +308,53 @@ async function exerciseClimbing(page) {
   await page.locator("[data-trial-start]").waitFor();
 }
 
+// Isolate the private party transport. The real RPC is covered by the SQL suite.
+async function exerciseBelay(page) {
+  await page.route("**/adventure-party.js", route => route.fulfill({
+    contentType: "text/javascript",
+    body: `
+      export function installParty() { window.partyReady = true; }
+      export function updateParty() {}
+      export function sharedObjective() {}
+      export function abandonWarning() {}
+      export function relayPartners() {
+        return [{id:"partner",name:"Camille",active:window.assuring === "partner"}];
+      }
+      export function assure(id, relay) {
+        if (id && relay !== "dalles:1") throw Error("Wrong relay");
+        window.assuring = id;
+      }`,
+  }));
+  await page.reload();
+  await page.evaluate(async () => {
+    window.pyren3dCourse = () => "{}";
+    const { adventureDesk } = await import("/adventure.js");
+    const tick = adventureDesk();
+    const rock = { name:"Les Dalles claires", action:"rest", section:1, total:2, rope:40, relay:"dalles:1" };
+    const journal = { position:[0,0], heading:0, drops:300, size:2, rock };
+    window.refreshWall = (change = {}) => {
+      Object.assign(rock, change);
+      tick({ adventure:true, journal });
+    };
+    window.refreshWall();
+  });
+  await page.waitForFunction(() => window.partyReady);
+  for (const width of [page.viewportSize().width, 1100]) {
+    await page.setViewportSize({width, height:800});
+    await page.locator("#av-goal").click();
+    await page.getByRole("button", {name:"Assurer Camille"}).click();
+    await page.evaluate(() => window.refreshWall());
+    assert.match(await page.locator("#av-goal").textContent(), /Assurage en cours/);
+    await page.locator("#av-goal").click();
+    await page.getByRole("button", {name:"Arrêter d’assurer"}).click();
+    assert.equal(await page.evaluate(() => window.assuring), "");
+  }
+  await page.evaluate(() => window.refreshWall({action:"climb", relay:null, belayed:true}));
+  assert.match(await page.locator("#av-goal").textContent(), /Assuré/);
+  await page.evaluate(() => window.refreshWall({belayed:false}));
+  assert.doesNotMatch(await page.locator("#av-goal").textContent(), /Assuré/);
+}
+
 async function run(engine, device) {
   const browser = await engine.launch();
   try {
@@ -364,6 +412,7 @@ async function run(engine, device) {
     assert.equal(recording.samples.at(-1).width, 585);
     assert.equal(recording.batteryPoints, null);
     assert.equal(recording.manualBattery.points, 3);
+    await exerciseBelay(page);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
