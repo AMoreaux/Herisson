@@ -1,7 +1,13 @@
 # Végétation et rochers (US-21)
 
-The viewer uses Illustré exclusively. Photo rules below describe the
-terrain library only.
+Le [guide du relief rapproché](massif.md#jouer-dans-le-moteur-webgpu) décrit les dalles LiDAR et les pierres supplémentaires du style Réaliste.
+
+Illustré and Diorama share the illustrated vegetation rules. Réaliste uses the
+photo rules below. Changing between the two rule sets regenerates nearby
+vegetation. Trees are procedural, even when imagery informs their placement.
+All three styles draw snow directly on the terrain. The raised névé patches
+described below are reserved for the legacy Relief rule. They obscured the
+photographed ice and left a visible stipple on distant slopes.
 
 
 Procedural 3D elements near the ground: trees (pin à crochets, sapin
@@ -161,7 +167,8 @@ tiles, nearest first, the old elements staying until replaced.
 * One instanced pipeline; per draw a 256-byte uniform (dynamic offset); all
   instance lists in one vertex buffer bound with a byte offset. One draw per model × LOD: 12 tree
   models × 2 meshes + 1 impostor draw + 2 snag + 3 block + 1 clast + 1 névé
-  = **32 draw calls at most** (≤ 40). At most 45 000 instances, nearest
+  plus up to five draws for meadow plants, cliffs and gravel, for a total of
+  **37 draw calls at most** (≤ 40). At most 45 000 instances, nearest
   tiles first.
 * Lit like the terrain (sun, sky, bounce, US-18 haze), no hillshade. Elements
   **receive** the US-18 cast shadows (trees within 150 m, blocks within 60 m,
@@ -179,6 +186,24 @@ tiles, nearest first, the old elements staying until replaced.
   (height visibility × density), out to the drawn tree range, and nothing
   beyond it (`frame.veg`, `canopy_weight` with the PNOA thresholds). Relief:
   base colours, no photo understory.
+
+### Cinematic foreground in Réaliste
+
+Near the ground, `src/cinema.rs` in the viewer adapts the shapes and proportions
+from `tools/massif/alpine.mjs` and `world.mjs`. The pine model uses 175 branches up close
+and 36 at middle distance, with two intersecting planes per branch. The fragment shader cuts the needle silhouette
+in branch coordinates. The game retains its original tree positions and sunlight.
+Grass uses a fixed 25 cm lattice, with shorter blades near the path. Small gravel
+uses the low polygon count of the clast mesh. Fractured granite uses face normals.
+A local 32 m contact map stores stone occlusion in red and an approximate canopy
+footprint in green. Sampling the latter along the sun direction produces soft
+shadows on the ground, grass and rocks. This is separate from the terrain shadow map.
+
+The automatic regulator still reduces density and range. Cinematic keeps a band
+of full trees within 42 to 64 m on desktop and 28 m on mobile near the ground,
+even at step 5. Grass range varies from 13 to 22 m on desktop and 9 to 13 m on
+mobile, subject to the shared instance budget. The other detail presets follow
+the original regulator. These additions never affect collision or routing.
 
 ## Regulator and tree range
 

@@ -1085,7 +1085,6 @@ impl App {
             && !self.discover.guide.is_empty()
             && !self.dest_active()
             && !self.dest_choosing()
-            && (!self.trail_realiste_active() || crate::ortho::illustrated())
     }
 
     /// Uploads the routes and the one in focus (or nothing when closed).

@@ -44,6 +44,7 @@
 #ph-quality #habillage { padding: 0; }
 #landscape-style {
   min-width: 0;
+  container-type: inline-size;
   margin: 0 0 16px;
   padding: 0 0 16px;
   border: 0;
@@ -53,12 +54,13 @@
 #landscape-style legend { padding: 0 0 10px; font-size: 17px; font-weight: 700; }
 .landscape-choices {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
 }
 #landscape-style label {
   position: relative;
   display: grid;
+  align-content: start;
   padding: 0 0 10px;
   border: 2px solid #ffffff30;
   border-radius: 12px;
@@ -68,7 +70,7 @@
   cursor: pointer;
 }
 #landscape-style img { display: block; width: 100%; height: auto; margin-bottom: 8px; }
-#landscape-style strong, #landscape-style small { padding-inline: 9px; }
+#landscape-style strong, #landscape-style small { padding-inline: 5px; overflow-wrap: anywhere; }
 #landscape-style small { color: #d3dae0; font-size: 12px; }
 #landscape-style input {
   position: absolute;
@@ -82,7 +84,31 @@
   box-shadow: 0 1px 5px #0008;
   border-radius: 50%;
 }
+@container (max-width: 278px) {
+  .landscape-choices { grid-template-columns: 1fr; }
+  #landscape-style label {
+    grid-template-columns: 28% 1fr;
+    align-content: center;
+    align-items: center;
+    padding: 0 30px 0 0;
+  }
+  #landscape-style img { grid-row: span 2; height: 100%; object-fit: cover; margin: 0; }
+  #landscape-style input { top: calc(50% - 10px); }
+}
 #landscape-style label:hover { border-color: #ffffffa6; }
 #landscape-style label:has(:checked) { border-color: #ff9654; background: #422e25; }
 #landscape-style label:has(:checked) strong { color: #ffbc89; }
 #landscape-style label:has(:focus-visible) { outline: 2px solid white; outline-offset: 2px; }
+
+body:not([data-habillage="photo"]) :is(#realistic-detail, #credit-lidar) { display: none; }
+#realistic-detail { margin-top: 12px; border-top: 1px solid #ffffff24; padding-top: 12px; }
+#lidar-source { color: #ffbc89; font-size: 12px; }
+#realistic-detail small { color: #c3ced7; line-height: 1.4; }
+.near-choices { display: flex; margin: 8px 0; gap: 3px; }
+#realistic-detail .near-choices label {
+  position: relative; flex: auto; justify-content: center; padding: 2px 4px; background: #192833;
+  font-size: 12px; border-radius: 8px; border: 1px solid #ffffff26;
+}
+#realistic-detail .near-choices label:has(:checked) { background: #422e25; color: #ffbc89; border-color: #ff9654; }
+.near-choices label:has(:focus-visible) { outline: 2px solid white; }
+#realistic-detail .near-choices input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }

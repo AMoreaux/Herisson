@@ -147,8 +147,10 @@ composited the same way, so they show the French photo too.
 
 ## Viewer behavior
 
-Illustré submits an empty tile plan. Camera links no longer trigger
-orthophoto requests on either side of the border.
+Only Réaliste requests photographs. Switching to Illustré or Diorama
+submits an empty tile plan and cancels outstanding requests for both providers.
+To check the French side, select Réaliste near the Hospice de France and
+inspect `frenchOnScreen` in `window.pyren3dOrthoInfo()` after the tiles load.
 
 ## Licence and credit
 

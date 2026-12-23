@@ -1,9 +1,35 @@
 //! The landscape style and the quality shared by terrain and vegetation.
 use pyren3d_terrain::{default_level, vegetation::Density, GpuClass, Habillage};
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Landscape {
+    Illustrated,
+    Diorama,
+    Realistic,
+}
+
+impl Landscape {
+    pub fn from_storage(value: Option<&str>, legacy_diorama: bool) -> Self {
+        match value {
+            Some("realiste") => Self::Realistic,
+            Some("diorama") => Self::Diorama,
+            None if legacy_diorama => Self::Diorama,
+            _ => Self::Illustrated,
+        }
+    }
+
+    pub fn habillage(self) -> Habillage {
+        match self {
+            Self::Illustrated | Self::Diorama => Habillage::Cretes,
+            Self::Realistic => Habillage::Photo,
+        }
+    }
+}
+
 pub fn style(key: &str) -> Option<Habillage> {
     match key.trim().to_ascii_lowercase().as_str() {
         "cretes" => Some(Habillage::Cretes),
+        "photo" => Some(Habillage::Photo),
         _ => None,
     }
 }
@@ -385,8 +411,18 @@ mod tests {
     }
 
     #[test]
-    fn only_the_illustrated_style_can_be_selected() {
-        assert_eq!(style("photo"), None);
+    fn landscape_migrates_diorama_and_only_realistic_loads_photos() {
+        use Landscape::*;
+        assert_eq!(Landscape::from_storage(None, false), Illustrated);
+        assert_eq!(Landscape::from_storage(None, true), Diorama);
+        assert_eq!(Landscape::from_storage(Some("illustre"), true), Illustrated);
+        assert_eq!(Landscape::from_storage(Some("unknown"), true), Illustrated);
+        assert_eq!(Landscape::from_storage(Some("diorama"), false), Diorama);
+        assert_eq!(Landscape::from_storage(Some("realiste"), true), Realistic);
+        assert_eq!(Illustrated.habillage().factor(), 0.);
+        assert_eq!(Diorama.habillage().factor(), 0.);
+        assert_eq!(Realistic.habillage().factor(), 1.);
+        assert_eq!(style("photo"), Some(Habillage::Photo));
         assert_eq!(style("cretes"), Some(Habillage::Cretes));
         for key in ["relief", "mix", "mix:60", "unknown"] {
             assert_eq!(style(key), None);

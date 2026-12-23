@@ -1321,7 +1321,7 @@ body.course-mode #profil-dialog {
 }
 #course .rc-factors input { accent-color: #ff893e; }
 
-body[data-habillage="cretes"] #course {
+body[data-habillage] #course {
   --accent: #ff9163;
   --ink: #132635;
   --raised: #20394a;

@@ -21,7 +21,7 @@ projects. See [LICENSE](LICENSE) for the full terms and exceptions, and
 
 Terrain detail uses camera clearance above the local elevation range of each available tile. Within a tile, neighbouring elevations guide the mesh diagonal across ridges and gullies. This keeps the same triangle count and uses the existing elevation data. The mobile detail caps still apply.
 
-The viewer always uses the illustrated landscape (Illustré).
+Under **Réglages → Style visuel**, choose **Illustré** (default), **Diorama** or **Réaliste**. Only Réaliste streams [aerial imagery](docs/pnoa.md). The setting also applies to Parenthèses and is independent of graphics quality. For progressive ground detail in Réaliste, see the [local LiDAR setup](docs/massif.md#jouer-dans-le-moteur-webgpu).
 
 Illustré estimates terrain occlusion from eight horizon rays per cell, sampled once at startup from the continuous base elevation grid. The four filtered sectors fit in a 256 × 256 RGBA8 texture (256 KiB for Maladeta). One filtered lookup on the terrain estimates sky obstruction and the light returned by the opposite slopes. The reflected colour follows sunlight, cloud cover and snow. This is a landscape-scale approximation, so it does not resolve individual stones or trace light paths. The atlas view keeps its contour colours.
 
@@ -183,10 +183,10 @@ OSM trails (US-19) follow the triangles on screen, including the active mesh str
 
 ## Orthophotos PNOA (US-17)
 
-The terrain is draped with the IGN Spain PNOA orthophotos, fetched **at run time by the browser** from the official WMTS; nothing is baked into the repository or the deploy. Details in [`docs/pnoa.md`](docs/pnoa.md).
+In Réaliste the terrain is draped with the IGN Spain PNOA orthophotos, fetched **at run time by the browser** from the official WMTS; nothing is baked into the repository or the deploy. Details in [`docs/pnoa.md`](docs/pnoa.md).
 
 - Endpoint `https://www.ign.es/wmts/pnoa-ma` (KVP only), layer `OI.OrthoimageCoverage`, style `default`, JPEG, tile matrix set `GoogleMapsCompatible` (EPSG:3857, 256 px). URL: `…/pnoa-ma?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=OI.OrthoimageCoverage&STYLE=default&FORMAT=image/jpeg&TILEMATRIXSET=GoogleMapsCompatible&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}`. CORS `*`, cached a year by the browser.
-- Licence CC BY 4.0 scne.es. While a photo is on screen the credits add `PNOA cedido por © Instituto Geográfico Nacional de España` (`lang="es"`); hidden in « Relief » or when no photo shows.
+- Licence CC BY 4.0 scne.es. While a photo is on screen the credits add `PNOA cedido por © Instituto Geográfico Nacional de España` (`lang="es"`); hidden when no photo shows.
 - Zoom per terrain tile: texels no larger than the tile's mesh spacing nor a screen pixel at its distance, capped at z18 (≈ 0.44 m/px) and at a 6 × 6 grid of WMTS tiles, with hysteresis; zooms drop globally if the visible set would not fit the cache. A loaded coarser parent is drawn while the wanted zoom loads.
 - French side: the olive/khaki placeholder (large flat olive blocks, black border line) is detected per tile and becomes zero coverage, feathered over 16 px; the IGN France photo fills it (below), and the stylised relief shows only where neither service has a photo. Failures retry with back-off (2 s, 8 s, 30 s, then 15 min) and a breaker pauses fetching after 8 failures in a row.
 - Cache: one texture array, 64 MiB (32 MiB on weak GPUs or narrow screens), at most 256 tiles, LRU, never evicting a tile drawn this frame; 6 requests in flight, stale ones aborted.

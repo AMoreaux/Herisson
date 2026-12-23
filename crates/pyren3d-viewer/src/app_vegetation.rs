@@ -66,7 +66,12 @@ const TUFT_SLOT: usize = 32;
 const CLIFF_SLOT: usize = TUFT_SLOT + 1;
 const FLOWER_SLOT: usize = CLIFF_SLOT + 1;
 const SHRUB_SLOT: usize = FLOWER_SLOT + 1;
-const SLOTS: usize = SHRUB_SLOT + 1;
+const PEBBLE_SLOT: usize = SHRUB_SLOT + 1;
+const SLOTS: usize = PEBBLE_SLOT + 1;
+
+fn cinematic() -> bool {
+    !crate::ortho::illustrated() && crate::relief::detail() == crate::lidar::Detail::Cinema
+}
 
 type RecKey = (JobKind, i32, i32);
 
@@ -433,12 +438,18 @@ fn slot_of(model: u8, band: u8) -> Option<usize> {
 
 /// Mesh, kind and band of a slot.
 fn slot_info(slot: usize, illustrated: bool) -> (usize, DrawKind, u8) {
+    use crate::vegetation_gpu::{MESH_DISTANT_PINE, MESH_GRANITE, MESH_MEADOW, MESH_PINE};
     match slot {
-        0..=5 if illustrated => (MESH_CONIFER + slot, DrawKind::Tree, 0),
-        12..=17 if illustrated => (MESH_CONIFER + 6 + slot - 12, DrawKind::Tree, 1),
+        0..=5 | 9..=11 if cinematic() => (MESH_PINE + slot % 2, DrawKind::Tree, 0),
+        12..=17 | 21..=23 if cinematic() => (MESH_DISTANT_PINE + slot % 2, DrawKind::Tree, 1),
+        27..=29 if cinematic() => (MESH_GRANITE + slot - 27, DrawKind::Block, 0),
+        TUFT_SLOT if cinematic() => (MESH_MEADOW, DrawKind::Tuft, 0),
+        PEBBLE_SLOT => (MESH_CLAST, DrawKind::Block, 0),
+        0..=5 => (MESH_CONIFER + slot, DrawKind::Tree, 0),
+        12..=17 => (MESH_CONIFER + 6 + slot - 12, DrawKind::Tree, 1),
         27..=29 if illustrated => (MESH_OUTCROP + slot - 27, DrawKind::Block, 0),
-        0..=11 => (MESH_TREE_FULL + slot, DrawKind::Tree, 0),
-        12..=23 => (MESH_TREE_SIMPLE + slot - 12, DrawKind::Tree, 1),
+        6..=11 => (MESH_TREE_FULL + slot, DrawKind::Tree, 0),
+        18..=23 => (MESH_TREE_SIMPLE + slot - 12, DrawKind::Tree, 1),
         24 => (MESH_IMPOSTOR, DrawKind::Impostor, 2),
         25 => (MESH_SNAG_FULL, DrawKind::Snag, 0),
         26 => (MESH_SNAG_SIMPLE, DrawKind::Snag, 1),
@@ -448,6 +459,7 @@ fn slot_info(slot: usize, illustrated: bool) -> (usize, DrawKind, u8) {
         CLIFF_SLOT => (MESH_CLIFF, DrawKind::Block, 0),
         FLOWER_SLOT => (MESH_FLOWER, DrawKind::Tuft, 0),
         SHRUB_SLOT => (MESH_SHRUB, DrawKind::Tuft, 0),
+        TUFT_SLOT if !illustrated => (crate::vegetation_gpu::MESH_BLADES, DrawKind::Tuft, 0),
         TUFT_SLOT => (MESH_TUFT, DrawKind::Tuft, 0),
         _ => (MESH_NEVE, DrawKind::Neve, 0),
     }
@@ -585,6 +597,18 @@ impl App {
             lod.trees[2] = lod.trees[2].min(600.);
             lod.snags = [lod.trees[0], lod.trees[1]];
         }
+        // Trade distant detail first. Even on the last automatic tier keep
+        // a small foreground band of the original wind-shaped conifers.
+        if cinematic() && height < 45. && self.mode != CameraMode::Map {
+            let radius: f32 = if self.mobile.is_some() {
+                28.
+            } else if state.regulator.step() >= 3 {
+                42.
+            } else {
+                64.
+            };
+            lod.trees[0] = radius.min(lod.trees[1] * 0.75);
+        }
         let lod_changed = state.lod != Some(lod);
         if lod_changed {
             state.planned_at = None;
@@ -677,6 +701,7 @@ impl App {
                 });
             let pass = self.nearby_pass();
             let key = hash_of(&(
+                self.relief.lidar.revision,
                 pass.map(|(_, center)| {
                     (
                         center.to_array().map(f32::to_bits),
@@ -796,7 +821,7 @@ impl App {
         }
         // Hérisson already paints the snow line, glaciers and fresh snow
         // directly on the DEM. Raised slabs can hide the runner and rocks.
-        if state.rule != Some(PhotoRule::Cretes) && vis(HeightGroup::Neves) {
+        if state.rule == Some(PhotoRule::Relief) && vis(HeightGroup::Neves) {
             add(JobKind::Neves, neves_r, &mut wanted);
         }
         wanted.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
@@ -1119,9 +1144,6 @@ impl App {
     }
 
     fn nearby_pass(&self) -> Option<(&'static crate::proximity::Pass, glam::Vec2)> {
-        if !crate::ortho::illustrated() {
-            return None;
-        }
         let cam = self.camera.position;
         crate::proximity::PASSES.iter().find_map(|pass| {
             let (x, z) = self.layout.projection.to_local(pass.lon, pass.lat);
@@ -1423,6 +1445,28 @@ impl App {
                 total += 1;
             }
         }
+        let mut stones = 0;
+        if !crate::ortho::illustrated() && height < 45. && vis[1] > 0. {
+            // Align previously generated blocks and stems with the visual surface,
+            // without mutating placement records used for gameplay.
+            for inst in lists.iter_mut().flatten() {
+                let [x, _, z] = inst.pos;
+                if let Some((h, _)) = self.relief.lidar.sample(glam::Vec2::new(x, z)) {
+                    inst.pos[1] += h - super::app_trail::drawn_ground(
+                        &self.layout,
+                        &self.heights,
+                        &self.trail.drawn,
+                        self.relief.stride(),
+                        x.into(),
+                        z.into(),
+                    )
+                    .unwrap_or(h);
+                }
+            }
+            stones = self.scatter_gravel(&mut lists, MAX_INSTANCES.saturating_sub(total), clearing);
+            total += stones;
+        }
+        self.relief.lidar.stones = stones;
         // Fill only the remaining instance budget, after all existing layers.
         if self.tufts_enabled(height) && total < MAX_INSTANCES {
             total += self.add_tufts(&mut lists, density, MAX_INSTANCES - total);
@@ -1440,44 +1484,224 @@ impl App {
         state.tree_reach_m = reach;
         self.gpu.set_vegetation_instances(&flat);
         let center = [cam.x, cam.z].map(|v| (v * 2.).round() * 0.5);
-        let range = lod.block_shadow.min(58.);
-        if crate::ortho::illustrated() && vis[1] > 0. && range > 0. {
+        let cinema = cinematic();
+        let range = if cinema {
+            15.5
+        } else {
+            lod.block_shadow.min(58.)
+        };
+        if vis[1] > 0. && range > 0. {
             let mut pixels = vec![0; 2 * crate::illustration::CONTACT_SIDE.pow(2)];
             let mut active = false;
-            for slot in [27, 28, 29, CLIFF_SLOT] {
+            for slot in [27, 28, 29, CLIFF_SLOT, PEBBLE_SLOT] {
                 for stone in &lists[slot] {
                     if stone.b[2] >= vis[1]
-                        || stone.a[0] < 0.65
+                        || stone.a[0]
+                            < if cinema {
+                                0.05
+                            } else if crate::ortho::illustrated() {
+                                0.65
+                            } else {
+                                0.25
+                            }
                         || glam::Vec3::from(stone.pos).distance_squared(cam) > (range + 12.).powi(2)
                     {
                         continue;
                     }
+                    let scale = if cinema { 4. } else { 1. };
                     crate::illustration::stamp_contact(
                         &mut pixels,
-                        [stone.pos[0] - center[0], stone.pos[2] - center[1]],
-                        stone.a[0],
+                        [
+                            (stone.pos[0] - center[0]) * scale,
+                            (stone.pos[2] - center[1]) * scale,
+                        ],
+                        stone.a[0] * scale,
                         stone.a[1],
                         slot == CLIFF_SLOT,
                     );
                     active = true;
                 }
             }
+            if cinema {
+                // In photo mode green is free for the canopy mask.
+                pixels.iter_mut().skip(1).step_by(2).for_each(|p| *p = 0);
+                for tree in lists[..12].iter().flatten() {
+                    if tree.b[2] < vis[0] {
+                        crate::cinema::canopy(
+                            &mut pixels,
+                            [tree.pos[0] - center[0], tree.pos[2] - center[1]],
+                            tree.a[0],
+                        );
+                        active = true;
+                    }
+                }
+            }
             self.gpu
-                .set_contacts(center, if active { range } else { 0. }, &pixels);
+                .set_contacts(center, if active { range } else { 0. }, &pixels, cinema);
         } else {
-            self.gpu.set_contacts(center, 0., &[]);
+            self.gpu.set_contacts(center, 0., &[], false);
         }
     }
 
+    fn scatter_gravel(
+        &self,
+        lists: &mut [Vec<VegInstance>],
+        budget: usize,
+        clearing: Option<[f32; 2]>,
+    ) -> usize {
+        use crate::lidar::{noise, width};
+        use glam::Vec2;
+        let stream = &self.relief.lidar;
+        let limit = budget.min(stream.detail.stones());
+        if limit == 0 {
+            return 0;
+        }
+        let cam = self.camera.position;
+        let center = Vec2::new(cam.x, cam.z);
+        let radius = stream.detail.radius().min(29.);
+        let mut segments = Vec::new();
+        if let Some((_, idx)) = &self.trail.snap_index {
+            for hit in idx.near([cam.x.into(), cam.z.into()], radius as f64 + 3.) {
+                let s = idx.segment(hit.segment);
+                let a = Vec2::new(s.a[0] as f32, s.a[1] as f32);
+                let ab = Vec2::new(s.b[0] as f32, s.b[1] as f32) - a;
+                segments.push((a, ab, ab.length_squared().max(0.0001).recip()));
+            }
+        }
+        let mut added = 0;
+        let cinema = cinematic();
+        let scale = if cinema { 4. } else { 2. };
+        let cx = (center.x * scale).round() as i32;
+        let cz = (center.y * scale).round() as i32;
+        let edge = (radius * scale) as i32;
+        // Walk square rings from the camera outward. A tight budget never
+        // empties the foreground or draws only one side of the trail.
+        for ring in 0..=edge {
+            for offset in 0..(8 * ring).max(1) {
+                let side = (ring * 2).max(1);
+                let t = offset % side - ring;
+                let (dx, dz) = match offset / side {
+                    0 => (t, -ring),
+                    1 => (ring, t),
+                    2 => (-t, ring),
+                    _ => (-ring, -t),
+                };
+                let x = cx + dx;
+                let z = cz + dz;
+                let rand = |seed| noise(x, z, seed);
+                let p = Vec2::new(
+                    x as f32 + rand(1) * 0.84 - 0.42,
+                    z as f32 + rand(2) * 0.84 - 0.42,
+                ) / scale;
+                if p.distance_squared(center) > radius * radius {
+                    continue;
+                }
+                let mut gap2 = 9.0_f32;
+                for &(a, ab, inv) in &segments {
+                    let ap = p - a;
+                    gap2 = gap2.min((ap - ab * (ap.dot(ab) * inv).clamp(0., 1.)).length_squared());
+                }
+                let gap = gap2.sqrt();
+                let (bump, cover) = stream
+                    .patch()
+                    .map_or((0., 0), |patch| (patch.detail(p), patch.at(p).1));
+                // Quarter-metre grid for the tread. Thin out the rest of the
+                // lattice before querying the LiDAR residual and water masks.
+                let chance = if cinema {
+                    crate::cinema::stone_chance(gap, cover, cam.y, p.distance(center))
+                } else if gap < 1.3 {
+                    0.68
+                } else if cover == 2 || cam.y > 2320. {
+                    0.32
+                } else {
+                    0.095
+                };
+                if cover >= 3 || (rand(3) > chance && (bump < 0.13 || (cinema && rand(11) > 0.16)))
+                {
+                    continue;
+                }
+                let size = if cinema {
+                    crate::cinema::stone_width(gap, bump, rand(4), rand(10))
+                } else {
+                    width(gap, bump, rand(4))
+                };
+                let at = [p.x as f64, p.y as f64];
+                if crate::buildings::parking::clearing(p.x, p.y)
+                    || clearing.is_some_and(|c| p.distance(Vec2::from(c)) < 12. + size)
+                    || self
+                        .vegetation
+                        .camp
+                        .is_some_and(|c| c.footprint.overlaps(at, size as f64))
+                    || self.waterways.obstructs_ford(p, size)
+                    || self.trail_state.lakes.in_water(at[0], at[1])
+                    || self
+                        .trail_state
+                        .areas
+                        .as_ref()
+                        .is_some_and(|a| a.flags_at(at[0], at[1]).glacier)
+                {
+                    continue;
+                }
+                let Some((h, normal)) = self.rendered_surface(at[0], at[1]) else {
+                    continue;
+                };
+                if normal.y < 0.52 {
+                    continue;
+                }
+                let variant = (rand(5) * 3.) as u8;
+                let tone = 85 + (rand(6) * 87.) as u8;
+                let pebble = cinema && size < 0.14;
+                let slot = if pebble {
+                    PEBBLE_SLOT
+                } else {
+                    27 + variant as usize
+                };
+                let mut stone = VegInstance {
+                    pos: [p.x, h - size * 0.055, p.y],
+                    a: [size, rand(7) * std::f32::consts::TAU, rand(8), 0.],
+                    b: [0., 0., rand(9), (MODEL_BLOCK + variant) as f32],
+                    tint: [tone + 7, tone + 3, tone, 255],
+                };
+                if cinema {
+                    stone.pos[1] = h + size * if pebble { -0.025 } else { 0.036 };
+                    stone.b[0] = -normal.x / normal.y * 0.55;
+                    stone.b[1] = -normal.z / normal.y * 0.55;
+                    stone.tint = [
+                        tone + 26,
+                        tone + 23,
+                        tone + 12 + (rand(12) * 25.) as u8,
+                        255,
+                    ];
+                }
+                lists[slot].push(stone);
+                added += 1;
+                if added >= limit {
+                    return added;
+                }
+            }
+        }
+        added
+    }
+
     fn tufts_enabled(&self, height: f32) -> bool {
-        crate::ortho::illustrated()
-            && self.mode == CameraMode::Trail
+        (self.mode == CameraMode::Trail
+            || (!crate::ortho::illustrated()
+                && matches!(self.mode, CameraMode::Ground | CameraMode::Flight)))
             && height < 14.
-            && self.vegetation_tier() < 3
+            && (self.vegetation_tier() < 3 || cinematic())
             && self.relief.level > 0
     }
 
     fn tuft_range(&self) -> f32 {
+        if cinematic() {
+            return match (self.mobile.is_some(), self.vegetation_tier()) {
+                (true, 3..) => 9.,
+                (true, _) => 13.,
+                (false, 0..=1) => 22.,
+                (false, 2..=3) => 17.,
+                _ => 13.,
+            };
+        }
         match self.vegetation_tier() {
             0 => TUFT_RANGE_M,
             1 => 14.,
@@ -1490,7 +1714,7 @@ impl App {
     fn add_tufts(&self, lists: &mut [Vec<VegInstance>], density: f32, budget: usize) -> usize {
         use crate::illustration::{meadow_plant, Plant};
         let mut added = 0;
-        let density = if self.vegetation_tier() == 2 {
+        let density = if self.vegetation_tier() == 2 && !cinematic() {
             density * 0.68
         } else {
             density
@@ -1513,13 +1737,42 @@ impl App {
         };
         let edge = (self.tuft_range() + REBIN_MOVE_M).ceil() as i32;
         let (cx, cz) = (cam.x.floor() as i32, cam.z.floor() as i32);
+        let realistic = !crate::ortho::illustrated();
+        let cinema = cinematic();
+        let factor = if cinema {
+            4
+        } else if realistic
+            && self.vegetation_tier() < 2
+            && self.relief.lidar.detail != crate::lidar::Detail::Standard
+        {
+            2
+        } else {
+            1
+        };
+        let (cx, cz, edge) = (cx * factor, cz * factor, edge * factor);
+        let mut segments = Vec::new();
+        if realistic {
+            if let Some((_, idx)) = &self.trail.snap_index {
+                for hit in idx.near([cam.x.into(), cam.z.into()], self.tuft_range() as f64 + 5.) {
+                    let s = idx.segment(hit.segment);
+                    let a = glam::Vec2::new(s.a[0] as f32, s.a[1] as f32);
+                    let ab = glam::Vec2::new(s.b[0] as f32, s.b[1] as f32) - a;
+                    segments.push((a, ab, ab.length_squared().max(0.0001).recip()));
+                }
+            }
+        }
         for z in cz - edge..=cz + edge {
             for x in cx - edge..=cx + edge {
-                let Some([x, z, size, yaw, rank]) = crate::illustration::tuft_at(x, z, density)
-                else {
+                let Some([x, z, size, yaw, rank]) = crate::illustration::tuft_at(
+                    x,
+                    z,
+                    if cinema { density * 0.95 } else { density },
+                ) else {
                     continue;
                 };
-                if (x - cam.x).powi(2) + (z - cam.z).powi(2) > (edge * edge) as f32
+                let (x, z) = (x / factor as f32, z / factor as f32);
+                if (x - cam.x).powi(2) + (z - cam.z).powi(2)
+                    > (edge * edge / (factor * factor)) as f32
                     || crate::buildings::parking::clearing(x, z)
                 {
                     continue;
@@ -1529,6 +1782,61 @@ impl App {
                     .camp
                     .is_some_and(|c| c.footprint.overlaps([x as f64, z as f64], size as f64))
                 {
+                    continue;
+                }
+                let p = glam::Vec2::new(x, z);
+                let gap = segments
+                    .iter()
+                    .map(|&(a, ab, inv)| {
+                        let ap = p - a;
+                        (ap - ab * (ap.dot(ab) * inv).clamp(0., 1.)).length_squared()
+                    })
+                    .fold(9.0_f32, f32::min)
+                    .sqrt();
+                if gap
+                    < (if cinema {
+                        0.68 + 0.12 * rank
+                    } else {
+                        0.72 + 0.29 * rank
+                    })
+                {
+                    continue;
+                }
+                if realistic
+                    && self
+                        .relief
+                        .lidar
+                        .patch()
+                        .is_some_and(|p| p.at(glam::Vec2::new(x, z)).1 >= 2)
+                {
+                    continue;
+                }
+                if cinema {
+                    let Some((y, n)) = self.rendered_surface(x.into(), z.into()) else {
+                        continue;
+                    };
+                    if n.y < 0.58
+                        || y > 2220. + 330. * rank
+                        || self.trail_state.lakes.in_water(x.into(), z.into())
+                        || self
+                            .trail_state
+                            .areas
+                            .as_ref()
+                            .is_some_and(|a| a.flags_at(x.into(), z.into()).glacier)
+                    {
+                        continue;
+                    }
+                    let (h, tint) = crate::cinema::clump(x, z, size, rank, gap);
+                    lists[TUFT_SLOT].push(VegInstance {
+                        pos: [x, y - 0.012, z],
+                        a: [h, yaw, 0., 0.],
+                        b: [-n.x / n.y, -n.z / n.y, 0., 0.],
+                        tint,
+                    });
+                    added += 1;
+                    if added == budget {
+                        return added;
+                    }
                     continue;
                 }
                 let Some(y) = height(x, z) else {
@@ -1545,13 +1853,29 @@ impl App {
                 if growth <= 0. {
                     continue;
                 }
-                let (slot, scale, tint) = match meadow_plant(x, z, y, dx * dx + dz * dz) {
-                    Plant::Grass => (TUFT_SLOT, 1.32, [171, 183, 83, 255]),
-                    Plant::Flower(color) => (FLOWER_SLOT, 1.32, color),
-                    Plant::Shrub => (SHRUB_SLOT, 1.85, [62, 113, 70, 255]),
+                let (slot, scale, tint) = if realistic {
+                    let gold = (rank * 48.) as u8;
+                    (
+                        TUFT_SLOT,
+                        0.72,
+                        [104 + gold, 122 + gold / 2, 50 + gold / 2, 255],
+                    )
+                } else {
+                    match meadow_plant(x, z, y, dx * dx + dz * dz) {
+                        Plant::Grass => (TUFT_SLOT, 1.32, [171, 183, 83, 255]),
+                        Plant::Flower(color) => (FLOWER_SLOT, 1.32, color),
+                        Plant::Shrub => (SHRUB_SLOT, 1.85, [62, 113, 70, 255]),
+                    }
                 };
                 lists[slot].push(VegInstance {
-                    pos: [x, y, z],
+                    pos: [
+                        x,
+                        self.relief
+                            .lidar
+                            .sample(glam::Vec2::new(x, z))
+                            .map_or(y, |s| s.0),
+                        z,
+                    ],
                     a: [size * growth * scale, yaw, 0., 0.],
                     b: [dx, dz, 0., 0.],
                     tint,
@@ -1631,7 +1955,22 @@ impl App {
                 count: s.count,
                 uniform: DrawUniform {
                     info: [kind as u8 as f32, f32::from(band), count, sway],
-                    thresholds: [thresholds[0], thresholds[1], thresholds[2], 0.0],
+                    thresholds: [
+                        thresholds[0],
+                        thresholds[1],
+                        thresholds[2],
+                        if cinematic() {
+                            match slot {
+                                0..=5 | 9..=17 | 21..=23 => 1.,
+                                27..=29 => 2.,
+                                TUFT_SLOT => 3.,
+                                PEBBLE_SLOT => 4.,
+                                _ => 0.,
+                            }
+                        } else {
+                            0.
+                        },
+                    ],
                     params: [vis(group), shadow, flatten, lod.small_blocks],
                     pad: [0.0; 4],
                 },
@@ -1709,7 +2048,8 @@ impl App {
                     "impostor": if active { count(24..25) } else { 0 },
                 },
                 "snags": if active { count(25..27) } else { 0 },
-                "blocks": if active { count(27..30) + state.slots[CLIFF_SLOT].count } else { 0 },
+                "blocks": if active { count(27..30) + state.slots[CLIFF_SLOT].count + state.slots[PEBBLE_SLOT].count } else { 0 },
+                "pebbles": if active { state.slots[PEBBLE_SLOT].count } else { 0 },
                 "clasts": if active { count(30..31) } else { 0 },
                 "neves": if active { count(31..32) } else { 0 },
                 "flowers": if active { state.slots[FLOWER_SLOT].count } else { 0 },

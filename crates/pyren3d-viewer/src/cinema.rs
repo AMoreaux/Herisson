@@ -1,0 +1,228 @@
+//! Close-range geometry for Réaliste. Same local coordinates, seeds and
+//! proportions as tools/massif/alpine.mjs and world.mjs. No simulation data.
+use crate::lidar::noise;
+use glam::Vec3;
+use pyren3d_terrain::vegetation::mesh::{block_mesh, VegMesh, VegVertex};
+
+fn vertex(mesh: &mut VegMesh, position: Vec3, normal: Vec3, part: f32) {
+    mesh.vertices.push(VegVertex {
+        position: position.to_array(),
+        normal: normal.to_array(),
+        part,
+    });
+}
+
+/// A curved blade has a broad root, a bend and a tip. Five blades carry an ear.
+pub fn meadow() -> VegMesh {
+    let mut mesh = VegMesh::default();
+    for i in 0..22 {
+        let (s, c) = (2.4 * i as f32).sin_cos();
+        let width = 0.018 + noise(i, 3, 0) * 0.016;
+        let h = 0.43 + 0.76 * noise(i, 13, 0);
+        let lean = 0.14 + noise(i, 31, 0) * 0.72;
+        let start = mesh.vertices.len() as u16;
+        let mut blade = |radius: f32, w: f32, y: f32, light: f32| {
+            let at = Vec3::new(c * radius + s * w + y * 0.09, y, s * radius - c * w);
+            vertex(&mut mesh, at, Vec3::new(c, 0.65, s).normalize(), light);
+        };
+        blade(lean * 0.49, -width, -0.09, 0.24);
+        blade(lean * 0.49, width, -0.09, 0.24);
+        blade(lean * 0.63, -width * 0.6, h * 0.64, 1.);
+        blade(lean * 0.63, width * 0.6, h * 0.64, 1.);
+        blade(lean, 0., h, 1.58);
+        if i % 5 == 1 {
+            blade(lean, -width * 0.52, h * 0.99, 1.75);
+            blade(lean, width * 0.52, h * 0.99, 1.75);
+            blade(lean + 0.04, 0., h * 1.14, 2.);
+        }
+        mesh.indices
+            .extend([0, 1, 3, 0, 3, 2, 2, 3, 4].map(|n| start + n));
+        if i % 5 == 1 {
+            mesh.indices.extend([start + 5, start + 6, start + 7]);
+        }
+    }
+    mesh
+}
+
+/// Two crossed planes per branch. The integer part of the material encodes
+/// the four corners, its fraction stores the branch tint. Zero is bark.
+pub fn pine(seed: i32, distant: bool) -> VegMesh {
+    let mut mesh = VegMesh::default();
+    let ring = |a: f32, r: f32, y: f32| Vec3::new(a.cos() * r + 0.032 * y, y, a.sin() * r);
+    for i in 0..8 {
+        let angle = i as f32 * std::f32::consts::FRAC_PI_4;
+        let start = mesh.vertices.len() as u16;
+        for a in [angle, angle + std::f32::consts::FRAC_PI_4] {
+            let n = Vec3::new(a.cos(), 0., a.sin());
+            vertex(&mut mesh, ring(a, 0.015, -0.08), n, 0.);
+            vertex(&mut mesh, ring(a, 0.004, 0.97), n, 0.);
+        }
+        mesh.indices.extend([0, 2, 1, 2, 3, 1].map(|n| start + n));
+    }
+    let branches = if distant { 36 } else { 175 };
+    for i in 0..branches {
+        let t = i as f32 / branches as f32;
+        let a = i as f32 * 2.399 + seed as f32;
+        let y = 0.16 + t * 0.84;
+        let len = (0.105 + 0.185 * noise(i, seed, 0)) * (1. - t).powf(0.65);
+        let shade = (0.48 + noise(i, seed, 7) * 0.53) * (0.8 + t * 0.6);
+        let root = ring(a, 0., y + 0.018);
+        let end = ring(a, len, y - len * (0.11 + noise(i, seed, 12) * 0.7) + 0.038);
+        for tilt in [-0.65, 0.55] {
+            let w = Vec3::new(-a.sin(), tilt, a.cos()) * len * if distant { 0.5 } else { 0.285 };
+            let n = w.cross(end - root).normalize();
+            let start = mesh.vertices.len() as u16;
+            for (j, p) in [root - w, root + w, end - w, end + w]
+                .into_iter()
+                .enumerate()
+            {
+                vertex(&mut mesh, p, n, 1. + j as f32 + shade * 0.5);
+            }
+            mesh.indices.extend([0, 1, 2, 1, 3, 2].map(|n| start + n));
+        }
+    }
+    mesh
+}
+
+/// Recover the unit directions from the game's icosphere. Give each face
+/// its own normal to catch the light on the fractured upper surface.
+pub fn granite(variant: u8) -> VegMesh {
+    let mut base = block_mesh(variant);
+    for v in &mut base.vertices {
+        let [x, y, z] = v.position;
+        let p = Vec3::new(x, y / (0.6 + 0.08 * variant as f32) - 0.18, z / 0.85).normalize();
+        let [x, y, z] = p.to_array();
+        let rough = noise(
+            (x * 100. + y * 1000.).round() as i32,
+            (z * 100.).round() as i32,
+            variant.into(),
+        );
+        let f = 0.94
+            + 0.12 * rough
+            + 0.11 * (5. * x + variant as f32).sin() * (6. * y + z).cos()
+            + 0.045 * (z * 12. + x * 9.).sin();
+        let x = x * f + y * 0.19;
+        let z = z * f;
+        v.position = [x, (y * f).clamp(-0.72, 0.69) + x * 0.14 - z * 0.07, z];
+    }
+    let mut mesh = VegMesh::default();
+    for face in base.indices.chunks_exact(3) {
+        let points = [0, 1, 2].map(|i| Vec3::from(base.vertices[face[i] as usize].position));
+        let [a, b, c] = points;
+        let mut n = (b - a).cross(c - a).normalize_or_zero();
+        if n == Vec3::ZERO {
+            continue;
+        }
+        if n.dot(a) < 0. {
+            n = -n;
+        }
+        for p in points {
+            mesh.indices.push(mesh.vertices.len() as u16);
+            vertex(&mut mesh, p * 0.5, n, 0.);
+        }
+    }
+    mesh
+}
+
+/// Height and sRGB colour vary in patches independently of the camera.
+pub fn clump(x: f32, z: f32, size: f32, rank: f32, gap: f32) -> (f32, [u8; 4]) {
+    let patch = (x * 0.98 + z * 0.51).sin() * (z * 1.42 + x * 0.33).cos();
+    let height = (0.17 + 1.28 * (size - 0.27)) * (gap - 0.42).clamp(0., 1.) * (0.98 + patch * 0.33);
+    let gold = (rank + patch * 0.32).clamp(0., 1.);
+    let lum = 0.76 + noise((x * 4.).floor() as i32, (z * 4.).floor() as i32, 8) * 0.45;
+    (
+        height,
+        [
+            ((86. + gold * 58.) * lum) as u8,
+            ((108. + gold * 32.) * lum) as u8,
+            ((32. + gold * 25.) * lum) as u8,
+            255,
+        ],
+    )
+}
+
+pub fn stone_chance(gap: f32, cover: u8, height: f32, distance: f32) -> f32 {
+    if gap < 1.6 {
+        if distance < 12. {
+            0.92
+        } else {
+            0.34
+        }
+    } else if cover == 2 || height > 2320. {
+        0.105
+    } else {
+        0.045
+    }
+}
+
+/// Width in metres. Only gravel and small stones on the central tread.
+pub fn stone_width(gap: f32, bump: f32, rank: f32, seed: f32) -> f32 {
+    let w = if gap < 1.6 && seed < 0.7 {
+        0.028 + 0.108 * rank * rank
+    } else if gap < 1.6 {
+        0.078 + 0.52 * rank.powi(3)
+    } else {
+        0.11 + 0.87 * rank.powi(3) + bump.max(0.) * 1.6
+    };
+    w.min(0.13 + 0.36 * gap * gap)
+}
+
+/// The red channel is stone contact. Green stores a local crown footprint,
+/// projected in the direction of sunlight by the shader.
+pub fn canopy(pixels: &mut [u8], offset: [f32; 2], height: f32) {
+    let side = crate::illustration::CONTACT_SIDE;
+    let [x, z] = offset.map(|v| v * 8. + side as f32 * 0.5 - 0.5);
+    let radius = (height * 1.65).clamp(1., 38.);
+    let bounds = |v: f32| ((v - radius).max(0.) as usize)..((v + radius + 1.) as usize).min(side);
+    for j in bounds(z) {
+        for i in bounds(x) {
+            let t = ((i as f32 - x).powi(2) + (j as f32 - z).powi(2)) / (radius * radius);
+            if t < 1. {
+                let k = 2 * (j * side + i) + 1;
+                pixels[k] = pixels[k].max(((1. - t) * 255.) as u8);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn edges_grow_taller_and_only_gravel_crosses_the_center() {
+        let tuft = |gap| clump(0., 0., 0.44, 0.5, gap).0;
+        assert!(tuft(0.7) < tuft(1.7));
+        assert!(stone_width(0., 0.35, 1., 1.) <= 0.13);
+        assert!(stone_width(2., 0.35, 1., 1.) > 1.);
+        assert!(stone_chance(0., 0, 1900., 5.) > stone_chance(2., 0, 1900., 5.));
+    }
+    #[test]
+    fn crown_never_overwrites_rock_contact() {
+        let mut pixels = vec![0; 2 * crate::illustration::CONTACT_SIDE.pow(2)];
+        canopy(&mut pixels, [0., 0.], 6.);
+        assert!(pixels.chunks_exact(2).any(|p| p[1] > 200));
+        assert!(pixels.chunks_exact(2).all(|p| p[0] == 0));
+    }
+    #[test]
+    fn cinema_models_are_repeatable_and_indexed() {
+        for make in [
+            meadow,
+            || pine(3, false),
+            || pine(9, false),
+            || granite(0),
+            || granite(1),
+            || granite(2),
+        ] {
+            let m = make();
+            assert_eq!(m, make());
+            assert!(m.vertices.iter().all(|v| Vec3::from(v.position).is_finite()
+                && (Vec3::from(v.normal).length() - 1.).abs() < 1e-4));
+            assert!(m.indices.iter().all(|i| usize::from(*i) < m.vertices.len()));
+            assert_eq!(m.indices.len() % 3, 0);
+        }
+        assert_eq!(meadow().indices.len() / 3, 71);
+        assert_eq!(pine(3, false).indices.len() / 3, 716);
+        assert_eq!(pine(3, true).indices.len() / 3, 160);
+        assert_ne!(pine(3, false), pine(9, false));
+    }
+}

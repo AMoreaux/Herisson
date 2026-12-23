@@ -692,18 +692,14 @@ impl App {
 
     /// Leave space for the skyline. At close zoom keep the runner in frame.
     fn chase_pitch(&self, pitch: f64) -> f32 {
-        if crate::ortho::illustrated() {
-            let skyline = (self.trail.camera.distance as f32 * 3.0 - 8.0).clamp(0.0, 11.0);
-            if self.trail.adventure.is_some()
-                && self.mobile.is_some()
-                && self.canvas.has_attribute("data-sheet")
-            {
-                pitch as f32 + skyline - 11.
-            } else {
-                pitch as f32 + skyline
-            }
+        let skyline = (self.trail.camera.distance as f32 * 3.0 - 8.0).clamp(0.0, 11.0);
+        if self.trail.adventure.is_some()
+            && self.mobile.is_some()
+            && self.canvas.has_attribute("data-sheet")
+        {
+            pitch as f32 + skyline - 11.
         } else {
-            pitch as f32
+            pitch as f32 + skyline
         }
     }
 

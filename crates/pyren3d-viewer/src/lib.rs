@@ -44,6 +44,8 @@ mod buildings;
 #[cfg(any(target_arch = "wasm32", test))]
 mod celestial;
 #[cfg(any(target_arch = "wasm32", test))]
+mod cinema;
+#[cfg(any(target_arch = "wasm32", test))]
 mod diorama;
 #[cfg(test)]
 mod exploration_bench;
@@ -59,6 +61,8 @@ mod graphics;
 mod illustration;
 #[cfg(any(target_arch = "wasm32", test))]
 mod lake_relief;
+#[cfg(any(target_arch = "wasm32", test))]
+mod lidar;
 #[cfg(any(target_arch = "wasm32", test))]
 mod meteors;
 #[cfg(any(target_arch = "wasm32", test))]

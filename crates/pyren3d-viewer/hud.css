@@ -1448,7 +1448,7 @@ body.rh-live:has(#summit-search:focus-within) .rh-route { visibility: hidden; }
 #race-hud :is(#rh-ridge, #rh-scenery, #rh-keys) {
   display: none;
 }
-body[data-habillage="cretes"] #race-hud[data-view="discovery"] #rh-scenery {
+body[data-habillage] #race-hud[data-view="discovery"] #rh-scenery {
   display: inline-flex;
   position: fixed;
   z-index: 8;
@@ -1460,7 +1460,7 @@ body[data-habillage="cretes"] #race-hud[data-view="discovery"] #rh-scenery {
   border: 1px solid #fff4;
   border-radius: 24px;
 }
-body[data-habillage="cretes"]:has(#race-hud[data-view="discovery"]:not([hidden]) #rh-scenery[aria-expanded="false"]) {
+body[data-habillage]:has(#race-hud[data-view="discovery"]:not([hidden]) #rh-scenery[aria-expanded="false"]) {
   #race-hud[data-view="discovery"] #rh-scenery {
     top: 18px;
     right: var(--view-switch-side);
@@ -1594,7 +1594,7 @@ body[data-habillage="cretes"]:has(#race-hud[data-view="discovery"]:not([hidden])
   border: 1px solid #fff4;
   border-radius: 24px;
 }
-body[data-habillage="cretes"] #race-hud[data-view="discovery"]:has(#rh-scenery[aria-expanded="false"]) #rh-stop-walk {
+body[data-habillage] #race-hud[data-view="discovery"]:has(#rh-scenery[aria-expanded="false"]) #rh-stop-walk {
   bottom: var(--bottom);
 }
 #race-hud #rh-stop-walk > svg { color: var(--rh-orange); margin: 0 6px; flex-shrink: 0; }
@@ -1625,7 +1625,7 @@ body[data-habillage="cretes"] #race-hud[data-view="discovery"]:has(#rh-scenery[a
 #race-hud #rh-fork:not([hidden]) + #rh-keys {
   visibility: hidden;
 }
-body[data-habillage="cretes"] #race-hud[data-view="discovery"]:has(#rh-scenery[aria-expanded="false"]) #rh-fork {
+body[data-habillage] #race-hud[data-view="discovery"]:has(#rh-scenery[aria-expanded="false"]) #rh-fork {
   bottom: max(45px, var(--bottom));
 }
 

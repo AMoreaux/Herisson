@@ -48,6 +48,8 @@ mod app_discover;
 // « Destination au clic et panneau d'actions » (US-37).
 #[path = "app_destination.rs"]
 mod app_destination;
+#[path = "app_lidar.rs"]
+mod app_lidar;
 #[path = "app_lighting.rs"]
 mod app_lighting;
 #[path = "app_map.rs"]
@@ -330,10 +332,17 @@ async fn boot() -> Result<(), String> {
     .await?;
     gpu.set_lake_relief(&layout, &heights, relief_state.base_max().min(4));
     let mut home = initial_camera(&layout);
+    let mut at_ground = false;
     if let Some(posed) = camera_from_hash(&layout) {
         home = posed;
+        at_ground = !solo
+            && !planning
+            && relief::parameter("vue").as_deref() == Some("sol")
+            && bounds.contains(posed.position.x.into(), posed.position.z.into());
     }
-    // The opening view is a map camera (US-16): same eye, below the horizon.
+    // A ground link may look towards the horizon. Only the map home pose
+    // needs the steeper map pitch limit.
+    let ground_pitch = clamp_ground_pitch(home.pitch_deg);
     home.pitch_deg = app_map::map_entry_pitch(home.pitch_deg);
     let peaks =
         peaks_from_geojson(PEAKS_GEOJSON).map_err(|err| format!("peaks catalogue: {err}"))?;
@@ -393,7 +402,7 @@ async fn boot() -> Result<(), String> {
             );
         }
     }
-    let app = App {
+    let mut app = App {
         nav: Default::default(),
         mobile: canvas
             .has_attribute("data-mobile-map")
@@ -461,6 +470,10 @@ async fn boot() -> Result<(), String> {
         dest: app_destination::DestState::default(),
         press_max_px: 0.0,
     };
+    if at_ground {
+        app.camera.pitch_deg = ground_pitch;
+        app.set_mode(CameraMode::Ground);
+    }
     start_loop(app);
     // US-33 (S-3b): the first visit shows the « Bienvenue » card of
     // `ux.js` (four gestures, non-modal) instead of opening the Commandes;
@@ -1551,6 +1564,11 @@ impl App {
             Vec3::new(x as f32, y as f32 + 1., z as f32)
         });
         self.buildings_frame(view_proj, runner);
+        if !crate::ortho::illustrated() && self.camera.position.y - ground < 65. {
+            self.trail_snap_index();
+        }
+        self.update_lidar(&selected, ground);
+        self.update_nearby(&selected, ground);
         self.vegetation_frame(&selected, view_proj, frame_ms, dt);
         self.fauna_frame(view_proj, dt);
         // The illustrated terrain paints its own contact shadow. Follow
@@ -1592,13 +1610,17 @@ impl App {
         };
         let local_paths = trail_view != crate::illustration::TrailView::Map;
         let illustrated = crate::ortho::illustrated();
-        let path = if ridge_view {
+        let path = if !illustrated && free_camera && self.camera.position.y - ground < 65. {
+            crate::illustration::GroundPath::select(
+                &[],
+                self.trail.snap_index.as_ref().map(|(_, idx)| idx),
+            )
+        } else if ridge_view {
             // Keep the illustrated contact shadow on the actual terrain.
             // A projected silhouette can float above the lip of a steep pass.
             illustrated.then_some(crate::illustration::GroundPath::Unmarked)
         } else if self.mode == CameraMode::Trail
             && self.trail.sub.keyboard()
-            && (illustrated || local_paths)
             && !self.dest_active()
             && !self.dest_choosing()
         {
@@ -1661,7 +1683,7 @@ impl App {
             !free_camera && self.trail.sub.keyboard() && self.trail.free.swimming,
             self.trail.speed,
         );
-        self.update_nearby(&selected, ground);
+
         let meshes: Vec<(TileId, &GpuMesh)> = selected
             .iter()
             .filter_map(|id| {
@@ -1789,7 +1811,7 @@ impl App {
         let Some(t) = self.discover.descent else {
             return;
         };
-        if self.mode != CameraMode::Trail || self.dest_choosing() || !crate::ortho::illustrated() {
+        if self.mode != CameraMode::Trail || self.dest_choosing() {
             self.discover.descent = None;
             return;
         }

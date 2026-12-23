@@ -171,6 +171,7 @@ pub struct Gpu {
     pub film: [f32; 4],
     pub moon_shadow: [f32; 3],
     terrain: wgpu::RenderPipeline,
+    realistic_terrain: wgpu::RenderPipeline,
     track: wgpu::RenderPipeline,
     ribbons: Option<wgpu::Buffer>,
     ribbon_count: u32,
@@ -549,42 +550,47 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
     fragment.entry_point = Some("fs_star");
     fragment.targets = &star_targets;
     let stars = device.create_render_pipeline(&sky_pass);
-    let terrain = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("terrain"),
-        layout: Some(&terrain_layout),
-        vertex: wgpu::VertexState {
-            module: &shader,
-            entry_point: Some("vs_terrain"),
-            compilation_options: Default::default(),
-            buffers: &[Some(vertex_layout)],
-        },
-        fragment: Some(wgpu::FragmentState {
-            module: &shader,
-            entry_point: Some("fs_terrain"),
-            compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format: view_format,
-                blend: None,
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-        }),
-        primitive: wgpu::PrimitiveState {
-            topology: wgpu::PrimitiveTopology::TriangleList,
-            front_face: wgpu::FrontFace::Ccw,
-            cull_mode: None,
-            ..Default::default()
-        },
-        depth_stencil: Some(wgpu::DepthStencilState {
-            format: wgpu::TextureFormat::Depth24Plus,
-            depth_write_enabled: Some(true),
-            depth_compare: Some(wgpu::CompareFunction::Less),
-            stencil: wgpu::StencilState::default(),
-            bias: wgpu::DepthBiasState::default(),
-        }),
-        multisample: wgpu::MultisampleState::default(),
-        multiview_mask: None,
-        cache: None,
-    });
+    // Separate fragment entry points keep each compiled Metal program small.
+    let terrain_pipeline = |entry| {
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(entry),
+            layout: Some(&terrain_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs_terrain"),
+                compilation_options: Default::default(),
+                buffers: &[Some(vertex_layout.clone())],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some(entry),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: view_format,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                front_face: wgpu::FrontFace::Ccw,
+                cull_mode: None,
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth24Plus,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Less),
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState::default(),
+            }),
+            multisample: wgpu::MultisampleState::default(),
+            multiview_mask: None,
+            cache: None,
+        })
+    };
+    let terrain = terrain_pipeline("fs_terrain");
+    let realistic_terrain = terrain_pipeline("fs_realistic");
     let ribbon_layout = wgpu::VertexBufferLayout {
         array_stride: std::mem::size_of::<RibbonVertex>() as u64,
         step_mode: wgpu::VertexStepMode::Vertex,
@@ -692,6 +698,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         film: [0.; 4],
         meteor: [[0.; 4]; 2],
         terrain,
+        realistic_terrain,
         track,
         ribbons: None,
         ribbon_count: 0,
@@ -962,9 +969,10 @@ impl Gpu {
         );
     }
 
-    pub fn set_contacts(&mut self, center: [f32; 2], range: f32, pixels: &[u8]) {
+    pub fn set_contacts(&mut self, center: [f32; 2], range: f32, pixels: &[u8], cinema: bool) {
         let side = crate::illustration::CONTACT_SIDE as u32;
-        self.contact = [center[0], center[1], 2. / side as f32, range];
+        let resolution = if cinema { 8. } else { 2. };
+        self.contact = [center[0], center[1], resolution / side as f32, range];
         if range > 0. {
             self.queue.write_texture(
                 self.contact_map.as_image_copy(),
@@ -1504,7 +1512,13 @@ impl Gpu {
             light_view_proj,
             veg: {
                 let mut surface = self.understory;
-                surface[3] = f32::from(self.ultra_terrain);
+                surface[3] = if !crate::ortho::illustrated()
+                    && crate::relief::detail() == crate::lidar::Detail::Cinema
+                {
+                    2.
+                } else {
+                    f32::from(self.ultra_terrain)
+                };
                 surface
             },
             weather: self.weather,
@@ -1600,7 +1614,11 @@ impl Gpu {
                 pass.set_vertex_buffer(0, self.catalog.slice(..));
                 pass.draw(0..6, 0..(crate::celestial::STARS.len() / 16) as u32);
             }
-            pass.set_pipeline(&self.terrain);
+            pass.set_pipeline(if illustrated {
+                &self.terrain
+            } else {
+                &self.realistic_terrain
+            });
             // Keep the full set for the shadow pass above. Mesh bounds
             // include skirts so tile borders stay covered at grazing angles.
             let matrix = view_proj.to_cols_array_2d();

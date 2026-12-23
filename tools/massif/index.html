@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Massif de la Maladeta · Hérisson</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./view.css" />
+  </head>
+  <body>
+    <canvas id="scene" aria-label="Sentier en 3D. Glisser pour regarder autour de soi."></canvas>
+    <div id="split" hidden>
+      <canvas id="still" aria-hidden="true"></canvas>
+      <button id="reference" title="Changer le rendu de gauche">Standard</button><span id="which"></span>
+      <input id="wipe" aria-label="Déplacer la séparation" type="range" min="0" max="100" value="50" />
+    </div>
+    <header>
+      <div>
+        <small
+          ><svg viewBox="0 0 32 20"><path d="M1 18 12 2l6 9 5-6 8 13ZM9 8l4 2 2-3" /></svg> HÉRISSON
+          &nbsp; / &nbsp; PYRÉNÉES</small
+        >
+        <h1>La Besurta <span>→</span> La Renclusa</h1>
+        <div class="modes">
+          <div id="quality" role="group" aria-label="Qualité graphique">
+            <button title="Standard (1)">Standard</button>
+            <button title="Végétation détaillée (2)">Ultra</button>
+            <button title="Lumière rasante et rendu fin (3)">Cinématique</button>
+          </div>
+          <button id="compare" aria-pressed="false" title="Comparer avec le rendu original (C)">
+            <svg viewBox="0 0 24 24"><path d="M12 2V22 M9 5H3V19H9 M15 5H21V19H15" /></svg>Comparer
+          </button>
+        </div>
+      </div>
+      <nav>
+        <button id="openAtlas">
+          <svg viewBox="0 0 24 24"><path d="M2 5 9 2l6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17M15 5v17" /></svg
+          >Carte
+        </button>
+        <button id="stones" aria-pressed="true">
+          <svg viewBox="0 0 24 24"><path d="m2 17 2-6 5-5 7 1 6 9-4 3H5ZM5 11l8 1 3-5m-3 5 5 7" /></svg
+          >Blocs 3D
+        </button>
+        <button id="height" aria-pressed="false">
+          <svg viewBox="0 0 24 24">
+            <path d="M2 12Q12 -3 22 12 12 27 2 12Z" />
+            <circle cx="12" cy="12" r="3" /></svg
+          ><span>Au sol</span>
+        </button>
+        <button id="info" aria-label="Sources et commandes">i</button>
+      </nav>
+    </header>
+    <div id="status" role="status">Chargement du sentier…</div>
+    <div id="shelter" hidden></div>
+    <section>
+      <div class="readout">
+        <strong id="altitude"></strong><span id="position"></span
+        ><span class="source" id="source">Relief régional</span>
+      </div>
+      <div class="bar">
+        <button id="play" aria-label="Marcher">
+          <svg viewBox="0 0 24 24"><path id="icon" d="M6 3 21 12 6 21Z" /></svg>
+        </button>
+        <div class="path">
+          <svg id="profile" viewBox="0 0 600 42" preserveAspectRatio="none" aria-hidden="true">
+            <path id="area" />
+            <path id="line" />
+          </svg>
+          <input aria-label="Distance sur le sentier" type="range" min="0" step="0.1" id="progress" />
+        </div>
+        <button id="speed" aria-label="Modifier la vitesse">1×</button>
+      </div>
+      <footer><button id="start">La Besurta</button><button id="end">La Renclusa</button></footer>
+      <button id="free">Marche libre</button>
+    </section>
+    <dialog id="atlas">
+      <div class="atlasTitle">
+        <div>
+          <small>PYRÉNÉES · 377 KM²</small>
+          <h2>Massif de la Maladeta</h2>
+        </div>
+        <button id="back" aria-label="Retour au paysage">×</button>
+      </div>
+      <div class="mapBody">
+        <div class="sheet">
+          <canvas id="map" aria-label="Choisir un lieu sur la carte du massif"></canvas>
+          <div class="zoom">
+            <button id="zoomIn" aria-label="Zoom avant">+</button
+            ><button id="zoomOut" aria-label="Zoom arrière">−</button>
+          </div>
+        </div>
+        <div id="destinations"><button id="classic">La Besurta → La Renclusa</button></div>
+      </div>
+      <div class="pick">
+        <div><strong id="selection"></strong><small id="coords"></small></div>
+        <button id="follow">Suivre le sentier</button><button id="explore">Explorer ici</button>
+      </div>
+    </dialog>
+    <aside>© IGN France · IGN / CNIG · ICGC · © contributeurs OpenStreetMap</aside>
+    <dialog id="help">
+      <button id="close" aria-label="Fermer">×</button><small>HÉRISSON / PROTOTYPE</small>
+      <h2>Sur le sentier</h2>
+      <p>
+        Glisse le paysage pour regarder autour de toi. Un double clic recentre la vue. Avance ou recule
+        avec ↑ et ↓, ou lance la marche avec Espace. Les deux noms sous le profil mènent au départ et à
+        l’arrivée.
+      </p>
+      <p>
+        Les touches 1, 2 et 3 changent la qualité. Comparer (C) fige le paysage. Glisse la séparation
+        pour inspecter les détails. En Cinématique, touche le nom à gauche pour passer de Standard à
+        Ultra. Échap ferme la comparaison.
+      </p>
+      <p>
+        Choisis un point dans Carte puis Explorer ici pour marcher dans la direction du regard. Le bouton
+        Sentier suit la ligne la plus proche. La carte et le profil utilisent un relief simplifié. En
+        marchant, les trois modes chargent progressivement le terrain à 50 cm là où il est disponible. Le
+        relief régional (MDT05 ou Copernicus) prend le relais ailleurs. Cinématique affine le maillage,
+        les ombres et les herbes sous une lumière rasante.
+      </p>
+      <p>
+        Le relief et la couleur des photos aériennes suggèrent les emplacements des blocs et des arbres.
+        Leurs volumes, les petites pierres, les herbes et la largeur du chemin sont simulés. Les repères
+        des refuges proviennent du tracé OpenStreetMap.
+      </p>
+      <p>Cette vue ne permet pas de choisir ses appuis ni de naviguer sur le terrain.</p>
+      <details>
+        <summary>Données et crédits</summary>
+        <p>
+          Obra derivada de
+          <a href="https://centrodedescargas.cnig.es/CentroDescargas/lidar-tercera-cobertura"
+            >LiDAR-PNOA-cob3 2022-2025</a
+          >
+          CC-BY 4.0 scne.es. Instituto Geográfico Nacional / CNIG. Aragón et Catalogne, 2023. MDT50cm ©
+          IGN/CNIG. LiDAR HD et BD ORTHO © IGN France, Licence Ouverte 2.0.
+        </p>
+        <p>
+          Modèle du terrain LiDAR de Catalogne à 50 cm (2021-2023),
+          <a
+            href="https://www.icgc.cat/ca/Geoinformacio-i-mapes/Dades-i-productes/Elevacions/Elevacions-territorial/Models-delevacions"
+            >Institut Cartogràfic i Geològic de Catalunya</a
+          >, CC BY 4.0. Extraits reprojetés et interpolés.
+        </p>
+        <p>
+          Obra derivada de MDT05 (1.ª cobertura PNOA-LiDAR) y ortofotos PNOA ©
+          <a href="https://www.ign.es/web/ign/portal/politica-datos"
+            >Instituto Geográfico Nacional / CNIG</a
+          >. Tracé © <a href="https://www.openstreetmap.org/copyright">contributeurs OpenStreetMap</a>,
+          ODbL 1.0.
+        </p>
+        <p>
+          Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space
+          GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA, all rights reserved.
+        </p>
+      </details>
+    </dialog>
+    <script type="module" src="./view.mjs"></script>
+  </body>
+</html>

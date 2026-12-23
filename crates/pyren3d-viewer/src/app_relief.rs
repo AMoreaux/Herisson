@@ -57,6 +57,7 @@ pub(super) struct ReliefState {
     last_used: HashMap<TileId, u64>,
     frame_no: u64,
     wanted: usize,
+    pub(super) lidar: super::app_lidar::Stream,
     nearby: HashMap<TileId, NearTile>,
 }
 
@@ -92,12 +93,15 @@ impl ReliefState {
             last_used: HashMap::new(),
             frame_no: 0,
             wanted: 0,
+            lidar: Default::default(),
             nearby: HashMap::new(),
         }
     }
 
     pub(super) fn nearby_mesh(&self, id: &TileId) -> Option<&super::GpuMesh> {
-        self.nearby.get(id)?.mesh.as_ref()
+        self.lidar
+            .mesh(id)
+            .or_else(|| self.nearby.get(id)?.mesh.as_ref())
     }
 
     pub fn base_max(&self) -> u32 {
@@ -111,13 +115,13 @@ impl ReliefState {
 
 impl App {
     /// At most one replacement upload per frame. Never rebuild the resident
-    /// DEM cache, including on a return to Photo or a quality downgrade.
+    /// DEM cache on a style change or a quality downgrade.
     pub(super) fn update_nearby(&mut self, selected: &[TileId], ground: f32) {
         let eye = self.camera.position;
         let level = self.relief_cap();
         let span = self.layout.tile_size(level) as f32;
         let step = span / self.layout.segments as f32;
-        if !crate::ortho::illustrated()
+        if self.relief.lidar.patch().is_some()
             || self.relief.level < 2
             || self.relief.stride != 1
             || eye.y - ground > 85.
@@ -549,7 +553,7 @@ impl App {
             .count();
         if self.relief.frame_no & 15 == 0 {
             relief::publish_info(format!(
-                "{{\"level\":{},\"label\":\"{}\",\"chosen\":{},\"maxLevel\":{},\"stride\":{},\"fineLoaded\":{},\"fineDrawn\":{},\"nearTriangles\":{},\"fineWanted\":{},\"pending\":{},\"failed\":{},\"renderer\":{},\"gpuClass\":\"{:?}\"}}",
+                "{{\"level\":{},\"label\":\"{}\",\"chosen\":{},\"maxLevel\":{},\"stride\":{},\"fineLoaded\":{},\"fineDrawn\":{},\"lidar\":\"{}\",\"lidarTriangles\":{},\"lidarStones\":{},\"nearTriangles\":{},\"fineWanted\":{},\"pending\":{},\"failed\":{},\"renderer\":{},\"gpuClass\":\"{:?}\"}}",
                 self.relief.level,
                 relief_detail(self.relief.level).label,
                 self.relief.quality != Quality::Auto,
@@ -557,6 +561,9 @@ impl App {
                 self.relief.stride,
                 loaded,
                 drawn_fine,
+                self.relief.lidar.status(),
+                self.relief.lidar.triangles(),
+                self.relief.lidar.stones,
                 self.relief.nearby.values().map(|t|t.added).sum::<usize>(),
                 self.relief.wanted,
                 self.relief.pending.len(),
