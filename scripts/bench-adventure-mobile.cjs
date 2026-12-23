@@ -12,6 +12,7 @@ const snapshots = JSON.parse(execFileSync("cargo", [
 async function exercise(samples) {
   const { adventureDesk } = await import("/adventure.js");
   const cableOrders = [], wallOrders = [];
+  let journalReads = 0;
   let thumbnails = 0, hidden = 0, comparisons = 0, visits = 0, north = 0, toggles = 0;
   const clear = CanvasRenderingContext2D.prototype.clearRect;
   CanvasRenderingContext2D.prototype.clearRect = function (...args) {
@@ -21,6 +22,8 @@ async function exercise(samples) {
   };
   window.pyren3dCourse = raw => {
     const { op, view, id } = JSON.parse(raw);
+    if (op === "preview" && JSON.parse(raw).wall === "bypass") return JSON.stringify({access:{reason:"Détour fermé"}});
+    if (op === "wall-plan") return JSON.stringify({ length: 31, gain: 23, seconds: 650, equipped: true });
     if (op === "sacs-map") return JSON.stringify({
       xy: [-6588.65, -4540.09],
       routes: [
@@ -53,6 +56,12 @@ async function exercise(samples) {
       if (id) return JSON.stringify({ place: id === place.id ? place : null });
       visits++;
       return JSON.stringify({ places: [place] });
+    }
+    if (view === "passport") {
+      journalReads++;
+      const passage = { route: "Le Rideau bleu", at: 100, seconds: 118, relays: 1, relayS: 18,
+        stoppedS: 0, climbM: 18.5, downclimbM: 18.5, rappelM: 0, outcome: "returned" };
+      return JSON.stringify({ status: journal, journey: {}, climbs: journal.climbRev ? [passage] : [] });
     }
     if (view === "map") throw Error("Unexpected full map request");
     return JSON.stringify({
@@ -151,7 +160,12 @@ async function exercise(samples) {
   at("#av-visit-rideau-bleu").click();
   if (!at("#av-place").textContent.includes("Glace raide") || at("#av-place").textContent.includes("Corde")) throw Error("Wrong ice kit");
   at("#av-place .av-pin-go").click();
+  journal.gps = true;
   at("#av-visit-dalles").click();
+  at("#av-place [data-path=bypass]").click();
+  if (!at("#av-place").textContent.includes("Détour fermé")) throw Error("Missing bypass refusal");
+  delete journal.gps;
+  if (!at("#av-place").textContent.includes("Matériel prêt")) throw Error("Missing wall forecast");
   if (!at("#av-place").textContent.includes("Voie fictive") || !at("#av-place").textContent.includes("40 m")) throw Error("Missing route detail");
   at("#av-place .av-pin-go").click();
   at("#av-visit-sacs").click();
@@ -179,8 +193,16 @@ async function exercise(samples) {
   if (at("#av-wall [data-rock=rappel]")) throw Error("Rappel at base");
   at("#av-wall [data-rock=climb]").click();
   journal.rock.section = 1;
+  journal.size = 2;
   tick(live);
   at("#av-goal").click();
+  let signal;
+  window.addEventListener("adventure-party-gesture", e => signal = e.detail.gesture, { once: true });
+  at("#av-wall [data-belay]").click();
+  if (signal !== "follow" || wallOrders.length !== 1) throw Error("Wrong relay signal");
+  delete journal.size;
+  at("#av-goal").click();
+  if (at("#av-wall [data-belay]")) throw Error("Solo belay");
   at("#av-wall [data-rock=rappel]").click();
   journal.rock.action = "rappel";
   tick(live);
@@ -199,6 +221,19 @@ async function exercise(samples) {
   delete journal.rock;
   tick(live);
   if (cableOrders.join() !== "true,false" || at("#av-goal").dataset.av === "sacs") throw Error("Wrong cable orders");
+  controls.insertAdjacentHTML("beforeend", '<button data-av="outings">Journal</button>');
+  controls.querySelector("[data-av=outings]").click();
+  if (at(".av-climb-log")) throw Error("Unexpected climb history");
+  journal.climbRev = 1;
+  tick(live);
+  at(".av-climb-log summary").click();
+  at(".av-climb-log details summary").click();
+  const log = at(".av-climb-log");
+  tick(live);
+  if (journalReads !== 2 || !log.open || !log.textContent.includes("00:18") ||
+      !log.textContent.includes("Désescalade") || log.scrollWidth > log.clientWidth + 1)
+    throw Error("Climbing journal did not refresh once or overflowed");
+  at('#av-dialog [data-av=close]').click();
   at("#av-quick [data-av=shop]").click();
   return metrics;
 }
@@ -262,9 +297,9 @@ async function exerciseClimbing(page) {
   assert.equal(await panel.locator('[data-id="rest"]').count(), 0);
   assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
   await page.setViewportSize({ width: 1100, height: 850 });
-  await panel.getByRole("button", { name: "Désescalader" }).click();
+  await panel.getByRole("button", { name: "Désescalader" }).tap();
   await panel.getByText("02:00").waitFor();
-  await panel.getByRole("button", { name: "Fermer l’essai" }).click();
+  await panel.getByRole("button", { name: "Fermer l’essai" }).tap();
   await page.locator("[data-trial-start]").waitFor();
 }
 

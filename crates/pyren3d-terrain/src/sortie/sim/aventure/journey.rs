@@ -18,11 +18,13 @@ const HUT_AIR: crate::physio::thermique::ThermalWeather =
     };
 
 mod activity;
+mod climb_log;
 mod cold;
 mod conditions;
 mod discoveries;
 mod events;
 pub use events::Fall;
+mod alpinism;
 mod party;
 pub use party::Party;
 mod rest;
@@ -72,6 +74,8 @@ struct Outing {
 pub struct Journey {
     #[serde(default)]
     activity: activity::Activity,
+    #[serde(default)]
+    practice: alpinism::Practice,
     // A cleared objective can also mean abandonment or rescue. Only a
     // successful visit or challenge advances this persistent marker.
     #[serde(default)]
@@ -99,6 +103,8 @@ pub struct Journey {
     sacs: Option<sacs::Sacs>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     rock: Option<rock::Wall>,
+    #[serde(default, skip_serializing_if = "climb_log::Log::empty")]
+    climb_log: climb_log::Log,
     #[serde(default)]
     collective_visits: Vec<party::GroupVisit>,
     #[serde(skip)]
@@ -243,8 +249,10 @@ impl Journey {
             && self.distance_m >= 0.
             && self.ascent_m >= 0.
             && self.descent_m >= 0.
+            && self.practice.valid()
             && self.experience.valid()
             && self.events.valid(run.clock_s)
+            && self.climb_log.valid(self.on_climb())
             && self
                 .rock
                 .is_none_or(|w| !self.on_sacs() && !self.resting() && w.valid(run))
@@ -339,7 +347,7 @@ impl Journey {
             self.events.observe(
                 run,
                 self.environment,
-                meters,
+                if climbing.is_some() { 0. } else { meters },
                 input.slope,
                 rise,
                 input.pos[2],
@@ -422,7 +430,7 @@ impl Journey {
             "drops":self.drops, "earned":self.outing.earned_units/DROP, "rewards":rewards::ui(),
             "activeS":self.active_s, "distanceM":self.distance_m, "ascentM":self.ascent_m, "descentM":self.descent_m,
             "vo2max":active.vo2max, "nextVo2max":self.vo2max(),
-            "skills":self.experience.ui(active.aptitudes),
+            "skills":self.experience.ui(active.aptitudes), "mountainSkills":self.practice.ui(),
             "collective":self.collective_visits,
             "stamps":self.stamps.values().collect::<Vec<_>>(),
             "animals":self.animals.values().collect::<Vec<_>>(),

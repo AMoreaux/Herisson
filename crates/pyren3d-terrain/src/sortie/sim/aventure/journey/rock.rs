@@ -182,7 +182,33 @@ impl Wall {
         (self.edge > 0 && self.edge < self.last()).then_some(self)
     }
 }
+mod approach;
 impl Journey {
+    /// Upper anchor of the current abseil, in game metres.
+    pub fn rappel_anchor(&self) -> Option<[f64; 3]> {
+        self.rock
+            .filter(|w| w.action == Rappel)
+            .map(|w| w.pitch().start)
+    }
+    pub fn climb_blocked(
+        &self,
+        run: &Sortie,
+        pack: &Pack,
+        order: ClimbOrder,
+        party: &super::Party,
+    ) -> Option<String> {
+        if party.size() < 2 {
+            return None;
+        }
+        let pitch = match order {
+            ClimbOrder::Rock(Rest) => return None,
+            ClimbOrder::Rock(action) => self.wall(run, action).ok()?.pitch(),
+            ClimbOrder::Sacs(forward) => self.sacs_pitch(run, forward).ok()?.pitch(),
+        };
+        let (from, left) = pitch.ready(run, pack, self).ok()?;
+        let (to, _) = pitch.project(from, left, pitch.pace(run, pack, self).ok()?.0);
+        party.blocked([from[0], from[1]], [to[0], to[1]])
+    }
     pub fn rock_routes() -> Vec<Value> {
         ROUTES
             .iter()
@@ -285,25 +311,41 @@ impl Journey {
         };
         let w = self.wall(run, action)?;
         let pos = here(run).ok_or(INVALID)?;
+        let name = ROUTES[w.route].name;
         if action == Rest {
-            return self.hold(run, pack, following, pos);
+            let out = self.hold(run, pack, following, pos)?;
+            self.log_climb(name, run.scene_unix_s(), action, &out, false);
+            return Ok(out);
         }
         let pitch = w.pitch();
         if self.rock.is_some()
             && (self.stopped(run) || pack.busy_s() > 0 || run.rt.standing_still())
         {
-            return self.hold(run, pack, following, pitch.end);
+            let out = self.hold(run, pack, following, pitch.end)?;
+            self.log_climb(name, run.scene_unix_s(), action, &out, false);
+            return Ok(out);
         }
         self.strict_segment(run, [pos[0], pos[1]], [pitch.end[0], pitch.end[1]])
             .map_err(|_| "Passage fermé.")?;
         let out = pitch
             .advance(run, pack, self, following)
             .map_err(|b| reason(b, w))?;
-        self.rock = if out.remaining_3d_m == 0. {
+        let next = if out.remaining_3d_m == 0. {
             w.arrived()
         } else {
             Some(w)
         };
+        self.log_climb(
+            name,
+            run.scene_unix_s(),
+            action,
+            &out,
+            next.is_some_and(|cursor| cursor.action == Rest),
+        );
+        if next.is_none() {
+            self.climb_log.exit(w.from_top, action == Climb);
+        }
+        self.rock = next;
         Ok(out)
     }
 }
@@ -373,6 +415,11 @@ mod tests {
 
     fn travel(j: &mut Journey, run: &mut Sortie, pack: &mut Pack, action: RockAction) {
         for _ in 0..1500 {
+            if j.waiting() {
+                let question = j.incident();
+                let response = question["choices"][0]["id"].as_str().unwrap();
+                j.decide(run, pack, response).unwrap();
+            }
             j.step_climb(run, pack, ClimbOrder::Rock(action), false)
                 .unwrap();
             if j.rock.is_none_or(|w| w.action == Rest) {
@@ -381,6 +428,83 @@ mod tests {
         }
         panic!("missing anchor");
     }
+    #[test]
+    fn wall_benchmark() {
+        for route in ROUTES {
+            let (mut j, mut run, mut pack) = if route.ice() {
+                equipped(route.anchors[0], ICE_KIT)
+            } else {
+                start(route.anchors[0], "corde-escalade-60")
+            };
+            if route.ice() {
+                weather(&mut j, &mut run, WINTER, Some(1400.));
+            }
+            let before = serde_json::to_value(&j).unwrap();
+            let plan = j.wall_plan(&run, &pack, route.id).unwrap();
+            assert_eq!(plan["equipped"], true);
+            assert_eq!(before, serde_json::to_value(&j).unwrap());
+            let mut timings = vec![];
+            for action in [Climb, if route.ice() { Downclimb } else { Rappel }] {
+                let t = run.clock_s;
+                for _ in 0..12000 {
+                    j.step_climb(&mut run, &mut pack, ClimbOrder::Rock(action), true)
+                        .unwrap();
+                    assert_eq!(
+                        j.rappel_anchor().is_some(),
+                        action == Rappel
+                            && matches!(j.climb_order(), Some(ClimbOrder::Rock(Rappel)))
+                    );
+                    if !j.on_climb() {
+                        break;
+                    }
+                }
+                assert!(!j.on_climb() && !j.waiting());
+                timings.push(run.clock_s - t);
+            }
+            let estimate = plan["seconds"].as_f64().unwrap();
+            let ratio = timings[0] as f64 / estimate;
+            eprintln!(
+                "{} estimate={estimate}s ascent={}s descent={}s",
+                route.id, timings[0], timings[1]
+            );
+            assert!((0.85..1.15).contains(&ratio));
+            if route.ice() {
+                assert!(timings[1] > timings[0]);
+                assert!(j.ui(&run)["mountainSkills"][1]["value"].as_f64().unwrap() > 60.);
+                continue;
+            }
+            assert!(timings[1] > 0 && timings[1] < timings[0]);
+            let metrics = j.ui(&run);
+            assert_eq!(
+                metrics["mountainSkills"][0]["value"].as_f64(),
+                Some(
+                    route
+                        .anchors
+                        .windows(2)
+                        .map(|p| crate::aventure::climbing::distance(p[0], p[1]))
+                        .sum::<f64>()
+                        .floor()
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn taut_rope_only_blocks_motion_away_from_partner() {
+        let at = ROUTES[0].anchors[0];
+        let (j, run, pack) = start(at, "corde-escalade-60");
+        let mut party = crate::aventure::Party::default();
+        for offset in [30., -30.] {
+            party.update(&json!({"self":"1","members":[{"id":"0","x":at[0]+offset,"y":at[1]},{"id":"1","x":at[0],"y":at[1]}],"rope":30.,"confirmed":true}));
+            assert_eq!(
+                j.climb_blocked(&run, &pack, ClimbOrder::Rock(Climb), &party)
+                    .is_some(),
+                offset > 0.
+            );
+            assert_eq!(run.clock_s, 0);
+        }
+    }
+
     #[test]
     fn routes_stop_at_each_anchor_and_resume_both_ways() {
         for r in ROUTES.iter().filter(|r| !r.ice()) {
@@ -412,9 +536,58 @@ mod tests {
                     }
                 }
                 assert!(!j.on_climb());
+                let history = j.climb_history();
+                let p = &history[0];
+                assert_eq!(p["route"], r.name);
+                assert_eq!(p["partial"], false);
+                assert_eq!(
+                    p["outcome"],
+                    if action == Climb { "ascent" } else { "descent" }
+                );
+                assert_eq!(p["relays"], r.anchors.len() - 2);
+                assert_eq!(p["relayS"], r.anchors.len() - 2);
+                let length: f64 = r
+                    .anchors
+                    .windows(2)
+                    .map(|w| crate::aventure::climbing::distance(w[0], w[1]))
+                    .sum();
+                let key = if action == Climb { "climbM" } else { "rappelM" };
+                assert!((p[key].as_f64().unwrap() - length).abs() < 1e-6);
             }
+            let h = j.climb_history();
+            assert_eq!(h.as_array().unwrap().len(), 2);
+            assert_eq!(
+                h[0]["seconds"].as_u64().unwrap() + h[1]["seconds"].as_u64().unwrap(),
+                u64::from(run.clock_s)
+            );
         }
     }
+
+    #[test]
+    fn legacy_checkpoint_and_rescue_only_log_committed_steps() {
+        let base = ROUTES[0].anchors[0];
+        let (mut j, mut run, mut pack) = start(base, "corde-escalade-40");
+        let order = ClimbOrder::Rock(Climb);
+        assert!(j
+            .step_climb(&mut run, &mut Pack::default(), order, false)
+            .is_err());
+        assert_eq!(j.climb_revision(), 0);
+        j.step_climb(&mut run, &mut pack, order, false).unwrap();
+        let mut old = serde_json::to_value(&j).unwrap();
+        old.as_object_mut().unwrap().remove("climb_log");
+        j = serde_json::from_value(old).unwrap();
+        assert!(j.valid(&run));
+        let step = j.step_climb(&mut run, &mut pack, order, false).unwrap();
+        assert_eq!(j.climb_history(), json!([]));
+        assert!(j.rescue_free(&mut run, base));
+        assert_eq!(j.climb_revision(), 1);
+        let h = j.climb_history();
+        assert_eq!(h[0]["partial"], true);
+        assert_eq!(h[0]["outcome"], "interrupted");
+        assert_eq!(h[0]["seconds"], 1);
+        assert_eq!(h[0]["climbM"], step.travelled_3d_m);
+    }
+
     #[test]
     fn reject_short_rope_wrong_anchor_and_corrupt_saves() {
         for r in ROUTES.iter().filter(|r| !r.ice()) {
@@ -502,6 +675,7 @@ mod tests {
             travel(&mut j, &mut run, &mut pack, action);
             assert!(!j.on_climb());
             assert_eq!(here(&run), Some(r.anchors[r.anchors.len() - 1 - i]));
+            assert_eq!(j.climb_history()[0]["route"], r.name);
         }
     }
 

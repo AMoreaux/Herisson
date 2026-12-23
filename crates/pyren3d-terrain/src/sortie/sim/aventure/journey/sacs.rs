@@ -2,7 +2,7 @@
 //! Ordered vertices from assets/trails.geojson, projected in metres by
 //! conditions/extract.py with Maladeta reference DEM level 4. Never accept
 //! a destination, distance or elevation from the player.
-use super::{Journey, Sortie};
+use super::{Journey, RockAction, Sortie};
 use crate::aventure::{
     climbing::{Block, Pitch, Progress},
     pack::{Pack, Technique},
@@ -95,7 +95,7 @@ impl Sacs {
         }
     }
 
-    fn pitch(self) -> Pitch {
+    pub(super) fn pitch(self) -> Pitch {
         let a = self.node(self.edge);
         let b = self.node(self.edge + 1);
         let (start, end) = if self.forward { (a, b) } else { (b, a) };
@@ -157,6 +157,19 @@ impl Journey {
             remaining_3d_m: super::super::climbing::distance(position, end),
         })
     }
+    pub(super) fn sacs_pitches() -> Vec<Pitch> {
+        (0..LAST)
+            .map(|edge| {
+                Sacs {
+                    entry: LINE[0],
+                    edge,
+                    forward: true,
+                    from_top: false,
+                }
+                .pitch()
+            })
+            .collect()
+    }
     pub const SACS_START: [f64; 2] = [LINE[0][0], LINE[0][1]];
 
     pub fn on_sacs(&self) -> bool {
@@ -185,7 +198,7 @@ impl Journey {
         )
     }
 
-    fn sacs_pitch(&self, run: &Sortie, forward: bool) -> Result<Sacs, &'static str> {
+    pub(super) fn sacs_pitch(&self, run: &Sortie, forward: bool) -> Result<Sacs, &'static str> {
         if self.rock.is_some() {
             return Err(AWAY);
         }
@@ -230,19 +243,31 @@ impl Journey {
         let [x, y, _] = here(run).ok_or(AWAY)?;
         self.strict_segment(run, [x, y], [pitch.end[0], pitch.end[1]])
             .map_err(|_| "Sacs · Passage fermé.")?;
+        let action = if forward {
+            RockAction::Climb
+        } else {
+            RockAction::Downclimb
+        };
+        let name = "Via ferrata de Sacs";
         // A forced stop after an incident still needs its simulation time.
         if self.on_sacs()
             && !self.waiting()
             && (self.stopped(run) || pack.busy_s() > 0 || run.rt.standing_still())
         {
-            return self.hold(run, pack, following, pitch.end);
+            let out = self.hold(run, pack, following, pitch.end)?;
+            self.log_climb(name, run.scene_unix_s(), action, &out, false);
+            return Ok(out);
         }
         let progress = pitch.advance(run, pack, self, following).map_err(reason)?;
+        self.log_climb(name, run.scene_unix_s(), action, &progress, false);
         self.sacs = if progress.remaining_3d_m == 0. {
             path.next()
         } else {
             Some(path)
         };
+        if self.sacs.is_none() {
+            self.climb_log.exit(path.from_top, forward);
+        }
         Ok(progress)
     }
 }
@@ -303,6 +328,9 @@ mod tests {
             let from = if forward { 0 } else { LAST };
             let mut vertex = from;
             let (mut j, mut run, mut pack) = start(LINE[from]);
+            let estimate = j.wall_plan(&run, &pack, "sacs").unwrap()["seconds"]
+                .as_f64()
+                .unwrap();
             let mut prev = LINE[from];
             for tick in 1..30000 {
                 let s = j.step_sacs(&mut run, &mut pack, forward, true).unwrap();
@@ -325,8 +353,20 @@ mod tests {
                     resume(&mut j, &mut run, &mut pack);
                 }
             }
+            if forward {
+                eprintln!("Sacs estimate={estimate}s");
+                assert!((0.85..1.15).contains(&(f64::from(run.clock_s) / estimate)));
+            }
             assert_eq!(vertex, LAST - from);
             assert!(!j.on_sacs());
+            let history = j.climb_history();
+            assert_eq!(history.as_array().unwrap().len(), 1);
+            assert_eq!(
+                history[0]["outcome"],
+                if forward { "ascent" } else { "descent" }
+            );
+            assert_eq!(history[0]["seconds"], run.clock_s);
+            assert_eq!(history[0]["relays"], 0);
             assert!(run.rt.session.distance_m > 300.);
             println!(
                 "Sacs forward={forward}, {}s, {:.1}m, +{:.1}m, -{:.1}m",
@@ -363,6 +403,11 @@ mod tests {
             }
         }
         assert_eq!(here(&run), Some(entry));
+        let h = j.climb_history();
+        assert_eq!(h[0]["outcome"], "returned");
+        assert_eq!(h[0]["seconds"], run.clock_s);
+        assert!(h[0]["climbM"].as_f64().unwrap() > 0.);
+        assert!(h[0]["downclimbM"].as_f64().unwrap() > 0.);
         let (mut j, mut run, mut pack) = start(LINE[10]);
         assert!(j.step_sacs(&mut run, &mut pack, true, true).is_err());
         assert_eq!(run.clock_s, 0);

@@ -98,6 +98,31 @@ L’essai repart de tes jauges et du matériel porté. Il se ferme après 30 min
 
 Le [moteur des décisions](../crates/pyren3d-terrain/src/sortie/sim/aventure/climbing/decisions.rs) déduit les choix des deux extrémités et du dernier point enregistré, même en cas de reprise depuis le haut. Il vérifie l’horloge, l’équipement et les interruptions à chaque seconde.
 
+### Préparer une voie et progresser en paroi
+
+Dans Aventure, la fiche du départ indique la longueur 3D, le dénivelé positif, le matériel et la durée de l’ascension seule. Le jeu tient compte de l’effort, de la charge, des aptitudes et de la fatigue actuelle. Une correction plafonnée estime le ralentissement progressif, pour éviter de simuler des milliers de secondes à chaque ouverture de fiche. L’approche, les pauses et les imprévus restent exclus de l’estimation. Les conditions sont contrôlées à nouveau sur place.
+
+Avec un GPS équipé, **Approche GPS** mène au pied. **Contourner** cherche un chemin de marche vers la sortie en excluant les traversées de la paroi. Si le réseau ne fournit aucun détour compatible, le jeu refuse ce trajet. Les contrôles de terrain continuent à s’appliquer en marchant. Le GPS ne lance jamais l’escalade.
+
+Dans **Personnage**, les quatre aptitudes en paroi ont cinq rangs et prennent effet immédiatement. Les mètres réels du personnage sur le câble ou le rocher améliorent l’économie des bras. La glace entraîne l’alpinisme, le rocher équipé et le rappel entraînent la technique de corde. Tous ces passages améliorent l’aisance dans le vide. L’essai du sac et la consultation de la carte ne modifient pas la progression.
+
+Les imprévus peuvent concerner les avant-bras, une prise instable, une glissade, des pierres, la corde, le rocher humide ou le vide. Une seule décision peut être ouverte à la fois. Une pause immobilise le personnage, une progression prudente divise son allure en paroi par deux pendant trois fois plus longtemps. Les secours restent accessibles. Le bilan conserve alors la décision de secours. En suivi vérifié, seul le serveur tire l’incident.
+
+La cordée confirmée réduit automatiquement la pénalité de glissade. Le client vérifie la tension à partir des positions horizontales reçues et laisse le joueur revenir vers son partenaire. Le serveur utilise la taille validée du groupe pour le bonus. Le signal **Suis-moi** au relais garde le personnage au repos et utilise la messagerie de la cordée. Il ne commande pas les autres joueurs. Le rappel affiche une corde tendue vers le relais supérieur, sans simulation de balancement.
+
+#### Vérifier le réglage du jeu
+
+Lancer `cargo test --locked -p pyren3d-terrain --lib -- wall_benchmark wall_exposure_benchmark sacs_both_directions --nocapture`. Pour les profils de référence équipés, à effort constant et sans pause ni incident, le test tolère un écart de 15 % sur chaque montée. Les temps sont exprimés en secondes de simulation avant accélération.
+
+| Voie | Estimation initiale sans fatigue progressive | Estimation corrigée | Montée simulée | Descente simulée |
+| --- | ---: | ---: | ---: | ---: |
+| Dalles claires | 529 | 783 | 745 | 312 en rappel |
+| Pilier roux | 1 054 | 2 064 | 2 088 | 908 en rappel |
+| Rideau bleu | 837 | 1 474 | 1 528 | 3 968 en désescalade |
+| Sacs | 4 914 | 12 776 | 12 813 | 16 683 sur câble |
+
+Ces parcours servent à étalonner le calcul. L’écart peut varier avec les profils et les arrêts. Le test d’exposition isole dix minutes sur rocher à fatigue fixe avec 1 000 graines déterministes. Il relève 151 parties avec incident au sec et 294 sous la pluie. Ces chiffres décrivent le jeu uniquement.
+
 ### Via ferrata de Sacs
 
 Sur la carte 3D d’Aventure, sélectionne **Via ferrata de Sacs** puis **Indiquer le cap**. La boussole indique le départ à vol d’oiseau. Rejoins-le à pied. Le GPS de marche ne calcule aucun trajet sur le câble.
@@ -221,3 +246,13 @@ Sur la carte, choisis **Le Rideau bleu** puis **Indiquer le cap**. Dans le sac, 
 L’entrée aux deux extrémités est possible de décembre à février dans le calendrier du jeu. Le moteur vérifie la météo à jour, l’absence d’orage et de fortes rafales, ainsi que l’altitude du gel au niveau du pied de la cascade ou plus bas. Sur place, **Glace fermée** permet de consulter le motif.
 
 Si les conditions changent en paroi, tu peux terminer la longueur ou faire demi-tour. Au relais, tu peux toujours récupérer ou redescendre. Avant de repartir vers le haut, le moteur vérifie à nouveau les conditions. La reprise et le suivi vérifié utilisent les mêmes règles. Le test `cargo test --locked -p pyren3d-terrain --bin adventure ice_replay -- --ignored` utilise le relief de Maladeta et la météo hivernale du jeu.
+
+### Journal des passages en paroi
+
+Dans **Carnet > Journal > Escalade**, ouvre un passage pour voir la date de départ dans le jeu, la durée totale et les distances parcourues en grimpe, en désescalade et en rappel. Le [journal](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/climb_log.rs) mesure les distances le long de la paroi. Le profil de sortie conserve sa distance horizontale habituelle. Sur la via ferrata, le sens du câble détermine la technique, même quand un segment redescend brièvement.
+
+Le jeu conserve les 20 derniers passages terminés, du plus récent au plus ancien. L’historique est privé et fonctionne aussi en exploration libre, indépendamment du chronomètre de sortie. Les essais du sac et les tentatives d’entrée refusées ne créent aucune fiche.
+
+- Atteindre l’autre extrémité termine une montée ou une descente. Revenir au point d’entrée indique un demi-tour. Un secours interrompt le passage.
+- Les passages au relais comptent chaque arrivée, y compris au retour. Le temps passé au relais et les autres arrêts sont séparés du temps en mouvement. Une pause du jeu fige tous ces compteurs.
+- Reprendre une partie en paroi poursuit la même fiche. Pour une sauvegarde antérieure au journal, seules les mesures depuis la reprise sont disponibles. La fiche signale ces données partielles.

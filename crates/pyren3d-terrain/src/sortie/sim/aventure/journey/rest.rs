@@ -625,6 +625,9 @@ impl Journey {
             self.longest_m = self.longest_m.max(s.distance_m);
         }
         let interrupted = reason.is_some() || died;
+        if interrupted {
+            self.events.wall_rescue();
+        }
         self.activity.close(
             if interrupted { "Secours" } else { "Nuit" },
             run.scene_unix_s(),
@@ -674,6 +677,7 @@ impl Journey {
                 .map_or(0., |h| (-h.balance_l()).max(0.)),
             glycogen_g: rt.state.glycogen_g,
         });
+        self.climb_log.interrupt();
         self.sacs = None;
         self.rock = None;
         self.outing = Outing::default();

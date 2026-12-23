@@ -3009,29 +3009,39 @@ impl App {
         let mut folded = 0.;
         let mut support = 0.;
         if let (Some(a), Some(look)) = (&mut st.adventure, adventure_look) {
+            use pyren3d_terrain::aventure::{ClimbOrder, RockAction};
             let poles = look.pole_length().is_some();
+            let order = a.journey.climb_order();
+            let technical = match order {
+                Some(ClimbOrder::Sacs(forward)) => Some(forward),
+                Some(ClimbOrder::Rock(RockAction::Rest)) | None => None,
+                Some(ClimbOrder::Rock(action)) => Some(action == RockAction::Climb),
+            };
             if !standing
                 || fall.is_some()
                 || self.weather.reduced
                 || a.gestures.balance.recovering()
-                || (!poles && look.gesture_gear().occupied)
+                || (technical.is_none() && !poles && look.gesture_gear().occupied)
                 || crossing.inside
             {
                 a.scramble = Default::default();
             } else if on_foot {
-                // Sacs includes short counter-slopes. Follow the committed
-                // order, not the instantaneous sign of its elevation change.
-                let cable = a.journey.sacs_direction();
-                let descending = cable.map_or_else(
+                // The committed pitch controls direction even on ice or a counter-slope.
+                let descending = technical.map_or_else(
                     || rock.is_some_and(|r| r.downhill_rock()),
                     |forward| !forward,
                 );
-                let active = moving && (cable.is_some() || cover < 0.3);
+                let active = moving && (technical.is_some() || cover < 0.3);
                 let down = active && descending;
                 a.scramble.face_wall(dt as f32, course, down);
-                let up = active && !descending && rock.is_some_and(|r| r.uphill_rock());
-                let lip =
-                    moving && !descending && cover < 0.3 && rock.is_some_and(|r| r.walkable_lip());
+                let up = active
+                    && !descending
+                    && (technical.is_some() || rock.is_some_and(|r| r.uphill_rock()));
+                let lip = order.is_none()
+                    && moving
+                    && !descending
+                    && cover < 0.3
+                    && rock.is_some_and(|r| r.walkable_lip());
                 a.scramble.climb(dt as f32, course, up, lip, reach_phase);
                 a.scramble
                     .advance(dt as f32, up || down || a.scramble.pull().is_some(), poles);
@@ -3300,6 +3310,13 @@ impl App {
                 }
                 if descent * support > 0. {
                     rig.downclimb(&mut pose, reach_phase, support * descent, ground);
+                    use pyren3d_terrain::aventure::{ClimbOrder, RockAction};
+                    if matches!(
+                        a.journey.climb_order(),
+                        Some(ClimbOrder::Rock(RockAction::Rappel))
+                    ) {
+                        rig.rappel(&mut pose, reach_phase, support * descent);
+                    }
                 }
             }
             if ledge != 0. {
@@ -3429,7 +3446,17 @@ impl App {
             if let Some(motion) = storage {
                 motion.prepare(&mut look);
             }
+            let rappel = st
+                .adventure
+                .as_ref()
+                .and_then(|a| a.journey.rappel_anchor());
+            look.attach_rappel(rappel.is_some());
             let mesh = wardrobe.update(look, &mut joints, ground);
+            if let Some([x, y, _]) = rappel {
+                let (x, z) = (x as f32, y as f32);
+                let anchor = Vec3::new(x, height(x, z) + 1.55, z);
+                wardrobe.aim_rope(&mut joints, inverse.transform_point3(anchor));
+            }
             if let Some((tips, length)) = pole_pose {
                 crate::outfit::Wardrobe::aim_poles(&mut joints, tips, length);
             } else if folded > 0. {
