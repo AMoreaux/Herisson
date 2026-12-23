@@ -138,9 +138,67 @@ impl Panorama {
     }
 }
 
+/// Only damp the extra height of the rendered mesh. Following the whole
+/// elevation with a delay would sink the eye into a sustained climb.
+#[derive(Default)]
+pub(crate) struct GroundFollow {
+    last: Option<[f64; 2]>,
+    offset: f64,
+}
+
+impl GroundFollow {
+    pub fn advance(&mut self, feet: [f64; 3], surface: Option<f32>, dt: f64) -> f64 {
+        let [x, y, z] = feet;
+        let delta = surface.map_or(0., |h| f64::from(h) - y);
+        let snap = self.last.is_none_or(|[u, v]| (x - u).hypot(z - v) > 3.) || dt > 0.5;
+        self.last = Some([x, z]);
+        if snap {
+            self.offset = delta;
+        } else {
+            self.offset += (delta - self.offset) * (1. - (-dt / 0.22).exp());
+        }
+        y + self.offset
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detail_eases_in_and_out_without_delaying_the_climb() {
+        let mut results = Vec::new();
+        for fps in [30, 60, 120] {
+            let mut view = GroundFollow::default();
+            let dt = 1. / f64::from(fps);
+            assert_eq!(view.advance([0., 1800., 0.], None, dt), 1800.);
+            let mut h = 0.;
+            for step in 1..=fps / 2 {
+                let y = 1800. + f64::from(step) / 8.;
+                h = view.advance([0., y, 0.], Some(y as f32 + 0.25), dt) - y;
+                if step == 1 {
+                    assert!((0. ..0.04).contains(&h));
+                }
+            }
+            assert!((0.22..0.23).contains(&h));
+            results.push(h);
+            let back = view.advance([0., 1810., 0.], None, dt) - 1810.;
+            assert!(back > 0.18 && back < h);
+            assert_eq!(view.advance([100., 2010., 5.], Some(2009.75), dt), 2009.75);
+        }
+        assert!((results[0] - results[2]).abs() < 1e-8);
+    }
+
+    #[test]
+    fn alternating_stones_do_not_rock_the_camera() {
+        let mut view = GroundFollow::default();
+        view.advance([0.; 3], None, 0.);
+        for i in 0..90 {
+            let rock = if i % 2 == 0 { 0.25 } else { -0.25 };
+            let eye = view.advance([0.05 * f64::from(i), 0., 0.], Some(rock), 1. / 60.);
+            assert!(eye.abs() < 0.02);
+        }
+    }
 
     #[test]
     fn adventure_cycle_and_drone_controls() {

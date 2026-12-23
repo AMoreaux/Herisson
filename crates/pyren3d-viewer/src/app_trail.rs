@@ -460,6 +460,30 @@ impl App {
         )
     }
 
+    // Keep the visual datum out of trail.feet, which also feeds navigation,
+    // snow cover, the weather and the recorded elevation.
+    fn adventure_support(&self) -> Option<f32> {
+        let a = self.trail.adventure.as_ref()?;
+        if self.dawn.is_some()
+            || self.seat.is_some()
+            || self.trail.free.swimming
+            || self.trail.swim.blend > 0.1
+            || a.book.indoors
+            || a.pack.camped()
+            || a.evening.is_some()
+            || a.departure.is_some()
+            || a.wake.is_some()
+        {
+            return None;
+        }
+        let [x, _, z] = self.trail.feet;
+        let (h, _) = self.relief.lidar.sample(glam::vec2(x as f32, z as f32))?;
+        Some(
+            self.refuge_state
+                .surface(&self.gpu.buildings.sites, x as f32, z as f32, h),
+        )
+    }
+
     fn trail_camera_pose(
         &mut self,
         feet: [f64; 3],
@@ -471,8 +495,16 @@ impl App {
         // Test the same triangles that support the feet. A finer tile may
         // already be loaded without being visible at this detail level.
         let stride = self.relief.stride();
-        let sample =
-            |x, z| drawn_ground(&self.layout, &self.heights, &self.trail.drawn, stride, x, z);
+        // Camera clearance uses the actual surface even as the focus eases.
+        let lidar = self.trail.adventure.as_ref().map(|_| &self.relief.lidar);
+        let sample = |x, z| {
+            lidar
+                .and_then(|l| l.sample(glam::vec2(x as f32, z as f32)))
+                .map(|s| s.0)
+                .or_else(|| {
+                    drawn_ground(&self.layout, &self.heights, &self.trail.drawn, stride, x, z)
+                })
+        };
         self.trail
             .camera
             .update(feet, heading, recentre, reduced, dt, &sample)
@@ -2255,11 +2287,18 @@ impl App {
             } else {
                 free.look_deg
             };
+            let feet = self.trail.feet;
+            let surface = self.adventure_support();
+            let focus_y = self
+                .trail
+                .adventure
+                .as_mut()
+                .map_or(feet[1], |a| a.ground_follow.advance(feet, surface, dt));
             let (eye, heading, pitch) = self.trail_camera_pose(
                 [
-                    self.trail.feet[0],
-                    self.trail.feet[1] - 0.75 * f64::from(self.trail.swim.blend),
-                    self.trail.feet[2],
+                    feet[0],
+                    focus_y - 0.75 * f64::from(self.trail.swim.blend),
+                    feet[2],
                 ],
                 target,
                 recentre,
@@ -2288,10 +2327,10 @@ impl App {
             });
             self.camera = if let Some(pitch_deg) = self.trail.eye_pitch {
                 self.gpu.runner.visible = false;
-                let [x, y, z] = self.trail.feet;
+                let [x, _, z] = feet;
                 let position = Vec3::new(
                     x as f32,
-                    y as f32 + EYE_HEIGHT_M - self.trail.swim.blend * (EYE_HEIGHT_M - 0.32),
+                    focus_y as f32 + EYE_HEIGHT_M - self.trail.swim.blend * (EYE_HEIGHT_M - 0.32),
                     z as f32,
                 );
                 if self.mobile.is_some() {
@@ -2311,9 +2350,9 @@ impl App {
             } else if let Some(shelter) = self.fauna.shelter {
                 self.shelter_camera(shelter.base, heading as f32, pitch as f32)
             } else if self.nav.view == super::app_navigation::View::Drone {
-                let [x, y, z] = self.trail.feet;
+                let [x, _, z] = feet;
                 self.drone_camera(
-                    Vec3::new(x as f32, y as f32 + 1.15, z as f32),
+                    Vec3::new(x as f32, focus_y as f32 + 1.15, z as f32),
                     heading as f32,
                     slope_frame,
                 )
@@ -2828,6 +2867,7 @@ impl App {
         // cadence ×2 at most).
         let auto = self.trail_time_multiplier();
         let exit = self.tent_exit();
+        let support_height = self.adventure_support();
         let rock = self.trail.adventure.as_ref().and_then(|a| {
             let [x, _, z] = self.trail.feet;
             (self.trail.speed > 0.
@@ -3327,6 +3367,10 @@ impl App {
             )
             .unwrap_or(feet.y);
         }
+        let detail = support_height.filter(|_| standing && !staging && !surface.water);
+        if let Some(y) = detail {
+            feet.y = y;
+        }
         // Lower only the visual rig. IK, shadows and navigation keep the terrain datum.
         let sink = if standing && !surface.water {
             0.115 * crate::footprints::loose(cover)
@@ -3343,20 +3387,29 @@ impl App {
         let drawn = &st.drawn;
         let stride = self.relief.stride();
         let height = |x: f32, z: f32| {
-            let terrain = drawn_ground(layout, heights, drawn, stride, f64::from(x), f64::from(z))
+            let terrain = detail
+                .and_then(|_| self.relief.lidar.sample(glam::vec2(x, z)))
+                .map(|s| s.0)
+                .or_else(|| {
+                    drawn_ground(layout, heights, drawn, stride, f64::from(x), f64::from(z))
+                })
                 .unwrap_or(feet.y);
             self.refuge_state
                 .surface(&self.gpu.buildings.sites, x, z, terrain)
         };
-        let normal_at = |x: f32, z: f32| {
-            let e = 1.0;
-            let gx = (height(x + e, z) - height(x - e, z)) / (2.0 * e);
-            let gz = (height(x, z + e) - height(x, z - e)) / (2.0 * e);
-            Vec3::new(-gx, 1.0, -gz).normalize()
-        };
-        let ground = |mx: f32, mz: f32| {
+        let normal_at = |x, z| crate::lidar::surface_normal(x, z, 1., height);
+        let relative = |mx: f32, mz: f32| {
             let w = model.transform_point3(Vec3::new(mx, 0.0, mz));
-            (height(w.x, w.z) - feet.y).clamp(-0.5, 0.5)
+            height(w.x, w.z) - feet.y
+        };
+        let ground = |x, z| relative(x, z).clamp(-0.5, 0.5);
+        // Hands can reach above the half-metre ankle correction.
+        let wall = |x, z| {
+            if detail.is_some() {
+                relative(x, z).clamp(-0.5, 1.15)
+            } else {
+                ground(x, z)
+            }
         };
         if ford > 0. {
             rig.ford(&mut pose, ford, |sole| {
@@ -3394,7 +3447,14 @@ impl App {
         {
             let normal = |mx: f32, mz: f32| {
                 let w = model.transform_point3(Vec3::new(mx, 0.0, mz));
-                inverse.transform_vector3(normal_at(w.x, w.z)).normalize()
+                // Estimate the shoe plane over the sole, not a two-metre
+                // hillside or a single triangle that flips at a cell edge.
+                let n = if detail.is_some() {
+                    crate::lidar::surface_normal(w.x, w.z, 0.12, height)
+                } else {
+                    normal_at(w.x, w.z)
+                };
+                inverse.transform_vector3(n).normalize()
             };
             let lift = if walking == Some(true) {
                 weights.climb_lift(tempo) + 0.115 * ford + 0.08 * support
@@ -3412,25 +3472,27 @@ impl App {
             }
             if folded > 0. || support > 0. {
                 let targets = if support > 0. {
-                    a.scramble.targets(model, reach_phase, ground)
+                    a.scramble
+                        .targets(model, reach_phase, detail.is_some(), wall)
                 } else {
                     [Vec3::ZERO; 2]
                 };
                 let stow = (std::f32::consts::PI * folded).sin().max(0.);
                 if let Some((side, t)) = a.scramble.pull() {
-                    rig.mantle(&mut pose, targets, support, side, t, ground);
+                    rig.mantle(&mut pose, targets, support, side, t, wall);
                 } else if a.scramble.counterweight() != 0. {
                     rig.recover_grip(&mut pose, targets, a.scramble.counterweight());
                 } else {
                     rig.scramble(&mut pose, targets, support, stow);
                 }
-                if let Some((i, palm)) = broken.and_then(|i| rig.palm(&pose, i).map(|p| (i, p))) {
-                    let out = Vec3::new(if i == 0 { 0.6 } else { -0.6 }, 0., -1.);
-                    a.scree
-                        .break_hold(model.transform_point3(palm), model.transform_vector3(out));
-                }
                 if descent * support > 0. {
-                    rig.downclimb(&mut pose, reach_phase, support * descent, ground);
+                    rig.downclimb(&mut pose, reach_phase, support * descent, |x, z| {
+                        if detail.is_some() {
+                            crate::adventure_scramble::toe_height(x, z, ground)
+                        } else {
+                            ground(x, z)
+                        }
+                    });
                     use pyren3d_terrain::aventure::{ClimbOrder, RockAction};
                     if matches!(
                         a.journey.climb_order(),
@@ -3446,6 +3508,19 @@ impl App {
                 let look = look * (1. - wind_brace);
                 rig.glance(&mut pose, -ledge * 0.78 * look, -0.63 * look);
                 rig.apply_posture(&mut pose, 0., 5. * brace - 7. * look);
+            }
+            if standing
+                && !staging
+                && !surface.water
+                && !crossing.inside
+                && a.scramble.pull().is_none()
+            {
+                rig.clear_slope(&mut pose, relative, support);
+            }
+            if let Some((i, palm)) = broken.and_then(|i| rig.palm(&pose, i).map(|p| (i, p))) {
+                let out = Vec3::new(if i == 0 { 0.6 } else { -0.6 }, 0., -1.);
+                a.scree
+                    .break_hold(model.transform_point3(palm), model.transform_vector3(out));
             }
             let length = adventure_look
                 .and_then(|look| look.pole_length())
@@ -3527,7 +3602,12 @@ impl App {
                         && !surface.glacier
                         && self.weather.snowpack.cover(sole.y) < 0.3
                     {
-                        a.scree.release(sole, normal_at(sole.x, sole.z));
+                        let normal = self
+                            .relief
+                            .lidar
+                            .sample(point)
+                            .map_or_else(|| normal_at(sole.x, sole.z), |(_, n)| n);
+                        a.scree.release(sole, normal);
                     }
                     a.powder.kick(
                         sole,

@@ -271,7 +271,9 @@ impl App {
                 && eye.distance_squared(Vec3::from_array(feet.map(|p| p as f32))) < 45. * 45.;
             if outdoors && !a.pack.camped() && !self.trail.free.swimming {
                 a.scree
-                    .advance(dt, Vec2::new(feet[0] as f32, feet[2] as f32), land);
+                    .advance(dt, Vec2::new(feet[0] as f32, feet[2] as f32), land, |p| {
+                        self.relief.lidar.sample(p)
+                    });
                 a.scree.draw(&mut f.batches[2]);
             } else if playing {
                 a.scree = Default::default();

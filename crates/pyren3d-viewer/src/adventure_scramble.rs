@@ -83,6 +83,46 @@ impl Effort {
     }
 }
 
+// A high point alone can be the tip of a spike. Compare the rise across
+// a palm, including the downhill lip, before committing to a grip.
+fn shelf(side: f32, wider: bool, ground: &impl Fn(f32, f32) -> f32) -> Vec3 {
+    let widths = if wider {
+        [0.39, 0.44, 0.48]
+    } else {
+        [0.23, 0.34, 0.17]
+    };
+    let mut best = f32::NEG_INFINITY;
+    let mut wrist = Vec3::ZERO;
+    for width in widths {
+        let x = width * side;
+        for z in [0.72, 0.81, 0.63] {
+            let y = ground(x, z);
+            let across = (ground(x - 0.045, z) - ground(x + 0.045, z)).abs();
+            let rise = (ground(x, z + 0.08) - y).abs();
+            let lip = (y - ground(x, z - 0.08)).clamp(0., 0.12);
+            let score = lip
+                - rise
+                - across
+                - (y - 0.72).abs() * 0.55
+                - (z - 0.72).abs() * 0.18
+                - (width - 0.23).abs() * 0.12;
+            if score > best {
+                best = score;
+                wrist = Vec3::new(x, y + 0.085, z);
+            }
+        }
+    }
+    wrist
+}
+
+// A toe can rest on either edge of a narrow step. Keep the centre on
+// smooth slopes, and cap the adjustment to avoid chasing tall spikes.
+pub fn toe_height(x: f32, z: f32, ground: impl Fn(f32, f32) -> f32) -> f32 {
+    let center = ground(x, z);
+    let edges = ground(x - 0.045, z).max(ground(x + 0.045, z));
+    center + (edges - center - 0.012).clamp(0., 0.055)
+}
+
 impl Scramble {
     pub fn approaching_lip(&self) -> bool {
         self.ascent > 0. || self.mantle.is_some()
@@ -243,6 +283,7 @@ impl Scramble {
         &mut self,
         model: Mat4,
         phase: f32,
+        fine: bool,
         ground: impl Fn(f32, f32) -> f32,
     ) -> [Vec3; 2] {
         let inverse = model.inverse();
@@ -263,29 +304,46 @@ impl Scramble {
                     1.
                 };
             let lift = (swing * std::f32::consts::PI).sin().max(0.);
-            // Prefer a high shelf without crossing the other arm.
-            let mut next = Vec3::ZERO;
-            let mut best = f32::NEG_INFINITY;
-            for (width, reach) in [(0.23, 0.81), (0.34, 0.76), (0.17, 0.71)] {
-                let x = width * side;
-                let y = ground(x, reach);
-                let score = y - (y - 0.72).abs() * 1.3;
-                if score > best {
-                    best = score;
-                    next = Vec3::new(x, y + 0.085, reach - 0.04);
+            // Keep the loaded palm at the same world X/Z. A new tile can
+            // shift the contact vertically. Reject a distant anchor before
+            // sampling it, e.g. after turning or teleporting.
+            let plant = self.holds[i].and_then(|world| {
+                let mut p = inverse.transform_point3(world);
+                if !(0.04..0.54).contains(&(p.x * side)) || !(0.32..1.).contains(&p.z) {
+                    return None;
                 }
-            }
-            let anchor = &mut self.holds[i];
-            let plant = inverse
-                .transform_point3(*anchor.get_or_insert_with(|| model.transform_point3(next)));
-            // Release early on a sharp turn, a transfer or a new terrain tile.
-            let valid = (0.04..0.54).contains(&(plant.x * side))
-                && (0.32..1.).contains(&plant.z)
-                && (plant.y - ground(plant.x, plant.z)).abs() < 0.32;
-            if !valid {
-                *anchor = None;
-            }
-            let mut wrist = if valid { plant.lerp(next, swing) } else { next };
+                let y = ground(p.x, p.z) + 0.085;
+                if (p.y - y).abs() >= 0.32 {
+                    return None;
+                }
+                if fine {
+                    p.y = y;
+                }
+                Some(p)
+            });
+            // No search while a valid grip carries the full weight.
+            let next = if let Some(held) = plant.filter(|_| swing == 0.) {
+                held
+            } else if fine {
+                shelf(side, false, &ground)
+            } else {
+                // Prefer a high shelf without crossing the other arm.
+                let mut next = Vec3::ZERO;
+                let mut best = f32::NEG_INFINITY;
+                for (width, reach) in [(0.23, 0.81), (0.34, 0.76), (0.17, 0.71)] {
+                    let x = width * side;
+                    let y = ground(x, reach);
+                    let score = y - (y - 0.72).abs() * 1.3;
+                    if score > best {
+                        best = score;
+                        next = Vec3::new(x, y + 0.085, reach - 0.04);
+                    }
+                }
+                next
+            };
+            let plant = plant.unwrap_or(next);
+            self.holds[i] = Some(model.transform_point3(plant));
+            let mut wrist = plant.lerp(next, swing);
             wrist.y += 0.16 * lift;
             wrist.x += side * 0.075 * lift;
             if let Some((_, t)) = self.pull() {
@@ -297,13 +355,14 @@ impl Scramble {
             if let Some((lost, t)) = self.loose {
                 let resume = smoothstep(1.02, 1.38, t);
                 if lost != i {
-                    return wrist.lerp(
-                        if valid { plant } else { next },
-                        smoothstep(0., 0.12, t) * (1. - resume),
-                    );
+                    return wrist.lerp(plant, smoothstep(0., 0.12, t) * (1. - resume));
                 }
-                let x = side * 0.39;
-                let replacement = Vec3::new(x, ground(x, 0.69) + 0.085, 0.69);
+                let replacement = if fine {
+                    shelf(side, true, &ground)
+                } else {
+                    let x = side * 0.39;
+                    Vec3::new(x, ground(x, 0.69) + 0.085, 0.69)
+                };
                 if (0.88..1.02).contains(&t) {
                     self.holds[i] = Some(model.transform_point3(replacement));
                 }
@@ -361,17 +420,17 @@ mod tests {
             let ground = |_: f32, z: f32| 0.75 * z;
             s.climb(7., 0., true, false, phase);
             s.advance(1., true, false);
-            let before = s.targets(Mat4::IDENTITY, phase, ground);
+            let before = s.targets(Mat4::IDENTITY, phase, false, ground);
             assert!(s.fragile(5., true, phase, 0., 1).is_none());
             let i = s.fragile(1.1, true, phase, 0., 1).unwrap();
-            assert_eq!(before, s.targets(Mat4::IDENTITY, phase, ground));
+            assert_eq!(before, s.targets(Mat4::IDENTITY, phase, false, ground));
             let planted = s.holds[1 - i].unwrap();
             assert!(s.fragile(0.25, true, phase, 0., 1).is_none());
-            let pulled = s.targets(Mat4::IDENTITY, phase, ground);
+            let pulled = s.targets(Mat4::IDENTITY, phase, false, ground);
             assert!(pulled[i].z < 0.4 && pulled[1 - i].distance(planted) < 0.001);
             assert!(s.counterweight() * pulled[i].x < 0.);
             s.fragile(0.7, true, phase, 0., 1);
-            let new = s.targets(Mat4::IDENTITY, phase, ground);
+            let new = s.targets(Mat4::IDENTITY, phase, false, ground);
             assert!(new[i].x.abs() > 0.37 && new[i].z > 0.65);
             s.fragile(0.5, true, phase, 0., 1);
             assert_eq!(s.counterweight(), 0.);
@@ -389,7 +448,7 @@ mod tests {
             for frame in 0..(16 * fps) {
                 let phase = (frame as f32 * dt * 0.7).fract();
                 s.strain(dt, 0.9, phase, 1.);
-                let hands = s.targets(Mat4::IDENTITY, phase, |_, z| z * 0.8);
+                let hands = s.targets(Mat4::IDENTITY, phase, false, |_, z| z * 0.8);
                 if s.effort.release() > 0.99 {
                     let i = s.effort.hand;
                     assert!(hands[i].z < 0.38 && hands[1 - i].z > 0.65);
@@ -450,15 +509,46 @@ mod tests {
     }
 
     #[test]
+    fn both_palms_choose_a_lip_above_the_boot_limit_and_track_refinement() {
+        let mut s = Scramble::default();
+        let rock = |x: f32, z: f32| {
+            if (x.abs() - 0.34).abs() < 0.06 && z >= 0.69 {
+                0.72
+            } else {
+                z * 0.85
+            }
+        };
+        for (i, phase) in [(0, 0.5), (1, 0.)] {
+            let p = s.targets(Mat4::IDENTITY, phase, true, rock)[i];
+            assert!((p.x.abs() - 0.34).abs() < 0.001 && (p.y - 0.805).abs() < 0.001);
+            let q = s.targets(Mat4::IDENTITY, phase + 0.1, true, |x, z| rock(x, z) + 0.08)[i];
+            assert!(q.distance(p + Vec3::Y * 0.08) < 0.001);
+            let backup = shelf(p.x.signum(), true, &rock);
+            assert!(backup.x.abs() > 0.37 && backup.x.signum() == p.x.signum());
+        }
+    }
+
+    #[test]
+    fn toe_finds_a_narrow_step_on_either_edge_without_following_a_spike() {
+        for side in [-1., 1.] {
+            assert_eq!(
+                toe_height(0., 0., |x, _| if x * side > 0.04 { 1. } else { 0. }),
+                0.055
+            );
+        }
+        assert_eq!(toe_height(0., 0., |x, _| 0.1 * x), 0.);
+    }
+
+    #[test]
     fn support_stays_on_the_same_shelf_while_the_other_hand_searches() {
         let mut s = Scramble::default();
         let ground = |_: f32, z: f32| 0.8 * z;
-        let start = s.targets(Mat4::IDENTITY, 0., ground);
+        let start = s.targets(Mat4::IDENTITY, 0., false, ground);
         let model = Mat4::from_translation(Vec3::new(0., 0.12, 0.15));
-        let next = s.targets(model, 0.19, ground);
+        let next = s.targets(model, 0.19, false, ground);
         assert!(model.transform_point3(next[1]).distance(start[1]) < 0.001);
         assert!(next[0].y > start[0].y);
-        let jump = s.targets(Mat4::from_translation(Vec3::X * 100.), 0.2, ground);
+        let jump = s.targets(Mat4::from_translation(Vec3::X * 100.), 0.2, false, ground);
         assert!(jump.iter().all(|p| p.x.abs() < 0.5));
     }
 }

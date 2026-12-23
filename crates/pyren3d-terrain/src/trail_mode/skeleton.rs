@@ -7,6 +7,7 @@
 
 use glam::{Mat4, Quat, Vec3};
 
+mod clearance;
 pub mod gesture;
 
 use super::anim::AnimWeights;
@@ -1207,6 +1208,59 @@ mod tests {
         let glb = parse_glb(RUNNER).expect("runner.glb parses");
         let rig = Rig::from_glb(&glb).expect("rig");
         (glb, rig)
+    }
+
+    #[test]
+    fn steep_contacts_keep_the_skinned_body_outside_the_rock() {
+        let (asset, rig) = rig();
+        let mesh = &asset.meshes[0];
+        for cross in [-0.55, 0., 0.55] {
+            let ground = |x: f32, z: f32| cross * x + 0.96 * z;
+            let n = Vec3::new(-cross, 1., -0.96).normalize();
+            for frame in 0..16 {
+                let phase = frame as f32 / 16.;
+                let mut pose = rig.sample(1, phase);
+                rig.foot_ik(
+                    &mut pose,
+                    &|x, z| ground(x, z).clamp(-0.5, 0.5),
+                    &|_, _| n,
+                    1.,
+                );
+                let wrists = [-0.26, 0.26].map(|x| Vec3::new(-x, ground(-x, 0.72) + 0.085, 0.72));
+                rig.scramble(&mut pose, wrists, 1., 0.);
+                if frame % 2 == 1 {
+                    rig.downclimb(&mut pose, phase, 1., ground);
+                }
+                rig.clear_slope(&mut pose, ground, 1.);
+                let skin = rig
+                    .skin_matrices(&pose)
+                    .iter()
+                    .map(Mat4::from_cols_array)
+                    .collect::<Vec<_>>();
+                let mut closest = f32::INFINITY;
+                for (i, p) in mesh.positions.iter().enumerate() {
+                    let mut q = Vec3::ZERO;
+                    for (&j, &w) in mesh.joints[i].iter().zip(&mesh.weights[i]) {
+                        q += skin[j as usize].transform_point3(Vec3::from_array(*p)) * w;
+                    }
+                    assert!(q.is_finite());
+                    closest = closest.min(q.dot(n));
+                }
+                assert!(
+                    closest > -0.035 && closest < 0.08,
+                    "{cross} at {phase}: {closest}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn level_paths_keep_the_original_gait() {
+        let (_, rig) = rig();
+        let mut pose = rig.sample(1, 0.4);
+        let before = rig.skin_matrices(&pose);
+        rig.clear_slope(&mut pose, |_, _| 0., 0.);
+        assert_eq!(before, rig.skin_matrices(&pose));
     }
 
     #[test]
