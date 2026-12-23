@@ -222,7 +222,8 @@ export function mountHands(row, command, refresh, openPack) {
 }
 
 // The first page sits at the right edge. Pull right to reveal the next one.
-export function pageAfterSwipe(index, dx) {
+export function pageAfterSwipe(index, dx, dy = 0) {
+  if (Math.abs(dx) <= Math.abs(dy)) return index;
   return Math.max(0, Math.min(2, index + (Math.abs(dx) >= 32 ? Math.sign(dx) : 0)));
 }
 
@@ -258,31 +259,28 @@ export function mobileActions(root, cancelHold) {
       const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
       settle = strip.animate([{ minHeight: height + "px" }, { minHeight: strip.clientHeight + "px" }], {
         fill: "backwards", easing: "ease-in-out", duration: reduce ? 0 : 240,
-        delay: index === 1 ? (reduce ? 550 : 370) : 0,
+        delay: index === 1 ? 650 : 0,
       });
     }
   }
   function drag(e) {
     if (!e.isPrimary || e.button !== 0 || e.target.closest("input,select")) return;
-    let horizontal;
     const start = pages[current];
     trackPanelDrag(e, () => {
       cancelHold();
       if (settle?.playState === "running") settle.pause();
       strip.setPointerCapture(e.pointerId);
     }, (dx, dy) => {
-      horizontal ??= Math.abs(dx) > Math.abs(dy);
-      if (horizontal) start.style.translate = dx * .45 + "px";
+      // A fingertip can drift vertically in the first few pixels.
+      start.style.translate = Math.abs(dx) > Math.abs(dy) ? dx * .45 + "px" : "";
     }, end => {
       start.style.translate = "";
       if (settle?.playState === "paused") settle.play();
       if (end.type !== "pointerup") return;
       const dx = end.clientX - e.clientX, dy = end.clientY - e.clientY;
-      if (!horizontal) {
-        if (!current && Math.abs(dy) > 32) strip.toggleAttribute("data-compact", dy > 0);
-        return;
-      }
-      const next = pageAfterSwipe(current, dx);
+      if (!current && Math.abs(dy) > 32 && Math.abs(dy) > Math.abs(dx))
+        strip.toggleAttribute("data-compact", dy > 0);
+      const next = pageAfterSwipe(current, dx, dy);
       if (next === current) return;
       show(next, true);
       if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
