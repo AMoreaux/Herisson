@@ -1764,8 +1764,12 @@ body[data-mobile][data-adventure]:not(:has(#race-hud[data-map])) {
   }
   &:has(#trail-pill:not([hidden])) {
     & #av-quick #av-feed { margin-top: 64px; }
-    /* Leave two lines above a fully extended sheet on short screens. */
+    /* Allow extra wrapping with the watch and wider fallback fonts. */
     --alert-clearance: 178px;
+    @media (orientation: portrait) and (max-width: 380px) {
+      & #trail-pill { font-size: 13px; padding-inline: 8px; }
+      &:has(#av-compass .av-fold:not([hidden])) { --alert-clearance: 214px; }
+    }
     @media (orientation: landscape) and (max-height: 540px) {
       --alert-clearance: 110px;
     }

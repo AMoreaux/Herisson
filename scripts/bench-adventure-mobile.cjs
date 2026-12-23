@@ -376,12 +376,15 @@ async function checkFollowAlert(page) {
     for (const watch of [false, true]) {
       await page.evaluate(({ compass, watch }) => {
         compass.update({ adventure: true, journal: { position: [0, 0], heading: 0, watch } });
-        const pill = document.querySelector("#trail-pill").getBoundingClientRect();
+        const message = document.querySelector("#trail-pill");
+        // Exercise wrapping even when the host platform has a narrow fallback font.
+        message.style.letterSpacing = watch && innerWidth === 320 ? "1.5px" : "";
+        const pill = message.getBoundingClientRect();
         if (!pill.width || pill.left < 0 || pill.right > innerWidth) throw Error("Follow alert off screen");
         for (const control of document.querySelectorAll("#av-compass button:not([hidden]), #rh-mobile, #av-celebration")) {
           const box = control.getBoundingClientRect();
           if (box.width && pill.right > box.left && pill.left < box.right && pill.top < box.bottom && pill.bottom > box.top)
-            throw Error("Follow alert overlaps " + (control.id || control.className));
+            throw Error(`Follow alert overlaps ${control.id || control.className} at ${innerWidth}x${innerHeight}, watch=${watch}, alert=${pill.width}x${pill.height}, top=${box.top}`);
         }
       }, { compass, watch });
     }
