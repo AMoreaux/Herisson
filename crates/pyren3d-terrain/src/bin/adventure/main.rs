@@ -31,6 +31,13 @@ use world::World;
 type Point = [f64; 2];
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Belay {
+    anchor: String,
+    since: i64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Batch {
     protocol: u16,
     trip: String,
@@ -42,6 +49,7 @@ struct Batch {
     inventory: Option<Pack>,
     award: Option<Value>,
     team: u8,
+    belay: Option<Belay>,
     roster: String,
     line: Option<String>,
     inputs: Vec<Input>,
@@ -219,7 +227,14 @@ fn simulate_with(
                         return Err("Accès à la voie invalide.".into());
                     }
                     run.rt.control.set_intensity(effort);
-                    let result = s.journey.step_climb(&mut run, &mut s.pack, order, false)?;
+                    let anchor = b
+                        .belay
+                        .as_ref()
+                        .filter(|grant| b.team > 1 && ms >= grant.since)
+                        .map(|grant| grant.anchor.as_str());
+                    let result =
+                        s.journey
+                            .step_with_belay(&mut run, &mut s.pack, order, false, anchor)?;
                     s.at = [result.position[0], result.position[1]];
                     s.slope.reset();
                 } else if let Input::Walk { aim, effort, boost } = input {
@@ -287,7 +302,7 @@ fn simulate_with(
     Ok(
         json!({"protocol":PROTOCOL,"saved":saved,"inventory":s.pack,"positions":positions,"proofs":proofs,"duration":duration,
         "deferredMs":deferred_ms,"display":{"consumed":consumed,"position":s.at,"seconds":run.clock_s,"distance":run.rt.session.distance_m,
-            "team":b.team,"drops":s.journey.drops,"achievements":s.journey.achievements(),"rest":s.journey.rest_info(),
+            "relay":s.journey.belay_anchor(&run, &s.pack),"team":b.team,"drops":s.journey.drops,"achievements":s.journey.achievements(),"rest":s.journey.rest_info(),
             "at":s.book.shelter_access(&w.atlas,s.at).map(|site|&site.id),"incident":s.journey.incident(),
             "equipment":{"harness":s.pack.harness_on(),
                 "rope":u8::from(s.pack.has_rope())},"live":run.wx_now().is_some()}}),

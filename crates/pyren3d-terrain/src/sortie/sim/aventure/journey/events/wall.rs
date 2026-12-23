@@ -187,7 +187,12 @@ fn risks(
     let ice = matches!(pitch.technique, Technique::SteepIce);
     let rope = matches!(pitch.technique, Technique::EquippedRock | Technique::Rappel);
     let difficulty = 0.5 + pitch.difficulty;
-    let slip = if env.party >= 2 {
+    let protected = match pitch.technique {
+        Technique::EquippedRock => env.belayed,
+        Technique::Rappel => false,
+        _ => true,
+    };
+    let slip = if env.party >= 2 && protected {
         Incident::Caught
     } else {
         Incident::Slip
@@ -339,6 +344,8 @@ mod tests {
         let mut wet = env;
         wet.rain = true;
         wet.party = 2;
+        assert_eq!(risks(&p, wet, 0., 0., 0)[2].0, Incident::Slip);
+        wet.belayed = true;
         let team = risks(&p, wet, 0.8, 0., 4);
         assert_eq!(dry[2].0, Incident::Slip);
         assert_eq!(team[2].0, Incident::Caught);

@@ -30,6 +30,8 @@ create table realtime.messages(extension text);
 \i supabase/migrations/20261219121000_adventure_presence.sql
 \i supabase/migrations/20261219122000_adventure_party.sql
 \i supabase/migrations/20261219125500_adventure_passages.sql
+\i supabase/migrations/20261219123000_adventure_records.sql
+\i supabase/migrations/20261219130000_adventure_verified.sql
 
 insert into auth.users select ('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid
    from generate_series(4,5) i;
@@ -50,6 +52,7 @@ insert into public.adventure_saves(owner_id,adventure_id,revision,write_id,paylo
 \i supabase/migrations/20261219140000_adventure_equipment.sql
 \i supabase/migrations/20261221123000_adventure_calendar.sql
 \i supabase/migrations/20261222130000_adventure_expeditions.sql
+\i supabase/migrations/20261223110000_adventure_belay.sql
 
 -- Upgrade an existing save, then check personal equipment without changing the fixtures.
 begin;
