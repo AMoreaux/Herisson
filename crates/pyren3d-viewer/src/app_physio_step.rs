@@ -10,7 +10,7 @@ use pyren3d_terrain::sortie::sim::GearBlock;
 use pyren3d_terrain::trail_mode::movement::Following;
 use pyren3d_terrain::trail_mode::snap::SnapStatus;
 use pyren3d_terrain::trail_mode::spec::BACK_FACTOR;
-use pyren3d_terrain::trail_mode::speed::{free_step_with, RunKeys, Terrain};
+use pyren3d_terrain::trail_mode::speed::{free_step_with, Blocked, RunKeys, Terrain};
 
 impl App {
     pub(super) fn trail_drive_frame(&mut self, dt: f64) {
@@ -372,6 +372,50 @@ impl App {
         if changed {
             self.trail.stats.low = None;
             show_shore(free.swimming);
+        }
+        // A finer tile may reveal a slope after departure. Retry only
+        // the current leg, from the last legal position, at normal pace.
+        if can_walk && matches!(free.blocked, Some(Blocked::Slope(_))) {
+            if pursuit.is_some() {
+                let a = self.trail.adventure.as_mut().unwrap();
+                if a.follow.as_mut().unwrap().detour(&world, p) {
+                    free.blocked = None;
+                } else {
+                    a.follow = None;
+                    ui::show_pill("Suivi interrompu · pente trop raide", 4., true, now_s());
+                }
+            } else if gps.is_some() {
+                let a = self.trail.adventure.as_ref().unwrap();
+                let known = a.rendezvous.as_ref().map(|_| {
+                    let mut cells = a.known_cells();
+                    cells.insert(a.atlas.cell(p));
+                    cells
+                });
+                let allowed = |line: &[[f64; 2]]| {
+                    known
+                        .as_ref()
+                        .is_none_or(|cells| a.atlas.known_line(cells, line))
+                        && line
+                            .windows(2)
+                            .all(|w| a.journey.blocked(&a.physio.run, w[0], w[1]).is_none())
+                };
+                if let Some(line) = crate::adventure_route::reroute(
+                    &world,
+                    &self.trail.walk,
+                    &before,
+                    &mut self.nav.route,
+                    allowed,
+                ) {
+                    free.blocked = None;
+                    self.trail.walk.start(&mut free, line);
+                    self.trail.free = free;
+                    self.clear_gps_ribbon();
+                    self.refresh_adventure_eta();
+                    self.save_adventure();
+                    self.trail_place_free();
+                    return step;
+                }
+            }
         }
         // A blocked passage stops steering but is not an arrival. Capture
         // the unconsumed bends before losing the runner's target.

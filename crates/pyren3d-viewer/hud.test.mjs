@@ -445,6 +445,9 @@ test("mobile action swipes leave short gestures alone and stop at either end", (
   assert.equal(pageAfterSwipe(1, +60), 2);
   assert.equal(pageAfterSwipe(2, +60), 2);
   assert.equal(pageAfterSwipe(1, 16), 1);
+  assert.equal(pageAfterSwipe(0, 2, 8), 0);
+  assert.equal(pageAfterSwipe(0, 110, 8), 1);
+  assert.equal(pageAfterSwipe(1, 45, 70), 1);
   assert.equal(pageAfterSwipe(1, -42), 0);
   assert.equal(pageAfterSwipe(0, -100), 0);
 });
@@ -511,6 +514,9 @@ test("un détour conserve le nom du trajet et distingue arrêt et annulation", (
   });
   assert.deepEqual(walkBanner(walk), {
     active: false, resume: true, name: "Boucle des prairies", detail: "Guidage en pause",
+  });
+  assert.deepEqual(walkBanner({ ...walk, journal: { following: "bob" } }), {
+    active: false, resume: true, name: "Boucle des prairies", detail: "Suivi du partenaire",
   });
   assert.equal(walkBanner({ ...walk, adventure: false }), null);
   assert.equal(walkBanner({ adventure: true, walkRemaining: null }), null);

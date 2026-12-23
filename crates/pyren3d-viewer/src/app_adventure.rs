@@ -260,6 +260,15 @@ enum ReturnToHut {
     Death,
 }
 
+impl Adventure {
+    fn finish_suspended_route(&mut self) {
+        self.suspended.take_if(|(path, name)| {
+            path.last()
+                .is_some_and(|&end| self.book.finished_route(&self.atlas, name, end))
+        });
+    }
+}
+
 impl App {
     fn check_adventure(&self, s: &LocalSave) -> Result<(), &'static str> {
         if s.format > 2
@@ -652,6 +661,7 @@ impl App {
             places,
             |[x, y]| pyren3d_terrain::ground_height(&layout, &self.heights, x, y).map(f64::from),
         );
+        a.finish_suspended_route();
         // Old saves may have visited publicly named summits without a known entry.
         a.book.known.extend(
             a.atlas
@@ -864,6 +874,9 @@ impl App {
                     .push_str(&format!(" · Panorama · {discovered} repère(s)"));
                 feed("view", &format!("Panorama · {discovered} repère(s)"), 0);
             }
+        }
+        if dirty {
+            a.finish_suspended_route();
         }
         if dirty || discovered > 0 {
             self.label_view = None;

@@ -104,6 +104,12 @@ impl Site {
             .min_by(|a, b| distance(*a, p).total_cmp(&distance(*b, p)))
             .unwrap_or(self.xy)
     }
+    /// Match the saved endpoint as well as the label, including namesakes
+    /// and lakes with more than one possible shore arrival.
+    pub fn matches_route(&self, name: &str, end: Point) -> bool {
+        self.name == name && distance(end, self.target(end)) < 1.
+    }
+
     pub fn reached(&self, p: Point, height: impl Fn(Point) -> Option<f64>) -> bool {
         self.near(p) <= 25.
             && (self.family == "lac"
@@ -313,6 +319,16 @@ impl Book {
     /// A stamp cannot be repeated until the player leaves this site's perimeter.
     pub fn present(&self, id: &str) -> bool {
         self.shelter.as_deref() == Some(id) || self.inside.contains(id)
+    }
+
+    /// A collective stamp can arrive while standing still, or be restored
+    /// on reload. Past discoveries elsewhere do not end a new trip.
+    pub fn finished_route(&self, atlas: &Atlas, name: &str, end: Point) -> bool {
+        self.inside.iter().chain(&self.shelter).any(|id| {
+            atlas
+                .get(id)
+                .is_some_and(|site| site.matches_route(name, end))
+        })
     }
 
     pub fn knows(&self, id: &str) -> bool {
@@ -672,6 +688,24 @@ mod tests {
         });
         assert!(book.mark_arrival(aneto, 220));
         assert_eq!(book.current.arrivals[&aneto.id], 75);
+    }
+
+    #[test]
+    fn only_a_validated_arrival_clears_the_corresponding_route() {
+        let atlas = catalog();
+        let summit = atlas.get("sommet:node/4252339778").unwrap();
+        let mut book = Book::default();
+        let [x, y] = summit.xy;
+        let here = [x + 18., y];
+        book.walk(&atlas, here, 50, |_| Some(3200.), |_| false);
+        assert!(!book.finished_route(&atlas, &summit.name, summit.xy));
+        assert!(book.mark_arrival(summit, 55));
+        let mut book: Book = serde_json::from_slice(&serde_json::to_vec(&book).unwrap()).unwrap();
+        assert!(book.finished_route(&atlas, &summit.name, summit.xy));
+        assert!(!book.finished_route(&atlas, "Boucle", summit.xy));
+        assert!(!book.finished_route(&atlas, &summit.name, here));
+        book.advance(&atlas, [x + 55., y], 100, |_| Some(3200.));
+        assert!(!book.finished_route(&atlas, &summit.name, summit.xy));
     }
 
     #[test]

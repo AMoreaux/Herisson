@@ -30,6 +30,8 @@ mod adventure_poles;
 #[cfg(any(target_arch = "wasm32", test))]
 mod adventure_powder;
 #[cfg(any(target_arch = "wasm32", test))]
+mod adventure_route;
+#[cfg(any(target_arch = "wasm32", test))]
 mod adventure_scramble;
 #[cfg(any(target_arch = "wasm32", test))]
 mod adventure_scree;
