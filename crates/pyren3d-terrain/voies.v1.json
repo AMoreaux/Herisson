@@ -40,6 +40,7 @@
     },
     {
       "id": "ecole",
+      "school": true,
       "name": "Le Mur école",
       "kind": "rock",
       "difficulty": 0.25,
@@ -73,6 +74,18 @@
         [2113.2, 3679.85, 2408.03],
         [2116.82, 3673.86, 2416.21],
         [2120.44, 3667.87, 2424.0]
+      ]
+    },
+    {
+      "id": "prairie",
+      "school": true,
+      "name": "Le Rocher de la prairie",
+      "kind": "rock",
+      "difficulty": 0.15,
+      "ropeM": 40,
+      "anchors": [
+        [3387.79, 6620.73, 1390.45],
+        [3387.79, 6607.73, 1401.42]
       ]
     }
   ],

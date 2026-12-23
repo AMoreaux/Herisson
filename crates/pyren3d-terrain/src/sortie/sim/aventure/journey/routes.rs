@@ -4,6 +4,7 @@ pub(super) struct Route {
     pub(super) name: &'static str,
     pub(super) difficulty: f64,
     pub(super) anchors: &'static [[f64; 3]],
+    pub(super) school: bool,
     rope_m: Option<u16>,
 }
 

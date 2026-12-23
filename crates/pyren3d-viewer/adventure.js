@@ -50,6 +50,8 @@ export function mapPlace(place, route, enter = false) {
     : [metres(place.distance) + " à vol d’oiseau"];
   const services = place.ice
     ? `Cascade fictive · ${Number(place.total)} longueurs. En hiver, le gel doit atteindre le pied de la voie. Vérifie le kit Glace raide dans ton sac. Retour en désescalade uniquement.`
+    : place.school
+    ? `Initiation · ${Number(place.total)} longueur${place.total === 1 ? "" : "s"} · Corde de ${Number(place.rope)} m dans le jeu. Prêt gratuit en boutique au refuge gardé.`
     : place.kind === "rock"
     ? `${Number(place.total)} longueurs · Corde de ${Number(place.rope)} m minimum dans le jeu. Vérifie le kit Voie équipée dans ton sac. Rejoins le pied à vue. Arrêt à chaque relais.`
     : place.kind === "ferrata"
@@ -66,7 +68,9 @@ export function mapPlace(place, route, enter = false) {
 export function wallPlan(plan, gps) {
   if (!Number.isFinite(plan?.length)) return "";
   const time = plan.seconds > 0 ? " · ≈ " + clock(Math.ceil(plan.seconds / 3.25)) : "";
-  const gear = plan.equipped ? "Matériel prêt" : "Vérifie ton équipement et tes mains";
+  const gear = plan.schoolKit ? (plan.equipped ? "Kit réservé sur place" : "Kit réservé · Libère tes deux mains")
+    : plan.school && !plan.equipped ? "Réserve le kit gratuit au refuge ou prépare ton matériel personnel."
+    : plan.equipped ? "Matériel prêt" : "Vérifie ton équipement et tes mains";
   return "<p>Paroi seule, hors pauses et imprévus · " + metres(plan.length) + " · D+ " + num(plan.gain) + " m" + time +
     "</p><p>" + gear + (plan.closure ? " · " + esc(plan.closure) : "") + "</p>" +
     (gps ? '<div class="av-wall-path"><button data-path="approach">Approche GPS</button><button data-path="bypass">Contourner</button></div><p role="status" hidden></p>' : "");
@@ -951,6 +955,11 @@ export function adventureDesk(stopWalk) {
       }
       if (av === "quest-start") return travel(id, "gps", true);
       if (av === "quest-pack") return selectQuest(id, command("info", { view: "reserve" }).pack);
+      if (av === "school-kit") {
+        if (e.detail > 1 || !state.here?.guarded || state.store) return;
+        const reserve = !state.journey.schoolKit;
+        return change("school-kit", { reserve }, reserve ? "Kit réservé · Cherche Le Rocher de la prairie sur la carte" : "Réservation annulée");
+      }
       if (av === "tablet") return change("buy", { id: "pastille-eau" }, "Pastille de purification · −1 goutte");
       if (av === "quest-buy") {
         const offer = gear.stock?.shop.find(i => i.id === id);
@@ -1374,12 +1383,12 @@ export function adventureDesk(stopWalk) {
   function wallChoices(r) {
     const top = r.section === r.total;
     const relay = r.section > 0 && !top;
-    const kit = r.ice ? "Glace raide · Casque, baudrier et crampons équipés, piolet en main" : `Corde de ${r.rope} m minimum`;
+    const kit = r.schoolKit ? "Kit réservé sur place · Garde les mains libres" : r.ice ? "Glace raide · Casque, baudrier et crampons équipés, piolet en main" : `Corde de ${r.rope} m minimum`;
     const closed = r.closure;
     const partners = relay && r.relay && live.journal.size > 1 ? partyUI?.relayPartners() || [] : [];
     const active = partners.find(p => p.active);
     wall.innerHTML = `<header><h2 id="av-wall-title">${esc(r.name)}</h2></header>
-      <div class="av-scroll"><p>Voie fictive · ${r.total} longueurs · ${esc(kit)}</p>
+      <div class="av-scroll"><p>Voie fictive · ${r.total} longueur${r.total === 1 ? "" : "s"} · ${esc(kit)}</p>
       ${closed ? "<p>" + esc(r.closure) + "</p>" : ""}
       ${relay ? "<p>Repos au relais " + r.section + ". Tu récupères tant que le temps avance.</p>" : ""}
       ${partners.length ? `<p>${active ? "Tu assures " + esc(active.name) + ". Quitter le relais met fin à l’assurage." : "Reste ici pour retenir une glissade sur une longueur voisine."}</p>
