@@ -625,6 +625,17 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
   min-height: 0;
   flex: 1;
 }
+.av-school {
+  margin-bottom: 10px;
+  line-height: 1.4;
+}
+.av-school summary {
+  cursor: pointer;
+  padding: 10px 0;
+  color: #ffb078;
+  font-weight: 700;
+}
+.av-school p { margin: 0 0 10px; }
 .av-shop-name {
   padding: 12px var(--pad) 0;
   color: var(--av-muted);

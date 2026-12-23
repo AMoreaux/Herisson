@@ -720,6 +720,20 @@ impl Pack {
         hot_meal: bool,
         cmd: &Value,
     ) -> Result<()> {
+        if cmd["op"] == "school-kit" {
+            shelter(refuge).ok_or(HUT)?;
+            if self.busy_s() != 0
+                || run.rt.sleep.sleeping()
+                || run.rt.paused
+                || journey.resting()
+                || journey.on_climb()
+                || journey.waiting()
+            {
+                return Err(BUSY);
+            }
+            journey.school_kit = cmd["reserve"].as_bool().ok_or(INVALID)?;
+            return Ok(());
+        }
         if cmd["op"] == "buy" && cmd["id"] != "pastille-eau" {
             let item = cmd["id"].as_str().and_then(product).ok_or(UNKNOWN)?;
             if !item.unlocked(journey, confirmed) {

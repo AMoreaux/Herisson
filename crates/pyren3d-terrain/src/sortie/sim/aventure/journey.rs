@@ -90,6 +90,9 @@ pub struct Journey {
     autonomous_returns: u32,
     #[serde(default)]
     starter_received: bool,
+    // A reservation for equipment kept at the school wall, never personal stock.
+    #[serde(default)]
+    pub(super) school_kit: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     distress_s: Option<f64>,
     #[serde(default)]
@@ -200,6 +203,7 @@ impl Journey {
             granted = pack.starter_kit(run)?;
             self.starter_received = true;
         }
+        self.school_kit = false;
         let bonus = std::mem::take(&mut self.pending_return);
         if bonus > 0 {
             self.autonomous_returns += 1;
@@ -428,7 +432,7 @@ impl Journey {
         json!({
             "level":self.level(),"pendingReturn":self.pending_return,"autonomousReturns":self.autonomous_returns,
             "guide":self.sponsored(),"guideCount":self.guide_progress(),"guideTarget":Self::GUIDE_TARGET,
-            "drops":self.drops, "earned":self.outing.earned_units/DROP, "rewards":rewards::ui(),
+            "schoolKit":self.school_kit,"drops":self.drops, "earned":self.outing.earned_units/DROP, "rewards":rewards::ui(),
             "activeS":self.active_s, "distanceM":self.distance_m, "ascentM":self.ascent_m, "descentM":self.descent_m,
             "vo2max":active.vo2max, "nextVo2max":self.vo2max(),
             "skills":self.experience.ui(active.aptitudes), "mountainSkills":self.practice.ui(),

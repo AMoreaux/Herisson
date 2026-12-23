@@ -12,7 +12,7 @@ const snapshots = JSON.parse(execFileSync("cargo", [
 async function exercise(samples) {
   const { adventureDesk } = await import("/adventure.js");
   const cableOrders = [], wallOrders = [];
-  let journalReads = 0;
+  let journalReads = 0, schoolKit = false;
   let thumbnails = 0, hidden = 0, comparisons = 0, visits = 0, north = 0, toggles = 0;
   const clear = CanvasRenderingContext2D.prototype.clearRect;
   CanvasRenderingContext2D.prototype.clearRect = function (...args) {
@@ -23,6 +23,10 @@ async function exercise(samples) {
   window.pyren3dCourse = raw => {
     const { op, view, id } = JSON.parse(raw);
     if (op === "preview" && JSON.parse(raw).wall === "bypass") return JSON.stringify({access:{reason:"Détour fermé"}});
+    if (op === "school-kit") {
+      schoolKit = JSON.parse(raw).reserve;
+      return "{}";
+    }
     if (op === "wall-plan") return JSON.stringify({ length: 31, gain: 23, seconds: 650, equipped: true });
     if (op === "sacs-map") return JSON.stringify({
       xy: [-6588.65, -4540.09], name: "Sacs · Catalogue",
@@ -62,7 +66,7 @@ async function exercise(samples) {
     }
     if (view === "map") throw Error("Unexpected full map request");
     return JSON.stringify({
-      avatar: { skin: 0, hair: 0, shorts: 0 }, status: {}, journey: { drops: 300 },
+      avatar: { skin: 0, hair: 0, shorts: 0 }, status: {}, journey: { drops: 300, schoolKit },
       here: { guarded: true, name: "Hospice de France" }, pack: samples[view],
     });
   };
@@ -154,7 +158,7 @@ async function exercise(samples) {
   if (visits !== 2) throw Error("Unexpected pin refresh count");
   at(".av-north").click();
   if (north !== 1) throw Error("Missing north command");
-  for (const [id, kit] of [["ecole", "40 m"], ["eperon", "60 m"], ["orgues", "Glace raide"]]) {
+  for (const [id, kit] of [["prairie", "1 longueur ·"], ["ecole", "40 m"], ["eperon", "60 m"], ["orgues", "Glace raide"]]) {
     const route = samples.routes.find(r => r.id === id);
     at("#av-visit-" + id).click();
     const card = at("#av-place");
@@ -245,6 +249,12 @@ async function exercise(samples) {
     throw Error("Climbing journal did not refresh once or overflowed");
   at('#av-dialog [data-av=close]').click();
   at("#av-quick [data-av=shop]").click();
+  for (const reserve of [true, false]) {
+    at(".av-school summary").click();
+    at("[data-av=school-kit]").click();
+    if (schoolKit !== reserve || at(".av-school summary").textContent.includes("Kit réservé") !== reserve)
+      throw Error("School loan did not refresh");
+  }
   return metrics;
 }
 
