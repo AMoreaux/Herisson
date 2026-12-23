@@ -1,5 +1,5 @@
 import { coursePip } from "./course-pip.js";
-import { mountHands, mobileActions } from "./hud-hands.js";
+import { mountHands, mobileActions, drawPocketItems, pocketArt } from "./hud-hands.js";
 import { hudLayout } from "./hud-layout.js";
 import { localReadings, mountReadings } from "./race-vitals.js";
 import { adventureCommand, adventureDesk, packStatus } from "./adventure.js";
@@ -241,7 +241,7 @@ function quickButton(id, slot) {
   const key = slot.key ? `<kbd>${slot.key}</kbd>` : "";
   return press(
     "quick:" + id,
-    `${key}<svg viewBox="0 0 32 32" aria-hidden="true">${quickArt[slot.art]}</svg><span></span>`,
+    slot.item ? key + pocketArt(slot.item) + "<span></span>" : `${key}<svg viewBox="0 0 32 32" aria-hidden="true">${quickArt[slot.art]}</svg><span></span>`,
     `id="rh-quick-${id}" data-kind="${slot.kind}"` + (slot.key ? ` aria-keyshortcuts="${slot.key}"` : ""),
   );
 }
@@ -286,38 +286,29 @@ export function quickActions(s, buttons) {
   if (s.adventure) {
     const { fill, cup, equipment } = s.quick;
     const items = equipment?.items || [];
-    if (equipment?.snackCapacity) {
-      const snack = items.find(i => i.slot === "jacket");
-      add("jacket", snack || {}, {
-        kind: snack ? "eat" : "pack", art: "food", key: "3",
-        badge: snack ? "Poche ×" + snack.qty : "Poche vide",
-        label: snack ? "Manger · " + snack.name + " ×" + snack.qty : "Remplir la poche de veste",
-      });
-      actions.jacket.itemId = snack?.id;
-    }
-    const pocketNames = { waist: "Ceinture", coatleft: "Veste G", coatright: "Veste D", shortleft: "Short G", shortright: "Short D", shortback: "Short dos", sideleft: "Côté G", sideright: "Côté D" };
-    let flask = 0;
-    for (const item of items) {
-      const pocket = item.quick && pocketNames[item.slot];
-      if (pocket && item.kind === "food") {
-        add(item.slot, item, { kind:"eat", art:"food", badge:pocket + " ×" + item.qty,
-          label:"Manger · " + pocket + " · " + item.name });
-        actions[item.slot].itemId = item.id;
-        continue;
-      }
-      if (item.kind !== "bottle" || !(item.hose || pocket || ["pocket", "flaskright"].includes(item.slot))) continue;
-      const number = item.slot === "flaskright" ? 2 : item.slot === "pocket" ? ++flask : null;
-      const title = item.hose ? "Tuyau" : pocket || "Flasque " + number;
-      const id = item.hose ? "hose" : pocket ? item.slot : "flask-" + number;
-      const amount = item.waterMl ? num(item.waterMl) + " ml" : "Vide";
-      const risk = item.waterMl && item.untreated ? " · Risque de nausée" : "";
+    const pockets = ["jacket", "hose", "pocket", "flaskright", "waist", "coatleft", "coatright", "shortleft", "shortright", "shortback", "sideleft", "sideright"];
+    const carried = items.filter(i => i.qty !== 0 && i.quick !== false &&
+      (i.hose || (pockets.includes(i.slot) && (i.quick || ["jacket", "pocket", "flaskright"].includes(i.slot)))));
+    const order = i => pockets.indexOf(i.hose ? "hose" : i.slot);
+    carried.sort((a,b) => order(a) - order(b));
+    let flask = 0, index = 0;
+    for (const item of carried) {
+      const bottle = item.kind === "bottle";
+      const kind = bottle ? "drink" : item.kind === "food" ? "eat" : item.kind === "battery" ? "battery"
+        : item.id === "couverture" ? "blanket" : "inspect";
+      const verb = { drink: "Boire", eat: "Manger", battery: "Changer la batterie", blanket: "Déplier", inspect: "Examiner" }[kind];
+      const risk = bottle && item.waterMl && item.untreated ? " · Risque de nausée" : "";
+      const amount = bottle ? item.waterMl ? num(item.waterMl) + " ml" : "Vide" : "×" + item.qty;
+      const base = item.hose ? "hose" : item.slot === "pocket" ? "flask-" + (++flask)
+        : item.slot === "flaskright" ? "flask-2" : item.slot;
+      const id = actions[base] ? base + "-" + index : base;
+      const empty = bottle && !item.waterMl;
       add(id, item, {
-        kind: "drink", art: "water", key: item.hose ? "4" : number ? String(4 + number) : undefined,
-        badge: title + " · " + amount + risk,
-        label: "Boire · " + title + " · " + item.name + " · " + amount + risk,
-        reason: !item.waterMl && title + " vide",
+        kind, key: "34567890"[index++], art: bottle ? "water" : "food",
+        badge: amount + risk, label: (empty ? "" : verb + " · ") + item.name + " · " + amount + risk,
+        reason: empty && item.name + " vide",
       });
-      actions[id].itemId = item.id;
+      Object.assign(actions[id], { itemId: item.id, item });
     }
     if (cup) add("cup", {}, {
       badge: "Eau gratuite", label: "Boire gratuitement au refuge · " + num(cup) + " ml",
@@ -327,6 +318,13 @@ export function quickActions(s, buttons) {
       label: fill.raw ? "Remplir sans traiter · risque en buvant" : fill.tablet ? "Remplir avec une pastille" : fill.filter ? "Filtrer et remplir les flasques" : "Remplir les flasques",
       reason: !fill.allowed && "Emporte une flasque filtrante pour utiliser cette source",
     });
+    for (const slot of Object.values(actions)) {
+      const reason = slot.item?.handError || equipment?.handErrors?.[slot.kind];
+      if (!slot.enabled || !reason || slot.kind === "inspect") continue;
+      slot.enabled = false;
+      slot.handBlocked = reason;
+      slot.label += " · " + reason;
+    }
     return actions;
   }
   function garment(item, key) {
@@ -1094,7 +1092,8 @@ function init() {
       supplyUntil = performance.now() + 3200;
     }
     tick();
-  }, () => activate("gear"));
+  }, id => id ? by("av-quick").dispatchEvent(new CustomEvent("inspect-pocket", { detail: id })) : activate("gear"));
+  hands.bindPockets(by("rh-slots"));
   const pages = mobileSheet && mobileActions(root, hands.cancel);
   const layout = hudLayout(root, hands.cancel, setExpanded);
   const adventure = adventureDesk(() => control("stop-walk"), step => {
@@ -1209,21 +1208,25 @@ function init() {
       auto.firstElementChild.innerHTML = icon(follow.icon);
     }
     // Keep focus and pointer capture through the frequent state refreshes.
-    const layout = slots.map(([id, slot]) => id + slot.art + slot.kind + (slot.itemId || "")).join("/");
+    const layout = slots.map(([id, slot]) => id + slot.art + slot.kind + slot.key + (slot.itemId || "")).join("/");
     if (layout !== slotLayout) {
       by("rh-slots").innerHTML = slots.map(([id, slot]) => quickButton(id, slot)).join("");
+      if (s.adventure && s.quick?.equipment) drawPocketItems(by("rh-slots"), s.quick.equipment);
       slotLayout = layout;
     }
     for (const [id, slot] of slots) {
       const button = by("rh-quick-" + id);
       if (button.getAttribute("aria-label") !== slot.label) button.setAttribute("aria-label", slot.label);
       if (slot.itemId && button.title !== slot.label) button.title = slot.label;
+      button.toggleAttribute("data-risk", !!(slot.item?.untreated && slot.item.waterMl));
       const current = s.vitals?.current;
       button.toggleAttribute("data-need", !!s.adventure && slot.enabled &&
         ((slot.kind === "eat" && current?.carbs <= 250) ||
          (slot.kind === "drink" && current?.water <= -1000 && !s.vitals.dilution)));
       if (button.lastElementChild.textContent !== slot.badge) button.lastElementChild.textContent = slot.badge;
-      button.toggleAttribute("disabled", !slot.enabled);
+      button.toggleAttribute("disabled", !slot.enabled && !slot.handBlocked);
+      if (slot.handBlocked) button.setAttribute("aria-disabled", "true");
+      else button.removeAttribute("aria-disabled");
       if (!s.adventure && slot.kind !== "water" && slot.kind !== "food" && button.ariaPressed !== String(slot.worn)) {
         button.ariaPressed = String(slot.worn);
       }
@@ -1240,15 +1243,22 @@ function init() {
       return;
     }
     const slot = quickActions(live, live.adventure ? [] : packActions())[action.slice("quick:".length)];
+    if (slot?.handBlocked) {
+      supplyNotice = slot.handBlocked;
+      supplyUntil = performance.now() + 2200;
+      return tick();
+    }
     if (!slot?.enabled) return;
     if (live.adventure) {
       if (hands.menu.open) return;
       try {
-        if (slot.kind === "pack") return activate("gear");
+        if (slot.kind === "inspect") return hands.inspect(by("rh-quick-" + action.slice(6)), slot.itemId);
         adventureCommand(slot.kind, { id: slot.itemId });
         supplyNotice = {
           drink: "Gorgée prise · absorption en cours",
           eat: "Portion consommée · digestion en cours",
+          battery: "Batterie remplacée",
+          blanket: "Couverture dépliée",
           cup: "Eau du refuge · absorption en cours",
           fill: "Remplissage en cours",
         }[slot.kind];

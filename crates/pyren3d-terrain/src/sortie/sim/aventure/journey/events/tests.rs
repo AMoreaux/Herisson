@@ -534,3 +534,52 @@ fn grace_period_keeps_guidance_without_triggering_a_slide() {
     j.events.observe(&run, env, 0.5, -0.8, 0., 2000., 1.);
     assert_eq!(j.footing_warning(), None);
 }
+
+#[test]
+fn occupied_hands_do_not_spend_care_or_block_rescue() {
+    let mut run = runner();
+    let mut j = Journey::default();
+    let mut pack = Pack::default();
+    j.drops = 50000;
+    for id in [
+        "salomon-adv-skin-5",
+        "trousse",
+        "pansement",
+        "kiprun-trail-carbone-120",
+    ] {
+        pack.apply(
+            &mut run,
+            &mut j.drops,
+            Some(crate::aventure_atlas::FIRST_HUT),
+            false,
+            &json!({"op":"buy","id":id}),
+        )
+        .unwrap();
+    }
+    assert!(pack.hands().iter().all(Option::is_some));
+    j.events.open(Incident::Blister, run.clock_s);
+    let q = j.incident();
+    let choices = q["choices"].as_array().unwrap();
+    let care = choices.iter().find(|c| c["item"] == "pansement").unwrap();
+    assert_eq!(
+        j.decide(&mut run, &mut pack, care["id"].as_str().unwrap()),
+        Err("Libère tes deux mains.")
+    );
+    assert_eq!(pack.count("pansement"), 1);
+    assert!(j.waiting());
+    j.bind_incident("trip", &pack);
+    assert!(j.incident()["choices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|c| c["item"].is_null()));
+    let answer = j.incident()["choices"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    j.decide(&mut run, &mut pack, &answer).unwrap();
+    j.events.open(Incident::Fall, run.clock_s);
+    j.rescue_with_kit(&mut run, [0., 0., 1900.], &mut pack, false)
+        .unwrap();
+    assert_eq!(pack.count("trousse"), 0);
+}

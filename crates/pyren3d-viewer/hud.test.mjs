@@ -1,4 +1,4 @@
-import { equipmentSlots, pageAfterSwipe } from "./hud-hands.js";
+import { equipmentSlots, pageAfterSwipe, storageOptions } from "./hud-hands.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { adventureClock, adventureSheet, adventureStep, fatigueLevel, paintAdventure, panoramaReady, slopePercent } from "./adventure-hud.js";
@@ -576,6 +576,7 @@ test("accès directs avec bâtons, poche, tuyau et deux flasques distinctes", ()
     { id: "green", slot: "pocket", kind: "bottle", waterMl: 0 },
     { id: "stored", slot: "bag", kind: "bottle", waterMl: 900 },
   ];
+  items[0].handError = items[2].handError = "Libère une main.";
   const equipment = { items, hands: ["poles", "poles"], snackCapacity: 2 };
   const s = { adventure: true, free: true, quick: { equipment } };
   const slots = quickActions(s, []);
@@ -584,10 +585,22 @@ test("accès directs avec bâtons, poche, tuyau et deux flasques distinctes", ()
   ]);
   assert.match(slots["flask-1"].badge, /nausée/);
   assert.doesNotMatch(slots.hose.badge, /nausée/);
+  assert.equal(slots.hose.enabled, true);
+  assert.equal(slots.jacket.handBlocked, "Libère une main.");
+  assert.equal(slots["flask-1"].enabled, false);
+  assert.match(slots["flask-1"].label, /Libère une main/);
+  equipment.hands = ["axe", null];
+  delete items[0].handError;
+  assert.ok(quickActions(s, []).jacket.enabled);
+  equipment.handActivity = "Corde";
+  items[0].handError = "Rejoins le relais.";
+  assert.ok(equipmentSlots(equipment).every(slot => slot.fixed));
+  assert.equal(quickActions(s, []).jacket.enabled, false);
+  assert.ok(quickActions(s, []).hose.enabled);
   assert.equal(slots["flask-2"].enabled, false);
   assert.ok(Object.values(quickActions({ ...s, paused: true }, [])).every(a => !a.enabled));
   items.shift();
-  assert.equal(quickActions(s, []).jacket.kind, "pack");
+  assert.equal(quickActions(s, []).jacket, undefined);
   equipment.snackCapacity = 0;
   assert.equal(quickActions(s, []).jacket, undefined);
 });
@@ -600,7 +613,7 @@ test("seuls les rangements accessibles donnent un raccourci pendant la marche", 
     {id:"red",slot:"flaskright",kind:"bottle",waterMl:400,quick:true},
   ];
   const state = {free:true,adventure:true,quick:{equipment:{items}}};
-  assert.deepEqual(Object.keys(quickActions(state,[])),["shortleft","flask-2"]);
+  assert.deepEqual(Object.keys(quickActions(state,[])),["flask-2","shortleft"]);
   items[2].quick = true;
   assert.equal(quickActions(state,[]).sideleft.itemId,"blue");
 });
@@ -623,4 +636,42 @@ test("adventure PiP uses the massif clock and the signed water balance", () => {
   s.vitals.current.water = 500;
   s.vitals.dilution = 1;
   assert.equal(pipIndicators(s).water.alert, true);
+});
+
+test("la barre suit les objets accessibles et garde chaque pile distincte", () => {
+  const items = ["waist", "waist", "coatleft", "shortback", "bag", "rear", "sideleft"].map((slot, i) =>
+    ({slot, id:"item"+i, kind:"food", name:"Gel", quick:i !== 6, qty:2}));
+  items.push({id:"pile",slot:"shortright",quick:true,kind:"battery",qty:1},
+    {id:"couverture",slot:"shortleft",quick:true,kind:"care",qty:1},
+    {id:"vide",slot:"jacket",quick:true,kind:"food",qty:0});
+  const actions = Object.values(quickActions({free:true,adventure:true,quick:{equipment:{items}}}, []));
+  assert.deepEqual(actions.map(a=>a.itemId), ["item0","item1","item2","couverture","pile","item3"]);
+  assert.deepEqual(actions.map(a=>a.key), ["3","4","5","6","7","8"]);
+  assert.equal(actions[3].kind, "blanket");
+  assert.equal(actions[4].kind, "battery");
+});
+
+test("les contraintes du moteur distinguent les gestes à une et deux mains", () => {
+  const equipment = { hands:["axe",null], handErrors:{fill:"Attends la fin du passage."}, items:[
+    {id:"axe",kind:"axe",slot:"hand"},
+    {id:"lamp",kind:"lamp",slot:"worn"},
+    {id:"crampons",kind:"crampons",slot:"strap",handError:"Libère tes deux mains."},
+    {id:"pile",kind:"battery",slot:"waist",quick:true,qty:1,handError:"Libère tes deux mains."}
+  ] };
+  const slots = equipmentSlots(equipment);
+  assert.equal(slots[2].blocked, undefined);
+  assert.equal(slots[3].blocked, "Libère tes deux mains.");
+  const actions = quickActions({free:true,adventure:true,quick:{equipment,fill:{allowed:true}}}, []);
+  assert.equal(actions.waist.enabled, false);
+  assert.equal(actions.fill.handBlocked, "Attends la fin du passage.");
+  for (const handActivity of ["Câble","Glace","En appui","Jumelles"]) {
+    assert.ok(equipmentSlots({...equipment,handActivity}).slice(0,2).every(s=>s.fixed && s.text===handActivity));
+  }
+});
+
+test("sac plein : seuls les rangements réellement disponibles sont proposés", () => {
+  const poles = {id:"poles",qty:1,slot:"hand",moves:[{slot:"bag",error:"Plein"}]};
+  const flask = {id:"flask",qty:1,slot:"bag",moves:[{slot:"pocket",error:"Pris"},{slot:"flaskright"}]};
+  const other = {id:"gel",qty:1,slot:"bag",moves:[{slot:"waist"},{slot:"rear"}]};
+  assert.deepEqual(storageOptions([poles,flask,other],poles).map(x=>[x.tool.id,x.dest]), [["flask","flaskright"]]);
 });

@@ -43,6 +43,16 @@ fn supplies(kit: &[&str], days: u32) -> Pack {
         )
         .unwrap_or_else(|e| panic!("{id}: {e}"));
     }
+    // Stow the filter flask before departure so both hands can pitch the tent.
+    p.apply(
+        &mut run,
+        &mut drops,
+        hut,
+        false,
+        &json!({"op":"move","id":"katadyn-befree-0-6l","slot":"bag"}),
+    )
+    .unwrap();
+    assert_eq!(p.hands(), [None, None]);
     p.apply(&mut run, &mut drops, hut, false, &json!({"op":"fill"}))
         .unwrap();
     for _ in 0..p.busy_s() {

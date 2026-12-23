@@ -424,6 +424,10 @@ impl App {
                 }
                 let mut quick = quick_supplies(run, true);
                 quick["equipment"] = adventure.pack.quick_gear();
+                adventure.pack.describe_hands(
+                    &mut quick["equipment"],
+                    adventure.hand_context(state["journal"]["guarded"] == true),
+                );
                 quick["glacier"] =
                     json!(self.trail_state.areas.as_ref().is_some_and(
                         |areas| areas.in_glacier(self.trail.free.x, self.trail.free.y)

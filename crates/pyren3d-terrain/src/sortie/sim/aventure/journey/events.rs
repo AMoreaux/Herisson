@@ -701,11 +701,18 @@ impl Journey {
     /// Only the host binds a newly opened question. Never publish its draw seed.
     pub fn bind_incident(&mut self, trip: &str, pack: &Pack) {
         if let Some(q) = self.events.pending {
+            let context = self.hand_context();
             self.events
                 .verified
                 .get_or_insert_with(|| VerifiedQuestion {
                     episode: format!("{trip}-{}-{:?}", q.at, q.kind),
-                    care: pack.busy_s() == 0 && q.care().is_some_and(|(id, _)| pack.count(id) > 0),
+                    care: pack.busy_s() == 0
+                        && q.care().is_some_and(|(id, _)| {
+                            pack.count(id) > 0
+                                && pack
+                                    .hand_check(&json!({"op":"care","id":id}), context)
+                                    .is_ok()
+                        }),
                 });
         }
     }
@@ -789,6 +796,7 @@ impl Journey {
         if self.distress_cause(run).is_some() {
             return Err("Appelle les secours.");
         }
+        let context = self.hand_context();
         let ev = &mut self.events;
         let q = ev
             .pending
@@ -800,6 +808,7 @@ impl Journey {
             .find(|c| c.id == action)
             .ok_or("Réponse inconnue ou expirée.")?;
         if let Some(item) = choice.item {
+            pack.hand_check(&json!({"op":"care","id":item}), context)?;
             pack.consume(run, item)?;
         }
         let until = q.at.saturating_add(choice.duration);
