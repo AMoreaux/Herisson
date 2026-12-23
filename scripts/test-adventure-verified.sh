@@ -68,6 +68,7 @@ node scripts/test-adventure-verified.mjs "$prefix"
 # actual roster epoch, save locks, transfer bridge and collective clock.
 psql -X -v ON_ERROR_STOP=1 -h "$prefix" -U test_admin postgres <<'SQL'
 set role test_admin;
+\i scripts/test-adventure-rope-traverses.sql
 do $$
 declare
     a uuid:='00000000-0000-0000-0000-000000000001';
@@ -160,4 +161,5 @@ begin
     assert not exists(select from adventure_private.live where owner_id=b);
     raise notice 'Cordée, transfert et renouvellement vérifiés, 120 s réelles donnent 390 s simulées';
 end $$;
+\i scripts/test-adventure-traverses.sql
 SQL

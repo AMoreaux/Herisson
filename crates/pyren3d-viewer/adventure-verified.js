@@ -128,6 +128,9 @@ export function tracking({
     const { incident, consumed } = reply.display;
     if (incident && (!Number.isInteger(consumed) || consumed < 1 || consumed > pending.length))
       throw Error("Progression vérifiée invalide.");
+    const sent = incident ? pending.slice(0, consumed) : pending;
+    const order = sent.findLast(input => ["traverse-start", "traverse-clear"].includes(input.action?.op))?.action;
+    const priorTeam = row.display.traverseTeam;
     pending = incident ? pending.slice(consumed) : [];
     const changedGoals = JSON.stringify(row.display.achievements) !== JSON.stringify(reply.display.achievements);
     row = reply;
@@ -136,7 +139,15 @@ export function tracking({
       refreshShop();
     }
     follow(incident);
-    if (reply.accepted) notify("Résultat vérifié et privé. Retrouve-le dans le carnet.");
+    if (order?.op === "traverse-start" && order.team > 1 && reply.display.traverseTeam === order.team)
+      notify("Suivi de la traversée en cordée · " + order.team + " joueurs.");
+    else if (order?.op === "traverse-start" && reply.display.traverseTeam === null)
+      notify("Départ non vérifié. La traversée reste personnelle.");
+    else if (priorTeam > 1 && !reply.display.traverseTeam && order?.op !== "traverse-clear")
+      notify(reply.display.traverseFinished
+        ? "Arrivée vérifiée. Après l’arrivée de tous, consulte Mes partages dans le Carnet."
+        : "Cordée modifiée ou suivi interrompu. La traversée reste personnelle.");
+    else if (reply.accepted) notify("Résultat vérifié et privé. Retrouve-le dans le carnet.");
   };
   return {
     owner,

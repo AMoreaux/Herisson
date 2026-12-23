@@ -205,6 +205,7 @@ impl State {
         );
         for i in sites {
             let s = &w.atlas.sites[i];
+            self.check_traverse(&s.id, (now * 1000.).round() as i64);
             self.journey.visit(
                 run,
                 &s.id,

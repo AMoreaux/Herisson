@@ -49,6 +49,7 @@ const date = new Intl.DateTimeFormat("fr-FR", {
 const monthName = new Intl.DateTimeFormat("fr-FR", { timeZone: "UTC", month: "long" });
 const season = ["Hiver", "Printemps", "Été", "Automne"];
 const unique = (xs) => [...new Set(xs)];
+const privateTrace = r => r.kind === "endurance" || r.kind === "traverse";
 const team = (r) => r.conditions.team > 1;
 const route = (r) => JSON.stringify([r.kind, r.from, r.to, r.via, team(r)]);
 const event = (r) => (r.kind === "summit" ? JSON.stringify([r.kind, r.from, r.to, team(r)]) : route(r));
@@ -209,6 +210,7 @@ function performance(row, heading, controls, privateRow = false, scope = "rank")
     row.conditions.changed ? "Groupe modifié · hors classement" : "",
     privateRow && team(row) ? "Temps individuel en cordée" : "",
     row.kind === "endurance" ? "Expédition sans secours" : "",
+    row.kind === "traverse" ? "Traversée · " + (row.via.length + 1) + " jours · " + (team(row) ? "Cordée de " + row.conditions.team : "Solo") : "",
     row.mine && scope === "rank" ? "Mon résultat" : "",
   ].filter(Boolean);
   return (
@@ -460,7 +462,7 @@ function consents(online) {
         : action("publish", group ? "Donner mon accord" : "Publier le chrono"),
       ...(r.consent && !group
         ? [
-            r.kind === "endurance"
+            privateTrace(r)
               ? ""
               : r.traceConsent
                 ? action("hide", "Retirer le fantôme")
@@ -470,7 +472,8 @@ function consents(online) {
         : []),
     ].join("");
     const status = r.published ? "Publié" : r.consent ? "Accords en attente" : "Vérifié · privé";
-    out += performance(r, (group ? "Cordée · " : "") + status, controls, false, "mine");
+    const heading = r.kind === "traverse" ? r.finishName + " · " : group ? "Cordée · " : "";
+    out += performance(r, heading + status, controls, false, "mine");
     if (group)
       out +=
         "<small>Accord de tous requis" +
@@ -480,7 +483,7 @@ function consents(online) {
       out +=
         "<small>" +
         [
-          r.kind === "endurance" ? "Trace privée" : r.traceConsent ? "Fantôme partagé" : "Fantôme privé",
+          privateTrace(r) ? "Trace privée" : r.traceConsent ? "Fantôme partagé" : "Fantôme privé",
           r.weightConsent ? "Poids public" : "Poids privé",
         ].join(" · ") +
         "</small>";
@@ -491,7 +494,7 @@ function consents(online) {
 // Selecting a summit with no recorded approach must still open its guestbook.
 export function boards(state, online, view) {
   const publicRows = distinct(online.board);
-  const all = [...state.attempts, ...publicRows, ...online.mine].filter((r) => r.kind !== "endurance");
+  const all = [...state.attempts, ...publicRows, ...online.mine].filter((r) => !privateTrace(r));
   const venues = pairs([
     ...(all.some((r) => r.kind === "segment") ? [["segments", "Segments"]] : []),
     ...all.filter((r) => r.kind === "summit").map((r) => [r.to, r.finishName || "Sommet"]),
@@ -549,4 +552,70 @@ export function boards(state, online, view) {
       "Le chrono démarre au premier pas depuis un départ ou un refuge. Rejoins un autre refuge, un col ou un sommet pour enregistrer une tentative.</p>";
   }
   return html + statistics(online, state, view, summit);
+}
+
+// Full courses have their own replay. Stage records and local attempts can
+// never create a public row, even when they cover every intermediate hut.
+function leadingRows(leaders) {
+  const rows = leaders.slice(0, 5);
+  const own = leaders.find(r => r.mine);
+  if (own && !rows.includes(own)) rows.push(own);
+  return rows;
+}
+
+export function expeditionScores(start, stops, times, attempts, board, status, category = "solo") {
+  const scores = (from, to, team) => {
+    const ref = { kind: to.kind === "sommet" ? "summit" : "segment",
+      from: from.id, to: to.id, via: [], conditions: { team } };
+    return { leaders: leaderboard(board, ref).leaders, mine: leaderboard(attempts, ref).eligible[0] };
+  };
+  if (stops.length > 1) {
+    const collective = category !== "solo";
+    const reference = { kind: "traverse", from: start.id, to: stops.at(-1).id,
+      via: stops.slice(0, -1).map(s => s.id), conditions: { team: collective ? 2 : 1 } };
+    const size = ["2", "3", "4"].includes(category) ? Number(category) : 0;
+    const { leaders } = leaderboard(board, reference, { team: size });
+    if (collective) {
+      const rows = leadingRows(leaders).map(r =>
+        `<tr${r.mine ? ' class="av-own-time"' : ""}><td>${r.rank}</td>
+          <td>${esc(r.name)}${r.mine ? "<small>Ma cordée</small>" : ""}</td>
+          <td>${number(r.conditions.team)}</td><td>${duration(r.seconds)}</td></tr>`).join("");
+      return `<p class="av-score-route">${esc(start.name)} → ${esc(stops.at(-1).name)}</p>
+        <table class="av-rope-times"><caption>Classement des cordées · ${stops.length} jours</caption>
+          <thead><tr><th>Rang</th><th>Cordée</th><th>Taille</th><th>Marche</th></tr></thead>
+          <tbody>${rows || `<tr><td colspan="4">${esc(status || "Aucune cordée classée sur cette traversée.")}</td></tr>`}</tbody></table>
+        <p>Le temps retenu est celui du membre le plus lent, hors pauses et nuits.</p>
+        <p>Chaque membre doit autoriser la publication dans le Carnet.</p>`;
+    }
+    const podium = leadingRows(leaders).map(r =>
+      `<tr${r.mine ? ' class="av-own-time"' : ""}><td>${r.rank}</td><td>${esc(r.name)}${r.mine ? " (moi)" : ""}</td><td>${number(r.metres / 1000)} km</td><td>${duration(r.seconds)}</td></tr>`).join("");
+    const personal = times.map((r, i) => `<tr><td>${i + 1}</td><td>${number(r.metres / 1000)} km</td><td>${number(r.up)} m</td><td>${duration(r.seconds)}</td></tr>`).join("");
+    const legs = stops.map((to, i) => {
+      const { leaders: [first], mine } = scores(stops[i - 1] || start, to, 1);
+      return `<tr><th scope="row">${i + 1}. ${esc(to.name)}</th><td>${mine ? duration(mine.seconds) : "·"}</td>
+        <td>${first ? duration(first.seconds) + "<small>" + esc(first.name) + "</small>" : "·"}</td></tr>`;
+    }).join("");
+    return `<p class="av-score-route">${esc(start.name)} → ${esc(stops.at(-1).name)}</p>
+      <table><caption>Classement public · ${stops.length} jours · Solo</caption>
+        <thead><tr><th>Rang</th><th>Aventurier</th><th>Distance</th><th>Marche</th></tr></thead>
+        <tbody>${podium || `<tr><td colspan="4">${esc(status || "Aucun chrono publié sur cette traversée.")}</td></tr>`}</tbody></table>
+      <p>Temps de marche en jeu, hors pauses et nuits. Seules les traversées vérifiées et publiées sont classées.</p>
+      <table><caption>Mes meilleurs temps</caption>
+        <thead><tr><th>Rang</th><th>Distance</th><th>D+</th><th>Marche</th></tr></thead>
+        <tbody>${personal || '<tr><td colspan="4">Aucune traversée terminée sans secours.</td></tr>'}</tbody></table>
+      <table><caption>Records par étape · Solo</caption>
+        <thead><tr><th>Arrivée</th><th>Moi</th><th>Public</th></tr></thead><tbody>${legs}</tbody></table>`;
+  }
+  const table = (from, to, team) => {
+    const { leaders, mine } = scores(from, to, team);
+    const rows = leadingRows(leaders);
+    const category = team > 1 ? "Cordée" : "Solo";
+    return `<table><caption>${esc(from.name)} → ${esc(to.name)} · ${category}</caption>
+      <thead><tr><th>Rang</th><th>Aventurier</th><th>Temps</th></tr></thead>
+      <tbody>${rows.map(r => `<tr><td>${r.rank}</td><td>${esc(r.name)}${r.mine ? " (moi)" : ""}</td><td>${duration(r.seconds)}</td></tr>`).join("") ||
+        `<tr><td colspan="3">${esc(status || "Aucun chrono publié")}</td></tr>`}</tbody>
+      <tfoot><tr><th colspan="2">Mon meilleur temps</th><td>${mine ? duration(mine.seconds) : "Aucun"}</td></tr></tfoot></table>`;
+  };
+  return table(start, stops[0], 1) + (stops[0].kind === "sommet" ? table(start, stops[0], 2) : "") +
+    "<p>Le classement public regroupe les chronos vérifiés et publiés.</p>";
 }

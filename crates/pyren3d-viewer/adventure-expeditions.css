@@ -354,7 +354,7 @@
 }
 .av-sort { justify-content: space-between; margin-block: 4px; }
 .av-sort h3 { margin: 0; }
-.av-dialog .av-sort select {
+.av-dialog .av-sort select, .av-dialog .av-score-heading select {
   appearance: none;
   background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
   background-position: right 14px center, right 9px center;
@@ -396,3 +396,46 @@
   & :is([data-av="identify"], span) { grid-column: 1 / -1; color: #bbccdc; background: transparent; font-size: 13px; }
 }
 .av-find-party summary { padding: 12px 0; cursor: pointer; color: #bbccdc; }
+
+.av-trek .av-days {
+  flex: 0 0 52px;
+  text-align: center;
+  font-size: 21px;
+  font-weight: 750;
+  line-height: 1;
+  color: #ffb078;
+}
+.av-days small { font-weight: 550; }
+.av-traverse h3 { margin: 0; font-size: 20px; }
+.av-traverse ol { padding: 0; margin: 15px 0; }
+.av-traverse li { display: flex; gap: 12px; padding: 6px 0; }
+.av-traverse li > span { color: #ffb078; font-weight: 700; }
+.av-traverse li small { display: block; margin-top: 3px; color: var(--av-muted); }
+.av-traverse li small.av-warning { color: #ffc287; }
+.av-scores table {
+  width: 100%;
+  margin-bottom: 20px;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.av-scores caption { font-weight: 650; color: #ffb078; padding-bottom: 6px; text-align: left; }
+.av-scores :is(th,td) { text-align: left; padding: 7px 4px; border-bottom: 1px solid var(--av-line); overflow-wrap: anywhere; }
+.av-scores :is(th,td):last-child:not([colspan]) { text-align: right; white-space: nowrap; }
+.av-scores thead, .av-scores td[colspan] { color: var(--av-muted); }
+.av-scores td small { display: block; max-width: 90px; white-space: normal; color: var(--av-muted); }
+.av-scores tbody th { font-weight: 500; }
+.av-scores p { color: var(--av-muted); font-size: 14px; }
+.av-scores .av-own-time { color: #77e7c7; font-weight: 700; }
+.av-scores .av-score-route { color: inherit; margin: -8px 0 16px; }
+.av-scores table:first-of-type :is(td,th):nth-child(3) { white-space: nowrap; }
+.av-score-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block: 12px 16px;
+}
+.av-score-heading h3 { margin: 0; }
+.av-rope-times :is(td,th):nth-child(3) { text-align: center; }
+.av-rope-times .av-own-time small { max-width: none; color: inherit; }

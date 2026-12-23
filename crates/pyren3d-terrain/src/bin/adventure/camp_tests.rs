@@ -454,3 +454,148 @@ fn replay_pitch(
             < 1e-5
     );
 }
+
+#[test]
+#[ignore = "requires generated data/tiles/maladeta"]
+fn traverse_uses_stamped_huts_and_cumulative_movement_only() {
+    use pyren3d_terrain::aventure_atlas::{traverse_stops, FIRST_HUT};
+    let world = World::load(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/tiles/maladeta"),
+    )
+    .unwrap();
+    let now = std::cell::Cell::new(1_798_675_200_000_i64);
+    let batch = |previous, inputs, team| {
+        now.set(now.get() + 120_000);
+        simulate(
+            &world,
+            Batch {
+                protocol: PROTOCOL,
+                trip: "private-trip".into(),
+                previous,
+                inputs,
+                team,
+                line: Some(records::HOSPICE.into()),
+                roster: if team == 1 { "solo" } else { "party" }.into(),
+                now: now.get(),
+                inventory: None,
+                belay: None,
+                award: None,
+                _legacy_weather: None,
+            },
+        )
+    };
+    let restore = |r: &Value| serde_json::from_str::<State>(r["saved"].as_str().unwrap()).unwrap();
+    let start = || Input::Action {
+        action: json!({"op":"traverse-start","from":FIRST_HUT,"days":2,
+        "seconds":1,"via":["untrusted"]}),
+    };
+    let mut state = restore(&batch(None, vec![], 1).unwrap());
+    assert!(batch(
+        Some(serde_json::to_string(&state).unwrap()),
+        vec![start()],
+        1
+    )
+    .is_err());
+    let door = |id: &str| world.atlas.get(id).unwrap().door().unwrap();
+    state.at = door(FIRST_HUT);
+    state
+        .book
+        .walk(&world.atlas, state.at, 0, |p| world.height(p), |_| true);
+    state.book.cross_door(&world.atlas, state.at, true).unwrap();
+    let initial = serde_json::to_string(&state).unwrap();
+    let wrong = batch(
+        Some(initial.clone()),
+        vec![Input::Action {
+            action: json!({"op":"traverse-start","from":FIRST_HUT,"days":2,"team":3}),
+        }],
+        1,
+    )
+    .unwrap();
+    assert!(restore(&wrong).traverse.is_none());
+    for team in 1..=4 {
+        let reply = batch(Some(initial.clone()), vec![start()], team).unwrap();
+        assert_eq!(reply["display"]["traverseTeam"], team);
+        let mut swapped = restore(&reply);
+        swapped.roster = "changed".into();
+        assert!(restore(
+            &batch(Some(serde_json::to_string(&swapped).unwrap()), vec![], team).unwrap()
+        )
+        .traverse
+        .is_none());
+        let saved = || Some(reply["saved"].as_str().unwrap().to_owned());
+        assert!(
+            restore(&batch(saved(), vec![], if team == 1 { 2 } else { 1 }).unwrap())
+                .traverse
+                .is_none()
+        );
+        assert!(restore(
+            &batch(
+                saved(),
+                vec![Input::Action {
+                    action: json!({"op":"traverse-clear"})
+                }],
+                team
+            )
+            .unwrap()
+        )
+        .traverse
+        .is_none());
+        state = restore(&reply);
+        let stops = traverse_stops(FIRST_HUT, 2).unwrap();
+        state.check_traverse(stops[1], now.get());
+        // Fixtures stand in for the long approaches. Each actual arrival is
+        // detected by the worker's movement and passport code on the next step.
+        for (i, id) in stops.iter().enumerate() {
+            let at = door(id);
+            state.at = [at[0] - 0.5, at[1]];
+            state.book.shelter = None;
+            state.book.indoors = false;
+            let mut fixture = serde_json::to_value(&state).unwrap();
+            fixture["journey"]["active_s"] = json!((i + 1) * 3600);
+            fixture["journey"]["distance_m"] = json!((i + 1) * 5000);
+            let arrival = batch(
+                Some(fixture.to_string()),
+                vec![Input::Walk {
+                    aim: at,
+                    effort: 65,
+                    boost: false,
+                }],
+                team,
+            )
+            .unwrap();
+            state = restore(&arrival);
+            let proofs: Vec<_> = arrival["proofs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|p| p["result"]["kind"] == "traverse")
+                .collect();
+            assert_eq!(arrival["display"]["traverseFinished"], i == 1);
+            if i == 0 {
+                assert!(proofs.is_empty());
+                state.book.close(
+                    false,
+                    now.get() as u64 / 1000,
+                    Some(id.to_string()),
+                    5000.,
+                    0.,
+                );
+            } else {
+                assert_eq!(proofs.len(), 1);
+                let proof = proofs[0];
+                assert_eq!(proof["members"], team);
+                assert_eq!(proof["result"]["conditions"]["team"], team);
+                if team > 1 {
+                    assert_eq!(proof["result"]["gates"].as_array().unwrap().len(), 3);
+                    assert_eq!(proof["result"]["movement"].as_array().unwrap().len(), 2);
+                }
+                assert_eq!(proof["checks"], json!([FIRST_HUT, stops[0], stops[1]]));
+                assert_eq!(proof["result"]["via"], json!([stops[0]]));
+                assert_eq!(proof["result"]["trace"].as_array().unwrap().len(), 3);
+                assert_eq!(proof["ticks"], state.journey.walk_totals().active_s);
+                assert!(proof["ticks"].as_u64().unwrap() >= 7200);
+                assert!(state.traverse.is_none());
+            }
+        }
+    }
+}

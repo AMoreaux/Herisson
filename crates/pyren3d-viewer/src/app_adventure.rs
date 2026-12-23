@@ -795,6 +795,7 @@ impl App {
             }
         }
         if a.book.plan.completed() > previous {
+            a.book.finish_traverse(a.journey.walk_totals());
             a.book.plan.record_arrival(
                 previous,
                 a.journey.walk_totals(),

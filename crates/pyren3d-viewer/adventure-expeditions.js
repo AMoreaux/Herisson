@@ -261,6 +261,7 @@ function siteSummary(site) {
 }
 
 export function expeditionProgress(j) {
+  if (!j.quest && j.traverse) return "Étape " + (j.planStep + 1) + "/" + j.traverse.total + " · " + j.traverse.next;
   if (j.quest === "isard") return "Observer un isard";
   if (j.quest === "dplus1500") return "D+ " + num(Math.floor(j.climbed)) + " / 1 500 m";
   if (!j.quest || j.objective?.id !== j.quest) return "";
@@ -618,6 +619,7 @@ function routeDetail(s, item, advice, alternative, stock) {
   const heading = `<div class="av-quest-detail" tabindex="-1" data-target="${esc(site.id)}">
     ${questTitle(s, site, label, route)}
     ${route ? `<p class="av-path-stats"><span>${tripLabel(site, route)}</span> <b>${stats(route)}</b></p>` : ""}
+    ${!advice && !editing && s.here?.guarded && ["sommet", "col", "refuge"].includes(site.kind) ? button("quest-scores", "Records", site.id) : ""}
     ${route?.forecast?.round ? note("Guidage à l’aller uniquement") : ""}
     ${stop && !advice ? note(stop) : ""}
     ${atHut && !editing ? checklist(item, s, prepare, group, checks) : reason ? `<p class="av-warning">${esc(reason)}</p>` : ""}
@@ -711,6 +713,57 @@ function guardian(s, trips, choice, easy, detail) {
   </div>`;
 }
 
+export function traverseStages(trek) {
+  return trek.stops.map(({ id }, i) => i + 1 === trek.stops.length ? id :
+    { id, night: "refuge", stay: { service: "sleep", hours: 8 } });
+}
+
+const distanceSum = legs => legs.reduce((total, leg) => total + leg.metres, 0);
+const nightsLabel = days => days + " jours · " + (days - 1) + (days === 2 ? " nuit" : " nuits");
+
+function traverseRow(trek, selected) {
+  const days = trek.stops.length;
+  return `<button class="av-quest-row av-trek" data-av="quest" data-id="${esc(trek.id)}" ${selected ? 'aria-current="true"' : ""}>
+    <span class="av-days">${days}<small>jours</small></span>
+    <span><b>${esc(trek.stops.at(-1).name)}</b><small>${metres(distanceSum(trek.stops))} à vol d’oiseau</small></span>
+    <span aria-hidden="true">›</span></button>`;
+}
+
+function traverseDetail(s, trek, estimate) {
+  const { id, stops } = trek;
+  const legs = estimate?.id === id && estimate.legs;
+  const saved = s.savedPlan?.ids.length;
+  const active = s.status.traverse;
+  const stop = pause(s);
+  const route = stops.map((site, i) => {
+    const leg = legs?.[i];
+    const access = leg?.access;
+    const warning = access?.firstBlock?.reason || access?.reason ||
+      (leg?.direct ? "Liaison hors réseau" : access?.closed || access?.minimum > s.status.size || access?.unresolvedM ? "Accès à vérifier" : "");
+    const f = leg?.supplies;
+    const lack = [f?.missingMl && "eau", f?.missingG && "vivres", f?.stay?.missing && "gouttes"].filter(Boolean);
+    return `<li><span>J${i + 1}</span><div><b>${esc(site.name)}</b>
+      <small>${leg ? stats(leg) : metres(site.metres) + " à vol d’oiseau"}${i + 1 < stops.length ? " · Nuit au refuge" : " · Arrivée"}</small>
+      ${warning ? `<small class="av-warning">${esc(warning)}</small>` : ""}
+      ${lack.length ? `<small class="av-warning">À prévoir · ${lack.join(", ")}</small>` : ""}
+    </div></li>`;
+  }).join("");
+  return `<div class="av-quest-detail av-traverse" tabindex="-1">
+    <h3>${esc(s.here.name)} → ${esc(stops.at(-1).name)}</h3>
+    <p class="av-path-stats">${nightsLabel(stops.length)} · ${metres(distanceSum(legs || stops))}${legs ? " estimés" : " à vol d’oiseau"}</p>
+    <ol>${route}</ol>
+    ${note("Une étape par jour à ton rythme. Nuits de 8 h en refuge · " + drops(trek.cost) + " à payer sur place.")}
+    ${!saved ? note(!s.verified ? "Pour être classé, chaque joueur doit activer le suivi vérifié au parking."
+      : s.traverseTeam > 1 ? "Encordez-vous et lancez chacun cette traversée. Partez et rejoignez chaque refuge à moins d’une minute d’écart."
+      : "Suivi actif · Tu pourras publier ton chrono solo dans le Carnet.") : ""}
+    ${trek.times.length ? note("Record personnel · " + clock(trek.times[0].seconds) + " de marche en jeu") : ""}
+    ${actions(!legs ? button("traverse-estimate", "Estimer les étapes", id) : "", button("quest-scores", "Records", id))}
+    ${saved ? note(active ? "Traversée en cours." : "Tu as déjà un itinéraire. Efface-le avant de démarrer cette traversée.") +
+      actions(button("autonomy", "Mon itinéraire", "", "data-plan-list"))
+      : stop ? note(stop) : actions(main("traverse-start", "Démarrer la traversée", id))}
+  </div>`;
+}
+
 export function expeditions(view, s, ui, command) {
   const advice = view === "advice";
   if ((advice && !s.here?.guarded) || !s.offers)
@@ -728,6 +781,8 @@ export function expeditions(view, s, ui, command) {
   }
   const all = advice ? trips : [...trips, ...goals];
   const find = id => all.find(item => item.site.id === id);
+  const traverses = advice ? [] : s.traverses || [];
+  const trek = traverses.find(t => t.id === ui.quest);
   const selected = find(ui.quest);
   const loops = trips.filter(item => item.site.kind === "loop" && item.route && (!item.reason || item.advisory));
   const first = s.journey.achievements?.includes("3 km") ? null
@@ -738,7 +793,7 @@ export function expeditions(view, s, ui, command) {
     open.find(item => item.site.kind !== "loop" && item.site.kind !== "sommet") || easy || all[0];
   const pinned = find(s.journey.pin);
   const section = (title, items) => items.length
-    ? `<h3>${title}</h3>${items.map(item => questRow(s, item, choice === item)).join("")}` : "";
+    ? `<h3>${title}</h3>${items.map(item => questRow(s, item, !trek && choice === item)).join("")}` : "";
   const objective = s.status.objective;
   const active = pinned ? section("Objectif actif", [pinned])
     : objective && objective.id === s.journey.pin ? `<h3>Objectif actif</h3><b>${esc(displaySite(objective).name)}</b>${note("Hors des itinéraires de ce refuge.")}` : "";
@@ -749,17 +804,28 @@ export function expeditions(view, s, ui, command) {
   </select>` : "";
   const list = !advice && `<div class="av-quest-list" aria-label="Objectifs">
     ${active ? `<div class="av-pinned">${active}</div>` : ""}
+    ${traverses.length ? `<h3>Traversées</h3>${traverses.map(t => traverseRow(t, t === trek)).join("")}` : ""}
     ${routes.length ? `<div class="av-sort"><h3>Expéditions</h3>${sort}</div>
-      ${routes.map(item => questRow(s, item, choice === item)).join("")}` : ""}
+      ${routes.map(item => questRow(s, item, !trek && choice === item)).join("")}` : ""}
     <div class="av-challenges">${section("Défis", goals.filter(item => item !== pinned))}</div>
     ${actions(button("autonomy", "Mon itinéraire", "", 'data-plan-list'))}
     ${actions(button("passages", "Comparer les voies"), button("notices", "Annonces du refuge"))}
   </div>`;
   const alternative = advice ? easy : open.find(item => item !== choice && !item.readiness.short) || open.find(item => item !== choice);
-  const detail = !choice ? `<div class="av-quest-detail">${note(advice ? "Aucune suggestion de trajet." : "Tous les objectifs sont terminés.")}</div>`
+  const detail = ui.scores?.id === ui.quest && (trek || selected) ? `<div class="av-quest-detail av-scores" tabindex="-1">
+      ${button("quest", "Retour au parcours", ui.quest)}
+      <div class="av-score-heading"><h3>Records</h3>
+        ${trek ? `<select data-score-category aria-label="Classement de la traversée">
+          ${[["solo", "Solo"], ["rope", "Cordées"], ["2", "Cordées de 2"], ["3", "Cordées de 3"], ["4", "Cordées de 4"]]
+            .map(([value, name]) => `<option value="${value}"${value === ui.scores.category ? " selected" : ""}>${name}</option>`).join("")}
+        </select>` : ""}</div>
+      <div data-scores aria-live="polite">${ui.scores.html}</div>
+      ${trek ? actions(button("records", "Suivi vérifié et partages")) : ""}</div>`
+    : trek ? traverseDetail(s, trek, ui.estimate)
+    : !choice ? `<div class="av-quest-detail">${note(advice ? "Aucune suggestion de trajet." : "Tous les objectifs sont terminés.")}</div>`
     : choice.site.goal ? challengeDetail(s, choice.site)
     : routeDetail(s, choice, advice, choice.reason ? alternative : null, ui.stock);
-  return `<div class="av-quests" ${advice ? "data-guardian" : selected ? "data-chosen" : ""}>
+  return `<div class="av-quests" ${advice ? "data-guardian" : trek || selected ? "data-chosen" : ""}>
     ${advice ? guardian(s, trips, choice, easy, detail) : list + detail}
   </div>`;
 }

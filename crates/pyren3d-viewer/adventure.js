@@ -10,7 +10,7 @@ import { navigation } from "./adventure-navigation.js";
 import { refugeRoom } from "./adventure-room.js";
 import { button, gearTime, drop, lanternTime, setText } from "./adventure-ui.js";
 import { esc } from "./course.js";
-import { expeditionCard, expeditionProgress, groupBriefing, previewOffers } from "./adventure-expeditions.js";
+import { expeditionCard, expeditionProgress, groupBriefing, previewOffers, traverseStages } from "./adventure-expeditions.js";
 import {
   activityLabel, activityProfile, activityStats, activitySummary, renderBook, journalMission, summitChoices, chapters, milestones,
   routePreview,
@@ -249,6 +249,7 @@ export function mountActivity(load, command, notice, warning = () => "", shared 
         return;
       }
       if (action === "details") {
+        if (!quest) return load("autonomy", "");
         const state = command("info", { view: "board" });
         if (state.journey.pin === quest) showExpedition(expeditionCard(state, command));
         return;
@@ -565,7 +566,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
       if (gear.stock) gear.stock = state.status.room && state.here?.guarded &&
         gear.trips.some(t => t.site.id === gear.quest) ? command("info", { view: "reserve" }).pack : null;
       if (gear.quest && !gear.trips.some(item => item.site.id === gear.quest) &&
-          !["isard", "dplus1500"].includes(gear.quest)) gear.quest = "";
+          !state.traverses?.some(t => t.id === gear.quest) && !["isard", "dplus1500"].includes(gear.quest)) gear.quest = "";
     }
     paint(keep);
   }
@@ -681,7 +682,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
       : parent === "dorm" ? "Retour au dortoir" : parent === "bench" ? "Retour au coin du feu"
       : parent === "refuge" || state.status.room && (questPage() || serviceView(page)) ? "Retour au refuge" : "Retour au carnet";
     at("[data-av=back]").setAttribute("aria-label", gear.kit ? "Retour à l’équipement"
-      : gear.stock ? "Retour à l’expédition" : gear.selected || hasList() ? "Retour à la liste" : backLabel);
+      : gear.stock || gear.scores ? "Retour à l’expédition" : gear.selected || hasList() ? "Retour à la liste" : backLabel);
     if (!dialog.open) dialog.showModal();
     if (page === "report") feed.move(dialog);
     if (at(".av-list")) at(".av-list").scrollTop = gear.scroll || 0;
@@ -726,7 +727,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
   function goBack() {
     if (gear.storage) { gear.storage = ""; return paint(true); }
     if (gear.kit || gear.selected) return toList();
-    if (questPage() && gear.stock) return selectQuest(gear.quest);
+    if (questPage() && (gear.stock || gear.scores)) return selectQuest(gear.quest);
     if (hasList()) {
       const id = gear.quest;
       gear.quest = "";
@@ -854,7 +855,8 @@ export function adventureDesk(stopWalk, showControls, offer) {
     }
     origin?.focus();
   }
-  function selectQuest(id, stock = null) {
+  function selectQuest(id, stock = null, scores = null) {
+    gear.scores = scores;
     gear.stock = stock;
     const list = at(".av-quest-list");
     const scroll = list?.scrollTop;
@@ -970,6 +972,49 @@ export function adventureDesk(stopWalk, showControls, offer) {
         return goBack();
       }
       if (av === "back" || av === "item-close") return goBack();
+      if (av === "quest-scores") {
+        const trek = state.traverses?.find(t => t.id === id);
+        const stops = trek?.stops || [gear.trips.find(t => t.site.id === id).site];
+        const from = state.here;
+        const { attempts } = command("info", { view: "records" }).records;
+        const token = serial;
+        const { expeditionScores } = await import("./adventure-records-board.js");
+        if (!dialog.open || token !== serial) return;
+        const scores = {
+          id, category: state.traverseTeam > 1 ? "rope" : "solo",
+          result: { board: [], status: "Chargement…" },
+          get html() {
+            return expeditionScores(from, stops, trek?.times, attempts, this.result.board, this.result.status, this.category);
+          },
+        };
+        selectQuest(id, null, scores);
+        const result = await import("./adventure-records.js").then(m => m.publishedTimes())
+          .catch(() => ({ board: [], status: "Classement indisponible" }));
+        if (dialog.open && gear.scores === scores && at("[data-scores]")) {
+          scores.result = result;
+          at("[data-scores]").innerHTML = scores.html;
+        }
+        return;
+      }
+      if (av === "traverse-estimate" || av === "traverse-start") {
+        const trek = state.traverses.find(t => t.id === id);
+        const stages = traverseStages(trek);
+        if (!await beginProjection(el)) return;
+        try {
+          if (av === "traverse-estimate") {
+            gear.estimate = { id, legs: command("itinerary", { stages }).stages };
+            return selectQuest(id);
+          }
+          command(av, { trip: state.trip, from: state.here.id, expected: state.savedPlan, stages });
+          itineraryTrip = null;
+          load("autonomy", "");
+          notice("Traversée démarrée. Le carnet suit tes étapes, même après une nuit.");
+        } catch (error) {
+          selectQuest(id);
+          throw error;
+        }
+        return;
+      }
       if (av === "quest" || av === "quest-ready") return selectQuest(id);
       if (av === "group-return") {
         dialog.close();
@@ -1517,6 +1562,11 @@ export function adventureDesk(stopWalk, showControls, offer) {
   }
   const compass = navigation(command, toggleMap);
   dialog.addEventListener("change", ({target}) => {
+    if (target.matches("[data-score-category]") && gear.scores) {
+      gear.scores.category = target.value;
+      at("[data-scores]").innerHTML = gear.scores.html;
+      return;
+    }
     if (target.matches("[data-quest-sort]")) {
       questOrder = gear.order = target.value;
       paint(true, "[data-quest-sort]");

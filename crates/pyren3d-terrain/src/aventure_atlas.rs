@@ -11,7 +11,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod approach;
 mod expedition;
+mod traverse;
 pub use expedition::{ExpeditionPlan, StageForecast, StageForm, StageMeasure, WalkTotals};
+pub use traverse::traverse_stops;
 pub mod cartography;
 pub mod hospice;
 pub use approach::FirstApproach;
@@ -286,6 +288,8 @@ impl Atlas {
 pub struct Book {
     #[serde(skip_serializing_if = "ExpeditionPlan::is_empty")]
     pub plan: ExpeditionPlan,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    traverse_times: Vec<traverse::TraverseTime>,
     #[serde(default)]
     pub records: records::Records,
     pub known: BTreeSet<String>,
@@ -530,6 +534,22 @@ mod tests {
             &places,
             |_| Some(2222.),
         )
+    }
+
+    #[test]
+    fn each_guarded_start_has_three_distinct_multi_day_routes() {
+        let atlas = catalog();
+        for hut in atlas.sites.iter().filter(|s| s.guarded()) {
+            for days in [2, 3, 5] {
+                let route = traverse_stops(&hut.id, days).unwrap();
+                assert_eq!(route.len(), days);
+                let mut seen = BTreeSet::from([hut.id.as_str()]);
+                for id in route {
+                    assert!(seen.insert(*id));
+                    assert!(atlas.get(id).unwrap().guarded());
+                }
+            }
+        }
     }
 
     #[test]

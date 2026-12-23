@@ -1,0 +1,101 @@
+-- Post private worker fixtures through the real transaction. The long
+-- interval between two verified walking windows represents a hut night.
+begin;
+do $$
+declare
+    a uuid:='00000000-0000-0000-0000-000000000001';
+    b uuid:='00000000-0000-0000-0000-000000000002';
+    g uuid:=gen_random_uuid();
+    player uuid;
+    c jsonb;
+    packet jsonb;
+    proof jsonb;
+    api jsonb;
+    token text;
+    ms bigint:=floor(extract(epoch from clock_timestamp())*1000);
+    t0 bigint:=ms-3700000;
+    tick bigint;
+    duration int;
+    id_result uuid;
+    base jsonb:='{
+      "rules":1,"terrain":"maladeta-4","catalogue":"2026-12-17","members":2,
+      "start":"replayed-v1","weather":"partial",
+      "checks":["refuge:way/63820853","refuge:way/1190012180","refuge:way/220270171"],
+      "result":{"kind":"traverse","packG":2700,"from":"refuge:way/63820853",
+        "via":["refuge:way/1190012180"],"to":"refuge:way/220270171",
+        "startName":"Hospice de France","route":["Vénasque"],"finishName":"Rencluse",
+        "metres":500,"ascent":50,"conditions":{"team":2,"changed":false,"partial":true}}
+    }';
+begin
+    perform set_config('request.headers',jsonb_build_object('x-adventure-secret',repeat('a',64))::text,true);
+    insert into adventure_private.live select b,b,1,gen_random_uuid(),ms,0,display,checkpoint,0,
+      inventory,gen_random_uuid(),null from adventure_private.live where owner_id=a;
+    foreach player in array array[a,b] loop
+        insert into public.adventure_party_members(owner_id,avatar,party,ordinal,x,y,seen,harness,rope,tied)
+          values(player,player,g,case when player=a then 1 else 2 end,2,2,clock_timestamp(),true,player=a,true);
+        update adventure_private.live set at_ms=ms,display='{"position":[2,2],"equipment":{"harness":true,"rope":1}}'
+            where owner_id=player;
+    end loop;
+    foreach player in array array[a,b] loop
+        perform set_config('request.jwt.claim.sub',player::text,true);
+        c:=public.adventure_verified(player,player,null);
+        assert c->>'team'='2';
+        token:=c->>'roster';
+        duration:=case when player=a then 304 else 312 end;
+        proof:=base||jsonb_build_object('firstDepartureMs',t0,'lastArrivalMs',ms,'ticks',duration,
+          'result',(base->'result')||jsonb_build_object('id','trek-'||player,'seconds',duration,
+          'gates',jsonb_build_array(t0,t0+50000,ms),
+          'movement',jsonb_build_array(jsonb_build_array(t0,t0+50000),jsonb_build_array(ms-50000,ms)),
+          'trace',jsonb_build_array('[0,0,0]'::jsonb,'[2000,0,155]'::jsonb,jsonb_build_array(4700,0,duration))));
+        packet:=c||jsonb_build_object('nonce',gen_random_uuid(),'at',c->'now','proofs',jsonb_build_array(proof));
+        assert public.adventure_verified(player,player,packet)->>'accepted'='0';
+    end loop;
+    assert (select count(*)=2 from adventure_private.traverse_arrivals);
+    assert adventure_private.finish_traverse(g,token,2)=0;
+    -- Both neighbours need coverage before and after the night.
+    foreach tick in array array[t0,ms-50000] loop
+        for i in 0..4 loop
+            foreach player in array array[a,b] loop
+                perform adventure_private.tether(g,token,player,(
+                    select jsonb_agg(jsonb_build_array(t,2,case when player=a then 0 else 5 end) order by t)
+                      from generate_series(tick+i*10000,tick+(i+1)*10000,500) t
+                ),30,tick+(i+1)*10000);
+            end loop;
+        end loop;
+        if tick=t0 then assert adventure_private.finish_traverse(g,token,2)=0; end if;
+    end loop;
+    update adventure_private.epochs set invalid_ms=ms-1000 where party=g;
+    assert adventure_private.finish_traverse(g,token,2)=0;
+    update adventure_private.epochs set invalid_ms=0 where party=g;
+    update adventure_private.traverse_arrivals set proof=jsonb_set(adventure_private.traverse_arrivals.proof,'{result,gates,1}',to_jsonb(t0+111000)) where owner_id=b;
+    assert adventure_private.finish_traverse(g,token,2)=0;
+    update adventure_private.traverse_arrivals set proof=jsonb_set(adventure_private.traverse_arrivals.proof,'{checks,1}','"refuge:way/390374444"') where owner_id=b;
+    update adventure_private.traverse_arrivals set proof=jsonb_set(adventure_private.traverse_arrivals.proof,'{result,gates,1}',to_jsonb(t0+50000)) where owner_id=b;
+    assert adventure_private.finish_traverse(g,token,2)=0;
+    update adventure_private.traverse_arrivals set proof=jsonb_set(adventure_private.traverse_arrivals.proof,'{checks,1}','"refuge:way/1190012180"') where owner_id=b;
+    c:=public.adventure_verified(b,b,null);
+    packet:=c||jsonb_build_object('nonce',gen_random_uuid(),'at',c->'now','proofs','[]'::jsonb);
+    assert public.adventure_verified(b,b,packet)->>'accepted'='1';
+    assert public.adventure_verified(b,b,packet)->>'accepted'='1';
+    assert adventure_private.finish_traverse(g,token,2)=0;
+    select id into strict id_result from public.adventure_attempts where summary->>'kind'='traverse'
+        and summary#>>'{conditions,team}'='2' and summary->>'seconds'='312' and trace='[]'::jsonb;
+    perform adventure_private.store_traverse(b,b,g,token,2,'Toni',proof);
+    update public.adventure_party_members set tied=false where owner_id=a;
+    assert not exists(select from adventure_private.traverse_arrivals where party=g);
+    set local role authenticated;
+    perform set_config('request.jwt.claim.sub',a::text,true);
+    api:=public.adventure_records(a,'publish',id_result,1);
+    assert api->'board'='[]'::jsonb;
+    perform set_config('request.jwt.claim.sub',b::text,true);
+    api:=public.adventure_records(b,'publish',id_result,2);
+    assert jsonb_array_length(api->'board')=1;
+    assert api#>>'{board,0,name}'='Marcheur 1 · Marcheur 2';
+    assert api#>>'{board,0,seconds}'='312' and api#>>'{board,0,mine}'='true';
+    assert not (api#>'{board,0}' ?| array['trace','movement','gates','packG','source','owner']);
+    assert public.adventure_records(b,'trace',id_result,3)->>'available'='false';
+    perform set_config('request.jwt.claim.sub',a::text,true);
+    assert public.adventure_records(a,'remove',id_result,3)->'board'='[]'::jsonb;
+    raise notice 'Traversée en cordée, nuit, contrôles, distance, double accord et retrait validés';
+end $$;
+rollback;
