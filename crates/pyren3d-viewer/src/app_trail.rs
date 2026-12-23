@@ -2362,6 +2362,14 @@ impl App {
             let tumble = a
                 .fall
                 .filter(|_| enabled && self.nav.view == super::app_navigation::View::Chase);
+            let (_, _, reveal) = a.ledge.reaction();
+            let reveal_side = a.ledge.turn().signum();
+            let reveal_enabled = enabled
+                && self.nav.view == super::app_navigation::View::Chase
+                && !a.playback.paused()
+                && !a.party.paused()
+                && !looking
+                && self.trail.camera.yaw_offset.abs() < 1.;
             if let Some(m) = tumble {
                 let trip = m.kind == pyren3d_terrain::aventure::Fall::Stumble;
                 self.camera = self.ridge_camera(crate::adventure_camera::Shot {
@@ -2374,6 +2382,15 @@ impl App {
                 });
             } else if let Some(shot) = shot {
                 self.camera = self.ridge_camera(shot);
+            } else if reveal_enabled && reveal > 0. {
+                self.camera = self.ridge_camera(crate::adventure_camera::Shot {
+                    weight: reveal,
+                    turn: 42. * reveal_side,
+                    range: 4.8,
+                    lift: 3.9,
+                    tilt: -6.,
+                    fov: 66.,
+                });
             } else if amount > 0. {
                 // Raise the eye without pulling it through the slope. Reveal
                 // the skyline and release the space reserved for the phone HUD.
@@ -2961,6 +2978,10 @@ impl App {
         };
         let cycle = now_s();
         let falter = hunger * (0.5 + 0.5 * (cycle * 3.7 + (cycle * 1.3).sin()).sin());
+        // A brief check in the stride. Keep the two foot contacts and their
+        // sounds in phase without touching the simulated pace or GPS.
+        let hesitation = st.adventure.as_ref().map_or(0., |a| a.ledge.reaction().0);
+        let cadence = cadence * (1. - 0.72 * f64::from(hesitation));
         rig.advance_phases(
             &mut st.phases,
             weights,
@@ -3137,6 +3158,31 @@ impl App {
                     0.
                 };
                 a.ledge.advance(dt as f32, side);
+                a.ledge.exposure(dt as f32, |side| {
+                    let (s, c) = st.heading.to_radians().sin_cos();
+                    let distance = f64::from(side) * 14.;
+                    let drop = drawn_ground(
+                        &self.layout,
+                        &self.heights,
+                        &st.drawn,
+                        self.relief.stride(),
+                        st.feet[0] + c * distance,
+                        st.feet[2] - s * distance,
+                    )
+                    .map_or(0., |h| st.feet[1] as f32 - h);
+                    let wind = self
+                        .weather
+                        .scene_conditions
+                        .as_ref()
+                        .map_or(0., |w| w.wind_mps as f32);
+                    // Third aptitude in Journey::earned_ranks is technical terrain.
+                    (
+                        drop,
+                        wind,
+                        a.physio.run.rt.visible_fatigue().legs as f32,
+                        a.journey.earned_ranks()[2].1,
+                    )
+                });
             }
             ledge = a.ledge.turn();
             if poles {
@@ -3342,6 +3388,9 @@ impl App {
             }
             if ledge != 0. {
                 rig.traverse(&mut pose, ledge, st.phases[1], ground);
+                let (brace, look, _) = a.ledge.reaction();
+                rig.glance(&mut pose, -ledge * 0.78 * look, -0.63 * look);
+                rig.apply_posture(&mut pose, 0., 5. * brace - 7. * look);
             }
             let length = adventure_look
                 .and_then(|look| look.pole_length())
