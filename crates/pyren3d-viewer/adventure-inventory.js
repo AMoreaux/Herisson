@@ -1157,6 +1157,15 @@ function fieldPack(s, ui, wait) {
   </div>`;
 }
 
+function climbingLoan(reserved) {
+  return `<details class="av-school">
+    <summary>Initiation à l’escalade · ${reserved ? "Kit réservé" : "Prêt gratuit"}</summary>
+    <p>Sur la carte, cherche <strong>Le Rocher de la prairie</strong> sur la Boucle de l’Hospice pour ta première longueur, ou <strong>Le Mur école</strong> près de La Besurta pour découvrir le relais.</p>
+    <p>Le matériel t’attend au pied de ces deux voies pour la montée et le rappel. Libère tes deux mains. La réservation prend fin au prochain refuge ou en cas de secours.</p>
+    ${button("school-kit", reserved ? "Annuler la réservation" : "Emprunter le kit gratuitement")}
+  </details>`;
+}
+
 export function inventory(s, view, ui = {}) {
   const shop = view === "shop";
   const hut = s.store || s.here;
@@ -1197,6 +1206,7 @@ export function inventory(s, view, ui = {}) {
   return top + `<div class="av-workbench" ${section === "pack" && !kitsOpen ? "data-inventory" : ""} ${shop ? "data-shop" : ""} ${doll ? "data-outfit" : ""} ${selected || kitsOpen ? "data-selected" : ""}>
     <div class="av-browse">${heading}${showFilters ? filters({ ...ui, section }, stock) : ""}
       <div class="av-list" tabindex="0" aria-label="${tabs[section]}">
+      ${shop && !outside && !s.store && !ui.query && !ui.category && !ui.sort ? climbingLoan(s.journey?.schoolKit) : ""}
       ${section === "pack" ? (kitsOpen || ui.query || ui.category ? "" : provisions(s)) + fieldTools(s, kitsOpen) : ""}
       ${tiles ? `<div class="av-grid">${tiles}</div>` : empty(s, ui)}
       </div>

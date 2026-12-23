@@ -84,7 +84,8 @@ impl Journey {
         };
         Some(
             json!({"length":length.round(),"gain":gain.round(),"seconds":seconds,"closure":closure,
-            "equipped":first.equipped(run,pack)}),
+            "school":first.school,"schoolKit":first.school && self.school_kit,
+            "equipped":first.equipped(run,pack,self)}),
         )
     }
 
