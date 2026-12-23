@@ -2707,17 +2707,28 @@ body:not([data-mobile]) #race-hud[data-view="adventure"] {
     }
     & #rh-history { margin: 0; }
     & .rh-travel { gap: 6px; margin-top: 8px; }
+    &:has(> .rh-fold[aria-expanded=true]) {
+      padding-top: 0;
+      &::before {
+        content: "";
+        flex: none;
+        height: 28px;
+        border-bottom: 1px solid var(--rh-line);
+      }
+    }
     & > .rh-fold[aria-expanded=true] {
       position: absolute;
-      right: 4px;
-      bottom: 100%;
-      width: 28px;
-      min-width: 28px;
-      min-height: 28px;
+      top: 2px;
+      right: 6px;
+      width: 32px;
+      min-width: 32px;
+      height: 24px;
+      min-height: 24px;
+      border: none;
       border-radius: 8px;
-    }
-    @media (hover: hover) {
-      &:not(:hover,:focus-within) > .rh-fold[aria-expanded=true] { opacity: 0; }
+      background: transparent;
+      color: #a4bbcd;
+      &:hover, &:focus-visible { background: #29455e; color: white; }
     }
     &:has(> .rh-fold[aria-expanded=false]) {
       width: 44px;
@@ -2727,7 +2738,6 @@ body:not([data-mobile]) #race-hud[data-view="adventure"] {
   }
   & #rh-character { left: var(--dock-side); }
   & #rh-hotbar { left: 50%; transform: translateX(-50%); }
-  & #rh-hotbar:has(> .rh-fold[aria-expanded=true]) { padding: 6px; }
   & #rh-navigation { right: var(--dock-side); }
 }
 /* The equipment row shows what is worn. The lower row keeps usable items prominent. */
@@ -2736,7 +2746,7 @@ body:not([data-mobile]) #race-hud[data-view="adventure"] {
     background: linear-gradient(180deg, #203649f5, #0b1927fa);
     border-color: #698399;
     box-shadow: inset 0 1px #ffffff18, 0 5px 16px #06111f55;
-    padding: 8px;
+    padding: 0 8px 8px;
     gap: 7px;
   }
   & #rh-hotbar #rh-hands {
@@ -2813,7 +2823,8 @@ body:not([data-mobile]) #race-hud[data-view="adventure"] {
   height: 24px;
   min-height: 24px;
   padding: 0;
-  margin: -7px 0 -8px;
+  position: absolute;
+  top: 2px;
   border: none;
   border-radius: 12px;
   background: transparent;

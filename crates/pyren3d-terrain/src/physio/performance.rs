@@ -90,9 +90,10 @@ pub fn wind_cost(speed: f64, body_wind: f64, alignment: f64) -> f64 {
     ((coefficient * relative * along - 0.022 * speed * speed) / anchor).clamp(-0.06, 0.12)
 }
 
-/// Local muscle recruitment at the realised aerobic intensity.
+/// Local muscle recruitment and mental demand at the realised aerobic intensity.
 #[derive(Clone, Copy)]
 pub(crate) struct ClimbingWork {
+    pub mental: f64,
     pub arms: f64,
     pub legs: f64,
 }
@@ -708,7 +709,9 @@ impl Realiste {
         }
         update(
             &mut q.mental,
-            f * (0.40 + 0.65 * technical + (0.45 - reserve).max(0.) + 0.3 * stress) * long,
+            f * (0.40 + 0.65 * technical + (0.45 - reserve).max(0.) + 0.3 * stress)
+                * long
+                * climbing.map_or(1., |work| work.mental),
             5100.,
             1800.,
         );

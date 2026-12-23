@@ -85,6 +85,7 @@ impl Pitch {
         let descending =
             self.end[2] < self.start[2] && !matches!(self.technique, Technique::Rappel);
         let work = ClimbingWork {
+            mental: 1.,
             arms: arms + 0.35 * self.difficulty,
             legs: legs + 0.25 * self.difficulty,
         };
@@ -149,15 +150,19 @@ impl Pitch {
         let rt = &run.rt;
         let (pace, mut work) = self.profile();
         let (speed_factor, economy) = journey.climbing_factors(self.technique, run.clock_s);
+        journey.wall_work(run.clock_s, &mut work);
         work.arms *= economy;
         if matches!(self.technique, Technique::SteepIce) {
             work.legs *= economy;
         }
         let capacity = Self::capacity(run);
         let effort = rt.control.demand().ok_or(Block::Unavailable)?;
+        // Above reference effort, extra power cannot shorten the entire
+        // placement cycle. Keep the full requested effort for physiology.
+        let effective = effort - 0.5 * (effort - 0.65).max(0.);
         let load = 1. + f64::from(pack.mass_g()) / 40000.;
         let speed =
-            speed_factor * pace * (effort / 0.65) * capacity / (load * (1. + self.difficulty));
+            speed_factor * pace * (effective / 0.65) * capacity / (load * (1. + self.difficulty));
         Ok((speed, work))
     }
 
