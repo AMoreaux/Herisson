@@ -36,6 +36,32 @@ begin
         update adventure_private.live set at_ms=ms,display='{"position":[2,2],"equipment":{"harness":true,"rope":1}}'
             where owner_id=player;
     end loop;
+    -- A late heartbeat used to commit a solo replay over an active traverse.
+    perform set_config('request.jwt.claim.sub',a::text,true);
+    update adventure_private.live set display=display||'{"traverseTeam":2,"team":2}'::jsonb
+        where owner_id=a;
+    c:=public.adventure_verified(a,a,null);
+    token:=c->>'roster';
+    packet:=c||jsonb_build_object('nonce',gen_random_uuid(),'at',c->'now','proofs','[]'::jsonb);
+    update public.adventure_party_members set seen=clock_timestamp()-interval '10 seconds' where owner_id=b;
+    -- Loss between read and commit, then a new request during the outage.
+    assert public.adventure_verified(a,a,packet)->>'error'='rope_wait';
+    c:=public.adventure_verified(a,a,null);
+    assert c->>'ropeWait'='true' and c#>>'{display,traverseTeam}'='2';
+    assert public.adventure_verified(a,a,packet||'{"team":1,"roster":"solo","display":{}}'::jsonb)
+        ->>'error'='rope_wait';
+    assert public.adventure_verified(a,a,c)->>'revision'=c->>'revision';
+    update public.adventure_party_members set seen=clock_timestamp() where party=g;
+    c:=public.adventure_verified(a,a,null);
+    assert c->>'roster'=token and c#>>'{display,traverseTeam}'='2';
+    assert public.adventure_verified(a,a,packet)->>'revision'=(1+(c->>'revision')::int)::text;
+    -- Untying is a real change, even if a heartbeat is late too.
+    update public.adventure_party_members set tied=false,seen=clock_timestamp()-interval '10 seconds'
+        where owner_id=b;
+    c:=public.adventure_verified(a,a,null);
+    assert c->>'team'='1' and not coalesce((c->>'ropeWait')::boolean,false);
+    update public.adventure_party_members set tied=true,seen=clock_timestamp() where owner_id=b;
+    assert public.adventure_verified(a,a,null)->>'roster'<>token;
     foreach player in array array[a,b] loop
         perform set_config('request.jwt.claim.sub',player::text,true);
         c:=public.adventure_verified(player,player,null);
