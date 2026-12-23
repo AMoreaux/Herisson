@@ -29,6 +29,9 @@ pub(super) struct Environment {
     weather: WeatherState,
     pub(super) lamp: u8,
     pub(super) party: usize,
+    // A one-step grant. Never carry a live partner across saves.
+    #[serde(skip)]
+    pub(super) belayed: bool,
     pub(super) ambient: f64,
     pub(super) visibility: f64,
     pub(super) rain: bool,

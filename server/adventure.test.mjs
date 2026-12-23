@@ -129,6 +129,7 @@ test("le suivi vérifie le compte, refuse le journal proposé et préserve le po
     { simulation: version },
     { previous: "false" },
     { team: 2 },
+    { belay: { anchor: "dalles:1", since: 0 } },
     { weather: {} },
     { now: 0 },
     { trace: [] },
@@ -488,4 +489,17 @@ test("la demi-pension reste privée et le minuteur de repos doit correspondre", 
   reply.display.rest.kind = "nap";
   assert.throws(() => verify({ breakfast: false, hours: 4 }));
   assert.throws(() => verify({ breakfast: true }));
+});
+
+test("un retrait d’assurage pendant le calcul impose un nouveau rejeu sans bonus", async () => {
+  const grant = { anchor: "pilier:1", since: 1600 };
+  const f = concurrentBatch({
+    errors: ["ticket"],
+    onRead(row, n) { row.belay = n === 1 ? grant : null; },
+  });
+  const result = await f.send();
+  assert.equal(result.revision, 5);
+  assert.deepEqual(f.runs.map(r => r.belay), [grant, null]);
+  assert.deepEqual(f.writes.map(w => w.belay), [grant, null]);
+  assert.equal(result.belay, undefined);
 });

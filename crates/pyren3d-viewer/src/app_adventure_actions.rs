@@ -171,6 +171,11 @@ impl Adventure {
             "campFire":self.fire,"campPreview":self.preview.is_some(), "camp":self.pack.camp_status(),"rev":self.revision,"busy":self.pack.busy_s(),"busyLabel":self.pack.busy_label(&self.physio.run),"lamp":self.pack.light(),"lampPct":self.pack.lamp_charge()});
         if let Some(rock) = self.journey.rock_status(&self.physio.run) {
             status["rock"] = rock;
+            if self.party.size() > 1 {
+                status["rock"]["relay"] =
+                    json!(self.journey.belay_anchor(&self.physio.run, &self.pack));
+                status["rock"]["belayed"] = json!(self.journey.is_belayed(self.party.belay()));
+            }
         }
         if let Some(sacs) = self.journey.sacs_status(&self.physio.run) {
             status["sacs"] = sacs;
@@ -989,6 +994,7 @@ impl App {
                     .min_by(|s, t| distance(s.xy, p).total_cmp(&distance(t.xy, p)));
                 return Ok(
                     json!({"x":p[0],"y":p[1],"id":a.avatar.id,"summit":summit.map(|s|&s.id),"seq":a.pack.transfer_seq(),"retreat":a.journey.retreat(),"stuck":a.physio.run.gear_block.is_some(),
+                "verified":a.orders.is_some(),"relay":a.journey.belay_anchor(&a.physio.run,&a.pack),
                 "room":guarded,"quest":a.journey.objective(),"success":a.journey.last_success(),
                 "gate":a.journey.route_info(&a.physio.run,&[p]),
                 "harness":a.pack.harness_on(),

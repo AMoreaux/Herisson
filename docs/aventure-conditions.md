@@ -129,7 +129,21 @@ Sur les Dalles claires, le test impose un incident après la première seconde �
 
 Pour comparer les effets sur la première longueur des Dalles claires et vérifier la reprise après sauvegarde, lancer `cargo test -p pyren3d-terrain --lib wall_decision_benchmark -- --nocapture`.
 
-La cordée confirmée réduit automatiquement la pénalité de glissade. Le client vérifie la tension à partir des positions horizontales reçues et laisse le joueur revenir vers son partenaire. Le serveur utilise la taille validée du groupe pour le bonus. Le signal **Suis-moi** au relais garde le personnage au repos et utilise la messagerie de la cordée. Il ne commande pas les autres joueurs. Le rappel affiche une corde tendue vers le relais supérieur, sans simulation de balancement.
+### Assurer depuis un relais
+
+Sur **Les Dalles claires** et **Le Pilier roux**, forme une cordée confirmée et emporte le kit de voie équipée. La corde de groupe et la corde d’escalade ont des usages distincts. Le kit personnel ne remplace pas l’encordement du groupe.
+
+1. Rejoins un relais intermédiaire et ouvre **Relais · Choisir**. Le personnage reste sur place et récupère pendant que le temps avance.
+2. Choisis **Assurer** puis le nom du voisin de corde. Dans une cordée de trois ou quatre, seuls les joueurs immédiatement avant ou après toi sont proposés. Chaque assureur prend en charge une personne à la fois. Le signal **Suis-moi** reste un message indépendant.
+3. Vérifie la mention **Assurage en cours** au relais. Ton partenaire voit **Assuré** pendant la grimpe ou la désescalade sur la longueur juste au-dessus ou au-dessous de ce relais. Seule une glissade sur cette longueur peut alors devenir une glissade retenue. La probabilité du tirage ne change pas.
+4. Choisis **Arrêter d’assurer** ou quitte le relais pour libérer la corde. Une interruption de la cordée suspend la protection. Vérifie les indications à la reconnexion et réactive l’assurage si nécessaire. Une décision déjà ouverte garde ses conséquences initiales.
+
+Le rappel ne donne pas droit à la retenue. Sur la via ferrata et la glace, les règles de groupe précédentes restent en vigueur. L’assurage n’ajoute ni dépense de matériel ni fatigue spécifique à l’assureur. La tension de corde continue de dépendre de la distance horizontale dans le jeu.
+
+La [migration d’assurage](../supabase/migrations/20261223110000_adventure_belay.sql) doit être appliquée après celles du suivi et des expéditions pour activer les commandes. Elle vérifie la place, le voisinage, la position au relais et la présence récente dans le groupe. Les trois coordonnées de relais sont à maintenir avec le [catalogue des voies](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/rock.rs). Sans suivi vérifié, le moteur local contrôle le kit et la position partagée reste déclarative.
+
+En suivi vérifié, le serveur exige aussi un passage de l’assureur au même relais avec le kit prêt, confirmé par sa propre simulation dans les 15 dernières secondes réelles. Le délai de synchronisation peut retarder la confirmation. Le serveur ignore les pas antérieurs à l’activation et recontrôle le droit à la retenue avant l’écriture. Si l’assureur quitte son poste pendant le calcul, le lot est recalculé avec l’état actuel de la cordée. Les partenaires ne reçoivent ni inventaire privé ni tirage futur.
+
 
 #### Vérifier le réglage du jeu
 
@@ -243,6 +257,7 @@ cargo test --lib -p pyren3d-terrain aventure
 cargo test --lib -p pyren3d-terrain race_events
 node --test crates/pyren3d-viewer/adventure-party.test.mjs crates/pyren3d-viewer/adventure-conditions.test.mjs
 bash scripts/test-adventure-party.sh
+bash scripts/test-adventure-verified.sh
 ```
 
 Le [scénario PostgreSQL](../scripts/test-adventure-party.sh) requiert les exécutables locaux de PostgreSQL. Il lance une base temporaire isolée, sans écoute TCP, et y applique les migrations de sauvegarde, d’admission, de cordée, de passages et d’expéditions. Les tests couvrent les accords au refuge, le rôle du chef, la dernière arrivée et l’interruption du groupe. Ils contrôlent aussi les accès de compte, les changements d’effectif, les seuils de 60 et 180 secondes, la dernière ration, le prêt d’une corde et la reprise depuis un ancien appareil.
