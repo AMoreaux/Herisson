@@ -16,6 +16,7 @@ struct VegDraw {
     // y band, z threshold count, w crown sway gain (0 off, 1 calm, more
     // in the wind, US-30).
     info: vec4<f32>,
+    // Distances xyz, material in w (pine, granite, grass, gravel).
     thresholds: vec4<f32>,
     // x height visibility, y shadow range, z flatten distance, w small-block range.
     params: vec4<f32>,
@@ -98,6 +99,7 @@ fn vs_veg(in: VegIn) -> VegOut {
     let count = i32(veg.info.z + 0.5);
     let size = in.inst_a.x;
     let state = in.inst_a.w;
+    let material = i32(veg.thresholds.w);
     let base = in.inst_pos;
     let d = distance(frame.camera_pos.xyz, base);
 
@@ -110,7 +112,8 @@ fn vs_veg(in: VegIn) -> VegOut {
         fade_out = 1.0 - veg_crossing(d, veg_threshold(band, size), f32(band), state);
     }
     // No collision: whatever is closer than 2 m fades out by 0.8 m.
-    fade_out = fade_out * smoothstep(VEG_NEAR_FROM, VEG_NEAR_TO, d);
+    let ground_detail = material >= 2 && size < 0.85;
+    fade_out *= select(smoothstep(VEG_NEAR_FROM, VEG_NEAR_TO, d),smoothstep(0.2,0.65,d),ground_detail);
     if veg.runner.w > 1.5 && (kind == 0 || kind == 1 || kind == 5) {
         // Fade the whole tree as its crown approaches the lens. Using
         // the base alone leaves a camera above the trail inside the fir.
@@ -128,7 +131,7 @@ fn vs_veg(in: VegIn) -> VegOut {
     // Thinning by height above ground (whole instances, stable).
     // Retain the same stems across geometry and billboard bands. The
     // nearest trees frame the view, distant stands leave larger clearings.
-    let conifer = cretes() && (kind == 0 || kind == 5) && in.inst_b.w < 6.0;
+    let conifer = (kind == 0 || kind == 5) && in.inst_b.w < 6.0;
     let stylize = select(0.,diorama(),conifer);
     let density = 1.-0.65*stylize*smoothstep(18.,65.,d);
     let thin = in.inst_b.z >= veg.params.x*density;
@@ -144,7 +147,8 @@ fn vs_veg(in: VegIn) -> VegOut {
     }
 
     let model = in.inst_b.w;
-    let block_height = select(0.8 + 0.4 * in.inst_a.z, -model, model < 0.0);
+    var block_height = select(0.8 + 0.4 * in.inst_a.z, -model, model < 0.0);
+    if material == 2 && model>=0. { block_height = 0.36+0.66*in.inst_a.z; }
     let tint = srgb_to_linear(in.inst_tint.rgb);
     var world: vec3<f32>;
     var n = in.normal;
@@ -191,6 +195,12 @@ fn vs_veg(in: VegIn) -> VegOut {
             p = mix(p,vec3<f32>(0.,0.65,0.),bare);
         }
         if (kind == 2) {
+            if material == 2 && model>=0. {
+                let width = 0.58+0.48*in.inst_b.z;
+                p.z *= width;
+                n.z /= width;
+                n.y /= block_height;
+            }
             // Tilt the fracture planes per slab, preserving flat face normals.
             if model < 0. {
                 let tilt = (in.inst_b.z-0.5)*0.46;
@@ -236,6 +246,11 @@ fn vs_veg(in: VegIn) -> VegOut {
             }
             p = p * size;
         }
+        if material == 3 {
+            // Spread the fan without changing blade heights or root positions.
+            p.x *= 1.52;
+            p.z *= 1.52;
+        }
         let c = cos(in.inst_a.y);
         let s = sin(in.inst_a.y);
         var off = vec3<f32>(c * p.x - s * p.z, p.y, s * p.x + c * p.z);
@@ -247,6 +262,10 @@ fn vs_veg(in: VegIn) -> VegOut {
         if (kind >= 2) {
             // Stones and slabs follow the slope.
             off.y = off.y + in.inst_b.x * off.x + in.inst_b.y * off.z;
+            if material == 2 || material == 4 {
+                n.x -= n.y*in.inst_b.x;
+                n.z -= n.y*in.inst_b.y;
+            }
             if (kind == 2 || kind == 3) && cretes() {
                 // Inverse transpose of the height stretch and slope shear.
                 if kind == 2 { n.y /= block_height; }
@@ -309,6 +328,15 @@ fn vs_veg(in: VegIn) -> VegOut {
         out.color = mix(vec3<f32>(0.015,0.082,0.097),vec3<f32>(0.165,0.325,0.117),age);
         if model >= 3.0 { out.color *= vec3<f32>(0.65,0.84,1.04); }
     }
+    if material == 1 && in.part>0.5 {
+        let corner = floor(in.part)-1.;
+        let end = floor(corner*0.5);
+        out.local.x = corner-2.*end;
+        out.local.y = end;
+        let shade = 2.*fract(in.part);
+        out.color = mix(vec3<f32>(0.025,0.074,0.046),vec3<f32>(0.108,0.209,0.072),end)*shade;
+    }
+    if material == 3 { out.color *= in.part; }
     if kind == 6 {
         // Preserve the root position for trail and water masks. The last
         // component holds blade height or the flower / shrub material ID.
@@ -351,6 +379,22 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     var n = normalize(in.normal);
     var color = in.color;
     var crown = kind == 0 && in.local.w > 0.5;
+    let material = i32(veg.thresholds.w);
+    if material == 1 && crown {
+        // Branch space: split the frond into tapering side shoots and
+        // smaller needles. Apply the same cutout to both sides of each plane.
+        let u = (in.local.x-0.5)*2.;
+        let v = in.local.y;
+        let x = abs(u);
+        let row = (v-x*0.21)*18.+select(0.,0.46,u>0.);
+        let fan = fract(row)-0.5;
+        let variation = fract(0.618*floor(row)+in.local.z*0.73);
+        let span = max(0.05,1.-0.86*v*v)*(0.57+0.48*variation);
+        let needle = sin(111.*x+fan*4.+variation*18.);
+        let feather = 0.49-0.26*x+0.11*needle+veg.info.y*0.12;
+        if x>0.026 && (x>span+0.075*needle || abs(fan)>feather || row<0. || row>18.) {discard;}
+        color *= 0.76+0.38*variation+0.14*needle;
+    }
     if (kind == 5) {
         // Silhouette of the species, lit with a rounded fake normal.
         let x = in.local.x;
@@ -360,7 +404,7 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
         var nx = 0.0;
         var trunk = false;
         if (species < 1.5) {
-            let start = select(0.14,in.local.w,cretes());
+            let start = in.local.w;
             let h = clamp((y-start)/(1.-start),0.,1.);
             let pine = species < 0.5;
             let taper = select(1.-h,1.-h*h,pine);
@@ -563,7 +607,40 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     let lambert = max(ndl, 0.0) / 1.3;
     let tail = wrap - lambert;
     let direct = lambert * visibility + tail * mix(0.4, 1.0, visibility);
+    if material == 3 {
+        let tip = smoothstep(0.,1.05,in.local.z);
+        color *= mix(vec3<f32>(0.57,0.66,0.36),vec3<f32>(1.22,1.13,0.82),tip);
+    } else if kind == 6 {
+        let tip = smoothstep(-0.15,0.9,in.local.z);
+        color *= mix(vec3<f32>(0.18,0.24,0.14),vec3<f32>(1.28,1.14,0.71),tip);
+    }
+    if (kind==2 || kind==3) && dist<48. {
+        let surface = in.world.xz+in.world.y*vec2<f32>(0.74,0.53);
+        color *= 0.94+0.23*ridge_noise(surface*16.)+0.18*ridge_noise(surface*82.);
+    }
+    if material == 2 && dist<28. {
+        let q = in.world.xz+vec2<f32>(0.43,-0.79)*in.world.y;
+        let vein = ridge_noise(q*8.)+0.3*ridge_noise(q*33.);
+        color *= mix(vec3<f32>(0.66,0.68,0.76),vec3<f32>(1.11,1.,0.88),0.5+0.36*vein);
+        color *= 1.-0.28*smoothstep(0.31,0.48,abs(vein));
+    }
+    if material!=1 && crown && dist<80. {
+        let leaf = ridge_noise(in.world.xz*4.2+in.world.y*3.);
+        color *= vec3<f32>(0.77,1.15,0.81)*(1.05+0.25*leaf);
+    }
     var lit = color * leaf_tone * (ambient + frame.sun_light.rgb * direct);
+    if material == 3 {
+        // A blade transmits sunlight and keeps a bright tip even edge-on.
+        let light = ambient+frame.sun_light.rgb*(0.42+0.49*abs(ndl));
+        lit = color*light*canopy_shade(in.world,sun);
+    }
+    if material == 4 {
+        let fleck = ridge_noise(in.world.xz*32.);
+        lit *= (0.52+0.32*in.local.w+0.16*fleck)*vec3<f32>(0.95,0.94,1.02);
+    }
+    if material == 2 || material == 4 {
+        lit *= canopy_shade(in.world,sun);
+    }
     let fog = fog_amount(in.world);
     lit = through_valley(mix(lit+0.43*camp_light(in.world)+headlamp_light(in.world,n)*(color+vec3<f32>(0.21)), haze_color(-view_dir), fog),in.world);
     return vec4<f32>(lit, 1.0);

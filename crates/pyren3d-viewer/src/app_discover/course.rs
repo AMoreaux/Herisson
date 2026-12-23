@@ -619,9 +619,7 @@ impl App {
             self.enable_solo_events(settings)?;
         }
         self.course_close();
-        if crate::ortho::illustrated() {
-            self.start_descent();
-        }
+        self.start_descent();
         self.sortie_key(TrailKey::Autoplay);
         if let Some(run) = self.trail_run_mut() {
             run.plan_sections(sections);

@@ -287,8 +287,7 @@ impl App {
         self.race_labels(vp, scene);
         self.gpu.trails.view = crate::illustration::TrailView::Map;
         self.gpu.ground_mask(
-            crate::illustration::GroundPath::select(&scene.guide, None)
-                .filter(|_| crate::ortho::illustrated()),
+            crate::illustration::GroundPath::select(&scene.guide, None),
             self.trail_state.areas.as_deref(),
             [target.x as f64, target.z as f64],
             if scene.overview {

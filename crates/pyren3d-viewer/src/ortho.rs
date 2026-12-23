@@ -15,7 +15,7 @@ thread_local! {
 }
 
 pub fn current() -> Habillage {
-    Habillage::Cretes
+    crate::relief::landscape().habillage()
 }
 
 pub fn illustrated() -> bool {

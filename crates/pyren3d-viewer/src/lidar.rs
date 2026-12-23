@@ -1,0 +1,378 @@
+//! Near-field detail in the game's east / north frame. Keep the simulation DEM
+//! immutable. Only add short-wavelength relief to the triangles used for drawing.
+use glam::{Vec2, Vec3};
+use pyren3d_terrain::{TerrainMesh, TerrainVertex};
+use std::collections::HashMap;
+
+const SIDE: usize = 513;
+const COUNT: usize = SIDE * SIDE;
+pub type Key = (i32, i32);
+
+pub fn key(p: Vec2) -> Key {
+    // WMTS and the prototype use south-positive rows, the game faces north.
+    let snap = |v: f32| (v / 128.).round() as i32 * 128;
+    (snap(p.x), snap(-p.y))
+}
+
+/// Only request static files that shipped with this viewer. The manifest
+/// stays in the binary, so remote areas incur no extra round trip.
+pub fn pilot_url(key: Key) -> Option<String> {
+    let name = format!("{}_{}.bin", key.0, key.1);
+    include_str!("../assets/renclusa/tiles.txt")
+        .lines()
+        .filter_map(|row| row.split_once("  "))
+        .find(|(_, file)| *file == name)
+        .map(|(hash, _)| format!("assets/renclusa/{name}?v={hash}"))
+}
+
+pub struct Patch {
+    pub key: Key,
+    bytes: Vec<u8>,
+}
+
+impl Patch {
+    pub fn decode(key: Key, bytes: Vec<u8>) -> Option<Self> {
+        (bytes.len() == COUNT * 3).then_some(Self { key, bytes })
+    }
+    fn uv(&self, p: Vec2) -> Vec2 {
+        (Vec2::new(p.x, -p.y) - Vec2::new(self.key.0 as f32, self.key.1 as f32)) * 2.
+            + Vec2::splat(256.)
+    }
+    fn mask(&self, i: usize) -> u8 {
+        self.bytes[COUNT * 2 + i]
+    }
+    pub fn at(&self, p: Vec2) -> (u8, u8) {
+        let uv = self.uv(p).round();
+        if uv.min_element() < 0. || uv.max_element() > 512. {
+            return (0, 0);
+        }
+        let m = self.mask(uv.y as usize * SIDE + uv.x as usize);
+        (m & 7, m >> 3)
+    }
+    fn height(&self, i: usize) -> f32 {
+        f32::from(u16::from_le_bytes([
+            self.bytes[2 * i],
+            self.bytes[2 * i + 1],
+        ])) * 0.1
+    }
+    fn residual(&self, i: usize) -> f32 {
+        let m = self.mask(i);
+        if m & 7 == 0 || m >> 3 >= 3 {
+            return 0.;
+        }
+        let mut sum = 0.;
+        for j in [i - 3, i + 3, i - 3 * SIDE, i + 3 * SIDE] {
+            if self.mask(j) & 7 == 0 {
+                return 0.;
+            }
+            sum += self.height(j);
+        }
+        // Remove the local datum and slope. This keeps coarse DEMs and
+        // surveyed trails aligned, including at the cross-border seam.
+        (self.height(i) - 0.25 * sum).clamp(-0.26, 0.35)
+    }
+    pub fn detail(&self, p: Vec2) -> f32 {
+        let uv = self.uv(p);
+        if uv.min_element() < 3. || uv.max_element() >= 509. {
+            return 0.;
+        }
+        let i = uv.y as usize * SIDE + uv.x as usize;
+        let v = uv.fract();
+        let row = |i| self.residual(i) * (1. - v.x) + self.residual(i + 1) * v.x;
+        row(i) * (1. - v.y) + row(i + SIDE) * v.y
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub enum Detail {
+    #[default]
+    Standard,
+    Ultra,
+    Cinema,
+}
+impl Detail {
+    pub fn radius(self) -> f32 {
+        match self {
+            Self::Standard => 18.,
+            Self::Ultra => 28.,
+            Self::Cinema => 36.,
+        }
+    }
+    fn spacing(self) -> f32 {
+        match self {
+            Self::Standard => 0.75,
+            Self::Ultra => 0.5,
+            Self::Cinema => 0.25,
+        }
+    }
+    pub fn stones(self) -> usize {
+        match self {
+            Self::Standard => 650,
+            Self::Ultra => 2100,
+            Self::Cinema => 4800,
+        }
+    }
+}
+
+// Every stored cell describes exactly the grid and diagonal sent to WebGPU.
+struct Cell {
+    nw: bool,
+    heights: Vec<f32>,
+}
+pub struct Surface {
+    origin: Vec2,
+    step: f32,
+    divisions: usize,
+    cells: HashMap<(i32, i32), Cell>,
+}
+
+fn triangle([a, b, c, d]: [f32; 4], nw: bool, x: f32, y: f32) -> (f32, f32, f32) {
+    let (h, dx, dy) = if nw {
+        if x >= y {
+            (a, b - a, d - b)
+        } else {
+            (a, d - c, c - a)
+        }
+    } else if x + y <= 1. {
+        (a, b - a, c - a)
+    } else {
+        (b + c - d, d - c, d - b)
+    };
+    (h + x * dx + y * dy, dx, dy)
+}
+
+impl Surface {
+    pub fn sample(&self, p: Vec2) -> Option<(f32, Vec3)> {
+        let uv = (p - self.origin) * Vec2::new(1., -1.) / self.step;
+        let k = uv.floor();
+        let cell = self.cells.get(&(k.x as i32, k.y as i32))?;
+        let n = self.divisions;
+        let xy = (uv - k) * n as f32;
+        let (x, y) = ((xy.x as usize).min(n - 1), (xy.y as usize).min(n - 1));
+        let i = x + y * (n + 1);
+        let (h, dx, dy) = triangle(
+            [i, i + 1, i + n + 1, i + n + 2].map(|idx| cell.heights[idx]),
+            cell.nw,
+            xy.x - x as f32,
+            xy.y - y as f32,
+        );
+        Some((h, Vec3::new(-dx, self.step / n as f32, dy).normalize()))
+    }
+}
+
+// Replace complete regular quads only. Leave cliffs, skirts, missing cells
+// and the bespoke Mahomet crossing intact. Unshared edges get zero offset.
+pub fn refine(
+    mesh: &mut TerrainMesh,
+    segments: u32,
+    center: Vec2,
+    detail: Detail,
+    patch: &Patch,
+) -> Option<Surface> {
+    let [x, _, z] = mesh.vertices[0].position;
+    let origin = Vec2::new(x, z);
+    let step = mesh.vertices[1].position[0] - x;
+    if !(1.0..=45.).contains(&step) {
+        return None;
+    }
+    let n = ((step / detail.spacing()).ceil() as usize).clamp(2, 80);
+    let spacing = step / n as f32;
+    let mut surface = Surface {
+        origin,
+        step,
+        divisions: n,
+        cells: HashMap::new(),
+    };
+    let side = segments + 1;
+    let end = mesh.surface_count as usize;
+    let mut output = Vec::with_capacity(mesh.indices.len());
+    let mut quads = Vec::new();
+    let mut i = 0;
+    while i < end {
+        let a = mesh.indices[i];
+        let b = a + 1;
+        let c = a + side;
+        let d = c + 1;
+        let nw = mesh.indices.get(i..i + 6) == Some(&[a, b, d, a, d, c]);
+        if d < side * side && i + 6 <= end && (nw || mesh.indices[i..i + 6] == [a, b, c, b, d, c]) {
+            let [u, _, v] = mesh.vertices[a as usize].position;
+            let start = Vec2::new(u, v);
+            let mid = start + Vec2::new(0.5, -0.5) * step;
+            if (mid - center).abs().max_element() <= detail.radius() + step * 0.5 {
+                let key = ((a % side) as i32, (a / side) as i32);
+                surface.cells.insert(
+                    key,
+                    Cell {
+                        nw,
+                        heights: Vec::new(),
+                    },
+                );
+                quads.push((
+                    key,
+                    start,
+                    [a, b, c, d].map(|idx| mesh.vertices[idx as usize]),
+                ));
+                i += 6;
+                continue;
+            }
+        }
+        output.extend_from_slice(&mesh.indices[i..i + 3]);
+        i += 3;
+    }
+    if quads.is_empty() {
+        return None;
+    }
+    for ((cx, cy), start, corners) in quads {
+        let first = mesh.vertices.len() as u32;
+        let base = corners.map(|v| v.position[1]);
+        let open = |dx, dy| !surface.cells.contains_key(&(cx + dx, cy + dy));
+        let edges = [open(-1, 0), open(1, 0), open(0, -1), open(0, 1)];
+        let cell = surface.cells.get_mut(&(cx, cy))?;
+        let heights = &mut cell.heights;
+        heights.reserve((n + 1).pow(2));
+        for j in 0..=n {
+            for i in 0..=n {
+                let u = i as f32 / n as f32;
+                let v = j as f32 / n as f32;
+                let p = start + Vec2::new(u, -v) * step;
+                let mut fade = ((detail.radius() - p.distance(center)) / 6.).clamp(0., 1.);
+                for (gap, outer) in [i, n - i, j, n - j].into_iter().zip(edges) {
+                    if outer {
+                        fade = fade.min(gap as f32 * spacing);
+                    }
+                }
+                let h = triangle(base, cell.nw, u, v).0 + fade * patch.detail(p);
+                heights.push(h);
+                mesh.vertices.push(TerrainVertex {
+                    position: [p.x, h, p.y],
+                    normal: [0., 1., 0.],
+                });
+            }
+        }
+        let row = n + 1;
+        for j in 0..=n {
+            for i in 0..=n {
+                let k = i + j * row;
+                let a = first + k as u32;
+                let l = i.min(1);
+                let r = (n - i).min(1);
+                let t = j.min(1);
+                let b = (n - j).min(1);
+                let dx = (heights[k + r] - heights[k - l]) / ((l + r) as f32 * spacing);
+                let dz = (heights[k + row * b] - heights[k - row * t]) / ((t + b) as f32 * spacing);
+                mesh.vertices[a as usize].normal = Vec3::new(-dx, 1., dz).normalize().to_array();
+                if i == n || j == n {
+                    continue;
+                }
+                let c = a + row as u32;
+                let ids = if cell.nw {
+                    [a, a + 1, c + 1, a, c + 1, c]
+                } else {
+                    [a, a + 1, c, a + 1, c + 1, c]
+                };
+                output.extend_from_slice(&ids);
+            }
+        }
+    }
+    mesh.surface_count = output.len() as u32;
+    output.extend_from_slice(&mesh.indices[end..]);
+    mesh.indices = output;
+    Some(surface)
+}
+
+/// Deterministic world lattice, so stepping back or changing quality never
+/// re-rolls the gravel. Integer arithmetic also works on negative coordinates.
+pub fn noise(x: i32, z: i32, seed: u32) -> f32 {
+    let mut bits = (x as u32).wrapping_mul(1597334677)
+        ^ (z as u32).wrapping_mul(3812015801)
+        ^ seed.wrapping_mul(1103515245);
+    bits = (bits ^ (bits >> 16)).wrapping_mul(0x7feb352d);
+    bits = (bits ^ (bits >> 15)).wrapping_mul(0x846ca68b);
+    ((bits ^ (bits >> 16)) >> 8) as f32 / 16777216.
+}
+
+pub fn width(distance: f32, bump: f32, rank: f32) -> f32 {
+    let size = 0.045 + rank.powi(3) * 0.34 + (bump - 0.045).max(0.) * 2.35;
+    size.min(0.10 + 0.29 * distance * distance)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn static_coverage_is_limited_to_the_exported_corridor() {
+        let path = pilot_url(key(Vec2::new(3130., 1603.))).unwrap();
+        assert!(path.starts_with("assets/renclusa/3072_-1664.bin?v="));
+        assert!(pilot_url((3072, -1536)).is_some());
+        assert!(pilot_url((0, 0)).is_none());
+        assert!(pilot_url((3072, 1664)).is_none());
+    }
+
+    fn patch() -> Patch {
+        let mut bytes = vec![0; COUNT * 3];
+        for pair in bytes[..COUNT * 2].chunks_exact_mut(2) {
+            pair.copy_from_slice(&19500u16.to_le_bytes());
+        }
+        bytes[COUNT * 2..].fill(2);
+        let middle = COUNT / 2;
+        bytes[middle * 2..middle * 2 + 2].copy_from_slice(&19502u16.to_le_bytes());
+        bytes[COUNT * 2 + middle - SIDE] = 4 | (3 << 3);
+        Patch::decode((0, 0), bytes).unwrap()
+    }
+    #[test]
+    fn north_is_a_decreasing_row_and_missing_measurements_are_neutral() {
+        let mut p = patch();
+        assert_eq!(key(Vec2::new(3129.98, 1603.73)), (3072, -1664));
+        assert_eq!(p.at(Vec2::new(0., 0.5)), (4, 3));
+        assert_eq!(p.at(Vec2::new(0., -0.5)), (2, 0));
+        assert_eq!(p.at(Vec2::new(129., 0.)), (0, 0));
+        assert!(Patch::decode((0, 0), vec![1; 10]).is_none());
+        assert!((p.detail(Vec2::ZERO) - 0.2).abs() < 0.001);
+        assert_eq!(p.detail(Vec2::splat(127.)), 0.);
+        p.bytes[2 * COUNT + COUNT / 2 + 3] = 0;
+        assert_eq!(p.detail(Vec2::ZERO), 0.);
+    }
+    #[test]
+    fn refined_triangles_preserve_skirts_edges_and_the_drawn_contact() {
+        let p = patch();
+        assert_eq!(p.key, (0, 0));
+        for diag in [[0, 1, 3, 0, 3, 2], [0, 1, 2, 1, 3, 2]] {
+            let mut mesh = TerrainMesh {
+                surface_count: 6,
+                indices: diag.into_iter().chain([0, 2, 1]).collect(),
+                vertices: [[-2., 2.], [2., 2.], [-2., -2.], [2., -2.]]
+                    .map(|[x, z]| TerrainVertex {
+                        position: [x, 100. + x + z, z],
+                        normal: Vec3::Y.to_array(),
+                    })
+                    .to_vec(),
+            };
+            let surface = refine(&mut mesh, 1, Vec2::ZERO, Detail::Ultra, &p).unwrap();
+            assert_eq!(mesh.surface_count, 8 * 8 * 6);
+            assert_eq!(&mesh.indices[mesh.surface_count as usize..], &[0, 2, 1]);
+            assert_eq!(surface.sample(Vec2::new(-2., 0.)).unwrap().0, 98.);
+            assert!(surface.sample(Vec2::new(3., 0.)).is_none());
+            let (h, n) = surface.sample(Vec2::ZERO).unwrap();
+            assert!((h - 100.2).abs() < 0.001);
+            assert!(n.y > 0. && n.is_normalized());
+            for ids in mesh.indices[..mesh.surface_count as usize].chunks_exact(3) {
+                let a = Vec3::from(mesh.vertices[ids[0] as usize].position);
+                let b = Vec3::from(mesh.vertices[ids[1] as usize].position);
+                let c = Vec3::from(mesh.vertices[ids[2] as usize].position);
+                let center = (a + b + c) / 3.;
+                let (h, n) = surface.sample(Vec2::new(center.x, center.z)).unwrap();
+                assert!((h - center.y).abs() < 0.0001);
+                assert!(n.dot((b - a).cross(c - a).normalize()) > 0.999);
+            }
+        }
+    }
+    #[test]
+    fn repeatable_gravel_preserves_the_central_tread() {
+        assert_eq!(noise(40, -13, 1), noise(40, -13, 1));
+        assert_ne!(noise(40, -13, 1), noise(40, -13, 2));
+        assert!(width(0., 0.35, 1.) <= 0.1);
+        assert!(width(2., 0.35, 1.) > 0.9);
+        assert!(Detail::Standard.stones() < Detail::Ultra.stones());
+        assert!(Detail::Cinema.stones() > Detail::Ultra.stones());
+    }
+}

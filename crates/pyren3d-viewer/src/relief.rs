@@ -1,5 +1,6 @@
 //! Graphics quality controls, and terrain diagnostics.
-use crate::graphics::Quality;
+use crate::graphics::{Landscape, Quality};
+use crate::lidar::Detail;
 use std::cell::{Cell, RefCell};
 
 use pyren3d_terrain::{RELIEF_LEVELS, RELIEF_STORAGE_KEY};
@@ -15,7 +16,8 @@ pub enum Request {
 const QUALITY_KEY: &str = "pyren3d.graphicsQuality";
 
 thread_local! {
-    static DIORAMA: Cell<bool> = const { Cell::new(false) };
+    static DETAIL: Cell<Detail> = const { Cell::new(Detail::Standard) };
+    static LANDSCAPE: Cell<Landscape> = const { Cell::new(Landscape::Illustrated) };
     static REQUEST: Cell<Option<Request>> = const { Cell::new(None) };
     static CURRENT: Cell<u8> = const { Cell::new(1) };
     static INFO_JSON: RefCell<String> = RefCell::new(String::from("{}"));
@@ -28,35 +30,108 @@ pub fn take_request() -> Option<Request> {
 pub fn quality() -> Quality {
     let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
     let read = |key| storage.as_ref()?.get_item(key).ok().flatten();
-    let value = read(QUALITY_KEY).or_else(|| read(RELIEF_STORAGE_KEY));
+    let value = parameter("qualite")
+        .or_else(|| read(QUALITY_KEY))
+        .or_else(|| read(RELIEF_STORAGE_KEY));
     Quality::from_key(value.as_deref().unwrap_or_default())
 }
 
+pub fn landscape() -> Landscape {
+    LANDSCAPE.with(Cell::get)
+}
+
+pub fn detail() -> Detail {
+    DETAIL.with(Cell::get)
+}
+
+pub fn parameter(key: &str) -> Option<String> {
+    let query = web_sys::window()?.location().search().ok()?;
+    web_sys::UrlSearchParams::new_with_str(&query)
+        .ok()?
+        .get(key)
+}
+
+fn wire_detail(document: &Document) {
+    const KEY: &str = "pyren3d.realisticDetail";
+    let Some(group) = document.get_element_by_id("realistic-detail") else {
+        return;
+    };
+    let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
+    let saved = parameter("detail").or_else(|| storage.as_ref()?.get_item(KEY).ok().flatten());
+    let (id, initial) = match saved.as_deref() {
+        Some("cinema") => ("near-cinema", Detail::Cinema),
+        Some("ultra") => ("near-ultra", Detail::Ultra),
+        _ => ("near-standard", Detail::Standard),
+    };
+    DETAIL.with(|v| v.set(initial));
+    if let Some(radio) = input(document, id) {
+        radio.set_checked(true)
+    }
+    let change = Closure::<dyn FnMut(Event)>::new(move |event: Event| {
+        let Some(radio) = event
+            .target()
+            .and_then(|node| node.dyn_into::<HtmlInputElement>().ok())
+        else {
+            return;
+        };
+        let key = radio.value();
+        DETAIL.with(|v| {
+            v.set(match key.as_str() {
+                "ultra" => Detail::Ultra,
+                "cinema" => Detail::Cinema,
+                _ => Detail::Standard,
+            })
+        });
+        if let Some(storage) = &storage {
+            let _ = storage.set_item(KEY, &key);
+        }
+    });
+    let _ = group.add_event_listener_with_callback("change", change.as_ref().unchecked_ref());
+    change.forget();
+}
+
 pub fn diorama() -> bool {
-    DIORAMA.with(Cell::get)
+    landscape() == Landscape::Diorama
 }
 
 pub fn wire(document: &Document, quality: Quality, level: u8) {
-    if let (Some(styles), Some(illustrated), Some(diorama)) = (
+    wire_detail(document);
+    if let (Some(styles), Some(illustrated), Some(diorama), Some(realistic)) = (
         document.get_element_by_id("landscape-style"),
         input(document, "illustre"),
         input(document, "diorama"),
+        input(document, "realiste"),
     ) {
-        const KEY: &str = "pyren3d.diorama";
+        const KEY: &str = "pyren3d.landscape";
         let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
-        let enabled = storage
-            .as_ref()
-            .and_then(|s| s.get_item(KEY).ok().flatten())
-            .as_deref()
-            == Some("true");
-        illustrated.set_checked(!enabled);
-        diorama.set_checked(enabled);
-        DIORAMA.with(|v| v.set(enabled));
-        let change = Closure::<dyn FnMut(Event)>::new(move |_| {
-            let enabled = diorama.checked();
-            DIORAMA.with(|v| v.set(enabled));
+        let read = |key| storage.as_ref()?.get_item(key).ok().flatten();
+        let initial = Landscape::from_storage(
+            parameter("style")
+                .filter(|s| s == "realiste")
+                .or_else(|| read(KEY))
+                .as_deref(),
+            read("pyren3d.diorama").as_deref() == Some("true"),
+        );
+        illustrated.set_checked(initial == Landscape::Illustrated);
+        diorama.set_checked(initial == Landscape::Diorama);
+        realistic.set_checked(initial == Landscape::Realistic);
+        LANDSCAPE.with(|v| v.set(initial));
+        let body = document.body();
+        let change = Closure::<dyn FnMut(Event)>::new(move |event: Event| {
+            let Some(radio) = event
+                .target()
+                .and_then(|t| t.dyn_into::<HtmlInputElement>().ok())
+            else {
+                return;
+            };
+            let value = radio.value();
+            let next = Landscape::from_storage(Some(&value), false);
+            LANDSCAPE.with(|v| v.set(next));
+            if let Some(body) = &body {
+                let _ = body.set_attribute("data-habillage", next.habillage().mode());
+            }
             if let Some(s) = &storage {
-                let _ = s.set_item(KEY, if enabled { "true" } else { "false" });
+                let _ = s.set_item(KEY, &value);
             }
         });
         let _ = styles.add_event_listener_with_callback("change", change.as_ref().unchecked_ref());

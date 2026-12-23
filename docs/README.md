@@ -63,6 +63,7 @@ Pour une première intervention, lire le [guide de reprise](../AGENTS.md). Les [
 
 ## Construire et afficher le massif
 
+- [Explorer la Maladeta au sol avec chargement progressif](massif.md)
 - [MDT05, the fine terrain of the « Détail du relief »](mdt05.md)
 - [PNOA orthophotos on the terrain](pnoa.md)
 - [IGN France orthophotos on the French side](ign-france.md)

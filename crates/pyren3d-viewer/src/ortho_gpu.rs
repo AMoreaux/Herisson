@@ -357,7 +357,7 @@ impl OrthoGpu {
         self.classify_queue.len()
     }
 
-    /// Animated share of the photo, for the frame uniforms.
+    /// Share of the photo for the current landscape style.
     pub fn factor(&self) -> f32 {
         self.factor
     }
@@ -375,6 +375,7 @@ impl OrthoGpu {
     }
 
     pub fn update(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, input: OrthoFrame<'_>) {
+        self.factor = ortho::current().factor();
         self.frame_no += 1;
         let plan = plan_frame(
             input.projection,

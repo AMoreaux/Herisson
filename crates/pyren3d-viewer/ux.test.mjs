@@ -32,6 +32,16 @@ test("preferences offer five relief levels with automatic selection", () => {
   assert.doesNotMatch(drawer, /meteo|Météo|veg-toggle|Graphismes avancés/);
 });
 
+test("realistic detail choices are independent of landscape and global quality", () => {
+  const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const controls = [...html.matchAll(/<input [^>]+name="near-detail"[^>]+>/g)].map(([tag]) => tag);
+  assert.deepEqual(controls.map(tag => tag.match(/value="([^"]+)"/)[1]), [
+    "standard", "ultra", "cinema",
+  ]);
+  assert.deepEqual(controls.filter(tag => tag.includes("checked")), [controls[0]]);
+  assert.ok(controls.every(tag => tag.includes('type="radio"')));
+});
+
 const r = (x, y, w, h, visible = true) => ({ x, y, w, h, visible });
 
 test("rects overlap only when they share area", () => {
@@ -96,12 +106,12 @@ test("a card stays 8 px from the left edge and the drawer", () => {
   assert.equal(cardLeft(500, 300, 200), 8);
 });
 
-test("the two landscape styles precede and remain independent of graphics quality", () => {
+test("the three landscape styles precede and remain independent of graphics quality", () => {
   const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
   const styles = html.match(/<fieldset id="landscape-style">([\s\S]*?)<\/fieldset>\s*<fieldset id="graphics-quality">/)[1];
   assert.match(styles, /<legend>Style visuel<\/legend>/);
-  assert.equal(styles.match(/type="radio"/g).length, 2);
-  for (const id of ["illustre", "diorama"]) {
+  assert.equal(styles.match(/type="radio"/g).length, 3);
+  for (const id of ["illustre", "diorama", "realiste"]) {
     const input = styles.match(new RegExp(`<input id="${id}"[^>]+>`))[0];
     assert.match(input, /name="landscape"/);
     assert.equal(input.includes("checked"), id === "illustre");

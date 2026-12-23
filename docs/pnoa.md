@@ -1,6 +1,6 @@
 # PNOA orthophotos on the terrain (US-17)
 
-The relief is draped with the IGN Spain PNOA orthophotos. The tiles are fetched
+In Réaliste the relief is draped with the IGN Spain PNOA orthophotos. The tiles are fetched
 **at run time by the browser** from the official WMTS: nothing is pre-baked,
 nothing is stored in the repository or in the Vercel deploy. Where there is no
 photo (the service fails or a tile is not loaded yet), the stylised relief
@@ -13,7 +13,7 @@ retries, « Habillage ») is in `crates/pyren3d-terrain/src/ortho.rs` and is
 unit-tested natively. The browser side is `crates/pyren3d-viewer/src/ortho_gpu.rs`
 (fetch, texture array, bind groups), `ortho.rs` (the control, `localStorage`,
 the credit, the hooks), `app_ortho.rs` (per-frame hook) and `shader.wgsl`
-(`ortho_photo` in `fs_terrain`).
+(`ortho_photo` in `fs_realistic`).
 
 ## Service
 
@@ -145,12 +145,26 @@ PYREN3D_ORTHO_SAMPLES=/path/to/dir cargo test -p pyren3d-terrain probe_samples_r
 
 ## « Style visuel »
 
-The viewer always uses **Illustré**. Old style links and saved preferences
-are ignored so returning players see the same illustrated terrain.
+In Réglages or Parenthèses, select **Réaliste** to stream aerial imagery.
+The browser saves the choice in `pyren3d.landscape` (`illustre`, `diorama`,
+`realiste`). First visits use Illustré. A previous `pyren3d.diorama=true`
+is honoured until a new style is selected. Switching back to either illustrated
+style stops requests. Tiles may stay in the bounded cache.
+
+The two terrain fragment entry points share meshes and shadow data. Keeping
+them separate limits Metal compilation cost. The photographic pass softens
+cast shadows because some are already in the image. Valley light, sky haze,
+snow and rock detail are simulated. Close steep faces blend into procedural
+rock. The underlying terrain resolution and collisions are unchanged.
+
+To verify, open `/?meteo=chaud&sun=matin#cam=0.635,42.656,3650,146,-15`
+on desktop, select Réaliste and check that `photoOnScreen` becomes true.
+Switch to Diorama, then Illustré. Check `wanted` and `pending` return to zero,
+the credits disappear, and the camera and quality setting stay in place.
 
 Dev hooks:
 
-- `window.pyren3dSetHabillage(mode)` returns `true` only for `"cretes"`.
+- `window.pyren3dSetHabillage(mode)` checks the active renderer without changing it (`"photo"` for Réaliste, `"cretes"` otherwise).
 - `window.pyren3dHabillage()` returns the current style key.
 - `window.pyren3dOrthoInfo()`: JSON counters (`loaded`, `pending`, `failed`,
   `givenUp`, `paused`, `aborted`, `evictions`, `atlasBytes`, `capacity`,

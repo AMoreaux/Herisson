@@ -5,7 +5,7 @@
 //! Instance data lives in a vertex buffer (no storage buffers), the
 //! per-draw parameters in a 256-byte-aligned uniform buffer, each list is
 //! bound with a byte offset into the instance buffer (no base instance). One
-//! draw call per model × LOD: at most 36 (≤ 40 in the spec).
+//! draw call per model × LOD: at most 37 (≤ 40 in the spec).
 
 use std::borrow::Cow;
 
@@ -41,7 +41,12 @@ pub const MESH_TALUS: usize = MESH_CONIFER + 12;
 pub const MESH_CLIFF: usize = MESH_TALUS + 1;
 pub const MESH_FLOWER: usize = MESH_CLIFF + 1;
 pub const MESH_SHRUB: usize = MESH_FLOWER + 1;
-const MESH_COUNT: usize = MESH_SHRUB + 1;
+pub const MESH_BLADES: usize = MESH_SHRUB + 1;
+pub const MESH_PINE: usize = MESH_BLADES + 1;
+pub const MESH_DISTANT_PINE: usize = MESH_PINE + 2;
+pub const MESH_GRANITE: usize = MESH_DISTANT_PINE + 2;
+pub const MESH_MEADOW: usize = MESH_GRANITE + 3;
+const MESH_COUNT: usize = MESH_MEADOW + 1;
 
 /// What the shader does with a draw (`info.x`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,6 +150,23 @@ pub fn all_meshes() -> Vec<VegMesh> {
     out.push(crate::illustration::cliff_mesh());
     out.push(crate::illustration::flower_mesh());
     out.push(crate::illustration::shrub_mesh());
+    let mut grass = crate::illustration::tuft_mesh();
+    // Thin, upright grass in the photo style. Keep each root on its original slope.
+    for blade in grass.vertices.chunks_exact_mut(3) {
+        for axis in [0, 2] {
+            let root = (blade[0].position[axis] + blade[1].position[axis]) * 0.5;
+            for vertex in &mut blade[..2] {
+                vertex.position[axis] = root + (vertex.position[axis] - root) * 0.20;
+            }
+            blade[2].position[axis] = root + (blade[2].position[axis] - root) * 0.52;
+        }
+    }
+    out.push(grass);
+    for distant in [false, true] {
+        out.extend([3, 9].map(|seed| crate::cinema::pine(seed, distant)));
+    }
+    out.extend((0..3).map(crate::cinema::granite));
+    out.push(crate::cinema::meadow());
     debug_assert_eq!(out.len(), MESH_COUNT);
     out
 }
