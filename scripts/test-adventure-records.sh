@@ -40,6 +40,7 @@ insert into auth.users values ('00000000-0000-0000-0000-000000000001'),
 insert into auth.identities select id,'custom:coros' from auth.users;
 create table public.adventure_party_summits(id uuid,party uuid,summit text,at timestamptz,members uuid[],owners uuid[] not null);
 \i supabase/migrations/20261219123000_adventure_records.sql
+\i supabase/migrations/20261223153000_adventure_traverses.sql
 create temporary table replay as select :'proof'::jsonb p, :'advanced'::jsonb advanced;
 do $$
 declare
@@ -186,4 +187,5 @@ begin
   assert public.adventure_records(a)->'board'='[]'::jsonb;
 end;
 $$;
+\i scripts/test-adventure-traverses.sql
 SQL

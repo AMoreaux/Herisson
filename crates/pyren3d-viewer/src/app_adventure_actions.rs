@@ -204,6 +204,11 @@ impl Adventure {
                 }
             }
         }
+        if self.book.plan.traverse.is_some() {
+            if let Some(next) = self.book.plan.next_id().and_then(|id| self.atlas.get(id)) {
+                status["traverse"] = json!({"total":self.book.plan.ids().len(),"next":next.name});
+            }
+        }
         if let Some(rock) = self.journey.rock_status(&self.physio.run) {
             status["rock"] = rock;
             if self.party.size() > 1 {
@@ -421,6 +426,12 @@ impl Adventure {
             state["store"] = self.site_view(remote, p);
         }
         if matches!(view, "board" | "advice") && guarded.is_some() {
+            if let Some(hut) = guarded.filter(|_| view == "board") {
+                state["verified"] = json!(self.orders.is_some());
+                state["traverseTeam"] = json!(self.party.partners().len() + 1);
+                state["traverses"] = self.traverses(hut);
+                state["savedPlan"] = json!(self.book.plan);
+            }
             let mut offers = self.table(p);
             offers.splice(
                 0..0,
@@ -880,12 +891,25 @@ impl App {
         {
             return Err("Appelle les secours.");
         }
-        if matches!(op, "plan-save" | "plan-clear" | "plan-guide") {
+        if matches!(
+            op,
+            "plan-save" | "plan-clear" | "plan-guide" | "traverse-start"
+        ) {
             if v["trip"].as_str() != Some(&a.trip_id) || v["expected"] != json!(a.book.plan) {
                 return Err("Le plan a changé. Rouvre le carnet.");
             }
+            if op == "traverse-start" {
+                let hut = a
+                    .shelter(p)
+                    .filter(|s| s.guarded() && v["from"] == s.id)
+                    .ok_or(NOT_HERE)?;
+                if a.journey.waiting() || a.journey.resting() || a.pack.busy_s() > 0 {
+                    return Err(BUSY);
+                }
+                return self.save_itinerary(p, Some(&v["stages"]), Some(hut.id.clone()));
+            }
             if op != "plan-guide" {
-                return self.save_itinerary(p, (op == "plan-save").then_some(&v["stages"]));
+                return self.save_itinerary(p, (op == "plan-save").then_some(&v["stages"]), None);
             }
             if a.book.plan.next_id() != Some(id) {
                 return Err("Cette étape n’est plus la prochaine arrivée.");

@@ -496,7 +496,7 @@ export function records(
           if (
             !row?.ghost ||
             row.conditions.team !== 1 ||
-            row.kind === "endurance" ||
+            row.kind === "endurance" || row.kind === "traverse" ||
             (shownRevision != null && String(row.revision) !== shownRevision)
           )
             throw new Error("Ce fantôme n’est plus disponible.");
@@ -584,4 +584,11 @@ export function records(
           if (!closed && visible()) verified.textContent = "Chronométrage en ligne indisponible.";
         });
   }
+}
+
+export async function publishedTimes() {
+  const owner = accountId();
+  if (!owner) return { board: [], status: "Connecte-toi pour voir le classement." };
+  const { board } = await remote(owner);
+  return { board };
 }

@@ -456,9 +456,24 @@ function planProgress({ plan, names }) {
     (comparisons.filter(Boolean).length < names.length ? note("Les étapes enregistrées sans prévision restent sans comparaison.") : "");
 }
 
+function traverseProgress(saved) {
+  const { completed, comparisons } = saved.plan;
+  return saved.names.map((name, i) => {
+    const leg = comparisons[i];
+    const measure = leg.actual || leg.planned;
+    const label = i < completed ? "Validée" : i === completed ? "Prochaine" : "Prévue";
+    return row((i + 1) + ". " + name, label + " · " + num(measure.metres / 1000, 1) + " km",
+      i === completed ? "av-enough" : "") +
+      (leg.direct && !leg.actual ? note("Liaison hors réseau") : "");
+  }).join("");
+}
+
 function savedItinerary(s) {
   const { saved, places, result, confirm } = s.stages;
   const { ids, completed } = saved.plan;
+  if (confirm && saved.plan.traverse && completed < ids.length)
+    return note("Abandonner la traversée ? Tes visites, tes records et ta sortie restent enregistrés.") +
+      actions(button("plan-cancel", "Annuler"), button("plan-clear", "Abandonner"));
   if (confirm) return note("Effacer ce plan, ses prévisions et ses bilans ? Tes visites et ton guidage restent inchangés.") +
     actions(button("plan-cancel", "Annuler"), button("plan-clear", "Effacer le plan"));
   const done = completed === ids.length;
@@ -467,14 +482,19 @@ function savedItinerary(s) {
   const guide = !done && saved.names[completed] && !s.status.camp;
   const remaining = saved.plan.comparisons?.slice(completed) ?? [];
   const cost = remaining.reduce((sum, leg) => sum + (leg?.stay?.cost ?? 0), 0);
-  return row(done ? "Plan terminé" : "Étapes validées", completed + " / " + ids.length) +
-    (cost && !result ? row("Nuits à venir · Plan enregistré", drops(cost)) : "") + planProgress(saved) +
+  const trek = saved.plan.traverse;
+  return (trek ? "<h3>" + (done ? "Traversée terminée" : "Traversée · " + ids.length + " jours") + "</h3>" : "") +
+    (trek ? row("Marche en jeu", saved.elapsed == null ? "Hors classement · Secours" : clock(saved.elapsed)) : "") +
+    (saved.best ? row("Record personnel", clock(saved.best.seconds)) : "") +
+    row(done ? "Plan terminé" : "Étapes validées", completed + " / " + ids.length) +
+    (cost && !result ? row("Nuits à venir · Plan enregistré", drops(cost)) : "") +
+    (trek ? traverseProgress(saved) : planProgress(saved)) +
     (done ? "" : note("Rejoins chaque arrivée dans l’ordre, à pied ou avec le guidage. Le carnet valide le passage sur place.")) +
     (!done && s.status.camp ? note("Replie ton abri pour lancer le guidage.") : "") +
     (!done && !canEstimate ? note("Pour recalculer la suite, porte un GPS ou consulte le gardien. Vérifie que le prochain lieu est disponible et que tu as quitté son périmètre.") : "") +
     (guide || canEstimate ? actions(guide ? main("plan-guide", "Guider vers l’étape " + (completed + 1), next) : "",
       canEstimate ? button("stage-estimate", "Recalculer la suite") : "") : "") +
-    actions(!done && places.length ? button("plan-edit", "Modifier la suite") : "", button("plan-forget", "Effacer le plan")) +
+    actions(!trek && !done && places.length ? button("plan-edit", "Modifier la suite") : "", button("plan-forget", trek && !done ? "Abandonner la traversée" : "Effacer le plan")) +
     (result ? note("Nouvelle estimation depuis ta position. Les prévisions enregistrées restent inchangées.") + stageReport(s, result) : "");
 }
 

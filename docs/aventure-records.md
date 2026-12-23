@@ -4,6 +4,26 @@ Dans **Carnet > Records et fantômes**, choisir un parcours pour comparer les d�
 
 Le record personnel et la dernière tentative restent disponibles sur l’appareil, même hors connexion. **Courir avec ce fantôme** suit une seule référence depuis le départ correspondant. La silhouette et l’écart sont locaux. La comparaison se suspend quand les voies divergent. **Masquer le fantôme** laisse la sortie en cours. Les fantômes partagés restent en mémoire, avec un contrôle périodique du consentement. Une reprise sans accès à la trace se poursuit sans silhouette.
 
+## Records des expéditions
+
+Depuis un refuge gardé, ouvre **Expéditions**, choisis une [traversée](aventure-marche.md#traversées-de-deux-à-cinq-jours), un sommet, un col ou un refuge, puis **Records**.
+
+- Pour une traversée, le carnet conserve les cinq meilleurs temps personnels pour le même départ et la même suite de refuges. Le chrono additionne les secondes de déplacement simulé, y compris les détours et la marche pendant une pause de l’enregistrement. Le sommeil et les arrêts du personnage sont exclus. Un secours ou un décès écarte la tentative du tableau. Tu peux quand même achever le parcours.
+- Pour chaque étape, le tableau compare ton meilleur tronçon au meilleur temps solo publié entre les deux refuges. Un col ou un sommet validé en chemin peut découper le trajet en plusieurs tronçons. Un point indique qu’aucun chrono correspondant n’est disponible. Ces tronçons ont leur propre classement.
+- La fiche d’un sommet distingue les ascensions solo et en cordée depuis le même départ. Les fiches de cols et de refuges comparent les tronçons directs. Le tableau montre les cinq premiers ainsi que ton rang si tu es plus loin. Les chronos en ligne suivent les règles de vérification et de partage du carnet. La consultation ne publie rien.
+
+### Classement public des traversées complètes
+
+Au refuge, ouvre **Expéditions > Traversées**, choisis le parcours puis **Records**. Le sélecteur sépare les temps **Solo** des **Cordées**. Tu peux comparer toutes les cordées ou seulement celles de 2, 3 ou 4 personnes.
+
+Pour participer, chaque joueur active le **suivi vérifié** depuis le parking de l’Hospice de France avec un personnage synchronisé. En solo, démarre au refuge gardé et reste seul jusqu’à l’arrivée. En cordée, équipez vos baudriers, encordez-vous et gardez les mêmes partenaires pendant toute la traversée. Chacun doit démarrer le même parcours au même refuge. Au départ puis à chaque étape, le premier et le dernier ont une minute au maximum pour valider leur passage ensemble.
+
+Le chrono de la cordée correspond au plus long temps de marche simulé parmi ses membres. Les nuits et les arrêts ne comptent pas. Mettre l’enregistrement de la sortie en pause ne suspend pas le chrono si tu marches. Le serveur conserve la progression entre les nuits. Un abandon, des secours, un changement de groupe ou un passage manquant empêchent la validation du résultat collectif.
+
+Après la dernière arrivée vérifiée, ouvre **Carnet > Records et fantômes > Mes partages**, puis **Publier le chrono**. Le résultat reste privé jusqu’à l’accord de chaque membre. Un seul retrait suffit à masquer le chrono à la prochaine consultation. La trace reste privée et aucun fantôme de traversée ne peut être partagé.
+
+Le tableau retient le meilleur temps publié de chaque aventurier ou de chaque cordée pour le même départ, les mêmes étapes dans le même ordre et la même arrivée. L’ordre des partenaires ne change pas l’identité de la cordée. Les temps identiques partagent le même rang. Le tableau affiche les cinq premières lignes et ton rang. En solo, tes temps personnels et les records par étape figurent aussi sous le classement. Rouvre la fiche pour actualiser le classement.
+
 ## Vérifier et partager une expédition
 
 Avec un compte connecté et un personnage synchronisé, ouvrir **Vérifier cette expédition** avant le premier pas. Sur une installation équipée du service de vérification, **Activer le suivi** démarre sur le parking de l’Hospice de France (`start:hospice-france`) avec 300 gouttes. Les deux montées historiques de La Rencluse restent disponibles en contre-la-montre privé. Le serveur recalcule le [climat du jeu](aventure-conditions.md#calendrier-et-climat-du-jeu) à partir de sa propre horloge et vérifie chaque retrait avec les succès de l’expédition. **Reprendre le suivi** exige de rejoindre la dernière position enregistrée par le serveur. L’écart affiché permet de contrôler ce point. Fermer le carnet laisse le suivi actif.
@@ -139,7 +159,7 @@ PY
 
 ```sh
 cargo test -p pyren3d-terrain --lib aventure_atlas::records
-node --test crates/pyren3d-viewer/adventure-records.test.mjs
+node --test crates/pyren3d-viewer/adventure-records.test.mjs crates/pyren3d-viewer/adventure-traverses.test.mjs
 bash scripts/test-adventure-records.sh
 ```
 
@@ -151,7 +171,9 @@ Le reçu de sommet contient les couples compte et avatar figés à l’arrivée.
 
 Le [test du suivi authentifié](../scripts/test-adventure-verified.sh) utilise ses propres comptes locaux et une base éphémère. Depuis la racine du dépôt, lancer `bash scripts/test-adventure-verified.sh` avec le répertoire de compilation Cargo par défaut. Il couvre le passage au refuge, l’achat d’une flasque, le sommeil et le résultat d’endurance, sans publier de performance.
 
-Le panneau ouvert relit le classement toutes les 12 secondes. Le fantôme partagé fait aussi l’objet d’un contrôle indépendant toutes les 12 secondes, même après fermeture du carnet. Un refus ou une erreur du contrôle retire la silhouette de la partie. Une réponse tardive liée à une ancienne sélection ne peut pas retirer la suivante.
+Appliquer la [migration des traversées](../supabase/migrations/20261223153000_adventure_traverses.sql) puis la [migration des cordées](../supabase/migrations/20261223160000_adventure_rope_traverses.sql) avant de mettre à jour le [moteur de vérification](../crates/pyren3d-terrain/src/bin/adventure/traverse.rs), puis le client. Le moteur retrouve les étapes dans le catalogue et enregistre chaque validation du passeport. La base compare les passages et vérifie que les liens de cordée couvrent les périodes de marche. Le résultat publié ne contient aucune position. Les tests PostgreSQL couvrent le [partage solo](../scripts/test-adventure-traverses.sql) et la [validation collective](../scripts/test-adventure-rope-traverses.sql).
+
+Le panneau **Records et fantômes** ouvert relit le classement toutes les 12 secondes. Le fantôme partagé fait aussi l’objet d’un contrôle indépendant toutes les 12 secondes, même après fermeture du carnet. Un refus ou une erreur du contrôle retire la silhouette de la partie. Une réponse tardive liée à une ancienne sélection ne peut pas retirer la suivante.
 
 ## Limites de vérification
 
