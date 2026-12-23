@@ -1765,11 +1765,15 @@ body[data-mobile][data-adventure]:not(:has(#race-hud[data-map])) {
   &:has(#trail-pill:not([hidden])) {
     & #av-quick #av-feed { margin-top: 64px; }
     /* Leave two lines above a fully extended sheet on short screens. */
-    --sheet-clearance: 178px;
+    --alert-clearance: 178px;
     @media (orientation: landscape) and (max-height: 540px) {
-      --sheet-clearance: 110px;
+      --alert-clearance: 110px;
     }
   }
+}
+/* A simultaneous achievement slides in below the alert. */
+body[data-adventure]:has(#trail-pill.is-alert:not([hidden])) #av-quick #av-celebration {
+  top: max(16dvh, var(--top, 0px) + var(--alert-clearance, 190px) + 16px);
 }
 #rh-adv-clock:not([hidden]) {
   display: grid;
@@ -2468,7 +2472,7 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile:ha
   max-width: 760px;
   /* The compass is at 24. Its map button must not capture the sheet grip. */
   z-index: 25;
-  max-height: calc(100dvh - var(--bottom) - var(--top) - var(--sheet-clearance, 96px));
+  max-height: calc(100dvh - var(--bottom) - var(--top) - var(--alert-clearance, 96px));
   & #rh-sheet-body:not([hidden]) {
     display: flex;
     flex-direction: column;
