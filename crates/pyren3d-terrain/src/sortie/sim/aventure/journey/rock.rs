@@ -112,7 +112,7 @@ impl Wall {
             && ROUTES[self.route].id == route
             && relay
                 .parse::<usize>()
-                .is_ok_and(|i| i > 0 && i < self.last() && (i == self.edge || i == self.edge + 1))
+                .is_ok_and(|i| i == self.edge || i == self.edge + 1)
     }
 
     fn choose(mut self, action: RockAction) -> Result<Self, &'static str> {
@@ -200,16 +200,34 @@ impl Journey {
             .map(ClimbOrder::Sacs)
             .or_else(|| self.rock.map(|w| ClimbOrder::Rock(w.action)))
     }
-    /// Only an occupied intermediate anchor with a usable kit can offer a line.
+    /// The SQL party RPC uses the same one-metre radius. At either end the
+    /// player is walking, so never persist a wall or start a log just to belay.
     pub fn belay_anchor(&self, run: &Sortie, pack: &Pack) -> Option<String> {
-        let w = self.rock?;
-        if w.action != Rest
-            || !w.valid(run)
-            || ROUTES[w.route].ice()
+        let w = match self.rock {
+            Some(w) if w.action == Rest && w.valid(run) => w,
+            None if !self.on_sacs() => {
+                let pos = here(run)?;
+                let w = Wall::entrance(pos)?;
+                let anchor = ROUTES[w.route].anchors[w.edge];
+                if (pos[0] - anchor[0]).hypot(pos[1] - anchor[1]) > 1. {
+                    return None;
+                }
+                w
+            }
+            _ => return None,
+        };
+        // At the summit the adjacent pitch is below the anchor.
+        let adjacent = Wall {
+            edge: w.edge.min(w.last() - 1),
+            ..w
+        };
+        if ROUTES[w.route].ice()
             || self.stopped(run)
+            || self.resting()
+            || pack.camped()
             || self.distress_cause(run).is_some()
             || pack.busy_s() != 0
-            || !w.pitch().equipped(run, pack, self)
+            || !adjacent.pitch().equipped(run, pack, self)
         {
             return None;
         }
@@ -218,6 +236,19 @@ impl Journey {
 
     pub fn is_belayed(&self, anchor: Option<&str>) -> bool {
         self.rock.is_some_and(|w| w.protected_by(anchor))
+    }
+
+    /// Preview only the next ascent. A grant on the pitch below a relay
+    /// must never be shown as protection for the pitch above it.
+    pub fn belayed_ascent(&self, run: &Sortie, anchor: Option<&str>) -> bool {
+        let Some(anchor) = anchor else {
+            return false;
+        };
+        self.rock
+            .or_else(|| Wall::entrance(here(run)?))
+            .filter(|w| w.action == Rest && self.wall_closure(*w).is_none())
+            .and_then(|w| w.choose(Climb).ok())
+            .is_some_and(|pitch| pitch.protected_by(Some(anchor)))
     }
 
     pub fn rock_status(&self, run: &Sortie) -> Option<Value> {
@@ -495,19 +526,62 @@ mod tests {
     }
 
     #[test]
+    fn endpoint_belay_checks_distance_kit_and_adjacent_pitch_in_both_directions() {
+        for r in ROUTES {
+            let last = r.anchors.len() - 1;
+            for index in [0, last] {
+                let key = format!("{}:{}", r.id, index);
+                let mut pos = r.anchors[index];
+                pos[0] += 1.;
+                let (j, run, pack) = start(pos, "corde-escalade-60");
+                assert_eq!(
+                    j.belay_anchor(&run, &pack),
+                    (!r.ice()).then_some(key.clone())
+                );
+                assert_eq!(j.belay_anchor(&run, &Pack::default()), None);
+                assert!(!j.on_climb());
+                assert_eq!(j.climb_history(), json!([]));
+                pos[0] += 0.01;
+                let (j, run, pack) = start(pos, "corde-escalade-60");
+                assert!(j.rock_status(&run).is_some());
+                assert_eq!(j.belay_anchor(&run, &pack), None);
+                let wall = Wall::entrance(r.anchors[index]).unwrap();
+                for edge in 0..last {
+                    for action in [Climb, Downclimb, Rappel, Rest] {
+                        let pitch = Wall {
+                            edge,
+                            action,
+                            ..wall
+                        };
+                        let expected = !r.ice()
+                            && matches!(action, Climb | Downclimb)
+                            && (index == edge || index == edge + 1);
+                        assert_eq!(pitch.protected_by(Some(&key)), expected);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn belay_requires_an_occupied_relay_and_an_adjacent_rock_pitch() {
         let (mut j, mut run, mut pack) = start(ROUTES[1].anchors[0], "corde-escalade-60");
-        assert_eq!(j.belay_anchor(&run, &pack), None);
+        assert_eq!(j.belay_anchor(&run, &pack).as_deref(), Some("pilier:0"));
+        assert!(j.belayed_ascent(&run, Some("pilier:0")));
+        assert!(!j.belayed_ascent(&run, None));
         j.step_climb(&mut run, &mut pack, ClimbOrder::Rock(Climb), true)
             .unwrap();
         assert!(j.is_belayed(Some("pilier:1")));
-        for other in ["dalles:1", "pilier:0", "pilier:2", "pilier:3"] {
+        assert!(j.is_belayed(Some("pilier:0")));
+        for other in ["dalles:1", "pilier:2", "pilier:3"] {
             assert!(!j.is_belayed(Some(other)));
         }
         travel(&mut j, &mut run, &mut pack, Climb);
         assert_eq!(j.belay_anchor(&run, &pack).as_deref(), Some("pilier:1"));
         assert_eq!(j.belay_anchor(&run, &Pack::default()), None);
         assert!(!j.is_belayed(Some("pilier:1")));
+        assert!(!j.belayed_ascent(&run, Some("pilier:0")));
+        assert!(j.belayed_ascent(&run, Some("pilier:2")));
         let w = j.rock.unwrap();
         assert!(w.choose(Downclimb).unwrap().protected_by(Some("pilier:1")));
         assert!(!w.choose(Rappel).unwrap().protected_by(Some("pilier:1")));
@@ -631,6 +705,7 @@ mod tests {
                     }
                     travel(&mut j, &mut run, &mut pack, action);
                     assert_eq!(here(&run), Some(r.anchors[i]));
+                    assert_eq!(j.belay_anchor(&run, &pack), Some(format!("{}:{}", r.id, i)));
                     if i != 0 && i != r.anchors.len() - 1 {
                         resume(&mut j, &mut run, &mut pack);
                         let clock = run.clock_s;

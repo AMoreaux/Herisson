@@ -129,22 +129,26 @@ Sur les Dalles claires, le test impose un incident après la première seconde �
 
 Pour comparer les effets sur la première longueur des Dalles claires et vérifier la reprise après sauvegarde, lancer `cargo test -p pyren3d-terrain --lib wall_decision_benchmark -- --nocapture`.
 
-### Assurer depuis un relais
+### Assurer au pied, au relais ou au sommet
 
-Sur les quatre voies rocheuses avec relais intermédiaires, forme une cordée confirmée et emporte le kit de voie équipée. La corde de groupe et la corde d’escalade ont des usages distincts. Le kit personnel ne remplace pas l’encordement du groupe.
+Sur les cinq voies rocheuses, forme une cordée confirmée. Prépare le kit de voie équipée ou réserve le prêt sur une voie d’initiation. Chaque membre doit toujours avoir son baudrier pour la cordée. La corde de groupe et la corde d’escalade ont des usages distincts. Le kit personnel ne remplace pas l’encordement du groupe.
 
-1. Rejoins un relais intermédiaire et ouvre **Relais · Choisir**. Le personnage reste sur place et récupère pendant que le temps avance.
+1. Au pied ou au sommet, place-toi à un mètre au plus du point de la voie, reste immobile avec les mains libres et ouvre la fiche de la voie. En paroi, ouvre **Relais · Choisir** à un relais intermédiaire.
 2. Choisis **Assurer** puis le nom du voisin de corde. Dans une cordée de trois ou quatre, seuls les joueurs immédiatement avant ou après toi sont proposés. Chaque assureur prend en charge une personne à la fois. Le signal **Suis-moi** reste un message indépendant.
-3. Vérifie la mention **Assurage en cours** au relais. Ton partenaire voit **Assuré** pendant la grimpe ou la désescalade sur la longueur juste au-dessus ou au-dessous de ce relais. Seule une glissade sur cette longueur peut alors devenir une glissade retenue. La probabilité du tirage ne change pas.
-4. Choisis **Arrêter d’assurer** ou quitte le relais pour libérer la corde. Une interruption de la cordée suspend la protection. Vérifie les indications à la reconnexion et réactive l’assurage si nécessaire. Une décision déjà ouverte garde ses conséquences initiales.
+3. Vérifie la mention **Assurage en cours** au poste choisi. Ton partenaire voit **Assuré** pendant la grimpe ou la désescalade sur la longueur juste au-dessus ou au-dessous de ce poste. Seule une glissade sur cette longueur peut alors devenir une glissade retenue. La probabilité du tirage ne change pas.
+4. Choisis **Arrêter d’assurer** ou quitte ton poste pour libérer la corde. Une interruption de la cordée suspend la protection. Vérifie les indications à la reconnexion et réactive l’assurage si nécessaire. Une décision déjà ouverte garde ses conséquences initiales.
+
+À deux sur le Mur école, le second assure le premier depuis le pied. Au relais, le premier assure la montée du second. Ils échangent les rôles pour que le premier rejoigne le sommet. Depuis le sommet, le premier assure le second sur la dernière longueur. À chaque changement, attends la mention **Assuré · Grimper** ou **Assurage confirmé pour la montée** dans la fiche ouverte. Elle disparaît si la protection est retirée. Sur le Rocher de la prairie, les deux extrémités suffisent pour la longueur unique.
 
 Le rappel ne donne pas droit à la retenue. Sur la via ferrata et la glace, les règles de groupe précédentes restent en vigueur. L’assurage n’ajoute ni dépense de matériel ni fatigue spécifique à l’assureur. La tension de corde continue de dépendre de la distance horizontale dans le jeu.
 
 La [migration d’assurage](../supabase/migrations/20261223110000_adventure_belay.sql) doit être appliquée après celles du suivi et des expéditions pour activer les commandes. Elle vérifie la place, le voisinage, la position au relais et la présence récente dans le groupe. La [migration des relais rocheux](../supabase/migrations/20261223123000_adventure_rock_anchors.sql) ajoute ensuite le Mur école et l’Éperon des vents. La [migration de reprise](../supabase/migrations/20261223140000_adventure_belay_reconnect.sql) vient après celle des relais rocheux. Elle annule l’assurage de la cordée dès qu’un membre revient après au moins trois secondes sans mise à jour, même si personne n’a observé la pause. La place dans la cordée suit toujours son délai distinct de 180 secondes. Les clients à jour distinguent le choix **Assurer** du renouvellement automatique (`renewBelay`). Ce dernier ne peut prolonger qu’un accord encore actif au même relais, avec le même partenaire et la même composition de cordée. Les clients plus anciens ne transmettent pas cet indicateur et leurs demandes restent traitées comme des choix explicites.
 
-Le [test des relais](../scripts/test-adventure-belay.sql) présente chaque relais rocheux du catalogue à la fonction de groupe dans une base locale. Sans suivi vérifié, le moteur local contrôle le kit et la position partagée reste déclarative.
+Appliquer ensuite la [migration des extrémités](../supabase/migrations/20261223150000_adventure_belay_endpoints.sql). Elle complète la liste privée des six relais par les cinq pieds et les cinq sommets. Les positions et les droits des relais existants restent inchangés.
 
-En suivi vérifié, le serveur exige aussi un passage de l’assureur au même relais avec le kit prêt, confirmé par sa propre simulation dans les 15 dernières secondes réelles. Le délai de synchronisation peut retarder la confirmation. Le serveur ignore les pas antérieurs à l’activation et recontrôle le droit à la retenue avant l’écriture. Si l’assureur quitte son poste pendant le calcul, le lot est recalculé avec l’état actuel de la cordée. Les partenaires ne reçoivent ni inventaire privé ni tirage futur.
+Le [test des relais](../scripts/test-adventure-belay.sql) présente chaque poste d’assurage rocheux du catalogue à la fonction de groupe dans une base locale. Sans suivi vérifié, le moteur local contrôle le kit et la position partagée reste déclarative.
+
+En suivi vérifié, le serveur exige aussi un passage de l’assureur au même poste avec le kit prêt, confirmé par sa propre simulation dans les 15 dernières secondes réelles. Le délai de synchronisation peut retarder la confirmation. Le serveur ignore les pas antérieurs à l’activation et recontrôle le droit à la retenue avant l’écriture. Si l’assureur quitte son poste pendant le calcul, le lot est recalculé avec l’état actuel de la cordée. Les partenaires ne reçoivent ni inventaire privé ni tirage futur.
 
 
 #### Vérifier le réglage du jeu
@@ -296,7 +300,7 @@ Pour ajouter une paroi au jeu, renseigner dans `walls` un identifiant unique en 
 
 Ajouter l’identifiant **à la fin** du [registre des sauvegardes](../crates/pyren3d-terrain/voies.ids.txt). Les trois premiers indices restent ceux des Dalles, du Pilier et du Rideau. Réordonner le JSON est permis. Réutiliser un indice ou déplacer un point peut invalider une partie en cours. Prévoir une migration des sauvegardes avant de modifier une géométrie existante. Sacs conserve son format de sauvegarde distinct.
 
-Pour un nouveau relais rocheux, prévoir aussi une migration SQL qui reconnaît sa position et sa clé `identifiant:numéro`, numérotée à partir de 1. La base vérifie indépendamment la position de l’assureur. Le catalogue ne modifie aucune base au moment de la compilation.
+Pour chaque voie rocheuse, prévoir une migration SQL qui reconnaît tous ses points et leurs clés `identifiant:numéro`. Le pied porte le numéro 0, les relais suivent dans l’ordre et le sommet porte le numéro de la dernière longueur. La base vérifie indépendamment la position de l’assureur. Le catalogue ne modifie aucune base au moment de la compilation.
 
 - `cargo test --locked -p pyren3d-terrain --test voies` vérifie le format et la stabilité des indices.
 - `cargo test --locked -p pyren3d-terrain --lib -- wall_benchmark sacs_both_directions` contrôle les temps et les trajets.
@@ -316,7 +320,7 @@ Les cinq voies rocheuses du [catalogue](../crates/pyren3d-terrain/voies.v1.json)
 
 Dès l’Hospice de France, ouvre **Boutique**, puis **Initiation à l’escalade** et **Emprunter le kit gratuitement**. Sans sommet ni achat préalable, le jeu fournit sur place le matériel de montée et de descente pour deux voies. La réservation reste active à la reprise de la partie. Tu peux l’annuler en boutique. Elle prend fin quand tu entres à nouveau dans un refuge, en cas de secours ou de décès.
 
-Pour une première montée, cherche **Le Rocher de la prairie** sur la Boucle de l’Hospice, à environ 210 m à vol d’oiseau de la porte du refuge. Sa longueur unique monte de 11 m. Tu peux ensuite descendre en rappel ou désescalader. Il n’y a pas de relais intermédiaire pour assurer un partenaire.
+Pour une première montée, cherche **Le Rocher de la prairie** sur la Boucle de l’Hospice, à environ 210 m à vol d’oiseau de la porte du refuge. Sa longueur unique monte de 11 m. Tu peux ensuite descendre en rappel ou désescalader. Tu peux assurer un partenaire depuis le pied ou le sommet.
 
 Pour découvrir les relais, choisis **Le Mur école**, à environ 340 m à vol d’oiseau du parking de La Besurta et à 4,3 km de l’Hospice. Ses deux courtes longueurs offrent 16 m de dénivelé. **L’Éperon des vents**, plus à l’est, demande davantage d’endurance avec 42 m de dénivelé. La deuxième longueur dépasse 20 m en trois dimensions et impose la corde de 60 m pour le rappel dans le jeu.
 

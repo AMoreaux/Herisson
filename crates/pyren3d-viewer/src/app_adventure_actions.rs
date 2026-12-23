@@ -214,6 +214,9 @@ impl Adventure {
             if self.party.size() > 1 {
                 status["rock"]["relay"] =
                     json!(self.journey.belay_anchor(&self.physio.run, &self.pack));
+                status["rock"]["belayedAscent"] = json!(self
+                    .journey
+                    .belayed_ascent(&self.physio.run, self.party.belay()));
                 status["rock"]["belayed"] = json!(self.journey.is_belayed(self.party.belay()));
             }
         }
