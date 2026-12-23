@@ -1620,11 +1620,11 @@ export function adventureDesk(stopWalk) {
     if (!overview && placeCard.open) placeCard.close();
     if (overview && (pins.hidden || pins.dataset.rev !== String(s.journal.rev))) {
       const places = [...(explored || command("visited").places)];
-      const { xy, routes = [] } = command("sacs-map");
+      const { xy, name, routes = [] } = command("sacs-map");
       rockPins = routes.map(r => ({ ...r, kind: "rock" }));
       places.push(...rockPins);
       if (xy) {
-        sacsPin = { id: "sacs", xy, kind: "ferrata", name: "Via ferrata de Sacs" };
+        sacsPin = { id: "sacs", xy, kind: "ferrata", name: name || "Via ferrata de Sacs" };
         places.push(sacsPin);
       }
       pins.dataset.rev = String(s.journal.rev);
