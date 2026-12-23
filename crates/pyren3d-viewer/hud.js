@@ -509,6 +509,7 @@ const markup = () => `
   </nav>
   ${press("incidents", "", 'id="rh-incident-now" hidden aria-live="polite"')}
   <div id="rh-options" class="rh-pop rh-glass" hidden>
+  ${press("settings", "Réglages", 'aria-controls="reglages-drawer"')}
   ${press("feedback", "Donner un avis", 'id="rh-feedback" hidden')}
   ${press("layout", "Déplacer les commandes")}
   ${press("home", "Retour à l’accueil")}
@@ -519,7 +520,7 @@ const markup = () => `
   ${press("last", "Dernière sortie", 'id="rh-last"')}
   ${press("search", "Rechercher un lieu")}
 
-  ${press("help", "Commandes")}${press("settings", "Réglages")}
+  ${press("help", "Commandes")}
   </div>
   <aside class="rh-glass" id="rh-runner" hidden aria-label="Fiche athlète">
     <header class="rh-between">${icon("user")}<b>Fiche athlète</b>${press("athlete", icon("close"), 'aria-label="Fermer la fiche athlète"')}</header>

@@ -100,6 +100,8 @@ fn starting_look_uses_chosen_skin_underwear_and_hair_without_course_cap_or_shoes
     let mut model = model();
     let look = Outfit::adventure(&rt, false, OUTFIT, &pack);
     assert!(!look.pack && look.female && look.top.is_none());
+    assert_eq!(look.detail_mask(), 0);
+    assert_eq!(Outfit::default().detail_mask(), 0b1111);
     let uncapped = redraw(&mut model, look);
     let skin = rgb(0xa46240);
     assert!(uncapped.colors.contains(&skin));
@@ -229,7 +231,20 @@ fn remote_outfit_does_not_expose_the_contents_of_a_bag_or_local_wardrobe() {
     let mut slot = Outfit::default();
     assert!(model.for_slot(&mut slot, remote, &mut pose).is_some());
     assert!(model.for_slot(&mut slot, remote, &mut pose).is_none());
+    let styled = Outfit {
+        diorama: true,
+        ..remote
+    };
+    assert_eq!(styled.public_look(), wire);
+    let dressed = model.for_slot(&mut slot, styled, &mut pose).unwrap();
+    assert!(model.for_slot(&mut slot, styled, &mut pose).is_none());
     assert_eq!(model.last, Outfit::default());
+    let local_mesh = redraw(&mut model, styled);
+    assert_eq!(dressed.positions, local_mesh.positions);
+    assert_eq!(dressed.colors, local_mesh.colors);
+    let plain = model.for_slot(&mut slot, remote, &mut pose).unwrap();
+    assert!(plain.positions.len() < dressed.positions.len());
+    assert_eq!(model.last, styled);
     change(&mut pack, &mut run, "move", id, "bag");
     let mut hidden = Outfit::adventure(&run.rt, false, OUTFIT, &pack).public_look();
     assert!(!hidden.to_string().contains(id));
@@ -260,6 +275,7 @@ fn active_layers_and_external_tools_follow_the_equipment_slots() {
     let look = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
     let gear = look.gesture_gear();
     assert!(gear.straps && gear.jacket && gear.occupied);
+    assert_eq!(look.detail_mask(), 0b0011);
     let snowy = look.snow_gear();
     assert_eq!(snowy.shirt, shell);
     assert_eq!(snowy.bag, "sac-alpinisme-35");
@@ -268,6 +284,10 @@ fn active_layers_and_external_tools_follow_the_equipment_slots() {
     assert_eq!(look.spikes, Place::On);
     assert!(look.waterproof);
     let held = redraw(&mut model, look);
+    assert!(held.indices.chunks_exact(3).all(|tri| {
+        let body = |i: u32| (i as usize) < model.body_vertices();
+        tri.iter().all(|&i| body(i) == body(tri[0]))
+    }));
     assert!(held.joints.iter().any(|j| usize::from(j[0]) == RIGHT));
     change(&mut pack, &mut run, "move", axe, "strap");
     change(&mut pack, &mut run, "move", shell, "bag");
@@ -275,6 +295,7 @@ fn active_layers_and_external_tools_follow_the_equipment_slots() {
     let gear = packed.gesture_gear();
     assert!(gear.straps && !gear.jacket && !gear.occupied);
     assert_eq!(packed.top, None);
+    assert_eq!(packed.detail_mask(), 0b0010);
     assert!(!packed.snow_gear().hood && packed.snow_gear().shirt.is_empty());
     assert_eq!(packed.snow_gear().bag, snowy.bag);
     let attached = redraw(&mut model, packed);
@@ -530,4 +551,24 @@ fn rappel_tracks_the_anchor_without_rebuilding_the_mesh() {
     }
     look.attach_rappel(false);
     assert!(model.update(look, &mut joints, |_, _| 0.).is_some());
+}
+
+#[test]
+fn diorama_rebuilds_once_and_preserves_bare_feet_and_skinning() {
+    let mut wardrobe = model();
+    let mut look = Outfit::adventure(&run().rt, false, OUTFIT, &Pack::default());
+    let plain = redraw(&mut wardrobe, look);
+    look.diorama = true;
+    let sculpted = redraw(&mut wardrobe, look);
+    let n = plain.positions.len();
+    assert!(sculpted.positions.len() > n);
+    assert_eq!(plain.joints, sculpted.joints[..n]);
+    assert_eq!(plain.weights, sculpted.weights[..n]);
+    for (a, b) in plain.positions.iter().zip(&sculpted.positions) {
+        if a[1] < 0.23 {
+            assert_eq!(a, b);
+        }
+    }
+    look.diorama = false;
+    assert_eq!(plain.positions, redraw(&mut wardrobe, look).positions);
 }

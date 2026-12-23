@@ -202,6 +202,14 @@ fn fs_building(in: BuildingOut) -> @location(0) vec4<f32> {
             color *= 1.+fine*(0.06*grain+select(-0.16,0.20,solar)*(1.-smoothstep(0.025,0.095,seam)));
         }
     }
+    if diorama() > 0. {
+        var pigment = color;
+        if kind == 1 { pigment = vec3<f32>(0.76,0.48,0.23); }
+        if kind == 2 || kind == 6 { pigment = vec3<f32>(0.038,0.094,0.15); }
+        if kind == 4 { pigment = vec3<f32>(0.74,0.16,0.044); }
+        if kind == 5 { pigment = vec3<f32>(1.,0.64,0.18); }
+        color = mix(color,pigment,0.76*diorama());
+    }
     let snow = snow_cover(in.world.y)*smoothstep(0.46,0.88,n.y);
     if kind < 7 {
         color = mix(color*(1.-0.16*frame.pad1.w),vec3<f32>(0.9,0.94,1.),snow);

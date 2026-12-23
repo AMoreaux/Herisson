@@ -131,6 +131,7 @@ pub struct GpuMesh {
     pub vertex: wgpu::Buffer,
     pub index: wgpu::Buffer,
     pub index_count: u32,
+    diorama: Option<(wgpu::Buffer, u32)>,
     /// Indices of the surface only, without the skirts (shadow casters).
     pub surface_count: u32,
     /// Bounds of the vertices, local metres.
@@ -1021,6 +1022,16 @@ impl Gpu {
             vertex,
             index,
             index_count: mesh.indices.len() as u32,
+            diorama: crate::diorama::indices(mesh).map(|indices| {
+                let buffer = self
+                    .device
+                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some("diorama-indices"),
+                        contents: bytemuck::cast_slice(&indices),
+                        usage: wgpu::BufferUsages::INDEX,
+                    });
+                (buffer, indices.len() as u32)
+            }),
             surface_count: mesh.surface_count,
             lo,
             hi,
@@ -1481,7 +1492,7 @@ impl Gpu {
                 },
                 self.wet,
             ],
-            zenith: rgb(light.palette.zenith, 0.0),
+            zenith: rgb(light.palette.zenith, f32::from(crate::relief::diorama())),
             horizon: rgb(light.palette.horizon, 0.0),
             fog: rgb(light.palette.fog, 0.0),
             disc: rgb(light.palette.disc, light.disc_strength),
@@ -1601,8 +1612,23 @@ impl Gpu {
                 }
                 pass.set_bind_group(1, self.ortho.bind_group(*id), &[]);
                 pass.set_vertex_buffer(0, mesh.vertex.slice(..));
-                pass.set_index_buffer(mesh.index.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..mesh.index_count, 0, 0..1);
+                // Keep the entire walkable neighbourhood and the atlas on the
+                // surveyed surface. Shadows always use the full resolution.
+                let distance = (camera.x - camera.x.clamp(mesh.lo[0], mesh.hi[0]))
+                    .hypot(camera.z - camera.z.clamp(mesh.lo[2], mesh.hi[2]));
+                let (index, count) = match &mesh.diorama {
+                    Some((index, count))
+                        if uniforms.zenith[3] > 0.
+                            && self.atlas < 0.5
+                            && sun[1] > 0.
+                            && distance > 350. =>
+                    {
+                        (index, *count)
+                    }
+                    _ => (&mesh.index, mesh.index_count),
+                };
+                pass.set_index_buffer(index.slice(..), wgpu::IndexFormat::Uint32);
+                pass.draw_indexed(0..count, 0, 0..1);
             }
             if illustrated {
                 self.trails.draw(&mut pass, self.explored.is_some());
@@ -1634,7 +1660,8 @@ impl Gpu {
         if let Some(mask) = &self.explored {
             mask.draw(self, &mut encoder, view, &self.depth, view_proj, meshes);
         }
-        self.resolve.draw(&mut encoder, &surface_view);
+        self.resolve
+            .draw(&mut encoder, &surface_view, crate::relief::diorama());
         self.queue.submit(std::iter::once(encoder.finish()));
         self.queue.present(frame);
         true

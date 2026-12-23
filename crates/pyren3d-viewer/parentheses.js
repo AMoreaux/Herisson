@@ -94,7 +94,7 @@ export function parenthese(story) {
         <label>Musique <input data-mix="music" type="range" min="0" max="100"><output></output></label>
         <button data-mute></button>
       </div>
-      <button data-quality aria-label="Qualité graphique" aria-controls="ph-quality" aria-expanded="false" title="Qualité graphique">
+      <button data-quality aria-label="Style visuel et qualité graphique" aria-controls="ph-quality" aria-expanded="false" title="Style visuel et qualité graphique">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
           <path d="M3 7h4m6 0h8M3 17h8m6 0h4"/><circle cx="10" cy="7" r="3"/><circle cx="14" cy="17" r="3"/>
         </svg>
@@ -144,7 +144,7 @@ export function parenthese(story) {
   };
   // Move the wired control into the modal so it remains accessible in fullscreen.
   const panel = el("#ph-quality"), qualityButton = el("[data-quality]");
-  const quality = document.getElementById("graphics-quality");
+  const quality = document.getElementById("habillage");
   const marker = document.createComment("graphics-quality");
   qualityButton.hidden = !quality;
   function showQuality(open) {

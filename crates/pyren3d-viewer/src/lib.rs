@@ -39,6 +39,8 @@ mod bivouac;
 mod buildings;
 #[cfg(any(target_arch = "wasm32", test))]
 mod celestial;
+#[cfg(any(target_arch = "wasm32", test))]
+mod diorama;
 #[cfg(test)]
 mod exploration_bench;
 #[cfg(any(target_arch = "wasm32", test))]
