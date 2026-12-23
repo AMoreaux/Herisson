@@ -2365,3 +2365,48 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
 }
 
 .av-dialog button[data-hand-error] { opacity: .58; cursor: help; }
+
+#av-idle {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100dvh - 24px);
+  padding: 26px 24px 24px;
+  border: 1px solid #ffffff29;
+  border-radius: 22px;
+  background: #102333;
+  color: #f3f8fc;
+  text-align: center;
+  font: 500 15px/1.45 Inter, system-ui, sans-serif;
+  box-shadow: 0 18px 60px #03121f66;
+}
+#av-idle::backdrop { background: #05132199; }
+#av-idle svg { width: 20px; height: 20px; fill: currentColor; }
+#av-idle > svg {
+  box-sizing: content-box;
+  padding: 12px;
+  border-radius: 50%;
+  color: #ff9957;
+  background: #ff99571c;
+}
+#av-idle h2 { margin: 10px 0 6px; font-size: 22px; line-height: 1.2; }
+#av-idle p { margin: 0 auto 22px; max-width: 29ch; color: #bfd2df; }
+#av-idle button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: 13px;
+  background: #ff9957;
+  color: #102333;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+#av-idle button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+#av-idle button:hover { background: #ffad76; }
