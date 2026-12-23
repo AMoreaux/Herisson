@@ -1465,10 +1465,11 @@ test("la fiche de consommable tient compte du lieu de livraison sans recalcul du
 
 test("le carnet sépare les exploits restants des succès acquis", () => {
   const badgeGroups = [["Défis difficiles", ["21 km sans dépasser Z2"]], ["Distance", ["1 km"]]];
-  const page = achievements => renderBook("feats", { journey: { badgeGroups, achievements } });
+  const page = (achievements, completed = false) => renderBook("feats", { journey: { badgeGroups, achievements } }, {completed});
   assert.match(page([]), /0 \/ 2 exploits/);
   const partial = page(["1 km"]);
-  assert.match(partial, /Accomplis · 1[\s\S]*1 km[\s\S]*✓[\s\S]*À accomplir · 1[\s\S]*21 km sans dépasser Z2/);
+  assert.match(partial, /À accomplir · 1[\s\S]*21 km sans dépasser Z2/);
+  assert.match(page(["1 km"], true), /Accomplis · 1[\s\S]*1 km[\s\S]*✓/);
   assert.doesNotMatch(partial, /Distance/);
   assert.match(page(["1 km", "21 km sans dépasser Z2"]), /Tous les exploits sont accomplis/);
 });

@@ -343,7 +343,9 @@ Le carnet indique les prochains succès de distance et de dénivelé cumulé. On
 
 En marche, le fil signale notamment un changement de météo, un point d’eau ou une arrivée prévue après le coucher du soleil. Les conseils sont espacés d’au moins 90 secondes de marche. Après quatre minutes sans conseil, un rappel indique ta progression.
 
-Dans **Carnet > Collections > Exploits**, les objectifs à accomplir sont regroupés par thème. Les défis difficiles apparaissent en tête. Déplie **Accomplis** pour retrouver tes succès. Les distances et dénivelés cumulés se conservent entre les sorties. Pour le défi de 30 km et 2 000 m D+, atteins les deux seuils pendant la même sortie. Pour les 21 km sans dépasser Z2, reste en Z1 ou Z2 dès le départ. Les sommets doivent être distincts.
+Dans **Carnet > Collections**, quatre cartes indiquent les lieux visités, les exploits accomplis, les espèces observées et les chronos enregistrés. La liste des chronos peut contenir plusieurs tentatives sur un même parcours.
+
+Dans **Carnet > Collections > Exploits**, les objectifs à accomplir sont regroupés par thème. Les défis difficiles apparaissent en tête. Choisis **Accomplis** pour retrouver tes succès. Touche une vignette sous un exploit pour voir le matériel associé et son état. Un même objet peut se débloquer par plusieurs exploits. En suivi vérifié, attends la validation avant de le retirer au refuge. **Historique des gains** conserve les primes des découvertes. Les distances et dénivelés cumulés se conservent entre les sorties. Pour le défi de 30 km et 2 000 m D+, atteins les deux seuils pendant la même sortie. Pour les 21 km sans dépasser Z2, reste en Z1 ou Z2 dès le départ. Les sommets doivent être distincts.
 
 Le fil d’événements affiche jusqu’à trois lignes pendant la marche. Tu y retrouves les gains d’effort, les lieux visités, les animaux observés, les succès et les primes de cordée. Les gains d’effort rapprochés se regroupent sur une seule ligne. Chaque ligne reste environ cinq secondes. Les anciennes découvertes ne rapportent rien lors d’une nouvelle visite. Retrouve les observations datées dans **Carnet > Collections > Faune** et les lieux découverts dans **Passeport**.
 
@@ -745,7 +747,7 @@ Ton statut dépend du nombre de succès distincts déjà obtenus. Tu commences *
 
 Après un sommeil complet, **Carnet > Journal** compare les rangs et la VO₂ max avant et après le repos. Il décrit l’effet de chaque nouveau rang et indique l’aptitude la plus proche du prochain palier. Les anciens bilans sans relevé des aptitudes restent consultables.
 
-La fiche **Personnage** affiche ta progression vers le niveau **Guide**. Ouvre cette jauge pour consulter les exploits accomplis et ceux qui te restent. Chaque nouveau succès et chaque rang acquis apparaissent à l’écran, même si tu en obtiens plusieurs à la fois. Un second message confirme l’activation du rang après un sommeil complet.
+Depuis la carte, ouvre **Personnage** pour voir ton niveau, le prochain statut et tes trois meilleurs rangs actifs. Tourne ton personnage et touche un objet porté ou tenu pour ouvrir sa fiche dans le sac. **Mes aptitudes** montre les rangs en attente. **Exploits** donne accès aux succès et au matériel à débloquer. Chaque nouveau succès et chaque rang acquis apparaissent à l’écran, même si tu en obtiens plusieurs à la fois. Un second message confirme l’activation du rang après un sommeil complet.
 
 À **30 succès distincts** parmi les 42 du carnet, le Hérisson te sponsorise. Tes anciens succès comptent. Le symbole **∞** remplace ton solde en jeu. Le sponsor paie les consommables, les repas, les nuits et les secours. Tu gardes ce statut après un décès. Les horaires, la capacité du sac et les succès nécessaires au retrait du matériel restent les mêmes.
 
