@@ -1552,13 +1552,13 @@ impl App {
         use crate::lidar::{noise, width};
         use glam::Vec2;
         let stream = &self.relief.lidar;
-        let limit = budget.min(stream.detail.stones());
+        let limit = budget.min(stream.budget.stones);
         if limit == 0 {
             return 0;
         }
         let cam = self.camera.position;
         let center = Vec2::new(cam.x, cam.z);
-        let radius = stream.detail.radius().min(29.);
+        let radius = stream.budget.radius.min(29.);
         let mut segments = Vec::new();
         if let Some((_, idx)) = &self.trail.snap_index {
             for hit in idx.near([cam.x.into(), cam.z.into()], radius as f64 + 3.) {
@@ -1570,7 +1570,11 @@ impl App {
         }
         let mut added = 0;
         let cinema = cinematic();
-        let scale = if cinema { 4. } else { 2. };
+        let scale = if cinema && self.mobile.is_none() {
+            4.
+        } else {
+            2.
+        };
         let cx = (center.x * scale).round() as i32;
         let cz = (center.y * scale).round() as i32;
         let edge = (radius * scale) as i32;
@@ -1739,7 +1743,9 @@ impl App {
         let (cx, cz) = (cam.x.floor() as i32, cam.z.floor() as i32);
         let realistic = !crate::ortho::illustrated();
         let cinema = cinematic();
-        let factor = if cinema {
+        let factor = if cinema && self.mobile.is_some() {
+            2
+        } else if cinema {
             4
         } else if realistic
             && self.vegetation_tier() < 2
