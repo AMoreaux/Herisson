@@ -58,19 +58,45 @@ impl Rig {
             let ankle = at(leg.foot);
             // Fit a sole, not just the ankle. Preserve the swing clearance
             // and keep both the heel and toe on the visible side of the mesh.
-            let slope = gradient(ankle, 0.09);
-            let normal = (Vec3::Y - slope.clamp_length_max(1.6)).normalize();
-            let tilt = Quat::from_rotation_arc(Vec3::Y, normal);
             let lift = (lifts[i] - planted).min(0.12);
-            let mut height = f32::NEG_INFINITY;
-            for z in [-0.065, 0.07, 0.235] {
-                let p = ankle + tilt * Vec3::new(0., -0.10, z);
-                height = height.max(ground(p.x, p.z) + ankle.y - p.y);
+            let sole = |ankle: Vec3| {
+                let slope = gradient(ankle, 0.09);
+                let normal = (Vec3::Y - slope.clamp_length_max(1.6)).normalize();
+                let tilt = Quat::from_rotation_arc(Vec3::Y, normal);
+                let mut height = f32::NEG_INFINITY;
+                for z in [-0.065, 0.07, 0.235] {
+                    let p = ankle + tilt * Vec3::new(0., -0.10, z);
+                    height = height.max(ground(p.x, p.z) + ankle.y - p.y);
+                }
+                (Vec3::new(ankle.x, height + lift, ankle.z), tilt)
+            };
+            let (mut target, mut tilt) = sole(ankle);
+            // Shorten an unreachable stride along the slope before the knee locks.
+            let hip = at(leg.thigh) + shift;
+            let knee = at(leg.calf);
+            let reach = 0.985 * (at(leg.thigh).distance(knee) + knee.distance(ankle));
+            if hip.distance(target) > reach {
+                let closer = shorten_step(hip, target, tilt * Vec3::Y, reach);
+                (target, tilt) = sole(closer);
             }
-            let target = Vec3::new(ankle.x, height + lift, ankle.z);
-            let pole = Vec3::new(side, 0., 0.24) - uphill * 0.42;
+            // Bend in the direction of the toes even when the pelvis shifts sideways.
+            let axis = (target - hip).normalize_or(-Vec3::Y);
+            let forward = axis.cross(Vec3::X).normalize_or(Vec3::Z);
+            let outward = forward.cross(axis) * side;
+            let pole = forward + 0.26 * outward;
             self.reach_for(pose, [leg.thigh, leg.calf, leg.foot], target, pole, steep);
-            let g = self.globals(pose);
+            let mut g = self.globals(pose);
+            let rotation = knee_clearance(
+                hip,
+                g[leg.calf].w_axis.truncate(),
+                g[leg.foot].w_axis.truncate(),
+                side,
+                &ground,
+            );
+            if let Some(turn) = rotation {
+                self.rotate_global(pose, &g, leg.thigh, Quat::IDENTITY.slerp(turn, steep));
+                g = self.globals(pose);
+            }
             let foot = Quat::from_mat4(&(g[leg.foot] * self.inverse_bind[leg.foot])).normalize();
             self.rotate_global(
                 pose,
@@ -127,4 +153,41 @@ impl Rig {
             self.rotate_global(pose, &g, hand, Quat::IDENTITY.slerp(turn, steep * support));
         }
     }
+}
+
+/// Project the reachable part of the leg onto the local shoe plane.
+fn shorten_step(hip: Vec3, target: Vec3, normal: Vec3, reach: f32) -> Vec3 {
+    let delta = hip - target;
+    let height = delta.dot(normal);
+    let tangent = delta - normal * height;
+    let limit = (reach * reach - height * height).max(0.).sqrt();
+    let step = (tangent.length() - limit).clamp(0., 0.30);
+    target + tangent.normalize_or_zero() * step
+}
+
+/// Open the knee only as far as the rock requires. Rotating around the
+/// hip-to-ankle line leaves the planted boot in place.
+fn knee_clearance(
+    hip: Vec3,
+    knee: Vec3,
+    ankle: Vec3,
+    side: f32,
+    ground: &impl Fn(f32, f32) -> f32,
+) -> Option<Quat> {
+    let clear = |p: Vec3| p.y - ground(p.x, p.z) >= 0.16;
+    if clear(knee) {
+        return None;
+    }
+    let axis = (ankle - hip).try_normalize()?;
+    let turn = |angle: f32| Quat::from_axis_angle(axis, -side * angle);
+    let (mut lo, mut hi) = (0., std::f32::consts::FRAC_PI_3);
+    for _ in 0..6 {
+        let mid = 0.5 * (lo + hi);
+        if clear(hip + turn(mid) * (knee - hip)) {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    Some(turn(hi))
 }

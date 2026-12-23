@@ -69,7 +69,7 @@ Dans une montée soutenue, observe ses épaules se soulever et écoute les deux 
 
 Dans le style **Réaliste**, lorsque le [relief LiDAR](massif.md) est disponible, chaque chaussure et chaque pointe de bâton suit la surface affichée. Les genoux et le bassin compensent la différence de hauteur entre les appuis.
 
-Sur une pente raide, le personnage recule le bassin et redresse le buste pour garder la tête et les genoux hors de la roche. Les semelles épousent la pente du talon à la pointe. En escalade et en désescalade, les doigts se réorientent le long de la paroi. Ces ajustements suivent la surface du terrain. Les blocs décoratifs qui chevauchent les jambes s’estompent à proximité et ne servent pas d’appuis.
+Sur une pente raide, le personnage recule le bassin et redresse le buste pour garder la tête et les genoux hors de la roche. Quand un appui est trop loin, il raccourcit le pas pour garder le genou souple. Les genoux se plient vers l’avant et s’écartent juste assez pour contourner la roche. Les semelles épousent la pente du talon à la pointe. En escalade et en désescalade, les doigts se réorientent le long de la paroi. Ces ajustements suivent la surface du terrain. Les blocs décoratifs qui chevauchent les jambes s’estompent à proximité et ne servent pas d’appuis.
 
 En **Poursuite**, en vue **Immersive** et en **Drone**, la caméra amortit les petites variations du relief sans retarder la montée du sentier. Quand une dalle manque, les appuis utilisent le terrain habituel. Le niveau de détail ne change ni l’altitude du parcours, ni le dénivelé, ni la fatigue.
 

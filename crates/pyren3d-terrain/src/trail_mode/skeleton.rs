@@ -1232,6 +1232,16 @@ mod tests {
                     rig.downclimb(&mut pose, phase, 1., ground);
                 }
                 rig.clear_slope(&mut pose, ground, 1.);
+                if cross == 0. {
+                    let g = rig.globals(&pose);
+                    for leg in rig.legs {
+                        let [hip, knee, ankle] =
+                            [leg.thigh, leg.calf, leg.foot].map(|j| g[j].w_axis.truncate());
+                        let bend = knee - (hip + ankle) * 0.5;
+                        assert!(bend.z > 0.025, "locked or reversed knee at {phase}: {bend}");
+                        assert!(bend.x.abs() < 0.20, "splayed knee at {phase}: {bend}");
+                    }
+                }
                 let skin = rig
                     .skin_matrices(&pose)
                     .iter()
