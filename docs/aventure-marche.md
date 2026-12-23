@@ -237,7 +237,11 @@ Dans le sac, place une gourde ou un aliment dans une main. Touche **Gauche** (1)
 
 Une main suffit pour prendre une ration en poche, utiliser le GPS de randonnée ou régler la frontale. Il en faut deux pour changer la pile, chausser les crampons, monter la tente, utiliser les jumelles ou poser un pansement. Le tuyau permet de boire même les mains prises. Les secours restent accessibles.
 
-Pendant un passage technique, les cases des mains indiquent ce qui les mobilise. Si le sac est plein quand tu ranges un outil, la barre indique le volume à libérer et propose des déplacements possibles. Tu choisis chaque déplacement.
+Un cadenas indique un geste bloqué. Touche une ration ou une gourde pour voir quoi ranger et combien de temps cela prendra. Après confirmation, chaque rangement doit se terminer avant le geste suivant. Une pause ou un passage technique interrompt la suite. Les objets déjà rangés restent à leur place.
+
+**Reprendre** remet le dernier outil rangé depuis la barre dans sa main d’origine. Un appui long ou un clic droit ouvre les autres choix. Sur ordinateur, les touches 3 à 0 restent attribuées aux mêmes objets tant qu’ils restent accessibles.
+
+Pendant un passage technique, les cases hachurées des mains indiquent ce qui les mobilise. Si le sac est plein quand tu ranges un outil, la barre indique le volume à libérer et propose des déplacements possibles. Tu choisis chaque déplacement.
 
 Au refuge gardé ou au bivouac installé, tu poses temporairement tes outils pour boire, manger, remplir tes gourdes ou cuisiner. Tu retrouves ensuite les mêmes prises.
 
@@ -722,6 +726,20 @@ Touche le nom d’un joueur pour ouvrir sa fiche. Elle remplace la liste et indi
 Sur le terrain, **‹ Groupe** ramène à la liste et **‹ Activité** au résumé. Échap revient aussi d’un niveau. Au refuge, **×** ferme la fenêtre. La commande **S’encorder** reste dans la liste et chacun doit la confirmer. Tu peux marcher en groupe sans corde sur les sentiers ordinaires. Les [passages techniques](aventure-conditions.md#fonctionnement-dune-cordée) conservent leurs exigences de matériel, d’effectif et de proximité.
 
 ## Choisir une expédition au refuge
+
+### Traversées de deux à cinq jours
+
+Entre dans l’un des six refuges gardés et ouvre **Expéditions > Traversées**. Chaque refuge propose un parcours de deux, trois ou cinq jours. La liste donne la somme des distances à vol d’oiseau entre les refuges. **Estimer les étapes** calcule les trajets avec ton sac et ta forme actuels. Vérifie les alertes sur les passages, les réserves et les liaisons hors réseau avant de partir.
+
+Chaque journée correspond à un refuge à atteindre. Le calcul prévoit huit heures en dortoir entre deux étapes. Tu choisis quand dormir et tu paies sur place. Tu peux fractionner une étape sur plusieurs sorties ou avancer plus vite. Le nombre de jours est un rythme conseillé.
+
+**Démarrer la traversée** enregistre les étapes dans **Mon itinéraire** et démarre une sortie si nécessaire. Une sortie déjà en cours ou en pause garde son état. Si tu as déjà un plan, ouvre-le pour le terminer ou l’effacer avant de lancer une traversée. Une fois parti, rejoins les refuges dans l’ordre. Le passeport valide chaque arrivée. Le guidage reste facultatif et tu peux suivre un objectif ponctuel en parallèle. **Carte > Mon itinéraire** reste accessible en chemin.
+
+Pour figurer au [classement public de la traversée complète](aventure-records.md#classement-public-des-traversées-complètes), active le suivi vérifié dès le parking. En cordée de 2 à 4, chacun démarre le même parcours au refuge. Gardez les mêmes partenaires et validez le départ puis chaque étape à une minute d’écart maximum. Après l’arrivée, chacun doit accepter la publication depuis le Carnet. Dans **Records**, filtre le classement par taille de cordée ou choisis **Solo**.
+
+**Abandonner la traversée** demande confirmation. Tu conserves tes visites, ta sortie et tes [records](aventure-records.md#records-des-expéditions). Pour choisir librement les étapes et les nuits, prépare plutôt un [itinéraire personnel](#préparer-une-sortie-en-plusieurs-étapes).
+
+### Objectifs et conseils du gardien
 
 Le **gardien** examine en priorité l’objectif suivi s’il figure au tableau. À l’Hospice, il privilégie ensuite une boucle qui fait progresser vers les premiers succès. Après 3 km, il propose de préférence un autre trajet hors sommet. À Vénasque, il suggère le pic de Sauvegarde comme premier sommet si le trajet est ouvert. À la Rencluse, il rappelle la préparation de la cordée avant l’Aneto. Si un passage bloque, il en explique la cause et propose un autre itinéraire quand il en trouve un. Le temps de marche est affiché en minutes réelles et l’heure d’arrivée suit l’horloge du jeu.
 

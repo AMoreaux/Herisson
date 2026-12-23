@@ -236,3 +236,42 @@ impl Pack {
         }
     }
 }
+
+// Preview only. Each confirmed step still goes through the normal command and
+// replay path, including its access time and current terrain constraints.
+impl Pack {
+    pub fn hand_plan(&self, run: &Sortie, cmd: &Value, context: HandContext) -> Option<Vec<Value>> {
+        if context.activity().is_some() || self.hand_check(cmd, context).is_ok() {
+            return None;
+        }
+        let mut best = None;
+        for (p, _) in self.carried().filter(|(_, h)| h.slot == Slot::Hand) {
+            for slot in [Slot::Strap, Slot::Pocket, Slot::FlaskRight, Slot::Bag] {
+                let mut next = self.clone();
+                if next
+                    .relocate(p, slot, false)
+                    .and_then(|_| next.check(run))
+                    .is_err()
+                {
+                    continue;
+                }
+                let seconds = if context == HandContext::Shelter {
+                    0
+                } else {
+                    self.duration(&next, run)
+                };
+                let step = serde_json::json!({"id": p.id, "slot": slot, "seconds":seconds});
+                if next.hand_check(cmd, context).is_ok() {
+                    return Some(vec![step]);
+                }
+                if best.is_none() {
+                    if let Some(mut tail) = next.hand_plan(run, cmd, context) {
+                        tail.insert(0, step);
+                        best = Some(tail);
+                    }
+                }
+            }
+        }
+        best
+    }
+}

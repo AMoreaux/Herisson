@@ -7,7 +7,7 @@ use pyren3d_terrain::{
     aventure_atlas::{
         distance,
         records::{Reading, PARKING, TRAILHEAD, TRAILHEAD_POS},
-        Atlas, Book, FIRST_HUT,
+        Atlas, Book, RENCLUSE,
     },
     discover::{
         graph::{Graph, WayInput},
@@ -45,12 +45,12 @@ fn verify(j: Journal) -> Result<Value, String> {
     if j.rules != 1
         || j.terrain != "maladeta-4"
         || !matches!(j.from.as_str(), PARKING | TRAILHEAD)
-        || j.to != FIRST_HUT
+        || j.to != RENCLUSE
         || j.attempt.is_empty()
         || j.controls.first().is_none_or(|c| c[0] != 0)
         || j.controls.windows(2).any(|p| p[1][0] <= p[0][0])
         || j.controls.iter().any(|c| c[1] > 100)
-        || j.checks != [j.from.as_str(), FIRST_HUT]
+        || j.checks != [j.from.as_str(), RENCLUSE]
     {
         return Err("unattested start, controls or checkpoints".into());
     }
@@ -88,7 +88,7 @@ fn verify(j: Journal) -> Result<Value, String> {
     } else {
         xy(0.64547, 42.6805)
     };
-    let goal = atlas.get(FIRST_HUT).ok_or("missing hut")?.xy;
+    let goal = atlas.get(RENCLUSE).ok_or("missing hut")?.xy;
     let trails = parse_trails(include_str!("../../pyren3d-viewer/assets/trails.geojson"))?;
     let lines: Vec<Vec<_>> = trails
         .iter()
@@ -228,7 +228,7 @@ fn verify(j: Journal) -> Result<Value, String> {
         if moved_m > 0. {
             book.walk(&atlas, pos, run.clock_s, |p| z(p).ok(), |_| true);
         }
-        if book.shelter.as_deref() == Some(FIRST_HUT) {
+        if book.shelter.as_deref() == Some(RENCLUSE) {
             if control + 1 != j.controls.len() {
                 return Err("inputs after finish".into());
             }
@@ -237,7 +237,7 @@ fn verify(j: Journal) -> Result<Value, String> {
                 .as_array()
                 .and_then(|rows| {
                     rows.iter()
-                        .find(|r| r["from"] == j.from && r["to"] == FIRST_HUT)
+                        .find(|r| r["from"] == j.from && r["to"] == RENCLUSE)
                 })
                 .ok_or("missing validated arrival")?;
             return Ok(

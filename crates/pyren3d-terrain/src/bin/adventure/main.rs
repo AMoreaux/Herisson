@@ -2,6 +2,7 @@
 //! coordinates to assign, metrics, rewards, a seed, or a proposed result.
 //! Only the authenticated host supplies the saved state and wall clock.
 mod step;
+mod traverse;
 mod version;
 mod world;
 use pyren3d_terrain::sortie::sim::SimWeather;
@@ -87,6 +88,8 @@ struct State {
     trip: String,
     at: Point,
     book: Book,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    traverse: Option<traverse::Traverse>,
     journey: Journey,
     pack: Pack,
     snapshot: Checkpoint,
@@ -157,6 +160,7 @@ fn simulate_with(
                 trip: b.trip.clone(),
                 at,
                 book: Book::default(),
+                traverse: None,
                 journey: Journey::new_adventure(),
                 pack: Pack::default(),
                 snapshot: aventure::save(&run, &Default::default()),
@@ -168,6 +172,9 @@ fn simulate_with(
             run,
         )
     };
+    if s.traverse.as_ref().is_some_and(|t| t.team() != b.team) || s.roster != b.roster {
+        s.traverse = None;
+    }
     if s.roster != b.roster {
         s.changed_at = if run.rt.session.distance_m > 0. {
             b.now
@@ -213,6 +220,7 @@ fn simulate_with(
             .prepare(&mut run, s.pack.light(), usize::from(b.team));
         match input {
             Input::Walk { .. } | Input::Ferrata { .. } | Input::Rock { .. } => {
+                let before = s.journey.walk_totals().active_s;
                 let climb = match input {
                     Input::Ferrata { sacs, effort } => {
                         Some((aventure::ClimbOrder::Sacs(sacs), effort))
@@ -245,6 +253,11 @@ fn simulate_with(
                 }
                 if s.departure == 0 && run.rt.session.distance_m > 0. {
                     s.departure = (time - 1000. / aventure::SPEED).round() as i64;
+                }
+                if let Some(trek) = &mut s.traverse {
+                    if s.journey.walk_totals().active_s > before {
+                        trek.moved(ms);
+                    }
                 }
                 s.observe(w, &run, now, b.team);
             }
@@ -282,6 +295,13 @@ fn simulate_with(
                     s.slope.reset();
                 }
             }
+            Input::Action { action } if action["op"] == "traverse-start" => {
+                if s.journey.resting() || s.pack.busy_s() > 0 || !s.journey.climb_allows("pin") {
+                    return Err("Action en cours.".into());
+                }
+                s.start_traverse(w, &action, b.team, ms)?;
+            }
+            Input::Action { action } if action["op"] == "traverse-clear" => s.traverse = None,
             Input::Action { action } => s.action(w, &mut run, &action)?,
         }
         if run.phase == Phase::Ended {
@@ -302,6 +322,8 @@ fn simulate_with(
     Ok(
         json!({"protocol":PROTOCOL,"saved":saved,"inventory":s.pack,"positions":positions,"proofs":proofs,"duration":duration,
         "deferredMs":deferred_ms,"display":{"consumed":consumed,"position":s.at,"seconds":run.clock_s,"distance":run.rt.session.distance_m,
+            "traverseTeam":s.traverse.as_ref().map(|t|t.team()),
+            "traverseFinished":proofs.iter().any(|p| p["result"]["kind"]=="traverse"),
             "relay":s.journey.belay_anchor(&run, &s.pack),"team":b.team,"drops":s.journey.drops,"achievements":s.journey.achievements(),"rest":s.journey.rest_info(),
             "at":s.book.shelter_access(&w.atlas,s.at).map(|site|&site.id),"incident":s.journey.incident(),
             "equipment":{"harness":s.pack.harness_on(),
@@ -312,18 +334,24 @@ fn simulate_with(
 impl State {
     fn drain(&mut self, w: &World, ms: i64, team: u8, proofs: &mut Vec<Value>) {
         let rows = self.book.records.take_results();
-        for r in rows.as_array().into_iter().flatten() {
+        let complete = self.traverse_result(&w.atlas);
+        for r in rows.as_array().into_iter().flatten().chain(complete.iter()) {
             let c = &r["conditions"];
             let Some(mut first) = r["at"].as_i64().map(|t| t * 1000) else {
                 continue;
             };
-            if (first - self.departure).abs() < 1000 {
+            // The start of a traverse can predate the current outing.
+            if let Some(departure) = r["departureMs"].as_i64() {
+                first = departure;
+            } else if (first - self.departure).abs() < 1000 {
                 first = self.departure;
             }
             if c["changed"] != false
                 || c["team"] != team
-                || first < self.changed_at
-                || (team > 1 && r["kind"] != "summit")
+                // Traverses are bound to the exact roster at the start
+                // command, including a party formed in this very batch.
+                || (r["kind"] != "traverse" && first < self.changed_at)
+                || (team > 1 && r["kind"] != "summit" && r["kind"] != "traverse")
             {
                 continue;
             }
@@ -498,6 +526,7 @@ fn refuge_replay_requires_entry_preserves_position_and_locks_services_on_exit() 
         trip: "refuge".into(),
         at,
         book: Book::default(),
+        traverse: None,
         journey: Journey::default(),
         pack: Pack::default(),
         snapshot: aventure::save(&run, &Default::default()),

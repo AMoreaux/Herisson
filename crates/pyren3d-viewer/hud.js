@@ -1,5 +1,5 @@
 import { coursePip } from "./course-pip.js";
-import { mountHands, mobileActions, drawPocketItems, pocketArt } from "./hud-hands.js";
+import { pocketKeys, mountHands, mobileActions, drawPocketItems, pocketArt } from "./hud-hands.js";
 import { hudLayout } from "./hud-layout.js";
 import { localReadings, mountReadings } from "./race-vitals.js";
 import { adventureCommand, adventureDesk, packStatus } from "./adventure.js";
@@ -1086,6 +1086,7 @@ function init() {
     },
   });
   mountFullscreen(by("rh-fullscreen"));
+  const bindings = new Map();
   const hands = mountHands(by("rh-hands"), adventureCommand, message => {
     if (message) {
       supplyNotice = message;
@@ -1105,7 +1106,7 @@ function init() {
       if (step === 7) by("rh-sheet-body").setAttribute("data-compact", "");
       mobileSheet.fold(false);
     }
-  });
+  }, hands.offer);
   const mapTools = touchView && mobileMapTools(touchView);
   const dream = mountCampDream(
     departing => { adventureCommand(departing ? "camp-departure-skip" : "camp-view"); tick(); },
@@ -1190,6 +1191,7 @@ function init() {
   }
   let slotLayout = "", supplyNotice = "", supplyUntil = 0;
   function paintQuick(s, buttons, actions) {
+    if (s.adventure) pocketKeys(actions, bindings);
     hands.paint(s);
     const river = riverAction(s, buttons);
     by("rh-river").hidden = !river;
@@ -1225,8 +1227,7 @@ function init() {
          (slot.kind === "drink" && current?.water <= -1000 && !s.vitals.dilution)));
       if (button.lastElementChild.textContent !== slot.badge) button.lastElementChild.textContent = slot.badge;
       button.toggleAttribute("disabled", !slot.enabled && !slot.handBlocked);
-      if (slot.handBlocked) button.setAttribute("aria-disabled", "true");
-      else button.removeAttribute("aria-disabled");
+      button.toggleAttribute("data-hand-lock", !!slot.handBlocked);
       if (!s.adventure && slot.kind !== "water" && slot.kind !== "food" && button.ariaPressed !== String(slot.worn)) {
         button.ariaPressed = String(slot.worn);
       }
@@ -1244,6 +1245,9 @@ function init() {
     }
     const slot = quickActions(live, live.adventure ? [] : packActions())[action.slice("quick:".length)];
     if (slot?.handBlocked) {
+      const verb = { drink: "boire", eat: "manger", battery: "changer la pile", blanket: "déplier la couverture", fill: "remplir" }[slot.kind];
+      if (verb && hands.offer(by("rh-quick-" + action.slice(6)),
+          { op: slot.kind, id: slot.itemId }, slot.item?.name || slot.badge, verb, slot.handBlocked)) return;
       supplyNotice = slot.handBlocked;
       supplyUntil = performance.now() + 2200;
       return tick();
@@ -2068,6 +2072,8 @@ function init() {
     const next = state && !state.error ? state : null;
     if (trailView(next) !== trailView(live) || next?.runId !== lastRun) {
       if (kit.open) kit.close();
+      bindings.clear();
+      hands.reset();
       lastRun = next?.runId;
       count = -1;
       log.hidden = true;

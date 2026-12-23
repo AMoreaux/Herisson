@@ -3204,6 +3204,16 @@ fn hands_share_rules_across_inventory_field_and_technical_passages() {
     p.ok(json!({"op":"move","id":BAR,"slot":"hand","side":"left"}));
     assert!(!p.pack.climb_hands_ready(Technique::ViaFerrata));
     assert!(!p.pack.climb_hands_ready(Technique::SteepIce));
+    for (op, count) in [("sight", 2), ("light", 1)] {
+        let moves = p
+            .pack
+            .hand_plan(&p.run, &json!({"op":op}), Walking)
+            .unwrap();
+        assert_eq!(moves.len(), count);
+        if count == 2 {
+            assert_ne!(moves[0]["id"], moves[1]["id"]);
+        }
+    }
     assert!(p
         .pack
         .hand_check(&json!({"op":"eat","id":BAR}), Walking)
@@ -3211,4 +3221,29 @@ fn hands_share_rules_across_inventory_field_and_technical_passages() {
     let held = p.pack.hands();
     p.ok(json!({"op":"fill"}));
     assert_eq!(p.pack.hands(), held);
+}
+
+#[test]
+fn hand_plan_previews_then_replays_real_moves() {
+    use HandContext::*;
+    let mut p = Player::new();
+    for id in [BAG, JACKET, BAR, POLES] {
+        p.buy(id);
+    }
+    p.ok(json!({"op":"move","id":BAR,"slot":"jacket"}));
+    if !p.pack.hands().contains(&Some(POLES)) {
+        p.ok(json!({"op":"move","id":POLES,"slot":"hand"}));
+    }
+    let eat = json!({"op":"eat","id":BAR});
+    assert!(p.pack.hand_plan(&p.run, &eat, Cable).is_none());
+    let plan = p.pack.hand_plan(&p.run, &eat, Walking).unwrap();
+    assert_eq!(plan.len(), 1);
+    assert_eq!(p.pack.hands(), [Some(POLES); 2]);
+    assert!(p.at(None, eat.clone()).is_err());
+    p.at(None, json!({"op":"move","id":POLES,"slot":plan[0]["slot"]}))
+        .unwrap();
+    assert_eq!(plan[0]["seconds"], p.pack.busy_s());
+    p.wait();
+    assert!(p.pack.hand_plan(&p.run, &eat, Walking).is_none());
+    p.at(None, eat).unwrap();
 }

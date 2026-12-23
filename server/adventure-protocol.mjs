@@ -74,6 +74,8 @@ function checkDisplay(d, batch) {
       "seconds",
       "distance",
       "team",
+      ...(Object.hasOwn(d, "traverseFinished") ? ["traverseFinished"] : []),
+      ...(Object.hasOwn(d, "traverseTeam") ? ["traverseTeam"] : []),
       ...(Object.hasOwn(d, "relay") ? ["relay"] : []),
       "drops",
       "achievements",
@@ -94,6 +96,7 @@ function checkDisplay(d, batch) {
       Array.isArray(d.achievements) &&
       d.achievements.every((name) => typeof name === "string") &&
       d.team === batch.team &&
+      (d.traverseTeam == null || d.traverseTeam === batch.team) &&
       typeof d.live === "boolean",
   );
   check(
@@ -177,6 +180,8 @@ export function checkReply(batch, reply) {
   const { rules, terrain, catalogue } = state.simulation;
   check(
     Array.isArray(proofs) &&
+      (display.traverseFinished === undefined ||
+        display.traverseFinished === proofs.some(p => p?.result?.kind === "traverse")) &&
       proofs.every(
         (p) =>
           p?.rules === rules &&

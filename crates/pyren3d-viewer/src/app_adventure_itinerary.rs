@@ -1,7 +1,9 @@
 //! Personal plans and read-only estimates. Guidance uses the normal GPS action.
 use super::*;
 use aventure::{pack::CampOptions, HutNight, HutService};
-use pyren3d_terrain::aventure_atlas::{ExpeditionPlan, StageForecast, StageMeasure};
+use pyren3d_terrain::aventure_atlas::{
+    traverse_stops, ExpeditionPlan, StageForecast, StageMeasure,
+};
 use pyren3d_terrain::physio::points_eau::{adventure_source, WaterPoint};
 
 struct Projection {
@@ -20,6 +22,31 @@ struct Leg {
 }
 
 impl Adventure {
+    pub(super) fn traverses(&self, hut: &Site) -> Value {
+        let mut routes = Vec::new();
+        for days in [2, 3, 5] {
+            let Some(ids) = traverse_stops(&hut.id, days) else {
+                continue;
+            };
+            let mut last = hut.xy;
+            let stops = ids
+                .iter()
+                .map(|id| {
+                    let site = self.atlas.get(id).filter(|s| s.guarded())?;
+                    let metres = distance(last, site.xy);
+                    last = site.xy;
+                    Some(json!({"id":id,"name":site.name,"metres":metres}))
+                })
+                .collect::<Option<Vec<_>>>();
+            if let Some(stops) = stops {
+                routes.push(json!({"id":format!("trek:{days}"),"stops":stops,
+                    "times":self.book.traverse_times(&hut.id,ids),
+                    "cost":(days-1) as u64 * HutService::Sleep.cost()}));
+            }
+        }
+        Value::Array(routes)
+    }
+
     fn destinations(&self, p: [f64; 2]) -> Vec<&Site> {
         let keeper = self.shelter(p).is_some_and(Site::guarded);
         if !keeper && !self.pack.gps() {
@@ -29,7 +56,11 @@ impl Adventure {
         self.atlas
             .sites
             .iter()
-            .filter(|s| self.visible(&s.id) || offers.iter().any(|o| o["id"] == s.id))
+            .filter(|s| {
+                self.visible(&s.id)
+                    || (keeper && s.guarded())
+                    || offers.iter().any(|o| o["id"] == s.id)
+            })
             .collect()
     }
 
@@ -60,7 +91,17 @@ impl Adventure {
                     .map(|site| &site.name)
             })
             .collect();
-        json!({"plan":plan,"names":names})
+        let best = plan.traverse.as_ref().and_then(|trek| {
+            self.book
+                .traverse_times(&trek.from, traverse_stops(&trek.from, plan.ids().len())?)
+                .into_iter()
+                .next()
+        });
+        let elapsed = plan
+            .traverse
+            .as_ref()
+            .and_then(|trek| trek.elapsed(self.journey.walk_totals()));
+        json!({"plan":plan,"names":names,"best":best,"elapsed":elapsed})
     }
 
     fn itinerary_legs(&self, p: [f64; 2], ids: &Value) -> Result<Vec<Leg>, &'static str> {
@@ -124,13 +165,28 @@ impl Adventure {
 }
 
 impl App {
-    pub(super) fn save_itinerary(&mut self, p: [f64; 2], ids: Option<&Value>) -> Reply {
+    pub(super) fn save_itinerary(
+        &mut self,
+        p: [f64; 2],
+        ids: Option<&Value>,
+        traverse: Option<String>,
+    ) -> Reply {
         let next = if let Some(ids) = ids {
             let a = self.trail.adventure.as_ref().ok_or(INVALID)?;
             let legs = a.itinerary_legs(p, ids)?;
             let pending: Vec<_> = legs.iter().map(|leg| leg.id.clone()).collect();
             let origin = a.journey.walk_totals();
-            let revised = a.book.plan.revise(&pending)?;
+            let mut revised = a.book.plan.revise(&pending)?;
+            if let Some(from) = &traverse {
+                if !a.book.plan.is_empty() {
+                    return Err(
+                        "Un itinéraire est déjà enregistré. Ouvre-le avant de le remplacer.",
+                    );
+                }
+                revised.start_traverse(from, origin)?;
+            } else if a.book.plan.traverse.is_some() {
+                return Err("Abandonne la traversée avant de modifier le parcours.");
+            }
             // Recompute from the current pack and position, even for a draft
             // that has never been estimated. Do not trust a client report.
             revised.with_stage_forecasts(origin, self.project_itinerary(legs)?.forecasts)?
@@ -139,16 +195,25 @@ impl App {
         };
         let a = self.trail.adventure.as_mut().ok_or(INVALID)?;
         // Memorise only the selected keeper suggestions, just like "identify".
-        // Never plant a stamp, a GPS target or a verified replay input.
+        // No stamp or GPS target is created here.
         let mut added = Vec::new();
         for id in &next.ids()[next.completed()..] {
             if !a.visible(id) && a.book.known.insert(id.clone()) {
                 added.push(id.clone());
             }
         }
+        let before = traverse.as_ref().map(|_| {
+            let journey = a.journey.clone();
+            a.journey.record("start", a.physio.run.scene_unix_s());
+            journey
+        });
         let old = std::mem::replace(&mut a.book.plan, next);
         if let Err(message) = self.write_adventure() {
-            let book = &mut self.trail.adventure.as_mut().ok_or(INVALID)?.book;
+            let a = self.trail.adventure.as_mut().ok_or(INVALID)?;
+            if let Some(journey) = before {
+                a.journey = journey;
+            }
+            let book = &mut a.book;
             book.plan = old;
             for id in added {
                 book.known.remove(&id);
@@ -156,6 +221,17 @@ impl App {
             return Err(message);
         }
         let a = self.trail.adventure.as_mut().ok_or(INVALID)?;
+        // Send only the catalogue choice after a successful local write.
+        // Never transmit a proposed time, preview or list of stamped sites.
+        if let Some(orders) = a.orders.as_mut() {
+            if let Some(from) = traverse {
+                orders.inputs.push(json!({"action":{"op":"traverse-start","from":from,"days":a.book.plan.ids().len(),"team":a.party.partners().len()+1}}));
+            } else if old.traverse.is_some() {
+                orders
+                    .inputs
+                    .push(json!({"action":{"op":"traverse-clear"}}));
+            }
+        }
         a.revision = a.revision.wrapping_add(1);
         notify("adventure-checkpoint");
         Ok(json!({"ok":true}))
