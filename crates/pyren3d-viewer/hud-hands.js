@@ -72,6 +72,19 @@ export function storageOptions(stock, item) {
   return options.sort((a,b) => Number(b.tool.id === item.id) - Number(a.tool.id === item.id)).slice(0, 3);
 }
 
+// Only recycle a digit when its previous item has left the quick bar.
+export function pocketKeys(actions, bindings) {
+  const pockets = Object.values(actions).filter(a => a.itemId);
+  const present = new Set(pockets.map(a => a.itemId));
+  for (const id of bindings.keys()) if (!present.has(id)) bindings.delete(id);
+  const used = new Set(bindings.values());
+  const free = [..."34567890"].filter(key => !used.has(key));
+  for (const action of pockets) {
+    if (!bindings.has(action.itemId) && free.length) bindings.set(action.itemId, free.shift());
+    action.key = bindings.get(action.itemId);
+  }
+}
+
 export function mountHands(row, command, refresh, openPack) {
   const cells = row.querySelector(".rh-cells");
   const menu = document.createElement("dialog");
@@ -79,10 +92,77 @@ export function mountHands(row, command, refresh, openPack) {
   menu.setAttribute("aria-labelledby", "rh-choice-title");
   document.body.append(menu);
   let gear, slots, signature, locked, timer, ignoreClick;
+  let pending, last;
+  function remember(id) {
+    const item = gear.items.find(i => i.id === id);
+    if (!["poles", "axe", "rope"].includes(item?.kind)) return;
+    last = { id, index: gear.hands.indexOf(id), both: gear.hands.every(h => h === id) };
+  }
+
+  // The HUD receives busy from game time. Never use a wall clock timer to
+  // consume an item, and never retry a rejected command.
+  function advance() {
+    const { moves, gesture } = pending;
+    const step = moves.shift();
+    try {
+      if (step) {
+        if (!gear.hands.includes(step.id)) throw new Error("Équipement modifié.");
+        command("move", { id: step.id, slot: step.slot });
+        remember(step.id);
+        pending.previous = step;
+      } else {
+        pending = null;
+        command(gesture.op, gesture);
+      }
+    } catch (error) {
+      pending = null;
+      return refresh(error.message);
+    }
+    refresh(step ? "Rangement en cours" : { eat: "Portion consommée", drink: "Gorgée prise" }[gesture.op]);
+  }
+
+  function offer(anchor, gesture, title, verb, reason, onConfirm) {
+    if (!gear || locked || pending || menu.open || gear.handActivity) return false;
+    let moves;
+    try {
+      moves = command("hand-plan", { gesture }).moves;
+    } catch { return false; }
+    if (!moves?.length) {
+      const tool = slots.find(s => sides.includes(s.key) && s.item && !s.fixed)?.item;
+      if (!tool || onConfirm) return false;
+      store(tool, true);
+      return true;
+    }
+    const tools = moves.map(m => gear.items.find(i => i.id === m.id));
+    if (tools.some(i => !i)) return false;
+    const seconds = moves.reduce((n, m) => n + m.seconds, 0);
+    const single = tools.length === 1 && tools[0];
+    const what = single && ({ poles: "les bâtons", rope: "la corde", axe: "le piolet" })[single.kind];
+    const label = "Ranger " + (what || (single ? "l’objet" : "les deux objets")) + " et " + verb;
+    const signature = gear.hands.join("|");
+    if (gesture.op === "drink" && gear.items.find(i => i.id === gesture.id)?.untreated)
+      title += " · Risque de nausée";
+    menu.innerHTML = '<header><strong id="rh-choice-title">' + esc(title) + '</strong></header>' +
+      '<p>' + esc(reason + (seconds ? " Rangement · " + seconds + " s" : "")) + '</p>' +
+      '<button class="rh-confirm">' + tools.map(art).join("") + esc(label) + '</button><button>Annuler</button>';
+    if (!what) menu.querySelector("p").textContent += " · " + tools.map(i => i.name).join(" + ");
+    menu.lastElementChild.onclick = () => menu.close();
+    menu.querySelector(".rh-confirm").onclick = () => {
+      menu.close();
+      if (!gear || locked || gear.handActivity || gear.hands.join("|") !== signature) return refresh("Action indisponible.");
+      onConfirm?.();
+      pending = { moves, gesture };
+      advance();
+    };
+    present(anchor);
+    return true;
+  }
+
   function run(op, data) {
     if (locked) return;
     try {
       command(op, data);
+      if (op === "move" && data.slot !== "hand" && gear.hands.includes(data.id)) remember(data.id);
       menu.close();
       const feedback = { drink: "Gorgée prise · absorption en cours", eat: "Portion consommée · digestion en cours" };
       refresh(feedback[op]);
@@ -92,7 +172,7 @@ export function mountHands(row, command, refresh, openPack) {
     }
   }
 
-  function store(item) {
+  function store(item, adviceOnly = false) {
     let stock, moves;
     try {
       stock = command("info", { view: "pack" }).pack.items;
@@ -109,6 +189,7 @@ export function mountHands(row, command, refresh, openPack) {
       if (!anchor) return openPack(item.id);
       return choose(anchor, anchor.dataset.cell, null, { stock, moves });
     }
+    if (adviceOnly) return refresh("Rangement indisponible.");
     run("move", { id: item.id, slot: dest.slot });
   }
 
@@ -175,6 +256,10 @@ export function mountHands(row, command, refresh, openPack) {
       if (key === "crampons") menu.insertAdjacentHTML("beforeend", `<p>${esc(item.name)}</p>`);
       option(item.slot === "worn" ? "Retirer" : key === "lamp" ? "Allumer" : "Chausser", item, () => activate(key));
     }
+    present(anchor);
+  }
+
+  function present(anchor) {
     draw(menu, gear);
     menu.showModal();
     const box = anchor.getBoundingClientRect();
@@ -196,7 +281,17 @@ export function mountHands(row, command, refresh, openPack) {
     const button = e.target.closest("[data-cell]");
     if (!button || locked || (ignoreClick && e.detail)) return;
     const key = button.dataset.cell;
-    if (button.ariaDisabled === "true") return refresh(slots.find(slot => slot.key === key).blocked);
+    const slot = slots.find(s => s.key === key);
+    if (slot.blocked) {
+      const worn = slot.item.slot === "worn";
+      const lamp = key === "lamp";
+      const gesture = lamp && worn ? { op: "light", mode: gear.light ? 0 : 2 }
+        : { op: "move", id: slot.item.id, slot: worn ? "bag" : "worn", switchOn: lamp };
+      const verb = lamp ? gear.light ? "éteindre" : "allumer" : worn ? "retirer les crampons" : "chausser les crampons";
+      if (!offer(button, gesture, slot.item.name, verb, slot.blocked)) refresh(slot.blocked);
+      return;
+    }
+    if (slot.retake) return run("move", { id: slot.retake.id, slot: "hand", side: key });
     if (!sides.includes(key)) return activate(key);
     const { op, item } = slots.find(slot => slot.key === key);
     if (["poles", "axe", "rope"].includes(item?.kind)) return store(item);
@@ -206,20 +301,24 @@ export function mountHands(row, command, refresh, openPack) {
   };
   cells.oncontextmenu = e => {
     const button = e.target.closest("[data-cell]");
-    if (!button || button.disabled || button.ariaDisabled === "true") return;
+    if (!button || button.disabled || button.hasAttribute("data-hand-lock")) return;
     e.preventDefault();
     choose(button, button.dataset.cell);
   };
   cells.onpointerdown = e => {
     ignoreClick = false;
     const button = e.target.closest("[data-cell]");
-    if (!button || button.disabled || button.ariaDisabled === "true" || locked || !e.isPrimary || e.button !== 0) return;
+    if (!button || button.disabled || button.hasAttribute("data-hand-lock") || locked || !e.isPrimary || e.button !== 0) return;
     const key = button.dataset.cell;
     if (!sides.includes(key)) {
       timer = setTimeout(() => { ignoreClick = true; choose(button, key); }, 500);
       return;
     }
     const id = gear.hands[sides.indexOf(key)];
+    if (!id && button.hasAttribute("data-retake")) {
+      timer = setTimeout(() => { ignoreClick = true; choose(button, key); }, 500);
+      return;
+    }
     if (!id || gear.hands[0] === gear.hands[1]) return;
     e.stopPropagation();
     const other = cells.querySelector('[data-cell="' + sides[1 - sides.indexOf(key)] + '"]');
@@ -240,7 +339,8 @@ export function mountHands(row, command, refresh, openPack) {
   const cancel = () => clearTimeout(timer);
   for (const type of ["pointerup", "pointercancel", "pointerleave"]) cells.addEventListener(type, cancel);
   return {
-    menu, cancel,
+    menu, cancel, offer,
+    reset() { pending = last = null; menu.close(); },
     inspect(anchor, id) {
       const item = gear?.items.find(i => i.id === id);
       if (item) choose(anchor, "pocket", item);
@@ -283,20 +383,36 @@ export function mountHands(row, command, refresh, openPack) {
       gear = state.adventure && state.quick?.equipment;
       row.hidden = !gear;
       locked = !gear || state.quick.busy || state.paused;
-      if (!gear) { if (menu.open) menu.close(); return; }
+      if (!gear) { pending = null; if (menu.open) menu.close(); return; }
+      if (pending) {
+        if (state.paused || gear.handActivity || state.finished || state.journal?.incident) pending = null;
+        else if (!locked) {
+          const prev = pending.previous;
+          if (prev && gear.items.some(i => i.id === prev.id && i.slot === prev.slot)) {
+            const sequence = pending;
+            queueMicrotask(() => {
+              if (sequence === pending && pending.previous === prev && !locked) advance();
+            });
+          } else pending = null;
+        }
+      }
       slots = equipmentSlots(gear, state.quick.portions);
-      const next = JSON.stringify(slots.map(s => [s.key, s.fixed, s.blocked, s.item?.id, s.text, s.warning, s.item?.chargePct]));
+      if (last && !gear.handActivity && !gear.hands[last.index] && (!last.both || !gear.hands.some(Boolean))) {
+        const tool = gear.items.find(i => i.id === last.id && i.slot !== "hand");
+        if (tool) Object.assign(slots[last.index], { retake: tool, text: "Reprendre" });
+      }
+      const next = JSON.stringify(slots.map(s => [s.key, s.fixed, s.retake?.id, s.blocked, s.item?.id, s.text, s.warning, s.item?.chargePct]));
       if (signature !== next) {
         signature = next;
-        cells.innerHTML = slots.map(({ key, item, active, text, warning, blocked }) => {
+        cells.innerHTML = slots.map(({ key, item, active, text, warning, blocked, fixed, retake }) => {
           const stow = !gear.handActivity && ["poles", "axe", "rope"].includes(item?.kind);
-          const label = [...new Set([labels[key], item?.name, text, warning, blocked, stow && "Ranger"].filter(Boolean))].join(" · ");
+          const label = [...new Set([labels[key], (item || retake)?.name, text, warning, blocked, stow && "Ranger"].filter(Boolean))].join(" · ");
           const index = keys.indexOf(key) + 1;
           const detail = key === "lamp" ? " " + item.chargePct + "%" : "";
           const shortcut = index <= 2 ? String(index) : "Shift+" + index;
           const hint = index <= 2 ? index : "Maj + " + index;
-          return `<button data-cell="${key}" ${blocked ? 'aria-disabled="true"' : ""} aria-label="${esc(label + detail)}" aria-keyshortcuts="${shortcut}" title="${esc(label)} · ${hint}" ${active ? "data-active" : ""}>
-            ${art(item)}<span>${index <= 2 ? index + " · " : ""}${labels[key]}</span>${warning ? `<strong>${warning}</strong>` : ""}<b>${esc(text)}<small>${detail}</small></b></button>`;
+          return `<button data-cell="${key}" ${fixed ? "data-terrain" : retake ? "data-retake" : ""} ${blocked ? 'data-hand-lock' : ""} aria-label="${esc(label + detail)}" aria-keyshortcuts="${shortcut}" title="${esc(label)} · ${hint}" ${active ? "data-active" : ""}>
+            ${art(item || retake)}<span>${index <= 2 ? index + " · " : ""}${labels[key]}</span>${warning ? `<strong>${warning}</strong>` : ""}<b>${esc(text)}<small>${detail}</small></b></button>`;
         }).join("");
         draw(cells, gear);
       }

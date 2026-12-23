@@ -651,6 +651,16 @@ impl App {
         let op = v["op"].as_str().unwrap_or("");
         let p = [self.trail.free.x, self.trail.free.y];
         let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
+        if op == "hand-plan" {
+            let guarded = a.shelter(p).is_some_and(|s| s.guarded());
+            let plan = if a.journey.on_climb() {
+                None
+            } else {
+                a.pack
+                    .hand_plan(&a.physio.run, &v["gesture"], a.hand_context(guarded))
+            };
+            return Ok(json!({"moves":plan}));
+        }
         if op == "wall-plan" {
             return a
                 .journey
