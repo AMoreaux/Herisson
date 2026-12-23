@@ -150,6 +150,8 @@ export function coursePip(button, pause, controls) {
   const changed = () => document.dispatchEvent(new Event("course-pip-change"));
 
   function paint() {
+    pip.document.body.toggleAttribute("data-navigation",
+      !!current.adventure && !current.paused && !current.blocked && !current.reason);
     updateInstruments(current);
     updateSupplies(current);
     timer.textContent = current.timer;
@@ -196,6 +198,10 @@ export function coursePip(button, pause, controls) {
       doc.body.innerHTML = `<style>
         body { margin:0; background:#101923; color:white; font:14px system-ui; }
         canvas { display:block; width:100vw; height:calc(100vh - 48px); pointer-events:none }
+        body[data-navigation] canvas { pointer-events:auto; touch-action:none }
+        canvas[data-cursor="crosshair"] { cursor:crosshair }
+        canvas[data-cursor="not-allowed"] { cursor:not-allowed }
+        canvas[data-cursor="grabbing"] { cursor:grabbing }
         footer { display:flex; align-items:center; justify-content:space-between; height:48px; padding:0 10px; gap:10px;
           font-variant-numeric:tabular-nums; white-space:nowrap }
         time { font-weight:700 }

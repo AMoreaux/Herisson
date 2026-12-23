@@ -1127,7 +1127,9 @@ fn listen(state: &Rc<RefCell<App>>) {
         }
         drop(app);
     }) as Box<dyn FnMut(_)>);
-    let _ = window.add_event_listener_with_callback("pointerup", up.as_ref().unchecked_ref());
+    // Pointer capture keeps the release on the canvas, even when the canvas
+    // moves to Picture in Picture and events no longer bubble to this window.
+    let _ = canvas.add_event_listener_with_callback("pointerup", up.as_ref().unchecked_ref());
     up.forget();
 
     let wheel_state = state.clone();
