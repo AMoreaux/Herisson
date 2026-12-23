@@ -164,7 +164,7 @@ test("a grip commits only the captured gesture, including taps and keyboard acti
   assert.equal(preview.at(-1), 0);
 });
 
-test("Adventure starts in chase with four views and restores the race menu on exit", () => {
+test("Adventure starts in drone view with four views and restores the race menu on exit", () => {
   const view = { replaceChildren(...options) { this.options = options; } };
   const original = globalThis.Option;
   globalThis.Option = class {
@@ -172,7 +172,7 @@ test("Adventure starts in chase with four views and restores the race menu on ex
   };
   try {
     setMobileViews(view, true);
-    assert.equal(view.value, "chase");
+    assert.equal(view.value, "drone");
     assert.deepEqual(view.options.map(o => [o.label, o.value]), [
       ["Immersive", "eyes"], ["Poursuite", "chase"], ["Drone", "drone"], ["Carte", "map"],
     ]);

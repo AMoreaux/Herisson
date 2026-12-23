@@ -2,7 +2,7 @@ import { equipmentSlots, pageAfterSwipe } from "./hud-hands.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { adventureClock, adventureSheet, adventureStep, fatigueLevel, paintAdventure, panoramaReady, slopePercent } from "./adventure-hud.js";
-import { walkBanner, gpsSummary, gaugeReadings, quickActions, riverAction, followAction, elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, hungerWarning, resourceWarning, seatWarning, trailView } from "./hud.js";
+import { walkBanner, gpsSummary, pipIndicators, gaugeReadings, quickActions, riverAction, followAction, elapsed, remaining, upcoming, packRows, effortMarkup, raceMenuBlocked, hungerWarning, resourceWarning, seatWarning, trailView } from "./hud.js";
 
 test("panorama only opens when a walker is still in an outdoor adventure view", () => {
   const still = { adventure: true, camera: "chase", velocity: 0, journal: {} };
@@ -597,4 +597,24 @@ test("seuls les rangements accessibles donnent un raccourci pendant la marche", 
   assert.deepEqual(Object.keys(quickActions(state,[])),["shortleft","flask-2"]);
   items[2].quick = true;
   assert.equal(quickActions(state,[]).sideleft.itemId,"blue");
+});
+
+test("adventure PiP uses the massif clock and the signed water balance", () => {
+  const s = { adventure: true, scene: Date.UTC(2026, 5, 21, 21, 50) / 1000,
+    walkRemaining: 1500, adventureEtaS: 200,
+    vitals: { balanceMl: -730, current: { water: -500, carbs: 250 } } };
+  const result = pipIndicators(s);
+  assert.equal(result.route, "1,5 km restants · Arrivée ≈ 00:10");
+  assert.deepEqual(result.water, { text: "−730 ml", level: 25, alert: false });
+  assert.deepEqual(result.energy, { text: "25 %", level: 25, alert: true });
+  assert.equal(pipIndicators({ ...s, walkPaused: true }).route, "1,5 km restants");
+  assert.equal(pipIndicators({ ...s, adventureEtaS: null }).route, "1,5 km restants");
+  assert.equal(pipIndicators({ ...s, walkRemaining: 0 }).route, "");
+  assert.equal(pipIndicators({ ...s, adventure: false }), null);
+  assert.equal(pipIndicators({ adventure: true }).water, null);
+  s.vitals.current.water = -1000;
+  assert.equal(pipIndicators(s).water.alert, true);
+  s.vitals.current.water = 500;
+  s.vitals.dilution = 1;
+  assert.equal(pipIndicators(s).water.alert, true);
 });

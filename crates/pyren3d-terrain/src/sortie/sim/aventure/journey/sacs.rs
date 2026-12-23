@@ -95,7 +95,7 @@ impl Sacs {
         }
     }
 
-    fn pitch(self) -> Pitch {
+    pub(super) fn pitch(self) -> Pitch {
         let a = self.node(self.edge);
         let b = self.node(self.edge + 1);
         let (start, end) = if self.forward { (a, b) } else { (b, a) };
@@ -157,6 +157,19 @@ impl Journey {
             remaining_3d_m: super::super::climbing::distance(position, end),
         })
     }
+    pub(super) fn sacs_pitches() -> Vec<Pitch> {
+        (0..LAST)
+            .map(|edge| {
+                Sacs {
+                    entry: LINE[0],
+                    edge,
+                    forward: true,
+                    from_top: false,
+                }
+                .pitch()
+            })
+            .collect()
+    }
     pub const SACS_START: [f64; 2] = [LINE[0][0], LINE[0][1]];
 
     pub fn on_sacs(&self) -> bool {
@@ -185,7 +198,7 @@ impl Journey {
         )
     }
 
-    fn sacs_pitch(&self, run: &Sortie, forward: bool) -> Result<Sacs, &'static str> {
+    pub(super) fn sacs_pitch(&self, run: &Sortie, forward: bool) -> Result<Sacs, &'static str> {
         if self.rock.is_some() {
             return Err(AWAY);
         }
@@ -315,6 +328,9 @@ mod tests {
             let from = if forward { 0 } else { LAST };
             let mut vertex = from;
             let (mut j, mut run, mut pack) = start(LINE[from]);
+            let estimate = j.wall_plan(&run, &pack, "sacs").unwrap()["seconds"]
+                .as_f64()
+                .unwrap();
             let mut prev = LINE[from];
             for tick in 1..30000 {
                 let s = j.step_sacs(&mut run, &mut pack, forward, true).unwrap();
@@ -336,6 +352,10 @@ mod tests {
                 if tick == 63 || s.remaining_3d_m == 0. {
                     resume(&mut j, &mut run, &mut pack);
                 }
+            }
+            if forward {
+                eprintln!("Sacs estimate={estimate}s");
+                assert!((0.85..1.15).contains(&(f64::from(run.clock_s) / estimate)));
             }
             assert_eq!(vertex, LAST - from);
             assert!(!j.on_sacs());

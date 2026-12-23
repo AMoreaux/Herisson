@@ -625,6 +625,9 @@ impl Journey {
             self.longest_m = self.longest_m.max(s.distance_m);
         }
         let interrupted = reason.is_some() || died;
+        if interrupted {
+            self.events.wall_rescue();
+        }
         self.activity.close(
             if interrupted { "Secours" } else { "Nuit" },
             run.scene_unix_s(),

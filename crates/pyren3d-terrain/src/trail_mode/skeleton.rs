@@ -768,6 +768,25 @@ impl Rig {
         }
     }
 
+    /// Lean away from the face. Keep the brake hand low while paying out
+    /// rope with the upper hand, preserving both foot contacts.
+    pub fn rappel(&self, pose: &mut Pose, phase: f32, weight: f32) {
+        let feed = (std::f32::consts::TAU * phase).sin();
+        self.apply_posture(pose, 0., -16. * weight);
+        self.reach_pocket(
+            pose,
+            true,
+            Vec3::new(0.10, 1.38 + 0.09 * feed, 0.28),
+            weight,
+        );
+        self.reach_pocket(
+            pose,
+            false,
+            Vec3::new(-0.25, 0.91 - 0.04 * feed, 0.12),
+            weight,
+        );
+    }
+
     /// Reach with one hand while retaining the current stride and the other arm.
     /// The hand axes in the bind pose point out along +/-X.
     pub fn reach_pocket(&self, pose: &mut Pose, left: bool, palm: Vec3, weight: f32) {
@@ -1120,6 +1139,17 @@ mod tests {
         for (i, phase) in [0.25, 0.75].into_iter().enumerate() {
             let mut probe = pose.clone();
             rig.downclimb(&mut probe, phase, 1., |_, z| 0.75 * z);
+            let mut rappel = probe.clone();
+            rig.rappel(&mut rappel, phase, 1.);
+            assert_eq!(rig.ankles(&probe), rig.ankles(&rappel));
+            let hanging = rig.globals(&rappel);
+            assert!(hanging.iter().all(|m| m.is_finite()));
+            let palm = |name| {
+                hanging[rig.names.iter().position(|n| n == name).unwrap()]
+                    .w_axis
+                    .y
+            };
+            assert!(palm("hand_l") > palm("hand_r"));
             let g = rig.globals(&probe);
             assert!(g.iter().all(|m| m.is_finite()));
             assert_ne!(before[rig.head], g[rig.head]);

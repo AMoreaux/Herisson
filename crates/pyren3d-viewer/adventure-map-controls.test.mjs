@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mapScale } from "./adventure-navigation.js";
-import { mapPlace, mapPlayer } from "./adventure.js";
+import { mapPlace, mapPlayer, wallPlan } from "./adventure.js";
 
 test("Échelle de la carte au centre de la vue", () => {
   assert.equal(mapScale(null), null);
@@ -35,4 +35,15 @@ test("la carte propose de rejoindre un joueur sans interpréter son nom comme du
   assert.match(html, /30 m.*automatiquement/);
   assert.match(html, />Rejoindre</);
   assert.doesNotMatch(html, /<test>|Suivre/);
+});
+
+test("La préparation affiche le matériel et réserve les deux trajets au GPS", () => {
+  const plan = { length: 31, gain: 23, seconds: 650, equipped: false, closure: "<gel>" };
+  assert.doesNotMatch(wallPlan(plan, false), /button|<gel>/);
+  const html = wallPlan(plan, true);
+  assert.match(html, /équipement/);
+  assert.match(html, /&lt;gel&gt;/);
+  assert.match(html, /data-path="approach"/);
+  assert.match(html, /data-path="bypass"/);
+  assert.equal(wallPlan(null, true), "");
 });

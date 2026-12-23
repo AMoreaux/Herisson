@@ -82,3 +82,12 @@ test("Le Journal distingue la sortie, le bilan avec incident et les traces inter
   assert.match(report, /Soigner · 00:12.*Terrain humide/s);
   assert.doesNotMatch(report, /aria-label="Profil"/);
 });
+
+test("Les aptitudes en paroi sont distinctes des rangs acquis au réveil", () => {
+  const journey = { skills: [], activeS: 0 };
+  assert.doesNotMatch(renderBook("athlete", { journey }), /En paroi/);
+  journey.mountainSkills = [{ name: "Escalade", detail: "Bras", value: 105, unit: "m", rank: 2, active: 2, next: 350 }];
+  const html = renderBook("athlete", { journey });
+  assert.match(html, /En paroi.*Escalade.*Rang 2 .*350 m/);
+  assert.doesNotMatch(html, /Rang actif/);
+});

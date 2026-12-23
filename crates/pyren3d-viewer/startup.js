@@ -1,3 +1,4 @@
+import { startFrames } from "./course-pip.js";
 import { bibRoute, openBib, scanBib } from "./race-phone.js";
 import { offlineOwner, requireAccount } from "./access.js";
 export { accountReturn } from "./access.js";
@@ -127,6 +128,7 @@ async function loadViewer(jsUrl, wasmUrl, profileOnly, adventureOnly = false) {
     // Only the world consumes these resources. Match the URLs and fetch
     // credentials used by app.rs so the browser can reuse in-flight loads.
     if (!profileOnly) {
+      window.pyren3dStartFrames = startFrames;
       preload("tiles/index.json?v=4275");
       preload("terrain-v2.bin?v=4275");
     }

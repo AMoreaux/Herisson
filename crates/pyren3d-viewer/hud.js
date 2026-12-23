@@ -1,3 +1,4 @@
+import { coursePip } from "./course-pip.js";
 import { mountHands, mobileActions } from "./hud-hands.js";
 import { hudLayout } from "./hud-layout.js";
 import { localReadings, mountReadings } from "./race-vitals.js";
@@ -5,7 +6,7 @@ import { adventureCommand, adventureDesk, packStatus } from "./adventure.js";
 import { adventureClock, adventureHelp, adventurePanorama, adventureSheet, fatigueLevel, mountCampDream, paintAdventure, slopePercent } from "./adventure-hud.js";
 import { courseLimit, mountSoloLive, routeProgress, runnerNotice } from "./solo-live.js";
 import { packEditor } from "./pack-editor.js";
-import { adventureViews, mobileView, setMobileViews } from "./mobile.js";
+import { adventureViews, initialMobileCamera, mobileView, setMobileViews } from "./mobile.js";
 import { soloPanel } from "./solo-events.js";
 import { mountJournal, recentAlerts, soloJournal, soloShortcut } from "./race-journal.js";
 import { icons, esc } from "./course.js";
@@ -16,6 +17,7 @@ const paths = {
   adjustments: "M3 7h3m6 0h9M3 17h9m6 0h3M12 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0M18 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
   camera: "M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
   center: "M12 2v3m0 14v3M2 12h3m14 0h3 M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
+  pip: "M2 4h20v16H2z M12 11h7v6h-7z",
   pause: "M8 5v14M16 5v14",
   more: "M4 12h1m6 0h1m6 0h1",
   heart: "M12 21 3 12C-2 4 8 1 12 7c4-6 14-3 9 5Z",
@@ -433,6 +435,7 @@ const markup = () => `
     <small id="rh-daylight"></small>
   </div>
   <time id="rh-timer"></time>
+  <button type="button" id="rh-pip" hidden title="Fenêtre flottante" aria-label="Fenêtre flottante">${icon("pip")}</button>
   ${press("speed", '<b id="rh-mult"></b>' + icon("arrow"), 'id="rh-speed" aria-controls="rh-speeds" aria-expanded="false" aria-label="Vitesse de simulation"')}
   ${press("end", icon("stop"), 'title="Terminer la sortie · X" aria-label="Terminer la sortie"')}
   ${press("reset", "↺", 'class="rh-discovery" aria-label="Remettre les compteurs à zéro" title="Remettre les compteurs à zéro"')}
@@ -755,6 +758,32 @@ export function walkBanner(s) {
   };
 }
 
+export function pipIndicators(s) {
+  if (!s.adventure) return null;
+  let route = "";
+  if (s.walkRemaining > 0) {
+    route = dist(s.walkRemaining) + " restants";
+    // adventureEtaS is real time. The massif clock advances at climate::RATE.
+    if (!s.walkPaused && Number.isFinite(s.adventureEtaS) && s.adventureEtaS >= 0) {
+      const arrival = adventureClock(s.scene + 6 * s.adventureEtaS).hour;
+      route += " · Arrivée ≈ " + arrival;
+    }
+  }
+  const v = s.vitals, c = v?.current;
+  const balance = v?.balanceMl;
+  const water = Number.isFinite(balance) && Number.isFinite(c?.water) ? {
+    text: (balance > 0 ? "+" : balance < 0 ? "−" : "") + num(Math.abs(balance)) + " ml",
+    level: 50 + c.water / 20,
+    alert: v.dilution > 0 || c.water <= -1000,
+  } : null;
+  const energy = Number.isFinite(c?.carbs) ? {
+    text: num(c.carbs / 10) + " %",
+    level: c.carbs / 10,
+    alert: c.carbs <= 250,
+  } : null;
+  return { route, water, energy };
+}
+
 export function gpsSummary({ walkRemaining, walkProfile, walkPaused, adventure, adventureEtaS, speed = 0 }) {
   if (walkRemaining == null) return "";
   const [up, seconds] = walkProfile;
@@ -1046,6 +1075,16 @@ function init() {
     root.append(sheet);
   }
   body.append(root);
+  const pip = coursePip(by("rh-pip"), () => control("pause"), {
+    colors, changeIntensity,
+    readAdventure: () => call("now"),
+    consume(kind, id) {
+      const result = adventureCommand(kind, { id });
+      tick();
+      if (result.access && live?.quick?.busy) return "Accès au sac en cours";
+      return kind === "drink" ? "Gorgée prise · absorption en cours" : "Portion consommée · digestion en cours";
+    },
+  });
   mountFullscreen(by("rh-fullscreen"));
   const hands = mountHands(by("rh-hands"), adventureCommand, message => {
     if (message) {
@@ -2001,7 +2040,10 @@ function init() {
     const active = body.hasAttribute("data-trail-live") && window.pyren3dCourse && !body.matches(".course-mode, .home-mode");
     const state = active ? call("now") : null;
     if (seat.open && !state?.seated) stand();
-    if (active && state?.error && live) return panorama(null);
+    if (active && state?.error && live) {
+      pip(null);
+      return panorama(null);
+    }
     const next = state && !state.error ? state : null;
     if (trailView(next) !== trailView(live) || next?.runId !== lastRun) {
       if (kit.open) kit.close();
@@ -2067,7 +2109,7 @@ function init() {
         if (next.discovery) root.querySelector(".rh-tools").prepend(by("rh-speed"));
         else by("rh-timer").after(by("rh-speed"));
         by("viewport").toggleAttribute("data-sheet", next.adventure || (root.hasAttribute("data-expanded") && !next.discovery));
-        const initialCamera = next.adventure ? "chase" : "map";
+        const initialCamera = initialMobileCamera(next.adventure);
         if (next.camera !== initialCamera) control("camera", initialCamera);
       }
       if (next?.discovery) expandControls(body.hasAttribute("data-mobile"));
@@ -2088,7 +2130,31 @@ function init() {
     by("rh-access").hidden = !access;
     if (access) set("rh-access", by("av-goal").textContent);
     snapshot = live?.incidents ? call("incidents") : null;
-    incidents.update(live, snapshot);
+    const incident = incidents.update(live, snapshot);
+    if (live?.adventure || (trailView(live) === "race" && !live.finished && live.length)) {
+      const overlay = by("sortie-overlay");
+      const alert = !overlay.hidden && overlay.querySelector("#so-alert-t, #so-guard-t")?.textContent;
+      const adventure = live.adventure;
+      const event = adventure && live.journal?.incident;
+      pip({
+        id: adventure ? "adventure" : live.runId,
+        adventure,
+        timer: adventure ? adventureClock(live.scene, live.daylightS, true).hour : elapsed(Math.floor(live.time)),
+        intensity: live.intensity,
+        indicators: pipIndicators(live),
+        quick: live.quick,
+        zone: live.actual || 0,
+        band: pulseBand(live),
+        bpm: Math.round(live.hr),
+        effort: live.effort,
+        thresholds: live.thresholds,
+        stats: adventure ? num(live.alt) + " m" : dist(live.distance) + " · D+ " + num(live.ascent) + " m",
+        paused: live.paused,
+        blocked: adventure ? !!event : !live.free || dialog.open || incidents.dialog.open || !overlay.hidden,
+        detail: event?.reason,
+        reason: adventure ? event?.title || (live.journal?.distress && "Secours en cours") : alert || incident || (dialog.open ? "Stratégie" : incidents.dialog.open ? "Imprévus de course" : ""),
+      });
+    } else pip(null);
     if (!live) return panorama(null);
     if (menu && raceMenuBlocked(live.free)) panel();
     if (dialog.open && !live.free) closeStrategy(false, true);

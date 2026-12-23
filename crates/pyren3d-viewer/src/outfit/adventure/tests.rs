@@ -509,3 +509,25 @@ fn the_last_snack_keeps_its_catalogue_mesh_from_pocket_to_palm() {
         assert!(faces(&lifted, LEFT).is_empty());
     }
 }
+
+#[test]
+fn rappel_tracks_the_anchor_without_rebuilding_the_mesh() {
+    let mut model = model();
+    let mut look = Outfit::adventure(&run().rt, false, OUTFIT, &Pack::default());
+    look.attach_rappel(true);
+    let mut joints = [Mat4::IDENTITY.to_cols_array(); JOINTS];
+    let mesh = model.update(look, &mut joints, |_, _| 0.).unwrap();
+    assert!(mesh.joints.iter().any(|j| usize::from(j[0]) == LEFT));
+    for anchor in [Vec3::new(0., 6., 2.), Vec3::new(1., 11., 4.)] {
+        model.aim_rope(&mut joints, anchor);
+        assert!(
+            Mat4::from_cols_array(&joints[LEFT])
+                .transform_point3(Vec3::Y)
+                .distance(anchor)
+                < 0.001
+        );
+        assert!(model.update(look, &mut joints, |_, _| 0.).is_none());
+    }
+    look.attach_rappel(false);
+    assert!(model.update(look, &mut joints, |_, _| 0.).is_some());
+}

@@ -447,6 +447,7 @@ impl App {
         if let Some((line, name)) = gps {
             self.nav_start(self.refuge_state.walls.route(line), name);
         }
+        self.start_adventure_camera();
         crate::discover::load();
         self.adventure_catalogue();
         if let Err(error) = self.write_adventure() {
@@ -998,7 +999,9 @@ impl App {
                 return;
             }
         }
-        let suspended = a.journey.waiting() || hidden;
+        let suspended = a.journey.waiting()
+            || hidden
+            || (a.party.paused() && (a.journey.on_climb() || a.climb_order.is_some()));
         let idle = a.playback.check_idle(
             self.last_time,
             suspended || a.journey.resting() || a.pack.busy_s() > 0,
@@ -1104,6 +1107,17 @@ impl App {
                 let mut moved_m = std::mem::take(&mut p.pending_m);
                 // Commit any unfinished approach before the first climb order.
                 let climb = climb.filter(|_| moved_m == 0.);
+                if let Some(reason) = climb
+                    .and_then(|order| a.journey.climb_blocked(&p.run, &a.pack, order, &a.party))
+                {
+                    self.trail.free.speed = 0.;
+                    self.trail.speed = 0.;
+                    if a.notice != reason {
+                        ui::show_pill(&reason, 5., false, now_s());
+                        a.notice = reason;
+                    }
+                    return;
+                }
                 let effort = p.run.rt.control.intensity.unwrap_or(65);
                 let before = a.pack.light();
                 let serving = a.pack.cooking_s() == 1;
