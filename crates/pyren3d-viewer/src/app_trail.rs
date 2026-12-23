@@ -3080,11 +3080,60 @@ impl App {
                     && self.dawn.is_none()
             })
             .and_then(|a| a.storage.sample(&a.pack));
+        let mut ledge = 0.;
+        if let (Some(a), Some(look)) = (&mut st.adventure, adventure_look) {
+            let poles = look.pole_length().is_some();
+            if !standing
+                || self.weather.reduced
+                || fall.is_some()
+                || storage.is_some()
+                || a.journey.on_climb()
+                || a.gestures.balance.recovering()
+                || a.scramble.approaching_lip()
+                || folded > 0.
+                || support > 0.
+                || (!poles && look.gesture_gear().occupied)
+                || crossing.inside
+                || st.free.reversing
+            {
+                a.ledge = Default::default();
+            } else if on_foot {
+                let side = if moving
+                    && surface.bare_rock
+                    && !surface.water
+                    && !surface.glacier
+                    && !surface.scree
+                    && cover < 0.3
+                {
+                    crate::adventure_ledge::traverse(course, |offset| {
+                        drawn_ground(
+                            &self.layout,
+                            &self.heights,
+                            &st.drawn,
+                            self.relief.stride(),
+                            st.feet[0] + f64::from(offset.x),
+                            st.feet[2] + f64::from(offset.y),
+                        )
+                    })
+                } else {
+                    0.
+                };
+                a.ledge.advance(dt as f32, side);
+            }
+            ledge = a.ledge.turn();
+            if poles {
+                folded = folded.max(a.ledge.folded());
+            }
+        }
         let gesture = st
             .adventure
             .as_ref()
             .filter(|a| {
-                folded == 0. && support == 0. && storage.is_none() && !a.scramble.approaching_lip()
+                ledge == 0.
+                    && folded == 0.
+                    && support == 0.
+                    && storage.is_none()
+                    && !a.scramble.approaching_lip()
             })
             .and_then(|a| a.gestures.motion);
         let (pelvis, torso) = descent_posture(st.slope, moving);
@@ -3126,7 +3175,7 @@ impl App {
                 motion.apply(rig, &mut pose);
             }
             if let Some(a) = &st.adventure {
-                let angles = a.gestures.gaze.angles * (1. - support);
+                let angles = a.gestures.gaze.angles * (1. - support) * (1. - ledge.abs());
                 let scan = 0.15 * (st.phases[1] * std::f32::consts::TAU).cos();
                 rig.glance(
                     &mut pose,
@@ -3139,7 +3188,7 @@ impl App {
                 .adventure
                 .as_ref()
                 .map_or(course, |a| a.scramble.bearing(course));
-            (anchor, bearing, pose)
+            (anchor, bearing + 90. * ledge, pose)
         };
         if limp > 0. {
             rig.catch_balance(&mut pose, limp * 0.32, 1.);
@@ -3270,6 +3319,9 @@ impl App {
                     }
                 }
             }
+            if ledge != 0. {
+                rig.traverse(&mut pose, ledge, st.phases[1], ground);
+            }
             let length = adventure_look
                 .and_then(|look| look.pole_length())
                 .filter(|_| {
@@ -3346,7 +3398,7 @@ impl App {
                 a.footprints.soak(point);
             } else if !surface.water {
                 if !self.weather.reduced {
-                    if surface.scree
+                    if (surface.scree || (surface.bare_rock && ledge.abs() > 0.86))
                         && !surface.glacier
                         && self.weather.snowpack.cover(sole.y) < 0.3
                     {
