@@ -54,8 +54,26 @@ impl Journey {
         let seconds = seconds.map(|base| {
             let capacity = Pitch::capacity(run);
             let fresh = base * capacity;
-            let endurance = (fresh / 1100.).min(1.6);
-            base * (1. + endurance * capacity)
+            // At low effort on rock, more elapsed seconds don't mean
+            // more forearm recruitment. Ice and cable stay grip-intensive.
+            let intensity = run.rt.control.demand().unwrap_or(0.65);
+            let recruitment = if matches!(first.technique, Technique::EquippedRock) {
+                (intensity / 0.65).min(1.).powi(2)
+            } else {
+                1.
+            };
+            let endurance = (fresh * recruitment / 1100.).min(1.6);
+            // After a walk, fresh arms still have most of their fatigue
+            // ahead. After a repeat climb it is already in the current pace.
+            let fatigue = run.rt.visible_fatigue();
+            // The axe also recruits the arms during the approach to ice.
+            let prior_load = if matches!(first.technique, Technique::SteepIce) {
+                fatigue.legs + fatigue.arms
+            } else {
+                fatigue.legs
+            };
+            let approach = (0.5 * prior_load * (1. - fatigue.arms) * capacity).min(0.20);
+            base * (1. + endurance * capacity) * (1. + approach)
         });
         let closure = if self.environment.storm {
             Some("Accès fermé par la météo")

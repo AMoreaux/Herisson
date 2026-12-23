@@ -155,9 +155,12 @@ impl Pitch {
         }
         let capacity = Self::capacity(run);
         let effort = rt.control.demand().ok_or(Block::Unavailable)?;
+        // Above reference effort, extra power cannot shorten the entire
+        // placement cycle. Keep the full requested effort for physiology.
+        let effective = effort - 0.5 * (effort - 0.65).max(0.);
         let load = 1. + f64::from(pack.mass_g()) / 40000.;
         let speed =
-            speed_factor * pace * (effort / 0.65) * capacity / (load * (1. + self.difficulty));
+            speed_factor * pace * (effective / 0.65) * capacity / (load * (1. + self.difficulty));
         Ok((speed, work))
     }
 

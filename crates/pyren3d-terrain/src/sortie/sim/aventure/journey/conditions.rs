@@ -62,6 +62,19 @@ fn ambient_at(t: f64, clouds: f64, snow: bool) -> f64 {
 }
 
 impl Environment {
+    /// Time spent locating holds and stabilising the body. The walking
+    /// light cap (m/s) is above every wall pace and cannot model this.
+    pub(super) fn wall_visibility_and_wind(self) -> f64 {
+        // Unprepared journeys and isolated trials have no light reading.
+        let darkness = if self.month == 0 {
+            0.
+        } else {
+            1. - self.visibility.clamp(0., 1.)
+        };
+        let wind = ((self.gust_kmh - 35.) / 55.).clamp(0., 1.);
+        1. - 0.18 * darkness - 0.12 * wind
+    }
+
     // A seasonal game gate, never a forecast of real ice quality.
     pub(super) fn ice_closure(self, base_m: f64) -> Option<&'static str> {
         if self.storm {
