@@ -51,7 +51,17 @@ export function verification({
     return result;
   }
 
-  // One clock wait and one ticket refresh per request, in either order.
+  // Retry once per cause. Never simulate a temporary solo fallback or
+  // reuse a replay computed before a party member went offline.
+  async function waitForParty(token, body, attempt) {
+    ensure(
+      !attempt.waitedForParty,
+      "En attente de la présence de la cordée. Restez ensemble et reprenez le suivi dans le carnet.",
+    );
+    await sleep(1000);
+    return advance(token, body, { ...attempt, waitedForParty: true });
+  }
+
   // Re-enter through authentication and the journal on every attempt.
   async function advance(token, body, attempt) {
     const { uid } = await identify(token);
@@ -98,6 +108,7 @@ export function verification({
       return display(row);
     }
     ensure(revision === row.revision, "Une autre session a progressé. Reprends le suivi dans le carnet.");
+    if (row.ropeWait) return waitForParty(token, body, attempt);
     const fresh = op === "begin";
     ensure(
       fresh
@@ -150,6 +161,7 @@ export function verification({
         inventory: result.inventory,
       },
     });
+    if (next?.error === "rope_wait") return waitForParty(token, body, attempt);
     if (next?.error === "ticket") {
       // A new departure deliberately discards the old pack. Never retry
       // that reset over a transfer or summit receipt that just arrived.

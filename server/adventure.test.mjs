@@ -151,6 +151,43 @@ test("seul le départ de l’Hospice est ouvert aux nouvelles parties vérifiée
   assert.equal(f.received[0].line, "start:hospice-france");
   assert.deepEqual(f.received[0].inputs, []);
 });
+test("une présence tardive ne produit jamais de rejeu solo ni de double écriture", async () => {
+  for (const phase of ["read", "commit", "offline"]) {
+    let reads = 0, writes = 0, sleeps = 0;
+    const body = { op: "walk", owner, avatar, nonce: randomUUID(), revision: 3, inputs: [{}] };
+    const send = verification({
+      identify: async () => ({ uid: owner }),
+      sleep: async () => { sleeps++; },
+      exchange: async (_, { p_write }) => {
+        if (!p_write) {
+          reads++;
+          const late = phase === "offline" || (phase === "read" && reads === 1);
+          return {
+            revision: 3, now: 3000 + reads, at: 1000, credit: 0,
+            previous: deflateRawSync("{}").toString("base64"),
+            display: { traverseTeam: 2 }, roster: late ? "solo" : "pair",
+            team: late ? 1 : 2, ropeWait: late,
+          };
+        }
+        if (phase === "commit" && reads === 1) return { error: "rope_wait" };
+        assert.equal(p_write.nonce, body.nonce);
+        assert.equal(p_write.at, 3002);
+        writes++;
+        return { revision: 4, display: p_write.display };
+      },
+      worker: async (batch) => {
+        assert.equal(batch.team, 2);
+        assert.equal(batch.roster, "pair");
+        return replyFor(batch);
+      },
+    });
+    if (phase === "offline") await assert.rejects(send("valid", body), /présence de la cordée/);
+    else assert.equal((await send("valid", body)).revision, 4);
+    assert.equal(sleeps, 1);
+    assert.equal(reads, 2);
+    assert.equal(writes, phase === "offline" ? 0 : 1);
+  }
+});
 test("horloge vérifiée et interruption sans crédit illimité", async () => {
   const f = server();
   await f.send("valid", f.body);
