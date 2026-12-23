@@ -2,6 +2,7 @@
 // No user credentials, project URL, permanent data or deployment.
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
@@ -216,15 +217,17 @@ await withStack(async ({ ports, key, sql }) => {
     await Promise.all(
       clients.map(async (c) => {
         const { user } = unwrap(await c.client.auth.signUp(c.login));
-        assert(!member(user));
+        assert(member(user));
         c.owner = user.id;
-        const { error } = await c.client.rpc("adventure_sync", { p_owner: c.owner });
-        assert.equal(error?.code, "42501", "An email identity must not grant multiplayer access");
       }),
     );
-    sql(`insert into auth.identities(user_id, provider_id, provider, identity_data, created_at, updated_at)
-      select id, id::text, 'custom:coros', jsonb_build_object('sub', id::text), now(), now()
-      from auth.users;`);
+    // Exercise both sides of the confirmed-email migration on this local stack.
+    sql("update auth.users set email_confirmed_at=null;");
+    for (const c of clients) {
+      const { error } = await c.client.rpc("adventure_sync", { p_owner: c.owner });
+      assert.equal(error?.code, "42501", "An unconfirmed email cannot grant access");
+    }
+    sql("update auth.users set email_confirmed_at=now();");
     await Promise.all(clients.map(seed));
     const admit = async (c) => {
       c.seat = await c.admit();
@@ -525,10 +528,57 @@ await withStack(async ({ ports, key, sql }) => {
     console.log("All ten players exchanged positions and recovered");
     if (period <= partyPeriodMs) assert(summary.privateP95WithinBudget, "Partner latency target missed");
   }
+  async function checkBelay() {
+    // Separate from the timed walk. Place a synthetic party at a real game relay.
+    const catalogue = JSON.parse(readFileSync(new URL("../crates/pyren3d-terrain/voies.v1.json", import.meta.url)));
+    const route = catalogue.walls.find(w => w.id === "eperon");
+    const [x, y] = route.anchors[2];
+    const relay = route.id + ":2";
+    const [a, b, c, d] = active();
+    sql(`update public.adventure_party_members set x=${x}, y=${y}
+      where party=(select party from public.adventure_party_members where avatar='${a.id}');`);
+    const ping = (player, target, renewBelay = false) => player.rpc("party", {
+      p_session: player.session, p_avatar: player.id, p_action: { op: "ping" },
+      p_step: { x, y, speed: 0, harness: true, rope: Number(player === a), relay, assure: target?.id, renewBelay },
+    });
+    for (const player of [a, b, c, d]) await ping(player);
+    assert.equal((await ping(a, d)).assuring, null, "Non-neighbor");
+    const candidates = [a, c];
+    const offers = await Promise.all(candidates.map(player => ping(player, b)));
+    const winners = candidates.filter((_, i) => offers[i].assuring === b.id);
+    assert.equal(winners.length, 1, "Only one adjacent belayer");
+    assert.equal((await ping(b)).belay, relay);
+    const other = candidates.find(player => player !== winners[0]);
+    assert.equal((await ping(winners[0])).assuring, null);
+    assert.equal((await ping(b)).belay, null);
+    assert.equal((await ping(other, b)).assuring, b.id);
+    assert.equal((await ping(b)).belay, relay);
+
+    await disconnect(other, true);
+    const connected = [a, b, c, d].filter(player => player !== other);
+    const start = now();
+    while (now() - start < 3200) {
+      await Promise.all(connected.map(player => ping(player)));
+      await wait(partyPeriodMs);
+    }
+    const paused = await ping(b);
+    assert(paused.paused && !paused.belay);
+    await login(other);
+    assert.equal(await other.admit(), other.seat);
+    await enter(other);
+    for (const player of [a, b, c, d]) await ping(player);
+    const back = await ping(b);
+    assert(back.confirmed && !back.paused && !back.belay);
+    assert.equal((await ping(other, b, true)).assuring, null, "A heartbeat cannot restart protection");
+    assert.equal((await ping(other, b)).assuring, b.id);
+    assert.equal((await ping(b)).belay, relay);
+    console.log("Belay: concurrent offers, handover, disconnection and fresh confirmation OK");
+  }
   try {
     await setup();
     await formation();
     await exercise();
+    await checkBelay();
   } finally {
     await Promise.allSettled(clients.map((c) => disconnect(c)));
   }

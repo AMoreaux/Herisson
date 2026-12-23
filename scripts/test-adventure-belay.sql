@@ -18,6 +18,9 @@ declare
     position jsonb;
     anchor text;
 begin
+    assert not has_function_privilege('anon','public.adventure_party(uuid,uuid,jsonb,jsonb)','execute');
+    assert has_function_privilege('authenticated','public.adventure_party(uuid,uuid,jsonb,jsonb)','execute');
+    assert not has_function_privilege('authenticated','adventure_private.rock_anchor(text)','execute');
     assert not has_function_privilege('authenticated','public.adventure_party_expedition(uuid,uuid,jsonb,jsonb)','execute');
     assert not has_function_privilege('authenticated','public.adventure_verified_step(uuid,uuid,jsonb)','execute');
     perform set_config('request.headers',jsonb_build_object('x-adventure-secret',repeat('a',64))::text,true);
@@ -34,7 +37,9 @@ begin
     assert public.adventure_party(a,a,offer||'{"relay":"pilier:1"}',ping)->>'assuring' is null;
     assert public.adventure_party(a,a,offer||'{"speed":1}',ping)->>'assuring' is null;
     assert public.adventure_party(a,a,offer||jsonb_build_object('assure',a),ping)->>'assuring' is null;
+    assert public.adventure_party(a,a,offer||'{"renewBelay":true}',ping)->>'assuring' is null;
     assert public.adventure_party(a,a,offer,ping)->>'assuring'=b::text;
+    assert public.adventure_party(a,a,offer||'{"renewBelay":true}',ping)->>'assuring'=b::text;
     perform set_config('request.jwt.claim.sub',b::text,true);
     assert public.adventure_party(b,b,pose,ping)->>'belay'='dalles:1';
     assert public.adventure_party(b,b,pose||'{"verified":true}',ping)->>'belay' is null;
@@ -43,6 +48,19 @@ begin
     packet:=public.adventure_verified(b,b,null);
     assert packet#>>'{belay,anchor}'='dalles:1';
     assert public.adventure_party(b,b,pose||'{"verified":true}',ping)->>'belay'='dalles:1';
+    perform pg_sleep(0.002); -- Verified timestamps are in whole milliseconds.
+    -- The climber returns before the belayer has polled the paused group.
+    update public.adventure_party_members set seen=clock_timestamp()-interval '4 seconds' where avatar=b;
+    assert public.adventure_party(b,b,pose,ping)->>'belay' is null, 'stale belay on silent return';
+    assert public.adventure_verified(b,b,null)->>'belay' is null;
+    perform set_config('request.jwt.claim.sub',a::text,true);
+    assert public.adventure_party(a,a,offer||'{"renewBelay":true}',ping)->>'assuring' is null;
+    assert public.adventure_party(a,a,offer,ping)->>'assuring'=b::text;
+    assert public.adventure_party(a,a,offer||'{"renewBelay":true}',ping)->>'assuring'=b::text;
+    perform set_config('request.jwt.claim.sub',b::text,true);
+    assert public.adventure_verified(b,b,packet||jsonb_build_object('nonce',gen_random_uuid()))->>'error'='ticket';
+    packet:=public.adventure_verified(b,b,null);
+    assert packet#>>'{belay,anchor}'='dalles:1';
     update adventure_private.live set at_ms=ms-16000 where owner_id=a;
     assert public.adventure_verified(b,b,null)->>'belay' is null;
     update adventure_private.live set at_ms=ms where owner_id=a;
@@ -51,7 +69,9 @@ begin
     assert public.adventure_party(b,b,pose,ping)->>'belay' is null;
     perform set_config('request.jwt.claim.sub',a::text,true);
     assert public.adventure_party(a,a,pose,ping)->>'assuring' is null;
+    assert public.adventure_party(a,a,offer||'{"renewBelay":true}',ping)->>'assuring' is null;
     assert public.adventure_party(a,a,offer,ping)->>'assuring'=b::text;
+    assert public.adventure_party(a,a,offer||'{"renewBelay":true}',ping)->>'assuring'=b::text;
     assert public.adventure_party(a,a,pose,ping)->>'assuring' is null;
     perform set_config('request.jwt.claim.sub',b::text,true);
     assert public.adventure_party(b,b,pose,ping)->>'belay' is null;

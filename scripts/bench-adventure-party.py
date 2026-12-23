@@ -21,8 +21,9 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
+from adventure_migrations import migrations
 
-ROOT = Path(__file__).resolve().parents[1]
+
 PERIOD = 0.4
 CUT = 15  # six seconds, in wall-clock time
 GROUPS = (range(1, 5), range(5, 9), range(9, 11))
@@ -36,7 +37,7 @@ BOOTSTRAP = """
 create role anon;
 create role authenticated;
 create schema auth;
-create table auth.users(id uuid primary key);
+create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz, is_anonymous boolean default false);
 create table auth.identities(user_id uuid, provider text);
 create function auth.uid() returns uuid language sql as
   'select current_setting(''request.jwt.claim.sub'',true)::uuid';
@@ -133,9 +134,7 @@ def cluster():
             try:
                 check(admin.query("show listen_addresses") == "", "TCP must be disabled")
                 admin.query(BOOTSTRAP)
-                migrations = ROOT / "supabase" / "migrations"
-                for name in ("saves", "presence", "party", "records", "passages", "verified", "equipment", "calendar", "expeditions", "belay"):
-                    (path,) = migrations.glob("*_adventure_" + name + ".sql")
+                for path in migrations():
                     admin.query(path.read_text(encoding="utf-8"))
                 yield lib, admin
             finally:

@@ -1,10 +1,11 @@
 // Disposable Supabase services for the network benchmark. Use only a local
 // socket, a fresh Docker config, ephemeral secrets and random loopback ports.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 
@@ -188,20 +189,10 @@ export async function withStack(run) {
     sql(`alter table realtime.messages enable row level security;
         grant usage on schema realtime to authenticated;
         grant select,insert on realtime.messages to authenticated;`);
-    for (const file of [
-      "20261219120000_adventure_saves",
-      "20261219121000_adventure_presence",
-      "20261219122000_adventure_party",
-      "20261219123000_adventure_records",
-      "20261219125500_adventure_passages",
-      "20261219130000_adventure_verified",
-      "20261219140000_adventure_equipment",
-      "20261221123000_adventure_calendar",
-      "20261222120000_adventure_sessions",
-      "20261222130000_adventure_expeditions",
-      "20261223110000_adventure_belay",
-    ]) {
-      sql(readFileSync(new URL("../supabase/migrations/" + file + ".sql", import.meta.url), "utf8"));
+    const manifest = fileURLToPath(new URL("./adventure_migrations.py", import.meta.url));
+    const files = execFileSync("python3", ["-B", manifest], { encoding: "utf8" });
+    for (const file of files.trim().split("\n")) {
+      sql(readFileSync(new URL("../supabase/migrations/" + file, import.meta.url), "utf8"));
     }
     start("rest", 3000, {
       PGRST_DB_URI: uri.replace("//postgres:", "//authenticator:"),
