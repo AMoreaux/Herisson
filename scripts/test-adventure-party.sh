@@ -53,6 +53,7 @@ insert into public.adventure_saves(owner_id,adventure_id,revision,write_id,paylo
 \i supabase/migrations/20261221123000_adventure_calendar.sql
 \i supabase/migrations/20261222130000_adventure_expeditions.sql
 \i supabase/migrations/20261223110000_adventure_belay.sql
+\i supabase/migrations/20261223123000_adventure_rock_anchors.sql
 
 -- Upgrade an existing save, then check personal equipment without changing the fixtures.
 begin;

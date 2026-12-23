@@ -1,3 +1,6 @@
 dalles
 pilier
 rideau-bleu
+ecole
+eperon
+orgues
