@@ -123,6 +123,25 @@ Lancer `cargo test --locked -p pyren3d-terrain --lib -- wall_benchmark wall_expo
 
 Ces parcours servent à étalonner le calcul. L’écart peut varier avec les profils et les arrêts. Le test d’exposition isole dix minutes sur rocher à fatigue fixe avec 1 000 graines déterministes. Il relève 151 parties avec incident au sec et 294 sous la pluie. Ces chiffres décrivent le jeu uniquement.
 
+#### Équilibrage après une marche d’approche
+
+Sur les quatre voies, une frontale limite le ralentissement lié au manque de visibilité. Le vent réduit progressivement l’allure entre 35 et 90 km/h de rafales. Les deux effets cumulés coûtent au plus 30 % de vitesse dans le jeu. Le froid et la pluie agissent déjà sur la physiologie et les risques. Au-dessus de 65 % d’effort, la moitié du supplément se traduit en vitesse, car la pose des appuis prend du temps. Le moteur physiologique reçoit toujours la consigne entière.
+
+Sur le rocher comme sur la glace, un orage ou des rafales d’au moins 90 km/h ferment le départ et empêchent d’entamer la longueur suivante. En cours de longueur, le personnage peut finir ou revenir sur ses pas. À un relais intermédiaire, le repos et la retraite restent possibles. Le rappel reste réservé au rocher. Ces seuils décrivent uniquement les règles du jeu.
+
+La fiche de préparation utilise la même allure que la simulation. À faible effort sur le rocher, elle réduit le surcoût prévu pour la fatigue des bras. Après la marche, elle tient compte de la fatigue des jambes et, sur glace, de celle des bras après le port du piolet. Cette correction est plafonnée à 20 % et s’atténue quand les bras sont déjà épuisés.
+
+Lancer `cargo test --locked -p pyren3d-terrain --lib -- extended_wall --nocapture`. Le [test de cohérence](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/rock/tests/balance.rs) compare 55 ascensions sans tirage d’incident. Il couvre les efforts de 45, 55, 65 et 85 %, les rangs de départ et maximum, 3 040 g de matériel supplémentaire, deux heures de marche à 1 m/s, la nuit avec et sans éclairage, la pluie, le froid, les rafales et un scénario combiné. Trois remontées suivent immédiatement une descente. Sacs est exclue de ce dernier essai de longue durée.
+
+Sur les 47 scénarios comparés à la version `6e93a789`, la moyenne des erreurs absolues relatives passe de 6,1 % à 4,1 %. Le dénominateur est la durée simulée dans chaque version. Les huit essais supplémentaires couvrent l’effort intermédiaire et la combinaison marche, charge, nuit et intempéries. Les 55 écarts restent sous 15 %, avec un maximum de 14,0 % à Sacs à 45 % d’effort. Ce sont des contrôles de cohérence interne à météo fixe, sans validation terrain.
+
+| Situation | Prévision avant / simulation avant (s) | Prévision après / simulation après (s) |
+| --- | ---: | ---: |
+| Pilier roux à 45 % | 3 624 / 2 514 | 2 529 / 2 514 |
+| Rideau bleu après deux heures de marche | 1 726 / 2 095 | 1 996 / 2 095 |
+| Pilier roux de nuit sans éclairage | 2 064 / 2 091 | 2 612 / 2 641 |
+| Pilier roux à 85 % | 1 399 / 1 438 | 1 673 / 1 718 |
+
 ### Via ferrata de Sacs
 
 Sur la carte 3D d’Aventure, sélectionne **Via ferrata de Sacs** puis **Indiquer le cap**. La boussole indique le départ à vol d’oiseau. Rejoins-le à pied. Le GPS de marche ne calcule aucun trajet sur le câble.

@@ -82,7 +82,11 @@ impl Journey {
             Technique::EquippedRock => 1. + rank(2) * 0.015,
             _ => 1.,
         };
-        (speed * self.events.wall_speed(clock), 1. - economy * 0.035)
+        let conditions = self.environment.wall_visibility_and_wind();
+        (
+            speed * conditions * self.events.wall_speed(clock),
+            1. - economy * 0.035,
+        )
     }
 
     pub(in crate::sortie::sim::aventure) fn practice_pitch(
