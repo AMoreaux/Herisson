@@ -68,7 +68,7 @@ test("retry the first failed lookup and ignore late replies across a reconnectio
   });
   t.after(() => hooks.deregister());
   const { state, api } = await import(url);
-  const { installParty, updateParty, partyPeriodMs } = await import(source);
+  const { installParty, updateParty, partyPeriodMs, assure } = await import(source);
   const root = new EventTarget();
   globalThis.window = root;
   const dataset = { account: "test-owner", adventure: "" };
@@ -96,11 +96,13 @@ test("retry the first failed lookup and ignore late replies across a reconnectio
     return 1;
   });
   const snapshots = [];
-  const group = { confirmed: true, self: state.self, members: [{ id: "alice" }, { id: "bob" }] };
+  const group = { confirmed: true, party: "party", assuring: null, self: state.self, members: [{ id: "alice" }, { id: "bob" }] };
   let roster = group;
   const last = Promise.withResolvers();
-  api.rpc = () => ({
+  const steps = [];
+  api.rpc = (_, { p_step }) => ({
     abortSignal: () => {
+      steps.push(p_step);
       attempts++;
       if (attempts === 1) return { error: { code: "PGRST000" } };
       if (attempts === 3) return last.promise;
@@ -108,7 +110,7 @@ test("retry the first failed lookup and ignore late replies across a reconnectio
     },
   });
   installParty((op, input) => {
-    if (op === "party-now") return { id: state.self, gate: { minimum: 1 } };
+    if (op === "party-now") return { id: state.self, relay: "ecole:1", gate: { minimum: 1 } };
     if (op === "party") snapshots.push(input.state);
   });
   updateParty({ journal: {} });
@@ -119,6 +121,7 @@ test("retry the first failed lookup and ignore late replies across a reconnectio
   await poll();
   assert.equal(attempts, 2);
   assert.equal(snapshots.at(-1).confirmed, true);
+  assure("bob", "ecole:1");
   const reply = poll();
   await poll();
   assert.equal(attempts, 3, "no overlapping requests");
@@ -135,6 +138,19 @@ test("retry the first failed lookup and ignore late replies across a reconnectio
   assert.equal(snapshots.at(-1).receipt, null);
   await poll();
   assert.equal(attempts, 4);
+  assert.equal(steps[2].assure, "bob");
+  assert.equal(steps[3].assure, undefined, "a late response cannot restore an offer");
+  assure("bob", "ecole:1");
+  roster = { ...group, assuring: "bob" };
+  await poll();
+  assert.equal(steps.at(-1).assure, "bob");
+  assert.equal(steps.at(-1).renewBelay, undefined);
+  await poll();
+  assert.equal(steps.at(-1).renewBelay, true);
+  assure(null);
+  roster = group;
+  await poll();
+  assert.equal(steps.at(-1).assure, undefined);
   assert.equal(snapshots.at(-1).paused, false);
   const key = "pyren3d.aventure.party.test-owner.alice";
   assert.deepEqual([...storage], [[key, String(Date.now() + 180000)]]);
@@ -175,7 +191,7 @@ test("retry the first failed lookup and ignore late replies across a reconnectio
   assert.equal(snapshots.at(-1).paused, false, "server confirmation releases a former partner");
   assert.equal(storage.size, 0);
   await poll();
-  assert.equal(attempts, 5, "solo players do not poll");
+  assert.equal(attempts, 8, "solo players do not poll");
   updateParty(null);
   roster = group;
   globalThis.localStorage.setItem = () => {
