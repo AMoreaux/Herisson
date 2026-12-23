@@ -549,7 +549,18 @@ impl Rig {
     /// Lower the hips without displacing either boot. The wrists then
     /// take the load from opposite sides, within the rig's arm span.
     pub fn scramble(&self, pose: &mut Pose, wrists: [Vec3; 2], support: f32, stow: f32) {
-        self.scramble_with_knee(pose, wrists, support, stow, None);
+        self.scramble_with_knee(pose, wrists, support, stow, None, 0.);
+    }
+
+    pub fn recover_grip(&self, pose: &mut Pose, wrists: [Vec3; 2], shift: f32) {
+        self.scramble_with_knee(pose, wrists, 1., 0., None, shift);
+        self.glance(pose, -shift * 0.38, -0.23 * shift.abs());
+    }
+
+    pub fn palm(&self, pose: &Pose, i: usize) -> Option<Vec3> {
+        let name = ["hand_l", "hand_r"].get(i)?;
+        let j = self.names.iter().position(|n| n == name)?;
+        Some(self.globals(pose)[j].w_axis.truncate())
     }
 
     fn scramble_with_knee(
@@ -559,6 +570,7 @@ impl Rig {
         support: f32,
         stow: f32,
         knee: Option<(usize, Vec3, f32)>,
+        balance: f32,
     ) {
         if support > 0. {
             let before = self.globals(pose);
@@ -568,7 +580,8 @@ impl Rig {
                 -(0.11 + bend * 0.31) * support,
                 -(32. + bend * 40.) * support,
             );
-            let shift = Vec3::Z * (0.12 * support);
+            let shift =
+                Vec3::Z * (0.12 * support) + Vec3::new(0.11 * balance, -0.085 * balance.abs(), 0.);
             pose.t[self.pelvis] += self.parent_rotation(&before, self.pelvis).inverse() * shift;
             // Bring the shelf within thigh length before solving the other
             // three contacts. Limit corrections on discontinuous terrain.
@@ -654,6 +667,7 @@ impl Rig {
             support,
             0.,
             Some((side, shelf, weight * (1. - stand))),
+            0.,
         );
         if weight <= 0. {
             return;

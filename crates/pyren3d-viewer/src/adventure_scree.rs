@@ -19,6 +19,20 @@ pub struct Scree {
 }
 
 impl Scree {
+    pub fn break_hold(&mut self, palm: Vec3, out: Vec3) {
+        if self.stones.len() >= 4 {
+            return;
+        }
+        self.pending = Some((palm, 0.84));
+        self.stones.push(Pebble {
+            p: palm,
+            v: out * 1.65 + Vec3::Y * 0.25,
+            radius: 0.096,
+            age: 0.,
+            bounces: 0,
+        });
+    }
+
     pub fn release(&mut self, sole: Vec3, normal: Vec3) {
         let downhill = normal.xz();
         if self.cooldown > 0. || downhill.length() < 0.22 || self.stones.len() >= 4 {
@@ -111,6 +125,18 @@ impl Scree {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn hand_stone_starts_at_the_palm_then_bounces_below() {
+        let mut s = Scree::default();
+        let palm = Vec3::new(0.3, 1., 0.6);
+        s.break_hold(palm, -Vec3::Z);
+        assert_eq!(s.stones[0].p, palm);
+        assert_eq!(s.impact(palm, Vec3::X).unwrap()[1], 0.);
+        assert!(s.impact(palm, Vec3::X).is_none());
+        s.advance(0.49, Vec2::ZERO, |_| Some(0.));
+        assert!(s.impact(palm, Vec3::X).unwrap()[1] > 1.);
+    }
+
     #[test]
     fn impacts_follow_the_slope_once_each_even_after_stopping() {
         for fps in [15, 60] {

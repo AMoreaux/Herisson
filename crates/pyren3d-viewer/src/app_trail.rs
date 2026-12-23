@@ -3038,6 +3038,7 @@ impl App {
         } else {
             st.phases[1]
         };
+        let mut broken = None;
         let mut descent = 0.;
         let mut folded = 0.;
         let mut support = 0.;
@@ -3088,6 +3089,22 @@ impl App {
                 support *= descent;
             }
             if on_foot {
+                let rock_up = moving
+                    && cover < 0.3
+                    && (a.journey.climbing_rock()
+                        || (order.is_none() && rock.is_some_and(|r| r.uphill_rock())));
+                let rain = self
+                    .weather
+                    .scene_conditions
+                    .as_ref()
+                    .map_or(0., |w| w.precip_mm_h as f32);
+                broken = a.scramble.fragile(
+                    dt as f32,
+                    rock_up,
+                    reach_phase,
+                    rain,
+                    a.journey.earned_ranks()[2].1,
+                );
                 a.scramble.strain(
                     dt as f32,
                     a.physio.run.rt.visible_fatigue().arms as f32,
@@ -3395,8 +3412,15 @@ impl App {
                 let stow = (std::f32::consts::PI * folded).sin().max(0.);
                 if let Some((side, t)) = a.scramble.pull() {
                     rig.mantle(&mut pose, targets, support, side, t, ground);
+                } else if a.scramble.counterweight() != 0. {
+                    rig.recover_grip(&mut pose, targets, a.scramble.counterweight());
                 } else {
                     rig.scramble(&mut pose, targets, support, stow);
+                }
+                if let Some((i, palm)) = broken.and_then(|i| rig.palm(&pose, i).map(|p| (i, p))) {
+                    let out = Vec3::new(if i == 0 { 0.6 } else { -0.6 }, 0., -1.);
+                    a.scree
+                        .break_hold(model.transform_point3(palm), model.transform_vector3(out));
                 }
                 if descent * support > 0. {
                     rig.downclimb(&mut pose, reach_phase, support * descent, ground);

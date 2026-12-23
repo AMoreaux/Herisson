@@ -179,6 +179,11 @@ impl Journey {
             )
         })
     }
+    pub fn climbing_rock(&self) -> bool {
+        self.rock
+            .is_some_and(|w| w.action == Climb && !ROUTES[w.route].ice())
+    }
+
     pub fn on_climb(&self) -> bool {
         self.on_sacs() || self.rock.is_some()
     }
