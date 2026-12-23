@@ -91,3 +91,30 @@ test("Les aptitudes en paroi sont distinctes des rangs acquis au réveil", () =>
   assert.match(html, /En paroi.*Escalade.*Rang 2 .*350 m/);
   assert.doesNotMatch(html, /Rang actif/);
 });
+
+test("La galerie distingue les lieux visités, les exploits, les espèces et les chronos", () => {
+  const html = renderBook("collections", {...state, records:{visited:3,total:420,attempts:[{},{}]},
+    journey:{...state.journey, achievements:["1 km"],badgeGroups:[["Marche",["1 km","2 km"]]]}});
+  assert.match(html,/3 \/ 420 lieux.*1 \/ 2 exploits.*1 \/ 7 espèces.*2 chronos/s);
+  assert.doesNotMatch(html,/data-av="rewards"/);
+});
+
+test("Les exploits respectent les conditions alternatives et la vérification des gains", () => {
+  const data = {journey:{achievements:["1 km"],badgeGroups:[["Marche",["1 km","2 km"]]]},
+    pack:{shop:[{id:"sac", name:"Sac <5 L>",requirement:"1 km ou 2 km", verified:true, unlocked:false}]}};
+  assert.match(renderBook("feats",data), /Sac &lt;5 L&gt;.*Verrouillé/s);
+  assert.match(renderBook("feats",data,{completed:true}), /À valider en suivi vérifié/);
+  data.pack.shop[0].owned = true;
+  assert.match(renderBook("feats",data,{completed:true}), /Obtenu/);
+});
+
+test("Le personnage ne présente que les objets portés ou tenus", () => {
+  const html = renderBook("character",{...state,avatar:{name:"Anne"},pack:{handsFree:1,items:[
+    {id:"hat",name:"Chapeau",kind:"cap",slot:"worn",qty:1},
+    {id:"pole",name:"Canne",slot:"hand",side:"left",qty:1},
+    {id:"boot",name:"Botte",slot:"worn",qty:0,reserve:1}]}});
+  assert.match(html,/data-model/);
+  assert.match(html,/Gauche · Canne/);
+  assert.match(html,/Chapeau/);
+  assert.doesNotMatch(html,/Botte/);
+});

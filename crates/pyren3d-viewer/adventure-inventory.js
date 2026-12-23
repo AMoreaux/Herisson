@@ -1090,7 +1090,7 @@ const wornLabels = {
   watch: "Montre", gps: "GPS", binoculars: "Jumelles", chart: "Carte",
 };
 
-function fieldCharacter(stock, handsFree) {
+export function fieldCharacter(stock, handsFree) {
   const order = Object.keys(wornLabels);
   const worn = stock.filter(i => i.slot === "worn").sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
   const hands = stock.filter(i => i.slot === "hand");

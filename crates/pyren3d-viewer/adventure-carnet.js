@@ -3,7 +3,7 @@ import { refuge } from "./adventure-services.js";
 import { esc } from "./course.js";
 import { challenges, expeditions } from "./adventure-expeditions.js";
 import { accessText, actions, button, clock, conditionsSource, date, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
-import { itinerary, inventory, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
+import { art, fieldCharacter, itinerary, inventory, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
 
 export { clock, drops, metres, num } from "./adventure-ui.js";
 export { comparison, fact, slotNames } from "./adventure-inventory.js";
@@ -31,7 +31,7 @@ export const names = {
   character: "Personnage",
   collections: "Collections",
   feats: "Exploits",
-  rewards: "Récompenses",
+  rewards: "Historique des gains",
   report: "Bilan",
   rescue: "Secours",
   incident: "Imprévu",
@@ -46,7 +46,7 @@ const families = {
   col: "Cols",
 };
 const metric = (...a) => '<div class="av-kpis">' + a.join("") + "</div>";
-const menu = (keys, labels = names) => '<div class="av-menu">' + keys.map((k) => button(k, labels[k])).join("") + "</div>";
+const menu = keys => '<div class="av-menu">' + keys.map(k => button(k, names[k])).join("") + "</div>";
 const kit = (p) =>
   [
     p.crampons ? "Crampons" : "",
@@ -626,7 +626,7 @@ export function renderBook(view, s, gear = {}, command) {
     case "outings":
       return chapter("outings", outings(s, gear.entry));
     case "collections":
-      return chapter("collections", menu(["passport", "feats", "animals", "records", "rewards"]));
+      return chapter("collections", gallery(s));
     case "refuge":
     case "kitchen":
     case "bench":
@@ -669,26 +669,10 @@ export function renderBook(view, s, gear = {}, command) {
           <small>${esc(f.rarity)} · ${date(f.at)}</small></div>
           <strong>${f.reward ? "+" + drops(f.reward) : "✓"}</strong></div>`).join("")
           : note("Explore un lieu ou observe un animal pour obtenir ta première récompense.")) +
-        actions(button("feats", "Exploits · " + j.achievements.length), button("athlete", "Mes aptitudes"));
+        actions(button("athlete", "Mes aptitudes"));
     }
-    case "feats": {
-      const earned = new Set(j.achievements);
-      let remaining = 0;
-      const groups = j.badgeGroups.map(([group, titles]) => {
-        const pending = titles.filter(title => !earned.has(title));
-        remaining += pending.length;
-        if (!pending.length) return "";
-        return `<details open><summary>${esc(group)} <small>· ${pending.length}</small></summary>
-          ${pending.map(title => row(title, "○")).join("")}</details>`;
-      }).join("");
-      const total = earned.size + remaining;
-      return `${guideCard(j)}${milestones(j)}<h3>${earned.size} / ${total} exploits</h3>
-        <progress aria-label="Exploits accomplis" max="${total}" value="${earned.size}"></progress>
-        ${earned.size ? `<details><summary>Accomplis · ${earned.size}</summary>
-          ${[...earned].map(title => row(title, "✓")).join("")}</details>` : ""}
-        <h3>${remaining ? "À accomplir · " + remaining : "Tous les exploits sont accomplis !"}</h3>
-        ${groups}`;
-    }
+    case "feats":
+      return exploits(s, gear.completed);
     case "rescue":
       if (s.status?.distress) {
         const { cause, remaining } = s.status.distress;
@@ -740,17 +724,86 @@ export function renderBook(view, s, gear = {}, command) {
       );
     }
     case "character":
-      return `<div class="av-journal"><div class="av-hero">
-        <canvas width="276" height="350" data-model tabindex="0" aria-label="Mon personnage"></canvas>
-        <div><small>PERSONNAGE</small><h3>${esc(s.avatar.name)}</h3></div></div>
-        ${guideCard(j, true)}
-        ${metric(head("Eau", num(s.pack.waterMl) + " ml"), head("Charge", num(s.pack.massG) + " g"))}
-        ${menu(["pack", "athlete", "people"], { ...names, pack: s.here?.guarded ? "Équipement" : "Mon sac" })}
-        ${s.pack.zoom ? actions(button("sight", "Jumelles ×" + s.pack.zoom)) : ""}
-        </div>`;
+      return character(s);
     default:
       return chapter("book", objectives(s));
   }
+}
+
+function gallery({ journey: j, records = {} }) {
+  const count = j.achievements?.length || 0;
+  const total = new Set([...(j.achievements || []), ...(j.badgeGroups || []).flatMap(([, titles]) => titles)]).size;
+  const tile = (key, image, value, max, label) => `<button data-av="${key}">
+    <svg aria-hidden="true" preserveAspectRatio="xMidYMid slice" viewBox="0 0 80 68"><use href="assets/refuge-quests.svg#${image}"/></svg>
+    <span><b>${names[key]}</b><small>${num(value)}${max ? " / " + num(max) : ""} ${label}</small>
+    ${max ? `<progress aria-label="${names[key]}" max="${max}" value="${value}"></progress>` : ""}</span>
+    </button>`;
+  const times = records.attempts?.length || 0;
+  return `<div class="av-gallery">
+    ${tile("passport", "refuge", records.visited ?? j.stamps?.length, records.total, "lieux")}
+    ${tile("feats", "dplus1500", count, total, "exploits")}
+    ${tile("animals", "isard", j.animals?.length, 7, "espèces")}
+    ${tile("records", "sommet", times, null, times > 1 ? "chronos" : "chrono")}
+  </div>`;
+}
+
+function exploits({ journey: j, pack }, completed) {
+  const earned = new Set(j.achievements);
+  const groups = j.badgeGroups || [];
+  const remaining = groups.flatMap(([, titles]) => titles).filter(title => !earned.has(title)).length;
+  const done = !remaining || (!!completed && earned.size > 0);
+  const rewards = new Map();
+  for (const item of pack?.shop || []) {
+    if (!item.requirement || item.consumable) continue;
+    for (const title of item.requirement.split(" ou ")) {
+      if (!rewards.has(title)) rewards.set(title, []);
+      rewards.get(title).push(item);
+    }
+  }
+  const feat = title => {
+    const loot = (rewards.get(title) || []).map(item => {
+      const status = item.owned ? "Obtenu" : item.unlocked ? item.seller || "À retirer au refuge"
+        : item.verified && earned.has(title) ? "À valider en suivi vérifié" : "Verrouillé";
+      return { item, label: esc(item.name + " · " + status) };
+    });
+    return `<article><b>${esc(title)}</b>${earned.has(title) ? '<strong aria-label="Accompli">✓</strong>' : ""}
+      ${loot.length ? `<div class="av-loot">
+        ${loot.map(({ item, label }, index) => `<button data-av="loot" aria-label="${label}" title="${label}"
+          aria-pressed="${index === 0}" data-locked="${!item.unlocked && !item.owned}">${art(item)}</button>`).join("")}
+        <small aria-live="polite">${loot[0].label}</small>
+      </div>` : ""}</article>`;
+  };
+  const total = earned.size + remaining;
+  return `<section class="av-achievements">
+    <div class="av-achievement-head"><b>${earned.size} / ${total} exploits</b>${button("rewards", "Historique des gains")}</div>
+    <progress aria-label="Exploits accomplis" max="${total || 1}" value="${earned.size}"></progress>
+    <div class="av-feat-switch">${button("feat-list", "À accomplir · " + remaining, "todo", 'aria-pressed="' + !done + '"' + (!remaining ? " disabled" : ""))}
+    ${button("feat-list", "Accomplis · " + earned.size, "done", 'aria-pressed="' + !!done + '"' + (!earned.size ? " disabled" : ""))}</div>
+    ${!remaining ? note("Tous les exploits sont accomplis !") : ""}
+    ${done ? [...earned].map(feat).join("") : groups.map(([group, titles]) => {
+      const pending = titles.filter(title => !earned.has(title));
+      return pending.length ? `<h3>${esc(group)}</h3>${pending.map(feat).join("")}` : "";
+    }).join("")}
+  </section>`;
+}
+
+function character({ avatar, journey: j, pack, here }) {
+  const next = j.level?.next;
+  const active = [...(j.skills || []), ...(j.mountainSkills || [])]
+    .filter(skill => skill.active > 0).sort((a,b) => b.active - a.active).slice(0, 3);
+  const rank = j.level ? "Niv. " + j.level.number + " · " + j.level.title : "Personnage";
+  const progress = next ? `<progress aria-label="Progression vers ${esc(next[1])}" max="${next[0]}" value="${j.guideCount}"></progress>
+    <small>${esc(next[1])} · ${num(j.guideCount)} / ${num(next[0])} succès</small>` : "";
+  return `<div class="av-character">
+    <div class="av-identity"><small>${esc(rank)}</small><h3>${esc(avatar.name)}</h3>${progress}</div>
+    ${fieldCharacter((pack.items || []).filter(i => i.qty), pack.handsFree ?? 2)}
+    <div class="av-character-info">
+      ${metric(head("Eau", num(pack.waterMl) + " ml"), head("Charge", num(pack.massG) + " g"))}
+      ${main("pack", here?.guarded ? "Équipement" : "Mon sac")}
+      ${active.length ? "<h3>Points forts</h3>" + active.map(skill => row(skill.name, "Rang " + skill.active)).join("") : ""}
+      ${menu(["athlete", "feats", "people"])}
+      ${pack.zoom ? actions(button("sight", "Jumelles ×" + pack.zoom)) : ""}
+    </div></div>`;
 }
 
 export const chapters = { book: "Objectifs", outings: "Journal", collections: "Collections" };
