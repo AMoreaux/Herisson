@@ -293,8 +293,9 @@ impl App {
                         0.
                     },
                     gesture: a
-                        .scramble
+                        .ledge
                         .airflow()
+                        .or_else(|| a.scramble.airflow())
                         .or_else(|| {
                             a.gestures
                                 .motion
@@ -751,7 +752,7 @@ impl App {
                 let breath = self.trail.adventure.as_ref()
                     .filter(|_| adventure && playing && !self.nav.overview())
                     .map_or(0., |a| {
-                        a.scramble.airflow()
+                        a.ledge.airflow().or_else(||a.scramble.airflow())
                             .or_else(|| a.gestures.motion.map(|m| m.airflow()))
                             .unwrap_or_else(|| {
                                 let hunger = a.physio.run.rt.hunger() as f32;
