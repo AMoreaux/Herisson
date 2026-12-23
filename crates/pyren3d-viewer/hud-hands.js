@@ -1,4 +1,5 @@
 import { esc } from "./course.js";
+import { storageLabels } from "./adventure-drag.js";
 import { trackPanelDrag } from "./hud-layout.js";
 
 const sides = ["left", "right"];
@@ -10,6 +11,11 @@ const empty = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 
 export function equipmentSlots(gear, portions = []) {
   const slots = sides.map((key, index) => {
+    if (gear.handActivity) {
+      const tool = gear.handTool && gear.items.find(i => i.id === gear.handTool);
+      const item = tool?.kind === "axe" ? gear.items.find(i => i.id === gear.hands[index]) : tool;
+      return { key, item, active: true, text: gear.handActivity, fixed: true };
+    }
     const item = gear.items.find(i => i.id === gear.hands[index]);
     const slot = { key, item, active: !!item };
     if (!item) return { ...slot, op: "pack", text: "Équiper" };
@@ -31,7 +37,8 @@ export function equipmentSlots(gear, portions = []) {
     const worn = item.slot === "worn";
     const lamp = key === "lamp";
     const text = lamp ? (worn ? modes[gear.light] : "Allumer") : worn ? "Chaussés" : "Rangés";
-    slots.push({ key, item, active: lamp ? !!gear.light : worn, text });
+    const blocked = item.handError;
+    slots.push({ key, item, active: lamp ? !!gear.light : worn, text, blocked });
   }
   return slots;
 }
@@ -47,6 +54,22 @@ async function draw(node, gear) {
     const item = gear.items.find(i => i.id === canvas.dataset.tool);
     if (item) thumbnail(canvas, item);
   }
+}
+
+export { art as pocketArt, draw as drawPocketItems };
+
+// Only offer moves already validated by the inventory. No automatic swaps.
+export function storageOptions(stock, item) {
+  const labels = { strap: "Fixation", pocket: "Porte-flasque", ...storageLabels, worn: "Équiper", reserve: "Coffre" };
+  const options = [];
+  for (const tool of stock) {
+    if (!tool.qty || (tool.id !== item.id && !["bag", "strap"].includes(tool.slot))) continue;
+    const dest = Object.keys(labels).find(slot =>
+      !["rear", "sideleft", "sideright", "waist", "hose", tool.slot].includes(slot)
+      && tool.moves?.some(m => m.slot === slot && !m.error));
+    if (dest) options.push({ tool, dest, label: labels[dest] });
+  }
+  return options.sort((a,b) => Number(b.tool.id === item.id) - Number(a.tool.id === item.id)).slice(0, 3);
 }
 
 export function mountHands(row, command, refresh, openPack) {
@@ -70,9 +93,10 @@ export function mountHands(row, command, refresh, openPack) {
   }
 
   function store(item) {
-    let moves;
+    let stock, moves;
     try {
-      moves = command("info", { view: "pack" }).pack.items.find(i => i.id === item.id)?.moves || [];
+      stock = command("info", { view: "pack" }).pack.items;
+      moves = stock.find(i => i.id === item.id)?.moves || [];
     } catch (error) {
       menu.close();
       return refresh(error.message);
@@ -81,17 +105,19 @@ export function mountHands(row, command, refresh, openPack) {
     const dest = storage.find(m => !m.error);
     if (!dest) {
       menu.close();
-      return refresh(storage[0]?.error || "Pas de place dans le sac.");
+      const anchor = cells.querySelector('[data-cell="' + slots.find(s => s.item?.id === item.id)?.key + '"]');
+      if (!anchor) return openPack(item.id);
+      return choose(anchor, anchor.dataset.cell, null, { stock, moves });
     }
     run("move", { id: item.id, slot: dest.slot });
   }
 
-  function choose(anchor, key) {
+  function choose(anchor, key, pocket, full) {
     clearTimeout(timer);
     if (locked || menu.open) return;
     const hand = sides.includes(key);
-    const item = slots.find(slot => slot.key === key)?.item;
-    let title = hand ? "Main " + labels[key].toLowerCase() : labels[key];
+    const item = pocket || slots.find(slot => slot.key === key)?.item;
+    let title = full ? "Ranger · " + esc(item.name) : pocket ? esc(item.name) : hand ? "Main " + labels[key].toLowerCase() : labels[key];
     if (key === "lamp") title += " · " + item.chargePct + " % · " + Math.ceil(item.remainingS / 60) + " min" + (gear.light ? "" : " en éco");
     menu.innerHTML = `<header><strong id="rh-choice-title">${title}</strong><button aria-label="Fermer">×</button></header>`;
     menu.querySelector("button").onclick = () => menu.close();
@@ -102,13 +128,41 @@ export function mountHands(row, command, refresh, openPack) {
       button.onclick = action;
       menu.append(button);
     }
-    if (hand) {
+    if (full) {
+      const bag = full.moves.find(m => m.slot === "bag");
+      const info = document.createElement("p");
+      info.textContent = bag?.excessMl ? "À libérer · " + bag.excessMl + " ml" : bag?.error || "Aucun rangement disponible.";
+      menu.append(info);
+      for (const { tool, dest, label } of storageOptions(full.stock, item)) {
+        option(tool.name + " → " + label, tool, () => run("move", { id: tool.id, slot: dest }));
+      }
+      option("Gérer le sac", null, () => { menu.close(); openPack(item.id); });
+    } else if (pocket) {
+      let stock;
+      try {
+        stock = command("info", { view: "pack" }).pack.items.find(i => i.id === item.id && i.qty);
+      } catch (error) { return refresh(error.message); }
+      if (!stock) return;
+      const info = document.createElement("p");
+      info.textContent = [stock.drinkName, stock.waterMl ? stock.waterMl + " ml" : "",
+        stock.untreated ? "Risque de nausée" : "", stock.massG ? stock.massG + " g" : ""].filter(Boolean).join(" · ");
+      if (info.textContent) menu.append(info);
+      if (stock.moves.some(m => m.slot === "hand" && !m.error)) {
+        sides.forEach((side, i) => {
+          if (!gear.handActivity && !gear.hands[i] && (stock.qty === 1 || (stock.qty === 2 && !gear.hands.some(Boolean)))) option("Main " + labels[side].toLowerCase(), item,
+            () => run("move", { id: item.id, slot: "hand", side }));
+        });
+      }
+      if (!gear.handActivity && stock.moves.some(m => m.slot === "bag" && !m.error))
+        option("Ranger dans le sac", item, () => run("move", { id: item.id, slot: "bag" }));
+      option("Fiche de l’objet", null, () => { menu.close(); openPack(item.id); });
+    } else if (hand) {
       for (const tool of gear.items) {
         if (!tool.slots.includes("hand") || tool.id === item?.id) continue;
-        const both = tool.kind === "poles" || tool.qty === 2;
+        const both = ["poles", "rope"].includes(tool.kind) || tool.qty === 2;
         if (tool.slot !== "hand" && (item || (both && gear.hands.some(Boolean)))) continue;
         const suffix = tool.slot === "hand" ? " · Changer de main" :
-          tool.kind === "poles" || tool.qty === 2 ? " · 2 mains" : "";
+          both ? " · 2 mains" : "";
         option(tool.name + suffix, tool, () => run("move", { id: tool.id, slot: "hand", side: key }), tool.qty > 2);
       }
       if (item) option("Ranger · " + item.name, item, () => store(item));
@@ -142,22 +196,24 @@ export function mountHands(row, command, refresh, openPack) {
     const button = e.target.closest("[data-cell]");
     if (!button || locked || (ignoreClick && e.detail)) return;
     const key = button.dataset.cell;
+    if (button.ariaDisabled === "true") return refresh(slots.find(slot => slot.key === key).blocked);
     if (!sides.includes(key)) return activate(key);
     const { op, item } = slots.find(slot => slot.key === key);
+    if (["poles", "axe", "rope"].includes(item?.kind)) return store(item);
     if (op === "pack") return openPack();
     if (op) return run(op, { id: item.id });
     choose(button, key);
   };
   cells.oncontextmenu = e => {
     const button = e.target.closest("[data-cell]");
-    if (!button) return;
+    if (!button || button.disabled || button.ariaDisabled === "true") return;
     e.preventDefault();
     choose(button, button.dataset.cell);
   };
   cells.onpointerdown = e => {
     ignoreClick = false;
     const button = e.target.closest("[data-cell]");
-    if (!button || locked || !e.isPrimary || e.button !== 0) return;
+    if (!button || button.disabled || button.ariaDisabled === "true" || locked || !e.isPrimary || e.button !== 0) return;
     const key = button.dataset.cell;
     if (!sides.includes(key)) {
       timer = setTimeout(() => { ignoreClick = true; choose(button, key); }, 500);
@@ -185,6 +241,38 @@ export function mountHands(row, command, refresh, openPack) {
   for (const type of ["pointerup", "pointercancel", "pointerleave"]) cells.addEventListener(type, cancel);
   return {
     menu, cancel,
+    inspect(anchor, id) {
+      const item = gear?.items.find(i => i.id === id);
+      if (item) choose(anchor, "pocket", item);
+    },
+    bindPockets(strip) {
+      strip.addEventListener("wheel", e => {
+        if (e.ctrlKey || e.shiftKey || e.deltaX || strip.scrollWidth <= strip.clientWidth) return;
+        e.preventDefault();
+        e.stopPropagation();
+        strip.scrollLeft += e.deltaY * (e.deltaMode ? 48 : 1);
+      }, { passive: false });
+      const show = button => {
+        if (button.isConnected) this.inspect(button, button.querySelector("canvas").dataset.tool);
+      };
+      let suppress = false;
+      strip.addEventListener("pointerdown", e => {
+        suppress = false;
+        const button = e.target.closest("button");
+        if (!button?.querySelector("canvas") || !e.isPrimary || e.button !== 0) return;
+        timer = setTimeout(() => { suppress = true; show(button); }, 500);
+      });
+      for (const type of ["pointerup", "pointercancel", "pointerleave", "scroll"]) strip.addEventListener(type, cancel);
+      strip.addEventListener("contextmenu", e => {
+        const button = e.target.closest("button");
+        if (!button?.querySelector("canvas")) return;
+        e.preventDefault();
+        show(button);
+      });
+      strip.addEventListener("click", e => {
+        if (suppress && e.detail) { e.preventDefault(); e.stopPropagation(); }
+      }, true);
+    },
     shortcut(index, repeat) {
       const button = cells.querySelector('[data-cell="' + keys[index] + '"]');
       if (!button?.getClientRects().length) return false;
@@ -197,23 +285,25 @@ export function mountHands(row, command, refresh, openPack) {
       locked = !gear || state.quick.busy || state.paused;
       if (!gear) { if (menu.open) menu.close(); return; }
       slots = equipmentSlots(gear, state.quick.portions);
-      const next = JSON.stringify(slots.map(s => [s.key, s.item?.id, s.text, s.warning, s.item?.chargePct]));
+      const next = JSON.stringify(slots.map(s => [s.key, s.fixed, s.blocked, s.item?.id, s.text, s.warning, s.item?.chargePct]));
       if (signature !== next) {
         signature = next;
-        cells.innerHTML = slots.map(({ key, item, active, text, warning }) => {
-          const label = [...new Set([labels[key], item?.name, text, warning].filter(Boolean))].join(" · ");
+        cells.innerHTML = slots.map(({ key, item, active, text, warning, blocked }) => {
+          const stow = !gear.handActivity && ["poles", "axe", "rope"].includes(item?.kind);
+          const label = [...new Set([labels[key], item?.name, text, warning, blocked, stow && "Ranger"].filter(Boolean))].join(" · ");
           const index = keys.indexOf(key) + 1;
           const detail = key === "lamp" ? " " + item.chargePct + "%" : "";
           const shortcut = index <= 2 ? String(index) : "Shift+" + index;
           const hint = index <= 2 ? index : "Maj + " + index;
-          return `<button data-cell="${key}" aria-label="${esc(label + detail)}" aria-keyshortcuts="${shortcut}" title="${esc(label)} · ${hint}" ${active ? "data-active" : ""}>
+          return `<button data-cell="${key}" ${blocked ? 'aria-disabled="true"' : ""} aria-label="${esc(label + detail)}" aria-keyshortcuts="${shortcut}" title="${esc(label)} · ${hint}" ${active ? "data-active" : ""}>
             ${art(item)}<span>${index <= 2 ? index + " · " : ""}${labels[key]}</span>${warning ? `<strong>${warning}</strong>` : ""}<b>${esc(text)}<small>${detail}</small></b></button>`;
         }).join("");
         draw(cells, gear);
       }
       for (const button of cells.children) {
-        if (button.disabled !== locked) button.disabled = locked;
         const key = button.dataset.cell;
+        const disabled = locked || (gear.handActivity && sides.includes(key));
+        if (button.disabled !== !!disabled) button.disabled = !!disabled;
         const needed = key === "lamp" ? state.daylightS === 0 : key === "crampons" && state.quick.glacier;
         button.toggleAttribute("data-need", !!needed && !button.hasAttribute("data-active"));
       }
@@ -265,6 +355,8 @@ export function mobileActions(root, cancelHold) {
   }
   function drag(e) {
     if (!e.isPrimary || e.button !== 0 || e.target.closest("input,select")) return;
+    const pockets = e.target.closest("#rh-slots");
+    if (pockets && pockets.scrollWidth > pockets.clientWidth) return;
     const start = pages[current];
     trackPanelDrag(e, () => {
       cancelHold();

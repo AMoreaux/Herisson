@@ -1961,6 +1961,15 @@ impl App {
             }
             return;
         }
+        if let Some(a) = self.trail.adventure.as_ref().filter(|a| a.pack.gps()) {
+            if let Err(message) = a
+                .pack
+                .hand_check(&serde_json::json!({"op":"gps"}), a.hand_context(false))
+            {
+                ui::show_pill(message, 2., false, now_s());
+                return;
+            }
+        }
         let (line, name) = match self.discovery_path(goal) {
             Ok(line) => line,
             Err(reason) => {

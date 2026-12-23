@@ -155,6 +155,7 @@ impl Pack {
                 if at_hut {
                     return Err("Éloigne-toi du refuge pour installer ton bivouac.");
                 }
+                self.hand_check(cmd, super::HandContext::Walking)?;
                 let pitch = ground.ok_or("Terrain indisponible.")?.choose(id, cmd)?;
                 self.camp = Some(Camp {
                     site: Some(pitch.site),

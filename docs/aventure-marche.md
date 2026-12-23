@@ -231,7 +231,13 @@ Au clavier, la touche Tab met en évidence le libellé de la jauge sur un fond p
 
 Balaie vers la droite pour accéder aux actions et à l’équipement, puis encore à droite pour retrouver le guidage et les commandes de sortie. Balaie vers la gauche pour revenir. Le volet tient compte de la direction d’ensemble du geste et garde brièvement sa hauteur au passage par les mains pour permettre deux balayages au même endroit. Les trois repères en haut du volet permettent aussi de changer de vue.
 
-Dans le sac, place une gourde ou un aliment dans une main. Touche **Gauche** (1) ou **Droite** (2) pour boire ou manger ce que tu tiens. La quantité restante et le risque de nausée éventuel figurent sur chaque main. Une main libre, une gourde vide ou une poudre à préparer ouvre le sac. Un clic droit permet de ranger un objet. Fais glisser un objet tenu vers l’autre main pour échanger les prises. Les bâtons occupent les deux mains et le piolet en occupe une. Range le matériel ou fixe-le au sac avant de prendre un nouvel objet dans une main occupée.
+Dans le sac, place une gourde ou un aliment dans une main. Touche **Gauche** (1) ou **Droite** (2) pour boire ou manger ce que tu tiens. La quantité restante et le risque de nausée éventuel figurent sur chaque main. Une main libre, une gourde vide ou une poudre à préparer ouvre le sac. Un clic droit permet de ranger un objet. Fais glisser un objet tenu vers l’autre main pour échanger les prises. Les bâtons et la corde tenue occupent les deux mains. Chaque piolet en occupe une. Touche leur case pour les ranger. En escalade sur corde et en rappel, les mains restent prises jusqu’au relais.
+
+Une main suffit pour prendre une ration en poche, utiliser le GPS de randonnée ou régler la frontale. Il en faut deux pour changer la pile, chausser les crampons, monter la tente, utiliser les jumelles ou poser un pansement. Le tuyau permet de boire même les mains prises. Les secours restent accessibles.
+
+Pendant un passage technique, les cases des mains indiquent ce qui les mobilise. Si le sac est plein quand tu ranges un outil, la barre indique le volume à libérer et propose des déplacements possibles. Tu choisis chaque déplacement.
+
+Au refuge gardé ou au bivouac installé, tu poses temporairement tes outils pour boire, manger, remplir tes gourdes ou cuisiner. Tu retrouves ensuite les mêmes prises.
 
 ### Ranger son matériel en 3D
 
@@ -245,13 +251,15 @@ En vue poursuite, **Mon sac** se ferme au début d’un accès chronométré. La
 
 L’objet sorti reprend le modèle et les couleurs de sa fiche. Tu peux ainsi reconnaître une barre, un gel ou une compote à bouchon pendant le geste, même si tu consommes la dernière portion. Le personnage sort les vêtements pliés et les abris roulés dans leur housse. Les dimensions en main sont adaptées à la prise du personnage.
 
-Une poche accessible déclenche un geste bref vers l’emplacement choisi, sans interrompre la foulée. Avec les bâtons, le personnage regroupe les poignées dans l’autre main. Pour boire au tuyau, il incline la tête. Les raccourcis restent immédiats. La réduction des animations du système conserve les durées et les sons sans imposer le changement de caméra ni les gestes.
+Une poche accessible déclenche un geste bref vers l’emplacement choisi, sans interrompre la foulée. Pour boire au tuyau, il incline la tête. Les raccourcis restent immédiats. La réduction des animations du système conserve les durées et les sons sans imposer le changement de caméra ni les gestes.
 
 Le short de trail a deux poches latérales, le short doublé ajoute une poche arrière et le short thermique a uniquement une poche arrière. Les vestes de pluie et la Beta SL ont deux poches latérales en plus de la poitrine. Les deux coupe-vent techniques ont une poche latérale droite. Quand un vêtement est retiré, son contenu rejoint le sac si la place suffit.
 
-Avec une veste portée, touche **Poche** (3) pour ouvrir le sac si elle est vide ou manger une portion si elle est garnie. Dans le sac, sélectionne un gel, une barre ou une compote et choisis **Mettre dans la poche de veste**. La pile entière doit tenir dans la poche. La poche poitrine des vestes de pluie Kiprun 900 et de la Beta SL accueille deux portions identiques, celle des autres vestes une seule. Les poudres se préparent dans le sac. Si tu retires la veste, les portions passent dans le sac. Si la place manque, la veste reste sur toi.
+La barre d’actions suit ton rangement. Seuls les objets des poches accessibles apparaissent, avec leur quantité. Les poches vides restent dans le sac. Les raccourcis 3 à 9 puis 0 suivent l’ordre des objets. Sur mobile, fais défiler les objets horizontalement. Un appui long ou un clic droit ouvre les options pour consulter la fiche, prendre en main ou ranger. Les poches latérales des grands sacs et la poche arrière restent accessibles depuis le sac avec le délai prévu.
 
-Glisse une poche à eau sur **Tuyau** (4) pour la brancher. Dans le compartiment principal, elle reste débranchée. **Flasque 1** (5) et **Flasque 2** (6) utilisent chacune leur propre réserve. Choisis **Fixer au porte-flasque** dans le sac pour y placer une flasque de 500 ml maximum. Les quantités et le risque de nausée sont propres à chaque contenant. Ces accès et la poche de veste restent utilisables avec les bâtons en main.
+Touche un aliment pour manger une portion. Dans le sac, sélectionne un gel, une barre ou une compote et choisis **Mettre dans la poche de veste**. La pile entière doit tenir dans la poche. La poche poitrine des vestes de pluie Kiprun 900 et de la Beta SL accueille deux portions identiques, celle des autres vestes une seule. Les poudres se préparent dans le sac. Si tu retires la veste, les portions passent dans le sac. Si la place manque, la veste reste sur toi.
+
+Glisse une poche à eau sur **Tuyau** pour la brancher. Dans le compartiment principal, elle reste débranchée. **Flasque 1** et **Flasque 2** utilisent chacune leur propre réserve. Choisis **Fixer au porte-flasque** dans le sac pour y placer une flasque de 500 ml maximum. Les quantités et le risque de nausée sont propres à chaque contenant. Quand les deux mains sont prises, tu peux toujours boire au tuyau ou utiliser une ration ou une gourde déjà en main. Les actions qui exigent une main libre sont grisées.
 
 Les capacités ci-dessous sont celles du jeu. La poche à eau occupe son volume dans le sac. Les porte-flasques sont extérieurs. Le ballottement est un coefficient appliqué à charge relative égale.
 

@@ -1,7 +1,7 @@
 //! Actions are serialized by the game loop. Never acknowledge a purchase
 //! until the inventory and the wallet share one successful browser write.
 use super::*;
-use aventure::pack::PackView;
+use aventure::pack::{HandContext, PackView};
 use pyren3d_terrain::aventure_atlas::hospice;
 use pyren3d_terrain::physio::materiel::Need;
 use pyren3d_terrain::physio::points_eau::adventure_source;
@@ -50,6 +50,26 @@ impl crate::app::app_trails::TrailState {
 }
 
 impl Adventure {
+    pub(in crate::app) fn hand_context(&self, hut: bool) -> HandContext {
+        if self.sight.is_some() {
+            return HandContext::Optics;
+        }
+        if self.journey.on_climb() {
+            return self.journey.hand_context();
+        }
+        if hut {
+            return HandContext::Shelter;
+        }
+        if self.scramble.support(false) > 0.05
+            || self.ledge.turn().abs() > 0.1
+            || self.gestures.balance.recovering()
+            || self.fall.is_some()
+        {
+            return HandContext::Support;
+        }
+        HandContext::Walking
+    }
+
     pub(super) fn announce_unlocks(&mut self) {
         let badges = self.journey.achievements();
         if badges.len() == self.unlocked.len() {
@@ -169,6 +189,21 @@ impl Adventure {
             "ghost":self.book.records.gap(),"sight":self.sight.map(|_|self.pack.zoom()),"size":self.party.size(),"waiting":self.party.paused(),
             "incident":self.journey.incident(),"effect":self.journey.effect(&self.physio.run),
             "campFire":self.fire,"campPreview":self.preview.is_some(), "camp":self.pack.camp_status(),"rev":self.revision,"busy":self.pack.busy_s(),"busyLabel":self.pack.busy_label(&self.physio.run),"lamp":self.pack.light(),"lampPct":self.pack.lamp_charge()});
+        if let Some(choices) = status["incident"]
+            .get_mut("choices")
+            .and_then(Value::as_array_mut)
+        {
+            for choice in choices {
+                if let Some(id) = choice["item"].as_str() {
+                    if let Err(message) = self
+                        .pack
+                        .hand_check(&json!({"op":"care","id":id}), self.journey.hand_context())
+                    {
+                        choice["handError"] = json!(message);
+                    }
+                }
+            }
+        }
         if let Some(rock) = self.journey.rock_status(&self.physio.run) {
             status["rock"] = rock;
             if self.party.size() > 1 {
@@ -297,9 +332,13 @@ impl Adventure {
             "time":run.clock_s,"distance":run.rt.session.distance_m,"ascent":run.rt.session.ascent_m,
             "heart":run.last_readout.map(|x|x.hr),"trip":self.trip_id,"p":p,"fatigue":run.rt.visible_fatigue()});
         let seller = remote.or(guarded).map(|site| site.id.as_str());
-        state["pack"] = self
-            .pack
-            .snapshot(run, seller, hot && remote.is_none(), pack_view);
+        state["pack"] = self.pack.snapshot_for(
+            run,
+            seller,
+            hot && remote.is_none(),
+            pack_view,
+            self.hand_context(guarded.is_some()),
+        );
         if self.party.free_rescue() {
             state["journey"]["rescueCost"] = json!(0);
         }
@@ -633,6 +672,9 @@ impl App {
             };
             if a.playback.paused() || a.party.paused() || a.book.indoors || a.save_error.is_some() {
                 return Err(BUSY);
+            }
+            if a.sight.is_some() {
+                return Err("Range les jumelles.");
             }
             a.journey.check_climb(&a.physio.run, &a.pack, order)?;
             self.stop_walk();
@@ -974,6 +1016,10 @@ impl App {
                     if a.pack.zoom() == 0 {
                         return Err("Porte les jumelles pour observer.");
                     }
+                    if a.pack.busy_s() != 0 || a.journey.waiting() {
+                        return Err(BUSY);
+                    }
+                    a.pack.hand_check(v, a.hand_context(false))?;
                     a.sight = Some(previous);
                     self.nav_select("eyes");
                 }
@@ -1135,6 +1181,8 @@ impl App {
                     if !a.pack.gps() {
                         return Err("Porte un GPS de randonnée.");
                     }
+                    a.pack
+                        .hand_check(&json!({"op":"gps"}), a.hand_context(false))?;
                     let bypass = match mode {
                         "approach" => false,
                         "bypass" => true,
@@ -1166,6 +1214,10 @@ impl App {
                     let guided = op == "gps" && (a.journey.visited(id) || offered);
                     if !guided && !a.pack.gps() && (op == "gps" || here.is_none()) {
                         return Err("Porte un GPS de randonnée pour calculer un trajet.");
+                    }
+                    if !guided && (op == "gps" || here.is_none()) {
+                        a.pack
+                            .hand_check(&json!({"op":"gps"}), a.hand_context(false))?;
                     }
                     let target = a
                         .atlas
@@ -1363,6 +1415,7 @@ impl App {
         if op == "pin" && !matches!(id, "" | "isard" | "dplus1500") && !a.visible(id) && !board() {
             return Err(UNKNOWN);
         }
+        a.pack.hand_check(v, a.hand_context(guarded.is_some()))?;
         let departure = if op == "fold"
             && !crate::app::app_map::reduced_motion()
             && self.trail.rig.is_some()

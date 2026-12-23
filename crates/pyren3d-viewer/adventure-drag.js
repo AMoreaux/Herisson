@@ -64,7 +64,7 @@ export function inventoryDrag(dialog, getPack, commit, notice) {
     }
     const to = key => {
       if ((key === "left" || key === "right") && item.slot !== "hand" &&
-          pack.items.some(i=>i.slot === "hand" && (i.side===key || i.kind==="poles" || i.qty===2)))
+          pack.items.some(i=>i.slot === "hand" && (i.side===key || ["poles","rope"].includes(i.kind) || i.qty===2)))
         return {error:"Main occupée. Range d’abord le matériel."};
       return dropAction(item,key);
     };
