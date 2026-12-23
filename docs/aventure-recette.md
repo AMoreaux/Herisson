@@ -38,8 +38,9 @@ Sur mobile et ordinateur, vérifier que l’arrivée affiche **Hospice de France
 ### Rejouer l’approche du Pic Penjat
 
 1. Sur téléphone, démarrer un balayage par un léger décalage vertical puis poursuivre horizontalement. Passer des jauges aux mains et à l’activité puis revenir, en portrait et en paysage. Chaque geste doit changer d’une seule page. Vérifier aussi le repli vertical des jauges et le transfert d’un objet entre les mains.
-2. Depuis l’Hospice de France, choisir le Pic Penjat et lancer le guidage. Au passage raide vers 1 749 m, contrôler que le tracé ajoute un lacet, conserve la destination et ne remet pas la distance parcourue à zéro. Le test `cargo test -p pyren3d-viewer --lib adventure_route -- --include-ignored` rejoue cette approche et le virage du partenaire avec les tuiles locales de la Maladeta.
+2. Depuis l’Hospice de France, choisir le Pic Penjat et lancer le guidage. Au passage raide vers 1 749 m, contrôler que le tracé ajoute un lacet, conserve la destination et ne remet pas la distance parcourue à zéro. Le test `cargo test -p pyren3d-viewer --lib adventure_route -- --include-ignored` rejoue cette approche et six lacets où le suivi s’interrompait entre 1 777 et 2 004 m avec les tuiles locales de la Maladeta.
 3. En groupe, suivre un partenaire au moment où le guidage est actif. Contrôler **Suivi du partenaire**, puis **Guidage en pause** si tu arrêtes de le suivre avant le sommet. Reprendre le guidage puis suivre de nouveau le partenaire. Attendre la validation collective à l’arrêt dans le périmètre du sommet. Vérifier que le bandeau de reprise disparaît, y compris après rechargement. Refaire le test avec un trajet suspendu vers un autre lieu et vérifier qu’il reste disponible.
+4. Dans les lacets, vérifier que le suivi continue sans retoucher **Suivre**. Si aucun passage ne respecte la limite de pente, contrôler que **Suivi interrompu · pente trop raide** reste lisible à côté de la boussole. Tester en portrait et en paysage, avec et sans montre. Le test `node scripts/bench-adventure-mobile.cjs` contrôle ce placement dans Chromium et WebKit.
 
 ### Préparer une sortie depuis l’Hospice
 

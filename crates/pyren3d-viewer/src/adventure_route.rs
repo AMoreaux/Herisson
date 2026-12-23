@@ -39,7 +39,12 @@ pub(crate) fn switchback(
     let len = distance(a, b);
     let sample = |x, y| world.height(x, y);
     let mut reach = len.min(12.);
-    while reach >= 0.05 {
+    // Always try the original leg, even between closely spaced updates.
+    // The 5 cm limit only bounds further subdivision.
+    if len <= 1e-6 {
+        return None;
+    }
+    loop {
         let join = if reach == len {
             b
         } else {
@@ -64,8 +69,10 @@ pub(crate) fn switchback(
             }
         }
         reach *= 0.5;
+        if reach < 0.05 {
+            return None;
+        }
     }
-    None
 }
 
 pub(crate) fn reroute(
@@ -196,6 +203,50 @@ mod tests {
         );
     }
 
+    fn follow_leg(world: &impl Terrain, here: Point, samples: &[Point]) -> bool {
+        let peer = samples[0];
+        let mut follow = crate::adventure_follow::Follow::start("leader", here, peer).unwrap();
+        for &sample in &samples[1..] {
+            assert!(follow.observe(Some(sample)));
+        }
+        let keys = RunKeys {
+            forward: true,
+            ..Default::default()
+        };
+        let mut runner = FreeRunner::new(here[0], here[1], 0.);
+        let mut repaired = false;
+        for _ in 0..500 {
+            let at = [runner.x, runner.y];
+            let Some((dir, remaining)) = follow.steering(at) else {
+                break;
+            };
+            free_step_with(&mut runner, keys, dir, None, 0.1, world, |_, _, _, _| {
+                (remaining / 0.1).min(1.)
+            });
+            if let Some(reason) = runner.blocked {
+                assert!(matches!(reason, Blocked::Slope(_)));
+                assert!(follow.detour(world, at), "no detour at {at:?}");
+                repaired = true;
+            }
+        }
+        let peer = *samples.last().unwrap();
+        assert!(distance([runner.x, runner.y], peer) <= 2.01);
+        repaired
+    }
+
+    #[test]
+    fn follow_finishes_the_bend_and_repairs_a_short_crossing() {
+        let hill = Ground(|x: f64, _| Some((1.8 * x) as f32));
+        let bend = [0., 0.008];
+        let mut f = crate::adventure_follow::Follow::start("a", [0., 0.], bend).unwrap();
+        assert!(f.observe(Some([0.03, 0.008])));
+        assert!(f.observe(Some([0.03, 4.])));
+        assert_eq!(f.steering([0., 0.]), Some((0., 0.008)));
+        assert!(follow_leg(&hill, bend, &[[0.03, 0.008], [0.03, 4.]]));
+        assert!(switchback(&hill, bend, [0.03, 0.008], |_| false).is_none());
+        assert!(switchback(&hill, bend, bend, |_| true).is_none());
+    }
+
     #[test]
     #[ignore = "requires generated Maladeta tiles"]
     fn pic_penjat() {
@@ -219,29 +270,48 @@ mod tests {
         let here = [2524.3, 5666.];
         let heading = 239_f64.to_radians();
         let peer = [here[0] + 8. * heading.sin(), here[1] + 8. * heading.cos()];
-        let mut follow = crate::adventure_follow::Follow::start("leader", here, peer).unwrap();
-        let keys = RunKeys {
-            forward: true,
-            ..Default::default()
-        };
-        let mut runner = FreeRunner::new(here[0], here[1], 0.);
-        let mut repaired = false;
-        for _ in 0..500 {
-            let at = [runner.x, runner.y];
-            let Some((dir, remaining)) = follow.steering(at) else {
-                break;
-            };
-            free_step_with(&mut runner, keys, dir, None, 0.1, &world, |_, _, _, _| {
-                (remaining / 0.1).min(1.)
-            });
-            if let Some(reason) = runner.blocked {
-                assert!(matches!(reason, Blocked::Slope(_)));
-                assert!(follow.detour(&world, at));
-                repaired = true;
-            }
+        assert!(follow_leg(&world, here, &[peer]));
+        // Recorded stops, two samples straddling each turn and the leader beyond the gap.
+        for [start, bend, exit, ahead] in [
+            [
+                [2541.542556, 5596.147813],
+                [2541.535766, 5596.141023],
+                [2541.506665, 5596.147601],
+                [2540.698760, 5598.250457],
+            ],
+            [
+                [2437.959190, 5664.060766],
+                [2437.957113, 5664.066558],
+                [2437.914998, 5664.060004],
+                [2435.781848, 5663.295049],
+            ],
+            [
+                [2430.178687, 5661.285736],
+                [2430.171038, 5661.282993],
+                [2430.145623, 5661.298812],
+                [2429.380840, 5663.417059],
+            ],
+            [
+                [2400.894197, 5669.233155],
+                [2400.886963, 5669.230570],
+                [2400.870943, 5669.256079],
+                [2400.110339, 5671.383917],
+            ],
+            [
+                [2397.046251, 5687.862737],
+                [2397.045589, 5687.870297],
+                [2397.025361, 5687.895329],
+                [2395.029989, 5686.850008],
+            ],
+            [
+                [2377.924825, 5680.963346],
+                [2377.917254, 5680.961878],
+                [2377.887052, 5680.979498],
+                [2377.454967, 5683.211772],
+            ],
+        ] {
+            follow_leg(&world, start, &[bend, exit, ahead]);
         }
-        assert!(repaired);
-        assert!(distance([runner.x, runner.y], peer) <= 2.01);
         // Recorded position at the first refusal on the direct summit leg.
         walk(
             &world,
