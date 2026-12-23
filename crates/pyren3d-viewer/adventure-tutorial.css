@@ -1,0 +1,146 @@
+#av-tutorial {
+  box-sizing: border-box;
+  color: #f5f9fe;
+  text-align: left;
+  font: 500 14px/1.42 Inter, system-ui, sans-serif;
+  background: #0c2032f7;
+  border: 1px solid #6b8193;
+  border-radius: 17px;
+  padding: 10px 15px 12px;
+  box-shadow: 0 8px 26px #04142240;
+  color-scheme: dark;
+  overflow: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}
+body > #av-tutorial {
+  position: fixed;
+  z-index: 31;
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(86px + env(safe-area-inset-top));
+  width: min(390px, 42vw);
+  max-height: 36dvh;
+}
+body > #av-tutorial[data-mode=welcome] {
+  top: 44%;
+  transform: translate(-50%,-50%);
+  width: min(420px, 94vw);
+  max-height: 76dvh;
+  padding: 20px;
+}
+dialog > #av-tutorial {
+  flex: none;
+  border: none;
+  border-radius: 0;
+  border-bottom: 1px solid #537188;
+  max-height: 28dvh;
+  padding: 5px 14px 8px;
+  background: #142d41;
+  box-shadow: none;
+}
+#av-tutorial > div {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+#av-tutorial .trail-brand {
+  color: #ffb680;
+  font-weight: 700;
+  gap: 9px;
+  flex-wrap: nowrap;
+}
+#av-tutorial .trail-brand img { border-radius: 9px; }
+#av-tutorial .trail-line { justify-content: space-between; flex-wrap: nowrap; }
+#av-tutorial h2 { font-size: 21px; line-height: 1.15; margin: 14px 0 8px; }
+#av-tutorial strong { font-size: 16px; color: #ffb680; display: block; }
+#av-tutorial p { margin: 6px 0 10px; color: #e0edf5; }
+#av-tutorial progress {
+  display: block;
+  width: 100%;
+  height: 5px;
+  border: none;
+  accent-color: #ff914c;
+}
+#av-tutorial button {
+  appearance: none;
+  background: #253f55;
+  color: #f1f8ff;
+  cursor: pointer;
+  padding: 6px 10px;
+  min-height: 38px;
+  border-radius: 10px;
+  border: 1px solid #ffffff20;
+  font: 650 13px/1.2 Inter, system-ui, sans-serif;
+  touch-action: manipulation;
+}
+#av-tutorial button:hover { filter: brightness(1.2); }
+#av-tutorial button:is([data-lesson=start],[data-lesson=loop],[data-lesson=book],[data-lesson=pack],[data-lesson=feats],[data-lesson=outings]) {
+  color: #1a2028;
+  background: #ff9a57;
+}
+#av-tutorial button[data-lesson=fold] { font-size: 21px; min-width: 38px; padding: 2px; }
+#av-tutorial button:is([data-lesson=pause],[data-lesson=stop]) { border-color: transparent; background: transparent; }
+[data-lesson-target]:not(:focus-visible) {
+  outline: 3px solid #ff8a36 !important;
+  outline-offset: -2px;
+  box-shadow: 0 0 0 4px #ff8a364d !important;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #av-tutorial .trail-line strong { animation: lesson-in .3s ease-out; }
+  @keyframes lesson-in { from { opacity: .4; transform: translateY(4px); } }
+}
+.trail-guide { padding: 4px; }
+.trail-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.trail-guide details { border-top: 1px solid var(--av-line); padding: 6px 0; }
+.trail-guide summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 650;
+  min-height: 50px;
+  cursor: pointer;
+}
+.trail-guide summary::-webkit-details-marker { display: none; }
+.trail-guide summary::after { content: "+"; color: var(--av-gold); font-size: 21px; margin-left: auto; }
+.trail-guide details[open] summary::after { content: "−"; }
+.trail-guide summary svg { flex: none; width: 48px; height: 42px; }
+.trail-guide p { color: #c6d9e8; }
+.trail-guide b { color: #ffb680; display: block; }
+@media (max-width: 800px), (max-height: 510px) {
+  body > #av-tutorial { width: min(350px, 94vw); top: calc(138px + env(safe-area-inset-top)); }
+  #av-tutorial { font-size: 13px; padding: 5px 10px 8px; }
+  #av-tutorial strong { font-size: 14px; }
+  #av-tutorial button { min-height: 42px; }
+  #av-tutorial p { margin: 4px 0 7px; }
+  #av-dialog .av-pages button { font-size: clamp(11px, 3.45vw, 14px); }
+}
+@media (max-height: 510px) {
+  body > #av-tutorial { top: 64px; max-height: 44dvh; width: min(340px, 46vw); }
+  dialog > #av-tutorial { max-height: 25dvh; }
+}
+#av-tutorial progress::-webkit-progress-bar { background: #394e61; border-radius: 4px; }
+#av-tutorial progress::-webkit-progress-value { background: #ff9554; border-radius: 4px; }
+@media (max-width: 600px) and (orientation: portrait) {
+  body[data-mobile] > #av-tutorial:not([data-mode=welcome]) {
+    top: calc(122px + env(safe-area-inset-top));
+    left: 10px;
+    transform: none;
+    width: calc(100vw - 106px);
+    max-height: 31dvh;
+  }
+}
+body:has(> #av-tutorial) #av-quick #av-celebration { top: 43dvh; }
+#av-tutorial[data-mode=playing] .trail-line strong { color: #ffb680; }
+@media (max-width: 430px) {
+  #av-tutorial[data-mode=playing] button { padding-inline: 7px; }
+  body > #av-tutorial[data-mode=playing] > div:last-child { gap: 3px; }
+  #av-room:has(> #av-tutorial) .hut-pan { flex-basis: 210px; }
+}
+dialog > #av-tutorial[data-mode=choice] { max-height: 46dvh; }
+#av-tutorial[data-mode=choice] h2 { font-size: 17px; margin: 6px 0 10px; }
+@media (max-width: 600px) {
+  #av-tutorial[data-mode=choice] > div:last-child { display: grid; grid-template-columns: repeat(2, 1fr); }
+  #av-tutorial[data-mode=choice] button { padding-inline: 5px; height: 100%; }
+}

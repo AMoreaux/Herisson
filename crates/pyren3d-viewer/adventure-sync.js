@@ -500,14 +500,18 @@ export async function startAdventure(createAvatar, valid = () => true) {
   function localSummary() {
     return summary(replica.read(), localStorage.getItem(keyOf(owner, "date")));
   }
-  function relaunch() {
+  function join(avatar, created = !!avatar) {
+    command("join-adventure", { avatar });
+    joined = true;
+    window.dispatchEvent(new CustomEvent("adventure-joined", { detail: { created } }));
+  }
+  function relaunch(created = false) {
     if (!joined) return;
     const paused = command("hud-now").paused;
     document.getElementById("av-dialog")?.close();
     command("leave-adventure", { discard: true });
     joined = false;
-    command("join-adventure");
-    joined = true;
+    join(undefined, created);
     if (paused && !command("hud-now").paused) command("hud-control", { name: "pause" });
   }
 
@@ -773,7 +777,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
         // confirmations. A newer checkpoint on a second device wins the CAS.
         await replica.replace(payload, replica.receipt);
         check();
-        relaunch();
+        relaunch(true);
       }
     } catch (error) {
       if (active()) await ask("Action interrompue", [error.message || retryMessage], [["", "Fermer"]]);
@@ -895,8 +899,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
       },
       { signal },
     );
-    command("join-adventure", { avatar });
-    joined = true;
+    join(avatar);
     document.body.dataset.adventure = "";
     if (remote) {
       window.addEventListener("visibilitychange", () => {

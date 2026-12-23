@@ -32,6 +32,8 @@ try {
       const payload = x => JSON.stringify({ runner: { x, y: 1 }, simulation: {} });
       window.key = saveKey("alice");
       window.events = [];
+      window.joins = [];
+      window.addEventListener("adventure-joined", ({ detail }) => joins.push(detail.created));
       window.fetch = async (_, options) => {
         const f = JSON.parse(options.body);
         events.push(f.p_action || "sync");
@@ -58,6 +60,7 @@ try {
     await page.waitForFunction(() => JSON.parse(localStorage.getItem(key)).runner.x === 5);
     assert.deepEqual(await page.evaluate(() => events.filter(e => e !== "validate-adventure").slice(0, 3)),
       ["claim", "takeover", "join-adventure"]);
+    assert.deepEqual(await page.evaluate(() => joins), [false, false]);
     await page.context().setOffline(true);
     await page.evaluate(async () => {
       await managing;

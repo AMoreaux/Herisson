@@ -217,7 +217,7 @@ export function adventurePanorama(viewport) {
 
   return (state, blocked) => {
     if (!panoramaReady(state) || blocked || document.hidden || document.querySelector(
-      "dialog[open], :is(:popover-open), #credits-box[open], #race-hud :focus-visible, #av-quick :focus-visible, " +
+      "#av-tutorial[data-mode=playing], #av-tutorial[data-mode=welcome], dialog[open], :is(:popover-open), #credits-box[open], #race-hud :focus-visible, #av-quick :focus-visible, " +
       "#rh-navigation > .rh-fold[aria-expanded=true] ~ #rh-stats-info :is(#av-expedition, #party-actions):not([hidden]), " +
       "#rh-sheet-body:not([hidden]) #rh-field:not([data-inactive]) :is(#av-expedition, #party-actions):not([hidden]), " +
       "#viewport:active, #help:not([hidden]), #fiche:not([hidden]), #trail-card:not([hidden]), " +
@@ -357,5 +357,5 @@ export function adventureSheet(sheet, content, viewport, icon, drawer, panel) {
     sheet.style.translate = "";
     if (active) fold(false);
   }
-  return { reset, map };
+  return { reset, map, fold };
 }

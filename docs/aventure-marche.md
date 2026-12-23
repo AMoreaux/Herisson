@@ -14,6 +14,23 @@ En Poursuite et en Drone, glisse pour tourner la caméra. Pince l’écran ou ut
 
 Un compte Strava ou COROS est nécessaire. Si la synchronisation est indisponible, tu peux reprendre la copie locale de ton compte. Sans copie locale, choisis **Réessayer** ou **Retour à l’accueil**.
 
+## Mes premiers pas dans les Pyrénées
+
+À la création d’un personnage, choisis **Commencer le tutoriel** ou **Explorer librement**. Une partie existante s’ouvre sans nouvelle introduction. Dans **Carnet > Guide**, tu peux commencer ou reprendre le tutoriel, le rejouer et activer ou couper les conseils en chemin. Les quinze chapitres illustrés donnent accès aux commandes du jeu et aux conseils déjà rencontrés.
+
+Les dix étapes se déroulent dans ta partie. Les actions ont leurs effets habituels. Le tutoriel ne dépense rien pour toi, ne change pas tes objectifs et n’ajoute pas de récompense.
+
+1. Tourne la caméra ou change de vue, puis avance de quelques mètres. Sur téléphone, le volet se replie pour dégager le terrain et s’ouvre sur le guidage quand tu en as besoin.
+2. Choisis **Rejoindre**, puis **Entrer au refuge**. Ouvre ton équipement, sélectionne ta flasque et bois une gorgée. Reviens à la liste pour remplir ta flasque.
+3. Vérifie les provisions et lance la **Boucle de l’Hospice**. Si tu as déjà le succès des 1 km, le guide propose la **Boucle des prairies**. Ajuste ta consigne, puis ouvre le carnet.
+4. Si tu souhaites un bilan, choisis **Démarrer une sortie** dans **Activité et guidage**. Le guidage seul ne lance pas l’enregistrement. À 1 km cumulé, consulte tes exploits. Termine l’enregistrement si tu en as lancé un, entre au refuge et ouvre le **Journal**. Le gardien propose ensuite une autre boucle, l’isard, un sommet ou l’exploration libre.
+
+Le bouton **−** réduit la consigne. **Passer** saute une étape et **Suspendre** masque le tutoriel sans interrompre la marche. Si tu as bu pendant le tutoriel puis rempli ta flasque pendant la suspension, la reprise passe directement au choix de la boucle. Lors d’une reprise loin de l’Hospice ou sans l’équipement demandé, passe les étapes qui ne correspondent plus à ta situation. Rejouer ne déplace pas le personnage.
+
+Ce navigateur conserve les étapes et les conseils lus pour chaque personnage de chaque compte. Si tu restaures un autre personnage, tu retrouves ses propres étapes. Ces données restent indépendantes de la sauvegarde et ne suivent pas le personnage sur un autre appareil. Les anciens réglages sans identifiant de personnage sont ignorés.
+
+Les conseils apparaissent seulement tant que la situation le justifie. Par exemple, si tu t’éloignes d’une source avant la fin d’une étape, le conseil sur le remplissage reste disponible dans le guide. En cas d’imprévu, le conseil figure sous les choix de décision.
+
 ## Regarder le paysage
 
 En 3D, tu peux repérer les lacs depuis le sentier. Par temps calme, les sommets et le ciel se reflètent dans l’eau. Le vent et la pluie troublent le reflet. Au-delà de 500 m de la caméra, le reflet s’estompe progressivement jusqu’à 1 200 m pour limiter le coût du rendu. Le lac reste visible. Sur la carte, les lacs restent indiqués en bleu pour faciliter la lecture de l’itinéraire.
