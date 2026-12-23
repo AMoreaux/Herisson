@@ -8,68 +8,7 @@ use crate::aventure::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-#[derive(Clone, Copy)]
-enum WallKind {
-    Rock(u16),
-    Ice,
-}
-
-struct Route {
-    id: &'static str,
-    name: &'static str,
-    kind: WallKind,
-    difficulty: f64,
-    anchors: &'static [[f64; 3]],
-}
-
-impl Route {
-    fn ice(&self) -> bool {
-        matches!(self.kind, WallKind::Ice)
-    }
-    fn rope(&self) -> Option<u16> {
-        match self.kind {
-            WallKind::Rock(m) => Some(m),
-            WallKind::Ice => None,
-        }
-    }
-}
-
-const ROUTES: &[Route] = &[
-    Route {
-        id: "dalles",
-        name: "Les Dalles claires",
-        kind: WallKind::Rock(40),
-        difficulty: 0.45,
-        anchors: &[
-            [2576.92, 5589.85, 1727.25],
-            [2566.92, 5589.85, 1738.68],
-            [2556.92, 5589.85, 1750.60],
-        ],
-    },
-    Route {
-        id: "pilier",
-        name: "Le Pilier roux",
-        kind: WallKind::Rock(60),
-        difficulty: 0.75,
-        anchors: &[
-            [-487.02, 5341.02, 1856.99],
-            [-494.02, 5334.02, 1870.81],
-            [-501.02, 5327.02, 1884.56],
-            [-508.02, 5320.02, 1898.21],
-        ],
-    },
-    Route {
-        id: "rideau-bleu",
-        name: "Le Rideau bleu",
-        kind: WallKind::Ice,
-        difficulty: 0.7,
-        anchors: &[
-            [-3691.15, 5583.19, 2277.03],
-            [-3684.15, 5576.19, 2292.67],
-            [-3677.15, 5569.19, 2307.75],
-        ],
-    },
-];
+use super::routes::ROUTES;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

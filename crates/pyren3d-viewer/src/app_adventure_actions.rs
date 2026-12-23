@@ -619,7 +619,9 @@ impl App {
                 .ok_or(UNKNOWN);
         }
         if op == "sacs-map" {
-            return Ok(json!({"xy":Journey::SACS_START,"routes":Journey::rock_routes()}));
+            return Ok(
+                json!({"xy":Journey::SACS_START,"name":Journey::SACS_NAME,"routes":Journey::rock_routes()}),
+            );
         }
         if matches!(op, "sacs" | "rock") {
             let order = if op == "sacs" {

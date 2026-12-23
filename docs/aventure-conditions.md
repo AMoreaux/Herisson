@@ -140,7 +140,7 @@ Sur **Les Dalles claires** et **Le Pilier roux**, forme une cordée confirmée e
 
 Le rappel ne donne pas droit à la retenue. Sur la via ferrata et la glace, les règles de groupe précédentes restent en vigueur. L’assurage n’ajoute ni dépense de matériel ni fatigue spécifique à l’assureur. La tension de corde continue de dépendre de la distance horizontale dans le jeu.
 
-La [migration d’assurage](../supabase/migrations/20261223110000_adventure_belay.sql) doit être appliquée après celles du suivi et des expéditions pour activer les commandes. Elle vérifie la place, le voisinage, la position au relais et la présence récente dans le groupe. Les trois coordonnées de relais sont à maintenir avec le [catalogue des voies](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/rock.rs). Sans suivi vérifié, le moteur local contrôle le kit et la position partagée reste déclarative.
+La [migration d’assurage](../supabase/migrations/20261223110000_adventure_belay.sql) doit être appliquée après celles du suivi et des expéditions pour activer les commandes. Elle vérifie la place, le voisinage, la position au relais et la présence récente dans le groupe. Le [test des relais](../scripts/test-adventure-belay.sql) présente chaque relais rocheux du catalogue à la fonction de groupe dans une base locale. Sans suivi vérifié, le moteur local contrôle le kit et la position partagée reste déclarative.
 
 En suivi vérifié, le serveur exige aussi un passage de l’assureur au même relais avec le kit prêt, confirmé par sa propre simulation dans les 15 dernières secondes réelles. Le délai de synchronisation peut retarder la confirmation. Le serveur ignore les pas antérieurs à l’activation et recontrôle le droit à la retenue avant l’écriture. Si l’assureur quitte son poste pendant le calcul, le lot est recalculé avec l’état actuel de la cordée. Les partenaires ne reçoivent ni inventaire privé ni tirage futur.
 
@@ -275,9 +275,25 @@ Le script crée une base temporaire privée, désactive l’écoute TCP et appli
 
 Les percentiles et le maximum mesurent la durée des appels locaux à PostgreSQL via `libpq`, en millisecondes. Les comptes, positions et sauvegardes sont synthétiques. Le parcours court accélère les déplacements pour atteindre les zones de contrôle. Les mesures excluent le réseau, l’authentification distante, la diffusion Realtime et le rendu 3D. Une erreur de requête ou un contrôle non satisfait interrompt le test.
 
+### Maintenir le catalogue des voies
+
+Le [catalogue version 1](../crates/pyren3d-terrain/voies.v1.json) regroupe les parois fictives et le câble de Sacs. Les coordonnées sont des triplets en mètres dans le repère du jeu, est, nord puis altitude, sur le relief de référence `maladeta-4`. Le câble reprend le chemin OpenStreetMap 379620529, © les contributeurs OpenStreetMap, ODbL. Ses sommets décrivent les segments du câble, y compris les courtes descentes. Seuls les points intérieurs des parois sont des relais.
+
+Le [compilateur du catalogue](../crates/pyren3d-terrain/voies.rs) produit les constantes Rust à la compilation. Le serveur et le navigateur embarquent les mêmes données, disponibles hors ligne. Une modification nécessite de reconstruire les deux exécutables. Le moteur conserve la responsabilité des règles de progression, de la météo, du matériel et des incidents.
+
+Pour ajouter une paroi au jeu, renseigner dans `walls` un identifiant unique en lettres minuscules et tirets, un nom, une difficulté de 0 à 1 et les points dans l’ordre de montée. Utiliser `kind: "ice"` pour la glace. Pour `kind: "rock"`, indiquer dans `ropeM` une longueur de corde entière de 60 m maximum, au moins deux fois la longueur en trois dimensions du plus long rappel. Les accès doivent rester distincts.
+
+Ajouter l’identifiant **à la fin** du [registre des sauvegardes](../crates/pyren3d-terrain/voies.ids.txt). Les trois premiers indices restent ceux des Dalles, du Pilier et du Rideau. Réordonner le JSON est permis. Réutiliser un indice ou déplacer un point peut invalider une partie en cours. Prévoir une migration des sauvegardes avant de modifier une géométrie existante. Sacs conserve son format de sauvegarde distinct.
+
+Pour un nouveau relais rocheux, prévoir aussi une migration SQL qui reconnaît sa position et sa clé `identifiant:numéro`, numérotée à partir de 1. La base vérifie indépendamment la position de l’assureur. Le catalogue ne modifie aucune base au moment de la compilation.
+
+- `cargo test --locked -p pyren3d-terrain --test voies` vérifie le format et la stabilité des indices.
+- `cargo test --locked -p pyren3d-terrain --lib -- wall_benchmark sacs_both_directions` contrôle les temps et les trajets.
+- Avec les tuiles de Maladeta, `cargo test --locked -p pyren3d-terrain --bin adventure camp_tests:: -- --ignored` rejoue les départs. Avec PostgreSQL local, `bash scripts/test-adventure-verified.sh` contrôle aussi les relais.
+
 ### Voies équipées et rappel
 
-Les [deux voies](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/rock.rs) sont fictives. Les repères, relais et exigences de matériel sont inventés pour le jeu. Ils ne donnent aucune indication sur les possibilités d’escalade sur place.
+Les deux voies rocheuses du [catalogue](../crates/pyren3d-terrain/voies.v1.json) sont fictives. Les repères, relais et exigences de matériel sont inventés pour le jeu. Ils ne donnent aucune indication sur les possibilités d’escalade sur place.
 
 | Voie | Longueurs | Relais intermédiaires | Corde minimale dans le jeu |
 | --- | ---: | ---: | ---: |

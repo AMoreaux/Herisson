@@ -30,6 +30,7 @@ pub use party::Party;
 mod rest;
 pub(super) use rest::ProjectedNight;
 mod rock;
+mod routes;
 mod sacs;
 pub use rock::{ClimbOrder, RockAction};
 mod skills;

@@ -25,7 +25,7 @@ async function exercise(samples) {
     if (op === "preview" && JSON.parse(raw).wall === "bypass") return JSON.stringify({access:{reason:"Détour fermé"}});
     if (op === "wall-plan") return JSON.stringify({ length: 31, gain: 23, seconds: 650, equipped: true });
     if (op === "sacs-map") return JSON.stringify({
-      xy: [-6588.65, -4540.09],
+      xy: [-6588.65, -4540.09], name: "Sacs · Catalogue",
       routes: [
         { id: "dalles", name: "Les Dalles claires", xy: [2577, 5590], rope: 40, total: 2 },
         { id: "rideau-bleu", name: "Le Rideau bleu", ice: true, total: 2, xy: [-3691, 5583] },
@@ -168,6 +168,7 @@ async function exercise(samples) {
   if (!at("#av-place").textContent.includes("Matériel prêt")) throw Error("Missing wall forecast");
   if (!at("#av-place").textContent.includes("Voie fictive") || !at("#av-place").textContent.includes("40 m")) throw Error("Missing route detail");
   at("#av-place .av-pin-go").click();
+  if (!at("#av-visit-sacs").textContent.includes("Sacs · Catalogue")) throw Error("Missing cable name");
   at("#av-visit-sacs").click();
   if (!at("#av-place").open || at("#av-place .av-pin-go").textContent !== "Indiquer le cap") throw Error("Missing Sacs approach");
   at("#av-place .av-pin-go").click();
