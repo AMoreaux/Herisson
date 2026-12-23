@@ -1,14 +1,15 @@
 //! Temporary pursuit of a visible player. Only the local walker decides pace
 //! and validates each step. No remote position becomes a saved GPS route.
+use crate::adventure_route::switchback;
+use pyren3d_terrain::aventure_atlas::distance;
+use pyren3d_terrain::trail_mode::speed::Terrain;
 use std::collections::VecDeque;
 
 type Point = [f64; 2];
 const GAP: f64 = 2.0;
 pub(crate) const NEAR: f64 = 30.;
 
-fn distance(a: Point, b: Point) -> f64 {
-    (a[0] - b[0]).hypot(a[1] - b[1])
-}
+const MAX_POINTS: usize = 128;
 
 pub(crate) struct Follow {
     pub id: String,
@@ -36,27 +37,55 @@ impl Follow {
     // accumulate an unbounded route while blocked or paused.
     pub fn observe(&mut self, peer: Option<Point>) -> bool {
         let Some(next) = peer else { return false };
-        let last = *self.path.back().unwrap();
+        let Some(&last) = self.path.back() else {
+            return false;
+        };
         let delta = distance(last, next);
         if delta >= 60. {
             return false;
         }
-        if delta < 0.5 {
-            *self.path.back_mut().unwrap() = next;
-        } else {
-            if self.path.len() >= 128 {
-                return false;
-            }
-            self.path.push_back(next);
+        if delta == 0. {
+            return true;
         }
+        // Compact straight runs only. Even tiny samples on either side of
+        // a hairpin must keep the turn, including a complete reversal.
+        let n = self.path.len();
+        if n >= 2 {
+            let prev = self.path[n - 2];
+            if distance(prev, last) + delta - distance(prev, next) < 1e-6 {
+                self.path[n - 1] = next;
+                return true;
+            }
+        }
+        if n >= MAX_POINTS {
+            return false;
+        }
+        self.path.push_back(next);
+        true
+    }
+
+    pub fn detour(&mut self, world: &impl Terrain, here: Point) -> bool {
+        let Some(&next) = self.path.front() else {
+            return false;
+        };
+        if self.path.len() + 2 > MAX_POINTS {
+            return false;
+        }
+        let Some([turn, join]) = switchback(world, here, next, |_| true) else {
+            return false;
+        };
+        if join != next {
+            self.path.push_front(join);
+        }
+        self.path.push_front(turn);
         true
     }
 
     pub fn steering(&mut self, here: Point) -> Option<(f64, f64)> {
-        while self.path.len() > 1 && distance(here, self.path[0]) < 0.25 {
+        while self.path.len() > 1 && distance(here, self.path[0]) <= 0.01 {
             self.path.pop_front();
         }
-        let [x, y] = self.path[0];
+        let &[x, y] = self.path.front()?;
         // Measure the spacing along the path, including short updates from
         // a roped partner. A new sample must not erase the entire gap.
         let mut gap = GAP;
@@ -102,6 +131,18 @@ mod tests {
         assert_eq!(f.steering([0., 4.]), Some((90., 3.)));
         assert!(f.observe(Some([8., 4.])));
         assert_eq!(f.steering([5., 4.]), Some((90., 1.)));
+    }
+
+    #[test]
+    fn small_samples_preserve_a_corner_and_a_reversal() {
+        let mut f = Follow::start("a", [0., 0.], [0., 2.]).unwrap();
+        for i in 1..=200 {
+            assert!(f.observe(Some([i as f64 / 10., 2.])));
+        }
+        assert!(f.observe(Some([19.9, 2.])));
+        assert_eq!(f.steering([0., 1.875]), Some((0., 0.125)));
+        assert_eq!(f.steering([0., 2.]).unwrap().0, 90.);
+        assert_eq!(f.path[0], [20., 2.]);
     }
 
     #[test]
