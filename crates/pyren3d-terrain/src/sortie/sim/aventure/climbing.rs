@@ -16,6 +16,8 @@ pub struct Pitch {
     pub technique: Technique,
     /// Explicit catalogue requirement, independent of geometry.
     pub required_rope_m: u16,
+    /// Set only by the route catalogue, never by a player action.
+    pub school: bool,
     /// Game difficulty, from 0 to 1 inclusive.
     pub difficulty: f64,
 }
@@ -120,12 +122,15 @@ impl Pitch {
             .ok_or(Block::Unavailable)?;
         let here = [sample.x, sample.y, sample.h];
         let left = self.remaining(here)?;
-        if !self.equipped(run, pack) {
+        if !self.equipped(run, pack, journey) {
             return Err(Block::Equipment);
         }
         Ok((here, left))
     }
-    pub(super) fn equipped(&self, run: &Sortie, pack: &Pack) -> bool {
+    pub(super) fn equipped(&self, run: &Sortie, pack: &Pack, journey: &super::Journey) -> bool {
+        if self.school && journey.school_kit {
+            return pack.hands().iter().all(Option::is_none);
+        }
         pack.climb_hands_ready(self.technique)
             && !run.rt.gear.as_ref().is_some_and(|g| {
                 g.equip.batons || (g.equip.piolet && !matches!(self.technique, Technique::SteepIce))

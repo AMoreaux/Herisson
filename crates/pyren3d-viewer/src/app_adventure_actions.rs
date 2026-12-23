@@ -1603,6 +1603,7 @@ impl App {
                     | "nap"
                     | "pitch"
                     | "fold"
+                    | "school-kit"
                     | "buy"
                     | "move"
                     | "equip-plan"

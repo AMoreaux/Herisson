@@ -21,6 +21,8 @@ struct Wall {
     kind: Kind,
     difficulty: f64,
     rope_m: Option<u16>,
+    #[serde(default)]
+    school: bool,
     anchors: Vec<[f64; 3]>,
 }
 
@@ -83,6 +85,11 @@ pub fn compile(json: &str, slots: &str) -> Result<String, String> {
             return Err(format!("{id}: identifiant invalide"));
         }
         validate(id, &wall.name, wall.difficulty, &wall.anchors)?;
+        if wall.school && wall.rope_m != Some(40) {
+            return Err(format!(
+                "{id}: le kit école exige une voie rocheuse de 40 m de corde"
+            ));
+        }
         match (&wall.kind, wall.rope_m) {
             (Kind::Rock, Some(1..=60)) | (Kind::Ice, None) => (),
             _ => return Err(format!("{id}: corde incompatible avec la technique")),
@@ -121,8 +128,8 @@ pub fn compile(json: &str, slots: &str) -> Result<String, String> {
         }
         writeln!(
             source,
-            "Route {{ id: {:?}, name: {:?}, rope_m: {:?}, difficulty: {:?}, anchors: &{:?} }},",
-            w.id, w.name, w.rope_m, w.difficulty, w.anchors
+            "Route {{ id: {:?}, name: {:?}, rope_m: {:?}, school: {}, difficulty: {:?}, anchors: &{:?} }},",
+            w.id, w.name, w.rope_m, w.school, w.difficulty, w.anchors
         )
         .unwrap();
     }

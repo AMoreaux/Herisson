@@ -67,6 +67,7 @@ impl Sacs {
             start,
             end,
             technique: Technique::ViaFerrata,
+            school: false,
             required_rope_m: 0,
             difficulty: SACS_DIFFICULTY,
         }

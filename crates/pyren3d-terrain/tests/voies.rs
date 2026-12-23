@@ -9,14 +9,15 @@ const IDS: &str = include_str!("../voies.ids.txt");
 #[test]
 fn legacy_saves_do_not_depend_on_json_order() {
     assert_eq!(
-        IDS.lines().take(6).collect::<Vec<_>>(),
+        IDS.lines().take(7).collect::<Vec<_>>(),
         [
             "dalles",
             "pilier",
             "rideau-bleu",
             "ecole",
             "eperon",
-            "orgues"
+            "orgues",
+            "prairie"
         ]
     );
     let mut reordered: Value = serde_json::from_str(DATA).unwrap();
@@ -31,6 +32,11 @@ fn legacy_saves_do_not_depend_on_json_order() {
 
 #[test]
 fn invalid_routes_never_reach_the_simulation() {
+    for index in [1, 2] {
+        let mut data: Value = serde_json::from_str(DATA).unwrap();
+        data["walls"][index]["school"] = json!(true);
+        assert!(voies::compile(&data.to_string(), IDS).is_err());
+    }
     for (path, value) in [
         ("/version", json!(2)),
         ("/terrain", json!("other")),

@@ -438,9 +438,9 @@ impl State {
                     .ok_or("Rejoins un point d’eau.")?;
                 self.pack.fill_at_source(run, untrusted)?;
             }
-            "buy" | "move" | "equip-plan" | "save" | "load" | "light" | "battery"
-            | "lantern-on" | "lantern-off" | "lantern-charge" | "cook" | "eat" | "drink"
-            | "cup" | "fill" => self.pack.perform(
+            "school-kit" | "buy" | "move" | "equip-plan" | "save" | "load" | "light"
+            | "battery" | "lantern-on" | "lantern-off" | "lantern-charge" | "cook" | "eat"
+            | "drink" | "cup" | "fill" => self.pack.perform(
                 run,
                 &mut self.journey,
                 None,

@@ -80,6 +80,7 @@ impl Wall {
                 Technique::EquippedRock
             },
             difficulty: r.difficulty,
+            school: r.school,
             required_rope_m: r.rope().unwrap_or(0),
         }
     }
@@ -166,7 +167,7 @@ impl Journey {
             .map(|r| {
                 json!({
                     "id": r.id, "name": r.name, "xy": &r.anchors[0][..2],
-                    "ice": r.ice(), "rope": r.rope(), "total": r.anchors.len()-1
+                    "school":r.school, "ice": r.ice(), "rope": r.rope(), "total": r.anchors.len()-1
                 })
             })
             .collect()
@@ -203,7 +204,7 @@ impl Journey {
             || self.stopped(run)
             || self.distress_cause(run).is_some()
             || pack.busy_s() != 0
-            || !w.pitch().equipped(run, pack)
+            || !w.pitch().equipped(run, pack, self)
         {
             return None;
         }
@@ -218,7 +219,7 @@ impl Journey {
         let w = self.rock.or_else(|| Wall::entrance(here(run)?))?;
         let r = ROUTES.get(w.route)?;
         Some(json!({
-            "name": r.name, "action": w.action, "section": w.edge + usize::from(w.action != Rest),
+            "name": r.name, "school":r.school,"schoolKit":r.school && self.school_kit, "action": w.action, "section": w.edge + usize::from(w.action != Rest),
             "total": w.last(), "rope": r.rope(), "ice": r.ice(), "closure": self.wall_closure(w)
         }))
     }
@@ -344,6 +345,9 @@ impl Journey {
 }
 fn reason(b: Block, w: Wall) -> &'static str {
     match b {
+        Block::Equipment if ROUTES[w.route].school => {
+            "Libère tes deux mains. Sans kit personnel, réserve le prêt gratuit en boutique au refuge."
+        }
         Block::Equipment if ROUTES[w.route].ice() => {
             "Vérifie le kit Glace raide dans ton sac et le piolet en main."
         }
@@ -422,6 +426,69 @@ mod tests {
         }
         panic!("missing anchor");
     }
+    #[test]
+    fn school_loan_is_free_scoped_and_survives_pitch_resume() {
+        let hut = crate::aventure_atlas::FIRST_HUT;
+        for r in ROUTES.iter().filter(|r| r.school) {
+            let (mut j, mut run, mut pack) = equipped(r.anchors[0], &[]);
+            let before = serde_json::to_value(&pack).unwrap();
+            let balance = j.drops;
+            let order = ClimbOrder::Rock(Climb);
+            assert!(j.check_climb(&run, &pack, order).is_err());
+            let request = json!({"op":"school-kit","reserve":true});
+            assert!(pack
+                .perform(&mut run, &mut j, None, None, false, &request)
+                .is_err());
+            assert!(!j.school_kit);
+            pack.perform(
+                &mut run,
+                &mut j,
+                Some(&Default::default()),
+                Some(hut),
+                false,
+                &request,
+            )
+            .unwrap();
+            assert_eq!(j.drops, balance);
+            assert_eq!(serde_json::to_value(&pack).unwrap(), before);
+            for route in ROUTES {
+                let plan = j.wall_plan(&run, &pack, route.id).unwrap();
+                assert_eq!(plan["equipped"], route.school);
+            }
+            for action in [Climb, Rappel] {
+                for _ in 1..r.anchors.len() {
+                    j.step_climb(&mut run, &mut pack, ClimbOrder::Rock(action), false)
+                        .unwrap();
+                    resume(&mut j, &mut run, &mut pack);
+                    travel(&mut j, &mut run, &mut pack, action);
+                }
+            }
+            assert_eq!(here(&run), Some(r.anchors[0]));
+            j.enter_hut(&mut run, &mut pack, hut).unwrap();
+            assert!(!j.school_kit);
+        }
+    }
+
+    #[test]
+    fn school_loan_still_requires_free_hands() {
+        let r = ROUTES.iter().find(|r| r.school).unwrap();
+        let bar = "clif-bar-chocolate-chip";
+        let (mut j, mut run, mut pack) = equipped(r.anchors[0], &["sac-rando-20", bar]);
+        j.school_kit = true;
+        let hut = Some(crate::aventure_atlas::FIRST_HUT);
+        pack.perform(
+            &mut run,
+            &mut j,
+            None,
+            hut,
+            false,
+            &json!({"op":"move","id":bar,"slot":"hand","side":"left"}),
+        )
+        .unwrap();
+        assert_eq!(pack.hands()[0], Some(bar));
+        assert_eq!(j.wall_plan(&run, &pack, r.id).unwrap()["equipped"], false);
+    }
+
     #[test]
     fn belay_requires_an_occupied_relay_and_an_adjacent_rock_pitch() {
         let (mut j, mut run, mut pack) = start(ROUTES[1].anchors[0], "corde-escalade-60");
@@ -609,11 +676,15 @@ mod tests {
         j.step_climb(&mut run, &mut pack, order, false).unwrap();
         let mut old = serde_json::to_value(&j).unwrap();
         old.as_object_mut().unwrap().remove("climb_log");
+        old.as_object_mut().unwrap().remove("school_kit");
         j = serde_json::from_value(old).unwrap();
+        assert!(!j.school_kit);
+        j.school_kit = true;
         assert!(j.valid(&run));
         let step = j.step_climb(&mut run, &mut pack, order, false).unwrap();
         assert_eq!(j.climb_history(), json!([]));
         assert!(j.rescue_free(&mut run, base));
+        assert!(!j.school_kit);
         assert_eq!(j.climb_revision(), 1);
         let h = j.climb_history();
         assert_eq!(h[0]["partial"], true);

@@ -472,6 +472,15 @@ test("compact shop renders only the requested panel and refreshes current offers
   assert.doesNotMatch(view(selection, { ...vendor, pack: { ...vendor.pack, shop: stock } }), /data-av="pay"/);
 });
 
+test("school loan is available only in the local guarded shop", () => {
+  const view = options => renderBook("shop", { ...vendor, ...options });
+  assert.match(view({}), /Prêt gratuit/);
+  assert.match(view({ journey: { schoolKit: true } }), /Annuler la réservation/);
+  assert.doesNotMatch(view({ store: vendor.here }), /school-kit/);
+  assert.doesNotMatch(view({ here: null }), /school-kit/);
+  assert.doesNotMatch(view({ here: { guarded: false } }), /school-kit/);
+});
+
 test("shop narrows by budget, accent-insensitive name, category and weight", () => {
   const view = (options) => renderBook("shop", { ...vendor, journey: { drops: 100 } }, options);
   assert.match(renderBook("shop", vendor), /Flasque/);

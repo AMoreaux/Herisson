@@ -680,6 +680,9 @@ impl Journey {
         self.climb_log.interrupt();
         self.sacs = None;
         self.rock = None;
+        if interrupted {
+            self.school_kit = false;
+        }
         self.outing = Outing::default();
         self.events = events::Events::default();
         self.approval = None;
