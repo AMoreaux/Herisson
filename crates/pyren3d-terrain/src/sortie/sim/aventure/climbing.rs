@@ -126,11 +126,13 @@ impl Pitch {
         Ok((here, left))
     }
     pub(super) fn equipped(&self, run: &Sortie, pack: &Pack) -> bool {
-        !run.rt.gear.as_ref().is_some_and(|g| {
-            g.equip.batons || (g.equip.piolet && !matches!(self.technique, Technique::SteepIce))
-        }) && pack
-            .climbing_kit(self.technique, self.required_rope_m)
-            .ready
+        pack.climb_hands_ready(self.technique)
+            && !run.rt.gear.as_ref().is_some_and(|g| {
+                g.equip.batons || (g.equip.piolet && !matches!(self.technique, Technique::SteepIce))
+            })
+            && pack
+                .climbing_kit(self.technique, self.required_rope_m)
+                .ready
     }
 
     pub(super) fn capacity(run: &Sortie) -> f64 {

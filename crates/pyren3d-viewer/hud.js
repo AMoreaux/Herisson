@@ -318,13 +318,12 @@ export function quickActions(s, buttons) {
       label: fill.raw ? "Remplir sans traiter · risque en buvant" : fill.tablet ? "Remplir avec une pastille" : fill.filter ? "Filtrer et remplir les flasques" : "Remplir les flasques",
       reason: !fill.allowed && "Emporte une flasque filtrante pour utiliser cette source",
     });
-    if (equipment?.handlingRope || equipment?.hands?.filter(Boolean).length === 2) {
-      for (const slot of Object.values(actions)) {
-        if (!slot.enabled || slot.item?.hose || slot.kind === "inspect") continue;
-        slot.enabled = false;
-        slot.handBlocked = true;
-        slot.label += " · Libère une main";
-      }
+    for (const slot of Object.values(actions)) {
+      const reason = slot.item?.handError || equipment?.handErrors?.[slot.kind];
+      if (!slot.enabled || !reason || slot.kind === "inspect") continue;
+      slot.enabled = false;
+      slot.handBlocked = reason;
+      slot.label += " · " + reason;
     }
     return actions;
   }
@@ -1236,7 +1235,7 @@ function init() {
     }
     const slot = quickActions(live, live.adventure ? [] : packActions())[action.slice("quick:".length)];
     if (slot?.handBlocked) {
-      supplyNotice = "Libère une main";
+      supplyNotice = slot.handBlocked;
       supplyUntil = performance.now() + 2200;
       return tick();
     }

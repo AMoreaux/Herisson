@@ -28,6 +28,7 @@ pub use scenery::CampFootprint;
 mod site;
 pub use site::{shelter_size, CampGround, CAMP_DISTANCE};
 mod hands;
+pub use hands::HandContext;
 mod storage;
 pub use storage::StorageAction;
 #[cfg(test)]
@@ -732,8 +733,8 @@ impl Pack {
         hot_meal: bool,
         cmd: &Value,
     ) -> Result<()> {
-        if journey.handling_rope() {
-            self.check_hands(cmd, true)?;
+        if journey.on_climb() {
+            self.hand_check(cmd, journey.hand_context())?;
         }
         if cmd["op"] == "buy" && cmd["id"] != "pastille-eau" {
             let item = cmd["id"].as_str().and_then(product).ok_or(UNKNOWN)?;
@@ -752,32 +753,6 @@ impl Pack {
         self.apply(run, &mut journey.drops, refuge, hot_meal, cmd)
     }
 
-    pub(super) fn check_hands(&self, cmd: &Value, rope: bool) -> Result<()> {
-        if !rope && self.hands().contains(&None) {
-            return Ok(());
-        }
-        match cmd["op"].as_str() {
-            Some("drink" | "eat" | "battery" | "blanket") => {
-                let id = self.action_items(cmd)[0];
-                if let Some(h) = self.stock.get(id).filter(|h| h.carried > 0) {
-                    if (cmd["op"] == "drink" && h.slot == Slot::Hose)
-                        || (!rope && h.slot == Slot::Hand && cmd["bottle"].is_null())
-                    {
-                        return Ok(());
-                    }
-                }
-            }
-            Some("fill" | "cup" | "light") => (),
-            Some("move")
-                if cmd["id"]
-                    .as_str()
-                    .and_then(product)
-                    .is_some_and(|p| matches!(p.kind, "lamp" | "crampons")) => {}
-            _ => return Ok(()),
-        }
-        Err("Libère une main.")
-    }
-
     /// Low-level transaction for validated actions, isolated previews and fixtures.
     pub fn apply(
         &mut self,
@@ -790,7 +765,14 @@ impl Pack {
         if self.busy_s() != 0 || run.rt.sleep.sleeping() || run.rt.paused {
             return Err(BUSY);
         }
-        self.check_hands(cmd, false)?;
+        self.hand_check(
+            cmd,
+            if shelter(refuge).is_some() {
+                HandContext::Shelter
+            } else {
+                HandContext::Walking
+            },
+        )?;
         if shelter(refuge).is_none() && storage::valid_action(cmd) && self.needs_access(cmd) {
             // Validate against a scratch simulation. Stock and physiology change
             // together when the timed retrieval finishes.
@@ -1063,6 +1045,7 @@ impl Pack {
         if self.busy_s() != 0 || run.rt.sleep.sleeping() || run.rt.paused {
             return Err(BUSY);
         }
+        self.hand_check(&serde_json::json!({"op":"fill"}), HandContext::Walking)?;
         let filtered = untrusted && run.rt.has_filter();
         let seconds = if filtered {
             run.rt.refill_filtered()?

@@ -1,6 +1,6 @@
 //! Inventory, shop offers and transfer previews share the authoritative rules.
 use super::super::Journey;
-use super::{catalog::products, product, shelter, Pack, Product, Slot, Sortie};
+use super::{catalog::products, product, shelter, HandContext, Pack, Product, Slot, Sortie};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
@@ -143,7 +143,7 @@ impl Pack {
 
     /// Only carried tools and supplies, without shop previews or the reserve.
     pub fn quick_gear(&self) -> Value {
-        let items: Vec<_> = self.carried().filter(|(p, _)| p.slots().contains(&Slot::Hand) || p.reservoir() || matches!(p.kind, "lamp" | "crampons" | "climbingRope"))
+        let items: Vec<_> = self.carried().filter(|(p, _)| p.slots().contains(&Slot::Hand) || p.reservoir() || matches!(p.kind, "lamp" | "crampons" | "climbingRope" | "binoculars"))
             .map(|(p, h)| {
                 let mut row = json!({"id":p.id,"name":p.name,"kind":p.kind,"slot":h.slot,"qty":h.carried,
                     "quick":self.quick_slot(h),"hose":h.slot==Slot::Hose,"capacityMl":p.capacity,"waterMl":h.water_ml,"untreated":h.untreated,"slots":p.slots()});
@@ -217,6 +217,22 @@ impl Pack {
         hot_meal: bool,
         view: PackView<'_>,
     ) -> Value {
+        let context = if shelter(refuge).is_some() {
+            HandContext::Shelter
+        } else {
+            HandContext::Walking
+        };
+        self.snapshot_for(run, refuge, hot_meal, view, context)
+    }
+
+    pub fn snapshot_for(
+        &self,
+        run: &Sortie,
+        refuge: Option<&str>,
+        hot_meal: bool,
+        view: PackView<'_>,
+        context: HandContext,
+    ) -> Value {
         let hut = shelter(refuge);
         let previews = matches!(
             view,
@@ -285,11 +301,6 @@ impl Pack {
                 if hut.is_none() && self.buried(h.slot) {
                     row["retrieveS"] = json!(self.access_seconds());
                 }
-                row["accessible"] = json!(
-                    h.carried > 0
-                        && (matches!(h.slot, Slot::Hand | Slot::Hose)
-                            || self.hands().contains(&None))
-                );
                 if h.slot == Slot::Hand {
                     row["side"] = json!(if self.hands()[0] == Some(p.id) {
                         "left"
@@ -353,6 +364,7 @@ impl Pack {
         } else {
             Vec::new()
         });
+        self.describe_hands(&mut result, context);
         result
     }
 

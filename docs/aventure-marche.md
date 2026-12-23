@@ -207,6 +207,12 @@ Balaie vers la droite pour accéder aux actions et à l’équipement, puis enco
 
 Dans le sac, place une gourde ou un aliment dans une main. Touche **Gauche** (1) ou **Droite** (2) pour boire ou manger ce que tu tiens. La quantité restante et le risque de nausée éventuel figurent sur chaque main. Une main libre, une gourde vide ou une poudre à préparer ouvre le sac. Un clic droit permet de ranger un objet. Fais glisser un objet tenu vers l’autre main pour échanger les prises. Les bâtons et la corde tenue occupent les deux mains. Chaque piolet en occupe une. Touche leur case pour les ranger. En escalade sur corde et en rappel, les mains restent prises jusqu’au relais.
 
+Une main suffit pour prendre une ration en poche, utiliser le GPS de randonnée ou régler la frontale. Il en faut deux pour changer la pile, chausser les crampons, monter la tente, utiliser les jumelles ou poser un pansement. Le tuyau permet de boire même les mains prises. Les secours restent accessibles.
+
+Pendant un passage technique, les cases des mains indiquent ce qui les mobilise. Si le sac est plein quand tu ranges un outil, la barre indique le volume à libérer et propose des déplacements possibles. Tu choisis chaque déplacement.
+
+Au refuge gardé ou au bivouac installé, tu poses temporairement tes outils pour boire, manger, remplir tes gourdes ou cuisiner. Tu retrouves ensuite les mêmes prises.
+
 ### Ranger son matériel en 3D
 
 Dans **Mon sac** ou dans **Équipement** au refuge, choisis **Sac**, **Veste** ou **Short** selon ce que tu portes. **Personnage** ramène à la tenue et à la liste habituelle. Glisse l’image d’un objet sur un repère numéroté ou sur la ligne correspondante. Tu peux aussi sélectionner l’objet puis activer une destination au clavier. Tourne le modèle avec le doigt, la souris, les flèches ou les boutons **Face** et **Dos**.

@@ -800,7 +800,7 @@ function useItem(i, s, reserve) {
       ops.push(main("blanket", "Déplier la couverture · 15 min de jeu", i.id));
     if (i.retrieveS) ops.push(note("Retirer et remettre le sac · " + i.retrieveS + " s de jeu"));
     if (i.accessible === false && (["food", "bottle", "battery", "lamp"].includes(i.kind) || i.id === "couverture")) {
-      ops.push(note("Libère une main."));
+      ops.push(note(i.handError || "Libère une main."));
     } else if (i.kind === "food" || i.kind === "bottle") ops.push(...additions(i, s.pack));
     if (i.kind === "bottle" && i.waterMl && i.accessible !== false) {
       const action = i.slot === "bag" && !i.hose ? "Sortir et boire" : "Boire une gorgée";

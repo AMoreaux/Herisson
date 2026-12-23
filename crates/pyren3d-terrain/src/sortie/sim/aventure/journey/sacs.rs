@@ -349,6 +349,7 @@ mod tests {
                 if !j.on_sacs() {
                     break;
                 }
+                assert_eq!(j.hand_context().activity(), Some("Câble"));
                 if tick == 63 || s.remaining_3d_m == 0. {
                     resume(&mut j, &mut run, &mut pack);
                 }
@@ -359,6 +360,7 @@ mod tests {
             }
             assert_eq!(vertex, LAST - from);
             assert!(!j.on_sacs());
+            assert!(j.hand_context().activity().is_none());
             let history = j.climb_history();
             assert_eq!(history.as_array().unwrap().len(), 1);
             assert_eq!(

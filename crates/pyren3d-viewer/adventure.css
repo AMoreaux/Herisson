@@ -2363,3 +2363,5 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
   .av-character .av-wear { grid-template-columns:62px minmax(0,1fr) 62px; }
   .av-dialog .av-feat-switch button { font-size:13px; padding-inline:3px; }
 }
+
+.av-dialog button[data-hand-error] { opacity: .58; cursor: help; }

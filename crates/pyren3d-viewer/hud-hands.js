@@ -1,4 +1,5 @@
 import { esc } from "./course.js";
+import { storageLabels } from "./adventure-drag.js";
 import { trackPanelDrag } from "./hud-layout.js";
 
 const sides = ["left", "right"];
@@ -10,7 +11,11 @@ const empty = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 
 export function equipmentSlots(gear, portions = []) {
   const slots = sides.map((key, index) => {
-    if (gear.handlingRope) return { key, item: gear.items.find(i => i.kind === "climbingRope"), active: true, text: "Corde", fixed: true };
+    if (gear.handActivity) {
+      const tool = gear.handTool && gear.items.find(i => i.id === gear.handTool);
+      const item = tool?.kind === "axe" ? gear.items.find(i => i.id === gear.hands[index]) : tool;
+      return { key, item, active: true, text: gear.handActivity, fixed: true };
+    }
     const item = gear.items.find(i => i.id === gear.hands[index]);
     const slot = { key, item, active: !!item };
     if (!item) return { ...slot, op: "pack", text: "Équiper" };
@@ -32,7 +37,7 @@ export function equipmentSlots(gear, portions = []) {
     const worn = item.slot === "worn";
     const lamp = key === "lamp";
     const text = lamp ? (worn ? modes[gear.light] : "Allumer") : worn ? "Chaussés" : "Rangés";
-    const blocked = gear.handlingRope || gear.hands.filter(Boolean).length === 2;
+    const blocked = item.handError;
     slots.push({ key, item, active: lamp ? !!gear.light : worn, text, blocked });
   }
   return slots;
@@ -52,6 +57,20 @@ async function draw(node, gear) {
 }
 
 export { art as pocketArt, draw as drawPocketItems };
+
+// Only offer moves already validated by the inventory. No automatic swaps.
+export function storageOptions(stock, item) {
+  const labels = { strap: "Fixation", pocket: "Porte-flasque", ...storageLabels, worn: "Équiper", reserve: "Coffre" };
+  const options = [];
+  for (const tool of stock) {
+    if (!tool.qty || (tool.id !== item.id && !["bag", "strap"].includes(tool.slot))) continue;
+    const dest = Object.keys(labels).find(slot =>
+      !["rear", "sideleft", "sideright", "waist", "hose", tool.slot].includes(slot)
+      && tool.moves?.some(m => m.slot === slot && !m.error));
+    if (dest) options.push({ tool, dest, label: labels[dest] });
+  }
+  return options.sort((a,b) => Number(b.tool.id === item.id) - Number(a.tool.id === item.id)).slice(0, 3);
+}
 
 export function mountHands(row, command, refresh, openPack) {
   const cells = row.querySelector(".rh-cells");
@@ -74,9 +93,10 @@ export function mountHands(row, command, refresh, openPack) {
   }
 
   function store(item) {
-    let moves;
+    let stock, moves;
     try {
-      moves = command("info", { view: "pack" }).pack.items.find(i => i.id === item.id)?.moves || [];
+      stock = command("info", { view: "pack" }).pack.items;
+      moves = stock.find(i => i.id === item.id)?.moves || [];
     } catch (error) {
       menu.close();
       return refresh(error.message);
@@ -85,17 +105,19 @@ export function mountHands(row, command, refresh, openPack) {
     const dest = storage.find(m => !m.error);
     if (!dest) {
       menu.close();
-      return refresh(storage[0]?.error || "Pas de place dans le sac.");
+      const anchor = cells.querySelector('[data-cell="' + slots.find(s => s.item?.id === item.id)?.key + '"]');
+      if (!anchor) return openPack(item.id);
+      return choose(anchor, anchor.dataset.cell, null, { stock, moves });
     }
     run("move", { id: item.id, slot: dest.slot });
   }
 
-  function choose(anchor, key, pocket) {
+  function choose(anchor, key, pocket, full) {
     clearTimeout(timer);
     if (locked || menu.open) return;
     const hand = sides.includes(key);
     const item = pocket || slots.find(slot => slot.key === key)?.item;
-    let title = pocket ? esc(item.name) : hand ? "Main " + labels[key].toLowerCase() : labels[key];
+    let title = full ? "Ranger · " + esc(item.name) : pocket ? esc(item.name) : hand ? "Main " + labels[key].toLowerCase() : labels[key];
     if (key === "lamp") title += " · " + item.chargePct + " % · " + Math.ceil(item.remainingS / 60) + " min" + (gear.light ? "" : " en éco");
     menu.innerHTML = `<header><strong id="rh-choice-title">${title}</strong><button aria-label="Fermer">×</button></header>`;
     menu.querySelector("button").onclick = () => menu.close();
@@ -106,7 +128,16 @@ export function mountHands(row, command, refresh, openPack) {
       button.onclick = action;
       menu.append(button);
     }
-    if (pocket) {
+    if (full) {
+      const bag = full.moves.find(m => m.slot === "bag");
+      const info = document.createElement("p");
+      info.textContent = bag?.excessMl ? "À libérer · " + bag.excessMl + " ml" : bag?.error || "Aucun rangement disponible.";
+      menu.append(info);
+      for (const { tool, dest, label } of storageOptions(full.stock, item)) {
+        option(tool.name + " → " + label, tool, () => run("move", { id: tool.id, slot: dest }));
+      }
+      option("Gérer le sac", null, () => { menu.close(); openPack(item.id); });
+    } else if (pocket) {
       let stock;
       try {
         stock = command("info", { view: "pack" }).pack.items.find(i => i.id === item.id && i.qty);
@@ -118,11 +149,11 @@ export function mountHands(row, command, refresh, openPack) {
       if (info.textContent) menu.append(info);
       if (stock.moves.some(m => m.slot === "hand" && !m.error)) {
         sides.forEach((side, i) => {
-          if (!gear.handlingRope && !gear.hands[i] && (stock.qty === 1 || (stock.qty === 2 && !gear.hands.some(Boolean)))) option("Main " + labels[side].toLowerCase(), item,
+          if (!gear.handActivity && !gear.hands[i] && (stock.qty === 1 || (stock.qty === 2 && !gear.hands.some(Boolean)))) option("Main " + labels[side].toLowerCase(), item,
             () => run("move", { id: item.id, slot: "hand", side }));
         });
       }
-      if (stock.moves.some(m => m.slot === "bag" && !m.error))
+      if (!gear.handActivity && stock.moves.some(m => m.slot === "bag" && !m.error))
         option("Ranger dans le sac", item, () => run("move", { id: item.id, slot: "bag" }));
       option("Fiche de l’objet", null, () => { menu.close(); openPack(item.id); });
     } else if (hand) {
@@ -165,7 +196,7 @@ export function mountHands(row, command, refresh, openPack) {
     const button = e.target.closest("[data-cell]");
     if (!button || locked || (ignoreClick && e.detail)) return;
     const key = button.dataset.cell;
-    if (button.ariaDisabled === "true") return refresh("Libère une main");
+    if (button.ariaDisabled === "true") return refresh(slots.find(slot => slot.key === key).blocked);
     if (!sides.includes(key)) return activate(key);
     const { op, item } = slots.find(slot => slot.key === key);
     if (["poles", "axe", "rope"].includes(item?.kind)) return store(item);
@@ -258,8 +289,8 @@ export function mountHands(row, command, refresh, openPack) {
       if (signature !== next) {
         signature = next;
         cells.innerHTML = slots.map(({ key, item, active, text, warning, blocked }) => {
-          const stow = !gear.handlingRope && ["poles", "axe", "rope"].includes(item?.kind);
-          const label = [...new Set([labels[key], item?.name, text, warning, blocked && "Libère une main", stow && "Ranger"].filter(Boolean))].join(" · ");
+          const stow = !gear.handActivity && ["poles", "axe", "rope"].includes(item?.kind);
+          const label = [...new Set([labels[key], item?.name, text, warning, blocked, stow && "Ranger"].filter(Boolean))].join(" · ");
           const index = keys.indexOf(key) + 1;
           const detail = key === "lamp" ? " " + item.chargePct + "%" : "";
           const shortcut = index <= 2 ? String(index) : "Shift+" + index;
@@ -271,7 +302,7 @@ export function mountHands(row, command, refresh, openPack) {
       }
       for (const button of cells.children) {
         const key = button.dataset.cell;
-        const disabled = locked || (gear.handlingRope && sides.includes(key));
+        const disabled = locked || (gear.handActivity && sides.includes(key));
         if (button.disabled !== !!disabled) button.disabled = !!disabled;
         const needed = key === "lamp" ? state.daylightS === 0 : key === "crampons" && state.quick.glacier;
         button.toggleAttribute("data-need", !!needed && !button.hasAttribute("data-active"));
