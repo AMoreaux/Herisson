@@ -53,15 +53,17 @@ def land_index():
 areas, kinds = land_index()
 
 
-def land(cx, cz):
-    ids = areas.query(box(cx - 129, cz - 129, cx + 129, cz + 129))
+def land(cx, cz, half=128):
+    side = half * 4 + 1
+    margin = half + 1
+    ids = areas.query(box(cx - margin, cz - margin, cx + margin, cz + margin))
     if not ids.size:
-        return np.zeros((513, 513), "u1")
+        return np.zeros((side, side), "u1")
     rings = sorted(((areas.geometries[i], kinds[i]) for i in ids), key=lambda p: p[1])
     return rasterize(
         rings,
-        out_shape=(513, 513),
-        transform=from_origin(cx - 128.25, cz - 128.25, 0.5, -0.5),
+        out_shape=(side, side),
+        transform=from_origin(cx - half - 0.25, cz - half - 0.25, 0.5, -0.5),
         dtype="uint8",
     )
 

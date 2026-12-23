@@ -958,6 +958,7 @@ dependencies = [
  "glam",
  "js-sys",
  "lunar-position",
+ "miniz_oxide",
  "pyren3d-terrain",
  "serde",
  "serde_json",

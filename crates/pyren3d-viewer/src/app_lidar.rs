@@ -1,6 +1,6 @@
-//! Static pilot or optional same-origin LiDAR service. Only the camera requests tiles. A late
-//! response can warm the cache, but cannot select a different destination.
-use super::{fetch_bytes, now_ms, App};
+//! Camera-local streaming. A request owns its inbox so a cancelled response
+//! cannot displace the current terrain, even after a return to the same key.
+use super::{now_ms, App};
 use crate::lidar::{self, Detail, Key, Patch, Surface};
 use glam::{Vec2, Vec3};
 use pyren3d_terrain::{build_mesh_strided, TileId};
@@ -8,7 +8,46 @@ use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
-type Arrival = (Key, Option<Patch>);
+use wasm_bindgen::JsCast;
+use wasm_bindgen_futures::JsFuture;
+
+struct Request {
+    key: Key,
+    expires: f64,
+    controller: web_sys::AbortController,
+    result: Rc<RefCell<Option<Option<Patch>>>>,
+}
+
+impl Drop for Request {
+    fn drop(&mut self) {
+        self.controller.abort();
+    }
+}
+
+async fn download(url: &str, signal: web_sys::AbortSignal) -> Option<Vec<u8>> {
+    let init = web_sys::RequestInit::new();
+    init.set_signal(Some(&signal));
+    init.set_credentials(web_sys::RequestCredentials::Omit);
+    let response: web_sys::Response =
+        JsFuture::from(web_sys::window()?.fetch_with_str_and_init(url, &init))
+            .await
+            .ok()?
+            .dyn_into()
+            .ok()?;
+    if !response.ok() {
+        return None;
+    }
+    let buffer = JsFuture::from(response.array_buffer().ok()?).await.ok()?;
+    Some(js_sys::Uint8Array::new(&buffer).to_vec())
+}
+
+fn pack_base() -> String {
+    web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.document_element())
+        .and_then(|html| html.get_attribute("data-lidar"))
+        .unwrap_or_default()
+}
 
 struct Tile {
     center: Vec2,
@@ -21,9 +60,11 @@ struct Tile {
 #[derive(Default)]
 pub(super) struct Stream {
     active: bool,
-    pending: Vec<Key>,
-    failed: Option<(Key, f64)>,
-    inbox: Rc<RefCell<Vec<Arrival>>>,
+    base: Option<String>,
+    previous: Option<Vec2>,
+    pending: Option<Request>,
+    failed: HashMap<Key, f64>,
+    pub budget: lidar::Budget,
     cache: VecDeque<Patch>,
     tiles: HashMap<TileId, Tile>,
     stride: u32,
@@ -57,6 +98,12 @@ impl Stream {
         self.active = false;
         self.stones = 0;
     }
+    fn stop(&mut self) {
+        self.clear();
+        self.previous = None;
+        self.pending = None;
+        self.cache.clear();
+    }
     fn report(&mut self, status: &'static str) {
         if self.status == status {
             return;
@@ -69,54 +116,90 @@ impl Stream {
             node.set_text_content(Some(status));
         }
     }
-    fn poll(&mut self, position: Vec2) {
-        for (k, result) in self.inbox.borrow_mut().drain(..) {
-            self.pending.retain(|p| *p != k);
-            if let Some(patch) = result {
-                self.cache.push_back(patch);
-            } else {
-                self.failed = Some((k, now_ms() + 15000.));
+    fn request(&mut self, key: Key, mobile: bool, now: f64) -> bool {
+        let base = self.base.as_deref().unwrap_or_default();
+        let packed = !base.is_empty();
+        let url = if packed {
+            let ext = if mobile { "m" } else { "h" };
+            format!("{base}/{}_{}.{ext}", key.0, key.1)
+        } else if option_env!("HERISSON_LIDAR") == Some("1") {
+            format!("hd/{}/{}?v=2", key.0, key.1)
+        } else if let Some(url) = lidar::pilot_url(key) {
+            url
+        } else {
+            return false;
+        };
+        let Ok(controller) = web_sys::AbortController::new() else {
+            return false;
+        };
+        let signal = controller.signal();
+        let result = Rc::new(RefCell::new(None));
+        self.pending = Some(Request {
+            key,
+            controller,
+            expires: now + 12000.,
+            result: result.clone(),
+        });
+        wasm_bindgen_futures::spawn_local(async move {
+            let patch = download(&url, signal).await.and_then(|data| {
+                if packed {
+                    Patch::compact(key, &data, mobile)
+                } else {
+                    Patch::decode(key, data)
+                }
+            });
+            *result.borrow_mut() = Some(patch);
+        });
+        true
+    }
+
+    fn poll(&mut self, position: Vec2, mobile: bool) {
+        let now = now_ms();
+        let packed = !self.base.get_or_insert_with(pack_base).is_empty();
+        let key = if packed {
+            lidar::massif_key(position)
+        } else {
+            lidar::key(position)
+        };
+        let previous = self.previous.replace(position).unwrap_or(position);
+        self.failed.retain(|_, until| now < *until);
+        if let Some(request) = &self.pending {
+            let result = request.result.borrow_mut().take();
+            if result.is_some() || now >= request.expires {
+                if let Some(patch) = result.flatten() {
+                    // Keep the active window first until the camera crosses.
+                    self.cache.insert(self.cache.len().min(1), patch);
+                } else {
+                    self.failed.insert(request.key, now + 15000.);
+                }
+                self.pending = None;
             }
         }
-        let key = lidar::key(position);
         let hit = self.cache.iter().position(|p| p.key == key);
         let nearby = hit.or_else(|| {
             self.cache.iter().position(|p| {
-                let (x, z) = p.key;
-                (position - Vec2::new(x as f32, -(z as f32)))
-                    .abs()
-                    .max_element()
-                    < 85.
+                lidar::offset(p.key, position).abs().max_element() < if packed { 164. } else { 85. }
             })
         });
         self.active = nearby.is_some();
         if let Some(i) = nearby {
-            self.cache.swap(0, i)
+            self.cache.swap(0, i);
         }
-        while self.cache.len() > 4 {
-            self.cache.remove(1);
-        }
-        let blocked = self
-            .failed
-            .is_some_and(|(k, retry)| k == key && now_ms() < retry);
-        if hit.is_none() && !blocked && self.pending.len() < 2 && !self.pending.contains(&key) {
-            let url = if option_env!("HERISSON_LIDAR") == Some("1") {
-                format!("hd/{}/{}?v=2", key.0, key.1)
-            } else if let Some(url) = lidar::pilot_url(key) {
-                url
-            } else {
-                // In the static build an uncovered key is not a request failure.
-                self.active = false;
-                self.report("Relief régional");
-                return;
-            };
-            self.pending.push(key);
-            let inbox = self.inbox.clone();
-            wasm_bindgen_futures::spawn_local(async move {
-                let bytes = fetch_bytes(&url).await;
-                let patch = bytes.ok().and_then(|bytes| Patch::decode(key, bytes));
-                inbox.borrow_mut().push((key, patch));
-            });
+        self.cache.truncate(if mobile { 3 } else { 5 });
+        let mut blocked = self.failed.contains_key(&key);
+        if hit.is_none() {
+            if self.pending.as_ref().is_some_and(|r| r.key != key) {
+                self.pending = None;
+            }
+            if !blocked && self.pending.is_none() && !self.request(key, mobile, now) {
+                blocked = true;
+            }
+        } else if packed && self.pending.is_none() {
+            if let Some(next) = lidar::ahead(position, previous, mobile) {
+                if !self.failed.contains_key(&next) && !self.cache.iter().any(|p| p.key == next) {
+                    self.request(next, mobile, now);
+                }
+            }
         }
         let source = self.patch().map(|p| p.at(position).0);
         self.report(match source {
@@ -124,6 +207,7 @@ impl Stream {
             Some(2) => "LiDAR · PNOA",
             Some(3) => "LiDAR · IGN France",
             Some(4) => "LiDAR · ICGC",
+            Some(5) => "LiDAR · ICGC 2 m",
             None if !blocked => "Chargement du relief…",
             _ => "Relief régional",
         });
@@ -158,9 +242,12 @@ impl App {
         let eye = self.camera.position;
         let pos = Vec2::new(eye.x, eye.z);
         let stride = self.relief.stride();
-        let state = &mut self.relief.lidar;
         let detail = crate::relief::detail();
-        if state.stride != stride || state.detail != detail {
+        let mobile = self.mobile.is_some();
+        let budget = detail.budget(mobile, self.vegetation_tier() >= 3);
+        let state = &mut self.relief.lidar;
+        if state.stride != stride || state.detail != detail || state.budget != budget {
+            state.budget = budget;
             state.clear();
             state.revision += 1;
             state.stride = stride;
@@ -172,11 +259,11 @@ impl App {
             || pos.x.abs() > 9430.
             || pos.y.abs() > 9998.
         {
-            state.clear();
+            state.stop();
             state.report("LiDAR selon la zone au sol");
             return;
         }
-        state.poll(pos);
+        state.poll(pos, mobile);
         if !state.active {
             state.clear();
             return;
@@ -198,8 +285,8 @@ impl App {
         let before = state.tiles.len();
         state.tiles.retain(|id, t| {
             selected.contains(id)
-                && distance(*id) < detail.radius() + 10.
-                && (t.center - pos).length() < detail.radius()
+                && distance(*id) < budget.radius + 10.
+                && (t.center - pos).length() < budget.radius
         });
         if before != state.tiles.len() {
             state.revision += 1
@@ -212,11 +299,12 @@ impl App {
                 let step =
                     self.layout.tile_size(id.level) * stride as f64 / self.layout.segments as f64;
                 step <= 45.
-                    && distance(*id) < detail.radius()
-                    && state
-                        .tiles
-                        .get(id)
-                        .is_none_or(|t| t.key != key || t.center.distance(pos) > 8.)
+                    && distance(*id) < budget.radius
+                    && state.tiles.get(id).is_none_or(|t| {
+                        t.key != key
+                            || t.center.distance(pos)
+                                > (budget.radius * 0.45).min(if mobile { 10. } else { 8. })
+                    })
             })
             .min_by(|a, b| distance(*a).total_cmp(&distance(*b)))
         else {
@@ -230,7 +318,7 @@ impl App {
         };
         let count = cpu.surface_count;
         let Some(surface) =
-            lidar::refine(&mut cpu, self.layout.segments / stride, pos, detail, patch)
+            lidar::refine(&mut cpu, self.layout.segments / stride, pos, budget, patch)
         else {
             return;
         };

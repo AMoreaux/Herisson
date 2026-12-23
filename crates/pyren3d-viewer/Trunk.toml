@@ -29,6 +29,10 @@ fi
 
 # Complete the terrain, scanner and styles before stamping the offline
 # bundle. Trunk runs independent post_build hooks in parallel.
+if command -v node >/dev/null; then
+  node "$TRUNK_SOURCE_DIR/../../scripts/stage-lidar.mjs" "$TRUNK_STAGING_DIR" "$TRUNK_SOURCE_DIR/../../data/lidar"
+fi
+
 modules="$TRUNK_SOURCE_DIR/../../node_modules"
 if [ -f "$modules/qrcode-generator/dist/qrcode.mjs" ]; then
   cp "$modules/qrcode-generator/dist/qrcode.mjs" "$TRUNK_STAGING_DIR/qrcode.js"
