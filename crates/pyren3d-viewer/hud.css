@@ -1740,16 +1740,35 @@ body[data-adventure] #trail-pill:not([hidden]) {
 body[data-mobile][data-adventure] #trail-pill {
   top: calc(var(--top) + 60px) !important;
   width: max-content;
-  max-width: max(148px, 100vw - 340px);
   z-index: 10;
-  /* Below the camera controls, clear of the expanded gauges. */
   @media (orientation: portrait), (min-height: 541px) {
     top: calc(var(--top) + 116px) !important;
-    left: auto;
-    right: 10px;
+  }
+}
+/* Share the row below the toolbar with the compass and optional watch controls. */
+body[data-mobile][data-adventure]:not(:has(#race-hud[data-map])) {
+  --compass-right: 10px;
+  --compass-width: 76px;
+  &:has(#av-compass .av-fold:not([hidden])) { --compass-width: clamp(114px, 27vw + 38px, 144px); }
+  @media (orientation: landscape) and (max-height: 540px) {
+    --compass-right: 174px;
+    --compass-width: 54px;
+    & #trail-pill:not([hidden]) { padding-block: 4px; line-height: 17px; }
+  }
+  & #trail-pill {
+    left: 10px;
+    right: calc(var(--compass-right) + var(--compass-width) + 10px);
+    margin-inline: auto;
     transform: none;
-    width: 148px;
-    max-width: none;
+    max-width: calc(100vw - var(--compass-right) - var(--compass-width) - 30px);
+  }
+  &:has(#trail-pill:not([hidden])) {
+    & #av-quick #av-feed { margin-top: 64px; }
+    /* Leave two lines above a fully extended sheet on short screens. */
+    --sheet-clearance: 178px;
+    @media (orientation: landscape) and (max-height: 540px) {
+      --sheet-clearance: 110px;
+    }
   }
 }
 #rh-adv-clock:not([hidden]) {
@@ -2449,7 +2468,7 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile:ha
   max-width: 760px;
   /* The compass is at 24. Its map button must not capture the sheet grip. */
   z-index: 25;
-  max-height: calc(100dvh - var(--bottom) - var(--top) - 96px);
+  max-height: calc(100dvh - var(--bottom) - var(--top) - var(--sheet-clearance, 96px));
   & #rh-sheet-body:not([hidden]) {
     display: flex;
     flex-direction: column;
