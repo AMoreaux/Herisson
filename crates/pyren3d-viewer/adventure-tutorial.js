@@ -99,7 +99,7 @@ export function lesson(p, s, page, touch) {
       return ["Explore à ton rythme", "Ouvre le Carnet. Dans Collections, retrouve les lieux et les animaux découverts. Chacun rapporte des gouttes.", book];
     case 9:
       return km ? ["Ton premier kilomètre", "Consulte tes exploits. Au refuge, tu peux retirer un sac de 5 L dans le coffre.", page === "collections" ? '[data-av="feats"]' : '[data-av="collections"]', button("feats", "Exploits")] :
-        ["Cap sur 1 km", "Continue à marcher. " + (page ? "Ferme le carnet. Pour garder un bilan, choisis Démarrer une sortie dans Activité et guidage." : j.recording ? "Le point orange indique que tu enregistres la sortie. Tu peux suivre son profil dans Activité et guidage." : "Les kilomètres comptent toujours. Pour garder un bilan, choisis Démarrer une sortie."), page ? close : '[data-action="start"]'];
+        ["Cap sur 1 km", "Continue à marcher. " + (page ? "Ferme le carnet. Pour garder un bilan, choisis Enregistrer ma sortie dans Activité et guidage." : j.recording ? "Le point orange indique que tu enregistres la sortie. Tu peux suivre son profil dans Activité et guidage." : "Les kilomètres comptent toujours. Pour garder un bilan, choisis Enregistrer ma sortie."), page ? close : '[data-action="start"]'];
     case 10:
       return j.room ? ["Retrouve tes sorties", "Ouvre le Journal pour consulter tes bilans. Seules les sorties enregistrées et terminées y figurent. Une nuit complète applique ta progression.", '[data-av="outings"]', button("outings", "Journal")] :
         ["Retour au refuge", "Suis le chemin jusqu’à la porte et entre. Si tu enregistres une sortie, Terminer ouvre son bilan. Ton expédition peut continuer.", page ? close : "#av-goal"];

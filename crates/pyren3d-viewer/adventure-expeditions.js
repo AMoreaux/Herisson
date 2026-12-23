@@ -1,7 +1,7 @@
 import { esc } from "./course.js";
 import { accessText, actions, button, clock, conditionsSource, drop, drops, main, metres, note, num } from "./adventure-ui.js";
 import { nextGoals } from "./adventure-feed.js";
-import { art as productArt, routeKit, supplies, slotNames } from "./adventure-inventory.js";
+import { art as productArt, climbingLoan, routeKit, supplies, slotNames } from "./adventure-inventory.js";
 
 const specialties = {
   "refuge:way/220270171": [
@@ -220,7 +220,7 @@ function pin(s, site) {
   if (s.canPropose && !s.journey.pin && !held(s) && site.kind !== "loop")
     return button("pin", "En solo", site.id) + button("group-quest", "En groupe", site.id);
   const style = site.goal && !active ? 'class="av-primary"' : "";
-  return button("pin", active ? "Abandonner l’expédition" : s.journey.pin ? "Remplacer l’objectif" : "Démarrer l’expédition",
+  return button("pin", active ? "Abandonner l’expédition" : s.journey.pin ? "Remplacer l’objectif" : site.goal ? "Accepter le défi" : "Accepter sans partir",
     active ? "" : site.id, held(s) ? "disabled" : style);
 }
 
@@ -236,10 +236,10 @@ function expeditionHint(s, site) {
   if (s.preparingGoal === site.id) return note("Le groupe prépare cette expédition au refuge.");
   if (s.canPropose && !s.journey.pin && !held(s))
     return note("Démarrer en solo ou préparer le départ en groupe.");
-  if (!recording) return note("Le départ lancera aussi une sortie. L’expédition peut durer plusieurs sorties.");
+  if (!recording) return note("Accepter lance aussi l’enregistrement de la sortie.");
   return note(recording.paused
-    ? "Au départ de l’expédition, ta sortie restera en pause."
-    : "Ta sortie continuera sans remise à zéro des compteurs.");
+    ? "Enregistrement en pause."
+    : "Enregistrement en cours · Chrono conservé.");
 }
 
 function partners(destination = "") {
@@ -533,6 +533,7 @@ function checklist(item, s, missing, group, checks) {
   const warn = needs.length || dilute || item.reason || checks.length;
   const thermal = item.route.forecast;
   const exposure = [thermal?.cold && "Froid", thermal?.hot && "Chaleur"].filter(Boolean).join(" et ");
+  if (!plan && !warn && !exposure && group <= 1) return "";
   return `<section class="av-ready${warn ? " av-attention" : ""}" role="status">
     <strong>${party ? "Cordée incomplète · " + s.status.size + " / " + group : item.reason && !item.advisory ? "Passage à vérifier" :
       needs.length ? "Sac incomplet" : dilute || item.reason || checks.length ? "À vérifier" : plan ? "Provisions suffisantes" : "Préparation"}</strong>
@@ -569,8 +570,8 @@ function departure(s, item, editing, short) {
   } else if (activate && s.canPropose) {
     primary = button("gps", "GPS seul", site.id);
   } else if (activate) {
-    primary = main("quest-start", other ? "Remplacer et partir" : "Démarrer et suivre le GPS", site.id);
-    secondary = button("gps", other ? "Partir sans changer" : "Partir sans objectif", site.id);
+    primary = main("quest-start", other ? "Remplacer et partir" : "Accepter et partir", site.id);
+    secondary = button("gps", other ? "Partir sans changer" : "GPS seul", site.id);
   } else primary = gps(s, item);
   const hint = editing || partial ? "" :
     short && activate ? (other ? "Départ avec l’objectif actuel" : "Départ sans objectif") :
@@ -657,7 +658,7 @@ function routeDetail(s, item, advice, alternative, stock) {
     ${gate?.crossingM ? note("Passage sur glace · " + metres(gate.crossingM)) : ""}
     ${advice && !route?.supplies ? note(water(s)) : ""}
     ${supplies(route?.supplies, scope, prepare)}
-    ${gearLinks}
+    ${!atHut || s.journey.pin ? gearLinks : ""}
     <div class="av-quest-source">${s.weather ? note(s.weather) : ""}${s.weather && ["missing", "adventure"].includes(gate?.weatherState) ? "" : conditionsSource(gate, true)}</div>
     ${footer}
   </div>`;
@@ -707,6 +708,7 @@ function guardian(s, trips, choice, easy, detail) {
     <h4>Conseil du refuge</h4>
     <p>${esc(tip)}</p>
     ${localLinks.length ? actions(...localLinks) : ""}
+    ${s.here.guarded ? climbingLoan(s.journey.schoolKit) : ""}
     <h4>Progression</h4>
     ${note((last ? "Dernière étape · " + num(last.ascentM) + " m de D+. " : "") + "Le D+ améliore ton aptitude en montée. Tes progrès s’appliquent après une nuit.")}
     ${actions(button("athlete", "Mes rangs"), button("animals", "Faune"))}

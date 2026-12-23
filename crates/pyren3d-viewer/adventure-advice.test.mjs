@@ -177,8 +177,8 @@ test("le tableau réserve le départ au refuge et réutilise les trajets pendant
   assert.match(show("board", "hut"), /aria-label="90 gouttes"/);
   const selected = show("board", "peak");
   assert.match(selected, /data-chosen/);
-  assert.match(selected, /data-av="quest-start" data-id="peak"[^>]*>Démarrer et suivre le GPS/);
-  assert.match(selected, /data-av="gps" data-id="peak"[^>]*>Partir sans objectif/);
+  assert.match(selected, /data-av="quest-start" data-id="peak"[^>]*>Accepter et partir/);
+  assert.match(selected, /data-av="gps" data-id="peak"[^>]*>GPS seul/);
   assert.doesNotMatch(selected, /<nord>|data-preview|data-av="gps" data-id="hut"/);
   assert.deepEqual(calls, s.offers.map(({ id }) => ["preview", id]));
 });
@@ -253,11 +253,11 @@ test("les fiches distinguent l’objectif du suivi de la sortie", () => {
   for (const quest of ["isard", "lake"]) {
     const s = fresh();
     const board = () => renderBook("board", s, { quest }, () => route(30));
-    assert.match(board(), /Le départ lancera aussi une sortie/);
+    assert.match(board(), /Accepter lance aussi l’enregistrement/);
     s.status.recording = { paused: true };
-    assert.match(board(), /ta sortie restera en pause/);
+    assert.match(board(), /Enregistrement en pause/);
     s.status.recording.paused = false;
-    assert.match(board(), /sans remise à zéro des compteurs/);
+    assert.match(board(), /Chrono conservé/);
     s.journey.pin = quest;
     s.here = null;
     assert.match(board(), /L’expédition continue si tu termines la sortie/);
@@ -287,8 +287,8 @@ test("le gardien propose un départ automatique sans GPS pour chaque trajet ouve
   assert.match(lakeDetail, /data-keeper-destination/);
   assert.match(lakeDetail, /value="lake" selected/);
   assert.match(lakeDetail, /Prévois des crampons/);
-  assert.match(lakeDetail, /data-av="quest-start" data-id="lake"[^>]*>Démarrer et suivre le GPS/);
-  assert.match(lakeDetail, /data-av="gps" data-id="lake"[^>]*>Partir sans objectif/);
+  assert.match(lakeDetail, /data-av="quest-start" data-id="lake"[^>]*>Accepter et partir/);
+  assert.match(lakeDetail, /data-av="gps" data-id="lake"[^>]*>GPS seul/);
   assert.doesNotMatch(lakeDetail, /Choisis « Suivre »/);
   assert.doesNotMatch(show("peak"), /data-av="gps" data-id="peak"/);
   s.status.waiting = true;
@@ -388,11 +388,11 @@ test("le repère reste sur la carte après retrait de l’objectif, indépendamm
     s.offers = [{ ...lake, known }];
     return renderBook("board", s, { quest: lake.id }, () => route(300));
   };
-  assert.match(show(false), /Démarrer l’expédition.*Ajouter à la carte/s);
+  assert.match(show(false), /Accepter sans partir.*Ajouter à la carte/s);
   s.journey.pin = lake.id;
   assert.match(show(true), /Abandonner l’expédition.*Sur la carte.*av-depart.*Sortir et suivre l’itinéraire/s);
   s.journey.pin = null;
-  assert.match(show(true), /Démarrer l’expédition.*Sur la carte/s);
+  assert.match(show(true), /Accepter sans partir.*Sur la carte/s);
   assert.doesNotMatch(show(true), /data-av="identify"/);
   s.journey.pin = hut.id;
   assert.match(show(true), /Remplacer l’objectif/);
@@ -417,7 +417,7 @@ test("une nouvelle ascension affiche la prime et reste sélectionnable", () => {
       expedition: { level: "Expédition légendaire", bonus: 185 } },
   }));
   assert.match(show(), /235 gouttes/);
-  assert.match(show(), /Démarrer l’expédition/);
+  assert.match(show(), /Accepter sans partir/);
   assert.match(show(), /Expédition légendaire.*185 gouttes/);
   peak.paidToday = true;
   assert.doesNotMatch(show(), /235 gouttes|185 gouttes/);
@@ -467,11 +467,11 @@ test("le tableau présente les prérequis avant le profil et conserve le départ
   assert.doesNotMatch(page(), /data-av="quest-start"/);
   supplies.waterMl = 500;
   supplies.carbsG = 30;
-  assert.match(page(), /Provisions suffisantes.*Démarrer et suivre le GPS.*Partir sans objectif/s);
+  assert.match(page(), /Provisions suffisantes.*Accepter et partir.*GPS seul/s);
   s.journey.pin = "isard";
   assert.match(page(), /Remplacer et partir.*Partir sans changer/s);
   s.journey.pin = lake.id;
-  assert.doesNotMatch(page(), /quest-start|Partir sans objectif/);
+  assert.doesNotMatch(page(), /quest-start|GPS seul/);
   assert.match(page(), /Sortir et suivre l’itinéraire/);
   s.status.busy = true;
   assert.doesNotMatch(page(), /data-av="(quest-start|quest-pack|gps)"/);

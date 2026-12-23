@@ -1,3 +1,4 @@
+import { formReading } from "./race-vitals.js";
 import { mountTutorial } from "./adventure-tutorial.js";
 import { mountStorage } from "./adventure-storage.js";
 import { climbingTrial } from "./adventure-inventory.js";
@@ -173,12 +174,12 @@ export function campPreviewPanel(row, sites) {
     '</footer>';
 }
 
-export function consumablePreview(pack, item) {
+export function consumablePreview(pack, item, count = 1) {
   const before = { g: pack.massG, room: pack.capacityMl - pack.usedMl };
   const after = { ...before };
   if (item.kind !== "meal" && item.defaultSlot !== "reserve") {
-    after.g += item.deltaG;
-    if (item.defaultSlot === "bag") after.room -= item.volumeMl;
+    after.g += count * item.deltaG;
+    if (item.defaultSlot === "bag") after.room -= count * item.volumeMl;
   }
   return { before, after };
 }
@@ -202,9 +203,9 @@ export function mountActivity(load, command, notice, warning = () => "", shared 
         <output></output>
       </div>
       <div class="av-actions-row">
-        <button data-action="start">${icon("M7 4l12 8-12 8Z")}Démarrer une sortie</button>
-        <button data-action="pause" aria-label="Mettre la sortie en pause">${icon("M8 5v14M16 5v14")}Pause</button>
-        <button data-action="resume">${icon("M7 4l12 8-12 8Z")}Reprendre la sortie</button>
+        <button data-action="start">${icon("M7 4l12 8-12 8Z")}Enregistrer ma sortie</button>
+        <button data-action="pause" aria-label="Suspendre l’enregistrement">${icon("M8 5v14M16 5v14")}Pause</button>
+        <button data-action="resume">${icon("M7 4l12 8-12 8Z")}Reprendre l’enregistrement</button>
         <button data-action="finish" aria-label="Terminer la sortie">${icon("M6 6h12v12H6z")}Terminer</button>
         <button data-action="outings" title="Historique des sorties" aria-label="Historique des sorties">${icon("M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v5l3 2")}</button>
       </div>
@@ -283,6 +284,11 @@ export function mountActivity(load, command, notice, warning = () => "", shared 
     quest = j.quest;
     const r = j.recording;
     const goal = expeditionProgress(j);
+    const timer = document.getElementById("rh-trip-time");
+    if (timer) {
+      timer.hidden = !r;
+      setText(timer, r ? (r.paused ? "Ⅱ " : "● ") + clock(r.seconds) : "");
+    }
     if (!card.hidden) {
       setText(card.querySelector("strong"), j.objective?.id === quest
         ? j.objective.name + " · " + metres(j.objective.distance) + " à vol d’oiseau" : goal);
@@ -296,7 +302,8 @@ export function mountActivity(load, command, notice, warning = () => "", shared 
     buttons.details.toggleAttribute("hidden", !goal);
     objective.toggleAttribute("hidden", !goal && partners.hidden);
     objective.toggleAttribute("data-site", !!quest && j.objective?.id === quest);
-    setText(buttons.details.querySelector("span"), goal);
+    const target = j.objective?.id === quest && j.objective?.name;
+    setText(buttons.details.querySelector("span"), target && (j.guidedQuest || j.suspendedQuest) ? target : goal);
     const focus = document.activeElement;
     const recordingControl = focus === buttons.start || focus === buttons.pause || focus === buttons.resume;
     buttons.start.toggleAttribute("hidden", !!r);
@@ -310,7 +317,7 @@ export function mountActivity(load, command, notice, warning = () => "", shared 
     }
     if (!r) return;
     reading.classList.toggle("av-paused", r.paused);
-    setText(reading.querySelector("b"), r.paused ? "Sortie en pause" : "Sortie");
+    setText(reading.querySelector("b"), r.paused ? "En pause" : "Enregistrement");
     setText(reading.querySelector("time"), clock(r.seconds));
     setText(reading.querySelector("output"), activityStats(r));
     const line = activityProfile(r.profile);
@@ -397,7 +404,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
   let partyUI;
   const warning = () => partyUI?.abandonWarning() || "";
   const updateActivity = mountActivity(load, command, notice, warning, id => partyUI?.sharedObjective(id) || "");
-  let sleepingSkills;
+  let sleepingSkills, sleepForm;
   const placement = document.createElement("section");
   placement.id = "av-placement";
   placement.hidden = true;
@@ -749,7 +756,14 @@ export function adventureDesk(stopWalk, showControls, offer) {
     load(originPage || "book", "");
   }
   function change(op, data, message) {
+    const item = state?.pack?.items?.find(i => i.id === data?.id);
     if (command(op, data).access) return dialog.close();
+    if (op === "move" && item?.kind === "jacket")
+      message = data.slot === "worn" ? "Veste enfilée · Isolation renforcée" : "Veste retirée";
+    if (op === "drink" && item?.waterMl && state.pack.sipMl)
+      message = num(Math.min(item.waterMl, state.pack.sipMl)) + " ml bus";
+    if (op === "eat" && !data.bottle && item?.carbsG)
+      message = num(item.carbsG) + " g de glucides · Digestion";
     if (op === "drink" || op === "fill") tutorial.event(op);
     load(page, remote, true);
     notice(state.pack?.busyS ? gearTime(state.pack.busyLabel, state.pack.busyS) : message);
@@ -785,8 +799,11 @@ export function adventureDesk(stopWalk, showControls, offer) {
       ? `<label><input type="checkbox"> Équiper et ranger l’ancien au coffre</label>` : "";
     pane.innerHTML = `${swap}<div aria-live="polite"></div>`;
     const result = pane.querySelector("[aria-live]");
-    const balance = state.journey.drops - item.price;
+    const quantity = card.querySelector("[data-quantity]");
     const update = () => {
+      const count = Number(quantity?.value || 1);
+      const balance = state.journey.drops - item.price * count;
+      if (quantity && pay) pay.textContent = "Acheter · " + drops(item.price * count);
       const replace = pane.querySelector("input")?.checked ? item.replace.id : undefined;
       const destination = card.querySelector("[data-destination]");
       if (destination) destination.textContent = item.kind === "meal" ? "Sur place" : slotNames[replace ? "worn" : item.defaultSlot];
@@ -797,7 +814,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
       try {
         // Consumables already carry their delivery slot and mass delta in the offer.
         const trial = item.consumable
-          ? consumablePreview(state.pack, item)
+          ? consumablePreview(state.pack, item, count)
           : command("compare", { id: item.id, replace, hut: remote });
         const reserve = !replace && item.defaultSlot === "reserve" && item.kind !== "meal";
         result.innerHTML = (reserve && !pay ? "<p>Cet objet restera dans le coffre.</p>" : "") +
@@ -811,6 +828,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
         result.textContent = e.message;
       }
     };
+    quantity?.addEventListener("change", update);
     pane.addEventListener("change", update);
     update();
   }
@@ -1112,6 +1130,12 @@ export function adventureDesk(stopWalk, showControls, offer) {
         trail.push({ page, action: av, quest: target, target, need: id });
         return switchSection(stock || id === "water" ? "reserve" : "shop", { category: id });
       }
+      if (av === "department") {
+        const select = at('[data-field="category"]');
+        select.value = select.value === id ? "" : id;
+        select.dispatchEvent(new Event("input", { bubbles: true }));
+        return;
+      }
       if (av === "browse") return switchSection("reserve", { category: id });
       if (av === "manage") return switchSection(el.dataset.stock, { selected: id });
       if (av === "clear") {
@@ -1201,7 +1225,20 @@ export function adventureDesk(stopWalk, showControls, offer) {
       if (av === "cancel") return el.closest(".av-preview").remove();
       if (av === "pay") {
         const item = state.pack.shop.find(row => row.id === id);
-        const replace = el.closest(".av-detail").replaceId;
+        const detail = el.closest(".av-detail");
+        const replace = detail.replaceId;
+        const count = Number(detail.querySelector("[data-quantity]")?.value || 1);
+        if (count > 1 && count <= 9 && item.consumable && item.kind !== "meal" && !item.sponsored) {
+          // Each purchase is validated separately by the engine, including bag capacity.
+          let bought = 0, reason = "";
+          try {
+            for (; bought < count; bought++) command("buy", { id });
+          } catch (error) {
+            reason = " · " + error.message;
+          }
+          load(page, remote, true);
+          return notice(`${item.name} ×${bought} · −${drops(item.price * bought)}${reason}`);
+        }
         const place = item.kind === "meal" ? "Consommé sur place" : slotNames[replace ? "worn" : item.defaultSlot];
         return change("buy", { id, replace }, item.name + " · " + place + (item.sponsored ? " · Offert par le Hérisson" : item.requirement ? " · Retrait gratuit" : " · −" + drops(item.price)));
       }
@@ -1730,7 +1767,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
     feed.move(dialog.open && page === "report" ? dialog :
       s?.journal?.room ? document.getElementById("av-room") : null, dialog.open ? dialog : null);
     onTrail(s);
-    if (changeSession) sleepingSkills = null;
+    if (changeSession) sleepingSkills = sleepForm = null;
     if (!s?.adventure || s.journal?.room) starter = false;
     compass.update(s);
     const overview = s?.adventure && s.camera === "map" && !s.journal?.room;
@@ -1825,6 +1862,8 @@ export function adventureDesk(stopWalk, showControls, offer) {
     else if (changeSession && adventureRoute && !j.incident && !dialog.open)
       load("map", "");
     lastIncident = j.incident;
+    if (j.rest && sleepForm == null && s.vitals?.current)
+      sleepForm = Math.round(formReading(s.vitals).value / 10);
     if (j.rest?.kind === "sleep" && !sleepingSkills)
       sleepingSkills = command("info", { view: "athlete" }).journey.skills;
     if (j.wake) {
@@ -1840,6 +1879,11 @@ export function adventureDesk(stopWalk, showControls, offer) {
           feed.announce({ kind: "skill", name: skill.name + " · " + skill.active, amount: 0 });
       }
       sleepingSkills = null;
+    }
+    if (!j.rest && sleepForm != null) {
+      if (!j.incident && s.vitals?.current && dialog.open)
+        notice(`Forme · ${sleepForm} % → ${Math.round(formReading(s.vitals).value / 10)} %`);
+      sleepForm = null;
     }
     lastReport = j.rest?.kind;
     if (dialog.open) {

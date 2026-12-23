@@ -1958,6 +1958,8 @@ impl App {
             let line = self.refuge_state.walls.route(vec![start, end]);
             if let Err(message) = self.walk_to_point(line, "À vue".into()) {
                 ui::show_pill(message, 4., true, now_s());
+            } else if scale < 1. {
+                ui::show_pill("À vue · 80 m maximum", 2., false, now_s());
             }
             return;
         }

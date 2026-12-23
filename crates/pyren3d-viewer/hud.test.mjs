@@ -1,4 +1,4 @@
-import { pocketKeys, equipmentSlots, pageAfterSwipe, storageOptions } from "./hud-hands.js";
+import { actionEffect, pocketKeys, equipmentSlots, pageAfterSwipe, storageOptions } from "./hud-hands.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { adventureClock, adventureSheet, adventureStep, fatigueLevel, paintAdventure, panoramaReady, slopePercent } from "./adventure-hud.js";
@@ -685,4 +685,15 @@ test("les raccourcis des poches restent attachés aux objets après consommation
   assert.equal(eau.key, "4");
   pocketKeys({ fruit, eau }, keys);
   assert.deepEqual([fruit.key, eau.key], ["3", "4"]);
+});
+
+test("les raccourcis indiquent la quantité de la gourde ou de la ration choisie", () => {
+  const quick = {
+    sipMl: 150, portions: [{ id: "gel", g: 25 }],
+    equipment: { items: [{ id: "g", waterMl: 54 }, { id: "f", waterMl: 400 }] },
+  };
+  assert.equal(actionEffect(quick, "drink", "g"), "54 ml bus");
+  assert.equal(actionEffect(quick, "drink", "f"), "150 ml bus");
+  assert.match(actionEffect(quick, "eat", "gel"), /25 g de glucides/);
+  assert.equal(actionEffect(quick, "drink", "missing"), "Gorgée prise");
 });

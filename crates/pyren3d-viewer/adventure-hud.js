@@ -275,7 +275,7 @@ export function adventureSheet(sheet, content, viewport, icon, drawer, panel) {
   grip.title = "Glisser pour ajuster le panneau ou toucher pour le replier et le rouvrir";
   grip.innerHTML = `<span><i id="rh-mini-recording" hidden></i>${icon("trail")}<b id="rh-mini-distance"></b></span>
     <span>${icon("heart")}<b id="rh-mini-hr"></b></span>
-    <span id="rh-map-state">État</span>
+    <time id="rh-trip-time" hidden></time><span id="rh-map-state">État</span>
     <b id="rh-mini-speed" title="Vitesse et pente"></b>${icon("arrow")}`;
   sheet.prepend(grip);
   let restore = "";
@@ -295,7 +295,10 @@ export function adventureSheet(sheet, content, viewport, icon, drawer, panel) {
     if (step === next) return;
     const top = sheet.getBoundingClientRect().top;
     if (step > 0) restore = open ? "state" : "";
-    if (gauges && next) content.toggleAttribute("data-compact", next === 1);
+    if (gauges && next) {
+      content.removeAttribute("data-minimal");
+      content.toggleAttribute("data-compact", next === 1);
+    }
     fold(next === 0);
     panel(next === 2 ? restore || "state" : "");
     content.scrollTop = 0;

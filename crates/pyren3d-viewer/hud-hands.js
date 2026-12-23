@@ -85,13 +85,29 @@ export function pocketKeys(actions, bindings) {
   }
 }
 
+export function actionEffect(quick, op, id, slot) {
+  const item = quick?.equipment?.items.find(i => i.id === id);
+  if (op === "drink") {
+    const ml = Math.min(quick?.sipMl, item?.waterMl);
+    return ml > 0 ? `${Math.round(ml)} ml bus` : "Gorgée prise";
+  }
+  if (op === "eat") {
+    const g = quick?.portions?.find(p => p.id === id)?.g;
+    return g ? `${g} g de glucides · Digestion` : "Portion consommée";
+  }
+  if (op === "move" && item?.kind === "poles")
+    return slot === "hand" ? "Bâtons · Deux mains occupées" : "Bâtons rangés";
+  if (op === "move" && item?.kind === "crampons")
+    return slot === "worn" ? "Crampons chaussés" : "Crampons retirés";
+}
+
 export function mountHands(row, command, refresh, openPack) {
   const cells = row.querySelector(".rh-cells");
   const menu = document.createElement("dialog");
   menu.id = "rh-tools-choice";
   menu.setAttribute("aria-labelledby", "rh-choice-title");
   document.body.append(menu);
-  let gear, slots, signature, locked, timer, ignoreClick;
+  let quick, gear, slots, signature, locked, timer, ignoreClick;
   let pending, last;
   function remember(id) {
     const item = gear.items.find(i => i.id === id);
@@ -118,7 +134,7 @@ export function mountHands(row, command, refresh, openPack) {
       pending = null;
       return refresh(error.message);
     }
-    refresh(step ? "Rangement en cours" : { eat: "Portion consommée", drink: "Gorgée prise" }[gesture.op]);
+    refresh(step ? "Rangement en cours" : actionEffect(quick, gesture.op, gesture.id, gesture.slot));
   }
 
   function offer(anchor, gesture, title, verb, reason, onConfirm) {
@@ -164,8 +180,7 @@ export function mountHands(row, command, refresh, openPack) {
       command(op, data);
       if (op === "move" && data.slot !== "hand" && gear.hands.includes(data.id)) remember(data.id);
       menu.close();
-      const feedback = { drink: "Gorgée prise · absorption en cours", eat: "Portion consommée · digestion en cours" };
-      refresh(feedback[op]);
+      refresh(actionEffect(quick, op, data?.id, data?.slot));
     } catch (error) {
       menu.close();
       refresh(error.message);
@@ -380,7 +395,8 @@ export function mountHands(row, command, refresh, openPack) {
       return true;
     },
     paint(state) {
-      gear = state.adventure && state.quick?.equipment;
+      quick = state.quick;
+      gear = state.adventure && quick?.equipment;
       row.hidden = !gear;
       locked = !gear || state.quick.busy || state.paused;
       if (!gear) { pending = null; if (menu.open) menu.close(); return; }
@@ -446,6 +462,9 @@ export function mobileActions(root, cancelHold) {
     const button = document.createElement("button");
     button.type = "button";
     button.setAttribute("aria-label", label);
+    const path = ["M2 12h5l3-8 4 16 3-8h5", "M4 8h16v13H4z M8 8V4h8v4 M8 14h8", "M5 22V3l14 4-14 5"][index];
+    button.title = label;
+    button.innerHTML = `<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="${path}"/></svg>`;
     button.onclick = () => show(index);
     dots.append(button);
   });
@@ -486,8 +505,12 @@ export function mobileActions(root, cancelHold) {
       if (settle?.playState === "paused") settle.play();
       if (end.type !== "pointerup") return;
       const dx = end.clientX - e.clientX, dy = end.clientY - e.clientY;
-      if (!current && Math.abs(dy) > 32 && Math.abs(dy) > Math.abs(dx))
-        strip.toggleAttribute("data-compact", dy > 0);
+      if (!current && Math.abs(dy) > 32 && Math.abs(dy) > Math.abs(dx)) {
+        const level = strip.hasAttribute("data-minimal") ? 2 : Number(strip.hasAttribute("data-compact"));
+        const nextLevel = level + Math.sign(dy);
+        strip.toggleAttribute("data-compact", nextLevel >= 1);
+        strip.toggleAttribute("data-minimal", nextLevel >= 2);
+      }
       const next = pageAfterSwipe(current, dx, dy);
       if (next === current) return;
       show(next, true);
@@ -502,6 +525,7 @@ export function mobileActions(root, cancelHold) {
       trip.append(details);
       strip.append(trip);
       strip.before(dots);
+      strip.toggleAttribute("data-compact", innerHeight <= 620);
       strip.addEventListener("pointerdown", drag);
       show(0);
     },
@@ -509,6 +533,7 @@ export function mobileActions(root, cancelHold) {
       settle?.cancel();
       strip.removeEventListener("pointerdown", drag);
       strip.removeAttribute("data-compact");
+      strip.removeAttribute("data-minimal");
       dots.remove();
       for (const page of pages) {
         page.removeAttribute("data-inactive");
