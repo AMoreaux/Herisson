@@ -380,6 +380,7 @@ export function mobileActions(root, cancelHold) {
     });
   }
   return {
+    show,
     mount() {
       stats.append(effort);
       trip.append(details);
