@@ -394,6 +394,13 @@ fn active_technique_requires_free_hands_and_the_actual_glacier_kit() {
     assert!(ice(&p));
     p.resume();
     assert!(ice(&p));
+    assert_eq!(
+        p.at(None, json!({"op":"move","id":crampons,"slot":"bag"})),
+        Err("Libère tes deux mains.")
+    );
+    p.at(None, json!({"op":"move","id":axe,"slot":"bag"}))
+        .unwrap();
+    p.wait();
     p.at(None, json!({"op":"move","id":crampons,"slot":"bag"}))
         .unwrap();
     assert_eq!(p.pack.busy_s(), 72);
@@ -591,6 +598,7 @@ fn selected_container_and_dissolved_calories_survive_pack_edits() {
 #[test]
 fn lamps_consume_exact_simulated_seconds_and_only_the_correct_spare() {
     let mut p = Player::new();
+    p.buy(BAG);
     let lamp = "frontale-compacte";
     assert_eq!(p.pack.lamp_charge(), None);
     p.buy(lamp);
@@ -877,11 +885,19 @@ fn filter_must_be_carried_to_protect_the_refill() {
     p.ok(json!({"op":"move","id":"katadyn-befree-0-6l","slot":"reserve"}));
     assert!(!p.run.rt.has_filter());
     p.ok(json!({"op":"move","id":"katadyn-befree-0-6l","slot":"hand"}));
+    assert_eq!(
+        p.pack.fill_at_source(&mut p.run, true),
+        Err("Libère une main.")
+    );
+    assert_eq!(p.pack.busy_s(), 0);
+    p.buy(BAG);
+    p.ok(json!({"op":"move","id":FLASK,"slot":"pocket"}));
+    let before = p.pack.mass_g();
     p.pack.fill_at_source(&mut p.run, true).unwrap();
     assert_eq!(p.pack.busy_label(&p.run), Some("Filtrage et remplissage"));
     assert!(p.pack.busy_s() > 0);
     assert_eq!(p.run.rt.hydration.as_ref().unwrap().filtered_refills, 1);
-    assert_eq!(p.pack.mass_g(), 1192);
+    assert_eq!(p.pack.mass_g(), before + 1100);
 }
 
 #[test]
@@ -1077,9 +1093,9 @@ fn provisions_use_simulated_effort_weather_and_carried_stock_without_spending_th
     use crate::{aventure::Supplies, physio::model::Conditions};
     let mut p = Player::new();
     p.buy(FLASK);
-    p.buy(BAR);
     p.ok(json!({"op":"fill"}));
     p.wait();
+    p.buy(BAR);
     let run = &mut p.run;
     let estimate = |run: &Sortie, seconds| {
         let mut plan = Supplies::new(run);
@@ -2906,25 +2922,31 @@ fn climbing_ice_requires_steep_models_in_active_slots() {
 }
 
 #[test]
-fn hands_free_supplies_survive_reload_and_jacket_removal() {
+fn only_connected_hose_is_hands_free_after_reload() {
     for bag in [BAG, "sac-rando-20"] {
         let mut p = Player::new();
         let hose = "hydrapak-contour-2l";
-        for id in [bag, JACKET, BAR, BAR, FLASK, hose, POLES] {
+        for id in [bag, JACKET, BAR, BAR, FLASK, hose] {
             p.buy(id);
         }
         p.ok(json!({"op":"move","id":BAR,"slot":"jacket"}));
         p.ok(json!({"op":"fill"}));
+        p.buy(POLES);
         p.resume();
         assert_eq!(p.pack.hands(), [Some(POLES); 2]);
         assert_eq!(p.pack.quick_gear()["snackCapacity"], 2);
-        for id in [hose, FLASK] {
-            let before = p.pack.stock[id].water_ml;
-            p.at(None, json!({"op":"drink","id":id})).unwrap();
-            assert_eq!(p.pack.stock[id].water_ml, before - 150);
+        let before = p.pack.stock[hose].water_ml;
+        p.at(None, json!({"op":"drink","id":hose})).unwrap();
+        assert_eq!(p.pack.stock[hose].water_ml, before - 150);
+        for cmd in [
+            json!({"op":"drink","id":FLASK}),
+            json!({"op":"eat","id":BAR}),
+            json!({"op":"fill"}),
+        ] {
+            assert_eq!(p.at(None, cmd), Err("Libère une main."));
         }
-        p.at(None, json!({"op":"eat","id":BAR})).unwrap();
-        assert_eq!(p.pack.count(BAR), 1);
+        assert_eq!(p.pack.count(BAR), 2);
+        assert_eq!(p.pack.stock[FLASK].water_ml, 500);
         p.ok(json!({"op":"move","id":JACKET,"slot":"bag"}));
         assert_eq!(p.pack.stock[BAR].slot, Slot::Bag);
         assert!(p.at(None, json!({"op":"eat","id":BAR})).is_err());
@@ -2951,6 +2973,35 @@ fn jacket_pocket_needs_space_and_never_discards_food() {
         .at(Some(RENCLUSE), json!({"op":"buy","id":BAR,"slot":"jacket"}))
         .is_err());
     assert_eq!(p.pack.count(BAR), 2);
+}
+
+#[test]
+fn legacy_rope_pair_can_resume_and_be_stowed() {
+    let mut p = Player::new();
+    p.buy("sac-rando-20");
+    p.ok(json!({"op":"buy","id":"corde-30","slot":"bag"}));
+    p.ok(json!({"op":"buy","id":BAR,"slot":"hand"}));
+    p.pack.stock.get_mut("corde-30").unwrap().slot = Slot::Hand;
+    p.resume();
+    assert!(p.pack.hands().contains(&Some(BAR)));
+    p.ok(json!({"op":"move","id":"corde-30","slot":"bag"}));
+    assert!(p.pack.hands().contains(&None));
+}
+
+#[test]
+fn rope_uses_both_hands_only_when_held() {
+    let mut p = Player::new();
+    p.buy("sac-rando-20");
+    p.ok(json!({"op":"buy","id":"corde-30","slot":"bag"}));
+    assert_eq!(p.pack.hands(), [None; 2]);
+    p.ok(json!({"op":"move","id":"corde-30","slot":"hand","side":"left"}));
+    p.resume();
+    assert_eq!(p.pack.hands(), [Some("corde-30"); 2]);
+    assert!(p
+        .at(Some(RENCLUSE), json!({"op":"buy","id":BAR,"slot":"hand"}))
+        .is_err());
+    p.ok(json!({"op":"move","id":"corde-30","slot":"bag"}));
+    assert_eq!(p.pack.hands(), [None; 2]);
 }
 
 #[test]
@@ -3107,4 +3158,57 @@ fn reservoir_is_only_hands_free_when_connected_to_a_compatible_pack() {
         .unwrap()
         .iter()
         .any(|i| i["hose"] == true));
+}
+
+#[test]
+fn hands_share_rules_across_inventory_field_and_technical_passages() {
+    use HandContext::*;
+    let mut p = Player::new();
+    for id in [
+        BAG,
+        JACKET,
+        BAR,
+        FLASK,
+        "hydrapak-contour-2l",
+        "petzl-summit-evo-52",
+    ] {
+        p.buy(id);
+    }
+    p.ok(json!({"op":"move","id":BAR,"slot":"jacket"}));
+    assert_eq!(p.pack.hands().iter().flatten().count(), 1);
+    let check = |op, id, context| p.pack.hand_check(&json!({"op":op,"id":id}), context);
+    for op in ["sight", "pitch", "cook", "blanket", "battery"] {
+        assert_eq!(check(op, "", Walking), Err("Libère tes deux mains."));
+    }
+    for id in ["pansement", "trousse", "couverture"] {
+        assert!(check("care", id, Walking).is_err());
+    }
+    for id in ["creme", "electrolytes"] {
+        assert!(check("care", id, Walking).is_ok());
+    }
+    for op in ["light", "gps", "fill"] {
+        assert!(check(op, "", Walking).is_ok());
+    }
+    for context in [Cable, Ice, Support, Optics, Rope] {
+        let mut quick = p.pack.quick_gear();
+        p.pack.describe_hands(&mut quick, context);
+        assert!(quick["handActivity"].is_string());
+        assert!(quick["handErrors"]["fill"].is_string());
+        assert!(check("drink", "hydrapak-contour-2l", context).is_ok());
+        assert!(check("eat", BAR, context).is_err());
+        assert!(check("drink", FLASK, context).is_err());
+        assert!(check("move", BAR, context).is_err());
+    }
+    assert!(p.pack.climb_hands_ready(Technique::SteepIce));
+    assert!(!p.pack.climb_hands_ready(Technique::EquippedRock));
+    p.ok(json!({"op":"move","id":BAR,"slot":"hand","side":"left"}));
+    assert!(!p.pack.climb_hands_ready(Technique::ViaFerrata));
+    assert!(!p.pack.climb_hands_ready(Technique::SteepIce));
+    assert!(p
+        .pack
+        .hand_check(&json!({"op":"eat","id":BAR}), Walking)
+        .is_ok());
+    let held = p.pack.hands();
+    p.ok(json!({"op":"fill"}));
+    assert_eq!(p.pack.hands(), held);
 }

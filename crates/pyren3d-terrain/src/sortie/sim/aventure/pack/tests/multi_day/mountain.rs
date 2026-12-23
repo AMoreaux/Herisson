@@ -54,6 +54,9 @@ fn provision() -> Player {
         }
     }
     p.wait();
+    for id in p.pack.hands().into_iter().flatten() {
+        p.ok(json!({"op":"move","id":id,"slot":"bag"}));
+    }
     assert_eq!(p.pack.count(BAR), 24);
     assert_eq!(p.pack.count(MEAL), 3);
     p

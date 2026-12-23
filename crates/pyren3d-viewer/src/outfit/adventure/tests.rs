@@ -468,6 +468,17 @@ fn storage_pose_uses_the_real_pack_and_resumes_at_the_saved_tick() {
     assert_eq!(pack.busy_s(), 0);
     assert!(clock.sample(&pack).is_none());
     let eat = serde_json::json!({"op":"eat","id":bar});
+    assert_eq!(
+        pack.apply(&mut run, &mut 0, None, false, &eat),
+        Err("Libère une main.")
+    );
+    change(
+        &mut pack,
+        &mut run,
+        "move",
+        "kiprun-trail-carbone-120",
+        "strap",
+    );
     clock.start(pack.quick_action(&eat));
     pack.apply(&mut run, &mut 0, None, false, &eat).unwrap();
     let mut moved = false;

@@ -65,11 +65,11 @@ impl Pack {
     /// Restore the simulator's derived properties from a checked inventory.
     /// Must be called after loading the saved run, before its first step.
     pub fn attach(&self, run: &mut Sortie) -> Result<()> {
-        self.check(run)?;
+        self.check_inventory(run, true)?;
         if let Some(target) = &self.target {
             let mut end = self.clone();
             end.set_layout(target)?;
-            end.check(run)?;
+            end.check_inventory(run, true)?;
             if self.busy == 0 || self.busy > self.duration(&end, run) {
                 return Err(INVALID);
             }

@@ -658,6 +658,18 @@ export function adventureDesk(stopWalk, showControls) {
       if (card.querySelector("canvas")) inspect(card, false);
     }
     if (isGear && !at("[data-selected]")) gear.origin = gear.selected = "";
+    for (const b of content.querySelectorAll("button[data-av]")) {
+      const { av, id } = b.dataset;
+      // A visited destination or a refuge itinerary can bypass the handheld GPS.
+      if (av === "gps") continue;
+      const reason = av === "decide" ? state.status?.incident?.choices?.find(c => c.id === id)?.handError
+        : av === "move" ? state.pack?.items?.find(i => i.id === id)?.moveError
+        : state.pack?.handErrors?.[av];
+      if (!reason || b.disabled) continue;
+      b.dataset.handError = reason;
+      b.setAttribute("aria-disabled", "true");
+      b.title = reason;
+    }
     if (isGear && state.pack.busyS) {
       for (const b of content.querySelectorAll("button[data-av]"))
         if (["pitch", "lantern-on", "lantern-off", "lantern-charge", "cook", "fold", "camp-sleep", "camp-nap", "fill", "drink", "move", "eat", "light", "battery", "blanket", "load", "save", "kit-new", "kit-update", "pay"].includes(b.dataset.av))
@@ -899,6 +911,7 @@ export function adventureDesk(stopWalk, showControls) {
     if (!el || el.disabled) return;
     e.preventDefault();
     e.stopPropagation();
+    if (el.dataset.handError) return notice(el.dataset.handError);
     const { av, id = "", slot, name, mode } = el.dataset;
     notice("");
     try {
@@ -1555,6 +1568,15 @@ export function adventureDesk(stopWalk, showControls) {
   const resetInventoryDrag = inventoryDrag(dialog, () => state?.pack, moveInventory, notice);
   dialog.addEventListener("click", action);
   controls.addEventListener("click", action);
+  controls.addEventListener("inspect-pocket", ({ detail: id }) => {
+    if (dialog.open || !id) return;
+    originPage = "";
+    load("pack", "");
+    if (page === "pack" && state.pack.items.some(item => item.id === id && item.qty)) {
+      gear.selected = gear.origin = id;
+      paint(true, ".av-info", "selection");
+    }
+  });
   goal.addEventListener("click", action);
   optics.addEventListener("click", action);
   function readKit() {

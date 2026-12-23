@@ -255,7 +255,7 @@ impl Access {
 }
 
 impl Pack {
-    fn action_items<'a>(&'a self, cmd: &'a Value) -> [&'a str; 2] {
+    pub(super) fn action_items<'a>(&'a self, cmd: &'a Value) -> [&'a str; 2] {
         let mut id = cmd["id"].as_str().unwrap_or_default();
         if cmd["op"] == "drink" && id.is_empty() {
             id = self
