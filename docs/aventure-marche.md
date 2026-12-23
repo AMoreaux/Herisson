@@ -184,7 +184,7 @@ En vue **Poursuite** ou **Drone**, arrête-toi six secondes sans toucher aux com
 
 Bouge la souris, touche l’écran ou utilise le clavier pour retrouver les commandes. Le premier toucher sur le paysage sert uniquement à les faire revenir. Le suivant peut lancer un trajet. La carte, le guidage GPS, les actions en cours et les alertes qui demandent ton attention gardent leurs commandes.
 
-Pendant cette halte, le temps passe et le personnage reste exposé au froid. Pour suspendre la simulation, utilise **Pause** ou **Espace**. La pause automatique après trois minutes d’inactivité reste active.
+Pendant cette halte, le temps passe et le personnage reste exposé au froid. Pour suspendre la simulation, utilise **Pause** ou **Espace**. Après trois minutes d’inactivité, une fenêtre au centre de l’écran explique la pause automatique. Choisis **Reprendre** pour continuer. **Échap** ferme la fenêtre en laissant le jeu en pause. Le bouton de reprise reste disponible dans les commandes.
 
 ### Franchir un col ou atteindre un sommet
 

@@ -4,7 +4,7 @@ import { tentLight } from "./tent-view.js";
 import { navigation, relativePoint } from "./adventure-navigation.js";
 import { serviceReadings } from "./adventure-services.js";
 import { avatarForm, previewMesh } from "./adventure-avatar.js";
-import { consumablePreview, adventureCommand, campPreviewPanel, lampStatus, nextStep, packStatus } from "./adventure.js";
+import { idleNotice, consumablePreview, adventureCommand, campPreviewPanel, lampStatus, nextStep, packStatus } from "./adventure.js";
 import { comparison, renderBook, routePreview, searchPlaces, summitChoices, territory } from "./adventure-carnet.js";
 
 function storeRows(state, category) {
@@ -1634,4 +1634,35 @@ test("le rangement 3D propose les mêmes zones sur le modèle et au clavier", as
   assert.deepEqual(dropAction(bar,"rear").data,{id:"bar",slot:"rear"});
   assert.equal(dropAction(bar,"sideleft").error,"Poche pleine.");
   assert.equal(dropAction(bar,"shortback"),undefined);
+});
+
+test("la pause automatique attend une reprise explicite et suit la session", () => {
+  const button = new EventTarget();
+  let calls = 0;
+  const dialog = {
+    open: false,
+    querySelector: () => button,
+    showModal() { this.open = true; },
+    close() { this.open = false; },
+  };
+  const update = idleNotice(dialog, () => calls++);
+  const idle = { adventure: true, paused: true, idlePaused: true };
+  update({ adventure: true, paused: true });
+  assert.equal(dialog.open, false);
+  update(idle);
+  assert.equal(dialog.open, true);
+  dialog.close();
+  update(idle);
+  assert.equal(dialog.open, false);
+  assert.equal(calls, 0);
+  update(null);
+  update(idle);
+  button.dispatchEvent(new Event("click"));
+  button.dispatchEvent(new Event("click"));
+  assert.equal(calls, 1);
+  update({ adventure: true, paused: false });
+  assert.equal(dialog.open, false);
+  update(idle);
+  update(null);
+  assert.equal(dialog.open, false);
 });
