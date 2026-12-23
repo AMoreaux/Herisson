@@ -44,7 +44,10 @@ test("solo and adventure PiP transfer the single clock, preserves decisions and 
   canvas.before = () => {};
   pip.document = Object.assign(new EventTarget(), {
     documentElement: {},
-    body: { prepend(el) { el.ownerDocument = pip.document; } },
+    body: {
+      prepend(el) { el.ownerDocument = pip.document; },
+      toggleAttribute(name, on) { this[name] = on; },
+    },
     querySelector: key => nodes[key],
   });
   try {
@@ -74,6 +77,7 @@ test("solo and adventure PiP transfer the single clock, preserves decisions and 
     assert.equal(win.pending.size, 0);
     assert.equal(pip.pending.size, 1);
     assert.equal(canvas.ownerDocument, pip.document);
+    assert.equal(pip.document.body["data-navigation"], false);
     [...pip.pending][0]();
     assert.equal(timestamp, 123);
     nodes.button.onclick();
@@ -146,9 +150,17 @@ test("solo and adventure PiP transfer the single clock, preserves decisions and 
     update(adventure);
     await button.onclick();
     assert.equal(nodes.input.valueAsNumber, 48);
+    assert.equal(pip.document.body["data-navigation"], true);
+    update({ ...adventure, paused: true });
+    assert.equal(pip.document.body["data-navigation"], false);
+    update(adventure);
+    assert.equal(pip.document.body["data-navigation"], true);
+    update({ ...adventure, reason: "Secours en cours" });
+    assert.equal(pip.document.body["data-navigation"], false);
     const resolve = action("Se reposer");
     sources["av-dialog"] = { open: true, querySelectorAll: () => [resolve] };
     update({ ...adventure, reason: "Imprévu", blocked: true });
+    assert.equal(pip.document.body["data-navigation"], false);
     assert.equal(nodes.input.disabled, true);
     nodes.nav.children[0].onclick({detail: 1});
     assert.equal(sent.at(-1), "Se reposer");
