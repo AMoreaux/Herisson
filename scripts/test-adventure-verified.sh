@@ -40,6 +40,7 @@ alter table auth.users add column email text, add column email_confirmed_at time
     add column is_anonymous boolean default false;
 \i supabase/migrations/20261220120000_email_members.sql
 \i supabase/migrations/20261223110000_adventure_belay.sql
+\i supabase/migrations/20261223123000_adventure_rock_anchors.sql
 do $$
 declare player uuid := '00000000-0000-0000-0000-000000000003';
 begin
