@@ -517,8 +517,23 @@ impl Rig {
     /// Choose a clear spot for each boot before the usual terrain IK.
     /// The hips stay on the route and the foot keeps its original pitch.
     pub fn ford(&self, pose: &mut Pose, weight: f32, clearance: impl Fn(Vec3) -> Vec3) {
+        self.lower_over_boots(pose, weight, 0.035, 7., clearance);
+    }
+
+    pub fn brace_wind(&self, pose: &mut Pose, weight: f32) {
+        self.lower_over_boots(pose, weight, 0.16, 16., |_| Vec3::ZERO);
+    }
+
+    fn lower_over_boots(
+        &self,
+        pose: &mut Pose,
+        weight: f32,
+        drop: f32,
+        lean: f32,
+        clearance: impl Fn(Vec3) -> Vec3,
+    ) {
         let before = self.globals(pose);
-        self.apply_posture(pose, -0.035 * weight, -7. * weight);
+        self.apply_posture(pose, -drop * weight, -lean * weight);
         for leg in &self.legs {
             let ankle = before[leg.foot].w_axis.truncate();
             let offset = clearance(ankle + Vec3::Z * 0.075).clamp_length_max(0.14);
@@ -685,10 +700,12 @@ impl Rig {
         pose: &mut Pose,
         turn: f32,
         phase: f32,
+        gust: f32,
         ground: impl Fn(f32, f32) -> f32,
     ) {
         let w = turn.abs();
         let direction = turn.signum();
+        let brace = w * gust;
         let wave = std::f32::consts::TAU * phase;
         let width = 0.17 + 0.083 * direction * wave.cos();
         let idle = self.sample(0, 0.);
@@ -699,11 +716,15 @@ impl Rig {
             *r = r.slerp(rest, w);
         }
         // Shift over the supporting boot and counterbalance with the shoulders.
-        let load = wave.sin() * w;
-        self.apply_posture(pose, -w * (0.095 + 0.025 * wave.sin().abs()), 6. * w);
+        let load = wave.sin() * w * (1. - 0.8 * brace);
+        self.apply_posture(
+            pose,
+            -w * (0.095 + 0.025 * wave.sin().abs()) - 0.17 * brace,
+            6. * w + 5. * brace,
+        );
         let g = self.globals(pose);
-        pose.t[self.pelvis] +=
-            self.parent_rotation(&g, self.pelvis).inverse() * Vec3::X * (0.063 * load);
+        pose.t[self.pelvis] += self.parent_rotation(&g, self.pelvis).inverse()
+            * (Vec3::X * (0.063 * load) - Vec3::Z * (0.14 * brace));
         self.rotate_global(
             pose,
             &g,
@@ -711,10 +732,11 @@ impl Rig {
             Quat::from_rotation_z(0.085 * load - 0.06 * turn),
         );
         self.glance(pose, turn * 0.88, -w * (0.28 + 0.14 * wave.sin().abs()));
+        self.glance(pose, -turn * 0.52 * brace, -0.49 * brace);
         for (i, leg) in self.legs.iter().enumerate() {
             let side = if i == 0 { 1. } else { -1. };
-            let lift = (-side * wave.sin()).max(0.);
-            let x = side * width;
+            let lift = (-side * wave.sin()).max(0.) * (1. - brace);
+            let x = side * (width + (0.21 - width) * brace);
             let z = 0.035 + 0.035 * lift;
             let ankle = Vec3::new(x, ground(x, z) + 0.115 + 0.085 * lift, z);
             let before = self.globals(pose);
@@ -740,6 +762,7 @@ impl Rig {
                     1.10 + 0.10 * side * direction + 0.075 * side * wave.sin(),
                     -0.205 + 0.045 * lift,
                 );
+                let reach = reach.lerp(Vec3::new(side * 0.49, 0.98, -0.38), brace);
                 self.reach_for(
                     pose,
                     [upper, lower, hand],
@@ -1173,12 +1196,37 @@ mod tests {
     }
 
     #[test]
+    fn gust_braces_both_boots_and_moves_the_hips_back() {
+        let (_, rig) = rig();
+        let mut walk = rig.sample(1, 0.25);
+        let boots = rig.ankles(&walk);
+        rig.brace_wind(&mut walk, 1.);
+        for (before, after) in boots.into_iter().zip(rig.ankles(&walk)) {
+            assert!(before.distance(after) < 0.02);
+        }
+        for side in [-1., 1.] {
+            let frame = |gust| {
+                let mut pose = rig.sample(1, 0.25);
+                rig.traverse(&mut pose, side, 0.25, gust, |_, _| 0.);
+                rig.globals(&pose)
+            };
+            let normal = frame(0.);
+            let low = frame(1.);
+            assert!(low[rig.pelvis].w_axis.z < normal[rig.pelvis].w_axis.z - 0.1);
+            assert!(low[rig.head].w_axis.y < normal[rig.head].w_axis.y - 0.1);
+            for leg in rig.legs {
+                assert!((low[leg.foot].w_axis.y - 0.115).abs() < 0.02);
+            }
+        }
+    }
+
+    #[test]
     fn traverse_keeps_the_feet_apart_and_alternates_support() {
         let (_, rig) = rig();
         for turn in [-1., 1.] {
             for phase in [0., 0.25, 0.5, 0.75] {
                 let mut pose = rig.sample(1, phase);
-                rig.traverse(&mut pose, turn, phase, |_, _| 0.);
+                rig.traverse(&mut pose, turn, phase, 0., |_, _| 0.);
                 let g = rig.globals(&pose);
                 assert!(g.iter().all(|m| m.is_finite()));
                 let [left, right] = rig.ankles(&pose);

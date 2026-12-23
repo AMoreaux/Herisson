@@ -785,7 +785,7 @@ impl App {
                 serde_json::json!({
                     "adventure":adventure, "stride":stride, "campNight":night, "breath":breath,
                     "ridge":ridge.and_then(|r| r.cue()),
-                    "ridgeGust":ridge.map_or(0., |r| r.gust()).max(drift).max(0.55*ledge.abs()),
+                    "ridgeGust":ridge.map_or(0., |r| r.gust()).max(drift).max(0.55*ledge.abs()).max(active.filter(|_| adventure && playing).map_or(0.,|a|a.wind_brace)),
                     "panorama":adventure && (self.seat.is_some() || self.canvas.has_attribute("data-panorama")),
                     "story":self.dawn.as_ref().map(|d|d.story.id()),
                     "team":team, "companion":companion,
