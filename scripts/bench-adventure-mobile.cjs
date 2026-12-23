@@ -12,6 +12,7 @@ const snapshots = JSON.parse(execFileSync("cargo", [
 async function exercise(samples) {
   const { adventureDesk } = await import("/adventure.js");
   const cableOrders = [], wallOrders = [];
+  let journalReads = 0;
   let thumbnails = 0, hidden = 0, comparisons = 0, visits = 0, north = 0, toggles = 0;
   const clear = CanvasRenderingContext2D.prototype.clearRect;
   CanvasRenderingContext2D.prototype.clearRect = function (...args) {
@@ -55,6 +56,12 @@ async function exercise(samples) {
       if (id) return JSON.stringify({ place: id === place.id ? place : null });
       visits++;
       return JSON.stringify({ places: [place] });
+    }
+    if (view === "passport") {
+      journalReads++;
+      const passage = { route: "Le Rideau bleu", at: 100, seconds: 118, relays: 1, relayS: 18,
+        stoppedS: 0, climbM: 18.5, downclimbM: 18.5, rappelM: 0, outcome: "returned" };
+      return JSON.stringify({ status: journal, journey: {}, climbs: journal.climbRev ? [passage] : [] });
     }
     if (view === "map") throw Error("Unexpected full map request");
     return JSON.stringify({
@@ -214,6 +221,19 @@ async function exercise(samples) {
   delete journal.rock;
   tick(live);
   if (cableOrders.join() !== "true,false" || at("#av-goal").dataset.av === "sacs") throw Error("Wrong cable orders");
+  controls.insertAdjacentHTML("beforeend", '<button data-av="outings">Journal</button>');
+  controls.querySelector("[data-av=outings]").click();
+  if (at(".av-climb-log")) throw Error("Unexpected climb history");
+  journal.climbRev = 1;
+  tick(live);
+  at(".av-climb-log summary").click();
+  at(".av-climb-log details summary").click();
+  const log = at(".av-climb-log");
+  tick(live);
+  if (journalReads !== 2 || !log.open || !log.textContent.includes("00:18") ||
+      !log.textContent.includes("Désescalade") || log.scrollWidth > log.clientWidth + 1)
+    throw Error("Climbing journal did not refresh once or overflowed");
+  at('#av-dialog [data-av=close]').click();
   at("#av-quick [data-av=shop]").click();
   return metrics;
 }

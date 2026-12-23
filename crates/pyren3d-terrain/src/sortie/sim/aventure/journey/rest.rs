@@ -677,6 +677,7 @@ impl Journey {
                 .map_or(0., |h| (-h.balance_l()).max(0.)),
             glycogen_g: rt.state.glycogen_g,
         });
+        self.climb_log.interrupt();
         self.sacs = None;
         self.rock = None;
         self.outing = Outing::default();

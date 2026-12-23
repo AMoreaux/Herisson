@@ -18,6 +18,7 @@ const HUT_AIR: crate::physio::thermique::ThermalWeather =
     };
 
 mod activity;
+mod climb_log;
 mod cold;
 mod conditions;
 mod discoveries;
@@ -102,6 +103,8 @@ pub struct Journey {
     sacs: Option<sacs::Sacs>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     rock: Option<rock::Wall>,
+    #[serde(default, skip_serializing_if = "climb_log::Log::empty")]
+    climb_log: climb_log::Log,
     #[serde(default)]
     collective_visits: Vec<party::GroupVisit>,
     #[serde(skip)]
@@ -249,6 +252,7 @@ impl Journey {
             && self.practice.valid()
             && self.experience.valid()
             && self.events.valid(run.clock_s)
+            && self.climb_log.valid(self.on_climb())
             && self
                 .rock
                 .is_none_or(|w| !self.on_sacs() && !self.resting() && w.valid(run))
