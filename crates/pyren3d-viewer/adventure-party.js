@@ -35,6 +35,34 @@ const pending = new Map(),
   declined = new Set(),
   messages = new Map();
 let leaving = false;
+// A local intention lasts only while this seat stays at the same relay.
+// Only the private RPC response can grant protection to the other player.
+let belayIntent;
+export function belayNeighbors(group) {
+  if (!group.confirmed || group.paused || !Object.hasOwn(group, "assuring")) return [];
+  const i = group.members.findIndex(m => m.id === group.self);
+  if (i < 0) return [];
+  return group.members.filter((m, j) => Math.abs(i - j) === 1 && !m.absent);
+}
+
+export function relayPartners() {
+  const peers = people().peers;
+  return belayNeighbors(snapshot).map(m => ({
+    id: m.id,
+    name: peers.find(p => p.id === m.id)?.name || "Partenaire " + (snapshot.members.indexOf(m) + 1),
+    active: m.id === snapshot.assuring,
+  }));
+}
+
+export function assure(target, relay) {
+  if (!target) {
+    belayIntent = null;
+    return;
+  }
+  if (!relay || command("party-now").relay !== relay || !belayNeighbors(snapshot).some(m => m.id === target))
+    throw Error("Vérifie le relais et la cordée.");
+  belayIntent = { target, relay, party: snapshot.party };
+}
 const stamp = () => performance.now();
 const waitMs = 180000;
 let waitKey,
@@ -95,7 +123,7 @@ function rememberWait(until) {
 export function disconnectedParty(group, since, now) {
   const remaining = Math.max(0, Math.ceil(180 - (now - since) / 1000));
   return remaining > 0
-    ? { ...group, paused: true, remaining, approved: null, receipt: null }
+    ? { ...group, paused: true, remaining, belay: null, assuring: null, approved: null, receipt: null }
     : { ...empty(), expired: true };
 }
 
@@ -107,6 +135,7 @@ function publish(state) {
     state.expired = false;
   }
   const resumed = state.party !== snapshot.party || snapshot.paused;
+  if (!state.confirmed || state.paused || state.party !== snapshot.party) belayIntent = null;
   snapshot = state;
   snapshot.ids = state.members.map((m) => m.id);
   if (!snapshot.ids.length) pending.clear();
@@ -479,6 +508,9 @@ async function request(action) {
   const step = command("party-now");
   if (step.id !== world.self) throw Error("Vérifie ton personnage.");
   bindWait(step.id);
+  if (belayIntent && (step.relay !== belayIntent.relay || belayIntent.party !== snapshot.party ||
+      !belayNeighbors(snapshot).some(m => m.id === belayIntent.target))) belayIntent = null;
+  const requested = belayIntent;
   const api = currentClient();
   if (!api) throw Error("Connexion indisponible.");
   const trip = snapshot.expedition;
@@ -495,6 +527,9 @@ async function request(action) {
         speed: step.speed,
         harness: step.harness,
         rope: step.rope,
+        verified: step.verified,
+        relay: step.relay,
+        assure: requested?.target,
         gate: { minimum: step.gate.minimum, reason: step.gate.reason ? "blocked" : null },
         summit: step.summit,
         room: step.room,
@@ -514,6 +549,10 @@ async function request(action) {
     throw Error(error.code === "P0001" ? error.message : "La cordée n’a pas pu être confirmée.");
   }
   if (!Array.isArray(data?.members)) throw Error("Réponse de cordée incomplète.");
+  if (requested && requested === belayIntent && data.assuring !== requested.target) {
+    belayIntent = null;
+    actions.alert("Assurage indisponible. Vérifie le relais et la cordée.");
+  }
   disconnected = null;
   if (data.ownSequence > step.seq) {
     // Both inventories changed in the same DB commit. Read the receipt under
@@ -1142,6 +1181,7 @@ export function updateParty(s) {
   epoch++;
   if (!live) {
     following = null;
+    belayIntent = null;
     snapshot = empty();
     briefing = tripName = departureAttempt = undefined;
     waitKey = undefined;

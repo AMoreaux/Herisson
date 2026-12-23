@@ -163,6 +163,18 @@ impl Wall {
             here(run).is_some_and(|p| self.pitch().contains(p))
         }
     }
+    fn protected_by(self, anchor: Option<&str>) -> bool {
+        let Some((route, relay)) = anchor.and_then(|id| id.split_once(':')) else {
+            return false;
+        };
+        matches!(self.action, Climb | Downclimb)
+            && !ROUTES[self.route].ice()
+            && ROUTES[self.route].id == route
+            && relay
+                .parse::<usize>()
+                .is_ok_and(|i| i > 0 && i < self.last() && (i == self.edge || i == self.edge + 1))
+    }
+
     fn choose(mut self, action: RockAction) -> Result<Self, &'static str> {
         match (self.action, action) {
             (Rest, Climb) if self.edge < self.last() => {}
@@ -243,6 +255,26 @@ impl Journey {
             .map(ClimbOrder::Sacs)
             .or_else(|| self.rock.map(|w| ClimbOrder::Rock(w.action)))
     }
+    /// Only an occupied intermediate anchor with a usable kit can offer a line.
+    pub fn belay_anchor(&self, run: &Sortie, pack: &Pack) -> Option<String> {
+        let w = self.rock?;
+        if w.action != Rest
+            || !w.valid(run)
+            || ROUTES[w.route].ice()
+            || self.stopped(run)
+            || self.distress_cause(run).is_some()
+            || pack.busy_s() != 0
+            || !w.pitch().equipped(run, pack)
+        {
+            return None;
+        }
+        Some(format!("{}:{}", ROUTES[w.route].id, w.edge))
+    }
+
+    pub fn is_belayed(&self, anchor: Option<&str>) -> bool {
+        self.rock.is_some_and(|w| w.protected_by(anchor))
+    }
+
     pub fn rock_status(&self, run: &Sortie) -> Option<Value> {
         let w = self.rock.or_else(|| Wall::entrance(here(run)?))?;
         let r = ROUTES.get(w.route)?;
@@ -315,6 +347,17 @@ impl Journey {
         order: ClimbOrder,
         following: bool,
     ) -> Result<Progress, &'static str> {
+        self.step_with_belay(run, pack, order, following, None)
+    }
+
+    pub fn step_with_belay(
+        &mut self,
+        run: &mut Sortie,
+        pack: &mut Pack,
+        order: ClimbOrder,
+        following: bool,
+        anchor: Option<&str>,
+    ) -> Result<Progress, &'static str> {
         let action = match order {
             ClimbOrder::Sacs(f) => return self.step_sacs(run, pack, f, following),
             ClimbOrder::Rock(a) => a,
@@ -337,9 +380,10 @@ impl Journey {
         }
         self.strict_segment(run, [pos[0], pos[1]], [pitch.end[0], pitch.end[1]])
             .map_err(|_| "Passage fermé.")?;
-        let out = pitch
-            .advance(run, pack, self, following)
-            .map_err(|b| reason(b, w))?;
+        self.environment.belayed = w.protected_by(anchor);
+        let result = pitch.advance(run, pack, self, following);
+        self.environment.belayed = false;
+        let out = result.map_err(|b| reason(b, w))?;
         let next = if out.remaining_3d_m == 0. {
             w.arrived()
         } else {
@@ -439,6 +483,38 @@ mod tests {
         }
         panic!("missing anchor");
     }
+    #[test]
+    fn belay_requires_an_occupied_relay_and_an_adjacent_rock_pitch() {
+        let (mut j, mut run, mut pack) = start(ROUTES[1].anchors[0], "corde-escalade-60");
+        assert_eq!(j.belay_anchor(&run, &pack), None);
+        j.step_climb(&mut run, &mut pack, ClimbOrder::Rock(Climb), true)
+            .unwrap();
+        assert!(j.is_belayed(Some("pilier:1")));
+        for other in ["dalles:1", "pilier:0", "pilier:2", "pilier:3"] {
+            assert!(!j.is_belayed(Some(other)));
+        }
+        travel(&mut j, &mut run, &mut pack, Climb);
+        assert_eq!(j.belay_anchor(&run, &pack).as_deref(), Some("pilier:1"));
+        assert_eq!(j.belay_anchor(&run, &Pack::default()), None);
+        assert!(!j.is_belayed(Some("pilier:1")));
+        let w = j.rock.unwrap();
+        assert!(w.choose(Downclimb).unwrap().protected_by(Some("pilier:1")));
+        assert!(!w.choose(Rappel).unwrap().protected_by(Some("pilier:1")));
+        j.step_with_belay(
+            &mut run,
+            &mut pack,
+            ClimbOrder::Rock(Climb),
+            true,
+            Some("pilier:1"),
+        )
+        .unwrap();
+        assert_eq!(j.belay_anchor(&run, &pack), None);
+        assert!(j.is_belayed(Some("pilier:1")));
+        assert!(j.is_belayed(Some("pilier:2")));
+        assert!(!j.environment.belayed);
+        assert!(!serde_json::to_string(&j).unwrap().contains("belayed"));
+    }
+
     #[test]
     fn wall_benchmark() {
         for route in ROUTES {

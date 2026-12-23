@@ -178,6 +178,7 @@ impl<'a> Trek<'a> {
                 inventory,
                 inputs,
                 line: Some(records::PARKING.into()),
+                belay: None,
                 team: 1,
                 roster: String::new(),
                 award: None,

@@ -39,6 +39,7 @@ create table realtime.messages(extension text);
 alter table auth.users add column email text, add column email_confirmed_at timestamptz,
     add column is_anonymous boolean default false;
 \i supabase/migrations/20261220120000_email_members.sql
+\i supabase/migrations/20261223110000_adventure_belay.sql
 do $$
 declare player uuid := '00000000-0000-0000-0000-000000000003';
 begin
@@ -70,6 +71,7 @@ begin
         raise exception 'private checkpoint accessible'; exception when insufficient_privilege then null; end;
     assert public.adventure_verified(a,a,null)->>'revision'='0';
 end $$;
+\i scripts/test-adventure-belay.sql
 SQL
 node scripts/test-adventure-verified.mjs "$prefix"
 # Mock only the independently attested summit proofs here. Exercise the
