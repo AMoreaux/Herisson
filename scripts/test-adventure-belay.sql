@@ -1,6 +1,8 @@
 -- Two connected seats at the first anchor. Keep the replay fixtures intact.
 begin;
 set local role test_admin;
+\set routes `cat crates/pyren3d-terrain/voies.v1.json`
+set local test.routes = :'routes';
 do $$
 declare
     a uuid:='00000000-0000-0000-0000-000000000001';
@@ -12,6 +14,9 @@ declare
     offer jsonb:=pose||jsonb_build_object('relay','dalles:1','assure',b);
     ping jsonb:='{"op":"ping"}';
     packet jsonb;
+    wall jsonb;
+    position jsonb;
+    anchor text;
 begin
     assert not has_function_privilege('authenticated','public.adventure_party_expedition(uuid,uuid,jsonb,jsonb)','execute');
     assert not has_function_privilege('authenticated','public.adventure_verified_step(uuid,uuid,jsonb)','execute');
@@ -51,5 +56,18 @@ begin
     perform set_config('request.jwt.claim.sub',b::text,true);
     assert public.adventure_party(b,b,pose,ping)->>'belay' is null;
     assert public.adventure_verified(b,b,packet||jsonb_build_object('nonce',gen_random_uuid()))->>'error'='ticket';
+    -- Exercise the deployed RPC contract for every intermediate rock anchor.
+    perform set_config('request.jwt.claim.sub',a::text,true);
+    for wall in select value from jsonb_array_elements(current_setting('test.routes')::jsonb->'walls') loop
+        if wall->>'kind' <> 'rock' then continue; end if;
+        for i in 1..jsonb_array_length(wall->'anchors')-2 loop
+            position:=wall->'anchors'->i;
+            anchor:=(wall->>'id')||':'||i;
+            update public.adventure_party_members set x=(position->>0)::float8,
+                y=(position->>1)::float8,seen=clock_timestamp() where party=g;
+            offer:=pose||jsonb_build_object('relay',anchor,'assure',b,'x',position->0,'y',position->1);
+            assert public.adventure_party(a,a,offer,ping)->>'assuring'=b::text, anchor;
+        end loop;
+    end loop;
 end $$;
 rollback;
