@@ -60,7 +60,7 @@ export function assure(target, relay) {
     return;
   }
   if (!relay || command("party-now").relay !== relay || !belayNeighbors(snapshot).some(m => m.id === target))
-    throw Error("Vérifie le relais et la cordée.");
+    throw Error("Vérifie ta position et la cordée.");
   belayIntent = { target, relay, party: snapshot.party };
 }
 const stamp = () => performance.now();
@@ -554,7 +554,7 @@ async function request(action) {
     if (data.assuring === requested.target) requested.confirmed = true;
     else {
       belayIntent = null;
-      actions.alert("Assurage indisponible. Vérifie le relais et la cordée.");
+      actions.alert("Assurage indisponible. Vérifie ta position et la cordée.");
     }
   }
   disconnected = null;

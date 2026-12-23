@@ -503,3 +503,12 @@ test("un retrait d’assurage pendant le calcul impose un nouveau rejeu sans bon
   assert.deepEqual(f.writes.map(w => w.belay), [grant, null]);
   assert.equal(result.belay, undefined);
 });
+
+test("le suivi accepte l’indice zéro au pied d’une voie et refuse les indices mal formés", async () => {
+  for (const relay of ["ecole:0", "ecole:1", "ecole:2", "ecole:00", "ecole:-1", "ecole:01"]) {
+    const f = server(false, result => { result.display.relay = relay; });
+    const advance = f.send("valid", f.body);
+    if (["ecole:0", "ecole:1", "ecole:2"].includes(relay)) assert.equal((await advance).display.relay, relay);
+    else await assert.rejects(advance);
+  }
+});

@@ -34,6 +34,7 @@ begin
             '{"position":[2566.92,5589.85],"equipment":{"harness":true,"rope":1}}','test',0,'{}',gen_random_uuid(),null);
     end loop;
     perform set_config('request.jwt.claim.sub',a::text,true);
+    assert public.adventure_party(a,a,offer||'{"relay":"dalles:0"}',ping)->>'assuring' is null;
     assert public.adventure_party(a,a,offer||'{"relay":"pilier:1"}',ping)->>'assuring' is null;
     assert public.adventure_party(a,a,offer||'{"speed":1}',ping)->>'assuring' is null;
     assert public.adventure_party(a,a,offer||jsonb_build_object('assure',a),ping)->>'assuring' is null;
@@ -76,13 +77,13 @@ begin
     perform set_config('request.jwt.claim.sub',b::text,true);
     assert public.adventure_party(b,b,pose,ping)->>'belay' is null;
     assert public.adventure_verified(b,b,packet||jsonb_build_object('nonce',gen_random_uuid()))->>'error'='ticket';
-    -- Exercise the deployed RPC contract for every intermediate rock anchor.
+    -- Exercise the deployed RPC contract for every rock anchor.
     perform set_config('request.jwt.claim.sub',a::text,true);
     for wall in select value from jsonb_array_elements(current_setting('test.routes')::jsonb->'walls') loop
         for i in 0..jsonb_array_length(wall->'anchors')-1 loop
             position:=wall->'anchors'->i;
             anchor:=(wall->>'id')||':'||i;
-            if wall->>'kind' <> 'rock' or i=0 or i=jsonb_array_length(wall->'anchors')-1 then
+            if wall->>'kind' <> 'rock' then
                 assert adventure_private.rock_anchor(anchor) is null, anchor;
                 continue;
             end if;
@@ -91,6 +92,13 @@ begin
                 y=(position->>1)::float8,seen=clock_timestamp() where party=g;
             offer:=pose||jsonb_build_object('relay',anchor,'assure',b,'x',position->0,'y',position->1);
             assert public.adventure_party(a,a,offer,ping)->>'assuring'=b::text, anchor;
+            -- Both verified positions must agree with the shared party.
+            update adventure_private.live set display=display||jsonb_build_object(
+                'position',jsonb_build_array(position->0,position->1),
+                'relay',case when owner_id=a then anchor end), at_ms=ms where owner_id in (a,b);
+            perform set_config('request.jwt.claim.sub',b::text,true);
+            assert public.adventure_verified(b,b,null)#>>'{belay,anchor}'=anchor, anchor;
+            perform set_config('request.jwt.claim.sub',a::text,true);
         end loop;
     end loop;
 end $$;

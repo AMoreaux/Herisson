@@ -336,7 +336,7 @@ async function exerciseBelay(page) {
         return [{id:"partner",name:"Camille",active:window.assuring === "partner"}];
       }
       export function assure(id, relay) {
-        if (id && relay !== "dalles:1") throw Error("Wrong relay");
+        if (id && relay !== window.expectedRelay) throw Error("Wrong relay");
         window.assuring = id;
       }`,
   }));
@@ -356,13 +356,26 @@ async function exerciseBelay(page) {
   await page.waitForFunction(() => window.partyReady);
   for (const width of [page.viewportSize().width, 1100]) {
     await page.setViewportSize({width, height:800});
-    await page.locator("#av-goal").click();
-    await page.getByRole("button", {name:"Assurer Camille"}).click();
-    await page.evaluate(() => window.refreshWall());
-    assert.match(await page.locator("#av-goal").textContent(), /Assurage en cours/);
-    await page.locator("#av-goal").click();
-    await page.getByRole("button", {name:"Arrêter d’assurer"}).click();
-    assert.equal(await page.evaluate(() => window.assuring), "");
+    for (const [section, label] of [[0,"Pied"], [1,"Relais 1"], [2,"Sommet"]]) {
+      await page.evaluate(section => {
+        window.expectedRelay = "dalles:" + section;
+        window.refreshWall({section, relay:window.expectedRelay});
+      }, section);
+      await page.locator("#av-goal").click();
+      if (section < 2) {
+        const confirmation = page.locator("[data-ascent-belay]");
+        await page.evaluate(() => window.refreshWall({belayedAscent:true}));
+        assert.ok(await confirmation.isVisible());
+        await page.evaluate(() => window.refreshWall({belayedAscent:false}));
+        assert.ok(await confirmation.isHidden());
+      }
+      await page.getByRole("button", {name:"Assurer Camille"}).click();
+      await page.evaluate(() => window.refreshWall());
+      assert.ok((await page.locator("#av-goal").textContent()).includes(label + " · Assurage en cours"));
+      await page.locator("#av-goal").click();
+      await page.getByRole("button", {name:"Arrêter d’assurer"}).click();
+      assert.equal(await page.evaluate(() => window.assuring), "");
+    }
   }
   await page.evaluate(() => window.refreshWall({action:"climb", relay:null, belayed:true}));
   assert.match(await page.locator("#av-goal").textContent(), /Assuré/);
