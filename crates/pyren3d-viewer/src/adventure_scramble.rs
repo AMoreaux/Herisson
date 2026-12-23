@@ -7,6 +7,9 @@ use std::f32::consts::TAU;
 #[derive(Default)]
 pub struct Scramble {
     progress: f32,
+    loose: Option<(usize, f32)>,
+    load_time: f32,
+    cooldown: f32,
     ascent: f32,
     mantle: Option<f32>,
     knee: usize,
@@ -116,8 +119,49 @@ impl Scramble {
         self.mantle.map(|t| (t - 1.4).max(0.))
     }
 
+    // Real seconds of loaded climbing. Wait for a newly planted palm.
+    pub fn fragile(
+        &mut self,
+        dt: f32,
+        rock: bool,
+        phase: f32,
+        rain: f32,
+        rank: u8,
+    ) -> Option<usize> {
+        self.cooldown = (self.cooldown - dt).max(0.);
+        if !rock || self.ascent == 0. || self.progress < 0.99 {
+            self.loose = None;
+            self.load_time = 0.;
+            return None;
+        }
+        if let Some((i, t)) = self.loose {
+            self.loose = (t + dt < 1.38).then_some((i, t + dt));
+            return None;
+        }
+        if self.cooldown > 0. {
+            return None;
+        }
+        self.load_time += dt * (1. + 0.6 * self.effort.load + 0.45 * smoothstep(0., 4., rain));
+        let delay = 6. + 1.4 * f32::from(rank.saturating_sub(1));
+        if self.load_time < delay || self.effort.shake.is_some() || phase.fract() % 0.5 > 0.20 {
+            return None;
+        }
+        let i = usize::from(phase < 0.5);
+        self.loose = Some((i, 0.));
+        self.load_time = 0.;
+        self.cooldown = 28.;
+        Some(i)
+    }
+
+    pub fn counterweight(&self) -> f32 {
+        self.loose.map_or(0., |(i, t)| {
+            let side = if i == 0 { -1. } else { 1. };
+            side * (smoothstep(0., 0.22, t) - smoothstep(0.79, 1.35, t))
+        })
+    }
+
     pub fn strain(&mut self, dt: f32, fatigue: f32, phase: f32, support: f32) {
-        if self.mantle.is_none() {
+        if self.mantle.is_none() && self.loose.is_none() {
             self.effort.advance(dt, fatigue, phase, support);
         }
     }
@@ -206,7 +250,8 @@ impl Scramble {
             let side = if i == 0 { 1. } else { -1. };
             let cycle = (phase + if i == 0 { 0.5 } else { 0. }).fract();
             // A slow frame can skip the instant the fingers touch down.
-            let brace = self.effort.shake.is_some() && self.effort.hand != i;
+            let brace =
+                (self.effort.shake.is_some() && self.effort.hand != i) || self.loose.is_some();
             if !brace && cycle < self.cycles[i] {
                 self.holds[i] = None;
             }
@@ -249,6 +294,26 @@ impl Scramble {
                 let rim = Vec3::new(x, ground(x, z) + 0.085, z);
                 return wrist.lerp(rim, smoothstep(0., 0.34, t));
             }
+            if let Some((lost, t)) = self.loose {
+                let resume = smoothstep(1.02, 1.38, t);
+                if lost != i {
+                    return wrist.lerp(
+                        if valid { plant } else { next },
+                        smoothstep(0., 0.12, t) * (1. - resume),
+                    );
+                }
+                let x = side * 0.39;
+                let replacement = Vec3::new(x, ground(x, 0.69) + 0.085, 0.69);
+                if (0.88..1.02).contains(&t) {
+                    self.holds[i] = Some(model.transform_point3(replacement));
+                }
+                let recoil = Vec3::new(side * 0.32, 1.04, 0.34);
+                let mut free = wrist.lerp(recoil, smoothstep(0., 0.16, t));
+                free.x += side * 0.085 * (smoothstep(0.18, 0.41, t) - smoothstep(0.41, 0.73, t));
+                return free
+                    .lerp(replacement, smoothstep(0.42, 0.9, t))
+                    .lerp(wrist, resume);
+            }
             self.effort.wrist(i, wrist, lift)
         })
     }
@@ -286,6 +351,32 @@ mod tests {
                 }
                 assert!(s.airflow().is_none());
             }
+        }
+    }
+
+    #[test]
+    fn loose_hold_recoils_replants_and_cannot_repeat_immediately() {
+        for phase in [0.1, 0.6] {
+            let mut s = Scramble::default();
+            let ground = |_: f32, z: f32| 0.75 * z;
+            s.climb(7., 0., true, false, phase);
+            s.advance(1., true, false);
+            let before = s.targets(Mat4::IDENTITY, phase, ground);
+            assert!(s.fragile(5., true, phase, 0., 1).is_none());
+            let i = s.fragile(1.1, true, phase, 0., 1).unwrap();
+            assert_eq!(before, s.targets(Mat4::IDENTITY, phase, ground));
+            let planted = s.holds[1 - i].unwrap();
+            assert!(s.fragile(0.25, true, phase, 0., 1).is_none());
+            let pulled = s.targets(Mat4::IDENTITY, phase, ground);
+            assert!(pulled[i].z < 0.4 && pulled[1 - i].distance(planted) < 0.001);
+            assert!(s.counterweight() * pulled[i].x < 0.);
+            s.fragile(0.7, true, phase, 0., 1);
+            let new = s.targets(Mat4::IDENTITY, phase, ground);
+            assert!(new[i].x.abs() > 0.37 && new[i].z > 0.65);
+            s.fragile(0.5, true, phase, 0., 1);
+            assert_eq!(s.counterweight(), 0.);
+            assert!(s.fragile(7., true, phase, 4., 1).is_none());
+            assert!(s.fragile(40., false, phase, 4., 1).is_none());
         }
     }
 

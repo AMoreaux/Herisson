@@ -1487,9 +1487,13 @@ export function adventureDesk(stopWalk, showControls, offer) {
   wall.id = "av-wall";
   wall.setAttribute("aria-labelledby", "av-wall-title");
   document.body.append(wall);
-  function wallLabel({ action, section, total, closure, name, ice, belayed, relay }) {
+  function wallLabel({ action, section, total, closure, name, ice, belayed, belayedAscent, relay }) {
     if (belayed) return `Longueur ${section}/${total} · Assuré · Demi-tour`;
-    if (relay && partyUI?.relayPartners().some(p => p.active)) return `Relais ${section} · Assurage en cours`;
+    if (relay && partyUI?.relayPartners().some(p => p.active)) {
+      const station = section === 0 ? "Pied" : section === total ? "Sommet" : `Relais ${section}`;
+      return station + " · Assurage en cours";
+    }
+    if (belayedAscent) return `Longueur ${section + 1}/${total} · Assuré · Grimper`;
     if (action === "rappel") return `Rappel ${section}/${total}`;
     if (action !== "rest") return `Longueur ${section}/${total} · Demi-tour`;
     if (section > 0 && section < total) return `Relais ${section} · Choisir`;
@@ -1501,15 +1505,17 @@ export function adventureDesk(stopWalk, showControls, offer) {
     const relay = r.section > 0 && !top;
     const kit = r.schoolKit ? "Kit réservé sur place · Garde les mains libres" : r.ice ? "Glace raide · Casque, baudrier et crampons équipés, piolet en main" : `Corde de ${r.rope} m minimum`;
     const closed = r.closure;
-    const partners = relay && r.relay && live.journal.size > 1 ? partyUI?.relayPartners() || [] : [];
+    const partners = r.action === "rest" && r.relay && live.journal.size > 1 ? partyUI?.relayPartners() || [] : [];
     const active = partners.find(p => p.active);
     wall.innerHTML = `<header><h2 id="av-wall-title">${esc(r.name)}</h2></header>
       <div class="av-scroll"><p>Voie fictive · ${r.total} longueur${r.total === 1 ? "" : "s"} · ${esc(kit)}</p>
       ${closed ? "<p>" + esc(r.closure) + "</p>" : ""}
       ${relay ? "<p>Repos au relais " + r.section + ". Tu récupères tant que le temps avance.</p>" : ""}
-      ${partners.length ? `<p>${active ? "Tu assures " + esc(active.name) + ". Quitter le relais met fin à l’assurage." : "Reste ici pour retenir une glissade sur une longueur voisine."}</p>
+      ${!relay && !r.ice && !r.relay && live.journal.size > 1 ? "<p>Pour assurer, arrête-toi à un mètre au plus du pied ou du sommet, mains libres et kit prêt.</p>" : ""}
+      ${partners.length ? `<p>${active ? "Tu assures " + esc(active.name) + ". Si tu pars, l’assurage prend fin." : "Reste ici pour retenir une glissade sur une longueur voisine."}</p>
       ${active ? '<button data-assure="">Arrêter d’assurer</button>' :
         partners.map(p => `<button data-assure="${esc(p.id)}">Assurer ${esc(p.name)}</button>`).join("")}` : ""}
+      <p data-ascent-belay role="status" ${r.belayedAscent ? "" : "hidden"}>Assurage confirmé pour la montée.</p>
       <p class="av-notice" role="status" hidden></p></div>
       ${top || closed ? "" : '<button class="av-primary" data-rock="climb">Grimper la longueur ' + (r.section + 1) + '</button>'}
       ${r.section && !r.ice && (relay || !closed) ? '<button class="av-primary" data-rock="rappel">Descendre en rappel</button>' : ""}
@@ -1820,6 +1826,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
     const cable = available && j.sacs;
     const rock = available && !s.idlePaused && j.rock;
     if (wall.open && (rock?.action !== "rest" || changeSession || wall.dataset.closure !== (rock.closure || ""))) wall.close();
+    if (wall.open) wall.querySelector("[data-ascent-belay]").toggleAttribute("hidden", !rock.belayedAscent);
     const label = s.idlePaused ? resume.textContent : rock ? wallLabel(rock) : cable
       ? cable.active ? `Sacs ${cable.section}/${cable.total} · Demi-tour` : cable.forward ? "Sacs · Grimper" : "Sacs · Désescalader"
       : nextStep(j, s.walkRemaining ?? (s.suspendedWalk ? 0 : null));
