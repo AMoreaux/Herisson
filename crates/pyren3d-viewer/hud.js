@@ -1,5 +1,5 @@
 import { coursePip } from "./course-pip.js";
-import { pocketKeys, mountHands, mobileActions, drawPocketItems, pocketArt } from "./hud-hands.js";
+import { actionEffect, pocketKeys, mountHands, mobileActions, drawPocketItems, pocketArt } from "./hud-hands.js";
 import { hudLayout } from "./hud-layout.js";
 import { localReadings, mountReadings } from "./race-vitals.js";
 import { adventureCommand, adventureDesk, packStatus } from "./adventure.js";
@@ -816,8 +816,6 @@ function mobileMapTools(view) {
   settings.textContent = "Options";
   settings.onclick = () => by("rh-more").click();
   menu.querySelector(".rh-display").append(settings);
-  const sound = document.querySelector(".rh-weather .sound-toggle");
-  const fullscreen = by("rh-fullscreen");
   const zoom = document.querySelector("#av-compass .av-map-tools");
   const explore = by("av-map-switch");
   const north = zoom.querySelector(".av-north");
@@ -834,11 +832,9 @@ function mobileMapTools(view) {
     if (on) {
       menu.querySelector("label").append(view);
       menu.querySelector(".rh-display").before(explore, zoom);
-      menu.querySelector(".rh-display").append(sound, fullscreen);
     } else {
       menu.hidePopover();
       by("rh-views").append(view);
-      toggle.before(sound, fullscreen);
       scale.before(zoom);
       document.body.append(explore);
     }
@@ -1079,13 +1075,17 @@ function init() {
     colors, changeIntensity,
     readAdventure: () => call("now"),
     consume(kind, id) {
+      const effect = actionEffect(live.quick, kind, id);
       const result = adventureCommand(kind, { id });
       tick();
       if (result.access && live?.quick?.busy) return "Accès au sac en cours";
-      return kind === "drink" ? "Gorgée prise · absorption en cours" : "Portion consommée · digestion en cours";
+      return effect;
     },
   });
   mountFullscreen(by("rh-fullscreen"));
+  by("rh-options").addEventListener("click", event => {
+    if (event.target.closest(".sound-toggle,#rh-fullscreen")) showOptions(false);
+  });
   const bindings = new Map();
   const hands = mountHands(by("rh-hands"), adventureCommand, message => {
     if (message) {
@@ -1257,10 +1257,8 @@ function init() {
       if (hands.menu.open) return;
       try {
         if (slot.kind === "inspect") return hands.inspect(by("rh-quick-" + action.slice(6)), slot.itemId);
-        adventureCommand(slot.kind, { id: slot.itemId });
-        supplyNotice = {
-          drink: "Gorgée prise · absorption en cours",
-          eat: "Portion consommée · digestion en cours",
+        const result = adventureCommand(slot.kind, { id: slot.itemId });
+        supplyNotice = result.access ? "Accès au sac en cours" : actionEffect(live.quick, slot.kind, slot.itemId) || {
           battery: "Batterie remplacée",
           blanket: "Couverture dépliée",
           cup: "Eau du refuge · absorption en cours",
@@ -1916,8 +1914,9 @@ function init() {
       by("rh-cancel-route").hidden = !banner.resume;
       const halt = stop.querySelector('[data-h="stop-walk"]');
       halt.hidden = !banner.active;
-      const label = banner.resume ? "Arrêter le détour" : "Arrêter le trajet";
+      const label = banner.resume ? "Arrêter le détour" : s.adventure ? "Arrêter le guidage" : "Arrêter le trajet";
       if (halt.getAttribute("aria-label") !== label) {
+        halt.querySelector("span").textContent = s.adventure && !banner.resume ? label : "Arrêter";
         halt.setAttribute("aria-label", label);
         halt.title = label + " · Échap";
       }
@@ -2113,8 +2112,9 @@ function init() {
           by("rh-more").innerHTML = icon("adjustments");
           by("rh-map-toggle").before(by("rh-more"));
           root.querySelector(".rh-controls").prepend(by("rh-quick"), by("rh-hands"));
+          by("rh-options").append(root.querySelector(".sound-toggle"), by("rh-fullscreen"));
           pages.mount();
-          by("rh-sheet-body").before(by("rh-limit"));
+          by("rh-sheet-body").before(by("rh-limit"), by("rh-stop-walk"));
         }
       } else if (live?.adventure) {
         by("rh-field").hidden = true;
@@ -2124,6 +2124,7 @@ function init() {
         hands.menu.close();
         pages?.unmount();
         if (mobileSheet) {
+          by("rh-map-toggle").before(root.querySelector(".sound-toggle"), by("rh-fullscreen"));
           by("rh-more").innerHTML = icon("more");
           root.querySelector(".rh-tools").append(by("rh-more"));
         }

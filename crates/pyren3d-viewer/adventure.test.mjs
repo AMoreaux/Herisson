@@ -1467,6 +1467,8 @@ test("le sac de terrain ne montre que les objets emportés et leurs actions", ()
 test("la fiche de consommable tient compte du lieu de livraison sans recalcul du trajet", () => {
   const pack = { massG: 200, capacityMl: 500, usedMl: 150 };
   const preview = (kind, defaultSlot) => consumablePreview(pack, { kind, defaultSlot, deltaG: 25, volumeMl: 40 });
+  const three = consumablePreview(pack, { kind: "food", defaultSlot: "bag", deltaG: 25, volumeMl: 40 }, 3);
+  assert.deepEqual(three.after, { g: 275, room: 230 });
   assert.deepEqual(preview("food", "bag").after, { g: 225, room: 310 });
   for (const trial of [preview("meal", "bag"), preview("care", "reserve")])
     assert.deepEqual(trial.before, trial.after);

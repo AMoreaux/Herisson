@@ -1836,7 +1836,13 @@ body[data-adventure]:has(#trail-pill.is-alert:not([hidden])) #av-quick #av-celeb
   & button:is(:hover, :focus-visible) :is(span, svg) { background: #ffffff24; }
   & #rh-resume-route span { background: #204844; color: #9af4db; }
   & #rh-resume-route:is(:hover, :focus-visible) span { background: #30615a; }
-  &:not([data-detour]) [data-h="stop-walk"] { padding-right: 8px; }
+  &:not([data-detour]) [data-h="stop-walk"] span {
+    width: 82px;
+    height: 38px;
+    white-space: normal;
+    line-height: 1.15;
+    padding-inline: 5px;
+  }
 }
 #race-hud[data-view="adventure"] #rh-fork { bottom: calc(var(--bottom) + 175px); }
 #rh-state > svg:first-child { color: #70dfb5; }
@@ -2511,9 +2517,21 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile:ha
     padding: 0 6px 4px;
   }
   & #rh-sheet-body .tv-gauge-list { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 4px 14px; }
-  & #rh-sheet-body[data-compact] .tv-gauge:nth-child(n+5):not(.is-strained) { display:none; }
+  & #rh-sheet-body[data-compact] .tv-gauge:is(:nth-child(3),:nth-child(n+6)):not(.is-strained) { display:none; }
   & #rh-sheet-body .rh-effort > .rh-between { min-height: 36px; }
   & #rh-grip { height: 32px; }
+  & #rh-grip[aria-expanded=true] #rh-trip-time:not([hidden]) {
+    display:block;
+    position:absolute;
+    right:34px;
+    color:#ffb77f;
+    font:600 12px monospace;
+  }
+  &:has(#rh-field:not([data-inactive])) #rh-grip[aria-expanded=true] #rh-trip-time:not([hidden]),
+  & #rh-grip[aria-expanded=false] #rh-trip-time { display:none; }
+  @media (max-width:380px) {
+    & #rh-grip:has(#rh-trip-time:not([hidden]))::before { display:none; }
+  }
   &:has(.av-reading:not([hidden])) #rh-grip > span:first-child {
     & svg { display: none; }
     &::before { content: ""; background: #ff955d; width: 7px; height: 7px; border-radius: 50%; }
@@ -2533,51 +2551,42 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile:ha
     flex-direction: row-reverse;
     & button {
       width: 34px; height: 32px; min-height: 0; padding: 0; border: 0; background: none;
-      &::after { content: ""; width: 7px; height: 7px; background: #849bae; border-radius: 6px; }
-      &[aria-current=true]::after { background: #ff9955; width: 20px; }
+      color: #b4cada;
+      &[aria-current=true] { color: #ffab70; background: #ff99551c; border-radius: 9px; }
     }
   }
   &:has(#av-group-status[data-group]:not([hidden])) #rh-dots button:last-child:not([aria-current=true]) {
     flex-direction: row-reverse;
     gap: 3px;
     &::before { flex-basis: 15px; }
-    &::after { background: #90e9d2; }
+    color: #90e9d2;
   }
   &:has(#rh-grip[aria-expanded=false]) #rh-dots { display: none; }
   @media (orientation: landscape) and (max-height: 540px) {
-    & #rh-sheet-body .rh-stats { display: grid; min-width: 0; grid-template-columns: 54% 1fr; align-items: center; }
-    & #rh-sheet-body :is(#rh-readings,.rh-effort) { grid-area: auto; min-width: 0; }
-
+    width: min(390px, 55vw);
+    max-height: calc(100dvh - var(--bottom) - var(--top) - var(--alert-clearance, 60px));
+    & #rh-sheet-body { overflow-y:auto; }
+    & #rh-sheet-body .rh-stats { gap:0; }
+    & #rh-sheet-body :is(.rh-effort,#rh-readings) { padding-block: 3px; }
+    & #rh-sheet-body .rh-effort > .rh-between { min-height:24px; }
+    & #rh-sheet-body[data-compact] .tv-heart { margin-top:3px; padding-top:3px; }
+    right: auto;
+    left: var(--edge, 8px);
+    transform: none;
     & #rh-sheet-body #rh-readings .tv-gauge-list { grid-template-columns: repeat(2, minmax(0,1fr)); }
-    & #rh-sheet-body .tv-gauge { padding-top: 0; min-height: 25px; }
-    & #rh-sheet-body .tv-heart { margin-top: 5px; padding-top: 5px; }
-    /* Keep GPS and terrain together so the quest and recording fit beside them. */
-    & #rh-sheet-body #rh-field {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr) minmax(0, 51%);
-      align-items: center;
-      column-gap: 8px;
-      & #rh-stats-info { display: contents; }
-      & :is(#rh-destination, #rh-stop-walk), & .rh-data { grid-column: 1 / 3; }
-      @media (max-height: 350px) {
-        row-gap: 2px;
-        & :is(#rh-destination, #rh-stop-walk) { margin-top: 0; }
-      }
-      & #av-activity {
-        grid-area: 1 / 3 / 4;
-        margin: 0;
-        padding: 0 0 0 8px;
-        border: 0;
-        border-left: 1px solid var(--rh-line);
-        &:has(#av-expedition:not([hidden])) {
-          grid-column: 1 / -1;
-          border: 0;
-        }
-      }
-    }
-    & #rh-sheet-body .rh-controls { display: grid; grid-template-columns: 1fr 1fr; }
-    & #rh-sheet-body :is(#rh-quick,#rh-hands) { grid-column: auto; min-width: 0; }
+    & #rh-sheet-body .tv-gauge { min-height: 28px; }
   }
+  & > #rh-stop-walk { position: static; width: 100%; flex-shrink: 0; pointer-events: auto; }
+  @media (max-width: 350px) {
+    & > #rh-stop-walk { padding-left:0; }
+    & > #rh-stop-walk > svg { display:none; }
+    & #rh-sheet-body .tv-gauge-list { column-gap:8px; }
+    & #rh-sheet-body .tv-gauge { font-size:11px; }
+  }
+  @media (max-height:620px) {
+    & #rh-sheet-body:not([data-compact]) #rh-readings { touch-action:pan-y; }
+  }
+  & #rh-sheet-body[data-minimal] :is(.tv-gauge:not(.is-strained), .tv-heart) { display:none; }
   & #rh-hands:not([hidden]) .rh-cells button[data-cell] { height: 54px; }
   & #rh-quick button { flex: 1 1 60px; }
   & #rh-quick button span { text-wrap: balance; }
@@ -2999,4 +3008,16 @@ body:not([data-mobile]) #race-hud[data-view="adventure"] #rh-hotbar #rh-quick #r
   position: absolute;
   top: 4px;
   right: 4px;
+}
+
+body[data-mobile][data-adventure] #race-hud #rh-options {
+  z-index: 35;
+  @media (orientation: landscape) and (max-height: 540px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 500px;
+    margin-left: auto;
+  }
+  & > :is(.sound-toggle,#rh-fullscreen):not([hidden]) { display:flex; width:100%; gap:8px; align-items:center; }
+  & > .sound-toggle::after { content:"Sons"; }
+  & > #rh-fullscreen::after { content:attr(aria-label); }
 }

@@ -921,7 +921,7 @@ function describe(i, s, ui, group) {
       ${shop && i.replace ? replacement(i) : ""}
       ${shop && i.requirement && !i.owned ? `<p class="av-unlock">${i.verified ? (i.unlocked ? "Succès vérifié" : "À valider en suivi vérifié") : (i.unlocked ? "Succès obtenu" : "Succès à obtenir")} · <strong>${esc(i.requirement)}</strong></p>` : ""}
       ${shop && i.seller ? note("Exclusivité · " + i.seller) : ""}
-      ${owned ? `<strong class="av-stock">${esc(owned)}</strong>` : ""}
+      ${owned && !(pay && i.consumable && !i.sponsored && i.price && i.kind !== "meal") ? `<strong class="av-stock">${esc(owned)}</strong>` : ""}
       ${!shop && i.kind === "bottle" ? row("Contenu", contentsLabel(i)) : ""}${lamp}
       ${!shop && i.lanternS ? lanternRow("Autonomie", i, s.status?.camp?.lantern?.id === i.id ? s.status.camp.lantern : null) : ""}
       ${!shop && i.unit ? row(reserve ? "Restant dans le coffre" : "Restant dans le sac",
@@ -930,6 +930,7 @@ function describe(i, s, ui, group) {
       ${note(fact({ ...i, defaultSlot: null }))}
       ${climbingDetails(i.kind, s.pack.climbing)}
       ${manage}
+      ${pay ? quantityPicker(s, i) : ""}
       ${shop && !i.owned && !i.seller && (s.store || s.here?.guarded) ? '<div class="av-compare"></div>' : ""}
     </div>
     ${pay ? `<div class="av-checkout"><span data-destination></span>
@@ -1026,7 +1027,6 @@ function fieldTools(s, kitsOpen) {
       </svg>Mes kits</button>`);
   const tablets = s.pack.tablets || 0;
   let warning = "";
-  if (s.here?.guarded) tools.push(button("tablet", "Acheter une pastille · 1 goutte"));
   if (s.here?.guarded && s.pack.items.some(i => i.kind === "bottle" && i.qty && (i.waterMl || 0) < i.capacityMl)) tools.push(button("fill", "Remplir d’eau"));
   else if (!s.here?.guarded && s.water) {
     const treat = s.filteredSource && !s.hasFilter;
@@ -1038,6 +1038,23 @@ function fieldTools(s, kitsOpen) {
   if (s.pack.zoom) tools.push(button("sight", "Jumelles ×" + s.pack.zoom));
   return (cold?.alert || cold?.blanket ? row("Thermique", cold.label) + note(cold.advice) : "")
     + warning + (tools.length ? actions(...tools) : "") + bivouac(s);
+}
+
+function quantityPicker(s, item) {
+  if (!item.consumable || item.sponsored || !item.price || item.kind === "meal") return "";
+  const owned = s.pack.items?.find(i => i.id === item.id);
+  const max = Math.min(9, Math.floor((s.journey?.drops ?? 0) / item.price));
+  const stock = `Sac ${owned?.qty || 0} · Coffre ${owned?.reserve || 0}`;
+  return `<div class="av-quantity">${stock}${max > 1 ? `<label>Quantité <select data-quantity>
+    ${Array.from({ length: max }, (_, i) => `<option>${i + 1}</option>`).join("")}</select></label>` : ""}</div>`;
+}
+
+function departmentsBar(ui, stock) {
+  const links = Object.entries(captions).map(([id, name]) => {
+    const item = stock.find(i => matches(i, id));
+    return item ? `<button type="button" data-av="department" data-id="${id}" aria-pressed="${ui.category === id}">${art(item)}${name}</button>` : "";
+  });
+  return `<div class="av-departments" role="group" aria-label="Rayons">${links.join("")}</div>`;
 }
 
 function filters(ui, stock) {
@@ -1068,10 +1085,13 @@ function character(s) {
   ];
   const slots = anchors.map(([kind, label, category]) => {
     const item = s.pack.items?.find(i => i.kind === kind && i.qty && !["bag", "strap"].includes(i.slot));
-    const action = s.store ? "disabled" : item ? 'data-av="pick" data-id="' + esc(item.id) + '"' :
+    const pockets = item && s.pack.storage?.some(model => model.id === item.id);
+    const alternatives = kind === "shoes" && s.here?.guarded;
+    const action = s.store ? "disabled" : pockets ? 'data-av="storage" data-id="' + esc(item.id) + '"' :
+      alternatives ? 'data-av="browse" data-id="shoes"' : item ? 'data-av="pick" data-id="' + esc(item.id) + '"' :
       s.here?.guarded ? 'data-av="browse" data-id="' + category + '"' : "disabled";
-    const hint = item ? item.name : label + (s.here?.guarded ? " · Voir dans le coffre" : " · Non équipé");
-    return `<button ${action} title="${esc(hint)}" aria-label="${esc(hint)}" class="av-anchor" ${item && kind === "bottle" ? "data-tutorial-bottle" : ""}>
+    const hint = pockets ? "Compartiments · " + item.name : alternatives ? "Chaussures du coffre" : item ? item.name : label + (s.here?.guarded ? " · Voir dans le coffre" : " · Non équipé");
+    return `<button ${action} title="${esc(hint)}" aria-label="${esc(hint)}" class="av-anchor" ${item ? "data-equipped" : ""} ${item && kind === "bottle" ? "data-tutorial-bottle" : ""}>
       ${art(item || { kind })}<span>${label}</span></button>`;
   });
   return `<div class="av-doll"><div>${slots.slice(0, 4).join("")}</div><canvas width="380" height="480" data-model aria-label="Mon équipement en 3D, glisser pour tourner"></canvas><div>${slots.slice(4).join("")}</div></div>`;
@@ -1161,7 +1181,7 @@ function fieldPack(s, ui, wait) {
   </div>`;
 }
 
-function climbingLoan(reserved) {
+export function climbingLoan(reserved) {
   return `<details class="av-school">
     <summary>Initiation à l’escalade · ${reserved ? "Kit réservé" : "Prêt gratuit"}</summary>
     <p>Sur la carte, cherche <strong>Le Rocher de la prairie</strong> sur la Boucle de l’Hospice pour ta première longueur, ou <strong>Le Mur école</strong> près de La Besurta pour découvrir le relais.</p>
@@ -1185,6 +1205,8 @@ export function inventory(s, view, ui = {}) {
   const compact = shop && ui.compact;
   const stock = inventoryRows(s, section);
   const list = groups({ ...ui, section }, stock);
+  if (shop && ui.category === "food" && !ui.sort && !ui.query)
+    list.sort(([a], [b]) => Number(a.kind === "meal") - Number(b.kind === "meal"));
   const selected = ui.selected && list.find(group => group.some(i => i.id === ui.selected && !i.reason));
   const group = selected || (shop && !compact && !ui.selected ? list[0] : null);
   const item = group && (group.find(i => i.id === ui.selected) || group[0]);
@@ -1210,9 +1232,11 @@ export function inventory(s, view, ui = {}) {
   return top + `<div class="av-workbench" ${section === "pack" && !kitsOpen ? "data-inventory" : ""} ${shop ? "data-shop" : ""} ${doll ? "data-outfit" : ""} ${selected || kitsOpen ? "data-selected" : ""}>
     <div class="av-browse">${heading}${showFilters ? filters({ ...ui, section }, stock) : ""}
       <div class="av-list" tabindex="0" aria-label="${tabs[section]}">
-      ${shop && !outside && !s.store && !ui.query && !ui.category && !ui.sort ? climbingLoan(s.journey?.schoolKit) : ""}
+      ${shop && !ui.query && !ui.category && !ui.sort ? departmentsBar(ui, stock) : ""}
+      ${shop && !outside && !s.store && s.here?.guarded && s.journey?.drops >= 1 && (!ui.category || ui.category === "water") && !ui.query ? button("tablet", "Pastille de purification · 1 goutte") : ""}
       ${section === "pack" ? (kitsOpen || ui.query || ui.category ? "" : provisions(s)) + fieldTools(s, kitsOpen) : ""}
       ${tiles ? `<div class="av-grid">${tiles}</div>` : empty(s, ui)}
+      ${shop && !outside && !s.store && !ui.query && !ui.category && !ui.sort ? climbingLoan(s.journey?.schoolKit) : ""}
       </div>
     </div>
     ${panel}

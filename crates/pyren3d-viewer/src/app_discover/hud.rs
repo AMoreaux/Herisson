@@ -423,6 +423,7 @@ impl App {
                     });
                 }
                 let mut quick = quick_supplies(run, true);
+                quick["sipMl"] = json!(run.rt.engine.params.hydratation.gorgee_ml);
                 quick["equipment"] = adventure.pack.quick_gear();
                 adventure.pack.describe_hands(
                     &mut quick["equipment"],
