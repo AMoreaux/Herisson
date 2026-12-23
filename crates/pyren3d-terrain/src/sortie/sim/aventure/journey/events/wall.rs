@@ -1,19 +1,173 @@
 use super::*;
 use crate::aventure::{climbing::Pitch, pack::Technique};
+use crate::physio::performance::ClimbingWork;
+
+pub(super) struct WallResponse {
+    pub(super) rest: &'static str,
+    pub(super) stop: u32,
+    moving: &'static str,
+    pub(super) duration: u32,
+    pub(super) speed: f64,
+    gradual: bool,
+    load: ClimbingWork,
+}
+
+impl WallResponse {
+    pub(super) fn label(&self) -> String {
+        let pace = if self.gradual {
+            format!("{:.0} → 100 %", self.speed * 100.)
+        } else {
+            format!("{:.0} %", self.speed * 100.)
+        };
+        format!("{} · allure {}", self.moving, pace)
+    }
+}
 
 impl Incident {
-    pub(super) fn wall_response(self) -> Option<(&'static str, u32)> {
+    pub(super) fn wall_response(self) -> Option<WallResponse> {
         Some(match self {
-            Self::Pump => ("Relâcher les avant-bras", 65),
-            Self::Loose => ("Chercher une autre prise", 35),
-            Self::Slip => ("Retrouver ses appuis", 45),
-            Self::Stones => ("Attendre la fin des chutes", 60),
-            Self::Snag => ("Dégager la corde", 50),
-            Self::Wet => ("Examiner le passage", 45),
-            Self::Vertigo => ("S’arrêter pour souffler", 55),
-            Self::Caught => ("Se stabiliser avec la cordée", 20),
+            Self::Pump => WallResponse {
+                rest: "Relâcher les avant-bras",
+                stop: 65,
+                moving: "Charger les jambes pour soulager les bras",
+                duration: 150,
+                speed: 0.55,
+                gradual: false,
+                load: ClimbingWork {
+                    arms: 0.65,
+                    legs: 1.18,
+                    mental: 1.,
+                },
+            },
+            Self::Loose => WallResponse {
+                rest: "Chercher une autre prise",
+                stop: 35,
+                moving: "Contourner la prise en sollicitant les bras",
+                duration: 90,
+                speed: 0.60,
+                gradual: false,
+                load: ClimbingWork {
+                    arms: 1.15,
+                    legs: 1.,
+                    mental: 1.,
+                },
+            },
+            Self::Slip => WallResponse {
+                rest: "Retrouver ses appuis",
+                stop: 45,
+                moving: "Tester chaque appui en chargeant les jambes",
+                duration: 120,
+                speed: 0.45,
+                gradual: false,
+                load: ClimbingWork {
+                    arms: 1.,
+                    legs: 1.15,
+                    mental: 1.,
+                },
+            },
+            Self::Stones => WallResponse {
+                rest: "Attendre la fin des chutes",
+                stop: 60,
+                moving: "Avancer avec vigilance, effort mental accru",
+                duration: 100,
+                speed: 0.40,
+                gradual: false,
+                load: ClimbingWork {
+                    arms: 1.,
+                    legs: 1.,
+                    mental: 1.20,
+                },
+            },
+            Self::Snag => WallResponse {
+                rest: "Dégager la corde",
+                stop: 50,
+                moving: "Libérer la corde en avançant, bras plus sollicités",
+                duration: 150,
+                speed: 0.50,
+                gradual: false,
+                load: ClimbingWork {
+                    arms: 1.20,
+                    legs: 1.,
+                    mental: 1.,
+                },
+            },
+            Self::Wet => WallResponse {
+                rest: "Examiner le passage",
+                stop: 45,
+                moving: "Adapter les prises, bras sollicités au départ",
+                duration: 180,
+                speed: 0.35,
+                gradual: true,
+                load: ClimbingWork {
+                    arms: 1.18,
+                    legs: 1.,
+                    mental: 1.,
+                },
+            },
+            Self::Vertigo => WallResponse {
+                rest: "S’arrêter pour souffler",
+                stop: 55,
+                moving: "Repartir par étapes, tension mentale au départ",
+                duration: 160,
+                speed: 0.30,
+                gradual: true,
+                load: ClimbingWork {
+                    arms: 1.,
+                    legs: 1.,
+                    mental: 1.35,
+                },
+            },
+            Self::Caught => WallResponse {
+                rest: "Se stabiliser avec la cordée",
+                stop: 20,
+                moving: "Reprendre avec la cordée, appuis allégés",
+                duration: 60,
+                speed: 0.70,
+                gradual: true,
+                load: ClimbingWork {
+                    arms: 1.,
+                    legs: 0.90,
+                    mental: 1.,
+                },
+            },
             _ => return None,
         })
+    }
+}
+
+pub(super) struct Motion {
+    pub(super) speed: f64,
+    load: ClimbingWork,
+}
+
+impl Effect {
+    pub(super) fn wall_motion(&self, at: u32) -> Option<Motion> {
+        let duration = self.wall_duration.filter(|&d| d > 0 && at < self.until)?;
+        let plan = self.kind.wall_response()?;
+        let fraction = if plan.gradual {
+            (f64::from(self.until - at) / f64::from(duration)).min(1.)
+        } else {
+            1.
+        };
+        let blend = |initial| 1. + (initial - 1.) * fraction;
+        Some(Motion {
+            speed: blend(self.cap),
+            load: ClimbingWork {
+                arms: blend(plan.load.arms),
+                legs: blend(plan.load.legs),
+                mental: blend(plan.load.mental),
+            },
+        })
+    }
+}
+
+impl Journey {
+    pub(in crate::sortie::sim::aventure) fn wall_work(&self, at: u32, work: &mut ClimbingWork) {
+        if let Some(m) = self.events.effect.as_ref().and_then(|e| e.wall_motion(at)) {
+            work.arms *= m.load.arms;
+            work.legs *= m.load.legs;
+            work.mental *= m.load.mental;
+        }
     }
 }
 
@@ -87,7 +241,7 @@ impl Events {
         self.effect
             .as_ref()
             .filter(|e| e.until > at && e.kind.wall_response().is_some())
-            .map_or(1., |e| e.cap)
+            .map_or(1., |e| e.wall_motion(at).map_or(e.cap, |m| m.speed))
     }
 
     pub(in crate::sortie::sim::aventure::journey) fn wall_incident(
@@ -193,6 +347,63 @@ mod tests {
         let ice = risks(&p, wet, 0., 0., 0);
         assert_eq!(ice[4].1 + ice[5].1 + ice[1].1, 0.);
     }
+    #[test]
+    fn wall_choices_are_rebuilt_from_rules_and_expire_on_the_simulation_clock() {
+        use Incident::*;
+        for kind in [Pump, Loose, Slip, Stones, Snag, Wet, Vertigo, Caught] {
+            let mut run = crate::aventure::start(
+                [0., 0., 1700.],
+                1780000000.,
+                crate::sortie::sim::SimWeather::None,
+            );
+            let mut pack = Pack::default();
+            let mut server = Journey::new_adventure();
+            server.events.open(kind, run.clock_s);
+            server.bind_incident("trip", &pack);
+            let mut question = server.incident();
+            let expected = question.clone();
+            question["choices"][1]["cap"] = json!(9.);
+            question["choices"][1]["duration"] = json!(0);
+            let mut local = Journey::new_adventure();
+            local.follow_incident(&run, &question).unwrap();
+            assert_eq!(local.incident(), expected);
+            let choices = expected["choices"].as_array().unwrap();
+            assert_eq!(choices.len(), 2);
+            for (index, choice) in choices.iter().enumerate() {
+                let mut j = local.clone();
+                let action = choice["id"].as_str().unwrap();
+                j.decide(&mut run, &mut pack, action).unwrap();
+                let time = choice["duration"].as_u64().unwrap() as u32;
+                assert_eq!(j.events.cooldown, time + 600);
+                assert_eq!(j.events.log[0].choice, choice["label"]);
+                assert_eq!(j.events.wall_speed(time), 1.);
+                assert_eq!(j.events.cap(time), None);
+                if index == 0 {
+                    assert_eq!(j.events.cap(time - 1), Some(0.));
+                    assert_eq!(j.events.wall_speed(time - 1), 0.);
+                    continue;
+                }
+                assert_eq!(j.events.cap(0), None);
+                let initial = choice["cap"].as_f64().unwrap();
+                let halfway = j.events.wall_speed(time / 2);
+                assert!((j.events.wall_speed(0) - initial).abs() < 1e-12);
+                let target = if matches!(kind, Wet | Vertigo | Caught) {
+                    (1. + initial) / 2.
+                } else {
+                    initial
+                };
+                assert!((halfway - target).abs() < 1e-12);
+                let mut work = ClimbingWork {
+                    arms: 1.,
+                    legs: 1.,
+                    mental: 1.,
+                };
+                j.wall_work(time, &mut work);
+                assert_eq!((work.arms, work.legs, work.mental), (1., 1., 1.));
+            }
+        }
+    }
+
     #[test]
     fn verified_wall_decision_has_one_effect_and_expires() {
         let mut run = crate::aventure::start(

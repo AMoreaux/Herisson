@@ -198,3 +198,54 @@ fn extended_wall_storm_at_relay() {
     conditions(&mut j, &mut run, 0., 0., 8., 95., 3);
     traverse(&mut j, &mut run, &mut pack, ClimbOrder::Rock(Rappel));
 }
+
+#[test]
+fn wall_decision_benchmark() {
+    // Same pitch, effort and weather. Mirror an episode without drawing
+    // further incidents. Rebuild the old half-speed save for comparison.
+    let sample = |kind: &str, action: &str, legacy: bool, reload: bool| {
+        let (mut j, mut run, mut pack) = start(ROUTES[0].anchors[0], "corde-escalade-60");
+        let order = ClimbOrder::Rock(Climb);
+        run.rt.control.set_intensity(65);
+        j.step_climb(&mut run, &mut pack, order, true).unwrap();
+        let q = json!({"episode":"test", "kind":kind,"choices":[]});
+        j.follow_incident(&run, &q).unwrap();
+        let answer = format!("test-{action}");
+        j.decide(&mut run, &mut pack, &answer).unwrap();
+        if legacy {
+            let mut save = serde_json::to_value(&j).unwrap();
+            let effect = save["events"]["effect"].as_object_mut().unwrap();
+            effect.remove("wall_duration");
+            effect.insert("cap".into(), json!(0.5));
+            j = serde_json::from_value(save).unwrap();
+        }
+        let mut distance = 0.;
+        for tick in 0..60 {
+            if reload && tick == 30 {
+                resume(&mut j, &mut run, &mut pack);
+                assert_eq!(j.follow_incident(&run, &q).unwrap(), Some(answer.clone()));
+                assert!(j.decide(&mut run, &mut pack, &answer).is_err());
+            }
+            distance += j
+                .step_climb(&mut run, &mut pack, order, true)
+                .unwrap()
+                .travelled_3d_m;
+        }
+        let f = run.rt.visible_fatigue();
+        eprintln!("{kind} {action} legacy={legacy} reload={reload}: {distance:.3} m arms={:.6} legs={:.6} mental={:.6}", f.arms,f.legs,f.mental);
+        [distance, f.arms, f.legs, f.mental]
+    };
+    let old = sample("pump", "slow", true, false);
+    let pump = sample("pump", "slow", false, false);
+    assert!(pump[0] > old[0] && pump[1] < old[1] && pump[2] > old[2]);
+    let rest = sample("pump", "rest", false, true);
+    assert!(rest[0] == 0. && rest[1] < pump[1]);
+    let vertigo = sample("vertigo", "slow", false, false);
+    assert!(vertigo[3] > old[3]);
+    let resumed = sample("vertigo", "slow", false, true);
+    for (a, b) in resumed.into_iter().zip(vertigo) {
+        assert!((a - b).abs() < 1e-8);
+    }
+    assert!(sample("snag", "slow", false, false)[1] > old[1]);
+    assert!(sample("caught", "slow", false, false)[0] > sample("slip", "slow", false, false)[0]);
+}
