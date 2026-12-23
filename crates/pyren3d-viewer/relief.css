@@ -25,7 +25,9 @@
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  width: min(260px, 90vw);
+  width: min(348px, 90vw);
+  max-height: calc(100dvh - 100px);
+  overflow: auto;
   box-sizing: border-box;
   padding: 14px 18px;
   background: #101b25f5;
@@ -38,3 +40,49 @@
 @media (max-width: 390px) {
   #parenthese .ph-tools button { font-size: 12px; padding-inline: 9px; }
 }
+
+#ph-quality #habillage { padding: 0; }
+#landscape-style {
+  min-width: 0;
+  margin: 0 0 16px;
+  padding: 0 0 16px;
+  border: 0;
+  border-bottom: 1px solid #ffffff24;
+  font: 500 14px/1.35 Inter, system-ui, sans-serif;
+}
+#landscape-style legend { padding: 0 0 10px; font-size: 17px; font-weight: 700; }
+.landscape-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+#landscape-style label {
+  position: relative;
+  display: grid;
+  padding: 0 0 10px;
+  border: 2px solid #ffffff30;
+  border-radius: 12px;
+  overflow: hidden;
+  color: #fff;
+  background: #202c37;
+  cursor: pointer;
+}
+#landscape-style img { display: block; width: 100%; height: auto; margin-bottom: 8px; }
+#landscape-style strong, #landscape-style small { padding-inline: 9px; }
+#landscape-style small { color: #d3dae0; font-size: 12px; }
+#landscape-style input {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: #ff914c;
+  cursor: pointer;
+  box-shadow: 0 1px 5px #0008;
+  border-radius: 50%;
+}
+#landscape-style label:hover { border-color: #ffffffa6; }
+#landscape-style label:has(:checked) { border-color: #ff9654; background: #422e25; }
+#landscape-style label:has(:checked) strong { color: #ffbc89; }
+#landscape-style label:has(:focus-visible) { outline: 2px solid white; outline-offset: 2px; }

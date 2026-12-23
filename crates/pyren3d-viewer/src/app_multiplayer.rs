@@ -1003,22 +1003,39 @@ impl App {
                         .as_ref()
                         .filter(|_| index == 0)
                         .map(|r| &r.riders[0]);
-                    if let Some(rider) = focus {
-                        if let Some(wardrobe) = self.trail.wardrobe.as_mut() {
-                            let look = crate::outfit::Outfit::race(
+                    let mut tee = if focus.is_some() {
+                        [1., 0.19, 0.025, 1.]
+                    } else {
+                        colour
+                    };
+                    let mut body = 0.;
+                    if let Some(wardrobe) = self.trail.wardrobe.as_mut() {
+                        let mut outfit = focus.map_or(c.outfit, |rider| {
+                            Some(crate::outfit::Outfit::race(
                                 rider.jacket,
                                 rider.poles,
                                 rider.flasks,
-                            );
-                            if let Some(mesh) = wardrobe.update(look, &mut joints, |_, _| 0.) {
+                            ))
+                        });
+                        // Style is a local preference, never a network field.
+                        // Keep the shared lightweight mesh for distant unoutfitted players.
+                        if crate::relief::diorama()
+                            && (*lod == BodyLod::Mesh0 || outfit.is_some() || focus.is_some())
+                        {
+                            let look = outfit.get_or_insert_with(Default::default);
+                            look.diorama = true;
+                            tee[3] = f32::from(look.detail_mask());
+                            body = wardrobe.body_vertices() as f32;
+                        }
+                        if focus.is_some() {
+                            if let Some(mesh) =
+                                wardrobe.update(outfit.unwrap_or_default(), &mut joints, |_, _| 0.)
+                            {
                                 self.gpu.dress_runner(&mesh);
                             }
-                        }
-                    }
-                    if focus.is_none() {
-                        if let Some(wardrobe) = self.trail.wardrobe.as_mut() {
+                        } else {
                             self.gpu
-                                .dress_other_runner(slot, wardrobe, c.outfit, &mut joints);
+                                .dress_other_runner(slot, wardrobe, outfit, &mut joints);
                             head = Some(
                                 model * Mat4::from_cols_array(&joints[wardrobe.head as usize]),
                             );
@@ -1026,12 +1043,8 @@ impl App {
                     }
                     let uniform = RunnerUniform {
                         model: model.to_cols_array(),
-                        tee: if focus.is_some() {
-                            [1., 0.19, 0.025, 1.]
-                        } else {
-                            colour
-                        },
-                        params: [alpha, shadow, desat, 0.0],
+                        tee,
+                        params: [alpha, shadow, desat, body],
                         plane: [n.x, n.y, n.z, n.dot(feet)],
                         snow: [0.; 4],
                         joints,

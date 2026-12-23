@@ -1817,6 +1817,8 @@ impl App {
             )
         } else if let Some((_, frames)) = &self.relief.story {
             ceiling.min(frames.ratio(native, area))
+        } else if crate::relief::diorama() {
+            self.relief.quality.diorama_ratio(ceiling, area)
         } else {
             ceiling
         };

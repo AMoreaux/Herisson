@@ -95,3 +95,18 @@ test("a card stays 8 px from the left edge and the drawer", () => {
   assert.equal(cardLeft(-20, 300, 1140), 8);
   assert.equal(cardLeft(500, 300, 200), 8);
 });
+
+test("the two landscape styles precede and remain independent of graphics quality", () => {
+  const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const styles = html.match(/<fieldset id="landscape-style">([\s\S]*?)<\/fieldset>\s*<fieldset id="graphics-quality">/)[1];
+  assert.match(styles, /<legend>Style visuel<\/legend>/);
+  assert.equal(styles.match(/type="radio"/g).length, 2);
+  for (const id of ["illustre", "diorama"]) {
+    const input = styles.match(new RegExp(`<input id="${id}"[^>]+>`))[0];
+    assert.match(input, /name="landscape"/);
+    assert.equal(input.includes("checked"), id === "illustre");
+    const file = `assets/style-${id}.webp`;
+    assert.ok(styles.includes(file));
+    assert.ok(readFileSync(new URL(file, import.meta.url)).length > 0);
+  }
+});

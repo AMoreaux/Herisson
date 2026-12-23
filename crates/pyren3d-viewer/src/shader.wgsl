@@ -16,7 +16,7 @@ struct Frame {
     // w: wet ground H, 0..1 (US-35).
     pad1: vec4<f32>,
     // Time of day (US-18): sky gradient, haze, sun disc (w visibility).
-    zenith: vec4<f32>,
+    zenith: vec4<f32>, // w: Diorama
     horizon: vec4<f32>,
     fog: vec4<f32>,
     disc: vec4<f32>,
@@ -117,6 +117,24 @@ fn night() -> f32 {
     return 1.0 - smoothstep(-0.15, 0.04, frame.sun_dir.y);
 }
 
+// Leave atlas ink, night navigation and the real solar cycle intact.
+fn diorama() -> f32 {
+    return frame.zenith.w * (1.-smoothstep(1.,2.,frame.sun_dir.w))
+        * smoothstep(-0.06,0.18,frame.sun_dir.y);
+}
+
+// Three cuts in the light, with a continuous slope within each band.
+fn cut_light(facing: f32, visibility: f32) -> f32 {
+    let a = facing - 0.46*max(frame.sun_dir.y,0.);
+    return clamp(visibility,0.,1.)*(0.36*smoothstep(-0.09,-0.04,a)
+        + 0.31*smoothstep(0.19,0.24,a) + 0.33*max(facing,0.));
+}
+
+fn cut_stone(light: f32) -> vec3<f32> {
+    let slate = mix(vec3<f32>(0.085,0.065,0.19),vec3<f32>(0.32,0.25,0.36),light);
+    return mix(slate,vec3<f32>(1.,0.57,0.21),smoothstep(0.51,1.,light));
+}
+
 fn ridge_sky(dir: vec3<f32>) -> vec3<f32> {
     let height = max(dir.y,0.);
     let toward = max(dot(dir,frame.sun_dir.xyz),0.);
@@ -127,7 +145,8 @@ fn ridge_sky(dir: vec3<f32>) -> vec3<f32> {
     let rose = mix(vec3<f32>(0.42,0.18,0.43),vec3<f32>(0.94,0.32,0.29),toward);
     let glow = toward*toward*toward*toward;
     let horizon = mix(frame.ridge_rim.rgb,vec3<f32>(1.,0.74,0.32),glow*frame.ridge_sun.w);
-    let sky = mix(horizon,frame.ridge_top.rgb,t);
+    let enamel = mix(vec3<f32>(1.,0.56,0.39),vec3<f32>(0.16,0.37,0.86),t);
+    let sky = mix(mix(horizon,frame.ridge_top.rgb,t),enamel,diorama()*0.79*(1.-frame.atmosphere.x));
     let belt = 4.*t*(1.-t)*warmth;
     return mix(sky,rose,0.78*belt)
         + vec3<f32>(0.25,0.16,0.062)*toward*toward*warmth*(1.-t) + 0.30*frame.atmosphere.w;
@@ -312,7 +331,8 @@ fn ridge_clouds(sky: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
     let cloud = tone*sunset*(0.76+0.37*edge)*(1.0-night()*0.72) + 0.3*frame.atmosphere.w;
     let lining = (1.-smoothstep(0.,0.16,abs(field)))*max(dot(dir,frame.sun_dir.xyz),0.);
     let backlit = cloud + vec3<f32>(0.60,0.32,0.105)*lining*frame.ridge_sun.w;
-    return mix(sky,backlit,mask*resolved*smoothstep(0.0,0.14,cover));
+    let ivory = mix(vec3<f32>(0.62,0.44,0.48),vec3<f32>(1.,0.86,0.68),step(0.42,edge));
+    return mix(sky,mix(backlit,ivory,diorama()*0.68),mask*resolved*smoothstep(0.0,0.14,cover));
 }
 
 // Preserve colour separation in shade, but let overcast conditions cool
@@ -348,7 +368,8 @@ fn ridge_haze(color: vec3<f32>, dist: f32) -> vec3<f32> {
     // a cooler middle range before approaching the luminous horizon.
     let depth = 1.-exp(-max(0.,dist-85.)*frame.ridge_mist.w);
     let haze = mix(frame.ridge_mist.rgb,frame.ridge_rim.rgb,0.62*depth*depth);
-    return mix(color,haze,0.84*depth);
+    let lilac = mix(vec3<f32>(0.23,0.23,0.52),vec3<f32>(0.66,0.57,0.87),depth);
+    return mix(mix(color,haze,0.84*depth),lilac,diorama()*0.74*depth);
 }
 
 // x young growth, y summer drought, z autumn colour, w dormancy.
@@ -1530,6 +1551,27 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     let cavity = clamp(0.42*apron+0.46*foot.g+0.25*scree*max(0.,-mottle),0.,1.);
     ground = basin_light(ground,world,n,h,basin_uv,incidence,cavity);
     ground = alpenglow(ground,world.y,sun.y,facing,visibility,snow);
+    if diorama() > 0. {
+        let cut = cut_light(facing,direct);
+        // Broad bands of colour follow the face, rather than metre-scale grit.
+        let sunward = smoothstep(0.22,0.31,cut);
+        let lime = mix(vec3<f32>(0.21,0.48,0.082),vec3<f32>(0.76,0.69,0.13),smoothstep(0.52,0.74,cut));
+        let meadow = mix(vec3<f32>(0.095,0.18,0.045),lime,sunward);
+        let pine = mix(vec3<f32>(0.018,0.065,0.058),vec3<f32>(0.22,0.39,0.083),cut);
+        let turf = mix(meadow,pine,0.72*smoothstep(0.34,0.74,forest));
+        // Cool opposing facets remain distinct even in a mountain's shadow.
+        let aspect = dot(n,vec3<f32>(0.78,0.24,-0.56));
+        let facet_light = 0.64+0.32*smoothstep(-0.3,-0.18,aspect)
+            +0.34*smoothstep(0.24,0.36,aspect);
+        let granite = cut_stone(smoothstep(0.17,0.93,cut))*facet_light;
+        let crag = max(smoothstep(2330.,2660.,world.y+80.*n.z),
+            1.-smoothstep(0.56,0.73,n.y));
+        let mineral_mask = max(crag,max(mapped.b,0.43*mapped.g));
+        let slope = mix(turf,granite,smoothstep(0.46,0.56,mineral_mask));
+        let ice = mix(vec3<f32>(0.38,0.44,0.73),vec3<f32>(1.,0.94,0.79),cut);
+        let paint = mix(slope,ice,smoothstep(0.29,0.53,snow));
+        ground = mix(ground,paint*(1.-0.38*occlusion-0.18*frame.pad1.w),0.99*diorama());
+    }
     ground *= 1.-vec3<f32>(1.,0.92,0.78)*shelter*(1.-0.42*snow);
     let beam = headlamp_light(world,n) * (vec3<f32>(0.43) + min(ground,vec3<f32>(0.72)));
     ground = ridge_haze(ridge_tone(ground)+moonlight(world,n,snow)+camp_light(world)+beam,dist);
@@ -1572,6 +1614,8 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
             path = mix(path,dust,near_path);
             cover = mix(cover,smoothstep(0.20,0.55,broken),near_path);
         }
+        cover = mix(cover,smoothstep(0.22,0.46,mask.g-0.21*summit),diorama());
+        path = mix(path,ridge_tone(vec3<f32>(1.,0.69,0.37)*(0.42+0.58*light)),diorama());
         path_cover = cover*(1.-smoothstep(58.,90.,r));
         ground = mix(ground,snow_tread(ground,path,snow,fresh),path_cover);
         if frame.lake.w > 1.5 && r < 24.0 {
@@ -1582,7 +1626,7 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     }
     let chip_weight = close*(1.-smoothstep(0.015,0.069,pixel))*(1.-snow)
         *smoothstep(0.52,0.84,n.y)*(1.-0.76*path_cover);
-    if chip_weight > 0.01 {
+    if chip_weight > 0.01 && diorama() < 0.5 {
         let scatter_bias = 0.84*grain+0.32*mottle+0.62*apron+0.29*scree-0.55*path_cover;
         let chips = ground_chips(world,pixel,max(mineral,path_cover),scatter_bias,direct,sun.xz);
         ground *= mix(vec3<f32>(1.),chips,chip_weight);
@@ -1594,7 +1638,10 @@ fn ridge_terrain(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     if coverage > 0. {
         let water = mix(vec3<f32>(0.17,0.11,0.24),vec3<f32>(0.012,0.29,0.35),day);
         let surface = lake_surface(world,ridge_tone(water),ground,visibility);
-        ground = mix(ground,ridge_haze(surface,dist),coverage);
+        let shallows = 1.-smoothstep(0.45,0.98,coverage);
+        let jade = ridge_tone(mix(vec3<f32>(0.014,0.36,0.46),vec3<f32>(0.21,0.83,0.68),shallows)
+            *(0.62+0.38*visibility));
+        ground = mix(ground,ridge_haze(mix(surface,jade,0.68*diorama()),dist),coverage);
     }
     return ground;
 }
@@ -1656,7 +1703,9 @@ fn flowing_water(base:vec3<f32>, world:vec3<f32>, n:vec3<f32>) -> vec3<f32> {
     let stones=select(mineral*(frame.ambient.rgb+0.45*frame.sun_light.rgb),ridge_tone(mineral),cretes());
     let shore=mix(base,stones,near*wet*max(bank_rock,0.62+0.36*current.a));
     let edge=smoothstep(0.37,0.62,current.r+0.23*bank+0.13*current.a-0.64*bank_rock);
-    return mix(shore,surface,mix(far,edge,near));
+    let torrent = ridge_tone(mix(vec3<f32>(0.024,0.47,0.49),vec3<f32>(0.76,0.96,0.89),
+        smoothstep(0.21,0.57,foam)));
+    return mix(shore,mix(surface,torrent,0.72*diorama()),mix(far,edge,near));
 }
 
 // Same relative stroke for the summit circle and the small walking target.
@@ -1707,7 +1756,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         let facet = cross(dpdx(in.world),dpdy(in.world));
         let face = facet*inverseSqrt(max(1.e-16,dot(facet,facet)));
         let weight = (1.-smoothstep(0.54,0.84,rounded.y))*(1.-smoothstep(1.,2.,frame.sun_dir.w));
-        let normal = normalize(mix(rounded,select(-face,face,face.y>=0.),0.30*weight));
+        let normal = normalize(mix(rounded,select(-face,face,face.y>=0.),mix(0.30*weight,1.,diorama())));
         let color = flowing_water(ridge_terrain(in.world,normal),in.world,normal) * site_shade(in.world) * eclipse_shade(in.world) + dawn_beam(in.world.xz);
         let ring = selection_ring(in.world.xz);
         let fog = fog_amount(in.world);

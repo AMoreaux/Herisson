@@ -79,7 +79,7 @@ impl Resolve {
         self.target.as_ref().map(|(view, _)| view)
     }
 
-    pub fn draw(&self, encoder: &mut CommandEncoder, view: &TextureView) {
+    pub fn draw(&self, encoder: &mut CommandEncoder, view: &TextureView, diorama: bool) {
         let Some((_, group)) = &self.target else {
             return;
         };
@@ -98,6 +98,9 @@ impl Resolve {
         });
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, group, &[]);
-        pass.draw(0..3, 0..1);
+        // Pass the filter selection through the fullscreen triangle's instance
+        // index without an extra uniform buffer or pipeline.
+        let mode = u32::from(diorama);
+        pass.draw(0..3, mode..mode + 1);
     }
 }
