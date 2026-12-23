@@ -2277,3 +2277,89 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
 @media (max-width: 760px) and (min-height: 600px) {
   .av-storage-view .av-turn { aspect-ratio: 4 / 5; }
 }
+
+/* Carnet : galerie, exploits et personnage */
+.av-gallery {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+}
+.av-dialog .av-gallery button {
+  display:flex;
+  align-items:center;
+  text-align:left;
+  padding:0;
+  overflow:hidden;
+  background:linear-gradient(125deg,#203f54,#102537);
+}
+.av-gallery svg { width:36%; align-self:stretch; }
+.av-gallery span { flex:1; padding:14px; }
+.av-gallery b { display:block; font-size:17px; }
+.av-gallery small, .av-identity small, .av-loot small {
+  display:block;
+  color:var(--av-muted);
+  font-size:13px;
+  margin-top:4px;
+}
+:is(.av-gallery,.av-identity,.av-achievements) progress {
+  display:block;
+  width:100%;
+  height:8px;
+  margin-top:10px;
+  accent-color:#6adfbe;
+}
+.av-achievement-head, .av-feat-switch, .av-loot {
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+.av-achievement-head { justify-content:space-between; }
+.av-dialog .av-achievement-head button { font-size:13px; padding:8px; }
+.av-feat-switch {
+  position:sticky;
+  top:-1px;
+  padding:12px 0;
+  background:#0b1a28;
+  z-index:1;
+}
+.av-feat-switch button { flex:1; padding-inline:4px; }
+.av-achievements article {
+  display:grid;
+  grid-template-columns:1fr auto;
+  padding:12px 0;
+  border-bottom:1px solid var(--av-line);
+}
+.av-achievements article strong { color:#6adfbe; }
+.av-achievements h3, .av-character h3 { color:var(--av-gold); }
+.av-loot { grid-column:1/-1; margin-top:8px; flex-wrap:wrap; gap:6px; }
+.av-dialog .av-loot button { padding:2px; background:#183548; border-radius:8px; }
+.av-dialog .av-loot [aria-pressed=true] { border-color:var(--av-gold); background:#3c3630; }
+.av-loot button .av-art { width:40px; height:40px; }
+.av-loot [data-locked=true] .av-art { filter:grayscale(1); opacity:.65; }
+.av-loot small { width:100%; overflow-wrap:anywhere; }
+.av-dialog[data-character][open] { width:min(820px,calc(100vw - 16px)); height:fit-content; }
+.av-character {
+  display:grid;
+  grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);
+  grid-template-rows:auto 1fr;
+  gap:16px 22px;
+}
+.av-character .av-walker { grid-area:1/1/3/2; display:flex; flex-direction:column; }
+.av-character .av-wear { flex:1; }
+.av-character .av-wear canvas[data-model] { width:100%; object-fit:contain; }
+.av-character .av-identity h3 { margin:5px 0; color:var(--av-fg); font-size:24px; overflow-wrap:anywhere; }
+.av-identity small:first-child { color:var(--av-gold); font-weight:750; }
+.av-character-info .av-kpis { grid-template-columns:1fr 1fr; margin:0 0 12px; }
+.av-character-info .av-menu { grid-template-columns:1fr; margin-top:12px; }
+.av-character-info > button { width:100%; }
+.av-character .av-walker h3 { margin:0 0 8px; font-size:14px; }
+@media (max-width:720px) {
+  .av-gallery { gap:9px; }
+  .av-dialog .av-gallery button { flex-direction:column; align-items:stretch; }
+  .av-gallery svg { width:100%; height:clamp(86px,26vw,148px); }
+  .av-gallery b { font-size:15px; }
+  .av-gallery span { padding:10px; }
+  .av-character { display:flex; flex-direction:column; gap:12px; }
+  .av-character .av-wear { grid-template-columns:62px minmax(0,1fr) 62px; }
+  .av-dialog .av-feat-switch button { font-size:13px; padding-inline:3px; }
+}

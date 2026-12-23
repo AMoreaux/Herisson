@@ -423,7 +423,7 @@ export function adventureDesk(stopWalk) {
     const canvases = content.querySelectorAll("canvas[data-product]");
     if (!canvases.length) return;
     const pack = gear.stock || state.pack;
-    const catalogue = gear.stock || page === "shop" || page === "kitchen" || gear.section === "reserve";
+    const catalogue = gear.stock || page === "feats" || page === "shop" || page === "kitchen" || gear.section === "reserve";
     const rows = catalogue ? [...pack.items, ...pack.shop] : pack.items;
     const items = new Map(rows.map(item => [item.id, item]));
     import("./adventure-avatar.js").then(({ thumbnail }) => {
@@ -504,7 +504,8 @@ export function adventureDesk(stopWalk) {
     if (!dialog.open || Object.hasOwn(chapters, view) || view === "character") originPage = "";
     const editing = keep && state?.stages?.editing;
     const chest = view === "pack" && (keep ? gear.section : section) === "reserve";
-    state = command("info", { view: chest ? "reserve" : view === "outings" ? "passport" : ["collections", "character"].includes(view) ? "book" : view, id });
+    const source = { outings: "passport", collections: "records", character: "book", feats: "shop" };
+    state = command("info", { view: chest ? "reserve" : source[view] || view, id });
     state.dailyRoute = adventureRoute;
     if (state.status.distress) {
       view = "rescue";
@@ -513,7 +514,8 @@ export function adventureDesk(stopWalk) {
     if (["incident", "book", "report"].includes(view) || !state.here?.guarded) trail.length = 0;
     if (!keep) {
       sections = {};
-      gear = { section, quest };
+      const completed = view === "rewards" || (page === "rewards" && view === "feats") ? gear.completed : false;
+      gear = { section, quest, completed };
     }
     if (view === "autonomy" && state.stages) stageDraft(state, !keep && trail.at(-1)?.target, editing);
     page = view;
@@ -562,6 +564,7 @@ export function adventureDesk(stopWalk) {
     const inBook = Object.hasOwn(chapters, page);
     at("#av-heading").textContent = inBook ? "Carnet" : fieldPack ? "Mon sac" : isGear && !state.store ? "Matériel" : names[page] || "Carnet";
     dialog.toggleAttribute("data-book", inBook);
+    dialog.toggleAttribute("data-character", page === "character");
     const emergency = !!state.status.distress;
     at("[data-av=back]").hidden = emergency || inBook || page === "character" || page === "incident";
     at("[data-av=close]").hidden = emergency;
@@ -625,7 +628,7 @@ export function adventureDesk(stopWalk) {
           b.disabled = true;
     }
     const parent = trail.at(-1)?.page;
-    const backLabel = !parent && originPage ? "Retour · " + (chapters[originPage] || names[originPage]) : parent === "pack" ? (state.here?.guarded ? "Retour à l’équipement" : "Retour au sac")
+    const backLabel = page === "rewards" ? "Retour aux exploits" : !parent && originPage ? "Retour · " + (chapters[originPage] || names[originPage]) : parent === "pack" ? (state.here?.guarded ? "Retour à l’équipement" : "Retour au sac")
       : parent === "board" ? "Retour aux expéditions" : parent === "advice" ? "Retour au gardien"
       : parent === "dorm" ? "Retour au dortoir" : parent === "bench" ? "Retour au coin du feu"
       : parent === "refuge" || state.status.room && (questPage() || serviceView(page)) ? "Retour au refuge" : "Retour au carnet";
@@ -693,6 +696,7 @@ export function adventureDesk(stopWalk) {
       return;
     }
     if (state.status.room && (questPage() || serviceView(page))) return dialog.close();
+    if (page === "rewards") return load("feats", "");
     load(originPage || "book", "");
   }
   function change(op, data, message) {
@@ -1054,7 +1058,22 @@ export function adventureDesk(stopWalk) {
         return paint(false, ".av-storage canvas[tabindex]");
       }
       if (av === "stow") return;
+      if (av === "loot") {
+        const group = el.closest(".av-loot");
+        group.querySelector('[aria-pressed="true"]').setAttribute("aria-pressed", "false");
+        el.setAttribute("aria-pressed", "true");
+        group.querySelector("small").textContent = el.getAttribute("aria-label");
+        return;
+      }
+      if (av === "feat-list") {
+        gear.completed = id === "done";
+        return paint(false, '.av-feat-switch [aria-pressed="true"]');
+      }
       if (av === "pick") {
+        if (page === "character") {
+          originPage = page;
+          return switchSection("pack", { selected: id, origin: id });
+        }
         if (el.matches(".av-anchor")) return switchSection("pack", { selected: id });
         gear.kit = null;
         gear.origin = id;
