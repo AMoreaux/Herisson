@@ -4,6 +4,8 @@ use pyren3d_terrain::vegetation::smoothstep;
 
 #[derive(Default)]
 pub struct Ledge {
+    elapsed: Option<f32>,
+    strength: f32,
     blend: f32,
     candidate: f32,
     seconds: f32,
@@ -55,6 +57,51 @@ impl Ledge {
         self.blend += (target - self.blend).clamp(-step, step);
     }
 
+    // Latch the depth once. A tile seam must not replay the reaction.
+    pub fn exposure(&mut self, dt: f32, measure: impl FnOnce(f32) -> (f32, f32, f32, u8)) {
+        if self.blend == 0. && self.candidate == 0. && self.seconds > 1.5 {
+            self.elapsed = None;
+        }
+        if let Some(t) = &mut self.elapsed {
+            *t += dt;
+        } else if self.turn().abs() > 0.45 && self.candidate * self.blend > 0. {
+            let (drop, wind, fatigue, rank) = measure(self.candidate);
+            if drop >= 6. {
+                self.strength = (0.56
+                    + 0.29 * smoothstep(6., 19., drop)
+                    + 0.12 * smoothstep(3., 16., wind)
+                    + 0.15 * fatigue
+                    - 0.055 * f32::from(rank.saturating_sub(1)))
+                .clamp(0.35, 1.);
+                self.elapsed = Some(0.);
+            }
+        }
+    }
+
+    pub fn reaction(&self) -> (f32, f32, f32) {
+        let t = self.elapsed.unwrap_or(0.);
+        let w = self.strength * self.turn().abs();
+        let brace = w * (smoothstep(0., 0.38, t) - smoothstep(0.55, 1.35, t));
+        let look = w * (smoothstep(0.22, 1., t) - smoothstep(1.7, 2.65, t));
+        let view = w * (smoothstep(0.38, 1.95, t) - smoothstep(2.15, 3.8, t));
+        (brace, look, view)
+    }
+
+    pub fn airflow(&self) -> Option<f32> {
+        let t = self.elapsed?;
+        if self.turn().abs() < 0.1 || t >= 3.3 {
+            return None;
+        }
+        let flow = if t < 0.52 {
+            (std::f32::consts::PI * t / 0.52).sin()
+        } else if t < 1.75 {
+            0.
+        } else {
+            -(std::f32::consts::PI * (t - 1.75) / 1.55).sin()
+        };
+        Some(flow * self.strength * self.turn().abs())
+    }
+
     pub fn turn(&self) -> f32 {
         self.blend.signum() * smoothstep(0.25, 1., self.blend.abs())
     }
@@ -67,6 +114,35 @@ impl Ledge {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn vertigo_braces_then_looks_then_reveals_and_releases_once() {
+        for side in [-1., 1.] {
+            let mut l = Ledge::default();
+            for _ in 0..70 {
+                l.advance(1. / 60., side);
+            }
+            l.exposure(0., |_| (3., 10., 0., 1));
+            assert_eq!(l.airflow(), None);
+            l.exposure(0., |_| (15., 10., 0., 1));
+            for i in 1..=50 {
+                l.exposure(0.1, |_| panic!("repeated"));
+                let (brace, look, view) = l.reaction();
+                match i {
+                    3 => assert!(brace > look && view == 0. && l.airflow().unwrap() > 0.),
+                    12 => assert!(look > view && l.airflow() == Some(0.)),
+                    23 => assert!(view > look && l.airflow().unwrap() < 0.),
+                    45 => assert!(view == 0. && l.airflow().is_none()),
+                    _ => {}
+                }
+            }
+            for _ in 0..120 {
+                l.advance(1. / 60., 0.);
+                l.exposure(1. / 60., |_| unreachable!());
+            }
+            assert!(l.elapsed.is_none());
+        }
+    }
+
     #[test]
     fn only_a_cross_slope_has_a_wall_and_a_drop() {
         let h = |p: Vec2| Some(-p.x);
