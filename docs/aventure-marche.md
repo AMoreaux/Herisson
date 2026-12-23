@@ -160,6 +160,11 @@ l’effort réel et la zone cardiaque. Le curseur **Cible** règle l’intensit�
 demandée de 0 à 100 % sans changer la vitesse de simulation. Ses couleurs
 reprennent les seuils de la jauge cardiaque.
 
+Clique sur le terrain dans la fenêtre flottante pour choisir une nouvelle
+destination. Fais glisser la vue pour tourner la caméra sans changer de
+destination. En pause, pendant un imprévu ou en attendant les secours,
+la navigation est désactivée. En course, tu gardes l’itinéraire préparé.
+
 Pendant le guidage, la distance restante et l’heure d’arrivée estimée dans
 le massif apparaissent en haut à gauche. En pause, seule la distance reste
 affichée. À droite, la goutte indique le bilan hydrique en millilitres
