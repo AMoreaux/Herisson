@@ -1,3 +1,4 @@
+import { mountTutorial } from "./adventure-tutorial.js";
 import { mountStorage } from "./adventure-storage.js";
 import { climbingTrial } from "./adventure-inventory.js";
 import { inventoryDrag } from "./adventure-drag.js";
@@ -312,7 +313,7 @@ export function mountActivity(load, command, notice, warning = () => "", shared 
   };
 }
 
-export function adventureDesk(stopWalk) {
+export function adventureDesk(stopWalk, showControls) {
   const controls = document.createElement("section");
   controls.id = "av-quick";
   controls.hidden = true;
@@ -504,9 +505,10 @@ export function adventureDesk(stopWalk) {
     if (!dialog.open || Object.hasOwn(chapters, view) || view === "character") originPage = "";
     const editing = keep && state?.stages?.editing;
     const chest = view === "pack" && (keep ? gear.section : section) === "reserve";
-    const source = { outings: "passport", collections: "records", character: "book", feats: "shop" };
+    const source = { guide: "book", outings: "passport", collections: "records", character: "book", feats: "shop" };
     state = command("info", { view: chest ? "reserve" : source[view] || view, id });
     state.dailyRoute = adventureRoute;
+    if (view === "guide" || view === "incident") state.tutorial = tutorial.progress();
     if (state.status.distress) {
       view = "rescue";
       trail.length = 0;
@@ -701,6 +703,7 @@ export function adventureDesk(stopWalk) {
   }
   function change(op, data, message) {
     if (command(op, data).access) return dialog.close();
+    if (op === "drink" || op === "fill") tutorial.event(op);
     load(page, remote, true);
     notice(state.pack?.busyS ? gearTime(state.pack.busyLabel, state.pack.busyS) : message);
   }
@@ -832,6 +835,7 @@ export function adventureDesk(stopWalk) {
         activated = true;
       }
       command(op, op === "plan-guide" ? { id, trip: state.trip, expected: state.stages.saved.plan } : { id, wall: path });
+      if (op === "gps" && id.startsWith("hospice-")) tutorial.event("loop");
       compass.aim(null);
       if (live.paused) document.getElementById("rh-pause").click();
       dialog.close();
@@ -855,6 +859,8 @@ export function adventureDesk(stopWalk) {
   }
 
   async function action(e) {
+    const lesson = e.target.closest("[data-lesson]");
+    if (lesson) return tutorial.handle(lesson.dataset.lesson);
     const el = e.target.closest("[data-av]");
     if (!el || el.disabled) return;
     e.preventDefault();
@@ -1249,7 +1255,7 @@ export function adventureDesk(stopWalk) {
         );
       }
       if (Object.hasOwn(names, av)) {
-        if (dialog.open && (page === "collections" || page === "character" || page === "map")) originPage = page;
+        if (dialog.open && (page === "guide" || page === "collections" || page === "character" || page === "map")) originPage = page;
         if (Object.hasOwn(chapters, av)) {
           load(av, "");
           at(".av-pages [aria-current]")?.focus({ preventScroll: true });
@@ -1271,6 +1277,12 @@ export function adventureDesk(stopWalk) {
   }
   let starter = false;
   const room = refugeRoom(action, party);
+  const tutorial = mountTutorial(dialog, (view, km) => {
+    if (view === "isard") return load("board", "", false, "board", "isard");
+    if (view === "loop" || view === "meadow")
+      return load("board", "", false, "board", km || view === "meadow" ? "hospice-2" : "hospice-loop");
+    load(view, "");
+  }, showControls, name => feed.announce({ kind: "context", name }), () => command("verification").avatar);
   const pins = document.createElement("section");
   pins.id = "av-visited";
   pins.hidden = true;
@@ -1587,6 +1599,7 @@ export function adventureDesk(stopWalk) {
     live = s;
     if (candidate && (!s?.adventure || !s.journal?.campPreview)) hidePlacement();
     room(s, starter);
+    tutorial.tick(s, page);
     feed.move(dialog.open && page === "report" ? dialog :
       s?.journal?.room ? document.getElementById("av-room") : null, dialog.open ? dialog : null);
     onTrail(s);

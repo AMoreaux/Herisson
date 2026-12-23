@@ -1,3 +1,4 @@
+import { advice, fieldGuide } from "./adventure-guide.js";
 import { nextGoals } from "./adventure-feed.js";
 import { refuge } from "./adventure-services.js";
 import { esc } from "./course.js";
@@ -13,6 +14,7 @@ export const names = {
   people: "Rencontres",
   passages: "État des voies",
   book: "Carnet",
+  guide: "Guide",
   start: "Première sortie",
   athlete: "Mes aptitudes",
   pack: "Équipement",
@@ -720,9 +722,12 @@ export function renderBook(view, s, gear = {}, command) {
             ),
           ),
           button("rescue", "Appeler les secours"),
-        )
+        ) +
+        (s.tutorial?.tips ? note(advice.incident[1]) : "")
       );
     }
+    case "guide":
+      return chapter("guide", fieldGuide(s.tutorial, s.here?.guarded));
     case "character":
       return character(s);
     default:
@@ -806,7 +811,7 @@ function character({ avatar, journey: j, pack, here }) {
     </div></div>`;
 }
 
-export const chapters = { book: "Objectifs", outings: "Journal", collections: "Collections" };
+export const chapters = { book: "Objectifs", outings: "Journal", collections: "Collections", guide: "Guide" };
 
 function chapter(current, body) {
   return `<nav class="av-pages" aria-label="Carnet">${Object.entries(chapters).map(([id, title]) =>

@@ -752,7 +752,7 @@ function tile(group, selected, section, sort) {
   const slot = section === "reserve" ? "reserve" : i.slot;
   const price = locked ? (i.unlocked === false ? "Verrouillé" : "Indisponible") : i.offer ? "À retirer" : i.sponsored ? "Offert"
     : `<span class="av-price" aria-label="${drops(i.price)}">${drop}${num(i.price)}</span>`;
-  return `<button class="av-item" ${i.drinkName ? "data-mixed" : ""} ${locked ? 'data-locked="true" disabled' : ""} data-av="pick" data-id="${esc(i.id)}" aria-pressed="${selected === i.id}">
+  return `<button class="av-item" ${i.kind === "bottle" ? "data-tutorial-bottle" : ""} ${i.drinkName ? "data-mixed" : ""} ${locked ? 'data-locked="true" disabled' : ""} data-av="pick" data-id="${esc(i.id)}" aria-pressed="${selected === i.id}">
     ${art(i)}<strong>${esc(i.name)}</strong>
     <span class="av-meta">${shop ? price : `<span data-slot="${esc(slot)}">${esc(slotNames[slot])}</span>`}
       <span>${unit}</span></span>
@@ -1067,7 +1067,7 @@ function character(s) {
     const action = s.store ? "disabled" : item ? 'data-av="pick" data-id="' + esc(item.id) + '"' :
       s.here?.guarded ? 'data-av="browse" data-id="' + category + '"' : "disabled";
     const hint = item ? item.name : label + (s.here?.guarded ? " · Voir dans le coffre" : " · Non équipé");
-    return `<button ${action} title="${esc(hint)}" aria-label="${esc(hint)}" class="av-anchor">
+    return `<button ${action} title="${esc(hint)}" aria-label="${esc(hint)}" class="av-anchor" ${item && kind === "bottle" ? "data-tutorial-bottle" : ""}>
       ${art(item || { kind })}<span>${label}</span></button>`;
   });
   return `<div class="av-doll"><div>${slots.slice(0, 4).join("")}</div><canvas width="380" height="480" data-model aria-label="Mon équipement en 3D, glisser pour tourner"></canvas><div>${slots.slice(4).join("")}</div></div>`;
@@ -1098,7 +1098,7 @@ export function fieldCharacter(stock, handsFree) {
     const details = label.includes(fullName(i)) ? [label] : [label, fullName(i)];
     if (i.kind === "bottle") details.push(contentsLabel(i), i.untreated ? "Eau non traitée" : "");
     const hint = esc(details.filter(Boolean).join(" · "));
-    return `<button ${i.drinkName ? "data-mixed" : ""} data-av="pick" data-id="${esc(i.id)}" title="${hint}" aria-label="${hint}">${art(i)}<span>${esc(label)}</span></button>`;
+    return `<button ${i.kind === "bottle" ? "data-tutorial-bottle" : ""} ${i.drinkName ? "data-mixed" : ""} data-av="pick" data-id="${esc(i.id)}" title="${hint}" aria-label="${hint}">${art(i)}<span>${esc(label)}</span></button>`;
   };
   const free = label => `<span>${label}</span>`;
   const split = Math.ceil(worn.length / 2);

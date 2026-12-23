@@ -1097,7 +1097,16 @@ function init() {
   }, () => activate("gear"));
   const pages = mobileSheet && mobileActions(root, hands.cancel);
   const layout = hudLayout(root, hands.cancel, setExpanded);
-  const adventure = adventureDesk(() => control("stop-walk"));
+  const adventure = adventureDesk(() => control("stop-walk"), step => {
+    if (!mobileSheet) return;
+    if (step === "free") return mobileSheet.fold(false);
+    if (step < 3) return mobileSheet.fold(true);
+    if ([3, 4, 7, 9, 10].includes(step)) {
+      pages.show(step === 7 ? 0 : 2);
+      if (step === 7) by("rh-sheet-body").setAttribute("data-compact", "");
+      mobileSheet.fold(false);
+    }
+  });
   const mapTools = touchView && mobileMapTools(touchView);
   const dream = mountCampDream(
     departing => { adventureCommand(departing ? "camp-departure-skip" : "camp-view"); tick(); },
