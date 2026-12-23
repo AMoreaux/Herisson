@@ -71,6 +71,8 @@ l’empreinte persistée des courses et celle des fichiers embarqués.
 
 ## Matériel d’escalade en Aventure
 
+Dans la boutique d’un refuge gardé, **Initiation à l’escalade** permet de réserver gratuitement du matériel sur [deux voies fictives](aventure-conditions.md#voies-équipées-et-rappel), Le Rocher de la prairie et Le Mur école. Le prêt ne crée aucun article dans le sac ou le coffre, ne pèse rien pendant l’approche et ne modifie aucun déblocage. Les autres voies exigent toujours le matériel personnel. Les deux mains doivent rester libres sur le rocher.
+
 Dans le coffre d’un refuge gardé, le filtre **Technique** regroupe les nouveaux objets. Le retrait est gratuit après le succès indiqué. En suivi vérifié, le serveur doit avoir confirmé le succès. Les masses et volumes sont des hypothèses du jeu.
 
 | Succès | Matériel débloqué |

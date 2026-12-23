@@ -9,11 +9,12 @@ trap 'pg_ctl -D "$prefix/db" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$p
 cargo build --locked --release --bin adventure
 initdb -D "$prefix/db" -U test_admin --auth-local=trust --auth-host=reject --no-locale -E UTF8 >/dev/null
 pg_ctl -D "$prefix/db" -o "-h '' -k $prefix" -l "$prefix/server.log" -w start >/dev/null
-psql -X -v ON_ERROR_STOP=1 -h "$prefix" -U test_admin postgres <<'SQL'
+python3 -B scripts/adventure_migrations.py "$prefix"
+psql -X -v base="$prefix/base.sql" -v upgrades="$prefix/upgrades.sql" -v ON_ERROR_STOP=1 -h "$prefix" -U test_admin postgres <<'SQL'
 create role anon;
 create role authenticated;
 create schema auth;
-create table auth.users(id uuid primary key);
+create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz, is_anonymous boolean default false);
 create table auth.identities(user_id uuid, provider text);
 create function auth.uid() returns uuid language sql as
   'select current_setting(''request.jwt.claim.sub'', true)::uuid';
@@ -23,24 +24,12 @@ insert into auth.identities values
     ('00000000-0000-0000-0000-000000000001','custom:strava'),
     ('00000000-0000-0000-0000-000000000002','custom:coros'),
     ('00000000-0000-0000-0000-000000000003','email');
-\i supabase/migrations/20261219120000_adventure_saves.sql
 
 create schema realtime;
 create function realtime.topic() returns text language sql as 'select null::text';
 create table realtime.messages(extension text);
-\i supabase/migrations/20261219121000_adventure_presence.sql
-\i supabase/migrations/20261219122000_adventure_party.sql
-\i supabase/migrations/20261219125500_adventure_passages.sql
-\i supabase/migrations/20261219123000_adventure_records.sql
-\i supabase/migrations/20261219130000_adventure_verified.sql
-\i supabase/migrations/20261219140000_adventure_equipment.sql
-\i supabase/migrations/20261221123000_adventure_calendar.sql
-\i supabase/migrations/20261222130000_adventure_expeditions.sql
-alter table auth.users add column email text, add column email_confirmed_at timestamptz,
-    add column is_anonymous boolean default false;
-\i supabase/migrations/20261220120000_email_members.sql
-\i supabase/migrations/20261223110000_adventure_belay.sql
-\i supabase/migrations/20261223123000_adventure_rock_anchors.sql
+\i :base
+\i :upgrades
 do $$
 declare player uuid := '00000000-0000-0000-0000-000000000003';
 begin

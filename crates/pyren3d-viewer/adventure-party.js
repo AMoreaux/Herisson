@@ -530,6 +530,7 @@ async function request(action) {
         verified: step.verified,
         relay: step.relay,
         assure: requested?.target,
+        renewBelay: requested?.confirmed,
         gate: { minimum: step.gate.minimum, reason: step.gate.reason ? "blocked" : null },
         summit: step.summit,
         room: step.room,
@@ -549,9 +550,12 @@ async function request(action) {
     throw Error(error.code === "P0001" ? error.message : "La cordée n’a pas pu être confirmée.");
   }
   if (!Array.isArray(data?.members)) throw Error("Réponse de cordée incomplète.");
-  if (requested && requested === belayIntent && data.assuring !== requested.target) {
-    belayIntent = null;
-    actions.alert("Assurage indisponible. Vérifie le relais et la cordée.");
+  if (requested && requested === belayIntent) {
+    if (data.assuring === requested.target) requested.confirmed = true;
+    else {
+      belayIntent = null;
+      actions.alert("Assurage indisponible. Vérifie le relais et la cordée.");
+    }
   }
   disconnected = null;
   if (data.ownSequence > step.seq) {

@@ -53,6 +53,7 @@ impl Trial {
             start,
             end: [sample.x, sample.y, sample.h + 12.],
             technique,
+            school: false,
             required_rope_m: if matches!(technique, Technique::EquippedRock) {
                 40
             } else {

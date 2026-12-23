@@ -4,7 +4,7 @@ Le [banc réseau](../scripts/bench-adventure-network.mjs) vérifie que dix joueu
 
 ## Reproduire la session
 
-Utiliser Node 24, npm et Docker local depuis la racine du dépôt. Le [lanceur](../scripts/bench-adventure-stack.mjs) utilise le socket Unix local, un réseau dédié et des ports aléatoires sur `127.0.0.1`. PostgreSQL reste interne au réseau Docker. Chaque exécution crée ses clés, ses comptes synthétiques et sa base temporaire en mémoire. Les conteneurs et le réseau sont supprimés à la fin, y compris sur interruption normale avec Ctrl+C. Aucun fichier de configuration Supabase ni compte personnel n’est nécessaire.
+Utiliser Node 24, npm, Python 3 et Docker local depuis la racine du dépôt. Le [lanceur](../scripts/bench-adventure-stack.mjs) utilise le socket Unix local, un réseau dédié et des ports aléatoires sur `127.0.0.1`. PostgreSQL reste interne au réseau Docker. Chaque exécution crée ses clés, ses comptes synthétiques et sa base temporaire en mémoire. Les conteneurs et le réseau sont supprimés à la fin, y compris sur interruption normale avec Ctrl+C. Aucun fichier de configuration Supabase ni compte personnel n’est nécessaire.
 
 Préparer les dépendances publiques une fois. Le SDK reste dans un dossier temporaire à l’écart des dépendances du jeu.
 
@@ -27,11 +27,14 @@ node scripts/bench-adventure-network.mjs "$essai" 1800
 
 ## Ce que vérifie le banc
 
-1. GoTrue crée onze comptes de test. Chaque compte est refusé avec une identité e-mail seule. L’ajout local d’une identité fictive `custom:coros` puis une connexion avec mot de passe permettent au SDK de présenter un jeton de session. Le fournisseur sportif externe n’est jamais sollicité.
+1. GoTrue crée onze comptes de test. Le service local confirme les adresses e-mail à la création. Le banc retire cette confirmation aux comptes synthétiques, vérifie le refus de synchronisation pour chacun, puis les confirme avant la connexion par mot de passe. Le fournisseur sportif externe n’est jamais sollicité.
 2. Chaque compte crée sa sauvegarde par PostgREST. Les huit premiers obtiennent une place, puis les deux dernières admissions partent ensemble. Le banc vérifie les dix places distinctes, le refus d’un second onglet, le refus du onzième compte et le rejet de son abonnement au canal privé. Une requête de cordée utilisant la session d’un autre propriétaire est refusée.
 3. Chaque joueur suit les dix présences sur le canal privé `aventure-maladeta`. Un joueur se rend invisible, libère sa place puis revient. Sept invitations transitent par le canal et sont acceptées via la fonction SQL de cordée. Les dix membres confirment leur équipement dans trois groupes de 4, 4 et 2.
 4. Durant les dix premières minutes, les groupes s’éloignent. Pendant les dix suivantes, leurs trajectoires se croisent. Une tenue change et les premiers de cordée saluent leurs partenaires. Durant les dix dernières, les dix joueurs restent dans un rayon de 30 m de La Rencluse. Le banc coupe deux WebSockets et suspend leurs appels de cordée pendant six secondes. Il vérifie la mise en attente des deux groupes concernés, une nouvelle authentification et la récupération des deux places.
 5. À chaque phase, chacun des dix joueurs doit avoir envoyé sa position et reçu celles des neuf autres. Le test vérifie l’unicité des sept invitations, le destinataire des gestes privés, la tenue après reconnexion et la confirmation finale des trois groupes. Il échoue en cas de perte du canal commun en régime stable ou de fermeture imprévue. À la cadence du jeu, il exige aussi un 95e percentile de 250 ms maximum pour le transit privé et de 500 ms maximum entre deux positions distinctes.
+6. Après les mesures de marche, le banc place une cordée de quatre au deuxième relais de l’Éperon des vents. Le serveur refuse un partenaire éloigné dans la corde. Deux voisins proposent simultanément d’assurer le même grimpeur. Un seul obtient la confirmation. Le banc teste ensuite le changement d’assureur, coupe sa connexion pendant plus de trois secondes et maintient les trois autres joueurs en ligne. Au retour, le groupe récupère sa place, mais une nouvelle demande explicite est nécessaire pour assurer. Les mesures de latence de marche excluent cette phase.
+
+Les quatre bancs locaux utilisent la [liste commune de migrations](../scripts/adventure_migrations.py). Elle suit l’ordre des fichiers `*_adventure_*.sql` et inclut la migration des comptes e-mail. Pour contrôler la liste sans ouvrir de connexion, lancer `python3 -B scripts/adventure_migrations.py`. Ajouter à cette liste toute future dépendance extérieure au préfixe Aventure. Les tests de cordée conservent une sauvegarde créée avant la migration du matériel afin de vérifier sa mise à niveau.
 
 ## Retrouver les rencontres après une coupure
 
