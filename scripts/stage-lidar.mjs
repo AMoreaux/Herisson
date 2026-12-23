@@ -9,7 +9,9 @@ const [dist, source] = process.argv.slice(2);
 const index = join(source, "index.json");
 const external = process.env.HERISSON_LIDAR_URL;
 let base;
-if (external) {
+if (process.env.HERISSON_LIDAR === "release") {
+  ({ base } = await import("../server/lidar.mjs"));
+} else if (external) {
   // A separately hosted pack lives under an immutable, versioned HTTPS path.
   assert(/^https:\/\/[a-zA-Z0-9.-]+(\/[\w-]+)*\/[a-f0-9]{64}$/.test(external), "Invalid LiDAR pack URL");
   base = external;

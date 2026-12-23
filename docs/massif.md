@@ -250,6 +250,32 @@ la vue au sol du point pilote. Vérifier la source dans les réglages, puis
 simuler une erreur réseau sur une dalle et observer le repli et la reprise.
 Tester aussi sur des téléphones physiques avant d’extrapoler les performances.
 
+## Livrer le massif en production
+
+La CI utilise `HERISSON_LIDAR=release`. Les données sont [hébergées avec le jeu](https://github.com/AMoreaux/Herisson/releases/tag/lidar-29edf1d13f17c3ac)
+sous forme de 79 rangées publiques. La compilation intègre uniquement la référence
+de version, l’index des plages et la fonction `/api/lidar`. Elle ne place pas le
+paquet de 1,80 Go dans le site ni dans les ressources hors ligne.
+
+Le navigateur fournit la version et les coordonnées de la fenêtre. La fonction
+lit une plage HTTP sur la rangée correspondante. Elle contrôle le statut 206,
+la plage, la taille et l’empreinte SHA-256 avant de livrer les octets au client.
+Les réponses valides sont immuables et peuvent être conservées un an par le
+navigateur et le CDN. Les erreurs ne sont pas mises en cache. En cas d’échec
+le jeu affiche le modèle régional et réessaie sans interrompre la marche.
+
+Pour préparer un autre jeu de données, après l’audit du paquet complet, lancer
+`python tools/massif/release.py data/lidar /tmp/massif-rows` avec un dossier
+de destination neuf. Les fenêtres sont ordonnées d’ouest en est, version
+ordinateur puis mobile. Chaque entrée de `lidar-index.json` indique la longueur
+et l’empreinte de la fenêtre. Le nom de version GitHub prend le préfixe
+`lidar-` et les 16 premiers caractères de l’empreinte du paquet. Une publication
+autorisée doit conserver les crédits, inclure les 79 fichiers et leur index,
+puis vérifier leur intégrité avant de remplacer `server/lidar-index.json`.
+Conserver les versions déjà référencées par les clients. Le script de préparation
+n’envoie aucun fichier. Les tests de la fonction se lancent avec
+`node --test server/lidar.test.mjs`.
+
 ## Actualiser les dalles du site pilote
 
 Une fois les données locales préparées, exécuter depuis la racine
