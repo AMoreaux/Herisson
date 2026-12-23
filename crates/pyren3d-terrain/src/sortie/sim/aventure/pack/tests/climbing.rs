@@ -27,6 +27,7 @@ fn rock() -> Pitch {
         start: [0., 0., 1800.],
         end: [0., 0., 1830.],
         technique: Technique::EquippedRock,
+        school: false,
         required_rope_m: 40,
         difficulty: 0.5,
     }

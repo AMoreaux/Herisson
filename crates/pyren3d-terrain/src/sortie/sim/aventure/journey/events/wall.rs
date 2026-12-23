@@ -300,6 +300,7 @@ mod tests {
             start: [0., 0., 1700.],
             end: [10., 0., 1710.],
             difficulty: 0.6,
+            school: false,
             required_rope_m: 40,
             technique: Technique::EquippedRock,
         };
@@ -336,6 +337,7 @@ mod tests {
             start: [0., 0., 1.],
             end: [2., 1., 3.],
             difficulty: 0.6,
+            school: false,
             required_rope_m: 40,
             technique: Technique::EquippedRock,
         };

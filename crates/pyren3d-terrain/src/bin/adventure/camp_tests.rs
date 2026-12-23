@@ -250,7 +250,7 @@ fn wall_anchors_follow_the_reference_relief() {
                 (ground - z).abs() < 2.,
                 "{id}:{i} at {z} vs ground {ground}"
             );
-            if i == 0 && matches!(id, "ecole" | "eperon" | "orgues") {
+            if i == 0 && matches!(id, "ecole" | "eperon" | "orgues" | "prairie") {
                 assert!(world.difficulty([x, y]).is_some(), "{id} starts off trail");
             }
         }
