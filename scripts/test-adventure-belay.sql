@@ -59,10 +59,14 @@ begin
     -- Exercise the deployed RPC contract for every intermediate rock anchor.
     perform set_config('request.jwt.claim.sub',a::text,true);
     for wall in select value from jsonb_array_elements(current_setting('test.routes')::jsonb->'walls') loop
-        if wall->>'kind' <> 'rock' then continue; end if;
-        for i in 1..jsonb_array_length(wall->'anchors')-2 loop
+        for i in 0..jsonb_array_length(wall->'anchors')-1 loop
             position:=wall->'anchors'->i;
             anchor:=(wall->>'id')||':'||i;
+            if wall->>'kind' <> 'rock' or i=0 or i=jsonb_array_length(wall->'anchors')-1 then
+                assert adventure_private.rock_anchor(anchor) is null, anchor;
+                continue;
+            end if;
+            assert adventure_private.rock_anchor(anchor) ~= point((position->>0)::float8,(position->>1)::float8), anchor;
             update public.adventure_party_members set x=(position->>0)::float8,
                 y=(position->>1)::float8,seen=clock_timestamp() where party=g;
             offer:=pose||jsonb_build_object('relay',anchor,'assure',b,'x',position->0,'y',position->1);

@@ -44,6 +44,7 @@ fn main() {
     println!(
         "{}",
         json!({
+            "routes": Journey::rock_routes(),
             "climbing": {"inventory":trial_pack.snapshot(&trial_run,hut,true,PackView::Inventory),
               "initial":initial,"up":up,"down":down},
             "pack": pack.snapshot(&run, hut, true, PackView::Inventory),

@@ -26,10 +26,7 @@ async function exercise(samples) {
     if (op === "wall-plan") return JSON.stringify({ length: 31, gain: 23, seconds: 650, equipped: true });
     if (op === "sacs-map") return JSON.stringify({
       xy: [-6588.65, -4540.09], name: "Sacs · Catalogue",
-      routes: [
-        { id: "dalles", name: "Les Dalles claires", xy: [2577, 5590], rope: 40, total: 2 },
-        { id: "rideau-bleu", name: "Le Rideau bleu", ice: true, total: 2, xy: [-3691, 5583] },
-      ],
+      routes: samples.routes,
     });
     if (op === "rock") {
       wallOrders.push(JSON.parse(raw).rock);
@@ -157,6 +154,14 @@ async function exercise(samples) {
   if (visits !== 2) throw Error("Unexpected pin refresh count");
   at(".av-north").click();
   if (north !== 1) throw Error("Missing north command");
+  for (const [id, kit] of [["ecole", "40 m"], ["eperon", "60 m"], ["orgues", "Glace raide"]]) {
+    const route = samples.routes.find(r => r.id === id);
+    at("#av-visit-" + id).click();
+    const card = at("#av-place");
+    if (!card.open || !card.textContent.includes(route.name) || !card.textContent.includes(kit))
+      throw Error("Wrong route card for " + id);
+    at("#av-place .av-pin-go").click();
+  }
   at("#av-visit-rideau-bleu").click();
   if (!at("#av-place").textContent.includes("Glace raide") || at("#av-place").textContent.includes("Corde")) throw Error("Wrong ice kit");
   at("#av-place .av-pin-go").click();

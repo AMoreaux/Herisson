@@ -9,8 +9,15 @@ const IDS: &str = include_str!("../voies.ids.txt");
 #[test]
 fn legacy_saves_do_not_depend_on_json_order() {
     assert_eq!(
-        IDS.lines().take(3).collect::<Vec<_>>(),
-        ["dalles", "pilier", "rideau-bleu"]
+        IDS.lines().take(6).collect::<Vec<_>>(),
+        [
+            "dalles",
+            "pilier",
+            "rideau-bleu",
+            "ecole",
+            "eperon",
+            "orgues"
+        ]
     );
     let mut reordered: Value = serde_json::from_str(DATA).unwrap();
     reordered["walls"].as_array_mut().unwrap().reverse();

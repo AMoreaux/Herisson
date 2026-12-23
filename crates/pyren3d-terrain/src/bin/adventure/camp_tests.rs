@@ -238,6 +238,27 @@ fn route_catalogue() -> Value {
 
 #[test]
 #[ignore = "requires generated data/tiles/maladeta"]
+fn wall_anchors_follow_the_reference_relief() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/tiles/maladeta");
+    let world = World::load(&dir).unwrap();
+    for wall in route_catalogue()["walls"].as_array().unwrap() {
+        let id = wall["id"].as_str().unwrap();
+        for (i, point) in wall["anchors"].as_array().unwrap().iter().enumerate() {
+            let [x, y, z]: [f64; 3] = serde_json::from_value(point.clone()).unwrap();
+            let ground = world.z([x, y]).unwrap();
+            assert!(
+                (ground - z).abs() < 2.,
+                "{id}:{i} at {z} vs ground {ground}"
+            );
+            if i == 0 && matches!(id, "ecole" | "eperon" | "orgues") {
+                assert!(world.difficulty([x, y]).is_some(), "{id} starts off trail");
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires generated data/tiles/maladeta"]
 fn sacs_replay_only_accepts_direction_and_effort_from_the_cable() {
     replay_pitch(
         Journey::SACS_START,
