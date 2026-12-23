@@ -1,4 +1,4 @@
-//! Short-lived, local scree. Impacts are sampled against the visible DEM.
+//! Short-lived, local scree. Use the same triangles as the climbing contacts.
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use pyren3d_terrain::fauna::anatomy::Part;
 
@@ -52,7 +52,13 @@ impl Scree {
         });
     }
 
-    pub fn advance(&mut self, dt: f32, here: Vec2, ground: impl Fn(Vec2) -> Option<f32>) {
+    pub fn advance(
+        &mut self,
+        dt: f32,
+        here: Vec2,
+        ground: impl Fn(Vec2) -> Option<f32>,
+        fine: impl Fn(Vec2) -> Option<(f32, Vec3)>,
+    ) {
         self.cooldown = (self.cooldown - dt).max(0.);
         self.stones.retain_mut(|s| {
             if s.p.xz().distance_squared(here) > 40. * 40. || dt > 0.5 {
@@ -69,13 +75,25 @@ impl Scree {
                 s.v.y -= 9.81 * h;
                 s.p += s.v * h;
                 let p = s.p.xz();
-                let Some(y) = ground(p) else { return false };
-                if s.p.y > y + s.radius {
+                // Land remains authoritative for water, glaciers and unloaded tiles.
+                let Some(base) = ground(p) else { return false };
+                let contact = fine(p);
+                let floor = contact.map_or(base + s.radius, |(y, n)| {
+                    // Sphere-to-plane clearance, bounded on near-vertical faces.
+                    y + s.radius / n.y.max(0.5)
+                });
+                if s.p.y > floor {
                     continue;
                 }
-                s.p.y = y + s.radius;
-                let slope = |d| ground(p - d).unwrap_or(y) - ground(p + d).unwrap_or(y);
-                let n = Vec3::new(slope(Vec2::X * 0.5), 1., slope(Vec2::Y * 0.5)).normalize();
+                s.p.y = floor;
+                let n = contact.map_or_else(
+                    || {
+                        let slope =
+                            |d| ground(p - d).unwrap_or(base) - ground(p + d).unwrap_or(base);
+                        Vec3::new(slope(Vec2::X * 0.5), 1., slope(Vec2::Y * 0.5)).normalize()
+                    },
+                    |(_, normal)| normal,
+                );
                 let speed = -s.v.dot(n);
                 if speed <= 0. {
                     continue;
@@ -133,7 +151,7 @@ mod tests {
         assert_eq!(s.stones[0].p, palm);
         assert_eq!(s.impact(palm, Vec3::X).unwrap()[1], 0.);
         assert!(s.impact(palm, Vec3::X).is_none());
-        s.advance(0.49, Vec2::ZERO, |_| Some(0.));
+        s.advance(0.49, Vec2::ZERO, |_| Some(0.), |_| None);
         assert!(s.impact(palm, Vec3::X).unwrap()[1] > 1.);
     }
 
@@ -153,7 +171,7 @@ mod tests {
             assert!(parts[0].origin[1] > 0.);
             let mut distances = Vec::new();
             for _ in 0..fps * 5 {
-                s.advance(1. / fps as f32, Vec2::ZERO, |p| Some(-0.6 * p.x));
+                s.advance(1. / fps as f32, Vec2::ZERO, |p| Some(-0.6 * p.x), |_| None);
                 if let Some([_, d, pan, _]) = s.impact(Vec3::Y, Vec3::X) {
                     assert!(pan > 0.);
                     distances.push(d);
@@ -166,10 +184,36 @@ mod tests {
     }
 
     #[test]
+    fn raised_shelf_deflects_the_rock_and_positions_the_sound() {
+        for fps in [15, 60, 120] {
+            for side in [-1., 1.] {
+                let mut s = Scree::default();
+                s.break_hold(Vec3::Y, Vec3::Z);
+                s.impact(Vec3::ZERO, Vec3::X).unwrap();
+                let n = Vec3::new(0.6 * side, 0.8, 0.);
+                for _ in 0..fps {
+                    s.advance(
+                        1. / fps as f32,
+                        Vec2::ZERO,
+                        |_| Some(0.),
+                        |p| Some((0.3 - 0.75 * side * p.x, n)),
+                    );
+                    if let Some((at, _)) = s.pending {
+                        assert!((at.y - 0.42).abs() < 0.001);
+                        assert!(s.stones[0].v.x * side > 0. && s.stones[0].v.dot(n) > 0.);
+                        break;
+                    }
+                }
+                assert!(s.impact(Vec3::ZERO, Vec3::X).is_some());
+            }
+        }
+    }
+
+    #[test]
     fn missing_ground_never_creates_a_phantom_hit() {
         let mut s = Scree::default();
         s.release(Vec3::ZERO, (Vec3::X + Vec3::Y).normalize());
-        s.advance(0.1, Vec2::ZERO, |_| None);
+        s.advance(0.1, Vec2::ZERO, |_| None, |_| Some((1., Vec3::Y)));
         assert!(s.stones.is_empty() && s.pending.is_none());
     }
 }

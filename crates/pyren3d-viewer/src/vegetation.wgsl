@@ -122,6 +122,15 @@ fn vs_veg(in: VegIn) -> VegOut {
         let clearance = distance(eye,trunk) - 0.26*size;
         fade_out *= smoothstep(0.7,2.4,clearance);
     }
+    // The torso fade misses low blocks at the shins. Fade the entire
+    // overlapping stone rather than cutting a hole through its face.
+    if veg.runner.w > 1.5 && (kind == 2 || kind == 3) && size > 0.12 {
+        let feet = veg.runner.xyz - vec3<f32>(0., 1.3, 0.);
+        let clearance = distance(base.xz, feet.xz) - min(0.6 * size, 1.6);
+        let proximity = 1. - smoothstep(0.38, 0.85, clearance);
+        let level = 1. - smoothstep(0.7, 1.3, abs(base.y - feet.y) - size);
+        fade_out *= 1. - proximity * level * smoothstep(0.12, 0.24, size);
+    }
     if veg.runner.w > 2.0 && (kind == 2 || kind == 3) {
         // Fade whole foreground outcrops that would fill the narrow portrait
         // frame. Keep small stones and the distant rock field intact.

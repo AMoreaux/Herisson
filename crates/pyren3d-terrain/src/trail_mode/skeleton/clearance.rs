@@ -1,0 +1,193 @@
+//! Contact correction after the walking, climbing and recovery clips have
+//! been combined. All points here are in metres in the runner's frame.
+use super::{Pose, Rig};
+use crate::vegetation::smoothstep;
+use glam::{Quat, Vec3};
+
+impl Rig {
+    /// Keep a crouch from pushing the skeleton through a steep surface.
+    /// The route, world origin and animation clock are left untouched.
+    pub fn clear_slope(&self, pose: &mut Pose, ground: impl Fn(f32, f32) -> f32, support: f32) {
+        let gradient = |p: Vec3, r: f32| {
+            Vec3::new(
+                ground(p.x + r, p.z) - ground(p.x - r, p.z),
+                0.,
+                ground(p.x, p.z + r) - ground(p.x, p.z - r),
+            ) / (2. * r)
+        };
+        let hill = gradient(Vec3::ZERO, 0.4);
+        let steep = smoothstep(0.22, 0.68, hill.length());
+        if steep == 0. {
+            return;
+        }
+        let uphill = hill.normalize_or_zero();
+        let before = self.globals(pose);
+        let at = |i: usize| before[i].w_axis.truncate();
+
+        // Leave room between the knees and the slope. The walking clip can
+        // lower the hips a second time when the climbing posture blends in.
+        let pelvis = at(self.pelvis);
+        let shift = -uphill * (0.18 * steep) + Vec3::Y * ((0.73 - pelvis.y).max(0.) * steep);
+        pose.t[self.pelvis] += self.parent_rotation(&before, self.pelvis).inverse() * shift;
+
+        // Test the skull, not the neck pivot. Uncurl the spine before
+        // resolving the arms so an extended palm can stay on its hold.
+        let skull = (before[self.head] * self.inverse_bind[self.head])
+            .transform_vector3(Vec3::new(0., 0.14, 0.04));
+        let head = at(self.head) + skull + shift;
+        let front = head + uphill * 0.15;
+        let overlap = ground(front.x, front.z) + 0.13 - head.y;
+        if overlap > 0. {
+            let axis = uphill.cross(Vec3::Y);
+            let angle = (overlap / 0.65).min(1.05) * steep;
+            self.rotate_global(
+                pose,
+                &before,
+                self.spine,
+                Quat::from_axis_angle(axis, angle),
+            );
+        }
+
+        let lifts = self.legs.map(|leg| {
+            let a = at(leg.foot);
+            (a.y - ground(a.x, a.z) - 0.10).max(0.)
+        });
+        let planted = lifts[0].min(lifts[1]);
+        for (i, leg) in self.legs.iter().enumerate() {
+            let side = if i == 0 { 1. } else { -1. };
+            let ankle = at(leg.foot);
+            // Fit a sole, not just the ankle. Preserve the swing clearance
+            // and keep both the heel and toe on the visible side of the mesh.
+            let lift = (lifts[i] - planted).min(0.12);
+            let sole = |ankle: Vec3| {
+                let slope = gradient(ankle, 0.09);
+                let normal = (Vec3::Y - slope.clamp_length_max(1.6)).normalize();
+                let tilt = Quat::from_rotation_arc(Vec3::Y, normal);
+                let mut height = f32::NEG_INFINITY;
+                for z in [-0.065, 0.07, 0.235] {
+                    let p = ankle + tilt * Vec3::new(0., -0.10, z);
+                    height = height.max(ground(p.x, p.z) + ankle.y - p.y);
+                }
+                (Vec3::new(ankle.x, height + lift, ankle.z), tilt)
+            };
+            let (mut target, mut tilt) = sole(ankle);
+            // Shorten an unreachable stride along the slope before the knee locks.
+            let hip = at(leg.thigh) + shift;
+            let knee = at(leg.calf);
+            let reach = 0.985 * (at(leg.thigh).distance(knee) + knee.distance(ankle));
+            if hip.distance(target) > reach {
+                let closer = shorten_step(hip, target, tilt * Vec3::Y, reach);
+                (target, tilt) = sole(closer);
+            }
+            // Bend in the direction of the toes even when the pelvis shifts sideways.
+            let axis = (target - hip).normalize_or(-Vec3::Y);
+            let forward = axis.cross(Vec3::X).normalize_or(Vec3::Z);
+            let outward = forward.cross(axis) * side;
+            let pole = forward + 0.26 * outward;
+            self.reach_for(pose, [leg.thigh, leg.calf, leg.foot], target, pole, steep);
+            let mut g = self.globals(pose);
+            let rotation = knee_clearance(
+                hip,
+                g[leg.calf].w_axis.truncate(),
+                g[leg.foot].w_axis.truncate(),
+                side,
+                &ground,
+            );
+            if let Some(turn) = rotation {
+                self.rotate_global(pose, &g, leg.thigh, Quat::IDENTITY.slerp(turn, steep));
+                g = self.globals(pose);
+            }
+            let foot = Quat::from_mat4(&(g[leg.foot] * self.inverse_bind[leg.foot])).normalize();
+            self.rotate_global(
+                pose,
+                &g,
+                leg.foot,
+                Quat::IDENTITY.slerp(tilt * foot.inverse(), steep),
+            );
+        }
+        if support <= 0. {
+            return;
+        }
+        for (i, [upper, lower]) in self.arms.into_iter().enumerate() {
+            let Some(hand) = self.names.iter().position(|n| n == ["hand_l", "hand_r"][i]) else {
+                continue;
+            };
+            let side = if i == 0 { 1. } else { -1. };
+            let mut wrist = at(hand);
+            let normal = (Vec3::Y - gradient(wrist, 0.09)).normalize();
+            let gap = (wrist.y - ground(wrist.x, wrist.z)) * normal.y;
+            wrist += normal * (0.084 - gap).clamp(0., 0.26);
+            self.reach_for(
+                pose,
+                [upper, lower, hand],
+                wrist,
+                Vec3::new(side, 0.2, -0.8),
+                steep * support,
+            );
+            // The fingers, thumb and outer edge of the palm can each
+            // touch the rock first as the wrist turns.
+            let g = self.globals(pose);
+            let palm = g[hand].w_axis.truncate();
+            let skin = g[hand] * self.inverse_bind[hand];
+            let mut turn = Quat::IDENTITY;
+            for offset in [
+                Vec3::new(0.233 * side, 0., 0.),
+                Vec3::new(0.125 * side, -0.09, 0.09),
+                Vec3::new(0.105 * side, -0.085, -0.055),
+            ] {
+                let finger = turn * skin.transform_vector3(offset);
+                let tip = palm + finger;
+                let depth = ground(tip.x, tip.z) + 0.065 - tip.y;
+                if depth > 0. {
+                    let axis = finger.cross(normal).normalize_or_zero();
+                    if axis != Vec3::ZERO {
+                        let length = finger.length();
+                        let start = finger.dot(normal);
+                        let end = start + depth * normal.y;
+                        let angle = (end / length).clamp(-1., 1.).asin()
+                            - (start / length).clamp(-1., 1.).asin();
+                        turn = Quat::from_axis_angle(axis, angle) * turn;
+                    }
+                }
+            }
+            self.rotate_global(pose, &g, hand, Quat::IDENTITY.slerp(turn, steep * support));
+        }
+    }
+}
+
+/// Project the reachable part of the leg onto the local shoe plane.
+fn shorten_step(hip: Vec3, target: Vec3, normal: Vec3, reach: f32) -> Vec3 {
+    let delta = hip - target;
+    let height = delta.dot(normal);
+    let tangent = delta - normal * height;
+    let limit = (reach * reach - height * height).max(0.).sqrt();
+    let step = (tangent.length() - limit).clamp(0., 0.30);
+    target + tangent.normalize_or_zero() * step
+}
+
+/// Open the knee only as far as the rock requires. Rotating around the
+/// hip-to-ankle line leaves the planted boot in place.
+fn knee_clearance(
+    hip: Vec3,
+    knee: Vec3,
+    ankle: Vec3,
+    side: f32,
+    ground: &impl Fn(f32, f32) -> f32,
+) -> Option<Quat> {
+    let clear = |p: Vec3| p.y - ground(p.x, p.z) >= 0.16;
+    if clear(knee) {
+        return None;
+    }
+    let axis = (ankle - hip).try_normalize()?;
+    let turn = |angle: f32| Quat::from_axis_angle(axis, -side * angle);
+    let (mut lo, mut hi) = (0., std::f32::consts::FRAC_PI_3);
+    for _ in 0..6 {
+        let mid = 0.5 * (lo + hi);
+        if clear(hip + turn(mid) * (knee - hip)) {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    Some(turn(hi))
+}

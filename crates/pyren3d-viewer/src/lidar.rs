@@ -296,6 +296,13 @@ pub fn width(distance: f32, bump: f32, rank: f32) -> f32 {
     size.min(0.10 + 0.29 * distance * distance)
 }
 
+/// Average the slope over the contact footprint, including across tile edges.
+pub fn surface_normal(x: f32, z: f32, radius: f32, height: impl Fn(f32, f32) -> f32) -> Vec3 {
+    let dx = height(x + radius, z) - height(x - radius, z);
+    let dz = height(x, z + radius) - height(x, z - radius);
+    Vec3::new(-dx, 2. * radius, -dz).normalize()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -306,6 +313,20 @@ mod tests {
         assert!(pilot_url((3072, -1536)).is_some());
         assert!(pilot_url((0, 0)).is_none());
         assert!(pilot_url((3072, 1664)).is_none());
+    }
+
+    #[test]
+    fn sole_follows_a_local_ramp_without_tilting_the_whole_shadow() {
+        let h = |x: f32, z: f32| {
+            if x.abs() <= 0.2 && z.abs() <= 0.2 {
+                1900. + 0.25 * x - 0.1 * z
+            } else {
+                1900.
+            }
+        };
+        let n = surface_normal(0., 0., 0.12, h);
+        assert!(n.distance(Vec3::new(-0.25, 1., 0.1).normalize()) < 0.001);
+        assert_eq!(surface_normal(0., 0., 1., h), Vec3::Y);
     }
 
     fn patch() -> Patch {
