@@ -63,6 +63,15 @@ export function mapPlace(place, route, enter = false) {
     '<button class="av-pin-go">' + (enter ? "Entrer au refuge" : warning ? "Approcher" : "Rejoindre") + '</button>';
 }
 
+export function wallPlan(plan, gps) {
+  if (!Number.isFinite(plan?.length)) return "";
+  const time = plan.seconds > 0 ? " · ≈ " + clock(Math.ceil(plan.seconds / 3.25)) : "";
+  const gear = plan.equipped ? "Matériel prêt" : "Vérifie ton équipement et tes mains";
+  return "<p>Paroi seule, hors pauses et imprévus · " + metres(plan.length) + " · D+ " + num(plan.gain) + " m" + time +
+    "</p><p>" + gear + (plan.closure ? " · " + esc(plan.closure) : "") + "</p>" +
+    (gps ? '<div class="av-wall-path"><button data-path="approach">Approche GPS</button><button data-path="bypass">Contourner</button></div><p role="status" hidden></p>' : "");
+}
+
 export function mapPlayer(peer) {
   return '<button class="av-pin-close" aria-label="Fermer">×</button><small>Joueur · ' +
     esc(metres(peer.distance)) + ' à vol d’oiseau</small><h2 id="av-place-title">' +
@@ -808,7 +817,7 @@ export function adventureDesk(stopWalk) {
     return !id || !state.journey.pin || state.journey.pin === id ||
       window.confirm("Remplacer l’objectif actuel ? La progression de sa prime sera réinitialisée.");
   }
-  function travel(id, op = "gps", activate = false) {
+  function travel(id, op = "gps", activate = false, path) {
     const current = live.suspendedWalk || (live.walkRemaining != null && live.walkName !== "À vue" && live.walkName);
     if (current && !window.confirm("Remplacer l’itinéraire « " + current + " » par ce trajet ?")) return;
     let activated = false;
@@ -818,7 +827,7 @@ export function adventureDesk(stopWalk) {
         command("pin", { id });
         activated = true;
       }
-      command(op, op === "plan-guide" ? { id, trip: state.trip, expected: state.stages.saved.plan } : { id });
+      command(op, op === "plan-guide" ? { id, trip: state.trip, expected: state.stages.saved.plan } : { id, wall: path });
       compass.aim(null);
       if (live.paused) document.getElementById("rh-pause").click();
       dialog.close();
@@ -1324,6 +1333,7 @@ export function adventureDesk(stopWalk) {
       ${top || closed ? "" : '<button class="av-primary" data-rock="climb">Grimper la longueur ' + (r.section + 1) + '</button>'}
       ${r.section && !r.ice ? '<button class="av-primary" data-rock="rappel">Descendre en rappel</button>' : ""}
       ${relay || (top && !closed) ? '<button data-rock="downclimb">Désescalader</button>' : ""}
+      ${relay && live.journal.size > 1 ? '<button data-belay>Assurer au relais · Signaler « Suis-moi »</button>' : ""}
       <button value="close">${relay ? "Rester au relais" : "Fermer"}</button>`;
     wall.dataset.closure = r.closure || "";
     wall.showModal();
@@ -1332,6 +1342,9 @@ export function adventureDesk(stopWalk) {
     const button = e.target.closest("button");
     if (!button) return;
     try {
+      if (button.hasAttribute("data-belay") && live.journal.size > 1) {
+        window.dispatchEvent(new CustomEvent("adventure-party-gesture", { detail: { gesture: "follow" } }));
+      }
       if (button.dataset.rock) {
         command("rock", { rock: button.dataset.rock });
         compass.aim(null);
@@ -1371,6 +1384,23 @@ export function adventureDesk(stopWalk) {
       if (!enter) travel(id);
       else if (live.journal.door?.id === id && goal.classList.contains("av-enter")) goal.click();
     };
+    if (["rock", "ferrata"].includes(place.kind)) {
+      const plan = command("wall-plan", { id });
+      go.insertAdjacentHTML("beforebegin", wallPlan(plan, live.journal.gps));
+      for (const button of placeCard.querySelectorAll("[data-path]")) button.onclick = () => {
+        const path = button.dataset.path;
+        const status = placeCard.querySelector('[role="status"]');
+        status.hidden = false;
+        try {
+          const preview = command("preview", { id, wall: path });
+          const block = preview.access?.firstBlock?.reason || preview.access?.reason;
+          if (block) { status.textContent = block; return; }
+          if (!window.confirm(button.textContent + " · " + metres(preview.metres) + " · ≈ " + clock(preview.seconds) + " ?")) return;
+          placeCard.close();
+          travel(id, "gps", false, path);
+        } catch (error) { status.textContent = error.message; }
+      };
+    }
     placeCard.showModal();
   });
   function toggleMap() {

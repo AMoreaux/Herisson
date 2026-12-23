@@ -602,6 +602,12 @@ impl App {
         let op = v["op"].as_str().unwrap_or("");
         let p = [self.trail.free.x, self.trail.free.y];
         let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
+        if op == "wall-plan" {
+            return a
+                .journey
+                .wall_plan(&a.physio.run, &a.pack, id)
+                .ok_or(UNKNOWN);
+        }
         if op == "sacs-map" {
             return Ok(json!({"xy":Journey::SACS_START,"routes":Journey::rock_routes()}));
         }
@@ -1112,33 +1118,53 @@ impl App {
             }
             "preview" | "gps" => {
                 let outing = op == "preview" && v["outing"] == true && here.is_some();
-                let (mut line, name, kind) =
-                    if let Some((_, name)) = a.circuits(p).find(|(key, _)| *key == id) {
-                        (
-                            self.refuge_state
-                                .walls
-                                .route(hospice::circuit(id, p).ok_or(UNKNOWN)?),
-                            name.to_owned(),
-                            "loop",
-                        )
-                    } else {
-                        // A keeper can describe only the outings offered at this hut.
-                        let offered = board();
-                        let guided = op == "gps" && (a.journey.visited(id) || offered);
-                        if !guided && !a.pack.gps() && (op == "gps" || here.is_none()) {
-                            return Err("Porte un GPS de randonnée pour calculer un trajet.");
-                        }
-                        let target = a
-                            .atlas
-                            .get(id)
-                            .filter(|_| a.visible(id) || offered)
-                            .ok_or(UNKNOWN)?;
-                        let dest = target.target(p);
-                        let name = target.name.clone();
-                        let kind = target.family;
-                        let (line, _) = self.discovery_path(dest)?;
-                        (line, name, kind)
+                let (mut line, name, kind) = if let Some(mode) = v["wall"].as_str() {
+                    if !a.pack.gps() {
+                        return Err("Porte un GPS de randonnée.");
+                    }
+                    let bypass = match mode {
+                        "approach" => false,
+                        "bypass" => true,
+                        _ => return Err(UNKNOWN),
                     };
+                    let dest = Journey::wall_target(id, bypass).ok_or(UNKNOWN)?;
+                    let line = self.wall_path(p, dest, id, bypass)?;
+                    (
+                        line,
+                        if bypass {
+                            "Contournement de la voie"
+                        } else {
+                            "Approche de la voie"
+                        }
+                        .to_owned(),
+                        "wall",
+                    )
+                } else if let Some((_, name)) = a.circuits(p).find(|(key, _)| *key == id) {
+                    (
+                        self.refuge_state
+                            .walls
+                            .route(hospice::circuit(id, p).ok_or(UNKNOWN)?),
+                        name.to_owned(),
+                        "loop",
+                    )
+                } else {
+                    // A keeper can describe only the outings offered at this hut.
+                    let offered = board();
+                    let guided = op == "gps" && (a.journey.visited(id) || offered);
+                    if !guided && !a.pack.gps() && (op == "gps" || here.is_none()) {
+                        return Err("Porte un GPS de randonnée pour calculer un trajet.");
+                    }
+                    let target = a
+                        .atlas
+                        .get(id)
+                        .filter(|_| a.visible(id) || offered)
+                        .ok_or(UNKNOWN)?;
+                    let dest = target.target(p);
+                    let name = target.name.clone();
+                    let kind = target.family;
+                    let (line, _) = self.discovery_path(dest)?;
+                    (line, name, kind)
+                };
                 // The board forecasts the whole outing. GPS still stops at the destination.
                 let round = outing && matches!(kind, "lac" | "col" | "sommet");
                 if round {

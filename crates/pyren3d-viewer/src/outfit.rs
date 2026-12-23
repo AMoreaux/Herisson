@@ -37,6 +37,7 @@ impl Place {
 #[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Outfit {
     pub female: bool,
+    rappel: bool,
     adventure: Option<adventure::Appearance>,
     top: Option<TypeCouche>,
     bottom: Option<TypeCouche>,
@@ -49,6 +50,13 @@ pub struct Outfit {
 }
 
 impl Outfit {
+    pub fn attach_rappel(&mut self, active: bool) {
+        self.rappel = active
+            && self.poles != Place::On
+            && self.axe != Place::On
+            && self.adventure.is_some_and(|a| !a.holding());
+    }
+
     pub fn ascent(index: usize) -> Self {
         Self {
             top: Some(
@@ -214,6 +222,23 @@ impl Wardrobe {
         })
     }
 
+    /// Stretch the unit rope from the final torso pose to the upper relay.
+    pub fn aim_rope(&self, joints: &mut [[f32; 16]; JOINTS], anchor: Vec3) {
+        if !self.last.rappel {
+            return;
+        }
+        let waist = Mat4::from_cols_array(&joints[self.back as usize])
+            .transform_point3(Vec3::new(0., 1., 0.17));
+        let span = anchor - waist;
+        let turn = Quat::from_rotation_arc(Vec3::Y, span.normalize_or(Vec3::Y));
+        joints[LEFT] = Mat4::from_scale_rotation_translation(
+            Vec3::new(1., span.length().max(0.01), 1.),
+            turn,
+            waist,
+        )
+        .to_cols_array();
+    }
+
     /// Align the shaft from the final palm to the planted tip. Compensate
     /// along its axis only for wrist offsets and the limits of arm reach.
     pub fn aim_poles(joints: &mut [[f32; 16]; JOINTS], tips: [Vec3; 2], length: f32) {
@@ -311,6 +336,14 @@ impl Wardrobe {
         }
         if let Some(appearance) = &look.adventure {
             self.dress_adventure(&mut mesh, &look, appearance);
+            // Reuse a free pole joint. Only its transform moves during the rappel.
+            if look.rappel {
+                Kit {
+                    mesh: &mut mesh,
+                    joint: LEFT as u8,
+                }
+                .rod(Vec3::ZERO, Vec3::Y, 0.015, LIME);
+            }
             return Some(mesh);
         }
         if look.female {
