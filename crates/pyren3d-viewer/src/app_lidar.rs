@@ -1,4 +1,4 @@
-//! Optional same-origin LiDAR service. Only the camera requests tiles. A late
+//! Static pilot or optional same-origin LiDAR service. Only the camera requests tiles. A late
 //! response can warm the cache, but cannot select a different destination.
 use super::{fetch_bytes, now_ms, App};
 use crate::lidar::{self, Detail, Key, Patch, Surface};
@@ -100,10 +100,20 @@ impl Stream {
             .failed
             .is_some_and(|(k, retry)| k == key && now_ms() < retry);
         if hit.is_none() && !blocked && self.pending.len() < 2 && !self.pending.contains(&key) {
+            let url = if option_env!("HERISSON_LIDAR") == Some("1") {
+                format!("hd/{}/{}?v=2", key.0, key.1)
+            } else if let Some(url) = lidar::pilot_url(key) {
+                url
+            } else {
+                // In the static build an uncovered key is not a request failure.
+                self.active = false;
+                self.report("Relief régional");
+                return;
+            };
             self.pending.push(key);
             let inbox = self.inbox.clone();
             wasm_bindgen_futures::spawn_local(async move {
-                let bytes = fetch_bytes(&format!("hd/{}/{}?v=2", key.0, key.1)).await;
+                let bytes = fetch_bytes(&url).await;
                 let patch = bytes.ok().and_then(|bytes| Patch::decode(key, bytes));
                 inbox.borrow_mut().push((key, patch));
             });
@@ -161,14 +171,9 @@ impl App {
             || eye.y - ground > 65.
             || pos.x.abs() > 9430.
             || pos.y.abs() > 9998.
-            || option_env!("HERISSON_LIDAR") != Some("1")
         {
             state.clear();
-            state.report(if option_env!("HERISSON_LIDAR") == Some("1") {
-                "LiDAR à proximité du sol"
-            } else {
-                "Relief régional"
-            });
+            state.report("LiDAR selon la zone au sol");
             return;
         }
         state.poll(pos);

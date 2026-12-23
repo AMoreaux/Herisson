@@ -9,7 +9,14 @@ de La Renclusa. Standard, Ultra et Cinématique règlent la qualité du rendu r�
 
 Le jeu principal intègre les données de ce prototype dans **Réglages > Style visuel > Réaliste**.
 Il utilise son propre moteur, ses sentiers, sa météo et son éclairage. Il n’ouvre pas la page
-Three.js. Pour le jeu de données local préparé ci-dessous, lancer le serveur Python
+Three.js. Sur le site et avec une compilation standard, les 23 dalles publiques de
+La Besurta à La Renclusa sont livrées dans `assets/renclusa/`. Elles sont chargées
+à la demande en Réaliste, hors du téléchargement hors ligne initial. Elles couvrent
+le tracé public et ses abords. Ailleurs, le jeu utilise le relief régional.
+[Ouvrir le point pilote sur le site](https://pyrenees-3d.vercel.app/?vue=sol&qualite=high&style=realiste&detail=cinema&meteo=chaud&sun=matin#cam=0.65317557,42.67443683,1952.1,171,0).
+
+Pour étendre la couverture en local avec les données préparées ci-dessous,
+lancer le serveur Python
 sur le port 8142 puis, dans un autre terminal depuis la racine du même worktree, lancer le jeu.
 
 ```sh
@@ -65,8 +72,10 @@ contacts visuels, `App::rendered_surface(x, z)` renvoie une hauteur et une norma
 en coordonnées du jeu (est, haut, nord). À défaut de maillage raffiné, il utilise
 la surface affichée puis le terrain régional. Les pierres décoratives sont exclues.
 
-Sans la variable de compilation ou sans serveur de données, Réaliste fonctionne
-avec le relief régional, les orthophotos et les détails procéduraux. Le paquet
+La variable de compilation `HERISSON_LIDAR=1` remplace les fichiers statiques
+par les requêtes vers le service local. Si une dalle est absente, indisponible
+ou incomplète, le relief régional reste affiché. Les lacunes ont le code source
+zéro et ne produisent aucune correction. Le paquet
 du jeu ne contient ni LAZ ni GeoTIFF. Dans la console, `pyren3dReliefInfo()`
 expose la source `lidar`, le nombre de triangles supplémentaires `lidarTriangles`
 et les pierres ajoutées `lidarStones`. Vérifier le retour à zéro après passage
@@ -170,6 +179,18 @@ node --test tools/massif/*.test.mjs
 (cd tools/massif && python -m unittest test_massif)
 python tools/massif/audit_terrain.py
 ```
+
+## Actualiser les dalles du site
+
+Une fois les données locales préparées, exécuter depuis la racine
+`python tools/massif/export_renclusa.py /tmp/renclusa-export` en choisissant un
+dossier neuf. L’export utilise uniquement la première ligne publique du réseau
+OSM et une marge de 11 m pour la sélection des fenêtres. Vérifier la provenance
+et le nombre de dalles, puis remplacer ensemble les binaires et `tiles.txt` dans
+`crates/pyren3d-viewer/assets/renclusa/`. La compilation inclut l’index dans le
+moteur. Le paquet de production contrôle les tailles et empreintes des fichiers.
+La dalle `3072_-1664.bin` contient le point pilote. Les données de la carte
+autonome et les sources brutes restent locales.
 
 ## Crédits
 

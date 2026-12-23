@@ -142,9 +142,26 @@ for (const file of [
   "water-audio.js",
   "assets/relief.webp",
   "assets/atlas.webp",
+  "assets/style-realiste.webp",
 ]) {
   assert(statSync(join(dist, file)).size > 0, file);
 }
+
+// On-demand pilot tiles must be present in production, outside the offline shell.
+const pilot = join(dist, "assets/renclusa");
+const entries = readFileSync(join(pilot, "tiles.txt"), "utf8").trim().split("\n");
+const names = new Set();
+for (const row of entries) {
+  const match = /^([a-f0-9]{64})  (\d+_-\d+\.bin)$/.exec(row);
+  assert(match, "Bad Renclusa tile manifest");
+  const [, digest, name] = match;
+  const bytes = readFileSync(join(pilot, name));
+  assert.equal(bytes.length, 513 * 513 * 3, name);
+  assert.equal(createHash("sha256").update(bytes).digest("hex"), digest, name);
+  names.add(name);
+}
+assert.equal(names.size, 23, "Incomplete Renclusa coverage");
+assert(names.has("3072_-1664.bin"), "Missing pilot tile");
 
 // MDT05 covers part of the map. Only levels 0 through 4 are full squares.
 const tiles = join(dist, "tiles");

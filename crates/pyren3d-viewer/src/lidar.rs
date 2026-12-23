@@ -14,6 +14,17 @@ pub fn key(p: Vec2) -> Key {
     (snap(p.x), snap(-p.y))
 }
 
+/// Only request static files that shipped with this viewer. The manifest
+/// stays in the binary, so remote areas incur no extra round trip.
+pub fn pilot_url(key: Key) -> Option<String> {
+    let name = format!("{}_{}.bin", key.0, key.1);
+    include_str!("../assets/renclusa/tiles.txt")
+        .lines()
+        .filter_map(|row| row.split_once("  "))
+        .find(|(_, file)| *file == name)
+        .map(|(hash, _)| format!("assets/renclusa/{name}?v={hash}"))
+}
+
 pub struct Patch {
     pub key: Key,
     bytes: Vec<u8>,
@@ -288,6 +299,15 @@ pub fn width(distance: f32, bump: f32, rank: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn static_coverage_is_limited_to_the_exported_corridor() {
+        let path = pilot_url(key(Vec2::new(3130., 1603.))).unwrap();
+        assert!(path.starts_with("assets/renclusa/3072_-1664.bin?v="));
+        assert!(pilot_url((3072, -1536)).is_some());
+        assert!(pilot_url((0, 0)).is_none());
+        assert!(pilot_url((3072, 1664)).is_none());
+    }
+
     fn patch() -> Patch {
         let mut bytes = vec![0; COUNT * 3];
         for pair in bytes[..COUNT * 2].chunks_exact_mut(2) {

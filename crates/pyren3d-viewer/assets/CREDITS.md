@@ -2,6 +2,7 @@
 
 | File | Source | Author | Licence |
 | --- | --- | --- | --- |
+| `renclusa/*.bin` | Resampled elevations and land cover, La Besurta to La Renclusa | Obra derivada de LiDAR-PNOA-cob3 2022-2025 CC-BY 4.0 scne.es, MDT50cm © IGN/CNIG. Land cover © OpenStreetMap contributors | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) for terrain, [ODbL](https://www.openstreetmap.org/copyright) for land cover |
 | `app/` | The Hérisson mountain logo was adapted with OpenAI ImageGen from the supplied artwork. The compact mark and installed icons use the illustration above the wordmark. Run `sh tools/render-app.sh` from the repository root to regenerate the web assets, icons and launch screens from `tools/brand/herisson-logo.png` and `app/dawn.svg`. | Hérisson | Project assets |
 | `athlete-cretes.webp`, `athlete-sommet.webp`, `cretes-panorama.webp`, `route-*.webp` (except `route-aneto.webp`, see Accueil) | Original illustrated portraits and landscapes for the game menus, generated with OpenAI ImageGen. Route charts and maps use the terrain data separately. | Hérisson | Project assets |
 | `runner.glb` | « Universal Animation Library » (Standard), `Unreal-Godot/UAL1_Standard.glb`, trimmed by `tools/build_runner_glb.mjs`, which also adds a cap and bakes the trail outfit's vertex colours (authored in the script, no other asset) — <https://quaternius.itch.io/universal-animation-library>, <https://quaternius.com/packs/universalanimationlibrary.html> | Quaternius | CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>) |

@@ -21,7 +21,7 @@ projects. See [LICENSE](LICENSE) for the full terms and exceptions, and
 
 Terrain detail uses camera clearance above the local elevation range of each available tile. Within a tile, neighbouring elevations guide the mesh diagonal across ridges and gullies. This keeps the same triangle count and uses the existing elevation data. The mobile detail caps still apply.
 
-Under **Réglages → Style visuel**, choose **Illustré** (default), **Diorama** or **Réaliste**. Only Réaliste streams [aerial imagery](docs/pnoa.md). The setting also applies to Parenthèses and is independent of graphics quality. For progressive ground detail in Réaliste, see the [local LiDAR setup](docs/massif.md#jouer-dans-le-moteur-webgpu).
+Under **Réglages → Style visuel**, choose **Illustré** (default), **Diorama** or **Réaliste**. Only Réaliste streams [aerial imagery](docs/pnoa.md). The setting also applies to Parenthèses and is independent of graphics quality. For progressive ground detail in Réaliste, see the [LiDAR pilot and local setup](docs/massif.md#jouer-dans-le-moteur-webgpu).
 
 Illustré estimates terrain occlusion from eight horizon rays per cell, sampled once at startup from the continuous base elevation grid. The four filtered sectors fit in a 256 × 256 RGBA8 texture (256 KiB for Maladeta). One filtered lookup on the terrain estimates sky obstruction and the light returned by the opposite slopes. The reflected colour follows sunlight, cloud cover and snow. This is a landscape-scale approximation, so it does not resolve individual stones or trace light paths. The atlas view keeps its contour colours.
 
