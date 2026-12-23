@@ -131,7 +131,7 @@ Pour comparer les effets sur la première longueur des Dalles claires et vérifi
 
 ### Assurer depuis un relais
 
-Sur **Les Dalles claires** et **Le Pilier roux**, forme une cordée confirmée et emporte le kit de voie équipée. La corde de groupe et la corde d’escalade ont des usages distincts. Le kit personnel ne remplace pas l’encordement du groupe.
+Sur les quatre voies rocheuses, forme une cordée confirmée et emporte le kit de voie équipée. La corde de groupe et la corde d’escalade ont des usages distincts. Le kit personnel ne remplace pas l’encordement du groupe.
 
 1. Rejoins un relais intermédiaire et ouvre **Relais · Choisir**. Le personnage reste sur place et récupère pendant que le temps avance.
 2. Choisis **Assurer** puis le nom du voisin de corde. Dans une cordée de trois ou quatre, seuls les joueurs immédiatement avant ou après toi sont proposés. Chaque assureur prend en charge une personne à la fois. Le signal **Suis-moi** reste un message indépendant.
@@ -140,7 +140,7 @@ Sur **Les Dalles claires** et **Le Pilier roux**, forme une cordée confirmée e
 
 Le rappel ne donne pas droit à la retenue. Sur la via ferrata et la glace, les règles de groupe précédentes restent en vigueur. L’assurage n’ajoute ni dépense de matériel ni fatigue spécifique à l’assureur. La tension de corde continue de dépendre de la distance horizontale dans le jeu.
 
-La [migration d’assurage](../supabase/migrations/20261223110000_adventure_belay.sql) doit être appliquée après celles du suivi et des expéditions pour activer les commandes. Elle vérifie la place, le voisinage, la position au relais et la présence récente dans le groupe. Le [test des relais](../scripts/test-adventure-belay.sql) présente chaque relais rocheux du catalogue à la fonction de groupe dans une base locale. Sans suivi vérifié, le moteur local contrôle le kit et la position partagée reste déclarative.
+La [migration d’assurage](../supabase/migrations/20261223110000_adventure_belay.sql) doit être appliquée après celles du suivi et des expéditions pour activer les commandes. Elle vérifie la place, le voisinage, la position au relais et la présence récente dans le groupe. La [migration des relais rocheux](../supabase/migrations/20261223123000_adventure_rock_anchors.sql) ajoute ensuite le Mur école et l’Éperon des vents. Le [test des relais](../scripts/test-adventure-belay.sql) présente chaque relais rocheux du catalogue à la fonction de groupe dans une base locale. Sans suivi vérifié, le moteur local contrôle le kit et la position partagée reste déclarative.
 
 En suivi vérifié, le serveur exige aussi un passage de l’assureur au même relais avec le kit prêt, confirmé par sa propre simulation dans les 15 dernières secondes réelles. Le délai de synchronisation peut retarder la confirmation. Le serveur ignore les pas antérieurs à l’activation et recontrôle le droit à la retenue avant l’écriture. Si l’assureur quitte son poste pendant le calcul, le lot est recalculé avec l’état actuel de la cordée. Les partenaires ne reçoivent ni inventaire privé ni tirage futur.
 
@@ -156,19 +156,27 @@ Lancer `cargo test --locked -p pyren3d-terrain --lib -- wall_benchmark wall_expo
 | Rideau bleu | 837 | 1 474 | 1 528 | 3 968 en désescalade |
 | Sacs | 4 914 | 12 776 | 12 813 | 16 683 sur câble |
 
+Sur les trois nouvelles voies, le même test donne les durées suivantes en secondes. Les 42 variantes supplémentaires du test étendu restent sous 15 % d’écart. Le maximum est de 12,1 % à la deuxième montée de l’Éperon, sans repos après la descente.
+
+| Voie | Prévision | Montée simulée | Descente simulée |
+| --- | ---: | ---: | ---: |
+| Mur école | 468 | 441 | 170 en rappel |
+| Éperon des vents | 2 352 | 2 389 | 1 027 en rappel |
+| Orgues de givre | 1 328 | 1 377 | 3 554 en désescalade |
+
 Ces parcours servent à étalonner le calcul. L’écart peut varier avec les profils et les arrêts. Le test d’exposition isole dix minutes sur rocher à fatigue fixe avec 1 000 graines déterministes. Il relève 151 parties avec incident au sec et 294 sous la pluie. Ces chiffres décrivent le jeu uniquement.
 
 #### Équilibrage après une marche d’approche
 
-Sur les quatre voies, une frontale limite le ralentissement lié au manque de visibilité. Le vent réduit progressivement l’allure entre 35 et 90 km/h de rafales. Les deux effets cumulés coûtent au plus 30 % de vitesse dans le jeu. Le froid et la pluie agissent déjà sur la physiologie et les risques. Au-dessus de 65 % d’effort, la moitié du supplément se traduit en vitesse, car la pose des appuis prend du temps. Le moteur physiologique reçoit toujours la consigne entière.
+Sur les sept voies, une frontale limite le ralentissement lié au manque de visibilité. Le vent réduit progressivement l’allure entre 35 et 90 km/h de rafales. Les deux effets cumulés coûtent au plus 30 % de vitesse dans le jeu. Le froid et la pluie agissent déjà sur la physiologie et les risques. Au-dessus de 65 % d’effort, la moitié du supplément se traduit en vitesse, car la pose des appuis prend du temps. Le moteur physiologique reçoit toujours la consigne entière.
 
 Sur le rocher comme sur la glace, un orage ou des rafales d’au moins 90 km/h ferment le départ et empêchent d’entamer la longueur suivante. En cours de longueur, le personnage peut finir ou revenir sur ses pas. À un relais intermédiaire, le repos et la retraite restent possibles. Le rappel reste réservé au rocher. Ces seuils décrivent uniquement les règles du jeu.
 
 La fiche de préparation utilise la même allure que la simulation. À faible effort sur le rocher, elle réduit le surcoût prévu pour la fatigue des bras. Après la marche, elle tient compte de la fatigue des jambes et, sur glace, de celle des bras après le port du piolet. Cette correction est plafonnée à 20 % et s’atténue quand les bras sont déjà épuisés.
 
-Lancer `cargo test --locked -p pyren3d-terrain --lib -- extended_wall --nocapture`. Le [test de cohérence](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/rock/tests/balance.rs) compare 55 ascensions sans tirage d’incident. Il couvre les efforts de 45, 55, 65 et 85 %, les rangs de départ et maximum, 3 040 g de matériel supplémentaire, deux heures de marche à 1 m/s, la nuit avec et sans éclairage, la pluie, le froid, les rafales et un scénario combiné. Trois remontées suivent immédiatement une descente. Sacs est exclue de ce dernier essai de longue durée.
+Lancer `cargo test --locked -p pyren3d-terrain --lib -- extended_wall --nocapture`. Le [test de cohérence](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/rock/tests/balance.rs) compare 97 ascensions sans tirage d’incident. Il couvre les efforts de 45, 55, 65 et 85 %, les rangs de départ et maximum, 3 040 g de matériel supplémentaire, deux heures de marche à 1 m/s, la nuit avec et sans éclairage, la pluie, le froid, les rafales et un scénario combiné. Six remontées suivent immédiatement une descente. Sacs est exclue de ce dernier essai de longue durée.
 
-Sur les 47 scénarios comparés à la version `6e93a789`, la moyenne des erreurs absolues relatives passe de 6,1 % à 4,1 %. Le dénominateur est la durée simulée dans chaque version. Les huit essais supplémentaires couvrent l’effort intermédiaire et la combinaison marche, charge, nuit et intempéries. Les 55 écarts restent sous 15 %, avec un maximum de 14,0 % à Sacs à 45 % d’effort. Ce sont des contrôles de cohérence interne à météo fixe, sans validation terrain.
+Sur les 47 scénarios comparés à la version `6e93a789`, la moyenne des erreurs absolues relatives passe de 6,1 % à 4,1 %. Le dénominateur est la durée simulée dans chaque version. Les huit essais supplémentaires couvrent l’effort intermédiaire et la combinaison marche, charge, nuit et intempéries. Les 55 écarts du catalogue initial restent sous 15 %, avec un maximum de 14,0 % à Sacs à 45 % d’effort. Ce sont des contrôles de cohérence interne à météo fixe, sans validation terrain.
 
 | Situation | Prévision avant / simulation avant (s) | Prévision après / simulation après (s) |
 | --- | ---: | ---: |
@@ -277,7 +285,7 @@ Les percentiles et le maximum mesurent la durée des appels locaux à PostgreSQL
 
 ### Maintenir le catalogue des voies
 
-Le [catalogue version 1](../crates/pyren3d-terrain/voies.v1.json) regroupe les parois fictives et le câble de Sacs. Les coordonnées sont des triplets en mètres dans le repère du jeu, est, nord puis altitude, sur le relief de référence `maladeta-4`. Le câble reprend le chemin OpenStreetMap 379620529, © les contributeurs OpenStreetMap, ODbL. Ses sommets décrivent les segments du câble, y compris les courtes descentes. Seuls les points intérieurs des parois sont des relais.
+Le [catalogue version 1](../crates/pyren3d-terrain/voies.v1.json) regroupe les parois fictives et le câble de Sacs. Les coordonnées sont des triplets en mètres dans le repère du jeu, est, nord puis altitude, sur le relief de référence `maladeta-4`. Les départs du Mur école, de l’Éperon des vents et des Orgues de givre reprennent un point des chemins OpenStreetMap 444306945, 1214409735 et 398181690 respectivement. Le test `wall_anchors_follow_the_reference_relief` contrôle la proximité du sentier au départ et l’altitude de chaque point sur le terrain de référence. Le câble reprend le chemin OpenStreetMap 379620529, © les contributeurs OpenStreetMap, ODbL. Ses sommets décrivent les segments du câble, y compris les courtes descentes. Seuls les points intérieurs des parois sont des relais.
 
 Le [compilateur du catalogue](../crates/pyren3d-terrain/voies.rs) produit les constantes Rust à la compilation. Le serveur et le navigateur embarquent les mêmes données, disponibles hors ligne. Une modification nécessite de reconstruire les deux exécutables. Le moteur conserve la responsabilité des règles de progression, de la météo, du matériel et des incidents.
 
@@ -293,12 +301,16 @@ Pour un nouveau relais rocheux, prévoir aussi une migration SQL qui reconnaît 
 
 ### Voies équipées et rappel
 
-Les deux voies rocheuses du [catalogue](../crates/pyren3d-terrain/voies.v1.json) sont fictives. Les repères, relais et exigences de matériel sont inventés pour le jeu. Ils ne donnent aucune indication sur les possibilités d’escalade sur place.
+Les quatre voies rocheuses du [catalogue](../crates/pyren3d-terrain/voies.v1.json) sont fictives. Les repères, relais et exigences de matériel sont inventés pour le jeu. Ils ne donnent aucune indication sur les possibilités d’escalade sur place.
 
 | Voie | Longueurs | Relais intermédiaires | Corde minimale dans le jeu |
 | --- | ---: | ---: | ---: |
+| Le Mur école | 2 | 1 | 40 m |
 | Les Dalles claires | 2 | 1 | 40 m |
 | Le Pilier roux | 3 | 2 | 60 m |
+| L’Éperon des vents | 3 | 2 | 60 m |
+
+Pour découvrir les relais, choisis **Le Mur école**, à environ 340 m à vol d’oiseau du parking de départ. Ses deux courtes longueurs offrent 16 m de dénivelé. **L’Éperon des vents**, plus à l’est, demande davantage d’endurance avec 42 m de dénivelé. La deuxième longueur dépasse 20 m en trois dimensions et impose la corde de 60 m pour le rappel dans le jeu.
 
 Sur la carte, sélectionne la voie puis **Indiquer le cap**. Vérifie le kit **Voie équipée** dans ton sac, libère tes mains et rejoins le pied à moins de 4 m avec au plus 7 m d’écart vertical. Deux cordes courtes ne se cumulent pas. L’orage et les fortes rafales ferment l’entrée.
 
@@ -310,9 +322,9 @@ Le suivi vérifié transmet uniquement l’action et l’effort par seconde. Le 
 
 ### Cascade de glace en Aventure
 
-**Le Rideau bleu** est une cascade fictive de deux longueurs avec un relais. Son tracé et les conditions ci-dessous sont des règles de jeu. Ils ne décrivent ni un itinéraire ni la qualité de la glace sur le terrain.
+**Le Rideau bleu** compte deux longueurs et un relais. **Les Orgues de givre** commencent à 2 400 m dans le jeu et proposent trois longueurs plus courtes avec deux relais. Ces cascades sont fictives. Les tracés et les conditions ci-dessous sont des règles de jeu. Ils ne décrivent ni un itinéraire ni la qualité de la glace sur le terrain.
 
-Sur la carte, choisis **Le Rideau bleu** puis **Indiquer le cap**. Dans le sac, vérifie le kit **Glace raide**. Le jeu exige le casque, le baudrier et les crampons compatibles équipés, le piolet compatible en main et les bâtons rangés. La descente se fait en désescalade. Le rappel reste réservé aux deux voies de rocher.
+Sur la carte, choisis une cascade puis **Indiquer le cap**. Dans le sac, vérifie le kit **Glace raide**. Le jeu exige le casque, le baudrier et les crampons compatibles équipés, le piolet compatible en main et les bâtons rangés. La descente se fait en désescalade. Le rappel reste réservé aux voies de rocher.
 
 L’entrée aux deux extrémités est possible de décembre à février dans le calendrier du jeu. Le moteur vérifie la météo à jour, l’absence d’orage et de fortes rafales, ainsi que l’altitude du gel au niveau du pied de la cascade ou plus bas. Sur place, **Glace fermée** permet de consulter le motif.
 
