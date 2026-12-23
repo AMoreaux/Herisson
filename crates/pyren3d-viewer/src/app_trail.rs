@@ -2980,7 +2980,10 @@ impl App {
         let falter = hunger * (0.5 + 0.5 * (cycle * 3.7 + (cycle * 1.3).sin()).sin());
         // A brief check in the stride. Keep the two foot contacts and their
         // sounds in phase without touching the simulated pace or GPS.
-        let hesitation = st.adventure.as_ref().map_or(0., |a| a.ledge.reaction().0);
+        let hesitation = st
+            .adventure
+            .as_ref()
+            .map_or(0., |a| a.ledge.reaction().0.max(a.wind_brace));
         let cadence = cadence * (1. - 0.72 * f64::from(hesitation));
         rig.advance_phases(
             &mut st.phases,
@@ -3120,6 +3123,7 @@ impl App {
             })
             .and_then(|a| a.storage.sample(&a.pack));
         let mut ledge = 0.;
+        let mut wind_brace = 0.;
         if let (Some(a), Some(look)) = (&mut st.adventure, adventure_look) {
             let poles = look.pole_length().is_some();
             if !standing
@@ -3136,6 +3140,7 @@ impl App {
                 || st.free.reversing
             {
                 a.ledge = Default::default();
+                a.wind_brace = 0.;
             } else if on_foot {
                 let side = if moving
                     && surface.bare_rock
@@ -3158,6 +3163,27 @@ impl App {
                     0.
                 };
                 a.ledge.advance(dt as f32, side);
+                let here = glam::Vec2::new(st.feet[0] as f32, st.feet[2] as f32);
+                let exposed = !surface.forest
+                    && !surface.water
+                    && (a.ledge.turn().abs() > 0.1
+                        || (st.feet[1] >= 2200.
+                            && (surface.bare_rock || surface.scree || cover > 0.3)));
+                let target = if exposed && ford == 0. && self.weather.scene_conditions.is_some() {
+                    a.spindrift.pressure(
+                        here,
+                        course,
+                        a.physio.run.rt.visible_fatigue().legs as f32,
+                        a.pack.mass_g(),
+                    )
+                } else {
+                    0.
+                };
+                let rate = if target > a.wind_brace { 6. } else { 3. };
+                a.wind_brace += (target - a.wind_brace) * (1. - (-rate * dt as f32).exp());
+                if a.wind_brace < 0.001 && target == 0. {
+                    a.wind_brace = 0.;
+                }
                 a.ledge.exposure(dt as f32, |side| {
                     let (s, c) = st.heading.to_radians().sin_cos();
                     let distance = f64::from(side) * 14.;
@@ -3185,6 +3211,7 @@ impl App {
                 });
             }
             ledge = a.ledge.turn();
+            wind_brace = a.wind_brace;
             if poles {
                 folded = folded.max(a.ledge.folded());
             }
@@ -3193,7 +3220,8 @@ impl App {
             .adventure
             .as_ref()
             .filter(|a| {
-                ledge == 0.
+                wind_brace == 0.
+                    && ledge == 0.
                     && folded == 0.
                     && support == 0.
                     && storage.is_none()
@@ -3334,6 +3362,10 @@ impl App {
                 motion.pose(rig, &mut pose, look, ground(0.035, 0.615));
             }
         }
+        if wind_brace > 0. && ledge == 0. {
+            rig.brace_wind(&mut pose, wind_brace);
+            rig.glance(&mut pose, 0., -0.44 * wind_brace);
+        }
         let ik = if staging { 1. } else { st.ik as f32 };
         if fall.is_none_or(|m| m.kind == pyren3d_terrain::aventure::Fall::Stumble)
             && ik > 0.0
@@ -3387,8 +3419,9 @@ impl App {
                 }
             }
             if ledge != 0. {
-                rig.traverse(&mut pose, ledge, st.phases[1], ground);
+                rig.traverse(&mut pose, ledge, st.phases[1], wind_brace, ground);
                 let (brace, look, _) = a.ledge.reaction();
+                let look = look * (1. - wind_brace);
                 rig.glance(&mut pose, -ledge * 0.78 * look, -0.63 * look);
                 rig.apply_posture(&mut pose, 0., 5. * brace - 7. * look);
             }
