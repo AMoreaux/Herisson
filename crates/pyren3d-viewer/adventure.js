@@ -312,7 +312,37 @@ export function mountActivity(load, command, notice, warning = () => "", shared 
   };
 }
 
+// Open once per idle period. Escape dismisses the notice without resuming.
+export function idleNotice(dialog, resume) {
+  let idle = false;
+  let pending = false;
+  dialog.querySelector("button").addEventListener("click", () => {
+    if (!idle || pending) return;
+    pending = true;
+    resume();
+  });
+  return (s) => {
+    const next = !!(s?.adventure && s.idlePaused);
+    if (idle === next) return;
+    idle = next;
+    pending = false;
+    if (idle) dialog.showModal();
+    else if (dialog.open) dialog.close();
+  };
+}
+
 export function adventureDesk(stopWalk) {
+  const idleDialog = document.createElement("dialog");
+  idleDialog.id = "av-idle";
+  idleDialog.setAttribute("aria-labelledby", "av-idle-title");
+  idleDialog.setAttribute("aria-describedby", "av-idle-reason");
+  idleDialog.innerHTML = `
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg>
+    <h2 id="av-idle-title">Aventure en pause</h2>
+    <p id="av-idle-reason">Le jeu s’est mis en pause après 3 minutes d’inactivité.</p>
+    <button type="button" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l13 8-13 8z"/></svg>Reprendre</button>`;
+  document.body.append(idleDialog);
+  const updateIdle = idleNotice(idleDialog, () => document.getElementById("rh-pause").click());
   const controls = document.createElement("section");
   controls.id = "av-quick";
   controls.hidden = true;
@@ -1585,6 +1615,7 @@ export function adventureDesk(stopWalk) {
   return (s) => {
     const changeSession = !!live?.journal !== !!s?.journal;
     live = s;
+    updateIdle(s);
     if (candidate && (!s?.adventure || !s.journal?.campPreview)) hidePlacement();
     room(s, starter);
     feed.move(dialog.open && page === "report" ? dialog :

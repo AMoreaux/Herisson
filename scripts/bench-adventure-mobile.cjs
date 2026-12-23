@@ -355,6 +355,44 @@ async function exerciseBelay(page) {
   assert.doesNotMatch(await page.locator("#av-goal").textContent(), /Assuré/);
 }
 
+async function checkFollowAlert(page) {
+  const portrait = page.viewportSize();
+  await page.addStyleTag({ url: "/trail.css" });
+  await page.addStyleTag({ url: "/hud.css" });
+  await page.addStyleTag({ url: "/mobile.css" });
+  const compass = await page.evaluateHandle(async () => {
+    const { navigation } = await import("/adventure-navigation.js");
+    document.body.dataset.mobile = "";
+    document.body.classList.add("rh-live");
+    document.body.insertAdjacentHTML("beforeend",
+      '<div id="race-hud" data-view="adventure"><div id="rh-mobile" style="height:100dvh">' +
+      '<div id="rh-grip" aria-expanded="true"></div><div id="rh-dots"></div></div></div>' +
+      '<div id="av-quick"><div id="av-celebration"><div>Succès débloqué</div></div></div>' +
+      '<div id="trail-pill" class="is-alert">Suivi interrompu · pente trop raide</div>');
+    return navigation(() => ({}), () => {});
+  });
+  for (const viewport of [portrait, { width: 320, height: 568 }, { width: 568, height: 320 }]) {
+    await page.setViewportSize(viewport);
+    for (const watch of [false, true]) {
+      await page.evaluate(({ compass, watch }) => {
+        compass.update({ adventure: true, journal: { position: [0, 0], heading: 0, watch } });
+        const message = document.querySelector("#trail-pill");
+        // Exercise wrapping even when the host platform has a narrow fallback font.
+        message.style.letterSpacing = watch && innerWidth === 320 ? "1.5px" : "";
+        const pill = message.getBoundingClientRect();
+        if (!pill.width || pill.left < 0 || pill.right > innerWidth) throw Error("Follow alert off screen");
+        for (const control of document.querySelectorAll("#av-compass button:not([hidden]), #rh-mobile, #av-celebration")) {
+          const box = control.getBoundingClientRect();
+          if (box.width && pill.right > box.left && pill.left < box.right && pill.top < box.bottom && pill.bottom > box.top)
+            throw Error(`Follow alert overlaps ${control.id || control.className} at ${innerWidth}x${innerHeight}, watch=${watch}, alert=${pill.width}x${pill.height}, top=${box.top}`);
+        }
+      }, { compass, watch });
+    }
+  }
+  await compass.dispose();
+  await page.setViewportSize(portrait);
+}
+
 async function run(engine, device) {
   const browser = await engine.launch();
   try {
@@ -375,6 +413,8 @@ async function run(engine, device) {
       return route.abort();
     });
     await page.goto("http://localhost:9039/");
+    await checkFollowAlert(page);
+    await page.reload();
     const result = await page.evaluate(exercise, snapshots);
     console.log(device, result);
     assert.ok(result.initial > 0 && result.kept);
