@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { tracking } from "./adventure-verified.js";
 
-function fixture(resume) {
+function fixture(resume, display = {}) {
   let owner = "account",
     active = false;
   const frame = { avatar: "runner", position: [0, 0], line: "parking:way/1530149422" };
@@ -26,7 +26,7 @@ function fixture(resume) {
       display:
         body.op === "read"
           ? (resume ?? null)
-          : { position: [0, 0], seconds: 1, incident: current, consumed: 1, achievements: ["Premier col"] },
+          : { position: [0, 0], seconds: 1, incident: current, consumed: 1, achievements: ["Premier col"], ...display },
     };
   };
   const command = (op, { command, avatar, incident, achievements }) => {
@@ -153,4 +153,26 @@ test("le suivi transmet les succès à la reprise puis seulement quand ils chang
   assert.deepEqual(f.progress, [[], ["Premier col"]]);
   assert.ok(f.t.status().active);
   assert.ok(f.calls.every(body => !("achievements" in body)));
+});
+
+test("le suivi distingue départ vérifié, cordée perdue et arrivée en attente", async () => {
+  for (const complete of [true, false]) {
+    const display = { traverseTeam: null };
+    const f = fixture(null, display);
+    await f.t.read();
+    await f.t.begin(true);
+    const start = { action: { op: "traverse-start", team: 3, days: 5, from: "hut" } };
+    f.orders.push(start);
+    await f.t.flush();
+    assert.match(f.messages.at(-1), /Départ non vérifié/);
+    display.traverseTeam = 3;
+    f.orders.push(start);
+    await f.t.flush();
+    assert.match(f.messages.at(-1), /cordée · 3/);
+    display.traverseTeam = null;
+    display.traverseFinished = complete;
+    f.orders.push({ aim: [1, 0], effort: 60, boost: false });
+    await f.t.flush();
+    assert.match(f.messages.at(-1), complete ? /Arrivée vérifiée/ : /Cordée modifiée/);
+  }
 });

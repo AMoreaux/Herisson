@@ -78,6 +78,8 @@ struct Comparison {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExpeditionPlan {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub traverse: Option<super::traverse::Traverse>,
     ids: Vec<String>,
     completed: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -122,6 +124,7 @@ impl ExpeditionPlan {
 
     pub fn valid(&self) -> bool {
         self.ids.len() <= Self::LIMIT
+            && self.traverse.as_ref().is_none_or(|t| t.matches(&self.ids))
             && self.completed <= self.ids.len()
             && (self.comparisons.is_empty() || self.comparisons.len() == self.ids.len())
             && self.comparisons.iter().enumerate().all(|(i, entry)| {
@@ -148,6 +151,7 @@ impl ExpeditionPlan {
             return Err("Choisis entre une et sept étapes au total.");
         }
         let mut next = self.clone();
+        next.traverse = None;
         next.comparisons.truncate(self.completed);
         if !next.comparisons.is_empty() {
             next.comparisons

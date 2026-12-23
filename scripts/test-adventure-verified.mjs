@@ -109,6 +109,8 @@ for (const aim of [[3204.3175, 6815.5829], [3228.2175, 6790.5829],
 }
 assert.equal(stamps, 1);
 assert.equal(arrival.display.at, null);
+const traverse = (days, from = hut) => send("walk", { inputs: [{ action: { op: "traverse-start", from, days } }] });
+await assert.rejects(traverse(2), /hors refuge/);
 const balance = arrival.display.drops;
 assert.ok(balance >= 330 && balance <= 335);
 const buy = (id) => send("walk", { inputs: [{ action: { op: "buy", id } }] });
@@ -128,6 +130,12 @@ assert.ok((await send("read")).display.achievements.includes("Premier refuge"));
 assert.equal((await buy("montre-gps")).display.drops, balance);
 assert.equal((await buy("pansement")).display.drops, balance - 10);
 console.log("Hospice, porte, équipement gratuit sur succès et consommables payants validés.");
+await assert.rejects(traverse(4), /inconnue/);
+await assert.rejects(traverse(2, "refuge:way/220270171"), /hors refuge/);
+await traverse(5);
+const trek = savedState().traverse;
+assert.equal(trek.days, 5);
+assert.equal(trek.controls.length, 1);
 state = await send("walk", { inputs: [{ action: { op: "sleep", hours: 6 } }] });
 assert.equal(state.display.drops, balance - 60);
 assert.deepEqual(state.display.rest, { kind: "sleep", remaining: 90 });
@@ -165,6 +173,10 @@ await assert.rejects(
   }),
 );
 console.log("Reprise, sommeil, endurance, confidentialité, doublons et concurrence validés.");
+
+assert.deepEqual(savedState().traverse, trek);
+await send("walk", { inputs: [{ action: { op: "traverse-clear" } }] });
+assert.equal(savedState().traverse, undefined);
 
 // Force an incident in the middle of a batch, independently of random draws.
 const restart = await send("begin", { line });
