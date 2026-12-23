@@ -10,6 +10,7 @@ const empty = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 
 export function equipmentSlots(gear, portions = []) {
   const slots = sides.map((key, index) => {
+    if (gear.handlingRope) return { key, item: gear.items.find(i => i.kind === "climbingRope"), active: true, text: "Corde", fixed: true };
     const item = gear.items.find(i => i.id === gear.hands[index]);
     const slot = { key, item, active: !!item };
     if (!item) return { ...slot, op: "pack", text: "Équiper" };
@@ -31,7 +32,8 @@ export function equipmentSlots(gear, portions = []) {
     const worn = item.slot === "worn";
     const lamp = key === "lamp";
     const text = lamp ? (worn ? modes[gear.light] : "Allumer") : worn ? "Chaussés" : "Rangés";
-    slots.push({ key, item, active: lamp ? !!gear.light : worn, text });
+    const blocked = gear.handlingRope || gear.hands.filter(Boolean).length === 2;
+    slots.push({ key, item, active: lamp ? !!gear.light : worn, text, blocked });
   }
   return slots;
 }
@@ -116,7 +118,7 @@ export function mountHands(row, command, refresh, openPack) {
       if (info.textContent) menu.append(info);
       if (stock.moves.some(m => m.slot === "hand" && !m.error)) {
         sides.forEach((side, i) => {
-          if (!gear.hands[i]) option("Main " + labels[side].toLowerCase(), item,
+          if (!gear.handlingRope && !gear.hands[i] && (stock.qty === 1 || (stock.qty === 2 && !gear.hands.some(Boolean)))) option("Main " + labels[side].toLowerCase(), item,
             () => run("move", { id: item.id, slot: "hand", side }));
         });
       }
@@ -126,10 +128,10 @@ export function mountHands(row, command, refresh, openPack) {
     } else if (hand) {
       for (const tool of gear.items) {
         if (!tool.slots.includes("hand") || tool.id === item?.id) continue;
-        const both = tool.kind === "poles" || tool.qty === 2;
+        const both = ["poles", "rope"].includes(tool.kind) || tool.qty === 2;
         if (tool.slot !== "hand" && (item || (both && gear.hands.some(Boolean)))) continue;
         const suffix = tool.slot === "hand" ? " · Changer de main" :
-          tool.kind === "poles" || tool.qty === 2 ? " · 2 mains" : "";
+          both ? " · 2 mains" : "";
         option(tool.name + suffix, tool, () => run("move", { id: tool.id, slot: "hand", side: key }), tool.qty > 2);
       }
       if (item) option("Ranger · " + item.name, item, () => store(item));
@@ -163,22 +165,24 @@ export function mountHands(row, command, refresh, openPack) {
     const button = e.target.closest("[data-cell]");
     if (!button || locked || (ignoreClick && e.detail)) return;
     const key = button.dataset.cell;
+    if (button.ariaDisabled === "true") return refresh("Libère une main");
     if (!sides.includes(key)) return activate(key);
     const { op, item } = slots.find(slot => slot.key === key);
+    if (["poles", "axe", "rope"].includes(item?.kind)) return store(item);
     if (op === "pack") return openPack();
     if (op) return run(op, { id: item.id });
     choose(button, key);
   };
   cells.oncontextmenu = e => {
     const button = e.target.closest("[data-cell]");
-    if (!button) return;
+    if (!button || button.disabled || button.ariaDisabled === "true") return;
     e.preventDefault();
     choose(button, button.dataset.cell);
   };
   cells.onpointerdown = e => {
     ignoreClick = false;
     const button = e.target.closest("[data-cell]");
-    if (!button || locked || !e.isPrimary || e.button !== 0) return;
+    if (!button || button.disabled || button.ariaDisabled === "true" || locked || !e.isPrimary || e.button !== 0) return;
     const key = button.dataset.cell;
     if (!sides.includes(key)) {
       timer = setTimeout(() => { ignoreClick = true; choose(button, key); }, 500);
@@ -250,23 +254,25 @@ export function mountHands(row, command, refresh, openPack) {
       locked = !gear || state.quick.busy || state.paused;
       if (!gear) { if (menu.open) menu.close(); return; }
       slots = equipmentSlots(gear, state.quick.portions);
-      const next = JSON.stringify(slots.map(s => [s.key, s.item?.id, s.text, s.warning, s.item?.chargePct]));
+      const next = JSON.stringify(slots.map(s => [s.key, s.fixed, s.blocked, s.item?.id, s.text, s.warning, s.item?.chargePct]));
       if (signature !== next) {
         signature = next;
-        cells.innerHTML = slots.map(({ key, item, active, text, warning }) => {
-          const label = [...new Set([labels[key], item?.name, text, warning].filter(Boolean))].join(" · ");
+        cells.innerHTML = slots.map(({ key, item, active, text, warning, blocked }) => {
+          const stow = !gear.handlingRope && ["poles", "axe", "rope"].includes(item?.kind);
+          const label = [...new Set([labels[key], item?.name, text, warning, blocked && "Libère une main", stow && "Ranger"].filter(Boolean))].join(" · ");
           const index = keys.indexOf(key) + 1;
           const detail = key === "lamp" ? " " + item.chargePct + "%" : "";
           const shortcut = index <= 2 ? String(index) : "Shift+" + index;
           const hint = index <= 2 ? index : "Maj + " + index;
-          return `<button data-cell="${key}" aria-label="${esc(label + detail)}" aria-keyshortcuts="${shortcut}" title="${esc(label)} · ${hint}" ${active ? "data-active" : ""}>
+          return `<button data-cell="${key}" ${blocked ? 'aria-disabled="true"' : ""} aria-label="${esc(label + detail)}" aria-keyshortcuts="${shortcut}" title="${esc(label)} · ${hint}" ${active ? "data-active" : ""}>
             ${art(item)}<span>${index <= 2 ? index + " · " : ""}${labels[key]}</span>${warning ? `<strong>${warning}</strong>` : ""}<b>${esc(text)}<small>${detail}</small></b></button>`;
         }).join("");
         draw(cells, gear);
       }
       for (const button of cells.children) {
-        if (button.disabled !== locked) button.disabled = locked;
         const key = button.dataset.cell;
+        const disabled = locked || (gear.handlingRope && sides.includes(key));
+        if (button.disabled !== !!disabled) button.disabled = !!disabled;
         const needed = key === "lamp" ? state.daylightS === 0 : key === "crampons" && state.quick.glacier;
         button.toggleAttribute("data-need", !!needed && !button.hasAttribute("data-active"));
       }

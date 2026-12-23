@@ -370,7 +370,13 @@ impl Pack {
                 | Slot::SideLeft
                 | Slot::SideRight
                 | Slot::Waist => load.used += p.ml * h.carried,
-                Slot::Hand => load.hands += if p.kind == "poles" { 2 } else { h.carried },
+                Slot::Hand => {
+                    load.hands += if matches!(p.kind, "poles" | "rope") {
+                        2
+                    } else {
+                        h.carried
+                    }
+                }
                 Slot::Pocket | Slot::FlaskRight => load.pockets += 1,
                 _ => {}
             }
@@ -379,6 +385,10 @@ impl Pack {
     }
 
     fn check(&self, run: &Sortie) -> Result<()> {
+        self.check_inventory(run, false)
+    }
+
+    fn check_inventory(&self, run: &Sortie, restoring: bool) -> Result<()> {
         if let Some(loan) = self.loan {
             let rope = self.stock.get("corde-30").ok_or(INVALID)?;
             if matches!(loan, Loan::Lent) != (rope.carried == 0) {
@@ -412,7 +422,9 @@ impl Pack {
             return Err(INVALID);
         }
         let load = self.load();
-        if load.hands > 2 {
+        // Old saves could pair a rope with another item. Let players resume
+        // and stow either item, without permitting new overloaded layouts.
+        if load.hands > 2 && !(restoring && self.legacy_rope_pair()) {
             return Err("Mains occupées. Range un objet ou accroche les bâtons.");
         }
         self.storage_check()?;
@@ -720,6 +732,9 @@ impl Pack {
         hot_meal: bool,
         cmd: &Value,
     ) -> Result<()> {
+        if journey.handling_rope() {
+            self.check_hands(cmd, true)?;
+        }
         if cmd["op"] == "buy" && cmd["id"] != "pastille-eau" {
             let item = cmd["id"].as_str().and_then(product).ok_or(UNKNOWN)?;
             if !item.unlocked(journey, confirmed) {
@@ -737,19 +752,30 @@ impl Pack {
         self.apply(run, &mut journey.drops, refuge, hot_meal, cmd)
     }
 
-    // Retrieving a stored item for immediate use temporarily takes one free hand.
-    fn check_access(&self, id: &str) -> Result<()> {
-        let held = self
-            .stock
-            .get(id)
-            .filter(|h| h.carried > 0)
-            .ok_or(NOT_CARRIED)?;
-        if (held.slot == Slot::Bag || self.buried(held.slot))
-            && self.hands().iter().all(Option::is_some)
-        {
-            return Err("Libère une main pour sortir cet article du sac.");
+    pub(super) fn check_hands(&self, cmd: &Value, rope: bool) -> Result<()> {
+        if !rope && self.hands().contains(&None) {
+            return Ok(());
         }
-        Ok(())
+        match cmd["op"].as_str() {
+            Some("drink" | "eat" | "battery" | "blanket") => {
+                let id = self.action_items(cmd)[0];
+                if let Some(h) = self.stock.get(id).filter(|h| h.carried > 0) {
+                    if (cmd["op"] == "drink" && h.slot == Slot::Hose)
+                        || (!rope && h.slot == Slot::Hand && cmd["bottle"].is_null())
+                    {
+                        return Ok(());
+                    }
+                }
+            }
+            Some("fill" | "cup" | "light") => (),
+            Some("move")
+                if cmd["id"]
+                    .as_str()
+                    .and_then(product)
+                    .is_some_and(|p| matches!(p.kind, "lamp" | "crampons")) => {}
+            _ => return Ok(()),
+        }
+        Err("Libère une main.")
     }
 
     /// Low-level transaction for validated actions, isolated previews and fixtures.
@@ -764,6 +790,7 @@ impl Pack {
         if self.busy_s() != 0 || run.rt.sleep.sleeping() || run.rt.paused {
             return Err(BUSY);
         }
+        self.check_hands(cmd, false)?;
         if shelter(refuge).is_none() && storage::valid_action(cmd) && self.needs_access(cmd) {
             // Validate against a scratch simulation. Stock and physiology change
             // together when the timed retrieval finishes.
@@ -923,7 +950,7 @@ impl Pack {
                     h.untreated = false;
                     return Ok(());
                 }
-                self.check_access(id)?;
+
                 return self.eat(run, id, target);
             }
             Some("cup") => {
@@ -946,9 +973,6 @@ impl Pack {
                         }
                 });
                 // An untargeted sip delegates empty or missing containers to hydration.
-                if let Some((p, _)) = bottle {
-                    self.check_access(p.id)?;
-                }
                 let untreated = bottle.is_some_and(|(_, h)| h.untreated);
                 if id.is_empty() {
                     run.drink_sip()?;

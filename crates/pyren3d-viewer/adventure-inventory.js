@@ -56,7 +56,7 @@ export function fact(item) {
     item.swayPct && "Ballottement ×" + String(item.swayPct / 100).replace(".", ","),
     (item.hose || water?.type === "poche") && "Accès direct au tuyau dans un sac compatible",
     water?.type === "flasque_filtrante" && "Permet de filtrer les sources non balisées dans le jeu",
-    item.kind === "poles" && "Deux mains",
+    ["poles", "rope"].includes(item.kind) && "Deux mains",
     item.kind !== "meal" && item.defaultSlot && slotNames[item.defaultSlot],
   ].filter(Boolean).join(" · ");
 }
@@ -796,11 +796,11 @@ function useItem(i, s, reserve) {
   if (reserve && !s.here?.guarded) return "";
   const ops = [];
   if (!reserve) {
-    if (i.id === "couverture" && !s.status?.cold?.blanket)
+    if (i.accessible !== false && i.id === "couverture" && !s.status?.cold?.blanket)
       ops.push(main("blanket", "Déplier la couverture · 15 min de jeu", i.id));
     if (i.retrieveS) ops.push(note("Retirer et remettre le sac · " + i.retrieveS + " s de jeu"));
-    if (i.accessible === false && ["food", "bottle"].includes(i.kind)) {
-      ops.push(note("Libère une main pour sortir cet article du sac."));
+    if (i.accessible === false && (["food", "bottle", "battery", "lamp"].includes(i.kind) || i.id === "couverture")) {
+      ops.push(note("Libère une main."));
     } else if (i.kind === "food" || i.kind === "bottle") ops.push(...additions(i, s.pack));
     if (i.kind === "bottle" && i.waterMl && i.accessible !== false) {
       const action = i.slot === "bag" && !i.hose ? "Sortir et boire" : "Boire une gorgée";
@@ -808,8 +808,8 @@ function useItem(i, s, reserve) {
     }
     if (i.lanternS && i.remainingS < i.lanternS && s.here?.guarded)
       ops.push(main("lantern-charge", "Recharger gratuitement", i.id));
-    if (i.kind === "battery") ops.push(main("battery", "Changer la batterie", i.id));
-    if (i.kind === "lamp" && i.slot === "worn") {
+    if (i.accessible !== false && i.kind === "battery") ops.push(main("battery", "Changer la batterie", i.id));
+    if (i.accessible !== false && i.kind === "lamp" && i.slot === "worn") {
       ops.push(...["Éteindre", "Éco", "Standard", "Puissant"].map((label, mode) =>
         button("light", label, i.id, `data-mode="${mode}" aria-pressed="${s.pack.light === mode}"`)));
     }
@@ -826,7 +826,7 @@ function useItem(i, s, reserve) {
       blocked.add(move.error + (move.excessMl ? " · " + litres(move.excessMl) + " de trop" : ""));
       continue;
     }
-    if (!reserve && move.slot === "hand" && i.qty === 1 && i.kind !== "poles") {
+    if (!reserve && move.slot === "hand" && i.qty === 1 && !["poles", "rope"].includes(i.kind)) {
       for (const [side, label] of [["left", "Main gauche"], ["right", "Main droite"]]) {
         if (!s.pack.items.some(item => item.slot === "hand" && item.side === side))
           ops.push(button("move", label, i.id, `data-slot="hand" data-side="${side}"`));
@@ -1104,7 +1104,7 @@ export function fieldCharacter(stock, handsFree) {
   const split = Math.ceil(worn.length / 2);
   const clothes = worn.map(i => slot(i, wornLabels[i.kind] || i.name));
   const held = hands.some(i => i.side) ? ["left", "right"].map(side => {
-    const item = hands.find(i => i.side === side || i.kind === "poles" || i.qty === 2);
+    const item = hands.find(i => i.side === side || ["poles", "rope"].includes(i.kind) || i.qty === 2);
     const label = side === "left" ? "Gauche" : "Droite";
     return item ? slot(item, label + " · " + fullName(item)) : free(label + " · Libre");
   }).join("") : free("Main libre").repeat(handsFree) + hands.map(i => slot(i, i.kind === "poles" ? "Bâtons · 2 mains" : fullName(i))).join("");

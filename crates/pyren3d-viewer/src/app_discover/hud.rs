@@ -424,6 +424,7 @@ impl App {
                 }
                 let mut quick = quick_supplies(run, true);
                 quick["equipment"] = adventure.pack.quick_gear();
+                quick["equipment"]["handlingRope"] = json!(adventure.journey.handling_rope());
                 quick["glacier"] =
                     json!(self.trail_state.areas.as_ref().is_some_and(
                         |areas| areas.in_glacier(self.trail.free.x, self.trail.free.y)

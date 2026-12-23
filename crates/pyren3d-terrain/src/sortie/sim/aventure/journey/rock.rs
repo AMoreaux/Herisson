@@ -228,6 +228,13 @@ impl Journey {
             )
         })
     }
+    pub fn handling_rope(&self) -> bool {
+        self.rock
+            .filter(|w| w.action != Rest)
+            .and_then(|w| ROUTES.get(w.route))
+            .and_then(Route::rope)
+            .is_some()
+    }
     pub fn on_climb(&self) -> bool {
         self.on_sacs() || self.rock.is_some()
     }
@@ -457,6 +464,14 @@ mod tests {
                         j.rappel_anchor().is_some(),
                         action == Rappel
                             && matches!(j.climb_order(), Some(ClimbOrder::Rock(Rappel)))
+                    );
+                    assert_eq!(
+                        j.handling_rope(),
+                        !route.ice()
+                            && matches!(
+                                j.climb_order(),
+                                Some(ClimbOrder::Rock(Climb | Rappel | Downclimb))
+                            )
                     );
                     if !j.on_climb() {
                         break;

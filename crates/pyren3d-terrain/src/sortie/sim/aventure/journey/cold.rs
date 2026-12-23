@@ -67,6 +67,10 @@ impl Journey {
         if self.events.blanket_until > run.clock_s {
             return Err("La couverture est déjà dépliée.");
         }
+        pack.check_hands(
+            &json!({"op":"blanket","id":"couverture"}),
+            self.handling_rope(),
+        )?;
         pack.consume(run, "couverture")?;
         self.events.blanket_until = run.clock_s.saturating_add(BLANKET_S);
         Ok(())

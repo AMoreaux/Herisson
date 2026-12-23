@@ -295,6 +295,13 @@ impl Adventure {
         state["pack"] = self
             .pack
             .snapshot(run, seller, hot && remote.is_none(), pack_view);
+        if self.journey.handling_rope() {
+            if let Some(items) = state["pack"].get_mut("items").and_then(Value::as_array_mut) {
+                for item in items {
+                    item["accessible"] = json!(item["hose"] == true);
+                }
+            }
+        }
         if self.party.free_rescue() {
             state["journey"]["rescueCost"] = json!(0);
         }

@@ -584,6 +584,16 @@ test("accès directs avec bâtons, poche, tuyau et deux flasques distinctes", ()
   ]);
   assert.match(slots["flask-1"].badge, /nausée/);
   assert.doesNotMatch(slots.hose.badge, /nausée/);
+  assert.equal(slots.hose.enabled, true);
+  assert.equal(slots.jacket.handBlocked, true);
+  assert.equal(slots["flask-1"].enabled, false);
+  assert.match(slots["flask-1"].label, /Libère une main/);
+  equipment.hands = ["axe", null];
+  assert.ok(quickActions(s, []).jacket.enabled);
+  equipment.handlingRope = true;
+  assert.ok(equipmentSlots(equipment).every(slot => slot.fixed));
+  assert.equal(quickActions(s, []).jacket.enabled, false);
+  assert.ok(quickActions(s, []).hose.enabled);
   assert.equal(slots["flask-2"].enabled, false);
   assert.ok(Object.values(quickActions({ ...s, paused: true }, [])).every(a => !a.enabled));
   items.shift();

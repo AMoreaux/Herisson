@@ -318,6 +318,14 @@ export function quickActions(s, buttons) {
       label: fill.raw ? "Remplir sans traiter · risque en buvant" : fill.tablet ? "Remplir avec une pastille" : fill.filter ? "Filtrer et remplir les flasques" : "Remplir les flasques",
       reason: !fill.allowed && "Emporte une flasque filtrante pour utiliser cette source",
     });
+    if (equipment?.handlingRope || equipment?.hands?.filter(Boolean).length === 2) {
+      for (const slot of Object.values(actions)) {
+        if (!slot.enabled || slot.item?.hose || slot.kind === "inspect") continue;
+        slot.enabled = false;
+        slot.handBlocked = true;
+        slot.label += " · Libère une main";
+      }
+    }
     return actions;
   }
   function garment(item, key) {
@@ -1208,7 +1216,9 @@ function init() {
         ((slot.kind === "eat" && current?.carbs <= 250) ||
          (slot.kind === "drink" && current?.water <= -1000 && !s.vitals.dilution)));
       if (button.lastElementChild.textContent !== slot.badge) button.lastElementChild.textContent = slot.badge;
-      button.toggleAttribute("disabled", !slot.enabled);
+      button.toggleAttribute("disabled", !slot.enabled && !slot.handBlocked);
+      if (slot.handBlocked) button.setAttribute("aria-disabled", "true");
+      else button.removeAttribute("aria-disabled");
       if (!s.adventure && slot.kind !== "water" && slot.kind !== "food" && button.ariaPressed !== String(slot.worn)) {
         button.ariaPressed = String(slot.worn);
       }
@@ -1225,6 +1235,11 @@ function init() {
       return;
     }
     const slot = quickActions(live, live.adventure ? [] : packActions())[action.slice("quick:".length)];
+    if (slot?.handBlocked) {
+      supplyNotice = "Libère une main";
+      supplyUntil = performance.now() + 2200;
+      return tick();
+    }
     if (!slot?.enabled) return;
     if (live.adventure) {
       if (hands.menu.open) return;

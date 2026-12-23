@@ -1,11 +1,23 @@
 use super::*;
 
 impl Pack {
+    pub(super) fn legacy_rope_pair(&self) -> bool {
+        let mut held = self.carried().filter(|(_, h)| h.slot == Slot::Hand);
+        let (Some((a, x)), Some((b, y)), None) = (held.next(), held.next(), held.next()) else {
+            return false;
+        };
+        [a.kind, b.kind].contains(&"rope")
+            && ![a.kind, b.kind].contains(&"poles")
+            && x.carried == 1
+            && y.carried == 1
+    }
+
     /// Resolve legacy saves and kits without changing stock or the shared slot schema.
     pub fn hands(&self) -> [Option<&'static str>; 2] {
         let mut hands = [None; 2];
         for (p, h) in self.carried().filter(|(_, h)| h.slot == Slot::Hand) {
-            if p.kind == "poles" || h.carried == 2 {
+            if p.kind == "poles" || (p.kind == "rope" && !self.legacy_rope_pair()) || h.carried == 2
+            {
                 return [Some(p.id); 2];
             }
             let side = self
@@ -43,7 +55,7 @@ impl Pack {
                 hands.swap(0, 1);
             }
         } else {
-            let both = p.kind == "poles" || h.carried == 2;
+            let both = matches!(p.kind, "poles" | "rope") || h.carried == 2;
             if h.carried > 2 {
                 return Err("Il faut plus de deux mains.");
             }

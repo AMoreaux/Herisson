@@ -2936,3 +2936,9 @@ body:not([data-mobile]) #race-hud[data-view="adventure"] #rh-hotbar #rh-quick #r
   & [data-kind=drink] { flex-basis:56px; }
   & [data-risk] { flex-basis:108px; }
 }
+#race-hud #rh-hands [data-cell][aria-disabled=true],
+#race-hud #rh-quick #rh-slots button[aria-disabled=true] {
+  filter: grayscale(.85);
+  opacity: .63;
+  cursor: help;
+}
