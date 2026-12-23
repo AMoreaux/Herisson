@@ -43,8 +43,16 @@ function checkVersion(pin, previous) {
 }
 
 function checkIncident(q) {
+  // The engine adds a nullable explanation for falls and injuries only.
+  // Older checkpoints can omit it.
+  const keys = ["episode", "kind", "title", "reason", "choices"];
+  if (object(q) && Object.hasOwn(q, "fallReason")) {
+    check(q.kind === "fall" || q.kind === "injury");
+    check(q.fallReason === null || typeof q.fallReason === "string");
+    keys.push("fallReason");
+  }
   check(
-    fields(q, "episode", "kind", "title", "reason", "choices") &&
+    fields(q, ...keys) &&
       typeof q.episode === "string" &&
       q.episode.length &&
       typeof q.kind === "string" &&
