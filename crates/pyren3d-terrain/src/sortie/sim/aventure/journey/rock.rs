@@ -183,7 +183,7 @@ impl Journey {
         self.rock
             .filter(|w| w.action != Rest)
             .and_then(|w| ROUTES.get(w.route))
-            .and_then(Route::rope)
+            .and_then(|route| route.rope())
             .is_some()
     }
     pub fn on_climb(&self) -> bool {
