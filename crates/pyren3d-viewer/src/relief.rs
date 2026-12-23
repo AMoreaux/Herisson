@@ -15,6 +15,7 @@ pub enum Request {
 const QUALITY_KEY: &str = "pyren3d.graphicsQuality";
 
 thread_local! {
+    static DIORAMA: Cell<bool> = const { Cell::new(false) };
     static REQUEST: Cell<Option<Request>> = const { Cell::new(None) };
     static CURRENT: Cell<u8> = const { Cell::new(1) };
     static INFO_JSON: RefCell<String> = RefCell::new(String::from("{}"));
@@ -31,7 +32,36 @@ pub fn quality() -> Quality {
     Quality::from_key(value.as_deref().unwrap_or_default())
 }
 
+pub fn diorama() -> bool {
+    DIORAMA.with(Cell::get)
+}
+
 pub fn wire(document: &Document, quality: Quality, level: u8) {
+    if let (Some(styles), Some(illustrated), Some(diorama)) = (
+        document.get_element_by_id("landscape-style"),
+        input(document, "illustre"),
+        input(document, "diorama"),
+    ) {
+        const KEY: &str = "pyren3d.diorama";
+        let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
+        let enabled = storage
+            .as_ref()
+            .and_then(|s| s.get_item(KEY).ok().flatten())
+            .as_deref()
+            == Some("true");
+        illustrated.set_checked(!enabled);
+        diorama.set_checked(enabled);
+        DIORAMA.with(|v| v.set(enabled));
+        let change = Closure::<dyn FnMut(Event)>::new(move |_| {
+            let enabled = diorama.checked();
+            DIORAMA.with(|v| v.set(enabled));
+            if let Some(s) = &storage {
+                let _ = s.set_item(KEY, if enabled { "true" } else { "false" });
+            }
+        });
+        let _ = styles.add_event_listener_with_callback("change", change.as_ref().unchecked_ref());
+        change.forget();
+    }
     if let Some(group) = document.get_element_by_id("graphics-quality") {
         if let Some(auto) = input(document, "quality-auto") {
             auto.set_checked(quality == Quality::Auto);

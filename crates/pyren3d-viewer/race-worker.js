@@ -14,7 +14,7 @@ const installing = new Map();
 const publicFile = path => typeof path === "string" && (
   /^\/(?:index\.html|(?!race-worker\.js$)[\w.-]+\.(?:js|css)|pyren3d-viewer(?:-[\da-f]+)?_bg\.wasm)$/.test(path)
   || /^\/(?:terrain-v2\.bin|tiles\/index\.json)\?v=\d+$/.test(path)
-  || /^\/assets\/(?:[\w-]+\.geojson|waterways\.json|runner\.glb|(?:atlas|relief)\.webp|(?:navigation|race-pack)\.svg|app\/(?:mark\.png|dawn\.svg|logo\.webp)|fonts\/[\w-]+\.woff2|faune\/[\w-]+\.mp3)$/.test(path)
+  || /^\/assets\/(?:[\w-]+\.geojson|waterways\.json|runner\.glb|(?:atlas|relief|style-illustre|style-diorama)\.webp|(?:navigation|race-pack)\.svg|app\/(?:mark\.png|dawn\.svg|logo\.webp)|fonts\/[\w-]+\.woff2|faune\/[\w-]+\.mp3)$/.test(path)
   || /^\/supabase\/functions\/_shared\/coros\/[\w-]+\.js$/.test(path)
   || path === "/donnees/catalogue-equipements.v1.json"
 );

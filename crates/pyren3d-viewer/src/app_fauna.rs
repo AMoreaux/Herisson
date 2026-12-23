@@ -747,6 +747,7 @@ impl App {
                     && self.trail.rig.is_some())
                     .then(|| u8::from(self.trail.phases[1] >= 0.5))
                     .or_else(|| departure?.contact(self.trail.rig.as_ref()?, person));
+                let ledge = active.filter(|_| stride.is_some() && adventure).map_or(0.,|a|a.ledge.turn());
                 let breath = self.trail.adventure.as_ref()
                     .filter(|_| adventure && playing && !self.nav.overview())
                     .map_or(0., |a| {
@@ -783,7 +784,7 @@ impl App {
                 serde_json::json!({
                     "adventure":adventure, "stride":stride, "campNight":night, "breath":breath,
                     "ridge":ridge.and_then(|r| r.cue()),
-                    "ridgeGust":ridge.map_or(0., |r| r.gust()).max(drift),
+                    "ridgeGust":ridge.map_or(0., |r| r.gust()).max(drift).max(0.55*ledge.abs()),
                     "panorama":adventure && (self.seat.is_some() || self.canvas.has_attribute("data-panorama")),
                     "story":self.dawn.as_ref().map(|d|d.story.id()),
                     "team":team, "companion":companion,

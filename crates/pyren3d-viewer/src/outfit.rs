@@ -13,6 +13,7 @@ use pyren3d_terrain::{
 };
 mod adventure;
 pub(crate) use adventure::storage::StorageClock;
+mod sculpt;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
 enum Place {
@@ -38,6 +39,7 @@ impl Place {
 pub struct Outfit {
     pub female: bool,
     rappel: bool,
+    pub diorama: bool,
     adventure: Option<adventure::Appearance>,
     top: Option<TypeCouche>,
     bottom: Option<TypeCouche>,
@@ -192,6 +194,10 @@ pub struct Wardrobe {
 }
 
 impl Wardrobe {
+    pub fn body_vertices(&self) -> usize {
+        self.original.positions.len()
+    }
+
     pub fn for_slot(
         &mut self,
         slot: &mut Outfit,
@@ -344,6 +350,9 @@ impl Wardrobe {
                 }
                 .rod(Vec3::ZERO, Vec3::Y, 0.015, LIME);
             }
+            if look.diorama {
+                self.sculpt(&mut mesh, look);
+            }
             return Some(mesh);
         }
         if look.female {
@@ -366,7 +375,7 @@ impl Wardrobe {
         self.clothes(&mut mesh, look);
         let mut kit = Kit {
             mesh: &mut mesh,
-            joint: self.back,
+            joint: if look.diorama { BAG as u8 } else { self.back },
         };
         if look.pack {
             kit.vest(look);
@@ -385,6 +394,9 @@ impl Wardrobe {
                 kit.joint = (LEFT + i) as u8;
                 kit.pole();
             }
+        }
+        if look.diorama {
+            self.sculpt(&mut mesh, look);
         }
         Some(mesh)
     }
@@ -799,6 +811,20 @@ mod tests {
         let prev = joints[LEFT];
         assert!(wardrobe.update(look, &mut joints, |_, _| 0.48).is_none());
         assert_ne!(joints[LEFT], prev);
+        let styled = Outfit {
+            diorama: true,
+            ..look
+        };
+        let sculpted = wardrobe.update(styled, &mut joints, |_, _| 0.48).unwrap();
+        assert!(sculpted.positions.len() > n);
+        assert!(sculpted.positions.iter().flatten().all(|v| v.is_finite()));
+        assert!(sculpted.joints.iter().any(|j| j[0] as usize == BAG));
+        for (i, j) in dressed.joints.iter().enumerate() {
+            if [LEFT, RIGHT].contains(&(j[0] as usize)) {
+                assert_eq!(dressed.positions[i], sculpted.positions[i]);
+            }
+        }
+        assert!(wardrobe.update(styled, &mut joints, |_, _| 0.).is_none());
         let reset = wardrobe
             .update(Outfit::default(), &mut joints, |_, _| 0.)
             .unwrap();

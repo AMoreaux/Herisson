@@ -126,7 +126,12 @@ fn vs_veg(in: VegIn) -> VegOut {
         fade_out *= 1.0 - (veg.runner.w - 2.0) * smoothstep(0.025, 0.055, span);
     }
     // Thinning by height above ground (whole instances, stable).
-    let thin = in.inst_b.z >= veg.params.x;
+    // Retain the same stems across geometry and billboard bands. The
+    // nearest trees frame the view, distant stands leave larger clearings.
+    let conifer = cretes() && (kind == 0 || kind == 5) && in.inst_b.w < 6.0;
+    let stylize = select(0.,diorama(),conifer);
+    let density = 1.-0.65*stylize*smoothstep(18.,65.,d);
+    let thin = in.inst_b.z >= veg.params.x*density;
     var in_stream = false;
     if frame.currents.w>0. && d<185. && (kind==0 || kind==1 || kind==5 || kind==6) {
         let uv=(base.xz-frame.currents.xy)*frame.currents.z;
@@ -145,8 +150,7 @@ fn vs_veg(in: VegIn) -> VegOut {
     var n = in.normal;
     // A broad, often leaning hook pine near the tree line, a narrow fir
     // lower down. Carry crown width across both meshes and the billboard.
-    let conifer = cretes() && (kind == 0 || kind == 5) && model < 6.0;
-    let spread = select(1.0,0.72+0.65*in.inst_a.z,conifer);
+    let spread = select(1.0,mix(0.72+0.65*in.inst_a.z,1.42+0.40*in.inst_a.z,stylize),conifer);
     let beech = (kind == 0 || kind == 5) && model >= 6. && model < 9.;
     var bare = 0.;
     if beech {
@@ -225,6 +229,7 @@ fn vs_veg(in: VegIn) -> VegOut {
             if conifer {
                 p.x *= spread;
                 p.z *= spread;
+                n.y *= 1.+0.55*stylize;
                 if model < 3.0 {
                     p.x += (in.inst_b.z-0.5)*0.20*p.y*p.y;
                 }
@@ -424,6 +429,7 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     let ambient = frame.ambient.rgb + frame.bounce.rgb * clamp(n.y, 0.0, 1.0);
     let dist = distance(in.world, frame.camera_pos.xyz);
     let pixel = length(fwidth(in.world));
+    let facet = cross(dpdx(in.world),dpdy(in.world));
     if cretes() {
         let day = daylight();
         let sunlight = ridge_visibility(in.world,n,sun);
@@ -510,6 +516,18 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             let tuft = ridge_noise(in.world.xz*1.7 + in.world.y*vec2<f32>(0.6,2.9));
             let edge = (0.37*tuft + 0.18*n.y)*(1.-smoothstep(24.,75.,dist));
             painted *= vec3<f32>(1.+edge,1.+edge*0.9,1.+edge*0.52);
+        }
+        if diorama() > 0. {
+            let face = facet*inverseSqrt(max(1.e-16,dot(facet,facet)));
+            let cut = cut_light(dot(select(-face,face,dot(face,n)>0.),sun),beam);
+            if kind == 2 || kind == 3 {
+                painted = mix(painted,cut_stone(cut),0.94*diorama());
+            } else if (kind == 0 && crown && !beech) || kind == 5 {
+                let fir = mix(vec3<f32>(0.009,0.034,0.042),vec3<f32>(0.092,0.26,0.145),cut);
+                let grove = mix(fir,vec3<f32>(0.043,0.146,0.12),
+                    0.68*smoothstep(85.,420.,distance(frame.camera_pos.xyz,in.world)));
+                painted = mix(painted,grove,0.92*diorama());
+            }
         }
         painted *= 1.0-0.24*frame.pad1.w;
         var frost = snow_cover(in.world.y)*smoothstep(0.35,0.92,n.y);

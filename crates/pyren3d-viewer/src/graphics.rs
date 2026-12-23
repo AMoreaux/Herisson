@@ -62,6 +62,17 @@ impl Quality {
         }
     }
 
+    /// Extra samples on low-DPI desktop displays only. Leave enough room
+    /// for rounding beneath the 4.2 MP resolve limit, never reduce native DPI.
+    pub fn diorama_ratio(self, native: f64, area: f64) -> f64 {
+        let target: f64 = match self {
+            Self::High => 1.5,
+            Self::Ultra => 2.,
+            _ => return native,
+        };
+        native.max(target.min((4_180_000. / area.max(1.)).sqrt()))
+    }
+
     pub fn level(self, class: GpuClass) -> u8 {
         match self {
             Self::Auto => default_level(class),
@@ -380,6 +391,20 @@ mod tests {
         for key in ["relief", "mix", "mix:60", "unknown"] {
             assert_eq!(style(key), None);
         }
+    }
+
+    #[test]
+    fn diorama_limits_extra_pixels_to_explicit_desktop_presets() {
+        use Quality::*;
+        for quality in [Eco, Balanced, Detailed, Auto] {
+            assert_eq!(quality.diorama_ratio(1., 900_000.), 1.);
+        }
+        assert_eq!(High.diorama_ratio(1., 900_000.), 1.5);
+        assert_eq!(Ultra.diorama_ratio(1., 900_000.), 2.);
+        assert_eq!(High.diorama_ratio(2., 2_000_000.), 2.);
+        assert_eq!(Ultra.diorama_ratio(1., 8_000_000.), 1.);
+        let ratio = Ultra.diorama_ratio(1., 1920. * 1080.);
+        assert!((1.4..1.43).contains(&ratio));
     }
 
     #[test]

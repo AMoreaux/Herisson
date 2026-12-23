@@ -69,6 +69,19 @@ fn length(id: &str, fallback: f32) -> f32 {
 }
 
 impl Outfit {
+    /// Material flags for the original body only, before attached gear.
+    /// Keep exposed skin and bare feet free of garment markings.
+    pub fn detail_mask(&self) -> u8 {
+        let standard = self.adventure.is_none();
+        let shirt = standard || self.top.is_some();
+        let shoes = self.adventure.is_none_or(|a| !a.shoes.is_empty());
+        let shorts = standard && matches!(self.bottom, None | Some(TypeCouche::Short));
+        u8::from(shirt)
+            | (u8::from(shoes) << 1)
+            | (u8::from(shorts) << 2)
+            | (u8::from(standard) << 3)
+    }
+
     pub fn pole_length(&self) -> Option<f32> {
         self.adventure
             .filter(|a| !a.poles.is_empty())

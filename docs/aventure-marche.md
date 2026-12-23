@@ -62,6 +62,10 @@ Quand le personnage monte sur de la roche nue classée comme passage rocheux rai
 
 Après au moins 1,1 seconde de montée avec les mains sur la roche, le personnage prend appui des deux mains quand la pente repasse sous 30° sur un sol sec et presque plat ou encore montant. Il pose le genou du côté de la foulée, se hisse, puis reprend son souffle en marchant. Les bâtons restent repliés pendant la traction. Un arrêt en pleine pente, une chute ou un demi-tour interrompt le geste. Le rebord est estimé sur le relief affiché, sans prise individuelle modélisée. Cette animation respecte la réduction des mouvements et ne change ni la progression, ni la fatigue, ni la sauvegarde.
 
+En traversée sur la roche nue, le personnage replie ses bâtons, tourne le dos à la paroi et avance à petits pas de côté, bras ouverts et regard vers le passage. Le souffle du vent ressort davantage et quelques pierres peuvent rebondir en contrebas. Le trajet et la caméra gardent leur cap.
+
+Le jeu estime la présence d’une vire à partir du relief affiché. À un mètre devant et derrière, la hauteur doit varier de moins de 38 cm. À deux mètres de chaque côté, il faut une remontée de plus de 1,35 m et une chute de plus de 1,70 m du côté opposé. Ce sont des seuils d’animation. La largeur réelle du passage reste inconnue et le niveau de détail peut changer la détection. Les voies équipées, les traversées d’eau et les mouvements réduits gardent leur comportement habituel.
+
 À la descente sur ces mêmes pentes, le personnage se retourne face à la paroi. Il regarde entre ses jambes, écarte légèrement un pied, puis sonde le relief avec la pointe de la chaussure avant de changer d’appui. Sur la via ferrata de Sacs, le sens de désescalade choisi sur le câble prime sur les courts ressauts en sens inverse. L’orientation du personnage est indépendante du cap de marche et de la caméra. Le mouvement réduit désactive cette animation.
 
 La fatigue des bras déjà calculée par la simulation se lit dans le mouvement. Les mains tremblent légèrement entre deux prises. Quand la fatigue s’accentue, le personnage garde une main en appui et secoue l’autre avant-bras, en alternant les côtés. Le buste se soulève au rythme du souffle audible et de la buée par temps froid. Le geste ne réduit pas la fatigue et n’interrompt pas la progression.
@@ -343,7 +347,9 @@ Le carnet indique les prochains succès de distance et de dénivelé cumulé. On
 
 En marche, le fil signale notamment un changement de météo, un point d’eau ou une arrivée prévue après le coucher du soleil. Les conseils sont espacés d’au moins 90 secondes de marche. Après quatre minutes sans conseil, un rappel indique ta progression.
 
-Dans **Carnet > Collections > Exploits**, les objectifs à accomplir sont regroupés par thème. Les défis difficiles apparaissent en tête. Déplie **Accomplis** pour retrouver tes succès. Les distances et dénivelés cumulés se conservent entre les sorties. Pour le défi de 30 km et 2 000 m D+, atteins les deux seuils pendant la même sortie. Pour les 21 km sans dépasser Z2, reste en Z1 ou Z2 dès le départ. Les sommets doivent être distincts.
+Dans **Carnet > Collections**, quatre cartes indiquent les lieux visités, les exploits accomplis, les espèces observées et les chronos enregistrés. La liste des chronos peut contenir plusieurs tentatives sur un même parcours.
+
+Dans **Carnet > Collections > Exploits**, les objectifs à accomplir sont regroupés par thème. Les défis difficiles apparaissent en tête. Choisis **Accomplis** pour retrouver tes succès. Touche une vignette sous un exploit pour voir le matériel associé et son état. Un même objet peut se débloquer par plusieurs exploits. En suivi vérifié, attends la validation avant de le retirer au refuge. **Historique des gains** conserve les primes des découvertes. Les distances et dénivelés cumulés se conservent entre les sorties. Pour le défi de 30 km et 2 000 m D+, atteins les deux seuils pendant la même sortie. Pour les 21 km sans dépasser Z2, reste en Z1 ou Z2 dès le départ. Les sommets doivent être distincts.
 
 Le fil d’événements affiche jusqu’à trois lignes pendant la marche. Tu y retrouves les gains d’effort, les lieux visités, les animaux observés, les succès et les primes de cordée. Les gains d’effort rapprochés se regroupent sur une seule ligne. Chaque ligne reste environ cinq secondes. Les anciennes découvertes ne rapportent rien lors d’une nouvelle visite. Retrouve les observations datées dans **Carnet > Collections > Faune** et les lieux découverts dans **Passeport**.
 
@@ -745,7 +751,7 @@ Ton statut dépend du nombre de succès distincts déjà obtenus. Tu commences *
 
 Après un sommeil complet, **Carnet > Journal** compare les rangs et la VO₂ max avant et après le repos. Il décrit l’effet de chaque nouveau rang et indique l’aptitude la plus proche du prochain palier. Les anciens bilans sans relevé des aptitudes restent consultables.
 
-La fiche **Personnage** affiche ta progression vers le niveau **Guide**. Ouvre cette jauge pour consulter les exploits accomplis et ceux qui te restent. Chaque nouveau succès et chaque rang acquis apparaissent à l’écran, même si tu en obtiens plusieurs à la fois. Un second message confirme l’activation du rang après un sommeil complet.
+Depuis la carte, ouvre **Personnage** pour voir ton niveau, le prochain statut et tes trois meilleurs rangs actifs. Tourne ton personnage et touche un objet porté ou tenu pour ouvrir sa fiche dans le sac. **Mes aptitudes** montre les rangs en attente. **Exploits** donne accès aux succès et au matériel à débloquer. Chaque nouveau succès et chaque rang acquis apparaissent à l’écran, même si tu en obtiens plusieurs à la fois. Un second message confirme l’activation du rang après un sommeil complet.
 
 À **30 succès distincts** parmi les 42 du carnet, le Hérisson te sponsorise. Tes anciens succès comptent. Le symbole **∞** remplace ton solde en jeu. Le sponsor paie les consommables, les repas, les nuits et les secours. Tu gardes ce statut après un décès. Les horaires, la capacité du sac et les succès nécessaires au retrait du matériel restent les mêmes.
 

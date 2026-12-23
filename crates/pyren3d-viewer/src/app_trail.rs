@@ -2959,6 +2959,15 @@ impl App {
             dt,
             cadence * tempo * (1. - 0.18 * falter + 0.28 * f64::from(limp)),
         );
+        // The three locomotion clips share a phase. Ease out for idle,
+        // climbing and swimming, before the feet and pole tips are solved.
+        let gait = if crate::relief::diorama() && st.swim.blend < 0.1 {
+            (weights.walk + weights.run) as f32
+        } else {
+            0.
+        };
+        let stride_angle = st.phases[1] * std::f32::consts::TAU;
+        let compression = gait * (2. * stride_angle).cos();
         let standing = on_foot || (walking.is_none() && adventure_look.is_some());
         let surface = self
             .trail_state
@@ -3080,11 +3089,60 @@ impl App {
                     && self.dawn.is_none()
             })
             .and_then(|a| a.storage.sample(&a.pack));
+        let mut ledge = 0.;
+        if let (Some(a), Some(look)) = (&mut st.adventure, adventure_look) {
+            let poles = look.pole_length().is_some();
+            if !standing
+                || self.weather.reduced
+                || fall.is_some()
+                || storage.is_some()
+                || a.journey.on_climb()
+                || a.gestures.balance.recovering()
+                || a.scramble.approaching_lip()
+                || folded > 0.
+                || support > 0.
+                || (!poles && look.gesture_gear().occupied)
+                || crossing.inside
+                || st.free.reversing
+            {
+                a.ledge = Default::default();
+            } else if on_foot {
+                let side = if moving
+                    && surface.bare_rock
+                    && !surface.water
+                    && !surface.glacier
+                    && !surface.scree
+                    && cover < 0.3
+                {
+                    crate::adventure_ledge::traverse(course, |offset| {
+                        drawn_ground(
+                            &self.layout,
+                            &self.heights,
+                            &st.drawn,
+                            self.relief.stride(),
+                            st.feet[0] + f64::from(offset.x),
+                            st.feet[2] + f64::from(offset.y),
+                        )
+                    })
+                } else {
+                    0.
+                };
+                a.ledge.advance(dt as f32, side);
+            }
+            ledge = a.ledge.turn();
+            if poles {
+                folded = folded.max(a.ledge.folded());
+            }
+        }
         let gesture = st
             .adventure
             .as_ref()
             .filter(|a| {
-                folded == 0. && support == 0. && storage.is_none() && !a.scramble.approaching_lip()
+                ledge == 0.
+                    && folded == 0.
+                    && support == 0.
+                    && storage.is_none()
+                    && !a.scramble.approaching_lip()
             })
             .and_then(|a| a.gestures.motion);
         let (pelvis, torso) = descent_posture(st.slope, moving);
@@ -3119,14 +3177,17 @@ impl App {
             let breath = ridge.unwrap_or(0.);
             rig.apply_posture(
                 &mut pose,
-                st.posture.0 as f32 - 0.035 * falter as f32,
-                st.posture.1 as f32 + breath + (hunger * 9. + 4. * falter) as f32,
+                st.posture.0 as f32 - 0.035 * falter as f32 - 0.009 * compression,
+                st.posture.1 as f32
+                    + breath
+                    + 1.8 * compression
+                    + (hunger * 9. + 4. * falter) as f32,
             );
             if let Some(motion) = gesture {
                 motion.apply(rig, &mut pose);
             }
             if let Some(a) = &st.adventure {
-                let angles = a.gestures.gaze.angles * (1. - support);
+                let angles = a.gestures.gaze.angles * (1. - support) * (1. - ledge.abs());
                 let scan = 0.15 * (st.phases[1] * std::f32::consts::TAU).cos();
                 rig.glance(
                     &mut pose,
@@ -3139,7 +3200,7 @@ impl App {
                 .adventure
                 .as_ref()
                 .map_or(course, |a| a.scramble.bearing(course));
-            (anchor, bearing, pose)
+            (anchor, bearing + 90. * ledge, pose)
         };
         if limp > 0. {
             rig.catch_balance(&mut pose, limp * 0.32, 1.);
@@ -3270,6 +3331,9 @@ impl App {
                     }
                 }
             }
+            if ledge != 0. {
+                rig.traverse(&mut pose, ledge, st.phases[1], ground);
+            }
             let length = adventure_look
                 .and_then(|look| look.pole_length())
                 .filter(|_| {
@@ -3346,7 +3410,7 @@ impl App {
                 a.footprints.soak(point);
             } else if !surface.water {
                 if !self.weather.reduced {
-                    if surface.scree
+                    if (surface.scree || (surface.bare_rock && ledge.abs() > 0.86))
                         && !surface.glacier
                         && self.weather.snowpack.cover(sole.y) < 0.3
                     {
@@ -3374,6 +3438,8 @@ impl App {
             *slot = m;
         }
         let mut snow = [0.; 4];
+        let mut body_vertices = 0.;
+        let mut details = 0.;
         if let Some(wardrobe) = &mut st.wardrobe {
             let mut look = match st.sub {
                 SubMode::Replay | SubMode::FreeRun => crate::outfit::Outfit::default(),
@@ -3399,11 +3465,24 @@ impl App {
                 .as_ref()
                 .and_then(|a| a.journey.rappel_anchor());
             look.attach_rappel(rappel.is_some());
+            look.diorama = crate::relief::diorama();
+            body_vertices = wardrobe.body_vertices() as f32;
+            details = f32::from(look.detail_mask());
             let mesh = wardrobe.update(look, &mut joints, ground);
             if let Some([x, y, _]) = rappel {
                 let (x, z) = (x as f32, y as f32);
                 let anchor = Vec3::new(x, height(x, z) + 1.55, z);
                 wardrobe.aim_rope(&mut joints, inverse.transform_point3(anchor));
+            }
+            if gait > 0. {
+                let bounce = Vec3::new(
+                    0.009 * stride_angle.sin(),
+                    0.012 * (2. * stride_angle - 0.7).sin(),
+                    0.,
+                );
+                let bag = &mut joints[crate::outfit::BAG];
+                *bag = (Mat4::from_cols_array(bag) * Mat4::from_translation(bounce * gait))
+                    .to_cols_array();
             }
             if let Some((tips, length)) = pole_pose {
                 crate::outfit::Wardrobe::aim_poles(&mut joints, tips, length);
@@ -3472,8 +3551,8 @@ impl App {
         let shadow = SHADOW_OPACITY as f32 * sun_up * st.fade as f32 * (1. - st.swim.blend);
         let uniform = RunnerUniform {
             model: model.to_cols_array(),
-            tee: hex_to_linear_rgba(&tee, 1.0),
-            params: [st.fade as f32, shadow, 0.0, 0.0],
+            tee: hex_to_linear_rgba(&tee, details),
+            params: [st.fade as f32, shadow, 0.0, body_vertices],
             plane: [n.x, n.y, n.z, n.dot(feet)],
             snow,
             joints,

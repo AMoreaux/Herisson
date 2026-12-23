@@ -22,6 +22,8 @@ mod adventure_headlamps;
 #[cfg(any(target_arch = "wasm32", test))]
 mod adventure_labels;
 #[cfg(any(target_arch = "wasm32", test))]
+mod adventure_ledge;
+#[cfg(any(target_arch = "wasm32", test))]
 mod adventure_playback;
 #[cfg(any(target_arch = "wasm32", test))]
 mod adventure_poles;
@@ -41,6 +43,8 @@ mod bivouac;
 mod buildings;
 #[cfg(any(target_arch = "wasm32", test))]
 mod celestial;
+#[cfg(any(target_arch = "wasm32", test))]
+mod diorama;
 #[cfg(test)]
 mod exploration_bench;
 #[cfg(any(target_arch = "wasm32", test))]

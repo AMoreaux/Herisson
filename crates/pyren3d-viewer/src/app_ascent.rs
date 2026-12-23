@@ -69,8 +69,15 @@ impl App {
                 1 => None,
                 _ => Some(1),
             };
+            let mut body = 0.;
+            let mut details = 1.;
             if let Some(wardrobe) = &mut self.trail.wardrobe {
-                let look = Outfit::ascent(i);
+                let mut look = Outfit::ascent(i);
+                look.diorama = crate::relief::diorama();
+                if look.diorama {
+                    body = wardrobe.body_vertices() as f32;
+                    details = f32::from(look.detail_mask());
+                }
                 if let Some(slot) = secondary {
                     self.gpu
                         .dress_other_runner(slot, wardrobe, Some(look), &mut joints);
@@ -81,11 +88,11 @@ impl App {
             let uniform = RunnerUniform {
                 model: model.to_cols_array(),
                 tee: [
-                    [1., 0.52, 0.013, 1.],
-                    [0.88, 0.039, 0.068, 1.],
-                    [0.035, 0.23, 0.85, 1.],
+                    [1., 0.52, 0.013, details],
+                    [0.88, 0.039, 0.068, details],
+                    [0.035, 0.23, 0.85, details],
                 ][i],
-                params: [1., shadow, 0., 0.],
+                params: [1., shadow, 0., body],
                 plane: [n.x, n.y, n.z, n.dot(feet)],
                 snow: [0.; 4],
                 joints,

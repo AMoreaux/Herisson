@@ -112,6 +112,10 @@ html[data-reglages="open"] {
   --ux-drawer-w: 284px;
 }
 
+html[data-reglages="open"]:has(#reglages-drawer:not(.sound-only)) {
+  --ux-drawer-w: min(360px, calc(100vw - 20px));
+}
+
 #reglages-toggle, :where(#weather-toggle, #weather-toggle + .sound-toggle) {
   position: fixed;
   right: 16px;
@@ -172,6 +176,11 @@ html[data-reglages="open"] {
   -webkit-backdrop-filter: blur(14px);
   color: #f3f5f7;
   font-family: Inter, "Segoe UI", sans-serif;
+}
+
+#reglages-drawer:not(.sound-only) {
+  width: min(348px, calc(100vw - 32px));
+  background: rgba(14, 20, 30, 0.92);
 }
 
 #reglages-drawer[hidden] {
@@ -376,8 +385,19 @@ body[data-hud="off"] #profil-pill {
 
 @media (max-width: 759px) {
   #profil-pill,
-  #reglages-toggle {
+  body:not(:is([data-mode="vol"], [data-mode="sol"])) #reglages-toggle,
+  body:is(.home-mode, .course-mode, [data-hud="off"]) #reglages-toggle {
     display: none;
+  }
+  #reglages-toggle { min-height: 40px; }
+  #reglages-drawer { bottom: calc(var(--credits-h, 36px) + 64px); }
+}
+
+@media (max-height: 560px) {
+  #reglages-drawer {
+    bottom: 8px;
+    max-height: calc(100dvh - 16px);
+    z-index: 12;
   }
 }
 
