@@ -1199,7 +1199,7 @@ impl Rig {
 #[cfg(test)]
 mod tests {
     use super::super::anim::target_weights;
-    use super::super::glb::parse_glb;
+    use super::super::glb::{parse_glb, GlbMesh};
     use super::*;
 
     const RUNNER: &[u8] = include_bytes!("../../../pyren3d-viewer/assets/runner.glb");
@@ -1208,6 +1208,16 @@ mod tests {
         let glb = parse_glb(RUNNER).expect("runner.glb parses");
         let rig = Rig::from_glb(&glb).expect("rig");
         (glb, rig)
+    }
+
+    fn skinned_vertex(mesh: &GlbMesh, skin: &[Mat4], i: usize) -> Vec3 {
+        let p = Vec3::from_array(mesh.positions[i]);
+        let mut q = Vec3::ZERO;
+        for (&j, &w) in mesh.joints[i].iter().zip(&mesh.weights[i]) {
+            q += skin[j as usize].transform_point3(p) * w;
+        }
+        assert!(q.is_finite());
+        q
     }
 
     #[test]
@@ -1248,18 +1258,61 @@ mod tests {
                     .map(Mat4::from_cols_array)
                     .collect::<Vec<_>>();
                 let mut closest = f32::INFINITY;
-                for (i, p) in mesh.positions.iter().enumerate() {
-                    let mut q = Vec3::ZERO;
-                    for (&j, &w) in mesh.joints[i].iter().zip(&mesh.weights[i]) {
-                        q += skin[j as usize].transform_point3(Vec3::from_array(*p)) * w;
-                    }
-                    assert!(q.is_finite());
-                    closest = closest.min(q.dot(n));
+                for i in 0..mesh.positions.len() {
+                    closest = closest.min(skinned_vertex(mesh, &skin, i).dot(n));
                 }
                 assert!(
                     closest > -0.035 && closest < 0.08,
                     "{cross} at {phase}: {closest}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn hands_clear_the_rock_while_releasing_a_hold() {
+        let (asset, rig) = rig();
+        let mesh = &asset.meshes[0];
+        let hands = ["hand_l", "hand_r"].map(|name| {
+            let joint = rig.names.iter().position(|n| n == name).unwrap();
+            mesh.joints
+                .iter()
+                .enumerate()
+                .filter_map(|(i, joints)| (joints[0] as usize == joint).then_some(i))
+                .collect::<Vec<_>>()
+        });
+        for cross in [-0.75, 0., 0.75] {
+            let ground = |x: f32, z: f32| cross * x + 1.45 * z;
+            let n = Vec3::new(-cross, 1., -1.45).normalize();
+            let wrists = [0.26, -0.26].map(|x| Vec3::new(x, ground(x, 0.62) + 0.085, 0.62));
+            for step in 0..=16 {
+                let support = 1. - step as f32 / 16.;
+                for frame in 0..8 {
+                    let mut pose = rig.sample(1, frame as f32 / 8.);
+                    rig.foot_ik(
+                        &mut pose,
+                        &|x, z| ground(x, z).clamp(-0.5, 0.5),
+                        &|_, _| n,
+                        1.,
+                    );
+                    rig.scramble(&mut pose, wrists, support, 0.);
+                    rig.clear_slope(&mut pose, ground, support);
+                    let skin = rig
+                        .skin_matrices(&pose)
+                        .iter()
+                        .map(Mat4::from_cols_array)
+                        .collect::<Vec<_>>();
+                    for (side, vertices) in hands.iter().enumerate() {
+                        let gap = vertices
+                            .iter()
+                            .map(|&i| skinned_vertex(mesh, &skin, i).dot(n))
+                            .fold(f32::INFINITY, f32::min);
+                        assert!(
+                            gap.is_finite() && gap >= 0.,
+                            "hand {side}, cross {cross}, support {support}, frame {frame}: {gap}"
+                        );
+                    }
+                }
             }
         }
     }
