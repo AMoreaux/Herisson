@@ -136,9 +136,8 @@ impl Adventure {
         let objective = quest.or_else(|| self.nearby_door(p).filter(|site| !site.at_door(p)));
         // A resumed path keeps its endpoint. Check it as well as the name to
         // distinguish namesakes, including lakes with several possible arrivals.
-        let matches_quest = |(name, end): (&str, [f64; 2])| {
-            quest.is_some_and(|site| site.name == name && distance(end, site.target(end)) < 1.)
-        };
+        let matches_quest =
+            |(name, end): (&str, [f64; 2])| quest.is_some_and(|site| site.matches_route(name, end));
         let suspended = self
             .suspended
             .as_ref()

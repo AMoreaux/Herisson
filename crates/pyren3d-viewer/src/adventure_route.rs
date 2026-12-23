@@ -1,0 +1,252 @@
+//! Local switchbacks for steep approaches. Keep the original waypoints and
+//! leave final authority over every step to the movement and gear checks.
+use pyren3d_terrain::aventure_atlas::distance;
+use pyren3d_terrain::trail_mode::spec::MAX_SLOPE_DEG;
+use pyren3d_terrain::trail_mode::speed::{slope_along, FreeRunner, Terrain, WalkPath};
+
+type Point = [f64; 2];
+
+fn between(a: Point, b: Point, t: f64) -> Point {
+    [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]
+}
+
+fn clear(world: &impl Terrain, a: Point, b: Point) -> bool {
+    if world.wall_hit(a, b).is_some() {
+        return false;
+    }
+    let dir = (b[0] - a[0]).atan2(b[1] - a[1]).to_degrees();
+    // Leave room for steps between samples and for rounding near cell edges.
+    let limit = (MAX_SLOPE_DEG - 1.).to_radians().tan();
+    let n = (distance(a, b) * 4.).ceil().max(1.) as usize;
+    (0..=n).all(|i| {
+        let [x, y] = between(a, b, i as f64 / n as f64);
+        world.in_bounds(x, y)
+            && world.height(x, y).is_some()
+            && !world.in_water(x, y)
+            && !world.in_glacier(x, y)
+            && slope_along(x, y, dir, &|x, y| world.height(x, y)).is_some_and(|s| s.abs() <= limit)
+    })
+}
+
+/// Rejoin the same leg within 12 m. Shift the bend along a contour so
+/// both halves gain height, even on an oblique approach.
+pub(crate) fn switchback(
+    world: &impl Terrain,
+    a: Point,
+    b: Point,
+    allowed: impl Fn(&[Point]) -> bool,
+) -> Option<[Point; 2]> {
+    let len = distance(a, b);
+    let sample = |x, y| world.height(x, y);
+    let mut reach = len.min(12.);
+    while reach >= 0.05 {
+        let join = if reach == len {
+            b
+        } else {
+            between(a, b, reach / len)
+        };
+        let [x, y] = between(a, join, 0.5);
+        let gx = slope_along(x, y, 90., &sample)?;
+        let gy = slope_along(x, y, 0., &sample)?;
+        let grade = gx.hypot(gy);
+        if grade > 0. {
+            for factor in [0.25, 0.5, 0.75, 1., 1.5, 2.] {
+                for side in [-1., 1.] {
+                    let k = side * factor * reach / grade;
+                    let turn = [x - gy * k, y + gx * k];
+                    if clear(world, a, turn)
+                        && clear(world, turn, join)
+                        && allowed(&[a, turn, join])
+                    {
+                        return Some([turn, join]);
+                    }
+                }
+            }
+        }
+        reach *= 0.5;
+    }
+    None
+}
+
+pub(crate) fn reroute(
+    world: &impl Terrain,
+    walk: &WalkPath,
+    before: &FreeRunner,
+    route: &mut Vec<Point>,
+    allowed: impl Fn(&[Point]) -> bool,
+) -> Option<Vec<Point>> {
+    let mut line = walk.resume_line(before)?;
+    let [turn, join] = switchback(world, line[0], line[1], allowed)?;
+    // Keep the travelled prefix for the HUD profile and distance bar.
+    // Only the remaining legs go back to the walker.
+    let prefix = route.len().checked_sub(line.len() - 1)?;
+    route.truncate(prefix);
+    if route.last() == Some(&line[0]) {
+        route.pop();
+    }
+    if join != line[1] {
+        line.insert(1, join);
+    }
+    line.insert(1, turn);
+    route.extend_from_slice(&line);
+    Some(line)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pyren3d_terrain::trail_mode::speed::{free_step_with, Blocked, RunKeys};
+    use pyren3d_terrain::{decode_u16_le, ground_height, TileId, TileIndex};
+    use std::collections::HashMap;
+
+    struct Ground<F>(F);
+    impl<F: Fn(f64, f64) -> Option<f32>> Terrain for Ground<F> {
+        fn height(&self, x: f64, y: f64) -> Option<f32> {
+            self.0(x, y)
+        }
+        fn in_bounds(&self, _: f64, _: f64) -> bool {
+            true
+        }
+        fn in_water(&self, _: f64, _: f64) -> bool {
+            false
+        }
+        fn in_glacier(&self, _: f64, _: f64) -> bool {
+            false
+        }
+    }
+
+    fn walk(world: &impl Terrain, a: Point, b: Point) {
+        let mut turns = 0;
+        let mut runner = FreeRunner::new(a[0], a[1], 0.);
+        let mut path = WalkPath::default();
+        let mut route = vec![a, b];
+        path.start(&mut runner, route.clone());
+        let keys = RunKeys {
+            forward: true,
+            ..Default::default()
+        };
+        for _ in 0..10000 {
+            let Some((heading, remaining)) = path.steering(&runner) else {
+                break;
+            };
+            assert_eq!(runner.target, Some(b));
+            let before = runner;
+            let step = free_step_with(
+                &mut runner,
+                keys,
+                heading,
+                None,
+                0.1,
+                world,
+                |_, _, _, _| (remaining / 0.1).min(1.),
+            );
+            path.commit_step(&mut runner, step);
+            if let Some(block) = runner.blocked {
+                assert!(matches!(block, Blocked::Slope(_)));
+                assert_eq!(step, 0.);
+                let line = reroute(world, &path, &before, &mut route, |_| true)
+                    .unwrap_or_else(|| panic!("no detour at {:?}", [runner.x, runner.y]));
+                runner.blocked = None;
+                path.start(&mut runner, line);
+                turns += 1;
+            }
+        }
+        assert_eq!(route.first(), Some(&a));
+        assert_eq!(route.last(), Some(&b));
+        assert!(turns > 0 && turns < 100);
+        assert!(runner.target.is_none() && distance([runner.x, runner.y], b) < 1e-6);
+    }
+
+    #[test]
+    fn unavailable_detour_keeps_the_original_route() {
+        let hill = Ground(|x: f64, _| Some((1.8 * x) as f32));
+        let mut runner = FreeRunner::new(0., 0., 0.);
+        let mut path = WalkPath::default();
+        let original = vec![[0., 0.], [8., 0.], [8., 10.]];
+        let mut route = original.clone();
+        path.start(&mut runner, route.clone());
+        assert!(reroute(&hill, &path, &runner, &mut route, |_| false).is_none());
+        assert_eq!(original, route);
+    }
+
+    #[test]
+    fn follow_rejoins_the_same_bend_after_a_steep_shortcut() {
+        let hill = Ground(|x: f64, _| Some((1.8 * x) as f32));
+        let mut f = crate::adventure_follow::Follow::start("a", [0., 0.], [8., 0.]).unwrap();
+        assert!(f.observe(Some([8., 10.])));
+        assert!(f.detour(&hill, [0., 0.]));
+        let (heading, len) = f.steering([0., 0.]).unwrap();
+        let turn = [
+            len * heading.to_radians().sin(),
+            len * heading.to_radians().cos(),
+        ];
+        assert!(clear(&hill, [0., 0.], turn) && clear(&hill, turn, [8., 0.]));
+        assert!(f.steering(turn).is_some());
+        assert_eq!(f.steering([8., 0.]), Some((0., 8.)));
+    }
+
+    #[test]
+    fn steep_oblique_approach_in_both_directions() {
+        let hill = Ground(|x: f64, _| Some((1.8 * x) as f32));
+        walk(&hill, [0., 0.], [20., 8.]);
+        walk(&hill, [20., 8.], [0., 0.]);
+        assert_eq!(
+            switchback(&Ground(|_, _| None), [0., 0.], [20., 8.], |_| true),
+            None
+        );
+    }
+
+    #[test]
+    #[ignore = "requires generated Maladeta tiles"]
+    fn pic_penjat() {
+        let index: TileIndex =
+            serde_json::from_slice(&std::fs::read("../../data/tiles/maladeta/index.json").unwrap())
+                .unwrap();
+        let layout = index.layout();
+        let mut tiles = HashMap::new();
+        for x in 39..=40 {
+            for y in 49..=50 {
+                let id = TileId { level: 6, x, y };
+                let data = std::fs::read(format!("../../data/tiles/maladeta/{id}.u16")).unwrap();
+                tiles.insert(
+                    id,
+                    decode_u16_le(&data, index.samples.pow(2) as usize).unwrap(),
+                );
+            }
+        }
+        let world = Ground(|x, y| ground_height(&layout, &tiles, x, y));
+        // Sparse presence updates pointed straight across a steep bend.
+        let here = [2524.3, 5666.];
+        let heading = 239_f64.to_radians();
+        let peer = [here[0] + 8. * heading.sin(), here[1] + 8. * heading.cos()];
+        let mut follow = crate::adventure_follow::Follow::start("leader", here, peer).unwrap();
+        let keys = RunKeys {
+            forward: true,
+            ..Default::default()
+        };
+        let mut runner = FreeRunner::new(here[0], here[1], 0.);
+        let mut repaired = false;
+        for _ in 0..500 {
+            let at = [runner.x, runner.y];
+            let Some((dir, remaining)) = follow.steering(at) else {
+                break;
+            };
+            free_step_with(&mut runner, keys, dir, None, 0.1, &world, |_, _, _, _| {
+                (remaining / 0.1).min(1.)
+            });
+            if let Some(reason) = runner.blocked {
+                assert!(matches!(reason, Blocked::Slope(_)));
+                assert!(follow.detour(&world, at));
+                repaired = true;
+            }
+        }
+        assert!(repaired);
+        assert!(distance([runner.x, runner.y], peer) <= 2.01);
+        // Recorded position at the first refusal on the direct summit leg.
+        walk(
+            &world,
+            [2558.503247619356, 5597.020109849172],
+            [2250.19, 5751.37],
+        );
+    }
+}
