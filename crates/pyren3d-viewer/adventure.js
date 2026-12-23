@@ -1493,6 +1493,15 @@ export function adventureDesk(stopWalk) {
   const resetInventoryDrag = inventoryDrag(dialog, () => state?.pack, moveInventory, notice);
   dialog.addEventListener("click", action);
   controls.addEventListener("click", action);
+  controls.addEventListener("inspect-pocket", ({ detail: id }) => {
+    if (dialog.open || !id) return;
+    originPage = "";
+    load("pack", "");
+    if (page === "pack" && state.pack.items.some(item => item.id === id && item.qty)) {
+      gear.selected = gear.origin = id;
+      paint(true, ".av-info", "selection");
+    }
+  });
   goal.addEventListener("click", action);
   optics.addEventListener("click", action);
   function readKit() {

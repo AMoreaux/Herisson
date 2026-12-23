@@ -2880,3 +2880,48 @@ body[data-mobile][data-adventure] #race-hud #rh-mobile #rh-quick :is([data-kind=
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
+
+/* Accessibles en marche : seuls les objets défilent. */
+body[data-adventure] #race-hud #rh-quick #rh-slots:not(:empty) {
+  display:flex;
+  flex:1 1 96px;
+  min-width:0;
+  overflow-x:auto;
+  overscroll-behavior-x:contain;
+  scroll-snap-type:x proximity;
+  scrollbar-width:thin;
+  gap:5px;
+  touch-action:pan-x pan-y;
+}
+body[data-adventure] #race-hud #rh-quick #rh-slots button {
+  flex:1 0 66px;
+  scroll-snap-align:start;
+  min-height:58px;
+  height:auto;
+  padding:3px;
+  touch-action:pan-x pan-y;
+  user-select:none;
+  -webkit-touch-callout:none;
+}
+body[data-adventure] #race-hud #rh-quick #rh-slots [data-risk] { flex-basis:108px; color:#ffd396; }
+body[data-adventure] #race-hud #rh-quick #rh-slots [data-kind=eat] { --accent:#ffca64; }
+#race-hud #rh-slots canvas[data-tool] {
+  display:block;
+  position:static;
+  width:34px;
+  height:34px;
+  pointer-events:none;
+}
+body[data-adventure] #race-hud #rh-quick:has(#rh-slots:not(:empty)) #rh-gear { flex:0 0 58px; }
+body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile:has(#rh-dots) #rh-sheet-body {
+  & #rh-hands { order:-1; }
+  & #rh-quick #rh-slots { touch-action:pan-x pan-y; }
+  & #rh-quick #rh-slots button { flex:1 0 64px; min-height:58px; height:auto; touch-action:pan-x pan-y; }
+  & #rh-quick #rh-slots [data-risk] { flex-basis:108px; }
+  & #rh-quick:has(#rh-slots:not(:empty)) #rh-gear { flex:0 0 58px; height:auto; min-height:58px; }
+}
+body:not([data-mobile]) #race-hud[data-view="adventure"] #rh-hotbar #rh-quick #rh-slots {
+  & button { flex:1 0 46px; min-width:46px; }
+  & [data-kind=drink] { flex-basis:56px; }
+  & [data-risk] { flex-basis:108px; }
+}

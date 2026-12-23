@@ -587,7 +587,7 @@ test("accès directs avec bâtons, poche, tuyau et deux flasques distinctes", ()
   assert.equal(slots["flask-2"].enabled, false);
   assert.ok(Object.values(quickActions({ ...s, paused: true }, [])).every(a => !a.enabled));
   items.shift();
-  assert.equal(quickActions(s, []).jacket.kind, "pack");
+  assert.equal(quickActions(s, []).jacket, undefined);
   equipment.snackCapacity = 0;
   assert.equal(quickActions(s, []).jacket, undefined);
 });
@@ -600,7 +600,7 @@ test("seuls les rangements accessibles donnent un raccourci pendant la marche", 
     {id:"red",slot:"flaskright",kind:"bottle",waterMl:400,quick:true},
   ];
   const state = {free:true,adventure:true,quick:{equipment:{items}}};
-  assert.deepEqual(Object.keys(quickActions(state,[])),["shortleft","flask-2"]);
+  assert.deepEqual(Object.keys(quickActions(state,[])),["flask-2","shortleft"]);
   items[2].quick = true;
   assert.equal(quickActions(state,[]).sideleft.itemId,"blue");
 });
@@ -623,4 +623,17 @@ test("adventure PiP uses the massif clock and the signed water balance", () => {
   s.vitals.current.water = 500;
   s.vitals.dilution = 1;
   assert.equal(pipIndicators(s).water.alert, true);
+});
+
+test("la barre suit les objets accessibles et garde chaque pile distincte", () => {
+  const items = ["waist", "waist", "coatleft", "shortback", "bag", "rear", "sideleft"].map((slot, i) =>
+    ({slot, id:"item"+i, kind:"food", name:"Gel", quick:i !== 6, qty:2}));
+  items.push({id:"pile",slot:"shortright",quick:true,kind:"battery",qty:1},
+    {id:"couverture",slot:"shortleft",quick:true,kind:"care",qty:1},
+    {id:"vide",slot:"jacket",quick:true,kind:"food",qty:0});
+  const actions = Object.values(quickActions({free:true,adventure:true,quick:{equipment:{items}}}, []));
+  assert.deepEqual(actions.map(a=>a.itemId), ["item0","item1","item2","couverture","pile","item3"]);
+  assert.deepEqual(actions.map(a=>a.key), ["3","4","5","6","7","8"]);
+  assert.equal(actions[3].kind, "blanket");
+  assert.equal(actions[4].kind, "battery");
 });

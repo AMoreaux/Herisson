@@ -49,6 +49,8 @@ async function draw(node, gear) {
   }
 }
 
+export { art as pocketArt, draw as drawPocketItems };
+
 export function mountHands(row, command, refresh, openPack) {
   const cells = row.querySelector(".rh-cells");
   const menu = document.createElement("dialog");
@@ -86,12 +88,12 @@ export function mountHands(row, command, refresh, openPack) {
     run("move", { id: item.id, slot: dest.slot });
   }
 
-  function choose(anchor, key) {
+  function choose(anchor, key, pocket) {
     clearTimeout(timer);
     if (locked || menu.open) return;
     const hand = sides.includes(key);
-    const item = slots.find(slot => slot.key === key)?.item;
-    let title = hand ? "Main " + labels[key].toLowerCase() : labels[key];
+    const item = pocket || slots.find(slot => slot.key === key)?.item;
+    let title = pocket ? esc(item.name) : hand ? "Main " + labels[key].toLowerCase() : labels[key];
     if (key === "lamp") title += " · " + item.chargePct + " % · " + Math.ceil(item.remainingS / 60) + " min" + (gear.light ? "" : " en éco");
     menu.innerHTML = `<header><strong id="rh-choice-title">${title}</strong><button aria-label="Fermer">×</button></header>`;
     menu.querySelector("button").onclick = () => menu.close();
@@ -102,7 +104,26 @@ export function mountHands(row, command, refresh, openPack) {
       button.onclick = action;
       menu.append(button);
     }
-    if (hand) {
+    if (pocket) {
+      let stock;
+      try {
+        stock = command("info", { view: "pack" }).pack.items.find(i => i.id === item.id && i.qty);
+      } catch (error) { return refresh(error.message); }
+      if (!stock) return;
+      const info = document.createElement("p");
+      info.textContent = [stock.drinkName, stock.waterMl ? stock.waterMl + " ml" : "",
+        stock.untreated ? "Risque de nausée" : "", stock.massG ? stock.massG + " g" : ""].filter(Boolean).join(" · ");
+      if (info.textContent) menu.append(info);
+      if (stock.moves.some(m => m.slot === "hand" && !m.error)) {
+        sides.forEach((side, i) => {
+          if (!gear.hands[i]) option("Main " + labels[side].toLowerCase(), item,
+            () => run("move", { id: item.id, slot: "hand", side }));
+        });
+      }
+      if (stock.moves.some(m => m.slot === "bag" && !m.error))
+        option("Ranger dans le sac", item, () => run("move", { id: item.id, slot: "bag" }));
+      option("Fiche de l’objet", null, () => { menu.close(); openPack(item.id); });
+    } else if (hand) {
       for (const tool of gear.items) {
         if (!tool.slots.includes("hand") || tool.id === item?.id) continue;
         const both = tool.kind === "poles" || tool.qty === 2;
@@ -185,6 +206,38 @@ export function mountHands(row, command, refresh, openPack) {
   for (const type of ["pointerup", "pointercancel", "pointerleave"]) cells.addEventListener(type, cancel);
   return {
     menu, cancel,
+    inspect(anchor, id) {
+      const item = gear?.items.find(i => i.id === id);
+      if (item) choose(anchor, "pocket", item);
+    },
+    bindPockets(strip) {
+      strip.addEventListener("wheel", e => {
+        if (e.ctrlKey || e.shiftKey || e.deltaX || strip.scrollWidth <= strip.clientWidth) return;
+        e.preventDefault();
+        e.stopPropagation();
+        strip.scrollLeft += e.deltaY * (e.deltaMode ? 48 : 1);
+      }, { passive: false });
+      const show = button => {
+        if (button.isConnected) this.inspect(button, button.querySelector("canvas").dataset.tool);
+      };
+      let suppress = false;
+      strip.addEventListener("pointerdown", e => {
+        suppress = false;
+        const button = e.target.closest("button");
+        if (!button?.querySelector("canvas") || !e.isPrimary || e.button !== 0) return;
+        timer = setTimeout(() => { suppress = true; show(button); }, 500);
+      });
+      for (const type of ["pointerup", "pointercancel", "pointerleave", "scroll"]) strip.addEventListener(type, cancel);
+      strip.addEventListener("contextmenu", e => {
+        const button = e.target.closest("button");
+        if (!button?.querySelector("canvas")) return;
+        e.preventDefault();
+        show(button);
+      });
+      strip.addEventListener("click", e => {
+        if (suppress && e.detail) { e.preventDefault(); e.stopPropagation(); }
+      }, true);
+    },
     shortcut(index, repeat) {
       const button = cells.querySelector('[data-cell="' + keys[index] + '"]');
       if (!button?.getClientRects().length) return false;
@@ -265,6 +318,8 @@ export function mobileActions(root, cancelHold) {
   }
   function drag(e) {
     if (!e.isPrimary || e.button !== 0 || e.target.closest("input,select")) return;
+    const pockets = e.target.closest("#rh-slots");
+    if (pockets && pockets.scrollWidth > pockets.clientWidth) return;
     const start = pages[current];
     trackPanelDrag(e, () => {
       cancelHold();
