@@ -152,6 +152,15 @@ impl Spindrift {
     }
 
     pub fn intensity(&self, p: Vec2, altitude: f32, snow: &Snow) -> f32 {
+        let gust = self.pulse(p);
+        if gust > 0. {
+            gust * snow.loose(altitude)
+        } else {
+            0.
+        }
+    }
+
+    fn pulse(&self, p: Vec2) -> f32 {
         if self.strength == 0. {
             return 0.;
         }
@@ -159,10 +168,16 @@ impl Spindrift {
         if !(0. ..3.4).contains(&t) {
             return 0.;
         }
-        self.strength
-            * smoothstep(0., 0.75, t)
-            * (1. - smoothstep(1.4, 3.4, t))
-            * snow.loose(altitude)
+        self.strength * smoothstep(0., 0.75, t) * (1. - smoothstep(1.4, 3.4, t))
+    }
+
+    /// The same front can cross dry rock. Wind across the path loads the
+    /// walker more strongly than wind blowing along the route.
+    pub fn pressure(&self, here: Vec2, course: f32, fatigue: f32, grams: u32) -> f32 {
+        let (s, c) = course.to_radians().sin_cos();
+        let cross = self.direction.dot(Vec2::new(c, -s)).abs();
+        let load = (grams as f32 / 16000.).min(1.);
+        (self.pulse(here) * (0.58 + 0.38 * cross + 0.18 * fatigue + 0.14 * load)).clamp(0., 1.)
     }
 
     pub fn advance(
@@ -175,7 +190,7 @@ impl Spindrift {
     ) {
         let speed = (snow.weather.gust_mps as f32).clamp(0., 25.);
         let strength = smoothstep(5., 13., speed);
-        if strength <= 0. || wind.length_squared() < 1. || snow.loose(3400.) <= 0. {
+        if strength <= 0. || wind.length_squared() < 1. {
             self.strength = 0.;
             return;
         }
@@ -190,7 +205,11 @@ impl Spindrift {
             self.speed = speed;
             self.age = -2. * (1650. / (2. * speed)).ln_1p();
             self.cycle = (self.cycle + 0.618).fract();
-            find_crests(&mut self.crests, self.origin, self.direction, height);
+            if snow.loose(3400.) > 0. {
+                find_crests(&mut self.crests, self.origin, self.direction, height);
+            } else {
+                self.crests.clear();
+            }
         }
         self.strength = strength;
         self.age += dt;
@@ -393,6 +412,28 @@ mod tests {
         tracks.bury(dt, |p, h| g.intensity(p, h, &snow));
         tracks.update(dt, Vec2::ZERO, &pack);
         assert_eq!(tracks.grid.marks[0][1][2], 1.);
+    }
+
+    #[test]
+    fn dry_front_crosses_the_path_and_releases_without_snow() {
+        let mut g = Spindrift::default();
+        let pack = Snowpack::default();
+        let mut weather = cold();
+        weather.t_c = 25.;
+        weather.gust_mps = 16.;
+        let snow = Snow {
+            pack: &pack,
+            weather: &weather,
+        };
+        g.advance(0., Vec2::ZERO, Vec2::X * 10., &snow, &ridge);
+        assert_eq!(g.pressure(Vec2::ZERO, 0., 1., 20000), 0.);
+        g.age = 1.;
+        let cross = g.pressure(Vec2::ZERO, 0., 0., 0);
+        assert!(cross > g.pressure(Vec2::ZERO, 90., 0., 0));
+        assert!(g.pressure(Vec2::ZERO, 0., 1., 20000) > cross);
+        assert_eq!(g.intensity(Vec2::ZERO, 2400., &snow), 0.);
+        g.age = 4.;
+        assert_eq!(g.pressure(Vec2::ZERO, 0., 1., 20000), 0.);
     }
 
     #[test]
