@@ -230,7 +230,11 @@ Dans le sac, place une gourde ou un aliment dans une main. Touche **Gauche** (1)
 
 Une main suffit pour prendre une ration en poche, utiliser le GPS de randonnée ou régler la frontale. Il en faut deux pour changer la pile, chausser les crampons, monter la tente, utiliser les jumelles ou poser un pansement. Le tuyau permet de boire même les mains prises. Les secours restent accessibles.
 
-Pendant un passage technique, les cases des mains indiquent ce qui les mobilise. Si le sac est plein quand tu ranges un outil, la barre indique le volume à libérer et propose des déplacements possibles. Tu choisis chaque déplacement.
+Un cadenas indique un geste bloqué. Touche une ration ou une gourde pour voir quoi ranger et combien de temps cela prendra. Après confirmation, chaque rangement doit se terminer avant le geste suivant. Une pause ou un passage technique interrompt la suite. Les objets déjà rangés restent à leur place.
+
+**Reprendre** remet le dernier outil rangé depuis la barre dans sa main d’origine. Un appui long ou un clic droit ouvre les autres choix. Sur ordinateur, les touches 3 à 0 restent attribuées aux mêmes objets tant qu’ils restent accessibles.
+
+Pendant un passage technique, les cases hachurées des mains indiquent ce qui les mobilise. Si le sac est plein quand tu ranges un outil, la barre indique le volume à libérer et propose des déplacements possibles. Tu choisis chaque déplacement.
 
 Au refuge gardé ou au bivouac installé, tu poses temporairement tes outils pour boire, manger, remplir tes gourdes ou cuisiner. Tu retrouves ensuite les mêmes prises.
 

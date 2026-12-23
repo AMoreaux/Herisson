@@ -336,7 +336,7 @@ export function idleNotice(dialog, resume) {
   };
 }
 
-export function adventureDesk(stopWalk, showControls) {
+export function adventureDesk(stopWalk, showControls, offer) {
   const idleDialog = document.createElement("dialog");
   idleDialog.id = "av-idle";
   idleDialog.setAttribute("aria-labelledby", "av-idle-title");
@@ -911,6 +911,15 @@ export function adventureDesk(stopWalk, showControls) {
     if (!el || el.disabled) return;
     e.preventDefault();
     e.stopPropagation();
+    if (el.dataset.av === "free-hands") {
+      const item = state.pack.items.find(i => i.id === el.dataset.id);
+      if (!item) return;
+      const op = item.kind === "food" ? "eat" : item.kind === "bottle" ? "drink" : item.kind === "battery" ? "battery" : "blanket";
+      const verb = { eat: "manger", drink: "boire", battery: "changer la pile", blanket: "déplier la couverture" }[op];
+      if (!offer?.(el, { op, id: item.id }, item.name, verb, item.handError, () => dialog.close()))
+        notice(item.handError);
+      return;
+    }
     if (el.dataset.handError) return notice(el.dataset.handError);
     const { av, id = "", slot, name, mode } = el.dataset;
     notice("");

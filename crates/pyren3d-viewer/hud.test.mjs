@@ -1,4 +1,4 @@
-import { equipmentSlots, pageAfterSwipe, storageOptions } from "./hud-hands.js";
+import { pocketKeys, equipmentSlots, pageAfterSwipe, storageOptions } from "./hud-hands.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { adventureClock, adventureSheet, adventureStep, fatigueLevel, paintAdventure, panoramaReady, slopePercent } from "./adventure-hud.js";
@@ -674,4 +674,15 @@ test("sac plein : seuls les rangements réellement disponibles sont proposés", 
   const flask = {id:"flask",qty:1,slot:"bag",moves:[{slot:"pocket",error:"Pris"},{slot:"flaskright"}]};
   const other = {id:"gel",qty:1,slot:"bag",moves:[{slot:"waist"},{slot:"rear"}]};
   assert.deepEqual(storageOptions([poles,flask,other],poles).map(x=>[x.tool.id,x.dest]), [["flask","flaskright"]]);
+});
+
+test("les raccourcis des poches restent attachés aux objets après consommation", () => {
+  const keys = new Map();
+  const gel = { itemId: "gel" }, eau = { itemId: "eau" }, fruit = { itemId: "fruit" };
+  pocketKeys({ gel, eau }, keys);
+  assert.deepEqual([gel.key, eau.key], ["3", "4"]);
+  pocketKeys({ eau }, keys);
+  assert.equal(eau.key, "4");
+  pocketKeys({ fruit, eau }, keys);
+  assert.deepEqual([fruit.key, eau.key], ["3", "4"]);
 });
