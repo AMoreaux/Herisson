@@ -241,14 +241,20 @@ impl Journey {
         let r = ROUTES.get(w.route)?;
         Some(json!({
             "name": r.name, "action": w.action, "section": w.edge + usize::from(w.action != Rest),
-            "total": w.last(), "rope": r.rope(), "ice": r.ice(), "closure": self.ice_closure(w)
+            "total": w.last(), "rope": r.rope(), "ice": r.ice(), "closure": self.wall_closure(w)
         }))
     }
     // Finish a committed pitch, even after a weather change. Recheck at
     // each anchor and always permit a retreat from an intermediate relay.
-    fn ice_closure(&self, w: Wall) -> Option<&'static str> {
+    fn wall_closure(&self, w: Wall) -> Option<&'static str> {
         let route = &ROUTES[w.route];
-        if route.ice() && w.action == Rest {
+        if w.action != Rest {
+            return None;
+        }
+        if self.environment.storm {
+            return Some("Accès fermé pendant l’orage ou les fortes rafales.");
+        }
+        if route.ice() {
             self.environment.ice_closure(route.anchors[0][2])
         } else {
             None
@@ -265,9 +271,6 @@ impl Journey {
             }
             w
         } else {
-            if self.environment.storm {
-                return Err("Accès fermé pendant l’orage ou les fortes rafales.");
-            }
             Wall::entrance(here(run).ok_or(INVALID)?).ok_or(INVALID)?
         };
         if ROUTES[w.route].ice() && action == Rappel {
@@ -275,7 +278,7 @@ impl Journey {
         }
         let next = w.choose(action)?;
         if self.rock.is_none() || action == Climb {
-            if let Some(reason) = self.ice_closure(w) {
+            if let Some(reason) = self.wall_closure(w) {
                 return Err(reason);
             }
         }
@@ -361,6 +364,7 @@ fn reason(b: Block, w: Wall) -> &'static str {
 }
 #[cfg(test)]
 mod tests {
+    mod balance;
     use super::*;
     use crate::{
         aventure::{self, Journey},

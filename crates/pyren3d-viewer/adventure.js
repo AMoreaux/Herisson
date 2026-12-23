@@ -1332,25 +1332,25 @@ export function adventureDesk(stopWalk) {
   wall.id = "av-wall";
   wall.setAttribute("aria-labelledby", "av-wall-title");
   document.body.append(wall);
-  function wallLabel({ action, section, total, closure, name }) {
+  function wallLabel({ action, section, total, closure, name, ice }) {
     if (action === "rappel") return `Rappel ${section}/${total}`;
     if (action !== "rest") return `Longueur ${section}/${total} · Demi-tour`;
     if (section > 0 && section < total) return `Relais ${section} · Choisir`;
-    if (closure) return "Glace fermée · Détails";
+    if (closure) return ice ? "Glace fermée · Détails" : "Voie fermée · Détails";
     return section === total ? "Sommet · Descendre" : name + " · Grimper";
   }
   function wallChoices(r) {
     const top = r.section === r.total;
     const relay = r.section > 0 && !top;
     const kit = r.ice ? "Glace raide · Casque, baudrier et crampons équipés, piolet en main" : `Corde de ${r.rope} m minimum`;
-    const closed = r.ice && r.closure;
+    const closed = r.closure;
     wall.innerHTML = `<header><h2 id="av-wall-title">${esc(r.name)}</h2></header>
       <div class="av-scroll"><p>Voie fictive · ${r.total} longueurs · ${esc(kit)}</p>
       ${closed ? "<p>" + esc(r.closure) + "</p>" : ""}
       ${relay ? "<p>Repos au relais " + r.section + ". Tu récupères tant que le temps avance.</p>" : ""}
       <p class="av-notice" role="status" hidden></p></div>
       ${top || closed ? "" : '<button class="av-primary" data-rock="climb">Grimper la longueur ' + (r.section + 1) + '</button>'}
-      ${r.section && !r.ice ? '<button class="av-primary" data-rock="rappel">Descendre en rappel</button>' : ""}
+      ${r.section && !r.ice && (relay || !closed) ? '<button class="av-primary" data-rock="rappel">Descendre en rappel</button>' : ""}
       ${relay || (top && !closed) ? '<button data-rock="downclimb">Désescalader</button>' : ""}
       ${relay && live.journal.size > 1 ? '<button data-belay>Assurer au relais · Signaler « Suis-moi »</button>' : ""}
       <button value="close">${relay ? "Rester au relais" : "Fermer"}</button>`;

@@ -201,9 +201,13 @@ async function exercise(samples) {
   at("#av-wall [data-belay]").click();
   if (signal !== "follow" || wallOrders.length !== 1) throw Error("Wrong relay signal");
   delete journal.size;
+  journal.rock.closure = "Rafales";
+  tick(live);
   at("#av-goal").click();
+  if (!at("#av-wall").textContent.includes("Rafales") || at("#av-wall [data-rock=climb]") || !at("#av-wall [data-rock=downclimb]")) throw Error("Unsafe relay choices during storm");
   if (at("#av-wall [data-belay]")) throw Error("Solo belay");
   at("#av-wall [data-rock=rappel]").click();
+  delete journal.rock.closure;
   journal.rock.action = "rappel";
   tick(live);
   if (!at("#av-goal").disabled || wallOrders.join() !== "climb,rappel") throw Error("Wrong wall orders");
