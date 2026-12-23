@@ -750,11 +750,12 @@ export function walkBanner(s) {
   const active = s.walkRemaining != null;
   const saved = s.adventure && s.suspendedWalk;
   if (!active && !saved) return null;
+  const waiting = s.journal?.following ? "Suivi du partenaire" : "Guidage en pause";
   return {
     active,
     resume: !!saved,
     name: saved || s.walkName || "Destination",
-    detail: saved ? (active ? "Détour · " + dist(s.walkRemaining) : "Guidage en pause") : gpsSummary(s),
+    detail: saved ? (active ? "Détour · " + dist(s.walkRemaining) : waiting) : gpsSummary(s),
   };
 }
 
