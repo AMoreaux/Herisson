@@ -85,6 +85,7 @@ impl Pitch {
         let descending =
             self.end[2] < self.start[2] && !matches!(self.technique, Technique::Rappel);
         let work = ClimbingWork {
+            mental: 1.,
             arms: arms + 0.35 * self.difficulty,
             legs: legs + 0.25 * self.difficulty,
         };
@@ -149,6 +150,7 @@ impl Pitch {
         let rt = &run.rt;
         let (pace, mut work) = self.profile();
         let (speed_factor, economy) = journey.climbing_factors(self.technique, run.clock_s);
+        journey.wall_work(run.clock_s, &mut work);
         work.arms *= economy;
         if matches!(self.technique, Technique::SteepIce) {
             work.legs *= economy;

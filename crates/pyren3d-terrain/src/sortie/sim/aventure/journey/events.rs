@@ -154,16 +154,10 @@ impl Question {
             duration,
             cap,
         };
-        if let Some((verb, stop)) = self.kind.wall_response() {
+        if let Some(plan) = self.kind.wall_response() {
             return vec![
-                response("rest", verb.into(), None, stop, 0.),
-                response(
-                    "slow",
-                    "Progresser à mi-vitesse en paroi".into(),
-                    None,
-                    stop * 3,
-                    0.5,
-                ),
+                response("rest", plan.rest.into(), None, plan.stop, 0.),
+                response("slow", plan.label(), None, plan.duration, plan.speed),
             ];
         }
         let (slow, rest) = match self.kind {
@@ -209,6 +203,9 @@ impl Question {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Effect {
+    // Older moving decisions retain half speed with no extra workload.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    wall_duration: Option<u32>,
     until: u32,
     cap: f64,
     kind: Incident,
@@ -594,6 +591,7 @@ impl Events {
                     Incident::Injury
                 } else {
                     self.effect = Some(Effect {
+                        wall_duration: None,
                         until: now.at + 5,
                         cap: 0.65,
                         kind: Incident::Stumble,
@@ -778,7 +776,8 @@ impl Journey {
             }
             return Value::Null;
         };
-        json!({"title":e.kind.detail().0,"remaining":e.until-run.clock_s,"cap":e.cap})
+        let cap = e.wall_motion(run.clock_s).map_or(e.cap, |m| m.speed);
+        json!({"title":e.kind.detail().0,"remaining":e.until-run.clock_s,"cap":cap})
     }
 
     pub fn decide(
@@ -813,6 +812,8 @@ impl Journey {
             ev.last_answer = Some((v.episode, choice.id));
         }
         ev.effect = Some(Effect {
+            wall_duration: (choice.cap > 0. && q.kind.wall_response().is_some())
+                .then_some(choice.duration),
             until,
             cap: choice.cap,
             kind: q.kind,

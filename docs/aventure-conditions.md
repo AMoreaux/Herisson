@@ -106,7 +106,28 @@ Avec un GPS équipé, **Approche GPS** mène au pied. **Contourner** cherche un 
 
 Dans **Personnage**, les quatre aptitudes en paroi ont cinq rangs et prennent effet immédiatement. Les mètres réels du personnage sur le câble ou le rocher améliorent l’économie des bras. La glace entraîne l’alpinisme, le rocher équipé et le rappel entraînent la technique de corde. Tous ces passages améliorent l’aisance dans le vide. L’essai du sac et la consultation de la carte ne modifient pas la progression.
 
-Les imprévus peuvent concerner les avant-bras, une prise instable, une glissade, des pierres, la corde, le rocher humide ou le vide. Une seule décision peut être ouverte à la fois. Une pause immobilise le personnage, une progression prudente divise son allure en paroi par deux pendant trois fois plus longtemps. Les secours restent accessibles. Le bilan conserve alors la décision de secours. En suivi vérifié, seul le serveur tire l’incident.
+### Décider pendant un incident en paroi
+
+Les incidents ne sont jamais annoncés dans la préparation. En suivi vérifié, seul le serveur tire l’incident. Une seule décision peut être ouverte à la fois. Une fois l’incident survenu, tu peux t’arrêter pour récupérer sur place ou continuer avec un compromis propre au passage. Les secours restent accessibles. Le bilan conserve le choix, y compris un appel aux secours.
+
+Les durées sont en secondes simulées. L’allure est relative à celle que tu aurais au même instant avec le même effort, la même fatigue et les mêmes conditions. Les pourcentages de charge modifient le travail musculaire ou mental à chaque seconde de grimpe. Ils ne retirent aucun point directement aux jauges.
+
+| Incident | Arrêt | Si tu continues | Effet initial sur la charge |
+| --- | ---: | --- | --- |
+| Avant-bras tétanisés | 65 s | Reporter le poids sur les jambes à 55 % pendant 150 s | Bras −35 %, jambes +18 % |
+| Prise instable | 35 s | Éviter la prise à 60 % pendant 90 s | Bras +15 % |
+| Glissade | 45 s | Tester les appuis à 45 % pendant 120 s | Jambes +15 % |
+| Chute de pierres | 60 s | Avancer à 40 % pendant 100 s | Mental +20 % |
+| Corde coincée | 50 s | Libérer la corde en avançant à 50 % pendant 150 s | Bras +20 % |
+| Rocher humide | 45 s | Passer de 35 à 100 % en 180 s | Bras +18 % |
+| Blocage dans le vide | 55 s | Passer de 30 à 100 % en 160 s | Mental +35 % |
+| Glissade retenue | 20 s | Passer de 70 à 100 % en 60 s | Jambes −10 % |
+
+Dans les trois derniers cas, l’allure et la charge reviennent progressivement à la normale. Le décompte suit l’horloge de simulation, y compris à l’arrêt au relais. La pause du jeu le fige. La marche ne subit aucun de ces modificateurs. Une ancienne sauvegarde avec une décision de progression déjà prise conserve sa demi-vitesse sans charge supplémentaire. Les choix ne consomment aucun matériel et ne changent pas le tracé de la voie.
+
+Sur les Dalles claires, le test impose un incident après la première seconde à 65 % d’effort pour isoler son effet. Au bout de 60 s, reporter le poids sur les jambes donne 1,87 m de progression, 9,4 % de fatigue des bras et 1,8 % de fatigue des jambes. L’ancienne réponse à mi-vitesse donne 1,68 m, 14,3 % et 1,5 %. Le test force la tétanie sur un personnage frais pour comparer les réponses. Il ne mesure pas sa probabilité d’apparition.
+
+Pour comparer les effets sur la première longueur des Dalles claires et vérifier la reprise après sauvegarde, lancer `cargo test -p pyren3d-terrain --lib wall_decision_benchmark -- --nocapture`.
 
 La cordée confirmée réduit automatiquement la pénalité de glissade. Le client vérifie la tension à partir des positions horizontales reçues et laisse le joueur revenir vers son partenaire. Le serveur utilise la taille validée du groupe pour le bonus. Le signal **Suis-moi** au relais garde le personnage au repos et utilise la messagerie de la cordée. Il ne commande pas les autres joueurs. Le rappel affiche une corde tendue vers le relais supérieur, sans simulation de balancement.
 
