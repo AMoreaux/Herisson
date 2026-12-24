@@ -309,3 +309,64 @@ test("le plan privé et les étapes validées suivent la sauvegarde sans écrase
   await b.useRemote(remote);
   assert.equal(b.read(), snapshot(1));
 });
+
+test("a compact receipt confirms only the exact submitted bytes, even after a lost reply", async () => {
+  const user = { id: "one", identities: [{ id: "sport", provider: "custom:coros", user_id: "one" }] };
+  const auth = { getSession: async () => ({ data: { session: { user, access_token: "mock" } } }) };
+  const storage = memory(), signal = new AbortController().signal;
+  const raw = character(1), newer = character(2);
+  storage.setItem(saveKey("one"), raw);
+  let snapshot, mode = "lost";
+  const send = async (url, options) => {
+    const fields = JSON.parse(options.body);
+    if (!fields.p_write) {
+      assert.ok(url.endsWith("/adventure_sync"));
+      return Response.json(snapshot);
+    }
+    assert.ok(url.endsWith("/adventure_save"));
+    const { p_write: write, p_adventure: id, p_payload: payload } = fields;
+    snapshot = { id, write, payload, revision: fields.p_revision + 1, conflict: false };
+    if (mode === "lost") {
+      storage.setItem(saveKey("one"), newer);
+      throw new TypeError("disconnected");
+    }
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
+    const payloadSha256 = mode === "corrupt" ? "0".repeat(64) : Buffer.from(hash).toString("hex");
+    return Response.json({ ...snapshot, payload: undefined, payloadSha256 });
+  };
+  const open = () => new SaveReplica("one", storage, fields =>
+    exchange("one", { ...fields, p_session: "session" }, signal, auth, send));
+  await assert.rejects(open().push(), /disconnected/);
+  const resumed = open();
+  assert.equal((await resumed.inspect()).kind, "local");
+  assert.equal(resumed.read(), newer);
+  mode = "corrupt";
+  await assert.rejects(resumed.push(), /non confirmé/);
+  assert.equal(resumed.receipt.revision, 1);
+  const pending = resumed.receipt.pending.write;
+  mode = "ok";
+  assert.equal(await resumed.push(), "Synchronisé");
+  assert.equal(snapshot.write, pending);
+  assert.equal(resumed.receipt.revision, 2);
+  assert.equal((await open().inspect()).kind, "same");
+});
+
+test("only a missing save RPC falls back to the original protocol", async () => {
+  const user = { id: "one", identities: [{ id: "sport", provider: "custom:coros", user_id: "one" }] };
+  const auth = { getSession: async () => ({ data: { session: { user, access_token: "mock" } } }) };
+  const fields = { p_session: "session", p_write: "write", p_adventure: "id", p_payload: character(1), p_revision: 1 };
+  const call = (send) => exchange("one", fields, new AbortController().signal, auth, send);
+  const conflict = { revision: 3, conflict: true, payload: character(8), write: "other", id: "id" };
+  const urls = [];
+  assert.deepEqual(await call(async url => {
+    urls.push(url.split("/").pop());
+    return urls.length === 1 ? Response.json({ code: "PGRST202" }, { status: 404 }) : Response.json(conflict);
+  }), conflict);
+  assert.deepEqual(urls, ["adventure_save", "adventure_sync"]);
+  let calls = 0;
+  await assert.rejects(call(async () => {
+    calls++;
+    return Response.json({ code: "42501" }, { status: 403 });
+  }));
+  assert.equal(calls, 1);
+});

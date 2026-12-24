@@ -56,6 +56,15 @@ Dans **Mes partages**, chaque résultat accepté est privé à l’origine. **Pu
 
 Le poids affiché sur demande correspond à la charge au départ du tronçon, équipement porté et eau compris. **Partager le fantôme** est une autorisation distincte, limitée aux segments et ascensions solo. **Retirer le fantôme** conserve le chrono. **Retirer le chrono** masque aussi le poids et la trace. Les traces d’expédition complète et de cordée restent privées.
 
+### Réduire les transferts Supabase
+
+La [migration des réponses compactes](../supabase/migrations/20261224155823_adventure_egress.sql) ajoute deux fonctions au mode historique. Elles appellent les procédures existantes avec les droits de l’appelant. Les anciennes versions du jeu gardent leurs réponses complètes. Si PostgREST ne connaît pas encore la nouvelle fonction, le client reprend le protocole précédent uniquement pour une erreur de fonction absente.
+
+- Après une écriture, `adventure_save` confirme la révision, le personnage, l’identifiant d’écriture et l’empreinte SHA-256 du texte enregistré. [Le navigateur](../crates/pyren3d-viewer/adventure-sync.js) vérifie les octets envoyés sans réencoder le JSON. En cas de conflit, le serveur conserve la réponse complète. Si la réponse se perd, la prochaine lecture compare l’identifiant et l’empreinte à ceux de l’écriture en attente.
+- Pour chaque lot vérifié, [le serveur](../server/adventure.mjs) relit le journal privé. Une instance garde au plus 32 points de reprise compressés de 512 Kio chacun, séparés par compte et personnage. Seule une empreinte confirmée par `adventure_verified_read` permet de réutiliser ces octets. L’heure, le sac, les échanges, la cordée et les droits sont relus même si la révision est identique. Un redémarrage ou un changement d’instance entraîne une lecture complète.
+
+Le [mode Cloudflare](aventure-relais.md) importe les sauvegardes complètes à la première admission. Ces optimisations ne changent ni son journal ni la gestion des coupures. Pour vérifier le mode Supabase sur une base temporaire, exécuter `bash scripts/test-adventure-verified.sh`. Le test compare les tailles des réponses JSON avant compression HTTP. Avec Docker, `node scripts/test-adventure-online.mjs --ten` vérifie les appels PostgREST de dix comptes locaux.
+
 ### Compatibilité des sauvegardes vérifiées
 
 Au départ, le [moteur](../crates/pyren3d-terrain/src/bin/adventure/version.rs) enregistre dans la sauvegarde privée les versions du format, du moteur et des règles, ainsi que les références du terrain et du catalogue. Le sommeil renouvelle l’identifiant de la sortie et conserve ces références. Les sommes de contrôle CRC32 couvrent les tuiles des niveaux 0 à 4, les paramètres de projection, les données géographiques utilisées et le catalogue embarqué. Elles détectent les changements de contenu, y compris une modification de mise en forme. Elles ne servent pas à authentifier la sauvegarde.
