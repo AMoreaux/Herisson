@@ -523,8 +523,10 @@ impl Journey {
                     winter: Winter::Glacier,
                     theta_deg: f64::from(c.terrain & 127),
                 };
-                self.practice
-                    .glacier_step(step, need_at(&Params::v1().materiel, ground));
+                self.practice.glacier_step(
+                    self.outing.credit(point, step),
+                    need_at(&Params::v1().materiel, ground),
+                );
             }
         }
     }

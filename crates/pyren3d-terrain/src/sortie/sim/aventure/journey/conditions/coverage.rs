@@ -292,3 +292,21 @@ fn recalculate_resume_and_turn_back_keep_the_crossing() {
     j.advance_crossing([3248., -2500.], [3350., -2500.], true);
     assert_eq!(j.route_info(&run, &[b, c])["longestIceM"], 2.);
 }
+
+#[test]
+fn glacier_practice_caps_loops_without_shortening_the_crossing() {
+    let (mut j, run) = setup();
+    let (a, b) = ([2901., -2500.], [2906., -2500.]);
+    for _ in 0..2 {
+        j.advance_crossing(a, b, true);
+        j.advance_crossing(b, a, true);
+    }
+    let before = j.practice.ui();
+    let mut j: Journey = serde_json::from_slice(&serde_json::to_vec(&j).unwrap()).unwrap();
+    for _ in 0..34 {
+        j.advance_crossing(a, b, true);
+        j.advance_crossing(b, a, true);
+    }
+    assert_eq!(before, j.practice.ui());
+    assert_eq!(j.route_info(&run, &[a, b])["minimum"], 3);
+}
