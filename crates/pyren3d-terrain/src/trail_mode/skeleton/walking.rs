@@ -1,0 +1,227 @@
+//! Grounded walking in Aventure. The clip supplies cadence and body motion.
+//! Plan both shoes first so the two legs share a single reachable pelvis.
+use super::{Pose, Rig};
+use crate::vegetation::smoothstep;
+use glam::{Mat4, Quat, Vec3};
+
+#[derive(Clone, Copy)]
+pub struct WalkFrame {
+    pub model: Mat4,
+    pub phase: f32,
+    pub dt: f32,
+    /// Expected horizontal travel per full gait cycle, in metres.
+    pub stride: f32,
+}
+
+#[derive(Default)]
+pub struct WalkContacts {
+    previous: Option<WalkFrame>,
+    plants: [Option<Plant>; 2],
+    drop: f32,
+}
+
+#[derive(Clone, Copy)]
+struct Plant {
+    origin: Vec3,
+    forward: Vec3,
+    grade: f32,
+    bank: f32,
+}
+
+#[derive(Clone, Copy)]
+struct Shoe {
+    ankle: Vec3,
+    tilt: Quat,
+}
+
+pub(super) const HEEL: Vec3 = Vec3::new(0., -0.106, -0.05);
+pub(super) const TOE: Vec3 = Vec3::new(0., -0.106, 0.236);
+
+impl WalkContacts {
+    fn shoe(
+        &mut self,
+        i: usize,
+        frame: WalkFrame,
+        inverse: Mat4,
+        ground: &impl Fn(f32, f32) -> f32,
+    ) -> Shoe {
+        let t = (frame.phase + 0.5 * i as f32).fract();
+        let side = if i == 0 { 1. } else { -1. };
+        // Heel strike at zero, roll over the toe, then swing to the next heel.
+        let swing = smoothstep(0.50, 1., t);
+        let travel = (0.22 - t) * frame.stride;
+        let mut base = Vec3::new(side * 0.098, 0., travel);
+        let mut yaw = 0.;
+        let mut lock = 0.;
+        let plant = &mut self.plants[i];
+        if let Some(p) = *plant {
+            let at = inverse.transform_point3(p.origin);
+            let dir = inverse.transform_vector3(p.forward);
+            let delta = (at - base).with_y(0.);
+            // On accelerated traversals the body may outrun the foot.
+            // Yield gradually beyond six centimetres of correction. Keep
+            // the same anchor until lift-off instead of repeatedly replanting.
+            lock = 1. - smoothstep(0.50, 0.79, t);
+            let extra = (delta.length() - 0.06).max(0.);
+            let limit = 0.06 + 0.035 * (1. - (-extra / 0.035).exp());
+            base += delta.clamp_length_max(limit) * lock;
+            yaw = dir.x.atan2(dir.z).clamp(-0.45, 0.45) * lock;
+            if lock == 0. {
+                *plant = None;
+            }
+        }
+        base.z += swing * frame.stride;
+        let heading = Quat::from_rotation_y(yaw);
+        let sample = |x, z| {
+            let p = base + heading * Vec3::new(x, 0., z);
+            ground(p.x, p.z)
+        };
+        let mut grade = ((sample(0., TOE.z) - sample(0., HEEL.z)) / (TOE.z - HEEL.z)).atan();
+        let mut bank = ((sample(0.09, 0.08) - sample(-0.09, 0.08)) / 0.18).atan();
+        if let Some(p) = *plant {
+            grade += (p.grade - grade) * lock;
+            bank += (p.bank - bank) * lock;
+        } else if t < 0.50 {
+            *plant = Some(Plant {
+                origin: frame.model.transform_point3(base),
+                forward: frame.model.transform_vector3(Vec3::Z),
+                grade,
+                bank,
+            });
+        }
+        let fly = smoothstep(0.50, 0.74, t) - smoothstep(0.74, 1., t);
+        let climb = smoothstep(0., 0.55, grade);
+        let roll = (0.49 + 0.06 * climb - 0.04 * smoothstep(0., 0.5, -grade))
+            * smoothstep(0.18, 0.55, t)
+            * (1. - smoothstep(0.66, 0.94, t));
+        let heel = (0.16 - 0.13 * climb) * (1. - smoothstep(0., 0.13, t) + smoothstep(0.86, 1., t));
+        let support = heading
+            * Quat::from_rotation_z(bank.clamp(-0.21, 0.21) * (1. - 0.87 * fly))
+            * Quat::from_rotation_x((-grade).clamp(-0.13, 0.46) * (1. - fly));
+        let tilt = support * Quat::from_rotation_x(roll - heel);
+        let heel_weight = 1. - smoothstep(0.14, 0.18, t) + smoothstep(0.7, 0.95, t);
+        let pivot = TOE.lerp(HEEL, heel_weight);
+        let mut ankle = base + support * pivot - tilt * pivot;
+        // Test the edges as well as the centre. On a cross slope the shoe
+        // can rest on its uphill edge without twisting the ankle to match it.
+        ankle.y = f32::NEG_INFINITY;
+        for z in [HEEL.z, 0.09, TOE.z] {
+            for x in [-0.05, 0.05] {
+                let edge = tilt * Vec3::new(x, HEEL.y, z);
+                ankle.y = ankle
+                    .y
+                    .max(ground(ankle.x + edge.x, ankle.z + edge.z) - edge.y);
+            }
+        }
+        ankle.y += (0.068 + 0.034 * climb) * fly;
+        Shoe { ankle, tilt }
+    }
+
+    pub fn fit(
+        &mut self,
+        rig: &Rig,
+        pose: &mut Pose,
+        mut frame: WalkFrame,
+        ground: impl Fn(f32, f32) -> f32,
+    ) {
+        let inverse = frame.model.inverse();
+        if let Some(old) = self.previous {
+            let delta = inverse * old.model;
+            if delta.w_axis.truncate().length() > 0.6
+                || delta.z_axis.z < 0.7
+                || (frame.phase - old.phase).rem_euclid(1.) > 0.35
+            {
+                *self = Self::default();
+            } else if frame.stride == 0. {
+                frame.stride = old.stride;
+            } else {
+                // In particular, do not stretch the last stride when speed
+                // drops to zero before the walking clip has blended out.
+                frame.stride =
+                    old.stride + (frame.stride - old.stride) * (1. - (-12. * frame.dt).exp());
+            }
+        }
+        let shoes = [0, 1].map(|i| self.shoe(i, frame, inverse, &ground));
+        let g = rig.globals(pose);
+        let at = |i: usize| g[i].w_axis.truncate();
+        // Transfer weight over the planted shoe. Limit lowering by the
+        // longer reach, and ease the return after the trailing toe lifts.
+        let uphill = smoothstep(0., 0.58, ground(0., 0.5) - ground(0., -0.5));
+        let mut shift = Vec3::new(0., 0.082 * uphill, 0.055 * uphill)
+            + Vec3::X * (0.012 * (frame.phase * std::f32::consts::TAU).sin());
+        let mut drop = 0f32;
+        for (leg, shoe) in rig.legs.iter().zip(shoes) {
+            let hip = at(leg.thigh);
+            let knee = at(leg.calf);
+            let reach = 0.969 * (hip.distance(knee) + knee.distance(at(leg.foot)));
+            let d = hip + shift - shoe.ankle;
+            let height = (reach * reach - d.x * d.x - d.z * d.z).max(0.).sqrt();
+            drop = drop.max(d.y - height);
+        }
+        let wanted = drop.min(0.2);
+        self.drop =
+            (self.drop + (wanted - self.drop) * (1. - (-6. * frame.dt).exp())).max(wanted - 0.008);
+        shift.y -= self.drop;
+        pose.t[rig.pelvis] += rig.parent_rotation(&g, rig.pelvis).inverse() * shift;
+        for (i, (leg, mut shoe)) in rig.legs.iter().zip(shoes).enumerate() {
+            let side = if i == 0 { 1. } else { -1. };
+            let pole = Vec3::new(side * 0.11, 0., 1.);
+            let hip = at(leg.thigh) + shift;
+            let knee = at(leg.calf);
+            let lengths = [at(leg.thigh).distance(knee), knee.distance(at(leg.foot))];
+            // Keep the shin-to-shoe angle roughly between 63 and 117 degrees.
+            // Re-evaluate the knee as the heel moves around the same toe.
+            let pivot = shoe.ankle + shoe.tilt * TOE;
+            for _ in 0..3 {
+                let knee = Rig::joint_target(hip, shoe.ankle, pole, lengths);
+                let angle = (knee - shoe.ankle).angle_between(shoe.tilt * Vec3::Z);
+                let turn = angle.clamp(1.10, 2.05) - angle;
+                if turn.abs() < 0.001 {
+                    break;
+                }
+                shoe.tilt *= Quat::from_rotation_x(turn);
+                shoe.ankle = pivot - shoe.tilt * TOE;
+            }
+            rig.reach_for(pose, [leg.thigh, leg.calf, leg.foot], shoe.ankle, pole, 1.);
+            let solved = rig.globals(pose);
+            let foot =
+                Quat::from_mat4(&(solved[leg.foot] * rig.inverse_bind[leg.foot])).normalize();
+            rig.rotate_global(pose, &solved, leg.foot, shoe.tilt * foot.inverse());
+            // The rigid boot already rolls around its sole. Applying the
+            // clip's toe bend again would lift the forefoot off the ground.
+            if let Some(toe) = leg.toe {
+                pose.r[toe] = rig.rest.r[toe];
+            }
+        }
+        self.previous = Some(frame);
+    }
+}
+
+impl WalkFrame {
+    /// Match the visible travel at walking speed, including the Adventure
+    /// clock. Cap the cycle rate before the feet start to flicker at speed.
+    pub fn pace(rig: &Rig, speed: f64, slope: f64, multiplier: f64) -> (f64, f32) {
+        let travel = speed * multiplier;
+        let rate = (travel / Self::stride(slope)).clamp(0.36, 1.75);
+        let clip = &rig.clips[1];
+        let base = super::super::anim::clip_rate(speed, f64::from(clip.speed_mps))
+            / f64::from(clip.duration);
+        (rate / base, (travel / rate).clamp(0.06, 1.22) as f32)
+    }
+
+    pub(super) fn stride(slope: f64) -> f64 {
+        1.15 - 0.21 * (slope.abs() / 25.).min(1.)
+    }
+}
+
+impl Rig {
+    /// Preserve the independent head, arms and pack during a gait transition.
+    pub fn blend_walk(&self, pose: &mut Pose, target: &Pose, weight: f32) {
+        pose.t[self.pelvis] = pose.t[self.pelvis].lerp(target.t[self.pelvis], weight);
+        for leg in self.legs {
+            for j in [leg.thigh, leg.calf, leg.foot].into_iter().chain(leg.toe) {
+                pose.r[j] = pose.r[j].slerp(target.r[j], weight);
+            }
+        }
+    }
+}

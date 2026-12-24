@@ -12,6 +12,8 @@ pub use clearance::ClimbStep;
 mod footholds;
 pub use footholds::Footholds;
 pub mod gesture;
+mod walking;
+pub use walking::{WalkContacts, WalkFrame};
 
 use super::anim::AnimWeights;
 use super::glb::{Glb, Track, Trs};
@@ -41,6 +43,7 @@ struct Leg {
     thigh: usize,
     calf: usize,
     foot: usize,
+    toe: Option<usize>,
 }
 
 /// The same stroke clock and entry blend are used by local and remote bodies.
@@ -182,6 +185,7 @@ impl Rig {
                 thigh: find(&format!("thigh_{side}"))?,
                 calf: find(&format!("calf_{side}"))?,
                 foot: find(&format!("foot_{side}"))?,
+                toe: find(&format!("ball_{side}")).ok(),
             })
         };
         let mut clips = Vec::new();
@@ -1963,6 +1967,149 @@ mod tests {
                 clearance.iter().all(|h| *h > 0.08),
                 "{speed}: {clearance:?}"
             );
+        }
+    }
+
+    #[test]
+    fn walking_rolls_from_heel_to_toe_without_sliding_or_locking_the_knee() {
+        use super::super::anim::descent_posture;
+        let (asset, rig) = rig();
+        let mesh = &asset.meshes[0];
+        let shoes = mesh
+            .joints
+            .iter()
+            .enumerate()
+            .filter_map(|(i, j)| {
+                let name = &rig.names[j[0] as usize];
+                (name.starts_with("foot_") || name.starts_with("ball_")).then_some(i)
+            })
+            .collect::<Vec<_>>();
+        assert!(!shoes.is_empty());
+        for (slope, cross) in [(0_f64, 0_f32), (25., 0.), (-25., 0.), (0., 25.), (0., -25.)] {
+            // One metre of visible travel per second on the real Aventure clock.
+            let speed = 1. / crate::aventure::SPEED;
+            let (pace, stride) = WalkFrame::pace(&rig, speed, slope, crate::aventure::SPEED);
+            let weights = target_weights(speed, slope);
+            let ground =
+                |x: f32, z: f32| cross.to_radians().tan() * x + slope.to_radians().tan() as f32 * z;
+            let (drop, lean) = descent_posture(slope, true);
+            for fps in [30, 60, 120] {
+                let mut walk = WalkContacts::default();
+                let mut phases = [0.; 4];
+                let mut contact = [None; 2];
+                let mut last = [None; 2];
+                let dt = 1. / fps as f32;
+                for frame in 0..2 * fps {
+                    let z = frame as f32 * dt;
+                    let model = Mat4::from_translation(Vec3::new(0., ground(0., z), z));
+                    let phase = phases[1];
+                    let mut pose = rig.blend(weights, phases);
+                    rig.advance_phases(&mut phases, weights, speed, dt.into(), pace);
+                    rig.apply_posture(&mut pose, drop as f32, lean as f32);
+                    walk.fit(
+                        &rig,
+                        &mut pose,
+                        WalkFrame {
+                            model,
+                            phase,
+                            dt,
+                            stride,
+                        },
+                        ground,
+                    );
+                    let g = rig.globals(&pose);
+                    let skin = rig
+                        .skin_matrices(&pose)
+                        .iter()
+                        .map(Mat4::from_cols_array)
+                        .collect::<Vec<_>>();
+                    let gap = shoes
+                        .iter()
+                        .map(|&i| {
+                            let p = skinned_vertex(mesh, &skin, i);
+                            p.y - ground(p.x, p.z)
+                        })
+                        .fold(f32::INFINITY, f32::min);
+                    assert!(
+                        (-0.005..0.025).contains(&gap),
+                        "sole {gap} at {slope}/{cross}, {phase}"
+                    );
+                    for (i, leg) in rig.legs.iter().enumerate() {
+                        let t = (phase + 0.5 * i as f32).fract();
+                        let [hip, knee, ankle] =
+                            [leg.thigh, leg.calf, leg.foot].map(|j| g[j].w_axis.truncate());
+                        let tilt = skin[leg.foot];
+                        let flex = (knee - ankle)
+                            .angle_between(tilt.transform_vector3(Vec3::Z))
+                            .to_degrees();
+                        let bend = (hip - knee).angle_between(ankle - knee).to_degrees();
+                        assert!(
+                            (60.0..120.).contains(&flex),
+                            "ankle {flex} at {slope}/{cross}, {t}"
+                        );
+                        assert!(
+                            (72.0..163.).contains(&bend),
+                            "knee {bend} at {slope}/{cross}, {t}"
+                        );
+                        let bank = tilt.transform_vector3(Vec3::X).y.abs();
+                        assert!(bank < 0.212 && (!(0.71..0.77).contains(&t) || bank < 0.05));
+                        if let Some(old) = last[i].replace(knee) {
+                            assert!(
+                                knee.distance(old) < dt * 3.8,
+                                "knee jump at {slope}/{cross}, {t}"
+                            );
+                        }
+                        let pivot = if (0.22..0.49).contains(&t) {
+                            Some(walking::TOE)
+                        } else if slope == 0. && cross == 0. && t < 0.12 {
+                            Some(walking::HEEL)
+                        } else {
+                            None
+                        };
+                        if let Some(point) = pivot {
+                            let planted =
+                                model.transform_point3(ankle + tilt.transform_vector3(point));
+                            let fixed = contact[i].get_or_insert(planted);
+                            assert!(
+                                planted.distance(*fixed) < 0.002,
+                                "drift at {slope}/{cross}, {t}: {}",
+                                planted.distance(*fixed)
+                            );
+                        } else {
+                            contact[i] = None;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn walking_releases_old_contacts_on_a_jump_or_turn() {
+        let (_, rig) = rig();
+        for model in [
+            Mat4::from_translation(Vec3::X * 100.),
+            Mat4::from_rotation_y(1.6),
+        ] {
+            let mut walk = WalkContacts::default();
+            let solve = |walk: &mut WalkContacts, model, phase| {
+                let mut pose = rig.sample(1, phase);
+                walk.fit(
+                    &rig,
+                    &mut pose,
+                    WalkFrame {
+                        model,
+                        phase,
+                        dt: 0.016,
+                        stride: 1.,
+                    },
+                    |x, z| 0.32 * x - 0.28 * z,
+                );
+                pose
+            };
+            solve(&mut walk, Mat4::IDENTITY, 0.2);
+            let fresh = solve(&mut WalkContacts::default(), model, 0.21);
+            assert_eq!(solve(&mut walk, model, 0.21), fresh);
         }
     }
 
