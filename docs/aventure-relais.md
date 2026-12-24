@@ -1,10 +1,43 @@
 # Aventure à plusieurs avec Cloudflare Workers Free
 
+## Expéditions sans appel à Supabase pendant le jeu
+
+Avec `HERISSON_EXPEDITIONS=cloudflare` à la compilation du viewer, le [client Aventure](../crates/pyren3d-viewer/adventure-cloud.js) ouvre un canal de commandes distinct du relais de positions. Sans cette variable, le site garde le parcours historique décrit plus bas. La version du cache hors ligne tient compte de ce choix.
+
+1. Avant d'entrer dans Aventure, [le serveur](../server/adventure-cloud.mjs) vérifie le compte Supabase. Si le [journal du massif](../multiplayer/session.mjs) ne connaît pas encore ce compte, le serveur importe sa sauvegarde courante et son dernier état vérifié éventuel. Le journal conserve la chaîne JSON de la sauvegarde, y compris les entiers de 64 bits. Une erreur de lecture bloque l'import. Un prêt en cours doit être soldé sur l'ancien service avant la bascule.
+2. Le navigateur reçoit un jeton de jeu valable sept jours dans cet onglet. Le Worker vérifie l'origine et l'empreinte du jeton. L'onglet suspend le rafraîchissement Supabase. La reprise de `/#aventure` après rechargement exige le même compte local et une nouvelle validation par le Worker. Fermer l'onglet, quitter Aventure ou laisser expirer le jeton impose une nouvelle admission. La déconnexion explicite révoque le jeton du jeu si le serveur est joignable. Une révocation externe du compte ne se propage pas instantanément.
+3. Le Durable Object SQLite nommé `journal` gère les sessions exclusives de 90 secondes, les sauvegardes, cinq points de restauration, les places, [les groupes](../multiplayer/teams.mjs), les transferts et les records. Les deux inventaires changent dans la même transaction. Le second objet `maladeta-v2` diffuse les positions et les messages visuels. Les places de l'ancien relais restent isolées. Les clients des deux versions ne peuvent pas jouer ensemble.
+4. Le suivi vérifié envoie les commandes au journal, qui appelle le moteur Rust sur Vercel. Le navigateur ne reçoit jamais le point de reprise privé. Le journal contrôle de nouveau la session, le personnage, la révision, le sac et la cordée avant d'accepter un calcul. Un nouvel envoi de la même commande confirmée rend la même réponse. Une présence temporairement absente suspend la vérification d'une traversée encordée. Les partenaires disposent de 180 secondes pour revenir.
+5. Les [résultats](../multiplayer/scores.mjs) sont privés jusqu'à l'accord de chacun. Pour une traversée collective, le journal vérifie les contrôles à moins d'une minute d'écart et la distance entre voisins pendant les périodes de mouvement. La nuit ne demande aucune position. Le retrait d'un accord retire le résultat du tableau immédiatement. Le journal sert le classement même sans D1.
+
+Les anciens classements, les archives antérieures et les preuves de cordée en attente restent dans Supabase. Ils ne sont pas recopiés dans le nouveau tableau. Planifier la transition entre deux expéditions, après la restitution des prêts et la fin des traversées collectives. Les nouvelles sauvegardes ne sont pas répliquées dans PostgreSQL. Un retour à la version précédente après de nouvelles écritures exige de réconcilier les données sous peine de présenter une ancienne progression. Ne pas faire fonctionner les deux versions en parallèle pour un même compte.
+
+### Préparer une activation Workers Free
+
+- Conserver le Worker et la classe SQLite du [fichier Wrangler](../multiplayer/wrangler.jsonc). Vérifier Workers Free et l'origine HTTPS exacte du jeu dans `ORIGIN`. Conserver `RELAY_SECRET`. Aucun forfait payant ni nouvelle migration Supabase ne sont requis.
+- Générer un secret dédié de 32 octets aléatoires en hexadécimal minuscule. Renseigner la même valeur dans `EDGE_SECRET` sur le Worker et `AVENTURE_EDGE_SECRET` sur Vercel. Utiliser uniquement les gestionnaires de secrets. Sur Vercel, renseigner `AVENTURE_EDGE_URL` avec `https://<worker>.<sous-domaine>.workers.dev`, sans chemin. Conserver `AVENTURE_SECRET` pour importer le suivi historique.
+- Le miroir D1 est facultatif. Pour le préparer, associer une base D1 gratuite au Worker avec la liaison `BOARD` et appliquer [le schéma](../multiplayer/board.sql). Le journal y exporte les résumés publics et les retraits avec leur révision. Une erreur laisse l'export en attente de la prochaine consultation du classement. Le miroir ne doit pas être exposé directement car il peut être en retard sur un retrait.
+- Après autorisation de publication, mettre à jour le Worker et le serveur avant d'activer la variable de dépôt `HERISSON_EXPEDITIONS` à `cloudflare` pour la construction du site. La CI du site ne publie pas le Worker. Vérifier l'admission sur un compte de test, bloquer Supabase dans le navigateur, contrôler la reprise avec le même onglet et consulter les journaux côté serveur sans enregistrer de jetons, d'en-têtes ni de sauvegardes.
+
+### Reproduire les contrôles du journal
+
+Après installation des dépendances décrites plus bas, avec les tuiles en place et Chrome installé, exécuter depuis la racine du dépôt.
+
+```sh
+cargo build --locked --release --bin adventure
+(cd crates/pyren3d-viewer && HERISSON_EXPEDITIONS=cloudflare trunk build --release)
+(cd multiplayer && HERISSON_NATIVE_REPLAY=1 HERISSON_VIEWER=1 npm test)
+```
+
+Le [banc du journal](../multiplayer/journal.test.mjs) utilise workerd, SQLite et D1 locaux. Chromium et WebKit mobile échangent de l'eau, se déconnectent, reprennent le suivi et contrôlent les accords de publication. Les preuves des deux étapes sont simulées dans ce scénario. Un test distinct soumet une marche au véritable moteur Rust. Le viewer compilé est essayé sur Chrome aux formats ordinateur et téléphone avec les accès Supabase bloqués et une admission de test. Ces essais ne mesurent ni la capacité du forfait en production ni la durée réelle d'une traversée.
+
+## Relais historique avec décisions SQL
+
 Le [Worker du massif](../multiplayer/worker.mjs) relie les dix places de la Maladeta au même Durable Object. Chaque joueur visible ouvre une connexion WebSocket. La présence, les tenues publiques, les annonces du refuge, les invitations et les positions des partenaires passent par cette connexion. Les invitations, découvertes et gestes ciblés vont uniquement aux destinataires indiqués.
 
 Le [client](../crates/pyren3d-viewer/adventure-relay.js) garde le dernier point privé pendant 1,5 s au maximum pour afficher et suivre le partenaire. Ensuite il utilise la dernière position du groupe renvoyée par PostgreSQL. À l'arrêt, il espace les points identiques. Les positions publiques du massif restent espacées d'au moins deux secondes. Les préférences de visibilité et les joueurs masqués continuent de s'appliquer.
 
-## Garanties de jeu
+### Garanties de jeu
 
 - [La migration](../supabase/migrations/20261224110000_adventure_relay.sql) conserve les fonctions historiques. La base vérifie le compte, le personnage et la session avant de signer un ticket de place valable 30 secondes au maximum. Le jeu renouvelle la place toutes les 12 secondes. Le navigateur transmet le ticket dans la négociation WebSocket, sans jeton de compte dans la connexion au relais.
 - Seule une réponse du serveur de groupe peut ouvrir le flux de positions privées. Le ticket de groupe expire en trois secondes au plus. Il est lié à la place, à la session, à la cordée et à sa composition. Un changement de membres sépare les nouveaux tickets des anciens. Les autorisations déjà accordées peuvent rester valides jusqu'à leur échéance. Le relais ne conserve aucun historique de marche.
@@ -27,7 +60,7 @@ npx --no-install wrangler deploy --dry-run
 
 Le [banc](../multiplayer/worker.test.mjs) utilise workerd via Miniflare et le serveur PostgreSQL temporaire du [test de cordée](../scripts/test-adventure-party.sh). Il vérifie les refus, le renouvellement des droits, dix connexions réparties en trois groupes, puis un duo Chromium et WebKit mobile. Les personnages et le pont HTTP vers les fonctions SQL sont simulés. Les fonctions PostgreSQL, les tickets et les WebSockets sont réels. Le banc ne contacte aucun compte de jeu. Le [banc Supabase](aventure-reseau.md) reste disponible pour la configuration historique.
 
-## Activation et retour arrière
+## Activation et retour arrière du relais historique
 
 L'installation de la migration seule laisse Supabase Realtime actif. Aucun déploiement Cloudflare n'est lancé en CI. Réserver les opérations suivantes à un environnement dont la publication est autorisée.
 
@@ -42,3 +75,5 @@ L'installation de la migration seule laisse Supabase Realtime actif. Aucun dépl
 Consulter les [limites Workers](https://developers.cloudflare.com/workers/platform/limits/) et la [tarification Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/). Le forfait gratuit est partagé au niveau du compte. Il inclut 100 000 requêtes Durable Objects et 13 000 Go-secondes par jour. Pour le calcul des requêtes, 20 messages WebSocket entrants comptent pour une unité, hors ouvertures. Les envois sortants ne sont pas décomptés. Les métriques brutes affichent les messages avant pondération.
 
 À dix marcheurs pendant quatre heures de marche stable, compter environ 40 200 unités pour les positions privées, les renouvellements privés, les positions publiques et les renouvellements de place. Cette estimation suppose respectivement un envoi toutes les 0,24, 1,2, 2 et 12 secondes par joueur. Ajouter les ouvertures, les actions et les contrôles plus fréquents en terrain technique. Le Worker utilise l'hibernation WebSocket, sans minuteur serveur ni écriture de position dans SQLite. Au dépassement d'un quota gratuit, le service peut refuser les connexions jusqu'au renouvellement journalier à minuit UTC. Il n'y a pas de garantie de disponibilité continue.
+
+Le journal ajoute les connexions et les commandes de jeu à cette estimation du relais historique. Les deux objets utilisent les WebSockets avec hibernation. Le forfait gratuit inclut 100 000 lignes SQLite écrites par jour sur l'ensemble du compte. Un lot de marche vérifié en cordée écrit normalement deux lignes, le point de reprise et les preuves de proximité. À dix joueurs envoyant chacun un lot toutes les 3,5 secondes pendant quatre heures, cela représente environ 82 300 écritures avant les sauvegardes, les renouvellements, les changements de groupe et les éventuels découpages des grands états. Surveiller les lignes lues et écrites, les requêtes et la durée. Une limite atteinte peut interrompre les confirmations en ligne. Conserver la sauvegarde locale. Le client ne bascule pas sur Supabase pour valider un score.

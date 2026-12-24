@@ -1,3 +1,4 @@
+import { cloudSession, cloudEnabled } from "./adventure-cloud.js";
 // Player positions are advisory. Transfers, party membership and summit
 // credit never depend on the displayed position or an invitation packet.
 import { accountId } from "./access.js";
@@ -335,7 +336,9 @@ function showMessage(state, from, gesture) {
 }
 
 export function connectPeople(owner, lifetime, eligible) {
-  if (lifetime.aborted || owner !== accountId() || !currentClient()) return;
+  const cloud = cloudSession(owner);
+  if (cloudEnabled() && !cloud) return;
+  if (lifetime.aborted || owner !== accountId() || (!cloud && !currentClient())) return;
   const state = {
     owner,
     session: crypto.randomUUID(),
@@ -382,6 +385,7 @@ export function connectPeople(owner, lifetime, eligible) {
       p_session: state.session,
       p_leave: leave,
     };
+    if (cloud) return cloud.rpc("seat", args, lifetime);
     if (!legacy && !leave) {
       const result = await client.rpc("adventure_massif", args);
       // A cached viewer may run against a database predating this migration.
@@ -575,15 +579,15 @@ export function connectPeople(owner, lifetime, eligible) {
     }
     const id = state.id;
     try {
-      const { data } = await client.auth.getSession();
-      if (!wanted() || data?.session?.user?.id !== owner || !member(data.session.user)) throw Error("session");
+      const data = cloud ? null : (await client.auth.getSession()).data;
+      if (!wanted() || (!cloud && (data?.session?.user?.id !== owner || !member(data.session.user)))) throw Error("session");
       const { data: admission, error } = await rpc(false);
       const seat = admission?.seat ?? admission;
       if (!wanted() || state.id !== id) return;
       if (error || !Number.isInteger(seat)) throw Error("seat");
       if (seat < 0) {
         // A refusal alone doesn't tell us whether this account already holds a seat.
-        const { data: mine, error: lookupError } = await client.rpc("adventure_admitted");
+        const { data: mine, error: lookupError } = cloud ? { data: !!admission.mine } : await client.rpc("adventure_admitted");
         if (!wanted() || state.id !== id) return;
         if (lookupError || typeof mine !== "boolean") throw Error("admission");
         return retry(
@@ -597,6 +601,7 @@ export function connectPeople(owner, lifetime, eligible) {
       if (channel && (state.world.seat !== seat || admission.endpoint !== state.relay?.endpoint)) return retry("Changement de relais…");
       if (state.relay) state.relay.renew(admission.ticket);
       else if (!channel) {
+        if (cloud && !admission.endpoint) throw Error("admission");
         if (!admission.endpoint) await client.realtime.setAuth(data.session.access_token);
         if (wanted() && state.id === id) subscribe(id, seat, admission);
       }

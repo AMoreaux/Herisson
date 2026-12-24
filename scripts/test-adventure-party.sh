@@ -93,7 +93,7 @@ end $$;
 \i scripts/test-adventure-relay.sql
 SQL
 if [[ "${1:-}" == "--relay" ]]; then
-  (cd multiplayer && HERISSON_TEST_SOCKET="$prefix" node --test worker.test.mjs)
+  (cd multiplayer && node build-terrain.mjs --check && HERISSON_TEST_SOCKET="$prefix" node --test worker.test.mjs journal.test.mjs)
   exit
 fi
 psql -X -v ON_ERROR_STOP=1 -h "$prefix" -U test_admin postgres <<'SQL'
