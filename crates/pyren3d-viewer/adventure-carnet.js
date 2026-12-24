@@ -3,7 +3,7 @@ import { nextGoals } from "./adventure-feed.js";
 import { refuge } from "./adventure-services.js";
 import { esc } from "./course.js";
 import { challenges, expeditions } from "./adventure-expeditions.js";
-import { accessText, questArt, actions, button, clock, conditionsSource, date, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
+import { accessText, iceDistance, questArt, actions, button, clock, conditionsSource, date, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
 import { art, fieldCharacter, itinerary, inventory, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
 
 export { clock, drops, metres, num } from "./adventure-ui.js";
@@ -89,7 +89,7 @@ export function routePreview(r) {
       : limits.reason
         ? note(limits.reason)
         : "") +
-    (limits.crossingM ? note(metres(limits.crossingM) + " sur les emprises de glace.") : "") +
+    iceDistance(limits) +
     conditionsSource(limits) +
     (r.metres > 0 ? routeKit(limits, r.seconds, r.daylightS) + supplies(r.supplies) : "")
   );
@@ -111,10 +111,7 @@ function passages(s) {
       ) +
       row("Tronçon étudié", metres(p.distanceM) + " · versant jusqu’à " + num(p.slope, 1) + "°") +
       (p.passage ? row(p.passage, p.surface) : "") +
-      (p.crossingM ? note(metres(p.crossingM) + " sur les emprises de glace.") : "") +
-      (p.estimatedCrossing
-        ? note("Aucune traversée de référence. L’étendue de glace est estimée à partir du contour.")
-        : "") +
+      iceDistance(p) +
       note(kit(p) ? "Matériel conseillé · " + kit(p) : "Pas de matériel technique conseillé pour ce passage.") +
       (p.unresolvedM
         ? note(

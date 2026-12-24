@@ -1,5 +1,5 @@
 import { esc } from "./course.js";
-import { accessText, actions, button, clock, conditionsSource, drop, drops, main, metres, note, num } from "./adventure-ui.js";
+import { accessText, iceDistance, actions, button, clock, conditionsSource, drop, drops, main, metres, note, num } from "./adventure-ui.js";
 import { nextGoals } from "./adventure-feed.js";
 import { art as productArt, climbingLoan, routeKit, supplies, slotNames } from "./adventure-inventory.js";
 
@@ -661,7 +661,7 @@ function routeDetail(s, item, advice, alternative, stock) {
     ${!s.status.room && s.status.gps === false && !site.visited && !site.goal ? note("La boussole indique le cap vers ton objectif. Équipe un GPS pour lancer le guidage.") : ""}
     ${gate?.passage && !gate.firstBlock && reason !== accessText(gate) ? note(accessText(gate)) : ""}
     ${kit}
-    ${gate?.crossingM ? note("Passage sur glace · " + metres(gate.crossingM)) : ""}
+    ${iceDistance(gate)}
     ${advice && !route?.supplies ? note(water(s)) : ""}
     ${supplies(route?.supplies, scope, prepare)}
     ${!atHut || s.journey.pin ? gearLinks : ""}

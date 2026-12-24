@@ -41,3 +41,27 @@ begin
     assert n > 0;
 end $$;
 rollback;
+
+-- No route profile or GPS target can turn a four-metre crossing into 717 metres.
+do $$
+declare
+    a point := point(3200,-2400);
+    b point := point(3204,-2400);
+    winter timestamptz := '2026-11-24 01:50Z';
+    r record;
+begin
+    assert not has_function_privilege('authenticated',
+        'adventure_private.ice_step(point,point,timestamptz,boolean,boolean,bigint,double precision)','execute');
+    select * into r from adventure_private.ice_step(a,b,winter,true,true,null,0);
+    assert r.ice_m=4 and r.required=2 and r.allowed;
+    select * into r from adventure_private.ice_step(b,a,winter,true,true,r.ice_id,346);
+    assert r.ice_m=350 and r.required=2;
+    select * into r from adventure_private.ice_step(a,a,winter,true,true,r.ice_id,r.ice_m);
+    assert r.ice_m=350 and r.required=2;
+    select * into r from adventure_private.ice_step(a,b,winter,true,true,r.ice_id,r.ice_m);
+    assert r.ice_m=354 and r.required=3;
+    select * into r from adventure_private.ice_step(b,a,'2026-12-29 09:50Z',true,true,r.ice_id,r.ice_m);
+    assert r.ice_m=358 and r.required=2;
+    select * into r from adventure_private.ice_step(point(3250,-3214),point(3305,-3214),winter,true,true,r.ice_id,r.ice_m);
+    assert r.required=2 and r.ice_m=0 and r.ice_id is null;
+end $$;

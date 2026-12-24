@@ -101,6 +101,8 @@ pub struct Journey {
     environment: conditions::Environment,
     #[serde(default)]
     backtrack: Vec<[f64; 2]>,
+    #[serde(default, skip_serializing_if = "conditions::Crossing::empty")]
+    crossing: conditions::Crossing,
     #[serde(default)]
     events: events::Events,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -262,6 +264,7 @@ impl Journey {
                 .rock
                 .is_none_or(|w| !self.on_sacs() && !self.resting() && w.valid(run))
             && self.sacs.is_none_or(|s| s.valid(run) && !self.resting())
+            && self.crossing.valid()
             && self.backtrack.len() <= 4096
             && !(self.resting() && self.waiting())
             && self
@@ -331,6 +334,11 @@ impl Journey {
         let (d, up, down) = (before.meters, before.up, before.down);
 
         run.rt.thermal_loads.sheltered = sheltered || self.events.blanket_until > run.clock_s;
+        let previous = run
+            .samples
+            .last()
+            .or(run.origin.as_ref())
+            .map(|p| [p.x, p.y]);
         let output = run.step_activity(Motion::Manual(input), climbing);
         if sheltered && output.frame.is_some() && !run.rt.last_load.moving {
             Self::replenish(run, 1.);
@@ -364,7 +372,9 @@ impl Journey {
             self.outing.low_breath = false;
             return output;
         }
-        self.record_path([input.pos[0], input.pos[1]], run);
+        let point = [input.pos[0], input.pos[1]];
+        self.advance_crossing(previous.unwrap_or(point), point);
+        self.record_path(point, run);
         self.outing.last_move = Some(run.clock_s);
         self.outing.active_s += 1;
         self.active_s += 1;

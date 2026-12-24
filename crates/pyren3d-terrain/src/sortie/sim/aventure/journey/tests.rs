@@ -918,3 +918,32 @@ fn continuous_expedition_across_manual_recordings_and_rests() {
     assert_eq!(j.recordings()[2]["end"], "Secours");
     assert_eq!(j.objective(), "");
 }
+
+#[test]
+fn ice_progress_survives_the_real_checkpoint_and_a_pause() {
+    let mut run = start([3200., -2400., 3020.], 1_798_675_200., SimWeather::None);
+    let mut j = Journey::default();
+    j.prepare(&mut run, 2, 2);
+    let walk = |x, moved_m| ManualInput {
+        pos: [x, -2400., 3020.],
+        moved_m,
+        slope: 0.,
+        difficulty: None,
+        surface: Surface::Glacier,
+        boost: false,
+    };
+    j.step(&mut run, walk(3201., 1.));
+    j.step(&mut run, walk(3202., 1.));
+    j.step(&mut run, walk(3202., 0.));
+    let (mut j, mut run) = reload(&j, &run);
+    j.prepare(&mut run, 2, 2);
+    j.step(&mut run, walk(3203., 1.));
+    let gps = j.route_info(&run, &[[3203., -2400.], [3204., -2400.]]);
+    assert_eq!(gps["crossingM"], 1.);
+    assert_eq!(gps["longestIceM"], 4.);
+    assert_eq!(gps["iceDoneM"], 3.);
+    let mut legacy = json!(&j);
+    legacy.as_object_mut().unwrap().remove("crossing");
+    let restored: Journey = serde_json::from_value(legacy).unwrap();
+    assert!(restored.crossing.empty());
+}

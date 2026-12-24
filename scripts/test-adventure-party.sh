@@ -8,6 +8,7 @@ unset PGHOST PGHOSTADDR PGPORT PGUSER PGDATABASE PGPASSWORD PGSERVICE PGOPTIONS
 trap 'pg_ctl -D "$prefix/db" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$prefix"' EXIT
 initdb -D "$prefix/db" -U test_admin --auth-local=trust --auth-host=reject --no-locale -E UTF8 >/dev/null
 pg_ctl -D "$prefix/db" -o "-h '' -k $prefix" -l "$prefix/server.log" -w start >/dev/null
+python3 -B scripts/adventure_glacier_grid.py
 python3 -B scripts/adventure_migrations.py "$prefix"
 alpine_tools=$(python3 -c 'import json
 with open("crates/pyren3d-viewer/donnees/catalogue-equipements.v1.json") as f:
@@ -413,7 +414,7 @@ begin
     assert r.required=2 and not r.allowed, row_to_json(r)::text;
     select * into r from public.adventure_gate(point(3200,-2400),point(3204,-2400),
         '2026-11-24 01:50Z',false,true);
-    assert r.required=3 and not r.allowed, row_to_json(r)::text;
+    assert r.required=2 and not r.allowed, row_to_json(r)::text;
     select * into r from public.adventure_gate(point(3200,-2400),point(3204,-2400),
         '2026-12-29 09:50Z',true,false);
     assert r.required=2 and r.allowed;
@@ -446,6 +447,13 @@ begin
     perform step(1,'invite',2,a,x=>3200,y=>-2400);
     perform step(2,'accept',null,a,x=>3200,y=>-2400);
     assert (select bool_and(minimum>=2 and not equipped) from public.adventure_party_members);
+    -- Committed positions, including reconnection and repeated pings, are authoritative.
+    perform step(1,x=>3202,y=>-2400);
+    assert (select ice_m=2 and ice_id=49571192 from public.adventure_party_members where owner_id=avatar(1));
+    update public.adventure_party_members set seen=clock_timestamp()-interval '4 seconds' where owner_id=avatar(1);
+    perform step(1,x=>3202,y=>-2400);
+    perform step(1,x=>3200,y=>-2400);
+    assert (select ice_m=4 from public.adventure_party_members where owner_id=avatar(1));
     perform step(1,'leave',x=>3200,y=>-2400);
     perform step(2,'leave',x=>3200,y=>-2400);
 

@@ -13,7 +13,6 @@ pub(super) const COL: XY = [3119.69, -2879.35];
 struct Data {
     glaciers: BTreeMap<u64, Vec<Vec<XY>>>,
     ice_names: BTreeMap<u64, String>,
-    profiles: BTreeMap<u64, Profile>,
     peaks: BTreeMap<u64, XY>,
     names: BTreeMap<u64, Option<String>>,
     routes: BTreeMap<String, Vec<Vertex>>,
@@ -22,19 +21,9 @@ struct Data {
     unresolved_m: BTreeMap<String, u32>,
 }
 
-#[derive(Deserialize, Clone, Copy)]
-pub(super) struct Profile {
-    pub span: f64,
-    pub mapped: bool,
-    pub slope: f64,
-    pub alt: f64,
-    pub north: bool,
-}
-
 pub(super) struct Glacier {
     pub shape: LocalPolygon,
     pub name: String,
-    pub profile: Profile,
 }
 
 pub(super) struct Route {
@@ -44,6 +33,7 @@ pub(super) struct Route {
     pub points: Vec<XY>,
     pub controls: Vec<Control>,
     pub crossing_m: f64,
+    pub longest_m: f64,
     pub length_m: f64,
     pub max_slope: f64,
     pub steep_m: u32,
@@ -54,10 +44,67 @@ pub(super) struct Route {
 pub(super) struct Control {
     pub ridge: Option<usize>,
     pub glacier: Option<usize>,
+    pub ice_m: f64,
     pub col: bool,
     pub altitude: u8,
     pub terrain: u8,
     pub arrival: Option<u64>,
+}
+
+// Do not turn a sum of fractional strides into a crossing over 350 m
+// because of floating-point noise. Same tolerance as the party RPC.
+pub(super) fn long_crossing(meters: f64) -> bool {
+    meters > 350. + 1e-6
+}
+
+impl Control {
+    // Keep the first metre past the threshold, even inside a single terrain cell.
+    pub fn same_section(self, next: Self) -> bool {
+        long_crossing(self.ice_m) == long_crossing(next.ice_m)
+            && Self {
+                ice_m: next.ice_m,
+                ..self
+            } == next
+    }
+}
+
+/// Distance on one continuous stretch, independent of the GPS destination.
+/// The OSM identifier remains stable if the contour list is reordered.
+#[derive(Clone, Copy, Debug, Default, serde::Serialize, Deserialize)]
+pub(crate) struct Crossing {
+    id: u64,
+    meters: f64,
+}
+
+impl Crossing {
+    pub(crate) fn valid(self) -> bool {
+        self.meters.is_finite() && self.meters >= 0. && (self.id != 0 || self.meters == 0.)
+    }
+
+    pub(crate) fn empty(&self) -> bool {
+        self.id == 0
+    }
+
+    pub(super) fn probe(&mut self, map: &Map, point: XY, stride: f64) -> Control {
+        let mut c = map.control(point);
+        if let Some(i) = c.glacier {
+            let id = map.contours[i].shape.osm_id;
+            if self.id != id {
+                self.id = id;
+                self.meters = 0.;
+            }
+            self.meters += stride;
+            c.ice_m = self.meters;
+        } else {
+            *self = Self::default();
+        }
+        c
+    }
+}
+
+pub(super) fn stride(a: XY, b: XY) -> f64 {
+    let d = distance(a, b);
+    d / d.ceil().max(1.)
 }
 
 pub(super) struct Map {
@@ -129,6 +176,7 @@ impl Map {
             arrival,
             ridge,
             glacier,
+            ice_m: 0.,
             col: distance(p, COL) <= 52.,
             altitude,
             terrain,
@@ -142,7 +190,6 @@ impl Map {
             .map(|(id, rings)| Glacier {
                 shape: polygon(id, rings),
                 name: data.ice_names[&id].clone(),
-                profile: data.profiles[&id],
             })
             .collect();
         let mut map = Self {
@@ -178,7 +225,9 @@ impl Map {
             let points: Vec<_> = path.iter().map(|p| [p[0], p[1]]).collect();
             // The one-metre walk is performed once. Adjacent samples in the
             // same terrain and passage can be evaluated together thereafter.
-            let mut controls = vec![map.control(points[0])];
+            let mut ice = Crossing::default();
+            let mut controls = vec![ice.probe(&map, points[0], 0.)];
+            let mut longest_m: f64 = 0.;
             let mut crossing_m = 0.;
             let mut length_m = 0.;
             for pair in points.windows(2) {
@@ -186,11 +235,12 @@ impl Map {
                 length_m += segment;
                 let stride = segment / segment.ceil().max(1.);
                 for p in samples(pair[0], pair[1]) {
-                    let c = map.control(p);
+                    let c = ice.probe(&map, p, stride);
+                    longest_m = longest_m.max(c.ice_m);
                     if c.glacier.is_some() {
                         crossing_m += stride;
                     }
-                    if controls.last() != Some(&c) {
+                    if !controls.last().unwrap().same_section(c) {
                         controls.push(c);
                     }
                 }
@@ -204,6 +254,7 @@ impl Map {
                 points,
                 controls,
                 crossing_m,
+                longest_m,
                 length_m,
                 max_slope: path.iter().map(|p| p[3]).fold(0., f64::max),
             });
