@@ -419,9 +419,17 @@ conservent leurs effets.
 
 Appliquer la migration additive `20261216180000_aneto_realtime.sql` après celle du journal, avant de publier le nouveau serveur. Elle reprend aussi les courses en attente ou encore actives. Elle réutilise la configuration privée du journal et suppose que Supabase Realtime accepte les canaux privés. Les anciennes fonctions de notification restent indépendantes.
 
-Toutes les six secondes, la tâche `aneto-simulation` vérifie les départs et les courses en cours. Sans course à calculer, elle ne déclenche aucun appel HTTP. Chaque appel signé réserve au plus 16 courses pendant 25 secondes. Une réservation interrompue redevient disponible. La tâche lance au maximum 16 appels par cycle, dans l’ordre des échéances. Le serveur reconstruit les secondes manquantes si une tâche tarde. Il ne maintient aucun processus permanent dans Vercel.
+Quand elle est active, la tâche `aneto-simulation` vérifie les départs et les courses en cours toutes les six secondes. Sans course à calculer, elle ne déclenche aucun appel HTTP. Chaque appel signé réserve au plus 16 courses pendant 25 secondes. Une réservation interrompue redevient disponible. La tâche lance au maximum 16 appels par cycle, dans l’ordre des échéances. Le serveur reconstruit les secondes manquantes si une tâche tarde. Il ne maintient aucun processus permanent dans Vercel.
 
-Appliquer ensuite `20261216181000_aneto_scheduler_history.sql`. Chaque jour à 03 h 17 UTC, la tâche `aneto-simulation-history` limite à sept jours les traces techniques des exécutions terminées de `aneto-simulation`. Les autres tâches et les données de course gardent leur durée de conservation.
+Appliquer ensuite `20261216181000_aneto_scheduler_history.sql`. Chaque jour à 03 h 17 UTC, la tâche `aneto-simulation-history` limite à sept jours les traces techniques des exécutions terminées de `aneto-simulation`. La [migration des tâches au repos](../supabase/migrations/20261224140000_aneto_idle_scheduler.sql) étend cette purge à `aneto-maintenance` et conserve les autres historiques. L’appliquer après les migrations Aneto précédentes, avec le propriétaire des trois tâches et le droit d’exécuter `cron.alter_job`. Elle reprend les courses et abonnements existants.
+
+Le planificateur suit deux files indépendantes pour éviter les écritures de suivi de pg_cron à vide.
+
+- La première course programmée active la simulation dès sa création, même si son départ est futur. La fin ou la suppression de la dernière course la désactive. Les courses terminées conservées pour le replay ne la réveillent pas.
+- Dès le premier abonnement aux alertes, la maintenance tourne toutes les 30 secondes. Elle garde ce rythme après l’arrivée tant qu’il reste un abonnement, jusqu’au retrait ou au nettoyage des abonnements expirés. Les alertes accélérées conservent aussi leurs contrôles pendant la simulation.
+- Sans abonnement, la maintenance passe à l’heure pleine. La suppression physique des tickets et courses expirés peut alors attendre une heure. Les contrôles d’expiration à la lecture restent immédiats.
+
+Sans course programmée ni abonnement, il reste 24 passages de maintenance et une purge par jour, contre 17 281 exécutions auparavant. Ce décompte concerne les tâches planifiées. Les écritures de course et le coût disque réel dépendent de l’activité.
 
 Le moteur calcule un classement et un fil de course par compétition. Les écrans connectés reçoivent le même état par Supabase Realtime. Un canal privé commun diffuse la vue spectateur aux membres qui suivent la course. Chaque dossard dispose de son propre canal, accessible uniquement au compte correspondant, avec le classement et ses réserves. Les clients ne peuvent pas publier dans ces canaux. Une consigne passe toujours par le serveur, qui vérifie la révision, l’horodate et publie le résultat dès l’enregistrement. La base écarte les calculs retardés par une modification concurrente.
 
@@ -544,7 +552,7 @@ ELAPSED=7200 node scripts/bench-aneto.mjs
 
 Le script mesure séparément la reconstruction initiale et deux cycles de six secondes sur un seul moteur. Le mode `--poll` reproduit sur le moteur courant quatre lectures individuelles par écran et par cycle. Les lots de 16 courses et leurs destinataires sont vérifiés en mémoire. Ces mesures excluent le réseau, PostgreSQL, les quotas et la livraison aux appareils.
 
-Avec l’image Docker locale `postgres:18.4-bookworm`, `node scripts/test-aneto-postgres.mjs` applique les migrations de compétition dans un conteneur temporaire sans réseau. Le test utilise PostgreSQL, le serveur HTTP et le moteur Rust. Il simule les services Auth, Realtime, pg_cron et pg_net pour vérifier les accès, la réservation exclusive, les versions et la clôture sans joindre le projet Supabase.
+Avec l’image Docker locale `postgres:18.4-bookworm`, `node scripts/test-aneto-postgres.mjs` applique les migrations de compétition dans un conteneur temporaire sans réseau. Le test utilise PostgreSQL, le serveur HTTP et le moteur Rust. Il simule les services Auth, Realtime, pg_cron et pg_net pour vérifier les accès, la réservation exclusive, les versions et la clôture sans joindre le projet Supabase. Il contrôle aussi les cadences à la création, à l’arrivée, à la suppression, à l’abonnement et au retrait, ainsi que l’envoi des alertes vers un destinataire simulé.
 
 Pour régénérer le profil figé après une mise à jour des sentiers ou du relief, utiliser les mêmes [tuiles détaillées](mdt05.md) que pour les aperçus. Les échantillons encodent l’altitude en centimètres, la pente lissée en millièmes et la difficulté SAC. Vérifier également la distance, le sommet et la position du ravitaillement dans le moteur et l’interface.
 

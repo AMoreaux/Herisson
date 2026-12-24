@@ -5,6 +5,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { production } from "../server/cloud.mjs";
+import { simulationFor } from "../server/simulation.mjs";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { createHash, createHmac } from "node:crypto";
@@ -39,10 +40,17 @@ try {
   sql(`
 create role anon; create role authenticated;
 create schema net; create schema cron;
-create table cron.job(jobid serial primary key, jobname text, command text);
-create table cron.job_run_details(jobid int, username text default current_user, end_time timestamptz);
-create function cron.schedule(text,text,text) returns int language sql as $$
-  insert into cron.job(jobname,command) values ($1,$3) returning jobid;
+create table cron.job(jobid bigserial primary key, jobname text, command text,
+  username text default current_user, active boolean default true, schedule text);
+create table cron.job_run_details(jobid bigint, username text default current_user, end_time timestamptz);
+create function cron.schedule(text,text,text) returns bigint language sql as $$
+  insert into cron.job(jobname,schedule,command) values ($1,$2,$3) returning jobid;
+$$;
+create function cron.alter_job(job_id bigint, schedule text default null, command text default null,
+  database text default null, username text default null, active boolean default null)
+returns void language sql as $$
+  update cron.job j set schedule=coalesce($2,j.schedule),command=coalesce($3,j.command),
+    active=coalesce($6,j.active) where jobid=$1 and j.username=current_user;
 $$;
 create table public.calls(headers jsonb);
 create function net.http_post(url text, headers jsonb, body jsonb, timeout_milliseconds int) returns bigint language sql as 'insert into public.calls values ($2); select 1::bigint';
@@ -92,20 +100,48 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
   sql(migration("20261218120000_aneto_speed"));
   sql(migration("20261218130000_aneto_active_bibs"));
   sql(migration("20261218170000_aneto_delete"));
+  const schedule = (live, alerts) => {
+    assert.equal(sql("select active,schedule from cron.job where jobname='aneto-simulation'"),
+      (live ? "t" : "f") + "|6 seconds");
+    assert.equal(sql("select active,schedule from cron.job where jobname='aneto-maintenance'"),
+      alerts ? "t|30 seconds" : "t|0 * * * *");
+  };
+  // Install during an existing race, then exercise expiry and cascading deletes.
+  const future = (id) => `insert into aneto_private.rooms values
+    ('${id}',1,now()+interval '2 days',jsonb_build_object('start',
+      floor(extract(epoch from now()+interval '1 day')*1000),'players','[]'::jsonb));`;
+  sql(`${future("scheduled")}
+    insert into aneto_private.follows(id,endpoint,owner,data,level,due,expires)
+      values('scheduled','device','runner','{}','all',now(),now()-interval '1 minute');`);
+  sql(migration("20261224140000_aneto_idle_scheduler"));
+  schedule(true, true);
+  sql("select aneto_private.maintain(); select aneto_private.simulate()");
+  assert.equal(sql("select count(*) from public.calls"), "0", "future race and expired alert");
+  schedule(true, false);
+  sql(`${future("second")} delete from aneto_private.rooms where id='scheduled';`);
+  schedule(true, false);
+  // A final notification can outlive the simulation. Keep its own timer alive.
+  sql(`insert into aneto_private.follows(id,endpoint,owner,data,level,due,expires)
+      values('second','device','runner','{}','all',now()+interval '1 minute',now()+interval '2 hours');
+    delete from aneto_private.live where id='second';`);
+  schedule(false, true);
+  sql("delete from aneto_private.rooms where id='second'");
+  schedule(false, false);
+  sql(`begin; ${future("rollback")} rollback;`);
+  schedule(false, false);
   sql(`
     insert into cron.job_run_details(jobid,end_time)
       select jobid,now()-interval '8 days' from cron.job;
     insert into cron.job_run_details(jobid,end_time)
       select jobid,now() from cron.job where jobname='aneto-simulation';
+    insert into cron.job_run_details(jobid,username,end_time)
+      select jobid,'other',now()-interval '8 days' from cron.job where jobname='aneto-maintenance';
   `);
   sql(sql("select command from cron.job where jobname='aneto-simulation-history'"));
   assert.equal(sql("select count(*) from cron.job_run_details"), "3");
-  assert.equal(
-    sql(
-      "select count(*) from cron.job_run_details join cron.job using(jobid) where jobname='aneto-simulation' and end_time<now()-interval '7 days'",
-    ),
-    "0",
-  );
+  assert.equal(sql(`select count(*) from cron.job_run_details join cron.job using(jobid)
+    where jobname in ('aneto-simulation','aneto-maintenance') and job_run_details.username=current_user
+      and end_time<now()-interval '7 days'`), "0");
   const secret = "a".repeat(64),
     tickKey = createHmac("sha256", secret).update("schedule").digest("hex");
   sql(
@@ -168,6 +204,7 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
   };
   try {
     const { id, stream } = await call(1, { op: "create", name: "Ana", mode: "strategie", plan, start });
+    schedule(true, false);
     const two = await call(2, { op: "join", id, plan, name: "Tao" });
     const visible = (user, topic) =>
       JSON.parse(
@@ -198,8 +235,7 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
     assert.equal(first.length, 1);
     assert.equal(rpc("live_claim").length, 0);
     const { room, frame: before } = rpc("live_load", { id, read: true });
-    assert.equal(room.simulation.engine, 180);
-    assert.equal(room.simulation.rules, 2);
+    assert.deepEqual(room.simulation, simulationFor("aneto"));
     assert.doesNotMatch(JSON.stringify(before), /workerVersion|simulation|errorIndex/);
     now += 2000;
     const read = await call(2, { id, op: "read" });
@@ -260,6 +296,11 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
     assert.equal((await onPhone(device, "test-alert", { subscription })).status, 400);
     assert.equal(sql("select count(*) from aneto_private.follows"), "0");
     assert.equal((await subscribe("key")).status, 200);
+    schedule(true, true);
+    sql("select aneto_private.maintain()");
+    const alertTick = sql(`delete from public.calls where not headers ? 'x-aneto-simulation'
+      returning headers->>'x-aneto-tick'`);
+    assert.equal(alertTick, tickKey);
     await dispatch();
     assert.deepEqual(
       notifications.map((n) => n.key),
@@ -267,6 +308,7 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
     );
     assert.ok(notifications.every((n) => n.id === id && n.mobile));
     assert.equal((await subscribe("off")).status, 200);
+    schedule(true, false);
     assert.equal(sql("select count(*) from aneto_private.follows"), "0");
     assert.equal((await subscribe("all")).status, 200);
     const sent = sql("select payload from realtime.messages");
@@ -285,6 +327,7 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
     await dispatch();
     assert.equal(notifications.length, 2);
     assert.equal(sql("select count(*) from aneto_private.follows"), "0");
+    schedule(true, false);
     now = start + 300000;
     const updated = await call(1, { id, op: "read" });
     const durable = rpc("live_load", { id, read: true });
@@ -294,6 +337,7 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
       assert.doesNotMatch(JSON.stringify(payload), /"checkpoint":\{|"resumedAt":|"needsCheckpoint":/);
     now += 43200000;
     await tick();
+    schedule(false, false);
     const terminal = rpc("live_load", { id, read: true });
     assert.ok(terminal.room.players.every(p => !p.checkpoint));
     assert.equal(visible(1, stream).at(-1).refresh, true);
@@ -315,7 +359,9 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
     const stale = rpc("live_load", { id: other.id, read: true });
     assert.ok(rpc("follow", { id: other.id, endpoint: "test", owner: "test", level: "all", start: now + 30000 }));
     assert.equal(sql("select count(*) from aneto_private.follows"), "1");
+    schedule(true, true);
     assert.equal((await call(3, { op: "delete", id: other.id })).deleted, true);
+    schedule(false, false);
     assert.equal(visible(2, other.stream).at(-1).refresh, true);
     assert.equal(visible(1, "aneto:" + other.id).at(-1).refresh, true);
     assert.equal(rpc("live_save", stale), false);
