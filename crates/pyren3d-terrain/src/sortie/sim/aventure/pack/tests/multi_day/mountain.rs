@@ -144,7 +144,8 @@ fn check_rescue(p: &mut Player, j: &mut Journey, reason: Cause, day: usize) {
         _ => panic!("unexpected failure {reason:?}"),
     }
     assert!(j.rescue(&mut p.run, [0., 0., 1800.], true));
-    assert_eq!(j.recovery_cause(), Some(reason.label()));
+    assert!(!j.resting());
+    assert_eq!(j.ui(&p.run)["last"]["cause"], reason.label());
     assert_eq!(j.camp_rest_options()["stage"], day);
     let history = j.history();
     assert_eq!(history.as_array().unwrap().len(), day);

@@ -694,8 +694,6 @@ export function renderBook(view, s, gear = {}, command) {
     case "rescue":
       if (s.status?.distress) {
         const { cause, remaining } = s.status.distress;
-        const kit = s.status.incident?.kind === "fall" && !s.status.busy &&
-          s.pack?.items.some(item => item.id === "trousse" && item.qty > 0);
         return (
           '<h3 class="av-emergency">Détresse · ' + esc(cause) +
           '<strong class="av-distress" role="timer">' + clock(Math.ceil(remaining)) + '</strong></h3>' +
@@ -703,8 +701,7 @@ export function renderBook(view, s, gear = {}, command) {
           row("Retour", j.destination.name) +
           returnWarning(j) +
           row("Évacuation en hélicoptère", drops(j.rescueCost)) +
-          note("Les secours du jeu te ramènent au refuge. Tu gardes ton eau et tu récupères pendant deux minutes.") +
-          (kit ? '<label class="av-first-aid"><input type="checkbox" data-first-aid> Utiliser une trousse pour récupérer en 10 s</label>' : "") +
+          note("Les secours du jeu te ramènent au refuge. Tu gardes ton eau et tu peux repartir immédiatement.") +
           actions(main("call", "Appeler les secours"), button("sos-pause", "Pause")) +
           note("Sans appel avant la fin du décompte, ton personnage meurt. Tu reviens au refuge avec zéro goutte et les contenants vides. Tu gardes ton matériel et tes découvertes.")
         );
@@ -716,7 +713,7 @@ export function renderBook(view, s, gear = {}, command) {
         returnWarning(j) +
         row("Retour volontaire", drops(j.rescueCost)) +
         note(
-          (s.status?.recording ? "Les secours interrompent ta sortie. " : "") + "Tu conserves tes affaires et tes découvertes. Deux minutes de récupération seront nécessaires avant de repartir.",
+          (s.status?.recording ? "Les secours interrompent ta sortie. " : "") + "Tu conserves tes affaires et tes découvertes. Tu peux repartir immédiatement.",
         ) +
         actions(button("back", "Annuler"), main("call", "Confirmer · " + drops(j.rescueCost)))
       );

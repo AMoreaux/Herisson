@@ -1,3 +1,4 @@
+import { showReturnFlight } from "./adventure-flight.js";
 import { formReading } from "./race-vitals.js";
 import { mountTutorial } from "./adventure-tutorial.js";
 import { mountStorage } from "./adventure-storage.js";
@@ -1368,7 +1369,6 @@ export function adventureDesk(stopWalk, showControls, offer) {
       if (av === "call") {
         command("rescue", {
           trip: state.trip, fee: state.journey.rescueCost, destination: state.journey.destination.id,
-          kit: !!at("[data-first-aid]")?.checked,
         });
         return dialog.close();
       }
@@ -1931,7 +1931,11 @@ export function adventureDesk(stopWalk, showControls, offer) {
     if (dialog.open && at(".av-distress")) {
       // The room opens above the distress prompt. Put the result on top.
       dialog.close();
-      if (j.room && !j.rest) load("report", "");
+      if (j.room && !j.rest) {
+        const destination = state.journey.destination.name;
+        load("report", "");
+        if (state.journey.last?.died) showReturnFlight(dialog, destination);
+      }
       return;
     }
     if (j.incident && !lastIncident) load("incident", "");
