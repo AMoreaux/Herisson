@@ -939,7 +939,8 @@ test("la détresse prime sur les autres actions et annonce les pertes avant le d
   status.incident.kind = "fall";
   const kit = qty => renderBook("rescue", { status, journey, pack: { items: [{ id: "trousse", qty }] } });
   assert.doesNotMatch(kit(0), /data-first-aid/);
-  assert.match(kit(1), /data-first-aid.*10 s/);
+  assert.doesNotMatch(kit(1), /data-first-aid/);
+  assert.match(kit(1), /repartir immédiatement/);
 });
 
 test("la boutique permet de filtrer les shorts sans les confondre avec les hauts", () => {

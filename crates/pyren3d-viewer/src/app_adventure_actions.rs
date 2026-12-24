@@ -1435,11 +1435,7 @@ impl App {
             {
                 return Err("Le coût ou la destination a changé. Vérifie le nouvel appel.");
             }
-            self.adventure_return(if v["kit"] == true {
-                ReturnToHut::CallWithKit
-            } else {
-                ReturnToHut::Call
-            })?;
+            self.adventure_return(ReturnToHut::Call)?;
             return Ok(json!({"ok":true}));
         }
         if a.journey.waiting() && op != "decide" && !hide_ghost {

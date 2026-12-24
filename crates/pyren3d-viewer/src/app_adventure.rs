@@ -261,7 +261,6 @@ fn storage() -> Result<web_sys::Storage, &'static str> {
 
 enum ReturnToHut {
     Call,
-    CallWithKit,
     Death,
 }
 
@@ -1445,9 +1444,6 @@ impl App {
         let mut pack = a.pack.clone();
         match outcome {
             ReturnToHut::Death => journey.respawn(&mut run, pos, &mut pack)?,
-            ReturnToHut::CallWithKit => {
-                journey.rescue_with_kit(&mut run, pos, &mut pack, a.party.free_rescue())?
-            }
             ReturnToHut::Call => {
                 let transferred = if a.party.free_rescue() {
                     journey.rescue_free(&mut run, pos)
@@ -1512,7 +1508,7 @@ impl App {
                 .distress_cause(&old.0.run)
                 .map(|cause| format!("{cause} · "))
                 .unwrap_or_default();
-            format!("Secours · {reason}{fee} gouttes · Récupération en cours")
+            format!("Secours · {reason}{fee} gouttes · Retour au refuge")
         };
         ui::show_pill(&a.notice, 6., true, now_s());
         self.keys.clear();

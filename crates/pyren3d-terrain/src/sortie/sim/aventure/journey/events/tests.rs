@@ -388,14 +388,14 @@ fn a_fall_freezes_progress_and_accepts_a_single_call_before_the_deadline() {
     assert_eq!(j.history()[0]["cause"], "chute");
     assert_eq!(j.history()[0]["died"], false);
     assert!(!j.waiting());
-    assert!(j.resting());
+    assert!(!j.resting());
     assert!(j.distress(&run).is_null());
     assert!(!j.advance_distress(&run, 60.));
     assert!(!j.rescue(&mut run, pos, false));
 }
 
 #[test]
-fn a_carried_first_aid_kit_shortens_recovery_only_on_request_after_a_fall() {
+fn rescue_after_a_fall_is_immediate_and_preserves_the_kit() {
     let mut run = runner();
     let mut j = Journey::default();
     let mut pack = Pack::default();
@@ -409,14 +409,12 @@ fn a_carried_first_aid_kit_shortens_recovery_only_on_request_after_a_fall() {
     )
     .unwrap();
     let pos = [0., 0., 1900.];
-    assert!(j.rescue_with_kit(&mut run, pos, &mut pack, false).is_err());
     assert_eq!(pack.count("trousse"), 1);
     j.events.open(Incident::Fall, run.clock_s);
     assert_eq!(j.incident()["choices"], json!([]));
-    j.rescue_with_kit(&mut run, pos, &mut pack, false).unwrap();
-    assert_eq!(pack.count("trousse"), 0);
-    assert_eq!(j.rest_info()["remaining"], 10.);
-    assert!(j.rest_frame(&mut run, 10.));
+    assert!(j.rescue(&mut run, pos, false));
+    assert_eq!(pack.count("trousse"), 1);
+    assert!(!j.resting());
 }
 
 #[test]
@@ -582,9 +580,8 @@ fn occupied_hands_do_not_spend_care_or_block_rescue() {
         .to_owned();
     j.decide(&mut run, &mut pack, &answer).unwrap();
     j.events.open(Incident::Fall, run.clock_s);
-    j.rescue_with_kit(&mut run, [0., 0., 1900.], &mut pack, false)
-        .unwrap();
-    assert_eq!(pack.count("trousse"), 0);
+    assert!(j.rescue(&mut run, [0., 0., 1900.], false));
+    assert_eq!(pack.count("trousse"), 1);
 }
 
 #[test]
