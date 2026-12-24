@@ -50,6 +50,7 @@ fn pack_base() -> String {
 }
 
 struct Tile {
+    generation: u64,
     center: Vec2,
     key: Key,
     surface: Surface,
@@ -61,6 +62,8 @@ struct Tile {
 pub(super) struct Stream {
     active: bool,
     base: Option<String>,
+    generation: u64,
+    snow: u8,
     previous: Option<Vec2>,
     pending: Option<Request>,
     failed: HashMap<Key, f64>,
@@ -86,6 +89,19 @@ impl Stream {
     }
     pub fn patch(&self) -> Option<&Patch> {
         self.active.then(|| self.cache.front()).flatten()
+    }
+    pub fn patch_at(&self, p: Vec2) -> Option<&Patch> {
+        let main = self.patch()?;
+        if self.budget.radius <= 40.
+            || self.base.as_deref().unwrap_or_default().is_empty()
+            || lidar::offset(main.key, p).abs().max_element() < 160.
+        {
+            return Some(main);
+        }
+        self.cache
+            .iter()
+            .find(|q| q.key == lidar::massif_key(p))
+            .or(Some(main))
     }
     pub fn sample(&self, p: Vec2) -> Option<(f32, Vec3)> {
         self.tiles.values().find_map(|t| t.surface.sample(p))
@@ -168,6 +184,9 @@ impl Stream {
             if result.is_some() || now >= request.expires {
                 if let Some(patch) = result.flatten() {
                     // Keep the active window first until the camera crosses.
+                    if self.budget.radius > 40. {
+                        self.generation += 1;
+                    }
                     self.cache.insert(self.cache.len().min(1), patch);
                 } else {
                     self.failed.insert(request.key, now + 15000.);
@@ -185,6 +204,21 @@ impl Stream {
         if let Some(i) = nearby {
             self.cache.swap(0, i);
         }
+        // Keep required neighbours ahead of stale windows, including on a diagonal.
+        if packed && self.budget.radius > 40. && self.active {
+            let mut slot = 1;
+            for k in lidar::neighbours(position, self.budget.radius) {
+                if let Some(i) = self
+                    .cache
+                    .iter()
+                    .position(|q| q.key == k)
+                    .filter(|i| *i >= slot)
+                {
+                    self.cache.swap(slot, i);
+                    slot += 1;
+                }
+            }
+        }
         self.cache.truncate(if mobile { 3 } else { 5 });
         let mut blocked = self.failed.contains_key(&key);
         if hit.is_none() {
@@ -195,7 +229,12 @@ impl Stream {
                 blocked = true;
             }
         } else if packed && self.pending.is_none() {
-            if let Some(next) = lidar::ahead(position, previous, mobile) {
+            let needed = lidar::neighbours(position, self.budget.radius).find(|k| {
+                self.budget.radius > 40.
+                    && !self.failed.contains_key(k)
+                    && !self.cache.iter().any(|q| q.key == *k)
+            });
+            if let Some(next) = needed.or_else(|| lidar::ahead(position, previous, mobile)) {
                 if !self.failed.contains_key(&next) && !self.cache.iter().any(|p| p.key == next) {
                     self.request(next, mobile, now);
                 }
@@ -244,11 +283,30 @@ impl App {
         let stride = self.relief.stride();
         let detail = crate::relief::detail();
         let mobile = self.mobile.is_some();
-        let budget = detail.budget(mobile, self.vegetation_tier() >= 3);
+        let mut budget = detail.budget(mobile, self.vegetation_tier() >= 3);
+        let cinema = !mobile && crate::relief::cinematic();
+        let snow = if cinema {
+            (self.weather.snowpack.cover(ground) * 10.).round() as u8
+        } else {
+            0
+        };
+        if cinema {
+            let range = crate::relief::range();
+            budget.radius = range.terrain();
+            budget.stones = 3600 + usize::from(range.metres()) * 8;
+        }
         let state = &mut self.relief.lidar;
+        if state.snow != snow {
+            state.snow = snow;
+            state.generation += 1;
+        }
         if state.stride != stride || state.detail != detail || state.budget != budget {
+            if cinema && state.detail == detail && state.stride == stride {
+                state.generation += 1;
+            } else {
+                state.clear();
+            }
             state.budget = budget;
-            state.clear();
             state.revision += 1;
             state.stride = stride;
             state.detail = detail;
@@ -301,7 +359,8 @@ impl App {
                 step <= 45.
                     && distance(*id) < budget.radius
                     && state.tiles.get(id).is_none_or(|t| {
-                        t.key != key
+                        t.generation != state.generation
+                            || t.key != key
                             || t.center.distance(pos)
                                 > (budget.radius * 0.45).min(if mobile { 10. } else { 8. })
                     })
@@ -317,15 +376,34 @@ impl App {
             return;
         };
         let count = cpu.surface_count;
-        let Some(surface) =
-            lidar::refine(&mut cpu, self.layout.segments / stride, pos, budget, patch)
-        else {
+        let Some(surface) = lidar::refine(
+            &mut cpu,
+            self.layout.segments / stride,
+            pos,
+            budget,
+            |p, _| {
+                let Some(q) = state.patch_at(p) else {
+                    return 0.;
+                };
+                let relief = q.detail(p);
+                if snow == 0
+                    || q.at(p).0 == 0
+                    || self.trail_state.lakes.in_water(p.x.into(), p.y.into())
+                {
+                    return relief;
+                }
+                let cover = f32::from(snow) * 0.1;
+                relief * (1. - 0.45 * cover)
+                    + cover * (0.092 + 0.026 * (p.x * 1.6 + p.y * 0.4).sin())
+            },
+        ) else {
             return;
         };
         let mesh = self.gpu.upload_mesh(&cpu);
         state.tiles.insert(
             id,
             Tile {
+                generation: state.generation,
                 center: pos,
                 key,
                 surface,

@@ -526,6 +526,12 @@
                 <label><input id="near-ultra" name="near-detail" type="radio" value="ultra">Ultra</label>
                 <label><input id="near-cinema" name="near-detail" type="radio" value="cinema">Cinématique</label>
               </div>
+              <div id="cinema-distance">
+                <label for="cinema-range">Distance d’affichage <output id="cinema-value" for="cinema-range"></output></label>
+                <label><input id="cinema-auto" type="checkbox" checked> Automatique (recommandé)</label>
+                <input id="cinema-range" type="range" min="50" max="500" step="25" value="125" disabled aria-describedby="cinema-bands">
+                <small id="cinema-bands"></small>
+              </div>
               <small>Blocs 3D simulés. Le relief fin se charge à proximité selon les données disponibles.</small>
             </div>
           </fieldset>

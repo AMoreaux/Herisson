@@ -44,7 +44,7 @@ de blocs additionnels. Le budget partagé de la végétation reste prioritaire.
 | --- | ---: | ---: | ---: |
 | Standard | 18 m | 75 cm | 650 |
 | Ultra | 34 m | 50 cm | 2 600 |
-| Cinématique | 40 m | 25 cm | 5 600 |
+| Cinématique | 28 à 100 m | 25 cm | 4 000 à 7 600 |
 
 Le style Réaliste est réservé à la version ordinateur. Sur mobile, un lien
 `style=realiste` conserve le style compatible enregistré. Une ancienne
@@ -52,16 +52,49 @@ préférence Réaliste ouvre Illustré sans modifier la préférence sur disque.
 Le jeu mobile ne demande pas les fenêtres LiDAR.
 
 Au palier 3 du régulateur, le rayon et le plafond reviennent à 28 m et
-2 100 blocs en Ultra, à 36 m et 4 800 blocs en Cinématique. La limite de
-40 m correspond au recouvrement disponible à la limite des fenêtres de
-336 m centrées tous les 256 m. Le rayon change la portée du rendu sans
-augmenter la précision des mesures.
+2 100 blocs en Ultra.
+
+### Distance d’affichage en Cinématique
+
+Sur ordinateur, ouvrir **Réglages > Réaliste > Au sol > Cinématique**.
+Le curseur règle la portée de référence des gros blocs. Les autres portées
+suivent leur taille à l'écran. Les valeurs sont des cibles, dans la limite
+du budget d’instances, du champ de vision et des données disponibles.
+
+| Distance | Relief fin | Herbe | Gravier | Pins détaillés | Pins simplifiés | Forêt lointaine |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 50 m | 28 m | 10 m | 30 m | 25 m | 75 m | 400 m |
+| 125 m | 40 m | 25 m | 45 m | 62,5 m | 187,5 m | 1 km |
+| 500 m | 100 m | 100 m | 120 m | 250 m | 750 m | 4 km |
+
+**Automatique** est coché par défaut. Le réglage commence à 125 m.
+Au sol, il vise environ 60 images par seconde. Sur une fenêtre de 2,5 s,
+plus de 20 % des images au-delà de 20 ms font baisser la portée de 50 m.
+Deux fenêtres consécutives à 5 % ou moins la font monter de 25 m.
+Décocher la case permet de choisir une valeur par pas de 25 m. Le navigateur
+mémorise le choix dans `pyren3d.cinemaDistance`. La qualité graphique globale
+et les plafonds de végétation restent indépendants. Une distance élevée
+peut ralentir les déplacements et le chargement du premier plan.
+
+Les [matériaux de sol](../crates/pyren3d-viewer/assets/CREDITS.md)
+sont chargés par couches en Cinématique. Le relief reste visible en attendant.
+La neige modifie le maillage proche sur les zones couvertes. Le jeu conserve
+les mesures du parcours et ses règles de déplacement. Les pierres et les arbres
+restent des reconstructions visuelles. Les matériaux des bâtiments et les reflets
+du ciel sont simulés. Les nuages sont échantillonnés dans une couche de volume.
+
+Une carte d’ombres locale de 64 m de large complète les ombres du relief pour
+les objets en mouvement. Le traitement d’image ajoute une occlusion à partir
+de la profondeur visible, un filtrage temporel avec reprojection et une
+adaptation de l’exposition. Un léger flou de profondeur apparaît quand la
+caméra au sol reste immobile hors course. Les effets à l’écran ignorent les
+surfaces masquées et peuvent laisser de petits artefacts en mouvement.
 
 En Ultra et Cinématique, les conifères du premier plan reprennent la forme des branches du
 prototype. Le pas de placement est de 50 cm en Ultra et de 25 cm en Cinématique.
 Les touffes ont 22 brins courbés et cinq épis. Un gravier plus fin se
 concentre sur le passage, les gros blocs restent sur les bords. La position des
-arbres et l’éclairage restent ceux du jeu. Les ombres des houppiers sont estimées.
+arbres et l’éclairage restent ceux du jeu. Les ombres lointaines des houppiers sont estimées.
 Le rendu peut donc différer du prototype Three.js. Le régulateur réduit la portée
 des détails proches en cas de ralentissement. Le détail de l’herbe nécessite que
 la végétation soit activée et que la qualité générale soit au-dessus du minimum.
@@ -73,8 +106,11 @@ instances envoyées au GPU. Certaines sont hors champ ou occultées. Se reporter
 au [guide de végétation](vegetation.md#rendering) pour les limites du rendu.
 
 Le paquet complet utilise un pas de 256 m entre centres et une emprise de
-336 m. Le jeu ne demande que la fenêtre de la caméra en Réaliste à moins de 65 m
-du sol, en dehors de la carte. En mouvement, il anticipe une fenêtre dans la
+336 m. Le jeu commence par la fenêtre de la caméra en Réaliste à moins de 65 m
+du sol, en dehors de la carte. En Cinématique au-delà de 40 m de relief, il
+charge aussi les fenêtres voisines nécessaires, diagonale comprise. Une fenêtre
+absente laisse le relief régional en place. Le pas de dessin de 25 cm repose
+sur une interpolation des mesures et ne change pas leur précision. En mouvement, il anticipe une fenêtre dans la
 direction de marche à 30 m du bord. Une seule
 requête est en vol. Le changement de destination annule une requête qui bloque
 la fenêtre courante. Une requête expire après 12 s. En cas d’échec, la reprise

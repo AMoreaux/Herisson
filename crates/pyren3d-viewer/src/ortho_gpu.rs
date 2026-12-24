@@ -166,7 +166,6 @@ pub struct OrthoGpu {
     texture: wgpu::Texture,
     view: wgpu::TextureView,
     sampler: wgpu::Sampler,
-    mips: u32,
     fallback: wgpu::BindGroup,
     bindings: HashMap<TileId, TileBinding>,
     cache: SlotCache,
@@ -277,7 +276,6 @@ impl OrthoGpu {
             texture,
             view,
             sampler,
-            mips,
             fallback,
             bindings: HashMap::new(),
             cache: SlotCache::new(layers, bytes_per_slot, budget, MAX_ENTRIES),
@@ -848,39 +846,7 @@ impl OrthoGpu {
     }
 
     fn upload(&self, queue: &wgpu::Queue, layer: u32, rgba: Vec<u8>) {
-        let mut level = rgba;
-        let mut size = TILE_PX as usize;
-        for mip in 0..self.mips {
-            queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &self.texture,
-                    mip_level: mip,
-                    origin: wgpu::Origin3d {
-                        x: 0,
-                        y: 0,
-                        z: layer,
-                    },
-                    aspect: wgpu::TextureAspect::All,
-                },
-                &level,
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(4 * size as u32),
-                    rows_per_image: Some(size as u32),
-                },
-                wgpu::Extent3d {
-                    width: size as u32,
-                    height: size as u32,
-                    depth_or_array_layers: 1,
-                },
-            );
-            if size == 1 {
-                break;
-            }
-            let (next, w, _) = downsample_rgba(&level, size, size);
-            level = next;
-            size = w;
-        }
+        upload_mips(&self.texture, queue, layer, rgba);
     }
 
     fn bind(
@@ -1048,7 +1014,7 @@ fn bind_group(
 }
 
 /// Why a tile did not load; `status` when the server answered.
-struct FetchError {
+pub(crate) struct FetchError {
     status: Option<u16>,
     message: String,
 }
@@ -1070,6 +1036,13 @@ impl From<&str> for FetchError {
 
 /// GET, decode, and read back one tile as 256×256 RGBA.
 async fn fetch_tile(url: &str, signal: &web_sys::AbortSignal) -> Result<Vec<u8>, FetchError> {
+    fetch_square(url, signal, TILE_PX).await
+}
+pub(crate) async fn fetch_square(
+    url: &str,
+    signal: &web_sys::AbortSignal,
+    side: u32,
+) -> Result<Vec<u8>, FetchError> {
     let window = web_sys::window().ok_or("no window")?;
     let init = web_sys::RequestInit::new();
     init.set_signal(Some(signal));
@@ -1100,11 +1073,15 @@ async fn fetch_tile(url: &str, signal: &web_sys::AbortSignal) -> Result<Vec<u8>,
     .map_err(|err| format!("décodage : {}", js_text(&err)))?;
     let bitmap: web_sys::ImageBitmap =
         bitmap.dyn_into().map_err(|_| "pas une image".to_string())?;
-    let size = f64::from(TILE_PX);
+    let size = f64::from(side);
     let pixels = CANVAS.with(|slot| -> Result<Vec<u8>, String> {
         let mut slot = slot.borrow_mut();
-        if slot.is_none() {
-            *slot = Some(make_context()?);
+        if slot
+            .as_ref()
+            .and_then(|ctx| ctx.canvas())
+            .is_none_or(|canvas| canvas.width() != side)
+        {
+            *slot = Some(make_context(side)?);
         }
         let context = slot.as_ref().ok_or("no 2d context")?;
         context.clear_rect(0.0, 0.0, size, size);
@@ -1120,13 +1097,13 @@ async fn fetch_tile(url: &str, signal: &web_sys::AbortSignal) -> Result<Vec<u8>,
     });
     bitmap.close();
     let pixels = pixels?;
-    if pixels.len() != (TILE_PX * TILE_PX * 4) as usize {
+    if pixels.len() != (side * side * 4) as usize {
         return Err("taille inattendue".into());
     }
     Ok(pixels)
 }
 
-fn make_context() -> Result<web_sys::CanvasRenderingContext2d, String> {
+fn make_context(side: u32) -> Result<web_sys::CanvasRenderingContext2d, String> {
     let document = web_sys::window()
         .and_then(|w| w.document())
         .ok_or("no document")?;
@@ -1135,8 +1112,8 @@ fn make_context() -> Result<web_sys::CanvasRenderingContext2d, String> {
         .map_err(|err| js_text(&err))?
         .dyn_into()
         .map_err(|_| "no canvas".to_string())?;
-    canvas.set_width(TILE_PX);
-    canvas.set_height(TILE_PX);
+    canvas.set_width(side);
+    canvas.set_height(side);
     let options = js_sys::Object::new();
     let _ = js_sys::Reflect::set(&options, &"willReadFrequently".into(), &true.into());
     let _ = js_sys::Reflect::set(&options, &"alpha".into(), &false.into());
@@ -1154,4 +1131,40 @@ fn js_text(value: &wasm_bindgen::JsValue) -> String {
         .map(|e| String::from(e.message()))
         .or_else(|| value.as_string())
         .unwrap_or_else(|| format!("{value:?}"))
+}
+
+pub(crate) fn upload_mips(texture: &wgpu::Texture, queue: &wgpu::Queue, layer: u32, rgba: Vec<u8>) {
+    let mut level = rgba;
+    let mut size = texture.width() as usize;
+    for mip in 0..texture.mip_level_count() {
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture,
+                mip_level: mip,
+                origin: wgpu::Origin3d {
+                    x: 0,
+                    y: 0,
+                    z: layer,
+                },
+                aspect: wgpu::TextureAspect::All,
+            },
+            &level,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(4 * size as u32),
+                rows_per_image: Some(size as u32),
+            },
+            wgpu::Extent3d {
+                width: size as u32,
+                height: size as u32,
+                depth_or_array_layers: 1,
+            },
+        );
+        if size == 1 {
+            break;
+        }
+        let (next, w, _) = downsample_rgba(&level, size, size);
+        level = next;
+        size = w;
+    }
 }
