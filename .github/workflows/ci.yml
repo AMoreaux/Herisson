@@ -189,9 +189,13 @@ jobs:
         run: cargo run --locked --release -p pyren3d-terrain --example adventure_inventory -- --check
       - name: Build the viewer
         env:
-          HERISSON_LIDAR: release
+          HERISSON_LIDAR: cloudfront
         working-directory: crates/pyren3d-viewer
-        run: trunk build --release
+        run: |
+          trunk build --release
+          if [ "$HERISSON_LIDAR" = cloudfront ]; then
+            node ../../scripts/check-lidar-cdn.mjs dist/index.html
+          fi
       - name: Validate and package the site and competition API
         run: |
           ANETO_CLOUD=1 node scripts/pack-vercel.mjs
