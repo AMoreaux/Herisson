@@ -514,6 +514,7 @@ fn ground_risks(
     Risks {
         danger,
         fall: meters / 250_000.
+            * (1. - rt.adventure_benefit.foothold)
             * danger.map_or(0., |d| d.factor)
             * cold::fall_factor(run)
             * (2. - env.visibility)

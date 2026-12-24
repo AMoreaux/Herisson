@@ -1,5 +1,6 @@
 //! Lifetime discipline XP. Existing physiological aptitudes and mountain
 //! practice have their own units and effects, so neither supplies these points.
+mod benefits;
 pub(super) mod practice;
 use super::Journey;
 use serde::{Deserialize, Serialize};

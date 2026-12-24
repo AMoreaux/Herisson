@@ -255,6 +255,7 @@ impl Events {
         env: Environment,
         pitch: &Pitch,
         confidence: usize,
+        mastery: f64,
     ) {
         let at = run.clock_s;
         if !at.is_multiple_of(10)
@@ -277,7 +278,12 @@ impl Events {
         });
         let mut threshold = 0.;
         for (kind, chance) in risks(pitch, env, fatigue.arms, fatigue.mental, confidence) {
-            threshold += chance;
+            let avoidable = matches!(kind, Incident::Slip | Incident::Snag | Incident::Loose);
+            threshold += if avoidable {
+                chance * (1. - 0.25 * mastery)
+            } else {
+                chance
+            };
             if engine.check_risk(Kind::Fall, at, threshold, threshold) {
                 self.open(kind, at);
                 break;
@@ -316,7 +322,7 @@ mod tests {
                     };
                     for tick in 1..=60 {
                         run.clock_s = tick * 10;
-                        events.wall_incident(run, env, &pitch, 0);
+                        events.wall_incident(run, env, &pitch, 0, 0.);
                         if events.pending.is_some() {
                             return true;
                         }
