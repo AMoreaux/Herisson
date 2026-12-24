@@ -109,6 +109,8 @@ function passages(s) {
             ? "Solo possible"
             : "Cordée obligatoire · " + p.minimum + " pers. minimum",
       ) +
+      (p.variant ? note(p.variant) : "") +
+      (p.entryM != null ? row("Altitude de départ", metres(p.entryM) + " · D+ " + metres(p.ascentM)) : "") +
       row("Tronçon étudié", metres(p.distanceM) + " · versant jusqu’à " + num(p.slope, 1) + "°") +
       (p.passage ? row(p.passage, p.surface) : "") +
       iceDistance(p) +
@@ -631,7 +633,7 @@ export function renderBook(view, s, gear = {}, command) {
         "<h3>Neuf aptitudes</h3>" +
         note("Les rangs acquis s’appliquent après un sommeil complet.") +
         skillRows(j.skills) +
-        (j.mountainSkills ? "<h3>En paroi et sur glacier</h3>" + note("Les rangs sont actifs immédiatement. Sur glacier, 8 m de marche valent 1 à 4 m de pratique selon la pente.") + skillRows(j.mountainSkills) : "") +
+        (j.mountainSkills ? "<h3>En paroi et sur glacier</h3>" + note("Les rangs sont actifs immédiatement. Sur glacier, 8 m de marche valent 1 à 4 m de pratique selon la pente. Chaque carré de 10 m compte pour 20 m de marche au maximum par sortie.") + skillRows(j.mountainSkills) : "") +
         "<h3>Fatigues actuelles</h3>" +
         fatigueRows(s.fatigue)
       );

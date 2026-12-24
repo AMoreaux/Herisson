@@ -310,3 +310,24 @@ fn glacier_practice_caps_loops_without_shortening_the_crossing() {
     assert_eq!(before, j.practice.ui());
     assert_eq!(j.route_info(&run, &[a, b])["minimum"], 3);
 }
+
+#[test]
+fn alpine_variants_match_route_and_current_surface() {
+    let (j, run) = setup();
+    let book = j.passages(&run, |_| None);
+    let variants: Vec<_> = book
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["variant"].is_string())
+        .collect();
+    assert_eq!(variants.len(), 4);
+    for row in variants {
+        assert!(row["ascentM"].as_f64().unwrap() > 0.);
+        assert!(row["entryM"].as_f64().unwrap() > 2500.);
+        if row["crossingM"].as_f64().unwrap() > 0. {
+            assert!(row["iceSurface"].is_string());
+            assert!(row["firstIceM"].as_f64().unwrap() < row["distanceM"].as_f64().unwrap());
+        }
+    }
+}

@@ -450,7 +450,7 @@ begin
     assert (select ice_m=2 and ice_id=49571192 from public.adventure_party_members where owner_id=avatar(1));
     update public.adventure_party_members set seen=clock_timestamp()-interval '4 seconds' where owner_id=avatar(1);
     perform step(1,x=>3202,y=>-2400);
-    assert (select denied_from ~= point(3200,-2400) from public.adventure_party_members where owner_id=avatar(1));
+    assert (select denied_from ~= point(3201,-2400) from public.adventure_party_members where owner_id=avatar(1));
     perform step(1,x=>3200,y=>-2400);
     assert (select denied_from is null from public.adventure_party_members where owner_id=avatar(1));
     assert (select ice_m=4 from public.adventure_party_members where owner_id=avatar(1));

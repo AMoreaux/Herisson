@@ -688,6 +688,7 @@ impl Journey {
         let mut completed = 0.;
         let mut crossing = 0.;
         let mut distance_m = 0.;
+        let mut entry = None;
         let mut obstacle = None;
         let mut last = None;
         let mut probe = |p: XY, stride: f64| {
@@ -698,6 +699,7 @@ impl Journey {
             longest = longest.max(control.ice_m);
             distance_m += stride;
             if control.glacier.is_some() {
+                entry.get_or_insert(control);
                 crossing += stride;
             }
             if last.is_none_or(|c: terrain::Control| !c.same_section(control)) {
@@ -723,6 +725,11 @@ impl Journey {
             }
         }
         let mut info = req.ui(env, run);
+        if let Some(c) = entry {
+            info["iceSurface"] = json!(env
+                .surface_at(c, sun_elevation(run.scene_unix_s()))
+                .map(Snow::label));
+        }
         info["firstBlock"] = json!(obstacle);
         info["crossingM"] = json!(crossing.round());
         info["longestIceM"] = json!(longest.round());
@@ -771,6 +778,7 @@ impl Journey {
         let env = self.environment;
         let map = reference();
         let mut routes = Vec::new();
+        let sun = sun_elevation(run.scene_unix_s());
         for route in &map.routes {
             let req = env.on_route(route);
             let mut info = req.ui(env, run);
@@ -789,6 +797,20 @@ impl Journey {
                     .unwrap_or("Pointe"),
             });
             info["target"] = json!(target);
+            info["entryM"] = json!(route.entry_m.round());
+            info["ascentM"] = json!(route.ascent_m.round());
+            info["firstIceM"] = json!(route.first_ice_m.map(f64::round));
+            if let Some(c) = route.controls.iter().find(|c| c.glacier.is_some()) {
+                info["iceSurface"] = json!(env.surface_at(*c, sun).map(Snow::label));
+            }
+            info["variant"] = json!(match route.name.as_str() {
+                "Portillón Superior" => Some("Approche longue par le nord, puis arête de Mahoma."),
+                "Ibón del Salterillo" =>
+                    Some("Approche plus courte par le lac, puis arête de Mahoma."),
+                "Coronas" => Some("Variante sud par la rampe du col de Coronas."),
+                "Rimaya" => Some("Passage raide sous la Maladeta. Vérifie les limites du GPS."),
+                _ => None,
+            });
             info["distanceM"] = json!(route.length_m.round());
             info["crossingM"] = json!(route.crossing_m.round());
             info["longestIceM"] = json!(route.longest_m.round());

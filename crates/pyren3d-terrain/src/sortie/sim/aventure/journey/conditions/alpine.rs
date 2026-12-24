@@ -112,6 +112,9 @@ impl Environment {
     ) -> Option<Walk> {
         let p = run.samples.last().or(run.origin.as_ref())?;
         let c = reference().control([p.x, p.y]);
+        if p.h < 2500. && c.glacier.is_none() && !c.col {
+            return None;
+        }
         let snow = self.surface_at(c, sun)?;
         let glacier = c.glacier.is_some();
         let angle = f64::from(c.terrain & 127);
