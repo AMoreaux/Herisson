@@ -184,8 +184,7 @@ mod tests {
             assert!(j.rescue(&mut run, POS, true));
             assert!(!j.rescue(&mut run, POS, true));
             assert_eq!(j.ui(&run)["last"]["cause"], "hypothermie sévère");
-            assert_eq!(j.recovery_cause(), Some("hypothermie sévère"));
-            assert!(j.rest_frame(&mut run, 120.));
+            assert!(!j.resting());
             assert_eq!(j.recovery_cause(), None);
             assert_eq!(load(&run), 0.);
             assert_eq!(j.distance_m, 0.);
