@@ -18,6 +18,7 @@ function build(t) {
     "adventure-sync.js",
     "foley.js",
     "assets/sons/massif.mp3",
+    "assets/tampon.mp3",
     "assets/relief-loading.svg",
     "assets/refuge-services.svg",
     "assets/refuge-quests.svg",
@@ -152,6 +153,7 @@ test("bundle pins terrain, engine and static files, keeps the previous release o
   assert.match(await (await sw.load(path)).text(), new RegExp(old.data.version));
   assert.equal(await (await sw.load("/terrain-v2.bin?v=4275", "cors")).text(), "terrain A");
   assert.equal(await (await sw.load("/assets/sons/massif.mp3", "cors")).text(), "static");
+  assert.equal(await (await sw.load("/assets/tampon.mp3", "cors")).text(), "static");
   assert.equal(sw.load("/api/aneto", "cors"), undefined);
   assert.equal(sw.load("/index.html?token=secret", "cors"), undefined);
   assert.equal(sw.load("/startup.js?code=secret", "cors"), undefined);

@@ -14,7 +14,7 @@ const installing = new Map();
 const publicFile = path => typeof path === "string" && (
   /^\/(?:index\.html|(?!race-worker\.js$)[\w.-]+\.(?:js|css)|pyren3d-viewer(?:-[\da-f]+)?_bg\.wasm)$/.test(path)
   || /^\/(?:terrain-v2\.bin|tiles\/index\.json)\?v=\d+$/.test(path)
-  || /^\/assets\/(?:[\w-]+\.geojson|waterways\.json|runner\.glb|(?:atlas|relief|style-illustre|style-diorama|style-realiste)\.webp|(?:relief-loading|navigation|race-pack|refuge-quests|refuge-services)\.svg|app\/(?:mark\.png|dawn\.svg|logo\.webp)|fonts\/[\w-]+\.woff2|faune\/[\w-]+\.mp3|sons\/massif\.mp3)$/.test(path)
+  || /^\/assets\/(?:[\w-]+\.geojson|waterways\.json|runner\.glb|(?:atlas|relief|style-illustre|style-diorama|style-realiste)\.webp|(?:relief-loading|navigation|race-pack|refuge-quests|refuge-services)\.svg|app\/(?:mark\.png|dawn\.svg|logo\.webp)|fonts\/[\w-]+\.woff2|faune\/[\w-]+\.mp3|sons\/massif\.mp3|tampon\.mp3)$/.test(path)
   || /^\/supabase\/functions\/_shared\/coros\/[\w-]+\.js$/.test(path)
   || path === "/donnees/catalogue-equipements.v1.json"
 );

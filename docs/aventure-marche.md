@@ -407,7 +407,7 @@ Dans **Carnet > Objectifs**, l’expédition suivie passe en tête. Sans expédi
 
 Dans **Carnet > Journal**, les trois dernières découvertes viennent du passeport et de la faune. Touche un lieu pour retrouver son tampon dans la bonne catégorie. Les **Temps forts de la sortie** gardent les douze derniers événements de la session en cours, dont les défis, les rangs et le matériel débloqué. La liste repart à zéro au changement de sortie ou au rechargement. Les tampons, les observations et les bilans restent dans la sauvegarde.
 
-La première visite d’un refuge, d’un sommet, d’un lac ou d’un col ajoute automatiquement un tampon. Le bandeau indique le gain immédiat. Au sommet, la prime de retour reste conditionnelle jusqu’au refuge. Le son du tampon suit les réglages **Ambiance de la vallée** et de volume général. L’animation respecte la préférence de réduction des mouvements.
+La première visite d’un refuge, d’un sommet, d’un lac ou d’un col ajoute automatiquement un tampon. Le bandeau indique le gain immédiat. Au sommet, la prime de retour reste conditionnelle jusqu’au refuge. Le son du tampon est inclus dans le paquet hors ligne. Il suit les réglages **Ambiance de la vallée** et de volume général. L’animation respecte la préférence de réduction des mouvements.
 
 Le carnet indique les prochains succès de distance et de dénivelé cumulé. Onze paliers intermédiaires jalonnent les longues étapes. Ils ne rapportent aucune goutte et ne comptent pas dans les 30 succès du niveau Guide.
 
