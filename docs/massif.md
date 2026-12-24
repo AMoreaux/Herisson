@@ -262,10 +262,10 @@ le modèle régional et réessaie sans interrompre la marche.
 
 Le bucket privé `herisson-lidar-29edf1d1-eu-west-1` est en Irlande. La
 [pile CloudFormation](../infra/lidar.yaml) `herisson-lidar` dans `us-east-1`
-gère la distribution, son accès signé en lecture seule aux dalles, le pare-feu,
+gère la distribution, son accès signé en lecture seule aux fichiers publics, le pare-feu,
 les en-têtes CORS et le forfait CloudFront Free. La fonction de réponse ajoute
 le même en-tête pour tous les lecteurs, y compris sans en-tête Origin.
-Aucun identifiant AWS ne passe par le navigateur ou la CI. Le forfait inclut
+Le navigateur ne reçoit aucun identifiant AWS. Le forfait inclut
 un crédit de 5 Go de stockage S3 Standard. Les requêtes S3 restent facturables.
 L’alerte mensuelle `Herisson-S3` surveille les dépenses S3 de tout le compte
 au-delà de 0,10 USD avant crédits. Elle ne bloque pas la consommation.
@@ -327,3 +327,36 @@ de Catalunya, CC BY 4.0, extraits reprojetés et interpolés. LiDAR HD et BD ORT
 OpenStreetMap, ODbL 1.0. Produced using Copernicus WorldDEM-30 © DLR e.V.
 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under
 COPERNICUS by the European Union and ESA, all rights reserved.
+
+## Ressources publiques du jeu
+
+Avec `HERISSON_ASSETS=cloudfront`, [la préparation du site](../scripts/public-assets.mjs)
+attribue une URL sous `public/<sha256>/` à chaque ressource publique.
+Les 4 501 tuiles partagent une empreinte calculée sur leurs chemins et leur contenu.
+Changer une tuile republie donc l’arbre entier. Le reste du terrain, les cartes,
+les tracés, les images, les polices, les sons et les modèles sont versionnés
+séparément. Le HTML, les styles et le jeu utilisent directement ces URL.
+Les anciennes adresses Vercel redirigent vers CloudFront.
+
+Vercel conserve le code, le WebAssembly, les API, les icônes de l’application,
+les symboles SVG partagés et le catalogue de secours. Les fonctions conservent
+les données nécessaires à leur exécution. Le cache Aventure télécharge et
+vérifie les ressources essentielles par leur empreinte avant de valider la version.
+Les données des comptes restent sur Supabase.
+
+La [pile de publication](../infra/assets-publisher.yaml) dans `us-east-1` fournit
+le rôle `ASSETS_PUBLISHER_ARN` à l’environnement GitHub `vercel-production`.
+Seul le déploiement de `main` obtient une session AWS de 15 minutes par OIDC.
+[Le script](../scripts/publish-assets.py) inventorie le bucket privé et refuse
+tout envoi qui porterait son contenu au-delà de 4,8 Go, LiDAR et anciennes
+versions compris. Le rôle peut ajouter des objets sous `public/` sans écraser
+ni supprimer les précédents. La CI vérifie ensuite sur CloudFront les octets,
+les types de contenu, le cache et CORS avant de publier sur Vercel.
+
+Le forfait Free inclut 100 Go de transfert et un million de requêtes par mois.
+Le contrôle du stockage ne limite ni le trafic ni les requêtes S3. En cas de
+dépassement du seuil de stockage, garder la version en ligne et examiner les
+anciennes versions avant toute suppression. Pour revenir à un site autonome,
+retirer le mode `HERISSON_ASSETS`, le dossier de publication et les étapes AWS
+du workflow, puis rétablir les contrôles des tuiles dans le dossier statique.
+Le [mode local](../README.md#deploy-to-vercel) ne nécessite aucun accès AWS.

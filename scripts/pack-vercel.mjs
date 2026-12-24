@@ -11,7 +11,8 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
+import { assetMap, stagePublicAssets } from "./public-assets.mjs";
 
 const dist = process.argv[2] ?? "crates/pyren3d-viewer/dist";
 const output = process.argv[3] ?? ".vercel/output";
@@ -31,6 +32,7 @@ for (const file of [
   "route-times.js",
   "route-times_bg.wasm",
   "startup.js",
+  "public-assets.js",
   "mobile.js",
   "access.js",
   "auth.js",
@@ -218,7 +220,12 @@ assert(count >= 4501, "Reduced terrain coverage");
 
 const config = JSON.parse(readFileSync("vercel.json", "utf8"));
 // Convert the current named path patterns to Build Output regular expressions.
-const routes = config.headers.map(({ source, headers }) => {
+const routes = [];
+const cdnDir = process.argv[4];
+assert.equal(Boolean(cdnDir), Boolean(assetMap(html)), "Provide a fresh CDN directory for CloudFront builds");
+if (cdnDir) assert(!existsSync(cdnDir), "Use a fresh CDN directory");
+const staged = cdnDir ? stagePublicAssets(dist, html, cdnDir, routes) : new Set();
+routes.push(...config.headers.map(({ source, headers }) => {
   const pattern = source.replace(/\.(json|bin)$/, "\\.$1").replace(/:\w+\(/g, "(");
   assert(!pattern.includes(":"), "Unsupported Vercel route: " + source);
   const src = "^" + pattern + "$";
@@ -228,12 +235,12 @@ const routes = config.headers.map(({ source, headers }) => {
     headers: Object.fromEntries(headers.map(({ key, value }) => [key, value])),
     continue: true,
   };
-});
+}));
 routes.push({ handle: "filesystem" });
 mkdirSync(output, { recursive: true });
 cpSync(dist, join(output, "static"), {
   recursive: true,
-  filter: (file) => !file.split("/").pop().startsWith("."),
+  filter: (file) => !file.split("/").pop().startsWith(".") && !staged.has(relative(dist, file)),
 });
 // Change the worker revision when its public offline resources change.
 const worker = join(output, "static", "race-worker.js");
@@ -343,7 +350,7 @@ function packageCompetition(fn) {
   }
   for (const file of [
     "race-avatar.js", "race-catalog.js", "donnees/catalogue-equipements.v1.json",
-    "race-routes.js", "itineraries.js", "course-map.js",
+    "race-routes.js", "itineraries.js", "course-map.js", "public-assets.js",
     "assets/race-trails.json", "assets/race-archive.json", "assets/itineraries.json", "assets/home-routes.json",
   ]) {
     const path = "crates/pyren3d-viewer/" + file;
@@ -373,8 +380,10 @@ function packageCompetition(fn) {
 // Validate the bytes the service worker will actually receive, including query-versioned terrain.
 const bundle = JSON.parse(readFileSync(join(output, "static/adventure-cache.json"), "utf8"));
 assert.equal(bundle.version, version);
-for (const { path, sha } of bundle.files) {
-  const bytes = readFileSync(join(output, "static", path.split("?")[0]));
+for (const { path, sha, cdn } of bundle.files) {
+  const file = path.slice(1).split("?")[0];
+  assert.equal(!!cdn, staged.has(file), "Wrong offline origin for " + path);
+  const bytes = readFileSync(cdn ? join(cdnDir, sha, file) : join(output, "static", file));
   assert.equal(createHash("sha256").update(bytes).digest("hex"), sha, "Stale Aventure asset: " + path);
 }
 writeFileSync(join(output, "config.json"), JSON.stringify({ version: 3, routes }));

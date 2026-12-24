@@ -1,3 +1,4 @@
+import { assetUrl } from "./public-assets.js";
 import { packMarkup, mountPack } from "./race-pack.js";
 import { forecastQueue, racePreview, advice } from "./race-preparation.js";
 import { mountTimeline } from "./race-timeline.js";
@@ -136,7 +137,7 @@ export function competitionCards(races, routes, canDelete = false) {
           ? `${r.entrants} / 10`
           : `${r.entrants} dossard${r.entrants > 1 ? "s" : ""}`;
         const link = `<a class="hm-card" href="#competition/${r.id}" data-mode="${r.mode}" data-phase="${phase}">
-    <img loading="lazy" src="assets/${escape(image)}.webp" alt="" width="640" height="960">
+    <img loading="lazy" src="${escape(assetUrl("assets/" + image + ".webp"))}" alt="" width="640" height="960">
     <time datetime="${new Date(r.start).toISOString()}">${icon("calendar-event")}${fmt.format(r.start)}</time>
     <span class="an-route-name"><strong>${escape(route?.name ?? "Tracé indisponible")}</strong>
       ${route?.kind ? `<small>${types[route.kind]} · ${escape(route.from)}</small>` : ""}</span>

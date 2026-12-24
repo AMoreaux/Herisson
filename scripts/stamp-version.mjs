@@ -3,12 +3,14 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { assetMap } from "./public-assets.mjs";
 
 const dist = process.argv[2];
 const index = join(dist, "index.html");
 const html = readFileSync(index, "utf8");
 if (!html.includes("<head>")) throw new Error("Missing viewer <head>");
 
+const cdn = assetMap(html);
 const hash = createHash("sha256");
 const assets = [];
 const terrain = ["terrain-v2.bin", "tiles/index.json"];
@@ -50,7 +52,8 @@ if (complete && assets.includes("adventure-sync.js")) {
       if (!url) throw new Error("Missing terrain URL for " + file);
       path = "/" + url;
     }
-    return { path, sha: createHash("sha256").update(readFileSync(join(dist, file))).digest("hex") };
+    const sha = createHash("sha256").update(readFileSync(join(dist, file))).digest("hex");
+    return cdn?.[file] ? { path, sha, cdn: true } : { path, sha };
   });
   writeFileSync(join(dist, "adventure-cache.json"), JSON.stringify({ version, accountRequired: true, files }));
 }

@@ -23,8 +23,10 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      - name: Test selection rules
-        run: python3 -B scripts/test_ci_jobs.py
+      - name: Test selection and public asset safeguards
+        run: |
+          python3 -B scripts/test_ci_jobs.py
+          python3 -B scripts/test_publish_assets.py
       - name: Select jobs
         id: select
         shell: bash
@@ -190,6 +192,7 @@ jobs:
       - name: Build the viewer
         env:
           HERISSON_LIDAR: cloudfront
+          HERISSON_ASSETS: cloudfront
         working-directory: crates/pyren3d-viewer
         run: |
           trunk build --release
@@ -198,9 +201,9 @@ jobs:
           fi
       - name: Validate and package the site and competition API
         run: |
-          ANETO_CLOUD=1 node scripts/pack-vercel.mjs
+          ANETO_CLOUD=1 node scripts/pack-vercel.mjs crates/pyren3d-viewer/dist .vercel/output public-assets
           node -e "import('./.vercel/output/functions/api/aneto.func/server/cloud.mjs')"
-          tar -czf site.tar.gz .vercel/output
+          tar -czf site.tar.gz .vercel/output public-assets scripts/publish-assets.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
@@ -265,6 +268,25 @@ jobs:
           tar -xzf site.tar.gz
           rm site.tar.gz
           npm install --global vercel@69.2.0
+      - name: Install the S3 client
+        run: |
+          python3 -m venv "$RUNNER_TEMP/assets"
+          "$RUNNER_TEMP/assets/bin/pip" install --only-binary=:all: boto3==1.40.70
+      - name: Obtain temporary access to the public asset prefix
+        id: assets
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.ASSETS_PUBLISHER_ARN }}
+          aws-region: eu-west-1
+          role-duration-seconds: 900
+          output-credentials: true
+          output-env-credentials: false
+      - name: Publish missing assets and verify CloudFront
+        env:
+          AWS_ACCESS_KEY_ID: ${{ steps.assets.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.assets.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.assets.outputs.aws-session-token }}
+        run: '"$RUNNER_TEMP/assets/bin/python" scripts/publish-assets.py public-assets'
       - name: Check that this commit is still at the tip of main
         env:
           GH_TOKEN: ${{ github.token }}
@@ -289,6 +311,11 @@ jobs:
           deadline=$((SECONDS + 60))
           for file in index.html tiles/index.json tiles/6/42/44.u16; do
             expected=".vercel/output/static/$file"
+            if [[ "$file" == tiles/* ]]; then
+              matches=(public-assets/*/"$file")
+              [[ ${#matches[@]} == 1 ]]
+              expected=${matches[0]}
+            fi
             test -s "$expected"
             attempt=0
             while true; do

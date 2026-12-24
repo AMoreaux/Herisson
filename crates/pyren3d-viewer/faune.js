@@ -1,3 +1,4 @@
+import { assetUrl } from "./public-assets.js";
 import { audioOutput } from "./master-audio.js";
 import { passageVoice } from "./passage.js";
 import { outdoorLevel } from "./story-acoustics.js";
@@ -169,7 +170,7 @@ function ambience() {
         [5, "mouton"],
         [6, "vache"],
       ]) {
-        fetch(`assets/faune/${name}.mp3`)
+        fetch(assetUrl(`assets/faune/${name}.mp3`))
           .then((r) => r.arrayBuffer())
           .then((b) => ctx.decodeAudioData(b))
           .then((b) => samples.set(k, b))
@@ -184,7 +185,7 @@ function ambience() {
   window.addEventListener("adventure-stamp", async () => {
     if (!ctx || ctx.state !== "running" || !landscapeVolume() || document.hidden) return;
     try {
-      stamp ??= fetch("assets/tampon.mp3").then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b));
+      stamp ??= fetch(assetUrl("assets/tampon.mp3")).then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b));
       const buffer = await stamp;
       if (ctx.state !== "running" || document.hidden || !document.body.hasAttribute("data-adventure")) return;
       const source = ctx.createBufferSource();
