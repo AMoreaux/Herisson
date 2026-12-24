@@ -1,0 +1,43 @@
+-- Compare the installed projection with every pair in the real catalogue.
+begin;
+create temporary table tools as
+    select item->>'id' as id, item#>>'{alpinisme,type}' as kind,
+        (item#>'{alpinisme,usages}') @> '["glacier","pente_raide"]' as compatible
+    from jsonb_array_elements(:'alpine_tools'::jsonb) item;
+do $$
+declare
+    player uuid := '00000000-0000-0000-0000-000000000001';
+    pair record;
+    cfg record;
+    kit jsonb;
+    ready boolean;
+    gate record;
+    n int := 0;
+begin
+    for pair in select c.id spikes, a.id axe, c.compatible and a.compatible ok
+        from tools c cross join tools a where c.kind='crampons' and a.kind='piolet'
+    loop
+        for cfg in select * from (values
+            ('worn','hand',1,1,true), ('bag','hand',1,1,false), ('worn','strap',1,1,false),
+            ('worn','hand',0,1,false), ('worn','hand',1,0,false)
+        ) as variants(foot,arm,feet,hands,active) loop
+            kit := jsonb_build_object(pair.spikes,jsonb_build_object('slot',cfg.foot,'carried',cfg.feet),
+                                      pair.axe,jsonb_build_object('slot',cfg.arm,'carried',cfg.hands));
+            update public.adventure_saves set payload=jsonb_set(payload::jsonb,'{pack,stock}',kit)::text
+                where owner_id=player returning party_ice_gear into strict ready;
+            if ready is distinct from (pair.ok and cfg.active) then
+                raise exception 'Glacier kit mismatch %',kit;
+            end if;
+            for gate in select g.* from (values
+                (point(3250,-3214),point(3305,-3214)), (point(3200,-2400),point(3204,-2400)),
+                (point(3070,-2879),point(3090,-2879))
+            ) as paths(a,b) cross join lateral public.adventure_gate(a,b,'2026-12-29 09:50Z',ready,true) g
+            loop
+                assert gate.allowed = ready;
+            end loop;
+            n := n + 1;
+        end loop;
+    end loop;
+    assert n > 0;
+end $$;
+rollback;

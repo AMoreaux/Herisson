@@ -82,7 +82,7 @@ export function routePreview(r) {
     clock(r.seconds) +
     " à ×3,25</p>" +
     (limits.passage ? note(accessText(limits)) : "") +
-    (limits.advice ? note(limits.advice) : "") +
+    (limits.partyAdvice || limits.advice ? note(limits.partyAdvice || limits.advice) : "") +
     (!limits.gear && kit(limits) ? note(kit(limits)) : "") +
     (first
       ? note("Arrêt à " + metres(first.atM) + " · " + first.passage + " · " + first.reason)
@@ -128,7 +128,7 @@ function passages(s) {
                 " dépassent 50° sur la trace. Le GPS peut s’arrêter. Cherche un lacet en manuel.",
             )
           : "") +
-      (p.unresolvedM ? "" : note(p.reason || p.advice || "Conditions de passage remplies dans le jeu.")) +
+      (p.unresolvedM ? "" : note(p.reason || p.partyAdvice || p.advice || "Conditions de passage remplies dans le jeu.")) +
       "</article>"
     );
   };
