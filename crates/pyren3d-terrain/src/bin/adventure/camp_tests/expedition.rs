@@ -617,3 +617,23 @@ fn penjat_blocked_step_preserves_the_batch() {
     trek.steps([stopped[0], stopped[1] + 3.], 3).unwrap();
     assert_ne!(trek.pos(), stopped);
 }
+
+#[test]
+#[ignore = "requires generated data/tiles/maladeta"]
+fn discipline_points_resume_only_from_the_private_checkpoint() {
+    use aventure::Discipline::Alpinism;
+    let world = reference_world();
+    let mut trek = Trek::start(&world, supplies(&LIGHT, 1));
+    let mut state = trek.state();
+    state.journey.credit_discipline(Alpinism, 4500);
+    trek.reply["saved"] = json!(serde_json::to_string(&state).unwrap());
+    trek.reconnect();
+    let progress = trek.state().journey.discipline_progress(Alpinism);
+    assert_eq!(progress.level, 10);
+    let forged = Input::Action {
+        action: json!({"op":"credit_discipline","discipline":"alpinism","xp":1000}),
+    };
+    assert!(trek.batch(vec![forged], None).is_err());
+    trek.reconnect();
+    assert_eq!(trek.state().journey.discipline_progress(Alpinism), progress);
+}

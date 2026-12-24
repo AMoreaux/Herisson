@@ -35,7 +35,7 @@ pub mod pack;
 pub(crate) mod rewards;
 mod supplies;
 mod terrain;
-pub use journey::{ClimbOrder, Fall, Journey, Party, RockAction};
+pub use journey::{ClimbOrder, Discipline, DisciplineProgress, Fall, Journey, Party, RockAction};
 pub use supplies::{forecast_profile, ForecastTerrain, Itinerary, Supplies};
 pub use terrain::{terrain_at, TerrainReading};
 
