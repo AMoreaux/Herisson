@@ -118,13 +118,14 @@ export function verification({
     // A tab cannot accrue a movement budget while it is suspended.
     // Fractional tick and network jitter carry over, at most one second.
     const available = fresh ? 0 : Math.min(15000, Math.max(0, row.now - row.at) + row.credit);
+    const checkpoint = fresh ? null : previous();
     const result = await replay({
       trip: attempt.trip,
       inventory: fresh ? null : row.inventory,
       award: fresh ? null : row.award,
       belay: fresh ? null : row.belay,
       now: row.now,
-      previous: fresh ? null : previous(),
+      previous: checkpoint,
       roster: row.roster,
       team: row.team,
       line: fresh ? line : null,
@@ -143,14 +144,26 @@ export function verification({
     // on the DB clock, without moving the journal back or minting credit.
     const deferred = result.deferredMs;
     const at = fresh ? row.now : Math.max(row.at, row.now - Math.floor(deferred));
+    // The worker emits positions after each input. A lone step between two
+    // pauses needs both endpoints for tether interpolation. Use the private
+    // replay origin only for the same rope and a confirmed stop, never a pose.
+    const batchStart = fresh ? null : Math.floor(row.now - result.duration);
+    const idle = fresh ? 0 : batchStart - row.at;
+    let positions = result.positions;
+    if (
+      row.team > 1 && row.display?.traverseTeam === row.team &&
+      idle > 1500 && idle <= 180000 && positions[0]?.[0] > batchStart
+    ) {
+      const prior = JSON.parse(checkpoint);
+      if (prior.roster === row.roster) positions = [[batchStart, ...prior.at], ...positions];
+    }
     const next = await exchange(token, {
       ...args,
       p_write: {
         nonce,
         revision,
         at,
-        // The worker replays from this DB time, including any deferred suffix.
-        batchStart: fresh ? null : Math.floor(row.now - result.duration),
+        batchStart,
         roster: row.roster,
         team: row.team,
         belay: fresh ? null : row.belay,
@@ -159,7 +172,7 @@ export function verification({
         display: result.display,
         proofs: result.proofs,
         ticket: row.ticket,
-        positions: result.positions,
+        positions,
         inventory: result.inventory,
       },
     });
