@@ -3336,22 +3336,14 @@ impl App {
         {
             // Keep both soles fitted through the last step. Special poses,
             // running and rock contacts retain their own leg corrections.
-            let stride = if weights.idle > 0.
-                && weights.run == 0.
-                && storage.is_none()
+            let fit_idle = storage.is_none()
                 && st
                     .adventure
                     .as_ref()
-                    .is_some_and(|a| a.journey.climb_order().is_none())
-            {
-                activity =
-                    pyren3d_terrain::vegetation::smoothstep(0., 1., 1. - weights.idle as f32);
-                1.
-            } else {
-                (weights.walk + weights.climb) as f32
-            };
-            walk_weight =
-                stride * ik * (1. - support) * (1. - ledge.abs()) * (1. - wind_brace) * (1. - ford);
+                    .is_some_and(|a| a.journey.climb_order().is_none());
+            (walk_weight, activity) = weights.walk_contacts(fit_idle);
+            walk_weight *=
+                ik * (1. - support) * (1. - ledge.abs()) * (1. - wind_brace) * (1. - ford);
         }
         let swing = if self.weather.reduced || storage.is_some() {
             0.

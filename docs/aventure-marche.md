@@ -255,7 +255,7 @@ Pour t’équiper, fais glisser l’image d’un vêtement sur ton personnage ou
 
 Le [calendrier du jeu](aventure-conditions.md#calendrier-et-climat-du-jeu) avance six fois plus vite que le temps réel, même en pause. L’effort conserve son rythme de ×3,25. En dix minutes réelles de marche, l’horloge avance d’une heure et la durée simulée dans **Mesures** de 32 min 30 s.
 
-En Aventure, le personnage passe au pas de course dès 5 km/h pour rendre le changement d’allure visible. Seule l’animation change à ce seuil. La vitesse et le coût de l’effort restent calculés par le moteur physiologique.
+En Aventure, le personnage passe au pas de course dès 5 km/h pour rendre le changement d’allure visible. Si le personnage démarre directement en courant, ses pieds quittent progressivement leur position de repos sur la pente. Ils la retrouvent de la même façon au freinage. Seule l’animation change à ce seuil. La vitesse et le coût de l’effort restent calculés par le moteur physiologique.
 
 À côté de la vitesse, la pente indique le dénivelé pour 100 m horizontaux. Par exemple, +8 % correspond à 8 m de montée et -5 % à 5 m de descente. **Mesures** affiche aussi l’angle en degrés. La pente disparaît pendant la nage.
 
