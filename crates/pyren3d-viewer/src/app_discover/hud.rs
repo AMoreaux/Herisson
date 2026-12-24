@@ -595,6 +595,21 @@ impl App {
                     "comfort":run.rt.thermal.as_ref().filter(|t|t.active() && t.last.is_some()).map(|t|t.state().key()),
                     "deficit":water.map_or(0.,|w|w.deficit()),"food":carbs,"digesting":run.rt.fuel.pending_g(),
                 });
+                let surface = route.filter(|r| run.auto && !r.pts.is_empty()).map_or_else(
+                    || {
+                        self.trail
+                            .physio
+                            .as_ref()
+                            .map_or(Surface::Normal, |p| p.surface)
+                    },
+                    |r| r.pts[r.index_at(run.cursor_d)].surface,
+                );
+                state["footing"] = json!(match surface {
+                    Surface::Glacier | Surface::Snow => "snow",
+                    Surface::Rock | Surface::Gravel | Surface::Scree => "stone",
+                    Surface::Water => "ford",
+                    Surface::Normal => "grass",
+                });
                 state["ascent"] = run.rt.session.ascent_m.into();
                 state["descent"] = run.rt.session.descent_m.into();
                 state["runId"] = json!(self.trail.physio.as_ref().map(|p| &p.run_id));

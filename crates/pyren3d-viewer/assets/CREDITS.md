@@ -19,6 +19,10 @@ Open-Meteo requires attribution wherever a value shows (US-30): « Données
 météo : Open-Meteo.com (CC BY 4.0) », linked, in the Météo block of
 Habillage, under the Réaliste weather pill and in the credits line.
 
+## Bruitages du massif
+
+[sons/massif.mp3](sons/massif.mp3) contient 46 extraits générés pour Hérisson avec OpenAI Sound, découpés, fondus et mixés en mono pour le placement dans la scène. Les chants et les cloches évoquent une ambiance de montagne. Ils ne servent pas à identifier une espèce. Les trois cris du carnet ci-dessous conservent leurs sources et licences propres.
+
 ## Carnet naturaliste · sons
 
 Enregistrements de Wikimedia Commons, convertis en MP3 mono avec filtre passe-haut et fondu. Les adaptations audio restent sous les licences indiquées.

@@ -6,6 +6,10 @@ summarises it in a bilan screen and exports it as a ghost GPX
 ([`fantome.md`](fantome.md)). No new physiological constant: the run records,
 accelerates, summarises and exports what US-25 / 28 / 29 / 30 / 31 compute.
 
+## Écouter sa foulée
+
+En solo, le haut-parleur active les pas et le souffle. En suivi automatique, les pas utilisent la surface du profil au point parcouru. En déplacement libre, ils utilisent celle du moteur de course. L’allure, la montée et la réserve d’effort règlent la respiration indépendamment des pas. La nage, la pause et l’arrivée coupent ces deux pistes. Le replay du bilan suit les mêmes approximations que le [replay de compétition](competition-aneto.md).
+
 ## Code map
 
 | Part | Where |

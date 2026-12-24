@@ -53,6 +53,8 @@ impl Wisp {
 pub struct Breath {
     previous: Option<Vec3>,
     phase: f32,
+    /// Signed airflow shared by the audible breath and condensation.
+    pub airflow: f32,
     effort: f32,
     since: f32,
     curl: f32,
@@ -67,16 +69,28 @@ impl Breath {
         self.effort += (target - self.effort) * (1. - (-dt / delay).exp());
         if let Some(flow) = air.gesture {
             self.phase = 0.;
+            self.airflow = flow;
             return (-flow).max(0.);
         }
         self.phase = (self.phase + dt * (0.23 + 0.39 * self.effort)).fract();
         let release = ((self.phase - 0.39) / 0.61).clamp(0., 1.);
-        (release * std::f32::consts::PI).sin().max(0.)
+        let out = (release * std::f32::consts::PI).sin().max(0.);
+        let intake = (self.phase / 0.39).min(1.);
+        self.airflow = ((intake * std::f32::consts::PI).sin().max(0.) - out) * self.effort;
+        out
     }
 
     pub fn frame(&mut self, dt: f32, head: Option<Mat4>, air: Option<Air>, parts: &mut Vec<Part>) {
-        let Some((head, air)) = head.zip(air) else {
+        let Some(air) = air else {
             *self = Self::default();
+            return;
+        };
+        let flow = self.exhale(dt, &air);
+        // Keep the breathing clock when the camera hides the head.
+        let Some(head) = head else {
+            self.wisps.clear();
+            self.previous = None;
+            self.since = 0.;
             return;
         };
         // runner.glb bind coordinates, just in front of the upper lip.
@@ -87,7 +101,6 @@ impl Breath {
             self.since = 0.;
             return;
         }
-        let flow = self.exhale(dt, &air);
         let cold = 1. - smoothstep(-9., 9., air.temperature);
         let wind = Vec3::new(air.wind.x, 0., air.wind.y).clamp_length_max(15.);
         let breeze = wind.length() / 15.;
@@ -256,6 +269,33 @@ mod tests {
         assert!(b.effort > 0.8);
         b.exhale(18., &cold());
         assert!(b.effort < 0.05);
+    }
+
+    #[test]
+    fn sound_shares_the_gesture_and_recovers_even_without_a_visible_head() {
+        let mut b = Breath::default();
+        let mut parts = Vec::new();
+        b.frame(0.1, None, Some(cold()), &mut parts);
+        assert_eq!(b.airflow, -1.);
+        let mut air = Air {
+            gesture: None,
+            effort: 1.,
+            ..cold()
+        };
+        let mut heard = [false; 2];
+        for _ in 0..100 {
+            let out = b.exhale(0.1, &air);
+            if b.airflow.abs() > 0.5 {
+                heard[usize::from(b.airflow > 0.)] = true;
+                assert_eq!(b.airflow < 0., out > 0.);
+            }
+        }
+        assert_eq!(heard, [true; 2]);
+        air.effort = 0.;
+        b.frame(18., None, Some(air), &mut parts);
+        assert!(b.airflow.abs() < 0.06);
+        b.frame(0.1, None, None, &mut parts);
+        assert_eq!(b.airflow, 0.);
     }
 
     #[test]
