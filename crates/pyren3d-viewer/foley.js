@@ -1,3 +1,5 @@
+import { assetUrl } from "./public-assets.js";
+
 // One mono atlas, positioned by the existing listener and room. Each cue has
 // a silent guard at the end. Times are seconds, independent of sample rate.
 const cues = {
@@ -18,7 +20,7 @@ export function loadFoley(ctx) {
   if (!ctx.decodeAudioData || banks.has(ctx)) return;
   const bank = { last: new Map() };
   banks.set(ctx, bank);
-  return fetch("assets/sons/massif.mp3")
+  return fetch(assetUrl("assets/sons/massif.mp3"))
     .then(r => r.ok ? r.arrayBuffer() : null)
     .then(data => data && ctx.decodeAudioData(data))
     .then(buffer => { if (buffer?.duration >= 48.85) bank.buffer = buffer; })

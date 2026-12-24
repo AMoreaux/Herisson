@@ -412,6 +412,8 @@ The [Aneto race server](docs/competition-aneto.md) checks the player's session o
 
 ## Deploy to Vercel
 
+Production uses [CloudFront and private S3 storage](docs/massif.md#ressources-publiques-du-jeu) for terrain and public media. Vercel serves the application, offline catalogue and API. The deploy job uses the environment variable `ASSETS_PUBLISHER_ARN` to obtain temporary AWS credentials, uploads missing objects and checks their delivery before switching the application. No AWS credentials are needed to build or test a PR.
+
 GitHub Actions owns delivery to [pyrenees-3d.vercel.app](https://pyrenees-3d.vercel.app). The [CI workflow](.github/workflows/ci.yml) runs JavaScript and Rust checks, builds the viewer, and verifies the terrain before packaging a Vercel Build Output API v3 directory. The terrain cache includes the Copernicus base and the two partial MDT05 levels. The package check requires all 4,501 tiles and the northern extension.
 
 Pushes to `main` run all four jobs and update their Rust caches. On pull requests, [the selector](scripts/ci_jobs.py) compares the merge tree with its base and combines the checks for all changed paths, including both sides of renames. New revisions cancel older runs of the same PR.
@@ -439,7 +441,7 @@ bash scripts/ci-terrain.sh
 node scripts/pack-vercel.mjs
 ```
 
-The output goes to a new `.vercel/output` directory. The packager reads cache and content headers from `vercel.json`. All terrain tiles are static files.
+The output goes to a new `.vercel/output` directory. The packager reads cache and content headers from `vercel.json`. This local build keeps terrain on the same origin. To reproduce the production split, set `HERISSON_LIDAR=cloudfront HERISSON_ASSETS=cloudfront` on the Trunk command and use `node scripts/pack-vercel.mjs crates/pyren3d-viewer/dist .vercel/output public-assets` with fresh output directories. Packaging does not upload files.
 
 ## Tests
 

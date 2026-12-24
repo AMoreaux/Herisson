@@ -18,6 +18,12 @@ const publicFile = path => typeof path === "string" && (
   || /^\/supabase\/functions\/_shared\/coros\/[\w-]+\.js$/.test(path)
   || path === "/donnees/catalogue-equipements.v1.json"
 );
+// Only the fixed public origin is eligible. Derive URLs from validated paths
+// and digests, never from arbitrary URLs provided by an offline manifest.
+const publicOrigin = "https://d32bwtbv445ml9.cloudfront.net";
+function cacheKey({ path, sha, cdn }) {
+  return cdn ? publicOrigin + "/public/" + sha + path.split("?")[0] : path;
+}
 const staticFetch = path => fetch(path, { credentials: "omit", cache: "reload", redirect: "error" });
 async function completeAdventure(cache, expected) {
   const marker = await cache.match(manifest);
@@ -25,7 +31,7 @@ async function completeAdventure(cache, expected) {
   const data = await marker.json();
   if (data.accountRequired !== true || data.version !== expected) return false;
   const keys = new Set((await cache.keys()).map(key => key.url));
-  return data.files.every(({ path }) => keys.has(self.location.origin + path));
+  return data.files.every(file => keys.has(file.cdn ? cacheKey(file) : self.location.origin + file.path));
 }
 
 async function prepareAdventure(expected) {
@@ -40,20 +46,22 @@ async function prepareAdventure(expected) {
   const data = await response.json();
   const assets = data.files;
   if (data.accountRequired !== true || data.version !== expected || !Array.isArray(assets) ||
-      !assets.every(({ path, sha }) => publicFile(path) && /^[a-f0-9]{64}$/.test(sha)) ||
+      !assets.every(({ path, sha, cdn }) => publicFile(path) && /^[a-f0-9]{64}$/.test(sha) &&
+        (cdn === undefined || (cdn === true && !/\.(?:js|css|html|wasm)$/.test(path)))) ||
       !["/index.html", "/startup.js", "/adventure-sync.js", "/terrain-v2.bin?v=", "/tiles/index.json?v="]
         .every(file => assets.some(({ path }) => path.startsWith(file))) ||
       !assets.some(({ path }) => path.endsWith("_bg.wasm"))) throw Error("incompatible bundle");
   let next = 0;
   const load = async () => {
     while (next < assets.length) {
-      const { path, sha } = assets[next++];
-      const resource = await staticFetch(path);
+      const file = assets[next++];
+      const key = cacheKey(file);
+      const resource = await staticFetch(key);
       if (!resource.ok) throw Error("missing resource");
       const digest = await crypto.subtle.digest("SHA-256", await resource.clone().arrayBuffer());
       const hash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
-      if (hash !== sha) throw Error("incompatible resource");
-      await cache.put(path, resource);
+      if (hash !== file.sha) throw Error("incompatible resource");
+      await cache.put(key, resource);
     }
   };
   await Promise.all(Array.from({ length: 4 }, load));
@@ -125,6 +133,16 @@ self.addEventListener("fetch", event => {
   const request = event.request;
   if (request.method !== "GET" || request.headers.has("authorization")) return;
   const url = new URL(request.url);
+  if (url.origin === publicOrigin && !url.search && /^\/public\/[a-f0-9]{64}\//.test(url.pathname)) {
+    if (!event.clientId) return;
+    event.respondWith((async () => {
+      const client = await self.clients.get(event.clientId);
+      const id = releaseOf(client?.url);
+      if (id) return await caches.match(url.href, { cacheName: adventurePrefix + id }) || Response.error();
+      return fetch(request);
+    })());
+    return;
+  }
   if (url.origin !== self.location.origin) return;
   const navigation = request.mode === "navigate" && ["/", "/index.html"].includes(url.pathname);
   if (navigation && releaseOf(request.url)) {

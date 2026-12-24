@@ -1,3 +1,4 @@
+import { assetUrl } from "./public-assets.js";
 import { accountToken } from "./access.js";
 
 const endpoint = "/api/aneto";
@@ -177,7 +178,7 @@ export async function openBib({ id, code }, competition) {
         credential = JSON.parse(sessionStorage.getItem(key));
       } catch {}
     }
-    const { routes, grid } = await fetch("assets/home-routes.json").then((res) => res.json());
+    const { routes, grid } = await fetch(assetUrl("assets/home-routes.json")).then((res) => res.json());
     const authorization = credential?.token ? "Dossard " + credential.token : "Dossard appareil";
     root.innerHTML = '<main class="aneto"></main><div role="status"></div>';
     let toast;

@@ -1,6 +1,6 @@
 # Deploy in us-east-1 for CloudFront WAF. The private S3 bucket lives in Ireland.
 AWSTemplateFormatVersion: '2010-09-09'
-Description: Herisson public terrain windows, CloudFront Free
+Description: Herisson public game assets and terrain, CloudFront Free
 Parameters:
   Bucket:
     Type: String
@@ -68,6 +68,7 @@ Resources:
           TargetOriginId: Terrain
           ViewerProtocolPolicy: https-only
           AllowedMethods: [GET, HEAD]
+          Compress: true
           # Managed CachingOptimized, with no cookies or query parameters.
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
           FunctionAssociations:
@@ -96,6 +97,10 @@ Resources:
             Resource:
               - !Sub 'arn:aws:s3:::${Bucket}/lidar/*/*.h'
               - !Sub 'arn:aws:s3:::${Bucket}/lidar/*/*.m'
+              - !Sub 'arn:aws:s3:::${Bucket}/public/*/assets/*'
+              - !Sub 'arn:aws:s3:::${Bucket}/public/*/tiles/*'
+              - !Sub 'arn:aws:s3:::${Bucket}/public/*/terrain-v2.bin'
+              - !Sub 'arn:aws:s3:::${Bucket}/public/*/donnees/catalogue-equipements.v1.json'
             Condition:
               StringEquals:
                 AWS:SourceArn: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}'

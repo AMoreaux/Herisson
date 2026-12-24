@@ -1,3 +1,4 @@
+import { assetUrl } from "./public-assets.js";
 import { catalogue } from "./itineraries.js";
 import { courses } from "./race-catalog.js";
 import { distances } from "./course-map.js";
@@ -58,7 +59,7 @@ export async function loadRaceRoute(id, featured, { existing = false } = {}) {
   // Solo play and legacy races need no extra download.
   pending ??= Promise.all([
     catalogue(),
-    fetch("assets/race-trails.json").then((response) => response.json()),
+    fetch(assetUrl("assets/race-trails.json")).then((response) => response.json()),
   ]).then(([entries, atlas]) => raceAtlas(entries, featured, atlas)).catch((error) => {
     pending = null;
     throw error;
@@ -67,7 +68,7 @@ export async function loadRaceRoute(id, featured, { existing = false } = {}) {
   let route = lookup(id);
   // Only a previously created race can need the retired paths.
   if (!route && existing) {
-    archiveRequest ??= fetch("assets/race-archive.json").then((response) => response.json()).catch((error) => {
+    archiveRequest ??= fetch(assetUrl("assets/race-archive.json")).then((response) => response.json()).catch((error) => {
       archiveRequest = null;
       throw error;
     });

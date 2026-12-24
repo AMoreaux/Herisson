@@ -62,7 +62,7 @@ function worker() {
         match: async (path) => files.get(path)?.clone(),
         delete: async (path) => files.delete(path),
         put: async (path, response) => files.set(path, response),
-        keys: async () => [...files.keys()].map((path) => ({ url: origin + path })),
+        keys: async () => [...files.keys()].map((path) => ({ url: new URL(path, origin).href })),
       };
     },
     match: async (path, opts) => stores.get(opts.cacheName)?.get(path)?.clone(),
@@ -122,7 +122,7 @@ function worker() {
       let result;
       handlers.fetch({
         clientId: "app",
-        request: { url: origin + path, method: "GET", headers: new Headers(), mode },
+        request: { url: new URL(path, origin).href, method: "GET", headers: new Headers(), mode },
         respondWith: (p) => {
           result = p;
         },
@@ -219,4 +219,23 @@ test("a cached release that allowed guest play cannot be resumed or reinstalled"
   cache.set("/adventure-cache.json", Response.json(data));
   assert.equal((await sw.load("/index.html?aventure=" + data.version)).status, 503);
   assert.equal(await sw.install(data.version, () => Response.json(data)), false);
+});
+
+test("offline terrain uses only verified, versioned CloudFront responses", async t => {
+  const { data, read } = build(t)("terrain");
+  const terrain = data.files.find(file => file.path.startsWith("/terrain-v2.bin"));
+  terrain.cdn = true;
+  const remote = "https://d32bwtbv445ml9.cloudfront.net/public/" + terrain.sha + "/terrain-v2.bin";
+  const sw = worker();
+  const serve = path => path === "/adventure-cache.json" ? Response.json(data)
+    : new Response(read(path === remote ? terrain.path : path));
+  assert.equal(await sw.install(data.version, serve), true);
+  sw.clients.set("app", { url: sw.origin + "/index.html?aventure=" + data.version });
+  assert.equal((await sw.load("/index.html?aventure=" + data.version)).status, 200);
+  assert.equal(await (await sw.load(remote, "cors")).text(), "terrain");
+  assert.equal(sw.load(remote + "?token=secret", "cors"), undefined);
+  assert.equal(sw.load(remote.replace("cloudfront.net", "other.test"), "cors"), undefined);
+  assert.equal((await sw.load(remote.replace(terrain.sha, "0".repeat(64)), "cors")).type, "error");
+  data.files.find(file => file.path === "/startup.js").cdn = true;
+  assert.equal(await worker().install(data.version, serve), false);
 });
