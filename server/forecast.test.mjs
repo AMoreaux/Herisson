@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { anetoWorker } from "./aneto-worker.mjs";
+import { competitionWorker } from "./competition-worker.mjs";
 import { BibDenied, races } from "./races.mjs";
 import { SimulationUnavailable } from "./simulation.mjs";
 
@@ -16,7 +16,7 @@ async function setup(t) {
   const previews = [];
   const store = races(":memory:", () => now, undefined, () => 2, {
     workerFactory(engine, options) {
-      const process = anetoWorker(engine, options);
+      const process = competitionWorker(engine, options);
       return {
         close: process.close,
         async run(request, rows) {

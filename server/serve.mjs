@@ -16,7 +16,7 @@ process.umask(0o077);
 const store = races(process.env.RACE_DB || "data/aneto.sqlite");
 const push = alerts(process.env.RACE_DB || "data/aneto.sqlite", store);
 const simulation = setInterval(() => {
-  store.tick().catch(() => console.warn("Simulation Aneto reportée au prochain cycle."));
+  store.tick().catch(() => console.warn("Simulation de compétition reportée au prochain cycle."));
 }, 6000);
 const handle = api({ store, gate, push });
 const mime = {
@@ -34,7 +34,7 @@ const mime = {
 };
 const server = createServer(async (req, res) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
-  if (req.url === "/api/aneto") {
+  if (req.url === "/api/competition" || req.url === "/api/aneto") {
     return handle(req, res);
   }
   try {
@@ -46,7 +46,7 @@ const server = createServer(async (req, res) => {
     // The static viewer remains usable without the private race service.
     if (file === resolve(root, "index.html")) {
       res.setHeader("Cache-Control", "no-store");
-      res.end(readFileSync(file, "utf8").replace("<head>", '<head><meta name="aneto-server" content="1">'));
+      res.end(readFileSync(file, "utf8").replace("<head>", '<head><meta name="competition-server" content="1">'));
       return;
     }
     createReadStream(file)
@@ -62,4 +62,4 @@ server.on("close", () => {
   store.close();
   diagnostics?.flush();
 });
-server.listen(port, host, () => console.log("Aneto http://" + host + ":" + port + "/#competition"));
+server.listen(port, host, () => console.log("Compétition http://" + host + ":" + port + "/#competition"));

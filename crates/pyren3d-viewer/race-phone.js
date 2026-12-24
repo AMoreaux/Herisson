@@ -1,7 +1,7 @@
+import { competitionFetch } from "./competition-api.js";
 import { assetUrl } from "./public-assets.js";
 import { accountToken } from "./access.js";
 
-const endpoint = "/api/aneto";
 const phoneIcon =
   '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5.5" y="2" width="13" height="20" rx="3"/><path d="M10 18.5h4"/></svg>';
 
@@ -15,7 +15,7 @@ export function bibRoute(hash) {
 }
 
 async function exchange(id, op, authorization, signal) {
-  const response = await fetch(endpoint, {
+  const response = await competitionFetch({
     method: "POST",
     cache: "no-store",
     redirect: "error",
@@ -35,7 +35,7 @@ export function pairingDialog(id, read, accept, signal) {
   dialog.className = "an-pair";
   dialog.setAttribute("aria-labelledby", "an-pair-title");
   dialog.innerHTML = `<form method="dialog"><button aria-label="Fermer">×</button></form>
-    <div class="an-pair-kicker">BOUCLE DE L’ANETO · ACCÈS PRIVÉ</div>
+    <div class="an-pair-kicker">COMPÉTITION · ACCÈS PRIVÉ</div>
     <h2 id="an-pair-title">Mon dossard sur mobile</h2>
     <p data-hint></p><img hidden alt="QR code personnel à scanner avec ton téléphone">
     <strong data-expiry></strong><p role="status"></p><button type="button" class="hm-primary" hidden></button>`;
@@ -145,7 +145,7 @@ export async function openBib({ id, code }, competition) {
   const abort = new AbortController();
   let dispose, credential;
   function message(text) {
-    root.innerHTML = `<main class="an-pair"><div class="an-pair-kicker">BOUCLE DE L’ANETO</div><h1>Mon dossard</h1><p role="alert"></p><a href="#accueil">Ouvrir Hérisson</a></main>`;
+    root.innerHTML = `<main class="an-pair"><div class="an-pair-kicker">COMPÉTITION</div><h1>Mon dossard</h1><p role="alert"></p><a href="#accueil">Ouvrir Hérisson</a></main>`;
     root.querySelector("p").textContent = text;
   }
   function stop(reason) {

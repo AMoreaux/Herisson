@@ -75,7 +75,11 @@ impl ExplorationPerf {
 
     pub fn snapshot(&self, multiplier: f64) -> Value {
         // dt is the viewer's capped simulation input, not wall-clock time.
-        let rate = (self.frame_time > 0.).then(|| self.simulated / self.frame_time);
+        let rate = if self.frame_time > 0. {
+            Some(self.simulated / self.frame_time)
+        } else {
+            None
+        };
         json!({
             "enabled":true, "multiplier":multiplier,
             "clock":{"activeFrameSeconds":self.frame_time,"simulatedSeconds":self.simulated,

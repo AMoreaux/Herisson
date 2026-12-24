@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { anetoWorker } from "./aneto-worker.mjs";
+import { competitionWorker } from "./competition-worker.mjs";
 import { byProfile, liveReadCache } from "./live-reads.mjs";
 import { BibDenied, RaceGone, races } from "./races.mjs";
 
@@ -24,7 +24,7 @@ async function setup(t, { seed = 2, eventMode = "off" } = {}) {
   function host() {
     const store = races(null, () => now, journal, () => seed, {
       workerFactory(engine, options) {
-        const worker = anetoWorker(engine, options);
+        const worker = competitionWorker(engine, options);
         return {
           close: worker.close,
           run(request, rows) {

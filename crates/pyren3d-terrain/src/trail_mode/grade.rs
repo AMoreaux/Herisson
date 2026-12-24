@@ -50,7 +50,11 @@ impl GradeWindow {
         } else {
             (f64::from(self.heights[last]), last as f64 + self.fraction)
         };
-        (distance >= 1.).then(|| (z - base) / distance)
+        if distance >= 1. {
+            Some((z - base) / distance)
+        } else {
+            None
+        }
     }
 }
 

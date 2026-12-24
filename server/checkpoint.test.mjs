@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { anetoWorker } from "./aneto-worker.mjs";
+import { competitionWorker } from "./competition-worker.mjs";
 import { races } from "./races.mjs";
 import { simulationFor } from "./simulation.mjs";
 
@@ -12,7 +12,7 @@ async function setup(t, overrides = {}) {
   let row, store, now = 0;
   const resumed = [];
   function workerFactory(engine, options) {
-    const worker = anetoWorker(engine, options);
+    const worker = competitionWorker(engine, options);
     return {
       close: worker.close,
       async run(request, rows) {

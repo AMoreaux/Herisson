@@ -1,6 +1,6 @@
 import { channel } from "node:diagnostics_channel";
 import { isDeepStrictEqual } from "node:util";
-import { anetoWorker, WorkerTimeout } from "./aneto-worker.mjs";
+import { competitionWorker, WorkerTimeout } from "./competition-worker.mjs";
 import { raceProfile } from "./sectors.mjs";
 import { SimulationUnavailable } from "./simulation.mjs";
 
@@ -8,7 +8,7 @@ const timings = channel("aneto.simulation");
 
 // One live process and one preparation process per version, both lazy.
 // Queue only the small request. Resolve the terrain when the worker is ready.
-export function simulationQueue({ workerFactory = anetoWorker, maxWaiting = 8, maxWaitMs = 10000 } = {}) {
+export function simulationQueue({ workerFactory = competitionWorker, maxWaiting = 8, maxWaitMs = 10000 } = {}) {
   const lanes = new Map();
   let closed = false;
 
