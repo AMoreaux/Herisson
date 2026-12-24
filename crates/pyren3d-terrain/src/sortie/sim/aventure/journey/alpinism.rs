@@ -16,7 +16,7 @@ const DISCIPLINES: [(&str, &str, [u32; 4]); 4] = [
     ),
     (
         "Alpinisme",
-        "Moins de fatigue des bras et des jambes en glace raide.",
+        "Marche plus rapide sur neige et glace, fatigue réduite en glace raide.",
         [40, 120, 350, 900],
     ),
     (
@@ -59,7 +59,7 @@ impl Practice {
             .iter()
             .all(|v| v.is_finite() && (0. ..=1e8).contains(v))
     }
-    fn levels(&self, i: usize) -> usize {
+    pub(super) fn levels(&self, i: usize) -> usize {
         DISCIPLINES[i]
             .2
             .partition_point(|m| f64::from(*m) <= self.0[i])

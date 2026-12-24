@@ -79,3 +79,72 @@ fn aspect_and_night_change_surface_without_altering_snow_gate() {
     e.month = 8;
     assert_eq!(e.snow_state(3000., true, 40.), Snow::Bare);
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(in super::super) struct Walk {
+    pub(in super::super) snow: Snow,
+    pub(in super::super) technique: &'static str,
+    pub(in super::super) speed: f64,
+    pub(in super::super) glacier: bool,
+    pub(in super::super) axe: bool,
+    pub(in super::super) rank: f64,
+    pub(in super::super) across: bool,
+}
+
+impl Environment {
+    pub(super) fn walk(self, run: &Sortie, sun: f64, rank: f64) -> Option<Walk> {
+        let p = run.samples.last().or(run.origin.as_ref())?;
+        let c = reference().control([p.x, p.y]);
+        let snow = self.surface_at(c, sun)?;
+        let glacier = c.glacier.is_some();
+        let angle = f64::from(c.terrain & 127);
+        let across = angle >= 18. && p.slope.abs() < 0.6 * angle.to_radians().tan();
+        let e = run.equip();
+        let class = if glacier {
+            Class::Glacier
+        } else if matches!(snow, Snow::Hard | Snow::Refrozen) {
+            Class::Frozen
+        } else {
+            Class::Snow
+        };
+        let spikes = e.crampons && e.usages.crampons.covers(class, Need::Crampons);
+        let axe = e.piolet && e.usages.piolet.covers(class, Need::Piolet);
+        let technique = if p.slope < -0.15 {
+            "Descente contrôlée"
+        } else if across && p.slope > 0.04 {
+            "Montée en lacets"
+        } else if across {
+            "Traversée en dévers"
+        } else if snow == Snow::Deep {
+            "Trace en neige profonde"
+        } else if axe && angle >= 20. {
+            "Appui piolet"
+        } else if spikes {
+            "Marche cramponnée"
+        } else {
+            "Pas courts"
+        };
+        let pace = match snow {
+            Snow::Bare | Snow::Hard | Snow::Refrozen if !spikes => 0.62,
+            Snow::Bare | Snow::Refrozen => 1.03,
+            Snow::Deep => 0.61,
+            Snow::Wet => 0.87,
+            Snow::Fresh => 1.02,
+            _ => 1.24,
+        };
+        let speed = pace
+            * (1. + 0.02 * rank)
+            * (1. - 0.009 * angle.min(42.))
+            * if across || p.slope < -0.15 { 0.88 } else { 1. }
+            * if self.party >= 2 { 0.93 } else { 1. };
+        Some(Walk {
+            snow,
+            technique,
+            speed,
+            glacier,
+            axe,
+            rank,
+            across,
+        })
+    }
+}

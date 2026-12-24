@@ -146,7 +146,7 @@ export function nextStep(j, gps) {
   if (j.guarded) return "Refuge · Boutique";
   if (j.goal && gps == null)
     return "Rejoindre · " + (j.goal.name || "Hospice de France") + " · " + metres(j.goal.distance) + " " + heading[Math.round(j.goal.bearing / 45) % 8];
-  return "";
+  return j.snow ? j.snow + " · " + j.technique : "";
 }
 
 // Blocked sectors can be inspected. Only the engine can authorise setup.

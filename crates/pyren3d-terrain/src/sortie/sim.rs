@@ -972,7 +972,7 @@ impl Sortie {
             self.rt.mods.walk_only = true;
         }
         let light_cap = if self.unlit {
-            Some(1.5)
+            Some(self.light_cap_mps.unwrap_or(1.5).min(1.5))
         } else {
             self.light_cap_mps
         };

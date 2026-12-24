@@ -453,7 +453,7 @@ impl Journey {
             "schoolKit":self.school_kit,"drops":self.drops, "earned":self.outing.earned_units/DROP, "rewards":rewards::ui(),
             "activeS":self.active_s, "distanceM":self.distance_m, "ascentM":self.ascent_m, "descentM":self.descent_m,
             "vo2max":active.vo2max, "nextVo2max":self.vo2max(),
-            "skills":self.experience.ui(active.aptitudes), "mountainSkills":self.practice.ui(), "snow":self.environment.surface.map(conditions::Snow::label),
+            "skills":self.experience.ui(active.aptitudes), "mountainSkills":self.practice.ui(), "snow":self.environment.walk.map(|w|w.snow.label()), "technique":self.environment.walk.map(|w|w.technique),
             "collective":self.collective_visits,
             "stamps":self.stamps.values().collect::<Vec<_>>(),
             "animals":self.animals.values().collect::<Vec<_>>(),

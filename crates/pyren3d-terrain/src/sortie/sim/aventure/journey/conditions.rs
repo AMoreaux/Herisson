@@ -31,7 +31,7 @@ pub(super) struct Environment {
     #[serde(default)]
     weather: WeatherState,
     #[serde(skip)]
-    pub(super) surface: Option<Snow>,
+    pub(super) walk: Option<alpine::Walk>,
     pub(super) lamp: u8,
     pub(super) party: usize,
     // A one-step grant. Never carry a live partner across saves.
@@ -507,17 +507,14 @@ impl Journey {
             .last()
             .or(run.origin.as_ref())
             .map_or(0., |p| p.h);
-        env.surface = run
-            .samples
-            .last()
-            .or(run.origin.as_ref())
-            .and_then(|p| env.surface_at(reference().control([p.x, p.y]), sun_elevation(now)));
+        env.walk = env.walk(run, sun_elevation(now), self.practice.levels(1) as f64);
         env.ambient = ambient_at(now, env.clouds, env.snow(altitude, true));
         env.visibility = env.ambient.max([0., 0.4, 0.75, 1.][usize::from(env.lamp)]);
         let light = (env.visibility < 1.).then_some(1.2 + 5.3 * env.visibility);
         run.light_cap_mps = light
             .into_iter()
             .chain(self.events.cap(run.clock_s))
+            .chain(env.walk.map(|w| w.speed))
             .reduce(f64::min);
     }
 
