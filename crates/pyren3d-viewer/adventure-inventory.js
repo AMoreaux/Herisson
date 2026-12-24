@@ -712,7 +712,7 @@ function fullName(i) {
   return article ? [productName(article), article.variante].filter(Boolean).join(" · ") : i.name;
 }
 const matches = (i, key) => !key || departments[key]?.includes(i.kind);
-const offered = i => (i.price > 0 || i.sponsored) && i.available && !i.owned && !i.seller && i.unlocked !== false;
+const soldInShop = i => i.price > 0 || i.sponsored;
 function inventoryRows(s, section) {
   const { items = [], shop = [] } = s.pack;
   if (section === "pack") {
@@ -720,15 +720,14 @@ function inventoryRows(s, section) {
     if (s.pack.tablets) carried.push({ id: "pastille-eau", kind: "tablet", name: "Pastille de purification", slot: "bag", qty: s.pack.tablets });
     return carried;
   }
-  const balance = s.journey?.drops ?? Infinity;
-  const forSale = i => offered(i) && i.price <= balance;
-  if (section === "shop") return shop.filter(forSale);
+  if (section === "shop")
+    return shop.filter(i => soldInShop(i) && i.available && !i.owned && !i.seller && i.unlocked !== false);
 
   const stored = items.filter(i => i.reserve);
   const ids = new Set(stored.map(i => i.id));
-  const offers = shop.filter(i => !i.owned && !ids.has(i.id) && !forSale(i)).map(i => {
+  const offers = shop.filter(i => !i.owned && !ids.has(i.id) && !soldInShop(i)).map(i => {
     const reason = i.unlocked === false ? i.requirement || "Succès requis" : i.seller ||
-      (!i.available ? "Hors service" : i.price > balance ? "Manque " + drops(i.price - balance) : "");
+      (!i.available ? "Hors service" : "");
     return { ...i, offer: true, reason };
   });
   return [...stored, ...offers.sort((a, b) => Number(!!a.reason) - Number(!!b.reason))];
@@ -753,7 +752,7 @@ function groups(ui, stock) {
   return variants(list);
 }
 
-function tile(group, selected, section, sort) {
+function tile(group, selected, section, sort, balance) {
   const i = group.find(x => x.id === selected) || group[0];
   if (i.kind === "tablet") return `<button class="av-item" data-av="tablet-pick" data-id="pastille-eau">
     <svg class="av-art" viewBox="0 0 64 64" aria-hidden="true">
@@ -774,8 +773,9 @@ function tile(group, selected, section, sort) {
     : i.kind === "lamp" && !shop ? num(i.chargePct) + " %" : num(i.massG) + " g";
   const locked = i.reason;
   const slot = section === "reserve" ? "reserve" : i.slot;
+  const short = i.price > balance;
   const price = locked ? (i.unlocked === false ? "Verrouillé" : "Indisponible") : i.offer ? "À retirer" : i.sponsored ? "Offert"
-    : `<span class="av-price" aria-label="${drops(i.price)}">${drop}${num(i.price)}</span>`;
+    : `<span class="av-price" ${short ? "data-short" : ""} aria-label="${drops(i.price)}${short ? ", solde insuffisant" : ""}">${drop}${num(i.price)}</span>`;
   return `<button class="av-item" ${i.kind === "bottle" ? "data-tutorial-bottle" : ""} ${i.drinkName ? "data-mixed" : ""} ${locked ? 'data-locked="true" disabled' : ""} data-av="pick" data-id="${esc(i.id)}" aria-pressed="${selected === i.id}">
     ${art(i)}<strong>${esc(i.name)}</strong>
     <span class="av-meta">${shop ? price : `<span data-slot="${esc(slot)}">${esc(slotNames[slot])}</span>`}
@@ -1081,11 +1081,11 @@ function departmentsBar(ui, stock) {
   return `<div class="av-departments" role="group" aria-label="Rayons">${links.join("")}</div>`;
 }
 
-function filters(ui, stock) {
+function filters(ui, stock, sellsTablets) {
   const shop = ui.section === "shop";
   return `<div class="av-filters">
     <input type="search" data-field="query" aria-label="Rechercher un objet" placeholder="Rechercher…" value="${esc(ui.query || "")}">
-    <select aria-label="Catégorie" data-field="category">${Object.entries({ "": "Tout", ...captions }).filter(([key]) => !key || key === ui.category || stock.some(i => matches(i, key))).map(
+    <select aria-label="Catégorie" data-field="category">${Object.entries({ "": "Tout", ...captions }).filter(([key]) => !key || key === ui.category || (key === "water" && sellsTablets) || stock.some(i => matches(i, key))).map(
       ([key, label]) => `<option value="${key}" ${key === ui.category ? "selected" : ""}>${label}</option>`).join("")}</select>
     ${shop ? `<select data-field="sort" aria-label="Trier les articles">
       <option value="">Suggestions</option><option value="price" ${ui.sort === "price" ? "selected" : ""}>Prix croissant</option>
@@ -1124,13 +1124,7 @@ function character(s) {
 function empty(s, ui) {
   if (ui.query || ui.category)
     return `<div class="av-empty"><h3>Aucun résultat</h3>${button("clear", "Effacer les filtres")}</div>`;
-  if (ui.section === "shop") {
-    const cheapest = Math.min(...(s.pack.shop ?? []).filter(offered).map(i => i.price));
-    const missing = cheapest - s.journey?.drops;
-    if (Number.isFinite(missing) && missing > 0)
-      return `<div class="av-empty"><h3>Il te manque ${drops(missing)}</h3>${note((ui.tablet ? "Autres articles dès " : "Articles dès ") + drops(cheapest))}</div>`;
-    return ui.tablet ? "" : '<div class="av-empty"><h3>Aucun article disponible</h3></div>';
-  }
+  if (ui.section === "shop") return '<div class="av-empty"><h3>Aucun article disponible</h3></div>';
   const reserve = ui.section === "reserve";
   return `<div class="av-empty"><svg viewBox="0 0 300 136" aria-hidden="true"><use href="assets/race-pack.svg#empty"/></svg>
     <h3>${reserve ? "Coffre vide" : "Aucun objet emporté"}</h3>
@@ -1211,15 +1205,6 @@ function fieldPack(s, ui, wait) {
   </div>`;
 }
 
-export function climbingLoan(reserved) {
-  return `<details class="av-school">
-    <summary>Initiation à l’escalade · ${reserved ? "Kit réservé" : "Prêt gratuit"}</summary>
-    <p>Sur la carte, cherche <strong>Le Rocher de la prairie</strong> sur la Boucle de l’Hospice pour ta première longueur, ou <strong>Le Mur école</strong> près de La Besurta pour découvrir le relais.</p>
-    <p>Le matériel t’attend au pied de ces deux voies pour la montée et le rappel. Libère tes deux mains. La réservation prend fin au prochain refuge ou en cas de secours.</p>
-    ${button("school-kit", reserved ? "Annuler la réservation" : "Emprunter le kit gratuitement")}
-  </details>`;
-}
-
 export function inventory(s, view, ui = {}) {
   const shop = view === "shop";
   const hut = s.store || s.here;
@@ -1255,19 +1240,21 @@ export function inventory(s, view, ui = {}) {
   if (compact && ui.panelOnly) return panel;
   if (model) return nav + wait + tabs3d + storagePanel(s.pack, model, art);
   const top = nav + wait + tabs3d + loadout(s.pack, s.autonomy?.capacityMl);
-  const tiles = list.map(g => tile(g, compact ? null : item?.id, section, ui.sort)).join("");
-  const tablet = shop && !s.store && s.here?.guarded && s.journey?.drops >= 1 && (!ui.category || ui.category === "water") && !ui.query;
+  const tiles = list.map(g => tile(g, compact ? null : item?.id, section, ui.sort, s.journey?.drops)).join("");
+  const tabletName = "Pastille de purification";
+  const sellsTablets = shop && !s.store && s.here?.guarded;
+  const tablet = sellsTablets && (!ui.category || ui.category === "water") &&
+    fold(tabletName).includes(fold(ui.query).trim());
   const heading = shop ? `<div class="av-shop-name">${outside ? "Achat en refuge uniquement." : esc(hut.name) + (s.store ? " · Achat sur place uniquement" : "")}</div>` : "";
-  const showFilters = ui.query || ui.category || (shop ? list.length > 0 : list.length > 6);
+  const showFilters = ui.query || ui.category || (shop ? list.length > 0 || sellsTablets : list.length > 6);
   const doll = section === "pack" && !item && !kitsOpen;
   return top + `<div class="av-workbench" ${section === "pack" && !kitsOpen ? "data-inventory" : ""} ${shop ? "data-shop" : ""} ${doll ? "data-outfit" : ""} ${selected || kitsOpen ? "data-selected" : ""}>
-    <div class="av-browse">${heading}${showFilters ? filters({ ...ui, section }, stock) : ""}
+    <div class="av-browse">${heading}${showFilters ? filters({ ...ui, section }, stock, sellsTablets) : ""}
       <div class="av-list" tabindex="0" aria-label="${tabs[section]}">
       ${shop && !ui.query && !ui.category && !ui.sort ? departmentsBar(ui, stock) : ""}
-      ${tablet ? button("tablet", "Pastille de purification · 1 goutte") : ""}
+      ${tablet ? button("tablet", tabletName + " · 1 goutte", "", s.journey?.drops >= 1 ? "" : "disabled") : ""}
       ${section === "pack" ? (kitsOpen || ui.query || ui.category ? "" : provisions(s)) + fieldTools(s, kitsOpen) : ""}
-      ${tiles ? `<div class="av-grid">${tiles}</div>` : empty(s, { ...ui, section, tablet })}
-      ${shop && !outside && !s.store && !ui.query && !ui.category && !ui.sort ? climbingLoan(s.journey?.schoolKit) : ""}
+      ${tiles ? `<div class="av-grid">${tiles}</div>` : tablet ? "" : empty(s, { ...ui, section })}
       </div>
     </div>
     ${panel}

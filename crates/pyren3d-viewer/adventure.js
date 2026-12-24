@@ -51,19 +51,21 @@ export function mapPlace(place, route, enter = false) {
   const metrics = enter ? ["Sur place"] : route
     ? [metres(route.metres), "D+ " + num(route.up) + " m", "≈ " + clock(route.seconds)]
     : [metres(place.distance) + " à vol d’oiseau"];
+  const info = '<button class="av-pin-close" aria-label="Fermer">×</button><small>' + esc(details.join(" · ")) +
+    '</small><h2 id="av-place-title">' + esc(place.name) + '</h2><strong>' + esc(metrics.join(" · ")) +
+    '</strong>';
+  if (place.referenceOnly && !enter) return info;
   const services = place.ice
     ? `Cascade fictive · ${Number(place.total)} longueurs. En hiver, le gel doit atteindre le pied de la voie. Vérifie le kit Glace raide dans ton sac. Retour en désescalade uniquement.`
     : place.school
-    ? `Initiation · ${Number(place.total)} longueur${place.total === 1 ? "" : "s"} · Corde de ${Number(place.rope)} m dans le jeu. Prêt gratuit en boutique au refuge gardé.`
+    ? `Initiation · ${Number(place.total)} longueur${place.total === 1 ? "" : "s"} · Corde de ${Number(place.rope)} m dans le jeu. Kit gratuit auprès du gardien.`
     : place.kind === "rock"
     ? `${Number(place.total)} longueurs · Corde de ${Number(place.rope)} m minimum dans le jeu. Vérifie le kit Voie équipée dans ton sac. Rejoins le pied à vue. Arrêt à chaque relais.`
     : place.kind === "ferrata"
     ? "Dans le jeu, équipe le casque et le baudrier, garde la longe de via ferrata dans le sac et libère tes mains. Rejoins le départ à pied pour grimper."
     : place.kind === "eau" ? (place.potable ? "Eau potable dans le jeu" : "Eau non garantie") : place.guarded ? ["Eau", place.meal && "Repas", "Repos"].filter(Boolean).join(" · ") : "";
   const warning = route?.access?.firstBlock?.reason || route?.access?.reason;
-  return '<button class="av-pin-close" aria-label="Fermer">×</button><small>' + esc(details.join(" · ")) +
-    '</small><h2 id="av-place-title">' + esc(place.name) + '</h2><strong>' + esc(metrics.join(" · ")) +
-    '</strong>' + (services ? "<p>" + services + "</p>" : "") +
+  return info + (services ? "<p>" + services + "</p>" : "") +
     (warning ? '<p role="status">' + esc(warning) + '</p>' : "") +
     '<button class="av-pin-go">' + (enter ? "Entrer au refuge" : warning ? "Approcher" : "Rejoindre") + '</button>';
 }
@@ -871,7 +873,8 @@ export function adventureDesk(stopWalk, showControls, offer) {
       if (destination) destination.textContent = item.kind === "meal" ? "Sur place" : slotNames[replace ? "worn" : item.defaultSlot];
       if (pay) {
         pay.disabled = true;
-        if (balance < 0) destination.textContent += " · Il manque " + drops(-balance);
+        destination.toggleAttribute("data-short", balance < 0);
+        if (balance < 0) destination.textContent = "Il te manque " + drops(-balance);
       }
       try {
         // Consumables already carry their delivery slot and mass delta in the offer.
@@ -1628,7 +1631,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
     let route;
     const enter = live.journal.door?.id === id && goal.classList.contains("av-enter");
     const direct = ["eau", "ferrata", "rock"].includes(place.kind);
-    if (!direct && !enter && (live.journal.gps || live.journal.door?.ready)) {
+    if (!place.referenceOnly && !direct && !enter && (live.journal.gps || live.journal.door?.ready)) {
       try { route = command("preview", { id }); } catch { /* Distance directe si le calcul est indisponible. */ }
     }
     if (direct) {
@@ -1638,7 +1641,8 @@ export function adventureDesk(stopWalk, showControls, offer) {
     placeCard.innerHTML = mapPlace(place, route, enter);
     placeCard.querySelector(".av-pin-close").onclick = () => placeCard.close();
     const go = placeCard.querySelector(".av-pin-go");
-    const bearing = known && !known.visited && (!live.journal.gps || direct);
+    if (!go) return placeCard.showModal();
+    const bearing = !enter && known && !known.visited && (!live.journal.gps || direct);
     if (bearing) go.textContent = "Indiquer le cap";
     go.onclick = () => {
       placeCard.close();
@@ -1860,12 +1864,21 @@ export function adventureDesk(stopWalk, showControls, offer) {
         pin.id = "av-visit-" + place.id;
         pin.setAttribute("aria-haspopup", "dialog");
         pin.dataset.id = place.id;
-        if (explored && !place.visited) pin.classList.add("av-identified");
-        pin.append(placeIcon(place.kind), place.name);
+        const landmark = place.kind === "refuge" || place.legendary;
+        if ((explored || landmark) && !place.visited) pin.classList.add("av-identified");
+        pin.append(placeIcon(place.kind));
+        if (landmark) {
+          pin.classList.add("av-landmark", "av-" + place.kind);
+          pin.setAttribute("aria-label", place.name);
+          const label = document.createElement("span");
+          label.textContent = place.name;
+          pin.append(label);
+        } else pin.append(place.name);
         pin.title = "Voir la fiche de " + place.name;
         return pin;
       }));
     }
+    pins.toggleAttribute("data-wide", !!overview && s.journal.mapScale * 94 >= 1000);
     pins.toggleAttribute("hidden", !overview);
     if (changeSession && group) group.then((m) => m?.updateParty(s));
     else syncParty?.(s);

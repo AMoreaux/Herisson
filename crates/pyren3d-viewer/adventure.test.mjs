@@ -475,19 +475,22 @@ test("compact shop renders only the requested panel and refreshes current offers
   assert.doesNotMatch(view(selection, { ...vendor, pack: { ...vendor.pack, shop: stock } }), /data-av="pay"/);
 });
 
-test("school loan is available only in the local guarded shop", () => {
-  const view = options => renderBook("shop", { ...vendor, ...options });
-  assert.match(view({}), /Prêt gratuit/);
-  assert.match(view({ journey: { schoolKit: true } }), /Annuler la réservation/);
-  assert.doesNotMatch(view({ store: vendor.here }), /school-kit/);
-  assert.doesNotMatch(view({ here: null }), /school-kit/);
-  assert.doesNotMatch(view({ here: { guarded: false } }), /school-kit/);
+test("le gardien propose le prêt d’escalade, même quand la boutique est vide", () => {
+  const state = { ...vendor, offers: [], status: {}, pack: { items: [], shop: [] } };
+  const advice = () => renderBook("advice", state, {});
+  assert.match(advice(), /Emprunter le kit gratuitement/);
+  state.journey = { ...state.journey, schoolKit: true };
+  assert.match(advice(), /Annuler la réservation/);
+  assert.doesNotMatch(renderBook("shop", state), /school-kit|Initiation/);
+  state.here = { guarded: false };
+  assert.doesNotMatch(advice(), /school-kit/);
 });
 
-test("shop narrows by budget, accent-insensitive name, category and weight", () => {
-  const view = (options) => renderBook("shop", { ...vendor, journey: { drops: 100 } }, options);
-  assert.match(renderBook("shop", vendor), /Flasque/);
-  assert.doesNotMatch(renderBook("shop", vendor), /Éclairage léger|Paire/);
+test("shop searches and sorts all local offers regardless of budget", () => {
+  const view = (options) => renderBook("shop", vendor, options);
+  assert.match(view(), /Flasque/);
+  assert.match(view(), /Éclairage léger/);
+  assert.doesNotMatch(view(), /Paire/);
   assert.match(view({ query: "ECLAIRAGE" }), /Éclairage léger/);
   assert.match(view({ query: "ECLAIRAGE", category: "water" }), /Effacer les filtres/);
   assert.doesNotMatch(view({ query: '"><script>' }), /<script>/);
@@ -1380,27 +1383,38 @@ test("le suivi reste consultable au bivouac et sans GPS, la suppression exige co
   assert.match(confirm, /data-av="plan-cancel"/);
 });
 
-test("la boutique distingue un manque de gouttes, une rupture et une recherche vide", () => {
-  const state = { ...vendor, journey: { drops: 10 } };
-  const html = renderBook("shop", state);
-  assert.match(html, /Il te manque 40 gouttes/);
-  assert.doesNotMatch(html, /Aucun article disponible|Éclairage léger|data-product=/);
-  assert.match(renderBook("shop", state, { query: "test" }), /Aucun résultat/);
-  const unavailable = { ...state, pack: { ...state.pack, shop: [{ ...flask, available: false }] } };
-  assert.match(renderBook("shop", { ...unavailable, journey: { drops: 0 } }), /Aucun article disponible/);
-  assert.doesNotMatch(renderBook("shop", vendor), /Il te manque/);
+test("à zéro goutte les prix et les fiches restent visibles sans autoriser l’achat", () => {
+  const gel = { id: "gel", name: "Gel", kind: "food", price: 5, consumable: true, available: true, massG: 32 };
+  const state = { ...vendor, journey: { drops: 0 }, pack: { items: [], shop: [gel] } };
+  const view = (ui = {}) => renderBook("shop", state, ui);
+  for (const compact of [false, true]) {
+    const html = view({ compact, selected: "gel" });
+    assert.match(html, /data-short aria-label="5 gouttes, solde insuffisant"/);
+    assert.match(html, /data-av="pay" data-id="gel" disabled>Acheter · 5 gouttes/);
+    assert.match(html, /data-av="tablet"[^>]*disabled>Pastille de purification · 1 goutte/);
+    assert.doesNotMatch(html, /Aucun article disponible|school-kit|data-quantity/);
+  }
+  assert.match(view({ query: "test" }), /Aucun résultat/);
+  assert.doesNotMatch(view({ query: "pastille" }), /Aucun résultat/);
+  state.journey.drops = 5;
+  assert.doesNotMatch(view(), /data-short|disabled>Pastille/);
+  gel.available = false;
+  assert.doesNotMatch(view(), /data-product="gel"/);
+  assert.match(renderBook("shop", { ...state, store: refuge }), /Aucun article disponible/);
 });
 
-test("la boutique ne propose que les achats possibles et le coffre conserve le stock", () => {
-  const pack = { ...vendor.pack, items: [{ ...vendor.pack.shop[2], reserve: 1 }] };
+test("le coffre conserve le stock et les déblocages sans récupérer les articles trop chers", () => {
+  const locked = { id: "axe", kind: "axe", name: "Piolet", price: 0, unlocked: false, requirement: "3 sommets" };
+  const pack = { ...vendor.pack, items: [{ ...vendor.pack.shop[2], reserve: 1 }], shop: [...vendor.pack.shop, locked] };
   const shop = renderBook("shop", { ...vendor, pack });
   assert.match(shop, /Flasque/);
-  assert.doesNotMatch(shop, /Paire|Éclairage léger|Nouveautés|Disponibles/);
+  assert.match(shop, /Éclairage léger/);
+  assert.doesNotMatch(shop, /Paire|Piolet|Nouveautés|Disponibles/);
   const chest = renderBook("pack", { ...vendor, pack }, { section: "reserve" });
   assert.match(chest, /Paire/);
-  assert.match(chest, /data-locked="true" disabled[^>]*data-id="cap"/);
-  assert.match(chest, /Manque 40 gouttes/);
-  assert.doesNotMatch(chest, /Flasque/);
+  assert.match(chest, /data-locked="true" disabled[^>]*data-id="axe"/);
+  assert.match(chest, /3 sommets/);
+  assert.doesNotMatch(chest, /Flasque|Éclairage léger/);
 });
 
 test("le carnet classe les découvertes par date et conserve le gain réel de chaque découverte", () => {
@@ -1447,8 +1461,8 @@ test("un retrait gratuit devient un objet stocké sans doublon et une dépense a
   state.journey.drops = 20;
   assert.equal(chest().match(/data-av="pick" data-id="salomon-soft-flask-500-42"/g).length, 1);
   assert.doesNotMatch(chest(), /Retirer gratuitement/);
-  assert.match(chest(), /Manque 70 gouttes/);
-  assert.doesNotMatch(renderBook("shop", state), /Éclairage léger|data-av="pay"/);
+  assert.doesNotMatch(chest(), /Éclairage léger/);
+  assert.match(renderBook("shop", state), /Éclairage léger.*data-short.*90 gouttes/s);
 });
 
 test("un nouveau kit sélectionne librement les objets du coffre et de la tenue", () => {
