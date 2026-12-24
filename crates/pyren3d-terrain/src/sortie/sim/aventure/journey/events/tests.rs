@@ -437,7 +437,10 @@ fn slope_traverse_ice_darkness_and_wind_change_exposure() {
     };
     assert!(ice.hazard(0., env, 0., 0.6).is_some());
     assert!(Footing {
-        spikes: true,
+        gear: Equip {
+            crampons: true,
+            ..Default::default()
+        },
         ..ice
     }
     .hazard(0., env, 0., 0.6)
@@ -582,4 +585,30 @@ fn occupied_hands_do_not_spend_care_or_block_rescue() {
     j.rescue_with_kit(&mut run, [0., 0., 1900.], &mut pack, false)
         .unwrap();
     assert_eq!(pack.count("trousse"), 0);
+}
+
+#[test]
+fn glacier_grip_follows_crampon_usage_independently_of_the_axe() {
+    let mut env = Environment::default();
+    env.visibility = 1.;
+    let mut ice = Footing {
+        surface: Surface::Glacier,
+        cross: 0.8,
+        ..Default::default()
+    };
+    let bare = ice.hazard(0., env, 0., 0.6).unwrap();
+    ice.gear.crampons = true;
+    ice.gear.piolet = true;
+    ice.gear.usages.crampons.pente_raide = false;
+    let wrong = ice.hazard(0., env, 0., 0.6).unwrap();
+    assert_eq!(wrong.factor, bare.factor);
+    assert_eq!(wrong.severity, bare.severity);
+    assert!(wrong.explain().contains("Crampons inadaptés"));
+    assert!(ice.has_grip(0.3));
+    ice.gear.usages.crampons.pente_raide = true;
+    ice.gear.piolet = false;
+    assert!(ice.hazard(0., env, 0., 0.6).is_none());
+    ice.gear.usages.crampons.glacier = false;
+    assert!(!ice.has_grip(0.3));
+    assert!(ice.hazard(0., env, 0., 0.6).is_some());
 }

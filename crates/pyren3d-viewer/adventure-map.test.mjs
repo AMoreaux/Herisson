@@ -88,7 +88,7 @@ test("Les aptitudes en paroi sont distinctes des rangs acquis au réveil", () =>
   assert.doesNotMatch(renderBook("athlete", { journey }), /En paroi/);
   journey.mountainSkills = [{ name: "Escalade", detail: "Bras", value: 105, unit: "m", rank: 2, active: 2, next: 350 }];
   const html = renderBook("athlete", { journey });
-  assert.match(html, /En paroi.*Escalade.*Rang 2 .*350 m/);
+  assert.match(html, /En paroi et sur glacier.*8 m de marche.*Escalade.*Rang 2 .*350 m/);
   assert.doesNotMatch(html, /Rang actif/);
 });
 

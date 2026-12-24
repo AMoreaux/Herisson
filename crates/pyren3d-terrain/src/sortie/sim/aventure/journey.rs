@@ -373,7 +373,7 @@ impl Journey {
             return output;
         }
         let point = [input.pos[0], input.pos[1]];
-        self.advance_crossing(previous.unwrap_or(point), point);
+        self.advance_crossing(previous.unwrap_or(point), point, climbing.is_none());
         self.record_path(point, run);
         self.outing.last_move = Some(run.clock_s);
         self.outing.active_s += 1;

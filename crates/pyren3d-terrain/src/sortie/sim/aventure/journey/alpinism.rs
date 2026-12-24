@@ -1,4 +1,4 @@
-//! Lifetime practice in actual metres along the wall, independent of outings.
+//! Lifetime practice in wall metres and weighted glacier strides, independent of outings.
 use super::{json, Deserialize, Journey, Serialize, Sortie, Value};
 use crate::aventure::{
     climbing::{Pitch, Progress},
@@ -16,7 +16,7 @@ const DISCIPLINES: [(&str, &str, [u32; 4]); 4] = [
     ),
     (
         "Alpinisme",
-        "Gestes plus économiques sur glace",
+        "Moins de fatigue des bras et des jambes en glace raide.",
         [40, 120, 350, 900],
     ),
     (
@@ -48,6 +48,17 @@ impl Practice {
             json!({"name":name,"detail":detail,"rank":level+1,"active":level+1,"value":self.0[i].floor(),"unit":"m","next":levels.get(level)})
         }).collect()
     }
+    pub(super) fn glacier_step(&mut self, meters: f64, need: crate::physio::materiel::Need) {
+        use crate::physio::materiel::Need;
+        // A pitch earns full 3D metres. Walking contributes only to alpinism.
+        let weight = match need {
+            Need::None | Need::Slowed => 0.125,
+            Need::Crampons => 0.25,
+            Need::Piolet => 0.5,
+        };
+        self.0[1] = (self.0[1] + meters * weight).min(1e8);
+    }
+
     fn earn(&mut self, technique: Technique, meters: f64) {
         for (i, applies) in [
             matches!(technique, Technique::EquippedRock | Technique::ViaFerrata),
@@ -121,4 +132,21 @@ fn disciplines_are_independent_bounded_and_persistent() {
     assert_eq!(restored.practice.levels(3), 4);
     assert_eq!(restored.practice.levels(1), 1);
     assert_eq!(restored.climbing_factors(Rappel, 1).0, 1.16);
+}
+
+#[test]
+fn glacier_walking_is_weighted_and_never_credits_a_pitch_twice() {
+    use crate::physio::materiel::Need;
+    let mut j = Journey::new_adventure();
+    j.advance_crossing([3200., -2400.], [3204., -2400.], false);
+    j.advance_crossing([0., 0.], [10., 0.], true);
+    assert_eq!(j.practice.0, [0.; 4]);
+    j.practice.glacier_step(80., Need::Slowed);
+    j.practice.glacier_step(40., Need::Crampons);
+    j.practice.glacier_step(40., Need::Piolet);
+    assert_eq!(j.practice.0, [0., 40., 0., 0.]);
+    assert_eq!(j.practice.levels(1), 1);
+    assert_eq!(j.climbing_factors(Technique::SteepIce, 1).1, 0.965);
+    j.advance_crossing([2900., -2500.], [3000., -2500.], true);
+    assert!((52.5..=90.).contains(&j.practice.0[1]));
 }

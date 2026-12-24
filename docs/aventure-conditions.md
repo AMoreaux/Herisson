@@ -112,7 +112,9 @@ Dans Aventure, la fiche du départ indique la longueur 3D, le dénivelé positif
 
 Avec un GPS équipé, **Approche GPS** mène au pied. **Contourner** cherche un chemin de marche vers la sortie en excluant les traversées de la paroi. Si le réseau ne fournit aucun détour compatible, le jeu refuse ce trajet. Les contrôles de terrain continuent à s’appliquer en marchant. Le GPS ne lance jamais l’escalade.
 
-Dans **Personnage**, les quatre aptitudes en paroi ont cinq rangs et prennent effet immédiatement. Les mètres réels du personnage sur le câble ou le rocher améliorent l’économie des bras. La glace entraîne l’alpinisme, le rocher équipé et le rappel entraînent la technique de corde. Tous ces passages améliorent l’aisance dans le vide. L’essai du sac et la consultation de la carte ne modifient pas la progression.
+Dans **Personnage**, les quatre aptitudes en paroi et sur glacier ont cinq rangs et prennent effet immédiatement. Les mètres réels du personnage sur le câble ou le rocher améliorent l’économie des bras. La glace entraîne l’alpinisme, le rocher équipé et le rappel entraînent la technique de corde. Seuls les passages en paroi améliorent l’aisance dans le vide.
+
+La marche sur un glacier cartographié entraîne aussi l’alpinisme. Pour 8 m horizontaux parcourus, le personnage gagne 1 m de pratique en terrain facile, 2 m quand la pente locale demande des crampons ou 4 m quand elle demande aussi un piolet. Ces coefficients de jeu donnent plus de poids à la glace raide en paroi, qui rapporte la longueur 3D complète une seule fois. L’équipement porté ne change pas le gain. Les seuils restent à 40, 120, 350 et 900 m de pratique. Chaque rang supplémentaire réduit de 3,5 % la charge de base des bras et des jambes en glace raide. Les sauvegardes conservent les fractions de mètre sans crédit rétroactif. L’essai du sac et la consultation de la carte ne modifient pas la progression.
 
 ### Décider pendant un incident en paroi
 
@@ -239,11 +241,13 @@ Une chute exige **deux conditions simultanées**. Le personnage doit se trouver 
 | Descente sèche ordinaire | 35 % |
 | Montée ou pente locale du versant, même en traversée | 50 % |
 | Pierrier, neige, pluie, visibilité sous 40 % ou rafales dès 60 km/h | 25 % |
-| Glacier sans crampons | 15 % |
+| Glacier sans crampons adaptés | 15 % |
+
+Sur glacier, des crampons chaussés sans usage glacier ou sans usage pente raide quand la pente le demande donnent la même adhérence que des pieds sans crampons. L’alerte précise si le modèle est inadapté. Le piolet reste contrôlé séparément.
 
 Le moteur retient la pente la plus forte entre le trajet et le relief local disponible. Il mesure la vitesse horizontale sur la dernière seconde simulée. La limite de base en m/s vaut 1,95 moins 1,6 fois la pente exprimée en fraction, bornée entre 0,75 et 1,55 m/s. La perte de capacité des jambes la réduit progressivement, jusqu’à 55 %. Le sol, la visibilité et les rafales peuvent encore la réduire. Une consigne élevée sans vitesse excessive ne suffit jamais.
 
-Au-delà de la limite, l’excès de vitesse et la fatigue augmentent la probabilité et la gravité. Un même tirage détermine le niveau. Sauf sur glacier sans crampons, un dévissage demande au moins 45 % de pente. Le délai de protection après un incident empêche les incidents en chaîne, mais laisse les alertes d’allure actives. Le jeu conserve les circonstances et le conseil au moment du faux pas. Ces seuils sont des réglages de jeu.
+Au-delà de la limite, l’excès de vitesse et la fatigue augmentent la probabilité et la gravité. Un même tirage détermine le niveau. Sauf sur glacier sans crampons adaptés, un dévissage demande au moins 45 % de pente. Le délai de protection après un incident empêche les incidents en chaîne, mais laisse les alertes d’allure actives. Le jeu conserve les circonstances et le conseil au moment du faux pas. Ces seuils sont des réglages de jeu.
 
 En solo local, la glissade suit le gradient du relief avec friction, sans créditer de distance. Elle respecte les murs, l’eau et les limites des passages. En cordée ou sous contrôle du serveur, la position reste celle de la simulation partagée.
 
