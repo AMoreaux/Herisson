@@ -4,7 +4,7 @@ import { Readable } from "node:stream";
 import { randomUUID } from "node:crypto";
 import { deflateRawSync } from "node:zlib";
 import { checkReply } from "./adventure-protocol.mjs";
-import { verification, adventure } from "./adventure.mjs";
+import { verification, adventure, checkpointJournal } from "./adventure.mjs";
 
 const owner = randomUUID(),
   avatar = randomUUID();
@@ -128,6 +128,8 @@ test("le suivi vérifie le compte, refuse le journal proposé et préserve le po
     { protocol: 1 },
     { simulation: version },
     { previous: "false" },
+    { previousSha256: "a".repeat(64) },
+    { p_known: "a".repeat(64) },
     { team: 2 },
     { belay: { anchor: "dalles:1", since: 0 } },
     { weather: {} },
@@ -592,4 +594,43 @@ test("le suivi accepte l’indice zéro au pied d’une voie et refuse les indic
     if (["ecole:0", "ecole:1", "ecole:2"].includes(relay)) assert.equal((await advance).display.relay, relay);
     else await assert.rejects(advance);
   }
+});
+
+test("chaque reprise attend la validation du journal, même pendant une écriture concurrente", async () => {
+  const read = { p_owner: owner, p_avatar: avatar, p_write: null };
+  let release, calls = 0;
+  const journal = checkpointJournal(async (token, args) => {
+    calls++;
+    if (token !== "authorized") throw Error("denied");
+    if (args.p_write) return { revision: 2 };
+    if (args.p_avatar !== avatar || args.p_owner !== owner) {
+      assert.equal(args.p_known, undefined);
+      return { error: "avatar" };
+    }
+    if (!args.p_known) return { previous: "first" };
+    return new Promise(resolve => {
+      release = () => resolve({ previousSha256: args.p_known, now: 22, inventory: { food: 0 }, ticket: "new" });
+    });
+  });
+  assert.equal((await journal("authorized", read)).previous, "first");
+  const pending = journal("authorized", read);
+  await journal("authorized", { ...read, p_write: { previous: "next" } });
+  assert.equal((await journal("authorized", { ...read, p_owner: randomUUID() })).error, "avatar");
+  assert.equal((await journal("authorized", { ...read, p_avatar: randomUUID() })).error, "avatar");
+  await assert.rejects(journal("expired", read), /denied/);
+  release();
+  const response = await pending;
+  assert.equal(response.previous, "first");
+  assert.equal(response.now, 22);
+  assert.deepEqual(response.inventory, { food: 0 });
+  assert.equal(response.ticket, "new");
+  assert.equal(calls, 6);
+});
+
+test("une empreinte différente ne permet jamais de réutiliser un état privé", async () => {
+  const read = { p_owner: owner, p_avatar: avatar, p_write: null };
+  const journal = checkpointJournal(async (_, args) =>
+    args.p_known ? { previousSha256: "wrong" } : { previous: "original" });
+  await journal("valid", read);
+  await assert.rejects(journal("valid", read));
 });

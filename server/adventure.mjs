@@ -1,7 +1,7 @@
 // The browser sends ordinary movement orders. Only this process can
 // submit the resulting state and proof to the private journal.
 import { admission, internalReplay, replayOrder } from "./adventure-cloud.mjs";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { adventurePool } from "./adventure-worker.mjs";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
@@ -11,10 +11,35 @@ import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "../crates/pyren3d-viewer
 
 export const { run: simulate } = adventurePool();
 
-async function journal(authorization, args) {
+// Cache only server checkpoints. Every read still goes through PostgreSQL,
+// including retries and duplicate nonces. Hold the candidate across await so
+// concurrent requests can never substitute a newer checkpoint into an older row.
+export function checkpointJournal(exchange) {
+  const cache = new Map();
+  return async (token, args) => {
+    const { p_owner, p_avatar, p_write } = args;
+    const key = p_owner + ":" + p_avatar;
+    const known = !p_write && cache.get(key);
+    const row = await exchange(token, known ? { p_owner, p_avatar, p_known: known.hash } : args);
+    if (!row || row.error) return row;
+    if (row.previousSha256 !== undefined) {
+      if (!known || known.hash !== row.previousSha256 || row.previous !== undefined) throw Error();
+      return { ...row, previous: known.previous };
+    }
+    const previous = p_write ? p_write.previous : row.previous;
+    if (typeof previous === "string" && previous.length && previous.length <= 512 * 1024) {
+      cache.delete(key);
+      if (cache.size >= 32) cache.delete(cache.keys().next().value);
+      cache.set(key, { previous, hash: createHash("sha256").update(previous).digest("hex") });
+    } else cache.delete(key);
+    return row;
+  };
+}
+
+const journal = checkpointJournal(async (authorization, args) => {
   const secret = process.env.AVENTURE_SECRET;
   if (!/^[a-f0-9]{64}$/.test(secret)) throw Error();
-  const response = await fetch(SUPABASE_URL + "/rest/v1/rpc/adventure_verified", {
+  const send = (method, fields) => fetch(SUPABASE_URL + "/rest/v1/rpc/" + method, {
     method: "POST",
     redirect: "error",
     signal: AbortSignal.timeout(8000),
@@ -24,11 +49,14 @@ async function journal(authorization, args) {
       "x-adventure-secret": secret,
       "content-type": "application/json",
     },
-    body: JSON.stringify(args),
+    body: JSON.stringify(fields),
   });
+  let response = await send(args.p_known ? "adventure_verified_read" : "adventure_verified", args);
+  if (args.p_known && response.status === 404 && (await response.json()).code === "PGRST202")
+    response = await send("adventure_verified", { p_owner: args.p_owner, p_avatar: args.p_avatar, p_write: null });
   if (!response.ok) throw Error();
   return response.json();
-}
+});
 
 class Refused extends Error {}
 const ensure = (ok, message = "Commande de vérification invalide.") => {
