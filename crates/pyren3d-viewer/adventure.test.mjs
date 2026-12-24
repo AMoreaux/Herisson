@@ -4,7 +4,7 @@ import { tentLight } from "./tent-view.js";
 import { navigation, relativePoint } from "./adventure-navigation.js";
 import { serviceReadings } from "./adventure-services.js";
 import { avatarForm, previewMesh } from "./adventure-avatar.js";
-import { idleNotice, consumablePreview, adventureCommand, campPreviewPanel, lampStatus, nextStep, packStatus } from "./adventure.js";
+import { returnBrief, passageInfo, idleNotice, consumablePreview, adventureCommand, campPreviewPanel, lampStatus, nextStep, packStatus } from "./adventure.js";
 import { comparison, renderBook, routePreview, searchPlaces, summitChoices, territory } from "./adventure-carnet.js";
 
 function storeRows(state, category) {
@@ -1676,4 +1676,33 @@ test("la pause automatique attend une reprise explicite et suit la session", () 
   update(idle);
   update(null);
   assert.equal(dialog.open, false);
+});
+
+test("reprise ciblée sur la destination ou le risque immédiat", () => {
+  const s = { journal: { lampPct: 0 }, daylightS: 7200 };
+  assert.equal(returnBrief(s), null);
+  s.walkRemaining = 2300;
+  s.walkName = "Refuge de Vénasque";
+  assert.deepEqual(returnBrief(s).slice(1), [s.walkName, "2,3 km à parcourir"]);
+  s.daylightS = 1440;
+  assert.match(returnBrief(s)[2], /Nuit dans 24 min · Frontale vide/);
+  for (const key of ["room", "incident", "distress", "camp", "rest"]) {
+    assert.equal(returnBrief({ ...s, journal: { [key]: true } }), null);
+  }
+});
+
+test("la barre suit le sens de progression et les fermetures", () => {
+  const pitch = { left: 7.5, length: 10 };
+  const rock = { section: 2, total: 4, action: "climb", pitch };
+  const ascent = passageInfo(rock);
+  assert.equal(ascent.percent, 31);
+  assert.match(ascent.detail, /Relais 2 à 8 m · Corde/);
+  const descent = passageInfo({ ...rock, action: "rappel" });
+  assert.equal(descent.percent, 44);
+  assert.match(descent.detail, /Relais 1/);
+  assert.match(passageInfo({ ...rock, ice: true }).detail, /Piolet et crampons/);
+  assert.match(passageInfo(null, { ...rock, active: true, forward: true }).detail, /Ancrage 2 à 8 m · Longe/);
+  assert.ok(passageInfo(null, { section: 1, total: 4, closed: true }).warning);
+  assert.match(passageInfo(null, null, true).detail, /Mains occupées/);
+  assert.equal(passageInfo(null, null, false), null);
 });

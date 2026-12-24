@@ -399,6 +399,12 @@ Avant ta première visite, le retour se fait à l’Hospice de France. Le trajet
 
 En bas du carnet, touche le statut de sauvegarde pour gérer la synchronisation. La croix en haut à droite ferme le carnet.
 
+Dans **Carnet > Objectifs**, l’expédition suivie passe en tête. Sans expédition active, ton sommet personnel prend cette place s’il reste à atteindre. Au début de l’aventure, le carnet te guide vers le premier refuge. Le défi des 1 500 m de D+ indique ce qu’il reste à monter.
+
+Dans **Carnet > Journal**, les trois dernières découvertes viennent du passeport et de la faune. Touche un lieu pour retrouver son tampon dans la bonne catégorie. Les **Temps forts de la sortie** gardent les douze derniers événements de la session en cours, dont les défis, les rangs et le matériel débloqué. La liste repart à zéro au changement de sortie ou au rechargement. Les tampons, les observations et les bilans restent dans la sauvegarde.
+
+La première visite d’un refuge, d’un sommet, d’un lac ou d’un col ajoute automatiquement un tampon. Le bandeau indique le gain immédiat. Au sommet, la prime de retour reste conditionnelle jusqu’au refuge. Le son du tampon suit les réglages **Ambiance de la vallée** et de volume général. L’animation respecte la préférence de réduction des mouvements.
+
 Le carnet indique les prochains succès de distance et de dénivelé cumulé. Onze paliers intermédiaires jalonnent les longues étapes. Ils ne rapportent aucune goutte et ne comptent pas dans les 30 succès du niveau Guide.
 
 En marche, le fil signale notamment un changement de météo, un point d’eau ou une arrivée prévue après le coucher du soleil. Les conseils sont espacés d’au moins 90 secondes de marche. Après quatre minutes sans conseil, un rappel indique ta progression.
@@ -840,6 +846,8 @@ Depuis la berge d’un cours d’eau accessible ou près d’une source non bali
 Le [profil fictif](../crates/pyren3d-terrain/src/sortie/sim/aventure.rs) part à 40 de VO₂ max et 65 % d’intensité. L’avatar en sous-vêtements dispose de l’isolation du short pour la simulation. Les neuf aptitudes suivent les montées, descentes, terrains techniques, bâtons, digestion, chaleur, altitude, endurance et récupération. La fiche athlète et le sac de Course restent indépendants.
 
 Le [guidage](../crates/pyren3d-terrain/src/trail_mode/speed.rs) indique la direction du prochain virage. Le [moteur de déplacement](../crates/pyren3d-viewer/src/app_trail.rs) applique la pente, les conditions, l’équipement et la fatigue en manuel comme au GPS. Une liaison manquante ou une pente forte peut imposer un détour. À ×3,25, quatre minutes actives donnent treize minutes simulées. L’heure du soleil et la [météo](meteo.md) suivent l’heure du massif. L’arrêt sur place laisse tourner la simulation. La pause et le passage en arrière-plan suspendent la marche.
+
+Quand tu retrouves une aventure sauvegardée, un rappel temporaire indique la destination ou le passage technique en cours. Il peut aussi signaler le froid ou une frontale faible à l’approche de la nuit. Il disparaît sans interrompre la marche. Au refuge et pendant les scènes de repos, les commandes habituelles gardent la priorité.
 
 Après **3 minutes réelles sans déplacement ni interaction**, Aventure sauvegarde la partie et passe en **pause automatique** pour éviter que ton personnage continue à se refroidir ou à se déshydrater en ton absence. La marche au GPS et les actions dans le carnet relancent le délai. Un GPS bloqué ne suffit pas à le relancer. Le décompte repart de zéro après une sieste, un sommeil, une récupération, un changement d’équipement ou un imprévu à résoudre. Pour repartir, touche **Reprendre** sur le terrain, dans le carnet ou au refuge. Le soleil et la météo continuent à suivre l’heure du massif.
 

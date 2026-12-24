@@ -3,7 +3,7 @@ import { nextGoals } from "./adventure-feed.js";
 import { refuge } from "./adventure-services.js";
 import { esc } from "./course.js";
 import { challenges, expeditions } from "./adventure-expeditions.js";
-import { accessText, actions, button, clock, conditionsSource, date, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
+import { accessText, questArt, actions, button, clock, conditionsSource, date, drops, head, main, metres, note, num, row } from "./adventure-ui.js";
 import { art, fieldCharacter, itinerary, inventory, routeKit, sleepDetails, supplies } from "./adventure-inventory.js";
 
 export { clock, drops, metres, num } from "./adventure-ui.js";
@@ -196,7 +196,8 @@ export function summitGoal(s, edit = false) {
   const next = steps.find(([, done]) => !done);
   const status = goal?.done ? "Sommet atteint" : next?.[0];
   if (!edit) return goal
-    ? actions(button("summit", goal.name + " · " + status))
+    ? actions(button("summit", goal.name + " · " + status)) +
+      (goal.done ? "" : `<progress aria-label="Étapes conseillées" value="${steps.filter(([, done]) => done).length}" max="${steps.length}"></progress>`)
     : "";
   return (goal ? `<section class="av-ambition">
     <h3>${esc(goal.name)}${goal.alt ? " · " + num(goal.alt) + " m" : ""}</h3>
@@ -211,6 +212,7 @@ export function summitGoal(s, edit = false) {
 }
 
 function passport(s) {
+  const focus = s.places.find(site => site.id && site.id === s.discovery);
   const animals = s.journey.animals || [];
   const recent = [...s.journey.stamps, ...animals].sort((a,b) => b.at - a.at).slice(0, 3);
   const area = s.grid ? territory(s) : null;
@@ -227,7 +229,7 @@ function passport(s) {
     const count = items.filter((i) => found.has(i.id)).length;
     const listed = items
       .filter((i) => i.name)
-      .sort((a, b) => a.distance - b.distance)
+      .sort((a, b) => Number(b === focus) - Number(a === focus) || a.distance - b.distance)
       .map((site) => {
         const stamp = found.get(site.id);
         const best = {};
@@ -273,8 +275,9 @@ function passport(s) {
         );
       });
     const mystery = items.length - listed.length;
-    filters.push(`<option value="${kind}">${label} · ${count} / ${items.length}</option>`);
-    return `<section data-family="${kind}"${filters.length > 1 ? " hidden" : ""}>
+    const selected = focus ? focus.kind === kind : filters.length === 0;
+    filters.push(`<option value="${kind}"${selected ? " selected" : ""}>${label} · ${count} / ${items.length}</option>`);
+    return `<section data-family="${kind}"${selected ? "" : " hidden"}>
       ${listed.join("")}${silhouettes(items)}
       ${mystery ? note(mystery === 1 ? "1 lieu inconnu" : mystery + " lieux inconnus") : ""}
     </section>`;
@@ -282,7 +285,7 @@ function passport(s) {
   return (
     metric(head("Territoire", area ? num(area.percent, 3) + " %" : "…"),
       head("Lieux", found.size + " / " + collection.length), head("Faune", animals.length + " / 7")) +
-    (recent.length ? "<h3>Dernières découvertes</h3>" + recent.map(f => row(f.name, date(f.at))).join("") : "") +
+    (!focus && recent.length ? "<h3>Dernières découvertes</h3>" + recent.map(f => row(f.name, date(f.at))).join("") : "") +
     (filters.length ? '<select class="av-family" aria-label="Catégorie de lieux">' + filters.join("") + '</select>' : "") +
     groups.join("") +
     (rank.length ? "<h3>Raretés</h3>" + rank.join("") : "")
@@ -365,6 +368,21 @@ function climbingHistory(climbs) {
     ${entries.join("")}</details>`;
 }
 
+const momentTime = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Madrid", hour: "2-digit", minute: "2-digit" });
+
+export function journalHighlights(j, moments = []) {
+  const finds = [...(j.stamps || []), ...(j.animals || []).map(a => ({ ...a, kind: "animal" }))]
+    .sort((a,b) => b.at - a.at).slice(0, 3);
+  const recent = finds.map(f => `<button type="button" data-av="${f.kind === "animal" ? "animals" : "passport"}" data-id="${esc(f.id || "")}">
+    ${questArt(f.kind === "animal" ? "isard" : f.kind)}<b>${esc(f.name)}</b>
+    <small>${date(f.at)}${f.reward ? ` · <span>+${drops(f.reward)}</span>` : ""}</small></button>`).join("");
+  const log = moments.map(m => `<li><time>${Number.isFinite(m.at) ? momentTime.format(m.at * 1000) : ""}</time>
+    <div><small>${esc(m.title)}</small><b>${esc(m.name)}</b></div>
+    ${m.amount ? `<span>+${drops(m.amount)}</span>` : ""}</li>`).join("");
+  return (recent ? `<h3>Dernières découvertes</h3><div class="av-finds">${recent}</div>` : "") +
+    (log ? `<h3>Temps forts de la sortie</h3><ol class="av-moments">${log}</ol>` : "");
+}
+
 function outings(s, selection) {
   const names = new Map((s.places || []).filter(p => p.name).map(p => [p.id, p.name]));
   // The clocks differ. Only link one-to-one matches. Keep original GPS indices.
@@ -418,6 +436,7 @@ function outings(s, selection) {
     <b data-trip>${current ? activitySummary(current) : ""}</b>
     <span data-earned>${drops(j.earned || 0)}</span>
     ${s.track?.points?.length > 1 ? mapLink(s, "live") : ""}</div>
+    <div data-highlights>${journalHighlights(j, s.moments)}</div>
     ${climbingHistory(s.climbs)}
     ${list.length ? `<div class="av-history"><div class="av-entries">
       ${cards.slice(0, manual.length).join("")}
@@ -822,25 +841,32 @@ function chapter(current, body) {
 function objectives(s) {
   const { journey: j, status } = s;
   const quests = challenges(s);
-  const target = quests.find(q => q.id === j.pin) || status.objective;
-  const ascent = `<progress data-ascent aria-label="Dénivelé avant la nuit" max="1500" value="${status.climbed ?? s.ascent ?? 0}"></progress>`;
-  const art = kind => `<svg aria-hidden="true" viewBox="0 0 80 68"><use href="assets/refuge-quests.svg#${["refuge", "col", "lac", "isard", "dplus1500"].includes(kind) ? kind : "sommet"}"/></svg>`;
-  const objective = target && j.pin ? `<div class="av-target">${art(target.kind || target.id)}
-    <div><small>Objectif suivi</small><h3>${esc(target.name)}</h3>
+  const site = status.objective;
+  const target = quests.find(q => q.id === j.pin) || (!site?.id || site.id === j.pin ? site : null);
+  const climbed = status.climbed ?? s.ascent ?? 0;
+  const ascent = `<progress data-ascent aria-label="Dénivelé avant la nuit" max="1500" value="${climbed}"></progress>
+    <small data-ascent-left>Encore ${num(Math.max(0, 1500 - climbed))} m D+</small>`;
+  const mainGoal = !!(j.pin && target);
+  const primarySummit = !mainGoal && s.ambition && !s.ambition.done;
+  const intro = !mainGoal && !primarySummit && status.goal
+    ? `<div class="av-target">${questArt("refuge")}<div><small>Quête principale</small><h3>Premier refuge</h3></div></div>` : "";
+  const summit = `<div class="av-target">${questArt("sommet")}<div><small>${primarySummit ? "Quête principale" : "Mon sommet"}</small>
+    ${summitGoal(s) || button("summit", "Choisir mon sommet")}</div></div>`;
+  const objective = mainGoal ? `<div class="av-target">${questArt(target.kind || target.id)}
+    <div><small>Quête principale</small><h3>${esc(target.name)}</h3>
     ${target.distance != null ? `<span data-target-distance>${metres(target.distance)} à vol d’oiseau</span>` : esc(target.goal || "")}
     ${target.prize && target.goal ? " · " + drops(target.prize) : ""}
     ${target.id === "dplus1500" ? ascent : ""}</div></div>` : "";
   return `<div class="av-log-grid"><section>
-    ${objective}
+    ${objective || (primarySummit ? summit : intro)}
     ${j.pendingReturn ? note("Retour au refuge sans secours · +" + drops(j.pendingReturn)) : ""}
     <div class="av-mission">${journalMission(status, {}, j.pin)}</div>
     ${j.pin ? actions(status.gps !== false && j.pin.includes(":") ? main("route", "Calculer le trajet", j.pin) : "", button("pin", "Abandonner l’expédition")) : ""}
     ${status.room && s.here?.guarded ? actions(main("board", "Tableau des expéditions")) : ""}
     ${s.here && !s.here.guarded ? button("dorm", "Dormir gratuitement dans l’abri") : ""}
-    <div class="av-target">${art("sommet")}<div><small>Mon sommet</small>
-    ${summitGoal(s) || button("summit", "Choisir mon sommet")}</div></div>
-    </section><section><h3>Défis</h3>
-    ${quests.filter(q => q.id !== j.pin).map(q => `<div class="av-challenge">${art(q.id)}<div>
+    ${primarySummit ? "" : !s.ambition && (intro || mainGoal) ? actions(button("summit", "Choisir mon sommet")) : summit}
+    </section><section><h3>Défis secondaires</h3>
+    ${quests.filter(q => q.id !== j.pin).map(q => `<div class="av-challenge">${questArt(q.id)}<div>
       <b>${esc(q.name)}</b><span>${esc(q.goal)}${q.prize ? " · " + drops(q.prize) : ""}</span>
       ${q.id === "dplus1500" ? ascent : ""}
       </div>${status.room ? button("pin", "Démarrer", q.id) : ""}</div>`).join("") || note(j.pin ? "Aucun autre défi" : "Défis terminés")}

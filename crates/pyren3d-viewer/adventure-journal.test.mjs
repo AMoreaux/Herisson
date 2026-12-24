@@ -56,3 +56,24 @@ test("Les passages en paroi restent distincts des sorties et des traces GPS", ()
   assert.match(html, /Mesures partielles/);
   assert.doesNotMatch(html, /Désescalade|<script>|data-av="entry"/);
 });
+
+test("une seule quête principale, même avec un sommet personnel et un défi", () => {
+  const state = { status: { climbed: 620 }, ambition: { name: "Aneto" }, journey: { pin: "dplus1500" } };
+  const page = renderBook("book", state);
+  assert.equal(page.match(/Quête principale/g).length, 1);
+  assert.match(page, /Quête principale.*Cumuler.*Encore 880 m D\+.*Mon sommet.*Aneto/s);
+  state.journey.pin = "";
+  assert.match(renderBook("book", state), /Quête principale.*Aneto.*Défis secondaires.*880 m D\+/s);
+});
+
+test("découvertes par date et ouverture sur le bon tampon du passeport", () => {
+  const stamps = ["refuge","col","sommet","lac"].map((kind,i) =>
+    ({ id: kind, kind, name: kind + " <lieu>", at: i + 1, visits: 1, reward: 25, rarity: "Rare" }));
+  const state = { status: {}, journey: { stamps, rewards: { tiers: [] } }, tracks: [], places: stamps,
+    moments: [{ name: "<Crampons>", title: "Débloqué", at: 800 }] };
+  const page = renderBook("outings", state);
+  assert.match(page, /data-id="lac".*data-id="sommet".*data-id="col".*Débloqué.*&lt;Crampons&gt;/s);
+  assert.doesNotMatch(page, /data-id="refuge"|<lieu>|<Crampons>/);
+  state.discovery = "lac";
+  assert.match(renderBook("passport", state), /<option value="lac" selected>.*data-family="lac">/s);
+});

@@ -342,6 +342,12 @@ L’entrée aux deux extrémités est possible de décembre à février dans le 
 
 Si les conditions changent en paroi, tu peux terminer la longueur ou faire demi-tour. Au relais, tu peux toujours récupérer ou redescendre. Avant de repartir vers le haut, le moteur vérifie à nouveau les conditions. La reprise et le suivi vérifié utilisent les mêmes règles. Le test `cargo test --locked -p pyren3d-terrain --bin adventure ice_replay -- --ignored` utilise le relief de Maladeta et la météo hivernale du jeu.
 
+### Barre de passage
+
+À l’entrée d’une voie ou de la via ferrata de Sacs, la barre propose **Ouvrir le sac** quand le moteur détecte un équipement incomplet ou des mains occupées. En paroi, elle indique la longueur, le matériel mobilisé et les mètres jusqu’au prochain relais ou ancrage dans le sens de marche. La jauge avance par longueur, à partir de la position sur le segment. Elle recule en redescendant. En rappel, le demi-tour est indisponible. Une fermeture au relais conserve les choix de retraite.
+
+Sur ordinateur, ces commandes rejoignent les mains et les poches. Sur mobile, elles restent au-dessus des volets pendant le balayage. En terrain exposé sans voie définie, l’indication d’appui dure le temps où les mains sont mobilisées.
+
 ### Journal des passages en paroi
 
 Dans **Carnet > Journal > Escalade**, ouvre un passage pour voir la date de départ dans le jeu, la durée totale et les distances parcourues en grimpe, en désescalade et en rappel. Le [journal](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/climb_log.rs) mesure les distances le long de la paroi. Le profil de sortie conserve sa distance horizontale habituelle. Sur la via ferrata, le sens du câble détermine la technique, même quand un segment redescend brièvement.
