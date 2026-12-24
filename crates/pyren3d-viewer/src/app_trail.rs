@@ -3065,6 +3065,9 @@ impl App {
         let mut contact = None;
         if let (Some(a), Some(walk)) = (&mut st.adventure, walking) {
             contact = a.footprints.contact(st.phases[1], walk);
+            if !walk {
+                a.wet_step = None;
+            }
             if self.weather.reduced {
                 a.gestures.balance = Default::default();
             } else if on_foot {
@@ -3509,6 +3512,7 @@ impl App {
                 rig.glance(&mut pose, -ledge * 0.78 * look, -0.63 * look);
                 rig.apply_posture(&mut pose, 0., 5. * brace - 7. * look);
             }
+            a.climbing_step = false;
             if standing
                 && !staging
                 && !surface.water
@@ -3516,6 +3520,7 @@ impl App {
                 && a.scramble.pull().is_none()
             {
                 let step = a.scramble.step(reach_phase, support);
+                a.climbing_step = step.is_some_and(|s| s.weight > 0.25);
                 let transfer = rig.clear_slope_with_contacts(
                     &mut pose,
                     relative,
@@ -3563,16 +3568,16 @@ impl App {
                         .unwrap_or_default();
                     let altitude = height(tip.x, tip.z);
                     let depth = self.weather.snowpack.cover(altitude);
-                    a.poles.stone = (!self
+                    let in_stream = self
                         .waterways
                         .crossing(glam::Vec2::new(tip.x, tip.z), heading)
-                        .inside
-                        && !flags.water
-                        && !flags.glacier
+                        .inside;
+                    let land = !flags.water && !flags.glacier;
+                    let rocky = land
                         && (flags.scree || flags.bare_rock)
                         && crate::footprints::winter_footing(depth, altitude, false, None)
-                            .is_none())
-                    .then_some(foot);
+                            .is_none();
+                    a.poles.plant(foot, land && in_stream, rocky);
                     if !flags.water && crate::footprints::loose(depth) > 0. {
                         pole_hole = Some(glam::Vec2::new(tip.x, tip.z));
                     }
@@ -3602,7 +3607,9 @@ impl App {
                 .map(|areas| areas.flags_at(sole.x.into(), sole.z.into()))
                 .unwrap_or_default();
             let point = glam::Vec2::new(sole.x, sole.z);
-            if !surface.water && self.waterways.crossing(point, heading).inside {
+            a.wet_step =
+                (!surface.water && self.waterways.crossing(point, heading).inside).then_some(foot);
+            if a.wet_step.is_some() {
                 a.footprints.soak(point);
             } else if !surface.water {
                 if !self.weather.reduced {

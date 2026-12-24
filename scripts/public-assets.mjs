@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 
 export const cdn = "https://d32bwtbv445ml9.cloudfront.net/public/";
 const tile = /^tiles\/\d+\/\d+\/\d+\.u16$/;
-const media = /^assets\/(?:[\w-]+\.(?:webp|geojson|mp3|glb)|(?:home-routes|race-archive|race-trails|waterways)\.json|fonts\/[\w-]+\.woff2|faune\/[\w-]+\.mp3|parentheses\/[\w-]+\.(?:webp|svg)|app\/launch-\d+x\d+\.jpg|renclusa\/-?\d+_-?\d+\.bin)$/;
+const media = /^assets\/(?:[\w-]+\.(?:webp|geojson|mp3|glb)|(?:home-routes|race-archive|race-trails|waterways)\.json|fonts\/[\w-]+\.woff2|(?:faune|sons)\/[\w-]+\.mp3|parentheses\/[\w-]+\.(?:webp|svg)|app\/launch-\d+x\d+\.jpg|renclusa\/-?\d+_-?\d+\.bin)$/;
 const data = ["terrain-v2.bin", "tiles/index.json", "donnees/catalogue-equipements.v1.json"];
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 

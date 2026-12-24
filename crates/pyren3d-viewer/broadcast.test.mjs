@@ -244,13 +244,13 @@ function broadcastSession(t, { narrow = false, reduced = false, phone = false, a
       tick(now);
       return canvas.dataset.aneto && JSON.parse(canvas.dataset.aneto);
     },
-    update(phase, status, m, time = 0) {
+    update(phase, status, m, time = 0, trace) {
       scene.update({
         phase, start: 20000, now: 10000, serverNow: 12000, timeScale: 60,
         me: { plan: { flasks: 1 } },
         rows: [
           { bib: 1, m, status, time, rank: 1 },
-          { bib: 2, m, status, time, rank: 2, me: true },
+          { bib: 2, m, status, time, trace, rank: 2, me: true },
         ],
       });
     },
@@ -428,3 +428,36 @@ for (const mode of ["phone", "reduced"]) {
     assert.deepEqual(overlays, []);
   });
 }
+
+test("pausing or scrubbing a moving replay emits no new contacts", async t => {
+  let starts = 0, now = 0;
+  globalThis.AudioContext = class {
+    sampleRate = 8000;
+    get currentTime() { return now; }
+    resume() {}
+    close() {}
+    createBuffer(_, n) { return {getChannelData: () => new Float32Array(n)}; }
+    createBiquadFilter() { return {frequency:{},connect(){}}; }
+    createBufferSource() { return { connect: x => x, start() { starts++; }, stop() {} }; }
+  };
+  t.after(() => { delete globalThis.AudioContext; });
+  const { controls, frame, scene, update } = broadcastSession(t, {phone:true});
+  const get = document.getElementById;
+  document.getElementById = id => id === "viewport" ? get(id) : null;
+  controls["[data-multiplier]"] = {value:1};
+  const replay = {dataset:{},hasAttribute: key => key === "data-replay"};
+  const tick = () => frame(1000 + (++now * 1000));
+  update("finished", "finished", 1000, 300, [0,50,100,150,200,250]);
+  await scene.action(controls["[data-sound]"]);
+  scene.action(replay);
+  tick();
+  assert.equal(starts, 1);
+  scene.action(replay);
+  tick();
+  scene.seek(60);
+  tick();
+  assert.equal(starts, 1);
+  scene.action(replay);
+  tick();
+  assert.equal(starts, 2);
+});

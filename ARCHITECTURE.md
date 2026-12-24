@@ -34,6 +34,10 @@ Les [diagnostics du direct](docs/competition-aneto.md#diagnostiquer-les-performa
 
 Le serveur convertit le temps écoulé selon la vitesse commune de la compétition. Si deux appareils divergent, comparer la session, l’identité du coureur et le temps de course avant de modifier le moteur. Voir [le protocole de jeu et la configuration locale](docs/competition-aneto.md).
 
+## Réseau en Aventure
+
+Le [relais Cloudflare](docs/aventure-relais.md) est optionnel. [La présence](crates/pyren3d-viewer/adventure-presence.js) sélectionne le transport à partir de la réservation de place, puis [la cordée](crates/pyren3d-viewer/adventure-party.js) distingue les positions à afficher des confirmations SQL. Une migration sans configuration conserve le canal Supabase Realtime.
+
 ## Suivi vérifié en Aventure
 
 Le [service Aventure](server/adventure.mjs) relit le journal privé pour chaque lot. Une [file locale](server/adventure-worker.mjs) alimente au plus deux processus [Rust](crates/pyren3d-terrain/src/bin/adventure/main.rs) par instance Node. Chacun charge le relief et les données géographiques une fois. Le personnage, les décisions et le sac sont reconstruits à chaque commande. Un joueur peut donc changer de processus entre deux envois.

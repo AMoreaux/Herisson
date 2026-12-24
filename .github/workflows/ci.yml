@@ -73,6 +73,14 @@ jobs:
           npm ci --ignore-scripts
           npx --no-install playwright install --with-deps chromium webkit
           node scripts/bench-adventure-mobile.cjs
+      - name: Test multiplayer with local PostgreSQL, workerd, Chromium and WebKit
+        working-directory: multiplayer
+        run: |
+          pg_bin=$(find /usr/lib/postgresql -name postgres -type f -path '*/bin/postgres' | sort -V | tail -1)
+          test -x "$pg_bin"
+          export PATH="${pg_bin%/*}:$PATH"
+          npm ci --ignore-scripts
+          npm test
       - name: Clippy (wasm32)
         run: cargo clippy --target wasm32-unknown-unknown -p pyren3d-viewer -- -D warnings
 

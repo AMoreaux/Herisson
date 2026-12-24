@@ -1,0 +1,13 @@
+{
+  "name": "herisson-multiplayer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local",
+    "test": "bash ../scripts/test-adventure-party.sh --relay"
+  },
+  "devDependencies": {
+    "miniflare": "5.20261217.1",
+    "wrangler": "4.177.0"
+  }
+}

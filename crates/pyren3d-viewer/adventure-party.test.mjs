@@ -55,7 +55,7 @@ test("retry the first failed lookup and ignore late replies across a reconnectio
     "data:text/javascript," +
     encodeURIComponent(`
     export const state = {online:true, self:"alice", session:"test", peers:[]};
-    export const people = () => state;
+    export const people = () => state, partyRelay = () => state.relay;
     export const api = {}, gestures = {}, sendInvite = () => {};
     export const currentClient = () => api;
   `);

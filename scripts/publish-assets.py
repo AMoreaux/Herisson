@@ -70,7 +70,8 @@ def publish(folder):
     with ThreadPoolExecutor(max_workers=16) as pool:
         list(pool.map(upload, missing))
     for sample in ["tiles/index.json", "tiles/6/42/44.u16", "terrain-v2.bin", "assets/home-routes.json",
-                   "assets/relief.webp", "assets/runner.glb", "assets/fonts/inter-400.woff2"]:
+                   "assets/relief.webp", "assets/runner.glb", "assets/fonts/inter-400.woff2",
+                   "assets/sons/massif.mp3"]:
         key = next(k for k in files if k.endswith("/" + sample))
         with urlopen(CDN + key, timeout=20) as response:
             if (response.status != 200 or response.url != CDN + key or
