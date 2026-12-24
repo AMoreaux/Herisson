@@ -38,6 +38,8 @@ Le [client de suivi](../crates/pyren3d-viewer/adventure-verified.js) transmet le
 
 Pendant la marche, le navigateur envoie les nouvelles commandes toutes les 3,5 secondes environ. Le serveur borne l’avancée à la durée écoulée et refuse les données en retard au-delà du budget de 15 secondes par envoi. Un envoi rejoué après perte de la réponse reste sans effet supplémentaire. Le bouton de suivi dans le bandeau permet de revenir au carnet. La reprise est possible à 35 m au plus de la position vérifiée.
 
+Sur une pente trop raide, le suivi conserve le dernier appui autorisé et les pas déjà validés. Le temps continue de compter pendant le blocage. Change de direction pour contourner la pente. Les murs, les sorties du massif et les cibles à plus de 100 m de la position vérifiée restent refusés.
+
 Si le lot devance l’horloge du serveur d’une seconde au maximum, le serveur peut attendre une fois le temps manquant. Si un transfert ou la validation d’un sommet modifie le sac ou le résultat de la cordée pendant le calcul, il peut aussi recalculer une fois le lot de marche. Ces deux reprises peuvent se succéder dans les deux ordres. Chacune relit l’heure, la progression, la cordée et le sac vérifiés. La même commande ne compte qu’une fois.
 
 Une ration déjà donnée ne peut plus être consommée. Si une autre session a progressé, si le conflit se répète ou si un transfert survient pendant un nouveau départ sans matériel, le suivi refuse l’écriture. Actualise le suivi dans le carnet avant de reprendre.
