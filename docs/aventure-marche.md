@@ -901,6 +901,10 @@ Le [moteur d’expérience](../crates/pyren3d-terrain/src/sortie/sim/aventure/jo
 - Sur la neige de haute montagne détectée par le moteur, le même calcul rapporte 50 XP par kilomètre à l’alpinisme. Sur glacier, seuls les mètres traversés comptent à raison de 100, 150 ou 200 XP par kilomètre selon le besoin en crampons ou en piolet. Le dénivelé est réparti au prorata sur un pas mixte. Chaque carré glaciaire de 10 m crédite jusqu’à 20 m par sortie dans la mémoire des 1 024 cases récentes.
 - En paroi, la distance en trois dimensions inclut déjà la verticale. Un mètre vaut 1 XP en escalade sur rocher, 0,5 en via ferrata, 0,25 en rappel et 1 en alpinisme sur glace raide. La difficulté de la longueur multiplie ces valeurs par un facteur compris entre 1 et 2. Aucun gain de marche ou de course ne s’y ajoute.
 
+Hors glacier, le moteur limite les allers-retours sur place. Dans chaque cube de 50 m, les 150 premiers mètres rapportent tous les points, les 150 suivants un quart, puis le gain cesse. La sortie garde les 64 dernières cases enregistrées, y compris après reconnexion. La hauteur distingue les longueurs superposées.
+
+En suivi vérifié, le serveur recalcule les gains sur les seuls déplacements acceptés. Les totaux du suivi restent distincts de la sauvegarde personnelle. Reprendre le suivi conserve sa progression. Demander un nouveau départ vérifié crée une nouvelle partie vérifiée.
+
 Le passage au niveau suivant coûte 100 XP multipliés par le niveau actuel. Le niveau 2 demande donc 100 XP au total et le niveau 3 en demande 300. Chaque discipline plafonne à 122 500 XP au niveau 50.
 
 | Grade | Niveaux | XP cumulés à l’entrée |

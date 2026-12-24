@@ -65,6 +65,11 @@ impl Disciplines {
 }
 
 impl Journey {
+    /// Public projection of the player's own replay, excluding location history.
+    pub fn discipline_totals(&self) -> serde_json::Value {
+        serde_json::json!(&self.disciplines)
+    }
+
     pub fn discipline_progress(&self, discipline: Discipline) -> DisciplineProgress {
         let xp = match discipline {
             Discipline::Trail => self.disciplines.trail,

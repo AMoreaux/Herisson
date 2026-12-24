@@ -133,7 +133,7 @@ impl Journey {
             return;
         }
         self.practice.earn(pitch.technique, step.travelled_3d_m);
-        self.pitch_xp(pitch, step.travelled_3d_m);
+        self.pitch_xp(pitch, step.position, step.travelled_3d_m);
         if !following && step.remaining_3d_m > 0. {
             self.events
                 .wall_incident(run, self.environment, pitch, self.practice.levels(3));
