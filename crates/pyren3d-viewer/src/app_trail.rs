@@ -3682,6 +3682,7 @@ impl App {
             look.attach_rappel(rappel.is_some());
             look.diorama = crate::relief::diorama();
             look.realistic = !crate::ortho::illustrated() && self.mobile.is_none();
+            look.cinema = look.realistic && crate::relief::cinematic();
             body_vertices = wardrobe.body_vertices() as f32;
             details = f32::from(look.detail_mask());
             let mesh = wardrobe.update(look, &mut joints, ground);

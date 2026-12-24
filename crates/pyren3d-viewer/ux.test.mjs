@@ -42,6 +42,15 @@ test("realistic detail choices are independent of landscape and global quality",
   assert.ok(controls.every(tag => tag.includes('type="radio"')));
 });
 
+test("cinematic distance starts adaptive and separate from quality", () => {
+  const page = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const controls = page.match(/<div id="realistic-detail">[\s\S]*?<small>Blocs/)[0];
+  assert.match(controls, /id="cinema-auto" type="checkbox" checked/);
+  assert.match(controls, /id="cinema-range" type="range" min="50" max="500" step="25"[^>]*disabled/);
+  const css = readFileSync(new URL("./relief.css", import.meta.url), "utf8");
+  assert.ok(css.includes("#realistic-detail:not(:has(#near-cinema:checked)) #cinema-distance"));
+});
+
 const r = (x, y, w, h, visible = true) => ({ x, y, w, h, visible });
 
 test("rects overlap only when they share area", () => {

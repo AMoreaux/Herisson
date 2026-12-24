@@ -98,6 +98,8 @@ var land_cover: texture_2d<f32>;
 
 @group(0) @binding(8) var map_lakes: texture_2d<f32>;
 @group(0) @binding(10) var contact_map: texture_2d<f32>;
+@group(0) @binding(13) var strata_maps: texture_2d_array<f32>;
+@group(0) @binding(14) var strata_sampler: sampler;
 @group(0) @binding(12) var horizon_sampler: sampler;
 @group(0) @binding(11) var terrain_horizons: texture_2d<f32>;
 @group(0) @binding(7) var lake_relief: texture_2d<f32>;
@@ -181,6 +183,20 @@ fn cloud_bank(origin: vec3<f32>, dir: vec3<f32>) -> f32 {
     let p = vec2<f32>(q.x+0.38*q.y,q.y-0.38*q.x)*vec2<f32>(0.0012,0.0025);
     var bank = 0.78*ridge_noise(p);
     if frame.pad1.y > 0.5 { bank += 0.22*ridge_noise(p*3.1); }
+    if frame.photo_gain.w > 0. && dir.y>0.065 && frame.atmosphere.x>0. {
+        // Integrate the same drifting volume along the sightline and sun rays.
+        let ray = dir.xz/dir.y;
+        var depth = 0.;
+        for(var i=0;i<6;i++) {
+            let h = (f32(i)-2.5)*75.;
+            let slice = q+ray*h;
+            let uv = vec2<f32>(slice.x+0.38*slice.y,slice.y-0.38*slice.x)*vec2<f32>(0.0012,0.0025);
+            let density = 0.79*ridge_noise(uv)+0.21*ridge_noise(uv*3.1+h*0.003);
+            depth+=max(0.,density+1.35*(frame.atmosphere.x-0.5)+0.23-h*h*0.000011);
+        }
+        let volume=1.-exp(-depth*0.61/max(0.52,dir.y));
+        bank=mix(bank,volume-0.35-1.35*(frame.atmosphere.x-0.5),smoothstep(0.065,0.23,dir.y)*0.84);
+    }
     return bank + 1.35*(frame.atmosphere.x-0.5);
 }
 
@@ -1799,6 +1815,30 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
     return vec4<f32>(mix(map_water(through_valley(aired,in.world),in.world),vec3<f32>(1.0,0.32,0.09),ring),1.0);
 }
 
+// Local dielectric layer. The regional orthophoto remains the colour reference.
+fn mineral_layer(base:vec3<f32>, world:vec3<f32>, n:vec3<f32>, visibility:f32, width:f32, layer:i32) -> vec3<f32> {
+    let uv=(world.xz+world.y*vec2<f32>(0.42,-0.61))*0.37;
+    let mip=clamp(log2(max(1.,width*379.)),0.,10.);
+    let texel=textureSampleLevel(strata_maps,strata_sampler,uv,layer,mip).rgb;
+    let bump=textureSampleLevel(strata_maps,strata_sampler,uv,layer+1,mip).rgb*2.-1.;
+    let arm=textureSampleLevel(strata_maps,strata_sampler,uv,layer+2,mip).rgb;
+    let tangent=normalize(cross(n,select(vec3<f32>(0.,0.,1.),vec3<f32>(1.,0.,0.),abs(n.z)>0.88)));
+    let normal=normalize(n+0.68*(bump.x*tangent-bump.y*cross(n,tangent)));
+    let sun=normalize(frame.sun_dir.xyz);
+    let eye=normalize(frame.camera_pos.xyz-world);
+    let halfway=normalize(sun+eye);
+    let wet=frame.pad1.w;
+    let rough=clamp(arm.g*(1.-wet*0.57),0.28,1.);
+    let a2=rough*rough*rough*rough;
+    let nh=max(dot(normal,halfway),0.);
+    let d=1.+nh*nh*(a2-1.);
+    let fresnel=0.035+0.965*pow(1.-clamp(dot(eye,halfway),0.,1.),5.);
+    let spec=min(0.42,fresnel*a2/(3.14159*d*d+0.0001));
+    let sunlit=frame.sun_light.rgb*visibility*max(dot(normal,sun),0.);
+    let albedo=texel*texel*select(vec3<f32>(1.02),vec3<f32>(0.74,1.10,0.57),layer==3);
+    return (base*0.44+albedo*(frame.ambient.rgb+sunlit)*0.56)*(0.58+0.42*arm.r)*(1.-wet*0.24)+sunlit*spec;
+}
+
 @fragment
 fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
     clip_passage(in.world);
@@ -1968,6 +2008,13 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
         let grit=ridge_noise(in.world.xz*76.3);
         lit *= 1.+near*(grain*0.35+grit*0.24+(mottling-0.5)*0.26);
     }
+    if frame.photo_gain.w>=2. && dist<95. && footprint<0.24 {
+        let close=1.-smoothstep(32.,95.,dist);
+        let rock=select(0,6,frame.photo_gain.w>=4. && rock_w>0.46 && path_cover<0.22);
+        let layer=select(rock,3,frame.photo_gain.w>=3. && max(rock_w,path_cover)<0.31 && height<2440.);
+        let mapped=mineral_layer(lit,in.world,geo_n,visibility,footprint,layer);
+        lit=mix(lit,mapped,close*(1.-max(ice,snow))*(1.-smoothstep(0.10,0.24,footprint)));
+    }
     if dist < frame.contact.w {
         let uv=(in.world.xz-frame.contact.xy)*frame.contact.z+0.5;
         let shade_at_foot=textureSampleLevel(contact_map,ortho_sampler,uv,0.).r;
@@ -1994,6 +2041,13 @@ fn fs_realistic(in: TerrainOut) -> @location(0) vec4<f32> {
             let ringlets = pow(0.5+0.5*sin(16.0*radius-time*5.0+ripple*0.55),6.0);
             let foam = (0.32*ringlets*exp(-1.3*radius)+0.4*wake)*(1.0-smoothstep(1.0,4.0,radius));
             water += light*foam*(0.68+0.32*chop);
+        }
+        if frame.photo_gain.w>0. && dist<260. {
+            let ripple=ridge_noise(in.world.xz*1.72+frame.cover.w*0.54);
+            let normal=normalize(vec3<f32>(ripple*0.042,1.,ripple*0.061));
+            let ray=reflect(normalize(in.world-frame.camera_pos.xyz),normal);
+            water=mix(water,ridge_sky(ray),0.34*pow(1.-clamp(ray.y,0.,1.),4.));
+            water+=light*(1.-smoothstep(0.04,0.64,coverage))*max(0.,ripple)*0.35;
         }
         lit = mix(lit,water,coverage);
     }
