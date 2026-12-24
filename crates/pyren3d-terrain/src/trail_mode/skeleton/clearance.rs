@@ -1,6 +1,9 @@
 //! Contact correction after the walking, climbing and recovery clips have
 //! been combined. All points here are in metres in the runner's frame.
-use super::{footholds::sole_tilt, Footholds, Pose, Rig};
+use super::{
+    footholds::{sole_tilt, Boot},
+    Footholds, Pose, Rig,
+};
 use crate::vegetation::smoothstep;
 use glam::{Mat4, Quat, Vec3};
 
@@ -13,6 +16,64 @@ pub struct ClimbStep {
 }
 
 impl Rig {
+    // The hand starts its swing before the leg pushes. Keep turning through
+    // touchdown, then unwind as the elbow takes the load.
+    fn turn_to_hold(
+        &self,
+        pose: &mut Pose,
+        before: &[Mat4],
+        shift: Vec3,
+        step: ClimbStep,
+        steep: f32,
+        boots: Option<[Boot; 2]>,
+    ) {
+        let phase = (step.phase - 0.12).rem_euclid(1.);
+        let i = usize::from(phase >= 0.5);
+        let t = (phase * 2.).fract();
+        let side = if i == 0 { 1. } else { -1. };
+        let [upper, lower] = self.arms[i];
+        let Some(hand) = self.names.iter().position(|n| n == ["hand_l", "hand_r"][i]) else {
+            return;
+        };
+        let at = |j: usize| before[j].w_axis.truncate();
+        let length = at(upper).distance(at(lower)) + at(lower).distance(at(hand));
+        let reach = at(hand) - (at(upper) + shift);
+        let amount = smoothstep(0.72, 0.99, reach.length() / length)
+            * smoothstep(0.12, 0.36, reach.z)
+            * step.weight
+            * steep;
+        if amount <= 0. {
+            return;
+        }
+
+        // +X is left. A negative yaw brings the left hip towards the wall.
+        // Twist around the inclined spine so the head stays over the chest.
+        let hip = smoothstep(0., 0.42, t) - smoothstep(0.59, 1., t);
+        let shoulder = smoothstep(0.09, 0.58, t) - smoothstep(0.71, 1., t);
+        // Yield at the hip before an almost straight leg would drag the
+        // toe forward. The spine can still complete the reach.
+        let room = boots.map_or(1., |boots| {
+            let leg = self.legs[i];
+            let length = at(leg.thigh).distance(at(leg.calf)) + at(leg.calf).distance(at(leg.foot));
+            let extension = (at(leg.thigh) + shift).distance(boots[i].ankle) / length;
+            1. - boots[i].lock * smoothstep(0.94, 0.98, extension)
+        });
+        let yaw = Quat::from_rotation_y(-side * 0.15 * hip * amount * room);
+        let axis = (at(self.neck) - at(self.spine)).normalize_or(Vec3::Y);
+        let twist = Quat::from_axis_angle(axis, -side * 0.38 * shoulder * amount);
+        // All rotations use the same pre-turn parent frames. Cancel the
+        // inherited rotation at the neck to preserve the independent gaze.
+        self.rotate_global(pose, before, self.pelvis, yaw);
+        self.rotate_global(pose, before, self.spine, yaw.inverse() * twist);
+        self.rotate_global(pose, before, self.neck, twist.inverse());
+        // The opposite shoulder can roll forward on the rib cage while
+        // its hand carries weight. Don't pull that palm off the rock.
+        let brace = self.arms[1 - i][0];
+        if let Some(clavicle) = self.parent[brace] {
+            self.rotate_global(pose, before, clavicle, twist.inverse());
+        }
+    }
+
     /// Keep a crouch from pushing the skeleton through a steep surface.
     /// The route, world origin and animation clock are left untouched.
     pub fn clear_slope(&self, pose: &mut Pose, ground: impl Fn(f32, f32) -> f32, support: f32) {
@@ -79,7 +140,7 @@ impl Rig {
         let shift = -uphill * (0.18 * steep) + Vec3::Y * ((0.73 - pelvis.y).max(0.) * steep);
         // Load the boot before extending the knee. Both envelopes reach
         // zero at the handover, even when the feet are on different shelves.
-        let mut head_frame = before[self.head];
+        let mut turned = None;
         let mut transfer = Vec3::ZERO;
         if let Some(step) = step {
             let i = usize::from(step.phase >= 0.5);
@@ -89,6 +150,7 @@ impl Rig {
             let push = smoothstep(0.23, 0.64, t) - smoothstep(0.7, 1., t);
             let across = (foot.x - pelvis.x - shift.x).clamp(-0.115, 0.115);
             transfer = Vec3::new(across * load, 0.055 * push, 0.) * (step.weight * steep);
+            self.turn_to_hold(pose, &before, shift + transfer, step, steep, boots);
             if let Some((hold, focus)) = step.focus {
                 let to = hold - (at(self.head) + shift + transfer);
                 let turn = focus * step.weight * steep;
@@ -97,14 +159,16 @@ impl Rig {
                     to.x.atan2(to.z).clamp(-0.48, 0.48) * turn,
                     to.y.atan2(to.x.hypot(to.z)).clamp(-0.18, 0.24) * turn,
                 );
-                head_frame = self.globals(pose)[self.head];
             }
+            turned = Some(self.globals(pose));
         }
         let shift = shift + transfer;
         pose.t[self.pelvis] += self.parent_rotation(&before, self.pelvis).inverse() * shift;
 
         // Test the skull, not the neck pivot. Uncurl the spine before
         // resolving the arms so an extended palm can stay on its hold.
+        let body = turned.as_deref().unwrap_or(&before);
+        let head_frame = body[self.head];
         let skull = (head_frame * self.inverse_bind[self.head])
             .transform_vector3(Vec3::new(0., 0.14, 0.04));
         let head = head_frame.w_axis.truncate() + skull + shift;
@@ -113,12 +177,7 @@ impl Rig {
         if overlap > 0. {
             let axis = uphill.cross(Vec3::Y);
             let angle = (overlap / 0.65).min(1.05) * steep;
-            self.rotate_global(
-                pose,
-                &before,
-                self.spine,
-                Quat::from_axis_angle(axis, angle),
-            );
+            self.rotate_global(pose, body, self.spine, Quat::from_axis_angle(axis, angle));
         }
 
         let lifts = self.legs.map(|leg| {
@@ -145,7 +204,7 @@ impl Rig {
             let mut tilt = boot.map_or_else(|| sole_tilt(gradient(ankle, 0.09)), |b| b.tilt);
             let mut target = sole(boot.map_or(ankle, |b| b.ankle), tilt);
             // Shorten an unreachable stride along the slope before the knee locks.
-            let hip = at(leg.thigh) + shift;
+            let hip = body[leg.thigh].w_axis.truncate() + shift;
             let knee = at(leg.calf);
             let reach = 0.985 * (at(leg.thigh).distance(knee) + knee.distance(ankle));
             if hip.distance(target) > reach {

@@ -1224,6 +1224,50 @@ mod tests {
     }
 
     #[test]
+    fn climber_turns_the_near_hip_and_shoulder_only_for_a_long_reach() {
+        let (_, rig) = rig();
+        let ground = |_: f32, z: f32| 0.96 * z;
+        for i in 0..2 {
+            let phase = 0.39 + 0.5 * i as f32;
+            let mut start = rig.blend(target_weights(1., 42.), [phase; 4]);
+            let normal = Vec3::new(0., 1., -0.96).normalize();
+            rig.foot_ik_with_lift(&mut start, &ground, &|_, _| normal, 1., 0.08);
+            let reach = |z: f32| {
+                let mut pose = start.clone();
+                let mut holds = [0.24, -0.24].map(|x| Vec3::new(x, 0.78, 0.55));
+                holds[i].z = z;
+                rig.scramble(&mut pose, holds, 1., 0.);
+                let step = ClimbStep {
+                    phase,
+                    weight: 1.,
+                    focus: None,
+                };
+                rig.clear_slope_with_step(&mut pose, ground, 1., Some(step));
+                rig.globals(&pose)
+            };
+            let near = reach(0.52);
+            let far = reach(0.81);
+            let offset = |j: usize| (far[j].w_axis - near[j].w_axis).truncate();
+            let hip = offset(rig.legs[i].thigh);
+            let shoulder = offset(rig.arms[i][0]);
+            assert!(hip.z > 0.005 && hip.z < 0.025, "{i} hip {hip}");
+            assert!(shoulder.z > hip.z + 0.012, "{i} shoulder {shoulder}");
+            assert!(offset(rig.legs[i].foot).length() < 0.002);
+            assert!(far[rig.head].z_axis.distance(near[rig.head].z_axis) < 0.01);
+            let other = rig
+                .names
+                .iter()
+                .position(|s| s == ["hand_r", "hand_l"][i])
+                .unwrap();
+            assert!(
+                offset(other).length() < 0.003,
+                "{i} brace {}",
+                offset(other)
+            );
+        }
+    }
+
+    #[test]
     fn loaded_toe_stays_on_the_rock_as_the_heel_rises() {
         let (_, rig) = rig();
         let ground = |_: f32, z: f32| 0.96 * z;
