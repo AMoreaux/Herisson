@@ -10,6 +10,7 @@ pub(super) struct MobileMap {
     distance: f32,
     look: [f32; 2],
     drone_zoom: f32,
+    pub(super) drone_bearing: crate::adventure_camera::DroneBearing,
 }
 
 impl Default for MobileMap {
@@ -21,6 +22,7 @@ impl Default for MobileMap {
             distance: 125.,
             look: [0.; 2],
             drone_zoom: 1.,
+            drone_bearing: Default::default(),
         }
     }
 }
@@ -43,6 +45,7 @@ impl MobileMap {
     }
 
     pub(super) fn recenter(&mut self) {
+        self.drone_bearing = Default::default();
         self.centre = None;
         self.look = [0.; 2];
         self.drone_zoom = 1.;

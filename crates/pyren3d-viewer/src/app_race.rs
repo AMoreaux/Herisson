@@ -117,10 +117,10 @@ impl App {
     }
     // Use the same oblique tracking shot for broadcasts and local runners.
     pub(super) fn drone_camera(&self, target: Vec3, heading: f32, slope_frame: f32) -> Camera {
-        let (yaw, pitch, zoom) = self
-            .mobile
-            .as_ref()
-            .map_or_else(|| self.nav.drone.pose(), |v| v.drone_orbit());
+        let (bearing, (yaw, pitch, zoom)) = match &self.mobile {
+            Some(view) => (&view.drone_bearing, view.drone_orbit()),
+            None => (&self.nav.drone.bearing, self.nav.drone.pose()),
+        };
         let courtyard = if self.trail.adventure.is_some() && self.mobile.is_some() {
             crate::adventure_camera::courtyard(target.x, target.z)
         } else {
@@ -139,9 +139,10 @@ impl App {
         } else {
             0.
         };
+        let automatic = heading + 34. - 48. * framing + 8. * ((courtyard - 0.55) / 0.35).max(0.);
         self.follow_camera(
             target,
-            heading + 34. - 48. * framing + 8. * ((courtyard - 0.55) / 0.35).max(0.) + yaw,
+            bearing.heading(automatic, yaw),
             range,
             lift,
             shift,
