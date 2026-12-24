@@ -1,23 +1,25 @@
+import { loadFoley, playFoley } from "./foley.js";
 import { audioOutput } from "./master-audio.js";
 import { mobileFrameDue } from "./mobile.js";
 import { courses } from "./race-catalog.js";
 import { isCircuit } from "./itineraries.js";
+
+function segment(dist, x) {
+  let i = 1,
+    j = dist.length - 1;
+  while (i < j) {
+    const mid = (i + j) >> 1;
+    if (dist[mid] < x) i = mid + 1;
+    else j = mid;
+  }
+  return i;
+}
 
 // Match the official course distance to the projected polyline. Smooth the
 // heading across bends without cutting corners in the official progress.
 export function locate(points, dist, m, length = courses.aneto.m) {
   const scale = dist.at(-1) / length;
   const d = Math.min(length, Math.max(0, m)) * scale;
-  function segment(x) {
-    let i = 1,
-      j = dist.length - 1;
-    while (i < j) {
-      const mid = (i + j) >> 1;
-      if (dist[mid] < x) i = mid + 1;
-      else j = mid;
-    }
-    return i;
-  }
   // Integrate angles, not vectors. Opposite legs of a hairpin otherwise
   // cancel out and flip the runner by 180 degrees in one frame.
   function heading(behind, ahead) {
@@ -25,7 +27,7 @@ export function locate(points, dist, m, length = courses.aneto.m) {
     const hi = Math.min(dist.at(-1), d + ahead * scale);
     let angle = 0,
       sum = 0;
-    for (let i = segment(lo); i < dist.length && dist[i - 1] < hi; i++) {
+    for (let i = segment(dist, lo); i < dist.length && dist[i - 1] < hi; i++) {
       const weight = Math.min(hi, dist[i]) - Math.max(lo, dist[i - 1]);
       if (weight <= 0) continue;
       const [x, z] = points[i - 1];
@@ -35,7 +37,7 @@ export function locate(points, dist, m, length = courses.aneto.m) {
     }
     return (sum / (hi - lo || 1) + 360) % 360;
   }
-  const i = segment(d);
+  const i = segment(dist, d);
   const f = (d - dist[i - 1]) / (dist[i] - dist[i - 1] || 1);
   const [x, z, alt] = points[i].map((n, k) => points[i - 1][k] + (n - points[i - 1][k]) * f);
   return { x, z, alt, heading: heading(1.2, 1.8), cameraHeading: heading(4, 6) };
@@ -144,44 +146,93 @@ export function autoDrone(realPlayedS) {
   return realPlayedS % 90 > 75;
 }
 
+// A public bib carries no personal reserve or detailed surface. Estimate
+// effort from the current segment and never reuse a final state in a replay.
+export function raceSound(focus, race, replay, course, dist) {
+  const i = segment(dist, focus.m / course.m * dist.at(-1));
+  const height = course.points[i][2], rise = height - course.points[i - 1][2];
+  const slope = rise / Math.max(1, dist[i] - dist[i - 1]) || 0;
+  const reserve = replay == null && focus.me ? race.me?.state?.reserve : undefined;
+  const footing = height >= 2200 || Math.abs(slope) >= .15 ? "stone" : "grass";
+  return { reserve, footing, slope };
+}
+
 export function footsteps() {
-  let context, timer, pending = false;
+  let context, pending = false, nextStep = 0, nextBreath = 0, inhale = false;
+  const level = name => (document.getElementById(name + "-volume")?.valueAsNumber ?? 100) / 100;
+  const sources = new Set();
+  function track(source) {
+    sources.add(source);
+    source.onended = () => sources.delete(source);
+  }
+  function stop() {
+    for (const source of sources) source.stop();
+    sources.clear();
+    nextStep = nextBreath = 0;
+    inhale = false;
+  }
+  function visibility() {
+    if (document.hidden) stop();
+  }
+  document.addEventListener?.("visibilitychange", visibility);
   return {
     enabled: false,
+    stop,
     async toggle() {
       if (pending) return;
       pending = true;
       try {
         context ??= new AudioContext();
-        if (this.enabled) await context.suspend();
-        else await context.resume();
+        if (this.enabled) {
+          stop();
+          await context.suspend();
+        } else {
+          loadFoley(context);
+          await context.resume();
+        }
         this.enabled = !this.enabled;
       } finally {
         pending = false;
       }
     },
-    play(speed, reserve) {
-      if (!this.enabled || speed <= 0 || context.currentTime < timer) return;
-      // A short filtered gravel impact and a much softer breath every four steps.
+    play(speed, { reserve, footing, slope = 0 }) {
+      if (!this.enabled) return;
+      if (!(speed > 0) || document.hidden) return stop();
       const t = context.currentTime;
-      timer = t + Math.max(0.26, 0.55 - speed * 0.022);
-      const breath = Math.floor(t * 2) % 4 === 0;
-      const len = breath ? 0.36 : 0.095;
-      const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * len), context.sampleRate);
+      if (t < nextStep && t < nextBreath) return;
+      const load = Math.min(1, speed / 18 + Math.max(0, slope) * 2);
+      const effort = Math.max(load, 1 - (reserve ?? 100) / 100);
+      const output = audioOutput(context);
+      // One independent breathing cycle, in real time even at ×60.
+      if (t >= nextBreath) {
+        const volume = level("breath") * (.025 + .055 * effort);
+        const voice = playFoley(context, output, inhale ? "inhale" : "exhale",
+          volume * (inhale ? .7 : 1), t, .85 + .25 * effort);
+        if (voice) track(voice);
+        nextBreath = t + (inhale ? .4 : .6) / (.28 + .42 * effort);
+        inhale = !inhale;
+      }
+      if (t < nextStep) return;
+      nextStep = t + Math.max(.26, .55 - speed * .022);
+      const steps = level("steps");
+      if (!steps) return;
+      const sample = playFoley(context, output, footing, steps * .115, t, .93 + .14 * Math.random());
+      if (sample) return track(sample);
+      // Keep the original gravel impact available while the atlas loads.
+      const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * .095), context.sampleRate);
       const wave = buffer.getChannelData(0);
       for (let i = 0; i < wave.length; i++)
-        wave[i] =
-          (Math.random() * 2 - 1) *
-          (0.18 * Math.exp(-i / (context.sampleRate * 0.022)) +
-            (breath ? 0.014 * (2 - reserve / 100) * Math.sin((Math.PI * i) / wave.length) : 0));
-      const source = context.createBufferSource(),
-        filter = context.createBiquadFilter();
+        wave[i] = (Math.random() * 2 - 1) * steps * .18 * Math.exp(-i / (context.sampleRate * .022));
+      const source = context.createBufferSource(), filter = context.createBiquadFilter();
       source.buffer = buffer;
       filter.frequency.value = 1050;
-      source.connect(filter).connect(audioOutput(context));
+      source.connect(filter).connect(output);
+      track(source);
       source.start();
     },
     destroy() {
+      document.removeEventListener?.("visibilitychange", visibility);
+      stop();
       context?.close();
     },
   };
@@ -380,7 +431,11 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
       replay === null &&
       camera === "auto" &&
       rows[0].status === "finished";
-    audio.play(focus.speed, race.me?.state?.reserve ?? 100);
+    if (audio.enabled) {
+      if (replay === null ? race.phase === "live" : playing)
+        audio.play(focus.speed, raceSound(focus, race, replay, course, d));
+      else audio.stop();
+    }
     if (!waiting && now - lastBoard > (playing ? 65 : 360)) {
       lastBoard = now;
       const pins = rows.map((p) => ({
@@ -483,6 +538,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
     }
     if (b.dataset.follow) {
       if (race.phase === "finished" && camera === "auto") camera = "chase";
+      audio.stop();
       follow = Number(b.dataset.follow);
       resetView();
       showCamera();
@@ -496,6 +552,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
         replay = 0;
         shotSeconds = 0;
       }
+      audio.stop();
       playing = !playing;
       b.textContent = playing ? "Pause" : "Reprendre";
     }
@@ -512,6 +569,7 @@ export function broadcast({ root, route, d, board, mobile, loadViewer, notify, c
       if (finishAt != null) skipFinish();
       resetView();
       if (replay === null) shotSeconds = 0;
+      audio.stop();
       replay = Math.min(n, duration);
       playing = false;
       q("[data-replay]").textContent = "Reprendre";

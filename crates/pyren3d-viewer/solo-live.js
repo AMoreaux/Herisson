@@ -326,7 +326,8 @@ export function mountSoloLive({ root, route, journal, log, control, call, tick, 
       else if (mode === "auto" && requested !== soloCamera(mode, s)) select("auto");
       view.toggleAttribute("data-tactical", mode === "map" && !mobile);
       if (camera && camera.value !== mode) camera.value = mode;
-      if (!s.paused) audio.play(s.velocity * 3.6, s.breath * 100);
+      if (s.paused || s.swimming || s.finished || s.ready) audio.stop();
+      else audio.play(s.velocity * 3.6, { reserve: s.breath * 100, footing: s.footing, slope: s.slope });
       put("h1", s.name || "Sortie solo");
       q('[data-h="follow"]').hidden = s.auto || !s.free || !s.canFollow;
       put("[data-distance]", fmt(s.cursor));

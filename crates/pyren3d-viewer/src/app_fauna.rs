@@ -231,14 +231,14 @@ impl App {
         let mut drift = 0.;
         if let Some(a) = &mut self.trail.adventure {
             use pyren3d_terrain::trail_mode::skeleton::gesture::Gesture;
-            let outdoors = adventure
+            let on_trail = adventure
                 && playing
-                && !self.weather.reduced
                 && !self.nav.overview()
                 && self.dawn.is_none()
                 && !inside_tent
                 && !a.book.indoors
                 && !a.party.paused();
+            let outdoors = on_trail && !self.weather.reduced;
             if let Some(w) = weather.filter(|_| outdoors) {
                 let snow = crate::adventure_spindrift::Snow {
                     pack: &self.weather.snowpack,
@@ -284,10 +284,9 @@ impl App {
                     a.powder.draw(scene.wind, &mut f.batches[2]);
                 }
             }
-            let air = weather
-                .filter(|_| visible)
-                .map(|w| crate::adventure_breath::Air {
-                    temperature: w.t_c as f32,
+            let air = (on_trail && !a.pack.camped() && !self.trail.free.swimming).then(|| {
+                crate::adventure_breath::Air {
+                    temperature: weather.map_or(15., |w| w.t_c as f32),
                     wind: scene.wind * (1. + 0.5 * drift),
                     effort: if self.trail.speed >= IDLE_BELOW_MPS {
                         a.physio.run.last_readout.map_or(0., |r| r.vo2r as f32)
@@ -304,9 +303,22 @@ impl App {
                                 .filter(|m| m.gesture == Gesture::Breath)
                                 .map(|m| m.airflow())
                         })
-                        .or_else(|| a.ridge.as_ref()?.airflow()),
-                });
-            a.breath.frame(dt, a.head.take(), air, &mut f.batches[2]);
+                        .or_else(|| a.ridge.as_ref()?.airflow())
+                        .or_else(|| {
+                            let hunger = a.physio.run.rt.hunger() as f32;
+                            (hunger > 0.).then(|| {
+                                let t = (now * 0.001) as f32;
+                                hunger * 0.72 * (4.8 * t + 0.45 * (2.1 * t).sin()).sin()
+                            })
+                        }),
+                }
+            });
+            a.breath.frame(
+                dt,
+                a.head.take().filter(|_| visible),
+                air,
+                &mut f.batches[2],
+            );
         }
         let poll = now >= f.next;
         if poll && adventure && playing && trail {
@@ -771,17 +783,8 @@ impl App {
                     .then(|| u8::from(self.trail.phases[1] >= 0.5))
                     .or_else(|| departure?.contact(self.trail.rig.as_ref()?, person));
                 let ledge = active.filter(|_| stride.is_some() && adventure).map_or(0.,|a|a.ledge.turn());
-                let breath = self.trail.adventure.as_ref()
-                    .filter(|_| adventure && playing && !self.nav.overview())
-                    .map_or(0., |a| {
-                        a.ledge.airflow().or_else(||a.scramble.airflow())
-                            .or_else(|| a.gestures.motion.map(|m| m.airflow()))
-                            .unwrap_or_else(|| {
-                                let hunger = a.physio.run.rt.hunger() as f32;
-                                let t = (super::now_ms() * 0.001) as f32;
-                                hunger * 0.72 * (4.8 * t + 0.45 * (2.1 * t).sin()).sin()
-                            })
-                    });
+                let breath = active.filter(|_| adventure && playing && !self.nav.overview())
+                    .map_or(0., |a| a.breath.airflow);
                 let winter = if adventure && !ground.water {
                     use pyren3d_terrain::weather::{atmo::temperature_at, MeteoParams};
                     let temp = weather.map(|w| temperature_at(MeteoParams::v1(), w.t_c, w.altitude_m, feet[1]));
@@ -804,7 +807,7 @@ impl App {
                             "walkerPan":delta.normalize_or_zero().dot(right),"walkerDistance":delta.length()})
                     })
                 });
-                serde_json::json!({
+                let mut audio = serde_json::json!({
                     "adventure":adventure, "stride":stride, "campNight":night, "breath":breath,
                     "ridge":ridge.and_then(|r| r.cue()),
                     "ridgeGust":ridge.map_or(0., |r| r.gust()).max(drift).max(0.55*ledge.abs()).max(active.filter(|_| adventure && playing).map_or(0.,|a|a.wind_brace)),
@@ -834,7 +837,16 @@ impl App {
                     "wind": weather.map_or(0., |w| w.wind_kmh()),
                     "rain": if weather.is_some_and(|w| w.snowing) { 0. } else { scene.rain },
                     "snow": scene.snow,
-                })
+                });
+                if let Some(a) = active.filter(|_| adventure && playing) {
+                    audio["cable"] = a.journey.on_sacs().into();
+                    if let Some(foot) = stride.map(usize::from) {
+                        audio["splash"] = (a.wet_step == Some(foot)).into();
+                        audio["poleWater"] = (a.poles.water == Some(foot)).into();
+                        audio["grip"] = a.climbing_step.into();
+                    }
+                }
+                audio
             });
             publish(
                 &serde_json::json!({
