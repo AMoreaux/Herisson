@@ -2085,6 +2085,44 @@ mod tests {
     }
 
     #[test]
+    fn walking_shortens_the_landing_on_a_local_ledge() {
+        let (_, rig) = rig();
+        let mut walk = WalkContacts::default();
+        let mut last = None;
+        // The large-scale trail slope is 25 degrees, but the next shoe
+        // lands on a much steeper patch of the displayed terrain.
+        for frame in 0..96 {
+            let z = frame as f32 / 60.;
+            let phase = (z / 0.94).fract();
+            let model = Mat4::from_translation(Vec3::new(0., z, z));
+            let mut pose = rig.blend(target_weights(1., 25.), [phase; 4]);
+            walk.fit(
+                &rig,
+                &mut pose,
+                WalkFrame {
+                    model,
+                    phase,
+                    dt: 1. / 60.,
+                    stride: 0.94,
+                },
+                |x, z| (z + 0.25 * x).clamp(-0.5, 0.5),
+            );
+            let g = rig.globals(&pose);
+            let leg = rig.legs[0];
+            let [hip, knee, ankle] =
+                [leg.thigh, leg.calf, leg.foot].map(|j| g[j].w_axis.truncate());
+            let angle = (hip - knee).angle_between(ankle - knee).to_degrees();
+            assert!(angle > 50., "knee {angle} at {phase}");
+            if let Some(old) = last.replace(ankle) {
+                assert!(ankle.distance(old) < 0.085, "ankle jump at {phase}");
+            }
+            if phase < 0.015 {
+                assert!(ankle.z < 0.15, "overreach {ankle:?}");
+            }
+        }
+    }
+
+    #[test]
     fn walking_releases_old_contacts_on_a_jump_or_turn() {
         let (_, rig) = rig();
         for model in [

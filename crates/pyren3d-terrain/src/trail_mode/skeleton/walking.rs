@@ -26,6 +26,7 @@ struct Plant {
     forward: Vec3,
     grade: f32,
     bank: f32,
+    retreat: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -76,9 +77,20 @@ impl WalkContacts {
             let p = base + heading * Vec3::new(x, 0., z);
             ground(p.x, p.z)
         };
-        let mut grade = ((sample(0., TOE.z) - sample(0., HEEL.z)) / (TOE.z - HEEL.z)).atan();
+        let front = sample(0., TOE.z);
+        let back = sample(0., HEEL.z);
+        let fly = smoothstep(0.50, 0.74, t) - smoothstep(0.74, 1., t);
+        let rise = (front - back) / (TOE.z - HEEL.z);
+        let mut grade = rise.atan();
         let mut bank = ((sample(0.09, 0.08) - sample(-0.09, 0.08)) / 0.18).atan();
+        // A short, steep ledge can be much higher than the path slope.
+        // Pull the landing back along the slab before the knee folds up.
+        // Ease out the correction when the trailing leg runs out of reach.
+        let room = 0.225 - 0.14 * fly;
+        let mut retreat =
+            ((front - room) / rise.max(0.6)).clamp(0., 0.26) * smoothstep(0.6, 0.8, rise);
         if let Some(p) = *plant {
+            retreat += (p.retreat - retreat) * lock * (1. - smoothstep(0.20, 0.53, t));
             grade += (p.grade - grade) * lock;
             bank += (p.bank - bank) * lock;
         } else if t < 0.50 {
@@ -87,9 +99,10 @@ impl WalkContacts {
                 forward: frame.model.transform_vector3(Vec3::Z),
                 grade,
                 bank,
+                retreat,
             });
         }
-        let fly = smoothstep(0.50, 0.74, t) - smoothstep(0.74, 1., t);
+        base -= heading * Vec3::Z * retreat;
         let climb = smoothstep(0., 0.55, grade);
         let roll = (0.49 + 0.06 * climb - 0.04 * smoothstep(0., 0.5, -grade))
             * smoothstep(0.18, 0.55, t)
