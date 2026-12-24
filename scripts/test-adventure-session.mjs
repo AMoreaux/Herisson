@@ -20,7 +20,7 @@ try {
       };
       if (!file) return route.fulfill({ contentType: "text/html",
         body: '<link rel="stylesheet" href="adventure-sync.css"><body data-account="alice">' });
-      if (!(file in stubs) && !/^adventure-sync\.(js|css)$/.test(file)) return route.abort();
+      if (!(file in stubs) && file !== "adventure-cloud.js" && !/^adventure-sync\.(js|css)$/.test(file)) return route.abort();
       await route.fulfill({
         contentType: file.endsWith(".css") ? "text/css" : "text/javascript",
         body: stubs[file] ?? await readFile(new URL("../crates/pyren3d-viewer/" + file, import.meta.url)),
