@@ -1,3 +1,4 @@
+import { assetUrl } from "./public-assets.js";
 import { parenthese, stories, storyMenu } from "./parentheses.js";
 import { appAction } from "./pwa.js";
 import { accountId } from "./access.js";
@@ -272,7 +273,7 @@ export function courses(routes, mobile, today, hasReport, race = false) {
     </div>
     <div class="hm-cards">${ordered.map((r) =>
       `<a href="#${race ? "competition/nouveau" : "course"}/${r.id}" class="hm-card">
-        <img src="assets/route-${r.id}.webp" alt="" width="640" height="960">
+        <img src="${assetUrl("assets/route-" + r.id + ".webp")}" alt="" width="640" height="960">
         ${r.id === today ? dailyBadge : ""}
         <strong>${r.name}</strong>
         <span>${distance(r.m)} · ${climb(r.up)}</span>
@@ -291,7 +292,7 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
   // Direct links also wait for the home catalogue.
   let dismiss = destination(location.hash, mobile, location.search).page === "viewer"
     ? coverWorld(canonicalHash(location.hash)) : undefined;
-  const { grid, routes } = await fetch("assets/home-routes.json").then((response) => response.json());
+  const { grid, routes } = await fetch(assetUrl("assets/home-routes.json")).then((response) => response.json());
   const daily = dailyRotation(routes, grid);
   const gallery = () => ({ filters: { range: "", start: "", kind: "", query: "", page: 0 }, scroll: 0 });
   const solo = gallery(), races = gallery();
@@ -358,7 +359,7 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
       const scenery = choosingStory && dismiss && Promise.allSettled(
         ["sky.webp", "camp.svg", "sleeper.svg"].map(file => {
           const image = new Image();
-          image.src = "/assets/parentheses/" + file;
+          image.src = assetUrl("/assets/parentheses/" + file);
           return image.decode();
         }),
       );

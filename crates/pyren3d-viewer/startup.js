@@ -1,3 +1,4 @@
+import { assetUrl } from "./public-assets.js";
 import { startFrames } from "./course-pip.js";
 import { bibRoute, openBib, scanBib } from "./race-phone.js";
 import { offlineOwner, requireAccount } from "./access.js";
@@ -119,7 +120,7 @@ function preload(href) {
   link.rel = "preload";
   link.as = "fetch";
   link.crossOrigin = "anonymous";
-  link.href = href;
+  link.href = assetUrl(href);
   document.head.append(link);
 }
 
@@ -132,6 +133,7 @@ async function loadViewer(jsUrl, wasmUrl, profileOnly, adventureOnly = false) {
       preload("tiles/index.json?v=4275");
       preload("terrain-v2.bin?v=4275");
     }
+    window.pyren3dAssetUrl = assetUrl;
     const [bindings, response] = await Promise.all([
       import(jsUrl),
       fetch(wasmUrl),

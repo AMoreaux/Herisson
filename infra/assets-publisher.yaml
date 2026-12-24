@@ -1,0 +1,46 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Append-only public game assets for the protected Herisson deployment
+Parameters:
+  Bucket:
+    Type: String
+    AllowedPattern: 'herisson-lidar-[a-z0-9-]+'
+Resources:
+  GitHub:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+  Publisher:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHub
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: 'repo:AMoreaux@7237157/Herisson@1479261845:environment:vercel-production'
+                token.actions.githubusercontent.com:repository_id: '1479261845'
+                token.actions.githubusercontent.com:ref: refs/heads/main
+      Policies:
+        - PolicyName: AddPublicAssets
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # Count existing storage including LiDAR before writing.
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub 'arn:aws:s3:::${Bucket}'
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub 'arn:aws:s3:::${Bucket}/public/*'
+                Condition:
+                  StringEquals:
+                    s3:if-none-match: '*'
+Outputs:
+  PublisherArn:
+    Value: !GetAtt Publisher.Arn

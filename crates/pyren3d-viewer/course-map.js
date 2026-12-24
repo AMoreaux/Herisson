@@ -1,3 +1,4 @@
+import { assetUrl } from "./public-assets.js";
 // Orthographic view of the same metre grid as the terrain renderer.
 const orange = "#ff541b";
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -64,11 +65,12 @@ export function courseMap(root, onAdd, { preview = false, atlas = false } = {}) 
       });
   };
   img.onload = img.onerror = draw;
-  img.src = atlas ? "assets/atlas.webp" : "assets/relief.webp";
+  img.crossOrigin = "anonymous";
+  img.src = assetUrl(atlas ? "assets/atlas.webp" : "assets/relief.webp");
   let lakes;
   async function loadLakes(grid) {
     try {
-      const response = await fetch("assets/osm-areas.geojson");
+      const response = await fetch(assetUrl("assets/osm-areas.geojson"));
       const data = await response.json();
       const path = new Path2D();
       for (const { geometry, properties } of data.features) {
@@ -88,7 +90,7 @@ export function courseMap(root, onAdd, { preview = false, atlas = false } = {}) 
   }
   async function loadTrails(grid) {
     try {
-      const response = await fetch("assets/trails.geojson");
+      const response = await fetch(assetUrl("assets/trails.geojson"));
       const data = await response.json();
       const paths = new Path2D();
       for (const f of data.features) {
