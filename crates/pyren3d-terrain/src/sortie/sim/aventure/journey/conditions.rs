@@ -42,7 +42,7 @@ pub(super) struct Environment {
     pub(super) rain: bool,
     #[serde(default)]
     pub(super) gust_kmh: f64,
-    clouds: f64,
+    pub(super) clouds: f64,
     freezing_m: Option<f64>,
     snow_cm: f64,
     pub(super) storm: bool,

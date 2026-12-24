@@ -612,3 +612,35 @@ fn glacier_grip_follows_crampon_usage_independently_of_the_axe() {
     assert!(!ice.has_grip(0.3));
     assert!(ice.hazard(0., env, 0., 0.6).is_some());
 }
+
+#[test]
+fn alpine_decisions_survive_reload_and_apply_once() {
+    for kind in [
+        Incident::Strap,
+        Incident::Skid,
+        Incident::Bridge,
+        Incident::Crevasse,
+        Incident::AxeDrop,
+        Incident::Fog,
+        Incident::Squall,
+    ] {
+        for index in 0..2 {
+            let mut j = Journey::default();
+            let mut run = runner();
+            j.events.open(kind, run.clock_s);
+            let pending = j.incident();
+            let mut j: Journey = serde_json::from_value(serde_json::to_value(j).unwrap()).unwrap();
+            assert_eq!(j.incident(), pending);
+            let id = pending["choices"][index]["id"].as_str().unwrap();
+            let mut pack = Pack::default();
+            j.decide(&mut run, &mut pack, id).unwrap();
+            assert!(j.decide(&mut run, &mut pack, id).is_err());
+            assert_eq!(
+                j.events.cap(run.clock_s),
+                Some(if index == 0 { 0. } else { 0.25 })
+            );
+            assert_eq!(j.events.log.len(), 1);
+            assert_eq!(j.events.cap(run.clock_s + 311), None);
+        }
+    }
+}
