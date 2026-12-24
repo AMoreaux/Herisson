@@ -57,8 +57,9 @@ Au palier 3 du régulateur, le rayon et le plafond reviennent à 28 m et
 336 m centrées tous les 256 m. Le rayon change la portée du rendu sans
 augmenter la précision des mesures.
 
-En Cinématique, les conifères du premier plan reprennent la forme des branches du
-prototype. Les touffes ont 22 brins courbés et cinq épis. Un gravier plus fin se
+En Ultra et Cinématique, les conifères du premier plan reprennent la forme des branches du
+prototype. Le pas de placement est de 50 cm en Ultra et de 25 cm en Cinématique.
+Les touffes ont 22 brins courbés et cinq épis. Un gravier plus fin se
 concentre sur le passage, les gros blocs restent sur les bords. La position des
 arbres et l’éclairage restent ceux du jeu. Les ombres des houppiers sont estimées.
 Le rendu peut donc différer du prototype Three.js. Le régulateur réduit la portée

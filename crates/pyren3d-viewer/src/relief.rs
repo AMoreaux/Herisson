@@ -90,6 +90,12 @@ fn wire_detail(document: &Document) {
     change.forget();
 }
 
+/// Ultra and Cinematic share the detailed meshes. Density and distance
+/// are controlled separately so Ultra can keep the lighter ground grid.
+pub fn detailed_landscape() -> bool {
+    landscape() == Landscape::Realistic && detail() != Detail::Standard
+}
+
 pub fn diorama() -> bool {
     landscape() == Landscape::Diorama
 }

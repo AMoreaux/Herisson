@@ -193,7 +193,7 @@ Near the ground, `src/cinema.rs` in the viewer adapts the shapes and proportions
 from `tools/massif/alpine.mjs` and `world.mjs`. The pine model uses 175 branches up close
 and 36 at middle distance, with two intersecting planes per branch. The fragment shader cuts the needle silhouette
 in branch coordinates. The game retains its original tree positions and sunlight.
-Grass and gravel use a 25 cm lattice on desktop.
+Grass and gravel use a 50 cm lattice in Ultra and a 25 cm lattice in Cinematic.
 Grass has shorter blades near the path. Small gravel
 uses the low polygon count of the clast mesh. Fractured granite uses face normals.
 A local 32 m contact map stores stone occlusion in red and an approximate canopy
@@ -223,7 +223,7 @@ the loaded LiDAR triangles where available. Sightings and movement still use
 the original simulation. Water, glass, stone and canvas react to light in
 their existing passes.
 
-The cinematic scatter uses five [CC0 models](../crates/pyren3d-viewer/assets/CREDITS.md).
+Ultra and Cinematic use five [CC0 models](../crates/pyren3d-viewer/assets/CREDITS.md).
 Two decimated rock shapes replace a subset of blocks at least 25 cm wide
 within the current refinement radius. Pine roots share the closest tree mesh. Dead wood with fern
 fronds, flowers and occasional painted posts with cairns replace grass
