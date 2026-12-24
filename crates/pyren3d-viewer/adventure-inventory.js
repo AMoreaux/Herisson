@@ -113,7 +113,8 @@ export function routeKit(gate, seconds, daylightS, fallback, title = "Matériel 
   }
   if (!rows.length) return "";
   const context = [];
-  if (gear?.optional) context.push("Crampons facultatifs sur ce trajet · " + gear.surface + ".");
+  if (gate.partyIce) context.push("Pour valider en cordée, chacun doit chausser ses crampons, prendre son piolet en main et synchroniser son sac. Choisis des modèles pour glacier et pente raide.");
+  else if (gear?.optional) context.push("Crampons facultatifs sur ce trajet · " + gear.surface + ".");
   else if (gear?.crampons) {
     const terrain = [gear.glacier && "au glacier", gear.axe && "aux pentes raides"].filter(Boolean).join(" et ");
     const tools = gear.axe ? "Crampons et piolet" : "Crampons";
@@ -121,7 +122,9 @@ export function routeKit(gate, seconds, daylightS, fallback, title = "Matériel 
   }
   if (gear?.risk && (!gate.firstBlock || gear.risk.atM < gate.firstBlock.atM))
     context.push("Risque de glissade vers " + metres(gear.risk.atM) + " sur " + gear.risk.surface + ".");
+  if (gate.partyLight) context.push("À cette heure, chaque membre doit avoir une frontale allumée pour valider le passage.");
   if (night && !gate.light) context.push("Trajet prévu en partie de nuit.");
+  if ((gate.partyIce || gate.partyLight) && title === "Matériel conseillé") title = "Matériel du passage";
   return "<h4>" + esc(title) + "</h4>" + (context.length ? note(context.join(" ")) : "") + rows.join("");
 }
 
@@ -184,7 +187,7 @@ export function comparison({ before, after, wait, route }, balance) {
   if (balance != null) rows.push(row("Solde après achat", balance < 0 ? "Il manque " + drops(-balance) : drops(balance)));
   if (wait) rows.push(row("Manipulation", num(wait) + " s de jeu"));
   if (route) {
-    const status = (gate) => gate.firstBlock?.reason || gate.reason || gate.advice ||
+    const status = (gate) => gate.firstBlock?.reason || gate.reason || gate.partyAdvice || gate.advice ||
       (gate.gear?.risk ? "Risque de glissade sur " + gate.gear.risk.surface : "Aucun blocage détecté");
     const old = status(route.current), next = status(route.planned);
     rows.push(
