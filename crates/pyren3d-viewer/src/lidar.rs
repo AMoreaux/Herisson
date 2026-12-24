@@ -26,6 +26,47 @@ pub fn offset(key: Key, p: Vec2) -> Vec2 {
     Vec2::new(p.x - key.0 as f32, -p.y - key.1 as f32)
 }
 
+/// Radius <= 100 m, so at most one extra column and one extra row.
+/// Fetch only if the residual actually crosses the overlap.
+pub fn neighbours(p: Vec2, r: f32) -> impl Iterator<Item = Key> {
+    let k = massif_key(p);
+    let v = offset(k, p);
+    let axis = |x: f32| {
+        if x.abs() + r > 165. {
+            x.signum() as i32 * 256
+        } else {
+            0
+        }
+    };
+    let (a, b) = (axis(v.x), axis(v.y));
+    [(a, 0), (0, b), (a, b)]
+        .into_iter()
+        .enumerate()
+        .filter(move |(i, (x, y))| {
+            if *i == 2 {
+                *x != 0 && *y != 0
+            } else {
+                *x != 0 || *y != 0
+            }
+        })
+        .map(move |(_, (x, y))| (k.0 + x, k.1 + y))
+        .filter(|&(x, y)| x.abs() <= 37 * 256 && y.abs() <= 39 * 256)
+}
+
+#[test]
+fn diagonal_streaming_stays_in_bounds() {
+    assert_eq!(neighbours(Vec2::ZERO, 100.).count(), 0);
+    assert_eq!(
+        neighbours(Vec2::splat(127.), 100.).collect::<Vec<_>>(),
+        [(256, 0), (0, -256), (256, -256)]
+    );
+    assert_eq!(neighbours(Vec2::new(105., 0.), 100.).count(), 1);
+    assert_eq!(
+        neighbours(Vec2::new(37. * 256. + 100., 0.), 100.).count(),
+        0
+    );
+}
+
 /// At most one neighbour, in the direction of travel. Never speculate on
 /// jumps, on a stationary camera or outside the surveyed rectangle.
 pub fn ahead(p: Vec2, previous: Vec2, mobile: bool) -> Option<Key> {
@@ -254,7 +295,7 @@ pub fn refine(
     segments: u32,
     center: Vec2,
     budget: Budget,
-    patch: &Patch,
+    displacement: impl Fn(Vec2, f32) -> f32,
 ) -> Option<Surface> {
     let [x, _, z] = mesh.vertices[0].position;
     let origin = Vec2::new(x, z);
@@ -328,7 +369,8 @@ pub fn refine(
                         fade = fade.min(gap as f32 * spacing);
                     }
                 }
-                let h = triangle(base, cell.nw, u, v).0 + fade * patch.detail(p);
+                let y = triangle(base, cell.nw, u, v).0;
+                let h = y + fade * displacement(p, y);
                 heights.push(h);
                 mesh.vertices.push(TerrainVertex {
                     position: [p.x, h, p.y],
@@ -532,7 +574,7 @@ mod tests {
                 1,
                 Vec2::ZERO,
                 Detail::Ultra.budget(false, false),
-                &p,
+                |point, _| p.detail(point),
             )
             .unwrap();
             assert_eq!(mesh.surface_count, 8 * 8 * 6);

@@ -59,6 +59,7 @@ fn vs_fauna(@location(0) center: vec4<f32>, @location(1) a: vec4<f32>,
 
 @fragment
 fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
+    if frame.photo_gain.w<0. {if in.dye.w==2. || in.dye.w==3. {discard;} return vec4<f32>(0.);}
     let n = normalize(in.normal);
     let view = normalize(frame.camera_pos.xyz - in.world);
     let sun = normalize(frame.sun_dir.xyz);

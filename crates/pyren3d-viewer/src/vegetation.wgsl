@@ -299,7 +299,11 @@ fn vs_veg(in: VegIn) -> VegOut {
         let h = clamp(in.position.y,0.,1.25);
         let herb = kind == 6;
         let phase = frame.cover.w*select(1.48,3.2,herb)+6.28*in.inst_b.z;
-        let ripple = sin(phase+dot(base.xz,vec2<f32>(0.23,0.37)));
+        var ripple = sin(phase+dot(base.xz,vec2<f32>(0.23,0.37)));
+        if frame.photo_gain.w>0. {
+            ripple+=0.42*sin(phase*1.53+dot(base.xz,vec2<f32>(1.21,-0.48)))+
+                0.21*sin(phase*3.12+base.x*6.3+base.z*4.2);
+        }
         let gust = meadow_gust(base.xz);
         let force = smoothstep(0.15,12.,speed)*select(0.46,1.,veg.info.w > 1.);
         let flex = select(0.105,0.68,herb)*mix(0.75,1.15,in.inst_a.z);
@@ -498,6 +502,7 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     let wrap = clamp((ndl + 0.3) / 1.3, 0.0, 1.0);
     let ambient = frame.ambient.rgb + frame.bounce.rgb * clamp(n.y, 0.0, 1.0);
     let dist = distance(in.world, frame.camera_pos.xyz);
+    if frame.photo_gain.w<0. {return vec4<f32>(0.);}
     let pixel = length(fwidth(in.world));
     let facet = cross(dpdx(in.world),dpdy(in.world));
     if cretes() {
@@ -681,6 +686,14 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     if material == 1 && crown {
         let transmitted = pow(max(dot(-view_dir,sun),0.),4.);
         lit += color * frame.sun_light.rgb*(0.14+0.60*transmitted)*visibility;
+    }
+    if frame.photo_gain.w>=4. && (kind==2 || kind==3) && dist<53. {
+        lit=mix(lit,mineral_layer(lit,in.world,n,visibility,max(0.0008,dist*0.0013),6),1.-smoothstep(25.,53.,dist));
+    }
+    if frame.photo_gain.w>0. && dist<190. {
+        let flecks=ridge_noise(in.world.xz*4.3+in.world.y*2.);
+        let cap=snow_cover(in.world.y)*smoothstep(0.38,0.91,n.y+0.21*flecks);
+        lit=mix(lit,vec3<f32>(0.69,0.78,0.87)*(ambient+frame.sun_light.rgb*direct),cap);
     }
     if material == 2 || material >= 4 {
         lit *= canopy_shade(in.world,sun);

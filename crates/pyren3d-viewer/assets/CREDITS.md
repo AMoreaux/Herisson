@@ -44,3 +44,11 @@ Modèles [Poly Haven](https://polyhaven.com/) sous [CC0](https://creativecommons
 * [Boulder 01](https://polyhaven.com/a/boulder_01) et [Rock 09](https://polyhaven.com/a/rock_09)
 * [Pine Roots](https://polyhaven.com/a/pine_roots) et [Dead Tree Trunk 02](https://polyhaven.com/a/dead_tree_trunk_02)
 * [Flower Ursinia](https://polyhaven.com/a/flower_ursinia) utilisée comme modèle générique de fleurs.
+
+### Sol du mode Cinématique
+
+Textures 1K de Poly Haven sous [CC0](https://polyhaven.com/license), couleur, normale OpenGL et occlusion/rugosité/métal.
+
+* [Rocky Terrain 02](https://polyhaven.com/a/rocky_terrain_02) (`cinema/grit-*`)
+* [Forest Floor](https://polyhaven.com/a/forest_floor) (`cinema/floor-*`)
+* [Rock Face](https://polyhaven.com/a/rock_face) (`cinema/stone-*`)

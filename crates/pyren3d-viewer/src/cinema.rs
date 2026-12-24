@@ -89,6 +89,13 @@ pub fn meadow() -> VegMesh {
 /// Two crossed planes per branch. The integer part of the material encodes
 /// the four corners, its fraction stores the branch tint. Zero is bark.
 pub fn pine(seed: i32, distant: bool) -> VegMesh {
+    build_pine(seed, distant, false)
+}
+pub fn mountain_pine(seed: i32) -> VegMesh {
+    build_pine(seed, false, true)
+}
+
+fn build_pine(seed: i32, distant: bool, woody: bool) -> VegMesh {
     let mut mesh = VegMesh::default();
     let ring = |a: f32, r: f32, y: f32| Vec3::new(a.cos() * r + 0.032 * y, y, a.sin() * r);
     for i in 0..8 {
@@ -96,7 +103,12 @@ pub fn pine(seed: i32, distant: bool) -> VegMesh {
         let start = mesh.vertices.len() as u16;
         for a in [angle, angle + std::f32::consts::FRAC_PI_4] {
             let n = Vec3::new(a.cos(), 0., a.sin());
-            vertex(&mut mesh, ring(a, 0.015, -0.08), n, 0.);
+            let bark = if woody {
+                0.016 + 0.003 * (a * 3. + seed as f32).sin()
+            } else {
+                0.015
+            };
+            vertex(&mut mesh, ring(a, bark, -0.08), n, 0.);
             vertex(&mut mesh, ring(a, 0.004, 0.97), n, 0.);
         }
         mesh.indices.extend([0, 2, 1, 2, 3, 1].map(|n| start + n));
@@ -113,6 +125,26 @@ pub fn pine(seed: i32, distant: bool) -> VegMesh {
         let shade = (0.48 + noise(i, seed, 7) * 0.53) * (0.8 + t * 0.6);
         let root = ring(a, 0., y + 0.018);
         let end = ring(a, len, y - len * (0.11 + noise(i, seed, 12) * 0.7) + 0.038);
+        if woody && i % 3 == 0 {
+            // Tapered stems extend through the cut-out sprays. Asymmetric
+            // forks prevent bare gaps when looking up into the crown.
+            let lateral = Vec3::new(-a.sin(), 0., a.cos());
+            let fork = root.lerp(end, 0.61);
+            let tip = fork + lateral * len * 0.24 + Vec3::Y * 0.025;
+            for (from, to, r) in [(root, end, 0.0038), (fork, tip, 0.0016)] {
+                let base = mesh.vertices.len() as u16;
+                for normal in [
+                    lateral,
+                    -lateral * 0.5 + Vec3::Y * 0.866,
+                    -lateral * 0.5 - Vec3::Y * 0.866,
+                ] {
+                    vertex(&mut mesh, from + normal * r, normal, 0.);
+                }
+                vertex(&mut mesh, to, Vec3::Y, 0.);
+                mesh.indices
+                    .extend([0, 1, 3, 1, 2, 3, 2, 0, 3].map(|j| base + j));
+            }
+        }
         for tilt in [-0.65, 0.55] {
             let w = Vec3::new(-a.sin(), tilt, a.cos()) * len * if distant { 0.5 } else { 0.285 };
             let n = w.cross(end - root).normalize();
@@ -289,6 +321,7 @@ mod tests {
             assert_eq!(m.indices.len() % 3, 0);
         }
         assert_eq!(meadow().indices.len() / 3, 71);
+        assert!(mountain_pine(3).indices.len() > pine(3, false).indices.len());
         assert_eq!(pine(3, false).indices.len() / 3, 1496);
         assert_eq!(pine(3, true).indices.len() / 3, 160);
         assert_ne!(pine(3, false), pine(9, false));
