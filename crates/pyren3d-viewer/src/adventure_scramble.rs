@@ -1,6 +1,7 @@
 //! Local handholds. Keep a loaded hand in world space until the next reach.
 use glam::{Mat4, Vec3};
 use pyren3d_terrain::trail_mode::skeleton::gesture::{Gesture, Motion};
+use pyren3d_terrain::trail_mode::skeleton::ClimbStep;
 use pyren3d_terrain::vegetation::smoothstep;
 use std::f32::consts::TAU;
 
@@ -11,6 +12,7 @@ pub struct Scramble {
     load_time: f32,
     cooldown: f32,
     ascent: f32,
+    drive: f32,
     mantle: Option<f32>,
     knee: usize,
     last_course: Option<f32>,
@@ -18,6 +20,8 @@ pub struct Scramble {
     effort: Effort,
     holds: [Option<Vec3>; 2],
     cycles: [f32; 2],
+    focus: Option<(Vec3, f32)>,
+    pack: Vec3,
 }
 
 /// Real-time animation only. Never feed these timers back into physiology.
@@ -149,6 +153,13 @@ impl Scramble {
             self.ascent = 0.;
             self.mantle = self.mantle.map(|t| t + dt).filter(|&t| t < 4.);
         }
+        // Unload over a quarter second when stopping mid-push. A turn
+        // or a mantle takes ownership of the legs immediately.
+        self.drive = if turned || self.facing.is_some() || self.mantle.is_some() {
+            0.
+        } else {
+            (self.drive + if up { dt } else { -dt }).clamp(0., 0.25)
+        };
     }
 
     pub fn pull(&self) -> Option<(usize, f32)> {
@@ -279,6 +290,29 @@ impl Scramble {
         smoothstep(if poles { 0.52 } else { 0. }, 1., self.progress)
     }
 
+    pub fn step(&self, phase: f32, support: f32) -> Option<ClimbStep> {
+        let weight = support
+            * smoothstep(0., 0.25, self.drive)
+            * (1. - self.effort.release())
+            * (1. - self.counterweight().abs());
+        (weight > 0.).then_some(ClimbStep {
+            phase,
+            weight,
+            focus: self.focus,
+        })
+    }
+
+    // The spine already carries the bag. Delay only the extra displacement,
+    // keeping the straps close to the shoulders at any frame rate.
+    pub fn pack_lag(&mut self, dt: f32, transfer: Vec3) -> Vec3 {
+        if self.drive == 0. {
+            self.pack = Vec3::ZERO;
+            return Vec3::ZERO;
+        }
+        self.pack = self.pack.lerp(transfer, 1. - (-dt / 0.12).exp());
+        ((self.pack - transfer) * 0.42).clamp_length_max(0.022)
+    }
+
     pub fn targets(
         &mut self,
         model: Mat4,
@@ -286,6 +320,7 @@ impl Scramble {
         fine: bool,
         ground: impl Fn(f32, f32) -> f32,
     ) -> [Vec3; 2] {
+        self.focus = None;
         let inverse = model.inverse();
         [0, 1].map(|i| {
             let side = if i == 0 { 1. } else { -1. };
@@ -321,8 +356,14 @@ impl Scramble {
                 }
                 Some(p)
             });
-            // No search while a valid grip carries the full weight.
-            let next = if let Some(held) = plant.filter(|_| swing == 0.) {
+            // Look ahead before the fingers leave the previous hold. The
+            // search does not move the planted wrist until swing begins.
+            let focus = if self.drive > 0. {
+                smoothstep(0.17, 0.36, cycle) - smoothstep(0.49, 0.67, cycle)
+            } else {
+                0.
+            };
+            let next = if let Some(held) = plant.filter(|_| swing == 0. && focus == 0.) {
                 held
             } else if fine {
                 shelf(side, false, &ground)
@@ -341,6 +382,9 @@ impl Scramble {
                 }
                 next
             };
+            if focus > 0. {
+                self.focus = Some((next, focus));
+            }
             let plant = plant.unwrap_or(next);
             self.holds[i] = Some(model.transform_point3(plant));
             let mut wrist = plant.lerp(next, swing);
@@ -381,6 +425,46 @@ impl Scramble {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn gaze_previews_the_next_hold_while_the_wrist_stays_planted() {
+        for (hand, start) in [(1, 0.), (0, 0.5)] {
+            let mut s = Scramble::default();
+            let rock = |_: f32, z: f32| 0.96 * z;
+            s.climb(0.5, 0., true, false, start);
+            let held = s.targets(Mat4::IDENTITY, start, true, rock)[hand];
+            let model = Mat4::from_translation(Vec3::new(0., 0.096, 0.1));
+            let phase = start + 0.36;
+            let wrist = s.targets(model, phase, true, rock)[hand];
+            let (next, focus) = s.step(phase, 1.).unwrap().focus.unwrap();
+            assert!(focus > 0.99 && next.z > wrist.z + 0.09);
+            assert_eq!(next, shelf(held.x.signum(), false, &rock));
+            assert!(model.transform_point3(wrist).distance(held) < 0.001);
+            assert!(s.step(phase, 0.).is_none());
+            s.climb(0.1, 0., false, false, phase);
+            let weight = s.step(phase, 1.).unwrap().weight;
+            assert!(weight > 0. && weight < 1.);
+            s.climb(0.2, 0., false, false, phase);
+            assert!(s.step(phase, 1.).is_none());
+        }
+    }
+
+    #[test]
+    fn pack_follows_the_push_and_the_leg_reloads_after_a_broken_hold() {
+        let mut s = Scramble::default();
+        s.climb(0.5, 0., true, false, 0.2);
+        let shift = Vec3::new(0.08, 0.05, 0.);
+        let lag = s.pack_lag(0.016, shift);
+        assert!(lag.x < 0. && lag.y < 0. && lag.length() <= 0.0221);
+        assert!(s.pack_lag(0.5, shift).length() < 0.001);
+        assert!(s.pack_lag(0.016, Vec3::ZERO).x > 0.);
+        s.loose = Some((1, 0.5));
+        assert!(s.step(0.2, 1.).is_none());
+        s.loose = Some((1, 1.34));
+        assert!(s.step(0.2, 1.).unwrap().weight > 0.99);
+        s.climb(0.3, 0., false, false, 0.2);
+        assert_eq!(s.pack_lag(0.016, shift), Vec3::ZERO);
+    }
+
     #[test]
     fn mantle_only_after_sustained_ascent_then_one_breath() {
         for (duration, lip, course, expected) in [

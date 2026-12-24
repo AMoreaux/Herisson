@@ -8,6 +8,7 @@
 use glam::{Mat4, Quat, Vec3};
 
 mod clearance;
+pub use clearance::ClimbStep;
 pub mod gesture;
 
 use super::anim::AnimWeights;
@@ -1221,14 +1222,62 @@ mod tests {
     }
 
     #[test]
+    fn climber_loads_each_boot_then_pushes_without_sliding_it() {
+        let (_, rig) = rig();
+        let ground = |_: f32, z: f32| 0.96 * z;
+        for (i, leg) in rig.legs.iter().enumerate() {
+            for t in [0., 0.12, 0.30] {
+                let phase = i as f32 * 0.5 + t;
+                let mut pose = rig.blend(target_weights(1., 42.), [phase; 4]);
+                rig.foot_ik_with_lift(
+                    &mut pose,
+                    &ground,
+                    &|_, _| Vec3::new(0., 1., -0.96),
+                    1.,
+                    0.08,
+                );
+                let holds = [0.26, -0.26].map(|x| Vec3::new(x, 0.78, 0.72));
+                rig.scramble(&mut pose, holds, 1., 0.);
+                let mut neutral = pose.clone();
+                rig.clear_slope(&mut neutral, ground, 1.);
+                let step = ClimbStep {
+                    phase,
+                    weight: 1.,
+                    focus: Some((holds[1 - i], 1.)),
+                };
+                let delta = rig.clear_slope_with_step(&mut pose, ground, 1., Some(step));
+                let at = |pose: &Pose, j: usize| rig.globals(pose)[j].w_axis.truncate();
+                let ankle = at(&pose, leg.foot);
+                assert!(
+                    ankle.distance(at(&neutral, leg.foot)) < 0.002,
+                    "{phase}: {ankle}"
+                );
+                if t == 0. {
+                    assert_eq!(delta, Vec3::ZERO);
+                    continue;
+                }
+                let gap = |p| (at(p, rig.pelvis).x - ankle.x).abs();
+                assert!(gap(&pose) < gap(&neutral) * 0.2, "{phase}: {}", gap(&pose));
+                if t < 0.2 {
+                    assert!(delta.y < 0.001);
+                } else {
+                    let length = |p| at(p, leg.thigh).distance(ankle);
+                    assert!(length(&pose) > length(&neutral) + 0.035);
+                    assert!(at(&pose, leg.calf).z > (ankle.z + at(&pose, leg.thigh).z) * 0.5);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn steep_contacts_keep_the_skinned_body_outside_the_rock() {
         let (asset, rig) = rig();
         let mesh = &asset.meshes[0];
         for cross in [-0.55, 0., 0.55] {
             let ground = |x: f32, z: f32| cross * x + 0.96 * z;
             let n = Vec3::new(-cross, 1., -0.96).normalize();
-            for frame in 0..16 {
-                let phase = frame as f32 / 16.;
+            for frame in 0..32 {
+                let phase = (frame % 16) as f32 / 16.;
                 let mut pose = rig.sample(1, phase);
                 rig.foot_ik(
                     &mut pose,
@@ -1238,10 +1287,15 @@ mod tests {
                 );
                 let wrists = [-0.26, 0.26].map(|x| Vec3::new(-x, ground(-x, 0.72) + 0.085, 0.72));
                 rig.scramble(&mut pose, wrists, 1., 0.);
-                if frame % 2 == 1 {
+                if frame < 16 && frame % 2 == 1 {
                     rig.downclimb(&mut pose, phase, 1., ground);
                 }
-                rig.clear_slope(&mut pose, ground, 1.);
+                let step = (frame >= 16).then_some(ClimbStep {
+                    phase,
+                    weight: 1.,
+                    focus: Some((wrists[usize::from(phase < 0.5)], 1.)),
+                });
+                rig.clear_slope_with_step(&mut pose, ground, 1., step);
                 if cross == 0. {
                     let g = rig.globals(&pose);
                     for leg in rig.legs {
