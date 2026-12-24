@@ -63,6 +63,8 @@ fn effort_units((d, up): (f64, f64), (distance, ascent): (f64, f64)) -> u64 {
 struct Outing {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     ice_cells: Vec<(i16, i16, f64)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    practice_cells: Vec<([i16; 3], f64)>,
     #[serde(default)]
     camp_nap_taken: bool,
     #[serde(default)]
@@ -268,6 +270,12 @@ impl Journey {
             && self.ascent_m >= 0.
             && self.descent_m >= 0.
             && self.practice.valid()
+            && self.outing.practice_cells.len() <= 64
+            && self
+                .outing
+                .practice_cells
+                .iter()
+                .all(|(_, d)| (0. ..=300.).contains(d))
             && self.outing.ice_cells.len() <= 1024
             && self
                 .outing

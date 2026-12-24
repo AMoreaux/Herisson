@@ -337,7 +337,7 @@ fn simulate_with(
         "deferredMs":deferred_ms,"display":{"consumed":consumed,"position":s.at,"seconds":run.clock_s,"distance":run.rt.session.distance_m,
             "traverseTeam":s.traverse.as_ref().map(|t|t.team()),
             "traverseFinished":proofs.iter().any(|p| p["result"]["kind"]=="traverse"),
-            "relay":s.journey.belay_anchor(&run, &s.pack),"team":b.team,"drops":s.journey.drops,"achievements":s.journey.achievements(),"rest":s.journey.rest_info(),
+            "relay":s.journey.belay_anchor(&run, &s.pack),"team":b.team,"drops":s.journey.drops,"achievements":s.journey.achievements(),"disciplines":s.journey.discipline_totals(),"rest":s.journey.rest_info(),
             "at":s.book.shelter_access(&w.atlas,s.at).map(|site|&site.id),"incident":s.journey.incident(),
             "equipment":{"harness":s.pack.harness_on(),
                 "rope":u8::from(s.pack.has_rope())},"live":run.wx_now().is_some()}}),

@@ -71,6 +71,31 @@ impl Ice {
 }
 
 impl Journey {
+    // A compact per-outing window limits shuttling in place. A 3D cell
+    // also distinguishes consecutive pitches on a vertical wall.
+    fn eligible_share(&mut self, position: [f64; 3], meters: f64) -> f64 {
+        if meters <= 0. {
+            return 0.;
+        }
+        let key = position.map(|x| (x / 50.).floor() as i16);
+        let cells = &mut self.outing.practice_cells;
+        let i = cells
+            .iter()
+            .rposition(|(cell, _)| *cell == key)
+            .unwrap_or_else(|| {
+                if cells.len() >= 64 {
+                    cells.remove(0);
+                }
+                cells.push((key, 0.));
+                cells.len() - 1
+            });
+        let previous = cells[i].1;
+        let current = (previous + meters).min(300.);
+        cells[i].1 = current;
+        let paid = |m: f64| m.min(150.) + (m - 150.).max(0.) * 0.25;
+        ((paid(current) - paid(previous)) / meters).clamp(0., 1.)
+    }
+
     fn earn_xp(&mut self, discipline: Discipline, points: f64) {
         if !points.is_finite() || points <= 0. {
             return;
@@ -125,10 +150,11 @@ impl Journey {
             )
         };
         let terrain = m_tech(Params::v1(), input.difficulty, input.surface);
-        self.earn_xp(discipline, land * terrain / scale);
+        let share = self.eligible_share(input.pos, meters * (1. - ice_share));
+        self.earn_xp(discipline, land * terrain * share / scale);
     }
 
-    pub(in super::super) fn pitch_xp(&mut self, pitch: &Pitch, meters: f64) {
+    pub(in super::super) fn pitch_xp(&mut self, pitch: &Pitch, position: [f64; 3], meters: f64) {
         let (discipline, rate) = match pitch.technique {
             Technique::SteepIce => (Discipline::Alpinism, 1.),
             Technique::EquippedRock => (Discipline::Climbing, 1.),
@@ -136,7 +162,8 @@ impl Journey {
             Technique::Rappel => (Discipline::Climbing, 0.25),
         };
         // 3D length already includes the vertical component.
-        self.earn_xp(discipline, meters * rate * (1. + pitch.difficulty));
+        let share = self.eligible_share(position, meters);
+        self.earn_xp(discipline, meters * rate * (1. + pitch.difficulty) * share);
     }
 }
 
@@ -217,7 +244,10 @@ mod tests {
         let mut step = flat(1000., 1000.);
         step.surface = Surface::Scree;
         step.difficulty = Some(Difficulty::T5);
-        j.ground_xp(&step, GaitKind::Walk, 1000., 100., 250., Ice::default());
+        for i in 0..10 {
+            step.pos[0] = f64::from(i) * 100.;
+            j.ground_xp(&step, GaitKind::Walk, 100., 10., 25., Ice::default());
+        }
         assert_eq!(j.discipline_progress(Trek).xp, 60);
         assert_eq!(j.discipline_progress(Trail).xp, 0);
     }
@@ -254,11 +284,29 @@ mod tests {
                 school: false,
                 difficulty,
             };
-            j.pitch_xp(&pitch, 20.);
+            j.pitch_xp(&pitch, pitch.end, 20.);
         }
         assert_eq!(j.discipline_progress(Climbing).xp, 55);
         assert_eq!(j.discipline_progress(Alpinism).xp, 30);
         assert_eq!(j.discipline_progress(Trek).xp, 0);
+    }
+
+    #[test]
+    fn shuttling_fades_across_saves_and_vertical_progress_opens_another_cell() {
+        let mut j = Journey::default();
+        let p = [10., 10., 2500.];
+        assert_eq!(j.eligible_share(p, 140.), 1.);
+        assert_eq!(j.eligible_share(p, 20.), 0.625);
+        let mut j: Journey = serde_json::from_value(json!(&j)).unwrap();
+        assert_eq!(j.eligible_share(p, 140.), 0.25);
+        assert_eq!(j.eligible_share(p, 10.), 0.);
+        for i in 1..=100 {
+            assert_eq!(
+                j.eligible_share([10., 10., 2500. + f64::from(i) * 50.], 10.),
+                1.
+            );
+        }
+        assert_eq!(j.outing.practice_cells.len(), 64);
     }
 
     #[test]

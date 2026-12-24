@@ -39,6 +39,33 @@ function checkVersion(pin, previous) {
   if (previous != null) {
     const prior = parseState(previous);
     check(object(prior) && (!Object.hasOwn(prior, "simulation") || isDeepStrictEqual(prior.simulation, pin)));
+    return prior;
+  }
+}
+
+const emptyXp = { trail: 0, trek: 0, climbing: 0, alpinism: 0 };
+function checkExperience(before, after, display, inputs) {
+  // Old checkpoints omit zero totals. A reconnect cannot manufacture XP.
+  const from = before?.disciplines === undefined ? emptyXp : before.disciplines;
+  const to = after.disciplines === undefined ? emptyXp : after.disciplines;
+  const shown = display.disciplines === undefined ? emptyXp : display.disciplines;
+  for (const totals of [from, to]) {
+    check(fields(totals, ...Object.keys(emptyXp)) &&
+      Object.values(totals).every(x => count(x) && x <= 122500));
+  }
+  check(isDeepStrictEqual(shown, to));
+  let gain = 0;
+  for (const key of Object.keys(emptyXp)) {
+    check(to[key] >= from[key]);
+    gain += to[key] - from[key];
+  }
+  // Generous sanity ceiling, separate from the actual rates in Rust.
+  const moves = inputs.slice(0, display.consumed).filter(i =>
+    object(i) && (Object.hasOwn(i, "aim") || Object.hasOwn(i, "sacs") || Object.hasOwn(i, "rock")));
+  check(gain <= 32 * moves.length);
+  if (Object.hasOwn(after, "discipline_fractions")) {
+    const parts = after.discipline_fractions;
+    check(Array.isArray(parts) && parts.length === 4 && parts.every(x => count(x) && x < 1000000));
   }
 }
 
@@ -87,6 +114,7 @@ function checkDisplay(d, batch) {
       ...(Object.hasOwn(d, "relay") ? ["relay"] : []),
       "drops",
       "achievements",
+      ...(Object.hasOwn(d, "disciplines") ? ["disciplines"] : []),
       "consumed",
       "equipment",
       "at",
@@ -178,7 +206,8 @@ export function checkReply(batch, reply) {
       state.snapshot.session?.distance_m === display.distance &&
       isDeepStrictEqual(state.at, display.position),
   );
-  checkVersion(state.simulation, batch.previous);
+  const prior = checkVersion(state.simulation, batch.previous);
+  checkExperience(prior?.journey, state.journey, display, batch.inputs);
   check(object(inventory?.stock) && isDeepStrictEqual(state.pack, inventory));
   check(
     Array.isArray(positions) &&
