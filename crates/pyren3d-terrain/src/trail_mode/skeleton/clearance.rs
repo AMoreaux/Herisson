@@ -363,7 +363,7 @@ impl Rig {
             if load > 0. {
                 // Fit the whole palm to the wall before testing individual
                 // fingers. In bind space the fingers point along +/-X.
-                let tangent = Vec3::new(side * (0.16 + 0.32 * sweep), 0., 1.);
+                let tangent = Vec3::new(side * (0.16 + 0.18 * sweep), 0., 1.);
                 let across = tangent.cross(normal).normalize() * side;
                 let basis = Mat3::from_cols(normal.cross(across), normal, across);
                 let rock = Quat::from_axis_angle(across, -side * 0.18 * press);

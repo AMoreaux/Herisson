@@ -583,6 +583,10 @@ mod tests {
                             let speed = wrist.distance(w) / dt;
                             let elbow_speed = elbow.distance(e) / dt;
                             let spin = rotation.angle_between(r) / dt;
+                            // Keep probing below ten degrees per frame at 30 Hz.
+                            if (0.63..0.97).contains(&t) {
+                                assert!(spin.to_degrees() < 300., "probe at {t}: {spin} rad/s");
+                            }
                             assert!(speed < 2.5 && elbow_speed < 3.5 && spin < 10.,
                                 "{fps} fps at {phase}, wrist {speed}, elbow {elbow_speed}, rotation {spin}");
                         }
