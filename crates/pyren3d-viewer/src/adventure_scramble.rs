@@ -399,6 +399,10 @@ impl Scramble {
             }
         }
         self.last_stride = Some((origin, phase));
+        // Aim at the shelf at first contact. Reach it a little earlier on
+        // ascent, leaving the descent and recovery timing intact.
+        let probe = self.step(phase, 1.).map_or(0., |s| s.weight);
+        let touch = 0.98 - (0.98 - ClimbStep::TOUCH) * probe;
         [0, 1].map(|i| {
             let side = if i == 0 { 1. } else { -1. };
             let offset = if i == 0 { 0.5 } else { 0. };
@@ -414,7 +418,7 @@ impl Scramble {
                     self.holds[i] = arrival;
                 }
             }
-            let swing = smoothstep(0.38, 0.98, cycle)
+            let swing = smoothstep(0.38, touch, cycle)
                 * if brace {
                     1. - self.effort.release()
                 } else {
@@ -446,7 +450,7 @@ impl Scramble {
                 // Re-scoring adjacent lips mid-flight makes the hand flicker.
                 let leaving = swing > 0. && previous != phase;
                 let lead = if leaving {
-                    self.stride * (0.98 - cycle).max(0.)
+                    self.stride * (touch - cycle).max(0.)
                 } else {
                     0.
                 };
@@ -561,7 +565,7 @@ mod tests {
                     for (i, chain) in hands.into_iter().enumerate() {
                         let target = model.transform_point3(wrists[i]);
                         let t = (phase + if i == 0 { 0.5 } else { 0. }).fract();
-                        if !(0.38..0.98).contains(&t) {
+                        if !(0.38..ClimbStep::TOUCH).contains(&t) {
                             let anchor = anchors[i].get_or_insert(target);
                             assert!(target.distance(*anchor) < 0.001, "sliding grip at {phase}");
                         } else {
@@ -579,6 +583,10 @@ mod tests {
                             let speed = wrist.distance(w) / dt;
                             let elbow_speed = elbow.distance(e) / dt;
                             let spin = rotation.angle_between(r) / dt;
+                            // Keep probing below ten degrees per frame at 30 Hz.
+                            if (0.63..0.97).contains(&t) {
+                                assert!(spin.to_degrees() < 300., "probe at {t}: {spin} rad/s");
+                            }
                             assert!(speed < 2.5 && elbow_speed < 3.5 && spin < 10.,
                                 "{fps} fps at {phase}, wrist {speed}, elbow {elbow_speed}, rotation {spin}");
                         }

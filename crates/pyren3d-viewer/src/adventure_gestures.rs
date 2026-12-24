@@ -1,5 +1,6 @@
 //! The walker reacts in real seconds. Nothing here changes the simulated
 //! effort, clothing, route, or the state restored on the next visit.
+use glam::{Mat4, Quat, Vec3};
 use pyren3d_terrain::trail_mode::skeleton::gesture::{Gesture, Motion};
 use Gesture::*;
 
@@ -28,11 +29,45 @@ pub struct Gestures {
     pub gaze: crate::adventure_gaze::Gaze,
     pub motion: Option<Motion>,
     pub collar: f32,
+    pub pack: PackMotion,
     rest: f32,
     windy: f32,
     climb: f32,
     straps: f32,
     sweat: f32,
+}
+
+/// Follow the final spine in model space. World motion and camera turns
+/// must never pull the pack away from the straps.
+#[derive(Default)]
+pub struct PackMotion {
+    delayed: Option<(Vec3, Quat)>,
+}
+
+impl PackMotion {
+    pub fn follow(&mut self, back: Mat4, weight: f32, dt: f32) -> Mat4 {
+        if weight <= 0. || dt > 0.2 {
+            self.delayed = None;
+            return back;
+        }
+        let straps = Vec3::new(0., 1.40, -0.12);
+        let at = back.transform_point3(straps);
+        let turn = Quat::from_mat4(&back).normalize();
+        let Some((point, rotation)) = &mut self.delayed else {
+            self.delayed = Some((at, turn));
+            return back;
+        };
+        let follow = 1. - (-dt / 0.085).exp();
+        *point = point.lerp(at, follow);
+        *rotation = rotation.slerp(turn, follow);
+        let offset = ((*point - at) * 0.36).clamp_length_max(0.012) * weight;
+        let delta = turn.inverse() * *rotation;
+        let lag = Quat::IDENTITY.slerp(delta, 0.5 * weight);
+        let tilt = Quat::from_scaled_axis(lag.to_scaled_axis().clamp_length_max(0.07));
+        Mat4::from_translation(offset)
+            * back
+            * Mat4::from_rotation_translation(tilt, straps - tilt * straps)
+    }
 }
 
 impl Gestures {
@@ -139,6 +174,36 @@ impl Gestures {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pack_trails_the_spine_at_the_straps_and_settles_without_frame_dependence() {
+        let straps = Vec3::new(0., 1.40, -0.12);
+        let back = Mat4::from_translation(Vec3::Y * 0.08) * Mat4::from_rotation_y(0.35);
+        let mut results = Vec::new();
+        for fps in [30, 60, 120] {
+            let dt = 1. / fps as f32;
+            let mut gestures = Gestures::default();
+            let motion = &mut gestures.pack;
+            assert_eq!(motion.follow(Mat4::IDENTITY, 1., dt), Mat4::IDENTITY);
+            let mut pack = back;
+            for _ in 0..fps / 10 {
+                pack = motion.follow(back, 1., dt);
+                let slip = pack.transform_point3(straps) - back.transform_point3(straps);
+                assert!(slip.y < 0. && slip.length() <= 0.01201);
+                assert!(pack.z_axis.x > 0. && pack.z_axis.x < back.z_axis.x);
+            }
+            results.push(pack);
+            for _ in 0..fps {
+                pack = motion.follow(back, 1., dt);
+            }
+            assert!(pack.abs_diff_eq(back, 0.0001));
+            // No residual swing after a stop, equipment change or paused tab.
+            assert_eq!(motion.follow(back, 0., dt), back);
+            assert_eq!(motion.follow(Mat4::IDENTITY, 1., dt), Mat4::IDENTITY);
+            assert_eq!(motion.follow(back, 1., 0.5), back);
+        }
+        assert!(results.iter().all(|m| m.abs_diff_eq(results[0], 0.0001)));
+    }
 
     fn walk() -> Walk {
         Walk {
