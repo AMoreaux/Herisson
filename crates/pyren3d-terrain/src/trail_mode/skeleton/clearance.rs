@@ -15,6 +15,22 @@ pub struct ClimbStep {
     pub focus: Option<(Vec3, f32)>,
 }
 
+impl ClimbStep {
+    // Reserve the end of the swing for testing the hold. The next pull
+    // starts at the phase wrap, after a short interval of stillness.
+    pub const TOUCH: f32 = 0.885;
+
+    fn probe(self, hand: usize) -> (f32, f32) {
+        let t = (self.phase + if hand == 0 { 0.5 } else { 0. }).fract();
+        // Brush the near edge, feel outwards, then centre on the chosen lip.
+        let outward = smoothstep(0.71, 0.79, t);
+        let inward = smoothstep(0.63, 0.71, t) - outward;
+        let sweep = outward - smoothstep(0.79, Self::TOUCH, t) - 0.68 * inward;
+        let press = smoothstep(Self::TOUCH, 0.925, t) - smoothstep(0.925, 0.97, t);
+        (sweep * self.weight, press * self.weight)
+    }
+}
+
 impl Rig {
     // The hand starts its swing before the leg pushes. Keep turning through
     // touchdown, then unwind as the elbow takes the load.
@@ -303,9 +319,16 @@ impl Rig {
             let side = if i == 0 { 1. } else { -1. };
             let load = wrists.map_or(0., |_| steep * support);
             let mut wrist = wrists.map_or(at(hand), |targets| at(hand).lerp(targets[i], load));
+            let (sweep, press) = step.map_or((0., 0.), |s| s.probe(i));
+            // Feel along the lip without changing either world anchor.
+            // Sample the rock at the displaced hand before fitting the palm.
+            wrist.x += side * 0.038 * sweep * load;
             let normal = (Vec3::Y - gradient(wrist, 0.09)).normalize();
             let gap = (wrist.y - ground(wrist.x, wrist.z)) * normal.y;
             wrist += normal * (0.084 - gap).clamp(0., 0.26);
+            // Rock back on the fingertips, then settle the heel of the
+            // hand against the wall before putting weight on it.
+            wrist += normal * (0.024 * press * load);
             if load > 0. {
                 // Roll the shoulder towards a distant hold, then leave a
                 // little bend in the elbow even at the limit of reach.
@@ -340,10 +363,12 @@ impl Rig {
             if load > 0. {
                 // Fit the whole palm to the wall before testing individual
                 // fingers. In bind space the fingers point along +/-X.
-                let tangent = Vec3::new(side * 0.16, 0., 1.);
+                let tangent = Vec3::new(side * (0.16 + 0.32 * sweep), 0., 1.);
                 let across = tangent.cross(normal).normalize() * side;
                 let basis = Mat3::from_cols(normal.cross(across), normal, across);
-                let align = Quat::from_mat3(&basis) * Quat::from_mat4(&skin).normalize().inverse();
+                let rock = Quat::from_axis_angle(across, -side * 0.18 * press);
+                let align =
+                    rock * Quat::from_mat3(&basis) * Quat::from_mat4(&skin).normalize().inverse();
                 turn = Quat::IDENTITY.slerp(align, load);
             }
             // The fitted palm needs less clearance than a loose wrist.
