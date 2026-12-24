@@ -1320,7 +1320,61 @@ mod tests {
             assert!(heights[0] > heights[6] + 0.03);
             assert!(heights[9] > heights[6] + 0.01);
             assert!(heights[15] < heights[9] - 0.01);
-            assert!(heights[43] > heights[30] + 0.06);
+            assert!(
+                heights[43] > heights[30] + 0.06,
+                "heel rise {}",
+                heights[43] - heights[30]
+            );
+        }
+    }
+
+    #[test]
+    fn loaded_knee_drives_towards_the_wall_while_the_free_leg_opens() {
+        let (_, rig) = rig();
+        let ground = |_: f32, z: f32| 0.96 * z;
+        let normal = Vec3::new(0., 1., -0.96).normalize();
+        for loaded in 0..2 {
+            let mut feet = Footholds::default();
+            for frame in -10..=25 {
+                let t = frame as f32 * 0.01;
+                let phase = (t + loaded as f32 * 0.5).rem_euclid(1.);
+                let model = Mat4::from_translation(Vec3::new(0., 0.96, 1.) * (t * 0.84));
+                let mut pose = rig.blend(target_weights(1., 42.), [phase; 4]);
+                rig.foot_ik_with_lift(&mut pose, &ground, &|_, _| normal, 1., 0.08);
+                let holds = [0.26, -0.26].map(|x| Vec3::new(x, 0.78, 0.72));
+                rig.scramble(&mut pose, holds, 1., 0.);
+                let step = ClimbStep {
+                    phase,
+                    weight: 1.,
+                    focus: None,
+                };
+                rig.clear_slope_with_contacts(
+                    &mut pose,
+                    ground,
+                    1.,
+                    Some(step),
+                    Some((&mut feet, model)),
+                );
+                if frame < 23 {
+                    continue;
+                }
+                let g = rig.globals(&pose);
+                for (i, leg) in rig.legs.iter().enumerate() {
+                    let [hip, knee, ankle] =
+                        [leg.thigh, leg.calf, leg.foot].map(|j| g[j].w_axis.truncate());
+                    let axis = (ankle - hip).normalize();
+                    let forward = axis.cross(Vec3::X).normalize();
+                    let out = forward.cross(axis) * if i == 0 { 1. } else { -1. };
+                    let bend = knee - hip;
+                    let opening = bend.dot(out).atan2(bend.dot(forward)).to_degrees();
+                    assert!(normal.dot(knee) > 0.105, "knee in rock at {phase}");
+                    if i == loaded {
+                        assert!(opening < 41., "support knee at {phase}: {opening}");
+                    } else {
+                        assert!(opening > 52., "free knee at {phase}: {opening}");
+                    }
+                }
+            }
         }
     }
 
