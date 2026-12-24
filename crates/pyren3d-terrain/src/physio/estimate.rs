@@ -41,12 +41,16 @@ pub fn segments_from_profile(samples: &[(f64, f64)], m_tech: f64) -> Vec<Segment
         .filter_map(|w| {
             let ((d0, h0), (d1, h1)) = (w[0], w[1]);
             let run = d1 - d0;
-            (run > 0.0).then(|| Segment {
-                length_m: run,
-                slope: (h1 - h0) / run,
-                altitude_m: 0.5 * (h0 + h1),
-                m_tech,
-            })
+            if run > 0.0 {
+                Some(Segment {
+                    length_m: run,
+                    slope: (h1 - h0) / run,
+                    altitude_m: 0.5 * (h0 + h1),
+                    m_tech,
+                })
+            } else {
+                None
+            }
         })
         .collect()
 }
