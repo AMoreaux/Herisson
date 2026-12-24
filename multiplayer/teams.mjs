@@ -32,6 +32,12 @@ export async function presence(db, owner, id, a) {
 
 function rotate(db, t) {
   db.put("proof:" + t.epoch, undefined);
+  for (const { owner } of t.members) {
+    const live = db.get("live:" + owner);
+    if (live?.checkpoint?.epoch !== t.epoch) continue;
+    delete live.checkpoint;
+    db.put("live:" + owner, live);
+  }
   t.epoch = random();
   t.room = room();
   t.receipt = null;
@@ -414,12 +420,16 @@ export function parties(db, owner, step, a, now) {
   };
 }
 
-export function roster(db, owner, now) {
+export function roster(db, owner, now, checkpoints) {
   const solo = { team: 1, roster: "solo", belay: null, award: null };
   const t = find(db, owner);
   if (!t || t.members.length < 2 || !t.members.every((m) => m.tied)) return solo;
   const status = state(db, t, now);
-  const lives = t.members.map((m) => db.get("live:" + m.owner)?.display);
+  const lives = t.members.map((m) => {
+    const live = db.get("live:" + m.owner);
+    if (live?.checkpoint?.epoch === t.epoch) checkpoints?.push(live.checkpoint);
+    return live?.display;
+  });
   const protectedRun = lives.some((l) => l?.traverseTeam > 1);
   const equipped = lives.every(
     (l, i) =>
