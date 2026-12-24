@@ -553,8 +553,12 @@ async function request(action, sample) {
       (action.op !== "ready" || !!resolveGoal(trip?.goal)),
   };
   const now = stamp();
-  const changes = relay && JSON.stringify({ ...position, x: undefined, y: undefined, speed: step.speed > .1 });
-  if (relay && action.op === "ping" && heartbeat?.relay === relay &&
+  // Without a relay, every movement still needs to reach the other players via SQL.
+  const changes = JSON.stringify(relay
+    ? { ...position, x: undefined, y: undefined, speed: step.speed > .1 }
+    : position);
+  if ((relay || step.speed === 0) && action.op === "ping" && heartbeat && heartbeat.relay === relay &&
+      heartbeat.session === world.session && heartbeat.avatar === world.self &&
       heartbeat.changes === changes && now - heartbeat.at < heartbeatMs &&
       snapshot.members.length && !snapshot.paused && !snapshot.expired && !snapshot.incomplete && !taut(snapshot) &&
       !step.relay && !step.summit && !step.gate.reason && !(step.gate.minimum > 1) &&
@@ -578,8 +582,8 @@ async function request(action, sample) {
     delete data.ticket;
     relay.authorize(ticket, data.party + ":" + data.members.map(m => m.id).join(","));
     if (!stillConnected()) return;
-    heartbeat = { relay, changes, at: now, x: step.x, y: step.y };
   }
+  heartbeat = { relay, changes, session: world.session, avatar: world.self, at: now, x: step.x, y: step.y };
   if (requested && requested === belayIntent) {
     if (data.assuring === requested.target) requested.confirmed = true;
     else {

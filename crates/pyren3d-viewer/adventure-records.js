@@ -316,6 +316,8 @@ export function records(
     intensity = "65",
     replay = null,
     revision = 0,
+    retryAt = 0,
+    retryDelay = refreshMs,
     refreshing = false;
   const visible = () => root.isConnected && root.closest("dialog")?.open !== false;
   const hut = "refuge:way/220270171";
@@ -401,6 +403,8 @@ export function records(
     try {
       const response = await rpc(owner, fields);
       if (seq !== revision || !visible()) return;
+      retryAt = 0;
+      retryDelay = refreshMs;
       online = { ...response, ready: true };
       status = online.conflict
         ? "Ce résultat a changé sur un autre appareil. Vérifie les accords."
@@ -408,6 +412,8 @@ export function records(
       if (subscription && !online.board.some((r) => r.id === subscription.id && r.ghost)) revoke(subscription);
     } catch (error) {
       if (seq !== revision || !visible()) return;
+      retryDelay = Math.min(120000, retryDelay * 2);
+      retryAt = performance.now() + retryDelay;
       status = "Classement indisponible. Tes records personnels restent accessibles.";
       online = { board: [], mine: [] };
     } finally {
@@ -559,7 +565,7 @@ export function records(
     }
     const timer = setInterval(() => {
       if (!visible()) return close();
-      if (!pending && !refreshing) return refresh({});
+      if (!document.hidden && !pending && !refreshing && performance.now() >= retryAt) return refresh({});
     }, refreshMs);
     observer?.observe(content, { childList: true });
     dialog?.addEventListener?.("close", close, { once: true });
