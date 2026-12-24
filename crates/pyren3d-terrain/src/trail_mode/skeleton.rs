@@ -1971,6 +1971,63 @@ mod tests {
     }
 
     #[test]
+    fn walking_shoulders_lead_the_free_hands_and_preserve_gaze_and_footing() {
+        let (_, rig) = rig();
+        let hand =
+            ["hand_l", "hand_r"].map(|name| rig.names.iter().position(|n| n == name).unwrap());
+        for slope in [-25., 0., 25.] {
+            let weights = target_weights(1., slope);
+            for frame in 0..60 {
+                let t = frame as f32 / 60.;
+                let mut pose = rig.blend(weights, [t; 4]);
+                let base = pose.clone();
+                let before = rig.globals(&pose);
+                rig.walk_swing(&mut pose, t, slope as f32, 0., false);
+                assert_eq!(pose, base);
+                rig.walk_swing(&mut pose, t, slope as f32, 1., true);
+                for [upper, lower] in rig.arms {
+                    assert_eq!(pose.r[upper], base.r[upper]);
+                    assert_eq!(pose.r[lower], base.r[lower]);
+                }
+                pose = base.clone();
+                rig.walk_swing(&mut pose, t, slope as f32, 1., false);
+                let after = rig.globals(&pose);
+                assert_eq!(rig.ankles(&pose), rig.ankles(&base));
+                assert!(after[rig.head]
+                    .z_axis
+                    .abs_diff_eq(before[rig.head].z_axis, 0.00001));
+                for (i, &wrist) in hand.iter().enumerate() {
+                    let side = if i == 0 { 1. } else { -1. };
+                    let at = after[wrist].w_axis;
+                    assert!(at.x * side > 0.18);
+                    if slope < 0. {
+                        assert!((at.x - before[wrist].w_axis.x) * side > 0.035);
+                    }
+                    if frame == 15 || frame == 45 {
+                        let sign = if frame == 15 { side } else { -side };
+                        let shoulder = rig.arms[i][0];
+                        let lead = after[shoulder].w_axis.z - before[shoulder].w_axis.z;
+                        assert!(lead * sign > 0.004);
+                        let lag = at.z
+                            - after[shoulder].w_axis.z
+                            - (before[wrist].w_axis.z - before[shoulder].w_axis.z);
+                        if slope == 0. {
+                            assert!(lag * sign < -0.012);
+                        }
+                    }
+                    if frame == i * 30 {
+                        assert!(after[hand[1 - i]].w_axis.z > at.z + 0.2);
+                        if slope > 0. {
+                            let other = hand[1 - i];
+                            assert!(after[other].w_axis.z > before[other].w_axis.z + 0.04);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn walking_rolls_from_heel_to_toe_without_sliding_or_locking_the_knee() {
         use super::super::anim::descent_posture;
         let (asset, rig) = rig();

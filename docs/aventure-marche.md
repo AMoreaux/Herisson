@@ -79,6 +79,10 @@ Dans le style **Réaliste**, lorsque le [relief LiDAR](massif.md) est disponible
 
 En marche avant, le pas se raccourcit en montée et en descente. Le talon se pose, le poids passe sur l’avant du pied puis le talon se soulève autour de la pointe. En dévers, la chaussure prend appui sur son bord amont. Elle se redresse pendant le balancement. Les deux jambes déterminent ensemble la hauteur du bassin pour garder les genoux souples et limiter la flexion des chevilles.
 
+À chaque pas, l’épaule opposée au pied qui avance entraîne le bras. L’avant-bras suit avec un léger retard. En montée, les coudes se plient davantage. En descente, les bras s’écartent pour garder l’équilibre. Avec les mains occupées, le personnage garde sa prise. Les bâtons continuent à suivre le sol.
+
+Le sac à bretelles suit le dos avec un léger retard qui s’amortit à l’arrêt. La ceinture de deux litres conserve son mouvement habituel. La réduction des animations désactive ces effets supplémentaires.
+
 L’appui reste au même endroit tant que la jambe peut l’atteindre. Dans un virage serré ou quand le déplacement accéléré du jeu dépasse la cadence visible, le pied cède progressivement. Un demi-tour ou une téléportation libère les anciens appuis. Ces mouvements restent locaux et ne changent ni la vitesse de progression ni l’effort. La course, les gués, les glissades et l’escalade conservent leurs gestes propres.
 
 En escalade sur une pente raide, le personnage recule le bassin et redresse le buste pour garder la tête et les genoux hors de la roche. Quand un appui est trop loin, il raccourcit le pas pour garder le genou souple. Les genoux se plient vers l’avant et s’écartent juste assez pour contourner la roche. Les semelles épousent la pente du talon à la pointe. En escalade et en désescalade, le poignet pivote pour que les doigts et le bord de la paume longent la roche, même quand le bras relâche la prise. Ces ajustements suivent la surface du terrain. Les blocs décoratifs qui chevauchent les jambes s’estompent à proximité et ne servent pas d’appuis.
