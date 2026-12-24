@@ -3705,10 +3705,12 @@ impl App {
                 *bag = (Mat4::from_cols_array(bag) * Mat4::from_translation(bounce * pack_gait))
                     .to_cols_array();
             }
-            if pack_lag != Vec3::ZERO {
+            if let Some(a) = &mut st.adventure {
                 let bag = &mut joints[crate::outfit::BAG];
-                *bag =
-                    (Mat4::from_translation(pack_lag) * Mat4::from_cols_array(bag)).to_cols_array();
+                let turn = a
+                    .scramble
+                    .follow_turn(Mat4::from_cols_array(bag), dt as f32);
+                *bag = (Mat4::from_translation(pack_lag) * turn).to_cols_array();
             }
             if let Some((tips, length)) = pole_pose {
                 crate::outfit::Wardrobe::aim_poles(&mut joints, tips, length);
