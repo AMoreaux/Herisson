@@ -712,6 +712,7 @@ function fullName(i) {
   return article ? [productName(article), article.variante].filter(Boolean).join(" · ") : i.name;
 }
 const matches = (i, key) => !key || departments[key]?.includes(i.kind);
+const offered = i => (i.price > 0 || i.sponsored) && i.available && !i.owned && !i.seller && i.unlocked !== false;
 function inventoryRows(s, section) {
   const { items = [], shop = [] } = s.pack;
   if (section === "pack") {
@@ -720,7 +721,7 @@ function inventoryRows(s, section) {
     return carried;
   }
   const balance = s.journey?.drops ?? Infinity;
-  const forSale = i => (i.price > 0 || i.sponsored) && i.available && !i.owned && !i.seller && i.unlocked !== false && i.price <= balance;
+  const forSale = i => offered(i) && i.price <= balance;
   if (section === "shop") return shop.filter(forSale);
 
   const stored = items.filter(i => i.reserve);
@@ -1123,7 +1124,13 @@ function character(s) {
 function empty(s, ui) {
   if (ui.query || ui.category)
     return `<div class="av-empty"><h3>Aucun résultat</h3>${button("clear", "Effacer les filtres")}</div>`;
-  if (ui.section === "shop") return '<div class="av-empty"><h3>Aucun article disponible</h3></div>';
+  if (ui.section === "shop") {
+    const cheapest = Math.min(...(s.pack.shop ?? []).filter(offered).map(i => i.price));
+    const missing = cheapest - s.journey?.drops;
+    if (Number.isFinite(missing) && missing > 0)
+      return `<div class="av-empty"><h3>Il te manque ${drops(missing)}</h3>${note((ui.tablet ? "Autres articles dès " : "Articles dès ") + drops(cheapest))}</div>`;
+    return ui.tablet ? "" : '<div class="av-empty"><h3>Aucun article disponible</h3></div>';
+  }
   const reserve = ui.section === "reserve";
   return `<div class="av-empty"><svg viewBox="0 0 300 136" aria-hidden="true"><use href="assets/race-pack.svg#empty"/></svg>
     <h3>${reserve ? "Coffre vide" : "Aucun objet emporté"}</h3>
@@ -1249,6 +1256,7 @@ export function inventory(s, view, ui = {}) {
   if (model) return nav + wait + tabs3d + storagePanel(s.pack, model, art);
   const top = nav + wait + tabs3d + loadout(s.pack, s.autonomy?.capacityMl);
   const tiles = list.map(g => tile(g, compact ? null : item?.id, section, ui.sort)).join("");
+  const tablet = shop && !s.store && s.here?.guarded && s.journey?.drops >= 1 && (!ui.category || ui.category === "water") && !ui.query;
   const heading = shop ? `<div class="av-shop-name">${outside ? "Achat en refuge uniquement." : esc(hut.name) + (s.store ? " · Achat sur place uniquement" : "")}</div>` : "";
   const showFilters = ui.query || ui.category || (shop ? list.length > 0 : list.length > 6);
   const doll = section === "pack" && !item && !kitsOpen;
@@ -1256,9 +1264,9 @@ export function inventory(s, view, ui = {}) {
     <div class="av-browse">${heading}${showFilters ? filters({ ...ui, section }, stock) : ""}
       <div class="av-list" tabindex="0" aria-label="${tabs[section]}">
       ${shop && !ui.query && !ui.category && !ui.sort ? departmentsBar(ui, stock) : ""}
-      ${shop && !outside && !s.store && s.here?.guarded && s.journey?.drops >= 1 && (!ui.category || ui.category === "water") && !ui.query ? button("tablet", "Pastille de purification · 1 goutte") : ""}
+      ${tablet ? button("tablet", "Pastille de purification · 1 goutte") : ""}
       ${section === "pack" ? (kitsOpen || ui.query || ui.category ? "" : provisions(s)) + fieldTools(s, kitsOpen) : ""}
-      ${tiles ? `<div class="av-grid">${tiles}</div>` : empty(s, ui)}
+      ${tiles ? `<div class="av-grid">${tiles}</div>` : empty(s, { ...ui, section, tablet })}
       ${shop && !outside && !s.store && !ui.query && !ui.category && !ui.sort ? climbingLoan(s.journey?.schoolKit) : ""}
       </div>
     </div>
