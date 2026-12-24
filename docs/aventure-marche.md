@@ -81,6 +81,8 @@ En marche avant, le pas se raccourcit en montée et en descente. Le talon se pos
 
 À chaque pas, l’épaule opposée au pied qui avance entraîne le bras. L’avant-bras suit avec un léger retard. En montée, les coudes se plient davantage. En descente, les bras s’écartent pour garder l’équilibre. Avec les mains occupées, le personnage garde sa prise. Les bâtons continuent à suivre le sol.
 
+Au départ, le buste s’incline légèrement vers l’avant. Au dernier pas, il se redresse et les appuis reviennent en douceur au repos. Dans les virages, l’épaule intérieure s’abaisse et le bras extérieur s’ouvre si les mains sont libres. Le mouvement suit le cap du personnage, indépendamment de la caméra. Le regard reste libre de suivre un animal ou un lac.
+
 Le sac à bretelles suit le dos avec un léger retard qui s’amortit à l’arrêt. La ceinture de deux litres conserve son mouvement habituel. La réduction des animations désactive ces effets supplémentaires.
 
 L’appui reste au même endroit tant que la jambe peut l’atteindre. Dans un virage serré ou quand le déplacement accéléré du jeu dépasse la cadence visible, le pied cède progressivement. Un demi-tour ou une téléportation libère les anciens appuis. Ces mouvements restent locaux et ne changent ni la vitesse de progression ni l’effort. La course, les gués, les glissades et l’escalade conservent leurs gestes propres.

@@ -3333,12 +3333,16 @@ impl App {
                 .is_some_and(|a| a.scramble.pull().is_none() && !a.gestures.balance.recovering())
             && st.swim.blend == 0.
         {
-            walk_weight = (weights.walk + weights.climb) as f32
-                * ik
-                * (1. - support)
-                * (1. - ledge.abs())
-                * (1. - wind_brace)
-                * (1. - ford);
+            let stride = (weights.walk + weights.climb) as f32;
+            // Ease both ends of a start or stop without changing the footfall
+            // clock, the running transition or the simulated displacement.
+            let stride = if weights.idle > 0. && weights.run == 0. {
+                pyren3d_terrain::vegetation::smoothstep(0., 1., stride)
+            } else {
+                stride
+            };
+            walk_weight =
+                stride * ik * (1. - support) * (1. - ledge.abs()) * (1. - wind_brace) * (1. - ford);
         }
         let swing = if self.weather.reduced || storage.is_some() {
             0.
@@ -3356,13 +3360,17 @@ impl App {
             (at, heading, shot.pose(rig, anchor))
         } else {
             let mut pose = rig.blend(weights, st.phases);
-            if swing > 0. {
-                rig.walk_swing(
+            if let Some(a) = &mut st.adventure {
+                a.walk_contacts
+                    .momentum
+                    .advance(st.heading, swing, dt as f32);
+                rig.walk_swing_with_momentum(
                     &mut pose,
                     st.phases[1],
                     st.slope as f32,
                     swing,
                     adventure_look.is_some_and(|look| look.gesture_gear().occupied),
+                    &a.walk_contacts.momentum,
                 );
             }
             if let Some(h) = st.adventure.as_ref().and_then(|a| a.encounter.hiker) {

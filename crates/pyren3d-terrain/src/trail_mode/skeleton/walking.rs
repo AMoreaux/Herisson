@@ -15,6 +15,7 @@ pub struct WalkFrame {
 
 #[derive(Default)]
 pub struct WalkContacts {
+    pub momentum: WalkMomentum,
     previous: Option<WalkFrame>,
     plants: [Option<Plant>; 2],
     drop: f32,
@@ -227,6 +228,33 @@ impl WalkFrame {
     }
 }
 
+/// Short-lived response to the displayed heading and the walk/idle blend.
+/// Positive yaw is left on the mirrored character, opposite compass bearings.
+#[derive(Default)]
+pub struct WalkMomentum {
+    bearing: Option<f64>,
+    turn: f32,
+    pace: f32,
+}
+
+impl WalkMomentum {
+    /// A pause or a discontinuous heading change discards the old turn.
+    /// Filter only the animation, never the heading used for navigation.
+    pub fn advance(&mut self, heading: f64, activity: f32, dt: f32) {
+        let last = self.bearing.replace(heading).unwrap_or(heading);
+        let change = super::super::speed::delta_deg(heading, last) as f32;
+        if activity <= 0. || dt <= 0. || dt > 0.2 || change.abs() > 45. {
+            self.turn = 0.;
+            self.pace = activity;
+            self.bearing = None;
+            return;
+        }
+        let rate = (change / (dt * 100.)).clamp(-1., 1.);
+        self.turn += (rate - self.turn) * (1. - (-dt / 0.11).exp());
+        self.pace += (activity - self.pace) * (1. - (-dt / 0.16).exp());
+    }
+}
+
 impl Rig {
     /// The clip already swings each arm opposite its leg. Lead that swing
     /// with the chest, then let the forearms catch up after the weight shifts.
@@ -238,6 +266,23 @@ impl Rig {
         weight: f32,
         occupied: bool,
     ) {
+        let steady = WalkMomentum {
+            pace: weight,
+            ..Default::default()
+        };
+        self.walk_swing_with_momentum(pose, phase, slope_deg, weight, occupied, &steady);
+    }
+
+    /// Keep a live walk responsive to starts, stops and turns.
+    pub fn walk_swing_with_momentum(
+        &self,
+        pose: &mut Pose,
+        phase: f32,
+        slope_deg: f32,
+        weight: f32,
+        occupied: bool,
+        momentum: &WalkMomentum,
+    ) {
         if weight <= 0. {
             return;
         }
@@ -245,8 +290,13 @@ impl Rig {
         let uphill = smoothstep(0., 25., slope_deg);
         let downhill = smoothstep(0., 25., -slope_deg);
         let lead = weight * if occupied { 0.55 } else { 1. };
-        let chest = Quat::from_rotation_y(-0.049 * shift * lead)
-            * Quat::from_rotation_z((0.022 * strike - 0.018 * shift) * lead);
+        // The chest starts the turn, the inside shoulder drops. Lean into
+        // the first step and rock back slightly as the last foot settles.
+        let curve = weight * momentum.turn;
+        let drive = weight - momentum.pace;
+        let chest = Quat::from_rotation_y(-0.049 * shift * lead + 0.12 * curve)
+            * Quat::from_rotation_z((0.022 * strike - 0.018 * shift) * lead - 0.082 * curve)
+            * Quat::from_rotation_x(0.18 * drive * weight);
 
         // Work from the wrists up in the original model frame. Counter the
         // chest at the neck to keep the gaze and headlamp direction steady.
@@ -257,8 +307,10 @@ impl Rig {
                 let forward = 0.5 * (1. - side * strike);
                 let bend = (0.055 + 0.14 * uphill) * forward + 0.065 * uphill;
                 let elbow = 0.088 * side * shift - bend;
-                let arm = Quat::from_rotation_z(side * downhill * 0.13 * weight)
-                    * Quat::from_rotation_x(side * 0.038 * shift * weight);
+                let outside = (-side * curve).max(0.);
+                let arm =
+                    Quat::from_rotation_z(side * (downhill * 0.13 * weight + 0.115 * outside))
+                        * Quat::from_rotation_x(side * 0.038 * shift * weight);
                 self.rotate_global(pose, &g, lower, Quat::from_rotation_x(elbow * weight));
                 self.rotate_global(pose, &g, upper, arm);
             }
