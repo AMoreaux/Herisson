@@ -164,6 +164,7 @@ impl Scramble {
             .is_some_and(|old| ((course - old + 180.).rem_euclid(360.) - 180.).abs() > 50.);
         self.last_course = Some(course);
         if turned {
+            self.loose = None;
             self.release_grips();
         }
         if turned || (!up && !lip) {
@@ -209,16 +210,20 @@ impl Scramble {
         rank: u8,
     ) -> Option<usize> {
         self.cooldown = (self.cooldown - dt).max(0.);
-        if !rock || self.ascent == 0. || self.progress < 0.99 {
-            self.loose = None;
+        let climbing = rock && self.ascent > 0. && self.progress >= 0.99;
+        if !climbing {
             self.load_time = 0.;
-            return None;
+            // Finish a recoil while unloading the arms on a stop. Dropping
+            // it immediately would snap both palms back to the stride.
+            if self.progress == 0. || self.facing.is_some() || self.mantle.is_some() {
+                self.loose = None;
+            }
         }
         if let Some((i, t)) = self.loose {
             self.loose = (t + dt < 1.38).then_some((i, t + dt));
             return None;
         }
-        if self.cooldown > 0. {
+        if !climbing || self.cooldown > 0. {
             return None;
         }
         self.load_time += dt * (1. + 0.6 * self.effort.load + 0.45 * smoothstep(0., 4., rain));
@@ -304,7 +309,8 @@ impl Scramble {
         let target = if active { 1. } else { 0. };
         let step = dt / if poles { 0.92 } else { 0.42 };
         self.progress += (target - self.progress).clamp(-step, step);
-        if self.progress == 0. {
+        if self.support(poles) == 0. {
+            self.loose = None;
             self.release_grips();
         }
     }
@@ -702,6 +708,27 @@ mod tests {
                 }
                 contact = hand;
             }
+        }
+    }
+
+    #[test]
+    fn stopping_mid_recovery_unloads_the_replacement_grip() {
+        let ground = |_: f32, z: f32| 0.96 * z;
+        for poles in [false, true] {
+            let mut s = Scramble::default();
+            s.climb(1., 0., true, false, 0.);
+            s.advance(1., true, poles);
+            let lost = s.fragile(7., true, 0., 0., 1).unwrap();
+            s.fragile(0.94, true, 0.44, 0., 1);
+            let before = s.targets(Mat4::IDENTITY, 0.44, true, ground)[lost];
+            s.climb(0.016, 0., false, false, 0.44);
+            s.advance(0.016, false, poles);
+            assert!(s.fragile(0.016, false, 0.44, 0., 1).is_none());
+            let after = s.targets(Mat4::IDENTITY, 0.44, true, ground)[lost];
+            assert!(after.distance(before) < 0.001);
+            s.advance(0.5, false, poles);
+            assert_eq!(s.support(poles), 0.);
+            assert!(s.loose.is_none() && s.replacement.is_none());
         }
     }
 

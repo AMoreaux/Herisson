@@ -3485,7 +3485,12 @@ impl App {
                 if let Some((side, t)) = a.scramble.pull() {
                     rig.mantle(&mut pose, targets, support, side, t, wall);
                 } else if a.scramble.counterweight() != 0. {
-                    rig.recover_grip(&mut pose, targets, a.scramble.counterweight());
+                    rig.recover_grip_with_support(
+                        &mut pose,
+                        targets,
+                        a.scramble.counterweight(),
+                        support,
+                    );
                     grips = Some(targets);
                 } else {
                     rig.scramble(&mut pose, targets, support, stow);

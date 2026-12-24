@@ -557,7 +557,18 @@ impl Rig {
     }
 
     pub fn recover_grip(&self, pose: &mut Pose, wrists: [Vec3; 2], shift: f32) {
-        self.scramble_with_knee(pose, wrists, 1., 0., None, shift);
+        self.recover_grip_with_support(pose, wrists, shift, 1.);
+    }
+
+    pub fn recover_grip_with_support(
+        &self,
+        pose: &mut Pose,
+        wrists: [Vec3; 2],
+        shift: f32,
+        support: f32,
+    ) {
+        let shift = shift * support;
+        self.scramble_with_knee(pose, wrists, support, 0., None, shift);
         self.glance(pose, -shift * 0.38, -0.23 * shift.abs());
     }
 
