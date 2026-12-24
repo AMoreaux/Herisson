@@ -51,6 +51,10 @@ Sur ordinateur, le haut-parleur ouvre **Sons**. Sur téléphone, retrouve les so
 
 Dans **Sons** ou **Options > Réglages**, mets **Musique des haltes** à zéro pour écouter uniquement le paysage. Ce réglage reste actif jusqu’au rechargement de la page et laisse les récits inchangés. **Ambiance de la vallée** règle le volume d’ensemble des haltes, des pas, du vent, des gouttes, des rives et du foyer du refuge. Les cours d’eau et la faune gardent leurs propres volumes. **Pause** ou le passage en arrière-plan coupe le son.
 
+Les semelles alternent entre plusieurs sons selon le sol. Au gué, le pied et la pointe du bâton peuvent toucher l’eau à des moments différents. Sur la paroi, un frottement accompagne le transfert de poids. Sur la via de Sacs, un clic marque l’entrée sur le câble et la sortie. Il ne confirme aucun geste de sécurité réel. Ces détails suivent le volume **Pas**. L’inspiration et l’expiration suivent le même cycle que la buée, y compris pendant la récupération.
+
+Le jeu charge les [bruitages du massif](../crates/pyren3d-viewer/assets/CREDITS.md#bruitages-du-massif) après une interaction. Il les conserve aussi dans le paquet hors ligne. Pendant le chargement ou si le fichier manque, les sons de base du paysage restent disponibles. Les gestes déjà passés restent silencieux.
+
 ### Marcher à la frontale
 
 À la tombée de la nuit, ouvre la fiche de la frontale que tu portes dans **Équipement**. Choisis **Éco**, **Standard** ou **Puissant**. Un cercle de lumière éclaire les premiers pas et le centre du faisceau porte plus loin quand tu augmentes la puissance.
@@ -403,7 +407,7 @@ Dans **Carnet > Objectifs**, l’expédition suivie passe en tête. Sans expédi
 
 Dans **Carnet > Journal**, les trois dernières découvertes viennent du passeport et de la faune. Touche un lieu pour retrouver son tampon dans la bonne catégorie. Les **Temps forts de la sortie** gardent les douze derniers événements de la session en cours, dont les défis, les rangs et le matériel débloqué. La liste repart à zéro au changement de sortie ou au rechargement. Les tampons, les observations et les bilans restent dans la sauvegarde.
 
-La première visite d’un refuge, d’un sommet, d’un lac ou d’un col ajoute automatiquement un tampon. Le bandeau indique le gain immédiat. Au sommet, la prime de retour reste conditionnelle jusqu’au refuge. Le son du tampon suit les réglages **Ambiance de la vallée** et de volume général. L’animation respecte la préférence de réduction des mouvements.
+La première visite d’un refuge, d’un sommet, d’un lac ou d’un col ajoute automatiquement un tampon. Le bandeau indique le gain immédiat. Au sommet, la prime de retour reste conditionnelle jusqu’au refuge. Le son du tampon est inclus dans le paquet hors ligne. Il suit les réglages **Ambiance de la vallée** et de volume général. L’animation respecte la préférence de réduction des mouvements.
 
 Le carnet indique les prochains succès de distance et de dénivelé cumulé. Onze paliers intermédiaires jalonnent les longues étapes. Ils ne rapportent aucune goutte et ne comptent pas dans les 30 succès du niveau Guide.
 

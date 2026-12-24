@@ -77,7 +77,9 @@ La montée, la descente et l’endurance suivent le [même calcul au point près
 
 Le sélecteur de caméra affiche la vue active. Sur ordinateur, **Auto** alterne les angles, **Immersion** suit le coureur, **Drone** prend de la hauteur et **Tactique** affiche la carte. Sur téléphone, choisis **Carte**, **Drone** ou **Immersive**. La cible recentre la vue sur le coureur.
 
-Le bouton haut-parleur active ou coupe les pas et la respiration. Ces sons sont coupés par défaut. Changer de vue ne modifie pas ce réglage.
+Le bouton haut-parleur active ou coupe les pas et la respiration. Ces sons sont coupés par défaut. Changer de vue ne modifie pas ce réglage. **Pas** et **Respiration** règlent chaque piste séparément. Mettre le replay en pause ou déplacer le curseur coupe immédiatement les deux pistes. Reprendre la lecture les relance au rythme réel des gestes.
+
+La trace publique ne contient ni le sol détaillé ni la réserve d’effort des autres joueurs. Le son des pas évoque la roche à partir de 2 200 m ou sur une pente d’au moins 15 % en valeur absolue, et un sol souple ailleurs. Le souffle dépend de la vitesse et de la pente du dossard suivi. Seul ton propre direct tient aussi compte de ta réserve. Ces approximations sonores ne modifient pas la simulation.
 
 Sur mobile, **Course** regroupe les réserves et les commandes, **Carte** la position de chacun et le profil, **Classement** les écarts et les duels. Cliquer sur un pseudo change le dossard suivi. Les commandes restent liées à son propre dossard.
 

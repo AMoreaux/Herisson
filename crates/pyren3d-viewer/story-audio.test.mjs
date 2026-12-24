@@ -510,3 +510,36 @@ test("the ridge falls quiet, then the score leaves room for wings, howls and fir
   }
   assert.ok(scoreFor("goutte").some(note => note.start > 285));
 });
+
+test("wet contacts, rock grips and cable transitions play once and never catch up on resume", async t => {
+  const { loadFoley } = await import("./foley.js");
+  const ctx = context(), cues = [];
+  const makeSource = ctx.createBufferSource;
+  ctx.createBufferSource = () => {
+    const source = makeSource();
+    source.start = (time, offset) => {
+      if (source.buffer.duration) cues.push(offset);
+    };
+    return source;
+  };
+  ctx.decodeAudioData = async () => ({ duration: 48.9 });
+  t.mock.method(globalThis, "fetch", async () => new Response("bank"));
+  await loadFoley(ctx);
+  const mix = landscapeAmbience(ctx, { wind: 0 });
+  const play = scene => mix({ ...adventure, footing:"stone", ...scene }, .45);
+  const ford = { stride: 0, splash: true, poleWater: true, cable: false };
+  play(ford);
+  play(ford);
+  assert.equal(cues.length, 2);
+  assert.ok(cues.some(n => n >= 8 && n < 11));
+  assert.ok(cues.some(n => n >= 41.9 && n < 43.55));
+  const climb = { stride: 1, cable: true, grip: true };
+  play(climb);
+  play(climb);
+  assert.equal(cues.filter(n => n >= 11 && n < 12.8).length, 1);
+  assert.equal(cues.filter(n => n >= 43.55).length, 1);
+  mix(null, 0);
+  play({ cable: true });
+  assert.equal(cues.filter(n => n >= 43.55).length, 1);
+  mix(null, 0);
+});

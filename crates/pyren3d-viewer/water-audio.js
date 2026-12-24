@@ -81,7 +81,8 @@ export function waterAmbience(ctx) {
       const { pan, gain } = voices[i] ??= start(i, t);
       const [x,y,z] = p;
       for (const [param, value] of [[pan.positionX,x], [pan.positionY,y], [pan.positionZ,z],
-        [gain.gain, volume * waterGain(p, i === 1)]]) {
+        // Keep space for thunder near the foot of a waterfall.
+        [gain.gain, volume * waterGain(p, i === 1) * (i === 1 ? .65 : 1)]]) {
         param.setTargetAtTime(value, t, 0.05);
       }
     }
