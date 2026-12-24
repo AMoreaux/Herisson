@@ -75,7 +75,13 @@ export class Journal {
       return;
     }
     const raw = JSON.stringify(value);
-    if (!large || raw.length < 500000) {
+    // Frequent replay snapshots are mostly ASCII. Measure their actual byte
+    // size before splitting, leaving ample headroom for the key and SQLite.
+    if (
+      !large ||
+      raw.length < 500000 ||
+      (key.startsWith("live:") && raw.length < 1800000 && encode(raw).length < 1800000)
+    ) {
       store(key, raw);
       return;
     }
@@ -335,6 +341,7 @@ export class Journal {
       const adventure = this.get("save:" + owner).id;
       const group = roster(this, owner, now());
       const row = { ...prior, ...group, now: now() };
+      delete row.checkpoint;
       const response = await fetch(this.env.ORIGIN + "/api/aneto", {
         method: "POST",
         redirect: "manual",
@@ -363,7 +370,8 @@ export class Journal {
             live?.ticket === prior.ticket &&
             this.get("auth:" + lease.hash),
         );
-        const latest = roster(this, owner, now());
+        const checkpoints = [];
+        const latest = roster(this, owner, now(), checkpoints);
         requireThat(
           latest.roster === group.roster &&
             latest.team === write.team &&
@@ -372,10 +380,15 @@ export class Journal {
             JSON.stringify(latest.belay) === JSON.stringify(group.belay),
           "La cordée a changé. Reprends le suivi.",
         );
-        const accepted = acceptProofs(this, owner, write, group, prior);
+        const { accepted, checkpoint } = acceptProofs(this, owner, write, group, prior, checkpoints);
         const result = { ...write, revision: prior.revision + 1, accepted, ticket: crypto.randomUUID() };
         delete result.proofs;
         delete result.positions;
+        // Temporary solo verification (partner offline) must not discard the latest team proof.
+        if (checkpoint) result.checkpoint = checkpoint;
+        else if (live?.checkpoint && this.teams.some((t) => t.epoch === live.checkpoint.epoch))
+          result.checkpoint = live.checkpoint;
+        else delete result.checkpoint;
         this.put(key, result);
         return view(result);
       });
