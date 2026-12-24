@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
+import { simulationFor } from "../server/simulation.mjs";
 import { production } from "../server/cloud.mjs";
 import { createServer } from "node:http";
 import { once } from "node:events";
@@ -39,7 +40,11 @@ try {
   sql(`
 create role anon; create role authenticated;
 create schema net; create schema cron;
-create table cron.job(jobid serial primary key, jobname text, command text);
+create table cron.job(jobid serial primary key, jobname text, command text,
+  username text default current_user, active boolean default true);
+create function cron.alter_job(job_id bigint, active boolean) returns void language sql as $$
+  update cron.job set active=$2 where jobid=$1;
+$$;
 create table cron.job_run_details(jobid int, username text default current_user, end_time timestamptz);
 create function cron.schedule(text,text,text) returns int language sql as $$
   insert into cron.job(jobname,command) values ($1,$3) returning jobid;
@@ -194,12 +199,14 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
     const publicView = visible(3, "aneto:" + id).at(-1);
     assert.equal(publicView.phase, "live");
     assert.doesNotMatch(JSON.stringify(publicView), /ability|owner|water|plan|commands|bpm/);
+    const cutover = name => readFileSync(new URL("./competition-" + name + ".sql", import.meta.url), "utf8");
+    assert.throws(() => sql(cutover("freeze")), /too close/);
+    assert.throws(() => sql(cutover("export")), /Freeze the competition/);
     const first = rpc("live_claim");
     assert.equal(first.length, 1);
     assert.equal(rpc("live_claim").length, 0);
     const { room, frame: before } = rpc("live_load", { id, read: true });
-    assert.equal(room.simulation.engine, 180);
-    assert.equal(room.simulation.rules, 2);
+    assert.deepEqual(room.simulation, simulationFor("aneto"));
     assert.doesNotMatch(JSON.stringify(before), /workerVersion|simulation|errorIndex/);
     now += 2000;
     const read = await call(2, { id, op: "read" });
@@ -326,6 +333,15 @@ create function realtime.send(jsonb,text,text,boolean) returns void language sql
     await call(3, { op: "delete", id });
     for (const table of ["rooms", "live", "directory", "follows"])
       assert.equal(sql("select count(*) from aneto_private." + table), "0");
+    const future = await call(1, { op: "create", name: "Ana", mode: "strategie", plan, start: now + 60000 });
+    assert.ok(rpc("follow", { id: future.id, endpoint: "fixture", owner: "fixture", level: "all", start: now + 60000 }));
+    sql(cutover("freeze"));
+    assert.equal(sql("select count(*) from cron.job where active"), "0");
+    assert.throws(() => rpc("live_claim"), /permission denied/);
+    const snapshot = JSON.parse(sql(cutover("export")));
+    assert.equal(snapshot.races[0].room.id, future.id);
+    assert.equal(snapshot.races[0].due, now + 60000);
+    assert.equal(snapshot.alerts[0].id, future.id);
     console.log("PASS HTTP + actual Postgres, scheduler / RLS / stale batch / mobile bib / replay / deletion");
   } finally {
     service.close();

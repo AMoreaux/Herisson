@@ -1,3 +1,4 @@
+import { competitionFetch } from "./competition-api.js";
 import { assetUrl } from "./public-assets.js";
 import { packMarkup, mountPack } from "./race-pack.js";
 import { forecastQueue, racePreview, advice } from "./race-preparation.js";
@@ -68,10 +69,10 @@ export const timer = (sec) =>
 const km = (m) => (m < 1000 ? m + " m" : (m / 1000).toFixed(2).replace(".", ",") + " km");
 const mass = (p) => massLabel(suppliesOf(p).grams);
 const icon = (name) => `<svg aria-hidden="true"><use href="assets/navigation.svg#${name}"/></svg>`;
-const enabled = () => !!document.querySelector('meta[name="aneto-server"]');
+const enabled = () => !!document.querySelector('meta[name="competition-server"]');
 
 async function raceRequest(payload, signal, authorization) {
-  const response = await fetch("/api/aneto", {
+  const response = await competitionFetch({
     method: "POST",
     headers: {
       "Content-Type": "application/json",
