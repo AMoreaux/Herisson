@@ -125,6 +125,13 @@ impl Adventure {
     pub(super) fn shelter(&self, p: [f64; 2]) -> Option<&Site> {
         self.book.shelter_access(&self.atlas, p)
     }
+    // Map references do not grant discovery, a passport stamp or GPS access.
+    fn map_reference(site: &Site, p: [f64; 2]) -> Value {
+        let goal = site.target(p);
+        json!({"id":site.id,"name":site.name,"kind":site.family,"xy":goal,
+            "alt":site.altitude,"estimated":site.estimated,"legendary":site.iconic,
+            "guarded":site.guarded(),"distance":distance(goal,p),"referenceOnly":true})
+    }
     fn site_view(&self, site: &Site, p: [f64; 2]) -> Value {
         let goal = site.target(p);
         let direction = (goal[0] - p[0])
@@ -406,6 +413,8 @@ impl Adventure {
                     .map(|s| {
                         if self.visible(&s.id) {
                             self.site_view(s, p)
+                        } else if view == "map" && crate::adventure_labels::landmark(s) {
+                            Self::map_reference(s, p)
                         } else {
                             let mut hidden=json!({"kind":s.family,"prize":s.prize()});
                             if s.family=="sommet" {
@@ -768,19 +777,28 @@ impl App {
         }
         if op == "visited" {
             if !id.is_empty() {
-                let place = a
-                    .atlas
-                    .get(id)
-                    .filter(|site| a.journey.visited(&site.id))
-                    .map(|site| a.site_view(site, p));
+                let place = a.atlas.get(id).and_then(|site| {
+                    if a.journey.visited(&site.id) {
+                        Some(a.site_view(site, p))
+                    } else if crate::adventure_labels::landmark(site) {
+                        Some(Adventure::map_reference(site, p))
+                    } else {
+                        None
+                    }
+                });
                 return Ok(json!({"place": place}));
             }
             let places: Vec<_> = a
                 .atlas
                 .sites
                 .iter()
-                .filter(|site| a.journey.visited(&site.id))
-                .map(|site| json!({"id":site.id,"name":site.name,"kind":site.family}))
+                .filter(|site| {
+                    crate::adventure_labels::landmark(site) || a.journey.visited(&site.id)
+                })
+                .map(|site| {
+                    json!({"id":site.id,"name":site.name,"kind":site.family,
+                    "legendary":site.iconic,"visited":a.journey.visited(&site.id)})
+                })
                 .collect();
             let mut result = json!({});
             result["places"] = Value::Array(places);

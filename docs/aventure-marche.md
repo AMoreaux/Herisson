@@ -441,7 +441,7 @@ Le fil d’événements affiche jusqu’à trois lignes pendant la marche. Tu y 
 
 À proximité du bâtiment, **Vers la porte** guide le personnage jusqu’aux marches en contournant les murs. Un tampon de visite ne donne pas accès aux services. À moins de 1,65 m du point d’entrée, **Entrer au refuge** interrompt la marche et ouvre la salle. Les anciennes sauvegardes à proximité reprennent dehors. Une partie sauvegardée dans la salle y reprend au même seuil.
 
-- Le **Gardien** conseille une sortie. Le **Coffre** permet les retraits gratuits et la **Boutique** les achats de consommables. Si ton solde ne suffit pour aucun article du catalogue, la boutique indique combien de gouttes il te manque. La table **Équipement** donne accès au coffre et à **Mes kits**.
+- Le **Gardien** conseille une sortie et prête le kit d’initiation à l’escalade. Le **Coffre** contient tes réserves et le matériel à débloquer. La **Boutique** vend les consommables. La table **Équipement** donne accès au coffre et à **Mes kits**.
 - La **Carte** reprend les explorations et le GPS. **Expéditions** rassemble les destinations, les annonces et les conditions de passage.
 - Dans la **Cuisine**, compare les plats par prix et apport en glucides. Si aucun plat n’est à ta portée, **Manger sur place** reste grisé et chaque plat indique les gouttes manquantes. Choisis à nouveau un plat pour reprendre une portion. **Boire** utilise l’eau gratuite du refuge. Si tu portes des flasques, **Remplir les flasques** devient **Flasques pleines** quand elles sont toutes remplies.
 - **Se reposer** mène au coin du feu. La sieste de 30 secondes réduit de moitié la fatigue mentale au réveil sans interrompre la sortie.
@@ -457,7 +457,7 @@ La boussole et la mini-carte s’effacent pendant la consultation d’une fiche 
 
 ### Débloquer le matériel
 
-Depuis **Équipement**, le **Catalogue** montre aussi les objets verrouillés et ceux des autres refuges. Sélectionne une fiche pour consulter le succès nécessaire et, pour une exclusivité, le refuge qui la distribue. L’essayage et la comparaison sont possibles avant le déblocage.
+Depuis **Équipement**, le **Coffre** montre aussi les objets verrouillés et ceux des autres refuges. Sélectionne une fiche pour consulter le succès nécessaire et, pour une exclusivité, le refuge qui la distribue. L’essayage et la comparaison sont possibles avant le déblocage.
 
 - Après un succès, utilise **Retirer gratuitement** dans le coffre. Un objet durable se retire en un exemplaire. Tu peux ensuite le porter, le ranger au coffre et le réutiliser. Le droit reste acquis après le sommeil et le retour au refuge.
 - Les gouttes paient les provisions, repas, soins, recharges et autres consommables. Les frais de secours restent indépendants de la boutique.
@@ -489,7 +489,7 @@ Pour les jumelles 8× et 12×, tu peux observer la faune ou atteindre respective
 
 ### Superposer les vêtements
 
-Dans **Équipement**, la case **Isolation**, entre **Haut** et **Veste**, indique la doudoune ou la polaire portée. Un vêtement rangé dans le sac ou le coffre ne remplit pas cette case. Touche la case pour ouvrir la fiche du vêtement. Si elle est vide et que tu es dans un refuge gardé, elle ouvre le rayon **Isolation** de la boutique.
+Dans **Équipement**, la case **Isolation**, entre **Haut** et **Veste**, indique la doudoune ou la polaire portée. Un vêtement rangé dans le sac ou le coffre ne remplit pas cette case. Touche la case pour ouvrir la fiche du vêtement. Si elle est vide et que tu es dans un refuge gardé, elle ouvre le rayon **Isolation** du coffre.
 
 ### Choisir un short
 
@@ -843,7 +843,7 @@ Au refuge gardé, ouvre **Équipement > Mes kits** puis **Nouveau**. Nomme le ki
 
 Dans **Équipement**, le personnage montre les objets portés. Sélectionner un emplacement occupé pour ouvrir sa fiche. Au refuge, un emplacement libre marqué d’un + ouvre le rayon correspondant. Les objets rangés dans le sac restent accessibles dans la grille.
 
-Au refuge, sélectionne le sac, la veste ou le short sur le personnage pour ouvrir ses compartiments. Les chaussures donnent accès aux modèles du coffre. En boutique, choisis un rayon illustré ou utilise la recherche. Le prêt du kit d’escalade est aussi accessible auprès du gardien. Pour les consommables payants à emporter, choisis jusqu’à neuf unités dans la limite de ton solde. Chaque achat est validé séparément. Si le sac est plein, le reçu indique la quantité réellement achetée.
+Au refuge, sélectionne le sac, la veste ou le short sur le personnage pour ouvrir ses compartiments. Les chaussures donnent accès aux modèles du coffre. En boutique, choisis un rayon illustré ou utilise la recherche. Pour les consommables payants à emporter, choisis jusqu’à neuf unités dans la limite de ton solde. Chaque achat est validé séparément. Si le sac est plein, le reçu indique la quantité réellement achetée.
 
 Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la flèche de retour ramène à la liste au même endroit. En chemin, **Mon sac** affiche le contenu du sac et des poches à gauche, le personnage équipé à droite. Sur téléphone, le personnage apparaît au-dessus du sac. Fais-le pivoter en glissant ou avec les flèches du clavier. Sélectionne une pièce de ta tenue ou un objet en main pour accéder à ses actions. Le coffre et les kits restent au refuge.
 
@@ -857,7 +857,7 @@ Le carnet assombrit le décor 3D sans le flouter pour limiter les clignotements 
 
 À **30 succès distincts** parmi les 42 du carnet, le Hérisson te sponsorise. Tes anciens succès comptent. Le symbole **∞** remplace ton solde en jeu. Le sponsor paie les consommables, les repas, les nuits et les secours. Tu gardes ce statut après un décès. Les horaires, la capacité du sac et les succès nécessaires au retrait du matériel restent les mêmes.
 
-La **Boutique** limite la liste aux achats disponibles avec tes gouttes. La fiche montre les changements de charge, de capacité et de caractéristiques, sans demander un itinéraire.
+La **Boutique** affiche les consommables en vente au refuge, même à zéro goutte. Si le prix dépasse ton solde, tu peux consulter la fiche pour voir combien de gouttes il te manque. Le bouton **Acheter** reste désactivé. Les articles restent dans leur rayon quand ton solde change. Le coffre conserve tes stocks et le matériel à débloquer.
 
 Un article livré dans le coffre reste sans effet. Pour remplacer un modèle porté, cocher l’option de remplacement. L’ancien reste acquis dans le coffre. Le retrait gratuit et le changement de tenue sont validés ensemble. Les effets s’appliquent après le geste. Une frontale nouvellement équipée reste éteinte.
 
@@ -895,7 +895,9 @@ Dans un refuge gardé, ouvre **Gardien**, choisis une **Destination** et consult
 
 Dans **Coffre > Orientation**, le succès **3 km** permet de retirer gratuitement la **carte topographique** de chaque secteur dans le refuge correspondant. Les noms appris restent dans le carnet. Emporte la carte pour voir le relief et les sentiers dans un rayon de 3 km autour du refuge. Les **jumelles** permettent d’identifier un point visible jusqu’à 3 km selon le modèle et les conditions.
 
-Appuie sur **M** ou touche la boussole pour ouvrir la **carte 3D**. Le brouillard se dissipe sur les cellules de 100 m parcourues. La carte reste éclairée de jour, même pendant une sortie nocturne. La brume bleue suggère le relief sans dévoiler les chemins ni les lieux inconnus. Touche un lieu visité pour consulter sa fiche avant de choisir **Rejoindre**. Sans calcul d’itinéraire, la distance est donnée à vol d’oiseau.
+Appuie sur **M** ou touche la boussole pour ouvrir la **carte 3D**. Le brouillard se dissipe sur les cellules de 100 m parcourues. La carte reste éclairée de jour, même pendant une sortie nocturne. La brume bleue masque les chemins et les lieux inconnus, sauf les refuges gardés ou non et les 15 sommets emblématiques. Leurs icônes restent visibles pour t’orienter. Touche une icône pour lire le nom, l’altitude et la distance, même si le nom manque de place sur la carte. Cela ne dévoile pas le terrain, ne donne aucun tampon et ne débloque pas de trajet.
+
+À l’échelle de 500 m ou plus, la carte privilégie ces repères, ton objectif et les autres joueurs. En zoomant, les sommets nommés, lacs et cols apparaissent, puis les détails locaux (sources, voies, pointes sans nom) sous l’échelle de 200 m. Les filtres d’**Explorer** restent prioritaires. Touche un lieu visité pour consulter sa fiche avant de choisir **Rejoindre**. Sans calcul d’itinéraire, la distance est donnée à vol d’oiseau.
 
 Sur la carte 3D, touche le sol dans une zone déjà parcourue pour y aller, même sans GPS et sans limite de distance. La marche reprend si le jeu était en pause. Toucher la brume laisse le trajet en cours intact.
 
