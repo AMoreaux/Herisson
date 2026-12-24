@@ -268,7 +268,36 @@ impl Requirement {
         }
     }
 
-    fn ui(&self, env: Environment, e: Equip) -> Value {
+    fn party_equipment(&self, env: Environment, run: &Sortie) -> (bool, Option<&'static str>) {
+        let e = run.equip();
+        // The collective receipt has stricter requirements than free movement.
+        // Match adventure_gate at the current scene time, never predict arrival.
+        let hour = run.scene_unix_s().rem_euclid(86400.) / 3600.;
+        let party_light = (self.ice || self.minimum > 1) && !(4.0..22.0).contains(&hour);
+        let missing_crampons =
+            self.ice && !(e.crampons && e.usages.crampons.covers(Class::Glacier, Need::Piolet));
+        let missing_axe =
+            self.ice && !(e.piolet && e.usages.piolet.covers(Class::Glacier, Need::Piolet));
+        let party_advice = match (missing_crampons, missing_axe) {
+            (true, true) => {
+                Some("Pour valider en cordée, chausse tes crampons et prends ton piolet en main.")
+            }
+            (true, false) => {
+                Some("Chausse des crampons pour glacier et pente raide pour valider en cordée.")
+            }
+            (false, true) => {
+                Some("Prends en main un piolet pour glacier et pente raide pour valider en cordée.")
+            }
+            _ if party_light && env.lamp == 0 => {
+                Some("Allume ta frontale pour valider en cordée à cette heure.")
+            }
+            _ => None,
+        };
+        (party_light, party_advice)
+    }
+
+    fn ui(&self, env: Environment, run: &Sortie) -> Value {
+        let (party_light, party_advice) = self.party_equipment(env, run);
         let level = match self.minimum {
             _ if self.closed => "Fermé",
             3 => "Expédition",
@@ -276,8 +305,9 @@ impl Requirement {
             _ if self.crampons || self.axe || self.light > 0 => "Haute montagne",
             _ => "Randonnée",
         };
-        json!({"level":level,"minimum":self.minimum.max(1),"light":self.light,"axe":self.axe,
-            "crampons":self.crampons,"reason":self.reason(env),"advice":self.advice(env,e),"passage":self.passage,"surface":self.surface,
+        json!({"level":level,"minimum":self.minimum.max(1),"light":self.light.max(u8::from(party_light)),"axe":self.axe || self.ice,
+            "partyIce":self.ice, "partyLight":party_light,
+            "crampons":self.crampons || self.ice,"reason":self.reason(env),"partyAdvice":party_advice,"advice":self.advice(env,run.equip()),"passage":self.passage,"surface":self.surface,
             "estimated":env.estimated,"weatherAt":env.last_weather_s,"weatherState":env.weather,
             "estimatedCrossing":self.estimated_crossing,"closed":self.closed,"reference":"2026-12-15"})
     }
@@ -559,6 +589,14 @@ impl Journey {
         None
     }
 
+    /// Only send a negative signal. The server independently checks saved gear.
+    pub fn party_gate(&self, run: &Sortie, point: XY) -> Value {
+        let env = self.environment;
+        let gate = env.evaluate(reference().control(point));
+        let blocked = gate.reason(env).is_some() || gate.party_equipment(env, run).1.is_some();
+        json!({"minimum":gate.minimum.max(1),"reason":blocked.then_some("blocked")})
+    }
+
     /// Inspect every metre, including direct links. Locate the first
     /// unmet control even if the hardest part of the route comes later.
     pub fn route_info(&self, run: &Sortie, path: &[XY]) -> Value {
@@ -569,8 +607,8 @@ impl Journey {
     pub fn route_plan(&self, run: &Sortie, path: &[XY], pack: &Pack, mut gear: RouteGear) -> Value {
         let (mut info, req) = self.route_checks(run, path);
         let need = |axe| if axe { Need::Piolet } else { Need::Crampons };
-        if req.ice && req.crampons {
-            gear.include(Class::Glacier, need(req.axe));
+        if req.ice {
+            gear.include(Class::Glacier, Need::Piolet);
         }
         if req.snow_gear {
             gear.include(Class::Snow, need(req.snow_axe));
@@ -585,7 +623,6 @@ impl Journey {
         let mut req = Requirement::default();
         let mut crossing = 0.;
         let mut distance_m = 0.;
-        let e = run.equip();
         let mut obstacle = None;
         let mut last = None;
         let mut probe = |p: XY, stride: f64| {
@@ -616,7 +653,7 @@ impl Journey {
                 probe(p, d / d.ceil().max(1.));
             }
         }
-        let mut info = req.ui(env, e);
+        let mut info = req.ui(env, run);
         info["firstBlock"] = json!(obstacle);
         info["crossingM"] = json!(crossing.round());
         (info, req)
@@ -649,7 +686,7 @@ impl Journey {
             e,
         );
         let (req, steep) = best.unwrap_or_else(|| (env.at(point).0, 0));
-        let mut info = req.ui(env, e);
+        let mut info = req.ui(env, run);
         info["approaches"] = json!(count);
         info["steepM"] = json!(steep);
         info
@@ -661,7 +698,7 @@ impl Journey {
         let mut routes = Vec::new();
         for route in &map.routes {
             let req = env.on_route(route);
-            let mut info = req.ui(env, run.equip());
+            let mut info = req.ui(env, run);
             info["name"] = json!(route.name.split_once('/').map_or_else(
                 || route.name.clone(),
                 |(_, idx)| format!("Approche GPS {idx}")
@@ -716,6 +753,13 @@ mod tests {
         assert_eq!(gps["light"], 2);
         assert!(gps["reason"].is_null());
         assert_eq!(gps["advice"], "Frontale standard conseillée");
+        assert_eq!(gps["partyLight"], true);
+        assert!(gps["partyAdvice"].as_str().unwrap().contains("frontale"));
+        j.prepare(&mut run, 1, 3);
+        let eco = j.route_info(&run, &[point]);
+        assert!(eco["partyAdvice"].is_null());
+        assert_eq!(eco["advice"], "Frontale standard conseillée");
+        j.prepare(&mut run, 0, 3);
         assert_eq!(
             j.route_info(&run, &[[200., 2300.], [300., 2400.]])["reason"],
             Value::Null
@@ -732,6 +776,19 @@ mod tests {
 
     fn start_run(t: f64) -> Sortie {
         start([0., 0., 1800.], t, SimWeather::None)
+    }
+
+    #[test]
+    fn party_lamp_follows_the_server_clock_only_on_controlled_passages() {
+        let mut j = Journey::default();
+        for (second, required) in [(14399, true), (14400, false), (79199, false), (79200, true)] {
+            let mut run = start_run(1_798_675_200. + f64::from(second));
+            j.prepare(&mut run, 0, 4);
+            let peak = reference().summits[0];
+            assert_eq!(j.route_info(&run, &[peak])["partyLight"], required);
+            assert_eq!(j.party_gate(&run, peak)["reason"].is_string(), required);
+            assert!(j.party_gate(&run, [200., 2300.])["reason"].is_null());
+        }
     }
 
     #[test]
