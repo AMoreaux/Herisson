@@ -1,6 +1,6 @@
 //! Split only edges shared by two eligible faces. Tile boundaries, skirts,
 //! path corridors and the pre-refined Mahomet surface remain untouched.
-use glam::Vec3;
+use glam::{IVec2, Vec2, Vec3, Vec3Swizzles};
 use pyren3d_terrain::{vegetation::smoothstep, TerrainMesh, TerrainVertex};
 use std::collections::HashMap;
 
@@ -113,6 +113,54 @@ pub fn refine(
     added
 }
 
+// Only the split triangles differ from the regular height grid. Keep them
+// with their tile, grouped by the original cell, for local rig contacts.
+pub struct Surface {
+    origin: Vec2,
+    step: f32,
+    cells: HashMap<IVec2, Vec<[Vec3; 3]>>,
+}
+
+impl Surface {
+    pub fn from_mesh(mesh: &TerrainMesh, first_new: usize) -> Self {
+        let origin = Vec3::from(mesh.vertices[0].position).xz();
+        let mut surface = Self {
+            origin,
+            step: mesh.vertices[1].position[0] - origin.x,
+            cells: HashMap::new(),
+        };
+        for face in mesh.indices[..mesh.surface_count as usize].chunks_exact(3) {
+            if face.iter().all(|&i| (i as usize) < first_new) {
+                continue;
+            }
+            let triangle =
+                [face[0], face[1], face[2]].map(|i| Vec3::from(mesh.vertices[i as usize].position));
+            let [a, b, c] = triangle;
+            let key = surface.cell((a + b + c).xz() / 3.);
+            surface.cells.entry(key).or_default().push(triangle);
+        }
+        surface
+    }
+
+    fn cell(&self, p: Vec2) -> IVec2 {
+        ((p - self.origin) / self.step).floor().as_ivec2()
+    }
+
+    pub fn height(&self, p: Vec2) -> Option<f32> {
+        self.cells
+            .get(&self.cell(p))?
+            .iter()
+            .find_map(|&[a, b, c]| {
+                let (ab, ac, ap) = ((b - a).xz(), (c - a).xz(), p - a.xz());
+                let det = ab.perp_dot(ac);
+                let u = ap.perp_dot(ac) / det;
+                let v = ab.perp_dot(ap) / det;
+                (u >= -1e-5 && v >= -1e-5 && u + v <= 1.00001)
+                    .then_some(a.y + u * (b.y - a.y) + v * (c.y - a.y))
+            })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -151,6 +199,26 @@ mod tests {
         assert!((m.vertices[4].position[1] - expected).abs() < 1e-5);
         assert!(Vec3::from(m.vertices[4].normal).is_normalized());
     }
+    #[test]
+    fn contact_height_matches_the_split_faces_without_using_the_skirt() {
+        let mut m = slope();
+        let first = m.vertices.len();
+        refine(&mut m, 4, Vec3::ZERO, |_| false);
+        let surface = Surface::from_mesh(&m, first);
+        let crest = m.vertices[first].position[1];
+        assert!((surface.height(Vec2::ZERO).unwrap() - crest).abs() < 1e-5);
+        for face in m.indices[..m.surface_count as usize].chunks_exact(3) {
+            let [a, b, c] =
+                [face[0], face[1], face[2]].map(|i| Vec3::from(m.vertices[i as usize].position));
+            let p = (a + b + c) / 3.;
+            assert!((surface.height(p.xz()).unwrap() - p.y).abs() < 1e-5);
+        }
+        assert!(surface.height(Vec2::splat(3.)).is_none());
+        assert!(Surface::from_mesh(&slope(), first)
+            .height(Vec2::ZERO)
+            .is_none());
+    }
+
     #[test]
     fn bypasses_distant_paths_flat_and_custom_geometry() {
         let mut m = slope();
