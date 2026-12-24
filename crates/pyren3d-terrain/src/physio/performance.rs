@@ -97,6 +97,7 @@ pub(crate) struct AdventureBenefit {
     pub portage: f64,
     pub muscle: f64,
     pub foothold: f64,
+    pub training: [f64; 3],
 }
 
 /// Local muscle recruitment and mental demand at the realised aerobic intensity.
@@ -701,6 +702,17 @@ impl Realiste {
             0.
         };
         let arms = arms + alpine.map_or(0., |work| support_effort * work.arms * (1. - relief));
+        let [endurance, strength, altitude] = if at.moving && !self.mods.swimming {
+            self.adventure_benefit.training
+        } else {
+            [0.; 3]
+        };
+        let legs = legs * (1. - 0.05 * strength);
+        let arms = arms * (1. - 0.05 * strength);
+        let air = air
+            * (1.
+                - 0.03 * endurance
+                - 0.02 * altitude * ((1. - r.vo2max_ratio) / 0.20).clamp(0., 1.));
         // Each load recovers only when its target falls below the current value.
         let update = |x: &mut f64, target: f64, rise: f64, fall: f64| {
             approach(x, target, dt, rise, fall / recover)

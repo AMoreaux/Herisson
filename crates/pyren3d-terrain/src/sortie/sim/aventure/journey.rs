@@ -20,6 +20,7 @@ const HUT_AIR: crate::physio::thermique::ThermalWeather =
 mod activity;
 mod climb_log;
 mod cold;
+mod conditioning;
 mod conditions;
 mod disciplines;
 mod discoveries;
@@ -134,6 +135,8 @@ pub struct Journey {
     experience: Experience,
     #[serde(default, skip_serializing_if = "disciplines::Disciplines::empty")]
     disciplines: disciplines::Disciplines,
+    #[serde(default, skip_serializing_if = "conditioning::Conditioning::empty")]
+    conditioning: conditioning::Conditioning,
     #[serde(
         default,
         skip_serializing_if = "disciplines::practice::Fractions::empty"
@@ -373,6 +376,7 @@ impl Journey {
             .map(|w| w.load(input.slope));
         if climbing.is_some() {
             run.rt.adventure_benefit = Default::default();
+            run.rt.adventure_benefit.training = self.conditioning.effects(run.scene_unix_s());
         } else {
             self.prepare_benefit(run);
         }
@@ -418,6 +422,13 @@ impl Journey {
         self.outing.active_s += 1;
         self.active_s += 1;
         let fall = (s.descent_m - down).max(0.);
+        if walking || climbing.is_some() {
+            self.conditioning.train(
+                run.scene_unix_s(),
+                climbing.is_some() || input.slope.abs() >= 0.10,
+                input.pos[2] >= 2300.,
+            );
+        }
         if walking {
             self.ground_xp(&input, f.readout.gait, meters, rise, fall, ice);
         }

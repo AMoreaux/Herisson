@@ -143,3 +143,12 @@ test("Les techniques acquises se distinguent des futurs niveaux", () => {
   const html = renderBook("athlete", { journey:{ disciplines, skills:[] } });
   assert.match(html,/Techniques · 1 \/ 2.*fixations.*Acquise.*35 s.*appuis.*Niv. 5/s);
 });
+
+test("la condition temporaire distingue entraînement et bonus actif", () => {
+  const conditioning = [{name:"Force",value:0,max:25200},{name:"Acclimatation",value:15000,max:25200}];
+  const html = renderBook("athlete", {journey:{skills:[],conditioning}});
+  assert.match(html,/En préparation/);
+  assert.match(html,/Bonus actif/);
+  assert.match(html,/Dès 2 300 m/);
+  assert.match(html,/value="15000"/);
+});

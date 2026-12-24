@@ -354,6 +354,9 @@ impl Adventure {
         if matches!(view, "book" | "athlete") {
             state["journey"]["disciplines"] = self.journey.discipline_rows();
         }
+        if view == "athlete" {
+            state["journey"]["conditioning"] = self.journey.conditioning_rows(run.scene_unix_s());
+        }
         let seller = remote.or(guarded).map(|site| site.id.as_str());
         state["pack"] = self.pack.snapshot_for(
             run,

@@ -892,6 +892,14 @@ Le [calcul des gains](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey.
 
 Le [barème des découvertes](../crates/pyren3d-terrain/src/sortie/sim/aventure/rewards.rs) accorde 25 gouttes par nouvelle espèce, 20 par lac, 30 par refuge, cabane ou gîte et 40 par col. Un sommet rapporte 60 gouttes sous 2 500 m, 100 à partir de 2 500 m, 150 à partir de 3 000 m ou 250 pour un sommet légendaire. La première ascension en cordée de chaque sommet ajoute 30 gouttes par joueur. Suivre une destination avant sa découverte ajoute 30 à 100 gouttes. Revenir un autre jour du jeu rapporte 20 % du montant de base, une fois par jour et par lieu.
 
+### Condition physique
+
+Dans **Mes aptitudes**, trois jauges suivent la pratique récente. Une jauge pleine indique la meilleure forme. Chaque seconde de déplacement à pied ou en paroi entraîne l’endurance. Une pente d’au moins 10 % en valeur absolue ou une progression en paroi entraîne aussi la force. À partir de 2 300 m, le déplacement entraîne également l’acclimatation.
+
+Chaque jauge retient au maximum 30 minutes par jour UTC du calendrier du jeu et 7 heures au total. Au-delà de 3 h 30, le bénéfice augmente progressivement. À pleine jauge, la cible de fatigue aiguë des jambes et des bras baisse de 5 % grâce à la force. Celle du cardio baisse de 3 % grâce à l’endurance et jusqu’à 2 % supplémentaires selon le manque d’oxygène et l’acclimatation. Ces valeurs sont des choix d’équilibrage du jeu.
+
+Dès le quatrième changement de jour sans pratiquer la composante, sa jauge perd 15 minutes par jour. Reprendre une sauvegarde recalcule ce solde sans cumuler deux fois la perte. L’expérience et les techniques restent acquises.
+
 ### Expérience par discipline
 
 **Personnage** résume tes quatre niveaux personnels. Dans **Mes aptitudes**, chaque barre mesure la progression dans le niveau courant. Son libellé indique le total acquis et les points manquants. **Journal** détaille les gains des sorties enregistrées et des bilans de nuit ou de secours. Les deux vues peuvent décrire les mêmes pas. Une pause de l’enregistrement suspend le décompte de la trace, tandis que le personnage continue à progresser s’il marche. Le panneau de suivi affiche séparément les points vérifiés.

@@ -33,6 +33,7 @@ impl Journey {
         };
         let m = self.mastery(discipline);
         run.rt.adventure_benefit = AdventureBenefit {
+            training: self.conditioning.effects(run.scene_unix_s()),
             economy: m * if alpine { 0.05 } else { 0.08 },
             portage: m * if alpine {
                 0.08
