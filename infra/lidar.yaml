@@ -1,0 +1,106 @@
+# Deploy in us-east-1 for CloudFront WAF. The private S3 bucket lives in Ireland.
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Herisson public terrain windows, CloudFront Free
+Parameters:
+  Bucket:
+    Type: String
+    AllowedPattern: 'herisson-lidar-[a-z0-9-]+'
+Resources:
+  Access:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Ref AWS::StackName
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+  Firewall:
+    Type: AWS::WAFv2::WebACL
+    Properties:
+      Scope: CLOUDFRONT
+      DefaultAction: { Allow: {} }
+      VisibilityConfig:
+        CloudWatchMetricsEnabled: true
+        MetricName: HerissonLidar
+        SampledRequestsEnabled: false
+      Rules:
+        - Name: Reputation
+          Priority: 0
+          OverrideAction: { None: {} }
+          Statement:
+            ManagedRuleGroupStatement:
+              VendorName: AWS
+              Name: AWSManagedRulesAmazonIpReputationList
+          VisibilityConfig:
+            CloudWatchMetricsEnabled: true
+            MetricName: HerissonLidarReputation
+            SampledRequestsEnabled: false
+  PublicCors:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub '${AWS::StackName}-cors'
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Same CORS headers on every public window, even without Origin
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        function handler(event) {
+          var response = event.response;
+          response.headers['access-control-allow-origin'] = { value: '*' };
+          return response;
+        }
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: Herisson LiDAR
+        Enabled: true
+        IPV6Enabled: true
+        HttpVersion: http2and3
+        WebACLId: !GetAtt Firewall.Arn
+        Origins:
+          - Id: Terrain
+            DomainName: !Sub '${Bucket}.s3.eu-west-1.amazonaws.com'
+            OriginAccessControlId: !GetAtt Access.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+        DefaultCacheBehavior:
+          TargetOriginId: Terrain
+          ViewerProtocolPolicy: https-only
+          AllowedMethods: [GET, HEAD]
+          # Managed CachingOptimized, with no cookies or query parameters.
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          FunctionAssociations:
+            - EventType: viewer-response
+              FunctionARN: !GetAtt PublicCors.FunctionMetadata.FunctionARN
+  FreePlan:
+    Type: AWS::PricingPlanManager::Subscription
+    Properties:
+      PlanFamily: CloudFront
+      PlanTier: FREE
+      UsageLevel: DEFAULT
+      ResourceArns:
+        - !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}'
+        - !GetAtt Firewall.Arn
+  ReadWindows:
+    Type: AWS::S3::BucketPolicy
+    DependsOn: FreePlan
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource:
+              - !Sub 'arn:aws:s3:::${Bucket}/lidar/*/*.h'
+              - !Sub 'arn:aws:s3:::${Bucket}/lidar/*/*.m'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}'
+Outputs:
+  Domain:
+    Value: !GetAtt Distribution.DomainName
+  DistributionId:
+    Value: !Ref Distribution
