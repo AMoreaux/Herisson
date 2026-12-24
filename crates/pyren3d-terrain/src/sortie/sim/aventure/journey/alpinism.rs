@@ -16,7 +16,7 @@ const DISCIPLINES: [(&str, &str, [u32; 4]); 4] = [
     ),
     (
         "Alpinisme",
-        "Moins de fatigue des bras et des jambes en glace raide.",
+        "Marche plus rapide sur neige et glace, fatigue réduite en glace raide.",
         [40, 120, 350, 900],
     ),
     (
@@ -31,13 +31,35 @@ const DISCIPLINES: [(&str, &str, [u32; 4]); 4] = [
     ),
 ];
 
+impl super::Outing {
+    // Allow an out-and-back in each 10 m square. Keep the recent 10 km
+    // of straight walking bounded even on very long expeditions.
+    pub(super) fn credit(&mut self, [x, y]: [f64; 2], metres: f64) -> f64 {
+        let key = ((x / 10.).floor() as i16, (y / 10.).floor() as i16);
+        let cells = &mut self.ice_cells;
+        let i = cells
+            .iter()
+            .rposition(|c| (c.0, c.1) == key)
+            .unwrap_or_else(|| {
+                if cells.len() == 1024 {
+                    cells.remove(0);
+                }
+                cells.push((key.0, key.1, 0.));
+                cells.len() - 1
+            });
+        let paid = metres.min(20. - cells[i].2);
+        cells[i].2 += paid;
+        paid
+    }
+}
+
 impl Practice {
     pub(super) fn valid(&self) -> bool {
         self.0
             .iter()
             .all(|v| v.is_finite() && (0. ..=1e8).contains(v))
     }
-    fn levels(&self, i: usize) -> usize {
+    pub(super) fn levels(&self, i: usize) -> usize {
         DISCIPLINES[i]
             .2
             .partition_point(|m| f64::from(*m) <= self.0[i])

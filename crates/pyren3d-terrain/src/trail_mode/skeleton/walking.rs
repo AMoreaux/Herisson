@@ -228,6 +228,45 @@ impl WalkFrame {
 }
 
 impl Rig {
+    /// The clip already swings each arm opposite its leg. Lead that swing
+    /// with the chest, then let the forearms catch up after the weight shifts.
+    pub fn walk_swing(
+        &self,
+        pose: &mut Pose,
+        phase: f32,
+        slope_deg: f32,
+        weight: f32,
+        occupied: bool,
+    ) {
+        if weight <= 0. {
+            return;
+        }
+        let (shift, strike) = (phase * std::f32::consts::TAU).sin_cos();
+        let uphill = smoothstep(0., 25., slope_deg);
+        let downhill = smoothstep(0., 25., -slope_deg);
+        let lead = weight * if occupied { 0.55 } else { 1. };
+        let chest = Quat::from_rotation_y(-0.049 * shift * lead)
+            * Quat::from_rotation_z((0.022 * strike - 0.018 * shift) * lead);
+
+        // Work from the wrists up in the original model frame. Counter the
+        // chest at the neck to keep the gaze and headlamp direction steady.
+        let g = self.globals(pose);
+        if !occupied {
+            for (i, [upper, lower]) in self.arms.into_iter().enumerate() {
+                let side = if i == 0 { 1. } else { -1. };
+                let forward = 0.5 * (1. - side * strike);
+                let bend = (0.055 + 0.14 * uphill) * forward + 0.065 * uphill;
+                let elbow = 0.088 * side * shift - bend;
+                let arm = Quat::from_rotation_z(side * downhill * 0.13 * weight)
+                    * Quat::from_rotation_x(side * 0.038 * shift * weight);
+                self.rotate_global(pose, &g, lower, Quat::from_rotation_x(elbow * weight));
+                self.rotate_global(pose, &g, upper, arm);
+            }
+        }
+        self.rotate_global(pose, &g, self.neck, chest.inverse());
+        self.rotate_global(pose, &g, self.spine, chest);
+    }
+
     /// Preserve the independent head, arms and pack during a gait transition.
     pub fn blend_walk(&self, pose: &mut Pose, target: &Pose, weight: f32) {
         pose.t[self.pelvis] = pose.t[self.pelvis].lerp(target.t[self.pelvis], weight);

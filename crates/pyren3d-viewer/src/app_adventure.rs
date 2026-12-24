@@ -968,7 +968,7 @@ impl App {
         if !hidden {
             let scene = climate::game_time(now);
             aventure::refresh(run, scene, climate::simulation(scene));
-            a.journey.prepare(run, a.pack.light(), a.party.size());
+            a.journey.prepare_with_pack(run, &a.pack, a.party.size());
         }
         if a.journey.distress_cause(run).is_some() {
             a.follow = None;
@@ -1259,7 +1259,7 @@ impl App {
                 }
                 if before != a.pack.light() {
                     a.journey
-                        .prepare(&mut p.run, a.pack.light(), a.party.size());
+                        .prepare_with_pack(&mut p.run, &a.pack, a.party.size());
                 }
                 if let Some(kind) = a.journey.fall_at(p.run.clock_s) {
                     let side = if self.trail.phases[1] < 0.5 { 1. } else { -1. };

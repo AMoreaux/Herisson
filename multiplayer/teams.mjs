@@ -346,11 +346,15 @@ export function parties(db, owner, step, a, now) {
   );
   act(db, t, m, a, now);
   const status = state(db, t, now);
-  if (m.retry && Math.hypot(step.x - m.retry[0], step.y - m.retry[1]) <= 3) delete m.retry;
+  if (m.retry && Math.hypot(step.x - m.retry[0], step.y - m.retry[1]) <= 3 &&
+      Math.hypot(step.x - m.retry[0], step.y - m.retry[1]) < Math.hypot(prior.x - m.retry[0], prior.y - m.retry[1])) {
+    delete m.retry;
+    status.incomplete = state(db, t, now).incomplete;
+  }
   else if (
     !m.retry &&
     distance(prior, m) > 0.01 &&
-    (!path.allowed || (path.minimum > 1 && (!status.confirmed || path.minimum > t.members.length)))
+    (!m.allowed || (m.minimum > 1 && (!status.confirmed || m.minimum > t.members.length)))
   ) {
     m.retry = [prior.x, prior.y];
     status.incomplete = true;

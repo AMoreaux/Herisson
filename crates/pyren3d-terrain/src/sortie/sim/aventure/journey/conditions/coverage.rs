@@ -292,3 +292,84 @@ fn recalculate_resume_and_turn_back_keep_the_crossing() {
     j.advance_crossing([3248., -2500.], [3350., -2500.], true);
     assert_eq!(j.route_info(&run, &[b, c])["longestIceM"], 2.);
 }
+
+#[test]
+fn glacier_practice_caps_loops_without_shortening_the_crossing() {
+    let (mut j, run) = setup();
+    let (a, b) = ([2901., -2500.], [2906., -2500.]);
+    for _ in 0..2 {
+        j.advance_crossing(a, b, true);
+        j.advance_crossing(b, a, true);
+    }
+    let before = j.practice.ui();
+    let mut j: Journey = serde_json::from_slice(&serde_json::to_vec(&j).unwrap()).unwrap();
+    for _ in 0..34 {
+        j.advance_crossing(a, b, true);
+        j.advance_crossing(b, a, true);
+    }
+    assert_eq!(before, j.practice.ui());
+    assert_eq!(j.route_info(&run, &[a, b])["minimum"], 3);
+}
+
+#[test]
+fn alpine_variants_match_route_and_current_surface() {
+    let (j, run) = setup();
+    let book = j.passages(&run, |_| None);
+    let variants: Vec<_> = book
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["variant"].is_string())
+        .collect();
+    assert_eq!(variants.len(), 4);
+    for row in variants {
+        assert!(row["ascentM"].as_f64().unwrap() > 0.);
+        assert!(row["entryM"].as_f64().unwrap() > 2500.);
+        if row["crossingM"].as_f64().unwrap() > 0. {
+            assert!(row["iceSurface"].is_string());
+            assert!(row["firstIceM"].as_f64().unwrap() < row["distanceM"].as_f64().unwrap());
+        }
+    }
+}
+
+#[test]
+fn slow_glacier_steps_keep_balance_load_and_do_not_credit_rest() {
+    let mut run = start([2900., -2500., 3100.], JANUARY, SimWeather::None);
+    let mut j = Journey::new_adventure();
+    for i in 1..=600 {
+        j.prepare(&mut run, 3, 3);
+        j.step_with_tracking(
+            &mut run,
+            ManualInput {
+                pos: [2900. + f64::from(i) * 0.5, -2500., 3100.],
+                moved_m: 0.5,
+                slope: 0.,
+                surface: crate::physio::model::Surface::Normal,
+                difficulty: None,
+                boost: false,
+            },
+            true,
+            false,
+        );
+    }
+    let before = run.rt.visible_fatigue();
+    assert!(before.legs > 0.05 && before.mental > 0.02);
+    let practice = j.practice.ui();
+    j.prepare(&mut run, 3, 3);
+    j.step_with_tracking(
+        &mut run,
+        ManualInput {
+            pos: [3200., -2500., 3100.],
+            moved_m: 0.,
+            slope: 0.,
+            surface: crate::physio::model::Surface::Normal,
+            difficulty: None,
+            boost: false,
+        },
+        true,
+        false,
+    );
+    assert_eq!(j.practice.ui(), practice);
+    assert!(run.rt.visible_fatigue().legs <= before.legs);
+    assert!(run.rt.alpine_load.is_none());
+}
