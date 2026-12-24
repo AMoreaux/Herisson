@@ -650,3 +650,19 @@ test("the party measures its own glacier strides and rejects jumps before updati
   assert.equal(response.minimum, 2);
   assert(!("metresOnIce" in response.members[0]));
 });
+
+// Same one-second real-time boundaries as Rust and PostgreSQL.
+test("party lamps follow the sun on ice, Coronas and ridges only", () => {
+  const cases = readFileSync(new URL("../scripts/adventure-daylight.csv", import.meta.url), "utf8");
+  for (const row of cases.trim().split("\n").slice(1)) {
+    const [, real, required] = row.split(",");
+    const now = Number(real) * 1000;
+    for (const [x, y] of [[3200, -2400], [3090, -2879], [3390, -3205]]) {
+      const p = { x, y };
+      assert.equal(passage(p, p, { ice: true, lit: false }, now).allowed, required === "false", row);
+      assert.equal(passage(p, p, { ice: true, lit: true }, now).allowed, true);
+    }
+    const valley = { x: 200, y: 2300 };
+    assert.equal(passage(valley, valley, {}, now).allowed, true);
+  }
+});
