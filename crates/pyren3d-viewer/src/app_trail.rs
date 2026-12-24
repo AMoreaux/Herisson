@@ -36,7 +36,7 @@ use pyren3d_terrain::trail_mode::movement::FreeStats;
 use pyren3d_terrain::trail_mode::replay::{
     cumulative, step_multiplier, PartTimes, Playback, ReplayEvent, Timeline,
 };
-use pyren3d_terrain::trail_mode::skeleton::{Rig, Swim};
+use pyren3d_terrain::trail_mode::skeleton::{Rig, Swim, WalkFrame};
 use pyren3d_terrain::trail_mode::snap::{SnapIndex, SnapStatus, Snapper};
 use pyren3d_terrain::trail_mode::spec::*;
 use pyren3d_terrain::trail_mode::speed::{
@@ -3022,13 +3022,29 @@ impl App {
             .adventure
             .as_ref()
             .map_or(0., |a| a.ledge.reaction().0.max(a.wind_brace));
-        let cadence = cadence * (1. - 0.72 * f64::from(hesitation));
+        // Aventure advances faster than wall time. Use one clock for
+        // the planted shoes, sounds, prints and pole tips.
+        let mut walk_stride = 0.;
+        let mut pace = cadence * tempo;
+        if on_foot
+            && cadence > 0.
+            && moving
+            && !st
+                .adventure
+                .as_ref()
+                .is_some_and(|a| a.scramble.approaching_lip() || a.journey.climb_order().is_some())
+        {
+            let (walk, stride) = WalkFrame::pace(rig, v, st.slope, multiplier);
+            walk_stride = stride;
+            pace += (walk - pace) * (weights.walk + weights.climb);
+        }
+        let cadence = pace * (1. - 0.72 * f64::from(hesitation));
         rig.advance_phases(
             &mut st.phases,
             weights,
             v,
             dt,
-            cadence * tempo * (1. - 0.18 * falter + 0.28 * f64::from(limp)),
+            cadence * (1. - 0.18 * falter + 0.28 * f64::from(limp)),
         );
         // The three locomotion clips share a phase. Ease out for idle,
         // climbing and swimming, before the feet and pole tips are solved.
@@ -3437,7 +3453,49 @@ impl App {
             rig.glance(&mut pose, 0., -0.44 * wind_brace);
         }
         let ik = if staging { 1. } else { st.ik as f32 };
-        if fall.is_none_or(|m| m.kind == pyren3d_terrain::aventure::Fall::Stumble)
+        // Cross-fade only at the boundaries of ordinary walking. A full
+        // walking step bypasses both the generic IK and rock leg correction.
+        let mut walk_weight = 0.;
+        let mut walk_pose = None;
+        if let Some(a) = &mut st.adventure {
+            if standing
+                && !staging
+                && !surface.water
+                && !crossing.inside
+                && fall.is_none()
+                && a.scramble.pull().is_none()
+                && !st.free.reversing
+                && !a.gestures.balance.recovering()
+                && st.swim.blend == 0.
+            {
+                walk_weight = (weights.walk + weights.climb) as f32
+                    * ik
+                    * (1. - support)
+                    * (1. - ledge.abs())
+                    * (1. - wind_brace)
+                    * (1. - ford);
+            }
+            if walk_weight > 0. {
+                let frame = WalkFrame {
+                    model,
+                    phase: st.phases[1],
+                    dt: dt as f32,
+                    stride: walk_stride,
+                };
+                if walk_weight >= 1. {
+                    a.walk_contacts.fit(rig, &mut pose, frame, ground);
+                    a.scramble.feet = Default::default();
+                } else {
+                    let mut target = pose.clone();
+                    a.walk_contacts.fit(rig, &mut target, frame, ground);
+                    walk_pose = Some(target);
+                }
+            } else {
+                a.walk_contacts = Default::default();
+            }
+        }
+        if walk_weight < 1.
+            && fall.is_none_or(|m| m.kind == pyren3d_terrain::aventure::Fall::Stumble)
             && ik > 0.0
             && bedding.is_none()
             && st.swim.blend < 1.0
@@ -3523,7 +3581,8 @@ impl App {
                 rig.apply_posture(&mut pose, 0., 5. * brace - 7. * look);
             }
             a.climbing_step = false;
-            if standing
+            if walk_weight < 1.
+                && standing
                 && !staging
                 && !surface.water
                 && !crossing.inside
@@ -3540,6 +3599,9 @@ impl App {
                     grips,
                 );
                 pack_lag = a.scramble.pack_lag(dt as f32, transfer);
+            }
+            if let Some(target) = walk_pose {
+                rig.blend_walk(&mut pose, &target, walk_weight);
             }
             if let Some((i, palm)) = broken.and_then(|i| rig.palm(&pose, i).map(|p| (i, p))) {
                 let out = Vec3::new(if i == 0 { 0.6 } else { -0.6 }, 0., -1.);
