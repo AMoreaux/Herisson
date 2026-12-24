@@ -118,3 +118,18 @@ test("Le personnage ne présente que les objets portés ou tenus", () => {
   assert.match(html,/Chapeau/);
   assert.doesNotMatch(html,/Botte/);
 });
+
+test("Expérience personnelle, progression dans le niveau et bilan de sortie", () => {
+  const disciplines = [
+    { name:"Trek", grade:"Initié", level:10, xp:4650, start:4500, next:5500 },
+    { name:"Alpinisme", grade:"Maître", level:50, xp:122500, start:122500, next:null },
+  ];
+  const html = renderBook("athlete", { journey:{ skills:[], activeS:0, disciplines } });
+  assert.match(html,/Trek.*Initié · Niv. 10.*max="1000" value="150".*Encore 850 XP/s);
+  assert.match(html,/Alpinisme.*Niveau maximum/s);
+  const history = [{ ...state.history[0], xp:{ trek:17, trail:0, alpinism:2 } }];
+  const report = renderBook("report", { ...state, history });
+  assert.match(report,/Expérience gagnée.*Trek.*\+17 XP.*Alpinisme.*\+2 XP/s);
+  assert.doesNotMatch(report,/\+0 XP/);
+  assert.doesNotMatch(renderBook("report", state), /Expérience gagnée/);
+});
