@@ -1,0 +1,11 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "herisson-competition",
+  "main": "competition.mjs",
+  "compatibility_date": "2026-04-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": { "ORIGIN": "https://pyrenees-3d.vercel.app" },
+  "durable_objects": { "bindings": [{ "name": "COMPETITION", "class_name": "Competition" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Competition"] }]
+}

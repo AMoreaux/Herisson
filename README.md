@@ -408,7 +408,7 @@ Register by email and password, confirm the address, then sign in. **Strava** an
 
 The app verifies the session before loading the home screen or 3D viewer. Sign-out returns to the sign-in screen. Saved tracks use account-specific IndexedDB storage and sync with `public.tracks` under owner-only policies. Existing unscoped browser data stays separate.
 
-The [Aneto race server](docs/competition-aneto.md) checks the player's session on API requests. Open the same invitation with the same account on another device to take over the same runner.
+The [competition server](docs/competition.md) checks the player's session on API requests. Open the same invitation with the same account on another device to take over the same runner.
 
 ## Deploy to Vercel
 

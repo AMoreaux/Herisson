@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import { anetoWorker, WorkerTimeout } from "./aneto-worker.mjs";
+import { competitionWorker, WorkerTimeout } from "./competition-worker.mjs";
 import { SimulationUnavailable } from "./simulation.mjs";
 
 const rows = [[10, 2, 1, 0, 0]];
@@ -28,7 +28,7 @@ function setup(t, { engine = 180, timeoutMs, failFirstLaunch = false } = {}) {
     processes.push(proc);
     return proc;
   }
-  const worker = anetoWorker(engine, { spawn, timeoutMs });
+  const worker = competitionWorker(engine, { spawn, timeoutMs });
   t.after(() => worker.close());
   return { worker, processes };
 }

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { channel } from "node:diagnostics_channel";
-import { anetoWorker } from "../server/aneto-worker.mjs";
+import { competitionWorker } from "../server/competition-worker.mjs";
 import { raceJournal, raceJournalCache } from "../server/commentary.mjs";
 import { races } from "../server/races.mjs";
 import { raceProfile } from "../server/sectors.mjs";
@@ -24,7 +24,7 @@ async function terrain() {
     return { request, rows, bytes: Buffer.byteLength(JSON.stringify(rows)) };
   });
   let transfers = 0, bytes = 0;
-  const worker = anetoWorker(simulationFor("aneto").engine, {
+  const worker = competitionWorker(simulationFor("aneto").engine, {
     spawn(...args) {
       const proc = spawn(...args);
       const write = proc.stdin.write.bind(proc.stdin);

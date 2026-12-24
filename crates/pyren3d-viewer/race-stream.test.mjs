@@ -90,3 +90,54 @@ test("fast races bound refresh traffic and still start on wall time", () => {
   assert.equal(refreshDelay(r, true, false, 0), 2000);
   assert.equal(refreshDelay(r, false, false, 0), 2000);
 });
+
+test("competition socket follows a single bib and recovers via HTTP when it closes", t => {
+  const sockets = [], received = [];
+  let reads = 0;
+  const original = globalThis.WebSocket;
+  t.after(() => { globalThis.WebSocket = original; });
+  globalThis.WebSocket = class {
+    constructor(url, protocols) {
+      this.url = url;
+      this.protocols = protocols;
+      sockets.push(this);
+    }
+    close() { this.closed = true; }
+  };
+  const stream = raceStream(null, value => received.push(value), () => reads++, () => {});
+  const race = { id: "one", phase: "live", me: {}, stream: { url: "wss://competition.fixture.workers.dev/live", ticket: "one" } };
+  stream.follow(race);
+  stream.follow(structuredClone(race));
+  assert.equal(sockets.length, 1);
+  const [ws] = sockets;
+  assert.deepEqual(ws.protocols, ["competition.v1", "one"]);
+  ws.onopen();
+  assert.equal(stream.connected(), true);
+  assert.equal(reads, 1);
+  const send = payload => ws.onmessage({ data: JSON.stringify(payload) });
+  send({ id: "other", rows: [], me: {} });
+  send({ id: "one", rows: [] });
+  send({ id: "one", rows: [{ bib: 1 }], me: {}, bib: 1 });
+  assert.equal(received.length, 1);
+  assert.equal(received[0].rows[0].me, true);
+  send({ id: "one", refresh: true });
+  assert.equal(reads, 2);
+  ws.onclose();
+  assert.equal(stream.connected(), false);
+  stream.follow(race);
+  assert.equal(sockets.length, 2);
+  stream.close();
+  assert.ok(sockets[1].closed);
+});
+
+test("only rejected installed bib cookies retry the historical endpoint", async t => {
+  const { competitionFetch } = await import("./competition-api.js");
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async url => {
+    calls.push(url);
+    return new Response(null, { status: 401 });
+  });
+  await competitionFetch({ headers: { Authorization: "Dossard appareil" } });
+  await competitionFetch({ headers: { Authorization: "Bearer mock" } });
+  assert.deepEqual(calls, ["/api/competition", "/api/aneto", "/api/competition"]);
+});
