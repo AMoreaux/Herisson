@@ -530,6 +530,7 @@ impl Journey {
             .chain(self.events.cap(run.clock_s))
             .chain(env.walk.map(|w| w.speed))
             .reduce(f64::min);
+        self.prepare_benefit(run);
     }
 
     pub(super) fn advance_crossing(&mut self, from: XY, to: XY, walking: bool) -> Ice {

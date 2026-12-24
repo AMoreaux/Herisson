@@ -915,6 +915,10 @@ Le passage au niveau suivant coûte 100 XP multipliés par le niveau actuel. Le 
 | Expert | 30 à 39 | 43 500 |
 | Maître | 40 à 50 | 78 000 |
 
+À partir du niveau 10, la maîtrise réduit progressivement le coût de progression et la sollicitation musculaire dans la discipline pratiquée. Au niveau 50, la réduction du coût atteint 8 points en course et en marche, 5 sur neige ou glacier. La part du coût liée au portage baisse jusqu’à 15 % en trek et 8 % en alpinisme. La masse réelle du sac reste inchangée. Sur le terrain, la charge des jambes baisse au maximum de 10 % ou de 15 % en alpinisme. En paroi, la sollicitation des bras baisse jusqu’à 15 %, celle des jambes aussi sur glace raide. Ces coefficients de jeu ne représentent pas des mesures physiologiques réelles.
+
+La maîtrise réduit certains risques de faux pas, sans supprimer les chutes de pierres, les obligations de matériel ni les limites de cordée. Les effets restent réservés au mode Aventure.
+
 La sauvegarde locale et le point de reprise privé du serveur conservent les points entiers dans `journey.disciplines` et les fractions dans `journey.discipline_fractions`, au millionième de point près. Le moteur en déduit les niveaux, les grades et les seuils. Tant que les quatre totaux sont nuls, le champ reste absent. Les anciennes aventures conservent leurs acquis sans conversion des aptitudes existantes en XP.
 
 ## Explorer et se retrouver

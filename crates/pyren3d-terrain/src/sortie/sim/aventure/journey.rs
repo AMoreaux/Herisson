@@ -369,6 +369,11 @@ impl Journey {
             .walk
             .filter(|_| climbing.is_none() && input.moved_m > 0.)
             .map(|w| w.load(input.slope));
+        if climbing.is_some() {
+            run.rt.adventure_benefit = Default::default();
+        } else {
+            self.prepare_benefit(run);
+        }
         let output = run.step_activity(Motion::Manual(input), climbing);
         run.rt.alpine_load = None;
         if sheltered && output.frame.is_some() && !run.rt.last_load.moving {
