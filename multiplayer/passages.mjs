@@ -1,13 +1,12 @@
-import { peaks, glaciers } from "./terrain.mjs";
+import { peaks, glaciers, relief } from "./terrain.mjs";
 
 const month = new Intl.DateTimeFormat("en", { timeZone: "Europe/Madrid", month: "numeric" });
 const snow = [2050, 2050, 2050, 2050, 2600, 2950, 3200, 3650, 3650, 2950, 2600, 2050];
-const bounds = glaciers.map(([width, altitude, points]) => {
+const bounds = glaciers.map(([id, points]) => {
   const x = points.map((p) => p[0]),
     y = points.map((p) => p[1]);
   return {
-    width,
-    altitude,
+    id,
     points,
     west: Math.min(...x),
     east: Math.max(...x),
@@ -20,6 +19,14 @@ function inside(x, y, { west, east, north, south, points }) {
   let hit = false,
     prev = points.at(-1);
   for (const p of points) {
+    if (
+      x >= Math.min(p[0], prev[0]) &&
+      x <= Math.max(p[0], prev[0]) &&
+      y >= Math.min(p[1], prev[1]) &&
+      y <= Math.max(p[1], prev[1]) &&
+      Math.abs((x - p[0]) * (prev[1] - p[1]) - (y - p[1]) * (prev[0] - p[0])) < 1e-8
+    )
+      return true;
     if (p[1] > y !== prev[1] > y && x < ((prev[0] - p[0]) * (y - p[1])) / (prev[1] - p[1]) + p[0]) hit = !hit;
     prev = p;
   }
@@ -47,21 +54,31 @@ export function gear(pack) {
 // A verified result still needs the independent Rust replay of the route.
 export function passage(a, b, equipment, now) {
   const scene = new Date(Date.UTC(2026, 5, 21) + 6 * (now - Date.UTC(2026, 11, 21)));
-  const steps = Math.max(1, Math.min(64, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y))));
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  const steps = Math.max(1, Math.min(64, Math.ceil(length)));
+  const stride = length / steps;
   let ice = false,
     technical = false,
     minimum = 1;
-  for (let i = 1; i <= steps; i++) {
+  let iceId = a.iceId ?? null,
+    metresOnIce = a.metresOnIce ?? 0;
+  for (let i = 0; i <= steps; i++) {
     const x = a.x + ((b.x - a.x) * i) / steps,
       y = a.y + ((b.y - a.y) * i) / steps;
-    for (const g of bounds)
-      if (inside(x, y, g)) {
-        minimum = Math.max(
-          minimum,
-          g.width > 350 && g.altitude >= snow[Number(month.format(scene)) - 1] ? 3 : 2,
-        );
-        ice = true;
+    const id = bounds.find((g) => inside(x, y, g))?.id ?? null;
+    if (id === null || id !== iceId) metresOnIce = 0;
+    iceId = id;
+    if (id !== null) {
+      ice = true;
+      minimum = Math.max(minimum, 2);
+      if (i > 0) metresOnIce += stride;
+      if (metresOnIce > 350.000001 && minimum < 3) {
+        const cell = Math.floor((x + 10000) / 50) + 400 * Math.floor((y + 10000) / 50);
+        if (!Object.hasOwn(relief, cell)) throw Error("Missing ice cell");
+        if (relief[cell] >= snow[Number(month.format(scene)) - 1]) minimum = 3;
       }
+    }
+    if (!i && length) continue;
     if (Math.hypot(x - 3119.69, y + 2879.35) <= 52) ice = true;
     if (
       [
@@ -78,7 +95,7 @@ export function passage(a, b, equipment, now) {
   }
   const hour = scene.getUTCHours();
   const allowed =
-    (!ice || equipment.ice) && ((!ice && !technical) || equipment.lit || (hour >= 4 && hour <= 21));
+    (!ice || !!equipment.ice) && ((!ice && !technical) || equipment.lit || (hour >= 4 && hour <= 21));
   let crossed = null,
     summit = null,
     closest = Infinity;
@@ -90,5 +107,5 @@ export function passage(a, b, equipment, now) {
     crossed = !gate || Math.hypot(a.x - x, a.y - y) > gate || a.crossed === zone ? zone : null;
     summit = d <= 25 && crossed === zone && b.summit === zone ? zone : null;
   }
-  return { minimum, allowed, summit, crossed };
+  return { minimum, allowed, summit, crossed, iceId, metresOnIce };
 }

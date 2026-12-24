@@ -687,6 +687,7 @@ impl Journey {
         self.events = events::Events::default();
         self.approval = None;
         self.backtrack.clear();
+        self.crossing = Default::default();
     }
 
     fn stationary(pos: [f64; 3]) -> crate::physio::session::StepInput {

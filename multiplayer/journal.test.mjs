@@ -11,6 +11,8 @@ import { modules } from "./fixture.mjs";
 import { cdn } from "../scripts/public-assets.mjs";
 import { adventure } from "../server/adventure.mjs";
 import { admission } from "../server/adventure-cloud.mjs";
+import { passage } from "./passages.mjs";
+import { parties } from "./teams.mjs";
 import { complete, evidence } from "./scores.mjs";
 
 const edge = "https://test.massif.workers.dev";
@@ -602,4 +604,49 @@ test("solo traverses stay private and publish without a trace, a pack or an owne
   assert((await action("remove", 1)).conflict);
   await assert.rejects(action("share", 2));
   assert.equal((await action("remove", 2)).board.length, 0);
+});
+
+// Same positions, calendar and distances as scripts/test-adventure-glacier.sql.
+test("only consecutive metres on the same glacier raise the local minimum", () => {
+  const winter = Date.parse("2026-11-24T01:50Z");
+  const summer = Date.parse("2026-12-29T09:50Z");
+  const gear = { lit: true, ice: true };
+  const a = { x: 3200, y: -2400 },
+    b = { x: 3204, y: -2400 };
+  const r = passage(a, b, gear, winter);
+  assert.equal(r.metresOnIce, 4);
+  assert.equal(r.minimum, 2);
+  assert.equal(passage(a, b, { lit: true }, winter).allowed, false);
+  const limit = passage({ ...b, iceId: r.iceId, metresOnIce: 346 }, a, gear, winter);
+  assert.equal(limit.metresOnIce, 350);
+  assert.equal(limit.minimum, 2);
+  assert.equal(passage({ ...a, ...limit }, a, gear, winter).metresOnIce, 350);
+  const long = passage({ ...a, ...limit }, b, gear, winter);
+  assert.equal(long.minimum, 3);
+  assert.equal(passage({ ...b, ...long }, a, gear, summer).minimum, 2);
+  const exit = passage({ x: 3250, y: -3214, ...long }, { x: 3305, y: -3214 }, gear, winter);
+  assert.equal(exit.iceId, null);
+  assert.equal(exit.metresOnIce, 0);
+});
+
+test("the party measures its own glacier strides and rejects jumps before updating the counter", () => {
+  const owner = id(), avatar = id();
+  const db = {
+    online: new Map([[owner, { id: avatar }]]),
+    teams: [{ members: [{ owner, id: avatar, x: 3200, y: -2400 }], offers: [] }],
+    get: () => ({ payload: '{"pack":{}}' }),
+    put() {},
+  };
+  const now = Date.parse("2026-11-24T01:50Z");
+  const ping = (x, seconds) =>
+    parties(db, owner, { x, y: -2400, metresOnIce: 9999 }, { op: "ping" }, now + seconds * 1000);
+  assert.equal(ping(3200, 0).minimum, 2);
+  ping(3202, 1);
+  db.teams = structuredClone(db.teams);
+  ping(3202, 5);
+  assert.throws(() => ping(3300, 8), /trop éloignée/);
+  const response = ping(3200, 9);
+  assert.equal(db.teams[0].members[0].metresOnIce, 4);
+  assert.equal(response.minimum, 2);
+  assert(!("metresOnIce" in response.members[0]));
 });

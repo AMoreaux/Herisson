@@ -395,9 +395,7 @@ impl App {
                     known
                         .as_ref()
                         .is_none_or(|cells| a.atlas.known_line(cells, line))
-                        && line
-                            .windows(2)
-                            .all(|w| a.journey.blocked(&a.physio.run, w[0], w[1]).is_none())
+                        && a.journey.blocked_path(line).is_none()
                 };
                 if let Some(line) = crate::adventure_route::reroute(
                     &world,

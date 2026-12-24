@@ -11,6 +11,16 @@ export function setText(element, value) {
 }
 export const drops = (n) => num(n) + " goutte" + (n === 1 ? "" : "s");
 export const metres = (n) => (n >= 1000 ? num(n / 1000, 2) + " km" : num(n) + " m");
+export function iceDistance(gate) {
+  if (!gate?.crossingM && !gate?.iceDoneM) return "";
+  const parts = [];
+  if (gate.iceDoneM) parts.push(metres(gate.iceDoneM) + " déjà parcourus sur ce glacier");
+  if (gate.crossingM) parts.push(metres(gate.crossingM) + " sur les emprises de glace à venir");
+  if (gate.longestIceM && (gate.iceDoneM || gate.longestIceM !== gate.crossingM))
+    parts.push("Plus longue traversée continue · " + metres(gate.longestIceM));
+  return note(parts.join(". ") + ".");
+}
+
 export const clock = (s) =>
   [Math.floor(s / 3600), Math.floor(s / 60) % 60, Math.floor(s) % 60]
     .slice(s >= 3600 ? 0 : 1)

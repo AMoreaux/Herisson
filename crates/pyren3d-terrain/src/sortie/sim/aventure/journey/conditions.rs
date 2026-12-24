@@ -8,7 +8,8 @@ use crate::{
     sun::{solar_position, utc_to_madrid, ANETO_LAT_DEG, ANETO_LON_DEG},
 };
 mod terrain;
-use terrain::{distance, reference, samples, Route, XY};
+pub(super) use terrain::Crossing;
+use terrain::{distance, reference, samples, stride, Route, XY};
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -135,11 +136,11 @@ impl Environment {
         }
     }
 
-    fn traverse(self, z: f64, theta: f64, length: f64, north: bool) -> Requirement {
+    fn traverse(self, z: f64, theta: f64, ice_m: Option<f64>, north: bool) -> Requirement {
         let snow = self.snow(z, north);
         let seasonal = matches!(self.month, 11 | 12 | 1..=4);
         let fresh = self.snow_cm >= 1. && z >= self.freezing_m.unwrap_or(2000.) - 250.;
-        let winter = if length > 0. {
+        let winter = if ice_m.is_some() {
             Winter::Glacier
         } else if snow && (fresh || seasonal) {
             Winter::Snow
@@ -155,9 +156,9 @@ impl Environment {
                 theta_deg: theta,
             },
         );
-        let minimum = if length <= 0. {
+        let minimum = if ice_m.is_none() {
             1
-        } else if length > 350. && (snow || self.estimated) {
+        } else if ice_m.is_some_and(terrain::long_crossing) && (snow || self.estimated) {
             3
         } else {
             2
@@ -165,15 +166,15 @@ impl Environment {
         Requirement {
             minimum,
             closed: self.storm,
-            light: if length > 0. || theta > 30. {
+            light: if ice_m.is_some() || theta > 30. {
                 self.night_level()
             } else {
                 0
             },
-            ice: length > 0.,
+            ice: ice_m.is_some(),
             crampons: need >= Need::Crampons,
             axe: need >= Need::Piolet,
-            surface: match (length > 0., snow) {
+            surface: match (ice_m.is_some(), snow) {
                 (true, true) => "Glacier enneigé",
                 (true, false) => "Glace découverte",
                 (false, true) if fresh => "Neige fraîche",
@@ -182,9 +183,8 @@ impl Environment {
                 (false, false) => "Rocher",
             },
             passage: "Traversée",
-            snow_gear: length <= 0. && need >= Need::Crampons,
-            snow_axe: length <= 0. && need >= Need::Piolet,
-            ..Default::default()
+            snow_gear: ice_m.is_none() && need >= Need::Crampons,
+            snow_axe: ice_m.is_none() && need >= Need::Piolet,
         }
     }
 }
@@ -196,7 +196,6 @@ struct Requirement {
     ice: bool,
     snow_gear: bool,
     snow_axe: bool,
-    estimated_crossing: bool,
     crampons: bool,
     axe: bool,
     closed: bool,
@@ -214,7 +213,6 @@ impl Requirement {
         self.minimum = self.minimum.max(other.minimum);
         self.light = self.light.max(other.light);
         self.ice |= other.ice;
-        self.estimated_crossing |= other.estimated_crossing;
         self.snow_gear |= other.snow_gear;
         self.snow_axe |= other.snow_axe;
         self.crampons |= other.crampons;
@@ -309,7 +307,7 @@ impl Requirement {
             "partyIce":self.ice, "partyLight":party_light,
             "crampons":self.crampons || self.ice,"reason":self.reason(env),"partyAdvice":party_advice,"advice":self.advice(env,run.equip()),"passage":self.passage,"surface":self.surface,
             "estimated":env.estimated,"weatherAt":env.last_weather_s,"weatherState":env.weather,
-            "estimatedCrossing":self.estimated_crossing,"closed":self.closed,"reference":"2026-12-15"})
+            "closed":self.closed,"reference":"2026-12-15"})
     }
 }
 
@@ -367,11 +365,13 @@ impl Environment {
         }
         if let Some(i) = c.glacier {
             let g = &reference().contours[i];
-            let profile = g.profile;
-            let mut obstacle =
-                self.traverse(profile.alt, profile.slope, profile.span, profile.north);
+            let mut obstacle = self.traverse(
+                f64::from(c.altitude) * 20.,
+                f64::from(c.terrain & 127),
+                Some(c.ice_m),
+                c.terrain & 128 != 0,
+            );
             obstacle.passage = &g.name;
-            obstacle.estimated_crossing = !profile.mapped;
             req.combine(obstacle);
         }
         if c.col {
@@ -393,7 +393,7 @@ impl Environment {
             let (z, north) = (f64::from(c.altitude) * 20., c.terrain & 128 != 0);
             let theta = f64::from(c.terrain & 127);
             if self.snow(z, north) || theta > 35. {
-                let mut obs = self.traverse(z, theta, 0., north);
+                let mut obs = self.traverse(z, theta, None, north);
                 obs.passage = if self.snow(z, north) {
                     "Versant enneigé"
                 } else {
@@ -405,9 +405,8 @@ impl Environment {
         req
     }
 
-    fn at(self, p: XY) -> (Requirement, f64) {
+    fn at(self, p: XY, c: terrain::Control) -> (Requirement, f64) {
         let map = reference();
-        let c = map.control(p);
         let radius = if let Some(i) = c.ridge {
             distance(p, map.summits[i])
         } else if let Some(i) = c.glacier {
@@ -508,12 +507,21 @@ impl Journey {
             .reduce(f64::min);
     }
 
+    pub(super) fn advance_crossing(&mut self, from: XY, to: XY) {
+        let map = reference();
+        let step = stride(from, to);
+        self.crossing.probe(map, from, 0.);
+        for point in samples(from, to) {
+            self.crossing.probe(map, point, step);
+        }
+    }
+
     /// The local trace starts at the last solo point. If an obligation
     /// increases, retreat by the way actually walked, including bends
     /// locally directed towards a summit. Never record the rescue jump.
     pub(super) fn record_path(&mut self, p: XY, _run: &Sortie) {
         let env = self.environment;
-        let gate = env.at(p).0;
+        let gate = env.evaluate(self.crossing.probe(reference(), p, 0.));
         if gate.passage.is_empty() {
             self.backtrack.clear();
             self.backtrack.push(p);
@@ -552,8 +560,10 @@ impl Journey {
             return Err("Segment hors du massif".into());
         }
         let env = self.environment;
-        for p in std::iter::once(from).chain(samples(from, to)) {
-            let gate = env.at(p).0;
+        let mut ice = self.crossing;
+        let step = stride(from, to);
+        for (i, p) in std::iter::once(from).chain(samples(from, to)).enumerate() {
+            let gate = env.evaluate(ice.probe(reference(), p, if i == 0 { 0. } else { step }));
             if let Some(reason) = gate.reason(env) {
                 return Err(format!("{} · {reason}", gate.passage));
             }
@@ -564,11 +574,22 @@ impl Journey {
     /// An already committed player caught by worsening conditions can
     /// retreat from the summit, but cannot move deeper into a locked zone.
     pub fn blocked(&self, _run: &Sortie, from: XY, to: XY) -> Option<String> {
+        self.blocked_path(&[from, to])
+    }
+
+    pub fn blocked_path(&self, path: &[XY]) -> Option<String> {
+        let mut ice = self.crossing;
+        path.windows(2)
+            .find_map(|w| self.blocked_segment(&mut ice, w[0], w[1]))
+    }
+
+    fn blocked_segment(&self, ice: &mut Crossing, from: XY, to: XY) -> Option<String> {
         let env = self.environment;
-        let (start, mut radius) = env.at(from);
+        let step = stride(from, to);
+        let (start, mut radius) = env.at(from, ice.probe(reference(), from, 0.));
         let mut retreating = start.reason(env).is_some();
         for point in samples(from, to) {
-            let (gate, d) = env.at(point);
+            let (gate, d) = env.at(point, ice.probe(reference(), point, step));
             if let Some(reason) = gate.reason(env) {
                 // A short entry may have only the last safe breadcrumb.
                 // With no trace, a radial escape cannot enter a new gate.
@@ -578,7 +599,13 @@ impl Journey {
                     .map_or(start.passage == gate.passage && d >= radius, |previous| {
                         distance(point, previous) <= distance(from, previous) + 1e-6
                     });
-                if !retreating || !reversing {
+                // Do not trap a pair at 350 m. A return along the recorded
+                // path remains possible locally, but never earns a ranked pass.
+                let returning = start.ice
+                    && start.passage == gate.passage
+                    && gate.minimum == 3
+                    && self.retreat().is_some();
+                if !(retreating || returning) || !reversing {
                     return Some(format!("{} · {reason}", gate.passage));
                 }
                 radius = d;
@@ -592,7 +619,8 @@ impl Journey {
     /// Only send a negative signal. The server independently checks saved gear.
     pub fn party_gate(&self, run: &Sortie, point: XY) -> Value {
         let env = self.environment;
-        let gate = env.evaluate(reference().control(point));
+        let mut ice = self.crossing;
+        let gate = env.evaluate(ice.probe(reference(), point, 0.));
         let blocked = gate.reason(env).is_some() || gate.party_equipment(env, run).1.is_some();
         json!({"minimum":gate.minimum.max(1),"reason":blocked.then_some("blocked")})
     }
@@ -621,17 +649,24 @@ impl Journey {
     fn route_checks(&self, run: &Sortie, path: &[XY]) -> (Value, Requirement) {
         let env = self.environment;
         let mut req = Requirement::default();
+        let mut ice = self.crossing;
+        let mut longest: f64 = 0.;
+        let mut completed = 0.;
         let mut crossing = 0.;
         let mut distance_m = 0.;
         let mut obstacle = None;
         let mut last = None;
         let mut probe = |p: XY, stride: f64| {
-            let control = reference().control(p);
+            let control = ice.probe(reference(), p, stride);
+            if last.is_none() {
+                completed = control.ice_m;
+            }
+            longest = longest.max(control.ice_m);
             distance_m += stride;
             if control.glacier.is_some() {
                 crossing += stride;
             }
-            if last != Some(control) {
+            if last.is_none_or(|c: terrain::Control| !c.same_section(control)) {
                 let gate = env.evaluate(control);
                 req.combine(gate);
                 if obstacle.is_none() {
@@ -648,14 +683,16 @@ impl Journey {
             probe(first, 0.);
         }
         for pair in path.windows(2) {
-            let d = distance(pair[0], pair[1]);
+            let step = stride(pair[0], pair[1]);
             for p in samples(pair[0], pair[1]) {
-                probe(p, d / d.ceil().max(1.));
+                probe(p, step);
             }
         }
         let mut info = req.ui(env, run);
         info["firstBlock"] = json!(obstacle);
         info["crossingM"] = json!(crossing.round());
+        info["longestIceM"] = json!(longest.round());
+        info["iceDoneM"] = json!(completed.round());
         (info, req)
     }
 
@@ -685,7 +722,7 @@ impl Journey {
                 }),
             e,
         );
-        let (req, steep) = best.unwrap_or_else(|| (env.at(point).0, 0));
+        let (req, steep) = best.unwrap_or_else(|| (env.evaluate(reference().control(point)), 0));
         let mut info = req.ui(env, run);
         info["approaches"] = json!(count);
         info["steepM"] = json!(steep);
@@ -711,6 +748,7 @@ impl Journey {
             info["target"] = json!(format!("sommet:node/{}", route.summit));
             info["distanceM"] = json!(route.length_m.round());
             info["crossingM"] = json!(route.crossing_m.round());
+            info["longestIceM"] = json!(route.longest_m.round());
             info["slope"] = json!(route.max_slope);
             info["steepM"] = json!(route.steep_m);
             info["unresolvedM"] = json!(route.unresolved_m);
@@ -824,9 +862,9 @@ mod tests {
             }
         }
         let env = j.environment;
-        let snow = env.traverse(3800., 41., 0., true);
+        let snow = env.traverse(3800., 41., None, true);
         assert!(snow.axe && snow.crampons && snow.minimum == 1);
-        let bare = env.traverse(3200., 39., 750., true);
+        let bare = env.traverse(3200., 39., Some(750.), true);
         assert_eq!(bare.minimum, 2);
         j.environment.party = 2;
         assert!(bare.reason(j.environment).is_none());
@@ -835,7 +873,10 @@ mod tests {
             .unwrap()
             .contains("Crampons"));
         j.environment.estimated = true;
-        assert_eq!(j.environment.traverse(3200., 39., 750., true).minimum, 3);
+        assert_eq!(
+            j.environment.traverse(3200., 39., Some(750.), true).minimum,
+            3
+        );
         j.environment.storm = true;
         assert!(j
             .passages(&run)
