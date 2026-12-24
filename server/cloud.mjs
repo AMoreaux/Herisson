@@ -119,18 +119,26 @@ export function production({ secret, vapid, endpoint }, call, options = {}) {
   };
 }
 
+// Reuse existing push keys inside Vercel without exporting the legacy
+// journal credential or giving Cloudflare access to the VAPID private key.
+export function competitionSettings(env) {
+  if (env.COMPETITION_CONFIG === undefined)
+    return env.ANETO_CONFIG ? JSON.parse(env.ANETO_CONFIG) : null;
+  const settings = JSON.parse(env.COMPETITION_CONFIG);
+  if (!settings.endpoint) throw Error("Adresse Cloudflare de compétition absente.");
+  if (!settings.vapid && env.ANETO_CONFIG) settings.vapid = JSON.parse(env.ANETO_CONFIG).vapid;
+  return settings;
+}
+
 let service;
 export default async function handle(req, res) {
-  const config = process.env.COMPETITION_CONFIG ?? process.env.ANETO_CONFIG;
-  if (!config) {
-    res.statusCode = 503;
-    res.end();
-    return;
-  }
   if (!service) {
-    const settings = JSON.parse(config);
-    if (process.env.COMPETITION_CONFIG !== undefined && !settings.endpoint)
-      throw Error("Adresse Cloudflare de compétition absente.");
+    const settings = competitionSettings(process.env);
+    if (!settings) {
+      res.statusCode = 503;
+      res.end();
+      return;
+    }
     service = production(settings);
   }
   return service.handle(req, res);
