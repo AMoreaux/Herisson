@@ -1,6 +1,6 @@
 # Aventure · Recette de la branche
 
-Le [parcours de prise en main](aventure-marche.md) décrit les commandes. Le [plan de livraison](https://github.com/AMoreaux/Herisson/blob/codex/spec-aventure-v1/docs/aventure-livraison.md) fixe les scénarios A à I et distingue les mesures locales des critères d’ouverture. Les essais suivants utilisent uniquement des profils fictifs, des fichiers locaux et des bases jetables.
+Le [parcours de prise en main](aventure-marche.md) décrit les commandes. Le [plan de livraison](aventure-livraison.md) décrit les scénarios initiaux A à I et distingue les mesures locales des critères d’ouverture. Les essais suivants utilisent uniquement des profils fictifs, des fichiers locaux et des bases jetables.
 
 ## Reproduire l’arrivée au refuge
 
@@ -685,6 +685,6 @@ Les médianes et les 95es percentiles incluent les échanges avec le binaire et 
 
 ## Avant ouverture
 
-- Rejouer le [test de charge](https://github.com/AMoreaux/Herisson/blob/codex/spec-aventure-v1/docs/aventure-livraison.md#test-de-charge) pendant 30 minutes avec dix comptes autorisés sur une instance de test, un réseau réel et des téléphones physiques. Mesurer aussi la fluidité, les reconnexions, la consommation Realtime et le coût. Aucun essai local ne valide la capacité à 100 joueurs.
+- Rejouer le [test de charge](aventure-livraison.md#test-de-charge) pendant 30 minutes avec dix comptes autorisés sur une instance de test, un réseau réel et des téléphones physiques. Mesurer aussi la fluidité, les reconnexions, la consommation Realtime et le coût. Aucun essai local ne valide la capacité à 100 joueurs.
 - Examiner les [262 approches de 101 sommets](aventure-conditions.md), notamment les sept variantes dont la pente demande une vérification manuelle. Pour les 327 autres sommets, le contrôle d’arrivée est local. Il ne garantit pas de liaison depuis le départ. Les contrôles utilisent 19 contours de glaciers archivés et cinq zones finales réservées aux cordées.
 - Appliquer les [sept migrations et la configuration du suivi](supabase-auth.md#10-suivi-vérifié-daventure) sur l’instance de test. Vérifier la reprise et le retrait des consentements entre deux appareils. Les essais locaux laissent toutes les instances distantes intactes.
