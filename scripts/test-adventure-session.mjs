@@ -89,7 +89,9 @@ try {
         if (f.p_action === "renew") return Response.json({ revision: 0, busy: true });
         if (f.p_action === "claim")
           return Response.json({ revision: 3, id: receipt.id, write: "old", payload: base });
-        return Response.json({ revision: 4, id: receipt.id, write: f.p_write, payload: f.p_payload });
+        const sha = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(f.p_payload));
+        const payloadSha256 = Array.from(new Uint8Array(sha), b => b.toString(16).padStart(2, "0")).join("");
+        return Response.json({ revision: 4, id: receipt.id, write: f.p_write, conflict: false, payloadSha256 });
       };
       window.game = await start();
     });
