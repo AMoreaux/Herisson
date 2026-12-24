@@ -216,8 +216,11 @@ class Client:
     def run(self, start, steady, total):
         rows = []
         _, _, _, _, gesture = ROUTES[self.group.start]
+        # Do not compress two 7 m moves into the same server instant
+        # when a CI runner wakes late. Keep the 400 ms target otherwise.
+        last_response = 0.
         for tick in range(total):
-            time.sleep(max(0, start + tick * PERIOD - time.monotonic()))
+            time.sleep(max(0, max(start + tick * PERIOD, last_response + 0.06) - time.monotonic()))
             if self.number == 1:
                 if tick == steady:
                     self.db.close()
@@ -232,6 +235,7 @@ class Client:
                 check(self.renew() == self.seat, "Seat renewal failed")
             kwargs = {"op": "gesture", "gesture": gesture} if self.leader and tick == 4 else {}
             response, ms = self.send(distance=tick * (7 if steady == 20 else 1), **kwargs)
+            last_response = time.monotonic()
             check(response["self"] == self.avatar, "Wrong recipient")
             check([m["id"] for m in response["members"]] == self.members, "Roster mismatch")
             for member in response["members"]:

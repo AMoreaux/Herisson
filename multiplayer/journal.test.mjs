@@ -776,3 +776,60 @@ test("party lamps follow the sun on ice, Coronas and ridges only", () => {
     assert.equal(passage(valley, valley, {}, now).allowed, true);
   }
 });
+
+test("a local closure survives a stationary reconnection until the party backtracks", () => {
+  const owner = id(), avatar = id();
+  const db = {
+    online: new Map([[owner, { id: avatar }]]),
+    teams: [{ members: [{ owner, id: avatar, x: 200, y: 2300 }], offers: [] }],
+    get: () => ({ payload: '{"pack":{}}' }),
+    put() {},
+  };
+  const ping = (x, seconds, gate = {}) =>
+    parties(db, owner, { x, y: 2300, gate }, { op: "ping" }, 100000 + seconds * 1000);
+  assert.deepEqual(ping(202, 1, { reason: "blocked" }).retry, [200, 2300]);
+  db.teams = structuredClone(db.teams);
+  assert.deepEqual(ping(202, 7).retry, [200, 2300]);
+  assert.deepEqual(ping(203, 8).retry, [200, 2300]);
+  assert.equal(ping(200, 9).retry, undefined);
+  assert.deepEqual(ping(202, 10, { minimum: 3 }).retry, [200, 2300]);
+});
+
+for (const size of [2, 3]) test(`glacier approach, reconnect and summit receipt for ${size}`, () => {
+  let now = Date.UTC(2026, 11, 28, 2);
+  const summit = "sommet:node/4252339778";
+  const members = Array.from({ length: size }, () => ({
+    owner: id(), id: id(), x: 2900, y: -2500, seen: now, tied: true, harness: true, rope: true, allowed: true,
+  }));
+  const worn = { slot: "worn", carried: 1 };
+  const payload = JSON.stringify({ pack: { light: 1, stock: {
+    baudrier: worn, "corde-30": { slot: "bag", carried: 1 },
+    "frontale-compacte": { ...worn, charge: 1 }, "petzl-irvis-leverlock-fil": worn,
+    "petzl-gully-45-panne": { slot: "hand", carried: 1 },
+  } } });
+  const db = {
+    online: new Map(members.map(m => [m.owner, { id: m.id, until: now + 600000 }])),
+    teams: [{ members, offers: [] }], get: () => ({ payload }), put() {},
+  };
+  const ping = (m, x, y) => parties(db, m.owner, { x, y, harness: true, rope: 1, summit }, { op: "ping" }, now);
+  let result;
+  for (const [x, y] of [[3070, -2500], [3251, -2500], [3415, -3205]]) {
+    const { x: a, y: b } = members[0];
+    const n = Math.ceil(Math.hypot(x - a, y - b) / 4);
+    for (let i = 1; i <= n; i++) {
+      now += 400;
+      for (const m of members) {
+        result = ping(m, a + (x - a) * i / n, b + (y - b) * i / n);
+        assert.equal(result.incomplete, false);
+      }
+    }
+    if (x === 3070) {
+      now += 4000;
+      assert.equal(ping(members[0], x, y).paused, true);
+      for (const m of members) result = ping(m, x, y);
+      assert.equal(result.confirmed, true);
+    }
+  }
+  assert.ok(result.receipt);
+  assert.equal(result.approved, summit);
+});
