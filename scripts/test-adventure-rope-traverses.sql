@@ -102,6 +102,31 @@ begin
         raise sqlstate 'P0099';
     exception when sqlstate 'P0099' then null;
     end;
+    -- A's reconnect takes 75 s, B's first 4 s of walking would have
+    -- expired before A can verify its stop. Keep only the pending interval.
+    begin
+        update adventure_private.live set at_ms=ms-75000 where owner_id=a;
+        insert into adventure_private.links values(g,a,b,ms-80000,ms-75000);
+        insert into adventure_private.tracks values
+            (a,token::uuid,jsonb_build_array(jsonb_build_array(ms-75000,2,2)));
+        perform adventure_private.tether(g,token,b,jsonb_build_array(
+            jsonb_build_array(ms-60000,17,2),jsonb_build_array(ms-56000,12,2)),30,ms-55000);
+        perform adventure_private.tether(g,token,b,jsonb_build_array(
+            jsonb_build_array(ms-2000,12,2),jsonb_build_array(ms-1000,12,2)),30,ms);
+        assert (select jsonb_array_length(points)=4 from adventure_private.tracks where owner_id=b);
+        assert (select prior='{}' and last_ms=ms-75000 from adventure_private.links where party=g);
+        perform adventure_private.check_idle_rope(g,token::uuid,a,'[2,2]',ms-75000,ms,30);
+        assert (select prior @> int8range(ms-60000,ms-56000,'[]')
+            and not prior @> (ms-30000) from adventure_private.links where party=g);
+        update adventure_private.live set at_ms=ms where owner_id=a;
+        perform adventure_private.tether(g,token,b,jsonb_build_array(jsonb_build_array(ms,12,2)),30,ms);
+        assert (select jsonb_array_length(points)=3 from adventure_private.tracks where owner_id=b);
+        update adventure_private.live set at_ms=ms-200000 where owner_id=a;
+        perform adventure_private.tether(g,token,b,jsonb_build_array(jsonb_build_array(ms+181000,12,2)),30,ms+181000);
+        assert (select jsonb_array_length(points)=1 from adventure_private.tracks where owner_id=b);
+        raise sqlstate 'P0099';
+    exception when sqlstate 'P0099' then null;
+    end;
     -- Untying is a real change, even if a heartbeat is late too.
     update public.adventure_party_members set tied=false,seen=clock_timestamp()-interval '10 seconds'
         where owner_id=b;
