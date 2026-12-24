@@ -1,7 +1,7 @@
 //! Contact correction after the walking, climbing and recovery clips have
 //! been combined. All points here are in metres in the runner's frame.
 use super::{
-    footholds::{sole_tilt, Boot, TOE},
+    footholds::{lower_step, sole_tilt, Boot, TOE},
     Footholds, Pose, Rig,
 };
 use crate::vegetation::smoothstep;
@@ -109,6 +109,13 @@ impl Rig {
         };
         let hill = gradient(Vec3::ZERO, 0.4);
         let steep = smoothstep(0.22, 0.68, hill.length());
+        // Keep the ankle aligned while pausing to breathe or free a hand,
+        // even when the climbing stride and its anchors are inactive.
+        let brace = if contacts.is_some() {
+            support * smoothstep(0.35, 0.68, hill.z)
+        } else {
+            0.
+        };
         let mut contacts = contacts.and_then(|(feet, model)| {
             if let Some(step) = step.filter(|_| steep > 0.) {
                 Some((feet, model, step))
@@ -163,10 +170,11 @@ impl Rig {
             turned = Some(self.globals(pose));
         }
         let body = turned.as_deref().unwrap_or(&before);
-        let reach = self.legs.map(|leg| {
+        let lengths = self.legs.map(|leg| {
             let knee = at(leg.calf);
-            0.985 * (at(leg.thigh).distance(knee) + knee.distance(at(leg.foot)))
+            [at(leg.thigh).distance(knee), knee.distance(at(leg.foot))]
         });
+        let reach = lengths.map(|[a, b]| 0.985 * (a + b));
         if let (Some(boots), Some((feet, _, step))) = (&mut boots, contacts) {
             // Soften the knees at each handover. Both toes can be planted
             // together, so apply the stricter height limit to the whole rig.
@@ -223,8 +231,22 @@ impl Rig {
             };
             let mut tilt = boot.map_or_else(|| sole_tilt(gradient(ankle, 0.09)), |b| b.tilt);
             let mut target = sole(boot.map_or(ankle, |b| b.ankle), tilt);
-            // Shorten an unreachable stride along the slope before the knee locks.
             let hip = body[leg.thigh].w_axis.truncate() + shift;
+            // Open the knee as the climbing pose takes over from walking.
+            let weight = brace.max(step.filter(|_| boot.is_some()).map_or(0., |s| s.weight));
+            let spread = side * (0.26 + 0.86 * weight);
+            if weight > 0. {
+                let mut toe = target + tilt * TOE;
+                if boot.is_none() {
+                    toe = toe.lerp(lower_step(toe, &ground), weight);
+                    toe.y = ground(toe.x, toe.z) + lift;
+                }
+                let pitch = boot.map_or(0., |b| b.pitch);
+                let roll = ankle_roll(hip, toe, tilt, pitch, spread, lengths[i]);
+                tilt *= Quat::from_rotation_x(roll * weight);
+                target = sole(toe - tilt * TOE, tilt);
+            }
+            // Shorten an unreachable stride along the slope before the knee locks.
             let reach = reach[i];
             if hip.distance(target) > reach {
                 let closer = shorten_step(hip, target, tilt * Vec3::Y, reach);
@@ -234,10 +256,7 @@ impl Rig {
                 target = sole(closer, tilt);
             }
             // Bend in the direction of the toes even when the pelvis shifts sideways.
-            let axis = (target - hip).normalize_or(-Vec3::Y);
-            let forward = axis.cross(Vec3::X).normalize_or(Vec3::Z);
-            let outward = forward.cross(axis) * side;
-            let pole = forward + 0.26 * outward;
+            let pole = knee_pole(hip, target, spread);
             self.reach_for(pose, [leg.thigh, leg.calf, leg.foot], target, pole, steep);
             let mut g = self.globals(pose);
             let rotation = knee_clearance(
@@ -310,6 +329,51 @@ impl Rig {
         }
         transfer
     }
+}
+
+/// Keep the sole close to level before the heel presses or lifts. On a
+/// high step the shin can still fold against the boot. Predict the knee
+/// with the same two-bone solve as the final pose, pivoting only about
+/// the toe until the shin makes at least 59 degrees with the sole.
+fn ankle_roll(
+    hip: Vec3,
+    toe: Vec3,
+    base: Quat,
+    gesture: f32,
+    spread: f32,
+    lengths: [f32; 2],
+) -> f32 {
+    let fits = |roll: f32| {
+        let tilt = base * Quat::from_rotation_x(roll);
+        let ankle = toe - tilt * TOE;
+        let pole = knee_pole(hip, ankle, spread);
+        let knee = Rig::joint_target(hip, ankle, pole, lengths);
+        (knee - ankle).normalize_or(Vec3::Y).dot(tilt * Vec3::Z) <= 0.54_f32.sin()
+    };
+    let pitch = (base * Vec3::Z).y.clamp(-1., 1.).asin();
+    let mut lo = (pitch + gesture - 0.08).max(0.);
+    if fits(lo) {
+        return lo;
+    }
+    let mut hi = (pitch + 0.85).max(lo);
+    for _ in 0..8 {
+        let mid = 0.5 * (lo + hi);
+        if fits(mid) {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    hi
+}
+
+fn knee_pole(hip: Vec3, target: Vec3, spread: f32) -> Vec3 {
+    let axis = (target - hip).normalize_or(-Vec3::Y);
+    let forward = axis.cross(Vec3::X).normalize_or(Vec3::Z);
+    let space = smoothstep(0.14, 0.32, hip.distance(target));
+    let spread = spread.clamp(-0.4, 0.4) * (1. - space) + spread * space;
+    let outward = forward.cross(axis) * spread;
+    forward + outward
 }
 
 /// Project the reachable part of the leg onto the local shoe plane.

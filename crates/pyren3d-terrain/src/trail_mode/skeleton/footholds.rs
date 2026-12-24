@@ -19,6 +19,7 @@ pub(super) struct Boot {
     pub tilt: Quat,
     pub lock: f32,
     pub lift: f32,
+    pub pitch: f32,
 }
 
 impl Boot {
@@ -43,6 +44,20 @@ impl Boot {
 pub(super) fn sole_tilt(slope: Vec3) -> Quat {
     let normal = (Vec3::Y - slope.clamp_length_max(1.6)).normalize();
     Quat::from_rotation_arc(Vec3::Y, normal)
+}
+
+// Reserve room for the lifted sole and bent knee. Move the search
+// downhill along the slab instead of clamping the height in mid-rock.
+pub(super) fn lower_step(mut toe: Vec3, ground: &impl Fn(f32, f32) -> f32) -> Vec3 {
+    for _ in 0..3 {
+        let y = ground(toe.x, toe.z);
+        if y <= 0.34 {
+            break;
+        }
+        let rise = (y - ground(toe.x, toe.z - 0.1)) * 10.;
+        toe.z -= ((y - 0.34) / rise.max(0.7)).min(0.13);
+    }
+    toe
 }
 
 // Prefer a shallow patch wide enough for the toe, with a lip below it.
@@ -92,7 +107,7 @@ impl Footholds {
             let t = cycle(step.phase);
             let ankle = ankles[i];
             let flat = sole_tilt(gradient(ankle, 0.09));
-            let toe = ankle + flat * TOE;
+            let toe = lower_step(ankle + flat * TOE, ground);
 
             // Sweep out, touch toe first and make a short second press
             // before loading the leg. Roll over the same toe at push-off.
@@ -102,8 +117,8 @@ impl Footholds {
             let lift = smoothstep(0.50, 0.60, t) - smoothstep(0.91, 0.98, t);
             let feel = smoothstep(0.78, 0.94, t) + 1. - smoothstep(0., 0.06, t);
             let press = smoothstep(0.06, 0.09, t) - smoothstep(0.09, 0.14, t);
-            let roll = smoothstep(0.30, 0.48, t) - smoothstep(0.50, 0.64, t);
-            let pitch = (0.19 * feel + 0.07 * press + 0.31 * roll) * step.weight;
+            let roll = smoothstep(0.30, 0.45, t) - smoothstep(0.50, 0.64, t);
+            let pitch = (0.19 * feel + 0.11 * press + 0.54 * roll) * step.weight;
             let turn = Quat::from_rotation_x(pitch);
 
             // Start looking only on approach. A slow frame may skip the
@@ -154,6 +169,7 @@ impl Footholds {
                 ankle: pivot - tilt * TOE,
                 tilt,
                 lock,
+                pitch,
                 lift: 0.07 * lift * step.weight,
             }
         })

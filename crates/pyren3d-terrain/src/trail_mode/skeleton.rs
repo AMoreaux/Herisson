@@ -929,19 +929,23 @@ impl Rig {
         );
     }
 
-    /// The pole points towards the outside of a bent elbow or knee. Solve
-    /// the triangle explicitly for the deep flexion needed near the ground.
-    fn reach_for(&self, pose: &mut Pose, chain: [usize; 3], target: Vec3, pole: Vec3, blend: f32) {
-        let g = self.globals(pose);
-        let [a, b, c] = chain.map(|j| g[j].w_axis.truncate());
-        let (upper, lower) = (a.distance(b), b.distance(c));
+    fn joint_target(a: Vec3, target: Vec3, pole: Vec3, [upper, lower]: [f32; 2]) -> Vec3 {
         let axis = (target - a).normalize_or(-Vec3::Y);
         let distance = a
             .distance(target)
             .clamp((upper - lower).abs() + 1e-4, upper + lower);
         let along = (upper * upper - lower * lower + distance * distance) / (2. * distance);
         let outward = (pole - axis * pole.dot(axis)).normalize_or(Vec3::X);
-        let joint = a + axis * along + outward * (upper * upper - along * along).max(0.).sqrt();
+        a + axis * along + outward * (upper * upper - along * along).max(0.).sqrt()
+    }
+
+    /// The pole points towards the outside of a bent elbow or knee. Solve
+    /// the triangle explicitly for the deep flexion needed near the ground.
+    fn reach_for(&self, pose: &mut Pose, chain: [usize; 3], target: Vec3, pole: Vec3, blend: f32) {
+        let g = self.globals(pose);
+        let [a, b, c] = chain.map(|j| g[j].w_axis.truncate());
+        let (upper, lower) = (a.distance(b), b.distance(c));
+        let joint = Self::joint_target(a, target, pole, [upper, lower]);
         for (bones, point) in chain.windows(2).zip([joint, target]) {
             let g = self.globals(pose);
             let origin = g[bones[0]].w_axis.truncate();
@@ -1321,6 +1325,52 @@ mod tests {
     }
 
     #[test]
+    fn steep_footholds_leave_room_for_the_shin_even_when_paused() {
+        let (_, rig) = rig();
+        let ground = |_: f32, z: f32| 1.45 * z;
+        let normal = Vec3::new(0., 1., -1.45).normalize();
+        for climbing in [true, false] {
+            let mut feet = Footholds::default();
+            for frame in 0..=50 {
+                let t = frame as f32 * 0.02;
+                let phase = t.fract();
+                let model = Mat4::from_translation(Vec3::new(0., 1.45, 1.) * (t * 0.76));
+                let mut pose = rig.blend(target_weights(1., 52.), [phase; 4]);
+                rig.foot_ik_with_lift(&mut pose, &ground, &|_, _| normal, 1., 0.08);
+                let holds = [0.26, -0.26].map(|x| Vec3::new(x, 0.95, 0.63));
+                rig.scramble(&mut pose, holds, 1., 0.);
+                let step = climbing.then_some(ClimbStep {
+                    phase,
+                    weight: 1.,
+                    focus: None,
+                });
+                rig.clear_slope_with_contacts(
+                    &mut pose,
+                    ground,
+                    1.,
+                    step,
+                    Some((&mut feet, model)),
+                );
+                let g = rig.globals(&pose);
+                for leg in rig.legs {
+                    let [hip, knee, ankle] =
+                        [leg.thigh, leg.calf, leg.foot].map(|j| g[j].w_axis.truncate());
+                    let skin = g[leg.foot] * rig.inverse_bind[leg.foot];
+                    let shin = knee - ankle;
+                    let angle = shin
+                        .angle_between(skin.transform_vector3(Vec3::Z))
+                        .to_degrees();
+                    assert!(angle > 54., "climbing {climbing} at {phase}, ankle {angle}");
+                    assert!(
+                        hip.y > ankle.y && shin.y > 0.,
+                        "climbing {climbing} at {phase}, hip {hip}, knee {knee}, ankle {ankle}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn hips_yield_before_a_long_step_can_drag_the_loaded_toe() {
         let (_, rig) = rig();
         let ground = |_: f32, z: f32| 0.96 * z;
@@ -1361,6 +1411,13 @@ mod tests {
                     let skin = g[leg.foot] * rig.inverse_bind[leg.foot];
                     let toe = model.transform_point3(
                         ankle + skin.transform_vector3(Vec3::new(0., -0.103, 0.235)),
+                    );
+                    let shin = (g[leg.calf].w_axis.truncate() - ankle).normalize();
+                    let sole = skin.transform_vector3(Vec3::Z).normalize();
+                    let angle = shin.angle_between(sole).to_degrees();
+                    assert!(
+                        (54.0..=135.0).contains(&angle),
+                        "foot {j}, phase {phase}, ankle {angle}"
                     );
                     let gap = normal.dot(toe);
                     if j != i && (37..=44).contains(&frame) {
