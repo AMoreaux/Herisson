@@ -477,7 +477,7 @@ impl App {
             return None;
         }
         let [x, _, z] = self.trail.feet;
-        let (h, _) = self.relief.lidar.sample(glam::vec2(x as f32, z as f32))?;
+        let h = self.relief.contact_height(glam::vec2(x as f32, z as f32))?;
         Some(
             self.refuge_state
                 .surface(&self.gpu.buildings.sites, x as f32, z as f32, h),
@@ -3391,8 +3391,7 @@ impl App {
         let stride = self.relief.stride();
         let height = |x: f32, z: f32| {
             let terrain = detail
-                .and_then(|_| self.relief.lidar.sample(glam::vec2(x, z)))
-                .map(|s| s.0)
+                .and_then(|_| self.relief.contact_height(glam::vec2(x, z)))
                 .or_else(|| {
                     drawn_ground(layout, heights, drawn, stride, f64::from(x), f64::from(z))
                 })
@@ -3522,7 +3521,13 @@ impl App {
             {
                 let step = a.scramble.step(reach_phase, support);
                 a.climbing_step = step.is_some_and(|s| s.weight > 0.25);
-                let transfer = rig.clear_slope_with_step(&mut pose, relative, support, step);
+                let transfer = rig.clear_slope_with_contacts(
+                    &mut pose,
+                    relative,
+                    support,
+                    step,
+                    Some((&mut a.scramble.feet, model)),
+                );
                 pack_lag = a.scramble.pack_lag(dt as f32, transfer);
             }
             if let Some((i, palm)) = broken.and_then(|i| rig.palm(&pose, i).map(|p| (i, p))) {

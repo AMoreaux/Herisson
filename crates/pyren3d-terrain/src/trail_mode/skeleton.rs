@@ -9,6 +9,8 @@ use glam::{Mat4, Quat, Vec3};
 
 mod clearance;
 pub use clearance::ClimbStep;
+mod footholds;
+pub use footholds::Footholds;
 pub mod gesture;
 
 use super::anim::AnimWeights;
@@ -1219,6 +1221,59 @@ mod tests {
         }
         assert!(q.is_finite());
         q
+    }
+
+    #[test]
+    fn loaded_toe_stays_on_the_rock_as_the_heel_rises() {
+        let (_, rig) = rig();
+        let ground = |_: f32, z: f32| 0.96 * z;
+        let normal = Vec3::new(0., 1., -0.96).normalize();
+        for (i, leg) in rig.legs.iter().enumerate() {
+            let mut feet = Footholds::default();
+            let mut planted = None;
+            let mut heights = Vec::new();
+            for frame in -14..=48 {
+                let t = frame as f32 * 0.01;
+                let phase = (t + i as f32 * 0.5).rem_euclid(1.);
+                let model = Mat4::from_translation(Vec3::new(0., 0.96, 1.) * (t * 0.84));
+                let mut pose = rig.blend(target_weights(1., 42.), [phase; 4]);
+                rig.foot_ik_with_lift(&mut pose, &ground, &|_, _| normal, 1., 0.08);
+                let holds = [0.26, -0.26].map(|x| Vec3::new(x, 0.78, 0.72));
+                rig.scramble(&mut pose, holds, 1., 0.);
+                let step = ClimbStep {
+                    phase,
+                    weight: 1.,
+                    focus: None,
+                };
+                rig.clear_slope_with_contacts(
+                    &mut pose,
+                    ground,
+                    1.,
+                    Some(step),
+                    Some((&mut feet, model)),
+                );
+                let g = rig.globals(&pose);
+                let ankle = g[leg.foot].w_axis.truncate();
+                let skin = g[leg.foot] * rig.inverse_bind[leg.foot];
+                let sole = |z| {
+                    model.transform_point3(ankle + skin.transform_vector3(Vec3::new(0., -0.103, z)))
+                };
+                let toe = sole(0.235);
+                let heel = sole(-0.065);
+                if frame >= 0 {
+                    heights.push(normal.dot(heel));
+                }
+                if (0..=42).contains(&frame) {
+                    assert!(normal.dot(toe).abs() < 0.005);
+                    let start = *planted.get_or_insert(toe);
+                    assert!(toe.distance(start) < 0.003, "{frame} {toe} vs {start}");
+                }
+            }
+            assert!(heights[0] > heights[6] + 0.03);
+            assert!(heights[9] > heights[6] + 0.01);
+            assert!(heights[15] < heights[9] - 0.01);
+            assert!(heights[43] > heights[30] + 0.06);
+        }
     }
 
     #[test]
