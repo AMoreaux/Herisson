@@ -101,3 +101,13 @@ test("quiet stretches get a progress update after four minutes of movement, excl
   }
   assert.match(events[0], /240 m/);
 });
+
+test("seul un nouveau tampon enrichit l’arrivée, sans créditer la prime conditionnelle", () => {
+  const summit = { kind: "place", name: "Maladeta", family: "sommet", alt: 3312, amount: 250, returnBonus: 50 };
+  assert.deepEqual(highlight(summit), ["Première ascension", "Maladeta", "3 312 m · +250 gouttes · +50 gouttes si retour sans secours"]);
+  assert.equal(highlight({ kind: "place", name: "Maladeta", amount: 50 }), null);
+  assert.equal(highlight({ kind: "visit", name: "Maladeta" }), null);
+  for (const family of ["lac", "refuge", "col"]) {
+    assert.equal(highlight({ kind: "place", family, name: "Lieu", amount: 30 })[2], "+30 gouttes");
+  }
+});

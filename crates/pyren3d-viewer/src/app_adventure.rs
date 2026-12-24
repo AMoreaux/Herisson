@@ -822,6 +822,7 @@ impl App {
             } else {
                 0
             };
+            let first = !a.journey.visited(&site.id);
             let prize = a.journey.visit(
                 run,
                 &site.id,
@@ -831,7 +832,7 @@ impl App {
                 site.iconic,
                 site.guarded(),
             );
-            if site.family == "sommet" && prize > 0 {
+            if site.family == "sommet" && prize > 0 && !first {
                 feed("descent", &site.name, a.journey.pending_return());
             }
             let bonus = a.journey.collective(run, &site.id, a.party.partners());
@@ -852,11 +853,19 @@ impl App {
                 site.name.clone()
             };
             let paid_bonus = if prize > 0 { premium } else { 0 };
-            feed(
-                if prize > 0 { "place" } else { "visit" },
-                &label,
-                prize - paid_bonus,
-            );
+            if first && prize > 0 {
+                publish_feed(json!({
+                    "kind":"place", "name":site.name, "family":site.family,
+                    "alt":site.altitude, "estimated":site.estimated, "amount":prize - paid_bonus,
+                    "returnBonus":if site.family == "sommet" { a.journey.pending_return() } else { 0 }
+                }));
+            } else {
+                feed(
+                    if prize > 0 { "place" } else { "visit" },
+                    &label,
+                    prize - paid_bonus,
+                );
+            }
             if paid_bonus > 0 {
                 feed(
                     "goal",

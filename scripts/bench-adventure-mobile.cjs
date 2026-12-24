@@ -70,6 +70,7 @@ async function exercise(samples) {
       here: { guarded: true, name: "Hospice de France" }, pack: samples[view],
     });
   };
+  document.body.insertAdjacentHTML("beforeend", '<div id="rh-destination"></div><div id="rh-passage" hidden><div><b></b><small></small><progress max="100"></progress></div></div>');
   const tick = adventureDesk();
   const at = selector => document.querySelector(selector);
   const controls = at("#av-quick");
@@ -190,10 +191,21 @@ async function exercise(samples) {
   if (!mapSwitch.hidden) throw Error("Explorer still visible after leaving the map");
   if (at("#av-place").open) throw Error("Place card still open");
   journal.sacs = { active: false, forward: true, section: 1, total: 34 };
+  journal.entryEquipped = false;
+  tick(live);
+  if (!at('#rh-passage #av-goal[data-av="pack"]')) throw Error("Missing kit must point to the bag");
+  journal.sacs.closed = true;
+  tick(live);
+  if (!at("#av-goal").disabled) throw Error("Closed cable must not offer a start");
+  delete journal.sacs.closed;
+  journal.entryEquipped = true;
   tick(live);
   at("#av-goal").click();
   journal.sacs.active = true;
+  journal.sacs.pitch = { length: 10, left: 3.2 };
   tick(live);
+  if (!at("#rh-passage").textContent.includes("Ancrage 1 à 4 m") || at("#rh-passage progress").value !== 2)
+    throw Error("Missing cable progress");
   if (!at("#av-goal").textContent.includes("Demi-tour")) throw Error("Missing cable turn");
   at("#av-goal").click();
   delete journal.sacs;
@@ -234,6 +246,7 @@ async function exercise(samples) {
   if (wallOrders.at(-1) !== "downclimb") throw Error("Missing ice retreat");
   delete journal.rock;
   tick(live);
+  if (!at("#rh-passage").hidden || !at("#rh-destination #av-goal")) throw Error("Passage did not yield to walking");
   if (cableOrders.join() !== "true,false" || at("#av-goal").dataset.av === "sacs") throw Error("Wrong cable orders");
   controls.insertAdjacentHTML("beforeend", '<button data-av="outings">Journal</button>');
   controls.querySelector("[data-av=outings]").click();

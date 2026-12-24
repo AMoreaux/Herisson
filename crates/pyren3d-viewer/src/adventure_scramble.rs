@@ -1,7 +1,7 @@
 //! Local handholds. Keep a loaded hand in world space until the next reach.
 use glam::{Mat4, Vec3};
 use pyren3d_terrain::trail_mode::skeleton::gesture::{Gesture, Motion};
-use pyren3d_terrain::trail_mode::skeleton::ClimbStep;
+use pyren3d_terrain::trail_mode::skeleton::{ClimbStep, Footholds};
 use pyren3d_terrain::vegetation::smoothstep;
 use std::f32::consts::TAU;
 
@@ -22,6 +22,7 @@ pub struct Scramble {
     cycles: [f32; 2],
     focus: Option<(Vec3, f32)>,
     pack: Vec3,
+    pub feet: Footholds,
 }
 
 /// Real-time animation only. Never feed these timers back into physiology.
@@ -156,6 +157,7 @@ impl Scramble {
         // Unload over a quarter second when stopping mid-push. A turn
         // or a mantle takes ownership of the legs immediately.
         self.drive = if turned || self.facing.is_some() || self.mantle.is_some() {
+            self.feet = Footholds::default();
             0.
         } else {
             (self.drive + if up { dt } else { -dt }).clamp(0., 0.25)

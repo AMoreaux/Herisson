@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 
 const index = JSON.parse(readFileSync(new URL("./lidar-index.json", import.meta.url), "utf8"));
 export const version = index.version;
+export const cdnBase = "https://d32bwtbv445ml9.cloudfront.net/lidar/" + version;
 export const base = "api/lidar?tile=" + version;
 if (!/^[0-9a-f]{64}$/.test(version) || index.rows.length !== 79) throw Error("Invalid terrain index");
 const origin = "https://github.com/AMoreaux/Herisson/releases/download/lidar-" + version.slice(0, 16);
