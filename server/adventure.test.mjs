@@ -132,6 +132,7 @@ test("le suivi vérifie le compte, refuse le journal proposé et préserve le po
     { belay: { anchor: "dalles:1", since: 0 } },
     { weather: {} },
     { now: 0 },
+    { batchStart: 0 },
     { trace: [] },
   ]) {
     await assert.rejects(f.send("valid", { ...input, ...extra }));
@@ -172,6 +173,7 @@ test("une présence tardive ne produit jamais de rejeu solo ni de double écritu
         if (phase === "commit" && reads === 1) return { error: "rope_wait" };
         assert.equal(p_write.nonce, body.nonce);
         assert.equal(p_write.at, 3002);
+        assert.equal(p_write.batchStart, 2002);
         writes++;
         return { revision: 4, display: p_write.display };
       },
