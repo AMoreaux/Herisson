@@ -20,6 +20,7 @@ Pour une première intervention, lire le [guide de reprise](../AGENTS.md). Les [
 - [Aventure, journal des expéditions et relais multijoueur Cloudflare Workers Free](aventure-relais.md)
 - [Aventure, dix joueurs et trois cordées sur Supabase local](aventure-reseau.md)
 - [Recette Aventure et limites des essais locaux](aventure-recette.md)
+- Archives de conception Aventure V1 · [29 décisions et scénarios](aventure-v1.md) et [plan de livraison et test de charge](aventure-livraison.md)
 - [Destination au clic et panneau d'actions de sortie](destination.md)
 - [Météo](meteo.md)
 - [Sortie enregistrée, autoplay accéléré, bilan de fin de sortie](sortie.md)
