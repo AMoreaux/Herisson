@@ -671,6 +671,10 @@ impl App {
             places,
             |[x, y]| pyren3d_terrain::ground_height(&layout, &self.heights, x, y).map(f64::from),
         );
+        a.atlas.refresh_route_name(&mut self.nav.name);
+        if let Some((_, name)) = &mut a.suspended {
+            a.atlas.refresh_route_name(name);
+        }
         a.finish_suspended_route();
         // Old saves may have visited publicly named summits without a known entry.
         a.book.known.extend(

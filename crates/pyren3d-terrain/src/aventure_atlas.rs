@@ -32,6 +32,7 @@ pub struct Site {
     pub xy: Point,
     pub altitude: Option<f64>,
     pub estimated: bool,
+    pub has_toponym: bool,
     pub iconic: bool,
     pub hut: Option<RefugeSite>,
     shore: Vec<Vec<Point>>,
@@ -174,6 +175,7 @@ impl Atlas {
                     .as_ref()
                     .map(|a| a.value)
                     .or_else(|| height(xy)),
+                has_toponym: true,
                 iconic: false,
                 hut: Some(hut),
                 shore: vec![],
@@ -184,13 +186,14 @@ impl Atlas {
         // includes surveyed summits without a name.
         for peak in peaks {
             let xy = project(peak.lon, peak.lat);
-            let name = if peak.name_es.is_empty() {
-                peak.name_local
-                    .clone()
-                    .filter(|n| !n.is_empty())
-                    .unwrap_or_else(|| format!("Sommet sans nom · {}", peak.id))
-            } else {
-                peak.name_es.clone()
+            let altitude = peak.display_altitude_m().or_else(|| height(xy));
+            let toponym = Some(peak.name_es.as_str())
+                .filter(|n| !n.trim().is_empty())
+                .or_else(|| peak.name_local.as_deref().filter(|n| !n.trim().is_empty()));
+            let name = match (toponym, altitude.filter(|h| h.is_finite())) {
+                (Some(name), _) => name.to_owned(),
+                (None, Some(h)) => format!("Pointe {}", h.round()),
+                (None, None) => "Pointe".to_owned(),
             };
             sites.push(Site {
                 id: format!("sommet:node/{}", peak.id),
@@ -198,7 +201,8 @@ impl Atlas {
                 xy,
                 family: "sommet",
                 estimated: peak.display_altitude_m().is_none(),
-                altitude: peak.display_altitude_m().or_else(|| height(xy)),
+                altitude,
+                has_toponym: toponym.is_some(),
                 iconic: peak.catalog,
                 hut: None,
                 shore: vec![],
@@ -253,6 +257,7 @@ impl Atlas {
                 family: place.kind.key(),
                 estimated: place.altitude_m.is_none(),
                 altitude: place.altitude_m.or_else(|| height(xy)),
+                has_toponym: true,
                 iconic: false,
                 hut: None,
                 shore,
@@ -269,6 +274,14 @@ impl Atlas {
     }
     pub fn get(&self, id: &str) -> Option<&Site> {
         self.sites.iter().find(|s| s.id == id)
+    }
+    /// Older GPS saves embedded the OSM node in the destination label.
+    pub fn refresh_route_name(&self, name: &mut String) {
+        if let Some(id) = name.strip_prefix("Sommet sans nom · ") {
+            if let Some(site) = self.get(&format!("sommet:node/{id}")) {
+                name.clone_from(&site.name);
+            }
+        }
     }
     pub fn known(&self, book: &Book, id: &str) -> bool {
         book.knows(id) && self.get(id).is_some()
@@ -534,6 +547,18 @@ mod tests {
             &places,
             |_| Some(2222.),
         )
+    }
+
+    #[test]
+    fn unnamed_peak_uses_its_display_altitude() {
+        let atlas = catalog();
+        let peak = atlas.get("sommet:node/11546609070").unwrap();
+        assert_eq!(peak.name, "Pointe 2293");
+        assert_eq!(peak.altitude, Some(2293.));
+        assert!(!peak.has_toponym);
+        let mut saved = "Sommet sans nom · 11546609070".to_owned();
+        atlas.refresh_route_name(&mut saved);
+        assert!(peak.matches_route(&saved, peak.xy));
     }
 
     #[test]

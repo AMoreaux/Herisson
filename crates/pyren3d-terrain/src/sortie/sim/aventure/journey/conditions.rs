@@ -742,7 +742,11 @@ impl Journey {
         info
     }
 
-    pub fn passages(&self, run: &Sortie) -> Value {
+    pub fn passages<'a>(
+        &self,
+        run: &Sortie,
+        summit_name: impl Fn(&str) -> Option<&'a str>,
+    ) -> Value {
         let env = self.environment;
         let map = reference();
         let mut routes = Vec::new();
@@ -753,12 +757,17 @@ impl Journey {
                 || route.name.clone(),
                 |(_, idx)| format!("Approche GPS {idx}")
             ));
+            let target = format!("sommet:node/{}", route.summit);
             info["summit"] = json!(match route.summit {
                 4252339778 => "Aneto",
                 623866300 => "Maladeta",
-                id => map.names[&id].as_deref().unwrap_or("Sommet sans nom"),
+                id => map.names[&id]
+                    .as_deref()
+                    .filter(|n| !n.is_empty())
+                    .or_else(|| summit_name(&target))
+                    .unwrap_or("Pointe"),
             });
-            info["target"] = json!(format!("sommet:node/{}", route.summit));
+            info["target"] = json!(target);
             info["distanceM"] = json!(route.length_m.round());
             info["crossingM"] = json!(route.crossing_m.round());
             info["longestIceM"] = json!(route.longest_m.round());
@@ -867,7 +876,7 @@ mod tests {
         for month in [1, 8] {
             j.environment.month = month;
             j.environment.estimated = false;
-            let info = j.passages(&run);
+            let info = j.passages(&run, |_| None);
             for (i, route) in reference().routes.iter().enumerate() {
                 let gps = j.route_plan(&run, &route.points, &Pack::default(), RouteGear::default());
                 assert_eq!(gps["gear"]["crampons"], gps["crampons"]);
@@ -909,7 +918,7 @@ mod tests {
         );
         j.environment.storm = true;
         assert!(j
-            .passages(&run)
+            .passages(&run, |_| None)
             .as_array()
             .unwrap()
             .iter()
