@@ -248,7 +248,7 @@ impl Rig {
             let hip = body[leg.thigh].w_axis.truncate() + shift;
             // Open the knee as the climbing pose takes over from walking.
             let weight = brace.max(step.filter(|_| boot.is_some()).map_or(0., |s| s.weight));
-            let spread = side * (0.26 + 0.86 * weight);
+            let spread = side * (0.26 + 0.86 * weight + boot.map_or(0., |b| b.knee_spread));
             if weight > 0. {
                 let mut toe = target + tilt * TOE;
                 if boot.is_none() {
