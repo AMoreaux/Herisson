@@ -137,7 +137,7 @@ impl Rig {
             ] {
                 let finger = turn * skin.transform_vector3(offset);
                 let tip = palm + finger;
-                let depth = ground(tip.x, tip.z) + 0.065 - tip.y;
+                let depth = ground(tip.x, tip.z) + 0.068 - tip.y;
                 if depth > 0. {
                     let axis = finger.cross(normal).normalize_or_zero();
                     if axis != Vec3::ZERO {
@@ -150,7 +150,9 @@ impl Rig {
                     }
                 }
             }
-            self.rotate_global(pose, &g, hand, Quat::IDENTITY.slerp(turn, steep * support));
+            // The arm blends away from the hold, but the edge of the palm
+            // still needs the full correction until it clears the surface.
+            self.rotate_global(pose, &g, hand, Quat::IDENTITY.slerp(turn, steep));
         }
     }
 }
