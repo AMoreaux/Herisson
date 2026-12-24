@@ -149,6 +149,8 @@ export function verification({
         nonce,
         revision,
         at,
+        // The worker replays from this DB time, including any deferred suffix.
+        batchStart: fresh ? null : Math.floor(row.now - result.duration),
         roster: row.roster,
         team: row.team,
         belay: fresh ? null : row.belay,

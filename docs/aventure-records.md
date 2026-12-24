@@ -22,6 +22,8 @@ Le chrono de la cordée correspond au plus long temps de marche simulé parmi se
 
 Si le signal de présence d’un partenaire tarde alors que vous êtes toujours encordés, le serveur garde le dernier point vérifié et réessaie une fois après une seconde. Si le suivi s’interrompt, arrêtez-vous ensemble, attendez le retour de la connexion puis choisissez **Reprendre le suivi** dans le carnet. Rejoignez le dernier point indiqué si nécessaire. Les contrôles de distance et d’équipement restent actifs. Un désencordement réel invalide la tentative, même si vous vous encordez à nouveau.
 
+Quand un joueur reste arrêté, le serveur peut vérifier les pas du partenaire qui le rejoint. À la reprise, il compare la dernière position validée du joueur immobile aux positions vérifiées du partenaire encore disponibles. Ce contrôle se limite aux arrêts de trois minutes au plus. Si les données manquent ou si la corde est trop courte, le serveur ne peut pas valider le passage.
+
 Après la dernière arrivée vérifiée, ouvre **Carnet > Records et fantômes > Mes partages**, puis **Publier le chrono**. Le résultat reste privé jusqu’à l’accord de chaque membre. Un seul retrait suffit à masquer le chrono à la prochaine consultation. La trace reste privée et aucun fantôme de traversée ne peut être partagé.
 
 Le tableau retient le meilleur temps publié de chaque aventurier ou de chaque cordée pour le même départ, les mêmes étapes dans le même ordre et la même arrivée. L’ordre des partenaires ne change pas l’identité de la cordée. Les temps identiques partagent le même rang. Le tableau affiche les cinq premières lignes et ton rang. En solo, tes temps personnels et les records par étape figurent aussi sous le classement. Rouvre la fiche pour actualiser le classement.
