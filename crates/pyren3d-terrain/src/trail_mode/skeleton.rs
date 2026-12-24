@@ -557,7 +557,18 @@ impl Rig {
     }
 
     pub fn recover_grip(&self, pose: &mut Pose, wrists: [Vec3; 2], shift: f32) {
-        self.scramble_with_knee(pose, wrists, 1., 0., None, shift);
+        self.recover_grip_with_support(pose, wrists, shift, 1.);
+    }
+
+    pub fn recover_grip_with_support(
+        &self,
+        pose: &mut Pose,
+        wrists: [Vec3; 2],
+        shift: f32,
+        support: f32,
+    ) {
+        let shift = shift * support;
+        self.scramble_with_knee(pose, wrists, support, 0., None, shift);
         self.glance(pose, -shift * 0.38, -0.23 * shift.abs());
     }
 
@@ -1573,21 +1584,27 @@ mod tests {
                         1.,
                     );
                     rig.scramble(&mut pose, wrists, support, 0.);
-                    rig.clear_slope(&mut pose, ground, support);
-                    let skin = rig
-                        .skin_matrices(&pose)
-                        .iter()
-                        .map(Mat4::from_cols_array)
-                        .collect::<Vec<_>>();
-                    for (side, vertices) in hands.iter().enumerate() {
-                        let gap = vertices
+                    for grips in [None, Some(wrists)] {
+                        let mut pose = pose.clone();
+                        rig.clear_slope_with_grips(&mut pose, ground, support, None, None, grips);
+                        let skin = rig
+                            .skin_matrices(&pose)
                             .iter()
-                            .map(|&i| skinned_vertex(mesh, &skin, i).dot(n))
-                            .fold(f32::INFINITY, f32::min);
-                        assert!(
-                            gap.is_finite() && gap >= 0.,
-                            "hand {side}, cross {cross}, support {support}, frame {frame}: {gap}"
-                        );
+                            .map(Mat4::from_cols_array)
+                            .collect::<Vec<_>>();
+                        for (side, vertices) in hands.iter().enumerate() {
+                            let gap = vertices
+                                .iter()
+                                .map(|&i| skinned_vertex(mesh, &skin, i).dot(n))
+                                .fold(f32::INFINITY, f32::min);
+                            if grips.is_some() && cross == 0. && support == 1. {
+                                assert!(gap < 0.025, "floating palm {side} at {frame}: {gap}");
+                            }
+                            assert!(
+                                gap.is_finite() && gap >= 0.,
+                                "hand {side}, cross {cross}, support {support}, frame {frame}: {gap}"
+                            );
+                        }
                     }
                 }
             }

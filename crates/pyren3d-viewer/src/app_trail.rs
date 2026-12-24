@@ -3473,10 +3473,11 @@ impl App {
             if chest > 0. {
                 rig.apply_posture(&mut pose, 0., 4.5 * chest);
             }
+            let mut grips = None;
             if folded > 0. || support > 0. {
                 let targets = if support > 0. {
                     a.scramble
-                        .targets(model, reach_phase, detail.is_some(), wall)
+                        .targets(model, reach_phase, detail.is_some(), relative)
                 } else {
                     [Vec3::ZERO; 2]
                 };
@@ -3484,9 +3485,18 @@ impl App {
                 if let Some((side, t)) = a.scramble.pull() {
                     rig.mantle(&mut pose, targets, support, side, t, wall);
                 } else if a.scramble.counterweight() != 0. {
-                    rig.recover_grip(&mut pose, targets, a.scramble.counterweight());
+                    rig.recover_grip_with_support(
+                        &mut pose,
+                        targets,
+                        a.scramble.counterweight(),
+                        support,
+                    );
+                    grips = Some(targets);
                 } else {
                     rig.scramble(&mut pose, targets, support, stow);
+                    if support > 0. && descent == 0. {
+                        grips = Some(targets);
+                    }
                 }
                 if descent * support > 0. {
                     rig.downclimb(&mut pose, reach_phase, support * descent, |x, z| {
@@ -3521,12 +3531,13 @@ impl App {
             {
                 let step = a.scramble.step(reach_phase, support);
                 a.climbing_step = step.is_some_and(|s| s.weight > 0.25);
-                let transfer = rig.clear_slope_with_contacts(
+                let transfer = rig.clear_slope_with_grips(
                     &mut pose,
                     relative,
                     support,
                     step,
                     Some((&mut a.scramble.feet, model)),
+                    grips,
                 );
                 pack_lag = a.scramble.pack_lag(dt as f32, transfer);
             }
