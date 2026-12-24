@@ -86,7 +86,7 @@ impl Journey {
         use Discipline::*;
         serde_json::json!([(Trail,"Trail"), (Trek,"Trek"), (Climbing,"Escalade"), (Alpinism,"Alpinisme")].map(|(discipline,name)| {
             let p = self.discipline_progress(discipline);
-            serde_json::json!({"name":name, "xp":p.xp, "level":p.level, "grade":p.grade, "start":p.level_start, "next":p.next_level})
+            serde_json::json!({"name":name, "xp":p.xp, "level":p.level, "grade":p.grade, "start":p.level_start, "next":p.next_level, "techniques":super::events::techniques::catalogue(discipline)})
         }))
     }
 

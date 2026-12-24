@@ -541,9 +541,14 @@ function experience(disciplines, compact = false) {
     const max = d.next == null ? 1 : d.next - d.start;
     const value = d.next == null ? 1 : d.xp - d.start;
     const hint = d.next == null ? "Niveau maximum" : "Encore " + num(d.next - d.xp) + " XP";
+    const techniques = d.techniques || [];
+    const count = techniques.filter(t => t.level <= d.level).length;
+    const list = techniques.length ? `<details><summary>Techniques · ${count} / ${techniques.length}</summary>
+      ${techniques.map(t => row(t.name, t.level <= d.level ? "Acquise" : "Niv. " + t.level)
+        + `<small>${esc(t.incident)} · arrêt de ${num(t.stop)} s</small>`).join("")}</details>` : "";
     return `<div class="av-skill">${title}
       <progress aria-label="${esc(d.name)} · ${hint}" max="${max}" value="${value}"></progress>
-      <small>${num(d.xp)} XP · ${hint}</small></div>`;
+      <small>${num(d.xp)} XP · ${hint}</small>${list}</div>`;
   }).join("");
 }
 
