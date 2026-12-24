@@ -1493,21 +1493,16 @@ impl Gpu {
         } else {
             0.
         };
-        let (shift, local_light) =
-            self.post
-                .as_mut()
-                .map_or((Mat4::IDENTITY, Mat4::IDENTITY), |f| {
-                    f.prepare(
-                        &self.queue,
-                        view_proj,
-                        camera,
-                        light.direction.into(),
-                        intensity,
-                        self.contemplation,
-                    )
-                });
-        let view_proj = shift * view_proj;
-        let inv_view_proj = inv_view_proj * shift.inverse();
+        let local_light = self.post.as_mut().map_or(Mat4::IDENTITY, |f| {
+            f.prepare(
+                &self.queue,
+                view_proj,
+                camera,
+                light.direction.into(),
+                intensity,
+                self.contemplation,
+            )
+        });
         let view = self
             .post
             .as_ref()
