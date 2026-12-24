@@ -174,6 +174,12 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
                 color = mix(vec3<f32>(0.038,0.027,0.03),vec3<f32>(1.,0.48,0.095),glow*smoothstep(0.01,0.12,abs(p.x)));
             }
             if seam<0.043 || p.y<0.13 || (p.z>0. && abs(entry-1.)<0.065) {color *= 0.16;}
+            if !cretes() {
+                let fold = sin(p.y*59.+p.x*8.+ridge_noise(p.xz*7.)*4.);
+                let weave = ridge_noise(p.xy*128.+p.z*38.);
+                color *= 0.95+0.10*weave+0.08*fold*(1.-abs(p.y));
+                color += frame.sun_light.rgb*0.048*pow(1.-abs(clamp(dot(n,view),-1.,1.)),4.);
+            }
             color += camp_light(in.world)*0.46;
         }
         return vec4<f32>(through_valley(mix(color,haze_color(-view),fog_amount(in.world)),in.world),1.);
@@ -191,7 +197,11 @@ fn fs_fauna(in: FaunaOut) -> @location(0) vec4<f32> {
     let light = frame.ambient.rgb * (0.76 + 0.24*n.y) + frame.bounce.rgb * max(n.y,0.0)
          + frame.sun_light.rgb * (0.09+0.91*ridge_visibility(in.world,n,sun)) * max(0.0,0.23+0.77*dot(n,sun));
     let rim = pow(1.0-clamp(dot(view,n),0.0,1.0),3.0);
-    let coat = in.dye.rgb * (0.95+0.1*speckle);
+    // Local grain follows each muscle or flight feather through its arc.
+    let axis = in.local.xy + vec2<f32>(0.12,0.35)*in.local.z;
+    let nap = ridge_noise(axis*vec2<f32>(58.,13.));
+    let tufts = ridge_noise(axis*vec2<f32>(17.,6.) + nap*0.24);
+    let coat = in.dye.rgb * (0.86+0.21*tufts+0.13*nap+0.11*rim);
     let lit = (coat+rim*(0.016+0.17*coat)) * light;
     return vec4<f32>(through_valley(mix(lit+0.34*camp_light(in.world),haze_color(-view),fog_amount(in.world)),in.world),1.0);
 }

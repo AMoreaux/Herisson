@@ -322,7 +322,10 @@ fn sun_air(color: vec3<f32>, dir: vec3<f32>, dist: f32) -> vec3<f32> {
     }
     let scatter = glow*glow*(0.08+0.16*gold)+rays*(0.108+0.22*frame.atmosphere.x);
     let graded = color*mix(vec3<f32>(0.83,0.93,1.09),vec3<f32>(1.11,0.94,0.85),glow);
-    let exposed = graded+tint*scatter;
+    // A soft forward lobe over long sightlines, attenuated by the
+    // existing cloud, time of day and distance terms.
+    let aureole = select(0.085,0.,cretes())*pow(max(0.,facing),18.);
+    let exposed = graded+tint*(scatter+aureole);
     let excess = max(exposed-0.76,vec3<f32>(0.));
     return mix(color,exposed-excess+excess/(1.+3.6*excess),weight);
 }
@@ -1220,7 +1223,12 @@ fn lake_surface(world: vec3<f32>, base: vec3<f32>, ground: vec3<f32>, visibility
     let weight = (0.13+0.79*fresnel)*(1.-0.33*rough)*(0.78+0.22*interior);
     let shallow = (1.-interior)*smoothstep(0.04,0.69,facing);
     let bed = ground*vec3<f32>(0.55,0.87,0.84);
-    let pool = mix(body,bed,0.64*shallow)*(1.+detail*(0.09*chop+0.12*wave*shallow));
+    var pool = mix(body,bed,0.64*shallow)*(1.+detail*(0.09*chop+0.12*wave*shallow));
+    if !cretes() && detail>0. {
+        let lattice = abs(ridge_noise(p*3.4+vec2<f32>(swell,t*0.24))-ridge_noise(p*2.7-travel*0.39));
+        let focus = 1.-smoothstep(0.01,0.11,lattice);
+        pool *= 1.+0.32*focus*shallow*detail*visibility*daylight();
+    }
     let mirror = lake_view(world,ray);
     let glint = smoothstep(0.89,1.35,chop+0.48*wave)*detail*frame.disc.w*visibility
         *smoothstep(0.77,0.99,dot(ray,frame.sun_dir.xyz))*(1.-frame.atmosphere.x);
@@ -1710,7 +1718,10 @@ fn flowing_water(base:vec3<f32>, world:vec3<f32>, n:vec3<f32>) -> vec3<f32> {
     let shallows=0.18+0.34*(1.-coverage)+0.24*rapids+0.15*ripples+0.12*grain;
     let bed=mix(vec3<f32>(0.008,0.105,0.145),vec3<f32>(0.06,0.54,0.52),shallows);
     let water=mix(bed*(0.89+0.25*ripples),vec3<f32>(0.91,0.99,1.),foam);
-    let photo=water*(frame.ambient.rgb+0.55*frame.sun_light.rgb);
+    // Sparkles track the perturbed water normal, not the camera pixel.
+    let sunspot = pow(clamp(dot(reflection,frame.sun_dir.xyz),0.,1.),112.);
+    let sheen = (1.-foam)*near*sunspot*0.72;
+    let photo=water*(frame.ambient.rgb+0.55*frame.sun_light.rgb)+frame.sun_light.rgb*sheen;
     let surface=mix(select(photo,ridge_tone(water),cretes()),ridge_sky(reflection),fresnel*(1.-foam));
     let wet=smoothstep(0.02,0.38,coverage+0.13*bank);
     // On wide OSM outlines, reduce the current on steep banks. Do not

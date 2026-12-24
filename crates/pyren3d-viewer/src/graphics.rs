@@ -9,6 +9,23 @@ pub enum Landscape {
 }
 
 impl Landscape {
+    /// A shared desktop link must not start imagery or LiDAR on mobile.
+    /// Keep a compatible saved style, without rewriting the desktop preference.
+    pub fn for_device(
+        request: Option<&str>,
+        saved: Option<&str>,
+        legacy: bool,
+        mobile: bool,
+    ) -> Self {
+        let link = request.filter(|s| !mobile && *s == "realiste");
+        let style = Self::from_storage(link.or(saved), legacy);
+        if mobile && style == Self::Realistic {
+            Self::Illustrated
+        } else {
+            style
+        }
+    }
+
     pub fn from_storage(value: Option<&str>, legacy_diorama: bool) -> Self {
         match value {
             Some("realiste") => Self::Realistic,
@@ -408,6 +425,20 @@ mod tests {
             frames.observe(33.34, true, false);
         }
         assert_eq!(frames.ratio(3., 330000.), 1.);
+    }
+
+    #[test]
+    fn desktop_only_style_ignores_mobile_deep_links_and_stale_preferences() {
+        use Landscape::*;
+        let real = Some("realiste");
+        assert_eq!(Landscape::for_device(real, None, false, false), Realistic);
+        assert_eq!(
+            Landscape::for_device(real, Some("diorama"), false, true),
+            Diorama
+        );
+        assert_eq!(Landscape::for_device(None, real, false, true), Illustrated);
+        assert_eq!(Landscape::for_device(real, real, false, true), Illustrated);
+        assert_eq!(Landscape::for_device(real, None, true, true), Diorama);
     }
 
     #[test]

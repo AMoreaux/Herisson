@@ -59,11 +59,21 @@ fn runner_bayer(p: vec2<f32>) -> f32 {
     return (f32(4u * b2_lo + b2_hi) + 0.5) / 16.0;
 }
 
+// Apply the same expansion to the jacket and shadow. Keep shoulders,
+// hands and poles attached to the original pose.
+fn runner_position(in:RunnerIn) -> vec3<f32> {
+    let p = in.position;
+    if cretes() || runner.params.w<=0. { return p; }
+    let chest = smoothstep(1.09,1.36,p.y)*(1.-smoothstep(1.41,1.51,p.y))
+        *(1.-smoothstep(0.135,0.229,abs(p.x)))*smoothstep(-0.02,0.085,p.z);
+    return p+vec3<f32>(0.,0.002,0.005)*chest*sin(frame.cover.w*2.7);
+}
+
 @vertex
 fn vs_runner(in: RunnerIn, @builtin(vertex_index) index: u32) -> RunnerOut {
     var out: RunnerOut;
     let m = runner.model * runner_skin(in);
-    let p = in.position;
+    let p = runner_position(in);
     out.normal = (m * vec4<f32>(in.normal, 0.0)).xyz;
     var depth = 0.;
     if any(runner.snow > vec4<f32>(0.)) {
@@ -195,6 +205,25 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
         let detail = trail_details(bind,color,in.color.a,aa);
         color = mix(color,detail,diorama()*(1.-smoothstep(0.02,0.05,footprint)));
     }
+    if !cretes() && runner.params.w > 0. && footprint < 0.04 {
+        let p = in.powder.xyz;
+        let q = p.xz + p.y*vec2<f32>(0.57,0.92);
+        let fine = 1.-smoothstep(0.002,0.014,footprint);
+        let grain = ridge_noise(q*129.);
+        let cloth = ridge_noise(q*vec2<f32>(54.,25.));
+        if in.body != 0u {
+            let trim = trail_details(p,color,in.color.a,clamp(footprint*0.58,0.001,0.015));
+            color = mix(color,trim,0.39*(1.-smoothstep(0.014,0.04,footprint)));
+        }
+        if p.y>1.02 && p.y<1.53 && abs(p.x)<0.31 {
+            let sweat = (1.-smoothstep(0.065,0.19,abs(p.x)+0.038*cloth))*smoothstep(1.13,1.42,p.y);
+            let creases = sin(144.*p.y+11.*p.x+4.*cloth);
+            color *= 1.+(grain-0.5)*0.21*fine+0.068*creases*fine-0.14*sweat-0.13*frame.pad1.w;
+        } else if p.y<0.41 && abs(p.x)<0.25 {
+            let dirt = smoothstep(0.37,0.78,cloth+grain*0.48-1.6*p.y);
+            color = mix(color,vec3<f32>(0.099,0.058,0.025),dirt*(0.39+0.32*frame.pad1.w));
+        }
+    }
     if in.powder.w > 0. {
         // Bind-space grain stays attached to the fabric during the stride.
         let p = in.powder.xyz;
@@ -240,7 +269,7 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
     let tail = wrap - lambert;
     let direct = lambert * visibility + tail * mix(0.4, 1.0, visibility);
     // A soft rim keeps the silhouette readable against the photo.
-    let rim = pow(1.0 - clamp(dot(n, view_dir), 0.0, 1.0), 3.0) * 0.12;
+    let rim = pow(1.0 - clamp(dot(n, view_dir), 0.0, 1.0), 3.0) * 0.052;
     var lit = color * (ambient + frame.sun_light.rgb * direct) + vec3<f32>(rim) + local_light + beam_light;
     lit = mix(through_valley(mix(lit, haze_color(-view_dir), fog_amount(in.world)),in.world),cave,frame.passage.w);
     return vec4<f32>(lit, 1.0);
@@ -249,7 +278,7 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
 @vertex
 fn vs_runner_shadow(in: RunnerIn) -> @builtin(position) vec4<f32> {
     let m = runner.model * runner_skin(in);
-    let world = (m * vec4<f32>(in.position, 1.0)).xyz;
+    let world = (m * vec4<f32>(runner_position(in), 1.0)).xyz;
     let sun = normalize(frame.sun_dir.xyz);
     let n = runner.plane.xyz;
     let along = max(dot(n, sun), 0.08);

@@ -1,6 +1,48 @@
 //! Close-range geometry for Réaliste. Same local coordinates, seeds and
 //! proportions as tools/massif/alpine.mjs and world.mjs. No simulation data.
-use crate::lidar::noise;
+use crate::lidar::{noise, Detail};
+
+/// Keep the far edge and the regulator's last tiers intact. Values are
+/// transition centres, not hard cutoffs.
+pub fn tree_bands(detail: Detail, tier: u8, mut bands: [f32; 3]) -> [f32; 3] {
+    match (detail, tier) {
+        (Detail::Ultra, 0..=1) => {
+            bands[0] *= 1.125;
+            bands[1] *= 1.10;
+        }
+        (Detail::Cinema, 0..=1) => {
+            bands[0] = 96.;
+            bands[1] *= 1.20;
+        }
+        (Detail::Cinema, 2) => bands[0] = 72.,
+        (Detail::Cinema, _) => bands[0] = 42.,
+        _ => return bands,
+    }
+    bands[1] = bands[1].min(bands[2]);
+    bands[0] = bands[0].min(bands[1] * 0.75);
+    bands
+}
+
+pub fn grass_range(detail: Detail, tier: u8) -> f32 {
+    match (detail, tier) {
+        (Detail::Cinema, 0..=1) => 28.,
+        (Detail::Cinema, 2) => 21.,
+        (Detail::Cinema, 3) => 17.,
+        (Detail::Cinema, _) => 13.,
+        (Detail::Ultra, 0..=1) => 21.,
+        (Detail::Ultra, 2) => 14.,
+        (_, 0) => 16.,
+        (_, 1) => 14.,
+        _ => 11.,
+    }
+}
+
+/// A stable, progressively sparser outer meadow leaves capacity for the
+/// next close-up. All candidates in the inner 15 m survive this filter.
+pub fn keep_grass(d2: f32, x: i32, z: i32) -> bool {
+    d2 <= 225. || noise(x, z, 388) < (225. / d2).powi(2)
+}
+
 use glam::Vec3;
 use pyren3d_terrain::vegetation::mesh::{block_mesh, VegMesh, VegVertex};
 
@@ -58,6 +100,9 @@ pub fn pine(seed: i32, distant: bool) -> VegMesh {
             vertex(&mut mesh, ring(a, 0.004, 0.97), n, 0.);
         }
         mesh.indices.extend([0, 2, 1, 2, 3, 1].map(|n| start + n));
+    }
+    if !distant {
+        crate::nature::roots(&mut mesh);
     }
     let branches = if distant { 36 } else { 175 };
     for i in 0..branches {
@@ -189,6 +234,29 @@ pub fn canopy(pixels: &mut [u8], offset: [f32; 2], height: f32) {
 mod tests {
     use super::*;
     #[test]
+    fn longer_bands_keep_the_near_field_and_the_far_limit() {
+        let input = [80., 250., 1500.];
+        assert_eq!(tree_bands(Detail::Standard, 0, input), input);
+        let ultra = tree_bands(Detail::Ultra, 0, input);
+        let cinema = tree_bands(Detail::Cinema, 0, input);
+        assert_eq!(ultra, [90., 275., 1500.]);
+        assert_eq!(cinema, [96., 300., 1500.]);
+        assert_eq!(
+            tree_bands(Detail::Ultra, 5, [0., 170., 400.]),
+            [0., 170., 400.]
+        );
+        assert_eq!(
+            tree_bands(Detail::Cinema, 5, [0., 170., 400.]),
+            [42., 170., 400.]
+        );
+        assert!(grass_range(Detail::Cinema, 0) > grass_range(Detail::Ultra, 0));
+        assert!(grass_range(Detail::Cinema, 4) < grass_range(Detail::Cinema, 0));
+        assert!((0..100).all(|x| keep_grass(225., x, 4)));
+        let far = (0..1000).filter(|x| keep_grass(784., *x, 4)).count();
+        assert!((45..120).contains(&far));
+    }
+
+    #[test]
     fn edges_grow_taller_and_only_gravel_crosses_the_center() {
         let tuft = |gap| clump(0., 0., 0.44, 0.5, gap).0;
         assert!(tuft(0.7) < tuft(1.7));
@@ -221,7 +289,7 @@ mod tests {
             assert_eq!(m.indices.len() % 3, 0);
         }
         assert_eq!(meadow().indices.len() / 3, 71);
-        assert_eq!(pine(3, false).indices.len() / 3, 716);
+        assert_eq!(pine(3, false).indices.len() / 3, 1496);
         assert_eq!(pine(3, true).indices.len() / 3, 160);
         assert_ne!(pine(3, false), pine(9, false));
     }

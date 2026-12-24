@@ -67,7 +67,12 @@ const CLIFF_SLOT: usize = TUFT_SLOT + 1;
 const FLOWER_SLOT: usize = CLIFF_SLOT + 1;
 const SHRUB_SLOT: usize = FLOWER_SLOT + 1;
 const PEBBLE_SLOT: usize = SHRUB_SLOT + 1;
-const SLOTS: usize = PEBBLE_SLOT + 1;
+const BOULDER: usize = PEBBLE_SLOT + 1;
+const SLAB: usize = BOULDER + 1;
+const LOG: usize = SLAB + 1;
+// The cinematic scatter replaces the illustrated flowers and shrubs.
+const SLOTS: usize = LOG + 1;
+const _: () = assert!(SLOTS <= crate::vegetation_gpu::MAX_DRAWS);
 
 fn cinematic() -> bool {
     !crate::ortho::illustrated() && crate::relief::detail() == crate::lidar::Detail::Cinema
@@ -444,6 +449,13 @@ fn slot_info(slot: usize, illustrated: bool) -> (usize, DrawKind, u8) {
         12..=17 | 21..=23 if cinematic() => (MESH_DISTANT_PINE + slot % 2, DrawKind::Tree, 1),
         27..=29 if cinematic() => (MESH_GRANITE + slot - 27, DrawKind::Block, 0),
         TUFT_SLOT if cinematic() => (MESH_MEADOW, DrawKind::Tuft, 0),
+        BOULDER..=LOG => (
+            crate::vegetation_gpu::MESH_NATURE + slot - BOULDER,
+            DrawKind::Block,
+            0,
+        ),
+        FLOWER_SLOT if cinematic() => (crate::vegetation_gpu::MESH_NATURE + 3, DrawKind::Tuft, 0),
+        SHRUB_SLOT if cinematic() => (crate::vegetation_gpu::MESH_NATURE + 4, DrawKind::Block, 0),
         PEBBLE_SLOT => (MESH_CLAST, DrawKind::Block, 0),
         0..=5 => (MESH_CONIFER + slot, DrawKind::Tree, 0),
         12..=17 => (MESH_CONIFER + 6 + slot - 12, DrawKind::Tree, 1),
@@ -597,17 +609,16 @@ impl App {
             lod.trees[2] = lod.trees[2].min(600.);
             lod.snags = [lod.trees[0], lod.trees[1]];
         }
-        // Trade distant detail first. Even on the last automatic tier keep
-        // a small foreground band of the original wind-shaped conifers.
-        if cinematic() && height < 45. && self.mode != CameraMode::Map {
-            let radius: f32 = if self.mobile.is_some() {
-                28.
-            } else if state.regulator.step() >= 3 {
-                42.
-            } else {
-                64.
-            };
-            lod.trees[0] = radius.min(lod.trees[1] * 0.75);
+        if self.mobile.is_none()
+            && !crate::ortho::illustrated()
+            && height < 45.
+            && self.mode != CameraMode::Map
+        {
+            lod.trees = crate::cinema::tree_bands(
+                crate::relief::detail(),
+                state.regulator.step(),
+                lod.trees,
+            );
         }
         let lod_changed = state.lod != Some(lod);
         if lod_changed {
@@ -1471,6 +1482,28 @@ impl App {
         if self.tufts_enabled(height) && total < MAX_INSTANCES {
             total += self.add_tufts(&mut lists, density, MAX_INSTANCES - total);
         }
+        // Re-bin only substantial foreground stones. Geometry changes neither
+        // their coordinates nor the collision and trail records.
+        if cinematic() && self.mobile.is_none() {
+            let (base, detail) = lists.split_at_mut(BOULDER);
+            for group in &mut base[27..30] {
+                group.retain(|stone| {
+                    let [x, _, z] = stone.pos;
+                    if stone.a[0] < 0.25
+                        || (x - cam.x).powi(2) + (z - cam.z).powi(2)
+                            > self.relief.lidar.budget.radius.powi(2)
+                    {
+                        return true;
+                    }
+                    let pick = crate::lidar::noise((x * 32.) as i32, (z * 32.) as i32, 97);
+                    if pick > 0.63 {
+                        return true;
+                    }
+                    detail[usize::from(pick > 0.37)].push(*stone);
+                    false
+                });
+            }
+        }
         let state = &mut self.vegetation;
         let mut flat: Vec<VegInstance> = Vec::with_capacity(total);
         for (slot, list) in lists.iter().enumerate() {
@@ -1493,7 +1526,7 @@ impl App {
         if vis[1] > 0. && range > 0. {
             let mut pixels = vec![0; 2 * crate::illustration::CONTACT_SIDE.pow(2)];
             let mut active = false;
-            for slot in [27, 28, 29, CLIFF_SLOT, PEBBLE_SLOT] {
+            for slot in [27, 28, 29, CLIFF_SLOT, PEBBLE_SLOT, BOULDER, SLAB, LOG] {
                 for stone in &lists[slot] {
                     if stone.b[2] >= vis[1]
                         || stone.a[0]
@@ -1558,7 +1591,7 @@ impl App {
         }
         let cam = self.camera.position;
         let center = Vec2::new(cam.x, cam.z);
-        let radius = stream.budget.radius.min(29.);
+        let radius = stream.budget.radius;
         let mut segments = Vec::new();
         if let Some((_, idx)) = &self.trail.snap_index {
             for hit in idx.near([cam.x.into(), cam.z.into()], radius as f64 + 3.) {
@@ -1697,14 +1730,8 @@ impl App {
     }
 
     fn tuft_range(&self) -> f32 {
-        if cinematic() {
-            return match (self.mobile.is_some(), self.vegetation_tier()) {
-                (true, 3..) => 9.,
-                (true, _) => 13.,
-                (false, 0..=1) => 22.,
-                (false, 2..=3) => 17.,
-                _ => 13.,
-            };
+        if !crate::ortho::illustrated() && self.mobile.is_none() {
+            return crate::cinema::grass_range(crate::relief::detail(), self.vegetation_tier());
         }
         match self.vegetation_tier() {
             0 => TUFT_RANGE_M,
@@ -1769,6 +1796,13 @@ impl App {
         }
         for z in cz - edge..=cz + edge {
             for x in cx - edge..=cx + edge {
+                if cinema {
+                    let dx = (x as f32 + 0.5) / factor as f32 - cam.x;
+                    let dz = (z as f32 + 0.5) / factor as f32 - cam.z;
+                    if !crate::cinema::keep_grass(dx * dx + dz * dz, x, z) {
+                        continue;
+                    }
+                }
                 let Some([x, z, size, yaw, rank]) = crate::illustration::tuft_at(
                     x,
                     z,
@@ -1833,7 +1867,28 @@ impl App {
                         continue;
                     }
                     let (h, tint) = crate::cinema::clump(x, z, size, rank, gap);
-                    lists[TUFT_SLOT].push(VegInstance {
+                    let species = crate::lidar::noise((x * 40.) as i32, (z * 40.) as i32, 18);
+                    let marker = self.mobile.is_none()
+                        && (1.3..1.85).contains(&gap)
+                        && n.y > 0.89
+                        && species > 0.998
+                        && self.vegetation.camp.is_none();
+                    let (slot, h) = if marker {
+                        (SHRUB_SLOT, 0.91 + 0.12 * rank)
+                    } else if self.mobile.is_none()
+                        && species < 0.0015
+                        && gap > 2.2
+                        && n.y > 0.88
+                        && y < 2140.
+                        && self.vegetation.camp.is_none()
+                    {
+                        (LOG, 1.15 + 0.93 * rank)
+                    } else if self.mobile.is_none() && species < 0.018 && gap > 0.96 && y < 2350. {
+                        (FLOWER_SLOT, 0.12 + 0.13 * rank)
+                    } else {
+                        (TUFT_SLOT, h)
+                    };
+                    lists[slot].push(VegInstance {
                         pos: [x, y - 0.012, z],
                         a: [h, yaw, 0., 0.],
                         b: [-n.x / n.y, -n.z / n.y, 0., 0.],
@@ -1968,7 +2023,10 @@ impl App {
                         if cinematic() {
                             match slot {
                                 0..=5 | 9..=17 | 21..=23 => 1.,
-                                27..=29 => 2.,
+                                27..=29 | BOULDER | SLAB => 2.,
+                                LOG => 5.,
+                                FLOWER_SLOT => 6.,
+                                SHRUB_SLOT => 7.,
                                 TUFT_SLOT => 3.,
                                 PEBBLE_SLOT => 4.,
                                 _ => 0.,
@@ -2054,12 +2112,14 @@ impl App {
                     "impostor": if active { count(24..25) } else { 0 },
                 },
                 "snags": if active { count(25..27) } else { 0 },
-                "blocks": if active { count(27..30) + state.slots[CLIFF_SLOT].count + state.slots[PEBBLE_SLOT].count } else { 0 },
+                "blocks": if active { count(27..30) + count(BOULDER..LOG) + state.slots[CLIFF_SLOT].count + state.slots[PEBBLE_SLOT].count } else { 0 },
                 "pebbles": if active { state.slots[PEBBLE_SLOT].count } else { 0 },
                 "clasts": if active { count(30..31) } else { 0 },
                 "neves": if active { count(31..32) } else { 0 },
+                "logs": if active { state.slots[LOG].count } else { 0 },
                 "flowers": if active { state.slots[FLOWER_SLOT].count } else { 0 },
-                "shrubs": if active { state.slots[SHRUB_SLOT].count } else { 0 },
+                "markers": if active && cinematic() {state.slots[SHRUB_SLOT].count} else {0},
+                "shrubs": if active && !cinematic() { state.slots[SHRUB_SLOT].count } else { 0 },
                 "grass": if active { state.slots[TUFT_SLOT].count } else { 0 },
                 "total": if active { state.instances } else { 0 },
                 "stored": stored,

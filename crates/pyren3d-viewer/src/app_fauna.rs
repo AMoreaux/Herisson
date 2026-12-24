@@ -3,7 +3,7 @@ use super::{app_trail::drawn_ground, App};
 use glam::{Mat4, Vec2, Vec3, Vec3Swizzles};
 use pyren3d_terrain::{
     fauna::{
-        anatomy::{pose, Part},
+        anatomy::{close_pose, pose, Part},
         Activity, Population, Scene, Species,
     },
     physio::model::Surface,
@@ -395,14 +395,34 @@ impl App {
                     n
                 };
                 let detail = distance < range * 0.39;
-                pose(
-                    a,
-                    root,
-                    normal,
-                    (a.animation_time(f.pop.time, scene) % 3600.) as f32,
-                    detail,
-                    &mut f.batches[usize::from(!detail)],
-                );
+                let clock = (a.animation_time(f.pop.time, scene) % 3600.) as f32;
+                if detail && !crate::ortho::illustrated() && self.mobile.is_none() {
+                    // Match the visible triangle without feeding visual relief
+                    // into escape behaviour, spotting or the field journal.
+                    let (origin, up) = if bird {
+                        (root, normal)
+                    } else {
+                        self.relief
+                            .lidar
+                            .sample(a.point)
+                            .map_or((root, normal), |(h, n)| {
+                                (
+                                    Vec3::new(root.x, h, root.z),
+                                    normal.lerp(n, 0.45).normalize(),
+                                )
+                            })
+                    };
+                    close_pose(a, origin, up, clock, &mut f.batches[0]);
+                } else {
+                    pose(
+                        a,
+                        root,
+                        normal,
+                        clock,
+                        detail,
+                        &mut f.batches[usize::from(!detail)],
+                    );
+                }
             }
             if !poll {
                 continue;

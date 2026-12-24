@@ -66,6 +66,8 @@ mod lidar;
 #[cfg(any(target_arch = "wasm32", test))]
 mod meteors;
 #[cfg(any(target_arch = "wasm32", test))]
+mod nature;
+#[cfg(any(target_arch = "wasm32", test))]
 mod near_relief;
 #[cfg(any(target_arch = "wasm32", test))]
 mod outfit;

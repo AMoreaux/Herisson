@@ -17,6 +17,7 @@ struct Body<'a> {
     parts: &'a mut Vec<Part>,
     tint: f32,
     detail: bool,
+    close: bool,
 }
 impl Body<'_> {
     fn volume(&mut self, center: Vec3, basis: Mat3, color: u32, taper: f32) {
@@ -147,7 +148,46 @@ impl Body<'_> {
                         -0.04 - 0.07 * spread,
                         -width * (1.9 - spread * 1.72 + 0.24 * (t * std::f32::consts::PI).sin()),
                     );
+                if self.close {
+                    // A shorter overlapping row of coverts and a pale shaft
+                    // follow each primary as the wing folds around the wrist.
+                    let lift = Vec3::Y * 0.022;
+                    self.link(
+                        base + lift,
+                        base.lerp(end, 0.61) + lift,
+                        0.064,
+                        0.013,
+                        mantle,
+                        0.34,
+                    );
+                    self.link(
+                        base + lift * 0.8,
+                        end + lift * 0.3,
+                        0.003,
+                        0.004,
+                        0x897864,
+                        0.54,
+                    );
+                }
                 self.link(base, end, 1.08 / count as f32, 0.016, dark, 0.30);
+            }
+            if self.close {
+                for j in 0..5 {
+                    let fan = (j as f32 + 0.5) * 0.20;
+                    let span = if beard {
+                        0.72 - 0.18 * fan
+                    } else {
+                        0.45 - 0.038 * fan
+                    };
+                    self.link(
+                        v(side * 0.038, 0.055, -0.13),
+                        v(side * fan * 0.19, 0.016, -span),
+                        0.042,
+                        0.012,
+                        dark,
+                        0.22,
+                    );
+                }
             }
             let tail = if beard { 0.66 } else { 0.43 };
             self.link(
@@ -386,7 +426,55 @@ impl Body<'_> {
             }
         }
         for side in [-1., 1.] {
+            let flick = if self.close {
+                let phase = t * 3.1 + a.seed * 12. + side * 0.69;
+                phase.sin().max(0.).powi(10) * 0.052
+            } else {
+                0.
+            };
             let ear = head + v(side * skull * 0.68, skull * 0.69, -0.04);
+            if self.close {
+                let brow = head + v(side * 0.89, 0.29, 0.49) * skull;
+                self.link(
+                    brow,
+                    brow + v(-side * 0.18, -0.04, 0.38) * skull,
+                    0.087 * skull,
+                    0.07 * skull,
+                    face,
+                    0.32,
+                );
+                if bear || marmot {
+                    self.ball(
+                        ear + v(0., 0.04, 0.22) * skull,
+                        v(0.25, 0.31, 0.11) * skull,
+                        0x56372b,
+                    );
+                } else {
+                    let inset = ear + v(0., 0., 0.032);
+                    self.link(
+                        inset,
+                        inset
+                            + v(
+                                side * 0.11,
+                                if isard { 0.103 } else { 0.024 + 0.032 * tilt },
+                                -0.039 + flick * 0.78,
+                            ),
+                        0.029,
+                        0.019,
+                        0x976956,
+                        0.56,
+                    );
+                }
+                let shoulder = front + v(side * width * 0.68, depth * 0.12, 0.);
+                self.link(
+                    shoulder,
+                    front.lerp(head, 0.74) + v(side * skull * 0.58, 0., 0.),
+                    thigh * 0.76,
+                    thigh * 0.9,
+                    coat,
+                    0.49,
+                );
+            }
             if bear || marmot {
                 self.ball(ear, v(skull * 0.38, skull * 0.45, skull * 0.31), legs);
             } else {
@@ -395,7 +483,7 @@ impl Body<'_> {
                     ear + v(
                         side * 0.139,
                         if isard { 0.13 } else { 0.031 + 0.04 * tilt },
-                        -0.04,
+                        -0.04 + flick,
                     ),
                     0.048,
                     0.043,
@@ -495,6 +583,14 @@ impl Body<'_> {
                             dark,
                         );
                     }
+                } else if self.close {
+                    for toe in [-1., 1.] {
+                        self.ball(
+                            foot + v(toe * thigh * 0.228, 0., 0.006),
+                            v(thigh * 0.221, 0.052, thigh * 0.66),
+                            dark,
+                        );
+                    }
                 } else {
                     self.ball(foot, v(thigh * 0.48, 0.055, thigh * 0.65), dark);
                 }
@@ -508,6 +604,23 @@ impl Body<'_> {
 }
 
 pub fn pose(a: &Animal, root: Vec3, normal: Vec3, t: f32, detail: bool, parts: &mut Vec<Part>) {
+    build(a, root, normal, t, detail, false, parts);
+}
+
+/// Additional articulated surfaces for the nearest realistic batch only.
+pub fn close_pose(a: &Animal, root: Vec3, normal: Vec3, t: f32, parts: &mut Vec<Part>) {
+    build(a, root, normal, t, true, true, parts);
+}
+
+fn build(
+    a: &Animal,
+    root: Vec3,
+    normal: Vec3,
+    t: f32,
+    detail: bool,
+    close: bool,
+    parts: &mut Vec<Part>,
+) {
     let f = Vec3::new(a.yaw.sin(), 0., a.yaw.cos());
     let right = normal.cross(f).normalize();
     let mut frame = Mat3::from_cols(right, normal, right.cross(normal));
@@ -532,6 +645,7 @@ pub fn pose(a: &Animal, root: Vec3, normal: Vec3, t: f32, detail: bool, parts: &
         root,
         tint: 0.87 + 0.17 * a.seed,
         detail,
+        close,
     };
     if bird {
         body.raptor(a)
