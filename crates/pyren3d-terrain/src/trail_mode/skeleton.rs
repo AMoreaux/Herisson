@@ -1352,10 +1352,17 @@ mod tests {
                     Some((&mut feet, model)),
                 );
                 let g = rig.globals(&pose);
-                for leg in rig.legs {
+                for (i, leg) in rig.legs.iter().enumerate() {
                     let [hip, knee, ankle] =
                         [leg.thigh, leg.calf, leg.foot].map(|j| g[j].w_axis.truncate());
                     let skin = g[leg.foot] * rig.inverse_bind[leg.foot];
+                    let cap = ankle
+                        + skin.transform_vector3(Vec3::new(
+                            if i == 0 { -0.018 } else { 0.018 },
+                            -0.067,
+                            0.247,
+                        ));
+                    assert!(normal.dot(cap) > -0.007, "cap in rock at {phase}: {cap}");
                     let shin = knee - ankle;
                     let angle = shin
                         .angle_between(skin.transform_vector3(Vec3::Z))

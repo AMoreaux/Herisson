@@ -243,7 +243,8 @@ impl Rig {
                 }
                 let pitch = boot.map_or(0., |b| b.pitch);
                 let roll = ankle_roll(hip, toe, tilt, pitch, spread, lengths[i]);
-                tilt *= Quat::from_rotation_x(roll * weight);
+                let angle = toe_box_limit(toe, tilt, roll * weight, side, &ground);
+                tilt *= Quat::from_rotation_x(angle);
                 target = sole(toe - tilt * TOE, tilt);
             }
             // Shorten an unreachable stride along the slope before the knee locks.
@@ -365,6 +366,35 @@ fn ankle_roll(
         }
     }
     hi
+}
+
+/// The rounded toe box extends beyond the sole. Stop the heel before
+/// the inner edge of the shoe on runner.glb crosses a steep lip.
+fn toe_box_limit(
+    toe: Vec3,
+    tilt: Quat,
+    roll: f32,
+    side: f32,
+    ground: &impl Fn(f32, f32) -> f32,
+) -> f32 {
+    let cap = Vec3::new(-side * 0.018, -0.067, 0.247) - TOE;
+    let clears = |angle| {
+        let p = toe + tilt * (Quat::from_rotation_x(angle) * cap);
+        p.y >= ground(p.x, p.z)
+    };
+    if clears(roll) {
+        return roll;
+    }
+    let (mut lo, mut hi) = (0., roll);
+    for _ in 0..7 {
+        let mid = 0.5 * (lo + hi);
+        if clears(mid) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
 }
 
 fn knee_pole(hip: Vec3, target: Vec3, spread: f32) -> Vec3 {
