@@ -12,6 +12,8 @@ Sur ordinateur et sur téléphone, tu commences ou reprends ton aventure en vue 
 
 En Poursuite et en Drone, glisse pour tourner la caméra. Pince l’écran ou utilise la molette pour zoomer. Sur la carte, utilise la molette pour zoomer et **Maj + clic** sur la boussole pour orienter la carte au nord. Un clic simple te ramène en vue Trail.
 
+En vue **Drone**, clique ou touche le terrain pour choisir où marcher. Le drone suit ton personnage sans pivoter à chaque changement de direction. Tu gardes tes réglages d’inclinaison et de zoom. Pour retrouver le cadrage automatique, utilise **Recentrer sur le coureur** à côté du sélecteur de vue.
+
 Un compte Strava ou COROS est nécessaire. Si la synchronisation est indisponible, tu peux reprendre la copie locale de ton compte. Sans copie locale, choisis **Réessayer** ou **Retour à l’accueil**.
 
 ## Mes premiers pas dans les Pyrénées

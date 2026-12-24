@@ -203,7 +203,7 @@ function desktopPanels(root) {
     `<button id="rh-summary" type="button" aria-controls="rh-readings">${icon("arrow")}</button>`);
   const weather = root.querySelector(".rh-weather");
   const sound = weather.querySelector(".sound-toggle");
-  for (const selector of ["#rh-view-toggle", "#rh-view-list"])
+  for (const selector of ["#rh-center", "#rh-view-toggle", "#rh-view-list"])
     placements.push([root.querySelector(selector), weather, sound]);
   placements.push([root.querySelector("#rh-more"), weather]);
   const anchors = new Map();
@@ -1839,7 +1839,9 @@ function init() {
     if (touchView) {
       if (touchView.value !== s.camera) touchView.value = s.camera;
     }
-    by("rh-center").hidden = touchView ? aerial && s.following !== false : s.camera !== "free" && s.camera !== "map";
+    by("rh-center").hidden = touchView
+      ? aerial && s.following !== false
+      : s.camera !== "free" && s.camera !== "map" && !(s.adventure && s.camera === "drone");
     by("rh-fork").hidden = !s.fork || !!s.auto || !!s.paused || !!s.ready;
     const discovery = !!s.discovery;
     const preparing = discovery || !!s.ready;
