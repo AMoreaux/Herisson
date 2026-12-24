@@ -251,17 +251,47 @@ Sur téléphone, vérifier que le même lien affiche un style compatible et que 
 
 ## Livrer le massif en production
 
-La CI utilise `HERISSON_LIDAR=release`. Les données sont [hébergées avec le jeu](https://github.com/AMoreaux/Herisson/releases/tag/lidar-29edf1d13f17c3ac)
-sous forme de 79 rangées publiques. La compilation intègre uniquement la référence
-de version, l’index des plages et la fonction `/api/lidar`. Elle ne place pas le
-paquet de 1,80 Go dans le site ni dans les ressources hors ligne.
+La CI utilise `HERISSON_LIDAR=cloudfront`. Le paquet public contient 11 850
+dalles sur `https://d32bwtbv445ml9.cloudfront.net/lidar/<empreinte>/`.
+Le mode Réaliste sur ordinateur charge directement les dalles `.h`.
+Les variantes légères `.m` restent disponibles pour les clients compatibles.
+Le jeu actuel ne demande pas le LiDAR sur téléphone. L’empreinte provient de
+[l’index vérifié](../server/lidar-index.json). Le paquet de 1,80 Go reste hors
+du site Vercel et du téléchargement hors ligne. En cas d’échec, le jeu affiche
+le modèle régional et réessaie sans interrompre la marche.
 
-Le navigateur fournit la version et les coordonnées de la fenêtre. La fonction
-lit une plage HTTP sur la rangée correspondante. Elle contrôle le statut 206,
-la plage, la taille et l’empreinte SHA-256 avant de livrer les octets au client.
-Les réponses valides sont immuables et peuvent être conservées un an par le
-navigateur et le CDN. Les erreurs ne sont pas mises en cache. En cas d’échec
-le jeu affiche le modèle régional et réessaie sans interrompre la marche.
+Le bucket privé `herisson-lidar-29edf1d1-eu-west-1` est en Irlande. La
+[pile CloudFormation](../infra/lidar.yaml) `herisson-lidar` dans `us-east-1`
+gère la distribution, son accès signé en lecture seule aux dalles, le pare-feu,
+les en-têtes CORS et le forfait CloudFront Free. La fonction de réponse ajoute
+le même en-tête pour tous les lecteurs, y compris sans en-tête Origin.
+Aucun identifiant AWS ne passe par le navigateur ou la CI. Le forfait inclut
+un crédit de 5 Go de stockage S3 Standard. Les requêtes S3 restent facturables.
+L’alerte mensuelle `Herisson-S3` surveille les dépenses S3 de tout le compte
+au-delà de 0,10 USD avant crédits. Elle ne bloque pas la consommation.
+
+Pour publier une version autorisée après mise à jour de l’index, utiliser une
+session AWS CLI avec accès au bucket. Depuis la racine du dépôt, exécuter
+`node scripts/publish-lidar.mjs data/lidar`. Le script vérifie la taille et le
+SHA-256 de chaque fenêtre, puis l’empreinte du paquet avant tout envoi.
+Il copie uniquement les dalles validées dans un dossier temporaire et
+synchronise les objets manquants sans écraser les versions existantes.
+Le cache est immuable pendant un an. Surveiller le stockage cumulé avant
+chaque nouvelle version.
+
+Pour vérifier la livraison depuis la racine, lancer les commandes suivantes.
+
+```sh
+(cd crates/pyren3d-viewer && HERISSON_LIDAR=cloudfront trunk build --release)
+node scripts/check-lidar-cdn.mjs crates/pyren3d-viewer/dist/index.html
+```
+
+La CI teste le lien du HTML, les en-têtes et le contenu d’une dalle par
+résolution avant de préparer le site. Pour revenir au circuit précédent,
+rétablir `HERISSON_LIDAR: release` dans le [workflow](../.github/workflows/ci.yml)
+puis reconstruire le jeu. La fonction Vercel `/api/lidar` reste disponible pour
+les pages déjà ouvertes. Elle vérifie les plages et les empreintes des
+[79 rangées sur GitHub Releases](https://github.com/AMoreaux/Herisson/releases/tag/lidar-29edf1d13f17c3ac).
 
 Pour préparer un autre jeu de données, après l’audit du paquet complet, lancer
 `python tools/massif/release.py data/lidar /tmp/massif-rows` avec un dossier
