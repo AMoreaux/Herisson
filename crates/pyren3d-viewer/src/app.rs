@@ -893,9 +893,22 @@ fn listen(state: &Rc<RefCell<App>>) {
     }
     activity.forget();
 
-    // A mobile background transition suspends frames, not the player's
-    // controls. Never toggle Play here: a decision or a manual pause can
-    // still be active, including after a page-cache restore.
+    // Animation frames stop in hidden tabs, including offline adventures
+    // where the multiplayer timer isn't installed.
+    let background = state.clone();
+    let tick = Closure::<dyn FnMut()>::new(move || {
+        if let Ok(mut app) = background.try_borrow_mut() {
+            if app.backgrounded && app.trail.adventure.is_some() {
+                app.advance_background_walk(true);
+            }
+        }
+    });
+    let _ = window.set_interval_with_callback_and_timeout_and_arguments_0(
+        tick.as_ref().unchecked_ref(),
+        1_000,
+    );
+    tick.forget();
+
     let playback = state.clone();
     let visibility = Closure::<dyn FnMut(web_sys::Event)>::new(move |event: web_sys::Event| {
         let Ok(mut app) = playback.try_borrow_mut() else {
@@ -905,23 +918,27 @@ fn listen(state: &Rc<RefCell<App>>) {
         if app.backgrounded == hidden {
             return;
         }
+        let now = now_ms();
+        if !hidden && app.trail.adventure.is_some() {
+            app.advance_background_walk(false);
+        }
         app.backgrounded = hidden;
         let mobile = app.mobile.is_some();
         if hidden {
             app.keys.clear();
+            let moving = app.trail.free.speed > 0.;
             if let Some(adventure) = app.trail.adventure.as_mut() {
-                if mobile {
-                    adventure.playback.activity();
-                } else if !adventure.playback.paused() {
-                    adventure.playback = crate::adventure_playback::Playback::Paused;
+                adventure.playback.background(mobile, moving);
+                if moving && !adventure.playback.paused() {
+                    adventure.background_walk.start(js_sys::Date::now());
                 }
                 app.save_adventure();
             } else {
                 // A hidden page may not get another frame before it returns.
                 app.suspend_exploration();
             }
-        } else if mobile {
-            app.last_time = now_ms();
+        } else if mobile || app.trail.adventure.is_some() {
+            app.last_time = now;
         }
     });
     let callback = visibility.as_ref().unchecked_ref();
@@ -1189,6 +1206,9 @@ fn listen(state: &Rc<RefCell<App>>) {
 
 impl App {
     fn frame(&mut self, time_ms: f64) {
+        if self.backgrounded && self.trail.adventure.is_some() {
+            return;
+        }
         if self.mobile.is_some() && (self.backgrounded || !mobile_frame_due(time_ms)) {
             return;
         }
