@@ -17,6 +17,7 @@ Pour une première intervention, lire le [guide de reprise](../AGENTS.md). Les [
 - [Aventure, du premier refuge à la prochaine expédition](aventure-marche.md)
 - [Aventure, conditions de passage, imprévus et cordées](aventure-conditions.md)
 - [Aventure, chronos, fantômes et vérification](aventure-records.md)
+- [Aventure, relais multijoueur Cloudflare Workers Free](aventure-relais.md)
 - [Aventure, dix joueurs et trois cordées sur Supabase local](aventure-reseau.md)
 - [Recette Aventure et limites des essais locaux](aventure-recette.md)
 - [Destination au clic et panneau d'actions de sortie](destination.md)

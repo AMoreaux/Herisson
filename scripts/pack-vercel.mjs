@@ -59,6 +59,7 @@ for (const file of [
   "adventure-sync.js",
   "adventure-cache.json",
   "adventure-party.js",
+  "adventure-relay.js",
   "adventure-presence.js",
   "adventure-records.js",
   "adventure-records-board.js",

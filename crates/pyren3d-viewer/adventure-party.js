@@ -1,12 +1,14 @@
 // Invitations go through public presence. Every decision about the group
 // comes back privately from the server with the character and seat pinned.
 import { currentClient } from "./auth.js";
-import { people, sendInvite, gestures } from "./adventure-presence.js";
+import { people, partyRelay, sendInvite, gestures } from "./adventure-presence.js";
 import { partySync, partyChanged } from "./adventure-sync.js";
 
-// Partners receive each other's latest positions when their own request
-// returns. The time before that next request counts against the 250 ms budget.
+// Render positions at the original cadence. In relay mode the SQL lease
+// lasts 3 seconds. Renew well before expiry, even when nobody moves.
 export const partyPeriodMs = 240;
+const heartbeatMs = 1200;
+let heartbeat;
 
 const empty = () => ({ members: [], ids: [], offers: [], updates: [], confirmed: false, paused: false });
 const uuid = () => crypto.randomUUID();
@@ -75,6 +77,7 @@ function bindWait(id) {
   const owner = document.body?.dataset?.account;
   const key = owner && id ? "pyren3d.aventure.party." + owner + "." + id : null;
   if (key === waitKey) return;
+  heartbeat = undefined;
   if (waitKey) {
     epoch++;
     checking = undefined;
@@ -170,6 +173,8 @@ export function escapeOptions(step, expired) {
 
 function lost() {
   if (!live) return;
+  heartbeat = undefined;
+  partyRelay()?.authorize(null);
   if (snapshot.expired && !snapshot.members.length) {
     const escape = escapeOptions(command("party-now"), true);
     if (escape.freeRescue !== snapshot.freeRescue || escape.retreat !== snapshot.retreat)
@@ -478,10 +483,12 @@ export function partnerInfo(s, member, heading, moving) {
 
 function updateDistance(s) {
   if (panel.hidden || journal?.room) return;
+  const relay = partyRelay();
   const hint = panel.querySelector(".party-range");
   for (const target of panel.querySelectorAll("[data-gap]")) {
     const member = s.members.find(m => m.id === target.dataset.gap);
-    const { gap, exchange } = partnerInfo(s, member, walkingHeading, walking);
+    const point = member && relay?.position(member.id);
+    const { gap, exchange } = partnerInfo(s, point ? { ...member, x: point.x, y: point.y } : member, walkingHeading, walking);
     const profileGear = selectedMember && !s.expedition && !member.absent;
     const label = gap || (profileGear ? "" : memberStatus(s, member));
     if (target.hidden !== !label) target.hidden = !label;
@@ -490,7 +497,16 @@ function updateDistance(s) {
   }
 }
 
-async function request(action) {
+// A long stride near the end of the rope needs a fresh server decision.
+function taut(group) {
+  if (!group.confirmed) return false;
+  const slack = group.rope / (group.members.length - 1);
+  return group.members.some((m, i, members) => i &&
+    Math.hypot(m.x - members[i - 1].x, m.y - members[i - 1].y) >= slack * .7);
+}
+
+async function request(action, sample) {
+  const relay = partyRelay();
   const current = epoch,
     world = people();
   if (!live || !world.online || !world.session) throw Error("Rends-toi visible dans le massif.");
@@ -502,10 +518,11 @@ async function request(action) {
       !document.hidden &&
       next.online &&
       next.self === world.self &&
-      next.session === world.session
+      next.session === world.session &&
+      partyRelay() === relay
     );
   };
-  const step = command("party-now");
+  const step = sample ?? command("party-now");
   if (step.id !== world.self) throw Error("Vérifie ton personnage.");
   bindWait(step.id);
   if (belayIntent && (step.relay !== belayIntent.relay || belayIntent.party !== snapshot.party ||
@@ -517,29 +534,35 @@ async function request(action) {
   // A failed local departure must not be replayed as a new recording.
   if (action.op === "ping" && trip?.phase === "live" && trip.states[world.self] === "ready" &&
       departureAttempt === trip.id && !step.quest) action = { op: "decline", trip: trip.id };
+  const position = {
+    x: step.x,
+    y: step.y,
+    speed: step.speed,
+    harness: step.harness,
+    rope: step.rope,
+    verified: step.verified,
+    relay: step.relay,
+    assure: requested?.target,
+    renewBelay: requested?.confirmed,
+    gate: { minimum: step.gate.minimum, reason: step.gate.reason ? "blocked" : null },
+    summit: step.summit,
+    room: step.room,
+    quest: step.quest,
+    success: step.success,
+    available: !step.quest && !journal?.rest && !journal?.busy && !journal?.incident &&
+      (action.op !== "ready" || !!resolveGoal(trip?.goal)),
+  };
+  const now = stamp();
+  const changes = relay && JSON.stringify({ ...position, x: undefined, y: undefined, speed: step.speed > .1 });
+  if (relay && action.op === "ping" && heartbeat?.relay === relay &&
+      heartbeat.changes === changes && now - heartbeat.at < heartbeatMs &&
+      snapshot.members.length && !snapshot.paused && !snapshot.expired && !snapshot.incomplete && !taut(snapshot) &&
+      !step.relay && !step.summit && !step.gate.reason && !(step.gate.minimum > 1) &&
+      !snapshot.belay && !requested && !snapshot.retry &&
+      Math.hypot(step.x - heartbeat.x, step.y - heartbeat.y) < 10) return snapshot;
   const { data, error } = await api
-    .rpc("adventure_party", {
-      p_avatar: world.self,
-      p_session: world.session,
-      p_step: {
-        x: step.x,
-        y: step.y,
-        speed: step.speed,
-        harness: step.harness,
-        rope: step.rope,
-        verified: step.verified,
-        relay: step.relay,
-        assure: requested?.target,
-        renewBelay: requested?.confirmed,
-        gate: { minimum: step.gate.minimum, reason: step.gate.reason ? "blocked" : null },
-        summit: step.summit,
-        room: step.room,
-        quest: step.quest,
-        success: step.success,
-        available: !step.quest && !journal?.rest && !journal?.busy && !journal?.incident &&
-          (action.op !== "ready" || !!resolveGoal(trip?.goal)),
-      },
-      p_action: action,
+    .rpc(relay ? "adventure_party_live" : "adventure_party", {
+      p_avatar: world.self, p_session: world.session, p_step: position, p_action: action,
     })
     .abortSignal(AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]));
   // An old response can arrive while presence is offline with the same
@@ -550,6 +573,13 @@ async function request(action) {
     throw Error(error.code === "P0001" ? error.message : "La cordée n’a pas pu être confirmée.");
   }
   if (!Array.isArray(data?.members)) throw Error("Réponse de cordée incomplète.");
+  if (relay) {
+    const { ticket } = data;
+    delete data.ticket;
+    relay.authorize(ticket, data.party + ":" + data.members.map(m => m.id).join(","));
+    if (!stillConnected()) return;
+    heartbeat = { relay, changes, at: now, x: step.x, y: step.y };
+  }
   if (requested && requested === belayIntent) {
     if (data.assuring === requested.target) requested.confirmed = true;
     else {
@@ -598,12 +628,24 @@ async function request(action) {
 }
 
 async function tick() {
-  if (!live || active || checking || stamp() < retryAt) return;
+  if (!live || stamp() < retryAt) return;
   const world = people();
   if (!world.online || document.hidden) {
     lost();
     return;
   }
+  const relay = partyRelay();
+  let sample;
+  if (relay && !leaving && snapshot.members.length > 1 && !snapshot.paused && !snapshot.expired) {
+    try {
+      sample = command("party-now");
+      if (sample.id === world.self) relay.move(sample);
+    } catch {
+      lost();
+      return;
+    }
+  }
+  if (active || checking) return;
   if (leaving) {
     await submit("leave");
     return;
@@ -611,7 +653,7 @@ async function tick() {
   // Recover a still-live group on reconnect. Solo play otherwise makes
   // no private position requests.
   if (!snapshot.members.length && !snapshot.paused && !snapshot.expired && checking === false) return;
-  const probe = (checking = request({ op: "ping" }));
+  const probe = (checking = request({ op: "ping" }, sample));
   try {
     const reply = await probe;
     // Only a successful empty roster establishes solo play. A timeout
@@ -1184,6 +1226,8 @@ export function updateParty(s) {
   live = next;
   epoch++;
   if (!live) {
+    heartbeat = undefined;
+    partyRelay()?.authorize(null);
     following = null;
     belayIntent = null;
     snapshot = empty();

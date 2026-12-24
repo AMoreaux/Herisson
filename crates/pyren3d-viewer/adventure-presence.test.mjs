@@ -229,8 +229,14 @@ test("Rencontres distingue une place déjà réservée, réessaie et suit le ret
   const user = { id: "alice", identities: [{ provider: "custom:coros", user_id: "alice", id: "id" }] };
   api.auth = { getSession: async () => ({ data: { session: { user } } }) };
   const last = Promise.withResolvers();
+  let probes = 0;
   api.rpc = async (name, args) => {
+    if (name === "adventure_massif") {
+      probes++;
+      return { error: { code: "PGRST202" } };
+    }
     if (name === "adventure_admitted") return { data: mine };
+    assert.equal(name, "adventure_seat");
     if (args.p_leave) return { data: -1 };
     return ++attempts < 3 ? { data: -1 } : last.promise;
   };
@@ -261,6 +267,7 @@ test("Rencontres distingue une place déjà réservée, réessaie et suit le ret
   tick();
   await new Promise(setImmediate);
   assert.equal(attempts, 3);
+  assert.equal(probes, 1, "une base sans migration conserve les réservations historiques");
   assert.match(message(), /invisible/);
 });
 

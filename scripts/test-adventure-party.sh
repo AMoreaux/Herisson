@@ -86,6 +86,14 @@ begin
        jsonb_build_object('op',op,'target',avatar(target),'nonce',nonce,'revision',revision,'item',item,'container',item));
 end $$;
 
+\i scripts/test-adventure-relay.sql
+SQL
+if [[ "${1:-}" == "--relay" ]]; then
+  (cd multiplayer && HERISSON_TEST_SOCKET="$prefix" node --test worker.test.mjs)
+  exit
+fi
+psql -X -v ON_ERROR_STOP=1 -h "$prefix" -U test_admin postgres <<'SQL'
+
 -- Expedition consent and completion do not need a technical rope.
 begin;
 create function public.trip_step(i integer, op text, trip text default null,
