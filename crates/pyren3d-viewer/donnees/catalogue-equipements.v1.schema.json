@@ -22,7 +22,7 @@
           "then": { "properties": { "glucides_g": { "maximum": 200 } } },
           "else": { "properties": { "glucides_g": { "maximum": 100 } } }
         }, {
-          "if": { "properties": { "kind": { "enum": ["helmet", "lanyard", "carabiners", "quickdraws", "descender", "climbingShoes", "climbingRope"] } } },
+          "if": { "properties": { "kind": { "enum": ["helmet", "lanyard", "carabiners", "quickdraws", "alpine", "descender", "climbingShoes", "climbingRope"] } } },
           "then": {
             "required": ["aventure", "variante"],
             "properties": { "aventure": { "const": true }, "masse_g": { "minimum": 1 }, "volume_ml": { "minimum": 1 }, "variante": { "minLength": 1 } }
@@ -53,7 +53,7 @@
         "properties": {
           "id": { "$ref": "#/$defs/id" },
           "produit": { "type": "string", "minLength": 1 },
-          "kind": { "enum": ["bag", "lamp", "battery", "binoculars", "chart", "watch", "gps", "harness", "rope", "care", "meal", "shoes", "shorts", "camp", "helmet", "lanyard", "carabiners", "quickdraws", "descender", "climbingShoes", "climbingRope"] },
+          "kind": { "enum": ["bag", "lamp", "battery", "binoculars", "chart", "watch", "gps", "harness", "rope", "care", "meal", "shoes", "shorts", "camp", "helmet", "lanyard", "carabiners", "quickdraws", "alpine", "descender", "climbingShoes", "climbingRope"] },
           "clo": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
           "masse_g": { "type": "integer", "minimum": 0 },
           "volume_ml": { "type": "integer", "minimum": 0 },

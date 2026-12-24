@@ -89,10 +89,27 @@ pub(in super::super) struct Walk {
     pub(in super::super) axe: bool,
     pub(in super::super) rank: f64,
     pub(in super::super) across: bool,
+    pub(in super::super) tools: Tools,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(in super::super) struct Tools {
+    pub(in super::super) screws: bool,
+    pub(in super::super) probe: bool,
+    pub(in super::super) haul: bool,
+    boots: bool,
+    gaiters: bool,
+    snowshoes: bool,
 }
 
 impl Environment {
-    pub(super) fn walk(self, run: &Sortie, sun: f64, rank: f64) -> Option<Walk> {
+    pub(super) fn walk(
+        self,
+        run: &Sortie,
+        sun: f64,
+        rank: f64,
+        pack: Option<&Pack>,
+    ) -> Option<Walk> {
         let p = run.samples.last().or(run.origin.as_ref())?;
         let c = reference().control([p.x, p.y]);
         let snow = self.surface_at(c, sun)?;
@@ -109,7 +126,27 @@ impl Environment {
         };
         let spikes = e.crampons && e.usages.crampons.covers(class, Need::Crampons);
         let axe = e.piolet && e.usages.piolet.covers(class, Need::Piolet);
-        let technique = if p.slope < -0.15 {
+        let tools = pack.map_or_else(Tools::default, |pack| {
+            let shoes = pack.worn("shoes");
+            Tools {
+                screws: axe && pack.count("broches-glace") > 0,
+                probe: pack.count("sonde-neige") > 0,
+                haul: self.party >= 2
+                    && pack.worn("harness").is_some()
+                    && pack.count("kit-mouflage") > 0,
+                boots: shoes.is_some_and(|p| p.id == "bottes-alpines"),
+                gaiters: shoes.is_some() && pack.count("guetres-neige") > 0,
+                snowshoes: snow == Snow::Deep
+                    && !glacier
+                    && !c.col
+                    && !e.crampons
+                    && angle < 18.
+                    && pack.count("raquettes-neige") > 0,
+            }
+        });
+        let technique = if tools.snowshoes {
+            "Raquettes"
+        } else if p.slope < -0.15 {
             "Descente contrôlée"
         } else if across && p.slope > 0.04 {
             "Montée en lacets"
@@ -127,6 +164,7 @@ impl Environment {
         let pace = match snow {
             Snow::Bare | Snow::Hard | Snow::Refrozen if !spikes => 0.62,
             Snow::Bare | Snow::Refrozen => 1.03,
+            Snow::Deep if tools.snowshoes => 0.91,
             Snow::Deep => 0.61,
             Snow::Wet => 0.87,
             Snow::Fresh => 1.02,
@@ -145,6 +183,7 @@ impl Environment {
             axe,
             rank,
             across,
+            tools,
         })
     }
 }
@@ -154,11 +193,18 @@ impl Walk {
         let economy = 1. - 0.04 * self.rank;
         let calves = 0.16 * (grade / 0.4).clamp(0., 1.);
         let quads = 0.20 * (-grade / 0.4).clamp(0., 1.);
-        let ankles = if self.across { 0.12 } else { 0.04 };
+        let ankles =
+            if self.across { 0.12 } else { 0.04 } * if self.tools.boots { 0.6 } else { 1. };
         let sink = match self.snow {
+            Snow::Deep if self.tools.snowshoes => 0.15,
             Snow::Deep => 0.32,
             Snow::Wet | Snow::Fresh => 0.14,
             _ => 0.,
+        };
+        let sink = if self.tools.gaiters {
+            sink * 0.85
+        } else {
+            sink
         };
         crate::physio::performance::ClimbingWork {
             legs: (calves + quads + ankles + sink) * economy,
@@ -179,6 +225,7 @@ fn alpine_loads_scale_with_exposure_and_practice() {
         axe: true,
         rank: 0.,
         across: false,
+        tools: Tools::default(),
     };
     let flat = walk.load(0.);
     assert!(flat.arms > 0. && flat.mental > 0.);

@@ -441,7 +441,15 @@ impl Journey {
     /// Update the conditions shared by walking, preview and incidents.
     /// Party size is the number of confirmed, connected climbers including
     /// the local player. Gear is always checked individually.
+    pub fn prepare_with_pack(&mut self, run: &mut Sortie, pack: &Pack, party: usize) {
+        self.prepare_inner(run, pack.light(), party, Some(pack));
+    }
+
     pub fn prepare(&mut self, run: &mut Sortie, lamp: u8, party: usize) {
+        self.prepare_inner(run, lamp, party, None);
+    }
+
+    fn prepare_inner(&mut self, run: &mut Sortie, lamp: u8, party: usize, pack: Option<&Pack>) {
         Self::prepare_cold(run);
         let now = run.scene_unix_s();
         let env = &mut self.environment;
@@ -507,7 +515,12 @@ impl Journey {
             .last()
             .or(run.origin.as_ref())
             .map_or(0., |p| p.h);
-        env.walk = env.walk(run, sun_elevation(now), self.practice.levels(1) as f64);
+        env.walk = env.walk(
+            run,
+            sun_elevation(now),
+            self.practice.levels(1) as f64,
+            pack,
+        );
         env.ambient = ambient_at(now, env.clouds, env.snow(altitude, true));
         env.visibility = env.ambient.max([0., 0.4, 0.75, 1.][usize::from(env.lamp)]);
         let light = (env.visibility < 1.).then_some(1.2 + 5.3 * env.visibility);

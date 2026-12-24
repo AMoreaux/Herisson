@@ -940,15 +940,24 @@ impl Environment {
         let key = mix64((u64::from(seed) << 32) | u64::from(at));
         let exposure = meters * (1. - 0.08 * walk.rank);
         let covered = walk.snow != Snow::Bare;
+        let tools = walk.tools;
         [
             (Incident::Strap, spikes, 0.08),
             (
                 Incident::Skid,
                 !covered || walk.snow == Snow::Refrozen,
-                0.15,
+                if tools.screws && !covered { 0.09 } else { 0.15 },
             ),
-            (Incident::Bridge, covered, 0.12),
-            (Incident::Crevasse, self.party >= 2, 0.09),
+            (
+                Incident::Bridge,
+                covered,
+                if tools.probe { 0.06 } else { 0.12 },
+            ),
+            (
+                Incident::Crevasse,
+                self.party >= 2,
+                if tools.haul { 0.05 } else { 0.09 },
+            ),
             (Incident::AxeDrop, walk.axe, 0.04),
             (Incident::Fog, self.clouds > 0.85, 0.10),
             (Incident::Squall, self.gust_kmh > 55., 0.12),
