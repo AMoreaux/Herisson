@@ -3,13 +3,14 @@ use super::ClimbStep;
 use crate::vegetation::smoothstep;
 use glam::{Mat4, Quat, Vec3};
 
-const TOE: Vec3 = Vec3::new(0., -0.103, 0.235);
+pub(super) const TOE: Vec3 = Vec3::new(0., -0.103, 0.235);
 
 #[derive(Default)]
 pub struct Footholds {
     // Rock coordinates survive the translation of the runner between frames.
     anchors: [Option<Vec3>; 2],
     last_phase: Option<f32>,
+    drop: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -17,6 +18,26 @@ pub(super) struct Boot {
     pub ankle: Vec3,
     pub tilt: Quat,
     pub lock: f32,
+    pub lift: f32,
+}
+
+impl Boot {
+    /// Share a long reach between the heel and hips, keeping the toe fixed.
+    pub(super) fn hip_drop(&mut self, hip: Vec3, reach: f32) -> f32 {
+        if self.lock == 0. {
+            return 0.;
+        }
+        let excess = |ankle: Vec3| {
+            let d = hip - ankle;
+            d.y - (reach * reach - d.x * d.x - d.z * d.z).max(0.).sqrt()
+        };
+        let roll = 0.32 * smoothstep(0.02, 0.20, excess(self.ankle)) * self.lock;
+        let tilt = self.tilt * Quat::from_rotation_x(roll);
+        self.ankle += self.tilt * TOE - tilt * TOE;
+        self.tilt = tilt;
+        let gap = excess(self.ankle);
+        (gap + 0.014).max(0.) * smoothstep(-0.04, 0., gap) * self.lock
+    }
 }
 
 pub(super) fn sole_tilt(slope: Vec3) -> Quat {
@@ -47,6 +68,12 @@ fn ledge(p: Vec3, ground: &impl Fn(f32, f32) -> f32) -> Vec3 {
 }
 
 impl Footholds {
+    // Keep the rise gradual as the trailing foot unloads, even at low fps.
+    pub(super) fn settle(&mut self, required: f32, weight: f32) -> f32 {
+        self.drop = self.drop.max(required).min(0.13 * weight);
+        self.drop
+    }
+
     pub(super) fn place(
         &mut self,
         step: ClimbStep,
@@ -57,6 +84,8 @@ impl Footholds {
     ) -> [Boot; 2] {
         let inverse = model.inverse();
         let previous = self.last_phase.replace(step.phase);
+        let advance = previous.map_or(0., |p| (step.phase - p).rem_euclid(1.));
+        self.drop = (self.drop - 0.9 * advance).max(0.);
         [0, 1].map(|i| {
             let side = if i == 0 { 1. } else { -1. };
             let cycle = |phase: f32| (phase + i as f32 * 0.5).fract();
@@ -67,7 +96,10 @@ impl Footholds {
 
             // Sweep out, touch toe first and make a short second press
             // before loading the leg. Roll over the same toe at push-off.
-            let search = smoothstep(0.73, 0.87, t) - smoothstep(0.87, 0.97, t);
+            let search = smoothstep(0.70, 0.84, t) - smoothstep(0.84, 0.94, t);
+            // Lift clear before sweeping across the rock. Descend onto
+            // the new lip before the other toe leaves its foothold.
+            let lift = smoothstep(0.50, 0.60, t) - smoothstep(0.91, 0.98, t);
             let feel = smoothstep(0.78, 0.94, t) + 1. - smoothstep(0., 0.06, t);
             let press = smoothstep(0.06, 0.09, t) - smoothstep(0.09, 0.14, t);
             let roll = smoothstep(0.30, 0.48, t) - smoothstep(0.50, 0.64, t);
@@ -77,15 +109,13 @@ impl Footholds {
             // Start looking only on approach. A slow frame may skip the
             // touchdown, but must never carry an old hold across a swing.
             let anchor = &mut self.anchors[i];
-            if (0.58..0.91).contains(&t)
-                || previous.is_some_and(|p| (step.phase - p).rem_euclid(1.) > 0.3)
-            {
+            if (0.58..0.90).contains(&t) || advance > 0.3 {
                 *anchor = None;
             }
-            if anchor.is_none() && !(0.07..0.91).contains(&t) {
+            if anchor.is_none() && !(0.07..0.90).contains(&t) {
                 // The last part of the climbing swing is still moving
                 // forward. Aim at touchdown, not at the first sweep.
-                let lead = if t >= 0.91 { 1.1 * (1. - t) } else { 0. };
+                let lead = if t >= 0.90 { 1.1 * (1. - t) } else { 0. };
                 let p = ledge(toe + Vec3::Z * lead, ground);
                 *anchor = Some(model.transform_point3(p));
             }
@@ -95,12 +125,16 @@ impl Footholds {
             if let Some(world) = *anchor {
                 let p = inverse.transform_point3(world);
                 let drift = (p.x - toe.x).hypot(p.z - toe.z);
-                if drift > 0.24 || (p.y - ground(p.x, p.z)).abs() > 0.24 {
+                let surface = ground(p.x, p.z);
+                if drift > 0.32 || (p.y - surface).abs() > 0.24 {
+                    self.drop = 0.;
                     *anchor = None;
                 } else {
-                    let contact = smoothstep(0.91, 0.99, t) + 1. - smoothstep(0.50, 0.58, t);
-                    lock = step.weight * contact * (1. - smoothstep(0.12, 0.24, drift));
-                    pivot = pivot.lerp(p, lock);
+                    let contact = smoothstep(0.90, 0.97, t) + 1. - smoothstep(0.50, 0.58, t);
+                    lock = step.weight * contact * (1. - smoothstep(0.22, 0.32, drift));
+                    // Follow a tile that refines under the boot without
+                    // shifting the planted toe along the rock.
+                    pivot = pivot.lerp(p.with_y(surface), lock);
                     // On a convex lip the heel can hit a second rock.
                     // Tip the boot about the toe instead of lifting it off.
                     let base = sole_tilt(gradient(p, 0.09));
@@ -120,6 +154,7 @@ impl Footholds {
                 ankle: pivot - tilt * TOE,
                 tilt,
                 lock,
+                lift: 0.07 * lift * step.weight,
             }
         })
     }

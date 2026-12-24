@@ -1321,6 +1321,66 @@ mod tests {
     }
 
     #[test]
+    fn hips_yield_before_a_long_step_can_drag_the_loaded_toe() {
+        let (_, rig) = rig();
+        let ground = |_: f32, z: f32| 0.96 * z;
+        let normal = Vec3::new(0., 1., -0.96).normalize();
+        for i in 0..2 {
+            let mut feet = Footholds::default();
+            let mut anchors = [None; 2];
+            let mut low = 0_f32;
+            let mut last = 0.;
+            for frame in -10..=60 {
+                let t = frame as f32 * 0.01;
+                let phase = (t + i as f32 * 0.5).rem_euclid(1.);
+                let model = Mat4::from_translation(Vec3::new(0., 0.96, 1.) * (t * 1.06));
+                let mut pose = rig.blend(target_weights(1., 42.), [phase; 4]);
+                rig.foot_ik_with_lift(&mut pose, &ground, &|_, _| normal, 1., 0.08);
+                let holds = [0.26, -0.26].map(|x| Vec3::new(x, 0.78, 0.72));
+                rig.scramble(&mut pose, holds, 1., 0.);
+                let step = ClimbStep {
+                    phase,
+                    weight: 1.,
+                    focus: None,
+                };
+                let delta = rig.clear_slope_with_contacts(
+                    &mut pose,
+                    ground,
+                    1.,
+                    Some(step),
+                    Some((&mut feet, model)),
+                );
+                let g = rig.globals(&pose);
+                low = low.min(delta.y);
+                if frame > 50 {
+                    assert!(delta.y - last < 0.011, "hips spring up at {phase}");
+                }
+                last = delta.y;
+                for (j, leg) in rig.legs.iter().enumerate() {
+                    let ankle = g[leg.foot].w_axis.truncate();
+                    let skin = g[leg.foot] * rig.inverse_bind[leg.foot];
+                    let toe = model.transform_point3(
+                        ankle + skin.transform_vector3(Vec3::new(0., -0.103, 0.235)),
+                    );
+                    let gap = normal.dot(toe);
+                    if j != i && (37..=44).contains(&frame) {
+                        assert!(gap > 0.015, "search toe scrapes the slab: {gap}");
+                    }
+                    if (i == j && (0..=50).contains(&frame)) || (i != j && frame >= 48) {
+                        let start = *anchors[j].get_or_insert(toe);
+                        assert!(
+                            gap.abs() < 0.005 && toe.distance(start) < 0.004,
+                            "foot {j}, phase {phase}, gap {gap}, drift {}",
+                            toe.distance(start)
+                        );
+                    }
+                }
+            }
+            assert!((-0.14..-0.02).contains(&low), "vertical transfer {low}");
+        }
+    }
+
+    #[test]
     fn climber_loads_each_boot_then_pushes_without_sliding_it() {
         let (_, rig) = rig();
         let ground = |_: f32, z: f32| 0.96 * z;

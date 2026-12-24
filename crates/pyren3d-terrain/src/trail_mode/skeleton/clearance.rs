@@ -1,7 +1,7 @@
 //! Contact correction after the walking, climbing and recovery clips have
 //! been combined. All points here are in metres in the runner's frame.
 use super::{
-    footholds::{sole_tilt, Boot},
+    footholds::{sole_tilt, Boot, TOE},
     Footholds, Pose, Rig,
 };
 use crate::vegetation::smoothstep;
@@ -109,7 +109,7 @@ impl Rig {
         };
         let hill = gradient(Vec3::ZERO, 0.4);
         let steep = smoothstep(0.22, 0.68, hill.length());
-        let contacts = contacts.and_then(|(feet, model)| {
+        let mut contacts = contacts.and_then(|(feet, model)| {
             if let Some(step) = step.filter(|_| steep > 0.) {
                 Some((feet, model, step))
             } else {
@@ -124,10 +124,10 @@ impl Rig {
         let before = self.globals(pose);
         let at = |i: usize| before[i].w_axis.truncate();
 
-        let boots = contacts.map(|(feet, model, step)| {
+        let mut boots = contacts.as_mut().map(|(feet, model, step)| {
             feet.place(
-                step,
-                model,
+                *step,
+                *model,
                 self.legs.map(|leg| at(leg.foot)),
                 &ground,
                 gradient,
@@ -162,12 +162,28 @@ impl Rig {
             }
             turned = Some(self.globals(pose));
         }
+        let body = turned.as_deref().unwrap_or(&before);
+        let reach = self.legs.map(|leg| {
+            let knee = at(leg.calf);
+            0.985 * (at(leg.thigh).distance(knee) + knee.distance(at(leg.foot)))
+        });
+        if let (Some(boots), Some((feet, _, step))) = (&mut boots, contacts) {
+            // Soften the knees at each handover. Both toes can be planted
+            // together, so apply the stricter height limit to the whole rig.
+            let t = (step.phase * 2.).fract();
+            let settle = 1. - smoothstep(0., 0.32, t) + smoothstep(0.65, 1., t);
+            let mut drop = 0.03 * settle * step.weight;
+            for (i, boot) in boots.iter_mut().enumerate() {
+                let hip = body[self.legs[i].thigh].w_axis.truncate() + shift + transfer;
+                drop = drop.max(boot.hip_drop(hip, reach[i]));
+            }
+            transfer.y -= feet.settle(drop, step.weight) * steep;
+        }
         let shift = shift + transfer;
         pose.t[self.pelvis] += self.parent_rotation(&before, self.pelvis).inverse() * shift;
 
         // Test the skull, not the neck pivot. Uncurl the spine before
         // resolving the arms so an extended palm can stay on its hold.
-        let body = turned.as_deref().unwrap_or(&before);
         let head_frame = body[self.head];
         let skull = (head_frame * self.inverse_bind[self.head])
             .transform_vector3(Vec3::new(0., 0.14, 0.04));
@@ -192,21 +208,24 @@ impl Rig {
             // and keep both the heel and toe on the visible side of the mesh.
             let boot = boots.map(|b| b[i]);
             let lock = boot.map_or(0., |b| b.lock);
-            let lift = (lifts[i] - planted).min(0.12) * (1. - lock);
+            // Finish the horizontal search slightly above the hold,
+            // then settle vertically without scuffing the toe.
+            let swing = (lifts[i] - planted).min(0.12) * (1. - lock);
+            let lift = swing.max(boot.map_or(0., |b| b.lift));
             let sole = |ankle: Vec3, tilt: Quat| {
                 let mut height = f32::NEG_INFINITY;
-                for z in [-0.065, 0.07, 0.235] {
-                    let p = ankle + tilt * Vec3::new(0., -0.10, z);
+                let sole_y = -0.10 + (TOE.y + 0.10) * lock;
+                for z in [-0.065, 0.07, TOE.z] {
+                    let p = ankle + tilt * Vec3::new(0., sole_y, z);
                     height = height.max(ground(p.x, p.z) + ankle.y - p.y);
                 }
-                Vec3::new(ankle.x, height + lift + 0.006 * lock, ankle.z)
+                Vec3::new(ankle.x, height + lift + 0.003 * lock, ankle.z)
             };
             let mut tilt = boot.map_or_else(|| sole_tilt(gradient(ankle, 0.09)), |b| b.tilt);
             let mut target = sole(boot.map_or(ankle, |b| b.ankle), tilt);
             // Shorten an unreachable stride along the slope before the knee locks.
             let hip = body[leg.thigh].w_axis.truncate() + shift;
-            let knee = at(leg.calf);
-            let reach = 0.985 * (at(leg.thigh).distance(knee) + knee.distance(ankle));
+            let reach = reach[i];
             if hip.distance(target) > reach {
                 let closer = shorten_step(hip, target, tilt * Vec3::Y, reach);
                 if boot.is_none() {
