@@ -48,11 +48,17 @@ pub(super) struct Environment {
     last_weather_s: Option<f64>,
 }
 
+// The party can rely on the shared sun, but not a player's weather cache.
+// At -2 degrees the direct contribution in ambient_at is half daylight.
+fn sun_elevation(t: f64) -> f64 {
+    solar_position(t * 1000., ANETO_LAT_DEG, ANETO_LON_DEG).elevation_deg
+}
+
 // Approximate moon phase and elevation, not an ephemeris. Its hour angle
 // trails the sun by the lunar elongation, with a sinusoidal declination.
 fn ambient_at(t: f64, clouds: f64, snow: bool) -> f64 {
     use std::f64::consts::TAU;
-    let sun = solar_position(t * 1000., ANETO_LAT_DEG, ANETO_LON_DEG).elevation_deg;
+    let sun = sun_elevation(t);
     let days = t / 86400.;
     let phase = TAU * (days - 10962.76) / 29.53059;
     let lit = 0.5 * (1. - phase.cos());
@@ -270,8 +276,7 @@ impl Requirement {
         let e = run.equip();
         // The collective receipt has stricter requirements than free movement.
         // Match adventure_gate at the current scene time, never predict arrival.
-        let hour = run.scene_unix_s().rem_euclid(86400.) / 3600.;
-        let party_light = (self.ice || self.minimum > 1) && !(4.0..22.0).contains(&hour);
+        let party_light = (self.ice || self.minimum > 1) && sun_elevation(run.scene_unix_s()) < -2.;
         let missing_crampons =
             self.ice && !(e.crampons && e.usages.crampons.covers(Class::Glacier, Need::Piolet));
         let missing_axe =
@@ -834,15 +839,32 @@ mod tests {
     }
 
     #[test]
-    fn party_lamp_follows_the_server_clock_only_on_controlled_passages() {
+    fn party_lamp_follows_the_shared_sun_only_on_controlled_passages() {
+        let cases = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../scripts/adventure-daylight.csv"
+        ));
         let mut j = Journey::default();
-        for (second, required) in [(14399, true), (14400, false), (79199, false), (79200, true)] {
-            let mut run = start_run(1_798_675_200. + f64::from(second));
+        for row in cases.lines().skip(1) {
+            let mut fields = row.split(',');
+            let scene: f64 = fields.next().unwrap().parse().unwrap();
+            let real: f64 = fields.next().unwrap().parse().unwrap();
+            let required: bool = fields.next().unwrap().parse().unwrap();
+            assert_eq!(crate::aventure::climate::game_time(real), scene);
+            let mut run = start_run(scene);
             j.prepare(&mut run, 0, 4);
             let peak = reference().summits[0];
-            assert_eq!(j.route_info(&run, &[peak])["partyLight"], required);
+            for point in [peak, [3200., -2400.], [3090., -2879.]] {
+                assert_eq!(
+                    j.route_info(&run, &[point])["partyLight"],
+                    required,
+                    "{row}"
+                );
+            }
             assert_eq!(j.party_gate(&run, peak)["reason"].is_string(), required);
             assert!(j.party_gate(&run, [200., 2300.])["reason"].is_null());
+            j.prepare(&mut run, 1, 4);
+            assert!(j.party_gate(&run, peak)["reason"].is_null());
         }
     }
 

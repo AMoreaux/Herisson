@@ -437,16 +437,6 @@ begin
     select * into r from public.adventure_gate(point(3390,-3205),point(3394,-3205),
         '2026-12-21 22:00Z',true,false);
     assert r.allowed;
-    -- The night boundary is 22:00 UTC in game, repeated every four hours.
-    for i in 0..1 loop
-        select * into r from public.adventure_gate(point(3390,-3205),point(3394,-3205),
-            timestamptz '2026-12-29 11:40Z' + interval '4 hours' * i,true,false);
-        assert not r.allowed;
-        select * into r from public.adventure_gate(point(3390,-3205),point(3394,-3205),
-            timestamptz '2026-12-29 11:39:59Z' + interval '4 hours' * i,true,false);
-        assert r.allowed;
-    end loop;
-
     -- A client claiming "solo, no gear" must neither lower the threshold
     -- nor allow a glacier crossing without the actual saved tools.
     perform step(1,'leave',x=>3410);

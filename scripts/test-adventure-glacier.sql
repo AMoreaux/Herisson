@@ -65,3 +65,25 @@ begin
     select * into r from adventure_private.ice_step(point(3250,-3214),point(3305,-3214),winter,true,true,r.ice_id,r.ice_m);
     assert r.required=2 and r.ice_m=0 and r.ice_id is null;
 end $$;
+
+-- Shared before/after samples on dawn and dusk, including DST and leap day.
+create temporary table daylight_cases(scene_s bigint, real_s bigint, light_required boolean);
+\copy daylight_cases from 'scripts/adventure-daylight.csv' csv header
+do $$
+declare
+    sample record;
+    p point;
+    t timestamptz;
+begin
+    assert not has_function_privilege('authenticated', 'adventure_private.daylight(timestamptz)', 'execute');
+    assert not has_function_privilege('anon', 'adventure_private.daylight(timestamptz)', 'execute');
+    assert (select count(*)=32 from daylight_cases);
+    for sample in select * from daylight_cases loop
+        t := to_timestamp(sample.real_s);
+        foreach p in array array[point(3200,-2400), point(3090,-2879), point(3390,-3205)] loop
+            assert (select allowed <> sample.light_required from public.adventure_gate(p,p,t,true,false)), row_to_json(sample)::text;
+            assert (select allowed from public.adventure_gate(p,p,t,true,true));
+        end loop;
+        assert (select allowed from public.adventure_gate(point(200,2300),point(200,2300),t,false,false));
+    end loop;
+end $$;
