@@ -580,3 +580,40 @@ fn seven_days() {
     assert!(light[2].quality < alpine[2].quality);
     assert!(light[2].legs > alpine[2].legs);
 }
+
+#[test]
+#[ignore = "requires generated data/tiles/maladeta"]
+fn penjat_blocked_step_preserves_the_batch() {
+    let w = reference_world();
+    let mut trek = Trek::start(&w, supplies(&LIGHT, 1));
+    let mut state = trek.state();
+    let at = [2548.0646505420823, 5601.638592756832];
+    state.at = at;
+    let run = aventure::start(
+        [at[0], at[1], w.z(at).unwrap()],
+        START as f64 / 1000.,
+        SimWeather::None,
+    );
+    state.snapshot = aventure::save(&run, &Default::default());
+    trek.reply["saved"] = json!(serde_json::to_string(&state).unwrap());
+    let aim = [2542.6569448222954, 5597.265920428032];
+    trek.steps(aim, 12).unwrap();
+    let stopped = trek.pos();
+    assert_eq!(stopped, at);
+    let elapsed = trek.reply["display"]["seconds"].as_u64().unwrap();
+    trek.steps(aim, 3).unwrap();
+    assert_eq!(trek.pos(), stopped);
+    assert_eq!(trek.reply["display"]["seconds"], elapsed + 3);
+    assert!(trek
+        .batch(
+            vec![Input::Walk {
+                aim: [at[0] + 120., at[1]],
+                effort: 55,
+                boost: false
+            }],
+            None
+        )
+        .is_err());
+    trek.steps([stopped[0], stopped[1] + 3.], 3).unwrap();
+    assert_ne!(trek.pos(), stopped);
+}

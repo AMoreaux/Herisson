@@ -2,7 +2,7 @@ use super::*;
 use pyren3d_terrain::{aventure::Party, Difficulty};
 use pyren3d_terrain::{
     physio::thermique::ThermalWeather,
-    trail_mode::speed::{free_step_with, FreeRunner, RunKeys},
+    trail_mode::speed::{free_step_with, Blocked, FreeRunner, RunKeys},
 };
 
 impl State {
@@ -113,6 +113,11 @@ impl State {
                         .min(remaining / dt)
                 },
             );
+            // The movement engine already refused the steep substep. Keep
+            // earlier legal steps and charge the full tick, as in the viewer.
+            if matches!(runner.blocked, Some(Blocked::Slope(_))) {
+                break;
+            }
             if runner.blocked.is_some() {
                 return Err("Pente ou limite du massif.".into());
             }
