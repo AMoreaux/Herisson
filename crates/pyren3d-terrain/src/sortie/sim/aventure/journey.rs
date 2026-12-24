@@ -347,7 +347,13 @@ impl Journey {
             .last()
             .or(run.origin.as_ref())
             .map(|p| [p.x, p.y]);
+        run.rt.alpine_load = self
+            .environment
+            .walk
+            .filter(|_| climbing.is_none() && input.moved_m > 0.)
+            .map(|w| w.load(input.slope));
         let output = run.step_activity(Motion::Manual(input), climbing);
+        run.rt.alpine_load = None;
         if sheltered && output.frame.is_some() && !run.rt.last_load.moving {
             Self::replenish(run, 1.);
         }

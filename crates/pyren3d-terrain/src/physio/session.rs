@@ -450,6 +450,8 @@ pub struct Realiste {
     pub(crate) thermal_loads: ThermalLoads,
     pub endurance: super::endurance::Endurance,
     pub last_load: super::performance::Load,
+    #[serde(skip)]
+    pub(crate) alpine_load: Option<super::performance::ClimbingWork>,
     pub hands_required: bool,
     pub engine: Engine,
     pub state: PhysioState,
@@ -519,6 +521,7 @@ impl Realiste {
             thermal_loads: Default::default(),
             endurance: Default::default(),
             last_load: Default::default(),
+            alpine_load: None,
             hands_required: false,
             refuge: None,
         }

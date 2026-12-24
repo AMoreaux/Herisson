@@ -148,3 +148,44 @@ impl Environment {
         })
     }
 }
+
+impl Walk {
+    pub(in super::super) fn load(self, grade: f64) -> crate::physio::performance::ClimbingWork {
+        let economy = 1. - 0.04 * self.rank;
+        let calves = 0.16 * (grade / 0.4).clamp(0., 1.);
+        let quads = 0.20 * (-grade / 0.4).clamp(0., 1.);
+        let ankles = if self.across { 0.12 } else { 0.04 };
+        let sink = match self.snow {
+            Snow::Deep => 0.32,
+            Snow::Wet | Snow::Fresh => 0.14,
+            _ => 0.,
+        };
+        crate::physio::performance::ClimbingWork {
+            legs: (calves + quads + ankles + sink) * economy,
+            arms: if self.axe { 0.10 * economy } else { 0. },
+            mental: (0.06 + 0.12 * f64::from(self.glacier) + 0.06 * f64::from(self.across))
+                * economy,
+        }
+    }
+}
+
+#[test]
+fn alpine_loads_scale_with_exposure_and_practice() {
+    let mut walk = Walk {
+        snow: Snow::Hard,
+        technique: "",
+        speed: 1.,
+        glacier: true,
+        axe: true,
+        rank: 0.,
+        across: false,
+    };
+    let flat = walk.load(0.);
+    assert!(flat.arms > 0. && flat.mental > 0.);
+    assert!(walk.load(0.35).legs > flat.legs && walk.load(-0.35).legs > flat.legs);
+    walk.snow = Snow::Deep;
+    let deep = walk.load(0.);
+    assert!(deep.legs > flat.legs);
+    walk.rank = 4.;
+    assert!(walk.load(0.).legs < deep.legs);
+}
