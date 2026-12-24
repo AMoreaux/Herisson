@@ -363,7 +363,7 @@ impl Adventure {
                 .atlas
                 .sites
                 .iter()
-                .filter(|s| s.family == "sommet" && !s.name.starts_with("Sommet sans nom"))
+                .filter(|s| s.family == "sommet" && s.has_toponym)
                 .map(|s| json!({"id":s.id,"name":s.name,"alt":s.altitude}))
                 .collect::<Vec<_>>());
         }
@@ -390,7 +390,9 @@ impl Adventure {
             state["records"] = self.records_view();
         }
         if matches!(view, "board" | "advice" | "passages") {
-            let mut passages = self.journey.passages(run);
+            let mut passages = self
+                .journey
+                .passages(run, |id| self.atlas.get(id).map(|site| site.name.as_str()));
             if let Some(routes) = passages.as_array_mut() {
                 routes.retain(|route| route["target"].as_str().is_some_and(|id| self.visible(id)));
             }

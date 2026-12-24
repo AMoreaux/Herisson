@@ -26,6 +26,7 @@ fn site(id: &str, family: &'static str) -> Site {
         family,
         xy: START,
         altitude: None,
+        has_toponym: true,
         iconic: false,
         estimated: false,
         hut: None,

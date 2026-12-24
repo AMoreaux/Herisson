@@ -31,16 +31,7 @@ const specialties = {
 };
 // The GPS preview runs the local simulator at the current effort and checks
 // the actual path. A summit may have another open approach besides this one.
-function displaySite(site) {
-  if (site.kind === "sommet" && /^Sommet sans nom · \d+$/.test(site.name)) {
-    const height = site.alt ? (site.estimated ? "≈ " : "") + num(site.alt) + " m" : "";
-    site = { ...site, name: height ? "Sommet · " + height : "Sommet sans nom", alt: null };
-  }
-  return site;
-}
-
-function assessTrip(s, raw, command) {
-  const site = displaySite(raw);
+function assessTrip(s, site, command) {
   let route;
   try {
     route = command?.("preview", { id: site.id, outing: true });
@@ -255,8 +246,13 @@ function questTitle(s, site, label, route) {
 
 const isardHint = "Cherche l’isard dans les éboulis et garde-le en vue depuis le sol.";
 
+function siteAltitude(site) {
+  if (!site.alt || site.name === "Pointe " + Math.round(site.alt)) return "";
+  return (site.estimated ? "≈ " : "") + num(site.alt) + " m";
+}
+
 function siteSummary(site) {
-  const alt = site.alt && (site.estimated ? "≈ " : "") + num(site.alt) + " m";
+  const alt = siteAltitude(site);
   return [kinds[site.kind] || "Objectif", alt].filter(Boolean).join(" · ");
 }
 
@@ -594,7 +590,7 @@ function routeDetail(s, item, advice, alternative, stock) {
   const stop = pause(s);
   const canStart = !held(s) && !s.status.waiting && route && !gate.closed && !site.access?.closed;
   const { checks, kit, short } = item.readiness;
-  const altitude = site.alt && (site.estimated ? "≈ " : "") + num(site.alt) + " m";
+  const altitude = siteAltitude(site);
   const label = [kinds[site.kind], altitude, item.difficulty?.label, route?.forecast?.grade, active && "Objectif actif"].filter(Boolean).join(" · ");
   const fallback = advice && alternative && !stop ? `<section class="av-fallback">
     <strong>Autre trajet possible maintenant</strong>
@@ -804,7 +800,7 @@ export function expeditions(view, s, ui, command) {
     ? `<h3>${title}</h3>${items.map(item => questRow(s, item, !trek && choice === item)).join("")}` : "";
   const objective = s.status.objective;
   const active = pinned ? section("Objectif actif", [pinned])
-    : objective && objective.id === s.journey.pin ? `<h3>Objectif actif</h3><b>${esc(displaySite(objective).name)}</b>${note("Hors des itinéraires de ce refuge.")}` : "";
+    : objective && objective.id === s.journey.pin ? `<h3>Objectif actif</h3><b>${esc(objective.name)}</b>${note("Hors des itinéraires de ce refuge.")}` : "";
   const routes = sortedTrips(s, trips.filter(item => item !== pinned), ui.order);
   const orders = [["ready","Sac prêt d’abord"], ["duration","Durée ↑"], ["difficulty","Difficulté ↑"], ["reward","Gouttes ↓"]];
   const sort = routes.length > 1 ? `<select data-quest-sort aria-label="Trier les expéditions">
