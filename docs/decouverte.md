@@ -67,6 +67,12 @@ Desktop only, like the other left panels. No history, no favourites
 local profile never leaves the device, and nothing reaches the
 multiplayer channel (US-24).
 
+### Vérifier les travellings
+
+Sur ordinateur puis sur téléphone, regarder une portion sinueuse et un changement de chapitre de la traversée. La [caméra](../crates/pyren3d-viewer/src/parenthese.rs) lisse la position du marcheur sur 0,6 seconde de part et d’autre de l’instant affiché. Au changement de chapitre, vérifier que le cadrage ne glisse pas vers le décor suivant avant la coupe.
+
+Sur un versant éclairé de côté, suivre un rocher proche pendant que la caméra s’éloigne. Le [grain du relief](../crates/pyren3d-viewer/src/shader.wgsl) doit rester attaché au sol et disparaître progressivement, sans scintillement. Pour reproduire un défaut, noter le récit, le temps de lecture, l’appareil et le niveau de détail. Le test `camera_stays_with_the_walker_even_at_cuts` contrôle la distance au marcheur. Il ne mesure ni la fluidité ni le scintillement.
+
 ## Code map
 
 | Part | File |
