@@ -18,7 +18,6 @@ enum Kind {
 
 #[derive(PartialEq, Eq)]
 enum Departure {
-    Transfer,
     Camp(u32),
     Sleep(u8),
     Recovery,
@@ -438,6 +437,10 @@ impl Journey {
         if !dt.is_finite() || dt <= 0. || run.phase != Phase::Running {
             return false;
         }
+        // Older checkpoints can still contain a timed rescue at the hut.
+        if rest.kind == Kind::Recovery {
+            rest.remaining = 0.;
+        }
         let dt = dt.min(rest.remaining);
         rest.remaining -= dt;
         run.real_played_s += dt;
@@ -552,27 +555,7 @@ impl Journey {
             .unwrap_or(crate::aventure_atlas::FIRST_HUT)
     }
 
-    /// Keep the optional ten-second treatment after a fall, now at the hut.
-    pub fn rescue_with_kit(
-        &mut self,
-        run: &mut Sortie,
-        pos: [f64; 3],
-        pack: &mut Pack,
-        free: bool,
-    ) -> Result<(), &'static str> {
-        if !self.fallen() || self.resting() || self.distress_s == Some(0.) {
-            return Err("Soins après chute indisponibles.");
-        }
-        pack.consume(run, "trousse")?;
-        self.return_to_base(run, pos, false, free);
-        if let Some(recovery) = &mut self.rest {
-            recovery.remaining = 10.;
-        }
-        Ok(())
-    }
-
-    /// The caller has confirmed the quote.
-    /// Always commit fee, summary, position and mandatory recovery together.
+    /// Commit the fee, summary and emergency aid in the same transfer.
     pub fn rescue(&mut self, run: &mut Sortie, pos: [f64; 3], forced: bool) -> bool {
         self.return_to_base(run, pos, forced, false)
     }
@@ -590,6 +573,9 @@ impl Journey {
     ) -> bool {
         if self.distress_s == Some(0.)
             || self.resting()
+            || (run.clock_s == 0
+                && self.history.last().is_some_and(|r| r.assisted)
+                && self.distress_cause(run).is_none())
             || (forced && run.rt.resilience.retired.is_none())
         {
             return false;
@@ -602,10 +588,7 @@ impl Journey {
         let fee = if free { 0 } else { self.rescue_cost(run) };
         self.drops -= fee;
         self.finish(run, Some(cause), fee, None);
-        // Keep the athlete's fatigue until the mandatory recovery ends.
-        // Transfer no distance and do not infer a visit from the arrival.
-        self.new_outing(run, pos, Departure::Transfer);
-        self.rest = Some(Rest::new(Kind::Recovery));
+        self.new_outing(run, pos, Departure::Recovery);
         true
     }
 
@@ -818,11 +801,6 @@ impl Journey {
             g.precarious_s = 0.;
         }
         match kind {
-            Departure::Transfer => {
-                rt.fatigue = run.rt.fatigue;
-                rt.thermal_loads = run.rt.thermal_loads;
-                rt.sleep = run.rt.sleep;
-            }
             Departure::Camp(quality) => {
                 // A sleep bonus on top of ordinary idle recovery. Heat, cold,
                 // wet clothes and digestion carry over without a refuge reset.
@@ -869,7 +847,7 @@ impl Journey {
         let hours = match kind {
             Departure::Sleep(h) => f64::from(h),
             Departure::Camp(quality) => 8. * f64::from(quality) / 100.,
-            Departure::Transfer | Departure::Recovery => 0.,
+            Departure::Recovery => 0.,
         };
         rt.endurance.peripheral = run.rt.endurance.peripheral * (-hours / 4.).exp2();
         rt.state.ecc_m = run.rt.state.ecc_m;

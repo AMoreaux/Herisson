@@ -158,13 +158,13 @@ fn rescue_is_quoted_without_debit_and_committed_exactly_once() {
         assert_eq!(j.rescue_cost(&run), fee);
         assert_eq!(j.drops, balance);
         assert!(j.rescue(&mut run, START, false));
-        assert_eq!(run.rt.fatigue.legs, 0.6);
+        assert!(!j.resting());
         assert_eq!(j.drops, balance - fee);
         let (mut j, mut run) = reload(&j, &run);
         assert!(!j.rescue(&mut run, START, false));
         assert_eq!(j.rescues, 1);
         assert_eq!(j.ui(&run)["last"]["fee"], fee);
-        assert!(j.rest_frame(&mut run, 120.));
+        assert!(!j.resting());
         assert_eq!(j.drops, balance - fee);
         assert_eq!(j.rescue_cost(&run), (balance - fee).min(100));
         assert_eq!(run.rt.fatigue.sum(), 0.);
@@ -175,6 +175,17 @@ fn rescue_is_quoted_without_debit_and_committed_exactly_once() {
         assert_eq!(j.rescue_destination(), FIRST_HUT);
         assert!(!j.visited(FIRST_HUT));
     }
+}
+
+#[test]
+fn legacy_rescue_finishes_on_the_first_frame_without_advancing_time() {
+    let mut j = Journey::default();
+    let mut run = new();
+    j.rest = Some(serde_json::from_value(json!({"kind":"recovery","remaining":95.})).unwrap());
+    let before = run.scene_unix_s();
+    assert!(j.rest_frame(&mut run, 0.016));
+    assert!(!j.resting());
+    assert_eq!(run.scene_unix_s(), before);
 }
 
 #[test]
