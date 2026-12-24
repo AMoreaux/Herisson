@@ -631,7 +631,7 @@ export function renderBook(view, s, gear = {}, command) {
         "<h3>Neuf aptitudes</h3>" +
         note("Les rangs acquis s’appliquent après un sommeil complet.") +
         skillRows(j.skills) +
-        (j.mountainSkills ? "<h3>En paroi</h3>" + note("Les mètres parcourus sur les voies débloquent des effets immédiats. Les essais du sac ne comptent pas.") + skillRows(j.mountainSkills) : "") +
+        (j.mountainSkills ? "<h3>En paroi et sur glacier</h3>" + note("Les rangs sont actifs immédiatement. Sur glacier, 8 m de marche valent 1 à 4 m de pratique selon la pente.") + skillRows(j.mountainSkills) : "") +
         "<h3>Fatigues actuelles</h3>" +
         fatigueRows(s.fatigue)
       );

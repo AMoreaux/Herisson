@@ -276,7 +276,7 @@ fn recalculate_resume_and_turn_back_keep_the_crossing() {
     let a = [2900., -2500.];
     let b = [3249., -2500.];
     let c = [3251., -2500.];
-    j.advance_crossing(a, b);
+    j.advance_crossing(a, b, true);
     j.record_path(b, &run);
     for _ in 0..2 {
         let gps = j.route_info(&run, &[b, c]);
@@ -287,8 +287,8 @@ fn recalculate_resume_and_turn_back_keep_the_crossing() {
     let mut j: Journey = serde_json::from_slice(&serde_json::to_vec(&j).unwrap()).unwrap();
     assert!(j.strict_segment(&run, b, c).is_err());
     assert!(j.blocked(&run, b, c).is_some());
-    j.advance_crossing(b, [3248., -2500.]);
+    j.advance_crossing(b, [3248., -2500.], true);
     assert_eq!(j.route_info(&run, &[[3248., -2500.], b])["minimum"], 3);
-    j.advance_crossing([3248., -2500.], [3350., -2500.]);
+    j.advance_crossing([3248., -2500.], [3350., -2500.], true);
     assert_eq!(j.route_info(&run, &[b, c])["longestIceM"], 2.);
 }

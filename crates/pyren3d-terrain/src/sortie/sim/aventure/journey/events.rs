@@ -2,7 +2,11 @@
 //! base probabilities. One committed second has one opportunity to trigger,
 //! irrespective of the number of frames, UI refreshes or save attempts.
 use super::{conditions::Environment, *};
-use crate::physio::model::Surface;
+use crate::physio::{
+    materiel::{need_at, Class, Equip, Ground, Winter},
+    model::Surface,
+    params::Params,
+};
 use crate::{
     aventure::pack::Pack,
     race_events::{
@@ -267,7 +271,7 @@ pub(super) struct Events {
 struct Footing {
     surface: Surface,
     cross: f64,
-    spikes: bool,
+    gear: Equip,
 }
 #[derive(Clone, Copy)]
 struct Danger {
@@ -301,6 +305,19 @@ impl Danger {
 }
 
 impl Footing {
+    fn has_grip(self, grade: f64) -> bool {
+        let ground = Ground {
+            winter: Winter::Glacier,
+            theta_deg: grade.atan().to_degrees(),
+        };
+        self.gear.crampons
+            && self
+                .gear
+                .usages
+                .crampons
+                .covers(Class::Glacier, need_at(&Params::v1().materiel, ground))
+    }
+
     // Committed steps last one simulated second. The slider can request a
     // sprint while the terrain holds the player at a crawl.
     fn hazard(self, slope: f64, env: Environment, legs: f64, speed: f64) -> Option<Danger> {
@@ -308,7 +325,7 @@ impl Footing {
         if self.surface == Surface::Water || speed <= 0. {
             return None;
         }
-        let ice = self.surface == Surface::Glacier && !self.spikes;
+        let ice = self.surface == Surface::Glacier && !self.has_grip(grade);
         let gust = env.gust_kmh >= 60.;
         let dark = env.visibility < 0.4;
         let loose = matches!(self.surface, Surface::Scree | Surface::Snow)
@@ -341,7 +358,12 @@ impl Footing {
         if speed <= limit {
             return None;
         }
-        let (terrain, advice) = if ice {
+        let (terrain, advice) = if ice && self.gear.crampons {
+            (
+                "Crampons inadaptés",
+                "Choisis des crampons adaptés au glacier et à la pente.",
+            )
+        } else if ice {
             ("Glacier sans crampons", "Chausse tes crampons.")
         } else if dark {
             ("Pente peu visible", "Augmente l’éclairage de ta frontale.")
@@ -554,7 +576,7 @@ impl Events {
                     cross: run
                         .manual_ground
                         .map_or(0., |g| g.theta_deg.to_radians().tan()),
-                    spikes: run.equip().crampons,
+                    gear: run.equip(),
                 },
             )
         });

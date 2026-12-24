@@ -507,12 +507,20 @@ impl Journey {
             .reduce(f64::min);
     }
 
-    pub(super) fn advance_crossing(&mut self, from: XY, to: XY) {
+    pub(super) fn advance_crossing(&mut self, from: XY, to: XY, walking: bool) {
         let map = reference();
         let step = stride(from, to);
         self.crossing.probe(map, from, 0.);
         for point in samples(from, to) {
-            self.crossing.probe(map, point, step);
+            let c = self.crossing.probe(map, point, step);
+            if walking && c.glacier.is_some() {
+                let ground = Ground {
+                    winter: Winter::Glacier,
+                    theta_deg: f64::from(c.terrain & 127),
+                };
+                self.practice
+                    .glacier_step(step, need_at(&Params::v1().materiel, ground));
+            }
         }
     }
 
