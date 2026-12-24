@@ -133,3 +133,13 @@ test("Expérience personnelle, progression dans le niveau et bilan de sortie", (
   assert.doesNotMatch(report,/\+0 XP/);
   assert.doesNotMatch(renderBook("report", state), /Expérience gagnée/);
 });
+
+test("Les techniques acquises se distinguent des futurs niveaux", () => {
+  const techniques = [
+    { level:2, name:"Contrôler les fixations", incident:"Crampon desserré", stop:35 },
+    { level:5, name:"Retrouver les appuis", incident:"Glissade", stop:25 },
+  ];
+  const disciplines = [{ name:"Alpinisme", level:2, grade:"Débutant", xp:120, start:100, next:300, techniques }];
+  const html = renderBook("athlete", { journey:{ disciplines, skills:[] } });
+  assert.match(html,/Techniques · 1 \/ 2.*fixations.*Acquise.*35 s.*appuis.*Niv. 5/s);
+});

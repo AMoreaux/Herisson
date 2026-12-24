@@ -16,6 +16,7 @@ use crate::{
     sun::{solar_position, ANETO_LAT_DEG, ANETO_LON_DEG},
 };
 
+pub(super) mod techniques;
 #[cfg(test)]
 mod tests;
 mod wall;
@@ -282,6 +283,8 @@ pub(super) struct Record {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct VerifiedQuestion {
+    #[serde(default)]
+    technique: bool,
     episode: String,
     care: bool,
 }
@@ -783,9 +786,11 @@ impl Journey {
     pub fn bind_incident(&mut self, trip: &str, pack: &Pack) {
         if let Some(q) = self.events.pending {
             let context = self.hand_context();
+            let technique = self.unlocked(q.kind);
             self.events
                 .verified
                 .get_or_insert_with(|| VerifiedQuestion {
+                    technique,
                     episode: format!("{trip}-{}-{:?}", q.at, q.kind),
                     care: pack.busy_s() == 0
                         && q.care().is_some_and(|(id, _)| {
@@ -829,6 +834,11 @@ impl Journey {
         self.events.open(kind, run.clock_s);
         self.events.verified = Some(VerifiedQuestion {
             episode: episode.to_owned(),
+            technique: incident["choices"].as_array().is_some_and(|choices| {
+                choices
+                    .iter()
+                    .any(|c| c["id"] == format!("{episode}-technique"))
+            }),
             care,
         });
         Ok(None)
@@ -839,7 +849,7 @@ impl Journey {
             return Value::Null;
         };
         let (title, reason) = q.kind.detail();
-        let choices=self.events.choices(q).iter()
+        let choices=self.responses(q).iter()
             .map(|c|json!({"id":c.id,"label":c.label,"item":c.item,"duration":c.duration,"cap":c.cap}))
             .collect::<Vec<_>>();
         let mut view = json!({"kind":q.kind,"title":title,"reason":reason,"choices":choices});
@@ -878,13 +888,13 @@ impl Journey {
             return Err("Appelle les secours.");
         }
         let context = self.hand_context();
-        let ev = &mut self.events;
-        let q = ev
+        let q = self
+            .events
             .pending
             .filter(|q| q.at == run.clock_s)
             .ok_or("Décision déjà prise.")?;
-        let choice = ev
-            .choices(q)
+        let choice = self
+            .responses(q)
             .into_iter()
             .find(|c| c.id == action)
             .ok_or("Réponse inconnue ou expirée.")?;
@@ -892,6 +902,7 @@ impl Journey {
             pack.hand_check(&json!({"op":"care","id":item}), context)?;
             pack.consume(run, item)?;
         }
+        let ev = &mut self.events;
         let until = q.at.saturating_add(choice.duration);
         if q.kind == Incident::Injury {
             ev.limp_until = q.at.saturating_add(choice.limp_seconds());
