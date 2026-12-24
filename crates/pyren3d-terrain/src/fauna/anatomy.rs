@@ -18,6 +18,7 @@ struct Body<'a> {
     tint: f32,
     detail: bool,
     close: bool,
+    cinema: bool,
 }
 impl Body<'_> {
     fn volume(&mut self, center: Vec3, basis: Mat3, color: u32, taper: f32) {
@@ -148,6 +149,17 @@ impl Body<'_> {
                         -0.04 - 0.07 * spread,
                         -width * (1.9 - spread * 1.72 + 0.24 * (t * std::f32::consts::PI).sin()),
                     );
+                if self.cinema {
+                    let lift = Vec3::Y * (0.028 + 0.012 * (a.gait + t * 9.).sin());
+                    self.link(
+                        base + lift,
+                        base.lerp(end, 0.41) + lift,
+                        0.054,
+                        0.014,
+                        breast,
+                        0.29,
+                    );
+                }
                 if self.close {
                     // A shorter overlapping row of coverts and a pale shaft
                     // follow each primary as the wing folds around the wrist.
@@ -432,6 +444,22 @@ impl Body<'_> {
             } else {
                 0.
             };
+            if self.cinema {
+                let chew = (t * 4.8 + a.seed * 3.).sin() * (1. - a.moving);
+                let jaw = muzzle + v(side * 0.22, -0.36 + 0.048 * chew, 0.06) * skull;
+                self.link(
+                    head - v(0., skull * 0.27, 0.),
+                    jaw,
+                    skull * 0.31,
+                    skull * 0.19,
+                    face,
+                    0.24,
+                );
+                for i in 0..3 {
+                    let hair = v(side * (0.62 + 0.09 * i as f32), -0.14, 0.28);
+                    self.link(jaw, jaw + hair * skull, 0.002, 0.002, 0xc0ad94, 0.56);
+                }
+            }
             let ear = head + v(side * skull * 0.68, skull * 0.69, -0.04);
             if self.close {
                 let brow = head + v(side * 0.89, 0.29, 0.49) * skull;
@@ -604,12 +632,15 @@ impl Body<'_> {
 }
 
 pub fn pose(a: &Animal, root: Vec3, normal: Vec3, t: f32, detail: bool, parts: &mut Vec<Part>) {
-    build(a, root, normal, t, detail, false, parts);
+    build(a, root, normal, t, (detail, false, false), parts);
 }
 
 /// Additional articulated surfaces for the nearest realistic batch only.
 pub fn close_pose(a: &Animal, root: Vec3, normal: Vec3, t: f32, parts: &mut Vec<Part>) {
-    build(a, root, normal, t, true, true, parts);
+    build(a, root, normal, t, (true, true, false), parts);
+}
+pub fn cinema_pose(a: &Animal, root: Vec3, normal: Vec3, t: f32, parts: &mut Vec<Part>) {
+    build(a, root, normal, t, (true, true, true), parts);
 }
 
 fn build(
@@ -617,8 +648,7 @@ fn build(
     root: Vec3,
     normal: Vec3,
     t: f32,
-    detail: bool,
-    close: bool,
+    (detail, close, cinema): (bool, bool, bool),
     parts: &mut Vec<Part>,
 ) {
     let f = Vec3::new(a.yaw.sin(), 0., a.yaw.cos());
@@ -646,6 +676,7 @@ fn build(
         tint: 0.87 + 0.17 * a.seed,
         detail,
         close,
+        cinema,
     };
     if bird {
         body.raptor(a)

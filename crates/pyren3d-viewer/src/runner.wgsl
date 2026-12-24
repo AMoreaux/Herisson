@@ -180,6 +180,7 @@ fn trail_details(p: vec3<f32>, base: vec3<f32>, tee: f32, aa: f32) -> vec3<f32> 
 
 @fragment
 fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
+    if frame.photo_gain.w<0. {return vec4<f32>(0.);}
     if (runner_bayer(in.clip.xy) >= runner.params.x) {
         discard;
     }
@@ -223,6 +224,13 @@ fn fs_runner(in: RunnerOut) -> @location(0) vec4<f32> {
             let dirt = smoothstep(0.37,0.78,cloth+grain*0.48-1.6*p.y);
             color = mix(color,vec3<f32>(0.099,0.058,0.025),dirt*(0.39+0.32*frame.pad1.w));
         }
+    }
+    if frame.photo_gain.w>0. && in.body!=0u && footprint<0.019 {
+        let p=in.powder.xyz;
+        let fibre=sin(p.x*980.+p.z*563.)*sin(p.y*903.+p.z*120.);
+        let fold=ridge_noise(vec2<f32>(p.x+p.z,p.y)*vec2<f32>(13.,82.));
+        let cloth=smoothstep(0.32,0.74,p.y)*(1.-smoothstep(1.46,1.54,p.y));
+        color*=1.+cloth*(0.14*fold+0.085*fibre*(1.-smoothstep(0.001,0.004,footprint)));
     }
     if in.powder.w > 0. {
         // Bind-space grain stays attached to the fabric during the stride.

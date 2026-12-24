@@ -2,6 +2,10 @@
 //! the OSM trails (US-19, `trails_gpu`) and the imported tracks as
 //! screen-space ribbons.
 
+#[path = "film.rs"]
+mod film;
+#[path = "materials.rs"]
+mod materials;
 #[path = "resolve.rs"]
 mod resolve;
 
@@ -152,6 +156,9 @@ pub struct Gpu {
     config: wgpu::SurfaceConfiguration,
     view_format: wgpu::TextureFormat,
     depth: wgpu::TextureView,
+    post: Option<film::Film>,
+    pub contemplation: bool,
+    materials: materials::Library,
     resolve: resolve::Resolve,
     uniform: wgpu::Buffer,
     footprints: wgpu::Buffer,
@@ -356,6 +363,20 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
             },
             sampled_map(10),
             wgpu::BindGroupLayoutEntry {
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2Array,
+                    multisampled: false,
+                },
+                ..sampled_map(13)
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 14,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
                 binding: 9,
                 visibility: wgpu::ShaderStages::FRAGMENT,
                 ty: wgpu::BindingType::Buffer {
@@ -446,9 +467,11 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
+    let materials = materials::Library::new(&device, false);
     let bind_group = frame_bind_group(
         &device,
         &bind_layout,
+        &materials,
         [&uniform, &footprints],
         &shadow,
         [
@@ -672,6 +695,9 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
     let (azimuth, elevation) = SunPreset::ApresMidi.sun();
     let lighting = light_for(azimuth, elevation, SunPreset::ApresMidi.palette());
     Ok(Gpu {
+        post: None,
+        contemplation: false,
+        materials,
         resolve: resolve::Resolve::new(&device, view_format),
         explored: None,
         device,
@@ -768,6 +794,7 @@ fn sampled_map(binding: u32) -> wgpu::BindGroupLayoutEntry {
 fn frame_bind_group(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
+    materials: &materials::Library,
     [uniform, footprints]: [&wgpu::Buffer; 2],
     shadow: &ShadowMap,
     [lake_mask, land_cover, lake_relief, map_lakes, horizons, contacts]: [&wgpu::Texture; 6],
@@ -816,6 +843,16 @@ fn frame_bind_group(
                 resource: wgpu::BindingResource::TextureView(
                     &contacts.create_view(&Default::default()),
                 ),
+            },
+            wgpu::BindGroupEntry {
+                binding: 13,
+                resource: wgpu::BindingResource::TextureView(
+                    &materials.texture.create_view(&Default::default()),
+                ),
+            },
+            wgpu::BindGroupEntry {
+                binding: 14,
+                resource: wgpu::BindingResource::Sampler(&materials.sampler),
             },
             wgpu::BindGroupEntry {
                 binding: 12,
@@ -873,7 +910,7 @@ fn depth_view(device: &wgpu::Device, width: u32, height: u32) -> wgpu::TextureVi
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Depth24Plus,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         })
         .create_view(&wgpu::TextureViewDescriptor::default())
@@ -993,6 +1030,7 @@ impl Gpu {
             self.config.width = width;
             self.config.height = height;
             self.surface.configure(&self.device, &self.config);
+            self.post = None;
             self.depth = depth_view(&self.device, width, height);
         }
         if resized || self.resolve.view().is_some() != filter {
@@ -1218,6 +1256,7 @@ impl Gpu {
         self.bind_group = frame_bind_group(
             &self.device,
             &self.bind_layout,
+            &self.materials,
             [&self.uniform, &self.footprints],
             &self.shadow,
             [
@@ -1273,7 +1312,7 @@ impl Gpu {
 
     /// This frame's vegetation draws.
     pub fn set_vegetation_draws(&mut self, draws: Vec<DrawCall>) {
-        self.vegetation.set_draws(&self.queue, draws);
+        self.vegetation.set_draws(&self.device, &self.queue, draws);
     }
 
     pub fn set_cave(
@@ -1414,7 +1453,28 @@ impl Gpu {
             format: Some(self.view_format),
             ..Default::default()
         });
-        let view = self.resolve.view().unwrap_or(&surface_view);
+        let cinema = crate::relief::cinematic() && !self.overview;
+        if self.materials.enabled() != crate::relief::cinematic() {
+            self.materials = materials::Library::new(&self.device, !self.materials.enabled());
+            self.rebind_frame();
+        }
+        let material_level = if cinema {
+            self.materials.update(&self.queue)
+        } else {
+            0.
+        };
+        if cinema {
+            if self.post.is_none() {
+                self.post = Some(film::Film::new(
+                    &self.device,
+                    self.view_format,
+                    [self.config.width, self.config.height],
+                    &self.depth,
+                ));
+            }
+        } else {
+            self.post = None;
+        }
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -1427,6 +1487,33 @@ impl Gpu {
         } else {
             self.lighting
         };
+        let intensity = if light.casts_shadows {
+            ((light.direction[1] - 0.025) * 4.).clamp(0., 1.)
+                * (1. - self.atmosphere[0].clamp(0., 1.) * 0.86)
+        } else {
+            0.
+        };
+        let (shift, local_light) =
+            self.post
+                .as_mut()
+                .map_or((Mat4::IDENTITY, Mat4::IDENTITY), |f| {
+                    f.prepare(
+                        &self.queue,
+                        view_proj,
+                        camera,
+                        light.direction.into(),
+                        intensity,
+                        self.contemplation,
+                    )
+                });
+        let view_proj = shift * view_proj;
+        let inv_view_proj = inv_view_proj * shift.inverse();
+        let view = self
+            .post
+            .as_ref()
+            .map(|f| &f.scene)
+            .or_else(|| self.resolve.view())
+            .unwrap_or(&surface_view);
         let illustrated = crate::ortho::illustrated();
         let moonlit = light.elevation_deg < -2.
             && self.moon_shadow[1] > 0.
@@ -1507,7 +1594,7 @@ impl Gpu {
             sun_light: rgb(light.sun_light, 0.0),
             ambient: rgb(light.ambient, 0.0),
             bounce: rgb(light.bounce, 0.0),
-            photo_gain: rgb(light.photo_gain, 0.0),
+            photo_gain: rgb(light.photo_gain, material_level),
             shadow,
             light_view_proj,
             veg: {
@@ -1573,8 +1660,57 @@ impl Gpu {
             refuge_shadows: self.buildings.shadows,
             station_shadows: self.buildings.station_shadows(),
         };
-        self.queue
-            .write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniforms));
+        // Supplement the terrain sun map with a camera-local object cascade.
+        // Reuse the animated vertices and leaf cutouts. Restore the main
+        // uniforms in command order before the eye pass.
+        if let Some(film) = self.post.as_ref().filter(|_| intensity > 0.) {
+            let mut local = uniforms;
+            local.view_proj = local_light.to_cols_array_2d();
+            local.depth_delta = crate::project::depth_delta(local_light).to_array();
+            local.photo_gain[3] = -1.;
+            self.queue
+                .write_buffer(&self.uniform, 0, bytemuck::bytes_of(&local));
+            self.queue
+                .write_buffer(&film.restore, 0, bytemuck::bytes_of(&uniforms));
+            {
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("near sun"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &film.colour,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                            store: wgpu::StoreOp::Discard,
+                        },
+                    })],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: &film.casters,
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(1.),
+                            store: wgpu::StoreOp::Store,
+                        }),
+                        stencil_ops: None,
+                    }),
+                    ..Default::default()
+                });
+                pass.set_bind_group(0, &self.bind_group, &[]);
+                self.buildings.draw(&mut pass);
+                self.vegetation.draw_casters(&mut pass);
+                self.runner.draw(&mut pass);
+                self.fauna.draw(&mut pass);
+            }
+            encoder.copy_buffer_to_buffer(
+                &film.restore,
+                0,
+                &self.uniform,
+                0,
+                size_of::<FrameUniforms>() as u64,
+            );
+        } else {
+            self.queue
+                .write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniforms));
+        }
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("terrain"),
@@ -1676,8 +1812,12 @@ impl Gpu {
         if let Some(mask) = &self.explored {
             mask.draw(self, &mut encoder, view, &self.depth, view_proj, meshes);
         }
-        self.resolve
-            .draw(&mut encoder, &surface_view, crate::relief::diorama());
+        if let Some(post) = &self.post {
+            post.draw(&mut encoder, &surface_view);
+        } else {
+            self.resolve
+                .draw(&mut encoder, &surface_view, crate::relief::diorama());
+        }
         self.queue.submit(std::iter::once(encoder.finish()));
         self.queue.present(frame);
         true

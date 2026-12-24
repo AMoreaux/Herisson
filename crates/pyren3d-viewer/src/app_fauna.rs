@@ -424,7 +424,17 @@ impl App {
                                 )
                             })
                     };
-                    close_pose(a, origin, up, clock, &mut f.batches[0]);
+                    if crate::relief::cinematic() {
+                        pyren3d_terrain::fauna::anatomy::cinema_pose(
+                            a,
+                            origin,
+                            up,
+                            clock,
+                            &mut f.batches[0],
+                        );
+                    } else {
+                        close_pose(a, origin, up, clock, &mut f.batches[0]);
+                    }
                 } else {
                     pose(
                         a,

@@ -42,6 +42,7 @@ pub struct Outfit {
     rappel: bool,
     pub diorama: bool,
     pub realistic: bool,
+    pub cinema: bool,
     adventure: Option<adventure::Appearance>,
     top: Option<TypeCouche>,
     bottom: Option<TypeCouche>,

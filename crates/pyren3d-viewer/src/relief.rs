@@ -57,6 +57,7 @@ fn wire_detail(document: &Document) {
         return;
     };
     let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
+    wire_range(document);
     let saved = parameter("detail").or_else(|| storage.as_ref()?.get_item(KEY).ok().flatten());
     let (id, initial) = match saved.as_deref() {
         Some("cinema") => ("near-cinema", Detail::Cinema),
@@ -74,6 +75,9 @@ fn wire_detail(document: &Document) {
         else {
             return;
         };
+        if radio.name() != "near-detail" {
+            return;
+        }
         let key = radio.value();
         DETAIL.with(|v| {
             v.set(match key.as_str() {
@@ -160,11 +164,18 @@ pub fn wire(document: &Document, quality: Quality, level: u8, mobile: bool) {
             else {
                 return;
             };
-            if event
+            // The nested ground controls have their own storage. In particular
+            // a range drag must never save an URL override as global quality.
+            let Some(target) = event
                 .target()
-                .is_some_and(|t| t.dyn_ref::<HtmlInputElement>() == Some(&range))
-            {
+                .and_then(|t| t.dyn_into::<HtmlInputElement>().ok())
+            else {
+                return;
+            };
+            if target == range {
                 auto.set_checked(false);
+            } else if target != auto {
+                return;
             }
             let level = range.value_as_number() as u8;
             let quality = if auto.checked() {
@@ -260,4 +271,82 @@ fn set_hidden(el: &Element, hidden: bool) {
     } else {
         let _ = el.remove_attribute("hidden");
     }
+}
+
+use crate::cinema_range::Range;
+thread_local! {
+    static RANGE: Cell<Range> = const { Cell::new(Range::new()) };
+}
+pub fn cinematic() -> bool {
+    landscape() == Landscape::Realistic && detail() == Detail::Cinema
+}
+pub fn range() -> Range {
+    RANGE.with(Cell::get)
+}
+pub fn adapt_distance(ms: f64) {
+    if !cinematic() {
+        return;
+    }
+    let mut r = range();
+    let changed = r.sample(ms);
+    RANGE.with(|v| v.set(r));
+    if changed {
+        if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+            display_range(&doc);
+        }
+    }
+}
+fn display_range(doc: &Document) {
+    let r = range();
+    let m = r.metres();
+    if let Some(auto) = input(doc, "cinema-auto") {
+        auto.set_checked(r.manual.is_none());
+    }
+    if let Some(slider) = input(doc, "cinema-range") {
+        slider.set_disabled(r.manual.is_none());
+        slider.set_value(&m.to_string());
+        let _ = slider.set_attribute("aria-valuetext", &format!("{m} mètres"));
+    }
+    if let Some(v) = doc.get_element_by_id("cinema-value") {
+        v.set_text_content(Some(&format!("{m} m")));
+    }
+    if let Some(v) = doc.get_element_by_id("cinema-bands") {
+        let [trees, _, forest] = r.trees();
+        let trees = trees.to_string().replace('.', ",");
+        v.set_text_content(Some(&format!(
+            "Relief {:.0} m · Herbe {:.0} m · Pierres {:.0} m · Arbres détaillés {trees} m · Forêt {forest:.0} m",
+            r.terrain(),r.grass(),r.gravel()
+        )));
+    }
+}
+fn wire_range(doc: &Document) {
+    const KEY: &str = "pyren3d.cinemaDistance";
+    let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
+    let saved = storage
+        .as_ref()
+        .and_then(|s| s.get_item(KEY).ok().flatten());
+    RANGE.with(|v| v.set(Range::from_saved(saved.as_deref())));
+    display_range(doc);
+    let (Some(group), Some(auto), Some(slider)) = (
+        doc.get_element_by_id("cinema-distance"),
+        input(doc, "cinema-auto"),
+        input(doc, "cinema-range"),
+    ) else {
+        return;
+    };
+    let doc = doc.clone();
+    let change = Closure::<dyn FnMut(Event)>::new(move |_| {
+        let value = if auto.checked() {
+            "auto".to_owned()
+        } else {
+            slider.value()
+        };
+        RANGE.with(|v| v.set(Range::from_saved(Some(&value))));
+        if let Some(s) = &storage {
+            let _ = s.set_item(KEY, &value);
+        }
+        display_range(&doc);
+    });
+    let _ = group.add_event_listener_with_callback("input", change.as_ref().unchecked_ref());
+    change.forget();
 }

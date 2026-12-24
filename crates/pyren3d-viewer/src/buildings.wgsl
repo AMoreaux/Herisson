@@ -112,6 +112,7 @@ fn race_shade(world: vec3<f32>, n: vec3<f32>, dye: vec3<f32>, fabric: bool) -> v
 
 @fragment
 fn fs_building(in: BuildingOut) -> @location(0) vec4<f32> {
+    if frame.photo_gain.w<0. {return vec4<f32>(0.);}
     let uv = in.uv;
     let n = normalize(in.normal);
     let view = normalize(frame.camera_pos.xyz-in.world);
@@ -243,6 +244,22 @@ fn fs_building(in: BuildingOut) -> @location(0) vec4<f32> {
         color = mix(color, vec3<f32>(0.12,0.21,0.077), frame.film.z*moss*0.8);
     }
     glow += headlamp_light(in.world,n)*(color+vec3<f32>(0.18));
+    if frame.photo_gain.w>0. && kind>=1 && kind<=5 {
+        let region=ridge_noise(in.world.xz*0.006);
+        let patina=ridge_noise(uv*vec2<f32>(24.,4.))+0.55*ridge_noise(uv*73.);
+        if kind==5 {
+            let reflection=reflect(-view,n);
+            let pane=1.-smoothstep(0.37,0.414,max(abs(uv.x-0.5),abs(uv.y-0.5)));
+            color=mix(color,ridge_sky(reflection),pane*0.27*(1.-night()));
+        } else {
+            color*=vec3<f32>(1.+region*0.13,1.,1.-region*0.12)*(1.+patina*0.17*fine);
+            if kind==1 && frame.photo_gain.w>=4. {
+                let stone=textureSampleLevel(strata_maps,strata_sampler,uv*0.51,6,clamp(log2(max(1.,length(footprint)*512.)),0.,10.)).rgb;
+                color*=0.61+stone*0.78;
+            }
+            color=mix(color,vec3<f32>(0.79,0.85,0.93),snow_cover(in.world.y)*smoothstep(0.41,0.9,n.y+0.17*patina));
+        }
+    }
     var lit = color*(sky+direct);
     if cretes() {
         let shade = vec3<f32>(0.34,0.32,0.42)+vec3<f32>(0.08)*n.y;
