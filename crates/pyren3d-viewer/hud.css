@@ -3021,3 +3021,25 @@ body[data-mobile][data-adventure] #race-hud #rh-options {
   & > .sound-toggle::after { content:"Sons"; }
   & > #rh-fullscreen::after { content:attr(aria-label); }
 }
+
+#race-hud[data-view="adventure"] #rh-passage:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  flex: none;
+  padding: 5px 6px 5px 10px;
+  border-left: 3px solid #65dcc3;
+  background: #132d40;
+  border-radius: 9px;
+  pointer-events: auto;
+  text-align: left;
+  & > div { flex: 1; min-width: 0; display: grid; gap: 3px; }
+  & b { color: #91efda; font-size: 14px; }
+  & small { font-size: 12px; line-height: 1.25; color: #daeaf5; white-space: normal; }
+  & progress { width: 100%; min-width: 0; height: 6px; accent-color: #65dcc3; }
+  & #av-goal { flex: 0 0 42%; padding: 4px; font-size: 13px; line-height: 1.2; }
+  & #av-goal:disabled { background: #223f54; color: #e7f2fc; border-color: #486375; }
+  &[data-warning] { border-color: #ffad69; }
+  &[data-warning] :is(b, small) { color: #ffca94; }
+}
