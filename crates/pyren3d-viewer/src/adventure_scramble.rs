@@ -22,6 +22,7 @@ pub struct Scramble {
     cycles: [f32; 2],
     focus: Option<(Vec3, f32)>,
     pack: Vec3,
+    pack_turn: Option<f32>,
     pub feet: Footholds,
 }
 
@@ -315,6 +316,23 @@ impl Scramble {
         ((self.pack - transfer) * 0.42).clamp_length_max(0.022)
     }
 
+    // Read the final spine twist in the bag's bind frame, independently
+    // of forward lean. Pivot at the straps so the bottom lags the most.
+    pub fn follow_turn(&mut self, back: Mat4, dt: f32) -> Mat4 {
+        if self.drive == 0. {
+            self.pack_turn = None;
+            return back;
+        }
+        let turn = back.z_axis.x.atan2(back.x_axis.x);
+        let delayed = self.pack_turn.get_or_insert(turn);
+        *delayed += (turn - *delayed) * (1. - (-dt / 0.12).exp());
+        let lag = ((*delayed - turn) * 0.55).clamp(-0.085, 0.085);
+        let straps = Vec3::new(0., 1.40, -0.12);
+        back * Mat4::from_translation(straps)
+            * Mat4::from_rotation_y(lag)
+            * Mat4::from_translation(-straps)
+    }
+
     pub fn targets(
         &mut self,
         model: Mat4,
@@ -448,6 +466,33 @@ mod tests {
             s.climb(0.2, 0., false, false, phase);
             assert!(s.step(phase, 1.).is_none());
         }
+    }
+
+    #[test]
+    fn pack_turns_about_the_straps_and_settles_at_any_frame_rate() {
+        let back = Mat4::from_rotation_x(0.95) * Mat4::from_rotation_y(0.32);
+        let pivot = Vec3::new(0., 1.4, -0.12);
+        let after = |fps| {
+            let mut s = Scramble::default();
+            s.climb(0.5, 0., true, false, 0.3);
+            s.follow_turn(Mat4::IDENTITY, 0.016);
+            let mut bag = back;
+            for _ in 0..fps / 10 {
+                bag = s.follow_turn(back, 1. / fps as f32);
+            }
+            assert!(
+                bag.transform_point3(pivot)
+                    .distance(back.transform_point3(pivot))
+                    < 0.0001
+            );
+            let lag = (back.inverse() * bag).z_axis.x;
+            assert!((-0.09..-0.01).contains(&lag), "{lag}");
+            assert!(s.follow_turn(back, 1.).abs_diff_eq(back, 0.001));
+            s.climb(0.1, 180., true, false, 0.4);
+            assert_eq!(s.follow_turn(Mat4::IDENTITY, 0.016), Mat4::IDENTITY);
+            lag
+        };
+        assert!((after(30) - after(60)).abs() < 0.0001);
     }
 
     #[test]
