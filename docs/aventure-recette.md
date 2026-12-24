@@ -616,7 +616,7 @@ bash scripts/test-adventure-verified.sh
 cargo run --locked --release -p pyren3d-terrain --example adventure_inventory -- --check
 ```
 
-Le test du calendrier couvre la frontière de 22 h du jeu sur deux cycles, en SQL et en Rust. Le banc court de dix sessions contrôle les places, les gestes de cordée, la reconnexion après six secondes et la validation collective. Les latences SQL sont indicatives. Le suivi vérifié contrôle notamment les retraits, la reprise, les doublons et les transferts concurrents.
+Le moteur Rust, le Worker et PostgreSQL partagent [32 instants de test](../scripts/adventure-daylight.csv). Pour huit dates dont deux jours consécutifs, les changements d’heure et le 29 février, les échantillons encadrent chaque franchissement de −2° au matin et au soir à une seconde réelle près. Les trois colonnes donnent les secondes Unix du jeu, les secondes Unix réelles et l’obligation de frontale. Vérifier la concordance sur glacier, au col de Coronas, en crête et l’absence d’obligation en vallée. Le banc court de dix sessions contrôle les places, les gestes de cordée, la reconnexion après six secondes et la validation collective. Les latences SQL sont indicatives. Le suivi vérifié contrôle notamment les retraits, la reprise, les doublons et les transferts concurrents.
 
 Le mode `--check` limite les tailles JSON pour 8 et 20 références. Il compare les médianes sur la même machine. Le résumé, la cuisine et l’inventaire doivent chacun prendre moins de la moitié du temps de la vue locale complète. La boutique distante doit rester sous 1,5 fois le temps de la boutique locale. En cas de croissance du catalogue, examiner les données ajoutées avant de modifier les plafonds du banc.
 
