@@ -379,3 +379,17 @@ Le jeu conserve les 20 derniers passages terminés, du plus récent au plus anci
 - Atteindre l’autre extrémité termine une montée ou une descente. Revenir au point d’entrée indique un demi-tour. Un secours interrompt le passage.
 - Les passages au relais comptent chaque arrivée, y compris au retour. Le temps passé au relais et les autres arrêts sont séparés du temps en mouvement. Une pause du jeu fige tous ces compteurs.
 - Reprendre une partie en paroi poursuit la même fiche. Pour une sauvegarde antérieure au journal, seules les mesures depuis la reprise sont disponibles. La fiche signale ces données partielles.
+
+## Progression alpine en jeu
+
+Le carnet indique l’altitude du début du tronçon, son dénivelé positif cumulé sur les sommets de la trace et la distance avant la première emprise de glace. Les variantes Portillón Superior, Ibón del Salterillo, Coronas et Rimaya décrivent les tracés de référence. Le GPS recalcule son propre chemin depuis le personnage. Les conditions indiquées sont celles du jeu à la consultation. Le carnet ne révèle aucun tirage d’incident.
+
+La pente du versant et celle du dernier pas distinguent les lacets, le dévers et la descente. Le joueur garde la direction. Le moteur estime la glace vive, la neige dure, fraîche, profonde, transformée ou humide et la croûte de regel selon le mois, l’exposition, le soleil, les précipitations et le niveau de gel. Le regel est une approximation instantanée, sans historique du manteau neigeux. Les estimations de surface modulent la marche et ne lèvent aucune obligation de cordée.
+
+Les mollets en montée, les quadriceps en descente et les chevilles en dévers contribuent à la fatigue des jambes. Le piolet sollicite les bras et le glacier demande de la concentration. Chaque rang supplémentaire d’alpinisme ajoute 2 % au plafond de vitesse et retire 4 % à la surcharge alpine. Une cellule de 10 m de côté crédite au plus 20 m de marche par sortie, avant pondération. La mémoire conserve les 1 024 dernières cellules distinctes enregistrées. Les distances de passage restent intégrales.
+
+Les accessoires du sac s’activent automatiquement en jeu. Les raquettes servent en neige profonde sous 18° hors glacier et hors rampe, sans crampons chaussés. Les guêtres complètent les chaussures, les bottes soulagent les chevilles. La sonde réduit les interruptions sur pont de neige, les broches sur glace vive avec piolet et le kit de mouflage en cordée avec baudrier porté. Les trois cordes de marche de 30 m et les piolets existants conservent leurs compatibilités. La réserve ne procure aucun effet.
+
+Sur glacier, une fixation desserrée, une glissade, un pont fragile, une crevasse, un piolet échappé, le brouillard ou une rafale peuvent imposer une décision. Le choix entraîne un arrêt ou une limitation temporaire d’allure, inscrits au journal. Le tirage dépend des mètres parcourus et de la seconde simulée. La reprise conserve la question et une réponse ne peut être appliquée deux fois.
+
+Le Worker et PostgreSQL tiennent compte du refus local en plus de leurs propres contrôles. Après un refus en mouvement, il faut se rapprocher du point de retour et revenir à moins de 3 m ou à 3 m exactement. Rester immobile ou se reconnecter ne suffit pas. Le serveur de groupe suit les segments entre positions reçues. Le rejeu individuel reste nécessaire pour valider la trace détaillée.

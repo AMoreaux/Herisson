@@ -243,7 +243,7 @@ mod tests {
     #[test]
     fn one_profile_per_reference_and_valid_accessories() {
         let c = bundled();
-        assert_eq!(c.game.len(), 68);
+        assert_eq!(c.game.len(), 74);
         let mut ids = std::collections::BTreeSet::new();
         assert!(product("unknown").is_none());
         for p in products() {
