@@ -20,6 +20,7 @@ pub(super) struct Boot {
     pub lock: f32,
     pub lift: f32,
     pub pitch: f32,
+    pub knee_spread: f32,
 }
 
 impl Boot {
@@ -120,6 +121,10 @@ impl Footholds {
             let roll = smoothstep(0.30, 0.45, t) - smoothstep(0.50, 0.64, t);
             let pitch = (0.19 * feel + 0.11 * press + 0.54 * roll) * step.weight;
             let turn = Quat::from_rotation_x(pitch);
+            // After the toe test, bring this knee towards the wall. The
+            // opposite knee opens to clear the rock during its own swing.
+            let drive = smoothstep(0.10, 0.20, t) - smoothstep(0.21, 0.32, t);
+            let open = smoothstep(0.52, 0.69, t) - smoothstep(0.83, 0.98, t);
 
             // Start looking only on approach. A slow frame may skip the
             // touchdown, but must never carry an old hold across a swing.
@@ -152,7 +157,13 @@ impl Footholds {
                     pivot = pivot.lerp(p.with_y(surface), lock);
                     // On a convex lip the heel can hit a second rock.
                     // Tip the boot about the toe instead of lifting it off.
-                    let base = sole_tilt(gradient(p, 0.09));
+                    // Aim uphill across a sloping lip so the heel hangs
+                    // over the lower side. Turn in the tangent plane about
+                    // the planted toe as the knee comes in.
+                    let slope = gradient(p, 0.09);
+                    let edge = (0.50 * slope.x.atan2(slope.z.max(0.45))).clamp(-0.25, 0.25);
+                    let yaw = (edge - side * 0.20 * drive).clamp(-0.32, 0.32);
+                    let base = sole_tilt(slope) * Quat::from_rotation_y(yaw);
                     let up = base * Vec3::Y;
                     let mut clearance = 0_f32;
                     for length in [0.165, 0.30] {
@@ -171,6 +182,7 @@ impl Footholds {
                 lock,
                 pitch,
                 lift: 0.07 * lift * step.weight,
+                knee_spread: 0.38 * open * step.weight - 0.46 * drive * lock,
             }
         })
     }
@@ -196,6 +208,38 @@ mod tests {
                 ledge(Vec3::ZERO, &rock),
                 Vec3::new(side * 0.045, 0.075, 0.05)
             );
+        }
+    }
+
+    #[test]
+    fn boot_turns_with_the_ledge_without_dragging_the_toe() {
+        for cross in [-0.38, 0., 0.38] {
+            let mut feet = Footholds::default();
+            let slope = Vec3::new(cross, 0., 0.96);
+            let ground = |x: f32, z: f32| cross * x + 0.96 * z;
+            let mut planted = None;
+            for phase in [0., 0.12, 0.24, 0.34] {
+                let step = ClimbStep {
+                    phase,
+                    weight: 1.,
+                    focus: None,
+                };
+                let boot =
+                    feet.place(step, Mat4::IDENTITY, [Vec3::ZERO; 2], &ground, |_, _| slope)[0];
+                let toe = boot.ankle + boot.tilt * TOE;
+                assert!(toe.distance(*planted.get_or_insert(toe)) < 0.001);
+                if phase == 0. {
+                    let aim = sole_tilt(slope).inverse() * boot.tilt * Vec3::Z;
+                    if cross == 0. {
+                        assert!(aim.x.abs() < 0.001);
+                    } else {
+                        assert!(
+                            cross.signum() * aim.x > 0.08,
+                            "cross slope {cross}, shoe {aim}"
+                        );
+                    }
+                }
+            }
         }
     }
 

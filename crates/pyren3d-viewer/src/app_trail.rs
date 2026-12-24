@@ -3317,6 +3317,34 @@ impl App {
         let departure = st.adventure.as_ref().and_then(|a| a.departure);
         let anchor = Vec3::from_array(st.feet.map(|p| p as f32));
         let staging = evening.is_some() || departure.is_some() || exit.is_some();
+        let ik = if staging { 1. } else { st.ik as f32 };
+        // Cross-fade only at the boundaries of ordinary walking. A full
+        // walking step bypasses both the generic IK and rock leg correction.
+        let mut walk_weight = 0.;
+        if standing
+            && !staging
+            && !surface.water
+            && !crossing.inside
+            && fall.is_none()
+            && !st.free.reversing
+            && st
+                .adventure
+                .as_ref()
+                .is_some_and(|a| a.scramble.pull().is_none() && !a.gestures.balance.recovering())
+            && st.swim.blend == 0.
+        {
+            walk_weight = (weights.walk + weights.climb) as f32
+                * ik
+                * (1. - support)
+                * (1. - ledge.abs())
+                * (1. - wind_brace)
+                * (1. - ford);
+        }
+        let swing = if self.weather.reduced || storage.is_some() {
+            0.
+        } else {
+            walk_weight * (1. - folded)
+        };
         let (mut feet, heading, mut pose) = if let Some(shot) = evening {
             let (at, heading) = shot.actor();
             (at, heading, shot.pose(rig))
@@ -3328,6 +3356,15 @@ impl App {
             (at, heading, shot.pose(rig, anchor))
         } else {
             let mut pose = rig.blend(weights, st.phases);
+            if swing > 0. {
+                rig.walk_swing(
+                    &mut pose,
+                    st.phases[1],
+                    st.slope as f32,
+                    swing,
+                    adventure_look.is_some_and(|look| look.gesture_gear().occupied),
+                );
+            }
             if let Some(h) = st.adventure.as_ref().and_then(|a| a.encounter.hiker) {
                 rig.greet(&mut pose, -h.side, h.greeting, h.nod, false);
             }
@@ -3452,29 +3489,8 @@ impl App {
             rig.brace_wind(&mut pose, wind_brace);
             rig.glance(&mut pose, 0., -0.44 * wind_brace);
         }
-        let ik = if staging { 1. } else { st.ik as f32 };
-        // Cross-fade only at the boundaries of ordinary walking. A full
-        // walking step bypasses both the generic IK and rock leg correction.
-        let mut walk_weight = 0.;
         let mut walk_pose = None;
         if let Some(a) = &mut st.adventure {
-            if standing
-                && !staging
-                && !surface.water
-                && !crossing.inside
-                && fall.is_none()
-                && a.scramble.pull().is_none()
-                && !st.free.reversing
-                && !a.gestures.balance.recovering()
-                && st.swim.blend == 0.
-            {
-                walk_weight = (weights.walk + weights.climb) as f32
-                    * ik
-                    * (1. - support)
-                    * (1. - ledge.abs())
-                    * (1. - wind_brace)
-                    * (1. - ford);
-            }
             if walk_weight > 0. {
                 let frame = WalkFrame {
                     model,
@@ -3764,11 +3780,17 @@ impl App {
                 let anchor = Vec3::new(x, height(x, z) + 1.55, z);
                 wardrobe.aim_rope(&mut joints, inverse.transform_point3(anchor));
             }
-            let pack_gait = if look.realistic && st.swim.blend < 0.1 {
+            // On a strapped pack, replace the walking bounce with inertia.
+            // Keep the clip bounce for the running part of a blend.
+            let backpack = st.adventure.is_some() && look.gesture_gear().straps;
+            let follow = if backpack { swing } else { 0. };
+            let pack_gait = if backpack && self.weather.reduced {
+                0.
+            } else if look.realistic && st.swim.blend < 0.1 {
                 (weights.walk + weights.run) as f32 * 0.68
             } else {
                 gait
-            };
+            } * (1. - follow);
             if pack_gait > 0. {
                 let bounce = Vec3::new(
                     0.009 * stride_angle.sin(),
@@ -3784,7 +3806,8 @@ impl App {
                 let turn = a
                     .scramble
                     .follow_turn(Mat4::from_cols_array(bag), dt as f32);
-                *bag = (Mat4::from_translation(pack_lag) * turn).to_cols_array();
+                let carried = a.gestures.pack.follow(turn, follow, dt as f32);
+                *bag = (Mat4::from_translation(pack_lag) * carried).to_cols_array();
             }
             if let Some((tips, length)) = pole_pose {
                 crate::outfit::Wardrobe::aim_poles(&mut joints, tips, length);
