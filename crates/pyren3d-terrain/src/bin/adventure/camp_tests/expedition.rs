@@ -603,6 +603,9 @@ fn penjat_blocked_step_preserves_the_batch() {
     let elapsed = trek.reply["display"]["seconds"].as_u64().unwrap();
     trek.steps(aim, 3).unwrap();
     assert_eq!(trek.pos(), stopped);
+    let unchanged = json!(trek.state().journey);
+    assert!(unchanged.get("disciplines").is_none());
+    assert!(unchanged.get("discipline_fractions").is_none());
     assert_eq!(trek.reply["display"]["seconds"], elapsed + 3);
     assert!(trek
         .batch(
@@ -636,4 +639,22 @@ fn discipline_points_resume_only_from_the_private_checkpoint() {
     assert!(trek.batch(vec![forged], None).is_err());
     trek.reconnect();
     assert_eq!(trek.state().journey.discipline_progress(Alpinism), progress);
+}
+
+#[test]
+#[ignore = "requires generated data/tiles/maladeta"]
+fn verified_walk_preserves_earned_xp_through_idle_time_and_reconnect() {
+    use aventure::Discipline::{Trail, Trek as Hiking};
+    let world = reference_world();
+    let mut trek = Trek::start(&world, supplies(&LIGHT, 1));
+    trek.go(DAYS[0][0].map(f64::from));
+    let j = trek.state().journey;
+    assert!(j.discipline_progress(Trail).xp + j.discipline_progress(Hiking).xp > 0);
+    let before = json!(j);
+    trek.wait(30);
+    trek.reconnect();
+    let after = json!(trek.state().journey);
+    for field in ["disciplines", "discipline_fractions"] {
+        assert_eq!(before[field], after[field]);
+    }
 }

@@ -894,7 +894,12 @@ Le [barème des découvertes](../crates/pyren3d-terrain/src/sortie/sim/aventure/
 
 ### Expérience par discipline
 
-Le [moteur d’expérience](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/disciplines.rs) distingue le trail, le trek, l’escalade et l’alpinisme. Chaque discipline commence au niveau 1 avec 0 XP. Cette première version prépare la sauvegarde. Les déplacements ne rapportent pas encore de points et ces niveaux ne modifient ni les jauges, ni les aptitudes, ni le statut du personnage.
+Le [moteur d’expérience](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/disciplines.rs) distingue le trail, le trek, l’escalade et l’alpinisme. Chaque discipline commence au niveau 1 avec 0 XP. Les [gains](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/disciplines/practice.rs) suivent les déplacements effectivement simulés, y compris au GPS. Une pause, une baignade, une tentative bloquée ou la simple consultation d’un itinéraire ne rapporte rien. Accélérer le temps ne multiplie pas les gains par mètre.
+
+- Sur terre, le moteur attribue 20 XP par kilomètre au trail en course et au trek en marche. L’allure physiologique détermine la discipline. L’animation à 5 km/h reste indépendante.
+- Chaque mètre de montée filtrée ajoute 5 m au calcul, chaque mètre de descente en ajoute 2. Le coefficient technique du sentier et du sol s’applique ensuite. Sur un sentier facile, 1 km et 100 m de montée rapportent donc 30 XP.
+- Sur la neige de haute montagne détectée par le moteur, le même calcul rapporte 50 XP par kilomètre à l’alpinisme. Sur glacier, seuls les mètres traversés comptent à raison de 100, 150 ou 200 XP par kilomètre selon le besoin en crampons ou en piolet. Le dénivelé est réparti au prorata sur un pas mixte. Chaque carré glaciaire de 10 m crédite jusqu’à 20 m par sortie dans la mémoire des 1 024 cases récentes.
+- En paroi, la distance en trois dimensions inclut déjà la verticale. Un mètre vaut 1 XP en escalade sur rocher, 0,5 en via ferrata, 0,25 en rappel et 1 en alpinisme sur glace raide. La difficulté de la longueur multiplie ces valeurs par un facteur compris entre 1 et 2. Aucun gain de marche ou de course ne s’y ajoute.
 
 Le passage au niveau suivant coûte 100 XP multipliés par le niveau actuel. Le niveau 2 demande donc 100 XP au total et le niveau 3 en demande 300. Chaque discipline plafonne à 122 500 XP au niveau 50.
 
@@ -906,7 +911,7 @@ Le passage au niveau suivant coûte 100 XP multipliés par le niveau actuel. Le 
 | Expert | 30 à 39 | 43 500 |
 | Maître | 40 à 50 | 78 000 |
 
-La sauvegarde locale et le point de reprise privé du serveur conservent uniquement les quatre totaux dans `journey.disciplines`. Le moteur en déduit les niveaux, les grades et les seuils. Tant que les quatre totaux sont nuls, le champ reste absent. Les anciennes aventures conservent leurs acquis sans conversion des aptitudes existantes en XP.
+La sauvegarde locale et le point de reprise privé du serveur conservent les points entiers dans `journey.disciplines` et les fractions dans `journey.discipline_fractions`, au millionième de point près. Le moteur en déduit les niveaux, les grades et les seuils. Tant que les quatre totaux sont nuls, le champ reste absent. Les anciennes aventures conservent leurs acquis sans conversion des aptitudes existantes en XP.
 
 ## Explorer et se retrouver
 

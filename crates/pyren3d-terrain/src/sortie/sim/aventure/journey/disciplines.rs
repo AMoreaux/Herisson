@@ -1,5 +1,6 @@
 //! Lifetime discipline XP. Existing physiological aptitudes and mountain
 //! practice have their own units and effects, so neither supplies these points.
+pub(super) mod practice;
 use super::Journey;
 use serde::{Deserialize, Serialize};
 
@@ -102,6 +103,9 @@ impl Journey {
         };
         let gain = points.min(MAX_XP - total.0);
         total.0 += gain;
+        if total.0 == MAX_XP {
+            self.discipline_fractions.clear(discipline);
+        }
         gain
     }
 }

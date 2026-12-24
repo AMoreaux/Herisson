@@ -130,6 +130,11 @@ pub struct Journey {
     experience: Experience,
     #[serde(default, skip_serializing_if = "disciplines::Disciplines::empty")]
     disciplines: disciplines::Disciplines,
+    #[serde(
+        default,
+        skip_serializing_if = "disciplines::practice::Fractions::empty"
+    )]
+    discipline_fractions: disciplines::practice::Fractions,
     stamps: BTreeMap<String, Stamp>,
     animals: BTreeMap<String, Stamp>,
     pin: String,
@@ -391,12 +396,16 @@ impl Journey {
             return output;
         }
         let point = [input.pos[0], input.pos[1]];
-        self.advance_crossing(previous.unwrap_or(point), point, climbing.is_none());
+        let walking = climbing.is_none() && input.surface != crate::physio::model::Surface::Water;
+        let ice = self.advance_crossing(previous.unwrap_or(point), point, walking);
         self.record_path(point, run);
         self.outing.last_move = Some(run.clock_s);
         self.outing.active_s += 1;
         self.active_s += 1;
         let fall = (s.descent_m - down).max(0.);
+        if walking {
+            self.ground_xp(&input, f.readout.gait, meters, rise, fall, ice);
+        }
         self.distance_m += meters;
         self.ascent_m += rise;
         self.descent_m += fall;
