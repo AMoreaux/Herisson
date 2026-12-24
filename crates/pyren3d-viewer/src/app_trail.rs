@@ -3463,6 +3463,7 @@ impl App {
             };
             rig.foot_ik_with_lift(&mut pose, &ground, &normal, ik, lift);
         }
+        let mut pack_lag = Vec3::ZERO;
         let mut pole_hole = None;
         let mut pole_pose = None;
         if let Some(a) = st.adventure.as_mut().filter(|_| fall.is_none()) {
@@ -3515,7 +3516,9 @@ impl App {
                 && !crossing.inside
                 && a.scramble.pull().is_none()
             {
-                rig.clear_slope(&mut pose, relative, support);
+                let step = a.scramble.step(reach_phase, support);
+                let transfer = rig.clear_slope_with_step(&mut pose, relative, support, step);
+                pack_lag = a.scramble.pack_lag(dt as f32, transfer);
             }
             if let Some((i, palm)) = broken.and_then(|i| rig.palm(&pose, i).map(|p| (i, p))) {
                 let out = Vec3::new(if i == 0 { 0.6 } else { -0.6 }, 0., -1.);
@@ -3676,6 +3679,11 @@ impl App {
                 let bag = &mut joints[crate::outfit::BAG];
                 *bag = (Mat4::from_cols_array(bag) * Mat4::from_translation(bounce * gait))
                     .to_cols_array();
+            }
+            if pack_lag != Vec3::ZERO {
+                let bag = &mut joints[crate::outfit::BAG];
+                *bag =
+                    (Mat4::from_translation(pack_lag) * Mat4::from_cols_array(bag)).to_cols_array();
             }
             if let Some((tips, length)) = pole_pose {
                 crate::outfit::Wardrobe::aim_poles(&mut joints, tips, length);

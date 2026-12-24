@@ -4,10 +4,29 @@ use super::{Pose, Rig};
 use crate::vegetation::smoothstep;
 use glam::{Quat, Vec3};
 
+/// One ascending stride, in the same phase as the climbing clip.
+#[derive(Clone, Copy)]
+pub struct ClimbStep {
+    pub phase: f32,
+    pub weight: f32,
+    pub focus: Option<(Vec3, f32)>,
+}
+
 impl Rig {
     /// Keep a crouch from pushing the skeleton through a steep surface.
     /// The route, world origin and animation clock are left untouched.
     pub fn clear_slope(&self, pose: &mut Pose, ground: impl Fn(f32, f32) -> f32, support: f32) {
+        self.clear_slope_with_step(pose, ground, support, None);
+    }
+
+    /// Return the actual weight shift in model space for the backpack.
+    pub fn clear_slope_with_step(
+        &self,
+        pose: &mut Pose,
+        ground: impl Fn(f32, f32) -> f32,
+        support: f32,
+        step: Option<ClimbStep>,
+    ) -> Vec3 {
         let gradient = |p: Vec3, r: f32| {
             Vec3::new(
                 ground(p.x + r, p.z) - ground(p.x - r, p.z),
@@ -18,7 +37,7 @@ impl Rig {
         let hill = gradient(Vec3::ZERO, 0.4);
         let steep = smoothstep(0.22, 0.68, hill.length());
         if steep == 0. {
-            return;
+            return Vec3::ZERO;
         }
         let uphill = hill.normalize_or_zero();
         let before = self.globals(pose);
@@ -28,13 +47,36 @@ impl Rig {
         // lower the hips a second time when the climbing posture blends in.
         let pelvis = at(self.pelvis);
         let shift = -uphill * (0.18 * steep) + Vec3::Y * ((0.73 - pelvis.y).max(0.) * steep);
+        // Load the boot before extending the knee. Both envelopes reach
+        // zero at the handover, even when the feet are on different shelves.
+        let mut head_frame = before[self.head];
+        let mut transfer = Vec3::ZERO;
+        if let Some(step) = step {
+            let foot = at(self.legs[usize::from(step.phase >= 0.5)].foot);
+            let t = (step.phase * 2.).fract();
+            let load = smoothstep(0., 0.32, t) - smoothstep(0.62, 1., t);
+            let push = smoothstep(0.23, 0.64, t) - smoothstep(0.7, 1., t);
+            let across = (foot.x - pelvis.x - shift.x).clamp(-0.115, 0.115);
+            transfer = Vec3::new(across * load, 0.055 * push, 0.) * (step.weight * steep);
+            if let Some((hold, focus)) = step.focus {
+                let to = hold - (at(self.head) + shift + transfer);
+                let turn = focus * step.weight * steep;
+                self.glance(
+                    pose,
+                    to.x.atan2(to.z).clamp(-0.48, 0.48) * turn,
+                    to.y.atan2(to.x.hypot(to.z)).clamp(-0.18, 0.24) * turn,
+                );
+                head_frame = self.globals(pose)[self.head];
+            }
+        }
+        let shift = shift + transfer;
         pose.t[self.pelvis] += self.parent_rotation(&before, self.pelvis).inverse() * shift;
 
         // Test the skull, not the neck pivot. Uncurl the spine before
         // resolving the arms so an extended palm can stay on its hold.
-        let skull = (before[self.head] * self.inverse_bind[self.head])
+        let skull = (head_frame * self.inverse_bind[self.head])
             .transform_vector3(Vec3::new(0., 0.14, 0.04));
-        let head = at(self.head) + skull + shift;
+        let head = head_frame.w_axis.truncate() + skull + shift;
         let front = head + uphill * 0.15;
         let overlap = ground(front.x, front.z) + 0.13 - head.y;
         if overlap > 0. {
@@ -106,7 +148,7 @@ impl Rig {
             );
         }
         if support <= 0. {
-            return;
+            return transfer;
         }
         for (i, [upper, lower]) in self.arms.into_iter().enumerate() {
             let Some(hand) = self.names.iter().position(|n| n == ["hand_l", "hand_r"][i]) else {
@@ -154,6 +196,7 @@ impl Rig {
             // still needs the full correction until it clears the surface.
             self.rotate_global(pose, &g, hand, Quat::IDENTITY.slerp(turn, steep));
         }
+        transfer
     }
 }
 
