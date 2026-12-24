@@ -603,7 +603,7 @@ impl App {
             }
         }
         self.trail.snapper.release();
-        self.nav_start(line, name);
+        self.nav_start_walk(line, name, detour);
         Ok(())
     }
 

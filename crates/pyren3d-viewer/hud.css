@@ -295,7 +295,7 @@ body.rh-live
 #rh-route-info { top: calc(100% + 8px); left: 0; width: 100%; min-width: 272px; }
 #rh-route-info .rh-between { margin-top: 6px; }
 #rh-route > svg:first-child { color: var(--rh-orange); }
-#race-hud .rh-weather :is(.sound-toggle, #rh-fullscreen) { width: 34px; height: 36px; padding: 0; }
+#race-hud .rh-weather :is(.sound-toggle, #rh-fullscreen, #rh-center) { width: 34px; height: 36px; padding: 0; }
 #race-hud .sound-toggle[aria-expanded=true] { color: #ffab7b; }
 body[data-adventure] #weather-toggle + .sound-toggle { display: none; }
 .rh-weather { top: 16px; right: var(--view-switch-side); }
