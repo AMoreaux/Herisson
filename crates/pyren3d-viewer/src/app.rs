@@ -1715,61 +1715,44 @@ impl App {
                 let from = [self.trail.free.x, self.trail.free.y];
                 let width = self.canvas.client_width() as f32;
                 let height = self.canvas.client_height() as f32;
-                let mut pins = Vec::new();
-                let mut used = crate::adventure_labels::obstacles(&doc);
+                use crate::adventure_labels::{self, Tier};
                 self.nav.layers.draw(view_proj, width, height);
                 let exploring = !self.nav.layers.is_empty();
-                let sites = a
-                    .atlas
-                    .sites
-                    .iter()
-                    .filter(|s| a.journey.visited(&s.id) || (exploring && a.visible(&s.id)))
-                    .map(|s| (format!("av-visit-{}", s.id), s.target(from)));
-                let sources = self
-                    .water
-                    .local
-                    .iter()
-                    .zip(&self.water.points)
-                    .take(if exploring { usize::MAX } else { 0 })
-                    .map(|(xy, s)| (format!("eau:{}", s.id), xy))
-                    .filter(|(id, _)| a.book.known.contains(id))
-                    .map(|(id, xy)| (format!("av-visit-{id}"), *xy));
-                let sacs = (
-                    "av-visit-sacs".to_owned(),
-                    pyren3d_terrain::aventure::Journey::SACS_START,
-                );
-                for (id, point) in a
+                let mut targets: Vec<_> = a
                     .people
                     .map_pins()
-                    .chain([sacs])
-                    .chain(pyren3d_terrain::aventure::Journey::rock_pins())
-                    .chain(sites)
-                    .chain(sources)
-                {
-                    let Some(pin) = doc.get_element_by_id(&id) else {
-                        continue;
-                    };
-                    let [x, y] = point.map(|v| v as f32);
-                    let world = Vec3::new(x, self.ground_at(x, y) + 2., y);
-                    let style = project_css(view_proj, world, width, height)
-                        .filter(|&(x, y)| (0.0..width).contains(&x) && (0.0..height).contains(&y))
-                        .and_then(|(x,y)| {
-                            let rect=pin.get_bounding_client_rect();
-                            let r=crate::adventure_labels::place([x,y],[rect.width() as f32,rect.height() as f32],[width,height],&used)?;
-                            used.push(r);
-                            let start=if y<r.y {0.} else {r.h};
-                            let dx=x-r.x-r.w/2.;
-                            let dy=y-r.y-start;
-                            Some(format!("--pin-x:{:.1}px;--pin-y:{:.1}px;--start:{start}px;--length:{:.1}px;--angle:{:.4}rad;visibility:visible",r.x,r.y,dx.hypot(dy),dy.atan2(dx)))
-                        }).unwrap_or_default();
-                    pins.push((pin, style));
-                }
-                // Batch DOM writes after all measurements.
-                for (pin, style) in pins {
-                    if pin.get_attribute("style").as_deref() != Some(style.as_str()) {
-                        let _ = pin.set_attribute("style", &style);
+                    .map(|(id, point)| (Tier::Active, id, point))
+                    .collect();
+                for site in &a.atlas.sites {
+                    let tier = Tier::site(site, a.journey.objective());
+                    if tier == Tier::Landmark
+                        || a.journey.visited(&site.id)
+                        || (exploring && a.visible(&site.id))
+                    {
+                        targets.push((tier, format!("av-visit-{}", site.id), site.target(from)));
                     }
                 }
+                if exploring {
+                    for (xy, source) in self.water.local.iter().zip(&self.water.points) {
+                        let id = format!("eau:{}", source.id);
+                        if a.book.known.contains(&id) {
+                            targets.push((Tier::Detail, format!("av-visit-{id}"), *xy));
+                        }
+                    }
+                }
+                use pyren3d_terrain::aventure::Journey;
+                targets.push((
+                    Tier::Detail,
+                    "av-visit-sacs".to_owned(),
+                    Journey::SACS_START,
+                ));
+                targets.extend(Journey::rock_pins().map(|(id, point)| (Tier::Detail, id, point)));
+                let scale = self.map_metres_per_pixel().unwrap_or(f64::INFINITY);
+                adventure_labels::draw(&doc, [width, height], scale, targets, |point| {
+                    let [x, y] = point.map(|v| v as f32);
+                    let world = Vec3::new(x, self.ground_at(x, y) + 2., y);
+                    project_css(view_proj, world, width, height)
+                });
             }
         }
         self.gpu.exploration(

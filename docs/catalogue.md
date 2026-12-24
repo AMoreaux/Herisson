@@ -49,7 +49,7 @@ de la charge. Les règles de passage et de cordée restent propres au parcours.
 
 Sur les 137 références d’Aventure, 125 sont communes aux six refuges gardés. Chaque refuge dispose aussi de deux exclusivités, dont une carte. La ration Café et tartines est commune à tous. Les profils fictifs d’Aventure complètent les familles peu fournies. Le marqueur `aventure` sur la frontale Sprint et sa recharge les exclut des profils de course enregistrés. Pour les autres familles fictives, la disponibilité dépend du type.
 
-La [grille de la boutique](../crates/pyren3d-viewer/adventure-inventory.js) présente d’abord un choix de familles différentes pour éviter que les aliments les moins chers occupent tout le premier écran. Le tri par prix ou poids remplace cet ordre. **Mon budget** limite la liste aux offres disponibles dont le prix ne dépasse pas le solde. Les goûts équivalents partagent une fiche. Le choix du goût détermine la référence achetée et chaque référence conserve son stock.
+La [grille de la boutique](../crates/pyren3d-viewer/adventure-inventory.js) présente d’abord un choix de familles différentes pour éviter que les aliments les moins chers occupent tout le premier écran. Le tri par prix ou poids remplace cet ordre. Le solde détermine les quantités achetables sans masquer les offres trop chères. Les goûts équivalents partagent une fiche. Le choix du goût détermine la référence achetée et chaque référence conserve son stock.
 
 | Ajout en boutique | Modèles | Effet dans le jeu |
 | --- | --- | --- |
@@ -71,7 +71,7 @@ l’empreinte persistée des courses et celle des fichiers embarqués.
 
 ## Matériel d’escalade en Aventure
 
-Dans la boutique d’un refuge gardé, **Initiation à l’escalade** permet de réserver gratuitement du matériel sur [deux voies fictives](aventure-conditions.md#voies-équipées-et-rappel), Le Rocher de la prairie et Le Mur école. Le prêt ne crée aucun article dans le sac ou le coffre, ne pèse rien pendant l’approche et ne modifie aucun déblocage. Les autres voies exigent toujours le matériel personnel. Les deux mains doivent rester libres sur le rocher.
+Auprès du gardien du refuge, **Initiation à l’escalade** permet de réserver gratuitement du matériel sur [deux voies fictives](aventure-conditions.md#voies-équipées-et-rappel), Le Rocher de la prairie et Le Mur école. Le prêt ne crée aucun article dans le sac ou le coffre, ne pèse rien pendant l’approche et ne modifie aucun déblocage. Les autres voies exigent toujours le matériel personnel. Les deux mains doivent rester libres sur le rocher.
 
 Dans le coffre d’un refuge gardé, le filtre **Technique** regroupe les nouveaux objets. Le retrait est gratuit après le succès indiqué. En suivi vérifié, le serveur doit avoir confirmé le succès. Les masses et volumes sont des hypothèses du jeu.
 
