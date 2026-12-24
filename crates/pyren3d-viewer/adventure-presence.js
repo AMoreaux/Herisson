@@ -2,6 +2,7 @@
 // credit never depend on the displayed position or an invitation packet.
 import { accountId } from "./access.js";
 import { currentClient } from "./auth.js";
+import { MassifRelay } from "./adventure-relay.js";
 import { member } from "./project.js";
 
 export const gestures = Object.freeze({
@@ -261,23 +262,30 @@ export function guests(world, room) {
 
 export const roomGuests = room => guests(current?.world, room);
 
+// Keep the socket out of public presence events.
+export function partyRelay() {
+  return current?.relay;
+}
 export function people() {
   const state = current,
     world = state?.world;
   const peers = world?.me
     ? [...world.peers.values()]
         .filter((p) => !world.muted.has(p.id))
-        .map((p) => ({
-          id: p.id,
-          name: p.name,
-          x: p.x,
-          y: p.y,
-          heading: p.heading,
-          speed: p.speed,
-          distance: distance(world.me, p),
-          nearby: near(world.me, p),
-          outdoors: !world.me.room && !p.room,
-        }))
+        .map((p) => {
+          const point = (state.party.has(p.id) && state.relay?.position(p.id)) || p;
+          return {
+            id: p.id,
+            name: p.name,
+            x: point.x,
+            y: point.y,
+            heading: p.heading,
+            speed: p.speed,
+            distance: distance(world.me, point),
+            nearby: near(world.me, p),
+            outdoors: !world.me.room && !p.room,
+          };
+        })
     : [];
   return { self: state?.id, session: state?.session, online: !!state?.online, peers };
 }
@@ -366,13 +374,21 @@ export function connectPeople(owner, lifetime, eligible) {
       );
     } catch {}
   }
-  function rpc(leave) {
-    return client.rpc("adventure_seat", {
+  let legacy = false, relayFailures = 0;
+  async function rpc(leave) {
+    const args = {
       p_owner: owner,
       p_avatar: state.id,
       p_session: state.session,
       p_leave: leave,
-    });
+    };
+    if (!legacy && !leave) {
+      const result = await client.rpc("adventure_massif", args);
+      // A cached viewer may run against a database predating this migration.
+      if (result.error?.code !== "PGRST202") return result;
+      legacy = true;
+    }
+    return client.rpc("adventure_seat", args);
   }
   function render() {
     state.updateDialog?.();
@@ -381,7 +397,8 @@ export function connectPeople(owner, lifetime, eligible) {
       ? [...world.peers.values()]
           .filter((p) => !p.room && !state.muted.has(p.id))
           .map((p) => {
-            const privatePosition = state.members.find((m) => m.id === p.id && !m.absent);
+            const member = state.members.find((m) => m.id === p.id && !m.absent);
+            const privatePosition = member && (state.relay?.position(p.id) ?? member);
             const xy =
               privatePosition && finite(privatePosition.x) && finite(privatePosition.y)
                 ? [privatePosition.x, privatePosition.y]
@@ -428,18 +445,24 @@ export function connectPeople(owner, lifetime, eligible) {
     state.leader = "";
     if (online) signal("adventure-online", { online: false });
     if (previous) {
-      client.removeChannel(previous).catch(() => {});
+      if (state.relay) {
+        state.relay.close();
+        state.relay = null;
+      } else client.removeChannel(previous).catch(() => {});
       if (leave && navigator.onLine && owner === accountId()) Promise.resolve(rpc(true)).catch(() => {});
     }
     render();
   }
   function retry(reason) {
-    next = performance.now() + 5000 + Math.random() * 2000;
+    // A Worker quota outage must not turn into a loop of seat renewals.
+    const delay = Math.min(60000, 5000 * 2 ** relayFailures);
+    next = performance.now() + delay + Math.random() * 2000;
     disconnect(reason, false);
   }
   function broadcast(packet) {
     const target = channel;
     if (!target || !state.online || !wanted()) return false;
+    if (state.relay) return state.relay.broadcast(packet);
     target
       .send({ type: "broadcast", event: "adventure", payload: packet })
       .then((reply) => {
@@ -473,19 +496,18 @@ export function connectPeople(owner, lifetime, eligible) {
     next = 0;
     tick();
   };
-  function subscribe(id, seat) {
+  function subscribe(id, seat, admission) {
     const world = (state.world = new Massif(id, seat, state.muted));
-    const epoch = crypto.randomUUID();
-    const active = (channel = client.channel("aventure-maladeta", {
-      config: { private: true, broadcast: { self: false, ack: false }, presence: { key: id } },
-    }));
     const check = () => active === channel && wanted();
-    active.on("presence", { event: "sync" }, () => {
-      if (!check()) return;
-      world.roster(active.presenceState());
-      render();
-    });
-    active.on("broadcast", { event: "adventure" }, ({ payload }) => {
+    function connected() {
+      if (state.online) return;
+      relayFailures = 0;
+      state.online = true;
+      state.reason = "";
+      signal("adventure-online", { online: true });
+      state.updateDialog?.();
+    }
+    function receive(payload) {
       if (!check()) return;
       const action = world.receive(payload, performance.now());
       if (action?.kind === "invite") signal("adventure-invite", { id: action.id, nonce: action.nonce });
@@ -499,7 +521,38 @@ export function connectPeople(owner, lifetime, eligible) {
         } catch {}
       }
       render();
+    }
+    let active;
+    if (admission?.endpoint) {
+      active = channel = state.relay = new MassifRelay(admission, {
+        roster(members) {
+          if (!check()) return;
+          world.roster(members);
+          if (!world.members.has(id)) return retry("Reconnexion au massif…");
+          connected();
+          render();
+        },
+        receive,
+        render() { if (check()) render(); },
+        failed() {
+          if (!check()) return;
+          retry("Relais indisponible. Reconnexion au massif…");
+          relayFailures = Math.min(4, relayFailures + 1);
+        },
+      });
+      return;
+    }
+    const epoch = crypto.randomUUID();
+    active = channel = client.channel("aventure-maladeta", {
+      config: { private: true, broadcast: { self: false, ack: false }, presence: { key: id } },
     });
+    active.on("presence", { event: "sync" }, () => {
+      if (!check()) return;
+      world.roster(active.presenceState());
+      render();
+    });
+    active.on("broadcast", { event: "adventure" }, ({ payload }) => receive(payload));
+
     active.subscribe(async (status) => {
       if (!check()) return;
       if (status === "SUBSCRIBED") {
@@ -507,10 +560,7 @@ export function connectPeople(owner, lifetime, eligible) {
           const reply = await active.track({ id, seat, epoch });
           if (!check()) return;
           if (reply !== "ok") throw Error("presence");
-          state.online = true;
-          state.reason = "";
-          signal("adventure-online", { online: true });
-          state.updateDialog?.();
+          connected();
         } catch {
           if (check()) retry("Reconnexion au massif…");
         }
@@ -527,7 +577,8 @@ export function connectPeople(owner, lifetime, eligible) {
     try {
       const { data } = await client.auth.getSession();
       if (!wanted() || data?.session?.user?.id !== owner || !member(data.session.user)) throw Error("session");
-      const { data: seat, error } = await rpc(false);
+      const { data: admission, error } = await rpc(false);
+      const seat = admission?.seat ?? admission;
       if (!wanted() || state.id !== id) return;
       if (error || !Number.isInteger(seat)) throw Error("seat");
       if (seat < 0) {
@@ -543,9 +594,11 @@ export function connectPeople(owner, lifetime, eligible) {
       }
       renew = now + 12000;
       validUntil = now + 30000;
-      if (!channel) {
-        await client.realtime.setAuth(data.session.access_token);
-        if (wanted() && state.id === id) subscribe(id, seat);
+      if (channel && (state.world.seat !== seat || admission.endpoint !== state.relay?.endpoint)) return retry("Changement de relais…");
+      if (state.relay) state.relay.renew(admission.ticket);
+      else if (!channel) {
+        if (!admission.endpoint) await client.realtime.setAuth(data.session.access_token);
+        if (wanted() && state.id === id) subscribe(id, seat, admission);
       }
     } catch {
       if (wanted() && state.id === id) retry("Connexion indisponible. Tu continues en solo.");
