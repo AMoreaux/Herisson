@@ -294,6 +294,11 @@ export function parties(db, owner, step, a, now) {
     t.members.push(m);
   }
   requireThat(m.id === me.id);
+  if (m.seen)
+    requireThat(
+      distance(m, step) <= Math.min(60, 5 + (now - m.seen) * 0.042),
+      "La dernière position du groupe est trop éloignée.",
+    );
   const pack = JSON.parse(db.get("save:" + owner).payload).pack;
   const equipment = gear(pack),
     path = passage(m, step, equipment, now);
@@ -316,6 +321,8 @@ export function parties(db, owner, step, a, now) {
     x: step.x,
     y: step.y,
     seen: now,
+    iceId: path.iceId,
+    metresOnIce: path.metresOnIce,
     moving: step.speed > 0.1,
     anchor: step.relay,
     assure,
