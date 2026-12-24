@@ -2,6 +2,8 @@
 
 L’aventure commence sur le parking de l’Hospice de France. Entre dans le refuge, équipe-toi et choisis une première sortie. Les succès du passeport débloquent le matériel. Les gouttes servent à acheter des consommables.
 
+Pour reconnaître un sommet sans toponyme, le jeu utilise son altitude arrondie au mètre. À 2 281 m, il apparaît sous le nom « Pointe 2281 ». Si l’altitude manque aussi, le jeu affiche « Pointe ».
+
 ## Accès depuis l’accueil
 
 Le bandeau **Parcours du jour** ouvre Aventure. Sauf incident en cours, la carte 3D affiche la boucle en bleu clair pour cette session. Au refuge, choisis **Sortir et voir la carte** pour l’afficher. Le personnage garde sa position et son GPS. Pour partir du début de la boucle en mode solo, choisis **Sortie solo**.
