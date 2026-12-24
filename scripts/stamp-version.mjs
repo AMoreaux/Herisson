@@ -24,7 +24,8 @@ function available(file) {
 function include(dir) {
   for (const name of readdirSync(join(dist, dir)).sort()) {
     const file = join(dir, name);
-    if (file === "tiles" || file === "terrain-v2.bin" || file.startsWith(".")) continue;
+    // The LiDAR pack digest is already in index.html. It streams separately.
+    if (file === "lidar" || file === "tiles" || file === "terrain-v2.bin" || file.startsWith(".")) continue;
     const path = join(dist, file);
     if (statSync(path).isDirectory()) include(file);
     else {

@@ -9,14 +9,18 @@ de La Renclusa. Standard, Ultra et Cinématique règlent la qualité du rendu r�
 
 Le jeu principal intègre les données de ce prototype dans **Réglages > Style visuel > Réaliste**.
 Il utilise son propre moteur, ses sentiers, sa météo et son éclairage. Il n’ouvre pas la page
-Three.js. Sur le site et avec une compilation standard, les 23 dalles publiques de
-La Besurta à La Renclusa sont livrées dans `assets/renclusa/`. Elles sont chargées
-à la demande en Réaliste, hors du téléchargement hors ligne initial. Elles couvrent
-le tracé public et ses abords. Ailleurs, le jeu utilise le relief régional.
+Three.js. Le paquet complet couvre les 377 km² avec 5 925 fenêtres en deux résolutions.
+Il est produit hors de Git. Trunk le détecte dans `data/lidar/` à la compilation.
+Sans ce paquet ni serveur configuré, la version légère inclut seulement les 23
+dalles du parcours La Besurta → La Renclusa dans `assets/renclusa/`.
+Aucune de ces dalles ne fait partie du téléchargement hors ligne initial.
+
 [Ouvrir le point pilote sur le site](https://pyrenees-3d.vercel.app/?vue=sol&qualite=high&style=realiste&detail=cinema&meteo=chaud&sun=matin#cam=0.65317557,42.67443683,1952.1,171,0).
 
-Pour étendre la couverture en local avec les données préparées ci-dessous,
-lancer le serveur Python
+Pour essayer le paquet complet, suivre la [préparation](#préparer-le-paquet-complet)
+puis exécuter `(cd crates/pyren3d-viewer && trunk serve --release)`. Le jeu charge
+les dalles sur le même serveur que la page. Pour travailler directement sur les
+relevés bruts sans export, lancer à la place le serveur Python
 sur le port 8142 puis, dans un autre terminal depuis la racine du même worktree, lancer le jeu.
 
 ```sh
@@ -36,11 +40,23 @@ Le réglage **Au sol** est indépendant des cinq niveaux de qualité générale.
 Il détermine le rayon de raffinement, l’espacement visé des sommets et le plafond
 de blocs additionnels. Le budget partagé de la végétation reste prioritaire.
 
-| Au sol | Rayon | Espacement cible | Blocs au maximum |
+| Au sol sur ordinateur | Rayon | Espacement cible | Blocs au maximum |
 | --- | ---: | ---: | ---: |
 | Standard | 18 m | 75 cm | 650 |
 | Ultra | 28 m | 50 cm | 2 100 |
 | Cinématique | 36 m | 25 cm | 4 800 |
+
+| Au sol sur mobile | Rayon | Espacement cible | Blocs au maximum |
+| --- | ---: | ---: | ---: |
+| Standard | 14 m | 1 m | 360 |
+| Ultra | 19 m | 75 cm | 850 |
+| Cinématique | 23 m | 50 cm | 1 600 |
+
+Sur mobile, à partir du palier 3 du régulateur de végétation, le rayon diminue de
+20 %, l’espacement est d’au moins 85 cm et le plafond de pierres est divisé par
+deux. En Cinématique sur mobile, la grille de placement de l’herbe et des pierres
+passe de quatre à deux candidats par axe et par mètre. Ces plafonds préservent
+le réglage de détail choisi et ne garantissent pas une cadence sur chaque appareil.
 
 En Cinématique, les conifères du premier plan reprennent la forme des branches du
 prototype. Les touffes ont 22 brins courbés et cinq épis. Un gravier plus fin se
@@ -56,12 +72,29 @@ Pour comparer les trois niveaux, garder la même caméra et changer uniquement
 instances envoyées au GPU. Certaines sont hors champ ou occultées. Se reporter
 au [guide de végétation](vegetation.md#rendering) pour les limites du rendu.
 
-Le service renvoie un carré de 256 m avec une mesure tous les 50 cm, du nord au sud.
+Le paquet complet utilise un pas de 256 m entre centres et une emprise de
+336 m. Le jeu ne demande que la fenêtre de la caméra en Réaliste à moins de 65 m
+du sol, en dehors de la carte. En mouvement, il anticipe une fenêtre dans la
+direction de marche à 16 m du bord sur téléphone, 30 m sur ordinateur. Une seule
+requête est en vol. Le changement de destination annule une requête qui bloque
+la fenêtre courante. Une requête expire après 12 s. En cas d’échec, la reprise
+est possible après 15 s. Le jeu garde trois fenêtres décodées sur mobile,
+cinq sur ordinateur et libère le cache en quittant la vue rapprochée.
+
+Le format `HLD1` est compressé avec zlib. L’en-tête de 13 octets contient la
+signature, puis les centres est et sud en mètres signés sur 32 bits, octet faible
+en premier, et le pas en demi-mètres sur un octet. Suivent deux grilles de
+673 × 673 échantillons sur ordinateur (`.h`, 50 cm), 337 × 337 sur mobile
+(`.m`, 1 m). La première contient les écarts locaux signés par pas de 2,5 cm,
+la seconde code la source dans les trois bits faibles et le type de sol
+dans les bits hauts. Une même mesure produit le même écart aux échantillons
+communs. Le jeu ne transforme pas une interpolation en nouvelle mesure.
+
+Le service Python de développement renvoie un carré de 256 m avec une mesure tous les 50 cm, du nord au sud.
 Une requête `/hd/3072/-1664?v=2` correspond au point pilote. Le jeu inverse le signe
 de la coordonnée nord pour les requêtes. Les altitudes occupent 513 × 513 entiers
 non signés de 16 bits en décimètres, octet faible en premier. Viennent ensuite
-513 × 513 octets de provenance et de couverture du sol. Le jeu limite les requêtes
-à deux en vol et conserve quatre fenêtres. Il renouvelle au plus un maillage par image.
+513 × 513 octets de provenance et de couverture du sol. Le jeu renouvelle au plus un maillage par image.
 
 Le jeu ajoute les variations locales de hauteur par rapport aux voisins à 1,5 m,
 bornées entre −26 cm et +35 cm pour respecter la topographie jouable. Il conserve
@@ -180,7 +213,70 @@ node --test tools/massif/*.test.mjs
 python tools/massif/audit_terrain.py
 ```
 
-## Actualiser les dalles du site
+## Préparer le paquet complet
+
+Une fois les rasters espagnols et catalans préparés, exécuter depuis la racine
+avec le même environnement Python. Les fenêtres françaises IGN sont mises en cache
+au premier passage. Avec les fichiers déjà en cache, ajouter `--offline` à
+l’export pour empêcher les accès au service français.
+
+```sh
+python tools/massif/export_massif.py data/lidar --jobs 2
+python tools/massif/audit_pack.py data/lidar
+(cd tools/massif && python -m unittest test_export test_massif)
+(cd crates/pyren3d-viewer && trunk build --release)
+```
+
+L’export reprend les blocs complets existants. Utiliser `--refresh` après mise
+à jour des sources. Les marges communes sont alignées avant la génération de
+`index.json`. Le script de compilation vérifie l’empreinte sur les 11 850 fichiers
+et les copie dans `lidar/<empreinte>/`. Pour servir les fichiers depuis un stockage
+externe, les placer dans un répertoire nommé d’après cette empreinte, autoriser
+la lecture GET sans identifiants depuis le domaine du jeu et fournir son URL
+HTTPS sans barre finale dans `HERISSON_LIDAR_URL` au moment du build. Cette option
+a priorité sur la copie locale. Aucun envoi vers un hébergeur n’est automatique.
+
+Sur l’export local contrôlé, le paquet occupe 1,80 Go. La médiane est de 242 ko
+par fenêtre sur ordinateur et 67 ko sur mobile. L’audit vérifie 11 696 raccords et échantillonne à 8 m
+hors recouvrement. Sur les 5 895 000 positions, 225 reviennent au modèle régional.
+Le contrôle mesure la disponibilité des sources, pas leur précision. Il inclut
+60 196 positions couvertes par le modèle catalan à 2 m de 2008-2011 (code 5)
+en complément du relevé 2021-2023. Aucune fenêtre échantillonnée n’est entièrement
+vide. Les résultats varient avec les données disponibles localement.
+
+Pour contrôler l’extension, essayer `#cam=0.644,42.718,1551,170,0` en France et
+`#cam=0.7141575,42.6078371,2087.6,170,0` au sud-est, avec les paramètres de
+la vue au sol du point pilote. Vérifier la source dans les réglages, puis
+simuler une erreur réseau sur une dalle et observer le repli et la reprise.
+Tester aussi sur des téléphones physiques avant d’extrapoler les performances.
+
+## Livrer le massif en production
+
+La CI utilise `HERISSON_LIDAR=release`. Les données sont [hébergées avec le jeu](https://github.com/AMoreaux/Herisson/releases/tag/lidar-29edf1d13f17c3ac)
+sous forme de 79 rangées publiques. La compilation intègre uniquement la référence
+de version, l’index des plages et la fonction `/api/lidar`. Elle ne place pas le
+paquet de 1,80 Go dans le site ni dans les ressources hors ligne.
+
+Le navigateur fournit la version et les coordonnées de la fenêtre. La fonction
+lit une plage HTTP sur la rangée correspondante. Elle contrôle le statut 206,
+la plage, la taille et l’empreinte SHA-256 avant de livrer les octets au client.
+Les réponses valides sont immuables et peuvent être conservées un an par le
+navigateur et le CDN. Les erreurs ne sont pas mises en cache. En cas d’échec
+le jeu affiche le modèle régional et réessaie sans interrompre la marche.
+
+Pour préparer un autre jeu de données, après l’audit du paquet complet, lancer
+`python tools/massif/release.py data/lidar /tmp/massif-rows` avec un dossier
+de destination neuf. Les fenêtres sont ordonnées d’ouest en est, version
+ordinateur puis mobile. Chaque entrée de `lidar-index.json` indique la longueur
+et l’empreinte de la fenêtre. Le nom de version GitHub prend le préfixe
+`lidar-` et les 16 premiers caractères de l’empreinte du paquet. Une publication
+autorisée doit conserver les crédits, inclure les 79 fichiers et leur index,
+puis vérifier leur intégrité avant de remplacer `server/lidar-index.json`.
+Conserver les versions déjà référencées par les clients. Le script de préparation
+n’envoie aucun fichier. Les tests de la fonction se lancent avec
+`node --test server/lidar.test.mjs`.
+
+## Actualiser les dalles du site pilote
 
 Une fois les données locales préparées, exécuter depuis la racine
 `python tools/massif/export_renclusa.py /tmp/renclusa-export` en choisissant un
@@ -196,7 +292,7 @@ autonome et les sources brutes restent locales.
 
 Obra derivada de LiDAR-PNOA-cob3 2022-2025 CC-BY 4.0 scne.es, MDT50cm,
 MDT05 y ortofotos PNOA © Instituto Geográfico Nacional / CNIG.
-Modèle de terrain LiDAR de Catalogne 2021-2023 © Institut Cartogràfic i Geològic
+Modèles de terrain LiDAR de Catalogne 2008-2011 et 2021-2023 © Institut Cartogràfic i Geològic
 de Catalunya, CC BY 4.0, extraits reprojetés et interpolés. LiDAR HD et BD ORTHO
 © IGN France, Licence Ouverte 2.0. Tracés, repères et surfaces © contributeurs
 OpenStreetMap, ODbL 1.0. Produced using Copernicus WorldDEM-30 © DLR e.V.

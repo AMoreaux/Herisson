@@ -132,6 +132,7 @@ test("le suivi vérifie le compte, refuse le journal proposé et préserve le po
     { belay: { anchor: "dalles:1", since: 0 } },
     { weather: {} },
     { now: 0 },
+    { batchStart: 0 },
     { trace: [] },
   ]) {
     await assert.rejects(f.send("valid", { ...input, ...extra }));
@@ -150,6 +151,71 @@ test("seul le départ de l’Hospice est ouvert aux nouvelles parties vérifiée
   assert.equal(f.received.length, 1);
   assert.equal(f.received[0].line, "start:hospice-france");
   assert.deepEqual(f.received[0].inputs, []);
+});
+test("la reprise en cordée conserve le début vérifié du premier pas", async () => {
+  for (const [gap, roster, anchored] of [
+    [20000, "pair", true], [1500, "pair", false], [180001, "pair", false], [20000, "former", false],
+  ]) {
+    const body = { op: "walk", owner, avatar, nonce: randomUUID(), revision: 3, inputs: [{}] };
+    const previous = deflateRawSync(JSON.stringify({ roster, at: [3, 5] })).toString("base64");
+    const send = verification({
+      identify: async () => ({ uid: owner }),
+      exchange: async (_, { p_write }) => {
+        if (!p_write) return {
+          revision: 3, now: 221000, at: 220693 - gap, credit: 0,
+          previous, display: { traverseTeam: 2, position: [3, 5] }, roster: "pair", team: 2,
+        };
+        const end = [221000, 0, 0];
+        assert.deepEqual(p_write.positions, anchored ? [[220693, 3, 5], end] : [end]);
+        return { revision: 4, display: p_write.display };
+      },
+      worker: async (batch) => {
+        const result = replyFor(batch);
+        result.duration = 307;
+        result.display.traverseTeam = 2;
+        return result;
+      },
+    });
+    assert.equal((await send("valid", body)).revision, 4);
+  }
+});
+test("une présence tardive ne produit jamais de rejeu solo ni de double écriture", async () => {
+  for (const phase of ["read", "commit", "offline"]) {
+    let reads = 0, writes = 0, sleeps = 0;
+    const body = { op: "walk", owner, avatar, nonce: randomUUID(), revision: 3, inputs: [{}] };
+    const send = verification({
+      identify: async () => ({ uid: owner }),
+      sleep: async () => { sleeps++; },
+      exchange: async (_, { p_write }) => {
+        if (!p_write) {
+          reads++;
+          const late = phase === "offline" || (phase === "read" && reads === 1);
+          return {
+            revision: 3, now: 3000 + reads, at: 1000, credit: 0,
+            previous: deflateRawSync("{}").toString("base64"),
+            display: { traverseTeam: 2 }, roster: late ? "solo" : "pair",
+            team: late ? 1 : 2, ropeWait: late,
+          };
+        }
+        if (phase === "commit" && reads === 1) return { error: "rope_wait" };
+        assert.equal(p_write.nonce, body.nonce);
+        assert.equal(p_write.at, 3002);
+        assert.equal(p_write.batchStart, 2002);
+        writes++;
+        return { revision: 4, display: p_write.display };
+      },
+      worker: async (batch) => {
+        assert.equal(batch.team, 2);
+        assert.equal(batch.roster, "pair");
+        return replyFor(batch);
+      },
+    });
+    if (phase === "offline") await assert.rejects(send("valid", body), /présence de la cordée/);
+    else assert.equal((await send("valid", body)).revision, 4);
+    assert.equal(sleeps, 1);
+    assert.equal(reads, 2);
+    assert.equal(writes, phase === "offline" ? 0 : 1);
+  }
 });
 test("horloge vérifiée et interruption sans crédit illimité", async () => {
   const f = server();
@@ -367,6 +433,18 @@ test("un nouveau départ ne peut pas écraser un transfert survenu pendant sa cr
   assert.equal(f.writes.length, 1);
 });
 
+test("le suivi conserve la raison facultative des chutes et blessures", async () => {
+  for (const kind of ["fall", "injury"]) {
+    for (const extra of [{}, { fallReason: null }, { fallReason: "Pente mouillée à 99 %." }]) {
+      const question = { ...incident, kind, ...extra };
+      const f = server(false, (r) => { r.display.incident = question; });
+      const result = await f.send("valid", f.body);
+      assert.deepEqual(result.display.incident, question);
+      assert.equal(f.count(), 1);
+    }
+  }
+});
+
 test("une réponse incomplète ou incompatible ne peut pas remplacer la sauvegarde", async () => {
   for (const corrupt of [
     (r) => delete r.protocol,
@@ -374,6 +452,9 @@ test("une réponse incomplète ou incompatible ne peut pas remplacer la sauvegar
     (r) => delete r.inventory,
     (r) => (r.inventory.stock.gel = 3),
     (r) => (r.display.incident = { ...incident, seed: 42 }),
+    (r) => (r.display.incident = { ...incident, fallReason: "Pente mouillée" }),
+    (r) => (r.display.incident = { ...incident, kind: "fall", fallReason: 42 }),
+    (r) => (r.display.incident = { ...incident, kind: "injury", fallReason: null, seed: 42 }),
     (r) => (r.display.incident = { ...incident, choices: [] }),
     (r) => (r.deferredMs = 10),
     (r) => (r.duration = NaN),

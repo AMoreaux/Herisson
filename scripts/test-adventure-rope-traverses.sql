@@ -36,6 +36,104 @@ begin
         update adventure_private.live set at_ms=ms,display='{"position":[2,2],"equipment":{"harness":true,"rope":1}}'
             where owner_id=player;
     end loop;
+    -- A late heartbeat used to commit a solo replay over an active traverse.
+    perform set_config('request.jwt.claim.sub',a::text,true);
+    update adventure_private.live set display=display||'{"traverseTeam":2,"team":2}'::jsonb
+        where owner_id=a;
+    c:=public.adventure_verified(a,a,null);
+    token:=c->>'roster';
+    packet:=c||jsonb_build_object('nonce',gen_random_uuid(),'at',c->'now','proofs','[]'::jsonb);
+    update public.adventure_party_members set seen=clock_timestamp()-interval '10 seconds' where owner_id=b;
+    -- Loss between read and commit, then a new request during the outage.
+    assert public.adventure_verified(a,a,packet)->>'error'='rope_wait';
+    c:=public.adventure_verified(a,a,null);
+    assert c->>'ropeWait'='true' and c#>>'{display,traverseTeam}'='2';
+    assert public.adventure_verified(a,a,packet||'{"team":1,"roster":"solo","display":{}}'::jsonb)
+        ->>'error'='rope_wait';
+    assert public.adventure_verified(a,a,c)->>'revision'=c->>'revision';
+    update public.adventure_party_members set seen=clock_timestamp() where party=g;
+    c:=public.adventure_verified(a,a,null);
+    assert c->>'roster'=token and c#>>'{display,traverseTeam}'='2';
+    assert public.adventure_verified(a,a,packet)->>'revision'=(1+(c->>'revision')::int)::text;
+    -- A waits at the authoritative position while B catches up. The old
+    -- rolling window alone cannot compare the middle of this 50 s stop.
+    begin
+        update adventure_private.live set at_ms=ms-51000 where owner_id=a;
+        insert into adventure_private.links values(g,a,b,ms-52000,ms-51000);
+        insert into adventure_private.tracks values
+            (a,token::uuid,jsonb_build_array(jsonb_build_array(ms-51000,2,2))),
+            (b,token::uuid,jsonb_build_array(jsonb_build_array(ms-26000,32,2),
+                jsonb_build_array(ms-25000,25,2),jsonb_build_array(ms,100,2)));
+        -- No matching epoch, mismatched anchor or a lone neighbour tick.
+        perform adventure_private.check_idle_rope(g,gen_random_uuid(),a,'[2,2]',ms-51000,ms-1000,30);
+        perform adventure_private.check_idle_rope(g,token::uuid,a,'[1,2]',ms-51000,ms-1000,30);
+        perform adventure_private.check_idle_rope(g,token::uuid,a,'[2,2]',ms-51000,ms-25500,30);
+        assert (select prior='{}' from adventure_private.links where party=g);
+        assert (select invalid_ms=0 from adventure_private.epochs where party=g);
+        c:=public.adventure_verified(a,a,null);
+        packet:=c||jsonb_build_object('nonce',gen_random_uuid(),'at',ms,'batchStart',ms-1000,
+            'positions',jsonb_build_array(jsonb_build_array(ms,3,2)),'proofs','[]'::jsonb);
+        assert public.adventure_verified(a,a,packet)->>'revision'=(1+(c->>'revision')::int)::text;
+        assert (select prior=int8multirange(int8range(ms-41000,ms-10000,'[]'))
+            and last_ms=ms-51000 from adventure_private.links where party=g);
+        assert (select invalid_ms=0 from adventure_private.epochs where party=g);
+        -- Even a single excess distance must invalidate the epoch.
+        update adventure_private.tracks set points=jsonb_build_array(jsonb_build_array(ms-51000,2,2))
+            where owner_id=a;
+        perform adventure_private.check_idle_rope(g,token::uuid,a,'[2,2]',ms-51000,ms,30);
+        assert (select invalid_ms=ms from adventure_private.epochs where party=g);
+        raise sqlstate 'P0099';
+    exception when sqlstate 'P0099' then null;
+    end;
+    -- A single 307 ms step between two stops. Only its end is insufficient.
+    -- The checkpoint at the start of the replay supplies the other bound.
+    begin
+        insert into adventure_private.links values(g,a,b,ms-52000,ms-51000);
+        insert into adventure_private.tracks values
+            (a,token::uuid,jsonb_build_array(jsonb_build_array(ms-51000,2,2)));
+        perform adventure_private.tether(g,token,b,jsonb_build_array(jsonb_build_array(ms-5000,3,2)),30,ms);
+        perform adventure_private.check_idle_rope(g,token::uuid,a,'[2,2]',ms-51000,ms,30);
+        assert (select prior='{}' from adventure_private.links where party=g);
+        delete from adventure_private.tracks where owner_id=b;
+        perform adventure_private.tether(g,token,b,jsonb_build_array(
+            jsonb_build_array(ms-5307,2,2),jsonb_build_array(ms-5000,3,2)),30,ms);
+        perform adventure_private.check_idle_rope(g,token::uuid,a,'[2,2]',ms-51000,ms,30);
+        assert (select prior @> int8range(ms-5307,ms-5000,'[]') from adventure_private.links where party=g);
+        raise sqlstate 'P0099';
+    exception when sqlstate 'P0099' then null;
+    end;
+    -- A's reconnect takes 75 s, B's first 4 s of walking would have
+    -- expired before A can verify its stop. Keep only the pending interval.
+    begin
+        update adventure_private.live set at_ms=ms-75000 where owner_id=a;
+        insert into adventure_private.links values(g,a,b,ms-80000,ms-75000);
+        insert into adventure_private.tracks values
+            (a,token::uuid,jsonb_build_array(jsonb_build_array(ms-75000,2,2)));
+        perform adventure_private.tether(g,token,b,jsonb_build_array(
+            jsonb_build_array(ms-60000,17,2),jsonb_build_array(ms-56000,12,2)),30,ms-55000);
+        perform adventure_private.tether(g,token,b,jsonb_build_array(
+            jsonb_build_array(ms-2000,12,2),jsonb_build_array(ms-1000,12,2)),30,ms);
+        assert (select jsonb_array_length(points)=4 from adventure_private.tracks where owner_id=b);
+        assert (select prior='{}' and last_ms=ms-75000 from adventure_private.links where party=g);
+        perform adventure_private.check_idle_rope(g,token::uuid,a,'[2,2]',ms-75000,ms,30);
+        assert (select prior @> int8range(ms-60000,ms-56000,'[]')
+            and not prior @> (ms-30000) from adventure_private.links where party=g);
+        update adventure_private.live set at_ms=ms where owner_id=a;
+        perform adventure_private.tether(g,token,b,jsonb_build_array(jsonb_build_array(ms,12,2)),30,ms);
+        assert (select jsonb_array_length(points)=3 from adventure_private.tracks where owner_id=b);
+        update adventure_private.live set at_ms=ms-200000 where owner_id=a;
+        perform adventure_private.tether(g,token,b,jsonb_build_array(jsonb_build_array(ms+181000,12,2)),30,ms+181000);
+        assert (select jsonb_array_length(points)=1 from adventure_private.tracks where owner_id=b);
+        raise sqlstate 'P0099';
+    exception when sqlstate 'P0099' then null;
+    end;
+    -- Untying is a real change, even if a heartbeat is late too.
+    update public.adventure_party_members set tied=false,seen=clock_timestamp()-interval '10 seconds'
+        where owner_id=b;
+    c:=public.adventure_verified(a,a,null);
+    assert c->>'team'='1' and not coalesce((c->>'ropeWait')::boolean,false);
+    update public.adventure_party_members set tied=true,seen=clock_timestamp() where owner_id=b;
+    assert public.adventure_verified(a,a,null)->>'roster'<>token;
     foreach player in array array[a,b] loop
         perform set_config('request.jwt.claim.sub',player::text,true);
         c:=public.adventure_verified(player,player,null);

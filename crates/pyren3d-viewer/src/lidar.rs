@@ -9,9 +9,33 @@ const COUNT: usize = SIDE * SIDE;
 pub type Key = (i32, i32);
 
 pub fn key(p: Vec2) -> Key {
+    snap(p, 128.)
+}
+
+fn snap(p: Vec2, step: f32) -> Key {
     // WMTS and the prototype use south-positive rows, the game faces north.
-    let snap = |v: f32| (v / 128.).round() as i32 * 128;
+    let snap = |v: f32| (v / step).round() as i32 * step as i32;
     (snap(p.x), snap(-p.y))
+}
+
+pub fn massif_key(p: Vec2) -> Key {
+    snap(p, 256.)
+}
+
+pub fn offset(key: Key, p: Vec2) -> Vec2 {
+    Vec2::new(p.x - key.0 as f32, -p.y - key.1 as f32)
+}
+
+/// At most one neighbour, in the direction of travel. Never speculate on
+/// jumps, on a stationary camera or outside the surveyed rectangle.
+pub fn ahead(p: Vec2, previous: Vec2, mobile: bool) -> Option<Key> {
+    let delta = p - previous;
+    if !(0.000001..=256.).contains(&delta.length_squared()) {
+        return None;
+    }
+    let current = massif_key(p);
+    let next = massif_key(p + delta.normalize() * if mobile { 16. } else { 30. });
+    (next != current && next.0.abs() <= 37 * 256 && next.1.abs() <= 39 * 256).then_some(next)
 }
 
 /// Only request static files that shipped with this viewer. The manifest
@@ -28,25 +52,54 @@ pub fn pilot_url(key: Key) -> Option<String> {
 pub struct Patch {
     pub key: Key,
     bytes: Vec<u8>,
+    side: usize,
+    scale: f32,
+    mask_start: usize,
 }
 
 impl Patch {
     pub fn decode(key: Key, bytes: Vec<u8>) -> Option<Self> {
-        (bytes.len() == COUNT * 3).then_some(Self { key, bytes })
+        (bytes.len() == COUNT * 3).then_some(Self {
+            key,
+            bytes,
+            side: SIDE,
+            scale: 2.,
+            mask_start: COUNT * 2,
+        })
+    }
+    pub fn compact(key: Key, bytes: &[u8], mobile: bool) -> Option<Self> {
+        let step = if mobile { 2 } else { 1 };
+        let side = 672 / step + 1;
+        let size = 13 + 2 * side * side;
+        let bytes = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(bytes, size).ok()?;
+        if bytes.len() != size
+            || &bytes[..4] != b"HLD1"
+            || bytes[4..8] != key.0.to_le_bytes()
+            || bytes[8..12] != key.1.to_le_bytes()
+            || bytes[12] != step as u8
+        {
+            return None;
+        }
+        Some(Self {
+            key,
+            bytes,
+            side,
+            scale: 2. / step as f32,
+            mask_start: 13 + side * side,
+        })
     }
     fn uv(&self, p: Vec2) -> Vec2 {
-        (Vec2::new(p.x, -p.y) - Vec2::new(self.key.0 as f32, self.key.1 as f32)) * 2.
-            + Vec2::splat(256.)
+        offset(self.key, p) * self.scale + Vec2::splat((self.side / 2) as f32)
     }
     fn mask(&self, i: usize) -> u8 {
-        self.bytes[COUNT * 2 + i]
+        self.bytes[self.mask_start + i]
     }
     pub fn at(&self, p: Vec2) -> (u8, u8) {
         let uv = self.uv(p).round();
-        if uv.min_element() < 0. || uv.max_element() > 512. {
+        if uv.min_element() < 0. || uv.max_element() >= self.side as f32 {
             return (0, 0);
         }
-        let m = self.mask(uv.y as usize * SIDE + uv.x as usize);
+        let m = self.mask(uv.y as usize * self.side + uv.x as usize);
         (m & 7, m >> 3)
     }
     fn height(&self, i: usize) -> f32 {
@@ -59,6 +112,9 @@ impl Patch {
         let m = self.mask(i);
         if m & 7 == 0 || m >> 3 >= 3 {
             return 0.;
+        }
+        if self.side != SIDE {
+            return (self.bytes[13 + i] as i8 as f32 * 0.025).clamp(-0.26, 0.35);
         }
         let mut sum = 0.;
         for j in [i - 3, i + 3, i - 3 * SIDE, i + 3 * SIDE] {
@@ -73,13 +129,14 @@ impl Patch {
     }
     pub fn detail(&self, p: Vec2) -> f32 {
         let uv = self.uv(p);
-        if uv.min_element() < 3. || uv.max_element() >= 509. {
+        let pad = if self.side == SIDE { 3. } else { 0. };
+        if uv.min_element() < pad || uv.max_element() >= self.side as f32 - 1. - pad {
             return 0.;
         }
-        let i = uv.y as usize * SIDE + uv.x as usize;
+        let i = uv.y as usize * self.side + uv.x as usize;
         let v = uv.fract();
         let row = |i| self.residual(i) * (1. - v.x) + self.residual(i + 1) * v.x;
-        row(i) * (1. - v.y) + row(i + SIDE) * v.y
+        row(i) * (1. - v.y) + row(i + self.side) * v.y
     }
 }
 
@@ -91,6 +148,27 @@ pub enum Detail {
     Cinema,
 }
 impl Detail {
+    pub fn budget(self, mobile: bool, constrained: bool) -> Budget {
+        let (radius, spacing, stones) = match (mobile, self) {
+            (false, _) => (self.radius(), self.spacing(), self.stones()),
+            (true, Self::Standard) => (14., 1., 360),
+            (true, Self::Ultra) => (19., 0.75, 850),
+            (true, Self::Cinema) => (23., 0.5, 1600),
+        };
+        if mobile && constrained {
+            Budget {
+                radius: radius * 0.8,
+                spacing: spacing.max(0.85),
+                stones: stones / 2,
+            }
+        } else {
+            Budget {
+                radius,
+                spacing,
+                stones,
+            }
+        }
+    }
     pub fn radius(self) -> f32 {
         match self {
             Self::Standard => 18.,
@@ -112,6 +190,13 @@ impl Detail {
             Self::Cinema => 4800,
         }
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Default)]
+pub struct Budget {
+    pub radius: f32,
+    pub spacing: f32,
+    pub stones: usize,
 }
 
 // Every stored cell describes exactly the grid and diagonal sent to WebGPU.
@@ -166,7 +251,7 @@ pub fn refine(
     mesh: &mut TerrainMesh,
     segments: u32,
     center: Vec2,
-    detail: Detail,
+    budget: Budget,
     patch: &Patch,
 ) -> Option<Surface> {
     let [x, _, z] = mesh.vertices[0].position;
@@ -175,7 +260,7 @@ pub fn refine(
     if !(1.0..=45.).contains(&step) {
         return None;
     }
-    let n = ((step / detail.spacing()).ceil() as usize).clamp(2, 80);
+    let n = ((step / budget.spacing).ceil() as usize).clamp(2, 80);
     let spacing = step / n as f32;
     let mut surface = Surface {
         origin,
@@ -198,7 +283,7 @@ pub fn refine(
             let [u, _, v] = mesh.vertices[a as usize].position;
             let start = Vec2::new(u, v);
             let mid = start + Vec2::new(0.5, -0.5) * step;
-            if (mid - center).abs().max_element() <= detail.radius() + step * 0.5 {
+            if (mid - center).abs().max_element() <= budget.radius + step * 0.5 {
                 let key = ((a % side) as i32, (a / side) as i32);
                 surface.cells.insert(
                     key,
@@ -235,7 +320,7 @@ pub fn refine(
                 let u = i as f32 / n as f32;
                 let v = j as f32 / n as f32;
                 let p = start + Vec2::new(u, -v) * step;
-                let mut fade = ((detail.radius() - p.distance(center)) / 6.).clamp(0., 1.);
+                let mut fade = ((budget.radius - p.distance(center)) / 6.).clamp(0., 1.);
                 for (gap, outer) in [i, n - i, j, n - j].into_iter().zip(edges) {
                     if outer {
                         fade = fade.min(gap as f32 * spacing);
@@ -307,6 +392,65 @@ pub fn surface_normal(x: f32, z: f32, radius: f32, height: impl Fn(f32, f32) -> 
 mod tests {
     use super::*;
     #[test]
+    fn coverage_includes_all_four_extremes_and_prefetch_respects_direction() {
+        for x in [-1, 1] {
+            for y in [-1, 1] {
+                let edge = Vec2::new(9429. * x as f32, 9997. * y as f32);
+                assert_eq!(massif_key(edge), (x * 37 * 256, -y * 39 * 256));
+                assert_eq!(ahead(edge, edge - Vec2::X, true), None);
+            }
+        }
+        let p = Vec2::new(-104., 0.);
+        assert_eq!(ahead(p, p + Vec2::X, false), Some((-256, 0)));
+        assert_eq!(ahead(p, p + Vec2::X, true), None);
+        assert_eq!(ahead(p, p - Vec2::X, false), None);
+        assert_eq!(ahead(p, p, false), None);
+        assert_eq!(ahead(p, Vec2::ZERO, false), None);
+        assert_eq!(ahead(Vec2::Y * 120., Vec2::Y * 119., true), Some((0, -256)));
+    }
+
+    #[test]
+    fn mobile_keeps_distinct_detail_levels_and_bounds_cost_under_load() {
+        for d in [Detail::Standard, Detail::Ultra, Detail::Cinema] {
+            let desktop = d.budget(false, false);
+            let mobile = d.budget(true, false);
+            let slow = d.budget(true, true);
+            assert!(desktop.radius > mobile.radius && mobile.radius > slow.radius);
+            assert!(desktop.stones > mobile.stones && mobile.stones > slow.stones);
+            assert!(desktop.spacing < mobile.spacing && mobile.spacing <= slow.spacing);
+        }
+    }
+
+    #[test]
+    fn packed_windows_validate_keys_scales_size_and_mask() {
+        for mobile in [true, false] {
+            let mut raw = b"HLD1".to_vec();
+            raw.extend(256i32.to_le_bytes());
+            raw.extend((-512i32).to_le_bytes());
+            raw.push(if mobile { 2 } else { 1 });
+            let n = if mobile { 337 * 337 } else { 673 * 673 };
+            raw.resize(13 + n, (-4i8) as u8);
+            raw.resize(13 + 2 * n, 5);
+            raw[13 + n + n / 2 + 1] = 1 | (4 << 3);
+            let pack = |data: &[u8]| miniz_oxide::deflate::compress_to_vec_zlib(data, 1);
+            let buf = pack(&raw);
+            let k = (256, -512);
+            let p = Patch::compact(k, &buf, mobile).unwrap();
+            let origin = Vec2::new(256., 512.);
+            assert_eq!(p.at(origin), (5, 0));
+            assert!((p.detail(origin) + 0.1).abs() < 0.00001);
+            let east = origin + Vec2::X * if mobile { 1. } else { 0.5 };
+            assert_eq!(p.at(east), (1, 4));
+            assert_eq!(p.detail(east), 0.);
+            assert!(Patch::compact((256, 512), &buf, mobile).is_none());
+            assert!(Patch::compact(k, &buf, !mobile).is_none());
+            assert!(Patch::compact(k, &buf[..buf.len() - 3], mobile).is_none());
+            raw.push(0);
+            assert!(Patch::compact(k, &pack(&raw), mobile).is_none());
+        }
+    }
+
+    #[test]
     fn static_coverage_is_limited_to_the_exported_corridor() {
         let path = pilot_url(key(Vec2::new(3130., 1603.))).unwrap();
         assert!(path.starts_with("assets/renclusa/3072_-1664.bin?v="));
@@ -368,7 +512,14 @@ mod tests {
                     })
                     .to_vec(),
             };
-            let surface = refine(&mut mesh, 1, Vec2::ZERO, Detail::Ultra, &p).unwrap();
+            let surface = refine(
+                &mut mesh,
+                1,
+                Vec2::ZERO,
+                Detail::Ultra.budget(false, false),
+                &p,
+            )
+            .unwrap();
             assert_eq!(mesh.surface_count, 8 * 8 * 6);
             assert_eq!(&mesh.indices[mesh.surface_count as usize..], &[0, 2, 1]);
             assert_eq!(surface.sample(Vec2::new(-2., 0.)).unwrap().0, 98.);

@@ -193,7 +193,8 @@ Near the ground, `src/cinema.rs` in the viewer adapts the shapes and proportions
 from `tools/massif/alpine.mjs` and `world.mjs`. The pine model uses 175 branches up close
 and 36 at middle distance, with two intersecting planes per branch. The fragment shader cuts the needle silhouette
 in branch coordinates. The game retains its original tree positions and sunlight.
-Grass uses a fixed 25 cm lattice, with shorter blades near the path. Small gravel
+Grass and gravel use a 25 cm lattice on desktop and a 50 cm lattice on mobile.
+Grass has shorter blades near the path. Small gravel
 uses the low polygon count of the clast mesh. Fractured granite uses face normals.
 A local 32 m contact map stores stone occlusion in red and an approximate canopy
 footprint in green. Sampling the latter along the sun direction produces soft

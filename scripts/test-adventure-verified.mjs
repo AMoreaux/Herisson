@@ -139,7 +139,22 @@ assert.equal(trek.controls.length, 1);
 state = await send("walk", { inputs: [{ action: { op: "sleep", hours: 6 } }] });
 assert.equal(state.display.drops, balance - 60);
 assert.deepEqual(state.display.rest, { kind: "sleep", remaining: 90 });
-for (let i = 0; i < 9; i++) state = await send("walk", { inputs: [{ rest: 10 }] });
+for (let i = 0; i < 8; i++) state = await send("walk", { inputs: [{ rest: 10 }] });
+// After a disconnect the local night can end before the verified one.
+// The awake viewer sends stationary ticks at the hut, 13 ticks per 4 s.
+state = await send("walk", { inputs: [{ rest: 2.1 }] });
+const door = state.display.position;
+await assert.rejects(send("walk", { inputs: [walk([door[0] + 50, door[1]])] }));
+await assert.rejects(send("walk", { inputs: [{ action: { op: "exit" } }] }), /en cours/);
+const idle = Array.from({ length: 13 }, () => walk(door));
+state = await send("walk", { inputs: idle });
+assert.ok(Math.abs(state.display.rest.remaining - 3.9) < 1e-6);
+assert.deepEqual(state.display.position, door);
+assert.equal(state.accepted, 0);
+state = await send("walk", { inputs: idle });
+assert.equal(state.display.rest, null);
+assert.equal(state.display.drops, balance - 60);
+assert.deepEqual(savedState().traverse, trek);
 assert.equal(state.accepted, 1);
 assert.equal(state.display.seconds, 0);
 assert.deepEqual(savedState().simulation, simulation);

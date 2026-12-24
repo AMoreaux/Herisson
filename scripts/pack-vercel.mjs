@@ -247,6 +247,21 @@ for (const file of [
 }
 writeFileSync(worker, source.replace("catalogue-v1", revision.digest("hex").slice(0, 16)));
 
+if (html.includes('data-lidar="api/lidar?')) {
+  const { base } = await import("../server/lidar.mjs");
+  assert(html.includes('data-lidar="' + base + '"'), "Inconsistent terrain version");
+  const fn = join(output, "functions/api/lidar.func");
+  mkdirSync(fn, { recursive: true });
+  for (const file of ["lidar.mjs", "lidar-index.json"]) cpSync(join("server", file), join(fn, file));
+  writeFileSync(join(fn, ".vc-config.json"), JSON.stringify({
+    handler: "lidar.mjs",
+    runtime: "nodejs24.x",
+    architecture: "arm64",
+    launcherType: "Nodejs",
+    shouldAddHelpers: false,
+    maxDuration: 12,
+  }));
+}
 const competition = process.env.ANETO_CLOUD === "1";
 if (competition || process.env.AVENTURE_CLOUD === "1") {
   for (const file of ["qrcode.js", "qr-scanner.min.js", "qr-scanner-worker.min.js", "qr-scanner-license.txt"]) {
