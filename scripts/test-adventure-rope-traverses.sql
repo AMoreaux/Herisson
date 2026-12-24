@@ -85,6 +85,23 @@ begin
         raise sqlstate 'P0099';
     exception when sqlstate 'P0099' then null;
     end;
+    -- A single 307 ms step between two stops. Only its end is insufficient.
+    -- The checkpoint at the start of the replay supplies the other bound.
+    begin
+        insert into adventure_private.links values(g,a,b,ms-52000,ms-51000);
+        insert into adventure_private.tracks values
+            (a,token::uuid,jsonb_build_array(jsonb_build_array(ms-51000,2,2)));
+        perform adventure_private.tether(g,token,b,jsonb_build_array(jsonb_build_array(ms-5000,3,2)),30,ms);
+        perform adventure_private.check_idle_rope(g,token::uuid,a,'[2,2]',ms-51000,ms,30);
+        assert (select prior='{}' from adventure_private.links where party=g);
+        delete from adventure_private.tracks where owner_id=b;
+        perform adventure_private.tether(g,token,b,jsonb_build_array(
+            jsonb_build_array(ms-5307,2,2),jsonb_build_array(ms-5000,3,2)),30,ms);
+        perform adventure_private.check_idle_rope(g,token::uuid,a,'[2,2]',ms-51000,ms,30);
+        assert (select prior @> int8range(ms-5307,ms-5000,'[]') from adventure_private.links where party=g);
+        raise sqlstate 'P0099';
+    exception when sqlstate 'P0099' then null;
+    end;
     -- Untying is a real change, even if a heartbeat is late too.
     update public.adventure_party_members set tied=false,seen=clock_timestamp()-interval '10 seconds'
         where owner_id=b;

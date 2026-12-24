@@ -152,6 +152,33 @@ test("seul le départ de l’Hospice est ouvert aux nouvelles parties vérifiée
   assert.equal(f.received[0].line, "start:hospice-france");
   assert.deepEqual(f.received[0].inputs, []);
 });
+test("la reprise en cordée conserve le début vérifié du premier pas", async () => {
+  for (const [gap, roster, anchored] of [
+    [20000, "pair", true], [1500, "pair", false], [180001, "pair", false], [20000, "former", false],
+  ]) {
+    const body = { op: "walk", owner, avatar, nonce: randomUUID(), revision: 3, inputs: [{}] };
+    const previous = deflateRawSync(JSON.stringify({ roster, at: [3, 5] })).toString("base64");
+    const send = verification({
+      identify: async () => ({ uid: owner }),
+      exchange: async (_, { p_write }) => {
+        if (!p_write) return {
+          revision: 3, now: 221000, at: 220693 - gap, credit: 0,
+          previous, display: { traverseTeam: 2, position: [3, 5] }, roster: "pair", team: 2,
+        };
+        const end = [221000, 0, 0];
+        assert.deepEqual(p_write.positions, anchored ? [[220693, 3, 5], end] : [end]);
+        return { revision: 4, display: p_write.display };
+      },
+      worker: async (batch) => {
+        const result = replyFor(batch);
+        result.duration = 307;
+        result.display.traverseTeam = 2;
+        return result;
+      },
+    });
+    assert.equal((await send("valid", body)).revision, 4);
+  }
+});
 test("une présence tardive ne produit jamais de rejeu solo ni de double écriture", async () => {
   for (const phase of ["read", "commit", "offline"]) {
     let reads = 0, writes = 0, sleeps = 0;
