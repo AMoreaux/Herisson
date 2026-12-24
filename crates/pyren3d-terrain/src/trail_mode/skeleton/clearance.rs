@@ -1,8 +1,8 @@
 //! Contact correction after the walking, climbing and recovery clips have
 //! been combined. All points here are in metres in the runner's frame.
-use super::{Pose, Rig};
+use super::{footholds::sole_tilt, Footholds, Pose, Rig};
 use crate::vegetation::smoothstep;
-use glam::{Quat, Vec3};
+use glam::{Mat4, Quat, Vec3};
 
 /// One ascending stride, in the same phase as the climbing clip.
 #[derive(Clone, Copy)]
@@ -27,6 +27,18 @@ impl Rig {
         support: f32,
         step: Option<ClimbStep>,
     ) -> Vec3 {
+        self.clear_slope_with_contacts(pose, ground, support, step, None)
+    }
+
+    /// Keep a pair of footholds across frames while the model moves uphill.
+    pub fn clear_slope_with_contacts(
+        &self,
+        pose: &mut Pose,
+        ground: impl Fn(f32, f32) -> f32,
+        support: f32,
+        step: Option<ClimbStep>,
+        contacts: Option<(&mut Footholds, Mat4)>,
+    ) -> Vec3 {
         let gradient = |p: Vec3, r: f32| {
             Vec3::new(
                 ground(p.x + r, p.z) - ground(p.x - r, p.z),
@@ -36,12 +48,30 @@ impl Rig {
         };
         let hill = gradient(Vec3::ZERO, 0.4);
         let steep = smoothstep(0.22, 0.68, hill.length());
+        let contacts = contacts.and_then(|(feet, model)| {
+            if let Some(step) = step.filter(|_| steep > 0.) {
+                Some((feet, model, step))
+            } else {
+                *feet = Footholds::default();
+                None
+            }
+        });
         if steep == 0. {
             return Vec3::ZERO;
         }
         let uphill = hill.normalize_or_zero();
         let before = self.globals(pose);
         let at = |i: usize| before[i].w_axis.truncate();
+
+        let boots = contacts.map(|(feet, model, step)| {
+            feet.place(
+                step,
+                model,
+                self.legs.map(|leg| at(leg.foot)),
+                &ground,
+                gradient,
+            )
+        });
 
         // Leave room between the knees and the slope. The walking clip can
         // lower the hips a second time when the climbing posture blends in.
@@ -52,7 +82,8 @@ impl Rig {
         let mut head_frame = before[self.head];
         let mut transfer = Vec3::ZERO;
         if let Some(step) = step {
-            let foot = at(self.legs[usize::from(step.phase >= 0.5)].foot);
+            let i = usize::from(step.phase >= 0.5);
+            let foot = boots.map_or_else(|| at(self.legs[i].foot), |b| b[i].ankle);
             let t = (step.phase * 2.).fract();
             let load = smoothstep(0., 0.32, t) - smoothstep(0.62, 1., t);
             let push = smoothstep(0.23, 0.64, t) - smoothstep(0.7, 1., t);
@@ -100,26 +131,29 @@ impl Rig {
             let ankle = at(leg.foot);
             // Fit a sole, not just the ankle. Preserve the swing clearance
             // and keep both the heel and toe on the visible side of the mesh.
-            let lift = (lifts[i] - planted).min(0.12);
-            let sole = |ankle: Vec3| {
-                let slope = gradient(ankle, 0.09);
-                let normal = (Vec3::Y - slope.clamp_length_max(1.6)).normalize();
-                let tilt = Quat::from_rotation_arc(Vec3::Y, normal);
+            let boot = boots.map(|b| b[i]);
+            let lock = boot.map_or(0., |b| b.lock);
+            let lift = (lifts[i] - planted).min(0.12) * (1. - lock);
+            let sole = |ankle: Vec3, tilt: Quat| {
                 let mut height = f32::NEG_INFINITY;
                 for z in [-0.065, 0.07, 0.235] {
                     let p = ankle + tilt * Vec3::new(0., -0.10, z);
                     height = height.max(ground(p.x, p.z) + ankle.y - p.y);
                 }
-                (Vec3::new(ankle.x, height + lift, ankle.z), tilt)
+                Vec3::new(ankle.x, height + lift + 0.006 * lock, ankle.z)
             };
-            let (mut target, mut tilt) = sole(ankle);
+            let mut tilt = boot.map_or_else(|| sole_tilt(gradient(ankle, 0.09)), |b| b.tilt);
+            let mut target = sole(boot.map_or(ankle, |b| b.ankle), tilt);
             // Shorten an unreachable stride along the slope before the knee locks.
             let hip = at(leg.thigh) + shift;
             let knee = at(leg.calf);
             let reach = 0.985 * (at(leg.thigh).distance(knee) + knee.distance(ankle));
             if hip.distance(target) > reach {
                 let closer = shorten_step(hip, target, tilt * Vec3::Y, reach);
-                (target, tilt) = sole(closer);
+                if boot.is_none() {
+                    tilt = sole_tilt(gradient(closer, 0.09));
+                }
+                target = sole(closer, tilt);
             }
             // Bend in the direction of the toes even when the pelvis shifts sideways.
             let axis = (target - hip).normalize_or(-Vec3::Y);

@@ -1,0 +1,172 @@
+//! Contact at the toe of the boot during an ascending scramble.
+use super::ClimbStep;
+use crate::vegetation::smoothstep;
+use glam::{Mat4, Quat, Vec3};
+
+const TOE: Vec3 = Vec3::new(0., -0.103, 0.235);
+
+#[derive(Default)]
+pub struct Footholds {
+    // Rock coordinates survive the translation of the runner between frames.
+    anchors: [Option<Vec3>; 2],
+    last_phase: Option<f32>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Boot {
+    pub ankle: Vec3,
+    pub tilt: Quat,
+    pub lock: f32,
+}
+
+pub(super) fn sole_tilt(slope: Vec3) -> Quat {
+    let normal = (Vec3::Y - slope.clamp_length_max(1.6)).normalize();
+    Quat::from_rotation_arc(Vec3::Y, normal)
+}
+
+// Prefer a shallow patch wide enough for the toe, with a lip below it.
+// On an unbroken slab the distance penalty keeps the original line.
+fn ledge(p: Vec3, ground: &impl Fn(f32, f32) -> f32) -> Vec3 {
+    let mut best = f32::INFINITY;
+    let mut hold = p;
+    for dx in [0., -0.045, 0.045] {
+        for dz in [0., 0.05, -0.05] {
+            let (x, z) = (p.x + dx, p.z + dz);
+            let y = ground(x, z);
+            let across = (ground(x - 0.035, z) - ground(x + 0.035, z)).abs();
+            let rise = (ground(x, z + 0.04) - y).abs();
+            let lip = (y - ground(x, z - 0.05)).clamp(0., 0.08);
+            let cost = across + rise - lip + 0.4 * dx.hypot(dz);
+            if cost < best {
+                best = cost;
+                hold = Vec3::new(x, y, z);
+            }
+        }
+    }
+    hold
+}
+
+impl Footholds {
+    pub(super) fn place(
+        &mut self,
+        step: ClimbStep,
+        model: Mat4,
+        ankles: [Vec3; 2],
+        ground: &impl Fn(f32, f32) -> f32,
+        gradient: impl Fn(Vec3, f32) -> Vec3,
+    ) -> [Boot; 2] {
+        let inverse = model.inverse();
+        let previous = self.last_phase.replace(step.phase);
+        [0, 1].map(|i| {
+            let side = if i == 0 { 1. } else { -1. };
+            let cycle = |phase: f32| (phase + i as f32 * 0.5).fract();
+            let t = cycle(step.phase);
+            let ankle = ankles[i];
+            let flat = sole_tilt(gradient(ankle, 0.09));
+            let toe = ankle + flat * TOE;
+
+            // Sweep out, touch toe first and make a short second press
+            // before loading the leg. Roll over the same toe at push-off.
+            let search = smoothstep(0.73, 0.87, t) - smoothstep(0.87, 0.97, t);
+            let feel = smoothstep(0.78, 0.94, t) + 1. - smoothstep(0., 0.06, t);
+            let press = smoothstep(0.06, 0.09, t) - smoothstep(0.09, 0.14, t);
+            let roll = smoothstep(0.30, 0.48, t) - smoothstep(0.50, 0.64, t);
+            let pitch = (0.19 * feel + 0.07 * press + 0.31 * roll) * step.weight;
+            let turn = Quat::from_rotation_x(pitch);
+
+            // Start looking only on approach. A slow frame may skip the
+            // touchdown, but must never carry an old hold across a swing.
+            let anchor = &mut self.anchors[i];
+            if (0.58..0.91).contains(&t)
+                || previous.is_some_and(|p| (step.phase - p).rem_euclid(1.) > 0.3)
+            {
+                *anchor = None;
+            }
+            if anchor.is_none() && !(0.07..0.91).contains(&t) {
+                // The last part of the climbing swing is still moving
+                // forward. Aim at touchdown, not at the first sweep.
+                let lead = if t >= 0.91 { 1.1 * (1. - t) } else { 0. };
+                let p = ledge(toe + Vec3::Z * lead, ground);
+                *anchor = Some(model.transform_point3(p));
+            }
+            let mut pivot = toe + Vec3::X * (side * 0.04 * search * step.weight);
+            let mut tilt = flat;
+            let mut lock = 0.;
+            if let Some(world) = *anchor {
+                let p = inverse.transform_point3(world);
+                let drift = (p.x - toe.x).hypot(p.z - toe.z);
+                if drift > 0.24 || (p.y - ground(p.x, p.z)).abs() > 0.24 {
+                    *anchor = None;
+                } else {
+                    let contact = smoothstep(0.91, 0.99, t) + 1. - smoothstep(0.50, 0.58, t);
+                    lock = step.weight * contact * (1. - smoothstep(0.12, 0.24, drift));
+                    pivot = pivot.lerp(p, lock);
+                    // On a convex lip the heel can hit a second rock.
+                    // Tip the boot about the toe instead of lifting it off.
+                    let base = sole_tilt(gradient(p, 0.09));
+                    let up = base * Vec3::Y;
+                    let mut clearance = 0_f32;
+                    for length in [0.165, 0.30] {
+                        let rear = p - base * Vec3::Z * length;
+                        let overlap = ground(rear.x, rear.z) - rear.y;
+                        clearance = clearance.max(overlap * up.y / length);
+                    }
+                    let fitted = base * Quat::from_rotation_x(clearance.min(0.30));
+                    tilt = flat.slerp(fitted, lock);
+                }
+            }
+            let tilt = tilt * turn;
+            Boot {
+                ankle: pivot - tilt * TOE,
+                tilt,
+                lock,
+            }
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn toe_prefers_a_wide_lip_and_stays_centred_on_a_slab() {
+        let slab = |_: f32, z: f32| 0.8 * z;
+        assert_eq!(ledge(Vec3::ZERO, &slab), Vec3::ZERO);
+        for side in [-1., 1.] {
+            let rock = |x: f32, z: f32| {
+                if side * x > 0.005 && z >= 0.04 {
+                    0.075
+                } else {
+                    slab(x, z)
+                }
+            };
+            assert_eq!(
+                ledge(Vec3::ZERO, &rock),
+                Vec3::new(side * 0.045, 0.075, 0.05)
+            );
+        }
+    }
+
+    #[test]
+    fn slow_touchdown_and_teleport_do_not_drag_the_boot() {
+        let mut holds = Footholds::default();
+        let ankles = [Vec3::new(0.1, 0.25, 0.1), Vec3::new(-0.1, 0., -0.1)];
+        let mut sample = |phase, model| {
+            let step = ClimbStep {
+                phase,
+                weight: 1.,
+                focus: None,
+            };
+            holds.place(step, model, ankles, &|_, z| z, |_, _| Vec3::Z)[0]
+        };
+        let sweep = sample(0.87, Mat4::IDENTITY);
+        assert!(sweep.ankle.x > ankles[0].x + 0.03);
+        assert_eq!(sweep.lock, 0.);
+        let planted = sample(0.03, Mat4::IDENTITY);
+        assert_eq!(planted.lock, 1.);
+        let moved = sample(0.16, Mat4::from_translation(Vec3::Z * 10.));
+        assert_eq!(moved.lock, 0.);
+        assert!(moved.ankle.distance(ankles[0]) < 0.001);
+    }
+}

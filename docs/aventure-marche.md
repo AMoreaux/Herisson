@@ -67,7 +67,7 @@ Dans une montée soutenue, observe ses épaules se soulever et écoute les deux 
 
 ### Marcher sur le relief fin
 
-Dans le style **Réaliste**, lorsque le [relief LiDAR](massif.md) est disponible, chaque chaussure et chaque pointe de bâton suit la surface affichée. Les genoux et le bassin compensent la différence de hauteur entre les appuis.
+Dans le style **Réaliste**, lorsque le [relief LiDAR](massif.md) est disponible, chaque chaussure et chaque pointe de bâton suit la surface affichée. Sans LiDAR, y compris sur téléphone, les mains et les chaussures tiennent aussi compte des petits reliefs ajoutés au sol près du personnage. Les genoux et le bassin compensent la différence de hauteur entre les appuis.
 
 Sur une pente raide, le personnage recule le bassin et redresse le buste pour garder la tête et les genoux hors de la roche. Quand un appui est trop loin, il raccourcit le pas pour garder le genou souple. Les genoux se plient vers l’avant et s’écartent juste assez pour contourner la roche. Les semelles épousent la pente du talon à la pointe. En escalade et en désescalade, le poignet pivote pour que les doigts et le bord de la paume longent la roche, même quand le bras relâche la prise. Ces ajustements suivent la surface du terrain. Les blocs décoratifs qui chevauchent les jambes s’estompent à proximité et ne servent pas d’appuis.
 
@@ -86,6 +86,8 @@ Quand la montagne blanchit, la terre et les graviers du sentier disparaissent so
 Quand le personnage monte sur de la roche nue classée comme passage rocheux raide (30° à 50° dans le sens de marche), il replie ses bâtons derrière les épaules, fléchit les jambes et prend appui alternativement sur les deux mains. Chaque main cherche une prise sur le relief affiché et la conserve pendant la poussée. Les bâtons reviennent en main à la sortie du passage ou à l’arrêt. Sans bâtons, les mains libres prennent directement appui.
 
 En montée, le bassin se décale au-dessus de la chaussure en appui avant que la jambe ne pousse. Le regard cherche le prochain rebord avant que la main ne quitte le précédent. Le sac suit le dos avec un léger retard. Le relief et la portée des jambes limitent le mouvement. Cette animation respecte la réduction des mouvements et ne change ni la vitesse ni la fatigue.
+
+En escalade, la pointe de la chaussure balaie la roche à la recherche d’un rebord. Le talon s’abaisse, remonte un peu pour tester l’appui, puis se lève progressivement à la fin de la poussée. Le jeu compare neuf emplacements sur le relief affiché et garde l’avant-pied au même endroit tant que la jambe peut l’atteindre. Sur une dalle lisse, il suit la pente. Ce geste suggère l’adhérence sans modifier le risque de glissade.
 
 Quand le [relief LiDAR](massif.md) est chargé en style **Réaliste**, chaque main compare neuf emplacements à sa portée. Elle privilégie un rebord avec une surface assez régulière pour la paume. Pendant la poussée, la main conserve sa position sur la paroi et ajuste sa hauteur si le relief se précise. Après une rupture, elle cherche plus loin sur le côté. En désescalade, les deux bords de la pointe de la chaussure peuvent accrocher une marche étroite. Ces détails ne changent ni la difficulté de la voie ni le sens de progression.
 
