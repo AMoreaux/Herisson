@@ -43,23 +43,23 @@ de blocs additionnels. Le budget partagé de la végétation reste prioritaire.
 | Au sol sur ordinateur | Rayon | Espacement cible | Blocs au maximum |
 | --- | ---: | ---: | ---: |
 | Standard | 18 m | 75 cm | 650 |
-| Ultra | 28 m | 50 cm | 2 100 |
-| Cinématique | 36 m | 25 cm | 4 800 |
+| Ultra | 34 m | 50 cm | 2 600 |
+| Cinématique | 40 m | 25 cm | 5 600 |
 
-| Au sol sur mobile | Rayon | Espacement cible | Blocs au maximum |
-| --- | ---: | ---: | ---: |
-| Standard | 14 m | 1 m | 360 |
-| Ultra | 19 m | 75 cm | 850 |
-| Cinématique | 23 m | 50 cm | 1 600 |
+Le style Réaliste est réservé à la version ordinateur. Sur mobile, un lien
+`style=realiste` conserve le style compatible enregistré. Une ancienne
+préférence Réaliste ouvre Illustré sans modifier la préférence sur disque.
+Le jeu mobile ne demande pas les fenêtres LiDAR.
 
-Sur mobile, à partir du palier 3 du régulateur de végétation, le rayon diminue de
-20 %, l’espacement est d’au moins 85 cm et le plafond de pierres est divisé par
-deux. En Cinématique sur mobile, la grille de placement de l’herbe et des pierres
-passe de quatre à deux candidats par axe et par mètre. Ces plafonds préservent
-le réglage de détail choisi et ne garantissent pas une cadence sur chaque appareil.
+Au palier 3 du régulateur, le rayon et le plafond reviennent à 28 m et
+2 100 blocs en Ultra, à 36 m et 4 800 blocs en Cinématique. La limite de
+40 m correspond au recouvrement disponible à la limite des fenêtres de
+336 m centrées tous les 256 m. Le rayon change la portée du rendu sans
+augmenter la précision des mesures.
 
-En Cinématique, les conifères du premier plan reprennent la forme des branches du
-prototype. Les touffes ont 22 brins courbés et cinq épis. Un gravier plus fin se
+En Ultra et Cinématique, les conifères du premier plan reprennent la forme des branches du
+prototype. Le pas de placement est de 50 cm en Ultra et de 25 cm en Cinématique.
+Les touffes ont 22 brins courbés et cinq épis. Un gravier plus fin se
 concentre sur le passage, les gros blocs restent sur les bords. La position des
 arbres et l’éclairage restent ceux du jeu. Les ombres des houppiers sont estimées.
 Le rendu peut donc différer du prototype Three.js. Le régulateur réduit la portée
@@ -75,16 +75,15 @@ au [guide de végétation](vegetation.md#rendering) pour les limites du rendu.
 Le paquet complet utilise un pas de 256 m entre centres et une emprise de
 336 m. Le jeu ne demande que la fenêtre de la caméra en Réaliste à moins de 65 m
 du sol, en dehors de la carte. En mouvement, il anticipe une fenêtre dans la
-direction de marche à 16 m du bord sur téléphone, 30 m sur ordinateur. Une seule
+direction de marche à 30 m du bord. Une seule
 requête est en vol. Le changement de destination annule une requête qui bloque
 la fenêtre courante. Une requête expire après 12 s. En cas d’échec, la reprise
-est possible après 15 s. Le jeu garde trois fenêtres décodées sur mobile,
-cinq sur ordinateur et libère le cache en quittant la vue rapprochée.
+est possible après 15 s. Le jeu garde cinq fenêtres décodées et libère le cache en quittant la vue rapprochée.
 
 Le format `HLD1` est compressé avec zlib. L’en-tête de 13 octets contient la
 signature, puis les centres est et sud en mètres signés sur 32 bits, octet faible
 en premier, et le pas en demi-mètres sur un octet. Suivent deux grilles de
-673 × 673 échantillons sur ordinateur (`.h`, 50 cm), 337 × 337 sur mobile
+673 × 673 échantillons sur ordinateur (`.h`, 50 cm), 337 × 337 pour le format compact historique
 (`.m`, 1 m). La première contient les écarts locaux signés par pas de 2,5 cm,
 la seconde code la source dans les trois bits faibles et le type de sol
 dans les bits hauts. Une même mesure produit le même écart aux échantillons
@@ -248,7 +247,7 @@ Pour contrôler l’extension, essayer `#cam=0.644,42.718,1551,170,0` en France 
 `#cam=0.7141575,42.6078371,2087.6,170,0` au sud-est, avec les paramètres de
 la vue au sol du point pilote. Vérifier la source dans les réglages, puis
 simuler une erreur réseau sur une dalle et observer le repli et la reprise.
-Tester aussi sur des téléphones physiques avant d’extrapoler les performances.
+Sur téléphone, vérifier que le même lien affiche un style compatible et que le réseau ne demande aucune fenêtre LiDAR.
 
 ## Livrer le massif en production
 

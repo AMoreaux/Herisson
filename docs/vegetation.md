@@ -168,7 +168,7 @@ tiles, nearest first, the old elements staying until replaced.
   instance lists in one vertex buffer bound with a byte offset. One draw per model × LOD: 12 tree
   models × 2 meshes + 1 impostor draw + 2 snag + 3 block + 1 clast + 1 névé
   plus up to five draws for meadow plants, cliffs and gravel, for a total of
-  **37 draw calls at most** (≤ 40). At most 45 000 instances, nearest
+  **40 draw calls at most**. At most 45 000 instances, nearest
   tiles first.
 * Lit like the terrain (sun, sky, bounce, US-18 haze), no hillshade. Elements
   **receive** the US-18 cast shadows (trees within 150 m, blocks within 60 m,
@@ -193,18 +193,51 @@ Near the ground, `src/cinema.rs` in the viewer adapts the shapes and proportions
 from `tools/massif/alpine.mjs` and `world.mjs`. The pine model uses 175 branches up close
 and 36 at middle distance, with two intersecting planes per branch. The fragment shader cuts the needle silhouette
 in branch coordinates. The game retains its original tree positions and sunlight.
-Grass and gravel use a 25 cm lattice on desktop and a 50 cm lattice on mobile.
+Grass and gravel use a 50 cm lattice in Ultra and a 25 cm lattice in Cinematic.
 Grass has shorter blades near the path. Small gravel
 uses the low polygon count of the clast mesh. Fractured granite uses face normals.
 A local 32 m contact map stores stone occlusion in red and an approximate canopy
 footprint in green. Sampling the latter along the sun direction produces soft
 shadows on the ground, grass and rocks. This is separate from the terrain shadow map.
 
-The automatic regulator still reduces density and range. Cinematic keeps a band
-of full trees within 42 to 64 m on desktop and 28 m on mobile near the ground,
-even at step 5. Grass range varies from 13 to 22 m on desktop and 9 to 13 m on
-mobile, subject to the shared instance budget. The other detail presets follow
-the original regulator. These additions never affect collision or routing.
+In ground and trail views, the two tree transitions move to 90 and 275 m in
+Ultra, 96 and 300 m in Cinematic, at regulator steps 0 and 1. The far limit
+remains unchanged. The grass range reaches 21 and 28 m respectively. A
+world-anchored filter thins cinematic clumps progressively beyond 15 m.
+Under load, the regulator shortens the distances and reduces density. At
+step 5, Cinematic retains a band of full trees within 42 m and grass to 13 m.
+The shared instance budget still applies. These additions never affect
+collision or routing.
+
+### Desktop detail in Réaliste
+
+Open the game with `?style=realiste&detail=cinema&vue=sol` and use the Trail
+button to inspect the runner. The desktop wardrobe adds attachments in bind
+space when the outfit changes. The pack follows the existing stride phase.
+In free run the cosmetic vest carries two flasks. In Aventure and timed runs
+the visible kit continues to follow the selected equipment.
+Fabric grain, dirt, breathing and moisture are visual effects. The character
+keeps the original skeleton and the player’s equipment choices. Nearby animals
+use additional volumes for ears, hooves and feathers. Their visual pose samples
+the loaded LiDAR triangles where available. Sightings and movement still use
+the original simulation. Water, glass, stone and canvas react to light in
+their existing passes.
+
+Ultra and Cinematic use five [CC0 models](../crates/pyren3d-viewer/assets/CREDITS.md).
+Two decimated rock shapes replace a subset of blocks at least 25 cm wide
+within the current refinement radius. Pine roots share the closest tree mesh. Dead wood with fern
+fronds, flowers and occasional painted posts with cairns replace grass
+candidates outside the tread. These placements and markings are fictional
+and give no directions. The original slot budget of 40 is retained by sharing
+the flower and shrub slots with other styles. Distant trees and small gravel
+retain their simpler models.
+
+The little-endian files in `crates/pyren3d-viewer/src/nature/` contain a u16
+vertex count, 18 bytes per vertex (three f32 positions, three signed normal
+bytes and three sRGB bytes) and triangle indices as u16. Colours come from
+the source diffuse UVs before simplification. The meshes ship with the
+viewer, with no external model or texture requests during play. Terrain,
+LiDAR and imagery still stream separately.
 
 ## Regulator and tree range
 

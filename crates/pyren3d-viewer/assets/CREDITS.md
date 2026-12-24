@@ -32,3 +32,11 @@ Enregistrements de Wikimedia Commons, convertis en MP3 mono avec filtre passe-ha
 - `home-desktop.webp`, `home-mobile.webp`, `route-aneto.webp`, `maladeta.webp` et `tempestades.webp` sont des illustrations de Valentin générées avec Midjourney pour Hérisson.
 - `navigation.svg` reprend des icônes Tabler 3.35.0 © Paweł Kuna ([licence MIT](Tabler-LICENSE.txt)).
 - `home-routes.json`, `itineraries.json`, `race-trails.json` et `race-archive.json` sont calculés avec les sentiers OpenStreetMap et le relief IGN / CNIG et Copernicus crédités ci-dessus.
+
+## Décor rapproché en mode Réaliste
+
+Modèles [Poly Haven](https://polyhaven.com/) sous [CC0](https://creativecommons.org/publicdomain/zero/1.0/), simplifiés et colorés par sommet dans `src/nature/`.
+
+* [Boulder 01](https://polyhaven.com/a/boulder_01) et [Rock 09](https://polyhaven.com/a/rock_09)
+* [Pine Roots](https://polyhaven.com/a/pine_roots) et [Dead Tree Trunk 02](https://polyhaven.com/a/dead_tree_trunk_02)
+* [Flower Ursinia](https://polyhaven.com/a/flower_ursinia) utilisée comme modèle générique de fleurs.

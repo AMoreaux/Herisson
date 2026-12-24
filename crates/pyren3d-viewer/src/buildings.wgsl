@@ -168,6 +168,13 @@ fn fs_building(in: BuildingOut) -> @location(0) vec4<f32> {
         let warmth = mix(vec3<f32>(0.78,0.25,0.055),vec3<f32>(1.,0.63,0.22),uv.y);
         let room = in.finish.r * (1.-0.45*smoothstep(2.4,4.4,in.height));
         glow = warmth * pane * night() * room;
+        if !cretes() {
+            let ray = reflect(-view,n);
+            let reflection = mix(vec3<f32>(0.041,0.064,0.049),frame.zenith.rgb,smoothstep(0.08,0.41,ray.y));
+            let fresnel = pow(1.-clamp(abs(dot(view,n)),0.,1.),4.);
+            color = mix(color,reflection,pane*(0.29+0.52*fresnel));
+            glow += frame.sun_light.rgb*pane*pow(max(dot(ray,sun),0.),68.)*0.43;
+        }
     } else if kind > 0 && kind < 7 {
         if cretes() {
             // Broad washes in world space keep adjacent faces continuous.
@@ -200,6 +207,15 @@ fn fs_building(in: BuildingOut) -> @location(0) vec4<f32> {
             let seam = min(rib,select(1.,fract(panel.y),slate || solar));
             let grain = hash33(vec3<f32>(floor(panel.x),floor(panel.y)*select(0.,1.,slate),0.)).x;
             color *= 1.+fine*(0.06*grain+select(-0.16,0.20,solar)*(1.-smoothstep(0.025,0.095,seam)));
+        }
+    }
+    if !cretes() && fine>0. && kind>0 && kind<5 {
+        let weathering = ridge_noise(uv*vec2<f32>(7.,1.4));
+        let pore = ridge_noise(uv*vec2<f32>(72.,select(68.,7.,kind==3))+weathering*1.35);
+        color *= 1.+fine*(0.16*pore+0.11*weathering);
+        if kind==1 {
+            let moss=(1.-smoothstep(0.,0.72,in.height))*smoothstep(0.27,0.66,weathering+pore*0.41);
+            color=mix(color,vec3<f32>(0.051,0.076,0.026),moss*fine*0.7);
         }
     }
     if diorama() > 0. {

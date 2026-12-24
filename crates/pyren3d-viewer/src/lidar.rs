@@ -150,6 +150,8 @@ pub enum Detail {
 impl Detail {
     pub fn budget(self, mobile: bool, constrained: bool) -> Budget {
         let (radius, spacing, stones) = match (mobile, self) {
+            (false, Self::Ultra) if constrained => (28., self.spacing(), 2100),
+            (false, Self::Cinema) if constrained => (36., self.spacing(), 4800),
             (false, _) => (self.radius(), self.spacing(), self.stones()),
             (true, Self::Standard) => (14., 1., 360),
             (true, Self::Ultra) => (19., 0.75, 850),
@@ -172,8 +174,8 @@ impl Detail {
     pub fn radius(self) -> f32 {
         match self {
             Self::Standard => 18.,
-            Self::Ultra => 28.,
-            Self::Cinema => 36.,
+            Self::Ultra => 34.,
+            Self::Cinema => 40.,
         }
     }
     fn spacing(self) -> f32 {
@@ -186,8 +188,8 @@ impl Detail {
     pub fn stones(self) -> usize {
         match self {
             Self::Standard => 650,
-            Self::Ultra => 2100,
-            Self::Cinema => 4800,
+            Self::Ultra => 2600,
+            Self::Cinema => 5600,
         }
     }
 }
@@ -409,6 +411,19 @@ mod tests {
         assert_eq!(ahead(Vec2::Y * 120., Vec2::Y * 119., true), Some((0, -256)));
     }
 
+    #[test]
+    fn desktop_radius_respects_the_pack_overlap_and_regulator() {
+        let mut previous = 0.;
+        for detail in [Detail::Standard, Detail::Ultra, Detail::Cinema] {
+            let b = detail.budget(false, false);
+            let low = detail.budget(false, true);
+            assert!(b.radius > previous && b.radius <= (336. - 256.) / 2.);
+            assert!(low.radius <= b.radius && low.stones <= b.stones);
+            assert_eq!(b.spacing, low.spacing);
+            previous = b.radius;
+        }
+        assert_eq!(Detail::Standard.budget(false, false).radius, 18.);
+    }
     #[test]
     fn mobile_keeps_distinct_detail_levels_and_bounds_cost_under_load() {
         for d in [Detail::Standard, Detail::Ultra, Detail::Cinema] {

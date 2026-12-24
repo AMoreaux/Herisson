@@ -1512,9 +1512,7 @@ impl Gpu {
             light_view_proj,
             veg: {
                 let mut surface = self.understory;
-                surface[3] = if !crate::ortho::illustrated()
-                    && crate::relief::detail() == crate::lidar::Detail::Cinema
-                {
+                surface[3] = if crate::relief::detailed_landscape() {
                     2.
                 } else {
                     f32::from(self.ultra_terrain)

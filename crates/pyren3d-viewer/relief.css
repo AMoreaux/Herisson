@@ -69,6 +69,8 @@
   background: #202c37;
   cursor: pointer;
 }
+#landscape-style label:has(#realiste:disabled) { display: none; }
+.landscape-choices:where(:has(#realiste:disabled)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #landscape-style img { display: block; width: 100%; height: auto; margin-bottom: 8px; }
 #landscape-style strong, #landscape-style small { padding-inline: 5px; overflow-wrap: anywhere; }
 #landscape-style small { color: #d3dae0; font-size: 12px; }

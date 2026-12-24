@@ -3635,6 +3635,13 @@ impl App {
         let mut details = 0.;
         if let Some(wardrobe) = &mut st.wardrobe {
             let mut look = match st.sub {
+                SubMode::FreeRun
+                    if self.mobile.is_none()
+                        && !crate::ortho::illustrated()
+                        && st.swim.blend < 0.1 =>
+                {
+                    crate::outfit::Outfit::trail_vest()
+                }
                 SubMode::Replay | SubMode::FreeRun => crate::outfit::Outfit::default(),
                 SubMode::Realistic => st.physio.as_ref().map_or_else(crate::sac::outfit, |p| {
                     // Saving the result resets the live pack before the camera cuts.
@@ -3659,6 +3666,7 @@ impl App {
                 .and_then(|a| a.journey.rappel_anchor());
             look.attach_rappel(rappel.is_some());
             look.diorama = crate::relief::diorama();
+            look.realistic = !crate::ortho::illustrated() && self.mobile.is_none();
             body_vertices = wardrobe.body_vertices() as f32;
             details = f32::from(look.detail_mask());
             let mesh = wardrobe.update(look, &mut joints, ground);
@@ -3667,14 +3675,19 @@ impl App {
                 let anchor = Vec3::new(x, height(x, z) + 1.55, z);
                 wardrobe.aim_rope(&mut joints, inverse.transform_point3(anchor));
             }
-            if gait > 0. {
+            let pack_gait = if look.realistic && st.swim.blend < 0.1 {
+                (weights.walk + weights.run) as f32 * 0.68
+            } else {
+                gait
+            };
+            if pack_gait > 0. {
                 let bounce = Vec3::new(
                     0.009 * stride_angle.sin(),
                     0.012 * (2. * stride_angle - 0.7).sin(),
                     0.,
                 );
                 let bag = &mut joints[crate::outfit::BAG];
-                *bag = (Mat4::from_cols_array(bag) * Mat4::from_translation(bounce * gait))
+                *bag = (Mat4::from_cols_array(bag) * Mat4::from_translation(bounce * pack_gait))
                     .to_cols_array();
             }
             if let Some((tips, length)) = pole_pose {
