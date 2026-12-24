@@ -59,7 +59,7 @@ function fountain(pack, lock) {
   return `<div class="av-fountain">
     <div class="av-hut-heading"><h3>Eau gratuite</h3>${stock}</div>
     ${actions(button("cup", "Boire · " + num(pack.sipMl) + " ml", "", lock),
-      fill ? button("fill", "Remplir les flasques", "", lock) : "")}
+      bottles.length ? button("fill", fill ? "Remplir les flasques" : "Flasques pleines", "", fill ? lock : "disabled") : "")}
   </div>`;
 }
 
@@ -73,6 +73,7 @@ function kitchen(s, ui, wait) {
   const menu = s.pack.shop.filter(i => i.kind === "meal" && i.available);
   const affordable = menu.filter(i => i.price <= balance);
   const selected = ui.meal === undefined ? affordable[0] : affordable.find(i => i.id === ui.meal);
+  const order = affordable.length ? orderButton(selected) : button("serve", "Manger sur place", "", "disabled");
   const hours = !s.here.meal ? "Service chaud fermé" : s.here.hours?.replace(/^Gardé · /, "");
   const rows = menu.map(i => {
     const missing = i.price - balance;
@@ -90,7 +91,7 @@ function kitchen(s, ui, wait) {
       <div class="av-hut-heading"><h3 id="av-menu-title">Au menu</h3>${hours ? `<small>${esc(hours)}</small>` : ""}</div>
       <div role="radiogroup" aria-labelledby="av-menu-title">${rows || note("Aucun repas disponible.")}</div>
       ${!wait && s.journey?.solidarity ? button("solidarity", "Repas solidaire gratuit · 25 g de glucides · une fois par jour") : ""}
-      ${wait || (affordable.length ? `<div class="av-order">${orderButton(selected)}</div>` : "")}
+      ${wait || `<div class="av-order">${order}</div>`}
     </div>
   </div>`;
 }
@@ -100,37 +101,54 @@ export function sleepLabel(hours) {
   return hours + " h · " + Math.floor(seconds / 60) + " min" + (seconds % 60 ? " " + seconds % 60 + " s" : "") + " en temps réel";
 }
 
-function sleepPicker() {
-  const label = sleepLabel(8);
+function sleepPicker(hours, locked) {
+  const label = sleepLabel(hours);
   return `<div class="av-sleep">
     <label for="sleep-hours">Durée du sommeil</label>
     <output for="sleep-hours">${label}</output>
-    <input id="sleep-hours" type="range" min="4" max="8" step="1" value="8" aria-valuetext="${label}">
+    <input id="sleep-hours" type="range" min="4" max="8" step="1" value="${hours}" aria-valuetext="${label}" ${locked ? 'disabled aria-describedby="sleep-reason"' : ""}>
     <div aria-hidden="true"><span>4 h</span><span>6 h</span><span>8 h</span></div>
   </div>`;
 }
 
-function rest(s, view, wait) {
-  const nap = view === "bench";
-  const paid = !nap && s.here.guarded && !s.journey?.guide;
+function nightButton(key, label, reason) {
+  const attrs = reason ? `disabled aria-describedby="${key}-reason"` : key === "sleep" ? 'class="av-primary"' : "";
+  return button(key, label, "", attrs) +
+    (reason ? `<p class="av-short" id="${key}-reason">${esc(reason)}</p>` : "");
+}
+
+function nightOptions(s, hours = 8) {
+  const paid = s.here.guarded && !s.journey?.guide;
   const balance = s.journey?.drops ?? 0;
+  const shortage = price => paid && balance < price ? "Il te manque " + drops(price - balance) : "";
+  const night = shortage(50);
+  const board = s.here.meal ? shortage(100) : "Service chaud fermé";
+  const recording = s.status?.recording;
+  const nightLabel = recording ? "Terminer la sortie et dormir" : "Dormir";
+  const boardLabel = recording ? "Terminer la sortie en demi-pension" : "Demi-pension";
+  const sleep = nightButton("sleep", nightLabel + " · " + (paid ? drops(50) : "Gratuit"), night);
+  const dinner = s.here.guarded ? nightButton("half-board", boardLabel + " · " + (paid ? drops(100) : "Offerte"), board) +
+    (board ? "" : note("Dîner et petit-déjeuner inclus.")) : "";
+  return { picker: sleepPicker(hours, night), buttons: sleep + dinner };
+}
+
+function rest(s, view, wait, ui) {
+  const nap = view === "bench";
+  const night = !nap && !wait ? nightOptions(s, ui.sleepHours) : null;
   const recording = s.status?.recording;
   const effects = nap
     ? "Au réveil, ta fatigue mentale est réduite de moitié." + (recording ? " Ta sortie continue." : "")
-    : "Plus tu dors, mieux tes muscles récupèrent. Tes progrès s’appliquent au réveil.";
+    : "Plus tu dors, mieux tu récupères. Tes progrès s’appliquent au réveil.";
   const outing = nap ? "" : `<p class="av-hut-trip">Étape · ${metres(s.distance)} · D+ ${num(s.ascent)} m</p>`;
   return `<div class="av-service">
     <div class="av-hut-side">${scene(view)}${readings(view)}
-      ${nap ? button("kitchen", "Aller en cuisine") : ""}
+      ${nap ? button("kitchen", "Aller en cuisine") : night?.picker || ""}
     </div>
     <div class="av-hut-main">
-      <div class="av-hut-heading"><h3>${nap ? "Sieste" : "Nuit au refuge"}</h3><small>${paid ? drops(50) : "Gratuit"}</small></div>
+      <div class="av-hut-heading"><h3>${nap ? "Sieste" : "Nuit au refuge"}</h3>${nap ? "<small>Gratuit</small>" : ""}</div>
       ${outing}
-      <p>${effects}</p>
-      ${nap || wait ? "" : sleepPicker()}
-      ${wait || (nap ? main("nap", "Faire une sieste · 30 s") : paid && balance < 50 ? note("Manque " + drops(50 - balance)) : main("sleep", recording ? "Terminer la sortie et dormir" : "Dormir"))}
-      ${!nap && s.here.guarded && !wait ? note("Demi-pension · " + (paid ? drops(100) : "Offerte") + " · dîner, nuit et petit-déjeuner au réveil") +
-        (!s.here.meal ? note("Service chaud fermé") : paid && balance < 100 ? note("Manque " + drops(100 - balance)) : button("half-board", recording ? "Terminer la sortie en demi-pension" : "Choisir la demi-pension")) : ""}
+      <p class="av-rest-effects">${effects}</p>
+      ${wait || (nap ? main("nap", "Faire une sieste · 30 s") : night.buttons)}
       ${nap ? button("dorm", "Voir le dortoir") : ""}
     </div>
   </div>`;
@@ -140,7 +158,7 @@ export function refuge(view, s, ui) {
   const h = s.here;
   if (!h?.guarded && !(h && view === "dorm")) return note("Rejoins un refuge gardé pour accéder aux services.");
   if (view === "kitchen") return kitchen(s, ui, blocked(s));
-  if (view === "bench" || view === "dorm") return rest(s, view, blocked(s));
+  if (view === "bench" || view === "dorm") return rest(s, view, blocked(s), ui);
   return `<h3>${esc(h.name)}</h3>${note(h.hours || "Présence non confirmée.")}
     ${actions(button("kitchen", "Cuisine"), button("dorm", "Dortoir"), button("bench", "Sieste"))}
     ${actions(button("shop", "Boutique"), button("pack", "Coffre", "", 'data-section="reserve"'))}
