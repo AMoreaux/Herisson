@@ -51,6 +51,15 @@ impl Pitch {
     pub(super) fn contains(&self, position: [f64; 3]) -> bool {
         matches!(self.remaining(position), Ok(_) | Err(Block::Finished))
     }
+    pub(super) fn guidance(&self, position: [f64; 3]) -> Option<serde_json::Value> {
+        let left = match self.remaining(position) {
+            Ok(m) => m,
+            Err(Block::Finished) => 0.,
+            _ => return None,
+        };
+        Some(serde_json::json!({"left":left,"length":distance(self.start, self.end)}))
+    }
+
     /// Position is already checkpointed by Aventure. Project it back onto
     /// the same segment instead of persisting a second progress counter.
     fn remaining(&self, here: [f64; 3]) -> Result<f64, Block> {

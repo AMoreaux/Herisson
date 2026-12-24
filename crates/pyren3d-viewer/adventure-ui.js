@@ -96,3 +96,8 @@ export function conditionsSource(p, compact = false) {
       ". Date de relevé inconnue.",
   );
 }
+
+export function questArt(kind) {
+  const id = ["refuge", "col", "lac", "isard", "dplus1500"].includes(kind) ? kind : "sommet";
+  return `<svg aria-hidden="true" viewBox="0 0 80 68"><use href="assets/refuge-quests.svg#${id}"/></svg>`;
+}

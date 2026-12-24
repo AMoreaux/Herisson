@@ -142,6 +142,22 @@ impl Journey {
             .filter(|w| w.action == Rappel)
             .map(|w| w.pitch().start)
     }
+    /// Reuse the movement check at the entrance. At a relay the player
+    /// must keep access to the retreat and belay decisions.
+    pub fn entry_equipped(&self, run: &Sortie, pack: &Pack) -> Option<bool> {
+        if self.on_climb() {
+            return None;
+        }
+        let pos = here(run)?;
+        let pitch = if let Some(w) = Wall::entrance(pos) {
+            w.choose(if w.edge == 0 { Climb } else { Downclimb })
+                .ok()?
+                .pitch()
+        } else {
+            super::sacs::Sacs::new(pos)?.pitch()
+        };
+        Some(pitch.equipped(run, pack, self))
+    }
     pub fn climb_blocked(
         &self,
         run: &Sortie,
@@ -256,6 +272,7 @@ impl Journey {
         let r = ROUTES.get(w.route)?;
         Some(json!({
             "name": r.name, "school":r.school,"schoolKit":r.school && self.school_kit, "action": w.action, "section": w.edge + usize::from(w.action != Rest),
+            "pitch": (w.action != Rest).then(|| here(run).and_then(|p| w.pitch().guidance(p))),
             "total": w.last(), "rope": r.rope(), "ice": r.ice(), "closure": self.wall_closure(w)
         }))
     }
@@ -522,6 +539,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(pack.hands()[0], Some(bar));
+        assert_eq!(j.entry_equipped(&run, &pack), Some(false));
         assert_eq!(j.wall_plan(&run, &pack, r.id).unwrap()["equipped"], false);
     }
 

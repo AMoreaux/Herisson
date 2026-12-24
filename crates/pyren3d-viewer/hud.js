@@ -186,7 +186,7 @@ function foldButton(label, symbol) {
 function desktopPanels(root) {
   const groups = [
     ["rh-character", "Personnage", "pulse", ["#rh-readings", ".rh-effort"]],
-    ["rh-hotbar", "Actions et équipement", "bag", ["#rh-hands", "#rh-quick"]],
+    ["rh-hotbar", "Actions et équipement", "bag", ["#rh-passage", "#rh-hands", "#rh-quick"]],
     ["rh-navigation", "Activité et guidage", "pin", ["#rh-field", "#rh-stats-info"]],
   ];
   const placements = [];
@@ -487,6 +487,9 @@ const markup = () => `
   </div>
   </section></div>
   <div class="rh-controls rh-course">
+  <div id="rh-passage" hidden>
+    <div><b></b><small></small><progress aria-label="Progression du passage" max="100"></progress></div>
+  </div>
   <div id="rh-field" hidden><div id="rh-destination"></div></div>
   <section class="rh-effort rh-glass">
   <div class="rh-between"><label id="rh-target-label" for="rh-power" title="J et K pour ajuster par pas de 1 %">Intensité</label><small id="rh-current-pace" title="Allure ou vitesse et pente"></small><strong id="rh-target"></strong></div>
@@ -2114,9 +2117,10 @@ function init() {
           root.querySelector(".rh-controls").prepend(by("rh-quick"), by("rh-hands"));
           by("rh-options").append(root.querySelector(".sound-toggle"), by("rh-fullscreen"));
           pages.mount();
-          by("rh-sheet-body").before(by("rh-limit"), by("rh-stop-walk"));
+          by("rh-sheet-body").before(by("rh-limit"), by("rh-stop-walk"), by("rh-passage"));
         }
       } else if (live?.adventure) {
+        by("rh-passage").hidden = true;
         by("rh-field").hidden = true;
         by("rh-fork").before(by("rh-stop-walk"));
         by("av-quick").append(by("av-goal"));

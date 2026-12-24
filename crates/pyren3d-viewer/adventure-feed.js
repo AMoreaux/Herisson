@@ -1,4 +1,4 @@
-import { drop, drops, num } from "./adventure-ui.js";
+import { drop, drops, num, questArt } from "./adventure-ui.js";
 
 const kinds = {
   milestone: ["Palier", "M5 22V3h14l-3 5 3 5H5"],
@@ -148,7 +148,14 @@ function line(row) {
   return el;
 }
 
-export function highlight({ kind, name, count, target, promotion, amount }) {
+const discoveries = { sommet: "Première ascension", lac: "Lac découvert", refuge: "Premier passage au refuge", col: "Col franchi" };
+
+export function highlight({ kind, name, count, target, promotion, amount, family, alt, estimated, returnBonus }) {
+  if (kind === "place" && Object.hasOwn(discoveries, family)) {
+    const altitude = alt > 0 ? (estimated ? "≈ " : "") + num(alt) + " m · " : "";
+    const bonus = returnBonus ? " · +" + drops(returnBonus) + " si retour sans secours" : "";
+    return [discoveries[family], name, altitude + "+" + drops(amount) + bonus];
+  }
   if (kind === "descent") return ["Sommet atteint", name, "+" + drops(amount) + " en rentrant au refuge sans secours"];
   if (kind === "homecoming") return ["Expédition accomplie", name, "+" + drops(amount) + " de prime de retour"];
   if (kind === "milestone") return ["Palier franchi", name, "Total cumulé · Voir les prochains exploits dans le carnet"];
@@ -174,18 +181,23 @@ function celebrations(controls) {
     timer = null;
     box.replaceChildren();
     if (!queue.length) return;
-    const { kind, labels } = queue.shift();
+    const { kind, labels, family } = queue.shift();
     const card = document.createElement("div");
-    card.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${kinds[kind][1]}"/></svg>
-      <small></small><strong></strong><span></span>`;
+    const icon = family ? questArt(family) : `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${kinds[kind][1]}"/></svg>`;
+    card.innerHTML = icon + "<small></small><strong></strong><span></span>";
+    if (family) {
+      card.className = "av-stamp";
+      window.dispatchEvent(new Event("adventure-stamp"));
+    }
+    if (kind === "visit") card.className = "av-welcome";
     labels.forEach((text, index) => card.children[index + 1].textContent = text);
     box.append(card);
     timer = setTimeout(next, 4200);
   }
   return {
     box,
-    push(kind, labels) {
-      queue.push({ kind, labels });
+    push(kind, labels, family) {
+      queue.push({ kind, labels, family });
       if (!timer) next();
     },
     clear() {
@@ -206,9 +218,16 @@ export function mountFeed(controls) {
   const awards = celebrations(controls);
   const rows = [];
   let timer;
+  const moments = [];
+  let trip, scene;
   function paint(event) {
+    if (event && ["unlock", "badge", "goal", "rank", "homecoming", "party", "milestone", "animal", "place", "visit"].includes(event.kind)) {
+      const title = event.kind === "place" && !event.family ? "Étape" : kinds[event.kind][0];
+      moments.unshift({ ...event, at: scene, title, name: event.name.replace(/^Défi · /, "") });
+      if (moments.length > 12) moments.pop();
+    }
     const labels = event && highlight(event);
-    if (labels) return awards.push(event.kind, labels);
+    if (labels) return awards.push(event.kind, labels, event.family);
     clearTimeout(timer);
     const now = performance.now();
     advanceFeed(rows, now, event);
@@ -231,6 +250,13 @@ export function mountFeed(controls) {
   });
   return {
     announce: paint,
+    welcome: labels => awards.push("visit", labels),
+    moments,
+    update(s) {
+      if (s.journal.trip !== trip) moments.length = 0;
+      trip = s.journal.trip;
+      scene = s.scene;
+    },
     move(host, overlay) {
       const front = overlay || host || controls;
       if (awards.box.parentNode !== front) front.append(awards.box);
@@ -240,6 +266,7 @@ export function mountFeed(controls) {
     clear() {
       clearTimeout(timer);
       awards.clear();
+      moments.length = 0;
       rows.length = 0;
       box.replaceChildren();
     },
