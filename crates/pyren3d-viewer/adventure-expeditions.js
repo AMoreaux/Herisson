@@ -64,8 +64,8 @@ function assessTrip(s, raw, command) {
     reason = "Approche non validée. Compare les voies avant de choisir.";
   }
   if (reason) return { site, route, reason, afterDark };
-  if (access.advice || access.gear?.risk) {
-    reason = access.advice || "Vérifie ton matériel avant de partir.";
+  if (access.partyAdvice || access.advice || access.gear?.risk) {
+    reason = access.partyAdvice || access.advice || "Vérifie ton matériel avant de partir.";
   } else if (access.light && s.pack.light < access.light) {
     reason = "Vérifie la puissance de ta frontale.";
   } else if (afterDark && !s.pack.light) {
@@ -480,9 +480,15 @@ function quickItem(i, op, label, slot = "") {
   </button>`;
 }
 
-function provisionsFor(s, stock, kind, slot) {
+function provisionsFor(s, stock, kind, slot, gear) {
+  function compatible(i) {
+    if (!gear) return true;
+    if (gear.compatibleTools) return gear.compatibleTools.includes(i.id);
+    return gear.items?.find(item => item.id === i.id)?.compatible === true;
+  }
   const choices = [];
   for (const i of stock.items.filter(i => i.kind === kind)) {
+    if (!compatible(i)) continue;
     if (slot && i.qty && i.slot === slot) return "";
     if (slot && !i.qty && !i.reserve) continue;
     const move = i.moves?.find(m => !m.error && m.slot !== "reserve" &&
@@ -491,7 +497,7 @@ function provisionsFor(s, stock, kind, slot) {
   }
   if (!choices.length) {
     for (const i of stock.shop || []) {
-      if (i.kind !== kind || !i.available || i.owned || i.seller || i.replace || i.unlocked === false ||
+      if (i.kind !== kind || !compatible(i) || !i.available || i.owned || i.seller || i.replace || i.unlocked === false ||
           i.price > s.journey.drops || !i.defaultSlot || i.defaultSlot === "reserve") continue;
       choices.push(quickItem(i, "quest-buy", i.price ? "Acheter · " + drops(i.price) : "Retirer gratuitement"));
     }
@@ -509,8 +515,8 @@ function packing(s, stock, item, controls) {
     button("load", plan.name + " · " + num(plan.massG) + " g" + (plan.error ? " · " + plan.error : ""), "",
       `data-name="${esc(plan.name)}" ${plan.error ? "disabled" : ""}`)).join("");
   const tools = [
-    (gate.crampons || gate.gear?.crampons) && provisionsFor(s, stock, "crampons", "worn"),
-    (gate.axe || gate.gear?.axe) && provisionsFor(s, stock, "axe", "hand"),
+    (gate.crampons || gate.gear?.crampons) && provisionsFor(s, stock, "crampons", "worn", gate.gear),
+    (gate.axe || gate.gear?.axe) && provisionsFor(s, stock, "axe", "hand", gate.gear),
     (gate.light || afterDark) && provisionsFor(s, stock, "lamp", "worn"),
     minParty(item) > 1 && provisionsFor(s, stock, "harness", "worn"),
   ].filter(Boolean).join("");

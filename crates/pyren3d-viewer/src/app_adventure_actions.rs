@@ -1086,7 +1086,7 @@ impl App {
                     json!({"x":p[0],"y":p[1],"id":a.avatar.id,"summit":summit.map(|s|&s.id),"seq":a.pack.transfer_seq(),"retreat":a.journey.retreat(),"stuck":a.physio.run.gear_block.is_some(),
                 "verified":a.orders.is_some(),"relay":a.journey.belay_anchor(&a.physio.run,&a.pack),
                 "room":guarded,"quest":a.journey.objective(),"success":a.journey.last_success(),
-                "gate":a.journey.route_info(&a.physio.run,&[p]),
+                "gate":a.journey.party_gate(&a.physio.run,p),
                 "harness":a.pack.harness_on(),
                 "rope":u8::from(a.pack.has_rope()),"speed":self.trail.free.speed}),
                 );
