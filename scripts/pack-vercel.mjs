@@ -249,9 +249,11 @@ for (const file of [
 }
 writeFileSync(worker, source.replace("catalogue-v1", revision.digest("hex").slice(0, 16)));
 
-if (html.includes('data-lidar="api/lidar?')) {
-  const { base } = await import("../server/lidar.mjs");
-  assert(html.includes('data-lidar="' + base + '"'), "Inconsistent terrain version");
+// Keep /api/lidar working for pages cached before the CloudFront switch.
+const { base: releaseBase, cdnBase } = await import("../server/lidar.mjs");
+const lidar = html.match(/data-lidar="([^"]+)"/)?.[1];
+if (lidar?.startsWith("api/lidar?") || lidar === cdnBase) {
+  assert(lidar === releaseBase || lidar === cdnBase, "Inconsistent terrain version");
   const fn = join(output, "functions/api/lidar.func");
   mkdirSync(fn, { recursive: true });
   for (const file of ["lidar.mjs", "lidar-index.json"]) cpSync(join("server", file), join(fn, file));

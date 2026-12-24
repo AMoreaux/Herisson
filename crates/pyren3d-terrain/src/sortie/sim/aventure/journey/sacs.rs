@@ -37,7 +37,7 @@ fn near(a: [f64; 3], b: [f64; 3]) -> bool {
 }
 
 impl Sacs {
-    fn new(entry: [f64; 3]) -> Option<Self> {
+    pub(super) fn new(entry: [f64; 3]) -> Option<Self> {
         let from_top = near(entry, LINE[LAST]);
         if !from_top && !near(entry, LINE[0]) {
             return None;
@@ -160,6 +160,8 @@ impl Journey {
         let path = self.sacs.or_else(|| Sacs::new(here(run)?))?;
         Some(
             serde_json::json!({"active":self.on_sacs(),"forward":path.forward,
+            "pitch":self.on_sacs().then(|| here(run).and_then(|p| path.pitch().guidance(p))),
+            "closed":!self.on_sacs() && self.environment.storm,
             "section":path.edge+1,"total":LAST}),
         )
     }
@@ -352,7 +354,12 @@ mod tests {
         let mut entry = LINE[0];
         entry[0] += 3.;
         let (mut j, mut run, mut pack) = start(entry);
+        assert_eq!(j.entry_equipped(&run, &pack), Some(true));
+        assert_eq!(j.entry_equipped(&run, &Pack::default()), Some(false));
         j.environment.storm = true;
+        let status = j.sacs_status(&run).unwrap();
+        assert_eq!(status["closed"], true);
+        assert!(status["pitch"].is_null());
         assert!(j.step_sacs(&mut run, &mut pack, true, true).is_err());
         j.environment.storm = false;
         assert!(j
@@ -363,7 +370,12 @@ mod tests {
             j.step_sacs(&mut run, &mut pack, true, true).unwrap();
         }
         assert!(!j.climb_allows("move"));
+        let status = j.sacs_status(&run).unwrap();
+        let pitch = &status["pitch"];
+        let left = pitch["left"].as_f64().unwrap();
+        assert!(left > 0. && left < pitch["length"].as_f64().unwrap());
         resume(&mut j, &mut run, &mut pack);
+        assert_eq!(status, j.sacs_status(&run).unwrap());
         for _ in 0..100 {
             j.step_sacs(&mut run, &mut pack, false, true).unwrap();
             if !j.on_sacs() {

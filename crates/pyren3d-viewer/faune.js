@@ -182,6 +182,21 @@ function ambience() {
   }
   for (const event of ["pointerdown", "keydown"])
     window.addEventListener(event, unlock, { capture: true });
+  let stamp;
+  window.addEventListener("adventure-stamp", async () => {
+    if (!ctx || ctx.state !== "running" || !landscapeVolume() || document.hidden) return;
+    try {
+      stamp ??= fetch("assets/tampon.mp3").then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b));
+      const buffer = await stamp;
+      if (ctx.state !== "running" || document.hidden || !document.body.hasAttribute("data-adventure")) return;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      const level = ctx.createGain();
+      level.gain.value = landscapeVolume();
+      source.connect(level).connect(audioOutput(ctx));
+      source.start();
+    } catch { stamp = null; }
+  });
   function sound(s, bell, spatial) {
     const [, k, , , , , , motion, seed] = s;
     const t = ctx.currentTime;

@@ -223,11 +223,16 @@ impl Adventure {
         if let Some(sacs) = self.journey.sacs_status(&self.physio.run) {
             status["sacs"] = sacs;
         }
+        if status["rock"].is_object() || status["sacs"].is_object() {
+            status["entryEquipped"] =
+                json!(self.journey.entry_equipped(&self.physio.run, &self.pack));
+        }
         status["packAccess"] = json!(self.pack.access_action().is_some());
         status["recording"] = self.journey.recording();
         if self.journey.climb_revision() != 0 {
             status["climbRev"] = json!(self.journey.climb_revision());
         }
+        status["trip"] = json!(self.trip_id);
         status["quest"] = json!(self.journey.objective());
         status["guidedQuest"] = json!(guidance.is_some_and(matches_quest));
         status["suspendedQuest"] = json!(suspended.is_some_and(matches_quest));
