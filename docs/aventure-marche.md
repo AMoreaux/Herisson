@@ -894,6 +894,8 @@ Le [barème des découvertes](../crates/pyren3d-terrain/src/sortie/sim/aventure/
 
 ### Expérience par discipline
 
+**Personnage** résume tes quatre niveaux personnels. Dans **Mes aptitudes**, chaque barre mesure la progression dans le niveau courant. Son libellé indique le total acquis et les points manquants. **Journal** détaille les gains des sorties enregistrées et des bilans de nuit ou de secours. Les deux vues peuvent décrire les mêmes pas. Une pause de l’enregistrement suspend le décompte de la trace, tandis que le personnage continue à progresser s’il marche. Le panneau de suivi affiche séparément les points vérifiés.
+
 Le [moteur d’expérience](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/disciplines.rs) distingue le trail, le trek, l’escalade et l’alpinisme. Chaque discipline commence au niveau 1 avec 0 XP. Les [gains](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/disciplines/practice.rs) suivent les déplacements effectivement simulés, y compris au GPS. Une pause, une baignade, une tentative bloquée ou la simple consultation d’un itinéraire ne rapporte rien. Accélérer le temps ne multiplie pas les gains par mètre.
 
 - Sur terre, le moteur attribue 20 XP par kilomètre au trail en course et au trek en marche. L’allure physiologique détermine la discipline. L’animation à 5 km/h reste indépendante.

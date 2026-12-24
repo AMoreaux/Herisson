@@ -351,6 +351,9 @@ impl Adventure {
             "status":self.status(p, None),
             "time":run.clock_s,"distance":run.rt.session.distance_m,"ascent":run.rt.session.ascent_m,
             "heart":run.last_readout.map(|x|x.hr),"trip":self.trip_id,"p":p,"fatigue":run.rt.visible_fatigue()});
+        if matches!(view, "book" | "athlete") {
+            state["journey"]["disciplines"] = self.journey.discipline_rows();
+        }
         let seller = remote.or(guarded).map(|site| site.id.as_str());
         state["pack"] = self.pack.snapshot_for(
             run,

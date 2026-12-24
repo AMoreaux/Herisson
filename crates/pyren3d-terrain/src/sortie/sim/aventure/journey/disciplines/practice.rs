@@ -105,7 +105,11 @@ impl Journey {
         let gain =
             (points.min(f64::from(MAX_XP)) * f64::from(UNIT)).round() as u64 + u64::from(*fraction);
         *fraction = (gain % unit) as u32;
-        self.credit_discipline(discipline, (gain / unit) as u32);
+        let earned = self.credit_discipline(discipline, (gain / unit) as u32);
+        if earned > 0 {
+            self.outing.xp.add(discipline, earned);
+            self.activity.earn(discipline, earned);
+        }
     }
 
     pub(in super::super) fn ground_xp(
@@ -325,4 +329,22 @@ mod tests {
         saved["discipline_fractions"][0] = json!(UNIT);
         assert!(serde_json::from_value::<Journey>(saved).is_err());
     }
+}
+
+#[test]
+fn recorded_and_overnight_gains_share_one_award_and_respect_pauses() {
+    use crate::{aventure::start, sortie::sim::SimWeather};
+    let mut run = start([0., 0., 1800.], 1_798_675_200., SimWeather::None);
+    let mut j = Journey::default();
+    assert!(j.record("start", 0.));
+    j.earn_xp(Discipline::Trail, 5.);
+    assert!(j.record("pause", 1.));
+    j.earn_xp(Discipline::Trail, 4.);
+    assert!(j.record("finish", 2.));
+    assert_eq!(j.recordings()[0]["xp"]["trail"], 5);
+    j.begin_rest("sleep", true).unwrap();
+    assert!(j.rest_frame(&mut run, 120.));
+    assert_eq!(j.history()[0]["xp"]["trail"], 9);
+    assert_eq!(j.discipline_rows()[0]["xp"], 9);
+    assert!(j.outing.xp.empty());
 }

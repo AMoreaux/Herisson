@@ -61,6 +61,8 @@ fn effort_units((d, up): (f64, f64), (distance, ascent): (f64, f64)) -> u64 {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct Outing {
+    #[serde(default, skip_serializing_if = "disciplines::Disciplines::empty")]
+    xp: disciplines::Disciplines,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     ice_cells: Vec<(i16, i16, f64)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

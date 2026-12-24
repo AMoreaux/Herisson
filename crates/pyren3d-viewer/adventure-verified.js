@@ -257,6 +257,11 @@ export async function installVerified(host, { owner, command, notice, visible, r
     detail.textContent = active
       ? "Le serveur rejoue la marche, les arrêts et le sac. En cas d’imprévu, le suivi attend ta décision. Les secours arrêtent le suivi."
       : "Le serveur reçoit tes commandes et recalcule la sortie depuis un départ sans matériel. Les primes d’observation restent personnelles. Tout partage demande ton accord.";
+    if (d?.disciplines) {
+      const xp = d.disciplines;
+      detail.textContent += " XP vérifiés · Trail " + number(xp.trail) + " · Trek " + number(xp.trek)
+        + " · Escalade " + number(xp.climbing) + " · Alpinisme " + number(xp.alpinism) + ".";
+    }
     actions.replaceChildren();
     function add(label, fn) {
       const b = document.createElement("button");
