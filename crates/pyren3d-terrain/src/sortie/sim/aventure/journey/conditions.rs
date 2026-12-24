@@ -7,7 +7,9 @@ use crate::{
     },
     sun::{solar_position, utc_to_madrid, ANETO_LAT_DEG, ANETO_LON_DEG},
 };
+mod alpine;
 mod terrain;
+pub(super) use alpine::Snow;
 pub(super) use terrain::Crossing;
 use terrain::{distance, reference, samples, stride, Route, XY};
 
@@ -28,6 +30,8 @@ enum WeatherState {
 pub(super) struct Environment {
     #[serde(default)]
     weather: WeatherState,
+    #[serde(skip)]
+    pub(super) surface: Option<Snow>,
     pub(super) lamp: u8,
     pub(super) party: usize,
     // A one-step grant. Never carry a live partner across saves.
@@ -503,6 +507,11 @@ impl Journey {
             .last()
             .or(run.origin.as_ref())
             .map_or(0., |p| p.h);
+        env.surface = run
+            .samples
+            .last()
+            .or(run.origin.as_ref())
+            .and_then(|p| env.surface_at(reference().control([p.x, p.y]), sun_elevation(now)));
         env.ambient = ambient_at(now, env.clouds, env.snow(altitude, true));
         env.visibility = env.ambient.max([0., 0.4, 0.75, 1.][usize::from(env.lamp)]);
         let light = (env.visibility < 1.).then_some(1.2 + 5.3 * env.visibility);
