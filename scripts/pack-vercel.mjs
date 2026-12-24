@@ -100,6 +100,8 @@ for (const file of [
   "solo-live.js",
   "race-decisions.js",
   "broadcast.js",
+  "foley.js",
+  "assets/sons/massif.mp3",
   "race-shot.js",
   "race-alerts.js",
   "race-worker.js",

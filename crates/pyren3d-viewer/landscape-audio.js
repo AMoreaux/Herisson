@@ -1,3 +1,4 @@
+import { playFoley } from "./foley.js";
 import { audioOutput } from "./master-audio.js";
 import { shelterAmbience } from "./camp-audio.js";
 import { perspective, reflections, storyStage } from "./story-acoustics.js";
@@ -58,6 +59,7 @@ function background(ctx, master, noise, impulse, story, levels) {
   chorus.connect(output);
   storm.connect(output);
   source.loop = true;
+  let nextGust = 0, nextEmbers = 0;
   const bands = [
     ["fire", 440, 0.9, 0.19],
     ["wind", 185, 0.62, 0.48],
@@ -133,6 +135,13 @@ function background(ctx, master, noise, impulse, story, levels) {
       const gust = 0.55 + 0.24 * Math.sin(t * 0.53) + 0.2 * Math.sin(t * 1.27);
       const ripple = (0.5 + 0.5 * Math.sin(t * 2.4 + Math.sin(t * 0.71) + 0.4 * Math.sin(t * 1.68))) ** 3;
       for (const { name, filter, level, scale, pan } of bands) {
+        if (name === "wind" && mix.wind > .12 && !scene.indoor && t >= nextGust) {
+          if (playFoley(ctx, level, "wind", .56, t, .93 + Math.random() * .14))
+            nextGust = t + 11 + Math.random() * 14;
+        }
+        if (name === "fire" && mix.fire > .1 && t >= nextEmbers) {
+          if (playFoley(ctx, level, "embers", 1.7, t)) nextEmbers = t + 3 + Math.random() * 3;
+        }
         if (pan && name !== "leaves") {
           const side = name === "fire" ? scene.firePan : -0.5 * scene.windPan;
           pan.pan.setTargetAtTime(side || 0, t, 0.14);
@@ -178,6 +187,7 @@ function phrase(ctx, output, insect, strength, at, side, pitch) {
   const pan = ctx.createStereoPanner();
   pan.pan.value = side ?? Math.random() * 1.7 - 0.85;
   pan.connect(output);
+  if (!insect && pitch == null && playFoley(ctx, pan, "bird", .11 * strength, at, .91 + .18 * Math.random())) return;
   const base = pitch ?? (insect ? 3950 + Math.random() * 550 : 1750 + Math.random() * 1050);
   let t = at + 0.02;
   const notes = insect ? 8 : 2 + Math.floor(Math.random() * 4);
@@ -213,6 +223,11 @@ export function storyFade(scene) {
 // Short, filtered tones on the landscape bus. The muted syllables are
 // intentionally unintelligible and never use a player's microphone.
 function lodgeSound(ctx, output, door) {
+  if (door && playFoley(ctx, output, "latch", .23)) {
+    playFoley(ctx, output, "door", .19, ctx.currentTime + .49);
+    return;
+  }
+  if (!door && playFoley(ctx, output, "table", .058)) return;
   const count = door ? 3 : 6;
   for (let i = 0; i < count; i++) {
     const tone = ctx.createOscillator(), gain = ctx.createGain();

@@ -122,6 +122,9 @@ Le [rejeu à conditions fixes](aventure-records.md) mesure séparément le temps
 4. Rester immobile sur la rive. Vérifier que la musique entre après la disparition des commandes, que les sons de la rive restent audibles et qu’un geste fait disparaître la musique. Attendre une nouvelle halte et écouter deux phrases séparées de douze secondes de paysage seul.
 5. Régler **Options > Réglages > Musique des haltes** à zéro. Refermer les réglages, attendre une halte et vérifier que le clapot reste audible. Quitter Aventure pour une Parenthèse puis revenir. Le récit doit garder sa musique. Aucun extrait ni bruit de pas du récit ne doit continuer au retour.
 
+6. Traverser un ruisseau avec des bâtons. Comparer les contacts à ceux de la berge. Couper **Pas** doit laisser le courant audible. Sur la paroi, vérifier les frottements à chaque transfert puis le silence à l’arrêt. À Sacs, une reprise au milieu du câble ne doit pas produire un nouveau clic.
+7. Comparer une montée et la récupération, avec puis sans **Respiration**. Vérifier la concordance avec la buée par temps froid. Au refuge, écouter le loquet, le battant, les couverts et les braises. Refaire une partie du trajet en bloquant le fichier `assets/sons/massif.mp3` pour vérifier le repli sur le paysage de base.
+
 ### Vérifier les pauses contemplatives
 
 1. En Poursuite sur ordinateur puis en Drone sur téléphone, arrêter le GPS et rester immobile. Après six secondes, vérifier la disparition des commandes et des repères. Le cadre s’ouvre progressivement pendant huit secondes et conserve le cap. Vérifier que le marcheur reste en place et que l’horloge avance.

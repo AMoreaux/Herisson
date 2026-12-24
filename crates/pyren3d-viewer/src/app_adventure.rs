@@ -154,6 +154,8 @@ pub(in crate::app) struct Adventure {
     /// Skinned head transform shared by the headlamp and cold breath.
     pub(in crate::app) head: Option<glam::Mat4>,
     pub(in crate::app) breath: crate::adventure_breath::Breath,
+    pub(in crate::app) wet_step: Option<usize>,
+    pub(in crate::app) climbing_step: bool,
     pub(in crate::app) poles: crate::adventure_poles::Poles,
     pub(in crate::app) storage: crate::outfit::StorageClock,
     pub(in crate::app) gestures: crate::adventure_gestures::Gestures,
@@ -420,6 +422,8 @@ impl App {
             powder: Default::default(),
             head: None,
             breath: Default::default(),
+            wet_step: None,
+            climbing_step: false,
             poles: Default::default(),
             storage: Default::default(),
             gestures: Default::default(),

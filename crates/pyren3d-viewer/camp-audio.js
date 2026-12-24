@@ -1,3 +1,4 @@
+import { playFoley } from "./foley.js";
 import { audioOutput } from "./master-audio.js";
 // The tent stays at the bivouac when the dream changes location or time.
 const clamp = x => Math.max(0, Math.min(1, x));
@@ -97,13 +98,18 @@ export function shelterAmbience(ctx, volumes = {}) {
       source.connect(gain).connect(target);
       return gain.gain;
     }
-    const levels = { air: channel(band(144, .72), direction), flutter: channel(band(485, 1.8), direction) };
+    const fabric = ctx.createGain();
+    fabric.connect(direction);
+    const levels = { air: channel(band(144, .72), direction), flutter: channel(band(485, 1.8), fabric) };
+    let nextFabric = 0;
     let nextCall = t + 5 + Math.random() * 6;
     return {
       update(camp, volume, time) {
         const mix = shelterMix(camp, time);
         mix.air *= volumes.wind ?? 1;
-        mix.flutter *= volumes.wind ?? 1;
+        fabric.gain.setTargetAtTime(volumes.wind ?? 1, time, .045);
+        if (mix.flutter > .045 && time >= nextFabric && playFoley(ctx, fabric, "canvas", mix.flutter * .85))
+          nextFabric = time + 4 + Math.random() * 5;
         mix.taps *= volumes.rain ?? 1;
         mix.patter *= volumes.rain ?? 1;
         mix.call *= volumes.chorus ?? 1;

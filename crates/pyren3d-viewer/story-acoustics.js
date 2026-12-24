@@ -1,3 +1,4 @@
+import { playFoley } from "./foley.js";
 import { delivery } from "./christmas.js";
 import { dreamLight, immersion, windowLevel } from "./dream.js";
 import { haltPlayer, scorePlayer } from "./story-score.js";
@@ -41,7 +42,7 @@ export function perspective(scene) {
   const close = clamp(9 / Math.max(distance, 1));
   return {
     detail: (1 - .84 * high) * (listening ? 1.24 : 1),
-    foot: close ** 1.55 * (1 - depth) + .72 * depth,
+    foot: close ** (scene.adventure ? 1.18 + .37 * high : 1.55) * (1 - depth) + .72 * depth,
     air: (.48 + .45 * high) * (listening ? .8 : 1) + .42 * (scene.ridgeGust ?? 0),
     outside: outdoorLevel(scene),
     depth,
@@ -94,6 +95,11 @@ function step(ctx, noise, output, scene, view, index, at) {
   pan.pan.value = Math.max(-1, Math.min(1, (scene.walkerPan ?? 0) * (1 - view.depth) + side));
   pan.connect(output);
   const t = at + .012 + .017 * Math.random();
+  const material = scene.splash ? "ford" : surface === "crust" || surface === "powder" ? "snow" : surface;
+  const volume = material === "ford" ? .39 : material === "stone" ? .32 : surface === "powder" ? .14 : .22;
+  const sampled = playFoley(ctx, pan, material, volume * view.foot, t, .94 + Math.random() * .12);
+  if (scene.poleWater) playFoley(ctx, pan, "pole", .14 * view.foot, at, 1.2);
+  if (scene.grip) playFoley(ctx, pan, "scrape", .06 * view.foot, t + .055, .92 + Math.random() * .16);
   const weight = view.foot * (.42 + Math.random() * .38);
   const source = ctx.createBufferSource();
   source.buffer = noise;
@@ -137,8 +143,10 @@ function step(ctx, noise, output, scene, view, index, at) {
     impact(bite * 1.57, 19, t + .013, .33, .082, .002);
     impact(4400, 6, t + .048, .24, .21, .036, 1680);
   }
-  impact(sole, .85, t + .035, .21, release);
-  for (let i = 0; i < grains; i++) {
+  // Retain the weight of the heel and equipment. A recorded sole
+  // replaces the fine grains, including on the far side of the ford.
+  if (!sampled) impact(sole, .85, t + .035, .21, release);
+  for (let i = 0; !sampled && i < grains; i++) {
     impact(grit * (.55 + Math.random() * .82), 2.2, t + Math.random() * release * .74,
       .025 + .065 * Math.random(), .024 + .07 * Math.random());
   }
@@ -232,7 +240,7 @@ export function storyStage(ctx, output, noise, impulse, story, levels = {}) {
   // so pausing or muting cannot leave a scheduled exhale behind.
   let breath;
   let track;
-  let stride = -1, nextDrop = 0, lastPebble;
+  let stride = -1, nextDrop = 0, lastPebble, cable;
   const strides = [];
   const accents = story && filmSounds(ctx, near, noise.buffer, story);
   return {
@@ -255,19 +263,36 @@ export function storyStage(ctx, output, noise, impulse, story, levels = {}) {
       wet.gain.setTargetAtTime(reflection + 1.45 * depth + water, t, .16);
       const flow = scene.adventure ? scene.breath ?? 0 : 0;
       if (flow && !breath) {
+        const lungs = ctx.createGain();
+        lungs.gain.value = 0;
+        lungs.connect(near);
         const filter = ctx.createBiquadFilter(), level = ctx.createGain();
         filter.type = "bandpass";
         filter.Q.value = 1.1;
         level.gain.value = 0;
         noise.connect(filter).connect(level).connect(near);
-        breath = { filter, level };
+        breath = { filter, level, lungs, phase: 0 };
       }
       if (breath) {
         const inhale = flow > 0;
         breath.filter.frequency.setTargetAtTime(inhale ? 1280 : 640, t, .08);
-        breath.level.gain.setTargetAtTime(Math.abs(flow) * (levels.breath ?? 1) * view.foot * (inhale ? .066 : .1), t, .055);
+        const phase = Math.abs(flow) > .045 ? Math.sign(flow) : 0;
+        const level = (levels.breath ?? 1) * view.foot;
+        if (phase && phase !== breath.phase) {
+          breath.sample?.stop(t);
+          breath.sample = playFoley(ctx, breath.lungs, inhale ? "inhale" : "exhale", inhale ? .085 : .14, t);
+        }
+        breath.phase = phase;
+        breath.lungs.gain.setTargetAtTime(level * Math.sqrt(Math.abs(flow)), t, .04);
+        const air = (inhale ? .066 : .1) * (breath.sample ? .32 : 1);
+        breath.level.gain.setTargetAtTime(Math.abs(flow) * level * air, t, .055);
       }
       if (scene.adventure) {
+        // Only a change of state on the Sacs cable makes a click.
+        // Resuming in the middle of a pitch does not clip in again.
+        if (cable != null && scene.cable != null && scene.cable !== cable)
+          playFoley(ctx, steps, "clip", .2 * view.foot, t);
+        cable = scene.cable;
         if (scene.pebble && scene.pebble[0] !== lastPebble)
           pebbleStrike(ctx, noise.buffer, steps, scene.pebble, t);
         lastPebble = scene.pebble?.[0];

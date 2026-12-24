@@ -1,3 +1,4 @@
+import { loadFoley, playFoley } from "./foley.js";
 import { audioOutput } from "./master-audio.js";
 import { passageVoice } from "./passage.js";
 import { outdoorLevel } from "./story-acoustics.js";
@@ -159,6 +160,7 @@ function ambience() {
     if ((!volume && !waterVolume() && !landscapeVolume()) || !window.AudioContext) return;
     if (!ctx) {
       ctx = new AudioContext();
+      loadFoley(ctx);
       water = waterAmbience(ctx);
       landscape = landscapeAmbience(ctx, levels);
       master = ctx.createGain();
@@ -226,24 +228,29 @@ function ambience() {
       source.connect(tone).connect(mix);
       source.start();
     } else if (bell) {
-      // Inharmonic overtones of a suspended bronze livestock bell.
-      const fundamental = (k === 5 ? 630 : 390) * (0.86 + seed * 0.32);
-      for (const ratio of [2.78, 1.52, 4.16, 1]) {
-        source = ctx.createOscillator();
-        source.frequency.value = fundamental * ratio;
-        const env = ctx.createGain();
-        env.gain.setValueAtTime(0, t);
-        env.gain.linearRampToValueAtTime((0.053 + motion * 0.038) / ratio, t + 0.006);
-        env.gain.exponentialRampToValueAtTime(0.0001, t + 1.5 / Math.sqrt(ratio));
-        source.connect(env).connect(mix);
-        source.start();
-        source.stop(t + 1.55);
+      if (k === 6) source = playFoley(ctx, mix, "bell", .17, t, .85 + seed);
+      if (!source) {
+        // Inharmonic overtones of a suspended bronze livestock bell.
+        const fundamental = (k === 5 ? 630 : 390) * (0.86 + seed * 0.32);
+        for (const ratio of [2.78, 1.52, 4.16, 1]) {
+          source = ctx.createOscillator();
+          source.frequency.value = fundamental * ratio;
+          const env = ctx.createGain();
+          env.gain.setValueAtTime(0, t);
+          env.gain.linearRampToValueAtTime((0.053 + motion * 0.038) / ratio, t + 0.006);
+          env.gain.exponentialRampToValueAtTime(0.0001, t + 1.5 / Math.sqrt(ratio));
+          source.connect(env).connect(mix);
+          source.start();
+          source.stop(t + 1.55);
+        }
       }
     } else {
       source = ctx.createBufferSource();
       source.buffer = samples.get(k);
       source.playbackRate.value = 0.94 + seed * 0.12;
-      mix.gain.value = k === 1 ? 0.68 : 1;
+      // Raw bleat peaks 22 dB below the cow. Keep a little distance
+      // between species even at the same position (+15.6 / -3.1 dB).
+      mix.gain.value = k === 1 ? .68 : k === 5 ? 6 : .7;
       source.connect(mix);
       source.start();
     }

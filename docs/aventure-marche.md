@@ -51,6 +51,10 @@ Sur ordinateur, le haut-parleur ouvre **Sons**. Sur téléphone, retrouve les so
 
 Dans **Sons** ou **Options > Réglages**, mets **Musique des haltes** à zéro pour écouter uniquement le paysage. Ce réglage reste actif jusqu’au rechargement de la page et laisse les récits inchangés. **Ambiance de la vallée** règle le volume d’ensemble des haltes, des pas, du vent, des gouttes, des rives et du foyer du refuge. Les cours d’eau et la faune gardent leurs propres volumes. **Pause** ou le passage en arrière-plan coupe le son.
 
+Les semelles alternent entre plusieurs sons selon le sol. Au gué, le pied et la pointe du bâton peuvent toucher l’eau à des moments différents. Sur la paroi, un frottement accompagne le transfert de poids. Sur la via de Sacs, un clic marque l’entrée sur le câble et la sortie. Il ne confirme aucun geste de sécurité réel. Ces détails suivent le volume **Pas**. L’inspiration et l’expiration suivent le même cycle que la buée, y compris pendant la récupération.
+
+Le jeu charge les [bruitages du massif](../crates/pyren3d-viewer/assets/CREDITS.md#bruitages-du-massif) après une interaction. Il les conserve aussi dans le paquet hors ligne. Pendant le chargement ou si le fichier manque, les sons de base du paysage restent disponibles. Les gestes déjà passés restent silencieux.
+
 ### Marcher à la frontale
 
 À la tombée de la nuit, ouvre la fiche de la frontale que tu portes dans **Équipement**. Choisis **Éco**, **Standard** ou **Puissant**. Un cercle de lumière éclaire les premiers pas et le centre du faisceau porte plus loin quand tu augmentes la puissance.

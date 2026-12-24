@@ -7,6 +7,7 @@ use pyren3d_terrain::vegetation::smoothstep;
 pub struct Poles {
     anchors: [Option<Vec3>; 2],
     pub stone: Option<usize>,
+    pub water: Option<usize>,
 }
 
 pub struct Stride {
@@ -20,6 +21,13 @@ pub struct Stride {
 }
 
 impl Poles {
+    /// Retain the last plant for the slower sound poll. A wet tip takes
+    /// precedence over the underlying rock and the next plant clears it.
+    pub fn plant(&mut self, foot: usize, stream: bool, rock: bool) {
+        self.water = stream.then_some(foot);
+        self.stone = (rock && !stream).then_some(foot);
+    }
+
     pub fn swing(
         &mut self,
         model: Mat4,
@@ -83,6 +91,17 @@ mod tests {
             reverse: false,
             ford: 0.,
         }
+    }
+
+    #[test]
+    fn each_pole_plant_has_at_most_one_sound() {
+        let mut poles = Poles::default();
+        poles.plant(0, true, true);
+        assert_eq!((poles.water, poles.stone), (Some(0), None));
+        poles.plant(1, false, true);
+        assert_eq!((poles.water, poles.stone), (None, Some(1)));
+        poles.plant(0, false, false);
+        assert_eq!((poles.water, poles.stone), (None, None));
     }
 
     #[test]
