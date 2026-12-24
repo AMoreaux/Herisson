@@ -1243,6 +1243,45 @@ mod tests {
     }
 
     #[test]
+    fn both_palms_feel_the_edge_then_settle_before_the_pull() {
+        let (_, rig) = rig();
+        let ground = |_: f32, z: f32| 0.96 * z;
+        let normal = Vec3::new(0., 1., -0.96).normalize();
+        let holds = [0.23, -0.23].map(|x| Vec3::new(x, ground(x, 0.64) + 0.085, 0.64));
+        let mut start = rig.blend(target_weights(1., 42.), [0.4; 4]);
+        rig.foot_ik_with_lift(&mut start, &ground, &|_, _| normal, 1., 0.08);
+        rig.scramble(&mut start, holds, 1., 0.);
+        for (name, side, offset) in [("hand_l", 1., 0.5), ("hand_r", -1., 0.)] {
+            let hand = rig.names.iter().position(|n| n == name).unwrap();
+            let at = |t: f32| {
+                let mut pose = start.clone();
+                let step = ClimbStep {
+                    phase: (t + offset).fract(),
+                    weight: 1.,
+                    focus: None,
+                };
+                rig.clear_slope_with_grips(&mut pose, ground, 1., Some(step), None, Some(holds));
+                let wrist = rig.globals(&pose)[hand];
+                let fingers = (wrist * rig.inverse_bind[hand]).transform_vector3(Vec3::X * side);
+                (wrist.w_axis.truncate(), fingers)
+            };
+            let (inner, _) = at(0.71);
+            let (outer, _) = at(0.79);
+            let (contact, flat) = at(ClimbStep::TOUCH);
+            let (test, tipped) = at(0.925);
+            assert!((contact.x - inner.x) * side > 0.015);
+            assert!((outer.x - contact.x) * side > 0.025);
+            assert!((test - contact).dot(normal) > 0.012);
+            assert!((flat - tipped).dot(normal) > 0.12);
+            for t in [0.975, 0.999, 0.04] {
+                let (locked, direction) = at(t);
+                assert!(locked.distance(contact) < 0.001, "{name} at {t}");
+                assert!(direction.distance(flat) < 0.001, "{name} at {t}");
+            }
+        }
+    }
+
+    #[test]
     fn climber_turns_the_near_hip_and_shoulder_only_for_a_long_reach() {
         let (_, rig) = rig();
         let ground = |_: f32, z: f32| 0.96 * z;
