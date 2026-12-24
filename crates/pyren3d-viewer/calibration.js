@@ -1,3 +1,4 @@
+import { assetUrl } from "./public-assets.js";
 import { rate, residualSignal, trainingVolume } from "../../supabase/functions/_shared/coros/ratings.js";
 // The map stays on the device. Match a GPS fix to an OSM segment, not a vertex.
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -167,7 +168,7 @@ export function downhillDays(outings, now = Date.now() / 1000) {
 export async function enrich(runs, signal, report, weather = true) {
   let locate;
   try {
-    const res = await fetch("assets/trails.geojson", { signal });
+    const res = await fetch(assetUrl("assets/trails.geojson"), { signal });
     if (res.ok) locate = terrainIndex(await res.json());
   } catch {
     signal.throwIfAborted();

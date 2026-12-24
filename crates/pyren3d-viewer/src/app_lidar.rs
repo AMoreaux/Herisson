@@ -141,7 +141,7 @@ impl Stream {
         } else if option_env!("HERISSON_LIDAR") == Some("1") {
             format!("hd/{}/{}?v=2", key.0, key.1)
         } else if let Some(url) = lidar::pilot_url(key) {
-            url
+            crate::asset_url(&url)
         } else {
             return false;
         };

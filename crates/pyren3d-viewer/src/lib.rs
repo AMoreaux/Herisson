@@ -100,6 +100,15 @@ mod terrain_pack;
 mod account;
 #[cfg(target_arch = "wasm32")]
 mod app;
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+extern "C" {
+    // startup.js installs the same resolver used for browser preloads.
+    #[wasm_bindgen(js_namespace = window, js_name = pyren3dAssetUrl)]
+    fn asset_url(path: &str) -> String;
+}
+
 #[cfg(target_arch = "wasm32")]
 mod backend;
 #[cfg(target_arch = "wasm32")]

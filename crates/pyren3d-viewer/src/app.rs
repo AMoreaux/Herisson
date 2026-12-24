@@ -2436,7 +2436,7 @@ async fn load_tiles(
 
 async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
     let window = web_sys::window().ok_or_else(|| "no window".to_string())?;
-    let value = wasm_bindgen_futures::JsFuture::from(window.fetch_with_str(url))
+    let value = wasm_bindgen_futures::JsFuture::from(window.fetch_with_str(&crate::asset_url(url)))
         .await
         .map_err(|err| format!("fetch {url}: {err:?}"))?;
     let response: web_sys::Response = value
