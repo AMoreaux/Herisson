@@ -101,3 +101,57 @@ mod tests {
         assert!(walk(u32::MAX) < walk(0));
     }
 }
+
+#[test]
+fn experience_benchmark() {
+    use crate::{
+        aventure::start,
+        physio::model::{Conditions, Surface},
+        sortie::sim::{ManualInput, SimWeather},
+    };
+    use Discipline::*;
+    for (discipline, effort) in [(Trek, 25), (Trail, 85)] {
+        let measure = |xp| {
+            let mut j = Journey::default();
+            j.credit_discipline(discipline, xp);
+            let mut run = start([0., 0., 1800.], 1_798_675_200., SimWeather::None);
+            run.rt.control.set_intensity(effort);
+            let mut x = 0.;
+            for _ in 0..600 {
+                j.prepare_benefit(&mut run);
+                let at = Conditions {
+                    altitude_m: 1800.,
+                    slope: 0.,
+                    moving: true,
+                    m_tech: 1.,
+                };
+                let speed = run.rt.movement_probe(run.rt.effort(false).0, at).speed_mps;
+                x += speed;
+                let step = ManualInput {
+                    pos: [x, 0., 1800.],
+                    moved_m: speed,
+                    slope: 0.,
+                    surface: Surface::Normal,
+                    difficulty: None,
+                    boost: false,
+                };
+                j.step_with_tracking(&mut run, step, true, false);
+            }
+            let gain = j.discipline_progress(discipline).xp - xp;
+            let legs = run.rt.visible_fatigue().legs;
+            eprintln!(
+                "XP {discipline:?} start={xp} {gain} in 600s = {}/h distance={x:.1} legs={legs:.5}",
+                gain * 6
+            );
+            (x, legs, gain)
+        };
+        let (base, legs, gain) = measure(0);
+        let (expert, trained, _) = measure(122_500);
+        assert!(
+            (150..=210).contains(&(gain * 6))
+                && expert > base
+                && expert < base * 1.12
+                && trained < legs
+        );
+    }
+}

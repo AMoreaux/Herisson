@@ -145,13 +145,10 @@ impl Journey {
         let (discipline, scale) = if snow {
             (Discipline::Alpinism, 20.)
         } else {
-            (
-                match gait {
-                    GaitKind::Run => Discipline::Trail,
-                    GaitKind::Walk => Discipline::Trek,
-                },
-                50.,
-            )
+            match gait {
+                GaitKind::Run => (Discipline::Trail, 50.),
+                GaitKind::Walk => (Discipline::Trek, 25.),
+            }
         };
         let terrain = m_tech(Params::v1(), input.difficulty, input.surface);
         let share = self.eligible_share(input.pos, meters * (1. - ice_share));
@@ -162,7 +159,7 @@ impl Journey {
         let (discipline, rate) = match pitch.technique {
             Technique::SteepIce => (Discipline::Alpinism, 1.),
             Technique::EquippedRock => (Discipline::Climbing, 1.),
-            Technique::ViaFerrata => (Discipline::Climbing, 0.5),
+            Technique::ViaFerrata => (Discipline::Climbing, 0.75),
             Technique::Rappel => (Discipline::Climbing, 0.25),
         };
         // 3D length already includes the vertical component.
@@ -205,7 +202,10 @@ mod tests {
                     j = serde_json::from_value(json!(&j)).unwrap();
                 }
             }
-            assert_eq!(j.discipline_progress(discipline).xp, (meters * 2.) as u32);
+            assert_eq!(
+                j.discipline_progress(discipline).xp,
+                if discipline == Trek { 4 } else { 6 }
+            );
             let before = json!(&j.disciplines);
             assert!(j.discipline_fractions.empty());
             let mut step = flat(100. * meters, 0.);
@@ -237,7 +237,7 @@ mod tests {
             );
             assert_eq!(
                 j.discipline_fractions.0[Trek.slot()],
-                if snowy { 0 } else { 800_000 }
+                if snowy { 0 } else { 600_000 }
             );
         }
     }
@@ -252,7 +252,7 @@ mod tests {
             step.pos[0] = f64::from(i) * 100.;
             j.ground_xp(&step, GaitKind::Walk, 100., 10., 25., Ice::default());
         }
-        assert_eq!(j.discipline_progress(Trek).xp, 60);
+        assert_eq!(j.discipline_progress(Trek).xp, 120);
         assert_eq!(j.discipline_progress(Trail).xp, 0);
     }
 
@@ -262,7 +262,7 @@ mod tests {
         let mut ice = Ice::default();
         ice.sample(50., 20., Need::Piolet);
         j.ground_xp(&flat(100., 100.), GaitKind::Walk, 100., 20., 0., ice);
-        assert_eq!(j.discipline_progress(Trek).xp, 2);
+        assert_eq!(j.discipline_progress(Trek).xp, 4);
         assert_eq!(j.discipline_progress(Alpinism).xp, 8);
         let mut ice = Ice::default();
         ice.sample(100., 0., Need::Crampons);
@@ -290,7 +290,7 @@ mod tests {
             };
             j.pitch_xp(&pitch, pitch.end, 20.);
         }
-        assert_eq!(j.discipline_progress(Climbing).xp, 55);
+        assert_eq!(j.discipline_progress(Climbing).xp, 60);
         assert_eq!(j.discipline_progress(Alpinism).xp, 30);
         assert_eq!(j.discipline_progress(Trek).xp, 0);
     }
