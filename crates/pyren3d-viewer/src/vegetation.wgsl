@@ -157,6 +157,7 @@ fn vs_veg(in: VegIn) -> VegOut {
 
     let model = in.inst_b.w;
     var block_height = select(0.8 + 0.4 * in.inst_a.z, -model, model < 0.0);
+    if material >= 5 { block_height = 1.; }
     if material == 2 && model>=0. { block_height = 0.36+0.66*in.inst_a.z; }
     let tint = srgb_to_linear(in.inst_tint.rgb);
     var world: vec3<f32>;
@@ -346,6 +347,19 @@ fn vs_veg(in: VegIn) -> VegOut {
         out.color = mix(vec3<f32>(0.025,0.074,0.046),vec3<f32>(0.108,0.209,0.072),end)*shade;
     }
     if material == 3 { out.color *= in.part; }
+    if material > 0 && in.part < 0. {
+        let word = u32(-in.part-1.);
+        let rgb = vec3<f32>(vec3<u32>(word,word>>8u,word>>16u)&vec3<u32>(255u))/255.;
+        let albedo = srgb_to_linear(rgb);
+        if material == 2 {
+            let mineral = dot(albedo,vec3<f32>(0.35,0.50,0.15));
+            out.color = mix(tint,vec3<f32>(mineral*1.52)+albedo*0.19,0.64);
+        } else if material == 6 {
+            out.color = albedo*vec3<f32>(1.28,1.68,1.08)+vec3<f32>(0.018,0.046,0.008);
+        } else {
+            out.color = albedo*1.44+vec3<f32>(0.023,0.013,0.007);
+        }
+    }
     if kind == 6 {
         // Preserve the root position for trail and water masks. The last
         // component holds blade height or the flower / shrub material ID.
@@ -395,14 +409,17 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
         let u = (in.local.x-0.5)*2.;
         let v = in.local.y;
         let x = abs(u);
-        let row = (v-x*0.21)*18.+select(0.,0.46,u>0.);
+        let arc = x*x*(0.053+0.026*sin(v*15.));
+        let row = (v-x*0.21-arc)*18.+select(0.,0.46,u>0.);
         let fan = fract(row)-0.5;
         let variation = fract(0.618*floor(row)+in.local.z*0.73);
         let span = max(0.05,1.-0.86*v*v)*(0.57+0.48*variation);
-        let needle = sin(111.*x+fan*4.+variation*18.);
-        let feather = 0.49-0.26*x+0.11*needle+veg.info.y*0.12;
+        let needle = sin((118.+variation*42.)*x+fan*5.+variation*18.);
+        let barb = sin(213.*x-abs(fan)*9.+variation*33.);
+        let feather = 0.39-0.245*x+0.165*needle+0.09*barb+veg.info.y*0.18;
         if x>0.026 && (x>span+0.075*needle || abs(fan)>feather || row<0. || row>18.) {discard;}
-        color *= 0.76+0.38*variation+0.14*needle;
+        color *= 0.79+0.44*variation+0.19*needle;
+        if x<0.012*(1.-v) { color = vec3<f32>(0.12,0.075,0.04); }
     }
     if (kind == 5) {
         // Silhouette of the species, lit with a rounded fake normal.
@@ -618,7 +635,7 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     let direct = lambert * visibility + tail * mix(0.4, 1.0, visibility);
     if material == 3 {
         let tip = smoothstep(0.,1.05,in.local.z);
-        color *= mix(vec3<f32>(0.57,0.66,0.36),vec3<f32>(1.22,1.13,0.82),tip);
+        color *= mix(vec3<f32>(0.43,0.54,0.48),vec3<f32>(1.09,1.04,0.99),tip);
     } else if kind == 6 {
         let tip = smoothstep(-0.15,0.9,in.local.z);
         color *= mix(vec3<f32>(0.18,0.24,0.14),vec3<f32>(1.28,1.14,0.71),tip);
@@ -627,11 +644,25 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
         let surface = in.world.xz+in.world.y*vec2<f32>(0.74,0.53);
         color *= 0.94+0.23*ridge_noise(surface*16.)+0.18*ridge_noise(surface*82.);
     }
+    if ((material == 1 && !crown) || material == 5) && dist < 38. {
+        let along = in.world.xz+in.world.y*vec2<f32>(0.027,0.05);
+        let bark = ridge_noise(along*19.)+0.42*ridge_noise(along*57.+in.world.y*4.);
+        color *= 0.68+0.43*bark;
+        let moss = smoothstep(0.54,0.93,ridge_noise(in.world.xz*4.8+in.world.y*1.42)+0.23*bark);
+        color = mix(color,vec3<f32>(0.065,0.098,0.022),0.54*moss*(1.-smoothstep(0.,0.19,in.local.y)));
+    }
     if material == 2 && dist<28. {
         let q = in.world.xz+vec2<f32>(0.43,-0.79)*in.world.y;
         let vein = ridge_noise(q*8.)+0.3*ridge_noise(q*33.);
         color *= mix(vec3<f32>(0.66,0.68,0.76),vec3<f32>(1.11,1.,0.88),0.5+0.36*vein);
         color *= 1.-0.28*smoothstep(0.31,0.48,abs(vein));
+    }
+    if material == 2 && dist<15. {
+        let p = in.world.xz+vec2<f32>(0.8,0.28)*in.world.y;
+        let patches = ridge_noise(p*4.1)+0.26*ridge_noise(p*57.);
+        let lichen = smoothstep(0.72,0.86,patches)*smoothstep(0.15,0.83,n.y);
+        color = mix(color,color*vec3<f32>(0.92,1.08,0.58),lichen);
+        color *= 1.-0.29*frame.pad1.w;
     }
     if material!=1 && crown && dist<80. {
         let leaf = ridge_noise(in.world.xz*4.2+in.world.y*3.);
@@ -640,14 +671,18 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     var lit = color * leaf_tone * (ambient + frame.sun_light.rgb * direct);
     if material == 3 {
         // A blade transmits sunlight and keeps a bright tip even edge-on.
-        let light = ambient+frame.sun_light.rgb*(0.42+0.49*abs(ndl));
+        let light = ambient+frame.sun_light.rgb*(0.28+0.46*abs(ndl));
         lit = color*light*canopy_shade(in.world,sun);
     }
     if material == 4 {
         let fleck = ridge_noise(in.world.xz*32.);
         lit *= (0.52+0.32*in.local.w+0.16*fleck)*vec3<f32>(0.95,0.94,1.02);
     }
-    if material == 2 || material == 4 {
+    if material == 1 && crown {
+        let transmitted = pow(max(dot(-view_dir,sun),0.),4.);
+        lit += color * frame.sun_light.rgb*(0.14+0.60*transmitted)*visibility;
+    }
+    if material == 2 || material >= 4 {
         lit *= canopy_shade(in.world,sun);
     }
     let fog = fog_amount(in.world);

@@ -13,6 +13,7 @@ use pyren3d_terrain::{
 };
 mod adventure;
 pub(crate) use adventure::storage::StorageClock;
+mod real;
 mod sculpt;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
@@ -40,6 +41,7 @@ pub struct Outfit {
     pub female: bool,
     rappel: bool,
     pub diorama: bool,
+    pub realistic: bool,
     adventure: Option<adventure::Appearance>,
     top: Option<TypeCouche>,
     bottom: Option<TypeCouche>,
@@ -70,6 +72,15 @@ impl Outfit {
             ),
             bottom: Some(TypeCouche::Collant),
             waterproof: index == 0,
+            pack: true,
+            flasks: 2,
+            ..Self::default()
+        }
+    }
+
+    /// Cosmetic kit for unscored free exploration, outside the live inventory.
+    pub fn trail_vest() -> Self {
+        Self {
             pack: true,
             flasks: 2,
             ..Self::default()
@@ -350,7 +361,9 @@ impl Wardrobe {
                 }
                 .rod(Vec3::ZERO, Vec3::Y, 0.015, LIME);
             }
-            if look.diorama {
+            if look.realistic {
+                self.finish_real(&mut mesh, look);
+            } else if look.diorama {
                 self.sculpt(&mut mesh, look);
             }
             return Some(mesh);
@@ -375,7 +388,11 @@ impl Wardrobe {
         self.clothes(&mut mesh, look);
         let mut kit = Kit {
             mesh: &mut mesh,
-            joint: if look.diorama { BAG as u8 } else { self.back },
+            joint: if look.diorama || look.realistic {
+                BAG as u8
+            } else {
+                self.back
+            },
         };
         if look.pack {
             kit.vest(look);
@@ -395,7 +412,9 @@ impl Wardrobe {
                 kit.pole();
             }
         }
-        if look.diorama {
+        if look.realistic {
+            self.finish_real(&mut mesh, look);
+        } else if look.diorama {
             self.sculpt(&mut mesh, look);
         }
         Some(mesh)
@@ -788,6 +807,20 @@ mod tests {
         };
         let dressed = wardrobe.update(look, &mut joints, |_, _| 0.).unwrap();
         let n = dressed.positions.len();
+        assert_eq!(Outfit::trail_vest().flasks, 2);
+        let real = Outfit {
+            realistic: true,
+            ..look
+        };
+        let close = wardrobe.update(real, &mut joints, |_, _| 0.).unwrap();
+        assert!(close.positions.len() > n);
+        assert!(close
+            .indices
+            .iter()
+            .all(|i| (*i as usize) < close.positions.len()));
+        assert!(wardrobe.update(real, &mut joints, |_, _| 0.).is_none());
+        let restored = wardrobe.update(look, &mut joints, |_, _| 0.).unwrap();
+        assert_eq!(restored.positions, dressed.positions);
         assert!(n > base.positions.len());
         assert_eq!(
             [

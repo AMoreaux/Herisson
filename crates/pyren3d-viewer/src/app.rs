@@ -370,7 +370,12 @@ async fn boot() -> Result<(), String> {
         overlay::wire_mode_switch(&document);
         overlay::sync_mode(CameraMode::Flight);
         app_map::wire(&document);
-        relief::wire(&document, relief_state.quality, relief_state.level);
+        relief::wire(
+            &document,
+            relief_state.quality,
+            relief_state.level,
+            canvas.has_attribute("data-mobile-map"),
+        );
         crate::ortho::wire(&document);
         crate::lighting::wire(&document);
         if !solo {

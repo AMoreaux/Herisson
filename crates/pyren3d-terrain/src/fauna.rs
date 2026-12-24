@@ -846,6 +846,12 @@ mod tests {
                 let mut parts = Vec::new();
                 anatomy::pose(a, Vec3::ZERO, Vec3::Y, 0.5, detail, &mut parts);
                 assert!(parts.len() > 10);
+                if detail {
+                    let mut close = Vec::new();
+                    anatomy::close_pose(a, Vec3::ZERO, Vec3::Y, 0.5, &mut close);
+                    assert!(close.len() > parts.len() && close.len() < 200);
+                    parts.extend(close);
+                }
                 for part in parts {
                     for axis in [part.x, part.y, part.z] {
                         assert!(axis.iter().all(|n| n.is_finite()));

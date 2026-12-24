@@ -5,7 +5,7 @@
 //! Instance data lives in a vertex buffer (no storage buffers), the
 //! per-draw parameters in a 256-byte-aligned uniform buffer, each list is
 //! bound with a byte offset into the instance buffer (no base instance). One
-//! draw call per model × LOD: at most 37 (≤ 40 in the spec).
+//! draw call per model × LOD: at most 40, including close-range props.
 
 use std::borrow::Cow;
 
@@ -46,7 +46,8 @@ pub const MESH_PINE: usize = MESH_BLADES + 1;
 pub const MESH_DISTANT_PINE: usize = MESH_PINE + 2;
 pub const MESH_GRANITE: usize = MESH_DISTANT_PINE + 2;
 pub const MESH_MEADOW: usize = MESH_GRANITE + 3;
-const MESH_COUNT: usize = MESH_MEADOW + 1;
+pub const MESH_NATURE: usize = MESH_MEADOW + 1;
+const MESH_COUNT: usize = MESH_NATURE + 5;
 
 /// What the shader does with a draw (`info.x`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -167,6 +168,8 @@ pub fn all_meshes() -> Vec<VegMesh> {
     }
     out.extend((0..3).map(crate::cinema::granite));
     out.push(crate::cinema::meadow());
+    out.extend(crate::nature::models());
+    out.push(crate::nature::marker());
     debug_assert_eq!(out.len(), MESH_COUNT);
     out
 }

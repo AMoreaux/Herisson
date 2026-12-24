@@ -90,12 +90,20 @@ fn wire_detail(document: &Document) {
     change.forget();
 }
 
+/// Ultra and Cinematic share the detailed meshes. Density and distance
+/// are controlled separately so Ultra can keep the lighter ground grid.
+pub fn detailed_landscape() -> bool {
+    landscape() == Landscape::Realistic && detail() != Detail::Standard
+}
+
 pub fn diorama() -> bool {
     landscape() == Landscape::Diorama
 }
 
-pub fn wire(document: &Document, quality: Quality, level: u8) {
-    wire_detail(document);
+pub fn wire(document: &Document, quality: Quality, level: u8, mobile: bool) {
+    if !mobile {
+        wire_detail(document);
+    }
     if let (Some(styles), Some(illustrated), Some(diorama), Some(realistic)) = (
         document.get_element_by_id("landscape-style"),
         input(document, "illustre"),
@@ -105,13 +113,14 @@ pub fn wire(document: &Document, quality: Quality, level: u8) {
         const KEY: &str = "pyren3d.landscape";
         let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
         let read = |key| storage.as_ref()?.get_item(key).ok().flatten();
-        let initial = Landscape::from_storage(
-            parameter("style")
-                .filter(|s| s == "realiste")
-                .or_else(|| read(KEY))
-                .as_deref(),
+        realistic.set_disabled(mobile);
+        let initial = Landscape::for_device(
+            parameter("style").as_deref(),
+            read(KEY).as_deref(),
             read("pyren3d.diorama").as_deref() == Some("true"),
+            mobile,
         );
+
         illustrated.set_checked(initial == Landscape::Illustrated);
         diorama.set_checked(initial == Landscape::Diorama);
         realistic.set_checked(initial == Landscape::Realistic);
@@ -125,6 +134,9 @@ pub fn wire(document: &Document, quality: Quality, level: u8) {
                 return;
             };
             let value = radio.value();
+            if mobile && value == "realiste" {
+                return;
+            }
             let next = Landscape::from_storage(Some(&value), false);
             LANDSCAPE.with(|v| v.set(next));
             if let Some(body) = &body {

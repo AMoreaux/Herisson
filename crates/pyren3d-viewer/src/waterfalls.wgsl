@@ -68,6 +68,12 @@ fn fs_fall(in:FallOut)->@location(0) vec4<f32> {
         let impact = smoothstep(0.62,1.,uv.y+0.12*spray);
         whiteness=clamp(0.28+0.38*streaks+0.22*spray+0.42*thread+0.63*impact,0.,1.);
     }
+    if !cretes() {
+        let filaments = ridge_noise(uv*vec2<f32>(53.,11.)-vec2<f32>(0.,t*12.));
+        let beam = pow(max(0.,dot(normalize(in.world-frame.camera_pos.xyz),frame.sun_dir.xyz)),6.);
+        whiteness = clamp(whiteness+filaments*0.19+beam*0.15,0.,1.);
+        alpha *= 0.87+0.13*filaments;
+    }
     let froth = mix(vec3<f32>(0.018,0.32,0.43),vec3<f32>(0.90,0.98,1.),whiteness);
     let light = select(frame.ambient.rgb+0.62*frame.sun_light.rgb, vec3<f32>(1.), cretes());
     let color = select(froth*light,ridge_tone(froth),cretes());
