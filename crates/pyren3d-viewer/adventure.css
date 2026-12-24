@@ -130,6 +130,11 @@ body:not([data-adventure]) #av-quick,
   background: #020a13a6;
   backdrop-filter: blur(4px);
 }
+/* Avoid resampling the 3D canvas while scrolling the journal. */
+#av-dialog::backdrop {
+  background: #020a13c2;
+  backdrop-filter: none;
+}
 .av-dialog header,
 .av-dialog footer {
   flex: none;
