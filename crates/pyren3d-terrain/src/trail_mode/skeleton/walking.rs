@@ -45,6 +45,7 @@ impl WalkContacts {
         i: usize,
         frame: WalkFrame,
         inverse: Mat4,
+        activity: f32,
         ground: &impl Fn(f32, f32) -> f32,
     ) -> Shoe {
         let t = (frame.phase + 0.5 * i as f32).fract();
@@ -56,6 +57,9 @@ impl WalkContacts {
         let mut yaw = 0.;
         let mut lock = 0.;
         let plant = &mut self.plants[i];
+        if activity == 0. {
+            *plant = None;
+        }
         if let Some(p) = *plant {
             let at = inverse.transform_point3(p.origin);
             let dir = inverse.transform_vector3(p.forward);
@@ -73,14 +77,24 @@ impl WalkContacts {
             }
         }
         base.z += swing * frame.stride;
-        let heading = Quat::from_rotation_y(yaw);
+        // Settle into a slightly staggered stance before sampling the sole.
+        // At rest neither the previous swing nor the idle clip steers a boot.
+        let walking = base;
+        if activity < 1. {
+            // Give the uphill knee room by setting its foot a little ahead.
+            let x = side * 0.115;
+            let rise = ground(x, 0.) - ground(-x, 0.);
+            let rest = Vec3::new(x, 0., 0.02 + (0.65 * rise).clamp(-0.06, 0.12));
+            base = rest.lerp(walking, activity);
+        }
+        let heading = Quat::from_rotation_y(yaw * activity + side * 0.08 * (1. - activity));
         let sample = |x, z| {
             let p = base + heading * Vec3::new(x, 0., z);
             ground(p.x, p.z)
         };
         let front = sample(0., TOE.z);
         let back = sample(0., HEEL.z);
-        let fly = smoothstep(0.50, 0.74, t) - smoothstep(0.74, 1., t);
+        let fly = activity * (smoothstep(0.50, 0.74, t) - smoothstep(0.74, 1., t));
         let rise = (front - back) / (TOE.z - HEEL.z);
         let mut grade = rise.atan();
         let mut bank = ((sample(0.09, 0.08) - sample(-0.09, 0.08)) / 0.18).atan();
@@ -91,12 +105,13 @@ impl WalkContacts {
         let mut retreat =
             ((front - room) / rise.max(0.6)).clamp(0., 0.26) * smoothstep(0.6, 0.8, rise);
         if let Some(p) = *plant {
+            lock *= activity;
             retreat += (p.retreat - retreat) * lock * (1. - smoothstep(0.20, 0.53, t));
             grade += (p.grade - grade) * lock;
             bank += (p.bank - bank) * lock;
-        } else if t < 0.50 {
+        } else if t < 0.50 && activity > 0. {
             *plant = Some(Plant {
-                origin: frame.model.transform_point3(base),
+                origin: frame.model.transform_point3(walking),
                 forward: frame.model.transform_vector3(Vec3::Z),
                 grade,
                 bank,
@@ -112,7 +127,7 @@ impl WalkContacts {
         let support = heading
             * Quat::from_rotation_z(bank.clamp(-0.21, 0.21) * (1. - 0.87 * fly))
             * Quat::from_rotation_x((-grade).clamp(-0.13, 0.46) * (1. - fly));
-        let tilt = support * Quat::from_rotation_x(roll - heel);
+        let tilt = support * Quat::from_rotation_x((roll - heel) * activity);
         let heel_weight = 1. - smoothstep(0.14, 0.18, t) + smoothstep(0.7, 0.95, t);
         let pivot = TOE.lerp(HEEL, heel_weight);
         let mut ankle = base + support * pivot - tilt * pivot;
@@ -135,7 +150,20 @@ impl WalkContacts {
         &mut self,
         rig: &Rig,
         pose: &mut Pose,
+        frame: WalkFrame,
+        ground: impl Fn(f32, f32) -> f32,
+    ) {
+        self.fit_transition(rig, pose, frame, 1., ground);
+    }
+
+    /// Blend the two foot targets before solving the legs. Interpolating
+    /// already-solved knees and ankles can put the soles through the slope.
+    pub fn fit_transition(
+        &mut self,
+        rig: &Rig,
+        pose: &mut Pose,
         mut frame: WalkFrame,
+        activity: f32,
         ground: impl Fn(f32, f32) -> f32,
     ) {
         let inverse = frame.model.inverse();
@@ -155,14 +183,14 @@ impl WalkContacts {
                     old.stride + (frame.stride - old.stride) * (1. - (-12. * frame.dt).exp());
             }
         }
-        let shoes = [0, 1].map(|i| self.shoe(i, frame, inverse, &ground));
+        let shoes = [0, 1].map(|i| self.shoe(i, frame, inverse, activity, &ground));
         let g = rig.globals(pose);
         let at = |i: usize| g[i].w_axis.truncate();
         // Transfer weight over the planted shoe. Limit lowering by the
         // longer reach, and ease the return after the trailing toe lifts.
         let uphill = smoothstep(0., 0.58, ground(0., 0.5) - ground(0., -0.5));
         let mut shift = Vec3::new(0., 0.082 * uphill, 0.055 * uphill)
-            + Vec3::X * (0.012 * (frame.phase * std::f32::consts::TAU).sin());
+            + Vec3::X * (0.012 * activity * (frame.phase * std::f32::consts::TAU).sin());
         let mut drop = 0f32;
         for (leg, shoe) in rig.legs.iter().zip(shoes) {
             let hip = at(leg.thigh);

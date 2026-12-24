@@ -2064,6 +2064,46 @@ mod tests {
     }
 
     #[test]
+    fn walking_stops_with_both_soles_on_the_cross_slope() {
+        let (_, rig) = rig();
+        for cross in [-0.8, 0., 0.8] {
+            let ground = |x: f32, _: f32| cross * x;
+            let mut walk = WalkContacts::default();
+            let mut resting = [None; 2];
+            for frame in 0..60 {
+                let t = frame as f32 / 60.;
+                let mut pose = rig.blend(AnimWeights::IDLE, [t; 4]);
+                walk.fit_transition(
+                    &rig,
+                    &mut pose,
+                    WalkFrame {
+                        model: Mat4::IDENTITY,
+                        dt: 1. / 60.,
+                        phase: t,
+                        stride: 0.94,
+                    },
+                    (1. - 4. * t).max(0.),
+                    ground,
+                );
+                if frame < 24 {
+                    continue;
+                }
+                let skin = rig.skin_matrices(&pose);
+                let ankles = rig.ankles(&pose);
+                for (i, leg) in rig.legs.iter().enumerate() {
+                    let tilt = Mat4::from_cols_array(&skin[leg.foot]);
+                    assert!(tilt.x_axis.y.abs() < 0.22);
+                    let edge = walking::TOE + Vec3::X * (0.05 * cross.signum());
+                    let toe = ankles[i] + tilt.transform_vector3(edge);
+                    assert!(toe.distance(*resting[i].get_or_insert(toe)) < 0.0001);
+                    assert!((toe.y - ground(toe.x, toe.z)).abs() < 0.005);
+                    assert!(ankles[i].y - ground(ankles[i].x, ankles[i].z) < 0.205);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn walking_leans_into_bends_without_steering_the_feet_or_the_head() {
         let (_, rig) = rig();
         let base = rig.blend(target_weights(1., 0.), [0.25; 4]);
