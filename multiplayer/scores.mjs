@@ -190,14 +190,18 @@ function valid(p, team) {
   );
 }
 
-export function acceptProofs(db, owner, write, group, prior) {
+export function acceptProofs(db, owner, write, group, prior, checkpoints) {
   let accepted = 0;
   if (group.team === 1) {
     for (const p of write.proofs) if (valid(p, 1)) accepted += save(db, p, [owner]);
-    return accepted;
+    return { accepted };
   }
-  const key = "proof:" + group.roster;
-  const proof = db.get(key) ?? { tracks: {}, links: {}, invalid: 0, arrivals: {} };
+  // The last committed player carries the shared evidence. Compare commit
+  // order, never player revisions or replay timestamps (responses can race).
+  const epoch = group.roster;
+  const last = checkpoints.reduce((best, c) => (!best || c.seq > best.seq ? c : best), null);
+  const proof = last?.proof ??
+    db.get("proof:" + epoch) ?? { tracks: {}, links: {}, invalid: 0, arrivals: {} };
   evidence(proof, owner, write, group, prior);
   // A summit and a traverse may finish in the same replay batch.
   proof.pending ??= {};
@@ -240,8 +244,7 @@ export function acceptProofs(db, owner, write, group, prior) {
     accepted += save(db, slowest, group.owners);
     delete proof.pending[kind];
   }
-  db.put(key, proof);
-  return accepted;
+  return { accepted, checkpoint: { epoch, seq: (last?.seq ?? 0) + 1, proof } };
 }
 
 const visible = (r) => r.owners.every((o) => r.votes.includes(o));

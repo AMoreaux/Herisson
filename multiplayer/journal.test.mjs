@@ -630,7 +630,8 @@ test("only consecutive metres on the same glacier raise the local minimum", () =
 });
 
 test("the party measures its own glacier strides and rejects jumps before updating the counter", () => {
-  const owner = id(), avatar = id();
+  const owner = id(),
+    avatar = id();
   const db = {
     online: new Map([[owner, { id: avatar }]]),
     teams: [{ members: [{ owner, id: avatar, x: 3200, y: -2400 }], offers: [] }],
@@ -649,6 +650,115 @@ test("the party measures its own glacier strides and rejects jumps before updati
   assert.equal(db.teams[0].members[0].metresOnIce, 4);
   assert.equal(response.minimum, 2);
   assert(!("metresOnIce" in response.members[0]));
+});
+
+test("one SQLite change per rope batch across restarts, retries and roster rotation", async (t) => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { Journal } = await import("./session.mjs");
+  const { depart } = await import("./teams.mjs");
+  const sql = new DatabaseSync(":memory:");
+  t.after(() => sql.close());
+  const ctx = {
+    getWebSockets: () => [],
+    storage: {
+      sql: {
+        exec: (query, ...args) => {
+          const rows = sql.prepare(query).all(...args);
+          return { toArray: () => rows };
+        },
+      },
+      transactionSync(fn) {
+        sql.exec("BEGIN");
+        try {
+          const result = fn();
+          sql.exec("COMMIT");
+          return result;
+        } catch (error) {
+          sql.exec("ROLLBACK");
+          throw error;
+        }
+      },
+    },
+  };
+  const changes = () => sql.prepare("SELECT total_changes() AS n").get().n;
+  const owners = Array.from({ length: 4 }, () => id());
+  const epoch = id(),
+    lease = { hash: id(), session: id(), until: Date.now() + 90000 };
+  const display = { equipment: { harness: true, rope: true }, position: [0, 0] };
+  const restart = () => {
+    const db = new Journal(ctx, {});
+    for (const owner of owners) db.online.set(owner, lease);
+    for (const m of db.teams[0]?.members ?? []) m.seen = Date.now();
+    return db;
+  };
+  let db = restart();
+  db.put("auth:" + lease.hash, {});
+  db.put("teams", [
+    {
+      epoch,
+      offers: [],
+      members: owners.map((owner) => ({
+        id: id(),
+        owner,
+        tied: true,
+        harness: true,
+        rope: true,
+        allowed: true,
+        x: 0,
+        y: 0,
+      })),
+    },
+  ]);
+  db.put("proof:" + epoch, { tracks: {}, links: {}, invalid: 42, pending: {} });
+  for (const owner of owners) {
+    db.put("save:" + owner, { id: id() });
+    db.put("lease:" + owner, lease);
+    db.put("live:" + owner, { revision: 0, display });
+  }
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    const { row, body } = JSON.parse(options.body);
+    assert.equal(row.checkpoint, undefined);
+    assert.equal(row.team, 4);
+    const at = (body.revision + 1) * 3500;
+    const positions = Array.from({ length: 35 }, (_, i) => [at - 3400 + i * 100, 1.123456789, 2.123456789]);
+    return Response.json({
+      ...body,
+      team: row.team,
+      roster: row.roster,
+      previous: "private",
+      display,
+      at,
+      positions,
+      proofs: [],
+    });
+  });
+  const before = changes();
+  for (let n = 0; n < 240; n++) {
+    db = restart();
+    const owner = owners[n % 4];
+    const body = { op: "walk", nonce: id(), revision: Math.floor(n / 4) };
+    const result = await db.verify(owner, body, lease);
+    assert.equal(result.checkpoint, undefined);
+    assert.deepEqual(await db.verify(owner, body, lease), result);
+    const checkpoint = db.get("live:" + owner).checkpoint;
+    assert.equal(checkpoint.seq, n + 1);
+    assert.equal(checkpoint.proof.invalid, 42);
+    assert.equal(Object.keys(checkpoint.proof.tracks).length, Math.min(n + 1, 4));
+  }
+  assert.equal(changes() - before, 240);
+  const key = "live:" + owners[0];
+  const snapshot = db.get(key);
+  snapshot.previous = "a".repeat(520000);
+  const baseline = changes();
+  db.put(key, snapshot);
+  assert.equal(changes() - baseline, 1);
+  snapshot.previous = "雪".repeat(650000);
+  db.put(key, snapshot);
+  assert(db.read(key).startsWith("#"));
+  assert.deepEqual(db.get(key), snapshot);
+  db.atomic(() => depart(db, owners[0]));
+  assert.equal(db.get("proof:" + epoch), undefined);
+  for (const owner of owners) assert.equal(db.get("live:" + owner).checkpoint, undefined);
 });
 
 // Same one-second real-time boundaries as Rust and PostgreSQL.
