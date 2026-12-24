@@ -447,6 +447,7 @@ function outings(s, selection) {
         <svg viewBox="0 0 200 34" aria-label="Profil"><polyline fill="none" stroke="currentColor" points="${activityProfile(recording.profile)}"/></svg>`
         : `<small>${r ? "Bilan" : "Trace GPS"} · ${date(r?.at ?? t?.end_s ?? 0)}</small>`}
       ${t ? actions(mapLink(s, String(i)), replay(s, t, String(i))) : ""}
+      ${recording ? xpGains(recording.xp) : ""}
       ${r ? reportDetails(r, j, selected === manual.length) : ""}
     </article></div>` : note("Tes sorties terminées apparaîtront ici.")}
     ${history.length ? metric(head("Secours", j.rescues), head("Sans secours", j.completed), head("Record", metres(j.longestM))) : ""}
@@ -524,8 +525,47 @@ function returnWarning(j) {
   return j.pendingReturn ? note("Secours ou décès · prime de retour annulée (" + drops(j.pendingReturn) + ").") : "";
 }
 
+function xpGains(xp) {
+  if (!xp) return "";
+  const names = { trail: "Trail", trek: "Trek", climbing: "Escalade", alpinism: "Alpinisme" };
+  const earned = Object.keys(names).filter(k => xp[k] > 0);
+  return earned.length ? "<h3>Expérience gagnée</h3>" +
+    earned.map(k => row(names[k], "+" + num(xp[k]) + " XP")).join("") : "";
+}
+
+function conditioning(items) {
+  if (!items?.length) return "";
+  return "<h3>Condition physique</h3>" +
+    note("30 min par jour au maximum. La seconde moitié de chaque jauge réduit la fatigue. Après 3 jours sans pratique, la forme baisse et les niveaux restent acquis.") +
+    items.map(({ name, value, max }) => {
+      const hint = name === "Force" ? "Pente dès 10 % ou paroi" : name === "Acclimatation" ? "Dès 2 300 m" : "Marche, course ou paroi";
+      return `<div class="av-skill">${row(name, value > max / 2 ? "Bonus actif" : "En préparation")}
+        <progress aria-label="${esc(name)}" max="${max}" value="${value}"></progress>
+        <small>${hint}</small></div>`;
+    }).join("");
+}
+
+function experience(disciplines, compact = false) {
+  if (!disciplines?.length) return "";
+  return "<h3>Expérience</h3>" + disciplines.map(d => {
+    const title = row(d.name, d.grade + " · Niv. " + d.level);
+    if (compact) return title;
+    const max = d.next == null ? 1 : d.next - d.start;
+    const value = d.next == null ? 1 : d.xp - d.start;
+    const hint = d.next == null ? "Niveau maximum" : "Encore " + num(d.next - d.xp) + " XP";
+    const techniques = d.techniques || [];
+    const count = techniques.filter(t => t.level <= d.level).length;
+    const list = techniques.length ? `<details><summary>Techniques · ${count} / ${techniques.length}</summary>
+      ${techniques.map(t => row(t.name, t.level <= d.level ? "Acquise" : "Niv. " + t.level)
+        + `<small>${esc(t.incident)} · arrêt de ${num(t.stop)} s</small>`).join("")}</details>` : "";
+    return `<div class="av-skill">${title}
+      <progress aria-label="${esc(d.name)} · ${hint}" max="${max}" value="${value}"></progress>
+      <small>${num(d.xp)} XP · ${hint}</small>${list}</div>`;
+  }).join("");
+}
+
 function reportDetails(t, j, latest) {
-  return training(t, j.skills) +
+  return xpGains(t.xp) + training(t, j.skills) +
     (latest ? nextRank(j.skills) : "") +
     (t.returnPaid ? row("Retour autonome · inclus dans les gains", "+" + drops(t.returnPaid)) : "") +
     (t.returnLost ? row("Prime de retour annulée", drops(t.returnLost)) : "") +
@@ -630,6 +670,8 @@ export function renderBook(view, s, gear = {}, command) {
       return (
         metric(head("VO₂ max", j.vo2max), head("Au réveil", j.nextVo2max), head("Actif", clock(j.activeS))) +
         guideCard(j, true) +
+        experience(j.disciplines) +
+        conditioning(j.conditioning) +
         "<h3>Neuf aptitudes</h3>" +
         note("Les rangs acquis s’appliquent après un sommeil complet.") +
         skillRows(j.skills) +
@@ -820,6 +862,7 @@ function character({ avatar, journey: j, pack, here }) {
     <div class="av-character-info">
       ${metric(head("Eau", num(pack.waterMl) + " ml"), head("Charge", num(pack.massG) + " g"))}
       ${main("pack", here?.guarded ? "Équipement" : "Mon sac")}
+      ${experience(j.disciplines, true)}
       ${active.length ? "<h3>Points forts</h3>" + active.map(skill => row(skill.name, "Rang " + skill.active)).join("") : ""}
       ${menu(["athlete", "feats", "people"])}
       ${pack.zoom ? actions(button("sight", "Jumelles ×" + pack.zoom)) : ""}

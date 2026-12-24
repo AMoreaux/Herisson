@@ -892,9 +892,28 @@ Le [calcul des gains](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey.
 
 Le [barème des découvertes](../crates/pyren3d-terrain/src/sortie/sim/aventure/rewards.rs) accorde 25 gouttes par nouvelle espèce, 20 par lac, 30 par refuge, cabane ou gîte et 40 par col. Un sommet rapporte 60 gouttes sous 2 500 m, 100 à partir de 2 500 m, 150 à partir de 3 000 m ou 250 pour un sommet légendaire. La première ascension en cordée de chaque sommet ajoute 30 gouttes par joueur. Suivre une destination avant sa découverte ajoute 30 à 100 gouttes. Revenir un autre jour du jeu rapporte 20 % du montant de base, une fois par jour et par lieu.
 
+### Condition physique
+
+Dans **Mes aptitudes**, trois jauges suivent la pratique récente. Une jauge pleine indique la meilleure forme. Chaque seconde de déplacement à pied ou en paroi entraîne l’endurance. Une pente d’au moins 10 % en valeur absolue ou une progression en paroi entraîne aussi la force. À partir de 2 300 m, le déplacement entraîne également l’acclimatation.
+
+Chaque jauge retient au maximum 30 minutes par jour UTC du calendrier du jeu et 7 heures au total. Au-delà de 3 h 30, le bénéfice augmente progressivement. À pleine jauge, la cible de fatigue aiguë des jambes et des bras baisse de 5 % grâce à la force. Celle du cardio baisse de 3 % grâce à l’endurance et jusqu’à 2 % supplémentaires selon le manque d’oxygène et l’acclimatation. Ces valeurs sont des choix d’équilibrage du jeu.
+
+Dès le quatrième changement de jour sans pratiquer la composante, sa jauge perd 15 minutes par jour. Reprendre une sauvegarde recalcule ce solde sans cumuler deux fois la perte. L’expérience et les techniques restent acquises.
+
 ### Expérience par discipline
 
-Le [moteur d’expérience](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/disciplines.rs) distingue le trail, le trek, l’escalade et l’alpinisme. Chaque discipline commence au niveau 1 avec 0 XP. Cette première version prépare la sauvegarde. Les déplacements ne rapportent pas encore de points et ces niveaux ne modifient ni les jauges, ni les aptitudes, ni le statut du personnage.
+**Personnage** résume tes quatre niveaux personnels. Dans **Mes aptitudes**, chaque barre mesure la progression dans le niveau courant. Son libellé indique le total acquis et les points manquants. **Journal** détaille les gains des sorties enregistrées et des bilans de nuit ou de secours. Les deux vues peuvent décrire les mêmes pas. Une pause de l’enregistrement suspend le décompte de la trace, tandis que le personnage continue à progresser s’il marche. Le panneau de suivi affiche séparément les points vérifiés.
+
+Le [moteur d’expérience](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/disciplines.rs) distingue le trail, le trek, l’escalade et l’alpinisme. Chaque discipline commence au niveau 1 avec 0 XP. Les [gains](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/disciplines/practice.rs) suivent les déplacements effectivement simulés, y compris au GPS. Une pause, une baignade, une tentative bloquée ou la simple consultation d’un itinéraire ne rapporte rien. Accélérer le temps ne multiplie pas les gains par mètre.
+
+- Sur terre, le moteur attribue 20 XP par kilomètre au trail en course et 40 XP par kilomètre au trek en marche. L’allure physiologique détermine la discipline. L’animation à 5 km/h reste indépendante.
+- Chaque mètre de montée filtrée ajoute 5 m au calcul, chaque mètre de descente en ajoute 2. Le coefficient technique du sentier et du sol s’applique ensuite. Sur un sentier facile, 1 km et 100 m de montée rapportent donc 30 XP en course ou 60 XP en marche.
+- Sur la neige de haute montagne détectée par le moteur, le même calcul rapporte 50 XP par kilomètre à l’alpinisme. Sur glacier, seuls les mètres traversés comptent à raison de 100, 150 ou 200 XP par kilomètre selon le besoin en crampons ou en piolet. Le dénivelé est réparti au prorata sur un pas mixte. Chaque carré glaciaire de 10 m crédite jusqu’à 20 m par sortie dans la mémoire des 1 024 cases récentes.
+- En paroi, la distance en trois dimensions inclut déjà la verticale. Un mètre vaut 1 XP en escalade sur rocher, 0,75 en via ferrata, 0,25 en rappel et 1 en alpinisme sur glace raide. La difficulté de la longueur multiplie ces valeurs par un facteur compris entre 1 et 2. Aucun gain de marche ou de course ne s’y ajoute.
+
+Hors glacier, le moteur limite les allers-retours sur place. Dans chaque cube de 50 m, les 150 premiers mètres rapportent tous les points, les 150 suivants un quart, puis le gain cesse. La sortie garde les 64 dernières cases enregistrées, y compris après reconnexion. La hauteur distingue les longueurs superposées.
+
+En suivi vérifié, le serveur recalcule les gains sur les seuls déplacements acceptés. Les totaux du suivi restent distincts de la sauvegarde personnelle. Reprendre le suivi conserve sa progression. Demander un nouveau départ vérifié crée une nouvelle partie vérifiée.
 
 Le passage au niveau suivant coûte 100 XP multipliés par le niveau actuel. Le niveau 2 demande donc 100 XP au total et le niveau 3 en demande 300. Chaque discipline plafonne à 122 500 XP au niveau 50.
 
@@ -906,7 +925,13 @@ Le passage au niveau suivant coûte 100 XP multipliés par le niveau actuel. Le 
 | Expert | 30 à 39 | 43 500 |
 | Maître | 40 à 50 | 78 000 |
 
-La sauvegarde locale et le point de reprise privé du serveur conservent uniquement les quatre totaux dans `journey.disciplines`. Le moteur en déduit les niveaux, les grades et les seuils. Tant que les quatre totaux sont nuls, le champ reste absent. Les anciennes aventures conservent leurs acquis sans conversion des aptitudes existantes en XP.
+À partir du niveau 10, la maîtrise réduit progressivement le coût de progression et la sollicitation musculaire dans la discipline pratiquée. Au niveau 50, la réduction du coût atteint 8 points en course et en marche, 5 sur neige ou glacier. La part du coût liée au portage baisse jusqu’à 15 % en trek et 8 % en alpinisme. La masse réelle du sac reste inchangée. Sur le terrain, la charge des jambes baisse au maximum de 10 % ou de 15 % en alpinisme. En paroi, la sollicitation des bras baisse jusqu’à 15 %, celle des jambes aussi sur glace raide. Ces coefficients de jeu ne représentent pas des mesures physiologiques réelles.
+
+Dans **Mes aptitudes**, déplie **Techniques** sous une discipline pour voir les réponses disponibles et les prochains déblocages. Douze techniques raccourcissent certains arrêts. Par exemple, au niveau 2 d’alpinisme, le contrôle des fixations immobilise le personnage 35 secondes au lieu de 55. La réponse apparaît seulement si l’incident survient. En suivi vérifié, les techniques proposées dépendent du niveau du serveur lors de l’incident.
+
+La maîtrise réduit certains risques de faux pas, sans supprimer les chutes de pierres, les obligations de matériel ni les limites de cordée. Les effets restent réservés au mode Aventure.
+
+La sauvegarde locale et le point de reprise privé du serveur conservent les points entiers dans `journey.disciplines` et les fractions dans `journey.discipline_fractions`, au millionième de point près. Le moteur en déduit les niveaux, les grades et les seuils. Tant que les quatre totaux sont nuls, le champ reste absent. Les anciennes aventures conservent leurs acquis sans conversion des aptitudes existantes en XP.
 
 ## Explorer et se retrouver
 

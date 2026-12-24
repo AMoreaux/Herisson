@@ -79,6 +79,8 @@ impl Rest {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Report {
+    #[serde(default, skip_serializing_if = "disciplines::Disciplines::empty")]
+    xp: disciplines::Disciplines,
     at: f64,
     distance_m: f64,
     ascent_m: f64,
@@ -626,6 +628,7 @@ impl Journey {
             }
         });
         self.history.push(Report {
+            xp: self.outing.xp.clone(),
             progress,
             return_paid: self.outing.return_paid,
             return_lost: if interrupted {

@@ -634,3 +634,29 @@ test("une empreinte différente ne permet jamais de réutiliser un état privé"
   await journal("valid", read);
   await assert.rejects(journal("valid", read));
 });
+
+test("le rejeu vérifie les quatre totaux privés et refuse les gains impossibles", () => {
+  const batch = { protocol: 1, inputs: [{ aim: [1, 2] }], team: 1, trip: "test", roster: "" };
+  const reply = replyFor(batch);
+  const state = JSON.parse(reply.saved);
+  const xp = { trail: 1, trek: 0, climbing: 0, alpinism: 0 };
+  state.journey.disciplines = xp;
+  reply.saved = JSON.stringify(state);
+  assert.throws(() => checkReply(batch, reply));
+  reply.display.disciplines = xp;
+  checkReply(batch, reply);
+  assert.throws(() => checkReply({ ...batch, inputs: [{ rest: 1 }] }, reply));
+  batch.previous = reply.saved;
+  for (const invalid of [{ trail: 0 }, { trek: 33 }, { climbing: -1 }, { level: 50 }, { alpinism: 0.1 }]) {
+    state.journey.disciplines = reply.display.disciplines = { ...xp, ...invalid };
+    reply.saved = JSON.stringify(state);
+    assert.throws(() => checkReply(batch, reply));
+  }
+  const empty = { ...batch, inputs: [] };
+  const resumed = replyFor(empty);
+  state.journey.disciplines = resumed.display.disciplines = { ...xp, trek: 1 };
+  const restored = JSON.parse(resumed.saved);
+  restored.journey = state.journey;
+  resumed.saved = JSON.stringify(restored);
+  assert.throws(() => checkReply(empty, resumed));
+});

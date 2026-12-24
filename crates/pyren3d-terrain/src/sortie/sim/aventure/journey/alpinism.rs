@@ -116,9 +116,10 @@ impl Journey {
             _ => 1.,
         };
         let conditions = self.environment.wall_visibility_and_wind();
+        let mastery = self.wall_mastery(technique);
         (
             speed * conditions * self.events.wall_speed(clock),
-            1. - economy * 0.035,
+            (1. - economy * 0.035) * (1. - 0.15 * mastery),
         )
     }
 
@@ -133,9 +134,15 @@ impl Journey {
             return;
         }
         self.practice.earn(pitch.technique, step.travelled_3d_m);
+        self.pitch_xp(pitch, step.position, step.travelled_3d_m);
         if !following && step.remaining_3d_m > 0. {
-            self.events
-                .wall_incident(run, self.environment, pitch, self.practice.levels(3));
+            self.events.wall_incident(
+                run,
+                self.environment,
+                pitch,
+                self.practice.levels(3),
+                self.wall_mastery(pitch.technique),
+            );
         }
     }
 }

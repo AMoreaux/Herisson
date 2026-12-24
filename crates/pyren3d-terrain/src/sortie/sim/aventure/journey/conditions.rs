@@ -1,4 +1,5 @@
 use super::super::pack::{Pack, RouteGear};
+use super::disciplines::practice::Ice;
 use super::*;
 use crate::{
     physio::{
@@ -529,9 +530,11 @@ impl Journey {
             .chain(self.events.cap(run.clock_s))
             .chain(env.walk.map(|w| w.speed))
             .reduce(f64::min);
+        self.prepare_benefit(run);
     }
 
-    pub(super) fn advance_crossing(&mut self, from: XY, to: XY, walking: bool) {
+    pub(super) fn advance_crossing(&mut self, from: XY, to: XY, walking: bool) -> Ice {
+        let mut ice = Ice::default();
         let map = reference();
         let step = stride(from, to);
         self.crossing.probe(map, from, 0.);
@@ -542,12 +545,13 @@ impl Journey {
                     winter: Winter::Glacier,
                     theta_deg: f64::from(c.terrain & 127),
                 };
-                self.practice.glacier_step(
-                    self.outing.credit(point, step),
-                    need_at(&Params::v1().materiel, ground),
-                );
+                let eligible = self.outing.credit(point, step);
+                let need = need_at(&Params::v1().materiel, ground);
+                self.practice.glacier_step(eligible, need);
+                ice.sample(step, eligible, need);
             }
         }
+        ice
     }
 
     /// The local trace starts at the last solo point. If an obligation

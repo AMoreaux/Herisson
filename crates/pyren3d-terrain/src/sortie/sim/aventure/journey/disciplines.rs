@@ -1,5 +1,7 @@
 //! Lifetime discipline XP. Existing physiological aptitudes and mountain
 //! practice have their own units and effects, so neither supplies these points.
+mod benefits;
+pub(super) mod practice;
 use super::Journey;
 use serde::{Deserialize, Serialize};
 
@@ -58,12 +60,36 @@ pub(super) struct Disciplines {
 }
 
 impl Disciplines {
+    pub(super) fn add(&mut self, discipline: Discipline, gain: u32) {
+        let xp = match discipline {
+            Discipline::Trail => &mut self.trail,
+            Discipline::Trek => &mut self.trek,
+            Discipline::Climbing => &mut self.climbing,
+            Discipline::Alpinism => &mut self.alpinism,
+        };
+        xp.0 = (xp.0 + gain).min(MAX_XP);
+    }
+
     pub(super) fn empty(&self) -> bool {
         *self == Self::default()
     }
 }
 
 impl Journey {
+    /// Public projection of the player's own replay, excluding location history.
+    pub fn discipline_totals(&self) -> serde_json::Value {
+        serde_json::json!(&self.disciplines)
+    }
+
+    /// Only requested by the character and aptitude panels.
+    pub fn discipline_rows(&self) -> serde_json::Value {
+        use Discipline::*;
+        serde_json::json!([(Trail,"Trail"), (Trek,"Trek"), (Climbing,"Escalade"), (Alpinism,"Alpinisme")].map(|(discipline,name)| {
+            let p = self.discipline_progress(discipline);
+            serde_json::json!({"name":name, "xp":p.xp, "level":p.level, "grade":p.grade, "start":p.level_start, "next":p.next_level, "techniques":super::events::techniques::catalogue(discipline)})
+        }))
+    }
+
     pub fn discipline_progress(&self, discipline: Discipline) -> DisciplineProgress {
         let xp = match discipline {
             Discipline::Trail => self.disciplines.trail,
@@ -102,6 +128,9 @@ impl Journey {
         };
         let gain = points.min(MAX_XP - total.0);
         total.0 += gain;
+        if total.0 == MAX_XP {
+            self.discipline_fractions.clear(discipline);
+        }
         gain
     }
 }
