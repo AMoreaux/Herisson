@@ -78,6 +78,8 @@ peut ralentir les déplacements et le chargement du premier plan.
 
 Les [matériaux de sol](../crates/pyren3d-viewer/assets/CREDITS.md)
 sont chargés par couches en Cinématique. Le relief reste visible en attendant.
+Le jeu résout les neuf textures depuis le manifeste CloudFront en production
+et utilise les chemins locaux dans une compilation autonome.
 La neige modifie le maillage proche sur les zones couvertes. Le jeu conserve
 les mesures du parcours et ses règles de déplacement. Les pierres et les arbres
 restent des reconstructions visuelles. Les matériaux des bâtiments et les reflets

@@ -83,7 +83,7 @@ impl Library {
             let kind = ["color", "normal", "arm"][i % 3];
             self.waiting = true;
             wasm_bindgen_futures::spawn_local(async move {
-                let url = format!("assets/cinema/{name}-{kind}.jpg");
+                let url = crate::asset_url(&format!("assets/cinema/{name}-{kind}.jpg"));
                 let pixels = fetch_square(&url, &signal, 1024).await.map_err(|_| ());
                 *inbox.borrow_mut() = Some(pixels);
             });
