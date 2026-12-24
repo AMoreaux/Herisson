@@ -9,6 +9,7 @@ use std::f32::consts::TAU;
 pub struct Scramble {
     progress: f32,
     loose: Option<(usize, f32)>,
+    replacement: Option<Vec3>,
     load_time: f32,
     cooldown: f32,
     ascent: f32,
@@ -227,6 +228,7 @@ impl Scramble {
         }
         let i = usize::from(phase < 0.5);
         self.loose = Some((i, 0.));
+        self.replacement = None;
         self.load_time = 0.;
         self.cooldown = 28.;
         Some(i)
@@ -308,6 +310,7 @@ impl Scramble {
     }
 
     fn release_grips(&mut self) {
+        self.replacement = None;
         self.holds = [None; 2];
         self.arrivals = [None; 2];
         self.last_stride = None;
@@ -399,7 +402,9 @@ impl Scramble {
                 (self.effort.shake.is_some() && self.effort.hand != i) || self.loose.is_some();
             if cycle < (previous + offset).fract() {
                 let arrival = self.arrivals[i].take();
-                if !brace {
+                // A hold can break on the very frame the palm lands.
+                // Recoil from the new lip, not from the previous stride.
+                if !brace || self.loose == Some((i, 0.)) {
                     self.holds[i] = arrival;
                 }
             }
@@ -473,16 +478,20 @@ impl Scramble {
                 if lost != i {
                     return wrist.lerp(plant, smoothstep(0., 0.12, t) * (1. - resume));
                 }
-                let replacement = if fine {
-                    shelf(side, true, &ground)
-                } else {
-                    let x = side * 0.39;
-                    Vec3::new(x, ground(x, 0.69) + 0.085, 0.69)
-                };
-                if (0.88..1.02).contains(&t) {
-                    self.holds[i] = Some(model.transform_point3(replacement));
+                if t >= 0.42 && self.replacement.is_none() {
+                    let ledge = if fine {
+                        shelf(side, true, &ground)
+                    } else {
+                        let x = side * 0.39;
+                        Vec3::new(x, ground(x, 0.69) + 0.085, 0.69)
+                    };
+                    self.replacement = Some(model.transform_point3(ledge));
+                    self.holds[i] = self.replacement;
                     self.arrivals[i] = None;
                 }
+                let replacement = self
+                    .replacement
+                    .map_or(plant, |p| inverse.transform_point3(p));
                 let recoil = Vec3::new(side * 0.32, 1.04, 0.34);
                 let mut free = wrist.lerp(recoil, smoothstep(0., 0.16, t));
                 free.x += side * 0.085 * (smoothstep(0.18, 0.41, t) - smoothstep(0.41, 0.73, t));
@@ -668,6 +677,30 @@ mod tests {
                     }
                 }
                 assert!(s.airflow().is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn breaking_on_touchdown_keeps_the_new_hold_until_recoil() {
+        for (i, start) in [(0, 0.5), (1, 0.)] {
+            let mut s = Scramble::default();
+            let ground = |_: f32, z: f32| 0.96 * z;
+            s.climb(1., 0., true, false, start);
+            s.advance(1., true, false);
+            let mut contact = Vec3::ZERO;
+            for frame in 0..=100 {
+                let t = frame as f32 / 100.;
+                let phase = (start + t).fract();
+                let model = Mat4::from_translation(Vec3::new(0., 0.96, 1.) * (t * 0.84));
+                if frame == 100 {
+                    assert_eq!(s.fragile(7., true, phase, 0., 1), Some(i));
+                }
+                let hand = model.transform_point3(s.targets(model, phase, true, ground)[i]);
+                if frame == 100 {
+                    assert!(hand.distance(contact) < 0.001);
+                }
+                contact = hand;
             }
         }
     }

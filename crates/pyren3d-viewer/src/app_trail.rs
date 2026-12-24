@@ -3486,6 +3486,7 @@ impl App {
                     rig.mantle(&mut pose, targets, support, side, t, wall);
                 } else if a.scramble.counterweight() != 0. {
                     rig.recover_grip(&mut pose, targets, a.scramble.counterweight());
+                    grips = Some(targets);
                 } else {
                     rig.scramble(&mut pose, targets, support, stow);
                     if support > 0. && descent == 0. {

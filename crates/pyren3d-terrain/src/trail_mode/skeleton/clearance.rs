@@ -348,7 +348,7 @@ impl Rig {
             }
             // The fitted palm needs less clearance than a loose wrist.
             // Retain the full safety margin when folding or releasing.
-            let margin = 0.068 - 0.052 * smoothstep(0.85, 1., load);
+            let margin = 0.068 - 0.044 * smoothstep(0.85, 1., load);
             for offset in [
                 Vec3::new(0.233 * side, 0., 0.),
                 Vec3::new(0.125 * side, -0.09, 0.09),
