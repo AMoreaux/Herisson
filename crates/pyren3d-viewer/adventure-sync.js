@@ -74,7 +74,8 @@ export async function exchange(owner, fields, signal, auth = currentClient()?.au
     signal.aborted
   )
     throw new Error(inactive);
-  const response = await request(SUPABASE_URL + "/rest/v1/rpc/adventure_sync", {
+  const compact = !!(fields.p_session && fields.p_write && typeof fields.p_payload === "string");
+  const send = (method) => request(SUPABASE_URL + "/rest/v1/rpc/" + method, {
     method: "POST",
     cache: "no-store",
     credentials: "omit",
@@ -87,8 +88,20 @@ export async function exchange(owner, fields, signal, auth = currentClient()?.au
     },
     body: JSON.stringify({ ...fields, p_owner: owner }),
   });
+  let response = await send(compact ? "adventure_save" : "adventure_sync");
+  // Only retry a missing RPC. An ambiguous write is reconciled by SaveReplica.
+  if (compact && response.status === 404 && (await response.json()).code === "PGRST202")
+    response = await send("adventure_sync");
   if (!response.ok) throw new Error("Le serveur n’a pas confirmé la sauvegarde.");
   const row = await response.json();
+  if (compact && row?.payloadSha256 !== undefined) {
+    if (row.conflict !== false || row.write !== fields.p_write || row.id !== fields.p_adventure ||
+        row.revision !== fields.p_revision + 1 || row.payload !== undefined ||
+        row.payloadSha256 !== await digest(fields.p_payload))
+      throw new Error("Envoi non confirmé.");
+    // Use the bytes sent by this call, even if a newer local save already exists.
+    row.payload = fields.p_payload;
+  }
   if (
     signal.aborted ||
     !Number.isSafeInteger(row?.revision) ||

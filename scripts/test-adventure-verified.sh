@@ -61,6 +61,7 @@ begin
         raise exception 'private checkpoint accessible'; exception when insufficient_privilege then null; end;
     assert public.adventure_verified(a,a,null)->>'revision'='0';
 end $$;
+\i scripts/test-adventure-egress.sql
 \i scripts/test-adventure-belay.sql
 SQL
 node scripts/test-adventure-verified.mjs "$prefix"

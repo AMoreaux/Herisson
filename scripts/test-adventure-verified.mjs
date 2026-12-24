@@ -1,5 +1,5 @@
 // End-to-end local proof against all adventure migrations. No project credentials.
-import { verification } from "../server/adventure.mjs";
+import { checkpointJournal, verification } from "../server/adventure.mjs";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -22,10 +22,23 @@ const rpc = (statement) =>
     set request.headers='{"x-adventure-secret":"${"a".repeat(64)}"}';
     set request.jwt.claim.sub='${owner}'; select ${statement};`),
   );
-let elapsed = 0;
+let elapsed = 0, hits = 0, fullBytes = 0, wireBytes = 0;
 const exchange = (_, args) => {
   const data = args.p_write ? "'" + JSON.stringify(args.p_write).replaceAll("'", "''") + "'" : "null";
-  const row = rpc(`public.adventure_verified('${owner}','${owner}',${data})`);
+  const row = args.p_known
+    ? rpc(`public.adventure_verified_read('${owner}','${owner}','${args.p_known}')`)
+    : rpc(`public.adventure_verified('${owner}','${owner}',${data})`);
+  if (args.p_known) {
+    wireBytes += Buffer.byteLength(JSON.stringify(row));
+    if (row.previousSha256) {
+      assert.equal(row.previousSha256, args.p_known);
+      assert.ok(!("previous" in row));
+      hits++;
+      const original = rpc(`public.adventure_verified('${owner}','${owner}',null)`);
+      fullBytes += Buffer.byteLength(JSON.stringify(original));
+      assert.ok(original.previous);
+    } else fullBytes += Buffer.byteLength(JSON.stringify(row));
+  }
   // Replay the live input rate without waiting ten minutes in a CI job.
   if (!args.p_write && row.at && elapsed !== null) row.at = row.now - elapsed;
   return row;
@@ -40,7 +53,7 @@ function replaceState(state) {
 }
 const verify = verification({
   identify: async () => ({ uid: owner }),
-  exchange,
+  exchange: checkpointJournal(exchange),
   sleep: async () => {},
 });
 let revision = 0;
@@ -239,7 +252,7 @@ function withTransfer(receiving, firstBudget) {
       calls.waits.push(ms);
       await wait(ms);
     },
-    exchange(token, args) {
+    exchange: checkpointJournal((token, args) => {
       if (!args.p_write) {
         const row = exchange(token, args);
         if (++calls.reads === 1 && firstBudget !== undefined) {
@@ -254,7 +267,7 @@ function withTransfer(receiving, firstBudget) {
           ticket=gen_random_uuid() where owner_id='${owner}'`);
       }
       return exchange(token, args);
-    },
+    }),
   });
   return { calls, validate };
 }
@@ -285,3 +298,9 @@ assert.equal(afterGift.inventory.transfer_seq, 2);
 assert.equal(afterGift.revision, saved.revision);
 assert.equal(afterGift.previous, saved.previous);
 console.log("Dernière ration donnée, consommation concurrente refusée sans écraser le don.");
+
+// An empty instance must resume from the private database without any browser state.
+const cold = verification({ identify: async () => ({ uid: owner }), exchange: checkpointJournal(exchange) });
+assert.deepEqual(await cold("local", { owner, avatar: owner, op: "read" }), await send("read"));
+assert.ok(hits > 10 && wireBytes < fullBytes);
+console.log("Verified reads with a cache candidate", { hits, fullBytes, wireBytes });
