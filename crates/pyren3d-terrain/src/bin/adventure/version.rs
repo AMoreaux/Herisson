@@ -12,6 +12,7 @@ const CAMP_CRC: u32 = 2_376_007_184;
 const BREAKFAST_CRC: u32 = 2_767_199_934;
 const KITCHEN_CRC: u32 = 50_715_976;
 const SHORTS_CRC: u32 = 1_441_142_267;
+const ALPINE_CRC: u32 = 477_099_144;
 const CLIMBING_CRC: u32 = 2_842_208_545;
 const DINNER_CRC: u32 = 2_339_274_905;
 const COFFEE_CRC: u32 = 1_942_784_595;
@@ -53,7 +54,7 @@ impl Simulation {
     }
 
     fn accepts_previous_catalogue(&self, pin: &Self) -> bool {
-        if self.catalogue_crc != CLIMBING_CRC
+        if self.catalogue_crc != ALPINE_CRC
             || !matches!(
                 pin.catalogue_crc,
                 PRE_CAMP_CRC
@@ -64,6 +65,7 @@ impl Simulation {
                     | SHORTS_CRC
                     | COFFEE_CRC
                     | DINNER_CRC
+                    | CLIMBING_CRC
             )
         {
             return false;
@@ -98,7 +100,13 @@ mod tests {
     #[test]
     fn pre_camp_saves_keep_their_pin_and_other_checks_stay_strict() {
         let current = Simulation::current(123);
-        assert_eq!(current.catalogue_crc, CLIMBING_CRC);
+        assert_eq!(current.catalogue_crc, ALPINE_CRC);
+        let climbing = Simulation {
+            catalogue_crc: CLIMBING_CRC,
+            ..current.clone()
+        };
+        assert!(current.check(Some(&climbing)).is_ok());
+        assert!(climbing.check(Some(&current)).is_err());
         let dinner = Simulation {
             catalogue_crc: DINNER_CRC,
             ..current.clone()

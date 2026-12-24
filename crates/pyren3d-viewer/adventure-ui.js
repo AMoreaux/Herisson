@@ -14,6 +14,10 @@ export const metres = (n) => (n >= 1000 ? num(n / 1000, 2) + " km" : num(n) + " 
 export function iceDistance(gate) {
   if (!gate?.crossingM && !gate?.iceDoneM) return "";
   const parts = [];
+  if (gate.iceSurface) {
+    const where = gate.firstIceM > 0 ? " à " + metres(gate.firstIceM) : "";
+    parts.push("Surface estimée" + where + " · " + gate.iceSurface);
+  }
   if (gate.iceDoneM) parts.push(metres(gate.iceDoneM) + " déjà parcourus sur ce glacier");
   if (gate.crossingM) parts.push(metres(gate.crossingM) + " sur les emprises de glace à venir");
   if (gate.longestIceM && (gate.iceDoneM || gate.longestIceM !== gate.crossingM))

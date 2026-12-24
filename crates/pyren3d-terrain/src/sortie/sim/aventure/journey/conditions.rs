@@ -7,7 +7,9 @@ use crate::{
     },
     sun::{solar_position, utc_to_madrid, ANETO_LAT_DEG, ANETO_LON_DEG},
 };
+mod alpine;
 mod terrain;
+pub(super) use alpine::Snow;
 pub(super) use terrain::Crossing;
 use terrain::{distance, reference, samples, stride, Route, XY};
 
@@ -28,6 +30,8 @@ enum WeatherState {
 pub(super) struct Environment {
     #[serde(default)]
     weather: WeatherState,
+    #[serde(skip)]
+    pub(super) walk: Option<alpine::Walk>,
     pub(super) lamp: u8,
     pub(super) party: usize,
     // A one-step grant. Never carry a live partner across saves.
@@ -38,7 +42,7 @@ pub(super) struct Environment {
     pub(super) rain: bool,
     #[serde(default)]
     pub(super) gust_kmh: f64,
-    clouds: f64,
+    pub(super) clouds: f64,
     freezing_m: Option<f64>,
     snow_cm: f64,
     pub(super) storm: bool,
@@ -437,7 +441,15 @@ impl Journey {
     /// Update the conditions shared by walking, preview and incidents.
     /// Party size is the number of confirmed, connected climbers including
     /// the local player. Gear is always checked individually.
+    pub fn prepare_with_pack(&mut self, run: &mut Sortie, pack: &Pack, party: usize) {
+        self.prepare_inner(run, pack.light(), party, Some(pack));
+    }
+
     pub fn prepare(&mut self, run: &mut Sortie, lamp: u8, party: usize) {
+        self.prepare_inner(run, lamp, party, None);
+    }
+
+    fn prepare_inner(&mut self, run: &mut Sortie, lamp: u8, party: usize, pack: Option<&Pack>) {
         Self::prepare_cold(run);
         let now = run.scene_unix_s();
         let env = &mut self.environment;
@@ -503,12 +515,19 @@ impl Journey {
             .last()
             .or(run.origin.as_ref())
             .map_or(0., |p| p.h);
+        env.walk = env.walk(
+            run,
+            sun_elevation(now),
+            self.practice.levels(1) as f64,
+            pack,
+        );
         env.ambient = ambient_at(now, env.clouds, env.snow(altitude, true));
         env.visibility = env.ambient.max([0., 0.4, 0.75, 1.][usize::from(env.lamp)]);
         let light = (env.visibility < 1.).then_some(1.2 + 5.3 * env.visibility);
         run.light_cap_mps = light
             .into_iter()
             .chain(self.events.cap(run.clock_s))
+            .chain(env.walk.map(|w| w.speed))
             .reduce(f64::min);
     }
 
@@ -523,8 +542,10 @@ impl Journey {
                     winter: Winter::Glacier,
                     theta_deg: f64::from(c.terrain & 127),
                 };
-                self.practice
-                    .glacier_step(step, need_at(&Params::v1().materiel, ground));
+                self.practice.glacier_step(
+                    self.outing.credit(point, step),
+                    need_at(&Params::v1().materiel, ground),
+                );
             }
         }
     }
@@ -667,6 +688,7 @@ impl Journey {
         let mut completed = 0.;
         let mut crossing = 0.;
         let mut distance_m = 0.;
+        let mut entry = None;
         let mut obstacle = None;
         let mut last = None;
         let mut probe = |p: XY, stride: f64| {
@@ -677,6 +699,7 @@ impl Journey {
             longest = longest.max(control.ice_m);
             distance_m += stride;
             if control.glacier.is_some() {
+                entry.get_or_insert(control);
                 crossing += stride;
             }
             if last.is_none_or(|c: terrain::Control| !c.same_section(control)) {
@@ -702,6 +725,11 @@ impl Journey {
             }
         }
         let mut info = req.ui(env, run);
+        if let Some(c) = entry {
+            info["iceSurface"] = json!(env
+                .surface_at(c, sun_elevation(run.scene_unix_s()))
+                .map(Snow::label));
+        }
         info["firstBlock"] = json!(obstacle);
         info["crossingM"] = json!(crossing.round());
         info["longestIceM"] = json!(longest.round());
@@ -750,6 +778,7 @@ impl Journey {
         let env = self.environment;
         let map = reference();
         let mut routes = Vec::new();
+        let sun = sun_elevation(run.scene_unix_s());
         for route in &map.routes {
             let req = env.on_route(route);
             let mut info = req.ui(env, run);
@@ -768,6 +797,20 @@ impl Journey {
                     .unwrap_or("Pointe"),
             });
             info["target"] = json!(target);
+            info["entryM"] = json!(route.entry_m.round());
+            info["ascentM"] = json!(route.ascent_m.round());
+            info["firstIceM"] = json!(route.first_ice_m.map(f64::round));
+            if let Some(c) = route.controls.iter().find(|c| c.glacier.is_some()) {
+                info["iceSurface"] = json!(env.surface_at(*c, sun).map(Snow::label));
+            }
+            info["variant"] = json!(match route.name.as_str() {
+                "Portillón Superior" => Some("Approche longue par le nord, puis arête de Mahoma."),
+                "Ibón del Salterillo" =>
+                    Some("Approche plus courte par le lac, puis arête de Mahoma."),
+                "Coronas" => Some("Variante sud par la rampe du col de Coronas."),
+                "Rimaya" => Some("Passage raide sous la Maladeta. Vérifie les limites du GPS."),
+                _ => None,
+            });
             info["distanceM"] = json!(route.length_m.round());
             info["crossingM"] = json!(route.crossing_m.round());
             info["longestIceM"] = json!(route.longest_m.round());

@@ -59,6 +59,8 @@ fn effort_units((d, up): (f64, f64), (distance, ascent): (f64, f64)) -> u64 {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct Outing {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    ice_cells: Vec<(i16, i16, f64)>,
     #[serde(default)]
     camp_nap_taken: bool,
     #[serde(default)]
@@ -257,6 +259,12 @@ impl Journey {
             && self.ascent_m >= 0.
             && self.descent_m >= 0.
             && self.practice.valid()
+            && self.outing.ice_cells.len() <= 1024
+            && self
+                .outing
+                .ice_cells
+                .iter()
+                .all(|c| (0. ..=20.).contains(&c.2))
             && self.experience.valid()
             && self.events.valid(run.clock_s)
             && self.climb_log.valid(self.on_climb())
@@ -339,7 +347,13 @@ impl Journey {
             .last()
             .or(run.origin.as_ref())
             .map(|p| [p.x, p.y]);
+        run.rt.alpine_load = self
+            .environment
+            .walk
+            .filter(|_| climbing.is_none() && input.moved_m > 0.)
+            .map(|w| w.load(input.slope));
         let output = run.step_activity(Motion::Manual(input), climbing);
+        run.rt.alpine_load = None;
         if sheltered && output.frame.is_some() && !run.rt.last_load.moving {
             Self::replenish(run, 1.);
         }
@@ -445,7 +459,7 @@ impl Journey {
             "schoolKit":self.school_kit,"drops":self.drops, "earned":self.outing.earned_units/DROP, "rewards":rewards::ui(),
             "activeS":self.active_s, "distanceM":self.distance_m, "ascentM":self.ascent_m, "descentM":self.descent_m,
             "vo2max":active.vo2max, "nextVo2max":self.vo2max(),
-            "skills":self.experience.ui(active.aptitudes), "mountainSkills":self.practice.ui(),
+            "skills":self.experience.ui(active.aptitudes), "mountainSkills":self.practice.ui(), "snow":self.environment.walk.map(|w|w.snow.label()), "technique":self.environment.walk.map(|w|w.technique),
             "collective":self.collective_visits,
             "stamps":self.stamps.values().collect::<Vec<_>>(),
             "animals":self.animals.values().collect::<Vec<_>>(),
