@@ -219,9 +219,20 @@ Les poudres à diluer se préparent dans le sac. Les arrêts nécessaires pour
 ouvrir le sac, les délais de digestion et l’absorption restent les mêmes.
 La consommation est bloquée en pause ou pendant une action incompatible.
 
-**Pause** et **Reprendre** agissent sur la même partie. La pause de sécurité
-après trois minutes d’inactivité reste active. Si tu fermes la fenêtre alors
-que l’onglet du jeu est masqué, l’aventure se met en pause.
+**Pause** et **Reprendre** agissent sur la même partie. Tant que le personnage avance, la pause automatique ne se déclenche pas.
+Tu peux changer d’onglet ou fermer la fenêtre flottante pendant une marche
+guidée. Le personnage continue d’avancer en arrière-plan, avec la fatigue,
+la consommation d’eau et les sauvegardes habituelles. La marche s’arrête à
+destination, devant un obstacle ou si une décision est nécessaire. Les touches
+de déplacement sont relâchées quand le jeu perd le focus.
+
+Garde l’onglet ouvert. Le navigateur peut ralentir ou suspendre le jeu,
+surtout sur téléphone. Au réveil, le jeu rattrape tout le temps écoulé, même
+après plusieurs heures, tant que le personnage peut avancer. Le rattrapage
+se fait par étapes et peut continuer après ton retour. Le temps restant après
+un arrêt ne se reporte pas sur le trajet suivant. Si le navigateur ferme ou
+recharge la page, seule la dernière sauvegarde est disponible.
+Pour t’absenter sans avancer, choisis **Pause**.
 
 ### Faire une pause contemplative
 
@@ -869,7 +880,7 @@ Depuis la berge d’un cours d’eau accessible ou près d’une source non bali
 
 Le [profil fictif](../crates/pyren3d-terrain/src/sortie/sim/aventure.rs) part à 40 de VO₂ max et 65 % d’intensité. L’avatar en sous-vêtements dispose de l’isolation du short pour la simulation. Les neuf aptitudes suivent les montées, descentes, terrains techniques, bâtons, digestion, chaleur, altitude, endurance et récupération. La fiche athlète et le sac de Course restent indépendants.
 
-Le [guidage](../crates/pyren3d-terrain/src/trail_mode/speed.rs) indique la direction du prochain virage. Le [moteur de déplacement](../crates/pyren3d-viewer/src/app_trail.rs) applique la pente, les conditions, l’équipement et la fatigue en manuel comme au GPS. Une liaison manquante ou une pente forte peut imposer un détour. À ×3,25, quatre minutes actives donnent treize minutes simulées. L’heure du soleil et la [météo](meteo.md) suivent l’heure du massif. L’arrêt sur place laisse tourner la simulation. La pause et le passage en arrière-plan suspendent la marche.
+Le [guidage](../crates/pyren3d-terrain/src/trail_mode/speed.rs) indique la direction du prochain virage. Le [moteur de déplacement](../crates/pyren3d-viewer/src/app_trail.rs) applique la pente, les conditions, l’équipement et la fatigue en manuel comme au GPS. Une liaison manquante ou une pente forte peut imposer un détour. À ×3,25, quatre minutes actives donnent treize minutes simulées. L’heure du soleil et la [météo](meteo.md) suivent l’heure du massif. L’arrêt sur place laisse tourner la simulation. La pause suspend la marche. Le guidage peut continuer en arrière-plan.
 
 Quand tu retrouves une aventure sauvegardée, un rappel temporaire indique la destination ou le passage technique en cours. Il peut aussi signaler le froid ou une frontale faible à l’approche de la nuit. Il disparaît sans interrompre la marche. Au refuge et pendant les scènes de repos, les commandes habituelles gardent la priorité.
 
