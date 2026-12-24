@@ -202,12 +202,26 @@ impl App {
     }
 
     pub(super) fn nav_start(&mut self, line: Vec<[f64; 2]>, name: String) {
+        self.nav_start_walk(line, name, false);
+    }
+
+    pub(super) fn nav_start_walk(&mut self, line: Vec<[f64; 2]>, name: String, to_point: bool) {
         if let Some(a) = &mut self.trail.adventure {
             a.follow = None;
             a.rendezvous = None;
         }
-        if self.mobile.is_some() {
+        if to_point && self.nav.view == View::Drone {
+            let displayed = self.camera.heading_deg;
+            if let Some(view) = &mut self.mobile {
+                view.drone_bearing.hold(displayed, view.drone_orbit().0);
+            } else {
+                let drone = &mut self.nav.drone;
+                drone.bearing.hold(displayed, drone.pose().0);
+            }
+        } else if self.mobile.is_some() {
             self.touch_map(&serde_json::json!({"reset":true}));
+        } else {
+            self.nav.drone.bearing = Default::default();
         }
         self.nav.name = name;
         self.nav.exploration.paused = false;
@@ -301,6 +315,8 @@ impl App {
         if kind == "center" {
             kind = if self.nav.overview() {
                 "map"
+            } else if adventure && self.nav.view == View::Drone {
+                "drone"
             } else if adventure {
                 "chase"
             } else {

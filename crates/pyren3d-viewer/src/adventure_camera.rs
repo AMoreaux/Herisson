@@ -13,8 +13,24 @@ pub(crate) fn next_view(current: &str) -> &'static str {
     }
 }
 
+/// Keep the drone facing the same way when the walker turns toward a destination.
+/// Keep manual rotation relative to the frame visible at the first click.
+#[derive(Default)]
+pub(crate) struct DroneBearing(Option<f32>);
+
+impl DroneBearing {
+    pub fn hold(&mut self, displayed: f32, yaw: f32) {
+        self.0.get_or_insert(displayed - yaw);
+    }
+
+    pub fn heading(&self, automatic: f32, yaw: f32) -> f32 {
+        self.0.unwrap_or(automatic) + yaw
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct DroneOrbit {
+    pub bearing: DroneBearing,
     yaw: f32,
     pitch: f32,
     zoom_steps: f32,
@@ -213,6 +229,28 @@ mod tests {
         let (yaw, pitch, scale) = orbit.pose();
         assert_eq!((yaw, pitch), (340., 22.));
         assert!((0.4..1.).contains(&scale));
+    }
+
+    #[test]
+    fn drone_keeps_the_view_across_turns_until_recentered() {
+        let mut orbit = DroneOrbit::default();
+        orbit.rotate(-20., 12.);
+        orbit.zoom(2.);
+        let pose = orbit.pose();
+        let displayed = orbit.bearing.heading(40., pose.0);
+        orbit.bearing.hold(displayed, pose.0);
+        assert_eq!(orbit.bearing.heading(220., pose.0), displayed);
+        assert_eq!(orbit.pose(), pose);
+
+        // A drag across north still works, even after another destination.
+        orbit.rotate(35., 0.);
+        let yaw = orbit.pose().0;
+        assert_eq!(orbit.bearing.heading(220., yaw), 55.);
+        orbit.bearing.hold(55., yaw);
+        assert_eq!(orbit.bearing.heading(160., yaw), 55.);
+        orbit = DroneOrbit::default();
+        assert_eq!(orbit.bearing.heading(160., orbit.pose().0), 160.);
+        assert_eq!(orbit.pose(), (0., 0., 1.));
     }
 
     #[test]
