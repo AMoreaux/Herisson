@@ -624,7 +624,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
     if (view === "autonomy" && state.stages) stageDraft(state, !keep && trail.at(-1)?.target, editing);
     page = view;
     remote = id;
-    if (page === "kitchen") gear.minute = Math.floor((live?.scene || 0) / 60);
+    if (page === "kitchen" || page === "dorm") gear.minute = Math.floor((live?.scene || 0) / 60);
     if (questPage()) {
       state.canPropose = partyUI?.canPropose();
       state.preparingGoal = partyUI?.preparingGoal();
@@ -760,7 +760,8 @@ export function adventureDesk(stopWalk, showControls, offer) {
     const questButton = keep && questPage() && ["pin", "identify"].includes(active?.dataset.av)
       ? at('[data-av="' + active.dataset.av + '"]') : null;
     const serviceFocus = keep && serviceView(page) && active?.closest(".av-service")
-      ? active.name === "meal" ? at('input[name="meal"]:checked') : at('[data-av="' + active.dataset.av + '"]')
+      ? active.id === "sleep-hours" ? at("#sleep-hours")
+        : active.name === "meal" ? at('input[name="meal"]:checked') : at('[data-av="' + active.dataset.av + '"]')
       : null;
     const target = restore || questButton || serviceFocus || (focus && at(focus));
     (target?.getClientRects().length ? target : content).focus({ preventScroll: true });
@@ -1771,6 +1772,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
       return;
     }
     if (e.target.id === "sleep-hours") {
+      gear.sleepHours = e.target.valueAsNumber;
       const label = sleepLabel(e.target.valueAsNumber);
       at(".av-sleep output").value = label;
       e.target.setAttribute("aria-valuetext", label);
@@ -2034,9 +2036,16 @@ export function adventureDesk(stopWalk, showControls, offer) {
         !!state.status.cold?.blanket !== !!j.cold?.blanket);
       const questChanged = questPage() && (!!state.status.busy !== !!j.busy || state.status.size !== j.size || state.status.waiting !== j.waiting ||
         !!state.status.rest !== !!j.rest || state.status.guarded !== j.guarded);
+      const minute = Math.floor((s.scene || 0) / 60);
+      let menuChanged = page === "kitchen" && gear.minute !== minute;
+      // Ne pas recréer le curseur en pleine manipulation à chaque minute de jeu.
+      if (page === "dorm" && gear.minute !== minute && state.here?.guarded) {
+        gear.minute = minute;
+        menuChanged = state.here.meal !== command("info", { view: "dorm" }).here?.meal;
+      }
       const serviceChanged = serviceView(page) && (!!state.status.rest !== !!j.rest ||
         !!state.status.busy !== !!j.busy || state.status.guarded !== j.guarded ||
-        state.journey.guide !== j.guide || state.journey.drops !== j.drops || page === "kitchen" && gear.minute !== Math.floor((s.scene || 0) / 60));
+        state.journey.guide !== j.guide || state.journey.drops !== j.drops || menuChanged);
       // The passport can be restored before lake and pass labels finish loading.
       const planChanged = page === "autonomy" && (state.status.planStep !== j.planStep ||
         state.status.rev !== j.rev && state.stages.saved.names.includes(null));

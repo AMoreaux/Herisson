@@ -353,14 +353,17 @@ test("l’eau du refuge est gratuite et le petit-déjeuner reste visible hors se
   const html = renderBook("kitchen", state);
   assert.match(html, /Eau gratuite/);
   assert.match(html, /Boire · 150 ml/);
-  assert.doesNotMatch(html, /Remplir les flasques/);
+  assert.doesNotMatch(html, /data-av="fill"/);
   state.pack.items.push({ ...flask, waterMl: 0 });
   assert.match(renderBook("kitchen", state), /Remplir les flasques/);
   state.pack.items[0].waterMl = 500;
-  assert.doesNotMatch(renderBook("kitchen", state), /Remplir les flasques/);
+  assert.match(renderBook("kitchen", state), /data-av="fill"[^>]*disabled[^>]*>Flasques pleines/);
   assert.match(html, /value="petit-dejeuner"[^>]*disabled/);
   assert.match(html, /Manque 1 goutte</);
-  assert.doesNotMatch(html, /repas-chaud|data-av="serve"/);
+  assert.doesNotMatch(html, /repas-chaud/);
+  assert.match(html, /data-av="serve"[^>]*disabled[^>]*>Manger sur place/);
+  const free = renderBook("kitchen", { ...state, journey: { drops: 0, solidarity: true } });
+  assert.match(free, /data-av="solidarity"[^>]*>Repas solidaire/);
   state.journey.drops++;
   assert.match(renderBook("kitchen", state), /data-av="serve" data-id="petit-dejeuner"/);
   state.here.guarded = false;
@@ -840,6 +843,23 @@ test("le dortoir utilise la forme du HUD, la sieste montre la fatigue mentale", 
   assert.deepEqual(serviceReadings(null, "kitchen"), {});
 });
 
+test("au dortoir, le tarif est fixe et les deux formules restent visibles", () => {
+  const dorm = (drops, meal = true) => renderBook("dorm", {
+    here: { guarded: true, meal }, journey: { drops }, pack: {}, distance: 0, ascent: 0,
+  }, { sleepHours: 5 });
+  const low = dorm(10, false);
+  assert.match(low, /id="sleep-hours"[^>]*disabled/);
+  assert.match(low, /data-av="sleep"[^>]*disabled[^>]*>Dormir · 50 gouttes<.*Il te manque 40 gouttes/s);
+  assert.match(low, /data-av="half-board"[^>]*disabled[^>]*>Demi-pension · 100 gouttes<.*Service chaud fermé/s);
+  assert.doesNotMatch(low, /90 gouttes/);
+  const night = dorm(50);
+  assert.doesNotMatch(night, /(?:id="sleep-hours"|data-av="sleep")[^>]*disabled/);
+  assert.match(night, /id="sleep-hours"[^>]*value="5"/);
+  assert.match(night, /data-av="half-board"[^>]*disabled.*Il te manque 50 gouttes/s);
+  assert.match(dorm(99), /Il te manque 1 goutte</);
+  assert.doesNotMatch(dorm(100), /disabled|Il te manque/);
+});
+
 test("le carnet oriente vers les pièces et le sommeil reste explicite", () => {
   const s = { journey: { drops: 100 }, here: { guarded: true, name: "Refuge" }, pack: {}, distance: 620, ascent: 110 };
   const hub = renderBook("refuge", s);
@@ -849,7 +869,7 @@ test("le carnet oriente vers les pièces et le sommeil reste explicite", () => {
   assert.match(renderBook("dorm", s), /620 m · D\+ 110 m/);
   const dorm = renderBook("dorm", s);
   assert.doesNotMatch(dorm, /Terminer la sortie/);
-  assert.match(dorm, />Dormir</);
+  assert.match(dorm, />Dormir · 50 gouttes</);
   const paused = { ...s, status: { recording: { paused: true } } };
   assert.match(renderBook("dorm", paused), /Terminer la sortie et dormir/);
   assert.match(renderBook("bench", paused), /Ta sortie continue/);
@@ -857,13 +877,14 @@ test("le carnet oriente vers les pièces et le sommeil reste explicite", () => {
   assert.match(dorm, /type="range" min="4" max="8" step="1" value="8"/);
   assert.match(dorm, /8 h · 2 min en temps réel/);
   assert.doesNotMatch(dorm, /cuisine|kitchen/i);
-  assert.doesNotMatch(renderBook("dorm", s), /data-av="half-board"/);
+  assert.match(dorm, /data-av="half-board"[^>]*disabled[^>]*>.*Service chaud fermé/s);
   s.here.meal = true;
-  assert.match(renderBook("dorm", s), /data-av="half-board"/);
+  assert.doesNotMatch(renderBook("dorm", s), /data-av="half-board"[^>]*disabled/);
   s.journey.drops = 0;
-  assert.doesNotMatch(renderBook("dorm", s), /data-av="(sleep|half-board)"/);
+  assert.match(renderBook("dorm", s), /data-av="sleep"[^>]*disabled.*data-av="half-board"[^>]*disabled/s);
   s.here.guarded = false;
-  assert.match(renderBook("dorm", s), /data-av="sleep"/);
+  assert.match(renderBook("dorm", s), />Dormir · Gratuit</);
+  assert.doesNotMatch(renderBook("dorm", s), /disabled|data-av="half-board"/);
   s.here.guarded = true;
   assert.match(renderBook("bench", s), /Faire une sieste · 30 s/);
   s.status = { rest: { kind: "nap", remaining: 12.5 } };
@@ -1357,6 +1378,17 @@ test("le suivi reste consultable au bivouac et sans GPS, la suppression exige co
   const confirm = renderBook("autonomy", s);
   assert.match(confirm, /data-av="plan-clear"/);
   assert.match(confirm, /data-av="plan-cancel"/);
+});
+
+test("la boutique distingue un manque de gouttes, une rupture et une recherche vide", () => {
+  const state = { ...vendor, journey: { drops: 10 } };
+  const html = renderBook("shop", state);
+  assert.match(html, /Il te manque 40 gouttes/);
+  assert.doesNotMatch(html, /Aucun article disponible|Éclairage léger|data-product=/);
+  assert.match(renderBook("shop", state, { query: "test" }), /Aucun résultat/);
+  const unavailable = { ...state, pack: { ...state.pack, shop: [{ ...flask, available: false }] } };
+  assert.match(renderBook("shop", { ...unavailable, journey: { drops: 0 } }), /Aucun article disponible/);
+  assert.doesNotMatch(renderBook("shop", vendor), /Il te manque/);
 });
 
 test("la boutique ne propose que les achats possibles et le coffre conserve le stock", () => {
