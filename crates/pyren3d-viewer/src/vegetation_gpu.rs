@@ -47,7 +47,8 @@ pub const MESH_DISTANT_PINE: usize = MESH_PINE + 2;
 pub const MESH_GRANITE: usize = MESH_DISTANT_PINE + 2;
 pub const MESH_MEADOW: usize = MESH_GRANITE + 3;
 pub const MESH_NATURE: usize = MESH_MEADOW + 1;
-const MESH_COUNT: usize = MESH_NATURE + 5;
+pub const MESH_MOUNTAIN_PINE: usize = MESH_NATURE + 5;
+const MESH_COUNT: usize = MESH_MOUNTAIN_PINE + 2;
 
 /// What the shader does with a draw (`info.x`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,6 +91,7 @@ pub struct DrawUniform {
 /// One draw: a mesh over a slice of the instance buffer.
 #[derive(Clone, Copy, Debug)]
 pub struct DrawCall {
+    pub casters: u32,
     pub mesh: usize,
     pub first: u32,
     pub count: u32,
@@ -170,7 +172,7 @@ pub fn all_meshes() -> Vec<VegMesh> {
     out.push(crate::cinema::meadow());
     out.extend(crate::nature::models());
     out.push(crate::nature::marker());
-    debug_assert_eq!(out.len(), MESH_COUNT);
+    debug_assert_eq!(out.len(), MESH_MOUNTAIN_PINE);
     out
 }
 
@@ -334,27 +336,26 @@ impl VegetationGpu {
     }
 
     fn ensure_meshes(&mut self, device: &wgpu::Device) {
-        if self.meshes.is_some() {
-            return;
+        let upload = |m: VegMesh| MeshBuffers {
+            vertex: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("veg-mesh-vertices"),
+                contents: bytemuck::cast_slice(&m.vertices),
+                usage: wgpu::BufferUsages::VERTEX,
+            }),
+            index: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("veg-mesh-indices"),
+                contents: bytemuck::cast_slice(&pad_indices(&m.indices)),
+                usage: wgpu::BufferUsages::INDEX,
+            }),
+            count: m.indices.len() as u32,
+            triangles: m.triangles(),
+        };
+        let meshes = self
+            .meshes
+            .get_or_insert_with(|| all_meshes().into_iter().map(upload).collect());
+        if crate::relief::cinematic() && meshes.len() == MESH_MOUNTAIN_PINE {
+            meshes.extend([3, 9].map(crate::cinema::mountain_pine).map(upload));
         }
-        let meshes = all_meshes()
-            .into_iter()
-            .map(|m| MeshBuffers {
-                vertex: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some("veg-mesh-vertices"),
-                    contents: bytemuck::cast_slice(&m.vertices),
-                    usage: wgpu::BufferUsages::VERTEX,
-                }),
-                index: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some("veg-mesh-indices"),
-                    contents: bytemuck::cast_slice(&pad_indices(&m.indices)),
-                    usage: wgpu::BufferUsages::INDEX,
-                }),
-                count: m.indices.len() as u32,
-                triangles: m.triangles(),
-            })
-            .collect();
-        self.meshes = Some(meshes);
     }
 
     /// Replaces the instance lists (after a re-binning).
@@ -384,7 +385,10 @@ impl VegetationGpu {
     }
 
     /// This frame's draws and their uniforms.
-    pub fn set_draws(&mut self, queue: &wgpu::Queue, draws: Vec<DrawCall>) {
+    pub fn set_draws(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, draws: Vec<DrawCall>) {
+        if self.meshes.is_some() && crate::relief::cinematic() {
+            self.ensure_meshes(device);
+        }
         let draws: Vec<DrawCall> = draws.into_iter().take(MAX_DRAWS).collect();
         let mut bytes = vec![0u8; draws.len() * SLOT as usize];
         for (i, d) in draws.iter().enumerate() {
@@ -428,6 +432,12 @@ impl VegetationGpu {
     }
 
     pub fn draw<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>) {
+        self.draw_layer(pass, false);
+    }
+    pub fn draw_casters<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>) {
+        self.draw_layer(pass, true);
+    }
+    fn draw_layer<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, shadow: bool) {
         if !self.active {
             return;
         }
@@ -438,7 +448,8 @@ impl VegetationGpu {
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(1, &self.empty, &[]);
         for (i, d) in self.draws.iter().enumerate() {
-            if d.count == 0 {
+            let count = if shadow { d.casters } else { d.count };
+            if count == 0 {
                 continue;
             }
             let mesh = &meshes[d.mesh];
@@ -448,7 +459,7 @@ impl VegetationGpu {
             let end = start + u64::from(d.count) * stride;
             pass.set_vertex_buffer(1, instances.slice(start..end));
             pass.set_index_buffer(mesh.index.slice(..), wgpu::IndexFormat::Uint16);
-            pass.draw_indexed(0..mesh.count, 0, 0..d.count);
+            pass.draw_indexed(0..mesh.count, 0, 0..count);
         }
     }
 }

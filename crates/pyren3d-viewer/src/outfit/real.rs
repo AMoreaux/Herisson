@@ -47,9 +47,30 @@ impl Wardrobe {
                 rubber,
             );
             kit.pad(v(s * 0.031, 1.663, 0.105), v(0.008, 0.005, 0.005), INK);
+            if look.cinema {
+                kit.pad(v(s * 0.039, 1.646, 0.084), v(0.031, 0.027, 0.013), skin);
+                kit.pad(v(s * 0.029, 1.665, 0.109), Vec3::splat(0.002), thread);
+                kit.rod(
+                    v(0., 1.618, 0.103),
+                    v(s * 0.019, 1.619, 0.097),
+                    0.0028,
+                    [0.31, 0.092, 0.059, 0.],
+                );
+            }
             if look.detail_mask() & 2 != 0 {
                 kit.joint = self.feet[i];
                 let x = 0.096 * s;
+                if look.cinema {
+                    for j in 0..6 {
+                        let z = 0.029 * j as f32 - 0.078;
+                        kit.rod(
+                            v(x - 0.033, 0.009, z),
+                            v(x + 0.033, 0.009, z + 0.011),
+                            0.008,
+                            INK,
+                        );
+                    }
+                }
                 kit.pad(v(x, 0.025, -0.009), v(0.059, 0.023, 0.093), rubber);
                 kit.rod(
                     v(x - 0.034, 0.05, -0.075),
@@ -73,6 +94,15 @@ impl Wardrobe {
             }
             if look.pack && look.adventure.is_none() {
                 kit.joint = BAG as u8;
+                if look.cinema {
+                    kit.rod(
+                        v(s * 0.082, 1.31, 0.117),
+                        v(s * 0.081, 1.46, 0.108),
+                        0.004,
+                        thread,
+                    );
+                    kit.pad(v(s * 0.081, 1.337, 0.121), v(0.012, 0.009, 0.006), STEEL);
+                }
                 let x = s * 0.086;
                 kit.rod(v(x, 1.38, -0.247), v(x, 1.286, -0.264), 0.004, rubber);
                 kit.rod(v(x, 1.286, -0.264), v(0., 1.241, -0.273), 0.003, thread);

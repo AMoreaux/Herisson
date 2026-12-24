@@ -1551,6 +1551,7 @@ impl App {
         }
         let overview = self.nav.overview() || self.mode == CameraMode::Map;
         self.gpu.overview = overview;
+        self.gpu.contemplation = self.mode == CameraMode::Ground && self.race.is_none();
         let free_camera =
             matches!(self.mode, CameraMode::Flight | CameraMode::Ground) && self.race.is_none();
         let show_lakes = overview || self.walking_landscape() || free_camera;
@@ -1571,6 +1572,12 @@ impl App {
         self.buildings_frame(view_proj, runner);
         if !crate::ortho::illustrated() && self.camera.position.y - ground < 65. {
             self.trail_snap_index();
+        }
+        if self.mobile.is_none()
+            && self.mode != CameraMode::Map
+            && self.camera.position.y - ground < 45.
+        {
+            crate::relief::adapt_distance(frame_ms);
         }
         self.update_lidar(&selected, ground);
         self.update_nearby(&selected, ground);
