@@ -919,7 +919,11 @@ export function addGear(g, item, worn) {
     }
     case "climbingShoes":
     case "shoes":
-      for (const s of worn ? both : [0]) shoe(g, 0.102 * s, id, color, accent);
+      for (const s of worn ? both : [0]) {
+        shoe(g, 0.102 * s, id, color, accent);
+        if (id === "bottes-alpines")
+          profile(.102*s, .08, -.018, [[0,.066,.081],[.072,.062,.065],[.09,.065,.067]], [color,orange]);
+      }
       break;
     case "crampons":
       for (const s of worn ? both : [0]) {
@@ -1053,6 +1057,34 @@ export function addGear(g, item, worn) {
       for (const s of both) {
         line([[s * .12, 1.68, -.055], [s * .081, 1.54, .06], [0, 1.505, .087]], .008, ink);
         for (const z of [-.045, .032]) body(s * .111, 1.744, z, .01, .014, .03, rubber);
+      }
+      break;
+    case "alpine":
+      for (const side of both) {
+        const x = side * .04;
+        if (id === "broches-glace") {
+          loop(x, .09, 0, .023, .025, .006, orange);
+          rod([x, -.1, 0], [x, .07, 0], .013, steel);
+          for (let i = 0; i < 7; i++)
+            rod([x, -.1 + i*.015, 0], [x, -.095 + i*.015, 0], .016, ink);
+        } else if (id === "sonde-neige") {
+          for (const u of [0, .018]) {
+            rod([x/2 + u, -.2, 0], [x/2 + u, .2, 0], .007, gold);
+            for (const y of [-.14, -.04, .06, .16])
+              rod([x/2 + u, y, 0], [x/2 + u, y+.014, 0], .008, ink);
+          }
+        } else if (id === "kit-mouflage") {
+          loop(x, .015, 0, .028, .064, .006, steel);
+          body(x, -.035, 0, .05, .06, .028, orange);
+          rod([x, -.035, -.02], [x, -.035, .02], .012, ink);
+        } else if (id === "raquettes-neige") {
+          loop(3*x, 0, 0, .096, .29, .012, orange);
+          body(3*x, 0, 0, .155, .43, .012, ink);
+          for (const y of [-.04, .06]) box(3*x, y, .018, .065, .018, .015, steel);
+        } else if (id === "guetres-neige") {
+          profile(1.7*x, 0, 0, [[-.13,.063,.078],[-.09,.05,.052],[.12,.06,.06],[.14,.06,.06]], [ink,color,orange]);
+          rod([1.7*x, -.09, .052], [1.7*x,.12,.06], .004, ink);
+        }
       }
       break;
     case "carabiners":

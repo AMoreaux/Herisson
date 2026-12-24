@@ -217,7 +217,7 @@ fn simulate_with(
         let (scene, weather) = conditions(now);
         aventure::refresh(&mut run, scene, weather);
         s.journey
-            .prepare(&mut run, s.pack.light(), usize::from(b.team));
+            .prepare_with_pack(&mut run, &s.pack, usize::from(b.team));
         // A reconnect can leave the viewer awake while the verified rest is
         // still running. Inside the hut, stationary ticks pay down that rest
         // at their normal wall-clock cost. Never infer time from the outage.

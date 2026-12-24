@@ -32,6 +32,9 @@ pub(super) struct Route {
     #[cfg(test)]
     pub points: Vec<XY>,
     pub controls: Vec<Control>,
+    pub entry_m: f64,
+    pub ascent_m: f64,
+    pub first_ice_m: Option<f64>,
     pub crossing_m: f64,
     pub longest_m: f64,
     pub length_m: f64,
@@ -229,23 +232,29 @@ impl Map {
             let mut controls = vec![ice.probe(&map, points[0], 0.)];
             let mut longest_m: f64 = 0.;
             let mut crossing_m = 0.;
+            let mut first_ice_m = None;
             let mut length_m = 0.;
             for pair in points.windows(2) {
                 let segment = distance(pair[0], pair[1]);
-                length_m += segment;
+
                 let stride = segment / segment.ceil().max(1.);
                 for p in samples(pair[0], pair[1]) {
                     let c = ice.probe(&map, p, stride);
                     longest_m = longest_m.max(c.ice_m);
                     if c.glacier.is_some() {
+                        first_ice_m.get_or_insert(length_m);
                         crossing_m += stride;
                     }
+                    length_m += stride;
                     if !controls.last().unwrap().same_section(c) {
                         controls.push(c);
                     }
                 }
             }
             map.routes.push(Route {
+                entry_m: path[0][2],
+                ascent_m: path.windows(2).map(|p| (p[1][2] - p[0][2]).max(0.)).sum(),
+                first_ice_m,
                 summit: data.targets[&name],
                 steep_m: data.steep_m[&name],
                 unresolved_m: data.unresolved_m[&name],

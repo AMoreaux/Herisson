@@ -28,6 +28,13 @@ const HEAT_SECONDS: u32 = 600;
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Incident {
+    Strap,
+    Skid,
+    Bridge,
+    Crevasse,
+    AxeDrop,
+    Fog,
+    Squall,
     Pump,
     Loose,
     Slip,
@@ -50,6 +57,13 @@ enum Incident {
 impl Incident {
     fn detail(self) -> (&'static str, &'static str) {
         match self {
+            Self::Strap => ("Crampon desserré","La fixation prend du jeu."),
+            Self::Skid => ("Glissade sur glace","Le pied dérape sur la glace vive."),
+            Self::Bridge => ("Pont de neige fragile","La neige se fissure sous le premier pas."),
+            Self::Crevasse => ("Crevasse en travers","Une fissure coupe la trace de la cordée."),
+            Self::AxeDrop => ("Piolet échappé","Le piolet glisse et reste à portée."),
+            Self::Fog => ("Brouillard sur le glacier","Les repères disparaissent dans les nuages."),
+            Self::Squall => ("Rafale en altitude","Le vent déséquilibre tes appuis."),
             Self::Pump => ("Avant-bras tétanisés","La fatigue rend la prise suivante difficile."),
             Self::Loose => ("Prise instable","Une prise bouge sous ta main."),
             Self::Slip => ("Glissade en paroi","Tu as perdu un appui. La progression devient délicate."),
@@ -111,7 +125,15 @@ impl Incident {
             Self::Fall | Self::Injury => Some(("trousse", "Utiliser une trousse")),
             // A game bonus limiting subsequent exposure, never a cure.
             Self::Heat => Some(("creme", "Pause et protection solaire pour la suite")),
-            Self::Gut | Self::Altitude => None,
+            Self::Gut
+            | Self::Altitude
+            | Self::Strap
+            | Self::Skid
+            | Self::Bridge
+            | Self::Crevasse
+            | Self::AxeDrop
+            | Self::Fog
+            | Self::Squall => None,
         }
     }
 }
@@ -158,6 +180,38 @@ impl Question {
             duration,
             cap,
         };
+        let ice = match self.kind {
+            Incident::Strap => Some((
+                "Refaire le réglage",
+                "Resserrer et tester les appuis",
+                55,
+                140,
+            )),
+            Incident::Skid => Some(("Reprendre ses appuis", "Progresser à petits pas", 40, 100)),
+            Incident::Bridge => Some(("Examiner le passage", "Sonder chaque appui", 90, 240)),
+            Incident::Crevasse => Some(("Regrouper la cordée", "Contourner lentement", 120, 310)),
+            Incident::AxeDrop => Some((
+                "Reprendre et fixer le piolet",
+                "Récupérer puis vérifier la prise en marchant",
+                35,
+                95,
+            )),
+            Incident::Fog => Some(("Vérifier le cap", "Suivre la trace au ralenti", 75, 210)),
+            Incident::Squall => Some(("Attendre une accalmie", "Réduire le pas", 60, 160)),
+            _ => None,
+        };
+        if let Some((rest, slow, stop, duration)) = ice {
+            return vec![
+                response("rest", format!("{rest} · arrêt {stop} s"), None, stop, 0.),
+                response(
+                    "slow",
+                    format!("{slow} · 0,25 m/s max pendant {duration} s"),
+                    None,
+                    duration,
+                    0.25,
+                ),
+            ];
+        }
         if let Some(plan) = self.kind.wall_response() {
             return vec![
                 response("rest", plan.rest.into(), None, plan.stop, 0.),
@@ -630,6 +684,10 @@ impl Events {
                     });
                     return;
                 }
+            } else if let Some(incident) =
+                env.ice_incident(seed, now.at, meters, run.equip().crampons)
+            {
+                incident
             } else if hit(Kind::Blister, r.blister) {
                 Incident::Blister
             } else if hit(Kind::Cramp, r.cramp) {
@@ -870,5 +928,45 @@ impl Journey {
             item: choice.item.map(str::to_owned),
         });
         Ok(())
+    }
+}
+
+impl Environment {
+    fn ice_incident(self, seed: u32, at: u32, meters: f64, spikes: bool) -> Option<Incident> {
+        use crate::vegetation::mix64;
+        use conditions::Snow;
+        let walk = self.walk.filter(|w| w.glacier && meters > 0.)?;
+        // Independent, repeatable draws per committed second and incident.
+        let key = mix64((u64::from(seed) << 32) | u64::from(at));
+        let exposure = meters * (1. - 0.08 * walk.rank);
+        let covered = walk.snow != Snow::Bare;
+        let tools = walk.tools;
+        [
+            (Incident::Strap, spikes, 0.08),
+            (
+                Incident::Skid,
+                !covered || walk.snow == Snow::Refrozen,
+                if tools.screws && !covered { 0.09 } else { 0.15 },
+            ),
+            (
+                Incident::Bridge,
+                covered,
+                if tools.probe { 0.06 } else { 0.12 },
+            ),
+            (
+                Incident::Crevasse,
+                self.party >= 2,
+                if tools.haul { 0.05 } else { 0.09 },
+            ),
+            (Incident::AxeDrop, walk.axe, 0.04),
+            (Incident::Fog, self.clouds > 0.85, 0.10),
+            (Incident::Squall, self.gust_kmh > 55., 0.12),
+        ]
+        .into_iter()
+        .enumerate()
+        .find_map(|(i, (kind, eligible, rate))| {
+            let roll = mix64(key ^ (0x414c_5049_4e45_0000 + i as u64)) as f64 / u64::MAX as f64;
+            (eligible && roll < exposure * rate / 1000.).then_some(kind)
+        })
     }
 }
