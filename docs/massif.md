@@ -92,6 +92,21 @@ adaptation de l’exposition. Un léger flou de profondeur apparaît quand la
 caméra au sol reste immobile hors course. Les effets à l’écran ignorent les
 surfaces masquées et peuvent laisser de petits artefacts en mouvement.
 
+En Cinématique, chaque image utilise la position réelle de la caméra.
+L’ancien décalage sur huit images faisait scintiller les aiguilles et les
+graviers, même à l’arrêt. À caméra fixe, le filtre relit le même pixel de
+l’image précédente. En mouvement, il suit le relief par reprojection et
+renforce le lissage des détails fins et contrastés à partir des huit pixels
+voisins. Le vent reste actif. La portée et la densité sont indépendantes
+de ce filtre.
+
+Pour vérifier la stabilité sur ordinateur, régler la portée à 500 m et
+observer les sapins de La Renclusa avec les animations réduites. Attendre
+la fin du chargement et de l’adaptation de la mise au point, faire pivoter
+la vue puis la relâcher. Sur les deux vues fixes, observer au moins 24
+images consécutives. Les silhouettes doivent rester stables sans motif
+périodique toutes les huit images.
+
 En Ultra et Cinématique, les conifères du premier plan reprennent la forme des branches du
 prototype. Le pas de placement est de 50 cm en Ultra et de 25 cm en Cinématique.
 Les touffes ont 22 brins courbés et cinq épis. Un gravier plus fin se
