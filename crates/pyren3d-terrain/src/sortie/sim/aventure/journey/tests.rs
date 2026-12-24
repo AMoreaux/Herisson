@@ -259,6 +259,7 @@ fn full_sleep_preserves_partial_water_food_and_gear_and_applies_levels_once() {
     assert!(water > 0. && water < 0.5);
     j.experience.add([500., 0., 0., 0., 0., 0., 0., 0., 0.]);
     j.active_s = 3600;
+    j.credit_discipline(Discipline::Trek, 1234);
     run.rt.fatigue.legs = 0.8;
     run.rt.state.glycogen_g = 122.;
     j.credit(DROP / 2);
@@ -270,6 +271,7 @@ fn full_sleep_preserves_partial_water_food_and_gear_and_applies_levels_once() {
     assert!(j.rest_frame(&mut run, 60.));
     assert!(!j.rest_frame(&mut run, 120.));
     let (mut j, run) = reload(&j, &run);
+    assert_eq!(j.discipline_progress(Discipline::Trek).xp, 1234);
     assert_eq!(j.completed, 1);
     assert_eq!(j.history.len(), 1);
     let gains = &j.history()[0]["progress"];

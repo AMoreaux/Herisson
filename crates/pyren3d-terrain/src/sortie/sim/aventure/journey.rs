@@ -21,7 +21,9 @@ mod activity;
 mod climb_log;
 mod cold;
 mod conditions;
+mod disciplines;
 mod discoveries;
+pub use disciplines::{Discipline, DisciplineProgress};
 mod events;
 pub use events::Fall;
 mod alpinism;
@@ -126,6 +128,8 @@ pub struct Journey {
     ascent_m: f64,
     descent_m: f64,
     experience: Experience,
+    #[serde(default, skip_serializing_if = "disciplines::Disciplines::empty")]
+    disciplines: disciplines::Disciplines,
     stamps: BTreeMap<String, Stamp>,
     animals: BTreeMap<String, Stamp>,
     pin: String,

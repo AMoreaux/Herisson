@@ -892,6 +892,22 @@ Le [calcul des gains](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey.
 
 Le [barème des découvertes](../crates/pyren3d-terrain/src/sortie/sim/aventure/rewards.rs) accorde 25 gouttes par nouvelle espèce, 20 par lac, 30 par refuge, cabane ou gîte et 40 par col. Un sommet rapporte 60 gouttes sous 2 500 m, 100 à partir de 2 500 m, 150 à partir de 3 000 m ou 250 pour un sommet légendaire. La première ascension en cordée de chaque sommet ajoute 30 gouttes par joueur. Suivre une destination avant sa découverte ajoute 30 à 100 gouttes. Revenir un autre jour du jeu rapporte 20 % du montant de base, une fois par jour et par lieu.
 
+### Expérience par discipline
+
+Le [moteur d’expérience](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/disciplines.rs) distingue le trail, le trek, l’escalade et l’alpinisme. Chaque discipline commence au niveau 1 avec 0 XP. Cette première version prépare la sauvegarde. Les déplacements ne rapportent pas encore de points et ces niveaux ne modifient ni les jauges, ni les aptitudes, ni le statut du personnage.
+
+Le passage au niveau suivant coûte 100 XP multipliés par le niveau actuel. Le niveau 2 demande donc 100 XP au total et le niveau 3 en demande 300. Chaque discipline plafonne à 122 500 XP au niveau 50.
+
+| Grade | Niveaux | XP cumulés à l’entrée |
+| --- | --- | ---: |
+| Débutant | 1 à 9 | 0 |
+| Initié | 10 à 19 | 4 500 |
+| Confirmé | 20 à 29 | 19 000 |
+| Expert | 30 à 39 | 43 500 |
+| Maître | 40 à 50 | 78 000 |
+
+La sauvegarde locale et le point de reprise privé du serveur conservent uniquement les quatre totaux dans `journey.disciplines`. Le moteur en déduit les niveaux, les grades et les seuils. Tant que les quatre totaux sont nuls, le champ reste absent. Les anciennes aventures conservent leurs acquis sans conversion des aptitudes existantes en XP.
+
 ## Explorer et se retrouver
 
 Au départ, la **boussole** est gratuite. Le triangle blanc indique la direction de la caméra, la flèche orange le cap à suivre. Tu peux rejoindre la porte de l’Hospice de France sans appareil. En vue terrain, touche le sol pour avancer à vue par étapes de 80 m au plus ou dirige le personnage manuellement.
