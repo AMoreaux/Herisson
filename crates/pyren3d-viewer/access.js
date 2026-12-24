@@ -1,3 +1,4 @@
+import { endCloud, resumeCloud } from "./adventure-cloud.js";
 import { openBibAccount } from "./bib-account.js";
 import { backend, currentClient } from "./auth.js";
 import { member, sportIdentity, sportProviders, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./project.js";
@@ -96,6 +97,7 @@ function lock(clearAlerts = true) {
   if (locked) return;
   locked = true;
   const previous = uid;
+  endCloud(previous, true);
   uid = undefined;
   document.body.hidden = true;
   window.dispatchEvent(new Event("adventure-locked"));
@@ -381,6 +383,35 @@ export async function requireAccount() {
     root.querySelector("[role=status]").textContent =
       "Ouvre le jeu en HTTPS pour te connecter.";
     return false;
+  }
+  // A reload inside Aventure may resume only a server-confirmed expedition
+  // for the last local account. Other routes still require normal login.
+  if (location.hash === "#aventure" && !location.search) {
+    try {
+      const session = await resumeCloud(offlineOwner());
+      if (session) {
+        uid = session.owner;
+        document.body.dataset.account = uid;
+        root.replaceChildren();
+        window.addEventListener("hashchange", () => {
+          if (location.hash !== "#aventure") location.reload();
+        });
+        window.addEventListener("storage", () => { if (offlineOwner() !== uid) lock(false); });
+        window.addEventListener("pyren3d-signout", lock, { once: true });
+        return true;
+      }
+    } catch {
+      root.querySelector("[role=status]").textContent = "Reprise indisponible.";
+      const retry = document.createElement("button");
+      retry.textContent = "Réessayer";
+      retry.onclick = () => location.reload();
+      const login = document.createElement("button");
+      login.textContent = "Retour à l’accueil";
+      login.onclick = () => { endCloud(offlineOwner(), true); location.replace("/#accueil"); location.reload(); };
+      root.querySelector(".entry-providers").replaceChildren(retry, login);
+      root.classList.remove("checking-athlete");
+      return false;
+    }
   }
   const returning = accountReturn(location.search, location.hash);
   let message = "", sport, signedInUid, linkError;

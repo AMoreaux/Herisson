@@ -1,3 +1,4 @@
+import { modules } from "./fixture.mjs";
 import { createServer } from "node:http";
 import { execFileSync } from "node:child_process";
 import { basename } from "node:path";
@@ -21,7 +22,7 @@ function ticket(seat, group = null, until = Date.now() + (group ? 3000 : 30000))
 
 async function start(t, site = origin) {
   const mf = new Miniflare(convertV4MiniflareOptions({
-    modules: true, scriptPath: config.main, compatibilityDate: config.compatibility_date,
+    modules, compatibilityDate: config.compatibility_date,
     durableObjects: { MASSIF: { className: "Massif", useSQLite: true } },
     bindings: { ORIGIN: site, RELAY_SECRET: secret.toString("hex") },
   }));
@@ -214,7 +215,7 @@ test("Chromium desktop and mobile WebKit share PostgreSQL-authorized positions a
     }
     res.setHeader("Content-Type", "text/javascript");
     if (Object.hasOwn(mocks, path)) return res.end(mocks[path]);
-    if (/^\/(adventure-(relay|presence|party)|project)\.js$/.test(path))
+    if (/^\/(adventure-(relay|presence|party|cloud)|project)\.js$/.test(path))
       return res.end(readFileSync("../crates/pyren3d-viewer" + path));
     res.writeHead(404).end();
   });

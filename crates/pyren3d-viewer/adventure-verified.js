@@ -1,3 +1,4 @@
+import { cloudSession, cloudEnabled } from "./adventure-cloud.js";
 // A verification belongs to the active avatar and outlives the records
 // dialog. Never upload an offline backlog or an untrusted local checkpoint.
 import { accountId } from "./access.js";
@@ -6,6 +7,12 @@ import { member } from "./project.js";
 import { duration, number } from "./adventure-records-board.js";
 
 async function order(body) {
+  const cloud = cloudSession(body.owner);
+  if (cloud && accountId() === body.owner) {
+    await cloud.registration;
+    return cloud.call("verify", body);
+  }
+  if (cloudEnabled()) throw Error("Session de jeu interrompue.");
   const auth = currentClient()?.auth;
   const session = (await auth?.getSession())?.data?.session;
   if (accountId() !== body.owner || session?.user?.id !== body.owner || !member(session.user))

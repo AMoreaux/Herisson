@@ -36,11 +36,13 @@ Le serveur convertit le temps écoulé selon la vitesse commune de la compétiti
 
 ## Réseau en Aventure
 
-Le [relais Cloudflare](docs/aventure-relais.md) est optionnel. [La présence](crates/pyren3d-viewer/adventure-presence.js) sélectionne le transport à partir de la réservation de place, puis [la cordée](crates/pyren3d-viewer/adventure-party.js) distingue les positions à afficher des confirmations SQL. Une migration sans configuration conserve le canal Supabase Realtime.
+Avec `HERISSON_EXPEDITIONS=cloudflare`, [l'admission](server/adventure-cloud.mjs) vérifie le compte avant l'entrée en jeu et importe la sauvegarde courante au premier accès. Le [journal SQLite](multiplayer/session.mjs) centralise ensuite les écritures, la cordée et le classement. [La session du navigateur](crates/pyren3d-viewer/adventure-cloud.js) peut se reconnecter directement au Worker. Le moteur Rust reste sur Vercel. Voir [les conditions de bascule et les limites](docs/aventure-relais.md).
+
+Dans le mode historique, le [relais Cloudflare](docs/aventure-relais.md) est optionnel. [La présence](crates/pyren3d-viewer/adventure-presence.js) sélectionne le transport à partir de la réservation de place, puis [la cordée](crates/pyren3d-viewer/adventure-party.js) distingue les positions à afficher des confirmations SQL. Une migration sans configuration conserve le canal Supabase Realtime.
 
 ## Suivi vérifié en Aventure
 
-Le [service Aventure](server/adventure.mjs) relit le journal privé pour chaque lot. Une [file locale](server/adventure-worker.mjs) alimente au plus deux processus [Rust](crates/pyren3d-terrain/src/bin/adventure/main.rs) par instance Node. Chacun charge le relief et les données géographiques une fois. Le personnage, les décisions et le sac sont reconstruits à chaque commande. Un joueur peut donc changer de processus entre deux envois.
+Le [service Aventure](server/adventure.mjs) reçoit le point de reprise privé du Worker pour chaque lot ou le lit dans PostgreSQL en mode historique. Une [file locale](server/adventure-worker.mjs) alimente au plus deux processus [Rust](crates/pyren3d-terrain/src/bin/adventure/main.rs) par instance Node. Chacun charge le relief et les données géographiques une fois. Le personnage, les décisions et le sac sont reconstruits à chaque commande. Un joueur peut donc changer de processus entre deux envois.
 
 Avec `--worker`, le binaire numérote les réponses à partir de 1, refus compris. Le serveur n’envoie qu’une commande à la fois par processus. Il vérifie le numéro puis le [contenu de la réponse](server/adventure-protocol.mjs) avant de libérer le processus. Un refus de jeu laisse le moteur disponible. Une rupture du canal, une réponse inattendue ou un dépassement de délai interrompt le calcul sans renvoyer automatiquement la commande. Le lot suivant peut lancer un nouveau processus. Sans cette option, le binaire conserve son format initial.
 
