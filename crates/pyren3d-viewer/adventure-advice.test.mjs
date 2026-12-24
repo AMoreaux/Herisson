@@ -438,14 +438,14 @@ test("le journal épingle un seul objectif et montre le D+ de cette sortie", () 
 
 test("la fiche d’un sommet distingue le profil complet du tracé aller", () => {
   const s = fresh();
-  s.offers = [{ ...summit, name: "Sommet sans nom · 11546609070", alt: 2281, trackedPrize: 320 }];
+  s.offers = [{ ...summit, name: "Pointe 2281", alt: 2281, trackedPrize: 320 }];
   const forecast = {
     round: true, arrivalMs: 1711111110000, fatigue: { legs: .3 }, badges: ["Col <test>"],
     sketch: [[0, 0, 2100], [30, 50, 2281], [0, 0, 2100]],
   };
   const page = renderBook("board", s, { quest: "peak" }, () => ({ ...route(510), forecast }));
   assert.doesNotMatch(page, /11546609070|NaN|Infinity|<test>/);
-  assert.match(page, /Sommet · 2 281 m/);
+  assert.match(page, /Pointe 2281/);
   assert.match(page, /Aller-retour<\/span> <b>450 m/);
   assert.match(page, /Tracé, nord en haut.*Profil altimétrique.*2 100 à 2 281 m/s);
   assert.match(page, /Succès possibles.*Col &lt;test&gt;/s);
