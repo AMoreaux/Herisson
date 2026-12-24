@@ -119,6 +119,8 @@ impl Product {
             | "arcteryx-atom-hoody-homme"
             | "forclaz-mt500-3l"
             | "arcteryx-beta-sl-jacket-homme" => "500 m D+",
+            "guetres-neige" | "raquettes-neige" | "bottes-alpines" => "Premier col",
+            "broches-glace" | "sonde-neige" | "kit-mouflage" => "Premier sommet",
             "casque-escalade" => "Premier col",
             "longe-ferrata" | "mousquetons-vis" | "assureur-descendeur" | "corde-escalade-40" => {
                 "Premier sommet"
@@ -156,7 +158,7 @@ impl Product {
             return None;
         }
         // New climbing products have no pre-rebalance unlock to preserve.
-        if self.is_climbing() {
+        if self.is_climbing() || self.kind == "alpine" || self.id == "bottes-alpines" {
             return None;
         }
         let tier = self.rating();
@@ -234,6 +236,12 @@ impl Product {
             "corde-escalade-40" => 950,
             "corde-escalade-60" => 1300,
             "baudrier" => 450,
+            "broches-glace" => 280,
+            "sonde-neige" => 125,
+            "kit-mouflage" => 420,
+            "raquettes-neige" => 350,
+            "guetres-neige" => 95,
+            "bottes-alpines" => 480,
             "corde-30" => 950,
             "pansement" => 10,
             "trousse" => 50,
@@ -390,7 +398,7 @@ impl Product {
                 SideLeft, SideRight, Reserve,
             ],
             "food" | "rope" => &[Bag, Hand, Rear, Reserve],
-            "camp" => &[Bag, Reserve],
+            "camp" | "alpine" => &[Bag, Reserve],
             "helmet" => &[Worn, Bag, Reserve],
             _ if self.is_climbing() => &[Bag, Reserve],
             "meal" => &[],

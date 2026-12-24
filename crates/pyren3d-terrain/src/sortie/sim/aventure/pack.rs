@@ -209,7 +209,7 @@ impl Pack {
         })
     }
 
-    fn worn(&self, kind: &str) -> Option<&'static Product> {
+    pub(super) fn worn(&self, kind: &str) -> Option<&'static Product> {
         self.carried()
             .find(|(p, h)| p.kind == kind && h.slot == Slot::Worn)
             .map(|(p, _)| p)

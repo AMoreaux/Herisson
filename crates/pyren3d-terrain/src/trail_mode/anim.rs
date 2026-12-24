@@ -54,6 +54,10 @@ pub fn target_weights(v: f64, slope_deg: f64) -> AnimWeights {
         return AnimWeights::IDLE;
     }
     let run = ((v - WALK_UNTIL_MPS) / (RUN_FROM_MPS - WALK_UNTIL_MPS)).clamp(0.0, 1.0);
+    stride_weights(run, slope_deg)
+}
+
+fn stride_weights(run: f64, slope_deg: f64) -> AnimWeights {
     let walking = 1.0 - run;
     let climb = smoothstep(CLIMB_FROM_DEG, CLIMB_FULL_DEG, slope_deg);
     AnimWeights {
@@ -70,7 +74,9 @@ pub fn adventure_stride(speed: f64, slope_deg: f64) -> (AnimWeights, f64) {
     if speed <= 0. {
         return (AnimWeights::IDLE, 1.);
     }
-    let weights = target_weights(speed.max(IDLE_BELOW_MPS), slope_deg);
+    // WeightBlender smooths the change over time at the 5 km/h threshold.
+    let run = if speed >= 5.0 / 3.6 { 1.0 } else { 0.0 };
+    let weights = stride_weights(run, slope_deg);
     let tempo = 0.45 + 0.55 * smoothstep(0., 0.55, speed);
     (weights, tempo)
 }
@@ -150,6 +156,17 @@ pub fn ik_enabled(multiplier: f64, idle: bool, camera_distance_m: f64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adventure_runs_from_five_kmh() {
+        for slope in [0., (-0.2_f64).atan().to_degrees()] {
+            assert_eq!(adventure_stride(4.99 / 3.6, slope).0.walk, 1.);
+            for kmh in [5., 5.5] {
+                assert_eq!(adventure_stride(kmh / 3.6, slope).0.run, 1.);
+                assert_eq!(target_weights(kmh / 3.6, slope).walk, 1.);
+            }
+        }
+    }
 
     #[test]
     fn blend_thresholds() {

@@ -150,7 +150,7 @@ fn verify(j: Journal) -> Result<Value, String> {
         run.rt.control.set_intensity(intensity.max(1));
         let now = j.start as f64 + f64::from(t) / aventure::SPEED;
         aventure::refresh(&mut run, now, scenario.clone());
-        journey.prepare(&mut run, pack.light(), 1);
+        journey.prepare_with_pack(&mut run, &pack, 1);
         if journey.waiting() {
             // The starter replay's fixed incident policy never uses supplies.
             let incident = journey.incident();

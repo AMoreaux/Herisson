@@ -1243,6 +1243,45 @@ mod tests {
     }
 
     #[test]
+    fn both_palms_feel_the_edge_then_settle_before_the_pull() {
+        let (_, rig) = rig();
+        let ground = |_: f32, z: f32| 0.96 * z;
+        let normal = Vec3::new(0., 1., -0.96).normalize();
+        let holds = [0.23, -0.23].map(|x| Vec3::new(x, ground(x, 0.64) + 0.085, 0.64));
+        let mut start = rig.blend(target_weights(1., 42.), [0.4; 4]);
+        rig.foot_ik_with_lift(&mut start, &ground, &|_, _| normal, 1., 0.08);
+        rig.scramble(&mut start, holds, 1., 0.);
+        for (name, side, offset) in [("hand_l", 1., 0.5), ("hand_r", -1., 0.)] {
+            let hand = rig.names.iter().position(|n| n == name).unwrap();
+            let at = |t: f32| {
+                let mut pose = start.clone();
+                let step = ClimbStep {
+                    phase: (t + offset).fract(),
+                    weight: 1.,
+                    focus: None,
+                };
+                rig.clear_slope_with_grips(&mut pose, ground, 1., Some(step), None, Some(holds));
+                let wrist = rig.globals(&pose)[hand];
+                let fingers = (wrist * rig.inverse_bind[hand]).transform_vector3(Vec3::X * side);
+                (wrist.w_axis.truncate(), fingers)
+            };
+            let (inner, _) = at(0.71);
+            let (outer, _) = at(0.79);
+            let (contact, flat) = at(ClimbStep::TOUCH);
+            let (test, tipped) = at(0.925);
+            assert!((contact.x - inner.x) * side > 0.015);
+            assert!((outer.x - contact.x) * side > 0.025);
+            assert!((test - contact).dot(normal) > 0.012);
+            assert!((flat - tipped).dot(normal) > 0.12);
+            for t in [0.975, 0.999, 0.04] {
+                let (locked, direction) = at(t);
+                assert!(locked.distance(contact) < 0.001, "{name} at {t}");
+                assert!(direction.distance(flat) < 0.001, "{name} at {t}");
+            }
+        }
+    }
+
+    #[test]
     fn climber_turns_the_near_hip_and_shoulder_only_for_a_long_reach() {
         let (_, rig) = rig();
         let ground = |_: f32, z: f32| 0.96 * z;
@@ -1335,7 +1374,61 @@ mod tests {
             assert!(heights[0] > heights[6] + 0.03);
             assert!(heights[9] > heights[6] + 0.01);
             assert!(heights[15] < heights[9] - 0.01);
-            assert!(heights[43] > heights[30] + 0.06);
+            assert!(
+                heights[43] > heights[30] + 0.06,
+                "heel rise {}",
+                heights[43] - heights[30]
+            );
+        }
+    }
+
+    #[test]
+    fn loaded_knee_drives_towards_the_wall_while_the_free_leg_opens() {
+        let (_, rig) = rig();
+        let ground = |_: f32, z: f32| 0.96 * z;
+        let normal = Vec3::new(0., 1., -0.96).normalize();
+        for loaded in 0..2 {
+            let mut feet = Footholds::default();
+            for frame in -10..=25 {
+                let t = frame as f32 * 0.01;
+                let phase = (t + loaded as f32 * 0.5).rem_euclid(1.);
+                let model = Mat4::from_translation(Vec3::new(0., 0.96, 1.) * (t * 0.84));
+                let mut pose = rig.blend(target_weights(1., 42.), [phase; 4]);
+                rig.foot_ik_with_lift(&mut pose, &ground, &|_, _| normal, 1., 0.08);
+                let holds = [0.26, -0.26].map(|x| Vec3::new(x, 0.78, 0.72));
+                rig.scramble(&mut pose, holds, 1., 0.);
+                let step = ClimbStep {
+                    phase,
+                    weight: 1.,
+                    focus: None,
+                };
+                rig.clear_slope_with_contacts(
+                    &mut pose,
+                    ground,
+                    1.,
+                    Some(step),
+                    Some((&mut feet, model)),
+                );
+                if frame < 23 {
+                    continue;
+                }
+                let g = rig.globals(&pose);
+                for (i, leg) in rig.legs.iter().enumerate() {
+                    let [hip, knee, ankle] =
+                        [leg.thigh, leg.calf, leg.foot].map(|j| g[j].w_axis.truncate());
+                    let axis = (ankle - hip).normalize();
+                    let forward = axis.cross(Vec3::X).normalize();
+                    let out = forward.cross(axis) * if i == 0 { 1. } else { -1. };
+                    let bend = knee - hip;
+                    let opening = bend.dot(out).atan2(bend.dot(forward)).to_degrees();
+                    assert!(normal.dot(knee) > 0.105, "knee in rock at {phase}");
+                    if i == loaded {
+                        assert!(opening < 41., "support knee at {phase}: {opening}");
+                    } else {
+                        assert!(opening > 52., "free knee at {phase}: {opening}");
+                    }
+                }
+            }
         }
     }
 
@@ -1967,6 +2060,63 @@ mod tests {
                 clearance.iter().all(|h| *h > 0.08),
                 "{speed}: {clearance:?}"
             );
+        }
+    }
+
+    #[test]
+    fn walking_shoulders_lead_the_free_hands_and_preserve_gaze_and_footing() {
+        let (_, rig) = rig();
+        let hand =
+            ["hand_l", "hand_r"].map(|name| rig.names.iter().position(|n| n == name).unwrap());
+        for slope in [-25., 0., 25.] {
+            let weights = target_weights(1., slope);
+            for frame in 0..60 {
+                let t = frame as f32 / 60.;
+                let mut pose = rig.blend(weights, [t; 4]);
+                let base = pose.clone();
+                let before = rig.globals(&pose);
+                rig.walk_swing(&mut pose, t, slope as f32, 0., false);
+                assert_eq!(pose, base);
+                rig.walk_swing(&mut pose, t, slope as f32, 1., true);
+                for [upper, lower] in rig.arms {
+                    assert_eq!(pose.r[upper], base.r[upper]);
+                    assert_eq!(pose.r[lower], base.r[lower]);
+                }
+                pose = base.clone();
+                rig.walk_swing(&mut pose, t, slope as f32, 1., false);
+                let after = rig.globals(&pose);
+                assert_eq!(rig.ankles(&pose), rig.ankles(&base));
+                assert!(after[rig.head]
+                    .z_axis
+                    .abs_diff_eq(before[rig.head].z_axis, 0.00001));
+                for (i, &wrist) in hand.iter().enumerate() {
+                    let side = if i == 0 { 1. } else { -1. };
+                    let at = after[wrist].w_axis;
+                    assert!(at.x * side > 0.18);
+                    if slope < 0. {
+                        assert!((at.x - before[wrist].w_axis.x) * side > 0.035);
+                    }
+                    if frame == 15 || frame == 45 {
+                        let sign = if frame == 15 { side } else { -side };
+                        let shoulder = rig.arms[i][0];
+                        let lead = after[shoulder].w_axis.z - before[shoulder].w_axis.z;
+                        assert!(lead * sign > 0.004);
+                        let lag = at.z
+                            - after[shoulder].w_axis.z
+                            - (before[wrist].w_axis.z - before[shoulder].w_axis.z);
+                        if slope == 0. {
+                            assert!(lag * sign < -0.012);
+                        }
+                    }
+                    if frame == i * 30 {
+                        assert!(after[hand[1 - i]].w_axis.z > at.z + 0.2);
+                        if slope > 0. {
+                            let other = hand[1 - i];
+                            assert!(after[other].w_axis.z > before[other].w_axis.z + 0.04);
+                        }
+                    }
+                }
+            }
         }
     }
 

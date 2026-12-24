@@ -1039,7 +1039,7 @@ impl App {
                     let (line, _) = self.discovery_path(dest)?;
                     let a = self.trail.adventure.as_ref().ok_or(CLOSED)?;
                     let mut journey = a.journey.clone();
-                    journey.prepare(&mut trial, pack.light(), a.party.size());
+                    journey.prepare_with_pack(&mut trial, &pack, a.party.size());
                     let (before, current) = self.nav_profile_for(&line, &a.physio.run);
                     let (after, supplies) = self.nav_profile_for(&line, &trial);
                     let [metres, up, secs] = *before.last().ok_or(UNKNOWN)?;

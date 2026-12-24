@@ -23,7 +23,7 @@ const departments = {
   shorts: ["shorts"],
   jackets: ["jacket"],
   shoes: ["shoes"],
-  gear: ["poles", "axe", "crampons", "harness", "rope", "helmet", "lanyard", "carabiners", "quickdraws", "descender", "climbingShoes", "climbingRope"],
+  gear: ["poles", "axe", "crampons", "harness", "rope", "helmet", "lanyard", "carabiners", "quickdraws", "alpine", "descender", "climbingShoes", "climbingRope"],
   light: ["lamp", "battery"],
   tools: ["care"],
   navigation: ["chart", "watch", "gps", "binoculars"],
@@ -881,7 +881,7 @@ const techniques = { equippedRock: "Voie équipée", rappel: "Rappel", viaFerrat
 const climbingLabels = {
   helmet: "casque", harness: "baudrier", climbingRope: "corde d’escalade", lanyard: "longe",
   quickdraws: "dégaines", carabiners: "mousquetons", descender: "assureur-descendeur",
-  climbingShoes: "chaussons", axe: "piolet", crampons: "crampons",
+  alpine: "matériel alpin", climbingShoes: "chaussons", axe: "piolet", crampons: "crampons",
 };
 
 function climbingDetails(kind, checks = []) {

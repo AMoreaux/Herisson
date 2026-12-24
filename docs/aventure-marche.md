@@ -79,6 +79,10 @@ Dans le style **Réaliste**, lorsque le [relief LiDAR](massif.md) est disponible
 
 En marche avant, le pas se raccourcit en montée et en descente. Le talon se pose, le poids passe sur l’avant du pied puis le talon se soulève autour de la pointe. En dévers, la chaussure prend appui sur son bord amont. Elle se redresse pendant le balancement. Les deux jambes déterminent ensemble la hauteur du bassin pour garder les genoux souples et limiter la flexion des chevilles.
 
+À chaque pas, l’épaule opposée au pied qui avance entraîne le bras. L’avant-bras suit avec un léger retard. En montée, les coudes se plient davantage. En descente, les bras s’écartent pour garder l’équilibre. Avec les mains occupées, le personnage garde sa prise. Les bâtons continuent à suivre le sol.
+
+Le sac à bretelles suit le dos avec un léger retard qui s’amortit à l’arrêt. La ceinture de deux litres conserve son mouvement habituel. La réduction des animations désactive ces effets supplémentaires.
+
 L’appui reste au même endroit tant que la jambe peut l’atteindre. Dans un virage serré ou quand le déplacement accéléré du jeu dépasse la cadence visible, le pied cède progressivement. Un demi-tour ou une téléportation libère les anciens appuis. Ces mouvements restent locaux et ne changent ni la vitesse de progression ni l’effort. La course, les gués, les glissades et l’escalade conservent leurs gestes propres.
 
 En escalade sur une pente raide, le personnage recule le bassin et redresse le buste pour garder la tête et les genoux hors de la roche. Quand un appui est trop loin, il raccourcit le pas pour garder le genou souple. Les genoux se plient vers l’avant et s’écartent juste assez pour contourner la roche. Les semelles épousent la pente du talon à la pointe. En escalade et en désescalade, le poignet pivote pour que les doigts et le bord de la paume longent la roche, même quand le bras relâche la prise. Ces ajustements suivent la surface du terrain. Les blocs décoratifs qui chevauchent les jambes s’estompent à proximité et ne servent pas d’appuis.
@@ -97,11 +101,13 @@ Quand la montagne blanchit, la terre et les graviers du sentier disparaissent so
 
 Quand le personnage monte sur de la roche nue classée comme passage rocheux raide (30° à 50° dans le sens de marche), il replie ses bâtons derrière les épaules, fléchit les jambes et prend appui alternativement sur les deux mains. Chaque main cherche une prise sur le relief affiché et la conserve pendant la poussée. Les bâtons reviennent en main à la sortie du passage ou à l’arrêt. Sans bâtons, les mains libres prennent directement appui.
 
-Au moment de lâcher une prise, le personnage choisit le prochain rebord en tenant compte de son avancée. La main décrit un arc puis ralentit en arrivant sur la roche. Elle garde la même destination pour éviter d’hésiter entre deux aspérités voisines. La paume s’oriente selon la pente locale et l’épaule accompagne le geste. Si la prise est trop loin, le bras raccourcit le geste pour garder le coude légèrement fléchi.
+Au moment de lâcher une prise, le personnage choisit le prochain rebord en tenant compte de son avancée. La main décrit un arc vers ce rebord sans changer de cible en chemin. En montée, elle tâtonne sur quelques centimètres, teste la prise en basculant sur le bout des doigts, puis se cale un bref instant avant la traction. Le poignet et la paume portent le geste, car les doigts du modèle ne sont pas articulés séparément. La paume s’oriente selon la pente locale et l’épaule accompagne le geste. Si la prise est trop loin, le bras raccourcit le geste pour garder le coude légèrement fléchi.
 
 En montée, le bassin se décale au-dessus de la chaussure en appui avant que la jambe ne pousse. Le regard cherche le prochain rebord avant que la main ne quitte le précédent. Si la prise est loin devant, la hanche du même côté pivote vers la paroi, puis l’épaule avance pour gagner les derniers centimètres. Le buste revient à mesure que le bras prend appui. Le sac suit la rotation avec un léger retard au niveau des bretelles. Sur une prise proche, la rotation s’atténue. Le relief et la portée des membres limitent le mouvement. Cette animation respecte la réduction des mouvements et ne change ni la vitesse ni la fatigue.
 
-En escalade, le pied libre se soulève et balaie la roche du bout de la chaussure. Le jeu compare neuf emplacements sur le relief affiché. Si le rebord est trop haut, le pied cherche plus bas. Le genou s’ouvre et le talon se soulève pour que la chaussure ne se replie pas contre le tibia, même pendant une pause sur la paroi. La pointe se pose sur un rebord et le talon s’abaisse pour tester l’appui. Les deux pieds restent brièvement en contact avant que le poids passe sur l’autre jambe.
+En escalade, le pied libre se soulève et balaie la roche du bout de la chaussure. Le jeu compare neuf emplacements sur le relief affiché. Si le rebord est trop haut, le pied cherche plus bas. Le talon se soulève pour que la chaussure ne se replie pas contre le tibia, même pendant une pause sur la paroi. La pointe se pose sur un rebord et le talon s’abaisse pour tester l’appui. Les deux pieds restent brièvement en contact avant que le poids passe sur l’autre jambe.
+
+Pendant la poussée, le genou d’appui se rapproche de la paroi tandis que l’autre jambe s’ouvre pour laisser passer le pied libre. La chaussure pivote autour de la pointe en fonction de la pente du rebord sous le pied. Le relief limite le mouvement pour laisser de la place au genou et au bout de la chaussure. À l’arrêt, les deux jambes retrouvent une posture stable.
 
 Si le pas est long, le bassin s’abaisse et le talon arrière se soulève autour de la pointe ancrée. Le personnage se redresse progressivement quand l’autre pied prend le relais. Si la marche dépasse encore la portée de la jambe, la chaussure se rapproche du bassin pour éviter de bloquer le genou. Le geste ne change pas le risque de glissade.
 
@@ -246,6 +252,8 @@ Pour t’équiper, fais glisser l’image d’un vêtement sur ton personnage ou
 À côté de **Pause**, tu vois l’heure et la saison du jeu, puis le temps réel restant avant le coucher du soleil. Pour prévoir ton retour, compare ce délai au temps de marche indiqué par le GPS. Le calcul utilise l’horizon astronomique au centre du massif. Une crête peut te faire passer à l’ombre plus tôt. La nuit, la mention **Il fait nuit** remplace le décompte.
 
 Le [calendrier du jeu](aventure-conditions.md#calendrier-et-climat-du-jeu) avance six fois plus vite que le temps réel, même en pause. L’effort conserve son rythme de ×3,25. En dix minutes réelles de marche, l’horloge avance d’une heure et la durée simulée dans **Mesures** de 32 min 30 s.
+
+En Aventure, le personnage passe au pas de course dès 5 km/h pour rendre le changement d’allure visible. Seule l’animation change à ce seuil. La vitesse et le coût de l’effort restent calculés par le moteur physiologique.
 
 À côté de la vitesse, la pente indique le dénivelé pour 100 m horizontaux. Par exemple, +8 % correspond à 8 m de montée et -5 % à 5 m de descente. **Mesures** affiche aussi l’angle en degrés. La pente disparaît pendant la nage.
 
