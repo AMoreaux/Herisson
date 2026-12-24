@@ -9,7 +9,10 @@ trap 'pg_ctl -D "$prefix/db" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$p
 initdb -D "$prefix/db" -U test_admin --auth-local=trust --auth-host=reject --no-locale -E UTF8 >/dev/null
 pg_ctl -D "$prefix/db" -o "-h '' -k $prefix" -l "$prefix/server.log" -w start >/dev/null
 python3 -B scripts/adventure_migrations.py "$prefix"
-psql -X -v base="$prefix/base.sql" -v upgrades="$prefix/upgrades.sql" -v ON_ERROR_STOP=1 -h "$prefix" -U test_admin postgres <<'SQL'
+alpine_tools=$(python3 -c 'import json
+with open("crates/pyren3d-viewer/donnees/catalogue-equipements.v1.json") as f:
+    print(json.dumps([{"id": a["id"], "alpinisme": a["alpinisme"]} for a in json.load(f)["articles"] if "alpinisme" in a]))')
+psql -X -v alpine_tools="$alpine_tools" -v base="$prefix/base.sql" -v upgrades="$prefix/upgrades.sql" -v ON_ERROR_STOP=1 -h "$prefix" -U test_admin postgres <<'SQL'
 create role anon;
 create role authenticated;
 create schema auth;
@@ -46,6 +49,7 @@ insert into public.adventure_saves(owner_id,adventure_id,revision,write_id,paylo
           ))::text from auth.users;
 
 \i :upgrades
+\i scripts/test-adventure-glacier.sql
 
 -- Upgrade an existing save, then check personal equipment without changing the fixtures.
 begin;

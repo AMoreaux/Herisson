@@ -599,3 +599,31 @@ test("le groupe reprend le trajet et les besoins locaux avant accord", () => {
   assert.equal(groupBriefing(s, "unknown", preview), null);
   assert.equal(groupBriefing(s, "isard", preview).name, "Observer un isard");
 });
+
+test("le refuge ne propose que les modèles adaptés à la traversée glaciaire", () => {
+  const s = fresh();
+  s.status = { room: "hut", size: 3 };
+  s.journey.drops = 200;
+  const stock = {
+    items: [
+      { id: "alu", name: "Alu", kind: "crampons", qty: 1, slot: "worn" },
+      { id: "acier", name: "Acier", kind: "crampons", reserve: 1, moves: [{ slot: "worn" }] },
+      { id: "ride", name: "Ride", kind: "axe", qty: 1, slot: "bag", moves: [{ slot: "hand" }] },
+    ],
+    shop: ["leger", "raide"].map(id => ({
+      id, name: id, kind: "axe", available: true, defaultSlot: "hand", price: 10,
+    })),
+  };
+  const gear = { items: stock.items.map(i => ({ ...i, compatible: i.id === "acier" })),
+    compatibleTools: ["acier", "raide"], crampons: true, axe: true, glacier: true };
+  const access = { minimum: 2, partyIce: true, partyLight: true, light: 1,
+    partyAdvice: "Piolet requis pour valider en cordée.", gear };
+  const preview = () => route(300, access);
+  const html = renderBook("board", s, { quest: summit.id, stock }, preview);
+  assert.match(html, /data-av="move" data-id="acier"/);
+  assert.match(html, /data-av="quest-buy" data-id="raide"/);
+  assert.doesNotMatch(html, /data-id="(ride|leger|alu)"/);
+  assert.match(html, /Matériel du passage/);
+  assert.match(html, /frontale allumée/);
+  assert.match(groupBriefing(s, summit.id, preview).warning, /valider en cordée/);
+});

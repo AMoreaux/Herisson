@@ -561,3 +561,49 @@ fn depleted_lantern_and_skipped_meals_never_draw_on_reserve_stock() {
     assert_eq!(second["campBudget"]["usage"]["lantern"]["usedS"], 0);
     assert_eq!(p.pack.stock["lanterne-poche"].spent, 8 * 3600 - 20);
 }
+
+#[test]
+fn collective_ice_checks_the_active_pair_without_blocking_individual_travel() {
+    let mut p = Player::new();
+    let mut journey = Journey::default();
+    // Estasen is a narrow crossing. Both endpoints and the midpoint are outside.
+    let paths = [
+        ([[3250., -3214.], [3305., -3214.]], [3260., -3214.]),
+        ([[3200., -2400.], [3204., -2400.]], [3202., -2400.]),
+        ([[3070., -2879.], [3090., -2879.]], [3080., -2879.]),
+    ];
+    let check = |j: &Journey, p: &Player, missing: Option<&str>| {
+        for (path, point) in paths {
+            let gps = j.route_plan(&p.run, &path, &p.pack, RouteGear::default());
+            assert_eq!(gps["partyIce"], true);
+            assert!(gps["firstBlock"].is_null());
+            assert!(j.strict_segment(&p.run, path[0], path[1]).is_ok());
+            let gate = j.party_gate(&p.run, point);
+            assert_eq!(gate["minimum"], gps["minimum"]);
+            assert_eq!(gate["reason"].is_string(), missing.is_some(), "{gate}");
+            let tools = gps["gear"]["compatibleTools"].as_array().unwrap();
+            assert!(tools.contains(&json!("petzl-summit-evo-52")));
+            assert!(!tools.contains(&json!("petzl-ride-45")));
+            assert!(!tools.contains(&json!("petzl-leopard-flexlock")));
+            if let Some(word) = missing {
+                assert!(gps["partyAdvice"].as_str().unwrap().contains(word), "{gps}");
+            } else {
+                assert!(gps["partyAdvice"].is_null(), "{gps}");
+            }
+        }
+    };
+    journey.prepare(&mut p.run, 2, 4);
+    check(&journey, &p, Some("crampons"));
+    for id in ["sac-alpinisme-35", "simond-makalu-12-auto", "petzl-ride-45"] {
+        p.buy(id);
+        p.wait();
+    }
+    p.ok(json!({"op":"buy","id":"petzl-summit-evo-52","slot":"bag"}));
+    p.wait();
+    check(&journey, &p, Some("piolet"));
+    p.ok(json!({"op":"move","id":"petzl-ride-45","slot":"bag"}));
+    p.wait();
+    p.ok(json!({"op":"move","id":"petzl-summit-evo-52","slot":"hand"}));
+    p.wait();
+    check(&journey, &p, None);
+}
