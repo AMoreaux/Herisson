@@ -1,7 +1,7 @@
 // Run the actual HTTP adapter, authorizer, RPC and native simulator with
 // disposable credentials and localhost-only services. No project requests.
 import assert from "node:assert/strict";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
@@ -48,23 +48,26 @@ await withStack(async ({ ports, sql, key }) => {
     const claim = await request(ports.rest + "/rpc/adventure_sync",
       { p_owner: owner, p_session: session, p_action: "claim" }, token);
     assert.equal(claim.revision, 0);
+    const payload = JSON.stringify({
+      avatar: { id: avatar, name: "Joueuse locale" },
+      simulation: {},
+      runner: {},
+      journey: { drops: 99999 },
+    });
     const seed = await request(
-      ports.rest + "/rpc/adventure_sync",
+      ports.rest + "/rpc/adventure_save",
       {
         p_owner: owner,
         p_session: session,
         p_adventure: lineage,
         p_write: randomUUID(),
         p_revision: 0,
-        p_payload: JSON.stringify({
-          avatar: { id: avatar, name: "Joueuse locale" },
-          simulation: {},
-          runner: {},
-          journey: { drops: 99999 },
-        }),
+        p_payload: payload,
       },
       token,
     );
+    assert.equal(seed.payloadSha256, createHash("sha256").update(payload).digest("hex"));
+    assert.ok(!("payload" in seed));
     assert.equal(seed.id, lineage);
     assert.notEqual(seed.id, avatar);
     return { owner, avatar, token };
@@ -79,11 +82,13 @@ await withStack(async ({ ports, sql, key }) => {
     body: JSON.stringify({ p_owner: owner, p_avatar: avatar, p_write: null }),
   });
   assert.equal(denied.status, 403);
+  let compactReads = 0;
   globalThis.fetch = async (url, options) => {
     const u = new URL(url);
     if (u.hostname === "api.open-meteo.com") throw Error("Offline test");
     assert.equal(u.origin, SUPABASE_URL);
     const [, name, path] = /^\/(auth|rest)\/v1(\/.*)$/.exec(u.pathname);
+    if (path === "/rpc/adventure_verified_read") compactReads++;
     return http(ports[name] + path, {
       ...options,
       redirect: "error",
@@ -133,7 +138,9 @@ await withStack(async ({ ports, sql, key }) => {
     await send({ ...batch, nonce: randomUUID() }, 400);
     await send({ ...batch, nonce: randomUUID(), revision: 2, proofs: [] }, 400);
     assert.equal((await send({ op: "read" })).revision, 2);
-    console.log("HTTP, GoTrue, neuf migrations, PostgREST et simulation native validés.");
+    assert.ok(compactReads > 0);
+    assert.ok(!("previous" in walked || "previousSha256" in walked));
+    console.log("HTTP, GoTrue, réponses compactes, PostgREST et simulation native validés.");
     if (ten) {
       // Synchronized traffic deliberately queues more players than available workers.
       // Keep origin, identity and per-player state checks on every request.
