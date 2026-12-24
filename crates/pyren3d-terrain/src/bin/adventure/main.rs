@@ -218,6 +218,19 @@ fn simulate_with(
         aventure::refresh(&mut run, scene, weather);
         s.journey
             .prepare(&mut run, s.pack.light(), usize::from(b.team));
+        // A reconnect can leave the viewer awake while the verified rest is
+        // still running. Inside the hut, stationary ticks pay down that rest
+        // at their normal wall-clock cost. Never infer time from the outage.
+        let input = match (input, s.journey.rest_remaining()) {
+            (Input::Walk { aim, effort, .. }, Some(remaining))
+                if s.book.indoors && effort <= 100 && distance(aim, s.at) <= 5. =>
+            {
+                Input::Rest {
+                    rest: remaining.min(1. / aventure::SPEED),
+                }
+            }
+            (input, _) => input,
+        };
         match input {
             Input::Walk { .. } | Input::Ferrata { .. } | Input::Rock { .. } => {
                 let before = s.journey.walk_totals().active_s;

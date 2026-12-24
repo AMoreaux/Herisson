@@ -44,6 +44,8 @@ Pendant le suivi vérifié, seul le serveur déclenche les imprévus. Il suspend
 
 En cas de chute ou de blessure, le carnet affiche aussi la cause quand le moteur a pu la déterminer. Le suivi accepte les anciens incidents sans cette précision. Une fois la décision prise, la même tentative peut continuer.
 
+Si une coupure survient pendant une nuit ou une sieste au refuge, le réveil peut apparaître avant la fin du repos vérifié. Reprends le suivi et reste à l’intérieur, jeu en marche, le temps de terminer le repos. Le serveur décompte uniquement les secondes validées sur place. La coupure ne donne aucun crédit de repos et le réveil ne clôt la sortie qu’une fois.
+
 En cas de coupure, la reprise retrouve la question encore ouverte sur le serveur. Si la réponse est déjà enregistrée dans le carnet de ce personnage, le client la retransmet sans appliquer deux fois le soin local. Les pas hors ligne et les commandes en mémoire perdues à la fermeture de l’onglet ne sont pas rejoués. Sans suivi vérifié, le carnet gère lui-même les imprévus.
 
 Dans **Mes partages**, chaque résultat accepté est privé à l’origine. **Publier le chrono** rend visibles le pseudonyme et la fiche. Pour une ascension en cordée, chaque membre choisit **Donner mon accord**. Le compteur indique combien de partenaires ont accepté. Un seul retrait masque le résultat collectif et ses contributions publiques.
