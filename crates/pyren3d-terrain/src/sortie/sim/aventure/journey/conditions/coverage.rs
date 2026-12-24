@@ -331,3 +331,45 @@ fn alpine_variants_match_route_and_current_surface() {
         }
     }
 }
+
+#[test]
+fn slow_glacier_steps_keep_balance_load_and_do_not_credit_rest() {
+    let mut run = start([2900., -2500., 3100.], JANUARY, SimWeather::None);
+    let mut j = Journey::new_adventure();
+    for i in 1..=600 {
+        j.prepare(&mut run, 3, 3);
+        j.step_with_tracking(
+            &mut run,
+            ManualInput {
+                pos: [2900. + f64::from(i) * 0.5, -2500., 3100.],
+                moved_m: 0.5,
+                slope: 0.,
+                surface: crate::physio::model::Surface::Normal,
+                difficulty: None,
+                boost: false,
+            },
+            true,
+            false,
+        );
+    }
+    let before = run.rt.visible_fatigue();
+    assert!(before.legs > 0.05 && before.mental > 0.02);
+    let practice = j.practice.ui();
+    j.prepare(&mut run, 3, 3);
+    j.step_with_tracking(
+        &mut run,
+        ManualInput {
+            pos: [3200., -2500., 3100.],
+            moved_m: 0.,
+            slope: 0.,
+            surface: crate::physio::model::Surface::Normal,
+            difficulty: None,
+            boost: false,
+        },
+        true,
+        false,
+    );
+    assert_eq!(j.practice.ui(), practice);
+    assert!(run.rt.visible_fatigue().legs <= before.legs);
+    assert!(run.rt.alpine_load.is_none());
+}

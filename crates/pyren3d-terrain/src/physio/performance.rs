@@ -638,7 +638,10 @@ impl Realiste {
                     * long
         };
         let alpine = self.alpine_load.filter(|_| at.moving && climbing.is_none());
-        let legs = legs + alpine.map_or(0., |work| f * work.legs);
+        // Balancing and placing each foot still load the muscles at a low
+        // aerobic intensity. Never apply this floor while stationary.
+        let support_effort = 0.65 + 0.35 * f;
+        let legs = legs + alpine.map_or(0., |work| support_effort * work.legs);
         // Blend slow recruitment in over the first hours. Use the
         // midpoint of this step, including work before the first climb.
         let moving_s = self.state.moving_s - if at.moving { 0.5 * dt } else { 0. };
@@ -677,7 +680,7 @@ impl Realiste {
         } else {
             0.
         };
-        let arms = arms + alpine.map_or(0., |work| f * work.arms);
+        let arms = arms + alpine.map_or(0., |work| support_effort * work.arms);
         // Each load recovers only when its target falls below the current value.
         let update = |x: &mut f64, target: f64, rise: f64, fall: f64| {
             approach(x, target, dt, rise, fall / recover)
@@ -715,7 +718,7 @@ impl Realiste {
             f * (0.40 + 0.65 * technical + (0.45 - reserve).max(0.) + 0.3 * stress)
                 * long
                 * climbing.map_or(1., |work| work.mental)
-                + alpine.map_or(0., |work| f * work.mental),
+                + alpine.map_or(0., |work| support_effort * work.mental),
             5100.,
             1800.,
         );

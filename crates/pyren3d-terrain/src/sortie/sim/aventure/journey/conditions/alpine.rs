@@ -194,6 +194,7 @@ impl Environment {
 impl Walk {
     pub(in super::super) fn load(self, grade: f64) -> crate::physio::performance::ClimbingWork {
         let economy = 1. - 0.04 * self.rank;
+        let balance = if self.glacier { 0.37 } else { 0.09 };
         let calves = 0.16 * (grade / 0.4).clamp(0., 1.);
         let quads = 0.20 * (-grade / 0.4).clamp(0., 1.);
         let ankles =
@@ -210,9 +211,9 @@ impl Walk {
             sink
         };
         crate::physio::performance::ClimbingWork {
-            legs: (calves + quads + ankles + sink) * economy,
+            legs: (balance + calves + quads + ankles + sink) * economy,
             arms: if self.axe { 0.10 * economy } else { 0. },
-            mental: (0.06 + 0.12 * f64::from(self.glacier) + 0.06 * f64::from(self.across))
+            mental: (0.06 + 0.22 * f64::from(self.glacier) + 0.06 * f64::from(self.across))
                 * economy,
         }
     }
