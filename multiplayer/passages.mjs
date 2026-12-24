@@ -1,3 +1,4 @@
+import { daylight } from "./daylight.mjs";
 import { peaks, glaciers, relief } from "./terrain.mjs";
 
 const month = new Intl.DateTimeFormat("en", { timeZone: "Europe/Madrid", month: "numeric" });
@@ -93,9 +94,8 @@ export function passage(a, b, equipment, now) {
       technical = true;
     }
   }
-  const hour = scene.getUTCHours();
   const allowed =
-    (!ice || !!equipment.ice) && ((!ice && !technical) || equipment.lit || (hour >= 4 && hour <= 21));
+    (!ice || !!equipment.ice) && ((!ice && !technical) || equipment.lit || daylight(scene));
   let crossed = null,
     summit = null,
     closest = Infinity;
