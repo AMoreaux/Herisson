@@ -39,6 +39,7 @@ struct NearTile {
     ways: usize,
     added: usize,
     mesh: Option<super::GpuMesh>,
+    surface: Option<crate::near_relief::Surface>,
 }
 
 pub(super) struct ReliefState {
@@ -104,6 +105,14 @@ impl ReliefState {
             .or_else(|| self.nearby.get(id)?.mesh.as_ref())
     }
 
+    pub(super) fn contact_height(&self, p: glam::Vec2) -> Option<f32> {
+        self.lidar.sample(p).map(|s| s.0).or_else(|| {
+            self.nearby
+                .values()
+                .find_map(|tile| tile.surface.as_ref()?.height(p))
+        })
+    }
+
     pub fn base_max(&self) -> u32 {
         self.base_max
     }
@@ -167,6 +176,7 @@ impl App {
         let Ok(mut cpu) = build_mesh_strided(&self.layout, id, heights, 1) else {
             return;
         };
+        let first_new = cpu.vertices.len();
         let count =
             crate::near_relief::refine(&mut cpu, (self.layout.segments + 1).pow(2), eye, |p| {
                 let (x, z) = (p.x as f64, p.z as f64);
@@ -182,6 +192,9 @@ impl App {
                 eye,
                 ways,
                 added: count,
+                surface: mesh
+                    .as_ref()
+                    .map(|_| crate::near_relief::Surface::from_mesh(&cpu, first_new)),
                 mesh,
             },
         );
