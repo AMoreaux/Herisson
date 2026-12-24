@@ -523,7 +523,11 @@ impl Timeline {
             return None;
         }
         let run = self.locate(t).1 - self.locate(from).1;
-        (run > 1.0).then(|| window / run * 1_000.0)
+        if run > 1.0 {
+            Some(window / run * 1_000.0)
+        } else {
+            None
+        }
     }
 }
 

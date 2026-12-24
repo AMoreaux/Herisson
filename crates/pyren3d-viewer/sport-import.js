@@ -66,7 +66,7 @@ async function athlete(uid, signal) {
 }
 
 async function qualify(provider, signal) {
-  const response = await fetch("/api/aneto", {
+  const response = await fetch("/api/competition", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + (await accountToken()) },
     body: JSON.stringify({ op: "qualify", provider, consent: true }),

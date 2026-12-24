@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { binaryFor, simulationFor } from "./simulation.mjs";
 import { workerRequest } from "./worker-contract.mjs";
-import { anetoWorker } from "./aneto-worker.mjs";
+import { competitionWorker } from "./competition-worker.mjs";
 import { raceProfile } from "./sectors.mjs";
 
 const plan = { flasks: 2, gels: 6, poles: false, jacket: true, climb: 65, descent: 64, refill: true };
@@ -51,7 +51,7 @@ test("unknown actions keep the rejected decision index and never return partial 
 
 for (const engine of [140, 171, 180]) {
   test(`engine ${engine} serves the same contract without exposing worker metadata`, async t => {
-    const worker = anetoWorker(engine);
+    const worker = competitionWorker(engine);
     t.after(() => worker.close());
     const room = { simulation: simulationFor("aneto", engine) };
     const player = { id: "runner", route: "aneto", plan, commands: [] };

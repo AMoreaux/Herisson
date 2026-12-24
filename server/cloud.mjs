@@ -1,3 +1,4 @@
+import { competitionJournal } from "./competition-cloud.mjs";
 import { diagnostics } from "./diagnostics.mjs";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "../crates/pyren3d-viewer/project.js";
@@ -39,16 +40,18 @@ export function exchange(secret, request = fetch) {
   };
 }
 
-export function production({ secret, vapid }, call = exchange(secret), options = {}) {
+export function production({ secret, vapid, endpoint }, call, options = {}) {
   if (!/^[a-f0-9]{64}$/.test(secret) || !vapid?.privateKey || !vapid.publicKey)
-    throw Error("Configuration Aneto incomplète");
+    throw Error("Configuration de compétition incomplète");
+  const edge = endpoint !== undefined && competitionJournal({ endpoint, secret }, options.request);
+  call ??= edge ? edge.call : exchange(secret);
   const tickKey = createHmac("sha256", secret).update("schedule").digest("hex");
   // Only internal RPC names reach this adapter, never a client operation.
   const rpc = (op, payload) => diagnostics
     ? diagnostics.timed("rpc." + op, () => call(op, payload))
     : call(op, payload);
   const store = races(null, options.clock, {
-    realtime: true,
+    realtime: edge ? edge.stream : true,
     list: () => rpc("directory"),
     remove: (id) => rpc("delete", { id }),
     load: (id, _, read) => rpc("live_load", { id, read }),
@@ -78,20 +81,20 @@ export function production({ secret, vapid }, call = exchange(secret), options =
   const dispatch = api({ store, gate, push, identify: options.identify, deletionDigest: options.deletionDigest });
   return {
     async handle(req, res) {
-      const token = req.headers["x-aneto-tick"];
+      const token = req.headers[edge ? "x-competition-tick" : "x-aneto-tick"];
       if (
         req.method === "POST" &&
         typeof token === "string" &&
         /^[a-f0-9]{64}$/.test(token) &&
         timingSafeEqual(Buffer.from(token), Buffer.from(tickKey))
       ) {
-        const simulation = req.headers["x-aneto-simulation"] === "1";
+        const simulation = req.headers[edge ? "x-competition-simulation" : "x-aneto-simulation"] === "1";
         const begin = diagnostics && performance.now();
         try {
           if (simulation) {
             // Reuse the active race tick for accelerated races, without a new scheduler.
             const accelerated = await store.tick();
-            if (accelerated) await push.tick();
+            if (accelerated || (edge && req.headers["x-competition-alerts"] === "1")) await push.tick();
           } else await push.tick();
           res.statusCode = 204;
         } catch {
@@ -116,13 +119,27 @@ export function production({ secret, vapid }, call = exchange(secret), options =
   };
 }
 
+// Reuse existing push keys inside Vercel without exporting the legacy
+// journal credential or giving Cloudflare access to the VAPID private key.
+export function competitionSettings(env) {
+  if (env.COMPETITION_CONFIG === undefined)
+    return env.ANETO_CONFIG ? JSON.parse(env.ANETO_CONFIG) : null;
+  const settings = JSON.parse(env.COMPETITION_CONFIG);
+  if (!settings.endpoint) throw Error("Adresse Cloudflare de compétition absente.");
+  if (!settings.vapid && env.ANETO_CONFIG) settings.vapid = JSON.parse(env.ANETO_CONFIG).vapid;
+  return settings;
+}
+
 let service;
 export default async function handle(req, res) {
-  if (!process.env.ANETO_CONFIG) {
-    res.statusCode = 503;
-    res.end();
-    return;
+  if (!service) {
+    const settings = competitionSettings(process.env);
+    if (!settings) {
+      res.statusCode = 503;
+      res.end();
+      return;
+    }
+    service = production(settings);
   }
-  service ??= production(JSON.parse(process.env.ANETO_CONFIG));
   return service.handle(req, res);
 }

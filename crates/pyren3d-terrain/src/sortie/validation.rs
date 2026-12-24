@@ -137,7 +137,11 @@ fn mean_hr(times: &[f64], hr: &[Option<f64>], start: f64, end: f64) -> Option<f6
             }
         }
     }
-    (seconds > 0. && seconds >= 0.8 * (end - start)).then(|| sum / seconds)
+    if seconds > 0. && seconds >= 0.8 * (end - start) {
+        Some(sum / seconds)
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]

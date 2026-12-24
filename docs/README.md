@@ -27,6 +27,7 @@ Pour une première intervention, lire le [guide de reprise](../AGENTS.md). Les [
 
 ## Jouer à plusieurs et gérer son compte
 
+- [Compétition sur Cloudflare](competition.md)
 - [Compétitions dans la Maladeta](competition-aneto.md)
 - [Moteur d’événements de course](evenements-course.md)
 - [Compte Supabase](supabase-auth.md)

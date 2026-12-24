@@ -359,8 +359,11 @@ impl Session {
                 self.crumbs.push(last);
             }
         }
-        let pace = (self.distance_m >= 10.0 && self.moving_s > 0.0)
-            .then(|| self.moving_s / self.distance_m * 1_000.0);
+        let pace = if self.distance_m >= 10.0 && self.moving_s > 0.0 {
+            Some(self.moving_s / self.distance_m * 1_000.0)
+        } else {
+            None
+        };
         Some(Bilan {
             total_s: self.total_s,
             moving_s: self.moving_s,

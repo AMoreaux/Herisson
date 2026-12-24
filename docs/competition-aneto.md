@@ -220,7 +220,7 @@ millisecondes. Il ne contient ni identifiant de course ni donnée de coureur.
 ## Diagnostiquer les performances du direct
 
 Les [diagnostics](../server/diagnostics.mjs) sont désactivés par défaut.
-Pour une session de test locale, lancer `ANETO_DIAGNOSTICS=1 npm run aneto`.
+Pour une session de test locale, lancer `ANETO_DIAGNOSTICS=1 npm run competition`.
 La même variable est lue au démarrage du serveur cloud. Pour revenir au
 fonctionnement habituel, la retirer puis redémarrer le processus.
 Aucun écran, canal Realtime ou endpoint HTTP ne donne accès à ces mesures.
@@ -383,18 +383,20 @@ Depuis la racine, avec Node 24, la chaîne Rust et Trunk du projet, et les tuile
 ```sh
 npm ci --ignore-scripts
 (cd crates/pyren3d-viewer && trunk build --release)
-npm run aneto
+npm run competition
 ```
 
-`npm run aneto` compile aussi les moteurs de compatibilité manquants ou dont le script a changé. Il faut Git, Bash, `patch` et les sources des PR #140 et #179. Dans un clone superficiel, récupérer au besoin les deux révisions avec `git fetch origin cdf1d1d038199c7750b6b1b51d3156ecd2d35f9e 94be0b1a4dc076a505360effa769354a8acc1b96`.
+`npm run competition` compile aussi les moteurs de compatibilité manquants ou dont le script a changé. Il faut Git, Bash, `patch` et les sources des PR #140 et #179. Dans un clone superficiel, récupérer au besoin les deux révisions avec `git fetch origin cdf1d1d038199c7750b6b1b51d3156ecd2d35f9e 94be0b1a4dc076a505360effa769354a8acc1b96`.
 
-Le serveur sert le site et son API sur la même origine. Préparer [Supabase](supabase-auth.md) et autoriser `http://127.0.0.1:4823/` pour les tests locaux. Sur téléphone, utiliser une origine HTTPS autorisée, avec une seule instance persistante du serveur et des limites de requêtes. Le site statique seul garde les fonctions solo. Le serveur ajoute le marqueur `aneto-server` pour activer les compétitions et vérifie la session Supabase de chaque joueur.
+Le serveur sert le site et son API sur la même origine. Préparer [Supabase](supabase-auth.md) et autoriser `http://127.0.0.1:4823/` pour les tests locaux. Sur téléphone, utiliser une origine HTTPS autorisée, avec une seule instance persistante du serveur et des limites de requêtes. Le site statique seul garde les fonctions solo. Le serveur ajoute le marqueur `competition-server` pour activer les compétitions et vérifie la session Supabase de chaque joueur.
 
 Régler `RACE_ORIGIN` sur l’origine du jeu (par défaut `http://127.0.0.1:4823`) et l’autoriser dans les fonctions Supabase Strava et COROS. Pour les notifications, le serveur génère une paire VAPID locale au premier démarrage et la conserve dans la base SQLite. Protéger ce fichier, renseigner `WEB_PUSH_CONTACT` avec une URL de contact ou un lien `mailto:` et utiliser HTTPS sur téléphone.
 
 ## Production sur Vercel et Supabase
 
-Le paquet de production (`ANETO_CLOUD=1`) ajoute la fonction Node `/api/aneto`, les trois moteurs Rust statiques Linux ARM64 et le marqueur d’activation dans l’index. Ne pas copier le répertoire de la fonction dans les fichiers publics. Une compilation Trunk seule fournit le simulateur solo.
+Cette section décrit le stockage historique. Pour la bascule et les alarmes, suivre [Compétition sur Cloudflare](competition.md).
+
+Le paquet de production (`COMPETITION_CLOUD=1`) ajoute la fonction Node `/api/competition`, les trois moteurs Rust statiques Linux ARM64 et le marqueur d’activation dans l’index. Ne pas copier le répertoire de la fonction dans les fichiers publics. Une compilation Trunk seule fournit le simulateur solo.
 
 Appliquer `20261218090000_aneto_directory.sql` après les migrations du journal et avant la publication du serveur. Elle indexe les courses encore conservées, y compris celles créées avant l’ouverture de la liste à tous les membres.
 
@@ -471,7 +473,7 @@ Rust vérifie notamment l’ordre des décisions et leur date avant de modifier 
 
 La [préparation](../crates/pyren3d-terrain/src/bin/aneto/setup.rs) fixe les aptitudes, la météo et le sac. Pour chaque seconde, la [boucle principale](../crates/pyren3d-terrain/src/bin/aneto.rs) applique la lumière et le plafond d’effort, avance la physiologie et relève les mesures. Elle traite ensuite les [incidents](../crates/pyren3d-terrain/src/bin/aneto/incidents.rs), puis les [passages et les consignes du plan](../crates/pyren3d-terrain/src/bin/aneto/course.rs). Chaque [décision en direct](../crates/pyren3d-terrain/src/bin/aneto/decisions.rs) intervient après avoir atteint sa seconde. Les [résultats](../crates/pyren3d-terrain/src/bin/aneto/report.rs) distinguent prévision, état du dossard et bilan.
 
-Avant d’ajouter une action ou un champ, vérifier sa représentation dans les anciens points de reprise. Après compilation des trois binaires, lancer `cargo test --bin aneto` puis `node --test server/worker-contract.test.mjs server/aneto-worker.test.mjs server/checkpoint.test.mjs server/simulation.test.mjs`.
+Avant d’ajouter une action ou un champ, vérifier sa représentation dans les anciens points de reprise. Après compilation des trois binaires, lancer `cargo test --bin aneto` puis `node --test server/worker-contract.test.mjs server/competition-worker.test.mjs server/checkpoint.test.mjs server/simulation.test.mjs`.
 
 ### Repartir du dernier point validé
 
