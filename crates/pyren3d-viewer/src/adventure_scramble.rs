@@ -19,7 +19,9 @@ pub struct Scramble {
     facing: Option<f32>,
     effort: Effort,
     holds: [Option<Vec3>; 2],
-    cycles: [f32; 2],
+    arrivals: [Option<Vec3>; 2],
+    last_stride: Option<(Vec3, f32)>,
+    stride: f32,
     focus: Option<(Vec3, f32)>,
     pack: Vec3,
     pack_turn: Option<f32>,
@@ -121,6 +123,26 @@ fn shelf(side: f32, wider: bool, ground: &impl Fn(f32, f32) -> f32) -> Vec3 {
     wrist
 }
 
+fn grip(side: f32, fine: bool, ground: &impl Fn(f32, f32) -> f32) -> Vec3 {
+    if fine {
+        shelf(side, false, ground)
+    } else {
+        // Prefer a high shelf without crossing the other arm.
+        let mut next = Vec3::ZERO;
+        let mut best = f32::NEG_INFINITY;
+        for (width, reach) in [(0.23, 0.81), (0.34, 0.76), (0.17, 0.71)] {
+            let x = width * side;
+            let y = ground(x, reach);
+            let score = y - (y - 0.72).abs() * 1.3;
+            if score > best {
+                best = score;
+                next = Vec3::new(x, y + 0.085, reach - 0.04);
+            }
+        }
+        next
+    }
+}
+
 // A toe can rest on either edge of a narrow step. Keep the centre on
 // smooth slopes, and cap the adjustment to avoid chasing tall spikes.
 pub fn toe_height(x: f32, z: f32, ground: impl Fn(f32, f32) -> f32) -> f32 {
@@ -140,6 +162,9 @@ impl Scramble {
             .last_course
             .is_some_and(|old| ((course - old + 180.).rem_euclid(360.) - 180.).abs() > 50.);
         self.last_course = Some(course);
+        if turned {
+            self.release_grips();
+        }
         if turned || (!up && !lip) {
             self.ascent = 0.;
             self.mantle = None;
@@ -278,8 +303,15 @@ impl Scramble {
         let step = dt / if poles { 0.92 } else { 0.42 };
         self.progress += (target - self.progress).clamp(-step, step);
         if self.progress == 0. {
-            self.holds = [None; 2];
+            self.release_grips();
         }
+    }
+
+    fn release_grips(&mut self) {
+        self.holds = [None; 2];
+        self.arrivals = [None; 2];
+        self.last_stride = None;
+        self.stride = 0.;
     }
 
     pub fn folded(&self) -> f32 {
@@ -342,16 +374,35 @@ impl Scramble {
     ) -> [Vec3; 2] {
         self.focus = None;
         let inverse = model.inverse();
+        let origin = model.w_axis.truncate();
+        let mut previous = phase;
+        if let Some((last, old_phase)) = self.last_stride {
+            let advance = (phase - old_phase).rem_euclid(1.);
+            let delta = inverse.transform_vector3(origin - last);
+            if delta.length() > 0.6 || advance > 0.45 {
+                self.release_grips();
+            } else {
+                previous = old_phase;
+                if advance > 0.0001 {
+                    let distance = (delta.z / advance).clamp(-1.1, 1.1);
+                    self.stride += (distance - self.stride) * (advance * 16.).min(1.);
+                }
+            }
+        }
+        self.last_stride = Some((origin, phase));
         [0, 1].map(|i| {
             let side = if i == 0 { 1. } else { -1. };
-            let cycle = (phase + if i == 0 { 0.5 } else { 0. }).fract();
+            let offset = if i == 0 { 0.5 } else { 0. };
+            let cycle = (phase + offset).fract();
             // A slow frame can skip the instant the fingers touch down.
             let brace =
                 (self.effort.shake.is_some() && self.effort.hand != i) || self.loose.is_some();
-            if !brace && cycle < self.cycles[i] {
-                self.holds[i] = None;
+            if cycle < (previous + offset).fract() {
+                let arrival = self.arrivals[i].take();
+                if !brace {
+                    self.holds[i] = arrival;
+                }
             }
-            self.cycles[i] = cycle;
             let swing = smoothstep(0.38, 0.98, cycle)
                 * if brace {
                     1. - self.effort.release()
@@ -359,22 +410,14 @@ impl Scramble {
                     1.
                 };
             let lift = (swing * std::f32::consts::PI).sin().max(0.);
-            // Keep the loaded palm at the same world X/Z. A new tile can
-            // shift the contact vertically. Reject a distant anchor before
-            // sampling it, e.g. after turning or teleporting.
-            let plant = self.holds[i].and_then(|world| {
+            // The departure point can pass behind the climber during
+            // the swing. Never replace it with the destination mid-arc.
+            let plant = self.holds[i].map(|world| {
                 let mut p = inverse.transform_point3(world);
-                if !(0.04..0.54).contains(&(p.x * side)) || !(0.32..1.).contains(&p.z) {
-                    return None;
+                if fine && self.arrivals[i].is_none() {
+                    p.y = ground(p.x, p.z).clamp(-0.5, 1.15) + 0.085;
                 }
-                let y = ground(p.x, p.z) + 0.085;
-                if (p.y - y).abs() >= 0.32 {
-                    return None;
-                }
-                if fine {
-                    p.y = y;
-                }
-                Some(p)
+                p
             });
             // Look ahead before the fingers leave the previous hold. The
             // search does not move the planted wrist until swing begins.
@@ -385,28 +428,37 @@ impl Scramble {
             };
             let next = if let Some(held) = plant.filter(|_| swing == 0. && focus == 0.) {
                 held
-            } else if fine {
-                shelf(side, false, &ground)
+            } else if let Some(world) = self.arrivals[i] {
+                inverse.transform_point3(world)
             } else {
-                // Prefer a high shelf without crossing the other arm.
-                let mut next = Vec3::ZERO;
-                let mut best = f32::NEG_INFINITY;
-                for (width, reach) in [(0.23, 0.81), (0.34, 0.76), (0.17, 0.71)] {
-                    let x = width * side;
-                    let y = ground(x, reach);
-                    let score = y - (y - 0.72).abs() * 1.3;
-                    if score > best {
-                        best = score;
-                        next = Vec3::new(x, y + 0.085, reach - 0.04);
-                    }
+                // Pick once at lift-off, in the frame expected at touchdown.
+                // Re-scoring adjacent lips mid-flight makes the hand flicker.
+                let leaving = swing > 0. && previous != phase;
+                let lead = if leaving {
+                    self.stride * (0.98 - cycle).max(0.)
+                } else {
+                    0.
+                };
+                let base = ground(0., lead);
+                let mut target = grip(side, fine, &|x, z| {
+                    (ground(x, z + lead) - base).clamp(-0.5, 1.15)
+                });
+                target.z += lead;
+                target.y += base;
+                if leaving {
+                    self.arrivals[i] = Some(model.transform_point3(target));
                 }
-                next
+                target
             };
             if focus > 0. {
                 self.focus = Some((next, focus));
             }
             let plant = plant.unwrap_or(next);
-            self.holds[i] = Some(model.transform_point3(plant));
+            // Do not repeatedly round-trip an anchor through model space.
+            let anchor = self.holds[i].get_or_insert_with(|| model.transform_point3(plant));
+            if fine && self.arrivals[i].is_none() {
+                anchor.y = model.transform_point3(plant).y;
+            }
             let mut wrist = plant.lerp(next, swing);
             wrist.y += 0.16 * lift;
             wrist.x += side * 0.075 * lift;
@@ -429,6 +481,7 @@ impl Scramble {
                 };
                 if (0.88..1.02).contains(&t) {
                     self.holds[i] = Some(model.transform_point3(replacement));
+                    self.arrivals[i] = None;
                 }
                 let recoil = Vec3::new(side * 0.32, 1.04, 0.34);
                 let mut free = wrist.lerp(recoil, smoothstep(0., 0.16, t));
@@ -445,6 +498,81 @@ impl Scramble {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn wrists_and_elbows_follow_a_continuous_arc_across_touchdown() {
+        use pyren3d_terrain::trail_mode::{anim::target_weights, glb::parse_glb, skeleton::Rig};
+        let asset = parse_glb(include_bytes!("../assets/runner.glb")).unwrap();
+        let rig = Rig::from_glb(&asset).unwrap();
+        let hands = ["hand_l", "hand_r"].map(|name| {
+            let hand = rig.names.iter().position(|n| n == name).unwrap();
+            let elbow = rig.parent[hand].unwrap();
+            [rig.parent[elbow].unwrap(), elbow, hand]
+        });
+        // Twice through both handovers, including a ripple which changes
+        // which of two neighbouring shelves would win on each frame.
+        for (stride, ripple, fine) in [(0.84, 0., true), (0.32, 0.01, true), (0.9, 0., false)] {
+            for fps in [30, 60, 120] {
+                let mut s = Scramble::default();
+                let mut last = [None; 2];
+                let mut anchors = [None; 2];
+                let dt = 1. / fps as f32;
+                let rock = |x: f32, z: f32| 0.96 * z + ripple * (17. * z + 9. * x).sin();
+                for frame in 0..(4.3 * fps as f32) as usize {
+                    let cycle = frame as f32 * dt / 2.133;
+                    let phase = cycle.fract();
+                    let z = cycle * stride;
+                    let ground = |x: f32, dz: f32| rock(x, z + dz) - rock(0., z);
+                    let model = Mat4::from_translation(Vec3::new(0., rock(0., z), z));
+                    s.climb(dt, 0., true, false, phase);
+                    let wrists = s.targets(model, phase, fine, ground);
+                    let mut pose = rig.blend(target_weights(1., 42.), [phase; 4]);
+                    rig.foot_ik_with_lift(
+                        &mut pose,
+                        &|x, z| ground(x, z).clamp(-0.5, 0.5),
+                        &|_, _| Vec3::new(0., 1., -0.96).normalize(),
+                        1.,
+                        0.08,
+                    );
+                    rig.scramble(&mut pose, wrists, 1., 0.);
+                    rig.clear_slope_with_grips(
+                        &mut pose,
+                        ground,
+                        1.,
+                        s.step(phase, 1.),
+                        Some((&mut s.feet, model)),
+                        Some(wrists),
+                    );
+                    let g = rig.globals(&pose);
+                    for (i, chain) in hands.into_iter().enumerate() {
+                        let target = model.transform_point3(wrists[i]);
+                        let t = (phase + if i == 0 { 0.5 } else { 0. }).fract();
+                        if !(0.38..0.98).contains(&t) {
+                            let anchor = anchors[i].get_or_insert(target);
+                            assert!(target.distance(*anchor) < 0.001, "sliding grip at {phase}");
+                        } else {
+                            anchors[i] = None;
+                        }
+                        let [shoulder, elbow, wrist] =
+                            chain.map(|j| model.transform_point3(g[j].w_axis.truncate()));
+                        let span = shoulder.distance(elbow) + elbow.distance(wrist);
+                        assert!(
+                            shoulder.distance(wrist) < 0.99 * span,
+                            "locked elbow at {phase}"
+                        );
+                        let rotation = glam::Quat::from_mat4(&g[chain[2]]).normalize();
+                        if let Some((w, e, r)) = last[i].replace((wrist, elbow, rotation)) {
+                            let speed = wrist.distance(w) / dt;
+                            let elbow_speed = elbow.distance(e) / dt;
+                            let spin = rotation.angle_between(r) / dt;
+                            assert!(speed < 2.5 && elbow_speed < 3.5 && spin < 10.,
+                                "{fps} fps at {phase}, wrist {speed}, elbow {elbow_speed}, rotation {spin}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn gaze_previews_the_next_hold_while_the_wrist_stays_planted() {
         for (hand, start) in [(1, 0.), (0, 0.5)] {

@@ -5,7 +5,7 @@ use super::{
     Footholds, Pose, Rig,
 };
 use crate::vegetation::smoothstep;
-use glam::{Mat4, Quat, Vec3};
+use glam::{Mat3, Mat4, Quat, Vec3};
 
 /// One ascending stride, in the same phase as the climbing clip.
 #[derive(Clone, Copy)]
@@ -99,6 +99,20 @@ impl Rig {
         support: f32,
         step: Option<ClimbStep>,
         contacts: Option<(&mut Footholds, Mat4)>,
+    ) -> Vec3 {
+        self.clear_slope_with_grips(pose, ground, support, step, contacts, None)
+    }
+
+    /// Keep the requested palm contacts through the hip and shoulder turn.
+    /// The first arm solve may have stopped short before the body moved.
+    pub fn clear_slope_with_grips(
+        &self,
+        pose: &mut Pose,
+        ground: impl Fn(f32, f32) -> f32,
+        support: f32,
+        step: Option<ClimbStep>,
+        contacts: Option<(&mut Footholds, Mat4)>,
+        wrists: Option<[Vec3; 2]>,
     ) -> Vec3 {
         let gradient = |p: Vec3, r: f32| {
             Vec3::new(
@@ -287,10 +301,29 @@ impl Rig {
                 continue;
             };
             let side = if i == 0 { 1. } else { -1. };
-            let mut wrist = at(hand);
+            let load = wrists.map_or(0., |_| steep * support);
+            let mut wrist = wrists.map_or(at(hand), |targets| at(hand).lerp(targets[i], load));
             let normal = (Vec3::Y - gradient(wrist, 0.09)).normalize();
             let gap = (wrist.y - ground(wrist.x, wrist.z)) * normal.y;
             wrist += normal * (0.084 - gap).clamp(0., 0.26);
+            if load > 0. {
+                // Roll the shoulder towards a distant hold, then leave a
+                // little bend in the elbow even at the limit of reach.
+                let g = self.globals(pose);
+                let mut shoulder = g[upper].w_axis.truncate();
+                let span = at(upper).distance(at(lower)) + at(lower).distance(at(hand));
+                if let Some(clavicle) = self.parent[upper] {
+                    let reach = wrist - shoulder;
+                    let roll = smoothstep(0.82, 1.08, reach.length() / span) * load;
+                    let bone = shoulder - g[clavicle].w_axis.truncate();
+                    let follow = bone + reach.normalize_or_zero() * (0.055 * roll);
+                    let turn = Quat::from_rotation_arc(bone.normalize(), follow.normalize());
+                    self.rotate_global(pose, &g, clavicle, turn);
+                    shoulder += turn * bone - bone;
+                }
+                let delta = wrist - shoulder;
+                wrist = wrist.lerp(shoulder + delta.clamp_length_max(0.985 * span), load);
+            }
             self.reach_for(
                 pose,
                 [upper, lower, hand],
@@ -304,6 +337,18 @@ impl Rig {
             let palm = g[hand].w_axis.truncate();
             let skin = g[hand] * self.inverse_bind[hand];
             let mut turn = Quat::IDENTITY;
+            if load > 0. {
+                // Fit the whole palm to the wall before testing individual
+                // fingers. In bind space the fingers point along +/-X.
+                let tangent = Vec3::new(side * 0.16, 0., 1.);
+                let across = tangent.cross(normal).normalize() * side;
+                let basis = Mat3::from_cols(normal.cross(across), normal, across);
+                let align = Quat::from_mat3(&basis) * Quat::from_mat4(&skin).normalize().inverse();
+                turn = Quat::IDENTITY.slerp(align, load);
+            }
+            // The fitted palm needs less clearance than a loose wrist.
+            // Retain the full safety margin when folding or releasing.
+            let margin = 0.068 - 0.052 * smoothstep(0.85, 1., load);
             for offset in [
                 Vec3::new(0.233 * side, 0., 0.),
                 Vec3::new(0.125 * side, -0.09, 0.09),
@@ -311,7 +356,7 @@ impl Rig {
             ] {
                 let finger = turn * skin.transform_vector3(offset);
                 let tip = palm + finger;
-                let depth = ground(tip.x, tip.z) + 0.068 - tip.y;
+                let depth = ground(tip.x, tip.z) + margin - tip.y;
                 if depth > 0. {
                     let axis = finger.cross(normal).normalize_or_zero();
                     if axis != Vec3::ZERO {
