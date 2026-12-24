@@ -59,6 +59,7 @@ for (const file of [
   "adventure-services.js",
   "assets/refuge-services.svg",
   "adventure-sync.js",
+  "adventure-cloud.js",
   "adventure-cache.json",
   "adventure-party.js",
   "adventure-relay.js",
@@ -275,6 +276,8 @@ if (lidar?.startsWith("api/lidar?") || lidar === cdnBase) {
   }));
 }
 const competition = process.env.ANETO_CLOUD === "1";
+if (html.includes('<meta name="aventure-cloud"'))
+  assert(competition || process.env.AVENTURE_CLOUD === "1", "Missing expedition API");
 if (competition || process.env.AVENTURE_CLOUD === "1") {
   for (const file of ["qrcode.js", "qr-scanner.min.js", "qr-scanner-worker.min.js", "qr-scanner-license.txt"]) {
     assert(existsSync(join(dist, file)), `Missing ${file}. Run npm ci before building the race service`);
@@ -313,6 +316,7 @@ if (competition || process.env.AVENTURE_CLOUD === "1") {
   );
   for (const path of [
     "server/adventure.mjs",
+    "server/adventure-cloud.mjs",
     "server/adventure-protocol.mjs",
     "server/adventure-worker.mjs",
     "server/session.mjs",

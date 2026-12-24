@@ -12,6 +12,9 @@ if (!html.includes("<head>")) throw new Error("Missing viewer <head>");
 
 const cdn = assetMap(html);
 const hash = createHash("sha256");
+const expedition = process.env.HERISSON_EXPEDITIONS === "cloudflare"
+  ? '<meta name="aventure-cloud" content="1">' : "";
+hash.update(expedition);
 const assets = [];
 const terrain = ["terrain-v2.bin", "tiles/index.json"];
 // Only static modules, the public map and the complete coarse terrain.
@@ -41,7 +44,7 @@ const complete = terrain.every(file => existsSync(join(dist, file)));
 if (complete) for (const file of terrain)
   hash.update(file).update("\0").update(readFileSync(join(dist, file)));
 const version = hash.digest("hex").slice(0, 24);
-writeFileSync(index, html.replace("<head>", `<head><meta name="app-version" content="${version}">`));
+writeFileSync(index, html.replace("<head>", `<head><meta name="app-version" content="${version}">${expedition}`));
 writeFileSync(join(dist, "version.json"), JSON.stringify({ version }));
 if (complete && assets.includes("adventure-sync.js")) {
   const startup = readFileSync(join(dist, "startup.js"), "utf8");

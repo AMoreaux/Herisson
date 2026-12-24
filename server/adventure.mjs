@@ -1,5 +1,6 @@
 // The browser sends ordinary movement orders. Only this process can
 // submit the resulting state and proof to the private journal.
+import { admission, internalReplay, replayOrder } from "./adventure-cloud.mjs";
 import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { adventurePool } from "./adventure-worker.mjs";
@@ -201,13 +202,18 @@ export async function adventure(req, res, processOrder = verify) {
         req.headers["content-type"] === "application/json" &&
         (!req.headers.origin || new URL(req.headers.origin).host === req.headers.host),
     );
+    const internal = internalReplay(req.headers["x-herisson-replay"]);
+    ensure(internal || req.headers["x-herisson-replay"] === undefined);
     req.setEncoding("utf8");
     let text = "";
     for await (const part of req) {
       text += part;
-      ensure(text.length <= 24576);
+      ensure(text.length <= (internal ? 4000000 : 24576));
     }
-    const data = await processOrder(req.headers.authorization, JSON.parse(text));
+    const body = JSON.parse(text);
+    const data = internal ? await replayOrder(verification, body)
+      : body?.op === "cloud" ? await admission(req.headers.authorization, body.owner, { readVerified: journal })
+      : await processOrder(req.headers.authorization, body);
     res.end(JSON.stringify(data));
   } catch (e) {
     res.statusCode =
@@ -227,7 +233,9 @@ export async function adventure(req, res, processOrder = verify) {
 
 // The standalone beta has no competition journal or Web Push credentials.
 export default function handle(req, res) {
-  if (req.headers["x-aventure"] !== "1" || !/^[a-f0-9]{64}$/.test(process.env.AVENTURE_SECRET ?? "")) {
+  const configured = [process.env.AVENTURE_SECRET, process.env.AVENTURE_EDGE_SECRET]
+    .some(secret => /^[a-f0-9]{64}$/.test(secret ?? ""));
+  if (req.headers["x-aventure"] !== "1" || !configured) {
     res.setHeader("Cache-Control", "no-store");
     res.statusCode = req.headers["x-aventure"] === "1" ? 503 : 404;
     return res.end();

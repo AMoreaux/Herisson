@@ -1,5 +1,7 @@
 # Aventure · Records et fantômes
 
+Le [journal Cloudflare](aventure-relais.md) permet de vérifier et publier les résultats sans accès à Supabase pendant la partie. Les procédures PostgreSQL décrites ici concernent le mode historique. Le calcul du suivi reste assuré par le même moteur Rust.
+
 Dans **Carnet > Records et fantômes**, choisir un parcours pour comparer les départs, les chronos et les conditions. La durée inclut les arrêts pendant la marche simulée. La pause du jeu suspend le chrono. Le premier mouvement lance le compteur de l’expédition. Les arrivées validées par le passeport marquent les tronçons suivants. Une interruption de trace ou un déplacement instantané invalide le tronçon.
 
 Le record personnel et la dernière tentative restent disponibles sur l’appareil, même hors connexion. **Courir avec ce fantôme** suit une seule référence depuis le départ correspondant. La silhouette et l’écart sont locaux. La comparaison se suspend quand les voies divergent. **Masquer le fantôme** laisse la sortie en cours. Les fantômes partagés restent en mémoire, avec un contrôle périodique du consentement. Une reprise sans accès à la trace se poursuit sans silhouette.
