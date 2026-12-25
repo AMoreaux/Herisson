@@ -238,10 +238,11 @@ function passport(s) {
           const key = track.start || departure(s.avatar);
           best[key] = Math.min(best[key] ?? Infinity, seconds);
         }
+        const title = `<strong>${esc(site.name)}</strong>`;
+        const lodging = ["refuge", "cabane", "gite"].includes(kind);
         return (
-          "<article><strong>" +
-          esc(site.name) +
-          "</strong>" +
+          "<article>" +
+          (lodging ? `<div class="av-lodging">${questArt("refuge", site.id)}${title}</div>` : title) +
           note(
             (stamp ? stamp.rarity + " · " + date(stamp.at) + " · " + stamp.visits + (stamp.visits === 1 ? " visite" : " visites") : "Repéré") +
               " · " +
@@ -373,7 +374,7 @@ export function journalHighlights(j, moments = []) {
   const finds = [...(j.stamps || []), ...(j.animals || []).map(a => ({ ...a, kind: "animal" }))]
     .sort((a,b) => b.at - a.at).slice(0, 3);
   const recent = finds.map(f => `<button type="button" data-av="${f.kind === "animal" ? "animals" : "passport"}" data-id="${esc(f.id || "")}">
-    ${questArt(f.kind === "animal" ? f.id : f.kind)}<b>${esc(f.name)}</b>
+    ${questArt(f.kind === "animal" ? f.id : f.kind, f.id)}<b>${esc(f.name)}</b>
     <small>${date(f.at)}${f.reward ? ` · <span>+${drops(f.reward)}</span>` : ""}</small></button>`).join("");
   const log = moments.map(m => `<li><time>${Number.isFinite(m.at) ? momentTime.format(m.at * 1000) : ""}</time>
     <div><small>${esc(m.title)}</small><b>${esc(m.name)}</b></div>

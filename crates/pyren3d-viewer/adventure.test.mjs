@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { tentLight } from "./tent-view.js";
@@ -16,6 +17,25 @@ test("each observed species has its own illustration in the journal and collecti
     assert.ok(journalHighlights({ animals: [animal] }).includes(href));
     assert.ok(collection.includes(href));
   }
+});
+
+test("each named lodging has matching, distinct artwork in the passport and journal", () => {
+  const asset = name => readFileSync(new URL("./assets/" + name, import.meta.url), "utf8");
+  const { features } = JSON.parse(asset("refuges.geojson"));
+  const sprite = asset("refuge-quests.svg");
+  const illustrations = new Set();
+  for (const { properties: { id, name, kind } } of features) {
+    const site = { id: "refuge:" + id, name, kind: kind === "garde" ? "refuge" : kind, distance: 45 };
+    const state = { places: [site], tracks: [], journey: { stamps: [], rewards: { tiers: [] } } };
+    const html = renderBook("passport", state);
+    const symbol = html.match(/refuge-quests\.svg#([^"]+)/)?.[1];
+    assert.ok(symbol && sprite.includes(`<symbol id="${symbol}"`), name);
+    assert.ok(journalHighlights({ stamps: [{ ...site, at: 1766000000 }] }).includes(`refuge-quests.svg#${symbol}"`), name);
+    illustrations.add(symbol);
+    site.name = "";
+    assert.doesNotMatch(renderBook("passport", state), /av-lodging/);
+  }
+  assert.equal(illustrations.size, features.length);
 });
 
 function storeRows(state, category) {
