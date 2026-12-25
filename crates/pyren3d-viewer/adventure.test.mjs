@@ -7,10 +7,14 @@ import { avatarForm, previewMesh } from "./adventure-avatar.js";
 import { returnBrief, passageInfo, idleNotice, consumablePreview, adventureCommand, campPreviewPanel, lampStatus, nextStep, packStatus } from "./adventure.js";
 import { journalHighlights, comparison, renderBook, routePreview, searchPlaces, summitChoices, territory } from "./adventure-carnet.js";
 
-test("journal discovery artwork distinguishes birds, isards and other mammals", () => {
-  for (const [id, art] of Object.entries({ vautour: "rapace", gypaete: "rapace", isard: "isard", ours: "empreinte" })) {
-    const html = journalHighlights({ animals: [{ id, name: id, at: 1766000000 }] });
-    assert.ok(html.includes(`refuge-quests.svg#${art}"`));
+test("each observed species has its own illustration in the journal and collection", () => {
+  const animals = ["ours", "marmotte", "isard", "gypaete", "vautour", "mouton", "vache"]
+    .map(id => ({ id, name: id, at: 1766000000 }));
+  const collection = renderBook("animals", { journey: { animals, rewards: { animal: 50 } } });
+  for (const animal of animals) {
+    const href = `refuge-quests.svg#${animal.id}"`;
+    assert.ok(journalHighlights({ animals: [animal] }).includes(href));
+    assert.ok(collection.includes(href));
   }
 });
 
