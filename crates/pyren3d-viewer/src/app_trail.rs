@@ -3321,6 +3321,7 @@ impl App {
         // Cross-fade only at the boundaries of ordinary walking. A full
         // walking step bypasses both the generic IK and rock leg correction.
         let mut walk_weight = 0.;
+        let mut activity = 1.;
         if standing
             && !staging
             && !surface.water
@@ -3333,17 +3334,21 @@ impl App {
                 .is_some_and(|a| a.scramble.pull().is_none() && !a.gestures.balance.recovering())
             && st.swim.blend == 0.
         {
-            walk_weight = (weights.walk + weights.climb) as f32
-                * ik
-                * (1. - support)
-                * (1. - ledge.abs())
-                * (1. - wind_brace)
-                * (1. - ford);
+            // Keep both soles fitted through the last step. Special poses,
+            // running and rock contacts retain their own leg corrections.
+            let fit_idle = storage.is_none()
+                && st
+                    .adventure
+                    .as_ref()
+                    .is_some_and(|a| a.journey.climb_order().is_none());
+            (walk_weight, activity) = weights.walk_contacts(fit_idle);
+            walk_weight *=
+                ik * (1. - support) * (1. - ledge.abs()) * (1. - wind_brace) * (1. - ford);
         }
         let swing = if self.weather.reduced || storage.is_some() {
             0.
         } else {
-            walk_weight * (1. - folded)
+            walk_weight * activity * (1. - folded)
         };
         let (mut feet, heading, mut pose) = if let Some(shot) = evening {
             let (at, heading) = shot.actor();
@@ -3356,13 +3361,17 @@ impl App {
             (at, heading, shot.pose(rig, anchor))
         } else {
             let mut pose = rig.blend(weights, st.phases);
-            if swing > 0. {
-                rig.walk_swing(
+            if let Some(a) = &mut st.adventure {
+                a.walk_contacts
+                    .momentum
+                    .advance(st.heading, swing, dt as f32);
+                rig.walk_swing_with_momentum(
                     &mut pose,
                     st.phases[1],
                     st.slope as f32,
                     swing,
                     adventure_look.is_some_and(|look| look.gesture_gear().occupied),
+                    &a.walk_contacts.momentum,
                 );
             }
             if let Some(h) = st.adventure.as_ref().and_then(|a| a.encounter.hiker) {
@@ -3499,11 +3508,13 @@ impl App {
                     stride: walk_stride,
                 };
                 if walk_weight >= 1. {
-                    a.walk_contacts.fit(rig, &mut pose, frame, ground);
+                    a.walk_contacts
+                        .fit_transition(rig, &mut pose, frame, activity, ground);
                     a.scramble.feet = Default::default();
                 } else {
                     let mut target = pose.clone();
-                    a.walk_contacts.fit(rig, &mut target, frame, ground);
+                    a.walk_contacts
+                        .fit_transition(rig, &mut target, frame, activity, ground);
                     walk_pose = Some(target);
                 }
             } else {
