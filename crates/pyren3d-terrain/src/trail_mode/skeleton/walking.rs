@@ -15,6 +15,7 @@ pub struct WalkFrame {
 
 #[derive(Default)]
 pub struct WalkContacts {
+    pub momentum: WalkMomentum,
     previous: Option<WalkFrame>,
     plants: [Option<Plant>; 2],
     drop: f32,
@@ -44,6 +45,7 @@ impl WalkContacts {
         i: usize,
         frame: WalkFrame,
         inverse: Mat4,
+        activity: f32,
         ground: &impl Fn(f32, f32) -> f32,
     ) -> Shoe {
         let t = (frame.phase + 0.5 * i as f32).fract();
@@ -55,6 +57,9 @@ impl WalkContacts {
         let mut yaw = 0.;
         let mut lock = 0.;
         let plant = &mut self.plants[i];
+        if activity == 0. {
+            *plant = None;
+        }
         if let Some(p) = *plant {
             let at = inverse.transform_point3(p.origin);
             let dir = inverse.transform_vector3(p.forward);
@@ -72,14 +77,24 @@ impl WalkContacts {
             }
         }
         base.z += swing * frame.stride;
-        let heading = Quat::from_rotation_y(yaw);
+        // Settle into a slightly staggered stance before sampling the sole.
+        // At rest neither the previous swing nor the idle clip steers a boot.
+        let walking = base;
+        if activity < 1. {
+            // Give the uphill knee room by setting its foot a little ahead.
+            let x = side * 0.115;
+            let rise = ground(x, 0.) - ground(-x, 0.);
+            let rest = Vec3::new(x, 0., 0.02 + (0.65 * rise).clamp(-0.06, 0.12));
+            base = rest.lerp(walking, activity);
+        }
+        let heading = Quat::from_rotation_y(yaw * activity + side * 0.08 * (1. - activity));
         let sample = |x, z| {
             let p = base + heading * Vec3::new(x, 0., z);
             ground(p.x, p.z)
         };
         let front = sample(0., TOE.z);
         let back = sample(0., HEEL.z);
-        let fly = smoothstep(0.50, 0.74, t) - smoothstep(0.74, 1., t);
+        let fly = activity * (smoothstep(0.50, 0.74, t) - smoothstep(0.74, 1., t));
         let rise = (front - back) / (TOE.z - HEEL.z);
         let mut grade = rise.atan();
         let mut bank = ((sample(0.09, 0.08) - sample(-0.09, 0.08)) / 0.18).atan();
@@ -90,12 +105,13 @@ impl WalkContacts {
         let mut retreat =
             ((front - room) / rise.max(0.6)).clamp(0., 0.26) * smoothstep(0.6, 0.8, rise);
         if let Some(p) = *plant {
+            lock *= activity;
             retreat += (p.retreat - retreat) * lock * (1. - smoothstep(0.20, 0.53, t));
             grade += (p.grade - grade) * lock;
             bank += (p.bank - bank) * lock;
-        } else if t < 0.50 {
+        } else if t < 0.50 && activity > 0. {
             *plant = Some(Plant {
-                origin: frame.model.transform_point3(base),
+                origin: frame.model.transform_point3(walking),
                 forward: frame.model.transform_vector3(Vec3::Z),
                 grade,
                 bank,
@@ -111,7 +127,7 @@ impl WalkContacts {
         let support = heading
             * Quat::from_rotation_z(bank.clamp(-0.21, 0.21) * (1. - 0.87 * fly))
             * Quat::from_rotation_x((-grade).clamp(-0.13, 0.46) * (1. - fly));
-        let tilt = support * Quat::from_rotation_x(roll - heel);
+        let tilt = support * Quat::from_rotation_x((roll - heel) * activity);
         let heel_weight = 1. - smoothstep(0.14, 0.18, t) + smoothstep(0.7, 0.95, t);
         let pivot = TOE.lerp(HEEL, heel_weight);
         let mut ankle = base + support * pivot - tilt * pivot;
@@ -134,7 +150,20 @@ impl WalkContacts {
         &mut self,
         rig: &Rig,
         pose: &mut Pose,
+        frame: WalkFrame,
+        ground: impl Fn(f32, f32) -> f32,
+    ) {
+        self.fit_transition(rig, pose, frame, 1., ground);
+    }
+
+    /// Blend the two foot targets before solving the legs. Interpolating
+    /// already-solved knees and ankles can put the soles through the slope.
+    pub fn fit_transition(
+        &mut self,
+        rig: &Rig,
+        pose: &mut Pose,
         mut frame: WalkFrame,
+        activity: f32,
         ground: impl Fn(f32, f32) -> f32,
     ) {
         let inverse = frame.model.inverse();
@@ -154,14 +183,14 @@ impl WalkContacts {
                     old.stride + (frame.stride - old.stride) * (1. - (-12. * frame.dt).exp());
             }
         }
-        let shoes = [0, 1].map(|i| self.shoe(i, frame, inverse, &ground));
+        let shoes = [0, 1].map(|i| self.shoe(i, frame, inverse, activity, &ground));
         let g = rig.globals(pose);
         let at = |i: usize| g[i].w_axis.truncate();
         // Transfer weight over the planted shoe. Limit lowering by the
         // longer reach, and ease the return after the trailing toe lifts.
         let uphill = smoothstep(0., 0.58, ground(0., 0.5) - ground(0., -0.5));
         let mut shift = Vec3::new(0., 0.082 * uphill, 0.055 * uphill)
-            + Vec3::X * (0.012 * (frame.phase * std::f32::consts::TAU).sin());
+            + Vec3::X * (0.012 * activity * (frame.phase * std::f32::consts::TAU).sin());
         let mut drop = 0f32;
         for (leg, shoe) in rig.legs.iter().zip(shoes) {
             let hip = at(leg.thigh);
@@ -227,6 +256,33 @@ impl WalkFrame {
     }
 }
 
+/// Short-lived response to the displayed heading and the walk/idle blend.
+/// Positive yaw is left on the mirrored character, opposite compass bearings.
+#[derive(Default)]
+pub struct WalkMomentum {
+    bearing: Option<f64>,
+    turn: f32,
+    pace: f32,
+}
+
+impl WalkMomentum {
+    /// A pause or a discontinuous heading change discards the old turn.
+    /// Filter only the animation, never the heading used for navigation.
+    pub fn advance(&mut self, heading: f64, activity: f32, dt: f32) {
+        let last = self.bearing.replace(heading).unwrap_or(heading);
+        let change = super::super::speed::delta_deg(heading, last) as f32;
+        if activity <= 0. || dt <= 0. || dt > 0.2 || change.abs() > 45. {
+            self.turn = 0.;
+            self.pace = activity;
+            self.bearing = None;
+            return;
+        }
+        let rate = (change / (dt * 100.)).clamp(-1., 1.);
+        self.turn += (rate - self.turn) * (1. - (-dt / 0.11).exp());
+        self.pace += (activity - self.pace) * (1. - (-dt / 0.16).exp());
+    }
+}
+
 impl Rig {
     /// The clip already swings each arm opposite its leg. Lead that swing
     /// with the chest, then let the forearms catch up after the weight shifts.
@@ -238,6 +294,23 @@ impl Rig {
         weight: f32,
         occupied: bool,
     ) {
+        let steady = WalkMomentum {
+            pace: weight,
+            ..Default::default()
+        };
+        self.walk_swing_with_momentum(pose, phase, slope_deg, weight, occupied, &steady);
+    }
+
+    /// Keep a live walk responsive to starts, stops and turns.
+    pub fn walk_swing_with_momentum(
+        &self,
+        pose: &mut Pose,
+        phase: f32,
+        slope_deg: f32,
+        weight: f32,
+        occupied: bool,
+        momentum: &WalkMomentum,
+    ) {
         if weight <= 0. {
             return;
         }
@@ -245,8 +318,13 @@ impl Rig {
         let uphill = smoothstep(0., 25., slope_deg);
         let downhill = smoothstep(0., 25., -slope_deg);
         let lead = weight * if occupied { 0.55 } else { 1. };
-        let chest = Quat::from_rotation_y(-0.049 * shift * lead)
-            * Quat::from_rotation_z((0.022 * strike - 0.018 * shift) * lead);
+        // The chest starts the turn, the inside shoulder drops. Lean into
+        // the first step and rock back slightly as the last foot settles.
+        let curve = weight * momentum.turn;
+        let drive = weight - momentum.pace;
+        let chest = Quat::from_rotation_y(-0.049 * shift * lead + 0.12 * curve)
+            * Quat::from_rotation_z((0.022 * strike - 0.018 * shift) * lead - 0.082 * curve)
+            * Quat::from_rotation_x(0.18 * drive * weight);
 
         // Work from the wrists up in the original model frame. Counter the
         // chest at the neck to keep the gaze and headlamp direction steady.
@@ -257,8 +335,10 @@ impl Rig {
                 let forward = 0.5 * (1. - side * strike);
                 let bend = (0.055 + 0.14 * uphill) * forward + 0.065 * uphill;
                 let elbow = 0.088 * side * shift - bend;
-                let arm = Quat::from_rotation_z(side * downhill * 0.13 * weight)
-                    * Quat::from_rotation_x(side * 0.038 * shift * weight);
+                let outside = (-side * curve).max(0.);
+                let arm =
+                    Quat::from_rotation_z(side * (downhill * 0.13 * weight + 0.115 * outside))
+                        * Quat::from_rotation_x(side * 0.038 * shift * weight);
                 self.rotate_global(pose, &g, lower, Quat::from_rotation_x(elbow * weight));
                 self.rotate_global(pose, &g, upper, arm);
             }

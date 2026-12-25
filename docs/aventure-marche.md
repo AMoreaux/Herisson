@@ -81,6 +81,8 @@ En marche avant, le pas se raccourcit en montée et en descente. Le talon se pos
 
 À chaque pas, l’épaule opposée au pied qui avance entraîne le bras. L’avant-bras suit avec un léger retard. En montée, les coudes se plient davantage. En descente, les bras s’écartent pour garder l’équilibre. Avec les mains occupées, le personnage garde sa prise. Les bâtons continuent à suivre le sol.
 
+Au départ, le buste s’incline légèrement vers l’avant. Au dernier pas, il se redresse et les deux semelles se posent sur le relief. En dévers, le pied amont reste légèrement en avant pour laisser de la place au genou. Dans les virages, l’épaule intérieure s’abaisse et le bras extérieur s’ouvre si les mains sont libres. Le mouvement suit le cap du personnage, indépendamment de la caméra. Le regard reste libre de suivre un animal ou un lac.
+
 Le sac à bretelles suit le dos avec un léger retard qui s’amortit à l’arrêt. La ceinture de deux litres conserve son mouvement habituel. La réduction des animations désactive ces effets supplémentaires.
 
 L’appui reste au même endroit tant que la jambe peut l’atteindre. Dans un virage serré ou quand le déplacement accéléré du jeu dépasse la cadence visible, le pied cède progressivement. Un demi-tour ou une téléportation libère les anciens appuis. Ces mouvements restent locaux et ne changent ni la vitesse de progression ni l’effort. La course, les gués, les glissades et l’escalade conservent leurs gestes propres.
@@ -264,7 +266,7 @@ Pour t’équiper, fais glisser l’image d’un vêtement sur ton personnage ou
 
 Le [calendrier du jeu](aventure-conditions.md#calendrier-et-climat-du-jeu) avance six fois plus vite que le temps réel, même en pause. L’effort conserve son rythme de ×3,25. En dix minutes réelles de marche, l’horloge avance d’une heure et la durée simulée dans **Mesures** de 32 min 30 s.
 
-En Aventure, le personnage passe au pas de course dès 5 km/h pour rendre le changement d’allure visible. Seule l’animation change à ce seuil. La vitesse et le coût de l’effort restent calculés par le moteur physiologique.
+En Aventure, le personnage passe au pas de course dès 5 km/h pour rendre le changement d’allure visible. Si le personnage démarre directement en courant, ses pieds quittent progressivement leur position de repos sur la pente. Ils la retrouvent de la même façon au freinage. Seule l’animation change à ce seuil. La vitesse et le coût de l’effort restent calculés par le moteur physiologique.
 
 À côté de la vitesse, la pente indique le dénivelé pour 100 m horizontaux. Par exemple, +8 % correspond à 8 m de montée et -5 % à 5 m de descente. **Mesures** affiche aussi l’angle en degrés. La pente disparaît pendant la nage.
 

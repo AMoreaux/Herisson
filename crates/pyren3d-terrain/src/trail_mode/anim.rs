@@ -32,6 +32,17 @@ impl AnimWeights {
         (self.climb * (1. - tempo) * 0.18) as f32
     }
 
+    /// Weight of the fitted feet, then the stride within that pose.
+    /// A direct idle/run blend fades the planted pose without inventing a step.
+    pub fn walk_contacts(self, fit_idle: bool) -> (f32, f32) {
+        let moving = self.walk + self.climb;
+        if !fit_idle || self.idle == 0. {
+            return (moving as f32, 1.);
+        }
+        let fitted = moving + self.idle;
+        (fitted as f32, smoothstep(0., 1., moving / fitted) as f32)
+    }
+
     pub fn as_array(self) -> [f64; 4] {
         [self.idle, self.walk, self.climb, self.run]
     }
@@ -156,6 +167,29 @@ pub fn ik_enabled(multiplier: f64, idle: bool, camera_distance_m: f64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adventure_run_fades_the_planted_feet_without_a_false_stride() {
+        let run = adventure_stride(5. / 3.6, -12.).0;
+        let mut blend = WeightBlender::default();
+        for target in [run, AnimWeights::IDLE] {
+            let mut last = blend.current.walk_contacts(true).0;
+            for _ in 0..16 {
+                let weights = blend.update(target, 1. / 60.);
+                let (fit, stride) = weights.walk_contacts(true);
+                assert!((fit - last).abs() < 0.07);
+                assert_eq!(fit * stride, 0.);
+                assert_eq!(weights.walk_contacts(false).0, 0.);
+                last = fit;
+            }
+            assert_eq!(last, target.idle as f32);
+        }
+        let walking = adventure_stride(4.99 / 3.6, 30.).0;
+        assert_eq!(blend.update(walking, 0.125).walk_contacts(true), (1., 0.5));
+        let mixed = blend.update(run, 0.05);
+        let (fit, stride) = mixed.walk_contacts(true);
+        assert!(fit > 0. && fit < 1. && stride > 0. && stride < 1.);
+    }
 
     #[test]
     fn adventure_runs_from_five_kmh() {

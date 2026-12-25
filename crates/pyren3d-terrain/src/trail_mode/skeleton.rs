@@ -13,7 +13,7 @@ mod footholds;
 pub use footholds::Footholds;
 pub mod gesture;
 mod walking;
-pub use walking::{WalkContacts, WalkFrame};
+pub use walking::{WalkContacts, WalkFrame, WalkMomentum};
 
 use super::anim::AnimWeights;
 use super::glb::{Glb, Track, Trs};
@@ -2061,6 +2061,107 @@ mod tests {
                 "{speed}: {clearance:?}"
             );
         }
+    }
+
+    #[test]
+    fn walking_stops_with_both_soles_on_the_cross_slope() {
+        let (_, rig) = rig();
+        for cross in [-0.8, 0., 0.8] {
+            let ground = |x: f32, _: f32| cross * x;
+            let mut walk = WalkContacts::default();
+            let mut resting = [None; 2];
+            for frame in 0..60 {
+                let t = frame as f32 / 60.;
+                let mut pose = rig.blend(AnimWeights::IDLE, [t; 4]);
+                walk.fit_transition(
+                    &rig,
+                    &mut pose,
+                    WalkFrame {
+                        model: Mat4::IDENTITY,
+                        dt: 1. / 60.,
+                        phase: t,
+                        stride: 0.94,
+                    },
+                    (1. - 4. * t).max(0.),
+                    ground,
+                );
+                if frame < 24 {
+                    continue;
+                }
+                let skin = rig.skin_matrices(&pose);
+                let ankles = rig.ankles(&pose);
+                for (i, leg) in rig.legs.iter().enumerate() {
+                    let tilt = Mat4::from_cols_array(&skin[leg.foot]);
+                    assert!(tilt.x_axis.y.abs() < 0.22);
+                    let edge = walking::TOE + Vec3::X * (0.05 * cross.signum());
+                    let toe = ankles[i] + tilt.transform_vector3(edge);
+                    assert!(toe.distance(*resting[i].get_or_insert(toe)) < 0.0001);
+                    assert!((toe.y - ground(toe.x, toe.z)).abs() < 0.005);
+                    assert!(ankles[i].y - ground(ankles[i].x, ankles[i].z) < 0.205);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn walking_leans_into_bends_without_steering_the_feet_or_the_head() {
+        let (_, rig) = rig();
+        let base = rig.blend(target_weights(1., 0.), [0.25; 4]);
+        let mut straight = WalkMomentum::default();
+        straight.advance(0., 1., 1.);
+        let sample = |momentum: &WalkMomentum| {
+            let mut pose = base.clone();
+            rig.walk_swing_with_momentum(&mut pose, 0.25, 0., 1., false, momentum);
+            assert_eq!(rig.ankles(&pose), rig.ankles(&base));
+            rig.globals(&pose)
+        };
+        let level = sample(&straight);
+        for side in [-1., 1.] {
+            let mut results = Vec::new();
+            for fps in [30, 60, 120] {
+                let mut m = WalkMomentum::default();
+                let mut heading = 0.;
+                for i in 0..=fps {
+                    // Cross north in both directions.
+                    heading = (side * (30. - 80. * i as f64 / fps as f64)).rem_euclid(360.);
+                    m.advance(heading, 1., 1. / fps as f32);
+                }
+                let bend = sample(&m);
+                let lean = bend[rig.neck].w_axis.x - level[rig.neck].w_axis.x;
+                assert!(lean * side as f32 > 0.018);
+                assert!(bend[rig.head]
+                    .z_axis
+                    .abs_diff_eq(level[rig.head].z_axis, 0.00001));
+                results.push(lean);
+                m.advance(heading + 180., 1., 1. / fps as f32);
+                assert_eq!(sample(&m), level);
+            }
+            assert!(results
+                .iter()
+                .all(|lean| (lean - results[0]).abs() < 0.0001));
+        }
+    }
+
+    #[test]
+    fn walking_starts_forward_and_brakes_before_coming_to_rest() {
+        let (_, rig) = rig();
+        let base = rig.blend(target_weights(1., 0.), [0.25; 4]);
+        let impact = |m: &WalkMomentum, weight| {
+            let mut pose = base.clone();
+            rig.walk_swing_with_momentum(&mut pose, 0.25, 0., weight, false, m);
+            rig.globals(&pose)[rig.neck].w_axis.z
+        };
+        let mut m = WalkMomentum::default();
+        m.advance(0., 0.5, 1. / 60.);
+        let launch = impact(&m, 0.5);
+        m.advance(0., 0.5, 1.);
+        let neutral = impact(&m, 0.5);
+        m.advance(0., 1., 1.);
+        m.advance(0., 0.5, 1. / 60.);
+        assert!(launch > neutral + 0.01);
+        assert!(impact(&m, 0.5) < neutral - 0.01);
+        m.advance(0., 0., 1. / 60.);
+        assert_eq!(impact(&m, 0.), rig.globals(&base)[rig.neck].w_axis.z);
     }
 
     #[test]
