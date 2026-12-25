@@ -1686,7 +1686,13 @@ impl App {
                     | "fill"
             ) {
                 if let Some(orders) = a.orders.as_mut() {
-                    orders.inputs.push(json!({"action":v}));
+                    let mut input = json!({"action":v});
+                    if op == "enter" {
+                        // Local scheduling only. The server checks its own door.
+                        let door = a.book.shelter_at(&a.atlas, p).and_then(|site| site.door());
+                        input["door"] = json!(door);
+                    }
+                    orders.inputs.push(input);
                 }
             }
             if resting {

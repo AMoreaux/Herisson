@@ -38,7 +38,9 @@ Le [client de suivi](../crates/pyren3d-viewer/adventure-verified.js) transmet le
 
 Pendant la marche, le navigateur envoie les nouvelles commandes toutes les 3,5 secondes environ. Le serveur borne l’avancée à la durée écoulée et refuse les données en retard au-delà du budget de 15 secondes par envoi. Un envoi rejoué après perte de la réponse reste sans effet supplémentaire. Le bouton de suivi dans le bandeau permet de revenir au carnet. La reprise est possible à 35 m au plus de la position vérifiée.
 
-Sur une pente trop raide, le suivi conserve le dernier appui autorisé et les pas déjà validés. Le temps continue de compter pendant le blocage. Change de direction pour contourner la pente. Les murs, les sorties du massif et les cibles à plus de 100 m de la position vérifiée restent refusés.
+Dans un lacet, la ligne droite entre deux positions peut couper une pente trop raide. Si la cible avance, le serveur essaie alors un pas oblique qui réduit l’écart. Chaque pas reste soumis aux contrôles de terrain, de vitesse et de matériel. Sans appui possible, le suivi conserve la dernière position valide et le temps continue de compter. Les murs, les sorties du massif et les cibles à plus de 100 m de la position vérifiée restent refusés.
+
+À l’entrée d’un refuge, le jeu fait confirmer les derniers pas avant de transmettre l’entrée. Si le serveur est encore à plus de 1,65 m de la porte, les secondes de marche enregistrées sur place servent à terminer l’approche. En cas de sortie immédiate, le suivi utilise un pas du départ à la fois et revérifie la distance. Les actions au refuge restent en attente dans l’ordre. Le serveur vérifie lui-même la distance à la porte.
 
 Si le lot devance l’horloge du serveur d’une seconde au maximum, le serveur peut attendre une fois le temps manquant. Si un transfert ou la validation d’un sommet modifie le sac ou le résultat de la cordée pendant le calcul, il peut aussi recalculer une fois le lot de marche. Ces deux reprises peuvent se succéder dans les deux ordres. Chacune relit l’heure, la progression, la cordée et le sac vérifiés. La même commande ne compte qu’une fois.
 

@@ -176,3 +176,43 @@ test("le suivi distingue départ vérifié, cordée perdue et arrivée en attent
     assert.match(f.messages.at(-1), complete ? /Arrivée vérifiée/ : /Cordée modifiée/);
   }
 });
+
+test("Vénasque : les derniers pas précèdent l’entrée et les achats, sans temps inventé", async () => {
+  const door = [2204.021529, 4463.467896];
+  const display = { position: [2208.441432, 4461.823001] };
+  const f = fixture(null, display);
+  f.frame.position = door;
+  await f.t.read();
+  await f.t.begin(true);
+  const step = { aim: door, effort: 60, boost: false };
+  const enter = { action: { op: "enter" } };
+  const buy = { action: { op: "buy", id: "soupe" } };
+  f.orders.push(step, { ...enter, door }, buy);
+  await f.t.flush();
+  assert.deepEqual(f.calls.at(-1).inputs, [step]);
+  const count = f.calls.length;
+  await f.t.flush();
+  assert.equal(f.calls.length, count);
+  assert(f.t.status().active);
+  display.position = [2203.986452, 4462.223249];
+  f.orders.push(step, step, step);
+  await f.t.flush();
+  assert.deepEqual(f.calls.slice(count).map(c => c.inputs), [[step, step, step], [enter, buy]]);
+  assert(f.t.status().active);
+});
+
+test("une sortie immédiate du refuge ne bloque pas la file de vérification", async () => {
+  const door = [2, 0];
+  let replies = 0;
+  const f = fixture(null, { get position() { return ++replies === 1 ? [0, 0] : door; } });
+  await f.t.read();
+  await f.t.begin(true);
+  const enter = { action: { op: "enter" } };
+  const exit = { action: { op: "exit" } };
+  const step = { aim: [4, 0], effort: 60, boost: false };
+  const next = { ...step, aim: [5, 0] };
+  f.orders.push({ ...enter, door }, exit, step, next);
+  await f.t.flush();
+  assert.deepEqual(f.calls.slice(2).map(c => c.inputs), [[{ ...step, aim: door }], [enter, exit, next]]);
+  assert(f.t.status().active);
+});
