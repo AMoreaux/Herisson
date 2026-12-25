@@ -202,6 +202,7 @@ fn simulate_with(
     let mut positions = Vec::new();
     let mut consumed = 0;
     let mut orders = b.inputs.into_iter();
+    let mut previous_aim = None;
     for input in orders.by_ref() {
         // Never answer on behalf of the player. A newly opened question
         // must be committed before any answer or subsequent movement.
@@ -262,7 +263,9 @@ fn simulate_with(
                     if s.journey.on_climb() {
                         return Err("Termine le passage technique.".into());
                     }
-                    s.walk(w, &mut run, aim, effort, boost)?;
+                    let advancing = previous_aim.is_some_and(|p| distance(p, aim) > 0.001);
+                    s.walk(w, &mut run, aim, effort, boost, advancing)?;
+                    previous_aim = Some(aim);
                 }
                 if s.departure == 0 && run.rt.session.distance_m > 0. {
                     s.departure = (time - 1000. / aventure::SPEED).round() as i64;
@@ -583,7 +586,7 @@ fn refuge_replay_requires_entry_preserves_position_and_locks_services_on_exit() 
     assert_eq!(state.pack.busy_s(), 0);
     let mut state: State = serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
     state
-        .walk(&world, &mut run, [at[0] + 5., at[1]], 65, false)
+        .walk(&world, &mut run, [at[0] + 5., at[1]], 65, false, false)
         .unwrap();
     assert!(pyren3d_terrain::aventure_atlas::distance(state.at, at) < 1e-8);
     assert_eq!(run.rt.session.distance_m, 0.);
