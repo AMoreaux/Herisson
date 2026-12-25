@@ -83,6 +83,8 @@ En marche avant, le pas se raccourcit en montée et en descente. Le talon se pos
 
 Au départ, le buste s’incline légèrement vers l’avant. Au dernier pas, il se redresse et les deux semelles se posent sur le relief. En dévers, le pied amont reste légèrement en avant pour laisser de la place au genou. Dans les virages, l’épaule intérieure s’abaisse et le bras extérieur s’ouvre si les mains sont libres. Le mouvement suit le cap du personnage, indépendamment de la caméra. Le regard reste libre de suivre un animal ou un lac.
 
+Quand la vitesse oscille autour de 5 km/h, la foulée change progressivement sans repartir du pied gauche à chaque accélération. À l’approche d’une paroi, le personnage ralentit le rythme des jambes et passe au pas d’escalade avant de peser de tout son poids sur les mains. Quand il se hisse sur un rebord, le pied reprend le relais du genou. Le personnage retrouve alors l’allure du moment. Les sons et les empreintes suivent toujours les mêmes appuis.
+
 Le sac à bretelles suit le dos avec un léger retard qui s’amortit à l’arrêt. La ceinture de deux litres conserve son mouvement habituel. La réduction des animations désactive ces effets supplémentaires.
 
 L’appui reste au même endroit tant que la jambe peut l’atteindre. Dans un virage serré ou quand le déplacement accéléré du jeu dépasse la cadence visible, le pied cède progressivement. Un demi-tour ou une téléportation libère les anciens appuis. Ces mouvements restent locaux et ne changent ni la vitesse de progression ni l’effort. La course, les gués, les glissades et l’escalade conservent leurs gestes propres.

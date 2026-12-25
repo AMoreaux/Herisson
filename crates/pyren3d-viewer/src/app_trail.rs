@@ -2974,7 +2974,21 @@ impl App {
         } else {
             dt
         };
-        let weights = st.blender.update(target, blend_dt);
+        // Use the previous hand load to choose the next stride. This keeps
+        // the feet, wrists and contact sounds on a single continuous cycle.
+        let mut rock_gait = 0.;
+        let weights = if let Some(a) = &mut st.adventure {
+            if on_foot && !self.weather.reduced && !st.free.reversing && a.fall.is_none() {
+                rock_gait = a.scramble.rock_gait();
+                st.blender.current = a.gait.advance(st.blender.current, target, dt, rock_gait);
+                st.blender.current
+            } else {
+                a.gait = Default::default();
+                st.blender.update(target, blend_dt)
+            }
+        } else {
+            st.blender.update(target, blend_dt)
+        };
         let cadence = if replay || auto > 1.0 {
             cadence_factor(multiplier)
         } else {
@@ -3026,17 +3040,10 @@ impl App {
         // the planted shoes, sounds, prints and pole tips.
         let mut walk_stride = 0.;
         let mut pace = cadence * tempo;
-        if on_foot
-            && cadence > 0.
-            && moving
-            && !st
-                .adventure
-                .as_ref()
-                .is_some_and(|a| a.scramble.approaching_lip() || a.journey.climb_order().is_some())
-        {
+        if on_foot && cadence > 0. && moving {
             let (walk, stride) = WalkFrame::pace(rig, v, st.slope, multiplier);
             walk_stride = stride;
-            pace += (walk - pace) * (weights.walk + weights.climb);
+            pace += (walk - pace) * (weights.walk + weights.climb) * (1. - rock_gait);
         }
         let cadence = pace * (1. - 0.72 * f64::from(hesitation));
         rig.advance_phases(
@@ -3331,7 +3338,7 @@ impl App {
             && st
                 .adventure
                 .as_ref()
-                .is_some_and(|a| a.scramble.pull().is_none() && !a.gestures.balance.recovering())
+                .is_some_and(|a| !a.gestures.balance.recovering())
             && st.swim.blend == 0.
         {
             // Keep both soles fitted through the last step. Special poses,
@@ -3342,6 +3349,10 @@ impl App {
                     .as_ref()
                     .is_some_and(|a| a.journey.climb_order().is_none());
             (walk_weight, activity) = weights.walk_contacts(fit_idle);
+            // Keep the knee on the shelf until the upward push is over.
+            if let Some((_, t)) = st.adventure.as_ref().and_then(|a| a.scramble.pull()) {
+                walk_weight *= pyren3d_terrain::vegetation::smoothstep(1.08, 1.4, t);
+            }
             walk_weight *=
                 ik * (1. - support) * (1. - ledge.abs()) * (1. - wind_brace) * (1. - ford);
         }

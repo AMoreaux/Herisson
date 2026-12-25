@@ -327,6 +327,15 @@ impl Scramble {
         smoothstep(0., 0.52, self.progress)
     }
 
+    /// Shorten the stride before the first full hand load. Over the lip,
+    /// the trailing foot takes over as the raised knee comes back down.
+    pub fn rock_gait(&self) -> f64 {
+        f64::from(match self.mantle {
+            Some(t) => 1. - smoothstep(0.94, 1.4, t),
+            None => smoothstep(0., 0.82, self.progress),
+        })
+    }
+
     pub fn support(&self, poles: bool) -> f32 {
         if let Some(t) = self.mantle {
             return 1. - smoothstep(0.82, 1.4, t);
@@ -517,6 +526,39 @@ impl Scramble {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn approach_loads_the_feet_before_the_hands_then_recovers_the_new_pace() {
+        use pyren3d_terrain::trail_mode::anim::{adventure_stride, AdventureGait};
+        for poles in [false, true] {
+            for fps in [30, 60, 120] {
+                let mut s = Scramble::default();
+                let mut gait = AdventureGait::default();
+                let run = adventure_stride(2., 0.).0;
+                let walk = adventure_stride(1., 0.).0;
+                let mut pose = run;
+                let dt = 1. / fps as f32;
+                for frame in 0..4 * fps {
+                    let up = frame < 3 * fps / 2;
+                    let target = if up { run } else { walk };
+                    let old = pose;
+                    pose = gait.advance(old, target, dt.into(), s.rock_gait());
+                    s.climb(dt, 0., up, !up && poles, 0.3);
+                    s.advance(dt, up || s.pull().is_some(), poles);
+                    if frame == 3 * fps / 2 {
+                        assert_eq!(s.pull().is_some(), poles);
+                    }
+                    assert!((old.climb - pose.climb).abs() < 5. / fps as f64);
+                    if s.support(poles) > 0.99 {
+                        assert_eq!(pose.run, 0.);
+                        assert!(pose.climb > 0.99);
+                    }
+                }
+                assert_eq!(pose, walk);
+            }
+        }
+    }
+
     #[test]
     fn wrists_and_elbows_follow_a_continuous_arc_across_touchdown() {
         use pyren3d_terrain::trail_mode::{anim::target_weights, glb::parse_glb, skeleton::Rig};
