@@ -474,7 +474,7 @@ main > .hm-loading {
 /* The four illustrations are decorative. The graph is drawn from the DEM. */
 #home.hm-collection::before {
   position: absolute;
-  background: linear-gradient(transparent 25%,#091829) top / 100% 34vw no-repeat, url("assets/cretes-panorama.webp") center top / 100% auto no-repeat #091829;
+  background: linear-gradient(#061122b3, #06112259 40%, transparent 70%) top / 100% 16vw no-repeat, linear-gradient(transparent 25%,#091829) top / 100% 34vw no-repeat, url("assets/cretes-panorama.webp") center top / 100% auto no-repeat #091829;
   height: max(100%, 34vw);
 }
 #home.hm-collection { background: #091829; }
@@ -543,7 +543,7 @@ main > .hm-loading {
 }
 .hm-spark { width: 100%; height: clamp(42px, 6vh, 62px); margin-top: 8px; }
 @media(max-width:970px) {
-  #home.hm-collection::before { background-size: 100% 280px, max(100%, 840px) auto; }
+  #home.hm-collection::before { background-size: 100% 110px, 100% 280px, max(100%, 840px) auto; }
   .hm-gallery { padding-top: 22px; }
   .hm-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #home .hm-card { height: clamp(193px, 50vw, 290px); border-radius: 12px; }
