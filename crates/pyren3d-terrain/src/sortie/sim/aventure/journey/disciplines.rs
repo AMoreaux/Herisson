@@ -1,6 +1,6 @@
-//! Lifetime discipline XP. Existing physiological aptitudes and mountain
-//! practice have their own units and effects, so neither supplies these points.
+//! Lifetime discipline XP and the one-time conversion of older records.
 mod benefits;
+mod history;
 pub(super) mod practice;
 use super::Journey;
 use serde::{Deserialize, Serialize};
@@ -84,10 +84,41 @@ impl Journey {
     /// Only requested by the character and aptitude panels.
     pub fn discipline_rows(&self) -> serde_json::Value {
         use Discipline::*;
-        serde_json::json!([(Trail,"Trail"), (Trek,"Trek"), (Climbing,"Escalade"), (Alpinism,"Alpinisme")].map(|(discipline,name)| {
+        let history = self.historical_xp.clone().unwrap_or_default();
+        let rows: [(_, _, _, &[&str]); 4] = [
+            (
+                Trail,
+                "Trail",
+                history.trail,
+                &["descent", "technique", "heat", "recovery"],
+            ),
+            (
+                Trek,
+                "Trek",
+                history.trek,
+                &["climb", "poles", "endurance", "digestion"],
+            ),
+            (
+                Climbing,
+                "Escalade",
+                history.climbing,
+                &["rock", "rope", "exposure"],
+            ),
+            (
+                Alpinism,
+                "Alpinisme",
+                history.alpinism,
+                &["altitude", "ice"],
+            ),
+        ];
+        serde_json::Value::Array(rows.into_iter().map(|(discipline,name,historical,specialties)| {
             let p = self.discipline_progress(discipline);
-            serde_json::json!({"name":name, "xp":p.xp, "level":p.level, "grade":p.grade, "start":p.level_start, "next":p.next_level, "techniques":super::events::techniques::catalogue(discipline)})
-        }))
+            serde_json::json!({
+                "name":name,"specialties":specialties,"historical":historical,
+                "xp":p.xp, "level":p.level, "grade":p.grade, "start":p.level_start,
+                "next":p.next_level, "techniques":super::events::techniques::catalogue(discipline)
+            })
+        }).collect())
     }
 
     pub fn discipline_progress(&self, discipline: Discipline) -> DisciplineProgress {
@@ -213,4 +244,27 @@ mod tests {
             assert!(serde_json::from_value::<Journey>(saved.clone()).is_err());
         }
     }
+}
+
+#[test]
+fn every_specialty_has_one_parent_discipline() {
+    let j = Journey::new_adventure();
+    let mut keys: Vec<_> = j
+        .experience
+        .ui(Default::default())
+        .into_iter()
+        .chain(j.practice.ui())
+        .map(|r| r["key"].as_str().unwrap().to_string())
+        .collect();
+    let rows = j.discipline_rows();
+    for row in rows.as_array().unwrap() {
+        for key in row["specialties"].as_array().unwrap() {
+            let index = keys
+                .iter()
+                .position(|k| k == key.as_str().unwrap())
+                .unwrap();
+            keys.remove(index);
+        }
+    }
+    assert!(keys.is_empty());
 }

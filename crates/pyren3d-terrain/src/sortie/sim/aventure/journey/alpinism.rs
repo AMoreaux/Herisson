@@ -6,16 +6,16 @@ use crate::aventure::{
 };
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub(super) struct Practice([f64; 4]);
+pub(super) struct Practice(pub(super) [f64; 4]);
 
 const DISCIPLINES: [(&str, &str, [u32; 4]); 4] = [
     (
-        "Escalade",
+        "Économie des bras",
         "Moins de fatigue des bras sur rocher et sur câble",
         [100, 350, 1000, 2500],
     ),
     (
-        "Alpinisme",
+        "Progression sur glace",
         "Marche plus rapide sur neige et glace, fatigue réduite en glace raide.",
         [40, 120, 350, 900],
     ),
@@ -67,7 +67,7 @@ impl Practice {
     pub(super) fn ui(&self) -> Vec<Value> {
         DISCIPLINES.iter().enumerate().map(|(i,(name,detail,levels))|{
             let level=self.levels(i);
-            json!({"name":name,"detail":detail,"rank":level+1,"active":level+1,"value":self.0[i].floor(),"unit":"m","next":levels.get(level)})
+            json!({"key":(["rock","ice","rope","exposure"][i]),"name":name,"detail":detail,"rank":level+1,"active":level+1,"value":self.0[i].floor(),"unit":"m","next":levels.get(level)})
         }).collect()
     }
     pub(super) fn glacier_step(&mut self, meters: f64, need: crate::physio::materiel::Need) {

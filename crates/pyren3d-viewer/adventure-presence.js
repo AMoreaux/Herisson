@@ -87,7 +87,7 @@ function publicPosition(me, profile) {
     stats.summits >= 0
   ) {
     point.profile = { rank: stats.rank, summits: stats.summits };
-    if (typeof stats.title === "string" && /^(Promeneur|Randonneur|Trailer|Montagnard|Alpiniste|Expert|Élite|Guide du Hérisson)$/.test(stats.title))
+    if (typeof stats.title === "string" && /^(Novice|Explorateur|Aventurier|Confirmé|Vétéran|Légende|Promeneur|Randonneur|Trailer|Montagnard|Alpiniste|Expert|Élite|Guide du Hérisson)$/.test(stats.title))
       point.profile.title = stats.title;
   }
   return point;

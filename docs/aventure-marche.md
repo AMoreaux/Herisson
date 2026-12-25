@@ -438,7 +438,7 @@ Dans **Carnet > Journal**, les trois dernières découvertes viennent du passepo
 
 La première visite d’un refuge, d’un sommet, d’un lac ou d’un col ajoute automatiquement un tampon. Le bandeau indique le gain immédiat. Au sommet, la prime de retour reste conditionnelle jusqu’au refuge. Le son du tampon est inclus dans le paquet hors ligne. Il suit les réglages **Ambiance de la vallée** et de volume général. L’animation respecte la préférence de réduction des mouvements.
 
-Le carnet indique les prochains succès de distance et de dénivelé cumulé. Onze paliers intermédiaires jalonnent les longues étapes. Ils ne rapportent aucune goutte et ne comptent pas dans les 30 succès du niveau Guide.
+Le carnet indique les prochains succès de distance et de dénivelé cumulé. Onze paliers intermédiaires jalonnent les longues étapes. Ils ne rapportent aucune goutte et ne comptent pas dans les 30 succès du niveau Légende.
 
 En marche, le fil signale notamment un changement de météo, un point d’eau ou une arrivée prévue après le coucher du soleil. Les conseils sont espacés d’au moins 90 secondes de marche. Après quatre minutes sans conseil, un rappel indique ta progression.
 
@@ -840,7 +840,7 @@ La prime dépend de l’effort réalisé entre la sélection et l’arrivée val
 
 **Retour autonome.** Chaque sommet rémunéré ouvre une prime supplémentaire de 20 % de ses gains, arrondie à l’entier inférieur. Elle inclut les primes d’objectif et d’expédition, et exclut l’effort et la prime de cordée. Une revisite de l’Aneto à 235 gouttes réserve donc 47 gouttes pour le retour. Le tableau estime cette prime séparément.
 
-Les primes de plusieurs sommets se cumulent jusqu’au franchissement de la porte d’un refuge. Tu peux dormir au bivouac et reprendre ta sauvegarde. Entrer au refuge verse la somme une seule fois et compte comme un retour autonome, même au niveau Guide. Les secours, y compris gratuits, et le décès annulent la prime en attente. Les découvertes restent acquises. Le bilan distingue les primes encaissées et celles annulées.
+Les primes de plusieurs sommets se cumulent jusqu’au franchissement de la porte d’un refuge. Tu peux dormir au bivouac et reprendre ta sauvegarde. Entrer au refuge verse la somme une seule fois et compte comme un retour autonome, même au niveau Légende. Les secours, y compris gratuits, et le décès annulent la prime en attente. Les découvertes restent acquises. Le bilan distingue les primes encaissées et celles annulées.
 
 Une destination ne rapporte qu’une fois par jour du jeu. Une nouvelle ascension de l’Aneto avec objectif et cordée validée peut rapporter 50 gouttes de revisite et 185 de prime. La prime de première cordée reste unique. La première observation d’un isard rapporte 25 gouttes ou 55 avec suivi. Pour les 100 gouttes du défi de montée, active le suivi avant de franchir 1 500 m de D+ sur une seule sortie.
 
@@ -858,7 +858,7 @@ Au refuge, sélectionne le sac, la veste ou le short sur le personnage pour ouvr
 
 Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la flèche de retour ramène à la liste au même endroit. En chemin, **Mon sac** affiche le contenu du sac et des poches à gauche, le personnage équipé à droite. Sur téléphone, le personnage apparaît au-dessus du sac. Fais-le pivoter en glissant ou avec les flèches du clavier. Sélectionne une pièce de ta tenue ou un objet en main pour accéder à ses actions. Le coffre et les kits restent au refuge.
 
-Ton statut dépend du nombre de succès distincts déjà obtenus. Tu commences **Promeneur**, puis tu deviens **Randonneur** à 3 succès, **Trailer** à 6, **Montagnard** à 10, **Alpiniste** à 15, **Expert** à 21, **Élite** à 26 et **Guide du Hérisson** à 30. Dans Rencontres, le partage facultatif de ton rang et de tes sommets inclut ton statut. Les neuf aptitudes évoluent indépendamment de ce titre.
+Ton niveau de **Parcours** dépend du nombre de succès distincts. Tu commences **Novice**, puis tu deviens **Explorateur** à 3 succès, **Aventurier** à 6, **Montagnard** à 10, **Confirmé** à 15, **Expert** à 21, **Vétéran** à 26 et **Légende** à 30. Le dernier statut conserve le parrainage du Hérisson. Dans Rencontres, le partage facultatif de ton rang et de tes sommets inclut ton statut.
 
 Après un sommeil complet, **Carnet > Journal** compare les rangs et la VO₂ max avant et après le repos. Il décrit l’effet de chaque nouveau rang et indique l’aptitude la plus proche du prochain palier. Les anciens bilans sans relevé des aptitudes restent consultables.
 
@@ -931,7 +931,17 @@ Dans **Mes aptitudes**, déplie **Techniques** sous une discipline pour voir les
 
 La maîtrise réduit certains risques de faux pas, sans supprimer les chutes de pierres, les obligations de matériel ni les limites de cordée. Les effets restent réservés au mode Aventure.
 
-La sauvegarde locale et le point de reprise privé du serveur conservent les points entiers dans `journey.disciplines` et les fractions dans `journey.discipline_fractions`, au millionième de point près. Le moteur en déduit les niveaux, les grades et les seuils. Tant que les quatre totaux sont nuls, le champ reste absent. Les anciennes aventures conservent leurs acquis sans conversion des aptitudes existantes en XP.
+La sauvegarde locale et le point de reprise privé du serveur conservent les points entiers dans `journey.disciplines` et les fractions dans `journey.discipline_fractions`, au millionième de point près. Le moteur en déduit les niveaux, les grades et les seuils. Tant que les quatre totaux sont nuls, le champ reste absent. Les rangs déjà acquis restent actifs selon leurs règles habituelles.
+
+### Reprise d’une ancienne aventure
+
+Au premier chargement, le [calcul de rattrapage](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/disciplines/history.rs) estime les acquis de chaque sauvegarde. Le suivi vérifié utilise exclusivement son propre historique serveur. Le champ `journey.historical_xp` conserve le crédit initial, même nul, pour empêcher un second versement. Les nouvelles parties le reçoivent à zéro dès la création. Cette reprise ne modifie ni les gains du journal ni la forme physique.
+
+- Le rocher et la via ferrata rapportent ensemble 0,75 XP par mètre enregistré. La glace et la marche glaciaire rapportent 0,4 XP par mètre de pratique pondérée. Ces taux prudents tiennent compte des données disponibles. Aucun bonus technique hypothétique ne s’ajoute.
+- Le compteur de distance ne sépare pas les allures, la nage et la neige. On retranche les mètres de paroi et huit fois la pratique glaciaire pondérée, puis on applique la part restante au dénivelé. Chaque kilomètre équivalent donne 20 XP communs, répartis à parts égales entre trail et trek. Cette estimation peut sous-évaluer certaines sorties ou inclure d’anciennes traversées à la nage.
+- Les points déjà acquis réduisent le crédit, sans faire baisser un niveau. Le surplus d’alpinisme au-delà du calcul glaciaire réduit aussi le crédit commun pour tenir compte de la neige. Le temps en altitude seul ne rapporte aucun XP d’alpinisme.
+
+Dans **Personnage > Mes aptitudes**, chaque discipline détaille le crédit estimé et regroupe ses **Spécialisations**. Le trail rassemble descente, terrain accidenté, chaleur et récupération. Le trek regroupe montée, bâtons, endurance et digestion. L’escalade regroupe économie des bras, corde et exposition au vide. L’alpinisme réunit altitude et glace. Les effets suivent la situation réelle, y compris si plusieurs disciplines sollicitent la même compétence. Chaque rang s’applique une seule fois.
 
 ## Explorer et se retrouver
 

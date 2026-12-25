@@ -152,3 +152,17 @@ test("la condition temporaire distingue entraînement et bonus actif", () => {
   assert.match(html,/Dès 2 300 m/);
   assert.match(html,/value="15000"/);
 });
+
+test("le parcours distingue le statut, le crédit historique et les spécialisations", () => {
+  const skill = {key:"altitude", name:"Acclimatation à l’altitude", detail:"Oxygène", value:300, unit:"min", rank:4, active:4};
+  const discipline = {name:"Alpinisme", level:2, grade:"Débutant", xp:140, historical:125, start:100, next:300, specialties:["altitude"]};
+  const journey = {...state.journey, guideCount:16, guideTarget:30, level:{number:5,title:"Confirmé",next:[21,"Expert"]},
+    disciplines:[discipline], skills:[skill], activeS:0};
+  const s = {...state, avatar:{name:"Anne"}, pack:{}, journey};
+  const character = renderBook("character",s);
+  assert.match(character,/Parcours · Niv. 5 · Confirmé.*Prochain statut · Expert · 16 \/ 21 succès.*Alpinisme.*Niv. 2/s);
+  const html = renderBook("athlete",s);
+  assert.match(html,/Alpinisme.*140 XP.*dont 125 XP estimés.*Spécialisations · 1.*Acclimatation à l’altitude.*Rang 4/s);
+  assert.equal(html.split(skill.name).length,2);
+  assert.doesNotMatch(html,/Neuf aptitudes/);
+});
