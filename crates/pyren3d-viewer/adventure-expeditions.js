@@ -10,15 +10,15 @@ const specialties = {
   ],
   "refuge:way/326817179": [
     "sur le versant du Portillon",
-    "Inspecte chaque passage glaciaire et les places disponibles dans ta cordée.",
+    "Vérifie les exigences de chaque glacier pour savoir si ta cordée peut passer.",
   ],
   "refuge:way/390374444": [
     "à Cap de Llauset",
-    "Regarde tes réserves et la digestion en cours avant une longue marche.",
+    "Vérifie ta digestion pour éviter de manger trop tôt avant la marche.",
   ],
   "refuge:way/1190012180": [
     "à Vénasque",
-    "Avant de rejoindre la Rencluse, mange et fais le plein. Emporte des barres pour la traversée si tu arrives après le service chaud.",
+    "Vérifie tes provisions pour la traversée, le service chaud peut être fermé à ton arrivée.",
   ],
   "refuge:node/11190742937": [
     "au Maupas",
@@ -328,14 +328,14 @@ function pause(s) {
   if (s.status.rest) return "Repos en cours. Tu pourras repartir au réveil.";
   if (s.status.busy) return "Action en cours. Attends la fin pour repartir.";
   if (s.status.incident) return "Règle l’imprévu avant de repartir.";
-  return tired(s) ? "Repose-toi avant de repartir." : "";
+  return tired(s) ? "Repose-toi avant de repartir pour récupérer de la fatigue accumulée." : "";
 }
 
 function water(s) {
   const bottles = s.pack.items.filter(i => i.kind === "bottle");
   if (!bottles.some(i => i.qty)) return bottles.some(i => i.reserve)
     ? "Ta flasque est dans le coffre." : "Prends une flasque pour boire en chemin.";
-  return s.pack.waterMl ? "Tu emportes " + num(s.pack.waterMl) + " ml." : "Il reste à remplir ta flasque.";
+  return s.pack.waterMl ? "Vérifie ta réserve d’eau pour couvrir le retour." : "Remplis ta flasque pour pouvoir boire en chemin.";
 }
 
 function gps(s, item) {
@@ -346,9 +346,9 @@ function gps(s, item) {
 function firstLoopAdvice(pack) {
   const worn = id => pack.items.some(item => item.id === id && item.slot === "worn");
   const tip = worn("kiprun-run-100-vent-h") && worn("ceinture-trail-2")
-    ? note("S’il fait chaud, range ton coupe-vent dans ta ceinture avant de partir.") : "";
+    ? note("S’il fait chaud, range ton coupe-vent dans ta ceinture pour éviter de surchauffer.") : "";
   return `<p><b>Premier kilomètre</b> · Le sentier passe par le parking et revient à la porte du refuge.
-    À 1 km cumulé, tu débloques la polaire, le short thermique et le sac 5 L. Rentre pour les retirer gratuitement.</p>${tip}`;
+    Termine la boucle pour débloquer de nouveaux équipements à retirer au refuge.</p>${tip}`;
 }
 
 const canFill = pack => pack.items.some(i => i.kind === "bottle" && i.qty && i.capacityMl > i.waterMl);
@@ -669,8 +669,8 @@ function routeDetail(s, item, advice, alternative, stock) {
 function nextStep(s) {
   const has = badge => s.journey.achievements?.includes(badge);
   if (s.here.id === "refuge:way/63820853")
-    return !has("1 km") ? "Fais la boucle de l’Hospice pour débloquer la polaire et le sac 5 L."
-      : !has("3 km") ? "À 3 km cumulés, tu débloques les crampons et la veste de pluie. La boucle des prairies peut t’y amener."
+    return !has("1 km") ? "Fais la boucle de l’Hospice pour débloquer la polaire et le sac de trail."
+      : !has("3 km") ? "Parcours la boucle des prairies pour progresser vers les crampons et la veste de pluie."
       : !has("Premier sommet") ? "Retire tes crampons gratuitement et rejoins Vénasque pour préparer ton premier sommet." : "";
   if (!["refuge:way/1190012180", "refuge:way/220270171"].includes(s.here.id) || has("Premier 3 000")) return "";
   if (!has("Premier sommet"))
@@ -689,13 +689,13 @@ function climbingLoan(reserved) {
 
 function guardian(s, trips, choice, easy, detail) {
   const step = nextStep(s);
-  const [where, tip] = specialties[s.here.id] || ["au refuge", "Vérifie ton équipement."];
+  const [where, tip] = specialties[s.here.id] || ["au refuge", "Vérifie ton équipement pour éviter un demi-tour en chemin."];
   const suggestion = pause(s) || (choice?.site.kind === "loop" ? "Commence par une boucle autour de l’Hospice. Je te guide, même sans GPS."
     : !easy && choice?.advisory ? "Tu peux partir. Équipe-toi si possible avant de sortir."
     : !easy ? "Aucun trajet vérifié ne convient pour le moment."
-    : choice.reason ? `Je te conseille plutôt de rejoindre ${easy.site.name}.`
+    : choice.reason ? `Rejoins plutôt ${easy.site.name} pour éviter la difficulté signalée.`
     : s.journey.pin === choice.site.id ? `Tu peux rejoindre ${choice.site.name}.`
-    : choice.route.supplies?.needMl > choice.route.supplies?.waterMl ? "Pense à prendre de l’eau pour l’aller et le retour."
+    : choice.route.supplies?.needMl > choice.route.supplies?.waterMl ? "Complète ta réserve d’eau, elle ne couvre pas le trajet prévu."
     : `Je te propose ${choice.site.name}.`);
   const last = s.journey.last;
   const needParty = choice && minParty(choice) > s.status.size;
@@ -707,7 +707,7 @@ function guardian(s, trips, choice, easy, detail) {
     ${step ? note(step) : ""}
     ${note(daylight(s))}
     ${s.ambition ? actions(button("summit", (s.ambition.done ? "Sommet atteint · " : "Mon sommet · ") + s.ambition.name)) : ""}
-    ${s.status.size > 1 ? note("Vous êtes " + s.status.size + " en cordée. Vérifiez le matériel de chacun.") : ""}
+    ${s.status.size > 1 ? note("Vérifiez le matériel de chacun pour que toute la cordée puisse passer.") : ""}
     ${trips.length ? `<label class="av-keeper-choice">Destination
       <select data-keeper-destination>${trips.map(({ site }) =>
         `<option value="${esc(site.id)}"${site === choice?.site ? " selected" : ""}>${esc(kinds[site.kind] || "Lieu")} · ${esc(site.name)}</option>`

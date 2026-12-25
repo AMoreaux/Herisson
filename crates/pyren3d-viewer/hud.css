@@ -532,7 +532,10 @@ body[data-adventure] #weather-toggle + .sound-toggle { display: none; }
   color: #ffc58c;
   background: var(--rh-bg);
   font-size: 13px;
-  white-space: nowrap;
+  width: max-content;
+  max-width: min(100%, 38ch);
+  text-align: center;
+  white-space: normal;
 }
 .rh-tools {
   position: fixed;

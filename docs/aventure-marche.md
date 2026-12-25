@@ -406,7 +406,7 @@ Dans le sac, ouvre **Couverture de survie** et choisis **Déplier une couverture
 
 ## Garder ses appuis
 
-Quand tu vas trop vite sur un terrain exposé, un avertissement indique une vitesse à viser. Plus tes jambes sont fatiguées, plus cette vitesse baisse. Ralentis jusqu’à ce que l’alerte disparaisse. Après une chute, retrouve dans le bilan la pente, ton allure, l’état de tes jambes et le geste qui aurait réduit le risque.
+Sur un terrain exposé, le jeu compare ton allure réelle à ce que permettent tes appuis. Si tu vas trop vite, le bandeau propose un geste et explique le risque sans donner de vitesse cible. Il disparaît dès que ton allure est adaptée. Après une chute, le bilan rappelle la cause et le geste utile. Les mesures restent sur les jauges.
 
 Sur une traversée, regarde aussi la pente qui descend sur le côté. Une trajectoire presque horizontale peut longer un versant très raide. Ralentis dans les pierriers et sur roche mouillée. Les jambes fatiguées, le froid, les rafales sur un versant exposé et une mauvaise visibilité augmentent le danger. La frontale et les crampons réduisent les risques correspondants.
 
@@ -448,7 +448,7 @@ La première visite d’un refuge, d’un sommet, d’un lac ou d’un col ajout
 
 Le carnet indique les prochains succès de distance et de dénivelé cumulé. Onze paliers intermédiaires jalonnent les longues étapes. Ils ne rapportent aucune goutte et ne comptent pas dans les 30 succès du niveau Légende.
 
-En marche, le fil signale notamment un changement de météo, un point d’eau ou une arrivée prévue après le coucher du soleil. Les conseils sont espacés d’au moins 90 secondes de marche. Après quatre minutes sans conseil, un rappel indique ta progression.
+En marche, le fil signale notamment un changement de météo, un point d’eau ou une arrivée prévue après le coucher du soleil. Les conseils proposent une action et sa raison sans objectif chiffré. Ils tiennent compte de la situation connue du jeu. Par exemple, si ta frontale est déjà allumée, le fil attire ton attention sur la batterie. Les mesures restent disponibles dans les jauges et les bilans de progression. Les conseils du fil sont espacés d’au moins 90 secondes de marche. Après quatre minutes sans conseil, un rappel indique ta progression.
 
 Dans **Carnet > Collections**, quatre cartes indiquent les lieux visités, les exploits accomplis, les espèces observées et les chronos enregistrés. La liste des chronos peut contenir plusieurs tentatives sur un même parcours.
 
@@ -824,7 +824,7 @@ Au refuge, au-delà de 60 % de fatigue sur une jauge, le tableau peut proposer *
 
 L’objectif actif reste en tête du journal. Le défi de montée suit le D+ depuis la dernière nuit complète ou les derniers secours. Les gains « Avec objectif » supposent que tu as choisi cet objectif avant de le réaliser. Les succès affichés sur la fiche sont des prévisions.
 
-Le GPS calcule le dénivelé positif (D+) avec le même filtre que le compteur de marche. Une remontée de 5 m ou moins après une descente reste en attente. Si elle atteint 6 m, les 6 m comptent. Une courte baisse de 2 m pendant la montée ne crée pas une nouvelle ascension. Quand tu recalcules en chemin, le GPS conserve la montée en attente et exclut le D+ déjà crédité.
+Le bandeau GPS de l’expédition affiche les montées (D+) et les descentes (D−) restantes jusqu’à la destination guidée, même en pause. Le calcul utilise le même filtre que le compteur de marche. L’enregistrement affiche les dénivelés déjà parcourus. Une remontée de 5 m ou moins après une descente reste en attente. Si elle atteint 6 m, les 6 m comptent. Une courte baisse de 2 m pendant la montée ne crée pas une nouvelle ascension. Quand tu recalcules en chemin, le GPS conserve la montée en attente et exclut le D+ déjà crédité.
 
 Le tracé est orienté au nord. Le point vert indique le départ, le point orange la destination. Le profil suit la distance parcourue. Pour un aller-retour, la distance, le D+, la durée et les provisions incluent le retour par le même chemin. Le guidage s’arrête à destination. Si le terrain est incomplet, l’aperçu peut manquer.
 

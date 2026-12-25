@@ -311,7 +311,7 @@ impl App {
         ) in legs.into_iter().enumerate()
         {
             let (mut line, direct) = self.discovery_path_from(start, end)?;
-            let mut extra = [0.; 3];
+            let mut extra = [0.; 4];
             if let Some((point, metrics)) = approach.take() {
                 line.insert(0, point);
                 extra = metrics;
@@ -330,7 +330,7 @@ impl App {
                 })
             };
             let (profile, supplies) = walk(&line, &mut run, &mut budget);
-            let [metres, up, seconds] = *profile.last().ok_or("Trajet indisponible.")?;
+            let [metres, up, seconds, _] = *profile.last().ok_or("Trajet indisponible.")?;
             if metres <= 0. || seconds <= 0. {
                 return Err("Trajet indisponible.");
             }

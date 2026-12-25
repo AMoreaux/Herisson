@@ -333,31 +333,23 @@ struct Footing {
 #[derive(Clone, Copy)]
 struct Danger {
     terrain: &'static str,
-    grade: f64,
-    speed: f64,
     legs: f64,
-    limit: f64,
     advice: &'static str,
     factor: f64,
     severity: f64,
 }
 
 impl Danger {
-    fn target(self) -> String {
-        format!("{:.1}", (self.limit * 36.).floor() / 10.).replace('.', ",")
-    }
     fn warning(self) -> String {
-        format!("{} · Vise moins de {} km/h", self.terrain, self.target())
+        format!("{} · {}", self.terrain, self.advice)
     }
     fn explain(self) -> String {
-        let pace = format!("{:.1}", self.speed * 3.6).replace('.', ",");
-        let legs = (100. * (1. - self.legs)).round();
-        let fatigue = if self.legs >= 0.45 {
-            " Tes jambes fatiguent. Fais une pause."
+        let cause = if self.legs >= 0.45 {
+            "Tes jambes fatiguées ne tenaient plus cette allure."
         } else {
-            ""
+            "Ton allure laissait trop peu de temps pour assurer tes appuis."
         };
-        format!("{} à {:.0} %. Tu avançais à {pace} km/h. Il te restait {legs:.0} % dans les jambes. Vise moins de {} km/h avant le passage. {}{fatigue}",self.terrain,self.grade*100.,self.target(),self.advice)
+        format!("{} · {cause} {}", self.terrain, self.advice)
     }
 }
 
@@ -418,26 +410,50 @@ impl Footing {
         let (terrain, advice) = if ice && self.gear.crampons {
             (
                 "Crampons inadaptés",
-                "Choisis des crampons adaptés au glacier et à la pente.",
+                "Change de modèle pour mieux accrocher sur cette pente glacée.",
             )
         } else if ice {
-            ("Glacier sans crampons", "Chausse tes crampons.")
+            (
+                "Glacier sans crampons",
+                "Chausse des crampons adaptés pour accrocher sur la glace.",
+            )
         } else if dark {
-            ("Pente peu visible", "Augmente l’éclairage de ta frontale.")
+            (
+                "Pente peu visible",
+                "Choisis tes appuis avec soin, le relief se distingue mal.",
+            )
         } else if gust {
-            ("Versant exposé aux rafales", "Attends une accalmie.")
+            (
+                "Versant exposé aux rafales",
+                "Attends une accalmie, le vent peut te déséquilibrer.",
+            )
         } else if self.surface == Surface::Scree {
-            ("Pierrier", "Cherche un appui plus stable.")
+            (
+                "Pierrier",
+                "Cherche un bloc stable, les pierres roulent sous le pied.",
+            )
         } else if self.surface == Surface::Snow {
-            ("Pente enneigée", "Contourne le névé.")
+            (
+                "Pente enneigée",
+                "Contourne le névé pour éviter de glisser sur la neige.",
+            )
         } else if env.rain {
-            ("Pente mouillée", "Choisis un passage plus sec.")
+            (
+                "Pente mouillée",
+                "Cherche un passage sec pour retrouver de l’adhérence.",
+            )
         } else if self.cross > slope.abs() + 0.1 {
-            ("Versant en traversée", "Cherche un passage moins exposé.")
+            (
+                "Versant en traversée",
+                "Cherche un replat, le dévers fragilise tes appuis.",
+            )
         } else if slope > 0. {
-            ("Montée raide", "Monte en lacets.")
+            ("Montée raide", "Monte en lacets pour ménager tes jambes.")
         } else {
-            ("Descente raide", "Raccourcis tes foulées.")
+            (
+                "Descente raide",
+                "Fais de petits pas pour mieux contrôler ta descente.",
+            )
         };
         let excess = (speed / limit - 1.).min(2.);
         let steep = ((grade - 0.1) / 0.7).clamp(0., 2.);
@@ -451,10 +467,7 @@ impl Footing {
         };
         Some(Danger {
             terrain,
-            grade,
-            speed,
             legs,
-            limit,
             advice,
             factor,
             severity,

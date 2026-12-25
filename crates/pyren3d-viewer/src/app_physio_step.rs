@@ -292,9 +292,15 @@ impl App {
                     if hi.missing != Some(missing) {
                         use pyren3d_terrain::physio::materiel::Missing;
                         let advice = match missing {
-                            Missing::Crampons => "Crampons conseillés",
-                            Missing::Piolet => "Piolet conseillé",
-                            Missing::Both => "Crampons et piolet conseillés",
+                            Missing::Crampons => {
+                                "Chausse des crampons adaptés pour limiter les glissades."
+                            }
+                            Missing::Piolet => {
+                                "Prends un piolet adapté pour stabiliser tes appuis."
+                            }
+                            Missing::Both => {
+                                "Utilise crampons et piolet pour garder tes appuis sur la pente."
+                            }
                         };
                         ui::show_pill(advice, 5., true, now_s());
                     }

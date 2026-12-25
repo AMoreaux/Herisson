@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { advance, lesson, readProgress } from "./adventure-tutorial.js";
-import { advice, cues, fieldGuide } from "./adventure-guide.js";
+import { advice, cues, fieldGuide, tipText } from "./adventure-guide.js";
 import { renderBook } from "./adventure-carnet.js";
 
 const state = () => ({
@@ -141,4 +141,21 @@ test("Le conseil d’imprévu reste dans le panneau de décision", () => {
   assert.ok(!panel(false).includes(advice.incident[1]));
   status.incident = null;
   assert.ok(!panel(true).includes(advice.incident[1]));
+});
+
+test("Les conseils suivent les gestes du joueur sans objectifs chiffrés", () => {
+  const s = state();
+  s.quick = { equipment: { light: 0, items: [{ kind: "lamp", chargePct: 90 }] } };
+  for (const [id, entry] of Object.entries(advice)) {
+    assert.doesNotMatch(entry.join(" ") + tipText(id, s), /\d/);
+  }
+  assert.match(tipText("night", s), /Allume/);
+  s.quick.equipment.light = 2;
+  assert.match(tipText("night", s), /batterie/);
+  s.velocity = 0.11;
+  assert.match(tipText("slope", s), /pas courts/);
+  s.vitals = { digestingG: 15 };
+  assert.match(tipText("hunger", s), /Digestion/);
+  s.journal.size = 2;
+  assert.match(tipText("people", s), /distancer/);
 });

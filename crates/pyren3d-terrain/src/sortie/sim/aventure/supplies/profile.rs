@@ -22,6 +22,7 @@ pub trait ForecastTerrain {
     }
 }
 
+/// Each reversed entry holds remaining metres, ascent, seconds and descent.
 /// Sample the departure and each step of at most three metres. The caller
 /// supplies a private runner and decides which water sources are known.
 pub fn forecast_profile(
@@ -29,7 +30,7 @@ pub fn forecast_profile(
     line: &[[f64; 2]],
     run: &mut Sortie,
     mut sample: impl FnMut([f64; 2], bool, &mut Sortie, &Supplies),
-) -> (Vec<[f64; 3]>, Supplies) {
+) -> (Vec<[f64; 4]>, Supplies) {
     let mut supplies = Supplies::new(run);
     let mut grade = crate::trail_mode::grade::GradeWindow::default();
     let surface = |x, y| {
@@ -48,7 +49,7 @@ pub fn forecast_profile(
     // The projected session already applies the same elevation filter as the
     // walk. Keep its running totals, including the starting value on a replan,
     // so a pending rise survives bends without counting past climbs again.
-    let mut profile = vec![[0., run.rt.session.ascent_m, 0.]];
+    let mut profile = vec![[0., run.rt.session.ascent_m, 0., run.rt.session.descent_m]];
     let (mut length, mut seconds) = (0., 0.);
     let interval = map.steering_interval_s();
     assert!(interval.is_finite() && interval > 0.);
@@ -174,14 +175,20 @@ pub fn forecast_profile(
             last = height;
         }
         length += len;
-        profile.push([length, run.rt.session.ascent_m, seconds]);
+        profile.push([
+            length,
+            run.rt.session.ascent_m,
+            seconds,
+            run.rt.session.descent_m,
+        ]);
     }
     // The GPS interpolates backwards from the destination.
     profile.reverse();
-    for [d, h, t] in &mut profile {
+    for [d, h, t, down] in &mut profile {
         *d = length - *d;
         *h = run.rt.session.ascent_m - *h;
         *t = seconds - *t;
+        *down = run.rt.session.descent_m - *down;
     }
     (profile, supplies)
 }
@@ -263,7 +270,7 @@ mod tests {
         let mut run = aventure::start([0., 0., 1800.], 1_783_843_200., SimWeather::None);
         let start = run.rt.state.elapsed_s;
         let (profile, _) = forecast_profile(&Ridge, &line, &mut run, |_, _, _, _| {});
-        let [metres, up, seconds] = *profile.last().unwrap();
+        let [metres, up, seconds, _] = *profile.last().unwrap();
         assert!((seconds - elapsed).abs() < 1e-8);
         assert!((run.rt.state.elapsed_s - start - seconds).abs() < 1e-8);
         assert!((run.rt.session.distance_m - 0.08).abs() < 1e-8);
@@ -303,6 +310,8 @@ mod tests {
         let remaining: Vec<_> = profile.iter().rev().map(|p| p[1]).collect();
         assert_eq!(remaining, [13., 13., 7., 7., 6., 6., 6., 0.]);
         assert_eq!(run.rt.session.ascent_m, 13.);
+        let down: Vec<_> = profile.iter().rev().map(|p| p[3]).collect();
+        assert_eq!(down, [7., 7., 7., 7., 7., 0., 0., 0.]);
     }
 
     #[test]
@@ -315,12 +324,13 @@ mod tests {
         let line = [[-16., 0.], [-8., 0.], [0., 0.]];
         let (profile, _) = forecast_profile(&Ridge, &line, &mut run, |_, _, _, _| {});
         assert_eq!(profile[2][1], 6.);
+        assert_eq!(profile[2][3], 0.);
         assert_eq!(profile[1][1], 6.);
         assert_eq!(profile[0][1], 0.);
         assert_eq!(run.rt.session.ascent_m, 16.);
         let (repeat, _) =
             forecast_profile(&Ridge, &[[0., 0.], [0., 0.]], &mut run, |_, _, _, _| {});
-        assert_eq!(repeat, [[0.; 3]; 2]);
+        assert_eq!(repeat, [[0.; 4]; 2]);
     }
 
     #[test]
@@ -339,7 +349,7 @@ mod tests {
         assert_eq!(points[3], [8., 0.]);
         assert_eq!(points[5], [2., 0.]);
         assert_eq!(profile.len(), 3);
-        assert_eq!(profile[0], [0.; 3]);
+        assert_eq!(profile[0], [0.; 4]);
         assert_eq!(&profile[1][..2], &[6., 0.]);
         assert_eq!(&profile[2][..2], &[14., 0.]);
         assert!(profile[2][2] > profile[1][2] && profile[1][2] > 0.);

@@ -482,7 +482,7 @@ impl App {
     fn expedition_sketch(
         &self,
         line: &[[f64; 2]],
-        profile: &[[f64; 3]],
+        profile: &[[f64; 4]],
         length: f64,
     ) -> Vec<[i32; 3]> {
         // Sample the same path as the forecast, before the GPS consumes it.
@@ -1066,7 +1066,7 @@ impl App {
                     journey.prepare_with_pack(&mut trial, &pack, a.party.size());
                     let (before, current) = self.nav_profile_for(&line, &a.physio.run);
                     let (after, supplies) = self.nav_profile_for(&line, &trial);
-                    let [metres, up, secs] = *before.last().ok_or(UNKNOWN)?;
+                    let [metres, up, secs, _] = *before.last().ok_or(UNKNOWN)?;
                     out["route"] = json!({"metres":metres,"up":up,
                         "before":secs/aventure::SPEED,"after":after.last().ok_or(UNKNOWN)?[2]/aventure::SPEED,
                         "supplies":supplies.view(&trial),"daylightS":a.clock.daylight_s(self.scene_unix_ms()),
@@ -1411,7 +1411,7 @@ impl App {
                         let back = if round {
                             profile[profile.len() / 2]
                         } else {
-                            [0.; 3]
+                            [0.; 4]
                         };
                         let (level, bonus) = a.journey.expedition_bonus(
                             id,

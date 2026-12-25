@@ -229,7 +229,7 @@ function campWarning(camp) {
   switch (camp?.status) {
     case "noShelter": return "Abri absent";
     case "unknown": return "Terrain indisponible · Recalcule après le chargement";
-    case "blocked": return "Aucun emplacement trouvé aux points testés jusqu’à 72 m · Change d’étape ou de couchage";
+    case "blocked": return "Change d’étape ou de couchage, aucun emplacement testé ne convient";
     default: return "";
   }
 }

@@ -425,7 +425,7 @@ fn slope_traverse_ice_darkness_and_wind_change_exposure() {
     let steep = Footing { cross: 0.8, ..flat };
     assert!(flat.hazard(-0.5, env, 0., 0.9).is_none());
     let tired = flat.hazard(-0.5, env, 0.8, 0.9).unwrap();
-    assert!(tired.explain().contains("Fais une pause"));
+    assert!(tired.explain().contains("jambes fatiguées"));
     assert!(flat.hazard(-0.5, env, 0.8, 1.5).unwrap().factor > tired.factor);
     assert!(flat.hazard(0.7, env, 0., 1.5).is_some());
     let calm = steep.hazard(0., env, 0., 1.).unwrap();
@@ -506,7 +506,9 @@ fn one_draw_selects_one_level_and_never_awards_a_second_fall_at_rest() {
         let restored: Journey = serde_json::from_str(&serde_json::to_string(&j).unwrap()).unwrap();
         let reason = restored.events.fall_reason.as_ref().unwrap();
         assert!(
-            reason.contains("80 %") && reason.contains("3,6 km/h") && reason.contains("Vise moins")
+            reason.contains("Descente raide")
+                && reason.contains("pour mieux contrôler")
+                && !reason.contains(char::is_numeric)
         );
         if kind != Fall::Stumble {
             assert_eq!(restored.incident()["fallReason"], *reason);
@@ -530,7 +532,9 @@ fn grace_period_keeps_guidance_without_triggering_a_slide() {
     let mut env = Environment::default();
     env.visibility = 1.;
     j.events.observe(&run, env, 1., -0.8, 0., 2000., 1.);
-    assert!(j.footing_warning().unwrap().contains("2,7 km/h"));
+    let warning = j.footing_warning().unwrap();
+    assert!(warning.contains("pour mieux contrôler"));
+    assert!(!warning.contains(char::is_numeric));
     assert_eq!(j.fall_at(45), None);
     j.events.observe(&run, env, 0.5, -0.8, 0., 2000., 1.);
     assert_eq!(j.footing_warning(), None);
@@ -640,4 +644,17 @@ fn alpine_decisions_survive_reload_and_apply_once() {
             assert_eq!(j.events.cap(run.clock_s + 311), None);
         }
     }
+}
+
+#[test]
+fn poor_visibility_guidance_follows_actual_movement() {
+    let mut env = Environment::default();
+    env.visibility = 0.;
+    let ground = Footing::default();
+    for speed in [0., 0.11] {
+        assert!(ground.hazard(0.88, env, 0.25, speed).is_none());
+    }
+    let warning = ground.hazard(0.88, env, 0.25, 1.).unwrap().warning();
+    assert!(warning.contains("appuis") && warning.contains("relief"));
+    assert!(!warning.contains(char::is_numeric));
 }

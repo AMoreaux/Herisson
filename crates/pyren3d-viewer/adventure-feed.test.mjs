@@ -81,11 +81,12 @@ test("context reacts to the GPS and supplies only while walking, with a cooldown
   move(1, { paused: true });
   move(1);
   assert.equal(events.length, 0);
-  move(2);
-  assert.match(events[0], /coucher/);
+  move(2, { quick: { equipment: { light: 2 } } });
+  assert.match(events[0], /coucher.*batterie/);
   for (let m = 3; m <= 95; m++) move(m, { quick: { fill: { allowed: true } } });
   assert.equal(events.length, 2);
-  assert.match(events[1], /eau/);
+  assert.match(events[1], /eau.*plein/);
+  assert.doesNotMatch(events.join(" "), /\d/);
   move(96, { weather: { label: "Pluie" } });
   assert.equal(events.length, 2);
 });

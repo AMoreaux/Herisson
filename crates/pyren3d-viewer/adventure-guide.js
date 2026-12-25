@@ -1,17 +1,47 @@
-// The same advice is available on the trail and in the permanent field guide.
 export const advice = {
-  slope: ["La pente se redresse", "Baisse la consigne et observe ton effort réel. À intensité égale, tu avances moins vite en montée."],
-  hunger: ["Une fringale se prépare", "Ralentis et prends un encas si tu en as. La digestion prend du temps. Sur une longue étape, mange avant la prochaine alerte."],
-  spring: ["De l’eau à portée de main", "Remplis tes flasques ici. Si le jeu signale de l’eau non traitée, utilise un filtre ou ajoute une pastille dans le contenant."],
-  rain: ["La pluie arrive", "Vérifie tes vêtements dans le sac. Enfile une veste de pluie si tu en as une et ralentis sur la roche mouillée."],
-  night: ["La nuit est tombée", "Dans le sac, sélectionne ta frontale et choisis sa puissance. Surveille la batterie et repère un abri sur la carte."],
-  camp: ["Une nuit dehors", "Depuis le sac, choisis un emplacement compatible avec ton abri. Une fois installé, vérifie le dîner, la réserve d’eau et le temps de sommeil."],
-  snow: ["Neige et glace", "Consulte l’état des voies. Les crampons améliorent l’adhérence. Certains passages exigent aussi un piolet ou une cordée."],
-  rock: ["En paroi", "Surveille tes bras. Au relais, récupère avant de continuer ou choisis la descente. Le rappel dépend du matériel et de la voie."],
-  summit: ["Au sommet", "Retrouve ton tampon et tes gains dans le Carnet. Avant de redescendre, vérifie tes jambes, tes provisions et le temps de jour restant."],
-  people: ["Faire équipe", "Dans Rencontres, invite un joueur disponible. En cordée, convenez d’un objectif commun et surveillez l’allure du groupe."],
-  incident: ["Un imprévu", "Lis la cause et les conséquences de chaque décision. Si tu ne peux plus avancer, SOS indique le coût du retour avant confirmation."],
+  slope: ["La pente se redresse", "Surveille ton effort, la montée sollicite davantage tes jambes."],
+  hunger: ["Une fringale se prépare", "Prévois un encas avant de manquer d’énergie, la digestion prend du temps."],
+  spring: ["De l’eau à portée de main", "Profite de la source pour refaire le plein avant le prochain passage à sec."],
+  rain: ["La pluie arrive", "Choisis des appuis stables, la roche mouillée accroche moins."],
+  night: ["La nuit est tombée", "Repère un abri sur la carte pour pouvoir te mettre à couvert dans le noir."],
+  camp: ["Une nuit dehors", "Vérifie tes réserves au bivouac pour garder de quoi repartir demain."],
+  snow: ["Neige et glace", "Consulte l’état des voies pour repérer les passages qui exigent un équipement particulier."],
+  rock: ["En paroi", "Surveille tes bras pour savoir si tu as besoin de récupérer au prochain relais."],
+  summit: ["Au sommet", "Vérifie tes réserves avant la descente, le retour demande encore de l’énergie."],
+  people: ["Faire équipe", "Consulte Rencontres pour trouver des partenaires sur les passages en cordée."],
+  incident: ["Un imprévu", "Compare les conséquences avant de choisir, certaines décisions mettent fin à ta sortie."],
 };
+
+export function hungerAdvice(s) {
+  const h = s.vitals?.hunger;
+  if (h?.rest) return "Profite du repos imposé pour retrouver de l’énergie.";
+  if (h?.critical) return "Abandon imminent, ménage tes dernières réserves.";
+  if (s.vitals?.digestion && s.vitals.digestion !== "comfortable")
+    return "Attends le retour du confort pour ménager ton estomac.";
+  if (s.vitals?.digestingG) return "Digestion en cours, attends que ton dernier apport fasse effet.";
+  if (h?.walking) return "Marche imposée pour économiser tes réserves.";
+  if ((s.quick?.portions?.length ?? s.portions) === 0)
+    return s.velocity === 0 ? "Reste au repos pour économiser tes réserves, tu n’as plus de portion."
+      : "Prévois une halte pour économiser tes réserves, tu n’as plus de portion.";
+  return "Prends un encas pour reconstituer tes réserves.";
+}
+
+export function tipText(id, s) {
+  const gear = s.quick?.equipment;
+  if (id === "hunger") return hungerAdvice(s);
+  if (id === "night" && gear?.light) return "Surveille ta batterie pour garder de la lumière sur le chemin du retour.";
+  if (id === "night" && gear?.items?.some(i => i.kind === "lamp" && i.chargePct > 0))
+    return "Allume ta frontale pour mieux distinguer tes appuis.";
+  if (id === "snow" && gear?.items?.some(i => i.kind === "crampons" && i.slot === "worn"))
+    return "Vérifie la voie, certains passages exigent aussi un piolet ou une cordée.";
+  if (id === "spring" && s.quick?.fill?.raw)
+    return "Traite l’eau avant de boire pour éviter les nausées.";
+  if (id === "people" && s.journal.size > 1)
+    return "Surveille l’allure de tes partenaires pour éviter de distancer la cordée.";
+  if (id === "slope" && s.velocity <= 1)
+    return "Garde des pas courts pour ménager tes jambes dans la montée.";
+  return advice[id][1];
+}
 
 export function cues(s, nearby = false) {
   const j = s.journal;

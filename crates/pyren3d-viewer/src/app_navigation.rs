@@ -35,8 +35,8 @@ pub(super) struct Navigation {
     pub speed_index: usize,
     pub route: Vec<[f64; 2]>,
     pub name: String,
-    // Cumulative remaining distance, ascent and time at each bend, end first.
-    profile: Vec<[f64; 3]>,
+    // Cumulative remaining distance, ascent, time and descent at each bend, end first.
+    profile: Vec<[f64; 4]>,
 }
 
 impl Navigation {
@@ -50,17 +50,24 @@ impl Navigation {
         self.profile.last().map(|point| point[0])
     }
 
-    pub fn remaining(&self, distance: f64) -> (f64, f64) {
+    pub fn remaining(&self, distance: f64) -> (f64, f64, f64) {
         let i = self.profile.partition_point(|p| p[0] < distance);
-        let Some(&[d, h, t]) = self.profile.get(i) else {
-            return self.profile.last().map_or((0., 0.), |p| (p[1], p[2]));
+        let Some(&[d, h, t, descent]) = self.profile.get(i) else {
+            return self
+                .profile
+                .last()
+                .map_or((0., 0., 0.), |p| (p[1], p[2], p[3]));
         };
         if i == 0 {
-            return (0., 0.);
+            return (0., 0., 0.);
         }
-        let [last, up, time] = self.profile[i - 1];
+        let [last, up, time, down] = self.profile[i - 1];
         let f = (distance - last) / (d - last).max(1e-6);
-        (up + (h - up) * f, time + (t - time) * f)
+        (
+            up + (h - up) * f,
+            time + (t - time) * f,
+            down + (descent - down) * f,
+        )
     }
 }
 
@@ -127,10 +134,14 @@ impl App {
         }
     }
 
-    pub(super) fn nav_profile(&self, line: &[[f64; 2]]) -> Vec<[f64; 3]> {
+    pub(super) fn nav_profile(&self, line: &[[f64; 2]]) -> Vec<[f64; 4]> {
         match &self.trail.adventure {
             Some(a) => self.nav_profile_for(line, &a.physio.run).0,
-            None => self.exploration_profile(line),
+            None => self
+                .exploration_profile(line)
+                .into_iter()
+                .map(|[d, up, seconds]| [d, up, seconds, 0.])
+                .collect(),
         }
     }
 
@@ -138,7 +149,7 @@ impl App {
         &self,
         line: &[[f64; 2]],
         run: &pyren3d_terrain::sortie::sim::Sortie,
-    ) -> (Vec<[f64; 3]>, pyren3d_terrain::aventure::Supplies) {
+    ) -> (Vec<[f64; 4]>, pyren3d_terrain::aventure::Supplies) {
         self.nav_profile_along(line, &mut run.clone(), |_, _, _, _| {})
     }
 
@@ -152,7 +163,7 @@ impl App {
             &mut pyren3d_terrain::sortie::sim::Sortie,
             &pyren3d_terrain::aventure::Supplies,
         ),
-    ) -> (Vec<[f64; 3]>, pyren3d_terrain::aventure::Supplies) {
+    ) -> (Vec<[f64; 4]>, pyren3d_terrain::aventure::Supplies) {
         pyren3d_terrain::aventure::forecast_profile(self, line, run, sample)
     }
 

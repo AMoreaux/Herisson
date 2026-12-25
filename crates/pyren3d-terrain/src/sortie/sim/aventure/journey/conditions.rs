@@ -260,18 +260,18 @@ impl Requirement {
         };
         if self.light > env.lamp {
             Some(if self.light == 2 {
-                "Frontale standard conseillée"
+                "Passe en éclairage standard pour mieux lire le relief."
             } else {
-                "Frontale éco conseillée"
+                "Allume ta frontale en mode éco pour distinguer le chemin."
             })
         } else if self.crampons && (!e.crampons || !e.usages.crampons.covers(class, need)) {
-            Some("Crampons compatibles conseillés")
+            Some("Chausse des crampons adaptés pour limiter les glissades.")
         } else if self.axe && (!e.piolet || !e.usages.piolet.covers(class, need)) {
-            Some("Piolet compatible conseillé")
+            Some("Prends un piolet adapté pour stabiliser tes appuis.")
         } else if self.snow_gear && !e.usages.crampons.neve {
-            Some("Crampons pour névé conseillés")
+            Some("Prévois des crampons pour accrocher sur le névé.")
         } else if self.snow_axe && !e.usages.piolet.neve {
-            Some("Piolet pour névé conseillé")
+            Some("Prévois un piolet pour garder ton équilibre sur le névé.")
         } else {
             None
         }
@@ -859,13 +859,19 @@ mod tests {
         let gps = j.route_info(&run, &[point]);
         assert_eq!(gps["light"], 2);
         assert!(gps["reason"].is_null());
-        assert_eq!(gps["advice"], "Frontale standard conseillée");
+        assert_eq!(
+            gps["advice"],
+            "Passe en éclairage standard pour mieux lire le relief."
+        );
         assert_eq!(gps["partyLight"], true);
         assert!(gps["partyAdvice"].as_str().unwrap().contains("frontale"));
         j.prepare(&mut run, 1, 3);
         let eco = j.route_info(&run, &[point]);
         assert!(eco["partyAdvice"].is_null());
-        assert_eq!(eco["advice"], "Frontale standard conseillée");
+        assert_eq!(
+            eco["advice"],
+            "Passe en éclairage standard pour mieux lire le relief."
+        );
         j.prepare(&mut run, 0, 3);
         assert_eq!(
             j.route_info(&run, &[[200., 2300.], [300., 2400.]])["reason"],
@@ -957,7 +963,7 @@ mod tests {
         assert!(bare
             .advice(j.environment, Equip::default())
             .unwrap()
-            .contains("Crampons"));
+            .contains("crampons adaptés"));
         j.environment.estimated = true;
         assert_eq!(
             j.environment.traverse(3200., 39., Some(750.), true).minimum,
