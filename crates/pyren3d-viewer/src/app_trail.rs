@@ -3412,7 +3412,7 @@ impl App {
             let bearing = st
                 .adventure
                 .as_ref()
-                .map_or(course, |a| a.scramble.bearing(course));
+                .map_or(course, |a| a.scramble.body_bearing(course));
             (anchor, bearing + 90. * ledge, pose)
         };
         if limp > 0. {

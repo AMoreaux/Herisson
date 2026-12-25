@@ -17,6 +17,7 @@ pub struct Scramble {
     mantle: Option<f32>,
     knee: usize,
     last_course: Option<f32>,
+    pivot: Option<f32>,
     facing: Option<f32>,
     effort: Effort,
     holds: [Option<Vec3>; 2],
@@ -162,6 +163,16 @@ impl Scramble {
         let turned = self
             .last_course
             .is_some_and(|old| ((course - old + 180.).rem_euclid(360.) - 180.).abs() > 50.);
+        // A trail snap can change the course by several dozen degrees in
+        // one frame. Turn around the planted hands at the downclimb rate.
+        self.pivot = if !turned && self.facing.is_none() && self.progress > 0. {
+            let old = self.pivot.or(self.last_course).unwrap_or(course);
+            let delta = (course - old + 180.).rem_euclid(360.) - 180.;
+            let step = 240. * dt;
+            (delta.abs() > step).then(|| (old + step * delta.signum()).rem_euclid(360.))
+        } else {
+            None
+        };
         self.last_course = Some(course);
         if turned {
             self.loose = None;
@@ -286,7 +297,7 @@ impl Scramble {
             return;
         }
         let desired = course + if descending { 180. } else { 0. };
-        let facing = self.facing.unwrap_or(course);
+        let facing = self.body_bearing(course);
         let delta = (desired - facing + 180.).rem_euclid(360.) - 180.;
         let step = 240. * dt;
         self.facing = if !descending && delta.abs() <= step {
@@ -298,6 +309,10 @@ impl Scramble {
 
     pub fn bearing(&self, course: f32) -> f32 {
         self.facing.unwrap_or(course)
+    }
+
+    pub fn body_bearing(&self, course: f32) -> f32 {
+        self.facing.or(self.pivot).unwrap_or(course)
     }
 
     fn turn_angle(&self, course: f32) -> f32 {
@@ -854,6 +869,21 @@ mod tests {
         assert_eq!(s.effort.wrist(0, p, 0.), p);
         let d = p.distance(s.effort.wrist(0, p, 1.));
         assert!(d > 0. && d < 0.018);
+    }
+
+    #[test]
+    fn a_snapped_trail_turn_does_not_yank_the_loaded_hands() {
+        let mut s = Scramble::default();
+        s.climb(1., 350., true, false, 0.);
+        s.advance(1., true, false);
+        for i in 1..=12 {
+            s.climb(1. / 60., 30., true, false, 0.);
+            assert_eq!(s.body_bearing(30.), (350. + (4 * i).min(40) as f32) % 360.);
+            assert_eq!(s.descent(30.), 0.);
+            assert_eq!(s.support(false), 1.);
+        }
+        s.climb(1. / 60., 210., true, false, 0.);
+        assert_eq!(s.body_bearing(210.), 210.);
     }
 
     #[test]
