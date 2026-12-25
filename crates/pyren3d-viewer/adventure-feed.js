@@ -163,9 +163,9 @@ export function highlight({ kind, name, count, target, promotion, amount, family
   if (kind === "skill") return ["Nouveau rang actif", name, "Tes aptitudes ont progressé"];
   if (kind !== "badge") return null;
   if (target && count === target)
-    return ["Niveau Guide atteint · " + name, "Sponsorisé par le Hérisson", "∞ Gouttes illimitées"];
+    return ["Niveau Légende atteint · " + name, "Sponsorisé par le Hérisson", "∞ Gouttes illimitées"];
   if (promotion) return ["Nouveau statut · " + count + " succès", promotion, name];
-  const progress = count < target ? count + " / " + target + " succès vers le niveau Guide" : "";
+  const progress = count < target ? count + " / " + target + " succès vers le niveau Légende" : "";
   return ["Succès débloqué", name, progress];
 }
 

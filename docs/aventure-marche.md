@@ -221,9 +221,20 @@ Les poudres à diluer se préparent dans le sac. Les arrêts nécessaires pour
 ouvrir le sac, les délais de digestion et l’absorption restent les mêmes.
 La consommation est bloquée en pause ou pendant une action incompatible.
 
-**Pause** et **Reprendre** agissent sur la même partie. La pause de sécurité
-après trois minutes d’inactivité reste active. Si tu fermes la fenêtre alors
-que l’onglet du jeu est masqué, l’aventure se met en pause.
+**Pause** et **Reprendre** agissent sur la même partie. Tant que le personnage avance, la pause automatique ne se déclenche pas.
+Tu peux changer d’onglet ou fermer la fenêtre flottante pendant une marche
+guidée. Le personnage continue d’avancer en arrière-plan, avec la fatigue,
+la consommation d’eau et les sauvegardes habituelles. La marche s’arrête à
+destination, devant un obstacle ou si une décision est nécessaire. Les touches
+de déplacement sont relâchées quand le jeu perd le focus.
+
+Garde l’onglet ouvert. Le navigateur peut ralentir ou suspendre le jeu,
+surtout sur téléphone. Au réveil, le jeu rattrape tout le temps écoulé, même
+après plusieurs heures, tant que le personnage peut avancer. Le rattrapage
+se fait par étapes et peut continuer après ton retour. Le temps restant après
+un arrêt ne se reporte pas sur le trajet suivant. Si le navigateur ferme ou
+recharge la page, seule la dernière sauvegarde est disponible.
+Pour t’absenter sans avancer, choisis **Pause**.
 
 ### Faire une pause contemplative
 
@@ -419,7 +430,7 @@ Avant ta première visite, le retour se fait à l’Hospice de France. Le trajet
 5. À **l’Hospice de France**, poursuivre jusqu’à la porte puis toucher **Entrer au refuge**. Le premier tampon rapporte 30 gouttes. À la première entrée, le refuge offre un **kit de départ** avec haut en mérinos, coupe-vent, short léger, chaussures de sentier, frontale, ceinture, flasque pleine de 500 ml et barre. Le personnage s’équipe automatiquement et garde ses gouttes. Une ancienne partie reçoit les catégories manquantes à la prochaine entrée. Le matériel du coffre compte comme possédé.
 6. Dans **Équipement**, boire puis choisir **Remplir d’eau**. Dans un refuge gardé, le remplissage et les changements d’équipement sont immédiats. Dehors, le compte à rebours précise le geste en cours. Sélectionner la flasque pour boire 150 ml ou la déplacer. Au refuge, **Déposer dans le coffre** libère son emplacement. Dans **Coffre**, choisir où la reprendre.
 7. Ouvrir le tableau des expéditions ou demander conseil au gardien. Le gardien tient compte du trajet calculé et de la préparation du personnage. Suivre un objectif reste facultatif. Le panneau des voies indique les conditions estimées dans le jeu.
-8. Au refuge, une sieste dure 30 secondes réelles. Un sommeil complet prend deux minutes, clôture la sortie, sèche les vêtements et applique la progression. Consulter **Carnet > Journal** avant de repartir. L’eau et la nourriture restent à compléter.
+8. Au refuge, une sieste dure 30 secondes réelles. Un sommeil complet prend deux minutes, clôture la sortie, sèche les vêtements et applique la progression. Avant de repartir, ouvre **Carnet > Journal**. Les trois dernières découvertes précèdent les sorties. Le vautour et le gypaète partagent une silhouette de rapace. Le nom à côté de chaque vignette permet de distinguer les espèces. L’eau et la nourriture restent à compléter.
 
 En bas du carnet, touche le statut de sauvegarde pour gérer la synchronisation. La croix en haut à droite ferme le carnet.
 
@@ -429,7 +440,7 @@ Dans **Carnet > Journal**, les trois dernières découvertes viennent du passepo
 
 La première visite d’un refuge, d’un sommet, d’un lac ou d’un col ajoute automatiquement un tampon. Le bandeau indique le gain immédiat. Au sommet, la prime de retour reste conditionnelle jusqu’au refuge. Le son du tampon est inclus dans le paquet hors ligne. Il suit les réglages **Ambiance de la vallée** et de volume général. L’animation respecte la préférence de réduction des mouvements.
 
-Le carnet indique les prochains succès de distance et de dénivelé cumulé. Onze paliers intermédiaires jalonnent les longues étapes. Ils ne rapportent aucune goutte et ne comptent pas dans les 30 succès du niveau Guide.
+Le carnet indique les prochains succès de distance et de dénivelé cumulé. Onze paliers intermédiaires jalonnent les longues étapes. Ils ne rapportent aucune goutte et ne comptent pas dans les 30 succès du niveau Légende.
 
 En marche, le fil signale notamment un changement de météo, un point d’eau ou une arrivée prévue après le coucher du soleil. Les conseils sont espacés d’au moins 90 secondes de marche. Après quatre minutes sans conseil, un rappel indique ta progression.
 
@@ -443,7 +454,7 @@ Le fil d’événements affiche jusqu’à trois lignes pendant la marche. Tu y 
 
 À proximité du bâtiment, **Vers la porte** guide le personnage jusqu’aux marches en contournant les murs. Un tampon de visite ne donne pas accès aux services. À moins de 1,65 m du point d’entrée, **Entrer au refuge** interrompt la marche et ouvre la salle. Les anciennes sauvegardes à proximité reprennent dehors. Une partie sauvegardée dans la salle y reprend au même seuil.
 
-- Le **Gardien** conseille une sortie. Le **Coffre** permet les retraits gratuits et la **Boutique** les achats de consommables. Si ton solde ne suffit pour aucun article du catalogue, la boutique indique combien de gouttes il te manque. La table **Équipement** donne accès au coffre et à **Mes kits**.
+- Le **Gardien** conseille une sortie et prête le kit d’initiation à l’escalade. Le **Coffre** contient tes réserves et le matériel à débloquer. La **Boutique** vend les consommables. La table **Équipement** donne accès au coffre et à **Mes kits**.
 - La **Carte** reprend les explorations et le GPS. **Expéditions** rassemble les destinations, les annonces et les conditions de passage.
 - Dans la **Cuisine**, compare les plats par prix et apport en glucides. Si aucun plat n’est à ta portée, **Manger sur place** reste grisé et chaque plat indique les gouttes manquantes. Choisis à nouveau un plat pour reprendre une portion. **Boire** utilise l’eau gratuite du refuge. Si tu portes des flasques, **Remplir les flasques** devient **Flasques pleines** quand elles sont toutes remplies.
 - **Se reposer** mène au coin du feu. La sieste de 30 secondes réduit de moitié la fatigue mentale au réveil sans interrompre la sortie.
@@ -459,7 +470,7 @@ La boussole et la mini-carte s’effacent pendant la consultation d’une fiche 
 
 ### Débloquer le matériel
 
-Depuis **Équipement**, le **Catalogue** montre aussi les objets verrouillés et ceux des autres refuges. Sélectionne une fiche pour consulter le succès nécessaire et, pour une exclusivité, le refuge qui la distribue. L’essayage et la comparaison sont possibles avant le déblocage.
+Depuis **Équipement**, le **Coffre** montre aussi les objets verrouillés et ceux des autres refuges. Sélectionne une fiche pour consulter le succès nécessaire et, pour une exclusivité, le refuge qui la distribue. L’essayage et la comparaison sont possibles avant le déblocage.
 
 - Après un succès, utilise **Retirer gratuitement** dans le coffre. Un objet durable se retire en un exemplaire. Tu peux ensuite le porter, le ranger au coffre et le réutiliser. Le droit reste acquis après le sommeil et le retour au refuge.
 - Les gouttes paient les provisions, repas, soins, recharges et autres consommables. Les frais de secours restent indépendants de la boutique.
@@ -491,7 +502,7 @@ Pour les jumelles 8× et 12×, tu peux observer la faune ou atteindre respective
 
 ### Superposer les vêtements
 
-Dans **Équipement**, la case **Isolation**, entre **Haut** et **Veste**, indique la doudoune ou la polaire portée. Un vêtement rangé dans le sac ou le coffre ne remplit pas cette case. Touche la case pour ouvrir la fiche du vêtement. Si elle est vide et que tu es dans un refuge gardé, elle ouvre le rayon **Isolation** de la boutique.
+Dans **Équipement**, la case **Isolation**, entre **Haut** et **Veste**, indique la doudoune ou la polaire portée. Un vêtement rangé dans le sac ou le coffre ne remplit pas cette case. Touche la case pour ouvrir la fiche du vêtement. Si elle est vide et que tu es dans un refuge gardé, elle ouvre le rayon **Isolation** du coffre.
 
 ### Choisir un short
 
@@ -831,7 +842,7 @@ La prime dépend de l’effort réalisé entre la sélection et l’arrivée val
 
 **Retour autonome.** Chaque sommet rémunéré ouvre une prime supplémentaire de 20 % de ses gains, arrondie à l’entier inférieur. Elle inclut les primes d’objectif et d’expédition, et exclut l’effort et la prime de cordée. Une revisite de l’Aneto à 235 gouttes réserve donc 47 gouttes pour le retour. Le tableau estime cette prime séparément.
 
-Les primes de plusieurs sommets se cumulent jusqu’au franchissement de la porte d’un refuge. Tu peux dormir au bivouac et reprendre ta sauvegarde. Entrer au refuge verse la somme une seule fois et compte comme un retour autonome, même au niveau Guide. Les secours, y compris gratuits, et le décès annulent la prime en attente. Les découvertes restent acquises. Le bilan distingue les primes encaissées et celles annulées.
+Les primes de plusieurs sommets se cumulent jusqu’au franchissement de la porte d’un refuge. Tu peux dormir au bivouac et reprendre ta sauvegarde. Entrer au refuge verse la somme une seule fois et compte comme un retour autonome, même au niveau Légende. Les secours, y compris gratuits, et le décès annulent la prime en attente. Les découvertes restent acquises. Le bilan distingue les primes encaissées et celles annulées.
 
 Une destination ne rapporte qu’une fois par jour du jeu. Une nouvelle ascension de l’Aneto avec objectif et cordée validée peut rapporter 50 gouttes de revisite et 185 de prime. La prime de première cordée reste unique. La première observation d’un isard rapporte 25 gouttes ou 55 avec suivi. Pour les 100 gouttes du défi de montée, active le suivi avant de franchir 1 500 m de D+ sur une seule sortie.
 
@@ -845,19 +856,21 @@ Au refuge gardé, ouvre **Équipement > Mes kits** puis **Nouveau**. Nomme le ki
 
 Dans **Équipement**, le personnage montre les objets portés. Sélectionner un emplacement occupé pour ouvrir sa fiche. Au refuge, un emplacement libre marqué d’un + ouvre le rayon correspondant. Les objets rangés dans le sac restent accessibles dans la grille.
 
-Au refuge, sélectionne le sac, la veste ou le short sur le personnage pour ouvrir ses compartiments. Les chaussures donnent accès aux modèles du coffre. En boutique, choisis un rayon illustré ou utilise la recherche. Le prêt du kit d’escalade est aussi accessible auprès du gardien. Pour les consommables payants à emporter, choisis jusqu’à neuf unités dans la limite de ton solde. Chaque achat est validé séparément. Si le sac est plein, le reçu indique la quantité réellement achetée.
+Au refuge, sélectionne le sac, la veste ou le short sur le personnage pour ouvrir ses compartiments. Les chaussures donnent accès aux modèles du coffre. En boutique, choisis un rayon illustré ou utilise la recherche. Pour les consommables payants à emporter, choisis jusqu’à neuf unités dans la limite de ton solde. Chaque achat est validé séparément. Si le sac est plein, le reçu indique la quantité réellement achetée.
 
 Sur ordinateur, la fiche s’ouvre à côté de la grille. Sur téléphone, la flèche de retour ramène à la liste au même endroit. En chemin, **Mon sac** affiche le contenu du sac et des poches à gauche, le personnage équipé à droite. Sur téléphone, le personnage apparaît au-dessus du sac. Fais-le pivoter en glissant ou avec les flèches du clavier. Sélectionne une pièce de ta tenue ou un objet en main pour accéder à ses actions. Le coffre et les kits restent au refuge.
 
-Ton statut dépend du nombre de succès distincts déjà obtenus. Tu commences **Promeneur**, puis tu deviens **Randonneur** à 3 succès, **Trailer** à 6, **Montagnard** à 10, **Alpiniste** à 15, **Expert** à 21, **Élite** à 26 et **Guide du Hérisson** à 30. Dans Rencontres, le partage facultatif de ton rang et de tes sommets inclut ton statut. Les neuf aptitudes évoluent indépendamment de ce titre.
+Ton niveau de **Parcours** dépend du nombre de succès distincts. Tu commences **Novice**, puis tu deviens **Explorateur** à 3 succès, **Aventurier** à 6, **Montagnard** à 10, **Confirmé** à 15, **Expert** à 21, **Vétéran** à 26 et **Légende** à 30. Le dernier statut conserve le parrainage du Hérisson. Dans Rencontres, le partage facultatif de ton rang et de tes sommets inclut ton statut.
 
 Après un sommeil complet, **Carnet > Journal** compare les rangs et la VO₂ max avant et après le repos. Il décrit l’effet de chaque nouveau rang et indique l’aptitude la plus proche du prochain palier. Les anciens bilans sans relevé des aptitudes restent consultables.
 
 Depuis la carte, ouvre **Personnage** pour voir ton niveau, le prochain statut et tes trois meilleurs rangs actifs. Tourne ton personnage et touche un objet porté ou tenu pour ouvrir sa fiche dans le sac. **Mes aptitudes** montre les rangs en attente. **Exploits** donne accès aux succès et au matériel à débloquer. Chaque nouveau succès et chaque rang acquis apparaissent à l’écran, même si tu en obtiens plusieurs à la fois. Un second message confirme l’activation du rang après un sommeil complet.
 
+Le carnet assombrit le décor 3D sans le flouter pour limiter les clignotements pendant le défilement, notamment dans **Mes aptitudes**. Le décor reste visible et peut continuer à bouger.
+
 À **30 succès distincts** parmi les 42 du carnet, le Hérisson te sponsorise. Tes anciens succès comptent. Le symbole **∞** remplace ton solde en jeu. Le sponsor paie les consommables, les repas, les nuits et les secours. Tu gardes ce statut après un décès. Les horaires, la capacité du sac et les succès nécessaires au retrait du matériel restent les mêmes.
 
-La **Boutique** limite la liste aux achats disponibles avec tes gouttes. La fiche montre les changements de charge, de capacité et de caractéristiques, sans demander un itinéraire.
+La **Boutique** affiche les consommables en vente au refuge, même à zéro goutte. Si le prix dépasse ton solde, tu peux consulter la fiche pour voir combien de gouttes il te manque. Le bouton **Acheter** reste désactivé. Les articles restent dans leur rayon quand ton solde change. Le coffre conserve tes stocks et le matériel à débloquer.
 
 Un article livré dans le coffre reste sans effet. Pour remplacer un modèle porté, cocher l’option de remplacement. L’ancien reste acquis dans le coffre. Le retrait gratuit et le changement de tenue sont validés ensemble. Les effets s’appliquent après le geste. Une frontale nouvellement équipée reste éteinte.
 
@@ -869,7 +882,7 @@ Depuis la berge d’un cours d’eau accessible ou près d’une source non bali
 
 Le [profil fictif](../crates/pyren3d-terrain/src/sortie/sim/aventure.rs) part à 40 de VO₂ max et 65 % d’intensité. L’avatar en sous-vêtements dispose de l’isolation du short pour la simulation. Les neuf aptitudes suivent les montées, descentes, terrains techniques, bâtons, digestion, chaleur, altitude, endurance et récupération. La fiche athlète et le sac de Course restent indépendants.
 
-Le [guidage](../crates/pyren3d-terrain/src/trail_mode/speed.rs) indique la direction du prochain virage. Le [moteur de déplacement](../crates/pyren3d-viewer/src/app_trail.rs) applique la pente, les conditions, l’équipement et la fatigue en manuel comme au GPS. Une liaison manquante ou une pente forte peut imposer un détour. À ×3,25, quatre minutes actives donnent treize minutes simulées. L’heure du soleil et la [météo](meteo.md) suivent l’heure du massif. L’arrêt sur place laisse tourner la simulation. La pause et le passage en arrière-plan suspendent la marche.
+Le [guidage](../crates/pyren3d-terrain/src/trail_mode/speed.rs) indique la direction du prochain virage. Le [moteur de déplacement](../crates/pyren3d-viewer/src/app_trail.rs) applique la pente, les conditions, l’équipement et la fatigue en manuel comme au GPS. Une liaison manquante ou une pente forte peut imposer un détour. À ×3,25, quatre minutes actives donnent treize minutes simulées. L’heure du soleil et la [météo](meteo.md) suivent l’heure du massif. L’arrêt sur place laisse tourner la simulation. La pause suspend la marche. Le guidage peut continuer en arrière-plan.
 
 Quand tu retrouves une aventure sauvegardée, un rappel temporaire indique la destination ou le passage technique en cours. Il peut aussi signaler le froid ou une frontale faible à l’approche de la nuit. Il disparaît sans interrompre la marche. Au refuge et pendant les scènes de repos, les commandes habituelles gardent la priorité.
 
@@ -880,6 +893,57 @@ Sur mobile, si tu changes d’application pendant une marche au GPS, la partie s
 Le [calcul des gains](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey.rs) cumule 3 gouttes par kilomètre et 5 par 100 m de montée. La transpiration ne rapporte rien. Une sortie de 10 km avec 800 m de montée rapporte 70 gouttes avant les primes. Le moteur conserve les fractions, les anciens tampons et le solde des sauvegardes.
 
 Le [barème des découvertes](../crates/pyren3d-terrain/src/sortie/sim/aventure/rewards.rs) accorde 25 gouttes par nouvelle espèce, 20 par lac, 30 par refuge, cabane ou gîte et 40 par col. Un sommet rapporte 60 gouttes sous 2 500 m, 100 à partir de 2 500 m, 150 à partir de 3 000 m ou 250 pour un sommet légendaire. La première ascension en cordée de chaque sommet ajoute 30 gouttes par joueur. Suivre une destination avant sa découverte ajoute 30 à 100 gouttes. Revenir un autre jour du jeu rapporte 20 % du montant de base, une fois par jour et par lieu.
+
+### Condition physique
+
+Dans **Mes aptitudes**, trois jauges suivent la pratique récente. Une jauge pleine indique la meilleure forme. Chaque seconde de déplacement à pied ou en paroi entraîne l’endurance. Une pente d’au moins 10 % en valeur absolue ou une progression en paroi entraîne aussi la force. À partir de 2 300 m, le déplacement entraîne également l’acclimatation.
+
+Chaque jauge retient au maximum 30 minutes par jour UTC du calendrier du jeu et 7 heures au total. Au-delà de 3 h 30, le bénéfice augmente progressivement. À pleine jauge, la cible de fatigue aiguë des jambes et des bras baisse de 5 % grâce à la force. Celle du cardio baisse de 3 % grâce à l’endurance et jusqu’à 2 % supplémentaires selon le manque d’oxygène et l’acclimatation. Ces valeurs sont des choix d’équilibrage du jeu.
+
+Dès le quatrième changement de jour sans pratiquer la composante, sa jauge perd 15 minutes par jour. Reprendre une sauvegarde recalcule ce solde sans cumuler deux fois la perte. L’expérience et les techniques restent acquises.
+
+### Expérience par discipline
+
+**Personnage** résume tes quatre niveaux personnels. Dans **Mes aptitudes**, chaque barre mesure la progression dans le niveau courant. Son libellé indique le total acquis et les points manquants. **Journal** détaille les gains des sorties enregistrées et des bilans de nuit ou de secours. Les deux vues peuvent décrire les mêmes pas. Une pause de l’enregistrement suspend le décompte de la trace, tandis que le personnage continue à progresser s’il marche. Le panneau de suivi affiche séparément les points vérifiés.
+
+Le [moteur d’expérience](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/disciplines.rs) distingue le trail, le trek, l’escalade et l’alpinisme. Chaque discipline commence au niveau 1 avec 0 XP. Les [gains](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/disciplines/practice.rs) suivent les déplacements effectivement simulés, y compris au GPS. Une pause, une baignade, une tentative bloquée ou la simple consultation d’un itinéraire ne rapporte rien. Accélérer le temps ne multiplie pas les gains par mètre.
+
+- Sur terre, le moteur attribue 20 XP par kilomètre au trail en course et 40 XP par kilomètre au trek en marche. L’allure physiologique détermine la discipline. L’animation à 5 km/h reste indépendante.
+- Chaque mètre de montée filtrée ajoute 5 m au calcul, chaque mètre de descente en ajoute 2. Le coefficient technique du sentier et du sol s’applique ensuite. Sur un sentier facile, 1 km et 100 m de montée rapportent donc 30 XP en course ou 60 XP en marche.
+- Sur la neige de haute montagne détectée par le moteur, le même calcul rapporte 50 XP par kilomètre à l’alpinisme. Sur glacier, seuls les mètres traversés comptent à raison de 100, 150 ou 200 XP par kilomètre selon le besoin en crampons ou en piolet. Le dénivelé est réparti au prorata sur un pas mixte. Chaque carré glaciaire de 10 m crédite jusqu’à 20 m par sortie dans la mémoire des 1 024 cases récentes.
+- En paroi, la distance en trois dimensions inclut déjà la verticale. Un mètre vaut 1 XP en escalade sur rocher, 0,75 en via ferrata, 0,25 en rappel et 1 en alpinisme sur glace raide. La difficulté de la longueur multiplie ces valeurs par un facteur compris entre 1 et 2. Aucun gain de marche ou de course ne s’y ajoute.
+
+Hors glacier, le moteur limite les allers-retours sur place. Dans chaque cube de 50 m, les 150 premiers mètres rapportent tous les points, les 150 suivants un quart, puis le gain cesse. La sortie garde les 64 dernières cases enregistrées, y compris après reconnexion. La hauteur distingue les longueurs superposées.
+
+En suivi vérifié, le serveur recalcule les gains sur les seuls déplacements acceptés. Les totaux du suivi restent distincts de la sauvegarde personnelle. Reprendre le suivi conserve sa progression. Demander un nouveau départ vérifié crée une nouvelle partie vérifiée.
+
+Le passage au niveau suivant coûte 100 XP multipliés par le niveau actuel. Le niveau 2 demande donc 100 XP au total et le niveau 3 en demande 300. Chaque discipline plafonne à 122 500 XP au niveau 50.
+
+| Grade | Niveaux | XP cumulés à l’entrée |
+| --- | --- | ---: |
+| Débutant | 1 à 9 | 0 |
+| Initié | 10 à 19 | 4 500 |
+| Confirmé | 20 à 29 | 19 000 |
+| Expert | 30 à 39 | 43 500 |
+| Maître | 40 à 50 | 78 000 |
+
+À partir du niveau 10, la maîtrise réduit progressivement le coût de progression et la sollicitation musculaire dans la discipline pratiquée. Au niveau 50, la réduction du coût atteint 8 points en course et en marche, 5 sur neige ou glacier. La part du coût liée au portage baisse jusqu’à 15 % en trek et 8 % en alpinisme. La masse réelle du sac reste inchangée. Sur le terrain, la charge des jambes baisse au maximum de 10 % ou de 15 % en alpinisme. En paroi, la sollicitation des bras baisse jusqu’à 15 %, celle des jambes aussi sur glace raide. Ces coefficients de jeu ne représentent pas des mesures physiologiques réelles.
+
+Dans **Mes aptitudes**, déplie **Techniques** sous une discipline pour voir les réponses disponibles et les prochains déblocages. Douze techniques raccourcissent certains arrêts. Par exemple, au niveau 2 d’alpinisme, le contrôle des fixations immobilise le personnage 35 secondes au lieu de 55. La réponse apparaît seulement si l’incident survient. En suivi vérifié, les techniques proposées dépendent du niveau du serveur lors de l’incident.
+
+La maîtrise réduit certains risques de faux pas, sans supprimer les chutes de pierres, les obligations de matériel ni les limites de cordée. Les effets restent réservés au mode Aventure.
+
+La sauvegarde locale et le point de reprise privé du serveur conservent les points entiers dans `journey.disciplines` et les fractions dans `journey.discipline_fractions`, au millionième de point près. Le moteur en déduit les niveaux, les grades et les seuils. Tant que les quatre totaux sont nuls, le champ reste absent. Les rangs déjà acquis restent actifs selon leurs règles habituelles.
+
+### Reprise d’une ancienne aventure
+
+Au premier chargement, le [calcul de rattrapage](../crates/pyren3d-terrain/src/sortie/sim/aventure/journey/disciplines/history.rs) estime les acquis de chaque sauvegarde. Le suivi vérifié utilise exclusivement son propre historique serveur. Le champ `journey.historical_xp` conserve le crédit initial, même nul, pour empêcher un second versement. Les nouvelles parties le reçoivent à zéro dès la création. Cette reprise ne modifie ni les gains du journal ni la forme physique.
+
+- Le rocher et la via ferrata rapportent ensemble 0,75 XP par mètre enregistré. La glace et la marche glaciaire rapportent 0,4 XP par mètre de pratique pondérée. Ces taux prudents tiennent compte des données disponibles. Aucun bonus technique hypothétique ne s’ajoute.
+- Le compteur de distance ne sépare pas les allures, la nage et la neige. On retranche les mètres de paroi et huit fois la pratique glaciaire pondérée, puis on applique la part restante au dénivelé. Chaque kilomètre équivalent donne 20 XP communs, répartis à parts égales entre trail et trek. Cette estimation peut sous-évaluer certaines sorties ou inclure d’anciennes traversées à la nage.
+- Les points déjà acquis réduisent le crédit, sans faire baisser un niveau. Le surplus d’alpinisme au-delà du calcul glaciaire réduit aussi le crédit commun pour tenir compte de la neige. Le temps en altitude seul ne rapporte aucun XP d’alpinisme.
+
+Dans **Personnage > Mes aptitudes**, chaque discipline détaille le crédit estimé et regroupe ses **Spécialisations**. Le trail rassemble descente, terrain accidenté, chaleur et récupération. Le trek regroupe montée, bâtons, endurance et digestion. L’escalade regroupe économie des bras, corde et exposition au vide. L’alpinisme réunit altitude et glace. Les effets suivent la situation réelle, y compris si plusieurs disciplines sollicitent la même compétence. Chaque rang s’applique une seule fois.
 
 ## Explorer et se retrouver
 
@@ -895,7 +959,9 @@ Dans un refuge gardé, ouvre **Gardien**, choisis une **Destination** et consult
 
 Dans **Coffre > Orientation**, le succès **3 km** permet de retirer gratuitement la **carte topographique** de chaque secteur dans le refuge correspondant. Les noms appris restent dans le carnet. Emporte la carte pour voir le relief et les sentiers dans un rayon de 3 km autour du refuge. Les **jumelles** permettent d’identifier un point visible jusqu’à 3 km selon le modèle et les conditions.
 
-Appuie sur **M** ou touche la boussole pour ouvrir la **carte 3D**. Le brouillard se dissipe sur les cellules de 100 m parcourues. La carte reste éclairée de jour, même pendant une sortie nocturne. La brume bleue suggère le relief sans dévoiler les chemins ni les lieux inconnus. Touche un lieu visité pour consulter sa fiche avant de choisir **Rejoindre**. Sans calcul d’itinéraire, la distance est donnée à vol d’oiseau.
+Appuie sur **M** ou touche la boussole pour ouvrir la **carte 3D**. Le brouillard se dissipe sur les cellules de 100 m parcourues. La carte reste éclairée de jour, même pendant une sortie nocturne. La brume bleue masque les chemins et les lieux inconnus, sauf les refuges gardés ou non et les 15 sommets emblématiques. Leurs icônes restent visibles pour t’orienter. Touche une icône pour lire le nom, l’altitude et la distance, même si le nom manque de place sur la carte. Cela ne dévoile pas le terrain, ne donne aucun tampon et ne débloque pas de trajet.
+
+À l’échelle de 500 m ou plus, la carte privilégie ces repères, ton objectif et les autres joueurs. En zoomant, les sommets nommés, lacs et cols apparaissent, puis les détails locaux (sources, voies, pointes sans nom) sous l’échelle de 200 m. Les filtres d’**Explorer** restent prioritaires. Touche un lieu visité pour consulter sa fiche avant de choisir **Rejoindre**. Sans calcul d’itinéraire, la distance est donnée à vol d’oiseau.
 
 Sur la carte 3D, touche le sol dans une zone déjà parcourue pour y aller, même sans GPS et sans limite de distance. La marche reprend si le jeu était en pause. Toucher la brume laisse le trajet en cours intact.
 

@@ -355,6 +355,10 @@ fn slow_glacier_steps_keep_balance_load_and_do_not_credit_rest() {
     let before = run.rt.visible_fatigue();
     assert!(before.legs > 0.05 && before.mental > 0.02);
     let practice = j.practice.ui();
+    let alpine = j.discipline_progress(Discipline::Alpinism);
+    assert!(alpine.xp >= 30);
+    assert_eq!(j.discipline_progress(Discipline::Trek).xp, 0);
+    assert_eq!(j.discipline_progress(Discipline::Trail).xp, 0);
     j.prepare(&mut run, 3, 3);
     j.step_with_tracking(
         &mut run,
@@ -370,6 +374,7 @@ fn slow_glacier_steps_keep_balance_load_and_do_not_credit_rest() {
         false,
     );
     assert_eq!(j.practice.ui(), practice);
+    assert_eq!(j.discipline_progress(Discipline::Alpinism), alpine);
     assert!(run.rt.visible_fatigue().legs <= before.legs);
     assert!(run.rt.alpine_load.is_none());
 }

@@ -20,8 +20,11 @@ const HUT_AIR: crate::physio::thermique::ThermalWeather =
 mod activity;
 mod climb_log;
 mod cold;
+mod conditioning;
 mod conditions;
+mod disciplines;
 mod discoveries;
+pub use disciplines::{Discipline, DisciplineProgress};
 mod events;
 pub use events::Fall;
 mod alpinism;
@@ -59,8 +62,12 @@ fn effort_units((d, up): (f64, f64), (distance, ascent): (f64, f64)) -> u64 {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct Outing {
+    #[serde(default, skip_serializing_if = "disciplines::Disciplines::empty")]
+    xp: disciplines::Disciplines,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     ice_cells: Vec<(i16, i16, f64)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    practice_cells: Vec<([i16; 3], f64)>,
     #[serde(default)]
     camp_nap_taken: bool,
     #[serde(default)]
@@ -126,6 +133,17 @@ pub struct Journey {
     ascent_m: f64,
     descent_m: f64,
     experience: Experience,
+    #[serde(default, skip_serializing_if = "disciplines::Disciplines::empty")]
+    disciplines: disciplines::Disciplines,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    historical_xp: Option<disciplines::Disciplines>,
+    #[serde(default, skip_serializing_if = "conditioning::Conditioning::empty")]
+    conditioning: conditioning::Conditioning,
+    #[serde(
+        default,
+        skip_serializing_if = "disciplines::practice::Fractions::empty"
+    )]
+    discipline_fractions: disciplines::practice::Fractions,
     stamps: BTreeMap<String, Stamp>,
     animals: BTreeMap<String, Stamp>,
     pin: String,
@@ -159,6 +177,7 @@ impl Journey {
     /// Freeze the old entitlement once, before awarding any new badges.
     /// No new grant should ever be calculated on the former price tiers.
     pub fn resume_progression(&mut self) {
+        self.restore_experience();
         if self.previous_unlocks.is_none() {
             self.previous_unlocks = Some(self.achievements.clone());
         }
@@ -182,6 +201,7 @@ impl Journey {
     pub fn new_adventure() -> Self {
         Self {
             drops: 300,
+            historical_xp: Some(Default::default()),
             previous_unlocks: Some(BTreeSet::new()),
             ..Self::default()
         }
@@ -259,6 +279,12 @@ impl Journey {
             && self.ascent_m >= 0.
             && self.descent_m >= 0.
             && self.practice.valid()
+            && self.outing.practice_cells.len() <= 64
+            && self
+                .outing
+                .practice_cells
+                .iter()
+                .all(|(_, d)| (0. ..=300.).contains(d))
             && self.outing.ice_cells.len() <= 1024
             && self
                 .outing
@@ -352,6 +378,12 @@ impl Journey {
             .walk
             .filter(|_| climbing.is_none() && input.moved_m > 0.)
             .map(|w| w.load(input.slope));
+        if climbing.is_some() {
+            run.rt.adventure_benefit = Default::default();
+            run.rt.adventure_benefit.training = self.conditioning.effects(run.scene_unix_s());
+        } else {
+            self.prepare_benefit(run);
+        }
         let output = run.step_activity(Motion::Manual(input), climbing);
         run.rt.alpine_load = None;
         if sheltered && output.frame.is_some() && !run.rt.last_load.moving {
@@ -387,12 +419,23 @@ impl Journey {
             return output;
         }
         let point = [input.pos[0], input.pos[1]];
-        self.advance_crossing(previous.unwrap_or(point), point, climbing.is_none());
+        let walking = climbing.is_none() && input.surface != crate::physio::model::Surface::Water;
+        let ice = self.advance_crossing(previous.unwrap_or(point), point, walking);
         self.record_path(point, run);
         self.outing.last_move = Some(run.clock_s);
         self.outing.active_s += 1;
         self.active_s += 1;
         let fall = (s.descent_m - down).max(0.);
+        if walking || climbing.is_some() {
+            self.conditioning.train(
+                run.scene_unix_s(),
+                climbing.is_some() || input.slope.abs() >= 0.10,
+                input.pos[2] >= 2300.,
+            );
+        }
+        if walking {
+            self.ground_xp(&input, f.readout.gait, meters, rise, fall, ice);
+        }
         self.distance_m += meters;
         self.ascent_m += rise;
         self.descent_m += fall;

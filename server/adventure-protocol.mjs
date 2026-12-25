@@ -39,6 +39,60 @@ function checkVersion(pin, previous) {
   if (previous != null) {
     const prior = parseState(previous);
     check(object(prior) && (!Object.hasOwn(prior, "simulation") || isDeepStrictEqual(prior.simulation, pin)));
+    return prior;
+  }
+}
+
+const emptyXp = { trail: 0, trek: 0, climbing: 0, alpinism: 0 };
+// Mirror the migration against the private PREVIOUS checkpoint only.
+// A new game has no historical practice, even if its first batch moves.
+function historicalCredit(before, from) {
+  const mm = x => Math.round(x * 1000) / 1000;
+  const [rock, ice, , wall] = (before?.practice ?? [0, 0, 0, 0]).map(mm);
+  const distance = mm(before?.distance_m ?? 0);
+  const ground = Math.max(0, distance - wall - 8 * ice);
+  const share = distance > 0 ? ground / distance : 0;
+  const equivalent = ground + share * (5 * mm(before?.ascent_m ?? 0) + 2 * mm(before?.descent_m ?? 0));
+  const iceFloor = Math.floor(ice * 0.4);
+  const paid = from.trail + from.trek + Math.max(0, from.alpinism - iceFloor);
+  const common = Math.max(0, Math.floor((Math.min(0xffffffff, Math.floor(equivalent / 50)) - paid) / 2));
+  return {
+    trail: Math.min(122500 - from.trail, common),
+    trek: Math.min(122500 - from.trek, common),
+    climbing: Math.max(0, Math.min(122500, Math.floor(rock * 0.75)) - from.climbing),
+    alpinism: Math.max(0, Math.min(122500, iceFloor) - from.alpinism),
+  };
+}
+
+function checkExperience(before, after, display, inputs) {
+  // Old checkpoints omit zero totals. A reconnect cannot manufacture XP.
+  const from = before?.disciplines === undefined ? emptyXp : before.disciplines;
+  const to = after.disciplines === undefined ? emptyXp : after.disciplines;
+  const shown = display.disciplines === undefined ? emptyXp : display.disciplines;
+  for (const totals of [from, to]) {
+    check(fields(totals, ...Object.keys(emptyXp)) &&
+      Object.values(totals).every(x => count(x) && x <= 122500));
+  }
+  check(isDeepStrictEqual(shown, to));
+  let credit = emptyXp;
+  if (before?.historical_xp !== undefined) {
+    check(isDeepStrictEqual(before.historical_xp, after.historical_xp));
+  } else if (after.historical_xp !== undefined) {
+    credit = historicalCredit(before, from);
+    check(isDeepStrictEqual(after.historical_xp, credit));
+  }
+  let gain = 0;
+  for (const key of Object.keys(emptyXp)) {
+    check(to[key] >= from[key] + credit[key]);
+    gain += to[key] - from[key] - credit[key];
+  }
+  // Generous sanity ceiling, separate from the actual rates in Rust.
+  const moves = inputs.slice(0, display.consumed).filter(i =>
+    object(i) && (Object.hasOwn(i, "aim") || Object.hasOwn(i, "sacs") || Object.hasOwn(i, "rock")));
+  check(gain <= 32 * moves.length);
+  if (Object.hasOwn(after, "discipline_fractions")) {
+    const parts = after.discipline_fractions;
+    check(Array.isArray(parts) && parts.length === 4 && parts.every(x => count(x) && x < 1000000));
   }
 }
 
@@ -87,6 +141,7 @@ function checkDisplay(d, batch) {
       ...(Object.hasOwn(d, "relay") ? ["relay"] : []),
       "drops",
       "achievements",
+      ...(Object.hasOwn(d, "disciplines") ? ["disciplines"] : []),
       "consumed",
       "equipment",
       "at",
@@ -178,7 +233,8 @@ export function checkReply(batch, reply) {
       state.snapshot.session?.distance_m === display.distance &&
       isDeepStrictEqual(state.at, display.position),
   );
-  checkVersion(state.simulation, batch.previous);
+  const prior = checkVersion(state.simulation, batch.previous);
+  checkExperience(prior?.journey, state.journey, display, batch.inputs);
   check(object(inventory?.stock) && isDeepStrictEqual(state.pack, inventory));
   check(
     Array.isArray(positions) &&

@@ -688,3 +688,22 @@ Les médianes et les 95es percentiles incluent les échanges avec le binaire et 
 - Rejouer le [test de charge](aventure-livraison.md#test-de-charge) pendant 30 minutes avec dix comptes autorisés sur une instance de test, un réseau réel et des téléphones physiques. Mesurer aussi la fluidité, les reconnexions, la consommation Realtime et le coût. Aucun essai local ne valide la capacité à 100 joueurs.
 - Examiner les [262 approches de 101 sommets](aventure-conditions.md), notamment les sept variantes dont la pente demande une vérification manuelle. Pour les 327 autres sommets, le contrôle d’arrivée est local. Il ne garantit pas de liaison depuis le départ. Les contrôles utilisent 19 contours de glaciers archivés et cinq zones finales réservées aux cordées.
 - Appliquer les [sept migrations et la configuration du suivi](supabase-auth.md#10-suivi-vérifié-daventure) sur l’instance de test. Vérifier la reprise et le retrait des consentements entre deux appareils. Les essais locaux laissent toutes les instances distantes intactes.
+
+### Équilibrage des disciplines
+
+Depuis la racine, lancer les deux scénarios de référence avec les mêmes paramètres de jeu.
+
+```sh
+cargo test -p pyren3d-terrain --lib -- --nocapture experience_benchmark extended_wall_benchmark
+```
+
+Le premier test simule dix minutes sur le plat et extrapole les points entiers à une heure de déplacement. Le second mesure la durée de l’ascension standard de chaque voie sans compter l’approche. Ces valeurs servent à comparer les disciplines, pas à prévoir le gain exact d’une sortie.
+
+| Référence | XP par heure avant | XP par heure après |
+| --- | ---: | ---: |
+| Trek à 25 % d’effort | 90 | 186 |
+| Trail à 85 % | 174 | 174 |
+| Via ferrata de Sacs | 101 | 152 |
+| Sept voies de rocher et glace | 146 à 257 | 146 à 257 |
+
+En dix minutes sur le plat, les personnages débutants parcourent 787 m en trek et 1 484 m en trail. Au niveau 50, ils parcourent respectivement 856 et 1 611 m. Le test vérifie un gain de distance inférieur à 12 % et une sollicitation des jambes plus faible à effort identique. Les contrôles de terrain et de matériel restent actifs.

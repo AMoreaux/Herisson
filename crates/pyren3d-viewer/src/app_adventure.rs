@@ -3,7 +3,7 @@
 use super::{
     now_s, ui, App, CameraMode, FreeRunner, FreeStats, ManualInput, Params, Physio, RunKeys,
 };
-use crate::adventure_playback::Playback;
+use crate::adventure_playback::{BackgroundWalk, Playback};
 use crate::bivouac::Evening;
 use pyren3d_terrain::aventure::{self, pack::Pack, Checkpoint, Journey};
 use pyren3d_terrain::aventure_atlas::{
@@ -139,6 +139,7 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) clock: crate::adventure_clock::AdventureClock,
     pub(in crate::app) physio: Physio,
     pub(in crate::app) playback: Playback,
+    pub(in crate::app) background_walk: BackgroundWalk,
     pub(in crate::app) ridge: Option<crate::adventure_camera::Ridge>,
     pub(in crate::app) ground_follow: crate::adventure_camera::GroundFollow,
     pub(in crate::app) slope_framing: crate::adventure_camera::SlopeFraming,
@@ -399,6 +400,7 @@ impl App {
             physio,
             acc,
             playback: Default::default(),
+            background_walk: Default::default(),
             fire: Default::default(),
             suspended,
             under_canvas: false,
@@ -943,7 +945,59 @@ impl App {
         self.adventure_checkpoint();
     }
 
-    pub(super) fn adventure_frame(&mut self, dt: f64, mut keys: RunKeys) {
+    pub(in crate::app) fn advance_background_walk(&mut self, hidden: bool) {
+        let Some(a) = self.trail.adventure.as_mut() else {
+            return;
+        };
+        if !a.background_walk.pending() {
+            return;
+        }
+        let batch =
+            a.background_walk
+                .batch(js_sys::Date::now(), hidden, Params::v1().sortie.image_max_s);
+        for (dt, time) in batch {
+            let Some(a) = self.trail.adventure.as_mut() else {
+                break;
+            };
+            if self.mode != CameraMode::Trail
+                || self.dawn.is_some()
+                || self.trail.free.speed <= 0.
+                || a.playback.paused()
+                || a.journey.waiting()
+                || a.journey.resting()
+                || a.journey.distress_cause(&a.physio.run).is_some()
+                || a.fall.is_some()
+                || a.party.paused()
+            {
+                a.background_walk.stop();
+                break;
+            }
+            // Only autonomous steering survives blur. Never replay a held key.
+            self.adventure_step(dt, RunKeys::default(), time);
+            if self.trail.free.speed <= 0. {
+                if let Some(a) = self.trail.adventure.as_mut() {
+                    a.background_walk.stop();
+                }
+                self.save_adventure();
+                break;
+            }
+        }
+    }
+
+    pub(super) fn adventure_frame(&mut self, dt: f64, keys: RunKeys) {
+        if self
+            .trail
+            .adventure
+            .as_ref()
+            .is_some_and(|a| a.background_walk.pending())
+        {
+            self.advance_background_walk(false);
+        } else {
+            self.adventure_step(dt, keys, js_sys::Date::now() / 1000.);
+        }
+    }
+
+    fn adventure_step(&mut self, dt: f64, mut keys: RunKeys, now: f64) {
         if self.animate_fall(dt) {
             return;
         }
@@ -963,9 +1017,8 @@ impl App {
             }
         }
         let run = &mut a.physio.run;
-        let now = js_sys::Date::now() / 1000.;
         let hidden = ui::page_hidden();
-        if !hidden {
+        {
             let scene = climate::game_time(now);
             aventure::refresh(run, scene, climate::simulation(scene));
             a.journey.prepare_with_pack(run, &a.pack, a.party.size());
@@ -1038,11 +1091,15 @@ impl App {
             }
         }
         let suspended = a.journey.waiting()
-            || hidden
             || (a.party.paused() && (a.journey.on_climb() || a.climb_order.is_some()));
         let idle = a.playback.check_idle(
             self.last_time,
-            suspended || a.journey.resting() || a.pack.busy_s() > 0,
+            // Steps accumulate between the one-second simulation ticks.
+            self.backgrounded
+                || suspended
+                || a.physio.pending_m > 0.
+                || a.journey.resting()
+                || a.pack.busy_s() > 0,
         );
         if a.playback.paused() || suspended {
             if idle {

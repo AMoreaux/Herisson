@@ -1,7 +1,7 @@
 import { esc } from "./course.js";
 import { accessText, iceDistance, actions, button, clock, conditionsSource, drop, drops, main, metres, note, num } from "./adventure-ui.js";
 import { nextGoals } from "./adventure-feed.js";
-import { art as productArt, climbingLoan, routeKit, supplies, slotNames } from "./adventure-inventory.js";
+import { art as productArt, routeKit, supplies, slotNames } from "./adventure-inventory.js";
 
 const specialties = {
   "refuge:way/220270171": [
@@ -676,6 +676,15 @@ function nextStep(s) {
   if (!has("Premier sommet"))
     return "Pour préparer l’Aneto, vise un premier sommet comme le pic de Sauvegarde depuis Vénasque. Tu débloqueras la corde, le baudrier et le piolet Ride.";
   return "Avant l’Aneto, pense à retirer corde, baudrier et piolet au refuge. Prévois un repas et une nuit à la Rencluse, puis forme ta cordée.";
+}
+
+function climbingLoan(reserved) {
+  return `<details class="av-school">
+    <summary>Initiation à l’escalade · ${reserved ? "Kit réservé" : "Prêt gratuit"}</summary>
+    <p>Sur la carte, cherche <strong>Le Rocher de la prairie</strong> sur la Boucle de l’Hospice pour ta première longueur, ou <strong>Le Mur école</strong> près de La Besurta pour découvrir le relais.</p>
+    <p>Le matériel t’attend au pied de ces deux voies pour la montée et le rappel. Libère tes deux mains. La réservation prend fin au prochain refuge ou en cas de secours.</p>
+    ${button("school-kit", reserved ? "Annuler la réservation" : "Emprunter le kit gratuitement")}
+  </details>`;
 }
 
 function guardian(s, trips, choice, easy, detail) {

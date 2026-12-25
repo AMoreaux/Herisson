@@ -340,7 +340,7 @@ Les cinq voies rocheuses du [catalogue](../crates/pyren3d-terrain/voies.v1.json)
 | Le Pilier roux | 3 | 2 | 60 m |
 | L’Éperon des vents | 3 | 2 | 60 m |
 
-Dès l’Hospice de France, ouvre **Boutique**, puis **Initiation à l’escalade** et **Emprunter le kit gratuitement**. Sans sommet ni achat préalable, le jeu fournit sur place le matériel de montée et de descente pour deux voies. La réservation reste active à la reprise de la partie. Tu peux l’annuler en boutique. Elle prend fin quand tu entres à nouveau dans un refuge, en cas de secours ou de décès.
+Dès l’Hospice de France, choisis **Gardien**, puis **Initiation à l’escalade** et **Emprunter le kit gratuitement**. Sans sommet ni achat préalable, le jeu fournit sur place le matériel de montée et de descente pour deux voies. La réservation reste active à la reprise de la partie. Tu peux l’annuler auprès du gardien. Elle prend fin quand tu entres à nouveau dans un refuge, en cas de secours ou de décès.
 
 Pour une première montée, cherche **Le Rocher de la prairie** sur la Boucle de l’Hospice, à environ 210 m à vol d’oiseau de la porte du refuge. Sa longueur unique monte de 11 m. Tu peux ensuite descendre en rappel ou désescalader. Tu peux assurer un partenaire depuis le pied ou le sommet.
 

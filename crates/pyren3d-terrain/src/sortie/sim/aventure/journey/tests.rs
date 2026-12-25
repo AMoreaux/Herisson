@@ -259,6 +259,7 @@ fn full_sleep_preserves_partial_water_food_and_gear_and_applies_levels_once() {
     assert!(water > 0. && water < 0.5);
     j.experience.add([500., 0., 0., 0., 0., 0., 0., 0., 0.]);
     j.active_s = 3600;
+    j.credit_discipline(Discipline::Trek, 1234);
     run.rt.fatigue.legs = 0.8;
     run.rt.state.glycogen_g = 122.;
     j.credit(DROP / 2);
@@ -270,6 +271,7 @@ fn full_sleep_preserves_partial_water_food_and_gear_and_applies_levels_once() {
     assert!(j.rest_frame(&mut run, 60.));
     assert!(!j.rest_frame(&mut run, 120.));
     let (mut j, run) = reload(&j, &run);
+    assert_eq!(j.discipline_progress(Discipline::Trek).xp, 1234);
     assert_eq!(j.completed, 1);
     assert_eq!(j.history.len(), 1);
     let gains = &j.history()[0]["progress"];
@@ -816,14 +818,14 @@ fn statuses_follow_unique_known_badges_without_changing_skills() {
         .iter()
         .flat_map(|(_, names)| names.iter());
     for (count, name) in [
-        (0, "Promeneur"),
-        (3, "Randonneur"),
-        (6, "Trailer"),
+        (0, "Novice"),
+        (3, "Explorateur"),
+        (6, "Aventurier"),
         (10, "Montagnard"),
-        (15, "Alpiniste"),
+        (15, "Confirmé"),
         (21, "Expert"),
-        (26, "Élite"),
-        (30, "Guide du Hérisson"),
+        (26, "Vétéran"),
+        (30, "Légende"),
     ] {
         while j.guide_progress() < count {
             j.achievements.insert((*badges.next().unwrap()).into());

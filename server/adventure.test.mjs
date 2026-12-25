@@ -634,3 +634,54 @@ test("une empreinte différente ne permet jamais de réutiliser un état privé"
   await journal("valid", read);
   await assert.rejects(journal("valid", read));
 });
+
+test("le rejeu vérifie les quatre totaux privés et refuse les gains impossibles", () => {
+  const batch = { protocol: 1, inputs: [{ aim: [1, 2] }], team: 1, trip: "test", roster: "" };
+  const reply = replyFor(batch);
+  const state = JSON.parse(reply.saved);
+  const xp = { trail: 1, trek: 0, climbing: 0, alpinism: 0 };
+  state.journey.disciplines = xp;
+  reply.saved = JSON.stringify(state);
+  assert.throws(() => checkReply(batch, reply));
+  reply.display.disciplines = xp;
+  checkReply(batch, reply);
+  assert.throws(() => checkReply({ ...batch, inputs: [{ rest: 1 }] }, reply));
+  batch.previous = reply.saved;
+  for (const invalid of [{ trail: 0 }, { trek: 33 }, { climbing: -1 }, { level: 50 }, { alpinism: 0.1 }]) {
+    state.journey.disciplines = reply.display.disciplines = { ...xp, ...invalid };
+    reply.saved = JSON.stringify(state);
+    assert.throws(() => checkReply(batch, reply));
+  }
+  const empty = { ...batch, inputs: [] };
+  const resumed = replyFor(empty);
+  state.journey.disciplines = resumed.display.disciplines = { ...xp, trek: 1 };
+  const restored = JSON.parse(resumed.saved);
+  restored.journey = state.journey;
+  resumed.saved = JSON.stringify(restored);
+  assert.throws(() => checkReply(empty, resumed));
+});
+
+test("le rattrapage utilise les anciens compteurs privés une seule fois", () => {
+  const batch = { protocol: 1, inputs: [], team: 1, trip: "test", roster: "" };
+  const reply = replyFor(batch);
+  const state = JSON.parse(reply.saved);
+  Object.assign(state.journey, {
+    distance_m: 12500, ascent_m: 1250, descent_m: 1250, practice: [400, 250, 300, 500],
+    disciplines: { trail: 30, trek: 10, climbing: 20, alpinism: 105 },
+  });
+  batch.previous = JSON.stringify(state);
+  state.journey.historical_xp = { trail: 147, trek: 147, climbing: 280, alpinism: 0 };
+  state.journey.disciplines = reply.display.disciplines = { trail: 177, trek: 157, climbing: 300, alpinism: 105 };
+  reply.saved = JSON.stringify(state);
+  checkReply(batch, reply);
+  const migrated = reply.saved;
+  state.journey.historical_xp.trail++;
+  state.journey.disciplines.trail++;
+  reply.saved = JSON.stringify(state);
+  assert.throws(() => checkReply(batch, reply));
+  batch.previous = migrated;
+  assert.throws(() => checkReply(batch, reply));
+  state.journey.historical_xp.trail--;
+  reply.saved = JSON.stringify(state);
+  assert.throws(() => checkReply(batch, reply));
+});

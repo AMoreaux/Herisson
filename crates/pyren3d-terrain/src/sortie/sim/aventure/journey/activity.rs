@@ -8,6 +8,8 @@ pub(super) struct Activity {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct Recording {
+    #[serde(default, skip_serializing_if = "disciplines::Disciplines::empty")]
+    xp: disciplines::Disciplines,
     paused: bool,
     seconds: u64,
     meters: f64,
@@ -19,6 +21,12 @@ struct Recording {
 }
 
 impl Activity {
+    pub(super) fn earn(&mut self, discipline: Discipline, gain: u32) {
+        if let Some(record) = self.current.as_mut().filter(|r| !r.paused) {
+            record.xp.add(discipline, gain);
+        }
+    }
+
     pub(super) fn tick(&mut self, distance: f64, rise: f64, fall: f64, altitude: f64) {
         let Some(r) = self.current.as_mut().filter(|r| !r.paused) else {
             return;

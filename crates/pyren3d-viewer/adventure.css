@@ -130,6 +130,11 @@ body:not([data-adventure]) #av-quick,
   background: #020a13a6;
   backdrop-filter: blur(4px);
 }
+/* Avoid resampling the 3D canvas while scrolling the journal. */
+#av-dialog::backdrop {
+  background: #020a13c2;
+  backdrop-filter: none;
+}
 .av-dialog header,
 .av-dialog footer {
   flex: none;
@@ -752,6 +757,7 @@ body[data-mobile]:has(#rh-conditions:not([hidden])) #av-quick { visibility: hidd
   color: var(--av-blue);
   font-size: 14px;
 }
+.av-price[data-short], .av-checkout [data-short] { color: #ffb17a; }
 .av-price svg {
   width: 17px;
   height: 17px;
@@ -1286,7 +1292,7 @@ body:has(#av-placement:not([hidden])) :is(
   inset: 0;
   pointer-events: none;
   overflow: hidden;
-  z-index: 12;
+  z-index: 6;
 }
 #av-visited button svg {
   flex: none;
@@ -1331,6 +1337,39 @@ body:has(#av-placement:not([hidden])) :is(
   transform-origin: left center;
   transform: rotate(var(--angle));
 }
+/* Keep the hit target and the measured name independent at every zoom. */
+#av-visited .av-landmark {
+  box-sizing: border-box;
+  width: var(--symbol, 36px);
+  min-height: var(--symbol, 36px);
+  height: var(--symbol, 36px);
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+}
+#av-visited .av-landmark.av-refuge { border-color: #80e4ff; }
+#av-visited .av-refuge svg { stroke: #80e4ff; }
+#av-visited[data-wide] .av-landmark { --symbol: 26px; }
+#av-visited[data-wide] .av-landmark svg { width: 16px; height: 16px; }
+#av-visited .av-landmark::after {
+  clip-path: inset(0 0 0 calc(var(--symbol, 36px) / 2));
+  height: 1px;
+  opacity: .7;
+}
+#av-visited .av-landmark span {
+  position: absolute;
+  left: calc(var(--label-x, 0px) - 1px);
+  top: calc(var(--label-y, 0px) - 1px);
+  visibility: var(--label-show, hidden);
+  width: max-content;
+  max-width: min(200px, 52vw);
+  padding: 3px 8px;
+  border-radius: 7px;
+  font-size: 13px;
+  line-height: 1.25;
+  background: #0b1c2bef;
+}
+#av-visited .av-landmark:is(:hover, :focus-visible) span { background: #98410c; }
 body:has(#av-visited:not([hidden])) #av-people text { display: none; }
 #av-visited .av-player {
   max-width: min(180px, 42vw);
@@ -2454,6 +2493,7 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
 }
 #av-celebration .av-stamp svg { width: 100%; height: auto; stroke: none; border-radius: 9px; }
 #av-celebration .av-stamp span { color: #a6eaff; }
+.av-outings [data-highlights]:not(:empty) { margin-bottom: 12px; }
 .av-finds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .av-dialog .av-finds button {
   display: grid;

@@ -399,7 +399,7 @@ impl Journey {
 fn reason(b: Block, w: Wall) -> &'static str {
     match b {
         Block::Equipment if ROUTES[w.route].school => {
-            "Libère tes deux mains. Sans kit personnel, réserve le prêt gratuit en boutique au refuge."
+            "Libère tes deux mains. Si tu n’as pas de kit, le gardien peut t’en prêter un gratuitement."
         }
         Block::Equipment if ROUTES[w.route].ice() => {
             "Vérifie le kit Glace raide dans ton sac et le piolet en main."

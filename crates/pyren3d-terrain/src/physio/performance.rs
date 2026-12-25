@@ -90,6 +90,16 @@ pub fn wind_cost(speed: f64, body_wind: f64, alignment: f64) -> f64 {
     ((coefficient * relative * along - 0.022 * speed * speed) / anchor).clamp(-0.06, 0.12)
 }
 
+/// Prepared by Aventure for this step only. Neutral in all other modes.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct AdventureBenefit {
+    pub economy: f64,
+    pub portage: f64,
+    pub muscle: f64,
+    pub foothold: f64,
+    pub training: [f64; 3],
+}
+
 /// Local muscle recruitment and mental demand at the realised aerobic intensity.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ClimbingWork {
@@ -537,6 +547,12 @@ impl Realiste {
         l.costs.legs +=
             q.legs * rough * (0.10 + 0.10 * down + 0.08 * q.mental) * (1. - cost_relief);
         mods.cost_delta = l.costs.sum() + l.poles_cost - terrain_skill + 0.6 * rough * hypoxia;
+        if at.moving && !mods.swimming {
+            let benefit = self.adventure_benefit;
+            // Keep the actual mass for braking, hydration and inventory.
+            mods.cost_delta -=
+                benefit.economy + benefit.portage * mods.equipment_cost(a.mass_kg).clamp(0., 0.4);
+        }
         // A sudden climb calls for a short surge while the runner
         // adapts to the grade (same 60 s slope history as HR).
         let ramp = ((at.slope - self.state.slope_mean) / 0.20).clamp(0., 1.);
@@ -641,7 +657,12 @@ impl Realiste {
         // Balancing and placing each foot still load the muscles at a low
         // aerobic intensity. Never apply this floor while stationary.
         let support_effort = 0.65 + 0.35 * f;
-        let legs = legs + alpine.map_or(0., |work| support_effort * work.legs);
+        let relief = if at.moving && !self.mods.swimming && climbing.is_none() {
+            self.adventure_benefit.muscle
+        } else {
+            0.
+        };
+        let legs = (legs + alpine.map_or(0., |work| support_effort * work.legs)) * (1. - relief);
         // Blend slow recruitment in over the first hours. Use the
         // midpoint of this step, including work before the first climb.
         let moving_s = self.state.moving_s - if at.moving { 0.5 * dt } else { 0. };
@@ -680,7 +701,18 @@ impl Realiste {
         } else {
             0.
         };
-        let arms = arms + alpine.map_or(0., |work| support_effort * work.arms);
+        let arms = arms + alpine.map_or(0., |work| support_effort * work.arms * (1. - relief));
+        let [endurance, strength, altitude] = if at.moving && !self.mods.swimming {
+            self.adventure_benefit.training
+        } else {
+            [0.; 3]
+        };
+        let legs = legs * (1. - 0.05 * strength);
+        let arms = arms * (1. - 0.05 * strength);
+        let air = air
+            * (1.
+                - 0.03 * endurance
+                - 0.02 * altitude * ((1. - r.vo2max_ratio) / 0.20).clamp(0., 1.));
         // Each load recovers only when its target falls below the current value.
         let update = |x: &mut f64, target: f64, rise: f64, fall: f64| {
             approach(x, target, dt, rise, fall / recover)
