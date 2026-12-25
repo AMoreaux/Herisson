@@ -2995,14 +2995,12 @@ impl App {
             1.0
         };
         let course = st.heading as f32;
-        let direction = st
-            .adventure
-            .as_ref()
-            .map_or(1., |a| a.scramble.stride_direction(course));
-        let cadence = if !replay && st.free.reversing {
-            -cadence
+        let direction = if !replay && st.free.reversing {
+            -1.
         } else {
-            cadence
+            st.adventure
+                .as_ref()
+                .map_or(1., |a| a.scramble.stride_direction(course))
         };
         let hunger = if on_foot && !self.weather.reduced && moving {
             st.adventure
@@ -3040,7 +3038,7 @@ impl App {
         // the planted shoes, sounds, prints and pole tips.
         let mut walk_stride = 0.;
         let mut pace = cadence * tempo;
-        if on_foot && cadence > 0. && moving {
+        if on_foot && !st.free.reversing && moving {
             let (walk, stride) = WalkFrame::pace(rig, v, st.slope, multiplier);
             walk_stride = stride;
             pace += (walk - pace) * (weights.walk + weights.climb) * (1. - rock_gait);

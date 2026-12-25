@@ -83,7 +83,9 @@ En marche avant, le pas se raccourcit en montée et en descente. Le talon se pos
 
 Au départ, le buste s’incline légèrement vers l’avant. Au dernier pas, il se redresse et les deux semelles se posent sur le relief. En dévers, le pied amont reste légèrement en avant pour laisser de la place au genou. Dans les virages, l’épaule intérieure s’abaisse et le bras extérieur s’ouvre si les mains sont libres. Le mouvement suit le cap du personnage, indépendamment de la caméra. Le regard reste libre de suivre un animal ou un lac.
 
-Quand la vitesse oscille autour de 5 km/h, la foulée change progressivement sans repartir du pied gauche à chaque accélération. À l’approche d’une paroi, le personnage ralentit le rythme des jambes et passe au pas d’escalade avant de peser de tout son poids sur les mains. Quand il se hisse sur un rebord, le pied reprend le relais du genou. Le personnage retrouve alors l’allure du moment. Les sons et les empreintes suivent toujours les mêmes appuis.
+Quand la vitesse oscille autour de 5 km/h, le personnage passe progressivement de la marche à la course en continuant le pas engagé. Sur une paroi, la foulée s’adapte à l’escalade avant que les mains prennent appui. À la sortie, le pied prend le relais du genou sur le rebord et le personnage retrouve son allure du moment. Les sons et les empreintes suivent les mêmes appuis.
+
+Pour désescalader, le personnage ralentit ses pas pendant le demi-tour et commence à reculer avant de charger ses mains. Sur une marche très haute en descente, il ramène le talon arrière vers lui pour éviter de trop plier le genou.
 
 Le sac à bretelles suit le dos avec un léger retard qui s’amortit à l’arrêt. La ceinture de deux litres conserve son mouvement habituel. La réduction des animations désactive ces effets supplémentaires.
 
