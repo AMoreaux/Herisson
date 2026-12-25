@@ -818,14 +818,14 @@ fn statuses_follow_unique_known_badges_without_changing_skills() {
         .iter()
         .flat_map(|(_, names)| names.iter());
     for (count, name) in [
-        (0, "Promeneur"),
-        (3, "Randonneur"),
-        (6, "Trailer"),
+        (0, "Novice"),
+        (3, "Explorateur"),
+        (6, "Aventurier"),
         (10, "Montagnard"),
-        (15, "Alpiniste"),
+        (15, "Confirmé"),
         (21, "Expert"),
-        (26, "Élite"),
-        (30, "Guide du Hérisson"),
+        (26, "Vétéran"),
+        (30, "Légende"),
     ] {
         while j.guide_progress() < count {
             j.achievements.insert((*badges.next().unwrap()).into());

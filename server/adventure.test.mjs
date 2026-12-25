@@ -660,3 +660,28 @@ test("le rejeu vérifie les quatre totaux privés et refuse les gains impossible
   resumed.saved = JSON.stringify(restored);
   assert.throws(() => checkReply(empty, resumed));
 });
+
+test("le rattrapage utilise les anciens compteurs privés une seule fois", () => {
+  const batch = { protocol: 1, inputs: [], team: 1, trip: "test", roster: "" };
+  const reply = replyFor(batch);
+  const state = JSON.parse(reply.saved);
+  Object.assign(state.journey, {
+    distance_m: 12500, ascent_m: 1250, descent_m: 1250, practice: [400, 250, 300, 500],
+    disciplines: { trail: 30, trek: 10, climbing: 20, alpinism: 105 },
+  });
+  batch.previous = JSON.stringify(state);
+  state.journey.historical_xp = { trail: 147, trek: 147, climbing: 280, alpinism: 0 };
+  state.journey.disciplines = reply.display.disciplines = { trail: 177, trek: 157, climbing: 300, alpinism: 105 };
+  reply.saved = JSON.stringify(state);
+  checkReply(batch, reply);
+  const migrated = reply.saved;
+  state.journey.historical_xp.trail++;
+  state.journey.disciplines.trail++;
+  reply.saved = JSON.stringify(state);
+  assert.throws(() => checkReply(batch, reply));
+  batch.previous = migrated;
+  assert.throws(() => checkReply(batch, reply));
+  state.journey.historical_xp.trail--;
+  reply.saved = JSON.stringify(state);
+  assert.throws(() => checkReply(batch, reply));
+});

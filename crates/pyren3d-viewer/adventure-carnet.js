@@ -551,11 +551,14 @@ function conditioning(items) {
     }).join("");
 }
 
-function experience(disciplines, compact = false) {
+function experience(disciplines, compact = false, skills = []) {
   if (!disciplines?.length) return "";
   return "<h3>Expérience</h3>" + disciplines.map(d => {
     const title = row(d.name, d.grade + " · Niv. " + d.level);
     if (compact) return title;
+    const attached = skills.filter(a => d.specialties?.includes(a.key));
+    const specializations = attached.length ? `<details><summary>Spécialisations · ${attached.length}</summary>${skillRows(attached)}</details>` : "";
+    const history = d.historical ? " · dont " + num(d.historical) + " XP estimés sur tes anciennes sorties" : "";
     const max = d.next == null ? 1 : d.next - d.start;
     const value = d.next == null ? 1 : d.xp - d.start;
     const hint = d.next == null ? "Niveau maximum" : "Encore " + num(d.next - d.xp) + " XP";
@@ -566,7 +569,7 @@ function experience(disciplines, compact = false) {
         + `<small>${esc(t.incident)} · arrêt de ${num(t.stop)} s</small>`).join("")}</details>` : "";
     return `<div class="av-skill">${title}
       <progress aria-label="${esc(d.name)} · ${hint}" max="${max}" value="${value}"></progress>
-      <small>${num(d.xp)} XP · ${hint}</small>${list}</div>`;
+      <small>${num(d.xp)} XP · ${hint}${history}</small>${specializations}${list}</div>`;
   }).join("");
 }
 
@@ -617,18 +620,30 @@ function guideCard(j, link = false) {
   const count = j.guideCount;
   const left = j.guideTarget - count;
   const next = j.level?.next;
-  const heading = j.guide ? "Guide du Hérisson · Sponsorisé" : j.level ? "Niv. " + j.level.number + " · " + j.level.title : "Devenir Guide";
+  const heading = j.level ? "Parcours · Niv. " + j.level.number + " · " + j.level.title : "Parcours";
   return `<${tag} class="av-guide" ${link ? 'type="button" data-av="feats"' : ""}>
     <strong>${esc(heading)}${link ? " ›" : ""}</strong>
     <b>${j.guide ? "∞" : count + " / " + j.guideTarget}</b>
     ${next ? `<small>Prochain statut · ${esc(next[1])} dans ${next[0] - count} succès</small>` : ""}
-    ${j.guide ? "" : `<progress aria-label="Progression vers le niveau Guide" value="${count}" max="${j.guideTarget}"></progress>`}
-    <small>${j.guide ? "Gouttes illimitées · Achats, nuitées et secours offerts" :
+    ${j.guide ? "" : `<progress aria-label="Progression vers le parrainage" value="${count}" max="${j.guideTarget}"></progress>`}
+    <small>${j.guide ? "Sponsorisé · Gouttes illimitées · Achats, nuitées et secours offerts" :
       `Encore ${left} succès pour obtenir les gouttes illimitées du Hérisson`}</small>
     ${link ? nextGoals(j).map(g => `<small data-milestone="${g.axis}">${esc(g.title)} · encore ${g.axis ? num(g.remaining) + " m D+" : metres(g.remaining)}</small>`).join("") : ""}
     ${j.autonomousReturns ? `<small>Retours autonomes après sommet · ${num(j.autonomousReturns)}</small>` : ""}
     ${j.pendingReturn ? `<small>+${drops(j.pendingReturn)} en franchissant la porte d’un refuge sans secours</small>` : ""}
   </${tag}>`;
+}
+
+function progression(j) {
+  const skills = [...(j.skills || []), ...(j.mountainSkills || [])];
+  const attached = new Set((j.disciplines || []).flatMap(d => d.specialties || []));
+  const other = rows => (rows || []).filter(a => !attached.has(a.key));
+  const mountain = other(j.mountainSkills);
+  return experience(j.disciplines, false, skills) +
+    note("Les spécialisations progressent avec ta pratique. Les rangs en paroi et sur glacier sont actifs immédiatement, les autres après une nuit complète.") +
+    skillRows(other(j.skills)) +
+    (mountain.length ? "<h3>En paroi et sur glacier</h3>" + note("Sur glacier, 8 m de marche valent 1 à 4 m de pratique selon la pente.") + skillRows(mountain) : "") +
+    conditioning(j.conditioning);
 }
 
 function skillRows(skills) {
@@ -676,12 +691,7 @@ export function renderBook(view, s, gear = {}, command) {
       return (
         metric(head("VO₂ max", j.vo2max), head("Au réveil", j.nextVo2max), head("Actif", clock(j.activeS))) +
         guideCard(j, true) +
-        experience(j.disciplines) +
-        conditioning(j.conditioning) +
-        "<h3>Neuf aptitudes</h3>" +
-        note("Les rangs acquis s’appliquent après un sommeil complet.") +
-        skillRows(j.skills) +
-        (j.mountainSkills ? "<h3>En paroi et sur glacier</h3>" + note("Les rangs sont actifs immédiatement. Sur glacier, 8 m de marche valent 1 à 4 m de pratique selon la pente. Chaque carré de 10 m compte pour 20 m de marche au maximum par sortie.") + skillRows(j.mountainSkills) : "") +
+        progression(j) +
         "<h3>Fatigues actuelles</h3>" +
         fatigueRows(s.fatigue)
       );
@@ -859,9 +869,9 @@ function character({ avatar, journey: j, pack, here }) {
   const next = j.level?.next;
   const active = [...(j.skills || []), ...(j.mountainSkills || [])]
     .filter(skill => skill.active > 0).sort((a,b) => b.active - a.active).slice(0, 3);
-  const rank = j.level ? "Niv. " + j.level.number + " · " + j.level.title : "Personnage";
+  const rank = j.level ? "Parcours · Niv. " + j.level.number + " · " + j.level.title : "Personnage";
   const progress = next ? `<progress aria-label="Progression vers ${esc(next[1])}" max="${next[0]}" value="${j.guideCount}"></progress>
-    <small>${esc(next[1])} · ${num(j.guideCount)} / ${num(next[0])} succès</small>` : "";
+    <small>Prochain statut · ${esc(next[1])} · ${num(j.guideCount)} / ${num(next[0])} succès</small>` : "";
   return `<div class="av-character">
     <div class="av-identity"><small>${esc(rank)}</small><h3>${esc(avatar.name)}</h3>${progress}</div>
     ${fieldCharacter((pack.items || []).filter(i => i.qty), pack.handsFree ?? 2)}
@@ -869,7 +879,7 @@ function character({ avatar, journey: j, pack, here }) {
       ${metric(head("Eau", num(pack.waterMl) + " ml"), head("Charge", num(pack.massG) + " g"))}
       ${main("pack", here?.guarded ? "Équipement" : "Mon sac")}
       ${experience(j.disciplines, true)}
-      ${active.length ? "<h3>Points forts</h3>" + active.map(skill => row(skill.name, "Rang " + skill.active)).join("") : ""}
+      ${active.length ? "<h3>Spécialisations actives</h3>" + active.map(skill => row(skill.name, "Rang " + skill.active)).join("") : ""}
       ${menu(["athlete", "feats", "people"])}
       ${pack.zoom ? actions(button("sight", "Jumelles ×" + pack.zoom)) : ""}
     </div></div>`;

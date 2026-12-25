@@ -135,6 +135,8 @@ pub struct Journey {
     experience: Experience,
     #[serde(default, skip_serializing_if = "disciplines::Disciplines::empty")]
     disciplines: disciplines::Disciplines,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    historical_xp: Option<disciplines::Disciplines>,
     #[serde(default, skip_serializing_if = "conditioning::Conditioning::empty")]
     conditioning: conditioning::Conditioning,
     #[serde(
@@ -175,6 +177,7 @@ impl Journey {
     /// Freeze the old entitlement once, before awarding any new badges.
     /// No new grant should ever be calculated on the former price tiers.
     pub fn resume_progression(&mut self) {
+        self.restore_experience();
         if self.previous_unlocks.is_none() {
             self.previous_unlocks = Some(self.achievements.clone());
         }
@@ -198,6 +201,7 @@ impl Journey {
     pub fn new_adventure() -> Self {
         Self {
             drops: 300,
+            historical_xp: Some(Default::default()),
             previous_unlocks: Some(BTreeSet::new()),
             ..Self::default()
         }
