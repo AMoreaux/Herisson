@@ -369,11 +369,17 @@ function climbingHistory(climbs) {
 
 const momentTime = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Madrid", hour: "2-digit", minute: "2-digit" });
 
+function discoveryArt(find) {
+  if (find.kind !== "animal") return questArt(find.kind);
+  if (find.id === "isard") return questArt("isard");
+  return questArt(["vautour", "gypaete"].includes(find.id) ? "rapace" : "empreinte");
+}
+
 export function journalHighlights(j, moments = []) {
   const finds = [...(j.stamps || []), ...(j.animals || []).map(a => ({ ...a, kind: "animal" }))]
     .sort((a,b) => b.at - a.at).slice(0, 3);
   const recent = finds.map(f => `<button type="button" data-av="${f.kind === "animal" ? "animals" : "passport"}" data-id="${esc(f.id || "")}">
-    ${questArt(f.kind === "animal" ? "isard" : f.kind)}<b>${esc(f.name)}</b>
+    ${discoveryArt(f)}<b>${esc(f.name)}</b>
     <small>${date(f.at)}${f.reward ? ` · <span>+${drops(f.reward)}</span>` : ""}</small></button>`).join("");
   const log = moments.map(m => `<li><time>${Number.isFinite(m.at) ? momentTime.format(m.at * 1000) : ""}</time>
     <div><small>${esc(m.title)}</small><b>${esc(m.name)}</b></div>

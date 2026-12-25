@@ -2493,6 +2493,7 @@ body[data-mobile][data-adventure] #race-hud[data-view="adventure"] #rh-mobile {
 }
 #av-celebration .av-stamp svg { width: 100%; height: auto; stroke: none; border-radius: 9px; }
 #av-celebration .av-stamp span { color: #a6eaff; }
+.av-outings [data-highlights]:not(:empty) { margin-bottom: 12px; }
 .av-finds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .av-dialog .av-finds button {
   display: grid;
