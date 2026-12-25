@@ -1862,6 +1862,13 @@ mod tests {
             pose
         };
         for gesture in [Straps, Brow, Collar, Breath] {
+            let mut loaded = walking.clone();
+            Motion {
+                gesture,
+                seconds: 1.,
+            }
+            .apply_weighted(&rig, &mut loaded, 0.);
+            assert_eq!(loaded, walking);
             assert_eq!(sample(gesture, 0.), walking);
             assert_eq!(sample(gesture, gesture.duration()), walking);
             assert_ne!(sample(gesture, 1.), walking);

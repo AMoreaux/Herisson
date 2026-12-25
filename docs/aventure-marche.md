@@ -85,7 +85,7 @@ Au départ, le buste s’incline légèrement vers l’avant. Au dernier pas, il
 
 Quand la vitesse oscille autour de 5 km/h, le personnage passe progressivement de la marche à la course en continuant le pas engagé. Sur une paroi, la foulée s’adapte à l’escalade avant que les mains prennent appui. À la sortie, le pied prend le relais du genou sur le rebord et le personnage retrouve son allure du moment. Les sons et les empreintes suivent les mêmes appuis.
 
-Pour désescalader, le personnage ralentit ses pas pendant le demi-tour et commence à reculer avant de charger ses mains. Sur une marche très haute en descente, il ramène le talon arrière vers lui pour éviter de trop plier le genou.
+Pour désescalader, le personnage ralentit ses pas pendant le demi-tour et commence à reculer avant de prendre appui sur les mains. Sur une marche très haute en descente, il ramène le talon arrière vers lui pour éviter de trop plier le genou. Il attend d’avoir les mains libres pour resserrer ses bretelles ou s’essuyer le front.
 
 Le sac à bretelles suit le dos avec un léger retard qui s’amortit à l’arrêt. La ceinture de deux litres conserve son mouvement habituel. La réduction des animations désactive ces effets supplémentaires.
 

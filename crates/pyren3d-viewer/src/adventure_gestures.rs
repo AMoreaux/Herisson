@@ -15,6 +15,7 @@ pub struct Gear {
 pub struct Walk {
     pub gear: Gear,
     pub moving: bool,
+    pub climbing_rock: bool,
     pub slope_deg: f32,
     pub effort: f32,
     pub sweat_l_h: f32,
@@ -147,7 +148,7 @@ impl Gestures {
             }
             return;
         }
-        if !walk.moving || walk.greeting || self.rest > 0. {
+        if !walk.moving || walk.greeting || walk.climbing_rock || self.rest > 0. {
             return;
         }
         let gesture = if !gear.occupied && self.windy >= 2. && self.collar == 0. {
@@ -233,6 +234,18 @@ mod tests {
         assert!(state.balance.recovering());
         assert_eq!(state.collar, 0.);
         assert_eq!(play(&mut state, w, 10), None);
+    }
+
+    #[test]
+    fn straps_start_from_rest_only_after_leaving_the_wall() {
+        let mut state = Gestures::default();
+        let mut w = walk();
+        w.gear.straps = true;
+        w.climbing_rock = true;
+        assert_eq!(play(&mut state, w, 46), None);
+        w.climbing_rock = false;
+        assert_eq!(play(&mut state, w, 1), Some(Straps));
+        assert_eq!(state.motion.unwrap().seconds, 0.);
     }
 
     #[test]

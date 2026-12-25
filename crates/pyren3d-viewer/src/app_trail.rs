@@ -2947,6 +2947,7 @@ impl App {
                     crate::adventure_gestures::Walk {
                         gear: look.gesture_gear(),
                         moving,
+                        climbing_rock: a.scramble.rock_gait() > 0. || a.scramble.approaching_lip(),
                         slope_deg: st.slope as f32,
                         effort: run.last_readout.map_or(0., |r| r.vo2r as f32),
                         sweat_l_h: run
@@ -3295,16 +3296,16 @@ impl App {
                 folded = folded.max(a.ledge.folded());
             }
         }
+        let free_hands = 1. - support.max(rock_gait as f32);
         let gesture = st
             .adventure
             .as_ref()
-            .filter(|a| {
+            .filter(|_| {
                 wind_brace == 0.
                     && ledge == 0.
                     && folded == 0.
-                    && support == 0.
+                    && free_hands > 0.
                     && storage.is_none()
-                    && !a.scramble.approaching_lip()
             })
             .and_then(|a| a.gestures.motion);
         let (pelvis, torso) = descent_posture(st.slope, moving);
@@ -3396,7 +3397,7 @@ impl App {
                     + (hunger * 9. + 4. * falter) as f32,
             );
             if let Some(motion) = gesture {
-                motion.apply(rig, &mut pose);
+                motion.apply_weighted(rig, &mut pose, free_hands);
             }
             if let Some(a) = &st.adventure {
                 let angles = a.gestures.gaze.angles * (1. - support) * (1. - ledge.abs());
@@ -3850,7 +3851,7 @@ impl App {
                 if let Some(motion) = gesture {
                     let bag = &mut joints[crate::outfit::BAG];
                     *bag = (Mat4::from_cols_array(bag)
-                        * Mat4::from_translation(Vec3::Y * motion.bag_lift()))
+                        * Mat4::from_translation(Vec3::Y * motion.bag_lift() * free_hands))
                     .to_cols_array();
                 }
                 if self.dawn.is_some()
