@@ -1720,6 +1720,8 @@ body:has(#av-map-switch:not([hidden])) #av-feed { margin-top: 52px; }
   padding: 12px 0;
   border-bottom: 1px solid var(--av-line);
 }
+.av-species { justify-content: flex-start; padding-block: 8px; }
+.av-species svg { width: 54px; border-radius: 7px; }
 .av-find strong { color: var(--av-blue); white-space: nowrap; }
 .av-find small { display: block; color: var(--av-muted); margin-top: 3px; }
 #av-room #av-feed, #av-dialog #av-feed {
