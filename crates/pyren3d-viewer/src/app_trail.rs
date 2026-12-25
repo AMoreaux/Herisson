@@ -2947,6 +2947,7 @@ impl App {
                     crate::adventure_gestures::Walk {
                         gear: look.gesture_gear(),
                         moving,
+                        climbing_rock: a.scramble.rock_gait() > 0. || a.scramble.approaching_lip(),
                         slope_deg: st.slope as f32,
                         effort: run.last_readout.map_or(0., |r| r.vo2r as f32),
                         sweat_l_h: run
@@ -2974,21 +2975,33 @@ impl App {
         } else {
             dt
         };
-        let weights = st.blender.update(target, blend_dt);
+        // Use the previous hand load to choose the next stride. This keeps
+        // the feet, wrists and contact sounds on a single continuous cycle.
+        let mut rock_gait = 0.;
+        let weights = if let Some(a) = &mut st.adventure {
+            if on_foot && !self.weather.reduced && !st.free.reversing && a.fall.is_none() {
+                rock_gait = a.scramble.rock_gait();
+                st.blender.current = a.gait.advance(st.blender.current, target, dt, rock_gait);
+                st.blender.current
+            } else {
+                a.gait = Default::default();
+                st.blender.update(target, blend_dt)
+            }
+        } else {
+            st.blender.update(target, blend_dt)
+        };
         let cadence = if replay || auto > 1.0 {
             cadence_factor(multiplier)
         } else {
             1.0
         };
         let course = st.heading as f32;
-        let backing = st
-            .adventure
-            .as_ref()
-            .is_some_and(|a| a.scramble.descent(course) > 0.5);
-        let cadence = if !replay && (st.free.reversing || backing) {
-            -cadence
+        let direction = if !replay && st.free.reversing {
+            -1.
         } else {
-            cadence
+            st.adventure
+                .as_ref()
+                .map_or(1., |a| a.scramble.stride_direction(course))
         };
         let hunger = if on_foot && !self.weather.reduced && moving {
             st.adventure
@@ -3026,19 +3039,12 @@ impl App {
         // the planted shoes, sounds, prints and pole tips.
         let mut walk_stride = 0.;
         let mut pace = cadence * tempo;
-        if on_foot
-            && cadence > 0.
-            && moving
-            && !st
-                .adventure
-                .as_ref()
-                .is_some_and(|a| a.scramble.approaching_lip() || a.journey.climb_order().is_some())
-        {
+        if on_foot && !st.free.reversing && moving {
             let (walk, stride) = WalkFrame::pace(rig, v, st.slope, multiplier);
             walk_stride = stride;
-            pace += (walk - pace) * (weights.walk + weights.climb);
+            pace += (walk - pace) * (weights.walk + weights.climb) * (1. - rock_gait);
         }
-        let cadence = pace * (1. - 0.72 * f64::from(hesitation));
+        let cadence = pace * direction * (1. - 0.72 * f64::from(hesitation));
         rig.advance_phases(
             &mut st.phases,
             weights,
@@ -3099,7 +3105,7 @@ impl App {
         }
         // The leg clip runs backwards, but each reach must still start
         // with a planted hand and end by releasing it.
-        let reach_phase = if backing {
+        let reach_phase = if direction < 0. {
             (1. - st.phases[1]).fract()
         } else {
             st.phases[1]
@@ -3290,16 +3296,16 @@ impl App {
                 folded = folded.max(a.ledge.folded());
             }
         }
+        let free_hands = 1. - support.max(rock_gait as f32);
         let gesture = st
             .adventure
             .as_ref()
-            .filter(|a| {
+            .filter(|_| {
                 wind_brace == 0.
                     && ledge == 0.
                     && folded == 0.
-                    && support == 0.
+                    && free_hands > 0.
                     && storage.is_none()
-                    && !a.scramble.approaching_lip()
             })
             .and_then(|a| a.gestures.motion);
         let (pelvis, torso) = descent_posture(st.slope, moving);
@@ -3331,7 +3337,7 @@ impl App {
             && st
                 .adventure
                 .as_ref()
-                .is_some_and(|a| a.scramble.pull().is_none() && !a.gestures.balance.recovering())
+                .is_some_and(|a| !a.gestures.balance.recovering())
             && st.swim.blend == 0.
         {
             // Keep both soles fitted through the last step. Special poses,
@@ -3342,6 +3348,10 @@ impl App {
                     .as_ref()
                     .is_some_and(|a| a.journey.climb_order().is_none());
             (walk_weight, activity) = weights.walk_contacts(fit_idle);
+            // Keep the knee on the shelf until the upward push is over.
+            if let Some((_, t)) = st.adventure.as_ref().and_then(|a| a.scramble.pull()) {
+                walk_weight *= pyren3d_terrain::vegetation::smoothstep(1.08, 1.4, t);
+            }
             walk_weight *=
                 ik * (1. - support) * (1. - ledge.abs()) * (1. - wind_brace) * (1. - ford);
         }
@@ -3387,7 +3397,7 @@ impl App {
                     + (hunger * 9. + 4. * falter) as f32,
             );
             if let Some(motion) = gesture {
-                motion.apply(rig, &mut pose);
+                motion.apply_weighted(rig, &mut pose, free_hands);
             }
             if let Some(a) = &st.adventure {
                 let angles = a.gestures.gaze.angles * (1. - support) * (1. - ledge.abs());
@@ -3402,7 +3412,7 @@ impl App {
             let bearing = st
                 .adventure
                 .as_ref()
-                .map_or(course, |a| a.scramble.bearing(course));
+                .map_or(course, |a| a.scramble.body_bearing(course));
             (anchor, bearing + 90. * ledge, pose)
         };
         if limp > 0. {
@@ -3841,7 +3851,7 @@ impl App {
                 if let Some(motion) = gesture {
                     let bag = &mut joints[crate::outfit::BAG];
                     *bag = (Mat4::from_cols_array(bag)
-                        * Mat4::from_translation(Vec3::Y * motion.bag_lift()))
+                        * Mat4::from_translation(Vec3::Y * motion.bag_lift() * free_hands))
                     .to_cols_array();
                 }
                 if self.dawn.is_some()

@@ -99,11 +99,14 @@ impl WalkContacts {
         let mut grade = rise.atan();
         let mut bank = ((sample(0.09, 0.08) - sample(-0.09, 0.08)) / 0.18).atan();
         // A short, steep ledge can be much higher than the path slope.
-        // Pull the landing back along the slab before the knee folds up.
+        // Pull the landing back uphill, or bring the trailing heel forward
+        // downhill, before the knee folds up against the hip.
         // Ease out the correction when the trailing leg runs out of reach.
         let room = 0.225 - 0.14 * fly;
-        let mut retreat =
-            ((front - room) / rise.max(0.6)).clamp(0., 0.26) * smoothstep(0.6, 0.8, rise);
+        let shorten = |height: f32, slope: f32| {
+            ((height - room) / slope.max(0.6)).clamp(0., 0.26) * smoothstep(0.6, 0.8, slope)
+        };
+        let mut retreat = shorten(front, rise) - shorten(back, -rise);
         if let Some(p) = *plant {
             lock *= activity;
             retreat += (p.retreat - retreat) * lock * (1. - smoothstep(0.20, 0.53, t));
