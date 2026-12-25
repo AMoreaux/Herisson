@@ -17,6 +17,7 @@ pub struct Scramble {
     mantle: Option<f32>,
     knee: usize,
     last_course: Option<f32>,
+    pivot: Option<f32>,
     facing: Option<f32>,
     effort: Effort,
     holds: [Option<Vec3>; 2],
@@ -162,6 +163,16 @@ impl Scramble {
         let turned = self
             .last_course
             .is_some_and(|old| ((course - old + 180.).rem_euclid(360.) - 180.).abs() > 50.);
+        // A trail snap can change the course by several dozen degrees in
+        // one frame. Turn around the planted hands at the downclimb rate.
+        self.pivot = if !turned && self.facing.is_none() && self.progress > 0. {
+            let old = self.pivot.or(self.last_course).unwrap_or(course);
+            let delta = (course - old + 180.).rem_euclid(360.) - 180.;
+            let step = 240. * dt;
+            (delta.abs() > step).then(|| (old + step * delta.signum()).rem_euclid(360.))
+        } else {
+            None
+        };
         self.last_course = Some(course);
         if turned {
             self.loose = None;
@@ -286,7 +297,7 @@ impl Scramble {
             return;
         }
         let desired = course + if descending { 180. } else { 0. };
-        let facing = self.facing.unwrap_or(course);
+        let facing = self.body_bearing(course);
         let delta = (desired - facing + 180.).rem_euclid(360.) - 180.;
         let step = 240. * dt;
         self.facing = if !descending && delta.abs() <= step {
@@ -300,9 +311,22 @@ impl Scramble {
         self.facing.unwrap_or(course)
     }
 
+    pub fn body_bearing(&self, course: f32) -> f32 {
+        self.facing.or(self.pivot).unwrap_or(course)
+    }
+
+    fn turn_angle(&self, course: f32) -> f32 {
+        ((self.bearing(course) - course + 180.).rem_euclid(360.) - 180.).abs()
+    }
+
+    /// Reverse the leg cycle while side-on, before either palm bears weight.
+    /// Otherwise mirroring the reach phase can move a loaded hand abruptly.
+    pub fn stride_direction(&self, course: f32) -> f64 {
+        1. - 2. * f64::from(smoothstep(68., 112., self.turn_angle(course)))
+    }
+
     pub fn descent(&self, course: f32) -> f32 {
-        let angle = (self.bearing(course) - course + 180.).rem_euclid(360.) - 180.;
-        smoothstep(112., 176., angle.abs())
+        smoothstep(112., 176., self.turn_angle(course))
     }
 
     pub fn advance(&mut self, dt: f32, active: bool, poles: bool) {
@@ -325,6 +349,15 @@ impl Scramble {
 
     pub fn folded(&self) -> f32 {
         smoothstep(0., 0.52, self.progress)
+    }
+
+    /// Shorten the stride before the first full hand load. Over the lip,
+    /// the trailing foot takes over as the raised knee comes back down.
+    pub fn rock_gait(&self) -> f64 {
+        f64::from(match self.mantle {
+            Some(t) => 1. - smoothstep(0.94, 1.4, t),
+            None => smoothstep(0., 0.82, self.progress),
+        })
     }
 
     pub fn support(&self, poles: bool) -> f32 {
@@ -517,6 +550,39 @@ impl Scramble {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn approach_loads_the_feet_before_the_hands_then_recovers_the_new_pace() {
+        use pyren3d_terrain::trail_mode::anim::{adventure_stride, AdventureGait};
+        for poles in [false, true] {
+            for fps in [30, 60, 120] {
+                let mut s = Scramble::default();
+                let mut gait = AdventureGait::default();
+                let run = adventure_stride(2., 0.).0;
+                let walk = adventure_stride(1., 0.).0;
+                let mut pose = run;
+                let dt = 1. / fps as f32;
+                for frame in 0..4 * fps {
+                    let up = frame < 3 * fps / 2;
+                    let target = if up { run } else { walk };
+                    let old = pose;
+                    pose = gait.advance(old, target, dt.into(), s.rock_gait());
+                    s.climb(dt, 0., up, !up && poles, 0.3);
+                    s.advance(dt, up || s.pull().is_some(), poles);
+                    if frame == 3 * fps / 2 {
+                        assert_eq!(s.pull().is_some(), poles);
+                    }
+                    assert!((old.climb - pose.climb).abs() < 5. / fps as f64);
+                    if s.support(poles) > 0.99 {
+                        assert_eq!(pose.run, 0.);
+                        assert!(pose.climb > 0.99);
+                    }
+                }
+                assert_eq!(pose, walk);
+            }
+        }
+    }
+
     #[test]
     fn wrists_and_elbows_follow_a_continuous_arc_across_touchdown() {
         use pyren3d_terrain::trail_mode::{anim::target_weights, glb::parse_glb, skeleton::Rig};
@@ -803,6 +869,41 @@ mod tests {
         assert_eq!(s.effort.wrist(0, p, 0.), p);
         let d = p.distance(s.effort.wrist(0, p, 1.));
         assert!(d > 0. && d < 0.018);
+    }
+
+    #[test]
+    fn a_snapped_trail_turn_does_not_yank_the_loaded_hands() {
+        let mut s = Scramble::default();
+        s.climb(1., 350., true, false, 0.);
+        s.advance(1., true, false);
+        for i in 1..=12 {
+            s.climb(1. / 60., 30., true, false, 0.);
+            assert_eq!(s.body_bearing(30.), (350. + (4 * i).min(40) as f32) % 360.);
+            assert_eq!(s.descent(30.), 0.);
+            assert_eq!(s.support(false), 1.);
+        }
+        s.climb(1. / 60., 210., true, false, 0.);
+        assert_eq!(s.body_bearing(210.), 210.);
+    }
+
+    #[test]
+    fn legs_reverse_before_hand_contact_and_after_release() {
+        for fps in [30, 60, 120] {
+            let mut s = Scramble::default();
+            let mut previous = 1.;
+            for down in [true, false] {
+                for _ in 0..fps {
+                    s.face_wall(1. / fps as f32, 12., down);
+                    let direction = s.stride_direction(12.);
+                    assert!((direction - previous).abs() <= 17. / fps as f64);
+                    if s.descent(12.) > 0. {
+                        assert_eq!(direction, -1.);
+                    }
+                    previous = direction;
+                }
+                assert_eq!(previous, if down { -1. } else { 1. });
+            }
+        }
     }
 
     #[test]

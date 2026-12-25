@@ -1862,6 +1862,13 @@ mod tests {
             pose
         };
         for gesture in [Straps, Brow, Collar, Breath] {
+            let mut loaded = walking.clone();
+            Motion {
+                gesture,
+                seconds: 1.,
+            }
+            .apply_weighted(&rig, &mut loaded, 0.);
+            assert_eq!(loaded, walking);
             assert_eq!(sample(gesture, 0.), walking);
             assert_eq!(sample(gesture, gesture.duration()), walking);
             assert_ne!(sample(gesture, 1.), walking);
@@ -2330,6 +2337,40 @@ mod tests {
                             contact[i] = None;
                         }
                     }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn walking_down_a_steep_ledge_keeps_the_trailing_knee_forward() {
+        let (_, rig) = rig();
+        let (drop, lean) = super::super::anim::descent_posture(-25., true);
+        for side in [-1., 1.] {
+            let mut walk = WalkContacts::default();
+            for frame in 0..72 {
+                let t = frame as f32 / 60.;
+                let phase = (1.75 * t).fract();
+                let mut pose = rig.blend(target_weights(1.3, -25.), [phase; 4]);
+                rig.apply_posture(&mut pose, drop as f32, lean as f32);
+                walk.fit(
+                    &rig,
+                    &mut pose,
+                    WalkFrame {
+                        model: Mat4::from_translation(Vec3::new(0., -4.4 * t, 4. * t)),
+                        phase,
+                        dt: 1. / 60.,
+                        stride: 1.22,
+                    },
+                    |x, z| (0.25 * side * x - 1.1 * z).clamp(-0.5, 0.5),
+                );
+                let g = rig.globals(&pose);
+                for leg in rig.legs {
+                    let [hip, knee, ankle] =
+                        [leg.thigh, leg.calf, leg.foot].map(|j| g[j].w_axis.truncate());
+                    let angle = (hip - knee).angle_between(ankle - knee).to_degrees();
+                    assert!(angle > 34., "knee {angle} at {phase}");
+                    assert!(knee.z > hip.z.min(ankle.z) - 0.01);
                 }
             }
         }

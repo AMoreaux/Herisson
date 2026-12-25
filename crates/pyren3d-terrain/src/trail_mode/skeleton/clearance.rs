@@ -495,8 +495,11 @@ fn knee_clearance(
     side: f32,
     ground: &impl Fn(f32, f32) -> f32,
 ) -> Option<Quat> {
-    let clear = |p: Vec3| p.y - ground(p.x, p.z) >= 0.16;
-    if clear(knee) {
+    // On a concave ledge even a full turn may not clear the rock. Ease
+    // into the correction instead of snapping through 60 degrees at once.
+    let gap = |p: Vec3| p.y - ground(p.x, p.z);
+    let weight = 1. - smoothstep(0.15, 0.18, gap(knee));
+    if weight == 0. {
         return None;
     }
     let axis = (ankle - hip).try_normalize()?;
@@ -504,11 +507,11 @@ fn knee_clearance(
     let (mut lo, mut hi) = (0., std::f32::consts::FRAC_PI_3);
     for _ in 0..6 {
         let mid = 0.5 * (lo + hi);
-        if clear(hip + turn(mid) * (knee - hip)) {
+        if gap(hip + turn(mid) * (knee - hip)) >= 0.18 {
             hi = mid;
         } else {
             lo = mid;
         }
     }
-    Some(turn(hi))
+    Some(turn(hi * weight))
 }

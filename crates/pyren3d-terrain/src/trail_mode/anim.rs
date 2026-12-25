@@ -85,11 +85,63 @@ pub fn adventure_stride(speed: f64, slope_deg: f64) -> (AnimWeights, f64) {
     if speed <= 0. {
         return (AnimWeights::IDLE, 1.);
     }
-    // WeightBlender smooths the change over time at the 5 km/h threshold.
+    // The animation eases the change over time at the 5 km/h threshold.
     let run = if speed >= 5.0 / 3.6 { 1.0 } else { 0.0 };
     let weights = stride_weights(run, slope_deg);
     let tempo = 0.45 + 0.55 * smoothstep(0., 0.55, speed);
     (weights, tempo)
+}
+
+/// Two successive low-pass filters on the *whole* pose. Keeping the
+/// intermediate pose across reversals avoids a velocity jump when speed
+/// crosses 5 km/h twice within a stride. Other modes keep WeightBlender.
+#[derive(Default)]
+pub struct AdventureGait {
+    poses: Option<(AnimWeights, AnimWeights)>,
+}
+
+impl AdventureGait {
+    pub fn advance(
+        &mut self,
+        from: AnimWeights,
+        target: AnimWeights,
+        dt: f64,
+        rock: f64,
+    ) -> AnimWeights {
+        let (lead, pose) = self.poses.get_or_insert((from, from));
+        // Exact solution for a constant target during this frame. At 0.25 s
+        // the new gait carries 86% of the weight, even at low frame rates.
+        let t = 3.5 * dt.clamp(0., 1.) / ANIM_BLEND_S;
+        let decay = (-t).exp();
+        let goal = target.as_array();
+        let ahead = lead.as_array();
+        let old = pose.as_array();
+        let next = std::array::from_fn(|i| {
+            goal[i] + decay * (old[i] - goal[i] + t * (ahead[i] - goal[i]))
+        });
+        let next_lead = std::array::from_fn(|i| goal[i] + decay * (ahead[i] - goal[i]));
+        if next.iter().zip(goal).all(|(a, b)| (a - b).abs() < 0.0001)
+            && next_lead
+                .iter()
+                .zip(goal)
+                .all(|(a, b)| (a - b).abs() < 0.001)
+        {
+            *lead = target;
+            *pose = target;
+        } else {
+            *lead = AnimWeights::from_array(next_lead);
+            *pose = AnimWeights::from_array(next);
+        }
+
+        // Keep tracking the underlying pace while hands are loaded. On
+        // release, resume the current gait, not the one at the foot of the wall.
+        let rock = rock.clamp(0., 1.);
+        let mut visible = *pose;
+        visible.climb += (pose.walk + pose.run) * rock;
+        visible.walk *= 1. - rock;
+        visible.run *= 1. - rock;
+        visible
+    }
 }
 
 /// Moves the weights toward their target: a full switch takes 0.25 s.
@@ -167,6 +219,48 @@ pub fn ik_enabled(multiplier: f64, idle: bool, camera_distance_m: f64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adventure_gait_keeps_momentum_across_the_run_threshold() {
+        let walk = adventure_stride(4.99 / 3.6, 0.).0;
+        let run = adventure_stride(5. / 3.6, 0.).0;
+        let mut gait = AdventureGait::default();
+        let first = gait.advance(walk, run, 1. / 60., 0.);
+        assert!(first.run > 0. && first.run < 0.035);
+        let reverse = gait.advance(first, walk, 1. / 60., 0.);
+        assert!(reverse.run > first.run && reverse.run < 0.07);
+        assert_eq!(gait.advance(reverse, walk, 1., 0.), walk);
+    }
+
+    #[test]
+    fn adventure_gait_is_frame_rate_independent_and_preserves_partial_steps() {
+        let mut reference = None;
+        for fps in [30, 60, 120] {
+            let mut gait = AdventureGait::default();
+            let mut pose = AnimWeights::IDLE;
+            for (speed, slope, rock) in [(1., 18., 0.), (2., 0., 0.), (2., 35., 0.65), (1., 0., 0.)]
+            {
+                let target = adventure_stride(speed, slope).0;
+                for _ in 0..fps / 10 {
+                    pose = gait.advance(pose, target, 1. / fps as f64, rock);
+                    let weights = pose.as_array();
+                    assert!(weights.iter().all(|w| (0.0..=1.0).contains(w)));
+                    assert!((weights.iter().sum::<f64>() - 1.).abs() < 1e-10);
+                }
+            }
+            for (a, b) in pose
+                .as_array()
+                .into_iter()
+                .zip(*reference.get_or_insert(pose.as_array()))
+            {
+                assert!((a - b).abs() < 1e-10);
+            }
+            assert_eq!(
+                gait.advance(pose, AnimWeights::IDLE, 1., 0.),
+                AnimWeights::IDLE
+            );
+        }
+    }
 
     #[test]
     fn adventure_run_fades_the_planted_feet_without_a_false_stride() {
