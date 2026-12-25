@@ -1170,7 +1170,7 @@ test("un bivouac refusé laisse la ration pour le prochain emplacement et signal
   Object.assign(second.supplies, { camp, campBudget: dinnerBudget(), approach: { ...food, missingMl: 3 } });
   const html = renderBook("autonomy", s);
   assert.match(html, /<span>Bivouac à revoir<\/span><\/summary>/);
-  assert.match(html, /Aucun emplacement trouvé.*sans repas au camp ni sommeil/);
+  assert.match(html, /aucun emplacement testé ne convient.*sans repas au camp ni sommeil/);
   assert.match(html, /Repas chauds au bivouac.*1 \/ 1/);
   assert.doesNotMatch(html, /Repas chaud manquant|terrain plat|NaN|undefined/);
   assert.match(html, /24 m · Cap Est.*Tarp &lt;léger&gt;.*Nord.*8 %/);

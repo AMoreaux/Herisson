@@ -318,3 +318,12 @@ test("absorbed food remains distinct from empty glycogen", () => {
   assert.match(html, /disponibles · 15 g/);
   assert.match(html, /Glucides<b>.*0 %/);
 });
+
+test("à faible allure, les conseils tiennent compte de la digestion en cours", () => {
+  const vitals = { current: { ...current, carbs: 100 }, digestion: "comfortable", digestingG: 15 };
+  for (const velocity of [0, 0.11]) {
+    const { advice } = gaugeDetail("carbs", { vitals, velocity, food: 1 });
+    assert.match(advice, /dernier apport/);
+    assert.doesNotMatch(advice, /Ralentis|Réduis|\d/);
+  }
+});

@@ -148,7 +148,7 @@ fn project_walk(
         }
     });
     assert!(corners.next().is_none());
-    let &[metres, up, seconds] = profile.last().unwrap();
+    let &[metres, up, seconds, _] = profile.last().unwrap();
     ([metres, up, seconds], supplies, stops)
 }
 
@@ -559,7 +559,7 @@ fn interrupted_stage() {
     assert_eq!(state.pack.count(FOOD), 5);
     let incident = t.reply["display"]["incident"].clone();
     let reason = incident["fallReason"].as_str().unwrap();
-    assert!(reason.contains("km/h") && reason.contains("jambes") && reason.contains("Vise moins"));
+    assert!(reason.contains("allure") && !reason.contains(char::is_numeric));
     let position = t.pos();
     t.now += 600_000;
     assert_eq!(t.try_send(vec![], None).unwrap_err(), "fall");

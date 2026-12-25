@@ -62,7 +62,7 @@ pub(crate) const MAX_TILT: f32 = 89.9;
 pub(crate) fn aerial_frame(
     runner: [f32; 2],
     route: &[[f64; 2]],
-    profile: &[[f64; 3]],
+    profile: &[[f64; 4]],
     remaining: Option<f64>,
     aspect: f32,
     screen: [f32; 2],
@@ -294,7 +294,7 @@ mod tests {
         let (centre, zoom) = aerial_frame(
             [0.; 2],
             &[[-20., 0.], [0., 0.], [800., 0.]],
-            &[[0.; 3], [800., 0., 0.], [820., 0., 0.]],
+            &[[0.; 4], [800., 0., 0., 0.], [820., 0., 0., 0.]],
             Some(800.),
             0.46,
             [0., 1.],

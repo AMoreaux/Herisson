@@ -55,9 +55,9 @@ export function formReading({ current, previous }) {
     value >= 400 ? "Forme moyenne" : value >= 150 ? "Fatigue forte" : "Épuisement";
   const advice = {
     cardio: "Réduis l’intensité pour laisser redescendre le cardio.",
-    legs: "Ralentis dans les pentes et repose tes jambes.",
+    legs: "Garde une allure facile pour soulager tes jambes.",
     arms: "Range les bâtons si tu les utilises et laisse tes bras récupérer.",
-    mental: "Ralentis dans les passages techniques et accorde-toi une halte.",
+    mental: "Accorde-toi une halte pour retrouver ta concentration.",
   };
   return {
     value, label,
@@ -65,7 +65,7 @@ export function formReading({ current, previous }) {
     trend: before == null ? "" : Math.abs(change) < 3 ? "Stable sur 1 min" :
       change > 0 ? "En hausse sur 1 min" : "En baisse sur 1 min",
     sources: value >= 995 ? "" : sources.map(k => groups[k]).join(", "),
-    advice: value >= 850 ? "" : sources.length === 1 ? advice[sources[0]] :
+    advice: value >= 850 ? "" : change >= 3 ? "Garde ce rythme de récupération, ta forme remonte." : sources.length === 1 ? advice[sources[0]] :
       "Réduis l’intensité ou fais une halte pour récupérer.",
   };
 }
@@ -210,33 +210,37 @@ const explanations = {
   reserve: "Tu puises dans cette réserve quand tu dépasses ton rythme soutenable, par exemple pour attaquer. Sous 30 %, tes accélérations perdent en puissance. Ralentis pour la recharger.",
 };
 
-function nutritionAdvice(v, portions, adventure) {
+function nutritionAdvice(v, portions, adventure, easy) {
   // A symptom can persist even after the stomach has emptied.
   switch (v.digestion) {
     case "vomiting":
     case "recovering":
-      return "Ralentis et attends la fin de la récupération avant de reprendre les aliments.";
+      return "Attends la fin de la récupération pour éviter de surcharger ton estomac.";
     case "nausea":
-      return "Ralentis et suspends les prises alimentaires tant que les nausées persistent.";
+      return "Suspends les prises pour ne pas aggraver les nausées.";
     case "bloating":
-      return "Ralentis et espace les prises jusqu’au retour du confort.";
+      return "Pour soulager ton estomac, espace les prises jusqu’au retour du confort.";
     case "comfortable":
       break;
     default:
       return "";
   }
   if (v.digestingG == null) return "";
-  if (v.digestingG > pendingLimitG) return "Beaucoup de glucides sont en attente. Réduis l’effort et espace les prises.";
+  if (v.digestingG > pendingLimitG) return "Beaucoup de glucides sont en attente, espace les prises pour laisser ton estomac se vider.";
   if (adventure) {
     if (v.digestingG > 0) return "Laisse le temps à ton dernier apport d’agir.";
     if (!portions) return "Tu n’as plus de portion. Prévois un arrêt au refuge.";
-    return lowReserve(v.current) ? "Ralentis et prévois un repos au refuge." : "Pour manger, utilise le raccourci ou choisis une portion dans Équipement.";
+    return lowReserve(v.current) ? "Prévois une halte au refuge pour reconstituer tes réserves." : "Prévois ton prochain encas avant de manquer d’énergie, la digestion prend du temps.";
   }
   if (lowReserve(v.current)) {
+    if (easy && v.digestingG > 0) return "Attends que la digestion avance pour profiter du dernier apport.";
+    if (easy) return portions === 0
+      ? "Ménage tes réserves jusqu’au ravitaillement, tu n’as plus de portion."
+      : "Vérifie la prochaine prise prévue pour éviter de manquer d’énergie.";
     if (v.digestingG > 0) return "Réduis l’effort pendant la digestion. Un autre gel ne fera pas remonter ta réserve.";
     return portions === 0
       ? "Réduis l’effort pour économiser ta réserve. Tu n’as plus de portion dans le sac."
-      : "Réduis l’effort. Vérifie la prochaine prise prévue avant de puiser dans ton sac.";
+      : "Réduis l’effort pour économiser tes réserves jusqu’à la prochaine prise prévue.";
   }
   if (portions === 0) return v.digestingG > 0
     ? "Laisse le temps à ton dernier apport d’agir. Tu n’as plus de portion dans le sac."
@@ -246,7 +250,7 @@ function nutritionAdvice(v, portions, adventure) {
     : "Suis ton plan de ravitaillement. Il est normal que la réserve baisse au fil de l’effort.";
 }
 
-function nutritionDetail(v, portions, adventure) {
+function nutritionDetail(v, portions, adventure, easy) {
   const c = v.current;
   const lines = [
     "Glycogène restant · " + precisePercent(c.carbs),
@@ -257,7 +261,7 @@ function nutritionDetail(v, portions, adventure) {
   if (v.absorbingMl != null) lines.push(v.absorbingMl + " ml d’eau à absorber");
   return {
     lines,
-    advice: nutritionAdvice(v, portions, adventure),
+    advice: nutritionAdvice(v, portions, adventure, easy),
     explanation: adventure
       ? "En marche, les glucides digérés ralentissent la baisse de ta réserve. À l’arrêt au refuge, le surplus la recharge. Dormir accélère la digestion. Sous 25 %, ton effort maximal diminue."
       : "Une fois utilisés, les glucides absorbés ralentissent la baisse de ta réserve sans la faire remonter. Sous 25 %, ton effort maximal diminue. La charge dépend des aliments, de l’eau et de l’effort. Elle peut rester nulle pendant la digestion.",
@@ -267,7 +271,7 @@ function nutritionDetail(v, portions, adventure) {
 export function gaugeDetail(key, state) {
   const { vitals: v, bpm, zone, weather, food, cold, adventure } = state;
   const c = v.current, p = v.previous;
-  if (key === "carbs" || key === "gut") return nutritionDetail(v, food, adventure);
+  if (key === "carbs" || key === "gut") return nutritionDetail(v, food, adventure, (state.velocity ?? state.speed) <= 1);
   const lines = [];
   const explanation = explanations[key];
   if (key === "water") lines.push((v.absorbingMl ?? 0) + " ml à absorber");

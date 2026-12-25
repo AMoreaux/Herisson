@@ -1,3 +1,4 @@
+import { hungerAdvice } from "./adventure-guide.js";
 import { coursePip } from "./course-pip.js";
 import { actionEffect, pocketKeys, mountHands, mobileActions, drawPocketItems, pocketArt } from "./hud-hands.js";
 import { hudLayout } from "./hud-layout.js";
@@ -719,17 +720,20 @@ export function raceMenuBlocked(free, lookup = by) {
 export function hungerWarning(s) {
   const h = s.vitals?.hunger;
   if (!h || s.finished || s.ready) return "";
-  if (h.rest) return "Fringale · Repos imposé " + h.rest + " s";
-  if (h.critical) return "Fringale · Abandon imminent";
-  if (s.vitals.digestingG) return "Fringale · Digestion en cours";
-  if (h.walking) return "Fringale · Marche imposée";
-  return s.portions === 0 ? "Fringale · Fais une pause" : "Fringale · Ralentis et mange";
+  return "Fringale · " + hungerAdvice(s);
 }
 
 export function resourceWarning(s) {
-  if (s.breath <= 0.3) return "Réserve intense · " + num(s.breath * 100) + " %";
-  if (s.energy <= 0.25) return "Énergie · " + num(s.energy * 100) + " %";
-  if (s.capacity > 0 && s.water <= 0.15 * s.capacity) return s.water > 0 ? "Eau · " + num(s.water, 2) + " L" : "Plus d’eau";
+  if (s.breath <= 0.3) return s.velocity === 0
+    ? "Réserve intense · Profite de la pause pour reprendre ton souffle."
+    : "Réserve intense · Garde une allure facile pour retrouver ton souffle.";
+  if (s.energy <= 0.25) return s.vitals?.digestingG
+    ? "Énergie · Laisse ton dernier apport faire effet."
+    : "Énergie · Ménage tes forces pour tenir jusqu’au prochain arrêt.";
+  if (s.capacity > 0 && s.water <= 0.15 * s.capacity) {
+    const action = s.quick?.fill?.allowed ? "Refais le plein ici" : "Repère un point d’eau";
+    return (s.water > 0 ? "Eau rare" : "Plus d’eau") + " · " + action + " pour pouvoir boire en chemin.";
+  }
   return "";
 }
 
@@ -789,8 +793,9 @@ export function pipIndicators(s) {
 
 export function gpsSummary({ walkRemaining, walkProfile, walkPaused, adventure, adventureEtaS, speed = 0 }) {
   if (walkRemaining == null) return "";
-  const [up, seconds] = walkProfile;
-  const remaining = dist(walkRemaining) + " · D+ " + num(up) + " m";
+  const [up, seconds, down] = walkProfile;
+  const remaining = dist(walkRemaining) + " · D+ " + num(up) + " m" +
+    (adventure && Number.isFinite(down) ? " · D− " + num(down) + " m" : "");
   if (walkPaused) return remaining + " · En pause";
   // The adventure estimate already includes the common time multiplier.
   const duration = adventure ? adventureEtaS : seconds / speeds[speed];
@@ -1913,7 +1918,10 @@ function init() {
     stop.hidden = !banner;
     if (banner) {
       set("rh-walk-name", banner.name);
-      set("rh-walk-left", banner.detail);
+      // Wrap between metrics, keeping each elevation and its unit together.
+      set("rh-walk-left", s.adventure && !banner.resume
+        ? banner.detail.split(" · ").map(part => part.replaceAll(" ", "\u00a0")).join("\u00a0· ")
+        : banner.detail);
       stop.toggleAttribute("data-detour", banner.resume);
       by("rh-resume-route").hidden = !banner.resume;
       by("rh-cancel-route").hidden = !banner.resume;
@@ -2214,21 +2222,21 @@ function effortHint(d) {
   if (l.costs[main] >= 0.015) {
     switch (main) {
       case "arms":
-        return "Range les bâtons pour laisser récupérer tes bras.";
+        return d.worn ? "Range les bâtons pour laisser récupérer tes bras." : "Ménage tes bras pour retrouver de la force.";
       case "legs":
         return "Réduis l’intensité pour soulager tes jambes.";
       case "cardio":
         return "Lève le pied pour faire redescendre le cardio.";
       case "mental":
-        return "Ralentis dans les passages techniques.";
+        return "Garde une allure maîtrisée pour rester attentif aux appuis.";
       case "gut":
-        return "Ralentis pendant la digestion.";
+        return "Ménage ton effort pour faciliter la digestion.";
       case "thermal":
         if (d.heat > 0 && d.comfort !== "chaud")
           return "La chaleur augmente le coût de l’effort. Réduis l’intensité.";
         return d.comfort === "confort"
           ? "Le stress thermique se dissipe progressivement."
-          : "Vérifie tes couches dans le sac.";
+          : "Ajuste tes couches pour retrouver ton confort thermique.";
     }
   }
   if (d.packed && !d.worn && !d.axe && l.grade > 0.035)

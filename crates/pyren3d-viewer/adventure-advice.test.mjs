@@ -53,7 +53,7 @@ test("guardians reuse GPS results and suggest an open alternative to an inaccess
   s.status.size = 3;
   routes.peak = route(300, { minimum: 3 });
   const group = consult(s, routes);
-  assert.match(group, /Vous êtes 3 en cordée/);
+  assert.match(group, /Vérifiez le matériel de chacun/);
   assert.match(group, /Tu peux rejoindre Pic &lt;nord&gt;/);
   assert.match(group, /data-av="gps" data-id="peak"/);
 
@@ -112,7 +112,7 @@ test("the guardian distinguishes equipment in storage, missing items and carried
   assert.match(html, /Crampons<\/span><b class="av-short">À reprendre dans le coffre/);
   assert.match(html, /Piolet<\/span><b class="av-short">À chercher en boutique/);
   assert.match(html, /Baudrier<\/span><b class="av-short">À enfiler/);
-  assert.match(html, /Tu emportes 330 ml/);
+  assert.match(html, /Vérifie ta réserve d’eau/);
   assert.doesNotMatch(html, /data-av="gps"|flasque est dans le coffre/);
 });
 
