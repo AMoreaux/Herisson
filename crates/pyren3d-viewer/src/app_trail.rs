@@ -2995,11 +2995,11 @@ impl App {
             1.0
         };
         let course = st.heading as f32;
-        let backing = st
+        let direction = st
             .adventure
             .as_ref()
-            .is_some_and(|a| a.scramble.descent(course) > 0.5);
-        let cadence = if !replay && (st.free.reversing || backing) {
+            .map_or(1., |a| a.scramble.stride_direction(course));
+        let cadence = if !replay && st.free.reversing {
             -cadence
         } else {
             cadence
@@ -3045,7 +3045,7 @@ impl App {
             walk_stride = stride;
             pace += (walk - pace) * (weights.walk + weights.climb) * (1. - rock_gait);
         }
-        let cadence = pace * (1. - 0.72 * f64::from(hesitation));
+        let cadence = pace * direction * (1. - 0.72 * f64::from(hesitation));
         rig.advance_phases(
             &mut st.phases,
             weights,
@@ -3106,7 +3106,7 @@ impl App {
         }
         // The leg clip runs backwards, but each reach must still start
         // with a planted hand and end by releasing it.
-        let reach_phase = if backing {
+        let reach_phase = if direction < 0. {
             (1. - st.phases[1]).fract()
         } else {
             st.phases[1]

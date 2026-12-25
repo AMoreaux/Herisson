@@ -300,9 +300,18 @@ impl Scramble {
         self.facing.unwrap_or(course)
     }
 
+    fn turn_angle(&self, course: f32) -> f32 {
+        ((self.bearing(course) - course + 180.).rem_euclid(360.) - 180.).abs()
+    }
+
+    /// Reverse the leg cycle while side-on, before either palm bears weight.
+    /// Otherwise mirroring the reach phase can move a loaded hand abruptly.
+    pub fn stride_direction(&self, course: f32) -> f64 {
+        1. - 2. * f64::from(smoothstep(68., 112., self.turn_angle(course)))
+    }
+
     pub fn descent(&self, course: f32) -> f32 {
-        let angle = (self.bearing(course) - course + 180.).rem_euclid(360.) - 180.;
-        smoothstep(112., 176., angle.abs())
+        smoothstep(112., 176., self.turn_angle(course))
     }
 
     pub fn advance(&mut self, dt: f32, active: bool, poles: bool) {
@@ -845,6 +854,26 @@ mod tests {
         assert_eq!(s.effort.wrist(0, p, 0.), p);
         let d = p.distance(s.effort.wrist(0, p, 1.));
         assert!(d > 0. && d < 0.018);
+    }
+
+    #[test]
+    fn legs_reverse_before_hand_contact_and_after_release() {
+        for fps in [30, 60, 120] {
+            let mut s = Scramble::default();
+            let mut previous = 1.;
+            for down in [true, false] {
+                for _ in 0..fps {
+                    s.face_wall(1. / fps as f32, 12., down);
+                    let direction = s.stride_direction(12.);
+                    assert!((direction - previous).abs() <= 17. / fps as f64);
+                    if s.descent(12.) > 0. {
+                        assert_eq!(direction, -1.);
+                    }
+                    previous = direction;
+                }
+                assert_eq!(previous, if down { -1. } else { 1. });
+            }
+        }
     }
 
     #[test]
