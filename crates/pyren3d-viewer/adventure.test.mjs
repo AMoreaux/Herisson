@@ -5,7 +5,14 @@ import { navigation, relativePoint } from "./adventure-navigation.js";
 import { serviceReadings } from "./adventure-services.js";
 import { avatarForm, previewMesh } from "./adventure-avatar.js";
 import { returnBrief, passageInfo, idleNotice, consumablePreview, adventureCommand, campPreviewPanel, lampStatus, nextStep, packStatus } from "./adventure.js";
-import { comparison, renderBook, routePreview, searchPlaces, summitChoices, territory } from "./adventure-carnet.js";
+import { journalHighlights, comparison, renderBook, routePreview, searchPlaces, summitChoices, territory } from "./adventure-carnet.js";
+
+test("journal discovery artwork distinguishes birds, isards and other mammals", () => {
+  for (const [id, art] of Object.entries({ vautour: "rapace", gypaete: "rapace", isard: "isard", ours: "empreinte" })) {
+    const html = journalHighlights({ animals: [{ id, name: id, at: 1766000000 }] });
+    assert.ok(html.includes(`refuge-quests.svg#${art}"`));
+  }
+});
 
 function storeRows(state, category) {
   return renderBook("shop", { here: { guarded: true, name: "Refuge" }, ...state }, { category });
