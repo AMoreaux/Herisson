@@ -3,12 +3,11 @@
 //!
 //! A model has `n` thresholds `T₀ < T₁ < …`: band `b` lies between
 //! `T_{b−1}` and `T_b`, past the last threshold nothing is drawn. Around
-//! each threshold the two bands cross-fade over `w = max(10 % T, 5 m)` with
-//! complementary Bayer 4 × 4 patterns, so no pixel is drawn twice or left
-//! empty. Each instance remembers its band; the window of a threshold sits
-//! 3 % beyond it on the side the instance comes from (hysteresis), and the
-//! band only changes outside both windows, so the change itself shows
-//! nothing. The shader evaluates [`band_weight`] the same way.
+//! each threshold, the crossing spans `w = max(10 % T, 5 m)`. The shader
+//! uses the same crossing on adjacent bands. Each tree switches as a unit
+//! at a stable fraction of that window, while rocks keep a Bayer mask.
+//! Hysteresis shifts the window by 3 % toward the incoming side. The
+//! remembered band changes only outside both windows.
 
 use super::regulator::Degradation;
 use super::smoothstep;

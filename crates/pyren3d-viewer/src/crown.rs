@@ -51,7 +51,7 @@ pub fn sight_radius(h: f32, y: f32, diameter: f32, snag: bool) -> f32 {
 mod tests {
     use super::*;
     use pyren3d_terrain::vegetation::{
-        mesh::{ridge_conifer, tree_mesh, TreeLod},
+        mesh::{tree_mesh, TreeLod},
         place::{Species, VARIANTS},
     };
 
@@ -79,13 +79,9 @@ mod tests {
     fn all_variants_and_detail_levels_keep_measured_mean_diameter() {
         for lod in [TreeLod::Full, TreeLod::Simplified] {
             for variant in 0..VARIANTS {
-                for fir in [false, true] {
-                    check(ridge_conifer(fir, variant, lod));
+                for species in Species::ALL {
+                    check(tree_mesh(species, variant, lod));
                 }
-                check(tree_mesh(Species::ScotsPine, variant, lod));
-                let mut tree = tree_mesh(Species::Beech, variant, lod);
-                crate::seasons::add_limbs(&mut tree, variant, lod == TreeLod::Full);
-                check(tree);
             }
             for seed in [3, 9] {
                 check(crate::cinema::pine(seed, lod == TreeLod::Simplified));

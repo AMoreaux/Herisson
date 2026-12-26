@@ -37,9 +37,9 @@ use pyren3d_terrain::{
 use super::{now_ms, App};
 use crate::vegetation as page;
 use crate::vegetation_gpu::{
-    DrawCall, DrawKind, DrawUniform, VegInstance, MESH_BLOCK, MESH_CLAST, MESH_CLIFF, MESH_CONIFER,
-    MESH_FLOWER, MESH_IMPOSTOR, MESH_NEVE, MESH_OUTCROP, MESH_SHRUB, MESH_SNAG_FULL,
-    MESH_SNAG_SIMPLE, MESH_TALUS, MESH_TREE_FULL, MESH_TREE_SIMPLE, MESH_TUFT,
+    DrawCall, DrawKind, DrawUniform, VegInstance, MESH_BLOCK, MESH_CLAST, MESH_CLIFF, MESH_FLOWER,
+    MESH_IMPOSTOR, MESH_NEVE, MESH_OUTCROP, MESH_SHRUB, MESH_SNAG_FULL, MESH_SNAG_SIMPLE,
+    MESH_TALUS, MESH_TREE_FULL, MESH_TREE_SIMPLE, MESH_TUFT,
 };
 
 /// Lists are rebuilt when the camera moved this far or turned this much.
@@ -474,11 +474,9 @@ fn slot_info(slot: usize, illustrated: bool) -> (usize, DrawKind, u8) {
             (crate::vegetation_gpu::MESH_NATURE + 4, DrawKind::Block, 0)
         }
         PEBBLE_SLOT => (MESH_CLAST, DrawKind::Block, 0),
-        0..=5 => (MESH_CONIFER + slot, DrawKind::Tree, 0),
-        12..=17 => (MESH_CONIFER + 6 + slot - 12, DrawKind::Tree, 1),
         27..=29 if illustrated => (MESH_OUTCROP + slot - 27, DrawKind::Block, 0),
-        6..=11 => (MESH_TREE_FULL + slot, DrawKind::Tree, 0),
-        18..=23 => (MESH_TREE_SIMPLE + slot - 12, DrawKind::Tree, 1),
+        0..=11 => (MESH_TREE_FULL + slot, DrawKind::Tree, 0),
+        12..=23 => (MESH_TREE_SIMPLE + slot - 12, DrawKind::Tree, 1),
         24 => (MESH_IMPOSTOR, DrawKind::Impostor, 2),
         25 => (MESH_SNAG_FULL, DrawKind::Snag, 0),
         26 => (MESH_SNAG_SIMPLE, DrawKind::Snag, 1),
@@ -1059,16 +1057,22 @@ impl App {
             hi: f32::NEG_INFINITY,
         };
         for p in placed {
+            // Upright trees need neither slope component. Keep the two
+            // signed hundredths losslessly in a single exact f32 integer.
+            let surface = if kind_of_model(p.model) == VegKind::Tree {
+                [
+                    p.crown_diameter,
+                    f32::from(u16::from_le_bytes(p.habit.map(|v| v as u8))),
+                ]
+            } else {
+                p.grad
+            };
             rec.items.push(VegInstance {
                 pos: [p.x as f32, p.z, p.y as f32],
                 a: [p.size, p.yaw, p.shape, 0.0],
                 b: [
-                    if kind_of_model(p.model) == VegKind::Tree {
-                        p.crown_diameter
-                    } else {
-                        p.grad[0]
-                    },
-                    p.grad[1],
+                    surface[0],
+                    surface[1],
                     f32::from(p.rand) / 255.0,
                     f32::from(p.model),
                 ],

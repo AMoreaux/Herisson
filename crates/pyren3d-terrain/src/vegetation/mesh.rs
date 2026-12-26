@@ -1,7 +1,7 @@
 //! Procedural meshes of the elements (US-21), in unit size: a tree is 1
 //! high (scaled by its height), a block or clast 1 across, a névé slab has
 //! radius 1 and thickness 1 (the shader scales by the instance). Each
-//! vertex carries `part`: 0 wood or stone, 1 foliage (tinted, swaying); for
+//! vertex carries `part`: −1 branch, 0 trunk or stone, 1 foliage (tinted, swaying); for
 //! a névé, 1 on the top and 0 on the buried rim.
 //!
 //! Full trees stay under 1 500 triangles, simplified ones under 120.
@@ -212,19 +212,27 @@ fn rng_for(salt: u64) -> CandidateRng {
 /// on a slope never floats.
 pub const TRUNK_SINK: f32 = 0.06;
 
-/// Base, width and bend of six silhouettes. The same profile drives the
-/// two meshes. The billboard shader uses the same base and diameter.
-pub fn ridge_conifer(fir: bool, variant: u8, lod: TreeLod) -> VegMesh {
-    let mut rng = rng_for(0xC4E7 + u64::from(variant) + 3 * u64::from(fir));
-    let full = lod == TreeLod::Full;
-    let (base, radius, bend) = match (fir, variant) {
+fn ridge_profile(fir: bool, variant: u8) -> (f32, f32, f32) {
+    match (fir, variant) {
         (true, 0) => (0.09, 0.22, 0.012),
         (true, 1) => (0.18, 0.155, -0.028),
         (true, _) => (0.24, 0.205, 0.04),
         (false, 0) => (0.16, 0.26, -0.065),
         (false, 1) => (0.27, 0.295, 0.10),
         (false, _) => (0.38, 0.315, -0.145),
-    };
+    }
+}
+
+/// Inner leader of six silhouettes. The same profile drives the
+/// two meshes. The billboard shader uses the same base and diameter.
+pub fn ridge_conifer(fir: bool, variant: u8, lod: TreeLod) -> VegMesh {
+    leader(fir, variant, lod).finish(Some(([0., 0.55, 0.], 0.18)))
+}
+
+fn leader(fir: bool, variant: u8, lod: TreeLod) -> VegMesh {
+    let mut rng = rng_for(0xC4E7 + u64::from(variant) + 3 * u64::from(fir));
+    let full = lod == TreeLod::Full;
+    let (base, radius, bend) = ridge_profile(fir, variant);
     let mut m = VegMesh::default();
     m.frustum(
         [0.; 2],
@@ -311,134 +319,11 @@ pub fn ridge_conifer(fir: bool, variant: u8, lod: TreeLod) -> VegMesh {
         let height = v.position[1].max(0.);
         v.position[0] += bend * height * height;
     }
-    m.finish(Some(([0., 0.55, 0.], 0.18)))
+    m
 }
 
-/// One tree model.
-pub fn tree_mesh(species: Species, variant: u8, lod: TreeLod) -> VegMesh {
-    let mut rng = rng_for(0x7EE0 + species as u64 * 16 + u64::from(variant));
-    let v = f32::from(variant);
-    let mut m = VegMesh::default();
-    let full = lod == TreeLod::Full;
-    let (trunk_sides, crown_sides) = if full { (8, 14) } else { (4, 7) };
-    let y0 = -TRUNK_SINK;
-    match species {
-        Species::Fir | Species::HookPine => {
-            let hook = species == Species::HookPine;
-            let (crown_base, radius, tiers) = if hook {
-                (0.12 + 0.03 * v, 0.17 + 0.02 * v, 8 + variant as u32)
-            } else {
-                (0.16 + 0.02 * v, 0.2 - 0.015 * v, 9 + variant as u32)
-            };
-            m.frustum(
-                [0.0, 0.0],
-                y0,
-                0.016,
-                0.5,
-                0.008,
-                trunk_sides,
-                0.0,
-                0.0,
-                &mut rng,
-            );
-            if full {
-                let span = 1.0 - crown_base;
-                for t in 0..tiers {
-                    let f = t as f32 / tiers as f32;
-                    let base = crown_base + span * f * 0.92;
-                    let r = radius * (1.0 - f).powf(if hook { 0.8 } else { 0.95 }) + 0.02;
-                    let h = span * (0.2 + 0.08 * (1.0 - f));
-                    let off = if hook {
-                        0.015 * (rng.next_f32() - 0.5)
-                    } else {
-                        0.0
-                    };
-                    m.frustum(
-                        [off, off],
-                        base,
-                        r,
-                        (base + h).min(1.0),
-                        0.0,
-                        crown_sides,
-                        1.0,
-                        0.35,
-                        &mut rng,
-                    );
-                }
-            } else {
-                m.frustum(
-                    [0.0, 0.0],
-                    crown_base,
-                    radius,
-                    1.0,
-                    0.0,
-                    crown_sides,
-                    1.0,
-                    0.25,
-                    &mut rng,
-                );
-            }
-            m.finish(Some(([0.0, 0.55, 0.0], 0.35)))
-        }
-        Species::Beech | Species::ScotsPine => {
-            let pine = species == Species::ScotsPine;
-            let trunk_top = if pine { 0.78 } else { 0.55 };
-            m.frustum(
-                [0.0, 0.0],
-                y0,
-                if pine { 0.016 } else { 0.02 },
-                trunk_top,
-                0.01,
-                trunk_sides,
-                0.0,
-                0.0,
-                &mut rng,
-            );
-            let (cy, rx, ry) = if pine {
-                (0.84, 0.2 + 0.02 * v, 0.12)
-            } else {
-                (0.66, 0.3 + 0.03 * v, 0.3)
-            };
-            if full {
-                let clumps = if pine {
-                    4 + variant as u32
-                } else {
-                    6 + variant as u32
-                };
-                for i in 0..clumps {
-                    let a = i as f32 / clumps as f32 * std::f32::consts::TAU + rng.next_f32();
-                    let d = if i == 0 {
-                        0.0
-                    } else {
-                        0.45 + 0.25 * rng.next_f32()
-                    };
-                    let s = 0.55 + 0.25 * rng.next_f32();
-                    let lift = (rng.next_f32() - 0.4) * ry * 0.8;
-                    m.blob(
-                        [a.cos() * rx * d, cy + lift, a.sin() * rx * d],
-                        [rx * s, ry * s * 1.1, rx * s],
-                        6,
-                        10,
-                        1.0,
-                        0.18,
-                        &mut rng,
-                    );
-                }
-            } else {
-                m.blob(
-                    [0.0, cy, 0.0],
-                    [rx, ry * 1.15, rx],
-                    4,
-                    7,
-                    1.0,
-                    0.1,
-                    &mut rng,
-                );
-            }
-            m.finish(Some(([0.0, cy, 0.0], 0.55)))
-        }
-    }
-}
+mod branches;
+pub use branches::tree_mesh;
 
 /// A dead pine: a bare trunk with a few broken branches.
 pub fn snag_mesh(lod: TreeLod) -> VegMesh {
@@ -690,6 +575,34 @@ mod tests {
     }
 
     #[test]
+    fn winter_forks_keep_separate_wood_triangles_at_both_distances() {
+        for variant in 0..3 {
+            for lod in [TreeLod::Full, TreeLod::Simplified] {
+                let tree = tree_mesh(Species::Beech, variant, lod);
+                // The winter shader discards every leaf vertex. Mixing parts
+                // within a triangle would stretch a limb to the clip plane.
+                let mut outer_faces = 0;
+                for face in tree.indices.chunks_exact(3) {
+                    let vertices =
+                        [face[0], face[1], face[2]].map(|i| tree.vertices[usize::from(i)]);
+                    assert!(vertices.iter().all(|v| v.part == vertices[0].part));
+                    if vertices[0].part < 0. {
+                        let [a, b, c] = vertices.map(|v| glam::Vec3::from(v.position));
+                        assert!((b - a).cross(c - a).length_squared() > 0.);
+                        if vertices
+                            .iter()
+                            .any(|v| v.position[0].hypot(v.position[2]) > 0.1)
+                        {
+                            outer_faces += 1;
+                        }
+                    }
+                }
+                assert!(outer_faces >= 7);
+            }
+        }
+    }
+
+    #[test]
     fn trees_stay_within_their_triangle_budgets() {
         for species in Species::ALL {
             let mut shapes = Vec::new();
@@ -722,11 +635,17 @@ mod tests {
                     .fold(f32::MAX, f32::min);
                 assert!((0.9..=1.05).contains(&top), "{top}");
                 assert!(bottom < 0.0);
-                // Side normals point away from the trunk axis.
+                // Each full tree has real, tapered limbs beyond the trunk.
+                assert!(full
+                    .vertices
+                    .iter()
+                    .any(|v| v.part < 0. && v.position[0].hypot(v.position[2]) > 0.1));
+                assert_eq!(full, tree_mesh(species, variant, TreeLod::Full));
+                // Foliage normals face outwards. A limb has its own axis.
                 let side: Vec<_> = full
                     .vertices
                     .iter()
-                    .filter(|v| v.position[0].hypot(v.position[2]) > 0.01)
+                    .filter(|v| v.part > 0.5 && v.position[0].hypot(v.position[2]) > 0.01)
                     .collect();
                 let outward = side
                     .iter()

@@ -6,8 +6,8 @@
 // One instanced draw per model × LOD band. The vertex stage computes the
 // band weights of `pyren3d_terrain::vegetation::lod` (cross-fades with 3 %
 // hysteresis from the instance's band state), the fade near the camera and
-// the thinning by height above ground; the fragment stage dithers with a
-// Bayer 4 × 4 pattern (complementary for the band fading in) and lights
+// the thinning by height above ground. Trees switch as whole instances,
+// rocks and snow use a Bayer pattern. The fragment stage lights
 // like the terrain: sun, sky, bounce, received cast shadows, haze. No
 // hillshade on the elements.
 
@@ -37,7 +37,7 @@ struct VegIn {
     // size, yaw, shape, LOD state
     @location(4) inst_a: vec4<f32>,
     // ground gradient east and north, random, model. Trees store crown diameter
-    // in x (metres, zero for procedural trees).
+    // in x (metres, zero for procedural trees), packed habit in y.
     @location(5) inst_b: vec4<f32>,
     @location(6) inst_tint: vec4<f32>,
 }
@@ -47,12 +47,15 @@ struct VegOut {
     @location(0) world: vec3<f32>,
     @location(1) normal: vec3<f32>,
     @location(2) color: vec3<f32>,
-    // x fade-in alpha (complementary pattern), y fade-out alpha.
-    @location(3) fade: vec2<f32>,
+    // Single-band ground geometry only.
+    @location(3) fade: f32,
     // Unit-space x, y, the model id, the part (1 foliage).
     @location(4) local: vec4<f32>,
     // Stem radius in crown diameters for surveyed trees, zero otherwise.
     @location(5) @interpolate(flat) stem: f32,
+    // Insertion, branch lift, yaw, model. Perspective interpolation of
+    // model 6 can round it below 6 and paint dark fir pixels on a beech.
+    @location(6) @interpolate(flat) tree: vec4<f32>,
 }
 
 fn veg_fade_width(t: f32) -> f32 {
@@ -103,6 +106,7 @@ fn vs_veg(in: VegIn) -> VegOut {
     let count = i32(veg.info.z + 0.5);
     let size = in.inst_a.x;
     let state = in.inst_a.w;
+    let woody = kind == 0 || kind == 1 || kind == 5;
     let diameter = in.inst_b.x;
     let measured = (kind == 0 || kind == 5) && diameter > 0.;
     if measured {
@@ -120,16 +124,27 @@ fn vs_veg(in: VegIn) -> VegOut {
     if (band < count) {
         fade_out = 1.0 - veg_crossing(d, veg_threshold(band, size), f32(band), state);
     }
+    // A stable threshold per stem covers both sides of each crossing.
+    // Use yaw, independent of the random byte reserved for density. The
+    // old screen-space mask left holes wherever the two outlines differed.
+    let cut = 0.001 + 0.998*fract(in.inst_a.y*1.59154943);
+    if woody {
+        fade_in = select(0.,1.,cut >= 1.-fade_in);
+        fade_out = select(0.,1.,cut < fade_out);
+    }
     // No collision: whatever is closer than 2 m fades out by 0.8 m.
     let ground_detail = material >= 2 && size < 0.85;
     fade_out *= select(smoothstep(VEG_NEAR_FROM, VEG_NEAR_TO, d),smoothstep(0.2,0.65,d),ground_detail);
-    if veg.runner.w > 1.5 && (kind == 0 || kind == 1 || kind == 5) {
+    if veg.runner.w > 1.5 && woody {
         // Fade the whole tree as its crown approaches the lens. Using
         // the base alone leaves a camera above the trail inside the fir.
         let eye = frame.camera_pos.xyz;
         let trunk = vec3<f32>(base.x,clamp(eye.y,base.y,base.y+size),base.z);
         let clearance = distance(eye,trunk) - select(0.26*size,0.5*diameter,measured);
         fade_out *= smoothstep(0.7,2.4,clearance);
+    }
+    if woody {
+        fade_out = select(0.,1.,cut < fade_out);
     }
     // The torso fade misses low blocks at the shins. Fade the entire
     // overlapping stone rather than cutting a hole through its face.
@@ -160,7 +175,7 @@ fn vs_veg(in: VegIn) -> VegOut {
     }
     if (thin || in_stream || fade_in <= 0.0 || fade_out <= 0.0) {
         out.clip = vec4<f32>(2.0, 2.0, 2.0, 1.0);
-        out.fade = vec2<f32>(0.0);
+        out.fade = 0.;
         return out;
     }
 
@@ -179,11 +194,17 @@ fn vs_veg(in: VegIn) -> VegOut {
     if beech {
         bare = smoothstep(0.22,0.98,season_at(base.y).w + (in.inst_b.z-0.5)*0.04);
     }
-    // Avoid drawing degenerate limbs or wind-driven leaf slivers.
-    if beech && ((in.part < 0. && bare <= 0.) || (kind == 0 && in.part > 0.5 && bare >= 1.)) {
+    // Keep the forked skeleton visible all year.
+    if beech && kind == 0 && in.part > 0.5 && bare >= 1. {
         out.clip = vec4<f32>(2.,2.,2.,1.);
         return out;
     }
+    // Two signed bytes in hundredths of the height (CHM2 palette).
+    var habit = vec2<f32>(0.);
+    if measured {
+        habit = unpack4x8snorm(u32(in.inst_b.y)).xy*1.27;
+    }
+    out.tree = vec4<f32>(habit, in.inst_a.y, model);
     if (kind == 5) {
         // Impostor: a quad turned toward the camera around the vertical.
         let to_cam = normalize(vec2<f32>(frame.camera_pos.x - base.x, frame.camera_pos.z - base.z) + vec2<f32>(1.0e-4, 0.0));
@@ -207,10 +228,16 @@ fn vs_veg(in: VegIn) -> VegOut {
         out.color = tint;
     } else {
         var p = in.position;
-        if beech && in.part < 0. {
-            // Ease the limbs outward as the first gaps open in the crown.
-            p.x *= smoothstep(0.,0.22,bare);
-            p.z *= smoothstep(0.,0.22,bare);
+        // A negative part marks either a procedural limb or a colour-packed
+        // root of the photo pine. Only the former follows the crown.
+        let root = material == 1 && in.part < 0.;
+        if measured && !root {
+            // Warp vertically. Foot, leader and horizontal span stay fixed.
+            // Distance is measured in crown radii before the LiDAR scaling.
+            let r = p.xz*(2.*veg.params.w);
+            let bias = habit.x + habit.y*min(1.,dot(r,r));
+            let h = clamp(p.y,0.,1.);
+            p.y += 4.*h*(1.-h)*bias;
         }
         if beech && in.part > 0.5 {
             p = mix(p,vec3<f32>(0.,0.65,0.),bare);
@@ -260,9 +287,9 @@ fn vs_veg(in: VegIn) -> VegOut {
             if measured {
                 // Use the uploaded mesh's own width, even across a LOD fade.
                 // Keep bark thickness and roots, move the top ring with the
-                // leaning crown. Negative beech parts are its bare limbs.
+                // leaning crown. Negative parts are the branches.
                 let scale = diameter * veg.params.w / size;
-                if in.part > 0. || (beech && in.part < 0.) {
+                if in.part != 0. && !root {
                     p.x *= scale;
                     p.z *= scale;
                     n.y *= scale;
@@ -337,10 +364,16 @@ fn vs_veg(in: VegIn) -> VegOut {
         world += vec3<f32>(shift.x,-0.42*dot(offset,offset)*size*h*h,shift.y);
         n = normalize(n+vec3<f32>(offset.x,0.,offset.y)*h*0.42);
     }
+    // The other plants have only one mesh. Taper each whole clump back
+    // toward its root near the range limit, including its wind offset.
+    if kind == 6 {
+        world = mix(base,world,smoothstep(0.,1.,fade_out));
+        fade_out = 1.;
+    }
     out.clip = frame.view_proj * vec4<f32>(world, 1.0);
     out.world = world;
     out.normal = n;
-    out.fade = vec2<f32>(select(1.0, fade_in, band > 0), fade_out);
+    out.fade = fade_out;
     out.local = vec4<f32>(in.position.x, in.position.y, model, in.part);
     if kind == 2 { out.local.x = in.part; }
     if kind == 5 {
@@ -404,20 +437,17 @@ fn vs_veg(in: VegIn) -> VegOut {
 @fragment
 fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     if frame.passage.w > 0. && distance(in.world,frame.camera_pos.xyz)<7. { discard; }
-    let b = veg_bayer(in.clip.xy);
-    // Band fading in: the complementary pixels of the one fading out.
-    if (in.fade.x < 0.999 && b < 1.0 - in.fade.x) {
-        discard;
-    }
-    if (b >= in.fade.y) {
-        discard;
-    }
     let kind = i32(veg.info.x + 0.5);
+    var cut = 0.5;
+    if kind >= 2 && kind <= 4 {
+        cut = veg_bayer(in.clip.xy);
+        if cut >= in.fade { discard; }
+    }
     if kind == 6 && ((frame.camp.y>0. && distance(in.local.xy,frame.camp.xz)<0.85) ||
         (frame.lantern.y>0. && distance(in.local.xy,frame.lantern.xz)<0.85)) {discard;}
     // US-22: no collision with the runner, so trees and blocks fade around
     // its torso and in the cylinder between the camera and its bust, with
-    // the same dithered law as the fade near the camera. Scree and névés
+    // a continuous cutout through wood and leaves. Scree and névés
     // (kinds 3 and 4) keep their place.
     if (veg.runner.w > 0.5 && kind != 3 && kind != 4) {
         let torso = veg.runner.xyz;
@@ -427,13 +457,14 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
         let u = clamp(dot(in.world - eye, axis) / max(dot(axis, axis), 1.0e-4), 0.0, 1.0);
         let off = distance(in.world, eye + axis * u);
         keep = min(keep, smoothstep(VEG_CYLINDER_INNER, VEG_CYLINDER_OUTER, off));
-        if (b >= keep) {
+        if (cut >= keep) {
             discard;
         }
     }
     let view_dir = normalize(frame.camera_pos.xyz - in.world);
     var n = normalize(in.normal);
     var color = in.color;
+    let model = in.tree.w;
     var crown = kind == 0 && in.local.w > 0.5;
     let material = i32(veg.thresholds.w);
     if material == 1 && crown {
@@ -445,7 +476,7 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
         let arc = x*x*(0.053+0.026*sin(v*15.));
         let row = (v-x*0.21-arc)*18.+select(0.,0.46,u>0.);
         let fan = fract(row)-0.5;
-        let variation = fract(0.618*floor(row)+in.local.z*0.73);
+        let variation = fract(0.618*floor(row)+model*0.73);
         let span = max(0.05,1.-0.86*v*v)*(0.57+0.48*variation);
         let needle = sin((118.+variation*42.)*x+fan*5.+variation*18.);
         let barb = sin(213.*x-abs(fan)*9.+variation*33.);
@@ -457,8 +488,13 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
     if (kind == 5) {
         // Silhouette of the species, lit with a rounded fake normal.
         let x = in.local.x;
-        let y = in.local.y;
-        let species = floor(in.local.z / 3.0 + 0.01);
+        // Invert h + 4*bias*h*(1-h) for the billboard. This form is
+        // well-conditioned even when the taxon has no vertical offset.
+        let bias = in.tree.x + in.tree.y*min(1.,4.*x*x);
+        let a = 1.+4.*bias;
+        let y = 2.*in.local.y/(a+sqrt(max(0.,a*a-16.*bias*in.local.y)));
+        let phase = in.tree.z;
+        let species = floor(model / 3.0 + 0.01);
         var inside = false;
         var nx = 0.0;
         var trunk = false;
@@ -468,21 +504,18 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             let h = clamp((y-start)/(1.-start),0.,1.);
             let pine = species < 0.5;
             let taper = select(1.-h,1.-h*h,pine);
-            let tier = fract(h*select(4.,3.,pine));
-            let radius = 0.5*taper*(1.-0.38*tier);
-            let bend = select(0.06,0.18,pine)*h*h*sin(2.4*in.local.z-1.);
+            let bend = select(0.06,0.17,pine)*h*h*sin(phase);
+            let side = select(-1.,1.,x>bend);
+            let tier = fract(h*select(6.,4.5,pine)+side*0.19+0.22*phase);
+            let edge = 0.71+0.29*(1.-abs(2.*tier-1.));
+            let radius = 0.54*taper*edge*(0.95+0.07*sin(phase+side*h*14.));
             inside = y > start && abs(x-bend) < radius;
             nx = (x-bend)/max(radius,0.02);
         } else {
-            var cy = 0.66;
-            var ry = 0.32;
-            if (species > 2.5) {
-                cy = 0.84;
-                ry = 0.15;
-            }
-            let e = vec2<f32>(x / 0.5, (y - cy) / ry);
-            let r = length(e) + 0.05 * sin(atan2(e.y, e.x) * 7.0 + in.local.z);
-            inside = r < 1.0;
+            let cy = select(0.67,0.81,species > 2.5);
+            let e = vec2<f32>(x * 2., (y - cy) / (1.-cy));
+            let lobes = sin(15.*x+phase)*cos(8.*e.y-phase);
+            inside = dot(e,e) < 0.91+0.23*lobes;
             nx = e.x;
         }
         // A forked silhouette replaces the distant crown in winter.
@@ -494,7 +527,7 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             trunk = (y < 0.93 && abs(x)<stem*(0.023/0.035)) || (abs(x)<0.42 && fork < 0.025);
         }
         if (!inside) {
-            trunk = trunk || (y < 0.6 && abs(x) < stem);
+            trunk = trunk || (y < 0.74 && abs(x) < stem);
             if (!trunk) {
                 discard;
             }
@@ -521,11 +554,11 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             color = color * mix(0.6, 1.0, clamp(in.local.y * 1.25, 0.0, 1.0));
         }
     }
-    let beech = in.local.z >= 6. && in.local.z < 9.;
+    let beech = model >= 6. && model < 9.;
     var leaf_tone = vec3<f32>(1.);
     if crown {
         // Three variants per species. Only beech (6..8) sheds its leaves.
-        leaf_tone = canopy(season_at(in.world.y),select(0.,1.,beech),fract(in.local.z*0.618));
+        leaf_tone = canopy(season_at(in.world.y),select(0.,1.,beech),fract(model*0.618));
     }
     let sun = normalize(frame.sun_dir.xyz);
     let ndl = dot(n, sun);
@@ -589,21 +622,21 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             if kind == 2 && dist < 75. {
                 painted *= mix(vec3<f32>(1.),mineral_tint(in.world,pixel),1.-smoothstep(12.,75.,dist));
             }
-        } else if (kind == 0 || kind == 5) && (crown || !beech || frame.cloud_sheet.w < 0.5) {
+        } else if (kind == 0 || kind == 5) && crown {
             // Alternating whorls on the simpler pine meshes give way to the
             // silhouette at distance. Keep trunks and hardwoods distinct.
-            let whorl = fract(in.local.y*5.0+in.local.z*0.16+0.42*in.local.x);
-            let pine = in.local.z < 6.0 && (kind == 5 || in.local.w > 0.5);
+            let whorl = fract(in.local.y*5.0+model*0.16+0.42*in.local.x);
+            let pine = model < 6.0 && (kind == 5 || in.local.w > 0.5);
             let tiers = select(1.0,0.88+0.24*smoothstep(0.2,0.7,whorl),pine);
             let tips = smoothstep(0.12,0.91,in.local.y);
             let green = mix(vec3<f32>(0.013,0.034,0.048),vec3<f32>(0.024,0.121,0.098),tips);
-            let variation = fract(in.local.z*0.618);
+            let variation = fract(model*0.618);
             let edge = smoothstep(1770.0,2260.0,in.world.y);
             let needles = mix(vec3<f32>(0.64,0.81,1.0),vec3<f32>(1.37,1.22,0.62),variation);
             let foliage = mix(needles,vec3<f32>(1.55,1.18,0.76),0.50*edge);
             let tint = mix(vec3<f32>(0.33,0.39,0.57),vec3<f32>(1.0),day);
             painted = green*tint*foliage + color*warm*(0.32+plane*beam*1.72);
-            if in.local.z < 6. {
+            if model < 6. {
                 // Dark lower boughs, light-catching upper planes. Use the
                 // same height ramp for the distant camera-facing trees.
                 let high = smoothstep(0.17,0.98,in.local.y);
@@ -613,6 +646,12 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
                 painted = needles_lit+green*(0.41+0.25*high);
             }
             painted *= leaf_tone*mix(1.0,tiers,1.0-smoothstep(80.0,250.0,dist));
+            if kind == 0 {
+                // Relieve the interior of a crown against the lit ends of its boughs.
+                let face = facet*inverseSqrt(max(1.e-16,dot(facet,facet)));
+                let up = select(-face.y,face.y,dot(face,n)>0.);
+                painted *= 0.91+0.22*up+0.09*n.y;
+            }
         } else if kind == 4 {
             painted = mix(vec3<f32>(0.25,0.30,0.43),warm,0.2+0.8*plane*beam);
         }
@@ -627,7 +666,7 @@ fn fs_veg(in: VegOut) -> @location(0) vec4<f32> {
             let cut = cut_light(dot(select(-face,face,dot(face,n)>0.),sun),beam);
             if kind == 2 || kind == 3 {
                 painted = mix(painted,cut_stone(cut),0.94*diorama());
-            } else if (kind == 0 && crown && !beech) || kind == 5 {
+            } else if (kind == 0 || kind == 5) && crown && !beech {
                 let fir = mix(vec3<f32>(0.009,0.034,0.042),vec3<f32>(0.092,0.26,0.145),cut);
                 let grove = mix(fir,vec3<f32>(0.043,0.146,0.12),
                     0.68*smoothstep(85.,420.,distance(frame.camera_pos.xyz,in.world)));

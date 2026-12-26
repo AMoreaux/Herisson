@@ -22,9 +22,9 @@ already on the orthophoto is not drawn twice.
 | Switch, density, V key, seeded random numbers, smoothstep, z_eff | `vegetation/mod.rs` |
 | Orthophoto classification | `vegetation/photo.rs` |
 | Placement, exclusion corridors | `vegetation/place.rs` |
-| LOD bands, dithered fades, hysteresis, mode factors, height visibility | `vegetation/lod.rs` |
+| LOD bands, crossing weights, hysteresis, mode factors, height visibility | `vegetation/lod.rs` |
 | Frame-time p90, regulator, 1 500 ↔ 3 000 m range | `vegetation/regulator.rs` |
-| Procedural meshes | `vegetation/mesh.rs` |
+| Procedural meshes | `vegetation/mesh.rs`, `vegetation/mesh/branches.rs` |
 | OSM areas (water, glacier, scree, rock, forest, roads) | `crates/pyren3d-terrain/src/osm_areas.rs` |
 | Frame loop: plan, generation, snapping, LOD lists, draws, info hook | `crates/pyren3d-viewer/src/app_vegetation.rs` |
 | Pipeline, instance buffer | `vegetation_gpu.rs`, `vegetation.wgsl` |
@@ -139,9 +139,32 @@ des hauteurs à ±1 m. La médiane globale vaut 8 m. La quantification à
 25 cm est un choix de stockage. La densité des retours, la concurrence entre
 cimes et les limites du masque de végétation affectent la précision.
 
-La palette conserve 20 noms d’essences et 8 groupes, chacun avec une teinte.
-Les taxons partagent quatre familles de maillages (pin à crochets, sapin,
-hêtre et pin sylvestre). Le [calibrage](../crates/pyren3d-viewer/src/crown.rs)
+Les 20 essences et les 8 groupes de la palette ont chacun une teinte et un
+[port](../crates/pyren3d-terrain/src/vegetation/canopy.rs). Deux coefficients
+règlent la hauteur de départ des branches et le relèvement ou la retombée
+de leurs extrémités. Par exemple, le noisetier se ramifie bas, le peuplier
+noir se redresse et le bouleau verruqueux retombe. Ces choix de dessin
+sont des approximations. Le LiDAR ne mesure pas le port de chaque sujet.
+
+Les [maillages](../crates/pyren3d-terrain/src/vegetation/mesh/branches.rs)
+partagent quatre structures à trois variantes. Les pins à crochets ont une
+flèche courbe et des rameaux ascendants, les sapins des branches étagées
+et retombantes. Les pins sylvestres portent des bouquets aplatis en haut
+du tronc. Les feuillus gardent leurs fourches quand les feuilles tombent.
+Le modèle proche ajoute les rameaux secondaires. Le modèle intermédiaire
+garde les axes principaux du houppier. En Réaliste, les conifères du mode
+détaillé conservent leurs plans d’aiguilles et reprennent le port du taxon.
+
+Le jeu transmet ces deux coefficients avec chaque arbre sans ajouter
+d’appel de dessin. À une hauteur relative `h`, la déformation verticale
+vaut `4 h (1 − h) (insertion + port × r²)` où `r` est la distance à l’axe
+en rayons de couronne, plafonnée à 1. Le pied et la cime restent fixes.
+La silhouette lointaine applique la formule inverse dans le plan de vue.
+Le shader transmet l’identifiant du modèle sans interpolation pour qu’un
+arrondi à la limite entre deux familles ne change pas la teinte de certains
+pixels du feuillage.
+
+Le [calibrage](../crates/pyren3d-viewer/src/crown.rs)
 évalue l’envergure moyenne du feuillage dans 16 orientations pour chaque
 variante et niveau de détail. Le shader redimensionne le feuillage et les
 branches en conservant la hauteur et l’épaisseur du tronc. Le diamètre suit
@@ -322,11 +345,14 @@ tiles, nearest first, the old elements staying until replaced.
 | Clasts | volume to 70 m, then draped (flattened) to 120 m |
 | Névés | volume to 500 m, then draped to 1 500 m |
 
-* Vol × 0.8, Carte × 0.7 on every distance. Cross-fade over 10 % of each
-  threshold (at least 5 m) with complementary Bayer 4 × 4 dithers (no pixel
-  drawn twice, none left empty); hysteresis ± 3 %: each instance keeps its
-  band and changes it only outside both fade windows, so the change shows
-  nothing.
+* Vol × 0.8 and Carte × 0.7 scale every distance. Each transition spans
+  10 % of the threshold (at least 5 m) with ±3 % hysteresis. A stable value
+  derived from each tree’s orientation selects one whole tree or snag across
+  adjacent bands. Both bands use the same value and complementary comparisons.
+  This prevents the dotted outlines left by the former screen-space mask where
+  the two meshes did not overlap. Individual switches can be visible in motion.
+  Meadow plants shrink toward their roots at the range limit. Rocks and legacy
+  snow patches retain their 4 × 4 Bayer mask.
 * Near the camera elements fade between 2.0 m and 0.8 m (no collision,
   decision 16). They are invisible to picking and to « Voler jusqu'ici »
   (both read the heightmap).
