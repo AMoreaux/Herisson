@@ -177,7 +177,13 @@ fn vs_veg(in: VegIn) -> VegOut {
     if veg.runner.w > 1.5 && (kind == 2 || kind == 3) && size > 0.12 {
         let feet = veg.runner.xyz - vec3<f32>(0., 1.3, 0.);
         let clearance = distance(base.xz, feet.xz) - min(0.6 * size, 1.6);
-        let proximity = 1. - smoothstep(0.38, 0.85, clearance);
+        // Preserve the tread under the boots and the shoulder of an
+        // adjacent boulder. Still fade anything crossing the torso.
+        var proximity = 1. - smoothstep(0.38, 0.85, clearance);
+        if kind == 2 && size <= 0.38 { proximity = 0.; }
+        if kind == 2 && size > 1.3 && size <= 3.1 {
+            proximity = 1. - smoothstep(-0.02,0.13,clearance);
+        }
         let level = 1. - smoothstep(0.7, 1.3, abs(base.y - feet.y) - size);
         fade_out *= 1. - proximity * level * smoothstep(0.12, 0.24, size);
     }

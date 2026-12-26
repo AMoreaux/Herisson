@@ -22,6 +22,25 @@ fn sip() -> StorageAction {
     }
 }
 
+#[test]
+fn the_bite_is_filmed_from_the_side_opposite_the_grip() {
+    for hand in [0, 1] {
+        let drink = StorageAction {
+            hand: Some(hand),
+            ..sip()
+        };
+        let eat = StorageAction {
+            gesture: Eat,
+            id: "clif-bar-chocolate-chip",
+            ..drink
+        };
+        let side = if hand == 0 { 1. } else { -1. };
+        assert_eq!(Handling::from_event((drink, 0.5)).detail(), Some(side));
+        assert_eq!(Handling::from_event((eat, 0.5)).detail(), Some(-side));
+        assert!(Handling::from_event((eat, 0.94)).detail().is_none());
+    }
+}
+
 fn rig() -> Rig {
     Rig::from_glb(&parse_glb(include_bytes!("../../../../assets/runner.glb")).unwrap()).unwrap()
 }
@@ -456,4 +475,137 @@ fn the_sip_follows_the_enlarged_face_and_a_bite_opens_the_lips() {
     };
     assert!(opening(0.45) > opening(0.53) + 0.4);
     assert!((opening(0.99) - 1.).abs() < 1e-5);
+}
+
+#[test]
+fn the_screw_cap_rotates_lifts_and_returns_on_either_side() {
+    let rig = rig();
+    let mut wardrobe = model();
+    let look = Outfit::adventure(&run().rt, false, OUTFIT, &Pack::default());
+    let neck = Vec3::Y * (0.43 * (0.14 + 0.102 * 1.3) - 0.0167);
+    let pivot = neck + Vec3::Y * 0.012;
+    for hand in 0..2 {
+        let action = StorageAction {
+            id: "quechua-ecozen-100-800",
+            hand: Some(hand),
+            ..sip()
+        };
+        let mut prepared = look;
+        Handling::from_event((action, 0.)).prepare(&mut prepared);
+        let mut skin = [Mat4::IDENTITY.to_cols_array(); JOINTS];
+        let mesh = wardrobe.update(prepared, &mut skin, |_, _| 0.).unwrap();
+        assert!(mesh.joints.iter().any(|j| j[0] == storage::COVER as u8));
+        for t in [0.12, 0.28, 0.54, 0.92] {
+            let (mouth, joints) = sample(
+                &rig,
+                &mut wardrobe,
+                look,
+                Handling::from_event((action, t)),
+                0.43,
+            );
+            let cap = joints[storage::COVER];
+            let bottle = joints[ITEM];
+            if t == 0.54 {
+                let other =
+                    joints[wardrobe.hands[1 - hand]].transform_point3(Rig::grip_anchor(hand == 1));
+                assert!(cap.transform_point3(pivot).distance(other) < 0.001);
+                assert!(bottle.transform_point3(neck).distance(mouth) < 0.003);
+            } else if t == 0.28 {
+                assert!(cap.x_axis.distance(bottle.x_axis) > 0.9);
+                let rise = cap
+                    .transform_point3(pivot)
+                    .distance(bottle.transform_point3(pivot));
+                assert!((0.004..0.024).contains(&rise));
+            } else {
+                assert!(cap.abs_diff_eq(bottle, 0.0001));
+            }
+        }
+    }
+}
+
+#[test]
+fn the_bar_is_unwrapped_in_two_bites_then_the_empty_wrapper_goes_to_the_hip() {
+    let rig = rig();
+    let mut wardrobe = model();
+    let look = Outfit::adventure(&run().rt, false, OUTFIT, &Pack::default());
+    let action = StorageAction {
+        gesture: Eat,
+        id: "clif-bar-chocolate-chip",
+        ..sip()
+    };
+    let mut at = |t| {
+        sample(
+            &rig,
+            &mut wardrobe,
+            look,
+            Handling::from_event((action, t)),
+            0.31,
+        )
+        .1
+    };
+    let [closed, first, second, empty, stowed] = [0.18, 0.45, 0.54, 0.82, 0.96].map(&mut at);
+    assert_eq!(closed[storage::COVER], closed[ITEM]);
+    assert!(first[storage::COVER].w_axis.distance(first[ITEM].w_axis) > 0.06);
+    assert!((first[storage::BITE].x_axis.length() - 1.).abs() < 0.001);
+    assert!((second[storage::BITE].x_axis.length() - 0.58).abs() < 0.001);
+    assert!(empty[storage::BITE].x_axis.length() < 0.001);
+    assert!(empty[ITEM].w_axis.y < 1.2 && empty[ITEM].x_axis.length() > 0.99);
+    assert!(stowed[ITEM].x_axis.length() < 0.001);
+    assert_eq!(at(0.54)[storage::BITE], second[storage::BITE]);
+}
+
+#[test]
+fn a_glance_precedes_the_pocket_reach() {
+    let rig = rig();
+    let mut wardrobe = model();
+    let look = Outfit::adventure(&run().rt, false, OUTFIT, &Pack::default());
+    let action = StorageAction {
+        source: "flaskright",
+        slot: "flaskright",
+        hand: Some(1),
+        ..sip()
+    };
+    let [rest, glance] = [0., 0.04].map(|t| {
+        sample(
+            &rig,
+            &mut wardrobe,
+            look,
+            Handling::from_event((action, t)),
+            0.31,
+        )
+        .1
+    });
+    assert_ne!(rest[wardrobe.head as usize], glance[wardrobe.head as usize]);
+    for hand in wardrobe.hands {
+        assert_eq!(rest[hand], glance[hand]);
+    }
+}
+
+#[test]
+fn straps_and_tools_follow_the_pack_at_rest_and_yield_to_storage() {
+    let wardrobe = model();
+    let mut run = run();
+    let mut pack = Pack::default();
+    change(&mut pack, &mut run, "buy", "sac-rando-20", "worn");
+    let mut look = Outfit::adventure(&run.rt, false, OUTFIT, &pack);
+    let mut joints = [Mat4::IDENTITY.to_cols_array(); JOINTS];
+    joints[BAG] = Mat4::from_rotation_y(0.35).to_cols_array();
+    wardrobe.sway(look, &mut joints, 0.89, 1.);
+    assert_ne!(joints[STRAPS], joints[BAG]);
+    assert_ne!(joints[FLAP], joints[BAG]);
+    assert_ne!(joints[FLAP], joints[STRAPS]);
+    wardrobe.sway(look, &mut joints, 0.89, 0.);
+    assert_eq!(joints[STRAPS], joints[BAG]);
+    assert_eq!(joints[FLAP], joints[BAG]);
+    let action = StorageAction {
+        slot: "bag",
+        source: "bag",
+        total: 12,
+        handling: 4,
+        ..sip()
+    };
+    Handling::from_event((action, 0.)).prepare(&mut look);
+    let before = joints;
+    wardrobe.sway(look, &mut joints, 0.89, 1.);
+    assert_eq!(before, joints);
 }

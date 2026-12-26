@@ -54,6 +54,8 @@ use crate::trail_mode::{self as ui, DockView, TrailAction};
 
 #[path = "app_adventure.rs"]
 pub(super) mod adventure;
+#[path = "app_cinema.rs"]
+mod cinema;
 #[path = "app_exploration.rs"]
 mod exploration;
 #[path = "app_physio_step.rs"]
@@ -2229,6 +2231,9 @@ impl App {
         let dt = f64::from(dt);
         let now = now_s();
         self.trail_asset();
+        if self.cinema_frame(dt as f32, changing_mode) {
+            return;
+        }
         if self.trail.autoplay && !changing_mode {
             self.trail.autoplay = false;
             if self.trail.sub == SubMode::Replay {
@@ -2985,23 +2990,10 @@ impl App {
             auto
         };
         let v = if airborne { 0. } else { st.speed };
-        let adventure_look = st.adventure.as_ref().map(|a| {
-            let v = &a.avatar;
-            crate::outfit::Outfit::adventure(
-                &a.physio.run.rt,
-                st.swim.blend > 0.1,
-                [
-                    v.female as u8,
-                    v.skin,
-                    v.hair,
-                    v.style,
-                    v.beard as u8,
-                    v.shorts,
-                    v.cap as u8,
-                ],
-                &a.pack,
-            )
-        });
+        let adventure_look = st
+            .adventure
+            .as_ref()
+            .map(|a| a.walker_outfit(st.swim.blend > 0.1));
         let (target, tempo) = if st.adventure.is_some() && !st.free.swimming {
             adventure_stride(v, st.slope)
         } else {
@@ -3216,12 +3208,21 @@ impl App {
             } else if on_foot {
                 let ice =
                     walk && !surface.water && crate::footprints::bare_ice(surface.glacier, cover);
-                a.gestures.footing(
-                    dt as f32,
-                    contact,
-                    ice,
-                    ice && a.physio.run.equip().crampons,
-                );
+                let wet = walk
+                    && !surface.water
+                    && !crossing.inside
+                    && !ice
+                    && cover < 0.25
+                    && (surface.scree || surface.bare_rock || st.slope < -6.)
+                    && !a.journey.on_climb()
+                    && a.pack.busy_s() == 0
+                    && self
+                        .weather
+                        .scene_conditions
+                        .as_ref()
+                        .is_some_and(|w| w.wet || w.ground_h > 0.55);
+                a.gestures
+                    .footing(dt as f32, contact, ice, a.physio.run.equip().crampons, wet);
             }
         }
         // The leg clip runs backwards, but each reach must still start
@@ -3654,6 +3655,23 @@ impl App {
             height(w.x, w.z) - feet.y
         };
         let ground = |x, z| relative(x, z).clamp(-0.5, 0.5);
+        let stones = if on_foot
+            && !crossing.inside
+            && !surface.water
+            && !staging
+            && !self.weather.reduced
+            && self.gpu.as_ref().is_some_and(|gpu| gpu.vegetation.active)
+        {
+            self.vegetation.trail_stones.as_slice()
+        } else {
+            &[]
+        };
+        let tread =
+            |x, z| crate::adventure_ground::tread(stones, glam::Vec2::new(x, z), height(x, z));
+        let footing = |mx, mz| {
+            let w = model.transform_point3(Vec3::new(mx, 0., mz));
+            (tread(w.x, w.z) - feet.y).clamp(-0.5, 0.5)
+        };
         // Hands can reach above the half-metre ankle correction.
         let wall = |x, z| {
             if detail.is_some() {
@@ -3703,12 +3721,12 @@ impl App {
                 };
                 if walk_weight >= 1. {
                     a.walk_contacts
-                        .fit_transition(rig, &mut pose, frame, activity, ground);
+                        .fit_transition(rig, &mut pose, frame, activity, footing);
                     a.scramble.feet = Default::default();
                 } else {
                     let mut target = pose.clone();
                     a.walk_contacts
-                        .fit_transition(rig, &mut target, frame, activity, ground);
+                        .fit_transition(rig, &mut target, frame, activity, footing);
                     walk_pose = Some(target);
                 }
             } else {
@@ -3743,7 +3761,7 @@ impl App {
             } else {
                 0.
             };
-            rig.foot_ik_with_lift(&mut pose, &ground, &normal, ik, lift);
+            rig.foot_ik_with_lift(&mut pose, &footing, &normal, ik, lift);
         }
         let mut pack_lag = Vec3::ZERO;
         let mut pole_hole = None;
@@ -3901,6 +3919,77 @@ impl App {
                 a.poles = Default::default();
             }
         }
+        let mut patina = [0.; 4];
+        if let (Some(a), Some(look)) = (&mut st.adventure, adventure_look) {
+            let kit = look.break_kit();
+            let paused = a.playback.paused() || a.party.paused();
+            let elapsed = if paused { 0. } else { dt as f32 };
+            let free = ordinary
+                && on_foot
+                && !staging
+                && !surface.water
+                && !crossing.inside
+                && support == 0.
+                && wind_brace == 0.
+                && ledge == 0.
+                && gesture.is_none()
+                && storage.is_none()
+                && !a.encounter.hiker.is_some_and(|h| h.greeting > 0.);
+            if free
+                && moving
+                && !kit.occupied
+                && !a.gestures.balance.recovering()
+                && walk_weight > 0.
+            {
+                if let Some((point, weight)) = a.rock_brace.advance(
+                    elapsed,
+                    model,
+                    stones,
+                    surface.bare_rock || surface.scree,
+                    relative,
+                ) {
+                    rig.reach_pocket(&mut pose, point.x > 0., point, weight * walk_weight);
+                }
+            } else {
+                a.rock_brace = Default::default();
+            }
+            if !paused || self.weather.reduced {
+                a.habits
+                    .advance(elapsed, kit, free && !moving, st.slope, a.wear.dirty());
+            }
+            let action = a.habits.active();
+            if let Some(action) = action {
+                action.pose(rig, &mut pose, crate::relief::diorama());
+            }
+            let weather = self.weather.scene_conditions.as_ref();
+            let sweat_l_h = a
+                .physio
+                .run
+                .rt
+                .hydration
+                .as_ref()
+                .map_or(0., |h| h.factors.rate_l_h as f32);
+            a.wear.advance(
+                elapsed,
+                kit,
+                crate::adventure_habits::Exposure {
+                    ground_wet: weather.map_or(0., |w| w.ground_h as f32).clamp(0., 1.),
+                    snow: crate::footprints::loose(cover),
+                    sweat_l_h,
+                    rain: weather
+                        .filter(|w| !w.snowing)
+                        .map_or(0., |w| (w.precip_mm_h as f32 / 4.).min(1.)),
+                    washed: st.free.swimming || crossing.inside,
+                    soil: !surface.scree
+                        && !surface.glacier
+                        && !surface.bare_rock
+                        && !surface.water,
+                    step: contact.is_some(),
+                },
+                action,
+            );
+            patina = a.wear.shader(action);
+        }
         let n = normal_at(feet.x, feet.z);
         if let Some(a) = st.adventure.as_mut().filter(|_| crossing.inside) {
             a.footprints.soak(glam::Vec2::new(feet.x, feet.z));
@@ -3909,7 +3998,7 @@ impl App {
             // In the runner mesh the middle of the sole is just
             // ahead of the ankle. Use the actual post-IK placement.
             let mut sole = model.transform_point3(rig.ankles(&pose)[foot] + Vec3::Z * 0.075);
-            sole.y = height(sole.x, sole.z);
+            sole.y = tread(sole.x, sole.z);
             let surface = self
                 .trail_state
                 .areas
@@ -3997,6 +4086,7 @@ impl App {
             *slot = m;
         }
         let mut snow = [0.; 4];
+        let mut filmed = None;
         let mut body_vertices = 0.;
         let mut details = 0.;
         if let (Some(wardrobe), Some(mut look)) = (&mut st.wardrobe, outfit) {
@@ -4028,6 +4118,7 @@ impl App {
                 };
             }
             look.cinema = look.realistic && crate::relief::cinematic();
+            filmed = Some(look);
             body_vertices = wardrobe.body_vertices() as f32;
             details = f32::from(look.detail_mask());
             let mesh = wardrobe.update(look, &mut joints, ground);
@@ -4156,6 +4247,16 @@ impl App {
                     *bag = m.to_cols_array();
                 }
             }
+            wardrobe.sway(
+                look,
+                &mut joints,
+                stride_angle,
+                if staging || self.weather.reduced || storage.is_some() {
+                    0.
+                } else {
+                    (v as f32 * 0.34).clamp(0., 1.)
+                },
+            );
         }
         let tee = match st.sub {
             SubMode::Replay => self
@@ -4177,11 +4278,23 @@ impl App {
             plane: [n.x, n.y, n.z, n.dot(feet)],
             snow,
             garment: outfit.unwrap_or_default().garment(),
+            patina,
             joints,
         };
         gpu.write_runner(&uniform);
         gpu.runner.visible = gpu.runner.loaded();
         gpu.runner.shadow_on = !airborne && shadow > 0.01 && light.casts_shadows;
+        if let (Some(a), Some(look)) = (&mut st.adventure, filmed) {
+            if a.studio_available() && !st.free.swimming && gpu.runner.visible {
+                let free = !look.gesture_gear().occupied
+                    && storage.is_none()
+                    && a.habits.active().is_none();
+                let elapsed = if a.playback.paused() { 0. } else { dt };
+                a.studio.record(elapsed, &uniform, look, pose, free);
+            } else {
+                a.studio.clear();
+            }
+        }
     }
 
     /// Played part of the active track at full opacity, the rest at 50 %.

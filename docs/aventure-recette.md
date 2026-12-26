@@ -252,6 +252,23 @@ Porter une veste par vent soutenu (au moins 5,5 m/s ou rafales à 9,5 m/s). Vér
 
 Remonter une pente de plus de 6° pendant plusieurs secondes. Vérifier deux inspirations brèves suivies chacune d’une expiration plus longue, y compris avec les bâtons. Tester la pause, la reprise et **Ambiance de la vallée** à zéro. Vérifier que les gestes ne se superposent ni à la nage, ni aux haltes assises, ni aux scènes de bivouac.
 
+### Mains, semelles et traces
+
+- Essayer **Mon sac → Gestes à l’arrêt** avec et sans montre, casquette, veste, chaussures, bâtons et crampons. Contrôler que la liste suit la tenue. Interrompre un geste en repartant. Répéter avec les animations réduites.
+- Observer les doigts au niveau du zip sur un sac de 5 L et un sac de 20 L. Boire à la gourde puis à la flasque. Suivre les deux bouchées de la barre et son emballage. Comparer les stocks et les durées avec la même action sans animations.
+- Sur une pente rocheuse, observer séparément le pied d’appui et le pied en l’air à l’approche d’une petite marche. Passer au ras d’un bloc avec les mains libres puis avec les bâtons. Vérifier la libération de la main au changement de direction.
+- Marcher dans la terre humide puis dans la neige. Comparer le bas des jambes avant et après le brossage et après un passage à gué. Essayer une descente mouillée et une autre sèche sans changer la vitesse de marche.
+
+### Arrivée, repas et nuit
+
+Entrer à l’Hospice avec chaussures, sac et bâtons, puis essayer **À table**, la cuisine, la sieste et le dortoir. Vérifier le retour au déplacement après **Passer** et le maintien du minuteur après **Voir le refuge**. Quitter par **Sortir**, puis répéter en affichage étroit avec réduction des animations. Le scénario local `node scripts/test-adventure-room.mjs` utilise Chromium sans compte et couvre six formats. Les poses et les limites du tampon se vérifient avec `node --test crates/pyren3d-viewer/refuge-actors.test.mjs`.
+
+### Photo et rejeu
+
+1. Marcher avec le sac, s’arrêter, boire et utiliser les gestes de pause. Vérifier le retour au cadre ordinaire et l’absence de rotation en vue libre ou avec la réduction des animations.
+2. Appuyer sur P, changer la pose et le cadrage, enregistrer une photo puis ouvrir le PNG. Les doigts et le visage restent attachés, les pieds sont au sol. Avec un objet en main ou un geste en cours, seule la pose courante est disponible.
+3. Revenir sur un geste dans le rejeu, reprendre la lecture, puis fermer. Vérifier la position, les ressources et l’état initial de pause. Une nouvelle aventure ne doit jamais reprendre un film précédent.
+
 ### Vérifier les frontales de nuit
 
 Sur ordinateur et téléphone, en vue **Poursuite**, équiper une frontale chargée et passer de **Éteindre** à **Éco**, **Standard** puis **Puissant**. En local, placer le marcheur en (4510, −4540), cap 175°, avec l’horloge de test à 1800806400000 ms. Le faisceau doit éclairer la neige et les rochers. Tourner la caméra autour du personnage, puis passer en vue **Immersive** pour vérifier le changement de direction.

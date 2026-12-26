@@ -70,6 +70,78 @@ for (const engine of [chromium, webkit]) {
       }
     });
 
+    await t.test("photo poses, film controls and exit are usable on desktop and a phone", async () => {
+      await page.goto(origin);
+      await page.addStyleTag({ path: fileURLToPath(new URL("adventure.css", viewer)) });
+      await page.evaluate(async () => {
+        const { mountStudio } = await import("./adventure-studio.js");
+        const canvas = document.createElement("canvas");
+        document.body.append(canvas);
+        const state = { active: true, duration: 12, cursor: null, playing: false, free: true, details: true };
+        window.actions = [];
+        const studio = mountStudio((op, options) => {
+          if (op !== "cinema") throw new Error("Unexpected gameplay command");
+          if (options.id !== "status") window.actions.push(options);
+          if (options.id === "photo") Object.assign(state, { cursor: null, playing: false });
+          if (options.id === "replay") Object.assign(state, { cursor: 0, playing: true });
+          if (options.id === "toggle") state.playing = !state.playing;
+          if (options.id === "seek") Object.assign(state, { cursor: options.time, playing: false });
+          return { ...state };
+        }, canvas);
+        window.addEventListener("keydown", event => studio.key(event), true);
+        window.openStudio = () => studio.open();
+      });
+      const modal = page.getByRole("dialog", { name: "Photo et rejeu" });
+      for (const [width, height] of [[1200, 800], [375, 740], [800, 390]]) {
+        await page.setViewportSize({ width, height });
+        await page.evaluate(() => window.openStudio());
+        assert.ok(await modal.isVisible());
+        assert.ok(await modal.evaluate(el => el.scrollWidth <= el.clientWidth));
+        await page.getByLabel("Pose", { exact: true }).selectOption("victory");
+        assert.equal(await page.evaluate(() => window.actions.at(-1).pose), "victory");
+        await button("Rejeu · 12,0 s").click();
+        await button("Pause").click();
+        const time = page.getByRole("slider", { name: "Position du rejeu" });
+        await time.press("End");
+        assert.equal(await time.inputValue(), "12");
+        await button("Photo").click();
+        assert.equal(await page.getByLabel("Pose", { exact: true }).inputValue(), "victory");
+        if (width === 1200) {
+          // Deliver the frame immediately, but finish encoding after the
+          // missing-frame timeout would have expired. Keep the download local.
+          const download = await page.evaluate(async () => {
+            const canvas = document.querySelector("canvas");
+            const encode = canvas.toBlob.bind(canvas);
+            const schedule = window.setTimeout;
+            const click = HTMLAnchorElement.prototype.click;
+            let file = "";
+            try {
+              HTMLAnchorElement.prototype.click = function () { file = this.download; };
+              window.setTimeout = (fn, delay) => schedule(fn, delay === 6000 ? 0 : delay);
+              const done = new Promise(resolve => {
+                canvas.toBlob = cb => encode(blob => schedule(() => { cb(blob); resolve(); }, 30));
+              });
+              document.querySelector('#av-studio [data-id="png"]').click();
+              canvas.dispatchEvent(new Event("herisson-photo"));
+              await done;
+              return file;
+            } finally {
+              window.setTimeout = schedule;
+              HTMLAnchorElement.prototype.click = click;
+              delete canvas.toBlob;
+            }
+          });
+          assert.match(download, /^herisson-\d+\.png$/);
+        }
+        if (width === 1200) await page.keyboard.press("Escape");
+        else if (width === 375) await button("Fermer").click();
+        else await page.keyboard.press("p");
+        await modal.waitFor({ state: "hidden" });
+        await page.waitForFunction(() => window.actions.at(-1).id === "close");
+      }
+      await page.setViewportSize({ width: 1280, height: 720 });
+    });
+
     await t.test("cinematic controls keep immersion optional and distance adaptive", async () => {
       const html = await readFile(new URL("index.html", viewer), "utf8");
       await page.evaluate(source => {

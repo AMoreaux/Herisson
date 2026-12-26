@@ -189,6 +189,8 @@ impl Motion {
 /// left/right order. The clip continues underneath the recovery.
 #[derive(Default)]
 pub struct IceBalance {
+    damp_steps: u8,
+    strength: f32,
     steps: u8,
     cooldown: f32,
     slip: Option<(usize, f32)>,
@@ -197,6 +199,19 @@ pub struct IceBalance {
 
 impl IceBalance {
     pub fn advance(&mut self, dt: f32, contact: Option<usize>, ice: bool, spikes: bool) {
+        self.advance_surface(dt, contact, ice, spikes, false);
+    }
+
+    /// Wet descents are less treacherous than ice. Count successive
+    /// landings, not frames. The recovery never moves the player's route.
+    pub fn advance_surface(
+        &mut self,
+        dt: f32,
+        contact: Option<usize>,
+        ice: bool,
+        spikes: bool,
+        wet: bool,
+    ) {
         let dt = dt.clamp(0., 0.15);
         self.cooldown = (self.cooldown - dt).max(0.);
         self.brace = (self.brace + if ice && spikes { dt * 4. } else { -dt * 4. }).clamp(0., 1.);
@@ -212,8 +227,20 @@ impl IceBalance {
             self.steps += 1;
             if self.steps == 3 {
                 self.slip = Some((foot, 0.));
+                self.strength = 1.;
                 self.cooldown = 8.;
                 self.steps = 0;
+            }
+        }
+        if !wet || ice || spikes || self.cooldown > 0. {
+            self.damp_steps = 0;
+        } else if let Some(foot) = contact {
+            self.damp_steps += 1;
+            if self.damp_steps == 11 {
+                self.slip = Some((foot, 0.));
+                self.strength = 0.36;
+                self.cooldown = 14.;
+                self.damp_steps = 0;
             }
         }
     }
@@ -230,9 +257,9 @@ impl IceBalance {
         let side = if foot == 0 { 1. } else { -1. };
         // The leg slides first. The chest recoils and the arms stay out
         // through the next support while the sliding foot comes back.
-        let slide = ramp(t, 0., 0.14) - ramp(t, 0.16, 0.38);
-        let catch = ramp(t, 0.035, 0.24) - ramp(t, 0.28, 0.74);
-        let arms = ramp(t, 0.055, 0.27) - ramp(t, 0.39, 0.94);
+        let slide = self.strength * (ramp(t, 0., 0.14) - ramp(t, 0.16, 0.38));
+        let catch = self.strength * (ramp(t, 0.035, 0.24) - ramp(t, 0.28, 0.74));
+        let arms = self.strength * (ramp(t, 0.055, 0.27) - ramp(t, 0.39, 0.94));
         let before = rig.globals(pose);
         rig.apply_posture(
             pose,
@@ -277,4 +304,24 @@ impl IceBalance {
             }
         }
     }
+}
+
+#[test]
+fn wet_rock_recovery_is_a_shorter_rare_slide_and_dry_steps_reset_the_count() {
+    let mut b = IceBalance::default();
+    for _ in 0..10 {
+        b.advance_surface(0.1, Some(0), false, false, true);
+    }
+    b.advance_surface(0.1, Some(0), false, false, false);
+    for _ in 0..10 {
+        b.advance_surface(0.1, Some(0), false, false, true);
+    }
+    assert!(!b.recovering());
+    b.advance_surface(0.1, Some(1), false, false, true);
+    assert_eq!(b.slip, Some((1, 0.)));
+    assert!(b.strength > 0. && b.strength < 0.5);
+    for _ in 0..30 {
+        b.advance_surface(0.1, Some(1), false, false, true);
+    }
+    assert!(!b.recovering());
 }

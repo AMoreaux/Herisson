@@ -140,21 +140,35 @@ impl Ridge {
             return None;
         }
         let summit = self.kind == "sommet";
-        let open = ramp(t, 2.8, if summit { 10. } else { 6.5 });
+        let open = if summit {
+            ramp(t, 4.1, 11.9)
+        } else {
+            ramp(t, 2.8, 6.5)
+        };
+        // Finish the first breath in a close profile before the crane
+        // clears the ridge. Use a single arc, without a change of axis.
+        let portrait = if summit { 1. - open } else { 0. };
         // Start near the shoulders, then rise over the lip. On a peak
         // continue around the walker, keeping the valley inside the arc.
         let arc = if summit { 34. } else { 0. };
         let direction = if self.turn < 0. { -1. } else { 1. };
-        let first = self.turn - direction * arc;
-        let turn =
-            first * ramp(t, 0., 4. + first.abs() / 26.) + direction * arc * 2. * ramp(t, 3., 12.);
+        let first = if summit {
+            direction * (self.turn.abs() * 0.45 + 78.)
+        } else {
+            self.turn
+        };
+        let turn = if summit {
+            first * ramp(t, 0., 5.2) + (self.turn + direction * arc - first) * ramp(t, 5.2, 10.8)
+        } else {
+            first * ramp(t, 0., 4. + first.abs() / 26.)
+        };
         Some(Shot {
             weight: ramp(t, 0., 3.4) * self.fade(),
             turn,
-            range: 3.8 + open * if summit { 11. } else { 5. },
-            lift: 0.65 + open * if summit { 8. } else { 4. },
+            range: 3.8 - 1.25 * portrait + open * if summit { 14. } else { 5. },
+            lift: 0.65 - 0.35 * portrait + open * if summit { 9. } else { 4. },
             tilt: 5. + open * 13.,
-            fov: 51. + open * if summit { 16. } else { 10. },
+            fov: 51. - 6. * portrait + open * if summit { 16. } else { 10. },
         })
     }
 }
@@ -176,6 +190,10 @@ mod tests {
             }
             if i == 4 * hz {
                 assert!(r.breath() > 0.);
+                if kind == "sommet" {
+                    let close = r.shot().unwrap();
+                    assert!(close.range < 2.6 && close.turn.abs() > 60.);
+                }
                 assert!(r.airflow().unwrap() > 0.);
             }
             if i == 5 * hz {

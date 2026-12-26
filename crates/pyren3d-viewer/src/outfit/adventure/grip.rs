@@ -35,7 +35,9 @@ fn resting(look: &Outfit, i: usize) -> &'static str {
 }
 
 fn active(look: &Outfit) -> bool {
-    look.handling.is_some() || (0..2).any(|i| !resting(look, i).is_empty())
+    look.adventure.is_some()
+        || look.handling.is_some()
+        || (0..2).any(|i| !resting(look, i).is_empty())
 }
 
 fn radius(kind: &str) -> f32 {
@@ -53,7 +55,7 @@ fn radius(kind: &str) -> f32 {
 // finger and an opposing thumb. Keep the existing forearm blend at the wrist.
 fn bones([x, y, z]: [f32; 3], wrist: u8, first: u8) -> ([u8; 4], [f32; 4]) {
     let x = x.abs();
-    let w = smoothstep(0.755, 0.776, x);
+    let w = smoothstep(0.743, 0.783, x);
     let (a, b, t) = if z > -0.038 && y < 1.412 {
         (10, 11, smoothstep(0.810, 0.865, x))
     } else if x < KNUCKLE {
@@ -80,7 +82,7 @@ impl Wardrobe {
             return;
         }
         for (i, &p) in self.original.positions.iter().enumerate() {
-            if p[0].abs() <= 0.755 {
+            if p[0].abs() <= 0.743 {
                 continue;
             }
             let side = usize::from(p[0] < 0.);
@@ -89,7 +91,20 @@ impl Wardrobe {
                 continue;
             }
             let first = (START + PER_HAND * side) as u8;
-            (mesh.joints[i], mesh.weights[i]) = bones(p, wrist, first);
+            let (mut ids, mut weights) = bones(p, wrist, first);
+            // Preserve the artist's lower-arm share even on vertices whose
+            // dominant influence is the wrist. Otherwise the rigid palm
+            // leaves a crease across the cuff as soon as the hand twists.
+            let arm = self.original.weights[i][1];
+            if arm > 0. {
+                for weight in &mut weights[..3] {
+                    *weight *= 1. - arm;
+                }
+                ids[3] = self.original.joints[i][1];
+                weights[3] = arm;
+            }
+            mesh.joints[i] = ids;
+            mesh.weights[i] = weights;
         }
     }
 
@@ -137,13 +152,21 @@ impl Wardrobe {
                 anchor,
                 r,
                 pressure,
+                look.adventure.is_some(),
             );
         }
     }
 }
 
-fn pose_hand(out: &mut [[f32; 16]], hand: Mat4, anchor: Vec3, radius: f32, pressure: f32) {
-    if pressure <= 0. {
+fn pose_hand(
+    out: &mut [[f32; 16]],
+    hand: Mat4,
+    anchor: Vec3,
+    radius: f32,
+    pressure: f32,
+    relax: bool,
+) {
+    if pressure <= 0. && !relax {
         out.fill(hand.to_cols_array());
         return;
     }
@@ -178,7 +201,10 @@ fn pose_hand(out: &mut [[f32; 16]], hand: Mat4, anchor: Vec3, radius: f32, press
     // fingers first on release, without shifting the wrist or the prop.
     let bend = |x: f32, extra: f32, close: f32, pad: f32| {
         let distance = x - ax;
-        let theta = distance * close / (radius + 0.013).max(0.044);
+        // The outer fingers stay gently curled when the palm is free.
+        // Fade that curve completely before contact with a handle.
+        let passive = if relax { 0.18 * (1. - w) } else { 0. };
+        let theta = distance * (close + passive) / (radius + 0.013).max(0.044);
         let (sin, cos) = theta.sin_cos();
         let r = radius + 0.013 + extra;
         let scale = 1. + close * (r / (radius + 0.013).max(0.044) - 1.);
@@ -230,6 +256,40 @@ mod tests {
             .zip(mesh.weights[i])
             .map(|(&j, w)| Mat4::from_cols_array(&joints[j as usize]).transform_point3(p) * w)
             .sum()
+    }
+
+    #[test]
+    fn both_cuffs_keep_the_forearm_blend_and_empty_fingers_relax() {
+        let glb = parse_glb(include_bytes!("../../../assets/runner.glb")).unwrap();
+        let rig = Rig::from_glb(&glb).unwrap();
+        let model = Wardrobe::new(&rig, &glb.meshes[0]).unwrap();
+        let mut mesh = model.original.clone();
+        let mut look = Outfit::trail_vest();
+        look.adventure = Some(Appearance::default());
+        model.grip(&mut mesh, look);
+        let mut joints = [Mat4::IDENTITY.to_cols_array(); JOINTS];
+        model.fingers(look, &mut joints, None);
+        for (hand, side) in [(0, 1.), (1, -1.)] {
+            let mut seam = 0;
+            let mut curl: f32 = 0.;
+            for (i, p) in mesh.positions.iter().enumerate() {
+                if p[0] * side <= 0.743 || model.original.joints[i][0] != model.hands[hand] as u8 {
+                    continue;
+                }
+                assert!((mesh.weights[i].iter().sum::<f32>() - 1.).abs() < 1e-5);
+                let arm = model.original.weights[i][1];
+                if arm > 0. {
+                    assert_eq!(mesh.weights[i][3], arm);
+                    assert_eq!(mesh.joints[i][3], model.original.joints[i][1]);
+                    seam += 1;
+                }
+                if p[0] * side > 0.94 {
+                    curl = curl.max(skin(&mesh, &joints, i).distance((*p).into()));
+                }
+            }
+            assert!(seam > 0);
+            assert!((0.002..0.052).contains(&curl), "{hand}: {curl}");
+        }
     }
 
     #[test]
@@ -297,6 +357,7 @@ mod tests {
                     },
                     hand,
                     opening: "",
+                    seal: Default::default(),
                 });
                 let mut mesh = model.original.clone();
                 model.grip(&mut mesh, look);

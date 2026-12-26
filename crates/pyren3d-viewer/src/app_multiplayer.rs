@@ -1191,6 +1191,7 @@ impl App {
                         plane: [n.x, n.y, n.z, n.dot(feet)],
                         snow: [0.; 4],
                         garment: outfit.unwrap_or_default().garment(),
+                        patina: [0.; 4],
                         joints,
                     };
                     let anim = self.mp.bodies.get_mut(&c.id).expect("body");

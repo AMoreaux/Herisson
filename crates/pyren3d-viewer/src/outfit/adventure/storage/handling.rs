@@ -68,6 +68,11 @@ impl Motion {
         Details {
             item,
             second,
+            seal: match act.gesture {
+                Act::Drink if item.screw() => Seal::Screw,
+                Act::Eat if item.bar() => Seal::Wrapper,
+                _ => Seal::None,
+            },
             hand: self.hand(),
             opening: if self.quick() { "" } else { act.slot },
         }
@@ -117,7 +122,7 @@ impl Motion {
     // Use the same lift and swallow as the prop. Moving a closed bar
     // between pockets must not trigger a bite.
     pub(in crate::outfit) fn taste(self) -> (f32, f32) {
-        let near = ease(0.72, 0.99, self.lift()) * self.weight();
+        let near = ease(0.72, 0.99, self.to_lips(article(self.action.id))) * self.weight();
         match self.action.gesture {
             Act::Drink | Act::Cup => (near * (0.76 + 0.24 * self.swallow()), 0.),
             Act::Eat => (0., near * (1. - 0.68 * self.swallow())),
@@ -131,11 +136,22 @@ impl Motion {
         ease(0.45, 0.52, t) - ease(0.55, 0.63, t)
     }
 
+    // Leave room to unseal a rigid bottle at chest height, lifting it
+    // only when the cap clears the neck. Reverse the path before closing.
+    fn to_lips(self, item: Article) -> f32 {
+        let t = self.progress();
+        if self.action.gesture == Act::Drink && item.screw() {
+            self.lift().min(ease(0.31, 0.45, t) - ease(0.62, 0.735, t))
+        } else {
+            self.lift()
+        }
+    }
+
     // Axis pointing from grip to neck. Raise the bottom while the mouth
     // stays in contact with the spout, then turn upright before stowing.
-    fn turn(self, item: Article) -> Quat {
+    pub(super) fn turn(self, item: Article) -> Quat {
         let s = self.side();
-        let lift = self.lift();
+        let lift = self.to_lips(item);
         let tilt = match self.action.gesture {
             Act::Drink => 1.41 + 0.32 * self.swallow(),
             Act::Cup => 1.06 + 0.32 * self.swallow(),
@@ -153,11 +169,7 @@ impl Motion {
             Act::Mix => s * 1.17,
             _ => s * 0.72,
         };
-        let bar = item.kind == "food"
-            && pyren3d_terrain::catalogue::bundled()
-                .get(item.id)
-                .and_then(|e| e.alimentation.as_ref())
-                .is_some_and(|f| f.forme == "barre");
+        let bar = item.bar();
         let roll = if bar { s * FRAC_PI_2 } else { 0. };
         Quat::from_rotation_y(yaw * lift)
             * Quat::from_rotation_x(-tilt * lift)
@@ -167,6 +179,7 @@ impl Motion {
     fn lip(self, item: Article) -> Vec3 {
         match item.kind {
             "trail-flask" => Vec3::Y * 0.137,
+            "bottle" if item.screw() => Vec3::Y * item.neck(),
             "bottle" => Vec3::Y * (0.07 + 0.051 * (item.capacity as f32 / 500.).min(1.3)),
             "cup" => v(0., 0.058, -0.043),
             "food" => {
@@ -214,7 +227,7 @@ impl Motion {
             if self.action.source == "hand" && self.action.gesture != Act::Move {
                 self.lift()
             } else {
-                ease(0., 0.19, t) - ease(0.84, 1., t)
+                ease(0.045, 0.19, t) - ease(0.84, 1., t)
             }
         } else if let Some((_, time)) = self.transfer() {
             self.lift()
@@ -233,11 +246,7 @@ impl Motion {
         let act = self.action;
         let s = self.side();
         let t = self.progress();
-        let lift = self.lift();
         let weight = self.weight();
-        if weight <= 0. {
-            return;
-        }
         if act.slot == "hose" && act.gesture == Act::Drink {
             rig.glance(pose, -0.23 * weight, -0.37 * weight + 0.08 * self.swallow());
             return;
@@ -245,6 +254,7 @@ impl Motion {
 
         let details = self.details(&look);
         let item = details.item;
+        let lift = self.to_lips(item);
         let pitch = match act.gesture {
             Act::Drink | Act::Cup => {
                 0.13 + 0.12 * self.swallow() + if self.quick() { 0. } else { 0.22 }
@@ -261,11 +271,28 @@ impl Motion {
         } else {
             0.
         };
+        // The eyes and head lead the working hand. Rear pockets get a
+        // glance to the side, without twisting the neck through the shoulder.
+        let anticipate = if self.quick() {
+            ease(0., 0.105, t) - ease(0.205, 0.414, t)
+        } else {
+            0.
+        };
+        let at = if act.source == "hand" {
+            v(s * 0.28, 1.08, 0.188)
+        } else {
+            self.pocket(act.source, look)
+        };
+        let yaw = at.x.atan2(at.z.max(0.09)).clamp(-0.56, 0.56);
+        let down = ((1.64 - at.y).atan2(at.z.max(0.1)) * 0.42).clamp(0., 0.54);
         rig.glance(
             pose,
-            s * (0.14 * weight - 0.11 * lift),
-            glance + pitch * lift,
+            s * (0.14 * weight - 0.11 * lift) * (1. - anticipate) + yaw * anticipate,
+            (glance + pitch * lift) * (1. - anticipate) - down * anticipate,
         );
+        if weight <= 0. {
+            return;
+        }
         let g = rig.globals(pose);
         let skin = |name| {
             rig.names
@@ -353,7 +380,49 @@ impl Motion {
         } else {
             target
         };
-        rig.reach_grip(pose, left, end, axis, weight);
+        let end = if details.seal == Seal::Screw {
+            let at_chest = chest(s * 0.061, 1.235, 0.317);
+            let prepare = ease(0.055, 0.245, t) - ease(0.795, 0.94, t);
+            end.lerp(at_chest.lerp(prop, lift), prepare)
+        } else {
+            end
+        };
+        let stow = self.empty_wrapper(look);
+        let end = if stow {
+            end.lerp(
+                pocket(if left { "shortleft" } else { "shortright" }),
+                ease(0.65, 0.852, t),
+            )
+        } else {
+            end
+        };
+        let grip = if stow {
+            weight.max(ease(0.52, 0.62, t) - ease(0.87, 1., t))
+        } else {
+            weight
+        };
+        rig.reach_grip(pose, left, end, axis, grip);
+        if details.seal == Seal::Screw {
+            let catch = self.catch_cap(look);
+            if catch > 0. {
+                let name = if left { "hand_l" } else { "hand_r" };
+                if let Some(i) = rig.names.iter().position(|n| n == name) {
+                    let actual = (rig.globals(pose)[i] * rig.inverse_bind[i])
+                        .transform_point3(Rig::grip_anchor(left));
+                    let centre = actual + turn * self.cap_at(item);
+                    let at = centre.lerp(chest(-s * 0.157, 1.227, 0.257), self.detached());
+                    let twist = s * (self.unsealed() - 0.5) * 1.25 * (1. - self.detached());
+                    rig.reach_turning_grip(
+                        pose,
+                        !left,
+                        at,
+                        axis.lerp(Vec3::Y, self.detached()),
+                        catch,
+                        twist,
+                    );
+                }
+            }
+        }
         let support = match act.gesture {
             Act::Mix if !details.second.id.is_empty() => Some(self.mix_at(back)),
             Act::Sight => Some(head(-s * 0.067, 1.659, 0.175)),
@@ -374,6 +443,31 @@ impl Motion {
 }
 
 impl Motion {
+    fn empty_wrapper(self, look: Outfit) -> bool {
+        self.action.gesture == Act::Eat
+            && self.action.source == "hand"
+            && article(self.action.id).bar()
+            && look
+                .adventure
+                .is_none_or(|a| !a.hands.iter().any(|h| h.id == self.action.id))
+    }
+
+    fn snack_release(self, look: Outfit) -> f32 {
+        let t = self.progress();
+        if self.empty_wrapper(look) {
+            ease(0.83, 0.93, t)
+        } else if self.action.gesture == Act::Eat
+            && self.action.source == "hand"
+            && look
+                .adventure
+                .is_none_or(|a| !a.hands.iter().any(|h| h.id == self.action.id))
+        {
+            ease(0.59, 0.76, t)
+        } else {
+            0.
+        }
+    }
+
     fn visible(self) -> f32 {
         let t = self.progress();
         if self.quick() {
@@ -422,16 +516,13 @@ impl Motion {
             };
         }
         let working = self.hand() == i || a.gesture == Act::Sight;
-        let release = if a.gesture == Act::Eat
-            && a.source == "hand"
-            && look
-                .adventure
-                .is_some_and(|l| !l.hands.iter().any(|h| h.id == a.id))
+        if !working
+            && look.handling.is_some_and(|d| d.seal == Seal::Screw)
+            && self.catch_cap(look) > 0.
         {
-            ease(0.59, 0.76, t)
-        } else {
-            0.
-        };
+            return (0., 0., self.catch_cap(look));
+        }
+        let release = self.snack_release(look);
         let take = if working {
             self.visible() * (1. - release)
         } else {
@@ -523,17 +614,13 @@ impl Motion {
                 pos = pos.lerp(other, ease(0.45, 0.62, t));
             }
         }
-        if act.gesture == Act::Eat
-            && act.source == "hand"
-            && !a.hands.iter().any(|h| h.id == act.id)
-        {
-            show *= 1. - ease(0.59, 0.76, t);
-        }
+        show *= 1. - self.snack_release(look);
         let put = |pos, turn, scale: f32| {
             Mat4::from_scale_rotation_translation(Vec3::splat(scale.max(0.0001)), turn, pos)
                 .to_cols_array()
         };
         joints[ITEM] = put(pos, rot, show);
+        self.cover(look, details, other, joints);
         if !details.second.id.is_empty() {
             let at = if details.second.kind == "trail-flask" {
                 Some(back.transform_point3(v(-self.side() * 0.107, 1.341, 0.13)))

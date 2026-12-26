@@ -760,14 +760,19 @@ function paraglider({ loft, rod, body }) {
   body(0, -.24, .04, .063, .035, .043, orange);
 }
 
-export function addGear(g, item, worn) {
-  const { model, profile, body, box, line, rod, loop } = g;
-  const id = item.id || "";
+export function gearColors(id) {
   const seed = Array.from(id).reduce((a, c) => (Math.imul(a, 31) + c.charCodeAt(0)) >>> 0, 3);
   const color = colorsById[id] || palette[seed % palette.length];
   const trim = seed % 2 ? ink : snow;
   const accent =
     id === "salomon-speedcross-6" ? orange : [gold, blue, orange, "#89ddaa", "#c6e556", red, snow][(seed >>> 8) % 7];
+  return { color, accent, trim };
+}
+
+export function addGear(g, item, worn) {
+  const { model, profile, body, box, line, rod, loop } = g;
+  const id = item.id || "";
+  const { color, accent, trim } = gearColors(id);
   const spec = product(id);
   const capacity = item.capacityMl ?? spec?.hydratation?.volume_ml ?? 0;
   const back = item.slot === "strap";

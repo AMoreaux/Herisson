@@ -215,6 +215,7 @@ struct BinView {
 }
 
 pub(super) struct VegetationState {
+    pub(super) trail_stones: Vec<crate::adventure_ground::Stone>,
     pub(super) river_stones: Vec<(glam::Vec2, f32)>,
     camp: Option<CampClearance>,
     records: HashMap<RecKey, Record>,
@@ -302,6 +303,7 @@ impl VegetationState {
 
     pub fn new() -> Self {
         Self {
+            trail_stones: Vec::new(),
             river_stones: Vec::new(),
             camp: None,
             records: HashMap::new(),
@@ -1551,6 +1553,39 @@ impl App {
             }
         }
         let state = &mut self.vegetation;
+        state.trail_stones.clear();
+        if self.trail.adventure.is_some() && vis[1] > 0. && !fit_rocks {
+            let [x, _, z] = self.trail.feet;
+            let at = glam::Vec2::new(x as f32, z as f32);
+            let detailed = detailed_landscape();
+            let distance = |p: glam::Vec3| at.distance_squared(glam::Vec2::new(p.x, p.z));
+            for slot in [27, 28, 29, PEBBLE_SLOT, BOULDER, SLAB] {
+                for item in &lists[slot] {
+                    let size = item.a[0];
+                    let base = glam::Vec3::from(item.pos);
+                    if !((0.045..=0.38).contains(&size) || (1.3..=3.1).contains(&size))
+                        || distance(base) > 36.
+                        || item.b[3] < 0.
+                    {
+                        continue;
+                    }
+                    state
+                        .trail_stones
+                        .push(crate::adventure_ground::Stone::block(
+                            base,
+                            size,
+                            (item.b[3] as u8).saturating_sub(MODEL_BLOCK) as usize,
+                            item.a[2],
+                            detailed && slot != PEBBLE_SLOT,
+                        ));
+                }
+            }
+            // Bound the per-step search even in dense scree.
+            state
+                .trail_stones
+                .sort_unstable_by(|a, b| distance(a.base).total_cmp(&distance(b.base)));
+            state.trail_stones.truncate(80);
+        }
         let mut flat: Vec<VegInstance> = Vec::with_capacity(total);
         for (slot, list) in lists.iter().enumerate() {
             let first = flat.len();

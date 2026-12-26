@@ -150,6 +150,7 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) clock: crate::adventure_clock::AdventureClock,
     pub(in crate::app) physio: Physio,
     pub(in crate::app) playback: Playback,
+    pub(in crate::app) studio: super::cinema::Studio,
     pub(in crate::app) background_walk: BackgroundWalk,
     pub(in crate::app) ridge: Option<crate::adventure_camera::Ridge>,
     pub(in crate::app) ground_follow: crate::adventure_camera::GroundFollow,
@@ -173,6 +174,9 @@ pub(in crate::app) struct Adventure {
     pub(in crate::app) poles: crate::adventure_poles::Poles,
     pub(in crate::app) storage: crate::outfit::StorageClock,
     pub(in crate::app) gestures: crate::adventure_gestures::Gestures,
+    pub(in crate::app) rock_brace: crate::adventure_ground::Brace,
+    pub(in crate::app) habits: crate::adventure_habits::Habits,
+    pub(in crate::app) wear: crate::adventure_habits::Wear,
     pub(in crate::app) encounter: crate::adventure_encounter::Encounter,
     pub(in crate::app) journey: Journey,
     pub(in crate::app) pack: Pack,
@@ -205,6 +209,42 @@ pub(in crate::app) struct Adventure {
 }
 
 impl Adventure {
+    pub(super) fn studio_available(&self) -> bool {
+        self.wing.is_none()
+            && self.save_error.is_none()
+            && self.party.size() == 1
+            && !self.party.paused()
+            && !self.book.indoors
+            && !self.pack.camped()
+            && self.preview.is_none()
+            && self.wake.is_none()
+            && self.evening.is_none()
+            && self.departure.is_none()
+            && self.fall.is_none()
+            && !self.journey.resting()
+            && !self.journey.waiting()
+            && !self.journey.on_climb()
+            && self.playback != Playback::Idle
+    }
+
+    pub(in crate::app) fn walker_outfit(&self, swimming: bool) -> crate::outfit::Outfit {
+        let v = &self.avatar;
+        crate::outfit::Outfit::adventure(
+            &self.physio.run.rt,
+            swimming,
+            [
+                v.female as u8,
+                v.skin,
+                v.hair,
+                v.style,
+                v.beard as u8,
+                v.shorts,
+                v.cap as u8,
+            ],
+            &self.pack,
+        )
+    }
+
     fn waiting_for_move(&self) -> bool {
         self.manual_pitch.is_some_and(|limit| {
             self.journey
@@ -425,6 +465,7 @@ impl App {
             physio,
             acc,
             playback: Default::default(),
+            studio: Default::default(),
             background_walk: Default::default(),
             fire: Default::default(),
             suspended,
@@ -456,6 +497,9 @@ impl App {
             poles: Default::default(),
             storage: Default::default(),
             gestures: Default::default(),
+            rock_brace: Default::default(),
+            habits: Default::default(),
+            wear: Default::default(),
             encounter: Default::default(),
             earned_ranks: journey.earned_ranks().map(|(_, rank)| rank),
             announced: journey.achievements().clone(),

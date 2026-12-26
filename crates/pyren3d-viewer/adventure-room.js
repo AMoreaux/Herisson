@@ -21,8 +21,8 @@ const icons = {
 const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
   stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[key]}"/></svg>`;
 
-export function refugeRoom(action, party) {
-  const rest = mountRest(() => document.getElementById("rh-pause").click());
+export function refugeRoom(action, party, readLook) {
+  const rest = mountRest(() => document.getElementById("rh-pause").click(), () => walker?.life.stop());
   const room = document.createElement("dialog");
   room.id = "av-room";
   room.setAttribute("aria-labelledby", "hut-name");
@@ -47,6 +47,15 @@ export function refugeRoom(action, party) {
           `<button data-av="${key}">${icon(key)}${label}</button>`).join("")}</nav>
         <div class="hut-stick" aria-hidden="true"><i></i></div>
         <span class="hut-loading" role="status">Entrée au refuge…</span>
+      </div>
+      <button data-seat hidden>À table</button>
+      <div class="hut-life">
+        <span role="status"></span>
+        <div data-topics hidden>
+          <button data-topic="path">Le chemin</button>
+          <button data-topic="pack">Ton sac</button>
+        </div>
+        <button data-skip>Passer</button>
       </div>
       <div class="hut-controls">
         <button data-turn>${icon("turn")}<span>Coin nuit</span></button>
@@ -78,6 +87,7 @@ export function refugeRoom(action, party) {
   };
   let session, walker, latest, leaving;
   function layout(grid) {
+    walker?.life.stop();
     walker?.reset();
     room.toggleAttribute("data-list", grid);
     list.setAttribute("aria-pressed", String(grid));
@@ -116,9 +126,11 @@ export function refugeRoom(action, party) {
       paint(latest);
       const interior = await scene.interior(canvas, s.journal, signal);
       if (signal.aborted) return;
-      walker = walk(room, interior, signal);
+      walker = walk(room, interior, signal, readLook);
       room.classList.remove("hut-loading");
       walker.update(latest);
+      const j = latest.journal;
+      if (!j.incident && !j.rest && !latest.paused) walker.life.play("arrival");
     } catch (error) {
       if (!signal.aborted) {
         console.warn("Intérieur 3D indisponible", error);
@@ -134,11 +146,17 @@ export function refugeRoom(action, party) {
   function show(node, text) {
     if (node.textContent !== text) node.textContent = text;
   }
+  function leave() {
+    leaving = true;
+    try { exit.click(); } finally { leaving = false; }
+  }
   room.addEventListener("click", event => {
     const trigger = event.target.closest("[data-av]");
     if (trigger && !trigger.disabled) {
       if (!leaving && walker?.approach(trigger)) return;
       walker?.reset();
+      walker?.life.stop();
+      if (!leaving && trigger === exit && !latest.paused && walker?.life.play("departure", "", leave)) return;
       const service = trigger.dataset.av === "first-loop" ? "board" : trigger.dataset.av;
       for (const station of room.querySelectorAll("nav [data-new]"))
         if (station.dataset.av === service) station.removeAttribute("data-new");
@@ -150,9 +168,7 @@ export function refugeRoom(action, party) {
     event.preventDefault();
     if (walker?.cancel()) return;
     if (room.hasAttribute("data-list") && !room.classList.contains("hut-offline")) return layout(false);
-    leaving = true;
-    exit.click();
-    leaving = false;
+    leave();
   });
 
   function paint(s) {
@@ -180,7 +196,7 @@ export function refugeRoom(action, party) {
     }
   }
 
-  return (s, starter = false) => {
+  function update(s, starter = false) {
     latest = s;
     const j = s?.adventure && s.journal;
     if (!j?.room) {
@@ -204,7 +220,6 @@ export function refugeRoom(action, party) {
       enter(s);
     }
     show(el("header small span"), starter ? "Premier refuge" : j.title || "Refuge gardé");
-    rest(s);
     show(el("strong span"), j.guide ? "∞" : String(j.drops));
     show(el("time"), Number.isFinite(s.scene) ? " · " + adventureClock(s.scene, s.daylightS).hour + (s.season ? " · " + s.season : "") : "");
     el('[data-av="incident"]').hidden = !j.incident;
@@ -221,6 +236,9 @@ export function refugeRoom(action, party) {
       if (button.disabled !== locked) button.disabled = locked;
     }
     walker?.update(s);
+    rest(s, !!room.dataset.shot && room.dataset.shot === j.rest?.kind);
     if (modules) paint(s);
-  };
+  }
+  update.play = (kind, label, onEnd) => walker?.life.play(kind, label, onEnd);
+  return update;
 }

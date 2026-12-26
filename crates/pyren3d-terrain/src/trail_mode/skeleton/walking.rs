@@ -88,7 +88,7 @@ impl WalkContacts {
             base = rest.lerp(walking, activity);
         }
         let heading = Quat::from_rotation_y(yaw * activity + side * 0.08 * (1. - activity));
-        let sample = |x, z| {
+        let sample = move |x, z| {
             let p = base + heading * Vec3::new(x, 0., z);
             ground(p.x, p.z)
         };
@@ -138,14 +138,24 @@ impl WalkContacts {
         // can rest on its uphill edge without twisting the ankle to match it.
         ankle.y = f32::NEG_INFINITY;
         for z in [HEEL.z, 0.09, TOE.z] {
-            for x in [-0.05, 0.05] {
+            for x in [-0.05, 0., 0.05] {
                 let edge = tilt * Vec3::new(x, HEEL.y, z);
                 ankle.y = ankle
                     .y
                     .max(ground(ankle.x + edge.x, ankle.z + edge.z) - edge.y);
             }
         }
-        ankle.y += (0.068 + 0.034 * climb) * fly;
+        // Probe ahead of the *swinging* boot only. Subtract the tangent
+        // of the current tread, so neither a steady slope nor the other
+        // leg acquires an extra bounce. Ease off before heel strike.
+        let mut obstacle = 0_f32;
+        if fly > 0. && t < 0.95 {
+            for dz in [0.09, 0.19] {
+                obstacle = obstacle.max(sample(0., TOE.z + dz) - front - dz * rise.max(0.));
+            }
+            obstacle = obstacle.min(0.135) * (1. - smoothstep(0.78, 0.95, t));
+        }
+        ankle.y += (0.068 + 0.034 * climb + obstacle) * fly;
         Shoe { ankle, tilt }
     }
 
@@ -359,4 +369,28 @@ impl Rig {
             }
         }
     }
+}
+
+#[test]
+fn a_stone_beyond_the_left_toe_does_not_lift_the_supporting_right_boot() {
+    let frame = WalkFrame {
+        model: Mat4::IDENTITY,
+        phase: 0.75,
+        dt: 0.016,
+        stride: 1.,
+    };
+    let stone = |x: f32, z: f32| {
+        if x > 0. && (z - (TOE.z + 0.16)).abs() < 0.035 {
+            0.11
+        } else {
+            0.
+        }
+    };
+    let ankle = |i, ground: &dyn Fn(f32, f32) -> f32| {
+        WalkContacts::default()
+            .shoe(i, frame, Mat4::IDENTITY, 1., &ground)
+            .ankle
+    };
+    assert!(ankle(0, &stone).y - ankle(0, &|_, _| 0.).y > 0.09);
+    assert_eq!(ankle(1, &stone), ankle(1, &|_, _| 0.));
 }

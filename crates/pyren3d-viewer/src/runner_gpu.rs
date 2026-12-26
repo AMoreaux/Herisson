@@ -37,6 +37,7 @@ pub struct RunnerUniform {
     pub plane: [f32; 4],
     pub snow: [f32; 4],
     pub garment: [[f32; 4]; 3],
+    pub patina: [f32; 4],
     pub joints: [[f32; 16]; MAX_JOINTS],
 }
 
