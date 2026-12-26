@@ -162,6 +162,7 @@ impl App {
         let visibility = weather.map_or(20000., |w| w.visibility_m as f32);
         let insect = self.firefly();
         let passing = self.hiker_contact();
+        let wing_time = self.paraglider_pose().map_or(0., |p| p.elapsed_s as f32);
         let f = &mut self.fauna;
         if session != f.run || sim_clock + 1. < f.last_clock {
             f.last_clock = sim_clock;
@@ -515,6 +516,28 @@ impl App {
                     }));
                 } else if f.watching[g] >= 3. {
                     f.last[g] = now;
+                }
+            }
+        }
+        // Air cues use the very same columns as lift. They never enter
+        // wildlife discovery, stamps or followers' navigation targets.
+        self.gpu.thermal_clouds = [[0.; 4]; 3];
+        if let Some(a) = self.trail.adventure.as_ref().filter(|_| trail) {
+            let time = wing_time;
+            for (slot, cue) in self.gpu.thermal_clouds.iter_mut().zip(a.flight_cues()) {
+                let [x, y, z] = cue.cloud.map(|n| n as f32);
+                *slot = [x, z, y, (cue.strength_mps as f32 / 4.).min(1.)];
+                let [x, y, z] = cue.bird.map(|n| n as f32);
+                for seed in [0.14, 0.63] {
+                    let bird = pyren3d_terrain::fauna::Animal::thermal_glider(
+                        Vec3::new(x, z, y),
+                        time,
+                        seed,
+                    );
+                    let root = Vec3::new(bird.point.x, bird.altitude, bird.point.y);
+                    if land(bird.point).is_some_and(|h| h + 8. < root.y) {
+                        pose(&bird, root, Vec3::Y, time, false, &mut f.batches[1]);
+                    }
                 }
             }
         }

@@ -6,6 +6,23 @@ Le [banc réseau](../scripts/bench-adventure-network.mjs) vérifie que dix joueu
 
 Sans relais, le navigateur vérifie la cordée toutes les 240 ms. Si le joueur reste immobile et que les données à envoyer restent identiques, il ne sollicite PostgreSQL que toutes les 1,2 s pour limiter les écritures. Il peut donc voir le départ d’un partenaire avec ce délai. Un mouvement local, une action ou un contrôle technique (assurage, sommet, corde tendue) conserve la cadence habituelle.
 
+## Voler ensemble
+
+Avec deux comptes distincts, entrez dans la même version du massif et vérifiez dans **Rencontres** que vous êtes visibles. Rejoignez-vous à pied sur la pente. Chacun prépare sa voile puis décolle à son rythme. Quittez tout groupe avant de décoller, même en attente d’un partenaire. Le vol est possible hors traversée et suivi vérifié.
+
+Le compteur de vol indique les autres pilotes visibles dans un rayon de 1 km, dénivelé compris. Il inclut les voiles en préparation. Les marcheurs voient aussi les voiles. Le nom et l’altitude du pilote apparaissent dans la scène et sur la carte. Le suivi à pied et le trajet de rendez-vous s’arrêtent quand la cible déplie sa voile. Ils redeviennent disponibles à l’atterrissage. Un survol ne valide aucune rencontre et ne permet ni invitation ni échange. Les joueurs pilotent indépendamment, sans collision entre eux.
+
+Le [canal commun](../crates/pyren3d-viewer/adventure-presence.js) transmet la position du pilote, son cap, son apparence publique et la posture visible de la voile, y compris le secours. Le carnet de vol, la trajectoire complète, les mesures météo et le contenu du sac restent hors de ces messages. Le partage du profil reste facultatif. **Rester invisible** coupe la diffusion. **Masquer** retire un joueur de son propre affichage. Les mêmes règles valent avec le relais Cloudflare et le transport historique. Les anciens clients ignorent les données de vol et peuvent encore montrer un marcheur sous la voile.
+
+La cadence visée est de 500 ms à deux pilotes et de 2 s lorsque les dix places sont occupées. Les [positions intermédiaires](../crates/pyren3d-viewer/src/adventure_motion.rs) sont interpolées, sans prédire les virages. Une voile en pause confirme sa présence environ toutes les quatre secondes. Après douze secondes sans mise à jour, la voile disparaît. Les deux modèles détaillés les plus proches partagent le budget de rendu avec les marcheurs. Les voiles supplémentaires ou lointaines utilisent une silhouette simplifiée. La visibilité des pilotes dépend donc de la distance, du relief et de la liaison réseau.
+
+Pour contrôler les échanges sans compte, lancer ces tests depuis la racine. Le scénario simule deux pilotes et un marcheur. Les mesures de marche du banc ci-dessous ne mesurent pas la latence en vol.
+
+```sh
+node --test crates/pyren3d-viewer/adventure-presence.test.mjs crates/pyren3d-viewer/adventure-party.test.mjs crates/pyren3d-viewer/adventure-map-controls.test.mjs
+cargo test -p pyren3d-viewer adventure_motion
+```
+
 ## Reproduire la session
 
 Utiliser Node 24, npm, Python 3 et Docker local depuis la racine du dépôt. Le [lanceur](../scripts/bench-adventure-stack.mjs) utilise le socket Unix local, un réseau dédié et des ports aléatoires sur `127.0.0.1`. PostgreSQL reste interne au réseau Docker. Chaque exécution crée ses clés, ses comptes synthétiques et sa base temporaire en mémoire. Les conteneurs et le réseau sont supprimés à la fin, y compris sur interruption normale avec Ctrl+C. Aucun fichier de configuration Supabase ni compte personnel n’est nécessaire.

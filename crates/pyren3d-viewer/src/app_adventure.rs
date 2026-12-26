@@ -132,6 +132,7 @@ type SavedWalk = (Vec<[f64; 2]>, String);
 pub(in crate::app) struct Adventure {
     wing: Option<paraglider::Pilot>,
     flight_result: Option<String>,
+    flight_summary: bool,
     climb_order: Option<aventure::ClimbOrder>,
     climbing_trial: Option<Box<aventure::climbing::Trial>>,
     pub(in crate::app) suspended: Option<SavedWalk>,
@@ -401,6 +402,7 @@ impl App {
         self.trail.adventure = Some(Adventure {
             wing: None,
             flight_result: None,
+            flight_summary: false,
             climb_order: None,
             climbing_trial: None,
             clock: crate::adventure_clock::AdventureClock::new(
