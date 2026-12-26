@@ -4,6 +4,8 @@ Cette page décrit le transport historique. Le [relais Cloudflare](aventure-rela
 
 Le [banc réseau](../scripts/bench-adventure-network.mjs) vérifie que dix joueurs émettent et reçoivent des positions dans le même massif, se regroupent en trois cordées et retrouvent leur place après une coupure. Il complète les [tests déterministes de sauvegarde et de cordée](aventure-recette.md#dix-joueurs-et-trois-cordées). La [recette de lancement](aventure-livraison.md#test-de-charge) prévoit aussi un essai sur téléphones physiques.
 
+Sans relais, le navigateur vérifie la cordée toutes les 240 ms. Si le joueur reste immobile et que les données à envoyer restent identiques, il ne sollicite PostgreSQL que toutes les 1,2 s pour limiter les écritures. Il peut donc voir le départ d’un partenaire avec ce délai. Un mouvement local, une action ou un contrôle technique (assurage, sommet, corde tendue) conserve la cadence habituelle.
+
 ## Reproduire la session
 
 Utiliser Node 24, npm, Python 3 et Docker local depuis la racine du dépôt. Le [lanceur](../scripts/bench-adventure-stack.mjs) utilise le socket Unix local, un réseau dédié et des ports aléatoires sur `127.0.0.1`. PostgreSQL reste interne au réseau Docker. Chaque exécution crée ses clés, ses comptes synthétiques et sa base temporaire en mémoire. Les conteneurs et le réseau sont supprimés à la fin, y compris sur interruption normale avec Ctrl+C. Aucun fichier de configuration Supabase ni compte personnel n’est nécessaire.
