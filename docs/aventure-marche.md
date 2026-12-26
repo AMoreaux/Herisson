@@ -355,7 +355,13 @@ En vue poursuite, **Mon sac** se ferme au début d’un accès chronométré. La
 
 L’objet sorti reprend le modèle et les couleurs de sa fiche. Tu peux ainsi reconnaître une barre, un gel ou une compote à bouchon pendant le geste, même si tu consommes la dernière portion. Le personnage sort les vêtements pliés et les abris roulés dans leur housse. Les dimensions en main sont adaptées à la prise du personnage.
 
-Une poche accessible déclenche un geste bref vers l’emplacement choisi, sans interrompre la foulée. Pour boire au tuyau, il incline la tête. Les raccourcis restent immédiats. La réduction des animations du système conserve les durées et les sons sans imposer le changement de caméra ni les gestes.
+### Boire, manger et se servir de son équipement
+
+En vue poursuite, essaie **Boire** avec une flasque sur une bretelle, puis avec la même flasque dans le compartiment principal. Dans le premier cas, le traileur la prend en marchant, porte l’embout aux lèvres, bascule le fond et la remet dans son logement. Dans le second, il s’arrête et boit accroupi devant son sac ouvert. Une flasque déjà en main reste de ce côté. Avec le tuyau branché, il incline la tête et garde les deux mains sur ses bâtons.
+
+Une barre se présente par le bout, un gel par le haut du sachet. Pour une poudre ou une pastille, le traileur tient le contenant choisi dans l’autre main quand elle est libre. Les gestes de remplissage, de cuisine, de soins, de réglage de la frontale et de consultation du GPS ont chacun leur mouvement. Le passage en vue subjective avec les jumelles reste immédiat.
+
+Les raccourcis et les effets immédiats gardent leur fonctionnement habituel. Le geste accompagne une action acceptée. Il ne consomme rien de plus. Seule la progression d’un accès chronométré est conservée à la reprise de partie. Les animations sont locales et les autres joueurs ne reçoivent aucun détail supplémentaire sur ton sac. En cas de chute, de nage ou d’escalade, les mouvements de sécurité ont la priorité. La réduction des animations du système conserve les durées et les sons sans imposer de changement de caméra ni de geste.
 
 Le short de trail a deux poches latérales, le short doublé ajoute une poche arrière et le short thermique a uniquement une poche arrière. Les vestes de pluie et la Beta SL ont deux poches latérales en plus de la poitrine. Les deux coupe-vent techniques ont une poche latérale droite. Quand un vêtement est retiré, son contenu rejoint le sac si la place suffit.
 

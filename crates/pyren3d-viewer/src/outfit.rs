@@ -12,7 +12,7 @@ use pyren3d_terrain::{
     trail_mode::{glb::GlbMesh, skeleton::Rig},
 };
 mod adventure;
-pub(crate) use adventure::storage::StorageClock;
+pub(crate) use adventure::storage::{Motion as Handling, StorageClock};
 mod paraglider;
 pub(crate) use paraglider::WingView;
 mod real;
@@ -48,6 +48,7 @@ pub struct Outfit {
     pub realistic: bool,
     pub cinema: bool,
     adventure: Option<adventure::Appearance>,
+    handling: Option<adventure::storage::Details>,
     top: Option<TypeCouche>,
     bottom: Option<TypeCouche>,
     waterproof: bool,
@@ -356,6 +357,7 @@ impl Wardrobe {
                             - 0.08 * falloff(1.43, 0.17));
             }
         }
+        self.grip(&mut mesh, look);
         if let Some(appearance) = &look.adventure {
             self.dress_adventure(&mut mesh, &look, appearance);
             self.runner_details(&mut mesh, look);
@@ -408,6 +410,9 @@ impl Wardrobe {
         };
         if look.pack {
             kit.vest(look);
+        }
+        if let Some(details) = look.handling {
+            kit.action_props(details);
         }
         if look.axe == Place::On {
             kit.joint = RIGHT as u8;
@@ -602,7 +607,7 @@ impl Kit<'_> {
                 0.031,
                 INK,
             );
-            if pocket < look.flasks {
+            if pocket < look.flasks && look.handling.is_none_or(|d| !d.takes_flask(side)) {
                 self.part(
                     crate::blender::FLASK,
                     v(x, 1.341, 0.13),

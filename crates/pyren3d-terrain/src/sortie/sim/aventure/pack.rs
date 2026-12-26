@@ -30,7 +30,7 @@ pub use site::{shelter_size, CampGround, CAMP_DISTANCE};
 mod hands;
 pub use hands::HandContext;
 mod storage;
-pub use storage::StorageAction;
+pub use storage::{StorageAction, StorageGesture};
 #[cfg(test)]
 mod tests;
 mod view;
