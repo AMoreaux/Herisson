@@ -26,6 +26,13 @@ html[data-render-mode="2d"] :is(#labels, #leaders, #refuge-markers, #water-marke
   background: #173c36ed;
   pointer-events: none;
 }
+/* Leave the tutorial and compass readable on narrow screens. */
+@media (orientation: portrait) {
+  body[data-adventure][data-mobile] #render-notice:not([hidden]) {
+    top: auto;
+    bottom: calc(86px + env(safe-area-inset-bottom));
+  }
+}
 #map-alternative {
   display: none;
 }
