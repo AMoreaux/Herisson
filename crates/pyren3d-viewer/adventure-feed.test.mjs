@@ -1,8 +1,50 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advanceFeed, feedLabel, highlight, nextGoals, trailEvents } from "./adventure-feed.js";
+import { advanceFeed, feedLabel, feedProgress, highlight, nextGoals, trailEvents } from "./adventure-feed.js";
 
 const effort = { kind: "effort", name: "Effort", amount: 1 };
+
+test("les compteurs de carrière n’ajoutent que les mètres joués, même à petits pas", () => {
+  const deltas = [];
+  const tick = trailEvents(() => {}, delta => deltas.push(delta));
+  const walk = (trip, distance, ascent) => tick({
+    adventure: true, journal: { trip, lifetime: [distance, ascent], position: [1, 2] },
+  });
+  walk("a", 5000.2, 200.1);
+  walk("a", 5000.7, 200.9);
+  walk("a", 5001.1, 201.1);
+  walk("a", 5001.1, 201.1);
+  walk("a", 5004.2, 201.2);
+  tick(null); // relance ou restauration du même personnage
+  walk("a", 9000, 900);
+  walk("b", 12000, 1100);
+  walk("b", 12002, 1100);
+  tick({ adventure: false, journal: { trip: "b", lifetime: [13000, 1200] } });
+  assert.deepEqual(deltas, [
+    { distance_m: 1, ascent_m: 1 },
+    { distance_m: 3, ascent_m: 0 },
+    { distance_m: 2, ascent_m: 0 },
+  ]);
+});
+
+test("le suivi ignore les achats et conserve les succès et les arrivées validées", () => {
+  const summit = { kind: "summit", id: "sommet:node/4252339778" };
+  const messages = [
+    { kind: "badge", name: "1 km", count: 1, target: 30 },
+    { kind: "purchase" },
+    summit,
+    { kind: "place", family: "sommet", name: "Pico Aneto" },
+    { kind: "party", amount: 30 },
+    { kind: "descent", amount: 50 },
+    { kind: "summit", id: "refuge:node/123" },
+    { kind: "summit", id: "sommet:node/0" },
+    { kind: "visit", name: "Pico Aneto" },
+    summit,
+  ];
+  assert.deepEqual(messages.map(feedProgress).filter(Boolean), [
+    { achievement: true }, { summit: 4252339778 }, { summit: 4252339778 },
+  ]);
+});
 
 test("les gains d’effort voisins se cumulent sans doubler une découverte", () => {
   const rows = [];

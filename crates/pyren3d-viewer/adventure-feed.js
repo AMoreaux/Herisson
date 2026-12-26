@@ -37,7 +37,7 @@ export function nextGoals(j) {
   });
 }
 
-export function trailEvents(announce) {
+export function trailEvents(announce, progress) {
   let previous, start, elapsed = 0, lastCue = -Infinity;
   const reset = totals => {
     start = totals;
@@ -55,11 +55,18 @@ export function trailEvents(announce) {
       return;
     }
     const before = previous;
-    previous = { totals, now, trip: s.walkName, weather: before?.weather || s.weather?.label };
+    previous = { totals, now, trip: s.walkName, outing: j.trip, weather: before?.weather || s.weather?.label };
     if (!before || totals[0] < before.totals[0]) {
       seen.clear();
       reset(totals);
       return;
+    }
+    // Count whole simulated metres as the counters cross them. Rounding
+    // individual steps loses slow climbs. A restored save is only a baseline.
+    if (progress && j.trip && j.trip === before.outing && totals[1] >= before.totals[1]) {
+      const distance_m = Math.floor(totals[0]) - Math.floor(before.totals[0]);
+      const ascent_m = Math.floor(totals[1]) - Math.floor(before.totals[1]);
+      if (distance_m || ascent_m) progress({ distance_m, ascent_m });
     }
     for (const [axis, steps] of markers.entries()) {
       for (const m of steps) {
@@ -219,7 +226,15 @@ function celebrations(controls) {
   };
 }
 
-export function mountFeed(controls) {
+export function feedProgress({ kind, id }) {
+  if (kind === "badge") return { achievement: true };
+  if (kind === "summit") {
+    const summit = Number(/^sommet:node\/(\d+)$/.exec(id)?.[1]);
+    if (Number.isSafeInteger(summit) && summit > 0) return { summit };
+  }
+}
+
+export function mountFeed(controls, progress) {
   const box = document.createElement("div");
   box.id = "av-feed";
   box.setAttribute("role", "log");
@@ -256,6 +271,8 @@ export function mountFeed(controls) {
   }
   window.addEventListener("adventure-feed", e => {
     const data = JSON.parse(e.detail);
+    const milestone = progress && feedProgress(data);
+    if (milestone) progress(milestone);
     if (Object.hasOwn(kinds, data.kind)) paint(data);
   });
   return {

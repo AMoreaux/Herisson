@@ -17,7 +17,8 @@ psql -X -v alpine_tools="$alpine_tools" -v base="$prefix/base.sql" -v upgrades="
 create role anon;
 create role authenticated;
 create schema auth;
-create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz, is_anonymous boolean default false);
+create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz,
+    is_anonymous boolean default false, raw_user_meta_data jsonb, deleted_at timestamptz);
 create table auth.identities(user_id uuid, provider text);
 create function auth.uid() returns uuid language sql as
   'select current_setting(''request.jwt.claim.sub'', true)::uuid';
@@ -92,6 +93,8 @@ begin
 end $$;
 
 \i scripts/test-adventure-relay.sql
+\i supabase/migrations/20261226090000_analytics.sql
+\i scripts/test-analytics.sql
 SQL
 if [[ "${1:-}" == "--relay" ]]; then
   (cd multiplayer && node build-terrain.mjs --check && HERISSON_TEST_SOCKET="$prefix" node --test worker.test.mjs journal.test.mjs)

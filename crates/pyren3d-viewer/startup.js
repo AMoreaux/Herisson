@@ -1,7 +1,9 @@
 import { assetUrl } from "./public-assets.js";
 import { startFrames } from "./course-pip.js";
 import { bibRoute, openBib, scanBib } from "./race-phone.js";
-import { offlineOwner, requireAccount } from "./access.js";
+import { currentClient } from "./auth.js";
+import { startAnalytics, watchWorld } from "./analytics.js";
+import { accountId, offlineOwner, requireAccount } from "./access.js";
 export { accountReturn } from "./access.js";
 import { setupApp, appAction } from "./pwa.js";
 import { mountHome, mountLocalAdventure } from "./home.js";
@@ -72,6 +74,11 @@ async function boot(jsUrl, wasmUrl) {
     return;
   }
   try {
+    if (location.search === "?admin=analytics") {
+      const { mountDashboard } = await import("./analytics-dashboard.js");
+      return await mountDashboard(document.getElementById("home"), currentClient());
+    }
+    startAnalytics(currentClient(), accountId());
     // Fetch the profile binary alongside the home catalogue, only after
     // account verification. Instantiate it only if the route still needs it.
     if (location.hash === "#athlete") preload(profileWasm);
@@ -129,6 +136,7 @@ async function loadViewer(jsUrl, wasmUrl, profileOnly, adventureOnly = false) {
     // Only the world consumes these resources. Match the URLs and fetch
     // credentials used by app.rs so the browser can reuse in-flight loads.
     if (!profileOnly) {
+      watchWorld();
       window.pyren3dStartFrames = startFrames;
       preload("tiles/index.json?v=4275");
       preload("terrain-v2.bin?v=4275");
