@@ -482,15 +482,19 @@ main > .hm-loading {
   font-size: 13px;
   overflow-wrap: anywhere;
 }
-.hm-massif h2, .hm-massif footer { display: flex; align-items: center; gap: 10px; }
-.hm-massif h2 { margin: 0 0 5px; font-size: 23px; letter-spacing: -.03em; }
+.hm-massif h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 5px;
+  font-size: 23px;
+  letter-spacing: -.03em;
+}
 .hm-massif svg { color: var(--orange); }
 .hm-massif dl { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin: 22px 0 0; }
 .hm-massif dl > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
-.hm-massif h2, .hm-massif dd, .hm-massif strong { font-weight: 600; color: white; }
+.hm-massif h2, .hm-massif dd { font-weight: 600; color: white; }
 .hm-massif dd { margin: 0; font-size: clamp(19px, 2vw, 26px); font-variant-numeric: tabular-nums; }
-.hm-massif footer { border-top: 1px solid #c9e6f938; margin-top: 20px; padding-top: 16px; }
-.hm-massif strong { display: block; font-size: 16px; }
 @media (min-width: 971px) and (min-height: 570px) {
   .hm-access .hm-massif {
     position: absolute;

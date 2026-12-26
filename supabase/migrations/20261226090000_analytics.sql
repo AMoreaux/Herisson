@@ -21,6 +21,7 @@ create table herisson_analytics.players (
     distance_m bigint not null default 0, ascent_m bigint not null default 0,
     summits bigint not null default 0, aneto bigint not null default 0
 );
+create index on herisson_analytics.players (seen);
 create table herisson_analytics.days (
     player uuid references herisson_analytics.players on delete cascade,
     day date not null,
@@ -32,14 +33,6 @@ create table herisson_analytics.days (
     primary key (player, day)
 );
 create index on herisson_analytics.days (day);
-create table herisson_analytics.peaks (
-    day date not null,
-    player uuid not null,
-    summit bigint references public.adventure_party_peaks,
-    climbs int not null,
-    primary key (day, player, summit),
-    foreign key (player, day) references herisson_analytics.days on delete cascade
-);
 -- Short-lived delivery receipts, without the contents of the batches.
 create table herisson_analytics.receipts (
     player uuid references herisson_analytics.players on delete cascade,
@@ -164,20 +157,36 @@ begin
         distance_m = d.distance_m + excluded.distance_m, ascent_m = d.ascent_m + excluded.ascent_m,
         summits = d.summits + excluded.summits, batches = d.batches + 1;
 
-    insert into herisson_analytics.peaks as p
-        select today, uid, value::bigint, count(*) from jsonb_array_elements_text(m.peaks) group by value
-        on conflict (day, player, summit) do update set climbs = p.climbs + excluded.climbs;
-    delete from herisson_analytics.peaks where day < today - 6;
     delete from herisson_analytics.days where day < today - 29;
     return true;
 end $$;
 
-create function public.analytics_dashboard() returns jsonb
-language plpgsql stable security definer set search_path = '' set timezone = 'UTC' as $$
+-- Only resolve the public bibs of active players, never persist their names.
+create function public.analytics_online() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
 begin
     if not exists (select from herisson_analytics.settings where creator = auth.uid()) then
         raise exception 'creator only' using errcode = '42501';
     end if;
+    return (
+        with active as (
+            select btrim(u.raw_user_meta_data #>> '{pyrenees3d_bib,name}') as bib
+            from herisson_analytics.included p join auth.users u on u.id = p.player
+            where p.seen > now() - interval '90 seconds' and u.deleted_at is null and not u.is_anonymous
+        ), names as (
+            select case when length(bib) between 1 and 24 and bib !~ '[[:cntrl:]@<>]'
+                        then bib else 'Joueur sans pseudo' end as name from active
+        )
+        select coalesce(jsonb_agg(name order by lower(name)), '[]'::jsonb) from names
+    );
+end $$;
+
+create function public.analytics_dashboard() returns jsonb
+language plpgsql stable security definer set search_path = '' set timezone = 'UTC' as $$
+declare
+    -- This call enforces the same creator check before any dashboard read.
+    online_players jsonb := public.analytics_online();
+begin
     return (
         with people as (select * from herisson_analytics.included),
         recent as (
@@ -204,7 +213,8 @@ begin
         )
         select jsonb_build_object(
             'as_of', now(),
-            'online', count(*) filter (where seen > now() - interval '90 seconds'),
+            'online', jsonb_array_length(online_players),
+            'online_players', online_players,
             'periods', (select jsonb_agg(periods order by days) from periods),
             'daily', (select jsonb_agg(daily order by day) from daily),
             'retention', (select jsonb_agg(retention order by days) from retention),
@@ -223,11 +233,7 @@ language sql stable security definer set search_path = '' set timezone = 'UTC' a
     )
     select jsonb_build_object(
         'distance_m', sum(distance_m), 'ascent_m', sum(ascent_m),
-        'summits', sum(summits), 'aneto', sum(aneto),
-        'top_id', (select case when count(distinct player) >= 3 then summit end
-                   from herisson_analytics.peaks join contributors using (player)
-                   where day >= current_date - 6 group by summit
-                   order by sum(climbs) desc, summit limit 1)
+        'summits', sum(summits), 'aneto', sum(aneto)
     )
     from contributors
     where distance_m > 0 or ascent_m > 0 or summits > 0
@@ -235,8 +241,8 @@ language sql stable security definer set search_path = '' set timezone = 'UTC' a
 $$;
 
 revoke all on function public.analytics_allowed(), public.analytics_record(uuid,uuid,jsonb),
-    public.analytics_dashboard(), public.analytics_massif() from public, anon, authenticated;
+    public.analytics_online(), public.analytics_dashboard(), public.analytics_massif() from public, anon, authenticated;
 grant execute on function public.analytics_allowed(), public.analytics_record(uuid,uuid,jsonb),
-    public.analytics_dashboard() to authenticated;
+    public.analytics_online(), public.analytics_dashboard() to authenticated;
 grant execute on function public.analytics_massif() to anon, authenticated;
 commit;

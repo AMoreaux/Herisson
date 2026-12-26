@@ -1,4 +1,4 @@
-import { icon } from "./itineraries.js";
+import { escape, icon } from "./itineraries.js";
 
 const count = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
 const decimal = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
@@ -94,17 +94,25 @@ function trend(daily, days) {
   </section>`;
 }
 
-export async function mountDashboard(root, client) {
+export async function mountDashboard(root, client, signal) {
   root.className = "hm-analytics";
   root.hidden = false;
   root.innerHTML = `<main class="ad-page">
     <header>
       <a class="hm-brand" href="/#accueil" aria-label="Retour à l’accueil"><img src="/assets/app/mark.png" alt="">Hérisson</a>
-      <span data-online title="Activité dans les 90 dernières secondes"></span>
       <button data-refresh>Actualiser</button>
     </header>
-    <div class="hm-kicker">Espace créateur</div>
-    <h1>Activité des joueurs</h1>
+    <div class="ad-intro">
+      <div>
+        <div class="hm-kicker">Espace créateur</div>
+        <h1>Activité des joueurs</h1>
+      </div>
+      <section class="ad-presence" aria-label="Joueurs en ligne" hidden>
+        <h2 data-online aria-live="polite"></h2>
+        <ul class="ad-names"></ul>
+        <p>Activité détectée dans les 90 dernières secondes</p>
+      </section>
+    </div>
     <div class="ad-toolbar">
       <span role="status"></span>
       <div role="group" aria-label="Période" hidden>
@@ -118,7 +126,11 @@ export async function mountDashboard(root, client) {
   const grid = root.querySelector(".ad-grid");
   const refresh = root.querySelector("[data-refresh]");
   const online = root.querySelector("[data-online]");
+  const presence = root.querySelector(".ad-presence");
+  const names = root.querySelector(".ad-names");
+  const page = root.ownerDocument;
   let days = 7;
+  let timer, revision = 0;
 
   function select(data, period) {
     days = period;
@@ -144,23 +156,62 @@ export async function mountDashboard(root, client) {
     slider.oninput();
   }
 
-  async function load() {
-    refresh.disabled = true;
+  function stopPresence() {
+    clearTimeout(timer);
+    revision++;
+    presence.hidden = true;
     online.textContent = "";
+    names.innerHTML = "";
+  }
+
+  function clearDashboard() {
+    stopPresence();
     group.hidden = true;
     grid.replaceChildren();
     for (const button of group.querySelectorAll("button")) button.onclick = null;
+  }
+
+  function showPresence(players) {
+    if (page?.hidden || signal?.aborted) return;
+    online.textContent = !Array.isArray(players) ? "Présence indisponible"
+      : players.length ? count.format(players.length) + " en ligne" : "Personne en ligne";
+    names.innerHTML = (players ?? []).map(name => `<li><bdi>${escape(name)}</bdi></li>`).join("");
+    presence.hidden = false;
+    if (page) timer = setTimeout(updatePresence, 30000);
+  }
+
+  // Do not reload the charts or disturb the selected day during a presence check.
+  async function updatePresence() {
+    const request = revision;
+    try {
+      const { data, error, status: http } = await client.rpc("analytics_online");
+      if (request !== revision) return;
+      if (error?.code === "42501" || http === 401 || http === 403) {
+        clearDashboard();
+        status.textContent = "Accès réservé au créateur du jeu.";
+        return;
+      }
+      showPresence(error ? null : data);
+    } catch {
+      if (request === revision) showPresence(null);
+    }
+  }
+
+  async function load() {
+    refresh.disabled = true;
+    clearDashboard();
     status.textContent = "Chargement des statistiques…";
     try {
       const { data, error } = await client.rpc("analytics_dashboard");
+      if (signal?.aborted) return;
       if (error) throw error;
       const time = updated.format(new Date(data.as_of));
       select(data, days);
       status.textContent = "Mis à jour le " + time + " UTC";
-      online.textContent = count.format(data.online) + " en ligne";
+      showPresence(data.online_players);
       group.hidden = false;
     } catch (error) {
-      grid.replaceChildren();
+      clearDashboard();
       status.textContent = error?.code === "42501"
         ? "Accès réservé au créateur du jeu."
         : "Statistiques indisponibles. Réessaie dans un instant.";
@@ -168,6 +219,11 @@ export async function mountDashboard(root, client) {
       refresh.disabled = false;
     }
   }
+  page?.addEventListener("visibilitychange", () => {
+    stopPresence();
+    if (!page.hidden && !group.hidden) void updatePresence();
+  }, { signal });
+  signal?.addEventListener("abort", clearDashboard, { once: true });
   refresh.onclick = load;
   await load();
 }

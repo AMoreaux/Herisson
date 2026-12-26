@@ -24,13 +24,21 @@
   align-items: center;
   gap: 8px;
 }
-.ad-page header { min-height: 76px; margin-bottom: 32px; font-size: 14px; }
-.ad-page [data-online] {
-  margin-left: auto;
-  font-weight: 600;
-  text-shadow: 0 1px 5px #061426;
+.ad-page > header { min-height: 76px; margin-bottom: 18px; font-size: 14px; }
+.ad-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
 }
-.ad-page [data-online]:not(:empty)::before {
+.ad-presence {
+  border: 1px solid #c9e6f942;
+  border-radius: 16px;
+  padding: 16px 22px;
+  background: #0c2036ed;
+}
+.ad-page [data-online] { font-size: 17px; }
+.ad-presence:has(li) [data-online]::before {
   content: "";
   display: inline-block;
   vertical-align: 1px;
@@ -41,6 +49,20 @@
   background: #6cf4c9;
   box-shadow: 0 0 12px #5effcbb5;
 }
+.ad-names {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+  max-height: 9em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  list-style: none;
+  font-size: 15px;
+  color: #b7f4e9;
+  padding: 0;
+  margin: 8px 0 0;
+}
+.ad-names:empty { display: none; }
 #home .ad-page button {
   justify-content: center;
   min-height: 40px;
@@ -49,7 +71,7 @@
   font-weight: 600;
 }
 #home .ad-page [data-refresh] {
-  margin-left: 12px;
+  margin-left: auto;
   background: #091829cc;
   border: 1px solid #ffffff36;
 }
@@ -141,18 +163,19 @@
 .ad-chart:focus-within { outline: 2px solid #ffab7b; outline-offset: 4px; }
 .ad-axis { justify-content: space-between; margin-top: 10px; }
 @media (max-width: 930px) {
-  .ad-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .ad-grid, .ad-intro { grid-template-columns: 1fr 1fr; gap: 12px; }
   .ad-grid section, .ad-summary { padding: 18px; }
   .ad-grid dt { font-size: 13px; }
   .ad-stats dt svg { display: none; }
   .ad-grid section dl { gap: 6px; }
 }
 @media (max-width: 760px) {
-  .ad-page header { margin-bottom: 18px; min-height: 62px; font-size: 12px; }
-  #home .ad-page [data-refresh] { margin-left: 4px; padding-inline: 10px; }
+  .ad-page > header { min-height: 62px; font-size: 14px; }
+  #home .ad-page [data-refresh] { padding-inline: 10px; }
+  .ad-presence { padding: 14px 16px; }
   .ad-toolbar [role=group] { width: 100%; margin-top: 8px; font-size: 13px; }
   #home .ad-toolbar button { flex: 1; padding-inline: 4px; }
-  .ad-grid { grid-template-columns: minmax(0, 1fr); }
+  .ad-grid, .ad-intro { grid-template-columns: minmax(0, 1fr); }
   .ad-summary { grid-template-columns: 1fr 1fr; row-gap: 16px; }
   .ad-summary > div:nth-child(3) { border: 0; padding: 0; }
   .ad-summary dd { font-size: 23px; }

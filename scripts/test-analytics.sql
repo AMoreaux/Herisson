@@ -5,6 +5,11 @@ insert into auth.users(id) select ('10000000-0000-0000-0000-00000000000' || i)::
     from generate_series(0,7) i;
 insert into auth.identities(user_id, provider)
     select id,'custom:coros' from auth.users where id::text like '10000000-%';
+update auth.users set email = 'prive@example.org', raw_user_meta_data =
+    jsonb_build_object('full_name', 'Hors dossard', 'pyrenees3d_bib', jsonb_build_object('name',
+        case right(id::text,1) when '1' then ' Isard 2675 ' when '2' then 'Gypaète'
+        when '3' then 'prive@example.org' when '4' then null when '5' then 'Lynx' end))
+    where id::text like '10000000-%';
 update auth.users set is_anonymous = true where id = '10000000-0000-0000-0000-000000000007';
 insert into herisson_analytics.settings(creator) values ('10000000-0000-0000-0000-000000000000');
 insert into herisson_analytics.excluded values ('10000000-0000-0000-0000-000000000006');
@@ -15,6 +20,7 @@ begin
     assert public.analytics_massif() is null;
     assert not has_function_privilege('public.analytics_record(uuid,uuid,jsonb)', 'execute');
     assert not has_function_privilege('public.analytics_dashboard()', 'execute');
+    assert not has_function_privilege('public.analytics_online()', 'execute');
     assert not has_schema_privilege('herisson_analytics', 'usage');
 end $$;
 reset role;
@@ -36,6 +42,11 @@ begin
     begin
         perform public.analytics_dashboard();
         raise exception 'non-creator has access';
+    exception when insufficient_privilege then null;
+    end;
+    begin
+        perform public.analytics_online();
+        raise exception 'non-creator has access to presence';
     exception when insufficient_privilege then null;
     end;
     uid := '10000000-0000-0000-0000-000000000001';
@@ -64,6 +75,10 @@ begin
     dashboard := public.analytics_dashboard();
     assert dashboard->'funnel' = '{"players":5,"world":5,"movement":5,"achievement":5,"purchase":5,"summit":5}';
     assert dashboard->>'online' = '5';
+    assert dashboard->'online_players' = public.analytics_online();
+    assert dashboard->'online_players' =
+        '["Gypaète","Isard 2675","Joueur sans pseudo","Joueur sans pseudo","Lynx"]'::jsonb;
+    assert dashboard::text not like '%example.org%' and dashboard::text not like '%Hors dossard%';
     assert dashboard#>>'{periods,0,newcomers}' = '5';
     assert dashboard#>>'{periods,1,seconds}' = '150';
     assert dashboard#>>'{periods,2,load_ms}' = '7200';
@@ -76,7 +91,7 @@ end $$;
 set local role anon;
 do $$ begin
     assert public.analytics_massif() =
-        '{"distance_m":350,"ascent_m":40,"summits":10,"aneto":10,"top_id":4252339778}'::jsonb;
+        '{"distance_m":350,"ascent_m":40,"summits":10,"aneto":10}'::jsonb;
 end $$;
 reset role;
 
@@ -94,6 +109,7 @@ declare dashboard jsonb := public.analytics_dashboard();
 begin
     assert public.analytics_massif() is null;
     assert dashboard->>'online' = '3';
+    assert dashboard->'online_players' = '["Gypaète","Joueur sans pseudo","Joueur sans pseudo"]'::jsonb;
     assert dashboard#>>'{periods,1,players}' = '4';
     assert dashboard#>>'{periods,0,newcomers}' = '2';
     assert dashboard->'retention' = '[{"days":1,"eligible":1,"returned":1},
@@ -103,6 +119,12 @@ begin
 end $$;
 update herisson_analytics.players set seen = now() - interval '90 seconds'
     where player = '10000000-0000-0000-0000-000000000002';
+do $$ begin
+    assert public.analytics_online() = '["Joueur sans pseudo","Joueur sans pseudo"]'::jsonb;
+    update herisson_analytics.players set seen = now() - interval '2 minutes'
+        where right(player::text, 1) in ('3', '4');
+    assert public.analytics_online() = '[]'::jsonb;
+end $$;
 do $$
 declare
     uid uuid := '10000000-0000-0000-0000-000000000002';

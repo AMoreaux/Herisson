@@ -35,7 +35,6 @@ for (const file of [
   "analytics.js",
   "analytics-dashboard.js",
   "massif.js",
-  "assets/massif-peaks.json",
   "public-assets.js",
   "mobile.js",
   "access.js",

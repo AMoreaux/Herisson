@@ -16,15 +16,15 @@ function fixture() {
     querySelectorAll: () => [],
     replaceChildren() { this.innerHTML = ""; },
   };
-  const refresh = {}, online = {}, status = {};
+  const refresh = {}, online = {}, names = {}, presence = {}, status = {};
   const nodes = { "[role=status]": status, "[role=group]": group, ".ad-grid": grid,
-    "[data-refresh]": refresh, "[data-online]": online };
-  return { root: { querySelector: key => nodes[key] }, group, grid, buttons, slider, output, refresh, online, status };
+    "[data-refresh]": refresh, "[data-online]": online, ".ad-presence": presence, ".ad-names": names };
+  return { root: { querySelector: key => nodes[key] }, group, grid, buttons, slider, output, refresh, online, names, presence, status };
 }
 
 function snapshot() {
   return {
-    as_of: "2026-03-30T01:00:00+02:00", online: 2,
+    as_of: "2026-03-30T01:00:00+02:00", online: 2, online_players: ["Gypaète", "Isard <img>"],
     daily: Array.from({ length: 30 }, (_, index) => ({
       day: new Date(Date.UTC(2026, 1, 28 + index)).toISOString().slice(0, 10), players: index,
     })),
@@ -44,6 +44,9 @@ test("the dashboard uses a single UTC snapshot, distinguishes active time and me
   await mountDashboard(view.root, { rpc: (...args) => { calls.push(args); return { data: snapshot() }; } });
   assert.match(view.root.innerHTML, /href="\/#accueil"/);
   assert.equal(view.online.textContent, "2 en ligne");
+  assert.match(view.names.innerHTML, /Gypaète/);
+  assert.match(view.names.innerHTML, /Isard &lt;img&gt;/);
+  assert.doesNotMatch(view.names.innerHTML, /<img>/);
   assert.match(view.status.textContent, /29 mars.*23:00 UTC/);
   assert.match(view.grid.innerHTML, /Par joueur actif<\/dt><dd>10 min/);
   assert.match(view.grid.innerHTML, /Menus<\/span><b>35 min/);
@@ -74,6 +77,8 @@ test("refresh clears private aggregates on lost permission and can recover after
   assert.match(view.status.textContent, /réservé/);
   assert.doesNotMatch(view.status.textContent, /private/);
   assert.equal(view.online.textContent, "");
+  assert.equal(view.names.innerHTML, "");
+  assert.equal(view.presence.hidden, true);
   assert.equal(view.grid.innerHTML, "");
   assert.equal(view.group.hidden, true);
   assert.equal(view.buttons[0].onclick, null);
@@ -85,6 +90,49 @@ test("refresh clears private aggregates on lost permission and can recover after
   await view.refresh.onclick();
   assert.equal(view.group.hidden, false);
   assert.match(view.grid.innerHTML, /Temps par mode/);
+});
+
+test("presence refreshes separately, pauses in the background and clears on loss of access", async t => {
+  const view = fixture();
+  const page = view.root.ownerDocument = new EventTarget();
+  const calls = [];
+  let response = { data: [] };
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await mountDashboard(view.root, {
+    rpc(name) {
+      calls.push(name);
+      return name === "analytics_dashboard" ? { data: snapshot() } : response;
+    },
+  });
+  view.buttons[2].onclick();
+  view.slider.value = "5";
+  view.slider.oninput();
+  const day = view.output.textContent;
+  t.mock.timers.tick(30000);
+  await Promise.resolve();
+  assert.deepEqual(calls, ["analytics_dashboard", "analytics_online"]);
+  assert.equal(view.names.innerHTML, "");
+  assert.equal(view.online.textContent, "Personne en ligne");
+  assert.equal(view.output.textContent, day);
+  assert.equal(view.buttons[2]["aria-pressed"], "true");
+  page.hidden = true;
+  page.dispatchEvent(new Event("visibilitychange"));
+  t.mock.timers.tick(60000);
+  assert.equal(calls.length, 2);
+  response = { data: ["Marmotte"] };
+  page.hidden = false;
+  page.dispatchEvent(new Event("visibilitychange"));
+  await Promise.resolve();
+  assert.match(view.names.innerHTML, /Marmotte/);
+  response = { error: { code: "42501" } };
+  t.mock.timers.tick(30000);
+  await Promise.resolve();
+  assert.equal(view.names.innerHTML, "");
+  assert.equal(view.grid.innerHTML, "");
+  assert.equal(view.presence.hidden, true);
+  assert.match(view.status.textContent, /réservé/);
+  t.mock.timers.tick(30000);
+  assert.equal(calls.length, 4);
 });
 
 test("an empty period distinguishes an observed zero from an undefined average", async () => {
