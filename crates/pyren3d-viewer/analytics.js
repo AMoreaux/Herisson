@@ -126,6 +126,7 @@ export function startAnalytics(client, owner) {
   const controller = new AbortController();
   const { signal } = controller;
   const tick = (input = false) => state.tick(performance.now(), mode(), !document.hidden, input);
+  const handoff = event => state.handoff(event.detail?.alert);
   let pending, sampled, busy = false, allowed = false, timer;
   function stop() {
     // A reply from a previous opt-in must not detach the new stop handler.
@@ -159,7 +160,16 @@ export function startAnalytics(client, owner) {
         if (data !== true) stop();
         else if (retrying) queueMicrotask(flush);
       } else if (error.code === "42501") stop();
-      else if (error.code === "22023") pending = undefined;
+      else if (error.code === "22023") {
+        // An older RPC rejects unknown fields before writing anything.
+        // Retry the same batch once without the new counters.
+        if (error.message === "invalid field" && pending?.p_metrics.handoffs) {
+          window.removeEventListener("adventure-handoff", handoff);
+          delete pending.p_metrics.handoffs;
+          delete pending.p_metrics.handoff_alerts;
+          queueMicrotask(flush);
+        } else pending = undefined;
+      }
     } catch { /* Retry at the next interval. Never interrupt the game. */ }
     finally { busy = false; }
   }
@@ -168,7 +178,7 @@ export function startAnalytics(client, owner) {
     window.addEventListener(event, input, { passive: true, signal });
   for (const event of ["adventure-locked", "pyren3d-signout"])
     window.addEventListener(event, stop, { signal });
-  window.addEventListener("adventure-handoff", event => state.handoff(event.detail?.alert), { signal });
+  window.addEventListener("adventure-handoff", handoff, { signal });
   window.addEventListener("storage", event => {
     if ((event.key === null || event.key === preferenceKey(owner)) && event.newValue !== "yes") stop();
   }, { signal });

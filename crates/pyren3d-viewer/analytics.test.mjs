@@ -62,10 +62,12 @@ test("inactivity caps time, background tabs stop counting, fractions survive a f
 test("disabled by default, authenticated batches retry without mixing accounts or losing new activity", async t => {
   const calls = [];
   let allowed = true;
+  let legacy = false;
   const client = {
     async rpc(method, args) {
       if (method === "analytics_allowed") return { data: allowed };
       calls.push({ method, args: structuredClone(args) });
+      if (legacy && args.p_metrics.handoffs) return { error: { code: "22023", message: "invalid field" } };
       if (calls.length === 1) throw Error("offline");
       return { data: true };
     },
@@ -142,6 +144,24 @@ test("disabled by default, authenticated batches retry without mixing accounts o
   allowed = true;
   enabled.startAnalytics(client, "player");
   await Promise.resolve();
+  // An older database rejects the entire batch on the first new field.
+  legacy = true;
+  handoff(true);
+  enabled.adventureProgress({ distance_m: 12 });
+  await flush();
+  await Promise.resolve();
+  assert.equal(calls.length, 6);
+  const { handoffs, handoff_alerts, ...original } = calls[4].args.p_metrics;
+  assert.equal(handoffs, 1);
+  assert.equal(handoff_alerts, 1);
+  assert.equal(original.distance_m, 12);
+  assert.deepEqual(calls[5].args, { ...calls[4].args, p_metrics: original });
+  handoff(false);
+  enabled.adventureProgress({ ascent_m: 9 });
+  await flush();
+  assert.equal(calls.length, 7);
+  assert.equal(calls[6].args.p_metrics.ascent_m, 9);
+  assert.equal(calls[6].args.p_metrics.handoffs, undefined);
   const revoke = key => win.dispatchEvent(Object.assign(new Event("storage"), { key, newValue: "no" }));
   revoke("pyren3d.analytics.v1.other");
   assert.equal(typeof flush, "function");

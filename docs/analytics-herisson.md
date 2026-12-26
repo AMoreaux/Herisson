@@ -30,7 +30,9 @@ La présence est estimée à partir des lots reçus. Une arrivée peut attendre 
 
 Seul l’appareil qui demande la [reprise](aventure-marche.md#passer-du-téléphone-à-lordinateur) compte le résultat, y compris si le joueur annule après avoir vu l’alerte. Annuler avant de demander la reprise ne compte pas. Une nouvelle tentative compte à nouveau. Les synchronisations automatiques et les ouvertures après libération ou expiration de la session restent hors du calcul. On ne peut donc pas déduire la fréquence sur l’ensemble des changements d’appareil.
 
-La [migration de suivi](../supabase/migrations/20261226135656_analytics_handoffs.sql) doit précéder la mise en ligne du client. Elle complète les cumuls quotidiens privés avec deux entiers, `handoffs` et `handoff_alerts`. Le collecteur les joint au même lot, dans la limite de 100 demandes par lot, sans identifiant d’appareil ni données de sauvegarde. Les anciens clients restent compatibles. Pendant une expédition Cloudflare, les mesures attendent le retour à l’accueil. Les fermetures brutales peuvent donc fausser le taux.
+La [migration de suivi](../supabase/migrations/20261226135656_analytics_handoffs.sql) complète les cumuls quotidiens privés avec deux entiers, `handoffs` et `handoff_alerts`. Le collecteur les joint au même lot, dans la limite de 100 demandes par lot, sans identifiant d’appareil ni données de sauvegarde. Pendant une expédition Cloudflare, les mesures attendent le retour à l’accueil. Les fermetures brutales peuvent donc fausser le taux.
+
+Appliquer la migration avant de publier le client pour mesurer les reprises dès sa mise en ligne. Les anciens clients restent compatibles. Si la base rejette les nouveaux champs, la page renvoie une fois le même lot sans ces deux compteurs et suspend leur collecte jusqu’au rechargement. Le tableau masque cette rubrique tant que la base ne renvoie pas les chiffres.
 
 ### Entonnoir et retours
 
