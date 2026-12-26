@@ -42,6 +42,11 @@ export function counters(now, mode, visible) {
       if (elapsed == null) metrics.failed = true;
       else metrics.load_ms = Math.min(600000, Math.max(0, Math.round(elapsed)));
     },
+    handoff(alert) {
+      if (typeof alert !== "boolean" || metrics.handoffs >= 100) return;
+      metrics.handoffs = (metrics.handoffs ?? 0) + 1;
+      metrics.handoff_alerts = (metrics.handoff_alerts ?? 0) + Number(alert);
+    },
     take() {
       let left = limit;
       for (const key of modes) {
@@ -51,7 +56,7 @@ export function counters(now, mode, visible) {
         time[key] %= 1000;
       }
       if (!opening && left === limit && !metrics.distance_m && !metrics.ascent_m && !metrics.peaks.length &&
-          !metrics.achievement && !metrics.failed && metrics.load_ms == null) return;
+          !metrics.handoffs && !metrics.achievement && !metrics.failed && metrics.load_ms == null) return;
       opening = false;
       const result = metrics;
       metrics = fresh();
@@ -60,7 +65,53 @@ export function counters(now, mode, visible) {
   };
 }
 
-let active;
+let active, stopActive;
+const preferenceKey = owner => "pyren3d.analytics.v1." + owner;
+const sessionChoices = new Map();
+
+function preference(owner) {
+  const key = preferenceKey(owner);
+  if (sessionChoices.has(key)) return sessionChoices.get(key);
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+// Keep the choice on this device, separately for every signed-in player.
+// The game remains available without answering or after declining.
+export function mountAnalyticsChoice(hero, client, owner) {
+  if (!analyticsEnabled || !hero || !client || !owner || inExpedition()) return;
+  const details = document.createElement("details");
+  details.className = "hm-analytics-choice";
+  details.innerHTML = `<summary></summary>
+    <div><p>Pour améliorer Hérisson, le créateur peut mesurer ton temps de jeu, ta progression et les chargements 3D.
+    Il peut aussi compter les demandes de reprise sur un autre appareil et les alertes affichées.
+    Il voit ton pseudo quand tu joues. Les chiffres quotidiens sont conservés 30 jours et les cumuls jusqu’à la suppression du compte.
+    Tu peux modifier ce choix ici sur cet appareil.</p>
+    <div><button type="button" value="no">Refuser</button><button type="button" value="yes">Accepter</button></div></div>`;
+  const summary = details.querySelector("summary");
+  function display(choice) {
+    const answered = choice === "yes" || choice === "no";
+    summary.textContent = answered
+      ? "Statistiques de jeu · " + (choice === "yes" ? "Acceptées" : "Refusées")
+      : "Participer aux statistiques de jeu ?";
+    details.open = !answered;
+    if (answered) hero.after(details);
+    else hero.before(details);
+  }
+  for (const button of details.querySelectorAll("button")) {
+    button.onclick = () => {
+      const key = preferenceKey(owner);
+      try {
+        localStorage.setItem(key, button.value);
+        sessionChoices.delete(key);
+      } catch { sessionChoices.set(key, button.value); }
+      if (button.value === "yes") startAnalytics(client, owner);
+      else stopActive?.();
+      display(button.value);
+      summary.focus({ preventScroll: true });
+    };
+  }
+  display(preference(owner));
+}
 export function adventureProgress(delta) {
   if (!active) return;
   active.progress(delta);
@@ -69,17 +120,21 @@ export function adventureProgress(delta) {
 }
 
 export function startAnalytics(client, owner) {
-  if (!analyticsEnabled || !client || !owner || inExpedition()) return;
+  if (!analyticsEnabled || !client || !owner || inExpedition() || preference(owner) !== "yes" || active) return;
   const mode = () => gameMode(location.hash, document.body.classList.contains("race-tv"));
   const state = counters(performance.now(), mode(), !document.hidden);
   const controller = new AbortController();
   const { signal } = controller;
   const tick = (input = false) => state.tick(performance.now(), mode(), !document.hidden, input);
+  const handoff = event => state.handoff(event.detail?.alert);
   let pending, sampled, busy = false, allowed = false, timer;
   function stop() {
+    // A reply from a previous opt-in must not detach the new stop handler.
+    if (signal.aborted) return;
     controller.abort();
     clearInterval(timer);
     active = undefined;
+    stopActive = undefined;
     pending = undefined;
   }
   async function flush() {
@@ -105,7 +160,16 @@ export function startAnalytics(client, owner) {
         if (data !== true) stop();
         else if (retrying) queueMicrotask(flush);
       } else if (error.code === "42501") stop();
-      else if (error.code === "22023") pending = undefined;
+      else if (error.code === "22023") {
+        // An older RPC rejects unknown fields before writing anything.
+        // Retry the same batch once without the new counters.
+        if (error.message === "invalid field" && pending?.p_metrics.handoffs) {
+          window.removeEventListener("adventure-handoff", handoff);
+          delete pending.p_metrics.handoffs;
+          delete pending.p_metrics.handoff_alerts;
+          queueMicrotask(flush);
+        } else pending = undefined;
+      }
     } catch { /* Retry at the next interval. Never interrupt the game. */ }
     finally { busy = false; }
   }
@@ -114,10 +178,15 @@ export function startAnalytics(client, owner) {
     window.addEventListener(event, input, { passive: true, signal });
   for (const event of ["adventure-locked", "pyren3d-signout"])
     window.addEventListener(event, stop, { signal });
+  window.addEventListener("adventure-handoff", handoff, { signal });
+  window.addEventListener("storage", event => {
+    if ((event.key === null || event.key === preferenceKey(owner)) && event.newValue !== "yes") stop();
+  }, { signal });
   document.addEventListener("visibilitychange", () => document.hidden ? void flush() : input(), { signal });
   window.addEventListener("pagehide", flush, { signal });
   window.addEventListener("adventure-cloud-closed", flush, { signal });
   active = state;
+  stopActive = stop;
   timer = setInterval(flush, 30000);
   // Checking eligibility also keeps the creator and test clients silent.
   void (async () => {

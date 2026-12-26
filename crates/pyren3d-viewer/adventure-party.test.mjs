@@ -68,7 +68,7 @@ test("retry the first failed lookup and ignore late replies across a reconnectio
   });
   t.after(() => hooks.deregister());
   const { state, api } = await import(url);
-  const { installParty, updateParty, partyPeriodMs, assure } = await import(source);
+  const { installParty, updateParty, partyPeriodMs, assure, partyRequestPending } = await import(source);
   const root = new EventTarget();
   globalThis.window = root;
   const dataset = { account: "test-owner", adventure: "" };
@@ -124,6 +124,7 @@ test("retry the first failed lookup and ignore late replies across a reconnectio
   assert.equal(snapshots.at(-1).confirmed, true);
   assure("bob", "ecole:1");
   const reply = poll();
+  assert.equal(partyRequestPending(), true);
   await poll();
   assert.equal(attempts, 3, "no overlapping requests");
   state.online = false;
@@ -135,6 +136,7 @@ test("retry the first failed lookup and ignore late replies across a reconnectio
   root.dispatchEvent(new CustomEvent("adventure-online", { detail: { online: true } }));
   last.resolve({ data: { ...group, approved: "summit", receipt: "too-late" } });
   await reply;
+  assert.equal(partyRequestPending(), false);
   assert.equal(snapshots.at(-1).paused, true);
   assert.equal(snapshots.at(-1).receipt, null);
   await poll();
@@ -208,6 +210,15 @@ test("retry the first failed lookup and ignore late replies across a reconnectio
   await poll();
   assert.equal(attempts, soloAttempts, "solo players do not poll");
   updateParty(null);
+  step.flying = true;
+  updateParty({ journal: {} });
+  await new Promise(setImmediate);
+  await poll();
+  assert.equal(attempts, soloAttempts, "reconnecting in flight never sends the launch point to the party");
+  step.flying = false;
+  await poll();
+  assert.equal(attempts, soloAttempts + 1, "resume the private lookup after landing");
+  updateParty(null);
   roster = group;
   globalThis.localStorage.setItem = () => {
     throw Error("quota exceeded");
@@ -230,6 +241,7 @@ test("encounters keep guidance beyond invitation range until visibility is lost"
   const [tracked] = encounters([far], solo, "b");
   assert.ok(tracked.watching && tracked.guide && !tracked.propose);
   assert.deepEqual(encounters([{ ...far, outdoors: false }], solo, "b"), []);
+  assert.deepEqual(encounters([{ ...peer, altitude: 2240 }], solo, "b"), []);
   assert.deepEqual(encounters([], solo, "b"), []);
 });
 

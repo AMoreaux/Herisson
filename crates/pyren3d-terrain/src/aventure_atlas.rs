@@ -15,6 +15,7 @@ mod traverse;
 pub use expedition::{ExpeditionPlan, StageForecast, StageForm, StageMeasure, WalkTotals};
 pub use traverse::traverse_stops;
 pub mod cartography;
+pub mod flights;
 pub mod hospice;
 pub use approach::FirstApproach;
 #[path = "aventure_records.rs"]
@@ -305,6 +306,8 @@ pub struct Book {
     traverse_times: Vec<traverse::TraverseTime>,
     #[serde(default)]
     pub records: records::Records,
+    #[serde(skip_serializing_if = "flights::Logbook::is_empty")]
+    pub flights: flights::Logbook,
     pub known: BTreeSet<String>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub charted: BTreeSet<u32>,
@@ -329,6 +332,8 @@ pub struct Track {
     // can be followed by the GPS, including after a save and reload.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub before_flights: Vec<Vec<[i32; 3]>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_takeoff_ascent_m: Option<f64>,
     pub arrivals: BTreeMap<String, u32>,
     pub end_s: Option<u64>,
     pub assisted: bool,

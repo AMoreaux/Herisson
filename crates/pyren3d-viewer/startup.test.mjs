@@ -1,7 +1,40 @@
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
-import { accountReturn, isMobileDevice, loaders, start } from "./startup.js";
+import { accountReturn, installRenderRecovery, isMobileDevice, loaders, start } from "./startup.js";
+
+test("a lost device keeps the page alive, a WebGPU panic offers an explicit one-shot 2D restart", () => {
+  const win = new EventTarget();
+  const nodes = new Map();
+  const node = id => {
+    if (!nodes.has(id)) nodes.set(id, { hidden: true, dataset: {} });
+    return nodes.get(id);
+  };
+  const storage = new Map();
+  win.sessionStorage = {
+    setItem: (key, value) => storage.set(key, value),
+    getItem: key => storage.get(key),
+    removeItem: key => storage.delete(key),
+  };
+  let reloads = 0;
+  win.location = { search: "?aventure=" + "a".repeat(24), hash: "#aventure", reload: () => reloads++ };
+  win.document = { getElementById: node, documentElement: node("root"), querySelector: node };
+  win.setTimeout = () => {};
+  installRenderRecovery(win);
+  win.dispatchEvent(new Event("pyren3d-render-mode"));
+  assert.equal(node("fatal").hidden, true);
+  assert.equal(node("render-notice").hidden, false);
+  win.dispatchEvent(new Event("pyren3d-render-aborted"));
+  assert.equal(node("fatal").hidden, false);
+  assert.equal(node("retry-map").hidden, false);
+  assert.equal(reloads, 0);
+  node("retry-map").onclick();
+  assert.equal(reloads, 1);
+  assert.equal(win.location.search, "?aventure=" + "a".repeat(24));
+  installRenderRecovery(win);
+  assert.equal(node("viewport").dataset.forceMap, "");
+  assert.equal(storage.size, 0);
+});
 
 test("terrain preloads match the viewer's resource revision", () => {
   const app = readFileSync(new URL("./src/app.rs", import.meta.url), "utf8");

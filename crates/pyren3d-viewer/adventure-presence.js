@@ -35,7 +35,9 @@ const text = (value, limit) =>
   !/[\x00-\x1f\u202a-\u202e]/.test(value);
 const finite = (n) => Number.isFinite(n) && Math.abs(n) < 100000;
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const near = (a, b) => a.room === b.room && distance(a, b) < 30;
+// Proximity unlocks ground interactions, including invitations. Flying
+// overhead must never qualify, even at the exact same map coordinates.
+const near = (a, b) => !a.wing && !b.wing && a.room === b.room && distance(a, b) < 30;
 const signal = (event, detail) => window.dispatchEvent(new CustomEvent(event, { detail }));
 const sample = (event, fields) => {
   const result = JSON.parse(
@@ -65,6 +67,26 @@ function publicLook(look) {
     zoom: +look.zoom || 0,
   };
 }
+
+// Visual codes only, in the same order as the Rust storage animation.
+// serial, verb, prop, hand, from, to, slot, stow, total, grip, phase, paused, second prop
+const handlingMax = [65535, 13, 31, 2, 18, 18, 18, 1, 600, 12, 1000, 1, 5];
+const SERIAL = 0, TOTAL = 8, PAUSED = 11;
+function publicHandling(values) {
+  if (!Array.isArray(values) || ![13, 14].includes(values.length)) return;
+  const pose = handlingMax.map((_, i) => values[i]);
+  if (!pose.every((n, i) => Number.isInteger(n) && n >= 0 && n <= handlingMax[i])) return;
+  const total = pose[TOTAL], grip = pose[9];
+  if (!pose[1] || (total === 0 ? grip !== 0 : ![4, 5, 7, 9, 12].includes(grip) || total < 2 * grip + 4)) return;
+  // Optional start/end postures of the current access. No future commands.
+  if (values.length === 14) {
+    const edges = values[13];
+    if (!total || !Number.isInteger(edges) || edges < 1 || edges > 8) return;
+    pose.push(edges);
+  }
+  return pose;
+}
+
 function publicPosition(me, profile) {
   const look = publicLook(me?.look);
   if (!look || !uid(me.id) || !text(me.name, 24) || ![me.x, me.y, me.heading].every(finite)) return;
@@ -76,7 +98,25 @@ function publicPosition(me, profile) {
     heading: Math.round(me.heading),
     look,
   };
-  if (typeof me.room === "string" && /^refuge:(way|node)\/\d{1,16}$/.test(me.room)) point.room = me.room;
+  if (me.wing !== undefined) {
+    // Whitelist only the visible pose. Reject the whole sample if it
+    // cannot be drawn, so a bad altitude never creates a walker below.
+    const w = me.wing;
+    if (!w || me.room !== undefined || !finite(w.altitude) || w.altitude < 0 || w.altitude > 10000 ||
+        !finite(w.bank) || Math.abs(w.bank) > 90 || !finite(w.collapse) || Math.abs(w.collapse) > 1 ||
+        ![w.inflation, w.seated, w.brake].every(n => Number.isFinite(n) && n >= 0 && n <= 1) ||
+        typeof w.reserve !== "boolean" || typeof w.stalled !== "boolean") return;
+    const round = n => +n.toFixed(2);
+    point.wing = {
+      altitude: round(w.altitude), bank: round(w.bank), inflation: round(w.inflation),
+      seated: round(w.seated), brake: round(w.brake), collapse: round(w.collapse),
+      stalled: w.stalled, reserve: w.reserve,
+    };
+  } else if (typeof me.room === "string" && /^refuge:(way|node)\/\d{1,16}$/.test(me.room)) point.room = me.room;
+  else if (me.room === undefined && me.handling !== undefined) {
+    const pose = publicHandling(me.handling);
+    if (pose) point.handling = pose;
+  }
   const stats = me.profile;
   if (
     profile &&
@@ -119,6 +159,7 @@ export class Massif {
       (x) => uid(x?.id) && uid(x.epoch) && Number.isInteger(x.seat) && x.seat >= 0 && x.seat < 10,
     );
     const members = new Map(valid.map((x) => [x.id, x.epoch]));
+    if (members.get(this.id) !== this.members.get(this.id)) this.pendingQuick = null;
     if (members.size !== this.members.size || [...members].some(([id, epoch]) => this.members.get(id) !== epoch)) {
       this.previous = null;
       this.announcement = null;
@@ -136,10 +177,33 @@ export class Massif {
   }
   move(me, now, profile = false) {
     const point = publicPosition(me, profile);
-    if (!point || point.id !== this.id) return;
+    if (!point || point.id !== this.id) {
+      this.pendingQuick = null;
+      return;
+    }
+    // A sip can finish between two walking slots. Queue just the first
+    // phase of the newest short action. Long or paused poses are state.
+    const pose = point.handling;
+    const quick = pose?.[TOTAL] === 0 && !pose[PAUSED];
+    if (quick) {
+      const previous = this.me?.handling;
+      if (previous?.[SERIAL] !== pose[SERIAL] || previous[PAUSED]) this.pendingQuick = { pose, at: now };
+    } else if (me.handling !== undefined || me.room !== undefined || point.wing) {
+      // An explicit null from the engine cancels a queued action on e.g. entering water.
+      this.pendingQuick = null;
+    }
+    const launching = !this.me?.wing && point.wing;
     this.me = point;
+    // A visible gesture shares the flight budget only while someone
+    // nearby can see it. At ten seats keep the ordinary walking cadence.
+    const handling = (this.pendingQuick || (pose && !pose[PAUSED])) &&
+      [...this.peers.values()].some(p => !this.muted.has(p.id) && near(point, p));
+    const period = Math.max(
+      point.wing || handling ? Math.min(2000, Math.max(500, 200 * this.subscribers)) : 2000,
+      Math.ceil((1000 * 10 * (1 + this.subscribers)) / 80),
+    );
+    if (launching || handling) this.next = Math.min(this.next, now + period);
     if (now < this.next || !this.members.has(this.id)) return;
-    const period = Math.max(2000, Math.ceil((1000 * 10 * (1 + this.subscribers)) / 80));
     const offset = (period * this.seat) / 10;
     if (!this.next) {
       this.next = Math.ceil((now - offset) / period) * period + offset;
@@ -150,11 +214,30 @@ export class Massif {
       .filter((p) => !this.muted.has(p.id) && near(point, p))
       .map((p) => p.id)
       .sort();
-    const snapshot = JSON.stringify([point, sees]);
-    if (snapshot === this.previous) return;
+    // Keep one-shot cues out of the idle snapshot to avoid a clearing
+    // packet. A pause needs a fresh sequence before the remote timeout.
+    const pending = this.pendingQuick;
+    this.pendingQuick = null;
+    const position = quick || pending ? { ...point } : point;
+    if (quick) delete position.handling;
+    const snapshot = JSON.stringify([position, sees]);
+    if (pending && now - pending.at <= period + 500)
+      position.handling = pending.pose;
+    else if (snapshot === this.previous && !pose?.[PAUSED] && (!point.wing || now - this.lastMove < 4000)) return;
     this.previous = snapshot;
+    this.lastMove = now;
     this.sent++;
-    return this.packet("move", { point, sees });
+    return this.packet("move", { point: position, sees });
+  }
+  expirePilots(now) {
+    let changed = false;
+    for (const [id, peer] of this.peers) {
+      if (!peer.wing || now - peer.at < 12000) continue;
+      this.peers.delete(id);
+      this.agreed.delete(id);
+      changed = true;
+    }
+    return changed;
   }
   post(listing) {
     if (!this.me || !this.members.has(this.id) || listing === this.announcement) return;
@@ -179,6 +262,7 @@ export class Massif {
       const point = publicPosition(message.point, true);
       if (point?.id !== from || !Array.isArray(message.sees) || message.sees.length > 9) return;
       const speed = peer ? Math.min(20, (distance(peer, point) * 1000) / Math.max(1, now - peer.at)) : 0;
+      if (point.handling) point.handlingSeq = message.seq;
       this.peers.set(from, {
         ...point,
         speed,
@@ -274,7 +358,7 @@ export function people() {
     ? [...world.peers.values()]
         .filter((p) => !world.muted.has(p.id))
         .map((p) => {
-          const point = (state.party.has(p.id) && state.relay?.position(p.id)) || p;
+          const point = (!p.wing && state.party.has(p.id) && state.relay?.position(p.id)) || p;
           return {
             id: p.id,
             name: p.name,
@@ -285,10 +369,11 @@ export function people() {
             distance: distance(world.me, point),
             nearby: near(world.me, p),
             outdoors: !world.me.room && !p.room,
+            altitude: p.wing?.altitude,
           };
         })
     : [];
-  return { self: state?.id, session: state?.session, online: !!state?.online, peers };
+  return { self: state?.id, session: state?.session, online: !!state?.online, flying: !!world?.me?.wing, peers };
 }
 export function setParty(ids) {
   if (current) current.party = new Set(ids.filter(uid).slice(0, 4));
@@ -397,16 +482,19 @@ export function connectPeople(owner, lifetime, eligible) {
   function render() {
     state.updateDialog?.();
     const world = state.world;
+    const now = performance.now();
     const peers = world
       ? [...world.peers.values()]
           .filter((p) => !p.room && !state.muted.has(p.id))
           .map((p) => {
             const member = state.members.find((m) => m.id === p.id && !m.absent);
-            const privatePosition = member && (state.relay?.position(p.id) ?? member);
+            const privatePosition = !p.wing && member && (state.relay?.position(p.id) ?? member);
             const xy =
               privatePosition && finite(privatePosition.x) && finite(privatePosition.y)
                 ? [privatePosition.x, privatePosition.y]
                 : [p.x, p.y];
+            // A party update can refresh a cached walker after the pose expired.
+            const handling = now - p.at < 6000 ? p.handling : undefined;
             return {
               id: p.id,
               name: p.name,
@@ -414,7 +502,10 @@ export function connectPeople(owner, lifetime, eligible) {
               y: xy[1],
               heading: p.heading,
               look: p.look,
-              partner: state.party.has(p.id),
+              partner: !p.wing && state.party.has(p.id),
+              wing: p.wing,
+              handling,
+              handlingSeq: handling && p.handlingSeq,
             };
           })
       : [];
@@ -428,7 +519,8 @@ export function connectPeople(owner, lifetime, eligible) {
       const label =
         document.getElementById("av-tag-" + peer.id) ||
         element("text", svg, { id: "av-tag-" + peer.id, transform: "translate(-999 -999)" });
-      if (label.textContent !== peer.name) label.textContent = peer.name;
+      const name = peer.wing ? peer.name + " · " + Math.round(peer.wing.altitude) + " m" : peer.name;
+      if (label.textContent !== name) label.textContent = name;
     }
     try {
       sample("move", record);
@@ -520,7 +612,8 @@ export function connectPeople(owner, lifetime, eligible) {
         try {
           const { name } = sample("site", { id: action.site });
           notify(world.peers.get(action.id).name + " · Découvrir « " + name + " » ?", () => {
-            if (check() && !state.muted.has(action.id)) sample("site", { id: action.site, accept: true });
+            if (check() && people().peers.some(p => p.id === action.id && p.nearby))
+              sample("site", { id: action.site, accept: true });
           });
         } catch {}
       }
@@ -642,13 +735,14 @@ export function connectPeople(owner, lifetime, eligible) {
     const world = state.world;
     if (!state.online || !world) return;
     const firstPosition = !world.me;
+    const wasFlying = !!world.me?.wing;
     const packet = world.move(me, Date.now(), state.profile);
+    if (world.expirePilots(now)) render();
     if (firstPosition && world.me) state.updateDialog?.();
-    if (packet) {
-      broadcast(packet);
-      // A stationary neighbour sends no new packet when we walk past.
-      if (world.peers.size) signal("adventure-people", people());
-    }
+    if (packet) broadcast(packet);
+    // Drop stale invitations at launch, even before our next public slot.
+    if (wasFlying !== !!world.me?.wing || (packet && world.peers.size))
+      signal("adventure-people", people());
     if (world.previous) {
       if (state.listing && !activeListing(state.listing, Date.now())) state.listing = null;
       const posting = world.post(state.listing);
@@ -734,6 +828,7 @@ export function departuresFor(world, muted, now = Date.now()) {
   if (!world?.me) return [];
   return [...world.peers.values()]
     .filter(p => !muted.has(p.id) && activeListing(p.listing, now))
+    .map(({ id, name, listing }) => ({ id, name, listing }))
     .sort((a, b) => a.listing.at - b.listing.at);
 }
 
@@ -969,6 +1064,7 @@ export function openPeople(view = "people", site) {
               " · " +
               Math.round(peer.distance) +
               " m" +
+              (peer.altitude == null ? "" : " · Parapente à " + Math.round(peer.altitude) + " m d’altitude") +
               (stats?.title ? " · " + stats.title : "") +
               (stats ? " · Montée " + stats.rank + " · " + stats.summits + " sommets" : ""),
           );
@@ -992,6 +1088,11 @@ export function openPeople(view = "people", site) {
           button(row, "Masquer", () => {
             state.muted.add(peer.id);
             state.world?.agreed.delete(peer.id);
+            const cached = state.world?.peers.get(peer.id);
+            if (cached) {
+              delete cached.handling;
+              delete cached.handlingSeq;
+            }
             state.store();
             state.render();
             refresh();

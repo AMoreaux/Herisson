@@ -51,6 +51,67 @@ pub fn clearing(x: f32, z: f32) -> bool {
         })
 }
 
+/// Contact surface of the displayed pavement, in the same local coordinates
+/// as the lot. Only the small set of triangles under a boot needs testing.
+/// Paint and vehicle shadows have a drawing bias, not a physical thickness.
+pub struct Pavement {
+    base: f32,
+    cells: std::collections::HashMap<glam::IVec2, Vec<[Vec3; 3]>>,
+}
+
+impl Pavement {
+    fn cell(at: Vec2) -> glam::IVec2 {
+        (at / 3.).floor().as_ivec2()
+    }
+
+    pub fn new(model: &Model, base: f32) -> Self {
+        let mut surface = Self {
+            base,
+            cells: Default::default(),
+        };
+        for face in model.shell.chunks_exact(3) {
+            if !matches!(face[0].finish, TAR | GRAVEL) {
+                continue;
+            }
+            let tri = [0, 1, 2].map(|i| Vec3::from(face[i].position));
+            let [a, b, c] = tri.map(|p| p.xz());
+            let lo = Self::cell(a.min(b).min(c));
+            let hi = Self::cell(a.max(b).max(c));
+            for x in lo.x..=hi.x {
+                for z in lo.y..=hi.y {
+                    surface
+                        .cells
+                        .entry(glam::ivec2(x, z))
+                        .or_default()
+                        .push(tri);
+                }
+            }
+        }
+        surface
+    }
+
+    pub fn height(&self, world: Vec2) -> Option<f32> {
+        let p = world - origin();
+        self.cells
+            .get(&Self::cell(p))?
+            .iter()
+            .filter_map(|&[a, b, c]| {
+                let ab = (b - a).xz();
+                let ac = (c - a).xz();
+                let d = p - a.xz();
+                let area = ab.perp_dot(ac);
+                if area.abs() < 1e-7 {
+                    return None;
+                }
+                let u = d.perp_dot(ac) / area;
+                let v = ab.perp_dot(d) / area;
+                (u >= -1e-5 && v >= -1e-5 && u + v <= 1.00001)
+                    .then_some(self.base + a.y + u * (b.y - a.y) + v * (c.y - a.y))
+            })
+            .max_by(f32::total_cmp)
+    }
+}
+
 // The same rectangular footprints are used by the walker and the renderer.
 pub fn vehicles() -> impl Iterator<Item = (Wing, Finish)> {
     [
@@ -280,6 +341,24 @@ fn wheels(out: &mut Vec<Vertex>, w: Wing) {
 mod tests {
     use super::super::walls::{Wall, Walls};
     use super::*;
+    #[test]
+    fn both_boots_and_the_open_pack_follow_the_displayed_pavement() {
+        let slope = |p: Vec2| 0.06 * p.x - 0.12 * p.y;
+        let paved = Pavement::new(&model(slope), 1380.);
+        let start = driveway()[0];
+        for offset in [vec2(0.12, 0.), vec2(-0.12, 0.), vec2(0.035, 0.615)] {
+            let at = start + offset;
+            let actual = paved.height(origin() + at).unwrap();
+            assert!((actual - (1380. + slope(at) + 0.075)).abs() < 0.001);
+        }
+        for (at, lift) in [(driveway()[4], 0.10), (vec2(-18., -9.), 0.135)] {
+            let actual = paved.height(origin() + at).unwrap();
+            assert!((actual - (1380. + slope(at) + lift)).abs() < 0.001);
+        }
+        assert_eq!(paved.height(origin() + vec2(-80., 6.)), None);
+        assert_eq!(paved.height(origin() + vec2(-45., 17.)), None);
+    }
+
     #[test]
     fn camper_has_a_compact_rounded_body_and_stays_within_its_bay() {
         let (w, paint) = vehicles().next().unwrap();

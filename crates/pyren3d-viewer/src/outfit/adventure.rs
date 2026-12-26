@@ -4,12 +4,14 @@ use super::*;
 use pyren3d_terrain::aventure::pack::Pack;
 
 mod equipment;
+mod grip;
+pub(super) mod load;
 pub(crate) mod storage;
 #[cfg(test)]
 mod tests;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
-struct Article {
+pub(super) struct Article {
     id: &'static str,
     kind: &'static str,
     capacity: u32,
@@ -26,7 +28,6 @@ pub(super) struct Appearance {
     zoom: u8,
     harness: bool,
     bag: Article,
-    handling: Option<storage::Details>,
     pockets: [Article; 2],
     hands: [Article; 2],
     spikes: &'static str,
@@ -53,6 +54,62 @@ impl Article {
 }
 
 impl Appearance {
+    pub(super) fn hair_tone(&self) -> Color {
+        swatch(
+            [0x291d1a, 0x5d3925, 0xa5572d, 0xcda86d, 0xddc39e, 0xa2a3a6],
+            self.style[2],
+        )
+    }
+
+    pub(super) fn skin_tone(&self) -> Color {
+        swatch(
+            [0xffe0bc, 0xe8b183, 0xc9885a, 0xa46240, 0x74432f, 0x44291e],
+            self.style[1],
+        )
+    }
+
+    fn underwear(&self) -> Color {
+        swatch(
+            [0x1b2b40, 0xe05c32, 0x168278, 0x7146a1, 0x9f3356, 0x3564ac],
+            self.style[5],
+        )
+    }
+
+    fn leg_cut(&self) -> f32 {
+        match self.shorts {
+            "" => 0.81,
+            "short-thermique" => 0.61,
+            "short-double" => 0.66,
+            _ => 0.71,
+        }
+    }
+
+    pub(super) fn garment_palette(&self, look: &Outfit) -> [Color; 3] {
+        let mut skin = self.skin_tone();
+        skin[3] = if trim(self.shirt) == ICE { 1. } else { 0. };
+        let top = if look.top.is_some() {
+            cloth(self.shirt)
+        } else if look.female {
+            self.underwear()
+        } else {
+            skin
+        };
+        let mut shorts = if self.shorts.is_empty() {
+            self.underwear()
+        } else {
+            cloth(self.shorts)
+        };
+        shorts[3] = self.leg_cut();
+        [skin, top, shorts]
+    }
+
+    pub(super) fn has_cap(self) -> bool {
+        self.style[6] != 0
+    }
+    pub(super) fn shoe_palette(self) -> [Color; 3] {
+        [cloth(self.shoes), trim(self.shoes), ICE]
+    }
+
     pub(super) fn holding(&self) -> bool {
         self.hands.iter().any(|a| !a.id.is_empty())
     }
@@ -174,7 +231,6 @@ impl Outfit {
             shoes: model(1).id,
             lamp: if lamp.kind == "lamp" { lamp.id } else { "" },
             bag: model(3),
-            handling: None,
             pockets: [model(4), model(5)],
             hands: [model(6), model(7)],
             spikes: model(8).id,
@@ -315,35 +371,10 @@ fn trim(id: &str) -> Color {
 
 impl Wardrobe {
     pub(super) fn dress_adventure(&self, m: &mut GlbMesh, look: &Outfit, a: &Appearance) {
-        // runner.glb has no finger joints. Curl the four extended fingers
-        // around the grip once on outfit change, leaving the thumb free.
-        if !a.poles.is_empty() {
-            for (p, n) in m.positions.iter_mut().zip(&mut m.normals) {
-                let arc = p[0].abs() - 0.835;
-                if arc <= 0. || p[2] > -0.012 {
-                    continue;
-                }
-                let side = p[0].signum();
-                let angle = (arc / 0.035).min(3.55);
-                let radius = p[1] - 1.399;
-                p[0] = side * (0.835 + radius * angle.sin());
-                p[1] = 1.399 + radius * angle.cos();
-                *n = (Quat::from_rotation_z(-side * angle) * Vec3::from_array(*n)).to_array();
-            }
-        }
-        let [_, skin, hair, cut, beard, shorts, cap] = a.style;
-        let skin = swatch(
-            [0xffe0bc, 0xe8b183, 0xc9885a, 0xa46240, 0x74432f, 0x44291e],
-            skin,
-        );
-        let hair = swatch(
-            [0x291d1a, 0x5d3925, 0xa5572d, 0xcda86d, 0xddc39e, 0xa2a3a6],
-            hair,
-        );
-        let shorts = swatch(
-            [0x1b2b40, 0xe05c32, 0x168278, 0x7146a1, 0x9f3356, 0x3564ac],
-            shorts,
-        );
+        let [_, _, _, cut, beard, _, cap] = a.style;
+        let skin = a.skin_tone();
+        let hair = a.hair_tone();
+        let shorts = a.underwear();
         // runner.glb appends a separately indexed cap to the head. Exclude
         // those faces unless unlocked, without touching any body triangles.
         let cap_vertex =
@@ -357,11 +388,7 @@ impl Wardrobe {
                 .copied()
                 .collect();
         }
-        let hem_height = match a.shorts {
-            "short-thermique" => 0.61,
-            "short-double" => 0.66,
-            _ => 0.71,
-        };
+        let hem_height = a.leg_cut();
         let fabric = cloth(a.shirt);
         let edging = trim(a.shirt);
         let shoes = cloth(a.shoes);
@@ -429,8 +456,16 @@ impl Wardrobe {
                 (if edge { INK } else { cloth(a.shorts) }, 0.009)
             } else if waist || bra {
                 (if waist && y > 1.035 { INK } else { shorts }, 0.003)
-            } else if bone == "Head" && y > 1.74 + z * 0.34 - x * 0.4 && cut > 0 {
-                (hair, 0.008)
+            } else if bone == "Head" && y > 1.61 && cut > 0 {
+                // A negative mask reserves the hair swatch for the scalp
+                // shader. The cap has separate vertices, even at the brim.
+                let [r, g, b, _] = hair;
+                let loft = if cap == 0 {
+                    0.008 * pyren3d_terrain::vegetation::smoothstep(1.7, 1.79, y)
+                } else {
+                    0.
+                };
+                ([r, g, b, -1.], loft)
             } else {
                 (skin, 0.)
             };
@@ -463,7 +498,7 @@ impl Wardrobe {
             }
         }
         kit.joint = self.back;
-        kit.equipment(a, self.feet);
+        kit.equipment(a, self.feet, look.handling, look.load);
     }
 }
 
@@ -471,17 +506,26 @@ impl Kit<'_> {
     fn hair(&mut self, color: Color, cut: u8, beard: bool, cap: bool) {
         let v = Vec3::new;
         if cut > 0 && !cap {
-            self.pad(v(0., 1.765, -0.009), v(0.094, 0.079, 0.117), color);
+            self.pad(v(0., 1.785, -0.009), v(0.092, 0.061, 0.114), color);
         }
         if cut >= 2 {
-            self.pad(v(0., 1.707, -0.083), v(0.079, 0.096, 0.049), color);
+            let top = if cap { 1.735 } else { 1.803 };
+            let mid = (top + 1.611) * 0.5;
+            self.pad(v(0., mid, -0.083), v(0.079, top - mid, 0.049), color);
             if cut == 2 {
-                self.pad(v(0., 1.711, -0.13), v(0.04, 0.04, 0.045), INK);
-                self.rod(v(0., 1.71, -0.15), v(0., 1.575, -0.178), 0.032, color);
+                self.pad(v(0., 1.7, -0.13), v(0.04, 0.035, 0.045), INK);
+                let head = self.joint;
+                self.joint = portrait::TAIL;
+                self.rod(v(0., 1.7, -0.15), v(0., 1.575, -0.178), 0.032, color);
                 self.pad(v(0., 1.62, -0.171), v(0.042, 0.09, 0.046), color);
+                self.joint = head;
             } else {
                 for sign in [-1., 1.] {
-                    self.pad(v(0.07 * sign, 1.666, -0.038), v(0.037, 0.129, 0.08), color);
+                    self.pad(
+                        v(0.07 * sign, (top + 1.537) * 0.5, -0.038),
+                        v(0.037, (top - 1.537) * 0.5, 0.08),
+                        color,
+                    );
                 }
                 self.pad(v(0., 1.617, -0.102), v(0.086, 0.083, 0.035), color);
             }
@@ -513,18 +557,17 @@ impl Kit<'_> {
         if endurance {
             self.pad(v(0., 1.716, -0.13), v(0.042, 0.026, 0.02), INK);
         }
-        let r = if endurance { 0.024 } else { 0.018 };
-        self.rod(v(0., 1.708, 0.108), v(0., 1.708, 0.152), r + 0.006, INK);
-        self.rod(
-            v(0., 1.708, 0.152),
-            v(0., 1.708, 0.157),
-            r,
-            match a.light {
-                0 => STEEL,
-                1 => ICE,
-                2 => [1., 0.94, 0.82, 0.],
-                _ => [1., 1., 1., 0.],
-            },
+        let lens = match a.light {
+            0 => STEEL,
+            1 => ICE,
+            2 => [1., 0.94, 0.82, 0.],
+            _ => [1., 1., 1., 0.],
+        };
+        self.part(
+            crate::blender::LAMP,
+            v(0., 1.708, 0.125),
+            Vec3::splat(if endurance { 1. } else { 0.79 }),
+            [trim, trim, lens],
         );
     }
 }

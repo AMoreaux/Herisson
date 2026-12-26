@@ -6,61 +6,18 @@ impl Wardrobe {
     pub(super) fn sculpt(&self, mesh: &mut GlbMesh, look: Outfit) {
         let v = Vec3::new;
         let mask = look.detail_mask();
-        let skin = (0..self.original.positions.len())
-            .find(|&i| self.original.joints[i][0] == self.head && self.original.colors[i][0] > 0.05)
-            .map_or([0.58, 0.32, 0.20, 0.], |i| mesh.colors[i]);
         let mut kit = Kit {
             mesh,
             joint: self.head,
         };
-        kit.pad(v(0., 1.64, 0.108), v(0.018, 0.026, 0.023), skin);
-        // Short upturned smile and cheek planes catch light under the brim.
+        // A little colour on the cheeks remains legible at diorama scale.
+        let [r, g, b, _] = look.complexion();
         for side in [-1., 1.] {
-            kit.rod(
-                v(0., 1.596, 0.107),
-                v(side * 0.026, 1.603, 0.101),
-                0.0045,
-                [0.094, 0.026, 0.02, 0.],
+            kit.pad(
+                v(0.043 * side, 1.636, 0.091),
+                v(0.012, 0.005, 0.006),
+                [r * 0.95, g * 0.63, b * 0.68, 0.],
             );
-            kit.pad(v(side * 0.045, 1.633, 0.084), v(0.026, 0.017, 0.015), skin);
-            kit.pad(v(side * 0.079, 1.651, 0.002), v(0.018, 0.032, 0.018), skin);
-            kit.pad(v(side * 0.032, 1.666, 0.108), v(0.012, 0.016, 0.011), INK);
-            kit.rod(
-                v(side * 0.017, 1.686, 0.107),
-                v(side * 0.049, 1.69, 0.094),
-                0.005,
-                INK,
-            );
-            if look.adventure.is_none() {
-                // Broad wraparound lenses and an amber temple on the trail kit.
-                kit.rod(
-                    v(side * 0.004, 1.665, 0.127),
-                    v(side * 0.059, 1.665, 0.11),
-                    0.029,
-                    INK,
-                );
-                kit.rod(
-                    v(side * 0.006, 1.666, 0.132),
-                    v(side * 0.056, 1.666, 0.117),
-                    0.024,
-                    TEAL,
-                );
-                kit.rod(
-                    v(side * 0.053, 1.678, 0.111),
-                    v(side * 0.087, 1.662, 0.008),
-                    0.009,
-                    YELLOW,
-                );
-                kit.rod(
-                    v(0., 1.689, 0.137),
-                    v(side * 0.062, 1.689, 0.112),
-                    0.008,
-                    INK,
-                );
-                let hair = [0.058, 0.027, 0.022, 0.];
-                kit.pad(v(side * 0.045, 1.69, -0.079), v(0.047, 0.058, 0.042), hair);
-                kit.pad(v(side * 0.075, 1.695, -0.026), v(0.023, 0.046, 0.047), hair);
-            }
         }
         if mask & 1 != 0 && look.adventure.is_none() {
             kit.joint = self.back;
@@ -86,7 +43,7 @@ impl Wardrobe {
                 let bone = format!("{prefix}_{suffix}");
                 self.names.iter().position(|name| name == &bone)
             };
-            if let Some(j) = joint("lowerarm").filter(|_| look.adventure.is_none()) {
+            if let Some(j) = joint("lowerarm").filter(|_| i == 1 && look.adventure.is_none()) {
                 kit.joint = j as u8;
                 kit.rod(
                     v(side * 0.639, 1.44, -0.066),
@@ -94,10 +51,6 @@ impl Wardrobe {
                     0.052,
                     INK,
                 );
-                if i == 0 {
-                    kit.pad(v(0.669, 1.488, -0.062), v(0.035, 0.016, 0.036), YELLOW);
-                    kit.pad(v(0.669, 1.497, -0.062), v(0.027, 0.012, 0.026), INK);
-                }
             }
             let short_sleeve = look.adventure.is_none()
                 && matches!(look.top, None | Some(TypeCouche::MaillotCourt));
@@ -114,34 +67,25 @@ impl Wardrobe {
                 kit.joint = j as u8;
                 kit.bevel_trim(v(side * 0.091, 0.714, 0.012), v(0.086, 0.057, 0.102), INK);
             }
-            if mask & 2 != 0 {
-                kit.joint = self.feet[i];
-                let x = 0.096 * side;
-                kit.bevel_trim(v(x, 0.024, -0.008), v(0.062, 0.039, 0.095), INK);
-                kit.pad(v(x, 0.068, -0.084), v(0.043, 0.034, 0.018), YELLOW);
-                if let Some(j) = joint("ball") {
-                    kit.joint = j as u8;
-                    kit.bevel_trim(v(x, 0.023, 0.131), v(0.063, 0.037, 0.069), INK);
-                }
-            }
             if look.pack && look.adventure.is_none() {
                 kit.joint = BAG as u8;
+                let z = |z| look.load.bag.vest_z(z);
                 kit.rod(
-                    v(side * 0.08, 1.408, -0.25),
-                    v(side * 0.057, 1.21, -0.251),
+                    v(side * 0.08, 1.408, z(-0.25)),
+                    v(side * 0.057, 1.21, z(-0.251)),
                     0.015,
                     INK,
                 );
                 kit.pad(
-                    v(side * 0.067, 1.316, -0.264),
+                    v(side * 0.067, 1.316, z(-0.264)),
                     v(0.026, 0.022, 0.014),
                     YELLOW,
                 );
             }
         }
         for (p, j) in mesh.positions.iter_mut().zip(&mesh.joints) {
-            let (pivot, scale) = if j[0] == self.head {
-                (v(0., 1.56, 0.), v(1.39, 1.25, 1.3))
+            let (pivot, scale) = if j[0] == self.head || j[0] >= portrait::EYES {
+                (portrait::ORIGIN, portrait::SCALE)
             } else if mask & 2 != 0
                 && p[1] < 0.23
                 && (self.feet.contains(&j[0])

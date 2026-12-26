@@ -267,11 +267,21 @@ impl Journey {
             .is_some_and(|pitch| pitch.protected_by(Some(anchor)))
     }
 
+    /// Fraction of the current ascending pitch. Use the actual entry point
+    /// just as the simulation does, including when resuming a saved position.
+    pub fn rock_ascent_fraction(&self, run: &Sortie) -> Option<f64> {
+        use crate::aventure::climbing::distance;
+        let pitch = self.rock.filter(|w| w.action == Climb)?.pitch();
+        let length = distance(pitch.start, pitch.end);
+        let left = distance(here(run)?, pitch.end);
+        (length > 0.).then(|| (1. - left / length).clamp(0., 1.))
+    }
+
     pub fn rock_status(&self, run: &Sortie) -> Option<Value> {
         let w = self.rock.or_else(|| Wall::entrance(here(run)?))?;
         let r = ROUTES.get(w.route)?;
         Some(json!({
-            "name": r.name, "school":r.school,"schoolKit":r.school && self.school_kit, "action": w.action, "section": w.edge + usize::from(w.action != Rest),
+            "id": r.id, "name": r.name, "school":r.school,"schoolKit":r.school && self.school_kit, "action": w.action, "section": w.edge + usize::from(w.action != Rest),
             "pitch": (w.action != Rest).then(|| here(run).and_then(|p| w.pitch().guidance(p))),
             "total": w.last(), "rope": r.rope(), "ice": r.ice(), "closure": self.wall_closure(w)
         }))
@@ -479,6 +489,33 @@ mod tests {
         }
         panic!("missing anchor");
     }
+    #[test]
+    fn prairie_ascent_uses_actual_pitch_and_resumes_from_position() {
+        let route = ROUTES.iter().find(|r| r.id == "prairie").unwrap();
+        let mut start = route.anchors[0];
+        start[1] += 2.;
+        let (mut j, mut run, mut pack) = equipped(start, &[]);
+        j.school_kit = true;
+        let status = j.rock_status(&run).unwrap();
+        assert_eq!(status["id"], "prairie");
+        assert_eq!(status["section"], 0);
+        assert!(j.rock_ascent_fraction(&run).is_none());
+        j.step_climb(&mut run, &mut pack, ClimbOrder::Rock(Climb), false)
+            .unwrap();
+        let fraction = j.rock_ascent_fraction(&run).unwrap();
+        let pitch = &j.rock_status(&run).unwrap()["pitch"];
+        assert!(fraction > 0. && fraction < 1.);
+        assert_eq!(
+            fraction,
+            1. - pitch["left"].as_f64().unwrap() / pitch["length"].as_f64().unwrap()
+        );
+        resume(&mut j, &mut run, &mut pack);
+        assert!((j.rock_ascent_fraction(&run).unwrap() - fraction).abs() < 1e-8);
+        travel(&mut j, &mut run, &mut pack, Downclimb);
+        assert!(j.rock_ascent_fraction(&run).is_none());
+        assert_eq!(here(&run), Some(start));
+    }
+
     #[test]
     fn school_loan_is_free_scoped_and_survives_pitch_resume() {
         let hut = crate::aventure_atlas::FIRST_HUT;

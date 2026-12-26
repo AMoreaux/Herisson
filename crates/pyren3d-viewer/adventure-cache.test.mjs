@@ -11,16 +11,26 @@ function build(t) {
   const dist = mkdtempSync(join(tmpdir(), "aventure-"));
   t.after(() => rmSync(dist, { force: true, recursive: true }));
   mkdirSync(join(dist, "tiles"));
+  mkdirSync(join(dist, "climbing"));
+  mkdirSync(join(dist, "sports"));
   mkdirSync(join(dist, "assets/sons"), { recursive: true });
+  mkdirSync(join(dist, "assets/huts"));
   const file = (name, value) => writeFileSync(join(dist, name), value);
   file("startup.js", 'preload("terrain-v2.bin?v=4275");preload("tiles/index.json?v=4275")');
   for (const name of [
     "adventure-sync.js",
+    "climbing/game.js",
+    "climbing/grip.js",
+    "sports/alpine.js",
+    "sports/wing.js",
+    "wing-school_bg.wasm",
     "foley.js",
     "assets/sons/massif.mp3",
     "assets/tampon.mp3",
     "assets/relief-loading.svg",
     "assets/refuge-services.svg",
+    "assets/huts/common.bin",
+    "assets/huts/aneto.webp",
     "assets/refuge-quests.svg",
     "pyren3d-viewer-abc_bg.wasm",
     "tiles/index.json",
@@ -161,8 +171,15 @@ test("bundle pins terrain, engine and static files, keeps the previous release o
   );
   assert.match(await (await sw.load(path)).text(), new RegExp(old.data.version));
   assert.equal(await (await sw.load("/terrain-v2.bin?v=4275", "cors")).text(), "terrain A");
+  assert.equal(await (await sw.load("/climbing/game.js", "cors")).text(), "static");
+  assert.equal(await (await sw.load("/climbing/grip.js", "cors")).text(), "static");
+  assert.equal(await (await sw.load("/sports/alpine.js", "cors")).text(), "static");
+  assert.equal(await (await sw.load("/sports/wing.js", "cors")).text(), "static");
+  assert.equal(await (await sw.load("/wing-school_bg.wasm", "cors")).text(), "static");
   assert.equal(await (await sw.load("/assets/sons/massif.mp3", "cors")).text(), "static");
   assert.equal(await (await sw.load("/assets/tampon.mp3", "cors")).text(), "static");
+  for (const file of ["common.bin", "aneto.webp"])
+    assert.equal(await (await sw.load("/assets/huts/" + file, "cors")).text(), "static");
   assert.equal(sw.load("/api/aneto", "cors"), undefined);
   assert.equal(sw.load("/index.html?token=secret", "cors"), undefined);
   assert.equal(sw.load("/startup.js?code=secret", "cors"), undefined);

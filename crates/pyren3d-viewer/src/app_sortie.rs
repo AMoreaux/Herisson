@@ -1448,6 +1448,7 @@ impl App {
             let rt = physio.run.rt.clone();
             let zone = rt.control.target;
             physio.run_id = crate::tracks::new_uuid();
+            physio.actions = Default::default();
             physio.readings = Default::default();
             physio.run = Sortie::new(
                 rt,
@@ -1480,7 +1481,9 @@ impl App {
                 crate::race_camera::finish(t),
             );
             // An eye-level view normally suppresses the local body.
-            self.gpu.runner.visible = self.gpu.runner.loaded();
+            if let Some(gpu) = &mut self.gpu {
+                gpu.runner.visible = gpu.runner.loaded();
+            }
         } else {
             self.canvas.remove_attribute("data-solo-finish").ok();
             self.sortie.finish_at = None;

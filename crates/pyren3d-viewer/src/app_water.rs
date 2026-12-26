@@ -48,26 +48,28 @@ impl App {
         if !self.trail_state.areas_resolved {
             return;
         }
+        let eye = self.camera.position;
+        let near = eye.y - self.ground_at(eye.x, eye.z) < 260.;
+        let Some(gpu) = &mut self.gpu else { return };
         if self.water.atlas_dirty {
             self.water.atlas_dirty = false;
             let origin = Vec2::new(self.layout.origin_x as f32, self.layout.origin_y as f32);
             let span = self.layout.root_size_m as f32;
-            self.gpu.flow.set_atlas(
-                &self.gpu.queue,
+            gpu.flow.set_atlas(
+                &gpu.queue,
                 origin,
                 span,
                 &self.waterways.atlas(origin, span, &self.trail_state.lakes),
             );
         }
-        let eye = self.camera.position;
         // Don't rebuild the close-up texture while flying over the massif.
-        if eye.y - self.ground_at(eye.x, eye.z) < 260. {
+        if near {
             if let Some((origin, map)) = self.waterways.refresh(
                 eye.xz(),
                 &self.trail_state.channels,
                 &self.trail_state.lakes,
             ) {
-                self.gpu.flow.set_local(&self.gpu.queue, origin, &map);
+                gpu.flow.set_local(&gpu.queue, origin, &map);
             }
         }
         let drops = self.waterways.drops(eye, |p| {
@@ -80,7 +82,7 @@ impl App {
                 p.y as f64,
             )
         });
-        self.gpu.flow.set_drops(&self.gpu.queue, &drops);
+        gpu.flow.set_drops(&gpu.queue, &drops);
     }
 
     /// Once per frame, after the Trail moved the runner.

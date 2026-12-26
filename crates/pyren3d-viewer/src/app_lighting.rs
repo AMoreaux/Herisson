@@ -36,6 +36,15 @@ thread_local! {
 }
 
 impl App {
+    /// Keep the clock and the rules for visibility independent of the display.
+    pub(super) fn sun_light(&self) -> pyren3d_terrain::Lighting {
+        self.gpu
+            .as_ref()
+            .map(|g| g.lighting)
+            .or(self.weather.base_light)
+            .unwrap_or_else(|| lighting(DEFAULT_SUN_MODE, js_sys::Date::now(), 42.6, 0.6))
+    }
+
     /// Once per frame, before drawing.
     pub(super) fn lighting_frame(&mut self, frame_ms: f64) {
         let real_now = js_sys::Date::now();
@@ -105,7 +114,12 @@ impl App {
                 changed = true;
             }
             // The relief guard acts first; this one only once it is at its lowest.
-            let slow = if self.relief.level == 0 && self.gpu.shadow.quality != ShadowQuality::Off {
+            let slow = if self.relief.level == 0
+                && self
+                    .gpu
+                    .as_ref()
+                    .is_some_and(|gpu| gpu.shadow.quality != ShadowQuality::Off)
+            {
                 state.governor.push(frame_ms)
             } else {
                 state.governor.reset();
@@ -136,47 +150,49 @@ impl App {
         };
         let eye = self.camera.position;
         let (sky_lon, sky_lat) = self.layout.projection.to_wgs84(eye.x.into(), eye.z.into());
-        self.gpu.sky_rotation = crate::celestial::sky_rotation(sky_ms, sky_lat, sky_lon);
-        let meteor_time = self.dawn.as_ref().and_then(|d| match d.story {
-            crate::parenthese::Story::Tale(crate::parenthese::Tale::Ember)
-                if (55. ..129.).contains(&d.seconds()) =>
-            {
-                Some(d.seconds() + 98.)
-            }
-            crate::parenthese::Story::Stars => Some(d.seconds()),
-            crate::parenthese::Story::Crossing => d.crossing_meteors(),
-            crate::parenthese::Story::Firefly if (110. ..132.).contains(&d.seconds()) => {
-                Some(d.seconds() + 52.)
-            }
-            _ => None,
-        });
-        self.gpu.meteor = if let Some(seconds) = meteor_time {
-            if super::app_map::reduced_motion() {
+        if let Some(gpu) = &mut self.gpu {
+            gpu.sky_rotation = crate::celestial::sky_rotation(sky_ms, sky_lat, sky_lon);
+            let meteor_time = self.dawn.as_ref().and_then(|d| match d.story {
+                crate::parenthese::Story::Tale(crate::parenthese::Tale::Ember)
+                    if (55. ..129.).contains(&d.seconds()) =>
+                {
+                    Some(d.seconds() + 98.)
+                }
+                crate::parenthese::Story::Stars => Some(d.seconds()),
+                crate::parenthese::Story::Crossing => d.crossing_meteors(),
+                crate::parenthese::Story::Firefly if (110. ..132.).contains(&d.seconds()) => {
+                    Some(d.seconds() + 52.)
+                }
+                _ => None,
+            });
+            gpu.meteor = if let Some(seconds) = meteor_time {
+                if super::app_map::reduced_motion() {
+                    [[0.; 4]; 2]
+                } else {
+                    crate::meteors::story(seconds, self.camera.heading_deg, self.camera.pitch_deg)
+                }
+            } else if self.trail.adventure.is_some() && super::app_map::reduced_motion() {
                 [[0.; 4]; 2]
+            } else if self.trail.adventure.is_some()
+                && self.dawn.is_none()
+                && pyren3d_terrain::aventure::climate::meteor_shower(sky_ms / 1000.)
+            {
+                crate::meteors::shower(real_now, sky_ms, gpu.sky_rotation)
             } else {
-                crate::meteors::story(seconds, self.camera.heading_deg, self.camera.pitch_deg)
+                crate::meteors::meteor(real_now, sky_ms, gpu.sky_rotation)
+            };
+            gpu.moon = crate::celestial::moon(sky_ms, sky_lat, sky_lon, eye.y.into());
+            if changed {
+                // Preserve the shadow cache between lighting updates.
+                gpu.moon_shadow = gpu.moon.disc[..3].try_into().unwrap();
             }
-        } else if self.trail.adventure.is_some() && super::app_map::reduced_motion() {
-            [[0.; 4]; 2]
-        } else if self.trail.adventure.is_some()
-            && self.dawn.is_none()
-            && pyren3d_terrain::aventure::climate::meteor_shower(sky_ms / 1000.)
-        {
-            crate::meteors::shower(real_now, sky_ms, self.gpu.sky_rotation)
-        } else {
-            crate::meteors::meteor(real_now, sky_ms, self.gpu.sky_rotation)
-        };
-        self.gpu.moon = crate::celestial::moon(sky_ms, sky_lat, sky_lon, eye.y.into());
-        if changed {
-            // Preserve the shadow cache between lighting updates.
-            self.gpu.moon_shadow = self.gpu.moon.disc[..3].try_into().unwrap();
-        }
-        if slow {
-            let lower = self.gpu.shadow.quality.lower();
-            web_sys::console::warn_1(
-                &format!("Ombres abaissées à {lower:?} : images trop lentes").into(),
-            );
-            self.gpu.set_shadow_quality(lower);
+            if slow {
+                let lower = gpu.shadow.quality.lower();
+                web_sys::console::warn_1(
+                    &format!("Ombres abaissées à {lower:?} : images trop lentes").into(),
+                );
+                gpu.set_shadow_quality(lower);
+            }
         }
         if changed {
             let mut base = match trail_sun {
@@ -207,8 +223,10 @@ impl App {
                 }
             }
             self.weather.base_light = Some(base);
-            self.gpu.lighting =
-                pyren3d_terrain::weather::apply_to_lighting(&base, &self.weather.render);
+            if let Some(gpu) = &mut self.gpu {
+                gpu.lighting =
+                    pyren3d_terrain::weather::apply_to_lighting(&base, &self.weather.render);
+            }
             let local = utc_to_madrid(now);
             let hour = mode.slider_hour(now);
             ui::paint(
@@ -258,13 +276,14 @@ impl App {
 
     fn publish_sun_info(&self, mode: SunMode, now: f64) {
         let local = utc_to_madrid(now);
-        let light = &self.gpu.lighting;
-        let shadow = &self.gpu.shadow;
-        let [x, y, z, _] = self.gpu.moon.disc;
+        let Some(gpu) = &self.gpu else { return };
+        let light = &gpu.lighting;
+        let shadow = &gpu.shadow;
+        let [x, y, z, _] = gpu.moon.disc;
         let moon = serde_json::json!({
             "azimuth": x.atan2(z).to_degrees().rem_euclid(360.),
             "elevation": y.asin().to_degrees(),
-            "illuminated": self.gpu.moon.light[3],
+            "illuminated": gpu.moon.light[3],
         });
         ui::publish_info(format!(
             "{{\"moon\":{moon},\"mode\":\"{}\",\"label\":{},\"localTime\":\"{:04}-{:02}-{:02} {:02}:{:02}\",\"azimuth\":{:.2},\"elevation\":{:.2},\"shadowMap\":{{\"enabled\":{},\"active\":{},\"size\":{}}},\"shadowRecomputes\":{},\"detail\":{},\"gpuClass\":\"{:?}\"}}",
@@ -282,7 +301,7 @@ impl App {
             shadow.quality.size(),
             shadow.recomputes,
             shadow.quality != ShadowQuality::Off,
-            self.gpu.gpu_class,
+            gpu.gpu_class,
         ));
     }
 }

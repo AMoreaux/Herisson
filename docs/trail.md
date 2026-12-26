@@ -1,7 +1,7 @@
 # Mode Trail (US-22)
 
-Choose an activity from the main menu on desktop or mobile. Switching
-between Carte and Trail only changes the camera.
+On the home screen, choose **Disciplines → Trail** (`#course`) to [prepare a solo run](preparation-course.md).
+During a session, switching between Carte and Trail only changes the camera.
 
 - [**Aventure**](aventure-marche.md) (`#aventure`) offers a short approach to La Rencluse
   or a start at La Besurta. Returning players resume their own expedition.
@@ -306,7 +306,9 @@ so even at 64× the runner stays at the chosen distance.
 
 - **Asset:** `crates/pyren3d-viewer/assets/runner.glb` (427 KB), fetched at
   the first entry, parsed by `trail_mode::glb` (a small GLB reader, no glTF
-  crate), skinned on the GPU: 25 joint matrices in a 2 KB uniform buffer.
+  crate). The GPU uniform reserves 64 matrices (4 KiB). The asset still
+  supplies 25 bones. Slots 25–31 move equipment, 32–55 articulate the hands
+  and 56–60 control the eyes, brows, mouth and ponytail.
 - **Mesh:** LOD0 7 136 triangles (4 254 vertices, of which the cap 136
   triangles), LOD1 2 536 triangles for the shadow; 4 influences per vertex;
   one material.
@@ -329,11 +331,10 @@ so even at 64× the runner stays at the chosen distance.
   to 2.6 m/s; run beyond. Climb weight `smoothstep(12°, 25°, slope)` taken
   from the walk. Descent steeper than −15°: pelvis 3 cm lower, torso 6°
   straighter. In a route simulation or replay, the local runner also opens
-  both arms with that transition when the hands are free. Reduced motion
-  disables this gesture. Adventure keeps its own walking and climbing poses.
-  The standard trail vest uses the [Blender pack](refuges.md#la-renclusa-dans-blender)
-  with the existing straps, flasks and equipment. Adventure keeps its
-  inventory-specific bags. Transitions 0.25 s. Clip rate `v / v_clip` within 0.6–1.8; in
+  both arms with that transition when the hands are free. On steep hikes the free hands
+  alternately approach the rising thigh with the climb weight. Reduced
+  motion disables both gestures and pack bounce. Adventure keeps its own
+  walking and climbing poses. Transitions 0.25 s. Clip rate `v / v_clip` within 0.6–1.8; in
   an accelerated replay the cadence is × min(multiplier, 2) and the feet
   slide beyond (accepted). Above 25 km/h recorded the animation stays a run.
 - Walking, climbing and running share one stride phase. Opposite limbs are
@@ -348,6 +349,109 @@ so even at 64× the runner stays at the chosen distance.
   shadow is the LOD1 mesh flattened along the sun onto the ground plane under
   it (DEM normal), 42 % dark, drawn after the runner with depth writes so
   overlapping triangles darken once; faded out when the sun is under 2–8°.
+
+### Blender equipment
+
+Free runs and replays use the [trail vest](refuges.md#la-renclusa-dans-blender)
+on desktop and mobile outside swimming. The outfit adds flasks, glasses,
+a watch attached to the forearm, cap details and shoes that flex at the
+toes. Adventure selects equipment from the inventory. Stowed tools follow
+the pack and held tools follow the hands. The new meshes reuse the existing
+joint buffer and do not change item weights, capacity or ownership.
+
+In a live Course run, [TrailActions](../crates/pyren3d-viewer/src/trail_actions.rs)
+reads successful manual and automatic events, including station stops.
+The queue keeps up to four pending actions during accelerated playback.
+Restoring a session or watching a ghost skips past actions. A 3D race
+broadcast can show the followed runner’s recorded actions during live
+viewing or replay. It uses public refill events for other competitors.
+Seeking skips past actions, and pausing freezes the active gesture. Food uses the recorded form when the log lacks an
+exact product. The race vest uses its own flask and the station cup.
+
+[Adventure](aventure-marche.md#boire-manger-et-se-servir-de-son-équipement)
+uses the local pack before a transaction to retain the source pocket,
+hand and last serving. Timed access uses the saved simulation clock.
+The rig bends down before foot placement, then solves the wrist against
+the final head and spine pose. The grip and prop share a single palm
+anchor. The [hand rig](../crates/pyren3d-viewer/src/outfit/adventure/grip.rs)
+assigns weights to the original vertices when the outfit changes. Twelve
+controls per hand follow the wrist, closing around the handle and releasing
+it as the action advances. Grip radii approximate each type of item. There
+is no individual finger collision solver. Nearby walkers reconstruct the motion
+from [public pose codes](aventure-reseau.md#voir-un-autre-marcheur-utiliser-son-sac)
+and their own terrain. The movement stream contains no inventory or joint
+matrices. Reduced motion suppresses the gesture on the viewing device.
+
+The local [pack and soft flasks](../crates/pyren3d-viewer/src/outfit/adventure/load.rs)
+reuse the Blender meshes at nine fill levels. The soft body folds below the
+grip while the nozzle stays in place. Adventure measures internal contents.
+Course estimates dry volume at 1.6 L/kg, adds stored water and uses a 5 L
+fallback for a generic vest. The first two small containers occupy the front
+sleeves. Previews and other runners keep their original silhouettes.
+
+The local [effort pose](../crates/pyren3d-viewer/src/effort_pose.rs) follows
+leg and cardio fatigue in Adventure and live Course. Up to 10% shorter
+steps share their phase with sound, footprints and poles. Foot placement
+takes priority at the walking cadence limit. In Adventure the runner can
+brace against the rising knee or rest on planted poles. Timed access,
+technical terrain and reduced motion take priority over these gestures.
+
+The [sequence editor](../crates/pyren3d-viewer/adventure-sequence.js)
+issues ordinary commands one at a time. At each successful handoff the
+[animation clock](../crates/pyren3d-viewer/src/outfit/adventure/storage/sequence.rs)
+holds the bag on the ground, with the same compartment open if possible.
+After 550 ms without a follow-up it returns the pack to the shoulders.
+The save and verified input log contain only the individual actions.
+
+The [workshop](../tools/trail.py) builds 19 editable collections in Blender
+4.3. Run from the repository root. The first command builds the scene and
+exports the parts. After editing and saving the scene, run the second to
+export those edits without rebuilding the scene.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P tools/trail.py -- --save /tmp/Herisson-Trail.blend
+blender -b /tmp/Herisson-Trail.blend --python-exit-code 1 -P tools/trail.py -- --bake
+```
+
+Author in millimetres with X across, Y forward and Z up. The exporter
+converts to indexed Y-up meshes. Keep collection names and origins intact.
+The material roles select fixed colour (0), fabric (1), trim (2) or lens
+(3). The viewer embeds 18 parts from `src/blender`. The catalogue loads
+ten shapes from `gear-parts.js`, including a GPS exclusive to the preview.
+Nine shared shapes are checked byte for byte in `gear-models.test.mjs`.
+Aid stations place their props when the site is built. At camp, the
+lantern, stove and pan are instanced alongside the existing light and steam.
+
+### Portrait and clothes
+
+The [portrait scene](../tools/portrait.py) uses the same dimensions and
+axes as the workshop. It adds 1,126 triangles in four editable collections.
+The viewer embeds only these collections. The CC0 mannequin, cap, camera,
+lights and the 96-frame demonstration stay in the Blender file. Edit at
+frame 1 to preserve the bind pose. Roles 1–3 select skin, shaded skin and
+brows from the avatar palette. Run both commands from the repository root.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P tools/portrait.py -- --save /tmp/Herisson-Portrait.blend
+blender -b /tmp/Herisson-Portrait.blend --python-exit-code 1 -P tools/portrait.py -- --bake
+```
+
+[Expression controls](../crates/pyren3d-viewer/src/outfit/portrait.rs) use
+the final head transform. The local runner blinks, breathes harder with
+intensity and fatigue, and swings a tied ponytail with the stride. Without
+physiology the local expression uses speed. A sip or bite follows the same
+clock as the hand and prop, including on detailed remote avatars. The
+diorama scales both the face and the target of the gesture. Reduced motion
+keeps the neutral expression. No extra pose or health data travels over the
+network. Distant silhouettes retain their lightweight mesh.
+
+[Garment parameters](../crates/pyren3d-viewer/src/outfit/garment.rs) describe
+the skin, torso, sleeve length, lower garment and hem. The fragment shader
+uses undeformed body coordinates to keep a clean boundary across triangles
+when an elbow or knee bends. The original scalp also uses bind coordinates
+to shape the hairline. A negative colour mask identifies those vertices
+without touching the cap. Course and replay keep their dynamic jersey
+colours. Gear attached to the body retains its own material.
 
 ## Vegetation fades around the runner (US-21)
 

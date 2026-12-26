@@ -399,7 +399,8 @@ impl App {
         ) else {
             return;
         };
-        let mesh = self.gpu.upload_mesh(&cpu);
+        let Some(gpu) = &self.gpu else { return };
+        let mesh = gpu.upload_mesh(&cpu);
         state.tiles.insert(
             id,
             Tile {

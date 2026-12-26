@@ -197,8 +197,10 @@ test("Auto times shots in viewing seconds during fast live races and replays", (
 
 // Exercise the actual frame loop, including the wire format consumed by Rust.
 // The clock here is wall time. Race snapshots can advance at ×60.
-function broadcastSession(t, { narrow = false, reduced = false, phone = false, aid } = {}) {
+function broadcastSession(t, { narrow = false, reduced = false, phone = false, mobile = phone, aid, mapOnly = false } = {}) {
   let now = 1000, tick, skip;
+  const dataset = { renderMode: mapOnly ? "2d" : "3d" };
+  const loads = [], pins = [], mapControls = [];
   const canvas = {
     dataset: {},
     hasAttribute(key) { return key.slice(5) in this.dataset; },
@@ -207,7 +209,8 @@ function broadcastSession(t, { narrow = false, reduced = false, phone = false, a
   t.after(() => scene.destroy());
   const globals = {
     performance: { now: () => now },
-    document: { getElementById: () => canvas, body: { classList: { toggle() {}, remove() {} } } },
+    window: new EventTarget(),
+    document: { documentElement: { dataset }, getElementById: () => canvas, body: { classList: { toggle() {}, remove() {} } } },
     matchMedia: (query) => ({ matches: query.includes("reduced-motion") ? reduced : narrow,
       addEventListener() {}, removeEventListener() {} }),
     requestAnimationFrame(fn) { tick = fn; return 1; },
@@ -225,11 +228,11 @@ function broadcastSession(t, { narrow = false, reduced = false, phone = false, a
       setAttribute(key, value) { this[key] = value; } },
   };
   const scene = broadcast({
-    mobile: phone,
-    loadViewer: phone ? undefined : async () => { canvas.dataset.filming = ""; },
+    mobile,
+    loadViewer: phone ? undefined : async () => { loads.push(now); canvas.dataset.filming = ""; },
     root: { querySelector: key => controls[key] ?? {} },
     route: { m: 1000, up: 70, aid, points: [[10, 5, 50], [510, 5, 120]] },
-    d: [0,500], board: { events() {} }, clock: String,
+    d: [0,500], board: { events: rows => pins.push(rows), control: key => mapControls.push(key) }, clock: String,
     shot: {
       start(n) { overlays.push(n); },
       finish(data, onSkip) { overlays.push(data); skip = onSkip; },
@@ -237,7 +240,11 @@ function broadcastSession(t, { narrow = false, reduced = false, phone = false, a
     },
   });
   return {
-    scene, overlays, controls,
+    scene, overlays, controls, loads, pins, mapControls,
+    render(mode) {
+      dataset.renderMode = mode;
+      window.dispatchEvent(new Event("pyren3d-render-mode"));
+    },
     skip: () => skip(),
     frame(ms) {
       now = ms;
@@ -256,6 +263,123 @@ function broadcastSession(t, { narrow = false, reduced = false, phone = false, a
     },
   };
 }
+
+test("live broadcast only animates new receipts on the followed bib", t => {
+  const { scene, frame } = broadcastSession(t);
+  const feed = [];
+  const mine = [{ id: "old", bib: 2, at: 1, kind: "eat", name: "Banane", carbsG: 20 }];
+  const update = now => scene.update({
+    phase: "live", start: 0, now, timeScale: 60,
+    me: { plan: { flasks: 1 }, state: { feed: [...mine] } },
+    feed: [...feed],
+    rows: [1, 2].map(bib => ({ bib, me: bib === 2, m: 230, time: now * 0.06, status: "running" })),
+  });
+  update(1000);
+  assert.equal(frame(1000).riders[0].gesture, undefined);
+  mine.push({ id: "skip", bib: 2, kind: "missed", action: "drink", at: 63 });
+  update(1100);
+  assert.equal(frame(1100).riders[0].gesture, undefined);
+  mine.push({ id: "private-receipt", bib: 2, kind: "drink", ml: 155, at: 70 });
+  update(1200);
+  const sip = frame(1200);
+  assert.deepEqual(sip.riders[0].gesture, { kind: "drink", progress: 0 });
+  assert.equal(sip.riders[1].gesture, undefined);
+  assert.doesNotMatch(JSON.stringify(sip), /private-receipt|feed|Banane|"ml"/);
+  update(1400);
+  const progress = frame(1400).riders[0].gesture.progress;
+  assert.ok(progress > 0.1 && progress < 0.12);
+  for (let ms = 1600; ms <= 3200; ms += 200) frame(ms);
+  assert.equal(frame(3300).riders[0].gesture, undefined);
+  scene.action({ dataset: { follow: "1" }, hasAttribute: () => false });
+  mine.push({ id: "mine", bib: 2, kind: "drink", ml: 120, at: 201 });
+  feed.push({ id: "stop", bib: 1, kind: "stop", at: 202 });
+  update(3400);
+  assert.equal(frame(3400).riders[0].gesture, undefined);
+  feed.push({ id: "aid", bib: 1, kind: "refill", at: 207 });
+  update(3500);
+  const full = frame(3500).riders;
+  assert.equal(full[0].bib, 1);
+  assert.deepEqual(full[0].gesture, { kind: "fill", progress: 0 });
+  assert.equal(full[1].gesture, undefined);
+  assert.equal(frame(15000).riders[0].gesture, undefined);
+});
+
+test("a fast solo replay freezes the hands on pause and drops old actions on seek", t => {
+  const { scene, frame, controls } = broadcastSession(t);
+  controls["[data-multiplier]"] = { value: "180" };
+  const replay = { dataset: {}, hasAttribute: key => key === "data-replay" };
+  scene.update({
+    solo: true, phase: "finished", start: 0, now: 1000, me: { plan: { flasks: 1 } },
+    rows: [{ bib: 0, me: true, status: "finished", m: 1000, time: 600, trace: [0, 40, 100] }],
+    events: [{ t_s: 5, key: "manger", label: "Manger ?" }],
+    gestures: [[15, "drink"], [80, "eat"], [130, "poles"], [180, "stow-poles"], [190, "stow-jacket"]],
+  });
+  scene.action(replay);
+  assert.equal(frame(1100).riders[0].gesture.kind, "drink");
+  const sip = frame(1200).riders[0].gesture;
+  assert.ok(sip.progress > 0 && sip.progress < 0.1);
+  scene.action(replay);
+  assert.deepEqual(frame(1900).riders[0].gesture, sip);
+  scene.seek(100);
+  assert.equal(frame(2000).riders[0].gesture, undefined);
+  scene.action(replay);
+  assert.equal(frame(2100).riders[0].gesture, undefined);
+  scene.seek(60);
+  scene.action(replay);
+  assert.equal(frame(2250).riders[0].gesture.kind, "eat");
+  scene.seek(220);
+  const end = frame(2300).riders[0];
+  assert.ok(!end.poles && !end.jacket);
+  scene.seek(150);
+  const middle = frame(2450).riders[0];
+  assert.ok(middle.poles && middle.jacket);
+  scene.seek(0);
+  assert.equal(frame(2500).riders[0].poles, false);
+});
+
+test("reduced motion suppresses even a public refill in a 3D replay", t => {
+  const { scene, controls, frame } = broadcastSession(t, { reduced: true });
+  controls["[data-multiplier]"] = { value: "10" };
+  scene.update({
+    phase: "finished", start: 0, now: 1000,
+    rows: [{ bib: 1, status: "finished", m: 1000, time: 600, trace: [0, 40] }],
+    feed: [{ bib: 1, at: 1, kind: "refill" }],
+  });
+  const view = controls["[data-camera]"];
+  view.value = "chase";
+  view.onchange();
+  scene.action({ dataset: {}, hasAttribute: key => key === "data-replay" });
+  assert.equal(frame(1200).riders[0].gesture, undefined);
+});
+
+test("a 2D start keeps the map and replay usable without warming up WebGPU", t => {
+  const { scene, loads, pins, mapControls, controls, update, frame, render } = broadcastSession(t, { mapOnly: true });
+  update("waiting", "waiting", 0);
+  assert.equal(frame(6000), undefined);
+  update("finished", "finished", 1000, 30, [0, 400, 1000]);
+  scene.seek(15);
+  assert.equal(frame(6500), undefined);
+  assert.equal(pins.at(-1).find(p => p.me).m, 200);
+  assert.equal(controls["[data-camera]"].disabled, true);
+  scene.action({ dataset: { mapControl: "fit" }, hasAttribute: () => false });
+  assert.deepEqual(mapControls, ["fit"]);
+  assert.deepEqual(loads, []);
+  render("3d");
+  assert.equal(controls["[data-camera]"].disabled, false);
+  assert.equal(loads.length, 1);
+});
+
+test("losing the mobile renderer stops filming and keeps live positions on the canvas", t => {
+  const { scene, loads, pins, update, frame, render } = broadcastSession(t, { mobile: true, narrow: true });
+  update("live", "running", 50);
+  assert.ok(frame(0).overview);
+  render("2d");
+  scene.setMobileCamera("drone");
+  update("live", "running", 150);
+  assert.equal(frame(20000), undefined);
+  assert.equal(pins.at(-1).find(p => p.me).m, 75);
+  assert.equal(loads.length, 1);
+});
 
 test("the view and sound switch follow the same runner into the replay", async t => {
   const prior = globalThis.AudioContext;

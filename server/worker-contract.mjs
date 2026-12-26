@@ -91,7 +91,7 @@ function forecastReply(result) {
 // field just because the process returned a plausible status.
 const liveFields = new Set([
   "status", "time", "m", "trace", "pace", "alt", "speed", "bpm", "zone", "reserve", "energy", "vitals",
-  "aid", "summit", "stop", "refill", "banana", "cup", "rest", "sips", "deficit", "mixedMl", "water",
+  "aid", "summit", "stop", "refill", "aidRefilled", "banana", "cup", "rest", "sips", "deficit", "mixedMl", "water",
   "drunk", "food", "eaten", "gels", "bars", "purees", "portions", "plannedPoles", "poles", "wearing",
   "gloves", "fleece", "insulated", "lamp", "headlamp", "dark", "weather", "standing", "blocked", "error",
   "nextEvent", "missed", "raceEvents", "impact", "paceCap", "paceCapEpisode", "stopEpisode", "feed",
@@ -106,6 +106,7 @@ function liveReply(result, engine, request) {
   if (result.error != null)
     return only(result, "error", "errorIndex", "resumedAt") && typeof result.error === "string" &&
       result.error.length > 0 && count(result.errorIndex) && result.errorIndex < request.commands.length;
+  if (result.aidRefilled !== undefined && (engine !== 180 || typeof result.aidRefilled !== "boolean")) return false;
   if (!Object.keys(result).every(key => liveFields.has(key)) ||
       !["running", "finished", "out"].includes(status) || !count(time) || time > request.elapsed ||
       (status === "running" && time !== request.elapsed) || !count(m) ||

@@ -11,7 +11,7 @@ pub struct Buildings {
     light_count: u32,
     pub sites: Vec<Option<Site>>,
     pub station: Option<(Layout, Site)>,
-    parking: Option<([f32; 3], Site)>,
+    parking: Option<([f32; 3], Site, super::parking::Pavement)>,
     cave: Option<(usize, bool, Site)>,
     pub passage: [f32; 4],
     print: Option<(wgpu::Buffer, u32)>,
@@ -222,17 +222,18 @@ impl Buildings {
             return;
         };
         let key = [a, b, c];
-        if self.parking.as_ref().is_none_or(|(old, _)| *old != key) {
+        if self.parking.as_ref().is_none_or(|(old, _, _)| *old != key) {
             let model = parking::model(|p| ground(origin + p).unwrap_or(a) - a);
+            let pavement = parking::Pavement::new(&model, a);
             let site = Site::new(device, model);
             queue.write_buffer(
                 &site.placement,
                 0,
                 bytemuck::cast_slice(&[origin.x, a, origin.y, 1.]),
             );
-            self.parking = Some((key, site));
+            self.parking = Some((key, site, pavement));
         }
-        if let Some((_, site)) = &mut self.parking {
+        if let Some((_, site, _)) = &mut self.parking {
             site.count = if delta.length_squared() < 260. * 260. {
                 site.full
             } else {
@@ -393,6 +394,10 @@ impl Buildings {
         }
     }
 
+    pub fn pavement(&self) -> Option<&super::parking::Pavement> {
+        self.parking.as_ref().map(|(_, _, surface)| surface)
+    }
+
     pub fn draw<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>) {
         let station = self.station.iter().map(|(_, site)| site);
         for site in self
@@ -400,7 +405,7 @@ impl Buildings {
             .iter()
             .flatten()
             .chain(station)
-            .chain(self.parking.iter().map(|(_, site)| site))
+            .chain(self.parking.iter().map(|(_, site, _)| site))
             .chain(self.cave.iter().map(|(_, _, s)| s))
             .filter(|s| s.count > 0)
         {

@@ -162,25 +162,32 @@
     <link data-trunk rel="css" href="adventure-tutorial.css" />
     <link data-trunk rel="copy-file" href="adventure-measures.js" />
     <link data-trunk rel="copy-file" href="adventure-navigation.js" />
+    <link data-trunk rel="copy-file" href="adventure-fallback.js" />
     <link data-trunk rel="copy-file" href="adventure-exploration.js" />
     <link data-trunk rel="copy-file" href="adventure-room.js" />
     <link data-trunk rel="copy-file" href="refuge-rest.js" />
     <link data-trunk rel="copy-file" href="refuge-scene.js" />
+    <link data-trunk rel="copy-file" href="refuge-walk.js" />
+    <link data-trunk rel="copy-file" href="refuge-path.js" />
     <link data-trunk rel="css" href="adventure-room.css" />
     <link data-trunk rel="copy-file" href="adventure-carnet.js" />
     <link data-trunk rel="copy-file" href="adventure-flight.js" />
     <link data-trunk rel="copy-file" href="adventure-paraglider.js" />
+    <link data-trunk rel="copy-file" href="adventure-flight-log.js" />
     <link data-trunk rel="copy-file" href="adventure-ui.js" />
     <link data-trunk rel="copy-file" href="adventure-expeditions.js" />
     <link data-trunk rel="copy-file" href="adventure-services.js" />
     <link data-trunk rel="copy-file" href="adventure-inventory.js" />
     <link data-trunk rel="copy-file" href="adventure-drag.js" />
     <link data-trunk rel="copy-file" href="adventure-storage.js" />
+    <link data-trunk rel="copy-file" href="adventure-sequence.js" />
     <link data-trunk rel="copy-file" href="adventure-avatar.js" />
     <link data-trunk rel="copy-file" href="gear-models.js" />
+    <link data-trunk rel="copy-file" href="gear-parts.js" />
     <link data-trunk rel="copy-file" href="gear-render.js" />
     <link data-trunk rel="copy-file" href="adventure-cloud.js" />
     <link data-trunk rel="copy-file" href="adventure-sync.js" />
+    <link data-trunk rel="copy-file" href="adventure-handoff.js" />
     <link data-trunk rel="css" href="adventure-sync.css" />
     <link data-trunk rel="css" href="adventure.css" />
     <link data-trunk rel="css" href="adventure-expeditions.css" />
@@ -215,6 +222,11 @@
     <link rel="stylesheet" href="hud.css" />
     <link rel="stylesheet" href="pack-editor.css" />
     <link data-trunk rel="css" href="home.css" />
+    <link data-trunk rel="css" href="climbing.css" />
+    <link data-trunk rel="copy-dir" href="climbing" />
+    <link data-trunk rel="css" href="sports/alpine.css" />
+    <link data-trunk rel="css" href="sports/wing.css" />
+    <link data-trunk rel="copy-dir" href="sports" />
     <link data-trunk rel="css" href="story-menu.css" />
     <link data-trunk rel="copy-file" href="home.js" />
     <link data-trunk rel="copy-file" href="parentheses.js" />
@@ -234,6 +246,7 @@
     <link data-trunk rel="copy-file" href="bib-account.js" />
     <link data-trunk rel="copy-file" href="race-avatar.js" />
     <link data-trunk rel="copy-file" href="race-pack.js" />
+    <link data-trunk rel="copy-file" href="race-props.js" />
     <link data-trunk rel="copy-file" href="race-light.js" />
     <link data-trunk rel="copy-file" href="race-weather.js" />
     <link data-trunk rel="copy-file" href="race-timeline.js" />
@@ -641,6 +654,7 @@
         <div id="credit-glo30">Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA, all rights reserved.</div>
         <div id="credit-pnoa" lang="es" hidden>PNOA cedido por © Instituto Geográfico Nacional de España</div>
         <div id="credit-ign-fr" lang="fr" hidden>© IGN – Photographies aériennes</div>
+        <div>Refuges · <a href="https://commons.wikimedia.org/wiki/File:GLACIAR_DEL_ANETO_DESDE_EL_PLAN_D%C2%B4AIGUALLUTS_-_panoramio.jpg" target="_blank" rel="noopener">Glaciar del Aneto desde el Plan d’Aigualluts</a> © Manuel Velazquez · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a> · photo redimensionnée, cadrage et lumière adaptés</div>
         <div id="credit-osm" lang="fr" hidden><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© les contributeurs OpenStreetMap</a></div>
         <div id="credit-refuges" lang="fr" hidden><span class="cr-osm"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© les contributeurs OpenStreetMap</a> · </span><a href="https://www.refuges.info/" target="_blank" rel="noopener">© Les contributeurs de Refuges.info</a></div>
         <div id="credit-meteo" lang="fr" hidden><a href="https://open-meteo.com/" target="_blank" rel="noopener">Données météo : Open-Meteo.com (CC BY 4.0)</a></div>
@@ -650,11 +664,21 @@
         <div id="credit-mdt05" lang="es" hidden>Obra derivada de MDT05 (1.ª cobertura PNOA-LiDAR) © Instituto Geográfico Nacional / CNIG.</div>
       </details>
     </div>
-    <div id="fatal" hidden><p></p></div>
+    <div id="render-notice" role="status" hidden>3D indisponible · Carte 2D activée</div>
+    <section id="map-alternative" hidden aria-labelledby="map-title">
+      <div>
+        <h2 id="map-title">La 3D est indisponible</h2>
+        <p>Cette vue a besoin de WebGPU. Choisis une course sur la carte 2D ou ouvre Aventure depuis l’accueil.</p>
+        <a href="#courses">Choisir une course</a>
+        <a href="#accueil">Accueil</a>
+      </div>
+    </section>
+    <div id="fatal" hidden role="alert"><p></p><button id="retry-map" type="button" hidden>Redémarrer en 2D</button></div>
     <link data-trunk rel="copy-file" href="route-worker.js" />
     <link data-trunk rel="copy-file" href="route-thread.js" />
     <link data-trunk rel="rust" data-bin="pyren3d-viewer" />
     <link data-trunk rel="rust" data-type="worker" data-bin="athlete-profile" data-bindgen-target="web" />
     <link data-trunk rel="rust" data-type="worker" data-bin="route-times" data-bindgen-target="web" />
+    <link data-trunk rel="rust" data-type="worker" data-bin="wing-school" data-bindgen-target="web" />
   </body>
 </html>

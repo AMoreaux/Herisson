@@ -614,15 +614,22 @@ Pour contrôler dix suivis actifs, lancer `node scripts/test-adventure-online.mj
 
 ## Contrôles de non-régression
 
-La [CI](../.github/workflows/ci.yml) vérifie le catalogue dans le job `tests`. Le job `adventure` rejoue les bivouacs et le suivi vérifié et contrôle les cordées et le sac. Il s’exécute en parallèle de `site` avec les mêmes tuiles fournies par le job `terrain`. La CI exige les deux jobs sur chaque PR qui construit le site et sur `main`. Pour reproduire ces contrôles, utiliser un compte non privilégié avec les tuiles de la Maladeta, PostgreSQL, ses outils serveur et `libpq` installés. Chaque scénario SQL utilise une base temporaire sur socket Unix avec des comptes fictifs.
+La [CI](../.github/workflows/ci.yml) vérifie le catalogue dans le job `tests`. Avec les mêmes tuiles que le visualiseur, `camps` rejoue les bivouacs et vérifie les cordées pendant que `adventure` contrôle les expéditions vérifiées et le sac. Ces contrôles sont obligatoires pour les PR qui construisent le site et sur `main`.
+
+Le job `browsers` exécute les contrôles SQL communs (glacier, matériel, relais et statistiques) avec le scénario multijoueur `--relay`. Le job `camps` utilise `--party-only` pour éviter de les répéter. En local, la commande sans option ci-dessous conserve ces contrôles et les scénarios de cordée.
+
+La CI optimise les simulations de plusieurs jours en conservant les assertions du profil de test. L’option `--with-inventory` compile le moteur et le banc du sac en une commande. Sans cette option, le script ne compile que le moteur.
+
+Pour reproduire ces contrôles, utiliser un compte non privilégié avec les tuiles de la Maladeta, PostgreSQL, ses outils serveur et `libpq` installés. Chaque scénario SQL utilise une base temporaire sur socket Unix avec des comptes fictifs.
 
 ```sh
 npm run catalogue:verifier
-cargo test --locked -p pyren3d-terrain --bin adventure camp_tests:: -- --ignored
+CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_TEST_DEBUG=line-tables-only \
+  cargo test --locked -p pyren3d-terrain --bin adventure camp_tests:: -- --ignored
 bash scripts/test-adventure-party.sh
 python3 -B scripts/bench-adventure-party.py --short
-bash scripts/test-adventure-verified.sh
-cargo run --locked --release -p pyren3d-terrain --example adventure_inventory -- --check
+bash scripts/test-adventure-verified.sh --with-inventory
+target/release/examples/adventure_inventory --check
 ```
 
 Le moteur Rust, le Worker et PostgreSQL partagent [32 instants de test](../scripts/adventure-daylight.csv). Pour huit dates dont deux jours consécutifs, les changements d’heure et le 29 février, les échantillons encadrent chaque franchissement de −2° au matin et au soir à une seconde réelle près. Les trois colonnes donnent les secondes Unix du jeu, les secondes Unix réelles et l’obligation de frontale. Vérifier la concordance sur glacier, au col de Coronas, en crête et l’absence d’obligation en vallée. Le banc court de dix sessions contrôle les places, les gestes de cordée, la reconnexion après six secondes et la validation collective. Les latences SQL sont indicatives. Le suivi vérifié contrôle notamment les retraits, la reprise, les doublons et les transferts concurrents.
@@ -666,11 +673,12 @@ Le mode de mesure est facultatif. Sur une version qui l’intègre, ouvrir `/?me
 
 Le [banc mobile](../scripts/bench-adventure-mobile.cjs) charge les modules du jeu dans Chromium et WebKit avec les profils Pixel 7 et iPhone 13. Le [scénario Rust](../crates/pyren3d-terrain/examples/adventure_mobile.rs) fournit le sac et les offres du premier refuge. Le navigateur simule les commandes, les comparaisons et les mises à jour de marche. Les requêtes sont interceptées localement. Aucun compte n’est nécessaire.
 
-Le job `tests` de la [CI](../.github/workflows/ci.yml) exécute ce scénario sur les deux navigateurs à chaque modification du visualiseur et sur `main`. Pour le reproduire depuis la racine du dépôt avec la même version de Playwright, lancer les commandes suivantes.
+Le job `browsers` de la [CI](../.github/workflows/ci.yml) exécute ce scénario sur les deux navigateurs à chaque modification du visualiseur et sur `main`. Il vérifie aussi les [actions de connexion, les noms accessibles des imports et la visibilité des réglages Cinématique](../scripts/viewer-controls.test.mjs). Pour le reproduire depuis la racine du dépôt avec la même version de Playwright, lancer les commandes suivantes.
 
 ```sh
 npm ci --ignore-scripts
 npx --no-install playwright install chromium webkit
+node --test scripts/viewer-controls.test.mjs
 node scripts/bench-adventure-mobile.cjs
 ```
 
@@ -717,8 +725,11 @@ Le premier test simule dix minutes sur le plat et extrapole les points entiers �
 
 En dix minutes sur le plat, les personnages débutants parcourent 787 m en trek et 1 484 m en trail. Au niveau 50, ils parcourent respectivement 856 et 1 611 m. Le test vérifie un gain de distance inférieur à 12 % et une sollicitation des jambes plus faible à effort identique. Les contrôles de terrain et de matériel restent actifs.
 
-## Parapente solo
+## Parapente
 
-- Lancer `cargo test --locked -p pyren3d-terrain --lib paraglid` et `cargo test --locked -p pyren3d-viewer --lib outfit::paraglider`. Lancer `node scripts/test-adventure-paraglider.mjs` avec Chromium Playwright installé ou la variable `CHROMIUM` indiquant son exécutable. Cet essai isole les commandes avec des instruments simulés sur trois tailles d’écran.
+- Lancer `cargo test --locked -p pyren3d-terrain --lib paraglid` et `cargo test --locked -p pyren3d-viewer --lib outfit::paraglider`. Lancer `node scripts/test-adventure-paraglider.mjs` avec Chromium Playwright installé ou la variable `CHROMIUM` indiquant son exécutable. Cet essai isole les commandes avec des instruments simulés sur plusieurs tailles d’écran.
 - Dans une sauvegarde locale de test, porter le casque et prendre le kit parapente. Avec le détail du relief **Équilibré** (grille Copernicus de niveau 4) et l’horloge de test à 1800871200000 ms, comparer depuis (3188, 6679) les caps 90° et 270°. Le vent simulé arrive de l’est. Refaire le contrôle à 1800799200000 ms par vent fort, puis à 1800828000000 ms sous la pluie. Les coordonnées sont internes au jeu.
-- Suivre [Marche et vol](aventure-marche.md#marche-et-vol-en-parapente). Interrompre le gonflage, relancer et comparer la hauteur et l’altitude pendant un virage. Passer en vue pilote, suspendre puis reprendre. Après un posé réussi, recharger et faire quelques pas. Vérifier la position, les compteurs à pied, les tampons et la coupure du chrono. Après un posé brutal, vérifier le retour au point initial.
+- Suivre [Marche et vol](aventure-marche.md#marche-et-vol-en-parapente). Interrompre le gonflage, relancer et comparer la hauteur et l’altitude pendant un virage. Passer en vue pilote, suspendre puis reprendre. Après un posé réussi, recharger et faire quelques pas. Vérifier la position, les compteurs à pied, les tampons et la coupure du chrono. Vérifier dans le carnet de vol la durée sans gonflage, la trace, le profil, le GPX et le premier défi.
+- À 1798005600000 ms, partir de (2481, 6111) au cap 45° sur le relief de niveau 4. En ligne droite, vérifier la montée en thermique, les indices visuels et le bip du variomètre. Couper le son avec **V**, reprendre puis réactiver. Tester aussi le freinage maintenu et le relâchement.
+- Tester **Secours** au début et en fin de chute. Vérifier la dérive, le blocage des commandes, le posé avec blessure ou le compte à rebours des secours selon le choc. Recharger la partie et vérifier le maintien de la décision, la trace et l’absence de défi attribué.
+- Lancer `cargo test --locked -p pyren3d-terrain --lib aventure_atlas::flights` et les contrôles de [vol partagé](aventure-reseau.md#voler-ensemble). Tester la visibilité, les pilotes proches et le retour à pied.

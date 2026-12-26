@@ -62,14 +62,17 @@ impl App {
                 let trace: Vec<_> = std::iter::once(0.)
                     .chain(run.samples.iter().skip(14).step_by(15).map(|s| s.d))
                     .collect();
-                let flasks = run
-                    .rt
-                    .hydration
-                    .as_ref()
-                    .map_or(0, |h| h.stock.iter().map(|c| c.units.len()).sum::<usize>());
+                let flasks = run.rt.hydration.as_ref().map_or(0, |h| {
+                    h.stock
+                        .iter()
+                        .filter(|c| c.contenance_l <= 0.8)
+                        .map(|c| c.units.len())
+                        .sum::<usize>()
+                });
                 let station = run.station_site();
                 result["replay"] = json!({"points":map_points(route), "m":route.total_m(), "grid":self.course_grid(),
-                    "trace":trace,"flasks":flasks,"aid":station.map(|(m,_)|m),
+                    "trace":trace,"flasks":flasks,"gestures":crate::trail_actions::replay_cues(run),
+                    "aid":station.map(|(m,_)|m),
                     "banana":station.is_some_and(|(_,fruit)|fruit),"circuit":route.circuit});
                 result["events"] = journal(run);
                 result["actual"] = json!(run.solo_metrics());
@@ -349,10 +352,15 @@ impl App {
                 .filter(|_| self.trail.adventure.is_none())
                 .map_or_else(|| self.scene_unix_ms(), |s| s.time_ms);
             let alt = self.trail.feet[1];
-            let weather = self
-                .weather
-                .at(alt)
-                .map(|c| json!({"label":c.label(),"temp":c.t_c,"wind":c.wind_kmh()}));
+            let weather = self.weather.at(alt).map(|c| {
+                // Use the phase at the climber, which can differ from the
+                // weather code at the reference altitude of the massif.
+                json!({
+                    "label":c.label(), "temp":c.t_c, "wind":c.wind_kmh(),
+                    "precipMmH":c.precip_mm_h, "snowing":c.snowing,
+                    "wet":c.wet, "freshSnow":c.fresh_snow,
+                })
+            });
             let remaining = self.trail.walk.remaining(&self.trail.free);
             let mut state = json!({
                 "metrics":self.trail_metrics(),"discovery":true, "free":true, "time":time, "distance":distance, "ascent":ascent,
@@ -417,8 +425,8 @@ impl App {
                         "duvet": shelter.has_duvet(),
                         "seconds": seconds, "fabric": fabric, "tarp": tarp, "canDream": adventure.dream_remaining() > 0.,
                         "paused": adventure.playback.paused(), "still": crate::app::app_map::reduced_motion(),
-                        "sun": self.gpu.lighting.elevation_deg,
-                        "side": (self.gpu.lighting.azimuth_deg - door).to_radians().sin(),
+                        "sun": self.sun_light().elevation_deg,
+                        "side": (self.sun_light().azimuth_deg - door).to_radians().sin(),
                         "cloud": wx.map_or(0., |w| w.cloud),
                         "rain": wx.filter(|w| !w.snowing).map_or(0., |w| w.precip_mm_h),
                     });

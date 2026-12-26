@@ -9,7 +9,6 @@ use std::borrow::Cow;
 use pyren3d_terrain::{
     hex_to_linear_rgba, TrailSegment, TRAIL_CASING_COLOR, TRAIL_CASING_EXTRA_PX, TRAIL_HALO_PX,
 };
-use wgpu::util::DeviceExt;
 
 const TRAILS_WGSL: &str = include_str!("trails.wgsl");
 /// Opacity of the casing.
@@ -122,8 +121,13 @@ impl TrailsGpu {
 
     /// Every trail, built when the extract is draped (and again should a
     /// re-drape change a way's segment count).
-    pub fn set_all(&mut self, device: &wgpu::Device, segments: &[TrailSegment]) {
-        self.all = upload(device, "trail-segments", segments);
+    pub fn set_all(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        segments: &[TrailSegment],
+    ) {
+        upload(&mut self.all, device, queue, "trail-segments", segments);
     }
 
     /// Rewrites the segments from instance `first` on, in place: a re-draped
@@ -137,23 +141,67 @@ impl TrailsGpu {
     }
 
     /// The open trail, drawn again on top (wider, with a halo).
-    pub fn set_selected(&mut self, device: &wgpu::Device, segments: &[TrailSegment]) {
-        self.selected = upload(device, "trail-selected", segments);
+    pub fn set_selected(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        segments: &[TrailSegment],
+    ) {
+        upload(
+            &mut self.selected,
+            device,
+            queue,
+            "trail-selected",
+            segments,
+        );
     }
 
     /// The discovery's routes (US-27); empty clears them.
-    pub fn set_discover(&mut self, device: &wgpu::Device, segments: &[TrailSegment]) {
-        self.discover = upload(device, "discover-routes", segments);
+    pub fn set_discover(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        segments: &[TrailSegment],
+    ) {
+        upload(
+            &mut self.discover,
+            device,
+            queue,
+            "discover-routes",
+            segments,
+        );
     }
 
     /// The route in focus in the discovery (US-27); empty clears it.
-    pub fn set_discover_focus(&mut self, device: &wgpu::Device, segments: &[TrailSegment]) {
-        self.discover_focus = upload(device, "discover-focus", segments);
+    pub fn set_discover_focus(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        segments: &[TrailSegment],
+    ) {
+        upload(
+            &mut self.discover_focus,
+            device,
+            queue,
+            "discover-focus",
+            segments,
+        );
     }
 
     /// US-37: the destination's route; empty clears it.
-    pub fn set_destination(&mut self, device: &wgpu::Device, segments: &[TrailSegment]) {
-        self.destination = upload(device, "destination-route", segments);
+    pub fn set_destination(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        segments: &[TrailSegment],
+    ) {
+        upload(
+            &mut self.destination,
+            device,
+            queue,
+            "destination-route",
+            segments,
+        );
     }
 
     fn draw_map(&self, pass: &mut wgpu::RenderPass<'_>) {
@@ -241,17 +289,32 @@ fn write_segments(
 }
 
 fn upload(
+    target: &mut Option<(wgpu::Buffer, u32)>,
     device: &wgpu::Device,
+    queue: &wgpu::Queue,
     label: &str,
     segments: &[TrailSegment],
-) -> Option<(wgpu::Buffer, u32)> {
-    (!segments.is_empty()).then(|| {
-        let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some(label),
-            contents: bytemuck::cast_slice(segments),
-            // COPY_DST: the re-drape rewrites a way in place (US-23).
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+) {
+    if segments.is_empty() {
+        *target = None;
+        return;
+    }
+    // A re-drape can replace the guide each frame as tiles arrive. Reuse its
+    // storage and update the live count even when the new path is shorter.
+    let bytes = bytemuck::cast_slice(segments);
+    let size = bytes.len() as u64;
+    let buffer = target
+        .take()
+        .map(|(buffer, _)| buffer)
+        .filter(|buffer| buffer.size() >= size)
+        .unwrap_or_else(|| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
         });
-        (buffer, segments.len() as u32)
-    })
+    queue.write_buffer(&buffer, 0, bytes);
+    *target = Some((buffer, segments.len() as u32));
 }

@@ -38,6 +38,12 @@ const pending = new Map(),
   declined = new Set(),
   messages = new Map();
 let leaving = false;
+// The server may be creating or restoring a group while the local roster
+// is still empty. A takeoff must wait for that response.
+export function partyRequestPending() {
+  return !!(active || checking);
+}
+
 // A local intention lasts only while this seat stays at the same relay.
 // Only the private RPC response can grant protection to the other player.
 let belayIntent;
@@ -518,12 +524,14 @@ async function request(action, sample) {
       epoch === current &&
       !document.hidden &&
       next.online &&
+      !next.flying &&
       next.self === world.self &&
       next.session === world.session &&
       partyRelay() === relay
     );
   };
   const step = sample ?? command("party-now");
+  if (step.flying) return;
   if (step.id !== world.self) throw Error("Vérifie ton personnage.");
   bindWait(step.id);
   if (belayIntent && (step.relay !== belayIntent.relay || belayIntent.party !== snapshot.party ||
@@ -573,7 +581,7 @@ async function request(action, sample) {
       .abortSignal(AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]));
   // An old response can arrive while presence is offline with the same
   // avatar and seat. Never let it undo the pause or award a summit.
-  if (!stillConnected()) return;
+  if (!stillConnected() || (!snapshot.members.length && command("party-now").flying)) return;
   if (error) {
     if (!error.code || error.code.startsWith("PGRST") || error.code === "42501") lost();
     throw Error(error.code === "P0001" ? error.message : "La cordée n’a pas pu être confirmée.");
@@ -636,6 +644,7 @@ async function request(action, sample) {
 async function tick() {
   if (!live || stamp() < retryAt) return;
   const world = people();
+  if (world.flying) return;
   if (!world.online || document.hidden) {
     lost();
     return;
@@ -645,6 +654,7 @@ async function tick() {
   if (relay && !leaving && snapshot.members.length > 1 && !snapshot.paused && !snapshot.expired) {
     try {
       sample = command("party-now");
+      if (sample.flying) return;
       if (sample.id === world.self) relay.move(sample);
     } catch {
       lost();
@@ -877,6 +887,7 @@ function renderMember(s, member, name, rows) {
 export function encounters(peers, group, following, incoming) {
   const canInvite = !incoming && (!group.expedition || group.expedition.phase === "preparing") && (!group.members.length || (group.self === group.leader && group.members.length < 4));
   return peers.flatMap((p) => {
+    if (p.altitude != null) return [];
     const watching = p.outdoors && p.id === following;
     const propose = canInvite && p.nearby && !group.ids.includes(p.id);
     const guide = watching || (p.nearby && p.outdoors && p.id !== incoming?.id);
@@ -903,9 +914,9 @@ export function followPlayer(id) {
 
 function draw() {
   if (!section) return;
-  const peers = people().peers;
+  const { peers, flying } = people();
   const s = snapshot;
-  const tracked = peers.find((p) => p.id === following && p.outdoors);
+  const tracked = peers.find((p) => !flying && p.altitude == null && p.id === following && p.outdoors);
   if (!tracked) following = null;
   compass.follow(tracked);
   const rows = encounters(peers, s, following, incoming);
@@ -1206,7 +1217,11 @@ export function installParty(dispatch, navigation, controls) {
     },
     { signal },
   );
-  window.addEventListener("adventure-people", draw, { signal });
+  window.addEventListener("adventure-people", ({ detail }) => {
+    if (detail?.flying || detail?.peers?.some(p => p.id === incoming?.id && p.altitude != null))
+      incoming = null;
+    draw();
+  }, { signal });
   const timer = setInterval(tick, partyPeriodMs);
   signal.addEventListener("abort", () => clearInterval(timer), { once: true });
   draw();

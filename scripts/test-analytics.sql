@@ -11,6 +11,40 @@ update auth.users set email = 'prive@example.org', raw_user_meta_data =
         when '3' then 'prive@example.org' when '4' then null when '5' then 'Lynx' end))
     where id::text like '10000000-%';
 update auth.users set is_anonymous = true where id = '10000000-0000-0000-0000-000000000007';
+
+-- Collection alone neither grants a reader nor permits publishing. Once
+-- assigned, the creator is also excluded from the earlier observations.
+savepoint unassigned;
+insert into herisson_analytics.settings(enabled) values (true);
+do $$ begin
+    begin
+        update herisson_analytics.settings set publish=true;
+        raise exception 'publication without a creator';
+    exception when check_violation then null;
+    end;
+end $$;
+set local role authenticated;
+set local request.jwt.claim.sub = '10000000-0000-0000-0000-000000000001';
+do $$ begin
+    assert public.analytics_record('10000000-0000-0000-0000-000000000001',gen_random_uuid(),
+        '{"menu":1,"adventure":0,"competition":0,"trail":0,"stories":0,"ascent_m":0,"distance_m":0,"peaks":[]}');
+    assert public.analytics_massif() is null;
+    begin
+        perform public.analytics_dashboard();
+        raise exception 'unassigned dashboard readable';
+    exception when insufficient_privilege then null;
+    end;
+end $$;
+reset role;
+update herisson_analytics.settings set creator='10000000-0000-0000-0000-000000000001';
+set local role authenticated;
+do $$ begin
+    assert not public.analytics_allowed();
+    assert public.analytics_dashboard()#>>'{funnel,players}' = '0';
+    assert public.analytics_online() = '[]'::jsonb;
+end $$;
+rollback to unassigned;
+
 insert into herisson_analytics.settings(creator) values ('10000000-0000-0000-0000-000000000000');
 insert into herisson_analytics.excluded values ('10000000-0000-0000-0000-000000000006');
 
@@ -53,6 +87,41 @@ begin
 end $$;
 rollback to progression;
 
+-- A single delivery carries both counts, including retries and old clients.
+savepoint handoffs;
+do $$
+declare
+    uid uuid := '10000000-0000-0000-0000-000000000001';
+    batch uuid := gen_random_uuid();
+    payload jsonb := '{"menu":0,"adventure":0,"competition":0,"trail":0,"stories":0,"ascent_m":0,"distance_m":0,"peaks":[]}';
+    measures jsonb := '{"handoffs":3,"handoff_alerts":1}';
+begin
+    assert public.analytics_record(uid, batch, payload || measures);
+    assert public.analytics_record(uid, batch, payload || measures);
+    assert public.analytics_record(uid, gen_random_uuid(), payload || '{"handoffs":1,"handoff_alerts":0}');
+    assert public.analytics_record(uid, gen_random_uuid(), payload);
+end $$;
+reset role;
+insert into herisson_analytics.days
+    select player, current_date - age, 0,0,0,0,0,0,0,0,0,0,0,1,2,1
+    from herisson_analytics.players cross join unnest(array[6,7,30]) age;
+set local role authenticated;
+set local request.jwt.claim.sub = '10000000-0000-0000-0000-000000000000';
+do $$
+declare periods jsonb := public.analytics_dashboard()->'periods';
+begin
+    assert periods @> '[{"days":1,"handoffs":4,"handoff_alerts":1},
+                         {"days":7,"handoffs":6,"handoff_alerts":2},
+                         {"days":30,"handoffs":8,"handoff_alerts":3}]';
+end $$;
+reset role;
+insert into herisson_analytics.excluded values ('10000000-0000-0000-0000-000000000001');
+do $$ begin
+    assert public.analytics_dashboard()#>>'{periods,2,handoffs}' = '0';
+    assert public.analytics_dashboard()#>>'{periods,2,handoff_alerts}' = '0';
+end $$;
+rollback to handoffs;
+
 do $$
 declare
     uid uuid;
@@ -76,6 +145,9 @@ begin
     uid := '10000000-0000-0000-0000-000000000001';
     assert not public.analytics_record(gen_random_uuid(),batch,payload);
     foreach bad in array array['{"gps":[1,2]}'::jsonb, '{"distance_m":-1}', '{"peaks":[2]}',
+        '{"handoffs":1}', '{"handoff_alerts":1}', '{"handoffs":1,"handoff_alerts":2}',
+        '{"handoffs":101,"handoff_alerts":0}', '{"handoffs":1,"handoff_alerts":-1}',
+        '{"handoffs":"1","handoff_alerts":1}', '{"handoffs":1,"handoff_alerts":null}',
         '{"adventure":null}', '{"trail":"0"}', '{"menu":14400}', '{"achievement":"yes"}', '{"purchase":true}'] loop
         begin
             perform public.analytics_record(uid, batch, payload || bad);

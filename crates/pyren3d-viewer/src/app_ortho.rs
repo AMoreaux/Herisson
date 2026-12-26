@@ -13,6 +13,7 @@ use crate::ortho_gpu::OrthoFrame;
 impl App {
     /// Once per frame, after the selection and before drawing.
     pub(super) fn ortho_frame(&mut self, drawn: &[TileId], view_proj: Mat4) {
+        let Some(gpu) = &mut self.gpu else { return };
         let camera = [
             f64::from(self.camera.position.x),
             f64::from(self.camera.position.y),
@@ -33,7 +34,7 @@ impl App {
             // Cached only once real heights exist: a tile drawn before its
             // heights arrive must not keep the rough fallback forever.
             let (lo, hi) = match self.heights.get(&id) {
-                Some(heights) => self.gpu.ortho.elevation(id, || {
+                Some(heights) => gpu.ortho.elevation(id, || {
                     heights
                         .iter()
                         .filter_map(|v| u16_to_meters(*v))
@@ -60,10 +61,10 @@ impl App {
                 visible,
             });
         }
-        let viewport_h_px = f64::from(self.gpu.height_px());
-        let now_s = self.gpu.time_s;
+        let viewport_h_px = f64::from(gpu.height_px());
+        let now_s = gpu.time_s;
         let projection = self.layout.projection;
-        self.gpu.update_ortho(OrthoFrame {
+        gpu.update_ortho(OrthoFrame {
             projection: &projection,
             tiles: &tiles,
             viewport_h_px,

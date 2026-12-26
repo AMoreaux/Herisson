@@ -5,15 +5,12 @@ import { accountId, mountSignIns, accessMarkup, verifiedUser, linkPayload, requi
 import { backend, useClientForTests } from "./auth.js";
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./project.js";
 
-test("the login page offers both sports services and a separate camera button for bibs", () => {
+test("the login page requires an account and uses the same backend as the viewer", () => {
   const page = accessMarkup();
   assert.doesNotMatch(page, /continuer sans|\bConnect\b/i);
   assert.match(page, /<h1>Connexion<\/h1>/);
   assert.match(page, /Explore les Pyrénées.*simule.*course en ligne\.[^]*data-email/);
   assert.doesNotMatch(page, /visiteur|sans compte|data-adventure-visitor/i);
-  assert.equal(page.match(/<button/g).length, 7);
-  assert.equal(page.match(/data-sport=/g).length, 2);
-  assert.match(page, /data-scan-bib[\s\S]*Scanner mon dossard/);
   assert.doesNotMatch(page, /préremplir|entry-import/i);
   assert.match(page, /type="email".*required/);
   assert.match(page, /type="password".*required/);
@@ -129,7 +126,7 @@ test("every verified sports login arms prefill once for its own account without 
     assert.equal(takePrefill("runner"), true);
     assert.equal(takePrefill("runner"), false);
   }
-  for (const next of ["#competition/" + "a".repeat(32), "#aventure", "#vallee/recits"]) {
+  for (const next of ["#competition/" + "a".repeat(32), "#aventure", "#vallee/recits", "#escalade", "#alpinisme", "#parapente"]) {
     await login("custom:strava", { next });
     assert.equal(location.hash, next);
     assert.equal(takePrefill("runner"), true);

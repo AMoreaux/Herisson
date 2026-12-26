@@ -15,7 +15,8 @@ pub struct Impostor {
     pub feet: [f32; 4],
     /// Linear outfit colour and opacity.
     pub colour: [f32; 4],
-    /// Heading (rad), desaturation, pose (0 or 1), unused.
+    /// Heading (rad), desaturation, stride or bank (rad), canopy.
+    /// Zero for walkers, ±(1 + inflation) for main (+) or reserve (−).
     pub extra: [f32; 4],
 }
 

@@ -3,8 +3,10 @@ import json
 import os
 import subprocess
 
-SITE_JOBS = {"site", "adventure"}
-ALL = {"tests", "benchmarks", "competition"} | SITE_JOBS
+# The browser job also owns the shared PostgreSQL assertions for the camp tests.
+TEST_JOBS = {"tests", "browsers"}
+SITE_JOBS = TEST_JOBS | {"terrain", "camps", "adventure", "workers", "viewer", "site"}
+ALL = SITE_JOBS | {"benchmarks", "competition"}
 VIEWER = "crates/pyren3d-viewer/"
 # Also copied into the competition function by scripts/pack-vercel.mjs.
 SHARED = {"project.js", "race-avatar.js", "race-catalog.js", "race-routes.js",
@@ -19,18 +21,18 @@ def jobs_for(path):
     if path.startswith("scripts/validation/"):
         return {"benchmarks"}
     if path.startswith("server/"):
-        return {"tests", "competition"} | SITE_JOBS
+        return SITE_JOBS | {"competition"}
     if path.startswith(VIEWER):
         name = path[len(VIEWER):]
         if "/" not in name:
             if name.endswith(".test.mjs"):
-                return {"tests"}
+                return TEST_JOBS
             if name in SHARED:
-                return {"tests", "competition"} | SITE_JOBS
+                return SITE_JOBS | {"competition"}
             if name.endswith((".css", ".html", ".js")):
-                return {"tests"} | SITE_JOBS
+                return SITE_JOBS
         if name.startswith("src/") and name.endswith(".rs"):
-            return {"tests"} | SITE_JOBS
+            return SITE_JOBS
     # Includes terrain, shared data, dependencies, workflow changes and new paths.
     return ALL
 

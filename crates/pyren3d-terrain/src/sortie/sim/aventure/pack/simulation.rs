@@ -13,7 +13,7 @@ fn foods() -> impl Iterator<Item = &'static super::Product> {
 
 impl Pack {
     // Prefer the least excess water, with stable catalogue IDs breaking ties.
-    fn best_bottle(&self, run: &Sortie, required: f64) -> Option<String> {
+    pub(super) fn best_bottle(&self, run: &Sortie, required: f64) -> Option<String> {
         self.carried()
             .filter(|(p, h)| {
                 p.kind == "bottle"

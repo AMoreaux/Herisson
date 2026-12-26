@@ -1,7 +1,74 @@
 /* The existing viewer keeps its size and its dialogs while the home screen is open. */
-body.home-mode > :not(#launch-retry, #world-loading, #home, #profil-dialog, #sac-dialog, #auth-dialog, .app-guide) {
+body.home-mode > :not(#launch-retry, #world-loading, #home, #profil-dialog, #sac-dialog, #auth-dialog, .app-guide, #fatal) {
   visibility: hidden !important;
 }
+html[data-render-mode="2d"] #viewport {
+  visibility: hidden;
+}
+html[data-render-mode="2d"] body {
+  background: #193934;
+}
+html[data-render-mode="2d"] :is(#labels, #leaders, #refuge-markers, #water-markers, #mp-markers, #track-markers, #status) {
+  display: none;
+}
+#render-notice:not([hidden]) {
+  position: fixed;
+  z-index: 2101;
+  left: 50%;
+  top: 24%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90vw;
+  padding: 8px 14px;
+  font-size: 13px;
+  color: white;
+  border-radius: 20px;
+  background: #173c36ed;
+  pointer-events: none;
+}
+/* Leave the tutorial and compass readable on narrow screens. */
+@media (orientation: portrait) {
+  body[data-adventure][data-mobile] #render-notice:not([hidden]) {
+    top: auto;
+    bottom: calc(86px + env(safe-area-inset-bottom));
+  }
+}
+#map-alternative {
+  display: none;
+}
+html[data-render-mode="2d"] body:not([data-trail-live], .race-tv, .course-mode, .home-mode) #map-alternative:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  z-index: 990;
+  display: grid;
+  place-items: center;
+  background: #193934 url("/assets/atlas.webp") center / cover;
+}
+#map-alternative > div {
+  margin: 18px;
+  padding: 24px;
+  max-width: 24rem;
+  border-radius: 18px;
+  color: #173c36;
+  background: #fffaf4;
+  text-align: center;
+}
+#map-alternative h2 { margin: 0; }
+#map-alternative a, #retry-map:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  margin-block: 4px;
+  border: none;
+  border-radius: 22px;
+  color: white;
+  background: #176056;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+body #fatal { z-index: 10001; flex-direction: column; gap: 12px; color: white; }
 body.home-mode :is(#profil-dialog, #sac-dialog, #auth-dialog) { z-index: 2100; }
 #home[hidden], #home-return[hidden], #home [hidden],
 body[data-trail-live] #home-return,
@@ -160,7 +227,7 @@ main > .hm-loading {
 .hm-hero {
   --gap: clamp(12px, 1.4vw, 24px);
   display: grid;
-  grid-template-rows: auto minmax(270px, 1fr);
+  grid-template-rows: auto repeat(2, 1fr);
   min-height: calc(100dvh - var(--nav-height));
   padding: 0 var(--gap) var(--gap);
   gap: var(--gap);
@@ -180,13 +247,25 @@ main > .hm-loading {
 .hm-elevation { width: 56%; height: clamp(88px, 11vh, 145px); margin-top: 10px; }
 .hm-actions {
   display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-  gap: var(--gap);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: auto 1fr;
+  gap: 8px var(--gap);
+}
+.hm-modes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.hm-actions h2 { grid-column: 1 / -1; margin: 0 2px; }
+.hm-actions h2::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #c9e6f92b;
 }
 .hm-adventure { --art: url("assets/maladeta.webp"); }
 .hm-prepare { --art: url("assets/tempestades.webp"); }
 .hm-actions [href="#competitions"] { --art: url("assets/route-aneto.webp"); }
+.hm-climb { --art: url("assets/route-venasque.webp"); }
+.hm-alpine { --art: url("assets/route-paderna.webp"); }
+.hm-wing { --art: url("assets/route-villamuerta.webp"); }
+.hm-sport-page > main { text-align: center; }
 .hm-story { --art: url("assets/cretes-panorama.webp"); }
 #home .hm-actions a {
   flex-direction: column;
@@ -194,9 +273,9 @@ main > .hm-loading {
   align-items: flex-start;
   border-radius: 18px;
   border: 1px solid #ffffff26;
-  padding: clamp(13px, 1.6vw, 32px);
+  padding: clamp(13px, 1.35vw, 26px);
   color: white;
-  font-size: clamp(18px, 2vw, 36px);
+  font-size: clamp(18px, 1.8vw, 36px);
   font-weight: 650;
   line-height: 1.2;
   text-shadow: 0 1px 5px #031225;
@@ -318,6 +397,9 @@ main > .hm-loading {
 .hm-zoom { position: absolute; right: 20px; top: 20px; display: grid; gap: 4px; }
 #home .hm-zoom button { width: 44px; height: 44px; background: #0e1e32f0; justify-content: center; border-radius: 8px; }
 @media (min-width: 971px) and (max-height: 825px) {
+  .hm-hero { --gap: 12px; }
+  .hm-daily { padding-block: 18px; }
+  #home .hm-actions a { padding-block: 12px; gap: 6px; }
   #home .hm-brief h1 { margin-block: 6px; }
   #home .hm-back { margin-bottom: 16px; }
   .hm-brief section { padding: 18px 24px; }
@@ -371,7 +453,7 @@ main > .hm-loading {
   }
   #home .hm-nav nav svg { height: 22px; width: 22px; }
   #home .hm-nav nav [aria-current] { background: none; color: var(--orange); }
-  .hm-hero { grid-template-rows: auto auto; min-height: 0; gap: 10px; padding: 0 12px 16px; }
+  .hm-hero { --gap: 10px; grid-template-rows: auto; min-height: 0; padding: 0 12px 16px; }
   #home .hm-daily h1 { font-size: clamp(26px, 6vw, 40px); max-width: none; }
   .hm-daily {
     padding: 20px 16px 14px;
@@ -381,8 +463,7 @@ main > .hm-loading {
   }
   .hm-elevation { width: min(100%, 460px); }
   #home .hm-daily-links a { flex: 1; max-width: 225px; padding: 5px; font-size: 14px; }
-  .hm-actions { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  #home .hm-actions a { min-height: clamp(115px, 40svh - 185px, 220px); font-size: clamp(16px, 4vw, 23px); padding: 12px; }
+  #home .hm-actions a { min-height: clamp(100px, 27svh - 120px, 180px); font-size: clamp(16px, 4vw, 23px); padding: 12px; gap: 6px; }
   .hm-stats { font-size: clamp(15px, 4vw, 19px); }
   .hm-daily .hm-stats { gap: .6em; line-height: 1.25; }
   .hm-daily .hm-stats span:first-child { white-space: nowrap; }
@@ -405,14 +486,14 @@ main > .hm-loading {
 @media (max-height: 755px) and (max-width: 970px) {
   #home:not(.hm-plan)::before { height: max(240px, 41svh); }
 
-  /* Keep the first two rows above the fixed tabs on short phones. */
+  /* Keep the game modes above the fixed tabs on short phones. */
   #home.hm-landing .hm-nav { height: 52px; }
   .hm-daily { padding-block: 12px 10px; }
   .hm-daily .hm-forecast { margin-top: 5px; }
   .hm-daily-links { margin-top: 5px; }
   .hm-elevation { height: 74px; margin-top: 4px; }
   #home .hm-actions a {
-    min-height: clamp(88px, 40svh - 166px, 134px);
+    min-height: clamp(84px, 27svh - 100px, 108px);
     padding: 9px;
     gap: 6px;
   }
@@ -430,6 +511,23 @@ main > .hm-loading {
 }
 @media (max-height: 560px) and (max-width: 970px) {
   #home:not(.hm-plan)::before { position: absolute; }
+}
+@media (max-width: 699px) {
+  .hm-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hm-adventure { grid-column: 1 / -1; }
+  #home .hm-actions a {
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 6px;
+    padding: 8px;
+    min-height: clamp(62px, 22svh - 116px, 120px);
+    border-radius: 14px;
+    background-image: linear-gradient(90deg, #031225eb, #03122566), var(--art);
+  }
+}
+@media (max-width: 374px) {
+  .hm-actions a svg { display: none; }
 }
 
 
@@ -490,6 +588,34 @@ main > .hm-loading {
   .entry { gap: 16px; padding-block: 16px; }
   #home .entry h1 { margin-bottom: 16px; }
   .entry-or { margin: 10px 0; }
+}
+
+.hm-analytics-choice {
+  margin: 0 clamp(12px, 1.4vw, 24px) 14px;
+  font-size: 14px;
+  color: var(--mist);
+}
+.hm-analytics-choice[open] {
+  padding: 14px 18px;
+  border: 1px solid #c9e6f940;
+  border-radius: 16px;
+  background: #10243a;
+}
+.hm-analytics-choice summary { cursor: pointer; font-weight: 600; padding-block: 4px; }
+.hm-analytics-choice[open] summary { color: white; font-size: 16px; }
+.hm-analytics-choice div { display: flex; align-items: center; gap: 12px; }
+.hm-analytics-choice p { margin: 0 auto 0 0; max-width: 105ch; }
+#home .hm-analytics-choice button {
+  min-height: 44px;
+  padding: 8px 18px;
+  border-radius: 10px;
+  border: 1px solid #c9e6f973;
+  justify-content: center;
+  font-weight: 600;
+}
+@media (max-width: 760px) {
+  .hm-analytics-choice > div { flex-direction: column; align-items: stretch; }
+  #home .hm-analytics-choice button { flex: 1; padding-inline: 8px; }
 }
 
 /* Keep the sign-in controls and the four destinations still while totals arrive. */

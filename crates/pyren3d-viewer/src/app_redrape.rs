@@ -114,8 +114,9 @@ impl App {
             if let Some(perf) = &mut self.nav.perf {
                 perf.relief.record(range.len());
             }
-            self.gpu
-                .write_destination_route(range.start, &gps.segments[range]);
+            if let Some(gpu) = &self.gpu {
+                gpu.write_destination_route(range.start, &gps.segments[range]);
+            }
         }
         if let (Some(perf), Some(t)) = (&mut self.nav.perf, start) {
             perf.redrape.record(super::now_ms() - t);

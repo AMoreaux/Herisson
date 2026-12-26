@@ -10,8 +10,20 @@ struct FaunaOut {
 @vertex
 fn vs_fauna(@location(0) center: vec4<f32>, @location(1) a: vec4<f32>,
     @location(2) b: vec4<f32>, @location(3) c: vec4<f32>,
-    @location(4) p: vec3<f32>) -> FaunaOut {
+    @location(4) p: vec3<f32>, @location(5) normal: vec3<f32>,
+    @location(6) finish: vec4<f32>) -> FaunaOut {
     var out: FaunaOut;
+    // Rigid camp props use the shelter axes and the same lighting as camp.
+    if center.w < -10. {
+        let basis = mat3x3<f32>(a.xyz,b.xyz,c.xyz);
+        let dye = mix(finish.rgb, vec3<f32>(a.w,b.w,c.w), finish.a);
+        out.local = p;
+        out.world = center.xyz + basis*p;
+        out.normal = normalize(basis*normal);
+        out.dye = vec4<f32>(pow(dye,vec3<f32>(2.2)),0.);
+        out.clip = frame.view_proj*vec4<f32>(out.world,1.);
+        return out;
+    }
     // Values above the contact-shadow tag mark camp materials.
     let taper = select(select(min(center.w,0.9),0.,center.w>3.5),center.w-17.,center.w>=16.5);
     let scale = 1.0 - taper*p.z;

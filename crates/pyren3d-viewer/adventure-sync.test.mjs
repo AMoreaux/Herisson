@@ -56,6 +56,31 @@ test("legacy visitor slots remain recoverable but cannot open a playable save", 
   assert.match(summary(storage.getItem(saveKey(visitor))), /Éloïse.*Est 25 m.*1 h 10 min.*50 gouttes/);
 });
 
+test("les copies se comparent avec le lieu, l’altitude et la progression de la sortie", () => {
+  const save = {
+    saved_s: 1798196400,
+    runner: { x: 345, y: 765 },
+    simulation: { clock_s: 3840, last: { h: 2186.7, d: 4534 } },
+    pending_m: 2,
+    book: { shelter: "refuge:a", inside: ["lac:b"] },
+    journey: { stamps: { "refuge:a": { name: "La Rencluse" }, "lac:b": { name: "Lac Bleu" } }, drops: 312 },
+    gps: [[[345, 765], [123, 546]], "Pic d’Aneto"],
+  };
+  const text = () => summary(JSON.stringify(save), "2020-01-01");
+  assert.ok(text().includes(new Date(save.saved_s * 1000).toLocaleString("fr-FR")));
+  assert.match(text(), /La Rencluse · Altitude 2\s187 m · 4,54 km · 1 h 04 min · 312 gouttes/);
+  save.book.shelter = null;
+  assert.match(text(), /Lac Bleu/);
+  save.book.inside = [];
+  assert.match(text(), /Vers Pic d’Aneto/);
+  save.gps = null;
+  save.journey.last_hut = "refuge:a";
+  assert.match(text(), /Dernier refuge · La Rencluse/);
+  save.simulation = {};
+  save.stats = { distance: 620, history: [[615, 1540]] };
+  assert.match(text(), /Altitude 1\s540 m · 0,62 km/);
+});
+
 test("checkpoint bytes and full-width seeds survive first publication, resume and clean fast-forward", async () => {
   const request = server();
   const a = new SaveReplica("one", memory(), request);
@@ -77,6 +102,25 @@ test("checkpoint bytes and full-width seeds survive first publication, resume an
   await b.useRemote(next.row);
   assert.equal(b.read(), character(3));
   assert.equal((await b.inspect()).kind, "same");
+});
+
+test("rewriting only the checkpoint time neither uploads nor blocks a clean device switch", async () => {
+  const request = server();
+  const a = new SaveReplica("one", memory(), request);
+  const b = new SaveReplica("one", memory(), request);
+  const at = (x, t) => character(x).replace('"format":2,', '"format":2,"rules":1,"trip_id":"abc","saved_s":' + t + ',');
+  a.storage.setItem(a.key, at(1, 100));
+  await a.push();
+  await b.useRemote((await b.inspect()).row);
+  a.storage.setItem(a.key, at(1, 200));
+  assert.equal(await a.push(), "Synchronisé");
+  assert.equal((await request({})).revision, 1);
+  b.storage.setItem(b.key, at(3, 150));
+  await b.push();
+  assert.equal((await new SaveReplica("one", a.storage, request).inspect()).kind, "remote");
+  // Even a one-bit difference in an integer beyond JS precision still matters.
+  a.storage.setItem(a.key, at(1, 200).replace("18446744073709551615", "18446744073709551614"));
+  assert.equal((await a.inspect()).kind, "conflict");
 });
 
 test("later writes and device clocks cannot resolve a divergence without an explicit decision", async () => {
@@ -118,6 +162,14 @@ test("lost response after a purchase survives reload and another offline checkpo
   assert.equal(await b.push(), "Synchronisé");
   assert.equal((await request({})).revision, 2);
   assert.equal((await request({})).payload, character(3, 20));
+});
+
+test("a new position saved while verifying a receipt still needs uploading", async () => {
+  const replica = new SaveReplica("one", memory(), server());
+  replica.storage.setItem(replica.key, character(1));
+  const reading = replica.inspect({ revision: 1, id: "slot", write: "old", payload: character(1) });
+  replica.storage.setItem(replica.key, character(2));
+  assert.equal((await reading).kind, "local");
 });
 
 test("a newer local save during upload never shows as synchronized", async () => {
@@ -246,7 +298,7 @@ test("Back during avatar creation cancels the dialog and releases the save lock"
   const globals = {
     window: new EventTarget(),
     document: {
-      getElementById: () => ({ replaceChildren() {} }),
+      getElementById: () => ({ replaceChildren() {}, toggleAttribute() {} }),
       body: { dataset: { account: visitor }, hasAttribute: () => false, classList: { add() {} } },
     },
     fetch: async () => Response.json({ revision: 0 }),

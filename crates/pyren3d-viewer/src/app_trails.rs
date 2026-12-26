@@ -180,7 +180,9 @@ impl App {
         }
         state.slots = slots;
         state.segment_count = segments.len();
-        self.gpu.set_trails(&segments);
+        if let Some(gpu) = &mut self.gpu {
+            gpu.set_trails(&segments);
+        }
     }
 
     /// After a re-drape (US-23): the lifted points of way `index` over
@@ -211,7 +213,9 @@ impl App {
         if segments.len() != count {
             return false;
         }
-        self.gpu.update_trails(first, &segments);
+        if let Some(gpu) = &mut self.gpu {
+            gpu.update_trails(first, &segments);
+        }
         if self.trail_state.selected == Some(index) {
             self.upload_selected_trail();
         }
@@ -254,7 +258,9 @@ impl App {
         if state.toggle.visible != visible {
             state.toggle.toggle();
         }
-        self.gpu.trails.visible = visible;
+        if let Some(gpu) = &mut self.gpu {
+            gpu.trails.visible = visible;
+        }
         if !visible {
             // Hiding the layer closes its card and its tooltip.
             self.open_trail(None);
@@ -294,7 +300,9 @@ impl App {
                 );
             }
         }
-        self.gpu.set_selected_trail(&segments);
+        if let Some(gpu) = &mut self.gpu {
+            gpu.set_selected_trail(&segments);
+        }
     }
 
     /// Trail under a point, CSS pixels: 8 px tolerance, like the GPX tracks.

@@ -195,7 +195,7 @@ impl Adventure {
             "goal":goal.map(|s|self.site_view(s,p)),"notice":self.save_error.unwrap_or(&self.notice),
             "ghost":self.book.records.gap(),"sight":self.sight.map(|_|self.pack.zoom()),"size":self.party.size(),"waiting":self.party.paused(),
             "incident":self.journey.incident(),"effect":self.journey.effect(&self.physio.run),
-            "campFire":self.fire,"campPreview":self.preview.is_some(), "camp":self.pack.camp_status(),"rev":self.revision,"busy":self.pack.busy_s(),"busyLabel":self.pack.busy_label(&self.physio.run),"lamp":self.pack.light(),"lampPct":self.pack.lamp_charge()});
+            "campFire":self.fire,"campPreview":self.preview.is_some(), "camp":self.pack.camp_status(),"rev":self.revision,"busy":self.pack.busy_s(),"busyLabel":self.storage.sequence_label(self.pack.busy_s()).or_else(|| self.pack.busy_label(&self.physio.run)),"lamp":self.pack.light(),"lampPct":self.pack.lamp_charge()});
         if let Some(choices) = status["incident"]
             .get_mut("choices")
             .and_then(Value::as_array_mut)
@@ -218,6 +218,9 @@ impl Adventure {
         }
         if let Some(rock) = self.journey.rock_status(&self.physio.run) {
             status["rock"] = rock;
+            if self.manual_pitch.is_some() {
+                status["rock"]["manual"] = json!(true);
+            }
             if self.party.size() > 1 {
                 status["rock"]["relay"] =
                     json!(self.journey.belay_anchor(&self.physio.run, &self.pack));
@@ -354,6 +357,9 @@ impl Adventure {
             "status":self.status(p, None),
             "time":run.clock_s,"distance":run.rt.session.distance_m,"ascent":run.rt.session.ascent_m,
             "heart":run.last_readout.map(|x|x.hr),"trip":self.trip_id,"p":p,"fatigue":run.rt.visible_fatigue()});
+        if view == "flights" {
+            state["hikeAscent"] = json!(self.book.hike_ascent(run.rt.session.ascent_m));
+        }
         if matches!(view, "book" | "athlete") {
             state["journey"]["disciplines"] = self.journey.discipline_rows();
         }
@@ -699,6 +705,25 @@ impl App {
             }
             _ => {}
         }
+        // The next command is neither authorised nor persisted here. The
+        // UI only indicates how to leave the current compartment on screen.
+        let previous = v["chainPrev"] == true;
+        let next = (v["chainNext"] == true).then(|| v["chainSlot"].as_str().unwrap_or(""));
+        let mut command;
+        let v = if v.get("chainPrev").is_some()
+            || v.get("chainNext").is_some()
+            || v.get("chainSlot").is_some()
+        {
+            command = v.clone();
+            if let Some(obj) = command.as_object_mut() {
+                for key in ["chainPrev", "chainNext", "chainSlot"] {
+                    obj.remove(key);
+                }
+            }
+            &command
+        } else {
+            v
+        };
         self.adventure_catalogue();
         let id = v["id"].as_str().unwrap_or("");
         let op = v["op"].as_str().unwrap_or("");
@@ -733,6 +758,42 @@ impl App {
                 json!({"xy":Journey::SACS_START,"name":Journey::SACS_NAME,"routes":Journey::rock_routes()}),
             );
         }
+        if op == "manual-pitch" {
+            let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
+            let limit = a.manual_pitch.as_mut().ok_or(INVALID)?;
+            if let Some(fraction) = v["fraction"].as_f64().filter(|x| (0. ..=1.).contains(x)) {
+                // A move only allows more ordinary one-second ticks. Keep
+                // the last stretch for the finish with both hands on top.
+                *limit = limit.max(0.95 * fraction);
+                return Ok(json!({"ok":true}));
+            }
+            let exit = v["exit"].as_str().ok_or(INVALID)?;
+            if !matches!(exit, "won" | "fell" | "playing" | "interrupt") {
+                return Err(INVALID);
+            }
+            a.manual_pitch = None;
+            if exit != "won" {
+                if !a.journey.on_climb() {
+                    a.climb_order = None;
+                } else if exit == "fell" {
+                    let retreat = aventure::ClimbOrder::Rock(aventure::RockAction::Downclimb);
+                    if !a.playback.paused()
+                        && !a.party.paused()
+                        && a.save_error.is_none()
+                        && a.journey
+                            .check_climb(&a.physio.run, &a.pack, retreat)
+                            .is_ok()
+                    {
+                        a.climb_order = Some(retreat);
+                    } else {
+                        a.playback = Playback::Paused;
+                    }
+                } else if exit == "playing" {
+                    a.playback = Playback::Paused;
+                }
+            }
+            return Ok(json!({"ok":true}));
+        }
         if matches!(op, "sacs" | "rock") {
             let order = if op == "sacs" {
                 aventure::ClimbOrder::Sacs(v["forward"].as_bool().ok_or(INVALID)?)
@@ -747,12 +808,29 @@ impl App {
             if a.sight.is_some() {
                 return Err("Range les jumelles.");
             }
+            let manual = v["manual"] == true;
+            if manual
+                && (a.party.size() != 1
+                    || a.climb_order.is_some()
+                    || a.journey.on_climb()
+                    || !matches!(
+                        order,
+                        aventure::ClimbOrder::Rock(aventure::RockAction::Climb)
+                    )
+                    || !a
+                        .journey
+                        .rock_status(&a.physio.run)
+                        .is_some_and(|r| r["id"] == "prairie" && r["section"] == 0))
+            {
+                return Err(BUSY);
+            }
             a.journey.check_climb(&a.physio.run, &a.pack, order)?;
             self.stop_walk();
             self.release_trail_input();
             let a = self.trail.adventure.as_mut().ok_or(CLOSED)?;
             a.suspended = None;
             a.climb_order = Some(order);
+            a.manual_pitch = manual.then_some(0.);
             return Ok(json!({"ok":true}));
         }
         if a.journey.on_climb()
@@ -1114,6 +1192,7 @@ impl App {
                     }
                     a.pack.hand_check(v, a.hand_context(false))?;
                     a.sight = Some(previous);
+                    a.storage.start(a.pack.quick_action(v));
                     self.nav_select("eyes");
                 }
                 return Ok(json!({"ok":true}));
@@ -1135,7 +1214,7 @@ impl App {
                     .min_by(|s, t| distance(s.xy, p).total_cmp(&distance(t.xy, p)));
                 return Ok(
                     json!({"x":p[0],"y":p[1],"id":a.avatar.id,"summit":summit.map(|s|&s.id),"seq":a.pack.transfer_seq(),"retreat":a.journey.retreat(),"stuck":a.physio.run.gear_block.is_some(),
-                "verified":a.orders.is_some(),"relay":a.journey.belay_anchor(&a.physio.run,&a.pack),
+                "flying":a.wing.is_some(),"verified":a.orders.is_some(),"relay":a.journey.belay_anchor(&a.physio.run,&a.pack),
                 "room":guarded,"quest":a.journey.objective(),"success":a.journey.last_success(),
                 "gate":a.journey.party_gate(&a.physio.run,p),
                 "harness":a.pack.harness_on(),
@@ -1156,11 +1235,25 @@ impl App {
             }
             "info" => {
                 let mut info = a.info(p, v["view"].as_str().unwrap_or(""), id)?;
+                if v["view"] == "flights" {
+                    info["flightLog"] = json!(a.book.flights);
+                    // Project only when viewing the log. Saved fixes stay compact.
+                    for (i, report) in a.book.flights.recent.iter().enumerate() {
+                        info["flightLog"]["recent"][i]["gps"] = json!(report
+                            .track
+                            .iter()
+                            .map(|&[x, y, _, _]| self
+                                .layout
+                                .projection
+                                .to_wgs84(x.into(), y.into()))
+                            .collect::<Vec<_>>());
+                    }
+                }
                 info["weather"] = json!(self
                     .weather
                     .resolved
                     .map(|r| pyren3d_terrain::weather::ui::source_line(r.source)));
-                info["sun"] = json!(self.gpu.lighting.elevation_deg);
+                info["sun"] = json!(self.sun_light().elevation_deg);
                 if matches!(v["view"].as_str(), Some("advice" | "board")) {
                     info["daylightS"] = json!(a.clock.daylight_s(self.scene_unix_ms()));
                 }
@@ -1183,6 +1276,10 @@ impl App {
                 info["filteredSource"] = json!(source.as_ref().is_some_and(|s| s.1));
                 info["hasFilter"] = json!(a.physio.run.rt.has_filter());
                 if v["view"] == "map" {
+                    if self.gpu.is_none() && a.avatar.hospice && a.journey.destination().is_none() {
+                        info["approachLine"] =
+                            json!(pyren3d_terrain::aventure_atlas::records::hospice_line(p));
+                    }
                     info["sources"] = self.adventure_points(a);
                     info["terrain"] = self.adventure_terrain(a, None);
                     info["route"] = json!(self.trail.walk.resume_line(&self.trail.free));
@@ -1206,6 +1303,24 @@ impl App {
             }
             "radar" => {
                 return Err("Porte une montre GPS ou un GPS de randonnée pour voir la mini-carte.")
+            }
+            "map-walk" if self.gpu.is_none() => {
+                if a.book.indoors
+                    || a.journey.waiting()
+                    || a.journey.on_climb()
+                    || a.playback.paused()
+                    || a.party.paused()
+                    || a.save_error.is_some()
+                {
+                    return Err(BUSY);
+                }
+                let [x, y]: [f64; 2] =
+                    serde_json::from_value(v["xy"].clone()).map_err(|_| INVALID)?;
+                if !x.is_finite() || !y.is_finite() || !self.bounds.contains(x, y) {
+                    return Err(INVALID);
+                }
+                self.trail_walk_to([x, y]);
+                return Ok(json!({"ok":true}));
             }
             "approach" if a.journey.destination().is_some() => {
                 return Err("Première approche déjà terminée.")
@@ -1460,6 +1575,11 @@ impl App {
                         None
                     };
                     self.begin_walk(line, name.clone(), false, record)?;
+                    if let Some(a) = &mut self.trail.adventure {
+                        if let Some(action) = a.pack.quick_action(v) {
+                            a.storage.start(Some(action));
+                        }
+                    }
                     if self.nav.overview() {
                         self.nav_select("trail");
                     }
@@ -1653,17 +1773,32 @@ impl App {
         // The transaction has been saved. The swapped-out pack still knows
         // which pocket held the last serving.
         let mut show_access = false;
+        let mut show_gesture = false;
         if let Some(a) = self.trail.adventure.as_mut() {
-            if !a.book.indoors && !a.pack.camped() && guarded.is_none() {
-                show_access = a.pack.access_action().is_some() && pack.access_action().is_none();
-                if show_access || matches!(op, "move" | "eat" | "drink" | "battery") {
-                    let quick = if a.pack.busy_s() == 0 {
-                        pack.quick_action(v)
-                    } else {
-                        None
-                    };
-                    show_access |= quick.is_some_and(|action| action.consuming);
-                    a.storage.start(quick);
+            let access = a.pack.access_action();
+            if let Some(action) = access.filter(|_| pack.access_action().is_none()) {
+                show_access = !a.book.indoors && !a.pack.camped() && guarded.is_none();
+                if show_access && matches!(op, "eat" | "drink" | "battery") {
+                    a.storage.access(action, previous, next);
+                } else {
+                    a.storage.start(None);
+                }
+            } else if access.is_none() {
+                let quick = if op == "decide" {
+                    pack.care_action(&a.pack)
+                } else {
+                    pack.quick_action(v)
+                };
+                if let Some(mut action) = quick {
+                    pack.resolve_mix(&mut action, &run);
+                    show_gesture = !self.weather.reduced
+                        && !a.book.indoors
+                        && (action.consuming
+                            || matches!(
+                                op,
+                                "eat" | "fill" | "battery" | "care" | "cook" | "blanket"
+                            ));
+                    a.storage.start(Some(action));
                 }
             }
         }
@@ -1784,6 +1919,9 @@ impl App {
         }
         if show_access {
             return Ok(json!({"ok":true,"access":true}));
+        }
+        if show_gesture {
+            return Ok(json!({"ok":true,"gesture":true}));
         }
         if starter {
             return Ok(json!({"ok":true,"starter":true}));

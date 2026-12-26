@@ -131,6 +131,17 @@ impl Runner {
             .any(|[a, b]| (*a..*b).contains(&self.run.clock_s))
     }
 
+    fn extra_stop(cup: bool, banana: bool, rest: bool) -> u32 {
+        10 * u32::from(cup) + 30 * u32::from(banana) + 120 * u32::from(rest)
+    }
+
+    // A successful refill costs at least one container. The stop records
+    // zero refill seconds on error. Use the actual banana receipt (a planned
+    // portion may have been skipped) so old checkpoints work unchanged.
+    pub(super) fn aid_refilled(&self) -> bool {
+        self.refill && self.stop > Self::extra_stop(self.cup, self.banana_at.is_some(), self.rest)
+    }
+
     pub(super) fn pass_markers(&mut self, previous: f64) {
         let s = &mut self.run;
         if self.aid.is_none()
@@ -160,8 +171,7 @@ impl Runner {
                 );
                 self.banana_at = Some(s.clock_s);
             }
-            let extra =
-                10 * u32::from(self.cup) + 30 * u32::from(banana) + 120 * u32::from(self.rest);
+            let extra = Self::extra_stop(self.cup, banana, self.rest);
             // Use the same stationary clock as a refill so metabolism and weather continue.
             s.rt.hydration.as_mut().unwrap().refill_left_s += f64::from(extra);
             self.stop += extra;

@@ -48,6 +48,7 @@ export function courseMap(root, onAdd, { preview = false, atlas = false } = {}) 
     via = null,
     marks = [];
   let s = 1,
+    minScale = 0.045,
     cx = 0,
     cy = 0,
     drag = null,
@@ -120,7 +121,8 @@ export function courseMap(root, onAdd, { preview = false, atlas = false } = {}) 
     // of the gauges. Leave room above and below for the cameras and bib.
     const readings = preview && root.querySelector(".tv-stage > .tv-readings");
     const left = readings ? 2 * chart.offsetLeft + chart.clientWidth - canvas.clientWidth : 0;
-    const top = readings ? 120 : 0;
+    const tactical = preview && root.id === "solo-live" && document.documentElement.dataset.renderMode === "2d";
+    const top = readings ? 120 : tactical ? 46 : 0;
     const replay = preview && root.querySelector(".tv-replay");
     const bottom = preview ? chart.clientHeight + (readings || replay ? 108 : 26) : 0;
     const padding = readings || (preview && canvas.clientHeight < 400) ? 72 : 120;
@@ -129,13 +131,16 @@ export function courseMap(root, onAdd, { preview = false, atlas = false } = {}) 
       Math.max(1, canvas.clientHeight - padding - top - bottom) / Math.max(900, t - b),
     );
     if (s > 0) {
+      // Fitting a long course to a phone can already take us below 0.045.
+      // The first press of the minus button must still zoom out.
+      minScale = Math.min(0.045, s / 2);
       cx -= left / (2 * s);
       cy += (top - bottom) / (2 * s);
     }
     draw();
   }
   function zoom(f, x = 0, y = 0) {
-    const n = clamp(s * f, 0.045, 2);
+    const n = clamp(s * f, minScale, 2);
     cx += x * (1 / s - 1 / n);
     cy -= y * (1 / s - 1 / n);
     s = n;

@@ -3,14 +3,17 @@ import { showReturnFlight } from "./adventure-flight.js";
 import { formReading } from "./race-vitals.js";
 import { mountTutorial } from "./adventure-tutorial.js";
 import { mountStorage } from "./adventure-storage.js";
+import { canAdd, packActions, packSequence, sequenceEditor } from "./adventure-sequence.js";
 import { climbingTrial } from "./adventure-inventory.js";
+import { wallSurface } from "./climbing/grip.js";
 import { inventoryDrag } from "./adventure-drag.js";
 import { exploration } from "./adventure-exploration.js";
 import { mountFeed, trailEvents } from "./adventure-feed.js";
 import { adventureProgress, analyticsEnabled } from "./analytics.js";
-import { adventureRoute } from "./home.js";
+import { adventureRoute, loadSport } from "./home.js";
 import { orderButton, refreshReadings, serviceView, sleepLabel } from "./adventure-services.js";
 import { navigation } from "./adventure-navigation.js";
+import { fallbackMap } from "./adventure-fallback.js";
 import { refugeRoom } from "./adventure-room.js";
 import { button, gearTime, drop, lanternTime, setText } from "./adventure-ui.js";
 import { esc } from "./course.js";
@@ -42,6 +45,54 @@ const command = (op, extra = {}) => {
   return response;
 };
 export { command as adventureCommand };
+
+// The game can hold the ordinary pitch between moves. Only the simulation
+// advances position, checks gear and records effort, incidents and rewards.
+export function prairieAvailable(s) {
+  const j = s?.journal, r = j?.rock;
+  return !!(s?.adventure && !s.paused && !s.fall && j?.size === 1 && !j.waiting &&
+    !j.incident && !j.distress && !j.busy && !j.rest && !j.camp && !j.room &&
+    r?.id === "prairie" && !r.closure && r.action === "rest" && r.section === 0 &&
+    j.entryEquipped && !r.manual);
+}
+
+export function prairieSession(mount, send = command) {
+  send("rock", { rock: "climb", manual: true });
+  let active = true, dispose;
+  function exit(status) {
+    if (!active) return;
+    active = false;
+    try { send("manual-pitch", { exit: status }); }
+    catch { /* The pitch or the Aventure session already ended. */ }
+  }
+  function interrupt() {
+    exit("interrupt");
+    dispose?.();
+  }
+  try {
+    dispose = mount({
+      adventure: true,
+      onProgress(fraction) {
+        if (!active || !Number.isFinite(fraction)) return;
+        try { send("manual-pitch", { fraction }); }
+        catch { interrupt(); }
+      },
+      onExit: exit,
+    });
+  } catch (error) {
+    exit("interrupt");
+    throw error;
+  }
+  return s => {
+    const j = s?.journal, r = j?.rock;
+    if (active && (!s?.adventure || s.paused || s.fall || j?.size !== 1 || j.waiting ||
+      j.incident || j.distress || j.busy || j.rest || j.camp || j.room ||
+      !r?.manual || r.id !== "prairie" || r.closure ||
+      !(r.action === "climb" || (r.action === "rest" && r.section === 0)))) interrupt();
+    return active;
+  };
+}
+
 const heading = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
 const book =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4a2 2 0 0 1 2-2h12v17H7a2 2 0 0 0 0 4h12M5 4v17m3-8 3-5 2 3 1-1 2 3H8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';
@@ -84,9 +135,12 @@ export function wallPlan(plan, gps) {
 }
 
 export function mapPlayer(peer) {
-  return '<button class="av-pin-close" aria-label="Fermer">×</button><small>Joueur · ' +
+  const heading = '<button class="av-pin-close" aria-label="Fermer">×</button><small>Joueur · ' +
     esc(metres(peer.distance)) + ' à vol d’oiseau</small><h2 id="av-place-title">' +
-    esc(peer.name) + '</h2><p role="status">Le trajet s’adapte à ses déplacements. À moins de 30 m, tu le suis automatiquement.</p>' +
+    esc(peer.name) + '</h2>';
+  if (Number.isFinite(peer.altitude))
+    return heading + '<p>Parapente à ' + Math.round(peer.altitude) + ' m d’altitude. Tu pourras le rejoindre après son atterrissage.</p>';
+  return heading + '<p role="status">Le trajet s’adapte à ses déplacements. À moins de 30 m, tu le suis automatiquement.</p>' +
     '<button class="av-pin-go">Rejoindre</button>';
 }
 
@@ -408,7 +462,7 @@ export function idleNotice(dialog, resume) {
   };
 }
 
-export function adventureDesk(stopWalk, showControls, offer) {
+export function adventureDesk(stopWalk, showControls, offer, refresh) {
   const idleDialog = document.createElement("dialog");
   idleDialog.id = "av-idle";
   idleDialog.setAttribute("aria-labelledby", "av-idle-title");
@@ -444,7 +498,9 @@ export function adventureDesk(stopWalk, showControls, offer) {
     <div class="av-scroll" tabindex="-1"></div>
     <button data-av="resume" class="av-primary" hidden>Pause automatique · Reprendre</button>
     <p class="av-notice" role="status" hidden></p>
-    <footer><button type="button" data-av="sync" id="adventure-sync"><span id="adventure-status">Enregistré sur cet appareil</span> ›</button></footer>`;
+    <footer><button type="button" data-av="sync" id="adventure-sync">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18H6a5 5 0 0 1-.7-9.95A7 7 0 0 1 19 10a4 4 0 0 1-1 8h-1M12 20V10m-4 4 4-4 4 4"/></svg>
+      <span id="adventure-status">Enregistré sur cet appareil</span> ›</button></footer>`;
   const party = document.createElement("section");
   party.id = "adventure-party";
   party.hidden = true;
@@ -469,9 +525,23 @@ export function adventureDesk(stopWalk, showControls, offer) {
   wing.textContent = "Parapente";
   wing.hidden = true;
   controls.append(wing);
-  const paraglider = mountParaglider(command);
+  let partyUI;
+  const paraglider = mountParaglider((op, data) => {
+    if (data.command === "launch" && partyUI?.partyRequestPending())
+      throw Error("Vérification du groupe en cours. Réessaie dans un instant.");
+    return command(op, data);
+  });
   const progress = analyticsEnabled ? adventureProgress : null;
   const feed = mountFeed(controls, progress);
+  const sequence = packSequence(command, name => feed.announce({ kind: "context", name }), refresh);
+  const stopSequence = document.createElement("button");
+  stopSequence.type = "button";
+  stopSequence.dataset.av = "sequence-stop";
+  stopSequence.hidden = true;
+  controls.append(stopSequence);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) sequence.stop("Suite interrompue.");
+  });
   const onTrail = trailEvents(feed.announce, progress);
   const passage = document.getElementById("rh-passage");
   let returning = false;
@@ -479,7 +549,6 @@ export function adventureDesk(stopWalk, showControls, offer) {
     onTrail(null);
     returning = !e.detail.created;
   });
-  let partyUI;
   const warning = () => partyUI?.abandonWarning() || "";
   const updateActivity = mountActivity(load, command, notice, warning, id => partyUI?.sharedObjective(id) || "");
   let sleepingSkills, sleepForm;
@@ -606,6 +675,9 @@ export function adventureDesk(stopWalk, showControls, offer) {
   const singleColumn = () => window.matchMedia("(max-width: 760px)").matches;
   const hasList = () => page === "board" && state.here?.guarded && gear.quest && singleColumn();
   let originPage = "";
+  let fromRoom = false;
+  const backToRoom = () => state.status.room && !originPage &&
+    (questPage() || serviceView(page) || (fromRoom && ["pack", "shop", "map"].includes(page)));
   let swipe;
   content.addEventListener("touchstart", e => {
     swipe = Object.hasOwn(chapters, page) && !e.target.closest(".av-entries") && e.touches.length === 1 ? e.touches[0] : null;
@@ -622,7 +694,13 @@ export function adventureDesk(stopWalk, showControls, offer) {
     if (next) load(next, "");
   }, { passive: true });
   function load(view = page, id = remote, keep = false, section = view, quest = "") {
-    if (!dialog.open || Object.hasOwn(chapters, view) || view === "character") originPage = "";
+    // The map and equipment can open either from the room or from the journal.
+    // Keep that origin when returning from a subpage such as the route conditions.
+    const journalRoot = Object.hasOwn(chapters, view) || view === "character";
+    if (!dialog.open || journalRoot) {
+      fromRoom = !journalRoot && !!live?.journal?.room;
+      originPage = "";
+    } else if (view === originPage) originPage = "";
     const editing = keep && state?.stages?.editing;
     const chest = view === "pack" && (keep ? gear.section : section) === "reserve";
     const source = { guide: "book", outings: "passport", collections: "records", character: "book", feats: "shop" };
@@ -775,7 +853,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
     const backLabel = page === "rewards" ? "Retour aux exploits" : !parent && originPage ? "Retour · " + (chapters[originPage] || names[originPage]) : parent === "pack" ? (state.here?.guarded ? "Retour à l’équipement" : "Retour au sac")
       : parent === "board" ? "Retour aux expéditions" : parent === "advice" ? "Retour au gardien"
       : parent === "dorm" ? "Retour au dortoir" : parent === "bench" ? "Retour au coin du feu"
-      : parent === "refuge" || state.status.room && (questPage() || serviceView(page)) ? "Retour au refuge" : "Retour au carnet";
+      : parent === "refuge" || backToRoom() ? "Retour au refuge" : "Retour au carnet";
     at("[data-av=back]").setAttribute("aria-label", gear.kit ? "Retour à l’équipement"
       : gear.stock || gear.scores ? "Retour à l’expédition" : gear.selected || hasList() ? "Retour à la liste" : backLabel);
     if (!dialog.open) dialog.showModal();
@@ -840,13 +918,14 @@ export function adventureDesk(stopWalk, showControls, offer) {
       origin?.focus();
       return;
     }
-    if (state.status.room && (questPage() || serviceView(page))) return dialog.close();
+    if (backToRoom()) return dialog.close();
     if (page === "rewards") return load("feats", "");
     load(originPage || "book", "");
   }
   function change(op, data, message) {
     const item = state?.pack?.items?.find(i => i.id === data?.id);
-    if (command(op, data).access) return dialog.close();
+    const result = command(op, data);
+    if (result.access) return dialog.close();
     if (op === "move" && item?.kind === "jacket")
       message = data.slot === "worn" ? "Veste enfilée · Isolation renforcée" : "Veste retirée";
     if (op === "drink" && item?.waterMl && state.pack.sipMl)
@@ -854,6 +933,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
     if (op === "eat" && !data.bottle && item?.carbsG)
       message = num(item.carbsG) + " g de glucides · Digestion";
     if (op === "drink" || op === "fill") tutorial.event(op);
+    if (result.gesture) return dialog.close();
     load(page, remote, true);
     notice(state.pack?.busyS ? gearTime(state.pack.busyLabel, state.pack.busyS) : message);
   }
@@ -1014,6 +1094,28 @@ export function adventureDesk(stopWalk, showControls, offer) {
     return dialog.open && token === serial;
   }
 
+  // Keep the guardian underneath the exercise. Neither school sends
+  // movement, equipment or completion commands to the expedition.
+  let practice;
+  function closePractice() {
+    practice?.();
+    practice = null;
+  }
+  async function practiceAtHut(button, sport) {
+    if (practice || !state.here?.guarded || state.store || page !== "advice") return;
+    const token = serial;
+    button.disabled = true;
+    try {
+      const mount = await loadSport(sport);
+      if (practice || !dialog.open || token !== serial || !button.isConnected) return;
+      practice = mount(document.body, {
+        owner: document.body.dataset.account, fromRefuge: true, onExit: closePractice,
+      });
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   async function action(e) {
     const lesson = e.target.closest("[data-lesson]");
     if (lesson) return tutorial.handle(lesson.dataset.lesson);
@@ -1034,6 +1136,30 @@ export function adventureDesk(stopWalk, showControls, offer) {
     const { av, id = "", slot, name, mode } = el.dataset;
     notice("");
     try {
+      if (av === "sequence-stop") {
+        stopSequence.hidden = true;
+        return sequence.stop();
+      }
+      if (av === "sequence-start") {
+        sequence.start(gear.steps, live);
+        gear.steps = [];
+        return dialog.close();
+      }
+      if (av === "sequence-add" || av === "sequence-remove") {
+        const steps = gear.steps ??= [];
+        if (av === "sequence-add") {
+          const step = packActions(state)[id];
+          if (!canAdd(steps, step)) return;
+          steps.push(step);
+        } else steps.splice(Number(id), 1);
+        const editor = at(".av-sequence");
+        editor.outerHTML = sequenceEditor(state, steps);
+        at(".av-sequence").open = true;
+        const focus = at(`[data-av="${av}"][data-id="${id}"]:enabled`) ||
+          at(".av-sequence button:enabled") || at(".av-sequence summary");
+        focus.focus({ preventScroll: true });
+        return;
+      }
       if (av === "paraglider") {
         dialog.close();
         paraglider.open();
@@ -1153,6 +1279,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
         return;
       }
       if (av === "quest-pack") return selectQuest(id, command("info", { view: "reserve" }).pack);
+      if (av === "practice") return await practiceAtHut(el, id);
       if (av === "school-kit") {
         if (e.detail > 1 || !state.here?.guarded || state.store) return;
         const reserve = !state.journey.schoolKit;
@@ -1540,7 +1667,8 @@ export function adventureDesk(stopWalk, showControls, offer) {
   const placesLayer = document.createElement("div");
   pins.append(players, placesLayer);
   document.body.append(pins);
-  const explorer = exploration(command, () => load("map", ""), () => { delete pins.dataset.rev; });
+  const flat = fallbackMap(command, name => feed.announce({ kind: "context", name }), () => tutorial.event("map-pan"));
+  const explorer = exploration(flat.control, () => load("map", ""), () => { delete pins.dataset.rev; });
   const placeCard = document.createElement("dialog");
   placeCard.id = "av-place";
   placeCard.setAttribute("aria-labelledby", "av-place-title");
@@ -1567,11 +1695,12 @@ export function adventureDesk(stopWalk, showControls, offer) {
         players.append(pin);
         playerPins.set(peer.id, pin);
       }
-      setText(pin.lastChild, peer.name);
+      setText(pin.lastChild, peer.altitude == null ? peer.name : peer.name + " · " + Math.round(peer.altitude) + " m");
       pin.onclick = () => {
         placeCard.innerHTML = mapPlayer(peer);
         placeCard.querySelector(".av-pin-close").onclick = () => placeCard.close();
-        placeCard.querySelector(".av-pin-go").onclick = () => {
+        const go = placeCard.querySelector(".av-pin-go");
+        if (go) go.onclick = () => {
           try {
             command("presence", { event: "rendezvous", id: peer.id });
             placeCard.close();
@@ -1589,6 +1718,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
     }
   });
   const wall = document.createElement("dialog");
+  let manualPitch;
   wall.className = "av-dialog";
   wall.id = "av-wall";
   wall.setAttribute("aria-labelledby", "av-wall-title");
@@ -1619,12 +1749,15 @@ export function adventureDesk(stopWalk, showControls, offer) {
   function wallChoices(r) {
     const top = r.section === r.total;
     const relay = r.section > 0 && !top;
+    const manual = prairieAvailable(live);
     const kit = r.schoolKit ? "Kit réservé sur place · Garde les mains libres" : r.ice ? "Glace raide · Casque, baudrier et crampons équipés, piolet en main" : `Corde de ${r.rope} m minimum`;
     const closed = r.closure;
     const partners = r.action === "rest" && r.relay && live.journal.size > 1 ? partyUI?.relayPartners() || [] : [];
     const active = partners.find(p => p.active);
     wall.innerHTML = `<header><h2 id="av-wall-title">${esc(r.name)}</h2></header>
       <div class="av-scroll"><p>Voie fictive · ${r.total} longueur${r.total === 1 ? "" : "s"} · ${esc(kit)}</p>
+      ${manual ? `<p>Fatigue des bras au départ · <strong data-pitch-fatigue>${armFatigueLabel()}</strong></p>
+        <p data-pitch-surface>${surfaceAdvice()}</p>` : ""}
       ${closed ? "<p>" + esc(r.closure) + "</p>" : ""}
       ${relay ? "<p>Repos au relais " + r.section + ". Tu récupères tant que le temps avance.</p>" : ""}
       ${!relay && !r.ice && !r.relay && live.journal.size > 1 ? "<p>Pour assurer, arrête-toi à un mètre au plus du pied ou du sommet, mains libres et kit prêt.</p>" : ""}
@@ -1633,6 +1766,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
         partners.map(p => `<button data-assure="${esc(p.id)}">Assurer ${esc(p.name)}</button>`).join("")}` : ""}
       <p data-ascent-belay role="status" ${r.belayedAscent ? "" : "hidden"}>Assurage confirmé pour la montée.</p>
       <p class="av-notice" role="status" hidden></p></div>
+      ${manual ? '<button data-manual-pitch>Grimper prise par prise · 3</button>' : ""}
       ${top || closed ? "" : '<button class="av-primary" data-rock="climb">Grimper la longueur ' + (r.section + 1) + '</button>'}
       ${r.section && !r.ice && (relay || !closed) ? '<button class="av-primary" data-rock="rappel">Descendre en rappel</button>' : ""}
       ${relay || (top && !closed) ? '<button data-rock="downclimb">Désescalader</button>' : ""}
@@ -1641,10 +1775,29 @@ export function adventureDesk(stopWalk, showControls, offer) {
     wall.dataset.closure = r.closure || "";
     wall.showModal();
   }
-  wall.onclick = e => {
+  function armFatigueLabel() {
+    return Math.round(100 * (live.fatigue?.arms ?? 0)) + " %";
+  }
+  function surfaceAdvice() {
+    const surface = wallSurface(live.weather);
+    return surface.label + (surface.severity
+      ? " · Privilégie les gros bacs. Les prises marquées d’une goutte fatiguent davantage les bras."
+      : " · Bonne adhérence des prises.");
+  }
+  wall.onclick = async e => {
     const button = e.target.closest("button");
     if (!button) return;
     try {
+      if (button.hasAttribute("data-manual-pitch")) {
+        button.disabled = true;
+        const { mountClimb } = await import("./climbing/game.js");
+        if (!wall.open || !button.isConnected) return;
+        if (!prairieAvailable(live)) throw new Error("Vérifie les conditions au pied de la voie.");
+        manualPitch = prairieSession(options => mountClimb(document.body, {
+          ...options, readArmFatigue: () => live?.fatigue?.arms, readWeather: () => live?.weather,
+        }));
+        compass.aim(null);
+      }
       if (button.hasAttribute("data-belay") && live.journal.size > 1) {
         window.dispatchEvent(new CustomEvent("adventure-party-gesture", { detail: { gesture: "follow" } }));
       }
@@ -1658,12 +1811,13 @@ export function adventureDesk(stopWalk, showControls, offer) {
       }
       wall.close();
     } catch (error) {
+      button.disabled = false;
       const problem = wall.querySelector(".av-notice");
       problem.textContent = error.message;
       problem.hidden = false;
     }
   };
-  let sacsPin, rockPins = [];
+  let sacsPin, rockPins = [], mapPlaces = [];
   placesLayer.addEventListener("click", e => {
     const id = e.target.closest("button")?.dataset.id;
     if (!id) return;
@@ -1720,7 +1874,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
       else load("map", "");
     }
   }
-  const compass = navigation(command, toggleMap);
+  const compass = navigation(flat.control, toggleMap);
   dialog.addEventListener("change", ({target}) => {
     if (target.matches("[data-score-category]") && gear.scores) {
       gear.scores.category = target.value;
@@ -1853,6 +2007,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
   dialog.addEventListener("close", () => {
     // close is queued. A new panel may have opened in the meantime.
     if (dialog.open) return;
+    closePractice();
     trail.length = 0;
     ++serial;
     thumbnails?.disconnect();
@@ -1881,20 +2036,26 @@ export function adventureDesk(stopWalk, showControls, offer) {
   return (s) => {
     const changeSession = !!live?.journal !== !!s?.journal;
     live = s;
+    sequence.update(s);
+    stopSequence.toggleAttribute("hidden", !sequence.remaining);
+    if (sequence.remaining) setText(stopSequence, "Annuler la suite · " + sequence.remaining +
+      (sequence.remaining > 1 ? " gestes restants" : " geste restant"));
+    if (practice && (changeSession || !s?.adventure || page !== "advice" || !dialog.open)) closePractice();
+    if (manualPitch && !manualPitch(s)) manualPitch = null;
     updateIdle(s);
     if (candidate && (!s?.adventure || !s.journal?.campPreview)) hidePlacement();
     room(s, starter);
+    if (s?.adventure) s.map2d = document.documentElement.dataset.renderMode === "2d";
     tutorial.tick(s, page);
     feed.move(dialog.open && page === "report" ? dialog :
       s?.journal?.room ? document.getElementById("av-room") : null, dialog.open ? dialog : null);
     onTrail(s);
     if (changeSession) sleepingSkills = sleepForm = null;
     if (!s?.adventure || s.journal?.room) starter = false;
-    compass.update(s);
     const overview = s?.adventure && s.camera === "map" && !s.journal?.room;
     const explored = explorer.sync(overview, s?.journal);
     if (!overview && placeCard.open) placeCard.close();
-    if (overview && (pins.hidden || pins.dataset.rev !== String(s.journal.rev))) {
+    if (overview && (pins.hidden || pins.dataset.rev !== String(s.journal.rev) || pins.hasAttribute("data-flat") !== s.map2d)) {
       const places = [...(explored || command("visited").places)];
       const { xy, name, routes = [] } = command("sacs-map");
       rockPins = routes.map(r => ({ ...r, kind: "rock" }));
@@ -1904,6 +2065,8 @@ export function adventureDesk(stopWalk, showControls, offer) {
         places.push(sacsPin);
       }
       pins.dataset.rev = String(s.journal.rev);
+      pins.toggleAttribute("data-flat", s.map2d);
+      mapPlaces = places;
       placesLayer.replaceChildren(...places.map(place => {
         const pin = document.createElement("button");
         pin.id = "av-visit-" + place.id;
@@ -1912,7 +2075,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
         const landmark = place.kind === "refuge" || place.legendary;
         if ((explored || landmark) && !place.visited) pin.classList.add("av-identified");
         pin.append(placeIcon(place.kind));
-        if (landmark) {
+        if (landmark || s.map2d) {
           pin.classList.add("av-landmark", "av-" + place.kind);
           pin.setAttribute("aria-label", place.name);
           const label = document.createElement("span");
@@ -1923,6 +2086,9 @@ export function adventureDesk(stopWalk, showControls, offer) {
         return pin;
       }));
     }
+    const scale = flat.update(s, placesLayer, mapPlaces);
+    if (scale) s.journal.mapScale = scale;
+    compass.update(s);
     pins.toggleAttribute("data-wide", !!overview && s.journal.mapScale * 94 >= 1000);
     pins.toggleAttribute("hidden", !overview);
     if (changeSession && group) group.then((m) => m?.updateParty(s));
@@ -1964,7 +2130,13 @@ export function adventureDesk(stopWalk, showControls, offer) {
     const cable = available && !s.idlePaused && j.sacs;
     const rock = available && !s.idlePaused && j.rock;
     if (wall.open && (rock?.action !== "rest" || changeSession || wall.dataset.closure !== (rock.closure || ""))) wall.close();
-    if (wall.open) wall.querySelector("[data-ascent-belay]").toggleAttribute("hidden", !rock.belayedAscent);
+    if (wall.open) {
+      wall.querySelector("[data-ascent-belay]").toggleAttribute("hidden", !rock.belayedAscent);
+      const fatigue = wall.querySelector("[data-pitch-fatigue]");
+      if (fatigue) setText(fatigue, armFatigueLabel());
+      const surface = wall.querySelector("[data-pitch-surface]");
+      if (surface) setText(surface, surfaceAdvice());
+    }
     const support = available && !s.idlePaused && !s.fall && s.quick?.equipment?.handActivity === "En appui";
     const info = passageInfo(rock, cable, support, j.entryEquipped);
     const [action, label, disabled = false] = goalControl(s, info, rock, cable);
@@ -1973,12 +2145,14 @@ export function adventureDesk(stopWalk, showControls, offer) {
     if (goal.dataset.av !== action) goal.dataset.av = action;
     goal.classList.toggle("av-enter", !!j.door?.ready && !s.idlePaused && !j.incident && !j.camp && !j.busy && !j.rest);
     goal.toggleAttribute("hidden", !label);
-    setText(goal.firstElementChild, label);
+    setText(goal.firstElementChild, sequence.progress && j.packAccess ? sequence.progress + " · " + label : label);
     const refuge = label === "Entrer au refuge" || label.startsWith("Vers la porte ·") ||
       (j.goal?.guarded && label.startsWith("Rejoindre ·"));
     goal.lastElementChild.toggleAttribute("hidden", !!j.quest || !refuge);
     setText(controls.querySelector("b"), j.guide ? "∞" : String(j.drops));
+    if (paraglider.opened && j.incident && !j.distress) return;
     if (j.distress) {
+      if (paraglider.opened) paraglider.close();
       if (!dialog.open || !at(".av-distress")) load("rescue", "");
       const timer = at(".av-distress");
       if (timer) {

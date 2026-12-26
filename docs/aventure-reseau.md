@@ -6,6 +6,31 @@ Le [banc réseau](../scripts/bench-adventure-network.mjs) vérifie que dix joueu
 
 Sans relais, le navigateur vérifie la cordée toutes les 240 ms. Si le joueur reste immobile et que les données à envoyer restent identiques, il ne sollicite PostgreSQL que toutes les 1,2 s pour limiter les écritures. Il peut donc voir le départ d’un partenaire avec ce délai. Un mouvement local, une action ou un contrôle technique (assurage, sommet, corde tendue) conserve la cadence habituelle.
 
+## Voir un autre marcheur utiliser son sac
+
+Avec deux personnages visibles en extérieur, placez-vous à quelques mètres l’un de l’autre. Buvez à une flasque sur une bretelle, puis mangez une barre rangée au fond du sac. Le partenaire peut voir la main rejoindre la bouche et, pour la barre, le sac se poser au sol et repartir sur le dos. Mettez la partie en pause pendant la fouille puis reprenez-la. La caméra du partenaire doit rester libre. Sur son appareil, la réduction des animations masque ces gestes.
+
+Le [canal commun](../crates/pyren3d-viewer/adventure-presence.js) envoie les gestes avec les positions de marche pour les deux transports. Lorsqu’un autre marcheur visible se trouve à moins de 30 m, les gestes utilisent le rythme du vol. Le délai visé avant le prochain créneau va de 500 ms à deux joueurs à 2 s à dix joueurs. Il faut y ajouter la vérification périodique du navigateur et le transit réseau. La marche ordinaire conserve le créneau de deux secondes. Quand plusieurs actions brèves s’enchaînent entre deux envois, seule la dernière est retenue. L’entrée dans un refuge, la nage, l’escalade ou le déploiement d’une voile annulent le geste en attente. En cas de perte de liaison, la pose expire au plus tard six secondes après la dernière réception.
+
+Le champ facultatif `handling` décrit [la pose](../crates/pyren3d-viewer/src/outfit/adventure/storage/presence.rs) par des nombres entiers. Ils codent le numéro du geste, son type, la forme de l’objet, la main, le départ, la destination, le compartiment manipulé, le sens du transfert, la durée totale, le temps de manipulation du sac, la progression en millièmes, la pause et la présence d’un second contenant. Un quatorzième entier facultatif indique comment le sac commence et termine le geste en cours. Chaque extrémité prend la valeur 0 pour le sac sur le dos, 1 pour le sac posé fermé, 2 pour le sac posé ouvert. Le code vaut `début + 3 × fin`. Il est omis pour un accès isolé. Les identifiants des objets rangés, les quantités, la déformation du sac et des flasques, les jauges de fatigue et les commandes à venir restent sur l’appareil. Les anciens clients ignorent ce champ. **Rester invisible** coupe le partage. **Masquer** écarte le joueur de la scène. Les fantômes et les silhouettes lointaines gardent leur animation habituelle.
+
+## Voler ensemble
+
+Avec deux comptes distincts, entrez dans la même version du massif et vérifiez dans **Rencontres** que vous êtes visibles. Rejoignez-vous à pied sur la pente. Chacun prépare sa voile puis décolle à son rythme. Quittez tout groupe avant de décoller, même en attente d’un partenaire. Le vol est possible hors traversée et suivi vérifié.
+
+Le compteur de vol indique les autres pilotes visibles dans un rayon de 1 km, dénivelé compris. Il inclut les voiles en préparation. Les marcheurs voient aussi les voiles. Le nom et l’altitude du pilote apparaissent dans la scène et sur la carte. Le suivi à pied et le trajet de rendez-vous s’arrêtent quand la cible déplie sa voile. Ils redeviennent disponibles à l’atterrissage. Un survol ne valide aucune rencontre et ne permet ni invitation ni échange. Les joueurs pilotent indépendamment, sans collision entre eux.
+
+Le [canal commun](../crates/pyren3d-viewer/adventure-presence.js) transmet la position du pilote, son cap, son apparence publique et la posture visible de la voile, y compris le secours. Le carnet de vol, la trajectoire complète, les mesures météo et le contenu du sac restent hors de ces messages. Le partage du profil reste facultatif. **Rester invisible** coupe la diffusion. **Masquer** retire un joueur de son propre affichage. Les mêmes règles valent avec le relais Cloudflare et le transport historique. Les anciens clients ignorent les données de vol et peuvent encore montrer un marcheur sous la voile.
+
+La cadence visée est de 500 ms à deux pilotes et de 2 s lorsque les dix places sont occupées. Les [positions intermédiaires](../crates/pyren3d-viewer/src/adventure_motion.rs) sont interpolées, sans prédire les virages. Une voile en pause confirme sa présence environ toutes les quatre secondes. Après douze secondes sans mise à jour, la voile disparaît. Les deux modèles détaillés les plus proches partagent le budget de rendu avec les marcheurs. Les voiles supplémentaires ou lointaines utilisent une silhouette simplifiée. La visibilité des pilotes dépend donc de la distance, du relief et de la liaison réseau.
+
+Pour contrôler les échanges sans compte, lancer ces tests depuis la racine. Le scénario simule deux pilotes et un marcheur. Les mesures de marche du banc ci-dessous ne mesurent pas la latence en vol.
+
+```sh
+node --test crates/pyren3d-viewer/adventure-presence.test.mjs crates/pyren3d-viewer/adventure-party.test.mjs crates/pyren3d-viewer/adventure-map-controls.test.mjs
+cargo test -p pyren3d-viewer adventure_motion
+```
+
 ## Reproduire la session
 
 Utiliser Node 24, npm, Python 3 et Docker local depuis la racine du dépôt. Le [lanceur](../scripts/bench-adventure-stack.mjs) utilise le socket Unix local, un réseau dédié et des ports aléatoires sur `127.0.0.1`. PostgreSQL reste interne au réseau Docker. Chaque exécution crée ses clés, ses comptes synthétiques et sa base temporaire en mémoire. Les conteneurs et le réseau sont supprimés à la fin, y compris sur interruption normale avec Ctrl+C. Aucun fichier de configuration Supabase ni compte personnel n’est nécessaire.
@@ -60,7 +85,7 @@ node --test crates/pyren3d-viewer/adventure-party.test.mjs crates/pyren3d-viewer
 
 Les dix clients du SDK s’exécutent dans un processus Node et partagent une horloge monotone. Les WebSockets Realtime, les requêtes HTTP, les jetons GoTrue, les fonctions SQL et les contrôles d’accès sont réels. Les coordonnées, les équipements et les actions sont synthétiques. Le banc utilise la classe [Massif](../crates/pyren3d-viewer/adventure-presence.js) du jeu et reproduit le protocole de [cordée](../crates/pyren3d-viewer/adventure-party.js). Il ne lance pas dix moteurs 3D.
 
-- **Transit commun** mesure le temps entre l’envoi de la position et son traitement par chaque autre client. Chaque marcheur émet au plus une fois toutes les deux secondes, avec un créneau propre à sa place. Les positions inchangées sont ignorées.
+- **Transit commun** mesure le temps entre l’envoi de la position et son traitement par chaque autre client. À dix joueurs, chaque marcheur émet au plus une fois toutes les deux secondes, avec un créneau propre à sa place. Les positions inchangées sont ignorées.
 - **Transit privé** mesure le temps écoulé entre l’envoi d’une position par A et sa réception par B dans une réponse de cordée. Les coordonnées reçues sont rapprochées des coordonnées envoyées. La mesure inclut l’attente de la prochaine requête de B. Le simple aller-retour HTTP mesure seulement une partie de ce délai.
 - **Intervalle privé** mesure le temps entre deux positions successives distinctes d’un même partenaire. Une réponse qui répète sa dernière position ne compte pas comme un déplacement. Les deux premières secondes et la fenêtre autour de la coupure volontaire sont exclues des mesures en régime stable.
 - **Débit par joueur** additionne les données applicatives WebSocket et les corps des requêtes et réponses PostgREST pendant la marche. Les en-têtes HTTP, le chiffrement, les échanges d’authentification, les fichiers de terrain, la météo et le rendu sont hors mesure. Les pointes correspondent à des tranches d’une seconde.

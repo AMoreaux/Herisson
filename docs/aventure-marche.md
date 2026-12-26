@@ -23,19 +23,40 @@ Un compte Strava ou COROS est nécessaire. Si la synchronisation est indisponibl
 Dans **Carnet → Objectifs → Marche et vol**, choisis **Parapente · Vérifier le décollage**. Le contrôle fonctionne aussi sans matériel et explique ce qui manque. Une fois la voile dans le sac, le bouton **Parapente** donne un accès direct sur le terrain.
 
 1. Au coffre d’un refuge gardé, récupère le casque après **Premier col** et le sac de 20 L et le parapente après **Premier sommet**. Le kit de montagne réunit la voile, la sellette et le secours. Il occupe 16 L et pèse 3,8 kg à la montée.
-2. En solo, arrête le guidage et rejoins à pied une pente dégagée. Porte le casque et libère tes deux mains. Le décollage est indisponible pendant le suivi vérifié, une traversée chronométrée, une manœuvre technique, un bivouac ou une pause.
+2. Hors cordée, arrête le guidage et rejoins à pied une pente dégagée. Porte le casque et libère tes deux mains. Le décollage est indisponible pendant le suivi vérifié, une traversée chronométrée, une manœuvre technique, un bivouac, une pause ou tant que tu boites.
 3. Compare le vent, les rafales et la pente dans les 20 prochains mètres. Change le cap par pas de 15°. La direction indiquée est celle **d’où vient** le vent. Si le départ reste impossible, change de versant ou attends une évolution du temps. Le climat suit le [calendrier du jeu](aventure-conditions.md#calendrier-et-climat-du-jeu).
 4. **Gonfler et courir** lance la mise en pression de la voile puis la course d’élan. Tu peux interrompre cette séquence jusqu’à l’envol. Le moteur vérifie encore le vent et les appuis pendant la course. La fatigue des jambes limite la vitesse atteignable.
 5. Maintiens **←** ou **→** pour virer et **↓** pour freiner. Les boutons tactiles peuvent être combinés. Glisse sur le paysage pour regarder autour de toi. **Vue pilote** et **Poursuite** alternent entre les deux caméras. **Espace** ou **Pause** suspend le vol.
 6. Surveille la **hauteur** au-dessus du sol et le variomètre en m/s. La vitesse **Air** commande la portance, la vitesse **Sol** tient compte de la dérive. Cherche un terrain ouvert, peu incliné et accessible au marcheur. Dans le jeu, un freinage bref à l’approche du sol permet l’arrondi. Freiner trop longtemps augmente le taux de chute.
 
-Un posé réussi affiche la distance horizontale et la durée depuis le gonflage, élan compris. La marche reprend au point de contact et le jeu le sauvegarde. Un posé brutal, un site interdit ou une sortie du massif ramènent au départ. Fermer puis rouvrir le jeu en plein vol reprend également au départ.
+### Lire l’air et piloter
+
+Dans le jeu, les versants ensoleillés peuvent déclencher des thermiques. Cherche les vautours qui tournent et les petits cumulus au-dessus. Avec le vent, le sommet de la colonne peut être décalé par rapport aux oiseaux. Le variomètre affiche la vitesse verticale du pilote, après déduction du taux de chute de la voile. Le bip accélère quand la montée s’accentue. **V** ou le haut-parleur coupe le son et mémorise ton choix sur l’appareil.
+
+Le vent qui remonte une pente peut te porter le long de la crête. Les brises de vallée changent avec le soleil. Dans les cols, le vent peut accélérer. Sous le vent du relief, les turbulences peuvent refermer un côté de la voile. Le tableau de bord indique le côté touché. Dans cette simulation, une commande opposée accélère la réouverture. Si le freinage prolongé provoque un décrochage, relâche les freins et laisse la voile reprendre de la vitesse.
+
+**R** ou **Secours** déclenche le parachute de secours. Dans le jeu, cette décision est irréversible pour le vol en cours. L’ouverture prend trois secondes. La voile ronde dérive dans le vent sans commande de direction. La hauteur disponible détermine si elle aura le temps de freiner la chute.
+
+### Atterrissage et carnet de vol
+
+Un posé sur un terrain accessible replace le marcheur au contact. La vitesse d’impact par rapport à la pente, la vitesse au sol, l’inclinaison, les obstacles et l’état de la voile déterminent la gravité. Un choc modéré ouvre les choix de soin. Un choc grave ouvre immédiatement le compte à rebours des secours. Sur une zone interdite, dans un bâtiment, sur l’eau ou sur la glace, les secours interviennent en conservant la dernière position valide à pied. Le carnet garde le point d’impact. Quitter en plein vol ou atteindre la limite du terrain ramène au départ sans créer de vol terminé.
+
+Dans **Carnet → Journal → Carnet de vol**, consulte les 24 derniers vols et leurs profils d’altitude. La durée et la distance horizontale vont de l’envol au contact avec le sol. Le meilleur thermique mesure la vitesse ascendante de l’air dans la colonne. La montée maximale mesure celle du pilote. La trace contient au plus 128 points, avec un espacement croissant sur les vols longs. Le fichier GPX exporté indique qu’il provient du jeu. Les records et les défis restent acquis quand les anciennes traces sortent du carnet.
+
+Quatre défis personnels demandent un posé en douceur sans déclencher le secours.
+
+- **Premier posé** récompense le premier atterrissage réussi.
+- **Marche et vol** demande 300 m de montée à pied depuis le départ de la sortie ou le dernier vol, puis 500 m en l’air.
+- **Enrouleur** demande 100 m gagnés en thermique sur un vol.
+- **Traversée du ciel** demande 2 km en l’air en un seul vol.
 
 Le vol n’ajoute ni distance, ni dénivelé, ni temps d’effort à pied. La physiologie de marche est suspendue. Le survol ne valide aucun lieu. La carte sépare les tronçons à pied et le GPS permet de revenir sur ses pas depuis le dernier posé. Le posé coupe les chronos pédestres en cours et exclut la sortie mixte des records d’endurance. Les anciens chronos sont conservés.
 
+Pour [voler à plusieurs](aventure-reseau.md#voler-ensemble), active la visibilité dans **Rencontres** et rejoins les autres au départ sans former de cordée. Chacun pilote sa propre voile. Le compteur signale les pilotes visibles à moins de 1 km.
+
 ### Limites du modèle de vol
 
-Les [paramètres de la voile](../crates/pyren3d-terrain/src/paraglider.rs) sont des choix de jeu. Le moteur sonde la pente sous le pilote et les bouts d’aile, les zones cartographiées et les bâtiments. Il ne reproduit pas chaque obstacle du décor. La précision dépend du relief chargé. Le vent moyen déplace la voile, les rafales limitent le décollage. La finesse en air calme est voisine de 9 au neutre. L’inclinaison augmente le taux de chute. Les thermiques, les turbulences, les ascendances de pente et l’ouverture du secours ne sont pas simulés. Ces règles ne permettent pas de décider d’un vol réel.
+Les [paramètres de la voile](../crates/pyren3d-terrain/src/paraglider.rs) et le [modèle de vent](../crates/pyren3d-terrain/src/paraglider/airflow.rs) sont des choix de jeu. Le moteur sonde la pente sous le pilote et les bouts d’aile, les zones cartographiées et les bâtiments. Il ne reproduit pas chaque obstacle du décor. La précision dépend du relief chargé. La finesse en air calme est voisine de 9 au neutre. Les thermiques, les nuages et les effets du relief sont des approximations liées à la météo fictive du massif. **Ces règles et ces traces ne permettent pas de préparer un vol réel.**
 
 ## Mes premiers pas dans les Pyrénées
 
@@ -91,7 +112,9 @@ Tu peux aussi repérer les frontales des autres joueurs. De loin, tu aperçois u
 
 Quelques pas après le départ, ton personnage tire sur une bretelle du sac, puis sur l’autre. Quand il transpire, il passe la main sur son front. Si le vent forcit et qu’il porte une veste, il en relève le col. Le col reste relevé jusqu’à l’accalmie. Avec des bâtons ou un objet en main, il garde sa prise.
 
-Dans une montée soutenue, observe ses épaules se soulever et écoute les deux respirations qui accompagnent l’effort. Le volume **Ambiance de la vallée** règle aussi ce souffle. Ces gestes laissent la foulée, la direction et l’effort inchangés. Ils restent locaux et ne sont pas sauvegardés.
+Dans une montée soutenue, observe ses épaules se soulever et écoute les deux respirations qui accompagnent l’effort. Le volume **Ambiance de la vallée** règle aussi ce souffle. Dans les pentes raides, si ses mains sont libres, il pousse tour à tour sur ses cuisses. À l’arrêt avec des bâtons, les deux pointes se posent devant les chaussures et il s’appuie sur les poignées.
+
+Quand les jambes se fatiguent, les pas raccourcissent et les genoux fléchissent davantage. À cadence maximale, la marche conserve la longueur de pas nécessaire pour que les pieds restent calés sur le sol. La fatigue des jambes et du cœur incline aussi le buste. Ces mouvements restent visibles sur ton appareil et suivent tes jauges sans changer ta vitesse ni le coût de l’effort. La réduction des animations les désactive.
 
 ### Marcher sur le relief fin
 
@@ -334,7 +357,33 @@ En vue poursuite, **Mon sac** se ferme au début d’un accès chronométré. La
 
 L’objet sorti reprend le modèle et les couleurs de sa fiche. Tu peux ainsi reconnaître une barre, un gel ou une compote à bouchon pendant le geste, même si tu consommes la dernière portion. Le personnage sort les vêtements pliés et les abris roulés dans leur housse. Les dimensions en main sont adaptées à la prise du personnage.
 
-Une poche accessible déclenche un geste bref vers l’emplacement choisi, sans interrompre la foulée. Pour boire au tuyau, il incline la tête. Les raccourcis restent immédiats. La réduction des animations du système conserve les durées et les sons sans imposer le changement de caméra ni les gestes.
+### Les mouvements du traileur
+
+De près, tu peux voir le traileur cligner des yeux. Quand l’effort augmente, les sourcils se rapprochent des yeux et la bouche s’ouvre au rythme du souffle. La queue-de-cheval suit la foulée si tu as choisi cette coiffure. Les bords des manches et du short restent nets quand le personnage se penche pour ouvrir son sac.
+
+Les doigts s’ouvrent avant la prise et se referment selon la taille de l’objet. Observe le pouce quand tu passes d’une pastille à une flasque. Les lèvres se resserrent pour boire et s’ouvrent pour mordre dans une barre. Les autres marcheurs proches voient aussi ces gestes. Ton niveau de fatigue reste privé. Avec la réduction des animations, le visage garde une expression neutre.
+
+### Boire, manger et se servir de son équipement
+
+En vue poursuite, essaie **Boire** avec une flasque sur une bretelle, puis avec la même flasque dans le compartiment principal. Dans le premier cas, le traileur la prend en marchant, porte l’embout aux lèvres, bascule le fond et la remet dans son logement. Dans le second, il s’arrête et boit accroupi devant son sac ouvert. Une flasque déjà en main reste de ce côté. Avec le tuyau branché, il incline la tête et garde les deux mains sur ses bâtons.
+
+Quand tu bois, la partie souple de la flasque se plisse sous ta main. Le bouchon garde sa forme. Les gourdes rigides conservent leur volume. Le sac s’aplatit à mesure que tu vides ses compartiments et sa poche à eau. Les flasques des bretelles et les outils fixés à l’extérieur ne gonflent pas le dos du sac. Pour le rangement, chaque contenant réserve toujours sa capacité complète.
+
+Une barre se présente par le bout, un gel par le haut du sachet. Pour une poudre ou une pastille, le traileur tient le contenant choisi dans l’autre main quand elle est libre. Les gestes de remplissage, de cuisine, de soins, de réglage de la frontale et de consultation du GPS ont chacun leur mouvement. Le passage en vue subjective avec les jumelles reste immédiat.
+
+#### Enchaîner plusieurs gestes à l’arrêt
+
+Sur le sentier, range par exemple une barre et une flasque remplie dans le compartiment principal. Dans **Mon sac → Personnage**, ouvre **Enchaîner des actions du sac**, ajoute **Manger** puis **Boire** et touche **Commencer**. Tu peux enlever une étape avec **×** avant le départ. La liste propose les gestes disponibles qui demandent un arrêt, y compris préparer une boisson, utiliser une pastille ou remplacer une pile.
+
+Le traileur pose son sac une fois. S’il change de compartiment, il ferme le premier avant d’ouvrir le suivant. Chaque geste garde sa durée et son coût. Avec un sac de 5 L, deux accès de 12 secondes prennent 24 secondes de jeu au total. Seul le geste en cours est engagé. **Annuler la suite** le laisse se terminer. Une pause, une interruption ou le passage de l’onglet à l’arrière-plan annule les étapes en attente. À la reprise d’une sauvegarde, seul l’accès déjà engagé peut reprendre.
+
+Les gorgées et les bouchées accessibles en marchant gardent leur effet immédiat. Quand tu en demandes plusieurs de suite, le jeu peut conserver jusqu’à deux animations en attente. Un changement d’équipement ou un accès au sac prend la priorité.
+
+Au départ de l’Hospice de France, les chaussures et le sac posé suivent la chaussée visible du parking et de son accès. Cette correction d’affichage laisse inchangées l’altitude et la trace enregistrées.
+
+Les raccourcis et les effets immédiats gardent leur fonctionnement habituel. Le geste accompagne une action acceptée. Il ne consomme rien de plus. Seule la progression d’un accès chronométré est conservée à la reprise de partie. En cas de chute, de nage ou d’escalade, les mouvements de sécurité ont la priorité. La réduction des animations du système conserve les durées et les sons sans imposer de changement de caméra ni de geste.
+
+Si tu es visible en [multijoueur](aventure-reseau.md#voir-un-autre-marcheur-utiliser-son-sac), les joueurs proches peuvent te voir fouiller, boire ou ranger un objet. Les deux personnages proches affichés en détail partagent cette animation, y compris les partenaires de cordée. Une flasque déjà visible garde son aspect. Un aliment sorti du sac apparaît sous une forme générique. Les réserves, quantités et autres objets rangés restent privés. La caméra et les sons du sac restent propres à chaque joueur.
 
 Le short de trail a deux poches latérales, le short doublé ajoute une poche arrière et le short thermique a uniquement une poche arrière. Les vestes de pluie et la Beta SL ont deux poches latérales en plus de la poitrine. Les deux coupe-vent techniques ont une poche latérale droite. Quand un vêtement est retiré, son contenu rejoint le sac si la place suffit.
 
@@ -381,6 +430,8 @@ Les flèches comparent les mesures à celles d’une minute simulée plus tôt, 
 Dans **Boutique**, touche la vignette ou le nom d’un article pour ouvrir sa fiche. Dans **Équipement** ou **Coffre**, sélectionne un article pour le voir en 3D. Fais glisser le modèle pour le tourner. Au clavier, place le focus sur le visuel puis utilise les flèches gauche et droite. **Essayer** montre les objets portables sur le personnage. Le matériel de bivouac et les repas se consultent seuls.
 
 La fiche des chaussures présente une chaussure de trois quarts pour rendre la semelle et le laçage visibles. L’essayage affiche la paire. Les couleurs et les détails sont des illustrations du jeu. Les caractéristiques chiffrées restent celles du catalogue.
+
+La [scène Blender](trail.md#blender-equipment) fournit les formes communes aux fiches et au terrain pour la montre, la flasque, les bâtons, le piolet, les crampons, la frontale, les jumelles, la lanterne et le réchaud. Les variantes reprennent les couleurs du catalogue. Au bivouac, la popote se pose sur le réchaud. Les ravitaillements disposent de fontaines et de gobelets, avec une cagette aux postes qui proposent des fruits.
 
 ## Vérifier le matériel avant le départ
 
@@ -482,13 +533,25 @@ Le fil d’événements affiche jusqu’à trois lignes pendant la marche. Tu y 
 
 À proximité du bâtiment, **Vers la porte** guide le personnage jusqu’aux marches en contournant les murs. Un tampon de visite ne donne pas accès aux services. À moins de 1,65 m du point d’entrée, **Entrer au refuge** interrompt la marche et ouvre la salle. Les anciennes sauvegardes à proximité reprennent dehors. Une partie sauvegardée dans la salle y reprend au même seuil.
 
+### Se déplacer dans le refuge
+
+Dans les six refuges gardés, tu vois la salle à hauteur des yeux. Touche le gardien, une couchette, la carte au mur ou le nom d’un service pour le rejoindre en contournant les meubles. Sa fiche s’ouvre à l’arrivée. **Retour au refuge** te ramène au même endroit dans la salle. Tu peux aussi toucher une zone libre du sol, puis glisser pour regarder autour de toi. **Arrêter**, Échap ou une direction interrompt la marche.
+
+- Sur téléphone, pousse le joystick à gauche de l’écran pour marcher. Glisse sur le décor avec l’autre main pour regarder. En paysage, le tutoriel se place à côté de la salle.
+- Le bouton en forme d’œil masque ou réaffiche les repères. Tu peux toujours toucher le décor pour interagir. Vise la porte pour sortir, le poêle pour une sieste ou l’ardoise pour consulter le menu. Si une table cache un objet, déplace-toi pour le voir.
+- Au clavier, avance et recule avec ↑ et ↓, tourne avec ← et →. ZQSD et WASD permettent aussi les pas de côté. À proximité d’un service, son repère devient orange. Appuie sur E pour l’utiliser.
+- **Coin nuit** cadre les lits, le poêle et la sortie. **Accueil** ramène à la vue du comptoir.
+- **Services** donne directement accès aux neuf actions, même si le décor est indisponible. **Intérieur** retrouve le point de vue précédent. Avec la réduction des animations, le déplacement guidé est instantané.
+
+Les pas à l’intérieur restent locaux à cette visite et ne comptent pas dans la distance de l’expédition. Les [salles modélisées dans Blender](refuges.md#intérieurs-du-mode-aventure) s’inspirent de photos des refuges.
+
 - Le **Gardien** conseille une sortie et prête le kit d’initiation à l’escalade. Le **Coffre** contient tes réserves et le matériel à débloquer. La **Boutique** vend les consommables. La table **Équipement** donne accès au coffre et à **Mes kits**.
 - La **Carte** reprend les explorations et le GPS. **Expéditions** rassemble les destinations, les annonces et les conditions de passage.
 - Dans la **Cuisine**, compare les plats par prix et apport en glucides. Si aucun plat n’est à ta portée, **Manger sur place** reste grisé et chaque plat indique les gouttes manquantes. Choisis à nouveau un plat pour reprendre une portion. **Boire** utilise l’eau gratuite du refuge. Si tu portes des flasques, **Remplir les flasques** devient **Flasques pleines** quand elles sont toutes remplies.
 - **Se reposer** mène au coin du feu. La sieste de 30 secondes réduit de moitié la fatigue mentale au réveil sans interrompre la sortie.
 - Au **Dortoir**, vérifie la forme, les glucides et l’hydratation avant de terminer la sortie. En refuge gardé, la nuit coûte 50 gouttes quelle que soit sa durée. Pendant le service chaud, la demi-pension à 100 gouttes inclut le menu montagnard, la nuit et le petit-déjeuner au réveil. Chaque formule indisponible reste visible avec le motif sous son bouton. Le curseur reste grisé tant que tu ne peux pas payer la nuit. En abri non gardé, passe par le carnet pour dormir gratuitement. Le bilan s’ouvre au réveil.
 - En multijoueur, toucher un visiteur présent dans la même salle pour l’inviter en cordée. Les tenues proviennent des apparences publiques. Le contenu du coffre reste privé.
-- **Sortir** ou Échap ramène sur les marches. Lancer un trajet GPS depuis la salle fait sortir et démarre la marche. Fermer un panneau ramène à la salle.
+- **Sortir** ramène sur les marches. Échap ferme d’abord la liste ou interrompt la marche en cours, puis permet de sortir. Lancer un trajet GPS depuis la salle fait sortir et démarre la marche. Fermer un panneau ramène à la salle.
 
 Dans la [salle](../crates/pyren3d-viewer/adventure-room.js), le temps de simulation continue pendant la préparation. Franchir la porte d’un refuge gardé ramène automatiquement le froid et la surchauffe à l’équilibre, même sans commander de repas ni dormir. Cet effet dure pendant le séjour. Les glucides déjà digérés rechargent les réserves. Pour le séchage des couches portées, le simulateur utilise un air intérieur à 18 °C et 55 % d’humidité, sans pluie ni vent. Les prévisions restent celles du massif. Le son suit le volume du paysage. L’option de réduction des animations du système fige les flammes.
 
@@ -1022,6 +1085,12 @@ Deux à quatre partenaires peuvent se rejoindre dans une [cordée](aventure-cond
 ## Sauvegarde et partage
 
 La [sauvegarde locale](../crates/pyren3d-viewer/src/app_adventure.rs) regroupe position, virages GPS, pas incomplet, digestion, état thermique, imprévus, matériel et progression. Elle intervient au départ, toutes les quinze secondes actives, aux étapes importantes et en quittant le jeu. Une panne d’écriture suspend la marche. Garder l’onglet ouvert et réessayer depuis le carnet. Un achat n’est confirmé qu’après l’enregistrement simultané de l’objet et du débit.
+
+### Passer du téléphone à l’ordinateur
+
+Ouvre Aventure avec le même compte et choisis **Reprendre ici** si une session est active. L’autre appareil met le jeu en pause et tente d’envoyer tes derniers pas. Si tu vois **Derniers pas non confirmés**, tu peux annuler et rouvrir le jeu sur le premier appareil. Dans **Carnet**, touche le statut en bas puis **Synchroniser maintenant**. Attends **Synchronisé à…** avant de changer d’appareil.
+
+Si tu choisis **Reprendre la dernière sauvegarde**, tu repars de la copie du compte. Les pas encore sur le téléphone peuvent manquer sur l’ordinateur. Si les deux progressions diffèrent au retour, compare le lieu, l’altitude, la distance, la durée et les gouttes avant de choisir. L’heure de l’appareil ne décide jamais de la version à garder. Le statut donne aussi accès à **Historique des sauvegardes**.
 
 Le [guide de compte](supabase-auth.md#8-sauvegarde-privée-daventure) explique la synchronisation, les conflits et le cache hors connexion. Un compte connecté peut croiser jusqu’à neuf autres joueurs si les services sont configurés. Les [records et fantômes](aventure-records.md) ont des autorisations de partage distinctes. Une trace locale seule ne donne aucun résultat public.
 

@@ -29,7 +29,7 @@ function snapshot() {
       day: new Date(Date.UTC(2026, 1, 28 + index)).toISOString().slice(0, 10), players: index,
     })),
     periods: [1, 7, 30].map(days => ({
-      days, players: days, newcomers: 1, seconds: 4200, modes: { adventure: 2100 },
+      days, players: days, newcomers: 1, seconds: 4200, modes: { adventure: 1800, trail: 300 },
       loads: 2, errors: 1, load_ms: 7500, distance_m: 2345, ascent_m: 300, summits: 1,
     })),
     funnel: { players: 120, world: 100, movement: 60, achievement: 30, summit: 12 },
@@ -49,9 +49,11 @@ test("the dashboard uses a single UTC snapshot, distinguishes active time and me
   assert.doesNotMatch(view.names.innerHTML, /<img>/);
   assert.match(view.status.textContent, /29 mars.*23:00 UTC/);
   assert.match(view.grid.innerHTML, /Par joueur actif<\/dt><dd>10 min/);
+  assert.match(view.grid.innerHTML, /Trail<\/span><b>5 min/);
   assert.match(view.grid.innerHTML, /Menus<\/span><b>35 min/);
   assert.match(view.grid.innerHTML, /2,3 km/);
   assert.match(view.grid.innerHTML, /3,8 s/);
+  assert.doesNotMatch(view.grid.innerHTML, /Taux d’alerte|NaN/);
   assert.match(view.grid.innerHTML, /Premier sommet/);
   assert.match(view.grid.innerHTML, /1 sur 4<\/b>\s*<small>25 %/);
   assert.match(view.grid.innerHTML, /0 sur 2<\/b>\s*<small>0 %/);
@@ -66,6 +68,25 @@ test("the dashboard uses a single UTC snapshot, distinguishes active time and me
     assert.equal(view.grid.innerHTML.match(/ad-current/g).length, Number(button.dataset.days));
   }
   assert.deepEqual(calls, [["analytics_dashboard"]]);
+});
+
+test("the handoff alert rate follows the selected period and distinguishes no attempts from no alerts", async () => {
+  const view = fixture();
+  const data = snapshot();
+  Object.assign(data.periods[0], { handoffs: 0, handoff_alerts: 0 });
+  Object.assign(data.periods[1], { handoffs: 3, handoff_alerts: 0 });
+  Object.assign(data.periods[2], { handoffs: 12, handoff_alerts: 1 });
+  const calls = [];
+  await mountDashboard(view.root, { rpc: name => { calls.push(name); return { data }; } });
+  assert.match(view.grid.innerHTML, /Derniers pas non confirmés/);
+  assert.match(view.grid.innerHTML, /Taux d’alerte<\/dt><dd>0 %/);
+  view.buttons[0].onclick();
+  assert.match(view.grid.innerHTML, /Taux d’alerte<\/dt><dd>—/);
+  view.buttons[2].onclick();
+  assert.match(view.grid.innerHTML, /Demandes<\/dt><dd>12<\/dd>/);
+  assert.match(view.grid.innerHTML, /Alertes<\/dt><dd>1<\/dd>/);
+  assert.match(view.grid.innerHTML, /Taux d’alerte<\/dt><dd>8,3 %/);
+  assert.deepEqual(calls, ["analytics_dashboard"]);
 });
 
 test("the five-stage funnel compares adjacent steps and computes overall conversion from openings", async () => {
@@ -98,6 +119,44 @@ test("the funnel distinguishes a flat step, total drop-off and an empty cohort",
   await view.refresh.onclick();
   assert.doesNotMatch(chart(), /\d+ %|NaN|Infinity/);
   assert.match(chart(), /Aucune ouverture/);
+});
+
+test("only an initial permission denial shows the verified account’s short reference as text", async () => {
+  const view = fixture();
+  const uid = "DeaDBeef-1234-497a-9c33-000000000001";
+  const calls = [];
+  const client = {
+    rpc(...args) {
+      calls.push(args);
+      return { status: 403, error: { code: "42501", message: "private" } };
+    },
+  };
+  await mountDashboard(view.root, client, undefined, uid);
+  assert.deepEqual(calls, [["analytics_dashboard"]]);
+  assert.match(view.status.textContent, /Référence de ton compte.*deadbeef1234$/);
+  assert.doesNotMatch(view.status.textContent, /497a|private/);
+  assert.doesNotMatch(view.root.innerHTML, /deadbeef/i);
+  await view.refresh.onclick();
+  assert.doesNotMatch(view.status.textContent, /Référence|deadbeef/i);
+});
+
+test("no reference for invalid accounts, signed-out clients or failed requests", async () => {
+  const uid = "deadbeef-1234-497a-9c33-000000000001";
+  const denied = () => ({ error: { code: "42501" } });
+  for (const [account, rpc] of [
+    [undefined, denied], [uid.slice(0, 13), denied], [uid + "<img>", denied],
+    [uid, () => ({ ...denied(), status: 401 })], [uid, () => { throw Error("offline"); }],
+    [uid, () => ({ data: snapshot() })],
+  ]) {
+    const view = fixture();
+    await mountDashboard(view.root, { rpc }, undefined, account);
+    assert.doesNotMatch(view.status.textContent, /Référence|deadbeef/i);
+  }
+  const view = fixture();
+  const controller = new AbortController();
+  await mountDashboard(view.root, { rpc: denied }, controller.signal, uid);
+  controller.abort();
+  assert.doesNotMatch(view.status.textContent, /Référence|deadbeef/i);
 });
 
 test("refresh clears private aggregates on lost permission and can recover after a network error", async () => {

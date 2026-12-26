@@ -40,6 +40,7 @@ export class Journal {
         this.online.set(peer.owner, peer.seat);
     }
     this.pending = new Set();
+    this.handoffs = new Map();
     this.teams = this.get("teams") ?? [];
   }
 
@@ -189,10 +190,18 @@ export class Journal {
       const frame = JSON.parse(message);
       id = frame.id;
       requireThat(Number.isSafeInteger(id));
-      const data = await this.request(peer, frame.method, frame.args, frame.session);
+      const data = await this.request(peer, frame.method, frame.args, frame.session, socket);
       if (frame.method === "seat" || frame.method === "sync") {
         const attachment = socket.deserializeAttachment();
         attachment.seat = this.online.get(peer.owner);
+        if (frame.method === "sync") {
+          attachment.session = data.busy || frame.args.p_action === "release" ? undefined : frame.session;
+          // Bind a single handoff attempt to the lease that denied this claim.
+          const denied = data.busy && frame.args.p_action === "claim" && this.get("lease:" + peer.owner);
+          attachment.blocked = denied
+            ? { session: frame.session, holder: denied.session, hash: denied.hash }
+            : undefined;
+        }
         socket.serializeAttachment(attachment);
       }
       socket.send(JSON.stringify({ id, data }));
@@ -202,23 +211,80 @@ export class Journal {
     }
   }
 
-  async request(peer, method, args, session) {
+  // Only an active request lives in memory. A lost connection or a restart
+  // leaves the durable lease intact and requires a fresh claim.
+  handoff(socket, peer, session, lease) {
+    const { owner, blocked } = peer;
+    delete peer.blocked;
+    socket.serializeAttachment(peer);
+    if (
+      !blocked || blocked.session !== session || !lease || lease.until <= now() ||
+      blocked.holder !== lease.session || blocked.hash !== lease.hash || this.handoffs.has(owner)
+    ) return { ready: false };
+    const holder = this.ctx.getWebSockets(lease.hash).find((ws) => {
+      const p = ws.deserializeAttachment();
+      return ws !== socket && ws.readyState === WebSocket.OPEN && p.owner === owner &&
+        p.hash === lease.hash && p.session === lease.session && p.expires > now();
+    });
+    if (!holder || !this.get("auth:" + lease.hash)) return { ready: false };
+    const nonce = crypto.randomUUID(), until = now() + 3000;
+    return new Promise((resolve) => {
+      const finish = (ready) => {
+        clearTimeout(timer);
+        this.handoffs.delete(owner);
+        resolve({ ready });
+      };
+      const timer = setTimeout(() => finish(false), 3000);
+      this.handoffs.set(owner, { nonce, until, holder, socket, requester: peer, finish });
+      try {
+        holder.send(JSON.stringify({ handoff: nonce, session: lease.session }));
+      } catch {
+        finish(false);
+      }
+    });
+  }
+
+  async request(peer, method, args, session, socket) {
     const { owner, hash } = peer;
     if (method === "resume") return { owner, expires: peer.expires };
     if (method === "logout") {
       this.put("auth:" + hash, undefined);
       if (this.get("lease:" + owner)?.hash === hash) {
+        this.handoffs.get(owner)?.finish(false);
         this.put("lease:" + owner, undefined);
         this.online.delete(owner);
       }
       return true;
     }
     const lease = this.get("lease:" + owner);
-    if (method === "sync") return this.atomic(() => this.sync(peer, session, args, lease));
+    if (method === "handoff") return this.handoff(socket, peer, session, lease);
+    if (method === "sync") {
+      const row = this.atomic(() => this.sync(peer, session, args, lease));
+      if (args.p_compact && args.p_write && !row.conflict && row.write === args.p_write &&
+          row.id === args.p_adventure && row.payload === args.p_payload) {
+        const { payload, ...receipt } = row;
+        return { ...receipt, conflict: false, payloadSha256: await digest(payload) };
+      }
+      return row;
+    }
     requireThat(
       lease?.hash === hash && lease.session === session && lease.until > now(),
       "Session active sur un autre appareil. Rouvre Aventure.",
     );
+    if (method === "handoffAck") {
+      const pending = this.handoffs.get(owner);
+      if (!pending || pending.holder !== socket || pending.nonce !== args.nonce) return { ready: false };
+      const { requester } = pending;
+      const ready = args.ready === true && pending.until > now() &&
+        pending.socket.readyState === WebSocket.OPEN && requester.expires > now() &&
+        !!this.get("auth:" + requester.hash);
+      if (ready) {
+        this.put("lease:" + owner, undefined);
+        this.online.delete(owner);
+      }
+      pending.finish(ready);
+      return { ready };
+    }
     if (method === "records") {
       requireThat(!args.p_id || uuid(args.p_id));
       return record(this, owner, args);
@@ -256,12 +322,16 @@ export class Journal {
     if (action === "claim" || action === "takeover") {
       if (!held && lease?.until > now() && action !== "takeover" && a.p_previous !== lease.session)
         return busy;
-      if (!held) this.online.delete(owner);
+      if (!held) {
+        this.handoffs.get(owner)?.finish(false);
+        this.online.delete(owner);
+      }
       this.put(key, { session, hash, until: now() + 90000 });
       return row;
     }
     if (!held) return busy;
     if (action === "release") {
+      this.handoffs.get(owner)?.finish(false);
       this.put(key, undefined);
       this.online.delete(owner);
       return empty();
@@ -283,7 +353,8 @@ export class Journal {
       this.archive(owner, { updated: new Date().toISOString(), payload: a.p_payload });
       return empty();
     }
-    requireThat(["sync", "restore"].includes(action));
+    requireThat(["sync", "restore", "resolve"].includes(action));
+    if (action === "resolve") requireThat(!a.p_replace);
     if (a.p_revision == null) return row;
     if (row.write && row.write === a.p_write)
       return row.payload === a.p_payload && row.id === a.p_adventure ? row : { ...row, conflict: true };
@@ -309,10 +380,6 @@ export class Journal {
       );
     }
     if (!old?.avatar.id || a.p_replace) this.bind(owner, data);
-    if (old && (a.p_replace || now() - (this.get("archived:" + owner) ?? 0) >= 300000)) {
-      this.archive(owner, row);
-      this.put("archived:" + owner, now());
-    }
     const result = {
       id: a.p_adventure,
       write: a.p_write,
@@ -321,6 +388,17 @@ export class Journal {
       updated: new Date().toISOString(),
     };
     this.put("save:" + owner, result);
+    // At a milestone keep the arrival itself. During conflict resolution keep
+    // the discarded version, even if a recent archive exists.
+    const milestone = old && action === "sync" && !a.p_replace && (
+      (data.book?.shelter && data.book.shelter !== old.book?.shelter) ||
+      data.journey?.last_success?.[0] > (old.journey?.last_success?.[0] ?? 0)
+    );
+    if (old && (milestone || a.p_replace || action === "resolve" ||
+        now() - (this.get("archived:" + owner) ?? 0) >= 300000)) {
+      this.archive(owner, milestone ? result : row);
+      this.put("archived:" + owner, now());
+    }
     return result;
   }
 

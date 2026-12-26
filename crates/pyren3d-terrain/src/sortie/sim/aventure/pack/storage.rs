@@ -377,12 +377,37 @@ impl Pack {
     }
 }
 
-/// Local view of a validated action. Only the simulation owns its duration
-/// and its effects. No additional animation state goes into a save or replay.
+/// A presentation cue, derived from an operation that has already succeeded.
+/// It is never a command to execute or an extra field in the save.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StorageGesture {
+    Drink,
+    Eat,
+    Mix,
+    Battery,
+    Light,
+    Gps,
+    Care,
+    Fill,
+    Move,
+    Sight,
+    Cup,
+    Cook,
+    Blanket,
+}
+
+/// Only the simulation owns the duration and effects of a validated action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StorageAction {
     pub id: &'static str,
+    pub gesture: StorageGesture,
+    /// Actual grip or free hand, left first. A connected hose needs neither.
+    pub hand: Option<usize>,
+    /// Compartment to reach or open. For stowing, this is the destination.
     pub slot: &'static str,
+    pub source: &'static str,
+    /// Destination slot for a move, chosen container for a mix, empty otherwise.
+    pub target: &'static str,
     pub consuming: bool,
     pub stowing: bool,
     pub total: u32,
@@ -390,37 +415,170 @@ pub struct StorageAction {
 }
 
 impl Pack {
-    fn storage_item(&self, id: &str, cmd: &Value) -> Option<StorageAction> {
-        let slot = if let Some(from) = cmd.get("fromSlot") {
-            serde_json::from_value(from.clone()).ok()?
+    fn gesture(
+        &self,
+        gesture: StorageGesture,
+        id: &'static str,
+        slot: &'static str,
+    ) -> StorageAction {
+        use StorageGesture::*;
+        let hands = self.hands();
+        let hand = if gesture == Drink && slot == "hose" {
+            None
+        } else if let Some(i) = hands.iter().position(|held| *held == Some(id)) {
+            Some(i)
         } else {
-            self.stock.get(id)?.slot
+            // Prefer the hand on the same side as the pocket, unless it is
+            // occupied. At a shelter a tool may be laid down temporarily.
+            let i = usize::from(!matches!(
+                slot,
+                "pocket" | "coatleft" | "shortleft" | "sideleft" | "jacket"
+            ));
+            Some(if hands[i].is_some() && hands[1 - i].is_none() {
+                1 - i
+            } else {
+                i
+            })
         };
-        Some(StorageAction {
-            id: product(id)?.id,
-            slot: slot.name(),
-            consuming: cmd["op"] == "drink" || (cmd["op"] == "eat" && cmd["bottle"].is_null()),
+        StorageAction {
+            id,
+            gesture,
+            hand,
+            slot,
+            source: slot,
+            target: "",
+            consuming: matches!(gesture, Drink | Eat | Cup),
             stowing: false,
             total: 0,
             handling: 0,
-        })
+        }
     }
 
-    /// Read before committing an immediate action, as the last portion may disappear.
-    pub fn quick_action(&self, cmd: &Value) -> Option<StorageAction> {
-        if !valid_action(cmd) && cmd["op"] != "move" {
-            return None;
+    fn moving_item(
+        &self,
+        p: &Product,
+        from: Slot,
+        to: Slot,
+        requested: Option<usize>,
+    ) -> StorageAction {
+        let stowing = to.owner().is_some()
+            && (matches!(from, Slot::Hand | Slot::Worn) || (!self.buried(from) && self.buried(to)));
+        let slot = if stowing { to } else { from };
+        let mut action = self.gesture(StorageGesture::Move, p.id, slot.name());
+        action.source = from.name();
+        action.target = to.name();
+        action.stowing = stowing;
+        if to == Slot::Hand && from != Slot::Hand {
+            // A timed move preserves the chosen grip while its old layout is
+            // still visible. Match hands() for a move without an explicit side.
+            let grip = self
+                .grip
+                .as_ref()
+                .and_then(|g| g.iter().position(|id| id == p.id));
+            let preferred = usize::from(p.kind == "axe");
+            let hands = self.hands();
+            let free = if hands[preferred].is_none() {
+                preferred
+            } else {
+                1 - preferred
+            };
+            action.hand = requested
+                .or(grip.filter(|&side| hands[side].is_none()))
+                .or(Some(free));
         }
-        let mut item = self.storage_item(self.action_items(cmd)[0], cmd)?;
-        if cmd["op"] == "move" && matches!(item.slot, "hand" | "worn") {
-            let slot: Slot = serde_json::from_value(cmd["slot"].clone()).ok()?;
-            if !self.zone(slot)?.quick {
+        action
+    }
+
+    /// Read the pre-transaction pack, as the last serving or battery may disappear.
+    pub fn quick_action(&self, cmd: &Value) -> Option<StorageAction> {
+        use StorageGesture::*;
+        let (gesture, id) = match cmd["op"].as_str()? {
+            "cup" => return Some(self.gesture(Cup, "", "cup")),
+            "fill" => (
+                Fill,
+                self.carried()
+                    .find(|(p, h)| p.kind == "bottle" && h.water_ml < p.capacity)?
+                    .0
+                    .id,
+            ),
+            "light" => (Light, self.worn("lamp")?.id),
+            "gps" | "plan-guide" => (Gps, self.worn("gps")?.id),
+            "sight" => (Sight, self.worn("binoculars")?.id),
+            "drink" => (Drink, self.action_items(cmd)[0]),
+            "battery" => (Battery, self.action_items(cmd)[0]),
+            "blanket" => (Blanket, "couverture"),
+            "care" => (Care, cmd["id"].as_str()?),
+            "cook" => (Cook, cmd["id"].as_str()?),
+            "eat" if cmd["id"] == "pastille-eau" => {
+                let bottle = product(cmd["bottle"].as_str()?)?;
+                if self.tablets() == 0 || bottle.kind != "bottle" || self.count(bottle.id) == 0 {
+                    return None;
+                }
+                // Tablets are counted separately without a physical compartment.
+                let mut item = self.gesture(Mix, "pastille-eau", "waist");
+                item.target = bottle.id;
+                return Some(item);
+            }
+            "eat" if !cmd["bottle"].is_null() || product(cmd["id"].as_str()?)?.powder() => {
+                (Mix, cmd["id"].as_str()?)
+            }
+            "eat" => (Eat, cmd["id"].as_str()?),
+            "move" => (Move, cmd["id"].as_str()?),
+            _ => return None,
+        };
+        let p = product(id)?;
+        let h = self.stock.get(id).filter(|h| h.carried > 0)?;
+        if gesture == Move {
+            let from = match cmd.get("fromSlot") {
+                Some(s) => serde_json::from_value(s.clone()).ok()?,
+                None => h.slot,
+            };
+            let to = selected(cmd).ok()?;
+            if to == Slot::Reserve {
                 return None;
             }
-            item.slot = slot.name();
-            item.stowing = true;
+            let side = match cmd["side"].as_str() {
+                Some("left") => Some(0),
+                Some("right") => Some(1),
+                _ => None,
+            };
+            return Some(self.moving_item(p, from, to, side));
         }
-        (!matches!(item.slot, "worn" | "hand" | "reserve")).then_some(item)
+        let mut item = self.gesture(gesture, p.id, h.slot.name());
+        if gesture == Mix {
+            if let Some(bottle) = cmd["bottle"].as_str() {
+                item.target = product(bottle)?.id;
+            }
+        }
+        Some(item)
+    }
+
+    /// Use the same water and existing-drink checks as the pending simulation.
+    pub fn resolve_mix(&self, action: &mut StorageAction, run: &Sortie) {
+        if action.gesture != StorageGesture::Mix || !action.target.is_empty() {
+            return;
+        }
+        let Some(required) =
+            product(action.id).and_then(|p| p.entry?.alimentation.as_ref()?.dilution_ml)
+        else {
+            return;
+        };
+        if let Some(bottle) = self.best_bottle(run, required).as_deref().and_then(product) {
+            action.target = bottle.id;
+        }
+    }
+
+    /// An incident command carries only a choice, not the item it actually used.
+    pub fn care_action(&self, after: &Self) -> Option<StorageAction> {
+        let (p, h) = self
+            .carried()
+            .find(|(p, h)| p.kind == "care" && h.carried > after.count(p.id))?;
+        let gesture = if p.id == "couverture" {
+            StorageGesture::Blanket
+        } else {
+            StorageGesture::Care
+        };
+        Some(self.gesture(gesture, p.id, h.slot.name()))
     }
 
     /// Reconstruct the compartment from the pending command or layout, even
@@ -428,27 +586,44 @@ impl Pack {
     pub fn access_action(&self) -> Option<StorageAction> {
         let access = self.access.as_ref()?;
         let mut item = if let Some(cmd) = &access.command {
-            let id = self
+            let mut item = self.quick_action(cmd)?;
+            // A mix can involve a powder in a quick pocket and a buried bottle.
+            item.slot = self
                 .action_items(cmd)
                 .into_iter()
-                .find(|id| self.stock.get(*id).is_some_and(|h| self.buried(h.slot)))?;
-            self.storage_item(id, cmd)?
+                .filter_map(|id| self.stock.get(id))
+                .find(|h| self.buried(h.slot))?
+                .slot
+                .name();
+            item
         } else {
             let layout = self.target.as_ref()?;
-            self.carried().find_map(|(p, h)| {
-                let dest = layout.get(p.id)?;
-                let after = Holding {
-                    slot: dest.0,
-                    carried: dest.1,
-                    extra: dest.2.clone(),
-                    ..Default::default()
-                };
-                let (slot, stowing) = self.buried_change(h, &after)?;
-                let mut item = self.storage_item(p.id, &Value::Null)?;
-                item.slot = slot.name();
-                item.stowing = stowing;
-                Some(item)
-            })?
+            self.carried()
+                .filter_map(|(p, h)| {
+                    let dest = layout.get(p.id)?;
+                    let after = Holding {
+                        slot: dest.0,
+                        carried: dest.1,
+                        extra: dest.2.clone(),
+                        ..Default::default()
+                    };
+                    let (slot, stowing) = self.buried_change(h, &after)?;
+                    // A stack can move one serving without changing either
+                    // primary slot. Follow the actual loss and gain in each zone.
+                    let changed = |a: &Holding, b: &Holding| {
+                        a.portions()
+                            .find(|(s, n)| !b.portions().any(|(t, m)| s == &t && m >= *n))
+                            .map(|(s, _)| s)
+                    };
+                    let mut item =
+                        self.moving_item(p, changed(h, &after)?, changed(&after, h)?, None);
+                    item.slot = slot.name();
+                    item.stowing = stowing;
+                    Some(item)
+                })
+                // Removing clothing also sends every pocket's contents into
+                // the bag. Show the garment rather than an incidental snack.
+                .max_by_key(|item| item.source == "worn")?
         };
         item.total = access.total;
         item.handling = self.worn("bag")?.handling();

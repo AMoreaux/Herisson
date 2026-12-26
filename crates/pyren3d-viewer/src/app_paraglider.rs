@@ -1,22 +1,44 @@
-//! Solo flight. The walking checkpoint stays at launch until a successful
+//! Independent flight in the shared massif. The walking checkpoint stays at launch until a successful
 //! landing. Never let a transient camera position enter the passport.
 use super::*;
-use pyren3d_terrain::paraglider::{Air, Flight, Ground, Outcome, Phase};
+use pyren3d_terrain::{
+    aventure_atlas::flights::Recorder,
+    paraglider::{
+        airflow, thermal_cues, Air, Flight, Ground, Outcome, Phase, Sun, Surface, ThermalCue,
+    },
+};
 
-#[derive(Clone, Copy)]
 pub(super) struct Pilot {
     flight: Flight,
     turn: f64,
     brake: f64,
+    recorder: Option<Recorder>,
+    cues: Vec<ThermalCue>,
+    next_cues: f64,
 }
 
 impl Adventure {
-    fn flight_air(&self) -> Air {
-        let v = climate::weather(climate::game_time(js_sys::Date::now() / 1000.)).values;
+    pub(in crate::app) fn flight_cues(&self) -> &[ThermalCue] {
+        self.wing.as_ref().map_or(&[], |p| &p.cues)
+    }
+
+    fn flight_air(&self, altitude: f64) -> Air {
+        let time_s = climate::game_time(js_sys::Date::now() / 1000.);
+        let v = climate::weather(time_s).values;
+        let sun = pyren3d_terrain::solar_position(
+            time_s * 1000.,
+            pyren3d_terrain::ANETO_LAT_DEG,
+            pyren3d_terrain::ANETO_LON_DEG,
+        );
         use pyren3d_terrain::weather::{conditions_at, MeteoParams, Source};
-        let altitude = self.wing.map_or(v.elevation_m, |p| p.flight.position[2]);
         let weather = conditions_at(MeteoParams::v1(), &v, Source::Adventure, altitude);
         Air {
+            time_s,
+            sun: Some(Sun {
+                azimuth_deg: sun.azimuth_deg,
+                elevation_deg: sun.elevation_deg,
+                cloud: (v.cloud_pct / 100.).clamp(0., 1.),
+            }),
             wind_mps: weather.wind_mps,
             wind_dir_deg: v.wind_dir_deg,
             gust_mps: weather.gust_mps,
@@ -29,11 +51,11 @@ impl Adventure {
 
     fn launch_ready(&self) -> Result<(), &'static str> {
         if self.orders.is_some()
-            || !self.party.partners().is_empty()
+            || self.party.in_group()
             || self.party.paused()
             || (self.book.plan.traverse.is_some() && self.book.plan.next_id().is_some())
         {
-            return Err("Vol réservé à l’exploration solo, hors traversée et suivi vérifié.");
+            return Err("Décollage possible hors cordée, traversée et suivi vérifié.");
         }
         if self.playback.paused() {
             return Err("Reprends la partie pour décoller.");
@@ -55,20 +77,23 @@ impl Adventure {
         {
             return Err("Reprends la marche libre avant de préparer la voile.");
         }
+        if self.journey.limping(self.physio.run.clock_s) {
+            return Err("Attends de retrouver tes appuis pour courir au décollage.");
+        }
         self.pack.paraglider_ready()
     }
 }
 
 impl App {
     pub(in crate::app) fn paraglider_pose(&self) -> Option<Flight> {
-        Some(self.trail.adventure.as_ref()?.wing?.flight)
+        Some(self.trail.adventure.as_ref()?.wing.as_ref()?.flight)
     }
 
     pub(in crate::app) fn paraglider_brake(&self) -> f32 {
         self.trail
             .adventure
             .as_ref()
-            .and_then(|a| a.wing)
+            .and_then(|a| a.wing.as_ref())
             .map_or(0., |p| p.brake as f32)
     }
 
@@ -79,6 +104,17 @@ impl App {
         let f = self.trail_state.areas.as_ref()?.flags_at(x, y);
         Some(Ground {
             height_m: self.trail_surface(x, y)?.into(),
+            surface: if f.water {
+                Surface::Water
+            } else if f.glacier {
+                Surface::Ice
+            } else if f.forest {
+                Surface::Forest
+            } else if f.bare_rock || f.scree {
+                Surface::Rock
+            } else {
+                Surface::Grass
+            },
             clear: !f.forest
                 && !f.water
                 && !f.glacier
@@ -90,14 +126,24 @@ impl App {
 
     pub(super) fn paraglider_command(&mut self, v: &Value) -> Reply {
         let a = self.trail.adventure.as_mut().ok_or("Aventure fermée.")?;
-        let air = a.flight_air();
         match v["command"].as_str() {
             Some("state") => {
-                return Ok(json!({
-                    "flight": a.wing.map(|w| w.flight), "message": a.flight_result,
+                let flight = a.wing.as_ref().map(|w| w.flight);
+                let mut state = json!({
+                    "flight": flight, "message": a.flight_result,
                     "paused": a.playback.paused(), "eyes": self.trail.eye_pitch.is_some(),
-                    "wind":air.wind_mps * 3.6, "from":air.wind_dir_deg,
-                }))
+                    "wind":flight.map(|f| f.flow.wind_mps*3.6), "from":flight.map(|f| f.flow.wind_dir_deg),
+                    "summary":a.book.flights.recent.first().filter(|_| a.flight_summary),
+                });
+                state["nearby"] = json!(self.nearby_pilots());
+                return Ok(state);
+            }
+            Some("reserve") if !a.playback.paused() => {
+                let pilot = a.wing.as_mut().ok_or("Vol terminé.")?;
+                pilot.flight.deploy_reserve()?;
+                pilot.brake = 0.;
+                pilot.turn = 0.;
+                return Ok(json!({}));
             }
             Some("steer") => {
                 let w = a.wing.as_mut().ok_or("Vol terminé.")?;
@@ -122,7 +168,11 @@ impl App {
                 a.playback.toggle();
                 return Ok(json!({"paused":a.playback.paused()}));
             }
-            Some("cancel") if a.wing.is_some_and(|p| p.flight.phase != Phase::Flying) => {
+            Some("cancel")
+                if a.wing
+                    .as_ref()
+                    .is_some_and(|p| p.flight.phase != Phase::Flying) =>
+            {
                 self.finish_paraglider("Décollage interrompu.".into());
                 return Ok(json!({}));
             }
@@ -134,6 +184,7 @@ impl App {
             .as_f64()
             .unwrap_or(self.trail.free.course_deg)
             .rem_euclid(360.);
+        let air = a.flight_air(self.trail.feet[1]);
         let ready = a.launch_ready().and_then(|_| {
             if self.seat.is_some()
                 || self.trail.free.swimming
@@ -150,13 +201,14 @@ impl App {
         let flight =
             ready.and_then(|_| Flight::new([x, y, self.trail.feet[1]], heading, air, &terrain));
         if v["command"] == "check" {
+            let flow = airflow([x, y, self.trail.feet[1]], air, &terrain);
             let (east, north) = heading.to_radians().sin_cos();
             let grade = terrain([x, y])
                 .zip(terrain([x + 20. * east, y + 20. * north]))
                 .map(|(start, end)| (start.height_m - end.height_m) * 5.);
             return Ok(json!({
-                "heading": heading, "grade": grade, "wind": air.wind_mps*3.6,
-                "from":air.wind_dir_deg,"gust":air.gust_mps*3.6,
+                "heading": heading, "grade": grade, "wind": flow.wind_mps*3.6,
+                "from":flow.wind_dir_deg,"gust":flow.gust_mps*3.6,"flow":flow,
                 "blocked":flight.err(),
             }));
         }
@@ -169,36 +221,51 @@ impl App {
         let a = self.trail.adventure.as_mut().unwrap();
         a.playback.activity();
         a.flight_result = None;
+        a.flight_summary = false;
         a.wing = Some(Pilot {
             flight,
             turn: 0.,
             brake: 0.,
+            recorder: None,
+            next_cues: 0.,
+            cues: Vec::new(),
         });
         Ok(json!({"flight":flight}))
     }
 
     pub(in crate::app) fn paraglider_frame(&mut self, dt: f64) -> bool {
-        let Some(a) = self.trail.adventure.as_ref() else {
+        let Some(a) = self.trail.adventure.as_mut() else {
             return false;
         };
-        let Some(mut pilot) = a.wing else {
+        let Some(mut pilot) = a.wing.take() else {
             return false;
         };
+        if ui::page_hidden() || a.playback.paused() {
+            a.wing = Some(pilot);
+            return true;
+        }
         let flight = &mut pilot.flight;
-        let outcome = if ui::page_hidden() || a.playback.paused() {
-            Outcome::Active
-        } else {
-            flight.step(
-                dt.min(0.25),
-                pilot.turn,
-                pilot.brake,
-                a.flight_air(),
-                &|p| self.flying_ground(p),
-            )
-        };
+        let air = a.flight_air(flight.position[2]);
+        let terrain = |p| self.flying_ground(p);
+        let outcome = flight.step(dt.min(0.25), pilot.turn, pilot.brake, air, &terrain);
         let [x, y, h] = flight.position;
         match outcome {
             Outcome::Active => {
+                if flight.phase == Phase::Flying {
+                    let recorder = pilot.recorder.get_or_insert_with(|| {
+                        Recorder::airborne(flight, js_sys::Date::now() / 1000.)
+                    });
+                    recorder.sample(flight, false);
+                }
+                if flight.elapsed_s >= pilot.next_cues {
+                    pilot.cues = thermal_cues(flight.position, air, &terrain);
+                    pilot.cues.sort_by(|a, b| {
+                        let range = |c: &ThermalCue| (c.bird[0] - x).hypot(c.bird[1] - y);
+                        range(a).total_cmp(&range(b))
+                    });
+                    pilot.cues.truncate(3);
+                    pilot.next_cues = flight.elapsed_s + 1.;
+                }
                 self.trail.feet = [x, h, y];
                 self.trail.heading = flight.heading_deg;
                 self.trail.speed = flight.groundspeed_mps;
@@ -209,37 +276,59 @@ impl App {
             Outcome::OutOfBounds => {
                 self.finish_paraglider("Limite du terrain · Retour au décollage".into())
             }
-            Outcome::Landed { hard: true } => {
-                self.finish_paraglider("Atterrissage brutal · Retour au décollage".into())
-            }
-            Outcome::Landed { hard: false } => {
-                let a = self.trail.adventure.as_mut().unwrap();
-                // Recheck local access with the weather at touchdown. A flight
-                // can cross a locked passage but cannot put the walker in it.
-                let now = climate::game_time(js_sys::Date::now() / 1000.);
-                let run = &mut a.physio.run;
-                aventure::refresh(run, now, climate::simulation(now));
-                a.journey.prepare_with_pack(run, &a.pack, 1);
-                if a.journey.strict_segment(run, [x, y], [x, y]).is_err() {
-                    self.finish_paraglider("Zone interdite · Retour au décollage".into());
-                    return true;
-                }
-                a.journey.resume_after_flight(run, flight.position);
-                a.book.resume_after_flight();
-                a.suspended = None;
-                a.last_survey = None;
-                a.physio.frame = None;
-                a.physio.boost = false;
-                self.trail.stats.low = None;
-                self.trail.free = FreeRunner::new(x, y, flight.heading_deg);
-                self.finish_paraglider(format!(
-                    "Posé · {:.0} m en {:.0} s · Retour à pied",
-                    flight.distance_m, flight.elapsed_s
-                ));
-                self.adventure_checkpoint();
-            }
+            Outcome::Landed { .. } => self.land_paraglider(pilot),
         }
         true
+    }
+
+    fn land_paraglider(&mut self, mut pilot: Pilot) {
+        let f = &mut pilot.flight;
+        let [x, y, _] = f.position;
+        let accessible = self.refuge_state.walls.outside([x, y].into()).to_array() == [x, y]
+            && self
+                .flying_ground([x, y])
+                .is_some_and(|g| !matches!(g.surface, Surface::Ice | Surface::Water));
+        let a = self.trail.adventure.as_mut().unwrap();
+        let now = climate::game_time(js_sys::Date::now() / 1000.);
+        let run = &mut a.physio.run;
+        aventure::refresh(run, now, climate::simulation(now));
+        a.journey.prepare_with_pack(run, &a.pack, 1);
+        // Crossing a locked zone never unlocks a position on foot. Keep the
+        // last valid checkpoint for rescue, log the actual impact coordinates.
+        if accessible && a.journey.strict_segment(run, [x, y], [x, y]).is_ok() {
+            a.journey.resume_after_flight(run, f.position);
+            self.trail.free = FreeRunner::new(x, y, f.heading_deg);
+        } else {
+            f.severity = 1.;
+        }
+        a.book.resume_after_flight();
+        let recorder = pilot
+            .recorder
+            .unwrap_or_else(|| Recorder::airborne(f, js_sys::Date::now() / 1000.));
+        a.book.log_landing(recorder, f, run.rt.session.ascent_m);
+        a.flight_summary = true;
+        a.journey.landing_impact(run, f.severity);
+        a.suspended = None;
+        a.last_survey = None;
+        a.physio.frame = None;
+        a.physio.boost = false;
+        self.trail.stats.low = None;
+        let rescue = a.journey.distress_cause(run).is_some();
+        let message = if rescue {
+            "Choc grave · Appelle les secours"
+        } else if f.severity > 0. {
+            "Atterrissage brutal · Blessure à soigner"
+        } else if a.book.flights.recent[0].earned.is_empty() {
+            "Posé · Retour à pied"
+        } else {
+            "Posé · Nouveau défi réussi dans le carnet de vol"
+        };
+        self.finish_paraglider(message.into());
+        if rescue {
+            self.begin_distress();
+        } else {
+            self.adventure_checkpoint();
+        }
     }
 
     fn finish_paraglider(&mut self, message: String) {

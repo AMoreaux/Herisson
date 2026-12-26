@@ -274,6 +274,30 @@ impl Population {
 }
 
 impl Animal {
+    /// A visual cue for pilots, distinct from wildlife census populations.
+    pub fn thermal_glider(center: Vec3, time: f32, seed: f32) -> Self {
+        let phase = time * (0.27 + seed * 0.036) + seed * TAU;
+        let home = Vec2::new(center.x, center.z);
+        Self {
+            species: Griffon,
+            home,
+            point: home + bearing(phase) * (37. + 5. * seed),
+            yaw: phase + TAU * 0.25,
+            altitude: center.y + 16. * (phase * 0.36).sin() + 24. * seed,
+            bank: 0.31,
+            activity: Soar,
+            moving: 1.,
+            seed,
+            gait: phase,
+            vigilance: 0.,
+            alarm: false,
+            group: 0,
+            timer: 0.,
+            velocity: Vec2::ZERO,
+            flight_floor: 0.,
+        }
+    }
+
     pub fn animation_time(&self, time: f64, scene: Scene) -> f64 {
         if scene.adventure && matches!(self.species, Isard | Marmot | Griffon) {
             time / crate::aventure::SPEED

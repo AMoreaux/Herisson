@@ -12,6 +12,12 @@ Avec `HERISSON_EXPEDITIONS=cloudflare` à la compilation du viewer, le [client A
 
 Les anciens classements, les archives antérieures et les preuves de cordée en attente restent dans Supabase. Ils ne sont pas recopiés dans le nouveau tableau. Planifier la transition entre deux expéditions, après la restitution des prêts et la fin des traversées collectives. Les nouvelles sauvegardes ne sont pas répliquées dans PostgreSQL. Un retour à la version précédente après de nouvelles écritures exige de réconcilier les données sous peine de présenter une ancienne progression. Ne pas faire fonctionner les deux versions en parallèle pour un même compte.
 
+### Reprise sur un autre appareil
+
+Publier le Worker avant le client. Si la session est occupée, **Reprendre ici** utilise la connexion de jeu existante. Le journal transmet la demande uniquement à la session qui a refusé la réservation. Il attend jusqu’à trois secondes la confirmation de la dernière sauvegarde avant de libérer la session. Une nouvelle réservation lit la position confirmée. Un téléphone suspendu peut rester muet. Le joueur peut alors annuler ou confirmer la [reprise de la dernière copie du compte](aventure-marche.md#passer-du-téléphone-à-lordinateur).
+
+Pour limiter les transferts, le journal peut confirmer une écriture par son empreinte et sa révision. Les conflits renvoient toujours la sauvegarde complète. Le journal garde cinq points de restauration. En plus de l’archive ordinaire espacée de cinq minutes, il conserve la nouvelle version aux arrivées en refuge et aux réussites d’expédition. Lors d’un conflit ordinaire, il archive la version écartée quel que soit le délai depuis la dernière archive.
+
 ### Préparer une activation Workers Free
 
 - Conserver le Worker et la classe SQLite du [fichier Wrangler](../multiplayer/wrangler.jsonc). Vérifier Workers Free et l'origine HTTPS exacte du jeu dans `ORIGIN`. Conserver `RELAY_SECRET`. Aucun forfait payant ni nouvelle migration Supabase ne sont requis.
@@ -33,9 +39,9 @@ Le [banc du journal](../multiplayer/journal.test.mjs) utilise workerd, SQLite et
 
 ## Relais historique avec décisions SQL
 
-Le [Worker du massif](../multiplayer/worker.mjs) relie les dix places de la Maladeta au même Durable Object. Chaque joueur visible ouvre une connexion WebSocket. La présence, les tenues publiques, les annonces du refuge, les invitations et les positions des partenaires passent par cette connexion. Les invitations, découvertes et gestes ciblés vont uniquement aux destinataires indiqués.
+Le [Worker du massif](../multiplayer/worker.mjs) relie les dix places de la Maladeta au même Durable Object. Chaque joueur visible ouvre une connexion WebSocket. La présence, les tenues publiques, les [gestes visibles du marcheur](aventure-reseau.md#voir-un-autre-marcheur-utiliser-son-sac), les annonces du refuge, les invitations et les positions des partenaires passent par cette connexion. Les invitations, découvertes et gestes ciblés vont uniquement aux destinataires indiqués.
 
-Le [client](../crates/pyren3d-viewer/adventure-relay.js) garde le dernier point privé pendant 1,5 s au maximum pour afficher et suivre le partenaire. Ensuite il utilise la dernière position du groupe renvoyée par PostgreSQL. À l'arrêt, il espace les points identiques. Les positions publiques du massif restent espacées d'au moins deux secondes. Les préférences de visibilité et les joueurs masqués continuent de s'appliquer.
+Le [client](../crates/pyren3d-viewer/adventure-relay.js) garde le dernier point privé pendant 1,5 s au maximum pour afficher et suivre le partenaire. Ensuite il utilise la dernière position du groupe renvoyée par PostgreSQL. À l'arrêt, il espace les points identiques. Les positions publiques des marcheurs restent espacées d'au moins deux secondes. En [parapente](aventure-reseau.md#voler-ensemble), le rythme dépend du nombre de joueurs présents. Les préférences de visibilité et les joueurs masqués continuent de s'appliquer.
 
 ### Garanties de jeu
 

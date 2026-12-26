@@ -157,6 +157,28 @@ fn outline(x: f32, z: f32, r: f32) -> [Vec3; 16] {
 }
 
 impl Wing {
+    fn furnish(self, m: &mut Model, offset: Vec3, data: &[u8]) {
+        for ([a, b, c], finish) in crate::blender::triangles(data) {
+            let n = (b - a).cross(c - a).normalize();
+            // The same planar projection on both halves of a board.
+            let u = if n.y.abs() > 0.95 {
+                Vec3::X
+            } else {
+                Vec3::Y.cross(n).normalize()
+            };
+            let v = n.cross(u);
+            let normal = self.rotate(n).to_array();
+            m.detail.extend([a, b, c].map(|p| Vertex {
+                position: (self.center + self.rotate(p + offset)).to_array(),
+                normal,
+                uv: [p.dot(u), p.dot(v)],
+                finish,
+            }));
+        }
+    }
+}
+
+impl Wing {
     fn new(center: Vec3, angle: f32, size: [f32; 2], eave: f32, rise: f32) -> Self {
         let (s, c) = angle.to_radians().sin_cos();
         Self {

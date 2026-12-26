@@ -23,7 +23,10 @@ function checkpoints(runners, course, feed, personal) {
   const metres = { aid: course.aid, summit: course.summit, finish: course.m };
   for (const { bib, state: s, times } of runners) {
     if (s.aid != null) {
-      const kind = !s.stop ? "skip" : s.refill === false ? "stop" : "refill";
+      // Older workers only recorded the order. A positive stop proves a
+      // refill there only when nothing else could have caused the stop.
+      const filled = s.aidRefilled ?? (s.refill === true && !s.cup && !s.banana && !s.rest);
+      const kind = !s.stop ? "skip" : filled ? "refill" : "stop";
       feed.push(event(kind, bib, s.aid, course.aid));
     }
     if (s.summit != null) feed.push(event("summit", bib, s.summit, course.summit));

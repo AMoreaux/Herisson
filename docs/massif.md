@@ -7,6 +7,10 @@ de La Renclusa. Standard, Ultra et Cinématique règlent la qualité du rendu r�
 
 ## Jouer dans le moteur WebGPU
 
+Si la 3D ne démarre pas ou si le navigateur perd le périphérique graphique, le jeu passe en **carte 2D**. En Aventure, touche la carte pour marcher et fais-la glisser pour explorer les alentours. Les règles de découverte et de déplacement restent les mêmes. En course, le tracé, la position, les commandes d’effort et le ravitaillement restent accessibles. Les directs et les bilans conservent leur carte. Les récits de Parenthèses et l’exploration libre en 3D nécessitent WebGPU.
+
+La bascule conserve la partie en mémoire. Si le moteur WebAssembly s’est lui-même arrêté, **Redémarrer en 2D** recharge la page à ta demande. Une course en cours sera interrompue et l’Aventure repartira de la dernière sauvegarde disponible. Pour essayer à nouveau la 3D, rouvre le jeu sans le paramètre `rendu=2d` après ta partie.
+
 Le jeu principal intègre les données de ce prototype dans **Réglages > Style visuel > Réaliste**.
 Il utilise son propre moteur, ses sentiers, sa météo et son éclairage. Il n’ouvre pas la page
 Three.js. Le paquet complet couvre les 377 km² avec 5 925 fenêtres en deux résolutions.

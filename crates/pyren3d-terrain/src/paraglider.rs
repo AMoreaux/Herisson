@@ -1,9 +1,12 @@
-//! Solo hike & fly. Game parameters for a single wing, not a site assessment
+//! Hike & fly. Game parameters for a single wing, not a site assessment
 //! or a forecast. Coordinates are east, north, altitude in metres. Bearings
 //! increase clockwise from north. The terrain callback must not clamp edges.
+mod airflow;
+pub use airflow::{airflow, thermal_cues, Flow, Sun, Surface, ThermalCue};
 use serde::{Deserialize, Serialize};
 
 const PISTE_M: f64 = 20.;
+const FLOW_PERIOD_S: f64 = 0.4;
 const MISSING: &str = "Terrain indisponible sur la zone de décollage.";
 const OBSTACLE: &str = "Cherche un sol dégagé pour la voile et la course d’élan.";
 const WEAK: &str = "Élan insuffisant avec ce vent et ta forme actuelle.";
@@ -13,10 +16,15 @@ const SHALLOW: &str = "Vise une pente descendante plus marquée.";
 pub struct Ground {
     pub height_m: f64,
     pub clear: bool,
+    pub surface: Surface,
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct Air {
+    /// Shared scene time, in seconds.
+    pub time_s: f64,
+    /// Without a solar ephemeris the wind is uniform.
+    pub sun: Option<Sun>,
     pub wind_mps: f64,
     /// Where the wind comes from.
     pub wind_dir_deg: f64,
@@ -29,7 +37,7 @@ pub struct Air {
 }
 
 impl Air {
-    fn headwind(self, heading_deg: f64) -> Result<f64, &'static str> {
+    fn headwind(self, heading_deg: f64, flow: Flow) -> Result<f64, &'static str> {
         if self.storm {
             return Err("Orage en cours. Décollage fermé.");
         }
@@ -39,17 +47,21 @@ impl Air {
         if !self.visibility_ok {
             return Err("Visibilité insuffisante pour décoller.");
         }
-        if !(0. ..=6.5).contains(&self.wind_mps) || !(0. ..=9.).contains(&self.gust_mps) {
+        if !(0. ..=6.5).contains(&self.wind_mps)
+            || !(0. ..=9.).contains(&self.gust_mps)
+            || !(0. ..=6.5).contains(&flow.wind_mps)
+            || !(0. ..=9.).contains(&flow.gust_mps)
+        {
             return Err("Vent ou rafales trop forts pour gonfler la voile.");
         }
-        let (cross, head) = (self.wind_dir_deg - heading_deg).to_radians().sin_cos();
-        if self.wind_mps * head < -0.5 {
+        let (cross, head) = (flow.wind_dir_deg - heading_deg).to_radians().sin_cos();
+        if flow.wind_mps * head < -0.5 {
             return Err("Vent arrière. Cherche un versant face au vent.");
         }
-        if self.wind_mps * cross.abs() > 3. {
+        if flow.wind_mps * cross.abs() > 3. {
             return Err("Vent trop traversier. Oriente-toi davantage face au vent.");
         }
-        Ok(self.wind_mps * head)
+        Ok(flow.wind_mps * head)
     }
 }
 
@@ -85,6 +97,18 @@ pub struct Flight {
     pub elapsed_s: f64,
     pub inflation: f64,
     pub phase: Phase,
+    pub flow: Flow,
+    /// Signed loss of wing area, positive on the pilot's right.
+    pub collapse: f64,
+    pub stall_risk: f64,
+    pub stalled: bool,
+    pub reserve: bool,
+    pub reserve_inflation: f64,
+    /// Closing speed relative to terrain and game injury scale at contact.
+    pub impact_mps: f64,
+    pub severity: f64,
+    flow_until_s: f64,
+    rough_s: f64,
     grade: f64,
 }
 
@@ -132,13 +156,12 @@ impl Flight {
         air: Air,
         terrain: &impl Fn([f64; 2]) -> Option<Ground>,
     ) -> Result<Self, &'static str> {
-        if ![x, y, heading_deg, air.wind_dir_deg, air.fitness]
+        if ![x, y, heading_deg, air.wind_dir_deg, air.fitness, air.time_s]
             .iter()
             .all(|v| v.is_finite())
         {
             return Err(MISSING);
         }
-        let head = air.headwind(heading_deg)?;
         let (east, north) = heading_deg.to_radians().sin_cos();
         let strip = |ahead: f64, side: f64| {
             let g = sample(
@@ -152,6 +175,8 @@ impl Flight {
         };
         // Room to lay out the wing uphill, then a clear strip under both tips.
         let z = strip(0., 0.)?;
+        let flow = airflow([x, y, z], air, terrain);
+        let head = air.headwind(heading_deg, flow)?;
         let mut last = z;
         for i in -1..=5 {
             let ahead = 4. * f64::from(i);
@@ -187,6 +212,16 @@ impl Flight {
             elapsed_s: 0.,
             inflation: 0.,
             phase: Phase::Inflating,
+            flow,
+            flow_until_s: FLOW_PERIOD_S,
+            collapse: 0.,
+            rough_s: 0.,
+            stall_risk: 0.,
+            stalled: false,
+            reserve: false,
+            reserve_inflation: 0.,
+            impact_mps: 0.,
+            severity: 0.,
             grade,
         };
         if flight.max_run_speed(air) + head < flight.lift_speed() {
@@ -201,6 +236,21 @@ impl Flight {
 
     fn lift_speed(self) -> f64 {
         6.4 * speed_scale(self.position[2])
+    }
+
+    /// Extraction is irreversible. It takes three seconds for full inflation.
+    pub fn deploy_reserve(&mut self) -> Result<(), &'static str> {
+        if self.phase != Phase::Flying {
+            return Err("Le secours ne peut être ouvert qu’en vol.");
+        }
+        if self.reserve {
+            return Err("Secours déjà déclenché.");
+        }
+        self.reserve = true;
+        self.collapse = 0.;
+        self.stall_risk = 0.;
+        self.stalled = false;
+        Ok(())
     }
 
     /// Positive turn steers right. Full braking interrupts a launch, or
@@ -223,6 +273,12 @@ impl Flight {
         let dt = dt_s / steps as f64;
         for _ in 0..steps {
             self.elapsed_s += dt;
+            // Keep collision detection per substep, but amortise the ring
+            // of terrain probes over several metres of travel.
+            if self.elapsed_s >= self.flow_until_s || air.sun.is_none() {
+                self.flow = airflow(self.position, air, terrain);
+                self.flow_until_s = self.elapsed_s + FLOW_PERIOD_S;
+            }
             let result = if self.phase == Phase::Flying {
                 self.glide(dt, turn, brake, air, terrain)
             } else if brake > 0.7 {
@@ -244,7 +300,7 @@ impl Flight {
         air: Air,
         terrain: &impl Fn([f64; 2]) -> Option<Ground>,
     ) -> Result<(), &'static str> {
-        let head = air.headwind(self.heading_deg)?;
+        let head = air.headwind(self.heading_deg, self.flow)?;
         let max_speed = self.max_run_speed(air);
         if max_speed + head < self.lift_speed() {
             return Err(WEAK);
@@ -278,6 +334,54 @@ impl Flight {
         Ok(())
     }
 
+    fn disturbances(&mut self, dt: f64, turn: f64, brake: f64, air: Air) {
+        if self.reserve {
+            self.reserve_inflation = (self.reserve_inflation + dt / 3.).min(1.);
+            return;
+        }
+        // A brief flare remains available. A deep stall needs a sustained
+        // release, so oscillating around the threshold cannot reset it.
+        if self.stalled {
+            if brake < 0.35 {
+                self.stall_risk = (self.stall_risk - dt / 1.2).max(0.);
+                self.stalled = self.stall_risk > 0.;
+            } else {
+                self.stall_risk = 1.;
+            }
+            return;
+        }
+        let pressure = ((brake - 0.78) / 0.22).clamp(-2., 1.);
+        self.stall_risk = (self.stall_risk + dt * pressure / 2.6).clamp(0., 1.);
+        if self.stall_risk >= 1. {
+            self.stalled = true;
+            self.collapse = 0.;
+            return;
+        }
+        if self.collapse != 0. {
+            let side = self.collapse.signum();
+            let counter = -side * turn;
+            let recovery = 0.10 + 0.22 * counter.max(0.) + 0.06 * counter.min(0.);
+            self.collapse = side * (self.collapse.abs() - dt * recovery).max(0.);
+            return;
+        }
+        // Require sustained exposure and allow time for the wing to settle
+        // after reopening. No random draw tied to frame rate.
+        let rough = self.flow.turbulence;
+        if self.rough_s < 0. {
+            self.rough_s = (self.rough_s + dt).min(0.);
+        } else if rough < 0.65 {
+            self.rough_s = (self.rough_s - 2. * dt).max(0.);
+        } else {
+            self.rough_s += dt * (rough - 0.55) * 2.5;
+            if self.rough_s >= 1. {
+                let [x, y, _] = self.position;
+                let side = (air.time_s / 15. + x / 43. - y / 71.).cos().signum();
+                self.collapse = side * (0.25 + 0.4 * rough);
+                self.rough_s = -4.;
+            }
+        }
+    }
+
     fn glide(
         &mut self,
         dt: f64,
@@ -288,25 +392,49 @@ impl Flight {
     ) -> Outcome {
         let [x, y, z] = self.position;
         let scale = speed_scale(z);
-        let target = (10.4 - 4.8 * brake) * scale;
+        self.disturbances(dt, turn, brake, air);
+        let (target, roll) = if self.reserve {
+            (0., 0.)
+        } else if self.stalled {
+            // Releasing the controls lets the wing accelerate before it
+            // resumes normal gliding. Do not extrapolate its polar to zero.
+            (if brake < 0.35 { 8.5 } else { 2.5 }, 0.)
+        } else {
+            let buffet = self.flow.turbulence * (air.time_s / 2. + x / 30. - y / 45.).sin();
+            (
+                10.4 - 4.8 * brake - 2. * self.collapse.abs(),
+                (turn * 31. + 55. * self.collapse + 9. * buffet).clamp(-52., 52.),
+            )
+        };
+        let target = target * scale;
         let decel = (self.airspeed_mps - target) * 0.95;
         self.airspeed_mps -= decel * dt;
-        self.bank_deg += (turn * 31. - self.bank_deg) * (1. - (-dt / 0.55).exp());
+        self.bank_deg += (roll - self.bank_deg) * (1. - (-dt / 0.55).exp());
         let bank = self.bank_deg.to_radians();
         // Coordinated turn: horizontal lift component supplies centripetal acceleration.
-        let rate = 9.81 * bank.tan() / self.airspeed_mps;
-        self.heading_deg = (self.heading_deg + rate.to_degrees() * dt).rem_euclid(360.);
+        if !self.reserve && !self.stalled {
+            let rate = 9.81 * bank.tan() / self.airspeed_mps.max(4.);
+            self.heading_deg = (self.heading_deg + rate.to_degrees() * dt).rem_euclid(360.);
+        }
         let (east, north) = self.heading_deg.to_radians().sin_cos();
-        let (from_e, from_n) = air.wind_dir_deg.to_radians().sin_cos();
-        let vx = self.airspeed_mps * east - air.wind_mps * from_e;
-        let vy = self.airspeed_mps * north - air.wind_mps * from_n;
+        let (from_e, from_n) = self.flow.wind_dir_deg.to_radians().sin_cos();
+        let vx = self.airspeed_mps * east - self.flow.wind_mps * from_e;
+        let vy = self.airspeed_mps * north - self.flow.wind_mps * from_n;
         self.groundspeed_mps = vx.hypot(vy);
         // Approximate sink polar. A flare trades airspeed for a short reduction
         // in sink. Holding the brakes too long takes the wing below minimum sink.
-        let speed = self.airspeed_mps / scale;
-        let polar = 1. + 0.04 * (speed - 8.5).powi(2) + 1.5 * (7. - speed).max(0.).powi(2);
-        let flare = 0.4 * decel.max(0.);
-        let sink = (polar * scale / bank.cos().powf(1.5) - flare).max(0.25);
+        let sink = if self.reserve {
+            // Line stretch precedes the progressive braking of the canopy.
+            let drag = ((self.reserve_inflation - 0.25) / 0.75).max(0.);
+            (9.5 - 5.2 * drag) * scale
+        } else if self.stalled {
+            9. * scale
+        } else {
+            let speed = self.airspeed_mps / scale;
+            let polar = 1. + 0.04 * (speed - 8.5).powi(2) + 1.5 * (7. - speed).max(0.).powi(2);
+            let flare = 0.4 * decel.max(0.);
+            (polar * scale / bank.cos().powf(1.5) - flare).max(0.25) + 7. * self.collapse.abs()
+        } - self.flow.lift_mps;
         // Vertical inertia lets the pilot separate from the slope while the
         // wing accelerates from takeoff speed towards its trim speed.
         self.sink_mps += (sink - self.sink_mps) * (1. - (-dt / 0.6).exp());
@@ -318,16 +446,26 @@ impl Flight {
         let clearance = altitude - ground.height_m;
         self.distance_m += self.groundspeed_mps * dt;
         if clearance <= 0. {
-            let impact = (self.clearance_m - clearance) / dt;
+            self.impact_mps = (self.clearance_m - clearance) / dt;
             self.clearance_m = 0.;
             self.position = [point[0], point[1], ground.height_m];
-            return Outcome::Landed {
-                hard: !ground.clear
-                    || impact > 2.2
-                    || self.groundspeed_mps > 7.5
-                    || self.bank_deg.abs() > 15.
-                    || !landing_clear(terrain, self.position, east, north),
-            };
+            let obstacle = !ground.clear || !landing_clear(terrain, self.position, east, north);
+            let hard = obstacle
+                || self.impact_mps > 2.2
+                || self.groundspeed_mps > 7.5
+                || self.bank_deg.abs() > 15.
+                || self.reserve
+                || self.stalled
+                || self.collapse.abs() > 0.15;
+            if hard {
+                let vertical = (self.impact_mps - 2.2).max(0.) * 0.105;
+                let horizontal = (self.groundspeed_mps - 7.5).max(0.) * 0.07;
+                let tilt = (self.bank_deg.abs() - 15.).max(0.) * 0.006;
+                self.severity =
+                    (0.1 + vertical.hypot(horizontal) + tilt + if obstacle { 0.16 } else { 0. })
+                        .min(1.);
+            }
+            return Outcome::Landed { hard };
         }
         self.position = [point[0], point[1], altitude];
         self.clearance_m = clearance;
@@ -341,6 +479,8 @@ mod tests {
 
     const START: [f64; 3] = [0., 0., 2000.];
     const FAIR: Air = Air {
+        time_s: 0.,
+        sun: None,
         wind_mps: 2.,
         wind_dir_deg: 0.,
         gust_mps: 3.,
@@ -355,6 +495,7 @@ mod tests {
         Some(Ground {
             height_m: (2000. - y * 0.3).max(1950.),
             clear: true,
+            surface: Surface::Grass,
         })
     }
 
@@ -521,6 +662,7 @@ mod tests {
             traverse.step(3., 0., 1., FAIR, &|[x, y]| Some(Ground {
                 height_m: valley([x, y])?.height_m + x * 0.8,
                 clear: true,
+                surface: Surface::Grass,
             })),
             Outcome::Landed { hard: true }
         );
@@ -564,5 +706,295 @@ mod tests {
         for (a, b) in f.position.into_iter().zip(copy.position) {
             assert!((a - b).abs() < 1e-6);
         }
+    }
+
+    fn meadow(_: [f64; 2]) -> Option<Ground> {
+        valley([0., 500.])
+    }
+
+    fn airborne(clearance_m: f64) -> Flight {
+        let mut f = takeoff(FAIR);
+        f.position = [0., 0., 1950. + clearance_m];
+        f.clearance_m = clearance_m;
+        f.airspeed_mps = 10.4 * speed_scale(f.position[2]);
+        f.sink_mps = 1.2;
+        f.flow_until_s = 0.;
+        f
+    }
+
+    const SUNNY: Air = Air {
+        wind_mps: 0.,
+        gust_mps: 0.,
+        sun: Some(Sun {
+            azimuth_deg: 180.,
+            elevation_deg: 70.,
+            cloud: 0.,
+        }),
+        ..FAIR
+    };
+
+    #[test]
+    fn thermal_strength_depends_on_sun_exposure_and_ground_cover() {
+        let east = Sun {
+            azimuth_deg: 90.,
+            elevation_deg: 45.,
+            cloud: 0.,
+        };
+        let morning = Air {
+            sun: Some(east),
+            ..SUNNY
+        };
+        let point = thermal_cues(START, morning, &meadow)[0].bird;
+        let lift = |surface, grade, air| {
+            airflow(point, air, &|[x, _]| {
+                Some(Ground {
+                    height_m: 1950. + grade * (x - point[0]),
+                    clear: true,
+                    surface,
+                })
+            })
+            .thermal_mps
+        };
+        let rock = lift(Surface::Rock, -0.5, morning);
+        let grass = lift(Surface::Grass, -0.5, morning);
+        let forest = lift(Surface::Forest, -0.5, morning);
+        assert!(rock > grass && grass > forest && forest > 0.);
+        assert_eq!(lift(Surface::Water, -0.5, morning), 0.);
+        assert_eq!(lift(Surface::Ice, -0.5, morning), 0.);
+        assert!(lift(Surface::Grass, 0.5, morning) < grass * 0.5);
+        for sun in [
+            Sun { cloud: 1., ..east },
+            Sun {
+                elevation_deg: -10.,
+                ..east
+            },
+        ] {
+            let air = Air {
+                sun: Some(sun),
+                ..morning
+            };
+            assert!(lift(Surface::Rock, -0.5, air) < rock * 0.2);
+            assert!(thermal_cues(START, air, &meadow).is_empty());
+        }
+        let wet = Air {
+            precipitating: true,
+            ..morning
+        };
+        assert_eq!(lift(Surface::Rock, -0.5, wet), 0.);
+    }
+
+    #[test]
+    fn cues_share_a_drifting_column_that_fades_at_cloud_base() {
+        let wind = Air {
+            wind_mps: 4.,
+            gust_mps: 4.,
+            ..SUNNY
+        };
+        let cue = thermal_cues(START, wind, &meadow)[0];
+        let later = Air {
+            time_s: 130.,
+            ..wind
+        };
+        let next = thermal_cues(START, later, &meadow)[0];
+        assert!(cue.cloud[1] < cue.bird[1]);
+        assert!(cue.cloud[2] > cue.bird[2]);
+        assert!((next.bird[1] - cue.bird[1]).abs() > 0.1);
+        for (c, a) in [(cue, wind), (next, later)] {
+            let lift = airflow(c.bird, a, &meadow).thermal_mps;
+            assert!((lift - c.strength_mps).abs() < 1e-6);
+            assert!(airflow(c.cloud, a, &meadow).thermal_mps.abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn windward_ridge_lifts_while_lee_is_turbulent_and_height_attenuates_both() {
+        let wind = Air {
+            wind_mps: 5.,
+            gust_mps: 5.,
+            ..SUNNY
+        };
+        let ridge = |[_, y]: [f64; 2]| {
+            Some(Ground {
+                height_m: 1990. - y * 0.5,
+                surface: Surface::Rock,
+                clear: true,
+            })
+        };
+        let back = Air {
+            wind_dir_deg: 180.,
+            ..wind
+        };
+        let front = airflow(START, wind, &ridge);
+        let lee = airflow(START, back, &ridge);
+        assert!(front.ridge_mps > 2. && front.turbulence < 0.4);
+        assert!(lee.ridge_mps < -2. && lee.turbulence > 0.65);
+        let high = [0., 0., 2500.];
+        assert!(airflow(high, wind, &ridge).ridge_mps < 0.2);
+        assert!(airflow(high, back, &ridge).turbulence < 0.1);
+    }
+
+    #[test]
+    fn passes_accelerate_gusts_and_valley_breezes_reverse_at_night() {
+        let pass = |[x, y]: [f64; 2]| {
+            Some(Ground {
+                height_m: 2000. + x.abs() * 0.5 - y.abs() * 0.25,
+                surface: Surface::Grass,
+                clear: true,
+            })
+        };
+        let wind = Air {
+            wind_mps: 4.,
+            gust_mps: 6.,
+            ..SUNNY
+        };
+        let flow = airflow(START, wind, &pass);
+        let later = airflow(
+            START,
+            Air {
+                time_s: 30.,
+                ..wind
+            },
+            &pass,
+        );
+        assert!(flow.wind_mps > airflow(START, wind, &meadow).wind_mps);
+        assert!(flow.gust_mps > 9. && (later.wind_mps - flow.wind_mps).abs() > 1.);
+        assert!(Flight::new(START, 0., wind, &pass)
+            .unwrap_err()
+            .contains("rafales"));
+        let valley = |[x, y]: [f64; 2]| {
+            Some(Ground {
+                height_m: 2000. + x.abs() * 0.5 + y * 0.15,
+                surface: Surface::Grass,
+                clear: true,
+            })
+        };
+        let dark = Air {
+            sun: Some(Sun {
+                elevation_deg: -10.,
+                ..SUNNY.sun.unwrap()
+            }),
+            ..SUNNY
+        };
+        let day = airflow(START, SUNNY, &valley);
+        let night = airflow(START, dark, &valley);
+        assert!(day.wind_mps > 1. && (day.wind_dir_deg - 180.).abs() < 1.);
+        assert!(night.wind_mps > 0.5 && night.wind_dir_deg.abs() < 1.);
+    }
+
+    #[test]
+    fn circling_under_a_cumulus_gains_altitude_with_bounded_probes() {
+        let cue: ThermalCue = thermal_cues(START, SUNNY, &meadow)[0];
+        let mut f = airborne(135.);
+        f.position = cue.bird;
+        f.position[0] -= 23.;
+        f.bank_deg = 31.;
+        let probes = std::cell::Cell::new(0);
+        let counted = |p| {
+            probes.set(probes.get() + 1);
+            meadow(p)
+        };
+        for i in 0..780 {
+            let air = Air {
+                time_s: f64::from(i) / 10.,
+                ..SUNNY
+            };
+            assert_eq!(f.step(1. / 60., 1., 0., air, &counted), Outcome::Active);
+        }
+        assert!(f.position[2] > cue.bird[2] + 10.);
+        assert!(f.flow.thermal_mps > 1.5);
+        // 780 ground probes, plus a bounded number of wind samples.
+        assert!(probes.get() < 2000, "{} probes", probes.get());
+    }
+
+    #[test]
+    fn full_brakes_warn_then_stall_and_release_recovers_with_altitude_loss() {
+        let mut f = airborne(180.);
+        f.step(1.5, 0., 1., FAIR, &meadow);
+        assert!(!f.stalled && f.stall_risk > 0.5);
+        f.step(3., 0., 1., FAIR, &meadow);
+        assert!(f.stalled && f.sink_mps > 8.);
+        let z = f.position[2];
+        f.step(0.6, 0., 0., FAIR, &meadow);
+        assert!(f.stalled);
+        f.step(3., 0., 0., FAIR, &meadow);
+        assert!(!f.stalled && f.stall_risk == 0.);
+        assert!(f.airspeed_mps > 10. && f.sink_mps < 2.);
+        assert!(f.position[2] < z - 10.);
+    }
+
+    #[test]
+    fn sustained_turbulence_folds_one_side_and_opposite_input_reopens_sooner() {
+        let turbulent = Air {
+            wind_mps: 6.,
+            gust_mps: 8.,
+            ..SUNNY
+        };
+        let lee = |[_, y]: [f64; 2]| {
+            Some(Ground {
+                height_m: 1950. + y * 0.75,
+                surface: Surface::Rock,
+                clear: true,
+            })
+        };
+        let mut f = airborne(45.);
+        f.heading_deg = 90.;
+        f.step(1.5, 0., 0., turbulent, &lee);
+        assert!(f.flow.turbulence >= 0.65 && f.collapse == 0.);
+        f.step(1.5, 0., 0., turbulent, &lee);
+        assert!(f.collapse.abs() > 0.4);
+        let side = f.collapse.signum();
+        let mut corrected = f;
+        f.step(0.9, side, 0., turbulent, &lee);
+        corrected.step(0.9, -side, 0., turbulent, &lee);
+        assert!(f.bank_deg * side > 30.);
+        assert!(corrected.bank_deg.abs() < f.bank_deg.abs());
+        assert!(corrected.sink_mps < f.sink_mps);
+        f.step(1., 0., 0., turbulent, &lee);
+        corrected.step(1., -side, 0., turbulent, &lee);
+        assert_eq!(corrected.collapse, 0.);
+        assert!(f.collapse.abs() > 0.25);
+    }
+
+    #[test]
+    fn reserve_is_irreversible_and_drifts_without_steering() {
+        let mut launch = Flight::new(START, 0., FAIR, &valley).unwrap();
+        assert!(launch.deploy_reserve().is_err());
+        let mut f = airborne(120.);
+        f.step(3., 0., 1., FAIR, &meadow);
+        assert!(f.stalled);
+        f.deploy_reserve().unwrap();
+        assert!(!f.stalled && f.reserve);
+        f.step(1., 0., 0., FAIR, &meadow);
+        assert!((0.3..0.4).contains(&f.reserve_inflation));
+        assert!(f.deploy_reserve().is_err());
+        let json = serde_json::to_value(f).unwrap();
+        assert_eq!(json["reserve"], true);
+        assert_eq!(json["reserveInflation"], f.reserve_inflation);
+        let mut copy: Flight = serde_json::from_value(json).unwrap();
+        copy.step(6., 1., 1., FAIR, &meadow);
+        f.step(6., 0., 0., FAIR, &meadow);
+        assert_eq!(f.phase, Phase::Flying);
+        assert_eq!(f.reserve_inflation, 1.);
+        assert_eq!(copy.position, f.position);
+        assert!(f.airspeed_mps < 0.05 && (f.groundspeed_mps - FAIR.wind_mps).abs() < 0.05);
+        assert!((4. ..5.5).contains(&f.sink_mps));
+    }
+
+    #[test]
+    fn late_reserve_cannot_avoid_a_severe_impact() {
+        let mut early = airborne(120.);
+        let mut late = airborne(10.);
+        for f in [&mut early, &mut late] {
+            f.sink_mps = 9.;
+            f.deploy_reserve().unwrap();
+            assert_eq!(
+                f.step(30., 0., 0., FAIR, &meadow),
+                Outcome::Landed { hard: true }
+            );
+        }
+        assert!(late.reserve_inflation < 0.5 && late.impact_mps > 7.);
+        assert!(late.severity >= 0.6);
+        assert_eq!(early.reserve_inflation, 1.);
+        assert!((0.1..0.6).contains(&early.severity));
     }
 }

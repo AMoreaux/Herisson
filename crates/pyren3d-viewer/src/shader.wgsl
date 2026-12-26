@@ -76,6 +76,7 @@ struct Frame {
     contact: vec4<f32>,
     print_region: vec4<f32>, // southwest origin, reciprocal cell size, number of prints
     headlamps: array<vec4<f32>,8>, // pairs of lens/range and aim/intensity
+    thermal_clouds: array<vec4<f32>,3>, // world centres and strength
 }
 
 // US-35 wet ground at H = 1 (meteo.v1.json `evolution.scene`): darkening
@@ -802,6 +803,35 @@ fn vs_sky(@builtin(vertex_index) vertex_index: u32) -> SkyOut {
     return out;
 }
 
+// Only airborne. Each small cloud forms at the downwind top of its column.
+// Trace soft billows against the sky, with a flatter, shaded cloud base.
+fn convective_clouds(color: vec3<f32>, ray: vec3<f32>) -> vec3<f32> {
+    var sky = color;
+    for (var i = 0u; i < 3u; i++) {
+        let cloud = frame.thermal_clouds[i];
+        if cloud.w <= 0. { break; }
+        let rel = cloud.xyz - frame.camera_pos.xyz;
+        let depth = dot(rel,ray);
+        let radius = 54. + 93.*cloud.w;
+        let delta = depth*ray - rel;
+        if depth <= 0. || dot(delta,delta) > 2.56*radius*radius { continue; }
+        let p = delta / radius;
+        let seed = cloud.xz * 0.003;
+        let texture = ridge_noise(seed+p.xz*4. + p.y*3.) * 0.12
+                    + ridge_noise(seed+p.xz*13. + p.y*11.) * 0.05;
+        let main = length(p * vec3<f32>(1.16,1.56,1.24)) - 0.82;
+        let west = length((p+vec3<f32>(0.52,0.07,0.15))*vec3<f32>(0.9,1.45,1.)) - 0.52;
+        let east = length(p-vec3<f32>(0.42,0.04,0.25)) - 0.46;
+        let edge = max(min(main,min(east,west)) - texture, -p.y-0.31-texture*0.34);
+        let normal = normalize(p - ray * sqrt(max(0.01,-edge)));
+        let light = smoothstep(-0.74,0.83,dot(normal,frame.sun_dir.xyz)+p.y*0.76);
+        let tint = mix(vec3<f32>(0.49,0.57,0.68),vec3<f32>(1.0,0.98,0.94),light+texture*0.25);
+        let opacity = (1.-smoothstep(-0.10,0.07,edge)) * (0.52+0.38*cloud.w);
+        sky = mix(sky,tint,opacity);
+    }
+    return sky;
+}
+
 @fragment
 fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
     let world = frame.inv_view_proj * vec4<f32>(in.clip_xy, 1.0, 1.0);
@@ -835,7 +865,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
         let disc = 1.-smoothstep(radius-0.002,radius+0.002,d);
         let halo = 1.-smoothstep(radius,0.42,d);
         let sky = high_clouds(ridge_sky(dir)+stars + frame.disc.rgb*(disc+0.58*halo*halo)*frame.disc.w,dir);
-        return vec4<f32>(through_valley(rainbow(sun_air(ridge_clouds(lunar_sky(sky,dir),dir),dir,30000.),dir)+lightning(dir),frame.camera_pos.xyz+dir*30000.),1.0);
+        return vec4<f32>(through_valley(rainbow(sun_air(convective_clouds(ridge_clouds(lunar_sky(sky,dir),dir),dir),dir,30000.),dir)+lightning(dir),frame.camera_pos.xyz+dir*30000.),1.0);
     }
     var sky = sky_gradient(dir) + stars;
     let sun = normalize(frame.sun_dir.xyz);
@@ -845,6 +875,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
     sky = sky + frame.disc.rgb * (disc + halo) * frame.disc.w;
     sky = lunar_sky(sky,dir);
     if frame.cloud_sheet.w > 0.5 || frame.sun_dir.y < -0.035 || frame.moon.y > 0. { sky = ridge_clouds(sky,dir); }
+    sky = convective_clouds(sky,dir);
     return vec4<f32>(through_valley(rainbow(sun_air(sky,dir,30000.),dir)+lightning(dir),frame.camera_pos.xyz+dir*30000.), 1.0);
 }
 

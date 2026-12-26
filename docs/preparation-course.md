@@ -6,10 +6,18 @@ Pour organiser une [compétition sur la boucle de l’Aneto](competition-aneto.m
 
 Sur ordinateur et téléphone, l’écran de connexion présente le jeu. Une fois connecté, choisis ton activité depuis l’accueil.
 
+**Modes de jeu**
+
 - [**Aventure**](aventure-marche.md) propose « Commencer » au parking de l’Hospice de France. « Reprendre » retrouve le personnage et sa dernière position. Ton personnage a son propre profil. En marchant, tu peux suivre son effort à ×3,25. Le soleil et la météo suivent l’heure réelle du massif.
-- **Parenthèses** ouvre [les récits](decouverte.md). Les anciens liens `#vallee` renvoient à l’accueil. Les liens directs vers les récits restent valables.
 - **Compétition** ouvre le calendrier. Si ton compte sportif n’est pas encore relié, le jeu t’invite à associer Strava ou COROS dans **Athlète**.
-- **Sortie solo** ouvre la préparation avec le parcours du jour présélectionné.
+- **Parenthèses** ouvre [les récits](decouverte.md). Les anciens liens `#vallee` renvoient à l’accueil. Les liens directs vers les récits restent valables.
+
+**Disciplines**
+
+- **Trail** (« Préparer ma sortie », `#course`) ouvre la préparation en solo avec le parcours du jour présélectionné.
+- [**Escalade**](escalade.md) propose cinq voies au Rocher de la prairie.
+- [**Alpinisme**](sports-montagne.md#alpinisme) te confie une cordée à guider jusqu’au sommet et à ramener au refuge.
+- [**Parapente**](sports-montagne.md#parapente) te permet de travailler les virages et le posé de précision.
 
 Sur le **Parcours du jour**, **Voir dans Aventure** affiche la boucle sur la carte de ton personnage, sans le déplacer. **Simuler ce parcours** ouvre la préparation de cette même boucle en solo. Tu peux régler la météo et préparer ton sac avant de démarrer. Sur l’accueil, le dénivelé positif (D+) est une estimation du catalogue. La préparation le recalcule sur le relief du jeu, ce qui peut donner une valeur différente.
 

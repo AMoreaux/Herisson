@@ -8,7 +8,8 @@ pub(super) const HIKER: &str = "local-hiker";
 
 impl App {
     pub(super) fn passing_hiker(&mut self, dt: f64) -> Option<Hiker> {
-        let outside = self.walking_landscape() && self.dawn.is_none();
+        let outside =
+            self.walking_landscape() && self.dawn.is_none() && self.sun_light().elevation_deg >= 2.;
         let a = self.trail.adventure.as_mut()?;
         let [x, _, z] = self.trail.feet;
         let p = DVec2::new(x, z);
@@ -22,7 +23,6 @@ impl App {
             || a.wake.is_some()
             || a.departure.is_some()
             || self.trail.free.swimming
-            || self.gpu.lighting.elevation_deg < 2.
             || weather.is_some_and(|w| w.visibility_m < 100. || w.precip_mm_h >= 6.)
         {
             a.encounter = Default::default();

@@ -163,7 +163,7 @@ async function fixture(t, native = false, viewer = false) {
       return res.end('<meta name="aventure-cloud" content="1"><body data-adventure></body>');
     }
     if (
-      /^\/(adventure-(cloud|sync|verified|records|records-board|presence|party|relay)|project)\.js$/.test(
+      /^\/(adventure-(cloud|handoff|sync|verified|records|records-board|presence|party|relay)|project)\.js$/.test(
         req.url,
       )
     ) {
@@ -477,13 +477,15 @@ test(
         await page.locator("body[data-adventure]").waitFor();
         const free = page.getByText("Explorer librement", { exact: true });
         if (await free.isVisible()) await free.click();
-        if (mobile) await page.touchscreen.tap(159, 304);
-        else await page.mouse.move(370, 320);
-        for (const name of ["book", "collections", "records"])
-          await page
-            .locator("[data-av=" + name + "]:visible")
-            .first()
-            .click();
+        // A tap on the 2D map starts walking away from the verified start.
+        const map = mobile && await page.evaluate(() => document.documentElement.dataset.renderMode === "2d");
+        if (mobile && !map) await page.touchscreen.tap(159, 304);
+        else if (!mobile) await page.mouse.move(370, 320);
+        for (const name of ["book", "collections", "records"]) {
+          const button = page.locator("[data-av=" + name + "]:visible").first();
+          if (map && name === "book") await button.tap();
+          else await button.click();
+        }
         await page.locator("summary").filter({ hasText: "Vérifier cette expédition" }).click();
         await page.getByText("Activer le suivi", { exact: true }).click();
         await page.getByText("Arrêter le suivi", { exact: true }).waitFor();
@@ -566,6 +568,31 @@ test("admission imports the private checkpoint once and saves keep exact bytes a
   await assert.rejects(a.verify({ op: "read" }));
   await a.page.evaluate(() => window.other.call("logout"));
   await assert.rejects(a.page.evaluate(() => window.other.call("resume")));
+});
+
+test("the journal passes the latest position to a second socket without a forced takeover", async t => {
+  const f = await fixture(t);
+  const a = await device(t, f, chromium, 0);
+  const result = await a.page.evaluate(async grant => {
+    const { Expedition } = await import("/adventure-cloud.js");
+    const peer = new Expedition(grant);
+    peer.session = crypto.randomUUID();
+    const claim = () => peer.call("sync", { p_session: peer.session, p_action: "claim" });
+    const original = await window.sync({});
+    const last = original.payload.replace('"x":1,', '"x":37,');
+    window.client.onHandoff = async () => {
+      const ack = await window.sync({
+        p_write: crypto.randomUUID(), p_revision: original.revision, p_adventure: original.id,
+        p_payload: last, p_compact: true,
+      });
+      return !ack.payload && !!ack.payloadSha256;
+    };
+    if (!(await claim()).busy || !(await peer.call("handoff")).ready) throw Error("handoff failed");
+    const { payload } = await claim();
+    peer.close();
+    return JSON.parse(payload).runner.x;
+  }, await f.open(0));
+  assert.equal(result, 37);
 });
 
 test("a missing legacy checkpoint cannot silently create an empty account", async () => {

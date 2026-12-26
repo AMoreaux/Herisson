@@ -185,7 +185,8 @@ impl App {
                         idx.nearest([x, z], f64::from(step * 0.75 + 1.25)).is_some()
                     })
             });
-        let mesh = (count > 0).then(|| self.gpu.upload_mesh(&cpu));
+        let Some(gpu) = &self.gpu else { return };
+        let mesh = (count > 0).then(|| gpu.upload_mesh(&cpu));
         self.relief.nearby.insert(
             id,
             NearTile {
@@ -211,7 +212,7 @@ impl App {
     }
 
     fn fine_loaded(&self) -> usize {
-        self.meshes
+        self.heights
             .keys()
             .filter(|id| id.level >= self.relief.fine_min)
             .count()
@@ -263,7 +264,9 @@ impl App {
         {
             self.set_relief_level(step_down(self.relief.level));
         }
-        self.gpu.ultra_terrain = self.relief.level == Quality::Ultra.level(self.relief.class);
+        if let Some(gpu) = &mut self.gpu {
+            gpu.ultra_terrain = self.relief.level == Quality::Ultra.level(self.relief.class);
+        }
         self.receive_fine_tiles();
     }
 
@@ -278,7 +281,7 @@ impl App {
         // Tiles deeper than the cap go: the walker's height and the picking
         // then follow what is drawn, and the memory comes back.
         let too_deep: Vec<TileId> = self
-            .meshes
+            .heights
             .keys()
             .copied()
             .filter(|id| id.level > cap)
@@ -314,7 +317,8 @@ impl App {
                 continue;
             };
             if let Ok(cpu) = build_mesh_strided(&self.layout, id, tile, self.relief.stride) {
-                self.meshes.insert(id, self.gpu.upload_mesh(&cpu));
+                let Some(gpu) = &self.gpu else { return };
+                self.meshes.insert(id, gpu.upload_mesh(&cpu));
             }
         }
     }
@@ -333,18 +337,21 @@ impl App {
             }
             match result {
                 Ok(heights) => {
-                    match build_mesh_strided(&self.layout, id, &heights, self.relief.stride) {
-                        Ok(cpu) => {
-                            self.meshes.insert(id, self.gpu.upload_mesh(&cpu));
-                            self.heights.insert(id, heights);
-                            self.tile_changes.push(TileChange::Loaded(id));
-                            self.relief.last_used.insert(id, self.relief.frame_no);
-                        }
-                        Err(err) => {
-                            web_sys::console::warn_1(&format!("tuile fine {id}: {err}").into());
-                            self.relief.failed.insert(id);
+                    if let Some(gpu) = &self.gpu {
+                        match build_mesh_strided(&self.layout, id, &heights, self.relief.stride) {
+                            Ok(cpu) => {
+                                self.meshes.insert(id, gpu.upload_mesh(&cpu));
+                            }
+                            Err(err) => {
+                                web_sys::console::warn_1(&format!("tuile fine {id}: {err}").into());
+                                self.relief.failed.insert(id);
+                                continue;
+                            }
                         }
                     }
+                    self.heights.insert(id, heights);
+                    self.tile_changes.push(TileChange::Loaded(id));
+                    self.relief.last_used.insert(id, self.relief.frame_no);
                 }
                 Err(err) => {
                     web_sys::console::warn_1(&format!("tuile fine {id}: {err}").into());
@@ -358,6 +365,11 @@ impl App {
     // While planning a missing tile, its resident parent is a conservative
     // estimate. No extra DEM sampling or per-frame scan of vertices.
     fn local_elevation(&self, mut id: TileId, eye: f64) -> f64 {
+        // The map has no perspective or GPU bounding boxes. Use horizontal
+        // distance so a high mountain still gets the selected ground detail.
+        if self.gpu.is_none() {
+            return eye;
+        }
         loop {
             if let Some(mesh) = self.meshes.get(&id) {
                 return eye.clamp(f64::from(mesh.lo[1]), f64::from(mesh.hi[1]));
@@ -389,13 +401,13 @@ impl App {
             f64::from(self.camera.position.z),
         ];
         let drawn = {
-            let meshes = &self.meshes;
+            let heights = &self.heights;
             select_by_elevation(
                 &self.layout,
                 camera,
                 &|id| self.local_elevation(id, camera[1]),
                 policy,
-                &|id| meshes.contains_key(&id),
+                &|id| heights.contains_key(&id),
             )
         };
         if cap >= self.relief.fine_min && self.relief.detail.is_some() {
@@ -436,7 +448,7 @@ impl App {
             }
             count += 1;
             self.relief.last_used.insert(*id, self.relief.frame_no);
-            if !self.meshes.contains_key(id) && !self.relief.pending.contains(id) {
+            if !self.heights.contains_key(id) && !self.relief.pending.contains(id) {
                 missing.push(*id);
             }
         }
@@ -485,7 +497,7 @@ impl App {
                     })
                     .take(spare)
                 {
-                    if !self.meshes.contains_key(&id) {
+                    if !self.heights.contains_key(&id) {
                         missing.push(id);
                     }
                 }
@@ -529,7 +541,7 @@ impl App {
     fn evict_fine_tiles(&mut self) {
         let fine_min = self.relief.fine_min;
         let mut loaded: Vec<(u64, TileId)> = self
-            .meshes
+            .heights
             .keys()
             .filter(|id| id.level >= fine_min)
             .map(|id| (self.relief.last_used.get(id).copied().unwrap_or(0), *id))

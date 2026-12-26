@@ -96,6 +96,9 @@ body:has(#solo-live) #mat-pill { top: calc(var(--solo-head) + 10px); }
   background: #283747;
   pointer-events: auto;
 }
+html[data-render-mode="2d"] body:has(#solo-live) > :is(#viewport, #dest-pins, #labels, #leaders, #water-markers, #refuge-markers) {
+  visibility: hidden;
+}
 #solo-live .tv-stage .race-scale { bottom: calc(var(--solo-chart) + 54px); }
 #solo-live .tv-stage .hm-relief small { bottom: calc(var(--solo-inset) + 16px); }
 body[data-mobile] #solo-live .tv-cameras { display: flex; inset: 10px 10px auto auto; }

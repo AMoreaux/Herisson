@@ -222,7 +222,9 @@ def pack():
                     navy,
                     blue,
                     teal,
-                ].index(mat)
+                ].index(
+                    mat
+                )
         prev = row
     bm.faces.new(row)
     obj = mesh("Gilet", bm, navy, (0, 0, 0))
@@ -239,7 +241,7 @@ def pack():
     box("Passant", (0, -0.192, 1.509), (0.067, 0.018, 0.019), amber)
 
 
-def bake(collection):
+def bake(collection, write=True):
     # Indexed millimetres, then triangle indices, sRGB and shader surface.
     deps = bpy.context.evaluated_depsgraph_get()
     vertices = {}
@@ -276,32 +278,38 @@ def bake(collection):
         + b"".join(struct.pack("<3h", *v) for v in vertices)
         + faces
     )
-    if not path.exists() or path.read_bytes() != packed:
+    if write and (not path.exists() or path.read_bytes() != packed):
         path.write_bytes(packed)
     print(path.name, len(vertices), "vertices,", len(faces) // 10, "triangles")
+    return packed
 
 
-args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
-if "--bake" not in args:
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    rng = random.Random(220270171)
-    granite = [material(c, 1) for c in ("837c73", "c6b59e", "99948a")]
-    cedar, pine, charcoal = [material(c, 3) for c in ("956942", "17532f", "302929")]
-    ivory, frost, limestone = material("fff5d5"), material("b2b1aa"), material("e2d7bf")
-    porch()
-    window()
-    bench()
-    garden()
-    pack()
-    bpy.context.view_layer.update()
-if "--bake" in args:
-    # A presentation scene may contain instances of the source collections.
-    bpy.context.window.scene = next(
-        scene
-        for scene in bpy.data.scenes
-        if all(name in scene.collection.children for name in PARTS)
-    )
-for name in PARTS:
-    bake(bpy.data.collections[name])
-if "--save" in args:
-    bpy.ops.wm.save_as_mainfile(filepath=args[args.index("--save") + 1])
+if __name__ == "__main__":
+    args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    if "--bake" not in args:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        rng = random.Random(220270171)
+        granite = [material(c, 1) for c in ("837c73", "c6b59e", "99948a")]
+        cedar, pine, charcoal = [material(c, 3) for c in ("956942", "17532f", "302929")]
+        ivory, frost, limestone = (
+            material("fff5d5"),
+            material("b2b1aa"),
+            material("e2d7bf"),
+        )
+        porch()
+        window()
+        bench()
+        garden()
+        pack()
+        bpy.context.view_layer.update()
+    if "--bake" in args:
+        # A presentation scene may contain instances of the source collections.
+        bpy.context.window.scene = next(
+            scene
+            for scene in bpy.data.scenes
+            if all(name in scene.collection.children for name in PARTS)
+        )
+    for name in PARTS:
+        bake(bpy.data.collections[name])
+    if "--save" in args:
+        bpy.ops.wm.save_as_mainfile(filepath=args[args.index("--save") + 1])

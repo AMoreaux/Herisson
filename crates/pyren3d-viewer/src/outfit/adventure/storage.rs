@@ -3,112 +3,159 @@
 use super::*;
 use glam::vec3 as v;
 use pyren3d_terrain::{
-    aventure::{pack::StorageAction, SPEED},
+    aventure::{
+        pack::{StorageAction, StorageGesture as Act},
+        SPEED,
+    },
     sortie::clock::FrameSteps,
     trail_mode::skeleton::Pose,
     vegetation::smoothstep as ease,
 };
 
-#[derive(Default)]
-pub(crate) struct StorageClock {
-    quick: Option<(StorageAction, f32)>,
-    fraction: f32,
-    start_fraction: f32,
-}
+mod handling;
+mod presence;
+pub(crate) use presence::RemoteHandling;
 
-const QUICK: f32 = 1.65;
-impl StorageClock {
-    pub fn start(&mut self, action: Option<StorageAction>) {
-        self.start_fraction = self.fraction;
-        self.quick = action.map(|a| (a, 0.));
-    }
+mod sequence;
+pub(crate) use sequence::StorageClock;
+use sequence::{Edge, Transition};
 
-    pub fn advance(&mut self, frame: FrameSteps) {
-        self.fraction = frame.alpha as f32;
-        if let Some((_, t)) = &mut self.quick {
-            *t += (frame.manual_intervals().map(|(dt, _)| dt).sum::<f64>() / SPEED) as f32;
-            if *t >= QUICK {
-                self.quick = None;
-            }
-        }
-    }
-
-    pub fn sample(&self, pack: &Pack) -> Option<Motion> {
-        if let Some(action) = pack.access_action() {
-            let time = action.total.saturating_sub(pack.busy_s()) as f32 + self.fraction;
-            // The first second may already be partly spent. Keep both
-            // grips attached initially and catch up before the first zip.
-            let handling = action.handling as f32;
-            let time = if time < handling {
-                (time - self.start_fraction).max(0.) * handling / (handling - self.start_fraction)
-            } else {
-                time
-            };
-            return Some(Motion { action, time });
-        }
-        self.quick.map(|(action, time)| Motion { action, time })
+// Quick interactions run on the unaccelerated clock. Timed access below
+// remains tied to the simulation, including the fraction at which it started.
+fn duration(action: StorageAction) -> f32 {
+    match action.gesture {
+        Act::Light => 1.1,
+        Act::Drink | Act::Cup => 1.95,
+        Act::Mix | Act::Battery | Act::Care | Act::Fill | Act::Cook => 2.45,
+        _ => 1.65,
     }
 }
-
 // These are mesh cache keys, never continuous animation parameters.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) struct Details {
+pub(in crate::outfit) struct Details {
     pub item: Article,
     pub opening: &'static str,
+    pub second: Article,
+    pub hand: usize,
 }
 
 #[derive(Clone, Copy)]
 pub(crate) struct Motion {
     action: StorageAction,
     time: f32,
+    transition: Transition,
 }
 
 impl Motion {
+    pub(crate) fn from_event((action, fraction): (StorageAction, f32)) -> Self {
+        Self {
+            action,
+            transition: Transition::default(),
+            time: fraction.clamp(0., 1.) * duration(action),
+        }
+    }
+
+    pub(crate) fn resolve_mix(&mut self, pack: &Pack, run: &pyren3d_terrain::sortie::sim::Sortie) {
+        if self.action.gesture == Act::Mix {
+            pack.resolve_mix(&mut self.action, run);
+        }
+    }
+
     pub fn quick(self) -> bool {
         self.action.total == 0
     }
-    fn left(self) -> bool {
-        matches!(
-            self.action.slot,
-            "pocket" | "coatleft" | "shortleft" | "sideleft" | "jacket"
-        )
+    fn hand(self) -> usize {
+        self.action.hand.unwrap_or(1)
+    }
+    fn side(self) -> f32 {
+        if self.hand() == 0 {
+            1.
+        } else {
+            -1.
+        }
     }
 
-    // Mirror the same arc on the way back. Extra equipment time belongs
-    // between rummaging and closing, never to the shoulder movement.
     fn travel(self) -> f32 {
-        (self.time.min(self.action.total as f32 - self.time) / self.action.handling.max(1) as f32)
-            .clamp(0., 1.)
+        let h = self.action.handling.max(1) as f32;
+        let up = if self.transition.start == Edge::Back {
+            self.time / h
+        } else {
+            1.
+        };
+        let down = if self.transition.end == Edge::Back {
+            (self.action.total as f32 - self.time) / h
+        } else {
+            1. - ease(0.16, 1., self.release())
+        };
+        up.min(down).clamp(0., 1.)
+    }
+
+    // With the pack already down, spend the shoulder interval looking
+    // through the contents. Keep the swallow at the original midpoint.
+    fn search(self, t: f32, edge: Edge) -> f32 {
+        let h = self.action.handling as f32;
+        if edge == Edge::Back {
+            t - h
+        } else {
+            (t - h).max(t.max(0.) * 2. / (h + 2.))
+        }
     }
     fn inside(self) -> f32 {
-        self.time - self.action.handling as f32
+        self.search(self.time, self.transition.start)
     }
     fn remaining(self) -> f32 {
-        self.action.total as f32 - self.time - self.action.handling as f32
+        self.search(self.action.total as f32 - self.time, self.transition.end)
     }
     fn open(self) -> f32 {
-        ease(0., 0.78, self.inside().min(self.remaining()))
-    }
-    fn lift(self) -> f32 {
-        if self.quick() {
-            let t = self.time / QUICK;
-            ease(0.26, 0.52, t) - ease(0.64, 0.82, t)
+        let start = if self.transition.start == Edge::Open {
+            1.
         } else {
-            let (take, replace) = if self.action.stowing {
-                (self.remaining(), self.inside())
+            ease(0., 0.78, self.inside())
+        };
+        let end = if self.transition.end == Edge::Open {
+            1. - ease(0., 0.21, self.release())
+        } else {
+            ease(0., 0.78, self.remaining())
+        };
+        start.min(end)
+    }
+    fn progress(self) -> f32 {
+        if self.quick() {
+            (self.time / duration(self.action)).clamp(0., 1.)
+        } else {
+            // Reserve enough time for a sip even on the smallest trail pack.
+            let span = self.action.total as f32 - 2. * self.action.handling as f32;
+            ((self.time - self.action.handling as f32) / span.max(1.)).clamp(0., 1.)
+        }
+    }
+
+    fn lift(self) -> f32 {
+        let t = self.progress();
+        if self.quick() {
+            let from_hand = self.action.source == "hand";
+            let to_hand = self.action.target == "hand";
+            let up = if from_hand {
+                ease(0., 0.37, t)
             } else {
-                (self.inside(), self.remaining())
+                ease(0.20, 0.45, t)
             };
-            ease(1.48, 2.24, take) * ease(0.76, 1.42, replace)
+            let down = if from_hand || to_hand {
+                ease(0.65, 1., t)
+            } else {
+                ease(0.62, 0.84, t)
+            };
+            up - down
+        } else {
+            ease(0.85, 1.85, self.inside()) * ease(0.72, 1.52, self.remaining())
         }
     }
 
     pub fn sound(self) -> serde_json::Value {
         let (zip, cloth, drop) = if self.quick() {
-            let t = self.time / QUICK;
+            let t = self.progress();
             (
                 0.,
-                if self.action.slot == "hose" {
+                if self.action.source == "hand" || self.action.slot == "hose" {
                     0.
                 } else {
                     0.65 * (ease(0.09, 0.27, t) - ease(0.34, 0.47, t) + ease(0.67, 0.79, t)
@@ -123,7 +170,7 @@ impl Motion {
             (
                 self.open(),
                 rub + search,
-                (-0.2..0.22).contains(&self.inside()),
+                self.transition.start == Edge::Back && (-0.2..0.22).contains(&self.inside()),
             )
         };
         serde_json::json!({"time":self.time,"zip":zip,"cloth":cloth,"drop":drop})
@@ -148,89 +195,45 @@ impl Motion {
         Mat4::from_rotation_translation(rot, pos - rot * pivot)
     }
 
-    fn pocket(self) -> Vec3 {
-        match self.action.slot {
-            "pocket" => v(0.124, 1.335, 0.171),
-            "flaskright" => v(-0.124, 1.335, 0.171),
-            "jacket" => v(0.085, 1.31, 0.15),
-            "coatleft" => v(0.154, 1.133, 0.105),
-            "coatright" => v(-0.154, 1.133, 0.105),
-            "shortleft" => v(0.187, 0.927, 0.046),
-            "shortright" => v(-0.187, 0.927, 0.046),
-            "shortback" | "bag" => v(-0.072, 1.015, -0.151),
-            "sideleft" => v(0.181, 1.17, -0.158),
-            "sideright" | "strap" => v(-0.181, 1.17, -0.158),
-            _ => v(-0.082, 1.073, 0.159),
-        }
-    }
-
+    // Place the bag and brace on its rim before the normal foot IK pass.
+    // Re-target the working hand afterwards against the final head transform.
     pub fn pose(self, rig: &Rig, pose: &mut Pose, look: Outfit, ground: f32) {
-        let Some(a) = look.adventure else { return };
         if self.quick() {
-            let t = self.time / QUICK;
-            let weight = ease(0., 0.24, t) - ease(0.82, 1., t);
-            let side = if self.left() { 1. } else { -1. };
-            if self.action.slot == "hose" {
-                rig.glance(pose, -0.26 * weight, -0.32 * weight);
-                return;
-            }
-            rig.glance(
-                pose,
-                side * 0.16 * weight,
-                -0.29 * weight + 0.38 * self.lift(),
-            );
-            let g = rig.globals(pose);
-            let point = |name, pos| {
-                rig.names
-                    .iter()
-                    .position(|n| n == name)
-                    .map_or(pos, |i| (g[i] * rig.inverse_bind[i]).transform_point3(pos))
-            };
-            let pocket = if self.action.slot == "pocket" && a.bag.capacity == 2000 {
-                a.flask_anchor(side)
-            } else {
-                self.pocket()
-            };
-            let src = point(
-                if pocket.y < 1.05 {
-                    "pelvis"
-                } else {
-                    "spine_03"
-                },
-                pocket,
-            );
-            let dest = if self.action.consuming {
-                point("Head", v(side * 0.025, 1.568, 0.208))
-            } else {
-                point("spine_03", v(side * 0.23, 1.206, 0.32))
-            };
-            let lift = self.lift();
-            let arc = (std::f32::consts::PI * lift).sin();
-            rig.reach_pocket(
-                pose,
-                self.left(),
-                src.lerp(dest, lift) + v(side * 0.185, 0.015, 0.118) * arc,
-                weight,
-            );
+            self.contact(rig, pose, look);
             return;
         }
-
+        let Some(a) = look.adventure else { return };
         let arc = self.travel();
         let grip = ease(0.13, 0.33, arc);
         let down = ease(0.47, 0.94, arc);
         let open = self.open();
         let lift = self.lift();
-        let seek = open * (1. - ease(1.4, 1.82, self.inside()));
+        let seek = open * (1. - lift);
         let wave = (self.inside() * 9.).sin() * seek;
+        // Both hands return to the same neutral handles between pockets,
+        // even if the next item requires switching hands.
+        let mut working = 1_f32;
+        if self.transition.start != Edge::Back {
+            working *= ease(0., 0.48, self.inside());
+        }
+        if self.transition.end != Edge::Back {
+            working *= ease(0., 0.48, self.remaining());
+        }
         let height = a.bag.height();
         let reach = ease(0., 0.18, arc);
         // The camp pose reaches down to a tent peg. Keep the face clear
         // of a raised lid, especially on the expedition model.
-        rig.apply_posture(pose, 0., (6. + height * 12.) * down);
+        // Come upright to swallow, then lean back over the pocket to zip it.
+        let rise = if self.action.consuming {
+            18. * lift
+        } else {
+            0.
+        };
+        rig.apply_posture(pose, 0., (6. + height * 12.) * down + rise);
         rig.pack_shelter(pose, 0.88 * down, reach, |back| {
             let bag = self.destination(back, height, ground);
             let rim = bag.transform_point3(match self.action.slot {
-                "rear" | "strap" => v(0., 1.33, -0.228 - a.bag.capacity as f32 * 0.0000016),
+                "rear" | "strap" => v(0., 1.33, a.bag.rear(look.load.bag) - 0.01),
                 "sideleft" => v(0.157, 1.33, -0.155),
                 "sideright" => v(-0.157, 1.33, -0.155),
                 _ => v(0., a.bag.top(), -0.155),
@@ -240,51 +243,20 @@ impl Motion {
                 let strap = bag.transform_point3(v(s * 0.129, 1.393, 0.143));
                 let handle = bag.transform_point3(v(s * 0.122, a.bag.top() - 0.02, -0.152));
                 let follow = strap.lerp(handle, ease(if s > 0. { 0.4 } else { 0.52 }, 0.8, arc));
-                let work = if s > 0. {
-                    rim + v(0.127, 0.039, 0.014)
+                let work = if s != self.side() {
+                    rim + v(s * 0.127, 0.039, 0.014)
                 } else {
-                    let zip = rim + v(-0.117 + 0.193 * open, 0.047, -0.028);
-                    let search = rim + v(-0.042 + 0.055 * wave, -0.032 + 0.041 * wave.abs(), 0.);
-                    let use_item = if self.action.consuming {
-                        back.transform_point3(v(-0.056, 1.568, 0.225))
-                    } else {
-                        rim + v(-0.123, 0.202, -0.067)
-                    };
-                    zip.lerp(search, open).lerp(use_item, lift)
+                    let zip = rim + v(s * (0.117 - 0.193 * open), 0.047, -0.028);
+                    let search =
+                        rim + v(s * (0.042 - 0.055 * wave), -0.032 + 0.041 * wave.abs(), 0.);
+                    zip.lerp(search, open)
                 };
-                set_down.lerp(follow, grip).lerp(work, ease(0.82, 1., arc))
+                set_down
+                    .lerp(follow, grip)
+                    .lerp(work, working * ease(0.82, 1., arc))
             })
         });
-        rig.glance(pose, 0., -0.42 * down + 0.44 * lift);
-    }
-
-    pub fn prepare(self, look: &mut Outfit) {
-        let Some(a) = look.adventure.as_mut() else {
-            return;
-        };
-        let mut item = Article::default();
-        if self.action.slot != "hose" && !a.hands.iter().any(|h| h.id == self.action.id) {
-            if let Some((id, kind, capacity)) = Pack::public_model(self.action.id) {
-                item = Article { id, kind, capacity };
-                // A tool being lifted from the loops must not remain visible
-                // on the back of the bag at the same time.
-                if self.lift() > 0. {
-                    for attached in [
-                        &mut a.strapped_spikes,
-                        &mut a.strapped_poles,
-                        &mut a.strapped_axe,
-                    ] {
-                        if *attached == id {
-                            *attached = "";
-                        }
-                    }
-                }
-            }
-        }
-        a.handling = Some(Details {
-            item,
-            opening: if self.quick() { "" } else { self.action.slot },
-        });
+        rig.glance(pose, 0., -0.42 * down * (1. - lift));
     }
 }
 
@@ -311,87 +283,13 @@ impl Motion {
         joints: &mut [[f32; 16]; JOINTS],
         ground: impl Fn(f32, f32) -> f32,
     ) {
-        let Some(a) = look.adventure else { return };
-        let Some(details) = a.handling else { return };
         let back = Mat4::from_cols_array(&joints[BAG]);
-        let lift = self.lift();
-        let hand = usize::from(!self.quick() || !self.left());
-        let s = if hand == 0 { 1. } else { -1. };
-        let palm = Mat4::from_cols_array(&joints[wardrobe.hands[hand]]).transform_point3(v(
-            s * 0.815,
-            1.416,
-            -0.062,
-        ));
-        if self.quick()
-            && !details.item.id.is_empty()
-            && a.pockets.iter().any(|p| p.id == details.item.id)
-        {
-            let at = back.transform_point3(a.flask_anchor(s));
-            joints[ITEM] = Mat4::from_rotation_translation(
-                Quat::from_mat4(&back)
-                    .normalize()
-                    .slerp(Quat::from_rotation_x(-1.35), lift),
-                at.lerp(palm, ease(0., 0.4, lift)),
-            )
-            .to_cols_array();
-        } else {
-            // Pinch the edge of a small wrapper, leaving its face above
-            // the fingers. Orient it towards the outside of the working arm.
-            let (turn, offset) = match details.item.kind {
-                "food" | "care" | "battery" => (
-                    Quat::from_rotation_y(s * 1.03) * Quat::from_rotation_z(-0.2 * s),
-                    v(s * 0.037, 0.037, 0.015),
-                ),
-                "bottle" if self.action.consuming => {
-                    (Quat::from_rotation_x(-1.42 * lift), Vec3::ZERO)
-                }
-                "axe" | "poles" => (Quat::from_rotation_z(s * 1.1), Vec3::ZERO),
-                _ => (Quat::from_rotation_y(s * 0.74), Vec3::ZERO),
-            };
-            let reach = if self.quick() {
-                self.time / QUICK
-            } else {
-                self.inside()
-            };
-            let show = if self.quick() {
-                ease(0.21, 0.29, reach) - ease(0.76, 0.84, reach)
-            } else {
-                let (take, replace) = if self.action.stowing {
-                    (self.remaining(), reach)
-                } else {
-                    (reach, self.remaining())
-                };
-                ease(1.38, 1.65, take) * ease(0.71, 0.95, replace)
-            };
-            joints[ITEM] = Mat4::from_scale_rotation_translation(
-                Vec3::splat(show.max(0.0001)),
-                turn,
-                palm + offset,
-            )
-            .to_cols_array();
-        }
+        self.props(wardrobe, look, joints);
         if self.quick() {
-            // Carry both pole grips in the other hand during the reach.
-            // Keep the other shaft on its original walking cycle.
-            if self.action.slot != "hose"
-                && (!a.poles.is_empty()
-                    || (!a.hands[hand].id.is_empty() && a.hands[hand].id != self.action.id))
-            {
-                let reach = self.time / QUICK;
-                let w = ease(0., 0.17, reach) - ease(0.84, 1., reach);
-                let from = Mat4::from_cols_array(&joints[LEFT + hand]);
-                let to = Mat4::from_cols_array(&joints[LEFT + 1 - hand]);
-                let at = from
-                    .w_axis
-                    .truncate()
-                    .lerp(to.w_axis.truncate() + v(s * 0.045, 0., 0.02), w);
-                let rot = Quat::from_mat4(&from)
-                    .normalize()
-                    .slerp(Quat::from_mat4(&to).normalize(), w);
-                joints[LEFT + hand] = Mat4::from_rotation_translation(rot, at).to_cols_array();
-            }
             return;
         }
+        let Some(a) = look.adventure else { return };
+        let Some(details) = look.handling else { return };
         let arc = self.travel();
         let bag = self.destination(back, a.bag.height(), ground(0.035, 0.615));
         joints[BAG] = bag.to_cols_array();
@@ -402,7 +300,7 @@ impl Motion {
         .to_cols_array();
         let (hinge, turn) = match details.opening {
             "rear" | "strap" => (
-                v(0., 1.164, -0.235),
+                v(0., 1.164, a.bag.rear(look.load.bag) - 0.01),
                 Quat::from_rotation_x(-0.88 * self.open()),
             ),
             "sideleft" | "sideright" => (
@@ -416,7 +314,11 @@ impl Motion {
                 ),
             ),
             _ => (
-                v(0., a.bag.top() - 0.077, -0.057),
+                v(
+                    0.,
+                    a.bag.top() - 0.077,
+                    a.bag.lid_z() + 0.87 * a.bag.depth(look.load.bag),
+                ),
                 Quat::from_rotation_x(1.17 * self.open()),
             ),
         };
@@ -429,16 +331,9 @@ impl Motion {
             if a.poles.is_empty() && a.hands[i].id.is_empty() {
                 continue;
             }
-            if self.action.stowing && a.hands[i].id == self.action.id && a.hands[i].kind != "axe" {
-                let transfer = ease(0.55, 0.96, arc);
-                let from = Mat4::from_cols_array(&joints[LEFT + i]).w_axis.truncate();
-                let scale = 1. - ease(1.7, 2.52, self.inside());
-                joints[LEFT + i] = Mat4::from_scale_rotation_translation(
-                    Vec3::splat(scale.max(0.0001)),
-                    Quat::IDENTITY,
-                    from.lerp(palm, transfer),
-                )
-                .to_cols_array();
+            if details.carries(a.hands[i].id)
+                || (!details.second.id.is_empty() && i != details.hand)
+            {
                 continue;
             }
             let held = Mat4::from_cols_array(&joints[LEFT + i]);

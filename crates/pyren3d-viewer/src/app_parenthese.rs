@@ -119,14 +119,18 @@ impl App {
     pub(super) fn dawn_camera(&mut self) {
         let Some(d) = &self.dawn else { return };
         use crate::parenthese::Tale;
+        // A crown can reach the lens even with its trunk well below it.
+        // Mark only guided shots, leaving the free camera and races alone.
+        if let Some(gpu) = &mut self.gpu {
+            gpu.vegetation.runner_fade[3] = 2.;
+        }
         if let Story::Tale(k) = d.story {
-            self.gpu.vegetation.runner_fade[3] = 2.;
             let reduced = super::app_map::reduced_motion();
             let t = d.seconds();
             let (position, yaw, pitch, fov) = if k == Tale::Christmas {
                 let ground = |p: glam::Vec2| {
                     self.refuge_state.surface(
-                        &self.gpu.buildings.sites,
+                        super::app_refuges::sites(self.gpu.as_ref()),
                         p.x,
                         p.y,
                         self.trail_ground_at(p.x as f64, p.y as f64) as f32,
@@ -245,7 +249,6 @@ impl App {
                 pitch_deg: pitch.clamp(-85., 85.) as f32,
                 fov_y_deg: 61.,
             };
-            self.gpu.vegetation.runner_fade[3] = 2.;
             return;
         }
         let t = d.time;
@@ -278,15 +281,11 @@ impl App {
                 pitch_deg: tilt as f32,
                 fov_y_deg: 55.,
             };
-            self.gpu.vegetation.runner_fade[3] = 2.;
             return;
         }
         if d.story == Story::Dream {
             x += d.dream_target_east() as f32;
         }
-        // A crown can reach the lens even with its trunk well below it.
-        // Mark only guided shots, leaving the free camera and races alone.
-        self.gpu.vegetation.runner_fade[3] = 2.;
         let reduced = super::app_map::reduced_motion();
         // Look back at the lit hut, turn south, then rise over the switchbacks.
         // The last shot descends to seated eye height before drawing away.

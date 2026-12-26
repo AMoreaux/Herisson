@@ -746,6 +746,11 @@ function guardian(s, trips, choice, easy, detail) {
     <p>${esc(tip)}</p>
     ${localLinks.length ? actions(...localLinks) : ""}
     ${s.here.guarded ? climbingLoan(s.journey.schoolKit) : ""}
+    ${s.here.guarded && !s.store ? `<details class="av-school">
+      <summary>École de montagne · Alpinisme et parapente</summary>
+      <p>Parcours fictifs, matériel fourni et records locaux. L’exercice ne modifie ni ton sac ni tes succès. Si ta partie est en cours, le temps continue de passer au refuge.</p>
+      ${actions(button("practice", "Alpinisme", "alpinisme"), button("practice", "Parapente", "parapente"))}
+    </details>` : ""}
     <h4>Progression</h4>
     ${note((last ? "Dernière étape · " + num(last.ascentM) + " m de D+. " : "") + "Le D+ améliore ton aptitude en montée. Tes progrès s’appliquent après une nuit.")}
     ${actions(button("athlete", "Mes rangs"), button("animals", "Faune"))}

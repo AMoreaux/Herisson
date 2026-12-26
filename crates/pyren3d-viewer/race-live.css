@@ -244,6 +244,27 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
   position: relative;
   color: var(--orange);
 }
+/* The tactical layer has its own canvas, independent of the 3D viewport. */
+.tv-map-tools,
+html[data-render-mode="2d"] .tv-stage .tv-cameras :is(.tv-view, .mobile-centre, #rh-center) {
+  display: none;
+}
+html[data-render-mode="2d"] .tv-map-tools { display: flex; }
+html[data-render-mode="2d"] .tv-stage .race-map { touch-action: none; }
+html[data-render-mode="2d"] :is(#home, #solo-results) .tv-stage .tv-cameras { display: flex; }
+@media (max-width: 970px) {
+  html[data-render-mode="2d"] :is(#home, #solo-results) .tv-stage .tv-cameras { inset: 70px 10px auto auto; }
+  html[data-render-mode="2d"] .tv-cameras [data-sound] span { display: none; }
+  html[data-render-mode="2d"] .tv-cameras [data-sound][aria-checked=true] { color: var(--orange); }
+  /* Keep the map above the runner's collapsible controls when filming stops. */
+  html[data-render-mode="2d"] body[data-mobile] #home .is-live[data-screen=run]:is([data-panel=low], [data-panel=mid]) {
+    grid-template-rows: 68px minmax(0, 1fr) auto auto;
+    & .tv-stage { display: block; overflow: hidden; }
+    & .tv-rail { grid-row: 3; max-height: calc(100dvh - 137px - env(safe-area-inset-bottom)); }
+    & .tv-mobile { grid-row: 4; }
+    &[data-panel=mid] .race-chart { display: none; }
+  }
+}
 :is(#home, #solo-live, #solo-results) .tv-cameras svg {
   width: 20px;
   height: 20px;
@@ -284,6 +305,13 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
   background: #ffffff10;
 }
 :is(#home, #solo-live, #solo-results) .tv-cameras :is(select, button):enabled:hover { background: #ffffff20; }
+:is(#home, #solo-live, #solo-results) .tv-cameras [data-map-control] {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+  font-size: 21px;
+}
 .tv-cameras :focus-visible { outline: 2px solid white; outline-offset: 1px; }
 .tv-cameras [data-sound] span {
   width: 34px;

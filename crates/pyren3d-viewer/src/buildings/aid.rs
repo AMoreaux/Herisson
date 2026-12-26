@@ -389,57 +389,27 @@ fn counter(w: Wing, m: &mut Model, fruit: bool) {
         INK,
     );
 
-    // Water coolers with lids and taps, rows of cups and a crate of fruit.
+    // The countertop is 87 cm above the local platform, including on slopes.
     for (z, color) in [(-1.36, ORANGE), (1.36, [38, 123, 192, 7])] {
-        let jug = [
-            (0.87, 0.19, -32., WHITE),
-            (0.91, 0.21, 0., WHITE),
-            (1.33, 0.21, 0., color),
-            (1.38, 0.23, 0., WHITE),
-            (1.43, 0.225, 39., WHITE),
-            (1.45, 0.17, 89., WHITE),
-        ]
-        .map(|(h, r, a, c)| (h, r, r, r, a, c));
-        sleeve(w, out, vec3(2.73, 0., z), &jug);
-        w.slab(out, vec3(2.47, 0.99, z), vec3(0.11, 0.07, 0.08), INK);
-    }
-    for i in 0..7 {
-        for z in [-0.99, 0.31] {
-            let c = vec3(2.44, 0.87, z + 0.115 * i as f32);
-            for j in 0..8 {
-                let rim = |n| {
-                    let (s, c) = (n as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
-                    vec3(c, 0., s)
-                };
-                let (a, b) = (rim(j), rim(j + 1));
-                w.face(
-                    out,
-                    &[
-                        c + a * 0.032,
-                        c + b * 0.032,
-                        c + b * 0.046 + Y * 0.115,
-                        c + a * 0.046 + Y * 0.115,
-                    ],
-                    a,
-                    WHITE,
-                );
+        let start = m.detail.len();
+        w.furnish(m, vec3(2.73, 0.87, z), crate::blender::DISPENSER);
+        for vertex in &mut m.detail[start..] {
+            if vertex.finish[3] == 1 {
+                vertex.finish = color;
             }
         }
     }
-    if !fruit {
-        return;
-    }
-    w.slab(out, vec3(2.65, 0.925, 0.), vec3(0.54, 0.11, 0.45), TIMBER);
-    for i in 0..4 {
-        for j in 0..3 {
-            let p = vec3(2.46 + 0.125 * i as f32, 1., -0.13 + 0.13 * j as f32);
-            let fruit = if (i + j) % 3 == 0 {
-                ORANGE
-            } else {
-                [255, 197, 47, 7]
-            };
-            w.slab(out, p, vec3(0.098, 0.092, 0.105), fruit);
+    for i in 0..7 {
+        for z in [-0.99, 0.31] {
+            w.furnish(
+                m,
+                vec3(2.44, 0.87, z + 0.115 * i as f32),
+                crate::blender::CUP,
+            );
         }
+    }
+    if fruit {
+        w.furnish(m, vec3(2.65, 0.87, 0.), crate::blender::CRATE);
     }
 }
 

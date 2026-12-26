@@ -20,12 +20,13 @@ Utiliser Rust stable avec les composants du [toolchain](rust-toolchain.toml), No
 
 ## Choisir les contrôles selon la modification
 
-Depuis la racine, reprendre les commandes des jobs `tests`, `benchmarks`, `competition`, `adventure` et `site` de la [CI](.github/workflows/ci.yml). Cette sélection aide à cibler les tests locaux.
+Depuis la racine, reprendre les commandes des [jobs sélectionnés](scripts/ci_jobs.py) dans la [CI](.github/workflows/ci.yml). Cette sélection aide à cibler les tests locaux.
 
 | Périmètre | Commandes |
 | --- | --- |
 | Rust | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` |
 | Navigateur | `node --test crates/pyren3d-viewer/*.test.mjs`, `cargo clippy --target wasm32-unknown-unknown -p pyren3d-viewer -- -D warnings`, `(cd crates/pyren3d-viewer && trunk build --release)` |
+| Interactions | Après installation des [navigateurs de test](docs/aventure-recette.md), `node --test scripts/viewer-controls.test.mjs` et `node scripts/bench-adventure-mobile.cjs`. |
 | Modèle de course | `python3 -B scripts/validation/test_score.py` puis `python3 -B scripts/validation/score.py` |
 | Compétition | Après installation npm, `cargo build --release --bin aneto`, `bash scripts/build-aneto-140.sh`, `bash scripts/build-aneto-171.sh` puis `node --test server/*.test.mjs` |
 | Aventure | Avec les tuiles de la Maladeta et PostgreSQL, suivre les [contrôles de non-régression](docs/aventure-recette.md#contrôles-de-non-régression). |

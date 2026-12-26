@@ -77,6 +77,12 @@ La montée, la descente et l’endurance suivent le [même calcul au point près
 
 Le sélecteur de caméra affiche la vue active. Sur ordinateur, **Auto** alterne les angles, **Immersion** suit le coureur, **Drone** prend de la hauteur et **Tactique** affiche la carte. Sur téléphone, choisis **Carte**, **Drone** ou **Immersive**. La cible recentre la vue sur le coureur.
 
+En 3D, suis ton dossard pour le voir sortir sa flasque, boire, manger ou préparer un mélange. Le geste commence quand le journal confirme l’action, en direct ou au passage de l’événement dans le replay. Le coureur peut aussi régler sa frontale ou manipuler sa veste, ses bâtons, ses crampons et son piolet.
+
+Pour un autre dossard, seul le remplissage confirmé dans le journal public déclenche un geste de ravitaillement. Si les flasques sont déjà pleines, une pause pour boire une tasse, manger ou se reposer apparaît comme un simple arrêt. Les prises personnelles restent privées. Les anciens journaux indiquent aussi un simple arrêt lorsque le motif reste incertain.
+
+Le replay solo utilise les prises et remplissages consignés dans le bilan. Si le produit précis manque, le coureur utilise un objet générique. Les gestes gardent leur durée réelle, même en accéléré. Une courte file conserve jusqu’à quatre actions en attente. La pause fige les mains. Déplacer le curseur ou changer de dossard efface les gestes en cours et en attente. La réduction des animations les désactive.
+
 Le bouton haut-parleur active ou coupe les pas et la respiration. Ces sons sont coupés par défaut. Changer de vue ne modifie pas ce réglage. **Pas** et **Respiration** règlent chaque piste séparément. Mettre le replay en pause ou déplacer le curseur coupe immédiatement les deux pistes. Reprendre la lecture les relance au rythme réel des gestes.
 
 La trace publique ne contient ni le sol détaillé ni la réserve d’effort des autres joueurs. Le son des pas évoque la roche à partir de 2 200 m ou sur une pente d’au moins 15 % en valeur absolue, et un sol souple ailleurs. Le souffle dépend de la vitesse et de la pente du dossard suivi. Seul ton propre direct tient aussi compte de ta réserve. Ces approximations sonores ne modifient pas la simulation.

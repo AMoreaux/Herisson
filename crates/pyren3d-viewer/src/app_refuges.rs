@@ -6,6 +6,8 @@
 //! Parsing, icons and the card markup are `pyren3d_terrain::refuges`; the
 //! DOM is `crate::refuges`.
 
+use std::cell::OnceCell;
+
 use glam::{Mat4, Vec3, Vec3Swizzles};
 use pyren3d_terrain::{
     marker_on_screen, marker_visible, occluded_by_ridge, refuge_card_markup, CameraMode, Refuge,
@@ -14,8 +16,11 @@ use pyren3d_terrain::{
 
 use super::{app_trail::drawn_ground, App, Camera, EYE_CLEARANCE_M, FLIGHT_FOV_DEG};
 use crate::buildings::{
-    aid, parking,
+    aid,
+    gpu::Site,
+    parking,
     walls::{Wall, Walls},
+    Model,
 };
 use crate::project::project_css;
 use crate::refuges::{self, MarkerInfo, RefugeAction};
@@ -24,11 +29,16 @@ use crate::refuges::{self, MarkerInfo, RefugeAction};
 /// least this often (fine tiles come and go).
 const REFRESH_FRAMES: u32 = 30;
 
+pub(super) fn sites(gpu: Option<&crate::gpu::Gpu>) -> &[Option<Site>] {
+    gpu.map_or(&[], |gpu| gpu.buildings.sites.as_slice())
+}
+
 pub(super) struct RefugeState {
     pub refuges: Vec<Refuge>,
     /// Anchor in the viewer frame (X east, Y up, Z north): above the roof.
     pub(super) world: Vec<Vec3>,
     pub(super) walls: Walls,
+    fallback_models: OnceCell<Vec<Option<Model>>>,
     nodes: Vec<web_sys::Element>,
     /// Ridge test per marker; `None` once the eye has moved (re-tested
     /// when the marker is on screen).
@@ -48,6 +58,7 @@ impl RefugeState {
             refuges: Vec::new(),
             world: Vec::new(),
             walls: Walls::default(),
+            fallback_models: OnceCell::new(),
             nodes: Vec::new(),
             occluded: Vec::new(),
             markers: Vec::new(),
@@ -60,20 +71,36 @@ impl RefugeState {
         }
     }
 
-    pub(super) fn surface(
-        &self,
-        sites: &[Option<crate::buildings::gpu::Site>],
-        x: f32,
-        z: f32,
-        terrain: f32,
-    ) -> f32 {
+    // Keep stairs, doors and walls available without WebGPU, including after
+    // a device loss. Only the renderer needs the mesh vertices.
+    fn model<'a>(&'a self, sites: &'a [Option<Site>], i: usize) -> Option<&'a Model> {
+        if let Some(site) = sites.get(i) {
+            return site.as_ref().map(|s| &s.model);
+        }
+        self.fallback_models
+            .get_or_init(|| {
+                self.refuges
+                    .iter()
+                    .map(|r| {
+                        let mut model = crate::buildings::model(&r.id)?;
+                        model.shell = Vec::new();
+                        model.detail = Vec::new();
+                        Some(model)
+                    })
+                    .collect()
+            })
+            .get(i)?
+            .as_ref()
+    }
+
+    pub(super) fn surface(&self, sites: &[Option<Site>], x: f32, z: f32, terrain: f32) -> f32 {
         let at = glam::vec2(x, z);
-        for (anchor, site) in self.world.iter().zip(sites) {
+        for (i, anchor) in self.world.iter().enumerate() {
             let offset = at - anchor.xz();
             if offset.length_squared() > 65. * 65. {
                 continue;
             }
-            if let Some(model) = site.as_ref().map(|s| &s.model) {
+            if let Some(model) = self.model(sites, i) {
                 if let Some(h) = model.floor(offset) {
                     return terrain.max(anchor.y - model.top - MARKER_LIFT_M + h);
                 }
@@ -136,7 +163,7 @@ impl App {
         let i = self
             .refuge_state
             .index_of(hut.id.strip_prefix("refuge:")?)?;
-        let model = &self.gpu.buildings.sites[i].as_ref()?.model;
+        let model = self.refuge_state.model(sites(self.gpu.as_ref()), i)?;
         let base = self.refuge_state.world[i] - Vec3::Y * (model.top + MARKER_LIFT_M);
         let (door, normal) = model.entrance?;
         let eye = self.camera.position - base;
@@ -151,7 +178,9 @@ impl App {
 
     fn install_refuges(&mut self, list: Vec<Refuge>) {
         crate::overlay::set_search_refuges(&list);
-        self.gpu.install_buildings(&list);
+        if let Some(gpu) = &mut self.gpu {
+            gpu.install_buildings(&list);
+        }
         let state = &mut self.refuge_state;
         state.nodes = refuges::create_markers(&list);
         state.world = list
@@ -161,26 +190,29 @@ impl App {
                 Vec3::new(east as f32, self.elevation_min, north as f32)
             })
             .collect();
-        state.walls.0.clear();
-        if list.iter().any(|r| r.id == "way/63820853") {
-            state.walls.0.extend(
+        state.refuges = list;
+        state.fallback_models = OnceCell::new();
+        let mut walls = Walls::default();
+        if state.refuges.iter().any(|r| r.id == "way/63820853") {
+            walls.0.extend(
                 parking::vehicles().map(|(wing, _)| Wall::new(parking::origin().as_dvec2(), wing)),
             );
         }
-        for (site, anchor) in self.gpu.buildings.sites.iter().zip(&state.world) {
-            if let Some(site) = site {
-                state.walls.0.extend(
-                    site.model
+        let sites = sites(self.gpu.as_ref());
+        for (i, anchor) in state.world.iter().enumerate() {
+            if let Some(model) = state.model(sites, i) {
+                walls.0.extend(
+                    model
                         .wings
                         .iter()
                         .map(|&wing| Wall::new(anchor.xz().as_dvec2(), wing)),
                 );
             }
         }
-        state.occluded = vec![None; list.len()];
-        state.markers = vec![MarkerInfo::default(); list.len()];
+        state.walls = walls;
+        state.occluded = vec![None; state.refuges.len()];
+        state.markers = vec![MarkerInfo::default(); state.refuges.len()];
         state.occlusion_eye = Vec3::splat(f32::NAN);
-        state.refuges = list;
         state.loaded = true;
         // A saved GPS can resume before the refuge catalogue arrives.
         if let Some(line) = self.trail.walk.resume_line(&self.trail.free) {
@@ -207,16 +239,18 @@ impl App {
                 at.y.into(),
             )
         };
-        for (i, p) in self.refuge_state.world.iter_mut().enumerate() {
-            let at = p.xz();
+        let sites = sites(self.gpu.as_ref());
+        let state = &mut self.refuge_state;
+        for i in 0..state.world.len() {
+            let at = state.world[i].xz();
             if let Some(ground) = sample(at) {
-                let roof = self.gpu.buildings.sites[i].as_ref().map_or(ground, |s| {
-                    s.model.base_height(ground, |offset| sample(at + offset)) + s.model.top
+                let roof = state.model(sites, i).map_or(ground, |model| {
+                    model.base_height(ground, |offset| sample(at + offset)) + model.top
                 });
                 let height = roof + MARKER_LIFT_M;
-                if p.y != height {
-                    p.y = height;
-                    self.refuge_state.occluded[i] = None;
+                if state.world[i].y != height {
+                    state.world[i].y = height;
+                    state.occluded[i] = None;
                 }
             }
         }
@@ -245,6 +279,9 @@ impl App {
     }
 
     pub(super) fn buildings_frame(&mut self, view_proj: Mat4, runner: Option<Vec3>) {
+        if self.gpu.is_none() {
+            return;
+        }
         let station = runner.and_then(|foot| {
             let (trace, fruit) = self.race_station()?;
             if foot.xz().distance(trace[2].into()) >= 240. {
@@ -253,18 +290,6 @@ impl App {
             aid::Layout::new(trace, fruit, |p| {
                 self.trail_ground_at(p.x.into(), p.y.into()) as f32
             })
-        });
-        self.gpu.set_station(station);
-        let stride = self.relief.stride();
-        self.gpu.set_parking(self.camera.position, |p| {
-            drawn_ground(
-                &self.layout,
-                &self.heights,
-                &self.trail.drawn,
-                stride,
-                p.x.into(),
-                p.y.into(),
-            )
         });
         let cave = self
             .dawn
@@ -280,9 +305,22 @@ impl App {
                 );
                 (p, base, Vec3::from_array(self.trail.feet.map(|x| x as f32)))
             });
-        self.gpu.set_cave(cave);
-        self.gpu.buildings.prepare(
-            &self.gpu.queue,
+        let Some(gpu) = &mut self.gpu else { return };
+        gpu.set_station(station);
+        let stride = self.relief.stride();
+        gpu.set_parking(self.camera.position, |p| {
+            drawn_ground(
+                &self.layout,
+                &self.heights,
+                &self.trail.drawn,
+                stride,
+                p.x.into(),
+                p.y.into(),
+            )
+        });
+        gpu.set_cave(cave);
+        gpu.buildings.prepare(
+            &gpu.queue,
             view_proj,
             self.camera.position,
             // The film camera may look past the walker. Only chase cameras
@@ -290,8 +328,9 @@ impl App {
             runner.filter(|_| self.dawn.is_none()),
             &self.refuge_state.world,
         );
-        self.gpu.headlamps = Default::default();
-        if self.gpu.lighting.elevation_deg < 2.3 && self.race.is_none() && !self.gpu.overview {
+        gpu.headlamps = Default::default();
+        if gpu.lighting.elevation_deg < 2.3 && self.race.is_none() && !gpu.overview {
+            let still = gpu.cover[3] == 0.;
             let eye = self.camera.position;
             let mut lights = Vec::new();
             self.headlamps(eye, &mut lights);
@@ -389,7 +428,7 @@ impl App {
                 }
             }
             if self.discovery_active() {
-                let time = if self.gpu.cover[3] == 0. {
+                let time = if still {
                     0.
                 } else {
                     (self.last_time / 1000.) as f32
@@ -409,18 +448,17 @@ impl App {
                 }
                 self.meadow_lights(time, &mut lights);
             }
-            self.gpu
-                .buildings
-                .night_lights(&self.gpu.queue, eye, &mut lights);
+            if let Some(gpu) = &mut self.gpu {
+                gpu.buildings.night_lights(&gpu.queue, eye, &mut lights);
+            }
         }
     }
 
     fn headlamps(&mut self, eye: Vec3, lights: &mut Vec<[f32; 4]>) {
+        let walking = self.walking_landscape();
+        let Some(gpu) = &mut self.gpu else { return };
         if let Some(a) = self.trail.adventure.as_ref().filter(|a| {
-            self.walking_landscape()
-                && self.dawn.is_none()
-                && !a.book.indoors
-                && a.tent_seconds().is_none()
+            walking && self.dawn.is_none() && !a.book.indoors && a.tent_seconds().is_none()
         }) {
             let eyes = self.trail.eye_pitch.is_some();
             let local = if self.trail.free.swimming
@@ -443,7 +481,7 @@ impl App {
                     if eyes { None } else { a.head },
                 )
             };
-            self.gpu.headlamps = crate::adventure_headlamps::prepare(
+            gpu.headlamps = crate::adventure_headlamps::prepare(
                 local,
                 &mut self.mp.lamps,
                 eye,
@@ -472,7 +510,7 @@ impl App {
             .seat
             .as_ref()
             .map_or_else(|| self.scene_unix_ms(), |s| s.time_ms);
-        let activity = fireflies::activity(stamp, self.gpu.lighting.elevation_deg, weather);
+        let activity = fireflies::activity(stamp, self.sun_light().elevation_deg, weather);
         let meadow = |p: glam::Vec2| {
             let (x, z) = (p.x as f64, p.y as f64);
             let flags = areas.flags_at(x, z);
@@ -491,10 +529,9 @@ impl App {
     /// the refuge card. Use the normal interruptible flight from search.
     pub(super) fn refuge_view(&self, index: usize) -> Camera {
         let anchor = self.refuge_state.world[index];
-        let Some(site) = self.gpu.buildings.sites[index].as_ref() else {
+        let Some(m) = self.refuge_state.model(sites(self.gpu.as_ref()), index) else {
             return super::viewpoint_for(anchor);
         };
-        let m = &site.model;
         // On wide screens the 356 px card opens on the right. Aim a
         // little to that side. Narrow screens put it below the building.
         let wide = self.canvas.client_width() >= 960;

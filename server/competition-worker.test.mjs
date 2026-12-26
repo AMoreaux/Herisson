@@ -33,6 +33,20 @@ function setup(t, { engine = 180, timeoutMs, failFirstLaunch = false } = {}) {
   return { worker, processes };
 }
 
+test("only the current worker can confirm an actual refill and old replies stay readable", async t => {
+  for (const engine of [140, 171, 180]) {
+    const { worker, processes } = setup(t, { engine });
+    const first = worker.run(request, rows);
+    const [proc] = processes;
+    proc.reply(live);
+    assert.deepEqual(await first, live);
+    const receipt = worker.run(request, rows);
+    proc.reply({ ...live, aidRefilled: true });
+    if (engine === 180) assert.equal((await receipt).aidRefilled, true);
+    else await assert.rejects(receipt, unavailable);
+  }
+});
+
 test("a worker starts lazily and resends the profile only when the route changes", async t => {
   const { worker, processes } = setup(t, { engine: 140 });
   assert.equal(processes.length, 0);
@@ -188,6 +202,7 @@ test("a matching engine alone cannot authorize an incomplete or unrelated reply"
   for (const [options, reply] of [
     [{}, { status: "running" }],
     [{}, { ...live, time: 4 }],
+    [{}, { ...live, aidRefilled: "yes" }],
     [{}, { ...live, trace: [{ private: true }] }],
     [{}, { ...live, checkpoint: { at: 5, revision: 1, version: 2, data: "private" } }],
     [{}, { ...live, private: "not a bib field" }],
