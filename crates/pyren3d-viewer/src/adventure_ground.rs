@@ -141,7 +141,16 @@ mod tests {
         let (q, w) = step(0.18, &mut b, true).unwrap();
         assert!(w > a && (p - q - Vec3::Z * 0.18).length() < 1e-5);
         assert!(step(1., &mut b, false).is_none());
-        let rock = Stone::block(Vec3::new(-1.5, 0.34, 0.45), 2.1, 1, 0.62, true);
+        // The shoulder of the first block lies 75 cm from the arm root.
+        // A closer block higher on the slope is within reach.
+        let far = Stone::block(Vec3::new(-1.5, 0.34, 0.45), 2.1, 1, 0.62, true);
+        assert!(b
+            .advance(0.06, Mat4::IDENTITY, &[far], false, |_, _| 0.)
+            .is_none());
+        let rock = Stone {
+            base: Vec3::new(-1.355, 0.505, 0.39),
+            ..far
+        };
         assert!(
             b.advance(0.06, Mat4::IDENTITY, &[rock], false, |_, _| 0.)
                 .unwrap()
