@@ -1649,7 +1649,7 @@ function init() {
         if (e.code === "KeyO" || e.code === "KeyB") kit.close();
         return;
       }
-      if (e.target.closest?.("#feedback")) return;
+      if (e.target.closest?.("#feedback, #prairie-climb")) return;
       if (e.key === "Escape" && !by("rh-view-list").hidden) {
         e.preventDefault();
         e.stopImmediatePropagation();

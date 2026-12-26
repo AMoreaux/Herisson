@@ -40,6 +40,54 @@ const command = (op, extra = {}) => {
   return response;
 };
 export { command as adventureCommand };
+
+// The game can hold the ordinary pitch between moves. Only the simulation
+// advances position, checks gear and records effort, incidents and rewards.
+export function prairieAvailable(s) {
+  const j = s?.journal, r = j?.rock;
+  return !!(s?.adventure && !s.paused && !s.fall && j?.size === 1 && !j.waiting &&
+    !j.incident && !j.distress && !j.busy && !j.rest && !j.camp && !j.room &&
+    r?.id === "prairie" && !r.closure && r.action === "rest" && r.section === 0 &&
+    j.entryEquipped && !r.manual);
+}
+
+export function prairieSession(mount, send = command) {
+  send("rock", { rock: "climb", manual: true });
+  let active = true, dispose;
+  function exit(status) {
+    if (!active) return;
+    active = false;
+    try { send("manual-pitch", { exit: status }); }
+    catch { /* The pitch or the Aventure session already ended. */ }
+  }
+  function interrupt() {
+    exit("interrupt");
+    dispose?.();
+  }
+  try {
+    dispose = mount({
+      adventure: true,
+      onProgress(fraction) {
+        if (!active || !Number.isFinite(fraction)) return;
+        try { send("manual-pitch", { fraction }); }
+        catch { interrupt(); }
+      },
+      onExit: exit,
+    });
+  } catch (error) {
+    exit("interrupt");
+    throw error;
+  }
+  return s => {
+    const j = s?.journal, r = j?.rock;
+    if (active && (!s?.adventure || s.paused || s.fall || j?.size !== 1 || j.waiting ||
+      j.incident || j.distress || j.busy || j.rest || j.camp || j.room ||
+      !r?.manual || r.id !== "prairie" || r.closure ||
+      !(r.action === "climb" || (r.action === "rest" && r.section === 0)))) interrupt();
+    return active;
+  };
+}
+
 const heading = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
 const book =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4a2 2 0 0 1 2-2h12v17H7a2 2 0 0 0 0 4h12M5 4v17m3-8 3-5 2 3 1-1 2 3H8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';
@@ -1547,6 +1595,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
     }
   });
   const wall = document.createElement("dialog");
+  let manualPitch;
   wall.className = "av-dialog";
   wall.id = "av-wall";
   wall.setAttribute("aria-labelledby", "av-wall-title");
@@ -1591,6 +1640,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
         partners.map(p => `<button data-assure="${esc(p.id)}">Assurer ${esc(p.name)}</button>`).join("")}` : ""}
       <p data-ascent-belay role="status" ${r.belayedAscent ? "" : "hidden"}>Assurage confirmé pour la montée.</p>
       <p class="av-notice" role="status" hidden></p></div>
+      ${prairieAvailable(live) ? '<button data-manual-pitch>Grimper prise par prise · 3</button>' : ""}
       ${top || closed ? "" : '<button class="av-primary" data-rock="climb">Grimper la longueur ' + (r.section + 1) + '</button>'}
       ${r.section && !r.ice && (relay || !closed) ? '<button class="av-primary" data-rock="rappel">Descendre en rappel</button>' : ""}
       ${relay || (top && !closed) ? '<button data-rock="downclimb">Désescalader</button>' : ""}
@@ -1599,10 +1649,18 @@ export function adventureDesk(stopWalk, showControls, offer) {
     wall.dataset.closure = r.closure || "";
     wall.showModal();
   }
-  wall.onclick = e => {
+  wall.onclick = async e => {
     const button = e.target.closest("button");
     if (!button) return;
     try {
+      if (button.hasAttribute("data-manual-pitch")) {
+        button.disabled = true;
+        const { mountClimb } = await import("./climbing/game.js");
+        if (!wall.open || !button.isConnected) return;
+        if (!prairieAvailable(live)) throw new Error("Vérifie les conditions au pied de la voie.");
+        manualPitch = prairieSession(options => mountClimb(document.body, options));
+        compass.aim(null);
+      }
       if (button.hasAttribute("data-belay") && live.journal.size > 1) {
         window.dispatchEvent(new CustomEvent("adventure-party-gesture", { detail: { gesture: "follow" } }));
       }
@@ -1616,6 +1674,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
       }
       wall.close();
     } catch (error) {
+      button.disabled = false;
       const problem = wall.querySelector(".av-notice");
       problem.textContent = error.message;
       problem.hidden = false;
@@ -1839,6 +1898,7 @@ export function adventureDesk(stopWalk, showControls, offer) {
   return (s) => {
     const changeSession = !!live?.journal !== !!s?.journal;
     live = s;
+    if (manualPitch && !manualPitch(s)) manualPitch = null;
     updateIdle(s);
     if (candidate && (!s?.adventure || !s.journal?.campPreview)) hidePlacement();
     room(s, starter);

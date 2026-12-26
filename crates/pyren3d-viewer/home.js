@@ -116,6 +116,7 @@ export function sessionTarget(previous, target, run, liveCompetition) {
 export function destination(hash, mobile, search = "") {
   const [page, id, trace] = canonicalHash(hash).slice(1).split("/");
   if (page === "competition" && id === "nouveau") return { page, trace };
+  if (page === "escalade") return { page };
   if (page === "amis") return { page: "competitions", id };
   if (mobile && ["course", "explorer", "vallee", "aventure", "bilan"].includes(page)) return { page: "viewer", id };
   // Camera links, debug and sign-in callbacks belong to the original viewer.
@@ -197,6 +198,7 @@ export function hero({ route: r, day, weather, pending }, resume = false) {
       <a class="hm-adventure" href="#aventure">${icon("mountain")}<span>Aventure<small>${resume ? "Reprendre" : "Commencer"}</small></span></a>
       <a class="hm-prepare" href="#course">${icon("route")}<span>Sortie solo<small>Préparer ma sortie</small></span></a>
       <a class="hm-valley" href="#competitions">${icon("flag-3")}<span>Compétition<small>Voir le calendrier</small></span></a>
+      <a class="hm-climb" href="#escalade"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="5" r="2"/><path d="m3 20 4-6 4 2-1 6m-3-8 3-5 5 1 4-7M10 9 5 8 4 4m16 2-2 8 3 7"/></svg><span>Escalade<small>Rocher de la prairie</small></span></a>
       <a class="hm-valley hm-story" href="#vallee/recits"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M10 7v10l7-5z"/></svg><span>Parenthèses<small>${stories.length} récits · 3 à 10 min</small></span></a>
     </div>
   </main>`;
@@ -424,6 +426,15 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
     }
     if (document.pointerLockElement) document.exitPointerLock();
     root.removeAttribute("data-sport");
+    if (page === "escalade") {
+      root.className = "hm-climb-page";
+      root.innerHTML = '<main><div class="hm-loading" role="status">Préparation de la paroi…</div></main>';
+      const { mountClimb } = await import("./climbing/game.js");
+      if (revision !== current) return;
+      root.replaceChildren();
+      destroy = mountClimb(root, { owner: accountId(), onExit: () => { location.hash = "accueil"; } });
+      return;
+    }
     const showCompetition = linked => {
       if (revision === current) root.toggleAttribute("data-sport", linked);
     };

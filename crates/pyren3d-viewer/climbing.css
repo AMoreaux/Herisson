@@ -1,0 +1,229 @@
+/* The same full-screen dialog lives under #home or above the expedition HUD. */
+#prairie-climb {
+  --ink: #112734;
+  --glass: #0c202ddd;
+  --sun: #ffbd66;
+  --line: #ffffff30;
+  --edge: clamp(14px, 2.4vw, 42px);
+  --top: max(env(safe-area-inset-top), var(--edge));
+  --floor: max(env(safe-area-inset-bottom), var(--edge));
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #19333a;
+  color: #fff;
+  overflow: hidden;
+  overscroll-behavior: none;
+  user-select: none;
+  font: 500 15px/1.35 Inter, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+#prairie-climb * { box-sizing: border-box; }
+#prairie-climb [hidden] { display: none; }
+#prairie-climb canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+  outline: 0;
+}
+#prairie-climb canvas:active { cursor: grabbing; }
+#prairie-climb button {
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  display: flex;
+  gap: 7px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 12px;
+  padding: 9px 14px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#prairie-climb button:disabled { cursor: default; }
+#prairie-climb svg {
+  display: block;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+#prairie-climb small {
+  display: block;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: #d3e2ea;
+}
+#prairie-climb :is(header button, aside, .pc-deck, .pc-tip, .pc-overlay > div) {
+  background: var(--glass);
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 16px #07162226;
+  border-radius: 18px;
+  backdrop-filter: blur(14px);
+}
+#prairie-climb header {
+  display: flex;
+  position: absolute;
+  top: var(--top);
+  inset-inline: var(--edge);
+  align-items: center;
+  gap: 9px;
+  pointer-events: none;
+}
+#prairie-climb header button { pointer-events: auto; min-width: 48px; min-height: 48px; padding: 10px; }
+#prairie-climb .pc-route {
+  margin-right: auto;
+  padding: 11px 17px;
+  text-align: left;
+  gap: 18px;
+}
+#prairie-climb .pc-route strong { display: block; font-size: 19px; margin-top: 3px; }
+#prairie-climb .pc-route svg, #prairie-climb [data-op=hint] svg { color: var(--sun); }
+#prairie-climb aside { position: absolute; top: calc(var(--top) + 86px); padding: 15px; }
+.pc-load { left: var(--edge); }
+#prairie-climb .pc-load button { font-size: 13px; padding: 5px 0; gap: 8px; }
+.pc-load button b { width: 1em; }
+.pc-load button output { min-width: 42px; text-align: right; }
+.pc-load em { color: var(--sun); font-style: normal; }
+.pc-load button span, .pc-height div { border-radius: 10px; background: #ffffff38; width: 74px; height: 6px; }
+.pc-load i, .pc-height i { display: block; border-radius: inherit; height: 100%; width: 0; background: var(--sun); }
+.pc-load [data-danger] i { background: #ff725e; }
+.pc-height { right: var(--edge); text-align: right; }
+.pc-height strong { font-size: 23px; }
+.pc-height div { margin-block: 6px 2px; width: 106px; }
+.pc-height span { font-size: 12px; }
+.pc-height time { display: block; margin-top: 6px; }
+#prairie-climb footer {
+  position: absolute;
+  inset-inline: 0;
+  bottom: var(--floor);
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+#prairie-climb .pc-tip { padding: 8px 18px; font-size: 14px; text-align: center; max-width: 95%; }
+.pc-deck, .pc-limbs { display: flex; align-items: center; gap: 5px; }
+.pc-deck { padding: 7px; pointer-events: auto; }
+#prairie-climb .pc-deck button { flex-direction: column; font-size: 13px; gap: 4px; padding: 8px 15px; }
+#prairie-climb [data-limb=lh] svg, #prairie-climb [data-limb=lf] svg { transform: scaleX(-1); }
+#prairie-climb .pc-deck label {
+  border-inline: 1px solid var(--line);
+  padding: 1px 18px;
+  display: grid;
+  text-align: center;
+  font-size: 13px;
+}
+#prairie-climb input {
+  cursor: ew-resize;
+  width: 144px;
+  height: 28px;
+  margin: 0;
+  touch-action: none;
+  accent-color: var(--sun);
+}
+#prairie-climb button:enabled:hover { background-color: #244356; color: white; }
+#prairie-climb button:focus-visible { outline: 2px solid white; outline-offset: -2px; }
+#prairie-climb button:is([aria-pressed=true], .pc-primary) { background: var(--sun); color: var(--ink); }
+.pc-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #0a162875;
+  padding: 10px;
+}
+#prairie-climb .pc-overlay > div {
+  padding: clamp(18px, 4vw, 32px);
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  width: min(390px, 100%);
+  background-color: #102837f5;
+}
+#prairie-climb h2 { font-size: 26px; letter-spacing: -.03em; margin: 8px 0 18px; color: white; }
+.pc-overlay p { color: #e4ecf1; line-height: 1.55; }
+#prairie-climb .pc-overlay button { width: 100%; margin-top: 8px; border: 1px solid var(--line); }
+#prairie-climb button[data-route] { justify-content: flex-start; font-size: 14px; }
+.pc-overlay button b { color: var(--sun); width: 2em; }
+.pc-overlay button span { margin-left: auto; font-size: 11px; display: flex; align-items: center; }
+@media (max-width: 760px), (max-height: 610px) {
+  #prairie-climb { --edge: 9px; }
+  #prairie-climb header { gap: 5px; }
+  #prairie-climb header button { padding: 6px; min-width: 40px; min-height: 42px; border-radius: 14px; }
+  #prairie-climb .pc-route { padding: 6px 10px; gap: 3px; }
+  #prairie-climb .pc-route strong { font-size: 14px; margin: 0; }
+  #prairie-climb .pc-route small { font-size: 10px; text-transform: none; letter-spacing: 0; }
+  #prairie-climb aside { top: calc(var(--top) + 62px); padding: 6px 9px; }
+  #prairie-climb aside small, .pc-height span { display: none; }
+  #prairie-climb .pc-load button { font-size: 12px; padding: 0; min-height: 34px; gap: 4px; }
+  .pc-load button span { width: 38px; }
+  .pc-height time { margin: 0; font-size: 12px; }
+  .pc-height div { width: 60px; }
+  .pc-height strong { font-size: 15px; }
+  #prairie-climb .pc-tip { font-size: 12px; padding: 6px 10px; }
+  #prairie-climb .pc-deck button { padding: 5px 8px; font-size: 12px; }
+  #prairie-climb .pc-deck label { padding: 0 7px; font-size: 12px; }
+  #prairie-climb input { width: 118px; }
+  #prairie-climb svg { width: 19px; height: 19px; }
+}
+@media (max-width: 570px) and (orientation: portrait) {
+  #prairie-climb canvas {
+    margin-top: calc(var(--top) + 52px);
+    height: calc(100% - 145px - var(--floor) - var(--top));
+  }
+  #prairie-climb .pc-route { padding: 5px 8px; }
+  #prairie-climb .pc-route small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #prairie-climb .pc-route, #prairie-climb .pc-route span { min-width: 0; }
+  #prairie-climb .pc-load { display: flex; padding: 4px; gap: 5px; }
+  #prairie-climb .pc-load button { font-size: 11px; flex-wrap: wrap; width: 96px; gap: 1px 3px; }
+  .pc-load button output { min-width: 32px; }
+  .pc-load button span { width: 32px; }
+  .pc-load em { width: 100%; }
+  #prairie-climb .pc-height { padding: 4px 10px; }
+  .pc-height div { margin-block: 0; height: 3px; }
+  #prairie-climb .pc-height strong { font-size: 14px; }
+  #prairie-climb footer { gap: 5px; }
+  #prairie-climb .pc-deck {
+    width: calc(100% - 18px);
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px;
+    padding: 5px;
+  }
+  .pc-limbs button { flex: 1; white-space: nowrap; }
+  #prairie-climb .pc-deck button { padding: 6px 2px; }
+  #prairie-climb [data-op=hint] { grid-column: 2; grid-row: 1; width: 52px; }
+  #prairie-climb .pc-deck label {
+    grid-column: 1/-1;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    border: 0;
+  }
+  #prairie-climb input { flex: 1; }
+}
+@media (max-height: 520px) {
+  #prairie-climb .pc-route small, #prairie-climb .pc-route svg, #prairie-climb .pc-deck svg { display: none; }
+  #prairie-climb .pc-deck { padding: 2px; }
+  #prairie-climb .pc-deck label { font-size: 10px; }
+  #prairie-climb footer { gap: 3px; }
+  #prairie-climb .pc-tip { position: absolute; bottom: 60px; left: 10px; max-width: 25%; }
+}

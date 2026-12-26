@@ -187,6 +187,7 @@ main > .hm-loading {
 .hm-adventure { --art: url("assets/maladeta.webp"); }
 .hm-prepare { --art: url("assets/tempestades.webp"); }
 .hm-actions [href="#competitions"] { --art: url("assets/route-aneto.webp"); }
+.hm-climb { --art: url("assets/route-venasque.webp"); }
 .hm-story { --art: url("assets/cretes-panorama.webp"); }
 #home .hm-actions a {
   flex-direction: column;
@@ -196,7 +197,7 @@ main > .hm-loading {
   border: 1px solid #ffffff26;
   padding: clamp(13px, 1.6vw, 32px);
   color: white;
-  font-size: clamp(18px, 2vw, 36px);
+  font-size: clamp(18px, 1.8vw, 36px);
   font-weight: 650;
   line-height: 1.2;
   text-shadow: 0 1px 5px #031225;
@@ -374,6 +375,7 @@ main > .hm-loading {
       linear-gradient(0deg, #041324dd, #04132433 55%, #041324aa), url("assets/home-mobile.webp") center / cover no-repeat;
   }
   .hm-elevation { width: min(100%, 460px); }
+  .hm-story { grid-column: 1 / -1; }
   .hm-actions { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   #home .hm-actions a { min-height: clamp(134px, 19svh, 220px); font-size: clamp(16px, 4vw, 23px); padding: 12px; }
   .hm-stats { font-size: clamp(15px, 4vw, 19px); }

@@ -28,6 +28,7 @@ test("home separates adventure, stories, route selection and daily weather", () 
     assert.doesNotMatch(html, /href="#vallee"|Contemplatif|Explorer la vallée/);
     assert.match(html, /href="#vallee\/recits".*Parenthèses.*13 récits · 3 à 10 min/);
     assert.doesNotMatch(html, /Découverte/);
+    assert.match(html, /href="#escalade".*Escalade.*Rocher de la prairie/);
     assert.match(html, /href="#competitions".*Compétition<small>Voir le calendrier/);
     assert.match(html, /class="hm-prepare" href="#course".*Sortie solo<small>Préparer ma sortie/);
     assert.ok(html.includes('<h1><a href="#aventure" data-daily="' + route.id + '"'));
@@ -38,6 +39,7 @@ test("home separates adventure, stories, route selection and daily weather", () 
   assert.deepEqual(destination("#course", false), { page: "viewer", id: undefined });
   assert.equal(destination("#course", true).page, "viewer");
   for (const mobile of [false, true]) {
+    assert.equal(destination("#escalade", mobile).page, "escalade");
     for (const hash of ["#vallee", "#vallee/", "#vallee/inconnu"]) {
       assert.equal(destination(hash, mobile).page, "accueil");
       assert.equal(sessionTarget("#aventure", hash, {}, false), "#accueil");

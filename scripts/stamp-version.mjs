@@ -21,6 +21,7 @@ const terrain = ["terrain-v2.bin", "tiles/index.json"];
 // The finer tiles are optional detail and never part of offline readiness.
 function available(file) {
   return /^(?!race-worker\.js$)[\w.-]+\.(?:js|css)$/.test(file)
+    || /^climbing\/[\w-]+\.js$/.test(file)
     || /^pyren3d-viewer(?:-[\da-f]+)?_bg\.wasm$/.test(file)
     || /^assets\/(?:[\w-]+\.geojson|waterways\.json|runner\.glb|(?:atlas|relief|style-illustre|style-diorama|style-realiste)\.webp|(?:relief-loading|navigation|race-pack|refuge-quests|refuge-services)\.svg|app\/(?:mark\.png|dawn\.svg|logo\.webp)|fonts\/[\w-]+\.woff2|faune\/[\w-]+\.mp3|sons\/massif\.mp3|tampon\.mp3)$/.test(file)
     || /^supabase\/functions\/_shared\/coros\/[\w-]+\.js$/.test(file)

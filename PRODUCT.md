@@ -2,9 +2,10 @@
 
 Hérisson est le nom visible du jeu. Le hérisson sur fond orange permet de reconnaître le jeu dans les menus et sur l’écran d’accueil du téléphone. Le logo complet apparaît pendant la vérification de session, sur le site et dans l’application installée. Les nouveaux clients COROS et les exports GPX utilisent aussi ce nom. Les anciens fichiers simulés restent reconnus. Cette synthèse décrit l’expérience implémentée. Elle permet de discuter d’une évolution à partir de ce qu’un joueur peut déjà faire.
 
-## Quatre façons de jouer
+## Cinq façons de jouer
 
 - **Regarder un récit.** [Parenthèses](docs/decouverte.md) propose des voyages guidés dans le massif.
+- **Grimper au Rocher de la prairie.** Le [mode Escalade](docs/escalade.md) propose cinq voies en entraînement. Les mêmes gestes sont disponibles sur la voie d’initiation en Aventure solo.
 - **Commencer une aventure.** Le joueur part sans équipement sur le parking de l’Hospice de France, débloque son matériel par des succès et achète ses consommables en gouttes de sueur. Il remplit son passeport, progresse au fil des expéditions et peut rejoindre une cordée avec un compte connecté. Voir [le premier achat et les conditions du jeu](docs/aventure-marche.md).
 - **Préparer et comprendre une course.** Le joueur choisit un itinéraire, règle les conditions, adapte son profil et prépare son sac. Il compare des prévisions, lance la simulation puis examine son bilan. L’intérêt est de comprendre comment ses décisions influencent l’effort au fil du parcours. Voir [la préparation](docs/preparation-course.md) et [la sortie](docs/sortie.md).
 - **Courir ensemble.** Un joueur connecté peut rejoindre une compétition, prendre des décisions en course, retrouver son dossard sur un autre appareil et consulter le classement. Les spectateurs peuvent suivre la course. Le replay dépend des traces disponibles. Voir [les compétitions](docs/competition-aneto.md).
