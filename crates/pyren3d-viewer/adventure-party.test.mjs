@@ -109,8 +109,9 @@ test("retry the first failed lookup and ignore late replies across a reconnectio
       return { data: roster };
     },
   });
+  let step = { id: state.self, relay: "ecole:1", gate: { minimum: 1 } };
   installParty((op, input) => {
-    if (op === "party-now") return { id: state.self, relay: "ecole:1", gate: { minimum: 1 } };
+    if (op === "party-now") return { ...step, id: state.self };
     if (op === "party") snapshots.push(input.state);
   });
   updateParty({ journal: {} });
@@ -152,6 +153,19 @@ test("retry the first failed lookup and ignore late replies across a reconnectio
   await poll();
   assert.equal(steps.at(-1).assure, undefined);
   assert.equal(snapshots.at(-1).paused, false);
+  step = { x: 1, y: 1, speed: 0, gate: { minimum: 1 } };
+  const initial = attempts;
+  for (let i = 0; i < 10; i++) {
+    now += partyPeriodMs;
+    await poll();
+  }
+  assert.equal(attempts - initial, 2, "stationary group renews every 1.2 seconds");
+  step.x++;
+  await poll();
+  step.speed = 1;
+  await poll();
+  await poll();
+  assert.equal(attempts - initial, 5, "movement always reaches SQL without a relay");
   const key = "pyren3d.aventure.party.test-owner.alice";
   assert.deepEqual([...storage], [[key, String(Date.now() + 180000)]]);
   updateParty(null);
@@ -190,8 +204,9 @@ test("retry the first failed lookup and ignore late replies across a reconnectio
   await poll();
   assert.equal(snapshots.at(-1).paused, false, "server confirmation releases a former partner");
   assert.equal(storage.size, 0);
+  const soloAttempts = attempts;
   await poll();
-  assert.equal(attempts, 8, "solo players do not poll");
+  assert.equal(attempts, soloAttempts, "solo players do not poll");
   updateParty(null);
   roster = group;
   globalThis.localStorage.setItem = () => {

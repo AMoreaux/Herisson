@@ -60,10 +60,10 @@ fn camp_replay_uses_the_private_inventory_and_holds_position_until_folded() {
     assert!(batch(Some(saved(&start)), Some(pack.clone()), vec![pitch()]).is_err());
     let mut nearby: State = serde_json::from_str(&saved(&start)).unwrap();
     nearby.at[1] -= 12.;
-    // A real mixed site near the car park. Preview and replay must agree
-    // even when a client claims an unobstructed footprint.
+    // East of the car park, a mapped tree blocks the southwest sector and
+    // a rock blocks the northwest. A forged clear footprint must still fail.
     let mut wooded: State = serde_json::from_str(&saved(&start)).unwrap();
-    wooded.at = [world.parking[0] - 12., world.parking[1] - 30.];
+    wooded.at = [world.parking[0] + 467., world.parking[1] - 113.];
     let height = |p| world.height(p);
     let preview = pack.camp_sites(&run, &world.camp_ground(wooded.at, &height));
     let sites = preview["tarp-leger"].as_array().unwrap();

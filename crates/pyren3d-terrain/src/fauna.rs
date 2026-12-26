@@ -97,7 +97,7 @@ pub struct Animal {
     bank: f32,
 }
 
-/// Clear only the procedural trees in grazing areas. Irregular edges
+/// Clear only the trees in grazing areas. Irregular edges
 /// merge back into the existing vegetation without cutting straight lines.
 pub struct Meadow {
     center: Vec2,
@@ -105,6 +105,22 @@ pub struct Meadow {
 }
 
 impl Meadow {
+    pub(crate) fn for_projection(proj: &LocalProjection) -> Vec<Self> {
+        HABITATS
+            .iter()
+            .filter_map(|&(species, _, lon, lat, radius)| {
+                if !matches!(species, Sheep | Cow | Marmot) {
+                    return None;
+                }
+                let (x, y) = proj.to_local(lon, lat);
+                Some(Self {
+                    center: Vec2::new(x as f32, y as f32),
+                    radius: radius + 5.,
+                })
+            })
+            .collect()
+    }
+
     pub fn contains(&self, p: Vec2, noise: f32) -> bool {
         let d = p - self.center;
         d.length() < self.radius + 5. * (d.x * 0.19).sin() + 4. * (d.y * 0.26).cos() + noise * 9.
@@ -154,15 +170,9 @@ fn bearing(a: f32) -> Vec2 {
 impl Population {
     pub fn new(proj: &LocalProjection, time: f64) -> Self {
         let mut animals = Vec::new();
-        let mut meadows = Vec::new();
+        let meadows = Meadow::for_projection(proj);
         for (group, &(species, count, lon, lat, radius)) in HABITATS.iter().enumerate() {
             let (x, y) = proj.to_local(lon, lat);
-            if matches!(species, Sheep | Cow | Marmot) {
-                meadows.push(Meadow {
-                    center: Vec2::new(x as f32, y as f32),
-                    radius: radius + 5.,
-                });
-            }
             for i in 0..count {
                 let seed = ((animals.len() + 1) as f32 * 0.618034).fract();
                 let home = Vec2::new(x as f32, y as f32)

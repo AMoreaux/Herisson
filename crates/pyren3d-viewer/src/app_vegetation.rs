@@ -172,6 +172,10 @@ struct JobEnv<'a> {
 }
 
 impl PlacementEnv for JobEnv<'_> {
+    fn maladeta_canopy(&self) -> bool {
+        true
+    }
+
     fn ground(&self, x: f64, y: f64) -> Option<f32> {
         self.ctx.heights.sample(x, y, self.base)
     }
@@ -1039,16 +1043,7 @@ impl App {
         let zoom = job.photo_zoom_min;
         let missing = job.missing_photo;
         let mut placed = job.finish();
-        let pastures = &self.fauna.pop.meadows;
-        placed.retain(|p| {
-            p.model > MODEL_SNAG
-                || !pastures.iter().any(|m| {
-                    m.contains(
-                        glam::Vec2::new(p.x as f32, p.y as f32),
-                        f32::from(p.rand) / 255.,
-                    )
-                })
-        });
+        placed.retain(|p| !p.in_pasture(&self.fauna.pop.meadows));
         let mut rec = Record {
             items: Vec::with_capacity(placed.len()),
             keys: Vec::with_capacity(placed.len()),
