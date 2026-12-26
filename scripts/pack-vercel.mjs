@@ -78,6 +78,7 @@ for (const file of [
   "adventure-services.js",
   "assets/refuge-services.svg",
   "adventure-sync.js",
+  "adventure-handoff.js",
   "adventure-cloud.js",
   "adventure-cache.json",
   "adventure-party.js",

@@ -44,6 +44,10 @@ export class Expedition {
           socket.close();
           return;
         }
+        if (frame.handoff) {
+          void this.answerHandoff(socket, frame);
+          return;
+        }
         const task = this.waiters.get(frame.id);
         if (!task) return;
         if (frame.error) task.reject(Error(frame.error));
@@ -61,6 +65,24 @@ export class Expedition {
     return this.connecting;
   }
 
+  // onHandoff pauses play and returns true only after a confirmed save.
+  // onTransferred runs only when the journal has actually released the lease.
+  async answerHandoff(socket, { handoff, session }) {
+    // The journal independently rejects late replies. Device clocks can differ.
+    const until = Date.now() + 3000;
+    const active = () => !this.closed && this.socket === socket && this.session === session && Date.now() < until;
+    if (!active()) return;
+    let ready = false;
+    try {
+      ready = (await this.onHandoff?.(until)) === true;
+    } catch { /* Keep the lease if the local save or upload failed. */ }
+    if (!active()) return;
+    try {
+      const ack = await this.call("handoffAck", { nonce: handoff, ready });
+      if (ack.ready && this.session === session && !this.closed) this.onTransferred?.();
+    } catch { /* The next renewal detects a takeover or a lost response. */ }
+  }
+
   async call(method, args = {}, signal) {
     const socket = await this.connect();
     signal?.throwIfAborted();
@@ -73,7 +95,7 @@ export class Expedition {
         this.waiters.set(id, { resolve, reject });
         cancel.onabort = () => {
           reject(cancel.reason);
-          if (timeout.aborted && this.socket === socket) socket.close();
+          if ((timeout.aborted || method === "handoff") && this.socket === socket) socket.close();
         };
         socket.send(JSON.stringify({ id, method, args, session: this.session }));
       });

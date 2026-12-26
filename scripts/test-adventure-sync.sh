@@ -12,7 +12,7 @@ psql -X -v ON_ERROR_STOP=1 -h "$prefix" -U test_admin postgres <<'SQL'
 create role anon;
 create role authenticated;
 create schema realtime;
-create table realtime.messages(extension text);
+create table realtime.messages(extension text, topic text);
 alter table realtime.messages enable row level security;
 create function realtime.topic() returns text language sql as
   'select current_setting(''app.topic'', true)';
@@ -33,6 +33,7 @@ insert into auth.identities values
 \i supabase/migrations/20261219121000_adventure_presence.sql
 
 \i supabase/migrations/20261222120000_adventure_sessions.sql
+\i supabase/migrations/20261226115847_adventure_handoff.sql
 set role anon;
 do $$
 begin
@@ -176,5 +177,36 @@ begin
     assert not public.adventure_admitted();
     perform set_config('request.jwt.claim.sub',uid::text,true);
     assert public.adventure_seat(uid,avatar,session_id)=0;
+end $$;
+
+-- Only the player's private channel accepts the handoff signal.
+do $$
+declare
+  uid uuid := '00000000-0000-0000-0000-000000000002';
+  channel text := 'aventure-reprise:' || uid::text;
+  token uuid := gen_random_uuid();
+  slot uuid := gen_random_uuid();
+  snapshot text;
+begin
+  perform set_config('app.topic', channel, true);
+  assert not exists(select from realtime.messages);
+  begin
+    insert into realtime.messages values ('broadcast', channel);
+    raise exception 'cross-account handoff';
+  exception when insufficient_privilege then null;
+  end;
+  perform set_config('request.jwt.claim.sub',uid::text,true);
+  insert into realtime.messages values ('broadcast', channel);
+  assert (select count(*) from realtime.messages) = 1;
+  perform public.adventure_sync(uid,p_session=>token,p_action=>'claim');
+  for i in 0..10 loop
+    snapshot := jsonb_build_object('simulation','{}'::jsonb,'runner',jsonb_build_object('x',i),
+      'book',jsonb_build_object('shelter',case when i in (1,2) then 'refuge' end),
+      'journey',jsonb_build_object('last_success',jsonb_build_array((i>=3)::int,'peak')))::text;
+    assert public.adventure_sync(uid,i,slot,gen_random_uuid(),snapshot,false,token)->>'revision'=(i+1)::text;
+  end loop;
+  assert (public.adventure_sync(uid,p_session=>token,p_action=>'history',p_index=>0)->>'payload')::jsonb #>> '{runner,x}'='9';
+  assert (public.adventure_sync(uid,p_session=>token,p_action=>'history',p_index=>3)->>'payload')::jsonb #>> '{runner,x}'='3';
+  assert (public.adventure_sync(uid,p_session=>token,p_action=>'history',p_index=>4)->>'payload')::jsonb #>> '{runner,x}'='1';
 end $$;
 SQL

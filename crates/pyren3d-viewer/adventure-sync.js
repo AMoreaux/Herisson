@@ -1,4 +1,5 @@
 import { cloudEnabled, cloudSession, startCloud, endCloud } from "./adventure-cloud.js";
+import { handoffChannel } from "./adventure-handoff.js";
 // The engine owns the checkpoint. Never parse and re-serialize it for storage:
 // JavaScript would round the 64-bit simulation seeds. The small receipt next
 // to it describes the last server acknowledgement, not another save slot.
@@ -22,6 +23,12 @@ const digest = async (text) => {
   return Array.from(new Uint8Array(bytes), (x) => x.toString(16).padStart(2, "0")).join("");
 };
 
+// Rust writes this fixed header even on a pause with no new steps. Ignore
+// just its timestamp for local comparisons. Never round-trip the JSON.
+const progress = raw => raw?.replace(
+  /^(\{"format":\d+,"rules":\d+,"trip_id":"[\w-]*","saved_s":)[\d.eE+-]+,/, "$1null,",
+);
+
 function receipt(raw) {
   if (!raw) return {};
   try {
@@ -39,19 +46,29 @@ function receipt(raw) {
 
 export function summary(raw, date) {
   try {
-    const { avatar, stats, runner, journey, saved_s } = JSON.parse(raw);
+    const { avatar, stats, runner, journey, saved_s, book, gps, simulation, pending_m } = JSON.parse(raw);
     if (saved_s) date = saved_s * 1000;
     const when = date && new Date(date);
     const at = when && Number.isFinite(when.getTime()) ? when.toLocaleString("fr-FR") : "Date inconnue";
-    const m = Math.floor((stats?.time || 0) / 60);
-    const coordinate = (x) => Math.round(x).toLocaleString("fr-FR") + " m";
+    const m = Math.floor((simulation?.clock_s ?? stats?.time ?? 0) / 60);
+    const metres = (x) => Math.round(x).toLocaleString("fr-FR") + " m";
+    // Stamps name nearby places. A GPS label only describes the destination.
+    const name = id => journey?.stamps?.[id]?.name;
+    const nearby = [book?.shelter, ...(book?.inside ?? [])].map(name).find(Boolean);
+    const lastHut = name(journey?.last_hut);
+    const place = nearby || (gps?.[1] && "Vers " + gps[1]) || (lastHut && "Dernier refuge · " + lastHut) ||
+      "Est " + metres(runner.x) + ", nord " + metres(runner.y);
+    const height = simulation?.last?.h ?? stats?.history?.at(-1)?.[1] ?? simulation?.origin?.h;
+    const distance = simulation?.last ? simulation.last.d + (pending_m ?? 0) : stats?.distance;
     return [
       avatar?.name || "Aventurier",
       at,
-      "Est " + coordinate(runner.x) + ", nord " + coordinate(runner.y),
+      place,
+      Number.isFinite(height) && "Altitude " + metres(height),
+      Number.isFinite(distance) && (distance / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " km",
       Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0") + " min",
       (journey?.drops ?? 0) + " gouttes",
-    ].join(" · ");
+    ].filter(Boolean).join(" · ");
   } catch {
     return "Copie illisible";
   }
@@ -61,7 +78,11 @@ export function summary(raw, date) {
 // the subject. Neither an auth refresh nor a sign-out can redirect an upload.
 export async function exchange(owner, fields, signal, auth = currentClient()?.auth, request = fetch) {
   const cloud = cloudSession(owner);
-  if (cloud) return cloud.call("sync", fields, signal);
+  const compact = !!(fields.p_session && fields.p_write && typeof fields.p_payload === "string");
+  if (cloud) {
+    const row = await cloud.call("sync", compact ? { ...fields, p_compact: true } : fields, signal);
+    return compact ? confirmPayload(row, fields) : row;
+  }
   if (cloudEnabled() && fields.p_session) throw new Error(inactive);
   if (!owner || owner === visitor || !auth) throw new Error(inactive);
   const { data, error } = await auth.getSession();
@@ -74,7 +95,6 @@ export async function exchange(owner, fields, signal, auth = currentClient()?.au
     signal.aborted
   )
     throw new Error(inactive);
-  const compact = !!(fields.p_session && fields.p_write && typeof fields.p_payload === "string");
   const send = (method) => request(SUPABASE_URL + "/rest/v1/rpc/" + method, {
     method: "POST",
     cache: "no-store",
@@ -94,14 +114,7 @@ export async function exchange(owner, fields, signal, auth = currentClient()?.au
     response = await send("adventure_sync");
   if (!response.ok) throw new Error("Le serveur n’a pas confirmé la sauvegarde.");
   const row = await response.json();
-  if (compact && row?.payloadSha256 !== undefined) {
-    if (row.conflict !== false || row.write !== fields.p_write || row.id !== fields.p_adventure ||
-        row.revision !== fields.p_revision + 1 || row.payload !== undefined ||
-        row.payloadSha256 !== await digest(fields.p_payload))
-      throw new Error("Envoi non confirmé.");
-    // Use the bytes sent by this call, even if a newer local save already exists.
-    row.payload = fields.p_payload;
-  }
+  if (compact) await confirmPayload(row, fields);
   if (
     signal.aborted ||
     !Number.isSafeInteger(row?.revision) ||
@@ -109,6 +122,18 @@ export async function exchange(owner, fields, signal, auth = currentClient()?.au
     (row.revision > 0 && (!row.id || !row.write || typeof row.payload !== "string"))
   )
     throw new Error("Réponse de synchronisation incomplète.");
+  return row;
+}
+
+async function confirmPayload(row, fields) {
+  if (row?.payloadSha256 !== undefined) {
+    if (row.conflict !== false || row.write !== fields.p_write || row.id !== fields.p_adventure ||
+        row.revision !== fields.p_revision + 1 || row.payload !== undefined ||
+        row.payloadSha256 !== await digest(fields.p_payload))
+      throw new Error("Envoi non confirmé.");
+    // Use the bytes sent by this call, even if a newer local save already exists.
+    row.payload = fields.p_payload;
+  }
   return row;
 }
 
@@ -138,9 +163,14 @@ export class SaveReplica {
     this.storage.setItem(keyOf(this.owner, "receipt"), JSON.stringify(meta));
     this.receipt = meta;
   }
-  async acknowledge(row, hash) {
-    this.remember({ id: row.id, revision: row.revision, hash: hash ?? (await digest(row.payload)) });
-    return this.read() === row.payload;
+  async acknowledge(row, hash, progressHash) {
+    const content = progress(row.payload);
+    this.remember({
+      id: row.id, revision: row.revision, updated: row.updated,
+      hash: hash ?? await digest(row.payload),
+      progressHash: progressHash ?? await digest(content),
+    });
+    return progress(this.read()) === content;
   }
   async inspect(snapshot) {
     this.guard();
@@ -149,9 +179,8 @@ export class SaveReplica {
     const meta = this.receipt;
     if (!row.revision) return { kind: meta.revision ? "missing" : raw ? "local" : "empty", row };
     if (raw === null) return { kind: "remote", row };
-    if (raw === row.payload) {
-      await this.acknowledge(row);
-      return { kind: "same", row };
+    if (progress(raw) === progress(row.payload)) {
+      return { kind: await this.acknowledge(row) ? "same" : "local", row };
     }
     const pending = meta.pending;
     if (
@@ -166,7 +195,8 @@ export class SaveReplica {
     if (meta.id && meta.id !== row.id) return { kind: "replaced", row };
     if (meta.revision === row.revision && meta.id === row.id) return { kind: "local", row };
     // Only a clean local snapshot can be fast-forwarded, never during play.
-    if (row.revision > meta.revision && meta.hash && meta.hash === (await digest(raw)))
+    if (row.revision > meta.revision && meta.hash &&
+        (meta.progressHash ? meta.progressHash === await digest(progress(raw)) : meta.hash === await digest(raw)))
       return { kind: "remote", row };
     return { kind: "conflict", row };
   }
@@ -182,9 +212,11 @@ export class SaveReplica {
   async push(overwrite) {
     const raw = this.read();
     if (!raw) return local;
-    const hash = await digest(raw);
     const base = overwrite || this.receipt;
-    if (!overwrite && hash === base.hash && !base.pending) return synced;
+    const progressHash = await digest(progress(raw));
+    if (!overwrite && !base.pending && base.progressHash === progressHash)
+      return this.read() === raw ? synced : local;
+    const hash = await digest(raw);
     const previous = this.receipt.pending;
     const id = base.id || previous?.id || random();
     const write =
@@ -198,12 +230,13 @@ export class SaveReplica {
       p_adventure: id,
       p_write: write,
       p_payload: raw,
+      ...(overwrite && cloudSession(this.owner) && { p_action: "resolve" }),
     });
     this.guard();
     if (row.conflict) return conflict;
     if (!row.revision || row.id !== id || row.write !== write || row.payload !== raw)
       throw new Error("Envoi non confirmé.");
-    return (await this.acknowledge(row, hash)) ? synced : local;
+    return (await this.acknowledge(row, hash, progressHash)) ? synced : local;
   }
   // Start a new lineage only with the server's acknowledgement. A stale
   // offline device has no implicit path to publish the previous character.
@@ -385,11 +418,18 @@ export async function startAdventure(createAvatar, valid = () => true) {
     ready = location.search.startsWith("?aventure=");
   let timer,
     pending,
+    lastAttempt = -Infinity,
+    retryAt = 0,
     status = local,
     warning = "",
     unsaved = false;
-  const visibleStatus = () =>
-    unsaved ? "Sauvegarde impossible · Réessayer" : displaced ? occupied : status;
+  function visibleStatus() {
+    if (unsaved) return "Sauvegarde impossible · Réessayer";
+    if (displaced) return occupied;
+    const updated = Date.parse(replica?.receipt.updated);
+    if (status !== synced || !Number.isFinite(updated)) return status;
+    return "Synchronisé à " + new Date(updated).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  }
   const check = () => {
     if (!active() || (!joined && !valid()) || closing) throw new Error(inactive);
   };
@@ -398,40 +438,91 @@ export async function startAdventure(createAvatar, valid = () => true) {
     warning = message;
     if (!active()) return;
     const label = document.getElementById("adventure-status");
-    if (label) label.textContent = visibleStatus();
+    if (label) {
+      label.textContent = visibleStatus();
+      label.toggleAttribute("data-synced", !unsaved && !displaced && status === synced);
+    }
   }
   const token = random();
-  let cloud;
+  let cloud, requestHandoff;
   const sessionKey = keyOf(owner, "session");
   const occupied = "Session active sur un autre appareil";
-  let held = false, heartbeat, displaced = false;
+  const handoffMessage = "Reprendre ici mettra l’autre appareil en pause pour sauvegarder tes derniers pas.";
+  let held = false, heartbeat, displaced = false, lastRenewal = -Infinity;
+
+  function transferred() {
+    held = false;
+    displaced = true;
+    if (joined && active() && !closing) {
+      update(local, occupied);
+      if (!command("hud-now").paused) command("hud-control", { name: "pause" });
+    }
+  }
 
   async function sessionRequest(fields) {
     const row = await exchange(owner, { ...fields, p_session: token }, signal);
     if (row.busy) {
-      held = false;
-      displaced = true;
-      if (joined && active() && !closing) {
-        update(local, occupied);
-        if (!command("hud-now").paused) command("hud-control", { name: "pause" });
-      }
+      transferred();
       throw new Error(occupied);
     }
+    // Supabase extends the lease on every authenticated sync. Cloudflare
+    // renews separately so frequent steps don't rewrite the lease row.
+    if (!cloud) lastRenewal = performance.now();
     return row;
   }
 
+  // Only yield a live session after the account has accepted the final
+  // checkpoint. A write already in flight may contain an earlier position.
+  async function handoff(until) {
+    if (!active() || !joined || !held || operating || closing || !navigator.onLine || status === conflict)
+      return false;
+    operating = true;
+    clearTimeout(timer);
+    timer = undefined;
+    try {
+      if (!command("hud-now").paused) command("hud-control", { name: "pause" });
+      command("save-adventure");
+      await pending;
+      check();
+      await upload();
+      check();
+      if (!held || unsaved || status !== synced || !command("hud-now").paused || Date.now() >= until)
+        return false;
+      // The Cloudflare journal releases the lease when it accepts the ack.
+      if (!cloud) {
+        await sessionRequest({ p_action: "release" });
+        transferred();
+      }
+      return true;
+    } finally {
+      operating = false;
+      if (status === local) schedule(60000);
+    }
+  }
+
   async function acquire(interactive) {
+    const alreadyAsked = joined && displaced;
     let row;
     try {
       // The Web Lock proves that this browser no longer has a live writer.
       row = await sessionRequest({ p_action: "claim", p_previous: localStorage.getItem(sessionKey) });
     } catch (error) {
       if (error.message !== occupied || !interactive) throw error;
-      if (await ask(occupied, [
-        "Reprendre ici suspendra la synchronisation sur l’autre appareil. Ses derniers pas peuvent encore être hors ligne.",
-      ], [["", "Annuler"], ["take", "Reprendre ici", "primary"]]) !== "take") return null;
+      if (!alreadyAsked && await ask(occupied, [handoffMessage],
+        [["", "Annuler"], ["take", "Reprendre ici", "primary"]]) !== "take") return null;
       check();
-      row = await sessionRequest({ p_action: "takeover" });
+      const ready = await requestHandoff().catch(() => false);
+      check();
+      if (ready) {
+        row = await sessionRequest({ p_action: "claim" });
+      } else {
+        if (await ask("Derniers pas non confirmés", [
+          "Pour les récupérer, ouvre l’autre appareil et choisis « Synchroniser maintenant » dans le carnet.",
+          "Si tu continues, tu reprendras la dernière sauvegarde du compte. Les pas non envoyés resteront sur l’autre appareil.",
+        ], [["", "Annuler"], ["take", "Reprendre la dernière sauvegarde"]]) !== "take") return null;
+        check();
+        row = await sessionRequest({ p_action: "takeover" });
+      }
     }
     check();
     held = true;
@@ -462,7 +553,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
     clearTimeout(timer);
     timer = setTimeout(() => {
       timer = undefined;
-      void upload();
+      void flush();
     }, delay);
   }
   function saved(e) {
@@ -474,11 +565,25 @@ export async function startAdventure(createAvatar, valid = () => true) {
       /* The engine already committed the checkpoint atomically. */
     }
     update(status === conflict ? conflict : local, displaced ? occupied : "");
-    schedule(e.type === "adventure-checkpoint" ? 350 : 60000);
+    if (e.type === "adventure-checkpoint") return schedule(350);
+    // Reuse the engine's 15 s snapshots. Keep the slower cadence for
+    // stationary play and large journals, with no second polling loop.
+    if (!remote || operating || closing || displaced || !navigator.onLine) return;
+    const raw = replica.read();
+    const moving = raw && raw.length <= 65536 && JSON.parse(raw).runner?.speed > 0;
+    const now = performance.now();
+    const delay = moving ? Math.max(350, lastAttempt + 15000 - now) : 60000;
+    schedule(Math.max(delay, retryAt - now));
+  }
+  async function flush() {
+    if (pending) await pending;
+    if (status !== synced) await upload();
   }
   function upload() {
     if (displaced || unsaved || !remote || !navigator.onLine || !active() || status === conflict) return;
     if (pending) return pending;
+    lastAttempt = performance.now();
+    retryAt = 0;
     pending = (async () => {
       try {
         // After a timeout, the previous write might already be committed.
@@ -489,6 +594,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
         }
         update(await replica.push());
       } catch {
+        retryAt = performance.now() + 60000;
         update(local, displaced ? occupied : retryMessage);
         schedule(60000);
       } finally {
@@ -515,7 +621,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
     if (!remote || !navigator.onLine || !active()) stop();
     else {
       // If the previous write was still in flight, flush the final snapshot too.
-      Promise.resolve(pending).then(upload).finally(stop);
+      void flush().finally(stop);
     }
   }
   function localSummary() {
@@ -764,7 +870,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
           localSummary(),
           visibleStatus(),
           unsaved && "Progression récente en mémoire seulement. Garde cet onglet ouvert.",
-          warning,
+          displaced ? handoffMessage : warning,
           (offline || !navigator.onLine) && "Hors connexion. Seule la copie locale est disponible.",
           ready
             ? "Terrain de base disponible hors ligne."
@@ -845,6 +951,13 @@ export async function startAdventure(createAvatar, valid = () => true) {
     if (remote && (navigator.onLine || cloudSession(owner))) cloud = await startCloud(owner, token, currentClient()?.auth);
     check();
     replica = new SaveReplica(owner, localStorage, sessionRequest, active);
+    if (cloud) {
+      cloud.onHandoff = handoff;
+      cloud.onTransferred = transferred;
+      requestHandoff = async () => (await cloud.call("handoff", {}, signal)).ready;
+    } else if (remote && !cloudEnabled()) {
+      requestHandoff = handoffChannel(currentClient(), owner, signal, handoff);
+    }
     window.addEventListener("adventure-locked", stop, { signal });
     // Back can be pressed before the router has received a session to close.
     window.addEventListener("hashchange", () => {
@@ -939,7 +1052,7 @@ export async function startAdventure(createAvatar, valid = () => true) {
         if (document.hidden && !operating && !closing && active() && !displaced) {
           try {
             command("save-adventure");
-            void upload();
+            void flush();
           } catch {
             update(local, retryMessage);
           }
@@ -953,7 +1066,9 @@ export async function startAdventure(createAvatar, valid = () => true) {
           if (active() && !displaced) update(local, retryMessage);
         }
       };
-      heartbeat = setInterval(renew, 30000);
+      heartbeat = setInterval(() => {
+        if (performance.now() - lastRenewal >= 25000) void renew();
+      }, 30000);
       window.addEventListener("focus", renew, { signal });
     }
     current = { close, manage, reconcile, status: visibleStatus };
