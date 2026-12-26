@@ -154,7 +154,7 @@ export function inventoryDrag(dialog, getPack, commit, notice) {
   function under(e) {
     let el = document.elementFromPoint(e.clientX, e.clientY);
     if (el?.matches(".av-turn canvas") && drag.root.contains(el))
-      return nearbyPocket(el.parentElement, e.clientX, e.clientY);
+      el = nearbyPocket(el.parentElement, e.clientX, e.clientY);
     while (el && !drag.map.has(el)) el = el.parentElement;
     return el;
   }

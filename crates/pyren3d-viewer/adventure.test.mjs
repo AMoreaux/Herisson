@@ -1820,3 +1820,32 @@ test("le rangement déplace une portion depuis la bonne poche et explique les po
   assert.match(html,/Purée ×2/);
   assert.match(html,/Flasque uniquement/);
 });
+
+test("le glisser peut traverser la poche de départ avant de viser une autre poche", async t => {
+  const { inventoryDrag } = await import("./adventure-drag.js");
+  const pins = ["bag", "waist"].map((zone, i) => ({
+    dataset: { zone },
+    getBoundingClientRect: () => ({ left: i * 100, top: 0, width: 20, height: 20 }),
+  }));
+  const root = { matches: () => true, contains: () => true, querySelectorAll: () => pins, clientWidth: 200, clientHeight: 200 };
+  const canvas = { matches: () => true, parentElement: root };
+  const source = { dataset: { id: "fruit" }, closest: () => root, setPointerCapture() {} };
+  const events = {};
+  const dialog = { addEventListener(name, fn) { events[name] = fn; }, append() {} };
+  const item = { id: "fruit", name: "Fruit", qty: 1, slot: "bag", moves: [{slot:"waist"}] };
+  inventoryDrag(dialog, () => ({ items: [item] }));
+  const globals = {
+    document: { elementFromPoint: () => canvas, createElement: () => ({style:{}}) },
+    requestAnimationFrame: () => 1, innerWidth: 400, innerHeight: 400,
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key);
+    t.after(() => original ? Object.defineProperty(globalThis, key, original) : delete globalThis[key]);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+  }
+  events.pointerdown({ target: { closest: () => source }, pointerId: 1, isPrimary: true, button: 0, clientX: 0, clientY: 0 });
+  events.pointermove({ pointerId: 1, clientX: 10, clientY: 10 });
+  assert.equal(pins[0].dataset.drop, undefined);
+  events.pointermove({ pointerId: 1, clientX: 110, clientY: 10 });
+  assert.equal(pins[1].dataset.drop, "over");
+});
