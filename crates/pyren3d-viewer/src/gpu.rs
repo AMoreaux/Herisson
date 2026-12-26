@@ -116,6 +116,7 @@ struct FrameUniforms {
     contact: [f32; 4],
     print_region: [f32; 4],
     headlamps: crate::adventure_headlamps::Beams,
+    thermal_clouds: [[f32; 4]; 3],
 }
 
 const MASK_SIZE: u32 = 512;
@@ -165,6 +166,7 @@ pub struct Gpu {
     footprints: wgpu::Buffer,
     pub print_region: [f32; 4],
     pub headlamps: crate::adventure_headlamps::Beams,
+    pub thermal_clouds: [[f32; 4]; 3],
     bind_layout: wgpu::BindGroupLayout,
     bind_group: wgpu::BindGroup,
     sky: wgpu::RenderPipeline,
@@ -725,6 +727,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<Gpu, String> {
         footprints,
         print_region: [0.; 4],
         headlamps: Default::default(),
+        thermal_clouds: Default::default(),
         bind_layout,
         bind_group,
         sky,
@@ -1651,6 +1654,7 @@ impl Gpu {
             ridge: crate::ridge_palette::palette(&light, self.atmosphere[0]),
             print_region: self.print_region,
             headlamps: self.headlamps,
+            thermal_clouds: self.thermal_clouds,
             meteor: self.meteor,
             lake_grid: self.lake_grid,
             snowpack: self.snowpack,

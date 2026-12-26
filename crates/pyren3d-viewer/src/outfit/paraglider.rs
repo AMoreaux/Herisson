@@ -8,6 +8,8 @@ pub(crate) enum WingView {
     Folded,
     External,
     Pilot,
+    Reserve,
+    ReservePilot,
 }
 
 const ORANGE: Color = [1., 0.145, 0.016, 0.];
@@ -28,6 +30,48 @@ fn canopy(u: f32, t: f32, h: f32) -> Vec3 {
     )
 }
 
+// Sixteen striped gores with a central vent, scalloped skirt and individual lines.
+fn reserve_dome(kit: &mut Kit<'_>) {
+    const RED: Color = [0.94, 0.032, 0.009, 0.];
+    const N: u32 = 64;
+    let radial = |i: u32| {
+        let (s, c) = (std::f32::consts::TAU * i as f32 / N as f32).sin_cos();
+        Vec3::new(s, 0., c)
+    };
+    for row in 0..=10 {
+        let start = kit.mesh.positions.len() as u32;
+        let (r, h) = (0.08 + 0.146 * row as f32).sin_cos();
+        for i in 0..N {
+            let bulge = (i as f32 * std::f32::consts::FRAC_PI_4).sin().abs();
+            let position = RISER
+                + Vec3::Y * (5. + h * 2.45 + bulge * 0.1)
+                + radial(i) * r * (3.15 + bulge * 0.14);
+            let normal = (radial(i) * r + Vec3::Y * (1.3 * h)).normalize();
+            kit.vertex(
+                position,
+                normal,
+                if row == 10 || i / 8 % 2 == 0 {
+                    RED
+                } else {
+                    LINEN
+                },
+            );
+        }
+        if row > 0 {
+            kit.stitch(start - N, N);
+        }
+    }
+    for i in (0..N).step_by(4) {
+        let rim = radial(i);
+        kit.rod(
+            RISER + Vec3::X * rim.x.signum() * 0.31,
+            RISER + Vec3::Y * 5.1 + rim * 3.15,
+            0.012,
+            INK,
+        );
+    }
+}
+
 impl Wardrobe {
     pub(super) fn paraglider(&self, mesh: &mut GlbMesh, view: WingView) {
         let v = Vec3::new;
@@ -42,7 +86,7 @@ impl Wardrobe {
         kit.pad(v(0., 1.04, -0.16), v(0.217, 0.25, 0.11), INK);
         // The first-person camera still sees the wing when looking up.
         // Leave the original vertex indices intact for the runner shader.
-        if view == WingView::Pilot {
+        if matches!(view, WingView::Pilot | WingView::ReservePilot) {
             kit.mesh.indices.clear();
         }
         for side in [-1., 1.] {
@@ -55,6 +99,10 @@ impl Wardrobe {
         }
 
         kit.joint = LEFT as u8;
+        if matches!(view, WingView::Reserve | WingView::ReservePilot) {
+            reserve_dome(&mut kit);
+            return;
+        }
         // A rounded leading edge, a dark cell opening and a tapered tail.
         const PROFILE: [(f32, f32, Color); 22] = [
             (0., 0., ORANGE),
@@ -139,6 +187,40 @@ impl Wardrobe {
         }
     }
 
+    /// Keep the line attachment fixed while one tip loses height. Only
+    /// switching to the round reserve changes the mesh.
+    pub fn deflect(
+        joints: &mut [[f32; 16]; JOINTS],
+        collapse: f32,
+        stalled: bool,
+        reserve: bool,
+        inflation: f32,
+    ) {
+        let shape = if reserve {
+            let lift = inflation.clamp(0., 1.);
+            let radius = 0.06 + 0.94 * lift;
+            Mat4::from_rotation_x(-1.25 * (1. - lift))
+                * Mat4::from_scale(Vec3::new(radius, 0.42 + 0.58 * lift, radius))
+        } else if stalled {
+            Mat4::from_rotation_x(-0.49) * Mat4::from_scale(Vec3::new(0.82, 0.8, 0.61))
+        } else if collapse.abs() > 0.001 {
+            let loss = collapse.abs().min(1.);
+            let mut shape = Mat4::from_scale(Vec3::new(
+                1. - 0.45 * loss,
+                1. - 0.32 * loss,
+                1. - 0.32 * loss,
+            ));
+            shape.x_axis.y = -0.41 * collapse;
+            shape.x_axis.z = -0.25 * collapse;
+            shape.y_axis.x = -0.25 * collapse;
+            shape
+        } else {
+            return;
+        };
+        joints[LEFT] = (Mat4::from_translation(RISER) * shape * Mat4::from_translation(-RISER))
+            .to_cols_array();
+    }
+
     /// The risers stay anchored above the shoulders during inflation.
     pub fn raise_wing(joints: &mut [[f32; 16]; JOINTS], inflation: f32, slope: f32) {
         let lift = inflation.clamp(0., 1.);
@@ -203,6 +285,29 @@ mod tests {
         }
         assert!(previous > 8. && span > 5.);
         look.paraglider = WingView::Pilot;
+        let eyes = wardrobe.update(look, &mut joints, |_, _| 0.).unwrap();
+        assert!(eyes
+            .indices
+            .iter()
+            .all(|i| (eyes.joints[*i as usize][0] as usize) >= LEFT));
+        look.paraglider = WingView::Reserve;
+        let reserve = wardrobe.update(look, &mut joints, |_, _| 0.).unwrap();
+        assert!(reserve.positions.iter().flatten().all(|n| n.is_finite()));
+        assert!(reserve
+            .indices
+            .iter()
+            .all(|i| (*i as usize) < reserve.positions.len()));
+        let tip = RISER + Vec3::new(3., 5., 0.);
+        for inflation in [0., 0.5, 1.] {
+            Wardrobe::deflect(&mut joints, 0., false, true, inflation);
+            let m = Mat4::from_cols_array(&joints[LEFT]);
+            assert!(m.transform_point3(RISER).abs_diff_eq(RISER, 1e-5));
+            assert!((m.transform_point3(tip).x - 3. * (0.06 + 0.94 * inflation)).abs() < 1e-5);
+        }
+        Wardrobe::deflect(&mut joints, 0.7, false, false, 0.);
+        let m = Mat4::from_cols_array(&joints[LEFT]);
+        assert!(m.transform_point3(tip).y < m.transform_point3(tip - Vec3::X * 6.).y);
+        look.paraglider = WingView::ReservePilot;
         let eyes = wardrobe.update(look, &mut joints, |_, _| 0.).unwrap();
         assert!(eyes
             .indices

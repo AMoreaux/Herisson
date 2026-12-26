@@ -32,6 +32,71 @@ function motion(i, seq, x = 1) {
   return { v: 1, kind: "move", point: sample(i, x), from: "p-" + i, epoch: "socket-" + i, seq, sees: ["p-0"] };
 }
 
+function pilot(i, altitude = 2244.126) {
+  return {
+    ...sample(i, 12),
+    wing: {
+      altitude, bank: -16, seated: 1, brake: 0.4, inflation: 1,
+      reserve: false, stalled: false, collapse: 0, log: "never",
+    },
+  };
+}
+
+test("deux pilotes et un marcheur partagent le massif, sans rencontre au sol avant le posé", () => {
+  const [a, b, walker] = group(3);
+  const first = a.move(pilot(0), 0);
+  const second = b.move(pilot(1, 2370), 60);
+  const third = walker.move(sample(2, 12), 400);
+  for (const world of [a, b, walker]) {
+    for (const packet of [first, second, third]) world.receive(packet, 400);
+    assert.equal(world.peers.size, 2);
+    assert.deepEqual(world.meetings(400), []);
+    assert.deepEqual(world.meetings(11000), []);
+  }
+  assert.equal(walker.peers.get(a.id).wing.altitude, 2244.13);
+  assert.equal(a.peers.get(b.id).wing.altitude, 2370);
+  assert.equal(a.peers.get(walker.id).wing, undefined);
+  assert.doesNotMatch(JSON.stringify(first), /never|profile|inventory|trace/);
+  const next = a.move(pilot(0, 2245), 600);
+  assert.deepEqual(next.sees, []);
+  walker.receive(next, 600);
+  const invite = a.packet("invite", { nonce: "flight", to: [walker.id] });
+  assert.equal(walker.receive(invite, 650), undefined);
+  const landed = a.move(sample(0, 12), 1200);
+  assert.deepEqual(landed.sees, [walker.id]);
+  walker.receive(landed, 1200);
+  walker.receive(next, 1201);
+  assert.equal(walker.peers.get(a.id).wing, undefined);
+  assert.equal(walker.receive(a.packet("invite", { nonce: "ground", to: [walker.id] }), 1300).kind, "invite");
+});
+
+test("un paquet de vol invalide ne crée pas de marcheur, les pilotes muets expirent sans rejeu", () => {
+  const [a, b] = group(2);
+  const first = a.move(pilot(0), 0);
+  for (const bad of [{ altitude: NaN }, { altitude: 10001 }, { brake: -1 }, { bank: 100 },
+    { seated: 2 }, { reserve: "true" }, { inflation: null }, { stalled: 1 }, { collapse: Infinity }]) {
+    b.receive({ ...first, point: { ...first.point, wing: { ...first.point.wing, ...bad } } }, 0);
+  }
+  b.receive({ ...first, point: { ...first.point, room: "refuge:way/220270171" } }, 0);
+  assert.equal(b.peers.size, 0);
+  b.receive(first, 0);
+  assert.equal(a.move(pilot(0), 2000), undefined);
+  const paused = a.move(pilot(0), 4000);
+  b.receive(paused, 4000);
+  assert.equal(b.expirePilots(15999), false);
+  assert.equal(b.expirePilots(16000), true);
+  b.receive(paused, 16001);
+  assert.equal(b.peers.size, 0);
+  const reserve = pilot(0);
+  reserve.wing.reserve = true;
+  b.receive(a.move(reserve, 16500), 16500);
+  assert.equal(b.peers.get(a.id).wing.reserve, true);
+  assert.equal(a.next, 17000);
+  const [crowded] = group(10);
+  crowded.move(pilot(0), 0);
+  assert.equal(crowded.next, 2000);
+});
+
 test("ten active seats move, cross, then stop together for 30 simulated minutes", () => {
   const players = group(10),
     stamps = players.map(() => []);
@@ -211,7 +276,15 @@ test("Rencontres distingue une place déjà réservée, réessaie et suit le ret
   const dialog = () => body.children.find(node => node.open);
   const message = () => dialog().children[1].textContent;
   const click = label => dialog().children.find(node => node.textContent === label).onclick();
-  globalThis.window = Object.assign(new EventTarget(), { pyren3dCourse: () => JSON.stringify(sample(0)) });
+  let local = sample(0);
+  const scene = [];
+  globalThis.window = Object.assign(new EventTarget(), {
+    pyren3dCourse(raw) {
+      const { event, peers } = JSON.parse(raw);
+      if (event === "move") scene.push(peers);
+      return JSON.stringify(event === "self" ? local : {});
+    },
+  });
   globalThis.document = Object.assign(new EventTarget(), {
     body, createElement: element, createElementNS: element,
     getElementById: id => id === "av-social" ? dialog() : null,
@@ -225,6 +298,7 @@ test("Rencontres distingue une place déjà réservée, réessaie et suit le ret
   });
   let now = 0, tick, attempts = 0, mine = true;
   t.mock.method(performance, "now", () => now);
+  t.mock.method(Date, "now", () => now);
   t.mock.method(globalThis, "setInterval", fn => { tick = fn; });
   const user = { id: "alice", identities: [{ provider: "custom:coros", user_id: "alice", id: "id" }] };
   api.auth = { getSession: async () => ({ data: { session: { user } } }) };
@@ -241,7 +315,13 @@ test("Rencontres distingue une place déjà réservée, réessaie et suit le ret
     return ++attempts < 3 ? { data: -1 } : last.promise;
   };
   api.realtime = { setAuth: async () => {} };
-  api.channel = () => ({ on() {}, subscribe: fn => fn("SUBSCRIBED"), track: async () => "ok" });
+  const hooksByType = {}, sent = [];
+  api.channel = () => ({
+    on(type, _, fn) { hooksByType[type] = fn; },
+    subscribe: fn => fn("SUBSCRIBED"), track: async () => "ok",
+    presenceState: () => state(2),
+    async send(message) { sent.push(message.payload); return "ok"; },
+  });
   api.removeChannel = async () => {};
   connectPeople("alice", lifetime.signal, () => true);
   openPeople();
@@ -262,11 +342,26 @@ test("Rencontres distingue une place déjà réservée, réessaie et suit le ret
   await new Promise(setImmediate);
   assert.equal(people().online, true);
   assert.match(message(), /1 \/ 10/);
+  hooksByType.presence();
+  local = pilot(0);
+  tick();
+  assert.equal(people().flying, true);
+  assert.equal(sent.at(-1).point.wing.altitude, 2244.13);
+  const remote = { ...motion(1, 1), point: pilot(1, 2420) };
+  hooksByType.broadcast({ payload: remote });
+  assert.equal(people().peers[0].nearby, false);
+  assert.equal(people().peers[0].altitude, 2420);
+  assert.equal(scene.at(-1)[0].wing.altitude, 2420);
+  hooksByType.broadcast({ payload: motion(1, 2) });
+  assert.equal(scene.at(-1)[0].wing, undefined);
+  assert.equal(people().peers[0].nearby, false, "local pilot cannot invite a walker");
   click("Rester invisible");
   now += 8000;
   tick();
   await new Promise(setImmediate);
   assert.equal(attempts, 3);
+  assert.deepEqual(scene.at(-1), []);
+  assert.equal(sent.length, 1, "invisible pilots stop sending positions");
   assert.equal(probes, 1, "une base sans migration conserve les réservations historiques");
   assert.match(message(), /invisible/);
 });

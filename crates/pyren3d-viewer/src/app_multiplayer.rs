@@ -752,6 +752,7 @@ impl App {
         let offline = self.mp.roster.offline_since.is_some();
         struct Candidate {
             outfit: Option<crate::outfit::Outfit>,
+            wing: Option<crate::adventure_motion::Wing>,
             id: String,
             feet: Vec3d,
             swimming: bool,
@@ -773,6 +774,7 @@ impl App {
                     speed: h.speed,
                     heading: h.heading,
                     look: Some(crate::outfit::Outfit::ascent(h.coat)),
+                    wing: None,
                     partner: false,
                     alpha: h.alpha,
                 });
@@ -782,7 +784,9 @@ impl App {
                 .retain(|id, _| bodies.iter().any(|b| b.id == *id));
             for body in bodies {
                 let [x, y] = body.point;
-                let height = if body.id == hiker::HIKER {
+                let height = if let Some(wing) = body.wing {
+                    wing.altitude
+                } else if body.id == hiker::HIKER {
                     let Some(height) = self.trail_surface(x, y) else {
                         continue;
                     };
@@ -797,8 +801,17 @@ impl App {
                     .get(&body.id)
                     .map_or(BodyLod::None, |b| b.lod);
                 let d = distance(eye, feet);
+                // A 10 m canopy is recognisable farther away than a hiker.
+                // Keep the existing two-mesh budget for the whole scene.
+                let visual_distance = if body.wing.is_some() {
+                    d / 3.
+                } else if body.partner && d < 70. {
+                    d * 0.28
+                } else {
+                    d
+                };
                 inputs.push(BodyInput {
-                    distance: if body.partner && d < 70. { d * 0.28 } else { d },
+                    distance: visual_distance,
                     on_ground: true,
                     fast: false,
                     previous,
@@ -807,7 +820,12 @@ impl App {
                     id: body.id,
                     feet,
                     heading: body.heading,
-                    speed: body.speed,
+                    speed: if body.wing.is_some_and(|w| w.seated > 0.) {
+                        0.
+                    } else {
+                        body.speed
+                    },
+                    wing: body.wing,
                     alpha: body.alpha,
                     colour: if body.partner { 0 } else { 1 },
                     swimming: false,
@@ -844,6 +862,7 @@ impl App {
                 });
                 candidates.push(Candidate {
                     outfit: None,
+                    wing: None,
                     id,
                     feet,
                     swimming: false,
@@ -869,6 +888,7 @@ impl App {
                 });
                 candidates.push(Candidate {
                     outfit: None,
+                    wing: None,
                     id: p.id.clone(),
                     feet,
                     swimming: self.mp_swimming(s.mode, s.x, s.y),
@@ -938,6 +958,10 @@ impl App {
                     } else {
                         0.0
                     };
+                    let (pose, canopy) = c.wing.map_or((pose, 0.), |w| {
+                        let sign = if w.reserve { -1. } else { 1. };
+                        (w.bank.to_radians(), sign * (1. + w.inflation))
+                    });
                     impostors.push(Impostor {
                         feet: [
                             c.feet[0] as f32,
@@ -946,7 +970,7 @@ impl App {
                             if c.swimming { 0.4 } else { 1.75 },
                         ],
                         colour: [colour[0], colour[1], colour[2], alpha],
-                        extra: [c.heading.to_radians() as f32, desat, pose, 0.0],
+                        extra: [c.heading.to_radians() as f32, desat, pose, canopy],
                     });
                 }
                 BodyLod::Mesh0 | BodyLod::Mesh1 if slot < OTHER_SLOTS => {
@@ -976,6 +1000,9 @@ impl App {
                     anim.swim.update(c.swimming, c.speed, dt);
                     let mut pose = rig.blend(weights, phases);
                     rig.swim_pose(&mut pose, anim.swim);
+                    if let Some(wing) = c.wing {
+                        rig.paraglide(&mut pose, wing.seated, wing.bank / 31., wing.brake);
+                    }
                     if let Some(h) = visitor.and_then(|a| a.encounter.hiker) {
                         rig.greet(&mut pose, h.side, h.greeting, h.nod, true);
                         let (sin, cos) = c.heading.to_radians().sin_cos();
@@ -997,7 +1024,18 @@ impl App {
                     let model = Mat4::from_translation(feet)
                         * Mat4::from_rotation_y(c.heading.to_radians() as f32)
                         * Mat4::from_scale(Vec3::new(-1.0, 1.0, 1.0));
-                    let shadow_on = *lod == BodyLod::Mesh0 && light.casts_shadows && !c.swimming;
+                    let model = if let Some(wing) = c.wing {
+                        model
+                            * Mat4::from_translation(Vec3::Y)
+                            * Mat4::from_rotation_z(wing.bank.to_radians())
+                            * Mat4::from_translation(-Vec3::Y)
+                    } else {
+                        model
+                    };
+                    let shadow_on = *lod == BodyLod::Mesh0
+                        && light.casts_shadows
+                        && !c.swimming
+                        && c.wing.is_none();
                     let shadow = SHADOW_OPACITY * sun_up * alpha;
                     let n = Vec3::Y;
                     let focus = self
@@ -1011,6 +1049,13 @@ impl App {
                         colour
                     };
                     let mut body = 0.;
+                    let launch_slope = if c.wing.is_some_and(|w| !w.reserve && w.inflation < 1.) {
+                        let (east, north) = c.heading.to_radians().sin_cos();
+                        let behind = self.mp_ground(c.feet[0] - 6. * east, c.feet[2] - 6. * north);
+                        ((behind - c.feet[1]) as f32).atan2(6.)
+                    } else {
+                        0.
+                    };
                     if let (Some(gpu), Some(wardrobe)) =
                         (&mut self.gpu, self.trail.wardrobe.as_mut())
                     {
@@ -1023,6 +1068,14 @@ impl App {
                         });
                         // Style is a local preference, never a network field.
                         // Keep the shared lightweight mesh for distant unoutfitted players.
+                        if let (Some(wing), Some(look)) = (c.wing, &mut outfit) {
+                            look.free_hands();
+                            look.paraglider = if wing.reserve {
+                                crate::outfit::WingView::Reserve
+                            } else {
+                                crate::outfit::WingView::External
+                            };
+                        }
                         if crate::relief::diorama()
                             && (*lod == BodyLod::Mesh0 || outfit.is_some() || focus.is_some())
                         {
@@ -1039,6 +1092,20 @@ impl App {
                             }
                         } else {
                             gpu.dress_other_runner(slot, wardrobe, outfit, &mut joints);
+                            if let Some(wing) = c.wing {
+                                crate::outfit::Wardrobe::raise_wing(
+                                    &mut joints,
+                                    wing.inflation,
+                                    launch_slope,
+                                );
+                                crate::outfit::Wardrobe::deflect(
+                                    &mut joints,
+                                    wing.collapse,
+                                    wing.stalled,
+                                    wing.reserve,
+                                    wing.inflation,
+                                );
+                            }
                             head = Some(
                                 model * Mat4::from_cols_array(&joints[wardrobe.head as usize]),
                             );
