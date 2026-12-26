@@ -492,6 +492,34 @@ main > .hm-loading {
   .entry-or { margin: 10px 0; }
 }
 
+.hm-analytics-choice {
+  margin: 0 clamp(12px, 1.4vw, 24px) 14px;
+  font-size: 14px;
+  color: var(--mist);
+}
+.hm-analytics-choice[open] {
+  padding: 14px 18px;
+  border: 1px solid #c9e6f940;
+  border-radius: 16px;
+  background: #10243a;
+}
+.hm-analytics-choice summary { cursor: pointer; font-weight: 600; padding-block: 4px; }
+.hm-analytics-choice[open] summary { color: white; font-size: 16px; }
+.hm-analytics-choice div { display: flex; align-items: center; gap: 12px; }
+.hm-analytics-choice p { margin: 0 auto 0 0; max-width: 105ch; }
+#home .hm-analytics-choice button {
+  min-height: 44px;
+  padding: 8px 18px;
+  border-radius: 10px;
+  border: 1px solid #c9e6f973;
+  justify-content: center;
+  font-weight: 600;
+}
+@media (max-width: 760px) {
+  .hm-analytics-choice > div { flex-direction: column; align-items: stretch; }
+  #home .hm-analytics-choice button { flex: 1; padding-inline: 8px; }
+}
+
 /* Keep the sign-in controls and the four destinations still while totals arrive. */
 .hm-massif {
   margin: 0 clamp(12px, 1.4vw, 24px) max(20px, env(safe-area-inset-bottom));

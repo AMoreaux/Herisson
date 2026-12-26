@@ -5,6 +5,7 @@ import { accountId } from "./access.js";
 import { accountHasAdventure, startAdventure } from "./adventure-sync.js";
 import { currentClient } from "./auth.js";
 import { mountMassif } from "./massif.js";
+import { mountAnalyticsChoice } from "./analytics.js";
 import { refreshBib } from "./bib-account.js";
 import { catalogue, showCatalogue, routeSelection, escape, icon, distance, climb } from "./itineraries.js";
 import { distances } from "./course-map.js";
@@ -545,7 +546,11 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
       '<div role="status"></div><input class="hm-copy" aria-label="Lien du parcours" hidden readonly>';
     root.scrollTop = 0;
     if (mobile && page === "accueil") appAction(root.querySelector(".hm-nav"));
-    if (page === "accueil") mountMassif(root.querySelector(".hm-hero"));
+    if (page === "accueil") {
+      const main = root.querySelector(".hm-hero");
+      mountAnalyticsChoice(main, currentClient(), accountId());
+      mountMassif(main);
+    }
     const heading = root.querySelector("h1");
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
