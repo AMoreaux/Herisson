@@ -823,6 +823,8 @@ function additions(item, pack) {
   return ops;
 }
 
+const canRefill = i => i.kind === "bottle" && i.qty && (i.waterMl || 0) < i.capacityMl;
+
 function useItem(i, s, reserve) {
   if (reserve && !s.here?.guarded) return "";
   const ops = [];
@@ -841,6 +843,7 @@ function useItem(i, s, reserve) {
       const action = i.slot === "bag" && !i.hose ? "Sortir et boire" : "Boire une gorgée";
       ops.push(main("drink", action + (i.untreated ? " · risque de nausée" : ""), i.id));
     }
+    if (s.here?.guarded && canRefill(i)) ops.push(button("fill", "Remplir gratuitement"));
     if (i.lanternS && i.remainingS < i.lanternS && s.here?.guarded)
       ops.push(main("lantern-charge", "Recharger gratuitement", i.id));
     if (i.accessible !== false && i.kind === "battery") ops.push(main("battery", "Changer la batterie", i.id));
@@ -1063,7 +1066,7 @@ function fieldTools(s, kitsOpen) {
       </svg>Mes kits</button>`);
   const tablets = s.pack.tablets || 0;
   let warning = "";
-  if (s.here?.guarded && s.pack.items.some(i => i.kind === "bottle" && i.qty && (i.waterMl || 0) < i.capacityMl)) tools.push(button("fill", "Remplir d’eau"));
+  if (s.here?.guarded && s.pack.items.some(canRefill)) tools.push(button("fill", "Remplir d’eau"));
   else if (!s.here?.guarded && s.water) {
     const treat = s.filteredSource && !s.hasFilter;
     if (treat && !tablets) warning += note("Eau non traitée · risque de nausée uniquement si tu la bois.");

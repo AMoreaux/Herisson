@@ -2499,6 +2499,56 @@ fn live_readings_use_a_minute_of_simulation_even_at_high_speed() {
 }
 
 #[test]
+fn solo_station_can_be_planned_in_pause_without_moving_or_serving_early() {
+    let kit = sac(vec![], vec![flasks(2)], vec![]);
+    let mut run = Sortie::new(rt(&kit), Some(line(200., 0.)), setup(Gestion::Auto, None));
+    run.start(true, [0., 0., 1500.]);
+    run.step(Motion::Route);
+    run.plan_station("rest").unwrap();
+    run.pause();
+    let at = (run.clock_s, run.cursor_d);
+    let initial = run.rt.hydration.as_ref().unwrap().drunk_l;
+    run.plan_station("rest").unwrap();
+    run.plan_station("cup").unwrap();
+    run.step(Motion::Route);
+    assert_eq!(run.phase, Phase::Paused);
+    assert!(run.rt.paused);
+    assert_eq!((run.clock_s, run.cursor_d), at);
+    assert_eq!(run.rt.hydration.as_ref().unwrap().drunk_l, initial);
+
+    run.resume(false);
+    let plan = run.station.as_ref().unwrap();
+    assert!(plan.cup && !plan.rest);
+    for _ in 0..100 {
+        run.step(Motion::Route);
+        if run.station.is_none() {
+            break;
+        }
+    }
+    assert!(run.cursor_d >= 100. && run.station.is_none());
+    assert_eq!(run.rt.hydration.as_ref().unwrap().drunk_l, initial + 0.2);
+    run.pause();
+    assert!(run.plan_station("cup").is_err());
+}
+
+#[test]
+fn solo_station_rejects_pauses_without_autoplay_or_with_a_pending_alert() {
+    let kit = sac(vec![], vec![flasks(2)], vec![]);
+    let mut run = Sortie::new(rt(&kit), Some(line(200., 0.)), setup(Gestion::Auto, None));
+    run.start(false, [0., 0., 1500.]);
+    run.pause();
+    assert!(run.plan_station("cup").is_err());
+    run.set_auto(true, 1.);
+    run.pending = Some(Alert {
+        t_s: run.clock_s,
+        d_m: run.cursor_d,
+        kind: AlertKind::AskDrink,
+    });
+    assert!(run.plan_station("cup").is_err());
+    assert!(run.station.is_none());
+}
+
+#[test]
 fn solo_station_is_optional_and_applies_choices_once() {
     let kit = sac(vec![], vec![flasks(2)], vec![]);
     let mut run = Sortie::new(rt(&kit), Some(line(200., 0.)), setup(Gestion::Auto, None));

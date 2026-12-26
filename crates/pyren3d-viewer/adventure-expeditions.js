@@ -553,7 +553,31 @@ function gpsLabel(s, site, partial) {
   return site.kind !== "loop" && !s.journey.pin ? "GPS seul" : "Partir quand même";
 }
 
-function departure(s, item, editing, short) {
+// A lamp that's already worn can be switched on without leaving the itinerary.
+function loopLight({ pack }, { route, afterDark }) {
+  const mode = route.access.light || (afterDark ? 1 : 0);
+  if (!mode || pack.light >= mode) return "";
+  const lamp = pack.items.find(i => i.kind === "lamp" && i.qty && i.slot === "worn" &&
+    i.chargePct > 0 && i.accessible !== false && !i.handError);
+  return lamp ? button("light", "Régler la frontale · " + (mode === 1 ? "Éco" : "Standard"),
+    lamp.id, `class="av-primary" data-mode="${mode}"`) : "";
+}
+
+function launch(s, site, primary, secondary, canLeave) {
+  const actions = `<div class="av-launch">${primary}${secondary}</div>`;
+  if (!canLeave || site.kind !== "loop") return actions;
+  const recording = s.status.recording;
+  const paused = recording?.paused;
+  if (recording && !paused) return note("Enregistrement en cours") + actions;
+  const choices = button("gps", paused ? "Suivre et reprendre" : "Suivre et enregistrer", site.id,
+    `class="av-primary" data-record="${paused ? "resume" : "start"}"`) +
+    button("gps", paused ? "Suivre en gardant la pause" : "Suivre seulement", site.id);
+  if (!secondary) return `<div class="av-launch">${choices}</div>`;
+  return `<div class="av-launch">${primary}${button("loop-override", "Partir quand même", site.id)}</div>
+    <div hidden data-override>${note("Départ malgré l’avertissement")}<div class="av-launch">${choices}</div></div>`;
+}
+
+function departure(s, item, editing, short, light) {
   const { site, route, reason, advisory } = item;
   const blocked = reason && !advisory;
   const partial = blocked && route.access.firstBlock;
@@ -567,7 +591,7 @@ function departure(s, item, editing, short) {
   } else if (s.preparingGoal === site.id) {
     primary = main("quest-pack", "Préparer mon sac", site.id);
   } else if (party || short || blocked) {
-    primary = party ? partners(site.id) : main("quest-pack", "Préparer mon sac", site.id);
+    primary = party ? partners(site.id) : light || main("quest-pack", "Préparer mon sac", site.id);
     secondary = button("gps", gpsLabel(s, site, partial), site.id);
   } else if (activate && s.canPropose) {
     primary = button("gps", "GPS seul", site.id);
@@ -578,7 +602,8 @@ function departure(s, item, editing, short) {
   const hint = editing || partial ? "" :
     short && activate ? (other ? "Départ avec l’objectif actuel" : "Départ sans objectif") :
     other && activate ? "Une autre quête est active" : "";
-  return `<div class="av-depart">${hint ? note(hint) : ""}<div class="av-launch">${primary}${secondary}</div></div>`;
+  const canLeave = !editing && s.preparingGoal !== site.id;
+  return `<div class="av-depart">${hint ? note(hint) : ""}${launch(s, site, primary, secondary, canLeave)}</div>`;
 }
 
 function routeDetail(s, item, advice, alternative, stock) {
@@ -606,14 +631,15 @@ function routeDetail(s, item, advice, alternative, stock) {
   const resting = s.status.room && tired(s) && !held(s) && !s.status.waiting;
   const suggest = s.status.room && !advice && !held(s) && !s.status.waiting && !editing &&
     (!canStart || (approach && !short && group <= s.status.size));
-  const packInFooter = !resting && !suggest && (free || approach) && group <= s.status.size && (short || approach);
+  const light = atHut && loop ? loopLight(s, item) : "";
+  const packInFooter = !light && !resting && !suggest && (free || approach) && group <= s.status.size && (short || approach);
   let footer = "";
   if (suggest || (resting && !editing && group <= s.status.size)) {
     const primary = suggest ? (alternative ? main("quest", "Voir " + alternative.site.name, alternative.site.id)
       : main("passages", "Comparer les voies")) : main("dorm", "Se reposer");
     const secondary = canStart && !advice ? button("gps", gpsLabel(s, site, gate.firstBlock), site.id) : "";
-    footer = `<div class="av-depart"><div class="av-launch">${primary}${secondary}</div></div>`;
-  } else if (atHut && (free || approach || editing)) footer = departure(s, item, editing, short);
+    footer = `<div class="av-depart">${launch(s, site, primary, secondary, !!secondary)}</div>`;
+  } else if (atHut && (free || approach || editing)) footer = departure(s, item, editing, short, light);
   else if (free) footer = gps(s, item);
   else if (approach && s.status.gps !== false)
     footer = button("gps", gpsLabel(s, site, gate.firstBlock), site.id);
@@ -632,7 +658,7 @@ function routeDetail(s, item, advice, alternative, stock) {
     <div class="av-loadout"><b>Sac · ${num(stock.massG)} g</b><span>${num(stock.usedMl)} / ${num(stock.capacityMl)} ml</span></div>
     ${route.forecast ? note("Fatigue prévue · " + finalFatigue(route.forecast)) : ""}
     ${supplies(route.supplies, scope)}
-    ${packing(s, stock, item, prepare)}${kit}
+    ${light}${packing(s, stock, item, prepare)}${kit}
     ${forecast(s, site, route.forecast)}
     ${gearLinks}${footer}</div>`;
   return `${heading}

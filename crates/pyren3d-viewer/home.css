@@ -206,15 +206,21 @@ main > .hm-loading {
   background-repeat: no-repeat;
   background-clip: padding-box;
 }
-#home .hm-actions a:hover, .hm-daily:has(h1 a:hover) { border-color: var(--orange); }
+#home .hm-actions a:hover { border-color: var(--orange); }
 .hm-actions small { display: block; margin-top: 5px; font-size: clamp(13px, 1.16vw, 21px); font-weight: 500; }
-.hm-daily .hm-kicker { gap: 5px; }
-#home .hm-daily h1 a { display: block; }
-/* Make the daily summary a single target, keeping the weather credit independent. */
-.hm-daily h1 a::after { content: ""; position: absolute; inset: 0; border-radius: 22px; }
-#home .hm-daily h1 a:focus-visible { outline: none; }
-.hm-daily h1 a:focus-visible::after { outline: 2px solid #ffab7b; outline-offset: 5px; }
-.hm-daily .hm-forecast a { position: relative; z-index: 1; }
+.hm-daily-links { display: flex; gap: 10px; margin-top: 10px; }
+#home .hm-daily-links a {
+  min-height: 44px;
+  justify-content: center;
+  padding: 8px 18px;
+  border-radius: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
+}
+#home .hm-daily-links [data-daily] { border: 1px solid #c9e6f98c; background: #0c2036da; }
+#home .hm-daily-links [data-daily]:hover { border-color: var(--orange); }
 .hm-stats { font-size: clamp(16px, 1.15vw, 19px); }
 .hm-forecast {
   display: flex;
@@ -246,7 +252,7 @@ main > .hm-loading {
   font-size: 16px;
   width: fit-content;
 }
-#home .hm-primary:hover { background: #ffa068; }
+#home .hm-primary:hover { background: #ffa068; color: #10161f; }
 #home:not([data-sport]) .runner-return { display: none; }
 #home > [role=status]:not(:empty), #home .hm-copy {
   position: fixed;
@@ -366,17 +372,21 @@ main > .hm-loading {
   #home .hm-nav nav svg { height: 22px; width: 22px; }
   #home .hm-nav nav [aria-current] { background: none; color: var(--orange); }
   .hm-hero { grid-template-rows: auto auto; min-height: 0; gap: 10px; padding: 0 12px 16px; }
-  #home .hm-daily h1 { font-size: clamp(26px, 6vw, 40px); max-width: 75%; }
+  #home .hm-daily h1 { font-size: clamp(26px, 6vw, 40px); max-width: none; }
   .hm-daily {
     padding: 20px 16px 14px;
     border-radius: 16px;
-    background: linear-gradient(90deg, #041324cc, transparent 90%),
+    background: linear-gradient(90deg, #041324cc, #04132444 90%),
       linear-gradient(0deg, #041324dd, #04132433 55%, #041324aa), url("assets/home-mobile.webp") center / cover no-repeat;
   }
   .hm-elevation { width: min(100%, 460px); }
+  #home .hm-daily-links a { flex: 1; max-width: 225px; padding: 5px; font-size: 14px; }
   .hm-actions { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  #home .hm-actions a { min-height: clamp(134px, 19svh, 220px); font-size: clamp(16px, 4vw, 23px); padding: 12px; }
+  #home .hm-actions a { min-height: clamp(115px, 40svh - 185px, 220px); font-size: clamp(16px, 4vw, 23px); padding: 12px; }
   .hm-stats { font-size: clamp(15px, 4vw, 19px); }
+  .hm-daily .hm-stats { gap: .6em; line-height: 1.25; }
+  .hm-daily .hm-stats span:first-child { white-space: nowrap; }
+  .hm-daily .hm-stats span + span { padding-left: .6em; text-wrap: balance; }
   .hm-forecast { font-size: 13px; margin-top: 10px; }
   #home .hm-primary { width: 100%; min-height: 54px; font-size: 17px; }
   .hm-brief { display: flex; flex-direction: column; }
@@ -398,14 +408,25 @@ main > .hm-loading {
   /* Keep the first two rows above the fixed tabs on short phones. */
   #home.hm-landing .hm-nav { height: 52px; }
   .hm-daily { padding-block: 12px 10px; }
-  #home .hm-daily h1 { max-width: none; }
   .hm-daily .hm-forecast { margin-top: 5px; }
+  .hm-daily-links { margin-top: 5px; }
   .hm-elevation { height: 74px; margin-top: 4px; }
   #home .hm-actions a {
-    min-height: clamp(88px, 40svh - 142px, 134px);
+    min-height: clamp(88px, 40svh - 166px, 134px);
     padding: 9px;
     gap: 6px;
   }
+}
+@media (max-height: 640px) and (max-width: 970px) {
+  .hm-elevation { height: 62px; }
+  #home .hm-actions a {
+    min-height: 62px;
+    justify-content: flex-end;
+    padding: 8px;
+    background-color: #9da8b8;
+    background-blend-mode: normal, multiply;
+  }
+  .hm-actions a svg { display: none; }
 }
 @media (max-height: 560px) and (max-width: 970px) {
   #home:not(.hm-plan)::before { position: absolute; }
@@ -527,6 +548,7 @@ main > .hm-loading {
   .hm-card:is(:hover,:focus-visible) img { transform: scale(1.035); }
 }
 .hm-card strong { font-size: clamp(18px, 1.48vw, 24px); font-weight: 600; line-height: 1.1; letter-spacing: -.035em; }
+.hm-card-stats span::before { content: " · "; }
 .hm-today-tag {
   position: absolute;
   top: 16px;
@@ -554,7 +576,12 @@ main > .hm-loading {
   .hm-today-tag { top: 8px; left: 7px; padding: 5px 7px; font-size: 10px; }
   .hm-spark { margin-top: 0; height: 42px; }
   .hm-card::before { background: linear-gradient(transparent 29%, #061529e6 63%, #09192d); }
+  .hm-card:has(.hm-card-stats)::before { background: linear-gradient(transparent 12%, #061529b3 37%, #09192d); }
   .hm-gallery-title { margin-bottom: 20px; }
+}
+@media (min-width: 375px) and (max-width: 440px) {
+  .hm-card-stats span { display: block; }
+  .hm-card-stats span::before { content: none; }
 }
 @media(max-width:355px) {
   #home .hm-card { padding-inline: 8px; font-size: 11px; }

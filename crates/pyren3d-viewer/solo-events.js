@@ -13,6 +13,17 @@ export function nextIncident(state) {
   return pendingIncidents(events)[0] ?? pendingLamp(events);
 }
 
+const automaticRule = "Sans réponse, la consigne s’applique si l’imprévu persiste après 2 minutes simulées.";
+
+export function soloDecisions(state, asking) {
+  const choices = decisionMarkup(state.raceEvents, state);
+  const event = pendingIncidents(state.raceEvents)[0];
+  const detail = event && (event.cramp ?? event.injury ?? event.weather ?? event.digestion);
+  if (detail?.deadline == null) return choices;
+  const pause = asking ? "Avec « Me demander », la course se met en pause. " : "";
+  return `<p>${pause}Le décompte reprend avec la course. ${automaticRule}</p>${choices}`;
+}
+
 const options = choices => Object.entries(choices).map(([key,label]) =>
   `<option value="${key}">${label}</option>`).join("");
 const injury = options({ slow:"Ralentir", steady:"Maintenir un effort modéré", rest:"S’arrêter" });
@@ -36,7 +47,7 @@ function setup(planning) {
     </fieldset>
     <p data-weight></p>
     <details><summary>Consignes automatiques</summary>
-      <p>En mode automatique, ton coureur applique ces consignes après 2 minutes simulées sans réponse. Avec « Me demander », la course se met en pause pour te laisser choisir.</p>
+      <p>${automaticRule} Avec « Me demander », la course se met en pause pour te laisser choisir.</p>
       <label>Nausées<select name="digest">${options({slow:"Ralentir",hold:"Suspendre les prises prévues",rest:"Pause de 5 min",continue:"Garder le plan"})}</select></label>
       <label>Pluie<select name="rain">${options({continue:"Garder le plan",slow:"Ralentir",jacket:"Enfiler l’imperméable si disponible"})}</select></label>
       <p data-shell-note hidden>Ajoute une veste imperméable pour pouvoir l’enfiler sous la pluie. Un coupe-vent seul ne suffit pas.</p>
@@ -110,7 +121,7 @@ export function soloPanel(root, call, tick) {
   function prompt(state, s) {
     lightOnly = lightOnly && !!state.headlamp;
     dialog.toggleAttribute("data-lamp-only", lightOnly);
-    const choices = lightOnly ? "" : decisionMarkup(state.raceEvents, state);
+    const choices = lightOnly ? "" : soloDecisions(state, s.asking);
     content.innerHTML = lightOnly ? lampControls() : `<p>${s.ready ? "Prêt au départ" : "Sortie en pause"} · ${state.mode === "aventure" ? "Imprévus renforcés" : "Réaliste"}</p>
       ${choices || "<p>Aucune décision en attente.</p>"}
       ${state.paceCap === 20 ? "<p>Marche uniquement</p>" : state.paceCap ? `<p>Effort plafonné à ${state.paceCap} %</p>` : ""}

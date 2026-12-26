@@ -1,19 +1,68 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { catalogue, addItem, changeQuantity, packDraft, totals, packContents } from "./course-pack.js";
+import { catalogue, addItem, applyKit, changeQuantity, packDraft, totals, packContents } from "./course-pack.js";
 
 const food = { nom:"Gel 100", quantite:1, masse_g_par_portion:40, glucides_g_par_portion:25,
   reference:{ id:"maurten-gel-100" } };
-const water = { nom:"Flasque", quantite:1, contenance_l:0.5, masse_vide_g:40, plein_au_depart:true };
+const water = { nom:"Flasque", quantite:1, contenance_l:0.5, masse_vide_g:40, plein_au_depart:true,
+  reference:{id:"salomon-soft-flask-500-42"} };
 const gear = { nom:"Irvis", emporte:true, masse_kg:0.74, usages:{ pente_raide:true }, reference:{id:"petzl-irvis-leverlock-fil"} };
 const catalog = [
   { id:food.reference.id, food },
   { id:"petzl-leopard-flexlock", gear:["crampons",{...gear,nom:"Léopard",masse_kg:0.33,usages:{pente_raide:false}}] },
   { id:gear.reference.id, gear:["crampons",gear] },
   { id:"kiprun-trail-carbone-110", decathlon:true, gear:["batons",{nom:"Kiprun 110",masse_kg:0.29}] },
-  { id:"salomon-soft-flask-500-42", water },
+  { id:water.reference.id, water },
 ];
 const empty = () => ({ bag:{contenants:[],articles:[],vetements:[]},gear:{},catalog,version:4 });
+function kitInventory() {
+  const layer = (id, masse_g) => ({id, layer:{nom:id, masse_g, reference:{id}}});
+  return {...empty(), catalog:[
+    ...catalog,
+    layer("patagonia-houdini-homme", 90), layer("arcteryx-beta-sl-jacket-homme", 340),
+    layer("patagonia-r1-air-crew-homme", 240), layer("arcteryx-atom-hoody-homme", 270),
+  ]};
+}
+
+test("the mountain kit identifies retained gels and waits for an explicit top-up", () => {
+  const inv = kitInventory();
+  const light = applyKit(inv, false);
+  assert.match(light.message, /Coupe-vent ajouté · 2 flasques ajoutées · 3 gels ajoutés/);
+  const mountain = applyKit(inv, true);
+  assert.match(mountain.message, /Veste de pluie ajoutée · 2 flasques conservées · 3 gels conservés/);
+  assert.deepEqual(mountain.gaps, [{type:"food", target:"6 gels"}]);
+  assert.equal(totals(inv).carbs, 75);
+  const filled = applyKit(inv, true, "food");
+  assert.match(filled.message, /3 gels ajoutés \(6 au total\)/);
+  assert.deepEqual(filled.gaps, []);
+  assert.equal(totals(inv).carbs, 150);
+  assert.equal(inv.bag.vetements.length, 2);
+  assert.deepEqual(applyKit(inv, false).gaps, []);
+  assert.equal(totals(inv).portions, 6);
+  assert.equal(food.quantite, 1);
+});
+
+test("top-ups preserve empty flasks, other foods, split rows and personal settings", () => {
+  const inv = kitInventory();
+  applyKit(inv, false);
+  Object.assign(inv.bag.contenants[0], {quantite:1, plein_au_depart:false});
+  inv.bag.articles.push({...food, quantite:1}, {...food, quantite:4, reference:{id:"other"}});
+  assert.equal(applyKit(inv, true).gaps.length, 2);
+  const result = applyKit(inv, true, "food");
+  assert.match(result.message, /1 flasque conservée · vérifie le remplissage/);
+  assert.match(result.message, /2 gels ajoutés \(6 au total\)/);
+  assert.deepEqual(inv.bag.articles.map(f => f.quantite), [5,1,4]);
+  assert.deepEqual(result.gaps, [{type:"water", target:"2 flasques"}]);
+  applyKit(inv, true, "water");
+  assert.equal(totals(inv).capacity, 1);
+  assert.equal(totals(inv).litres, 0);
+});
+
+test("the cold shortcut lists both warm categories and excludes wind and rain shells", () => {
+  const choices = catalogue(kitInventory().catalog, {group:"layer", type:"warm"});
+  assert.deepEqual(choices.map(c => c.type).sort(), ["intermediaire", "isolante"]);
+});
+
 test("catalogue searches words, aliases and brands within the available solo products", () => {
   const match = filter => catalogue(catalog,filter).map(p=>p.id);
   assert.deepEqual(match({query:"LEOPARD   péTZL"}),["petzl-leopard-flexlock"]);

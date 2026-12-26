@@ -689,6 +689,7 @@ body.race-tv .tv-stage :is(.race-map, .race-scale) {
   color: var(--orange);
   font-variant-numeric: tabular-nums;
 }
+.tv-effort:has([data-pace-slider][aria-busy="true"]) output::after { content: "…"; }
 .tv-slider {
   font-size: 12px;
   color: var(--ice);

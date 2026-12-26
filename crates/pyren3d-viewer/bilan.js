@@ -242,7 +242,7 @@ function mountResults(dialog, report, showAnalysis) {
     actions = q(".so-foot"),
     chart = q(".so-chart");
   const entries = soloJournal(reportEvents(report.events), report.incidents);
-  const record = personalRecord(soloRecordKey(report, accountId()), report.seconds, clock, true);
+  const record = report.demo ? "" : personalRecord(soloRecordKey(report, accountId()), report.seconds, clock, true);
   const series = JSON.parse(chart?.dataset.series || "[]");
   const tabs = [
     ["run", "flag-3", "Bilan"],
@@ -282,7 +282,25 @@ function mountResults(dialog, report, showAnalysis) {
   q(".tv-title").prepend(close);
   close.innerHTML = icon("arrow-left");
   close.title = "Fermer le bilan";
-  q("h1").textContent = title.textContent;
+  q("h1").textContent = (report.demo ? "Profil fictif · " : "") + title.textContent;
+  if (report.demo) {
+    actions.querySelector('[data-so="delete-bilan"]')?.remove();
+    actions.querySelector('[data-so="export"]')?.remove();
+    q(".result-links").insertAdjacentHTML("beforebegin", "<p>Essai avec un profil fictif · Bilan non enregistré</p>");
+  }
+  if (route && report.retry) {
+    const retry = document.createElement("button");
+    retry.innerHTML = `Refaire ce parcours${icon("chevron-right")}`;
+    retry.addEventListener("click", () => {
+      // Let the viewer finish its transition from #explorer to #accueil.
+      // An earlier change of hash would be rejected by the session guard.
+      window.addEventListener("hashchange", () => {
+        if (location.hash === "#accueil") document.getElementById("course").prepareAgain(report.retry);
+      }, { once: true });
+      close.click();
+    }, { signal });
+    q(".result-links").append(retry);
+  }
   q("h2 span").textContent = report.completed ? "Arrivée" :
     subtitle.querySelector(".so-state")?.textContent || "Sortie écourtée";
   q("[data-reason]").textContent = report.reason || "";

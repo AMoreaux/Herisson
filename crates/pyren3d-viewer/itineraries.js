@@ -102,7 +102,7 @@ export function showCatalogue(root, entries, state, prefix = "#course/", feature
       `<a href="${prefix}${escape(r.id)}">
         <span class="hm-place">${icon(r.kind === "boucle" ? "route" : "flag-3")}</span>
         <span><strong>${escape(r.dest)}</strong> <small>${types[r.kind]} · Depuis ${escape(r.from)}</small></span>
-        <span class="hm-measures">${distance(r.m)} <small>${climb(r.up)} · ${escape(r.grade)}</small></span>
+        <span class="hm-measures">${distance(r.m)} <small>${climb(r.up)} estimé · ${escape(r.grade)}</small></span>
         ${icon("chevron-right")}
       </a>`).join("") || "<p>Aucun parcours trouvé. Essaie un autre lieu ou élargis les filtres.</p>";
     pages.hidden = total < 2;
