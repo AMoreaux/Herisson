@@ -163,9 +163,18 @@ fn spreading(pine: bool, variant: u8, lod: TreeLod) -> VegMesh {
         let width = radius * (0.44 + 0.12 * shape.next_f32());
         let r = Vec3::new(width, depth, width * 0.95);
         if full {
-            if !leader {
+            if leader && !pine {
+                // Continue the stem into a fork instead of leaving a cut
+                // cylinder visible at the centre of a leafless crown.
+                let bud = tip + UP * 0.058 + ray * 0.021;
+                m.branch(tip, bud, 0.005, 0.0045);
+                for sign in [-1., 1.] {
+                    let end = bud + UP * (0.054 + sign * 0.012) + side * (0.039 * sign);
+                    m.branch(bud, end, 0.0045, 0.0035);
+                }
+            } else if !leader {
                 m.branch(root, fork, 0.014 - 0.007 * t, 0.007);
-                m.branch(fork, tip, 0.008, 0.003);
+                m.branch(fork, tip, 0.008, 0.004);
             }
             // Stagger the secondary forks and allow light between lobes.
             for sign in [-1., 1.] {
@@ -179,13 +188,17 @@ fn spreading(pine: bool, variant: u8, lod: TreeLod) -> VegMesh {
                     + ray * (width * 0.22)
                     + UP * depth * (sign * 0.47 - 0.31);
                 let twig = shoot + (ray * width * 0.26 + UP * depth * 0.51);
-                m.branch(start, shoot, 0.0055, 0.0025);
-                m.branch(shoot, twig, 0.0025, 0.);
+                // A zero-radius cone breaks into dotted lines in winter.
+                // Terminate exposed twigs with a narrow triangular section.
+                // The permanent needle clusters hide the pine's fine tips.
+                let (joint, end) = if pine { (0.0025, 0.) } else { (0.0048, 0.0038) };
+                m.branch(start, shoot, 0.006, joint);
+                m.branch(shoot, twig, joint, end);
                 m.branch(
                     shoot,
                     shoot + (side * width * sign + UP * depth) * 0.46,
-                    0.002,
-                    0.,
+                    joint,
+                    end,
                 );
                 m.blob(
                     shoot.to_array(),
