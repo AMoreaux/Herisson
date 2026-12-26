@@ -104,7 +104,12 @@ Dans Blender, laisser la collection `common` visible et activer une seule autre 
 
 Dans [assets/huts](../crates/pyren3d-viewer/assets/huts/), chaque maillage contient un nombre de sommets u16, les sommets (XYZ en millimètres i16, teinte RVB et matériau sur quatre octets), puis les triangles (trois indices u16), en petit-boutiste. L’occlusion ambiante est précalculée sur le mobilier et dans `shade.webp` (768 × 512 pixels, surfaces de la salle de l’Hospice communes aux six décors). Le [rendu WebGL 2](../crates/pyren3d-viewer/refuge-scene.js) applique les [textures photographiques](../crates/pyren3d-viewer/assets/CREDITS.md#intérieurs-des-refuges), les enseignes et l’éclairage. Le site se compile sans Blender. Le cache Aventure comprend toutes les variantes.
 
-Vérifier les trajets avec `node --test crates/pyren3d-viewer/refuge-*.test.mjs`, puis la salle avec `node scripts/test-adventure-room.mjs` après installation de Chromium via Playwright. Le test utilise une partie simulée sans compte. Il vérifie les commandes, les verrouillages et la liste de secours.
+Un toucher lance un rayon depuis la caméra. Le premier triangle rencontré dans les maillages Blender ou sur le gardien détermine l’action. Une table peut donc masquer un sac. Pour déplacer un meuble interactif, adapter aussi les limites de `roomGeometry` dans [refuge-scene.js](../crates/pyren3d-viewer/refuge-scene.js). Le rendu et la sélection partagent les mêmes tableaux de sommets et d’indices. La recherche ne se fait qu’au toucher ou au clic.
+
+Vérifier les trajets et la sélection dans les six salles avec `node --test crates/pyren3d-viewer/refuge-*.test.mjs`. Après installation de Chromium via Playwright, lancer les deux parcours sans compte depuis la racine du dépôt.
+
+- `node scripts/test-adventure-room.mjs` vérifie les déplacements, les gestes à deux doigts, les repères, le tutoriel, les verrouillages et la liste de secours.
+- `node scripts/test-refuge-services.mjs` simule les réponses du moteur et teste l’entrée, les huit panneaux, le retour dans la salle et la sortie sans décor 3D.
 
 ## Rules per US-20 type (D36-1)
 
