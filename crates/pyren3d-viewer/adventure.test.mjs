@@ -5,8 +5,70 @@ import { tentLight } from "./tent-view.js";
 import { navigation, relativePoint } from "./adventure-navigation.js";
 import { serviceReadings } from "./adventure-services.js";
 import { avatarForm, previewMesh } from "./adventure-avatar.js";
-import { returnBrief, passageInfo, idleNotice, consumablePreview, adventureCommand, campPreviewPanel, lampStatus, nextStep, packStatus } from "./adventure.js";
+import { returnBrief, passageInfo, idleNotice, consumablePreview, adventureCommand, campPreviewPanel, lampStatus, nextStep, packStatus, prairieAvailable, prairieSession } from "./adventure.js";
 import { journalHighlights, comparison, renderBook, routePreview, searchPlaces, summitChoices, territory } from "./adventure-carnet.js";
+
+const prairieFoot = () => ({
+  adventure: true,
+  journal: { size: 1, entryEquipped: true, rock: { id: "prairie", action: "rest", section: 0 } },
+});
+
+test("les mouvements manuels sont réservés au pied de la Prairie, équipé en solo", () => {
+  const s = prairieFoot();
+  assert.ok(prairieAvailable(s));
+  assert.ok(!prairieAvailable(null));
+  assert.ok(!prairieAvailable({ ...s, paused: true }));
+  for (const change of [{ size: 2 }, { waiting: true }, { entryEquipped: false }, { incident: {} }])
+    assert.ok(!prairieAvailable({ ...s, journal: { ...s.journal, ...change } }));
+  for (const change of [{ id: "ecole" }, { section: 1 }, { action: "climb" }, { closure: "Orage" }])
+    assert.ok(!prairieAvailable({ ...s, journal: { ...s.journal, rock: { ...s.journal.rock, ...change } } }));
+});
+
+test("le jeu ne transmet que l’ordre initial, des limites de progression et une sortie", () => {
+  for (const status of ["won", "fell", "playing"]) {
+    const calls = [];
+    let callbacks;
+    const update = prairieSession(options => { callbacks = options; }, (...args) => calls.push(args));
+    const s = prairieFoot();
+    s.journal.rock.manual = true;
+    assert.ok(callbacks.adventure);
+    assert.ok(update(s));
+    callbacks.onProgress(0.1);
+    Object.assign(s.journal.rock, { action: "climb", section: 1 });
+    s.journal.entryEquipped = null;
+    assert.ok(update(s));
+    callbacks.onProgress(0.8);
+    callbacks.onExit(status);
+    callbacks.onExit("playing");
+    callbacks.onProgress(1);
+    assert.ok(!update(s));
+    assert.deepEqual(calls, [
+      ["rock", { rock: "climb", manual: true }],
+      ["manual-pitch", { fraction: 0.1 }],
+      ["manual-pitch", { fraction: 0.8 }],
+      ["manual-pitch", { exit: status }],
+    ]);
+  }
+});
+
+test("une interruption rend immédiatement la main à l’Aventure, même si le montage échoue", () => {
+  const s = prairieFoot();
+  s.journal.rock.manual = true;
+  for (const stop of [null, { ...s, fall: {} }, { ...s, paused: true },
+    { ...s, journal: { ...s.journal, incident: {} } }, prairieFoot()]) {
+    let dispose = 0;
+    const calls = [];
+    const update = prairieSession(() => () => dispose++, (...args) => calls.push(args));
+    assert.ok(!update(stop));
+    assert.ok(!update(stop));
+    assert.equal(dispose, 1);
+    assert.deepEqual(calls.at(-1), ["manual-pitch", { exit: "interrupt" }]);
+  }
+  const failed = [];
+  assert.throws(() => prairieSession(() => { throw Error("canvas"); }, (...args) => failed.push(args)), /canvas/);
+  assert.deepEqual(failed.at(-1), ["manual-pitch", { exit: "interrupt" }]);
+  assert.throws(() => prairieSession(() => assert.fail(), () => { throw Error("Orage"); }), /Orage/);
+});
 
 test("each observed species has its own illustration in the journal and collection", () => {
   const animals = ["ours", "marmotte", "isard", "gypaete", "vautour", "mouton", "vache"]
@@ -523,11 +585,14 @@ test("le gardien propose le prêt d’escalade, même quand la boutique est vide
   const state = { ...vendor, offers: [], status: {}, pack: { items: [], shop: [] } };
   const advice = () => renderBook("advice", state, {});
   assert.match(advice(), /Emprunter le kit gratuitement/);
+  for (const id of ["alpinisme", "parapente"]) {
+    assert.ok(advice().includes('data-av="practice" data-id="' + id + '"'));
+  }
   state.journey = { ...state.journey, schoolKit: true };
   assert.match(advice(), /Annuler la réservation/);
   assert.doesNotMatch(renderBook("shop", state), /school-kit|Initiation/);
   state.here = { guarded: false };
-  assert.doesNotMatch(advice(), /school-kit/);
+  assert.doesNotMatch(advice(), /school-kit|data-av="practice"/);
 });
 
 test("shop searches and sorts all local offers regardless of budget", () => {

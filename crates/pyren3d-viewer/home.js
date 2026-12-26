@@ -16,6 +16,13 @@ const tabs = [
   ["accueil", "home", "Accueil"],
   ["athlete", "run", "Athlète"],
 ];
+// A practice session owns its dialog and never needs to join a saved expedition.
+const sports = new Map([
+  ["escalade", async () => (await import("./climbing/game.js")).mountClimb],
+  ["alpinisme", async () => (await import("./sports/alpine.js")).mountAlpine],
+  ["parapente", async () => (await import("./sports/wing.js")).loadWing()],
+]);
+export const loadSport = name => sports.get(name)();
 const primary = (href, label) => `<a class="hm-primary" href="#${href}">${label}${icon("arrow-right")}</a>`;
 const createAvatar = async (signal) => (await import("./adventure-avatar.js")).createAvatar(undefined, signal);
 
@@ -118,6 +125,7 @@ export function sessionTarget(previous, target, run, liveCompetition) {
 export function destination(hash, mobile, search = "") {
   const [page, id, trace] = canonicalHash(hash).slice(1).split("/");
   if (page === "competition" && id === "nouveau") return { page, trace };
+  if (sports.has(page)) return { page };
   if (page === "amis") return { page: "competitions", id };
   if (mobile && ["course", "explorer", "vallee", "aventure", "bilan"].includes(page)) return { page: "viewer", id };
   // Camera links, debug and sign-in callbacks belong to the original viewer.
@@ -203,6 +211,9 @@ export function hero({ route: r, day, weather, pending }, resume = false) {
       <a class="hm-adventure" href="#aventure">${icon("mountain")}<span>Aventure<small>${resume ? "Reprendre" : "Commencer"}</small></span></a>
       <a class="hm-prepare" href="#course">${icon("route")}<span>Sortie solo<small>Préparer ma sortie</small></span></a>
       <a class="hm-valley" href="#competitions">${icon("flag-3")}<span>Compétition<small>Voir le calendrier</small></span></a>
+      <a class="hm-climb" href="#escalade"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="5" r="2"/><path d="m3 20 4-6 4 2-1 6m-3-8 3-5 5 1 4-7M10 9 5 8 4 4m16 2-2 8 3 7"/></svg><span>Escalade<small>Rocher de la prairie</small></span></a>
+      <a class="hm-alpine" href="#alpinisme"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 20 9-17 5 10 2-4 5 11H2Zm5-9 3 2 2-3 3 2M11 3V1h5l-2 2 2 2h-4"/></svg><span>Alpinisme<small>En cordée</small></span></a>
+      <a class="hm-wing" href="#parapente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 11C1 0 23 0 23 11Q12 4 1 11Zm2-1 7 7M7 8l3 9m11-7-7 7m3-9-3 9m-4 0 2 4 3-2"/><circle cx="12" cy="15" r="1.3"/></svg><span>Parapente<small>Vol de précision</small></span></a>
       <a class="hm-valley hm-story" href="#vallee/recits"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M10 7v10l7-5z"/></svg><span>Parenthèses<small>${stories.length} récits · 3 à 10 min</small></span></a>
     </div>
   </main>`;
@@ -431,6 +442,15 @@ export async function mountHome(mobile, loadViewer, loadProfile) {
     }
     if (document.pointerLockElement) document.exitPointerLock();
     root.removeAttribute("data-sport");
+    if (sports.has(page)) {
+      root.className = "hm-sport-page";
+      root.innerHTML = '<main><div class="hm-loading" role="status">Préparation de l’entraînement…</div><a class="hm-back" href="#accueil">Retour à l’accueil</a></main>';
+      const mount = await loadSport(page);
+      if (revision !== current) return;
+      root.replaceChildren();
+      destroy = mount(root, { owner: accountId(), onExit: () => { location.hash = "accueil"; } });
+      return;
+    }
     const showCompetition = linked => {
       if (revision === current) root.toggleAttribute("data-sport", linked);
     };

@@ -1,0 +1,174 @@
+#alpine-school {
+  --ink: #102638;
+  --glass: #0b2235ef;
+  --gold: #ffba68;
+  --line: #ffffff2b;
+  --faint: #bad1e3;
+  --gap: clamp(12px, 1.7vw, 32px);
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: none;
+  margin: 0;
+  overflow: hidden;
+  color: #fff;
+  background: #0d2335;
+  font: 500 15px/1.35 Inter, system-ui, sans-serif;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  overscroll-behavior: contain;
+}
+#alpine-school[open] {display: grid; grid-template-columns: minmax(0,1fr) clamp(340px,31vw,440px)}
+#alpine-school * {box-sizing:border-box}
+#alpine-school [hidden] {display:none}
+#alpine-school svg {height:20px; width:20px; flex:none; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round}
+#alpine-school button {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  min-height:44px;
+  border-radius:14px;
+  padding:10px;
+  background:#ffffff0b;
+  border:1px solid var(--line);
+  font:inherit;
+  font-weight:650;
+  text-align:left;
+  color:inherit;
+  cursor:pointer;
+  touch-action:manipulation;
+}
+#alpine-school button:disabled {opacity:.5; cursor:default}
+#alpine-school button:enabled:hover {color:white; background:#335166}
+#alpine-school button:focus-visible {outline:2px solid #fff; outline-offset:2px}
+#alpine-school small {display:block; font-size:12px; color:var(--faint); font-weight:550}
+#alpine-school h2 {margin:4px 0 8px; padding:0; color:white; font-size:clamp(22px,2vw,27px); letter-spacing:-.03em}
+.alp-stage {position:relative; min-width:0; min-height:0}
+#alpine-school canvas {width:100%; height:100%; display:block}
+#alpine-school header {
+  display:flex; align-items:center; gap:8px;
+  position:absolute; inset-inline: max(var(--gap),env(safe-area-inset-left)) var(--gap);
+  top:max(env(safe-area-inset-top), var(--gap));
+}
+#alpine-school header button, .alp-stats, .alp-overlay section {
+  background:var(--glass); border:1px solid var(--line);
+  box-shadow:0 6px 26px #03223933;
+  backdrop-filter:blur(14px);
+}
+#alpine-school header button {min-width:44px}
+#alpine-school [data-alp=courses] {margin-right:auto; padding:7px 14px; gap:18px}
+#alpine-school header small, #alpine-school .alp-goal small, #alpine-school .alp-overlay section > small {
+  color:var(--gold); font-size:11px; font-weight:700; letter-spacing:.09em; text-transform:uppercase;
+}
+.alp-stats {
+  position:absolute;
+  bottom:max(var(--gap),env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
+  display:flex; align-items:center; justify-content:space-evenly;
+  width:min(520px,100% - 2 * var(--gap)); padding:12px 0;
+  border-radius:18px;
+}
+.alp-stats div {position:relative; padding:0 10px}
+.alp-stats strong {display:flex; align-items:center; gap:6px; font-size:17px}
+.alp-stats svg {color:var(--gold)}
+.alp-stats i {display:block; height:3px; border-radius:6px; margin-top:3px}
+.alp-deck {
+  display:flex; flex-direction:column; gap:14px;
+  min-width:0; min-height:0; overflow-y:auto;
+  padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) 20px;
+  background:linear-gradient(165deg,#163247,#0a1e2d);
+}
+.alp-deck > * {flex:none}
+.alp-goal {margin-top:auto}
+#alpine-school .alp-goal h2 {display:flex; justify-content:space-between; align-items:baseline}
+.alp-goal h2 span {font-size:16px; color:var(--faint); letter-spacing:0}
+.alp-goal > div {display:flex; align-items:center; gap:5px; font-size:13px}
+#alpine-school .alp-goal svg {color:var(--gold); height:16px; width:16px}
+.alp-pace,.alp-extras {display:flex; gap:6px}
+.alp-pace {background:#081c2e; padding:4px; border-radius:15px}
+#alpine-school .alp-pace button {flex:1; min-height:38px; border:0; background:none; padding:5px; border-radius:11px; color:var(--faint); font-size:14px}
+#alpine-school .alp-pace button[aria-pressed=true] {color:white; background:#2e5068}
+.alp-options {display:grid; grid-template-columns:1fr; gap:10px}
+#alpine-school .alp-options button {display:grid; grid-template-columns:1fr; gap:6px; padding:14px}
+#alpine-school .alp-options button[aria-pressed=true] {background:#624a33a6; box-shadow:inset 0 0 0 1px var(--gold); border-color:var(--gold)}
+.alp-options button span {display:flex; align-items:center; gap:9px; font-size:16px}
+.alp-options b {background:#e8f4ff; color:var(--ink); border-radius:50%; font-size:13px; width:22px; line-height:22px; text-align:center; flex:none}
+.alp-options [aria-pressed=true] b {background:var(--gold)}
+#alpine-school .alp-options small {display:flex; gap:7px; align-items:center; font-size:13px}
+#alpine-school .alp-options svg {height:16px; width:16px}
+.alp-options .alp-cost {font-size:14px; gap:5px}
+.alp-cost svg + svg {margin-left:10px}
+.alp-hint {font-size:12px; color:var(--faint); text-align:center}
+.alp-hint b {color:#ffaf95}
+#alpine-school [data-alp=go], #alpine-school .alp-overlay section > button:first-of-type {
+  background:var(--gold); color:var(--ink); font-weight:750;
+}
+#alpine-school [data-alp=go] {padding:16px; justify-content:space-between}
+#alpine-school [data-alp=go] span {display:flex; align-items:center; gap:6px}
+#alpine-school [data-alp=go]:enabled:hover, #alpine-school .alp-overlay section > button:first-of-type:hover {background:#ffd293; color:var(--ink)}
+.alp-extras {margin-bottom:auto}
+#alpine-school .alp-extras button {flex:1; font-size:14px}
+#alpine-school .alp-extras small {font-size:11px}
+.alp-overlay {position:absolute; inset:0; display:grid; place-items:center; padding:12px; background:#02162b80}
+.alp-overlay section {width:min(410px,100%); max-height:calc(100dvh - 40px); overflow-y:auto; border-radius:20px; padding:clamp(16px,3vw,32px)}
+.alp-overlay p {color:#d7e6f4; line-height:1.5; margin:12px 0}
+#alpine-school .alp-overlay button {width:100%; margin-top:10px}
+#alpine-school .alp-overlay [data-alp^=course] {justify-content:space-between}
+#alpine-school .alp-overlay button:first-of-type small {color:inherit}
+
+@media (max-height:650px), (max-width:780px) {
+  #alpine-school {--gap:10px}
+  .alp-deck {gap:8px; padding:12px max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) 12px}
+  #alpine-school .alp-options button {padding:9px; gap:4px}
+  #alpine-school h2 {font-size:20px; margin:2px 0}
+  #alpine-school header {gap:5px}
+  #alpine-school header button {min-height:40px; min-width:40px; padding:5px}
+  #alpine-school [data-alp=courses] {font-size:14px; padding:4px 9px; gap:6px}
+  #alpine-school header small {font-size:9px}
+  #alpine-school [data-alp=go] {padding:10px}
+  #alpine-school .alp-extras button {padding:5px; font-size:13px}
+  .alp-stats {padding:6px 0; border-radius:14px}
+  .alp-stats strong {font-size:14px; gap:3px}
+  .alp-stats div {padding:0 4px}
+  #alpine-school .alp-stats small {font-size:10px}
+  #alpine-school .alp-stats svg {width:15px; height:15px}
+}
+@media (max-width:780px) and (orientation:portrait), (max-height:530px) {
+  .alp-options {grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px}
+  .alp-options button span {font-size:13px; gap:5px}
+  .alp-options b {width:18px; font-size:12px; line-height:18px}
+  #alpine-school .alp-options small {font-size:11px; gap:4px}
+  .alp-options .alp-cost {font-size:12px; gap:3px}
+  .alp-cost svg + svg {margin-left:3px}
+  #alpine-school .alp-options svg {width:13px; height:13px}
+  #alpine-school .alp-pace button {min-height:34px}
+}
+@media (max-width:780px) and (orientation:portrait) {
+  #alpine-school[open] {grid-template-columns:1fr; grid-template-rows:minmax(0,1fr) auto}
+  .alp-deck {max-height:58dvh; padding-inline:max(12px, env(safe-area-inset-left))}
+  #alpine-school .alp-goal {position:relative}
+  #alpine-school .alp-goal h2 {position:absolute; right:0; top:-5px; font-size:16px; gap:6px}
+  .alp-goal h2 span {font-size:12px}
+  #alpine-school .alp-goal small {font-size:10px; letter-spacing:0}
+  .alp-goal > div {margin-top:7px}
+}
+@media (max-height:530px) and (orientation:landscape) {
+  #alpine-school[open] {grid-template-columns:minmax(0,1fr) min(51vw,390px)}
+  .alp-deck {gap:5px; padding-block:7px}
+  #alpine-school header small, .alp-goal > div {display:none}
+  #alpine-school .alp-options button {padding:6px}
+  #alpine-school [data-alp=courses] {font-size:12px}
+}
+@media (max-width:370px) {
+  #alpine-school .alp-goal h2 {font-size:14px}
+  .alp-goal h2 span {display:none}
+  .alp-deck {gap:5px}
+  #alpine-school .alp-options button {padding:7px}
+  #alpine-school .alp-options small {font-size:10px}
+  .alp-options button span {font-size:12px}
+}
