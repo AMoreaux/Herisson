@@ -238,6 +238,7 @@ jobs:
         env:
           HERISSON_LIDAR: cloudfront
           HERISSON_ASSETS: cloudfront
+          HERISSON_ANALYTICS: ${{ vars.HERISSON_ANALYTICS }}
           HERISSON_EXPEDITIONS: ${{ vars.HERISSON_EXPEDITIONS }}
         working-directory: crates/pyren3d-viewer
         run: |

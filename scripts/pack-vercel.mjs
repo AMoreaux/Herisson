@@ -32,6 +32,9 @@ for (const file of [
   "route-times.js",
   "route-times_bg.wasm",
   "startup.js",
+  "analytics.js",
+  "analytics-dashboard.js",
+  "massif.js",
   "public-assets.js",
   "mobile.js",
   "access.js",
@@ -226,7 +229,7 @@ assert(count >= 4501, "Reduced terrain coverage");
 
 const config = JSON.parse(readFileSync("vercel.json", "utf8"));
 // Convert the current named path patterns to Build Output regular expressions.
-const routes = [];
+const routes = [{ src: "^/admin/analytics/?$", status: 307, headers: { Location: "/?admin=analytics" } }];
 const cdnDir = process.argv[4];
 assert.equal(Boolean(cdnDir), Boolean(assetMap(html)), "Provide a fresh CDN directory for CloudFront builds");
 if (cdnDir) assert(!existsSync(cdnDir), "Use a fresh CDN directory");

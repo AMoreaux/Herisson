@@ -1,6 +1,7 @@
 import { endCloud, resumeCloud } from "./adventure-cloud.js";
 import { openBibAccount } from "./bib-account.js";
 import { backend, currentClient } from "./auth.js";
+import { mountMassif } from "./massif.js";
 import { member, sportIdentity, sportProviders, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./project.js";
 
 let userAccount, linkMessage = "", prefillAccount;
@@ -480,6 +481,7 @@ export async function requireAccount() {
       return true;
     }
     showProviders(root, message);
+    mountMassif(root.querySelector(".entry"));
   } catch {
     const status = root.querySelector("[role=status]");
     status.textContent = "Connexion indisponible. Réessaie dans un instant.";
