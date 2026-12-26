@@ -249,7 +249,10 @@ impl App {
         } else if let Some((previous, _)) = self.relief.story.take() {
             self.set_relief_level(previous);
         }
+        // A coarser mesh can raise the ground through the pilot just after
+        // takeoff. Let resolution and vegetation adapt, keep the same slope.
         if can_reduce_mesh
+            && self.paraglider_pose().is_none()
             && (mobile || self.relief.quality == Quality::Auto)
             && self.relief.level > 0
             && if mobile {

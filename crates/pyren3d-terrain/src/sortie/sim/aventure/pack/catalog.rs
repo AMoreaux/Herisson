@@ -120,7 +120,9 @@ impl Product {
             | "forclaz-mt500-3l"
             | "arcteryx-beta-sl-jacket-homme" => "500 m D+",
             "guetres-neige" | "raquettes-neige" | "bottes-alpines" => "Premier col",
-            "broches-glace" | "sonde-neige" | "kit-mouflage" => "Premier sommet",
+            "broches-glace" | "sonde-neige" | "kit-mouflage" | "parapente-montagne" => {
+                "Premier sommet"
+            }
             "casque-escalade" => "Premier col",
             "longe-ferrata" | "mousquetons-vis" | "assureur-descendeur" | "corde-escalade-40" => {
                 "Premier sommet"
@@ -239,6 +241,7 @@ impl Product {
             "broches-glace" => 280,
             "sonde-neige" => 125,
             "kit-mouflage" => 420,
+            "parapente-montagne" => 2500,
             "raquettes-neige" => 350,
             "guetres-neige" => 95,
             "bottes-alpines" => 480,

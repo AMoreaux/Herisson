@@ -27,6 +27,7 @@ mod occlusion;
 mod ortho;
 mod ortho_fr;
 mod osm_areas;
+pub mod paraglider;
 mod peaks;
 pub mod physio;
 mod placement;

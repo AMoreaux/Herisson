@@ -18,6 +18,25 @@ En vue **Drone**, clique ou touche le terrain pour choisir où marcher. Le drone
 
 Un compte Strava ou COROS est nécessaire. Si la synchronisation est indisponible, tu peux reprendre la copie locale de ton compte. Sans copie locale, choisis **Réessayer** ou **Retour à l’accueil**.
 
+## Marche et vol en parapente
+
+Dans **Carnet → Objectifs → Marche et vol**, choisis **Parapente · Vérifier le décollage**. Le contrôle fonctionne aussi sans matériel et explique ce qui manque. Une fois la voile dans le sac, le bouton **Parapente** donne un accès direct sur le terrain.
+
+1. Au coffre d’un refuge gardé, récupère le casque après **Premier col** et le sac de 20 L et le parapente après **Premier sommet**. Le kit de montagne réunit la voile, la sellette et le secours. Il occupe 16 L et pèse 3,8 kg à la montée.
+2. En solo, arrête le guidage et rejoins à pied une pente dégagée. Porte le casque et libère tes deux mains. Le décollage est indisponible pendant le suivi vérifié, une traversée chronométrée, une manœuvre technique, un bivouac ou une pause.
+3. Compare le vent, les rafales et la pente dans les 20 prochains mètres. Change le cap par pas de 15°. La direction indiquée est celle **d’où vient** le vent. Si le départ reste impossible, change de versant ou attends une évolution du temps. Le climat suit le [calendrier du jeu](aventure-conditions.md#calendrier-et-climat-du-jeu).
+4. **Gonfler et courir** lance la mise en pression de la voile puis la course d’élan. Tu peux interrompre cette séquence jusqu’à l’envol. Le moteur vérifie encore le vent et les appuis pendant la course. La fatigue des jambes limite la vitesse atteignable.
+5. Maintiens **←** ou **→** pour virer et **↓** pour freiner. Les boutons tactiles peuvent être combinés. Glisse sur le paysage pour regarder autour de toi. **Vue pilote** et **Poursuite** alternent entre les deux caméras. **Espace** ou **Pause** suspend le vol.
+6. Surveille la **hauteur** au-dessus du sol et le variomètre en m/s. La vitesse **Air** commande la portance, la vitesse **Sol** tient compte de la dérive. Cherche un terrain ouvert, peu incliné et accessible au marcheur. Dans le jeu, un freinage bref à l’approche du sol permet l’arrondi. Freiner trop longtemps augmente le taux de chute.
+
+Un posé réussi affiche la distance horizontale et la durée depuis le gonflage, élan compris. La marche reprend au point de contact et le jeu le sauvegarde. Un posé brutal, un site interdit ou une sortie du massif ramènent au départ. Fermer puis rouvrir le jeu en plein vol reprend également au départ.
+
+Le vol n’ajoute ni distance, ni dénivelé, ni temps d’effort à pied. La physiologie de marche est suspendue. Le survol ne valide aucun lieu. La carte sépare les tronçons à pied et le GPS permet de revenir sur ses pas depuis le dernier posé. Le posé coupe les chronos pédestres en cours et exclut la sortie mixte des records d’endurance. Les anciens chronos sont conservés.
+
+### Limites du modèle de vol
+
+Les [paramètres de la voile](../crates/pyren3d-terrain/src/paraglider.rs) sont des choix de jeu. Le moteur sonde la pente sous le pilote et les bouts d’aile, les zones cartographiées et les bâtiments. Il ne reproduit pas chaque obstacle du décor. La précision dépend du relief chargé. Le vent moyen déplace la voile, les rafales limitent le décollage. La finesse en air calme est voisine de 9 au neutre. L’inclinaison augmente le taux de chute. Les thermiques, les turbulences, les ascendances de pente et l’ouverture du secours ne sont pas simulés. Ces règles ne permettent pas de décider d’un vol réel.
+
 ## Mes premiers pas dans les Pyrénées
 
 À la création d’un personnage, choisis **Commencer le tutoriel** ou **Explorer librement**. Une partie existante s’ouvre sans nouvelle introduction. Dans **Carnet > Guide**, tu peux commencer ou reprendre le tutoriel, le rejouer et activer ou couper les conseils en chemin. Les quinze chapitres illustrés donnent accès aux commandes du jeu et aux conseils déjà rencontrés.

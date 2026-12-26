@@ -40,3 +40,10 @@ test("La fréquentation distingue les secteurs revisités et la faune reste appr
   assert.deepEqual(layers.fauna[0][0], [-150,-75]);
   assert.deepEqual(layers.fauna[0][2], [350,425]);
 });
+
+test("Le parapente sépare les traces de marche sans tracer de raccourci sur la carte", () => {
+  const track = { ...state.track, before_flights: [[[900,120,0],[1500,300,5]]] };
+  const { layers, bounds } = expeditionLayers({ ...state, track }, new Set(["paths"]), "live");
+  assert.deepEqual(layers.live, [[[90,12],[150,30]], [[2,4],[25,6]]]);
+  assert.deepEqual(bounds, [2,4,150,30]);
+});

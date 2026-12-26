@@ -1535,8 +1535,10 @@ impl App {
         let ground = self.ground_at(self.camera.position.x, self.camera.position.z);
         // Keep landscape materials at altitude in Adventure and night stories.
         let aerial = self.nav.overview() && self.trail.adventure.is_some();
+        let paragliding = !aerial && self.paraglider_pose().is_some();
         if let Some(gpu) = &mut self.gpu {
             gpu.atlas = if aerial
+                || paragliding
                 || self.dawn.as_ref().is_some_and(|d| {
                     matches!(
                         d.story,
@@ -1548,11 +1550,13 @@ impl App {
                 ((self.camera.position.y - ground - 40.) / 600.).clamp(0., 1.)
             };
         }
-        // The sleigh and the gliding bird stay close even above deep valleys.
-        let (view_proj, inv_view_proj) = if self.dawn.as_ref().is_some_and(|d| {
-            d.christmas.is_some()
-                || d.story == crate::parenthese::Story::Tale(crate::parenthese::Tale::Bird)
-        }) {
+        // Keep nearby airborne subjects in front of the near plane even
+        // when the valley floor is hundreds of metres below the camera.
+        let (view_proj, inv_view_proj) = if paragliding
+            || self.dawn.as_ref().is_some_and(|d| {
+                d.christmas.is_some()
+                    || d.story == crate::parenthese::Story::Tale(crate::parenthese::Tale::Bird)
+            }) {
             self.camera.matrices_near(aspect, 0.4)
         } else {
             self.camera.matrices(aspect, ground)

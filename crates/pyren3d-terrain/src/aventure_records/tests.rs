@@ -260,3 +260,20 @@ fn explicit_nap_is_counted_but_unobserved_movement_cannot_set_a_record() {
         }
     }
 }
+
+#[test]
+fn paragliding_breaks_open_records_even_after_a_reload() {
+    let mut records = Records::default();
+    records.tick(reading(1, 3.));
+    assert!(records.segment.is_some());
+    records.break_for_flight();
+    let mut records: Records =
+        serde_json::from_value(serde_json::to_value(records).unwrap()).unwrap();
+    records.tick(reading(2, 6.));
+    records.arrived(&site("peak", "sommet"), 2);
+    records.close(false, 6., 3.);
+    assert!(records.results.is_empty());
+    assert_eq!((records.highest, records.longest), (0., 0.));
+    records.tick(reading(1, 2.));
+    assert!(records.segment.is_some());
+}

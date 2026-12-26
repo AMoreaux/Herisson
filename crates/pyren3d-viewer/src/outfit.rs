@@ -13,6 +13,8 @@ use pyren3d_terrain::{
 };
 mod adventure;
 pub(crate) use adventure::storage::StorageClock;
+mod paraglider;
+pub(crate) use paraglider::WingView;
 mod real;
 mod sculpt;
 
@@ -40,6 +42,7 @@ impl Place {
 pub struct Outfit {
     pub female: bool,
     rappel: bool,
+    pub(crate) paraglider: WingView,
     pub diorama: bool,
     pub realistic: bool,
     pub cinema: bool,
@@ -366,6 +369,9 @@ impl Wardrobe {
                 self.finish_real(&mut mesh, look);
             } else if look.diorama {
                 self.sculpt(&mut mesh, look);
+            }
+            if look.paraglider != WingView::Folded {
+                self.paraglider(&mut mesh, look.paraglider);
             }
             return Some(mesh);
         }
