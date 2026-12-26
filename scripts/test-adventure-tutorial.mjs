@@ -141,6 +141,7 @@ for (const [engine, width, height] of [[chromium, 1280, 800], [webkit, 360, 640]
     });
     await page.evaluate(html => {
       const dialog = document.querySelector("dialog");
+      dialog.removeAttribute("data-book");
       dialog.toggleAttribute("data-gear", true);
       dialog.querySelector(".av-scroll").innerHTML = html;
       dialog.showModal();
@@ -162,6 +163,7 @@ for (const [engine, width, height] of [[chromium, 1280, 800], [webkit, 360, 640]
       const dialog = document.querySelector("dialog");
       dialog.close();
       dialog.removeAttribute("data-gear");
+      dialog.toggleAttribute("data-book", true);
       tutorial.handle("pause");
       state.water = 0.5;
       tutorial.event("fill");

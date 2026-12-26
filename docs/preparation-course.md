@@ -74,7 +74,7 @@ Pour tester le jeu sans saisir de données physiques, choisis **Essayer avec un 
 
 Si la prévision s’interrompt, la cause connue et une correction adaptée restent près de l’action de départ. Le bouton de correction ouvre le réglage utile, y compris depuis la carte. Une modification du sac relance le calcul à la fermeture de la fiche. Un second obstacle peut alors apparaître. Quand le modèle ne précise pas le motif, aucune alerte intermédiaire ne sert à le deviner. **Simuler quand même** reste disponible sous réserve des validations habituelles du jeu.
 
-Dans le bilan de la sortie que tu viens de terminer, **Repréparer ce parcours** rouvre le même tracé pour changer de stratégie. Vérifie les réglages et lance toi-même la nouvelle simulation. Cette action suppose un point de départ fixe et un tracé encore disponible. Elle ne s’affiche ni sur un ancien bilan ni après un départ depuis **Position actuelle**, qui a pu changer.
+Dans le bilan de la sortie que tu viens de terminer, **Refaire ce parcours** rouvre le même tracé pour changer de stratégie. Vérifie les réglages et lance toi-même la nouvelle simulation. Cette action suppose un point de départ fixe et un tracé encore disponible. Elle ne s’affiche ni sur un ancien bilan ni après un départ depuis **Position actuelle**, qui a pu changer.
 
 ### Composer le sac
 

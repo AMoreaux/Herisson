@@ -82,6 +82,7 @@ dialog > #av-tutorial {
 }
 #av-tutorial button[data-lesson=fold] { font-size: 21px; min-width: 38px; padding: 2px; }
 #av-tutorial button:is([data-lesson=pause],[data-lesson=stop]) { border-color: transparent; background: transparent; }
+.av-detail [data-lesson-target] { scroll-margin-block: 8px; }
 [data-lesson-target]:not(:focus-visible) {
   outline: 3px solid #ff8a36 !important;
   outline-offset: -2px;

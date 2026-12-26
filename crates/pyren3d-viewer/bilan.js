@@ -290,9 +290,13 @@ function mountResults(dialog, report, showAnalysis) {
   }
   if (route && report.retry) {
     const retry = document.createElement("button");
-    retry.innerHTML = `Repréparer ce parcours${icon("chevron-right")}`;
+    retry.innerHTML = `Refaire ce parcours${icon("chevron-right")}`;
     retry.addEventListener("click", () => {
-      pendingCourse = report.retry;
+      // Let the viewer finish its transition from #explorer to #accueil.
+      // An earlier change of hash would be rejected by the session guard.
+      window.addEventListener("hashchange", () => {
+        if (location.hash === "#accueil") document.getElementById("course").prepareAgain(report.retry);
+      }, { once: true });
       close.click();
     }, { signal });
     q(".result-links").append(retry);
@@ -537,7 +541,7 @@ function mountResults(dialog, report, showAnalysis) {
   };
 }
 
-let active, dispose, pendingCourse;
+let active, dispose;
 if (root)
   new MutationObserver(() => {
     const dialog = root.hidden ? null : root.firstElementChild;
@@ -548,11 +552,6 @@ if (root)
     active = dialog;
     if (!dialog) {
       selection = "overview";
-      if (pendingCourse) {
-        document.getElementById("course").prepareAgain(pendingCourse);
-        pendingCourse = null;
-        return;
-      }
       if (root.hidden && location.hash === "#bilan") location.replace("#courses");
       return;
     }
