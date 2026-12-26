@@ -34,6 +34,28 @@ pub fn model(id: &str) -> Option<Model> {
     Some(m)
 }
 
+impl Wing {
+    fn furnish(self, m: &mut Model, offset: Vec3, data: &[u8]) {
+        for ([a, b, c], finish) in crate::blender::triangles(data) {
+            let n = (b - a).cross(c - a).normalize();
+            // The same planar projection on both halves of a board.
+            let u = if n.y.abs() > 0.95 {
+                X
+            } else {
+                Vec3::Y.cross(n).normalize()
+            };
+            let v = n.cross(u);
+            let normal = self.rotate(n).to_array();
+            m.detail.extend([a, b, c].map(|p| Vertex {
+                position: (self.center + self.rotate(p + offset)).to_array(),
+                normal,
+                uv: [p.dot(u), p.dot(v)],
+                finish,
+            }));
+        }
+    }
+}
+
 fn renclusa() -> Model {
     let mut m = Model::new(33., 267.);
     let w = Wing::new(Vec3::ZERO, 61.5, [20., 8.], 6.2, 3.55);
@@ -42,68 +64,162 @@ fn renclusa() -> Model {
         ..w
     };
     main.house(&mut m, STONE, SLATE, 0.28, 0.);
-    main.row(&mut m, Z, 3.97, 5, [1.10, 1.42], Some(GREEN));
-    for x in [-8., -4., 0., 8.] {
-        main.panel(&mut m, Z, x, 1.28, [1.18, 1.35], WINDOW);
-        for d in [-0.88, 0.88] {
-            main.panel(&mut m, Z, x + d, 1.28, [0.52, 1.35], GREEN);
+    for x in [-8., -4., 0., 4., 8.] {
+        for bottom in [1.28, 3.97] {
+            if x == 4. && bottom == 1.28 {
+                continue; // Porch
+            }
+            // Keep the paired UV triangles used for the lit rooms at night.
+            main.panel(&mut m, Z, x, bottom, [1.10, 1.42], WINDOW);
+            main.furnish(
+                &mut m,
+                vec3(x, bottom, main.z),
+                crate::blender::WINDOW_FRAME,
+            );
         }
     }
     for y in [1.32, 3.97] {
-        main.row(&mut m, -X, y, 2, [1.08, 1.3], Some(GREEN));
         main.row(&mut m, -Z, y, 6, [0.98, 1.3], Some(GREEN));
     }
-    main.skylights(&mut m, 1., 6, 0.34);
-    main.chimney(&mut m, -6.);
-    // The stone party walls project above the roof in steps.
+    // Small low roof lights and a stepped stone coping, on both gables.
+    for i in 0..6 {
+        let x = -7.65 + i as f32 * 2.58;
+        let point =
+            |dx: f32, z: f32| vec3(x + dx, main.eave + main.rise * (1. - z / main.z) + 0.08, z);
+        main.face(
+            &mut m.detail,
+            &[
+                point(-0.4, 2.38),
+                point(0.4, 2.38),
+                point(0.4, 3.01),
+                point(-0.4, 3.01),
+            ],
+            Vec3::Y,
+            WINDOW,
+        );
+    }
     for end in [-main.x, main.x] {
-        for step in 0..5 {
-            main.block(
+        for step in 0..8 {
+            main.slab(
                 &mut m.detail,
-                vec3(end, 6.42 + step as f32 * 0.76, 0.),
-                vec3(0.42, 0.8, 8.35 - step as f32 * 1.6),
+                vec3(end, 6.46 + step as f32 * 0.49, 0.),
+                vec3(0.38, 0.54, 8.35 - step as f32 * 1.09),
                 STONE,
             );
         }
     }
-    let porch = Wing::new(
-        w.rotate(vec3(-4.15, 0., 3.4)),
-        151.5,
-        [2.45, 3.1],
-        2.65,
-        0.95,
+    let gable = Wing {
+        x: main.x + 0.19,
+        ..main
+    };
+    gable.panel(&mut m, -X, 0., 6.45, [0.95, 1.27], WINDOW);
+    for side in [-1., 1.] {
+        gable.panel(&mut m, -X, side * 0.7, 6.45, [0.4, 1.27], GREEN);
+    }
+    // Four collectors on a rack against the exposed gable.
+    for z in [-2.4, -0.8, 0.8, 2.4] {
+        main.face(
+            &mut m.detail,
+            &[
+                vec3(-10.22, 6.1, z - 0.77),
+                vec3(-10.22, 6.1, z + 0.77),
+                vec3(-11.98, 4.52, z + 0.77),
+                vec3(-11.98, 4.52, z - 0.77),
+            ],
+            Vec3::Y,
+            SOLAR,
+        );
+    }
+    for z in [-2.91, 2.91] {
+        main.slab(
+            &mut m.detail,
+            vec3(-11.87, 1.78, z),
+            vec3(0.12, 5.48, 0.12),
+            IRON,
+        );
+    }
+    main.slab(
+        &mut m.detail,
+        vec3(-11.88, 4.45, 0.),
+        vec3(0.2, 0.16, 6.52),
+        IRON,
     );
-    porch.house(&mut m, STONE, SLATE, 0.23, 0.);
-    porch.door(&mut m, X, 0., GREEN);
-    // Level stone forecourt between the porch and the return wing.
+    renclusa_porch(&mut m, w, main);
+    renclusa_court(&mut m, w);
+    renclusa_annexes(&mut m, w);
+    m
+}
+
+fn renclusa_porch(m: &mut Model, w: Wing, main: Wing) {
+    // A recessed door at the back of a walkable porch. Keep the entrance
+    // marker and the GPS destination on the outside edge of its steps.
+    let threshold = vec3(-4.15, 0.24, 4.625);
+    m.entrance = Some((w.rotate(threshold + vec3(0., 1.31, 0.09)), w.rotate(Z)));
+    m.doorstep = Some(w.rotate(threshold + Z * 1.3).xz());
+    w.steps(m, Z, threshold);
     w.landing(
-        &mut m,
-        vec3(-6., -3.32, 5.),
-        vec3(15., 6., 5.4),
+        m,
+        vec3(-4.15, -0.26, 3.5),
+        vec3(2.94, 1., 2.25),
         BASE,
         false,
     );
-    w.steps(&mut m, Z, vec3(-4.15, -0.5, 7.7));
-    for x in [-10.8, -7.5, -0.8] {
-        let table = vec3(x, -0.32, 5.4);
-        w.slab(
-            &mut m.detail,
-            table + Vec3::Y * 0.75,
-            vec3(2.35, 0.09, 0.78),
-            TIMBER,
+    main.panel(m, Z, 3.85, -0.11, [1.18, 2.14], [34, 37, 33, 0]);
+    for s in [-1., 1.] {
+        let wall = Wing::new(
+            w.rotate(vec3(-4.15 + s * 1.27, 0., 3.5)),
+            61.5,
+            [0.42, 2.25],
+            2.55,
+            0.,
         );
-        for s in [-1., 1.] {
+        m.wings.push(wall);
+        for (z, length, height) in [(2.51, 0.29, 2.64), (3.46, 1.61, 1.31), (4.445, 0.36, 2.64)] {
             w.slab(
-                &mut m.detail,
-                table + vec3(0., 0.43, s * 0.7),
-                vec3(2.35, 0.09, 0.32),
-                TIMBER,
+                &mut m.shell,
+                vec3(-4.15 + s * 1.27, height / 2., z),
+                vec3(0.42, height, length),
+                STONE,
             );
-            let leg = table + vec3(s * 0.83, 0.35, 0.);
-            w.slab(&mut m.detail, leg, vec3(0.13, 0.72, 0.55), TIMBER);
-            w.slab(&mut m.detail, leg, vec3(0.13, 0.1, 1.58), TIMBER);
+        }
+        let roof = [
+            vec3(-4.15, 3.57, 2.34),
+            vec3(-4.15 + s * 1.72, 2.51, 2.34),
+            vec3(-4.15 + s * 1.72, 2.51, 4.87),
+            vec3(-4.15, 3.57, 4.87),
+        ];
+        let soffit = roof.map(|p| p - Vec3::Y * 0.11);
+        w.face(&mut m.shell, &roof, Vec3::Y, SLATE);
+        w.face(&mut m.shell, &soffit, -Vec3::Y, TRIM);
+        for (i, outward) in [(1, s * X), (2, Z)] {
+            w.face(
+                &mut m.shell,
+                &[roof[i], roof[i + 1], soffit[i + 1], soffit[i]],
+                outward,
+                SLATE,
+            );
         }
     }
+    w.furnish(m, Vec3::ZERO, crate::blender::PORCH);
+}
+
+fn renclusa_court(m: &mut Model, w: Wing) {
+    // Level stone forecourt between the porch and the return wing.
+    w.landing(m, vec3(-6., -3.32, 5.), vec3(15., 6., 5.4), BASE, false);
+    // Sample the perimeter and centre, leaving 8 cm below the deck.
+    for x in [-13.4, -6., 1.4] {
+        for z in [2.4, 5., 7.6] {
+            m.clearance_points.push(w.rotate(vec3(x, -0.4, z)));
+        }
+    }
+    w.steps(m, Z, vec3(-4.15, -0.5, 7.7));
+    // Continue below the seventh tread when the uphill edge lifts the site.
+    w.steps(m, Z, vec3(-4.15, -1.76, 9.87));
+    w.furnish(m, vec3(-0.15, -0.32, 2.95), crate::blender::BENCH);
+    w.furnish(m, vec3(-8.27, -0.32, 6.25), crate::blender::GARDEN);
+}
+
+fn renclusa_annexes(m: &mut Model, w: Wing) {
     let east = Wing::new(
         w.rotate(vec3(8., -0.7, -1.55)),
         61.5,
@@ -111,10 +227,14 @@ fn renclusa() -> Model {
         5.65,
         3.3,
     );
-    east.house(&mut m, STONE, IRON, 0.24, 0.);
+    east.house(m, STONE, IRON, 0.24, 0.);
     for side in [X, -Z, Z] {
-        east.row(&mut m, side, 3.6, 3, [1., 1.24], Some(GREEN));
-        east.row(&mut m, side, 1., 3, [1., 1.24], Some(GREEN));
+        east.row(m, side, 3.6, 3, [1.55, 1.12], Some(GREEN));
+        east.row(m, side, 1., 3, [1., 1.24], Some(GREEN));
+    }
+    east.panel(m, X, 0., 5.94, [1.55, 1.12], WINDOW);
+    for z in [-1.12, 1.12] {
+        east.panel(m, X, z, 5.94, [0.65, 1.12], GREEN);
     }
     let north = Wing::new(
         w.rotate(vec3(5.55, -1.45, 8.7)),
@@ -123,14 +243,47 @@ fn renclusa() -> Model {
         3.7,
         2.4,
     );
-    north.house(&mut m, STONE, SLATE, 0.25, 0.);
-    north.skylights(&mut m, 1., 2, 0.97);
-    north.row(&mut m, Z, 1.6, 4, [1., 1.24], Some(GREEN));
-    north.row(&mut m, X, 1.6, 2, [1., 1.24], Some(GREEN));
+    north.house(m, STONE, SLATE, 0.25, 0.);
+    // The solar array occupies the outer end of the return roof.
+    for x in [2.28_f32, 4.04] {
+        let point = |dx: f32, z: f32| {
+            vec3(
+                x + dx,
+                north.eave + north.rise * (1. - z / north.z) + 0.11,
+                z,
+            )
+        };
+        north.face(
+            &mut m.detail,
+            &[
+                point(-0.85, 0.22),
+                point(0.85, 0.22),
+                point(0.85, 3.21),
+                point(-0.85, 3.21),
+            ],
+            Vec3::Y,
+            SOLAR,
+        );
+    }
+    north.row(m, Z, 2.22, 3, [1.53, 1.08], Some(GREEN));
+    north.row(m, X, 2.22, 1, [1.53, 1.08], Some(GREEN));
+    for z in [-0.95, 0.95] {
+        north.panel(m, X, z, -0.32, [1.18, 1.88], TRIM);
+    }
+    // Extend the paving beneath the long bench along the return wall.
+    w.landing(
+        m,
+        vec3(1.48, -3.325, 7.30),
+        vec3(1.12, 6., 7.62),
+        BASE,
+        false,
+    );
+    for x in [-3.02, 0.43] {
+        north.furnish(m, vec3(x, 1.13, 4.01), crate::blender::BENCH);
+    }
     let rear = Wing::new(w.rotate(vec3(-2.4, 1.2, -7.)), 61.5, [9.1, 3.1], 3.2, 1.2);
-    rear.house(&mut m, STONE, SLATE, 0.2, 0.);
-    rear.row(&mut m, -Z, 1.2, 3, [1.3, 1.3], None);
-    m
+    rear.house(m, STONE, SLATE, 0.2, 0.);
+    rear.row(m, -Z, 1.2, 3, [1.3, 1.3], None);
 }
 
 fn llauset() -> Model {
@@ -164,7 +317,16 @@ fn venasque() -> Model {
     };
     hall.pitched(&mut m, [ZINC, STONE], ZINC, 0.08, 0.);
     for s in [-1., 1.] {
-        hall.panel(&mut m, s * X, 0., 1.1, [1.32, 1.9], WINDOW);
+        // Broad tripartite window recessed in the schist gable.
+        for z in [-1.34, 0., 1.34] {
+            hall.panel(&mut m, s * X, z, 0.61, [1.23, 2.88], WINDOW);
+        }
+        hall.slab(
+            &mut m.detail,
+            vec3(s * (hall.x + 0.12), 3.58, 0.),
+            vec3(0.35, 0.18, 4.35),
+            TIMBER,
+        );
     }
     hall.row(&mut m, Z, 1.9, 5, [1.38, 2.15], None);
     for x in [-12., 1., 5., 9., 12.] {
@@ -184,9 +346,30 @@ fn venasque() -> Model {
             IRON,
         );
     }
-    hall.skylights(&mut m, -1., 4, 0.98);
+    // The solar field ends at the joint with the light-coloured wing.
+    for i in 0..3 {
+        let x = -2.95 + i as f32 * 5.85;
+        let edge = |dx: f32, f: f32| {
+            vec3(
+                x + dx,
+                hall.eave + hall.rise * (1. - f) + 0.085,
+                -hall.z * f,
+            )
+        };
+        hall.face(
+            &mut m.detail,
+            &[
+                edge(-2.87, 0.14),
+                edge(2.87, 0.14),
+                edge(2.87, 0.93),
+                edge(-2.87, 0.93),
+            ],
+            Vec3::Y,
+            SOLAR,
+        );
+    }
     let porch = Wing::new(w.rotate(vec3(-2.1, 0., -1.9)), -54.7, [5.9, 5.], 3.2, 1.7);
-    porch.house(&mut m, STONE, ZINC, 0.15, 0.);
+    porch.house(&mut m, IRON, ZINC, 0.15, 0.);
     porch.door(&mut m, X, 0., TIMBER);
     m
 }
@@ -222,12 +405,80 @@ fn portillon() -> Model {
         Wing { x: 6., z: 4.6, ..w }.row(&mut m, s * Z, 5.29, 3, [1.5, 1.1], None);
     }
     w.door(&mut m, Z, 0., TIMBER);
+    // Sheet-metal cladding on the stair gable, with two steel landings.
+    let gable = w.x + 0.021;
+    w.face(
+        &mut m.detail,
+        &[
+            vec3(gable, 3.8, -5.27),
+            vec3(gable, 3.8, 5.27),
+            vec3(gable, 9.02, 0.),
+        ],
+        X,
+        SLATE,
+    );
+    for z in [-3.02, -1.86, 2.95] {
+        let height = if z < -2. { 6.78 } else { 3.9 };
+        w.slab(
+            &mut m.detail,
+            vec3(w.x + 1.22, height / 2. - 0.4, z),
+            vec3(0.14, height + 0.8, 0.14),
+            IRON,
+        );
+    }
+    for (z, h) in [(2.89, 2.88), (-2.89, 5.76)] {
+        w.slab(
+            &mut m.detail,
+            vec3(w.x + 0.62, h - 0.09, z),
+            vec3(1.33, 0.18, 1.16),
+            IRON,
+        );
+        for dz in [-0.48, 0.48] {
+            w.slab(
+                &mut m.detail,
+                vec3(w.x + 1.22, h + 0.49, z + dz),
+                vec3(0.074, 1., 0.074),
+                IRON,
+            );
+        }
+        for y in [0.46, 0.96] {
+            w.slab(
+                &mut m.detail,
+                vec3(w.x + 1.22, h + y, z),
+                vec3(0.07, 0.07, 1.13),
+                IRON,
+            );
+        }
+    }
     for i in 0..32 {
         let t = (i % 16) as f32 / 15.;
         let z = (if i < 16 { t } else { 1. - t }) * 5. - 2.5;
+        let h = 0.18 * i as f32;
+        if i % 3 == 0 || i == 16 {
+            w.slab(
+                &mut m.detail,
+                vec3(w.x + 1.22, h + 0.48, z),
+                vec3(0.05, 1., 0.05),
+                IRON,
+            );
+        }
+        if i % 16 == 0 {
+            let start = vec3(w.x + 1.22, h + 0.93, z);
+            let end = start + vec3(0., 2.7, -2. * z);
+            for offset in [0., -0.5] {
+                let v = Vec3::Y * offset;
+                let t = Vec3::Y * 0.075;
+                w.face(
+                    &mut m.detail,
+                    &[start + v, end + v, end + v + t, start + v + t],
+                    X,
+                    IRON,
+                );
+            }
+        }
         w.slab(
             &mut m.detail,
-            vec3(w.x + 0.62, 0.18 * i as f32 - 0.09, z),
+            vec3(w.x + 0.62, h - 0.09, z),
             vec3(1.28, 0.30, 0.38),
             IRON,
         );
@@ -239,11 +490,55 @@ fn artiga() -> Model {
     let mut m = Model::new(16., 229.);
     let w = Wing::new(Vec3::ZERO, 19.2, [13.2, 13.4], 4.95, 4.5);
     w.house(&mut m, TIMBER, IRON, 0.72, 0.);
-    for side in [X, -X] {
-        w.row(&mut m, side, 0.48, 6, [1.78, 2.38], None);
-        w.row(&mut m, side, 4., 4, [1.3, 1.87], None);
+    // Timber terrace gable with a single central group of upstairs panes.
+    w.row(&mut m, -X, 0.48, 6, [1.89, 2.38], None);
+    for z in [-1.57, 0., 1.57] {
+        w.panel(&mut m, -X, z, 4.13, [1.44, 2.47], WINDOW);
     }
-    w.row(&mut m, Z, 1.2, 5, [1.3, 1.5], None);
+    for y in [4.1, 5.19] {
+        w.slab(
+            &mut m.detail,
+            vec3(-w.x - 0.18, y, 0.),
+            vec3(0.11, 0.09, 4.79),
+            TRIM,
+        );
+    }
+    for z in [-2.32, -0.78, 0.78, 2.32] {
+        w.slab(
+            &mut m.detail,
+            vec3(-w.x - 0.18, 4.64, z),
+            vec3(0.092, 1.12, 0.09),
+            TRIM,
+        );
+    }
+    // Zinc on the opposite end and the north side. The six red-brown
+    // shutters follow the slope of the gable.
+    for (side, half) in [(X, w.z), (Z, w.x)] {
+        let c = side * (if side == X { w.x } else { w.z } + 0.019);
+        let edge = side.zyx() * (half - 0.28);
+        let top = Vec3::Y * 4.83;
+        w.face(
+            &mut m.shell,
+            &[c - edge, c + edge, c + edge + top, c - edge + top],
+            side,
+            ZINC,
+        );
+        if side == X {
+            w.face(
+                &mut m.shell,
+                &[c - edge + top, c + edge + top, c + Vec3::Y * 9.15],
+                X,
+                ZINC,
+            );
+        }
+    }
+    for (i, h) in [1.18, 2.14, 3.01, 1.45, 2.61, 1.95].into_iter().enumerate() {
+        let z = (i as f32 - 2.5) * 1.69;
+        w.panel(&mut m, X, z, 4.91 - h / 2., [0.87, h], [138, 76, 53, 3]);
+        if i != 1 {
+            w.panel(&mut m, X, z, 1.37, [0.84, 1.21], WINDOW);
+        }
+    }
     w.door(&mut m, -Z, 0., TRIM);
     w.landing(
         &mut m,
@@ -480,14 +775,24 @@ fn vault(angle: f32, width: f32, bearing: f32, door: Finish) -> Model {
     }
     w.chimney(&mut m, 2.);
     w.door(&mut m, X, -0.43, door);
-    w.panel(
-        &mut m,
-        X,
-        0.84,
-        1.34,
-        [0.65, 0.72],
-        if door == GREEN { GREEN } else { WINDOW },
-    );
+    if door == GREEN {
+        w.panel(&mut m, X, 0.84, 1.34, [0.65, 0.72], GREEN);
+    } else {
+        // At La Besurta the barred light belongs to the steel door.
+        let inset = Wing {
+            x: w.x + 0.051,
+            ..w
+        };
+        inset.panel(&mut m, X, -0.43, 1.29, [0.61, 0.74], WINDOW);
+        for z in [-0.59, -0.43, -0.27] {
+            w.slab(
+                &mut m.detail,
+                vec3(w.x + 0.115, 1.66, z),
+                vec3(0.035, 0.77, 0.033),
+                TRIM,
+            );
+        }
+    }
     m
 }
 

@@ -373,6 +373,19 @@ impl Rig {
         }
     }
 
+    /// Open both upper arms around the direction of travel. The existing
+    /// walk/jog clip still drives the alternating swing and elbow flexion.
+    pub fn downhill_balance(&self, pose: &mut Pose, weight: f32) {
+        if weight <= 0. {
+            return;
+        }
+        let g = self.globals(pose);
+        for ([upper, _], side) in self.arms.into_iter().zip([1., -1.]) {
+            let spread = Quat::from_rotation_z(side * 0.54 * weight.min(1.));
+            self.rotate_global(pose, &g, upper, spread);
+        }
+    }
+
     /// Catch a missed footfall. Bend the loaded knee and counterbalance with
     /// the opposite arm. The ground pass plants the support foot afterwards.
     pub fn catch_balance(&self, pose: &mut Pose, weight: f32, side: f32) {
@@ -1240,6 +1253,25 @@ mod tests {
         }
         assert!(q.is_finite());
         q
+    }
+
+    #[test]
+    fn descent_widens_the_stride_gesture_without_changing_foot_contacts() {
+        let (_, rig) = rig();
+        for speed in [1.5, 3.] {
+            for step in 0..8 {
+                let mut pose = rig.blend(target_weights(speed, -22.), [step as f32 / 8.; 4]);
+                let feet = rig.ankles(&pose);
+                let width =
+                    |pose: &Pose| rig.palm(pose, 0).unwrap().x - rig.palm(pose, 1).unwrap().x;
+                let start = width(&pose);
+                rig.downhill_balance(&mut pose, 0.);
+                assert_eq!(width(&pose), start);
+                rig.downhill_balance(&mut pose, 1.);
+                assert!(width(&pose) > start + 0.1);
+                assert_eq!(rig.ankles(&pose), feet);
+            }
+        }
     }
 
     #[test]

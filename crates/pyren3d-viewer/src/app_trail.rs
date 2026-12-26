@@ -3750,15 +3750,7 @@ impl App {
                 );
             }
         }
-        rig.swim_pose(&mut pose, st.swim);
-        let mut joints = [[0.0f32; 16]; MAX_JOINTS];
-        for (slot, m) in joints.iter_mut().zip(rig.skin_matrices(&pose)) {
-            *slot = m;
-        }
-        let mut snow = [0.; 4];
-        let mut body_vertices = 0.;
-        let mut details = 0.;
-        if let Some(wardrobe) = &mut st.wardrobe {
+        let outfit = st.wardrobe.as_ref().map(|_| {
             let mut look = match st.sub {
                 SubMode::FreeRun
                     if self.mobile.is_none()
@@ -3779,6 +3771,28 @@ impl App {
             } else {
                 look.female = crate::profil::female_runner();
             }
+            look
+        });
+        // Use the eased descent posture. Adventure already has its own
+        // slope gestures, and hands gripping an axe or poles must stay put.
+        if st.adventure.is_none()
+            && !self.weather.reduced
+            && !st.free.reversing
+            && !st.free.swimming
+            && outfit.is_some_and(|look| !look.gesture_gear().occupied)
+        {
+            let spread = (st.posture.1 / DESCENT_TORSO_DEG) as f32;
+            rig.downhill_balance(&mut pose, spread * (1. - st.swim.blend));
+        }
+        rig.swim_pose(&mut pose, st.swim);
+        let mut joints = [[0.0f32; 16]; MAX_JOINTS];
+        for (slot, m) in joints.iter_mut().zip(rig.skin_matrices(&pose)) {
+            *slot = m;
+        }
+        let mut snow = [0.; 4];
+        let mut body_vertices = 0.;
+        let mut details = 0.;
+        if let (Some(wardrobe), Some(mut look)) = (&mut st.wardrobe, outfit) {
             if evening.is_some() || exit.is_some() || departure.is_some_and(|d| d.elapsed < 8.5) {
                 look.free_hands();
             }
