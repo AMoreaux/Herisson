@@ -329,11 +329,10 @@ so even at 64× the runner stays at the chosen distance.
   to 2.6 m/s; run beyond. Climb weight `smoothstep(12°, 25°, slope)` taken
   from the walk. Descent steeper than −15°: pelvis 3 cm lower, torso 6°
   straighter. In a route simulation or replay, the local runner also opens
-  both arms with that transition when the hands are free. Reduced motion
-  disables this gesture. Adventure keeps its own walking and climbing poses.
-  The standard trail vest uses the [Blender pack](refuges.md#la-renclusa-dans-blender)
-  with the existing straps, flasks and equipment. Adventure keeps its
-  inventory-specific bags. Transitions 0.25 s. Clip rate `v / v_clip` within 0.6–1.8; in
+  both arms with that transition when the hands are free. On steep hikes the free hands
+  alternately approach the rising thigh with the climb weight. Reduced
+  motion disables both gestures and pack bounce. Adventure keeps its own
+  walking and climbing poses. Transitions 0.25 s. Clip rate `v / v_clip` within 0.6–1.8; in
   an accelerated replay the cadence is × min(multiplier, 2) and the feet
   slide beyond (accepted). Above 25 km/h recorded the animation stays a run.
 - Walking, climbing and running share one stride phase. Opposite limbs are
@@ -348,6 +347,34 @@ so even at 64× the runner stays at the chosen distance.
   shadow is the LOD1 mesh flattened along the sun onto the ground plane under
   it (DEM normal), 42 % dark, drawn after the runner with depth writes so
   overlapping triangles darken once; faded out when the sun is under 2–8°.
+
+### Blender equipment
+
+Free runs and replays use the [trail vest](refuges.md#la-renclusa-dans-blender)
+on desktop and mobile outside swimming. The outfit adds flasks, glasses,
+a watch attached to the forearm, cap details and shoes that flex at the
+toes. Adventure selects equipment from the inventory. Stowed tools follow
+the pack and held tools follow the hands. The new meshes reuse the existing
+joint buffer and do not change item weights, capacity or ownership.
+
+The [workshop](../tools/trail.py) builds 19 editable collections in Blender
+4.3. Run from the repository root. The first command builds the scene and
+exports the parts. After editing and saving the scene, run the second to
+export those edits without rebuilding the scene.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P tools/trail.py -- --save /tmp/Herisson-Trail.blend
+blender -b /tmp/Herisson-Trail.blend --python-exit-code 1 -P tools/trail.py -- --bake
+```
+
+Author in millimetres with X across, Y forward and Z up. The exporter
+converts to indexed Y-up meshes. Keep collection names and origins intact.
+The material roles select fixed colour (0), fabric (1), trim (2) or lens
+(3). The viewer embeds 18 parts from `src/blender`. The catalogue loads
+ten shapes from `gear-parts.js`, including a GPS exclusive to the preview.
+Nine shared shapes are checked byte for byte in `gear-models.test.mjs`.
+Aid stations place their props when the site is built. At camp, the
+lantern, stove and pan are instanced alongside the existing light and steam.
 
 ## Vegetation fades around the runner (US-21)
 
