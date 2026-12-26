@@ -1,6 +1,6 @@
 //! Unit trees. Every twig starts on its parent. The two levels use the
 //! same scaffold, independently of the random detail added to foliage.
-use super::{rng_for, Species, TreeLod, VegMesh, TRUNK_SINK};
+use super::{rng_for, CandidateRng, Species, TreeLod, VegMesh, TRUNK_SINK};
 use glam::Vec3;
 use std::f32::consts::TAU;
 
@@ -118,9 +118,50 @@ fn conifer(fir: bool, variant: u8, lod: TreeLod) -> VegMesh {
     m.finish(Some(([0., 0.55, 0.], 0.62)))
 }
 
+// A loose rosette around a fork. Tilt the planes through the whole solid
+// angle so the crown also works in a flyover and from below. The shader
+// cuts each plane into a group of leaves in its own local coordinates.
+fn rosette(m: &mut VegMesh, tip: Vec3, radii: Vec3, count: u32, rng: &mut CandidateRng) {
+    let turn = TAU * rng.next_f32();
+    let coarse = count == 5;
+    for i in 0..count {
+        let y = (2. * i as f32 + 1.) / count as f32 - 1.;
+        let ray = radial(turn + 2.4 * i as f32 + rng.next_f32() * 0.6);
+        let axis = ray * (1. - y * y).sqrt() + UP * y;
+        let side = ray.cross(UP);
+        let rise = side.cross(axis);
+        let (s, c) = (TAU * rng.next_f32()).sin_cos();
+        let reach = if coarse { 0.38 } else { 0.61 };
+        let centre = tip + radii * axis * (reach + 0.12 * rng.next_f32());
+        let span = radii * (if coarse { 1.06 } else { 0.76 } + 0.14 * rng.next_f32());
+        let right = span * (side * c + rise * s);
+        let up = span * (rise * c - side * s);
+        let shade = 0.14 + 0.11 * y + 0.32 * rng.next_f32();
+        let first = m.base();
+        for (corner, p) in [-right - up, right - up, up - right, up + right]
+            .into_iter()
+            .enumerate()
+        {
+            let mut point = centre + p;
+            point.y = point.y.min(1.);
+            m.push(point.to_array(), 2. + corner as f32 + shade);
+        }
+        m.tri(first, first + 2, first + 1);
+        m.tri(first + 1, first + 2, first + 3);
+    }
+}
+
+enum Crown {
+    ScotsPine,
+    Beech,
+    Sprays,
+}
+
 /// Deciduous crowns grow on rising forks. Scots pines carry flatter,
 /// separated pads above a long stretch of exposed trunk.
-fn spreading(pine: bool, variant: u8, lod: TreeLod) -> VegMesh {
+fn spreading(crown: Crown, variant: u8, lod: TreeLod) -> VegMesh {
+    let pine = matches!(crown, Crown::ScotsPine);
+    let sprays = matches!(crown, Crown::Sprays);
     let full = lod == TreeLod::Full;
     let v = f32::from(variant);
     let mut m = VegMesh::default();
@@ -200,17 +241,25 @@ fn spreading(pine: bool, variant: u8, lod: TreeLod) -> VegMesh {
                     joint,
                     end,
                 );
-                m.blob(
-                    shoot.to_array(),
-                    (r * 0.65).to_array(),
-                    3,
-                    6,
-                    LEAF,
-                    0.34,
-                    &mut detail,
-                );
+                if sprays {
+                    rosette(&mut m, shoot, r * 0.68, 8, &mut detail);
+                } else {
+                    m.blob(
+                        shoot.to_array(),
+                        (r * 0.65).to_array(),
+                        3,
+                        6,
+                        LEAF,
+                        0.34,
+                        &mut detail,
+                    );
+                }
             }
-            m.blob(tip.to_array(), r.to_array(), 4, 8, LEAF, 0.36, &mut detail);
+            if sprays {
+                rosette(&mut m, tip, r, 13, &mut detail);
+            } else {
+                m.blob(tip.to_array(), r.to_array(), 4, 8, LEAF, 0.36, &mut detail);
+            }
         } else {
             if !leader {
                 m.branch(root, tip, 0.016, 0.);
@@ -218,7 +267,9 @@ fn spreading(pine: bool, variant: u8, lod: TreeLod) -> VegMesh {
             // Combine the two highest side tufts with the leader. Spend
             // those faces on two staggered rings around each lower tuft:
             // a single equator turns every clump into the same diamond.
-            if i < 5 || leader {
+            if sprays {
+                rosette(&mut m, tip, r * Vec3::new(1.34, 1., 1.34), 5, &mut detail);
+            } else if i < 5 || leader {
                 let segments = if leader { 3 } else { 4 };
                 let spread = if leader { 1.8 } else { 1.45 };
                 let start = m.vertices.len();
@@ -255,11 +306,16 @@ fn spreading(pine: bool, variant: u8, lod: TreeLod) -> VegMesh {
     m.finish(Some(([0., (base + 1.) * 0.5, 0.], 0.54)))
 }
 
+/// Same deciduous scaffold as the regular mesh. Parts 2..6 encode
+/// the four corners and a shared fractional tint per leaf spray.
+pub fn cinematic_beech(variant: u8, lod: TreeLod) -> VegMesh {
+    spreading(Crown::Sprays, variant, lod)
+}
+
 pub fn tree_mesh(species: Species, variant: u8, lod: TreeLod) -> VegMesh {
     match species {
         Species::Fir | Species::HookPine => conifer(species == Species::Fir, variant, lod),
-        Species::Beech | Species::ScotsPine => {
-            spreading(species == Species::ScotsPine, variant, lod)
-        }
+        Species::Beech => spreading(Crown::Beech, variant, lod),
+        Species::ScotsPine => spreading(Crown::ScotsPine, variant, lod),
     }
 }

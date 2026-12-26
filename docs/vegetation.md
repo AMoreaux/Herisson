@@ -155,6 +155,23 @@ Le modèle proche ajoute les rameaux secondaires. Le modèle intermédiaire
 garde les axes principaux du houppier. En Réaliste, les conifères du mode
 détaillé conservent leurs plans d’aiguilles et reprennent le port du taxon.
 
+En Réaliste avec le détail Cinématique, les feuillus portent des groupes
+de feuilles orientés dans plusieurs directions autour de chaque fourche.
+Les trois variantes reprennent les branches du modèle de base. Le feuillage
+proche suit aussi les rameaux secondaires. À moyenne distance, cinq plans
+par branche principale suffisent à garder une couronne ajourée, y compris
+en survol. Le jeu charge ces maillages à la première utilisation du mode.
+Le [shader](../crates/pyren3d-viewer/src/vegetation.wgsl) découpe les feuilles
+dans les coordonnées de chaque groupe et atténue les détails des feuilles
+et des aiguilles quand leur taille passe sous le pixel.
+
+Au loin, une silhouette orientée vers la caméra reprend le profil effilé
+et la teinte des résineux proches. Les feuillus gardent un contour lobé.
+Les silhouettes partagent le diamètre et le port des arbres proches.
+La forme exacte des rameaux peut encore changer au passage d’un niveau
+à l’autre, surtout en mouvement. Les arbres très éloignés restent moins
+nombreux pour limiter le coût du rendu.
+
 Le jeu transmet ces deux coefficients avec chaque arbre sans ajouter
 d’appel de dessin. À une hauteur relative `h`, la déformation verticale
 vaut `4 h (1 − h) (insertion + port × r²)` où `r` est la distance à l’axe
@@ -403,14 +420,19 @@ A local 32 m contact map stores stone occlusion in red and an approximate canopy
 footprint in green. Sampling the latter along the sun direction produces soft
 shadows on the ground, grass and rocks. This is separate from the terrain shadow map.
 
-In ground and trail views, the two tree transitions move to 90 and 275 m in
-Ultra, 96 and 300 m in Cinematic, at regulator steps 0 and 1. The far limit
-remains unchanged. The grass range reaches 21 and 28 m respectively. A
-world-anchored filter thins cinematic clumps progressively beyond 15 m.
-Under load, the regulator shortens the distances and reduces density. At
-step 5, Cinematic retains a band of full trees within 42 m and grass to 13 m.
-The shared instance budget still applies. These additions never affect
-collision or routing.
+En Ultra sur ordinateur près du sol, les vues Sol et Trail utilisent les
+seuils de 90 m et 275 m aux deux premiers paliers du régulateur. L’herbe
+porte alors à 21 m.
+
+En Cinématique, sous 45 m de hauteur hors mode Carte, le
+[réglage de distance](../crates/pyren3d-viewer/src/cinema_range.rs)
+pilote les seuils des arbres. Pour une distance de référence D, le jeu passe
+au modèle intermédiaire vers 0,5 × D, à la silhouette vers 1,5 × D et arrête
+le dessin à 8 × D au plus. Par exemple, à 150 m, les seuils sont 75 m, 225 m
+et 1 200 m. L’herbe porte à 0,2 × D et se raréfie progressivement après
+15 m. Le réglage automatique ajuste D selon les temps de rendu.
+Les limites de densité et le budget commun des instances restent actifs.
+Ces changements visuels ne modifient ni les collisions ni les itinéraires.
 
 ### Desktop detail in Réaliste
 

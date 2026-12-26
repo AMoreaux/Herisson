@@ -11,8 +11,8 @@ use std::borrow::Cow;
 
 use pyren3d_terrain::trail_mode::spec as trail;
 use pyren3d_terrain::vegetation::mesh::{
-    block_mesh, clast_mesh, impostor_mesh, neve_mesh, snag_mesh, tree_mesh, TreeLod, VegMesh,
-    VegVertex,
+    block_mesh, cinematic_beech, clast_mesh, impostor_mesh, neve_mesh, snag_mesh, tree_mesh,
+    TreeLod, VegMesh, VegVertex,
 };
 use pyren3d_terrain::vegetation::place::{Species, VARIANTS};
 use pyren3d_terrain::vegetation::spec::{
@@ -47,7 +47,9 @@ pub const MESH_GRANITE: usize = MESH_DISTANT_PINE + 2;
 pub const MESH_MEADOW: usize = MESH_GRANITE + 3;
 pub const MESH_NATURE: usize = MESH_MEADOW + 1;
 pub const MESH_MOUNTAIN_PINE: usize = MESH_NATURE + 5;
-const MESH_COUNT: usize = MESH_MOUNTAIN_PINE + 2;
+pub const MESH_BEECH: usize = MESH_MOUNTAIN_PINE + 2;
+pub const MESH_DISTANT_BEECH: usize = MESH_BEECH + VARIANTS as usize;
+const MESH_COUNT: usize = MESH_DISTANT_BEECH + VARIANTS as usize;
 
 /// What the shader does with a draw (`info.x`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -334,7 +336,7 @@ impl VegetationGpu {
                 || (MESH_PINE..MESH_GRANITE).contains(&id)
                 || id >= MESH_MOUNTAIN_PINE
             {
-                crate::crown::profile(&m)
+                crate::crown::profile(&m, id >= MESH_BEECH)
             } else {
                 [0.; 2]
             },
@@ -358,6 +360,12 @@ impl VegetationGpu {
             meshes.extend(
                 [3, 9].map(|seed| upload((MESH_MOUNTAIN_PINE, crate::cinema::mountain_pine(seed)))),
             );
+            for lod in [TreeLod::Full, TreeLod::Simplified] {
+                for variant in 0..VARIANTS {
+                    meshes.push(upload((meshes.len(), cinematic_beech(variant, lod))));
+                }
+            }
+            debug_assert_eq!(meshes.len(), MESH_COUNT);
         }
     }
 

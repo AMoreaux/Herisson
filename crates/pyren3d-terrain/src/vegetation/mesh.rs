@@ -323,7 +323,7 @@ fn leader(fir: bool, variant: u8, lod: TreeLod) -> VegMesh {
 }
 
 mod branches;
-pub use branches::tree_mesh;
+pub use branches::{cinematic_beech, tree_mesh};
 
 /// A dead pine: a bare trunk with a few broken branches.
 pub fn snag_mesh(lod: TreeLod) -> VegMesh {
@@ -598,6 +598,43 @@ mod tests {
                     }
                 }
                 assert!(outer_faces >= 7);
+            }
+        }
+    }
+
+    #[test]
+    fn beech_sprays_preserve_the_winter_skeleton_and_budget() {
+        for variant in 0..3 {
+            for (lod, budget) in [
+                (TreeLod::Full, TREE_FULL_MAX_TRIANGLES),
+                (TreeLod::Simplified, TREE_SIMPLIFIED_MAX_TRIANGLES),
+            ] {
+                let mesh = cinematic_beech(variant, lod);
+                check(&mesh);
+                assert_eq!(mesh, cinematic_beech(variant, lod));
+                assert!(mesh.triangles() <= budget);
+                let wood = |m: &VegMesh| {
+                    m.vertices
+                        .iter()
+                        .filter(|v| v.part <= 0.)
+                        .copied()
+                        .collect::<Vec<_>>()
+                };
+                assert_eq!(wood(&mesh), wood(&tree_mesh(Species::Beech, variant, lod)));
+                let mut leaves = 0;
+                for face in mesh.indices.chunks_exact(3) {
+                    let parts =
+                        [face[0], face[1], face[2]].map(|i| mesh.vertices[usize::from(i)].part);
+                    if parts[0] > 0. {
+                        assert!(parts.iter().all(|p| (2.0..6.0).contains(p)));
+                        assert!(parts[0].floor() != parts[1].floor());
+                        leaves += 1;
+                    } else {
+                        assert!(parts.iter().all(|&p| p <= 0.));
+                    }
+                }
+                assert!(leaves >= 64);
+                assert!(mesh.vertices.iter().all(|v| v.position[1] <= 1.));
             }
         }
     }

@@ -451,6 +451,16 @@ fn slot_of(model: u8, band: u8) -> Option<usize> {
 fn slot_info(slot: usize, illustrated: bool) -> (usize, DrawKind, u8) {
     use crate::vegetation_gpu::{MESH_DISTANT_PINE, MESH_GRANITE, MESH_MEADOW, MESH_PINE};
     match slot {
+        6..=8 if crate::relief::cinematic() => (
+            crate::vegetation_gpu::MESH_BEECH + slot - 6,
+            DrawKind::Tree,
+            0,
+        ),
+        18..=20 if crate::relief::cinematic() => (
+            crate::vegetation_gpu::MESH_DISTANT_BEECH + slot - 18,
+            DrawKind::Tree,
+            1,
+        ),
         0..=5 | 9..=11 if crate::relief::cinematic() => (
             crate::vegetation_gpu::MESH_MOUNTAIN_PINE + slot % 2,
             DrawKind::Tree,
