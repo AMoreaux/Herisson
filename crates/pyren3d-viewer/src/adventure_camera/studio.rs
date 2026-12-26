@@ -102,12 +102,15 @@ impl Stance {
             Self::Wave => rig.greet(&mut pose, 1., 1., 0.6, true),
             Self::Victory => {
                 for (left, side) in [(true, 1.), (false, -1.)] {
-                    rig.reach_grip(
+                    // The hand's bind X points along the fingers. Open
+                    // both palms towards the camera, fingers up and out.
+                    rig.reach_turning_grip(
                         &mut pose,
                         left,
                         Vec3::new(side * 0.52, 1.94, 0.12),
-                        Vec3::Z,
+                        -Vec3::Z,
                         1.,
+                        0.72 * side,
                     );
                 }
                 rig.glance(&mut pose, 0., 0.13);
@@ -172,6 +175,17 @@ mod tests {
             for foot in ["foot_l", "foot_r"] {
                 let i = rig.names.iter().position(|n| n == foot).unwrap();
                 assert_eq!(joints[i], rest[i]);
+            }
+            if name == "victory" {
+                for (hand, side) in [("hand_l", 1.), ("hand_r", -1.)] {
+                    let i = rig.names.iter().position(|n| n == hand).unwrap();
+                    let fingers =
+                        Mat4::from_cols_array(&joints[i]).transform_vector3(Vec3::X * side);
+                    assert!(
+                        fingers.y > 0.82 && fingers.x * side > 0.16,
+                        "{hand} {fingers:?}"
+                    );
+                }
             }
             if name == "natural" {
                 assert_eq!(joints, rest);
