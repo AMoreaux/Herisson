@@ -81,7 +81,7 @@ impl Gpu {
                 mapped_at_creation: false,
             });
             let map = device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("visited cells"),
+                label: Some("observed and walked cells"),
                 size,
                 mip_level_count: 1,
                 sample_count: 1,
@@ -129,12 +129,7 @@ impl Gpu {
         let m = self.explored.as_mut().unwrap();
         let [x, y] = atlas.origin();
         m.grid = [x as f32, y as f32, CELL_M as f32, 0.];
-        m.pixels.fill(0);
-        for id in book.explored_cells(atlas, position) {
-            if let Some(pixel) = m.pixels.get_mut(id as usize) {
-                *pixel = 255;
-            }
-        }
+        crate::adventure_fog::write_mask(&mut m.pixels, atlas, book, position);
         if m.previous != m.pixels {
             self.queue.write_texture(
                 m.map.as_image_copy(),

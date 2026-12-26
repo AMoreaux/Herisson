@@ -240,7 +240,7 @@ export const adventureHelp = `
   <dl class="help-list help-adventure">
     <dt>Regarder le paysage</dt><dd>En 3D, reste immobile six secondes. Bouge la souris, touche l’écran ou utilise le clavier pour retrouver les commandes. Le temps continue de passer.</dd>
     <dt>Heure du massif</dt><dd>Une journée dure 4 h réelles et une année environ 61 jours. Les saisons et la météo du jeu évoluent même en pause. Le délai avant la nuit est en temps réel.</dd>
-    <dt>Carte 3D</dt><dd>Touche une zone déjà parcourue pour y aller, sans limite de distance.</dd>
+    <dt>Carte 3D</dt><dd>Un voile bleu clair indique les zones aperçues de loin. Touche une zone déjà parcourue pour y retourner, sans limite de distance.</dd>
     <dt>Clic sur le terrain</dt><dd>Avancer à vue par étapes de 80 m. Avec le GPS de randonnée, le clic calcule un itinéraire.</dd>
     <dt>ZQSD ou flèches</dt><dd>Marcher en manuel et interrompre le guidage.</dd>
     <dt>Refuge gardé</dt><dd>Suis la flèche orange de la boussole jusqu’à la porte puis sélectionne Entrer au refuge pour accéder aux services.</dd>
