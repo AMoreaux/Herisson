@@ -70,7 +70,7 @@ for (const engine of [chromium, webkit]) {
       }
     });
 
-    await t.test("cinematic distance starts adaptive and appears only in cinematic mode", async () => {
+    await t.test("cinematic controls keep immersion optional and distance adaptive", async () => {
       const html = await readFile(new URL("index.html", viewer), "utf8");
       await page.evaluate(source => {
         const doc = new DOMParser().parseFromString(source, "text/html");
@@ -79,15 +79,42 @@ for (const engine of [chromium, webkit]) {
       }, html);
       await page.addStyleTag({ path: fileURLToPath(new URL("relief.css", viewer)) });
       const distance = page.locator("#cinema-range");
+      const immersion = page.getByLabel("Vue immersive");
       assert.ok(await page.getByRole("radio", { name: "Standard" }).isChecked());
       assert.ok(await distance.isHidden());
+      assert.ok(await immersion.isHidden());
       await page.getByRole("radio", { name: "Cinématique" }).check();
       assert.ok(await distance.isVisible());
+      assert.ok(await immersion.isVisible());
+      assert.ok(!(await immersion.isChecked()));
+      await immersion.check();
       assert.ok(await page.locator("#cinema-auto").isChecked());
       assert.ok(await distance.isDisabled());
       assert.deepEqual(await distance.evaluate(el => [el.type, el.min, el.max, el.step]), ["range", "50", "500", "25"]);
       await page.getByRole("radio", { name: "Ultra" }).check();
       assert.ok(await distance.isHidden());
+      assert.ok(await immersion.isHidden());
+      await page.getByRole("radio", { name: "Cinématique" }).check();
+      assert.ok(await immersion.isChecked());
+    });
+
+    await t.test("immersive view hides map markers and keeps controls accessible", async () => {
+      const html = await readFile(new URL("index.html", viewer), "utf8");
+      const markers = ["labels", "refuge-markers", "water-markers", "track-markers", "discover-markers"];
+      await page.evaluate(({ html, markers }) => {
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const viewport = doc.getElementById("viewport");
+        for (const id of markers) doc.getElementById(id).textContent = id;
+        const controls = ["reglages-toggle", "trails-toggle"];
+        document.body.replaceChildren(viewport, ...[...markers, ...controls].map(id => doc.getElementById(id)));
+      }, { html, markers });
+      await page.addStyleTag({ path: fileURLToPath(new URL("relief.css", viewer)) });
+      for (const active of [true, false]) {
+        await page.locator("#viewport").evaluate((el, active) => el.toggleAttribute("data-immersive", active), active);
+        for (const id of markers) assert.equal(await page.locator("#" + id).isHidden(), active);
+        assert.ok(await button("Réglages").isVisible());
+        assert.equal(await button("Sentiers").getAttribute("aria-pressed"), "true");
+      }
     });
   });
 }

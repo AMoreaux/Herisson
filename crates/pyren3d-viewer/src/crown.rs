@@ -5,7 +5,7 @@ use pyren3d_terrain::vegetation::mesh::VegMesh;
 /// The upper trunk ring's offset along X and the inverse mean foliage span.
 /// The trunk bends with the crown, but its cross-section stays unchanged.
 /// The lower ring stays rooted. All tree meshes lean along local X.
-pub fn profile(mesh: &VegMesh) -> [f32; 2] {
+pub fn profile(mesh: &VegMesh, sprays: bool) -> [f32; 2] {
     let mut top_x = 0.;
     let mut count = 0;
     for v in &mesh.vertices {
@@ -22,9 +22,22 @@ pub fn profile(mesh: &VegMesh) -> [f32; 2] {
     for i in 0..SAMPLES {
         let (s, c) = (std::f32::consts::PI * i as f32 / SAMPLES as f32).sin_cos();
         let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
-        for v in &mesh.vertices {
-            if v.part > 0.5 {
-                let x = v.position[0] * c + v.position[2] * s;
+        let project = |p: [f32; 3]| p[0] * c + p[2] * s;
+        if sprays {
+            // Transparent corners of the leaf cards are not the crown.
+            // Project the shader's mean ellipse (squared UV radius 0.74).
+            for quad in mesh.vertices.windows(4).filter(|q| q[0].part.floor() == 2.) {
+                let a = project(quad[0].position);
+                let centre = (a + project(quad[3].position)) * 0.5;
+                let u = (project(quad[1].position) - a) * 0.5;
+                let v = (project(quad[2].position) - a) * 0.5;
+                let radius = (0.74 * (u * u + v * v)).sqrt();
+                lo = lo.min(centre - radius);
+                hi = hi.max(centre + radius);
+            }
+        } else {
+            for v in mesh.vertices.iter().filter(|v| v.part > 0.5) {
+                let x = project(v.position);
                 lo = lo.min(x);
                 hi = hi.max(x);
             }
@@ -51,13 +64,13 @@ pub fn sight_radius(h: f32, y: f32, diameter: f32, snag: bool) -> f32 {
 mod tests {
     use super::*;
     use pyren3d_terrain::vegetation::{
-        mesh::{ridge_conifer, tree_mesh, TreeLod},
+        mesh::{tree_mesh, TreeLod},
         place::{Species, VARIANTS},
     };
 
     // Sample at finer and offset angles than the upload-time estimator.
     fn check(mesh: VegMesh) {
-        let [top, inverse] = profile(&mesh);
+        let [top, inverse] = profile(&mesh, false);
         assert!(top.abs() < 0.1);
         assert!((1.0..5.).contains(&inverse));
         let target = 6.5;
@@ -79,13 +92,9 @@ mod tests {
     fn all_variants_and_detail_levels_keep_measured_mean_diameter() {
         for lod in [TreeLod::Full, TreeLod::Simplified] {
             for variant in 0..VARIANTS {
-                for fir in [false, true] {
-                    check(ridge_conifer(fir, variant, lod));
+                for species in Species::ALL {
+                    check(tree_mesh(species, variant, lod));
                 }
-                check(tree_mesh(Species::ScotsPine, variant, lod));
-                let mut tree = tree_mesh(Species::Beech, variant, lod);
-                crate::seasons::add_limbs(&mut tree, variant, lod == TreeLod::Full);
-                check(tree);
             }
             for seed in [3, 9] {
                 check(crate::cinema::pine(seed, lod == TreeLod::Simplified));
@@ -93,6 +102,37 @@ mod tests {
         }
         for seed in [3, 9] {
             check(crate::cinema::mountain_pine(seed));
+        }
+    }
+
+    #[test]
+    fn beech_width_follows_the_visible_leaf_edges() {
+        for lod in [TreeLod::Full, TreeLod::Simplified] {
+            for variant in 0..VARIANTS {
+                let tree = pyren3d_terrain::vegetation::mesh::cinematic_beech(variant, lod);
+                let [_, inverse] = profile(&tree, true);
+                // Sample the perimeter independently of the analytic projection.
+                let mut rim = Vec::new();
+                for card in tree.vertices.windows(4).filter(|q| q[0].part.floor() == 2.) {
+                    let [a, b, c, d] = [0, 1, 2, 3].map(|i| glam::Vec3::from(card[i].position));
+                    for j in 0..40 {
+                        let (s, cosa) = (std::f32::consts::TAU * j as f32 / 40.).sin_cos();
+                        rim.push((a + d + 0.74_f32.sqrt() * ((b - a) * s + (c - a) * cosa)) * 0.5);
+                    }
+                }
+                let mut total = 0.;
+                for j in 0..90 {
+                    let (s, c) = (j as f32 * 2. + 0.5).to_radians().sin_cos();
+                    let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
+                    for p in &rim {
+                        let x = p.x * c + p.z * s;
+                        lo = lo.min(x);
+                        hi = hi.max(x);
+                    }
+                    total += hi - lo;
+                }
+                assert!((total * inverse / 90. - 1.).abs() < 0.01);
+            }
         }
     }
 

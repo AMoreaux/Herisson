@@ -207,7 +207,7 @@ impl Exploration {
                 pass.draw_indexed(0..mesh.index_count, 0, 0..1);
             }
             // Only the active GPS line may cross unexplored terrain.
-            if !surface && gpu.trails.view.lines() {
+            if !surface && gpu.trails.view.route() {
                 pass.set_bind_group(0, &gpu.bind_group, &[]);
                 gpu.trails.draw_route(&mut pass);
             }

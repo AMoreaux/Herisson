@@ -872,6 +872,27 @@ mod tests {
         }
     }
     #[test]
+    fn cinema_animates_resting_mammals_and_gliding_birds_only_when_time_advances() {
+        // At rest and in a glide there is no gait progression from the simulation.
+        for a in &population().animals {
+            assert_eq!(a.moving, 0.);
+            let cinema = |t| {
+                let mut parts = Vec::new();
+                anatomy::cinema_pose(a, Vec3::ZERO, Vec3::Y, t, &mut parts);
+                parts
+            };
+            let now = cinema(0.5);
+            let bytes = bytemuck::cast_slice::<_, u8>(&now);
+            assert!(bytes == bytemuck::cast_slice::<_, u8>(&cinema(0.5)));
+            assert!(
+                bytes != bytemuck::cast_slice::<_, u8>(&cinema(1.75)),
+                "{:?}",
+                a.species
+            );
+        }
+    }
+
+    #[test]
     fn articulated_mesh_is_finite_at_both_detail_levels() {
         let mut p = population();
         p.advance(0.5, camera(p.animals[0].home), calm(), &flat);
@@ -885,6 +906,7 @@ mod tests {
                     anatomy::close_pose(a, Vec3::ZERO, Vec3::Y, 0.5, &mut close);
                     assert!(close.len() > parts.len() && close.len() < 200);
                     parts.extend(close);
+                    anatomy::cinema_pose(a, Vec3::ZERO, Vec3::Y, 0.5, &mut parts);
                 }
                 for part in parts {
                     for axis in [part.x, part.y, part.z] {

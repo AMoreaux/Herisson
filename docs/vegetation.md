@@ -22,9 +22,9 @@ already on the orthophoto is not drawn twice.
 | Switch, density, V key, seeded random numbers, smoothstep, z_eff | `vegetation/mod.rs` |
 | Orthophoto classification | `vegetation/photo.rs` |
 | Placement, exclusion corridors | `vegetation/place.rs` |
-| LOD bands, dithered fades, hysteresis, mode factors, height visibility | `vegetation/lod.rs` |
+| LOD bands, crossing weights, hysteresis, mode factors, height visibility | `vegetation/lod.rs` |
 | Frame-time p90, regulator, 1 500 ↔ 3 000 m range | `vegetation/regulator.rs` |
-| Procedural meshes | `vegetation/mesh.rs` |
+| Procedural meshes | `vegetation/mesh.rs`, `vegetation/mesh/branches.rs` |
 | OSM areas (water, glacier, scree, rock, forest, roads) | `crates/pyren3d-terrain/src/osm_areas.rs` |
 | Frame loop: plan, generation, snapping, LOD lists, draws, info hook | `crates/pyren3d-viewer/src/app_vegetation.rs` |
 | Pipeline, instance buffer | `vegetation_gpu.rs`, `vegetation.wgsl` |
@@ -139,9 +139,49 @@ des hauteurs à ±1 m. La médiane globale vaut 8 m. La quantification à
 25 cm est un choix de stockage. La densité des retours, la concurrence entre
 cimes et les limites du masque de végétation affectent la précision.
 
-La palette conserve 20 noms d’essences et 8 groupes, chacun avec une teinte.
-Les taxons partagent quatre familles de maillages (pin à crochets, sapin,
-hêtre et pin sylvestre). Le [calibrage](../crates/pyren3d-viewer/src/crown.rs)
+Les 20 essences et les 8 groupes de la palette ont chacun une teinte et un
+[port](../crates/pyren3d-terrain/src/vegetation/canopy.rs). Deux coefficients
+règlent la hauteur de départ des branches et le relèvement ou la retombée
+de leurs extrémités. Par exemple, le noisetier se ramifie bas, le peuplier
+noir se redresse et le bouleau verruqueux retombe. Ces choix de dessin
+sont des approximations. Le LiDAR ne mesure pas le port de chaque sujet.
+
+Les [maillages](../crates/pyren3d-terrain/src/vegetation/mesh/branches.rs)
+partagent quatre structures à trois variantes. Les pins à crochets ont une
+flèche courbe et des rameaux ascendants, les sapins des branches étagées
+et retombantes. Les pins sylvestres portent des bouquets aplatis en haut
+du tronc. Les feuillus gardent leurs fourches quand les feuilles tombent.
+Le modèle proche ajoute les rameaux secondaires. Le modèle intermédiaire
+garde les axes principaux du houppier. En Réaliste, les conifères du mode
+détaillé conservent leurs plans d’aiguilles et reprennent le port du taxon.
+
+En Réaliste avec le détail Cinématique, les feuillus portent des groupes
+de feuilles orientés dans plusieurs directions autour de chaque fourche.
+Les trois variantes reprennent les branches du modèle de base. Le feuillage
+proche suit aussi les rameaux secondaires. À moyenne distance, cinq plans
+par branche principale suffisent à garder une couronne ajourée, y compris
+en survol. Le jeu charge ces maillages à la première utilisation du mode.
+Le [shader](../crates/pyren3d-viewer/src/vegetation.wgsl) découpe les feuilles
+dans les coordonnées de chaque groupe et atténue les détails des feuilles
+et des aiguilles quand leur taille passe sous le pixel.
+
+Au loin, une silhouette orientée vers la caméra reprend le profil effilé
+et la teinte des résineux proches. Les feuillus gardent un contour lobé.
+Les silhouettes partagent le diamètre et le port des arbres proches.
+La forme exacte des rameaux peut encore changer au passage d’un niveau
+à l’autre, surtout en mouvement. Les arbres très éloignés restent moins
+nombreux pour limiter le coût du rendu.
+
+Le jeu transmet ces deux coefficients avec chaque arbre sans ajouter
+d’appel de dessin. À une hauteur relative `h`, la déformation verticale
+vaut `4 h (1 − h) (insertion + port × r²)` où `r` est la distance à l’axe
+en rayons de couronne, plafonnée à 1. Le pied et la cime restent fixes.
+La silhouette lointaine applique la formule inverse dans le plan de vue.
+Le shader transmet l’identifiant du modèle sans interpolation pour qu’un
+arrondi à la limite entre deux familles ne change pas la teinte de certains
+pixels du feuillage.
+
+Le [calibrage](../crates/pyren3d-viewer/src/crown.rs)
 évalue l’envergure moyenne du feuillage dans 16 orientations pour chaque
 variante et niveau de détail. Le shader redimensionne le feuillage et les
 branches en conservant la hauteur et l’épaisseur du tronc. Le diamètre suit
@@ -322,11 +362,21 @@ tiles, nearest first, the old elements staying until replaced.
 | Clasts | volume to 70 m, then draped (flattened) to 120 m |
 | Névés | volume to 500 m, then draped to 1 500 m |
 
-* Vol × 0.8, Carte × 0.7 on every distance. Cross-fade over 10 % of each
-  threshold (at least 5 m) with complementary Bayer 4 × 4 dithers (no pixel
-  drawn twice, none left empty); hysteresis ± 3 %: each instance keeps its
-  band and changes it only outside both fade windows, so the change shows
-  nothing.
+* Vol × 0.8 and Carte × 0.7 scale every distance. Each transition spans
+  10 % of the threshold (at least 5 m) with ±3 % hysteresis. A stable value
+  derived from each tree’s orientation selects one whole tree or snag across
+  adjacent bands. Both bands use the same value and complementary comparisons.
+  This prevents the dotted outlines left by the former screen-space mask where
+  the two meshes did not overlap. Individual switches can be visible in motion.
+  Meadow plants shrink toward their roots at the range limit.
+* In Réaliste, stones and scree shrink toward their anchors as whole objects.
+  Their estimated diameter in render pixels accounts for distance, vertical
+  field of view, render height and the flattening of distant scree. Below
+  8 pixels they taper off. The shader removes the whole stone when its
+  reduced diameter falls below 3 pixels. This avoids isolated dark specks
+  and holes through nearby gravel. Small stones may disappear before the
+  configured range. Illustrated rocks and legacy snow patches retain their
+  4 × 4 Bayer mask.
 * Near the camera elements fade between 2.0 m and 0.8 m (no collision,
   decision 16). They are invisible to picking and to « Voler jusqu'ici »
   (both read the heightmap).
@@ -377,14 +427,19 @@ A local 32 m contact map stores stone occlusion in red and an approximate canopy
 footprint in green. Sampling the latter along the sun direction produces soft
 shadows on the ground, grass and rocks. This is separate from the terrain shadow map.
 
-In ground and trail views, the two tree transitions move to 90 and 275 m in
-Ultra, 96 and 300 m in Cinematic, at regulator steps 0 and 1. The far limit
-remains unchanged. The grass range reaches 21 and 28 m respectively. A
-world-anchored filter thins cinematic clumps progressively beyond 15 m.
-Under load, the regulator shortens the distances and reduces density. At
-step 5, Cinematic retains a band of full trees within 42 m and grass to 13 m.
-The shared instance budget still applies. These additions never affect
-collision or routing.
+En Ultra sur ordinateur près du sol, les vues Sol et Trail utilisent les
+seuils de 90 m et 275 m aux deux premiers paliers du régulateur. L’herbe
+porte alors à 21 m.
+
+En Cinématique, sous 45 m de hauteur hors mode Carte, le
+[réglage de distance](../crates/pyren3d-viewer/src/cinema_range.rs)
+pilote les seuils des arbres. Pour une distance de référence D, le jeu passe
+au modèle intermédiaire vers 0,5 × D, à la silhouette vers 1,5 × D et arrête
+le dessin à 8 × D au plus. Par exemple, à 150 m, les seuils sont 75 m, 225 m
+et 1 200 m. L’herbe porte à 0,2 × D et se raréfie progressivement après
+15 m. Le réglage automatique ajuste D selon les temps de rendu.
+Les limites de densité et le budget commun des instances restent actifs.
+Ces changements visuels ne modifient ni les collisions ni les itinéraires.
 
 ### Desktop detail in Réaliste
 
@@ -409,7 +464,22 @@ and give no directions. The original slot budget of 40 is retained by sharing
 the flower and shrub slots with other styles. Distant trees and small gravel
 retain their simpler models.
 
-The little-endian files in `crates/pyren3d-viewer/src/nature/` contain a u16
+On desktop, the full-detail trees also supply a one-metre grid of crown
+cover. It uses the crown diameters already loaded for drawing. Grass grows
+shorter and darker under these crowns. Below 2,140 m, ferns, mossy broken
+stumps and fallen logs replace a few grass clumps on suitable slopes, clear
+of trails. Their positions are procedural. The shared fern and stump mesh
+uses slot 31, available because the photo style paints snow on the ground.
+`vegetation.instances.understory` counts fern clumps including those with
+a stump. These details add no collision objects.
+
+In Cinematic, nearby sheep and cattle lower their heads in loose groups.
+Bells follow the stride, mammals blink, alert isards and marmots turn their
+muzzles, and the outer feathers of soaring raptors flex. All motions use
+the existing animation clock and pause with it. The simulated animal
+positions, habitat boundaries and part counts stay the same.
+
+The little-endian `.mesh` files in `crates/pyren3d-viewer/src/nature/` contain a u16
 vertex count, 18 bytes per vertex (three f32 positions, three signed normal
 bytes and three sRGB bytes) and triangle indices as u16. Colours come from
 the source diffuse UVs before simplification. The meshes ship with the

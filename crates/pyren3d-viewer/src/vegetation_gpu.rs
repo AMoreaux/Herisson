@@ -11,8 +11,8 @@ use std::borrow::Cow;
 
 use pyren3d_terrain::trail_mode::spec as trail;
 use pyren3d_terrain::vegetation::mesh::{
-    block_mesh, clast_mesh, impostor_mesh, neve_mesh, ridge_conifer, snag_mesh, tree_mesh, TreeLod,
-    VegMesh, VegVertex,
+    block_mesh, cinematic_beech, clast_mesh, impostor_mesh, neve_mesh, snag_mesh, tree_mesh,
+    TreeLod, VegMesh, VegVertex,
 };
 use pyren3d_terrain::vegetation::place::{Species, VARIANTS};
 use pyren3d_terrain::vegetation::spec::{
@@ -36,8 +36,7 @@ pub const MESH_NEVE: usize = 30;
 pub const MESH_IMPOSTOR: usize = 31;
 pub const MESH_TUFT: usize = 32;
 pub const MESH_OUTCROP: usize = 33;
-pub const MESH_CONIFER: usize = MESH_OUTCROP + 3;
-pub const MESH_TALUS: usize = MESH_CONIFER + 12;
+pub const MESH_TALUS: usize = MESH_OUTCROP + 3;
 pub const MESH_CLIFF: usize = MESH_TALUS + 1;
 pub const MESH_FLOWER: usize = MESH_CLIFF + 1;
 pub const MESH_SHRUB: usize = MESH_FLOWER + 1;
@@ -47,8 +46,11 @@ pub const MESH_DISTANT_PINE: usize = MESH_PINE + 2;
 pub const MESH_GRANITE: usize = MESH_DISTANT_PINE + 2;
 pub const MESH_MEADOW: usize = MESH_GRANITE + 3;
 pub const MESH_NATURE: usize = MESH_MEADOW + 1;
-pub const MESH_MOUNTAIN_PINE: usize = MESH_NATURE + 5;
-const MESH_COUNT: usize = MESH_MOUNTAIN_PINE + 2;
+pub const MESH_UNDERSTORY: usize = MESH_NATURE + 5;
+pub const MESH_MOUNTAIN_PINE: usize = MESH_UNDERSTORY + 1;
+pub const MESH_BEECH: usize = MESH_MOUNTAIN_PINE + 2;
+pub const MESH_DISTANT_BEECH: usize = MESH_BEECH + VARIANTS as usize;
+const MESH_COUNT: usize = MESH_DISTANT_BEECH + VARIANTS as usize;
 
 /// What the shader does with a draw (`info.x`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,7 +73,7 @@ pub struct VegInstance {
     /// Size, yaw, shape, LOD state.
     pub a: [f32; 4],
     /// Ground gradient east and north, random 0..1, model id.
-    /// Upright trees use the first component for crown diameter (m, 0 if unknown).
+    /// Upright trees use x for crown diameter in metres, y for two packed habit coefficients.
     pub b: [f32; 4],
     /// sRGB tint.
     pub tint: [u8; 4],
@@ -129,11 +131,7 @@ pub fn all_meshes() -> Vec<VegMesh> {
     for lod in [TreeLod::Full, TreeLod::Simplified] {
         for species in Species::ALL {
             for variant in 0..VARIANTS {
-                let mut tree = tree_mesh(species, variant, lod);
-                if species == Species::Beech {
-                    crate::seasons::add_limbs(&mut tree, variant, lod == TreeLod::Full);
-                }
-                out.push(tree);
+                out.push(tree_mesh(species, variant, lod));
             }
         }
     }
@@ -147,11 +145,6 @@ pub fn all_meshes() -> Vec<VegMesh> {
     out.push(impostor_mesh());
     out.push(crate::illustration::tuft_mesh());
     out.extend((0..VARIANTS).map(crate::illustration::outcrop_mesh));
-    for lod in [TreeLod::Full, TreeLod::Simplified] {
-        for fir in [false, true] {
-            out.extend((0..VARIANTS).map(|v| ridge_conifer(fir, v, lod)));
-        }
-    }
     out.push(crate::illustration::talus_mesh());
     out.push(crate::illustration::cliff_mesh());
     out.push(crate::illustration::flower_mesh());
@@ -175,6 +168,7 @@ pub fn all_meshes() -> Vec<VegMesh> {
     out.push(crate::cinema::meadow());
     out.extend(crate::nature::models());
     out.push(crate::nature::marker());
+    out.push(crate::nature::understory());
     debug_assert_eq!(out.len(), MESH_MOUNTAIN_PINE);
     out
 }
@@ -341,11 +335,10 @@ impl VegetationGpu {
     fn ensure_meshes(&mut self, device: &wgpu::Device) {
         let upload = |(id, m): (usize, VegMesh)| MeshBuffers {
             crown: if id < MESH_SNAG_FULL
-                || (MESH_CONIFER..MESH_TALUS).contains(&id)
                 || (MESH_PINE..MESH_GRANITE).contains(&id)
                 || id >= MESH_MOUNTAIN_PINE
             {
-                crate::crown::profile(&m)
+                crate::crown::profile(&m, id >= MESH_BEECH)
             } else {
                 [0.; 2]
             },
@@ -369,6 +362,12 @@ impl VegetationGpu {
             meshes.extend(
                 [3, 9].map(|seed| upload((MESH_MOUNTAIN_PINE, crate::cinema::mountain_pine(seed)))),
             );
+            for lod in [TreeLod::Full, TreeLod::Simplified] {
+                for variant in 0..VARIANTS {
+                    meshes.push(upload((meshes.len(), cinematic_beech(variant, lod))));
+                }
+            }
+            debug_assert_eq!(meshes.len(), MESH_COUNT);
         }
     }
 

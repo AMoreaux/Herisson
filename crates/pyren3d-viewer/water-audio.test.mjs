@@ -44,7 +44,7 @@ test("mono beds produce different, finite, audible waveforms with headroom", () 
 });
 
 test("turning moves two existing voices, mute releases both and prevents restarts", () => {
-  const panners = [];
+  const panners = [], air = [];
   let started = 0, stopped = 0;
   const param = () => ({ setTargetAtTime(v) { this.value = v; } });
   const node = { connect(other) { return other; }, disconnect() {} };
@@ -53,6 +53,11 @@ test("turning moves two existing voices, mute releases both and prevents restart
     createBuffer: () => ({ copyToChannel() {} }),
     createBufferSource: () => ({ ...node, start() { started++; }, stop() { stopped++; } }),
     createGain: () => ({ ...node, gain: param() }),
+    createBiquadFilter() {
+      const filter = { ...node, frequency: param(), Q: param() };
+      air.push(filter);
+      return filter;
+    },
     createPanner() {
       const pan = { ...node, positionX: param(), positionY: param(), positionZ: param() };
       panners.push(pan);
@@ -64,6 +69,12 @@ test("turning moves two existing voices, mute releases both and prevents restart
   update([[-1,2,3], [-4,5,-6]], 0.5);
   assert.equal(started, 2);
   assert.deepEqual(panners.map(p => p.positionX.value), [-1,-4]);
+  assert.ok(air.every(f => f.type === "lowpass" && f.frequency.value < ctx.sampleRate / 2));
+  const near = air[0].frequency.value;
+  update([[60,0,0], [60,0,0]], 0.5);
+  assert.equal(air.length, 2);
+  assert.ok(air[0].frequency.value < near);
+  assert.ok(air[0].frequency.value < air[1].frequency.value);
   update([], 0);
   update([[1,2,3], null], 0);
   assert.equal(stopped, 2);

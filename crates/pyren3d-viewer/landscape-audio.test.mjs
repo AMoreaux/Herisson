@@ -102,12 +102,15 @@ test("the indoor mix keeps the hearth and muffles only the outdoor weather", () 
 });
 
 test("live rain and wind controls leave the lake level intact", () => {
-  const bands = new Map();
+  const bands = new Map(), filters = new Map();
   const param = () => ({ setTargetAtTime(value) { this.target = value; } });
   const node = () => ({
     gain: param(), pan: param(), frequency: param(), Q: {}, start() {}, stop() {},
     connect(target) {
-      if (this.type === "bandpass") bands.set(this.frequency.value, target.gain);
+      if (this.type === "bandpass") {
+        bands.set(this.frequency.value, target.gain);
+        filters.set(this.frequency.value, this.frequency);
+      }
       return target;
     },
   });
@@ -124,11 +127,52 @@ test("live rain and wind controls leave the lake level intact", () => {
   const wind = bands.get(185), leaves = bands.get(1850), rain = bands.get(3900), lake = bands.get(620);
   const before = [wind.target, leaves.target, rain.target, lake.target];
   assert.ok(before.every(value => value > 0));
+  const sheltered = filters.get(185).target;
+  play({ ...scene, forest: false, rock: true, altitude: 3100 }, .45);
+  assert.ok(filters.get(185).target > sheltered);
+  play({ ...scene, forest: false, rock: true, altitude: 1400 }, .45);
+  assert.equal(filters.get(185).target, sheltered);
   levels.wind = 0;
   levels.rain = .5;
   play(scene, .45);
   assert.deepEqual([wind.target, leaves.target, rain.target, lake.target], [0, 0, before[2] / 2, before[3]]);
   play(null, 0);
+});
+
+test("one bird answers across the woodland unless the pair loses contact", () => {
+  function pair(interrupt) {
+    const pans = [];
+    const param = () => ({ setTargetAtTime() {}, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} });
+    const node = () => ({
+      gain: param(), pan: param(), frequency: param(), Q: {}, start() {}, stop() {},
+      connect: target => target,
+    });
+    const ctx = {
+      destination: {}, sampleRate: 16, currentTime: 0,
+      createBuffer: () => ({ getChannelData: () => new Float32Array(64) }),
+      createBufferSource: node, createGain: node, createBiquadFilter: node, createOscillator: node,
+      createStereoPanner() { const p = node(); pans.push(p.pan); return p; },
+    };
+    const levels = {};
+    const play = landscapeAmbience(ctx, levels);
+    const woods = { ...valley, forest: true };
+    play(woods, 1);
+    const birds = pans.length;
+    ctx.currentTime = 2;
+    play(woods, 1);
+    ctx.currentTime = 3.75;
+    if (interrupt === "mute") levels.chorus = 0;
+    if (interrupt === "pause") play(null, 0);
+    if (interrupt === "late") ctx.currentTime = 4.5;
+    play({ ...woods, rain: interrupt === "rain" ? 9 : 0 }, 1);
+    play(woods, 1);
+    play(null, 0);
+    return pans.slice(birds).map(p => p.value).filter(Number.isFinite);
+  }
+  const voices = pair();
+  assert.equal(voices.length, 2);
+  assert.equal(voices[0], -voices[1]);
+  for (const reason of ["pause", "mute", "rain", "late"]) assert.equal(pair(reason).length, 1);
 });
 
 test("storage sounds follow the live pull, stay silent on frozen frames and land once", () => {

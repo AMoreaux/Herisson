@@ -82,9 +82,13 @@ En 3D, tu peux repérer les lacs depuis le sentier. Par temps calme, les sommets
 
 Comme dans les Parenthèses, les ombres des nuages parcourent les pentes, la brume se forme dans les vallées et la végétation change de couleur avec les saisons. Les conditions locales déterminent aussi quand la neige s’installe et quand les lucioles apparaissent dans les prairies. Ouvrir la carte conserve la neige accumulée pendant la marche. Ces effets visuels suivent l’heure et la météo d’Aventure sans modifier les conditions de passage.
 
+En Réaliste avec le niveau Cinématique, les bords des sentiers proches sont irréguliers. En forêt, des racines affleurent sous 2 240 m. Sur les pentes qui dépassent 9°, des marches de pierre apparaissent progressivement dans la terre. Le jeu dessine ces détails dans la surface des chemins cartographiés. Leur position est simulée. La pente, les appuis et les règles de déplacement restent les mêmes.
+
 ### Écouter le sentier
 
 En marchant, tu peux entendre les semelles froisser les feuilles, faire rouler de petits cailloux ou tasser la neige. Les pas suivent la foulée, même quand tu accélères. Leur écho porte davantage sur la roche qu’en forêt. En vue Drone, les pas s’éloignent mais tu continues à entendre les ruisseaux et le clapot au bord du sentier.
+
+En descente, le talon freine et la semelle racle le sol. En montée, tu entends davantage la poussée de l’avant du pied. Dans les bois, des oiseaux peuvent se répondre de part et d’autre du sentier. À découvert, les rafales deviennent plus aiguës avec l’altitude. En t’éloignant d’un torrent ou d’une cascade, tu perds d’abord les sons fins des éclaboussures.
 
 Quand les commandes s’effacent pendant une halte, le vent s’adoucit et les sons de la rive ou du feuillage ressortent. Une phrase musicale des [Parenthèses](decouverte.md#écouter-les-récits) entre doucement. Au bord d’un lac en journée, tu peux reconnaître le thème du **Lac à l’envers**. À l’aube, c’est celui du **Voleur d’aurore**. Le lieu, la lumière et la météo guident le choix de chaque phrase. Entre deux phrases, tu entends le paysage seul pendant douze secondes. Le premier geste fait disparaître la musique en fondu.
 

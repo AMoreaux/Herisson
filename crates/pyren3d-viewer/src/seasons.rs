@@ -41,49 +41,6 @@ pub fn palette(ms: f64, weather: impl Fn(f64) -> Option<Conditions>) -> [[f32; 4
     })
 }
 
-/// Low-poly limbs inside the existing beech crown. The shader reveals
-/// them as clumps shrink and skips them in the other game modes.
-pub fn add_limbs(mesh: &mut pyren3d_terrain::vegetation::mesh::VegMesh, variant: u8, full: bool) {
-    use glam::Vec3;
-    use pyren3d_terrain::vegetation::mesh::VegVertex;
-    let mut limb = |base: Vec3, tip: Vec3, radius: f32, end: f32| {
-        let start = mesh.vertices.len() as u16;
-        let axis = (tip - base).normalize();
-        let x = axis.any_orthonormal_vector();
-        let y = axis.cross(x);
-        for i in 0..3 {
-            let (s, c) = (std::f32::consts::TAU * i as f32 / 3.).sin_cos();
-            let normal = x * c + y * s;
-            for (p, r) in [(base, radius), (tip, end)] {
-                mesh.vertices.push(VegVertex {
-                    position: (p + normal * r).to_array(),
-                    normal: normal.to_array(),
-                    part: -1.,
-                });
-            }
-            let a = start + 2 * i;
-            let b = start + 2 * ((i + 1) % 3);
-            mesh.indices.extend([a, b, a + 1, b, b + 1, a + 1]);
-        }
-    };
-    limb(Vec3::Y * 0.49, Vec3::Y * 0.94, 0.013, 0.002);
-    for i in 0..8 {
-        let (s, c) = (i as f32 * 2.4 + variant as f32 * 0.75).sin_cos();
-        let radial = Vec3::new(s, 0., c);
-        let root = Vec3::Y * (0.36 + i as f32 * 0.057);
-        let reach = 0.27 - 0.017 * i as f32;
-        let fork = root + radial * reach * 0.58 + Vec3::Y * 0.105;
-        let tip = root + radial * reach + Vec3::Y * (0.29 - 0.017 * i as f32);
-        if full {
-            limb(root, fork, 0.012, 0.007);
-            limb(fork, tip, 0.007, 0.0015);
-            limb(fork, fork + Vec3::new(c, 1.3, -s) * 0.092, 0.006, 0.0015);
-        } else {
-            limb(root, tip, 0.015, 0.003);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,27 +97,6 @@ mod tests {
                 .zip(next.into_iter().flatten())
             {
                 assert!((0.0..=1.0).contains(&a) && (a - b).abs() < 0.05);
-            }
-        }
-    }
-
-    #[test]
-    fn bare_limbs_have_valid_triangles_in_both_meshes() {
-        use pyren3d_terrain::vegetation::{
-            mesh::{tree_mesh, TreeLod},
-            place::Species,
-        };
-        for lod in [TreeLod::Full, TreeLod::Simplified] {
-            for variant in 0..3 {
-                let mut tree = tree_mesh(Species::Beech, variant, lod);
-                let first = tree.indices.len();
-                add_limbs(&mut tree, variant, lod == TreeLod::Full);
-                assert!(tree.indices.len() > first);
-                for index in &tree.indices[first..] {
-                    let v = tree.vertices[*index as usize];
-                    assert_eq!(v.part, -1.);
-                    assert!(v.position.iter().all(|v| v.is_finite()));
-                }
             }
         }
     }
