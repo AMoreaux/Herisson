@@ -4,7 +4,8 @@ import { zonesMarkup, mountZones } from "./heart-zones.js";
 import { raceNameIssue } from "./race-catalog.js";
 import { avatars, avatarId, avatarIcon } from "./race-avatar.js";
 import { accountCall, prefillActivity } from "./coros.js";
-import { hasCorosGrant } from "./auth.js";
+import { mountAnalyticsChoice } from "./analytics.js";
+import { currentClient, hasCorosGrant } from "./auth.js";
 
 const sexChoices = [
   ["female", "Femme", '<circle cx="12" cy="8.5" r="6"/><path d="M12 14.5V22m-3.5-3.5h7"/>'],
@@ -141,6 +142,7 @@ export function mountAthlete(root, { loadProfile, notify, raceId, showCompetitio
   main.append(host);
   const controller = new AbortController();
   const { signal } = controller;
+  mountAnalyticsChoice(main, currentClient(), accountId(), signal);
   const read = () => JSON.parse(window.pyren3dProfilInfo());
   let pendingSave = false;
   const statuses = {};
